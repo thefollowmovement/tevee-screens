@@ -2,8 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { campaigns, clients, media, screens, users } from "./schema";
-import { seed } from "./seed";
+import { createAuth } from "@/server/auth/better-auth";
+import { createAuthService } from "@/server/auth/session";
+import { accounts, campaigns, clients, media, screens, users } from "./schema";
+import { DEMO_PASSWORD, seed } from "./seed";
 import { createDatabase } from "./unsafe-system";
 
 describe("données de démonstration (db:seed)", () => {
@@ -33,6 +35,31 @@ describe("données de démonstration (db:seed)", () => {
       expect(allScreens.filter((s) => s.clientId === null)).toHaveLength(1);
       expect(await db.select().from(media)).toHaveLength(3);
       expect(await db.select().from(campaigns)).toHaveLength(2);
+    } finally {
+      await handle.close();
+    }
+  }, 60_000);
+
+  it("T04 : les comptes de démo se connectent avec le mot de passe de démo (PGlite seulement)", async () => {
+    dossier = mkdtempSync(path.join(os.tmpdir(), "tevee-seed-"));
+    const url = `pglite:${dossier}`;
+    const result = await seed(url);
+    expect(result.demoPasswords).toBe(true);
+    const handle = createDatabase(url);
+    try {
+      const auth = createAuth(handle.db);
+      const service = createAuthService({ db: handle.db, auth });
+      for (const [email, home] of [
+        ["admin@example.com", "/admin"],
+        ["gerant@lecomptoir.example.com", "/ecrans"],
+        ["contact@boulangerie-martin.example.com", "/ecrans"],
+      ] as const) {
+        const login = await service.signIn({ email, password: DEMO_PASSWORD, ip: "127.0.0.1" });
+        expect(login.ok && login.home).toBe(home);
+      }
+      const hashes = await handle.db.select({ password: accounts.password }).from(accounts);
+      expect(hashes).toHaveLength(3);
+      for (const { password } of hashes) expect(password).not.toContain(DEMO_PASSWORD);
     } finally {
       await handle.close();
     }

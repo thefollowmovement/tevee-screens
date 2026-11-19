@@ -8,7 +8,7 @@
 // DATABASE_URL=pglite:./.pglite/dev pour les garder.
 // Script système : accès direct à la base (voir src/server/db/unsafe-system.ts).
 import "server-only";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import {
   campaignMedia,
   campaignScreens,
@@ -20,6 +20,15 @@ import {
   users,
 } from "@/server/db/schema";
 import { createDatabase, resolveDatabaseTarget } from "@/server/db/unsafe-system";
+import { createAuth } from "@/server/auth/better-auth";
+import { hashPassword, storePasswordHash } from "@/server/auth/passwords";
+
+/**
+ * Mot de passe des comptes de démonstration (documenté dans le README).
+ * Posé UNIQUEMENT dans une base PGlite locale : jamais dans PostgreSQL, même
+ * avec --force-postgres.
+ */
+export const DEMO_PASSWORD = "demo-tevee-2026";
 
 const ID = {
   comptoir: "demo-client-comptoir",
@@ -44,7 +53,8 @@ export interface SeedOptions {
 }
 
 export async function seed(url: string | undefined = process.env.DATABASE_URL, options: SeedOptions = {}) {
-  if (resolveDatabaseTarget(url).kind !== "pglite" && !options.forcePostgres) {
+  const isPglite = resolveDatabaseTarget(url).kind === "pglite";
+  if (!isPglite && !options.forcePostgres) {
     throw new Error(
       "Refusé : DATABASE_URL ne désigne pas une base PGlite. Les données de démonstration ne vont jamais dans une vraie base sans le drapeau --force-postgres.",
     );
@@ -53,6 +63,7 @@ export async function seed(url: string | undefined = process.env.DATABASE_URL, o
   try {
     await handle.migrate();
     const { db } = handle;
+    const demoHash = isPglite ? await hashPassword(createAuth(db), DEMO_PASSWORD) : null;
     await db.transaction(async (tx) => {
       await tx
         .insert(clients)
@@ -81,6 +92,13 @@ export async function seed(url: string | undefined = process.env.DATABASE_URL, o
           },
         ])
         .onConflictDoNothing();
+      if (demoHash) {
+        const demoUsers = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(inArray(users.id, [ID.admin, ID.userComptoir, ID.userMartin]));
+        for (const { id } of demoUsers) await storePasswordHash(tx, id, demoHash);
+      }
       const now = new Date();
       await tx
         .insert(screens)
@@ -175,7 +193,7 @@ export async function seed(url: string | undefined = process.env.DATABASE_URL, o
     const [{ count } = { count: 0 }] = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(clients);
-    return { clients: count };
+    return { clients: count, demoPasswords: demoHash !== null };
   } finally {
     await handle.close();
   }

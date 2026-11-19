@@ -101,8 +101,9 @@ export const clients = pgTable("clients", {
 });
 
 /**
- * Utilisateurs de l'application. L'`id` est un texte libre, compatible avec
- * better-auth (T04 ajoutera ses tables de sessions et de comptes).
+ * Utilisateurs de l'application. C'est aussi la table « user » de better-auth
+ * (même `id` texte) : better-auth y lit l'e-mail et le nom, mais n'y crée
+ * jamais de ligne (pas d'inscription publique, voir src/server/auth/better-auth.ts).
  * Un admin n'a pas de client ; un utilisateur client en a toujours un.
  */
 export const users = pgTable(
@@ -117,6 +118,10 @@ export const users = pgTable(
       onDelete: "restrict",
     }),
     active: boolean("active").notNull().default(true),
+    /** Champ exigé par better-auth (pas de vérification d'e-mail pour l'instant). */
+    emailVerified: boolean("email_verified").notNull().default(false),
+    /** Champ exigé par better-auth (non utilisé). */
+    image: text("image"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -128,6 +133,78 @@ export const users = pgTable(
       sql`(${t.role} = 'admin' AND ${t.clientId} IS NULL) OR (${t.role} = 'client' AND ${t.clientId} IS NOT NULL)`,
     ),
   ],
+);
+
+// ─── Connexion (tables de better-auth) ─────────────────────────────────────
+
+/**
+ * Sessions ouvertes (une ligne par appareil connecté). Le cookie du navigateur
+ * ne contient que le jeton signé ; tout le reste est ici, côté serveur.
+ * `acting_as_client_id` : espace client ouvert par un admin (jamais lu depuis
+ * le navigateur). Supprimer la ligne = déconnecter l'appareil.
+ */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: id(),
+    token: text("token").notNull().unique(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    actingAsClientId: text("acting_as_client_id").references(() => clients.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("sessions_user_id_idx").on(t.userId)],
+);
+
+/**
+ * Moyens de connexion d'un utilisateur. Pour nous : un seul, « credential »
+ * (e-mail + mot de passe), dont `password` contient le mot de passe HACHÉ par
+ * better-auth (jamais en clair).
+ */
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: id(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("accounts_user_id_idx").on(t.userId),
+    uniqueIndex("accounts_provider_account_idx").on(t.providerId, t.accountId),
+  ],
+);
+
+/** Jetons temporaires de better-auth (non utilisés pour l'instant, table exigée). */
+export const verifications = pgTable(
+  "verifications",
+  {
+    id: id(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("verifications_identifier_idx").on(t.identifier)],
 );
 
 // ─── Écrans et médias ──────────────────────────────────────────────────────
