@@ -148,8 +148,8 @@ describe("QA token : expiration, réponses anormales, identifiants", () => {
   it("expires_in plus court que la marge (30 s < 60 s) : les appels réussissent, sans boucle de demandes de token", async () => {
     const client = banc.nouveauClient({ fetch: fetchTokenModifie((c) => ({ ...c, expires_in: 30 })) });
     for (let i = 0; i < 3; i++) await client.getAbout();
-    // Constat : aujourd'hui un token par appel (la marge de 60 s dépasse la durée de vie) ; jamais plus.
-    expect(banc.tokenCalls()).toBeLessThanOrEqual(3);
+    // Tour 2 : la marge est plafonnée à la moitié de la durée de vie → un seul token pour ces 3 appels rapprochés.
+    expect(banc.tokenCalls()).toBe(1);
     expect(banc.calls("/api/about")).toBe(3);
   });
 
@@ -264,8 +264,8 @@ describe("QA réseau et pagination", () => {
     };
     const client = new XiboClient({ url: "http://127.0.0.1:9", clientId: "x", clientSecret: "y-secret", pageSize: 2, fetch: fauxFetch, retries: 0 });
     await expect(client.listDisplays()).rejects.toBeInstanceOf(XiboUnexpectedResponseError);
-    // Constat : borne de sécurité à 1000 pages (1000 requêtes avant d'abandonner).
-    expect(appels).toBeLessThanOrEqual(1000);
+    // Tour 2 : la page identique à la précédente est détectée dès la 2e page.
+    expect(appels).toBe(2);
   });
 
   it("coupure de connexion au milieu du corps d'une réponse 200 : erreur typée XiboError", async () => {

@@ -15,7 +15,7 @@
 // - API de contrôle (sans authentification) :
 //   POST /__control/reset                    remet le jeu de données de départ
 //   POST /__control/fault   {type:"http", path, method?, status?, delayMs?, times?, network?,
-//                             body?, contentType?, truncateBody?, afterHandler?}
+//                             body?, contentType?, headers?, truncateBody?, afterHandler?}
 //                            {type:"expireTokens"}
 //                            {type:"displayOffline" | "displayOnline", displayId}
 //   DELETE /__control/fault                  retire toutes les pannes
@@ -77,6 +77,8 @@ export interface MockFault {
   body?: string;
   /** Type du corps brut (défaut text/html). */
   contentType?: string;
+  /** En-têtes ajoutés à la réponse de panne (ex. `Location` pour une redirection 301/302/307/308). */
+  headers?: Record<string, string>;
   /** Envoie les en-têtes et le début du corps, puis coupe la connexion (coupure en pleine réponse). */
   truncateBody?: boolean;
   /**
@@ -1214,7 +1216,7 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
         return true;
       }
       if (p.body !== undefined) {
-        if (!res.destroyed) res.writeHead(p.status ?? 200, { "Content-Type": p.contentType ?? "text/html" }).end(p.body);
+        if (!res.destroyed) res.writeHead(p.status ?? 200, { "Content-Type": p.contentType ?? "text/html", ...p.headers }).end(p.body);
         return true;
       }
       if (p.status) {
