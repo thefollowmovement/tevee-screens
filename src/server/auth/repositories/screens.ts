@@ -112,11 +112,12 @@ export interface ScreenAssignment {
 }
 
 /**
- * Cœur de `assign`, dans une transaction en cours. La ligne de l'écran est
- * verrouillée : deux attributions simultanées du même écran passent l'une
- * après l'autre.
+ * Cœur de l'attribution, dans une transaction en cours. La ligne de l'écran
+ * est verrouillée : deux attributions simultanées du même écran passent l'une
+ * après l'autre. Utilisé par `assignWithXiboJob` et par le module interne
+ * `../internal/screens-assign` (tests et code interne seulement).
  */
-async function assignInTx(
+export async function assignInTx(
   tx: Executor,
   ctx: AccessContext,
   id: string,
@@ -240,30 +241,17 @@ export function screensRepository(db: Database) {
     },
 
     /**
-     * Attribue l'écran à un client (ou le libère avec `null`). Admin global
-     * seulement. Pour qu'aucune donnée de l'ancien client ne reste liée à
-     * l'écran :
-     * - refusé si l'écran est encore visé par une campagne ou une diffusion
-     *   express de son client actuel ;
-     * - sinon, la liste de ce qui passe sur l'écran (médias de l'ancien
-     *   client) est vidée dans la même transaction.
-     * Le journal reçoit une ligne par client concerné, sans révéler l'autre.
-     *
-     * RÉSERVÉ AUX TESTS ET AU CODE INTERNE : ne crée AUCUNE tâche Xibo (l'écran
-     * garderait dans Xibo le contenu de l'ancien client). L'interface passe
-     * obligatoirement par assignScreen / unassignScreen
-     * (src/server/screens/assignment.ts). Une règle ESLint interdit cet appel
-     * dans src/app/.
-     */
-    async assign(ctx: AccessContext, id: string, clientId: string | null): Promise<Screen> {
-      requireGlobalAdmin(ctx);
-      return db.transaction(async (tx) => (await assignInTx(tx, ctx, id, clientId)).screen);
-    },
-
-    /**
      * Attribue l'écran à un client (ou le libère avec `null`) ET crée, dans la
      * même transaction, la tâche « prepare_screen » qui le prépare (ou le
-     * nettoie) dans Xibo. Admin global seulement. Mêmes refus que `assign`.
+     * nettoie) dans Xibo. Admin global seulement. Pour qu'aucune donnée de
+     * l'ancien client ne reste liée à l'écran : refusé si l'écran est encore
+     * visé par une campagne ou une diffusion express de son client actuel ;
+     * sinon, la liste de ce qui passe sur l'écran est vidée dans la même
+     * transaction. Le journal reçoit une ligne par client concerné, sans
+     * révéler l'autre.
+     *
+     * C'est la SEULE attribution exposée par la garde : l'attribution sans
+     * tâche Xibo est dans `../internal/screens-assign` (tests et code interne).
      * - Ligne de l'écran verrouillée (`SELECT … FOR UPDATE`).
      * - Changement vers un client : `name` obligatoire (le nom de l'ancien
      *   client ne doit pas rester) ; libération : nom neutre « Écran non

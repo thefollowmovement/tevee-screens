@@ -7,6 +7,7 @@ import { alerts, auditLog, campaigns, clients, jobs, users } from "@/server/db/s
 import type { AccessContext, AuditLogEntry } from "./index";
 import { rows, snapshotCounts } from "./qa-helpers";
 import { createFixture, type Fixture } from "./test-fixtures";
+import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign";
 
 let f: Fixture;
 
@@ -165,7 +166,7 @@ describe("QA intégrité — journal d'audit", () => {
       ["user.update", ctx.admin, () => data.users.update(ctx.admin, userId, { active: false }), () => ({ clientId: ids.A, actingAsClientId: null })],
       ["user.delete", ctx.admin, () => data.users.delete(ctx.admin, userId), () => ({ clientId: ids.A, targetId: userId })],
       ["screen.create", ctx.admin, async () => { screenId = (await data.screens.create(ctx.admin, { name: "Audit", xiboDisplayId: 8001 })).id; }, () => ({ clientId: null, targetId: screenId })],
-      ["screen.assign", ctx.admin, () => data.screens.assign(ctx.admin, screenId, ids.A), () => ({ clientId: ids.A })],
+      ["screen.assign", ctx.admin, () => assignScreenWithoutXiboJob(f.handle.db, ctx.admin, screenId, ids.A), () => ({ clientId: ids.A })],
       ["screen.update", ctx.a, () => data.screens.update(ctx.a, screenId, { name: "Audit 2" }), () => ({ clientId: ids.A, actorUserId: ids.userA })],
       ["media.create", ctx.a, async () => { mediaId = (await data.media.create(ctx.a, { name: "Audit", ...png })).id; }, () => ({ clientId: ids.A, targetId: mediaId })],
       ["media.update", ctx.a, () => data.media.update(ctx.a, mediaId, { name: "Audit 2" }), () => ({ clientId: ids.A })],

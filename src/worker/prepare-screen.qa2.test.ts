@@ -414,10 +414,11 @@ describe("QA2 — Xibo au comportement inattendu sur les événements", () => {
     const widgetsBefore = [...b.mock.state.widgets.keys()].sort();
     const { job: j } = await assignScreen(b.ctx.admin, a.s.id, b.ids.B, "Comptoir B", opts());
     const done = await runUntilDone(j.id);
-    expect(done).toMatchObject({ status: "failed", error: EVENTS_WITHOUT_GROUPS });
+    expect(done).toMatchObject({ status: "failed", error: PREPARATION_BLOCKED });
     expect([...b.mock.state.events.keys()].sort()).toEqual(eventsBefore);
     expect([...b.mock.state.widgets.keys()].sort()).toEqual(widgetsBefore);
     expect(await adminAlerts()).toHaveLength(1);
+    expect((await adminAlerts())[0]!.message).toContain(EVENTS_WITHOUT_GROUPS);
     expect(await data.alerts.list(b.ctx.b)).toHaveLength(0);
   });
 
@@ -429,7 +430,7 @@ describe("QA2 — Xibo au comportement inattendu sur les événements", () => {
     });
     const { job: j } = await unassignScreen(b.ctx.admin, a.s.id, opts());
     const done = await runUntilDone(j.id);
-    expect(done).toMatchObject({ status: "failed", error: EVENTS_WITHOUT_GROUPS });
+    expect(done).toMatchObject({ status: "failed", error: PREPARATION_BLOCKED });
     expect(b.mock.state.events.has(a.event.eventId)).toBe(true);
     expect([...b.mock.state.widgets.values()].filter((w) => w.playlistId === a.s.xiboPlaylistId)).toHaveLength(2);
   });

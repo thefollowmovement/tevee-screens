@@ -252,11 +252,15 @@ describe("événements : vérifiés avant toute action", () => {
     });
     const { job: j } = await assignScreen(b.ctx.admin, s.id, b.ids.B, "Comptoir", opts());
     const done = await runUntilDone(j.id);
-    expect(done).toMatchObject({ status: "failed", error: EVENTS_WITHOUT_GROUPS });
+    expect(done).toMatchObject({ status: "failed", error: PREPARATION_BLOCKED });
     expect(b.mock.state.events.has(event.eventId)).toBe(true);
     expect(widgetsOf(s.xiboPlaylistId!)).toHaveLength(2);
     const [alert] = await adminAlerts();
     expect(alert!.message).toContain(String(event.eventId));
+    // Détail technique pour l'équipe Tevee seulement ; le client voit le message neutre.
+    expect(alert!.message).toContain(EVENTS_WITHOUT_GROUPS);
+    expect((await data.jobs.get(b.ctx.b, j.id)).error).toBe(PREPARATION_BLOCKED);
+    expect(await data.alerts.list(b.ctx.b)).toHaveLength(0);
   });
 
   it("liste d'événements vide de groupes (`displayGroups: []`) : même refus", async () => {
@@ -268,8 +272,10 @@ describe("événements : vérifiés avant toute action", () => {
     });
     const { job: j } = await unassignScreen(b.ctx.admin, s.id, opts());
     const done = await runUntilDone(j.id);
-    expect(done).toMatchObject({ status: "failed", error: EVENTS_WITHOUT_GROUPS });
+    expect(done).toMatchObject({ status: "failed", error: PREPARATION_BLOCKED });
     expect(b.mock.state.events.has(event.eventId)).toBe(true);
+    const [alert] = await adminAlerts();
+    expect(alert!.message).toContain(EVENTS_WITHOUT_GROUPS);
   });
 
   it("Xibo ignore le filtre `displayGroupIds[]` (renvoie tout le CMS) : aucun événement d'un autre groupe supprimé", async () => {

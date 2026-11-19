@@ -7,6 +7,7 @@ import { campaignScreens, expressBroadcastScreens, jobs, screenItems, users } fr
 import { AccessDeniedError, NotFoundError, ValidationError, type AccessContext } from "./index";
 import { crossClientLinks, snapshotCounts } from "./qa-helpers";
 import { createFixture, type Fixture } from "./test-fixtures";
+import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign";
 
 let f: Fixture;
 
@@ -32,8 +33,8 @@ describe("QA tour 2 — réattribution d'un écran", () => {
   it("refusée (campagne ou diffusion) : playlist intacte, aucune ligne d'audit, rien de changé", async () => {
     const { data, ids, ctx, handle } = f;
     const before = await snapshotCounts(handle.db);
-    await expect(data.screens.assign(ctx.admin, ids.screenA, ids.B)).rejects.toBeInstanceOf(ValidationError);
-    await expect(data.screens.assign(ctx.admin, ids.screenA, null)).rejects.toBeInstanceOf(ValidationError);
+    await expect(assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B)).rejects.toBeInstanceOf(ValidationError);
+    await expect(assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, null)).rejects.toBeInstanceOf(ValidationError);
     expect(await snapshotCounts(handle.db)).toEqual(before);
     expect(await data.screenItems.list(ctx.a, ids.screenA)).toHaveLength(1);
   });
@@ -42,7 +43,7 @@ describe("QA tour 2 — réattribution d'un écran", () => {
     const { data, ids, ctx, handle } = f;
     await handle.db.delete(campaignScreens).where(eq(campaignScreens.screenId, ids.screenA));
     await data.expressBroadcasts.update(ctx.a, ids.expressA, { status: "cancelled" });
-    await expect(data.screens.assign(ctx.admin, ids.screenA, ids.B)).rejects.toBeInstanceOf(ValidationError);
+    await expect(assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B)).rejects.toBeInstanceOf(ValidationError);
     expect((await data.screens.get(ctx.a, ids.screenA)).clientId).toBe(ids.A);
   });
 
@@ -50,22 +51,22 @@ describe("QA tour 2 — réattribution d'un écran", () => {
     const { data, ids, ctx, handle } = f;
     await freeScreenA();
     const before = await snapshotCounts(handle.db);
-    await expect(data.screens.assign(ctx.admin, ids.screenA, "fantome")).rejects.toThrow();
+    await expect(assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, "fantome")).rejects.toThrow();
     expect(await snapshotCounts(handle.db)).toEqual(before);
     expect(await data.screenItems.list(ctx.a, ids.screenA)).toHaveLength(1);
   });
 
   it("vers le même client : sans effet (playlist gardée, pas d'audit)", async () => {
-    const { data, ids, ctx, handle } = f;
+    const { ids, ctx, handle } = f;
     const before = await snapshotCounts(handle.db);
-    await data.screens.assign(ctx.admin, ids.screenA, ids.A);
+    await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.A);
     expect(await snapshotCounts(handle.db)).toEqual(before);
   });
 
   it("A → B acceptée : playlist vidée, aucun lien entre clients, B ne voit rien de A, A ne voit plus l'écran", async () => {
     const { data, ids, ctx, handle } = f;
     await freeScreenA();
-    await data.screens.assign(ctx.admin, ids.screenA, ids.B);
+    await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B);
     expect(await crossClientLinks(handle.db)).toEqual([]);
     expect(await data.screenItems.list(ctx.b, ids.screenA)).toEqual([]);
     await expect(data.screens.get(ctx.a, ids.screenA)).rejects.toBeInstanceOf(NotFoundError);
@@ -85,7 +86,7 @@ describe("QA tour 2 — réattribution d'un écran", () => {
   it("audit : une ligne par client, et aucune ligne visible par l'un ne contient l'identifiant de l'autre", async () => {
     const { data, ids, ctx } = f;
     await freeScreenA();
-    await data.screens.assign(ctx.admin, ids.screenA, ids.B);
+    await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B);
     const forA = await data.auditLog.list(ctx.a, { limit: 500 });
     const forB = await data.auditLog.list(ctx.b, { limit: 500 });
     const unassign = forA.filter((r) => r.action === "screen.unassign");
@@ -103,9 +104,9 @@ describe("QA tour 2 — réattribution d'un écran", () => {
   it("A → libre → B : playlist vidée dès la libération, deux lignes « retiré / attribué »", async () => {
     const { data, ids, ctx, handle } = f;
     await freeScreenA();
-    await data.screens.assign(ctx.admin, ids.screenA, null);
+    await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, null);
     expect(await handle.db.select().from(screenItems).where(eq(screenItems.screenId, ids.screenA))).toEqual([]);
-    await data.screens.assign(ctx.admin, ids.screenA, ids.B);
+    await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B);
     expect(await crossClientLinks(handle.db)).toEqual([]);
     const all = await data.auditLog.list(ctx.admin, { limit: 500 });
     expect(all.filter((r) => r.targetId === ids.screenA).map((r) => r.action).sort()).toEqual([
@@ -115,12 +116,12 @@ describe("QA tour 2 — réattribution d'un écran", () => {
   });
 
   it("refusée à l'admin dans l'espace d'un client et au client lui-même", async () => {
-    const { data, ids, ctx, handle } = f;
+    const { ids, ctx, handle } = f;
     await freeScreenA();
     const before = await snapshotCounts(handle.db);
     for (const c of [ctx.a, ctx.b, ctx.adminAsA]) {
-      await expect(data.screens.assign(c, ids.screenA, ids.B)).rejects.toThrow();
-      await expect(data.screens.assign(c, ids.screenFree, c.clientId ?? ids.A)).rejects.toThrow();
+      await expect(assignScreenWithoutXiboJob(f.handle.db, c, ids.screenA, ids.B)).rejects.toThrow();
+      await expect(assignScreenWithoutXiboJob(f.handle.db, c, ids.screenFree, c.clientId ?? ids.A)).rejects.toThrow();
     }
     expect(await snapshotCounts(handle.db)).toEqual(before);
   });
@@ -357,11 +358,11 @@ describe("QA tour 2 — aucun ancien trou rouvert", () => {
     });
     await data.campaigns.setMedia(ctx.a, c.id, [m.id, ids.mediaA]);
     await data.campaigns.setScreens(ctx.a, c.id, [ids.screenA]);
-    await data.screens.assign(ctx.admin, ids.screenFree, ids.A);
+    await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenFree, ids.A);
     await data.screenItems.add(ctx.a, ids.screenFree, { mediaId: m.id, position: 0 });
-    await data.screens.assign(ctx.admin, ids.screenFree, ids.B);
+    await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenFree, ids.B);
     await data.screenItems.add(ctx.b, ids.screenFree, { mediaId: ids.mediaB, position: 0 });
-    await expect(data.screens.assign(ctx.admin, ids.screenA, ids.B)).rejects.toThrow();
+    await expect(assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B)).rejects.toThrow();
     expect(await crossClientLinks(handle.db)).toEqual([]);
   });
 });

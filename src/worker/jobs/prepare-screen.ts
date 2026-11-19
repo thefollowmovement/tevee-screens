@@ -86,7 +86,10 @@ export function fullscreenLayoutName(playlistName: string): string {
 
 /** Message de la tâche (visible du client) quand l'équipe Tevee doit intervenir. */
 export const PREPARATION_BLOCKED = "Préparation de l'écran bloquée : l'équipe Tevee doit intervenir.";
-/** Message de la tâche quand Xibo ne dit pas quels groupes vise un événement. */
+/**
+ * Début du détail technique (alerte admin seulement) quand Xibo ne dit pas
+ * quels groupes vise un événement. Le client, lui, voit `PREPARATION_BLOCKED`.
+ */
 export const EVENTS_WITHOUT_GROUPS = "Réponse Xibo sans groupes d'écrans : nettoyage impossible, vérifier à la main.";
 /** Message de la tâche quand l'écran a été supprimé de Xibo. */
 export const DISPLAY_GONE = "L'écran n'existe plus dans Xibo : préparation impossible.";
@@ -303,7 +306,8 @@ interface GroupEvent {
 /**
  * Événements qui visent le groupe. Si Xibo ne dit pas quels groupes vise un
  * événement, on ne peut pas savoir s'il touche d'autres écrans : rien n'est
- * supprimé, la tâche échoue (alerte admin). Les événements qui ne visent pas
+ * supprimé, la tâche échoue (message neutre pour le client, détail dans
+ * l'alerte admin). Les événements qui ne visent pas
  * le groupe sont écartés (filtre `displayGroupIds[]` ignoré par le serveur).
  */
 async function eventsOfGroup(xibo: XiboClient, displayGroupId: number): Promise<GroupEvent[]> {
@@ -311,8 +315,8 @@ async function eventsOfGroup(xibo: XiboClient, displayGroupId: number): Promise<
   const withoutGroups = events.filter((e) => !Array.isArray(e.displayGroups) || e.displayGroups.length === 0);
   if (withoutGroups.length > 0) {
     throw new ManualInterventionError(
-      EVENTS_WITHOUT_GROUPS,
-      `Xibo a renvoyé ${withoutGroups.length} événement(s) sans la liste des groupes d'écrans visés (n° ${withoutGroups
+      PREPARATION_BLOCKED,
+      `${EVENTS_WITHOUT_GROUPS} Xibo a renvoyé ${withoutGroups.length} événement(s) sans la liste des groupes d'écrans visés (n° ${withoutGroups
         .map((e) => e.eventId)
         .join(", ")}) en lisant le groupe n° ${displayGroupId} : aucun événement supprimé. Vérifier le planning de cet écran dans Xibo.`,
     );

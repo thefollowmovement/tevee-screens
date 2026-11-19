@@ -20,6 +20,7 @@ import { JOB_HANDLERS } from "./jobs/handlers";
 import { PREPARATION_BLOCKED, PREPARE_SCREEN_ALERT, screenObjectName } from "./jobs/prepare-screen";
 import { runNextJob } from "./jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
+import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign";
 
 let b: Bench;
 let data: DataAccess;
@@ -715,7 +716,7 @@ describe("QA — isolation", () => {
       await expect(data.screens.assignWithXiboJob(ctx, b.ids.screen2, ctx.clientId, { name: "x" })).rejects.toBeInstanceOf(
         AccessDeniedError,
       );
-      await expect(data.screens.assign(ctx, b.ids.screen2, ctx.clientId)).rejects.toBeInstanceOf(AccessDeniedError);
+      await expect(assignScreenWithoutXiboJob(b.handle.db, ctx, b.ids.screen2, ctx.clientId)).rejects.toBeInstanceOf(AccessDeniedError);
     }
     expect(await b.handle.db.select().from(jobs)).toHaveLength(0);
     expect((await screen(b.ids.screen1)).clientId).toBe(b.ids.A);

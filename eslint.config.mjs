@@ -30,6 +30,33 @@ const RAW_DB_PATTERNS = [
   },
 ];
 
+// Modules internes de la garde (ex. attribution d'un écran sans tâche Xibo) :
+// réservés aux tests, au worker et au code serveur, jamais à l'interface.
+const INTERNAL_AUTH_PATTERN = {
+  group: ["**/server/auth/internal", "**/server/auth/internal/*", "**/auth/internal", "**/auth/internal/*"],
+  message:
+    "Module interne de la garde : réservé aux tests et au code serveur. Utilisez assignScreen / unassignScreen (@/server/screens/assignment).",
+};
+
+// `screens.assign` sous toutes ses formes courantes. `S` = expression qui
+// désigne les dépôts d'écrans (`screens`, `x.screens`, `x['screens']`),
+// `A` = la clé `assign` (identifiant ou chaîne).
+const S_OBJ = ":matches([object.name='screens'], [object.property.name='screens'], [object.property.value='screens'])";
+const A_PROP = ":matches([property.name='assign'], [property.value='assign'])";
+const A_KEY = "Property:matches([key.name='assign'], [key.value='assign'])";
+const SCREENS_ASSIGN_SELECTOR = [
+  // data.screens.assign, screens.assign, data.screens?.assign, data.screens['assign']
+  `MemberExpression${S_OBJ}${A_PROP}`,
+  // const { assign } = data.screens ; const { assign: a } = screens
+  `VariableDeclarator:matches([init.name='screens'], [init.property.name='screens'], [init.property.value='screens']) > ObjectPattern > ${A_KEY}`,
+  // ({ assign } = data.screens)
+  `AssignmentExpression:matches([right.name='screens'], [right.property.name='screens'], [right.property.value='screens']) > ObjectPattern > ${A_KEY}`,
+  // const { screens: { assign } } = data ; ({ screens: { assign } }) en paramètre
+  `Property:matches([key.name='screens'], [key.value='screens']) > ObjectPattern > ${A_KEY}`,
+].join(", ");
+const SCREENS_ASSIGN_MESSAGE =
+  "screens.assign est réservé aux tests et au code interne : utilisez assignScreen / unassignScreen (@/server/screens/assignment).";
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -47,19 +74,23 @@ const eslintConfig = defineConfig([
   },
   // Attribution d'un écran : l'interface passe obligatoirement par
   // assignScreen / unassignScreen (src/server/screens/assignment.ts), qui
-  // créent la tâche de préparation Xibo. `screens.assign` ne la crée pas.
+  // créent la tâche de préparation Xibo. L'attribution SANS tâche Xibo n'est
+  // plus exposée par la garde (`data.screens` n'a pas de méthode `assign`) :
+  // elle vit dans src/server/auth/internal/screens-assign.ts, dont l'import est
+  // interdit ici. Le lint refuse aussi toute écriture de `screens.assign`
+  // (point, crochets, chaînage optionnel, destructuration, renommage), pour
+  // qu'elle ne réapparaisse pas par mégarde.
   {
     files: ["src/app/**/*.{ts,tsx,mts,js,jsx,mjs}"],
     ignores: ["src/**/*.test.{ts,tsx}"],
     rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [...RAW_DB_PATTERNS, INTERNAL_AUTH_PATTERN] },
+      ],
       "no-restricted-syntax": [
         "error",
-        {
-          selector:
-            "MemberExpression[property.name='assign'][object.type='MemberExpression'][object.property.name='screens'], MemberExpression[property.name='assign'][object.name='screens']",
-          message:
-            "screens.assign est réservé aux tests et au code interne : utilisez assignScreen / unassignScreen (@/server/screens/assignment).",
-        },
+        { selector: SCREENS_ASSIGN_SELECTOR, message: SCREENS_ASSIGN_MESSAGE },
       ],
     },
   },
