@@ -8,6 +8,20 @@
       "when": 1795110776221,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795111776951,
+      "tag": "0001_schema_metier",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795113464586,
+      "tag": "0002_corrections_revue",
+      "breakpoints": true
     }
   ]
 }

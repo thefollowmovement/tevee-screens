@@ -14,7 +14,8 @@
     "test": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run test",
     "mock:xibo": "tsx mock-xibo/index.ts",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "db:seed": "tsx --conditions=react-server scripts/seed.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.17",

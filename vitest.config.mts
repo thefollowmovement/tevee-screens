@@ -5,9 +5,10 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
-      // `server-only` lève une erreur hors des composants serveur de Next ; en
-      // test (Node pur) on le remplace par son module vide.
-      "server-only": fileURLToPath(new URL("./node_modules/server-only/empty.js", import.meta.url)),
+      // "server-only" lève une erreur hors de Next.js : module vide en test.
+      "server-only": fileURLToPath(
+        new URL("./src/test-utils/server-only-vide.ts", import.meta.url),
+      ),
     },
   },
   test: {
