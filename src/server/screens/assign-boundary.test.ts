@@ -63,6 +63,102 @@ describe("screens.assign interdit dans l'interface", () => {
   }, 30_000);
 });
 
+// T06c : frontière inversée. Le module interne (`auth/internal*`) n'est
+// importable que depuis src/server/auth, src/server/screens, le worker et les
+// tests ; les dépôts (`auth/repositories*`, ex. `assignInTx`) seulement depuis
+// src/server/auth et les tests. Import statique, réexport, `import()` et
+// `require()` sont tous couverts.
+const BOUNDARY_RULES = new Set(["no-restricted-imports", "no-restricted-syntax"]);
+
+async function boundaryErrors(filePath: string, code: string) {
+  const [result] = await eslint.lintText(code, { filePath });
+  return (result?.messages ?? []).filter((m) => m.ruleId !== null && BOUNDARY_RULES.has(m.ruleId));
+}
+
+const INTERNAL_IMPORTS: [string, string][] = [
+  ["import @/", 'import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign";\nexport const f = assignScreenWithoutXiboJob;\n'],
+  ["import avec extension", 'import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign.ts";\nexport const f = assignScreenWithoutXiboJob;\n'],
+  ["import du dossier", 'import * as m from "@/server/auth/internal";\nexport const f = m;\n'],
+  ["import relatif", 'import { assignScreenWithoutXiboJob } from "../../server/auth/internal/screens-assign";\nexport const f = assignScreenWithoutXiboJob;\n'],
+  ["import relatif détourné", 'import { assignScreenWithoutXiboJob } from "../../server/auth/./internal/screens-assign";\nexport const f = assignScreenWithoutXiboJob;\n'],
+  ["réexport renommé", 'export { assignScreenWithoutXiboJob as assignQuick } from "@/server/auth/internal/screens-assign";\n'],
+  ["réexport global", 'export * from "../auth/internal/screens-assign";\n'],
+  ["import() @/", 'export async function f() { return (await import("@/server/auth/internal/screens-assign")).assignScreenWithoutXiboJob; }\n'],
+  ["import() relatif avec extension", 'export async function f() { return (await import("../../server/auth/internal/screens-assign.ts")).assignScreenWithoutXiboJob; }\n'],
+  ["import() gabarit", 'export async function f(n: string) { return import(`@/server/auth/internal/${n}`); }\n'],
+  ["require", 'export const f = () => require("@/server/auth/internal/screens-assign");\n'],
+];
+
+describe("T06c — module interne de la garde : interdit hors zones autorisées", () => {
+  const refused = [
+    "src/app/admin/actions.ts",
+    "src/actions/admin.ts",
+    "src/lib/screens.ts",
+    "src/server/admin/screens.ts",
+    "src/server/xibo/x.ts",
+    "src/server/db/x.ts",
+    "src/components/ecran.tsx",
+  ];
+  it.each(INTERNAL_IMPORTS)("%s : refusé", async (_label, code) => {
+    for (const file of refused) {
+      expect((await boundaryErrors(file, code)).length, `${file} : aucune erreur`).toBeGreaterThan(0);
+    }
+  }, 120_000);
+
+  const allowed = [
+    "src/server/auth/x.ts",
+    "src/server/auth/repositories/x.ts",
+    "src/server/screens/x.ts",
+    "src/server/screens/sous-dossier/x.ts",
+    "src/worker/x.ts",
+    "src/worker/jobs/x.ts",
+    "src/app/admin/actions.test.ts",
+    "src/lib/screens.test.tsx",
+    "src/worker/test-utils.ts",
+    "src/test-utils/x.ts",
+    "src/server/xibo/test-fixtures.ts",
+  ];
+  it.each(INTERNAL_IMPORTS)("%s : autorisé dans la garde, src/server/screens, le worker et les tests", async (_label, code) => {
+    for (const file of allowed) {
+      expect(await boundaryErrors(file, code), file).toEqual([]);
+    }
+  }, 120_000);
+});
+
+const REPOSITORY_IMPORTS: [string, string][] = [
+  ["import @/", 'import { assignInTx } from "@/server/auth/repositories/screens";\nexport const f = assignInTx;\n'],
+  ["import relatif", 'import { assignInTx } from "../auth/repositories/screens";\nexport const f = assignInTx;\n'],
+  ["import du dossier", 'import * as r from "@/server/auth/repositories";\nexport const f = r;\n'],
+  ["réexport renommé", 'export { assignInTx as assign } from "@/server/auth/repositories/screens.ts";\n'],
+  ["import()", 'export async function f() { return (await import("@/server/auth/repositories/screens")).assignInTx; }\n'],
+];
+
+describe("T06c — dépôts de la garde (assignInTx…) : réservés à la garde et aux tests", () => {
+  it.each(REPOSITORY_IMPORTS)("%s : refusé hors de src/server/auth, worker et src/server/screens compris", async (_label, code) => {
+    for (const file of ["src/app/x.ts", "src/lib/x.ts", "src/server/screens/x.ts", "src/worker/x.ts", "src/server/db/x.ts"]) {
+      expect((await boundaryErrors(file, code)).length, `${file} : aucune erreur`).toBeGreaterThan(0);
+    }
+  }, 120_000);
+
+  it.each(REPOSITORY_IMPORTS)("%s : autorisé dans la garde et les tests", async (_label, code) => {
+    for (const file of ["src/server/auth/x.ts", "src/server/auth/internal/x.ts", "src/worker/x.test.ts", "src/app/x.test.tsx"]) {
+      expect(await boundaryErrors(file, code), file).toEqual([]);
+    }
+  }, 120_000);
+});
+
+describe("T06c — imports légitimes toujours permis", () => {
+  it("l'interface importe la garde, le schéma et assignScreen ; un client voisin reste importable", async () => {
+    const app =
+      'import { getDataAccess, type Screen } from "@/server/auth";\nimport { schema } from "@/server/db";\nimport { assignScreen } from "@/server/screens/assignment";\nexport const x = [getDataAccess, schema, assignScreen];\nexport type S = Screen;\nexport const g = () => import("@/server/auth");\n';
+    for (const file of ["src/app/admin/actions.ts", "src/lib/x.ts", "src/server/admin/x.ts"]) {
+      expect(await boundaryErrors(file, app), file).toEqual([]);
+    }
+    const xibo = 'import { xibo } from "./client";\nexport const x = xibo;\nexport const g = () => import("./client");\n';
+    expect(await boundaryErrors("src/server/xibo/x.ts", xibo)).toEqual([]);
+  }, 60_000);
+});
+
 describe("screens.assign n'est plus exposé par la garde", () => {
   it("createDataAccess(...).screens n'a pas de méthode assign", () => {
     // Pas besoin de base : on ne fait qu'inspecter l'objet construit.

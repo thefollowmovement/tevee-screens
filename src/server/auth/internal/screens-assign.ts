@@ -5,7 +5,9 @@
 // obligatoirement par assignScreen / unassignScreen
 // (src/server/screens/assignment.ts), qui créent la tâche « prepare_screen ».
 // Ce module n'est volontairement pas exposé par `getDataAccess()`, et une règle
-// ESLint interdit de l'importer depuis src/app/ (voir eslint.config.mjs).
+// ESLint interdit de l'importer (statiquement ou par `import()`) ailleurs que
+// dans src/server/auth, src/server/screens, le worker et les tests (voir
+// eslint.config.mjs).
 import "server-only";
 import type { Database } from "@/server/db";
 import { requireGlobalAdmin, type AccessContext } from "../context";

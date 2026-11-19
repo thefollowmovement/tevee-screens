@@ -23,6 +23,36 @@ describe("frontière d'import de la base", () => {
     expect(await restrictedImportErrors("src/app/page-test.tsx", `${code}\nexport {};\n`)).toHaveLength(1);
   }, 30_000);
 
+  // T06c : les imports dynamiques et les chemins avec extension sont couverts.
+  it.each([
+    'import { createDatabase } from "@/server/db/client.ts";\nexport const x = createDatabase;\n',
+    'export const x = () => import("@/server/db/unsafe-system");\n',
+    'export const x = () => import("../server/db/client.ts");\n',
+    'export const x = () => import("postgres");\n',
+    'export const x = () => import("@electric-sql/pglite");\n',
+    'export const x = () => import("drizzle-orm/postgres-js/migrator");\n',
+    'export const x = () => require("drizzle-orm/pglite");\n',
+  ])("refusé dans une page et un module utilitaire (T06c) : %s", async (code) => {
+    for (const file of ["src/app/page-test.tsx", "src/lib/x.ts", "src/server/screens/x.ts"]) {
+      const [result] = await eslint.lintText(code, { filePath: file });
+      const found = (result?.messages ?? []).filter(
+        (m) => m.ruleId === "no-restricted-imports" || m.ruleId === "no-restricted-syntax",
+      );
+      expect(found.length, file).toBeGreaterThan(0);
+    }
+  }, 60_000);
+
+  it("import dynamique autorisé : la garde, le module base, le worker et les tests (T06c)", async () => {
+    const code = 'export const x = () => import("@/server/db/unsafe-system");\n';
+    for (const file of ["src/server/auth/x.ts", "src/server/db/x.ts", "src/worker/x.ts", "src/app/x.test.ts"]) {
+      const [result] = await eslint.lintText(code, { filePath: file });
+      expect((result?.messages ?? []).filter((m) => m.ruleId === "no-restricted-syntax"), file).toEqual([]);
+    }
+    const ok = 'export const x = () => [import("@/server/db"), import("@/server/db/schema"), import("drizzle-orm")];\n';
+    const [result] = await eslint.lintText(ok, { filePath: "src/app/page-test.tsx" });
+    expect((result?.messages ?? []).filter((m) => m.ruleId === "no-restricted-syntax")).toEqual([]);
+  }, 60_000);
+
   it("autorisé : la garde, le module base, le worker et les tests", async () => {
     const code = 'import { getSystemDatabase } from "@/server/db/unsafe-system";\nexport const x = getSystemDatabase;\n';
     for (const file of [

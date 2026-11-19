@@ -116,3 +116,17 @@ Une entrée par décision : date, décision, raison, alternatives écartées.
   - `screens.xibo_folder_id` = dossier du client **actuel**. Le dossier client est trouvé ou créé par `findOrCreateClientFolder` (`src/server/xibo/client-folder.ts`, fonction commune avec la médiathèque T07a).
   - **Future « suppression de client »** : ne JAMAIS vider ni supprimer son dossier Xibo `tevee-client-<id>` : il peut contenir les objets (groupe, playlist, layout) d'écrans attribués depuis à d'autres clients (ces objets restent dans le dossier du premier client).
 
+## 2026-11-20 — T06c : verrou d'import du module d'attribution interne
+- **Frontière inversée** : au lieu d'interdire quelques dossiers (src/app/), on interdit partout dans `src/` et on liste les seules zones autorisées. Résultat final :
+
+  | Module | Autorisé seulement dans |
+  |---|---|
+  | base brute (`db/unsafe-system`, `db/client`, pilotes `postgres`, `@electric-sql/pglite`, `drizzle-orm/pglite`, `drizzle-orm/postgres-js`, migrateurs) | `src/server/db`, `src/server/auth`, `src/worker`, tests |
+  | `**/auth/internal*` (attribution d'un écran sans tâche Xibo) | `src/server/auth`, `src/server/screens`, `src/worker`, tests |
+  | `**/auth/repositories*` (fonctions brutes de la garde, dont `assignInTx`) | `src/server/auth`, tests |
+
+  « tests » = `*.test.ts(x)`, `test-utils` et `test-fixtures` (fichier ou dossier). Les réexports (`export … from`), les renommages et les chemins avec extension (`.ts`) ou détournés (`auth/./internal`, `auth/../auth/internal`) sont refusés comme les imports.
+- **Imports dynamiques** : chaque famille a aussi une expression régulière, appliquée par `no-restricted-syntax` à `import("…")`, aux morceaux fixes de ``import(`…`)`` et à `require("…")`. Un chemin entièrement calculé (`import(variable)`) n'est pas détectable par le lint : c'est une limite connue, la revue de code reste nécessaire.
+- **Organisation d'`eslint.config.mjs`** : ESLint n'applique que le dernier bloc qui correspond à un fichier pour une même règle. Les zones sont donc écrites de la plus générale à la plus précise (src/ → src/app → src/server/screens → src/server/db → src/worker ; src/server/auth sans frontière), et chaque zone liste toutes ses interdictions via `importZone(...)`. Pour ajouter une zone ou une famille, modifier ce tableau et la fonction, pas des blocs isolés.
+- `assignInTx` reste dans `src/server/auth/repositories/screens.ts` (la règle sur `auth/repositories*` suffit ; pas de déplacement). `src/server/screens` et le worker n'importent aucun dépôt aujourd'hui : ils passent par `getDataAccess()`.
+- Petit élargissement assumé : les fichiers `test-utils` / `test-fixtures` hors de `src/server/auth`, `src/server/db` et `src/worker` (aujourd'hui seulement `src/test-utils/`) peuvent désormais importer la base brute, comme les fichiers `*.test.ts`. Ne jamais importer un fichier de test depuis le code de l'application.
