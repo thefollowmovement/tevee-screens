@@ -8,11 +8,11 @@ import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MockFault } from "../../mock-xibo/server";
 import { AccessDeniedError, createDataAccess, NotFoundError, ValidationError, type DataAccess } from "@/server/auth";
-import { clients, jobs, screenItems, media, screens } from "@/server/db/schema";
+import { alerts, clients, jobs, screenItems, media, screens } from "@/server/db/schema";
 import { assignScreen, unassignScreen } from "@/server/screens/assignment";
-import { XIBO_EVENT_TYPE } from "@/server/xibo";
+import { clientFolderName, XIBO_EVENT_TYPE } from "@/server/xibo";
 import { JOB_HANDLERS } from "./jobs/handlers";
-import { clientFolderName, screenObjectName } from "./jobs/prepare-screen";
+import { PREPARATION_BLOCKED, PREPARE_SCREEN_ALERT, screenObjectName } from "./jobs/prepare-screen";
 import { runNextJob } from "./jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
@@ -216,7 +216,11 @@ describe("idempotence : job relancé après une panne à chaque étape, jamais d
         const { job: j } = await assignScreen(b.ctx.admin, b.ids.screen1, b.ids.A, "Vitrine", opts());
         const done = await runUntilDone(j.id);
         expect(done.status).toBe("succeeded");
-        expect(done.attempts).toBe(1); // une tentative en erreur, puis la reprise réussie
+        // Une tentative en erreur, puis la reprise réussie. Exception : la création
+        // du dossier au résultat incertain est retrouvée dans la même tentative
+        // (findOrCreateClientFolder, commun avec T07a).
+        const recoveredInPlace = etape.fault.path === "/api/folders" && panne.fault.afterHandler === true;
+        expect(done.attempts).toBe(recoveredInPlace ? 0 : 1);
 
         const x = xiboFor(b.ids.screen1);
         expect(foldersNamed(clientFolderName(b.ids.A))).toHaveLength(1);
@@ -389,7 +393,7 @@ describe("réattribution A → B", () => {
     expect(xiboWrites()).toBe(writes);
   });
 
-  it("événement qui vise aussi un autre écran : pas supprimé, job en échec avec un message clair", async () => {
+  it("événement qui vise aussi un autre écran : pas supprimé, job en échec (message neutre, détail dans l'alerte admin)", async () => {
     const s = await prepareScreen1ForA();
     await makeUnassigned(b.ids.screen3);
     const { job: j3 } = await assignScreen(b.ctx.admin, b.ids.screen3, b.ids.A, "Caisse", opts());
@@ -400,7 +404,9 @@ describe("réattribution A → B", () => {
     const { job: j } = await assignScreen(b.ctx.admin, s.id, b.ids.B, "Comptoir", opts());
     const done = await runUntilDone(j.id);
     expect(done.status).toBe("failed");
-    expect(done.error).toMatch(new RegExp(`n° ${partage.eventId}.*d'autres écrans`));
+    expect(done.error).toBe(PREPARATION_BLOCKED);
+    const [alert] = await b.handle.db.select().from(alerts).where(eq(alerts.type, PREPARE_SCREEN_ALERT));
+    expect(alert!.message).toMatch(new RegExp(`n° ${partage.eventId}.*d'autres écrans`));
     expect(b.mock.state.events.has(partage.eventId)).toBe(true);
   });
 });

@@ -117,10 +117,14 @@ async function scenarioComplet(c: XiboClient): Promise<void> {
   const groupe = await c.createDisplayGroup({ displayGroup: "Conformité", description: "test", folderId: dossier.id, tags: "tevee" });
   await c.assignDisplaysToGroup(groupe.displayGroupId, [1]);
   await c.listDisplayGroups({ displayGroupId: groupe.displayGroupId, displayGroup: "Conformité", displayId: 1, isDisplaySpecific: 0, folderId: dossier.id });
+  await c.editDisplayGroup(groupe.displayGroupId, { displayGroup: "Conformité", description: "test", folderId: dossier.id });
+  await c.assignDisplaysToGroup(groupe.displayGroupId, [3]);
+  await c.unassignDisplaysFromGroup(groupe.displayGroupId, [3]);
   await c.collectNow(groupe.displayGroupId);
 
   const playlist = await c.createPlaylist({ name: "Conformité", folderId: dossier.id, tags: "tevee" });
   await c.listPlaylists({ playlistId: playlist.playlistId, name: "Conformité", folderId: dossier.id, withWidgets: true });
+  await c.editPlaylist(playlist.playlistId, { name: "Conformité", folderId: dossier.id });
   const media = await c.uploadMedia({
     file: imageDeTest(),
     fileName: "conformite.png",
@@ -145,6 +149,8 @@ async function scenarioComplet(c: XiboClient): Promise<void> {
   await c.publishLayout(layout.layoutId);
   await c.listLayouts({ layoutId: layout.layoutId, layout: "Conformité", campaignId: layout.campaignId, publishedStatusId: 1, retired: 0, folderId: dossier.id });
   await c.listCampaigns({ campaignId: layout.campaignId, name: "Conformité", isLayoutSpecific: 1, folderId: dossier.id });
+  expect((await c.listLayoutsUsingPlaylist(playlist.playlistId)).map((l) => l.layoutId)).toEqual([layout.layoutId]);
+  await c.editLayout(layout.layoutId, { name: "Conformité", folderId: dossier.id });
   const layout2 = await c.createFullscreenLayout({ id: media.mediaId, type: "media" });
   await c.publishLayout(layout2.layoutId, { publishDate: "2026-12-01 08:00:00" });
   await c.changeLayout(groupe.displayGroupId, { layoutId: layout.layoutId, campaignId: layout.campaignId, duration: 30, downloadRequired: true, changeMode: "replace" });
@@ -187,6 +193,7 @@ async function scenarioComplet(c: XiboClient): Promise<void> {
   await c.deleteScheduleRecurrence(evenement.eventId);
   await c.deleteScheduleEvent(ponctuel.eventId);
 
+  await c.deleteLayout(layout2.layoutId);
   await c.isMediaUsed(media.mediaId);
   await c.deleteMedia(media.mediaId, { forceDelete: true, purge: true });
 }

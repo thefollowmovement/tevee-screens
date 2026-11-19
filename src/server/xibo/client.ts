@@ -196,6 +196,28 @@ export class XiboClient {
     });
   }
 
+  /** Retire des écrans d'un groupe (le groupe est conservé). */
+  async unassignDisplaysFromGroup(displayGroupId: number, displayIds: number[]): Promise<void> {
+    await this.#action("POST", "/displaygroup/{displayGroupId}/display/unassign", {
+      path: { displayGroupId },
+      form: { displayId: displayIds },
+    });
+  }
+
+  /**
+   * Modifie un groupe statique (nom, description, dossier). Xibo remplace les
+   * champs : renvoyer la description et le dossier actuels pour les garder.
+   */
+  async editDisplayGroup(
+    displayGroupId: number,
+    input: { displayGroup: string; description?: string; folderId?: number },
+  ): Promise<void> {
+    await this.#action("PUT", "/displaygroup/{displayGroupId}", {
+      path: { displayGroupId },
+      form: { ...input, isDynamic: 0 },
+    });
+  }
+
   /** Demande aux écrans du groupe de se synchroniser tout de suite (l'écran doit être en ligne). */
   async collectNow(displayGroupId: number): Promise<void> {
     await this.#action("POST", "/displaygroup/{displayGroupId}/action/collectNow", { path: { displayGroupId } });
@@ -251,6 +273,29 @@ export class XiboClient {
       "playlistId",
       "POST /playlist",
     );
+  }
+
+  /** Renomme une playlist statique (le dossier actuel est renvoyé pour le garder). */
+  async editPlaylist(playlistId: number, input: { name: string; folderId?: number }): Promise<void> {
+    await this.#action("PUT", "/playlist/{playlistId}", { path: { playlistId }, form: { ...input, isDynamic: 0 } });
+  }
+
+  /**
+   * Layouts qui diffusent cette playlist (rapport d'utilisation de Xibo).
+   * Format de la réponse À VÉRIFIER sur le vrai Xibo (docs/xibo-api.md) : on
+   * accepte une liste ou `{ data: [...] }` et on exige un `layoutId` entier
+   * sur chaque ligne, sinon erreur (jamais « aucun layout » par défaut).
+   */
+  async listLayoutsUsingPlaylist(playlistId: number): Promise<{ layoutId: number; layout?: string }[]> {
+    const operation = "GET /playlist/usage/layouts/{playlistId}";
+    const data = await this.#data("GET", "/playlist/usage/layouts/{playlistId}", { path: { playlistId } });
+    const lignes = Array.isArray(data)
+      ? data
+      : data !== null && typeof data === "object" && Array.isArray((data as { data?: unknown }).data)
+        ? (data as { data: unknown[] }).data
+        : null;
+    if (lignes === null) throw reponseInattendue(operation, "une liste était attendue");
+    return lignes.map((ligne) => avecId<{ layoutId: number; layout?: string }>(ligne, "layoutId", operation));
   }
 
   /** Ajoute des médias à une playlist (Xibo crée un widget par média). */
@@ -412,6 +457,16 @@ export class XiboClient {
   /** Layouts (nom filtré partiellement par Xibo : comparer le nom exact). */
   async listLayouts(filter: XiboLayoutFilter = {}): Promise<XiboLayout[]> {
     return this.#http.paginate<XiboLayout>("/layout", { ...filter });
+  }
+
+  /** Renomme un layout (le dossier actuel est renvoyé pour le garder). */
+  async editLayout(layoutId: number, input: { name: string; folderId?: number }): Promise<void> {
+    await this.#action("PUT", "/layout/{layoutId}", { path: { layoutId }, form: { ...input } });
+  }
+
+  /** Supprime un layout (Xibo supprime aussi sa campagne propre et les événements de celle-ci). */
+  async deleteLayout(layoutId: number): Promise<void> {
+    await this.#action("DELETE", "/layout/{layoutId}", { path: { layoutId } });
   }
 
   /** Campagnes Xibo (dont les campagnes propres aux layouts). */

@@ -621,6 +621,42 @@ export const ROUTES: RouteDef[] = [
   },
   {
     method: "POST",
+    path: "/displaygroup/{displayGroupId}/display/unassign",
+    params: ["displayId"],
+    handler: ({ state }, p, q) => {
+      const g = getOr404(state.displayGroups, pathInt(p, "displayGroupId"), "Display Group");
+      if (g.isDisplaySpecific) throw invalid("This is a Display specific Display Group and its assignments cannot be modified.");
+      const ids = q.intArray("displayId") ?? [];
+      if (ids.length === 0) throw invalid("displayId is required", "displayId");
+      for (const id of ids) getOr404(state.displays, id, "Display");
+      g.displayIds = g.displayIds.filter((id) => !ids.includes(id));
+      return noContent();
+    },
+  },
+  {
+    method: "PUT",
+    path: "/displaygroup/{displayGroupId}",
+    params: ["displayGroup", "description", "tags", "isDynamic", "folderId"],
+    handler: ({ state }, p, q) => {
+      const g = getOr404(state.displayGroups, pathInt(p, "displayGroupId"), "Display Group");
+      const nom = q.requiredStr("displayGroup");
+      const isDynamic = q.requiredInt("isDynamic");
+      if ([...state.displayGroups.values()].some((o) => o.displayGroupId !== g.displayGroupId && o.displayGroup === nom)) {
+        throw new XiboHttpError(409, `You already own a display group called '${nom}'. Please choose another name.`, "displayGroup");
+      }
+      const folderId = q.int("folderId") ?? g.folderId;
+      getOr404(state.folders, folderId, "Folder");
+      g.displayGroup = nom;
+      g.isDynamic = isDynamic;
+      g.folderId = folderId;
+      // Comme Xibo (à notre connaissance) : un champ non envoyé est remis à vide.
+      g.description = q.str("description") ?? null;
+      g.tags = q.str("tags") ?? null;
+      return ok(groupJson(g));
+    },
+  },
+  {
+    method: "POST",
     path: "/displaygroup/{displayGroupId}/action/collectNow",
     params: [],
     handler: (ctx, p) => {
@@ -732,6 +768,32 @@ export const ROUTES: RouteDef[] = [
       const pl: MockPlaylist = { playlistId: nextId(state, "playlist"), name, isDynamic, folderId, tags: q.str("tags") ?? null };
       state.playlists.set(pl.playlistId, pl);
       return ok(playlistJson(state, pl), 201);
+    },
+  },
+  {
+    method: "PUT",
+    path: "/playlist/{playlistId}",
+    params: ["name", "tags", "isDynamic", "folderId"],
+    handler: ({ state }, p, q) => {
+      const pl = getOr404(state.playlists, pathInt(p, "playlistId"), "Playlist");
+      const name = q.requiredStr("name");
+      const isDynamic = q.requiredInt("isDynamic");
+      const folderId = q.int("folderId") ?? pl.folderId;
+      getOr404(state.folders, folderId, "Folder");
+      Object.assign(pl, { name, isDynamic, folderId, tags: q.str("tags") ?? null });
+      return ok(playlistJson(state, pl));
+    },
+  },
+  {
+    // Rapport « layouts qui utilisent cette playlist ». Format de réponse du
+    // vrai Xibo non documenté : le mock renvoie une liste d'objets layout.
+    method: "GET",
+    path: "/playlist/usage/layouts/{playlistId}",
+    params: [],
+    handler: ({ state }, p) => {
+      const pl = getOr404(state.playlists, pathInt(p, "playlistId"), "Playlist");
+      const liste = [...state.layouts.values()].filter((l) => l.sourceType === "playlist" && l.sourceId === pl.playlistId);
+      return ok(liste.map(layoutJson));
     },
   },
   {
@@ -1020,6 +1082,38 @@ export const ROUTES: RouteDef[] = [
       state.layouts.set(layoutId, l);
       state.campaigns.set(campaignId, { campaignId, isLayoutSpecific: 1, layoutIds: [layoutId] });
       return ok(layoutJson(l), 201);
+    },
+  },
+  {
+    method: "PUT",
+    path: "/layout/{layoutId}",
+    params: ["name", "description", "tags", "retired", "enableStat", "code", "folderId"],
+    handler: ({ state }, p, q) => {
+      const l = getOr404(state.layouts, pathInt(p, "layoutId"), "Layout");
+      const name = q.requiredStr("name");
+      const folderId = q.int("folderId") ?? l.folderId;
+      getOr404(state.folders, folderId, "Folder");
+      // La campagne propre au layout prend son nom (campaignJson le dérive du layout).
+      l.layout = name;
+      l.folderId = folderId;
+      return ok(layoutJson(l));
+    },
+  },
+  {
+    method: "DELETE",
+    path: "/layout/{layoutId}",
+    params: [],
+    handler: ({ state }, p) => {
+      const l = getOr404(state.layouts, pathInt(p, "layoutId"), "Layout");
+      state.layouts.delete(l.layoutId);
+      // Comme Xibo (à vérifier) : la campagne propre au layout et ses événements disparaissent avec lui.
+      const campagne = state.campaigns.get(l.campaignId);
+      if (campagne?.isLayoutSpecific) {
+        state.campaigns.delete(campagne.campaignId);
+        for (const e of [...state.events.values()]) if (e.campaignId === campagne.campaignId) state.events.delete(e.eventId);
+      }
+      for (const c of state.campaigns.values()) c.layoutIds = c.layoutIds.filter((id) => id !== l.layoutId);
+      return noContent();
     },
   },
   {

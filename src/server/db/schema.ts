@@ -152,6 +152,11 @@ export const screens = pgTable(
     xiboPlaylistId: integer("xibo_playlist_id").unique(),
     xiboLayoutId: integer("xibo_layout_id").unique(),
     xiboCampaignId: integer("xibo_campaign_id"),
+    /**
+     * Dossier du client actuel (`tevee-client-<clientId>`). Les objets Xibo de
+     * l'écran (groupe, playlist, layout) restent dans le dossier du PREMIER
+     * client qui l'a eu : ils ne sont pas déplacés à la réattribution.
+     */
     xiboFolderId: integer("xibo_folder_id"),
     online: boolean("online").notNull().default(false),
     mediaStatus: screenMediaStatus("media_status"),

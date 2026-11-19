@@ -45,6 +45,24 @@ const eslintConfig = defineConfig([
       "no-restricted-imports": ["error", { patterns: RAW_DB_PATTERNS }],
     },
   },
+  // Attribution d'un écran : l'interface passe obligatoirement par
+  // assignScreen / unassignScreen (src/server/screens/assignment.ts), qui
+  // créent la tâche de préparation Xibo. `screens.assign` ne la crée pas.
+  {
+    files: ["src/app/**/*.{ts,tsx,mts,js,jsx,mjs}"],
+    ignores: ["src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "MemberExpression[property.name='assign'][object.type='MemberExpression'][object.property.name='screens'], MemberExpression[property.name='assign'][object.name='screens']",
+          message:
+            "screens.assign est réservé aux tests et au code interne : utilisez assignScreen / unassignScreen (@/server/screens/assignment).",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

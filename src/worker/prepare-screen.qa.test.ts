@@ -13,11 +13,11 @@ import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MockFault } from "../../mock-xibo/server";
 import { AccessDeniedError, createDataAccess, NotFoundError, ValidationError, type DataAccess } from "@/server/auth";
-import { jobs, media, screenItems, screens } from "@/server/db/schema";
+import { alerts, jobs, media, screenItems, screens } from "@/server/db/schema";
 import { assignScreen, unassignScreen } from "@/server/screens/assignment";
-import { XIBO_EVENT_TYPE } from "@/server/xibo";
+import { clientFolderName, XIBO_EVENT_TYPE } from "@/server/xibo";
 import { JOB_HANDLERS } from "./jobs/handlers";
-import { clientFolderName, screenObjectName } from "./jobs/prepare-screen";
+import { PREPARATION_BLOCKED, PREPARE_SCREEN_ALERT, screenObjectName } from "./jobs/prepare-screen";
 import { runNextJob } from "./jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
@@ -564,6 +564,15 @@ describe("QA — contenu de l'ancien client, y compris nettoyage interrompu puis
 });
 
 describe("QA — événement qui vise plusieurs écrans", () => {
+  /** Alerte admin (sans client) qui donne le détail technique. */
+  async function expectBlockedAlert(eventId: number) {
+    const found = await b.handle.db.select().from(alerts).where(eq(alerts.type, PREPARE_SCREEN_ALERT));
+    expect(found).toHaveLength(1);
+    expect(found[0]!.clientId).toBeNull();
+    expect(found[0]!.message).toContain(`n° ${eventId}`);
+    expect(found[0]!.message).toMatch(/retirez cet écran/);
+  }
+
   it("échec clair, rien de cassé sur l'autre écran, puis réussite après correction à la main", async () => {
     await makeUnassigned(b.ids.screen1);
     await makeUnassigned(b.ids.screen3);
@@ -582,8 +591,9 @@ describe("QA — événement qui vise plusieurs écrans", () => {
     const { job: j } = await assignScreen(b.ctx.admin, s1.id, b.ids.B, "Comptoir", opts());
     const done = await runUntilDone(j.id);
     expect(done.status).toBe("failed");
-    expect(done.error).toContain(`n° ${partage.eventId}`);
-    expect(done.error).toMatch(/retirez cet écran/);
+    // Décision T06a tour 2 : message neutre pour le client, détail dans une alerte admin.
+    expect(done.error).toBe(PREPARATION_BLOCKED);
+    await expectBlockedAlert(partage.eventId);
     expect(done.attempts).toBe(0); // pas de nouvelles tentatives inutiles
     expect(b.mock.state.events.get(partage.eventId)!.displayGroupIds).toEqual([s1.xiboDisplayGroupId, s3.xiboDisplayGroupId]);
     // L'écran 3 n'a pas bougé.
@@ -614,7 +624,8 @@ describe("QA — événement qui vise plusieurs écrans", () => {
     const { job: j } = await unassignScreen(b.ctx.admin, s1.id, opts());
     const done = await runUntilDone(j.id);
     expect(done.status).toBe("failed");
-    expect(done.error).toContain(`n° ${partage.eventId}`);
+    expect(done.error).toBe(PREPARATION_BLOCKED);
+    await expectBlockedAlert(partage.eventId);
     expect(b.mock.state.events.has(partage.eventId)).toBe(true);
   });
 });

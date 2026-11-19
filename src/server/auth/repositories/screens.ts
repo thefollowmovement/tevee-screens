@@ -97,6 +97,11 @@ function cleanScreenName(name: string): string {
   return cleaned;
 }
 
+/** Nom neutre d'un écran libéré (le nom donné par l'ancien client ne reste pas). */
+export function unassignedScreenName(xiboDisplayId: number): string {
+  return `Écran non attribué n° ${xiboDisplayId}`;
+}
+
 /** Résultat d'une attribution (ou libération) accompagnée de sa tâche Xibo. */
 export interface ScreenAssignment {
   screen: Screen;
@@ -243,6 +248,12 @@ export function screensRepository(db: Database) {
      * - sinon, la liste de ce qui passe sur l'écran (médias de l'ancien
      *   client) est vidée dans la même transaction.
      * Le journal reçoit une ligne par client concerné, sans révéler l'autre.
+     *
+     * RÉSERVÉ AUX TESTS ET AU CODE INTERNE : ne crée AUCUNE tâche Xibo (l'écran
+     * garderait dans Xibo le contenu de l'ancien client). L'interface passe
+     * obligatoirement par assignScreen / unassignScreen
+     * (src/server/screens/assignment.ts). Une règle ESLint interdit cet appel
+     * dans src/app/.
      */
     async assign(ctx: AccessContext, id: string, clientId: string | null): Promise<Screen> {
       requireGlobalAdmin(ctx);
@@ -254,14 +265,19 @@ export function screensRepository(db: Database) {
      * même transaction, la tâche « prepare_screen » qui le prépare (ou le
      * nettoie) dans Xibo. Admin global seulement. Mêmes refus que `assign`.
      * - Ligne de l'écran verrouillée (`SELECT … FOR UPDATE`).
-     * - Changement de client : nom affiché remplacé par `name` (s'il est
-     *   donné) et dernière capture remise à zéro (elle montre le contenu de
-     *   l'ancien client).
-     * - Même client : seul le nom change ; une nouvelle tâche est créée
-     *   (relancer une préparation en échec, sans risque : elle est idempotente).
-     * - Une seule tâche « prepare_screen » à la fois par écran : celles qui
-     *   attendent encore sont annulées (remplacées par la nouvelle) ; si une
-     *   tâche est en cours d'exécution, l'attribution est refusée.
+     * - Changement vers un client : `name` obligatoire (le nom de l'ancien
+     *   client ne doit pas rester) ; libération : nom neutre « Écran non
+     *   attribué n° <displayId> ». Dans les deux cas, dernière capture remise
+     *   à zéro (elle montre le contenu de l'ancien client).
+     * - Même client : seul le nom change (s'il est donné) ; une nouvelle tâche
+     *   est créée (relancer une préparation en échec, sans risque : elle est
+     *   idempotente).
+     * - Règle commune à TOUTES les tâches qui touchent l'écran
+     *   (`payload.screenId = id` ou `payload.screenIds` contient id, quel que
+     *   soit leur type) : celles pas encore commencées sont annulées ; si
+     *   l'une est en cours d'exécution, l'attribution est refusée. T08 à T10 :
+     *   mettre l'écran visé dans `payload.screenId` ou `payload.screenIds`,
+     *   sinon cette règle ne s'applique pas à vos tâches.
      */
     async assignWithXiboJob(
       ctx: AccessContext,
@@ -272,7 +288,10 @@ export function screensRepository(db: Database) {
       requireGlobalAdmin(ctx);
       const name = options.name === undefined ? undefined : cleanScreenName(options.name);
       return db.transaction(async (tx) => {
-        await lockVisibleScreen(tx, ctx, id);
+        const current = await lockVisibleScreen(tx, ctx, id);
+        if (clientId !== null && current.clientId !== clientId && name === undefined) {
+          throw new ValidationError("Donnez un nom à l'écran pour ce client.");
+        }
         if (clientId !== null) {
           const [client] = await tx
             .select({ active: clients.active })
@@ -284,11 +303,9 @@ export function screensRepository(db: Database) {
             throw new ValidationError("Ce client est désactivé : impossible de lui attribuer un écran.");
           }
         }
-        const samePreparation = and(
-          eq(jobs.type, "prepare_screen"),
-          sql`${jobs.payload} ->> 'screenId' = ${id}`,
-        );
-        // Tâches pas encore commencées : remplacées par la nouvelle.
+        // Toute tâche qui touche cet écran, quel que soit son type (règle T06a).
+        const touchesScreen = sql`(${jobs.payload} ->> 'screenId' = ${id} OR (jsonb_typeof(${jobs.payload} -> 'screenIds') = 'array' AND ${jobs.payload} -> 'screenIds' @> ${JSON.stringify([id])}::jsonb))`;
+        // Tâches pas encore commencées : annulées (remplacées par la nouvelle attribution).
         await tx
           .update(jobs)
           .set({
@@ -297,16 +314,14 @@ export function screensRepository(db: Database) {
             finishedAt: new Date(),
             runAfter: null,
           })
-          .where(and(samePreparation, inArray(jobs.status, ["pending", "waiting"])));
+          .where(and(touchesScreen, inArray(jobs.status, ["pending", "waiting"])));
         const [running] = await tx
           .select({ id: jobs.id })
           .from(jobs)
-          .where(and(samePreparation, eq(jobs.status, "running")))
+          .where(and(touchesScreen, eq(jobs.status, "running")))
           .limit(1);
         if (running) {
-          throw new ValidationError(
-            "Une préparation de cet écran est en cours dans Xibo : réessayez dans une minute.",
-          );
+          throw new ValidationError("Une tâche sur cet écran est en cours dans Xibo : réessayez dans une minute.");
         }
 
         const assigned = await assignInTx(tx, ctx, id, clientId);
@@ -314,6 +329,7 @@ export function screensRepository(db: Database) {
         const clientChanged = previous.clientId !== clientId;
         const patch: Partial<ScreenInsert> = {};
         if (name !== undefined && name !== previous.name) patch.name = name;
+        if (clientChanged && clientId === null) patch.name = unassignedScreenName(previous.xiboDisplayId);
         if (clientChanged) {
           patch.lastScreenshotAt = null;
           patch.lastScreenshotPath = null;
