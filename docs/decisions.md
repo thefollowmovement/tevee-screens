@@ -25,6 +25,22 @@ Une entrée par décision : date, décision, raison, alternatives écartées.
 - `AGENTS.md` (bloc géré par Next.js, recréé par `next dev`) est commité : il rappelle aux agents de lire la doc de Next 16 fournie dans `node_modules/next/dist/docs/`.
 - `npm audit` signale 4 alertes « moderate » venant de `drizzle-kit` (esbuild ancien, outil de dev uniquement, pas dans l'app) : acceptées.
 
+## 2026-11-19 — T02 : client Xibo et Xibo simulé
+- Client Xibo en `fetch` natif, sans bibliothèque HTTP ni OAuth. Un seul point d'entrée `src/server/xibo/index.ts`, protégé par `import "server-only"` (paquet officiel React/Next, quelques octets) ; dans Vitest, `server-only` est remplacé par son module vide via un alias dans `vitest.config.mts`.
+- Nouvelles tentatives (2 par défaut, backoff 300 ms → 600 ms), jamais sur 4xx ni sur redirection (3xx) :
+  - GET et PUT : sur erreur réseau, délai dépassé, réponse coupée et 5xx ;
+  - POST et DELETE : **uniquement** si la connexion n'a pas pu s'établir (ECONNREFUSED, ENOTFOUND, EAI_AGAIN, UND_ERR_CONNECT_TIMEOUT : la requête n'a sûrement pas atteint Xibo). Jamais après un délai dépassé, une coupure après envoi ou un 5xx reçu : Xibo a pu exécuter l'action, la rejouer créerait un doublon (constaté par la QA : événement planifié et média en double) ;
+  - la demande de token reste toujours réessayable (elle ne modifie rien) ;
+  - option `idempotent` par appel pour déroger à la règle ; `publishLayout` est marqué non idempotent (republier un layout déjà publié échoue).
+  - Dans les cas incertains, l'erreur porte `resultatIncertain: true` et un message « l'opération a peut-être été faite, vérifier avant de recommencer ». Les jobs (T06, T07…) doivent alors vérifier l'état dans Xibo avant de recréer.
+- Délai maximal : 15 s par appel, 10 min pour un envoi de fichier (`uploadTimeoutMs`), le délai couvre aussi la lecture de la réponse. `redirect: "manual"` partout : une redirection devient une erreur claire (« corrigez XIBO_URL ») au lieu d'être suivie.
+- Le secret et le token vivent dans des champs privés (`#…`) : ils n'apparaissent ni dans `console.log`/`inspect` ni dans `JSON.stringify` du client. Tout texte renvoyé par Xibo est nettoyé du secret et du token avant d'entrer dans une erreur.
+- Chaque réponse est contrôlée (objet attendu, identifiant entier positif pour une création) : une réponse vide n'est jamais prise pour un succès.
+- Listes : si le total annoncé (`X-Total-Count`) change pendant la lecture, on relit depuis le début (2 fois au plus) ; une page identique à la précédente lève une erreur (pagination ignorée par le serveur).
+- Xibo simulé écrit en TypeScript et lancé par `tsx` (devDependency, déjà présent via drizzle-kit, ~1 Mo, aucune dépendance à l'exécution de l'app) : on garde un seul langage et le typecheck couvre le mock. Serveur `node:http` natif, multipart lu avec `Request.formData()` de Node (aucune dépendance).
+- Le mock est en « mode strict » : un paramètre inconnu de la route renvoie 400 (le vrai Xibo l'ignorerait). Cela attrape les fautes de frappe dans les noms de paramètres. Un corps qui n'est pas un formulaire (JSON…) est refusé en 415.
+- `vitest.config.mts` : `testTimeout` de 20 s (les tests PGlite dépassent 5 s quand la machine est chargée).
+
 ## 2026-11-19 — T03 : base de données et garde d'isolation des clients
 - **Une seule porte vers les données métier : `src/server/auth/`.** Chaque dépôt (`clients`, `users`, `screens`, `screenItems`, `media`, `campaigns`, `expressBroadcasts`, `jobs`, `alerts`, `auditLog`) prend le contexte (`AccessContext`) en premier argument et filtre par client. Une ressource d'un autre client renvoie `NotFoundError` (on ne révèle pas son existence) ; une action interdite par le rôle renvoie `AccessDeniedError`. Les associations (média sur un écran, écran ou média dans une campagne ou une diffusion express) exigent que les deux appartiennent au **même** client, y compris pour l'admin global.
 - **Le client Drizzle brut n'est exporté que par `src/server/db/unsafe-system.ts`**, réservé à la garde, au worker (`src/worker/`), aux scripts système et aux tests. Une règle ESLint `no-restricted-imports` bloque son import (et celui des pilotes `postgres`, `@electric-sql/pglite`, `drizzle-orm/pglite`…) partout ailleurs dans `src/` ; un test vérifie la règle. `@/server/db` n'expose plus que le schéma et les types.

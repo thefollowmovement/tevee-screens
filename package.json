@@ -13,7 +13,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run test",
-    "mock:xibo": "node mock-xibo/index.mjs",
+    "mock:xibo": "tsx mock-xibo/index.ts",
     "db:generate": "drizzle-kit generate",
     "db:seed": "tsx --conditions=react-server scripts/seed.ts"
   },
