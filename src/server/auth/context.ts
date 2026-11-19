@@ -2,7 +2,7 @@ import "server-only";
 import { eq, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "@/server/db";
-import { AccessDeniedError, ValidationError } from "./errors";
+import { AccessDeniedError, NotFoundError, ValidationError } from "./errors";
 
 /**
  * Qui fait la requête. Construit côté serveur à partir de la session (T04),
@@ -136,4 +136,11 @@ export function allowedFields(
   forAdmin: readonly string[],
 ): readonly string[] {
   return ctx.role === "admin" ? [...forEveryone, ...forAdmin] : forEveryone;
+}
+
+/** Première ligne d'un résultat, sinon NotFoundError (ex. ligne modifiée entre-temps). */
+export function firstOrNotFound<T>(rows: T[], what: string): T {
+  const [row] = rows;
+  if (!row) throw new NotFoundError(what);
+  return row;
 }

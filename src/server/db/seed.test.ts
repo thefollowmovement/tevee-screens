@@ -37,4 +37,8 @@ describe("données de démonstration (db:seed)", () => {
       await handle.close();
     }
   }, 60_000);
+
+  it("refuse une base PostgreSQL sans le drapeau --force-postgres (sans s'y connecter)", async () => {
+    await expect(seed("postgres://u:p@127.0.0.1:1/tevee")).rejects.toThrow(/--force-postgres/);
+  });
 });

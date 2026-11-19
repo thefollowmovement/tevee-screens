@@ -19,15 +19,11 @@ export {
 } from "./client";
 export type { Database, DatabaseHandle, DatabaseTarget } from "./client";
 
-const globalForDb = globalThis as typeof globalThis & {
-  __teveeSystemDb?: DatabaseHandle;
-};
+// Variable de module (non exportée, invisible depuis `globalThis`).
+let systemDb: DatabaseHandle | undefined;
 
-/**
- * Base partagée du processus (créée une seule fois à partir de `DATABASE_URL`,
- * conservée entre les rechargements à chaud de `next dev`).
- */
+/** Base partagée du processus, créée une seule fois à partir de `DATABASE_URL`. */
 export function getSystemDatabase(): DatabaseHandle {
-  globalForDb.__teveeSystemDb ??= createDatabase();
-  return globalForDb.__teveeSystemDb;
+  systemDb ??= createDatabase();
+  return systemDb;
 }

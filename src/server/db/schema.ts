@@ -28,6 +28,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 const id = () =>
@@ -108,7 +109,8 @@ export const users = pgTable(
   "users",
   {
     id: id(),
-    email: text("email").notNull().unique(),
+    /** Toujours en minuscules (unicité insensible à la casse garantie par la base). */
+    email: text("email").notNull(),
     name: text("name").notNull(),
     role: userRole("role").notNull(),
     clientId: text("client_id").references(() => clients.id, {
@@ -119,6 +121,7 @@ export const users = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    uniqueIndex("users_email_lower_idx").on(sql`lower(${t.email})`),
     index("users_client_id_idx").on(t.clientId),
     check(
       "users_role_client_check",
@@ -143,9 +146,9 @@ export const screens = pgTable(
     }),
     name: text("name").notNull(),
     xiboDisplayId: integer("xibo_display_id").notNull().unique(),
-    xiboDisplayGroupId: integer("xibo_display_group_id"),
-    xiboPlaylistId: integer("xibo_playlist_id"),
-    xiboLayoutId: integer("xibo_layout_id"),
+    xiboDisplayGroupId: integer("xibo_display_group_id").unique(),
+    xiboPlaylistId: integer("xibo_playlist_id").unique(),
+    xiboLayoutId: integer("xibo_layout_id").unique(),
     xiboCampaignId: integer("xibo_campaign_id"),
     xiboFolderId: integer("xibo_folder_id"),
     online: boolean("online").notNull().default(false),
@@ -262,7 +265,7 @@ export const campaigns = pgTable(
     check(
       "campaigns_times_check",
       sql.raw(
-        `("all_day" AND "start_time" IS NULL AND "end_time" IS NULL) OR (NOT "all_day" AND "start_time" ~ '${HHMM}' AND ("end_time" ~ '${HHMM}' OR "end_time" = '24:00'))`,
+        `("all_day" AND "start_time" IS NULL AND "end_time" IS NULL) OR (NOT "all_day" AND "start_time" IS NOT NULL AND "end_time" IS NOT NULL AND "start_time" ~ '${HHMM}' AND ("end_time" ~ '${HHMM}' OR "end_time" = '24:00'))`,
       ),
     ),
     check(
@@ -375,6 +378,21 @@ export interface JobStep {
   status: "pending" | "running" | "succeeded" | "failed" | "waiting" | "skipped";
 }
 
+/**
+ * Types de jobs autorisés (liste fermée, vérifiée aussi par la base). En
+ * ajouter un = modifier cette liste et générer une migration.
+ */
+export const JOB_TYPES = [
+  "prepare_screen", // T06 : préparer un écran attribué dans Xibo
+  "upload_media", // T07 : envoyer un média vers la médiathèque Xibo
+  "publish", // T08 : publier la playlist d'un écran
+  "sync_campaign", // T09 : créer / mettre à jour / retirer les événements d'une campagne
+  "express_broadcast", // T10 : lancer ou annuler une diffusion express
+  "sync", // T05 : synchro des états des écrans
+  "reconcile", // T13 : réconciliation base ↔ Xibo
+] as const;
+export type JobType = (typeof JOB_TYPES)[number];
+
 /** Action longue (publier, envoyer une vidéo…) exécutée par le worker. */
 export const jobs = pgTable(
   "jobs",
@@ -383,7 +401,7 @@ export const jobs = pgTable(
     clientId: text("client_id").references(() => clients.id, {
       onDelete: "cascade",
     }),
-    type: text("type").notNull(),
+    type: text("type").$type<JobType>().notNull(),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
     status: jobStatus("status").notNull().default("pending"),
     currentStep: text("current_step"),
@@ -400,6 +418,10 @@ export const jobs = pgTable(
     index("jobs_client_id_idx").on(t.clientId),
     index("jobs_status_idx").on(t.status),
     check("jobs_attempts_check", sql`${t.attempts} >= 0`),
+    check(
+      "jobs_type_check",
+      sql.raw(`"type" IN (${JOB_TYPES.map((v) => `'${v}'`).join(", ")})`),
+    ),
   ],
 );
 

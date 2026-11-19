@@ -1,10 +1,11 @@
 import "server-only";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { clients } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
   assertOnlyFields,
+  firstOrNotFound,
   requireAdmin,
   requireGlobalAdmin,
   resolveScope,
@@ -22,10 +23,14 @@ export interface ClientCreate {
 }
 export type ClientUpdate = Partial<ClientCreate>;
 
+const CLIENT_FIELDS = ["name", "city", "active"] as const;
+
 async function findVisible(tx: Executor, ctx: AccessContext, id: string): Promise<Client> {
   const scope = resolveScope(ctx);
-  if (scope.kind === "client" && scope.clientId !== id) throw new NotFoundError("client");
-  const [row] = await tx.select().from(clients).where(eq(clients.id, id));
+  const [row] = await tx
+    .select()
+    .from(clients)
+    .where(and(eq(clients.id, id), scopeCondition(scope, clients.id)));
   if (!row) throw new NotFoundError("client");
   return row;
 }
@@ -48,7 +53,7 @@ export function clientsRepository(db: Database) {
 
     async create(ctx: AccessContext, input: ClientCreate): Promise<Client> {
       requireGlobalAdmin(ctx);
-      assertOnlyFields(input, ["name", "city", "active"]);
+      assertOnlyFields(input, CLIENT_FIELDS);
       return db.transaction(async (tx) => {
         const [row] = await tx.insert(clients).values(input).returning();
         await writeAudit(tx, ctx, {
@@ -63,11 +68,18 @@ export function clientsRepository(db: Database) {
     },
 
     async update(ctx: AccessContext, id: string, patch: ClientUpdate): Promise<Client> {
-      await findVisible(db, ctx, id);
-      requireAdmin(ctx);
-      assertOnlyFields(patch, ["name", "city", "active"]);
       return db.transaction(async (tx) => {
-        const [row] = await tx.update(clients).set(patch).where(eq(clients.id, id)).returning();
+        await findVisible(tx, ctx, id);
+        const scope = requireAdmin(ctx);
+        assertOnlyFields(patch, CLIENT_FIELDS);
+        const row = firstOrNotFound(
+          await tx
+            .update(clients)
+            .set(patch)
+            .where(and(eq(clients.id, id), scopeCondition(scope, clients.id)))
+            .returning(),
+          "client",
+        );
         await writeAudit(tx, ctx, {
           action: "client.update",
           targetType: "client",
@@ -75,16 +87,22 @@ export function clientsRepository(db: Database) {
           clientId: id,
           details: { ...patch },
         });
-        return row!;
+        return row;
       });
     },
 
-    /** Réservé à l'admin global ; refusé par la base si le client a encore des données. */
+    /**
+     * Admin global seulement. En pratique presque toujours refusé par la base :
+     * dès qu'un client a un historique (journal d'audit, utilisateurs, écrans,
+     * médias, campagnes…), les clés étrangères RESTRICT bloquent la
+     * suppression. On désactive le client (`active = false`) à la place. Ses
+     * jobs et alertes, eux, seraient supprimés avec lui (CASCADE).
+     */
     async delete(ctx: AccessContext, id: string): Promise<void> {
-      await findVisible(db, ctx, id);
-      requireGlobalAdmin(ctx);
       await db.transaction(async (tx) => {
-        await tx.delete(clients).where(eq(clients.id, id));
+        await findVisible(tx, ctx, id);
+        requireGlobalAdmin(ctx);
+        firstOrNotFound(await tx.delete(clients).where(eq(clients.id, id)).returning(), "client");
         await writeAudit(tx, ctx, {
           action: "client.delete",
           targetType: "client",

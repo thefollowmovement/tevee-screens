@@ -10,6 +10,7 @@ import {
 import { writeAudit } from "../audit";
 import {
   assertOnlyFields,
+  firstOrNotFound,
   ownerForCreate,
   requireAdmin,
   resolveScope,
@@ -56,6 +57,9 @@ async function findVisibleCampaign(
   return row;
 }
 
+const campaignInScope = (ctx: AccessContext, id: string) =>
+  and(eq(campaigns.id, id), scopeCondition(resolveScope(ctx), campaigns.clientId));
+
 export function campaignsRepository(db: Database) {
   const audit = (
     tx: Executor,
@@ -98,20 +102,26 @@ export function campaignsRepository(db: Database) {
     },
 
     async update(ctx: AccessContext, id: string, patch: CampaignUpdate): Promise<Campaign> {
-      const existing = await findVisibleCampaign(db, ctx, id);
-      assertOnlyFields(patch, CAMPAIGN_FIELDS);
       return db.transaction(async (tx) => {
-        const [row] = await tx.update(campaigns).set(patch).where(eq(campaigns.id, id)).returning();
+        const existing = await findVisibleCampaign(tx, ctx, id);
+        assertOnlyFields(patch, CAMPAIGN_FIELDS);
+        const row = firstOrNotFound(
+          await tx.update(campaigns).set(patch).where(campaignInScope(ctx, id)).returning(),
+          "campagne",
+        );
         await audit(tx, ctx, existing, "update", { ...patch });
-        return row!;
+        return row;
       });
     },
 
     /** Refusé par la base tant que des événements Xibo de la campagne sont enregistrés. */
     async delete(ctx: AccessContext, id: string): Promise<void> {
-      const existing = await findVisibleCampaign(db, ctx, id);
       await db.transaction(async (tx) => {
-        await tx.delete(campaigns).where(eq(campaigns.id, id));
+        const existing = await findVisibleCampaign(tx, ctx, id);
+        firstOrNotFound(
+          await tx.delete(campaigns).where(campaignInScope(ctx, id)).returning(),
+          "campagne",
+        );
         await audit(tx, ctx, existing, "delete", { name: existing.name });
       });
     },
@@ -130,9 +140,9 @@ export function campaignsRepository(db: Database) {
 
     /** Remplace la liste ordonnée des médias. Chaque média doit appartenir au client de la campagne. */
     async setMedia(ctx: AccessContext, campaignId: string, mediaIds: readonly string[]): Promise<void> {
-      const campaign = await findVisibleCampaign(db, ctx, campaignId);
-      await assertMediaOwnedBy(db, ctx, campaign.clientId, mediaIds);
       await db.transaction(async (tx) => {
+        const campaign = await findVisibleCampaign(tx, ctx, campaignId);
+        await assertMediaOwnedBy(tx, ctx, campaign.clientId, mediaIds);
         await tx.delete(campaignMedia).where(eq(campaignMedia.campaignId, campaignId));
         if (mediaIds.length > 0) {
           await tx
@@ -156,9 +166,9 @@ export function campaignsRepository(db: Database) {
 
     /** Remplace la liste des écrans visés. Chaque écran doit appartenir au client de la campagne. */
     async setScreens(ctx: AccessContext, campaignId: string, screenIds: readonly string[]): Promise<void> {
-      const campaign = await findVisibleCampaign(db, ctx, campaignId);
-      await assertScreensOwnedBy(db, ctx, campaign.clientId, screenIds);
       await db.transaction(async (tx) => {
+        const campaign = await findVisibleCampaign(tx, ctx, campaignId);
+        await assertScreensOwnedBy(tx, ctx, campaign.clientId, screenIds);
         await tx.delete(campaignScreens).where(eq(campaignScreens.campaignId, campaignId));
         if (screenIds.length > 0) {
           await tx
@@ -184,10 +194,10 @@ export function campaignsRepository(db: Database) {
       campaignId: string,
       event: { xiboEventId: number; displayGroupId: number },
     ): Promise<CampaignXiboEvent> {
-      const campaign = await findVisibleCampaign(db, ctx, campaignId);
-      requireAdmin(ctx);
-      assertOnlyFields(event, ["xiboEventId", "displayGroupId"]);
       return db.transaction(async (tx) => {
+        const campaign = await findVisibleCampaign(tx, ctx, campaignId);
+        requireAdmin(ctx);
+        assertOnlyFields(event, ["xiboEventId", "displayGroupId"]);
         const [row] = await tx
           .insert(campaignXiboEvents)
           .values({ ...event, campaignId })
@@ -198,9 +208,9 @@ export function campaignsRepository(db: Database) {
     },
 
     async removeXiboEvent(ctx: AccessContext, campaignId: string, xiboEventId: number): Promise<void> {
-      const campaign = await findVisibleCampaign(db, ctx, campaignId);
-      requireAdmin(ctx);
       await db.transaction(async (tx) => {
+        const campaign = await findVisibleCampaign(tx, ctx, campaignId);
+        requireAdmin(ctx);
         const deleted = await tx
           .delete(campaignXiboEvents)
           .where(

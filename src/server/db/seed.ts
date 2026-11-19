@@ -19,7 +19,7 @@ import {
   screens,
   users,
 } from "@/server/db/schema";
-import { createDatabase } from "@/server/db/unsafe-system";
+import { createDatabase, resolveDatabaseTarget } from "@/server/db/unsafe-system";
 
 const ID = {
   comptoir: "demo-client-comptoir",
@@ -38,7 +38,17 @@ const ID = {
   campaignPetitDej: "demo-campaign-martin-petit-dej",
 } as const;
 
-export async function seed(url?: string) {
+export interface SeedOptions {
+  /** Autorise une base PostgreSQL (drapeau `--force-postgres`). Par défaut : PGlite seulement. */
+  forcePostgres?: boolean;
+}
+
+export async function seed(url: string | undefined = process.env.DATABASE_URL, options: SeedOptions = {}) {
+  if (resolveDatabaseTarget(url).kind !== "pglite" && !options.forcePostgres) {
+    throw new Error(
+      "Refusé : DATABASE_URL ne désigne pas une base PGlite. Les données de démonstration ne vont jamais dans une vraie base sans le drapeau --force-postgres.",
+    );
+  }
   const handle = createDatabase(url);
   try {
     await handle.migrate();

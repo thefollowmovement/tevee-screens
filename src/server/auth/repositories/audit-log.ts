@@ -7,6 +7,13 @@ import { NotFoundError } from "../errors";
 
 export type AuditLogEntry = typeof auditLog.$inferSelect;
 
+/** Nombre de lignes demandé, ramené à un entier entre 1 et 500 (100 par défaut). */
+export function clampLimit(limit: number | undefined): number {
+  const n = Math.trunc(Number(limit ?? 100));
+  if (!Number.isFinite(n)) return 100;
+  return Math.min(Math.max(n, 1), 500);
+}
+
 /**
  * Journal d'audit en lecture seule (les lignes sont écrites par la garde à
  * chaque modification, jamais modifiées ni supprimées). Un client (ou un admin
@@ -21,7 +28,7 @@ export function auditLogRepository(db: Database) {
         .from(auditLog)
         .where(scopeCondition(scope, auditLog.clientId))
         .orderBy(desc(auditLog.createdAt))
-        .limit(Math.min(Math.max(options.limit ?? 100, 1), 1000));
+        .limit(clampLimit(options.limit));
     },
 
     async get(ctx: AccessContext, id: string): Promise<AuditLogEntry> {

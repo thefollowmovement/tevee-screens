@@ -35,6 +35,12 @@ describe("frontière d'import de la base", () => {
     }
   }, 30_000);
 
+  it("autorisé : un module voisin nommé client.ts (ex. client Xibo de T02)", async () => {
+    for (const code of ['import "./client";\n', 'import { xibo } from "./client";\nexport const x = xibo;\n']) {
+      expect(await restrictedImportErrors("src/server/xibo/x.ts", code)).toEqual([]);
+    }
+  }, 30_000);
+
   it("autorisé dans une page : la garde et le schéma", async () => {
     const code = 'import { getDataAccess } from "@/server/auth";\nimport { schema } from "@/server/db";\nexport const x = [getDataAccess, schema];\n';
     expect(await restrictedImportErrors("src/app/page-test.tsx", code)).toEqual([]);

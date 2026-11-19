@@ -5,6 +5,8 @@ import nextTs from "eslint-config-next/typescript";
 // Isolation des clients : le client Drizzle brut (et les pilotes de base) ne
 // s'importent que dans la garde d'accès, le module base lui-même, le worker,
 // les scripts système et les tests. Tout le reste passe par `@/server/auth`.
+// Pas de motif relatif nu (« ./client ») : d'autres modules ont leur propre
+// `client.ts` (ex. le client Xibo dans src/server/xibo/).
 const RAW_DB_PATTERNS = [
   {
     group: [
@@ -12,8 +14,6 @@ const RAW_DB_PATTERNS = [
       "**/server/db/client",
       "**/db/unsafe-system",
       "**/db/client",
-      "./unsafe-system",
-      "./client",
     ],
     message:
       "Accès brut à la base interdit ici : passez par la garde « @/server/auth » (voir src/server/db/unsafe-system.ts).",

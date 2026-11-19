@@ -5,6 +5,7 @@ import { alerts } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
   assertOnlyFields,
+  firstOrNotFound,
   ownerForCreate,
   requireAdmin,
   resolveScope,
@@ -28,6 +29,9 @@ async function findVisibleAlert(tx: Executor, ctx: AccessContext, id: string): P
   if (!row) throw new NotFoundError("alerte");
   return row;
 }
+
+const alertInScope = (ctx: AccessContext, id: string) =>
+  and(eq(alerts.id, id), scopeCondition(resolveScope(ctx), alerts.clientId));
 
 /**
  * Alertes. Le client lit celles de son commerce ; la création et la
@@ -71,11 +75,14 @@ export function alertsRepository(db: Database) {
     },
 
     async update(ctx: AccessContext, id: string, patch: AlertUpdate): Promise<Alert> {
-      const existing = await findVisibleAlert(db, ctx, id);
-      requireAdmin(ctx);
-      assertOnlyFields(patch, ["message", "level", "resolved", "resolvedAt"]);
       return db.transaction(async (tx) => {
-        const [row] = await tx.update(alerts).set(patch).where(eq(alerts.id, id)).returning();
+        const existing = await findVisibleAlert(tx, ctx, id);
+        requireAdmin(ctx);
+        assertOnlyFields(patch, ["message", "level", "resolved", "resolvedAt"]);
+        const row = firstOrNotFound(
+          await tx.update(alerts).set(patch).where(alertInScope(ctx, id)).returning(),
+          "alerte",
+        );
         await writeAudit(tx, ctx, {
           action: "alert.update",
           targetType: "alert",
@@ -83,15 +90,15 @@ export function alertsRepository(db: Database) {
           clientId: existing.clientId,
           details: { ...patch },
         });
-        return row!;
+        return row;
       });
     },
 
     async delete(ctx: AccessContext, id: string): Promise<void> {
-      const existing = await findVisibleAlert(db, ctx, id);
-      requireAdmin(ctx);
       await db.transaction(async (tx) => {
-        await tx.delete(alerts).where(eq(alerts.id, id));
+        const existing = await findVisibleAlert(tx, ctx, id);
+        requireAdmin(ctx);
+        firstOrNotFound(await tx.delete(alerts).where(alertInScope(ctx, id)).returning(), "alerte");
         await writeAudit(tx, ctx, {
           action: "alert.delete",
           targetType: "alert",

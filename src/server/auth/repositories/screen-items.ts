@@ -1,9 +1,17 @@
 import "server-only";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { screenItems } from "@/server/db/schema";
+import { screenItems, screens } from "@/server/db/schema";
 import { writeAudit } from "../audit";
-import { allowedFields, assertOnlyFields, type AccessContext, type Executor } from "../context";
+import {
+  allowedFields,
+  assertOnlyFields,
+  firstOrNotFound,
+  resolveScope,
+  scopeCondition,
+  type AccessContext,
+  type Executor,
+} from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { findVisibleMedia } from "./media";
 import { findVisibleScreen, type Screen } from "./screens";
@@ -34,10 +42,18 @@ async function findVisibleItem(
   }
 }
 
+/** Condition « l'élément est sur un écran du périmètre » (pour le WHERE des écritures). */
+function itemInScope(tx: Executor, ctx: AccessContext) {
+  const condition = scopeCondition(resolveScope(ctx), screens.clientId);
+  if (!condition) return undefined;
+  return inArray(screenItems.screenId, tx.select({ id: screens.id }).from(screens).where(condition));
+}
+
 /**
  * « Ce qui passe sur cet écran ». Chaque opération vérifie d'abord que l'écran
  * parent est dans le périmètre ; un média ajouté doit appartenir au même client
- * que l'écran.
+ * que l'écran. Retirer un élément qui a déjà un widget Xibo est permis : c'est
+ * une modification du brouillon, que la publication (T08) répercute dans Xibo.
  */
 export function screenItemsRepository(db: Database) {
   return {
@@ -55,16 +71,16 @@ export function screenItemsRepository(db: Database) {
     },
 
     async add(ctx: AccessContext, screenId: string, input: ScreenItemCreate): Promise<ScreenItem> {
-      const screen = await findVisibleScreen(db, ctx, screenId);
-      assertOnlyFields(input, allowedFields(ctx, ["mediaId", ...ITEM_FIELDS], ["xiboWidgetId"]));
-      if (!screen.clientId) {
-        throw new ValidationError("Cet écran n'est attribué à aucun client.");
-      }
-      const item = await findVisibleMedia(db, ctx, input.mediaId);
-      if (item.clientId !== screen.clientId) {
-        throw new AccessDeniedError("Ce média n'appartient pas au client de cet écran.");
-      }
       return db.transaction(async (tx) => {
+        const screen = await findVisibleScreen(tx, ctx, screenId);
+        assertOnlyFields(input, allowedFields(ctx, ["mediaId", ...ITEM_FIELDS], ["xiboWidgetId"]));
+        if (!screen.clientId) {
+          throw new ValidationError("Cet écran n'est attribué à aucun client.");
+        }
+        const item = await findVisibleMedia(tx, ctx, input.mediaId);
+        if (item.clientId !== screen.clientId) {
+          throw new AccessDeniedError("Ce média n'appartient pas au client de cet écran.");
+        }
         const [row] = await tx
           .insert(screenItems)
           .values({ ...input, screenId })
@@ -81,14 +97,17 @@ export function screenItemsRepository(db: Database) {
     },
 
     async update(ctx: AccessContext, itemId: string, patch: ScreenItemUpdate): Promise<ScreenItem> {
-      const { screen } = await findVisibleItem(db, ctx, itemId);
-      assertOnlyFields(patch, allowedFields(ctx, ITEM_FIELDS, ["xiboWidgetId"]));
       return db.transaction(async (tx) => {
-        const [row] = await tx
-          .update(screenItems)
-          .set(patch)
-          .where(eq(screenItems.id, itemId))
-          .returning();
+        const { screen } = await findVisibleItem(tx, ctx, itemId);
+        assertOnlyFields(patch, allowedFields(ctx, ITEM_FIELDS, ["xiboWidgetId"]));
+        const row = firstOrNotFound(
+          await tx
+            .update(screenItems)
+            .set(patch)
+            .where(and(eq(screenItems.id, itemId), itemInScope(tx, ctx)))
+            .returning(),
+          "élément",
+        );
         await writeAudit(tx, ctx, {
           action: "screen_item.update",
           targetType: "screen",
@@ -96,14 +115,20 @@ export function screenItemsRepository(db: Database) {
           clientId: screen.clientId,
           details: { itemId, ...patch },
         });
-        return row!;
+        return row;
       });
     },
 
     async remove(ctx: AccessContext, itemId: string): Promise<void> {
-      const { item, screen } = await findVisibleItem(db, ctx, itemId);
       await db.transaction(async (tx) => {
-        await tx.delete(screenItems).where(eq(screenItems.id, itemId));
+        const { item, screen } = await findVisibleItem(tx, ctx, itemId);
+        firstOrNotFound(
+          await tx
+            .delete(screenItems)
+            .where(and(eq(screenItems.id, itemId), itemInScope(tx, ctx)))
+            .returning(),
+          "élément",
+        );
         await writeAudit(tx, ctx, {
           action: "screen_item.remove",
           targetType: "screen",

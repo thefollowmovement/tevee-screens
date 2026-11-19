@@ -5,6 +5,7 @@ import { users } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
   assertOnlyFields,
+  firstOrNotFound,
   ownerForCreate,
   requireAdmin,
   requireGlobalAdmin,
@@ -87,12 +88,19 @@ export function usersRepository(db: Database) {
 
     /** Le rôle et le client d'un utilisateur ne changent jamais ici. */
     async update(ctx: AccessContext, id: string, patch: UserUpdate): Promise<User> {
-      const existing = await findVisible(db, ctx, id);
-      requireAdmin(ctx);
-      assertOnlyFields(patch, ["email", "name", "active"]);
-      const values = patch.email ? { ...patch, email: normalizeEmail(patch.email) } : patch;
       return db.transaction(async (tx) => {
-        const [row] = await tx.update(users).set(values).where(eq(users.id, id)).returning();
+        const existing = await findVisible(tx, ctx, id);
+        const scope = requireAdmin(ctx);
+        assertOnlyFields(patch, ["email", "name", "active"]);
+        const values = patch.email ? { ...patch, email: normalizeEmail(patch.email) } : patch;
+        const row = firstOrNotFound(
+          await tx
+            .update(users)
+            .set(values)
+            .where(and(eq(users.id, id), scopeCondition(scope, users.clientId)))
+            .returning(),
+          "utilisateur",
+        );
         await writeAudit(tx, ctx, {
           action: "user.update",
           targetType: "user",
@@ -100,16 +108,22 @@ export function usersRepository(db: Database) {
           clientId: existing.clientId,
           details: { ...values },
         });
-        return row!;
+        return row;
       });
     },
 
     /** On désactive plutôt que de supprimer ; la base refuse si l'utilisateur a un historique. */
     async delete(ctx: AccessContext, id: string): Promise<void> {
-      const existing = await findVisible(db, ctx, id);
-      requireAdmin(ctx);
       await db.transaction(async (tx) => {
-        await tx.delete(users).where(eq(users.id, id));
+        const existing = await findVisible(tx, ctx, id);
+        const scope = requireAdmin(ctx);
+        firstOrNotFound(
+          await tx
+            .delete(users)
+            .where(and(eq(users.id, id), scopeCondition(scope, users.clientId)))
+            .returning(),
+          "utilisateur",
+        );
         await writeAudit(tx, ctx, {
           action: "user.delete",
           targetType: "user",

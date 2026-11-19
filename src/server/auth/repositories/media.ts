@@ -6,6 +6,7 @@ import { writeAudit } from "../audit";
 import {
   allowedFields,
   assertOnlyFields,
+  firstOrNotFound,
   ownerForCreate,
   resolveScope,
   scopeCondition,
@@ -13,12 +14,15 @@ import {
   type Executor,
   type WithOptionalClient,
 } from "../context";
-import { NotFoundError } from "../errors";
+import { NotFoundError, ValidationError } from "../errors";
 
 export type Media = typeof media.$inferSelect;
 type MediaInsert = typeof media.$inferInsert;
 export type MediaCreate = WithOptionalClient<Omit<MediaInsert, "id" | "createdAt" | "updatedAt">>;
 export type MediaUpdate = Partial<Pick<MediaInsert, "name" | "thumbnailPath" | "xiboMediaId">>;
+
+/** Champs écrits par le serveur (worker, envoi vers Xibo), jamais par un client. */
+const SYSTEM_FIELDS = ["xiboMediaId", "thumbnailPath"] as const;
 
 /** Média visible dans le périmètre du contexte, sinon NotFoundError. */
 export async function findVisibleMedia(
@@ -54,11 +58,7 @@ export function mediaRepository(db: Database) {
       const scope = resolveScope(ctx);
       assertOnlyFields(
         input,
-        allowedFields(
-          ctx,
-          ["clientId", "name", "type", "sizeBytes", "mimeType", "thumbnailPath"],
-          ["xiboMediaId"],
-        ),
+        allowedFields(ctx, ["clientId", "name", "type", "sizeBytes", "mimeType"], SYSTEM_FIELDS),
       );
       const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
       return db.transaction(async (tx) => {
@@ -75,10 +75,17 @@ export function mediaRepository(db: Database) {
     },
 
     async update(ctx: AccessContext, id: string, patch: MediaUpdate): Promise<Media> {
-      const existing = await findVisibleMedia(db, ctx, id);
-      assertOnlyFields(patch, allowedFields(ctx, ["name", "thumbnailPath"], ["xiboMediaId"]));
       return db.transaction(async (tx) => {
-        const [row] = await tx.update(media).set(patch).where(eq(media.id, id)).returning();
+        const existing = await findVisibleMedia(tx, ctx, id);
+        assertOnlyFields(patch, allowedFields(ctx, ["name"], SYSTEM_FIELDS));
+        const row = firstOrNotFound(
+          await tx
+            .update(media)
+            .set(patch)
+            .where(and(eq(media.id, id), scopeCondition(resolveScope(ctx), media.clientId)))
+            .returning(),
+          "média",
+        );
         await writeAudit(tx, ctx, {
           action: "media.update",
           targetType: "media",
@@ -86,15 +93,30 @@ export function mediaRepository(db: Database) {
           clientId: existing.clientId,
           details: { ...patch },
         });
-        return row!;
+        return row;
       });
     },
 
-    /** Refusé par la base si le média est encore utilisé (écran, campagne, diffusion). */
+    /**
+     * Refusé tant que le média est dans la médiathèque Xibo (`xiboMediaId`
+     * renseigné : il faut d'abord l'y supprimer), et par la base s'il est encore
+     * utilisé (écran, campagne, diffusion).
+     */
     async delete(ctx: AccessContext, id: string): Promise<void> {
-      const existing = await findVisibleMedia(db, ctx, id);
       await db.transaction(async (tx) => {
-        await tx.delete(media).where(eq(media.id, id));
+        const existing = await findVisibleMedia(tx, ctx, id);
+        if (existing.xiboMediaId !== null) {
+          throw new ValidationError(
+            "Ce média est encore dans Xibo : il doit d'abord y être supprimé.",
+          );
+        }
+        firstOrNotFound(
+          await tx
+            .delete(media)
+            .where(and(eq(media.id, id), scopeCondition(resolveScope(ctx), media.clientId)))
+            .returning(),
+          "média",
+        );
         await writeAudit(tx, ctx, {
           action: "media.delete",
           targetType: "media",

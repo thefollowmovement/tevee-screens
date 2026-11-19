@@ -1,11 +1,17 @@
 import "server-only";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { screens } from "@/server/db/schema";
+import {
+  campaignScreens,
+  expressBroadcastScreens,
+  screenItems,
+  screens,
+} from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
   allowedFields,
   assertOnlyFields,
+  firstOrNotFound,
   ownerForCreate,
   requireAdmin,
   requireGlobalAdmin,
@@ -14,7 +20,7 @@ import {
   type AccessContext,
   type Executor,
 } from "../context";
-import { NotFoundError } from "../errors";
+import { NotFoundError, ValidationError } from "../errors";
 
 export type Screen = typeof screens.$inferSelect;
 type ScreenInsert = typeof screens.$inferInsert;
@@ -93,10 +99,17 @@ export function screensRepository(db: Database) {
 
     /** Le client peut renommer ; identifiants Xibo et état : équipe Tevee seulement. */
     async update(ctx: AccessContext, id: string, patch: ScreenUpdate): Promise<Screen> {
-      const existing = await findVisibleScreen(db, ctx, id);
-      assertOnlyFields(patch, allowedFields(ctx, ["name"], XIBO_AND_STATE_FIELDS));
       return db.transaction(async (tx) => {
-        const [row] = await tx.update(screens).set(patch).where(eq(screens.id, id)).returning();
+        const existing = await findVisibleScreen(tx, ctx, id);
+        assertOnlyFields(patch, allowedFields(ctx, ["name"], XIBO_AND_STATE_FIELDS));
+        const row = firstOrNotFound(
+          await tx
+            .update(screens)
+            .set(patch)
+            .where(and(eq(screens.id, id), scopeCondition(resolveScope(ctx), screens.clientId)))
+            .returning(),
+          "écran",
+        );
         await writeAudit(tx, ctx, {
           action: "screen.update",
           targetType: "screen",
@@ -104,36 +117,98 @@ export function screensRepository(db: Database) {
           clientId: existing.clientId,
           details: { ...patch },
         });
-        return row!;
+        return row;
       });
     },
 
-    /** Attribue l'écran à un client (ou le libère avec `null`). Admin global seulement. */
+    /**
+     * Attribue l'écran à un client (ou le libère avec `null`). Admin global
+     * seulement. Pour qu'aucune donnée de l'ancien client ne reste liée à
+     * l'écran :
+     * - refusé si l'écran est encore visé par une campagne ou une diffusion
+     *   express de son client actuel ;
+     * - sinon, la liste de ce qui passe sur l'écran (médias de l'ancien
+     *   client) est vidée dans la même transaction.
+     * Le journal reçoit une ligne par client concerné, sans révéler l'autre.
+     */
     async assign(ctx: AccessContext, id: string, clientId: string | null): Promise<Screen> {
       requireGlobalAdmin(ctx);
-      const existing = await findVisibleScreen(db, ctx, id);
       return db.transaction(async (tx) => {
-        const [row] = await tx
-          .update(screens)
-          .set({ clientId })
-          .where(eq(screens.id, id))
-          .returning();
-        await writeAudit(tx, ctx, {
-          action: "screen.assign",
-          targetType: "screen",
-          targetId: id,
-          clientId: clientId ?? existing.clientId,
-          details: { from: existing.clientId, to: clientId },
-        });
-        return row!;
+        const existing = await findVisibleScreen(tx, ctx, id);
+        if (existing.clientId === clientId) return existing;
+
+        const [inCampaign] = await tx
+          .select({ id: campaignScreens.campaignId })
+          .from(campaignScreens)
+          .where(eq(campaignScreens.screenId, id))
+          .limit(1);
+        const [inExpress] = await tx
+          .select({ id: expressBroadcastScreens.broadcastId })
+          .from(expressBroadcastScreens)
+          .where(eq(expressBroadcastScreens.screenId, id))
+          .limit(1);
+        if (inCampaign || inExpress) {
+          throw new ValidationError(
+            "Retirez d'abord cet écran des campagnes et diffusions de son client actuel.",
+          );
+        }
+
+        const removed = await tx
+          .delete(screenItems)
+          .where(eq(screenItems.screenId, id))
+          .returning({ id: screenItems.id });
+        const row = firstOrNotFound(
+          await tx.update(screens).set({ clientId }).where(eq(screens.id, id)).returning(),
+          "écran",
+        );
+        if (existing.clientId) {
+          await writeAudit(tx, ctx, {
+            action: "screen.unassign",
+            targetType: "screen",
+            targetId: id,
+            clientId: existing.clientId,
+            details: { name: existing.name, removedItems: removed.length },
+          });
+        }
+        if (clientId) {
+          await writeAudit(tx, ctx, {
+            action: "screen.assign",
+            targetType: "screen",
+            targetId: id,
+            clientId,
+            details: { name: row.name },
+          });
+        }
+        return row;
       });
     },
 
+    /**
+     * Équipe Tevee. Refusé tant que des objets Xibo dédiés à l'écran (display
+     * group, playlist, layout, campagne Xibo) sont enregistrés : il faut
+     * d'abord les supprimer dans Xibo, sinon on perdrait leur trace.
+     */
     async delete(ctx: AccessContext, id: string): Promise<void> {
-      const existing = await findVisibleScreen(db, ctx, id);
-      requireAdmin(ctx);
       await db.transaction(async (tx) => {
-        await tx.delete(screens).where(eq(screens.id, id));
+        const existing = await findVisibleScreen(tx, ctx, id);
+        const scope = requireAdmin(ctx);
+        if (
+          existing.xiboDisplayGroupId !== null ||
+          existing.xiboPlaylistId !== null ||
+          existing.xiboLayoutId !== null ||
+          existing.xiboCampaignId !== null
+        ) {
+          throw new ValidationError(
+            "Cet écran est encore préparé dans Xibo : supprimez d'abord ses éléments dans Xibo.",
+          );
+        }
+        firstOrNotFound(
+          await tx
+            .delete(screens)
+            .where(and(eq(screens.id, id), scopeCondition(scope, screens.clientId)))
+            .returning(),
+          "écran",
+        );
         await writeAudit(tx, ctx, {
           action: "screen.delete",
           targetType: "screen",

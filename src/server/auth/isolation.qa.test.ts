@@ -333,7 +333,7 @@ describe("QA isolation — contextes incohérents", () => {
       () => data.media.get(ctx, ids.mediaB),
       () => data.screenItems.list(ctx, ids.screenB),
       () => data.media.create(ctx, { name: "x", type: "image", sizeBytes: 1, mimeType: "image/png" }),
-      () => data.jobs.create(ctx, { type: "x" }),
+      () => data.jobs.create(ctx, { type: "publish" }),
       () => data.media.update(ctx, ids.mediaB, { name: "x" }),
       () => data.campaigns.delete(ctx, ids.campaignB),
     ];
@@ -416,7 +416,7 @@ describe("QA isolation — admin dans l'espace de A", () => {
       () => data.screenItems.add(as, ids.screenA, { mediaId: ids.mediaB, position: 3 }),
       () => data.alerts.create(as, { clientId: ids.B, type: "t", message: "m" }),
       () => data.alerts.create(as, { clientId: null, type: "t", message: "m" }),
-      () => data.jobs.create(as, { clientId: ids.B, type: "t" }),
+      () => data.jobs.create(as, { clientId: ids.B, type: "publish" }),
       () => data.jobs.update(as, ids.jobB, { status: "failed" }),
     ];
     for (const w of writes) await expect(w()).rejects.toThrow();
