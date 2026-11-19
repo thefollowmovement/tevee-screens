@@ -7,7 +7,7 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 - Base : `${XIBO_URL}/api`
 - Authentification : OAuth2. Le swagger ne décrit que le flux `accessCode`, mais le CMS accepte aussi **`client_credentials`** sur `POST /api/authorize/access_token` (`grant_type=client_credentials`, `client_id`, `client_secret`) — c'est ce qu'on utilise (application créée dans Xibo : Applications → Ajouter, « client credentials »). Le token expire (≈ 1 h) : le mettre en cache et le renouveler automatiquement sur 401.
 - Corps des requêtes : **formulaire**. `POST` en `multipart/form-data` (upload) ou `application/x-www-form-urlencoded` ; **tous les `PUT` exigent `Content-Type: application/x-www-form-urlencoded`**.
-- Listes : paramètres `start` et `length` pour paginer ; tableaux en `nom[]=…` (ex. `displayGroupIds[]`).
+- Listes : paramètres `start` et `length` pour paginer ; tableaux en `nom[]=…` (ex. `displayGroupIds[]`). **Précision (T02)** : `start` et `length` ne figurent dans aucune route du swagger (ce sont des paramètres globaux des listes du CMS) ; le total est attendu dans l'en-tête `X-Total-Count`. Le test de conformité les autorise explicitement sur les `GET` de liste.
 - Le compte API doit être un utilisateur Xibo dédié, avec seulement les droits nécessaires, et nos objets rangés dans un dossier Xibo dédié (`/folders`).
 
 ## Endpoints utilisés, par fonctionnalité
@@ -20,8 +20,8 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 
 ### Préparer un écran attribué à un client (fait une seule fois)
 1. `POST /folders` (`text`, `parentId`) — un dossier par client.
-2. `POST /displaygroup` (`displayGroup`, `description`, `folderId`, …) puis `POST /displaygroup/{id}/display/assign` (`displayId[]`).
-3. `POST /playlist` (`name`, `folderId`) — playlist dédiée.
+2. `POST /displaygroup` (`displayGroup`, `isDynamic` — **obligatoire**, on envoie 0 —, `description`, `folderId`, …) puis `POST /displaygroup/{id}/display/assign` (`displayId[]`).
+3. `POST /playlist` (`name`, `isDynamic` — **obligatoire**, on envoie 0 —, `folderId`) — playlist dédiée.
 4. `POST /layout/fullscreen` (`id`, `type`, `resolutionId`, `backgroundColor`, `layoutDuration`) — layout plein écran à partir de la playlist (`type=playlist`) ; vérifier dans le swagger les valeurs acceptées de `type`. Publier si nécessaire : `PUT /layout/publish/{layoutId}` (`publishNow=1`).
 5. `POST /schedule` — événement « toujours » : `eventTypeId` (layout/campagne), `campaignId` du layout, `displayGroupIds[]`, `dayPartId` = daypart « Always », `isPriority=0`, `displayOrder`.
 
@@ -64,3 +64,13 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 - [ ] Récupération de l'image de capture d'écran
 - [ ] `collectNow` fonctionne sur les players LG (webOS), Samsung (Tizen) et Android
 - [ ] Délai réel entre publication et `mediaInventoryStatus = 1`
+- [ ] Pagination : `start`/`length` acceptés sur `GET /display`, `/library`, `/folders` (avec `gridView=1`), `/daypart`, et présence de l'en-tête `X-Total-Count`
+- [ ] Réponse de `POST /library` : format `{"files":[{"mediaId":…, "name":…, "error":…}]}` (code 200 même quand le fichier est refusé)
+- [ ] `POST /playlist/order/{playlistId}` : format `widgets[<widgetId>]=<position>` (positions à partir de 1)
+- [ ] `DELETE /library/{mediaId}` : `forceDelete` bien lu dans le corps du DELETE (x-www-form-urlencoded)
+- [ ] `GET /library/{mediaId}/isused/` renvoie `{"isUsed": true|false}`
+- [ ] `GET /schedule/data/events` : liste brute (swagger) ou `{"result": [...]}` (le client accepte les deux)
+- [ ] `dayPartId` : le swagger parle d'« overrides 0 (custom) et 1 (always) » ; on envoie l'id réel du daypart « Always » lu dans `GET /daypart` — vérifier qu'un événement « toujours » est bien créé
+- [ ] Un layout créé par `POST /layout/fullscreen` est-il déjà publié ? (le mock le crée en brouillon et refuse de republier un layout publié)
+- [ ] `DELETE /schedulerecurrence/{eventId}` : supprime-t-il toute la série ou une seule occurrence ? (le mock supprime la série)
+- [ ] Forme de la réponse de `GET /display/status/{id}` (le swagger annonce une liste de textes)

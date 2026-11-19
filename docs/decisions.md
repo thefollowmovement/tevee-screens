@@ -24,3 +24,9 @@ Une entrée par décision : date, décision, raison, alternatives écartées.
 - `typecheck` = `next typegen && tsc --noEmit` pour que les types générés par Next (ex. `LayoutProps`) existent sur un dépôt fraîchement cloné.
 - `AGENTS.md` (bloc géré par Next.js, recréé par `next dev`) est commité : il rappelle aux agents de lire la doc de Next 16 fournie dans `node_modules/next/dist/docs/`.
 - `npm audit` signale 4 alertes « moderate » venant de `drizzle-kit` (esbuild ancien, outil de dev uniquement, pas dans l'app) : acceptées.
+
+## 2026-11-19 — T02 : client Xibo et Xibo simulé
+- Client Xibo en `fetch` natif, sans bibliothèque HTTP ni OAuth. Un seul point d'entrée `src/server/xibo/index.ts`, protégé par `import "server-only"` (paquet officiel React/Next, quelques octets) ; dans Vitest, `server-only` est remplacé par son module vide via un alias dans `vitest.config.mts`.
+- Les nouvelles tentatives (2 par défaut, backoff 300 ms → 600 ms) s'appliquent à toutes les méthodes sur erreur réseau / 5xx / délai dépassé, jamais sur 4xx. Conséquence à garder en tête pour les jobs (T06, T07) : un POST qui a expiré côté client a pu être exécuté par Xibo ; les jobs doivent vérifier l'existence avant de recréer (idempotence).
+- Xibo simulé écrit en TypeScript et lancé par `tsx` (devDependency, déjà présent via drizzle-kit, ~1 Mo, aucune dépendance à l'exécution de l'app) : on garde un seul langage et le typecheck couvre le mock. Serveur `node:http` natif, multipart lu avec `Request.formData()` de Node (aucune dépendance).
+- Le mock est en « mode strict » : un paramètre inconnu de la route renvoie 400 (le vrai Xibo l'ignorerait). Cela attrape les fautes de frappe dans les noms de paramètres.

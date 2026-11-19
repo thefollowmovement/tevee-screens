@@ -1,0 +1,320 @@
+// État en mémoire du Xibo simulé et jeu de données de départ.
+// Les identifiants de chaque type d'objet démarrent à des centaines
+// différentes (dossiers 100+, groupes 200+, playlists 300+…) pour qu'un
+// mélange d'ids dans le code se voie tout de suite dans les tests.
+
+export const MOCK_TIMEZONE = "Europe/Paris";
+export const XIBO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
+/** Image PNG 1×1 (capture d'écran et vignette de vidéo simulées). */
+export const PLACEHOLDER_PNG = Uint8Array.from(
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+);
+
+export interface MockDisplay {
+  displayId: number;
+  display: string;
+  displayGroupId: number;
+  authorised: number;
+  loggedIn: number;
+  lastAccessed: number;
+  mediaInventoryStatus: number;
+  clientType: string;
+  clientVersion: string;
+  screenShotRequested: number;
+  folderId: number;
+}
+
+export interface MockDisplayGroup {
+  displayGroupId: number;
+  displayGroup: string;
+  description: string | null;
+  isDisplaySpecific: number;
+  isDynamic: number;
+  folderId: number;
+  tags: string | null;
+  displayIds: number[];
+  /** Contenu imposé par changeLayout (jusqu'à revertToSchedule). */
+  override: { layoutId: number | null; campaignId: number | null; duration: number | null; changeMode: string } | null;
+}
+
+export interface MockFolder {
+  id: number;
+  text: string;
+  parentId: number | null;
+  isRoot: number;
+}
+
+export interface MockPlaylist {
+  playlistId: number;
+  name: string;
+  isDynamic: number;
+  folderId: number;
+  tags: string | null;
+}
+
+export interface MockWidget {
+  widgetId: number;
+  playlistId: number;
+  type: string;
+  name: string | null;
+  duration: number;
+  useDuration: number;
+  displayOrder: number;
+  fromDt: string | null;
+  toDt: string | null;
+  deleteOnExpiry: number;
+  mediaIds: number[];
+}
+
+export interface MockMedia {
+  mediaId: number;
+  name: string;
+  mediaType: string;
+  storedAs: string;
+  fileName: string;
+  fileSize: number;
+  duration: number;
+  retired: number;
+  folderId: number;
+  tags: string | null;
+  contentType: string;
+  bytes: Uint8Array;
+}
+
+export interface MockLayout {
+  layoutId: number;
+  campaignId: number;
+  layout: string;
+  publishedStatusId: number;
+  publishedDate: string | null;
+  resolutionId: number;
+  width: number;
+  height: number;
+  backgroundColor: string;
+  duration: number;
+  sourceType: "media" | "playlist";
+  sourceId: number;
+}
+
+export interface MockCampaign {
+  campaignId: number;
+  isLayoutSpecific: number;
+  layoutIds: number[];
+}
+
+export interface MockEvent {
+  eventId: number;
+  eventTypeId: number;
+  campaignId: number | null;
+  displayGroupIds: number[];
+  fromDt: string | null;
+  toDt: string | null;
+  isPriority: number;
+  displayOrder: number;
+  dayPartId: number;
+  syncTimezone: number;
+  recurrenceType: string | null;
+  recurrenceDetail: number | null;
+  recurrenceRange: string | null;
+  recurrenceRepeatsOn: string | null;
+}
+
+export interface MockDayPart {
+  dayPartId: number;
+  name: string;
+  description: string;
+  isAlways: number;
+  isCustom: number;
+  startTime: string;
+  endTime: string;
+}
+
+export interface MockResolution {
+  resolutionId: number;
+  resolution: string;
+  width: number;
+  height: number;
+  enabled: number;
+}
+
+export interface MockState {
+  displays: Map<number, MockDisplay>;
+  displayGroups: Map<number, MockDisplayGroup>;
+  folders: Map<number, MockFolder>;
+  playlists: Map<number, MockPlaylist>;
+  widgets: Map<number, MockWidget>;
+  media: Map<number, MockMedia>;
+  layouts: Map<number, MockLayout>;
+  campaigns: Map<number, MockCampaign>;
+  events: Map<number, MockEvent>;
+  dayParts: Map<number, MockDayPart>;
+  resolutions: Map<number, MockResolution>;
+  screenshots: Map<number, { png: Uint8Array; takenAt: number }>;
+  nextId: Record<"folder" | "displayGroup" | "playlist" | "widget" | "media" | "layout" | "campaign" | "event", number>;
+}
+
+export const ALWAYS_DAYPART_ID = 2;
+export const CUSTOM_DAYPART_ID = 1;
+export const ROOT_FOLDER_ID = 1;
+
+/** Jeu de départ : 3 écrans (en ligne, hors ligne, en téléchargement), dayparts Custom/Always, résolution 1080p. */
+export function createInitialState(nowSeconds = Math.floor(Date.now() / 1000)): MockState {
+  const displays: MockDisplay[] = [
+    {
+      displayId: 1,
+      display: "Écran démo 1 (en ligne)",
+      displayGroupId: 1,
+      authorised: 1,
+      loggedIn: 1,
+      lastAccessed: nowSeconds - 30,
+      mediaInventoryStatus: 1,
+      clientType: "lg",
+      clientVersion: "4 R406",
+      screenShotRequested: 0,
+      folderId: ROOT_FOLDER_ID,
+    },
+    {
+      displayId: 2,
+      display: "Écran démo 2 (hors ligne)",
+      displayGroupId: 2,
+      authorised: 1,
+      loggedIn: 0,
+      lastAccessed: nowSeconds - 3 * 3600,
+      mediaInventoryStatus: 3,
+      clientType: "sssp",
+      clientVersion: "4 R404",
+      screenShotRequested: 0,
+      folderId: ROOT_FOLDER_ID,
+    },
+    {
+      displayId: 3,
+      display: "Écran démo 3 (téléchargement)",
+      displayGroupId: 3,
+      authorised: 1,
+      loggedIn: 1,
+      lastAccessed: nowSeconds - 45,
+      mediaInventoryStatus: 2,
+      clientType: "android",
+      clientVersion: "4 R406",
+      screenShotRequested: 0,
+      folderId: ROOT_FOLDER_ID,
+    },
+  ];
+
+  return {
+    displays: new Map(displays.map((d) => [d.displayId, d])),
+    // Chaque écran a, comme dans Xibo, un groupe « propre à l'écran ».
+    displayGroups: new Map(
+      displays.map((d) => [
+        d.displayGroupId,
+        {
+          displayGroupId: d.displayGroupId,
+          displayGroup: d.display,
+          description: null,
+          isDisplaySpecific: 1,
+          isDynamic: 0,
+          folderId: ROOT_FOLDER_ID,
+          tags: null,
+          displayIds: [d.displayId],
+          override: null,
+        },
+      ]),
+    ),
+    folders: new Map([[ROOT_FOLDER_ID, { id: ROOT_FOLDER_ID, text: "Root", parentId: null, isRoot: 1 }]]),
+    playlists: new Map(),
+    widgets: new Map(),
+    media: new Map(),
+    layouts: new Map(),
+    campaigns: new Map(),
+    events: new Map(),
+    dayParts: new Map([
+      [
+        CUSTOM_DAYPART_ID,
+        {
+          dayPartId: CUSTOM_DAYPART_ID,
+          name: "Custom",
+          description: "User specifies the from/to date",
+          isAlways: 0,
+          isCustom: 1,
+          startTime: "",
+          endTime: "",
+        },
+      ],
+      [
+        ALWAYS_DAYPART_ID,
+        {
+          dayPartId: ALWAYS_DAYPART_ID,
+          name: "Always",
+          description: "Event runs always",
+          isAlways: 1,
+          isCustom: 0,
+          startTime: "00:00:00",
+          endTime: "00:00:00",
+        },
+      ],
+    ]),
+    resolutions: new Map([
+      [1, { resolutionId: 1, resolution: "1080p HD Landscape", width: 1920, height: 1080, enabled: 1 }],
+    ]),
+    screenshots: new Map(),
+    nextId: {
+      folder: 100,
+      displayGroup: 200,
+      playlist: 300,
+      widget: 400,
+      media: 500,
+      layout: 600,
+      campaign: 700,
+      event: 800,
+    },
+  };
+}
+
+export function nextId(state: MockState, kind: keyof MockState["nextId"]): number {
+  return state.nextId[kind]++;
+}
+
+// --- Dates « Y-m-d H:i:s » en heure de Paris ---------------------------------
+
+const formatParis = new Intl.DateTimeFormat("en-GB", {
+  timeZone: MOCK_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+function parties(epochMs: number): Record<string, string> {
+  return Object.fromEntries(formatParis.formatToParts(new Date(epochMs)).map((p) => [p.type, p.value]));
+}
+
+/** Formate un instant au format Xibo en heure de Paris. */
+export function formatParisDate(epochMs: number): string {
+  const p = parties(epochMs);
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+}
+
+function decalageMs(epochMs: number): number {
+  const p = parties(epochMs);
+  const commeUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+  return commeUtc - Math.floor(epochMs / 1000) * 1000;
+}
+
+/** « Y-m-d H:i:s » (heure de Paris) → horodatage Unix en secondes ; null si format invalide. */
+export function parisDateToEpoch(value: string | null): number | null {
+  if (!value || !XIBO_DATE_PATTERN.test(value)) return null;
+  const [date, heure] = value.split(" ");
+  const [a, m, j] = date.split("-").map(Number);
+  const [h, mi, s] = heure.split(":").map(Number);
+  const naif = Date.UTC(a, m - 1, j, h, mi, s);
+  let estimation = naif - decalageMs(naif);
+  estimation = naif - decalageMs(estimation);
+  return Math.floor(estimation / 1000);
+}
