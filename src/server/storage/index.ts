@@ -27,6 +27,20 @@ export function resolveInStorage(storageDir: string, relativePath: string): stri
   return full;
 }
 
+/** Taille maximale d'une capture d'écran acceptée (10 Mo). */
+export const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
+
+const SCREENSHOT_PATH = /^screenshots\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg)$/;
+
+/**
+ * Chemin de capture au format généré par le serveur
+ * (`screenshots/<uuid>.png|jpg`). À vérifier avant de lire (T05b) ou de
+ * supprimer un fichier : un chemin hors format n'est jamais utilisé.
+ */
+export function isScreenshotPath(value: unknown): value is string {
+  return typeof value === "string" && SCREENSHOT_PATH.test(value);
+}
+
 /** Type d'image reconnu à ses premiers octets (on ne croit pas l'en-tête HTTP). */
 export function detectImageType(data: Uint8Array): { extension: "png" | "jpg"; contentType: string } | null {
   if (data.length >= 8 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) {
@@ -53,14 +67,23 @@ export async function storeFile(
   const full = resolveInStorage(storageDir, relative);
   await mkdir(path.dirname(full), { recursive: true });
   const temporary = `${full}.${process.pid}.tmp`;
-  await writeFile(temporary, data);
-  await rename(temporary, full);
+  try {
+    await writeFile(temporary, data);
+    await rename(temporary, full);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
   return relative;
 }
 
-/** Supprime un fichier stocké (sans erreur s'il n'existe plus ; chemin invalide ignoré). */
+/**
+ * Supprime un fichier stocké (sans erreur s'il n'existe plus). Seuls les
+ * chemins au format généré par le serveur sont supprimés (aujourd'hui : les
+ * captures, voir `isScreenshotPath`) ; tout autre chemin est ignoré.
+ */
 export async function removeStoredFile(storageDir: string, relativePath: string | null): Promise<void> {
-  if (!relativePath) return;
+  if (!isScreenshotPath(relativePath)) return;
   let full: string;
   try {
     full = resolveInStorage(storageDir, relativePath);

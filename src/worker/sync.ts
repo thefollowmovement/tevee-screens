@@ -11,11 +11,19 @@
 //   (« nouvel écran détecté », attribué plus tard par l'admin, T06).
 import { and, eq, isNull } from "drizzle-orm";
 import { alerts, screens } from "@/server/db/schema";
-import { isScreenOnline, mediaStatusFromXibo, parseXiboLastAccessed } from "@/server/screens/status";
+import {
+  isLastSeenInFuture,
+  isScreenOnline,
+  mediaStatusFromXibo,
+  parseXiboLastAccessed,
+} from "@/server/screens/status";
 import type { XiboDisplay } from "@/server/xibo";
-import { errorMessage, type WorkerDeps } from "./deps";
+import { errorMessage, type Logger, type WorkerDeps } from "./deps";
 
 export const MISSING_READS_THRESHOLD = 3;
+
+/** Avertissement « horloge du CMS déréglée » déjà journalisé (une fois, jusqu'au retour à la normale). */
+const clockSkewWarned = new WeakSet<Logger>();
 export const XIBO_UNREACHABLE_ALERT = "xibo_unreachable";
 
 export type SyncResult =
@@ -24,11 +32,15 @@ export type SyncResult =
 
 type SyncDeps = Pick<WorkerDeps, "db" | "xibo" | "config" | "logger" | "now">;
 
-/** Écran Xibo exploitable (identifiant entier positif) ; les autres sont ignorés. */
+/** Écran Xibo exploitable (identifiant entier positif, dans les limites de la colonne) ; les autres sont ignorés. */
 function validDisplay(d: unknown): d is XiboDisplay {
-  if (!d || typeof d !== "object") return false;
-  const id = (d as { displayId?: unknown }).displayId;
-  return typeof id === "number" && Number.isInteger(id) && id > 0;
+  try {
+    if (!d || typeof d !== "object") return false;
+    const id = (d as { displayId?: unknown }).displayId;
+    return typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 2_147_483_647;
+  } catch {
+    return false;
+  }
 }
 
 export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
@@ -51,6 +63,23 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
     else logger.warn("Écran ignoré : identifiant absent ou invalide dans la réponse de Xibo.");
   }
 
+  // Valeurs calculées écran par écran : une valeur aberrante ne bloque jamais les autres.
+  let inFuture = 0;
+  const stateOf = (display: XiboDisplay) => {
+    try {
+      const lastSeenAt = parseXiboLastAccessed(display.lastAccessed);
+      if (isLastSeenInFuture(lastSeenAt, now)) inFuture++;
+      return {
+        online: isScreenOnline({ loggedIn: Number(display.loggedIn) === 1, lastSeenAt }, now, config.offlineAfterMinutes),
+        mediaStatus: mediaStatusFromXibo(display.mediaInventoryStatus),
+        lastSeenAt,
+      };
+    } catch (error) {
+      logger.warn(`Écran Xibo ${display.displayId} : valeurs illisibles (${errorMessage(error)}), état inconnu.`);
+      return { online: false, mediaStatus: null, lastSeenAt: null };
+    }
+  };
+
   const result = await db.transaction(async (tx) => {
     const known = await tx
       .select({
@@ -58,46 +87,53 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
         xiboDisplayId: screens.xiboDisplayId,
         xiboMissingReads: screens.xiboMissingReads,
         xiboMissingAt: screens.xiboMissingAt,
+        xiboMissingCountedAt: screens.xiboMissingCountedAt,
       })
       .from(screens);
     let updated = 0;
     let newlyMissing = 0;
-    const knownIds = new Set<number>();
+    const knownIds = new Set<number>(known.map((s) => s.xiboDisplayId));
+
+    /** Écriture d'un écran isolée (point de sauvegarde) : son échec n'annule pas les autres. */
+    const isolated = async (displayId: number, write: (sp: typeof tx) => Promise<void>) => {
+      try {
+        await tx.transaction(async (sp) => write(sp as typeof tx));
+        return true;
+      } catch (error) {
+        logger.warn(`Écran Xibo ${displayId} : mise à jour impossible (${errorMessage(error)}), les autres continuent.`);
+        return false;
+      }
+    };
 
     for (const screen of known) {
-      knownIds.add(screen.xiboDisplayId);
       const display = seen.get(screen.xiboDisplayId);
       if (display) {
-        const lastSeenAt = parseXiboLastAccessed(display.lastAccessed);
-        await tx
-          .update(screens)
-          .set({
-            online: isScreenOnline(
-              { loggedIn: Number(display.loggedIn) === 1, lastSeenAt },
-              now,
-              config.offlineAfterMinutes,
-            ),
-            mediaStatus: mediaStatusFromXibo(display.mediaInventoryStatus),
-            lastSeenAt,
-            xiboMissingReads: 0,
-            xiboMissingAt: null,
-          })
-          .where(eq(screens.id, screen.id));
-        updated++;
+        const ok = await isolated(screen.xiboDisplayId, async (sp) => {
+          await sp
+            .update(screens)
+            .set({ ...stateOf(display), xiboMissingReads: 0, xiboMissingCountedAt: null, xiboMissingAt: null })
+            .where(eq(screens.id, screen.id));
+        });
+        if (ok) updated++;
         continue;
       }
-      // Absent de cette lecture : on compte, on ne conclut qu'au 3e tour.
+      // Absent de cette lecture : on compte (une fois par intervalle de synchro au plus :
+      // une synchro manuelle n'accélère pas la conclusion), on ne conclut qu'au 3e tour.
+      const last = screen.xiboMissingCountedAt?.getTime();
+      if (last !== undefined && now.getTime() - last < config.syncIntervalMs / 2) continue;
       const reads = screen.xiboMissingReads + 1;
       const nowMissing = reads >= MISSING_READS_THRESHOLD;
-      if (nowMissing && !screen.xiboMissingAt) newlyMissing++;
-      await tx
-        .update(screens)
-        .set(
-          nowMissing
-            ? { xiboMissingReads: reads, xiboMissingAt: screen.xiboMissingAt ?? now, online: false }
-            : { xiboMissingReads: reads },
-        )
-        .where(eq(screens.id, screen.id));
+      const ok = await isolated(screen.xiboDisplayId, async (sp) => {
+        await sp
+          .update(screens)
+          .set(
+            nowMissing
+              ? { xiboMissingReads: reads, xiboMissingCountedAt: now, xiboMissingAt: screen.xiboMissingAt ?? now, online: false }
+              : { xiboMissingReads: reads, xiboMissingCountedAt: now },
+          )
+          .where(eq(screens.id, screen.id));
+      });
+      if (ok && nowMissing && !screen.xiboMissingAt) newlyMissing++;
     }
 
     let created = 0;
@@ -106,31 +142,30 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
       // Champ `licensed` dans la réponse (le filtre s'appelle `authorised`).
       const authorised = Number(display.licensed ?? (display as { authorised?: unknown }).authorised) === 1;
       if (!authorised) continue;
-      const lastSeenAt = parseXiboLastAccessed(display.lastAccessed);
       const name =
         typeof display.display === "string" && display.display.trim()
           ? display.display.trim().slice(0, 200)
           : `Écran Xibo ${display.displayId}`;
-      const inserted = await tx
-        .insert(screens)
-        .values({
-          clientId: null,
-          name,
-          xiboDisplayId: display.displayId,
-          online: isScreenOnline(
-            { loggedIn: Number(display.loggedIn) === 1, lastSeenAt },
-            now,
-            config.offlineAfterMinutes,
-          ),
-          mediaStatus: mediaStatusFromXibo(display.mediaInventoryStatus),
-          lastSeenAt,
-        })
-        .onConflictDoNothing({ target: screens.xiboDisplayId })
-        .returning({ id: screens.id });
-      created += inserted.length;
+      await isolated(display.displayId, async (sp) => {
+        const inserted = await sp
+          .insert(screens)
+          .values({ clientId: null, name, xiboDisplayId: display.displayId, ...stateOf(display) })
+          .onConflictDoNothing({ target: screens.xiboDisplayId })
+          .returning({ id: screens.id });
+        created += inserted.length;
+      });
     }
     return { updated, created, newlyMissing };
   });
+
+  if (inFuture > 0 && !clockSkewWarned.has(logger)) {
+    clockSkewWarned.add(logger);
+    logger.warn(
+      `Horloge du CMS Xibo déréglée : ${inFuture} écran(s) ont un dernier contact de plus de 5 min dans le futur (affichés hors ligne).`,
+    );
+  } else if (inFuture === 0) {
+    clockSkewWarned.delete(logger);
+  }
 
   await resolveXiboUnreachable(deps);
   if (result.created > 0) logger.info(`${result.created} nouvel(aux) écran(s) détecté(s) dans Xibo, à attribuer.`);

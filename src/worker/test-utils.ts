@@ -91,6 +91,8 @@ export async function createBench(config: Partial<WorkerConfig> = {}): Promise<B
       ...DEFAULT_WORKER_CONFIG,
       storageDir,
       jobRetryBaseMs: 0,
+      // Les tests enchaînent les synchros : chaque lecture « sans l'écran » compte.
+      syncIntervalMs: 1,
       screenshotWaitMs: 1000,
       screenshotPollMs: 20,
       ...config,

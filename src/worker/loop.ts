@@ -11,7 +11,17 @@ export interface WorkerLoop {
   stop(): void;
 }
 
-export function createWorkerLoop(deps: WorkerDeps, handlers: JobHandlers): WorkerLoop {
+/** Fonctions appelées par la boucle (remplaçables dans les tests). */
+export interface WorkerSteps {
+  sync: typeof syncScreens;
+  runJob: typeof runNextJob;
+}
+
+export function createWorkerLoop(
+  deps: WorkerDeps,
+  handlers: JobHandlers,
+  steps: WorkerSteps = { sync: syncScreens, runJob: runNextJob },
+): WorkerLoop {
   let stopped = false;
   let wake: (() => void) | undefined;
 
@@ -43,13 +53,13 @@ export function createWorkerLoop(deps: WorkerDeps, handlers: JobHandlers): Worke
         if (Date.now() >= nextSync) {
           nextSync = Date.now() + config.syncIntervalMs;
           try {
-            await syncScreens(deps);
+            await steps.sync(deps);
           } catch (error) {
             logger.error(`Synchro des écrans interrompue : ${errorMessage(error)}`);
           }
         }
         try {
-          while (!stopped && Date.now() < nextSync && (await runNextJob(deps, handlers))) {
+          while (!stopped && Date.now() < nextSync && (await steps.runJob(deps, handlers))) {
             // On enchaîne les jobs disponibles.
           }
         } catch (error) {

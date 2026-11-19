@@ -1,7 +1,6 @@
 // Dépendances communes des fonctions du worker (injectées : testables sans la boucle).
-import type { AccessContext } from "@/server/auth";
+import type { AccessContext, Job } from "@/server/auth";
 import type { Database } from "@/server/db";
-import type { Job } from "@/server/auth";
 import type { XiboClient } from "@/server/xibo";
 import type { WorkerConfig } from "./config";
 
@@ -33,14 +32,21 @@ export const WORKER_USER_ID = "systeme:worker";
 
 /**
  * Contexte d'accès avec lequel le worker relit les identifiants d'un job via
- * la garde : limité au client du job (comme l'équipe Tevee « dans l'espace »
- * de ce client). Un job sans client n'est accepté que s'il a été créé par
- * l'équipe Tevee ou le système (vérifié avant, par l'exécuteur).
+ * la garde, limité au client du job :
+ * - job créé par un client : contexte « client » de ce client (les mêmes
+ *   droits que l'auteur, pas plus) ;
+ * - job créé par l'équipe Tevee ou le système pour un client : équipe Tevee
+ *   « dans l'espace » de ce client ;
+ * - job sans client : admin global (accepté seulement si l'auteur n'est pas
+ *   un client, vérifié avant par l'exécuteur).
  *
  * Ce contexte sert aux LECTURES : `WORKER_USER_ID` n'existe pas dans `users`,
  * une écriture via la garde (qui journalise l'auteur) échouerait.
  */
-export function jobAccessContext(job: Pick<Job, "clientId">): AccessContext {
+export function jobAccessContext(job: Pick<Job, "clientId" | "createdByRole">): AccessContext {
+  if (job.clientId && job.createdByRole === "client") {
+    return { userId: WORKER_USER_ID, role: "client", clientId: job.clientId };
+  }
   return job.clientId
     ? { userId: WORKER_USER_ID, role: "admin", clientId: null, actingAsClientId: job.clientId }
     : { userId: WORKER_USER_ID, role: "admin", clientId: null };

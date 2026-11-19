@@ -167,6 +167,12 @@ export const screens = pgTable(
      * déclare un écran disparu qu'à partir de 3 lectures (`xibo_missing_at`).
      */
     xiboMissingReads: integer("xibo_missing_reads").notNull().default(0),
+    /**
+     * Instant de la dernière lecture « sans l'écran » comptée : une lecture
+     * n'est comptée qu'une fois par intervalle de synchro (une synchro
+     * manuelle n'accélère pas la déclaration « introuvable »).
+     */
+    xiboMissingCountedAt: timestamp("xibo_missing_counted_at", { withTimezone: true }),
     /** Rempli quand l'écran est introuvable dans Xibo (3 lectures sans lui) ; nul sinon. */
     xiboMissingAt: timestamp("xibo_missing_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -455,6 +461,10 @@ export const jobs = pgTable(
   (t) => [
     index("jobs_client_id_idx").on(t.clientId),
     index("jobs_status_idx").on(t.status),
+    // Une seule demande de capture active par écran et par client (double clic).
+    uniqueIndex("jobs_screenshot_active_idx")
+      .on(sql`coalesce(${t.clientId}, '')`, sql`(${t.payload} ->> 'screenId')`)
+      .where(sql`${t.type} = 'screenshot' AND ${t.status} IN ('pending', 'running', 'waiting')`),
     check("jobs_attempts_check", sql`${t.attempts} >= 0`),
     check(
       "jobs_type_check",

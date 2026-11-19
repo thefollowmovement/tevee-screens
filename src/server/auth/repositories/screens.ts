@@ -20,7 +20,7 @@ import {
   type AccessContext,
   type Executor,
 } from "../context";
-import { NotFoundError, ValidationError } from "../errors";
+import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 
 export type Screen = typeof screens.$inferSelect;
 type ScreenInsert = typeof screens.$inferInsert;
@@ -40,8 +40,21 @@ const XIBO_AND_STATE_FIELDS = [
   "lastScreenshotAt",
   "lastScreenshotPath",
   "xiboMissingReads",
+  "xiboMissingCountedAt",
   "xiboMissingAt",
 ] as const;
+
+/**
+ * Le chemin de la dernière capture est écrit par le worker uniquement (accès
+ * système). Via la garde, même l'équipe Tevee ne peut que le remettre à zéro
+ * (`null`, ex. à la réattribution d'un écran) : sinon on pourrait faire lire ou
+ * supprimer un fichier quelconque.
+ */
+function assertScreenshotPathReset(input: { lastScreenshotPath?: string | null }): void {
+  if (input.lastScreenshotPath !== undefined && input.lastScreenshotPath !== null) {
+    throw new AccessDeniedError("Le chemin de la capture est écrit par le serveur uniquement.");
+  }
+}
 
 /** Écran visible dans le périmètre du contexte, sinon NotFoundError. */
 export async function findVisibleScreen(
@@ -86,6 +99,7 @@ export function screensRepository(db: Database) {
     async create(ctx: AccessContext, input: ScreenCreate): Promise<Screen> {
       const scope = requireAdmin(ctx);
       assertOnlyFields(input, ["clientId", "name", ...XIBO_AND_STATE_FIELDS]);
+      assertScreenshotPathReset(input);
       const clientId = ownerForCreate(scope, input.clientId, { nullable: true });
       return db.transaction(async (tx) => {
         const [row] = await tx.insert(screens).values({ ...input, clientId }).returning();
@@ -105,6 +119,7 @@ export function screensRepository(db: Database) {
       return db.transaction(async (tx) => {
         const existing = await findVisibleScreen(tx, ctx, id);
         assertOnlyFields(patch, allowedFields(ctx, ["name"], XIBO_AND_STATE_FIELDS));
+        assertScreenshotPathReset(patch);
         const row = firstOrNotFound(
           await tx
             .update(screens)

@@ -259,17 +259,21 @@ describe("QA T05a — pannes", () => {
     expect(await activeXiboAlerts()).toHaveLength(0);
   });
 
-  it("base indisponible pendant l'écriture : rien n'est écrit à moitié (transaction)", async () => {
+  // Tour 2 (décision du Chef, point 7) : une valeur qui ferait échouer l'écriture d'UN
+  // écran n'empêche plus la mise à jour des autres (avant : tout ou rien).
+  it("valeur qui ferait échouer l'écriture d'un écran : écran ignoré, les autres sont mis à jour", async () => {
     await syncScreens(b.deps);
     b.mock.control({ type: "displayOffline", displayId: 1 });
     b.mock.control({ type: "displayOffline", displayId: 3 });
-    const before = await snapshot();
-    // Le 2e écran a une valeur qui fait échouer l'écriture (identifiant énorme pour la colonne integer).
+    // Identifiant énorme pour la colonne integer.
     const real = b.xibo;
     const xibo = {
       listDisplays: async () => [...(await real.listDisplays()), display(2 ** 40)],
     } as unknown as XiboClient;
-    await syncScreens({ ...b.deps, xibo }).catch(() => undefined);
-    expect(await snapshot()).toEqual(before);
+    expect(await syncScreens({ ...b.deps, xibo })).toMatchObject({ ok: true, created: 0 });
+    const rows = await snapshot();
+    expect(rows.map((r) => r.xiboDisplayId)).toEqual([1, 2, 3]);
+    expect(rows.find((r) => r.xiboDisplayId === 1)!.online).toBe(false);
+    expect(rows.find((r) => r.xiboDisplayId === 3)!.online).toBe(false);
   });
 });

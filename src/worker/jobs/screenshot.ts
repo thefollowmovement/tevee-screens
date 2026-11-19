@@ -6,7 +6,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { screens, type JobStep } from "@/server/db/schema";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
-import { detectImageType, removeStoredFile, storeFile } from "@/server/storage";
+import { detectImageType, MAX_SCREENSHOT_BYTES, removeStoredFile, storeFile } from "@/server/storage";
 import type { XiboBinary, XiboClient, XiboDisplay } from "@/server/xibo";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobRun } from "./runner";
 
@@ -93,26 +93,43 @@ export const screenshotHandler: JobHandler = {
     }
 
     const image = await fetchScreenshotImage(xibo, screen.xiboDisplayId);
+    if (image.data.length > MAX_SCREENSHOT_BYTES) {
+      throw new JobRetryableError("La capture reçue de Xibo est trop lourde (plus de 10 Mo) : elle n'a pas été enregistrée.");
+    }
     const type = detectImageType(image.data);
     if (!type) throw new JobRetryableError("L'image reçue de Xibo n'est pas une capture lisible.");
     const path = await storeFile(config.storageDir, "screenshots", type.extension, image.data);
 
-    // L'écran a pu être réattribué pendant ce temps : on n'écrit que s'il appartient toujours au même client.
-    const updated = await deps.db
-      .update(screens)
-      .set({ lastScreenshotAt: deps.now(), lastScreenshotPath: path })
-      .where(
-        and(
-          eq(screens.id, screen.id),
-          screen.clientId === null ? isNull(screens.clientId) : eq(screens.clientId, screen.clientId),
-        ),
-      )
-      .returning({ id: screens.id });
-    if (updated.length === 0) {
+    // Ancien chemin lu et nouveau chemin écrit dans la même transaction (ligne
+    // verrouillée) : deux captures qui se croisent ne laissent pas de fichier
+    // orphelin. L'écran a pu être réattribué entre-temps : on n'écrit que s'il
+    // appartient toujours au même client.
+    let previousPath: string | null;
+    try {
+      previousPath = await deps.db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select({ lastScreenshotPath: screens.lastScreenshotPath })
+          .from(screens)
+          .where(
+            and(
+              eq(screens.id, screen.id),
+              screen.clientId === null ? isNull(screens.clientId) : eq(screens.clientId, screen.clientId),
+            ),
+          )
+          .for("update");
+        if (!locked) throw new JobRefusedError("Écran introuvable.");
+        await tx
+          .update(screens)
+          .set({ lastScreenshotAt: deps.now(), lastScreenshotPath: path })
+          .where(eq(screens.id, screen.id));
+        return locked.lastScreenshotPath;
+      });
+    } catch (error) {
       await removeStoredFile(config.storageDir, path);
-      throw new JobRefusedError("Écran introuvable.");
+      throw error;
     }
-    await removeStoredFile(config.storageDir, screen.lastScreenshotPath);
+    // Ne supprime que les chemins au format généré par le serveur.
+    await removeStoredFile(config.storageDir, previousPath);
     await run.setSteps(steps({ request: "succeeded", wait: "succeeded", store: "succeeded" }), null);
     return { status: "succeeded" };
   },

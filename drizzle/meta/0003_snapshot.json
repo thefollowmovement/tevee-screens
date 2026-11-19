@@ -1,5 +1,5 @@
 {
-  "id": "dd4ef2bd-3d5c-4039-822b-ef237a328cbc",
+  "id": "46dd7237-62af-4c4c-83fb-b50a8bf47cef",
   "prevId": "b7746905-1000-4f2f-83b1-3292fa18d3bc",
   "version": "7",
   "dialect": "postgresql",
@@ -1100,6 +1100,28 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "jobs_screenshot_active_idx": {
+          "name": "jobs_screenshot_active_idx",
+          "columns": [
+            {
+              "expression": "coalesce(\"client_id\", '')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "(\"payload\" ->> 'screenId')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"jobs\".\"type\" = 'screenshot' AND \"jobs\".\"status\" IN ('pending', 'running', 'waiting')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -1493,6 +1515,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "xibo_missing_counted_at": {
+          "name": "xibo_missing_counted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "xibo_missing_at": {
           "name": "xibo_missing_at",

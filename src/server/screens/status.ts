@@ -21,6 +21,17 @@ export const SCREEN_STATE_LABELS: Record<ScreenDisplayState, string> = {
   missing: "Introuvable dans Xibo",
 };
 
+/**
+ * Décalage d'horloge toléré entre le CMS et nous : un dernier contact plus de
+ * 5 minutes dans le futur ne prouve pas que l'écran est présent.
+ */
+export const MAX_CLOCK_SKEW_MS = 5 * 60_000;
+
+/** Le dernier contact est-il trop loin dans le futur (horloge du CMS déréglée) ? */
+export function isLastSeenInFuture(lastSeenAt: Date | null, now: Date): boolean {
+  return lastSeenAt !== null && lastSeenAt.getTime() - now.getTime() > MAX_CLOCK_SKEW_MS;
+}
+
 /** Lit `SCREEN_OFFLINE_AFTER_MIN` (minutes, entier > 0) ; valeur par défaut si absent. */
 export function readOfflineAfterMinutes(
   env: Record<string, string | undefined> = process.env,
@@ -53,15 +64,16 @@ export function mediaStatusFromXibo(value: unknown): ScreenMediaStatus | null {
 /**
  * Un écran est en ligne s'il est connecté (`loggedIn = 1` dans Xibo) ET que
  * son dernier contact date de `offlineAfterMinutes` minutes au plus. Un dernier
- * contact inconnu ou dans le futur lointain (horloge du CMS déréglée) n'est pas
- * considéré comme une preuve de présence au-delà du seuil.
+ * contact inconnu, invalide ou plus de 5 minutes dans le futur (horloge du CMS
+ * déréglée) n'est pas une preuve de présence : hors ligne.
  */
 export function isScreenOnline(
   input: { loggedIn: boolean; lastSeenAt: Date | null },
   now: Date,
   offlineAfterMinutes = DEFAULT_OFFLINE_AFTER_MINUTES,
 ): boolean {
-  if (!input.loggedIn || !input.lastSeenAt) return false;
+  if (!input.loggedIn || !input.lastSeenAt || Number.isNaN(input.lastSeenAt.getTime())) return false;
+  if (isLastSeenInFuture(input.lastSeenAt, now)) return false;
   const elapsedMs = now.getTime() - input.lastSeenAt.getTime();
   return elapsedMs <= offlineAfterMinutes * 60_000;
 }
@@ -93,12 +105,22 @@ export function computeScreenState(
  * Convertit le `lastAccessed` renvoyé par Xibo en instant. Le swagger le décrit
  * comme un entier (horodatage Unix en secondes) ; on accepte aussi un texte
  * « AAAA-MM-JJ HH:MM:SS » en heure du CMS (à vérifier sur le vrai Xibo).
- * Renvoie null si la valeur est absente ou illisible.
+ * Renvoie null si la valeur est absente, illisible ou hors limites ; ne lève
+ * jamais d'erreur.
  */
 export function parseXiboLastAccessed(
   value: unknown,
   timeZone = "Europe/Paris",
 ): Date | null {
+  try {
+    const date = parseLastAccessed(value, timeZone);
+    return date && Number.isFinite(date.getTime()) ? date : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseLastAccessed(value: unknown, timeZone: string): Date | null {
   if (value === null || value === undefined || value === "" || value === 0) return null;
   if (typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value))) {
     const seconds = Number(value);

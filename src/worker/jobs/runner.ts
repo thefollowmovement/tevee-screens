@@ -23,7 +23,7 @@ import {
   type DataAccess,
   type Job,
 } from "@/server/auth";
-import { SYSTEM_JOB_TYPES, jobs, type JobStep, type JobType } from "@/server/db/schema";
+import { SYSTEM_JOB_TYPES, alerts, jobs, type JobStep, type JobType } from "@/server/db/schema";
 import { XiboError, XiboUnavailableError, XiboUnexpectedResponseError } from "@/server/xibo";
 import { errorMessage, jobAccessContext, type WorkerDeps } from "../deps";
 
@@ -68,6 +68,13 @@ export type JobHandlers = Partial<Record<JobType, JobHandler>>;
 
 const ACTIVE = ["pending", "waiting", "running"] as const;
 
+export const INTERRUPTED_TOO_OFTEN =
+  "La tâche a été interrompue plusieurs fois ; vérifier dans Xibo avant de la relancer.";
+export const INTERNAL_ERROR_RETRY = "Erreur interne ; nouvel essai prévu.";
+export const INTERNAL_ERROR_FINAL = "Erreur interne : l'équipe Tevee a été alertée.";
+/** Type des alertes créées pour l'admin quand un job échoue sur une erreur imprévue. */
+export const JOB_INTERNAL_ERROR_ALERT = "job_internal_error";
+
 /** Prend le prochain job disponible (ou null). */
 export async function claimNextJob(deps: Pick<WorkerDeps, "db" | "now" | "config">): Promise<Job | null> {
   const now = deps.now();
@@ -87,7 +94,8 @@ export async function claimNextJob(deps: Pick<WorkerDeps, "db" | "now" | "config
       startedAt: sql`coalesce(${jobs.startedAt}, ${now.toISOString()}::timestamptz)`,
       // Un job « running » dont le bail a expiré : son worker s'est arrêté en cours de route.
       resultUncertain: sql`(${jobs.resultUncertain} OR ${jobs.status} = 'running')`,
-      attempts: sql`${jobs.attempts} + (CASE WHEN ${jobs.status} = 'running' THEN 1 ELSE 0 END)`,
+      // Plafonné : un job qui fait tomber le worker à chaque prise n'est pas compté sans fin.
+      attempts: sql`least(${jobs.attempts} + (CASE WHEN ${jobs.status} = 'running' THEN 1 ELSE 0 END), ${deps.config.jobMaxAttempts}::integer)`,
     })
     .where(inArray(jobs.id, candidate))
     .returning();
@@ -140,6 +148,12 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
   if (refused) {
     logger.warn(`Tâche ${job.id} (${job.type}) refusée : ${refused}`);
     await fail(refused);
+    return true;
+  }
+
+  if (job.attempts >= deps.config.jobMaxAttempts) {
+    logger.warn(`Tâche ${job.id} (${job.type}) : nombre maximal de tentatives atteint, non relancée.`);
+    await fail(INTERRUPTED_TOO_OFTEN, true);
     return true;
   }
 
@@ -216,28 +230,61 @@ async function handleError(
   }
 
   const uncertain = error instanceof XiboError && error.resultatIncertain;
+  // Erreur imprévue (bug, base…) : ni une erreur Xibo, ni une erreur prévue par le handler.
+  const unexpected = !(error instanceof XiboError) && !(error instanceof JobRetryableError);
   const retryable =
+    unexpected ||
     error instanceof JobRetryableError ||
     error instanceof XiboUnavailableError ||
-    error instanceof XiboUnexpectedResponseError ||
-    !(error instanceof XiboError); // erreur imprévue (base…) : on réessaie
-  const message =
-    error instanceof Error && (error instanceof XiboError || error instanceof JobRetryableError)
-      ? error.message
-      : "Erreur interne du worker ; l'équipe Tevee est prévenue.";
+    error instanceof XiboUnexpectedResponseError;
 
   const attempts = job.attempts + 1;
   if (!retryable || attempts >= deps.config.jobMaxAttempts) {
     await write({ steps: failedSteps, attempts });
-    await fail(message, uncertain);
+    if (unexpected) {
+      await alertAdmin(deps, job, error);
+      await fail(INTERNAL_ERROR_FINAL, uncertain);
+    } else {
+      await fail((error as Error).message, uncertain);
+    }
     return;
   }
   await write({
     status: "pending",
     steps: failedSteps,
     attempts,
-    error: message,
+    error: unexpected ? INTERNAL_ERROR_RETRY : (error as Error).message,
     resultUncertain: uncertain,
     runAfter: new Date(deps.now().getTime() + deps.config.jobRetryBaseMs * 2 ** (attempts - 1)),
   });
+}
+
+/**
+ * Alerte visible de l'équipe Tevee (alerte sans client) quand un job échoue
+ * définitivement sur une erreur imprévue. Une seule alerte non résolue par job.
+ */
+async function alertAdmin(deps: WorkerDeps, job: Job, error: unknown): Promise<void> {
+  const marker = `[tâche ${job.id}]`;
+  try {
+    const [existing] = await deps.db
+      .select({ id: alerts.id })
+      .from(alerts)
+      .where(
+        and(
+          eq(alerts.type, JOB_INTERNAL_ERROR_ALERT),
+          eq(alerts.resolved, false),
+          sql`strpos(${alerts.message}, ${marker}) > 0`,
+        ),
+      )
+      .limit(1);
+    if (existing) return;
+    await deps.db.insert(alerts).values({
+      clientId: null,
+      type: JOB_INTERNAL_ERROR_ALERT,
+      level: "critical",
+      message: `${marker} Tâche « ${job.type} » en échec sur une erreur interne du worker : ${errorMessage(error)}`.slice(0, 1000),
+    });
+  } catch (alertError) {
+    deps.logger.error(`Impossible d'enregistrer l'alerte de la tâche ${job.id} : ${errorMessage(alertError)}`);
+  }
 }
