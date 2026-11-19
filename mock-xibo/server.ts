@@ -23,6 +23,9 @@
 //   DELETE /__control/fault                  retire toutes les pannes
 //   GET  /__control/requests                 journal des requêtes reçues
 //   GET  /__control/state                    état courant (lecture)
+//
+// Les filtres de nom des listes (GET /displaygroup, /playlist, /layout,
+// /campaign) sont partiels, comme le LIKE de Xibo : l'appelant compare le nom exact.
 
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -40,6 +43,7 @@ import {
   type MockDisplay,
   type MockDisplayGroup,
   type MockEvent,
+  type MockCampaign,
   type MockLayout,
   type MockMedia,
   type MockPlaylist,
@@ -313,8 +317,27 @@ function mediaJson(m: MockMedia) {
 }
 
 function layoutJson(l: MockLayout) {
-  return { ...sans(l, "sourceType", "sourceId", "resolutionId"), publishedStatus: l.publishedStatusId === 1 ? "Published" : "Draft" };
+  return {
+    ...sans(l, "sourceType", "sourceId", "resolutionId"),
+    publishedStatus: l.publishedStatusId === 1 ? "Published" : "Draft",
+    retired: 0,
+  };
 }
+
+/** Campagne au format Xibo ; une campagne propre à un layout porte le nom de ce layout. */
+function campaignJson(state: MockState, c: MockCampaign) {
+  const premier = state.layouts.get(c.layoutIds[0] ?? -1);
+  return {
+    campaignId: c.campaignId,
+    campaign: premier?.layout ?? `Campaign ${c.campaignId}`,
+    isLayoutSpecific: c.isLayoutSpecific,
+    numberLayouts: c.layoutIds.length,
+    folderId: premier?.folderId ?? ROOT_FOLDER_ID,
+  };
+}
+
+/** Comme Xibo (LIKE) : filtre de nom partiel et insensible à la casse. */
+const nomContient = (valeur: string, filtre: string | undefined) => !filtre || valeur.toLowerCase().includes(filtre.toLowerCase());
 
 function eventJson(state: MockState, e: MockEvent) {
   return {
@@ -539,6 +562,23 @@ export const ROUTES: RouteDef[] = [
 
   // Groupes d'écrans
   {
+    method: "GET",
+    path: "/displaygroup",
+    params: ["displayGroupId", "displayGroup", "displayId", "isDisplaySpecific", "folderId", ...PAGINATION],
+    handler: ({ state }, _p, q) => {
+      const displayId = q.int("displayId");
+      const liste = [...state.displayGroups.values()].filter(
+        (g) =>
+          (q.int("displayGroupId") === undefined || g.displayGroupId === q.int("displayGroupId")) &&
+          nomContient(g.displayGroup, q.str("displayGroup")) &&
+          (displayId === undefined || g.displayIds.includes(displayId)) &&
+          (q.int("isDisplaySpecific") === undefined || g.isDisplaySpecific === q.int("isDisplaySpecific")) &&
+          (q.int("folderId") === undefined || g.folderId === q.int("folderId")),
+      );
+      return paginer(liste.map(groupJson), q);
+    },
+  },
+  {
     method: "POST",
     path: "/displaygroup",
     params: ["displayGroup", "description", "tags", "isDynamic", "folderId"],
@@ -659,6 +699,27 @@ export const ROUTES: RouteDef[] = [
   },
 
   // Playlists
+  {
+    method: "GET",
+    path: "/playlist",
+    params: ["playlistId", "name", "folderId", "embed", ...PAGINATION],
+    handler: ({ state }, _p, q) => {
+      // Comme Xibo : les widgets ne sont renvoyés qu'avec embed=widgets.
+      const avecWidgets = (q.str("embed") ?? "").split(",").includes("widgets");
+      const liste = [...state.playlists.values()]
+        .filter(
+          (pl) =>
+            (q.int("playlistId") === undefined || pl.playlistId === q.int("playlistId")) &&
+            nomContient(pl.name, q.str("name")) &&
+            (q.int("folderId") === undefined || pl.folderId === q.int("folderId")),
+        )
+        .map((pl) => {
+          const json = playlistJson(state, pl);
+          return avecWidgets ? json : sans(json, "widgets");
+        });
+      return paginer(liste, q);
+    },
+  },
   {
     method: "POST",
     path: "/playlist",
@@ -892,6 +953,41 @@ export const ROUTES: RouteDef[] = [
 
   // Layouts
   {
+    method: "GET",
+    path: "/layout",
+    params: ["layoutId", "layout", "campaignId", "publishedStatusId", "retired", "folderId", ...PAGINATION],
+    handler: ({ state }, _p, q) => {
+      const campagne = q.int("campaignId");
+      const liste = [...state.layouts.values()].filter(
+        (l) =>
+          (q.int("layoutId") === undefined || l.layoutId === q.int("layoutId")) &&
+          nomContient(l.layout, q.str("layout")) &&
+          (campagne === undefined || (state.campaigns.get(campagne)?.layoutIds ?? []).includes(l.layoutId)) &&
+          (q.int("publishedStatusId") === undefined || l.publishedStatusId === q.int("publishedStatusId")) &&
+          (q.int("retired") === undefined || q.int("retired") === 0) &&
+          (q.int("folderId") === undefined || l.folderId === q.int("folderId")),
+      );
+      return paginer(liste.map(layoutJson), q);
+    },
+  },
+  {
+    method: "GET",
+    path: "/campaign",
+    params: ["campaignId", "name", "isLayoutSpecific", "folderId", ...PAGINATION],
+    handler: ({ state }, _p, q) => {
+      const liste = [...state.campaigns.values()]
+        .map((c) => campaignJson(state, c))
+        .filter(
+          (c) =>
+            (q.int("campaignId") === undefined || c.campaignId === q.int("campaignId")) &&
+            nomContient(c.campaign, q.str("name")) &&
+            (q.int("isLayoutSpecific") === undefined || c.isLayoutSpecific === q.int("isLayoutSpecific")) &&
+            (q.int("folderId") === undefined || c.folderId === q.int("folderId")),
+        );
+      return paginer(liste, q);
+    },
+  },
+  {
     method: "POST",
     path: "/layout/fullscreen",
     params: ["id", "type", "resolutionId", "backgroundColor", "layoutDuration"],
@@ -899,8 +995,8 @@ export const ROUTES: RouteDef[] = [
       const id = q.requiredInt("id");
       const type = q.requiredStr("type");
       if (type !== "media" && type !== "playlist") throw invalid("type must be media or playlist", "type");
-      const nomSource =
-        type === "media" ? getOr404(state.media, id, "Media").name : getOr404(state.playlists, id, "Playlist").name;
+      const source = type === "media" ? getOr404(state.media, id, "Media") : getOr404(state.playlists, id, "Playlist");
+      const nomSource = source.name;
       const resolution = getOr404(state.resolutions, q.int("resolutionId") ?? 1, "Resolution");
       const backgroundColor = q.str("backgroundColor") || "#000";
       if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(backgroundColor)) throw invalid("Invalid backgroundColor", "backgroundColor");
@@ -919,6 +1015,7 @@ export const ROUTES: RouteDef[] = [
         duration: q.int("layoutDuration") ?? (type === "media" ? getOr404(state.media, id, "Media").duration : 0),
         sourceType: type,
         sourceId: id,
+        folderId: source.folderId,
       };
       state.layouts.set(layoutId, l);
       state.campaigns.set(campaignId, { campaignId, isLayoutSpecific: 1, layoutIds: [layoutId] });
@@ -946,6 +1043,21 @@ export const ROUTES: RouteDef[] = [
   },
 
   // Planning
+  {
+    method: "GET",
+    path: "/schedule",
+    params: ["displayGroupIds", "campaignId", "eventTypeId", ...PAGINATION],
+    handler: (ctx, _p, q) => {
+      const groupes = q.intArray("displayGroupIds");
+      const liste = [...ctx.state.events.values()].filter(
+        (e) =>
+          (!groupes || groupes.length === 0 || e.displayGroupIds.some((g) => groupes.includes(g))) &&
+          (q.int("campaignId") === undefined || e.campaignId === q.int("campaignId")) &&
+          (q.int("eventTypeId") === undefined || e.eventTypeId === q.int("eventTypeId")),
+      );
+      return paginer(liste.map((e) => eventJson(ctx.state, e)), q);
+    },
+  },
   {
     method: "POST",
     path: "/schedule",
@@ -1170,6 +1282,7 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
             playlists: [...s.playlists.values()].map((p) => playlistJson(s, p)),
             media: [...s.media.values()].map(mediaJson),
             layouts: [...s.layouts.values()].map(layoutJson),
+            campaigns: [...s.campaigns.values()].map((c) => campaignJson(s, c)),
             events: [...s.events.values()].map((e) => eventJson(s, e)),
           }),
         );

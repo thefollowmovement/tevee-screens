@@ -9,20 +9,26 @@ import { XiboUnexpectedResponseError, XiboValidationError } from "./errors";
 import { XiboHttp, type XiboBinary, type XiboMethod, type XiboRequestOptions } from "./http";
 import type {
   XiboAbout,
+  XiboCampaign,
+  XiboCampaignFilter,
   XiboClock,
   XiboDayPart,
   XiboDisplay,
   XiboDisplayFilter,
   XiboDisplayGroup,
+  XiboDisplayGroupFilter,
   XiboDisplayStatus,
   XiboFolder,
   XiboLayout,
+  XiboLayoutFilter,
   XiboMedia,
   XiboMediaFilter,
   XiboPlaylist,
+  XiboPlaylistFilter,
   XiboRecurrenceType,
   XiboScheduleCalendarEntry,
   XiboScheduleEvent,
+  XiboScheduleFilter,
   XiboUploadedMedia,
   XiboWidget,
 } from "./types";
@@ -165,6 +171,11 @@ export class XiboClient {
 
   // --- Groupes d'écrans --------------------------------------------------------
 
+  /** Groupes d'écrans (le filtre de nom peut être partiel côté Xibo : comparer le nom exact). */
+  async listDisplayGroups(filter: XiboDisplayGroupFilter = {}): Promise<XiboDisplayGroup[]> {
+    return this.#http.paginate<XiboDisplayGroup>("/displaygroup", { ...filter });
+  }
+
   async createDisplayGroup(input: {
     displayGroup: string;
     description?: string;
@@ -227,6 +238,12 @@ export class XiboClient {
   }
 
   // --- Playlists -------------------------------------------------------------
+
+  /** Playlists (nom filtré partiellement par Xibo : comparer le nom exact). Widgets inclus avec `withWidgets`. */
+  async listPlaylists(filter: XiboPlaylistFilter = {}): Promise<XiboPlaylist[]> {
+    const { withWidgets, ...reste } = filter;
+    return this.#http.paginate<XiboPlaylist>("/playlist", { ...reste, embed: withWidgets ? "widgets" : undefined });
+  }
 
   async createPlaylist(input: { name: string; folderId?: number; tags?: string }): Promise<XiboPlaylist> {
     return avecId<XiboPlaylist>(
@@ -392,6 +409,16 @@ export class XiboClient {
 
   // --- Layouts ---------------------------------------------------------------
 
+  /** Layouts (nom filtré partiellement par Xibo : comparer le nom exact). */
+  async listLayouts(filter: XiboLayoutFilter = {}): Promise<XiboLayout[]> {
+    return this.#http.paginate<XiboLayout>("/layout", { ...filter });
+  }
+
+  /** Campagnes Xibo (dont les campagnes propres aux layouts). */
+  async listCampaigns(filter: XiboCampaignFilter = {}): Promise<XiboCampaign[]> {
+    return this.#http.paginate<XiboCampaign>("/campaign", { ...filter });
+  }
+
   /** Crée un layout plein écran à partir d'une playlist ou d'un média. */
   async createFullscreenLayout(input: {
     id: number;
@@ -458,6 +485,14 @@ export class XiboClient {
       "eventId",
       "PUT /schedule/{eventId}",
     );
+  }
+
+  /**
+   * Événements planifiés (liste brute, récurrences non déroulées), ex. tous les
+   * événements qui visent un groupe d'écrans.
+   */
+  async listScheduleEvents(filter: XiboScheduleFilter = {}): Promise<XiboScheduleEvent[]> {
+    return this.#http.paginate<XiboScheduleEvent>("/schedule", { ...filter });
   }
 
   async deleteScheduleEvent(eventId: number): Promise<void> {

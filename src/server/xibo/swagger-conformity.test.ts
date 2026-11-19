@@ -116,9 +116,11 @@ async function scenarioComplet(c: XiboClient): Promise<void> {
   await c.listFolders({ folderId: dossier.id, folderName: "Conformité" });
   const groupe = await c.createDisplayGroup({ displayGroup: "Conformité", description: "test", folderId: dossier.id, tags: "tevee" });
   await c.assignDisplaysToGroup(groupe.displayGroupId, [1]);
+  await c.listDisplayGroups({ displayGroupId: groupe.displayGroupId, displayGroup: "Conformité", displayId: 1, isDisplaySpecific: 0, folderId: dossier.id });
   await c.collectNow(groupe.displayGroupId);
 
   const playlist = await c.createPlaylist({ name: "Conformité", folderId: dossier.id, tags: "tevee" });
+  await c.listPlaylists({ playlistId: playlist.playlistId, name: "Conformité", folderId: dossier.id, withWidgets: true });
   const media = await c.uploadMedia({
     file: imageDeTest(),
     fileName: "conformite.png",
@@ -141,6 +143,8 @@ async function scenarioComplet(c: XiboClient): Promise<void> {
 
   const layout = await c.createFullscreenLayout({ id: playlist.playlistId, type: "playlist", resolutionId: 1, backgroundColor: "#000000", layoutDuration: 10 });
   await c.publishLayout(layout.layoutId);
+  await c.listLayouts({ layoutId: layout.layoutId, layout: "Conformité", campaignId: layout.campaignId, publishedStatusId: 1, retired: 0, folderId: dossier.id });
+  await c.listCampaigns({ campaignId: layout.campaignId, name: "Conformité", isLayoutSpecific: 1, folderId: dossier.id });
   const layout2 = await c.createFullscreenLayout({ id: media.mediaId, type: "media" });
   await c.publishLayout(layout2.layoutId, { publishDate: "2026-12-01 08:00:00" });
   await c.changeLayout(groupe.displayGroupId, { layoutId: layout.layoutId, campaignId: layout.campaignId, duration: 30, downloadRequired: true, changeMode: "replace" });
@@ -170,6 +174,7 @@ async function scenarioComplet(c: XiboClient): Promise<void> {
     recurrenceType: "Day",
     recurrenceDetail: 1,
   });
+  await c.listScheduleEvents({ displayGroupIds: [groupe.displayGroupId], campaignId: layout.campaignId, eventTypeId: XIBO_EVENT_TYPE.layout });
   await c.getScheduleEvents({ displayGroupIds: [groupe.displayGroupId], from: "2026-05-01 00:00:00", to: "2026-06-01 00:00:00" });
   const ponctuel = await c.createScheduleEvent({
     eventTypeId: XIBO_EVENT_TYPE.layout,

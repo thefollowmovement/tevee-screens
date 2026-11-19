@@ -44,6 +44,37 @@ const jobInScope = (ctx: AccessContext, id: string) =>
   and(eq(jobs.id, id), scopeCondition(resolveScope(ctx), jobs.clientId));
 
 /**
+ * Crée un job dans une transaction en cours (ex. attribution d'un écran : le
+ * job est créé dans la même transaction que l'attribution). Mêmes règles que
+ * `jobs.create` : type connu, types réservés à l'équipe Tevee, client imposé
+ * par le périmètre, `createdByRole` déduit du contexte, ligne d'audit.
+ */
+export async function insertJob(tx: Executor, ctx: AccessContext, input: JobCreate): Promise<Job> {
+  const scope = resolveScope(ctx);
+  assertOnlyFields(input, allowedFields(ctx, ["clientId", "type", "payload"], ["steps"]));
+  if (!(JOB_TYPES as readonly string[]).includes(input.type)) {
+    throw new ValidationError("Type de tâche inconnu.");
+  }
+  if (ctx.role !== "admin" && (SYSTEM_JOB_TYPES as readonly string[]).includes(input.type)) {
+    throw new AccessDeniedError("Cette tâche est réservée à l'équipe Tevee.");
+  }
+  const clientId = ownerForCreate(scope, input.clientId, { nullable: true });
+  const createdByRole = ctx.role === "admin" ? "admin" : "client";
+  const [row] = await tx
+    .insert(jobs)
+    .values({ ...input, clientId, createdByRole })
+    .returning();
+  await writeAudit(tx, ctx, {
+    action: "job.create",
+    targetType: "job",
+    targetId: row!.id,
+    clientId,
+    details: { type: row!.type },
+  });
+  return row!;
+}
+
+/**
  * Jobs (actions longues). Le client voit et crée les siens (ex. « Publier »),
  * avec un type pris dans `JOB_TYPES` ; il n'écrit jamais ni les étapes ni le
  * statut : l'avancement est écrit par le worker (accès système) ou l'équipe
@@ -82,30 +113,7 @@ export function jobsRepository(db: Database) {
     },
 
     async create(ctx: AccessContext, input: JobCreate): Promise<Job> {
-      const scope = resolveScope(ctx);
-      assertOnlyFields(input, allowedFields(ctx, ["clientId", "type", "payload"], ["steps"]));
-      if (!(JOB_TYPES as readonly string[]).includes(input.type)) {
-        throw new ValidationError("Type de tâche inconnu.");
-      }
-      if (ctx.role !== "admin" && (SYSTEM_JOB_TYPES as readonly string[]).includes(input.type)) {
-        throw new AccessDeniedError("Cette tâche est réservée à l'équipe Tevee.");
-      }
-      const clientId = ownerForCreate(scope, input.clientId, { nullable: true });
-      const createdByRole = ctx.role === "admin" ? "admin" : "client";
-      return db.transaction(async (tx) => {
-        const [row] = await tx
-          .insert(jobs)
-          .values({ ...input, clientId, createdByRole })
-          .returning();
-        await writeAudit(tx, ctx, {
-          action: "job.create",
-          targetType: "job",
-          targetId: row!.id,
-          clientId,
-          details: { type: row!.type },
-        });
-        return row!;
-      });
+      return db.transaction((tx) => insertJob(tx, ctx, input));
     },
 
     async update(ctx: AccessContext, id: string, patch: JobUpdate): Promise<Job> {

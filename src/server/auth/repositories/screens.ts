@@ -1,9 +1,11 @@
 import "server-only";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import {
   campaignScreens,
+  clients,
   expressBroadcastScreens,
+  jobs,
   screenItems,
   screens,
 } from "@/server/db/schema";
@@ -21,6 +23,7 @@ import {
   type Executor,
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
+import { insertJob, type Job } from "./jobs";
 
 export type Screen = typeof screens.$inferSelect;
 type ScreenInsert = typeof screens.$inferInsert;
@@ -69,6 +72,98 @@ export async function findVisibleScreen(
     .where(and(eq(screens.id, id), scopeCondition(scope, screens.clientId)));
   if (!row) throw new NotFoundError("écran");
   return row;
+}
+
+/** Même chose, ligne verrouillée jusqu'à la fin de la transaction (`SELECT … FOR UPDATE`). */
+async function lockVisibleScreen(tx: Executor, ctx: AccessContext, id: string): Promise<Screen> {
+  const scope = resolveScope(ctx);
+  const [row] = await tx
+    .select()
+    .from(screens)
+    .where(and(eq(screens.id, id), scopeCondition(scope, screens.clientId)))
+    .for("update");
+  if (!row) throw new NotFoundError("écran");
+  return row;
+}
+
+/** Longueur maximale du nom affiché d'un écran. */
+export const SCREEN_NAME_MAX_LENGTH = 100;
+
+function cleanScreenName(name: string): string {
+  const cleaned = typeof name === "string" ? name.trim() : "";
+  if (cleaned === "" || cleaned.length > SCREEN_NAME_MAX_LENGTH) {
+    throw new ValidationError(`Le nom de l'écran doit faire entre 1 et ${SCREEN_NAME_MAX_LENGTH} caractères.`);
+  }
+  return cleaned;
+}
+
+/** Résultat d'une attribution (ou libération) accompagnée de sa tâche Xibo. */
+export interface ScreenAssignment {
+  screen: Screen;
+  /** L'écran avant l'attribution (ex. pour supprimer l'ancienne capture du disque). */
+  previous: Screen;
+  /** Tâche « prepare_screen » créée : préparation (client) ou nettoyage (écran libéré) dans Xibo. */
+  job: Job;
+}
+
+/**
+ * Cœur de `assign`, dans une transaction en cours. La ligne de l'écran est
+ * verrouillée : deux attributions simultanées du même écran passent l'une
+ * après l'autre.
+ */
+async function assignInTx(
+  tx: Executor,
+  ctx: AccessContext,
+  id: string,
+  clientId: string | null,
+): Promise<{ screen: Screen; previous: Screen }> {
+  requireGlobalAdmin(ctx);
+  const existing = await lockVisibleScreen(tx, ctx, id);
+  if (existing.clientId === clientId) return { screen: existing, previous: existing };
+
+  const [inCampaign] = await tx
+    .select({ id: campaignScreens.campaignId })
+    .from(campaignScreens)
+    .where(eq(campaignScreens.screenId, id))
+    .limit(1);
+  const [inExpress] = await tx
+    .select({ id: expressBroadcastScreens.broadcastId })
+    .from(expressBroadcastScreens)
+    .where(eq(expressBroadcastScreens.screenId, id))
+    .limit(1);
+  if (inCampaign || inExpress) {
+    throw new ValidationError(
+      "Retirez d'abord cet écran des campagnes et diffusions de son client actuel.",
+    );
+  }
+
+  const removed = await tx
+    .delete(screenItems)
+    .where(eq(screenItems.screenId, id))
+    .returning({ id: screenItems.id });
+  const row = firstOrNotFound(
+    await tx.update(screens).set({ clientId }).where(eq(screens.id, id)).returning(),
+    "écran",
+  );
+  if (existing.clientId) {
+    await writeAudit(tx, ctx, {
+      action: "screen.unassign",
+      targetType: "screen",
+      targetId: id,
+      clientId: existing.clientId,
+      details: { name: existing.name, removedItems: removed.length },
+    });
+  }
+  if (clientId) {
+    await writeAudit(tx, ctx, {
+      action: "screen.assign",
+      targetType: "screen",
+      targetId: id,
+      clientId,
+      details: { name: row.name },
+    });
+  }
+  return { screen: row, previous: existing };
 }
 
 export function screensRepository(db: Database) {
@@ -151,53 +246,100 @@ export function screensRepository(db: Database) {
      */
     async assign(ctx: AccessContext, id: string, clientId: string | null): Promise<Screen> {
       requireGlobalAdmin(ctx);
-      return db.transaction(async (tx) => {
-        const existing = await findVisibleScreen(tx, ctx, id);
-        if (existing.clientId === clientId) return existing;
+      return db.transaction(async (tx) => (await assignInTx(tx, ctx, id, clientId)).screen);
+    },
 
-        const [inCampaign] = await tx
-          .select({ id: campaignScreens.campaignId })
-          .from(campaignScreens)
-          .where(eq(campaignScreens.screenId, id))
+    /**
+     * Attribue l'écran à un client (ou le libère avec `null`) ET crée, dans la
+     * même transaction, la tâche « prepare_screen » qui le prépare (ou le
+     * nettoie) dans Xibo. Admin global seulement. Mêmes refus que `assign`.
+     * - Ligne de l'écran verrouillée (`SELECT … FOR UPDATE`).
+     * - Changement de client : nom affiché remplacé par `name` (s'il est
+     *   donné) et dernière capture remise à zéro (elle montre le contenu de
+     *   l'ancien client).
+     * - Même client : seul le nom change ; une nouvelle tâche est créée
+     *   (relancer une préparation en échec, sans risque : elle est idempotente).
+     * - Une seule tâche « prepare_screen » à la fois par écran : celles qui
+     *   attendent encore sont annulées (remplacées par la nouvelle) ; si une
+     *   tâche est en cours d'exécution, l'attribution est refusée.
+     */
+    async assignWithXiboJob(
+      ctx: AccessContext,
+      id: string,
+      clientId: string | null,
+      options: { name?: string } = {},
+    ): Promise<ScreenAssignment> {
+      requireGlobalAdmin(ctx);
+      const name = options.name === undefined ? undefined : cleanScreenName(options.name);
+      return db.transaction(async (tx) => {
+        await lockVisibleScreen(tx, ctx, id);
+        if (clientId !== null) {
+          const [client] = await tx
+            .select({ active: clients.active })
+            .from(clients)
+            .where(eq(clients.id, clientId))
+            .for("share");
+          if (!client) throw new NotFoundError("client");
+          if (!client.active) {
+            throw new ValidationError("Ce client est désactivé : impossible de lui attribuer un écran.");
+          }
+        }
+        const samePreparation = and(
+          eq(jobs.type, "prepare_screen"),
+          sql`${jobs.payload} ->> 'screenId' = ${id}`,
+        );
+        // Tâches pas encore commencées : remplacées par la nouvelle.
+        await tx
+          .update(jobs)
+          .set({
+            status: "failed",
+            error: "Remplacée par une nouvelle attribution de l'écran.",
+            finishedAt: new Date(),
+            runAfter: null,
+          })
+          .where(and(samePreparation, inArray(jobs.status, ["pending", "waiting"])));
+        const [running] = await tx
+          .select({ id: jobs.id })
+          .from(jobs)
+          .where(and(samePreparation, eq(jobs.status, "running")))
           .limit(1);
-        const [inExpress] = await tx
-          .select({ id: expressBroadcastScreens.broadcastId })
-          .from(expressBroadcastScreens)
-          .where(eq(expressBroadcastScreens.screenId, id))
-          .limit(1);
-        if (inCampaign || inExpress) {
+        if (running) {
           throw new ValidationError(
-            "Retirez d'abord cet écran des campagnes et diffusions de son client actuel.",
+            "Une préparation de cet écran est en cours dans Xibo : réessayez dans une minute.",
           );
         }
 
-        const removed = await tx
-          .delete(screenItems)
-          .where(eq(screenItems.screenId, id))
-          .returning({ id: screenItems.id });
-        const row = firstOrNotFound(
-          await tx.update(screens).set({ clientId }).where(eq(screens.id, id)).returning(),
-          "écran",
-        );
-        if (existing.clientId) {
-          await writeAudit(tx, ctx, {
-            action: "screen.unassign",
-            targetType: "screen",
-            targetId: id,
-            clientId: existing.clientId,
-            details: { name: existing.name, removedItems: removed.length },
-          });
+        const assigned = await assignInTx(tx, ctx, id, clientId);
+        const { previous } = assigned;
+        const clientChanged = previous.clientId !== clientId;
+        const patch: Partial<ScreenInsert> = {};
+        if (name !== undefined && name !== previous.name) patch.name = name;
+        if (clientChanged) {
+          patch.lastScreenshotAt = null;
+          patch.lastScreenshotPath = null;
         }
-        if (clientId) {
-          await writeAudit(tx, ctx, {
-            action: "screen.assign",
-            targetType: "screen",
-            targetId: id,
-            clientId,
-            details: { name: row.name },
-          });
+        let screen = assigned.screen;
+        if (Object.keys(patch).length > 0) {
+          screen = firstOrNotFound(
+            await tx.update(screens).set(patch).where(eq(screens.id, id)).returning(),
+            "écran",
+          );
+          if (patch.name !== undefined) {
+            await writeAudit(tx, ctx, {
+              action: "screen.update",
+              targetType: "screen",
+              targetId: id,
+              clientId,
+              details: { name: patch.name },
+            });
+          }
         }
-        return row;
+        const job = await insertJob(tx, ctx, {
+          type: "prepare_screen",
+          clientId,
+          payload: { screenId: id },
+        });
+        return { screen, previous, job };
       });
     },
 
