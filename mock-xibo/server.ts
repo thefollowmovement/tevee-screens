@@ -14,7 +14,8 @@
 //   après PUT /api/display/requestscreenshot/{displayId}.
 // - API de contrôle (sans authentification) :
 //   POST /__control/reset                    remet le jeu de données de départ
-//   POST /__control/fault   {type:"http", path, method?, status?, delayMs?, times?, network?}
+//   POST /__control/fault   {type:"http", path, method?, status?, delayMs?, times?, network?,
+//                             body?, contentType?, truncateBody?, afterHandler?}
 //                            {type:"expireTokens"}
 //                            {type:"displayOffline" | "displayOnline", displayId}
 //   DELETE /__control/fault                  retire toutes les pannes
@@ -72,6 +73,17 @@ export interface MockFault {
   network?: boolean;
   /** Nombre de requêtes touchées (défaut : illimité). */
   times?: number;
+  /** Corps brut à renvoyer à la place de la réponse normale (ex. page HTML, JSON malformé, ""). Code : `status` ou 200. */
+  body?: string;
+  /** Type du corps brut (défaut text/html). */
+  contentType?: string;
+  /** Envoie les en-têtes et le début du corps, puis coupe la connexion (coupure en pleine réponse). */
+  truncateBody?: boolean;
+  /**
+   * Exécute d'abord la requête pour de vrai (l'état du mock change), PUIS applique la panne
+   * (délai, coupure, code ou corps). Simule « Xibo a fait l'action mais la réponse s'est perdue ».
+   */
+  afterHandler?: boolean;
 }
 
 export type MockControlCommand =
@@ -1181,15 +1193,42 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
         (!f.method || f.method.toUpperCase() === methode) &&
         (f.path.endsWith("*") ? chemin.startsWith(f.path.slice(0, -1)) : chemin === f.path),
     );
-    if (panne) {
-      panne.restant -= 1;
-      if (panne.delayMs) await sleep(panne.delayMs);
-      if (panne.network) {
+    if (panne) panne.restant -= 1;
+    // Applique une panne ; renvoie true si la réponse a été prise en charge.
+    const appliquerPanne = async (p: MockFault, normale?: Reply): Promise<boolean> => {
+      if (p.delayMs) await sleep(p.delayMs);
+      if (p.network) {
         req.socket.destroy();
-        return;
+        return true;
       }
-      if (panne.status) return envoyer(res, erreurXibo(panne.status, panne.status >= 500 ? "Internal Server Error (panne simulée)" : "Panne simulée"));
-    }
+      if (p.truncateBody) {
+        const contenu = normale?.json !== undefined ? JSON.stringify(normale.json) : (p.body ?? JSON.stringify({ error: "x".repeat(200) }));
+        res.writeHead(p.status ?? normale?.status ?? 200, { "Content-Type": p.contentType ?? "application/json", "Content-Length": String(Buffer.byteLength(contenu) + 1000) });
+        res.write(contenu.slice(0, Math.max(1, Math.floor(contenu.length / 2))));
+        await sleep(20);
+        req.socket.destroy();
+        return true;
+      }
+      if (p.body !== undefined) {
+        if (!res.destroyed) res.writeHead(p.status ?? 200, { "Content-Type": p.contentType ?? "text/html" }).end(p.body);
+        return true;
+      }
+      if (p.status) {
+        envoyer(res, erreurXibo(p.status, p.status >= 500 ? "Internal Server Error (panne simulée)" : "Panne simulée"));
+        return true;
+      }
+      if (normale) {
+        envoyer(res, normale);
+        return true;
+      }
+      return false;
+    };
+    if (panne && !panne.afterHandler && (await appliquerPanne(panne))) return;
+    const panneApres = panne?.afterHandler ? panne : undefined;
+    const repondre = async (reply: Reply): Promise<void> => {
+      if (panneApres) await appliquerPanne(panneApres, reply);
+      else envoyer(res, reply);
+    };
 
     const candidates = ROUTES_COMPILEES.map((r) => ({ r, m: r.regex.exec(chemin) })).filter((x) => x.m);
     if (candidates.length === 0) return envoyer(res, erreurXibo(404, "Not Found"));
@@ -1208,7 +1247,7 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
       }
       const token = randomBytes(20).toString("hex");
       tokens.set(token, Date.now() + opts.tokenTtlSeconds * 1000);
-      return envoyer(res, ok({ token_type: "Bearer", expires_in: opts.tokenTtlSeconds, access_token: token }));
+      return repondre(ok({ token_type: "Bearer", expires_in: opts.tokenTtlSeconds, access_token: token }));
     }
     const entete = req.headers.authorization ?? "";
     const token = entete.startsWith("Bearer ") ? entete.slice(7) : "";
@@ -1233,9 +1272,10 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
     }
     const path = Object.fromEntries(r.noms.map((nom, i) => [nom, decodeURIComponent(m[i + 1])]));
     try {
-      envoyer(res, await r.handler(ctx, path, new Params(valeurs, declares, `${methode} ${r.path}`)));
+      const reponse = await r.handler(ctx, path, new Params(valeurs, declares, `${methode} ${r.path}`));
+      return repondre(reponse);
     } catch (e) {
-      if (e instanceof XiboHttpError) return envoyer(res, erreurXibo(e.status, e.message, e.property));
+      if (e instanceof XiboHttpError) return repondre(erreurXibo(e.status, e.message, e.property));
       console.error("[mock-xibo] erreur interne", e);
       envoyer(res, erreurXibo(500, "Internal Server Error"));
     }
