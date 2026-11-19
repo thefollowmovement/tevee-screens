@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main, 'feat/**']
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Projet initialisé ?
+        id: init
+        run: |
+          if [ -f package.json ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else echo "ready=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v4
+        if: steps.init.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Installation
+        if: steps.init.outputs.ready == 'true'
+        run: npm ci
+      - name: Lint + typecheck + tests
+        if: steps.init.outputs.ready == 'true'
+        run: npm run check
