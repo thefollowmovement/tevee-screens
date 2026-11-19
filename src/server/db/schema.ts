@@ -1,9 +1,50 @@
-import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
+// Schéma de la base (Drizzle). Ce fichier ne contient que des définitions de
+// tables : il est lu par drizzle-kit (`npm run db:generate`), c'est pourquoi il
+// n'importe pas "server-only". L'accès aux données passe par la garde
+// `src/server/auth/` (jamais directement par ce module).
+//
+// Règles :
+// - toutes les dates-heures sont des `timestamptz` (instant UTC) ; les dates et
+//   heures « de calendrier » des campagnes (date de début, 08:00…) sont stockées
+//   telles que saisies et s'interprètent en heure de Paris (Europe/Paris) ;
+// - on ne supprime pas un client ni un utilisateur : on le désactive
+//   (`active = false`). Les clés étrangères vers `clients` et `users` sont donc
+//   en `ON DELETE RESTRICT` (sauf jobs et alertes, purement techniques) ;
+// - une ligne qui porte encore des identifiants Xibo (média utilisé, événement
+//   planifié…) ne peut pas disparaître en silence : RESTRICT là aussi, pour
+//   forcer le nettoyage côté Xibo avant la suppression en base.
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+
+const id = () =>
+  text("id")
+    .primaryKey()
+    .$defaultFn(() => randomUUID());
+const createdAt = () =>
+  timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
 
 /**
  * Petite table clé/valeur pour les informations techniques de l'application
- * (version du schéma, dernière synchro, etc.). Sert aussi à prouver que la
- * base fonctionne.
+ * (version du schéma, dernière synchro, etc.).
  */
 export const appMeta = pgTable("app_meta", {
   key: text("key").primaryKey(),
@@ -12,3 +53,403 @@ export const appMeta = pgTable("app_meta", {
     .notNull()
     .defaultNow(),
 });
+
+// ─── Énumérations ──────────────────────────────────────────────────────────
+
+export const userRole = pgEnum("user_role", ["admin", "client"]);
+export const mediaType = pgEnum("media_type", ["image", "video"]);
+/** `mediaInventoryStatus` de Xibo : 1 = à jour, 2 = téléchargement, 3 = pas à jour. */
+export const screenMediaStatus = pgEnum("screen_media_status", [
+  "up_to_date",
+  "downloading",
+  "out_of_date",
+]);
+export const campaignFrequency = pgEnum("campaign_frequency", [
+  "once",
+  "daily",
+  "weekdays",
+]);
+export const campaignMode = pgEnum("campaign_mode", ["replace", "rotation"]);
+export const campaignStatus = pgEnum("campaign_status", ["active", "paused"]);
+export const expressStatus = pgEnum("express_status", [
+  "pending",
+  "active",
+  "ended",
+  "cancelled",
+  "failed",
+]);
+export const jobStatus = pgEnum("job_status", [
+  "pending",
+  "running",
+  "succeeded",
+  "failed",
+  "waiting",
+]);
+export const alertLevel = pgEnum("alert_level", ["info", "warning", "critical"]);
+
+// ─── Clients et utilisateurs ───────────────────────────────────────────────
+
+/** Un commerce client de Tevee. */
+export const clients = pgTable("clients", {
+  id: id(),
+  name: text("name").notNull(),
+  city: text("city"),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * Utilisateurs de l'application. L'`id` est un texte libre, compatible avec
+ * better-auth (T04 ajoutera ses tables de sessions et de comptes).
+ * Un admin n'a pas de client ; un utilisateur client en a toujours un.
+ */
+export const users = pgTable(
+  "users",
+  {
+    id: id(),
+    email: text("email").notNull().unique(),
+    name: text("name").notNull(),
+    role: userRole("role").notNull(),
+    clientId: text("client_id").references(() => clients.id, {
+      onDelete: "restrict",
+    }),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("users_client_id_idx").on(t.clientId),
+    check(
+      "users_role_client_check",
+      sql`(${t.role} = 'admin' AND ${t.clientId} IS NULL) OR (${t.role} = 'client' AND ${t.clientId} IS NOT NULL)`,
+    ),
+  ],
+);
+
+// ─── Écrans et médias ──────────────────────────────────────────────────────
+
+/**
+ * Un écran = un display Xibo. `client_id` nul = écran détecté mais pas encore
+ * attribué. Les autres identifiants Xibo sont remplis quand l'écran est
+ * préparé (display group, playlist et layout dédiés, événement « toujours »).
+ */
+export const screens = pgTable(
+  "screens",
+  {
+    id: id(),
+    clientId: text("client_id").references(() => clients.id, {
+      onDelete: "restrict",
+    }),
+    name: text("name").notNull(),
+    xiboDisplayId: integer("xibo_display_id").notNull().unique(),
+    xiboDisplayGroupId: integer("xibo_display_group_id"),
+    xiboPlaylistId: integer("xibo_playlist_id"),
+    xiboLayoutId: integer("xibo_layout_id"),
+    xiboCampaignId: integer("xibo_campaign_id"),
+    xiboFolderId: integer("xibo_folder_id"),
+    online: boolean("online").notNull().default(false),
+    mediaStatus: screenMediaStatus("media_status"),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    lastScreenshotAt: timestamp("last_screenshot_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("screens_client_id_idx").on(t.clientId)],
+);
+
+/** Un média de la médiathèque d'un client. `xibo_media_id` nul tant qu'il n'est pas envoyé. */
+export const media = pgTable(
+  "media",
+  {
+    id: id(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    type: mediaType("type").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    mimeType: text("mime_type").notNull(),
+    xiboMediaId: integer("xibo_media_id").unique(),
+    thumbnailPath: text("thumbnail_path"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("media_client_id_idx").on(t.clientId),
+    check("media_size_check", sql`${t.sizeBytes} >= 0`),
+  ],
+);
+
+/**
+ * « Ce qui passe sur cet écran » : la liste ordonnée de la playlist dédiée.
+ * Supprimer l'écran supprime sa liste ; un média utilisé ne peut pas être
+ * supprimé (RESTRICT).
+ */
+export const screenItems = pgTable(
+  "screen_items",
+  {
+    id: id(),
+    screenId: text("screen_id")
+      .notNull()
+      .references(() => screens.id, { onDelete: "cascade" }),
+    mediaId: text("media_id")
+      .notNull()
+      .references(() => media.id, { onDelete: "restrict" }),
+    position: integer("position").notNull(),
+    /** Durée d'affichage en secondes ; nul = automatique (durée de la vidéo, ou défaut Xibo). */
+    durationSeconds: integer("duration_seconds"),
+    fromAt: timestamp("from_at", { withTimezone: true }),
+    toAt: timestamp("to_at", { withTimezone: true }),
+    xiboWidgetId: integer("xibo_widget_id"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("screen_items_screen_id_idx").on(t.screenId),
+    index("screen_items_media_id_idx").on(t.mediaId),
+    check("screen_items_position_check", sql`${t.position} >= 0`),
+    check(
+      "screen_items_duration_check",
+      sql`${t.durationSeconds} IS NULL OR ${t.durationSeconds} > 0`,
+    ),
+    check(
+      "screen_items_period_check",
+      sql`${t.fromAt} IS NULL OR ${t.toAt} IS NULL OR ${t.toAt} > ${t.fromAt}`,
+    ),
+  ],
+);
+
+// ─── Campagnes ─────────────────────────────────────────────────────────────
+
+const HHMM = "^([01][0-9]|2[0-3]):[0-5][0-9]$";
+
+/**
+ * Règle de diffusion saisie par le client. Dates (`start_date`, `end_date`) et
+ * heures (`start_time`, `end_time`, « HH:MM ») sont des valeurs de calendrier en
+ * heure de Paris : la conversion en instants (et donc les changements d'heure)
+ * est faite au moment de créer les événements Xibo (T09).
+ * `weekdays` : 1 = lundi … 7 = dimanche (utilisé quand frequency = weekdays).
+ * `end_time` accepte « 24:00 » (fin de journée).
+ */
+export const campaigns = pgTable(
+  "campaigns",
+  {
+    id: id(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    frequency: campaignFrequency("frequency").notNull(),
+    weekdays: integer("weekdays").array().notNull().default(sql`'{}'::integer[]`),
+    allDay: boolean("all_day").notNull().default(false),
+    startTime: text("start_time"),
+    endTime: text("end_time"),
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    endDate: date("end_date", { mode: "string" }),
+    mode: campaignMode("mode").notNull(),
+    status: campaignStatus("status").notNull().default("active"),
+    priority: integer("priority").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("campaigns_client_id_idx").on(t.clientId),
+    check(
+      "campaigns_weekdays_check",
+      sql`${t.weekdays} <@ ARRAY[1,2,3,4,5,6,7]::integer[] AND (${t.frequency} <> 'weekdays' OR cardinality(${t.weekdays}) > 0)`,
+    ),
+    check(
+      "campaigns_times_check",
+      sql.raw(
+        `("all_day" AND "start_time" IS NULL AND "end_time" IS NULL) OR (NOT "all_day" AND "start_time" ~ '${HHMM}' AND ("end_time" ~ '${HHMM}' OR "end_time" = '24:00'))`,
+      ),
+    ),
+    check(
+      "campaigns_dates_check",
+      sql`${t.endDate} IS NULL OR ${t.endDate} >= ${t.startDate}`,
+    ),
+  ],
+);
+
+/** Médias d'une campagne, dans l'ordre. Un média utilisé ne peut pas être supprimé. */
+export const campaignMedia = pgTable(
+  "campaign_media",
+  {
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    mediaId: text("media_id")
+      .notNull()
+      .references(() => media.id, { onDelete: "restrict" }),
+    position: integer("position").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.campaignId, t.mediaId] }),
+    index("campaign_media_media_id_idx").on(t.mediaId),
+  ],
+);
+
+/** Écrans visés par une campagne. Un écran visé ne peut pas être supprimé sans nettoyage. */
+export const campaignScreens = pgTable(
+  "campaign_screens",
+  {
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    screenId: text("screen_id")
+      .notNull()
+      .references(() => screens.id, { onDelete: "restrict" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.campaignId, t.screenId] }),
+    index("campaign_screens_screen_id_idx").on(t.screenId),
+  ],
+);
+
+/**
+ * Événements Xibo créés pour une campagne. RESTRICT : on ne peut pas supprimer
+ * une campagne en base tant que ses événements Xibo n'ont pas été supprimés.
+ */
+export const campaignXiboEvents = pgTable(
+  "campaign_xibo_events",
+  {
+    id: id(),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "restrict" }),
+    xiboEventId: integer("xibo_event_id").notNull().unique(),
+    displayGroupId: integer("display_group_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("campaign_xibo_events_campaign_id_idx").on(t.campaignId)],
+);
+
+// ─── Diffusion express ─────────────────────────────────────────────────────
+
+export const expressBroadcasts = pgTable(
+  "express_broadcasts",
+  {
+    id: id(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "restrict" }),
+    mediaId: text("media_id")
+      .notNull()
+      .references(() => media.id, { onDelete: "restrict" }),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    status: expressStatus("status").notNull().default("pending"),
+    xiboEventId: integer("xibo_event_id").unique(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("express_broadcasts_client_id_idx").on(t.clientId),
+    check("express_broadcasts_period_check", sql`${t.endsAt} > ${t.startsAt}`),
+  ],
+);
+
+export const expressBroadcastScreens = pgTable(
+  "express_broadcast_screens",
+  {
+    broadcastId: text("broadcast_id")
+      .notNull()
+      .references(() => expressBroadcasts.id, { onDelete: "cascade" }),
+    screenId: text("screen_id")
+      .notNull()
+      .references(() => screens.id, { onDelete: "restrict" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.broadcastId, t.screenId] }),
+    index("express_broadcast_screens_screen_id_idx").on(t.screenId),
+  ],
+);
+
+// ─── Jobs, alertes, audit ──────────────────────────────────────────────────
+
+/** Une étape d'un job, affichée telle quelle dans l'interface. */
+export interface JobStep {
+  key: string;
+  label: string;
+  status: "pending" | "running" | "succeeded" | "failed" | "waiting" | "skipped";
+}
+
+/** Action longue (publier, envoyer une vidéo…) exécutée par le worker. */
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: id(),
+    clientId: text("client_id").references(() => clients.id, {
+      onDelete: "cascade",
+    }),
+    type: text("type").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    status: jobStatus("status").notNull().default("pending"),
+    currentStep: text("current_step"),
+    steps: jsonb("steps").$type<JobStep[]>().notNull().default([]),
+    attempts: integer("attempts").notNull().default(0),
+    /** Message d'erreur lisible par un non-développeur. */
+    error: text("error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("jobs_client_id_idx").on(t.clientId),
+    index("jobs_status_idx").on(t.status),
+    check("jobs_attempts_check", sql`${t.attempts} >= 0`),
+  ],
+);
+
+export const alerts = pgTable(
+  "alerts",
+  {
+    id: id(),
+    clientId: text("client_id").references(() => clients.id, {
+      onDelete: "cascade",
+    }),
+    type: text("type").notNull(),
+    message: text("message").notNull(),
+    level: alertLevel("level").notNull().default("warning"),
+    resolved: boolean("resolved").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [index("alerts_client_id_idx").on(t.clientId)],
+);
+
+/**
+ * Journal d'audit (lignes jamais modifiées). `actor_user_id` est toujours la
+ * personne réelle (l'admin, même quand il agit dans l'espace d'un client) ;
+ * `acting_as_client_id` est rempli quand un admin a « ouvert l'espace » d'un
+ * client ; `client_id` est le client concerné par l'action (nul pour une action
+ * purement admin).
+ */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: id(),
+    actorUserId: text("actor_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    actingAsClientId: text("acting_as_client_id").references(() => clients.id, {
+      onDelete: "restrict",
+    }),
+    clientId: text("client_id").references(() => clients.id, {
+      onDelete: "restrict",
+    }),
+    action: text("action").notNull(),
+    targetType: text("target_type").notNull(),
+    targetId: text("target_id"),
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("audit_log_client_id_idx").on(t.clientId),
+    index("audit_log_acting_as_client_id_idx").on(t.actingAsClientId),
+    index("audit_log_created_at_idx").on(t.createdAt),
+  ],
+);

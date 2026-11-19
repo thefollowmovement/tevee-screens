@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDatabase, resolveDatabaseTarget, type DatabaseHandle } from "./client";
 import * as dbIndex from "./index";
+import * as unsafeSystem from "./unsafe-system";
 import { appMeta } from "./schema";
 
 const PGLITE_MEMOIRE = { kind: "pglite", dataDir: null } as const;
@@ -191,9 +192,16 @@ describe("base PGlite — robustesse", () => {
 });
 
 describe("point d'entrée src/server/db", () => {
-  it("expose createDatabase, resolveDatabaseTarget et le schéma", () => {
-    expect(typeof dbIndex.createDatabase).toBe("function");
-    expect(typeof dbIndex.resolveDatabaseTarget).toBe("function");
+  // T03 : le client brut n'est plus exposé par le point d'entrée « sûr » ;
+  // il n'est accessible que via le module explicitement nommé unsafe-system.
+  it("expose le schéma mais pas le client Drizzle brut", () => {
     expect(dbIndex.schema.appMeta).toBe(appMeta);
+    expect("createDatabase" in dbIndex).toBe(false);
+  });
+
+  it("unsafe-system expose createDatabase et resolveDatabaseTarget", () => {
+    expect(typeof unsafeSystem.createDatabase).toBe("function");
+    expect(typeof unsafeSystem.resolveDatabaseTarget).toBe("function");
+    expect(typeof unsafeSystem.getSystemDatabase).toBe("function");
   });
 });

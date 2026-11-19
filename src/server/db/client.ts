@@ -1,4 +1,6 @@
+import "server-only";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
@@ -26,7 +28,15 @@ export interface DatabaseHandle {
 }
 
 const PGLITE_PREFIX = "pglite:";
-const MIGRATIONS_FOLDER = path.join(process.cwd(), "drizzle");
+/**
+ * Dossier `drizzle/` à la racine du dépôt, résolu à partir de l'emplacement de
+ * ce fichier (et non du dossier courant) : les migrations sont trouvées quel
+ * que soit l'endroit d'où le processus est lancé (tests, worker, scripts).
+ * Peut être forcé par `MIGRATIONS_DIR` (utile si l'app est empaquetée).
+ */
+export const MIGRATIONS_FOLDER =
+  process.env.MIGRATIONS_DIR?.trim() ||
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "drizzle");
 
 /**
  * Choisit la base à partir de `DATABASE_URL` :

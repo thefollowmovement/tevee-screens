@@ -1,0 +1,172 @@
+// Données de démonstration (dev uniquement), lancées par `npm run db:seed`
+// (scripts/seed.ts).
+// Idempotent : relancé, il ne crée pas de doublons (chaque ligne a un
+// identifiant fixe et on ignore celles qui existent déjà).
+//
+// Utilise la base de DATABASE_URL. Avec PGlite en mémoire (valeur par défaut),
+// les données disparaissent à la fin du script : utiliser par exemple
+// DATABASE_URL=pglite:./.pglite/dev pour les garder.
+// Script système : accès direct à la base (voir src/server/db/unsafe-system.ts).
+import "server-only";
+import { sql } from "drizzle-orm";
+import {
+  campaignMedia,
+  campaignScreens,
+  campaigns,
+  clients,
+  media,
+  screenItems,
+  screens,
+  users,
+} from "@/server/db/schema";
+import { createDatabase } from "@/server/db/unsafe-system";
+
+const ID = {
+  comptoir: "demo-client-comptoir",
+  martin: "demo-client-martin",
+  admin: "demo-user-admin",
+  userComptoir: "demo-user-comptoir",
+  userMartin: "demo-user-martin",
+  screenVitrine: "demo-screen-comptoir-vitrine",
+  screenTerrasse: "demo-screen-comptoir-terrasse",
+  screenMartin: "demo-screen-martin-caisse",
+  screenFree: "demo-screen-non-attribue",
+  mediaCafe: "demo-media-comptoir-cafe",
+  mediaHappy: "demo-media-comptoir-happy-hour",
+  mediaCroissant: "demo-media-martin-croissants",
+  campaignHappy: "demo-campaign-comptoir-happy-hour",
+  campaignPetitDej: "demo-campaign-martin-petit-dej",
+} as const;
+
+export async function seed(url?: string) {
+  const handle = createDatabase(url);
+  try {
+    await handle.migrate();
+    const { db } = handle;
+    await db.transaction(async (tx) => {
+      await tx
+        .insert(clients)
+        .values([
+          { id: ID.comptoir, name: "Le Comptoir", city: "Paris" },
+          { id: ID.martin, name: "Boulangerie Martin", city: "Enghien-les-Bains" },
+        ])
+        .onConflictDoNothing();
+      await tx
+        .insert(users)
+        .values([
+          { id: ID.admin, email: "admin@example.com", name: "Admin Tevee", role: "admin" },
+          {
+            id: ID.userComptoir,
+            email: "gerant@lecomptoir.example.com",
+            name: "Gérant du Comptoir",
+            role: "client",
+            clientId: ID.comptoir,
+          },
+          {
+            id: ID.userMartin,
+            email: "contact@boulangerie-martin.example.com",
+            name: "Claire Martin",
+            role: "client",
+            clientId: ID.martin,
+          },
+        ])
+        .onConflictDoNothing();
+      const now = new Date();
+      await tx
+        .insert(screens)
+        .values([
+          {
+            id: ID.screenVitrine,
+            clientId: ID.comptoir,
+            name: "Vitrine",
+            xiboDisplayId: 1,
+            online: true,
+            mediaStatus: "up_to_date",
+            lastSeenAt: now,
+          },
+          {
+            id: ID.screenTerrasse,
+            clientId: ID.comptoir,
+            name: "Terrasse",
+            xiboDisplayId: 2,
+            online: false,
+            lastSeenAt: new Date(now.getTime() - 2 * 3_600_000),
+          },
+          {
+            id: ID.screenMartin,
+            clientId: ID.martin,
+            name: "Caisse",
+            xiboDisplayId: 3,
+            online: true,
+            mediaStatus: "downloading",
+            lastSeenAt: now,
+          },
+          { id: ID.screenFree, clientId: null, name: "Nouvel écran", xiboDisplayId: 4 },
+        ])
+        .onConflictDoNothing();
+      await tx
+        .insert(media)
+        .values([
+          { id: ID.mediaCafe, clientId: ID.comptoir, name: "Café + croissant 3 €", type: "image", sizeBytes: 420_000, mimeType: "image/jpeg" },
+          { id: ID.mediaHappy, clientId: ID.comptoir, name: "Happy hour", type: "video", sizeBytes: 18_000_000, mimeType: "video/mp4" },
+          { id: ID.mediaCroissant, clientId: ID.martin, name: "Croissants du jour", type: "image", sizeBytes: 350_000, mimeType: "image/png" },
+        ])
+        .onConflictDoNothing();
+      await tx
+        .insert(screenItems)
+        .values([
+          { id: "demo-item-vitrine-1", screenId: ID.screenVitrine, mediaId: ID.mediaCafe, position: 0, durationSeconds: 10 },
+          { id: "demo-item-martin-1", screenId: ID.screenMartin, mediaId: ID.mediaCroissant, position: 0, durationSeconds: 15 },
+        ])
+        .onConflictDoNothing();
+      await tx
+        .insert(campaigns)
+        .values([
+          {
+            id: ID.campaignHappy,
+            clientId: ID.comptoir,
+            name: "Happy hour",
+            frequency: "weekdays",
+            weekdays: [5, 6],
+            startTime: "18:00",
+            endTime: "20:00",
+            startDate: "2026-11-20",
+            mode: "replace",
+          },
+          {
+            id: ID.campaignPetitDej,
+            clientId: ID.martin,
+            name: "Petit-déjeuner",
+            frequency: "daily",
+            startTime: "07:00",
+            endTime: "10:30",
+            startDate: "2026-11-20",
+            endDate: "2026-12-31",
+            mode: "rotation",
+          },
+        ])
+        .onConflictDoNothing();
+      await tx
+        .insert(campaignMedia)
+        .values([
+          { campaignId: ID.campaignHappy, mediaId: ID.mediaHappy, position: 0 },
+          { campaignId: ID.campaignPetitDej, mediaId: ID.mediaCroissant, position: 0 },
+        ])
+        .onConflictDoNothing();
+      await tx
+        .insert(campaignScreens)
+        .values([
+          { campaignId: ID.campaignHappy, screenId: ID.screenVitrine },
+          { campaignId: ID.campaignHappy, screenId: ID.screenTerrasse },
+          { campaignId: ID.campaignPetitDej, screenId: ID.screenMartin },
+        ])
+        .onConflictDoNothing();
+    });
+    const [{ count } = { count: 0 }] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(clients);
+    return { clients: count };
+  } finally {
+    await handle.close();
+  }
+}
