@@ -15,3 +15,12 @@ Une entrée par décision : date, décision, raison, alternatives écartées.
 
 ## 2026-11-19 — Drizzle + PGlite (dev/tests) / PostgreSQL (prod)
 - Raison : même schéma partout, tests rapides sans serveur de base de données à installer.
+
+## 2026-11-19 — T01 : socle technique et dépendances
+- Next.js 16 (App Router, `src/`), React 19, Tailwind CSS 4 (configuration dans `src/app/globals.css` via `@theme`, plus de `tailwind.config`), ESLint 9, TypeScript 5 strict. Build par défaut avec Turbopack (réglage généré par create-next-app). Les options `cacheComponents` et `partialPrefetching` du gabarit sont conservées.
+- Base : `drizzle-orm` + `@electric-sql/pglite` (dev/tests) + `postgres` (pilote PostgreSQL de production, léger, sans dépendance native). `drizzle-kit` (dev) génère les migrations SQL dans `drizzle/`, appliquées par `createDatabase().migrate()`.
+- Tests : `vitest` (environnement node, `TZ=Europe/Paris`).
+- Police : pile CSS `"Albert Sans", …polices système`. `next/font/google` est écarté car le téléchargement depuis Google Fonts échoue dans l'environnement des agents (403) et fait échouer le build. Alternative possible plus tard : auto-héberger la police (paquet `@fontsource-variable/albert-sans` ou fichier dans `next/font/local`).
+- `typecheck` = `next typegen && tsc --noEmit` pour que les types générés par Next (ex. `LayoutProps`) existent sur un dépôt fraîchement cloné.
+- `AGENTS.md` (bloc géré par Next.js, recréé par `next dev`) est commité : il rappelle aux agents de lire la doc de Next 16 fournie dans `node_modules/next/dist/docs/`.
+- `npm audit` signale 4 alertes « moderate » venant de `drizzle-kit` (esbuild ancien, outil de dev uniquement, pas dans l'app) : acceptées.

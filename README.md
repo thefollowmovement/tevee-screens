@@ -10,3 +10,15 @@ Interface simple et multi-clients pour piloter les écrans d'affichage dynamique
 
 - `develop` : le travail des agents, fusionné automatiquement après relecture et tests.
 - `main` : version validée par Mehdi sur le vrai Xibo. Pour y passer `develop` : ouvrir une pull request `develop → main` sur GitHub, vérifier, fusionner.
+
+## Lancer en local
+
+Prérequis : Node.js 22 ou plus.
+
+```bash
+npm ci                      # installe les dépendances
+cp .env.example .env.local  # valeurs factices : base PGlite en mémoire, Xibo simulé
+npm run dev                 # ouvre l'app sur http://localhost:3000
+```
+
+Autres commandes : `npm run check` (lint + types + tests), `npm run build`, `npm run mock:xibo` (Xibo simulé, à venir avec T02), `npm run db:generate` (génère une migration SQL après un changement de `src/server/db/schema.ts`).

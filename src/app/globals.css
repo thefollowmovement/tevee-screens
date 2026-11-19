@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+/* Couleurs Tevee (voir CLAUDE.md). Utilisables en classes Tailwind :
+   bg-prune-noir, bg-prune, bg-rose, bg-creme, bg-fond, text-…, border-… */
+@theme {
+  --color-prune-noir: #0d060b;
+  --color-prune: #23131e;
+  --color-rose: #ff488b;
+  --color-creme: #fbf4e8;
+  --color-fond: #f8f3f5;
+
+  --font-sans: "Albert Sans", ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body {
+  background: var(--color-fond);
+  color: var(--color-prune-noir);
+  font-family: var(--font-sans);
+}
