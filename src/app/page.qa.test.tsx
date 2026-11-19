@@ -1,28 +1,20 @@
-// Tests QA (T01) : page d'accueil « Tevee Screens », langue et couleurs Tevee.
+// Tests QA (T01) : langue, titre et couleurs Tevee.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import RootLayout, { metadata } from "./layout";
-import Home from "./page";
+
+// next/font n'existe qu'à la compilation par Next : simulé ici.
+vi.mock("next/font/local", () => ({
+  default: () => ({ className: "police-albert", variable: "variable-albert", style: {} }),
+}));
 
 const racine = process.cwd();
 
-describe("page d'accueil", () => {
-  it("affiche le titre « Tevee Screens » dans un <h1> unique", () => {
-    const html = renderToStaticMarkup(<Home />);
-    const titres = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/g) ?? [];
-    expect(titres).toHaveLength(1);
-    expect(titres[0]).toContain("Tevee Screens");
-  });
-
-  it("utilise les couleurs Tevee (fond, rose, prune)", () => {
-    const html = renderToStaticMarkup(<Home />);
-    expect(html).toContain("bg-fond");
-    expect(html).toContain("bg-rose");
-    expect(html).toMatch(/text-prune(-noir)?\b/);
-  });
-
+// T04 : « / » ne fait plus que rediriger selon la session (testé dans
+// src/app/routing.test.tsx). Restent ici le layout et le thème.
+describe("layout racine", () => {
   it("le layout déclare lang=\"fr\" et le titre de l'onglet", () => {
     const html = renderToStaticMarkup(
       // LayoutProps de Next : params n'est pas utilisé par le layout racine.
@@ -32,6 +24,7 @@ describe("page d'accueil", () => {
     );
     expect(html).toMatch(/<html[^>]*\blang="fr"/);
     expect(html).toContain("<p>contenu</p>");
+    expect(html).toMatch(/<html[^>]*class="[^"]*variable-albert/);
     expect(metadata.title).toBe("Tevee Screens");
   });
 });
@@ -49,7 +42,7 @@ describe("thème Tevee (globals.css)", () => {
     expect(css).toMatch(new RegExp(`--color-${nom}\\s*:\\s*${valeur}\\s*;`));
   });
 
-  it("met Albert Sans en tête de la pile de polices", () => {
-    expect(css).toMatch(/--font-sans\s*:\s*"albert sans"/);
+  it("met Albert Sans (auto-hébergée par next/font/local) en tête de la pile de polices", () => {
+    expect(css).toMatch(/--font-sans\s*:\s*var\(--font-albert-sans\)/);
   });
 });
