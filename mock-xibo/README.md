@@ -15,6 +15,7 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
   - `POST /__control/fault` avec un JSON :
     - `{"type":"http","path":"/api/display","status":500,"times":2}` : erreur 500 sur une route (préfixe possible : `"/api/playlist*"`), `delayMs` pour un délai, `network: true` pour couper la connexion ;
     - options de la panne `http` (ajoutées par la QA) : `body` (+ `contentType`, défaut `text/html`, et `headers`, ex. `{"Location": "…"}` pour une redirection) pour renvoyer un corps brut (page HTML, JSON malformé, `""`) ; `truncateBody: true` pour couper la connexion au milieu de la réponse ; `afterHandler: true` pour exécuter d'abord la requête pour de vrai, puis appliquer la panne (« Xibo a fait l'action mais la réponse s'est perdue ») ;
+    - option `skip` (ajoutée par la QA T05a) : laisse passer normalement les N premières requêtes correspondantes avant d'appliquer la panne (ex. `{"type":"http","path":"/api/display","status":500,"skip":1,"times":1}` = la 2e page d'une liste paginée échoue) ;
     - `{"type":"expireTokens"}` : tous les tokens deviennent invalides ;
     - `{"type":"displayOffline","displayId":1}` / `{"type":"displayOnline","displayId":1}`.
   - `DELETE /__control/fault` : retire les pannes.

@@ -73,6 +73,12 @@ export interface MockFault {
   network?: boolean;
   /** Nombre de requêtes touchées (défaut : illimité). */
   times?: number;
+  /**
+   * Laisse passer normalement les N premières requêtes correspondantes avant
+   * d'appliquer la panne (ex. `skip: 1` sur `/api/display` = la page 2 d'une
+   * liste paginée tombe en panne). Ajouté par la QA T05a.
+   */
+  skip?: number;
   /** Corps brut à renvoyer à la place de la réponse normale (ex. page HTML, JSON malformé, ""). Code : `status` ou 200. */
   body?: string;
   /** Type du corps brut (défaut text/html). */
@@ -1194,12 +1200,17 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
     journal.push({ method: methode, path: chemin, queryParams: queryNames, formParams: [...corpsValeurs.keys()], contentType, at: Date.now() });
 
     // Pannes injectées.
-    const panne = faults.find(
+    const panneTrouvee = faults.find(
       (f) =>
         f.restant > 0 &&
         (!f.method || f.method.toUpperCase() === methode) &&
         (f.path.endsWith("*") ? chemin.startsWith(f.path.slice(0, -1)) : chemin === f.path),
     );
+    let panne = panneTrouvee;
+    if (panne && (panne.skip ?? 0) > 0) {
+      panne.skip = (panne.skip ?? 0) - 1;
+      panne = undefined;
+    }
     if (panne) panne.restant -= 1;
     // Applique une panne ; renvoie true si la réponse a été prise en charge.
     const appliquerPanne = async (p: MockFault, normale?: Reply): Promise<boolean> => {
