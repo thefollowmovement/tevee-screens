@@ -6,8 +6,8 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | # | Ticket | Dépend de | Statut |
 |---|---|---|---|
 | T01 | Initialiser le projet | — | Fait (2026-11-19) |
-| T02 | Client Xibo + Xibo simulé | T01 | À faire |
-| T03 | Base de données et isolation des clients | T01 | À faire |
+| T02 | Client Xibo + Xibo simulé | T01 | Fait (2026-11-19, 2 tours) |
+| T03 | Base de données et isolation des clients | T01 | Fait (2026-11-19, 2 tours) |
 | T04 | Connexion et rôles | T03 | À faire |
 | T05 | Synchro des états + « Mes écrans » (lecture seule) | T02, T04 | À faire |
 | T06 | Admin : clients, attribution d'un écran | T05 | À faire |
@@ -47,20 +47,25 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 - Admin : « Ouvrir l'espace » d'un client → bandeau permanent « Vous êtes dans l'espace de X — Quitter », actions tracées dans l'audit avec l'admin réel.
 - **Critères** : pages protégées ; un client non connecté est redirigé ; tests des rôles ; bandeau testé.
 - Exigé par la revue T01 : police Albert Sans **auto-hébergée** (`@fontsource-variable/albert-sans` ou woff2 + `next/font/local`), plus de police système de secours visible.
+- Reprises T03 : la construction du contexte d'accès vérifie que l'utilisateur et son client sont **encore actifs** en base, et qu'un `actingAsClientId` désigne un client existant et actif (sinon refus) ; better-auth écrit dans `users` en respectant l'index unique `lower(email)`.
+
 
 ## T05 — Synchro des états + « Mes écrans »
 - Worker (`src/worker/`) : toutes les 60 s, `GET /display` → met à jour l'état des écrans en base (en ligne/à jour, téléchargement, hors ligne si dernier contact > 10 min).
 - Page « Mes écrans » conforme à la maquette (cartes, voyants, alerte hors ligne, bouton capture qui déclenche `requestscreenshot`).
 - **Critères** : états corrects contre le mock (dont écran hors ligne) ; un client ne voit que ses écrans ; responsive téléphone.
+- Reprises T02/T03 : ne jamais déclarer un écran disparu sur une seule lecture de la liste Xibo ; le worker n'exécute les jobs `prepare_screen`, `sync`, `reconcile` que s'ils ont été créés par l'admin ou le système ; il relit chaque identifiant du payload via la garde avec un contexte limité à `job.clientId`.
 
 ## T06 — Admin : clients, attribution d'un écran
 - Vue d'ensemble admin (chiffres clés, tableau clients) ; création de client et d'utilisateurs.
 - « Nouvel écran détecté » : displays autorisés non attribués → attribution à un client → job qui prépare l'écran dans Xibo (dossier, display group, playlist, layout plein écran, événement toujours), avec étapes visibles et reprise sur échec.
 - **Critères** : job idempotent (relancé après une panne au milieu, il ne crée pas de doublons) ; testé avec pannes injectées.
+- Reprises T02/T03 : ajouter au client Xibo les lectures `GET /displaygroup`, `/playlist`, `/layout`, `/campaign` ; sur une erreur `resultatIncertain`, retrouver l'objet dans Xibo (nom/dossier) avant de recréer (tester avec la panne `afterHandler` du mock) ; à la réattribution d'un écran, vider aussi sa playlist **dans Xibo**, remettre à zéro son nom affiché et sa dernière capture, verrouiller la ligne (`SELECT … FOR UPDATE`).
 
 ## T07 — Médiathèque
 - Import glisser-déposer, validation type/taille, recompression vidéo (ffmpeg) si disponible, upload vers Xibo (`POST /library`) dans le dossier du client, vignettes, suppression protégée si utilisé.
 - **Critères** : fichiers refusés avec message clair ; isolation testée ; upload en échec → job en échec visible.
+- Reprise T03 : `thumbnailPath` généré uniquement côté serveur.
 
 ## T08 — Modifier un écran + Publier avec suivi
 - Page conforme à la maquette : liste réordonnable (glisser-déposer accessible au clavier), durées, périodes, ajout depuis la médiathèque, brouillon local, bouton Publier.
@@ -75,6 +80,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 ## T10 — Diffusion express
 - Parcours en 3 étapes de la maquette ; événement prioritaire max avec fin ; collectNow ; retour automatique ; annulation possible.
 - **Critères** : publiée en moins de 3 actions depuis l'accueil ; écrans hors ligne non cochés par défaut ; testée sur mobile.
+- Reprise T03 : annuler une diffusion lance le job qui retire l'événement Xibo ; une diffusion déjà terminée ou en échec ne peut pas être « annulée ».
 
 ## T11 — Planning semaine
 - Vue semaine depuis notre base, filtre par écran, ligne maintenant, navigation semaines.
@@ -89,4 +95,5 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 
 ## T14 — Durcissement
 - Revue sécurité complète (isolation, uploads, CSRF, limites de débit), tests fuseaux, revue mobile, performance des listes, messages d'erreur relus.
+- Reprises T02/T03 : refuser au démarrage un `XIBO_CLIENT_SECRET` trop court ; clé `Symbol.for("tevee.systemDb")` sur `globalThis` pour survivre au rechargement de `next dev` ; accélérer la suite de tests (jeux de données partagés).
 - Reprises T01 : refuser de démarrer en production si `DATABASE_URL` est absent (sinon base en mémoire perdue au redémarrage) ; n'accepter que `postgres://`/`postgresql://` ou `pglite:` avec un message d'erreur clair ; ajouter `npm run build` à la CI.
