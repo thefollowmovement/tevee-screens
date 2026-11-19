@@ -11,8 +11,10 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T04 | Connexion et rôles | T03 | En cours (tour 2) |
 | T05a | Worker : synchro des états des écrans + capture | T02, T03 | Fait (2026-11-19, 2 tours) |
 | T05b | Page « Mes écrans » (lecture seule) | T05a, T04 | À faire |
-| T06 | Admin : clients, attribution d'un écran | T05 | À faire |
-| T07 | Médiathèque | T04, T02 | À faire |
+| T06a | Attribution d'un écran : job de préparation Xibo (moteur) | T05a | En cours |
+| T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06a, T04 | À faire |
+| T07a | Médiathèque : envoi, contrôles, job d'envoi vers Xibo (moteur) | T05a | En cours |
+| T07b | Médiathèque : interface | T07a, T04 | À faire |
 | T08 | Modifier un écran + Publier avec suivi | T06, T07 | À faire |
 | T09 | Campagnes (création, liste, pause, duplication) | T08 | À faire |
 | T10 | Diffusion express | T09 | À faire |
