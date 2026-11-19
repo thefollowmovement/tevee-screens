@@ -8,8 +8,8 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T01 | Initialiser le projet | — | Fait (2026-11-19) |
 | T02 | Client Xibo + Xibo simulé | T01 | Fait (2026-11-19, 2 tours) |
 | T03 | Base de données et isolation des clients | T01 | Fait (2026-11-19, 2 tours) |
-| T04 | Connexion et rôles | T03 | À faire |
-| T05a | Worker : synchro des états des écrans + capture | T02, T03 | En cours |
+| T04 | Connexion et rôles | T03 | En cours (tour 2) |
+| T05a | Worker : synchro des états des écrans + capture | T02, T03 | Fait (2026-11-19, 2 tours) |
 | T05b | Page « Mes écrans » (lecture seule) | T05a, T04 | À faire |
 | T06 | Admin : clients, attribution d'un écran | T05 | À faire |
 | T07 | Médiathèque | T04, T02 | À faire |
@@ -96,5 +96,6 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 
 ## T14 — Durcissement
 - Revue sécurité complète (isolation, uploads, CSRF, limites de débit), tests fuseaux, revue mobile, performance des listes, messages d'erreur relus.
+- Reprises T05a : `pg_try_advisory_lock` pour garantir un seul worker de synchro ; couper la lecture d'une image Xibo au-delà de 10 Mo (aujourd'hui vérifiée après téléchargement) ; retirer les caractères de contrôle du nom d'écran venu de Xibo et alerter l'admin si l'écriture d'un même écran échoue plusieurs tours ; dédoublonnage des alertes par `details.jobId`.
 - Reprises T02/T03 : refuser au démarrage un `XIBO_CLIENT_SECRET` trop court ; clé `Symbol.for("tevee.systemDb")` sur `globalThis` pour survivre au rechargement de `next dev` ; accélérer la suite de tests (jeux de données partagés).
 - Reprises T01 : refuser de démarrer en production si `DATABASE_URL` est absent (sinon base en mémoire perdue au redémarrage) ; n'accepter que `postgres://`/`postgresql://` ou `pglite:` avec un message d'erreur clair ; ajouter `npm run build` à la CI.
