@@ -1,10 +1,12 @@
 // Fonctions métier du client Xibo. Chaque route et chaque nom de paramètre
 // vient de docs/xibo/swagger.json (vérifié par swagger-conformity.test.ts).
+// Chaque réponse est contrôlée : jamais de « succès » avec une réponse vide.
+import "server-only";
 
 import type { XiboConfig } from "./config";
 import { formatXiboDate, type XiboDateInput } from "./dates";
 import { XiboUnexpectedResponseError, XiboValidationError } from "./errors";
-import { XiboHttp, type XiboBinary } from "./http";
+import { XiboHttp, type XiboBinary, type XiboMethod, type XiboRequestOptions } from "./http";
 import type {
   XiboAbout,
   XiboClock,
@@ -49,55 +51,107 @@ export interface XiboScheduleInput {
   recurrenceRepeatsOn?: number[];
 }
 
+function reponseInattendue(operation: string, attendu: string): XiboUnexpectedResponseError {
+  return new XiboUnexpectedResponseError(`Réponse inattendue de Xibo pour ${operation} : ${attendu}.`, { operation });
+}
+
+/** Vérifie que la réponse est un objet JSON. */
+function objet(data: unknown, operation: string): Record<string, unknown> {
+  if (data !== null && typeof data === "object" && !Array.isArray(data)) return data as Record<string, unknown>;
+  throw reponseInattendue(operation, "un objet était attendu");
+}
+
+/** Vérifie que la réponse est un objet portant un identifiant entier positif. */
+function avecId<T>(data: unknown, champ: string, operation: string): T {
+  const o = objet(data, operation);
+  const id = o[champ];
+  if (typeof id !== "number" || !Number.isInteger(id) || id <= 0) {
+    throw reponseInattendue(operation, `identifiant « ${champ} » absent ou invalide`);
+  }
+  return o as T;
+}
+
+function texte(data: unknown, champ: string, operation: string): string {
+  const valeur = objet(data, operation)[champ];
+  if (typeof valeur !== "string" || valeur === "") throw reponseInattendue(operation, `champ « ${champ} » absent`);
+  return valeur;
+}
+
 export class XiboClient {
-  readonly http: XiboHttp;
-  private readonly timeZone: string;
+  readonly #http: XiboHttp;
+  readonly #timeZone: string;
+  readonly #uploadTimeoutMs: number;
 
   constructor(config: XiboConfig) {
-    this.http = new XiboHttp(config);
-    this.timeZone = config.timeZone ?? "Europe/Paris";
+    this.#http = new XiboHttp(config);
+    this.#timeZone = config.timeZone ?? "Europe/Paris";
+    this.#uploadTimeoutMs = config.uploadTimeoutMs ?? 10 * 60 * 1000;
   }
 
-  private date(value: XiboDateInput): string {
-    return formatXiboDate(value, this.timeZone);
+  #date(value: XiboDateInput): string {
+    return formatXiboDate(value, this.#timeZone);
   }
 
-  private dateOuVide(value: XiboDateInput | null | undefined): string | null | undefined {
+  #dateOuVide(value: XiboDateInput | null | undefined): string | null | undefined {
     if (value === undefined || value === null) return value;
-    return this.date(value);
+    return this.#date(value);
+  }
+
+  /** Appel dont on garde seulement le corps de la réponse (à contrôler par l'appelant). */
+  async #data(method: XiboMethod, route: string, options: XiboRequestOptions = {}): Promise<unknown> {
+    return (await this.#http.request<unknown>(method, route, options)).data;
+  }
+
+  /** Appel sans réponse utile (204 ou corps ignoré). */
+  async #action(method: XiboMethod, route: string, options: XiboRequestOptions = {}): Promise<void> {
+    await this.#http.request<unknown>(method, route, options);
+  }
+
+  async #binaire(route: string, path: Record<string, number>): Promise<XiboBinary> {
+    const binaire = (await this.#http.request<XiboBinary>("GET", route, { path, responseType: "binary" })).data;
+    if (binaire.data.length === 0) throw reponseInattendue(`GET ${route}`, "image vide");
+    return binaire;
   }
 
   // --- Divers ----------------------------------------------------------------
 
   /** Version du CMS (on attend 4.0.x). */
   async getAbout(): Promise<XiboAbout> {
-    return (await this.http.request<XiboAbout>("GET", "/about")).data;
+    const data = await this.#data("GET", "/about");
+    texte(data, "version", "GET /about");
+    return data as XiboAbout;
   }
 
   /** Heure du CMS (contrôle de dérive / fuseau). */
   async getClock(): Promise<XiboClock> {
-    return (await this.http.request<XiboClock>("GET", "/clock")).data;
+    const data = await this.#data("GET", "/clock");
+    texte(data, "time", "GET /clock");
+    return data as XiboClock;
   }
 
   async listDayParts(filter: { dayPartId?: number; name?: string } = {}): Promise<XiboDayPart[]> {
-    return this.http.paginate<XiboDayPart>("/daypart", { ...filter });
+    return this.#http.paginate<XiboDayPart>("/daypart", { ...filter });
   }
 
   // --- Écrans ----------------------------------------------------------------
 
   async listDisplays(filter: XiboDisplayFilter = {}): Promise<XiboDisplay[]> {
-    return this.http.paginate<XiboDisplay>("/display", { ...filter });
+    return this.#http.paginate<XiboDisplay>("/display", { ...filter });
   }
 
   async getDisplayStatus(displayId: number): Promise<XiboDisplayStatus> {
-    return (await this.http.request<XiboDisplayStatus>("GET", "/display/status/{id}", { path: { id: displayId } })).data;
+    const data = await this.#data("GET", "/display/status/{id}", { path: { id: displayId } });
+    if (data === undefined || data === null) throw reponseInattendue("GET /display/status/{id}", "statut absent");
+    return data;
   }
 
   /** Demande une capture d'écran (l'image arrive plus tard, quand l'écran l'envoie). */
   async requestScreenshot(displayId: number): Promise<XiboDisplay> {
-    return (
-      await this.http.request<XiboDisplay>("PUT", "/display/requestscreenshot/{displayId}", { path: { displayId } })
-    ).data;
+    return avecId<XiboDisplay>(
+      await this.#data("PUT", "/display/requestscreenshot/{displayId}", { path: { displayId } }),
+      "displayId",
+      "PUT /display/requestscreenshot/{displayId}",
+    );
   }
 
   /**
@@ -106,12 +160,7 @@ export class XiboClient {
    * la récupération de l'image est à vérifier par Mehdi (voir docs/xibo-api.md).
    */
   async getScreenshot(displayId: number): Promise<XiboBinary> {
-    return (
-      await this.http.request<XiboBinary>("GET", "/display/screenshot/{displayId}", {
-        path: { displayId },
-        responseType: "binary",
-      })
-    ).data;
+    return this.#binaire("/display/screenshot/{displayId}", { displayId });
   }
 
   // --- Groupes d'écrans --------------------------------------------------------
@@ -122,15 +171,15 @@ export class XiboClient {
     folderId?: number;
     tags?: string;
   }): Promise<XiboDisplayGroup> {
-    return (
-      await this.http.request<XiboDisplayGroup>("POST", "/displaygroup", {
-        form: { ...input, isDynamic: 0 },
-      })
-    ).data;
+    return avecId<XiboDisplayGroup>(
+      await this.#data("POST", "/displaygroup", { form: { ...input, isDynamic: 0 } }),
+      "displayGroupId",
+      "POST /displaygroup",
+    );
   }
 
   async assignDisplaysToGroup(displayGroupId: number, displayIds: number[]): Promise<void> {
-    await this.http.request("POST", "/displaygroup/{displayGroupId}/display/assign", {
+    await this.#action("POST", "/displaygroup/{displayGroupId}/display/assign", {
       path: { displayGroupId },
       form: { displayId: displayIds },
     });
@@ -138,7 +187,7 @@ export class XiboClient {
 
   /** Demande aux écrans du groupe de se synchroniser tout de suite (l'écran doit être en ligne). */
   async collectNow(displayGroupId: number): Promise<void> {
-    await this.http.request("POST", "/displaygroup/{displayGroupId}/action/collectNow", { path: { displayGroupId } });
+    await this.#action("POST", "/displaygroup/{displayGroupId}/action/collectNow", { path: { displayGroupId } });
   }
 
   async changeLayout(
@@ -154,14 +203,14 @@ export class XiboClient {
     if (input.layoutId === undefined && input.campaignId === undefined) {
       throw new XiboValidationError("Changement de contenu impossible : il faut un layoutId ou un campaignId.");
     }
-    await this.http.request("POST", "/displaygroup/{displayGroupId}/action/changeLayout", {
+    await this.#action("POST", "/displaygroup/{displayGroupId}/action/changeLayout", {
       path: { displayGroupId },
       form: { ...input },
     });
   }
 
   async revertToSchedule(displayGroupId: number): Promise<void> {
-    await this.http.request("POST", "/displaygroup/{displayGroupId}/action/revertToSchedule", {
+    await this.#action("POST", "/displaygroup/{displayGroupId}/action/revertToSchedule", {
       path: { displayGroupId },
     });
   }
@@ -169,18 +218,22 @@ export class XiboClient {
   // --- Dossiers --------------------------------------------------------------
 
   async createFolder(input: { text: string; parentId?: number }): Promise<XiboFolder> {
-    return (await this.http.request<XiboFolder>("POST", "/folders", { form: { ...input } })).data;
+    return avecId<XiboFolder>(await this.#data("POST", "/folders", { form: { ...input } }), "id", "POST /folders");
   }
 
   /** Liste « à plat » des dossiers (gridView=1), filtrable par nom ou id. */
   async listFolders(filter: { folderId?: number; folderName?: string } = {}): Promise<XiboFolder[]> {
-    return this.http.paginate<XiboFolder>("/folders", { ...filter, gridView: 1 });
+    return this.#http.paginate<XiboFolder>("/folders", { ...filter, gridView: 1 });
   }
 
   // --- Playlists -------------------------------------------------------------
 
   async createPlaylist(input: { name: string; folderId?: number; tags?: string }): Promise<XiboPlaylist> {
-    return (await this.http.request<XiboPlaylist>("POST", "/playlist", { form: { ...input, isDynamic: 0 } })).data;
+    return avecId<XiboPlaylist>(
+      await this.#data("POST", "/playlist", { form: { ...input, isDynamic: 0 } }),
+      "playlistId",
+      "POST /playlist",
+    );
   }
 
   /** Ajoute des médias à une playlist (Xibo crée un widget par média). */
@@ -188,8 +241,8 @@ export class XiboClient {
     playlistId: number,
     input: { mediaIds: number[]; duration?: number; useDuration?: boolean; displayOrder?: number },
   ): Promise<XiboPlaylist> {
-    return (
-      await this.http.request<XiboPlaylist>("POST", "/playlist/library/assign/{playlistId}", {
+    return avecId<XiboPlaylist>(
+      await this.#data("POST", "/playlist/library/assign/{playlistId}", {
         path: { playlistId },
         form: {
           media: input.mediaIds,
@@ -197,8 +250,10 @@ export class XiboClient {
           useDuration: input.useDuration,
           displayOrder: input.displayOrder,
         },
-      })
-    ).data;
+      }),
+      "playlistId",
+      "POST /playlist/library/assign/{playlistId}",
+    );
   }
 
   /**
@@ -210,20 +265,19 @@ export class XiboClient {
     widgetIdsInOrder.forEach((widgetId, index) => {
       widgets[widgetId] = index + 1;
     });
-    return (
-      await this.http.request<XiboPlaylist>("POST", "/playlist/order/{playlistId}", {
-        path: { playlistId },
-        form: { widgets },
-      })
-    ).data;
+    return avecId<XiboPlaylist>(
+      await this.#data("POST", "/playlist/order/{playlistId}", { path: { playlistId }, form: { widgets } }),
+      "playlistId",
+      "POST /playlist/order/{playlistId}",
+    );
   }
 
   async editWidget(widgetId: number, input: { duration?: number; useDuration?: boolean; name?: string }): Promise<void> {
-    await this.http.request("PUT", "/playlist/widget/{id}", { path: { id: widgetId }, form: { ...input } });
+    await this.#action("PUT", "/playlist/widget/{id}", { path: { id: widgetId }, form: { ...input } });
   }
 
   async deleteWidget(widgetId: number): Promise<void> {
-    await this.http.request("DELETE", "/playlist/widget/{widgetId}", { path: { widgetId } });
+    await this.#action("DELETE", "/playlist/widget/{widgetId}", { path: { widgetId } });
   }
 
   /** Période d'affichage d'un élément de playlist (dates en heure de Paris). */
@@ -231,16 +285,18 @@ export class XiboClient {
     widgetId: number,
     input: { fromDt?: XiboDateInput | null; toDt?: XiboDateInput | null; deleteOnExpiry?: boolean },
   ): Promise<XiboWidget> {
-    return (
-      await this.http.request<XiboWidget>("PUT", "/playlist/widget/{widgetId}/expiry", {
+    return avecId<XiboWidget>(
+      await this.#data("PUT", "/playlist/widget/{widgetId}/expiry", {
         path: { widgetId },
         form: {
-          fromDt: this.dateOuVide(input.fromDt),
-          toDt: this.dateOuVide(input.toDt),
+          fromDt: this.#dateOuVide(input.fromDt),
+          toDt: this.#dateOuVide(input.toDt),
           deleteOnExpiry: input.deleteOnExpiry,
         },
-      })
-    ).data;
+      }),
+      "widgetId",
+      "PUT /playlist/widget/{widgetId}/expiry",
+    );
   }
 
   // --- Médiathèque -----------------------------------------------------------
@@ -257,15 +313,20 @@ export class XiboClient {
     widgetToDt?: XiboDateInput;
     deleteOnExpiry?: boolean;
   }): Promise<XiboUploadedMedia> {
-    const { data } = await this.http.request<{ files?: unknown }>("POST", "/library", {
+    const params = {
+      widgetFromDt: input.widgetFromDt === undefined ? undefined : this.#date(input.widgetFromDt),
+      widgetToDt: input.widgetToDt === undefined ? undefined : this.#date(input.widgetToDt),
+    };
+    const { data } = await this.#http.request<{ files?: unknown } | undefined>("POST", "/library", {
+      timeoutMs: this.#uploadTimeoutMs,
       multipart: {
         params: {
           name: input.name,
           folderId: input.folderId,
           tags: input.tags,
           playlistId: input.playlistId,
-          widgetFromDt: input.widgetFromDt === undefined ? undefined : this.date(input.widgetFromDt),
-          widgetToDt: input.widgetToDt === undefined ? undefined : this.date(input.widgetToDt),
+          widgetFromDt: params.widgetFromDt,
+          widgetToDt: params.widgetToDt,
           deleteOnExpiry: input.deleteOnExpiry,
         },
         files: { files: { data: input.file, fileName: input.fileName } },
@@ -277,10 +338,11 @@ export class XiboClient {
       throw new XiboUnexpectedResponseError("Xibo n'a pas confirmé l'envoi du fichier.", { operation: "POST /library" });
     }
     if (typeof fichier.error === "string" && fichier.error !== "") {
-      throw new XiboValidationError(`Xibo a refusé le fichier « ${input.fileName} » : « ${fichier.error} ».`, {
+      const xiboMessage = this.#http.redact(fichier.error);
+      throw new XiboValidationError(`Xibo a refusé le fichier « ${input.fileName} » : « ${xiboMessage} ».`, {
         operation: "POST /library",
         status: 200,
-        xiboMessage: fichier.error,
+        xiboMessage,
       });
     }
     const mediaId = Number(fichier.mediaId);
@@ -299,28 +361,23 @@ export class XiboClient {
   }
 
   async listMedia(filter: XiboMediaFilter = {}): Promise<XiboMedia[]> {
-    return this.http.paginate<XiboMedia>("/library", { ...filter });
+    return this.#http.paginate<XiboMedia>("/library", { ...filter });
   }
 
   async getMediaThumbnail(mediaId: number): Promise<XiboBinary> {
-    return (
-      await this.http.request<XiboBinary>("GET", "/library/thumbnail/{mediaId}", {
-        path: { mediaId },
-        responseType: "binary",
-      })
-    ).data;
+    return this.#binaire("/library/thumbnail/{mediaId}", { mediaId });
   }
 
   /** Supprime un média. Sans `forceDelete`, Xibo refuse si le média est utilisé. */
   async deleteMedia(mediaId: number, options: { forceDelete?: boolean; purge?: boolean } = {}): Promise<void> {
-    await this.http.request("DELETE", "/library/{mediaId}", {
+    await this.#action("DELETE", "/library/{mediaId}", {
       path: { mediaId },
       form: { forceDelete: options.forceDelete ?? false, purge: options.purge },
     });
   }
 
   async isMediaUsed(mediaId: number): Promise<boolean> {
-    const { data } = await this.http.request<{ isUsed?: unknown; data?: { isUsed?: unknown } }>(
+    const { data } = await this.#http.request<{ isUsed?: unknown; data?: { isUsed?: unknown } } | undefined>(
       "GET",
       "/library/{mediaId}/isused/",
       { path: { mediaId } },
@@ -343,24 +400,33 @@ export class XiboClient {
     backgroundColor?: string;
     layoutDuration?: number;
   }): Promise<XiboLayout> {
-    return (await this.http.request<XiboLayout>("POST", "/layout/fullscreen", { form: { ...input } })).data;
+    const layout = avecId<XiboLayout>(
+      await this.#data("POST", "/layout/fullscreen", { form: { ...input } }),
+      "layoutId",
+      "POST /layout/fullscreen",
+    );
+    return avecId<XiboLayout>(layout, "campaignId", "POST /layout/fullscreen");
   }
 
   async publishLayout(layoutId: number, options: { publishDate?: XiboDateInput } = {}): Promise<XiboLayout> {
-    return (
-      await this.http.request<XiboLayout>("PUT", "/layout/publish/{layoutId}", {
+    return avecId<XiboLayout>(
+      await this.#data("PUT", "/layout/publish/{layoutId}", {
         path: { layoutId },
+        // Rejouer une publication réussie échoue (« pas un brouillon ») : pas de nouvelle tentative.
+        idempotent: false,
         form:
           options.publishDate === undefined
             ? { publishNow: 1 }
-            : { publishNow: 0, publishDate: this.date(options.publishDate) },
-      })
-    ).data;
+            : { publishNow: 0, publishDate: this.#date(options.publishDate) },
+      }),
+      "layoutId",
+      "PUT /layout/publish/{layoutId}",
+    );
   }
 
   // --- Planning --------------------------------------------------------------
 
-  private scheduleForm(input: XiboScheduleInput) {
+  #scheduleForm(input: XiboScheduleInput) {
     return {
       eventTypeId: input.eventTypeId,
       campaignId: input.campaignId,
@@ -369,34 +435,37 @@ export class XiboClient {
       isPriority: input.isPriority,
       dayPartId: input.dayPartId,
       syncTimezone: input.syncTimezone,
-      fromDt: input.fromDt === undefined ? undefined : this.date(input.fromDt),
-      toDt: input.toDt === undefined ? undefined : this.date(input.toDt),
+      fromDt: input.fromDt === undefined ? undefined : this.#date(input.fromDt),
+      toDt: input.toDt === undefined ? undefined : this.#date(input.toDt),
       recurrenceType: input.recurrenceType,
       recurrenceDetail: input.recurrenceDetail,
-      recurrenceRange: this.dateOuVide(input.recurrenceRange),
+      recurrenceRange: this.#dateOuVide(input.recurrenceRange),
       recurrenceRepeatsOn: input.recurrenceRepeatsOn?.join(","),
     };
   }
 
   async createScheduleEvent(input: XiboScheduleInput): Promise<XiboScheduleEvent> {
-    return (await this.http.request<XiboScheduleEvent>("POST", "/schedule", { form: this.scheduleForm(input) })).data;
+    return avecId<XiboScheduleEvent>(
+      await this.#data("POST", "/schedule", { form: this.#scheduleForm(input) }),
+      "eventId",
+      "POST /schedule",
+    );
   }
 
   async updateScheduleEvent(eventId: number, input: XiboScheduleInput): Promise<XiboScheduleEvent> {
-    return (
-      await this.http.request<XiboScheduleEvent>("PUT", "/schedule/{eventId}", {
-        path: { eventId },
-        form: this.scheduleForm(input),
-      })
-    ).data;
+    return avecId<XiboScheduleEvent>(
+      await this.#data("PUT", "/schedule/{eventId}", { path: { eventId }, form: this.#scheduleForm(input) }),
+      "eventId",
+      "PUT /schedule/{eventId}",
+    );
   }
 
   async deleteScheduleEvent(eventId: number): Promise<void> {
-    await this.http.request("DELETE", "/schedule/{eventId}", { path: { eventId } });
+    await this.#action("DELETE", "/schedule/{eventId}", { path: { eventId } });
   }
 
   async deleteScheduleRecurrence(eventId: number): Promise<void> {
-    await this.http.request("DELETE", "/schedulerecurrence/{eventId}", { path: { eventId } });
+    await this.#action("DELETE", "/schedulerecurrence/{eventId}", { path: { eventId } });
   }
 
   /** Événements planifiés sur des groupes d'écrans entre deux dates (heure de Paris). */
@@ -405,14 +474,14 @@ export class XiboClient {
     from?: XiboDateInput;
     to?: XiboDateInput;
   }): Promise<XiboScheduleCalendarEntry[]> {
-    const { data } = await this.http.request<XiboScheduleCalendarEntry[] | { result?: XiboScheduleCalendarEntry[] }>(
+    const { data } = await this.#http.request<XiboScheduleCalendarEntry[] | { result?: XiboScheduleCalendarEntry[] } | undefined>(
       "GET",
       "/schedule/data/events",
       {
         query: {
           displayGroupIds: input.displayGroupIds,
-          from: input.from === undefined ? undefined : this.date(input.from),
-          to: input.to === undefined ? undefined : this.date(input.to),
+          from: input.from === undefined ? undefined : this.#date(input.from),
+          to: input.to === undefined ? undefined : this.#date(input.to),
         },
       },
     );

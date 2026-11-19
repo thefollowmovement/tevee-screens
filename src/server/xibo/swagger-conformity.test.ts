@@ -13,6 +13,7 @@ import { demarrerBanc, imageDeTest, type Banc } from "./test-utils";
 interface SwaggerParam {
   name: string;
   in: "query" | "formData" | "path" | "body" | "header";
+  required?: boolean;
 }
 interface Swagger {
   basePath: string;
@@ -28,6 +29,16 @@ const ROUTES_DU_MOCK = new Set(["GET /display/screenshot/{displayId}"]);
 const ROUTE_TOKEN = "POST /authorize/access_token";
 /** Paramètres de pagination acceptés par toutes les listes du CMS mais non décrits dans le swagger. */
 const PAGINATION = new Set(["start", "length"]);
+/**
+ * Paramètres marqués « required » dans le swagger que le client peut ne pas envoyer, avec la raison.
+ * Toute autre absence d'un paramètre obligatoire fait échouer le test.
+ */
+const OBLIGATOIRES_NON_ENVOYES: Record<string, Record<string, string>> = {
+  // Événement « toujours » (daypart Always) : Xibo ignore les dates, on n'envoie pas fromDt.
+  // À vérifier sur le vrai Xibo (docs/xibo-api.md).
+  "POST /schedule": { fromDt: "événement « toujours » sans date" },
+  "PUT /schedule/{eventId}": { fromDt: "événement « toujours » sans date" },
+};
 
 function verifierTrace(t: XiboRequestTrace): string[] {
   const cle = `${t.method} ${t.route}`;
@@ -49,6 +60,12 @@ function verifierTrace(t: XiboRequestTrace): string[] {
   }
   for (const nom of t.formParams) {
     if (!existe(nom, "formData")) fautes.push(`${cle} : paramètre formulaire « ${nom} » absent du swagger`);
+  }
+  const envoyes = new Set([...t.queryParams, ...t.formParams]);
+  for (const p of params) {
+    if (!p.required || (p.in !== "query" && p.in !== "formData")) continue;
+    if (envoyes.has(p.name) || OBLIGATOIRES_NON_ENVOYES[cle]?.[p.name]) continue;
+    fautes.push(`${cle} : paramètre obligatoire « ${p.name} » non envoyé`);
   }
   for (const segment of t.route.matchAll(/\{(\w+)\}/g)) {
     if (!existe(segment[1], "path")) fautes.push(`${cle} : segment « ${segment[1]} » absent du swagger`);
@@ -182,9 +199,7 @@ describe("conformité du client au swagger", () => {
   });
 
   it("chaque fonction publique du client a été vérifiée", () => {
-    const methodes = Object.getOwnPropertyNames(XiboClient.prototype).filter(
-      (nom) => nom !== "constructor" && !["date", "dateOuVide", "scheduleForm"].includes(nom),
-    );
+    const methodes = Object.getOwnPropertyNames(XiboClient.prototype).filter((nom) => nom !== "constructor");
     expect(methodes.length).toBeGreaterThanOrEqual(30);
     expect(methodes.filter((m) => !appelees.has(m))).toEqual([]);
   });
@@ -195,6 +210,10 @@ describe("conformité du client au swagger", () => {
     expect(
       verifierTrace({ method: "PUT", route: "/playlist/widget/{id}", queryParams: [], formParams: ["duration"], contentType: "multipart/form-data" }),
     ).toHaveLength(1);
-    expect(verifierTrace({ method: "POST", route: "/schedule", queryParams: ["fromDt"], formParams: [] })).toHaveLength(1);
+    // fromDt en query au lieu du formulaire, et les obligatoires eventTypeId, displayOrder, isPriority, displayGroupIds manquants.
+    expect(verifierTrace({ method: "POST", route: "/schedule", queryParams: ["fromDt"], formParams: [] })).toHaveLength(5);
+    expect(verifierTrace({ method: "POST", route: "/folders", queryParams: [], formParams: ["parentId"] })).toEqual([
+      "POST /folders : paramètre obligatoire « text » non envoyé",
+    ]);
   });
 });

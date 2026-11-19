@@ -60,6 +60,9 @@ describe("dates Xibo (Europe/Paris)", () => {
     expect(formatXiboDate("2026-05-01 18:00:00")).toBe("2026-05-01 18:00:00");
     expect(() => formatXiboDate("01/05/2026 18:00")).toThrow(XiboValidationError);
     expect(() => formatXiboDate(new Date("pas une date"))).toThrow(XiboValidationError);
+    expect(formatXiboDate("2028-02-29 23:59:59")).toBe("2028-02-29 23:59:59"); // année bissextile
+    expect(() => formatXiboDate("2026-02-29 10:00:00")).toThrow(XiboValidationError);
+    expect(() => formatXiboDate("2026-04-31 10:00:00")).toThrow(XiboValidationError);
   });
 });
 

@@ -22,7 +22,7 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
 
 ## Simplifications connues
 
-- Mode strict : un paramètre inconnu renvoie 400 (le vrai Xibo l'ignore).
+- Mode strict : un paramètre inconnu renvoie 400 (le vrai Xibo l'ignore). Un corps qui n'est ni urlencoded ni multipart (JSON…) est refusé en 415.
 - `GET /schedule/data/events` ne déroule pas les récurrences (une entrée par événement).
 - `DELETE /schedulerecurrence/{eventId}` supprime toute la série.
 - Les vidéos ont une durée fixe de 30 s ; leur vignette est une image fixe.

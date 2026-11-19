@@ -9,6 +9,14 @@ export const XIBO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 /** Une date à envoyer à Xibo : un objet Date, ou une chaîne déjà au format « Y-m-d H:i:s ». */
 export type XiboDateInput = Date | string;
 
+/** Vérifie que « AAAA-MM-JJ HH:MM:SS » désigne une date du calendrier (pas de 30/02, de 24:00:00…). */
+function dateExiste(value: string): boolean {
+  const [a, m, j, h, mi, s] = value.split(/[- :]/).map(Number);
+  if (a < 1 || m < 1 || m > 12 || j < 1 || h > 23 || mi > 59 || s > 59) return false;
+  const joursDuMois = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  return j <= joursDuMois;
+}
+
 const formateurs = new Map<string, Intl.DateTimeFormat>();
 
 function formateur(timeZone: string): Intl.DateTimeFormat {
@@ -36,6 +44,9 @@ export function formatXiboDate(value: XiboDateInput, timeZone = "Europe/Paris"):
       throw new XiboValidationError(
         `Date « ${value} » au mauvais format : attendu AAAA-MM-JJ HH:MM:SS.`,
       );
+    }
+    if (!dateExiste(value)) {
+      throw new XiboValidationError(`Date « ${value} » impossible (jour, mois ou heure qui n'existe pas).`);
     }
     return value;
   }

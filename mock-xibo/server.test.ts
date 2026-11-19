@@ -122,6 +122,12 @@ describe("encodages et erreurs façon Xibo", () => {
     expect(ok.status).toBe(200);
   });
 
+  it("refuse en 415 un corps qui n'est pas un formulaire (JSON)", async () => {
+    const r = await appel("POST", "/folders", JSON.stringify({ text: "x" }), { "Content-Type": "application/json" });
+    expect(r.status).toBe(415);
+    expect(mock.state.folders.size).toBe(1);
+  });
+
   it("erreurs au format Xibo { error: { message, code, data } }", async () => {
     const r = await appel("POST", "/folders", new URLSearchParams({ parentId: "1" }), FORM);
     expect(r.status).toBe(422);

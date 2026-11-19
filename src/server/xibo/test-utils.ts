@@ -1,4 +1,5 @@
 // Outils partagés par les tests du client Xibo (non utilisés par l'application).
+import { createServer } from "node:net";
 import { startMockXibo, type MockXibo, type MockXiboOptions } from "../../../mock-xibo/server";
 import { XiboClient } from "./client";
 import type { XiboConfig, XiboRequestTrace } from "./config";
@@ -63,3 +64,20 @@ export const PNG_1PX = Uint8Array.from(
 
 export const imageDeTest = () => new Blob([PNG_1PX], { type: "image/png" });
 export const videoDeTest = () => new Blob([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], { type: "video/mp4" });
+
+/** Un port local libre puis refermé : une connexion y est refusée (ECONNREFUSED). */
+export async function portFerme(): Promise<number> {
+  const serveur = createServer();
+  await new Promise<void>((resolve) => serveur.listen(0, "127.0.0.1", resolve));
+  const adresse = serveur.address();
+  const port = typeof adresse === "object" && adresse ? adresse.port : 0;
+  await new Promise<void>((resolve) => serveur.close(() => resolve()));
+  return port;
+}
+
+/** Adresse locale (127.0.0.1) sur un port donné. */
+export function urlLocale(port: number): string {
+  const adresse = new URL("http://127.0.0.1");
+  adresse.port = String(port);
+  return adresse.origin;
+}

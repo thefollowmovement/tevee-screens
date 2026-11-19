@@ -15,5 +15,7 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}", "mock-xibo/**/*.test.{ts,mts}"],
     // Fuseau métier du projet : les tests de dates tournent en heure de Paris.
     env: { TZ: "Europe/Paris" },
+    // Les tests PGlite dépassent les 5 s par défaut quand la machine est chargée.
+    testTimeout: 20_000,
   },
 });

@@ -10,7 +10,7 @@ export { XiboClient, XIBO_EVENT_TYPE, type XiboScheduleInput } from "./client";
 export { normalizeXiboUrl, readXiboConfigFromEnv, type XiboConfig, type XiboRequestTrace } from "./config";
 export { formatXiboDate, type XiboDateInput } from "./dates";
 export * from "./errors";
-export type { XiboBinary } from "./http";
+export type { XiboBinary, XiboRequestOptions } from "./http";
 export type * from "./types";
 
 /** Crée un client avec une configuration explicite (tests, scripts). */

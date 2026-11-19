@@ -1,3 +1,5 @@
+import "server-only";
+
 import { XiboConfigError } from "./errors";
 
 /** Trace d'un appel, utilisée par les tests de conformité au swagger. */
@@ -19,13 +21,19 @@ export interface XiboConfig {
   clientSecret: string;
   /** Délai maximal d'une requête, en millisecondes (défaut 15 s). */
   timeoutMs?: number;
-  /** Nombre de nouvelles tentatives sur erreur réseau ou 5xx (défaut 2 ; 0 pour désactiver). */
+  /** Délai maximal d'un envoi de fichier (uploadMedia), en millisecondes (défaut 10 min). */
+  uploadTimeoutMs?: number;
+  /**
+   * Nombre de nouvelles tentatives (défaut 2 ; 0 pour désactiver). GET et PUT : sur erreur
+   * réseau, délai dépassé ou 5xx. POST et DELETE : seulement si la connexion n'a pas pu
+   * s'établir (la requête n'a sûrement pas atteint Xibo). Voir docs/decisions.md.
+   */
   retries?: number;
   /** Délai de base du backoff exponentiel, en millisecondes (défaut 300 ms : 300, 600, 1200…). */
   retryBaseDelayMs?: number;
   /** Taille des pages pour les listes (défaut 100). */
   pageSize?: number;
-  /** Marge avant expiration du token, en secondes (défaut 60). */
+  /** Marge avant expiration du token, en secondes (défaut 60, plafonnée à la moitié de la durée de vie). */
   tokenMarginSeconds?: number;
   /** Fuseau dans lequel les dates sont envoyées à Xibo (défaut Europe/Paris). */
   timeZone?: string;

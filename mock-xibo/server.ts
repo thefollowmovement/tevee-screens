@@ -1174,7 +1174,11 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
     const queryNames = [...valeurs.keys()];
     const contentType = req.headers["content-type"] ?? null;
     const corpsValeurs = new Map<string, ParamValue>();
-    if (methode !== "GET" && corps.length > 0 && contentType) {
+    if (methode !== "GET" && corps.length > 0) {
+      // Comme Xibo : seul un formulaire (urlencoded ou multipart) est compris ; le reste (JSON…) est refusé.
+      if (!contentType || !/^(application\/x-www-form-urlencoded|multipart\/form-data)/.test(contentType)) {
+        return envoyer(res, erreurXibo(415, `Unsupported Media Type: ${contentType ?? "aucun"} (formulaire attendu)`));
+      }
       if (contentType.startsWith("application/x-www-form-urlencoded")) {
         regrouper(new URLSearchParams(corps.toString()).entries(), corpsValeurs);
       } else if (contentType.startsWith("multipart/form-data") && methode === "POST") {

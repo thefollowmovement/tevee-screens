@@ -1,6 +1,15 @@
 // Couche HTTP du client Xibo : token OAuth2 (client_credentials) mis en cache,
-// encodage formulaire, nouvelles tentatives sur 5xx / erreurs réseau, délai
-// maximal par requête, pagination start/length et erreurs typées.
+// encodage formulaire, nouvelles tentatives, délai maximal par requête,
+// pagination start/length et erreurs typées.
+//
+// Règle des nouvelles tentatives (docs/decisions.md) :
+// - GET et PUT (idempotents) : sur erreur réseau, délai dépassé et 5xx ;
+// - POST et DELETE : uniquement si la connexion n'a pas pu s'établir (la
+//   requête n'a sûrement pas atteint Xibo). Sinon l'erreur porte
+//   `resultatIncertain: true` : l'opération a peut-être été faite.
+// - La demande de token est toujours réessayable.
+// - L'option `idempotent` d'un appel remplace la règle par méthode.
+import "server-only";
 
 import type { XiboConfig, XiboRequestTrace } from "./config";
 import { normalizeXiboUrl } from "./config";
@@ -9,10 +18,12 @@ import {
   XiboConflictError,
   XiboError,
   XiboNotFoundError,
+  XiboRedirectError,
   XiboTimeoutError,
   XiboUnavailableError,
   XiboUnexpectedResponseError,
   XiboValidationError,
+  type XiboErrorDetails,
 } from "./errors";
 import { paramNames, toSearchParams, type XiboParams } from "./form";
 
@@ -32,6 +43,10 @@ export interface XiboRequestOptions {
   /** Corps `multipart/form-data` (POST uniquement, pour l'envoi de fichiers). */
   multipart?: { params: XiboParams; files: Record<string, XiboUploadFile> };
   responseType?: "json" | "binary";
+  /** Délai maximal de cet appel (sinon `timeoutMs` de la configuration). */
+  timeoutMs?: number;
+  /** Rejouer l'appel sans risque ? Par défaut : oui pour GET et PUT, non pour POST et DELETE. */
+  idempotent?: boolean;
 }
 
 export interface XiboResponse<T> {
@@ -45,45 +60,97 @@ export interface XiboBinary {
   data: Uint8Array;
 }
 
-const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
-const TOKEN_ROUTE = "/authorize/access_token";
-const MAX_PAGES = 1000;
-
-function sleep(ms: number): Promise<void> {
-  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
-}
-
 interface Envoi {
   url: string;
   init: RequestInit;
 }
 
-export class XiboHttp {
-  private readonly baseUrl: string;
-  private readonly fetchImpl: typeof fetch;
-  private readonly now: () => number;
-  private readonly timeoutMs: number;
-  private readonly retries: number;
-  private readonly retryBaseDelayMs: number;
-  readonly pageSize: number;
-  private readonly tokenMarginMs: number;
-  private token?: { value: string; expiresAt: number };
-  private tokenEnCours?: Promise<string>;
+interface ReponseLue {
+  status: number;
+  headers: Headers;
+  corps: Uint8Array;
+  essais: number;
+}
 
-  constructor(private readonly config: XiboConfig) {
-    this.baseUrl = `${normalizeXiboUrl(config.url)}/api`;
-    this.fetchImpl = config.fetch ?? fetch;
-    this.now = config.now ?? Date.now;
-    this.timeoutMs = config.timeoutMs ?? 15_000;
-    this.retries = Math.max(0, config.retries ?? 2);
-    this.retryBaseDelayMs = config.retryBaseDelayMs ?? 300;
+const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
+const TOKEN_ROUTE = "/authorize/access_token";
+const MAX_PAGES = 1000;
+const MAX_RELECTURES_LISTE = 2;
+/** Codes d'erreur où la connexion n'a pas pu s'établir : la requête n'est pas partie. */
+const ERREURS_AVANT_ENVOI = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]);
+const LISTE_MODIFIEE = Symbol("liste modifiée pendant la lecture");
+
+function sleep(ms: number): Promise<void> {
+  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+}
+
+function estTimeout(erreur: unknown): boolean {
+  const nom = erreur instanceof Error || erreur instanceof DOMException ? erreur.name : "";
+  return nom === "TimeoutError" || nom === "AbortError";
+}
+
+/** Codes système trouvés dans l'erreur, ses causes et ses sous-erreurs (AggregateError). */
+function codesErreur(erreur: unknown, profondeur = 0): string[] {
+  if (!erreur || typeof erreur !== "object" || profondeur > 5) return [];
+  const codes: string[] = [];
+  if ("code" in erreur && typeof erreur.code === "string") codes.push(erreur.code);
+  if ("cause" in erreur) codes.push(...codesErreur(erreur.cause, profondeur + 1));
+  if ("errors" in erreur && Array.isArray(erreur.errors)) {
+    for (const sous of erreur.errors) codes.push(...codesErreur(sous, profondeur + 1));
+  }
+  return codes;
+}
+
+/** La requête n'a sûrement pas atteint Xibo (connexion impossible). */
+function echecAvantEnvoi(erreur: unknown): boolean {
+  if (estTimeout(erreur)) return false;
+  const codes = codesErreur(erreur);
+  return codes.length > 0 && codes.every((c) => ERREURS_AVANT_ENVOI.has(c));
+}
+
+const AVERTISSEMENT_INCERTAIN = "l'opération a peut-être été faite, vérifier avant de recommencer.";
+
+export class XiboHttp {
+  readonly #clientSecret: string;
+  readonly #clientId: string;
+  readonly #baseUrl: string;
+  readonly #fetch: typeof fetch;
+  readonly #now: () => number;
+  readonly #timeoutMs: number;
+  readonly #retries: number;
+  readonly #retryBaseDelayMs: number;
+  readonly #tokenMarginMs: number;
+  readonly #onRequest?: (trace: XiboRequestTrace) => void;
+  #token?: { value: string; expiresAt: number };
+  #tokenEnCours?: Promise<string>;
+  readonly pageSize: number;
+
+  constructor(config: XiboConfig) {
+    this.#baseUrl = `${normalizeXiboUrl(config.url)}/api`;
+    this.#clientId = config.clientId;
+    this.#clientSecret = config.clientSecret;
+    this.#fetch = config.fetch ?? fetch;
+    this.#now = config.now ?? Date.now;
+    this.#timeoutMs = config.timeoutMs ?? 15_000;
+    this.#retries = Math.max(0, config.retries ?? 2);
+    this.#retryBaseDelayMs = config.retryBaseDelayMs ?? 300;
+    this.#tokenMarginMs = (config.tokenMarginSeconds ?? 60) * 1000;
+    this.#onRequest = config.onRequest;
     this.pageSize = config.pageSize ?? 100;
-    this.tokenMarginMs = (config.tokenMarginSeconds ?? 60) * 1000;
   }
 
   /** Oublie le token en cache (le prochain appel en redemandera un). */
   clearToken(): void {
-    this.token = undefined;
+    this.#token = undefined;
+  }
+
+  /** Retire le secret et le token d'un texte venu de l'extérieur (et le raccourcit). */
+  redact(texte: string, token?: string): string {
+    let propre = texte;
+    for (const sensible of [this.#clientSecret, token, this.#token?.value]) {
+      if (sensible) propre = propre.split(sensible).join("***");
+    }
+    return propre.slice(0, 500);
   }
 
   /** Appel d'une route de l'API (route écrite comme dans le swagger, ex. « /display/status/{id} »). */
@@ -92,76 +159,101 @@ export class XiboHttp {
     if (options.multipart && method !== "POST") {
       throw new XiboError(`Envoi de fichier impossible en ${method} : Xibo n'accepte le multipart qu'en POST.`);
     }
-    this.trace(method, route, options);
+    const idempotent = options.idempotent ?? (method === "GET" || method === "PUT");
+    this.#trace(method, route, options);
 
     let dejaRenouvele = false;
     for (;;) {
-      const token = await this.getToken();
-      const envoi = this.preparer(method, route, options, token);
-      const reponse = await this.envoyer(envoi, operation);
-      if (reponse.status === 401 && !dejaRenouvele) {
-        // Token expiré ou révoqué côté Xibo : on en redemande un, une seule fois.
-        await reponse.body?.cancel();
-        if (this.token?.value === token) this.token = undefined;
+      const token = await this.#getToken();
+      const envoi = this.#preparer(method, route, options, token);
+      const lue = await this.#envoyer(envoi, operation, idempotent, options.timeoutMs ?? this.#timeoutMs);
+      if (lue.status === 401 && !dejaRenouvele) {
+        // Token expiré ou révoqué côté Xibo : la requête a été refusée, on en redemande un, une seule fois.
+        if (this.#token?.value === token) this.#token = undefined;
         dejaRenouvele = true;
         continue;
       }
-      if (!reponse.ok) throw await this.erreurDepuisReponse(reponse, operation, token);
-      return { status: reponse.status, headers: reponse.headers, data: await this.lire<T>(reponse, options, operation) };
+      if (lue.status < 200 || lue.status >= 300) throw this.#erreurDepuisReponse(lue, operation, !idempotent, token);
+      return { status: lue.status, headers: lue.headers, data: this.#decoder<T>(lue, options, operation) };
     }
   }
 
-  /** Récupère toutes les pages d'une liste (paramètres `start` / `length`). */
+  /**
+   * Récupère toutes les pages d'une liste (paramètres `start` / `length`).
+   * Si le total annoncé (X-Total-Count) change pendant la lecture, la lecture
+   * recommence depuis le début (2 fois au plus).
+   */
   async paginate<T>(route: string, query: XiboParams = {}): Promise<T[]> {
+    for (let lecture = 0; lecture <= MAX_RELECTURES_LISTE; lecture++) {
+      const resultat = await this.#lireToutesLesPages<T>(route, query);
+      if (resultat !== LISTE_MODIFIEE) return resultat;
+    }
+    throw new XiboUnexpectedResponseError(
+      `La liste GET ${route} change sans cesse pendant sa lecture (le total annoncé par Xibo varie) ; réessayer plus tard.`,
+      { operation: `GET ${route}` },
+    );
+  }
+
+  async #lireToutesLesPages<T>(route: string, query: XiboParams): Promise<T[] | typeof LISTE_MODIFIEE> {
+    const operation = `GET ${route}`;
     const tout: T[] = [];
+    let totalInitial: number | undefined;
+    let pagePrecedente: string | undefined;
     for (let page = 0; page < MAX_PAGES; page++) {
-      const start = page * this.pageSize;
       const { data, headers } = await this.request<T[]>("GET", route, {
-        query: { ...query, start, length: this.pageSize },
+        query: { ...query, start: page * this.pageSize, length: this.pageSize },
       });
       if (!Array.isArray(data)) {
-        throw new XiboUnexpectedResponseError(`Réponse inattendue de Xibo pour GET ${route} : une liste était attendue.`, {
-          operation: `GET ${route}`,
+        throw new XiboUnexpectedResponseError(`Réponse inattendue de Xibo pour ${operation} : une liste était attendue.`, {
+          operation,
         });
       }
-      tout.push(...data);
       const totalBrut = headers.get("X-Total-Count");
-      const total = totalBrut === null ? Number.NaN : Number(totalBrut);
-      if (data.length < this.pageSize || (Number.isFinite(total) && tout.length >= total)) return tout;
+      const total = totalBrut === null || !Number.isFinite(Number(totalBrut)) ? undefined : Number(totalBrut);
+      if (page === 0) totalInitial = total;
+      else if (total !== totalInitial) return LISTE_MODIFIEE;
+
+      const signature = JSON.stringify(data);
+      if (data.length > 0 && signature === pagePrecedente) {
+        throw new XiboUnexpectedResponseError(
+          `Xibo renvoie deux fois la même page pour ${operation} : la pagination (start/length) ne semble pas prise en compte.`,
+          { operation },
+        );
+      }
+      pagePrecedente = signature;
+      tout.push(...data);
+      if (data.length < this.pageSize || (total !== undefined && tout.length >= total)) return tout;
     }
-    throw new XiboUnexpectedResponseError(`Liste Xibo trop longue pour GET ${route} (plus de ${MAX_PAGES} pages).`, {
-      operation: `GET ${route}`,
+    throw new XiboUnexpectedResponseError(`Liste Xibo trop longue pour ${operation} (plus de ${MAX_PAGES} pages).`, {
+      operation,
     });
   }
 
   // --- Token -----------------------------------------------------------------
 
-  private getToken(): Promise<string> {
-    if (this.token && this.now() < this.token.expiresAt) return Promise.resolve(this.token.value);
+  #getToken(): Promise<string> {
+    if (this.#token && this.#now() < this.#token.expiresAt) return Promise.resolve(this.#token.value);
     // Requêtes simultanées : une seule demande de token partagée.
-    this.tokenEnCours ??= this.demanderToken().finally(() => {
-      this.tokenEnCours = undefined;
+    this.#tokenEnCours ??= this.#demanderToken().finally(() => {
+      this.#tokenEnCours = undefined;
     });
-    return this.tokenEnCours;
+    return this.#tokenEnCours;
   }
 
-  private async demanderToken(): Promise<string> {
+  async #demanderToken(): Promise<string> {
     const operation = `POST ${TOKEN_ROUTE}`;
-    const form = {
-      grant_type: "client_credentials",
-      client_id: this.config.clientId,
-      client_secret: this.config.clientSecret,
-    };
-    this.config.onRequest?.({
+    const form = { grant_type: "client_credentials", client_id: this.#clientId, client_secret: this.#clientSecret };
+    this.#onRequest?.({
       method: "POST",
       route: TOKEN_ROUTE,
       queryParams: [],
       formParams: paramNames(form),
       contentType: FORM_CONTENT_TYPE,
     });
-    const reponse = await this.envoyer(
+    // Demander un token ne modifie rien dans Xibo : toujours réessayable.
+    const lue = await this.#envoyer(
       {
-        url: `${this.baseUrl}${TOKEN_ROUTE}`,
+        url: `${this.#baseUrl}${TOKEN_ROUTE}`,
         init: {
           method: "POST",
           headers: { "Content-Type": FORM_CONTENT_TYPE, Accept: "application/json" },
@@ -169,37 +261,38 @@ export class XiboHttp {
         },
       },
       operation,
+      true,
+      this.#timeoutMs,
     );
-    if (reponse.status === 400 || reponse.status === 401 || reponse.status === 403) {
-      await reponse.body?.cancel();
+    if (lue.status >= 300 && lue.status < 400) throw this.#erreurRedirection(lue.status, operation);
+    if (lue.status === 400 || lue.status === 401 || lue.status === 403) {
       throw new XiboAuthError(
         "Xibo a refusé les identifiants de l'application (vérifier XIBO_CLIENT_ID et XIBO_CLIENT_SECRET, et que l'application Xibo autorise « client credentials »).",
-        { operation, status: reponse.status },
+        { operation, status: lue.status },
       );
     }
-    if (!reponse.ok) throw await this.erreurDepuisReponse(reponse, operation);
+    if (lue.status < 200 || lue.status >= 300) throw this.#erreurDepuisReponse(lue, operation, false);
     let corps: { access_token?: unknown; expires_in?: unknown };
     try {
-      corps = (await reponse.json()) as typeof corps;
+      corps = JSON.parse(new TextDecoder().decode(lue.corps)) as typeof corps;
     } catch {
       throw new XiboUnexpectedResponseError("Réponse illisible de Xibo lors de la demande de token.", { operation });
     }
-    if (typeof corps.access_token !== "string" || corps.access_token === "") {
+    if (!corps || typeof corps.access_token !== "string" || corps.access_token === "") {
       throw new XiboUnexpectedResponseError("Xibo n'a pas renvoyé de token d'accès.", { operation });
     }
-    const dureeSecondes = typeof corps.expires_in === "number" && corps.expires_in > 0 ? corps.expires_in : 3600;
-    this.token = {
-      value: corps.access_token,
-      expiresAt: this.now() + dureeSecondes * 1000 - this.tokenMarginMs,
-    };
+    const dureeMs = (typeof corps.expires_in === "number" && corps.expires_in > 0 ? corps.expires_in : 3600) * 1000;
+    // Marge plafonnée à la moitié de la durée de vie (sinon un token court serait redemandé à chaque appel).
+    const marge = Math.min(this.#tokenMarginMs, dureeMs / 2);
+    this.#token = { value: corps.access_token, expiresAt: this.#now() + dureeMs - marge };
     return corps.access_token;
   }
 
   // --- Envoi -----------------------------------------------------------------
 
-  private trace(method: XiboMethod, route: string, options: XiboRequestOptions): void {
-    if (!this.config.onRequest) return;
-    const trace: XiboRequestTrace = {
+  #trace(method: XiboMethod, route: string, options: XiboRequestOptions): void {
+    if (!this.#onRequest) return;
+    this.#onRequest({
       method,
       route,
       queryParams: paramNames(options.query ?? {}),
@@ -207,11 +300,10 @@ export class XiboHttp {
         ? [...paramNames(options.multipart.params), ...Object.keys(options.multipart.files)]
         : paramNames(options.form ?? {}),
       contentType: method === "GET" ? undefined : options.multipart ? "multipart/form-data" : FORM_CONTENT_TYPE,
-    };
-    this.config.onRequest(trace);
+    });
   }
 
-  private preparer(method: XiboMethod, route: string, options: XiboRequestOptions, token: string): Envoi {
+  #preparer(method: XiboMethod, route: string, options: XiboRequestOptions, token: string): Envoi {
     const chemin = route.replace(/\{(\w+)\}/g, (_, nom: string) => {
       const valeur = options.path?.[nom];
       if (valeur === undefined || valeur === "") {
@@ -220,7 +312,7 @@ export class XiboHttp {
       return encodeURIComponent(String(valeur));
     });
     const query = options.query ? toSearchParams(options.query).toString() : "";
-    const url = `${this.baseUrl}${chemin}${query ? `?${query}` : ""}`;
+    const url = `${this.#baseUrl}${chemin}${query ? `?${query}` : ""}`;
     const headers: Record<string, string> = { Authorization: `Bearer ${token}`, Accept: "application/json" };
     const init: RequestInit = { method, headers };
 
@@ -239,91 +331,122 @@ export class XiboHttp {
     return { url, init };
   }
 
-  /** Envoie la requête avec délai maximal et nouvelles tentatives (réseau / 5xx uniquement). */
-  private async envoyer(envoi: Envoi, operation: string): Promise<Response> {
+  /**
+   * Envoie la requête et lit tout le corps de la réponse, avec délai maximal
+   * (couvrant aussi la lecture du corps) et nouvelles tentatives selon la règle.
+   */
+  async #envoyer(envoi: Envoi, operation: string, idempotent: boolean, timeoutMs: number): Promise<ReponseLue> {
     for (let tentative = 0; ; tentative++) {
-      const derniere = tentative >= this.retries;
+      const peutReessayer = tentative < this.#retries;
+      const attendre = () => sleep(this.#retryBaseDelayMs * 2 ** tentative);
       let reponse: Response;
       try {
-        reponse = await this.fetchImpl(envoi.url, { ...envoi.init, signal: AbortSignal.timeout(this.timeoutMs) });
+        reponse = await this.#fetch(envoi.url, {
+          ...envoi.init,
+          redirect: "manual",
+          signal: AbortSignal.timeout(timeoutMs),
+        });
       } catch (erreur) {
-        if (!derniere) {
-          await sleep(this.retryBaseDelayMs * 2 ** tentative);
+        const avantEnvoi = echecAvantEnvoi(erreur);
+        if (peutReessayer && (idempotent || avantEnvoi)) {
+          await attendre();
           continue;
         }
-        throw this.erreurReseau(erreur, operation, tentative + 1);
+        throw this.#erreurReseau(erreur, operation, tentative + 1, timeoutMs, !idempotent && !avantEnvoi, false);
       }
-      if (reponse.status >= 500 && !derniere) {
-        await reponse.body?.cancel();
-        await sleep(this.retryBaseDelayMs * 2 ** tentative);
+      if (reponse.status >= 500 && idempotent && peutReessayer) {
+        await reponse.body?.cancel().catch(() => undefined);
+        await attendre();
         continue;
       }
-      return reponse;
+      try {
+        const corps = new Uint8Array(await reponse.arrayBuffer());
+        return { status: reponse.status, headers: reponse.headers, corps, essais: tentative + 1 };
+      } catch (erreur) {
+        // Coupure ou délai pendant la lecture de la réponse : Xibo a reçu la requête.
+        if (peutReessayer && idempotent) {
+          await attendre();
+          continue;
+        }
+        throw this.#erreurReseau(erreur, operation, tentative + 1, timeoutMs, !idempotent, true);
+      }
     }
   }
 
-  private erreurReseau(erreur: unknown, operation: string, essais: number): XiboError {
-    const nom = erreur instanceof Error ? erreur.name : "";
-    if (nom === "TimeoutError" || nom === "AbortError") {
+  #erreurReseau(
+    erreur: unknown,
+    operation: string,
+    essais: number,
+    timeoutMs: number,
+    incertain: boolean,
+    pendantLecture: boolean,
+  ): XiboError {
+    const details: XiboErrorDetails = { operation, resultatIncertain: incertain };
+    if (estTimeout(erreur)) {
       return new XiboTimeoutError(
-        `Xibo n'a pas répondu à temps (${operation}, délai ${this.timeoutMs} ms, ${essais} essai(s)).`,
-        { operation },
+        incertain
+          ? `Xibo n'a pas répondu à temps pour ${operation} ; ${AVERTISSEMENT_INCERTAIN}`
+          : `Xibo n'a pas répondu à temps (${operation}, délai ${timeoutMs} ms, ${essais} essai(s)).`,
+        details,
       );
     }
-    const cause = erreur instanceof Error && erreur.cause && typeof erreur.cause === "object" ? erreur.cause : undefined;
-    const code = cause && "code" in cause && typeof cause.code === "string" ? ` (${cause.code})` : "";
-    return new XiboUnavailableError(`Impossible de joindre Xibo${code} pour ${operation} après ${essais} essai(s).`, {
-      operation,
-    });
+    if (incertain) {
+      return new XiboUnavailableError(`La connexion avec Xibo a été coupée pendant ${operation} ; ${AVERTISSEMENT_INCERTAIN}`, details);
+    }
+    if (pendantLecture) {
+      return new XiboUnavailableError(`La réponse de Xibo a été interrompue (${operation}, ${essais} essai(s)).`, details);
+    }
+    const codes = codesErreur(erreur);
+    const code = codes.length > 0 ? ` (${codes[0]})` : "";
+    return new XiboUnavailableError(`Impossible de joindre Xibo${code} pour ${operation} après ${essais} essai(s).`, details);
   }
 
-  private async lire<T>(reponse: Response, options: XiboRequestOptions, operation: string): Promise<T> {
+  #erreurRedirection(status: number, operation: string): XiboError {
+    return new XiboRedirectError(
+      `Xibo redirige vers une autre adresse (code ${status}) pour ${operation} : corrigez XIBO_URL (http ou https, nom de domaine, chemin).`,
+      { operation, status },
+    );
+  }
+
+  #decoder<T>(lue: ReponseLue, options: XiboRequestOptions, operation: string): T {
     if (options.responseType === "binary") {
       const binaire: XiboBinary = {
-        contentType: reponse.headers.get("Content-Type") ?? "application/octet-stream",
-        data: new Uint8Array(await reponse.arrayBuffer()),
+        contentType: lue.headers.get("Content-Type") ?? "application/octet-stream",
+        data: lue.corps,
       };
       return binaire as T;
     }
-    const texte = await reponse.text();
+    const texte = new TextDecoder().decode(lue.corps);
     if (texte.trim() === "") return undefined as T;
     try {
       return JSON.parse(texte) as T;
     } catch {
       throw new XiboUnexpectedResponseError(`Réponse illisible de Xibo pour ${operation}.`, {
         operation,
-        status: reponse.status,
+        status: lue.status,
       });
     }
   }
 
-  /** Retire le secret et le token d'un texte venu de l'extérieur. */
-  private nettoyer(texte: string, token?: string): string {
-    let propre = texte;
-    for (const sensible of [this.config.clientSecret, token, this.token?.value]) {
-      if (sensible && sensible.length >= 4) propre = propre.split(sensible).join("***");
-    }
-    return propre.slice(0, 500);
-  }
-
-  private async erreurDepuisReponse(reponse: Response, operation: string, token?: string): Promise<XiboError> {
-    const status = reponse.status;
+  #erreurDepuisReponse(lue: ReponseLue, operation: string, incertain: boolean, token?: string): XiboError {
+    const status = lue.status;
+    if (status >= 300 && status < 400) return this.#erreurRedirection(status, operation);
     let xiboMessage: string | undefined;
     let property: string | undefined;
     try {
-      const corps = JSON.parse(await reponse.text()) as {
+      const corps = JSON.parse(new TextDecoder().decode(lue.corps)) as {
         error?: { message?: unknown; data?: { property?: unknown } } | string;
         message?: unknown;
       };
       const brut =
         typeof corps.error === "object" && corps.error !== null ? corps.error.message : (corps.message ?? corps.error);
-      if (typeof brut === "string" && brut.trim()) xiboMessage = this.nettoyer(brut.trim(), token);
+      if (typeof brut === "string" && brut.trim()) xiboMessage = this.redact(brut.trim(), token);
       const prop = typeof corps.error === "object" && corps.error !== null ? corps.error.data?.property : undefined;
-      if (typeof prop === "string") property = prop;
+      if (typeof prop === "string") property = this.redact(prop, token);
     } catch {
-      // Corps absent ou non JSON : on se contente du code HTTP.
+      // Corps absent ou non JSON (page HTML…) : on se contente du code HTTP.
     }
-    const details = { operation, status, xiboMessage, property };
+    const details: XiboErrorDetails = { operation, status, xiboMessage, property };
     const precision = xiboMessage ? ` Xibo indique : « ${xiboMessage} ».` : "";
 
     if (status === 401) {
@@ -343,8 +466,10 @@ export class XiboHttp {
     }
     if (status >= 500) {
       return new XiboUnavailableError(
-        `Xibo est en erreur (code ${status}) pour ${operation}, après ${this.retries + 1} essai(s).${precision}`,
-        details,
+        incertain
+          ? `Xibo est en erreur (code ${status}) pour ${operation} ; ${AVERTISSEMENT_INCERTAIN}${precision}`
+          : `Xibo est en erreur (code ${status}) pour ${operation}, après ${lue.essais} essai(s).${precision}`,
+        { ...details, resultatIncertain: incertain },
       );
     }
     return new XiboUnexpectedResponseError(`Réponse inattendue de Xibo (code ${status}) pour ${operation}.${precision}`, details);

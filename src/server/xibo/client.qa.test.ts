@@ -11,7 +11,7 @@ import {
   XiboUnexpectedResponseError,
   XiboValidationError,
 } from "./errors";
-import { attendre, demarrerBanc, imageDeTest, PNG_1PX, type Banc } from "./test-utils";
+import { attendre, demarrerBanc, imageDeTest, PNG_1PX, portFerme, type Banc } from "./test-utils";
 
 let banc: Banc;
 
@@ -100,9 +100,29 @@ describe("QA envoi de fichiers (POST /library)", () => {
     expect(banc.mock.state.media.get(media.mediaId)?.fileSize).toBe(PNG_1PX.length);
   });
 
-  it("connexion coupée avant traitement puis retry : le fichier est renvoyé complet, une seule fois", async () => {
+  it("connexion coupée après envoi (décision 1) : pas de nouvel envoi, erreur « résultat incertain »", async () => {
+    // Le client ne peut pas savoir si Xibo a traité le fichier : il ne le renvoie pas.
     banc.mock.control({ type: "http", path: "/api/library", method: "POST", network: true, times: 1 });
-    const media = await banc.nouveauClient({ retries: 1 }).uploadMedia({ file: imageDeTest(), fileName: "retry.png" });
+    const erreur = await erreurDe(banc.nouveauClient({ retries: 1 }).uploadMedia({ file: imageDeTest(), fileName: "retry.png" }));
+    expect(erreur).toBeInstanceOf(XiboUnavailableError);
+    expect(erreur.resultatIncertain).toBe(true);
+    expect(erreur.message).toMatch(/peut-être été faite/);
+    expect(banc.calls("/api/library", "POST")).toBe(1);
+    expect(banc.mock.state.media.size).toBe(0);
+  });
+
+  it("Xibo injoignable (connexion refusée) : l'envoi est retenté, le fichier part complet une seule fois", async () => {
+    let tentatives = 0;
+    const port = await portFerme();
+    const fetchPortFerme: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/library") && tentatives++ === 0) {
+        return fetch(url.replace(/:\d+\//, `:${port}/`), init); // port fermé : ECONNREFUSED avant envoi
+      }
+      return fetch(input, init);
+    };
+    const media = await banc.nouveauClient({ retries: 1, fetch: fetchPortFerme }).uploadMedia({ file: imageDeTest(), fileName: "retry.png" });
+    expect(tentatives).toBe(2);
     expect(banc.mock.state.media.size).toBe(1);
     expect(banc.mock.state.media.get(media.mediaId)?.fileSize).toBe(PNG_1PX.length);
   });
@@ -222,34 +242,42 @@ describe("QA doublons : création exécutée par Xibo mais réponse perdue", () 
     };
   }
 
-  it("CONSTAT pour le Chef — POST /schedule qui dépasse le délai, retries=1 : le client réessaie et Xibo crée un DOUBLON", async () => {
+  it("décision 1 — POST /schedule qui dépasse le délai, retries=1 : pas de nouvel essai, pas de doublon, erreur incertaine", async () => {
     const entree = await contexteEvenement();
     banc.mock.control({ type: "http", path: "/api/schedule", method: "POST", afterHandler: true, delayMs: 400, times: 1 });
     const client = banc.nouveauClient({ timeoutMs: 150, retries: 1 });
-    await client.createScheduleEvent(entree);
-    // Le client annonce un succès, mais Xibo contient deux événements identiques.
-    // Si la décision est « pas de retry automatique sur un POST de création », cette attente passera à 1.
-    expect(banc.mock.state.events.size).toBe(2);
+    const erreur = await erreurDe(client.createScheduleEvent(entree));
+    expect(erreur).toBeInstanceOf(XiboTimeoutError);
+    expect(erreur.resultatIncertain).toBe(true);
+    expect(banc.calls("/api/schedule", "POST")).toBe(1);
+    expect(banc.mock.state.events.size).toBe(1);
   });
 
-  it("CONSTAT pour le Chef — POST /schedule qui dépasse le délai, retries=0 : erreur, mais l'événement EXISTE dans Xibo", async () => {
+  it("décision 1 — POST /schedule qui dépasse le délai, retries=0 : erreur marquée incertaine (l'événement existe dans Xibo)", async () => {
     const entree = await contexteEvenement();
     banc.mock.control({ type: "http", path: "/api/schedule", method: "POST", afterHandler: true, delayMs: 400, times: 1 });
     const erreur = await erreurDe(banc.nouveauClient({ timeoutMs: 150, retries: 0 }).createScheduleEvent(entree));
     expect(erreur).toBeInstanceOf(XiboTimeoutError);
-    expect(banc.mock.state.events.size).toBe(1); // événement « fantôme » : le job devra réconcilier avant de recréer
+    expect(erreur.resultatIncertain).toBe(true);
+    expect(erreur.message).toMatch(/vérifier avant de recommencer/);
+    expect(banc.mock.state.events.size).toBe(1); // le job devra réconcilier avant de recréer
   });
 
-  it("CONSTAT pour le Chef — POST /library exécuté puis 500 : retry → média en DOUBLE", async () => {
+  it("décision 1 — POST /library exécuté puis 500 : pas de nouvel envoi, pas de média en double", async () => {
     banc.mock.control({ type: "http", path: "/api/library", method: "POST", afterHandler: true, status: 500, times: 1 });
-    await banc.nouveauClient({ retries: 1 }).uploadMedia({ file: imageDeTest(), fileName: "double.png" });
-    expect(banc.mock.state.media.size).toBe(2);
+    const erreur = await erreurDe(banc.nouveauClient({ retries: 1 }).uploadMedia({ file: imageDeTest(), fileName: "double.png" }));
+    expect(erreur).toBeInstanceOf(XiboUnavailableError);
+    expect(erreur.resultatIncertain).toBe(true);
+    expect(banc.calls("/api/library", "POST")).toBe(1);
+    expect(banc.mock.state.media.size).toBe(1);
   });
 
-  it("CONSTAT pour le Chef — POST /displaygroup exécuté puis coupure : retry → 409 (nom déjà pris), alors que le groupe a bien été créé", async () => {
+  it("décision 1 — POST /displaygroup exécuté puis coupure : pas de nouvel essai, erreur incertaine (et non un faux 409)", async () => {
     banc.mock.control({ type: "http", path: "/api/displaygroup", method: "POST", afterHandler: true, network: true, times: 1 });
     const erreur = await erreurDe(banc.nouveauClient({ retries: 1 }).createDisplayGroup({ displayGroup: "Groupe unique" }));
-    expect(erreur).toBeInstanceOf(XiboValidationError);
+    expect(erreur).toBeInstanceOf(XiboUnavailableError);
+    expect(erreur.resultatIncertain).toBe(true);
+    expect(banc.calls("/api/displaygroup", "POST")).toBe(1);
     expect([...banc.mock.state.displayGroups.values()].filter((g) => g.displayGroup === "Groupe unique")).toHaveLength(1);
   });
 
@@ -273,7 +301,9 @@ describe("QA parcours complet contre le Xibo simulé, avec pannes", () => {
     banc.mock.control({ type: "expireTokens" });
     const groupe = await client.createDisplayGroup({ displayGroup: "Vitrine Dupont", folderId: dossier.id });
     await client.assignDisplaysToGroup(groupe.displayGroupId, [1]);
-    banc.mock.control({ type: "http", path: "/api/playlist", method: "POST", status: 503, times: 1 });
+    // Décision 1 : un 503 n'est rejoué que sur une lecture (GET), pas sur une création.
+    banc.mock.control({ type: "http", path: "/api/daypart", method: "GET", status: 503, times: 1 });
+    expect((await client.listDayParts()).length).toBe(2);
     const playlist = await client.createPlaylist({ name: "Vitrine Dupont", folderId: dossier.id });
     const layout = await client.createFullscreenLayout({ id: playlist.playlistId, type: "playlist" });
     await client.publishLayout(layout.layoutId);

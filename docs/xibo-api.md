@@ -74,3 +74,11 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 - [ ] Un layout créé par `POST /layout/fullscreen` est-il déjà publié ? (le mock le crée en brouillon et refuse de republier un layout publié)
 - [ ] `DELETE /schedulerecurrence/{eventId}` : supprime-t-il toute la série ou une seule occurrence ? (le mock supprime la série)
 - [ ] Forme de la réponse de `GET /display/status/{id}` (le swagger annonce une liste de textes)
+- [ ] Événement « toujours » (`dayPartId` = Always) créé **sans `fromDt`** (le swagger le marque obligatoire ; on ne l'envoie pas) : accepté par Xibo ?
+- [ ] `layoutDuration` de `POST /layout/fullscreen` est typé **booléen** dans le swagger alors que la description parle d'une durée : on envoie un nombre de secondes, vérifier qu'il est pris en compte
+- [ ] Après un 5xx ou un délai dépassé sur un POST (ex. `POST /schedule`, `POST /library`), l'objet existe-t-il quand même dans Xibo ? (le client ne rejoue pas et signale « résultat incertain » ; savoir si c'est fréquent)
+- [ ] Dates au changement d'heure : comment Xibo comprend « 2026-03-29 02:30:00 » (heure qui n'existe pas à Paris) et « 2026-10-25 02:30:00 » (heure qui existe deux fois) ; le client ne produit jamais la première à partir d'une vraie date, mais la seconde est ambiguë
+- [ ] Réponse de Xibo à une date impossible (ex. « 2026-02-30 10:00:00 ») : le client la refuse avant l'envoi, vérifier que Xibo la refuserait aussi
+- [ ] Durée de vie réelle du token (`expires_in`) renvoyée par Xibo pour une application « client credentials »
+- [ ] Xibo renvoie-t-il parfois une réponse 200 **vide** ou une page **HTML** (page de connexion, maintenance, proxy) à la place du JSON ? (le client lève alors une erreur « réponse inattendue »)
+- [ ] `PUT /display/requestscreenshot/{displayId}` renvoie bien l'écran (objet avec `displayId`) et non une réponse vide (le client exige l'objet)

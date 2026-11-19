@@ -10,6 +10,12 @@ export interface XiboErrorDetails {
   xiboMessage?: string;
   /** Champ mis en cause par Xibo (erreurs de validation). */
   property?: string;
+  /**
+   * true quand on ne sait pas si Xibo a exécuté l'opération (POST/DELETE sans
+   * réponse exploitable : délai dépassé, coupure après envoi, 5xx). Vérifier
+   * l'état dans Xibo avant de recommencer.
+   */
+  resultatIncertain?: boolean;
 }
 
 export class XiboError extends Error {
@@ -17,6 +23,7 @@ export class XiboError extends Error {
   readonly status?: number;
   readonly xiboMessage?: string;
   readonly property?: string;
+  readonly resultatIncertain: boolean;
 
   constructor(message: string, details: XiboErrorDetails = {}) {
     super(message);
@@ -25,11 +32,15 @@ export class XiboError extends Error {
     this.status = details.status;
     this.xiboMessage = details.xiboMessage;
     this.property = details.property;
+    this.resultatIncertain = details.resultatIncertain ?? false;
   }
 }
 
 /** Configuration absente ou invalide (variables d'environnement). */
 export class XiboConfigError extends XiboError {}
+
+/** Xibo répond par une redirection (3xx) : l'adresse XIBO_URL est à corriger. */
+export class XiboRedirectError extends XiboConfigError {}
 
 /** Identifiants refusés, token refusé même après renouvellement, ou droits insuffisants. */
 export class XiboAuthError extends XiboError {}
