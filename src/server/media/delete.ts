@@ -1,0 +1,97 @@
+// Suppression d'un média (appelée par l'interface, T07b). Refusée tant que le
+// média est utilisé (écran, campagne, diffusion express), avec la liste
+// lisible des endroits. Sinon, un job `delete_media` le supprime dans Xibo,
+// puis supprime la ligne et les fichiers (média et vignette).
+import "server-only";
+import {
+  ValidationError,
+  type AccessContext,
+  type Job,
+  type MediaUsage,
+} from "@/server/auth";
+import { defaultMediaDeps, type MediaServiceDeps } from "./import";
+
+export const UPLOAD_IN_PROGRESS =
+  "Ce média est en cours d'envoi vers vos écrans : réessayez quand l'envoi sera terminé.";
+
+/** Média encore utilisé : `places` donne les endroits, lisibles par le client. */
+export class MediaInUseError extends ValidationError {
+  override name = "MediaInUseError";
+  constructor(readonly places: string[]) {
+    super(`Ce média est encore utilisé : ${places.join(", ")}. Retirez-le d'abord de ces endroits.`);
+  }
+}
+
+const parisDateTime = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "Europe/Paris",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** Libellé d'un endroit d'utilisation (heures en heure de Paris). */
+export function describeUsage(usage: MediaUsage): string {
+  switch (usage.kind) {
+    case "screen":
+      return `l'écran « ${usage.name} »`;
+    case "campaign":
+      return `la campagne « ${usage.name} »`;
+    case "express": {
+      const finished = ["ended", "cancelled", "failed"].includes(usage.status) ? " (terminée)" : "";
+      return `la diffusion express du ${parisDateTime.format(usage.startsAt)}${finished}`;
+    }
+  }
+}
+
+/** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */
+function isUniqueViolation(error: unknown, depth = 0): boolean {
+  if (!error || typeof error !== "object" || depth > 5) return false;
+  if ("code" in error && error.code === "23505") return true;
+  return "cause" in error && isUniqueViolation(error.cause, depth + 1);
+}
+
+const MEDIA_JOB_TYPES = ["upload_media", "delete_media"] as const;
+
+async function activeMediaJob(ctx: AccessContext, deps: MediaServiceDeps, mediaId: string) {
+  const active = await deps.data.jobs.list(ctx, { activeOnly: true });
+  return active.find(
+    (job) => (MEDIA_JOB_TYPES as readonly string[]).includes(job.type) && job.payload.mediaId === mediaId,
+  );
+}
+
+function reuseOrRefuse(job: Job): Job {
+  if (job.type === "delete_media") return job;
+  throw new ValidationError(UPLOAD_IN_PROGRESS);
+}
+
+/**
+ * Demande la suppression d'un média. Renvoie le job (une demande déjà en
+ * cours est réutilisée). Un média d'un autre client : « introuvable ».
+ */
+export async function deleteMedia(
+  ctx: AccessContext,
+  mediaId: string,
+  deps: MediaServiceDeps = defaultMediaDeps(),
+): Promise<Job> {
+  const media = await deps.data.media.get(ctx, mediaId);
+  const usage = await deps.data.media.usage(ctx, media.id);
+  if (usage.length > 0) throw new MediaInUseError(usage.map(describeUsage));
+
+  const existing = await activeMediaJob(ctx, deps, media.id);
+  if (existing) return reuseOrRefuse(existing);
+  try {
+    return await deps.data.jobs.create(ctx, {
+      type: "delete_media",
+      clientId: media.clientId,
+      payload: { mediaId: media.id },
+    });
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    // Une autre tâche sur ce média vient d'être créée en même temps.
+    const concurrent = await activeMediaJob(ctx, deps, media.id);
+    if (concurrent) return reuseOrRefuse(concurrent);
+    throw error;
+  }
+}

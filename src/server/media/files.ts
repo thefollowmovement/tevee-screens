@@ -1,0 +1,54 @@
+// Lecture des fichiers d'un média pour l'interface (T07b : route qui sert la
+// vignette ou le média). Le média est relu VIA LA GARDE (un autre client
+// obtient « introuvable »), et le chemin est vérifié (format généré par le
+// serveur, à l'intérieur de STORAGE_DIR) avant toute ouverture.
+import "server-only";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import { Readable } from "node:stream";
+import { NotFoundError, type AccessContext } from "@/server/auth";
+import { isMediaFilePath, isThumbnailPath, resolveInStorage } from "@/server/storage";
+import { formatForMime } from "./formats";
+import { defaultMediaDeps, type MediaServiceDeps } from "./import";
+import { mediaFilePath } from "./paths";
+
+export interface MediaFileStream {
+  stream: ReadableStream<Uint8Array>;
+  contentType: string;
+  sizeBytes: number;
+}
+
+/**
+ * Flux de la vignette (`thumbnail`, JPEG) ou du fichier (`original`) d'un
+ * média. `NotFoundError` si le média n'est pas visible, si la vignette n'existe
+ * pas encore ou si le fichier manque.
+ */
+export async function openMediaFile(
+  ctx: AccessContext,
+  mediaId: string,
+  kind: "thumbnail" | "original",
+  deps: Pick<MediaServiceDeps, "data" | "storageDir"> = defaultMediaDeps(),
+): Promise<MediaFileStream> {
+  const media = await deps.data.media.get(ctx, mediaId);
+  let relative: string | null;
+  let contentType: string;
+  if (kind === "thumbnail") {
+    relative = isThumbnailPath(media.thumbnailPath) ? media.thumbnailPath : null;
+    contentType = "image/jpeg";
+  } else {
+    relative = mediaFilePath(media);
+    if (relative !== null && !isMediaFilePath(relative)) relative = null;
+    contentType = formatForMime(media.mimeType)?.mimeType ?? "application/octet-stream";
+  }
+  if (!relative) throw new NotFoundError("fichier");
+  let full: string;
+  try {
+    full = resolveInStorage(deps.storageDir, relative);
+  } catch {
+    throw new NotFoundError("fichier");
+  }
+  const info = await stat(full).catch(() => null);
+  if (!info?.isFile()) throw new NotFoundError("fichier");
+  const stream = Readable.toWeb(createReadStream(full)) as ReadableStream<Uint8Array>;
+  return { stream, contentType, sizeBytes: info.size };
+}

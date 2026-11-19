@@ -29,6 +29,13 @@
       "when": 1795117097951,
       "tag": "0003_worker_etats_captures",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795119134467,
+      "tag": "0004_mediatheque",
+      "breakpoints": true
     }
   ]
 }

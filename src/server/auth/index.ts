@@ -38,7 +38,7 @@ export type {
   ExpressBroadcastUpdate,
 } from "./repositories/express-broadcasts";
 export type { Job, JobCreate, JobUpdate } from "./repositories/jobs";
-export type { Media, MediaCreate, MediaUpdate } from "./repositories/media";
+export type { Media, MediaCreate, MediaUpdate, MediaUsage } from "./repositories/media";
 export type {
   ScreenItem,
   ScreenItemCreate,
