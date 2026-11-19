@@ -1,0 +1,171 @@
+// État affiché d'un écran (« en ligne · à jour », « téléchargement »,
+// « hors ligne », « introuvable dans Xibo »). Fonctions pures, partagées par le
+// worker (synchro des états) et la page « Mes écrans » (T05b).
+//
+// Les durées sont calculées en instants (millisecondes depuis 1970), jamais en
+// heure de l'horloge murale : un changement d'heure (fin mars, fin octobre)
+// ne fausse donc pas le seuil « hors ligne après 10 minutes ».
+
+/** Seuil par défaut : un écran sans contact depuis plus de 10 minutes est hors ligne. */
+export const DEFAULT_OFFLINE_AFTER_MINUTES = 10;
+
+export type ScreenMediaStatus = "up_to_date" | "downloading" | "out_of_date";
+
+export type ScreenDisplayState = "online" | "downloading" | "offline" | "missing";
+
+/** Libellés en français affichés à l'utilisateur. */
+export const SCREEN_STATE_LABELS: Record<ScreenDisplayState, string> = {
+  online: "En ligne · à jour",
+  downloading: "Téléchargement",
+  offline: "Hors ligne",
+  missing: "Introuvable dans Xibo",
+};
+
+/** Lit `SCREEN_OFFLINE_AFTER_MIN` (minutes, entier > 0) ; valeur par défaut si absent. */
+export function readOfflineAfterMinutes(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const raw = env.SCREEN_OFFLINE_AFTER_MIN?.trim();
+  if (!raw) return DEFAULT_OFFLINE_AFTER_MINUTES;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(
+      `SCREEN_OFFLINE_AFTER_MIN doit être un nombre entier de minutes supérieur à 0 (reçu « ${raw} »).`,
+    );
+  }
+  return value;
+}
+
+/** Correspondance de `mediaInventoryStatus` (Xibo) : 1 = à jour, 2 = téléchargement, 3 = pas à jour. */
+export function mediaStatusFromXibo(value: unknown): ScreenMediaStatus | null {
+  switch (Number(value)) {
+    case 1:
+      return "up_to_date";
+    case 2:
+      return "downloading";
+    case 3:
+      return "out_of_date";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Un écran est en ligne s'il est connecté (`loggedIn = 1` dans Xibo) ET que
+ * son dernier contact date de `offlineAfterMinutes` minutes au plus. Un dernier
+ * contact inconnu ou dans le futur lointain (horloge du CMS déréglée) n'est pas
+ * considéré comme une preuve de présence au-delà du seuil.
+ */
+export function isScreenOnline(
+  input: { loggedIn: boolean; lastSeenAt: Date | null },
+  now: Date,
+  offlineAfterMinutes = DEFAULT_OFFLINE_AFTER_MINUTES,
+): boolean {
+  if (!input.loggedIn || !input.lastSeenAt) return false;
+  const elapsedMs = now.getTime() - input.lastSeenAt.getTime();
+  return elapsedMs <= offlineAfterMinutes * 60_000;
+}
+
+/**
+ * État à afficher pour un écran enregistré en base. Le seuil est revérifié à
+ * l'affichage : si le worker s'arrête, les écrans passent quand même « hors
+ * ligne » au bout de `offlineAfterMinutes`.
+ */
+export function computeScreenState(
+  screen: {
+    online: boolean;
+    mediaStatus: ScreenMediaStatus | null;
+    lastSeenAt: Date | null;
+    xiboMissingAt?: Date | null;
+  },
+  now: Date,
+  offlineAfterMinutes = DEFAULT_OFFLINE_AFTER_MINUTES,
+): ScreenDisplayState {
+  if (screen.xiboMissingAt) return "missing";
+  if (!isScreenOnline({ loggedIn: screen.online, lastSeenAt: screen.lastSeenAt }, now, offlineAfterMinutes)) {
+    return "offline";
+  }
+  // On n'affiche « à jour » que si Xibo l'a confirmé (statut 1).
+  return screen.mediaStatus === "up_to_date" ? "online" : "downloading";
+}
+
+/**
+ * Convertit le `lastAccessed` renvoyé par Xibo en instant. Le swagger le décrit
+ * comme un entier (horodatage Unix en secondes) ; on accepte aussi un texte
+ * « AAAA-MM-JJ HH:MM:SS » en heure du CMS (à vérifier sur le vrai Xibo).
+ * Renvoie null si la valeur est absente ou illisible.
+ */
+export function parseXiboLastAccessed(
+  value: unknown,
+  timeZone = "Europe/Paris",
+): Date | null {
+  if (value === null || value === undefined || value === "" || value === 0) return null;
+  if (typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value))) {
+    const seconds = Number(value);
+    return Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000) : null;
+  }
+  if (typeof value === "string") {
+    const match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(value.trim());
+    if (!match) return null;
+    const [, y, mo, d, h, mi, s] = match.map(Number) as [number, ...number[]];
+    return wallTimeToInstant({ year: y!, month: mo!, day: d!, hour: h!, minute: mi!, second: s! }, timeZone);
+  }
+  return null;
+}
+
+interface WallTime {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+}
+
+/** Décalage (ms) du fuseau par rapport à UTC à un instant donné. */
+function offsetMs(instant: number, timeZone: string): number {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(new Date(instant))
+      .map((p) => [p.type, Number(p.value)]),
+  ) as Record<string, number>;
+  const asUtc = Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!);
+  return asUtc - instant;
+}
+
+/**
+ * Heure murale d'un fuseau → instant. Heure qui existe deux fois (fin
+ * octobre) : la première occurrence. Heure qui n'existe pas (fin mars) :
+ * l'instant juste après le saut. Date impossible : null.
+ */
+function wallTimeToInstant(w: WallTime, timeZone: string): Date | null {
+  const naive = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second);
+  const check = new Date(naive);
+  if (
+    check.getUTCFullYear() !== w.year ||
+    check.getUTCMonth() !== w.month - 1 ||
+    check.getUTCDate() !== w.day ||
+    check.getUTCHours() !== w.hour
+  ) {
+    return null;
+  }
+  const candidates = new Set<number>();
+  for (const probe of [naive - 3 * 3_600_000, naive + 3 * 3_600_000]) {
+    candidates.add(naive - offsetMs(probe, timeZone));
+  }
+  const exact = [...candidates]
+    .filter((c) => c + offsetMs(c, timeZone) === naive)
+    .sort((a, b) => a - b);
+  if (exact.length > 0) return new Date(exact[0]!);
+  // Heure sautée au printemps : on prend le décalage d'avant le saut.
+  return new Date(naive - offsetMs(naive - 3 * 3_600_000, timeZone));
+}

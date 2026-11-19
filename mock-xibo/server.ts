@@ -266,8 +266,9 @@ function sans<T extends object, K extends keyof T>(objet: T, ...cles: K[]): Omit
   return copie;
 }
 
+/** Comme le vrai Xibo : le drapeau « autorisé » s'appelle `licensed` dans la réponse (filtre `authorised`). */
 function displayJson(d: MockDisplay) {
-  return { ...d };
+  return { ...sans(d, "authorised"), licensed: d.authorised };
 }
 
 function groupJson(g: MockDisplayGroup) {

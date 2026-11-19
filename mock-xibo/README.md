@@ -26,3 +26,5 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
 - `GET /schedule/data/events` ne déroule pas les récurrences (une entrée par événement).
 - `DELETE /schedulerecurrence/{eventId}` supprime toute la série.
 - Les vidéos ont une durée fixe de 30 s ; leur vignette est une image fixe.
+- `GET /display` renvoie le drapeau « autorisé » sous le nom `licensed` (comme le swagger) ; le filtre de la requête s'appelle `authorised`. Un écran connecté (`loggedIn = 1`) voit son `lastAccessed` remis à « maintenant » à chaque lecture.
+- Une capture demandée remet `screenShotRequested` à 0 quand l'image est prête (après `collectDelayMs`), seulement si l'écran est toujours connecté.

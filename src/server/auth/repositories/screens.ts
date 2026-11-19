@@ -38,6 +38,9 @@ const XIBO_AND_STATE_FIELDS = [
   "mediaStatus",
   "lastSeenAt",
   "lastScreenshotAt",
+  "lastScreenshotPath",
+  "xiboMissingReads",
+  "xiboMissingAt",
 ] as const;
 
 /** Écran visible dans le périmètre du contexte, sinon NotFoundError. */
