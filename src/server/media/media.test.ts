@@ -12,6 +12,7 @@ import { openMediaFile } from "./files";
 import {
   EMPTY_FILE,
   FORMAT_NOT_SUPPORTED,
+  MOV_NEEDS_CONVERSION,
   MAX_IMAGE_BYTES,
   MAX_VIDEO_BYTES,
   MB,
@@ -150,10 +151,11 @@ describe("import : fichiers refusés avec un message clair", () => {
     await expectRejected(importMedia(b.ctx.a, { fileName: "photo.jpg", buffer: MAGIC.pdf(), declaredType: "image/jpeg" }, deps), FORMAT_NOT_SUPPORTED);
   });
 
-  it("GIF, MOV (QuickTime), HEIC, texte refusés", async () => {
-    for (const buffer of [MAGIC.gif(), MAGIC.mov(), MAGIC.heic(), new TextEncoder().encode("<html><script>alert(1)</script>")]) {
+  it("GIF, HEIC, texte refusés ; MOV (QuickTime) refusé quand le serveur n'a pas ffmpeg", async () => {
+    for (const buffer of [MAGIC.gif(), MAGIC.heic(), new TextEncoder().encode("<html><script>alert(1)</script>")]) {
       await expectRejected(importMedia(b.ctx.a, { fileName: "x.mp4", buffer }, deps), FORMAT_NOT_SUPPORTED);
     }
+    await expectRejected(importMedia(b.ctx.a, { fileName: "x.mov", buffer: MAGIC.mov() }, deps), MOV_NEEDS_CONVERSION);
   });
 
   it("fichier vide, flux vide, fichier trop court", async () => {

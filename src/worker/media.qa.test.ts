@@ -15,7 +15,8 @@ import { deleteMedia } from "@/server/media/delete";
 import { HAS_FFMPEG, MAGIC, makeSamples, type Samples } from "@/server/media/test-samples";
 import { detectMediaTools, NO_MEDIA_TOOLS, type MediaTools } from "@/server/media/tools";
 import { clientFolderName, createXiboClient } from "@/server/xibo";
-import { createDeleteMediaHandler, createUploadMediaHandler, VIDEO_UNREADABLE } from "./jobs/media";
+import { SERVER_PROCESSING_ERROR } from "@/server/media/formats";
+import { createDeleteMediaHandler, createUploadMediaHandler } from "./jobs/media";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
@@ -247,7 +248,8 @@ describe.runIf(HAS_FFMPEG)("QA T07a — ffmpeg absent, en panne, trop lent", () 
     await runAll();
     const failed = await jobRow(job.id);
     expect(failed.status).toBe("failed");
-    expect(failed.error).toBe(VIDEO_UNREADABLE);
+    // Tour 2 (décision du Chef) : un ffmpeg qui plante est une panne du serveur, pas un fichier abîmé.
+    expect(failed.error).toBe(SERVER_PROCESSING_ERROR);
     expect(failed.steps.find((s) => s.key === "thumbnail")?.status).toBe("skipped");
     expect(xiboMedia()).toHaveLength(0);
     expect(await exists(storageFile(media.id, "mp4"))).toBe(true);

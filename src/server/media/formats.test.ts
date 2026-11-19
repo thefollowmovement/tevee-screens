@@ -78,6 +78,8 @@ describe("outils ffmpeg / ffprobe", () => {
       durationMs: 12345,
       videoCodec: "h264",
       audioCodec: "aac",
+      pixelFormat: null,
+      rotation: 0,
     });
     expect(() => parseProbe("pas du json")).toThrow(MediaToolError);
     expect(parseProbe("{}")).toMatchObject({ hasVideo: false, width: null, durationMs: null });

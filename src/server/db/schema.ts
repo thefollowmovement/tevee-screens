@@ -205,6 +205,12 @@ export const media = pgTable(
     /** Dimensions en pixels (ffprobe) ; nulles si inconnues. */
     width: integer("width"),
     height: integer("height"),
+    /**
+     * Suppression demandée et en cours (non nul) : la garde refuse alors de
+     * l'ajouter à un écran, une campagne ou une diffusion. Écrit par la garde
+     * (demande de suppression) et par le worker (levé si Xibo échoue).
+     */
+    deletingAt: timestamp("deleting_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

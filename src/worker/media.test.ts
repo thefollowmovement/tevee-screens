@@ -4,8 +4,8 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createDataAccess, type DataAccess } from "@/server/auth";
-import { jobs, media as mediaTable } from "@/server/db/schema";
+import { createDataAccess, MEDIA_BEING_DELETED, NotFoundError, type DataAccess } from "@/server/auth";
+import { campaigns, jobs, media as mediaTable, screenItems } from "@/server/db/schema";
 import { importMedia, type MediaServiceDeps } from "@/server/media";
 import { deleteMedia } from "@/server/media/delete";
 import { HAS_FFMPEG, MAGIC, makeSamples, type Samples } from "@/server/media/test-samples";
@@ -215,7 +215,7 @@ describe("envoi d'un média vers Xibo", () => {
       ["upload", "succeeded"],
     ]);
     const file = path.join(b.deps.config.storageDir, `media/${media.id}.mp4`);
-    const probe = await probeMedia(realTools.ffprobe!, file);
+    const probe = await probeMedia(realTools.ffprobe!, file, "video");
     expect(probe.videoCodec).toBe("h264");
     expect(probe.width).toBeLessThanOrEqual(1920);
     expect(probe.height).toBeLessThanOrEqual(1080);
@@ -308,16 +308,45 @@ describe("suppression d'un média", () => {
     expect(await mediaRow(media.id)).toBeUndefined();
   });
 
-  it("média devenu utilisé avant l'exécution : la tâche échoue avec la liste, rien n'est supprimé", async () => {
+  it("média en cours de suppression : la garde refuse de l'utiliser (écran, campagne, diffusion)", async () => {
+    const media = await uploaded();
+    await deleteMedia(b.ctx.a, media.id, serviceDeps());
+    expect((await mediaRow(media.id))!.deletingAt).not.toBeNull();
+    await expect(data.screenItems.add(b.ctx.a, b.ids.screen1, { mediaId: media.id, position: 0 })).rejects.toThrow(
+      MEDIA_BEING_DELETED,
+    );
+    const [campaign] = await b.handle.db
+      .insert(campaigns)
+      .values({ clientId: b.ids.A, name: "Soldes", frequency: "once", allDay: true, startDate: "2026-10-25", mode: "replace" })
+      .returning();
+    await expect(data.campaigns.setMedia(b.ctx.a, campaign!.id, [media.id])).rejects.toThrow(MEDIA_BEING_DELETED);
+    await expect(
+      data.expressBroadcasts.create(b.ctx.a, {
+        mediaId: media.id,
+        startsAt: new Date("2026-10-25T00:30:00Z"),
+        endsAt: new Date("2026-10-25T02:30:00Z"),
+        screenIds: [b.ids.screen1],
+      }),
+    ).rejects.toThrow(MEDIA_BEING_DELETED);
+    // Un autre client ne peut ni marquer ni démarquer ce média.
+    await expect(data.media.markDeleting(b.ctx.b, media.id)).rejects.toThrow(NotFoundError);
+    await expect(data.media.unmarkDeleting(b.ctx.b, media.id)).rejects.toThrow(NotFoundError);
+    expect((await mediaRow(media.id))!.deletingAt).not.toBeNull();
+  });
+
+  it("utilisation glissée en base malgré la garde : la tâche échoue avec la liste, rien n'est supprimé, l'état est levé", async () => {
     const media = await uploaded();
     const job = await deleteMedia(b.ctx.a, media.id, serviceDeps());
-    await data.screenItems.add(b.ctx.a, b.ids.screen1, { mediaId: media.id, position: 0 });
+    // Contournement de la garde (défense en profondeur : le worker revérifie sous verrou).
+    await b.handle.db.insert(screenItems).values({ screenId: b.ids.screen1, mediaId: media.id, position: 0 });
     await run();
     const failed = await jobRow(job.id);
     expect(failed.status).toBe("failed");
     expect(failed.error).toBe("Ce média est encore utilisé : l'écran « Vitrine ». Retirez-le d'abord de ces endroits.");
     expect(xiboMedia()).toHaveLength(1);
-    expect((await mediaRow(media.id))!.xiboMediaId).toBe(media.xiboMediaId);
+    const row = (await mediaRow(media.id))!;
+    expect(row.xiboMediaId).toBe(media.xiboMediaId);
+    expect(row.deletingAt).toBeNull();
   });
 
   it("Xibo en panne pendant la suppression : nouvel essai, puis réussite (média déjà absent ignoré)", async () => {

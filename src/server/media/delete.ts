@@ -1,7 +1,9 @@
 // Suppression d'un média (appelée par l'interface, T07b). Refusée tant que le
 // média est utilisé (écran, campagne, diffusion express), avec la liste
-// lisible des endroits. Sinon, un job `delete_media` le supprime dans Xibo,
-// puis supprime la ligne et les fichiers (média et vignette).
+// lisible des endroits. Sinon le média passe « en cours de suppression »
+// (`deleting_at` : la garde refuse alors toute nouvelle utilisation) et un job
+// `delete_media` le supprime dans Xibo, puis supprime la ligne et les fichiers
+// (média et vignette). Si Xibo échoue, le worker lève cet état.
 import "server-only";
 import {
   ValidationError,
@@ -9,7 +11,7 @@ import {
   type Job,
   type MediaUsage,
 } from "@/server/auth";
-import { defaultMediaDeps, type MediaServiceDeps } from "./import";
+import { assertMediaId, defaultMediaDeps, type MediaServiceDeps } from "./import";
 
 export const UPLOAD_IN_PROGRESS =
   "Ce média est en cours d'envoi vers vos écrans : réessayez quand l'envoi sera terminé.";
@@ -75,12 +77,14 @@ export async function deleteMedia(
   mediaId: string,
   deps: MediaServiceDeps = defaultMediaDeps(),
 ): Promise<Job> {
+  assertMediaId(mediaId);
   const media = await deps.data.media.get(ctx, mediaId);
-  const usage = await deps.data.media.usage(ctx, media.id);
-  if (usage.length > 0) throw new MediaInUseError(usage.map(describeUsage));
-
   const existing = await activeMediaJob(ctx, deps, media.id);
   if (existing) return reuseOrRefuse(existing);
+
+  // Contrôle d'usage et passage « en cours de suppression » sous verrou.
+  const usage = await deps.data.media.markDeleting(ctx, media.id);
+  if (usage.length > 0) throw new MediaInUseError(usage.map(describeUsage));
   try {
     return await deps.data.jobs.create(ctx, {
       type: "delete_media",
@@ -88,9 +92,11 @@ export async function deleteMedia(
       payload: { mediaId: media.id },
     });
   } catch (error) {
-    if (!isUniqueViolation(error)) throw error;
     // Une autre tâche sur ce média vient d'être créée en même temps.
-    const concurrent = await activeMediaJob(ctx, deps, media.id);
+    const concurrent = isUniqueViolation(error) ? await activeMediaJob(ctx, deps, media.id) : undefined;
+    if (concurrent?.type === "delete_media") return concurrent;
+    // Pas de tâche de suppression : le média ne doit pas rester bloqué.
+    await deps.data.media.unmarkDeleting(ctx, media.id).catch(() => undefined);
     if (concurrent) return reuseOrRefuse(concurrent);
     throw error;
   }

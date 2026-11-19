@@ -25,6 +25,15 @@ export const FORMAT_NOT_SUPPORTED =
 export const EMPTY_FILE = "Le fichier est vide.";
 export const TOO_LARGE_IMAGE = "Image trop lourde : 20 Mo au maximum.";
 export const TOO_LARGE_VIDEO = "Vidéo trop lourde : 300 Mo au maximum.";
+export const ANIMATED_IMAGE = "Les images animées ne sont pas prises en charge.";
+/** Dimensions maximales d'une vidéo à l'import (paysage ; l'équivalent portrait est accepté). */
+export const MAX_VIDEO_LONG_SIDE = 4096;
+export const MAX_VIDEO_SHORT_SIDE = 2304;
+export const VIDEO_TOO_LARGE_DIMENSIONS = "Vidéo trop grande : 4096 × 2304 pixels au maximum.";
+export const MOV_NEEDS_CONVERSION =
+  "Les vidéos MOV (iPhone) ne peuvent pas être converties sur le serveur pour le moment : exportez-la en MP4, puis réessayez.";
+/** Programme de traitement (ffmpeg/ffprobe) en panne ou trop lent : ce n'est pas la faute du fichier. */
+export const SERVER_PROCESSING_ERROR = "Erreur de traitement sur le serveur ; réessayez plus tard.";
 
 const FORMATS: Record<MediaFormat["mimeType"], MediaFormat> = {
   "image/jpeg": { kind: "image", mimeType: "image/jpeg", extension: "jpg" },
@@ -80,6 +89,27 @@ export function detectMediaFormat(head: Uint8Array): MediaFormat | null {
     if (boxSize >= 16 && boxSize <= 4096 && MP4_BRANDS.has(ascii(head, 8, 12))) return FORMATS["video/mp4"];
   }
   return null;
+}
+
+/**
+ * Vidéo QuickTime (`.mov` des iPhone : boîte « ftyp » de marque `qt  `).
+ * Acceptée seulement si le serveur peut la convertir en MP4 (ffmpeg).
+ */
+export function isQuickTimeMovie(head: Uint8Array): boolean {
+  if (head.length < 12 || ascii(head, 4, 8) !== "ftyp") return false;
+  const boxSize = ((head[0]! << 24) | (head[1]! << 16) | (head[2]! << 8) | head[3]!) >>> 0;
+  return boxSize >= 16 && boxSize <= 4096 && ascii(head, 8, 12) === "qt  ";
+}
+
+/** WebP animé : en-tête étendu « VP8X » avec le drapeau d'animation (il faut 21 octets). */
+export function isAnimatedWebp(head: Uint8Array): boolean {
+  return (
+    head.length >= 21 &&
+    ascii(head, 0, 4) === "RIFF" &&
+    ascii(head, 8, 12) === "WEBP" &&
+    ascii(head, 12, 16) === "VP8X" &&
+    (head[20]! & 0x02) !== 0
+  );
 }
 
 export function maxBytesFor(kind: MediaKind): number {

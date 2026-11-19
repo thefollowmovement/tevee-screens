@@ -9,7 +9,7 @@ import { Readable } from "node:stream";
 import { NotFoundError, type AccessContext } from "@/server/auth";
 import { isMediaFilePath, isThumbnailPath, resolveInStorage } from "@/server/storage";
 import { formatForMime } from "./formats";
-import { defaultMediaDeps, type MediaServiceDeps } from "./import";
+import { assertMediaId, defaultMediaDeps, type MediaServiceDeps } from "./import";
 import { mediaFilePath } from "./paths";
 
 export interface MediaFileStream {
@@ -29,6 +29,7 @@ export async function openMediaFile(
   kind: "thumbnail" | "original",
   deps: Pick<MediaServiceDeps, "data" | "storageDir"> = defaultMediaDeps(),
 ): Promise<MediaFileStream> {
+  assertMediaId(mediaId);
   const media = await deps.data.media.get(ctx, mediaId);
   let relative: string | null;
   let contentType: string;

@@ -182,7 +182,8 @@ describe("QA T07a — fichiers piégés", () => {
       hits = 0;
       const file = path.join(scratch, "playlist.part");
       await writeFile(file, playlist());
-      await probeMedia(realTools.ffprobe!, file).catch(() => undefined);
+      await probeMedia(realTools.ffprobe!, file, "video").catch(() => undefined);
+      await probeMedia(realTools.ffprobe!, file, "image").catch(() => undefined);
       await makeThumbnail(realTools.ffmpeg!, { file, kind: "video" }, path.join(scratch, "t.jpg")).catch(() => undefined);
       await makeThumbnail(realTools.ffmpeg!, { file, kind: "image" }, path.join(scratch, "t2.jpg")).catch(() => undefined);
       await new Promise((resolve) => setTimeout(resolve, 200));

@@ -39,6 +39,8 @@ export type {
 } from "./repositories/express-broadcasts";
 export type { Job, JobCreate, JobUpdate } from "./repositories/jobs";
 export type { Media, MediaCreate, MediaUpdate, MediaUsage } from "./repositories/media";
+/** Lecture gardée utilisable dans une transaction (le worker l'appelle sous verrou). */
+export { findMediaUsage, MEDIA_BEING_DELETED } from "./repositories/media";
 export type {
   ScreenItem,
   ScreenItemCreate,

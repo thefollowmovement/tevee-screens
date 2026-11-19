@@ -1,7 +1,9 @@
 // Jobs de la médiathèque :
 // - `upload_media` : vignette, métadonnées (ffprobe), recompression des
-//   vidéos (ffmpeg), puis envoi dans le dossier Xibo du client ;
-// - `delete_media` : suppression dans Xibo, puis en base, puis des fichiers.
+//   vidéos (ffmpeg) si elles ne sont pas déjà au bon format (sinon contrôle
+//   du décodage), puis envoi dans le dossier Xibo du client ;
+// - `delete_media` : suppression dans Xibo, puis en base, puis des fichiers,
+//   sous l'état « en cours de suppression » (`media.deleting_at`).
 //
 // Idempotence : le média porte dans Xibo un nom stable (`tevee-media-<id>`).
 // Avant tout envoi, on cherche ce nom dans Xibo : une réponse perdue
@@ -12,16 +14,28 @@ import { openAsBlob } from "node:fs";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
-import { NotFoundError, type Media } from "@/server/auth";
+import { findMediaUsage, NotFoundError, type Media } from "@/server/auth";
 import { media as mediaTable, type JobStep } from "@/server/db/schema";
 import { describeUsage } from "@/server/media/delete";
-import { formatForMime } from "@/server/media/formats";
+import {
+  formatForMime,
+  isQuickTimeMovie,
+  MOV_NEEDS_CONVERSION,
+  SERVER_PROCESSING_ERROR,
+  SNIFF_BYTES,
+} from "@/server/media/formats";
 import { mediaFilePath, newIncomingPath, newThumbnailPath, xiboMediaName } from "@/server/media/paths";
 import {
+  checkDecodes,
+  durationsMatch,
   getMediaTools,
+  inputTypeOf,
+  isAlreadyOptimized,
+  isFastStart,
   makeThumbnail,
   MediaToolError,
   probeMedia,
+  readHead,
   recompressVideo,
   type MediaProbe,
   type MediaTools,
@@ -34,12 +48,12 @@ import {
   type XiboClient,
 } from "@/server/xibo";
 import { errorMessage } from "../deps";
-import { JobRefusedError, type JobHandler, type JobRun } from "./runner";
+import { JobRefusedError, JobRetryableError, type JobHandler, type JobRun } from "./runner";
 
 export interface MediaHandlerOptions {
   /** Outils ffmpeg/ffprobe (injectés dans les tests pour simuler leur absence). */
   tools?: () => Promise<MediaTools>;
-  /** Délai maximal de la recompression (défaut : bail du job moins 2 min, 1 min au moins). */
+  /** Délai maximal de la recompression et du contrôle de décodage (défaut : bail du job moins 2 min, 1 min au moins). */
   recompressTimeoutMs?: number;
 }
 
@@ -80,6 +94,34 @@ function mediaRow(media: Media) {
   return and(eq(mediaTable.id, media.id), eq(mediaTable.clientId, media.clientId));
 }
 
+/** Échec d'un outil pendant le traitement d'une vidéo → erreur définitive au message lisible. */
+function toolFailure(error: unknown, timeoutMs: number): JobRefusedError {
+  if (!(error instanceof MediaToolError)) throw error;
+  if (error.timedOut) {
+    return new JobRefusedError(
+      `La vidéo est trop longue à préparer (plus de ${Math.max(1, Math.round(timeoutMs / 60_000))} min) : raccourcissez-la ou réduisez sa qualité, puis importez-la de nouveau.`,
+    );
+  }
+  return new JobRefusedError(error.crashed ? SERVER_PROCESSING_ERROR : VIDEO_UNREADABLE);
+}
+
+/**
+ * Supprime de Xibo les copies portant le nom de ce média, sauf `keep`.
+ * Renvoie les identifiants qui n'ont pas pu être supprimés.
+ */
+async function removeOtherCopies(xibo: XiboClient, mediaId: string, keep: number): Promise<number[]> {
+  const failed: number[] = [];
+  for (const copy of await findInXibo(xibo, mediaId)) {
+    if (copy.mediaId === keep) continue;
+    try {
+      await xibo.deleteMedia(copy.mediaId, { forceDelete: false });
+    } catch (error) {
+      if (!(error instanceof XiboNotFoundError)) failed.push(copy.mediaId);
+    }
+  }
+  return failed;
+}
+
 export function createUploadMediaHandler(options: MediaHandlerOptions = {}): JobHandler {
   const getTools = options.tools ?? getMediaTools;
 
@@ -111,7 +153,16 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         );
 
       if (media.xiboMediaId !== null) {
-        // Déjà envoyé (tâche relancée) : rien à refaire.
+        // Déjà envoyé (tâche relancée) : rien à refaire, sauf retirer de Xibo
+        // une copie laissée par une tentative précédente (au mieux).
+        try {
+          const left = await removeOtherCopies(xibo, media.id, media.xiboMediaId);
+          if (left.length > 0) {
+            logger.warn(`Média ${media.id} : copie(s) en double encore dans Xibo (${left.join(", ")}), à supprimer à la main.`);
+          }
+        } catch (error) {
+          logger.warn(`Média ${media.id} : recherche des copies en double impossible (${errorMessage(error)}).`);
+        }
         for (const k of Object.keys(state) as StepKey[]) state[k].status = "succeeded";
         await save(null);
         return { status: "succeeded" };
@@ -120,12 +171,16 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         throw new JobRefusedError("Le fichier de ce média est introuvable sur le serveur : importez-le de nouveau.");
       }
       const tools = await getTools();
+      // Délai maximal de la recompression et du contrôle de décodage.
+      const toolTimeoutMs = options.recompressTimeoutMs ?? Math.max(60_000, config.jobLeaseMs - 120_000);
+      // MOV (iPhone) : rangé comme MP4 à l'import, toujours converti ici.
+      const quickTime = isVideo && isQuickTimeMovie(await readHead(file, SNIFF_BYTES));
 
       // Métadonnées (durée, dimensions) lues par ffprobe.
       let probe: MediaProbe | null = null;
       if (tools.ffprobe) {
         try {
-          probe = await probeMedia(tools.ffprobe, file);
+          probe = await probeMedia(tools.ffprobe, file, inputTypeOf(media));
         } catch (error) {
           logger.warn(`Média ${media.id} : lecture des métadonnées impossible (${errorMessage(error)}).`);
         }
@@ -143,7 +198,11 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         const output = resolveInStorage(config.storageDir, relative);
         await mkdir(path.dirname(output), { recursive: true });
         try {
-          await makeThumbnail(tools.ffmpeg, { file, kind: media.type, durationMs: probe?.durationMs }, output);
+          await makeThumbnail(
+            tools.ffmpeg,
+            { file, kind: media.type, mimeType: media.mimeType, durationMs: probe?.durationMs },
+            output,
+          );
           const updated = await db
             .update(mediaTable)
             .set({ thumbnailPath: relative })
@@ -159,37 +218,64 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         }
       }
 
-      // 2. Recompression des vidéos (une seule fois : l'étape réussie est mémorisée dans le job).
+      // 2. Vidéos : recompression si nécessaire (une seule fois : l'étape
+      //    réussie est mémorisée dans le job), sinon contrôle du décodage.
       const alreadyOptimized = job.steps.some((s) => s.key === "optimize" && s.status === "succeeded");
+      const canEncode = tools.ffmpeg !== null && tools.canEncodeH264;
       if (isVideo && alreadyOptimized) {
         state.optimize.status = "succeeded";
-      } else if (isVideo && (!tools.ffmpeg || !tools.canEncodeH264)) {
-        const why = tools.ffmpeg ? "ffmpeg sans encodeur H.264 sur le serveur" : NO_FFMPEG_NOTE;
-        state.optimize = step("optimize", `${labels.optimize} : non faite (${why}), fichier d'origine envoyé`, "skipped");
+      } else if (isVideo && quickTime && !canEncode) {
+        throw new JobRefusedError(MOV_NEEDS_CONVERSION);
       } else if (isVideo && tools.ffmpeg) {
+        const ffmpeg = tools.ffmpeg;
+        const needed = quickTime || probe === null || !isAlreadyOptimized(probe, await isFastStart(file));
         state.optimize.status = "running";
         await save("optimize");
-        const timeoutMs = options.recompressTimeoutMs ?? Math.max(60_000, config.jobLeaseMs - 120_000);
-        const output = resolveInStorage(config.storageDir, newIncomingPath());
-        await mkdir(path.dirname(output), { recursive: true });
-        try {
-          await recompressVideo(tools.ffmpeg, file, output, probe ?? { width: null, height: null }, timeoutMs);
-          await rename(output, file);
-        } catch (error) {
-          await rm(output, { force: true }).catch(() => undefined);
-          if (!(error instanceof MediaToolError)) throw error;
-          logger.warn(`Média ${media.id} : recompression en échec (${errorMessage(error)} ${error.details}).`);
-          throw new JobRefusedError(
-            error.timedOut
-              ? `La vidéo est trop longue à préparer (plus de ${Math.round(timeoutMs / 60_000)} min) : raccourcissez-la ou réduisez sa qualité, puis importez-la de nouveau.`
-              : VIDEO_UNREADABLE,
-          );
+        if (needed && canEncode) {
+          const output = resolveInStorage(config.storageDir, newIncomingPath());
+          await mkdir(path.dirname(output), { recursive: true });
+          try {
+            await run.withLeaseHeartbeat(() =>
+              recompressVideo(ffmpeg, file, output, probe ?? { width: null, height: null }, toolTimeoutMs),
+            );
+            // Vidéo convertie plus courte que l'originale (plus de 5 %) : fichier coupé.
+            const converted = tools.ffprobe ? await probeMedia(tools.ffprobe, output, "video") : null;
+            if (converted && !durationsMatch(probe?.durationMs ?? null, converted.durationMs)) {
+              throw new MediaToolError(
+                "Durée de la vidéo convertie différente de l'originale.",
+                `${probe?.durationMs} ms → ${converted.durationMs} ms`,
+              );
+            }
+            await rename(output, file);
+            if (converted) probe = converted;
+          } catch (error) {
+            await rm(output, { force: true }).catch(() => undefined);
+            if (error instanceof MediaToolError) {
+              logger.warn(`Média ${media.id} : recompression en échec (${errorMessage(error)} ${error.details}).`);
+            }
+            throw toolFailure(error, toolTimeoutMs);
+          }
+          const { size } = await stat(file);
+          await db.update(mediaTable).set({ sizeBytes: size }).where(mediaRow(media));
+          state.optimize.status = "succeeded";
+        } else {
+          // Pas de recompression (inutile, ou impossible sans encodeur
+          // H.264) : la vidéo d'origine doit au moins se lire sans erreur.
+          try {
+            await run.withLeaseHeartbeat(() => checkDecodes(ffmpeg, file, "video", toolTimeoutMs));
+          } catch (error) {
+            if (error instanceof MediaToolError) {
+              logger.warn(`Média ${media.id} : vidéo illisible (${errorMessage(error)} ${error.details}).`);
+            }
+            throw toolFailure(error, toolTimeoutMs);
+          }
+          state.optimize = needed
+            ? step("optimize", `${labels.optimize} : non faite (ffmpeg sans encodeur H.264 sur le serveur), fichier d'origine envoyé`, "skipped")
+            : step("optimize", `${labels.optimize} : inutile, la vidéo est déjà au bon format`, "skipped");
         }
-        if (tools.ffprobe) probe = await probeMedia(tools.ffprobe, file).catch(() => probe);
-        const { size } = await stat(file);
-        await db.update(mediaTable).set({ sizeBytes: size }).where(mediaRow(media));
-        state.optimize.status = "succeeded";
         await save("upload");
+      } else if (isVideo) {
+        state.optimize = step("optimize", `${labels.optimize} : non faite (${NO_FFMPEG_NOTE}), fichier d'origine envoyé`, "skipped");
       }
 
       if (probe) {
@@ -203,18 +289,18 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
           .where(mediaRow(media));
       }
 
-      // 3. Envoi vers Xibo, sans doublon.
+      // 3. Envoi vers Xibo, sans doublon (bail renouvelé pendant l'envoi).
       state.upload.status = "running";
       await save("upload");
       const name = xiboMediaName(media.id);
-      const existing = await findInXibo(xibo, media.id);
-      let xiboMediaId: number;
-      if (existing.length > 0) {
-        xiboMediaId = existing[0]!.mediaId;
-        if (existing.length > 1) {
-          logger.warn(`Média ${media.id} : ${existing.length} copies dans Xibo (${existing.map((m) => m.mediaId).join(", ")}), la première est gardée.`);
+      const { xiboMediaId, uploadedNow } = await run.withLeaseHeartbeat(async () => {
+        const existing = await findInXibo(xibo, media.id);
+        if (existing.length > 0) {
+          if (existing.length > 1) {
+            logger.warn(`Média ${media.id} : ${existing.length} copies dans Xibo (${existing.map((m) => m.mediaId).join(", ")}), la première est gardée.`);
+          }
+          return { xiboMediaId: existing[0]!.mediaId, uploadedNow: false };
         }
-      } else {
         const folder = await findOrCreateClientFolder(xibo, media.clientId);
         const format = formatForMime(media.mimeType)!;
         const uploaded = await xibo.uploadMedia({
@@ -223,8 +309,8 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
           name,
           folderId: folder.id,
         });
-        xiboMediaId = uploaded.mediaId;
-      }
+        return { xiboMediaId: uploaded.mediaId, uploadedNow: true };
+      });
 
       const written = await db
         .update(mediaTable)
@@ -238,8 +324,20 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
           await xibo.deleteMedia(xiboMediaId).catch(() => undefined);
           throw new JobRefusedError("Média supprimé pendant l'envoi.");
         }
-        if (row.xiboMediaId !== xiboMediaId) {
-          logger.warn(`Média ${media.id} : déjà relié au média Xibo ${row.xiboMediaId}, ${xiboMediaId} ignoré.`);
+        if (row.xiboMediaId !== null && row.xiboMediaId !== xiboMediaId) {
+          // Un autre worker (bail expiré) a enregistré sa copie avant nous :
+          // la nôtre est en trop, on la retire de Xibo.
+          logger.warn(`Média ${media.id} : déjà relié au média Xibo ${row.xiboMediaId}, copie ${xiboMediaId} supprimée.`);
+          try {
+            await xibo.deleteMedia(xiboMediaId, { forceDelete: false });
+          } catch (error) {
+            if (!(error instanceof XiboNotFoundError)) {
+              throw new JobRetryableError(
+                `Copie en double du média dans Xibo (${xiboMediaId}) non supprimée : nouvel essai prévu (${errorMessage(error)}).`,
+              );
+            }
+          }
+          if (!uploadedNow) logger.warn(`Média ${media.id} : la copie ${xiboMediaId} existait déjà dans Xibo.`);
         }
       }
       state.upload.status = "succeeded";
@@ -278,9 +376,20 @@ export function createDeleteMediaHandler(): JobHandler {
         { key: "xibo", label: "Suppression de la médiathèque des écrans", status: xiboStatus },
         { key: "local", label: "Suppression des fichiers", status: localStatus },
       ];
+      const setDeleting = (tx: Pick<typeof db, "update">, value: Date | null) =>
+        tx.update(mediaTable).set({ deletingAt: value }).where(mediaRow(media));
 
-      // Utilisé entre la demande et maintenant ? On ne touche à rien.
-      const usage = await run.data.media.usage(run.access, media.id);
+      // 1. Sous verrou : contrôle d'usage et état « en cours de suppression ».
+      //    Ensuite la garde refuse toute nouvelle utilisation du média.
+      const usage = await db.transaction(async (tx) => {
+        const [row] = await tx.select().from(mediaTable).where(mediaRow(media)).for("update");
+        if (!row) return null;
+        const found = await findMediaUsage(tx, run.access, media.id);
+        if (found.length > 0) await setDeleting(tx, null);
+        else if (row.deletingAt === null) await setDeleting(tx, deps.now());
+        return found;
+      });
+      if (usage === null) return { status: "succeeded" };
       if (usage.length > 0) {
         return {
           status: "failed",
@@ -288,30 +397,42 @@ export function createDeleteMediaHandler(): JobHandler {
         };
       }
 
+      // 2. Suppression dans Xibo : les copies éventuelles (envoi à la réponse
+      //    perdue) d'abord, le média relié en dernier. Si Xibo échoue, l'état
+      //    est levé et le média reste utilisable.
       await run.setSteps(steps("running", "pending"), "xibo");
-      const ids = new Set<number>();
-      if (media.xiboMediaId !== null) ids.add(media.xiboMediaId);
-      // Copies éventuelles laissées par un envoi à la réponse perdue.
-      for (const m of await findInXibo(xibo, media.id)) ids.add(m.mediaId);
-      for (const id of ids) {
-        try {
-          await xibo.deleteMedia(id, { forceDelete: false });
-        } catch (error) {
-          if (error instanceof XiboNotFoundError) continue;
-          if (error instanceof XiboValidationError) throw new JobRefusedError(IN_USE_IN_XIBO);
-          throw error;
+      try {
+        const copies = (await findInXibo(xibo, media.id)).map((m) => m.mediaId).filter((id) => id !== media.xiboMediaId);
+        const ids = media.xiboMediaId === null ? copies : [...copies, media.xiboMediaId];
+        for (const id of ids) {
+          try {
+            await xibo.deleteMedia(id, { forceDelete: false });
+          } catch (error) {
+            if (error instanceof XiboNotFoundError) continue;
+            if (error instanceof XiboValidationError) throw new JobRefusedError(IN_USE_IN_XIBO);
+            throw error;
+          }
         }
+      } catch (error) {
+        await setDeleting(db, null).catch(() => undefined);
+        throw error;
       }
       // La base reflète Xibo avant la suppression de la ligne.
       await db.update(mediaTable).set({ xiboMediaId: null }).where(mediaRow(media));
 
+      // 3. Sous verrou : dernier contrôle d'usage, puis suppression de la ligne.
       await run.setSteps(steps("succeeded", "running"), "local");
       try {
-        await db.delete(mediaTable).where(mediaRow(media));
+        await db.transaction(async (tx) => {
+          const [row] = await tx.select({ id: mediaTable.id }).from(mediaTable).where(mediaRow(media)).for("update");
+          if (!row) return;
+          if ((await findMediaUsage(tx, run.access, media.id)).length > 0) throw new MediaUsedMeanwhileError();
+          await tx.delete(mediaTable).where(mediaRow(media));
+        });
       } catch (error) {
-        if (isForeignKeyViolation(error)) {
+        if (error instanceof MediaUsedMeanwhileError || isForeignKeyViolation(error)) {
           throw new JobRefusedError(
-            "Ce média vient d'être ajouté à un écran, une campagne ou une diffusion : il n'a pas été supprimé.",
+            "Ce média vient d'être ajouté à un écran, une campagne ou une diffusion : il n'a pas été supprimé de la base, mais il n'est plus dans la médiathèque des écrans. L'équipe Tevee doit vérifier.",
           );
         }
         throw error;
@@ -325,9 +446,16 @@ export function createDeleteMediaHandler(): JobHandler {
   };
 }
 
-/** Violation de clé étrangère (code PostgreSQL 23503), y compris enveloppée par Drizzle. */
-function isForeignKeyViolation(error: unknown, depth = 0): boolean {
+/** Utilisation apparue malgré l'état « en cours de suppression » (ne devrait pas arriver). */
+class MediaUsedMeanwhileError extends Error {}
+
+/**
+ * Suppression refusée par une clé étrangère, y compris enveloppée par Drizzle
+ * (`DrizzleQueryError.cause`) : 23503 (foreign_key_violation) ou 23001
+ * (restrict_violation, renvoyé pour `ON DELETE RESTRICT` — vérifié avec PGlite).
+ */
+export function isForeignKeyViolation(error: unknown, depth = 0): boolean {
   if (!error || typeof error !== "object" || depth > 5) return false;
-  if ("code" in error && error.code === "23503") return true;
+  if ("code" in error && (error.code === "23503" || error.code === "23001")) return true;
   return "cause" in error && isForeignKeyViolation(error.cause, depth + 1);
 }

@@ -3,7 +3,10 @@
 // 1. Lecture en flux vers un fichier temporaire, taille contrôlée PENDANT la
 //    lecture (arrêt dès que la limite est dépassée, rien n'est chargé en
 //    mémoire en entier) et format reconnu par le CONTENU (premiers octets).
-// 2. Si ffprobe est disponible : le fichier doit être lisible (sinon refusé).
+// 2. Si ffprobe est disponible : le fichier doit être lisible (sinon refusé),
+//    image de 100 Mpx au plus, vidéo de 4096 × 2304 au plus ; un JPEG doit se
+//    décoder sans erreur (ffmpeg). WebP animé refusé ; MOV (iPhone) accepté
+//    seulement si le serveur sait le convertir en MP4 (il le sera toujours).
 // 3. Ligne `media` créée via la garde (client du contexte), fichier rangé sous
 //    `media/<id>.<ext>`, puis job `upload_media` (vignette, recompression,
 //    envoi à Xibo : faits par le worker).
@@ -12,35 +15,61 @@ import { mkdir, open, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import {
   getDataAccess,
+  NotFoundError,
   ValidationError,
   type AccessContext,
   type DataAccess,
   type Job,
   type Media,
 } from "@/server/auth";
-import { getStorageDir, resolveInStorage } from "@/server/storage";
+import { getStorageDir, isUuid, resolveInStorage } from "@/server/storage";
 import {
+  ANIMATED_IMAGE,
   cleanDisplayName,
   detectMediaFormat,
   EMPTY_FILE,
+  formatForMime,
   FORMAT_NOT_SUPPORTED,
+  isAnimatedWebp,
+  isQuickTimeMovie,
   MAX_VIDEO_BYTES,
+  MAX_VIDEO_LONG_SIDE,
+  MAX_VIDEO_SHORT_SIDE,
   maxBytesFor,
+  MOV_NEEDS_CONVERSION,
+  SERVER_PROCESSING_ERROR,
   SNIFF_BYTES,
   tooLargeMessage,
+  VIDEO_TOO_LARGE_DIMENSIONS,
   type MediaFormat,
 } from "./formats";
 import { mediaFilePath, newIncomingPath } from "./paths";
-import { getMediaTools, MediaToolError, probeMedia, type MediaTools } from "./tools";
+import { checkDecodes, getMediaTools, MediaToolError, probeMedia, readHead, type MediaTools } from "./tools";
 
 /** Fichier refusé (format, taille, fichier abîmé) : message clair, à afficher tel quel. */
 export class MediaRejectedError extends ValidationError {
   override name = "MediaRejectedError";
 }
 
+/**
+ * ffmpeg/ffprobe en panne ou trop lent pendant l'import : le fichier n'est
+ * pas en cause. Message à afficher tel quel (« réessayez plus tard »).
+ */
+export class MediaProcessingError extends Error {
+  override name = "MediaProcessingError";
+  constructor(readonly details = "") {
+    super(SERVER_PROCESSING_ERROR);
+  }
+}
+
+/** Identifiant de média au format généré par le serveur, sinon « introuvable » (jamais une erreur SQL). */
+export function assertMediaId(mediaId: unknown): asserts mediaId is string {
+  if (!isUuid(mediaId)) throw new NotFoundError("média");
+}
+
 export const UNREADABLE_FILE =
   "Fichier illisible : il semble abîmé ou incomplet. Réessayez avec un autre fichier.";
-export const TOO_MANY_PIXELS = "Image trop grande : 100 millions de pixels au maximum.";
+export const TOO_MANY_PIXELS = "Image trop grande (100 millions de pixels au maximum).";
 /** Au-delà, la fabrication de la vignette et l'affichage sur l'écran deviennent risqués. */
 export const MAX_IMAGE_PIXELS = 100_000_000;
 
@@ -98,7 +127,18 @@ function assertClientSpace(ctx: AccessContext): void {
 async function receive(
   input: ImportMediaInput,
   file: string,
+  canConvertQuickTime: boolean,
 ): Promise<{ format: MediaFormat; size: number }> {
+  /** Format reconnu ; un MOV est rangé comme MP4 (le worker le convertira toujours). */
+  const sniff = (head: Uint8Array): MediaFormat => {
+    const format = detectMediaFormat(head);
+    if (format) return format;
+    if (isQuickTimeMovie(head)) {
+      if (!canConvertQuickTime) throw new MediaRejectedError(MOV_NEEDS_CONVERSION);
+      return formatForMime("video/mp4")!;
+    }
+    throw new MediaRejectedError(FORMAT_NOT_SUPPORTED);
+  };
   await mkdir(path.dirname(file), { recursive: true });
   const handle = await open(file, "wx");
   try {
@@ -119,8 +159,7 @@ async function receive(
         }
         pending.push(chunk);
         if (head.length < SNIFF_BYTES) continue;
-        format = detectMediaFormat(head);
-        if (!format) throw new MediaRejectedError(FORMAT_NOT_SUPPORTED);
+        format = sniff(head);
         limit = maxBytesFor(format.kind);
         if (size > limit) throw new MediaRejectedError(tooLargeMessage(format.kind));
         for (const part of pending) await handle.write(part);
@@ -133,8 +172,7 @@ async function receive(
     if (size === 0) throw new MediaRejectedError(EMPTY_FILE);
     if (!format) {
       // Fichier plus court que la zone d'identification.
-      format = detectMediaFormat(head);
-      if (!format) throw new MediaRejectedError(FORMAT_NOT_SUPPORTED);
+      format = sniff(head);
       for (const part of pending) await handle.write(part);
     }
     return { format, size };
@@ -143,15 +181,31 @@ async function receive(
   }
 }
 
-/** Contrôle du contenu avec ffprobe (si présent) : fichier lisible, image pas démesurée. */
-async function checkReadable(tools: MediaTools, file: string, format: MediaFormat): Promise<void> {
+/** Panne de l'outil (plantage, délai) → erreur serveur ; sinon le fichier est en cause. */
+function toolFailure(error: unknown): Error {
+  if (error instanceof MediaToolError) {
+    if (error.crashed || error.timedOut) return new MediaProcessingError(`${error.message} ${error.details}`.trim());
+    return new MediaRejectedError(UNREADABLE_FILE);
+  }
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+/**
+ * Contrôle du contenu : WebP animé refusé (octets d'en-tête) ; avec ffprobe,
+ * fichier lisible et dimensions bornées ; avec ffmpeg, un JPEG doit se
+ * décoder sans erreur (JPEG coupé).
+ */
+async function checkContent(tools: MediaTools, file: string, format: MediaFormat): Promise<void> {
+  if (format.mimeType === "image/webp") {
+    const head = await readHead(file, 32);
+    if (isAnimatedWebp(head)) throw new MediaRejectedError(ANIMATED_IMAGE);
+  }
   if (!tools.ffprobe) return;
   let probe;
   try {
-    probe = await probeMedia(tools.ffprobe, file);
+    probe = await probeMedia(tools.ffprobe, file, format.mimeType);
   } catch (error) {
-    if (error instanceof MediaToolError && !error.timedOut) throw new MediaRejectedError(UNREADABLE_FILE);
-    throw error;
+    throw toolFailure(error);
   }
   if (!probe.hasVideo || probe.width === null || probe.height === null) {
     throw new MediaRejectedError(UNREADABLE_FILE);
@@ -159,11 +213,26 @@ async function checkReadable(tools: MediaTools, file: string, format: MediaForma
   if (format.kind === "image" && probe.width * probe.height > MAX_IMAGE_PIXELS) {
     throw new MediaRejectedError(TOO_MANY_PIXELS);
   }
+  if (
+    format.kind === "video" &&
+    (Math.max(probe.width, probe.height) > MAX_VIDEO_LONG_SIDE ||
+      Math.min(probe.width, probe.height) > MAX_VIDEO_SHORT_SIDE)
+  ) {
+    throw new MediaRejectedError(VIDEO_TOO_LARGE_DIMENSIONS);
+  }
+  if (format.mimeType === "image/jpeg" && tools.ffmpeg) {
+    try {
+      await checkDecodes(tools.ffmpeg, file, format.mimeType, 30_000);
+    } catch (error) {
+      throw toolFailure(error);
+    }
+  }
 }
 
 /**
  * Importe un fichier pour le client du contexte. Refus (format, taille,
  * fichier abîmé) : `MediaRejectedError` avec un message clair en français.
+ * Panne de ffmpeg/ffprobe : `MediaProcessingError` (« réessayez plus tard »).
  */
 export async function importMedia(
   ctx: AccessContext,
@@ -176,8 +245,9 @@ export async function importMedia(
   let finalFile: string | undefined;
   let created: Media | undefined;
   try {
-    const { format, size } = await receive(input, incoming);
-    await checkReadable(await deps.tools(), incoming, format);
+    const tools = await deps.tools();
+    const { format, size } = await receive(input, incoming, tools.ffmpeg !== null && tools.canEncodeH264);
+    await checkContent(tools, incoming, format);
 
     created = await deps.data.media.create(ctx, {
       name,
