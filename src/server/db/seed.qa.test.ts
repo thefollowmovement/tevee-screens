@@ -1,9 +1,10 @@
 // Tests QA (T03) : seed relancé après des modifications faites dans l'app.
+import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { crossClientLinks, snapshotCounts } from "@/server/auth/qa-helpers";
 import { clients, screenItems, screens, users } from "./schema";
 import { seed } from "./seed";
@@ -62,4 +63,66 @@ describe("QA seed — relancé après modification des données", () => {
       await handle.close();
     }
   }, 120_000);
+});
+
+describe("QA seed — jamais dans une vraie base PostgreSQL par accident", () => {
+  // Adresse locale fermée (port 1) : aucune base réelle n'est contactée.
+  const FAUSSE_BASE = "postgres://demo:demo@127.0.0.1:1/tevee";
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ["URL PostgreSQL", FAUSSE_BASE],
+    ["URL avec espaces", `  ${FAUSSE_BASE}  `],
+    ["postgresql://", "postgresql://demo@127.0.0.1:1/tevee"],
+    ["préfixe PGlite en majuscules (pris pour PostgreSQL)", "PGLITE:memory"],
+  ])("seed(%s) refusé sans --force-postgres, immédiatement", async (_nom, url) => {
+    const start = Date.now();
+    await expect(seed(url)).rejects.toThrow(/Refusé/);
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
+
+  it("seed() sans argument lit DATABASE_URL et refuse une base PostgreSQL", async () => {
+    vi.stubEnv("DATABASE_URL", FAUSSE_BASE);
+    await expect(seed()).rejects.toThrow(/Refusé/);
+    await expect(seed(undefined, { forcePostgres: false })).rejects.toThrow(/Refusé/);
+  });
+
+  it("avec forcePostgres, le garde-fou laisse passer (échec de connexion, pas « Refusé »)", async () => {
+    const error = await seed(FAUSSE_BASE, { forcePostgres: true }).then(
+      () => undefined,
+      (e: unknown) => e as Error,
+    );
+    expect(error).toBeDefined();
+    expect(String(error?.message)).not.toMatch(/Refusé/);
+  }, 60_000);
+
+  const runScript = (args: string[]) =>
+    new Promise<{ code: number | null; output: string }>((resolve) => {
+      const racine = path.resolve(import.meta.dirname, "..", "..", "..");
+      execFile(
+        process.execPath,
+        [path.join(racine, "node_modules", "tsx", "dist", "cli.mjs"), "--conditions=react-server", "scripts/seed.ts", ...args],
+        { cwd: racine, env: { ...process.env, DATABASE_URL: FAUSSE_BASE }, timeout: 60_000 },
+        (err, stdout, stderr) => {
+          resolve({ code: err ? ((err as { code?: number }).code ?? 1) : 0, output: `${stdout}${stderr}` });
+        },
+      );
+    });
+
+  it("npm run db:seed avec DATABASE_URL PostgreSQL : code de sortie 1 et message clair", async () => {
+    const { code, output } = await runScript([]);
+    expect(code).toBe(1);
+    expect(output).toMatch(/Refusé/);
+    expect(output).toMatch(/--force-postgres/);
+    expect(output).not.toContain("demo:demo");
+  }, 90_000);
+
+  it("npm run db:seed -- --force-postgres : le drapeau est bien transmis (échec de connexion, pas « Refusé »)", async () => {
+    const { code, output } = await runScript(["--force-postgres"]);
+    expect(code).toBe(1);
+    expect(output).not.toMatch(/Refusé/);
+  }, 90_000);
 });
