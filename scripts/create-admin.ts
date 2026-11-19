@@ -42,7 +42,8 @@ async function ask(question: string, hidden = false): Promise<string> {
   hideInput = false;
   if (hidden) process.stdout.write("\n");
   if (next.done) throw new Error("Entrée terminée avant la fin des questions.");
-  return next.value.trim();
+  // Le mot de passe est gardé tel quel (espaces compris), comme avec --password.
+  return hidden ? next.value : next.value.trim();
 }
 
 async function main() {

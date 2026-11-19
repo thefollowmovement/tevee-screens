@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LoginRateLimiter } from "./login-rate-limit";
+import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
 
 describe("LoginRateLimiter", () => {
   function limiter(max = 5) {
@@ -47,5 +47,77 @@ describe("LoginRateLimiter", () => {
     clock.now += 16 * 60_000;
     l.recordFailure("d");
     expect(l.size).toBe(1);
+  });
+});
+
+describe("LoginRateLimiter : réservation et taille maximale", () => {
+  it("cancel retire une seule réservation", () => {
+    const l = new LoginRateLimiter({ maxFailures: 2, now: () => 1 });
+    const a = l.recordFailure("k");
+    l.recordFailure("k");
+    expect(l.check("k").allowed).toBe(false);
+    l.cancel("k", a);
+    expect(l.check("k").allowed).toBe(true);
+  });
+
+  it("au-delà de maxEntries, les entrées les plus anciennes (encore valides) sont oubliées", () => {
+    const l = new LoginRateLimiter({ maxEntries: 3, now: () => 1 });
+    for (const k of ["a", "b", "c", "d", "e"]) l.recordFailure(k);
+    expect(l.size).toBe(3);
+    // « a » et « b » oubliés, « e » gardé.
+    for (let i = 0; i < 4; i++) l.recordFailure("e");
+    expect(l.check("e").allowed).toBe(false);
+    for (let i = 0; i < 4; i++) l.recordFailure("a");
+    expect(l.check("a").allowed).toBe(true);
+  });
+
+  it("une clé réutilisée devient la plus récente (pas oubliée la première)", () => {
+    const l = new LoginRateLimiter({ maxEntries: 2, maxFailures: 2, now: () => 1 });
+    l.recordFailure("a");
+    l.recordFailure("b");
+    l.recordFailure("a");
+    l.recordFailure("c");
+    expect(l.check("a").allowed).toBe(false);
+  });
+});
+
+describe("LoginAttemptGuard (5 par e-mail + IP, 20 par e-mail)", () => {
+  function guard() {
+    const clock = { now: 1_000_000 };
+    return { clock, g: new LoginAttemptGuard({ now: () => clock.now }) };
+  }
+
+  it("réserve de façon synchrone : 20 demandes d'affilée → 5 autorisées", () => {
+    const { g } = guard();
+    const allowed = Array.from({ length: 20 }, () => g.acquire("a@b.fr", "1.1.1.1")).filter((r) => r.allowed);
+    expect(allowed).toHaveLength(5);
+  });
+
+  it("changer d'IP ne remet pas à zéro le compteur de l'e-mail : bloqué au 21e échec", () => {
+    const { g } = guard();
+    for (let i = 0; i < 20; i++) expect(g.acquire("a@b.fr", `10.0.0.${i}`).allowed).toBe(true);
+    expect(g.acquire("A@b.fr", "10.0.1.1").allowed).toBe(false);
+    // Un autre e-mail n'est pas touché.
+    expect(g.acquire("c@d.fr", "10.0.1.1").allowed).toBe(true);
+  });
+
+  it("une réussite annule sa réservation et vide le compteur e-mail + IP", () => {
+    const { g } = guard();
+    for (let i = 0; i < 4; i++) g.acquire("a@b.fr", "1.1.1.1");
+    const ok = g.acquire("a@b.fr", "1.1.1.1");
+    expect(ok.allowed).toBe(true);
+    if (ok.allowed) ok.succeeded();
+    for (let i = 0; i < 5; i++) expect(g.acquire("a@b.fr", "1.1.1.1").allowed).toBe(true);
+    expect(g.acquire("a@b.fr", "1.1.1.1").allowed).toBe(false);
+  });
+
+  it("indique le délai le plus long des deux limites", () => {
+    const { g, clock } = guard();
+    for (let i = 0; i < 5; i++) {
+      g.acquire("a@b.fr", "1.1.1.1");
+      clock.now += 60_000;
+    }
+    const r = g.acquire("a@b.fr", "1.1.1.1");
+    expect(!r.allowed && r.retryAfterMs).toBe(10 * 60_000);
   });
 });

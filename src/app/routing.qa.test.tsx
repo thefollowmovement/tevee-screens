@@ -120,11 +120,15 @@ describe("QA : la requête suivante est refusée après un changement en base", 
 
 describe("QA : admin dans l'espace d'un client", () => {
   it("client désactivé pendant que l'admin y est : les pages client renvoient vers /admin, sans bandeau", async () => {
+    // [Dév T04, tour 2] Le bandeau est rendu par chaque page (décision n° 5 du
+    // Chef : recalculé à chaque navigation), plus par le layout.
+    const { default: ClientPage } = await import("./(client)/ecrans/page");
     const { default: ClientLayout } = await import("./(client)/layout");
     const { default: AdminLayout } = await import("./admin/layout");
     await adminIn(f.ids.B);
-    expect(await outcome(() => ClientLayout({ children: child }))).toContain("bandeau-espace");
+    expect(await outcome(() => ClientPage())).toContain("bandeau-espace");
     await f.handle.db.update(clients).set({ active: false }).where(eq(clients.id, f.ids.B));
+    expect(await outcome(() => ClientPage())).toBe("→ /admin");
     expect(await outcome(() => ClientLayout({ children: child }))).toBe("→ /admin");
     const admin = await outcome(() => AdminLayout({ children: child }));
     expect(admin).toContain("contenu-enfant");
@@ -137,21 +141,24 @@ describe("QA : admin dans l'espace d'un client", () => {
     ["/campagnes", "./(client)/campagnes/page"],
     ["/planning", "./(client)/planning/page"],
     ["/mediatheque", "./(client)/mediatheque/page"],
-  ] as const)("%s en admin dans un espace : page rendue + bandeau du layout", async (_path, mod) => {
+  ] as const)("%s en admin dans un espace : page rendue + bandeau (rendu par la page)", async (_path, mod) => {
+    // [Dév T04, tour 2] Le bandeau est rendu par chaque page (décision n° 5 du
+    // Chef : recalculé à chaque navigation), plus par le layout.
     const { default: Page } = (await import(/* @vite-ignore */ mod)) as { default: () => Promise<ReactElement> };
-    const { default: ClientLayout } = await import("./(client)/layout");
     await adminIn(f.ids.A);
     expect(await outcome(() => Page())).toContain("Bientôt disponible");
-    const html = await outcome(() => ClientLayout({ children: child }));
+    const html = await outcome(() => Page());
     expect(html).toMatch(/Vous êtes dans l&#x27;espace de <strong[^>]*>Le Comptoir<\/strong>/);
   });
 
   it("nom de client avec du HTML : échappé dans le bandeau", async () => {
-    const { default: ClientLayout } = await import("./(client)/layout");
+    // [Dév T04, tour 2] Le bandeau est rendu par chaque page (décision n° 5 du
+    // Chef : recalculé à chaque navigation), plus par le layout.
+    const { default: ClientPage } = await import("./(client)/ecrans/page");
     await f.handle.db.update(clients).set({ name: `<img src=x onerror=alert(1)>` }).where(eq(clients.id, f.ids.A));
     try {
       await adminIn(f.ids.A);
-      const html = await outcome(() => ClientLayout({ children: child }));
+      const html = await outcome(() => ClientPage());
       expect(html).not.toContain("<img src=x");
       expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
     } finally {
@@ -185,10 +192,12 @@ describe("QA : admin dans l'espace d'un client", () => {
 describe("QA : un client et les actions serveur", () => {
   it("client qui poste « ouvrir » pour son PROPRE client : 404, pas de bandeau, rien dans l'audit", async () => {
     const { ouvrirEspace } = await import("./admin/actions");
-    const { default: ClientLayout } = await import("./(client)/layout");
+    // [Dév T04, tour 2] Le bandeau est rendu par chaque page (décision n° 5 du
+    // Chef : recalculé à chaque navigation), plus par le layout.
+    const { default: ClientPage } = await import("./(client)/ecrans/page");
     state.headers = await f.login("a");
     expect(await outcome(() => ouvrirEspace(formWith({ clientId: f.ids.A })))).toBe("404");
-    expect(await outcome(() => ClientLayout({ children: child }))).not.toContain("bandeau-espace");
+    expect(await outcome(() => ClientPage())).not.toContain("bandeau-espace");
     expect(await f.handle.db.select().from(auditLog)).toHaveLength(0);
   });
 
@@ -203,24 +212,37 @@ describe("QA : un client et les actions serveur", () => {
 });
 
 describe("QA : connexion par l'action serveur (adresse IP)", () => {
-  it("le compteur suit la 1re valeur de X-Forwarded-For : 6e tentative bloquée même si la suite de l'en-tête change", async () => {
+  // [Dév T04, tour 2] Décision n° 1 du Chef : l'IP est la valeur de
+  // X-Forwarded-For située à TRUSTED_PROXY_HOPS positions de la fin (ce que le
+  // visiteur met au début de l'en-tête ne compte pas) ; X-Real-IP n'est plus lu.
+  it("avec 1 proxy de confiance, le compteur suit la DERNIÈRE valeur de X-Forwarded-For : changer le début de l'en-tête ne débloque pas", async () => {
     const { seConnecter } = await import("./connexion/actions");
-    for (let i = 0; i < 5; i++) {
-      state.headers = new Headers({ "x-forwarded-for": `203.0.113.90, 10.0.0.${i}` });
-      const r = await seConnecter({ error: null, email: "" }, formWith({ email: EMAILS.b, password: "mauvais-mot-de-passe" }));
-      expect(r.error).toBe("E-mail ou mot de passe incorrect.");
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
+    try {
+      for (let i = 0; i < 5; i++) {
+        state.headers = new Headers({ "x-forwarded-for": `10.0.0.${i}, 203.0.113.90` });
+        const r = await seConnecter({ error: null, email: "" }, formWith({ email: EMAILS.b, password: "mauvais-mot-de-passe" }));
+        expect(r.error).toBe("E-mail ou mot de passe incorrect.");
+      }
+      state.headers = new Headers({ "x-forwarded-for": "10.0.0.99, 203.0.113.90" });
+      const result = await seConnecter({ error: null, email: "" }, formWith({ email: EMAILS.b, password: PASSWORDS.b }));
+      expect(result.error).toMatch(/Trop de tentatives/);
+      expect(await f.handle.db.select().from(sessions).where(eq(sessions.userId, f.ids.userB))).toHaveLength(0);
+    } finally {
+      vi.unstubAllEnvs();
     }
-    state.headers = new Headers({ "x-forwarded-for": "203.0.113.90, 10.0.0.99" });
-    const result = await seConnecter({ error: null, email: "" }, formWith({ email: EMAILS.b, password: PASSWORDS.b }));
-    expect(result.error).toMatch(/Trop de tentatives/);
-    expect(await f.handle.db.select().from(sessions).where(eq(sessions.userId, f.ids.userB))).toHaveLength(0);
   });
 
-  it("X-Real-IP utilisé quand X-Forwarded-For est absent", async () => {
+  it("clientIp : N-ième valeur depuis la fin, en-tête ignoré sans proxy de confiance, X-Real-IP ignoré", async () => {
     const { clientIp } = await import("@/server/auth/next");
-    expect(clientIp(new Headers({ "x-real-ip": " 203.0.113.5 " }))).toBe("203.0.113.5");
-    expect(clientIp(new Headers({ "x-forwarded-for": " , 1.2.3.4" }))).toBe("inconnue");
-    expect(clientIp(new Headers())).toBe("inconnue");
+    const h = new Headers({ "x-forwarded-for": "6.6.6.6, 203.0.113.5 , 10.0.0.1", "x-real-ip": "7.7.7.7" });
+    expect(clientIp(h, 0)).toBe("inconnue");
+    expect(clientIp(h, 1)).toBe("10.0.0.1");
+    expect(clientIp(h, 2)).toBe("203.0.113.5");
+    expect(clientIp(h, 4)).toBe("inconnue");
+    expect(clientIp(new Headers({ "x-real-ip": " 203.0.113.5 " }), 1)).toBe("inconnue");
+    expect(clientIp(new Headers({ "x-forwarded-for": "1.2.3.4, " }), 1)).toBe("inconnue");
+    expect(clientIp(new Headers(), 1)).toBe("inconnue");
   });
 
   it("e-mail renvoyé dans l'état du formulaire : tronqué, jamais le mot de passe", async () => {

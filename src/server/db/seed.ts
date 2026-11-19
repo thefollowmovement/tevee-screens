@@ -19,6 +19,7 @@ import {
   screens,
   users,
 } from "@/server/db/schema";
+import { ensurePgliteParentDir } from "@/server/db/pglite-dir";
 import { createDatabase, resolveDatabaseTarget } from "@/server/db/unsafe-system";
 import { createAuth } from "@/server/auth/better-auth";
 import { hashPassword, storePasswordHash } from "@/server/auth/passwords";
@@ -59,6 +60,7 @@ export async function seed(url: string | undefined = process.env.DATABASE_URL, o
       "Refusé : DATABASE_URL ne désigne pas une base PGlite. Les données de démonstration ne vont jamais dans une vraie base sans le drapeau --force-postgres.",
     );
   }
+  ensurePgliteParentDir(url);
   const handle = createDatabase(url);
   try {
     await handle.migrate();

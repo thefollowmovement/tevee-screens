@@ -49,7 +49,7 @@ npm run create-admin                    # demande l'e-mail et le mot de passe (1
 npm run create-admin -- --email mehdi@exemple.fr --name "Mehdi"
 ```
 
-Relancé avec le même e-mail, il remplace le mot de passe (et déconnecte les appareils de ce compte). Pour une base PostgreSQL, ajouter `-- --force-postgres`. En production, `BETTER_AUTH_SECRET` doit être une valeur aléatoire d'au moins 32 caractères et `BETTER_AUTH_URL` l'adresse publique en https.
+Relancé avec le même e-mail, il remplace le mot de passe (et déconnecte les appareils de ce compte). Pour une base PostgreSQL, ajouter `-- --force-postgres`. En production (l'app refuse de démarrer sinon) : `BETTER_AUTH_SECRET` = valeur aléatoire d'au moins 32 caractères, `BETTER_AUTH_URL` = adresse publique en `https://`. Derrière un proxy (nginx, Caddy…), mettre `TRUSTED_PROXY_HOPS=1` pour que la limitation des tentatives voie la vraie adresse IP des visiteurs (voir `.env.example`).
 
 ### Parcours de bout en bout (Playwright)
 
@@ -58,4 +58,6 @@ npm run build
 npx playwright install chromium         # ou, si le téléchargement échoue :
 PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome npm run e2e
 ```
+
+Le serveur de test démarre sur le port 3106 (`E2E_PORT=… npm run e2e` pour en changer).
 

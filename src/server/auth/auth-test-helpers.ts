@@ -4,7 +4,7 @@ import "server-only";
 import { clients, users } from "@/server/db/schema";
 import { createDatabase, type DatabaseHandle } from "@/server/db/unsafe-system";
 import { createAuth, type Auth } from "./better-auth";
-import { LoginRateLimiter } from "./login-rate-limit";
+import { LoginAttemptGuard } from "./login-rate-limit";
 import { hashPassword, storePasswordHash } from "./passwords";
 import { createAuthService, type AuthService } from "./session";
 
@@ -24,7 +24,7 @@ export interface AuthFixture {
   handle: DatabaseHandle;
   auth: Auth;
   service: AuthService;
-  limiter: LoginRateLimiter;
+  limiter: LoginAttemptGuard;
   clock: { now: number };
   ids: { A: string; B: string; admin: string; userA: string; userB: string };
   /** Se connecte et renvoie les en-têtes d'une requête qui porte le cookie de session. */
@@ -64,7 +64,7 @@ export async function createAuthFixture(): Promise<AuthFixture> {
   await storePasswordHash(db, userB!.id, await hashPassword(auth, PASSWORDS.b));
 
   const clock = { now: Date.UTC(2026, 10, 19, 9, 0, 0) };
-  const limiter = new LoginRateLimiter({ now: () => clock.now });
+  const limiter = new LoginAttemptGuard({ now: () => clock.now });
   const service = createAuthService({ db, auth, limiter });
 
   return {

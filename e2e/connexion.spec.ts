@@ -42,6 +42,15 @@ test("admin : ouvrir l'espace d'un client, bandeau visible partout, quitter", as
   await page.getByRole("link", { name: "Planning" }).click();
   await expect(page).toHaveURL(/\/planning$/);
   await expect(bandeau).toBeInViewport();
+  // Sur ordinateur, le menu latéral commence sous le bandeau (même après défilement).
+  if ((page.viewportSize()?.width ?? 0) >= 768) {
+    await page.mouse.wheel(0, 2000);
+    const b = (await bandeau.boundingBox())!;
+    const menu = (await page.locator("aside").boundingBox())!;
+    expect(menu.y).toBeGreaterThanOrEqual(b.y + b.height - 1);
+    const logo = page.getByRole("img", { name: "tevee" }).first();
+    await expect(logo).toBeVisible();
+  }
   await bandeau.getByRole("button", { name: "Quitter" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByTestId("bandeau-espace")).toHaveCount(0);

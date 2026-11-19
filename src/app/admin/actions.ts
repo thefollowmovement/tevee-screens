@@ -1,6 +1,6 @@
 "use server";
 import { notFound, redirect } from "next/navigation";
-import { NotFoundError } from "@/server/auth";
+import { AccessDeniedError, NotFoundError } from "@/server/auth";
 import { getAuthService, getCurrentSession } from "@/server/auth/next";
 
 /**
@@ -15,6 +15,8 @@ export async function ouvrirEspace(formData: FormData): Promise<void> {
     await getAuthService().openClientSpace(session, formData.get("clientId"));
   } catch (error) {
     if (error instanceof NotFoundError) redirect("/admin?erreur=client-introuvable");
+    // Session fermée entre-temps (déconnexion dans un autre onglet…).
+    if (error instanceof AccessDeniedError) redirect("/connexion");
     throw error;
   }
   redirect("/ecrans");

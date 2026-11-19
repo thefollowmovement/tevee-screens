@@ -4,6 +4,7 @@ import "server-only";
 import { eq, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { users } from "@/server/db/schema";
+import { ensurePgliteParentDir } from "@/server/db/pglite-dir";
 import { createDatabase, resolveDatabaseTarget } from "@/server/db/unsafe-system";
 import { writeAudit } from "./audit";
 import { createAuth } from "./better-auth";
@@ -49,6 +50,7 @@ export async function createAdmin(
     );
   }
   validateAdminInput(input);
+  ensurePgliteParentDir(url);
   const handle = createDatabase(url);
   try {
     await handle.migrate();

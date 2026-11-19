@@ -19,6 +19,9 @@ import { nextCookies } from "better-auth/next-js";
 import { eq } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { accounts, clients, sessions, users, verifications } from "@/server/db/schema";
+import { resolveBaseURL, resolveSecret } from "./config";
+
+export { resolveSecret } from "./config";
 
 /** Nom du cookie de session : `tevee.session_token` (préfixé `__Secure-` en https). */
 export const COOKIE_PREFIX = "tevee";
@@ -31,8 +34,6 @@ export const PASSWORD_MAX_LENGTH = 128;
 const SESSION_EXPIRES_IN = 60 * 60 * 24 * 7;
 const SESSION_UPDATE_AGE = 60 * 60 * 24;
 
-const DEV_SECRET = "secret-de-dev-tevee-screens-jamais-en-production-0000";
-
 export interface AuthOptions {
   /** Clé de signature des cookies (BETTER_AUTH_SECRET). */
   secret?: string;
@@ -40,28 +41,11 @@ export interface AuthOptions {
   baseURL?: string;
 }
 
-/**
- * Clé de signature : obligatoire et longue en production ; en dev et en test,
- * une valeur fixe (sans valeur de sécurité) est utilisée si elle manque.
- */
-export function resolveSecret(value: string | undefined, nodeEnv = process.env.NODE_ENV): string {
-  const secret = value?.trim() ?? "";
-  if (nodeEnv === "production") {
-    if (secret.length < 32 || secret === "change-moi") {
-      throw new Error(
-        "BETTER_AUTH_SECRET manquant ou trop court (32 caractères minimum) : générez une valeur aléatoire, par exemple avec « openssl rand -base64 32 ».",
-      );
-    }
-    return secret;
-  }
-  return secret.length >= 32 ? secret : DEV_SECRET;
-}
-
 export function createAuth(db: Database, options: AuthOptions = {}) {
   return betterAuth({
     appName: "Tevee Screens",
     secret: resolveSecret(options.secret ?? process.env.BETTER_AUTH_SECRET),
-    baseURL: options.baseURL ?? process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+    baseURL: resolveBaseURL(options.baseURL ?? process.env.BETTER_AUTH_URL),
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: { user: users, session: sessions, account: accounts, verification: verifications },
@@ -94,6 +78,8 @@ export function createAuth(db: Database, options: AuthOptions = {}) {
     },
     advanced: {
       cookiePrefix: COOKIE_PREFIX,
+      // En production, cookie « Secure » (et préfixe __Secure-) quoi qu'il arrive.
+      useSecureCookies: process.env.NODE_ENV === "production",
       // Identifiants générés par notre schéma (UUID).
       database: { generateId: false },
     },

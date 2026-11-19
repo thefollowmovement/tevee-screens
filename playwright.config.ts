@@ -7,7 +7,7 @@
 import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 3460;
+const PORT = Number(process.env.E2E_PORT ?? 3106);
 const executablePath = process.env.PLAYWRIGHT_CHROME_PATH || undefined;
 
 export default defineConfig({
@@ -24,7 +24,7 @@ export default defineConfig({
     { name: "telephone", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
-    command: `rm -rf .pglite/e2e && mkdir -p .pglite && npm run db:seed && npx next start -p ${PORT}`,
+    command: `rm -rf .pglite/e2e && npm run db:seed && npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/connexion`,
     reuseExistingServer: false,
     timeout: 120_000,
@@ -32,6 +32,12 @@ export default defineConfig({
       DATABASE_URL: "pglite:./.pglite/e2e",
       BETTER_AUTH_SECRET: randomBytes(32).toString("base64"),
       BETTER_AUTH_URL: `http://localhost:${PORT}`,
+      // `next start` tourne en mode production : http accepté seulement parce
+      // que c'est la machine locale (voir src/server/auth/config.ts).
+      AUTORISER_HTTP_LOCAL: "1",
+      // Les tests jouent le rôle d'un proxy : chaque contexte envoie sa propre
+      // adresse dans X-Forwarded-For (dernière valeur = adresse retenue).
+      TRUSTED_PROXY_HOPS: "1",
     },
   },
 });

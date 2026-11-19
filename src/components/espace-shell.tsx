@@ -20,19 +20,21 @@ export const ADMIN_MENU: readonly NavItem[] = [{ href: "/admin", label: "Clients
  * Texte noir prune sur rose (contraste 6,6:1), collé en haut de l'écran, y
  * compris sur téléphone.
  */
-export function BandeauEspace({ clientName }: { clientName: string }) {
+export function BandeauEspace({ clientId, clientName }: { clientId: string; clientName: string }) {
   return (
     <div
       role="region"
       aria-label="Espace client ouvert"
       data-testid="bandeau-espace"
-      className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-rose px-4 py-2 text-center text-base font-semibold text-prune-noir"
+      className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-rose px-4 py-2 text-center text-base font-semibold text-prune-noir md:h-(--bandeau-h) md:flex-nowrap md:py-0"
     >
-      <p>
+      <p className="min-w-0 md:truncate">
         Vous êtes dans l&apos;espace de <strong className="font-bold">{clientName}</strong>
       </p>
       <span aria-hidden="true">—</span>
       <form action={quitterEspace}>
+        {/* Espace affiché par cette page : refusé s'il a changé dans un autre onglet. */}
+        <input type="hidden" name="espaceClientId" value={clientId} />
         <button
           type="submit"
           className="min-h-11 rounded-lg border-2 border-prune-noir px-4 font-bold underline-offset-2 hover:bg-prune-noir hover:text-creme focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir"
@@ -60,10 +62,12 @@ export function EspaceShell({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-full flex-1 flex-col">
+    // --bandeau-h : hauteur du bandeau sur ordinateur (0 sans bandeau), pour que
+    // le menu latéral collé en haut ne passe pas dessous.
+    <div className={`flex min-h-full flex-1 flex-col ${banner ? "[--bandeau-h:3.75rem]" : "[--bandeau-h:0px]"}`}>
       {banner}
       <div className="flex flex-1 flex-col md:flex-row">
-        <aside className="flex flex-col gap-4 bg-prune-noir px-4 py-4 text-creme md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0 md:gap-8 md:py-6">
+        <aside className="flex flex-col gap-4 bg-prune-noir px-4 py-4 text-creme md:sticky md:top-(--bandeau-h) md:h-[calc(100vh-var(--bandeau-h))] md:w-64 md:shrink-0 md:gap-8 md:py-6">
           <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
             <Logo tone="light" />
             <p className="truncate text-sm text-creme/75">{subtitle}</p>
@@ -116,5 +120,30 @@ export function BientotDisponible({ title, children }: { title: string; children
         </p>
       </div>
     </>
+  );
+}
+
+/**
+ * Enveloppe de chaque page de l'espace client : menu, nom du commerce et
+ * bandeau sont calculés par la PAGE (donc à chaque navigation), pas par un
+ * layout que Next garde en mémoire entre deux pages. Ainsi, si l'espace a
+ * changé dans un autre onglet, le bandeau dit toujours la vérité.
+ */
+export function EspaceClient({
+  session,
+  children,
+}: {
+  session: { user: { name: string }; client: { id: string; name: string }; actingAs: boolean };
+  children: ReactNode;
+}) {
+  return (
+    <EspaceShell
+      menu={CLIENT_MENU}
+      userName={session.user.name}
+      subtitle={session.client.name}
+      banner={session.actingAs ? <BandeauEspace clientId={session.client.id} clientName={session.client.name} /> : undefined}
+    >
+      {children}
+    </EspaceShell>
   );
 }

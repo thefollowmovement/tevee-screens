@@ -214,10 +214,12 @@ describe("espace client : layout, bandeau et pages", () => {
     expect(await outcome(() => Page())).toContain(title);
   });
 
-  it("client : menu de la maquette, pas de bandeau", async () => {
+  it("client : menu de la maquette (rendu par la page), pas de bandeau ; le layout ne fait que la garde", async () => {
+    const { default: Page } = await import("./(client)/planning/page");
     const { default: ClientLayout } = await import("./(client)/layout");
     await as("a");
-    const html = await outcome(() => ClientLayout({ children: child }));
+    expect(await outcome(() => ClientLayout({ children: child }))).toBe("<p>contenu-enfant</p>");
+    const html = await outcome(() => Page());
     for (const label of ["Mes écrans", "Diffusion express", "Campagnes", "Planning", "Médiathèque"]) {
       expect(html).toContain(`>${label}</a>`);
     }
@@ -234,12 +236,14 @@ describe("espace client : layout, bandeau et pages", () => {
   });
 
   it("admin dans l'espace d'un client : bandeau permanent avec le nom du client et « Quitter »", async () => {
-    const { default: ClientLayout } = await import("./(client)/layout");
+    const { default: Page } = await import("./(client)/planning/page");
     await asAdminIn(f.ids.B);
-    const html = await outcome(() => ClientLayout({ children: child }));
+    const html = await outcome(() => Page());
     expect(html).toContain('data-testid="bandeau-espace"');
     expect(html).toMatch(/Vous êtes dans l&#x27;espace de <strong[^>]*>Boulangerie Martin<\/strong>/);
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Quitter<\/button>/);
+    // Le formulaire « Quitter » envoie l'espace affiché (règle des deux onglets).
+    expect(html).toContain(`name="espaceClientId" value="${f.ids.B}"`);
     // Visible sur téléphone : collé en haut, jamais masqué selon la taille d'écran.
     const bandeau = html.match(/<div[^>]*data-testid="bandeau-espace"[^>]*>/)![0];
     expect(bandeau).toContain("sticky");
@@ -247,8 +251,10 @@ describe("espace client : layout, bandeau et pages", () => {
     expect(bandeau).toMatch(/bg-rose/);
     expect(bandeau).toMatch(/text-prune-noir/);
     expect(bandeau).not.toMatch(/hidden/);
-    // Le bandeau est AVANT le menu et le contenu.
-    expect(html.indexOf("bandeau-espace")).toBeLessThan(html.indexOf("contenu-enfant"));
+    // Le bandeau est AVANT le menu et le contenu ; le menu ordinateur est décalé de sa hauteur.
+    expect(html.indexOf("bandeau-espace")).toBeLessThan(html.indexOf("<h1"));
+    expect(html).toContain("[--bandeau-h:3.75rem]");
+    expect(html).toMatch(/<aside[^>]*md:top-\(--bandeau-h\)/);
   });
 });
 
@@ -288,7 +294,9 @@ describe("actions serveur : ouvrir / quitter un espace, se déconnecter", () => 
     const { quitterEspace } = await import("./actions");
     await as("admin");
     expect(await outcome(() => ouvrirEspace(formWith(f.ids.A)))).toBe("→ /ecrans");
-    expect(await outcome(() => quitterEspace())).toBe("→ /admin");
+    const quitter = new FormData();
+    quitter.set("espaceClientId", f.ids.A);
+    expect(await outcome(() => quitterEspace(quitter))).toBe("→ /admin");
     const rows = await f.handle.db.select().from(auditLog).orderBy(auditLog.createdAt);
     expect(rows.map((r) => [r.action, r.actorUserId, r.actingAsClientId])).toEqual([
       ["space.open", f.ids.admin, f.ids.A],
@@ -334,5 +342,69 @@ describe("proxy : raccourci de redirection (pas une protection)", () => {
       expect(config.matcher).toContain(`${path}/:path*`);
     }
     expect(config.matcher).not.toContain("/connexion/:path*");
+  });
+});
+
+describe("tour 2 : deux onglets et règle de l'espace attendu", () => {
+  const quitterForm = (clientId?: string) => {
+    const fd = new FormData();
+    if (clientId !== undefined) fd.set("espaceClientId", clientId);
+    return fd;
+  };
+
+  it("chaque page recalcule le bandeau : après un changement d'espace dans un autre onglet, la page suivante dit la vérité", async () => {
+    const { default: Planning } = await import("./(client)/planning/page");
+    const { default: Ecrans } = await import("./(client)/ecrans/page");
+    const { ouvrirEspace } = await import("./admin/actions");
+    await asAdminIn(f.ids.A);
+    expect(await outcome(() => Ecrans())).toContain("<strong class=\"font-bold\">Le Comptoir</strong>");
+    // « Autre onglet » : même cookie, ouvre B.
+    const fd = new FormData();
+    fd.set("clientId", f.ids.B);
+    expect(await outcome(() => ouvrirEspace(fd))).toBe("→ /ecrans");
+    const html = await outcome(() => Planning());
+    expect(html).toContain("<strong class=\"font-bold\">Boulangerie Martin</strong>");
+    expect(html).not.toContain("Le Comptoir");
+  });
+
+  it("« Quitter » envoyé depuis un onglet resté sur un autre espace : refusé, rien n'est écrit, message affiché", async () => {
+    const { quitterEspace } = await import("./actions");
+    const { default: Ecrans } = await import("./(client)/ecrans/page");
+    await asAdminIn(f.ids.B);
+    const before = (await f.handle.db.select().from(auditLog)).length;
+    for (const form of [quitterForm(f.ids.A), quitterForm(""), quitterForm()]) {
+      expect(await outcome(() => quitterEspace(form))).toBe("→ /ecrans?erreur=autre-onglet");
+    }
+    expect(await f.handle.db.select().from(auditLog)).toHaveLength(before);
+    const { getCurrentSession } = await import("@/server/auth/next");
+    expect((await getCurrentSession())?.client?.id).toBe(f.ids.B);
+    const html = await outcome(() => Ecrans({ searchParams: Promise.resolve({ erreur: "autre-onglet" }) }));
+    expect(html).toContain("Vous avez changé d&#x27;espace dans un autre onglet. Rechargez la page.");
+    expect(html).toContain('role="alert"');
+  });
+
+  it("« Quitter » avec le bon espace : accepté", async () => {
+    const { quitterEspace } = await import("./actions");
+    await asAdminIn(f.ids.B);
+    expect(await outcome(() => quitterEspace(quitterForm(f.ids.B)))).toBe("→ /admin");
+  });
+
+  it("admin sans espace ouvert qui poste « Quitter » : renvoyé vers /admin sans rien écrire", async () => {
+    const { quitterEspace } = await import("./actions");
+    await as("admin");
+    expect(await outcome(() => quitterEspace(quitterForm(f.ids.A)))).toBe("→ /admin");
+    expect(await f.handle.db.select().from(auditLog)).toHaveLength(0);
+  });
+
+  it("le logo est une image accessible", async () => {
+    const { default: ConnexionPage } = await import("./connexion/page");
+    const html = await outcome(() => ConnexionPage());
+    expect(html).toMatch(/<span role="img"[^>]*aria-label="tevee"/);
+  });
+
+  it("sans bandeau, le menu ordinateur n'est pas décalé", async () => {
+    const { default: Ecrans } = await import("./(client)/ecrans/page");
+    await as("a");
+    expect(await outcome(() => Ecrans())).toContain("[--bandeau-h:0px]");
   });
 });

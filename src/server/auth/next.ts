@@ -9,8 +9,9 @@ import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { getSystemDatabase } from "@/server/db/unsafe-system";
 import { createAuth } from "./better-auth";
+import { resolveTrustedProxyHops } from "./config";
 import type { AccessContext } from "./context";
-import { LoginRateLimiter } from "./login-rate-limit";
+import { LoginAttemptGuard } from "./login-rate-limit";
 import { createAuthService, type AuthService, type CurrentSession } from "./session";
 
 let service: AuthService | undefined;
@@ -19,7 +20,7 @@ let service: AuthService | undefined;
 export function getAuthService(): AuthService {
   if (!service) {
     const { db } = getSystemDatabase();
-    service = createAuthService({ db, auth: createAuth(db), limiter: new LoginRateLimiter() });
+    service = createAuthService({ db, auth: createAuth(db), limiter: new LoginAttemptGuard() });
   }
   return service;
 }
@@ -66,8 +67,32 @@ export async function requireAdminSpace(): Promise<CurrentSession> {
   return session;
 }
 
-/** Adresse IP du visiteur, telle que transmise par le proxy inverse. */
-export function clientIp(h: Headers): string {
-  const forwarded = h.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || h.get("x-real-ip")?.trim() || "inconnue";
+/**
+ * Adresse IP du visiteur pour la limitation des tentatives.
+ * Avec N = TRUSTED_PROXY_HOPS proxys de confiance devant l'app, c'est la
+ * valeur de X-Forwarded-For située à N positions de la fin (chaque proxy
+ * ajoute à la fin l'adresse qu'il voit ; ce qui est avant a pu être inventé
+ * par le visiteur). N = 0 (par défaut) : l'en-tête est ignoré — Next ne
+ * fournit pas l'adresse de la connexion séparément — et la clé est « inconnue »
+ * (la limite devient alors : 5 échecs par e-mail).
+ */
+export function clientIp(h: Headers, hops: number = resolveTrustedProxyHops()): string {
+  if (hops <= 0) return "inconnue";
+  const parts = (h.get("x-forwarded-for") ?? "").split(",").map((p) => p.trim());
+  if (parts.length < hops) return "inconnue";
+  return parts[parts.length - hops] || "inconnue";
+}
+
+/** Message quand une action vise un autre espace que celui de la session. */
+export const OTHER_TAB_ERROR = "Vous avez changé d'espace dans un autre onglet. Rechargez la page.";
+
+/**
+ * Règle des actions d'écriture faites dans un espace client : le formulaire
+ * envoie le `clientId` de l'espace affiché (champ caché `espaceClientId`) ; si
+ * la session est entre-temps passée dans un autre espace (autre onglet), on
+ * refuse au lieu d'écrire chez le mauvais client.
+ */
+export function isSameSpace(session: CurrentSession, formData: FormData): boolean {
+  const expected = formData.get("espaceClientId");
+  return typeof expected === "string" && expected !== "" && session.client?.id === expected;
 }

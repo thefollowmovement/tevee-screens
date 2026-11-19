@@ -9,17 +9,20 @@
 // - l'espace ouvert par un admin (`sessions.acting_as_client_id`) doit désigner
 //   un client existant et actif, sinon le choix est effacé.
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { clients, sessions, users } from "@/server/db/schema";
 import { writeAudit } from "./audit";
 import type { Auth } from "./better-auth";
-import type { AccessContext } from "./context";
+import type { AccessContext, Tx } from "./context";
 import { AccessDeniedError, NotFoundError } from "./errors";
-import { LoginRateLimiter } from "./login-rate-limit";
+import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
 
 /** Message unique pour toute connexion refusée (on ne révèle pas si l'e-mail existe). */
 export const LOGIN_ERROR = "E-mail ou mot de passe incorrect.";
+
+/** Longueur maximale d'une adresse e-mail (RFC 5321). Au-delà : refus immédiat. */
+export const EMAIL_MAX_LENGTH = 254;
 
 export interface CurrentSession {
   sessionId: string;
@@ -57,9 +60,17 @@ function minutesText(ms: number): string {
   return minutes === 1 ? "1 minute" : `${minutes} minutes`;
 }
 
-export function createAuthService(deps: { db: Database; auth: Auth; limiter?: LoginRateLimiter }) {
+export function createAuthService(deps: {
+  db: Database;
+  auth: Auth;
+  /** Limites de tentatives ; un simple `LoginRateLimiter` sert de limite (e-mail + IP). */
+  limiter?: LoginAttemptGuard | LoginRateLimiter;
+}) {
   const { db, auth } = deps;
-  const limiter = deps.limiter ?? new LoginRateLimiter();
+  const limiter =
+    deps.limiter instanceof LoginRateLimiter
+      ? new LoginAttemptGuard({ byEmailAndIp: deps.limiter })
+      : (deps.limiter ?? new LoginAttemptGuard());
 
   async function revokeAllSessions(userId: string): Promise<void> {
     await db.delete(sessions).where(eq(sessions.userId, userId));
@@ -132,11 +143,29 @@ export function createAuthService(deps: { db: Database; auth: Auth; limiter?: Lo
           actingAs: true,
         };
       }
-      // Client supprimé ou désactivé : on efface le choix (l'admin revient à son espace).
-      await db
-        .update(sessions)
-        .set({ actingAsClientId: null })
-        .where(and(eq(sessions.id, sessionId), eq(sessions.actingAsClientId, actingAsId)));
+      // Client désactivé (ou supprimé) : on efface le choix, l'admin revient à
+      // son espace. La condition sur la valeur courante évite une double
+      // fermeture si deux requêtes arrivent en même temps.
+      await db.transaction(async (tx) => {
+        const cleared = await tx
+          .update(sessions)
+          .set({ actingAsClientId: null })
+          .where(and(eq(sessions.id, sessionId), eq(sessions.actingAsClientId, actingAsId)))
+          .returning({ id: sessions.id });
+        if (cleared.length > 0 && target) {
+          await writeAudit(
+            tx,
+            { userId: row.id, role: "admin", clientId: null, actingAsClientId: actingAsId },
+            {
+              action: "space.close",
+              targetType: "client",
+              targetId: actingAsId,
+              clientId: actingAsId,
+              details: { reason: "client désactivé" },
+            },
+          );
+        }
+      });
     }
     return {
       sessionId,
@@ -157,16 +186,30 @@ export function createAuthService(deps: { db: Database; auth: Auth; limiter?: Lo
     if (row?.role !== "admin" || !row.active) throw new AccessDeniedError();
   }
 
+  /**
+   * Lit l'espace ouvert dans la ligne de session en la verrouillant jusqu'à la
+   * fin de la transaction : deux onglets qui ouvrent ou quittent un espace en
+   * même temps passent l'un après l'autre, et l'audit reste cohérent.
+   */
+  async function lockActingAs(tx: Tx, session: CurrentSession): Promise<string | null> {
+    const [row] = await tx
+      .select({ actingAsClientId: sessions.actingAsClientId })
+      .from(sessions)
+      .where(and(eq(sessions.id, session.sessionId), eq(sessions.userId, session.user.id)))
+      .for("update");
+    if (!row) throw new AccessDeniedError("Votre session a expiré.");
+    return row.actingAsClientId;
+  }
+
   async function leaveClientSpace(session: CurrentSession, reason?: string): Promise<void> {
     await assertActiveAdmin(session);
     await db.transaction(async (tx) => {
-      const [row] = await tx
-        .select({ actingAsClientId: sessions.actingAsClientId })
-        .from(sessions)
-        .where(and(eq(sessions.id, session.sessionId), eq(sessions.userId, session.user.id)));
-      const current = row?.actingAsClientId;
+      const current = await lockActingAs(tx, session);
       if (!current) return;
-      await tx.update(sessions).set({ actingAsClientId: null }).where(eq(sessions.id, session.sessionId));
+      await tx
+        .update(sessions)
+        .set({ actingAsClientId: null })
+        .where(and(eq(sessions.id, session.sessionId), eq(sessions.actingAsClientId, current)));
       await writeAudit(
         tx,
         { userId: session.user.id, role: "admin", clientId: null, actingAsClientId: current },
@@ -187,41 +230,51 @@ export function createAuthService(deps: { db: Database; auth: Auth; limiter?: Lo
     leaveClientSpace,
 
     async signIn(input: SignInInput): Promise<SignInResult> {
+      const invalid: SignInResult = { ok: false, reason: "invalid", message: LOGIN_ERROR };
       const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+      // E-mail démesuré : refusé avant tout (ni limiteur, ni better-auth).
+      if (email.length > EMAIL_MAX_LENGTH) return invalid;
       const password = typeof input.password === "string" ? input.password : "";
-      const key = LoginRateLimiter.key(email, input.ip);
-      const check = limiter.check(key);
-      if (!check.allowed) {
+
+      // Réservation AVANT toute attente : des tentatives simultanées ne peuvent
+      // pas dépasser la limite.
+      const attempt = limiter.acquire(email, input.ip);
+      if (!attempt.allowed) {
         return {
           ok: false,
           reason: "rate_limited",
-          message: `Trop de tentatives. Réessayez dans ${minutesText(check.retryAfterMs)}.`,
+          message: `Trop de tentatives. Réessayez dans ${minutesText(attempt.retryAfterMs)}.`,
         };
       }
-      if (email === "" || password === "") {
-        limiter.recordFailure(key);
-        return { ok: false, reason: "invalid", message: LOGIN_ERROR };
-      }
+      if (email === "" || password === "") return invalid;
+      const requestHeaders = input.headers ?? new Headers();
+      let result;
       try {
-        const result = await auth.api.signInEmail({
+        result = await auth.api.signInEmail({
           body: { email, password, rememberMe: true },
-          headers: input.headers ?? new Headers(),
+          headers: requestHeaders,
           returnHeaders: true,
         });
-        limiter.reset(key);
-        const [row] = await db.select({ role: users.role }).from(users).where(eq(users.id, result.response.user.id));
-        return {
-          ok: true,
-          userId: result.response.user.id,
-          home: row?.role === "admin" ? "/admin" : "/ecrans",
-          headers: result.headers,
-        };
       } catch {
         // Mauvais mot de passe, e-mail inconnu, compte ou client désactivé :
-        // même réponse dans tous les cas.
-        limiter.recordFailure(key);
-        return { ok: false, reason: "invalid", message: LOGIN_ERROR };
+        // même réponse dans tous les cas (l'échec reste compté).
+        return invalid;
       }
+      attempt.succeeded();
+      // Session déjà présente sur cet appareil (autre compte ou même compte) :
+      // elle est fermée, il n'en reste qu'une.
+      const previous = await getSession(requestHeaders);
+      if (previous) {
+        if (previous.actingAs) await leaveClientSpace(previous, "nouvelle connexion").catch(() => undefined);
+        await db.delete(sessions).where(eq(sessions.id, previous.sessionId));
+      }
+      const [row] = await db.select({ role: users.role }).from(users).where(eq(users.id, result.response.user.id));
+      return {
+        ok: true,
+        userId: result.response.user.id,
+        home: row?.role === "admin" ? "/admin" : "/ecrans",
+        headers: result.headers,
+      };
     },
 
     /** Déconnecte l'appareil (ferme d'abord l'espace client ouvert, s'il y en a un). */
@@ -235,7 +288,10 @@ export function createAuthService(deps: { db: Database; auth: Auth; limiter?: Lo
       }
     },
 
-    /** Admin : ouvre l'espace d'un client actif (écrit dans le journal d'audit). */
+    /**
+     * Admin : ouvre l'espace d'un client actif. Si un autre espace était ouvert
+     * (autre onglet), il est fermé dans la même transaction. Écrit dans l'audit.
+     */
     async openClientSpace(session: CurrentSession, clientId: unknown): Promise<{ id: string; name: string }> {
       await assertActiveAdmin(session);
       if (typeof clientId !== "string" || clientId === "") throw new NotFoundError("client");
@@ -244,22 +300,36 @@ export function createAuthService(deps: { db: Database; auth: Auth; limiter?: Lo
         .from(clients)
         .where(eq(clients.id, clientId));
       if (!target?.active) throw new NotFoundError("client");
-      if (session.actingAs && session.client?.id === target.id) return { id: target.id, name: target.name };
-      if (session.actingAs) {
-        await leaveClientSpace(session, "ouverture d'un autre espace");
-      }
+      const admin = { userId: session.user.id, role: "admin" as const, clientId: null };
       await db.transaction(async (tx) => {
+        const current = await lockActingAs(tx, session);
+        if (current === target.id) return;
         const updated = await tx
           .update(sessions)
           .set({ actingAsClientId: target.id })
-          .where(and(eq(sessions.id, session.sessionId), eq(sessions.userId, session.user.id)))
+          .where(
+            and(
+              eq(sessions.id, session.sessionId),
+              current === null ? isNull(sessions.actingAsClientId) : eq(sessions.actingAsClientId, current),
+            ),
+          )
           .returning({ id: sessions.id });
-        if (updated.length === 0) throw new AccessDeniedError("Votre session a expiré.");
-        await writeAudit(
-          tx,
-          { userId: session.user.id, role: "admin", clientId: null, actingAsClientId: target.id },
-          { action: "space.open", targetType: "client", targetId: target.id, clientId: target.id },
-        );
+        if (updated.length === 0) throw new AccessDeniedError("Vous avez changé d'espace dans un autre onglet. Rechargez la page.");
+        if (current !== null) {
+          await writeAudit(tx, { ...admin, actingAsClientId: current }, {
+            action: "space.close",
+            targetType: "client",
+            targetId: current,
+            clientId: current,
+            details: { reason: "ouverture d'un autre espace" },
+          });
+        }
+        await writeAudit(tx, { ...admin, actingAsClientId: target.id }, {
+          action: "space.open",
+          targetType: "client",
+          targetId: target.id,
+          clientId: target.id,
+        });
       });
       return { id: target.id, name: target.name };
     },

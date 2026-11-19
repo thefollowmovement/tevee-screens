@@ -1,18 +1,12 @@
 import type { ReactNode } from "react";
-import { BandeauEspace, CLIENT_MENU, EspaceShell } from "@/components/espace-shell";
 import { requireClientSpace } from "@/server/auth/next";
 
-/** Espace client : utilisateur client, ou admin qui a ouvert l'espace d'un client. */
+/**
+ * Espace client : utilisateur client, ou admin qui a ouvert l'espace d'un
+ * client. Ce layout ne fait que la garde : le menu et le bandeau sont rendus
+ * par chaque page (voir EspaceClient), pour être recalculés à chaque navigation.
+ */
 export default async function ClientLayout({ children }: { children: ReactNode }) {
-  const session = await requireClientSpace();
-  return (
-    <EspaceShell
-      menu={CLIENT_MENU}
-      userName={session.user.name}
-      subtitle={session.client.name}
-      banner={session.actingAs ? <BandeauEspace clientName={session.client.name} /> : undefined}
-    >
-      {children}
-    </EspaceShell>
-  );
+  await requireClientSpace();
+  return children;
 }
