@@ -18,6 +18,8 @@
 //                             body?, contentType?, headers?, truncateBody?, afterHandler?}
 //                            {type:"expireTokens"}
 //                            {type:"displayOffline" | "displayOnline", displayId}
+//                            {type:"screenshotImage", displayId, base64}   (image des prochaines captures)
+//                            option skip: N requêtes laissées passer avant la panne
 //   DELETE /__control/fault                  retire toutes les pannes
 //   GET  /__control/requests                 journal des requêtes reçues
 //   GET  /__control/state                    état courant (lecture)
@@ -97,7 +99,9 @@ export interface MockFault {
 export type MockControlCommand =
   | MockFault
   | { type: "expireTokens" }
-  | { type: "displayOffline" | "displayOnline"; displayId: number };
+  | { type: "displayOffline" | "displayOnline"; displayId: number }
+  /** Image (base64) que l'écran enverra à ses prochaines captures (pilotage QA T05a). */
+  | { type: "screenshotImage"; displayId: number; base64: string };
 
 export interface RecordedRequest {
   method: string;
@@ -512,7 +516,7 @@ export const ROUTES: RouteDef[] = [
       if (d.loggedIn === 1) {
         ctx.later(ctx.options.collectDelayMs, () => {
           if (d.loggedIn !== 1) return;
-          ctx.state.screenshots.set(d.displayId, { png: PLACEHOLDER_PNG, takenAt: Date.now() });
+          ctx.state.screenshots.set(d.displayId, { png: ctx.state.screenshotOverrides?.get(d.displayId) ?? PLACEHOLDER_PNG, takenAt: Date.now() });
           d.screenShotRequested = 0;
         });
       }
@@ -1118,6 +1122,12 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
         if (!d) throw new Error(`écran ${cmd.displayId} inconnu`);
         d.loggedIn = cmd.type === "displayOnline" ? 1 : 0;
         if (cmd.type === "displayOffline") d.lastAccessed = Math.floor(Date.now() / 1000) - 3600;
+        return;
+      }
+      case "screenshotImage": {
+        if (!ctx.state.displays.has(Number(cmd.displayId))) throw new Error(`écran ${cmd.displayId} inconnu`);
+        ctx.state.screenshotOverrides ??= new Map();
+        ctx.state.screenshotOverrides.set(Number(cmd.displayId), new Uint8Array(Buffer.from(String(cmd.base64 ?? ""), "base64")));
         return;
       }
       default:

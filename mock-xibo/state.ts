@@ -154,6 +154,8 @@ export interface MockState {
   dayParts: Map<number, MockDayPart>;
   resolutions: Map<number, MockResolution>;
   screenshots: Map<number, { png: Uint8Array; takenAt: number }>;
+  /** Image renvoyée à la place de l'image par défaut lors de la prochaine capture (pilotage QA T05a). */
+  screenshotOverrides?: Map<number, Uint8Array>;
   nextId: Record<"folder" | "displayGroup" | "playlist" | "widget" | "media" | "layout" | "campaign" | "event", number>;
 }
 
