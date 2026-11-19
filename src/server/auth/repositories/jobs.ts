@@ -1,7 +1,7 @@
 import "server-only";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { JOB_TYPES, jobs, type JobType } from "@/server/db/schema";
+import { JOB_TYPES, SYSTEM_JOB_TYPES, jobs, type JobType } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
   allowedFields,
@@ -14,7 +14,7 @@ import {
   type AccessContext,
   type Executor,
 } from "../context";
-import { NotFoundError, ValidationError } from "../errors";
+import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 
 export type Job = typeof jobs.$inferSelect;
 type JobInsert = typeof jobs.$inferInsert;
@@ -25,7 +25,10 @@ export type JobUpdate = Partial<
     "status" | "currentStep" | "steps" | "attempts" | "error" | "startedAt" | "finishedAt"
   >
 >;
-export { JOB_TYPES, type JobType };
+export { JOB_TYPES, SYSTEM_JOB_TYPES, type JobType };
+
+/** Statuts d'un job pas encore terminé. */
+const ACTIVE_STATUSES = ["pending", "running", "waiting"] as const;
 
 async function findVisibleJob(tx: Executor, ctx: AccessContext, id: string): Promise<Job> {
   const scope = resolveScope(ctx);
@@ -50,15 +53,27 @@ const jobInScope = (ctx: AccessContext, id: string) =>
  * RÈGLE POUR LE WORKER : le payload et les étapes d'un job sont des données
  * non fiables. Le worker relit chaque identifiant (écran, média, campagne…)
  * via la garde avec un contexte limité à `job.clientId` avant d'agir dans Xibo.
+ * Les types de `SYSTEM_JOB_TYPES` ne sont pas créables par un client, et le
+ * worker ne les exécute que si `createdByRole` (écrit ici, d'après le
+ * contexte) n'est pas « client ».
  */
 export function jobsRepository(db: Database) {
   return {
-    async list(ctx: AccessContext): Promise<Job[]> {
+    async list(
+      ctx: AccessContext,
+      options: { type?: JobType; activeOnly?: boolean } = {},
+    ): Promise<Job[]> {
       const scope = resolveScope(ctx);
       return db
         .select()
         .from(jobs)
-        .where(scopeCondition(scope, jobs.clientId))
+        .where(
+          and(
+            scopeCondition(scope, jobs.clientId),
+            options.type ? eq(jobs.type, options.type) : undefined,
+            options.activeOnly ? inArray(jobs.status, [...ACTIVE_STATUSES]) : undefined,
+          ),
+        )
         .orderBy(desc(jobs.createdAt));
     },
 
@@ -72,9 +87,16 @@ export function jobsRepository(db: Database) {
       if (!(JOB_TYPES as readonly string[]).includes(input.type)) {
         throw new ValidationError("Type de tâche inconnu.");
       }
+      if (ctx.role !== "admin" && (SYSTEM_JOB_TYPES as readonly string[]).includes(input.type)) {
+        throw new AccessDeniedError("Cette tâche est réservée à l'équipe Tevee.");
+      }
       const clientId = ownerForCreate(scope, input.clientId, { nullable: true });
+      const createdByRole = ctx.role === "admin" ? "admin" : "client";
       return db.transaction(async (tx) => {
-        const [row] = await tx.insert(jobs).values({ ...input, clientId }).returning();
+        const [row] = await tx
+          .insert(jobs)
+          .values({ ...input, clientId, createdByRole })
+          .returning();
         await writeAudit(tx, ctx, {
           action: "job.create",
           targetType: "job",

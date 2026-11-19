@@ -1,0 +1,46 @@
+// Demande de capture d'écran, appelée par la page « Mes écrans » (T05b).
+// Passe par la garde : un client ne peut demander une capture que pour ses
+// propres écrans (sinon « Écran introuvable »). La capture elle-même est
+// faite par le worker (job « screenshot »).
+import "server-only";
+import { getDataAccess, type AccessContext, type DataAccess, type Job } from "@/server/auth";
+
+/** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */
+function isUniqueViolation(error: unknown, depth = 0): boolean {
+  if (!error || typeof error !== "object" || depth > 5) return false;
+  if ("code" in error && error.code === "23505") return true;
+  return "cause" in error && isUniqueViolation(error.cause, depth + 1);
+}
+
+async function findActive(context: AccessContext, data: DataAccess, screenId: string, clientId: string | null) {
+  const active = await data.jobs.list(context, { type: "screenshot", activeOnly: true });
+  return active.find((job) => job.payload.screenId === screenId && job.clientId === clientId);
+}
+
+/**
+ * Crée (ou réutilise) la demande de capture d'un écran. Une seule demande
+ * active par écran : garanti en base par l'index unique partiel
+ * `jobs_screenshot_active_idx`, même en cas de double clic simultané.
+ */
+export async function requestScreenshot(
+  context: AccessContext,
+  screenId: string,
+  data: DataAccess = getDataAccess(),
+): Promise<Job> {
+  const screen = await data.screens.get(context, screenId);
+  const existing = await findActive(context, data, screen.id, screen.clientId);
+  if (existing) return existing;
+  try {
+    return await data.jobs.create(context, {
+      type: "screenshot",
+      clientId: screen.clientId,
+      payload: { screenId: screen.id },
+    });
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    // Une autre demande vient d'être créée en même temps : on la renvoie.
+    const concurrent = await findActive(context, data, screen.id, screen.clientId);
+    if (concurrent) return concurrent;
+    throw error;
+  }
+}

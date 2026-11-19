@@ -1,0 +1,19 @@
+// Types de jobs pris en charge par le worker. T06 à T10 ajoutent les leurs ici.
+import { syncScreens } from "../sync";
+import { JobRetryableError, type JobHandler, type JobHandlers } from "./runner";
+import { screenshotHandler } from "./screenshot";
+
+/** Synchro immédiate des états (réservée à l'équipe Tevee : SYSTEM_JOB_TYPES). */
+const syncHandler: JobHandler = {
+  verifyUncertain: async () => "retry",
+  async run({ deps }) {
+    const result = await syncScreens(deps);
+    if (!result.ok) throw new JobRetryableError("Xibo est injoignable : synchronisation impossible pour le moment.");
+    return { status: "succeeded" };
+  },
+};
+
+export const JOB_HANDLERS: JobHandlers = {
+  screenshot: screenshotHandler,
+  sync: syncHandler,
+};

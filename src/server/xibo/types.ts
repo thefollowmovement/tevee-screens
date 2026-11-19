@@ -17,7 +17,8 @@ export interface XiboDisplay {
   displayId: number;
   display: string;
   displayGroupId: number;
-  authorised?: number;
+  /** 1 = écran autorisé dans Xibo (le filtre de GET /display s'appelle `authorised`). */
+  licensed?: number;
   loggedIn: number;
   /** Horodatage Unix (secondes) du dernier contact. */
   lastAccessed: number | null;
