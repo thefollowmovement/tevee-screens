@@ -1,0 +1,14 @@
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  resolve: {
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+  },
+  test: {
+    environment: "node",
+    include: ["src/**/*.test.{ts,tsx}", "mock-xibo/**/*.test.{ts,mts}"],
+    // Fuseau métier du projet : les tests de dates tournent en heure de Paris.
+    env: { TZ: "Europe/Paris" },
+  },
+});
