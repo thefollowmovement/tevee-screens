@@ -5,7 +5,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 
 | # | Ticket | Dépend de | Statut |
 |---|---|---|---|
-| T01 | Initialiser le projet | — | À faire |
+| T01 | Initialiser le projet | — | Fait (2026-11-19) |
 | T02 | Client Xibo + Xibo simulé | T01 | À faire |
 | T03 | Base de données et isolation des clients | T01 | À faire |
 | T04 | Connexion et rôles | T03 | À faire |
@@ -40,11 +40,13 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 - Tables : `clients`, `users` (rôle admin/client, client_id), `screens` (client_id, nom affiché, xibo display_id, display_group_id, playlist_id, layout_id, campaign_id, dernier état), `media` (client_id, xibo media_id, type, taille, vignette), `screen_items` (écran, média, ordre, durée, période), `campaigns` (+ règles de récurrence, mode, état, ids d'événements Xibo), `jobs` (type, étapes, statut, erreur, tentatives), `alerts`, `audit_log`.
 - Garde d'accès centralisée : toute requête de données passe par une fonction qui exige le contexte utilisateur et filtre par client (l'admin voit tout).
 - **Critères** : migrations ; tests prouvant qu'un client ne peut lire/modifier aucune ligne d'un autre client, sur chaque table.
+- Reprises de la revue T01 : `import "server-only"` dans `src/server/db/` ; règle écrite dans `docs/decisions.md` : jamais de `"use cache"` sur une lecture de données client sans `clientId` en argument explicite (sinon fuite entre clients) ; `serverExternalPackages: ["@electric-sql/pglite"]` dans `next.config.ts` si le wasm de PGlite pose problème ; dossier des migrations résolu sans dépendre de `process.cwd()`.
 
 ## T04 — Connexion et rôles
 - better-auth email + mot de passe ; création du premier admin par script (`npm run create-admin`).
 - Admin : « Ouvrir l'espace » d'un client → bandeau permanent « Vous êtes dans l'espace de X — Quitter », actions tracées dans l'audit avec l'admin réel.
 - **Critères** : pages protégées ; un client non connecté est redirigé ; tests des rôles ; bandeau testé.
+- Exigé par la revue T01 : police Albert Sans **auto-hébergée** (`@fontsource-variable/albert-sans` ou woff2 + `next/font/local`), plus de police système de secours visible.
 
 ## T05 — Synchro des états + « Mes écrans »
 - Worker (`src/worker/`) : toutes les 60 s, `GET /display` → met à jour l'état des écrans en base (en ligne/à jour, téléchargement, hors ligne si dernier contact > 10 min).
@@ -87,3 +89,4 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 
 ## T14 — Durcissement
 - Revue sécurité complète (isolation, uploads, CSRF, limites de débit), tests fuseaux, revue mobile, performance des listes, messages d'erreur relus.
+- Reprises T01 : refuser de démarrer en production si `DATABASE_URL` est absent (sinon base en mémoire perdue au redémarrage) ; n'accepter que `postgres://`/`postgresql://` ou `pglite:` avec un message d'erreur clair ; ajouter `npm run build` à la CI.
