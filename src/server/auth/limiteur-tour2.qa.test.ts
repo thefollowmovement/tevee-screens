@@ -149,8 +149,13 @@ describe("QA tour 2 : table du limiteur pleine (> 10 000 entrées)", () => {
     for (let i = 0; i < 12_000; i++) guard.acquire(`rempli-${i}@ex.fr`, IP);
     expect(guard.byEmail.size).toBeLessThanOrEqual(10_000);
     expect(guard.byEmailAndIp.size).toBeLessThanOrEqual(10_000);
-    for (let i = 0; i < 5; i++) expect(guard.acquire("nouveau@ex.fr", IP).allowed).toBe(true);
-    expect(guard.acquire("nouveau@ex.fr", IP).allowed).toBe(false);
+    // Tour 3 (décisions T04) : la limite par IP (30) bloque cette inondation et
+    // une table pleine refuse au lieu d'oublier. La nouvelle clé peut donc être
+    // refusée dès la 1re tentative ; l'exigence reste : jamais plus de 5, et la
+    // 6e toujours refusée.
+    const results = Array.from({ length: 6 }, () => guard.acquire("nouveau@ex.fr", IP));
+    expect(results.filter((r) => r.allowed).length).toBeLessThanOrEqual(5);
+    expect(results[5]!.allowed).toBe(false);
   });
 
   it("table pleine : une nouvelle tentative ne coûte pas beaucoup plus cher que table à moitié vide (pas de parcours complet à chaque requête)", () => {

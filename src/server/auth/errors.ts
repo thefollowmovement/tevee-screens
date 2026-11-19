@@ -8,6 +8,17 @@ export class AccessDeniedError extends Error {
   }
 }
 
+/** Message quand une action vise un autre espace que celui de la session. */
+export const OTHER_TAB_ERROR = "Vous avez changé d'espace dans un autre onglet. Rechargez la page.";
+
+/** L'espace ouvert a changé entre-temps dans un autre onglet (session toujours valide). */
+export class OtherTabError extends AccessDeniedError {
+  override name = "OtherTabError";
+  constructor() {
+    super(OTHER_TAB_ERROR);
+  }
+}
+
 /**
  * Élément introuvable. Renvoyé aussi quand l'élément existe mais appartient à
  * un autre client : on ne révèle pas son existence.

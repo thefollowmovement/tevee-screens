@@ -1,6 +1,6 @@
 // T04 (tour 2) : configuration de la connexion vérifiée au démarrage.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { assertAuthConfig, resolveBaseURL, resolveSecret, resolveTrustedProxyHops } from "./config";
+import { assertAuthConfig, authConfigWarnings, resolveBaseURL, resolveSecret, resolveTrustedProxyHops } from "./config";
 
 const SECRET = "s".repeat(16) + "t".repeat(16);
 
@@ -64,6 +64,7 @@ describe("instrumentation (register au démarrage du serveur)", () => {
     vi.stubEnv("BETTER_AUTH_SECRET", "court");
     vi.stubEnv("BETTER_AUTH_URL", "https://ecrans.example.com");
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const exit = vi.fn();
     const { register } = await import("@/instrumentation");
     await register(exit);
@@ -78,6 +79,7 @@ describe("instrumentation (register au démarrage du serveur)", () => {
     await register(exit);
     expect(exit).toHaveBeenCalledTimes(2);
     errors.mockRestore();
+    warn.mockRestore();
   });
 
   it("pendant `next build` ou hors Node.js : pas de vérification", async () => {
@@ -92,5 +94,39 @@ describe("instrumentation (register au démarrage du serveur)", () => {
     vi.stubEnv("NEXT_RUNTIME", "edge");
     await register(exit);
     expect(exit).not.toHaveBeenCalled();
+  });
+});
+
+describe("T04 tour 3 : avertissement au démarrage si TRUSTED_PROXY_HOPS=0 en production", () => {
+  const prod = { NODE_ENV: "production", BETTER_AUTH_SECRET: SECRET, BETTER_AUTH_URL: "https://ecrans.example.com" };
+
+  it("production sans proxy de confiance : un avertissement clair ; avec TRUSTED_PROXY_HOPS=1 ou en dev : aucun", () => {
+    for (const hops of [undefined, "", "0"]) {
+      const warnings = authConfigWarnings({ ...prod, TRUSTED_PROXY_HOPS: hops });
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toMatch(/TRUSTED_PROXY_HOPS=1/);
+    }
+    expect(authConfigWarnings({ ...prod, TRUSTED_PROXY_HOPS: "1" })).toEqual([]);
+    expect(authConfigWarnings({ NODE_ENV: "development" })).toEqual([]);
+  });
+
+  it("register : le serveur démarre (pas d'arrêt) mais l'avertissement est journalisé", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("NEXT_PHASE", "phase-production-server");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
+    vi.stubEnv("BETTER_AUTH_URL", "https://ecrans.example.com");
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "0");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const exit = vi.fn();
+    const { register } = await import("@/instrumentation");
+    await register(exit);
+    expect(exit).not.toHaveBeenCalled();
+    expect(String(warn.mock.calls.at(-1)?.[0])).toMatch(/Attention : TRUSTED_PROXY_HOPS=0/);
+    warn.mockClear();
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
+    await register(exit);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

@@ -74,3 +74,19 @@ export function assertAuthConfig(env: Env = process.env): void {
   resolveBaseURL(env.BETTER_AUTH_URL, env.NODE_ENV, env.AUTORISER_HTTP_LOCAL === "1");
   resolveTrustedProxyHops(env.TRUSTED_PROXY_HOPS);
 }
+
+/**
+ * Réglages acceptés mais risqués : avertissements journalisés au démarrage
+ * (le serveur démarre quand même).
+ */
+export function authConfigWarnings(env: Env = process.env): string[] {
+  const warnings: string[] = [];
+  if (env.NODE_ENV === "production" && resolveTrustedProxyHops(env.TRUSTED_PROXY_HOPS) === 0) {
+    warnings.push(
+      "TRUSTED_PROXY_HOPS=0 : l'adresse IP des visiteurs est inconnue. Les limites de tentatives de connexion " +
+        "sont alors communes à tout le monde (30 échecs en 15 minutes bloquent toutes les connexions, même avec le bon mot de passe ; " +
+        "5 échecs bloquent un compte pour tous). Derrière un proxy (cas normal en production), réglez TRUSTED_PROXY_HOPS=1.",
+    );
+  }
+  return warnings;
+}

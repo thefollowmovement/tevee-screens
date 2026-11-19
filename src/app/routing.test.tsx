@@ -289,6 +289,24 @@ describe("actions serveur : ouvrir / quitter un espace, se déconnecter", () => 
     expect(await f.handle.db.select().from(auditLog)).toHaveLength(0);
   });
 
+  it("admin : espace changé dans un autre onglet pendant l'ouverture → /admin avec un message, pas /connexion (tour 3)", async () => {
+    const { ouvrirEspace } = await import("./admin/actions");
+    const { getAuthService } = await import("@/server/auth/next");
+    const { OtherTabError, AccessDeniedError } = await import("@/server/auth");
+    await as("admin");
+    const spy = vi.spyOn(getAuthService(), "openClientSpace").mockRejectedValueOnce(new OtherTabError());
+    expect(await outcome(() => ouvrirEspace(formWith(f.ids.A)))).toBe("→ /admin?erreur=autre-onglet");
+    // Une autre AccessDeniedError (session fermée entre-temps) renvoie toujours vers /connexion.
+    spy.mockRejectedValueOnce(new AccessDeniedError("Votre session a expiré."));
+    expect(await outcome(() => ouvrirEspace(formWith(f.ids.A)))).toBe("→ /connexion");
+    spy.mockRestore();
+    const { default: AdminPage } = await import("./admin/page");
+    const html = await outcome(() =>
+      AdminPage({ searchParams: Promise.resolve({ erreur: "autre-onglet" }) } as unknown as PageProps<"/admin">),
+    );
+    expect(html).toContain("Vous avez changé d&#x27;espace dans un autre onglet");
+  });
+
   it("admin : ouvrir → /ecrans + audit ; quitter → /admin + audit", async () => {
     const { ouvrirEspace } = await import("./admin/actions");
     const { quitterEspace } = await import("./actions");

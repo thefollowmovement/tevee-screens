@@ -53,35 +53,44 @@ describe("LoginRateLimiter", () => {
 describe("LoginRateLimiter : réservation et taille maximale", () => {
   it("cancel retire une seule réservation", () => {
     const l = new LoginRateLimiter({ maxFailures: 2, now: () => 1 });
-    const a = l.recordFailure("k");
+    const a = l.recordFailure("k")!;
     l.recordFailure("k");
     expect(l.check("k").allowed).toBe(false);
     l.cancel("k", a);
     expect(l.check("k").allowed).toBe(true);
   });
 
-  it("au-delà de maxEntries, les entrées les plus anciennes (encore valides) sont oubliées", () => {
+  it("au-delà de maxEntries, les entrées encore valides ne sont JAMAIS oubliées : la nouvelle clé est refusée (tour 3)", () => {
     const l = new LoginRateLimiter({ maxEntries: 3, now: () => 1 });
-    for (const k of ["a", "b", "c", "d", "e"]) l.recordFailure(k);
+    for (const k of ["a", "b", "c"]) expect(l.recordFailure(k)).toBe(1);
+    expect(l.hasRoom("d")).toBe(false);
+    expect(l.recordFailure("d")).toBeNull();
     expect(l.size).toBe(3);
-    // « a » et « b » oubliés, « e » gardé.
-    for (let i = 0; i < 4; i++) l.recordFailure("e");
-    expect(l.check("e").allowed).toBe(false);
-    for (let i = 0; i < 4; i++) l.recordFailure("a");
-    expect(l.check("a").allowed).toBe(true);
+    // Une clé déjà présente peut toujours être notée (jusqu'au blocage).
+    for (let i = 0; i < 4; i++) expect(l.recordFailure("a")).not.toBeNull();
+    expect(l.check("a").allowed).toBe(false);
   });
 
-  it("une clé réutilisée devient la plus récente (pas oubliée la première)", () => {
-    const l = new LoginRateLimiter({ maxEntries: 2, maxFailures: 2, now: () => 1 });
+  it("une clé réutilisée devient la plus récente ; table pleine : refus plutôt qu'oubli", () => {
+    const clock = { now: 0 };
+    const l = new LoginRateLimiter({ maxEntries: 2, maxFailures: 2, now: () => clock.now, windowMs: 100 });
     l.recordFailure("a");
+    clock.now = 5;
     l.recordFailure("b");
+    clock.now = 10;
+    l.recordFailure("a"); // « a » passe en fin de table, « b » devient la tête
+    expect(l.check("a").allowed).toBe(false);
+    expect(l.recordFailure("c")).toBeNull();
+    // t = 106 : « b » (tête, t = 5) a expiré et laisse sa place ; « a » garde son échec de t = 10.
+    clock.now = 106;
+    expect(l.recordFailure("c")).not.toBeNull();
+    expect(l.size).toBe(2);
     l.recordFailure("a");
-    l.recordFailure("c");
     expect(l.check("a").allowed).toBe(false);
   });
 });
 
-describe("LoginAttemptGuard (5 par e-mail + IP, 20 par e-mail)", () => {
+describe("LoginAttemptGuard (5 par e-mail + IP, 20 par e-mail, 30 par IP)", () => {
   function guard() {
     const clock = { now: 1_000_000 };
     return { clock, g: new LoginAttemptGuard({ now: () => clock.now }) };

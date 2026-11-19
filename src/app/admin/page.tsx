@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getDataAccess } from "@/server/auth";
-import { requireAdminSpace } from "@/server/auth/next";
+import { OTHER_TAB_ERROR, requireAdminSpace } from "@/server/auth/next";
 import { ouvrirEspace } from "./actions";
 
 export const metadata: Metadata = { title: "Clients — Tevee Screens" };
@@ -15,6 +15,11 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       {erreur === "client-introuvable" && (
         <p role="alert" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
           Ce client n&apos;existe pas ou a été désactivé.
+        </p>
+      )}
+      {erreur === "autre-onglet" && (
+        <p role="alert" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
+          {OTHER_TAB_ERROR}
         </p>
       )}
       {clients.length === 0 ? (

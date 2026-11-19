@@ -316,8 +316,17 @@ test.describe("session", () => {
     const { context, page } = await newSession(browser, freshIp(info.project.name));
     await page.goto("/connexion");
     for (let i = 0; i < 5; i++) {
-      await login(page, "contact@boulangerie-martin.example.com", `mauvais-${i}-mot-de-passe`);
+      // Tour 3 : attendre la fin de chaque envoi. Sinon le champ est rempli
+      // pendant l'envoi précédent, React vide le formulaire à la fin de
+      // celui-ci et le clic suivant part avec un mot de passe vide — qui n'est
+      // plus compté par le limiteur (décision T04 tour 3).
+      await Promise.all([
+        page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/connexion"),
+        login(page, "contact@boulangerie-martin.example.com", `mauvais-${i}-mot-de-passe`),
+      ]);
       await expect(page.getByText("E-mail ou mot de passe incorrect.")).toBeVisible();
+      await expect(page.getByLabel("Mot de passe")).toHaveValue("");
+      await expect(page.getByRole("button", { name: "Se connecter" })).toBeEnabled();
     }
     await login(page, "contact@boulangerie-martin.example.com");
     await expect(page.getByText(/Trop de tentatives/)).toBeVisible();

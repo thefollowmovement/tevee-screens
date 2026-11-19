@@ -15,11 +15,17 @@ import { clients, sessions, users } from "@/server/db/schema";
 import { writeAudit } from "./audit";
 import type { Auth } from "./better-auth";
 import type { AccessContext, Tx } from "./context";
-import { AccessDeniedError, NotFoundError } from "./errors";
+import { AccessDeniedError, NotFoundError, OtherTabError } from "./errors";
 import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
 
 /** Message unique pour toute connexion refusée (on ne révèle pas si l'e-mail existe). */
 export const LOGIN_ERROR = "E-mail ou mot de passe incorrect.";
+
+/**
+ * Table du limiteur pleine d'entrées encore valides (inondation) : protection
+ * de dernier recours, on refuse plutôt que d'oublier un compte bloqué.
+ */
+export const RATE_LIMIT_FULL_ERROR = "Trop de tentatives, réessayez plus tard.";
 
 /** Longueur maximale d'une adresse e-mail (RFC 5321). Au-delà : refus immédiat. */
 export const EMAIL_MAX_LENGTH = 254;
@@ -232,9 +238,11 @@ export function createAuthService(deps: {
     async signIn(input: SignInInput): Promise<SignInResult> {
       const invalid: SignInResult = { ok: false, reason: "invalid", message: LOGIN_ERROR };
       const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
-      // E-mail démesuré : refusé avant tout (ni limiteur, ni better-auth).
-      if (email.length > EMAIL_MAX_LENGTH) return invalid;
       const password = typeof input.password === "string" ? input.password : "";
+      // E-mail vide, sans « @ » ou démesuré, mot de passe vide : refusé avant
+      // tout (ni limiteur, ni better-auth). Ces tentatives ne coûtent rien à
+      // l'attaquant : elles ne doivent pas pouvoir remplir les tables du limiteur.
+      if (email === "" || !email.includes("@") || email.length > EMAIL_MAX_LENGTH || password === "") return invalid;
 
       // Réservation AVANT toute attente : des tentatives simultanées ne peuvent
       // pas dépasser la limite.
@@ -243,10 +251,12 @@ export function createAuthService(deps: {
         return {
           ok: false,
           reason: "rate_limited",
-          message: `Trop de tentatives. Réessayez dans ${minutesText(attempt.retryAfterMs)}.`,
+          message:
+            attempt.reason === "full"
+              ? RATE_LIMIT_FULL_ERROR
+              : `Trop de tentatives. Réessayez dans ${minutesText(attempt.retryAfterMs)}.`,
         };
       }
-      if (email === "" || password === "") return invalid;
       const requestHeaders = input.headers ?? new Headers();
       let result;
       try {
@@ -265,7 +275,16 @@ export function createAuthService(deps: {
       // elle est fermée, il n'en reste qu'une.
       const previous = await getSession(requestHeaders);
       if (previous) {
-        if (previous.actingAs) await leaveClientSpace(previous, "nouvelle connexion").catch(() => undefined);
+        if (previous.actingAs) {
+          // L'échec de la fermeture de l'espace (audit) ne doit pas empêcher la
+          // connexion, mais il doit laisser une trace.
+          await leaveClientSpace(previous, "nouvelle connexion").catch((error: unknown) => {
+            console.error(
+              `Connexion : impossible de fermer l'espace client de la session précédente (${previous.sessionId}) :`,
+              error,
+            );
+          });
+        }
         await db.delete(sessions).where(eq(sessions.id, previous.sessionId));
       }
       const [row] = await db.select({ role: users.role }).from(users).where(eq(users.id, result.response.user.id));
@@ -314,7 +333,7 @@ export function createAuthService(deps: {
             ),
           )
           .returning({ id: sessions.id });
-        if (updated.length === 0) throw new AccessDeniedError("Vous avez changé d'espace dans un autre onglet. Rechargez la page.");
+        if (updated.length === 0) throw new OtherTabError();
         if (current !== null) {
           await writeAudit(tx, { ...admin, actingAsClientId: current }, {
             action: "space.close",

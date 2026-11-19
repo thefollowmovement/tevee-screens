@@ -84,7 +84,7 @@ export function clientIp(h: Headers, hops: number = resolveTrustedProxyHops()): 
 }
 
 /** Message quand une action vise un autre espace que celui de la session. */
-export const OTHER_TAB_ERROR = "Vous avez changé d'espace dans un autre onglet. Rechargez la page.";
+export { OTHER_TAB_ERROR } from "./errors";
 
 /**
  * Règle des actions d'écriture faites dans un espace client : le formulaire
