@@ -1,0 +1,61 @@
+// Réglages du worker, lus depuis les variables d'environnement (voir .env.example).
+import { getStorageDir } from "@/server/storage";
+import { readOfflineAfterMinutes } from "@/server/screens/status";
+
+export interface WorkerConfig {
+  /** Intervalle de synchro des états des écrans (WORKER_SYNC_INTERVAL_MS, défaut 60 s). */
+  syncIntervalMs: number;
+  /** Fréquence de recherche de nouveaux jobs (WORKER_JOB_POLL_MS, défaut 2 s). */
+  jobPollMs: number;
+  /** Hors ligne après ce nombre de minutes sans contact (SCREEN_OFFLINE_AFTER_MIN, défaut 10). */
+  offlineAfterMinutes: number;
+  /** Dossier des fichiers stockés (STORAGE_DIR, défaut ./.storage). */
+  storageDir: string;
+  /** Nombre maximal de tentatives en erreur avant l'échec définitif d'un job. */
+  jobMaxAttempts: number;
+  /** Bail d'un job en cours : passé ce délai, un autre worker peut le reprendre. */
+  jobLeaseMs: number;
+  /** Délai avant une nouvelle tentative après une erreur (doublé à chaque fois). */
+  jobRetryBaseMs: number;
+  /** Délai entre deux vérifications d'un job en attente (ex. écran hors ligne). */
+  waitingRecheckMs: number;
+  /** Attente maximale de l'image après une demande de capture. */
+  screenshotWaitMs: number;
+  /** Intervalle de vérification pendant cette attente. */
+  screenshotPollMs: number;
+  /** Une demande de capture en attente (écran hors ligne) est abandonnée après ce délai. */
+  screenshotGiveUpAfterMs: number;
+}
+
+export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
+  syncIntervalMs: 60_000,
+  jobPollMs: 2_000,
+  offlineAfterMinutes: 10,
+  jobMaxAttempts: 3,
+  jobLeaseMs: 10 * 60_000,
+  jobRetryBaseMs: 30_000,
+  waitingRecheckMs: 60_000,
+  screenshotWaitMs: 30_000,
+  screenshotPollMs: 2_000,
+  screenshotGiveUpAfterMs: 24 * 3_600_000,
+};
+
+function positiveInt(env: Record<string, string | undefined>, name: string, fallback: number): number {
+  const raw = env[name]?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`${name} doit être un nombre entier supérieur à 0 (reçu « ${raw} »).`);
+  }
+  return value;
+}
+
+export function readWorkerConfig(env: Record<string, string | undefined> = process.env): WorkerConfig {
+  return {
+    ...DEFAULT_WORKER_CONFIG,
+    syncIntervalMs: positiveInt(env, "WORKER_SYNC_INTERVAL_MS", DEFAULT_WORKER_CONFIG.syncIntervalMs),
+    jobPollMs: positiveInt(env, "WORKER_JOB_POLL_MS", DEFAULT_WORKER_CONFIG.jobPollMs),
+    offlineAfterMinutes: readOfflineAfterMinutes(env),
+    storageDir: getStorageDir(env),
+  };
+}

@@ -8,10 +8,14 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T01 | Initialiser le projet | — | Fait (2026-11-19) |
 | T02 | Client Xibo + Xibo simulé | T01 | Fait (2026-11-19, 2 tours) |
 | T03 | Base de données et isolation des clients | T01 | Fait (2026-11-19, 2 tours) |
-| T04 | Connexion et rôles | T03 | À faire |
-| T05 | Synchro des états + « Mes écrans » (lecture seule) | T02, T04 | À faire |
-| T06 | Admin : clients, attribution d'un écran | T05 | À faire |
-| T07 | Médiathèque | T04, T02 | À faire |
+| T04 | Connexion et rôles | T03 | En cours (tour 2) |
+| T05a | Worker : synchro des états des écrans + capture | T02, T03 | Fait (2026-11-19, 2 tours) |
+| T05b | Page « Mes écrans » (lecture seule) | T05a, T04 | À faire |
+| T06a | Attribution d'un écran : job de préparation Xibo (moteur) | T05a | Bloqué (3 tours) : verrou ESLint contournable par import dynamique ou réexport hors de `src/app/` ; branche poussée `feat/T06a-preparation-ecran` |
+| T06c | Verrou d'import du module d'attribution interne (suite de T06a, fusionnée avec lui) | T06a | En cours |
+| T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06a, T04 | À faire |
+| T07a | Médiathèque : envoi, contrôles, job d'envoi vers Xibo (moteur) | T05a | En cours |
+| T07b | Médiathèque : interface | T07a, T04 | À faire |
 | T08 | Modifier un écran + Publier avec suivi | T06, T07 | À faire |
 | T09 | Campagnes (création, liste, pause, duplication) | T08 | À faire |
 | T10 | Diffusion express | T09 | À faire |
@@ -50,7 +54,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 - Reprises T03 : la construction du contexte d'accès vérifie que l'utilisateur et son client sont **encore actifs** en base, et qu'un `actingAsClientId` désigne un client existant et actif (sinon refus) ; better-auth écrit dans `users` en respectant l'index unique `lower(email)`.
 
 
-## T05 — Synchro des états + « Mes écrans »
+## T05 — Synchro des états + « Mes écrans » (découpé en T05a worker / T05b page)
 - Worker (`src/worker/`) : toutes les 60 s, `GET /display` → met à jour l'état des écrans en base (en ligne/à jour, téléchargement, hors ligne si dernier contact > 10 min).
 - Page « Mes écrans » conforme à la maquette (cartes, voyants, alerte hors ligne, bouton capture qui déclenche `requestscreenshot`).
 - **Critères** : états corrects contre le mock (dont écran hors ligne) ; un client ne voit que ses écrans ; responsive téléphone.
@@ -95,5 +99,6 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 
 ## T14 — Durcissement
 - Revue sécurité complète (isolation, uploads, CSRF, limites de débit), tests fuseaux, revue mobile, performance des listes, messages d'erreur relus.
+- Reprises T05a : `pg_try_advisory_lock` pour garantir un seul worker de synchro ; couper la lecture d'une image Xibo au-delà de 10 Mo (aujourd'hui vérifiée après téléchargement) ; retirer les caractères de contrôle du nom d'écran venu de Xibo et alerter l'admin si l'écriture d'un même écran échoue plusieurs tours ; dédoublonnage des alertes par `details.jobId`.
 - Reprises T02/T03 : refuser au démarrage un `XIBO_CLIENT_SECRET` trop court ; clé `Symbol.for("tevee.systemDb")` sur `globalThis` pour survivre au rechargement de `next dev` ; accélérer la suite de tests (jeux de données partagés).
 - Reprises T01 : refuser de démarrer en production si `DATABASE_URL` est absent (sinon base en mémoire perdue au redémarrage) ; n'accepter que `postgres://`/`postgresql://` ou `pglite:` avec un message d'erreur clair ; ajouter `npm run build` à la CI.

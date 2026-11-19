@@ -18,6 +18,8 @@
 //                             body?, contentType?, headers?, truncateBody?, afterHandler?}
 //                            {type:"expireTokens"}
 //                            {type:"displayOffline" | "displayOnline", displayId}
+//                            {type:"screenshotImage", displayId, base64}   (image des prochaines captures)
+//                            option skip: N requêtes laissées passer avant la panne
 //   DELETE /__control/fault                  retire toutes les pannes
 //   GET  /__control/requests                 journal des requêtes reçues
 //   GET  /__control/state                    état courant (lecture)
@@ -73,6 +75,12 @@ export interface MockFault {
   network?: boolean;
   /** Nombre de requêtes touchées (défaut : illimité). */
   times?: number;
+  /**
+   * Laisse passer normalement les N premières requêtes correspondantes avant
+   * d'appliquer la panne (ex. `skip: 1` sur `/api/display` = la page 2 d'une
+   * liste paginée tombe en panne). Ajouté par la QA T05a.
+   */
+  skip?: number;
   /** Corps brut à renvoyer à la place de la réponse normale (ex. page HTML, JSON malformé, ""). Code : `status` ou 200. */
   body?: string;
   /** Type du corps brut (défaut text/html). */
@@ -91,7 +99,9 @@ export interface MockFault {
 export type MockControlCommand =
   | MockFault
   | { type: "expireTokens" }
-  | { type: "displayOffline" | "displayOnline"; displayId: number };
+  | { type: "displayOffline" | "displayOnline"; displayId: number }
+  /** Image (base64) que l'écran enverra à ses prochaines captures (pilotage QA T05a). */
+  | { type: "screenshotImage"; displayId: number; base64: string };
 
 export interface RecordedRequest {
   method: string;
@@ -266,8 +276,9 @@ function sans<T extends object, K extends keyof T>(objet: T, ...cles: K[]): Omit
   return copie;
 }
 
+/** Comme le vrai Xibo : le drapeau « autorisé » s'appelle `licensed` dans la réponse (filtre `authorised`). */
 function displayJson(d: MockDisplay) {
-  return { ...d };
+  return { ...sans(d, "authorised"), licensed: d.authorised };
 }
 
 function groupJson(g: MockDisplayGroup) {
@@ -505,7 +516,7 @@ export const ROUTES: RouteDef[] = [
       if (d.loggedIn === 1) {
         ctx.later(ctx.options.collectDelayMs, () => {
           if (d.loggedIn !== 1) return;
-          ctx.state.screenshots.set(d.displayId, { png: PLACEHOLDER_PNG, takenAt: Date.now() });
+          ctx.state.screenshots.set(d.displayId, { png: ctx.state.screenshotOverrides?.get(d.displayId) ?? PLACEHOLDER_PNG, takenAt: Date.now() });
           d.screenShotRequested = 0;
         });
       }
@@ -1113,6 +1124,12 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
         if (cmd.type === "displayOffline") d.lastAccessed = Math.floor(Date.now() / 1000) - 3600;
         return;
       }
+      case "screenshotImage": {
+        if (!ctx.state.displays.has(Number(cmd.displayId))) throw new Error(`écran ${cmd.displayId} inconnu`);
+        ctx.state.screenshotOverrides ??= new Map();
+        ctx.state.screenshotOverrides.set(Number(cmd.displayId), new Uint8Array(Buffer.from(String(cmd.base64 ?? ""), "base64")));
+        return;
+      }
       default:
         throw new Error("type de commande inconnu");
     }
@@ -1193,12 +1210,17 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
     journal.push({ method: methode, path: chemin, queryParams: queryNames, formParams: [...corpsValeurs.keys()], contentType, at: Date.now() });
 
     // Pannes injectées.
-    const panne = faults.find(
+    const panneTrouvee = faults.find(
       (f) =>
         f.restant > 0 &&
         (!f.method || f.method.toUpperCase() === methode) &&
         (f.path.endsWith("*") ? chemin.startsWith(f.path.slice(0, -1)) : chemin === f.path),
     );
+    let panne = panneTrouvee;
+    if (panne && (panne.skip ?? 0) > 0) {
+      panne.skip = (panne.skip ?? 0) - 1;
+      panne = undefined;
+    }
     if (panne) panne.restant -= 1;
     // Applique une panne ; renvoie true si la réponse a été prise en charge.
     const appliquerPanne = async (p: MockFault, normale?: Reply): Promise<boolean> => {

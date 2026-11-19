@@ -82,3 +82,7 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 - [ ] Durée de vie réelle du token (`expires_in`) renvoyée par Xibo pour une application « client credentials »
 - [ ] Xibo renvoie-t-il parfois une réponse 200 **vide** ou une page **HTML** (page de connexion, maintenance, proxy) à la place du JSON ? (le client lève alors une erreur « réponse inattendue »)
 - [ ] `PUT /display/requestscreenshot/{displayId}` renvoie bien l'écran (objet avec `displayId`) et non une réponse vide (le client exige l'objet)
+- [ ] (T05a) `GET /display` : `lastAccessed` est-il un horodatage Unix en secondes (swagger : entier « in CMS time ») ou un texte « AAAA-MM-JJ HH:MM:SS » ? (le worker accepte les deux, le texte étant lu en heure de Paris)
+- [ ] (T05a) `GET /display` : le drapeau « écran autorisé » s'appelle bien `licensed` dans la réponse (1 = autorisé) — sinon les nouveaux écrans ne seront jamais détectés
+- [ ] (T05a) Après une demande de capture, Xibo remet-il `screenShotRequested` à 0 quand le player a envoyé l'image ? (le worker attend ce passage à 0, 30 s au plus) ; délai réel sur LG, Samsung et Android
+- [ ] (T05a) Comment récupérer l'image de la capture par l'API (à adapter dans `fetchScreenshotImage`, `src/worker/jobs/screenshot.ts`) et son format (PNG ou JPEG)

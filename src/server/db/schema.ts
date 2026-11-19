@@ -87,6 +87,8 @@ export const jobStatus = pgEnum("job_status", [
   "waiting",
 ]);
 export const alertLevel = pgEnum("alert_level", ["info", "warning", "critical"]);
+/** Qui a créé un job : un utilisateur client, l'équipe Tevee, ou le worker lui-même. */
+export const jobCreatorRole = pgEnum("job_creator_role", ["client", "admin", "system"]);
 
 // ─── Clients et utilisateurs ───────────────────────────────────────────────
 
@@ -232,6 +234,24 @@ export const screens = pgTable(
     mediaStatus: screenMediaStatus("media_status"),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
     lastScreenshotAt: timestamp("last_screenshot_at", { withTimezone: true }),
+    /**
+     * Chemin de la dernière capture, relatif à `STORAGE_DIR`, toujours généré
+     * par le serveur (worker). Jamais fourni par un client.
+     */
+    lastScreenshotPath: text("last_screenshot_path"),
+    /**
+     * Nombre de lectures consécutives de la liste Xibo sans cet écran. On ne
+     * déclare un écran disparu qu'à partir de 3 lectures (`xibo_missing_at`).
+     */
+    xiboMissingReads: integer("xibo_missing_reads").notNull().default(0),
+    /**
+     * Instant de la dernière lecture « sans l'écran » comptée : une lecture
+     * n'est comptée qu'une fois par intervalle de synchro (une synchro
+     * manuelle n'accélère pas la déclaration « introuvable »).
+     */
+    xiboMissingCountedAt: timestamp("xibo_missing_counted_at", { withTimezone: true }),
+    /** Rempli quand l'écran est introuvable dans Xibo (3 lectures sans lui) ; nul sinon. */
+    xiboMissingAt: timestamp("xibo_missing_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -467,8 +487,15 @@ export const JOB_TYPES = [
   "express_broadcast", // T10 : lancer ou annuler une diffusion express
   "sync", // T05 : synchro des états des écrans
   "reconcile", // T13 : réconciliation base ↔ Xibo
+  "screenshot", // T05 : demander une capture d'écran et la stocker
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
+
+/**
+ * Types réservés à l'équipe Tevee et au worker : un client ne peut pas les
+ * créer, et le worker refuse d'exécuter un job de ce type créé par un client.
+ */
+export const SYSTEM_JOB_TYPES = ["prepare_screen", "sync", "reconcile"] as const satisfies readonly JobType[];
 
 /** Action longue (publier, envoyer une vidéo…) exécutée par le worker. */
 export const jobs = pgTable(
@@ -486,6 +513,23 @@ export const jobs = pgTable(
     attempts: integer("attempts").notNull().default(0),
     /** Message d'erreur lisible par un non-développeur. */
     error: text("error"),
+    /**
+     * Rôle de l'auteur du job, écrit par la garde (jamais fourni par
+     * l'appelant). Par défaut « client » : le moins de droits possible.
+     */
+    createdByRole: jobCreatorRole("created_by_role").notNull().default("client"),
+    /**
+     * Pas avant cet instant (nul = tout de suite) : nouvelle tentative
+     * différée, job en attente, ou fin du bail d'un job en cours (passé ce
+     * délai, un job « running » est considéré comme abandonné par son worker).
+     */
+    runAfter: timestamp("run_after", { withTimezone: true }),
+    /**
+     * La dernière tentative s'est arrêtée sans savoir si Xibo a exécuté
+     * l'action (`resultatIncertain`, ou worker arrêté en cours de route) :
+     * vérifier dans Xibo avant de recommencer.
+     */
+    resultUncertain: boolean("result_uncertain").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     startedAt: timestamp("started_at", { withTimezone: true }),
@@ -494,6 +538,10 @@ export const jobs = pgTable(
   (t) => [
     index("jobs_client_id_idx").on(t.clientId),
     index("jobs_status_idx").on(t.status),
+    // Une seule demande de capture active par écran et par client (double clic).
+    uniqueIndex("jobs_screenshot_active_idx")
+      .on(sql`coalesce(${t.clientId}, '')`, sql`(${t.payload} ->> 'screenId')`)
+      .where(sql`${t.type} = 'screenshot' AND ${t.status} IN ('pending', 'running', 'waiting')`),
     check("jobs_attempts_check", sql`${t.attempts} >= 0`),
     check(
       "jobs_type_check",
@@ -517,7 +565,13 @@ export const alerts = pgTable(
     updatedAt: updatedAt(),
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   },
-  (t) => [index("alerts_client_id_idx").on(t.clientId)],
+  (t) => [
+    index("alerts_client_id_idx").on(t.clientId),
+    // Au plus une alerte « Xibo injoignable » active à la fois.
+    uniqueIndex("alerts_xibo_unreachable_active_idx")
+      .on(t.type)
+      .where(sql`${t.type} = 'xibo_unreachable' AND NOT ${t.resolved}`),
+  ],
 );
 
 /**
