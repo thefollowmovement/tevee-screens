@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { JOB_TYPES, SYSTEM_JOB_TYPES, jobs, type JobType } from "@/server/db/schema";
 import { writeAudit } from "../audit";
@@ -44,6 +44,53 @@ const jobInScope = (ctx: AccessContext, id: string) =>
   and(eq(jobs.id, id), scopeCondition(resolveScope(ctx), jobs.clientId));
 
 /**
+ * Crée un job avec les contrôles de la garde (type, rôle, client) et sa ligne
+ * d'audit, dans la transaction fournie (utilisée aussi par la demande de
+ * suppression d'un média, qui crée sa tâche dans la même transaction).
+ */
+export async function insertJob(tx: Executor, ctx: AccessContext, input: JobCreate): Promise<Job> {
+  const scope = resolveScope(ctx);
+  assertOnlyFields(input, allowedFields(ctx, ["clientId", "type", "payload"], ["steps"]));
+  if (!(JOB_TYPES as readonly string[]).includes(input.type)) {
+    throw new ValidationError("Type de tâche inconnu.");
+  }
+  if (ctx.role !== "admin" && (SYSTEM_JOB_TYPES as readonly string[]).includes(input.type)) {
+    throw new AccessDeniedError("Cette tâche est réservée à l'équipe Tevee.");
+  }
+  const clientId = ownerForCreate(scope, input.clientId, { nullable: true });
+  const createdByRole = ctx.role === "admin" ? "admin" : "client";
+  const [row] = await tx
+    .insert(jobs)
+    .values({ ...input, clientId, createdByRole })
+    .returning();
+  await writeAudit(tx, ctx, {
+    action: "job.create",
+    targetType: "job",
+    targetId: row!.id,
+    clientId,
+    details: { type: row!.type },
+  });
+  return row!;
+}
+
+/** Suppression de ce média en cours (tâche `delete_media` active) ? */
+export async function hasActiveDeleteMediaJob(tx: Executor, clientId: string, mediaId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.type, "delete_media"),
+        eq(jobs.clientId, clientId),
+        inArray(jobs.status, [...ACTIVE_STATUSES]),
+        sql`${jobs.payload} ->> 'mediaId' = ${mediaId}`,
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+/**
  * Jobs (actions longues). Le client voit et crée les siens (ex. « Publier »),
  * avec un type pris dans `JOB_TYPES` ; il n'écrit jamais ni les étapes ni le
  * statut : l'avancement est écrit par le worker (accès système) ou l'équipe
@@ -81,31 +128,8 @@ export function jobsRepository(db: Database) {
       return findVisibleJob(db, ctx, id);
     },
 
-    async create(ctx: AccessContext, input: JobCreate): Promise<Job> {
-      const scope = resolveScope(ctx);
-      assertOnlyFields(input, allowedFields(ctx, ["clientId", "type", "payload"], ["steps"]));
-      if (!(JOB_TYPES as readonly string[]).includes(input.type)) {
-        throw new ValidationError("Type de tâche inconnu.");
-      }
-      if (ctx.role !== "admin" && (SYSTEM_JOB_TYPES as readonly string[]).includes(input.type)) {
-        throw new AccessDeniedError("Cette tâche est réservée à l'équipe Tevee.");
-      }
-      const clientId = ownerForCreate(scope, input.clientId, { nullable: true });
-      const createdByRole = ctx.role === "admin" ? "admin" : "client";
-      return db.transaction(async (tx) => {
-        const [row] = await tx
-          .insert(jobs)
-          .values({ ...input, clientId, createdByRole })
-          .returning();
-        await writeAudit(tx, ctx, {
-          action: "job.create",
-          targetType: "job",
-          targetId: row!.id,
-          clientId,
-          details: { type: row!.type },
-        });
-        return row!;
-      });
+    create(ctx: AccessContext, input: JobCreate): Promise<Job> {
+      return db.transaction((tx) => insertJob(tx, ctx, input));
     },
 
     async update(ctx: AccessContext, id: string, patch: JobUpdate): Promise<Job> {

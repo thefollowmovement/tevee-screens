@@ -349,12 +349,12 @@ describe("suppression d'un média", () => {
     expect(row.deletingAt).toBeNull();
   });
 
-  it("Xibo en panne pendant la suppression : nouvel essai, puis réussite (média déjà absent ignoré)", async () => {
+  it("Xibo en panne pendant la suppression mais média supprimé : vérifié par une lecture, suppression terminée", async () => {
     const media = await uploaded();
     const job = await deleteMedia(b.ctx.a, media.id, serviceDeps());
     b.mock.control({ type: "http", path: `/api/library/${media.xiboMediaId}`, method: "DELETE", status: 500, afterHandler: true, times: 1 });
-    await run();
-    expect((await jobRow(job.id)).status).toBe("pending");
+    // Tour 3 : la réponse incertaine est vérifiée tout de suite (GET) ; le
+    // média a disparu de Xibo, la suppression continue sans nouvelle tentative.
     await run();
     expect((await jobRow(job.id)).status).toBe("succeeded");
     expect(xiboMedia()).toHaveLength(0);

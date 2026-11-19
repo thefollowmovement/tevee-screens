@@ -3,7 +3,8 @@
 // lisible des endroits. Sinon le média passe « en cours de suppression »
 // (`deleting_at` : la garde refuse alors toute nouvelle utilisation) et un job
 // `delete_media` le supprime dans Xibo, puis supprime la ligne et les fichiers
-// (média et vignette). Si Xibo échoue, le worker lève cet état.
+// (média et vignette). Si Xibo échoue de façon certaine (ou si le média y est
+// confirmé présent), le worker lève cet état ; si l'on ne sait pas, il le garde.
 import "server-only";
 import {
   ValidationError,
@@ -82,22 +83,18 @@ export async function deleteMedia(
   const existing = await activeMediaJob(ctx, deps, media.id);
   if (existing) return reuseOrRefuse(existing);
 
-  // Contrôle d'usage et passage « en cours de suppression » sous verrou.
-  const usage = await deps.data.media.markDeleting(ctx, media.id);
-  if (usage.length > 0) throw new MediaInUseError(usage.map(describeUsage));
+  // Contrôle d'usage, passage « en cours de suppression » et création de la
+  // tâche dans une seule transaction : en cas d'échec, rien n'est écrit (pas
+  // d'état à lever, ce qu'un client n'a d'ailleurs pas le droit de faire).
+  let request: Awaited<ReturnType<typeof deps.data.media.requestDeletion>>;
   try {
-    return await deps.data.jobs.create(ctx, {
-      type: "delete_media",
-      clientId: media.clientId,
-      payload: { mediaId: media.id },
-    });
+    request = await deps.data.media.requestDeletion(ctx, media.id);
   } catch (error) {
     // Une autre tâche sur ce média vient d'être créée en même temps.
     const concurrent = isUniqueViolation(error) ? await activeMediaJob(ctx, deps, media.id) : undefined;
-    if (concurrent?.type === "delete_media") return concurrent;
-    // Pas de tâche de suppression : le média ne doit pas rester bloqué.
-    await deps.data.media.unmarkDeleting(ctx, media.id).catch(() => undefined);
     if (concurrent) return reuseOrRefuse(concurrent);
     throw error;
   }
+  if (request.usage.length > 0 || !request.job) throw new MediaInUseError(request.usage.map(describeUsage));
+  return request.job;
 }

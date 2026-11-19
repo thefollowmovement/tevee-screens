@@ -15,6 +15,7 @@ import {
   assertOnlyFields,
   firstOrNotFound,
   ownerForCreate,
+  requireGlobalAdmin,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -22,6 +23,7 @@ import {
   type WithOptionalClient,
 } from "../context";
 import { NotFoundError, ValidationError } from "../errors";
+import { hasActiveDeleteMediaJob, insertJob, type Job } from "./jobs";
 
 export type Media = typeof media.$inferSelect;
 type MediaInsert = typeof media.$inferInsert;
@@ -123,6 +125,38 @@ export async function findMediaUsage(tx: Executor, ctx: AccessContext, id: strin
   ];
 }
 
+/**
+ * Sous verrou (`FOR UPDATE`) : contrôle d'usage puis, si le média n'est
+ * utilisé nulle part, état « en cours de suppression » (`deleting_at`).
+ */
+async function lockAndMarkDeleting(
+  tx: Executor,
+  ctx: AccessContext,
+  id: string,
+): Promise<{ row: Media; usage: MediaUsage[] }> {
+  const scope = resolveScope(ctx);
+  const [row] = await tx
+    .select()
+    .from(media)
+    .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)))
+    .for("update");
+  if (!row) throw new NotFoundError("média");
+  const usage = await findMediaUsage(tx, ctx, id);
+  if (usage.length > 0 || row.deletingAt !== null) return { row, usage };
+  await tx
+    .update(media)
+    .set({ deletingAt: new Date() })
+    .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)));
+  await writeAudit(tx, ctx, {
+    action: "media.delete_requested",
+    targetType: "media",
+    targetId: id,
+    clientId: row.clientId,
+    details: { name: row.name },
+  });
+  return { row, usage };
+}
+
 export function mediaRepository(db: Database) {
   return {
     async list(ctx: AccessContext): Promise<Media[]> {
@@ -193,43 +227,59 @@ export function mediaRepository(db: Database) {
      * Demande de suppression : sous verrou (`FOR UPDATE`), vérifie que le
      * média n'est utilisé nulle part puis le marque « en cours de
      * suppression » (`deleting_at`). Renvoie les endroits d'utilisation (rien
-     * n'est marqué s'il y en a).
+     * n'est marqué s'il y en a). Ne crée pas de tâche : préférer
+     * `requestDeletion`, qui fait les deux ensemble.
      */
     async markDeleting(ctx: AccessContext, id: string): Promise<MediaUsage[]> {
+      return db.transaction(async (tx) => (await lockAndMarkDeleting(tx, ctx, id)).usage);
+    },
+
+    /**
+     * Demande de suppression complète, en UNE transaction : contrôle d'usage
+     * sous verrou, état « en cours de suppression » et création de la tâche
+     * `delete_media`. Si la tâche ne peut pas être créée (une autre tâche est
+     * active sur ce média : index unique), rien n'est écrit, donc rien à
+     * annuler. Renvoie les endroits d'utilisation (et pas de tâche) s'il y en a.
+     */
+    async requestDeletion(ctx: AccessContext, id: string): Promise<{ usage: MediaUsage[]; job: Job | null }> {
       return db.transaction(async (tx) => {
+        const { row, usage } = await lockAndMarkDeleting(tx, ctx, id);
+        if (usage.length > 0) return { usage, job: null };
+        const job = await insertJob(tx, ctx, {
+          type: "delete_media",
+          clientId: row.clientId,
+          payload: { mediaId: row.id },
+        });
+        return { usage, job };
+      });
+    },
+
+    /**
+     * Lève l'état « en cours de suppression ». Réservé à l'équipe Tevee hors de
+     * l'espace d'un client (le worker, lui, écrit en accès système), et refusé
+     * tant qu'une tâche de suppression est active pour ce média : seule la
+     * tâche sait si Xibo a déjà effacé le média.
+     */
+    async unmarkDeleting(ctx: AccessContext, id: string): Promise<void> {
+      await db.transaction(async (tx) => {
         const scope = resolveScope(ctx);
-        const [row] = await tx
+        const [existing] = await tx
           .select()
           .from(media)
           .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)))
           .for("update");
-        if (!row) throw new NotFoundError("média");
-        const usage = await findMediaUsage(tx, ctx, id);
-        if (usage.length > 0 || row.deletingAt !== null) return usage;
-        await tx
-          .update(media)
-          .set({ deletingAt: new Date() })
-          .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)));
-        await writeAudit(tx, ctx, {
-          action: "media.delete_requested",
-          targetType: "media",
-          targetId: id,
-          clientId: row.clientId,
-          details: { name: row.name },
-        });
-        return [];
-      });
-    },
-
-    /** Annule l'état « en cours de suppression » (la tâche n'a pas pu être créée). */
-    async unmarkDeleting(ctx: AccessContext, id: string): Promise<void> {
-      await db.transaction(async (tx) => {
-        const existing = await findVisibleMedia(tx, ctx, id);
+        if (!existing) throw new NotFoundError("média");
+        requireGlobalAdmin(ctx);
+        if (await hasActiveDeleteMediaJob(tx, existing.clientId, existing.id)) {
+          throw new ValidationError(
+            "Une tâche de suppression de ce média est en cours : attendez qu'elle soit terminée.",
+          );
+        }
         if (existing.deletingAt === null) return;
         await tx
           .update(media)
           .set({ deletingAt: null })
-          .where(and(eq(media.id, id), scopeCondition(resolveScope(ctx), media.clientId)));
+          .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)));
         await writeAudit(tx, ctx, {
           action: "media.delete_cancelled",
           targetType: "media",

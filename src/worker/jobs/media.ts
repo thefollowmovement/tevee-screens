@@ -43,7 +43,9 @@ import {
 import { isThumbnailPath, isUuid, removeStoredFile, resolveInStorage } from "@/server/storage";
 import {
   findOrCreateClientFolder,
+  XiboError,
   XiboNotFoundError,
+  XiboUnavailableError,
   XiboValidationError,
   type XiboClient,
 } from "@/server/xibo";
@@ -350,6 +352,28 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
 export const IN_USE_IN_XIBO =
   "Xibo indique que ce média est encore utilisé sur un écran : l'équipe Tevee doit vérifier avant de le supprimer.";
 
+/** Le média Xibo `id` existe-t-il encore ? (lecture rejouable, GET) */
+async function presentInXibo(xibo: XiboClient, id: number): Promise<boolean> {
+  const found = await xibo.listMedia({ mediaId: id });
+  return found.some((m) => m.mediaId === id);
+}
+
+/**
+ * Après un échec de la suppression dans Xibo : peut-on rendre le média de
+ * nouveau utilisable ? Oui s'il n'a pas d'id Xibo, s'il est confirmé présent,
+ * ou si rien n'a pu le supprimer (aucune réponse incertaine sur lui). Sinon on
+ * relit Xibo ; dans le doute, non.
+ */
+async function canStopDeleting(
+  xibo: XiboClient,
+  linked: number | null,
+  maybeGone: boolean,
+  confirmedPresent: boolean,
+): Promise<boolean> {
+  if (linked === null || confirmedPresent || !maybeGone) return true;
+  return (await presentInXibo(xibo, linked).catch(() => false)) === true;
+}
+
 export function createDeleteMediaHandler(): JobHandler {
   return {
     // Supprimer est sans risque à refaire (un média déjà absent est ignoré).
@@ -398,24 +422,60 @@ export function createDeleteMediaHandler(): JobHandler {
       }
 
       // 2. Suppression dans Xibo : les copies éventuelles (envoi à la réponse
-      //    perdue) d'abord, le média relié en dernier. Si Xibo échoue, l'état
-      //    est levé et le média reste utilisable.
+      //    perdue) d'abord, le média relié en dernier.
+      //    Réponse incertaine (5xx, coupure, délai : Xibo a peut-être supprimé)
+      //    → lecture rejouable : disparu = supprimé, on continue ; encore là =
+      //    échec, l'état est levé et le média reste utilisable ; lecture
+      //    impossible = on ne sait pas, l'état « en cours de suppression » est
+      //    gardé (sinon le média pourrait revenir sur un écran alors que son id
+      //    Xibo n'existe plus). L'état n'est levé que si le média relié est
+      //    sûrement encore dans Xibo.
       await run.setSteps(steps("running", "pending"), "xibo");
+      const linked = media.xiboMediaId;
+      // Une tentative précédente n'a pas pu trancher (ou le worker s'est arrêté) :
+      // le média relié a peut-être déjà été supprimé de Xibo.
+      let linkedMaybeGone = run.job.resultUncertain;
+      let linkedConfirmedPresent = false;
+      let undecided = false;
       try {
-        const copies = (await findInXibo(xibo, media.id)).map((m) => m.mediaId).filter((id) => id !== media.xiboMediaId);
-        const ids = media.xiboMediaId === null ? copies : [...copies, media.xiboMediaId];
+        const copies = (await findInXibo(xibo, media.id)).map((m) => m.mediaId).filter((id) => id !== linked);
+        const ids = linked === null ? copies : [...copies, linked];
         for (const id of ids) {
           try {
             await xibo.deleteMedia(id, { forceDelete: false });
           } catch (error) {
             if (error instanceof XiboNotFoundError) continue;
-            if (error instanceof XiboValidationError) throw new JobRefusedError(IN_USE_IN_XIBO);
-            throw error;
+            if (error instanceof XiboValidationError) {
+              // Xibo refuse : le média est encore utilisé chez lui, donc présent.
+              if (id === linked) linkedConfirmedPresent = true;
+              throw new JobRefusedError(IN_USE_IN_XIBO);
+            }
+            if (!(error instanceof XiboError && error.resultatIncertain)) throw error;
+            if (id === linked) linkedMaybeGone = true;
+            const present = await presentInXibo(xibo, id).catch(() => null);
+            if (present === null) {
+              undecided = true;
+              throw error;
+            }
+            if (!present) continue; // Xibo l'a bien supprimé : réponse perdue.
+            if (id === linked) linkedConfirmedPresent = true;
+            throw new JobRetryableError(
+              `Xibo n'a pas supprimé le média : il est toujours dans la médiathèque des écrans (${error.status ? `Xibo en erreur, code ${error.status}` : "pas de réponse de Xibo"}).`,
+            );
           }
         }
       } catch (error) {
-        await setDeleting(db, null).catch(() => undefined);
-        throw error;
+        if (!undecided && (await canStopDeleting(xibo, linked, linkedMaybeGone, linkedConfirmedPresent))) {
+          await setDeleting(db, null).catch(() => undefined);
+          throw error;
+        }
+        // État gardé : la tentative suivante doit savoir que le doute demeure
+        // (le runner mémorise `result_uncertain` d'après la dernière erreur).
+        if (error instanceof JobRefusedError || (error instanceof XiboError && error.resultatIncertain)) throw error;
+        throw new XiboUnavailableError(
+          `${error instanceof Error ? error.message : String(error)} On ne sait pas encore si Xibo a déjà supprimé le média : il reste « en cours de suppression ».`,
+          { resultatIncertain: true },
+        );
       }
       // La base reflète Xibo avant la suppression de la ligne.
       await db.update(mediaTable).set({ xiboMediaId: null }).where(mediaRow(media));

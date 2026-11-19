@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createDataAccess, NotFoundError, type DataAccess } from "@/server/auth";
 import { jobs, media as mediaTable } from "@/server/db/schema";
@@ -179,20 +179,22 @@ describe("demande de suppression : état « en cours de suppression »", () => {
 
   it("tâche impossible à créer : le média n'est pas laissé « en cours de suppression »", async () => {
     const media = await imported();
-    const broken: MediaServiceDeps = {
-      ...deps,
-      data: {
-        ...data,
-        jobs: {
-          ...data.jobs,
-          create: async () => {
-            throw new Error("base indisponible");
-          },
-        },
-      },
-    };
-    await expect(deleteMedia(b.ctx.a, media.id, broken)).rejects.toThrow("base indisponible");
-    expect((await allMedia())[0]!.deletingAt).toBeNull();
+    // Tour 3 : la tâche est créée dans la même transaction que l'état (un
+    // client n'a plus le droit de lever l'état) ; la panne est donc simulée
+    // dans la base, à l'insertion de la tâche.
+    await b.handle.db.execute(sql`
+      CREATE FUNCTION qa_refuse_job() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'base indisponible'; END $$`);
+    await b.handle.db.execute(sql`CREATE TRIGGER qa_refuse_job BEFORE INSERT ON jobs FOR EACH ROW EXECUTE FUNCTION qa_refuse_job()`);
+    try {
+      const error = await deleteMedia(b.ctx.a, media.id, deps).then(() => null, (e: unknown) => e);
+      const messages = [error, (error as { cause?: unknown })?.cause].map((e) => (e instanceof Error ? e.message : ""));
+      expect(messages.join(" ")).toMatch(/base indisponible/);
+      expect((await allMedia())[0]!.deletingAt).toBeNull();
+    } finally {
+      await b.handle.db.execute(sql`DROP TRIGGER qa_refuse_job ON jobs`);
+      await b.handle.db.execute(sql`DROP FUNCTION qa_refuse_job()`);
+    }
   });
 
   it("identifiant hors format : « introuvable », jamais une erreur SQL", async () => {
