@@ -11,7 +11,8 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T04 | Connexion et rôles | T03 | En cours (tour 2) |
 | T05a | Worker : synchro des états des écrans + capture | T02, T03 | Fait (2026-11-19, 2 tours) |
 | T05b | Page « Mes écrans » (lecture seule) | T05a, T04 | À faire |
-| T06a | Attribution d'un écran : job de préparation Xibo (moteur) | T05a | En cours |
+| T06a | Attribution d'un écran : job de préparation Xibo (moteur) | T05a | Bloqué (3 tours) : verrou ESLint contournable par import dynamique ou réexport hors de `src/app/` ; branche poussée `feat/T06a-preparation-ecran` |
+| T06c | Verrou d'import du module d'attribution interne (suite de T06a, fusionnée avec lui) | T06a | En cours |
 | T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06a, T04 | À faire |
 | T07a | Médiathèque : envoi, contrôles, job d'envoi vers Xibo (moteur) | T05a | En cours |
 | T07b | Médiathèque : interface | T07a, T04 | À faire |
