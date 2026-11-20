@@ -2,6 +2,19 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-20 (midi) — Session lancée à la main
+- Tickets fusionnés : T07b — médiathèque, interface (commit 5492f80, 1 tour : relecture et tests validés du premier coup). Le commerçant glisse-dépose ses images et vidéos (ou les choisit depuis son téléphone), voit la progression de chaque envoi puis l'état (« Envoi vers les écrans… », « Prêt », « Échec » avec « Réessayer »), cherche par nom, et supprime avec confirmation. Un média encore utilisé ne peut pas être supprimé : la page dit où il est utilisé. L'admin peut « Débloquer » un média resté bloqué en suppression (page Clients). 1 726 tests verts, parcours testés sur ordinateur et téléphone.
+- Ce que les tests ont vérifié : fichiers déguisés (programme renommé en .jpg, image piégée), fichiers trop lourds arrêtés pendant l'envoi, envoi coupé sans laisser de déchet, aucun accès aux médias d'un autre commerce, aucun message technique de Xibo montré au commerçant, pas de doublon dans Xibo même quand Xibo répond mal.
+- Décisions prises : le bouton « Débloquer » est réservé à l'admin Tevee hors espace client ; un envoi doit venir de la page de l'app (protection contre les sites tiers).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Importer une photo : elle doit apparaître dans la Bibliothèque Xibo (dossier `tevee-client-…`, nom `tevee-media-…`), puis passer « Prêt » dans l'app.
+  2. Importer une vidéo d'iPhone (.MOV) et une vidéo 4K : elles doivent arriver en MP4 1080p au plus et se lire sur un écran LG/Samsung.
+  3. Supprimer un média non utilisé : il doit disparaître de la Bibliothèque Xibo.
+  4. Derrière le vrai serveur HTTPS : une image de 15 Mo doit arriver entière, une de 25 Mo doit afficher « Image trop lourde » ; le proxy doit laisser passer 300 Mo et transmettre `Host` / `X-Forwarded-Host`, sinon les envois sont refusés.
+  5. ffmpeg doit être installé sur le serveur de production (vignettes et conversion des vidéos).
+- En cours : T06d (verrou de l'attribution d'un écran, tour 2 : la relecture demande une dernière correction, le testeur vérifie encore).
+- Prochain ticket : T08 (modifier un écran + publier) dès que T06d est fusionné ; en attendant, T12 (alertes) peut démarrer.
+
 ## 2026-11-20 (fin de matinée) — Session lancée à la main
 - Tickets fusionnés : T05b — page « Mes écrans » (commit b23ae2d, 3 tours). Le commerçant voit chaque écran avec sa dernière capture, un voyant (en ligne, téléchargement, hors ligne) et un bandeau si un écran ne répond plus ; le bouton « Rafraîchir la capture » demande une nouvelle photo de l'écran et la carte se met à jour toute seule. 1 588 tests verts, parcours testés sur ordinateur et téléphone.
 - Ce que les contrôles ont attrapé avant la fusion : ouvrir l'image d'une capture déconnectait l'utilisateur (deux copies de la base locale ouvertes en même temps) ; un identifiant piégé provoquait une erreur serveur ; un échec de capture aurait affiché au commerçant le message technique de Xibo ; la phrase « L'équipe Tevee est prévenue » promettait une alerte qui n'existe pas encore (retirée, à remettre avec T12).

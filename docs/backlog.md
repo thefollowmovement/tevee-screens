@@ -16,7 +16,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T06d | Verrou d'import par résolution TypeScript (test d'architecture) — reprend T06a + T06c et les fusionne avec lui | T06c | En cours |
 | T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06d, T04 | À faire |
 | T07a | Médiathèque : envoi, contrôles, job d'envoi vers Xibo (moteur) | T05a | Fait (2026-11-20, 3 tours) |
-| T07b | Médiathèque : interface | T07a, T04 | En cours (tour 1) |
+| T07b | Médiathèque : interface | T07a, T04 | Fait (2026-11-20, 1 tour) |
 | T08 | Modifier un écran + Publier avec suivi | T06, T07 | À faire |
 | T09 | Campagnes (création, liste, pause, duplication) | T08 | À faire |
 | T10 | Diffusion express | T09 | À faire |
@@ -106,6 +106,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 - Job périodique qui compare ce que notre base attend et ce que Xibo contient (playlists, événements) et signale les écarts à l'admin (pas de correction automatique en V1).
 
 ## T14 — Durcissement
+- Reprises T07b : `isSameOrigin` ne doit lire `X-Forwarded-Host` que si `TRUSTED_PROXY_HOPS > 0` ; après « Débloquer », la carte du client doit repasser à « Prêt » ; borner la lecture des tâches d'envoi/suppression (`listLibrary`) et de capture ; lire la taille d'un fichier servi après l'avoir ouvert ; limite d'envois simultanés et d'espace disque par client ; nettoyage des fichiers `.part` laissés par un arrêt brutal ; importer les constantes de messages du worker au lieu de les recopier ; pas de lecture par plages (`Range`) pour les vidéos (à prévoir en T08 si l'on y lit des vidéos).
 - Reprises T05b : le test « recompression lente, bail court » (`src/worker/media-tour2.qa.test.ts`) échoue quand la machine est très chargée (délais de 250 ms) — à rendre indépendant de la charge ; une tâche de capture active de plus de 7 jours n'est plus affichée mais bloque encore l'anti-rebond (lié au worker arrêté, voir T12) ; règle `Symbol.for("tevee." + x)` (concaténation) et `Symbol["for"]` non vues par ESLint (le test d'architecture de T06d devra aussi couvrir `src/server/db/process-singleton.ts`) ; effacer le message du bouton de capture aussi après un échec.
 - Revue sécurité complète (isolation, uploads, CSRF, limites de débit), tests fuseaux, revue mobile, performance des listes, messages d'erreur relus.
 - Reprises T05a : `pg_try_advisory_lock` pour garantir un seul worker de synchro ; couper la lecture d'une image Xibo au-delà de 10 Mo (aujourd'hui vérifiée après téléchargement) ; retirer les caractères de contrôle du nom d'écran venu de Xibo et alerter l'admin si l'écriture d'un même écran échoue plusieurs tours ; dédoublonnage des alertes par `details.jobId`.
