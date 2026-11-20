@@ -11,7 +11,8 @@ export const DEFAULT_STORAGE_DIR = "./.storage";
 
 /** Dossier de stockage (absolu). */
 export function getStorageDir(env: Record<string, string | undefined> = process.env): string {
-  return path.resolve(env.STORAGE_DIR?.trim() || DEFAULT_STORAGE_DIR);
+  // Dossier choisi à l'exécution : Turbopack ne doit pas tracer tout le projet.
+  return path.resolve(/*turbopackIgnore: true*/ env.STORAGE_DIR?.trim() || DEFAULT_STORAGE_DIR);
 }
 
 /** Chemin absolu d'un fichier stocké ; refuse un chemin absolu ou qui sort du dossier. */

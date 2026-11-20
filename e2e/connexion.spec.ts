@@ -39,7 +39,7 @@ test("admin : ouvrir l'espace d'un client, bandeau visible partout, quitter", as
   const bandeau = page.getByTestId("bandeau-espace");
   await expect(bandeau).toBeVisible();
   await expect(bandeau).toContainText("Vous êtes dans l'espace de Le Comptoir");
-  await page.getByRole("link", { name: "Planning" }).click();
+  await page.getByRole("link", { name: "Planning", exact: true }).click();
   await expect(page).toHaveURL(/\/planning$/);
   await expect(bandeau).toBeInViewport();
   // Sur ordinateur, le menu latéral commence sous le bandeau (même après défilement).

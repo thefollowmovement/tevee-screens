@@ -146,7 +146,8 @@ describe("QA : admin dans l'espace d'un client", () => {
     // Chef : recalculé à chaque navigation), plus par le layout.
     const { default: Page } = (await import(/* @vite-ignore */ mod)) as { default: () => Promise<ReactElement> };
     await adminIn(f.ids.A);
-    expect(await outcome(() => Page())).toContain("Bientôt disponible");
+    // [Dév T05b] /ecrans n'est plus provisoire : on vérifie son titre à la place.
+    expect(await outcome(() => Page())).toContain(_path === "/ecrans" ? "Mes écrans</h1>" : "Bientôt disponible");
     const html = await outcome(() => Page());
     expect(html).toMatch(/Vous êtes dans l&#x27;espace de <strong[^>]*>Le Comptoir<\/strong>/);
   });
