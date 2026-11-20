@@ -54,7 +54,7 @@ describe("frontière d'import de la base", () => {
 
   it("import dynamique autorisé : la garde, le module base, le worker et les tests (T06c)", async () => {
     const code = 'export const x = () => import("@/server/db/unsafe-system");\n';
-    for (const file of ["src/server/auth/x.ts", "src/server/db/x.ts", "src/worker/x.ts", "src/app/x.test.ts", "scripts/x.ts"]) {
+    for (const file of ["src/server/auth/x.ts", "src/server/db/x.ts", "src/worker/x.ts", "src/components/x.test.ts", "scripts/x.ts"]) {
       const [result] = await eslint.lintText(code, { filePath: file });
       expect((result?.messages ?? []).filter((m) => m.ruleId === "no-restricted-syntax"), file).toEqual([]);
     }
@@ -69,7 +69,7 @@ describe("frontière d'import de la base", () => {
       "src/server/auth/repositories/x.ts",
       "src/worker/sync.ts",
       "src/server/db/autre.ts",
-      "src/app/x.test.ts",
+      "src/components/x.test.ts",
     ]) {
       expect(await restrictedImportErrors(file, code)).toEqual([]);
     }

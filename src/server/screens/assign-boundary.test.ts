@@ -39,7 +39,7 @@ describe("screens.assign interdit dans l'interface", () => {
       "export const f = (data, ctx) => { const { assign } = Object; const { assignWithXiboJob } = data.screens; return [assignWithXiboJob, assign({}, {}), data.media.assign, data.screens.assignWithXiboJob]; };\n";
     expect(await restrictedSyntaxErrors("src/app/admin/actions.ts", ok)).toEqual([]);
     const direct = "export const f = (data, ctx) => data.screens.assign(ctx, 'id', null);\n";
-    for (const file of ["src/app/admin/actions.test.ts", "src/server/screens/x.ts", "src/worker/x.ts"]) {
+    for (const file of ["src/components/admin/actions.test.ts", "src/server/screens/x.ts", "src/worker/x.ts"]) {
       expect(await restrictedSyntaxErrors(file, direct)).toEqual([]);
     }
   }, 30_000);
@@ -56,7 +56,7 @@ describe("screens.assign interdit dans l'interface", () => {
   it("l'import du module interne reste permis aux tests, au worker et au code serveur", async () => {
     const code =
       'import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign";\nexport const f = assignScreenWithoutXiboJob;\n';
-    for (const file of ["src/app/admin/actions.test.ts", "src/server/screens/x.ts", "src/worker/x.ts"]) {
+    for (const file of ["src/components/admin/actions.test.ts", "src/server/screens/x.ts", "src/worker/x.ts"]) {
       const [result] = await eslint.lintText(code, { filePath: file });
       expect((result?.messages ?? []).filter((m) => m.ruleId === "no-restricted-imports")).toEqual([]);
     }
@@ -112,7 +112,7 @@ describe("T06c — module interne de la garde : interdit hors zones autorisées"
     "src/server/screens/sous-dossier/x.ts",
     "src/worker/x.ts",
     "src/worker/jobs/x.ts",
-    "src/app/admin/actions.test.ts",
+    "src/components/admin/actions.test.ts",
     "src/lib/screens.test.tsx",
     "src/worker/test-utils.ts",
     "src/test-utils/x.ts",
@@ -141,7 +141,7 @@ describe("T06c — dépôts de la garde (assignInTx…) : réservés à la garde
   }, 120_000);
 
   it.each(REPOSITORY_IMPORTS)("%s : autorisé dans la garde et les tests", async (_label, code) => {
-    for (const file of ["src/server/auth/x.ts", "src/server/auth/internal/x.ts", "src/worker/x.test.ts", "src/app/x.test.tsx"]) {
+    for (const file of ["src/server/auth/x.ts", "src/server/auth/internal/x.ts", "src/worker/x.test.ts", "src/components/x.test.tsx"]) {
       expect(await boundaryErrors(file, code), file).toEqual([]);
     }
   }, 120_000);
@@ -179,7 +179,7 @@ describe("T06c tour 2 — chemins non normalisés refusés partout hors tests", 
 
   it("autorisé : les mêmes chemins dans un test ; ./ et ../ en tête, ./internal hors de auth", async () => {
     for (const code of codes) {
-      expect(await boundaryErrors("src/app/x.test.ts", code)).toEqual([]);
+      expect(await boundaryErrors("src/components/x.test.ts", code)).toEqual([]);
     }
     const ok =
       'import { a } from "./internal";\nimport { b } from "../../lib/x";\nimport { c } from "../..";\nimport { d } from ".";\nexport * from "../internal/x";\nexport const x = [a, b, c, d, () => import("../y"), () => import("./internal/z")];\n';
@@ -235,7 +235,7 @@ describe("T06c tour 2 — le code de l'application n'importe pas un fichier de t
 
   it("autorisé : un test importe un utilitaire de test ; un module au nom proche reste importable", async () => {
     for (const code of codes) {
-      expect(await boundaryErrors("src/app/admin/page.test.tsx", code)).toEqual([]);
+      expect(await boundaryErrors("src/components/admin/page.test.tsx", code)).toEqual([]);
       expect(await boundaryErrors("src/worker/test-utils.ts", code)).toEqual([]);
     }
     const ok = 'export * from "@/lib/contest";\nexport * from "./testing";\nexport * from "./latest.x";\n';
@@ -310,7 +310,7 @@ describe("T06c tour 3 — segment « .. » après un segment qui commence par un
     for (const file of ["src/app/x.ts", "src/server/auth/x.ts", "src/worker/x.ts", "scripts/x.ts", "lib/x.ts"]) {
       expect((await boundaryErrors(file, code)).length, `${file} : aucune erreur`).toBeGreaterThan(0);
     }
-    expect(await boundaryErrors("src/app/x.test.ts", code)).toEqual([]);
+    expect(await boundaryErrors("src/components/x.test.ts", code)).toEqual([]);
   }, 60_000);
 
   it("autorisé : la suite de ./ et ../ en tête, « .. », « . », dossiers cachés, noms à points", async () => {
@@ -399,4 +399,31 @@ describe("screens.assign n'est plus exposé par la garde", () => {
     expect("assign" in data.screens).toBe(false);
     expect(typeof data.screens.assignWithXiboJob).toBe("function");
   });
+});
+
+// T06d : sous src/app et src/pages (routes publiées par Next), aucun fichier
+// n'est exempté comme test, quel que soit son nom. Les assertions « autorisé
+// dans un test » ci-dessus utilisent donc des tests hors de ces dossiers
+// (src/components/…), et on vérifie ici que les mêmes noms dans src/app ou
+// src/pages sont refusés.
+describe("T06d — routes Next : un nom de test n'exempte de rien", () => {
+  const codes = [
+    'import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign";\nexport const f = assignScreenWithoutXiboJob;\n',
+    'import { assignInTx } from "@/server/auth/repositories/screens";\nexport const f = assignInTx;\n',
+    'import { getSystemDatabase } from "@/server/db/unsafe-system";\nexport const f = getSystemDatabase;\n',
+    'export * from "@/test-utils/server-only-vide";\n',
+  ];
+  it.each(codes)("refusé : %s", async (code) => {
+    for (const file of [
+      "src/app/admin/actions.test.ts",
+      "src/app/x.test.tsx",
+      "src/app/admin/page.test.tsx",
+      "src/app/test-utils/page.tsx",
+      "src/app/test-fixtures.ts",
+      "src/pages/api/test-utils.ts",
+      "src/pages/x.test.ts",
+    ]) {
+      expect((await boundaryErrors(file, code)).length, `${file} : aucune erreur`).toBeGreaterThan(0);
+    }
+  }, 120_000);
 });

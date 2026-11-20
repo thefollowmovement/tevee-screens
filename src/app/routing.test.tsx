@@ -198,15 +198,15 @@ describe("/admin : équipe Tevee seulement", () => {
 
 describe("espace client : layout, bandeau et pages", () => {
   const pages = [
-    ["/ecrans", "./(client)/ecrans/page", "Mes écrans"],
-    ["/diffusion-express", "./(client)/diffusion-express/page", "Diffusion express"],
-    ["/campagnes", "./(client)/campagnes/page", "Campagnes"],
-    ["/planning", "./(client)/planning/page", "Planning"],
-    ["/mediatheque", "./(client)/mediatheque/page", "Médiathèque"],
+    ["/ecrans", () => import("./(client)/ecrans/page"), "Mes écrans"],
+    ["/diffusion-express", () => import("./(client)/diffusion-express/page"), "Diffusion express"],
+    ["/campagnes", () => import("./(client)/campagnes/page"), "Campagnes"],
+    ["/planning", () => import("./(client)/planning/page"), "Planning"],
+    ["/mediatheque", () => import("./(client)/mediatheque/page"), "Médiathèque"],
   ] as const;
 
-  it.each(pages)("%s : la page se protège elle-même (non connecté → /connexion ; admin sans espace → /admin)", async (_path, mod, title) => {
-    const { default: Page } = (await import(/* @vite-ignore */ mod)) as { default: () => Promise<ReactElement> };
+  it.each(pages)("%s : la page se protège elle-même (non connecté → /connexion ; admin sans espace → /admin)", async (_path, load, title) => {
+    const { default: Page } = (await load()) as { default: () => Promise<ReactElement> };
     expect(await outcome(() => Page())).toBe("→ /connexion");
     await as("admin");
     expect(await outcome(() => Page())).toBe("→ /admin");

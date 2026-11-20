@@ -2,6 +2,10 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+// ALERTE RAPIDE SEULEMENT. La garantie est le test d'architecture
+// src/architecture/import-boundaries.test.ts (T06d), qui résout chaque import
+// avec TypeScript puis `realpath` et ne lit aucun commentaire eslint-disable.
+//
 // Frontières d'import (isolation des clients). Quatre familles de modules
 // sensibles, chacune avec sa liste de dossiers autorisés ; tout le reste du
 // code ne peut pas les importer, ni statiquement (`import`, `export … from`,
@@ -84,7 +88,8 @@ const AUTH_REPOSITORIES = {
     "Dépôt interne de la garde : réservé à src/server/auth et aux tests. Passez par getDataAccess() (@/server/auth).",
 };
 
-// Fichiers de test (et leurs utilitaires) : aucune frontière d'import...
+// Fichiers de test (et leurs utilitaires) : aucune frontière d'import, sauf
+// sous src/app, src/pages, app/ et pages/ (routes Next, voir plus bas)...
 // Les fichiers de test exemptés sont exactement ceux que Vitest exécute
 // (voir `include` dans vitest.config.mts), plus les utilitaires de test.
 // Un `x.test.mts` dans src/ n'est pas exécuté par Vitest : il n'est pas exempté.
@@ -135,9 +140,11 @@ function sourceSelectors(regex, message) {
     `ExportAllDeclaration[source.value=${re}]`,
     `TSImportEqualsDeclaration > TSExternalModuleReference > Literal[value=${re}]`,
     `ImportExpression[source.value=${re}]`,
-    `ImportExpression > TemplateLiteral > TemplateElement[value.raw=${re}]`,
+    // `value.cooked` = la chaîne réellement chargée (échappements \x69, \u{69},
+    // continuations de ligne décodés), pas le texte tel qu'écrit.
+    `ImportExpression > TemplateLiteral > TemplateElement[value.cooked=${re}]`,
     `CallExpression[callee.name='require'] > Literal.arguments[value=${re}]`,
-    `CallExpression[callee.name='require'] > TemplateLiteral.arguments > TemplateElement[value.raw=${re}]`,
+    `CallExpression[callee.name='require'] > TemplateLiteral.arguments > TemplateElement[value.cooked=${re}]`,
   ].map((selector) => ({ selector, message }));
 }
 
@@ -169,12 +176,13 @@ const GENERAL_SYNTAX = [
  * données (imports statiques et dynamiques), applique les règles générales,
  * plus d'éventuels sélecteurs supplémentaires. ESLint applique le DERNIER
  * bloc qui correspond à un fichier pour une même règle : chaque zone doit donc
- * lister TOUTES ses interdictions. Les fichiers de test sont toujours exclus.
+ * lister TOUTES ses interdictions. Les fichiers de test sont exclus, sauf si
+ * `exemptTests` vaut false (arborescences de routes Next).
  */
-function importZone({ files, restricted, extraSyntax = [] }) {
+function importZone({ files, restricted, extraSyntax = [], exemptTests = true }) {
   return {
     files,
-    ignores: TEST_FILES,
+    ...(exemptTests ? { ignores: TEST_FILES } : {}),
     rules: {
       "no-restricted-imports": [
         "error",
@@ -237,10 +245,14 @@ const eslintConfig = defineConfig([
   // en tête de fichier). Dans src/app/, le lint refuse aussi toute écriture de
   // `screens.assign` (point, crochets, chaînage optionnel, destructuration,
   // renommage), pour qu'elle ne réapparaisse pas par mégarde.
+  // Arborescences de routes Next (src/app, src/pages, et app/, pages/ à la
+  // racine, prioritaires pour Next) : aucun fichier n'y est exempté comme test,
+  // quel que soit son nom (`src/app/test-utils/page.tsx` est une route publiée).
   importZone({
-    files: [`src/app/**/*.${ALL_EXT}`],
+    files: [`src/app/**/*.${ALL_EXT}`, `src/pages/**/*.${ALL_EXT}`, `app/**/*.${ALL_EXT}`, `pages/**/*.${ALL_EXT}`],
     restricted: [...RAW_DB, AUTH_INTERNAL, AUTH_REPOSITORIES, TEST_IMPORTS],
     extraSyntax: [{ selector: SCREENS_ASSIGN_SELECTOR, message: SCREENS_ASSIGN_MESSAGE }],
+    exemptTests: false,
   }),
   importZone({
     files: [`src/server/screens/**/*.${ALL_EXT}`],
