@@ -6,7 +6,9 @@
 //   requêtes d'un même processus sont exécutées l'une après l'autre).
 // - Un job pris reçoit un bail (`run_after` = fin du bail). Passé ce délai,
 //   un job resté « running » est considéré comme abandonné (worker arrêté) :
-//   il est repris avec `result_uncertain = true`.
+//   il est repris avec `result_uncertain = true`. Pendant une étape longue
+//   (recompression, envoi), le handler renouvelle le bail
+//   (`run.withLeaseHeartbeat`, ou `run.extendLease()` à la main).
 // - Statut, étapes, tentatives : écrits ici uniquement (accès système).
 // - Sécurité (docs/decisions.md) : un type réservé (`SYSTEM_JOB_TYPES`) créé
 //   par un client n'est jamais exécuté ; le handler relit chaque identifiant
@@ -52,6 +54,18 @@ export interface JobRun {
   deps: WorkerDeps;
   /** Met à jour les étapes affichées (et l'étape en cours). */
   setSteps(steps: JobStep[], currentStep?: string | null): Promise<void>;
+  /**
+   * Renouvelle le bail du job (nouvelle fin = maintenant + `jobLeaseMs`).
+   * Renvoie false si le bail est perdu (job repris par un autre worker) :
+   * plus rien de ce worker ne sera écrit dans le job.
+   */
+  extendLease(): Promise<boolean>;
+  /**
+   * Exécute une étape longue en renouvelant le bail à intervalles réguliers
+   * (un tiers du bail), pour qu'aucun autre worker ne reprenne le job pendant
+   * ce temps.
+   */
+  withLeaseHeartbeat<T>(work: () => Promise<T>): Promise<T>;
 }
 
 export interface JobHandler {
@@ -123,17 +137,67 @@ function refusal(job: Job, handlers: JobHandlers): string | null {
 export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promise<boolean> {
   const job = await claimNextJob(deps);
   if (!job) return false;
-  const lease = job.runAfter!;
+  let lease = job.runAfter!;
+  let leaseLost = false;
   const { logger } = deps;
 
+  // Écritures du job l'une après l'autre : un renouvellement du bail (qui
+  // change `run_after`) ne croise jamais une écriture qui vérifie l'ancien.
+  let queue: Promise<unknown> = Promise.resolve();
+  const serial = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.then(work);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+
   /** Écrit l'état du job, seulement si on détient toujours son bail. */
-  const write = async (patch: Partial<typeof jobs.$inferInsert>) => {
-    const rows = await deps.db
-      .update(jobs)
-      .set(patch)
-      .where(and(eq(jobs.id, job.id), eq(jobs.status, "running"), eq(jobs.runAfter, lease)))
-      .returning({ id: jobs.id });
-    if (rows.length === 0) logger.warn(`Tâche ${job.id} : reprise par un autre worker, résultat non écrit.`);
+  const write = (patch: Partial<typeof jobs.$inferInsert>) =>
+    serial(async () => {
+      const rows = await deps.db
+        .update(jobs)
+        .set(patch)
+        .where(and(eq(jobs.id, job.id), eq(jobs.status, "running"), eq(jobs.runAfter, lease)))
+        .returning({ id: jobs.id });
+      if (rows.length === 0) {
+        leaseLost = true;
+        logger.warn(`Tâche ${job.id} : reprise par un autre worker, résultat non écrit.`);
+      }
+    });
+
+  const extendLease = () =>
+    serial(async () => {
+      if (leaseLost) return false;
+      const next = new Date(deps.now().getTime() + deps.config.jobLeaseMs);
+      // Horloge figée (tests) : rien à renouveler.
+      if (next.getTime() <= lease.getTime()) return true;
+      const rows = await deps.db
+        .update(jobs)
+        .set({ runAfter: next })
+        .where(and(eq(jobs.id, job.id), eq(jobs.status, "running"), eq(jobs.runAfter, lease)))
+        .returning({ id: jobs.id });
+      if (rows.length === 0) {
+        leaseLost = true;
+        logger.warn(`Tâche ${job.id} : bail perdu (reprise par un autre worker).`);
+        return false;
+      }
+      lease = next;
+      return true;
+    });
+
+  const withLeaseHeartbeat = async <T>(work: () => Promise<T>): Promise<T> => {
+    const every = Math.max(10, Math.floor(deps.config.jobLeaseMs / 3));
+    const timer = setInterval(() => {
+      extendLease()
+        .then((kept) => {
+          if (!kept) clearInterval(timer);
+        })
+        .catch((error: unknown) => logger.warn(`Tâche ${job.id} : bail non renouvelé (${errorMessage(error)}).`));
+    }, every);
+    try {
+      return await work();
+    } finally {
+      clearInterval(timer);
+    }
   };
   const fail = (message: string, uncertain = false) =>
     write({
@@ -168,6 +232,8 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
       steps = next;
       await write({ steps: next, currentStep });
     },
+    extendLease,
+    withLeaseHeartbeat,
   };
 
   try {

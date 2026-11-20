@@ -1,7 +1,7 @@
 import "server-only";
 import type { AccessContext, Executor } from "../context";
 import { AccessDeniedError, ValidationError } from "../errors";
-import { findVisibleMedia } from "./media";
+import { findMediaForUse } from "./media";
 import { findVisibleScreen } from "./screens";
 
 function assertNoDuplicates(ids: readonly string[], what: string): void {
@@ -13,6 +13,7 @@ function assertNoDuplicates(ids: readonly string[], what: string): void {
 /**
  * Vérifie que chaque média est visible ET appartient au client `ownerId`.
  * (Un admin global voit tout : sans ce contrôle, il pourrait mélanger deux clients.)
+ * Refuse un média en cours de suppression (ligne verrouillée en partage).
  */
 export async function assertMediaOwnedBy(
   tx: Executor,
@@ -22,7 +23,7 @@ export async function assertMediaOwnedBy(
 ): Promise<void> {
   assertNoDuplicates(mediaIds, "média");
   for (const id of mediaIds) {
-    const row = await findVisibleMedia(tx, ctx, id);
+    const row = await findMediaForUse(tx, ctx, id);
     if (row.clientId !== ownerId) {
       throw new AccessDeniedError("Ce média appartient à un autre client.");
     }
