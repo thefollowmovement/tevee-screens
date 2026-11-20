@@ -13,7 +13,7 @@ import {
   type AccessContext,
 } from "./index";
 import { createFixture, type Fixture } from "./test-fixtures";
-import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign";
+import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
 
 let f: Fixture;
 

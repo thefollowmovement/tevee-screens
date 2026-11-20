@@ -1,9 +1,10 @@
 // T06d — Verrou d'import : contrôle du dépôt réel (fait partie de `npm run check`).
+import fs from "node:fs";
 import { builtinModules } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import vitestConfig from "../../vitest.config.mjs";
-import { checkImportBoundaries, formatViolations, listSourceFiles } from "./import-boundaries";
+import { checkImportBoundaries, formatViolations, isTestFile, listSourceFiles } from "./import-boundaries";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const testInclude = vitestConfig.test?.include ?? [];
@@ -16,7 +17,7 @@ describe("frontières d'import du dépôt (résolution réelle)", () => {
   it("parcourt tout le dépôt (src, scripts, mock-xibo, e2e, racine)", () => {
     const { files } = listSourceFiles(ROOT);
     for (const expected of [
-      "src/server/auth/internal/screens-assign.ts",
+      "src/test-utils/screens-assign.ts",
       "src/app/layout.tsx",
       "scripts/seed.ts",
       "mock-xibo/server.ts",
@@ -33,6 +34,20 @@ describe("frontières d'import du dépôt (résolution réelle)", () => {
     const { all } = listSourceFiles(ROOT);
     expect(all.has("drizzle/meta/_journal.json")).toBe(true);
     expect(all.has("src/app/favicon.ico")).toBe(true);
+  });
+
+  it("T06f : l'attribution sans tâche Xibo n'existe que dans les utilitaires de test", () => {
+    // Protection structurelle : la fonction n'est définie nulle part dans le
+    // code de l'application (seulement dans src/test-utils/, que le code
+    // non-test ne peut pas importer). Le dossier src/server/auth/internal/ a
+    // disparu ; s'il revenait, la famille « module interne » le protégerait.
+    expect(fs.existsSync(path.join(ROOT, "src/server/auth/internal"))).toBe(false);
+    const { files } = listSourceFiles(ROOT);
+    const definedIn = files.filter(
+      (f) => !f.startsWith("src/architecture/") && /\bassignScreenWithoutXiboJob\b/.test(fs.readFileSync(path.join(ROOT, f), "utf8")),
+    );
+    expect(definedIn.filter((f) => !isTestFile(f, { testInclude }))).toEqual([]);
+    expect(definedIn).toContain("src/test-utils/screens-assign.ts");
   });
 
   it("aucun import ne franchit une frontière", () => {

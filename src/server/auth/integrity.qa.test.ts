@@ -7,7 +7,7 @@ import { alerts, auditLog, campaigns, clients, jobs, users } from "@/server/db/s
 import type { AccessContext, AuditLogEntry } from "./index";
 import { rows, snapshotCounts } from "./qa-helpers";
 import { createFixture, type Fixture } from "./test-fixtures";
-import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign";
+import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
 
 let f: Fixture;
 

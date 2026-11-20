@@ -114,8 +114,8 @@ export interface ScreenAssignment {
 /**
  * Cœur de l'attribution, dans une transaction en cours. La ligne de l'écran
  * est verrouillée : deux attributions simultanées du même écran passent l'une
- * après l'autre. Utilisé par `assignWithXiboJob` et par le module interne
- * `../internal/screens-assign` (tests et code interne seulement).
+ * après l'autre. Utilisé par `assignWithXiboJob` et, dans les tests seulement,
+ * par `src/test-utils/screens-assign.ts` (attribution sans tâche Xibo, T06f).
  */
 export async function assignInTx(
   tx: Executor,
@@ -251,7 +251,7 @@ export function screensRepository(db: Database) {
      * révéler l'autre.
      *
      * C'est la SEULE attribution exposée par la garde : l'attribution sans
-     * tâche Xibo est dans `../internal/screens-assign` (tests et code interne).
+     * tâche Xibo n'existe que dans `src/test-utils/screens-assign.ts` (tests).
      * - Ligne de l'écran verrouillée (`SELECT … FOR UPDATE`).
      * - Changement vers un client : `name` obligatoire (le nom de l'ancien
      *   client ne doit pas rester) ; libération : nom neutre « Écran non

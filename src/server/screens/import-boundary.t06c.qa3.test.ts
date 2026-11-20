@@ -52,8 +52,10 @@ describe("QA3 T06c — import() avec un gabarit contenant une séquence d'échap
   });
 
   it("preuve : le chargeur (Vite/Vitest) charge bien le module interne", async () => {
-    const m = await import(`@/server/auth/internal/screens-assign`);
-    expect(typeof m.assignScreenWithoutXiboJob).toBe("function");
+    // T06f : le module interne n'existe plus (fonction déplacée dans
+    // src/test-utils/) ; preuve portée sur un autre module protégé qui existe.
+    const m = await import(`@/server/auth/repositories/screens`);
+    expect(typeof m.assignInTx).toBe("function");
   }, 60_000);
 });
 

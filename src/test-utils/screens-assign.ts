@@ -1,17 +1,16 @@
 // Attribution d'un écran SANS tâche de préparation Xibo.
 //
-// RÉSERVÉ AUX TESTS ET AU CODE INTERNE (worker, src/server/screens/) : l'écran
-// garderait dans Xibo le contenu de l'ancien client. L'interface passe
-// obligatoirement par assignScreen / unassignScreen
+// RÉSERVÉ AUX TESTS (T06f) : l'écran garderait dans Xibo le contenu de l'ancien
+// client. Cette fonction n'existe plus dans le code de l'application : elle vit
+// dans src/test-utils/, que le code non-test n'a pas le droit d'importer (test
+// d'architecture src/architecture/import-boundaries.test.ts et ESLint).
+// L'interface passe obligatoirement par assignScreen / unassignScreen
 // (src/server/screens/assignment.ts), qui créent la tâche « prepare_screen ».
-// Ce module n'est volontairement pas exposé par `getDataAccess()`, et une règle
-// ESLint interdit de l'importer (statiquement ou par `import()`) ailleurs que
-// dans src/server/auth, src/server/screens, le worker (hors fichiers index) et
-// les tests (voir eslint.config.mjs).
+// Voir docs/decisions.md (T06f).
 import "server-only";
+import { requireGlobalAdmin, type AccessContext } from "@/server/auth/context";
+import { assignInTx, type Screen } from "@/server/auth/repositories/screens";
 import type { Database } from "@/server/db";
-import { requireGlobalAdmin, type AccessContext } from "../context";
-import { assignInTx, type Screen } from "../repositories/screens";
 
 /**
  * Attribue l'écran à un client (ou le libère avec `null`), mêmes règles et

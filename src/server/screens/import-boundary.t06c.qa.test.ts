@@ -175,9 +175,12 @@ describe("QA T06c — imports légitimes", () => {
 // ---------------------------------------------------------------------------
 
 describe("QA T06c — les chemins détournés se résolvent vers le module interdit", () => {
-  it("auth//internal, db/./client et db/schema/../client chargent les vrais modules", async () => {
-    const internal = await import("@/server/auth//internal/screens-assign");
-    expect(typeof internal.assignScreenWithoutXiboJob).toBe("function");
+  it("auth//repositories, db/./client et db/schema/../client chargent les vrais modules", async () => {
+    // T06f : le module interne n'existe plus (fonction déplacée dans
+    // src/test-utils/) ; la preuve « // se résout » porte sur un autre module
+    // protégé qui existe, les dépôts de la garde.
+    const internal = await import("@/server/auth//repositories/screens");
+    expect(typeof internal.assignInTx).toBe("function");
     const viaDot = await import("@/server/db/./client");
     const viaParent = await import("@/server/db/schema/../client");
     const direct = await import("@/server/db/client");

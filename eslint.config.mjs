@@ -69,7 +69,9 @@ const RAW_DB = [
   },
 ];
 
-// Module interne de la garde (attribution d'un écran sans tâche Xibo).
+// Module interne de la garde. Depuis T06f, le dossier src/server/auth/internal/
+// n'existe plus (l'attribution sans tâche Xibo vit dans src/test-utils/) ; la
+// famille reste pour qu'un futur module interne soit protégé d'office.
 // `auth/**/internal*` couvre aussi les chemins détournés
 // (« auth/./internal », « auth/../auth/internal », extension « .ts »).
 const AUTH_INTERNAL = {
@@ -250,8 +252,8 @@ const eslintConfig = defineConfig([
   // assignScreen / unassignScreen (src/server/screens/assignment.ts), qui
   // créent la tâche de préparation Xibo. L'attribution SANS tâche Xibo n'est
   // plus exposée par la garde (`data.screens` n'a pas de méthode `assign`) :
-  // elle vit dans src/server/auth/internal/screens-assign.ts (voir le tableau
-  // en tête de fichier). Dans src/app/, le lint refuse aussi toute écriture de
+  // depuis T06f, elle n'existe que dans src/test-utils/screens-assign.ts
+  // (réservé aux tests). Dans src/app/, le lint refuse aussi toute écriture de
   // `screens.assign` (point, crochets, chaînage optionnel, destructuration,
   // renommage), pour qu'elle ne réapparaisse pas par mégarde.
   // Arborescences de routes Next (src/app, src/pages, et app/, pages/ à la

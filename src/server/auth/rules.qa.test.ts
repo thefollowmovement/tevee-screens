@@ -7,7 +7,7 @@ import { campaignScreens, expressBroadcastScreens, jobs, screenItems, users } fr
 import { AccessDeniedError, NotFoundError, ValidationError, type AccessContext } from "./index";
 import { crossClientLinks, snapshotCounts } from "./qa-helpers";
 import { createFixture, type Fixture } from "./test-fixtures";
-import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign";
+import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
 
 let f: Fixture;
 

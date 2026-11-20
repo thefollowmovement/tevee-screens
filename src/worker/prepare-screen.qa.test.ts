@@ -20,7 +20,7 @@ import { JOB_HANDLERS } from "./jobs/handlers";
 import { PREPARATION_BLOCKED, PREPARE_SCREEN_ALERT, screenObjectName } from "./jobs/prepare-screen";
 import { runNextJob } from "./jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
-import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign";
+import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
 
 let b: Bench;
 let data: DataAccess;

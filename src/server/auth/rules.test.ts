@@ -7,7 +7,7 @@ import * as schema from "@/server/db/schema";
 import { clampLimit } from "./repositories/audit-log";
 import { AccessDeniedError, ValidationError } from "./index";
 import { createFixture, type Fixture } from "./test-fixtures";
-import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign";
+import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
 
 let f: Fixture;
 

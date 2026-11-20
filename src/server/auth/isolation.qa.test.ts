@@ -11,7 +11,7 @@ import {
 } from "./index";
 import { crossClientLinks, snapshotCounts } from "./qa-helpers";
 import { createFixture, type Fixture } from "./test-fixtures";
-import { assignScreenWithoutXiboJob } from "@/server/auth/internal/screens-assign";
+import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
 
 // Base partagée : les tests ci-dessous ne doivent rien changer chez B (c'est ce
 // qu'ils vérifient). Les scénarios qui modifient vraiment les données ont leur
