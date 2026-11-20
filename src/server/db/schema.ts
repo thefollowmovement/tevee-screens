@@ -258,7 +258,12 @@ export const screens = pgTable(
   (t) => [index("screens_client_id_idx").on(t.clientId)],
 );
 
-/** Un média de la médiathèque d'un client. `xibo_media_id` nul tant qu'il n'est pas envoyé. */
+/**
+ * Un média de la médiathèque d'un client. `xibo_media_id` nul tant qu'il n'est pas envoyé.
+ * Le fichier est stocké sous `STORAGE_DIR/media/<id>.<extension du type>` : son
+ * chemin se déduit de l'id et du type MIME (jamais fourni par l'appelant).
+ * Vignette, durée et dimensions sont écrites par le worker (ffmpeg/ffprobe).
+ */
 export const media = pgTable(
   "media",
   {
@@ -272,12 +277,27 @@ export const media = pgTable(
     mimeType: text("mime_type").notNull(),
     xiboMediaId: integer("xibo_media_id").unique(),
     thumbnailPath: text("thumbnail_path"),
+    /** Durée d'une vidéo en millisecondes (ffprobe) ; nulle pour une image ou si inconnue. */
+    durationMs: integer("duration_ms"),
+    /** Dimensions en pixels (ffprobe) ; nulles si inconnues. */
+    width: integer("width"),
+    height: integer("height"),
+    /**
+     * Suppression demandée et en cours (non nul) : la garde refuse alors de
+     * l'ajouter à un écran, une campagne ou une diffusion. Écrit par la garde
+     * (demande de suppression) et par le worker (levé si Xibo échoue).
+     */
+    deletingAt: timestamp("deleting_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index("media_client_id_idx").on(t.clientId),
     check("media_size_check", sql`${t.sizeBytes} >= 0`),
+    check(
+      "media_metadata_check",
+      sql`(${t.durationMs} IS NULL OR ${t.durationMs} >= 0) AND (${t.width} IS NULL OR ${t.width} > 0) AND (${t.height} IS NULL OR ${t.height} > 0)`,
+    ),
   ],
 );
 
@@ -482,6 +502,7 @@ export interface JobStep {
 export const JOB_TYPES = [
   "prepare_screen", // T06 : préparer un écran attribué dans Xibo
   "upload_media", // T07 : envoyer un média vers la médiathèque Xibo
+  "delete_media", // T07 : supprimer un média (Xibo, base, fichiers)
   "publish", // T08 : publier la playlist d'un écran
   "sync_campaign", // T09 : créer / mettre à jour / retirer les événements d'une campagne
   "express_broadcast", // T10 : lancer ou annuler une diffusion express
@@ -542,6 +563,13 @@ export const jobs = pgTable(
     uniqueIndex("jobs_screenshot_active_idx")
       .on(sql`coalesce(${t.clientId}, '')`, sql`(${t.payload} ->> 'screenId')`)
       .where(sql`${t.type} = 'screenshot' AND ${t.status} IN ('pending', 'running', 'waiting')`),
+    // Une seule tâche active (envoi ou suppression) par média : pas d'envoi en
+    // double, pas de suppression pendant un envoi.
+    uniqueIndex("jobs_media_active_idx")
+      .on(sql`coalesce(${t.clientId}, '')`, sql`(${t.payload} ->> 'mediaId')`)
+      .where(
+        sql`${t.type} IN ('upload_media', 'delete_media') AND ${t.status} IN ('pending', 'running', 'waiting')`,
+      ),
     check("jobs_attempts_check", sql`${t.attempts} >= 0`),
     check(
       "jobs_type_check",

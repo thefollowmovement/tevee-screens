@@ -86,3 +86,8 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 - [ ] (T05a) `GET /display` : le drapeau « écran autorisé » s'appelle bien `licensed` dans la réponse (1 = autorisé) — sinon les nouveaux écrans ne seront jamais détectés
 - [ ] (T05a) Après une demande de capture, Xibo remet-il `screenShotRequested` à 0 quand le player a envoyé l'image ? (le worker attend ce passage à 0, 30 s au plus) ; délai réel sur LG, Samsung et Android
 - [ ] (T05a) Comment récupérer l'image de la capture par l'API (à adapter dans `fetchScreenshotImage`, `src/worker/jobs/screenshot.ts`) et son format (PNG ou JPEG)
+- [ ] (T07a) `GET /library?media=<nom>` : recherche partielle par nom (le code ne garde que le nom exact `tevee-media-<id>`) ; vérifier qu'un média tout juste envoyé apparaît tout de suite dans la liste
+- [ ] (T07a) Xibo refuse-t-il deux médias du même nom (« Media you own already has this name ») ? Si oui, un renvoi après réponse perdue serait refusé au lieu de créer un doublon (le code cherche de toute façon le nom avant d'envoyer)
+- [ ] (T07a) Un envoi de grosse vidéo qui dépasse le délai : Xibo garde-t-il le fichier une fois reçu ? (le worker le recherche par son nom avant de renvoyer)
+- [ ] (T07a) `POST /folders` puis `GET /folders?gridView=1&folderName=…` : le dossier `tevee-client-<id>` est créé à la racine et retrouvé par son nom ; le compte API a le droit d'y ranger des médias
+- [ ] (T07a) Les vidéos recompressées (H.264/AAC, 1080p, faststart) et les images WebP passent bien sur les players LG, Samsung et Android

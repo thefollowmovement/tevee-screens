@@ -14,7 +14,7 @@ import {
   type Executor,
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
-import { findVisibleMedia } from "./media";
+import { findMediaForUse } from "./media";
 import { findVisibleScreen, type Screen } from "./screens";
 
 export type ScreenItem = typeof screenItems.$inferSelect;
@@ -80,7 +80,8 @@ export function screenItemsRepository(db: Database) {
         if (!screen.clientId) {
           throw new ValidationError("Cet écran n'est attribué à aucun client.");
         }
-        const item = await findVisibleMedia(tx, ctx, input.mediaId);
+        // Refusé si le média est en cours de suppression (ligne verrouillée en partage).
+        const item = await findMediaForUse(tx, ctx, input.mediaId);
         if (item.clientId !== screen.clientId) {
           throw new AccessDeniedError("Ce média n'appartient pas au client de cet écran.");
         }

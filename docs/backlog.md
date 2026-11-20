@@ -10,11 +10,12 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T03 | Base de données et isolation des clients | T01 | Fait (2026-11-19, 2 tours) |
 | T04 | Connexion et rôles | T03 | Fait (2026-11-20, 3 tours) |
 | T05a | Worker : synchro des états des écrans + capture | T02, T03 | Fait (2026-11-19, 2 tours) |
-| T05b | Page « Mes écrans » (lecture seule) | T05a, T04 | À faire |
+| T05b | Page « Mes écrans » (lecture seule) | T05a, T04 | En cours (tour 3) |
 | T06a | Attribution d'un écran : job de préparation Xibo (moteur) | T05a | Bloqué (3 tours) : verrou ESLint contournable par import dynamique ou réexport hors de `src/app/` ; branche poussée `feat/T06a-preparation-ecran` |
-| T06c | Verrou d'import du module d'attribution interne (suite de T06a, fusionnée avec lui) | T06a | En cours (tour 2) |
-| T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06a, T04 | À faire |
-| T07a | Médiathèque : envoi, contrôles, job d'envoi vers Xibo (moteur) | T05a | En cours (tour 3) |
+| T06c | Verrou d'import du module d'attribution interne (suite de T06a, fusionnée avec lui) | T06a | Bloqué (3 tours) : le verrou par règles ESLint sur le texte des imports reste contournable (gabarit échappé dans `import()`, route Next dans un dossier `test-utils`, antislash) ; branche poussée `feat/T06c-verrou-attribution` |
+| T06d | Verrou d'import par résolution TypeScript (test d'architecture) — reprend T06a + T06c et les fusionne avec lui | T06c | En cours |
+| T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06d, T04 | À faire |
+| T07a | Médiathèque : envoi, contrôles, job d'envoi vers Xibo (moteur) | T05a | Fait (2026-11-20, 3 tours) |
 | T07b | Médiathèque : interface | T07a, T04 | À faire |
 | T08 | Modifier un écran + Publier avec suivi | T06, T07 | À faire |
 | T09 | Campagnes (création, liste, pause, duplication) | T08 | À faire |
@@ -70,6 +71,12 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 - Import glisser-déposer, validation type/taille, recompression vidéo (ffmpeg) si disponible, upload vers Xibo (`POST /library`) dans le dossier du client, vignettes, suppression protégée si utilisé.
 - **Critères** : fichiers refusés avec message clair ; isolation testée ; upload en échec → job en échec visible.
 - Reprise T03 : `thumbnailPath` généré uniquement côté serveur.
+
+## T07b — reprises de la revue T07a
+- Retirer ou rendre interne `data.media.markDeleting` (plus utilisé, un client bloquerait son média sans tâche).
+- Afficher « suppression en cours / en échec » avec un bouton « Réessayer la suppression » ; pour l'admin, un bouton qui appelle `unmarkDeleting` après vérification dans Xibo.
+- En-tête `X-Content-Type-Options: nosniff` sur les fichiers servis ; suggestions non bloquantes de la revue (métadonnées vidéo, vidéos très courtes, sortie d'erreur ffmpeg non vide sur de vraies vidéos de téléphone, PNG/WebP coupés, `MOV_NEEDS_CONVERSION`).
+- T13 : détecter un écran relié à un média que Xibo n'a plus (limite connue du DELETE retardé par le réseau).
 
 ## T08 — Modifier un écran + Publier avec suivi
 - Page conforme à la maquette : liste réordonnable (glisser-déposer accessible au clavier), durées, périodes, ajout depuis la médiathèque, brouillon local, bouton Publier.

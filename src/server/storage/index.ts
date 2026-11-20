@@ -1,4 +1,4 @@
-// Fichiers stockés par le serveur (captures d'écran…) dans `STORAGE_DIR`
+// Fichiers stockés par le serveur (captures d'écran, médias, vignettes) dans `STORAGE_DIR`
 // (par défaut `./.storage`, ignoré par git). Les chemins enregistrés en base
 // sont RELATIFS à ce dossier et toujours générés par le serveur ; à la
 // lecture, `resolveInStorage` refuse tout chemin qui sortirait du dossier.
@@ -31,7 +31,26 @@ export function resolveInStorage(storageDir: string, relativePath: string): stri
 /** Taille maximale d'une capture d'écran acceptée (10 Mo). */
 export const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
 
-const SCREENSHOT_PATH = /^screenshots\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg)$/;
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const SCREENSHOT_PATH = new RegExp(`^screenshots/${UUID}\\.(png|jpg)$`);
+const MEDIA_FILE_PATH = new RegExp(`^media/${UUID}\\.(jpg|png|webp|mp4)$`);
+const THUMBNAIL_PATH = new RegExp(`^thumbnails/${UUID}\\.jpg$`);
+const UUID_ONLY = new RegExp(`^${UUID}$`);
+
+/** Identifiant au format UUID (minuscules), tel que généré par le serveur. */
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_ONLY.test(value);
+}
+
+/** Fichier d'un média (`media/<uuid>.jpg|png|webp|mp4`), chemin généré par le serveur. */
+export function isMediaFilePath(value: unknown): value is string {
+  return typeof value === "string" && MEDIA_FILE_PATH.test(value);
+}
+
+/** Vignette d'un média (`thumbnails/<uuid>.jpg`), chemin généré par le serveur. */
+export function isThumbnailPath(value: unknown): value is string {
+  return typeof value === "string" && THUMBNAIL_PATH.test(value);
+}
 
 /**
  * Chemin de capture au format généré par le serveur
@@ -60,7 +79,7 @@ export function detectImageType(data: Uint8Array): { extension: "png" | "jpg"; c
  */
 export async function storeFile(
   storageDir: string,
-  folder: "screenshots",
+  folder: "screenshots" | "thumbnails",
   extension: string,
   data: Uint8Array,
 ): Promise<string> {
@@ -80,11 +99,12 @@ export async function storeFile(
 
 /**
  * Supprime un fichier stocké (sans erreur s'il n'existe plus). Seuls les
- * chemins au format généré par le serveur sont supprimés (aujourd'hui : les
- * captures, voir `isScreenshotPath`) ; tout autre chemin est ignoré.
+ * chemins au format généré par le serveur sont supprimés (captures, fichiers
+ * et vignettes des médias : voir `isScreenshotPath`, `isMediaFilePath`,
+ * `isThumbnailPath`) ; tout autre chemin est ignoré.
  */
 export async function removeStoredFile(storageDir: string, relativePath: string | null): Promise<void> {
-  if (!isScreenshotPath(relativePath)) return;
+  if (!isScreenshotPath(relativePath) && !isMediaFilePath(relativePath) && !isThumbnailPath(relativePath)) return;
   let full: string;
   try {
     full = resolveInStorage(storageDir, relativePath);

@@ -7,6 +7,7 @@ import { XiboClient } from "./client";
 import { readXiboConfigFromEnv, type XiboConfig } from "./config";
 
 export { XiboClient, XIBO_EVENT_TYPE, type XiboScheduleInput } from "./client";
+export { clientFolderName, findClientFolder, findOrCreateClientFolder } from "./client-folder";
 export { normalizeXiboUrl, readXiboConfigFromEnv, type XiboConfig, type XiboRequestTrace } from "./config";
 export { formatXiboDate, type XiboDateInput } from "./dates";
 export * from "./errors";
