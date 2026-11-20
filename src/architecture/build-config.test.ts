@@ -356,7 +356,7 @@ describe("fichiers qui changent le lancement de Next (QA T06e)", () => {
   const PRIVATE = ["__NEXT", "PRIVATE_STANDALONE_CONFIG"].join("_");
 
   it(".env.production versionné (ou dépôt sans git) : refusé ; .env.example permis", () => {
-    const v = check({ ".env.production": "A=1\n", ".env.example": "XIBO_URL=https://xibo.exemple.invalid\n" });
+    const v = check({ ".env.production": "A=1\n", ".env.example": "XIBO_URL=http://localhost:4010/\n" });
     expectRefused(v, ".env.production", /fichier \.env\* suivi par git/);
     expect(v.filter((x) => x.file === ".env.example"), show(v)).toEqual([]);
   });
