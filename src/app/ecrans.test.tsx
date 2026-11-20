@@ -444,22 +444,27 @@ describe("état de la demande de capture, visible sur la carte", () => {
     const reason = "L'écran est resté hors ligne trop longtemps : la demande de capture est abandonnée.";
     await setJob(job!.id, { status: "failed", error: reason, finishedAt: new Date() });
     const terrasse = card(await ecrans(), "Terrasse");
-    expect(terrasse).toContain(`La dernière capture n'a pas pu être prise : ${reason}`);
-    expect(terrasse).not.toContain("mise à jour en cours");
+    // Échec connu du handler : explication pour le commerçant (pas le texte brut de la tâche).
+    expect(terrasse).toContain("La dernière capture n'a pas pu être prise : l'écran est resté hors ligne trop longtemps.");
+    expect(terrasse).not.toContain(reason);
+    expect(terrasse).not.toContain("en attente de connexion");
 
     // L'échec ne bloque pas une nouvelle demande.
     expect(await rafraichir(ids.terrasse, f.ids.A)).toEqual({ status: "requested", message: CAPTURE_REQUESTED_OFFLINE });
+    // Écran hors ligne : la nouvelle tâche attend sa reconnexion (pas de rafraîchissement automatique).
     const after = card(await ecrans(), "Terrasse");
-    expect(after).toContain("mise à jour en cours");
+    expect(after).toContain("en attente de connexion de l'écran");
     expect(after).not.toContain("n'a pas pu être prise");
+    const ctxA = { userId: f.ids.userA, role: "client" as const, clientId: f.ids.A };
+    expect((await loadScreensOverview(ctxA, new Date())).captureInProgress).toBe(false);
   });
 
-  it("échec plus ancien que la dernière capture : plus affiché ; échec sans raison : « raison inconnue »", async () => {
+  it("échec plus ancien que la dernière capture : plus affiché ; échec sans raison : texte générique", async () => {
     await as("a");
     await rafraichir(ids.caisse, f.ids.A);
     const [job] = await screenJobs();
     await setJob(job!.id, { status: "failed", error: null, finishedAt: new Date(Date.now() - 60_000) });
-    expect(card(await ecrans(), "Caisse")).toContain("La dernière capture n'a pas pu être prise : raison inconnue.");
+    expect(card(await ecrans(), "Caisse")).toContain("La dernière capture n'a pas pu être prise. Réessayez dans quelques minutes.");
     await f.handle.db
       .update(screens)
       .set({ lastScreenshotAt: new Date(), lastScreenshotPath: "screenshots/00000000-0000-4000-8000-0000000000aa.png" })
@@ -469,6 +474,21 @@ describe("état de la demande de capture, visible sur la carte", () => {
     } finally {
       await f.handle.db.update(screens).set({ lastScreenshotAt: null, lastScreenshotPath: null }).where(eq(screens.id, ids.caisse));
     }
+  });
+
+  it("seules les tâches des 7 derniers jours sont lues", async () => {
+    const old = new Date(Date.now() - 8 * 24 * 3_600_000);
+    await f.handle.db.insert(jobs).values({
+      type: "screenshot",
+      clientId: f.ids.A,
+      createdByRole: "client",
+      status: "failed",
+      payload: { screenId: ids.caisse },
+      createdAt: old,
+      finishedAt: old,
+    });
+    await as("a");
+    expect(card(await ecrans(), "Caisse")).not.toContain("n'a pas pu être prise");
   });
 
   it("isolation : la tâche d'un autre client visant cet écran n'apparaît pas sur la carte", async () => {

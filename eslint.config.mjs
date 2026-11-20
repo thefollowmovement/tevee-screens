@@ -14,6 +14,9 @@ const RAW_DB_PATTERNS = [
       "**/server/db/client",
       "**/db/unsafe-system",
       "**/db/client",
+      // Ressources uniques du processus (la base brute y est rangée).
+      "**/server/db/process-singleton",
+      "**/db/process-singleton",
     ],
     message:
       "Accès brut à la base interdit ici : passez par la garde « @/server/auth » (voir src/server/db/unsafe-system.ts).",
@@ -43,6 +46,27 @@ const eslintConfig = defineConfig([
     ],
     rules: {
       "no-restricted-imports": ["error", { patterns: RAW_DB_PATTERNS }],
+    },
+  },
+  // `Symbol.for("tevee.…")` donne accès aux ressources uniques du processus
+  // rangées sur globalThis, dont la base brute (src/server/db/process-singleton.ts) :
+  // réservé à la base et à la garde.
+  {
+    files: ["src/**/*.{ts,tsx,mts,js,jsx,mjs}"],
+    ignores: ["src/server/db/**", "src/server/auth/**", "src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.object.name='Symbol'][callee.property.name='for'] > Literal[value=/^tevee\\./]",
+          message: "Ressource réservée à la base et à la garde : passez par « @/server/auth ».",
+        },
+        {
+          selector:
+            "CallExpression[callee.object.name='Symbol'][callee.property.name='for'] > TemplateLiteral > TemplateElement:first-child[value.raw=/^tevee\\./]",
+          message: "Ressource réservée à la base et à la garde : passez par « @/server/auth ».",
+        },
+      ],
     },
   },
   // Override default ignores of eslint-config-next.

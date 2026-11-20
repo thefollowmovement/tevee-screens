@@ -5,6 +5,7 @@
 import "server-only";
 import { getDataAccess, type AccessContext, type DataAccess, type Job, type Screen } from "@/server/auth";
 import { isScreenshotPath } from "@/server/storage";
+import { clientCaptureFailure } from "./capture-errors";
 import { formatCaptureTime, formatLastContact, offlineDuration } from "./format";
 import {
   computeScreenState,
@@ -48,7 +49,10 @@ export interface ScreensOverview {
   offline: number;
   /** Écrans « Indisponible » (introuvables dans Xibo). */
   unavailable: number;
-  /** Au moins une capture en attente ou en cours (la page se rafraîchit seule). */
+  /**
+   * Au moins une capture en cours sur un écran connecté : la page se
+   * rafraîchit seule. Pas pour une capture qui attend un écran hors ligne.
+   */
   captureInProgress: boolean;
 }
 
@@ -77,6 +81,9 @@ export function offlineThresholdMinutes(): number {
   }
 }
 
+/** Fenêtre de lecture des tâches de capture. */
+export const CAPTURE_JOBS_WINDOW_MS = 7 * 24 * 3_600_000;
+
 const ACTIVE = new Set(["pending", "running", "waiting"]);
 
 /**
@@ -84,11 +91,18 @@ const ACTIVE = new Set(["pending", "running", "waiting"]);
  * `screenshot` (triées de la plus récente à la plus ancienne). Seules les
  * tâches du client actuel de l'écran comptent.
  */
-export function captureRequestStatus(screen: Screen, screenJobs: readonly Job[]): CaptureRequestStatus {
+export function captureRequestStatus(
+  screen: Screen,
+  screenJobs: readonly Job[],
+  state?: ScreenDisplayState,
+): CaptureRequestStatus {
   const mine = screenJobs.filter((j) => j.payload.screenId === screen.id && j.clientId === screen.clientId);
   const active = mine.find((j) => ACTIVE.has(j.status));
   if (active) {
-    return active.status === "waiting"
+    // Tâche « waiting », ou tâche pas encore prise mais écran hors ligne ou
+    // indisponible : la capture attend l'écran.
+    const waitsForScreen = active.status === "waiting" || state === "offline" || state === "missing";
+    return waitsForScreen
       ? { kind: "waiting", note: CAPTURE_NOTE_WAITING }
       : { kind: "running", note: CAPTURE_NOTE_RUNNING };
   }
@@ -96,8 +110,8 @@ export function captureRequestStatus(screen: Screen, screenJobs: readonly Job[])
   if (last?.status === "failed") {
     const failedAt = (last.finishedAt ?? last.updatedAt ?? last.createdAt).getTime();
     if (!screen.lastScreenshotAt || failedAt > screen.lastScreenshotAt.getTime()) {
-      const reason = last.error?.trim() || "raison inconnue.";
-      return { kind: "failed", note: `La dernière capture n'a pas pu être prise : ${reason}` };
+      // Jamais le texte brut de la tâche (jargon Xibo, routes techniques…).
+      return { kind: "failed", note: clientCaptureFailure(last.error) };
     }
   }
   return null;
@@ -120,7 +134,7 @@ function toCard(screen: Screen, itemCount: number, screenJobs: readonly Job[], n
           takenAt: formatCaptureTime(screen.lastScreenshotAt!, now),
         }
       : null,
-    capture: captureRequestStatus(screen, screenJobs),
+    capture: captureRequestStatus(screen, screenJobs, state),
   };
 }
 
@@ -132,8 +146,12 @@ export async function loadScreensOverview(
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
   const rows = await data.screens.list(context);
-  // Tâches de capture du périmètre (via la garde), les plus récentes d'abord.
-  const screenJobs = rows.length > 0 ? await data.jobs.list(context, { type: "screenshot" }) : [];
+  // Tâches de capture du périmètre (via la garde), les plus récentes d'abord,
+  // limitées aux 7 derniers jours (une tâche active est abandonnée après 24 h).
+  const screenJobs =
+    rows.length > 0
+      ? await data.jobs.list(context, { type: "screenshot", createdSince: new Date(now.getTime() - CAPTURE_JOBS_WINDOW_MS) })
+      : [];
   const cards = await Promise.all(
     rows.map(async (screen) =>
       toCard(screen, (await data.screenItems.list(context, screen.id)).length, screenJobs, now, threshold),
@@ -145,6 +163,6 @@ export async function loadScreensOverview(
     upToDate: cards.filter((c) => c.state === "online").length,
     offline: cards.filter((c) => c.state === "offline").length,
     unavailable: cards.filter((c) => c.state === "missing").length,
-    captureInProgress: cards.some((c) => c.capture?.kind === "running" || c.capture?.kind === "waiting"),
+    captureInProgress: cards.some((c) => c.capture?.kind === "running"),
   };
 }

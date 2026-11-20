@@ -205,7 +205,13 @@ function ScreenCardView({ screen, espaceClientId }: { screen: ScreenCard; espace
           >
             Modifier
           </Link>
-          <CaptureButton screenId={screen.id} screenName={screen.name} espaceClientId={espaceClientId} />
+          {/* Nouvelle capture affichée : le bouton repart de zéro (message effacé). */}
+          <CaptureButton
+            key={screen.screenshot?.url ?? "sans-capture"}
+            screenId={screen.id}
+            screenName={screen.name}
+            espaceClientId={espaceClientId}
+          />
         </div>
       </div>
     </article>

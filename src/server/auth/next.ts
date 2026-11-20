@@ -8,7 +8,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { getSystemDatabase } from "@/server/db/unsafe-system";
-import { processSingleton } from "@/server/process-singleton";
+import { processSingleton } from "@/server/db/process-singleton";
 import { createAuth } from "./better-auth";
 import { resolveTrustedProxyHops } from "./config";
 import type { AccessContext } from "./context";

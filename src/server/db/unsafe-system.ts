@@ -10,7 +10,7 @@
 // l'importer : il passe par `@/server/auth`. Une règle ESLint
 // (`no-restricted-imports`, voir `eslint.config.mjs`) le fait respecter.
 import "server-only";
-import { processSingleton } from "@/server/process-singleton";
+import { processSingleton } from "@/server/db/process-singleton";
 import { createDatabase, type DatabaseHandle } from "./client";
 
 export {

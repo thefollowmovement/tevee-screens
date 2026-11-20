@@ -1,5 +1,9 @@
-// Ressources uniques du processus serveur (base, service de connexion, client
-// Xibo…), rangées sur `globalThis` sous une clé `Symbol.for("tevee.<nom>")`.
+// Ressources uniques du processus serveur (base, limiteur de connexion),
+// rangées sur `globalThis` sous une clé `Symbol.for("tevee.<nom>")`.
+//
+// ⚠ Réservé à `src/server/db/` et `src/server/auth/` (et aux tests) : la base
+// brute est rangée ici. Une règle ESLint interdit d'importer ce module et
+// d'écrire `Symbol.for("tevee.…")` ailleurs (voir eslint.config.mjs).
 //
 // Pourquoi pas une simple variable de module : Next compile les pages, les
 // actions serveur et les routes (`route.ts`) dans des paquets séparés. Chaque
@@ -14,6 +18,8 @@
 // connexion). Un service partagé lèverait les classes d'erreur du paquet qui
 // l'a créé, et `error instanceof NotFoundError` serait faux dans les autres
 // paquets (vérifié : la route de l'image renvoyait 500 au lieu de 404).
+import "server-only";
+
 export function processSingleton<T>(name: string, create: () => T): T {
   const key = Symbol.for(`tevee.${name}`);
   const store = globalThis as unknown as Record<symbol, T | undefined>;
