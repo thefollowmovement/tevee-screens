@@ -326,6 +326,33 @@ describe("QA T06f tour 2 — new URL seul et cibles que Turbopack ne résout pas
   });
 });
 
+describe("QA T06f tour 2 — BLOQUANT : base import.meta.url dans une expression que le verrou ne lit pas (formes non listées dans la décision)", () => {
+  // Prouvé par build sur la branche du tour 2 : pour chacune, la route compilée
+  // devient `e.r(<chargeur de fil>)(t.Worker)`, le fil
+  // « [worker thread]-src_server_auth_repositories_screens_ts_….js » est émis
+  // et la route renvoie « exit 0 ». Verrou vert.
+  // Piste : relever tout appel/new dont le 2e argument CONTIENT import.meta
+  // (parcours du sous-arbre), et n'autoriser import.meta.url ailleurs que dans
+  // fileURLToPath(import.meta.url) — ce qui fermerait aussi les détours par
+  // fonction, propriété ou variable réaffectée.
+  const route = (base: string) => `import { Worker as W } from "node:worker_threads";
+export const dynamic = "force-static";
+export async function GET() {
+  const w = new W(new URL("../../server/auth/repositories/screens.ts", ${base}));
+  const r = await new Promise<string>((ok) => { w.on("exit", (c) => ok("exit " + c)); });
+  return new Response(\`QA-PREUVE:\${r}\`);
+}
+`;
+  it.each([
+    ["gabarit `${import.meta.url}`", "`${import.meta.url}`"],
+    ["concaténation import.meta.url + \"\"", 'import.meta.url + ""'],
+    ["ternaire true ? import.meta.url : \"\"", 'true ? import.meta.url : ""'],
+  ])("%s : le verrou doit refuser", (_label, base) => {
+    const file = "src/app/t1/route.ts";
+    expectRefused(check({ [file]: route(base) }), file);
+  });
+});
+
 describe("QA T06f — backlog (non bloquant selon la règle)", () => {
   it.todo(
     "import.meta.env (documenté par Turbopack : import.meta.env.DEV, MODE…) est refusé hors des tests : utiliser process.env.NODE_ENV ; à rappeler dans la doc si un ticket en a besoin",
