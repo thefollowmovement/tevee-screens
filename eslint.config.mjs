@@ -13,7 +13,7 @@ import nextTs from "eslint-config-next/typescript";
 //
 // | Module                                        | Autorisé dans                                     |
 // |-----------------------------------------------|---------------------------------------------------|
-// | base brute (unsafe-system, client, pilotes)   | src/server/db, src/server/auth, src/worker, scripts/, mock-xibo/, racine, tests |
+// | base brute (unsafe-system, client, pilotes)   | src/server/db, src/server/auth, src/worker, scripts/, mock-xibo/, tests |
 // | auth/internal* (attribution sans tâche Xibo)  | src/server/auth, src/server/screens, src/worker (sauf fichiers index), tests |
 // | auth/repositories* (ex. assignInTx)           | src/server/auth, tests                            |
 // | fichiers de test (test-utils, test-fixtures, *.test) | tests seulement                            |
@@ -227,10 +227,11 @@ const eslintConfig = defineConfig([
     files: [`**/*.${ALL_EXT}`],
     restricted: [...RAW_DB, AUTH_INTERNAL, AUTH_REPOSITORIES, TEST_IMPORTS],
   }),
-  // scripts/, mock-xibo/, fichiers de configuration à la racine : base brute
-  // permise, mais ni module interne ni dépôts de la garde.
+  // scripts/ et mock-xibo/ : base brute permise, mais ni module interne ni
+  // dépôts de la garde. Les fichiers racine n'y ont plus droit depuis T06e
+  // (liste ROOT_FILES_WITH_RAW_DATABASE du test d'architecture, vide).
   importZone({
-    files: [`*.${ALL_EXT}`, `scripts/**/*.${ALL_EXT}`, `mock-xibo/**/*.${ALL_EXT}`],
+    files: [`scripts/**/*.${ALL_EXT}`, `mock-xibo/**/*.${ALL_EXT}`],
     restricted: [AUTH_INTERNAL, AUTH_REPOSITORIES, TEST_IMPORTS],
   }),
   importZone({
