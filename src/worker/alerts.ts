@@ -1,7 +1,9 @@
 // Création et résolution des alertes par le worker (T12), en accès système.
 //
 // - Écran hors ligne : une alerte ouverte par écran attribué tant qu'il est
-//   hors ligne depuis plus que le seuil (même règle que `computeScreenState`) ;
+//   hors ligne depuis plus que le seuil (même règle que `computeScreenState`),
+//   jamais pour un dernier contact inconnu, ni dans les minutes qui suivent
+//   le retour de Xibo après une panne ;
 //   résolue quand l'écran revient. Une coupure (« épisode » = client + dernier
 //   contact connu) n'ouvre jamais deux alertes, même si l'équipe Tevee a marqué
 //   la première comme traitée ; une nouvelle coupure en ouvre une nouvelle.
@@ -12,7 +14,7 @@
 // Pas de doublon, même avec deux workers : index uniques partiels en base
 // (`alerts_target_open_idx`, `alerts_episode_idx`) et `ON CONFLICT DO NOTHING`.
 // Une erreur ici n'interrompt jamais la synchro ni l'exécution des tâches.
-import { and, eq, inArray, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, lt, max, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Job } from "@/server/auth";
 import { alerts, jobs, screens, SYSTEM_JOB_TYPES } from "@/server/db/schema";
 import {
@@ -20,6 +22,7 @@ import {
   safeId,
   SCREEN_MISSING_ALERT,
   SCREEN_OFFLINE_ALERT,
+  XIBO_UNREACHABLE_ALERT,
 } from "@/server/alerts/types";
 import { CAPTURE_TOO_OLD } from "@/server/screens/capture-errors";
 import { isLastSeenInFuture, isScreenOnline } from "@/server/screens/status";
@@ -60,6 +63,17 @@ export async function refreshScreenAlerts(
   let resolved = 0;
   if (screenIds.length === 0) return { opened, resolved };
   const now = deps.now();
+  const thresholdMs = deps.config.offlineAfterMinutes * 60_000;
+  // Après une panne de Xibo (« Xibo injoignable »), les lecteurs n'ont pas pu
+  // contacter le CMS : ils paraissent hors ligne depuis le début de la panne.
+  // On n'ouvre aucune alerte « hors ligne » tant que le seuil ne s'est pas
+  // écoulé depuis le RETOUR de Xibo (les alertes déjà ouvertes suivent leur cours).
+  const [recovery] = await deps.db
+    .select({ at: max(alerts.resolvedAt) })
+    .from(alerts)
+    .where(eq(alerts.type, XIBO_UNREACHABLE_ALERT));
+  const recoveredAt = recovery?.at ? new Date(recovery.at) : null;
+  const openingPaused = recoveredAt !== null && now.getTime() - recoveredAt.getTime() < thresholdMs;
   const rows = await deps.db
     .select({
       id: screens.id,
@@ -113,25 +127,22 @@ export async function refreshScreenAlerts(
         resolved += await resolveAlerts(deps, and(target, eq(alerts.type, SCREEN_OFFLINE_ALERT)));
         continue;
       }
-      // Hors ligne : alerte seulement au-delà du seuil depuis le dernier contact
-      // (ou jamais vu). Dernier contact dans le futur (horloge du CMS déréglée) :
-      // on ne sait pas depuis quand, pas d'alerte.
+      // Hors ligne : alerte seulement au-delà du seuil depuis le dernier contact.
+      // Dernier contact inconnu (jamais vu, valeur illisible) ou dans le futur
+      // (horloge du CMS déréglée) : on ne sait pas depuis quand, pas d'alerte.
       const lastSeen = screen.lastSeenAt;
-      if (lastSeen && isLastSeenInFuture(lastSeen, now)) continue;
-      const longEnough =
-        !lastSeen || now.getTime() - lastSeen.getTime() > deps.config.offlineAfterMinutes * 60_000;
-      if (!longEnough) continue;
+      if (!lastSeen || Number.isNaN(lastSeen.getTime()) || isLastSeenInFuture(lastSeen, now)) continue;
+      if (now.getTime() - lastSeen.getTime() <= thresholdMs) continue;
+      if (openingPaused) continue;
       const created = await openAlert(deps, {
         clientId: screen.clientId,
         type: SCREEN_OFFLINE_ALERT,
         level: "warning",
         targetType: "screen",
         targetId: screen.id,
-        episode: `${screen.clientId}:${lastSeen ? lastSeen.toISOString() : "jamais"}`,
-        details: { screenId: screen.id, lastSeenAt: lastSeen ? lastSeen.toISOString() : null },
-        message: lastSeen
-          ? `L'écran « ${screen.name} » (Xibo) ne répond plus depuis ${lastSeen.toISOString()}.`.slice(0, 1000)
-          : `L'écran « ${screen.name} » (Xibo) ne s'est jamais connecté.`.slice(0, 1000),
+        episode: `${screen.clientId}:${lastSeen.toISOString()}`,
+        details: { screenId: screen.id, lastSeenAt: lastSeen.toISOString() },
+        message: `L'écran « ${screen.name} » (Xibo) ne répond plus depuis ${lastSeen.toISOString()}.`.slice(0, 1000),
       });
       if (created) opened++;
     } catch (error) {

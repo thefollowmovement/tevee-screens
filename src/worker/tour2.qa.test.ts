@@ -176,6 +176,17 @@ describe("QA T05a tour 2 — alerte admin pour une erreur interne", () => {
     expect((await jobAlerts(b.ctx.a)).map((a) => a.clientId)).toEqual([b.ids.A]);
     expect((await jobAlerts(b.ctx.b)).map((a) => a.clientId)).toEqual([b.ids.B]);
     expect(await jobAlerts(b.ctx.admin)).toHaveLength(2);
+    // Le détail technique (« Cannot read properties… ») n'est jamais renvoyé au client
+    // ni à l'admin « dans l'espace », ni par list ni par get.
+    const adminInA = { ...b.ctx.admin, actingAsClientId: b.ids.A };
+    for (const ctx of [b.ctx.a, adminInA]) {
+      const rows = await jobAlerts(ctx);
+      expect(rows).toHaveLength(1);
+      for (const row of [rows[0], await data.alerts.get(ctx, rows[0]!.id)]) {
+        expect(row).not.toHaveProperty("message");
+        expect(JSON.stringify(row)).not.toMatch(/Cannot read|TypeError/);
+      }
+    }
   });
 
   it("le message d'erreur du job, visible du client, ne contient pas le détail technique", async () => {

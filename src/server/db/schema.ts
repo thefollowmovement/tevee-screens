@@ -592,7 +592,8 @@ export const jobs = pgTable(
  * - `episode` : pour une alerte qui suit un état (écran hors ligne), la
  *   coupure concernée ; une même coupure n'ouvre jamais deux alertes, même si
  *   la première a été marquée comme traitée.
- * - `notified_at` : e-mail envoyé à l'équipe Tevee (ou en cours d'envoi).
+ * - `notify_claimed_at` / `notified_at` : e-mail à l'équipe Tevee réservé
+ *   (envoi en cours) / réellement envoyé.
  */
 export const alerts = pgTable(
   "alerts",
@@ -610,6 +611,9 @@ export const alerts = pgTable(
     targetId: text("target_id"),
     details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
     episode: text("episode"),
+    /** E-mail réservé par un worker (envoi en cours) ; repris par un autre après quelques minutes si `notified_at` reste nul. */
+    notifyClaimedAt: timestamp("notify_claimed_at", { withTimezone: true }),
+    /** E-mail réellement parti (écrit seulement après le succès de l'envoi SMTP). */
     notifiedAt: timestamp("notified_at", { withTimezone: true }),
     /** Membre de l'équipe Tevee qui a marqué l'alerte comme traitée (nul : résolue seule). */
     handledByUserId: text("handled_by_user_id").references(() => users.id, {

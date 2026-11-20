@@ -10,6 +10,7 @@ import {
   getDataAccess,
   type AccessContext,
   type Alert,
+  type ClientAlert,
   type DataAccess,
 } from "@/server/auth";
 import { formatParisDateTime, offlineDuration } from "@/server/screens/format";
@@ -24,7 +25,7 @@ export const RECENT_ALERTS_WINDOW_MS = 7 * 24 * 3_600_000;
 export interface ClientAlertView {
   id: string;
   type: string;
-  level: Alert["level"];
+  level: ClientAlert["level"];
   text: string;
   /** Ouverture, en heure de Paris (« 25/10/2026 02:30 »), et l'instant exact (ISO). */
   openedAt: string;
@@ -143,7 +144,7 @@ export async function loadAdminAlerts(
   const data = options.data ?? getDataAccess();
   const openByClient = await data.alerts.countOpenByClient(ctx);
   const type = options.type && (ADMIN_ALERT_FILTERS as readonly string[]).includes(options.type) ? options.type : undefined;
-  const rows = await data.alerts.list(ctx, { unresolvedOnly: true, type, limit: 300 });
+  const rows = await data.alerts.listForTeam(ctx, { unresolvedOnly: true, type, limit: 300 });
   const clientNames = new Map((await data.clients.list(ctx)).map((c) => [c.id, c.name]));
   const screenNames = new Map((await data.screens.list(ctx)).map((s) => [s.id, s.name]));
   const totalOpen = [...openByClient.values()].reduce((a, b) => a + b, 0);

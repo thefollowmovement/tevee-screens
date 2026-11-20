@@ -19,6 +19,13 @@ import {
 import { NotFoundError } from "../errors";
 
 export type Alert = typeof alerts.$inferSelect;
+/**
+ * Alerte telle que la garde la renvoie hors de la page de l'équipe Tevee :
+ * sans le détail technique (`message`), l'épisode, l'auteur du traitement ni
+ * la réservation d'e-mail. Le compilateur empêche ainsi une page client
+ * d'afficher le texte technique.
+ */
+export type ClientAlert = Omit<Alert, "message" | "episode" | "handledByUserId" | "notifyClaimedAt">;
 type AlertInsert = typeof alerts.$inferInsert;
 export type AlertCreate = Pick<AlertInsert, "clientId" | "type" | "message" | "level">;
 export type AlertUpdate = Partial<Pick<AlertInsert, "message" | "level" | "resolved" | "resolvedAt">>;
@@ -32,11 +39,28 @@ function visibleCondition(scope: Scope): SQL | undefined {
   return scope.kind === "all" ? undefined : and(scopeCondition(scope, alerts.clientId), eq(alerts.adminOnly, false));
 }
 
-async function findVisibleAlert(tx: Executor, ctx: AccessContext, id: string): Promise<Alert> {
+/** Colonnes renvoyées à tout autre lecteur que la page de l'équipe Tevee. */
+const clientColumns = {
+  id: alerts.id,
+  clientId: alerts.clientId,
+  type: alerts.type,
+  level: alerts.level,
+  resolved: alerts.resolved,
+  adminOnly: alerts.adminOnly,
+  targetType: alerts.targetType,
+  targetId: alerts.targetId,
+  details: alerts.details,
+  notifiedAt: alerts.notifiedAt,
+  createdAt: alerts.createdAt,
+  updatedAt: alerts.updatedAt,
+  resolvedAt: alerts.resolvedAt,
+} satisfies Record<keyof ClientAlert, unknown>;
+
+async function findVisibleAlert(tx: Executor, ctx: AccessContext, id: string): Promise<ClientAlert> {
   const scope = resolveScope(ctx);
   assertIdentifier(id, "alerte");
   const [row] = await tx
-    .select()
+    .select(clientColumns)
     .from(alerts)
     .where(and(eq(alerts.id, id), visibleCondition(scope)));
   if (!row) throw new NotFoundError("alerte");
@@ -45,6 +69,19 @@ async function findVisibleAlert(tx: Executor, ctx: AccessContext, id: string): P
 
 const alertInScope = (ctx: AccessContext, id: string) =>
   and(eq(alerts.id, id), visibleCondition(resolveScope(ctx)));
+
+function listCondition(scope: Scope, options: AlertListOptions): SQL | undefined {
+  return and(
+    visibleCondition(scope),
+    options.unresolvedOnly ? eq(alerts.resolved, false) : undefined,
+    options.openOrResolvedSince
+      ? or(eq(alerts.resolved, false), gte(alerts.resolvedAt, options.openOrResolvedSince))
+      : undefined,
+    options.type !== undefined ? eq(alerts.type, options.type) : undefined,
+  );
+}
+
+const clampAlertLimit = (limit: number) => Math.min(Math.max(Math.trunc(Number(limit)) || 1, 1), 500);
 
 export interface AlertListOptions {
   unresolvedOnly?: boolean;
@@ -61,24 +98,30 @@ export interface AlertListOptions {
  */
 export function alertsRepository(db: Database) {
   return {
-    async list(ctx: AccessContext, options: AlertListOptions = {}): Promise<Alert[]> {
+    /** Alertes visibles dans le périmètre, sans le détail technique (voir `ClientAlert`). */
+    async list(ctx: AccessContext, options: AlertListOptions = {}): Promise<ClientAlert[]> {
       const scope = resolveScope(ctx);
+      const query = db
+        .select(clientColumns)
+        .from(alerts)
+        .where(listCondition(scope, options))
+        .orderBy(desc(alerts.createdAt), desc(alerts.id));
+      return options.limit === undefined ? query : query.limit(clampAlertLimit(options.limit));
+    },
+
+    /** Équipe Tevee hors de l'espace d'un client : alertes complètes, avec le détail technique. */
+    async listForTeam(ctx: AccessContext, options: AlertListOptions = {}): Promise<Alert[]> {
+      requireGlobalAdmin(ctx);
       const query = db
         .select()
         .from(alerts)
-        .where(
-          and(
-            visibleCondition(scope),
-            options.unresolvedOnly ? eq(alerts.resolved, false) : undefined,
-            options.openOrResolvedSince
-              ? or(eq(alerts.resolved, false), gte(alerts.resolvedAt, options.openOrResolvedSince))
-              : undefined,
-            options.type !== undefined ? eq(alerts.type, options.type) : undefined,
-          ),
-        )
+        .where(listCondition({ kind: "all" }, options))
         .orderBy(desc(alerts.createdAt), desc(alerts.id));
-      if (options.limit === undefined) return query;
-      return query.limit(Math.min(Math.max(Math.trunc(Number(options.limit)) || 1, 1), 500));
+      return options.limit === undefined ? query : query.limit(clampAlertLimit(options.limit));
+    },
+
+    get(ctx: AccessContext, id: string): Promise<ClientAlert> {
+      return findVisibleAlert(db, ctx, id);
     },
 
     /**
@@ -104,14 +147,16 @@ export function alertsRepository(db: Database) {
       requireGlobalAdmin(ctx);
       return db.transaction(async (tx) => {
         const existing = await findVisibleAlert(tx, ctx, id);
-        if (existing.resolved) return existing;
+        // Équipe Tevee hors espace : la ligne complète peut lui être rendue.
+        const full = async () => firstOrNotFound(await tx.select().from(alerts).where(eq(alerts.id, id)), "alerte");
+        if (existing.resolved) return full();
         const [row] = await tx
           .update(alerts)
           .set({ resolved: true, resolvedAt: new Date(), handledByUserId: ctx.userId })
           .where(and(eq(alerts.id, id), eq(alerts.resolved, false)))
           .returning();
         // Résolue entre-temps (écran revenu…) : rien à tracer.
-        if (!row) return findVisibleAlert(tx, ctx, id);
+        if (!row) return full();
         await writeAudit(tx, ctx, {
           action: "alert.handle",
           targetType: "alert",
@@ -123,16 +168,12 @@ export function alertsRepository(db: Database) {
       });
     },
 
-    get(ctx: AccessContext, id: string): Promise<Alert> {
-      return findVisibleAlert(db, ctx, id);
-    },
-
-    async create(ctx: AccessContext, input: AlertCreate): Promise<Alert> {
+    async create(ctx: AccessContext, input: AlertCreate): Promise<ClientAlert> {
       const scope = requireAdmin(ctx);
       assertOnlyFields(input, ["clientId", "type", "message", "level"]);
       const clientId = ownerForCreate(scope, input.clientId, { nullable: true });
       return db.transaction(async (tx) => {
-        const [row] = await tx.insert(alerts).values({ ...input, clientId }).returning();
+        const [row] = await tx.insert(alerts).values({ ...input, clientId }).returning(clientColumns);
         await writeAudit(tx, ctx, {
           action: "alert.create",
           targetType: "alert",
@@ -144,13 +185,13 @@ export function alertsRepository(db: Database) {
       });
     },
 
-    async update(ctx: AccessContext, id: string, patch: AlertUpdate): Promise<Alert> {
+    async update(ctx: AccessContext, id: string, patch: AlertUpdate): Promise<ClientAlert> {
       return db.transaction(async (tx) => {
         const existing = await findVisibleAlert(tx, ctx, id);
         requireAdmin(ctx);
         assertOnlyFields(patch, ["message", "level", "resolved", "resolvedAt"]);
         const row = firstOrNotFound(
-          await tx.update(alerts).set(patch).where(alertInScope(ctx, id)).returning(),
+          await tx.update(alerts).set(patch).where(alertInScope(ctx, id)).returning(clientColumns),
           "alerte",
         );
         await writeAudit(tx, ctx, {

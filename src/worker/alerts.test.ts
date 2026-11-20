@@ -96,6 +96,24 @@ describe("alerte « écran hors ligne »", () => {
     expect(await open(SCREEN_OFFLINE_ALERT, b.ids.screen1)).toHaveLength(1);
   });
 
+  it("dernier contact inconnu (jamais vu, ou illisible) : pas d'alerte ; une vraie coupure plus tard en ouvre une", async () => {
+    for (const value of [null, "pas une date", 0]) {
+      const d = b.mock.state.displays.get(1)!;
+      d.loggedIn = 0;
+      (d as { lastAccessed: unknown }).lastAccessed = value;
+      await syncScreens(b.deps);
+      await syncScreens(b.deps);
+      expect(await alertsOf(SCREEN_OFFLINE_ALERT, b.ids.screen1)).toHaveLength(0);
+    }
+    // Aucun épisode « jamais » n'est enregistré : il ne peut donc rien bloquer.
+    expect((await b.handle.db.select().from(alerts)).some((a) => a.episode?.endsWith(":jamais"))).toBe(false);
+    reconnect(1);
+    await syncScreens(b.deps);
+    cut(1, 30);
+    await syncScreens(b.deps);
+    expect(await open(SCREEN_OFFLINE_ALERT, b.ids.screen1)).toHaveLength(1);
+  });
+
   it("une lecture Xibo en panne (500) n'ouvre aucune alerte et ne résout rien", async () => {
     cut(1, 60);
     b.mock.control({ type: "http", path: "/api/display", status: 500, times: 1 });
@@ -103,6 +121,12 @@ describe("alerte « écran hors ligne »", () => {
     expect(result.ok).toBe(false);
     expect(await alertsOf(SCREEN_OFFLINE_ALERT)).toHaveLength(0);
 
+    // Xibo répond de nouveau : pas d'alerte « hors ligne » pendant le seuil qui suit son retour
+    // (les lecteurs n'ont pas pu le contacter pendant la panne)…
+    await syncScreens(b.deps);
+    expect(await open(SCREEN_OFFLINE_ALERT, b.ids.screen1)).toHaveLength(0);
+    // … puis, le seuil passé, l'écran toujours muet a son alerte.
+    b.shift(11 * 60_000);
     await syncScreens(b.deps);
     expect(await open(SCREEN_OFFLINE_ALERT, b.ids.screen1)).toHaveLength(1);
     // Nouvelle panne de lecture alors que l'écran est revenu : l'alerte reste ouverte (rien n'est conclu).

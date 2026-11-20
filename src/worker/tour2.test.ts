@@ -132,6 +132,19 @@ describe("erreurs imprévues d'un handler", () => {
       // Le client voit l'alerte de sa tâche, avec un texte de la liste fermée (jamais le détail technique).
       const seen = (await data.alerts.list(b.ctx.a)).find((a) => a.id === list[0]!.id)!;
       expect(clientAlertText(seen)).not.toMatch(/boom|undefined|chaîne levée|Error/);
+      // Ni le client ni l'admin « dans l'espace » ne reçoivent le détail technique (list et get).
+      const adminInA = { ...b.ctx.admin, actingAsClientId: b.ids.A };
+      for (const ctx of [b.ctx.a, adminInA]) {
+        const received = [
+          (await data.alerts.list(ctx)).find((a) => a.id === list[0]!.id),
+          await data.alerts.get(ctx, list[0]!.id),
+        ];
+        for (const row of received) {
+          expect(row).toBeDefined();
+          expect(row).not.toHaveProperty("message");
+          expect(JSON.stringify(row)).not.toMatch(/boom|x is undefined|chaîne levée/);
+        }
+      }
       expect((await data.alerts.list(b.ctx.b)).some((a) => a.id === list[0]!.id)).toBe(false);
 
       const good = await data.jobs.create(b.ctx.a, { type: "upload_media" });

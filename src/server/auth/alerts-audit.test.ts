@@ -29,6 +29,30 @@ describe("alertes : visibilité", () => {
     await expect(f.data.alerts.get(f.ctx.b, adminOnlyA)).rejects.toBeInstanceOf(NotFoundError);
   });
 
+  it("client et admin dans un espace : ni `message`, ni épisode, ni auteur du traitement (list, get, update)", async () => {
+    await f.handle.db
+      .update(alerts)
+      .set({ message: "boom Xibo 500 /api/display", episode: "e1" })
+      .where(eq(alerts.id, f.ids.alertA));
+    for (const ctx of [f.ctx.a, f.ctx.adminAsA]) {
+      const rows = [
+        (await f.data.alerts.list(ctx)).find((a) => a.id === f.ids.alertA),
+        await f.data.alerts.get(ctx, f.ids.alertA),
+      ];
+      for (const row of rows) {
+        expect(row).toBeDefined();
+        for (const key of ["message", "episode", "handledByUserId", "notifyClaimedAt"]) expect(row).not.toHaveProperty(key);
+        expect(JSON.stringify(row)).not.toContain("boom");
+      }
+    }
+    expect(await f.data.alerts.update(f.ctx.adminAsA, f.ids.alertA, { level: "warning" })).not.toHaveProperty("message");
+    // L'équipe Tevee hors espace lit le détail par `listForTeam` (refusé aux autres).
+    expect((await f.data.alerts.listForTeam(f.ctx.admin)).find((a) => a.id === f.ids.alertA)?.message).toContain("boom");
+    for (const ctx of [f.ctx.a, f.ctx.adminAsA]) {
+      await expect(f.data.alerts.listForTeam(ctx)).rejects.toBeInstanceOf(AccessDeniedError);
+    }
+  });
+
   it("le client A et l'admin dans l'espace de A : seulement les alertes de A visibles du client", async () => {
     for (const ctx of [f.ctx.a, f.ctx.adminAsA]) {
       const ids = (await f.data.alerts.list(ctx)).map((a) => a.id);

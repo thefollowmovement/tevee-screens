@@ -1,5 +1,5 @@
 {
-  "id": "576b15ff-9fbb-4385-9d36-1fa141e53ebe",
+  "id": "7a8ffc75-2ddd-4c95-beb7-27272b01a3ad",
   "prevId": "be7d58e0-201a-4ed5-9664-e37d84a6c310",
   "version": "7",
   "dialect": "postgresql",
@@ -220,6 +220,12 @@
         "episode": {
           "name": "episode",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notify_claimed_at": {
+          "name": "notify_claimed_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

@@ -23,7 +23,7 @@ import { usersRepository } from "./repositories/users";
 
 export type { AccessContext } from "./context";
 export { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "./errors";
-export type { Alert, AlertCreate, AlertListOptions, AlertUpdate } from "./repositories/alerts";
+export type { Alert, AlertCreate, AlertListOptions, AlertUpdate, ClientAlert } from "./repositories/alerts";
 export type { AuditLogEntry, AuditLogRow, AuditSearch } from "./repositories/audit-log";
 export { clampPage } from "./repositories/audit-log";
 export type {
