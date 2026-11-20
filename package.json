@@ -12,14 +12,18 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
+    "e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm run test",
     "mock:xibo": "tsx mock-xibo/index.ts",
     "worker": "tsx --conditions=react-server --env-file-if-exists=.env.local src/worker/index.ts",
     "db:generate": "drizzle-kit generate",
-    "db:seed": "tsx --conditions=react-server scripts/seed.ts"
+    "db:seed": "tsx --conditions=react-server scripts/seed.ts",
+    "create-admin": "tsx --conditions=react-server scripts/create-admin.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.17",
+    "@fontsource-variable/albert-sans": "^5.3.0",
+    "better-auth": "^1.7.26",
     "drizzle-orm": "^0.45.4",
     "next": "16.4.6",
     "postgres": "^4.1.1",
@@ -28,6 +32,7 @@
     "server-only": "^0.0.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.5",
     "@types/react": "^19",

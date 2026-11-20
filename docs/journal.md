@@ -2,6 +2,20 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-20 — Session lancée à la main (suite)
+- Tickets fusionnés :
+  - T05a — worker de synchro des états des écrans et des captures (commit f85cb64, 2 tours).
+  - T04 — connexion et rôles (commit 53aa202, 3 tours). Connexion par e-mail et mot de passe, premier admin créé par `npm run create-admin`, bouton « Ouvrir l'espace » d'un client avec un bandeau permanent, police Albert Sans embarquée. 1 185 tests et 42 parcours dans le navigateur, tous verts.
+- Ce que les contrôles ont attrapé avant la fusion de T04 : le limiteur d'essais de connexion pouvait être contourné en changeant d'adresse IP, en tapant en parallèle ou en inondant sa mémoire ; le bandeau « espace client » pouvait se tromper de client avec deux onglets ouverts.
+- Tickets bloqués : T06a (préparation d'un écran dans Xibo) après 3 tours. Le code fonctionne, mais le verrou qui empêche d'attribuer un écran sans passer par la tâche Xibo se contournait. Le ticket de suite T06c corrige ce verrou ; T06a et T06c seront fusionnés ensemble.
+- Décisions prises : la migration de base de T04 a été renumérotée 0004, puisque T05a avait déjà pris le numéro 0003 (contenu identique) ; reprise ajoutée à T14 sur la limite par adresse IP.
+- À vérifier par Mehdi sur le vrai serveur, au moment de l'installation :
+  1. Mettre `TRUSTED_PROXY_HOPS=1` si l'app est derrière un seul proxy (Nginx, Caddy…).
+  2. Vérifier que ce proxy transmet bien l'en-tête `X-Forwarded-For`.
+  3. Essayer 6 mauvais mots de passe depuis le téléphone en 4G, puis se connecter depuis le Wi-Fi du bureau : la connexion du bureau doit rester possible.
+  4. Définir `BETTER_AUTH_URL` (adresse https finale) et un `BETTER_AUTH_SECRET` long et aléatoire.
+- Prochain ticket : T07a (médiathèque, tour 3 en cours) et T06c (tour 2), puis T05b « Mes écrans ».
+
 ## 2026-11-19 21:00 — Session lancée à la main (T02 et T03 en parallèle)
 - Tickets fusionnés : T02 — client Xibo et Xibo simulé ; T03 — base de données et isolation des clients. Les deux ont demandé 2 tours : au 1er tour, le relecteur et le testeur ont refusé avec des preuves, au 2e tour tout était corrigé. 710 tests au total, tous verts.
 - Ce que les contrôles ont attrapé avant la fusion :
