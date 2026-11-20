@@ -3,7 +3,7 @@
 // page → garde → session better-auth → base PGlite remplie par le worker
 // (synchro contre le Xibo simulé). Seuls `next/headers` et `next/navigation`
 // sont simulés.
-import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
@@ -15,6 +15,7 @@ import { createDataAccess } from "@/server/auth";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import { auditLog, jobs, media, screenItems, screens, sessions } from "@/server/db/schema";
 import { loadScreensOverview } from "@/server/screens/overview";
+import { MAX_SCREENSHOT_BYTES } from "@/server/storage";
 import { createXiboClient } from "@/server/xibo";
 import { DEFAULT_WORKER_CONFIG } from "@/worker/config";
 import type { WorkerDeps } from "@/worker/deps";
@@ -23,6 +24,7 @@ import { runNextJob } from "@/worker/jobs/runner";
 import { syncScreens } from "@/worker/sync";
 import {
   CAPTURE_ALREADY,
+  CAPTURE_ALREADY_OFFLINE,
   CAPTURE_NOT_FOUND,
   CAPTURE_REQUESTED,
   CAPTURE_REQUESTED_OFFLINE,
@@ -212,10 +214,13 @@ describe("page « Mes écrans » : états remplis par le worker", () => {
       m[1]!.replace(/<[^>]+>/g, ""),
     );
     expect(alerts).toEqual([
-      "L'écran « Réserve » ne répond pas — vérifiez qu'il est allumé et connecté. L'équipe Tevee est prévenue.",
-      "L'écran « Terrasse » ne répond plus depuis 3 h — vérifiez qu'il est allumé et connecté. L'équipe Tevee est prévenue.",
+      "L'écran « Réserve » ne répond pas — vérifiez qu'il est allumé et connecté.",
+      "L'écran « Terrasse » ne répond plus depuis 3 h — vérifiez qu'il est allumé et connecté.",
     ]);
-    expect(html.match(/role="alert"/g)).toHaveLength(2);
+    // Pas de role="alert" multiples au chargement : une région « Alertes ».
+    expect(html).not.toContain('role="alert"');
+    expect(html).toMatch(/<div role="region" aria-label="Alertes"[^>]*>(<div data-testid="alerte-hors-ligne"[\s\S]*?){2}/);
+    expect(html).not.toContain("prévenue");
   });
 
   it("seuil des 10 minutes : en ligne à 10 min pile, hors ligne à 10 min et 1 s ; jamais vu = hors ligne", async () => {
@@ -242,6 +247,8 @@ describe("page « Mes écrans » : états remplis par le worker", () => {
       await as("a");
       const html = await ecrans();
       expect(voyants(html)).toContainEqual(["missing", "Indisponible"]);
+      // Compté à part dans l'en-tête (ni à jour, ni hors ligne).
+      expect(html).toContain("4 écrans · 1 à jour · 1 hors ligne · 1 indisponible");
       expect(html).not.toContain("Xibo");
     } finally {
       await db.update(screens).set({ xiboMissingAt: null }).where(eq(screens.id, ids.reserve));
@@ -383,6 +390,104 @@ describe("action « Rafraîchir la capture »", () => {
   });
 });
 
+/** HTML de la carte d'un écran (entre deux `data-testid="carte-ecran"`). */
+function card(html: string, name: string): string {
+  const found = html.split('data-testid="carte-ecran"').find((part) => part.includes(`>${name}</h2>`));
+  if (!found) throw new Error(`carte « ${name} » absente`);
+  return found;
+}
+const setJob = (id: string, patch: Partial<typeof jobs.$inferInsert>) =>
+  f.handle.db.update(jobs).set(patch).where(eq(jobs.id, id));
+
+describe("état de la demande de capture, visible sur la carte", () => {
+  it("tâche en attente du worker : « mise à jour en cours », la page se rafraîchit seule", async () => {
+    await as("a");
+    await rafraichir(ids.caisse, f.ids.A);
+    const html = await ecrans();
+    expect(card(html, "Caisse")).toContain("Pas encore de capture · mise à jour en cours");
+    expect(card(html, "Vitrine")).not.toContain("mise à jour en cours");
+    const ctxA = { userId: f.ids.userA, role: "client" as const, clientId: f.ids.A };
+    expect((await loadScreensOverview(ctxA, new Date())).captureInProgress).toBe(true);
+  });
+
+  it("tâche « waiting » (écran hors ligne) : « en attente de connexion de l'écran » ; 2e clic : pas de promesse « d'ici une minute »", async () => {
+    await as("a");
+    await rafraichir(ids.vitrine, f.ids.A);
+    const [job] = await screenJobs();
+    await setJob(job!.id, { status: "waiting", error: "L'écran est hors ligne : la capture sera prise dès qu'il se reconnecte." });
+    expect(card(await ecrans(), "Vitrine")).toContain("Pas encore de capture · en attente de connexion de l'écran");
+    // Vitrine est en ligne en base, mais la tâche attend l'écran : message prudent.
+    expect(await rafraichir(ids.vitrine, f.ids.A)).toEqual({ status: "already", message: CAPTURE_ALREADY_OFFLINE });
+  });
+
+  it("2e clic sur un écran en ligne dont la tâche est en attente du worker : « d'ici une minute »", async () => {
+    await as("a");
+    await rafraichir(ids.vitrine, f.ids.A);
+    expect(await rafraichir(ids.vitrine, f.ids.A)).toEqual({ status: "already", message: CAPTURE_ALREADY });
+  });
+
+  it("écran indisponible (introuvable dans Xibo) : traité comme hors ligne dans les messages", async () => {
+    await f.handle.db.update(screens).set({ xiboMissingAt: new Date() }).where(eq(screens.id, ids.vitrine));
+    try {
+      await as("a");
+      expect(await rafraichir(ids.vitrine, f.ids.A)).toEqual({ status: "requested", message: CAPTURE_REQUESTED_OFFLINE });
+      expect(await rafraichir(ids.vitrine, f.ids.A)).toEqual({ status: "already", message: CAPTURE_ALREADY_OFFLINE });
+    } finally {
+      await f.handle.db.update(screens).set({ xiboMissingAt: null }).where(eq(screens.id, ids.vitrine));
+    }
+  });
+
+  it("tâche en échec : raison lisible sur la carte ; une nouvelle demande reste possible et remplace le message", async () => {
+    await as("a");
+    await rafraichir(ids.terrasse, f.ids.A);
+    const [job] = await screenJobs();
+    const reason = "L'écran est resté hors ligne trop longtemps : la demande de capture est abandonnée.";
+    await setJob(job!.id, { status: "failed", error: reason, finishedAt: new Date() });
+    const terrasse = card(await ecrans(), "Terrasse");
+    expect(terrasse).toContain(`La dernière capture n'a pas pu être prise : ${reason}`);
+    expect(terrasse).not.toContain("mise à jour en cours");
+
+    // L'échec ne bloque pas une nouvelle demande.
+    expect(await rafraichir(ids.terrasse, f.ids.A)).toEqual({ status: "requested", message: CAPTURE_REQUESTED_OFFLINE });
+    const after = card(await ecrans(), "Terrasse");
+    expect(after).toContain("mise à jour en cours");
+    expect(after).not.toContain("n'a pas pu être prise");
+  });
+
+  it("échec plus ancien que la dernière capture : plus affiché ; échec sans raison : « raison inconnue »", async () => {
+    await as("a");
+    await rafraichir(ids.caisse, f.ids.A);
+    const [job] = await screenJobs();
+    await setJob(job!.id, { status: "failed", error: null, finishedAt: new Date(Date.now() - 60_000) });
+    expect(card(await ecrans(), "Caisse")).toContain("La dernière capture n'a pas pu être prise : raison inconnue.");
+    await f.handle.db
+      .update(screens)
+      .set({ lastScreenshotAt: new Date(), lastScreenshotPath: "screenshots/00000000-0000-4000-8000-0000000000aa.png" })
+      .where(eq(screens.id, ids.caisse));
+    try {
+      expect(card(await ecrans(), "Caisse")).not.toContain("n'a pas pu être prise");
+    } finally {
+      await f.handle.db.update(screens).set({ lastScreenshotAt: null, lastScreenshotPath: null }).where(eq(screens.id, ids.caisse));
+    }
+  });
+
+  it("isolation : la tâche d'un autre client visant cet écran n'apparaît pas sur la carte", async () => {
+    await f.handle.db.insert(jobs).values({
+      type: "screenshot",
+      clientId: f.ids.B,
+      createdByRole: "client",
+      status: "failed",
+      error: "secret de B",
+      payload: { screenId: ids.vitrine },
+      finishedAt: new Date(),
+    });
+    await as("a");
+    const html = await ecrans();
+    expect(html).not.toContain("secret de B");
+    expect(card(html, "Vitrine")).not.toContain("n'a pas pu être prise");
+  });
+});
+
 describe("capture de bout en bout et image servie", () => {
   it("demandée par le client → exécutée par le worker → affichée dans la carte → image servie au seul client A", async () => {
     await as("a");
@@ -427,6 +532,31 @@ describe("capture de bout en bout et image servie", () => {
       const r = await capture(ids.caisse);
       expect(r.status, p).toBe(404);
       expect(r.headers.get("x-content-type-options")).toBe("nosniff");
+    }
+    // Fichier trop gros (sparse : aucune donnée écrite), lien symbolique, dossier
+    // « screenshots » remplacé par un lien vers l'extérieur : 404 sans lecture.
+    const png = "\x89PNG\r\n\x1a\n";
+    const big = "screenshots/22222222-2222-4222-8222-222222222222.png";
+    await writeFile(path.join(storageDir, big), png);
+    await truncate(path.join(storageDir, big), MAX_SCREENSHOT_BYTES + 1);
+    const link = "screenshots/33333333-3333-4333-8333-333333333333.png";
+    await symlink(path.join(storageDir, "secret.png"), path.join(storageDir, link));
+    for (const p of [big, link]) {
+      await db.update(screens).set({ lastScreenshotPath: p, lastScreenshotAt: new Date() }).where(eq(screens.id, ids.caisse));
+      expect((await capture(ids.caisse)).status, p).toBe(404);
+    }
+    const outside = await mkdtemp(path.join(tmpdir(), "tevee-dehors-"));
+    const inside = "screenshots/44444444-4444-4444-8444-444444444444.png";
+    await writeFile(path.join(outside, path.basename(inside)), png);
+    await rename(path.join(storageDir, "screenshots"), path.join(storageDir, "screenshots-vrai"));
+    await symlink(outside, path.join(storageDir, "screenshots"));
+    try {
+      await db.update(screens).set({ lastScreenshotPath: inside, lastScreenshotAt: new Date() }).where(eq(screens.id, ids.caisse));
+      expect((await capture(ids.caisse)).status, "dossier lié hors du stockage").toBe(404);
+    } finally {
+      await rm(path.join(storageDir, "screenshots"));
+      await rename(path.join(storageDir, "screenshots-vrai"), path.join(storageDir, "screenshots"));
+      await rm(outside, { recursive: true, force: true });
     }
     // Chemin invalide en base : la page n'affiche pas d'image cassée.
     await db.update(screens).set({ lastScreenshotPath: "../secret.png" }).where(eq(screens.id, ids.caisse));

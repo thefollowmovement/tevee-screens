@@ -10,6 +10,7 @@
 // l'importer : il passe par `@/server/auth`. Une règle ESLint
 // (`no-restricted-imports`, voir `eslint.config.mjs`) le fait respecter.
 import "server-only";
+import { processSingleton } from "@/server/process-singleton";
 import { createDatabase, type DatabaseHandle } from "./client";
 
 export {
@@ -19,11 +20,15 @@ export {
 } from "./client";
 export type { Database, DatabaseHandle, DatabaseTarget } from "./client";
 
-// Variable de module (non exportée, invisible depuis `globalThis`).
-let systemDb: DatabaseHandle | undefined;
-
-/** Base partagée du processus, créée une seule fois à partir de `DATABASE_URL`. */
+/**
+ * Base partagée du processus, créée une seule fois à partir de `DATABASE_URL`.
+ * Rangée sur `globalThis` sous `Symbol.for("tevee.systemDb")` (voir
+ * `processSingleton`) : pages, actions et routes de Next sont compilées dans
+ * des paquets séparés et doivent partager la MÊME base (avec PGlite, deux
+ * instances sur un même dossier ne voient pas les écritures l'une de l'autre).
+ * Ce n'est pas une porte d'entrée : seul ce module, réservé à la garde, au
+ * worker et aux scripts, sait la créer ; la règle ESLint reste la protection.
+ */
 export function getSystemDatabase(): DatabaseHandle {
-  systemDb ??= createDatabase();
-  return systemDb;
+  return processSingleton("systemDb", () => createDatabase());
 }

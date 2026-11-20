@@ -93,6 +93,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 ## T12 — Alertes + journal d'audit
 - Alerte quand un écran est hors ligne > 10 min, quand un job échoue ; affichage client et admin ; e-mail à l'admin (fournisseur SMTP configurable, désactivé si non configuré).
 - Journal d'audit consultable par l'admin.
+- Reprise T05b : une fois l'alerte « écran hors ligne » réellement envoyée à l'équipe Tevee, remettre « L'équipe Tevee est prévenue. » dans le bandeau hors ligne de « Mes écrans » (`OfflineAlert`, `src/app/(client)/ecrans/page.tsx`) et purger les vieilles tâches `screenshot` (la page les relit toutes).
 
 ## T13 — Réconciliation base ↔ Xibo
 - Job périodique qui compare ce que notre base attend et ce que Xibo contient (playlists, événements) et signale les écarts à l'admin (pas de correction automatique en V1).
@@ -100,6 +101,6 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 ## T14 — Durcissement
 - Revue sécurité complète (isolation, uploads, CSRF, limites de débit), tests fuseaux, revue mobile, performance des listes, messages d'erreur relus.
 - Reprises T05a : `pg_try_advisory_lock` pour garantir un seul worker de synchro ; couper la lecture d'une image Xibo au-delà de 10 Mo (aujourd'hui vérifiée après téléchargement) ; retirer les caractères de contrôle du nom d'écran venu de Xibo et alerter l'admin si l'écriture d'un même écran échoue plusieurs tours ; dédoublonnage des alertes par `details.jobId`.
-- Reprises T02/T03 : refuser au démarrage un `XIBO_CLIENT_SECRET` trop court ; clé `Symbol.for("tevee.systemDb")` sur `globalThis` pour survivre au rechargement de `next dev` ; accélérer la suite de tests (jeux de données partagés).
+- Reprises T02/T03 : refuser au démarrage un `XIBO_CLIENT_SECRET` trop court ; clé `Symbol.for("tevee.systemDb")` sur `globalThis` pour survivre au rechargement de `next dev` (fait en T05b) ; accélérer la suite de tests (jeux de données partagés).
 - Reprises T04 : ne pas appliquer la limite de connexion par adresse IP quand l'IP est « inconnue » (proxy mal réglé) — aujourd'hui tous les visiteurs partageraient alors le même compteur de 30 essais / 15 min.
 - Reprises T01 : refuser de démarrer en production si `DATABASE_URL` est absent (sinon base en mémoire perdue au redémarrage) ; n'accepter que `postgres://`/`postgresql://` ou `pglite:` avec un message d'erreur clair ; ajouter `npm run build` à la CI.

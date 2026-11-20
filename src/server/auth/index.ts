@@ -67,7 +67,11 @@ export type DataAccess = ReturnType<typeof createDataAccess>;
 
 let shared: DataAccess | undefined;
 
-/** Dépôts gardés sur la base de l'application (à utiliser dans les pages et actions). */
+/**
+ * Dépôts gardés sur la base de l'application (à utiliser dans les pages et
+ * actions). Un jeu de dépôts par paquet Next (leurs erreurs sont testées par
+ * `instanceof` dans ce même paquet), tous sur la base unique du processus.
+ */
 export function getDataAccess(): DataAccess {
   shared ??= createDataAccess(getSystemDatabase().db);
   return shared;

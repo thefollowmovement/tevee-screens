@@ -634,7 +634,9 @@ describe("affichage : noms piégés et volumes", () => {
     extraIds = [row!.id];
     await as("a");
     const raw = await ecransRaw();
-    const alert = raw.match(/<div role="alert" data-testid="alerte-hors-ligne"[^>]*>(?:(?!<\/div>)[\s\S])*B{300}[\s\S]*?<\/div>/)?.[0];
+    // [Dév T05b, tour 2] Plus de role="alert" par bandeau (décision n° 8 du Chef :
+    // une région « Alertes ») ; seul l'attribut role a été retiré du motif.
+    const alert = raw.match(/<div data-testid="alerte-hors-ligne"[^>]*>(?:(?!<\/div>)[\s\S])*B{300}[\s\S]*?<\/div>/)?.[0];
     expect(alert).toBeDefined();
     // Un mot de 300 caractères sans coupure possible déborde de l'écran d'un téléphone.
     expect(alert).toMatch(/break-words|break-all|wrap-anywhere|overflow-wrap|min-w-0/);

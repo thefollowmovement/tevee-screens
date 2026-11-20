@@ -8,6 +8,7 @@ import {
   assertOnlyFields,
   firstOrNotFound,
   ownerForCreate,
+  assertIdentifier,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -31,6 +32,7 @@ export async function findVisibleMedia(
   id: string,
 ): Promise<Media> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "média");
   const [row] = await tx
     .select()
     .from(media)

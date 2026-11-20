@@ -4,6 +4,7 @@ import { EspaceClient } from "@/components/espace-shell";
 import { OTHER_TAB_ERROR, requireClientSpace } from "@/server/auth/next";
 import { loadScreensOverview, type ScreenCard } from "@/server/screens/overview";
 import type { ScreenDisplayState } from "@/server/screens/status";
+import { AutoRefresh } from "./auto-refresh";
 import { CaptureButton } from "./capture-button";
 
 export const metadata: Metadata = { title: "Mes écrans — Tevee Screens" };
@@ -33,6 +34,7 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
           <p className="text-[15px] text-[#5E4F59]" data-testid="resume-ecrans">
             {plural(overview.total, "écran", "écrans")} · {overview.upToDate} à jour ·{" "}
             {overview.offline} hors ligne
+            {overview.unavailable > 0 && ` · ${overview.unavailable} indisponible${overview.unavailable > 1 ? "s" : ""}`}
           </p>
         </div>
         <Link
@@ -46,9 +48,15 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
         </Link>
       </header>
 
-      {offlineScreens.map((screen) => (
-        <OfflineAlert key={screen.id} screen={screen} />
-      ))}
+      {offlineScreens.length > 0 && (
+        // Une région nommée plutôt que plusieurs role="alert" : les lecteurs
+        // d'écran ne lisent pas toutes les alertes d'un coup au chargement.
+        <div role="region" aria-label="Alertes" className="flex flex-col gap-3">
+          {offlineScreens.map((screen) => (
+            <OfflineAlert key={screen.id} screen={screen} />
+          ))}
+        </div>
+      )}
 
       {overview.total === 0 ? (
         <div className="rounded-2xl bg-creme p-6 text-prune">
@@ -61,6 +69,8 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
           ))}
         </section>
       )}
+
+      <AutoRefresh active={overview.captureInProgress} />
 
       <section
         aria-labelledby="titre-aujourdhui"
@@ -90,7 +100,6 @@ function OfflineAlert({ screen }: { screen: ScreenCard }) {
     : `L'écran « ${screen.name} » ne répond pas`;
   return (
     <div
-      role="alert"
       data-testid="alerte-hors-ligne"
       className="flex items-start gap-3.5 rounded-2xl border border-[#F6C4BE] bg-[#FDE7E4] px-5 py-4 text-[#8F1A10]"
     >
@@ -98,8 +107,11 @@ function OfflineAlert({ screen }: { screen: ScreenCard }) {
         <path d="M12 3l10 18H2z" />
         <path d="M12 10v5M12 18v.5" />
       </svg>
-      <p className="text-[15px]">
-        <strong>{headline}</strong> — vérifiez qu&apos;il est allumé et connecté. L&apos;équipe Tevee est prévenue.
+      {/* min-w-0 + wrap-anywhere : un nom très long sans espace se coupe au lieu de déborder
+          (break-words seul ne réduit pas la largeur minimale du bloc). */}
+      <p className="min-w-0 text-[15px] wrap-anywhere">
+        {/* « L'équipe Tevee est prévenue. » reviendra avec les alertes (T12). */}
+        <strong>{headline}</strong> — vérifiez qu&apos;il est allumé et connecté.
       </p>
     </div>
   );
@@ -143,8 +155,9 @@ function ScreenCardView({ screen, espaceClientId }: { screen: ScreenCard; espace
             className="size-full object-cover"
             loading="lazy"
           />
-          <figcaption className="absolute bottom-2 left-2 rounded-md bg-prune-noir/80 px-2 py-1 text-[13px] text-creme">
+          <figcaption className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] rounded-md bg-prune-noir/80 px-2 py-1 text-[13px] text-creme">
             Capture de {screen.screenshot.takenAt}
+            {screen.capture && screen.capture.kind !== "failed" && ` · ${screen.capture.note}`}
           </figcaption>
         </figure>
       ) : (
@@ -153,7 +166,10 @@ function ScreenCardView({ screen, espaceClientId }: { screen: ScreenCard; espace
             <rect x="3" y="4" width="18" height="12" rx="2" />
             <path d="M8 20h8M12 16v4" />
           </svg>
-          <span className="text-sm font-medium">Pas encore de capture</span>
+          <span className="text-sm font-medium">
+            Pas encore de capture
+            {screen.capture && screen.capture.kind !== "failed" && ` · ${screen.capture.note}`}
+          </span>
         </div>
       )}
       <div className="flex flex-col gap-3 px-5 pt-4 pb-5">
@@ -168,6 +184,11 @@ function ScreenCardView({ screen, espaceClientId }: { screen: ScreenCard; espace
             {screen.stateLabel}
           </span>
         </div>
+        {screen.capture?.kind === "failed" && (
+          <p data-testid="capture-echec" className="text-sm font-medium break-words text-[#A11A10]">
+            {screen.capture.note}
+          </p>
+        )}
         <p className="text-sm text-[#5E4F59]">
           {screen.itemCount === 0
             ? "Rien pour l'instant"

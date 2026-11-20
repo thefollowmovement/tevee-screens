@@ -13,6 +13,7 @@ import {
   firstOrNotFound,
   ownerForCreate,
   requireAdmin,
+  assertIdentifier,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -49,6 +50,7 @@ async function findVisibleCampaign(
   id: string,
 ): Promise<Campaign> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "campagne");
   const [row] = await tx
     .select()
     .from(campaigns)

@@ -9,6 +9,7 @@ import {
   firstOrNotFound,
   ownerForCreate,
   requireAdmin,
+  assertIdentifier,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -32,6 +33,7 @@ const ACTIVE_STATUSES = ["pending", "running", "waiting"] as const;
 
 async function findVisibleJob(tx: Executor, ctx: AccessContext, id: string): Promise<Job> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "tâche");
   const [row] = await tx
     .select()
     .from(jobs)
