@@ -14,16 +14,20 @@ import nextTs from "eslint-config-next/typescript";
 // | auth/repositories* (ex. assignInTx)           | src/server/auth, tests                            |
 // | fichiers de test (test-utils, test-fixtures, *.test) | tests seulement                            |
 //
-// « tests » = *.test.ts(x), test-utils.ts(x), test-fixtures.ts(x), dossiers
-// test-utils/ et test-fixtures/. Ils n'ont aucune frontière, mais le code
-// applicatif ne peut pas les importer (sinon ils serviraient de relais).
+// Tout autre dossier du dépôt (lib/, e2e/…) : zone par défaut, tout interdit.
+//
+// « tests » = *.test.ts(x), mock-xibo/**/*.test.mts (ce que Vitest exécute),
+// test-utils.ts(x), test-fixtures.ts(x), dossiers test-utils/ et
+// test-fixtures/. Ils n'ont aucune frontière, mais le code applicatif ne peut
+// pas les importer (sinon ils serviraient de relais).
 //
 // Règles générales, partout hors tests :
 // - chemin d'import non normalisé (« // », « /./ », « dossier/../ ») refusé :
 //   TypeScript et les bundlers le résolvent quand même vers le vrai module ;
 // - `import()` / `require()` dont l'argument n'est pas une chaîne fixe
 //   (variable, concaténation, gabarit avec `${…}`) refusé : le lint ne
-//   pourrait pas savoir quel module est chargé.
+//   pourrait pas savoir quel module est chargé ;
+// - `require` seulement en appel direct avec chaîne fixe, ou `require.resolve`.
 //
 // Chaque famille a des motifs pour `no-restricted-imports` (syntaxe gitignore,
 // insensible à la casse) et une expression régulière équivalente pour
@@ -81,8 +85,12 @@ const AUTH_REPOSITORIES = {
 };
 
 // Fichiers de test (et leurs utilitaires) : aucune frontière d'import...
+// Les fichiers de test exemptés sont exactement ceux que Vitest exécute
+// (voir `include` dans vitest.config.mts), plus les utilitaires de test.
+// Un `x.test.mts` dans src/ n'est pas exécuté par Vitest : il n'est pas exempté.
 const TEST_FILES = [
   "**/*.test.{ts,tsx}",
+  "mock-xibo/**/*.test.mts",
   "**/test-utils.{ts,tsx}",
   "**/test-utils/**",
   "**/test-fixtures.{ts,tsx}",
@@ -97,11 +105,17 @@ const TEST_IMPORTS = {
 
 const ALL_EXT = "{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
 
-// Chemin non normalisé : « // », « /./ » (ou « /. » final), « dossier/.. ».
-// Les « ./ » et « ../ » en tête d'un chemin relatif restent permis.
-const UNNORMALIZED_PATH = String.raw`\/\/|\/\.(\/|$)|(^|\/)[^.\/][^\/]*\/\.\.(\/|$)`;
+// Chemin non normalisé : « // », « /./ » (ou « /. » final), ou un segment
+// « .. » qui n'est pas dans la suite de « ./ » / « ../ » en tête du chemin
+// (« x/../ », « .x/../ », « .../../ »). Lecture de la 3e branche : on saute
+// le préfixe `(./|../)*`, le segment suivant ne doit être ni « . » ni « .. »
+// (sinon il ferait encore partie du préfixe), et un « .. » apparaît plus loin.
+// Restent permis : « ../../x », « ./../x », « .. », « . », « ./.well-known ».
+const UNNORMALIZED_PATH = String.raw`\/\/|\/\.(\/|$)|^(\.\.?\/)*(?!\.\.?(\/|$))[^\/]+\/(.*\/)?\.\.(\/|$)`;
 const UNNORMALIZED_MESSAGE =
   "Chemin d'import non normalisé (« // », « /./ » ou « dossier/../ ») : écrivez le chemin direct du module.";
+const REQUIRE_MESSAGE =
+  "`require` utilisé autrement qu'en appel direct avec un chemin fixe (ou `require.resolve`) : interdit hors des tests.";
 const NON_LITERAL_MESSAGE =
   "import() / require() avec un chemin calculé : interdit hors des tests (écrivez le chemin en toutes lettres).";
 
@@ -132,6 +146,22 @@ const GENERAL_SYNTAX = [
   ...sourceSelectors(UNNORMALIZED_PATH, UNNORMALIZED_MESSAGE),
   { selector: `ImportExpression:not(${FIXED("source")})`, message: NON_LITERAL_MESSAGE },
   { selector: `CallExpression[callee.name='require']:not(${FIXED("arguments.0")})`, message: NON_LITERAL_MESSAGE },
+  // `require` ne s'écrit qu'en appel direct `require("…")` / `` require(`…`) ``
+  // ou en `require.resolve(…)`. Tout le reste (`require!(…)`,
+  // `(require as any)(…)`, `(require satisfies NodeRequire)(…)`, `(0, require)`,
+  // `const r = require`, `require.call(…)`) est refusé : une fois les types
+  // effacés, ces formes chargent un module sans que le lint voie lequel.
+  // (`x.require` et une clé `require` d'objet, de classe ou de type ne sont pas visés.)
+  {
+    selector: [
+      "Identifier[name='require']",
+      ":not(MemberExpression[computed=false] > Identifier.property)",
+      ":not(:matches(Property, PropertyDefinition, MethodDefinition, TSPropertySignature, TSMethodSignature) > Identifier.key)",
+      `:not(CallExpression${FIXED("arguments.0")} > Identifier.callee)`,
+      ":not(MemberExpression[computed=false][property.name='resolve'] > Identifier.object)",
+    ].join(""),
+    message: REQUIRE_MESSAGE,
+  },
 ];
 
 /**
@@ -183,11 +213,17 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   // Zones, de la plus générale à la plus précise (la dernière l'emporte).
-  // Hors de src/ (scripts/, mock-xibo/, fichiers de configuration à la
-  // racine) : base brute permise, mais ni module interne ni dépôts de la garde.
+  // Zone par défaut : tout le dépôt (un nouveau dossier racine comme lib/ ou
+  // e2e/ ne doit pas pouvoir servir de relais). Tout est interdit.
+  importZone({
+    files: [`**/*.${ALL_EXT}`],
+    restricted: [...RAW_DB, AUTH_INTERNAL, AUTH_REPOSITORIES, TEST_IMPORTS],
+  }),
+  // scripts/, mock-xibo/, fichiers de configuration à la racine : base brute
+  // permise, mais ni module interne ni dépôts de la garde.
   importZone({
     files: [`*.${ALL_EXT}`, `scripts/**/*.${ALL_EXT}`, `mock-xibo/**/*.${ALL_EXT}`],
-    restricted: [AUTH_INTERNAL, AUTH_REPOSITORIES],
+    restricted: [AUTH_INTERNAL, AUTH_REPOSITORIES, TEST_IMPORTS],
   }),
   importZone({
     files: [`src/**/*.${ALL_EXT}`],

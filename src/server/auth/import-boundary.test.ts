@@ -38,6 +38,10 @@ describe("frontière d'import de la base", () => {
     'export * from "@/server/db/schema/../client";\n',
     'export const x = () => import("@/server/db/" + "client");\n',
     "export const x = () => require(`@/server/db/unsafe-system`);\n",
+    // tour 3 : segment « .. » après un segment à point, require masqué
+    'export * from "@/server/db/.x/../client";\n',
+    'export * from "@/server/db/.../../unsafe-system";\n',
+    'export const x = () => (require as any)("@/server/db/unsafe-system");\n',
   ])("refusé dans une page et un module utilitaire (T06c) : %s", async (code) => {
     for (const file of ["src/app/page-test.tsx", "src/lib/x.ts", "src/server/screens/x.ts"]) {
       const [result] = await eslint.lintText(code, { filePath: file });
@@ -70,6 +74,16 @@ describe("frontière d'import de la base", () => {
       expect(await restrictedImportErrors(file, code)).toEqual([]);
     }
   }, 30_000);
+
+  it("zone par défaut (T06c tour 3) : un dossier racine hors zone ne relaie pas la base brute", async () => {
+    for (const file of ["lib/relay.ts", "e2e/relay.ts"]) {
+      for (const code of ['export * from "../src/server/db/unsafe-system";\n', 'export * from "postgres";\n']) {
+        expect((await restrictedImportErrors(file, code)).length, file).toBeGreaterThan(0);
+      }
+    }
+    const scripts = 'import { getSystemDatabase } from "../src/server/db/unsafe-system";\nexport const x = getSystemDatabase;\n';
+    expect(await restrictedImportErrors("scripts/x.ts", scripts)).toEqual([]);
+  }, 60_000);
 
   it("autorisé : un module voisin nommé client.ts (ex. client Xibo de T02)", async () => {
     for (const code of ['import "./client";\n', 'import { xibo } from "./client";\nexport const x = xibo;\n']) {

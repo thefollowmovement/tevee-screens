@@ -296,6 +296,102 @@ describe("T06c tour 2 — fichiers index de src/server/screens et du worker : pa
   }, 60_000);
 });
 
+// T06c, tour 3 : une preuve de refus et une preuve d'autorisation par point.
+describe("T06c tour 3 — segment « .. » après un segment qui commence par un point", () => {
+  it.each([
+    'export * from "@/server/db/.x/../client";\n',
+    'export * from "@/server/db/.../../unsafe-system";\n',
+    'export * from "@/server/auth/.x/../internal/screens-assign";\n',
+    'export * from "./.x/../y";\n',
+    'export * from "../a/../b";\n',
+    'export const x = () => import("@/server/auth/.../../auth/internal/screens-assign");\n',
+    'export const x = () => require("./a/.b/../c");\n',
+  ])("refusé partout hors tests : %s", async (code) => {
+    for (const file of ["src/app/x.ts", "src/server/auth/x.ts", "src/worker/x.ts", "scripts/x.ts", "lib/x.ts"]) {
+      expect((await boundaryErrors(file, code)).length, `${file} : aucune erreur`).toBeGreaterThan(0);
+    }
+    expect(await boundaryErrors("src/app/x.test.ts", code)).toEqual([]);
+  }, 60_000);
+
+  it("autorisé : la suite de ./ et ../ en tête, « .. », « . », dossiers cachés, noms à points", async () => {
+    const ok =
+      'export * from "../../x";\nexport * from "./../x";\nexport * from "..";\nexport * from ".";\nexport * from "../..";\nexport * from "./..";\nexport * from "./.well-known/route";\nexport * from "../.x/y";\nexport * from "./...";\nexport * from "chart.js";\nexport const z = () => import("../../../y");\n';
+    for (const file of ["src/app/a/b/x.ts", "src/server/xibo/x.ts", "scripts/x.ts", "lib/x.ts"]) {
+      expect(await boundaryErrors(file, ok), file).toEqual([]);
+    }
+  }, 60_000);
+});
+
+describe("T06c tour 3 — zone par défaut : tout dossier du dépôt hors des zones connues", () => {
+  it.each([
+    ["lib/relay.ts", 'export * from "../src/server/auth/internal/screens-assign";\n'],
+    ["e2e/relay.ts", 'export { assignInTx } from "../src/server/auth/repositories/screens";\n'],
+    ["lib/relay.ts", 'export * from "../src/server/db/unsafe-system";\n'],
+    ["docs/exemples/x.mjs", 'export * from "../../src/server/db/client";\n'],
+    ["e2e/parcours.spec.ts", 'export * from "../src/worker/test-utils";\n'],
+    ["lib/x.ts", "export const x = (n: string) => import(n);\n"],
+  ])("refusé dans %s : %s", async (file, code) => {
+    expect((await boundaryErrors(file, code)).length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("autorisé : un spec Playwright et les fichiers de configuration habituels", async () => {
+    const cases: [string, string][] = [
+      ["e2e/connexion.spec.ts", 'import { test, expect } from "@playwright/test";\ntest("x", async ({ page }) => { await page.goto("/"); expect(1).toBe(1); });\n'],
+      ["playwright.config.ts", 'import { defineConfig } from "@playwright/test";\nexport default defineConfig({ testDir: "./e2e" });\n'],
+      ["drizzle.config.ts", 'import { defineConfig } from "drizzle-kit";\nexport default defineConfig({ schema: "./src/server/db/schema.ts", dialect: "postgresql" });\n'],
+      ["next.config.ts", 'import type { NextConfig } from "next";\nconst c: NextConfig = {};\nexport default c;\n'],
+      ["vitest.config.mts", 'import { defineConfig } from "vitest/config";\nexport default defineConfig({ resolve: { alias: { "server-only": "./src/test-utils/server-only-vide.ts" } } });\n'],
+      ["scripts/seed.ts", 'import { seed } from "@/server/db/seed";\nimport { getSystemDatabase } from "@/server/db/unsafe-system";\nexport const x = [seed, getSystemDatabase];\n'],
+      ["mock-xibo/server.ts", 'import { createServer } from "node:http";\nexport const s = createServer;\n'],
+      ["lib/x.ts", 'export { getDataAccess } from "../src/server/auth";\nexport const p = require.resolve("next");\n'],
+    ];
+    for (const [file, code] of cases) {
+      expect(await boundaryErrors(file, code), file).toEqual([]);
+    }
+  }, 60_000);
+});
+
+describe("T06c tour 3 — `require` masqué ou indirect", () => {
+  it.each([
+    'export const x = () => require!("@/lib/x");\n',
+    'export const x = () => (require satisfies NodeRequire)("@/lib/x");\n',
+    'export const x = () => (require as any)("@/lib/x");\n',
+    'export const x = () => (0, require)("@/lib/x");\n',
+    'const r = require;\nexport const x = () => r("@/lib/x");\n',
+    'export const x = () => require.call(null, "@/lib/x");\n',
+    'export const x = () => require.apply(null, ["@/lib/x"]);\n',
+    "export const x = () => [require][0]('@/lib/x');\n",
+    "export const x = () => require['resolve']('@/lib/x');\n",
+  ])("refusé hors tests : %s", async (code) => {
+    for (const file of ["src/app/x.ts", "src/server/auth/x.ts", "scripts/x.ts", "lib/x.ts"]) {
+      expect((await boundaryErrors(file, code)).length, `${file} : aucune erreur`).toBeGreaterThan(0);
+    }
+    expect(await boundaryErrors("src/lib/x.test.ts", code)).toEqual([]);
+  }, 60_000);
+
+  it("autorisé : appel direct à chemin fixe, require.resolve, propriété ou clé nommée require", async () => {
+    const ok =
+      'export const a = () => require("@/lib/x");\nexport const b = () => require(`@/lib/y`);\nexport const c = () => require<unknown>("@/lib/z");\nexport const d = require.resolve("next");\nexport const e = (o: { require: () => void }) => o.require();\nexport const f = { require: true };\nexport class G { require = 1; require2() {} }\nexport interface H { require(): void; }\n';
+    for (const file of ["src/app/x.ts", "scripts/x.ts", "lib/x.ts"]) {
+      expect(await boundaryErrors(file, ok), file).toEqual([]);
+    }
+  }, 60_000);
+});
+
+describe("T06c tour 3 — fichiers de test exemptés = ceux que Vitest exécute", () => {
+  const code = 'export * from "@/server/auth/internal/screens-assign";\nexport const x = (n: string) => import(n);\n';
+  it("autorisé : mock-xibo/**/*.test.mts (inclus par Vitest)", async () => {
+    expect(await boundaryErrors("mock-xibo/x.test.mts", code)).toEqual([]);
+    expect(await boundaryErrors("mock-xibo/sous/x.test.mts", code)).toEqual([]);
+  }, 30_000);
+
+  it("refusé : un .test.mts / .test.js de src/ (Vitest ne l'exécute pas)", async () => {
+    for (const file of ["src/app/x.test.mts", "src/lib/x.test.js", "src/lib/x.test.mjs", "lib/x.test.cts"]) {
+      expect((await boundaryErrors(file, code)).length, file).toBeGreaterThan(0);
+    }
+  }, 30_000);
+});
+
 describe("screens.assign n'est plus exposé par la garde", () => {
   it("createDataAccess(...).screens n'a pas de méthode assign", () => {
     // Pas besoin de base : on ne fait qu'inspecter l'objet construit.
