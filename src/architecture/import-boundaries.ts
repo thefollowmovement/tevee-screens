@@ -600,10 +600,11 @@ function isRecord(x: unknown): x is Record<string, unknown> {
 /** Chemins où `actual` diffère de `expected` (ex. `turbopack.rules["*.yaml"]`). */
 export function configDifferences(actual: unknown, expected: unknown, at = ""): string[] {
   if (isDeepStrictEqual(actual, expected)) return [];
-  const isMarker = isRecord(actual) && "$" in actual;
-  if (!isRecord(actual) || !isRecord(expected) || isMarker) {
-    const what = isMarker ? ` (${String((actual as Record<string, unknown>).$)})` : "";
-    return [`${at || "(configuration entière)"}${what}`];
+  // Marqueurs `{ $: … }` : fonction, accesseur… (évaluation), absente / en trop (ci-dessous).
+  const marker = (x: unknown) => (isRecord(x) && "$" in x ? String(x.$) : null);
+  const note = marker(actual) ?? marker(expected);
+  if (!isRecord(actual) || !isRecord(expected) || note !== null) {
+    return [`${at || "(configuration entière)"}${note === null ? "" : ` (${note})`}`];
   }
   const keys = [...new Set([...Object.keys(actual), ...Object.keys(expected)])].sort();
   return keys.flatMap((k) => {
