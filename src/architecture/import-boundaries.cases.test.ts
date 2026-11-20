@@ -409,8 +409,8 @@ describe("imports légitimes : acceptés", () => {
     ["base brute dans le worker", "src/worker/x.ts", 'export * from "@/server/db/client";\nexport * from "@electric-sql/pglite";\n'],
     ["base brute dans scripts/", "scripts/x.ts", 'export * from "../src/server/db/client";\nimport postgres from "postgres";\nvoid postgres;\n'],
     ["base brute dans mock-xibo/", "mock-xibo/x.ts", 'export * from "../src/server/db/unsafe-system";\n'],
-    ["configuration racine", "drizzle.config.ts", 'import { getRawDatabase } from "./src/server/db/client";\nexport default { getRawDatabase };\n'],
-    ["configuration racine .mjs", "postcss.config.mjs", 'const config = { plugins: { "@tailwindcss/postcss": {} } };\nexport default config;\n'],
+    ["configuration racine", "drizzle.config.ts", 'import { defineConfig } from "drizzle-kit";\nexport default defineConfig({ dialect: "postgresql", schema: "./src/server/db/schema.ts" });\n'],
+    ["configuration racine .mjs", "x.config.mjs", 'import { defineConfig } from "eslint/config";\nexport default defineConfig([]);\n'],
     ["configuration racine .cjs", "x.config.cjs", 'module.exports = { p: require.resolve("postgres"), n: require("next/package.json") };\n'],
     ["test Vitest : tout permis", "src/lib/x.test.ts", `import { assignInTx } from "@/server/auth/repositories/screens";\nexport * from "${INTERNAL}";\nexport const r = (p: string) => import(p);\nvoid assignInTx;\n`],
     ["src/test-utils : tout permis", "src/test-utils/y.ts", 'import { createRequire } from "node:module";\nexport const r = createRequire(import.meta.url);\n'],
@@ -581,8 +581,10 @@ describe("tour 2 — énumération : aucun fichier atteignable hors contrôle", 
     expectRefused(v, "src/app/x.ts", R_INTERNAL);
   });
 
-  it("lien symbolique vers un fichier non-code (.env.local) : accepté", () => {
-    const v = check({ ".env.partage": "A=1\n", "@link:.env.local": ".env.partage" });
+  it("lien symbolique vers un fichier non-code (.env.local, ignoré par git) : accepté", () => {
+    const v = check({ ".gitignore": ".env*\n", ".env.partage": "A=1\n", "@link:.env.local": ".env.partage" }, (root) => {
+      execFileSync("git", ["init", "-q"], { cwd: root });
+    });
     expect(v, show(v)).toEqual([]);
   });
 

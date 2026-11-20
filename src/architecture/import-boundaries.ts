@@ -20,6 +20,7 @@
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -126,10 +127,17 @@ type Family = {
   allowedFrom: (importer: string) => boolean;
 };
 
+/**
+ * Fichiers racine qui ont droit à la base brute (T06e). Aucun aujourd'hui :
+ * `drizzle.config.ts` ne fait que nommer le schéma et le dossier de sortie.
+ * Les autres fichiers racine (configurations d'outils) n'en ont pas besoin.
+ */
+export const ROOT_FILES_WITH_RAW_DATABASE: readonly string[] = [];
+
 const FAMILIES: Family[] = [
   {
     rule:
-      "base brute (db/unsafe-system, db/client, db/process-singleton, pilotes) : réservée à src/server/db, src/server/auth, src/worker, scripts/, mock-xibo/, fichiers racine et tests",
+      "base brute (db/unsafe-system, db/client, db/process-singleton, pilotes) : réservée à src/server/db, src/server/auth, src/worker, scripts/, mock-xibo/, aux fichiers racine de ROOT_FILES_WITH_RAW_DATABASE et aux tests",
     matches: (rel, abs) => {
       const p = abs.split(path.sep).join("/");
       return (
@@ -141,7 +149,7 @@ const FAMILIES: Family[] = [
     },
     allowedFrom: (f) =>
       ["src/server/db", "src/server/auth", "src/worker", "scripts", "mock-xibo"].some((d) => under(f, d)) ||
-      isRootFile(f),
+      ROOT_FILES_WITH_RAW_DATABASE.includes(f),
   },
   {
     rule:
@@ -157,8 +165,9 @@ const FAMILIES: Family[] = [
     allowedFrom: (f) => under(f, "src/server/auth"),
   },
   {
-    // scripts/, mock-xibo/ et les fichiers racine ont droit à la base brute :
-    // importés depuis un autre dossier (src/, lib/…), ils la relaieraient.
+    // scripts/ et mock-xibo/ ont droit à la base brute (et les fichiers
+    // racine peuvent importer scripts/) : importés depuis un autre dossier
+    // (src/, lib/…), ils la relaieraient.
     rule:
       "point d'entrée hors application (scripts/, mock-xibo/, e2e/, fichiers racine) : importable seulement depuis scripts/, mock-xibo/, e2e/, les fichiers racine et les tests (relais)",
     matches: (rel) => rel !== null && isEntryPoint(rel),
@@ -364,26 +373,43 @@ export const NEXT_CONFIG_WHITELIST = {
   serverExternalPackages: ["@electric-sql/pglite"],
   turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
 };
-/**
- * Plugins PostCSS autorisés, sans options. Le dépôt n'a pas de configuration
- * PostCSS (Tailwind passe par le chargeur Turbopack) ; `@tailwindcss/postcss`
- * est l'autre façon officielle de brancher le même Tailwind 4.
- */
-export const POSTCSS_PLUGINS_WHITELIST: readonly string[] = ["@tailwindcss/postcss"];
 /** `compilerOptions.paths` autorisé dans tsconfig.json ; `moduleSuffixes` et `rootDirs` absents. */
 export const TSCONFIG_PATHS_WHITELIST = { "@/*": ["./src/*"] };
+/** Scripts de package.json lus par Next, à l'identique s'ils existent. */
+export const PACKAGE_SCRIPTS_WHITELIST: Readonly<Record<string, string>> = {
+  build: "next build",
+  dev: "next dev",
+  start: "next start",
+};
 
 const HUMAN_REVIEW = "à relire par un humain, puis mettre à jour la liste blanche dans import-boundaries.ts";
-const NEXT_CONFIG_CHANGED = `next.config modifié : ${HUMAN_REVIEW}`;
-const POSTCSS_CHANGED = `configuration PostCSS hors liste blanche : ${HUMAN_REVIEW}`;
+const NEXT_CONFIG_CHANGED = `next.config modifié : ${HUMAN_REVIEW} (NEXT_CONFIG_WHITELIST ; voir docs/decisions.md, T06e)`;
+const FUNCTION_SETTING =
+  "réglage sous forme de fonction (headers, redirects, rewrites, webpack…) : jamais accepté dans next.config — passer par src/proxy.ts, ou faire évoluer le verrou par une décision";
+const POSTCSS_FORBIDDEN =
+  "configuration PostCSS interdite (le dépôt n'en a pas : Tailwind passe par turbopack.rules ; ses plugins exécutent du code pendant la compilation) — en ajouter une demande une décision (docs/decisions.md, T06e)";
 const TSCONFIG_CHANGED = `tsconfig.json modifié (paths, moduleSuffixes ou rootDirs) : ${HUMAN_REVIEW}`;
 const BABEL_FORBIDDEN = "configuration Babel interdite (ses plugins peuvent réécrire les imports pendant la compilation)";
+const NESTED_NEXT_CONFIG = "next.config hors de la racine interdit (`next build dossier/` le chargerait sans contrôle)";
+const ENV_FILE =
+  "fichier .env* suivi par git (ou dépôt sans git) : interdit, sauf .env.example — Next lit ces fichiers avant next.config (les .env.local ignorés par git restent permis)";
+/** Variables internes de Next (ex. configuration entière remplacée) ; écrit en deux morceaux pour ne pas se signaler lui-même. */
+const NEXT_PRIVATE = ["__NEXT", "PRIVATE_"].join("_");
+const NEXT_PRIVATE_RULE = `variable interne ${NEXT_PRIVATE}… interdite dans le dépôt (Next la lit à la place de next.config)`;
+const NPMRC = "fichier .npmrc interdit (node-options et autres réglages npm s'appliquent à npm run build et npm run check)";
+const ROOT_SPECIAL =
+  "fichier spécial de Next à la racine (instrumentation, middleware, proxy, app/, pages/) : interdit — il remplacerait celui de src/ ; ces fichiers vivent dans src/";
+const SCRIPT_CHANGED = `script de package.json hors liste blanche (build, dev, start lancent Next) : ${HUMAN_REVIEW} (PACKAGE_SCRIPTS_WHITELIST)`;
+const SCRIPT_HOOK = "NODE_OPTIONS, --require, -r, --import ou --loader dans un script de package.json : interdit (code exécuté avant Next ou les tests)";
+const CSS_DIRECTIVE = "@plugin / @config dans un fichier CSS : interdit (Tailwind exécute ces modules JavaScript pendant la compilation)";
 const DATA_ONLY =
   "un fichier de configuration doit rester une simple déclaration de données (import type, const, littéraux, export default) : pas d'import à l'exécution, d'appel, de clé calculée, d'étalement « ... », de variable d'environnement";
 
 /** Insensible à la casse : sous macOS/Windows, Next charge aussi `Next.config.ts`. */
 const NEXT_CONFIG_FILE = /^next\.config\.(ts|mts|cts|js|mjs|cjs)$/i;
 const POSTCSS_CONFIG_FILE = /^\.?postcss(rc|\.config)(\.[a-z]+)?$/i;
+const ROOT_SPECIAL_FILE = /^(instrumentation(-client)?|middleware|proxy)\.[a-z]+$/i;
+const STYLE_FILE = /\.(css|scss|sass|less)$/i;
 const BABEL_CONFIG_FILE = /^(\.babelrc|babel\.config)(\.[a-z]+)?$/i;
 /** Phases avec lesquelles Next appelle une configuration exportée sous forme de fonction. */
 const NEXT_PHASES = [
@@ -506,8 +532,14 @@ export function checkDataOnly(rel: string, source: string): Violation[] {
  * attend la promesse, puis décrit la valeur en JSON. Fonctions, accesseurs,
  * Proxy, classes, symboles et prototypes modifiés apparaissent comme des
  * marqueurs `{ "$": … }`, jamais égaux à la liste blanche. Le résultat est
- * préfixé par un jeton tiré avant le chargement : la configuration ne peut pas
- * imprimer un faux résultat.
+ * préfixé par un jeton tiré avant le chargement.
+ *
+ * IMPORTANT : la forme « données seulement » (checkDataOnly) est la garantie ;
+ * l'évaluateur seul n'est pas fiable face à du code hostile (une configuration
+ * qui exécute du code peut remplacer `Array.prototype.map`, `JSON.stringify`…
+ * et fausser la description). Ne jamais assouplir checkDataOnly. L'évaluation
+ * sert à donner la valeur exacte et le chemin qui diffère, et à refuser une
+ * valeur différente quand la forme est correcte.
  */
 const CONFIG_EVALUATOR = `
 import { randomUUID } from "node:crypto";
@@ -565,26 +597,87 @@ try {
 write(nonce + " " + stringify(result) + "\\n");
 `;
 
-/** Chargeur TypeScript `tsx` (dépendance de développement du dépôt qui contient ce fichier). */
-const TSX_LOADER = path.resolve(import.meta.dirname, "../../node_modules/tsx/dist/loader.mjs");
+/**
+ * Chargeur TypeScript `tsx` (dépendance de développement du dépôt qui contient
+ * ce fichier), trouvé par son point d'entrée public (`exports["."]`).
+ */
+function tsxLoader(): string | null {
+  const dir = path.resolve(import.meta.dirname, "../../node_modules/tsx");
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as { exports?: Record<string, unknown> };
+    const entry = pkg.exports?.["."];
+    return typeof entry === "string" && fs.existsSync(path.join(dir, entry)) ? path.join(dir, entry) : null;
+  } catch {
+    return null;
+  }
+}
 
-type Evaluation = { ok: true; value: unknown } | { ok: false; error: string };
+/** Délai d'une évaluation ; le processus est tué par SIGKILL (un SIGTERM ignoré ne le retient pas). */
+export const EVALUATION_TIMEOUT_MS = 10_000;
+/** Modèle de permissions de Node : `--permission` (Node ≥ 22.13), sinon `--experimental-permission`. */
+const PERMISSION_FLAG = process.allowedNodeEnvironmentFlags.has("--permission") ? "--permission" : "--experimental-permission";
 
-/** Évalue un fichier de configuration dans un processus séparé (phase Next, ou null pour PostCSS). */
-export function evaluateConfigFile(root: string, rel: string, phase: string | null, nodeEnv: "production" | "development" = "production"): Evaluation {
-  if (!fs.existsSync(TSX_LOADER)) return { ok: false, error: `chargeur tsx introuvable (${TSX_LOADER})` };
-  const env: NodeJS.ProcessEnv = { NODE_ENV: nodeEnv };
-  for (const key of ["PATH", "HOME", "TMPDIR"]) if (process.env[key] !== undefined) env[key] = process.env[key];
+type Evaluation = { ok: true; value: unknown } | { ok: false; error: string; timedOut?: boolean };
+
+/**
+ * Évalue un fichier de configuration dans un processus séparé (phase Next, ou
+ * null). Bac à sable du modèle de permissions de Node : aucune écriture hors
+ * d'un dossier temporaire privé (cache de tsx), aucun sous-processus ;
+ * environnement neutre ; tué par SIGKILL après `timeoutMs`. La lecture et le
+ * réseau ne sont pas coupés (Node 22 ne sait pas couper le réseau).
+ */
+export function evaluateConfigFile(
+  root: string,
+  rel: string,
+  phase: string | null,
+  nodeEnv: "production" | "development" = "production",
+  timeoutMs = EVALUATION_TIMEOUT_MS,
+): Evaluation {
+  const loader = tsxLoader();
+  if (!loader) return { ok: false, error: "chargeur tsx introuvable (node_modules/tsx)" };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "t06e-eval-"));
+  const env: NodeJS.ProcessEnv = { NODE_ENV: nodeEnv, TMPDIR: tmp };
+  if (process.env.PATH !== undefined) env.PATH = process.env.PATH;
   let stdout: string;
   try {
     stdout = execFileSync(
       process.execPath,
-      ["--import", pathToFileURL(TSX_LOADER).href, "--input-type=module", "-e", CONFIG_EVALUATOR, pathToFileURL(path.join(root, rel)).href, phase ?? ""],
-      { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
+      [
+        PERMISSION_FLAG,
+        "--allow-worker", // les crochets de chargement de tsx tournent dans un worker (soumis aux mêmes permissions)
+        // Lecture permise partout : tsx sonde des chemins hors du dépôt (casse du
+        // système de fichiers) ; le réseau n'étant pas coupé, restreindre la
+        // lecture ne protégerait rien de plus.
+        "--allow-fs-read=*",
+        `--allow-fs-write=${tmp}`,
+        "--no-warnings",
+        "--import",
+        pathToFileURL(loader).href,
+        "--input-type=module",
+        "-e",
+        CONFIG_EVALUATOR,
+        pathToFileURL(path.join(root, rel)).href,
+        phase ?? "",
+      ],
+      {
+        cwd: root,
+        env,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: timeoutMs,
+        killSignal: "SIGKILL",
+        maxBuffer: 16 * 1024 * 1024,
+      },
     );
   } catch (error) {
-    const stderr = String((error as { stderr?: unknown }).stderr ?? "").trim().split("\n").slice(-3).join(" ");
+    const e = error as { stderr?: unknown; signal?: unknown; code?: unknown };
+    if (e.signal === "SIGKILL" || e.code === "ETIMEDOUT") {
+      return { ok: false, timedOut: true, error: `délai dépassé (${Math.round(timeoutMs / 1000)} s), processus tué` };
+    }
+    const stderr = String(e.stderr ?? "").trim().split("\n").slice(-3).join(" ");
     return { ok: false, error: stderr || String(error) };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
   const [nonce, ...lines] = stdout.split("\n");
   const line = lines.find((l) => nonce && l.startsWith(`${nonce} `));
@@ -614,35 +707,22 @@ export function configDifferences(actual: unknown, expected: unknown, at = ""): 
   });
 }
 
-/** Problèmes d'une configuration PostCSS évaluée ou lue en JSON (vide = conforme). */
-function postcssDifferences(config: unknown): string[] {
-  if (!isRecord(config) || "$" in config) return configDifferences(config, { plugins: {} });
-  const problems = Object.keys(config).filter((k) => k !== "plugins").map((k) => `${k} (en trop)`);
-  const plugins = config.plugins;
-  if (Array.isArray(plugins)) {
-    plugins.forEach((p, i) => {
-      if (typeof p !== "string" || !POSTCSS_PLUGINS_WHITELIST.includes(p)) problems.push(`plugins[${i}]`);
-    });
-  } else if (isRecord(plugins) && !("$" in plugins)) {
-    for (const [name, options] of Object.entries(plugins)) {
-      const withoutOptions = options === true || isDeepStrictEqual(options, {});
-      if (!POSTCSS_PLUGINS_WHITELIST.includes(name) || !withoutOptions) problems.push(`plugins[${JSON.stringify(name)}]`);
-    }
-  } else if (plugins !== undefined) {
-    problems.push("plugins");
-  }
-  return problems;
-}
-
 /**
- * Contrôle des fichiers de configuration qui influencent la compilation :
- * next.config (valeur exacte), PostCSS (plugins de la liste blanche), Babel
- * (interdit), tsconfig.json (`paths`, `moduleSuffixes`, `rootDirs`).
+ * Contrôle des fichiers qui influencent la compilation ou le lancement de Next
+ * (T06e) : next.config (valeur exacte, racine seulement), PostCSS et Babel
+ * (interdits), tsconfig.json (`paths`, `moduleSuffixes`, `rootDirs`), `.env*`
+ * et variables internes de Next, `.npmrc`, fichiers spéciaux de Next à la
+ * racine, scripts de package.json, directives `@plugin` / `@config` en CSS.
+ * `gitKnown` : fichiers que git ne masque pas (vide si git indisponible).
  */
-export function checkBuildConfig(root: string, all: ReadonlySet<string>, compilerOptions: ts.CompilerOptions): Violation[] {
+export function checkBuildConfig(
+  root: string,
+  all: ReadonlySet<string>,
+  compilerOptions: ts.CompilerOptions,
+  gitKnown: ReadonlySet<string>,
+): Violation[] {
   const violations: Violation[] = [];
   const add = (file: string, target: string, rule: string) => violations.push({ file, line: 0, target, rule });
-  const isScript = (rel: string) => CODE_FILE.test(rel);
 
   for (const name of fs.readdirSync(root).sort()) {
     if (!NEXT_CONFIG_FILE.test(name)) continue;
@@ -653,29 +733,39 @@ export function checkBuildConfig(root: string, all: ReadonlySet<string>, compile
       const diffs = evaluation.ok ? configDifferences(evaluation.value, NEXT_CONFIG_WHITELIST) : [`évaluation impossible : ${evaluation.error}`];
       const target = diffs.join(", ");
       byTarget.set(target, [...(byTarget.get(target) ?? []), label]);
+      if (!evaluation.ok && evaluation.timedOut) break; // inutile d'attendre une deuxième fois
     }
     for (const [target, labels] of byTarget) {
-      if (target) add(name, target, `${NEXT_CONFIG_CHANGED} (phase ${labels.join(" et ")})`);
+      if (!target) continue;
+      const hint = target.includes("(fonction)") ? ` — ${FUNCTION_SETTING}` : "";
+      add(name, target, `${NEXT_CONFIG_CHANGED} (phase ${labels.join(" et ")})${hint}`);
     }
   }
 
+  const rootDirsReported = new Set<string>();
   for (const rel of [...all].sort()) {
     const base = path.posix.basename(rel);
+    const top = rel.split("/")[0]!;
     if (BABEL_CONFIG_FILE.test(base)) add(rel, base, BABEL_FORBIDDEN);
-    if (!POSTCSS_CONFIG_FILE.test(base)) continue;
-    let diffs: string[];
-    if (isScript(rel)) {
-      violations.push(...checkDataOnly(rel, fs.readFileSync(path.join(root, rel), "utf8")));
-      const evaluation = evaluateConfigFile(root, rel, null);
-      diffs = evaluation.ok ? postcssDifferences(evaluation.value) : [`évaluation impossible : ${evaluation.error}`];
-    } else {
-      try {
-        diffs = postcssDifferences(JSON.parse(fs.readFileSync(path.join(root, rel), "utf8")));
-      } catch {
-        diffs = ["format non contrôlé (seuls JSON, JS et TS sont lus)"];
-      }
+    if (POSTCSS_CONFIG_FILE.test(base)) add(rel, base, POSTCSS_FORBIDDEN);
+    if (rel.includes("/") && NEXT_CONFIG_FILE.test(base)) add(rel, base, NESTED_NEXT_CONFIG);
+    if (base.toLowerCase() === ".npmrc") add(rel, base, NPMRC);
+    if (isRootFile(rel) && ROOT_SPECIAL_FILE.test(base)) add(rel, base, ROOT_SPECIAL);
+    if (rel.includes("/") && /^(app|pages)$/i.test(top) && !rootDirsReported.has(top)) {
+      rootDirsReported.add(top);
+      add(`${top}/`, `${top}/`, ROOT_SPECIAL);
     }
-    if (diffs.length > 0) add(rel, diffs.join(", "), POSTCSS_CHANGED);
+    const isEnv = /^\.env/i.test(base);
+    if (isEnv && base !== ".env.example" && (gitKnown.size === 0 || gitKnown.has(rel))) add(rel, base, ENV_FILE);
+    if (/^src\/architecture\/[^/]+\.test\.ts$/.test(rel)) continue; // les tests du verrou citent ces mots
+    const text = readSmallText(path.join(root, rel));
+    if (text === null) continue;
+    const privateAt = text.indexOf(NEXT_PRIVATE);
+    if (privateAt >= 0) add(rel, `ligne ${lineOf(text, privateAt)}`, NEXT_PRIVATE_RULE);
+    if (STYLE_FILE.test(base)) {
+      const directive = /@(plugin|config)\b/i.exec(text);
+      if (directive) add(rel, `ligne ${lineOf(text, directive.index)} : ${directive[0]}`, CSS_DIRECTIVE);
+    }
   }
 
   const tsDiffs = [
@@ -684,7 +774,44 @@ export function checkBuildConfig(root: string, all: ReadonlySet<string>, compile
     ...(compilerOptions.rootDirs !== undefined ? ["rootDirs"] : []),
   ];
   if (tsDiffs.length > 0) add("tsconfig.json", tsDiffs.join(", "), TSCONFIG_CHANGED);
+
+  violations.push(...checkPackageScripts(root));
   return violations;
+}
+
+/** Scripts du package.json racine : build/dev/start à l'identique, aucun crochet de chargement. */
+function checkPackageScripts(root: string): Violation[] {
+  const violations: Violation[] = [];
+  let scripts: unknown;
+  try {
+    scripts = (JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { scripts?: unknown }).scripts;
+  } catch {
+    return violations; // absent ou illisible : signalé par listSourceFiles
+  }
+  if (!isRecord(scripts)) return violations;
+  for (const [name, command] of Object.entries(scripts)) {
+    const add = (rule: string) => violations.push({ file: "package.json", line: 0, target: `scripts.${name}`, rule });
+    if (Object.hasOwn(PACKAGE_SCRIPTS_WHITELIST, name) && command !== PACKAGE_SCRIPTS_WHITELIST[name]) add(SCRIPT_CHANGED);
+    if (/^(pre|post)(build|dev|start)$/.test(name)) add(SCRIPT_CHANGED);
+    if (typeof command !== "string" || /NODE_OPTIONS|(^|[\s"'=])(--require|-r|--import|--loader|--experimental-loader)([\s"'=]|$)/.test(command)) {
+      add(SCRIPT_HOOK);
+    }
+  }
+  return violations;
+}
+
+/** Contenu texte d'un fichier de moins de 2 Mo, sinon null. */
+function readSmallText(abs: string): string | null {
+  try {
+    const st = fs.statSync(abs);
+    return st.isFile() && st.size < 2 * 1024 * 1024 ? fs.readFileSync(abs, "utf8") : null;
+  } catch {
+    return null;
+  }
+}
+
+function lineOf(text: string, index: number): number {
+  return text.slice(0, index).split("\n").length;
 }
 
 type Usage =
@@ -1108,7 +1235,7 @@ export function checkImportBoundaries(rootDir: string, options: BoundaryOptions)
   const compilerOptions = loadCompilerOptions(root);
   const resolve = makeResolver(root, compilerOptions, new Set(options.builtinModules ?? []));
   const listing = listSourceFiles(root);
-  const violations: Violation[] = [...listing.problems, ...checkBuildConfig(root, listing.all, compilerOptions)];
+  const violations: Violation[] = [...listing.problems, ...checkBuildConfig(root, listing.all, compilerOptions, new Set(gitFiles(root)))];
 
   // node_modules racine (lien symbolique compris) : paquets installés.
   const rootNodeModules = [path.join(root, "node_modules"), realpath(path.join(root, "node_modules"))].filter(

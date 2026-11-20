@@ -4,6 +4,7 @@
 // NEXT_CONFIG_WHITELIST ; il doit aussi rester une simple déclaration de
 // données. PostCSS, Babel, tsconfig.json et package.json racine sont contrôlés
 // de la même façon. Chaque cas est un dépôt miniature en dossier temporaire.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { builtinModules } from "node:module";
 import os from "node:os";
@@ -15,8 +16,11 @@ import {
   checkImportBoundaries,
   configDifferences,
   evaluateConfigFile,
+  EVALUATION_TIMEOUT_MS,
   formatViolations,
   NEXT_CONFIG_WHITELIST,
+  PACKAGE_SCRIPTS_WHITELIST,
+  ROOT_FILES_WITH_RAW_DATABASE,
   type Violation,
 } from "./import-boundaries";
 
@@ -25,7 +29,7 @@ const testInclude = vitestConfig.test?.include ?? [];
 const INTERNAL_FROM_ROOT = "./src/server/auth/internal/screens-assign.ts";
 const R_NEXT = /^next\.config modifié : à relire par un humain, puis mettre à jour la liste blanche dans import-boundaries\.ts/;
 const R_DATA = /simple déclaration de données/;
-const R_POSTCSS = /configuration PostCSS hors liste blanche/;
+const R_POSTCSS = /configuration PostCSS interdite/;
 const R_TSCONFIG = /tsconfig\.json modifié/;
 
 const TSCONFIG = {
@@ -87,9 +91,9 @@ describe("next.config : valeur évaluée comparée à la liste blanche exacte", 
     expect(v, show(v)).toEqual([]);
   });
 
-  it("la liste blanche est exactement la valeur du next.config.ts du dépôt", () => {
-    const evaluation = evaluateConfigFile(REPO, "next.config.ts", "phase-production-build", "production");
-    expect(evaluation).toEqual({ ok: true, value: NEXT_CONFIG_WHITELIST });
+  it("la liste blanche est exactement la valeur du next.config.ts du dépôt (phases build et dev)", () => {
+    expect(evaluateConfigFile(REPO, "next.config.ts", "phase-production-build", "production")).toEqual({ ok: true, value: NEXT_CONFIG_WHITELIST });
+    expect(evaluateConfigFile(REPO, "next.config.ts", "phase-development-server", "development")).toEqual({ ok: true, value: NEXT_CONFIG_WHITELIST });
   });
 
   it("formes équivalentes acceptées : module.exports (.cjs), fonction (phase) => config, satisfies", () => {
@@ -170,6 +174,7 @@ describe("next.config : valeur évaluée comparée à la liste blanche exacte", 
     });
     expectRefused(v, "next.config.mjs", R_NEXT, "headers (fonction)");
     expectRefused(v, "next.config.mjs", R_NEXT, "webpack (fonction)");
+    expectRefused(v, "next.config.mjs", /NEXT_CONFIG_WHITELIST.*T06e.*jamais accepté dans next\.config — passer par src\/proxy\.ts, ou faire évoluer le verrou par une décision/);
   });
 
   it("accesseur get (valeur différente à chaque lecture) : refusé", () => {
@@ -270,24 +275,18 @@ describe("configDifferences", () => {
 });
 
 describe("PostCSS, Babel, tsconfig.json, package.json racine", () => {
-  it("postcss.config.mjs avec @tailwindcss/postcss sans options : accepté", () => {
-    const v = check({ "postcss.config.mjs": 'export default { plugins: { "@tailwindcss/postcss": {} } };\n' });
-    expect(v, show(v)).toEqual([]);
-  });
-
   it.each([
-    ["plugin hors liste", "postcss.config.mjs", 'export default { plugins: { "postcss-import": {} } };\n', 'plugins["postcss-import"]'],
-    ["plugin autorisé avec options", "postcss.config.mjs", 'export default { plugins: { "@tailwindcss/postcss": { base: "../" } } };\n', 'plugins["@tailwindcss/postcss"]'],
-    ["tableau de plugins", "postcss.config.cjs", 'module.exports = { plugins: ["postcss-import"] };\n', "plugins[0]"],
-    ["autre clé que plugins", "postcss.config.mjs", 'export default { parser: "x", plugins: {} };\n', "parser (en trop)"],
-    ["fonction", "postcss.config.mjs", "export default () => ({ plugins: {} });\n", "fonction"],
-    [".postcssrc.json", ".postcssrc.json", JSON.stringify({ plugins: { "postcss-import": {} } }), 'plugins["postcss-import"]'],
-    [".postcssrc sans extension", ".postcssrc", JSON.stringify({ plugins: { x: {} } }), 'plugins["x"]'],
-    ["YAML", ".postcssrc.yaml", "plugins:\n  x: {}\n", "format non contrôlé"],
-    [".config/postcssrc.json", ".config/postcssrc.json", JSON.stringify({ plugins: { x: {} } }), 'plugins["x"]'],
-    ["dans un sous-dossier", "src/app/postcss.config.json", JSON.stringify({ plugins: { x: {} } }), 'plugins["x"]'],
-  ])("PostCSS — %s : refusé", (_label, file, code, target) => {
-    expectRefused(check({ [file]: code }), file, R_POSTCSS, target);
+    "postcss.config.mjs",
+    "postcss.config.cjs",
+    "postcss.config.json",
+    ".postcssrc",
+    ".postcssrc.json",
+    ".postcssrc.yaml",
+    ".config/postcssrc.json",
+    "src/app/postcss.config.json",
+    "PostCSS.config.js",
+  ])("PostCSS — %s : refusé, même sans plugin (aucune configuration PostCSS dans le dépôt)", (file) => {
+    expectRefused(check({ [file]: file.endsWith(".mjs") ? "export default { plugins: {} };\n" : '{ "plugins": {} }' }), file, R_POSTCSS);
   });
 
   it.each([".babelrc", ".babelrc.json", "babel.config.js", "babel.config.cjs", "Babel.config.json", "src/lib/.babelrc"])("Babel — %s : refusé", (file) => {
@@ -317,3 +316,146 @@ describe("PostCSS, Babel, tsconfig.json, package.json racine", () => {
     expectRefused(v, "package.json", new RegExp(`champ « ${field} » interdit`));
   });
 });
+
+describe("évaluation : bornée dans le temps et dans un bac à sable", () => {
+  const HANG = 'process.on("SIGTERM", () => {});\nwhile (true) {}\nexport default {};\n';
+
+  it("une boucle infinie ne peut pas passer checkDataOnly (aucune boucle, aucun appel dans la forme permise)", () => {
+    expect(checkDataOnly("next.config.mjs", HANG).length).toBeGreaterThan(0);
+  });
+
+  it("boucle infinie + SIGTERM ignoré : tuée par SIGKILL au délai", () => {
+    const root = fixture({ "next.config.mjs": HANG });
+    const started = Date.now();
+    const evaluation = evaluateConfigFile(root, "next.config.mjs", "phase-production-build", "production", 2_000);
+    expect(evaluation).toMatchObject({ ok: false, timedOut: true });
+    expect(Date.now() - started).toBeLessThan(10_000);
+  });
+
+  it(`boucle infinie dans next.config : refusée en moins de 30 s (une seule attente de ${EVALUATION_TIMEOUT_MS / 1000} s)`, () => {
+    const started = Date.now();
+    const v = check({ "next.config.mjs": HANG });
+    expect(Date.now() - started).toBeLessThan(30_000);
+    expectRefused(v, "next.config.mjs", R_NEXT, "délai dépassé");
+    expectRefused(v, "next.config.mjs", R_DATA);
+  }, 60_000);
+
+  it("ni écriture de fichier ni sous-processus pendant l'évaluation", () => {
+    const outside = path.join(fixture({}), "ecrit-par-la-config.txt");
+    const v = check({
+      "next.config.mjs": `import fs from "node:fs";\nimport cp from "node:child_process";\nlet w = "écrit", c = "lancé";\ntry { fs.writeFileSync(${JSON.stringify(outside)}, "x"); } catch (e) { w = e.code; }\ntry { cp.execFileSync("true"); } catch (e) { c = e.code; }\nexport default { w, c };\n`,
+    });
+    expectRefused(v, "next.config.mjs", R_NEXT, 'c (en trop)');
+    expect(fs.existsSync(outside)).toBe(false);
+    const target = v.find((x) => R_NEXT.test(x.rule))?.target ?? "";
+    expect(target).not.toContain("évaluation impossible");
+  });
+});
+
+describe("fichiers qui changent le lancement de Next (QA T06e)", () => {
+  const PRIVATE = ["__NEXT", "PRIVATE_STANDALONE_CONFIG"].join("_");
+
+  it(".env.production versionné (ou dépôt sans git) : refusé ; .env.example permis", () => {
+    const v = check({ ".env.production": "A=1\n", ".env.example": "XIBO_URL=https://xibo.exemple.invalid\n" });
+    expectRefused(v, ".env.production", /fichier \.env\* suivi par git/);
+    expect(v.filter((x) => x.file === ".env.example"), show(v)).toEqual([]);
+  });
+
+  it(".env.local ignoré par git : permis ; .env.production non ignoré : refusé", () => {
+    const root = fixture({ ".gitignore": ".env.local\n", ".env.local": "A=1\n", ".env.production": "B=1\n" });
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    const v = checkImportBoundaries(root, { testInclude, builtinModules });
+    expect(v.filter((x) => x.file === ".env.local"), show(v)).toEqual([]);
+    expectRefused(v, ".env.production", /fichier \.env\* suivi par git/);
+  });
+
+  it("variable interne de Next dans un .env ignoré par git, dans .env.example ou dans du code : refusée", () => {
+    const root = fixture({
+      ".gitignore": ".env.local\n",
+      ".env.local": `${PRIVATE}={}\n`,
+      ".env.example": `# ${PRIVATE}=\n`,
+      "scripts/x.ts": `process.env.${PRIVATE} = "{}";\n`,
+    });
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    const v = checkImportBoundaries(root, { testInclude, builtinModules });
+    for (const file of [".env.local", ".env.example", "scripts/x.ts"]) expectRefused(v, file, /variable interne .* interdite dans le dépôt/);
+  });
+
+  it.each([".npmrc", "src/.npmrc"])("%s : refusé (node-options)", (file) => {
+    expectRefused(check({ [file]: "node-options=--require ./docs/x.md\n" }), file, /fichier \.npmrc interdit/);
+  });
+
+  it.each(["instrumentation.ts", "instrumentation-client.ts", "middleware.ts", "proxy.ts", "Middleware.js"])(
+    "%s à la racine : refusé (il remplacerait celui de src/)",
+    (file) => {
+      expectRefused(check({ [file]: "export const config = {};\n" }), file, /fichier spécial de Next à la racine/);
+    },
+  );
+
+  it("dossiers app/ et pages/ à la racine : refusés ; src/instrumentation.ts et src/proxy.ts : permis", () => {
+    const v = check({
+      "app/page.tsx": "export default function P() { return null; }\n",
+      "pages/index.tsx": "export default function P() { return null; }\n",
+      "src/instrumentation.ts": "export async function register() {}\n",
+      "src/proxy.ts": "export function proxy() {}\n",
+    });
+    expectRefused(v, "app/", /fichier spécial de Next à la racine/);
+    expectRefused(v, "pages/", /fichier spécial de Next à la racine/);
+    expect(v.filter((x) => x.file.startsWith("src/")), show(v)).toEqual([]);
+  });
+
+  it("middleware.ts à la racine qui importe la base brute : refusé deux fois (fichier spécial, base brute)", () => {
+    const v = check({
+      "src/server/db/unsafe-system.ts": "export const getSystemDatabase = () => 1;\n",
+      "middleware.ts": 'import { getSystemDatabase } from "./src/server/db/unsafe-system";\nexport function middleware() { return getSystemDatabase; }\n',
+    });
+    expectRefused(v, "middleware.ts", /fichier spécial de Next à la racine/);
+    expectRefused(v, "middleware.ts", /base brute/);
+  });
+
+  it("fichier racine ordinaire (drizzle.config.ts) qui importe la base brute : refusé (ROOT_FILES_WITH_RAW_DATABASE vide)", () => {
+    expect(ROOT_FILES_WITH_RAW_DATABASE).toEqual([]);
+    const v = check({
+      "src/server/db/client.ts": "export const getRawDatabase = () => 1;\n",
+      "drizzle.config.ts": 'import { getRawDatabase } from "./src/server/db/client";\nexport default { getRawDatabase };\n',
+    });
+    expectRefused(v, "drizzle.config.ts", /base brute/);
+  });
+
+  it.each(["site/next.config.mjs", "docs/Next.config.ts"])("next.config imbriqué (%s) : refusé", (file) => {
+    expectRefused(check({ [file]: "export default {};\n" }), file, /next\.config hors de la racine interdit/);
+  });
+
+  it.each([
+    ["build modifié", { build: "next build qa-site" }, "scripts.build", /script de package\.json hors liste blanche/],
+    ["dev modifié", { dev: "next dev --turbo" }, "scripts.dev", /script de package\.json hors liste blanche/],
+    ["prebuild", { prebuild: "node scripts/x.mjs" }, "scripts.prebuild", /script de package\.json hors liste blanche/],
+    ["NODE_OPTIONS", { lint: 'NODE_OPTIONS="--max-old-space-size=4096" eslint' }, "scripts.lint", /NODE_OPTIONS, --require/],
+    ["--require", { test: "node --require ./docs/x.md node_modules/.bin/vitest" }, "scripts.test", /NODE_OPTIONS, --require/],
+    ["-r", { test: "node -r ./docs/x.md x.js" }, "scripts.test", /NODE_OPTIONS, --require/],
+    ["--import=", { worker: "node --import=./docs/x.mjs src/worker/index.ts" }, "scripts.worker", /NODE_OPTIONS, --require/],
+  ])("package.json — %s : refusé", (_label, scripts, target, rule) => {
+    const v = check({ "package.json": JSON.stringify({ name: "fixture", type: "module", scripts }) });
+    expectRefused(v, "package.json", rule, target);
+  });
+
+  it("package.json — scripts actuels du dépôt : acceptés", () => {
+    const { scripts } = JSON.parse(fs.readFileSync(path.join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> };
+    expect(scripts.build).toBe(PACKAGE_SCRIPTS_WHITELIST.build);
+    const v = check({ "package.json": JSON.stringify({ name: "fixture", type: "module", scripts }) });
+    expect(v.filter((x) => x.file === "package.json"), show(v)).toEqual([]);
+  });
+
+  it.each([
+    ["@plugin", '@import "tailwindcss";\n@plugin "./docs/qa-plugin.js";\n'],
+    ["@config", '@import "tailwindcss";\n@config "../../tailwind.config.js";\n'],
+  ])("CSS avec %s : refusé", (_label, css) => {
+    expectRefused(check({ "src/app/globals.css": css }), "src/app/globals.css", /@plugin \/ @config dans un fichier CSS/);
+  });
+
+  it("CSS du dépôt (globals.css) : accepté", () => {
+    const v = check({ "src/app/globals.css": fs.readFileSync(path.join(REPO, "src/app/globals.css"), "utf8") });
+    expect(v, show(v)).toEqual([]);
+  });
+});
+
