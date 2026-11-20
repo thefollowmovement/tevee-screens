@@ -984,6 +984,32 @@ const EVAL = "eval / Function() : exécution de code construit à la volée, int
 const IMPORT_ATTRIBUTE = "attribut d'import interdit (chargeur Turbopack possible)";
 /** Seules propriétés d'`import.meta` permises hors des tests (T06f). */
 const IMPORT_META_ALLOWED = new Set(["url", "dirname", "filename"]);
+const IMPORT_META_URL =
+  "import.meta.url hors liste blanche : permis seulement en 2e argument direct d'un appel ou d'un new (new URL(\"chemin fixe\", import.meta.url)) ou seul dans fileURLToPath(import.meta.url) — pas de variable, fonction, gabarit, concaténation, ternaire, ?. ni as";
+
+/**
+ * Liste blanche d'`import.meta.url` (T06f, tour 3), sur le nœud `import.meta` :
+ * `import.meta.url` écrit tel quel (sans parenthèses, `as`, `!`, `?.`), et
+ * placé soit en 2e argument direct d'un appel ou d'un `new` (alors relevé
+ * comme un import du 1er argument, qui doit être une chaîne fixe), soit seul
+ * argument de `fileURLToPath(…)`. Toute autre place (variable, `return`,
+ * fonction fléchée, propriété, gabarit, concaténation, ternaire,
+ * `new URL(import.meta.url)`) est refusée : Turbopack suit ces détours.
+ */
+function isAllowedImportMetaUrl(meta: ts.MetaProperty): boolean {
+  const url = meta.parent;
+  if (!url || !ts.isPropertyAccessExpression(url) || url.expression !== meta || url.questionDotToken) return false;
+  const p = url.parent;
+  if (!p || !(ts.isCallExpression(p) || ts.isNewExpression(p))) return false;
+  const args = p.arguments ?? [];
+  if (args.length >= 2 && args[1] === url) return true;
+  if (ts.isCallExpression(p) && args.length === 1 && args[0] === url) {
+    const callee = p.expression;
+    const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
+    return name === "fileURLToPath";
+  }
+  return false;
+}
 const IMPORT_META =
   "import.meta autre que .url, .dirname, .filename : interdit hors des tests (import.meta.glob, webpackContext… chargent des modules sans import visible)";
 
@@ -1101,31 +1127,12 @@ export function collectUsages(fileName: string, code: string): Usage[] {
   const moduleUse = (n: ts.Node, specifier: string, mode: ts.ResolutionMode) =>
     usages.push({ kind: "module", specifier, line: lineOf(n), mode });
 
-  // Valeur « URL du fichier » : `import.meta.<…>`, ses propriétés (`.href`),
-  // `new X(…)` qui la reçoit (`new URL(import.meta.url)`), ou une variable
-  // initialisée ainsi (`const base = import.meta.url`), repérée par son nom
-  // dans tout le fichier (portée ignorée, par prudence).
-  const metaAliases = new Set<string>();
-  const isMetaUrlish = (n: ts.Node): boolean => {
-    const e = ts.isExpression(n) ? stripWrappers(n) : n;
-    if (ts.isMetaProperty(e)) return e.keywordToken === ts.SyntaxKind.ImportKeyword;
-    if (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) return isMetaUrlish(e.expression);
-    if (ts.isIdentifier(e)) return metaAliases.has(e.text);
-    if (ts.isNewExpression(e)) return (e.arguments ?? []).some(isMetaUrlish);
-    return false;
-  };
-  const dependsOnImportMeta = isMetaUrlish;
-  for (let grew = true; grew; ) {
-    grew = false;
-    const scan = (n: ts.Node): void => {
-      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && !metaAliases.has(n.name.text) && isMetaUrlish(n.initializer)) {
-        metaAliases.add(n.name.text);
-        grew = true;
-      }
-      ts.forEachChild(n, scan);
-    };
-    scan(sf);
-  }
+  // (b) Par prudence : tout appel ou `new` dont le 2e argument CONTIENT
+  // `import.meta` (n'importe où dans le sous-arbre) est un import de son 1er
+  // argument. La liste blanche de (a), plus bas, refuse déjà ces formes.
+  const containsImportMeta = (n: ts.Node): boolean =>
+    (ts.isMetaProperty(n) && n.keywordToken === ts.SyntaxKind.ImportKeyword) ||
+    (ts.forEachChild(n, (c) => (containsImportMeta(c) ? true : undefined)) ?? false);
 
   const visit = (node: ts.Node): void => {
     if (isTypeOnlyNode(node)) return;
@@ -1200,7 +1207,7 @@ export function collectUsages(fileName: string, code: string): Usage[] {
     // argument ; un chemin calculé est refusé.
     if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && node.expression.kind !== ts.SyntaxKind.ImportKeyword) {
       const args = node.arguments ?? [];
-      if (args.length >= 2 && dependsOnImportMeta(args[1]!)) {
+      if (args.length >= 2 && containsImportMeta(args[1]!)) {
         const first = stripWrappers(args[0]!);
         if (isFixedString(first)) usages.push({ kind: "url", specifier: first.text, line: lineOf(node) });
         else syntax(node, NON_LITERAL);
@@ -1258,6 +1265,7 @@ export function collectUsages(fileName: string, code: string): Usage[] {
       }
       const allowed = p !== undefined && ts.isPropertyAccessExpression(p) && p.expression === child && IMPORT_META_ALLOWED.has(p.name.text);
       if (!allowed) syntax(p ?? node, IMPORT_META);
+      else if (ts.isPropertyAccessExpression(p) && p.name.text === "url" && !isAllowedImportMetaUrl(node)) syntax(p, IMPORT_META_URL);
     }
     if (ts.isElementAccessExpression(node) && isFixedString(node.argumentExpression)) {
       const key = node.argumentExpression.text;

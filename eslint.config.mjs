@@ -151,6 +151,8 @@ function sourceSelectors(regex, message) {
 }
 
 const IMPORT_ATTRIBUTE_MESSAGE = "attribut d'import interdit (chargeur Turbopack possible)";
+const IMPORT_META_URL_MESSAGE =
+  "import.meta.url hors liste blanche : seulement new URL(\"chemin fixe\", import.meta.url) (2e argument direct) ou fileURLToPath(import.meta.url).";
 const IMPORT_META_MESSAGE =
   "import.meta autre que .url, .dirname, .filename : interdit hors des tests (import.meta.glob, webpackContext… chargent des modules sans import visible).";
 
@@ -170,6 +172,18 @@ const GENERAL_SYNTAX = [
     selector:
       "MetaProperty[meta.name='import'][property.name='meta']:not(MemberExpression[computed=false]:matches([property.name='url'], [property.name='dirname'], [property.name='filename']) > MetaProperty.object)",
     message: IMPORT_META_MESSAGE,
+  },
+  // import.meta.url en liste blanche (T06f, tour 3) : seulement en 2e argument
+  // direct d'un appel ou d'un new (new URL("chemin fixe", import.meta.url)), ou
+  // seul argument de fileURLToPath(…). Variable, fonction, gabarit,
+  // concaténation, ternaire, `?.`, `as` : refusés (Turbopack suit ces détours).
+  {
+    selector: [
+      "MemberExpression[object.type='MetaProperty'][object.meta.name='import'][property.name='url']",
+      ":not(:matches(CallExpression, NewExpression) > MemberExpression.arguments:nth-child(2)[optional=false])",
+      ":not(CallExpression:matches([callee.name='fileURLToPath'], [callee.property.name='fileURLToPath'])[arguments.length=1] > MemberExpression.arguments[optional=false])",
+    ].join(""),
+    message: IMPORT_META_URL_MESSAGE,
   },
   { selector: `ImportExpression:not(${FIXED("source")})`, message: NON_LITERAL_MESSAGE },
   { selector: `CallExpression[callee.name='require']:not(${FIXED("arguments.0")})`, message: NON_LITERAL_MESSAGE },

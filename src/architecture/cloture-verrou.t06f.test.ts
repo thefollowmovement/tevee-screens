@@ -181,10 +181,10 @@ describe("T06f — import.meta hors des tests", () => {
   }, 60_000);
 
   it.each([
-    ["url", 'export const u = new URL("./x", import.meta.url);\n'],
+    ["url en 2e argument direct de new URL", 'export const u = new URL("./x", import.meta.url);\n'],
     ["dirname", "export const d = import.meta.dirname;\n"],
     ["filename", "export const f = import.meta.filename;\n"],
-    ["url en chaînage optionnel", "export const u = import.meta?.url;\n"],
+    ["fileURLToPath(import.meta.url)", 'import { fileURLToPath } from "node:url";\nexport const f = fileURLToPath(import.meta.url);\n'],
     ["new.target n'est pas visé", "export class A { constructor() { void new.target; } }\n"],
   ])("%s : permis", async (_label, code) => {
     const file = "src/server/db/x.ts";
@@ -265,7 +265,7 @@ describe("T06f tour 2 — new URL(…, import.meta.url) contrôlé comme un impo
     ["Worker déstructuré vers la base brute", R_RAW, `import * as wt from "node:worker_threads";\nconst { Worker: W4 } = wt;\n${route('  new W4(new URL("../../server/db/unsafe-system.ts", import.meta.url));')}`],
     ["new URL seul vers src/test-utils/screens-assign.ts", R_TEST, route('  void new URL("../../test-utils/screens-assign.ts", import.meta.url);')],
     ["… .href", R_TEST, route('  void new URL("../../test-utils/screens-assign.ts", import.meta.url).href;')],
-    ["base rangée dans une constante", R_REPO, `const base = import.meta.url;\n${route('  void new URL("../../server/auth/repositories/screens.ts", base);')}`],
+    ["base rangée dans une constante", /import\.meta\.url hors liste blanche/, `const base = import.meta.url;\n${route('  void new URL("../../server/auth/repositories/screens.ts", base);')}`],
     ["base new URL(import.meta.url)", R_REPO, route('  void new URL("../../server/auth/repositories/screens.ts", new URL(import.meta.url));')],
     ["base import.meta.url derrière as", R_REPO, route('  void new URL("../../server/auth/repositories/screens.ts", import.meta.url as string);')],
     ["chemin avec %72 (r encodé)", R_REPO, route('  void new URL("../../server/auth/%72epositories/screens.ts", import.meta.url);')],
@@ -301,4 +301,55 @@ describe("T06f tour 2 — new URL(…, import.meta.url) contrôlé comme un impo
     const v = check({ "vitest.config.mts": 'export const x = new URL("./src/server/auth/repositories/screens.ts", import.meta.url);\nexport default {};\n' });
     expectRefused(v, "vitest.config.mts", R_REPO);
   });
+});
+
+// ---------------------------------------------------------------------------
+// 6. import.meta.url en liste blanche (tour 3)
+// ---------------------------------------------------------------------------
+
+describe("T06f tour 3 — import.meta.url seulement en 2e argument direct ou dans fileURLToPath", () => {
+  const R_URL = /import\.meta\.url hors liste blanche/;
+  const FILE = "src/app/qa/route.ts";
+  const W = 'import { Worker as W } from "node:worker_threads";\nexport const dynamic = "force-static";\n';
+  const T = '"../../server/auth/repositories/screens.ts"';
+
+  it.each([
+    ["fonction fléchée (cas du relecteur)", `${W}const base = () => import.meta.url;\nexport function GET() { new W(new URL(${T}, base())); return new Response("x"); }\n`],
+    ["fonction fléchée, chemin en constante", `${W}const base = () => import.meta.url;\nconst p = ${T};\nexport function GET() { new W(new URL(p, base())); return new Response("x"); }\n`],
+    ["return dans une fonction", `${W}function base() { return import.meta.url; }\nexport function GET() { new W(new URL(${T}, base())); return new Response("x"); }\n`],
+    ["variable", `${W}const base = import.meta.url;\nexport function GET() { new W(new URL(${T}, base)); return new Response("x"); }\n`],
+    ["variable réaffectée", `${W}let base = "";\nbase = import.meta.url;\nexport function GET() { new W(new URL(${T}, base)); return new Response("x"); }\n`],
+    ["propriété d'objet", `${W}export function GET() { new W(new URL(${T}, { u: import.meta.url }.u)); return new Response("x"); }\n`],
+    ["gabarit", `${W}export function GET() { new W(new URL(${T}, \`\${import.meta.url}\`)); return new Response("x"); }\n`],
+    ["concaténation", `${W}export function GET() { new W(new URL(${T}, import.meta.url + "")); return new Response("x"); }\n`],
+    ["ternaire", `${W}export function GET() { new W(new URL(${T}, true ? import.meta.url : "")); return new Response("x"); }\n`],
+    ["new URL(import.meta.url)", `${W}export function GET() { new W(new URL(${T}, new URL(import.meta.url))); return new Response("x"); }\n`],
+    ["import.meta?.url", `${W}export function GET() { new W(new URL(${T}, import.meta?.url)); return new Response("x"); }\n`],
+    ["import.meta.url as string", `${W}export function GET() { new W(new URL(${T}, import.meta.url as string)); return new Response("x"); }\n`],
+    ["fileURLToPath avec 2 arguments", 'import { fileURLToPath } from "node:url";\nexport const f = fileURLToPath(import.meta.url, {});\n'],
+    ["autre fonction à un argument", "export const f = String(import.meta.url);\n"],
+    ["seul", "export const u = import.meta.url;\n"],
+  ])("%s : refusé (test d'architecture et ESLint)", async (_label, code) => {
+    expectRefused(check({ [FILE]: code }), FILE, R_URL);
+    expect((await lintErrors(FILE, code)).some((m) => /import\.meta\.url hors liste blanche/.test(m.message)), code).toBe(true);
+  }, 60_000);
+
+  it("(import.meta).url : refusé par le test d'architecture (ESLint ne voit pas les parenthèses, sans effet ici)", () => {
+    const code = `${W}export function GET() { new W(new URL(${T}, (import.meta).url)); return new Response("x"); }\n`;
+    expectRefused(check({ [FILE]: code }), FILE, R_URL);
+  });
+
+  it.each([
+    ["new URL(fixe, import.meta.url)", 'export const u = new URL("../../assets/", import.meta.url);\n'],
+    ["fileURLToPath(import.meta.url)", 'import { fileURLToPath } from "node:url";\nexport const f = fileURLToPath(import.meta.url);\n'],
+    ["url.fileURLToPath(import.meta.url)", 'import url from "node:url";\nexport const f = url.fileURLToPath(import.meta.url);\n'],
+    ["imbriqué dans path.dirname", 'import path from "node:path";\nimport { fileURLToPath } from "node:url";\nexport const d = path.dirname(fileURLToPath(import.meta.url));\n'],
+    ["fileURLToPath(new URL(fixe, import.meta.url)) (vitest.config.mts)", 'import { fileURLToPath } from "node:url";\nexport const d = fileURLToPath(new URL("../../assets/", import.meta.url));\n'],
+    ["new URL(\"/connexion\", request.url)", 'export const f = (request: Request) => new URL("/connexion", request.url);\n'],
+    ["import.meta.dirname et filename libres", "export const x = [import.meta.dirname, import.meta.filename, `${import.meta.dirname}/x`];\n"],
+  ])("%s : permis", async (_label, code) => {
+    const v = check({ "src/server/db/x.ts": code });
+    expect(v, show(v)).toEqual([]);
+    expect(await lintErrors("src/server/db/x.ts", code)).toEqual([]);
+  }, 60_000);
 });
