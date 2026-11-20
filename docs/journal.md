@@ -2,6 +2,17 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-20 (suite) — Session lancée à la main
+- Tickets fusionnés : T07a — médiathèque, partie moteur (commit d1599b3, 3 tours). Envoi des images et vidéos, contrôles (format, taille, durée), conversion des vidéos si besoin, envoi vers Xibo par une tâche suivie, suppression sûre. 1 418 tests verts.
+- Ce que les contrôles ont attrapé avant la fusion : un média pouvait être supprimé pendant qu'on l'ajoutait à un écran ; une suppression interrompue (Xibo lent ou coupure) pouvait laisser un écran pointer vers une vidéo disparue ; deux demandes de suppression simultanées créaient deux tâches.
+- Tickets bloqués : T06c (verrou qui empêche d'attribuer un écran sans passer par Xibo) après 3 tours. Chaque correction des règles de vérification du code ouvrait une nouvelle astuce d'écriture pour les contourner. Ce n'est pas une faille entre clients, c'est une protection contre une erreur de programmation. Nouveau ticket T06d : même protection, mais vérifiée par TypeScript lui-même sur le vrai fichier importé, ce qui rend les astuces d'écriture inopérantes.
+- Décisions prises : migration de la médiathèque renumérotée 0005 (après celle de la connexion, 0004) ; reprises de la revue T07a ajoutées au backlog (T07b, T13).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Envoyer une image et une vidéo depuis l'app (quand T07b aura l'écran correspondant), puis vérifier qu'elles apparaissent dans la médiathèque Xibo, dans le dossier `tevee-client-…`.
+  2. Supprimer un média dans Xibo à la main, puis vérifier dans l'API que `GET /library?mediaId=<id>` renvoie une liste vide (et pas le média « à la corbeille »).
+  3. Noter combien de temps Xibo met à répondre quand on supprime une grosse vidéo.
+- Prochain ticket : T05b « Mes écrans » (tour 3 en cours), puis T06d, puis T07b.
+
 ## 2026-11-20 — Session lancée à la main (suite)
 - Tickets fusionnés :
   - T05a — worker de synchro des états des écrans et des captures (commit f85cb64, 2 tours).
