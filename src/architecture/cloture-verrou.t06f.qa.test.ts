@@ -1,7 +1,11 @@
 // T06f — Tests QA (copie jetable du dépôt au commit 92cf94c, Next 16.4.6
 // Turbopack, vrais `next build`).
 //
-// BLOQUANT (règle de Mehdi : module protégé chargé depuis le code de
+// Tour 2 : les 4 cas BLOQUANT ci-dessous sont corrigés (3c77a73) et rejoués
+// avec un vrai build sur la branche corrigée : le piège marche toujours, le
+// verrou le refuse.
+//
+// BLOQUANT au tour 1 (règle de Mehdi : module protégé chargé depuis le code de
 // l'application, sans toucher un fichier surveillé, prouvé par build) :
 //   `import { Worker as W } from "node:worker_threads"` puis
 //   `new W(new URL("../../server/auth/repositories/screens.ts", import.meta.url))`
@@ -298,11 +302,38 @@ export const estPrincipal = process.argv[1] === fileURLToPath(import.meta.url);
   });
 });
 
+// ---------------------------------------------------------------------------
+// Tour 2 (commits 3c77a73, 51fec7b, 64b3ecb), rejoué avec de vrais builds
+// ---------------------------------------------------------------------------
+
+describe("QA T06f tour 2 — new URL seul et cibles que Turbopack ne résout pas", () => {
+  it("new URL(\"../../test-utils/screens-assign.ts\", import.meta.url) seul (build : source copié dans .next/server/assets/) : refusé", () => {
+    const file = "src/app/r4/route.ts";
+    const v = check({
+      [file]: 'export const dynamic = "force-static";\nexport function GET() { return new Response(new URL("../../test-utils/screens-assign.ts", import.meta.url).href); }\n',
+    });
+    expectRefused(v, file, /fichier de test importé/);
+  });
+
+  it("sans extension ou par l'alias @/ (fichier « absent », permis par le verrou) : Turbopack ne le résout pas, le build échoue (prouvé) — pas de contournement", () => {
+    // Prouvé : « Module not found: Can't resolve '../../server/auth/repositories/screens' »,
+    // idem pour '../../test-utils/screens-assign' et '@/server/auth/repositories/screens.ts'.
+    const file = "src/app/e1/route.ts";
+    const v = check({
+      [file]: 'import { Worker as W } from "node:worker_threads";\nexport function GET() { new W(new URL("../../server/auth/repositories/screens", import.meta.url)); return new Response("x"); }\n',
+    });
+    expect(v.filter((x) => x.file === file), show(v)).toEqual([]);
+  });
+});
+
 describe("QA T06f — backlog (non bloquant selon la règle)", () => {
   it.todo(
     "import.meta.env (documenté par Turbopack : import.meta.env.DEV, MODE…) est refusé hors des tests : utiliser process.env.NODE_ENV ; à rappeler dans la doc si un ticket en a besoin",
   );
   it.todo(
-    "new URL(\"../../test-utils/screens-assign.ts\", import.meta.url) seul : Turbopack copie le source brut dans .next/server/assets/ (prouvé) ; non suivi par le verrou ; non exécutable tel quel par Node (SyntaxError, alias @/ non résolus)",
+    "LIMITE DOCUMENTÉE MAIS EXPLOITABLE (prouvé par build, tour 2) : `const base = () => import.meta.url;` puis `new W(new URL(\"../../server/auth/repositories/screens.ts\", base()))` — Turbopack suit la fonction, compile le dépôt de la garde en fil d'exécution et la route renvoie « exit 0 » ; verrou vert. Piste : n'autoriser import.meta.url qu'en 2e argument direct de new URL(\"littéral\", …) ou dans fileURLToPath(import.meta.url)",
+  );
+  it.todo(
+    "limite documentée (prouvé par build, tour 2) : base par propriété `{ u: import.meta.url }.u` ou variable réaffectée — Turbopack ne la suit pas ; Node exécute alors le fichier source d'origine dans src/ (échoue ici sur l'alias @/ : « Cannot find package '@/server' »)",
   );
 });
