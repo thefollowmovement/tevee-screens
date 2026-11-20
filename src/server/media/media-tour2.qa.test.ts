@@ -201,8 +201,7 @@ describe("QA T07a tour 2 — identifiants piégés", () => {
       await expectSafeRefusal(`openMediaFile ${l}`, openMediaFile(ctx, id, "original", deps));
       await expectSafeRefusal(`openMediaFile vignette ${l}`, openMediaFile(ctx, id, "thumbnail", deps));
       await expectSafeRefusal(`deleteMedia ${l}`, deleteMedia(ctx, id, deps));
-      // Caractère NUL : défaut de toute la garde (antérieur à T07a), voir le test « it.fails » plus bas.
-      if (id.includes("\u0000")) continue;
+      // Caractère NUL : refusé par la garde depuis T05b (assertIdentifier).
       await expectSafeRefusal(`media.get ${l}`, data.media.get(ctx, id));
       await expectSafeRefusal(`media.usage ${l}`, data.media.usage(ctx, id));
       await expectSafeRefusal(`media.update ${l}`, data.media.update(ctx, id, { name: "volé" }));
@@ -235,7 +234,9 @@ describe("QA T07a tour 2 — identifiants piégés", () => {
   // devront valider l'identifiant avant d'appeler la garde (ou la garde le
   // fera, T14). Ce test passera au rouge le jour où la garde sera corrigée :
   // il suffira alors d'enlever « .fails ».
-  it.fails("garde : identifiant contenant NUL → « introuvable » (défaut connu, à corriger en T14)", async () => {
+  // Défaut corrigé par T05b (assertIdentifier dans la garde) : ce test était
+  // un « it.fails » tant que la garde laissait passer le caractère NUL.
+  it("garde : identifiant contenant NUL → « introuvable » (corrigé en T05b)", async () => {
     await mediaOfA();
     const id = "a\u0000b";
     await expectSafeRefusal("media.get", data.media.get(b.ctx.b, id));

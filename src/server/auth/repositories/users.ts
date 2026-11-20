@@ -9,6 +9,7 @@ import {
   ownerForCreate,
   requireAdmin,
   requireGlobalAdmin,
+  assertIdentifier,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -32,6 +33,7 @@ const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 async function findVisible(tx: Executor, ctx: AccessContext, id: string): Promise<User> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "utilisateur");
   const [row] = await tx
     .select()
     .from(users)

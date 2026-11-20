@@ -3,7 +3,7 @@
 // propres écrans (sinon « Écran introuvable »). La capture elle-même est
 // faite par le worker (job « screenshot »).
 import "server-only";
-import { getDataAccess, type AccessContext, type DataAccess, type Job } from "@/server/auth";
+import { getDataAccess, type AccessContext, type DataAccess, type Job, type Screen } from "@/server/auth";
 
 /** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */
 function isUniqueViolation(error: unknown, depth = 0): boolean {
@@ -27,20 +27,35 @@ export async function requestScreenshot(
   screenId: string,
   data: DataAccess = getDataAccess(),
 ): Promise<Job> {
+  return (await requestScreenshotOnce(context, screenId, data)).job;
+}
+
+/**
+ * Comme `requestScreenshot`, en disant si la demande vient d'être créée
+ * (`created`) ou si une demande était déjà en attente ou en cours pour cet
+ * écran (anti-rebond du bouton « Rafraîchir la capture »). Renvoie aussi
+ * l'écran lu via la garde.
+ */
+export async function requestScreenshotOnce(
+  context: AccessContext,
+  screenId: string,
+  data: DataAccess = getDataAccess(),
+): Promise<{ job: Job; created: boolean; screen: Screen }> {
   const screen = await data.screens.get(context, screenId);
   const existing = await findActive(context, data, screen.id, screen.clientId);
-  if (existing) return existing;
+  if (existing) return { job: existing, created: false, screen };
   try {
-    return await data.jobs.create(context, {
+    const job = await data.jobs.create(context, {
       type: "screenshot",
       clientId: screen.clientId,
       payload: { screenId: screen.id },
     });
+    return { job, created: true, screen };
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
     // Une autre demande vient d'être créée en même temps : on la renvoie.
     const concurrent = await findActive(context, data, screen.id, screen.clientId);
-    if (concurrent) return concurrent;
+    if (concurrent) return { job: concurrent, created: false, screen };
     throw error;
   }
 }

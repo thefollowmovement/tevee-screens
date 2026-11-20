@@ -2,7 +2,7 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { auditLog } from "@/server/db/schema";
-import { resolveScope, scopeCondition, type AccessContext } from "../context";
+import { assertIdentifier, resolveScope, scopeCondition, type AccessContext } from "../context";
 import { NotFoundError } from "../errors";
 
 export type AuditLogEntry = typeof auditLog.$inferSelect;
@@ -33,6 +33,7 @@ export function auditLogRepository(db: Database) {
 
     async get(ctx: AccessContext, id: string): Promise<AuditLogEntry> {
       const scope = resolveScope(ctx);
+      assertIdentifier(id, "entrée du journal");
       const [row] = await db
         .select()
         .from(auditLog)

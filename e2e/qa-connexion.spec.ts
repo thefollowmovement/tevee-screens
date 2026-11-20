@@ -301,7 +301,7 @@ test.describe("session", () => {
     await onglet2.getByRole("button", { name: /Ouvrir son espace.*Boulangerie Martin/ }).click();
     await expect(onglet2.getByTestId("bandeau-espace")).toContainText("Boulangerie Martin");
     // Onglet 1 navigue : il est maintenant dans l'espace de Boulangerie Martin, bandeau à jour.
-    await onglet1.getByRole("link", { name: "Planning" }).click();
+    await onglet1.getByRole("link", { name: "Planning", exact: true }).click();
     await expect(onglet1).toHaveURL(/\/planning$/);
     // Après navigation dans le menu, le bandeau doit dire dans quel espace
     // la page a réellement été calculée (Boulangerie Martin).

@@ -93,7 +93,7 @@ test.describe("deux onglets", () => {
     // Puis quitte pour de bon.
     await onglet1.getByTestId("bandeau-espace").getByRole("button", { name: "Quitter" }).click();
     await expect(onglet1).toHaveURL(/\/admin$/);
-    await onglet2.getByRole("link", { name: "Planning" }).click();
+    await onglet2.getByRole("link", { name: "Planning", exact: true }).click();
     await expect(onglet2).toHaveURL(/\/admin$/);
     await context.close();
   });
