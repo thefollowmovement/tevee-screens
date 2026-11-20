@@ -255,7 +255,7 @@ describe("QA T06f — faux positifs pour les prochains tickets (admin, publicati
 @utility zone-tactile { min-height: 44px; min-width: 44px; }
 @variant hover { .x { color: red; } }
 .fleche::after { content: "→ /* pas un commentaire */"; }
-.logo { background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>"); }
+.logo { background: url("data:image/svg+xml;utf8,<svg/>"); }
 .guill { content: '"'; }
 .esc { content: "\\"*/"; }`,
     );
@@ -266,7 +266,7 @@ describe("QA T06f — faux positifs pour les prochains tickets (admin, publicati
       "src/components/carte.module.css": '@reference "../app/globals.css";\n.boite { composes: x from "./autre.module.css"; padding: 1rem; }\n.b2 { @apply bg-rose; }\n',
       "src/components/autre.module.css": ".x { color: red; }\n",
       "src/assets/logo.png": "png",
-      "src/assets/icone.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>\n',
+      "src/assets/icone.svg": '<svg width="1" height="1"/>\n',
       "src/assets/police.woff2": "woff2",
       "src/components/carte.tsx": `import Image from "next/image";
 import localFont from "next/font/local";
