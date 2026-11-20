@@ -102,6 +102,7 @@ const R_EVAL = /eval \/ Function/;
 const R_UNRESOLVED = /non résolu|introuvable/;
 const R_RELAY = /point d'entrée hors application/;
 const R_NOT_SCANNED = /cible non contrôlée/;
+const R_NOT_CODE = /cible ni code analysé ni fichier non-code connu/;
 
 describe("dépôt miniature de référence", () => {
   it("est conforme (aucune violation)", () => {
@@ -453,7 +454,7 @@ describe("tour 2 — relais en deux étapes par un dossier racine", () => {
 });
 
 describe("tour 2 — énumération : aucun fichier atteignable hors contrôle", () => {
-  it.each(["build", "dist", "out", "coverage", ".next", "drizzle/meta"])("cible dans %s/ (non parcouru) : refusée", (dir) => {
+  it.each(["build", "dist", "out", "coverage", ".next"])("cible dans %s/ (non parcouru) : refusée", (dir) => {
     const v = check({
       [`${dir}/relais.ts`]: "export const x = 1;\n",
       "src/lib/a.ts": `export * from "../../${dir}/relais";\n`,
@@ -472,13 +473,31 @@ describe("tour 2 — énumération : aucun fichier atteignable hors contrôle", 
     expectRefused(v, "drizzle/meta/relais.ts", R_INTERNAL);
   });
 
-  it("node_modules imbriqué et package.json imbriqué : refusés", () => {
+  it("drizzle/meta/ parcouru même sans git : un relais y est analysé", () => {
+    const v = check({ "drizzle/meta/relais.ts": 'export * from "../../src/server/auth/internal/screens-assign";\n' });
+    expectRefused(v, "drizzle/meta/relais.ts", R_INTERNAL);
+  });
+
+  it("node_modules imbriqué et package.json imbriqué dans un dossier de code : refusés", () => {
     const v = check({
       "src/lib/node_modules/relais/index.js": "export const x = 1;\n",
       "src/app/qa/package.json": "{}",
+      "src/app/qa/sous/route.ts": "export const x = 1;\n",
     });
     expectRefused(v, "src/lib/node_modules", /node_modules imbriqué/);
     expectRefused(v, "src/app/qa/package.json", /package\.json imbriqué/);
+  });
+
+  it("package.json imbriqué hors du code (.github/) : accepté", () => {
+    const v = check({ ".github/actions/x/package.json": "{}", "docs/outil/package.json": "{}" });
+    expect(v, show(v)).toEqual([]);
+  });
+
+  it.each(["imports", "exports"])("champ « %s » dans le package.json racine : refusé", (field) => {
+    const v = check({
+      "package.json": JSON.stringify({ name: "fixture", type: "module", [field]: { "./x": "./src/lib/x.ts" } }),
+    });
+    expectRefused(v, "package.json", new RegExp(`champ « ${field} » interdit`));
   });
 
   it("paquet dans un node_modules imbriqué : cible non contrôlée", () => {
@@ -498,18 +517,40 @@ describe("tour 2 — énumération : aucun fichier atteignable hors contrôle", 
     expectRefused(v, `src/lib/${name}`, R_INTERNAL);
   });
 
-  it("fichier sans extension dans un dossier de code : refusé ; et résolution ambiguë", () => {
+  it("fichier sans extension à côté d'un .ts : résolution ambiguë, cible ni code ni non-code", () => {
     const v = check({
       "src/lib/relais": `export * from "${INTERNAL}";\n`,
       "src/lib/relais.ts": "export const x = 1;\n",
       "src/lib/a.ts": 'export * from "./relais";\n',
     });
-    expectRefused(v, "src/lib/relais", /sans extension/);
     expectRefused(v, "src/lib/a.ts", /résolution ambiguë/);
+    expectRefused(v, "src/lib/a.ts", R_NOT_CODE);
   });
 
-  it("extension inconnue dans un dossier de code : refusée", () => {
-    expectRefused(check({ "src/lib/x.vue": "<template />\n" }), "src/lib/x.vue", /extension inconnue/);
+  it.each([
+    ["src/lib/.relay", "src/lib/a.ts", 'export * from "./.relay";\n'],
+    ["docs/relais", "src/lib/a.ts", 'export * from "../../docs/relais";\n'],
+    [".github/relais", "src/lib/a.ts", 'export * from "../../.github/relais";\n'],
+    [".claude/relais", "src/lib/a.ts", 'export * from "../../.claude/relais";\n'],
+    ["src/lib/x.vue (extension inconnue)", "src/lib/a.ts", 'export * from "./x.vue";\n'],
+    ["__snapshots__/x.snap", "src/lib/a.ts", 'export * from "./__snapshots__/x.snap";\n'],
+  ])("cible %s importée : refusée (ni code analysé ni non-code connu)", (target, file, code) => {
+    const real = target.replace(/ \(.*\)$/, "");
+    const extra: Extra = { [file]: code };
+    extra[real === "__snapshots__/x.snap" ? "src/lib/__snapshots__/x.snap" : real] = `export * from "${INTERNAL}";\n`;
+    expectRefused(check(extra), file, R_NOT_CODE);
+  });
+
+  it("fichiers non importés (Dockerfile, .sh, LICENSE, sans extension, extension inconnue) : acceptés", () => {
+    const v = check({
+      "docs/relais": `export * from "${INTERNAL}";\n`,
+      "src/lib/.relay": `export * from "${INTERNAL}";\n`,
+      "src/lib/x.vue": "<template />\n",
+      "mock-xibo/Dockerfile": "FROM node:22\n",
+      "scripts/x.sh": "#!/bin/sh\n",
+      "src/components/LICENSE": "MIT\n",
+    });
+    expect(v, show(v)).toEqual([]);
   });
 
   it("#imports conditionnels du package.json racine : chaque cible contrôlée", () => {
@@ -524,6 +565,7 @@ describe("tour 2 — énumération : aucun fichier atteignable hors contrôle", 
     });
     expectRefused(v, "src/app/x.ts", R_INTERNAL);
     expectRefused(v, "src/app/x.ts", /dépend des conditions/);
+    expectRefused(v, "package.json", /champ « imports » interdit/);
   });
 
   it("exports en auto-référence avec condition node : chaque cible contrôlée", () => {
@@ -573,5 +615,25 @@ describe("tour 2 — appels masqués", () => {
   it("déstructuration ordinaire : acceptée", () => {
     const v = check({ "src/lib/a.ts": "const { a, b: c } = { a: 1, b: 2 };\nexport const x = [a, c];\n" });
     expect(v, show(v)).toEqual([]);
+  });
+});
+
+describe("tour 3 — next.config", () => {
+  it("le next.config.ts du dépôt est accepté", () => {
+    const v = check({ "next.config.ts": fs.readFileSync(path.join(REPO, "next.config.ts"), "utf8") });
+    expect(v, show(v)).toEqual([]);
+  });
+
+  it.each([
+    ["turbopack.resolveAlias", "next.config.ts", 'export default { turbopack: { resolveAlias: { "@/lib/x": "./src/server/auth/internal/screens-assign.ts" } } };\n', "resolveAlias"],
+    ["webpack()", "next.config.mjs", "export default { webpack(config) { return config; } };\n", "webpack"],
+    ["webpack: fonction", "next.config.js", "module.exports = { webpack: (c) => c };\n", "webpack"],
+    ["conditionNames", "next.config.ts", 'const c = { conditionNames: ["production"] };\nexport default { turbopack: c };\n', "conditionNames"],
+    ["resolveExtensions", "next.config.ts", 'export default { turbopack: { resolveExtensions: [".x", ".ts"] } };\n', "resolveExtensions"],
+    ["experimental.turbo", "next.config.ts", "export default { experimental: { turbo: {} } };\n", "turbo"],
+    ["affectation config.webpack", "next.config.ts", "const config: Record<string, unknown> = {};\nconfig.webpack = (c: unknown) => c;\nexport default config;\n", "webpack"],
+    ["clé entre guillemets", "next.config.ts", 'export default { turbopack: { ["resolveAlias"]: {} } };\n', "resolveAlias"],
+  ])("%s : refusé", (_label, file, code, key) => {
+    expectRefused(check({ [file]: code }), file, new RegExp(`clé « ${key} » interdite`));
   });
 });

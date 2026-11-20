@@ -56,13 +56,13 @@ const CODE_FILE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const DECLARATION_FILE = /\.d\.(ts|mts|cts)$/;
 /**
  * Extensions non-code connues : ces fichiers ne peuvent rien relayer (aucun
- * import). Tout autre fichier (sans extension, extension inconnue) est refusé
- * dans les dossiers de code : un bundler pourrait le charger comme du code.
+ * import). Un import qui atteint un fichier qui n'est ni du code analysé ni
+ * l'un de ceux-ci (sans extension, extension inconnue) est refusé : un bundler
+ * pourrait le charger comme du code. Un fichier que rien n'importe ne fait
+ * jamais échouer le contrôle.
  */
 const ASSET_FILE =
-  /\.(css|scss|sass|less|png|jpe?g|gif|webp|avif|svg|ico|bmp|woff2?|ttf|otf|eot|json|md|txt|html|xml|webmanifest|sql|ya?ml|mp4|webm|mp3|wav|ogg|pdf|csv|map)$/i;
-/** Dossiers racine sans code (documentation, configuration d'outils). */
-const NON_CODE_ROOT_DIRS = new Set(["docs", ".github", ".claude"]);
+  /\.(css|scss|sass|less|png|jpe?g|gif|webp|avif|heic|heif|svg|ico|bmp|woff2?|ttf|otf|eot|json|md|txt|html|xml|webmanifest|sql|ya?ml|mp4|m4v|mov|webm|mp3|m4a|aac|wav|ogg|flac|vtt|pdf|csv|map|zip|gz)$/i;
 /** Dossiers générés (voir .gitignore), non parcourus à la racine : une cible dedans est refusée. */
 const SKIPPED_AT_ROOT = new Set([
   ".git",
@@ -77,7 +77,6 @@ const SKIPPED_AT_ROOT = new Set([
   ".pglite",
   ".storage",
 ]);
-const SKIPPED_PATHS = new Set(["drizzle/meta"]);
 
 // ---------------------------------------------------------------------------
 // Zones (chemins relatifs à la racine, séparateurs « / »)
@@ -233,21 +232,12 @@ export function listSourceFiles(root: string): Listing {
     }
     if (!lst.isFile()) return;
     all.add(rel);
-    const base = parts[parts.length - 1]!;
-    if (base === "package.json" && parts.length > 1) {
-      problem(rel, rel, "package.json imbriqué : interdit (ses champs imports / exports changent la résolution des modules)");
-    }
-    const codeDir = parts.length > 1 && !NON_CODE_ROOT_DIRS.has(parts[0]!);
-    if (codeDir && !CODE_FILE.test(base) && !ASSET_FILE.test(base) && !base.startsWith(".")) {
-      problem(rel, rel, "fichier sans extension ou d'extension inconnue dans un dossier de code : interdit (un bundler peut le charger comme du code)");
-    }
   };
 
   const walk = (dir: string, rel: string) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const childRel = rel ? `${rel}/${entry.name}` : entry.name;
       if (!rel && SKIPPED_AT_ROOT.has(entry.name)) continue;
-      if (SKIPPED_PATHS.has(childRel)) continue;
       if (entry.name === "node_modules") {
         problem(childRel, childRel, "node_modules imbriqué : interdit (paquets locaux non contrôlés)");
         continue;
@@ -269,7 +259,80 @@ export function listSourceFiles(root: string): Listing {
     visitFile(rel);
   }
   const files = [...all].filter((f) => CODE_FILE.test(f) && !DECLARATION_FILE.test(f)).sort();
+  // package.json imbriqué : ses champs `imports`, `exports`, `type` changent la
+  // résolution des fichiers de son dossier. Refusé dès que ce dossier (sous-
+  // dossiers compris) contient du code ; permis ailleurs (ex. .github/).
+  for (const rel of [...all].sort()) {
+    if (!/(^|\/)package\.json$/.test(rel) || !rel.includes("/")) continue;
+    const scope = rel.slice(0, -"package.json".length);
+    if (files.some((f) => f.startsWith(scope))) {
+      problem(rel, rel, "package.json imbriqué dans un dossier de code : interdit (ses champs imports / exports / type changent la résolution des modules)");
+    }
+  }
+  // package.json racine : pas de champ `imports` ni `exports`. Leurs conditions
+  // (production, module, development…) ne sont pas toutes connues du verrou.
+  const rootPackage = path.join(root, "package.json");
+  if (fs.existsSync(rootPackage)) {
+    let pkg: unknown;
+    try {
+      pkg = JSON.parse(fs.readFileSync(rootPackage, "utf8"));
+    } catch {
+      problem("package.json", "package.json", "package.json racine illisible");
+    }
+    for (const field of ["imports", "exports"]) {
+      if (pkg && typeof pkg === "object" && field in pkg) {
+        problem("package.json", `"${field}"`, `champ « ${field} » interdit dans le package.json racine (ses conditions ne sont pas toutes contrôlables par le verrou)`);
+      }
+    }
+  }
+  problems.push(...checkNextConfig(root));
   return { all, files, problems };
+}
+
+/**
+ * Clés de next.config qui changent la résolution des modules sans que
+ * TypeScript le sache (alias, conditions, extensions, configuration webpack).
+ */
+const FORBIDDEN_NEXT_CONFIG_KEYS = new Set(["resolveAlias", "webpack", "conditionNames", "resolveExtensions", "turbo"]);
+
+/** Contrôle de next.config.* à la racine : aucune clé qui détourne la résolution. */
+export function checkNextConfig(root: string): Violation[] {
+  const violations: Violation[] = [];
+  for (const name of fs.readdirSync(root).sort()) {
+    if (!/^next\.config\.(ts|mts|cts|js|mjs|cjs)$/.test(name)) continue;
+    const sf = ts.createSourceFile(name, fs.readFileSync(path.join(root, name), "utf8"), ts.ScriptTarget.Latest, true, scriptKind(name));
+    const visit = (node: ts.Node): void => {
+      let key: string | undefined;
+      if (
+        ts.isPropertyAssignment(node) ||
+        ts.isShorthandPropertyAssignment(node) ||
+        ts.isMethodDeclaration(node) ||
+        ts.isPropertyDeclaration(node) ||
+        ts.isGetAccessorDeclaration(node) ||
+        ts.isSetAccessorDeclaration(node) ||
+        ts.isPropertySignature(node)
+      ) {
+        key = keyText(node.name);
+      } else if (ts.isPropertyAccessExpression(node)) {
+        key = node.name.text;
+      } else if (ts.isElementAccessExpression(node) && isFixedString(node.argumentExpression)) {
+        key = node.argumentExpression.text;
+      } else if (ts.isBindingElement(node)) {
+        key = keyText(node.propertyName ?? node.name);
+      }
+      if (key !== undefined && FORBIDDEN_NEXT_CONFIG_KEYS.has(key)) {
+        violations.push({
+          file: name,
+          line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+          target: key,
+          rule: `clé « ${key} » interdite dans next.config (alias, conditions ou extensions de résolution invisibles pour le verrou)`,
+        });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
+  return violations;
 }
 
 type Usage =
@@ -679,6 +742,8 @@ function relOrAbs(root: string, abs: string): { rel: string | null; label: strin
   return { rel, label: rel };
 }
 
+const NOT_CODE_NOR_ASSET =
+  "cible ni code analysé ni fichier non-code connu : interdite (un bundler pourrait la charger comme du code)";
 const NOT_SCANNED =
   "cible non contrôlée par le verrou (dossier non parcouru, node_modules imbriqué…) : interdite";
 
@@ -756,6 +821,13 @@ export function checkImportBoundaries(rootDir: string, options: BoundaryOptions)
           }
           // Fichier non-code (CSS, image, JSON…) : il n'importe rien, ne relaie rien.
           if (ASSET_FILE.test(target.rel)) continue;
+          // Ni code analysé ni non-code connu (sans extension, extension
+          // inconnue, où qu'il soit : docs/, .github/, fichier caché…) : un
+          // bundler pourrait le charger comme du code sans qu'on l'ait lu.
+          if (!CODE_FILE.test(target.rel) || !queued.has(target.rel)) {
+            violations.push({ file, line, target: target.label, rule: NOT_CODE_NOR_ASSET });
+            continue;
+          }
         }
         for (const family of FAMILIES) {
           if (family.matches(packaged ? null : target.rel, targetAbs) && !family.allowedFrom(file)) {
