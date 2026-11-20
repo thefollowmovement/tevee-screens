@@ -2,6 +2,21 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-20 (après-midi) — Session lancée à la main
+- Tickets fusionnés : T12 — alertes et journal d'audit (commit 4963f49, 3 tours). Une alerte s'ouvre quand un écran est hors ligne depuis plus de 10 minutes, quand une tâche échoue, ou quand Xibo est injoignable (celle-ci pour l'équipe Tevee seulement). Le commerçant voit ses alertes sur « Alertes », l'admin voit tout sur `/admin` avec le détail technique et un bouton « Marquer comme traitée ». Un e-mail part vers l'équipe Tevee si l'envoi est configuré. Le journal d'audit (`/admin/journal`) montre qui a fait quoi, y compris quand l'admin agit dans l'espace d'un client. 1 861 tests et 82 parcours navigateur verts.
+- Ce que les contrôles ont attrapé avant la fusion : le message technique d'une erreur pouvait remonter jusqu'au commerçant ; « L'équipe Tevee est prévenue » s'affichait avant l'envoi réel de l'e-mail ; une panne de tout le serveur Xibo aurait déclenché une fausse alerte sur chaque écran à son retour ; un e-mail lent (plus de 60 s) pouvait être renvoyé des dizaines de fois ; un filtre piégé faisait planter le journal.
+- Tickets bloqués : T06d (verrou de l'attribution d'un écran) après 3 tours — le testeur a trouvé des contournements passant par la configuration de build. Ticket de suite T06e en cours (dernier tour).
+- Décisions prises : e-mail aussi quand Xibo est injoignable depuis plus de 10 minutes ; pas de fausse alerte pendant les 10 minutes qui suivent le retour de Xibo ; « L'équipe Tevee est prévenue » n'apparaît que si l'e-mail est vraiment parti.
+- À configurer et vérifier par Mehdi sur le vrai serveur :
+  1. Appliquer la migration `0006_alertes_audit` avant de démarrer.
+  2. Renseigner `ALERT_SMTP_URL` (par exemple `smtps://utilisateur:motdepasse@serveur:465`, avec le mot de passe encodé : `@` devient `%40`, `#` devient `%23`, `/` devient `%2F`), `ALERT_EMAIL_TO` et `ALERT_EMAIL_FROM` dans l'application ET dans le worker. Au démarrage, le worker doit afficher « E-mail d'alerte activé ».
+  3. Débrancher un écran plus de 10 minutes : un seul e-mail doit arriver ; ensuite seulement, « Mes écrans » affiche « L'équipe Tevee est prévenue » ; l'alerte se ferme toute seule au rebranchement.
+  4. Couper le serveur Xibo plus de 10 minutes : un e-mail « Xibo injoignable » doit arriver ; à son retour, pas de fausse alerte pour les écrans qui se reconnectent.
+  5. Mettre volontairement un mauvais mot de passe SMTP : il ne doit apparaître dans aucun journal du worker.
+  6. Horloges du serveur Xibo et des machines du worker synchronisées automatiquement (NTP).
+  7. Toute base de développement créée sur la branche T12 avant sa fusion doit être recréée (`rm -rf .pglite/dev` puis `npm run db:seed`).
+- Prochain ticket : fusionner T06a à T06e dès que T06e est validé, puis T06b (attribution d'un écran dans l'admin) et T08 (modifier un écran + publier).
+
 ## 2026-11-20 (midi) — Session lancée à la main
 - Tickets fusionnés : T07b — médiathèque, interface (commit 5492f80, 1 tour : relecture et tests validés du premier coup). Le commerçant glisse-dépose ses images et vidéos (ou les choisit depuis son téléphone), voit la progression de chaque envoi puis l'état (« Envoi vers les écrans… », « Prêt », « Échec » avec « Réessayer »), cherche par nom, et supprime avec confirmation. Un média encore utilisé ne peut pas être supprimé : la page dit où il est utilisé. L'admin peut « Débloquer » un média resté bloqué en suppression (page Clients). 1 726 tests verts, parcours testés sur ordinateur et téléphone.
 - Ce que les tests ont vérifié : fichiers déguisés (programme renommé en .jpg, image piégée), fichiers trop lourds arrêtés pendant l'envoi, envoi coupé sans laisser de déchet, aucun accès aux médias d'un autre commerce, aucun message technique de Xibo montré au commerçant, pas de doublon dans Xibo même quand Xibo répond mal.

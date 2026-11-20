@@ -22,7 +22,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T09 | Campagnes (création, liste, pause, duplication) | T08 | À faire |
 | T10 | Diffusion express | T09 | À faire |
 | T11 | Planning semaine | T09 | À faire |
-| T12 | Alertes + journal d'audit | T05 | En cours (tour 1) |
+| T12 | Alertes + journal d'audit | T05 | Fait (2026-11-20, 3 tours) |
 | T13 | Réconciliation base ↔ Xibo | T09 | À faire |
 | T14 | Durcissement (sécurité, fuseaux, mobile) | T10, T11 | À faire |
 
@@ -107,6 +107,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 - Job périodique qui compare ce que notre base attend et ce que Xibo contient (playlists, événements) et signale les écarts à l'admin (pas de correction automatique en V1).
 
 ## T14 — Durcissement
+- Reprises T12 : arrêt du worker — attendre ou abandonner les envois d'e-mail en cours avant de fermer la base (sinon un e-mail peut repartir une fois) ; doublon d'e-mail possible si le serveur SMTP reçoit le message mais ne confirme pas avant 4 min (limite du protocole, à documenter) ; corriger dans la décision T12 la marge d'horloge tolérée entre workers (1 min, pas 4) ; verrou « un seul worker » (`pg_try_advisory_lock`) ; alertes `job_failed` des tâches sans écran ni média (campagnes, diffusions) à fermer automatiquement en T09/T10 ; `e2e/mediatheque.spec.ts` sensible à la charge de la machine (délai de 5 s sur la fenêtre de confirmation).
 - Reprises T07b : `isSameOrigin` ne doit lire `X-Forwarded-Host` que si `TRUSTED_PROXY_HOPS > 0` ; après « Débloquer », la carte du client doit repasser à « Prêt » ; borner la lecture des tâches d'envoi/suppression (`listLibrary`) et de capture ; lire la taille d'un fichier servi après l'avoir ouvert ; limite d'envois simultanés et d'espace disque par client ; nettoyage des fichiers `.part` laissés par un arrêt brutal ; importer les constantes de messages du worker au lieu de les recopier ; pas de lecture par plages (`Range`) pour les vidéos (à prévoir en T08 si l'on y lit des vidéos).
 - Reprises T05b : le test « recompression lente, bail court » (`src/worker/media-tour2.qa.test.ts`) échoue quand la machine est très chargée (délais de 250 ms) — à rendre indépendant de la charge ; une tâche de capture active de plus de 7 jours n'est plus affichée mais bloque encore l'anti-rebond (lié au worker arrêté, voir T12) ; règle `Symbol.for("tevee." + x)` (concaténation) et `Symbol["for"]` non vues par ESLint (le test d'architecture de T06d devra aussi couvrir `src/server/db/process-singleton.ts`) ; effacer le message du bouton de capture aussi après un échec.
 - Revue sécurité complète (isolation, uploads, CSRF, limites de débit), tests fuseaux, revue mobile, performance des listes, messages d'erreur relus.
