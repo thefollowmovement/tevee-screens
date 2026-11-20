@@ -13,15 +13,16 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T05b | Page « Mes écrans » (lecture seule) | T05a, T04 | Fait (2026-11-20, 3 tours) |
 | T06a | Attribution d'un écran : job de préparation Xibo (moteur) | T05a | Bloqué (3 tours) : verrou ESLint contournable par import dynamique ou réexport hors de `src/app/` ; branche poussée `feat/T06a-preparation-ecran` |
 | T06c | Verrou d'import du module d'attribution interne (suite de T06a, fusionnée avec lui) | T06a | Bloqué (3 tours) : le verrou par règles ESLint sur le texte des imports reste contournable (gabarit échappé dans `import()`, route Next dans un dossier `test-utils`, antislash) ; branche poussée `feat/T06c-verrou-attribution` |
-| T06d | Verrou d'import par résolution TypeScript (test d'architecture) — reprend T06a + T06c et les fusionne avec lui | T06c | En cours |
-| T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06d, T04 | À faire |
+| T06d | Verrou d'import par résolution TypeScript (test d'architecture) — reprend T06a + T06c | T06c | Bloqué (3 tours) : relecteur APPROUVÉ, QA REFUSÉ — 3 contournements prouvés par build via `next.config.ts` (`turbopack.rules` avec chargeur maison ou `as: "*.js"`, clé calculée) ; branche poussée `feat/T06d-verrou-resolution` |
+| T06e | Configuration Next verrouillée par liste blanche exacte (suite de T06d) — fusionne T06a + T06c + T06d + T06e ensemble | T06d | En cours |
+| T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06e, T04 | À faire |
 | T07a | Médiathèque : envoi, contrôles, job d'envoi vers Xibo (moteur) | T05a | Fait (2026-11-20, 3 tours) |
 | T07b | Médiathèque : interface | T07a, T04 | Fait (2026-11-20, 1 tour) |
 | T08 | Modifier un écran + Publier avec suivi | T06, T07 | À faire |
 | T09 | Campagnes (création, liste, pause, duplication) | T08 | À faire |
 | T10 | Diffusion express | T09 | À faire |
 | T11 | Planning semaine | T09 | À faire |
-| T12 | Alertes + journal d'audit | T05 | À faire |
+| T12 | Alertes + journal d'audit | T05 | En cours (tour 1) |
 | T13 | Réconciliation base ↔ Xibo | T09 | À faire |
 | T14 | Durcissement (sécurité, fuseaux, mobile) | T10, T11 | À faire |
 
