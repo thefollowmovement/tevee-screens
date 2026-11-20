@@ -207,7 +207,8 @@ describe("isolation des alertes et du journal", () => {
     expect(await marquer(ids.alertA)).toBe("404");
     expect(await marquer(ids.adminOnlyA)).toBe("404");
     expect(await resolved(ids.alertA)).toBe(false);
-    for (const params of [{}, { page: "2" }, { client: f.ids.A }, { action: "space.open" }]) {
+    const cases: Record<string, string>[] = [{}, { page: "2" }, { client: f.ids.A }, { action: "space.open" }];
+    for (const params of cases) {
       expect(await journal(params)).toBe("404");
     }
   });
