@@ -11,9 +11,15 @@
 //   et la route l'exécute (fil terminé avec le code 0 ; trace : le morceau qui
 //   contient `assignInTx` est compilé dans le fil). Le verrou reste vert : il ne
 //   reconnaît `new X(new URL(…))` que si le nom appelé finit par « Worker »
-//   (`/Worker$/` dans import-boundaries.ts). Même chose vers
-//   `src/test-utils/screens-assign.ts`.
-//   Avec le nom `Worker` (sans renommage), le verrou refuse bien (témoin).
+//   (`/Worker$/` dans import-boundaries.ts). Même chose (build à l'appui) vers
+//   `src/test-utils/screens-assign.ts`, avec `const u = new URL(…); new Worker(u)`
+//   (Turbopack suit la constante) et avec `const { Worker: W4 } = wt` vers
+//   `src/server/db/unsafe-system.ts` (base brute).
+//   Avec le nom `Worker` et `new URL(…)` écrit sur place, le verrou refuse
+//   bien (témoin).
+//   Piste de correction (au développeur) : traiter tout `new URL("…",
+//   import.meta.url)` comme un import de sa cible (Turbopack en fait au moins
+//   une copie du fichier, et un point d'entrée de fil dès qu'un Worker le reçoit).
 //
 // Rejoués avec un vrai build (le piège marche, le verrou le refuse) :
 //   import.meta.glob vers les dépôts de la garde (build : exports dont
@@ -116,6 +122,45 @@ describe("QA T06f — BLOQUANT : new W(new URL(…)) avec W = Worker de node:wor
   it("vers src/test-utils/screens-assign.ts : le verrou doit refuser", () => {
     const file = "src/app/qa-w1/route.ts";
     const v = check({ [file]: workerRoute("FilQa", "../../test-utils/screens-assign.ts") });
+    expectRefused(v, file);
+  });
+
+  it("URL dans une constante puis new Worker(u) : Turbopack suit la constante et compile un fil (prouvé par build), le verrou doit refuser", () => {
+    // Prouvé : la route compilée devient `e.r(<chargeur de fil>)(t.Worker)`,
+    // fil « [worker thread]-src_server_auth_repositories_screens_ts_….js »,
+    // résultat « exit 0 ». Le verrou ne relève `new Worker(…)` que si le
+    // premier argument est écrit `new URL(…)` sur place.
+    const file = "src/app/qa-w3/route.ts";
+    const v = check({
+      [file]: `import { Worker } from "node:worker_threads";
+export const dynamic = "force-static";
+export async function GET() {
+  const u = new URL("../../server/auth/repositories/screens.ts", import.meta.url);
+  const w = new Worker(u);
+  const r = await new Promise<string>((ok) => { w.on("exit", (c) => ok("exit " + c)); });
+  return new Response(\`QA-PREUVE-W3:\${r}\`);
+}
+`,
+    });
+    expectRefused(v, file);
+  });
+
+  it("const { Worker: W4 } = wt (déstructuration) vers la base brute : fil compilé et exécuté (prouvé par build), le verrou doit refuser", () => {
+    // Prouvé : fil « [worker thread]-src_server_db_unsafe-system_ts_….js »,
+    // résultat « exit 0 ».
+    const file = "src/app/qa-w4/route.ts";
+    const v = check({
+      "src/server/db/unsafe-system.ts": "export const rawDb = 1;\n",
+      [file]: `import * as wt from "node:worker_threads";
+const { Worker: W4 } = wt;
+export const dynamic = "force-static";
+export async function GET() {
+  const w = new W4(new URL("../../server/db/unsafe-system.ts", import.meta.url));
+  const r = await new Promise<string>((ok) => { w.on("exit", (c) => ok("exit " + c)); });
+  return new Response(\`QA-PREUVE-W4:\${r}\`);
+}
+`,
+    });
     expectRefused(v, file);
   });
 
