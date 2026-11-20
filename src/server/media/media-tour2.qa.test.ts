@@ -205,7 +205,7 @@ describe("QA T07a tour 2 — identifiants piégés", () => {
       await expectSafeRefusal(`media.get ${l}`, data.media.get(ctx, id));
       await expectSafeRefusal(`media.usage ${l}`, data.media.usage(ctx, id));
       await expectSafeRefusal(`media.update ${l}`, data.media.update(ctx, id, { name: "volé" }));
-      await expectSafeRefusal(`media.markDeleting ${l}`, data.media.markDeleting(ctx, id));
+      await expectSafeRefusal(`media.requestDeletion ${l}`, data.media.requestDeletion(ctx, id));
       await expectSafeRefusal(`media.unmarkDeleting ${l}`, data.media.unmarkDeleting(ctx, id));
       await expectSafeRefusal(`media.delete ${l}`, data.media.delete(ctx, id));
       await expectSafeRefusal(`screenItems.add ${l}`, data.screenItems.add(ctx, b.ids.screen2, { mediaId: id, position: 0 }));
@@ -240,7 +240,7 @@ describe("QA T07a tour 2 — identifiants piégés", () => {
     await mediaOfA();
     const id = "a\u0000b";
     await expectSafeRefusal("media.get", data.media.get(b.ctx.b, id));
-    await expectSafeRefusal("media.markDeleting", data.media.markDeleting(b.ctx.b, id));
+    await expectSafeRefusal("media.requestDeletion", data.media.requestDeletion(b.ctx.b, id));
     await expectSafeRefusal("screenItems.add", data.screenItems.add(b.ctx.b, b.ids.screen2, { mediaId: id, position: 0 }));
     expect(problems, problems.join("\n")).toEqual([]);
   });
