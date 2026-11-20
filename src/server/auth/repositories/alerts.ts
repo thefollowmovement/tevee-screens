@@ -8,6 +8,7 @@ import {
   firstOrNotFound,
   ownerForCreate,
   requireAdmin,
+  assertIdentifier,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -22,6 +23,7 @@ export type AlertUpdate = Partial<Pick<AlertInsert, "message" | "level" | "resol
 
 async function findVisibleAlert(tx: Executor, ctx: AccessContext, id: string): Promise<Alert> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "alerte");
   const [row] = await tx
     .select()
     .from(alerts)

@@ -24,12 +24,14 @@ export default defineConfig({
     { name: "telephone", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
-    command: `rm -rf .pglite/e2e && npm run db:seed && npx next start -p ${PORT}`,
+    // Une capture de démonstration est posée sur « Terrasse » (scripts/e2e-capture.ts).
+    command: `rm -rf .pglite/e2e .storage/e2e && npm run db:seed && npx tsx --conditions=react-server scripts/e2e-capture.ts && npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/connexion`,
     reuseExistingServer: false,
     timeout: 120_000,
     env: {
       DATABASE_URL: "pglite:./.pglite/e2e",
+      STORAGE_DIR: "./.storage/e2e",
       BETTER_AUTH_SECRET: randomBytes(32).toString("base64"),
       BETTER_AUTH_URL: `http://localhost:${PORT}`,
       // `next start` tourne en mode production : http accepté seulement parce

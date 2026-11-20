@@ -80,7 +80,7 @@ export function EspaceShell({
             <DeconnexionButton />
           </div>
         </aside>
-        <main className="flex flex-1 flex-col gap-6 px-4 py-6 md:px-10 md:py-10">
+        <main className="flex min-w-0 flex-1 flex-col gap-6 px-4 py-6 md:px-10 md:py-10">
           {children}
           <div className="mt-auto md:hidden">
             <DeconnexionButton tone="dark" />

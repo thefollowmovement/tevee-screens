@@ -138,6 +138,27 @@ export function allowedFields(
   return ctx.role === "admin" ? [...forEveryone, ...forAdmin] : forEveryone;
 }
 
+/** Longueur maximale d'un identifiant (UUID : 36 ; données de démonstration : ~40). */
+export const MAX_IDENTIFIER_LENGTH = 128;
+
+/**
+ * Identifiant reçu de l'extérieur (URL, formulaire, payload d'un job) :
+ * refusé AVANT toute requête s'il n'a pas une forme possible. Un caractère NUL
+ * fait échouer PostgreSQL (erreur 500 au lieu de « introuvable ») ; les autres
+ * caractères de contrôle, un texte vide ou démesuré ne désignent aucune ligne.
+ * Réponse : NotFoundError, comme une ressource d'un autre client.
+ */
+export function assertIdentifier(id: unknown, what: string): asserts id is string {
+  if (
+    typeof id !== "string" ||
+    id.length === 0 ||
+    id.length > MAX_IDENTIFIER_LENGTH ||
+    /[\u0000-\u001f\u007f]/.test(id)
+  ) {
+    throw new NotFoundError(what);
+  }
+}
+
 /** Première ligne d'un résultat, sinon NotFoundError (ex. ligne modifiée entre-temps). */
 export function firstOrNotFound<T>(rows: T[], what: string): T {
   const [row] = rows;

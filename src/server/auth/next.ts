@@ -8,6 +8,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { getSystemDatabase } from "@/server/db/unsafe-system";
+import { processSingleton } from "@/server/db/process-singleton";
 import { createAuth } from "./better-auth";
 import { resolveTrustedProxyHops } from "./config";
 import type { AccessContext } from "./context";
@@ -16,11 +17,19 @@ import { createAuthService, type AuthService, type CurrentSession } from "./sess
 
 let service: AuthService | undefined;
 
-/** Service de connexion de l'application (créé au premier appel, jamais au build). */
+/**
+ * Service de connexion de l'application (créé au premier appel, jamais au
+ * build). Next compile pages, actions et routes dans des paquets séparés :
+ * chaque paquet a son service (et ses classes d'erreur, testées par
+ * `instanceof`), mais tous partagent la MÊME base et le MÊME limiteur de
+ * tentatives, rangés sur `globalThis` (voir `processSingleton`). Sinon chaque
+ * paquet aurait ses propres compteurs de tentatives.
+ */
 export function getAuthService(): AuthService {
   if (!service) {
     const { db } = getSystemDatabase();
-    service = createAuthService({ db, auth: createAuth(db), limiter: new LoginAttemptGuard() });
+    const limiter = processSingleton("loginLimiter", () => new LoginAttemptGuard());
+    service = createAuthService({ db, auth: createAuth(db), limiter });
   }
   return service;
 }

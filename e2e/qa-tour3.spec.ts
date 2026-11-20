@@ -76,7 +76,7 @@ test("« Ouvrir » depuis un onglet /admin périmé : l'espace choisi remplace l
   await onglet1.getByRole("button", { name: /Ouvrir son espace.*Le Comptoir/ }).click();
   await expect(onglet1).toHaveURL(/\/ecrans$/);
   await expect(onglet1.getByTestId("bandeau-espace")).toContainText("Le Comptoir");
-  await onglet2.getByRole("link", { name: "Planning" }).click();
+  await onglet2.getByRole("link", { name: "Planning", exact: true }).click();
   await expect(onglet2.getByTestId("bandeau-espace")).toContainText("Le Comptoir");
   await context.close();
 });

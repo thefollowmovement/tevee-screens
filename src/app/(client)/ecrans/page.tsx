@@ -1,13 +1,25 @@
 import type { Metadata } from "next";
-import { BientotDisponible, EspaceClient } from "@/components/espace-shell";
+import Link from "next/link";
+import { EspaceClient } from "@/components/espace-shell";
 import { OTHER_TAB_ERROR, requireClientSpace } from "@/server/auth/next";
+import { loadScreensOverview, type ScreenCard } from "@/server/screens/overview";
+import type { ScreenDisplayState } from "@/server/screens/status";
+import { AutoRefresh } from "./auto-refresh";
+import { CaptureButton } from "./capture-button";
 
 export const metadata: Metadata = { title: "Mes écrans — Tevee Screens" };
+
+function plural(count: number, singular: string, pluralForm: string): string {
+  return `${count} ${count > 1 ? pluralForm : singular}`;
+}
 
 export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = {}) {
   // Garde dans la page aussi (le layout ne suffit pas : ils s'exécutent en parallèle).
   const session = await requireClientSpace();
   const { erreur } = (await props.searchParams) ?? {};
+  const overview = await loadScreensOverview(session.ctx, new Date());
+  const offlineScreens = overview.screens.filter((s) => s.state === "offline");
+
   return (
     <EspaceClient session={session}>
       {erreur === "autre-onglet" && (
@@ -15,9 +27,193 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
           {OTHER_TAB_ERROR}
         </p>
       )}
-      <BientotDisponible title="Mes écrans">
-        Vous verrez bientôt ici l&apos;état de chacun de vos écrans et ce qu&apos;il diffuse.
-      </BientotDisponible>
+
+      <header className="flex flex-wrap items-end justify-between gap-5">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="text-3xl font-bold tracking-tight text-prune-noir md:text-4xl">Mes écrans</h1>
+          <p className="text-[15px] text-[#5E4F59]" data-testid="resume-ecrans">
+            {plural(overview.total, "écran", "écrans")} · {overview.upToDate} à jour ·{" "}
+            {overview.offline} hors ligne
+            {overview.unavailable > 0 && ` · ${overview.unavailable} indisponible${overview.unavailable > 1 ? "s" : ""}`}
+          </p>
+        </div>
+        <Link
+          href="/diffusion-express"
+          className="inline-flex min-h-12 items-center gap-2.5 rounded-xl border-[1.5px] border-prune-noir bg-rose px-5 text-[15px] font-bold text-prune-noir hover:bg-rose/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M13 2L4 14h7l-1 8 9-12h-7z" />
+          </svg>
+          Diffuser une promo maintenant
+        </Link>
+      </header>
+
+      {offlineScreens.length > 0 && (
+        // Une région nommée plutôt que plusieurs role="alert" : les lecteurs
+        // d'écran ne lisent pas toutes les alertes d'un coup au chargement.
+        <div role="region" aria-label="Alertes" className="flex flex-col gap-3">
+          {offlineScreens.map((screen) => (
+            <OfflineAlert key={screen.id} screen={screen} />
+          ))}
+        </div>
+      )}
+
+      {overview.total === 0 ? (
+        <div className="rounded-2xl bg-creme p-6 text-prune">
+          <p className="text-lg font-semibold">Aucun écran pour l&apos;instant — l&apos;équipe Tevee les ajoute pour vous.</p>
+        </div>
+      ) : (
+        <section aria-label="Liste des écrans" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          {overview.screens.map((screen) => (
+            <ScreenCardView key={screen.id} screen={screen} espaceClientId={session.client.id} />
+          ))}
+        </section>
+      )}
+
+      <AutoRefresh active={overview.captureInProgress} />
+
+      <section
+        aria-labelledby="titre-aujourdhui"
+        className="flex flex-col gap-3.5 rounded-2xl border border-[#ECE1E6] bg-white px-6 py-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="titre-aujourdhui" className="text-lg font-bold">
+            Aujourd&apos;hui sur vos écrans
+          </h2>
+          <Link
+            href="/planning"
+            className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
+          >
+            Voir le planning
+          </Link>
+        </div>
+        {/* Les créneaux du jour arriveront avec les campagnes (T09). */}
+        <p className="rounded-xl bg-fond px-3.5 py-3 text-sm text-[#5E4F59]">Rien de programmé aujourd&apos;hui</p>
+      </section>
     </EspaceClient>
+  );
+}
+
+function OfflineAlert({ screen }: { screen: ScreenCard }) {
+  const headline = screen.offlineFor
+    ? `L'écran « ${screen.name} » ne répond plus depuis ${screen.offlineFor}`
+    : `L'écran « ${screen.name} » ne répond pas`;
+  return (
+    <div
+      data-testid="alerte-hors-ligne"
+      className="flex items-start gap-3.5 rounded-2xl border border-[#F6C4BE] bg-[#FDE7E4] px-5 py-4 text-[#8F1A10]"
+    >
+      <svg className="mt-0.5 shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3l10 18H2z" />
+        <path d="M12 10v5M12 18v.5" />
+      </svg>
+      {/* min-w-0 + wrap-anywhere : un nom très long sans espace se coupe au lieu de déborder
+          (break-words seul ne réduit pas la largeur minimale du bloc). */}
+      <p className="min-w-0 text-[15px] wrap-anywhere">
+        {/* « L'équipe Tevee est prévenue. » reviendra avec les alertes (T12). */}
+        <strong>{headline}</strong> — vérifiez qu&apos;il est allumé et connecté.
+      </p>
+    </div>
+  );
+}
+
+const BADGE_STYLES: Record<ScreenDisplayState, string> = {
+  online: "bg-[#E2F3E6] text-[#17613A]",
+  downloading: "bg-[#FFEFD4] text-[#7A4300]",
+  offline: "bg-[#FDE7E4] text-[#A11A10]",
+  missing: "bg-[#EFE6EA] text-[#5E4F59]",
+};
+
+function StateIcon({ state }: { state: ScreenDisplayState }) {
+  if (state === "online") return <span aria-hidden="true" className="size-2 rounded-full bg-current" />;
+  const path =
+    state === "downloading"
+      ? "M12 3v6M12 15v6M3 12h6M15 12h6"
+      : state === "offline"
+        ? "M6 6l12 12M18 6L6 18"
+        : "M12 8v5M12 16v.5";
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+      <path d={path} />
+    </svg>
+  );
+}
+
+function ScreenCardView({ screen, espaceClientId }: { screen: ScreenCard; espaceClientId: string }) {
+  const offline = screen.state === "offline";
+  return (
+    <article
+      data-testid="carte-ecran"
+      className={`flex flex-col overflow-hidden rounded-[18px] bg-white ${offline ? "border-[1.5px] border-[#F2B8B1]" : "border border-[#ECE1E6]"}`}
+    >
+      {screen.screenshot ? (
+        <figure className="relative aspect-video bg-prune-noir">
+          {/* eslint-disable-next-line @next/next/no-img-element -- image privée servie par notre route (cookie de session), pas d'optimisation Next */}
+          <img
+            src={screen.screenshot.url}
+            alt={`Dernière capture de l'écran ${screen.name}`}
+            className="size-full object-cover"
+            loading="lazy"
+          />
+          <figcaption className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] rounded-md bg-prune-noir/80 px-2 py-1 text-[13px] text-creme">
+            Capture de {screen.screenshot.takenAt}
+            {screen.capture && screen.capture.kind !== "failed" && ` · ${screen.capture.note}`}
+          </figcaption>
+        </figure>
+      ) : (
+        <div className="flex aspect-video flex-col items-center justify-center gap-2 bg-[#EFE6EA] text-[#6E5F69]">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="12" rx="2" />
+            <path d="M8 20h8M12 16v4" />
+          </svg>
+          <span className="text-sm font-medium">
+            Pas encore de capture
+            {screen.capture && screen.capture.kind !== "failed" && ` · ${screen.capture.note}`}
+          </span>
+        </div>
+      )}
+      <div className="flex flex-col gap-3 px-5 pt-4 pb-5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <h2 className="min-w-0 text-lg font-bold break-words">{screen.name}</h2>
+          <span
+            data-testid="voyant"
+            data-etat={screen.state}
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-semibold ${BADGE_STYLES[screen.state]}`}
+          >
+            <StateIcon state={screen.state} />
+            {screen.stateLabel}
+          </span>
+        </div>
+        {screen.capture?.kind === "failed" && (
+          <p data-testid="capture-echec" className="text-sm font-medium break-words text-[#A11A10]">
+            {screen.capture.note}
+          </p>
+        )}
+        <p className="text-sm text-[#5E4F59]">
+          {screen.itemCount === 0
+            ? "Rien pour l'instant"
+            : `Diffuse ${plural(screen.itemCount, "élément", "éléments")}`}
+        </p>
+        <p className={`text-[13px] ${offline ? "text-[#A11A10]" : "text-[#6E5F69]"}`}>
+          Dernier contact : {screen.lastContact}
+        </p>
+        <div className="mt-1 flex flex-wrap items-start gap-2.5">
+          <Link
+            href={`/ecrans/${encodeURIComponent(screen.id)}`}
+            aria-label={`Modifier l'écran ${screen.name}`}
+            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg bg-prune-noir px-3 text-sm font-semibold text-creme hover:bg-prune focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
+          >
+            Modifier
+          </Link>
+          {/* Nouvelle capture affichée : le bouton repart de zéro (message effacé). */}
+          <CaptureButton
+            key={screen.screenshot?.url ?? "sans-capture"}
+            screenId={screen.id}
+            screenName={screen.name}
+            espaceClientId={espaceClientId}
+          />
+        </div>
+      </div>
+    </article>
   );
 }

@@ -8,6 +8,7 @@ import {
   firstOrNotFound,
   requireAdmin,
   requireGlobalAdmin,
+  assertIdentifier,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -27,6 +28,7 @@ const CLIENT_FIELDS = ["name", "city", "active"] as const;
 
 async function findVisible(tx: Executor, ctx: AccessContext, id: string): Promise<Client> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "client");
   const [row] = await tx
     .select()
     .from(clients)

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { JOB_TYPES, SYSTEM_JOB_TYPES, jobs, type JobType } from "@/server/db/schema";
 import { writeAudit } from "../audit";
@@ -9,6 +9,7 @@ import {
   firstOrNotFound,
   ownerForCreate,
   requireAdmin,
+  assertIdentifier,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -32,6 +33,7 @@ const ACTIVE_STATUSES = ["pending", "running", "waiting"] as const;
 
 async function findVisibleJob(tx: Executor, ctx: AccessContext, id: string): Promise<Job> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "tâche");
   const [row] = await tx
     .select()
     .from(jobs)
@@ -108,7 +110,7 @@ export function jobsRepository(db: Database) {
   return {
     async list(
       ctx: AccessContext,
-      options: { type?: JobType; activeOnly?: boolean } = {},
+      options: { type?: JobType; activeOnly?: boolean; createdSince?: Date } = {},
     ): Promise<Job[]> {
       const scope = resolveScope(ctx);
       return db
@@ -119,6 +121,7 @@ export function jobsRepository(db: Database) {
             scopeCondition(scope, jobs.clientId),
             options.type ? eq(jobs.type, options.type) : undefined,
             options.activeOnly ? inArray(jobs.status, [...ACTIVE_STATUSES]) : undefined,
+            options.createdSince ? gte(jobs.createdAt, options.createdSince) : undefined,
           ),
         )
         .orderBy(desc(jobs.createdAt));

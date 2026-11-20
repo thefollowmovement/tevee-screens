@@ -148,8 +148,9 @@ describe("QA : admin dans l'espace d'un client", () => {
     // Chef : recalculé à chaque navigation), plus par le layout.
     const { default: Page } = (await import(/* @vite-ignore */ mod)) as { default: () => Promise<ReactElement> };
     await adminIn(f.ids.A);
-    // [Dév T07b] La Médiathèque n'est plus « Bientôt disponible » : on vérifie que la page est rendue.
-    expect(await outcome(() => Page())).toContain("<h1");
+    // [Dév T05b / T07b] /ecrans et /mediatheque ne sont plus provisoires : on vérifie leur titre.
+    const titles: Record<string, string> = { "/ecrans": "Mes écrans</h1>", "/mediatheque": "Médiathèque</h1>" };
+    expect(await outcome(() => Page())).toContain(titles[_path] ?? "Bientôt disponible");
     const html = await outcome(() => Page());
     expect(html).toMatch(/Vous êtes dans l&#x27;espace de <strong[^>]*>Le Comptoir<\/strong>/);
   });

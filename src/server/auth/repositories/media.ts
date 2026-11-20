@@ -15,6 +15,7 @@ import {
   assertOnlyFields,
   firstOrNotFound,
   ownerForCreate,
+  assertIdentifier,
   requireGlobalAdmin,
   resolveScope,
   scopeCondition,
@@ -74,6 +75,7 @@ export async function findVisibleMedia(
   id: string,
 ): Promise<Media> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "média");
   const [row] = await tx
     .select()
     .from(media)
@@ -92,6 +94,7 @@ export async function findVisibleMedia(
  */
 export async function findMediaForUse(tx: Executor, ctx: AccessContext, id: string): Promise<Media> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "média");
   const [row] = await tx
     .select()
     .from(media)
@@ -150,6 +153,7 @@ async function lockAndMarkDeleting(
   id: string,
 ): Promise<{ row: Media; usage: MediaUsage[] }> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "média");
   const [row] = await tx
     .select()
     .from(media)
@@ -278,6 +282,7 @@ export function mediaRepository(db: Database) {
     async unmarkDeleting(ctx: AccessContext, id: string): Promise<void> {
       await db.transaction(async (tx) => {
         const scope = resolveScope(ctx);
+        assertIdentifier(id, "média");
         const [existing] = await tx
           .select()
           .from(media)
