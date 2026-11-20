@@ -22,7 +22,7 @@ import { screensRepository } from "./repositories/screens";
 import { usersRepository } from "./repositories/users";
 
 export type { AccessContext } from "./context";
-export { AccessDeniedError, NotFoundError, ValidationError } from "./errors";
+export { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "./errors";
 export type { Alert, AlertCreate, AlertUpdate } from "./repositories/alerts";
 export type { AuditLogEntry } from "./repositories/audit-log";
 export type {
@@ -38,7 +38,9 @@ export type {
   ExpressBroadcastUpdate,
 } from "./repositories/express-broadcasts";
 export type { Job, JobCreate, JobUpdate } from "./repositories/jobs";
-export type { Media, MediaCreate, MediaUpdate } from "./repositories/media";
+export type { Media, MediaCreate, MediaUpdate, MediaUsage } from "./repositories/media";
+/** Lecture gardée utilisable dans une transaction (le worker l'appelle sous verrou). */
+export { findMediaUsage, MEDIA_BEING_DELETED } from "./repositories/media";
 export type {
   ScreenItem,
   ScreenItemCreate,

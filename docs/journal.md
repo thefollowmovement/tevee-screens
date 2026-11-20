@@ -2,6 +2,31 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-20 (suite) — Session lancée à la main
+- Tickets fusionnés : T07a — médiathèque, partie moteur (commit d1599b3, 3 tours). Envoi des images et vidéos, contrôles (format, taille, durée), conversion des vidéos si besoin, envoi vers Xibo par une tâche suivie, suppression sûre. 1 418 tests verts.
+- Ce que les contrôles ont attrapé avant la fusion : un média pouvait être supprimé pendant qu'on l'ajoutait à un écran ; une suppression interrompue (Xibo lent ou coupure) pouvait laisser un écran pointer vers une vidéo disparue ; deux demandes de suppression simultanées créaient deux tâches.
+- Tickets bloqués : T06c (verrou qui empêche d'attribuer un écran sans passer par Xibo) après 3 tours. Chaque correction des règles de vérification du code ouvrait une nouvelle astuce d'écriture pour les contourner. Ce n'est pas une faille entre clients, c'est une protection contre une erreur de programmation. Nouveau ticket T06d : même protection, mais vérifiée par TypeScript lui-même sur le vrai fichier importé, ce qui rend les astuces d'écriture inopérantes.
+- Décisions prises : migration de la médiathèque renumérotée 0005 (après celle de la connexion, 0004) ; reprises de la revue T07a ajoutées au backlog (T07b, T13).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Envoyer une image et une vidéo depuis l'app (quand T07b aura l'écran correspondant), puis vérifier qu'elles apparaissent dans la médiathèque Xibo, dans le dossier `tevee-client-…`.
+  2. Supprimer un média dans Xibo à la main, puis vérifier dans l'API que `GET /library?mediaId=<id>` renvoie une liste vide (et pas le média « à la corbeille »).
+  3. Noter combien de temps Xibo met à répondre quand on supprime une grosse vidéo.
+- Prochain ticket : T05b « Mes écrans » (tour 3 en cours), puis T06d, puis T07b.
+
+## 2026-11-20 — Session lancée à la main (suite)
+- Tickets fusionnés :
+  - T05a — worker de synchro des états des écrans et des captures (commit f85cb64, 2 tours).
+  - T04 — connexion et rôles (commit 53aa202, 3 tours). Connexion par e-mail et mot de passe, premier admin créé par `npm run create-admin`, bouton « Ouvrir l'espace » d'un client avec un bandeau permanent, police Albert Sans embarquée. 1 185 tests et 42 parcours dans le navigateur, tous verts.
+- Ce que les contrôles ont attrapé avant la fusion de T04 : le limiteur d'essais de connexion pouvait être contourné en changeant d'adresse IP, en tapant en parallèle ou en inondant sa mémoire ; le bandeau « espace client » pouvait se tromper de client avec deux onglets ouverts.
+- Tickets bloqués : T06a (préparation d'un écran dans Xibo) après 3 tours. Le code fonctionne, mais le verrou qui empêche d'attribuer un écran sans passer par la tâche Xibo se contournait. Le ticket de suite T06c corrige ce verrou ; T06a et T06c seront fusionnés ensemble.
+- Décisions prises : la migration de base de T04 a été renumérotée 0004, puisque T05a avait déjà pris le numéro 0003 (contenu identique) ; reprise ajoutée à T14 sur la limite par adresse IP.
+- À vérifier par Mehdi sur le vrai serveur, au moment de l'installation :
+  1. Mettre `TRUSTED_PROXY_HOPS=1` si l'app est derrière un seul proxy (Nginx, Caddy…).
+  2. Vérifier que ce proxy transmet bien l'en-tête `X-Forwarded-For`.
+  3. Essayer 6 mauvais mots de passe depuis le téléphone en 4G, puis se connecter depuis le Wi-Fi du bureau : la connexion du bureau doit rester possible.
+  4. Définir `BETTER_AUTH_URL` (adresse https finale) et un `BETTER_AUTH_SECRET` long et aléatoire.
+- Prochain ticket : T07a (médiathèque, tour 3 en cours) et T06c (tour 2), puis T05b « Mes écrans ».
+
 ## 2026-11-19 21:00 — Session lancée à la main (T02 et T03 en parallèle)
 - Tickets fusionnés : T02 — client Xibo et Xibo simulé ; T03 — base de données et isolation des clients. Les deux ont demandé 2 tours : au 1er tour, le relecteur et le testeur ont refusé avec des preuves, au 2e tour tout était corrigé. 710 tests au total, tous verts.
 - Ce que les contrôles ont attrapé avant la fusion :

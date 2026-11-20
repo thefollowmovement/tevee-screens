@@ -1,18 +1,32 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import "./globals.css";
 
-// Police : pile CSS « Albert Sans » puis polices système (voir globals.css).
-// next/font/google n'est pas utilisé : le téléchargement de la police depuis
-// Google Fonts échoue dans l'environnement de build des agents (403).
+// Police Albert Sans auto-hébergée (paquet @fontsource-variable/albert-sans,
+// licence OFL) : servie par notre app, préchargée, aucune requête vers Google.
+// Sous-ensemble « latin » : couvre le français (accents, œ, €). Police
+// variable : toutes les graisses de 100 à 900 dans un seul fichier.
+const albertSans = localFont({
+  src: "../../node_modules/@fontsource-variable/albert-sans/files/albert-sans-latin-wght-normal.woff2",
+  weight: "100 900",
+  style: "normal",
+  display: "swap",
+  variable: "--font-albert-sans",
+  adjustFontFallback: "Arial",
+});
 
 export const metadata: Metadata = {
   title: "Tevee Screens",
   description: "Interface de gestion des écrans Tevee",
 };
 
+export const viewport: Viewport = {
+  themeColor: "#0d060b",
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className="h-full antialiased">
+    <html lang="fr" className={`${albertSans.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );

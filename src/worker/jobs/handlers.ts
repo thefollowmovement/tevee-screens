@@ -2,6 +2,7 @@
 import { syncScreens } from "../sync";
 import { prepareScreenHandler } from "./prepare-screen";
 import { JobRetryableError, type JobHandler, type JobHandlers } from "./runner";
+import { createDeleteMediaHandler, createUploadMediaHandler } from "./media";
 import { screenshotHandler } from "./screenshot";
 
 /** Synchro immédiate des états (réservée à l'équipe Tevee : SYSTEM_JOB_TYPES). */
@@ -18,4 +19,6 @@ export const JOB_HANDLERS: JobHandlers = {
   prepare_screen: prepareScreenHandler,
   screenshot: screenshotHandler,
   sync: syncHandler,
+  upload_media: createUploadMediaHandler(),
+  delete_media: createDeleteMediaHandler(),
 };

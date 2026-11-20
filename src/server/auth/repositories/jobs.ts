@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { JOB_TYPES, SYSTEM_JOB_TYPES, jobs, type JobType } from "@/server/db/schema";
 import { writeAudit } from "../audit";
@@ -44,10 +44,11 @@ const jobInScope = (ctx: AccessContext, id: string) =>
   and(eq(jobs.id, id), scopeCondition(resolveScope(ctx), jobs.clientId));
 
 /**
- * Crée un job dans une transaction en cours (ex. attribution d'un écran : le
- * job est créé dans la même transaction que l'attribution). Mêmes règles que
- * `jobs.create` : type connu, types réservés à l'équipe Tevee, client imposé
- * par le périmètre, `createdByRole` déduit du contexte, ligne d'audit.
+ * Crée un job dans une transaction en cours, avec les contrôles de la garde :
+ * type connu, types réservés à l'équipe Tevee, client imposé par le périmètre,
+ * `createdByRole` déduit du contexte, ligne d'audit. Utilisée par
+ * `jobs.create`, par l'attribution d'un écran et par la demande de suppression
+ * d'un média (la tâche est créée dans la même transaction que l'action).
  */
 export async function insertJob(tx: Executor, ctx: AccessContext, input: JobCreate): Promise<Job> {
   const scope = resolveScope(ctx);
@@ -72,6 +73,23 @@ export async function insertJob(tx: Executor, ctx: AccessContext, input: JobCrea
     details: { type: row!.type },
   });
   return row!;
+}
+
+/** Suppression de ce média en cours (tâche `delete_media` active) ? */
+export async function hasActiveDeleteMediaJob(tx: Executor, clientId: string, mediaId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.type, "delete_media"),
+        eq(jobs.clientId, clientId),
+        inArray(jobs.status, [...ACTIVE_STATUSES]),
+        sql`${jobs.payload} ->> 'mediaId' = ${mediaId}`,
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 /**
@@ -112,7 +130,7 @@ export function jobsRepository(db: Database) {
       return findVisibleJob(db, ctx, id);
     },
 
-    async create(ctx: AccessContext, input: JobCreate): Promise<Job> {
+    create(ctx: AccessContext, input: JobCreate): Promise<Job> {
       return db.transaction((tx) => insertJob(tx, ctx, input));
     },
 
