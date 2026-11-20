@@ -246,3 +246,59 @@ describe("T06f — @import CSS : cible = fichier .css ordinaire", () => {
     expect(v, show(v)).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 5. new URL("…", import.meta.url) = import de sa cible, quel que soit l'appel
+// ---------------------------------------------------------------------------
+
+describe("T06f tour 2 — new URL(…, import.meta.url) contrôlé comme un import", () => {
+  const R_REPO = /dépôts de la garde/;
+  const R_RAW = /base brute/;
+  const R_TEST = /fichier de test importé par du code qui n'est pas un test/;
+  const R_NON_LITERAL = /chemin calculé/;
+  const route = (body: string) => `export const dynamic = "force-static";\nexport async function GET() {\n${body}\n  return new Response("x");\n}\n`;
+  const FILE = "src/app/qa/route.ts";
+
+  it.each([
+    ["Worker renommé", R_REPO, `import { Worker as W } from "node:worker_threads";\n${route('  new W(new URL("../../server/auth/repositories/screens.ts", import.meta.url));')}`],
+    ["URL dans une constante puis new Worker(u)", R_REPO, `import { Worker } from "node:worker_threads";\n${route('  const u = new URL("../../server/auth/repositories/screens.ts", import.meta.url);\n  new Worker(u);')}`],
+    ["Worker déstructuré vers la base brute", R_RAW, `import * as wt from "node:worker_threads";\nconst { Worker: W4 } = wt;\n${route('  new W4(new URL("../../server/db/unsafe-system.ts", import.meta.url));')}`],
+    ["new URL seul vers src/test-utils/screens-assign.ts", R_TEST, route('  void new URL("../../test-utils/screens-assign.ts", import.meta.url);')],
+    ["… .href", R_TEST, route('  void new URL("../../test-utils/screens-assign.ts", import.meta.url).href;')],
+    ["base rangée dans une constante", R_REPO, `const base = import.meta.url;\n${route('  void new URL("../../server/auth/repositories/screens.ts", base);')}`],
+    ["base new URL(import.meta.url)", R_REPO, route('  void new URL("../../server/auth/repositories/screens.ts", new URL(import.meta.url));')],
+    ["base import.meta.url derrière as", R_REPO, route('  void new URL("../../server/auth/repositories/screens.ts", import.meta.url as string);')],
+    ["chemin avec %72 (r encodé)", R_REPO, route('  void new URL("../../server/auth/%72epositories/screens.ts", import.meta.url);')],
+    ["chemin avec ?requête#ancre", R_REPO, route('  void new URL("../../server/auth/repositories/screens.ts?x=1#y", import.meta.url);')],
+    ["URL.parse", R_REPO, route('  void URL.parse("../../server/auth/repositories/screens.ts", import.meta.url);')],
+    ["gabarit sans ${}", R_REPO, route("  void new URL(`../../server/auth/repositories/screens.ts`, import.meta.url);")],
+    ["chemin calculé", R_NON_LITERAL, route('  const n = "screens";\n  void new URL("../../server/auth/repositories/" + n + ".ts", import.meta.url);')],
+    ["chemin calculé (gabarit)", R_NON_LITERAL, route('  const n = "screens";\n  void new URL(`../../server/auth/repositories/${n}.ts`, import.meta.url);')],
+    ["fichier introuvable", /fichier introuvable/, route('  void new URL("./absent.ts", import.meta.url);')],
+  ])("%s : refusé", (_label, rule, code) => {
+    expectRefused(check({ "src/server/db/unsafe-system.ts": "export const rawDb = 1;\n", [FILE]: code }), FILE, rule);
+  });
+
+  it("ESLint refuse aussi new URL(<calculé>, import.meta.url)", async () => {
+    const errors = await lintErrors(FILE, 'export const f = (n: string) => new URL(n, import.meta.url);\n');
+    expect(errors.some((m) => /chemin calculé/.test(m.message))).toBe(true);
+  }, 60_000);
+
+  it("permis : dossier (même absent), URL absolue, base qui n'est pas import.meta, fichier non-code, utilitaire de test depuis vitest.config.mts", () => {
+    const v = check({
+      "src/worker/chemins.ts": 'export const migrations = new URL("../../drizzle/", import.meta.url);\nexport const autre = new URL("../../absent/", import.meta.url);\n',
+      "src/assets/logo.png": "png",
+      "src/app/qa/route.ts": route(
+        '  void new URL("../../assets/logo.png", import.meta.url);\n  void new URL("https://exemple.invalid/x", import.meta.url);\n  void new URL("data:text/plain,x", import.meta.url);\n  void new URL("/connexion", "http://localhost");',
+      ),
+      "src/proxy.ts": 'export function proxy(request: Request) { return Response.redirect(new URL("/connexion", request.url)); }\n',
+      "vitest.config.mts": 'export const vide = new URL("./src/test-utils/screens-assign.ts", import.meta.url);\nexport default {};\n',
+    });
+    expect(v, show(v)).toEqual([]);
+  });
+
+  it("un point d'entrée peut désigner un utilitaire de test par URL, mais pas un module protégé", () => {
+    const v = check({ "vitest.config.mts": 'export const x = new URL("./src/server/auth/repositories/screens.ts", import.meta.url);\nexport default {};\n' });
+    expectRefused(v, "vitest.config.mts", R_REPO);
+  });
+});

@@ -3,7 +3,7 @@
  *
  * Pour chaque fichier source du dépôt, on relève tous les modules chargés à
  * l'exécution (`import`, `export … from`, `import x = require()`, `import()`,
- * `require()`, `new Worker(new URL(…, import.meta.url))`), on les résout avec
+ * `require()`, `new URL(…, import.meta.url)` quel que soit l'appel autour), on les résout avec
  * TypeScript (mêmes options que `tsconfig.json`, donc l'alias `@/`), puis on
  * passe le chemin obtenu par `realpath` (liens symboliques neutralisés). Les
  * zones sont décidées sur ce chemin réel, jamais sur le texte de l'import :
@@ -22,7 +22,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import ts from "typescript";
 
@@ -965,11 +965,11 @@ function lineOf(text: string, index: number): number {
 
 type Usage =
   | { kind: "module"; specifier: string; line: number; mode: ts.ResolutionMode }
-  | { kind: "worker-url"; specifier: string; line: number }
+  | { kind: "url"; specifier: string; line: number }
   | { kind: "syntax"; line: number; rule: string; text: string };
 
 const NON_LITERAL =
-  "import() / require() / new Worker(new URL()) avec un chemin calculé : interdit hors des tests (écrivez le chemin en toutes lettres)";
+  "import() / require() / new URL(…, import.meta.url) avec un chemin calculé : interdit hors des tests (écrivez le chemin en toutes lettres)";
 const REQUIRE_MISUSE =
   "`require` utilisé autrement qu'en appel direct avec un chemin fixe ou en `require.resolve` : interdit hors des tests";
 const LOADER_TRICK =
@@ -1101,6 +1101,32 @@ export function collectUsages(fileName: string, code: string): Usage[] {
   const moduleUse = (n: ts.Node, specifier: string, mode: ts.ResolutionMode) =>
     usages.push({ kind: "module", specifier, line: lineOf(n), mode });
 
+  // Valeur « URL du fichier » : `import.meta.<…>`, ses propriétés (`.href`),
+  // `new X(…)` qui la reçoit (`new URL(import.meta.url)`), ou une variable
+  // initialisée ainsi (`const base = import.meta.url`), repérée par son nom
+  // dans tout le fichier (portée ignorée, par prudence).
+  const metaAliases = new Set<string>();
+  const isMetaUrlish = (n: ts.Node): boolean => {
+    const e = ts.isExpression(n) ? stripWrappers(n) : n;
+    if (ts.isMetaProperty(e)) return e.keywordToken === ts.SyntaxKind.ImportKeyword;
+    if (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) return isMetaUrlish(e.expression);
+    if (ts.isIdentifier(e)) return metaAliases.has(e.text);
+    if (ts.isNewExpression(e)) return (e.arguments ?? []).some(isMetaUrlish);
+    return false;
+  };
+  const dependsOnImportMeta = isMetaUrlish;
+  for (let grew = true; grew; ) {
+    grew = false;
+    const scan = (n: ts.Node): void => {
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && !metaAliases.has(n.name.text) && isMetaUrlish(n.initializer)) {
+        metaAliases.add(n.name.text);
+        grew = true;
+      }
+      ts.forEachChild(n, scan);
+    };
+    scan(sf);
+  }
+
   const visit = (node: ts.Node): void => {
     if (isTypeOnlyNode(node)) return;
 
@@ -1155,26 +1181,31 @@ export function collectUsages(fileName: string, code: string): Usage[] {
       ) {
         syntax(node, EVAL);
       }
-      // new Worker(new URL("./x", import.meta.url)) : le bundler en fait un point d'entrée.
-      const calleeName = ts.isIdentifier(callee)
-        ? callee.text
-        : ts.isPropertyAccessExpression(callee)
-          ? callee.name.text
-          : "";
+      // new Worker(new URL(<calculé>)) : refusé même sans import.meta.
+      const calleeName = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
       const first = node.arguments?.[0] && stripWrappers(node.arguments[0]);
       if (/Worker$/.test(calleeName) && first && ts.isNewExpression(first)) {
         const urlCallee = stripWrappers(first.expression);
-        if (ts.isIdentifier(urlCallee) && urlCallee.text === "URL") {
-          const urlArg = first.arguments?.[0];
-          if (isFixedString(urlArg)) {
-            usages.push({ kind: "worker-url", specifier: urlArg.text, line: lineOf(node) });
-          } else {
-            syntax(node, NON_LITERAL);
-          }
+        if (ts.isIdentifier(urlCallee) && urlCallee.text === "URL" && !isFixedString(first.arguments?.[0] && stripWrappers(first.arguments[0]))) {
+          syntax(node, NON_LITERAL);
         }
       }
     }
 
+    // new URL("…", import.meta.url) (T06f) : quel que soit l'appel autour
+    // (Worker renommé, URL rangée dans une constante, `.href`…), Turbopack
+    // copie la cible ou en fait un point d'entrée de fil d'exécution. Tout
+    // appel ou `new` dont le 2e argument dépend d'`import.meta` (ou d'une
+    // variable qui en vient) est donc relevé comme un import de son 1er
+    // argument ; un chemin calculé est refusé.
+    if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && node.expression.kind !== ts.SyntaxKind.ImportKeyword) {
+      const args = node.arguments ?? [];
+      if (args.length >= 2 && dependsOnImportMeta(args[1]!)) {
+        const first = stripWrappers(args[0]!);
+        if (isFixedString(first)) usages.push({ kind: "url", specifier: first.text, line: lineOf(node) });
+        else syntax(node, NON_LITERAL);
+      }
+    }
     // `const { require: r } = module`, `({ eval: e } = globalThis)`…
     if (ts.isBindingElement(node) || ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && isDestructuringTarget(node))) {
       const key = ts.isBindingElement(node)
@@ -1452,9 +1483,21 @@ export function checkImportBoundaries(rootDir: string, options: BoundaryOptions)
         continue;
       }
       let resolution: Resolution;
-      if (usage.kind === "worker-url") {
-        const real = /^\.\.?\//.test(specifier) ? realpath(path.resolve(path.dirname(abs), specifier)) : null;
-        resolution = real ? ok([real]) : { ok: false, reason: "URL de worker non résolue" };
+      if (usage.kind === "url") {
+        // URL absolue (https:, data:…) : pas un fichier du dépôt.
+        if (/^[a-z][a-z0-9+.-]*:/i.test(specifier)) continue;
+        // Dossier (`new URL("../../../drizzle/", import.meta.url)`) : rien n'est compilé.
+        if (/\/$/.test(specifier.replace(/[?#].*$/, ""))) continue;
+        // Résolue comme le fait le navigateur ou Node : relative au fichier
+        // (`x.ts`, `./x`, `../x`, `/x`, `%2e%2e`…), requête et ancre ignorées.
+        let real: string | null = null;
+        try {
+          real = realpath(fileURLToPath(new URL(specifier, pathToFileURL(abs))));
+        } catch {
+          real = null;
+        }
+        if (real !== null && fs.statSync(real).isDirectory()) continue; // dossier (ex. drizzle/) : rien n'est compilé
+        resolution = real ? ok([real]) : { ok: false, reason: "new URL(…, import.meta.url) vers un fichier introuvable" };
       } else {
         resolution = resolve(specifier, abs, usage.mode);
       }
@@ -1497,7 +1540,11 @@ export function checkImportBoundaries(rootDir: string, options: BoundaryOptions)
             violations.push({ file, line, target: target.label, rule: family.rule });
           }
         }
-        if (!packaged && target.rel !== null && looksLikeTestFile(target.rel, options)) {
+        // (Exception : un point d'entrée hors application — fichier racine comme
+        // vitest.config.mts, scripts/… — peut désigner un utilitaire de test par
+        // new URL : Next ne le compile pas.)
+        const urlFromEntryPoint = usage.kind === "url" && isEntryPoint(file);
+        if (!packaged && target.rel !== null && looksLikeTestFile(target.rel, options) && !urlFromEntryPoint) {
           violations.push({
             file,
             line,

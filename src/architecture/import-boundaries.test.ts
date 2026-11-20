@@ -2,11 +2,19 @@
 import fs from "node:fs";
 import { builtinModules } from "node:module";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import vitestConfig from "../../vitest.config.mjs";
 import { checkImportBoundaries, formatViolations, isTestFile, listSourceFiles } from "./import-boundaries";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
+
+/** Le fichier contient-il l'identifiant `name` dans son code (hors commentaires et chaînes) ? */
+function citesIdentifier(rel: string, name: string): boolean {
+  const sf = ts.createSourceFile(rel, fs.readFileSync(path.join(ROOT, rel), "utf8"), ts.ScriptTarget.Latest, true);
+  const visit = (n: ts.Node): boolean => (ts.isIdentifier(n) && n.text === name) || (ts.forEachChild(n, visit) ?? false);
+  return visit(sf);
+}
 const testInclude = vitestConfig.test?.include ?? [];
 
 describe("frontières d'import du dépôt (résolution réelle)", () => {
@@ -43,9 +51,9 @@ describe("frontières d'import du dépôt (résolution réelle)", () => {
     // disparu ; s'il revenait, la famille « module interne » le protégerait.
     expect(fs.existsSync(path.join(ROOT, "src/server/auth/internal"))).toBe(false);
     const { files } = listSourceFiles(ROOT);
-    const definedIn = files.filter(
-      (f) => !f.startsWith("src/architecture/") && /\bassignScreenWithoutXiboJob\b/.test(fs.readFileSync(path.join(ROOT, f), "utf8")),
-    );
+    // Seul le code compte (identifiants), pas les commentaires ni les chaînes :
+    // un commentaire qui cite la fonction ne doit pas faire échouer le test.
+    const definedIn = files.filter((f) => !f.startsWith("src/architecture/") && citesIdentifier(f, "assignScreenWithoutXiboJob"));
     expect(definedIn.filter((f) => !isTestFile(f, { testInclude }))).toEqual([]);
     expect(definedIn).toContain("src/test-utils/screens-assign.ts");
   });

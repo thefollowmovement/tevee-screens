@@ -173,6 +173,12 @@ const GENERAL_SYNTAX = [
   },
   { selector: `ImportExpression:not(${FIXED("source")})`, message: NON_LITERAL_MESSAGE },
   { selector: `CallExpression[callee.name='require']:not(${FIXED("arguments.0")})`, message: NON_LITERAL_MESSAGE },
+  // new URL(<calculé>, import.meta.url) (T06f) : Turbopack en fait une copie ou
+  // un fil d'exécution ; le chemin doit être écrit en toutes lettres.
+  {
+    selector: `:matches(NewExpression, CallExpression)[arguments.1.type='MemberExpression'][arguments.1.object.type='MetaProperty']:not(${FIXED("arguments.0")})`,
+    message: NON_LITERAL_MESSAGE,
+  },
   // `require` ne s'écrit qu'en appel direct `require("…")` / `` require(`…`) ``
   // ou en `require.resolve(…)`. Tout le reste (`require!(…)`,
   // `(require as any)(…)`, `(require satisfies NodeRequire)(…)`, `(0, require)`,
