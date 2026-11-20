@@ -2,6 +2,17 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-20 (fin de matinée) — Session lancée à la main
+- Tickets fusionnés : T05b — page « Mes écrans » (commit b23ae2d, 3 tours). Le commerçant voit chaque écran avec sa dernière capture, un voyant (en ligne, téléchargement, hors ligne) et un bandeau si un écran ne répond plus ; le bouton « Rafraîchir la capture » demande une nouvelle photo de l'écran et la carte se met à jour toute seule. 1 588 tests verts, parcours testés sur ordinateur et téléphone.
+- Ce que les contrôles ont attrapé avant la fusion : ouvrir l'image d'une capture déconnectait l'utilisateur (deux copies de la base locale ouvertes en même temps) ; un identifiant piégé provoquait une erreur serveur ; un échec de capture aurait affiché au commerçant le message technique de Xibo ; la phrase « L'équipe Tevee est prévenue » promettait une alerte qui n'existe pas encore (retirée, à remettre avec T12).
+- Décisions prises : la base locale est rangée une seule fois pour tout le processus ; tout identifiant invalide est refusé par la garde avant la base (ce qui corrige aussi un défaut connu de T07a) ; un admin hors espace client voit toutes les captures, un admin dans l'espace d'un client ne voit que celles de ce client.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Cliquer « Rafraîchir la capture » sur un écran allumé : l'image doit apparaître seule sur la carte en moins de 3 minutes.
+  2. Comparer « Dernier contact : il y a X min » avec la page Displays de Xibo (même heure ?).
+  3. Débrancher un écran : il doit passer « Hors ligne » avec un bandeau environ 10 minutes plus tard, puis revenir « En ligne · à jour » une fois rebranché.
+  4. Pendant qu'un écran télécharge un nouveau contenu, le voyant doit être orange.
+- En cours : T06d (verrou par résolution TypeScript, demandes de la relecture en cours), T07b (médiathèque, interface : relecture approuvée, test QA à venir).
+
 ## 2026-11-20 (suite) — Session lancée à la main
 - Tickets fusionnés : T07a — médiathèque, partie moteur (commit d1599b3, 3 tours). Envoi des images et vidéos, contrôles (format, taille, durée), conversion des vidéos si besoin, envoi vers Xibo par une tâche suivie, suppression sûre. 1 418 tests verts.
 - Ce que les contrôles ont attrapé avant la fusion : un média pouvait être supprimé pendant qu'on l'ajoutait à un écran ; une suppression interrompue (Xibo lent ou coupure) pouvait laisser un écran pointer vers une vidéo disparue ; deux demandes de suppression simultanées créaient deux tâches.
