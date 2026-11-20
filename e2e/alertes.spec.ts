@@ -29,7 +29,8 @@ test("client : résumé sur Mes écrans, page Alertes sans jargon ni alerte rés
   await expect(liste.getByText("L'écran « Terrasse » ne répond plus")).toBeVisible();
   await expect(liste.getByText("L'envoi du média « Café + croissant 3 € » vers vos écrans n'a pas abouti.").first()).toBeVisible();
   await expect(page.locator("body")).not.toContainText(/xibo|api\/library|introuvable/i);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  // Aucun role="alert" dans la page (le seul de la page est l'annonceur de navigation de Next, hors de <main>).
+  await expect(page.locator("main [role=alert]")).toHaveCount(0);
 });
 
 test("autre client : ne voit pas les alertes du Comptoir", async ({ page }) => {
