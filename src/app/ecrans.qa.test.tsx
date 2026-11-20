@@ -355,7 +355,7 @@ describe("route de l'image : fichiers piégés", () => {
       ["vide", Buffer.alloc(0)],
       ["png-tronque-4", PNG_1X1.subarray(0, 4)],
       ["gif", Buffer.from("GIF89a\x01\x00\x01\x00", "latin1")],
-      ["svg", '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
+      ["svg", "<svg><script>alert(1)</script></svg>"],
       ["html", "<!doctype html><script>alert(1)</script>"],
     ];
     for (const [i, [label, content]] of cases.entries()) {
