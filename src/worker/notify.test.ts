@@ -220,6 +220,51 @@ describe("envoi de l'e-mail d'alerte", () => {
     expect(logs).not.toContain(ENV.ALERT_SMTP_URL);
   });
 
+  it("délai global : un SMTP qui ne finit jamais est abandonné, l'alerte reste « à envoyer » et repart plus tard", async () => {
+    const stuck: AlertMailer = { send: () => new Promise<void>(() => {}) };
+    const notifier = createAlertNotifier({ config: readAlertEmailConfig(ENV), mailer: stuck, sendTimeoutMs: 50 });
+    cut(1);
+    await syncScreens(b.deps);
+    const started = Date.now();
+    expect(await notifier.run(b.deps)).toEqual({ sent: 0 });
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(allLogs()).toMatch(/délai d'envoi dépassé/);
+    const rows = await b.handle.db.select().from(alerts).where(eq(alerts.type, "screen_offline"));
+    expect(rows.every((a) => a.notifiedAt === null && a.notifyClaimedAt === null)).toBe(true);
+    const mailer = new FakeMailer();
+    expect(await createAlertNotifier({ config: readAlertEmailConfig(ENV), mailer }).run(b.deps)).toEqual({ sent: 2 });
+  });
+
+  it("« Xibo injoignable » : e-mail seulement si la panne dure depuis plus de 10 min", async () => {
+    const mailer = new FakeMailer();
+    const notifier = createAlertNotifier({ config: readAlertEmailConfig(ENV), mailer });
+    b.mock.state.displays.get(2)!.loggedIn = 1;
+    b.mock.control({ type: "http", path: "/api/display", status: 500 });
+    await syncScreens(b.deps);
+    expect(await notifier.run(b.deps)).toEqual({ sent: 0 });
+    b.shift(9 * 60_000);
+    expect(await notifier.run(b.deps)).toEqual({ sent: 0 });
+    b.shift(11 * 60_000);
+    expect(await notifier.run(b.deps)).toEqual({ sent: 1 });
+    expect(mailer.sent[0]!.subject).toBe("[Tevee Screens] Xibo injoignable");
+    expect(await notifier.run(b.deps)).toEqual({ sent: 0 });
+  });
+
+  it("noms piégés : nom du client et de l'écran aplatis sur une ligne dans le sujet et le corps", async () => {
+    const { clients, screens } = await import("@/server/db/schema");
+    await b.handle.db.update(clients).set({ name: "Comptoir\r\nBcc: x@example.com\u0007" }).where(eq(clients.id, b.ids.A));
+    await b.handle.db.update(screens).set({ name: "Vitrine\nX-Test: 1" }).where(eq(screens.id, b.ids.screen1));
+    b.mock.state.displays.get(2)!.loggedIn = 1;
+    cut(1);
+    await syncScreens(b.deps);
+    const mailer = new FakeMailer();
+    await createAlertNotifier({ config: readAlertEmailConfig(ENV), mailer }).run(b.deps);
+    const mail = mailer.sent[0]!;
+    expect(mail.subject).toBe("[Tevee Screens] Écran hors ligne — Comptoir Bcc: x@example.com");
+    expect(mail.text).not.toMatch(/^(Bcc|X-Test):/m);
+    expect(mail.text).not.toMatch(/[\u0000-\u0009\u000b-\u001f]/);
+  });
+
   it("boucle du worker : un envoi lent ne retient ni la synchro ni les tâches", async () => {
     let release!: () => void;
     const slow: AlertMailer = {

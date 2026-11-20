@@ -80,6 +80,9 @@ describe("alertes : visibilité", () => {
     ]);
     expect(await f.data.alerts.list(f.ctx.admin, { limit: 1 })).toHaveLength(1);
     expect(await f.data.alerts.list(f.ctx.admin, { limit: -5 })).toHaveLength(1);
+    // Filtre piégé (NUL, caractère de contrôle) : aucune ligne, jamais d'erreur SQL.
+    expect(await f.data.alerts.list(f.ctx.admin, { type: "a\u0000b" })).toEqual([]);
+    expect(await f.data.alerts.listForTeam(f.ctx.admin, { type: "x\u0007" })).toEqual([]);
   });
 });
 
@@ -159,6 +162,9 @@ describe("journal d'audit : recherche paginée", () => {
     expect(onlyB.rows.map((r) => r.id)).toContain(f.ids.auditB);
     expect((await f.data.auditLog.actions(f.ctx.admin))).toEqual(expect.arrayContaining(["qa.page", "test"]));
     await expect(f.data.auditLog.search(f.ctx.admin, { clientId: "x\u0001" })).rejects.toBeInstanceOf(NotFoundError);
+    for (const action of ["qa.page\u0000", "\u0000", "a\nb", "x".repeat(201)]) {
+      expect(await f.data.auditLog.search(f.ctx.admin, { action })).toMatchObject({ rows: [], total: 0 });
+    }
   });
 
   it("numéro de page lu dans l'URL : entier ≥ 1", () => {

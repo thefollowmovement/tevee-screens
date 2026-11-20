@@ -32,6 +32,11 @@ export interface AuditSearch {
   pageSize?: number;
 }
 
+/** Texte de filtre utilisable tel quel : texte de 200 caractères au plus, sans caractère de contrôle. */
+export function isPlainFilter(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value);
+}
+
 /** Numéro de page lu dans l'URL : entier ≥ 1 (1 par défaut), plafonné. */
 export function clampPage(page: unknown): number {
   const n = Math.trunc(Number(page));
@@ -73,9 +78,15 @@ export function auditLogRepository(db: Database) {
       const pageSize = Math.min(Math.max(Math.trunc(Number(options.pageSize ?? 50)) || 50, 1), 200);
       const page = clampPage(options.page);
       if (options.clientId !== undefined) assertIdentifier(options.clientId, "client");
+      // Filtre texte venu de l'URL : un caractère de contrôle (NUL compris, refusé
+      // par PostgreSQL en erreur 22021) ou une longueur démesurée ne désigne
+      // aucune action : liste vide, sans requête.
+      if (options.action !== undefined && !isPlainFilter(options.action)) {
+        return { rows: [], total: 0, page, pageSize };
+      }
       const where = and(
         options.clientId !== undefined ? eq(auditLog.clientId, options.clientId) : undefined,
-        options.action !== undefined ? eq(auditLog.action, String(options.action).slice(0, 200)) : undefined,
+        options.action !== undefined ? eq(auditLog.action, options.action) : undefined,
       );
       const client = alias(clients, "audit_client");
       const actingAs = alias(clients, "audit_acting_as");

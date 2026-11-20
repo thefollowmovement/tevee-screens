@@ -17,6 +17,7 @@ import {
   type Scope,
 } from "../context";
 import { NotFoundError } from "../errors";
+import { isPlainFilter } from "./audit-log";
 
 export type Alert = typeof alerts.$inferSelect;
 /**
@@ -101,6 +102,8 @@ export function alertsRepository(db: Database) {
     /** Alertes visibles dans le périmètre, sans le détail technique (voir `ClientAlert`). */
     async list(ctx: AccessContext, options: AlertListOptions = {}): Promise<ClientAlert[]> {
       const scope = resolveScope(ctx);
+      // Type de filtre avec un caractère de contrôle (URL piégée) : aucune alerte, sans requête.
+      if (options.type !== undefined && !isPlainFilter(options.type)) return [];
       const query = db
         .select(clientColumns)
         .from(alerts)
@@ -112,6 +115,7 @@ export function alertsRepository(db: Database) {
     /** Équipe Tevee hors de l'espace d'un client : alertes complètes, avec le détail technique. */
     async listForTeam(ctx: AccessContext, options: AlertListOptions = {}): Promise<Alert[]> {
       requireGlobalAdmin(ctx);
+      if (options.type !== undefined && !isPlainFilter(options.type)) return [];
       const query = db
         .select()
         .from(alerts)
