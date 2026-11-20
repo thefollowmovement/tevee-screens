@@ -21,6 +21,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import ts from "typescript";
 
 export type Violation = {
@@ -201,6 +203,15 @@ function gitFiles(root: string): string[] {
   }
 }
 
+/** Champs interdits dans le package.json racine, avec la raison affichée. */
+const ROOT_PACKAGE_FORBIDDEN_FIELDS = [
+  ["imports", "ses conditions ne sont pas toutes contrôlables par le verrou"],
+  ["exports", "ses conditions ne sont pas toutes contrôlables par le verrou"],
+  ["browser", "il remplace des fichiers dans le code envoyé au navigateur, sans que TypeScript le sache"],
+  ["babel", "ses plugins peuvent réécrire les imports pendant la compilation"],
+  ["postcss", "configuration PostCSS hors liste blanche"],
+] as const;
+
 /**
  * Parcourt le dépôt (dossiers générés exceptés) et y ajoute tout ce que git
  * connaît. Contrôle au passage les entrées qui ne doivent pas exister.
@@ -269,8 +280,10 @@ export function listSourceFiles(root: string): Listing {
       problem(rel, rel, "package.json imbriqué dans un dossier de code : interdit (ses champs imports / exports / type changent la résolution des modules)");
     }
   }
-  // package.json racine : pas de champ `imports` ni `exports`. Leurs conditions
-  // (production, module, development…) ne sont pas toutes connues du verrou.
+  // package.json racine : pas de champ `imports` ni `exports` (leurs conditions
+  // — production, module, development… — ne sont pas toutes connues du
+  // verrou), ni `browser` (remplacement de fichiers côté navigateur), ni
+  // `babel` / `postcss` (configuration de compilation hors liste blanche).
   const rootPackage = path.join(root, "package.json");
   if (fs.existsSync(rootPackage)) {
     let pkg: unknown;
@@ -279,9 +292,9 @@ export function listSourceFiles(root: string): Listing {
     } catch {
       problem("package.json", "package.json", "package.json racine illisible");
     }
-    for (const field of ["imports", "exports"]) {
+    for (const [field, why] of ROOT_PACKAGE_FORBIDDEN_FIELDS) {
       if (pkg && typeof pkg === "object" && field in pkg) {
-        problem("package.json", `"${field}"`, `champ « ${field} » interdit dans le package.json racine (ses conditions ne sont pas toutes contrôlables par le verrou)`);
+        problem("package.json", `"${field}"`, `champ « ${field} » interdit dans le package.json racine (${why})`);
       }
     }
   }
@@ -332,6 +345,343 @@ export function checkNextConfig(root: string): Violation[] {
     };
     visit(sf);
   }
+  return violations;
+}
+
+// ---------------------------------------------------------------------------
+// Configuration de compilation : liste blanche exacte (T06e)
+// ---------------------------------------------------------------------------
+//
+// next.config, PostCSS, Babel, tsconfig et package.json changent la façon dont
+// Next compile et résout les modules (alias, chargeurs, conditions…) sans que
+// TypeScript le sache. Au lieu de chercher des clés dangereuses dans le texte,
+// on compare leur valeur réelle à une liste blanche exacte. Pour la changer :
+// faire relire le nouveau fichier par un humain (Mehdi), puis recopier ici la
+// nouvelle valeur. Voir docs/decisions.md (T06e).
+
+/** next.config autorisé, à l'identique (objet exporté, phases build et dev). */
+export const NEXT_CONFIG_WHITELIST = {
+  serverExternalPackages: ["@electric-sql/pglite"],
+  turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
+};
+/**
+ * Plugins PostCSS autorisés, sans options. Le dépôt n'a pas de configuration
+ * PostCSS (Tailwind passe par le chargeur Turbopack) ; `@tailwindcss/postcss`
+ * est l'autre façon officielle de brancher le même Tailwind 4.
+ */
+export const POSTCSS_PLUGINS_WHITELIST: readonly string[] = ["@tailwindcss/postcss"];
+/** `compilerOptions.paths` autorisé dans tsconfig.json ; `moduleSuffixes` et `rootDirs` absents. */
+export const TSCONFIG_PATHS_WHITELIST = { "@/*": ["./src/*"] };
+
+const HUMAN_REVIEW = "à relire par un humain, puis mettre à jour la liste blanche dans import-boundaries.ts";
+const NEXT_CONFIG_CHANGED = `next.config modifié : ${HUMAN_REVIEW}`;
+const POSTCSS_CHANGED = `configuration PostCSS hors liste blanche : ${HUMAN_REVIEW}`;
+const TSCONFIG_CHANGED = `tsconfig.json modifié (paths, moduleSuffixes ou rootDirs) : ${HUMAN_REVIEW}`;
+const BABEL_FORBIDDEN = "configuration Babel interdite (ses plugins peuvent réécrire les imports pendant la compilation)";
+const DATA_ONLY =
+  "un fichier de configuration doit rester une simple déclaration de données (import type, const, littéraux, export default) : pas d'import à l'exécution, d'appel, de clé calculée, d'étalement « ... », de variable d'environnement";
+
+const NEXT_CONFIG_FILE = /^next\.config\.(ts|mts|cts|js|mjs|cjs)$/;
+const POSTCSS_CONFIG_FILE = /^\.?postcss(rc|\.config)(\.[a-z]+)?$/i;
+const BABEL_CONFIG_FILE = /^(\.babelrc|babel\.config)(\.[a-z]+)?$/i;
+/** Phases avec lesquelles Next appelle une configuration exportée sous forme de fonction. */
+const NEXT_PHASES = [
+  { phase: "phase-production-build", nodeEnv: "production", label: "build" },
+  { phase: "phase-development-server", nodeEnv: "development", label: "dev" },
+] as const;
+
+/**
+ * Contrôle « données seulement » d'un fichier de configuration JS/TS : sans
+ * appel, import à l'exécution, accès à `process`… la valeur évaluée ne peut
+ * pas dépendre de qui l'évalue (le verrou ou `next build`).
+ */
+export function checkDataOnly(rel: string, source: string): Violation[] {
+  const sf = ts.createSourceFile(rel, source, ts.ScriptTarget.Latest, true, scriptKind(rel));
+  const consts = new Set<string>();
+  const violations: Violation[] = [];
+  const refuse = (node: ts.Node) => {
+    const text = node.getText(sf).replace(/\s+/g, " ");
+    violations.push({
+      file: rel,
+      line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+      target: text.length > 60 ? `${text.slice(0, 57)}...` : text,
+      rule: DATA_ONLY,
+    });
+  };
+  const unwrap = (e: ts.Expression): ts.Expression => {
+    let n = e;
+    while (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isSatisfiesExpression(n) || ts.isTypeAssertionExpression(n)) {
+      n = n.expression;
+    }
+    return n;
+  };
+  /** Premier nœud qui n'est pas une donnée littérale, ou null. */
+  const nonData = (e: ts.Expression): ts.Node | null => {
+    const n = unwrap(e);
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isNumericLiteral(n)) return null;
+    if ([ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NullKeyword].includes(n.kind)) return null;
+    if (ts.isPrefixUnaryExpression(n) && n.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(n.operand)) return null;
+    if (ts.isIdentifier(n)) return consts.has(n.text) ? null : n;
+    if (ts.isArrayLiteralExpression(n)) {
+      for (const el of n.elements) {
+        if (ts.isSpreadElement(el)) return el;
+        const bad = nonData(el);
+        if (bad) return bad;
+      }
+      return null;
+    }
+    if (ts.isObjectLiteralExpression(n)) {
+      for (const p of n.properties) {
+        if (ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) || ts.isNumericLiteral(p.name))) {
+          const bad = nonData(p.initializer);
+          if (bad) return bad;
+        } else if (!(ts.isShorthandPropertyAssignment(p) && !p.objectAssignmentInitializer && consts.has(p.name.text))) {
+          return p;
+        }
+      }
+      return null;
+    }
+    return n;
+  };
+  /** Valeur exportée : donnée, ou fonction (`(phase) => ({…})`) qui renvoie une donnée. */
+  const nonExportable = (e: ts.Expression): ts.Node | null => {
+    const n = unwrap(e);
+    if (!ts.isArrowFunction(n) && !ts.isFunctionExpression(n)) return nonData(n);
+    return nonFunction(n);
+  };
+  const nonFunction = (fn: ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration): ts.Node | null => {
+    if (fn.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword) || fn.asteriskToken) return fn;
+    for (const p of fn.parameters) {
+      if (!ts.isIdentifier(p.name) || p.initializer || p.dotDotDotToken || consts.has(p.name.text)) return p;
+    }
+    const body = fn.body;
+    if (!body) return fn;
+    if (!ts.isBlock(body)) return nonData(body);
+    const [only] = body.statements;
+    if (body.statements.length !== 1 || !only || !ts.isReturnStatement(only) || !only.expression) return body;
+    return nonData(only.expression);
+  };
+  const isModuleExports = (e: ts.Expression) =>
+    ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === "module" && e.name.text === "exports";
+
+  for (const st of sf.statements) {
+    let bad: ts.Node | null = null;
+    if (ts.isImportDeclaration(st)) {
+      bad = st.importClause?.isTypeOnly ? null : st;
+    } else if (ts.isTypeAliasDeclaration(st) || ts.isInterfaceDeclaration(st) || ts.isEmptyStatement(st)) {
+      bad = null;
+    } else if (ts.isVariableStatement(st)) {
+      if (!(st.declarationList.flags & ts.NodeFlags.Const) || st.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)) {
+        bad = st;
+      } else {
+        for (const d of st.declarationList.declarations) {
+          if (!ts.isIdentifier(d.name) || !d.initializer) bad ??= d;
+          else bad ??= nonData(d.initializer);
+          if (ts.isIdentifier(d.name)) consts.add(d.name.text);
+        }
+      }
+    } else if (ts.isExportAssignment(st)) {
+      bad = nonExportable(st.expression);
+    } else if (ts.isFunctionDeclaration(st)) {
+      const isDefault = st.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+      bad = isDefault ? nonFunction(st) : st;
+    } else if (ts.isExpressionStatement(st)) {
+      const e = st.expression;
+      if (ts.isStringLiteral(e)) bad = null; // directive "use strict"
+      else if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsToken && isModuleExports(e.left)) {
+        bad = nonExportable(e.right);
+      } else bad = st;
+    } else {
+      bad = st;
+    }
+    if (bad) refuse(bad);
+  }
+  return violations;
+}
+
+/**
+ * Script lancé dans un processus Node séparé (avec `tsx`) : charge le fichier
+ * de configuration comme Next, appelle la fonction exportée avec la phase,
+ * attend la promesse, puis décrit la valeur en JSON. Fonctions, accesseurs,
+ * Proxy, classes, symboles et prototypes modifiés apparaissent comme des
+ * marqueurs `{ "$": … }`, jamais égaux à la liste blanche. Le résultat est
+ * préfixé par un jeton tiré avant le chargement : la configuration ne peut pas
+ * imprimer un faux résultat.
+ */
+const CONFIG_EVALUATOR = `
+import { randomUUID } from "node:crypto";
+import { types } from "node:util";
+const nonce = randomUUID();
+const write = process.stdout.write.bind(process.stdout);
+const { ownKeys } = Reflect;
+const { getOwnPropertyDescriptor: gopd, getPrototypeOf, prototype: objectProto, fromEntries } = Object;
+const { isArray, prototype: arrayProto } = Array;
+const { isProxy } = types;
+const stringify = JSON.stringify;
+const protoKeys = (p) => ownKeys(p).map(String).sort().join(",");
+const before = [protoKeys(objectProto), protoKeys(arrayProto)].join("|");
+write(nonce + "\\n");
+const [url, phase] = process.argv.slice(1);
+const seen = new Set();
+function describe(x) {
+  if (x === null || typeof x === "string" || typeof x === "boolean") return x;
+  if (typeof x === "number") return Number.isFinite(x) ? x : { $: String(x) };
+  if (typeof x === "undefined") return { $: "undefined" };
+  if (typeof x === "function") return { $: "fonction" };
+  if (typeof x !== "object") return { $: typeof x };
+  if (isProxy(x)) return { $: "Proxy" };
+  if (seen.has(x)) return { $: "référence circulaire" };
+  seen.add(x);
+  try {
+    const proto = getPrototypeOf(x);
+    const keys = ownKeys(x);
+    const value = (k) => { const d = gopd(x, k); return d && "value" in d ? describe(d.value) : { $: "accesseur" }; };
+    if (isArray(x)) {
+      if (proto !== arrayProto) return { $: "tableau dérivé" };
+      const items = keys.filter((k) => k !== "length");
+      if (items.some((k) => typeof k !== "string" || String(Number(k)) !== k)) return { $: "tableau avec propriétés" };
+      if (items.length !== x.length) return { $: "tableau à trous" };
+      return items.map(value);
+    }
+    if (proto !== objectProto && proto !== null) return { $: "objet non simple" };
+    return fromEntries(keys.map((k) => typeof k === "symbol" ? ["$symbole", { $: "symbole" }] : [k, value(k)]));
+  } finally {
+    seen.delete(x);
+  }
+}
+let result;
+try {
+  const ns = await import(url);
+  let config = ns.default;
+  if (config && typeof config === "object" && !isProxy(config) && gopd(config, "__esModule")?.value === true) config = config.default;
+  if (phase && typeof config === "function") config = config(phase, { defaultConfig: {} });
+  config = await config;
+  result = describe(config);
+  if ([protoKeys(objectProto), protoKeys(arrayProto)].join("|") !== before) result = { $: "prototype Object/Array modifié" };
+} catch (error) {
+  result = { $: "erreur", message: String(error && error.message || error).slice(0, 200) };
+}
+write(nonce + " " + stringify(result) + "\\n");
+`;
+
+/** Chargeur TypeScript `tsx` (dépendance de développement du dépôt qui contient ce fichier). */
+const TSX_LOADER = path.resolve(import.meta.dirname, "../../node_modules/tsx/dist/loader.mjs");
+
+type Evaluation = { ok: true; value: unknown } | { ok: false; error: string };
+
+/** Évalue un fichier de configuration dans un processus séparé (phase Next, ou null pour PostCSS). */
+export function evaluateConfigFile(root: string, rel: string, phase: string | null, nodeEnv: "production" | "development" = "production"): Evaluation {
+  if (!fs.existsSync(TSX_LOADER)) return { ok: false, error: `chargeur tsx introuvable (${TSX_LOADER})` };
+  const env: NodeJS.ProcessEnv = { NODE_ENV: nodeEnv };
+  for (const key of ["PATH", "HOME", "TMPDIR"]) if (process.env[key] !== undefined) env[key] = process.env[key];
+  let stdout: string;
+  try {
+    stdout = execFileSync(
+      process.execPath,
+      ["--import", pathToFileURL(TSX_LOADER).href, "--input-type=module", "-e", CONFIG_EVALUATOR, pathToFileURL(path.join(root, rel)).href, phase ?? ""],
+      { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
+    );
+  } catch (error) {
+    const stderr = String((error as { stderr?: unknown }).stderr ?? "").trim().split("\n").slice(-3).join(" ");
+    return { ok: false, error: stderr || String(error) };
+  }
+  const [nonce, ...lines] = stdout.split("\n");
+  const line = lines.find((l) => nonce && l.startsWith(`${nonce} `));
+  if (!nonce || !line) return { ok: false, error: "aucun résultat (le processus s'est arrêté pendant le chargement)" };
+  const value: unknown = JSON.parse(line.slice(nonce.length + 1));
+  if (isRecord(value) && value.$ === "erreur") return { ok: false, error: String(value.message) };
+  return { ok: true, value };
+}
+
+function isRecord(x: unknown): x is Record<string, unknown> {
+  return typeof x === "object" && x !== null && !Array.isArray(x);
+}
+
+/** Chemins où `actual` diffère de `expected` (ex. `turbopack.rules["*.yaml"]`). */
+export function configDifferences(actual: unknown, expected: unknown, at = ""): string[] {
+  if (isDeepStrictEqual(actual, expected)) return [];
+  const isMarker = isRecord(actual) && "$" in actual;
+  if (!isRecord(actual) || !isRecord(expected) || isMarker) {
+    const what = isMarker ? ` (${String((actual as Record<string, unknown>).$)})` : "";
+    return [`${at || "(configuration entière)"}${what}`];
+  }
+  const keys = [...new Set([...Object.keys(actual), ...Object.keys(expected)])].sort();
+  return keys.flatMap((k) => {
+    const sub = /^[A-Za-z_$][\w$]*$/.test(k) ? (at ? `${at}.${k}` : k) : `${at}[${JSON.stringify(k)}]`;
+    return configDifferences(Object.hasOwn(actual, k) ? actual[k] : { $: "absente" }, Object.hasOwn(expected, k) ? expected[k] : { $: "en trop" }, sub);
+  });
+}
+
+/** Problèmes d'une configuration PostCSS évaluée ou lue en JSON (vide = conforme). */
+function postcssDifferences(config: unknown): string[] {
+  if (!isRecord(config) || "$" in config) return configDifferences(config, { plugins: {} });
+  const problems = Object.keys(config).filter((k) => k !== "plugins").map((k) => `${k} (en trop)`);
+  const plugins = config.plugins;
+  if (Array.isArray(plugins)) {
+    plugins.forEach((p, i) => {
+      if (typeof p !== "string" || !POSTCSS_PLUGINS_WHITELIST.includes(p)) problems.push(`plugins[${i}]`);
+    });
+  } else if (isRecord(plugins) && !("$" in plugins)) {
+    for (const [name, options] of Object.entries(plugins)) {
+      const withoutOptions = options === true || isDeepStrictEqual(options, {});
+      if (!POSTCSS_PLUGINS_WHITELIST.includes(name) || !withoutOptions) problems.push(`plugins[${JSON.stringify(name)}]`);
+    }
+  } else if (plugins !== undefined) {
+    problems.push("plugins");
+  }
+  return problems;
+}
+
+/**
+ * Contrôle des fichiers de configuration qui influencent la compilation :
+ * next.config (valeur exacte), PostCSS (plugins de la liste blanche), Babel
+ * (interdit), tsconfig.json (`paths`, `moduleSuffixes`, `rootDirs`).
+ */
+export function checkBuildConfig(root: string, all: ReadonlySet<string>, compilerOptions: ts.CompilerOptions): Violation[] {
+  const violations: Violation[] = [];
+  const add = (file: string, target: string, rule: string) => violations.push({ file, line: 0, target, rule });
+  const isScript = (rel: string) => CODE_FILE.test(rel);
+
+  for (const name of fs.readdirSync(root).sort()) {
+    if (!NEXT_CONFIG_FILE.test(name)) continue;
+    violations.push(...checkDataOnly(name, fs.readFileSync(path.join(root, name), "utf8")));
+    const byTarget = new Map<string, string[]>();
+    for (const { phase, nodeEnv, label } of NEXT_PHASES) {
+      const evaluation = evaluateConfigFile(root, name, phase, nodeEnv);
+      const diffs = evaluation.ok ? configDifferences(evaluation.value, NEXT_CONFIG_WHITELIST) : [`évaluation impossible : ${evaluation.error}`];
+      const target = diffs.join(", ");
+      byTarget.set(target, [...(byTarget.get(target) ?? []), label]);
+    }
+    for (const [target, labels] of byTarget) {
+      if (target) add(name, target, `${NEXT_CONFIG_CHANGED} (phase ${labels.join(" et ")})`);
+    }
+  }
+
+  for (const rel of [...all].sort()) {
+    const base = path.posix.basename(rel);
+    if (BABEL_CONFIG_FILE.test(base)) add(rel, base, BABEL_FORBIDDEN);
+    if (!POSTCSS_CONFIG_FILE.test(base)) continue;
+    let diffs: string[];
+    if (isScript(rel)) {
+      violations.push(...checkDataOnly(rel, fs.readFileSync(path.join(root, rel), "utf8")));
+      const evaluation = evaluateConfigFile(root, rel, null);
+      diffs = evaluation.ok ? postcssDifferences(evaluation.value) : [`évaluation impossible : ${evaluation.error}`];
+    } else {
+      try {
+        diffs = postcssDifferences(JSON.parse(fs.readFileSync(path.join(root, rel), "utf8")));
+      } catch {
+        diffs = ["format non contrôlé (seuls JSON, JS et TS sont lus)"];
+      }
+    }
+    if (diffs.length > 0) add(rel, diffs.join(", "), POSTCSS_CHANGED);
+  }
+
+  const tsDiffs = [
+    ...configDifferences(compilerOptions.paths ?? { $: "absente" }, TSCONFIG_PATHS_WHITELIST, "paths"),
+    ...(compilerOptions.moduleSuffixes !== undefined ? ["moduleSuffixes"] : []),
+    ...(compilerOptions.rootDirs !== undefined ? ["rootDirs"] : []),
+  ];
+  if (tsDiffs.length > 0) add("tsconfig.json", tsDiffs.join(", "), TSCONFIG_CHANGED);
   return violations;
 }
 
@@ -756,7 +1106,7 @@ export function checkImportBoundaries(rootDir: string, options: BoundaryOptions)
   const compilerOptions = loadCompilerOptions(root);
   const resolve = makeResolver(root, compilerOptions, new Set(options.builtinModules ?? []));
   const listing = listSourceFiles(root);
-  const violations: Violation[] = [...listing.problems];
+  const violations: Violation[] = [...listing.problems, ...checkBuildConfig(root, listing.all, compilerOptions)];
 
   // node_modules racine (lien symbolique compris) : paquets installés.
   const rootNodeModules = [path.join(root, "node_modules"), realpath(path.join(root, "node_modules"))].filter(
