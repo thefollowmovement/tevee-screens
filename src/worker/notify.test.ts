@@ -220,7 +220,7 @@ describe("envoi de l'e-mail d'alerte", () => {
     expect(logs).not.toContain(ENV.ALERT_SMTP_URL);
   });
 
-  it("délai global : un SMTP qui ne finit jamais est abandonné, l'alerte reste « à envoyer » et repart plus tard", async () => {
+  it("délai global dépassé : la réservation est gardée, personne ne renvoie avant l'issue de l'envoi", async () => {
     const stuck: AlertMailer = { send: () => new Promise<void>(() => {}) };
     const notifier = createAlertNotifier({ config: readAlertEmailConfig(ENV), mailer: stuck, sendTimeoutMs: 50 });
     cut(1);
@@ -230,9 +230,105 @@ describe("envoi de l'e-mail d'alerte", () => {
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(allLogs()).toMatch(/délai d'envoi dépassé/);
     const rows = await b.handle.db.select().from(alerts).where(eq(alerts.type, "screen_offline"));
+    expect(rows.every((a) => a.notifiedAt === null && a.notifyClaimedAt !== null)).toBe(true);
+    // Un autre worker, tout de suite : rien (réservation en cours).
+    const other = new FakeMailer();
+    expect(await createAlertNotifier({ config: readAlertEmailConfig(ENV), mailer: other }).run(b.deps)).toEqual({ sent: 0 });
+    expect(other.calls).toBe(0);
+  });
+
+  it("l'e-mail aboutit après le délai, puis passage suivant : un seul e-mail reçu, notified_at rempli", async () => {
+    const delivered: AlertMail[] = [];
+    const slow: AlertMailer = {
+      send: async (mail) => {
+        await new Promise((r) => setTimeout(r, 200));
+        delivered.push(mail);
+      },
+    };
+    const notifier = createAlertNotifier({ config: readAlertEmailConfig(ENV), mailer: slow, sendTimeoutMs: 50 });
+    cut(1);
+    await syncScreens(b.deps);
+    expect(await notifier.run(b.deps)).toEqual({ sent: 0 });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(delivered).toHaveLength(1);
+    const rows = await b.handle.db.select().from(alerts).where(eq(alerts.type, "screen_offline"));
+    expect(rows.every((a) => a.notifiedAt instanceof Date)).toBe(true);
+    b.shift(10 * 60_000); // délai avant nouvel essai et délai de reprise passés
+    expect(await notifier.run(b.deps)).toEqual({ sent: 0 });
+    const other = new FakeMailer();
+    expect(await createAlertNotifier({ config: readAlertEmailConfig(ENV), mailer: other }).run(b.deps)).toEqual({ sent: 0 });
+    expect(delivered).toHaveLength(1);
+    expect(other.calls).toBe(0);
+    expect(allLogs()).toMatch(/finalement envoyé/);
+  });
+
+  it("limite dure dépassée : envoi abandonné (connexion fermée), réservation levée, un seul e-mail au passage suivant", async () => {
+    let aborted = false;
+    const delivered: AlertMail[] = [];
+    // SMTP qui ne finit jamais, mais respecte l'abandon (comme nodemailer avec `signal`).
+    const hanging: AlertMailer = {
+      send: (mail, signal) =>
+        new Promise<void>((_, reject) => {
+          signal?.addEventListener("abort", () => {
+            aborted = true;
+            reject(new Error("connexion fermée"));
+          });
+          // Ne livrerait qu'après la reprise : ne doit jamais arriver.
+          setTimeout(() => {
+            if (!aborted) delivered.push(mail);
+          }, 2_000).unref();
+        }),
+    };
+    const notifier = createAlertNotifier({
+      config: readAlertEmailConfig(ENV),
+      mailer: hanging,
+      sendTimeoutMs: 50,
+      hardLimitMs: 150,
+      claimStaleMs: 1_000,
+    });
+    cut(1);
+    await syncScreens(b.deps);
+    expect(await notifier.run(b.deps)).toEqual({ sent: 0 });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(aborted).toBe(true);
+    const rows = await b.handle.db.select().from(alerts).where(eq(alerts.type, "screen_offline"));
     expect(rows.every((a) => a.notifiedAt === null && a.notifyClaimedAt === null)).toBe(true);
-    const mailer = new FakeMailer();
-    expect(await createAlertNotifier({ config: readAlertEmailConfig(ENV), mailer }).run(b.deps)).toEqual({ sent: 2 });
+    const next = new FakeMailer();
+    expect(await createAlertNotifier({ config: readAlertEmailConfig(ENV), mailer: next }).run(b.deps)).toEqual({ sent: 2 });
+    await new Promise((r) => setTimeout(r, 2_200));
+    expect(delivered).toHaveLength(0);
+    expect(next.sent).toHaveLength(1);
+  });
+
+  it("transport SMTP réel (nodemailer) : l'abandon ferme la connexion d'un serveur qui ne répond plus", async () => {
+    const net = await import("node:net");
+    const { createSmtpMailer } = await import("./mailer");
+    let closed = false;
+    const server = net.createServer((socket) => {
+      socket.write("220 smtp.example.com ESMTP\r\n"); // puis plus rien : serveur muet
+      socket.on("data", () => undefined);
+      socket.on("close", () => {
+        closed = true;
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      const config = readAlertEmailConfig({ ...ENV, ALERT_SMTP_URL: `smtp://127.0.0.1:${port}` });
+      if (!config.enabled) throw new Error("configuration attendue");
+      const mailer = createSmtpMailer(config);
+      const abort = new AbortController();
+      setTimeout(() => abort.abort(), 200);
+      const started = Date.now();
+      await expect(
+        mailer.send({ from: config.from, to: config.to, subject: "s", text: "t" }, abort.signal),
+      ).rejects.toThrow();
+      expect(Date.now() - started).toBeLessThan(5_000);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(closed).toBe(true);
+    } finally {
+      server.close();
+    }
   });
 
   it("« Xibo injoignable » : e-mail seulement si la panne dure depuis plus de 10 min", async () => {

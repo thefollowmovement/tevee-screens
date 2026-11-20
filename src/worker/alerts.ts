@@ -14,7 +14,7 @@
 // Pas de doublon, même avec deux workers : index uniques partiels en base
 // (`alerts_target_open_idx`, `alerts_episode_idx`) et `ON CONFLICT DO NOTHING`.
 // Une erreur ici n'interrompt jamais la synchro ni l'exécution des tâches.
-import { and, eq, inArray, lt, max, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, max, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Job } from "@/server/auth";
 import { alerts, jobs, screens, SYSTEM_JOB_TYPES } from "@/server/db/schema";
 import {
@@ -71,7 +71,8 @@ export async function refreshScreenAlerts(
   const [recovery] = await deps.db
     .select({ at: max(alerts.resolvedAt) })
     .from(alerts)
-    .where(eq(alerts.type, XIBO_UNREACHABLE_ALERT));
+    // Seules les résolutions automatiques (retour réel de Xibo) comptent, pas « Marquer comme traitée ».
+    .where(and(eq(alerts.type, XIBO_UNREACHABLE_ALERT), isNull(alerts.handledByUserId)));
   const recoveredAt = recovery?.at ? new Date(recovery.at) : null;
   const openingPaused = recoveredAt !== null && now.getTime() - recoveredAt.getTime() < thresholdMs;
   const rows = await deps.db

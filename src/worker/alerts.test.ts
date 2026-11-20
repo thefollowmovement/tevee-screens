@@ -136,6 +136,17 @@ describe("alerte « écran hors ligne »", () => {
     expect(await open(SCREEN_OFFLINE_ALERT, b.ids.screen1)).toHaveLength(1);
   });
 
+  it("délai de grâce après une panne de Xibo : seulement après une résolution automatique, pas après « Marquer comme traitée »", async () => {
+    const [unreachable] = await b.handle.db
+      .insert(alerts)
+      .values({ clientId: null, type: "xibo_unreachable", adminOnly: true, message: "Xibo injoignable" })
+      .returning();
+    await data.alerts.markHandled(b.ctx.admin, unreachable!.id);
+    cut(1, 60);
+    await syncScreens(b.deps);
+    expect(await open(SCREEN_OFFLINE_ALERT, b.ids.screen1)).toHaveLength(1);
+  });
+
   it("marquée comme traitée par l'équipe Tevee : pas de nouvelle alerte pour la même coupure", async () => {
     cut(1, 60);
     await syncScreens(b.deps);

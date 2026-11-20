@@ -25,7 +25,11 @@ export interface AlertMail {
 
 /** Moyen d'envoi (SMTP en production, faux transport dans les tests). */
 export interface AlertMailer {
-  send(mail: AlertMail): Promise<void>;
+  /**
+   * Envoie l'e-mail. `signal` : abandon de l'envoi (limite dure dépassée) ; le
+   * transport SMTP ferme alors sa connexion pour que l'envoi n'aboutisse jamais.
+   */
+  send(mail: AlertMail, signal?: AbortSignal): Promise<void>;
 }
 
 export interface AlertNotifier {
@@ -41,6 +45,12 @@ export const NOTIFY_MAX_AGE_MS = 24 * 3_600_000;
 export const SEND_TIMEOUT_MS = 60_000;
 /** Réservation sans envoi abouti au-delà de ce délai : reprise (worker arrêté pendant l'envoi). */
 export const CLAIM_STALE_MS = 5 * 60_000;
+/**
+ * Un envoi encore en cours au-delà de ce délai est abandonné et sa connexion
+ * fermée : strictement avant la reprise (`CLAIM_STALE_MS`), pour qu'un envoi
+ * abandonné ne puisse jamais aboutir après qu'un autre passage a repris l'alerte.
+ */
+export const SEND_HARD_LIMIT_MS = 4 * 60_000;
 /** « Xibo injoignable » n'est envoyé que si la panne dure depuis plus que ceci. */
 export const XIBO_UNREACHABLE_EMAIL_AFTER_MS = 10 * 60_000;
 const BACKOFF_START_MS = 60_000;
@@ -68,11 +78,15 @@ export function createAlertNotifier(options: {
   sendTimeoutMs?: number;
   /** Réservation reprise par un autre passage au-delà de ce délai sans envoi (5 min par défaut). */
   claimStaleMs?: number;
+  /** Envoi abandonné (connexion fermée) au-delà de ce délai (4 min par défaut, toujours < `claimStaleMs`). */
+  hardLimitMs?: number;
 }): AlertNotifier {
   const { config, mailer } = options;
   if (!config.enabled || !mailer) return disabledNotifier;
   const sendTimeoutMs = options.sendTimeoutMs ?? SEND_TIMEOUT_MS;
   const claimStaleMs = options.claimStaleMs ?? CLAIM_STALE_MS;
+  // Limite dure toujours avant la reprise par un autre passage.
+  const hardLimitMs = Math.min(options.hardLimitMs ?? SEND_HARD_LIMIT_MS, Math.max(1, claimStaleMs - 1));
   let backoffMs = 0;
   let notBefore = 0;
 
@@ -146,48 +160,96 @@ export function createAlertNotifier(options: {
         return { sent: 0 };
       }
       const ids = claimed.map((a) => a.id);
+      const claimedAt = now;
+
+      // L'envoi d'origine est suivi jusqu'au bout, même au-delà du délai global :
+      // - abouti (même tard) : `notified_at` est écrit ;
+      // - en échec (même tard) : NOTRE réservation est levée (nouvel essai) ;
+      // - au-delà de la limite dure (< délai de reprise) : abandonné, la
+      //   connexion SMTP est fermée, il ne peut plus aboutir après une reprise.
+      const abort = new AbortController();
+      const hardTimer = setTimeout(() => abort.abort(), hardLimitMs);
+      hardTimer.unref?.();
+      const tracked = Promise.resolve()
+        .then(() => mailer.send(buildMail(config, claimed, options.appUrl), abort.signal))
+        .then(
+          async () => {
+            clearTimeout(hardTimer);
+            await markSent(deps, ids);
+          },
+          async (error: unknown) => {
+            clearTimeout(hardTimer);
+            await releaseClaim(deps, ids, claimedAt);
+            throw error;
+          },
+        );
 
       try {
-        await withTimeout(mailer.send(buildMail(config, claimed, options.appUrl)), sendTimeoutMs);
+        await withTimeout(tracked, sendTimeoutMs);
       } catch (error) {
         backoffMs = backoffMs === 0 ? BACKOFF_START_MS : Math.min(backoffMs * 2, BACKOFF_MAX_MS);
         notBefore = now.getTime() + backoffMs;
-        logger.error(
-          `E-mail d'alerte non envoyé (${safeMessage(error, config)}) ; nouvel essai dans ${Math.round(backoffMs / 60_000)} min.`,
-        );
-        try {
-          await db
-            .update(alerts)
-            .set({ notifyClaimedAt: null })
-            .where(and(inArray(alerts.id, ids), eq(alerts.notifyClaimedAt, now), isNull(alerts.notifiedAt)));
-        } catch (dbError) {
-          logger.error(`E-mail d'alerte : remise « à envoyer » impossible (${safeMessage(dbError, config)}).`);
+        if (error instanceof SendTimeoutError) {
+          // Délai global dépassé : la réservation est GARDÉE (l'e-mail part peut-être
+          // encore) ; l'issue de l'envoi d'origine décidera, sinon la reprise après
+          // `claimStaleMs`.
+          logger.error(
+            `E-mail d'alerte : ${error.message}, envoi laissé en cours (abandonné après ${Math.round(hardLimitMs / 60_000)} min) ; nouvel essai dans ${Math.round(backoffMs / 60_000)} min s'il échoue.`,
+          );
+          tracked.then(
+            () => logger.info(`E-mail d'alerte finalement envoyé (${claimed.length} alerte(s)).`),
+            (late: unknown) => logger.error(`E-mail d'alerte finalement non envoyé (${safeMessage(late, config)}).`),
+          );
+        } else {
+          logger.error(
+            `E-mail d'alerte non envoyé (${safeMessage(error, config)}) ; nouvel essai dans ${Math.round(backoffMs / 60_000)} min.`,
+          );
         }
         return { sent: 0 };
       }
 
       backoffMs = 0;
       notBefore = 0;
-      try {
-        await db
-          .update(alerts)
-          .set({ notifiedAt: deps.now() })
-          .where(and(inArray(alerts.id, ids), isNull(alerts.notifiedAt)));
-      } catch (dbError) {
-        // L'e-mail est parti : au pire il repartira une fois après le délai de reprise.
-        logger.error(`E-mail d'alerte envoyé mais non noté en base (${safeMessage(dbError, config)}).`);
-      }
       logger.info(`E-mail d'alerte envoyé (${claimed.length} alerte(s)).`);
       return { sent: claimed.length };
     },
   };
+
+  /** E-mail parti : noté envoyé (jamais écrasé). Ne lève pas d'erreur. */
+  async function markSent(deps: Pick<WorkerDeps, "db" | "logger" | "now">, ids: string[]): Promise<void> {
+    try {
+      await deps.db
+        .update(alerts)
+        .set({ notifiedAt: deps.now() })
+        .where(and(inArray(alerts.id, ids), isNull(alerts.notifiedAt)));
+    } catch (dbError) {
+      // L'e-mail est parti : au pire il repartira une fois après le délai de reprise.
+      deps.logger.error(`E-mail d'alerte envoyé mais non noté en base (${safeMessage(dbError, config)}).`);
+    }
+  }
+
+  /** Envoi en échec : lève seulement NOTRE réservation (pas celle d'un autre worker qui aurait repris). */
+  async function releaseClaim(deps: Pick<WorkerDeps, "db" | "logger">, ids: string[], claimedAt: Date): Promise<void> {
+    try {
+      await deps.db
+        .update(alerts)
+        .set({ notifyClaimedAt: null })
+        .where(and(inArray(alerts.id, ids), eq(alerts.notifyClaimedAt, claimedAt), isNull(alerts.notifiedAt)));
+    } catch (dbError) {
+      deps.logger.error(`E-mail d'alerte : remise « à envoyer » impossible (${safeMessage(dbError, config)}).`);
+    }
+  }
+}
+
+class SendTimeoutError extends Error {
+  override name = "SendTimeoutError";
 }
 
 /** Rejette si `promise` n'a pas abouti dans le délai (un SMTP très lent ne retient rien). */
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`délai d'envoi dépassé (${Math.round(ms / 1000)} s)`)), ms);
+    timer = setTimeout(() => reject(new SendTimeoutError(`délai d'envoi dépassé (${Math.round(ms / 1000)} s)`)), ms);
     timer.unref?.();
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
