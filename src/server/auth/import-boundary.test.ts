@@ -32,6 +32,12 @@ describe("frontière d'import de la base", () => {
     'export const x = () => import("@electric-sql/pglite");\n',
     'export const x = () => import("drizzle-orm/postgres-js/migrator");\n',
     'export const x = () => require("drizzle-orm/pglite");\n',
+    // tour 2 : chemins non normalisés, chemin calculé, gabarit sans expression
+    'export * from "@/server/db//unsafe-system";\n',
+    'export * from "@/server/db/./client";\n',
+    'export * from "@/server/db/schema/../client";\n',
+    'export const x = () => import("@/server/db/" + "client");\n',
+    "export const x = () => require(`@/server/db/unsafe-system`);\n",
   ])("refusé dans une page et un module utilitaire (T06c) : %s", async (code) => {
     for (const file of ["src/app/page-test.tsx", "src/lib/x.ts", "src/server/screens/x.ts"]) {
       const [result] = await eslint.lintText(code, { filePath: file });
@@ -44,7 +50,7 @@ describe("frontière d'import de la base", () => {
 
   it("import dynamique autorisé : la garde, le module base, le worker et les tests (T06c)", async () => {
     const code = 'export const x = () => import("@/server/db/unsafe-system");\n';
-    for (const file of ["src/server/auth/x.ts", "src/server/db/x.ts", "src/worker/x.ts", "src/app/x.test.ts"]) {
+    for (const file of ["src/server/auth/x.ts", "src/server/db/x.ts", "src/worker/x.ts", "src/app/x.test.ts", "scripts/x.ts"]) {
       const [result] = await eslint.lintText(code, { filePath: file });
       expect((result?.messages ?? []).filter((m) => m.ruleId === "no-restricted-syntax"), file).toEqual([]);
     }

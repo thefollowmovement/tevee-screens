@@ -2,21 +2,32 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-// Frontières d'import (isolation des clients). Trois familles de modules
-// sensibles, chacune avec sa liste de dossiers autorisés ; tout le reste de
-// src/ ne peut pas les importer, ni statiquement (`import`, `export … from`),
-// ni dynamiquement (`import()`, `require()`).
+// Frontières d'import (isolation des clients). Quatre familles de modules
+// sensibles, chacune avec sa liste de dossiers autorisés ; tout le reste du
+// code ne peut pas les importer, ni statiquement (`import`, `export … from`,
+// `import x = require()`), ni dynamiquement (`import()`, `require()`).
 //
-// | Module                                   | Autorisé dans                                   |
-// |------------------------------------------|-------------------------------------------------|
-// | base brute (unsafe-system, client, pilotes) | server/db, server/auth, worker, tests        |
-// | server/auth/internal* (attribution sans Xibo) | server/auth, server/screens, worker, tests |
-// | server/auth/repositories* (ex. assignInTx)  | server/auth, tests                           |
+// | Module                                        | Autorisé dans                                     |
+// |-----------------------------------------------|---------------------------------------------------|
+// | base brute (unsafe-system, client, pilotes)   | src/server/db, src/server/auth, src/worker, scripts/, mock-xibo/, racine, tests |
+// | auth/internal* (attribution sans tâche Xibo)  | src/server/auth, src/server/screens, src/worker (sauf fichiers index), tests |
+// | auth/repositories* (ex. assignInTx)           | src/server/auth, tests                            |
+// | fichiers de test (test-utils, test-fixtures, *.test) | tests seulement                            |
 //
-// « tests » = *.test.ts(x), test-utils, test-fixtures (fichiers ou dossiers).
-// Chaque famille a des motifs pour `no-restricted-imports` (syntaxe gitignore)
-// et une expression régulière équivalente pour les imports dynamiques
-// (`no-restricted-syntax`).
+// « tests » = *.test.ts(x), test-utils.ts(x), test-fixtures.ts(x), dossiers
+// test-utils/ et test-fixtures/. Ils n'ont aucune frontière, mais le code
+// applicatif ne peut pas les importer (sinon ils serviraient de relais).
+//
+// Règles générales, partout hors tests :
+// - chemin d'import non normalisé (« // », « /./ », « dossier/../ ») refusé :
+//   TypeScript et les bundlers le résolvent quand même vers le vrai module ;
+// - `import()` / `require()` dont l'argument n'est pas une chaîne fixe
+//   (variable, concaténation, gabarit avec `${…}`) refusé : le lint ne
+//   pourrait pas savoir quel module est chargé.
+//
+// Chaque famille a des motifs pour `no-restricted-imports` (syntaxe gitignore,
+// insensible à la casse) et une expression régulière équivalente pour
+// `no-restricted-syntax` (imports dynamiques, `require`, `import x = require`).
 
 // Base brute : le client Drizzle brut (et les pilotes de base) ne s'importent
 // que dans la garde d'accès, le module base lui-même, le worker, les scripts
@@ -69,52 +80,85 @@ const AUTH_REPOSITORIES = {
     "Dépôt interne de la garde : réservé à src/server/auth et aux tests. Passez par getDataAccess() (@/server/auth).",
 };
 
-// Fichiers de test (et leurs utilitaires) : aucune frontière d'import.
+// Fichiers de test (et leurs utilitaires) : aucune frontière d'import...
 const TEST_FILES = [
-  "src/**/*.test.{ts,tsx}",
-  "src/**/test-utils.{ts,tsx}",
-  "src/**/test-utils/**",
-  "src/**/test-fixtures.{ts,tsx}",
-  "src/**/test-fixtures/**",
+  "**/*.test.{ts,tsx}",
+  "**/test-utils.{ts,tsx}",
+  "**/test-utils/**",
+  "**/test-fixtures.{ts,tsx}",
+  "**/test-fixtures/**",
 ];
+// ... donc le code applicatif ne doit jamais les importer (relais).
+const TEST_IMPORTS = {
+  patterns: ["**/test-utils*", "**/test-fixtures*", "**/*.test", "**/*.test.*"],
+  regex: String.raw`(^|\/)(test-utils|test-fixtures)|\.test($|\.)`,
+  message: "Fichier de test importé par le code de l'application : interdit (il échappe aux frontières d'import).",
+};
 
-/** Sélecteurs `no-restricted-syntax` pour `import()` et `require()`. */
-function dynamicImportSelectors({ regex, message }) {
-  return [
-    // import("…") et import('…')
-    { selector: `ImportExpression[source.value=/${regex}/]`, message },
-    // import(`…`) : on regarde chaque morceau fixe du gabarit
-    { selector: `ImportExpression > TemplateLiteral > TemplateElement[value.raw=/${regex}/]`, message },
-    // require("…")
-    {
-      selector: `CallExpression[callee.name='require'] > Literal.arguments[value=/${regex}/]`,
-      message,
-    },
-  ];
-}
+const ALL_EXT = "{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
+
+// Chemin non normalisé : « // », « /./ » (ou « /. » final), « dossier/.. ».
+// Les « ./ » et « ../ » en tête d'un chemin relatif restent permis.
+const UNNORMALIZED_PATH = String.raw`\/\/|\/\.(\/|$)|(^|\/)[^.\/][^\/]*\/\.\.(\/|$)`;
+const UNNORMALIZED_MESSAGE =
+  "Chemin d'import non normalisé (« // », « /./ » ou « dossier/../ ») : écrivez le chemin direct du module.";
+const NON_LITERAL_MESSAGE =
+  "import() / require() avec un chemin calculé : interdit hors des tests (écrivez le chemin en toutes lettres).";
+
+// Argument fixe = chaîne, ou gabarit sans `${…}`.
+const FIXED = (arg) => `:matches([${arg}.type='Literal'], [${arg}.type='TemplateLiteral'][${arg}.expressions.length=0])`;
 
 /**
- * Bloc de configuration pour une zone de src/ : interdit les familles de
- * modules données (imports statiques et dynamiques), plus d'éventuels
- * sélecteurs supplémentaires. ESLint applique le DERNIER bloc qui correspond à
- * un fichier pour une même règle : chaque zone doit donc lister TOUTES ses
- * interdictions.
+ * Sélecteurs qui visent la chaîne d'un import, quelle que soit sa forme :
+ * `import … from`, `export … from`, `import x = require()`, `import()`,
+ * `require()` (chaîne ou gabarit sans `${…}`).
  */
-function importZone({ files, ignores = [], restricted, extraSyntax = [] }) {
+function sourceSelectors(regex, message) {
+  const re = `/${regex}/i`;
+  return [
+    `ImportDeclaration[source.value=${re}]`,
+    `ExportNamedDeclaration[source.value=${re}]`,
+    `ExportAllDeclaration[source.value=${re}]`,
+    `TSImportEqualsDeclaration > TSExternalModuleReference > Literal[value=${re}]`,
+    `ImportExpression[source.value=${re}]`,
+    `ImportExpression > TemplateLiteral > TemplateElement[value.raw=${re}]`,
+    `CallExpression[callee.name='require'] > Literal.arguments[value=${re}]`,
+    `CallExpression[callee.name='require'] > TemplateLiteral.arguments > TemplateElement[value.raw=${re}]`,
+  ].map((selector) => ({ selector, message }));
+}
+
+/** Règles générales, appliquées à toutes les zones hors tests. */
+const GENERAL_SYNTAX = [
+  ...sourceSelectors(UNNORMALIZED_PATH, UNNORMALIZED_MESSAGE),
+  { selector: `ImportExpression:not(${FIXED("source")})`, message: NON_LITERAL_MESSAGE },
+  { selector: `CallExpression[callee.name='require']:not(${FIXED("arguments.0")})`, message: NON_LITERAL_MESSAGE },
+];
+
+/**
+ * Bloc de configuration pour une zone : interdit les familles de modules
+ * données (imports statiques et dynamiques), applique les règles générales,
+ * plus d'éventuels sélecteurs supplémentaires. ESLint applique le DERNIER
+ * bloc qui correspond à un fichier pour une même règle : chaque zone doit donc
+ * lister TOUTES ses interdictions. Les fichiers de test sont toujours exclus.
+ */
+function importZone({ files, restricted, extraSyntax = [] }) {
   return {
     files,
-    ignores: [...ignores, ...TEST_FILES],
+    ignores: TEST_FILES,
     rules: {
       "no-restricted-imports": [
         "error",
         { patterns: restricted.map(({ patterns, message }) => ({ group: patterns, message })) },
       ],
-      "no-restricted-syntax": ["error", ...restricted.flatMap(dynamicImportSelectors), ...extraSyntax],
+      "no-restricted-syntax": [
+        "error",
+        ...GENERAL_SYNTAX,
+        ...restricted.flatMap(({ regex, message }) => sourceSelectors(regex, message)),
+        ...extraSyntax,
+      ],
     },
   };
 }
-
-const SRC = "{ts,tsx,mts,js,jsx,mjs}";
 
 // `screens.assign` sous toutes ses formes courantes. `S` = expression qui
 // désigne les dépôts d'écrans (`screens`, `x.screens`, `x['screens']`),
@@ -139,37 +183,56 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   // Zones, de la plus générale à la plus précise (la dernière l'emporte).
-  // src/server/auth/** n'a aucune frontière.
+  // Hors de src/ (scripts/, mock-xibo/, fichiers de configuration à la
+  // racine) : base brute permise, mais ni module interne ni dépôts de la garde.
   importZone({
-    files: [`src/**/*.${SRC}`],
-    ignores: ["src/server/auth/**"],
-    restricted: [...RAW_DB, AUTH_INTERNAL, AUTH_REPOSITORIES],
+    files: [`*.${ALL_EXT}`, `scripts/**/*.${ALL_EXT}`, `mock-xibo/**/*.${ALL_EXT}`],
+    restricted: [AUTH_INTERNAL, AUTH_REPOSITORIES],
+  }),
+  importZone({
+    files: [`src/**/*.${ALL_EXT}`],
+    restricted: [...RAW_DB, AUTH_INTERNAL, AUTH_REPOSITORIES, TEST_IMPORTS],
   }),
   // Attribution d'un écran : l'interface passe obligatoirement par
   // assignScreen / unassignScreen (src/server/screens/assignment.ts), qui
   // créent la tâche de préparation Xibo. L'attribution SANS tâche Xibo n'est
   // plus exposée par la garde (`data.screens` n'a pas de méthode `assign`) :
-  // elle vit dans src/server/auth/internal/screens-assign.ts, dont l'import est
-  // interdit partout sauf dans la garde, src/server/screens, le worker et les
-  // tests. Dans src/app/, le lint refuse aussi toute écriture de
+  // elle vit dans src/server/auth/internal/screens-assign.ts (voir le tableau
+  // en tête de fichier). Dans src/app/, le lint refuse aussi toute écriture de
   // `screens.assign` (point, crochets, chaînage optionnel, destructuration,
   // renommage), pour qu'elle ne réapparaisse pas par mégarde.
   importZone({
-    files: [`src/app/**/*.${SRC}`],
-    restricted: [...RAW_DB, AUTH_INTERNAL, AUTH_REPOSITORIES],
+    files: [`src/app/**/*.${ALL_EXT}`],
+    restricted: [...RAW_DB, AUTH_INTERNAL, AUTH_REPOSITORIES, TEST_IMPORTS],
     extraSyntax: [{ selector: SCREENS_ASSIGN_SELECTOR, message: SCREENS_ASSIGN_MESSAGE }],
   }),
   importZone({
-    files: [`src/server/screens/**/*.${SRC}`],
-    restricted: [...RAW_DB, AUTH_REPOSITORIES],
+    files: [`src/server/screens/**/*.${ALL_EXT}`],
+    restricted: [...RAW_DB, AUTH_REPOSITORIES, TEST_IMPORTS],
   }),
   importZone({
-    files: [`src/server/db/**/*.${SRC}`],
-    restricted: [AUTH_INTERNAL, AUTH_REPOSITORIES],
+    files: [`src/server/db/**/*.${ALL_EXT}`],
+    restricted: [AUTH_INTERNAL, AUTH_REPOSITORIES, TEST_IMPORTS],
   }),
   importZone({
-    files: [`src/worker/**/*.${SRC}`],
-    restricted: [AUTH_REPOSITORIES],
+    files: [`src/worker/**/*.${ALL_EXT}`],
+    restricted: [AUTH_REPOSITORIES, TEST_IMPORTS],
+  }),
+  // Fichiers index (« barils ») de src/server/screens et du worker : pas de
+  // module interne, pour qu'il ne soit pas réexposé par `@/server/screens`.
+  importZone({
+    files: [`src/server/screens/**/index.${ALL_EXT}`],
+    restricted: [...RAW_DB, AUTH_INTERNAL, AUTH_REPOSITORIES, TEST_IMPORTS],
+  }),
+  importZone({
+    files: [`src/worker/**/index.${ALL_EXT}`],
+    restricted: [AUTH_INTERNAL, AUTH_REPOSITORIES, TEST_IMPORTS],
+  }),
+  // La garde elle-même : seulement les règles générales et l'interdiction
+  // d'importer un fichier de test.
+  importZone({
+    files: [`src/server/auth/**/*.${ALL_EXT}`],
+    restricted: [TEST_IMPORTS],
   }),
   // Override default ignores of eslint-config-next.
   globalIgnores([
