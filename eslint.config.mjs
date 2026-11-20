@@ -151,6 +151,8 @@ function sourceSelectors(regex, message) {
 }
 
 const IMPORT_ATTRIBUTE_MESSAGE = "attribut d'import interdit (chargeur Turbopack possible)";
+const IMPORT_META_MESSAGE =
+  "import.meta autre que .url, .dirname, .filename : interdit hors des tests (import.meta.glob, webpackContext… chargent des modules sans import visible).";
 
 /** Règles générales, appliquées à toutes les zones hors tests. */
 const GENERAL_SYNTAX = [
@@ -161,6 +163,14 @@ const GENERAL_SYNTAX = [
     message: IMPORT_ATTRIBUTE_MESSAGE,
   },
   { selector: "ImportExpression[options.type]", message: IMPORT_ATTRIBUTE_MESSAGE },
+  // import.meta : seulement .url, .dirname, .filename (T06f). `import.meta.glob`
+  // (Turbopack) charge des modules sans import visible. Derrière `as …`, `!`
+  // ou `satisfies`, le parent n'est plus l'accès direct : refusé aussi.
+  {
+    selector:
+      "MetaProperty[meta.name='import'][property.name='meta']:not(MemberExpression[computed=false]:matches([property.name='url'], [property.name='dirname'], [property.name='filename']) > MetaProperty.object)",
+    message: IMPORT_META_MESSAGE,
+  },
   { selector: `ImportExpression:not(${FIXED("source")})`, message: NON_LITERAL_MESSAGE },
   { selector: `CallExpression[callee.name='require']:not(${FIXED("arguments.0")})`, message: NON_LITERAL_MESSAGE },
   // `require` ne s'écrit qu'en appel direct `require("…")` / `` require(`…`) ``

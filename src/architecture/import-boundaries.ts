@@ -285,7 +285,11 @@ export function listSourceFiles(root: string): Listing {
   for (const rel of [...all].sort()) {
     if (!/(^|\/)package\.json$/.test(rel) || !rel.includes("/")) continue;
     const scope = rel.slice(0, -"package.json".length);
-    if (files.some((f) => f.startsWith(scope))) {
+    if (rel.startsWith("src/")) {
+      // T06f : sous src/, aucun package.json, même sans code à côté (un dossier
+      // `theme.css/` avec un package.json « style » est résolu par Tailwind).
+      problem(rel, rel, "package.json imbriqué sous src/ : interdit (il change la résolution des modules et des @import CSS)");
+    } else if (files.some((f) => f.startsWith(scope))) {
       problem(rel, rel, "package.json imbriqué dans un dossier de code : interdit (ses champs imports / exports / type changent la résolution des modules)");
     }
   }
@@ -402,6 +406,8 @@ const PACKAGE_MANAGER_RC =
   "configuration de gestionnaire de paquets interdite (.yarnrc, .yarnrc.yml, bunfig.toml, .pnpmfile.cjs : options de Node, crochets d'installation)";
 const CSS_IMPORT_NOT_CSS = "@import local vers un fichier qui n'est pas du .css : interdit (Tailwind l'inclurait sans contrôle)";
 const CSS_IMPORT_OUTSIDE = "@import local hors du dépôt : interdit";
+const CSS_IMPORT_NOT_FILE =
+  "@import local dont la cible n'est pas un fichier .css ordinaire (dossier, lien symbolique ou absent) : interdit (Tailwind résout un dossier par son package.json)";
 const ROOT_SPECIAL =
   "fichier spécial de Next à la racine (instrumentation, middleware, proxy, app/, pages/) : interdit — il remplacerait celui de src/ ; ces fichiers vivent dans src/";
 const SCRIPT_CHANGED = `script de package.json hors liste blanche (build, dev, start lancent Next) : ${HUMAN_REVIEW} (PACKAGE_SCRIPTS_WHITELIST)`;
@@ -815,21 +821,132 @@ function checkStyleFile(root: string, rel: string, add: (file: string, target: s
   seen.add(rel);
   const raw = readSmallText(path.join(root, rel));
   if (raw === null) return;
-  const text = raw.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
-  for (const directive of text.matchAll(/@(plugin|config)\b/gi)) {
-    add(rel, `ligne ${lineOf(text, directive.index)} : ${directive[0]}`, CSS_DIRECTIVE);
-  }
-  for (const m of text.matchAll(/@(?:import|reference)\s+(?:url\(\s*)?(["']?)(\.{1,2}\/[^"')\s;]*)\1/gi)) {
-    const spec = m[2]!.replace(/[?#].*$/, "");
-    const target = path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec));
-    const where = `ligne ${lineOf(text, m.index)} : ${spec}`;
-    if (target.startsWith("../")) {
-      add(rel, where, CSS_IMPORT_OUTSIDE);
-      continue;
+  // Un même signalement peut sortir de plusieurs lectures : on le garde une fois.
+  const reported = new Set<string>();
+  const report = (target: string, rule: string) => {
+    const key = `${target}\0${rule}`;
+    if (reported.has(key)) return;
+    reported.add(key);
+    add(rel, target, rule);
+  };
+  const followed = new Set<string>();
+  for (const text of cssVisibleTexts(raw)) {
+    for (const directive of text.matchAll(/@(plugin|config)\b/gi)) {
+      report(`ligne ${lineOf(text, directive.index)} : ${directive[0]}`, CSS_DIRECTIVE);
     }
-    if (!/\.css$/i.test(target)) add(rel, where, CSS_IMPORT_NOT_CSS);
-    checkStyleFile(root, target, add, seen);
+    for (const m of text.matchAll(/@(?:import|reference)\s+(?:url\(\s*)?(["']?)(\.{1,2}\/[^"')\s;]*)\1/gi)) {
+      const spec = m[2]!.replace(/[?#].*$/, "");
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec));
+      const where = `ligne ${lineOf(text, m.index)} : ${spec}`;
+      if (target.startsWith("../")) {
+        report(where, CSS_IMPORT_OUTSIDE);
+        continue;
+      }
+      if (!/\.css$/i.test(target)) report(where, CSS_IMPORT_NOT_CSS);
+      // Tailwind résout aussi un DOSSIER (`theme.css/` avec un package.json
+      // « style ») : la cible doit être un fichier ordinaire qui existe (T06f).
+      if (!isRegularFile(path.join(root, target))) report(where, CSS_IMPORT_NOT_FILE);
+      if (!followed.has(target)) {
+        followed.add(target);
+        checkStyleFile(root, target, add, seen);
+      }
+    }
   }
+}
+
+/** Fichier ordinaire (ni dossier, ni lien symbolique, ni absent). */
+function isRegularFile(abs: string): boolean {
+  try {
+    return fs.lstatSync(abs).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Texte CSS « visible » : commentaires `/* … *\/` remplacés par des espaces
+ * (retours à la ligne gardés), en sautant les chaînes `"…"` et `'…'` (T06f :
+ * `content: "/*"` n'ouvre pas de commentaire). Les lecteurs CSS ne sont pas
+ * tous d'accord sur les détails : chaîne coupée ou non par un retour à la
+ * ligne, antislash hors d'une chaîne, antislash DANS un commentaire (Tailwind
+ * 4 saute le caractère suivant : `/* \*\/` ne ferme pas le commentaire),
+ * `url(…)` sans guillemets (opaque pour la norme CSS). On renvoie une lecture
+ * par variante, et un `@plugin` visible dans l'UNE d'elles est refusé. Un
+ * passage n'est donc effacé que s'il est un commentaire pour toutes les
+ * lectures : la règle n'est jamais plus lâche que le vrai parseur. Un
+ * commentaire jamais fermé n'est pas effacé (Tailwind le lit comme du texte).
+ */
+export function cssVisibleTexts(raw: string): string[] {
+  const variants = new Set<string>();
+  for (const newlineEndsString of [true, false]) {
+    for (const escapesOutsideStrings of [true, false]) {
+      for (const escapesInComments of [true, false]) {
+        for (const opaqueUrl of [true, false]) {
+          variants.add(stripCssComments(raw, { newlineEndsString, escapesOutsideStrings, escapesInComments, opaqueUrl }));
+        }
+      }
+    }
+  }
+  return [...variants];
+}
+
+type CssReading = {
+  newlineEndsString: boolean;
+  escapesOutsideStrings: boolean;
+  escapesInComments: boolean;
+  opaqueUrl: boolean;
+};
+
+function stripCssComments(raw: string, reading: CssReading): string {
+  const { newlineEndsString, escapesOutsideStrings, escapesInComments, opaqueUrl } = reading;
+  let out = "";
+  let i = 0;
+  while (i < raw.length) {
+    const c = raw[i]!;
+    const unquotedUrl = opaqueUrl && (c === "u" || c === "U") ? /^url\(\s*(?!["'\s])/i.exec(raw.slice(i, i + 64)) : null;
+    if (c === "\\" && escapesOutsideStrings) {
+      out += raw.slice(i, i + 2);
+      i += 2;
+    } else if (unquotedUrl) {
+      // url(…) sans guillemets : rien n'y ouvre de commentaire, jusqu'à « ) ».
+      const close = raw.indexOf(")", i + unquotedUrl[0].length);
+      const j = close < 0 ? raw.length : close + 1;
+      out += raw.slice(i, j);
+      i = j;
+    } else if (c === '"' || c === "'") {
+      // Chaîne : jusqu'au même guillemet non échappé (ou au retour à la ligne,
+      // selon la variante, ou à la fin du texte).
+      let j = i + 1;
+      while (j < raw.length && raw[j] !== c) {
+        if (raw[j] === "\\") j += 2;
+        else if (newlineEndsString && raw[j] === "\n") break;
+        else j += 1;
+      }
+      if (j < raw.length && raw[j] === c) j += 1;
+      j = Math.min(j, raw.length);
+      out += raw.slice(i, j);
+      i = j;
+    } else if (c === "/" && raw[i + 1] === "*") {
+      let end = -1;
+      for (let j = i + 2; j < raw.length - 1; j++) {
+        if (escapesInComments && raw[j] === "\\") j += 1;
+        else if (raw[j] === "*" && raw[j + 1] === "/") {
+          end = j;
+          break;
+        }
+      }
+      if (end < 0) {
+        out += raw.slice(i); // jamais fermé : laissé visible
+        break;
+      }
+      out += raw.slice(i, end + 2).replace(/[^\n]/g, " ");
+      i = end + 2;
+    } else {
+      out += c;
+      i += 1;
+    }
+  }
+  return out;
 }
 
 /** Contenu texte d'un fichier de moins de 2 Mo, sinon null. */
@@ -865,6 +982,10 @@ const EVAL = "eval / Function() : exécution de code construit à la volée, int
  * utilise aucun, pas même `{ type: "json" }` : tout est refusé (T06e).
  */
 const IMPORT_ATTRIBUTE = "attribut d'import interdit (chargeur Turbopack possible)";
+/** Seules propriétés d'`import.meta` permises hors des tests (T06f). */
+const IMPORT_META_ALLOWED = new Set(["url", "dirname", "filename"]);
+const IMPORT_META =
+  "import.meta autre que .url, .dirname, .filename : interdit hors des tests (import.meta.glob, webpackContext… chargent des modules sans import visible)";
 
 const SENSITIVE_NAMES = new Set([
   "createRequire",
@@ -1085,6 +1206,27 @@ export function collectUsages(fileName: string, code: string): Usage[] {
       if (node.name.text === "require" && globalObject) syntax(node, LOADER_TRICK);
       // (module as any).constructor._load(…) : le chargeur interne de Node.
       if (node.name.text === "constructor" && objName === "module") syntax(node, LOADER_TRICK);
+    }
+    // import.meta : seulement `.url`, `.dirname`, `.filename` (T06f). Turbopack
+    // charge des modules par `import.meta.glob(…)` sans import visible ;
+    // `webpackContext` et toute future propriété sont refusés de la même façon,
+    // même derrière `as …`, `!`, `satisfies` ou des parenthèses.
+    if (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) {
+      let child: ts.Node = node;
+      let p = node.parent;
+      while (
+        p &&
+        (ts.isParenthesizedExpression(p) ||
+          ts.isNonNullExpression(p) ||
+          ts.isAsExpression(p) ||
+          ts.isSatisfiesExpression(p) ||
+          ts.isTypeAssertionExpression(p))
+      ) {
+        child = p;
+        p = p.parent;
+      }
+      const allowed = p !== undefined && ts.isPropertyAccessExpression(p) && p.expression === child && IMPORT_META_ALLOWED.has(p.name.text);
+      if (!allowed) syntax(p ?? node, IMPORT_META);
     }
     if (ts.isElementAccessExpression(node) && isFixedString(node.argumentExpression)) {
       const key = node.argumentExpression.text;
