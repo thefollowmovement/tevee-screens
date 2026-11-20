@@ -1,0 +1,279 @@
+// Création et résolution des alertes par le worker (T12), en accès système.
+//
+// - Écran hors ligne : une alerte ouverte par écran attribué tant qu'il est
+//   hors ligne depuis plus que le seuil (même règle que `computeScreenState`),
+//   jamais pour un dernier contact inconnu, ni dans les minutes qui suivent
+//   le retour de Xibo après une panne ;
+//   résolue quand l'écran revient. Une coupure (« épisode » = client + dernier
+//   contact connu) n'ouvre jamais deux alertes, même si l'équipe Tevee a marqué
+//   la première comme traitée ; une nouvelle coupure en ouvre une nouvelle.
+// - Écran introuvable dans Xibo : alerte réservée à l'équipe Tevee.
+// - Tâche en échec définitif : une alerte par tâche (cible = la tâche,
+//   `details.jobId`), réservée à l'équipe Tevee pour ses propres tâches.
+//
+// Pas de doublon, même avec deux workers : index uniques partiels en base
+// (`alerts_target_open_idx`, `alerts_episode_idx`) et `ON CONFLICT DO NOTHING`.
+// Une erreur ici n'interrompt jamais la synchro ni l'exécution des tâches.
+import { and, eq, inArray, isNull, lt, max, ne, or, sql, type SQL } from "drizzle-orm";
+import type { Job } from "@/server/auth";
+import { alerts, jobs, screens, SYSTEM_JOB_TYPES } from "@/server/db/schema";
+import {
+  JOB_FAILED_ALERT,
+  safeId,
+  SCREEN_MISSING_ALERT,
+  SCREEN_OFFLINE_ALERT,
+  XIBO_UNREACHABLE_ALERT,
+} from "@/server/alerts/types";
+import { CAPTURE_TOO_OLD } from "@/server/screens/capture-errors";
+import { isLastSeenInFuture, isScreenOnline } from "@/server/screens/status";
+import { errorMessage, type WorkerDeps } from "./deps";
+
+type AlertDeps = Pick<WorkerDeps, "db" | "logger" | "now" | "config">;
+type AlertInsert = typeof alerts.$inferInsert;
+
+/** Ouvre une alerte si aucune n'est déjà ouverte pour la même cible (ni pour le même épisode). Renvoie true si créée. */
+async function openAlert(deps: Pick<AlertDeps, "db">, values: AlertInsert): Promise<boolean> {
+  const rows = await deps.db.insert(alerts).values(values).onConflictDoNothing().returning({ id: alerts.id });
+  return rows.length > 0;
+}
+
+/** Résout les alertes ouvertes qui répondent à la condition. Renvoie le nombre d'alertes résolues. */
+async function resolveAlerts(deps: Pick<AlertDeps, "db" | "now">, where: SQL | undefined): Promise<number> {
+  const rows = await deps.db
+    .update(alerts)
+    .set({ resolved: true, resolvedAt: deps.now() })
+    .where(and(eq(alerts.resolved, false), where))
+    .returning({ id: alerts.id });
+  return rows.length;
+}
+
+const screenTarget = (screenId: string) => and(eq(alerts.targetType, "screen"), eq(alerts.targetId, screenId));
+
+/**
+ * Met à jour les alertes des écrans donnés, d'après leur état en base. À
+ * appeler seulement pour les écrans que la synchro vient d'écrire à partir
+ * d'une lecture RÉUSSIE de Xibo (jamais après une lecture en panne, jamais
+ * pour un écran simplement absent d'une lecture).
+ */
+export async function refreshScreenAlerts(
+  deps: AlertDeps,
+  screenIds: readonly string[],
+): Promise<{ opened: number; resolved: number }> {
+  let opened = 0;
+  let resolved = 0;
+  if (screenIds.length === 0) return { opened, resolved };
+  const now = deps.now();
+  const thresholdMs = deps.config.offlineAfterMinutes * 60_000;
+  // Après une panne de Xibo (« Xibo injoignable »), les lecteurs n'ont pas pu
+  // contacter le CMS : ils paraissent hors ligne depuis le début de la panne.
+  // On n'ouvre aucune alerte « hors ligne » tant que le seuil ne s'est pas
+  // écoulé depuis le RETOUR de Xibo (les alertes déjà ouvertes suivent leur cours).
+  const [recovery] = await deps.db
+    .select({ at: max(alerts.resolvedAt) })
+    .from(alerts)
+    // Seules les résolutions automatiques (retour réel de Xibo) comptent, pas « Marquer comme traitée ».
+    .where(and(eq(alerts.type, XIBO_UNREACHABLE_ALERT), isNull(alerts.handledByUserId)));
+  const recoveredAt = recovery?.at ? new Date(recovery.at) : null;
+  const openingPaused = recoveredAt !== null && now.getTime() - recoveredAt.getTime() < thresholdMs;
+  const rows = await deps.db
+    .select({
+      id: screens.id,
+      clientId: screens.clientId,
+      name: screens.name,
+      online: screens.online,
+      lastSeenAt: screens.lastSeenAt,
+      xiboMissingAt: screens.xiboMissingAt,
+    })
+    .from(screens)
+    .where(inArray(screens.id, [...screenIds]));
+
+  for (const screen of rows) {
+    try {
+      const target = screenTarget(screen.id);
+      // Écran retiré à son client, ou attribué à un autre : les alertes de l'ancien client sont closes.
+      resolved += await resolveAlerts(
+        deps,
+        and(
+          target,
+          screen.clientId ? or(ne(alerts.clientId, screen.clientId), sql`${alerts.clientId} IS NULL`) : undefined,
+        ),
+      );
+      if (!screen.clientId) continue;
+
+      if (screen.xiboMissingAt) {
+        // Introuvable dans Xibo : ce n'est plus « hors ligne », c'est l'affaire de l'équipe Tevee.
+        resolved += await resolveAlerts(deps, and(target, eq(alerts.type, SCREEN_OFFLINE_ALERT)));
+        const created = await openAlert(deps, {
+          clientId: screen.clientId,
+          type: SCREEN_MISSING_ALERT,
+          level: "warning",
+          adminOnly: true,
+          targetType: "screen",
+          targetId: screen.id,
+          episode: `${screen.clientId}:${screen.xiboMissingAt.toISOString()}`,
+          details: { screenId: screen.id },
+          message: `L'écran « ${screen.name} » est introuvable dans Xibo depuis ${screen.xiboMissingAt.toISOString()} (3 lectures de la liste des écrans sans lui). Vérifier s'il a été supprimé ou renommé dans Xibo.`.slice(0, 1000),
+        });
+        if (created) opened++;
+        continue;
+      }
+      resolved += await resolveAlerts(deps, and(target, eq(alerts.type, SCREEN_MISSING_ALERT)));
+
+      const online = isScreenOnline(
+        { loggedIn: screen.online, lastSeenAt: screen.lastSeenAt },
+        now,
+        deps.config.offlineAfterMinutes,
+      );
+      if (online) {
+        resolved += await resolveAlerts(deps, and(target, eq(alerts.type, SCREEN_OFFLINE_ALERT)));
+        continue;
+      }
+      // Hors ligne : alerte seulement au-delà du seuil depuis le dernier contact.
+      // Dernier contact inconnu (jamais vu, valeur illisible) ou dans le futur
+      // (horloge du CMS déréglée) : on ne sait pas depuis quand, pas d'alerte.
+      const lastSeen = screen.lastSeenAt;
+      if (!lastSeen || Number.isNaN(lastSeen.getTime()) || isLastSeenInFuture(lastSeen, now)) continue;
+      if (now.getTime() - lastSeen.getTime() <= thresholdMs) continue;
+      if (openingPaused) continue;
+      const created = await openAlert(deps, {
+        clientId: screen.clientId,
+        type: SCREEN_OFFLINE_ALERT,
+        level: "warning",
+        targetType: "screen",
+        targetId: screen.id,
+        episode: `${screen.clientId}:${lastSeen.toISOString()}`,
+        details: { screenId: screen.id, lastSeenAt: lastSeen.toISOString() },
+        message: `L'écran « ${screen.name} » (Xibo) ne répond plus depuis ${lastSeen.toISOString()}.`.slice(0, 1000),
+      });
+      if (created) opened++;
+    } catch (error) {
+      deps.logger.error(`Alertes de l'écran ${screen.id} non mises à jour : ${errorMessage(error)}`);
+    }
+  }
+  return { opened, resolved };
+}
+
+/** Les tâches de capture n'ouvrent pas d'alerte : l'échec est déjà affiché sur la carte, et l'écran hors ligne a son alerte. */
+const JOB_TYPES_WITHOUT_ALERT = new Set<string>(["screenshot"]);
+
+/**
+ * Ouvre l'alerte d'une tâche en échec définitif (une seule ouverte par tâche).
+ * `technical` : détail pour l'équipe Tevee (erreur de la tâche, erreur interne).
+ * Ne lève jamais d'erreur.
+ */
+export async function openJobFailedAlert(
+  deps: Pick<AlertDeps, "db" | "logger">,
+  job: Pick<Job, "id" | "type" | "clientId" | "payload">,
+  technical: string,
+  options: { internal?: boolean } = {},
+): Promise<void> {
+  if (JOB_TYPES_WITHOUT_ALERT.has(job.type)) return;
+  try {
+    const payload = job.payload && typeof job.payload === "object" ? job.payload : {};
+    const details: Record<string, unknown> = { jobId: job.id, jobType: job.type };
+    const mediaId = safeId(payload.mediaId);
+    const screenId = safeId(payload.screenId);
+    if (mediaId) details.mediaId = mediaId;
+    if (screenId) details.screenId = screenId;
+    if (options.internal) details.internal = true;
+    await openAlert(deps, {
+      clientId: job.clientId,
+      type: JOB_FAILED_ALERT,
+      level: options.internal ? "critical" : "warning",
+      // Tâches de l'équipe Tevee (préparation d'écran…) ou sans client : réservées à l'équipe.
+      adminOnly: !job.clientId || (SYSTEM_JOB_TYPES as readonly string[]).includes(job.type),
+      targetType: "job",
+      targetId: job.id,
+      details,
+      message: `[tâche ${job.id}] Tâche « ${job.type} » en échec${options.internal ? " sur une erreur interne du worker" : ""} : ${technical}`.slice(0, 1000),
+    });
+  } catch (error) {
+    deps.logger.error(`Impossible d'enregistrer l'alerte de la tâche ${job.id} : ${errorMessage(error)}`);
+  }
+}
+
+/**
+ * Une tâche a réussi : les alertes « tâche en échec » ouvertes pour cette
+ * tâche (relancée), ou pour une tâche du même type sur le même média ou le
+ * même écran du même client, sont résolues. Une suppression de média réussie
+ * résout aussi les alertes d'envoi de ce média. Ne lève jamais d'erreur.
+ */
+export async function resolveJobAlerts(
+  deps: Pick<AlertDeps, "db" | "logger" | "now">,
+  job: Pick<Job, "id" | "type" | "clientId" | "payload">,
+): Promise<void> {
+  try {
+    const payload = job.payload && typeof job.payload === "object" ? job.payload : {};
+    const mediaId = safeId(payload.mediaId);
+    const screenId = safeId(payload.screenId);
+    const sameClient = job.clientId ? eq(alerts.clientId, job.clientId) : sql`${alerts.clientId} IS NULL`;
+    const sameSubject = mediaId
+      ? and(
+          sql`${alerts.details} ->> 'mediaId' = ${mediaId}`,
+          job.type === "delete_media"
+            ? undefined
+            : sql`${alerts.details} ->> 'jobType' = ${job.type}`,
+        )
+      : screenId
+        ? and(sql`${alerts.details} ->> 'screenId' = ${screenId}`, sql`${alerts.details} ->> 'jobType' = ${job.type}`)
+        : undefined;
+    await resolveAlerts(
+      deps,
+      and(
+        eq(alerts.type, JOB_FAILED_ALERT),
+        or(
+          and(eq(alerts.targetType, "job"), eq(alerts.targetId, job.id)),
+          sameSubject ? and(sameClient, sameSubject) : undefined,
+        ),
+      ),
+    );
+  } catch (error) {
+    deps.logger.error(`Alertes de la tâche ${job.id} non résolues : ${errorMessage(error)}`);
+  }
+}
+
+/** Au-delà de ce délai, une demande de capture encore active est abandonnée et les tâches de capture terminées sont effacées. */
+export const SCREENSHOT_JOBS_MAX_AGE_MS = 7 * 24 * 3_600_000;
+
+/**
+ * Entretien des tâches de capture (reprise T05b/T14) :
+ * - une demande encore active créée il y a plus de 7 jours (worker arrêté
+ *   longtemps…) passe en échec : elle ne bloque plus une nouvelle demande ;
+ * - les tâches de capture terminées depuis plus de 7 jours sont effacées (la
+ *   page « Mes écrans » ne lit que les 7 derniers jours).
+ * Ne lève jamais d'erreur.
+ */
+export async function maintainScreenshotJobs(deps: Pick<AlertDeps, "db" | "logger" | "now">): Promise<{ expired: number; purged: number }> {
+  const now = deps.now();
+  const limit = new Date(now.getTime() - SCREENSHOT_JOBS_MAX_AGE_MS);
+  try {
+    const expired = await deps.db
+      .update(jobs)
+      .set({ status: "failed", error: CAPTURE_TOO_OLD, finishedAt: now, runAfter: null })
+      .where(
+        and(
+          eq(jobs.type, "screenshot"),
+          inArray(jobs.status, ["pending", "waiting", "running"]),
+          lt(jobs.createdAt, limit),
+          // Une tâche en cours dont le bail court encore n'est pas touchée.
+          or(ne(jobs.status, "running"), sql`${jobs.runAfter} IS NULL`, lt(jobs.runAfter, now)),
+        ),
+      )
+      .returning({ id: jobs.id });
+    const purged = await deps.db
+      .delete(jobs)
+      .where(
+        and(
+          eq(jobs.type, "screenshot"),
+          inArray(jobs.status, ["succeeded", "failed"]),
+          sql`coalesce(${jobs.finishedAt}, ${jobs.updatedAt}) < ${limit.toISOString()}::timestamptz`,
+        ),
+      )
+      .returning({ id: jobs.id });
+    if (expired.length > 0) deps.logger.info(`${expired.length} demande(s) de capture trop ancienne(s) abandonnée(s).`);
+    return { expired: expired.length, purged: purged.length };
+  } catch (error) {
+    deps.logger.error(`Entretien des tâches de capture impossible : ${errorMessage(error)}`);
+    return { expired: 0, purged: 0 };
+  }
+}

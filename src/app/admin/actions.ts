@@ -1,6 +1,6 @@
 "use server";
 import { notFound, redirect } from "next/navigation";
-import { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "@/server/auth";
+import { AccessDeniedError, getDataAccess, NotFoundError, OtherTabError, ValidationError } from "@/server/auth";
 import { getAuthService, getCurrentSession } from "@/server/auth/next";
 import { unblockMedia } from "@/server/media/library";
 
@@ -46,4 +46,27 @@ export async function debloquerMedia(formData: FormData): Promise<void> {
     throw error;
   }
   redirect("/admin?media=debloque");
+}
+
+/**
+ * Équipe Tevee (hors de l'espace d'un client) : « Marquer comme traitée ».
+ * Refusé à un client (404) et à un admin dans un espace (renvoyé vers
+ * /ecrans) ; la garde le revérifie et trace l'action dans l'audit.
+ */
+export async function marquerAlerteTraitee(formData: FormData): Promise<void> {
+  const session = await getCurrentSession();
+  if (!session) redirect("/connexion");
+  if (session.user.role !== "admin") notFound();
+  if (session.actingAs) redirect("/ecrans");
+  const alertId = formData.get("alertId");
+  const type = formData.get("type");
+  const back = typeof type === "string" && /^[a-z_]{1,40}$/.test(type) ? `&type=${type}` : "";
+  try {
+    await getDataAccess().alerts.markHandled(session.ctx, typeof alertId === "string" ? alertId : "");
+  } catch (error) {
+    if (error instanceof NotFoundError) redirect(`/admin?erreur=alerte-introuvable${back}#alertes`);
+    if (error instanceof AccessDeniedError) redirect("/admin");
+    throw error;
+  }
+  redirect(`/admin?alerte=traitee${back}#alertes`);
 }

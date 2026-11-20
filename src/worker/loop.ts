@@ -1,8 +1,13 @@
 // Boucle du worker : synchro des états toutes les `syncIntervalMs`, et entre
 // deux synchros, exécution des jobs disponibles. `stop()` termine le job en
 // cours puis rend la main (arrêt propre sur SIGINT/SIGTERM).
+// Après chaque synchro : entretien des tâches de capture, puis e-mail des
+// nouvelles alertes (T12) — l'envoi tourne en arrière-plan et ne retient
+// jamais la boucle (un seul envoi à la fois).
+import { maintainScreenshotJobs } from "./alerts";
 import { errorMessage, type WorkerDeps } from "./deps";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
+import { disabledNotifier, type AlertNotifier } from "./notify";
 import { syncScreens } from "./sync";
 
 export interface WorkerLoop {
@@ -15,14 +20,28 @@ export interface WorkerLoop {
 export interface WorkerSteps {
   sync: typeof syncScreens;
   runJob: typeof runNextJob;
+  maintain?: typeof maintainScreenshotJobs;
 }
 
 export function createWorkerLoop(
   deps: WorkerDeps,
   handlers: JobHandlers,
-  steps: WorkerSteps = { sync: syncScreens, runJob: runNextJob },
+  steps: WorkerSteps = { sync: syncScreens, runJob: runNextJob, maintain: maintainScreenshotJobs },
+  notifier: AlertNotifier = disabledNotifier,
 ): WorkerLoop {
   let stopped = false;
+  let sending: Promise<unknown> | null = null;
+
+  /** Lance l'envoi des e-mails d'alerte en arrière-plan (sauf si un envoi est déjà en cours). */
+  const notifyInBackground = () => {
+    if (sending) return;
+    sending = notifier
+      .run(deps)
+      .catch((error: unknown) => deps.logger.error(`E-mail d'alerte : erreur inattendue (${errorMessage(error)}).`))
+      .finally(() => {
+        sending = null;
+      });
+  };
   let wake: (() => void) | undefined;
 
   /** Pause interrompue immédiatement par `stop()`. */
@@ -57,6 +76,12 @@ export function createWorkerLoop(
           } catch (error) {
             logger.error(`Synchro des écrans interrompue : ${errorMessage(error)}`);
           }
+          try {
+            await steps.maintain?.(deps);
+          } catch (error) {
+            logger.error(`Entretien des tâches interrompu : ${errorMessage(error)}`);
+          }
+          notifyInBackground();
         }
         try {
           while (!stopped && Date.now() < nextSync && (await steps.runJob(deps, handlers))) {
@@ -67,6 +92,8 @@ export function createWorkerLoop(
         }
         if (!stopped) await pause(Math.max(0, Math.min(config.jobPollMs, nextSync - Date.now())));
       }
+      // Un e-mail en cours d'envoi se termine (délais SMTP courts).
+      if (sending) await sending;
       logger.info("Arrêt propre du worker.");
     },
   };

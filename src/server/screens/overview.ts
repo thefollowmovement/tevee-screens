@@ -138,6 +138,16 @@ function toCard(screen: Screen, itemCount: number, screenJobs: readonly Job[], n
   };
 }
 
+async function loadCaptureJobs(data: DataAccess, context: AccessContext, now: Date): Promise<Job[]> {
+  const [recent, active] = await Promise.all([
+    data.jobs.list(context, { type: "screenshot", createdSince: new Date(now.getTime() - CAPTURE_JOBS_WINDOW_MS) }),
+    data.jobs.list(context, { type: "screenshot", activeOnly: true }),
+  ]);
+  const byId = new Map<string, Job>();
+  for (const job of [...recent, ...active]) byId.set(job.id, job);
+  return [...byId.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
+}
+
 export async function loadScreensOverview(
   context: AccessContext,
   now: Date,
@@ -146,12 +156,11 @@ export async function loadScreensOverview(
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
   const rows = await data.screens.list(context);
-  // Tâches de capture du périmètre (via la garde), les plus récentes d'abord,
-  // limitées aux 7 derniers jours (une tâche active est abandonnée après 24 h).
-  const screenJobs =
-    rows.length > 0
-      ? await data.jobs.list(context, { type: "screenshot", createdSince: new Date(now.getTime() - CAPTURE_JOBS_WINDOW_MS) })
-      : [];
+  // Tâches de capture du périmètre (via la garde), les plus récentes d'abord :
+  // celles des 7 derniers jours, plus toute tâche encore active quel que soit
+  // son âge (T12 : une vieille demande qui bloque l'anti-rebond doit se voir ;
+  // le worker l'abandonne après 7 jours et efface les tâches terminées).
+  const screenJobs = rows.length > 0 ? await loadCaptureJobs(data, context, now) : [];
   const cards = await Promise.all(
     rows.map(async (screen) =>
       toCard(screen, (await data.screenItems.list(context, screen.id)).length, screenJobs, now, threshold),

@@ -13,7 +13,10 @@ export const CLIENT_MENU: readonly NavItem[] = [
 ];
 
 /** Menu de l'espace admin. */
-export const ADMIN_MENU: readonly NavItem[] = [{ href: "/admin", label: "Clients" }];
+export const ADMIN_MENU: readonly NavItem[] = [
+  { href: "/admin", label: "Clients", exact: true },
+  { href: "/admin/journal", label: "Journal" },
+];
 
 /**
  * Bandeau permanent affiché quand un admin est dans l'espace d'un client.

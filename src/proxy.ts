@@ -23,6 +23,7 @@ export const config = {
     "/campagnes/:path*",
     "/planning/:path*",
     "/mediatheque/:path*",
+    "/alertes/:path*",
     "/admin/:path*",
   ],
 };

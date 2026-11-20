@@ -298,7 +298,8 @@ describe("QA isolation — champs ajoutés au mépris des types", () => {
       const list = await data.auditLog.list(ctx.a, { limit }).catch(() => []);
       expect(list.every((r) => r.clientId === ids.A)).toBe(true);
     }
-    expect(Object.keys(data.auditLog).sort()).toEqual(["get", "list"]);
+    // Lecture seule (T12 : `search` et `actions`, admin global, pour la page « Journal »).
+    expect(Object.keys(data.auditLog).sort()).toEqual(["actions", "get", "list", "search"]);
   });
 });
 
