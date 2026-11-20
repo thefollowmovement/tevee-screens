@@ -289,7 +289,7 @@ describe("T06f tour 2 — new URL(…, import.meta.url) contrôlé comme un impo
       "src/worker/chemins.ts": 'export const migrations = new URL("../../drizzle/", import.meta.url);\nexport const autre = new URL("../../absent/", import.meta.url);\n',
       "src/assets/logo.png": "png",
       "src/app/qa/route.ts": route(
-        '  void new URL("../../assets/logo.png", import.meta.url);\n  void new URL("./absent.ts", import.meta.url);\n  void new URL("https://exemple.invalid/x", import.meta.url);\n  void new URL("data:text/plain,x", import.meta.url);\n  void new URL("/connexion", "http://localhost");',
+        '  void new URL("../../assets/logo.png", import.meta.url);\n  void new URL("./absent.ts", import.meta.url);\n  void new URL("https://example.com/x", import.meta.url);\n  void new URL("data:text/plain,x", import.meta.url);\n  void new URL("/connexion", "http://localhost");',
       ),
       "src/proxy.ts": 'export function proxy(request: Request) { return Response.redirect(new URL("/connexion", request.url)); }\n',
       "vitest.config.mts": 'export const vide = new URL("./src/test-utils/screens-assign.ts", import.meta.url);\nexport default {};\n',
