@@ -397,6 +397,11 @@ const ENV_FILE =
 const NEXT_PRIVATE = ["__NEXT", "PRIVATE_"].join("_");
 const NEXT_PRIVATE_RULE = `variable interne ${NEXT_PRIVATE}… interdite dans le dépôt (Next la lit à la place de next.config)`;
 const NPMRC = "fichier .npmrc interdit (node-options et autres réglages npm s'appliquent à npm run build et npm run check)";
+const PACKAGE_MANAGER_FILES = new Set([".yarnrc", ".yarnrc.yml", "bunfig.toml", ".pnpmfile.cjs"]);
+const PACKAGE_MANAGER_RC =
+  "configuration de gestionnaire de paquets interdite (.yarnrc, .yarnrc.yml, bunfig.toml, .pnpmfile.cjs : options de Node, crochets d'installation)";
+const CSS_IMPORT_NOT_CSS = "@import local vers un fichier qui n'est pas du .css : interdit (Tailwind l'inclurait sans contrôle)";
+const CSS_IMPORT_OUTSIDE = "@import local hors du dépôt : interdit";
 const ROOT_SPECIAL =
   "fichier spécial de Next à la racine (instrumentation, middleware, proxy, app/, pages/) : interdit — il remplacerait celui de src/ ; ces fichiers vivent dans src/";
 const SCRIPT_CHANGED = `script de package.json hors liste blanche (build, dev, start lancent Next) : ${HUMAN_REVIEW} (PACKAGE_SCRIPTS_WHITELIST)`;
@@ -743,6 +748,7 @@ export function checkBuildConfig(
   }
 
   const rootDirsReported = new Set<string>();
+  const stylesSeen = new Set<string>();
   for (const rel of [...all].sort()) {
     const base = path.posix.basename(rel);
     const top = rel.split("/")[0]!;
@@ -750,6 +756,7 @@ export function checkBuildConfig(
     if (POSTCSS_CONFIG_FILE.test(base)) add(rel, base, POSTCSS_FORBIDDEN);
     if (rel.includes("/") && NEXT_CONFIG_FILE.test(base)) add(rel, base, NESTED_NEXT_CONFIG);
     if (base.toLowerCase() === ".npmrc") add(rel, base, NPMRC);
+    if (PACKAGE_MANAGER_FILES.has(base.toLowerCase())) add(rel, base, PACKAGE_MANAGER_RC);
     if (isRootFile(rel) && ROOT_SPECIAL_FILE.test(base)) add(rel, base, ROOT_SPECIAL);
     if (rel.includes("/") && /^(app|pages)$/i.test(top) && !rootDirsReported.has(top)) {
       rootDirsReported.add(top);
@@ -762,10 +769,7 @@ export function checkBuildConfig(
     if (text === null) continue;
     const privateAt = text.indexOf(NEXT_PRIVATE);
     if (privateAt >= 0) add(rel, `ligne ${lineOf(text, privateAt)}`, NEXT_PRIVATE_RULE);
-    if (STYLE_FILE.test(base)) {
-      const directive = /@(plugin|config)\b/i.exec(text);
-      if (directive) add(rel, `ligne ${lineOf(text, directive.index)} : ${directive[0]}`, CSS_DIRECTIVE);
-    }
+    if (STYLE_FILE.test(base)) checkStyleFile(root, rel, add, stylesSeen);
   }
 
   const tsDiffs = [
@@ -800,6 +804,34 @@ function checkPackageScripts(root: string): Violation[] {
   return violations;
 }
 
+/**
+ * Fichier de style : `@plugin` / `@config` refusés (commentaires `/* … *\/`
+ * retirés avant la recherche). Les `@import` / `@reference` locaux (`./`,
+ * `../`) sont suivis, quelle que soit l'extension de la cible : une cible qui
+ * n'est pas du `.css` est refusée, et la même recherche s'y applique.
+ */
+function checkStyleFile(root: string, rel: string, add: (file: string, target: string, rule: string) => void, seen: Set<string>): void {
+  if (seen.has(rel)) return;
+  seen.add(rel);
+  const raw = readSmallText(path.join(root, rel));
+  if (raw === null) return;
+  const text = raw.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
+  for (const directive of text.matchAll(/@(plugin|config)\b/gi)) {
+    add(rel, `ligne ${lineOf(text, directive.index)} : ${directive[0]}`, CSS_DIRECTIVE);
+  }
+  for (const m of text.matchAll(/@(?:import|reference)\s+(?:url\(\s*)?(["']?)(\.{1,2}\/[^"')\s;]*)\1/gi)) {
+    const spec = m[2]!.replace(/[?#].*$/, "");
+    const target = path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec));
+    const where = `ligne ${lineOf(text, m.index)} : ${spec}`;
+    if (target.startsWith("../")) {
+      add(rel, where, CSS_IMPORT_OUTSIDE);
+      continue;
+    }
+    if (!/\.css$/i.test(target)) add(rel, where, CSS_IMPORT_NOT_CSS);
+    checkStyleFile(root, target, add, seen);
+  }
+}
+
 /** Contenu texte d'un fichier de moins de 2 Mo, sinon null. */
 function readSmallText(abs: string): string | null {
   try {
@@ -826,6 +858,13 @@ const REQUIRE_MISUSE =
 const LOADER_TRICK =
   "chargement de module détourné (createRequire, module.require, Module._load, getBuiltinModule, mainModule, require interne du bundler, chargeur à la volée) : interdit hors des tests";
 const EVAL = "eval / Function() : exécution de code construit à la volée, interdite hors des tests";
+/**
+ * `with { … }` / `assert { … }` sur un import, un `export … from` ou en
+ * deuxième argument d'`import()` : Turbopack accepte `turbopackLoader` /
+ * `turbopackAs` (chargeur maison par import, sans next.config). Le dépôt n'en
+ * utilise aucun, pas même `{ type: "json" }` : tout est refusé (T06e).
+ */
+const IMPORT_ATTRIBUTE = "attribut d'import interdit (chargeur Turbopack possible)";
 
 const SENSITIVE_NAMES = new Set([
   "createRequire",
@@ -948,12 +987,14 @@ export function collectUsages(fileName: string, code: string): Usage[] {
       if (!node.importClause?.isTypeOnly && isFixedString(node.moduleSpecifier)) {
         moduleUse(node, node.moduleSpecifier.text, esm);
       }
+      if (node.attributes) syntax(node.attributes, IMPORT_ATTRIBUTE);
       return;
     }
     if (ts.isExportDeclaration(node)) {
       if (node.moduleSpecifier && !node.isTypeOnly && isFixedString(node.moduleSpecifier)) {
         moduleUse(node, node.moduleSpecifier.text, esm);
       }
+      if (node.attributes) syntax(node.attributes, IMPORT_ATTRIBUTE);
       if (!node.moduleSpecifier) ts.forEachChild(node, visit);
       return;
     }
@@ -971,6 +1012,7 @@ export function collectUsages(fileName: string, code: string): Usage[] {
       if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
         if (isFixedString(arg)) moduleUse(node, arg.text, esm);
         else syntax(node, NON_LITERAL);
+        if (node.arguments.length > 1) syntax(node.arguments[1]!, IMPORT_ATTRIBUTE);
       } else if (ts.isIdentifier(node.expression) && node.expression.text === "require") {
         if (isFixedString(arg)) moduleUse(node, arg.text, ts.ModuleKind.CommonJS);
         else syntax(node, NON_LITERAL);

@@ -154,7 +154,7 @@ describe("QA T06e tour 2 — attributs d'import Turbopack (BLOQUANT : aucun fich
 describe("QA T06e tour 2 — faux positifs et limites (backlog)", () => {
   // `it.fails` : passe tant que le faux positif existe ; à repasser en `it`
   // quand le contrôle ignorera les commentaires CSS.
-  it.fails("commentaire CSS qui cite @config / @plugin : ne devrait pas être refusé (faux positif actuel)", () => {
+  it("commentaire CSS qui cite @config / @plugin : ne devrait pas être refusé (faux positif actuel)", () => {
     const v = check({ "src/app/globals.css": '@import "tailwindcss";\n/* Couleurs : voir @config dans la doc Tailwind, @plugin plus tard. */\n' });
     expect(v.filter((x) => R_CSS.test(x.rule)), show(v)).toEqual([]);
   });

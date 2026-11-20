@@ -459,3 +459,75 @@ describe("fichiers qui changent le lancement de Next (QA T06e)", () => {
   });
 });
 
+describe("attributs d'import (QA T06e tour 2 : chargeur Turbopack par import)", () => {
+  const R_ATTR = /attribut d'import interdit \(chargeur Turbopack possible\)/;
+
+  it("aucun attribut d'import dans le dépôt (pas d'exception { type: \"json\" } à garder)", () => {
+    const v = checkImportBoundaries(REPO, { testInclude, builtinModules });
+    expect(v.filter((x) => R_ATTR.test(x.rule))).toEqual([]);
+  });
+
+  it.each([
+    ["with sur import", 'import { a } from "@/lib/inoffensif" with { turbopackLoader: "../../scripts/x.cjs" };\nexport const b = a;\n'],
+    ["with { type: \"json\" }", 'import pkg from "../../package.json" with { type: "json" };\nexport const b = pkg;\n'],
+    ["assert (ancienne syntaxe)", 'import pkg from "../../package.json" assert { type: "json" };\nexport const b = pkg;\n'],
+    ["export … from with", 'export { assignScreenWithoutXiboJob } from "@/lib/inoffensif" with { turbopackAs: "*.ts" };\n'],
+    ["export * from with", 'export * from "@/lib/inoffensif" with { turbopackLoader: "x" };\n'],
+    ["import() avec options", 'export const b = () => import("@/lib/inoffensif", { with: { turbopackLoader: "x" } });\n'],
+    ["import() avec options calculées", 'const o = {};\nexport const b = () => import("@/lib/inoffensif", o);\n'],
+  ])("%s : refusé", (_label, code) => {
+    expectRefused(check({ "src/app/qa/x.ts": code }), "src/app/qa/x.ts", R_ATTR);
+  });
+
+  it("dans un test Vitest : permis (les tests sont exemptés)", () => {
+    const v = check({ "src/lib/x.test.ts": 'import pkg from "../../package.json" with { type: "json" };\nvoid pkg;\n' });
+    expect(v.filter((x) => R_ATTR.test(x.rule)), show(v)).toEqual([]);
+  });
+});
+
+describe("CSS : commentaires ignorés, @import locaux suivis", () => {
+  const R_CSS = /@plugin \/ @config dans un fichier CSS/;
+
+  it("@plugin / @config cités dans un commentaire : acceptés", () => {
+    const v = check({ "src/app/globals.css": '@import "tailwindcss";\n/* voir @config et\n   @plugin plus tard */\nbody {}\n' });
+    expect(v, show(v)).toEqual([]);
+  });
+
+  it("@plugin après un commentaire : refusé, à la bonne ligne", () => {
+    const v = check({ "src/app/globals.css": '/* commentaire\n */\n@plugin "./x.js";\n' });
+    expectRefused(v, "src/app/globals.css", R_CSS, "ligne 3");
+  });
+
+  it("@plugin caché dans un .txt importé par @import depuis un .css : refusé (import et fichier importé)", () => {
+    const v = check({
+      "src/app/globals.css": '@import "tailwindcss";\n@import "./theme.txt";\n',
+      "src/app/theme.txt": '@plugin "../../scripts/qa-plugin.cjs";\n',
+    });
+    expectRefused(v, "src/app/globals.css", /@import local vers un fichier qui n'est pas du \.css/, "./theme.txt");
+    expectRefused(v, "src/app/theme.txt", R_CSS);
+  });
+
+  it("chaîne d'@import : .css → .css → .md avec @config, url() et @reference compris", () => {
+    const v = check({
+      "src/app/globals.css": '@import url("./a.css");\n',
+      "src/app/a.css": "@reference '../styles/b.md';\n",
+      "src/styles/b.md": '@config "./tailwind.config.js";\n',
+    });
+    expectRefused(v, "src/app/a.css", /@import local vers un fichier qui n'est pas du \.css/, "../styles/b.md");
+    expectRefused(v, "src/styles/b.md", R_CSS);
+    expect(v.filter((x) => x.file === "src/app/globals.css"), show(v)).toEqual([]);
+  });
+
+  it("@import local hors du dépôt : refusé ; @import de paquet (tailwindcss) : accepté", () => {
+    const v = check({ "src/app/globals.css": '@import "tailwindcss";\n@import "../../../ailleurs.css";\n' });
+    expectRefused(v, "src/app/globals.css", /@import local hors du dépôt/);
+    expect(v.filter((x) => /tailwindcss/.test(x.target)), show(v)).toEqual([]);
+  });
+});
+
+describe("autres gestionnaires de paquets", () => {
+  it.each([".yarnrc", ".yarnrc.yml", "bunfig.toml", ".pnpmfile.cjs", "src/.yarnrc.yml"])("%s : refusé", (file) => {
+    expectRefused(check({ [file]: file.endsWith(".cjs") ? "module.exports = {};\n" : "x = 1\n" }), file, /configuration de gestionnaire de paquets interdite/);
+  });
+});
+

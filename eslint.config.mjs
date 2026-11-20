@@ -148,9 +148,17 @@ function sourceSelectors(regex, message) {
   ].map((selector) => ({ selector, message }));
 }
 
+const IMPORT_ATTRIBUTE_MESSAGE = "attribut d'import interdit (chargeur Turbopack possible)";
+
 /** Règles générales, appliquées à toutes les zones hors tests. */
 const GENERAL_SYNTAX = [
   ...sourceSelectors(UNNORMALIZED_PATH, UNNORMALIZED_MESSAGE),
+  // `with { turbopackLoader: … }` (ou `assert { … }`) : chargeur maison par import (T06e).
+  {
+    selector: ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration)[attributes.length>0]",
+    message: IMPORT_ATTRIBUTE_MESSAGE,
+  },
+  { selector: "ImportExpression[options.type]", message: IMPORT_ATTRIBUTE_MESSAGE },
   { selector: `ImportExpression:not(${FIXED("source")})`, message: NON_LITERAL_MESSAGE },
   { selector: `CallExpression[callee.name='require']:not(${FIXED("arguments.0")})`, message: NON_LITERAL_MESSAGE },
   // `require` ne s'écrit qu'en appel direct `require("…")` / `` require(`…`) ``
