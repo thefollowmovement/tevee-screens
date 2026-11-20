@@ -29,6 +29,12 @@ describe("frontières d'import du dépôt (résolution réelle)", () => {
     expect(files.some((f) => f.startsWith("node_modules/") || f.startsWith(".next/"))).toBe(false);
   });
 
+  it("ajoute les fichiers connus de git, même dans un dossier non parcouru (drizzle/meta)", () => {
+    const { all } = listSourceFiles(ROOT);
+    expect(all.has("drizzle/meta/_journal.json")).toBe(true);
+    expect(all.has("src/app/favicon.ico")).toBe(true);
+  });
+
   it("aucun import ne franchit une frontière", () => {
     const violations = checkImportBoundaries(ROOT, { testInclude, builtinModules });
     expect(violations, `\n${formatViolations(violations)}\n`).toEqual([]);

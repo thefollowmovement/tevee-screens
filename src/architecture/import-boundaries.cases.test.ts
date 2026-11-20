@@ -9,6 +9,7 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { afterAll, describe, expect, it } from "vitest";
 import vitestConfig from "../../vitest.config.mjs";
+import { execFileSync } from "node:child_process";
 import { checkImportBoundaries, formatViolations, type Violation } from "./import-boundaries";
 
 const REPO = path.resolve(import.meta.dirname, "../..");
@@ -62,7 +63,7 @@ afterAll(() => {
 type Extra = Record<string, string> & { [symlink: `@link:${string}`]: string };
 
 /** Crée un dépôt miniature (BASE + fichiers du cas) et renvoie ses violations. */
-function check(extra: Extra = {}): Violation[] {
+function check(extra: Extra = {}, beforeCheck?: (root: string) => void): Violation[] {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "t06d-"));
   tempDirs.push(root);
   // node_modules du dépôt : next, postgres, @electric-sql/pglite résolus pour de vrai.
@@ -78,6 +79,7 @@ function check(extra: Extra = {}): Violation[] {
     fs.mkdirSync(path.dirname(link), { recursive: true });
     fs.symlinkSync(target, link);
   }
+  beforeCheck?.(root);
   return checkImportBoundaries(root, { testInclude, builtinModules });
 }
 
@@ -99,6 +101,7 @@ const R_LOADER = /chargement de module détourné/;
 const R_EVAL = /eval \/ Function/;
 const R_UNRESOLVED = /non résolu|introuvable/;
 const R_RELAY = /point d'entrée hors application/;
+const R_NOT_SCANNED = /cible non contrôlée/;
 
 describe("dépôt miniature de référence", () => {
   it("est conforme (aucune violation)", () => {
@@ -182,10 +185,11 @@ describe("contournements de la QA T06c : refusés", () => {
     expectRefused(v, "src/app/page.tsx", R_RELAY);
   });
 
-  it("mock-xibo/ et fichiers racine non importables par l'application", () => {
+  it("mock-xibo/ et fichiers racine (code) non importables par l'application", () => {
     const v = check({
+      "relay.config.ts": 'export const x = 1;\n',
       "src/lib/a.ts": 'export * from "../../mock-xibo/server";\n',
-      "src/lib/b.ts": 'export * from "../../package.json";\n',
+      "src/lib/b.ts": 'export * from "../../relay.config";\n',
     });
     expectRefused(v, "src/lib/a.ts", R_RELAY);
     expectRefused(v, "src/lib/b.ts", R_RELAY);
@@ -416,6 +420,158 @@ describe("imports légitimes : acceptés", () => {
     if (code.includes('import("./y")')) extra["src/app/y.tsx"] = "export default function Y() { return null; }\n";
     if (file === "src/app/x.ts" && code.includes("globals.css")) extra["src/app/globals.css"] = "body {}\n";
     const v = check(extra);
+    expect(v, show(v)).toEqual([]);
+  });
+});
+
+describe("tour 2 — relais en deux étapes par un dossier racine", () => {
+  it("src/app → lib/relay → scripts/seed → base brute : refusé dans lib/relay", () => {
+    const v = check({
+      "scripts/seed.ts": 'export { getRawDatabase } from "../src/server/db/client";\n',
+      "lib/relay.ts": 'export { getRawDatabase } from "../scripts/seed";\n',
+      "src/app/page.tsx": 'import { getRawDatabase } from "../../lib/relay";\nexport default function P() { void getRawDatabase; return null; }\n',
+    });
+    expectRefused(v, "lib/relay.ts", R_RELAY);
+  });
+
+  it("lib/relay → relay.config.ts → db/client : refusé dans lib/relay", () => {
+    const v = check({
+      "relay.config.ts": 'export { getRawDatabase } from "./src/server/db/client";\n',
+      "lib/relay.ts": 'export { getRawDatabase } from "../relay.config";\n',
+    });
+    expectRefused(v, "lib/relay.ts", R_RELAY);
+  });
+
+  it("scripts/, mock-xibo/, e2e/ et la racine peuvent s'importer entre eux", () => {
+    const v = check({
+      "scripts/x.ts": 'export * from "../mock-xibo/server";\nexport * from "../relay.config";\n',
+      "relay.config.ts": 'export const c = 1;\n',
+      "e2e/y.ts": 'export * from "../scripts/x";\n',
+    });
+    expect(v, show(v)).toEqual([]);
+  });
+});
+
+describe("tour 2 — énumération : aucun fichier atteignable hors contrôle", () => {
+  it.each(["build", "dist", "out", "coverage", ".next", "drizzle/meta"])("cible dans %s/ (non parcouru) : refusée", (dir) => {
+    const v = check({
+      [`${dir}/relais.ts`]: "export const x = 1;\n",
+      "src/lib/a.ts": `export * from "../../${dir}/relais";\n`,
+    });
+    expectRefused(v, "src/lib/a.ts", R_NOT_SCANNED);
+  });
+
+  it("fichier versionné dans drizzle/meta/ : analysé comme importateur (git ls-files)", () => {
+    const v = check(
+      { "drizzle/meta/relais.ts": 'export * from "../../src/server/auth/internal/screens-assign";\n' },
+      (root) => {
+        execFileSync("git", ["init", "-q"], { cwd: root });
+        execFileSync("git", ["add", "drizzle/meta/relais.ts"], { cwd: root });
+      },
+    );
+    expectRefused(v, "drizzle/meta/relais.ts", R_INTERNAL);
+  });
+
+  it("node_modules imbriqué et package.json imbriqué : refusés", () => {
+    const v = check({
+      "src/lib/node_modules/relais/index.js": "export const x = 1;\n",
+      "src/app/qa/package.json": "{}",
+    });
+    expectRefused(v, "src/lib/node_modules", /node_modules imbriqué/);
+    expectRefused(v, "src/app/qa/package.json", /package\.json imbriqué/);
+  });
+
+  it("paquet dans un node_modules imbriqué : cible non contrôlée", () => {
+    const v = check({
+      "src/lib/node_modules/relais/package.json": JSON.stringify({ name: "relais", main: "index.js" }),
+      "src/lib/node_modules/relais/index.js": "export const x = 1;\n",
+      "src/lib/a.ts": 'export * from "relais";\n',
+    });
+    expectRefused(v, "src/lib/a.ts", R_NOT_SCANNED);
+  });
+
+  it.each(["relay.d.ts", "relay.d.x.ts", "relay.d.v1.ts"])("%s importé : analysé comme du code", (name) => {
+    const v = check({
+      [`src/lib/${name}`]: `export * from "${INTERNAL}";\n`,
+      "src/lib/a.ts": `export * from "./${name.replace(/\.ts$/, "")}";\n`,
+    });
+    expectRefused(v, `src/lib/${name}`, R_INTERNAL);
+  });
+
+  it("fichier sans extension dans un dossier de code : refusé ; et résolution ambiguë", () => {
+    const v = check({
+      "src/lib/relais": `export * from "${INTERNAL}";\n`,
+      "src/lib/relais.ts": "export const x = 1;\n",
+      "src/lib/a.ts": 'export * from "./relais";\n',
+    });
+    expectRefused(v, "src/lib/relais", /sans extension/);
+    expectRefused(v, "src/lib/a.ts", /résolution ambiguë/);
+  });
+
+  it("extension inconnue dans un dossier de code : refusée", () => {
+    expectRefused(check({ "src/lib/x.vue": "<template />\n" }), "src/lib/x.vue", /extension inconnue/);
+  });
+
+  it("#imports conditionnels du package.json racine : chaque cible contrôlée", () => {
+    const v = check({
+      "package.json": JSON.stringify({
+        name: "fixture",
+        type: "module",
+        imports: { "#relais": { "react-server": "./src/server/auth/internal/screens-assign.ts", default: "./src/lib/leurre.ts" } },
+      }),
+      "src/lib/leurre.ts": "export const x = 1;\n",
+      "src/app/x.ts": 'export * from "#relais";\n',
+    });
+    expectRefused(v, "src/app/x.ts", R_INTERNAL);
+    expectRefused(v, "src/app/x.ts", /dépend des conditions/);
+  });
+
+  it("exports en auto-référence avec condition node : chaque cible contrôlée", () => {
+    const v = check({
+      "package.json": JSON.stringify({
+        name: "fixture",
+        type: "module",
+        exports: { "./relais": { node: "./src/server/auth/internal/screens-assign.ts", default: "./src/lib/leurre.ts" } },
+      }),
+      "src/lib/leurre.ts": "export const x = 1;\n",
+      "src/app/x.ts": 'export * from "fixture/relais";\n',
+    });
+    expectRefused(v, "src/app/x.ts", R_INTERNAL);
+  });
+
+  it("lien symbolique vers un fichier non-code (.env.local) : accepté", () => {
+    const v = check({ ".env.partage": "A=1\n", "@link:.env.local": ".env.partage" });
+    expect(v, show(v)).toEqual([]);
+  });
+
+  it("db/process-singleton relève de la base brute", () => {
+    const v = check({
+      "src/server/db/process-singleton.ts": "export const db = 1;\n",
+      "src/app/x.ts": 'export * from "@/server/db/process-singleton";\n',
+    });
+    expectRefused(v, "src/app/x.ts", R_RAW);
+  });
+});
+
+describe("tour 2 — appels masqués", () => {
+  it.each([
+    ["const { require: r } = module", `const { require: r } = module;\nexport const x = () => r("${INTERNAL}");\n`, R_LOADER],
+    ["const { require } = module", `const { require } = module;\nexport const x = require;\n`, /`require` utilisé autrement|chargement de module détourné/],
+    ["const { ['require']: r } = module", `const { ["require"]: r } = module;\nexport const x = r;\n`, R_LOADER],
+    ["({ require: r } = module)", `let r: unknown;\n({ require: r } = module);\nexport const x = r;\n`, R_LOADER],
+    ["const { eval: e } = globalThis", 'const { eval: e } = globalThis;\nexport const x = () => e("1");\n', R_EVAL],
+    ["const { Function: F } = globalThis", 'const { Function: F } = globalThis;\nexport const x = () => new F("return 1");\n', R_EVAL],
+    ["paramètre ({ require: r })", `export const f = ({ require: r }: { require: (s: string) => unknown }) => r("${INTERNAL}");\n`, R_LOADER],
+    ["const { createRequire: c } = m", 'declare const m: { createRequire: unknown };\nconst { createRequire: c } = m;\nexport const x = c;\n', R_LOADER],
+    ["(module as any).constructor._load", `export const x = () => (module as any).constructor._load("${INTERNAL}");\n`, R_LOADER],
+    ["import de jiti", 'import createJiti from "jiti";\nexport const j = createJiti;\n', R_LOADER],
+    ["import de tsx/esm/api", 'import { tsImport } from "tsx/esm/api";\nexport const t = tsImport;\n', R_LOADER],
+  ])("%s : refusé", (_label, code, rule) => {
+    expectRefused(check({ "src/lib/a.ts": code }), "src/lib/a.ts", rule);
+  });
+
+  it("déstructuration ordinaire : acceptée", () => {
+    const v = check({ "src/lib/a.ts": "const { a, b: c } = { a: 1, b: 2 };\nexport const x = [a, c];\n" });
     expect(v, show(v)).toEqual([]);
   });
 });
