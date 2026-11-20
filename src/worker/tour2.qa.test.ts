@@ -10,7 +10,8 @@ import { computeScreenState, isScreenOnline } from "@/server/screens/status";
 import { MAX_SCREENSHOT_BYTES } from "@/server/storage";
 import type { XiboClient, XiboDisplay } from "@/server/xibo";
 import { JOB_HANDLERS } from "./jobs/handlers";
-import { INTERRUPTED_TOO_OFTEN, JOB_INTERNAL_ERROR_ALERT, runNextJob, type JobHandlers } from "./jobs/runner";
+import { INTERRUPTED_TOO_OFTEN, runNextJob, type JobHandlers } from "./jobs/runner";
+import { JOB_FAILED_ALERT } from "@/server/alerts/types";
 import { syncScreens } from "./sync";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
@@ -31,7 +32,9 @@ const job = async (id: string) => (await b.handle.db.select().from(jobs).where(e
 const allJobs = () => b.handle.db.select().from(jobs);
 const screen = async (id: string) => (await b.handle.db.select().from(screens).where(eq(screens.id, id)))[0]!;
 const byDisplay = async () => new Map((await b.handle.db.select().from(screens)).map((s) => [s.xiboDisplayId, s]));
-const internalAlerts = () => b.handle.db.select().from(alerts).where(eq(alerts.type, JOB_INTERNAL_ERROR_ALERT));
+// T12 : l'erreur interne est portée par l'alerte « tâche en échec » (details.internal).
+const internalAlerts = async () =>
+  (await b.handle.db.select().from(alerts).where(eq(alerts.type, JOB_FAILED_ALERT))).filter((a) => a.details.internal === true);
 const run = () => runNextJob(b.deps, JOB_HANDLERS);
 const storedFiles = async () => {
   try {
@@ -152,7 +155,7 @@ describe("QA T05a tour 2 — alerte admin pour une erreur interne", () => {
     }
     let list = await internalAlerts();
     expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ clientId: null, resolved: false, level: "critical" });
+    expect(list[0]).toMatchObject({ clientId: b.ids.A, resolved: false, level: "critical" });
     expect(list[0]!.message).toContain(j.id);
 
     // L'admin résout l'alerte ; nouvel échec : nouvelle alerte.
@@ -164,15 +167,15 @@ describe("QA T05a tour 2 — alerte admin pour une erreur interne", () => {
     expect(list.filter((a) => !a.resolved)).toHaveLength(1);
   });
 
-  it("deux jobs différents : deux alertes ; invisibles des clients, visibles de l'admin", async () => {
+  it("deux jobs différents : deux alertes ; chaque client ne voit que la sienne, l'admin les deux", async () => {
     await data.jobs.create(b.ctx.a, { type: "publish" });
     await data.jobs.create(b.ctx.b, { type: "publish" });
     for (let i = 0; i < 8; i++) await runNextJob(b.deps, exploding);
     expect(await internalAlerts()).toHaveLength(2);
-    const types = async (ctx: typeof b.ctx.a) => (await data.alerts.list(ctx)).map((a) => a.type);
-    expect(await types(b.ctx.a)).not.toContain(JOB_INTERNAL_ERROR_ALERT);
-    expect(await types(b.ctx.b)).not.toContain(JOB_INTERNAL_ERROR_ALERT);
-    expect((await types(b.ctx.admin)).filter((t) => t === JOB_INTERNAL_ERROR_ALERT)).toHaveLength(2);
+    const jobAlerts = async (ctx: typeof b.ctx.a) => (await data.alerts.list(ctx)).filter((a) => a.type === JOB_FAILED_ALERT);
+    expect((await jobAlerts(b.ctx.a)).map((a) => a.clientId)).toEqual([b.ids.A]);
+    expect((await jobAlerts(b.ctx.b)).map((a) => a.clientId)).toEqual([b.ids.B]);
+    expect(await jobAlerts(b.ctx.admin)).toHaveLength(2);
   });
 
   it("le message d'erreur du job, visible du client, ne contient pas le détail technique", async () => {
@@ -311,7 +314,8 @@ describe("QA T05a tour 2 — écriture d'un écran qui échoue en pleine synchro
     expect(rows.get(3)).toEqual(before);
     expect(b.logs.some((l) => l.level === "warn" && /Écran Xibo 3/.test(l.message))).toBe(true);
     // L'échec n'est pas confondu avec Xibo injoignable.
-    expect((await b.handle.db.select().from(alerts)).filter((a) => !a.resolved)).toHaveLength(0);
+    // (T12 : l'écran 2, hors ligne depuis 3 h dans le mock, a sa propre alerte « hors ligne ».)
+    expect((await b.handle.db.select().from(alerts)).filter((a) => !a.resolved && a.type === "xibo_unreachable")).toHaveLength(0);
   });
 
   it("compteur « absent » d'un écran en échec : les autres écrans absents sont comptés", async () => {

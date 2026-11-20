@@ -329,12 +329,14 @@ describe("fenêtre de 7 jours (createdSince) : isolation et limites", () => {
     }
   });
 
-  it("tâche active vieille de plus de 7 jours (worker arrêté) : la carte ne dit rien, le bouton ne promet pas « d'ici une minute » à tort ? — comportement documenté", async () => {
+  it("tâche active vieille de plus de 7 jours (worker arrêté) : la carte l'affiche (T12), l'anti-rebond la voit", async () => {
     await insertJob(f.ids.A, ids.vitrine, { status: "pending", createdAt: new Date(Date.now() - 8 * DAY) });
     const card = (await loadScreensOverview(ctxA(), new Date(), { data: createDataAccess(f.handle.db) })).screens.find(
       (s) => s.name === "Vitrine",
     )!;
-    expect(card.capture).toBeNull();
+    // T12 : une demande encore active n'est plus cachée, quel que soit son âge (le
+    // worker l'abandonne après 7 jours quand il tourne : voir src/worker/alerts.test.ts).
+    expect(card.capture?.kind === "running" || card.capture?.kind === "waiting").toBe(true);
     await as("a");
     const r = (await rafraichir(ids.vitrine, f.ids.A)) as CaptureState;
     // L'anti-rebond voit encore la vieille tâche : « déjà demandée », aucune nouvelle tâche.

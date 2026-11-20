@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EspaceClient } from "@/components/espace-shell";
+import { loadClientAlerts } from "@/server/alerts/view";
 import { OTHER_TAB_ERROR, requireClientSpace } from "@/server/auth/next";
 import { loadScreensOverview, type ScreenCard } from "@/server/screens/overview";
 import type { ScreenDisplayState } from "@/server/screens/status";
@@ -17,8 +18,11 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
   // Garde dans la page aussi (le layout ne suffit pas : ils s'exécutent en parallèle).
   const session = await requireClientSpace();
   const { erreur } = (await props.searchParams) ?? {};
-  const overview = await loadScreensOverview(session.ctx, new Date());
+  const now = new Date();
+  const overview = await loadScreensOverview(session.ctx, now);
+  const alerts = await loadClientAlerts(session.ctx, now);
   const offlineScreens = overview.screens.filter((s) => s.state === "offline");
+  const openAlerts = alerts.open.length;
 
   return (
     <EspaceClient session={session}>
@@ -48,13 +52,31 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
         </Link>
       </header>
 
-      {offlineScreens.length > 0 && (
+      {(offlineScreens.length > 0 || openAlerts > 0) && (
         // Une région nommée plutôt que plusieurs role="alert" : les lecteurs
         // d'écran ne lisent pas toutes les alertes d'un coup au chargement.
         <div role="region" aria-label="Alertes" className="flex flex-col gap-3">
           {offlineScreens.map((screen) => (
-            <OfflineAlert key={screen.id} screen={screen} />
+            <OfflineAlert
+              key={screen.id}
+              screen={screen}
+              teamNotified={alerts.teamNotifiedScreenIds.has(screen.id)}
+            />
           ))}
+          {openAlerts > 0 && (
+            <p
+              data-testid="resume-alertes"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-[#ECE1E6] bg-white px-5 py-2 text-[15px] text-prune"
+            >
+              <span>{plural(openAlerts, "alerte en cours", "alertes en cours")} pour votre commerce.</span>
+              <Link
+                href="/alertes"
+                className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
+              >
+                Voir les alertes
+              </Link>
+            </p>
+          )}
         </div>
       )}
 
@@ -94,7 +116,7 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
   );
 }
 
-function OfflineAlert({ screen }: { screen: ScreenCard }) {
+function OfflineAlert({ screen, teamNotified }: { screen: ScreenCard; teamNotified: boolean }) {
   const headline = screen.offlineFor
     ? `L'écran « ${screen.name} » ne répond plus depuis ${screen.offlineFor}`
     : `L'écran « ${screen.name} » ne répond pas`;
@@ -110,8 +132,9 @@ function OfflineAlert({ screen }: { screen: ScreenCard }) {
       {/* min-w-0 + wrap-anywhere : un nom très long sans espace se coupe au lieu de déborder
           (break-words seul ne réduit pas la largeur minimale du bloc). */}
       <p className="min-w-0 text-[15px] wrap-anywhere">
-        {/* « L'équipe Tevee est prévenue. » reviendra avec les alertes (T12). */}
         <strong>{headline}</strong> — vérifiez qu&apos;il est allumé et connecté.
+        {/* Seulement si l'e-mail d'alerte est réglé ET déjà parti pour cet écran : jamais de promesse fausse. */}
+        {teamNotified && " L'équipe Tevee est prévenue."}
       </p>
     </div>
   );

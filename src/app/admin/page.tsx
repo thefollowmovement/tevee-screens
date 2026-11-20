@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
 import { getDataAccess } from "@/server/auth";
 import { OTHER_TAB_ERROR, requireAdminSpace } from "@/server/auth/next";
+import { loadAdminAlerts } from "@/server/alerts/view";
 import { listBlockedDeletions } from "@/server/media/library";
 import { debloquerMedia, ouvrirEspace } from "./actions";
+import { AlertesSection } from "./alertes-section";
 
 export const metadata: Metadata = { title: "Clients — Tevee Screens" };
 
 export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const session = await requireAdminSpace();
-  const { erreur, media } = await searchParams;
+  const { erreur, media, alerte, type } = await searchParams;
+  const alertType = typeof type === "string" ? type : undefined;
+  const alertsData = await loadAdminAlerts(session.ctx, { type: alertType });
   const allClients = await getDataAccess().clients.list(session.ctx);
   const clients = allClients.filter((c) => c.active);
   const blocked = await listBlockedDeletions(session.ctx);
@@ -36,6 +40,16 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           Une suppression de ce média est en cours : attendez qu&apos;elle soit terminée.
         </p>
       )}
+      {erreur === "alerte-introuvable" && (
+        <p role="alert" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
+          Cette alerte n&apos;existe plus.
+        </p>
+      )}
+      {alerte === "traitee" && (
+        <p role="status" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
+          Alerte marquée comme traitée.
+        </p>
+      )}
       {media === "debloque" && (
         <p role="status" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
           Média débloqué : le client peut de nouveau l&apos;utiliser ou réessayer de le supprimer.
@@ -53,6 +67,9 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
               <div>
                 <p className="text-lg font-semibold text-prune-noir">{client.name}</p>
                 {client.city && <p className="text-prune/75">{client.city}</p>}
+                <p data-testid="alertes-client" className="text-sm text-prune/75">
+                  {alertCount(alertsData.openByClient.get(client.id) ?? 0)}
+                </p>
               </div>
               <form action={ouvrirEspace}>
                 <input type="hidden" name="clientId" value={client.id} />
@@ -67,6 +84,11 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           ))}
         </ul>
       )}
+      <AlertesSection
+        alerts={alertsData.alerts}
+        totalOpen={alertsData.totalOpen}
+        type={alertsData.type}
+      />
       {blocked.length > 0 && (
         <section aria-labelledby="medias-bloques" className="flex flex-col gap-3">
           <h2 id="medias-bloques" className="text-2xl font-bold text-prune">
@@ -107,4 +129,9 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       )}
     </>
   );
+}
+
+function alertCount(n: number): string {
+  if (n === 0) return "Aucune alerte ouverte";
+  return n === 1 ? "1 alerte ouverte" : `${n} alertes ouvertes`;
 }

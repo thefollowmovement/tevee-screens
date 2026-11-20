@@ -24,8 +24,9 @@ export default defineConfig({
     { name: "telephone", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
-    // Une capture de démonstration est posée sur « Terrasse » (scripts/e2e-capture.ts).
-    command: `rm -rf .pglite/e2e .storage/e2e && npm run db:seed && npx tsx --conditions=react-server scripts/e2e-capture.ts && npx next start -p ${PORT}`,
+    // Une capture de démonstration est posée sur « Terrasse » (scripts/e2e-capture.ts)
+    // et des alertes sont ouvertes (scripts/e2e-alertes.ts).
+    command: `rm -rf .pglite/e2e .storage/e2e && npm run db:seed && npx tsx --conditions=react-server scripts/e2e-capture.ts && npx tsx --conditions=react-server scripts/e2e-alertes.ts && npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/connexion`,
     reuseExistingServer: false,
     timeout: 120_000,

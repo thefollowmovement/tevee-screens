@@ -83,3 +83,33 @@ export function formatCaptureTime(takenAt: Date, now: Date): string {
   if (day === previousDay(today)) return `hier à ${time}`;
   return `${dateFormat.format(takenAt)} à ${time}`;
 }
+
+const dateTimeFormat = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: BUSINESS_TIME_ZONE,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const dateTimeSecondsFormat = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: BUSINESS_TIME_ZONE,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+/**
+ * Date et heure de Paris : « 25/10/2026 02:30 » (avec les secondes si
+ * demandé). Calculée à partir de l'instant : juste de part et d'autre d'un
+ * changement d'heure (l'heure de 02:00 à 03:00 du dernier dimanche d'octobre
+ * existe deux fois ; garder l'instant exact dans un attribut `dateTime`).
+ */
+export function formatParisDateTime(date: Date, options: { seconds?: boolean } = {}): string {
+  return (options.seconds ? dateTimeSecondsFormat : dateTimeFormat).format(date).replace(",", "");
+}

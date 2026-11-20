@@ -12,11 +12,16 @@ export const CAPTURE_GAVE_UP_OFFLINE =
 /** Écrit par le worker : l'écran n'a pas envoyé son image dans le délai. */
 export const CAPTURE_TIMEOUT = "L'écran n'a pas envoyé sa capture à temps ; nouvel essai prévu.";
 
+/** Écrit par le worker : demande restée active plus de 7 jours (worker arrêté longtemps), abandonnée. */
+export const CAPTURE_TOO_OLD = "Demande de capture trop ancienne (plus de 7 jours) : abandonnée par l'entretien du worker.";
+
 export const CAPTURE_FAILED_GENERIC = "La dernière capture n'a pas pu être prise. Réessayez dans quelques minutes.";
 
 const CLIENT_MESSAGES: Record<string, string> = {
   [CAPTURE_GAVE_UP_OFFLINE]:
     "La dernière capture n'a pas pu être prise : l'écran est resté hors ligne trop longtemps. Vérifiez qu'il est allumé et connecté, puis réessayez.",
+  [CAPTURE_TOO_OLD]:
+    "La dernière demande de capture était trop ancienne et a été abandonnée. Demandez une nouvelle capture.",
   [CAPTURE_TIMEOUT]:
     "La dernière capture n'a pas pu être prise : l'écran n'a pas envoyé son image à temps. Réessayez dans quelques minutes.",
 };

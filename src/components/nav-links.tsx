@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 export interface NavItem {
   href: string;
   label: string;
+  /** Mis en avant seulement sur cette adresse exacte (pas sur ses sous-pages). */
+  exact?: boolean;
 }
 
 /** Liens du menu latéral ; le lien de la page en cours est mis en avant. */
@@ -14,7 +16,7 @@ export function NavLinks({ items }: { items: readonly NavItem[] }) {
   return (
     <ul className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
       {items.map((item) => {
-        const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const current = pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
         return (
           <li key={item.href} className="shrink-0">
             <Link

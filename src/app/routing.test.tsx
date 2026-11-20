@@ -358,7 +358,7 @@ describe("proxy : raccourci de redirection (pas une protection)", () => {
     const { config, SESSION_COOKIE_PREFIX } = await import("../proxy");
     const { COOKIE_PREFIX } = await import("@/server/auth/better-auth");
     expect(SESSION_COOKIE_PREFIX).toBe(COOKIE_PREFIX);
-    for (const path of ["/ecrans", "/diffusion-express", "/campagnes", "/planning", "/mediatheque", "/admin"]) {
+    for (const path of ["/ecrans", "/diffusion-express", "/campagnes", "/planning", "/mediatheque", "/alertes", "/admin"]) {
       expect(config.matcher).toContain(`${path}/:path*`);
     }
     expect(config.matcher).not.toContain("/connexion/:path*");
