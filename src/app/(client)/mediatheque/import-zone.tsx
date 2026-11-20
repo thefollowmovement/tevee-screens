@@ -1,0 +1,197 @@
+"use client";
+// Import de fichiers : glisser-déposer ou bouton « Choisir des fichiers »
+// (vrai <label> + <input type="file" multiple>, utilisable au clavier ; sur
+// téléphone, le sélecteur propose la galerie). Chaque fichier est envoyé seul
+// à `POST /api/medias` (corps = le fichier brut) avec une barre de
+// progression ; une erreur sur un fichier n'arrête pas les autres.
+//
+// Les contrôles faits ici (type, taille, fichier vide) évitent seulement
+// d'envoyer pour rien : le serveur refait tous les contrôles, et reconnaît le
+// format au contenu du fichier.
+import { useRouter } from "next/navigation";
+import { useCallback, useId, useRef, useState, type DragEvent } from "react";
+import {
+  EMPTY_FILE,
+  FORMAT_NOT_SUPPORTED,
+  MAX_IMAGE_BYTES,
+  MAX_VIDEO_BYTES,
+  TOO_LARGE_IMAGE,
+  TOO_LARGE_VIDEO,
+} from "@/server/media/formats";
+
+/** Types proposés par le sélecteur (MOV : vidéos d'iPhone, converties sur le serveur). */
+export const ACCEPT = "image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.jpg,.jpeg,.png,.webp,.mp4,.mov";
+
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const VIDEO_TYPES = new Set(["video/mp4", "video/quicktime"]);
+const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
+const VIDEO_EXT = /\.(mp4|m4v|mov)$/i;
+
+/** Contrôle rapide avant envoi (le serveur décide) : message d'erreur ou null. */
+export function precheck(file: { name: string; type: string; size: number }): string | null {
+  if (file.size === 0) return EMPTY_FILE;
+  const isImage = IMAGE_TYPES.has(file.type) || IMAGE_EXT.test(file.name);
+  const isVideo = !isImage && (VIDEO_TYPES.has(file.type) || VIDEO_EXT.test(file.name));
+  if (!isImage && !isVideo) return FORMAT_NOT_SUPPORTED;
+  if (isImage && file.size > MAX_IMAGE_BYTES) return TOO_LARGE_IMAGE;
+  if (isVideo && file.size > MAX_VIDEO_BYTES) return TOO_LARGE_VIDEO;
+  return null;
+}
+
+type UploadStatus = "waiting" | "sending" | "done" | "error";
+interface Upload {
+  key: string;
+  name: string;
+  status: UploadStatus;
+  /** 0 à 100. */
+  progress: number;
+  error?: string;
+}
+
+const INTERRUPTED = "L'envoi a été interrompu (connexion perdue ?). Vérifiez votre connexion, puis réessayez.";
+const NOT_SIGNED_IN = "Vous n'êtes plus connecté : reconnectez-vous puis réessayez.";
+
+/** Envoie un fichier ; renvoie null si c'est bon, sinon le message d'erreur. */
+function send(file: File, clientId: string, onProgress: (percent: number) => void): Promise<string | null> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/medias?nom=${encodeURIComponent(file.name)}`);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.setRequestHeader("X-Espace-Client", clientId);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress(Math.round((event.loaded / event.total) * 100));
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(null);
+      if (xhr.status === 401) return resolve(NOT_SIGNED_IN);
+      try {
+        const body = JSON.parse(xhr.responseText) as { error?: unknown };
+        if (typeof body.error === "string" && body.error) return resolve(body.error);
+      } catch {
+        // Réponse illisible (proxy, page d'erreur) : message générique.
+      }
+      resolve("Le fichier n'a pas pu être enregistré. Réessayez.");
+    };
+    xhr.onerror = () => resolve(INTERRUPTED);
+    xhr.onabort = () => resolve(INTERRUPTED);
+    xhr.send(file);
+  });
+}
+
+export function ImportZone({ clientId }: { clientId: string }) {
+  const router = useRouter();
+  const inputId = useId();
+  const hintId = useId();
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const counter = useRef(0);
+
+  const update = (key: string, patch: Partial<Upload>) =>
+    setUploads((list) => list.map((u) => (u.key === key ? { ...u, ...patch } : u)));
+
+  const addFiles = useCallback(
+    (files: FileList | File[] | null) => {
+      if (!files || files.length === 0) return;
+      const items = Array.from(files).map((file) => {
+        counter.current += 1;
+        const error = precheck(file);
+        const upload: Upload = {
+          key: `${counter.current}`,
+          name: file.name || "Sans nom",
+          status: error ? "error" : "waiting",
+          progress: 0,
+          ...(error ? { error } : {}),
+        };
+        return { file, upload };
+      });
+      setUploads((list) => [...items.map((i) => i.upload), ...list]);
+      // Un fichier à la fois (connexion des téléphones), dans l'ordre choisi.
+      for (const { file, upload } of items) {
+        if (upload.status === "error") continue;
+        queue.current = queue.current.then(async () => {
+          update(upload.key, { status: "sending" });
+          const error = await send(file, clientId, (progress) => update(upload.key, { progress }));
+          update(upload.key, error ? { status: "error", error } : { status: "done", progress: 100 });
+          if (!error) router.refresh();
+        });
+      }
+    },
+    [clientId, router],
+  );
+
+  const onDrop = (event: DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    setDragging(false);
+    addFiles(event.dataTransfer.files);
+  };
+
+  return (
+    <section aria-label="Importer des fichiers" className="flex flex-col gap-3">
+      <div
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+        data-testid="zone-depot"
+        className={`flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-5 py-6 text-center transition-colors focus-within:border-prune-noir ${
+          dragging ? "border-rose bg-rose/10" : "border-prune/30 bg-white"
+        }`}
+      >
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-prune/70">
+          <path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4" />
+        </svg>
+        <p id={hintId} className="text-prune/80">
+          Glissez ici vos images (JPG, PNG, WebP : 20 Mo au plus) ou vidéos (MP4 : 300 Mo au plus)
+        </p>
+        {/* Vrai <input type="file"> rendu invisible mais focalisable : Tab puis Entrée ou Espace. */}
+        <input
+          id={inputId}
+          type="file"
+          multiple
+          accept={ACCEPT}
+          aria-describedby={hintId}
+          className="peer sr-only"
+          onChange={(event) => {
+            addFiles(event.currentTarget.files);
+            event.currentTarget.value = "";
+          }}
+        />
+        <label
+          htmlFor={inputId}
+          className="inline-flex min-h-11 cursor-pointer items-center rounded-lg bg-rose px-5 font-bold text-prune-noir hover:bg-rose/90 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-prune-noir"
+        >
+          Choisir des fichiers
+        </label>
+      </div>
+
+      {uploads.length > 0 && (
+        <ul aria-label="Fichiers envoyés" aria-live="polite" className="flex flex-col gap-2">
+          {uploads.map((u) => (
+            <li key={u.key} className="flex flex-col gap-1 rounded-xl bg-white px-4 py-3 shadow-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="min-w-0 truncate font-semibold">{u.name}</span>
+                <span className="text-sm text-prune/80">
+                  {u.status === "waiting" && "En attente…"}
+                  {u.status === "sending" && `Envoi au serveur… ${u.progress} %`}
+                  {u.status === "done" && "Reçu : envoi vers les écrans en cours"}
+                  {u.status === "error" && "Refusé"}
+                </span>
+              </div>
+              {(u.status === "sending" || u.status === "waiting") && (
+                <progress max={100} value={u.progress} aria-label={`Envoi de ${u.name}`} className="h-2 w-full accent-rose" />
+              )}
+              {u.status === "error" && (
+                <p role="alert" className="text-sm font-medium text-prune-noir">
+                  {u.error}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

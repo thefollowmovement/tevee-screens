@@ -29,6 +29,8 @@ vi.mock("next/navigation", () => ({
     throw new NotFound();
   },
   usePathname: () => "/ecrans",
+  // Utilisé par la zone d'import de la Médiathèque (T07b).
+  useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
 }));
 vi.mock("@/server/db/unsafe-system", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/db/unsafe-system")>()),
@@ -146,7 +148,8 @@ describe("QA : admin dans l'espace d'un client", () => {
     // Chef : recalculé à chaque navigation), plus par le layout.
     const { default: Page } = (await import(/* @vite-ignore */ mod)) as { default: () => Promise<ReactElement> };
     await adminIn(f.ids.A);
-    expect(await outcome(() => Page())).toContain("Bientôt disponible");
+    // [Dév T07b] La Médiathèque n'est plus « Bientôt disponible » : on vérifie que la page est rendue.
+    expect(await outcome(() => Page())).toContain("<h1");
     const html = await outcome(() => Page());
     expect(html).toMatch(/Vous êtes dans l&#x27;espace de <strong[^>]*>Le Comptoir<\/strong>/);
   });

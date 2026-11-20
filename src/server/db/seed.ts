@@ -41,9 +41,11 @@ const ID = {
   screenTerrasse: "demo-screen-comptoir-terrasse",
   screenMartin: "demo-screen-martin-caisse",
   screenFree: "demo-screen-non-attribue",
-  mediaCafe: "demo-media-comptoir-cafe",
-  mediaHappy: "demo-media-comptoir-happy-hour",
-  mediaCroissant: "demo-media-martin-croissants",
+  // Médias : identifiants au format UUID, comme ceux créés par l'application
+  // (les routes de la médiathèque refusent tout autre format).
+  mediaCafe: "00000000-0000-4000-8000-000000000003",
+  mediaHappy: "00000000-0000-4000-8000-000000000001",
+  mediaCroissant: "00000000-0000-4000-8000-000000000002",
   campaignHappy: "demo-campaign-comptoir-happy-hour",
   campaignPetitDej: "demo-campaign-martin-petit-dej",
 } as const;

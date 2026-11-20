@@ -30,6 +30,8 @@ vi.mock("next/navigation", () => ({
     throw new NotFound();
   },
   usePathname: () => "/ecrans",
+  // Utilisé par la zone d'import de la Médiathèque (T07b).
+  useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
 }));
 vi.mock("@/server/db/unsafe-system", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/db/unsafe-system")>()),

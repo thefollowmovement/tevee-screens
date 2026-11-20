@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
 import { getDataAccess } from "@/server/auth";
 import { OTHER_TAB_ERROR, requireAdminSpace } from "@/server/auth/next";
-import { ouvrirEspace } from "./actions";
+import { listBlockedDeletions } from "@/server/media/library";
+import { debloquerMedia, ouvrirEspace } from "./actions";
 
 export const metadata: Metadata = { title: "Clients — Tevee Screens" };
 
 export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const session = await requireAdminSpace();
-  const { erreur } = await searchParams;
-  const clients = (await getDataAccess().clients.list(session.ctx)).filter((c) => c.active);
+  const { erreur, media } = await searchParams;
+  const allClients = await getDataAccess().clients.list(session.ctx);
+  const clients = allClients.filter((c) => c.active);
+  const blocked = await listBlockedDeletions(session.ctx);
+  const clientName = new Map(allClients.map((c) => [c.id, c.name]));
   return (
     <>
       <h1 className="text-3xl font-bold tracking-tight text-prune">Clients</h1>
@@ -20,6 +24,21 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       {erreur === "autre-onglet" && (
         <p role="alert" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
           {OTHER_TAB_ERROR}
+        </p>
+      )}
+      {erreur === "media-introuvable" && (
+        <p role="alert" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
+          Ce média n&apos;existe plus.
+        </p>
+      )}
+      {erreur === "suppression-active" && (
+        <p role="alert" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
+          Une suppression de ce média est en cours : attendez qu&apos;elle soit terminée.
+        </p>
+      )}
+      {media === "debloque" && (
+        <p role="status" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
+          Média débloqué : le client peut de nouveau l&apos;utiliser ou réessayer de le supprimer.
         </p>
       )}
       {clients.length === 0 ? (
@@ -47,6 +66,44 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
             </li>
           ))}
         </ul>
+      )}
+      {blocked.length > 0 && (
+        <section aria-labelledby="medias-bloques" className="flex flex-col gap-3">
+          <h2 id="medias-bloques" className="text-2xl font-bold text-prune">
+            Médias bloqués en suppression
+          </h2>
+          <p className="text-prune/80">
+            La suppression de ces médias a échoué sans que l&apos;on sache si Xibo les a déjà effacés : ils ne
+            peuvent plus être utilisés. <strong>Vérifiez d&apos;abord dans Xibo</strong> (médiathèque, dossier du
+            client, nom « tevee-media-… ») : si le média y est encore, « Débloquer » le rend de nouveau utilisable ;
+            s&apos;il n&apos;y est plus, demandez plutôt au client de réessayer la suppression.
+          </p>
+          <ul className="flex flex-col gap-3" aria-label="Médias bloqués">
+            {blocked.map((m) => (
+              <li
+                key={m.id}
+                className="flex flex-col gap-3 rounded-2xl bg-white px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold break-words text-prune-noir">{m.name}</p>
+                  <p className="text-prune/75">
+                    {clientName.get(m.clientId) ?? "Client inconnu"} · nom dans Xibo : tevee-media-{m.id}
+                  </p>
+                  {m.lastError && <p className="text-sm break-words text-prune/75">{m.lastError}</p>}
+                </div>
+                <form action={debloquerMedia}>
+                  <input type="hidden" name="mediaId" value={m.id} />
+                  <button
+                    type="submit"
+                    className="min-h-11 rounded-lg border-2 border-prune-noir px-5 font-semibold text-prune-noir hover:bg-creme focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir"
+                  >
+                    Débloquer<span className="sr-only"> : {m.name}</span>
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );
