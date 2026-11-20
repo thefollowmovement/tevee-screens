@@ -353,7 +353,57 @@ export async function GET() {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Tour 3 (commit 22d6f72) : import.meta.url en liste blanche
+// ---------------------------------------------------------------------------
+
+describe("QA T06f tour 3 — rejeu avec de vrais builds : refusés", () => {
+  it("base par fonction fléchée `const base = () => import.meta.url` (build : fil compilé, exit 0) : refusé", () => {
+    const file = "src/app/f4/route.ts";
+    const v = check({
+      [file]: `import { Worker as W } from "node:worker_threads";
+const base = () => import.meta.url;
+export function GET() { new W(new URL("../../server/auth/repositories/screens.ts", base())); return new Response("x"); }
+`,
+    });
+    expectRefused(v, file, /import\.meta\.url hors liste blanche/);
+  });
+});
+
+describe("QA T06f tour 3 — BLOQUANT : import.meta.url en 2e argument d'une fonction quelconque qui le renvoie", () => {
+  // Prouvé par build (branche au commit 22d6f72) : Turbopack évalue la
+  // fonction, compile le dépôt de la garde en fil
+  // (`e.r(<chargeur de fil>)(t.Worker)`) et la route renvoie « exit 0 ».
+  // Verrou vert : « 2e argument direct d'un appel » accepte n'importe quel
+  // appel ; le 1er argument ("../favicon.ico", "./") est un fichier non-code
+  // ou un dossier, donc permis, et la valeur renvoyée n'est plus suivie.
+  // Piste : limiter la 1re place de la liste blanche à `new URL("littéral",
+  // import.meta.url)` (new, appelé `URL`). Le cas `const b = new URL("…",
+  // import.meta.url)` réutilisé comme base n'est PAS suivi par Turbopack
+  // (prouvé : Node cherche « .next/server/auth/repositories/screens.ts »).
+  const route = (decl: string) => `import { Worker as W } from "node:worker_threads";
+${decl}
+export const dynamic = "force-static";
+export async function GET() {
+  const w = new W(new URL("../../server/auth/repositories/screens.ts", base));
+  const r = await new Promise<string>((ok) => { w.on("exit", (c) => ok("exit " + c)); });
+  return new Response(\`QA-PREUVE:\${r}\`);
+}
+`;
+  it.each([
+    ["fonction fléchée à 2 paramètres", 'const pick = (_a: string, b: string) => b;\nconst base = pick("../favicon.ico", import.meta.url);'],
+    ["expression de fonction", 'const pick2 = function (_a: string, x: string) { return x; };\nconst base = pick2("./", import.meta.url);'],
+  ])("%s : le verrou doit refuser", (_label, decl) => {
+    const file = "src/app/h1/route.ts";
+    const v = check({ "src/app/favicon.ico": "ico", [file]: route(decl) });
+    expectRefused(v, file);
+  });
+});
+
 describe("QA T06f — backlog (non bloquant selon la règle)", () => {
+  it.todo(
+    "tour 3, non exploitables (prouvé par build) : `fileURLToPath(import.meta.url)` puis `new W(new URL(p, pathToFileURL(chemin)))`, `import.meta.dirname` + pathToFileURL, `URL.parse(\"./\", import.meta.url)` réutilisé comme base — Turbopack ne les suit pas, Node exécute le fichier source d'origine dans src/ et échoue sur l'alias @/ ; `new W(path.join(import.meta.dirname, …))` et `new W(import.meta.dirname + …)` — build en échec (« Can't resolve <dynamic> »)",
+  );
   it.todo(
     "import.meta.env (documenté par Turbopack : import.meta.env.DEV, MODE…) est refusé hors des tests : utiliser process.env.NODE_ENV ; à rappeler dans la doc si un ticket en a besoin",
   );
