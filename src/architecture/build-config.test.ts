@@ -210,6 +210,11 @@ describe("next.config : valeur évaluée comparée à la liste blanche exacte", 
     expectRefused(v, "next.config.mjs", R_NEXT, "prototype Object/Array modifié");
   });
 
+  it("Next.config.mjs (casse différente, chargé sous macOS/Windows) : contrôlé aussi", () => {
+    const v = check({ "Next.config.mjs": `const clean = ${CLEAN};\nexport default { ...clean, webpack: (c) => c };\n` });
+    expectRefused(v, "Next.config.mjs", R_NEXT, "webpack (fonction)");
+  });
+
   it("export par défaut absent ou erreur au chargement : refusé", () => {
     expectRefused(check({ "next.config.mjs": `export const turbopack = {};\n` }), "next.config.mjs", R_NEXT, "(configuration entière)");
     expectRefused(check({ "next.config.mjs": "throw new Error(\"boum\");\n" }), "next.config.mjs", R_NEXT, "évaluation impossible : boum");
@@ -285,7 +290,7 @@ describe("PostCSS, Babel, tsconfig.json, package.json racine", () => {
     expectRefused(check({ [file]: code }), file, R_POSTCSS, target);
   });
 
-  it.each([".babelrc", ".babelrc.json", "babel.config.js", "babel.config.cjs", "src/lib/.babelrc"])("Babel — %s : refusé", (file) => {
+  it.each([".babelrc", ".babelrc.json", "babel.config.js", "babel.config.cjs", "Babel.config.json", "src/lib/.babelrc"])("Babel — %s : refusé", (file) => {
     expectRefused(check({ [file]: "{}" }), file, /configuration Babel interdite/);
   });
 

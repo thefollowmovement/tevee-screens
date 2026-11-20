@@ -312,7 +312,7 @@ const FORBIDDEN_NEXT_CONFIG_KEYS = new Set(["resolveAlias", "webpack", "conditio
 export function checkNextConfig(root: string): Violation[] {
   const violations: Violation[] = [];
   for (const name of fs.readdirSync(root).sort()) {
-    if (!/^next\.config\.(ts|mts|cts|js|mjs|cjs)$/.test(name)) continue;
+    if (!NEXT_CONFIG_FILE.test(name)) continue;
     const sf = ts.createSourceFile(name, fs.readFileSync(path.join(root, name), "utf8"), ts.ScriptTarget.Latest, true, scriptKind(name));
     const visit = (node: ts.Node): void => {
       let key: string | undefined;
@@ -381,7 +381,8 @@ const BABEL_FORBIDDEN = "configuration Babel interdite (ses plugins peuvent ré�
 const DATA_ONLY =
   "un fichier de configuration doit rester une simple déclaration de données (import type, const, littéraux, export default) : pas d'import à l'exécution, d'appel, de clé calculée, d'étalement « ... », de variable d'environnement";
 
-const NEXT_CONFIG_FILE = /^next\.config\.(ts|mts|cts|js|mjs|cjs)$/;
+/** Insensible à la casse : sous macOS/Windows, Next charge aussi `Next.config.ts`. */
+const NEXT_CONFIG_FILE = /^next\.config\.(ts|mts|cts|js|mjs|cjs)$/i;
 const POSTCSS_CONFIG_FILE = /^\.?postcss(rc|\.config)(\.[a-z]+)?$/i;
 const BABEL_CONFIG_FILE = /^(\.babelrc|babel\.config)(\.[a-z]+)?$/i;
 /** Phases avec lesquelles Next appelle une configuration exportée sous forme de fonction. */
