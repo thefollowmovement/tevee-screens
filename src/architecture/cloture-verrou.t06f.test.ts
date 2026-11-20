@@ -274,7 +274,7 @@ describe("T06f tour 2 — new URL(…, import.meta.url) contrôlé comme un impo
     ["gabarit sans ${}", R_REPO, route("  void new URL(`../../server/auth/repositories/screens.ts`, import.meta.url);")],
     ["chemin calculé", R_NON_LITERAL, route('  const n = "screens";\n  void new URL("../../server/auth/repositories/" + n + ".ts", import.meta.url);')],
     ["chemin calculé (gabarit)", R_NON_LITERAL, route('  const n = "screens";\n  void new URL(`../../server/auth/repositories/${n}.ts`, import.meta.url);')],
-    ["fichier introuvable", /fichier introuvable/, route('  void new URL("./absent.ts", import.meta.url);')],
+    ["casse différente (trouvé sous macOS/Windows)", R_REPO, route('  void new URL("../../server/Auth/Repositories/screens.ts", import.meta.url);')],
   ])("%s : refusé", (_label, rule, code) => {
     expectRefused(check({ "src/server/db/unsafe-system.ts": "export const rawDb = 1;\n", [FILE]: code }), FILE, rule);
   });
@@ -284,12 +284,12 @@ describe("T06f tour 2 — new URL(…, import.meta.url) contrôlé comme un impo
     expect(errors.some((m) => /chemin calculé/.test(m.message))).toBe(true);
   }, 60_000);
 
-  it("permis : dossier (même absent), URL absolue, base qui n'est pas import.meta, fichier non-code, utilitaire de test depuis vitest.config.mts", () => {
+  it("permis : dossier (même absent), fichier absent, URL absolue, base qui n'est pas import.meta, fichier non-code, utilitaire de test depuis vitest.config.mts", () => {
     const v = check({
       "src/worker/chemins.ts": 'export const migrations = new URL("../../drizzle/", import.meta.url);\nexport const autre = new URL("../../absent/", import.meta.url);\n',
       "src/assets/logo.png": "png",
       "src/app/qa/route.ts": route(
-        '  void new URL("../../assets/logo.png", import.meta.url);\n  void new URL("https://exemple.invalid/x", import.meta.url);\n  void new URL("data:text/plain,x", import.meta.url);\n  void new URL("/connexion", "http://localhost");',
+        '  void new URL("../../assets/logo.png", import.meta.url);\n  void new URL("./absent.ts", import.meta.url);\n  void new URL("https://exemple.invalid/x", import.meta.url);\n  void new URL("data:text/plain,x", import.meta.url);\n  void new URL("/connexion", "http://localhost");',
       ),
       "src/proxy.ts": 'export function proxy(request: Request) { return Response.redirect(new URL("/connexion", request.url)); }\n',
       "vitest.config.mts": 'export const vide = new URL("./src/test-utils/screens-assign.ts", import.meta.url);\nexport default {};\n',

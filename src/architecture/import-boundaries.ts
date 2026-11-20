@@ -1429,6 +1429,24 @@ function makeResolver(root: string, options: ts.CompilerOptions, builtins: Reado
 // Contrôle
 // ---------------------------------------------------------------------------
 
+/** Chemin existant qui ne diffère de `abs` que par la casse (systèmes insensibles à la casse), sinon null. */
+function caseInsensitiveMatch(abs: string): string | null {
+  const parts = path.resolve(abs).split(path.sep).filter(Boolean);
+  let current = path.parse(path.resolve(abs)).root;
+  for (const part of parts) {
+    let entries: string[];
+    try {
+      entries = fs.readdirSync(current);
+    } catch {
+      return null;
+    }
+    const found = entries.find((e) => e === part) ?? entries.find((e) => e.toLowerCase() === part.toLowerCase());
+    if (found === undefined) return null;
+    current = path.join(current, found);
+  }
+  return realpath(current);
+}
+
 function relOrAbs(root: string, abs: string): { rel: string | null; label: string } {
   if (abs.startsWith("node:")) return { rel: null, label: abs };
   const rel = path.relative(root, abs).split(path.sep).join("/");
@@ -1490,14 +1508,19 @@ export function checkImportBoundaries(rootDir: string, options: BoundaryOptions)
         if (/\/$/.test(specifier.replace(/[?#].*$/, ""))) continue;
         // Résolue comme le fait le navigateur ou Node : relative au fichier
         // (`x.ts`, `./x`, `../x`, `/x`, `%2e%2e`…), requête et ancre ignorées.
-        let real: string | null = null;
+        let wanted: string | null = null;
         try {
-          real = realpath(fileURLToPath(new URL(specifier, pathToFileURL(abs))));
+          wanted = fileURLToPath(new URL(specifier, pathToFileURL(abs)));
         } catch {
-          real = null;
+          wanted = null;
         }
-        if (real !== null && fs.statSync(real).isDirectory()) continue; // dossier (ex. drizzle/) : rien n'est compilé
-        resolution = real ? ok([real]) : { ok: false, reason: "new URL(…, import.meta.url) vers un fichier introuvable" };
+        // Fichier absent : rien à copier ni à compiler (permis, comme avant
+        // T06f). Mais un fichier qui existe avec une autre casse serait trouvé
+        // sous macOS/Windows : on le contrôle alors.
+        const real = wanted === null ? null : (realpath(wanted) ?? caseInsensitiveMatch(wanted));
+        if (real === null) continue;
+        if (fs.statSync(real).isDirectory()) continue; // dossier (ex. drizzle/) : rien n'est compilé
+        resolution = ok([real]);
       } else {
         resolution = resolve(specifier, abs, usage.mode);
       }
