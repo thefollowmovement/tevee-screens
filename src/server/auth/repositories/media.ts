@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, ilike } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import {
   campaignMedia,
@@ -15,6 +15,7 @@ import {
   assertOnlyFields,
   firstOrNotFound,
   ownerForCreate,
+  assertIdentifier,
   requireGlobalAdmin,
   resolveScope,
   scopeCondition,
@@ -52,6 +53,21 @@ const MIME_KIND: Record<string, Media["type"]> = {
 /** Média dont la suppression est en cours : plus aucune nouvelle utilisation. */
 export const MEDIA_BEING_DELETED = "Ce média est en cours de suppression.";
 
+/** Longueur maximale d'une recherche par nom (au-delà, elle est coupée). */
+export const MAX_SEARCH_LENGTH = 100;
+
+/** Recherche nettoyée : sans caractères de contrôle (NUL…), espaces regroupés, longueur bornée. */
+export function cleanSearch(search: unknown): string {
+  if (typeof search !== "string") return "";
+  const cleaned = search.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/gu, " ").trim();
+  return Array.from(cleaned).slice(0, MAX_SEARCH_LENGTH).join("").trim();
+}
+
+/** Échappe `\`, `%` et `_` pour LIKE (caractère d'échappement par défaut : `\`). */
+function escapeLike(text: string): string {
+  return text.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
 /** Média visible dans le périmètre du contexte, sinon NotFoundError. */
 export async function findVisibleMedia(
   tx: Executor,
@@ -59,6 +75,7 @@ export async function findVisibleMedia(
   id: string,
 ): Promise<Media> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "média");
   const [row] = await tx
     .select()
     .from(media)
@@ -77,6 +94,7 @@ export async function findVisibleMedia(
  */
 export async function findMediaForUse(tx: Executor, ctx: AccessContext, id: string): Promise<Media> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "média");
   const [row] = await tx
     .select()
     .from(media)
@@ -135,6 +153,7 @@ async function lockAndMarkDeleting(
   id: string,
 ): Promise<{ row: Media; usage: MediaUsage[] }> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "média");
   const [row] = await tx
     .select()
     .from(media)
@@ -159,13 +178,24 @@ async function lockAndMarkDeleting(
 
 export function mediaRepository(db: Database) {
   return {
-    async list(ctx: AccessContext): Promise<Media[]> {
+    /**
+     * Médias du périmètre, les plus récents d'abord. `search` : partie du nom,
+     * sans tenir compte des majuscules (les caractères spéciaux de LIKE sont
+     * pris au pied de la lettre).
+     */
+    async list(ctx: AccessContext, options: { search?: string } = {}): Promise<Media[]> {
       const scope = resolveScope(ctx);
+      const search = cleanSearch(options.search);
       return db
         .select()
         .from(media)
-        .where(scopeCondition(scope, media.clientId))
-        .orderBy(desc(media.createdAt));
+        .where(
+          and(
+            scopeCondition(scope, media.clientId),
+            search ? ilike(media.name, `%${escapeLike(search)}%`) : undefined,
+          ),
+        )
+        .orderBy(desc(media.createdAt), asc(media.id));
     },
 
     get(ctx: AccessContext, id: string): Promise<Media> {
@@ -224,17 +254,6 @@ export function mediaRepository(db: Database) {
     },
 
     /**
-     * Demande de suppression : sous verrou (`FOR UPDATE`), vérifie que le
-     * média n'est utilisé nulle part puis le marque « en cours de
-     * suppression » (`deleting_at`). Renvoie les endroits d'utilisation (rien
-     * n'est marqué s'il y en a). Ne crée pas de tâche : préférer
-     * `requestDeletion`, qui fait les deux ensemble.
-     */
-    async markDeleting(ctx: AccessContext, id: string): Promise<MediaUsage[]> {
-      return db.transaction(async (tx) => (await lockAndMarkDeleting(tx, ctx, id)).usage);
-    },
-
-    /**
      * Demande de suppression complète, en UNE transaction : contrôle d'usage
      * sous verrou, état « en cours de suppression » et création de la tâche
      * `delete_media`. Si la tâche ne peut pas être créée (une autre tâche est
@@ -263,6 +282,7 @@ export function mediaRepository(db: Database) {
     async unmarkDeleting(ctx: AccessContext, id: string): Promise<void> {
       await db.transaction(async (tx) => {
         const scope = resolveScope(ctx);
+        assertIdentifier(id, "média");
         const [existing] = await tx
           .select()
           .from(media)

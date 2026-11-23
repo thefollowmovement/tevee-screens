@@ -134,6 +134,24 @@ type Family = {
  */
 export const ROOT_FILES_WITH_RAW_DATABASE: readonly string[] = [];
 
+/**
+ * Exceptions EXACTES (fichier importateur → cible réelle), une par ligne, avec
+ * leur raison (voir docs/decisions.md, T06f, « Intégration de develop »). À
+ * relire par un humain (Mehdi) ; ne jamais y mettre un dossier ni un motif.
+ *
+ * Tests Vitest de T05b rangés sous src/app/ (donc contrôlés comme du code,
+ * T06d) qui démarrent le Xibo simulé : ce ne sont pas des fichiers de route
+ * de Next (nom en `.test.tsx`), aucun code de l'application ne peut les
+ * importer (règle « fichier de test »), et mock-xibo/server.ts n'a pas accès
+ * à la base.
+ */
+export const EXACT_IMPORT_EXCEPTIONS: readonly { from: string; to: string }[] = [
+  { from: "src/app/ecrans.test.tsx", to: "mock-xibo/server.ts" },
+  { from: "src/app/ecrans.qa.test.tsx", to: "mock-xibo/server.ts" },
+  { from: "src/app/ecrans-tour2.qa.test.tsx", to: "mock-xibo/server.ts" },
+  { from: "src/app/ecrans-tour3.qa.test.tsx", to: "mock-xibo/server.ts" },
+];
+
 const FAMILIES: Family[] = [
   {
     rule:
@@ -1566,8 +1584,9 @@ export function checkImportBoundaries(rootDir: string, options: BoundaryOptions)
             continue;
           }
         }
+        const exact = !packaged && EXACT_IMPORT_EXCEPTIONS.some((e) => e.from === file && e.to === target.rel);
         for (const family of FAMILIES) {
-          if (family.matches(packaged ? null : target.rel, targetAbs) && !family.allowedFrom(file)) {
+          if (family.matches(packaged ? null : target.rel, targetAbs) && !family.allowedFrom(file) && !exact) {
             violations.push({ file, line, target: target.label, rule: family.rule });
           }
         }

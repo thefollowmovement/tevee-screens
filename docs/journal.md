@@ -2,6 +2,45 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-20 (après-midi) — Session lancée à la main
+- Tickets fusionnés : T12 — alertes et journal d'audit (commit 4963f49, 3 tours). Une alerte s'ouvre quand un écran est hors ligne depuis plus de 10 minutes, quand une tâche échoue, ou quand Xibo est injoignable (celle-ci pour l'équipe Tevee seulement). Le commerçant voit ses alertes sur « Alertes », l'admin voit tout sur `/admin` avec le détail technique et un bouton « Marquer comme traitée ». Un e-mail part vers l'équipe Tevee si l'envoi est configuré. Le journal d'audit (`/admin/journal`) montre qui a fait quoi, y compris quand l'admin agit dans l'espace d'un client. 1 861 tests et 82 parcours navigateur verts.
+- Ce que les contrôles ont attrapé avant la fusion : le message technique d'une erreur pouvait remonter jusqu'au commerçant ; « L'équipe Tevee est prévenue » s'affichait avant l'envoi réel de l'e-mail ; une panne de tout le serveur Xibo aurait déclenché une fausse alerte sur chaque écran à son retour ; un e-mail lent (plus de 60 s) pouvait être renvoyé des dizaines de fois ; un filtre piégé faisait planter le journal.
+- Tickets bloqués : T06d (verrou de l'attribution d'un écran) après 3 tours — le testeur a trouvé des contournements passant par la configuration de build. Ticket de suite T06e en cours (dernier tour).
+- Décisions prises : e-mail aussi quand Xibo est injoignable depuis plus de 10 minutes ; pas de fausse alerte pendant les 10 minutes qui suivent le retour de Xibo ; « L'équipe Tevee est prévenue » n'apparaît que si l'e-mail est vraiment parti.
+- À configurer et vérifier par Mehdi sur le vrai serveur :
+  1. Appliquer la migration `0006_alertes_audit` avant de démarrer.
+  2. Renseigner `ALERT_SMTP_URL` (par exemple `smtps://utilisateur:motdepasse@serveur:465`, avec le mot de passe encodé : `@` devient `%40`, `#` devient `%23`, `/` devient `%2F`), `ALERT_EMAIL_TO` et `ALERT_EMAIL_FROM` dans l'application ET dans le worker. Au démarrage, le worker doit afficher « E-mail d'alerte activé ».
+  3. Débrancher un écran plus de 10 minutes : un seul e-mail doit arriver ; ensuite seulement, « Mes écrans » affiche « L'équipe Tevee est prévenue » ; l'alerte se ferme toute seule au rebranchement.
+  4. Couper le serveur Xibo plus de 10 minutes : un e-mail « Xibo injoignable » doit arriver ; à son retour, pas de fausse alerte pour les écrans qui se reconnectent.
+  5. Mettre volontairement un mauvais mot de passe SMTP : il ne doit apparaître dans aucun journal du worker.
+  6. Horloges du serveur Xibo et des machines du worker synchronisées automatiquement (NTP).
+  7. Toute base de développement créée sur la branche T12 avant sa fusion doit être recréée (`rm -rf .pglite/dev` puis `npm run db:seed`).
+- Prochain ticket : fusionner T06a à T06e dès que T06e est validé, puis T06b (attribution d'un écran dans l'admin) et T08 (modifier un écran + publier).
+
+## 2026-11-20 (midi) — Session lancée à la main
+- Tickets fusionnés : T07b — médiathèque, interface (commit 5492f80, 1 tour : relecture et tests validés du premier coup). Le commerçant glisse-dépose ses images et vidéos (ou les choisit depuis son téléphone), voit la progression de chaque envoi puis l'état (« Envoi vers les écrans… », « Prêt », « Échec » avec « Réessayer »), cherche par nom, et supprime avec confirmation. Un média encore utilisé ne peut pas être supprimé : la page dit où il est utilisé. L'admin peut « Débloquer » un média resté bloqué en suppression (page Clients). 1 726 tests verts, parcours testés sur ordinateur et téléphone.
+- Ce que les tests ont vérifié : fichiers déguisés (programme renommé en .jpg, image piégée), fichiers trop lourds arrêtés pendant l'envoi, envoi coupé sans laisser de déchet, aucun accès aux médias d'un autre commerce, aucun message technique de Xibo montré au commerçant, pas de doublon dans Xibo même quand Xibo répond mal.
+- Décisions prises : le bouton « Débloquer » est réservé à l'admin Tevee hors espace client ; un envoi doit venir de la page de l'app (protection contre les sites tiers).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Importer une photo : elle doit apparaître dans la Bibliothèque Xibo (dossier `tevee-client-…`, nom `tevee-media-…`), puis passer « Prêt » dans l'app.
+  2. Importer une vidéo d'iPhone (.MOV) et une vidéo 4K : elles doivent arriver en MP4 1080p au plus et se lire sur un écran LG/Samsung.
+  3. Supprimer un média non utilisé : il doit disparaître de la Bibliothèque Xibo.
+  4. Derrière le vrai serveur HTTPS : une image de 15 Mo doit arriver entière, une de 25 Mo doit afficher « Image trop lourde » ; le proxy doit laisser passer 300 Mo et transmettre `Host` / `X-Forwarded-Host`, sinon les envois sont refusés.
+  5. ffmpeg doit être installé sur le serveur de production (vignettes et conversion des vidéos).
+- En cours : T06d (verrou de l'attribution d'un écran, tour 2 : la relecture demande une dernière correction, le testeur vérifie encore).
+- Prochain ticket : T08 (modifier un écran + publier) dès que T06d est fusionné ; en attendant, T12 (alertes) peut démarrer.
+
+## 2026-11-20 (fin de matinée) — Session lancée à la main
+- Tickets fusionnés : T05b — page « Mes écrans » (commit b23ae2d, 3 tours). Le commerçant voit chaque écran avec sa dernière capture, un voyant (en ligne, téléchargement, hors ligne) et un bandeau si un écran ne répond plus ; le bouton « Rafraîchir la capture » demande une nouvelle photo de l'écran et la carte se met à jour toute seule. 1 588 tests verts, parcours testés sur ordinateur et téléphone.
+- Ce que les contrôles ont attrapé avant la fusion : ouvrir l'image d'une capture déconnectait l'utilisateur (deux copies de la base locale ouvertes en même temps) ; un identifiant piégé provoquait une erreur serveur ; un échec de capture aurait affiché au commerçant le message technique de Xibo ; la phrase « L'équipe Tevee est prévenue » promettait une alerte qui n'existe pas encore (retirée, à remettre avec T12).
+- Décisions prises : la base locale est rangée une seule fois pour tout le processus ; tout identifiant invalide est refusé par la garde avant la base (ce qui corrige aussi un défaut connu de T07a) ; un admin hors espace client voit toutes les captures, un admin dans l'espace d'un client ne voit que celles de ce client.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Cliquer « Rafraîchir la capture » sur un écran allumé : l'image doit apparaître seule sur la carte en moins de 3 minutes.
+  2. Comparer « Dernier contact : il y a X min » avec la page Displays de Xibo (même heure ?).
+  3. Débrancher un écran : il doit passer « Hors ligne » avec un bandeau environ 10 minutes plus tard, puis revenir « En ligne · à jour » une fois rebranché.
+  4. Pendant qu'un écran télécharge un nouveau contenu, le voyant doit être orange.
+- En cours : T06d (verrou par résolution TypeScript, demandes de la relecture en cours), T07b (médiathèque, interface : relecture approuvée, test QA à venir).
+
 ## 2026-11-20 (suite) — Session lancée à la main
 - Tickets fusionnés : T07a — médiathèque, partie moteur (commit d1599b3, 3 tours). Envoi des images et vidéos, contrôles (format, taille, durée), conversion des vidéos si besoin, envoi vers Xibo par une tâche suivie, suppression sûre. 1 418 tests verts.
 - Ce que les contrôles ont attrapé avant la fusion : un média pouvait être supprimé pendant qu'on l'ajoutait à un écran ; une suppression interrompue (Xibo lent ou coupure) pouvait laisser un écran pointer vers une vidéo disparue ; deux demandes de suppression simultanées créaient deux tâches.

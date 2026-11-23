@@ -378,3 +378,26 @@ export function GET() { new W(new URL("../../server/auth/repositories/screens.ts
     expect(v.filter((x) => x.file === FILE).length, show(v)).toBeGreaterThan(0);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 8. Exceptions exactes (intégration de develop)
+// ---------------------------------------------------------------------------
+
+describe("T06f — EXACT_IMPORT_EXCEPTIONS reste exacte", () => {
+  const R_ENTRY = /point d'entrée hors application/;
+  const MOCK = "export const startMockXibo = () => 1;\n";
+
+  it("le couple listé passe ; un autre test de src/app ou une autre cible restent refusés", () => {
+    const v = check({
+      "mock-xibo/server.ts": MOCK,
+      "scripts/x.ts": "export const x = 1;\n",
+      "src/app/ecrans.test.tsx": 'import { startMockXibo } from "../../mock-xibo/server";\nimport { x } from "../../scripts/x";\nvoid startMockXibo; void x;\n',
+      "src/app/autre.test.tsx": 'import { startMockXibo } from "../../mock-xibo/server";\nvoid startMockXibo;\n',
+      "src/app/(client)/ecrans/page.tsx": 'import { startMockXibo } from "../../../../mock-xibo/server";\nexport default function P() { void startMockXibo; return null; }\n',
+    });
+    expect(v.filter((x) => x.file === "src/app/ecrans.test.tsx" && x.target === "mock-xibo/server.ts"), show(v)).toEqual([]);
+    expectRefused(v, "src/app/ecrans.test.tsx", R_ENTRY, "scripts/x.ts");
+    expectRefused(v, "src/app/autre.test.tsx", R_ENTRY, "mock-xibo/server.ts");
+    expectRefused(v, "src/app/(client)/ecrans/page.tsx", R_ENTRY, "mock-xibo/server.ts");
+  });
+});

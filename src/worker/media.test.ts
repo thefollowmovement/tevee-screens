@@ -328,8 +328,8 @@ describe("suppression d'un média", () => {
         screenIds: [b.ids.screen1],
       }),
     ).rejects.toThrow(MEDIA_BEING_DELETED);
-    // Un autre client ne peut ni marquer ni démarquer ce média.
-    await expect(data.media.markDeleting(b.ctx.b, media.id)).rejects.toThrow(NotFoundError);
+    // Un autre client ne peut ni demander la suppression ni démarquer ce média.
+    await expect(data.media.requestDeletion(b.ctx.b, media.id)).rejects.toThrow(NotFoundError);
     await expect(data.media.unmarkDeleting(b.ctx.b, media.id)).rejects.toThrow(NotFoundError);
     expect((await mediaRow(media.id))!.deletingAt).not.toBeNull();
   });

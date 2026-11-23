@@ -5,6 +5,7 @@
 // revérifié régulièrement ; abandonné après `screenshotGiveUpAfterMs`.
 import { and, eq, isNull } from "drizzle-orm";
 import { screens, type JobStep } from "@/server/db/schema";
+import { CAPTURE_GAVE_UP_OFFLINE, CAPTURE_TIMEOUT } from "@/server/screens/capture-errors";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import { detectImageType, MAX_SCREENSHOT_BYTES, removeStoredFile, storeFile } from "@/server/storage";
 import type { XiboBinary, XiboClient, XiboDisplay } from "@/server/xibo";
@@ -67,7 +68,7 @@ export const screenshotHandler: JobHandler = {
       if (deps.now().getTime() - job.createdAt.getTime() > config.screenshotGiveUpAfterMs) {
         return {
           status: "failed",
-          message: "L'écran est resté hors ligne trop longtemps : la demande de capture est abandonnée.",
+          message: CAPTURE_GAVE_UP_OFFLINE,
         };
       }
       await run.setSteps(steps({ request: "waiting" }), "request");
@@ -88,7 +89,7 @@ export const screenshotHandler: JobHandler = {
       const current = await readDisplay(xibo, screen.xiboDisplayId);
       if (current && Number(current.screenShotRequested ?? 0) === 0) break;
       if (deps.now().getTime() >= deadline) {
-        throw new JobRetryableError("L'écran n'a pas envoyé sa capture à temps ; nouvel essai prévu.");
+        throw new JobRetryableError(CAPTURE_TIMEOUT);
       }
     }
 

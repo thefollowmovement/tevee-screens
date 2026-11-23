@@ -8,6 +8,7 @@ import {
   assertOnlyFields,
   firstOrNotFound,
   ownerForCreate,
+  assertIdentifier,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -34,6 +35,7 @@ async function findVisibleBroadcast(
   id: string,
 ): Promise<ExpressBroadcast> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "diffusion express");
   const [row] = await tx
     .select()
     .from(expressBroadcasts)

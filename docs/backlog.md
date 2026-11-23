@@ -10,18 +10,20 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T03 | Base de données et isolation des clients | T01 | Fait (2026-11-19, 2 tours) |
 | T04 | Connexion et rôles | T03 | Fait (2026-11-20, 3 tours) |
 | T05a | Worker : synchro des états des écrans + capture | T02, T03 | Fait (2026-11-19, 2 tours) |
-| T05b | Page « Mes écrans » (lecture seule) | T05a, T04 | En cours (tour 3) |
+| T05b | Page « Mes écrans » (lecture seule) | T05a, T04 | Fait (2026-11-20, 3 tours) |
 | T06a | Attribution d'un écran : job de préparation Xibo (moteur) | T05a | Bloqué (3 tours) : verrou ESLint contournable par import dynamique ou réexport hors de `src/app/` ; branche poussée `feat/T06a-preparation-ecran` |
 | T06c | Verrou d'import du module d'attribution interne (suite de T06a, fusionnée avec lui) | T06a | Bloqué (3 tours) : le verrou par règles ESLint sur le texte des imports reste contournable (gabarit échappé dans `import()`, route Next dans un dossier `test-utils`, antislash) ; branche poussée `feat/T06c-verrou-attribution` |
-| T06d | Verrou d'import par résolution TypeScript (test d'architecture) — reprend T06a + T06c et les fusionne avec lui | T06c | En cours |
-| T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06d, T04 | À faire |
+| T06d | Verrou d'import par résolution TypeScript (test d'architecture) — reprend T06a + T06c | T06c | Bloqué (3 tours) : relecteur APPROUVÉ, QA REFUSÉ — 3 contournements prouvés par build via `next.config.ts` (`turbopack.rules` avec chargeur maison ou `as: "*.js"`, clé calculée) ; branche poussée `feat/T06d-verrou-resolution` |
+| T06e | Configuration Next verrouillée par liste blanche exacte (suite de T06d) | T06d | Bloqué (3 tours) : régression CSS (faux commentaire dans une chaîne masquant un `@plugin`) et `import.meta.glob` non vu ; branche poussée `feat/T06e-config-next` |
+| T06f | Clôture du verrou (décision de Mehdi : couper court) — sortir `assignScreenWithoutXiboJob` du code de l'application, corriger le contrôle CSS, refuser `import.meta.glob` ; verrou = sécurité en plus, limites documentées ; fusionne T06a → T06f ensemble | T06e | En cours |
+| T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06f, T04 | À faire |
 | T07a | Médiathèque : envoi, contrôles, job d'envoi vers Xibo (moteur) | T05a | Fait (2026-11-20, 3 tours) |
-| T07b | Médiathèque : interface | T07a, T04 | À faire |
+| T07b | Médiathèque : interface | T07a, T04 | Fait (2026-11-20, 1 tour) |
 | T08 | Modifier un écran + Publier avec suivi | T06, T07 | À faire |
 | T09 | Campagnes (création, liste, pause, duplication) | T08 | À faire |
 | T10 | Diffusion express | T09 | À faire |
 | T11 | Planning semaine | T09 | À faire |
-| T12 | Alertes + journal d'audit | T05 | À faire |
+| T12 | Alertes + journal d'audit | T05 | Fait (2026-11-20, 3 tours) |
 | T13 | Réconciliation base ↔ Xibo | T09 | À faire |
 | T14 | Durcissement (sécurité, fuseaux, mobile) | T10, T11 | À faire |
 
@@ -100,13 +102,17 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 ## T12 — Alertes + journal d'audit
 - Alerte quand un écran est hors ligne > 10 min, quand un job échoue ; affichage client et admin ; e-mail à l'admin (fournisseur SMTP configurable, désactivé si non configuré).
 - Journal d'audit consultable par l'admin.
+- Reprise T05b : une fois l'alerte « écran hors ligne » réellement envoyée à l'équipe Tevee, remettre « L'équipe Tevee est prévenue. » dans le bandeau hors ligne de « Mes écrans » (`OfflineAlert`, `src/app/(client)/ecrans/page.tsx`) et purger les vieilles tâches `screenshot` (la page les relit toutes).
 
 ## T13 — Réconciliation base ↔ Xibo
 - Job périodique qui compare ce que notre base attend et ce que Xibo contient (playlists, événements) et signale les écarts à l'admin (pas de correction automatique en V1).
 
 ## T14 — Durcissement
+- Reprises T12 : arrêt du worker — attendre ou abandonner les envois d'e-mail en cours avant de fermer la base (sinon un e-mail peut repartir une fois) ; doublon d'e-mail possible si le serveur SMTP reçoit le message mais ne confirme pas avant 4 min (limite du protocole, à documenter) ; corriger dans la décision T12 la marge d'horloge tolérée entre workers (1 min, pas 4) ; verrou « un seul worker » (`pg_try_advisory_lock`) ; alertes `job_failed` des tâches sans écran ni média (campagnes, diffusions) à fermer automatiquement en T09/T10 ; `e2e/mediatheque.spec.ts` sensible à la charge de la machine (délai de 5 s sur la fenêtre de confirmation).
+- Reprises T07b : `isSameOrigin` ne doit lire `X-Forwarded-Host` que si `TRUSTED_PROXY_HOPS > 0` ; après « Débloquer », la carte du client doit repasser à « Prêt » ; borner la lecture des tâches d'envoi/suppression (`listLibrary`) et de capture ; lire la taille d'un fichier servi après l'avoir ouvert ; limite d'envois simultanés et d'espace disque par client ; nettoyage des fichiers `.part` laissés par un arrêt brutal ; importer les constantes de messages du worker au lieu de les recopier ; pas de lecture par plages (`Range`) pour les vidéos (à prévoir en T08 si l'on y lit des vidéos).
+- Reprises T05b : le test « recompression lente, bail court » (`src/worker/media-tour2.qa.test.ts`) échoue quand la machine est très chargée (délais de 250 ms) — à rendre indépendant de la charge ; une tâche de capture active de plus de 7 jours n'est plus affichée mais bloque encore l'anti-rebond (lié au worker arrêté, voir T12) ; règle `Symbol.for("tevee." + x)` (concaténation) et `Symbol["for"]` non vues par ESLint (le test d'architecture de T06d devra aussi couvrir `src/server/db/process-singleton.ts`) ; effacer le message du bouton de capture aussi après un échec.
 - Revue sécurité complète (isolation, uploads, CSRF, limites de débit), tests fuseaux, revue mobile, performance des listes, messages d'erreur relus.
 - Reprises T05a : `pg_try_advisory_lock` pour garantir un seul worker de synchro ; couper la lecture d'une image Xibo au-delà de 10 Mo (aujourd'hui vérifiée après téléchargement) ; retirer les caractères de contrôle du nom d'écran venu de Xibo et alerter l'admin si l'écriture d'un même écran échoue plusieurs tours ; dédoublonnage des alertes par `details.jobId`.
-- Reprises T02/T03 : refuser au démarrage un `XIBO_CLIENT_SECRET` trop court ; clé `Symbol.for("tevee.systemDb")` sur `globalThis` pour survivre au rechargement de `next dev` ; accélérer la suite de tests (jeux de données partagés).
+- Reprises T02/T03 : refuser au démarrage un `XIBO_CLIENT_SECRET` trop court ; clé `Symbol.for("tevee.systemDb")` sur `globalThis` pour survivre au rechargement de `next dev` (fait en T05b) ; accélérer la suite de tests (jeux de données partagés).
 - Reprises T04 : ne pas appliquer la limite de connexion par adresse IP quand l'IP est « inconnue » (proxy mal réglé) — aujourd'hui tous les visiteurs partageraient alors le même compteur de 30 essais / 15 min.
 - Reprises T01 : refuser de démarrer en production si `DATABASE_URL` est absent (sinon base en mémoire perdue au redémarrage) ; n'accepter que `postgres://`/`postgresql://` ou `pglite:` avec un message d'erreur clair ; ajouter `npm run build` à la CI.

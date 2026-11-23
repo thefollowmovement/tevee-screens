@@ -583,6 +583,23 @@ export const jobs = pgTable(
   ],
 );
 
+/**
+ * Alertes (T12). Créées et résolues par le worker (accès système) ; l'équipe
+ * Tevee peut les « marquer comme traitées ».
+ * - `message` : texte TECHNIQUE pour l'équipe Tevee (peut citer Xibo, une
+ *   route, un code HTTP). Jamais montré au commerçant : son texte à lui est
+ *   tiré d'une liste fermée d'après `type` et `details` (src/server/alerts/).
+ * - `admin_only` : alerte réservée à l'équipe Tevee (écran introuvable dans
+ *   Xibo, tâche de l'équipe…), jamais visible d'un client ni d'un admin
+ *   « dans l'espace » d'un client.
+ * - `target_type` / `target_id` : la cible (écran, média, tâche) ; au plus
+ *   une alerte ouverte par type et par cible (index unique partiel).
+ * - `episode` : pour une alerte qui suit un état (écran hors ligne), la
+ *   coupure concernée ; une même coupure n'ouvre jamais deux alertes, même si
+ *   la première a été marquée comme traitée.
+ * - `notify_claimed_at` / `notified_at` : e-mail à l'équipe Tevee réservé
+ *   (envoi en cours) / réellement envoyé.
+ */
 export const alerts = pgTable(
   "alerts",
   {
@@ -594,16 +611,38 @@ export const alerts = pgTable(
     message: text("message").notNull(),
     level: alertLevel("level").notNull().default("warning"),
     resolved: boolean("resolved").notNull().default(false),
+    adminOnly: boolean("admin_only").notNull().default(false),
+    targetType: text("target_type"),
+    targetId: text("target_id"),
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    episode: text("episode"),
+    /** E-mail réservé par un worker (envoi en cours) ; repris par un autre après quelques minutes si `notified_at` reste nul. */
+    notifyClaimedAt: timestamp("notify_claimed_at", { withTimezone: true }),
+    /** E-mail réellement parti (écrit seulement après le succès de l'envoi SMTP). */
+    notifiedAt: timestamp("notified_at", { withTimezone: true }),
+    /** Membre de l'équipe Tevee qui a marqué l'alerte comme traitée (nul : résolue seule). */
+    handledByUserId: text("handled_by_user_id").references(() => users.id, {
+      onDelete: "restrict",
+    }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   },
   (t) => [
     index("alerts_client_id_idx").on(t.clientId),
+    index("alerts_open_idx").on(t.resolved, t.createdAt),
     // Au plus une alerte « Xibo injoignable » active à la fois.
     uniqueIndex("alerts_xibo_unreachable_active_idx")
       .on(t.type)
       .where(sql`${t.type} = 'xibo_unreachable' AND NOT ${t.resolved}`),
+    // Au plus une alerte ouverte par type et par cible (pas de doublon, même avec deux workers).
+    uniqueIndex("alerts_target_open_idx")
+      .on(t.type, t.targetType, t.targetId)
+      .where(sql`${t.targetId} IS NOT NULL AND NOT ${t.resolved}`),
+    // Une même coupure (épisode) n'ouvre qu'une alerte, même après « traitée ».
+    uniqueIndex("alerts_episode_idx")
+      .on(t.type, t.targetType, t.targetId, t.episode)
+      .where(sql`${t.episode} IS NOT NULL`),
   ],
 );
 
@@ -637,5 +676,6 @@ export const auditLog = pgTable(
     index("audit_log_client_id_idx").on(t.clientId),
     index("audit_log_acting_as_client_id_idx").on(t.actingAsClientId),
     index("audit_log_created_at_idx").on(t.createdAt),
+    index("audit_log_action_idx").on(t.action),
   ],
 );

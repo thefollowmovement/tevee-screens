@@ -25,8 +25,9 @@ import {
   type DataAccess,
   type Job,
 } from "@/server/auth";
-import { SYSTEM_JOB_TYPES, alerts, jobs, type JobStep, type JobType } from "@/server/db/schema";
+import { SYSTEM_JOB_TYPES, jobs, type JobStep, type JobType } from "@/server/db/schema";
 import { XiboError, XiboUnavailableError, XiboUnexpectedResponseError } from "@/server/xibo";
+import { openJobFailedAlert, resolveJobAlerts } from "../alerts";
 import { errorMessage, jobAccessContext, type WorkerDeps } from "../deps";
 
 export type JobOutcome =
@@ -86,8 +87,6 @@ export const INTERRUPTED_TOO_OFTEN =
   "La tâche a été interrompue plusieurs fois ; vérifier dans Xibo avant de la relancer.";
 export const INTERNAL_ERROR_RETRY = "Erreur interne ; nouvel essai prévu.";
 export const INTERNAL_ERROR_FINAL = "Erreur interne : l'équipe Tevee a été alertée.";
-/** Type des alertes créées pour l'admin quand un job échoue sur une erreur imprévue. */
-export const JOB_INTERNAL_ERROR_ALERT = "job_internal_error";
 
 /** Prend le prochain job disponible (ou null). */
 export async function claimNextJob(deps: Pick<WorkerDeps, "db" | "now" | "config">): Promise<Job | null> {
@@ -199,14 +198,30 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
       clearInterval(timer);
     }
   };
-  const fail = (message: string, uncertain = false) =>
-    write({
+  /**
+   * Échec définitif : écrit le job puis ouvre son alerte (une seule par tâche,
+   * T12). `internalError` : détail d'une erreur imprévue, pour l'équipe Tevee.
+   */
+  const fail = async (message: string, uncertain = false, internalError?: string) => {
+    await write({
       status: "failed",
       error: message,
       resultUncertain: uncertain,
       finishedAt: deps.now(),
       runAfter: null,
     });
+    if (leaseLost) return;
+    await openJobFailedAlert(
+      deps,
+      job,
+      internalError ? `${internalError}${uncertain ? " (résultat incertain : vérifier dans Xibo)" : ""}` : message,
+      { internal: internalError !== undefined },
+    );
+  };
+  const succeed = async () => {
+    await write({ status: "succeeded", error: null, resultUncertain: false, finishedAt: deps.now(), runAfter: null });
+    if (!leaseLost) await resolveJobAlerts(deps, job);
+  };
 
   const refused = refusal(job, handlers);
   if (refused) {
@@ -246,7 +261,7 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
         return true;
       }
       if ((await handler.verifyUncertain(run)) === "done") {
-        await write({ status: "succeeded", error: null, resultUncertain: false, finishedAt: deps.now(), runAfter: null });
+        await succeed();
         return true;
       }
       await write({ resultUncertain: false });
@@ -255,7 +270,7 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
     const outcome = await handler.run(run);
     const now = deps.now();
     if (outcome.status === "succeeded") {
-      await write({ status: "succeeded", error: null, resultUncertain: false, finishedAt: now, runAfter: null });
+      await succeed();
     } else if (outcome.status === "waiting") {
       await write({
         status: "waiting",
@@ -277,7 +292,7 @@ async function handleError(
   steps: JobStep[],
   error: unknown,
   write: (patch: Partial<typeof jobs.$inferInsert>) => Promise<void>,
-  fail: (message: string, uncertain?: boolean) => Promise<void>,
+  fail: (message: string, uncertain?: boolean, internalError?: string) => Promise<void>,
 ): Promise<void> {
   const { logger } = deps;
   logger.warn(`Tâche ${job.id} (${job.type}) en erreur : ${errorMessage(error)}`);
@@ -308,8 +323,8 @@ async function handleError(
   if (!retryable || attempts >= deps.config.jobMaxAttempts) {
     await write({ steps: failedSteps, attempts });
     if (unexpected) {
-      await alertAdmin(deps, job, error);
-      await fail(INTERNAL_ERROR_FINAL, uncertain);
+      // Le détail de l'erreur interne va dans l'alerte (équipe Tevee), pas dans la tâche.
+      await fail(INTERNAL_ERROR_FINAL, uncertain, errorMessage(error));
     } else {
       await fail((error as Error).message, uncertain);
     }
@@ -323,34 +338,4 @@ async function handleError(
     resultUncertain: uncertain,
     runAfter: new Date(deps.now().getTime() + deps.config.jobRetryBaseMs * 2 ** (attempts - 1)),
   });
-}
-
-/**
- * Alerte visible de l'équipe Tevee (alerte sans client) quand un job échoue
- * définitivement sur une erreur imprévue. Une seule alerte non résolue par job.
- */
-async function alertAdmin(deps: WorkerDeps, job: Job, error: unknown): Promise<void> {
-  const marker = `[tâche ${job.id}]`;
-  try {
-    const [existing] = await deps.db
-      .select({ id: alerts.id })
-      .from(alerts)
-      .where(
-        and(
-          eq(alerts.type, JOB_INTERNAL_ERROR_ALERT),
-          eq(alerts.resolved, false),
-          sql`strpos(${alerts.message}, ${marker}) > 0`,
-        ),
-      )
-      .limit(1);
-    if (existing) return;
-    await deps.db.insert(alerts).values({
-      clientId: null,
-      type: JOB_INTERNAL_ERROR_ALERT,
-      level: "critical",
-      message: `${marker} Tâche « ${job.type} » en échec sur une erreur interne du worker : ${errorMessage(error)}`.slice(0, 1000),
-    });
-  } catch (alertError) {
-    deps.logger.error(`Impossible d'enregistrer l'alerte de la tâche ${job.id} : ${errorMessage(alertError)}`);
-  }
 }

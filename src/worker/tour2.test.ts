@@ -14,12 +14,12 @@ import {
   INTERNAL_ERROR_FINAL,
   INTERNAL_ERROR_RETRY,
   INTERRUPTED_TOO_OFTEN,
-  JOB_INTERNAL_ERROR_ALERT,
   runNextJob,
   type JobHandlers,
 } from "./jobs/runner";
 import { createWorkerLoop } from "./loop";
 import { syncScreens } from "./sync";
+import { clientAlertText, JOB_FAILED_ALERT } from "@/server/alerts/types";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
 let b: Bench;
@@ -36,7 +36,9 @@ afterAll(closeSharedDatabase);
 
 const job = async (id: string) => (await b.handle.db.select().from(jobs).where(eq(jobs.id, id)))[0]!;
 const screen = async (id: string) => (await b.handle.db.select().from(screens).where(eq(screens.id, id)))[0]!;
-const internalAlerts = () => b.handle.db.select().from(alerts).where(eq(alerts.type, JOB_INTERNAL_ERROR_ALERT));
+// T12 : l'erreur interne est portée par l'alerte « tâche en échec » (details.internal).
+const internalAlerts = async () =>
+  (await b.handle.db.select().from(alerts).where(eq(alerts.type, JOB_FAILED_ALERT))).filter((a) => a.details.internal === true);
 
 describe("plafond des tentatives à la reprise", () => {
   for (const status of ["pending", "running"] as const) {
@@ -125,10 +127,25 @@ describe("erreurs imprévues d'un handler", () => {
 
       const list = await internalAlerts();
       expect(list).toHaveLength(1);
-      expect(list[0]).toMatchObject({ clientId: null, level: "critical", resolved: false });
+      expect(list[0]).toMatchObject({ clientId: b.ids.A, level: "critical", resolved: false, adminOnly: false });
       expect(list[0]!.message).toContain(bad.id);
-      // Le client ne voit pas l'alerte technique.
-      expect((await data.alerts.list(b.ctx.a)).some((a) => a.type === JOB_INTERNAL_ERROR_ALERT)).toBe(false);
+      // Le client voit l'alerte de sa tâche, avec un texte de la liste fermée (jamais le détail technique).
+      const seen = (await data.alerts.list(b.ctx.a)).find((a) => a.id === list[0]!.id)!;
+      expect(clientAlertText(seen)).not.toMatch(/boom|undefined|chaîne levée|Error/);
+      // Ni le client ni l'admin « dans l'espace » ne reçoivent le détail technique (list et get).
+      const adminInA = { ...b.ctx.admin, actingAsClientId: b.ids.A };
+      for (const ctx of [b.ctx.a, adminInA]) {
+        const received = [
+          (await data.alerts.list(ctx)).find((a) => a.id === list[0]!.id),
+          await data.alerts.get(ctx, list[0]!.id),
+        ];
+        for (const row of received) {
+          expect(row).toBeDefined();
+          expect(row).not.toHaveProperty("message");
+          expect(JSON.stringify(row)).not.toMatch(/boom|x is undefined|chaîne levée/);
+        }
+      }
+      expect((await data.alerts.list(b.ctx.b)).some((a) => a.id === list[0]!.id)).toBe(false);
 
       const good = await data.jobs.create(b.ctx.a, { type: "upload_media" });
       await runNextJob(b.deps, handlers);

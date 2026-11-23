@@ -13,7 +13,10 @@ export const CLIENT_MENU: readonly NavItem[] = [
 ];
 
 /** Menu de l'espace admin. */
-export const ADMIN_MENU: readonly NavItem[] = [{ href: "/admin", label: "Clients" }];
+export const ADMIN_MENU: readonly NavItem[] = [
+  { href: "/admin", label: "Clients", exact: true },
+  { href: "/admin/journal", label: "Journal" },
+];
 
 /**
  * Bandeau permanent affiché quand un admin est dans l'espace d'un client.
@@ -80,7 +83,7 @@ export function EspaceShell({
             <DeconnexionButton />
           </div>
         </aside>
-        <main className="flex flex-1 flex-col gap-6 px-4 py-6 md:px-10 md:py-10">
+        <main className="flex min-w-0 flex-1 flex-col gap-6 px-4 py-6 md:px-10 md:py-10">
           {children}
           <div className="mt-auto md:hidden">
             <DeconnexionButton tone="dark" />

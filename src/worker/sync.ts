@@ -10,6 +10,7 @@
 // - un écran Xibo autorisé inconnu de notre base y est ajouté sans client
 //   (« nouvel écran détecté », attribué plus tard par l'admin, T06).
 import { and, eq, isNull } from "drizzle-orm";
+import { XIBO_UNREACHABLE_ALERT } from "@/server/alerts/types";
 import { alerts, screens } from "@/server/db/schema";
 import {
   isLastSeenInFuture,
@@ -18,13 +19,14 @@ import {
   parseXiboLastAccessed,
 } from "@/server/screens/status";
 import type { XiboDisplay } from "@/server/xibo";
+import { refreshScreenAlerts } from "./alerts";
 import { errorMessage, type Logger, type WorkerDeps } from "./deps";
 
 export const MISSING_READS_THRESHOLD = 3;
 
 /** Avertissement « horloge du CMS déréglée » déjà journalisé (une fois, jusqu'au retour à la normale). */
 const clockSkewWarned = new WeakSet<Logger>();
-export const XIBO_UNREACHABLE_ALERT = "xibo_unreachable";
+export { XIBO_UNREACHABLE_ALERT };
 
 export type SyncResult =
   | { ok: true; updated: number; created: number; newlyMissing: number }
@@ -92,6 +94,8 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
       .from(screens);
     let updated = 0;
     let newlyMissing = 0;
+    /** Écrans dont l'état vient d'être écrit d'après cette lecture : leurs alertes sont mises à jour ensuite. */
+    const evaluated: string[] = [];
     const knownIds = new Set<number>(known.map((s) => s.xiboDisplayId));
 
     /** Écriture d'un écran isolée (point de sauvegarde) : son échec n'annule pas les autres. */
@@ -114,7 +118,10 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
             .set({ ...stateOf(display), xiboMissingReads: 0, xiboMissingCountedAt: null, xiboMissingAt: null })
             .where(eq(screens.id, screen.id));
         });
-        if (ok) updated++;
+        if (ok) {
+          updated++;
+          evaluated.push(screen.id);
+        }
         continue;
       }
       // Absent de cette lecture : on compte (une fois par intervalle de synchro au plus :
@@ -134,6 +141,8 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
           .where(eq(screens.id, screen.id));
       });
       if (ok && nowMissing && !screen.xiboMissingAt) newlyMissing++;
+      // Seul « introuvable » (3 lectures) compte pour les alertes ; une lecture isolée sans l'écran ne change rien.
+      if (ok && nowMissing) evaluated.push(screen.id);
     }
 
     let created = 0;
@@ -155,7 +164,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
         created += inserted.length;
       });
     }
-    return { updated, created, newlyMissing };
+    return { updated, created, newlyMissing, evaluated };
   });
 
   if (inFuture > 0 && !clockSkewWarned.has(logger)) {
@@ -168,11 +177,18 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
   }
 
   await resolveXiboUnreachable(deps);
+  // Alertes des écrans : jamais bloquantes pour la synchro.
+  try {
+    const { opened } = await refreshScreenAlerts(deps, result.evaluated);
+    if (opened > 0) logger.warn(`${opened} nouvelle(s) alerte(s) d'écran ouverte(s).`);
+  } catch (error) {
+    logger.error(`Alertes des écrans non mises à jour : ${errorMessage(error)}`);
+  }
   if (result.created > 0) logger.info(`${result.created} nouvel(aux) écran(s) détecté(s) dans Xibo, à attribuer.`);
   if (result.newlyMissing > 0) {
     logger.warn(`${result.newlyMissing} écran(s) introuvable(s) dans Xibo depuis ${MISSING_READS_THRESHOLD} lectures.`);
   }
-  return { ok: true, ...result };
+  return { ok: true, updated: result.updated, created: result.created, newlyMissing: result.newlyMissing };
 }
 
 /** Une seule alerte active (index unique partiel en base : pas de doublon, même avec deux workers). */
@@ -185,6 +201,7 @@ async function raiseXiboUnreachable(deps: Pick<SyncDeps, "db" | "logger">, error
         clientId: null,
         type: XIBO_UNREACHABLE_ALERT,
         level: "critical",
+        adminOnly: true,
         message: `Xibo est injoignable : l'état des écrans n'est plus mis à jour. Détail : ${detail}`.slice(0, 1000),
       })
       .onConflictDoNothing();

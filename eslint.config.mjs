@@ -52,8 +52,11 @@ const RAW_DB = [
       "**/db/unsafe-system.*",
       "**/db/client",
       "**/db/client.*",
+      // Ressources uniques du processus (la base brute y est rangée, T05b).
+      "**/db/process-singleton",
+      "**/db/process-singleton.*",
     ],
-    regex: String.raw`(^|\/)db\/(unsafe-system|client)($|\.|\/)`,
+    regex: String.raw`(^|\/)db\/(unsafe-system|client|process-singleton)($|\.|\/)`,
     message: RAW_DB_MESSAGE,
   },
   {
@@ -219,7 +222,24 @@ const GENERAL_SYNTAX = [
  * lister TOUTES ses interdictions. Les fichiers de test sont exclus, sauf si
  * `exemptTests` vaut false (arborescences de routes Next).
  */
-function importZone({ files, restricted, extraSyntax = [], exemptTests = true }) {
+// `Symbol.for("tevee.…")` (T05b) donne accès aux ressources uniques du
+// processus rangées sur globalThis, dont la base brute
+// (src/server/db/process-singleton.ts) : réservé à src/server/db et à la garde
+// (src/server/auth). Refusé dans toutes les autres zones (worker compris).
+const PROCESS_RESOURCE_MESSAGE = "Ressource réservée à la base et à la garde : passez par « @/server/auth ».";
+const PROCESS_RESOURCE_SYNTAX = [
+  {
+    selector: "CallExpression[callee.object.name='Symbol'][callee.property.name='for'] > Literal[value=/^tevee\\./]",
+    message: PROCESS_RESOURCE_MESSAGE,
+  },
+  {
+    selector:
+      "CallExpression[callee.object.name='Symbol'][callee.property.name='for'] > TemplateLiteral > TemplateElement:first-child[value.raw=/^tevee\\./]",
+    message: PROCESS_RESOURCE_MESSAGE,
+  },
+];
+
+function importZone({ files, restricted, extraSyntax = [], exemptTests = true, processResources = false }) {
   return {
     files,
     ...(exemptTests ? { ignores: TEST_FILES } : {}),
@@ -232,6 +252,7 @@ function importZone({ files, restricted, extraSyntax = [], exemptTests = true })
         "error",
         ...GENERAL_SYNTAX,
         ...restricted.flatMap(({ regex, message }) => sourceSelectors(regex, message)),
+        ...(processResources ? [] : PROCESS_RESOURCE_SYNTAX),
         ...extraSyntax,
       ],
     },
@@ -302,6 +323,7 @@ const eslintConfig = defineConfig([
   importZone({
     files: [`src/server/db/**/*.${ALL_EXT}`],
     restricted: [AUTH_INTERNAL, AUTH_REPOSITORIES, TEST_IMPORTS],
+    processResources: true,
   }),
   importZone({
     files: [`src/worker/**/*.${ALL_EXT}`],
@@ -322,6 +344,7 @@ const eslintConfig = defineConfig([
   importZone({
     files: [`src/server/auth/**/*.${ALL_EXT}`],
     restricted: [TEST_IMPORTS],
+    processResources: true,
   }),
   // Override default ignores of eslint-config-next.
   globalIgnores([

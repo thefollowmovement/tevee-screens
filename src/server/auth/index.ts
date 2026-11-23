@@ -23,8 +23,9 @@ import { usersRepository } from "./repositories/users";
 
 export type { AccessContext } from "./context";
 export { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "./errors";
-export type { Alert, AlertCreate, AlertUpdate } from "./repositories/alerts";
-export type { AuditLogEntry } from "./repositories/audit-log";
+export type { Alert, AlertCreate, AlertListOptions, AlertUpdate, ClientAlert } from "./repositories/alerts";
+export type { AuditLogEntry, AuditLogRow, AuditSearch } from "./repositories/audit-log";
+export { clampPage } from "./repositories/audit-log";
 export type {
   Campaign,
   CampaignCreate,
@@ -70,7 +71,11 @@ export type DataAccess = ReturnType<typeof createDataAccess>;
 
 let shared: DataAccess | undefined;
 
-/** Dépôts gardés sur la base de l'application (à utiliser dans les pages et actions). */
+/**
+ * Dépôts gardés sur la base de l'application (à utiliser dans les pages et
+ * actions). Un jeu de dépôts par paquet Next (leurs erreurs sont testées par
+ * `instanceof` dans ce même paquet), tous sur la base unique du processus.
+ */
 export function getDataAccess(): DataAccess {
   shared ??= createDataAccess(getSystemDatabase().db);
   return shared;

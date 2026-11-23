@@ -96,3 +96,35 @@ describe("frontière d'import de la base", () => {
     expect(await restrictedImportErrors("src/app/page-test.tsx", code)).toEqual([]);
   }, 30_000);
 });
+
+describe("ressources uniques du processus (globalThis) : réservées à la base et à la garde", () => {
+  async function errors(filePath: string, code: string) {
+    const [result] = await eslint.lintText(code, { filePath });
+    return (result?.messages ?? []).filter((m) => m.ruleId === "no-restricted-imports" || m.ruleId === "no-restricted-syntax");
+  }
+
+  it.each([
+    'import { processSingleton } from "@/server/db/process-singleton";\nexport const x = processSingleton;\n',
+    'import { processSingleton } from "../server/db/process-singleton";\nexport const x = processSingleton;\n',
+    'export const db = (globalThis as Record<symbol, unknown>)[Symbol.for("tevee.systemDb")];\n',
+    "export const k = Symbol.for('tevee.loginLimiter');\n",
+    "export const k = Symbol.for(`tevee.systemDb`);\n",
+    'const name = "systemDb";\nexport const k = Symbol.for(`tevee.${name}`);\n',
+  ])("refusé dans une page : %s", async (code) => {
+    for (const file of ["src/app/page-test.tsx", "src/app/(client)/ecrans/route-test.ts", "src/components/x.tsx"]) {
+      expect(await errors(file, code), file).toHaveLength(1);
+    }
+  }, 30_000);
+
+  it("autorisé : dans src/server/db/, src/server/auth/ et les tests", async () => {
+    const code =
+      'import { processSingleton } from "@/server/db/process-singleton";\nexport const x = [processSingleton, Symbol.for("tevee.systemDb"), Symbol.for(`tevee.${"x"}`)];\n';
+    for (const file of ["src/server/db/autre.ts", "src/server/auth/next.ts", "src/app/x.test.ts"]) {
+      expect(await errors(file, code), file).toEqual([]);
+    }
+  }, 30_000);
+
+  it("autorisé partout : un Symbol.for qui ne vise pas nos ressources", async () => {
+    expect(await errors("src/app/page-test.tsx", 'export const k = Symbol.for("react.element");\n')).toEqual([]);
+  }, 30_000);
+});

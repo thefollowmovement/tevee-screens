@@ -5,6 +5,7 @@ import { screenItems, screens } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
   allowedFields,
+  assertIdentifier,
   assertOnlyFields,
   firstOrNotFound,
   resolveScope,
@@ -32,6 +33,8 @@ async function findVisibleItem(
   ctx: AccessContext,
   itemId: string,
 ): Promise<{ item: ScreenItem; screen: Screen }> {
+  resolveScope(ctx);
+  assertIdentifier(itemId, "élément");
   const [item] = await tx.select().from(screenItems).where(eq(screenItems.id, itemId));
   if (!item) throw new NotFoundError("élément");
   try {

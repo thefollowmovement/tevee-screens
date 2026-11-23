@@ -214,7 +214,7 @@ describe("événements : vérifiés avant toute action", () => {
     // Le client voit le message neutre ; l'alerte (avec le détail) n'est visible que de l'équipe Tevee.
     expect((await data.jobs.get(b.ctx.b, j.id)).error).toBe(PREPARATION_BLOCKED);
     expect(await data.alerts.list(b.ctx.b)).toHaveLength(0);
-    const [alert] = await data.alerts.list(b.ctx.admin);
+    const [alert] = await data.alerts.listForTeam(b.ctx.admin);
     expect(alert).toMatchObject({ clientId: null, type: PREPARE_SCREEN_ALERT, level: "critical" });
     expect(alert!.message).toContain(`n° ${partage.eventId}`);
   });

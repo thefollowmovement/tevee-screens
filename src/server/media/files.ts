@@ -4,7 +4,8 @@
 // serveur, à l'intérieur de STORAGE_DIR) avant toute ouverture.
 import "server-only";
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
+import path from "node:path";
 import { Readable } from "node:stream";
 import { NotFoundError, type AccessContext } from "@/server/auth";
 import { isMediaFilePath, isThumbnailPath, resolveInStorage } from "@/server/storage";
@@ -48,8 +49,15 @@ export async function openMediaFile(
   } catch {
     throw new NotFoundError("fichier");
   }
-  const info = await stat(full).catch(() => null);
+  // `lstat` : un lien symbolique n'est pas un fichier ordinaire (refusé) ;
+  // `realpath` : aucun dossier du chemin ne doit mener hors de STORAGE_DIR.
+  const info = await lstat(full).catch(() => null);
   if (!info?.isFile()) throw new NotFoundError("fichier");
-  const stream = Readable.toWeb(createReadStream(full)) as ReadableStream<Uint8Array>;
+  const [realRoot, realFull] = await Promise.all([
+    realpath(deps.storageDir).catch(() => null),
+    realpath(full).catch(() => null),
+  ]);
+  if (!realRoot || !realFull || !realFull.startsWith(realRoot + path.sep)) throw new NotFoundError("fichier");
+  const stream = Readable.toWeb(createReadStream(realFull)) as ReadableStream<Uint8Array>;
   return { stream, contentType, sizeBytes: info.size };
 }

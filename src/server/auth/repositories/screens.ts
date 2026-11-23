@@ -17,6 +17,7 @@ import {
   ownerForCreate,
   requireAdmin,
   requireGlobalAdmin,
+  assertIdentifier,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -66,6 +67,7 @@ export async function findVisibleScreen(
   id: string,
 ): Promise<Screen> {
   const scope = resolveScope(ctx);
+  assertIdentifier(id, "écran");
   const [row] = await tx
     .select()
     .from(screens)
