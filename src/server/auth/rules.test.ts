@@ -7,6 +7,7 @@ import * as schema from "@/server/db/schema";
 import { clampLimit } from "./repositories/audit-log";
 import { AccessDeniedError, ValidationError } from "./index";
 import { createFixture, type Fixture } from "./test-fixtures";
+import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
 
 let f: Fixture;
 
@@ -21,14 +22,14 @@ afterEach(async () => {
 describe("réattribution d'un écran", () => {
   it("refusée tant que l'écran est visé par une campagne ou une diffusion de son client", async () => {
     const { data, ids, ctx } = f;
-    await expect(data.screens.assign(ctx.admin, ids.screenA, ids.B)).rejects.toThrow(
+    await expect(assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B)).rejects.toThrow(
       new ValidationError(
         "Retirez d'abord cet écran des campagnes et diffusions de son client actuel.",
       ),
     );
     // Retiré de la campagne mais encore dans la diffusion express : toujours refusé.
     await data.campaigns.setScreens(ctx.a, ids.campaignA, []);
-    await expect(data.screens.assign(ctx.admin, ids.screenA, null)).rejects.toBeInstanceOf(
+    await expect(assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, null)).rejects.toBeInstanceOf(
       ValidationError,
     );
     expect((await data.screens.get(ctx.admin, ids.screenA)).clientId).toBe(ids.A);
@@ -40,7 +41,7 @@ describe("réattribution d'un écran", () => {
     await data.campaigns.setScreens(ctx.a, ids.campaignA, []);
     await data.expressBroadcasts.delete(ctx.a, ids.expressA);
 
-    const screen = await data.screens.assign(ctx.admin, ids.screenA, ids.B);
+    const screen = await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B);
     expect(screen.clientId).toBe(ids.B);
     expect(await data.screenItems.list(ctx.b, ids.screenA)).toEqual([]);
 
@@ -57,7 +58,7 @@ describe("réattribution d'un écran", () => {
     await data.screenItems.add(ctx.admin, ids.screenB, { mediaId: ids.mediaB, position: 1 });
     await data.campaigns.setScreens(ctx.b, ids.campaignB, []);
     await data.expressBroadcasts.delete(ctx.b, ids.expressB);
-    await data.screens.assign(ctx.admin, ids.screenB, null);
+    await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenB, null);
     expect(await data.screenItems.list(ctx.admin, ids.screenB)).toEqual([]);
     const [last] = await data.auditLog.list(ctx.b, { limit: 1 });
     expect(last).toMatchObject({ action: "screen.unassign", clientId: ids.B });

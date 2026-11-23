@@ -13,6 +13,7 @@ import {
   type AccessContext,
 } from "./index";
 import { createFixture, type Fixture } from "./test-fixtures";
+import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
 
 let f: Fixture;
 
@@ -140,7 +141,7 @@ describe("rôles", () => {
     const { ctx, data, ids } = f;
     const screen = await data.screens.create(ctx.admin, { name: "Caisse", xiboDisplayId: 7001 });
     expect(screen.clientId).toBeNull();
-    const assigned = await data.screens.assign(ctx.admin, screen.id, ids.B);
+    const assigned = await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, screen.id, ids.B);
     expect(assigned.clientId).toBe(ids.B);
     expect((await data.screens.list(ctx.b)).map((s) => s.id)).toContain(screen.id);
     const [last] = await data.auditLog.list(ctx.b, { limit: 1 });

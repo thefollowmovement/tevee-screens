@@ -98,6 +98,8 @@ export interface MockLayout {
   duration: number;
   sourceType: "media" | "playlist";
   sourceId: number;
+  /** Simplification du mock : dossier de la playlist ou du média source (à vérifier sur le vrai Xibo). */
+  folderId: number;
 }
 
 export interface MockCampaign {

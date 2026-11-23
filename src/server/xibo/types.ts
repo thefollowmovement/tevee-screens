@@ -51,6 +51,17 @@ export interface XiboDisplayGroup {
   folderId?: number;
 }
 
+export interface XiboDisplayGroupFilter {
+  displayGroupId?: number;
+  /** Filtre sur le nom (Xibo peut faire une recherche partielle : comparer le nom exact ensuite). */
+  displayGroup?: string;
+  /** Groupes qui contiennent cet écran. */
+  displayId?: number;
+  /** 1 = groupe propre à un écran (créé par Xibo), 0 = groupe créé par un utilisateur. */
+  isDisplaySpecific?: 0 | 1;
+  folderId?: number;
+}
+
 export interface XiboFolder {
   id: number;
   text: string;
@@ -77,6 +88,15 @@ export interface XiboPlaylist {
   isDynamic: number;
   folderId?: number;
   widgets?: XiboWidget[];
+}
+
+export interface XiboPlaylistFilter {
+  playlistId?: number;
+  /** Filtre partiel sur le nom : comparer le nom exact ensuite. */
+  name?: string;
+  folderId?: number;
+  /** Inclure les widgets (embed=widgets) dans la réponse. */
+  withWidgets?: boolean;
 }
 
 export interface XiboMedia {
@@ -114,12 +134,41 @@ export interface XiboLayout {
   layoutId: number;
   campaignId: number;
   layout: string;
+  folderId?: number;
   publishedStatusId?: number;
   publishedStatus?: string;
   width?: number;
   height?: number;
   duration?: number;
   backgroundColor?: string;
+}
+
+export interface XiboLayoutFilter {
+  layoutId?: number;
+  /** Filtre partiel sur le nom : comparer le nom exact ensuite. */
+  layout?: string;
+  /** Layouts d'une campagne (pour un layout, sa campagne propre). */
+  campaignId?: number;
+  /** 1 = publié, 2 = brouillon. */
+  publishedStatusId?: 1 | 2;
+  retired?: 0 | 1;
+  folderId?: number;
+}
+
+export interface XiboCampaign {
+  campaignId: number;
+  campaign: string;
+  /** 1 = campagne propre à un layout (créée avec lui), 0 = campagne créée par un utilisateur. */
+  isLayoutSpecific: number;
+  numberLayouts?: number;
+  folderId?: number;
+}
+
+export interface XiboCampaignFilter {
+  campaignId?: number;
+  name?: string;
+  isLayoutSpecific?: 0 | 1;
+  folderId?: number;
 }
 
 export type XiboRecurrenceType = "" | "Minute" | "Hour" | "Day" | "Week" | "Month" | "Year";
@@ -141,6 +190,13 @@ export interface XiboScheduleEvent {
   recurrenceRange: number | null;
   recurrenceRepeatsOn: string | null;
   syncTimezone?: number;
+}
+
+export interface XiboScheduleFilter {
+  /** Événements qui visent au moins un de ces groupes d'écrans. */
+  displayGroupIds?: number[];
+  campaignId?: number;
+  eventTypeId?: number;
 }
 
 export interface XiboScheduleCalendarEntry {

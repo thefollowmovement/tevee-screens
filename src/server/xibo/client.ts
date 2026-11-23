@@ -9,20 +9,26 @@ import { XiboUnexpectedResponseError, XiboValidationError } from "./errors";
 import { XiboHttp, type XiboBinary, type XiboMethod, type XiboRequestOptions } from "./http";
 import type {
   XiboAbout,
+  XiboCampaign,
+  XiboCampaignFilter,
   XiboClock,
   XiboDayPart,
   XiboDisplay,
   XiboDisplayFilter,
   XiboDisplayGroup,
+  XiboDisplayGroupFilter,
   XiboDisplayStatus,
   XiboFolder,
   XiboLayout,
+  XiboLayoutFilter,
   XiboMedia,
   XiboMediaFilter,
   XiboPlaylist,
+  XiboPlaylistFilter,
   XiboRecurrenceType,
   XiboScheduleCalendarEntry,
   XiboScheduleEvent,
+  XiboScheduleFilter,
   XiboUploadedMedia,
   XiboWidget,
 } from "./types";
@@ -165,6 +171,11 @@ export class XiboClient {
 
   // --- Groupes d'écrans --------------------------------------------------------
 
+  /** Groupes d'écrans (le filtre de nom peut être partiel côté Xibo : comparer le nom exact). */
+  async listDisplayGroups(filter: XiboDisplayGroupFilter = {}): Promise<XiboDisplayGroup[]> {
+    return this.#http.paginate<XiboDisplayGroup>("/displaygroup", { ...filter });
+  }
+
   async createDisplayGroup(input: {
     displayGroup: string;
     description?: string;
@@ -182,6 +193,28 @@ export class XiboClient {
     await this.#action("POST", "/displaygroup/{displayGroupId}/display/assign", {
       path: { displayGroupId },
       form: { displayId: displayIds },
+    });
+  }
+
+  /** Retire des écrans d'un groupe (le groupe est conservé). */
+  async unassignDisplaysFromGroup(displayGroupId: number, displayIds: number[]): Promise<void> {
+    await this.#action("POST", "/displaygroup/{displayGroupId}/display/unassign", {
+      path: { displayGroupId },
+      form: { displayId: displayIds },
+    });
+  }
+
+  /**
+   * Modifie un groupe statique (nom, description, dossier). Xibo remplace les
+   * champs : renvoyer la description et le dossier actuels pour les garder.
+   */
+  async editDisplayGroup(
+    displayGroupId: number,
+    input: { displayGroup: string; description?: string; folderId?: number },
+  ): Promise<void> {
+    await this.#action("PUT", "/displaygroup/{displayGroupId}", {
+      path: { displayGroupId },
+      form: { ...input, isDynamic: 0 },
     });
   }
 
@@ -228,12 +261,41 @@ export class XiboClient {
 
   // --- Playlists -------------------------------------------------------------
 
+  /** Playlists (nom filtré partiellement par Xibo : comparer le nom exact). Widgets inclus avec `withWidgets`. */
+  async listPlaylists(filter: XiboPlaylistFilter = {}): Promise<XiboPlaylist[]> {
+    const { withWidgets, ...reste } = filter;
+    return this.#http.paginate<XiboPlaylist>("/playlist", { ...reste, embed: withWidgets ? "widgets" : undefined });
+  }
+
   async createPlaylist(input: { name: string; folderId?: number; tags?: string }): Promise<XiboPlaylist> {
     return avecId<XiboPlaylist>(
       await this.#data("POST", "/playlist", { form: { ...input, isDynamic: 0 } }),
       "playlistId",
       "POST /playlist",
     );
+  }
+
+  /** Renomme une playlist statique (le dossier actuel est renvoyé pour le garder). */
+  async editPlaylist(playlistId: number, input: { name: string; folderId?: number }): Promise<void> {
+    await this.#action("PUT", "/playlist/{playlistId}", { path: { playlistId }, form: { ...input, isDynamic: 0 } });
+  }
+
+  /**
+   * Layouts qui diffusent cette playlist (rapport d'utilisation de Xibo).
+   * Format de la réponse À VÉRIFIER sur le vrai Xibo (docs/xibo-api.md) : on
+   * accepte une liste ou `{ data: [...] }` et on exige un `layoutId` entier
+   * sur chaque ligne, sinon erreur (jamais « aucun layout » par défaut).
+   */
+  async listLayoutsUsingPlaylist(playlistId: number): Promise<{ layoutId: number; layout?: string }[]> {
+    const operation = "GET /playlist/usage/layouts/{playlistId}";
+    const data = await this.#data("GET", "/playlist/usage/layouts/{playlistId}", { path: { playlistId } });
+    const lignes = Array.isArray(data)
+      ? data
+      : data !== null && typeof data === "object" && Array.isArray((data as { data?: unknown }).data)
+        ? (data as { data: unknown[] }).data
+        : null;
+    if (lignes === null) throw reponseInattendue(operation, "une liste était attendue");
+    return lignes.map((ligne) => avecId<{ layoutId: number; layout?: string }>(ligne, "layoutId", operation));
   }
 
   /** Ajoute des médias à une playlist (Xibo crée un widget par média). */
@@ -392,6 +454,26 @@ export class XiboClient {
 
   // --- Layouts ---------------------------------------------------------------
 
+  /** Layouts (nom filtré partiellement par Xibo : comparer le nom exact). */
+  async listLayouts(filter: XiboLayoutFilter = {}): Promise<XiboLayout[]> {
+    return this.#http.paginate<XiboLayout>("/layout", { ...filter });
+  }
+
+  /** Renomme un layout (le dossier actuel est renvoyé pour le garder). */
+  async editLayout(layoutId: number, input: { name: string; folderId?: number }): Promise<void> {
+    await this.#action("PUT", "/layout/{layoutId}", { path: { layoutId }, form: { ...input } });
+  }
+
+  /** Supprime un layout (Xibo supprime aussi sa campagne propre et les événements de celle-ci). */
+  async deleteLayout(layoutId: number): Promise<void> {
+    await this.#action("DELETE", "/layout/{layoutId}", { path: { layoutId } });
+  }
+
+  /** Campagnes Xibo (dont les campagnes propres aux layouts). */
+  async listCampaigns(filter: XiboCampaignFilter = {}): Promise<XiboCampaign[]> {
+    return this.#http.paginate<XiboCampaign>("/campaign", { ...filter });
+  }
+
   /** Crée un layout plein écran à partir d'une playlist ou d'un média. */
   async createFullscreenLayout(input: {
     id: number;
@@ -458,6 +540,14 @@ export class XiboClient {
       "eventId",
       "PUT /schedule/{eventId}",
     );
+  }
+
+  /**
+   * Événements planifiés (liste brute, récurrences non déroulées), ex. tous les
+   * événements qui visent un groupe d'écrans.
+   */
+  async listScheduleEvents(filter: XiboScheduleFilter = {}): Promise<XiboScheduleEvent[]> {
+    return this.#http.paginate<XiboScheduleEvent>("/schedule", { ...filter });
   }
 
   async deleteScheduleEvent(eventId: number): Promise<void> {

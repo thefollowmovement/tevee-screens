@@ -138,15 +138,15 @@ describe("QA : admin dans l'espace d'un client", () => {
   });
 
   it.each([
-    ["/ecrans", "./(client)/ecrans/page"],
-    ["/diffusion-express", "./(client)/diffusion-express/page"],
-    ["/campagnes", "./(client)/campagnes/page"],
-    ["/planning", "./(client)/planning/page"],
-    ["/mediatheque", "./(client)/mediatheque/page"],
-  ] as const)("%s en admin dans un espace : page rendue + bandeau (rendu par la page)", async (_path, mod) => {
+    ["/ecrans", () => import("./(client)/ecrans/page")],
+    ["/diffusion-express", () => import("./(client)/diffusion-express/page")],
+    ["/campagnes", () => import("./(client)/campagnes/page")],
+    ["/planning", () => import("./(client)/planning/page")],
+    ["/mediatheque", () => import("./(client)/mediatheque/page")],
+  ] as const)("%s en admin dans un espace : page rendue + bandeau (rendu par la page)", async (_path, load) => {
     // [Dév T04, tour 2] Le bandeau est rendu par chaque page (décision n° 5 du
     // Chef : recalculé à chaque navigation), plus par le layout.
-    const { default: Page } = (await import(/* @vite-ignore */ mod)) as { default: () => Promise<ReactElement> };
+    const { default: Page } = (await load()) as { default: () => Promise<ReactElement> };
     await adminIn(f.ids.A);
     // [Dév T05b / T07b] /ecrans et /mediatheque ne sont plus provisoires : on vérifie leur titre.
     const titles: Record<string, string> = { "/ecrans": "Mes écrans</h1>", "/mediatheque": "Médiathèque</h1>" };

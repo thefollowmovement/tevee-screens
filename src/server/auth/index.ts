@@ -47,7 +47,8 @@ export type {
   ScreenItemCreate,
   ScreenItemUpdate,
 } from "./repositories/screen-items";
-export type { Screen, ScreenCreate, ScreenUpdate } from "./repositories/screens";
+export type { Screen, ScreenAssignment, ScreenCreate, ScreenUpdate } from "./repositories/screens";
+export { SCREEN_NAME_MAX_LENGTH } from "./repositories/screens";
 export type { User, UserCreate, UserUpdate } from "./repositories/users";
 
 /** Construit l'ensemble des dépôts gardés sur une base donnée (tests, worker). */

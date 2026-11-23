@@ -11,6 +11,7 @@ import {
 } from "./index";
 import { crossClientLinks, snapshotCounts } from "./qa-helpers";
 import { createFixture, type Fixture } from "./test-fixtures";
+import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
 
 // Base partagée : les tests ci-dessous ne doivent rien changer chez B (c'est ce
 // qu'ils vérifient). Les scénarios qui modifient vraiment les données ont leur
@@ -67,8 +68,8 @@ describe("QA isolation — A passe un identifiant de B à chaque fonction", () =
       ["users.delete", () => data.users.delete(ctx.a, ids.userB)],
       ["screens.update", () => data.screens.update(ctx.a, ids.screenB, { name: "x" })],
       ["screens.update(libre)", () => data.screens.update(ctx.a, ids.screenFree, { name: "x" })],
-      ["screens.assign(libre→A)", () => data.screens.assign(ctx.a, ids.screenFree, ids.A)],
-      ["screens.assign(B→A)", () => data.screens.assign(ctx.a, ids.screenB, ids.A)],
+      ["screens.assign(libre→A)", () => assignScreenWithoutXiboJob(f.handle.db, ctx.a, ids.screenFree, ids.A)],
+      ["screens.assign(B→A)", () => assignScreenWithoutXiboJob(f.handle.db, ctx.a, ids.screenB, ids.A)],
       ["screens.delete", () => data.screens.delete(ctx.a, ids.screenB)],
       ["screenItems.add(écran B)", () =>
         data.screenItems.add(ctx.a, ids.screenB, { mediaId: ids.mediaA, position: 9 })],
@@ -407,8 +408,8 @@ describe("QA isolation — admin dans l'espace de A", () => {
       () => data.users.create(as, { email: "n@example.com", name: "n", role: "admin" }),
       () => data.users.create(as, { email: "n@example.com", name: "n", role: "client", clientId: ids.B }),
       () => data.users.update(as, ids.userB, { active: false }),
-      () => data.screens.assign(as, ids.screenFree, ids.A),
-      () => data.screens.assign(as, ids.screenA, ids.B),
+      () => assignScreenWithoutXiboJob(f.handle.db, as, ids.screenFree, ids.A),
+      () => assignScreenWithoutXiboJob(f.handle.db, as, ids.screenA, ids.B),
       () => data.screens.create(as, { name: "x", xiboDisplayId: 900, clientId: ids.B }),
       () => data.screens.update(as, ids.screenB, { xiboPlaylistId: 1 }),
       () => data.campaigns.addXiboEvent(as, ids.campaignB, { xiboEventId: 600, displayGroupId: 1 }),
@@ -443,14 +444,14 @@ describe("QA isolation — réattribution d'un écran déjà utilisé", () => {
   // B. Soit la garde refuse, soit elle nettoie les liens ; dans tous les cas, il
   // ne doit rester AUCUN lien entre les données de A et un écran de B.
   it("A → B : aucun média, campagne ou diffusion de A ne reste accroché à l'écran de B", async () => {
-    const { data, ids, ctx, handle } = f;
-    await data.screens.assign(ctx.admin, ids.screenA, ids.B).catch(() => undefined);
+    const { ids, ctx, handle } = f;
+    await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B).catch(() => undefined);
     expect(await crossClientLinks(handle.db)).toEqual([]);
   });
 
   it("A → B : B ne voit aucun média de A dans la playlist de l'écran", async () => {
     const { data, ids, ctx } = f;
-    const assigned = await data.screens.assign(ctx.admin, ids.screenA, ids.B).then(
+    const assigned = await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B).then(
       () => true,
       () => false,
     );
@@ -461,7 +462,7 @@ describe("QA isolation — réattribution d'un écran déjà utilisé", () => {
 
   it("A → B : la campagne de A ne vise plus l'écran devenu celui de B", async () => {
     const { data, ids, ctx } = f;
-    const assigned = await data.screens.assign(ctx.admin, ids.screenA, ids.B).then(
+    const assigned = await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B).then(
       () => true,
       () => false,
     );
@@ -470,23 +471,23 @@ describe("QA isolation — réattribution d'un écran déjà utilisé", () => {
   });
 
   it("A → libre → B : même exigence en deux temps", async () => {
-    const { data, ids, ctx, handle } = f;
-    await data.screens.assign(ctx.admin, ids.screenA, null).catch(() => undefined);
-    await data.screens.assign(ctx.admin, ids.screenA, ids.B).catch(() => undefined);
+    const { ids, ctx, handle } = f;
+    await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, null).catch(() => undefined);
+    await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B).catch(() => undefined);
     expect(await crossClientLinks(handle.db)).toEqual([]);
   });
 
   it("vers un client inexistant : refusé, écran inchangé, pas d'audit", async () => {
     const { data, ids, ctx, handle } = f;
     const before = await snapshotCounts(handle.db);
-    await expect(data.screens.assign(ctx.admin, ids.screenFree, "fantome")).rejects.toThrow();
+    await expect(assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenFree, "fantome")).rejects.toThrow();
     expect((await data.screens.get(ctx.admin, ids.screenFree)).clientId).toBeNull();
     expect(await snapshotCounts(handle.db)).toEqual(before);
   });
 
   it("écran libre → A : fonctionne et l'écran apparaît chez A seulement", async () => {
     const { data, ids, ctx } = f;
-    await data.screens.assign(ctx.admin, ids.screenFree, ids.A);
+    await assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenFree, ids.A);
     expect((await data.screens.list(ctx.a)).map((s) => s.id)).toContain(ids.screenFree);
     expect((await data.screens.list(ctx.b)).map((s) => s.id)).not.toContain(ids.screenFree);
   });

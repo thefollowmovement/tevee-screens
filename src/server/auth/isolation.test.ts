@@ -16,6 +16,7 @@ import {
 } from "@/server/db/schema";
 import { AccessDeniedError, NotFoundError, type AccessContext } from "./index";
 import { createFixture, type Fixture } from "./test-fixtures";
+import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
 
 let f: Fixture;
 
@@ -310,10 +311,10 @@ describe("isolation — lignes sans client", () => {
 describe("isolation — écrans : attribution", () => {
   it("seul l'admin global attribue un écran", async () => {
     const { ids, ctx, data } = f;
-    await expect(data.screens.assign(ctx.a, ids.screenA, ids.B)).rejects.toBeInstanceOf(
+    await expect(assignScreenWithoutXiboJob(f.handle.db, ctx.a, ids.screenA, ids.B)).rejects.toBeInstanceOf(
       AccessDeniedError,
     );
-    await expect(data.screens.assign(ctx.adminAsA, ids.screenA, ids.B)).rejects.toBeInstanceOf(
+    await expect(assignScreenWithoutXiboJob(f.handle.db, ctx.adminAsA, ids.screenA, ids.B)).rejects.toBeInstanceOf(
       AccessDeniedError,
     );
     expect((await data.screens.get(ctx.admin, ids.screenA)).clientId).toBe(ids.A);

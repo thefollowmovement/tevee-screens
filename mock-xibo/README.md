@@ -7,6 +7,22 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
 - Données de départ : 3 écrans (1 en ligne et à jour, 2 hors ligne, 3 en téléchargement), dossier racine, dayparts « Custom » (id 1) et « Always » (id 2), résolution 1920×1080.
 - Comportements : `collectNow` fait passer un écran en ligne à « à jour » après un court délai ; une capture demandée sur un écran en ligne devient disponible après ce délai.
 
+## Lectures ajoutées en T06a (préparation des écrans)
+
+- `GET /api/displaygroup` (`displayGroupId`, `displayGroup`, `displayId`, `isDisplaySpecific`, `folderId`), `GET /api/playlist` (`playlistId`, `name`, `folderId`, `embed`), `GET /api/layout` (`layoutId`, `layout`, `campaignId`, `publishedStatusId`, `retired`, `folderId`), `GET /api/campaign` (`campaignId`, `name`, `isLayoutSpecific`, `folderId`), `GET /api/schedule` (`displayGroupIds[]`, `campaignId`, `eventTypeId`) : listes paginées (`start`/`length`, en-tête `X-Total-Count`), mode strict.
+- Comme le `LIKE` de Xibo, les filtres de **nom** sont partiels et insensibles à la casse : l'appelant compare toujours le nom exact.
+- `GET /api/playlist` ne renvoie les widgets qu'avec `embed=widgets`.
+- `GET /api/schedule` renvoie la liste brute des événements (récurrences non déroulées) avec `displayGroups` (id + nom) ; filtre `displayGroupIds[]` = événements qui visent au moins un de ces groupes.
+
+## Écritures ajoutées en T06a, tour 2
+
+- `PUT /api/displaygroup/{displayGroupId}` (`displayGroup`, `description`, `tags`, `isDynamic`, `folderId`) : 409 si le nom est pris par un autre groupe ; description et tags non envoyés remis à vide (comme Xibo, à notre connaissance).
+- `POST /api/displaygroup/{displayGroupId}/display/unassign` (`displayId[]`).
+- `PUT /api/playlist/{playlistId}` (`name`, `tags`, `isDynamic`, `folderId`).
+- `GET /api/playlist/usage/layouts/{playlistId}` : liste des layouts qui diffusent la playlist (layouts plein écran créés depuis elle). **Format de réponse choisi par le mock, à vérifier sur le vrai Xibo.**
+- `PUT /api/layout/{layoutId}` (`name`, `folderId`… ) : renomme le layout (et donc sa campagne propre).
+- `DELETE /api/layout/{layoutId}` : supprime le layout, sa campagne propre et les événements de cette campagne (à vérifier sur le vrai Xibo).
+
 ## Routes propres au mock (n'existent pas sur le vrai Xibo)
 
 - `GET /api/display/screenshot/{displayId}` : dernière capture (PNG).
@@ -28,5 +44,7 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
 - `GET /schedule/data/events` ne déroule pas les récurrences (une entrée par événement).
 - `DELETE /schedulerecurrence/{eventId}` supprime toute la série.
 - Les vidéos ont une durée fixe de 30 s ; leur vignette est une image fixe.
+- `POST /layout/fullscreen` nomme le layout comme sa playlist (ou son média) et le range dans le dossier de cette source ; sa campagne propre porte le même nom. **Choix du mock, à vérifier sur le vrai Xibo** (la préparation des écrans s'en sert pour retrouver un layout dont la réponse de création s'est perdue).
+- Un nom de display group déjà pris renvoie 409 ; les playlists et les dossiers acceptent les doublons de nom (comme Xibo, à notre connaissance).
 - `GET /display` renvoie le drapeau « autorisé » sous le nom `licensed` (comme le swagger) ; le filtre de la requête s'appelle `authorised`. Un écran connecté (`loggedIn = 1`) voit son `lastAccessed` remis à « maintenant » à chaque lecture.
 - Une capture demandée remet `screenShotRequested` à 0 quand l'image est prête (après `collectDelayMs`), seulement si l'écran est toujours connecté.

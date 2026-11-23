@@ -1,5 +1,6 @@
 // Types de jobs pris en charge par le worker. T06 à T10 ajoutent les leurs ici.
 import { syncScreens } from "../sync";
+import { prepareScreenHandler } from "./prepare-screen";
 import { JobRetryableError, type JobHandler, type JobHandlers } from "./runner";
 import { createDeleteMediaHandler, createUploadMediaHandler } from "./media";
 import { screenshotHandler } from "./screenshot";
@@ -15,6 +16,7 @@ const syncHandler: JobHandler = {
 };
 
 export const JOB_HANDLERS: JobHandlers = {
+  prepare_screen: prepareScreenHandler,
   screenshot: screenshotHandler,
   sync: syncHandler,
   upload_media: createUploadMediaHandler(),

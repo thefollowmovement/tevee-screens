@@ -18,5 +18,7 @@ export default defineConfig({
     env: { TZ: "Europe/Paris" },
     // Les tests PGlite dépassent les 5 s par défaut quand la machine est chargée.
     testTimeout: 20_000,
+    // Création des bancs (migration PGlite, Xibo simulé) : lente sur une machine chargée.
+    hookTimeout: 60_000,
   },
 });

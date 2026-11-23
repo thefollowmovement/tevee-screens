@@ -46,9 +46,11 @@ const jobInScope = (ctx: AccessContext, id: string) =>
   and(eq(jobs.id, id), scopeCondition(resolveScope(ctx), jobs.clientId));
 
 /**
- * Crée un job avec les contrôles de la garde (type, rôle, client) et sa ligne
- * d'audit, dans la transaction fournie (utilisée aussi par la demande de
- * suppression d'un média, qui crée sa tâche dans la même transaction).
+ * Crée un job dans une transaction en cours, avec les contrôles de la garde :
+ * type connu, types réservés à l'équipe Tevee, client imposé par le périmètre,
+ * `createdByRole` déduit du contexte, ligne d'audit. Utilisée par
+ * `jobs.create`, par l'attribution d'un écran et par la demande de suppression
+ * d'un média (la tâche est créée dans la même transaction que l'action).
  */
 export async function insertJob(tx: Executor, ctx: AccessContext, input: JobCreate): Promise<Job> {
   const scope = resolveScope(ctx);
