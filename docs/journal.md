@@ -2,6 +2,15 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-23 — Session reprise à la main
+- Tickets fusionnés : T06a → T06f — attribution d'un écran à un client (préparation dans Xibo : groupe d'écrans, playlist, mise en page plein écran, programmation « toujours ») et protection contre une attribution sans passer par Xibo (commit de fusion sur develop). 2 963 tests verts.
+- Décisions prises : la fonction qui attribue un écran sans passer par Xibo n'existe plus que dans les tests (protection principale). Le verrou automatique sur les imports reste une sécurité en plus. Après 4 tickets de durcissement (T06c à T06f) où les testeurs trouvaient à chaque tour une astuce plus pointue, Mehdi a décidé le 2026-11-23 de fusionner par exception : deux astuces volontaires connues restent ouvertes, notées en tête du backlog T14 et suivies par des tests « défaut connu ».
+- À vérifier par Mehdi sur le vrai Xibo (quand l'interface T06b permettra d'attribuer un écran) :
+  1. Attribuer un écran à un client, puis vérifier dans Xibo que sont créés : un groupe d'écrans `tevee-ecran-…`, une playlist, une mise en page plein écran qui contient cette playlist, et une programmation « toujours ».
+  2. Désattribuer l'écran : vérifier que ces éléments sont retirés proprement.
+  3. Sur un Mac : ajouter temporairement dans une page un import de `@/server/Auth/Repositories/screens` (avec les majuscules), vérifier que `npm run check` échoue, puis retirer l'import.
+- Prochain ticket : T06b (attribution d'un écran depuis l'admin), puis T08 (modifier un écran + publier).
+
 ## 2026-11-20 (après-midi) — Session lancée à la main
 - Tickets fusionnés : T12 — alertes et journal d'audit (commit 4963f49, 3 tours). Une alerte s'ouvre quand un écran est hors ligne depuis plus de 10 minutes, quand une tâche échoue, ou quand Xibo est injoignable (celle-ci pour l'équipe Tevee seulement). Le commerçant voit ses alertes sur « Alertes », l'admin voit tout sur `/admin` avec le détail technique et un bouton « Marquer comme traitée ». Un e-mail part vers l'équipe Tevee si l'envoi est configuré. Le journal d'audit (`/admin/journal`) montre qui a fait quoi, y compris quand l'admin agit dans l'espace d'un client. 1 861 tests et 82 parcours navigateur verts.
 - Ce que les contrôles ont attrapé avant la fusion : le message technique d'une erreur pouvait remonter jusqu'au commerçant ; « L'équipe Tevee est prévenue » s'affichait avant l'envoi réel de l'e-mail ; une panne de tout le serveur Xibo aurait déclenché une fausse alerte sur chaque écran à son retour ; un e-mail lent (plus de 60 s) pouvait être renvoyé des dizaines de fois ; un filtre piégé faisait planter le journal.
