@@ -214,7 +214,8 @@ describe("événements : vérifiés avant toute action", () => {
     // Le client voit le message neutre ; l'alerte (avec le détail) n'est visible que de l'équipe Tevee.
     expect((await data.jobs.get(b.ctx.b, j.id)).error).toBe(PREPARATION_BLOCKED);
     expect(await data.alerts.list(b.ctx.b)).toHaveLength(0);
-    const [alert] = await data.alerts.listForTeam(b.ctx.admin);
+    // Depuis T12, l'échec de la tâche ouvre aussi une alerte job_failed (réservée à l'équipe).
+    const alert = (await data.alerts.listForTeam(b.ctx.admin)).find((a) => a.type === PREPARE_SCREEN_ALERT);
     expect(alert).toMatchObject({ clientId: null, type: PREPARE_SCREEN_ALERT, level: "critical" });
     expect(alert!.message).toContain(`n° ${partage.eventId}`);
   });

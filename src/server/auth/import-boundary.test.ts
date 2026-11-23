@@ -112,14 +112,16 @@ describe("ressources uniques du processus (globalThis) : réservées à la base 
     'const name = "systemDb";\nexport const k = Symbol.for(`tevee.${name}`);\n',
   ])("refusé dans une page : %s", async (code) => {
     for (const file of ["src/app/page-test.tsx", "src/app/(client)/ecrans/route-test.ts", "src/components/x.tsx"]) {
-      expect(await errors(file, code), file).toHaveLength(1);
+      // Depuis T06c, un import refusé est signalé par deux règles (imports et syntaxe).
+      expect((await errors(file, code)).length, file).toBeGreaterThan(0);
     }
   }, 30_000);
 
   it("autorisé : dans src/server/db/, src/server/auth/ et les tests", async () => {
     const code =
       'import { processSingleton } from "@/server/db/process-singleton";\nexport const x = [processSingleton, Symbol.for("tevee.systemDb"), Symbol.for(`tevee.${"x"}`)];\n';
-    for (const file of ["src/server/db/autre.ts", "src/server/auth/next.ts", "src/app/x.test.ts"]) {
+    // Sous src/app/, rien n'est exempté comme test (T06d) : test pris dans src/components/.
+    for (const file of ["src/server/db/autre.ts", "src/server/auth/next.ts", "src/components/x.test.ts"]) {
       expect(await errors(file, code), file).toEqual([]);
     }
   }, 30_000);
