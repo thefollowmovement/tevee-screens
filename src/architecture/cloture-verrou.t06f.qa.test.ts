@@ -390,7 +390,8 @@ export async function GET() {
   return new Response(\`QA-PREUVE:\${r}\`);
 }
 `;
-  it.each([
+  // Exception Mehdi 2026-11-23 : trou connu, fusion acceptée ; à corriger (backlog T14, 1er point : n'accepter import.meta.url qu'en 2e argument de `new URL` global, et `fileURLToPath` importé de node:url). Repasser en `it` une fois corrigé.
+  it.fails.each([
     ["fonction fléchée à 2 paramètres", 'const pick = (_a: string, b: string) => b;\nconst base = pick("../favicon.ico", import.meta.url);'],
     ["expression de fonction", 'const pick2 = function (_a: string, x: string) { return x; };\nconst base = pick2("./", import.meta.url);'],
   ])("%s : le verrou doit refuser", (_label, decl) => {

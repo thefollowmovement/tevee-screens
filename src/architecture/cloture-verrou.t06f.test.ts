@@ -353,3 +353,28 @@ describe("T06f tour 3 — import.meta.url seulement en 2e argument direct ou dan
     expect(await lintErrors("src/server/db/x.ts", code)).toEqual([]);
   }, 60_000);
 });
+
+// ---------------------------------------------------------------------------
+// 7. Trous connus (relecteur, tour 3) : fusion acceptée par Mehdi
+// ---------------------------------------------------------------------------
+
+describe("T06f — trous connus de la liste blanche d'import.meta.url (backlog T14)", () => {
+  const FILE = "src/app/qa/route.ts";
+  const route = (decl: string) => `import { Worker as W } from "node:worker_threads";
+${decl}
+export const dynamic = "force-static";
+export function GET() { new W(new URL("../../server/auth/repositories/screens.ts", base)); return new Response("x"); }
+`;
+
+  // Exception Mehdi 2026-11-23 : trou connu, fusion acceptée ; à corriger (backlog T14, 1er point : n'accepter import.meta.url qu'en 2e argument de `new URL` global, et `fileURLToPath` importé de node:url). Repasser en `it` une fois corrigé.
+  it.fails("id(\"nope.txt\", import.meta.url) : fonction maison qui renvoie son 2e argument — doit être refusé", () => {
+    const v = check({ [FILE]: route('const id = (_a: string, b: string) => b;\nconst base = id("nope.txt", import.meta.url);') });
+    expect(v.filter((x) => x.file === FILE).length, show(v)).toBeGreaterThan(0);
+  });
+
+  // Exception Mehdi 2026-11-23 : trou connu, fusion acceptée ; à corriger (backlog T14, 1er point : n'accepter import.meta.url qu'en 2e argument de `new URL` global, et `fileURLToPath` importé de node:url). Repasser en `it` une fois corrigé.
+  it.fails("const fileURLToPath = (u) => u : fonction locale qui porte le nom permis — doit être refusé", () => {
+    const v = check({ [FILE]: route("const fileURLToPath = (u: string) => u;\nconst base = fileURLToPath(import.meta.url);") });
+    expect(v.filter((x) => x.file === FILE).length, show(v)).toBeGreaterThan(0);
+  });
+});
