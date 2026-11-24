@@ -184,7 +184,12 @@ export async function assignInTx(
     .where(eq(screenItems.screenId, id))
     .returning({ id: screenItems.id });
   const row = firstOrNotFound(
-    await tx.update(screens).set({ clientId }).where(eq(screens.id, id)).returning(),
+    // Rien de l'ancien client n'est « publié » pour le nouveau : instantané remis à zéro.
+    await tx
+      .update(screens)
+      .set({ clientId, publishedItems: null, publishedAt: null })
+      .where(eq(screens.id, id))
+      .returning(),
     "écran",
   );
   if (existing.clientId) {

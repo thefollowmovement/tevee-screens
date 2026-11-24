@@ -50,6 +50,13 @@
       "when": 1795171689530,
       "tag": "0006_alertes_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795531440165,
+      "tag": "0007_publication",
+      "breakpoints": true
     }
   ]
 }

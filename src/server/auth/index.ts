@@ -17,6 +17,7 @@ import { clientsRepository } from "./repositories/clients";
 import { expressBroadcastsRepository } from "./repositories/express-broadcasts";
 import { jobsRepository } from "./repositories/jobs";
 import { mediaRepository } from "./repositories/media";
+import { publicationsRepository } from "./repositories/publications";
 import { screenItemsRepository } from "./repositories/screen-items";
 import { screensRepository } from "./repositories/screens";
 import { usersRepository } from "./repositories/users";
@@ -42,6 +43,8 @@ export type { Job, JobCreate, JobUpdate } from "./repositories/jobs";
 export type { Media, MediaCreate, MediaUpdate, MediaUsage } from "./repositories/media";
 /** Lecture gardée utilisable dans une transaction (le worker l'appelle sous verrou). */
 export { findMediaUsage, MEDIA_BEING_DELETED } from "./repositories/media";
+export { PUBLISH_REQUESTS_KEY, SCREEN_NOT_READY } from "./repositories/publications";
+export { MAX_ITEM_DURATION_SECONDS } from "./repositories/screen-items";
 export type {
   ScreenItem,
   ScreenItemCreate,
@@ -71,6 +74,7 @@ export function createDataAccess(db: Database) {
     campaigns: campaignsRepository(db),
     expressBroadcasts: expressBroadcastsRepository(db),
     jobs: jobsRepository(db),
+    publications: publicationsRepository(db),
     alerts: alertsRepository(db),
     auditLog: auditLogRepository(db),
   };

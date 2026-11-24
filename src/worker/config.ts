@@ -25,6 +25,14 @@ export interface WorkerConfig {
   screenshotPollMs: number;
   /** Une demande de capture en attente (écran hors ligne) est abandonnée après ce délai. */
   screenshotGiveUpAfterMs: number;
+  /**
+   * Publication (T08a) : attente maximale du téléchargement par l'écran
+   * (`mediaInventoryStatus = 1`) après l'envoi (PUBLISH_DOWNLOAD_TIMEOUT_MS,
+   * défaut 15 min). Écran hors ligne : la tâche passe « en attente », sans limite.
+   */
+  publishDownloadTimeoutMs: number;
+  /** Intervalle de vérification pendant cette attente. */
+  publishPollMs: number;
 }
 
 export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
@@ -38,6 +46,8 @@ export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
   screenshotWaitMs: 30_000,
   screenshotPollMs: 2_000,
   screenshotGiveUpAfterMs: 24 * 3_600_000,
+  publishDownloadTimeoutMs: 15 * 60_000,
+  publishPollMs: 5_000,
 };
 
 function positiveInt(env: Record<string, string | undefined>, name: string, fallback: number): number {
@@ -56,6 +66,11 @@ export function readWorkerConfig(env: Record<string, string | undefined> = proce
     syncIntervalMs: positiveInt(env, "WORKER_SYNC_INTERVAL_MS", DEFAULT_WORKER_CONFIG.syncIntervalMs),
     jobPollMs: positiveInt(env, "WORKER_JOB_POLL_MS", DEFAULT_WORKER_CONFIG.jobPollMs),
     offlineAfterMinutes: readOfflineAfterMinutes(env),
+    publishDownloadTimeoutMs: positiveInt(
+      env,
+      "PUBLISH_DOWNLOAD_TIMEOUT_MS",
+      DEFAULT_WORKER_CONFIG.publishDownloadTimeoutMs,
+    ),
     storageDir: getStorageDir(env),
   };
 }

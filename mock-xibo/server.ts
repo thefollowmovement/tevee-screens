@@ -105,7 +105,13 @@ export type MockControlCommand =
   | { type: "expireTokens" }
   | { type: "displayOffline" | "displayOnline"; displayId: number }
   /** Image (base64) que l'écran enverra à ses prochaines captures (pilotage QA T05a). */
-  | { type: "screenshotImage"; displayId: number; base64: string };
+  | { type: "screenshotImage"; displayId: number; base64: string }
+  /**
+   * Pilotage T08a : force `mediaInventoryStatus` (1 = à jour, 2 = téléchargement,
+   * 3 = pas à jour). `hold: true` fige cet état (un collectNow ne le change plus) ;
+   * `hold: false` (défaut) rend la main au comportement normal.
+   */
+  | { type: "mediaInventoryStatus"; displayId: number; status: number; hold?: boolean };
 
 export interface RecordedRequest {
   method: string;
@@ -282,7 +288,7 @@ function sans<T extends object, K extends keyof T>(objet: T, ...cles: K[]): Omit
 
 /** Comme le vrai Xibo : le drapeau « autorisé » s'appelle `licensed` dans la réponse (filtre `authorised`). */
 function displayJson(d: MockDisplay) {
-  return { ...sans(d, "authorised"), licensed: d.authorised };
+  return { ...sans(d, "authorised", "inventoryHeld"), licensed: d.authorised };
 }
 
 function groupJson(g: MockDisplayGroup) {
@@ -662,10 +668,10 @@ export const ROUTES: RouteDef[] = [
     handler: (ctx, p) => {
       for (const d of displaysDuGroupe(ctx.state, pathInt(p, "displayGroupId"))) {
         // Seul un écran en ligne reçoit l'ordre (XMR) ; il télécharge puis passe « à jour ».
-        if (d.loggedIn !== 1) continue;
+        if (d.loggedIn !== 1 || d.inventoryHeld) continue;
         d.mediaInventoryStatus = 2;
         ctx.later(ctx.options.collectDelayMs, () => {
-          if (d.loggedIn === 1) d.mediaInventoryStatus = 1;
+          if (d.loggedIn === 1 && !d.inventoryHeld) d.mediaInventoryStatus = 1;
         });
       }
       return noContent();
@@ -1328,6 +1334,14 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
         if (!d) throw new Error(`écran ${cmd.displayId} inconnu`);
         d.loggedIn = cmd.type === "displayOnline" ? 1 : 0;
         if (cmd.type === "displayOffline") d.lastAccessed = Math.floor(Date.now() / 1000) - 3600;
+        return;
+      }
+      case "mediaInventoryStatus": {
+        const d = ctx.state.displays.get(Number(cmd.displayId));
+        if (!d) throw new Error(`écran ${cmd.displayId} inconnu`);
+        if (![1, 2, 3].includes(Number(cmd.status))) throw new Error("status : 1, 2 ou 3");
+        d.mediaInventoryStatus = Number(cmd.status);
+        d.inventoryHeld = cmd.hold === true;
         return;
       }
       case "screenshotImage": {

@@ -15,7 +15,7 @@
 //   du payload via la garde avec un contexte limité à `job.clientId`.
 // - Résultat incertain (Xibo a peut-être fait l'action) : on ne rejoue que si
 //   le handler sait vérifier (`verifyUncertain`), sinon échec explicite.
-import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import {
   AccessDeniedError,
   createDataAccess,
@@ -31,7 +31,19 @@ import { openJobFailedAlert, resolveJobAlerts } from "../alerts";
 import { errorMessage, jobAccessContext, type WorkerDeps } from "../deps";
 
 export type JobOutcome =
-  | { status: "succeeded" }
+  | {
+      status: "succeeded";
+      /**
+       * Réussite conditionnelle : la tâche n'est déclarée réussie que si
+       * `payload[key]` vaut toujours `value` (comparaison faite dans la même
+       * écriture que le passage à « réussi », donc atomique). Sinon (une demande
+       * a modifié la tâche entre-temps), elle repasse aussitôt « à faire » avec
+       * le message `requeueMessage`.
+       */
+      onlyIfPayload?: { key: string; value: unknown; requeueMessage: string };
+    }
+  /** À refaire tout de suite (statut « à faire », sans compter un essai) : ex. nouvelle demande arrivée pendant la tâche. */
+  | { status: "requeue"; message: string }
   /** Rien n'est en échec, mais il faut attendre (ex. écran hors ligne) ; revérifié plus tard. */
   | { status: "waiting"; message: string; retryInMs?: number }
   /** Échec définitif décidé par le handler, avec un message lisible. */
@@ -149,19 +161,28 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
     return next;
   };
 
-  /** Écrit l'état du job, seulement si on détient toujours son bail. */
-  const write = (patch: Partial<typeof jobs.$inferInsert>) =>
+  /**
+   * Écrit l'état du job, seulement si on détient toujours son bail (et si la
+   * condition `extra` est vraie). Renvoie true si la ligne a été écrite.
+   */
+  const writeIf = (patch: Partial<typeof jobs.$inferInsert>, extra?: SQL) =>
     serial(async () => {
       const rows = await deps.db
         .update(jobs)
         .set(patch)
-        .where(and(eq(jobs.id, job.id), eq(jobs.status, "running"), eq(jobs.runAfter, lease)))
+        .where(and(eq(jobs.id, job.id), eq(jobs.status, "running"), eq(jobs.runAfter, lease), extra))
         .returning({ id: jobs.id });
-      if (rows.length === 0) {
+      if (rows.length > 0) return true;
+      // Avec une condition supplémentaire, 0 ligne ne prouve pas la perte du bail : à l'appelant de voir.
+      if (!extra) {
         leaseLost = true;
         logger.warn(`Tâche ${job.id} : reprise par un autre worker, résultat non écrit.`);
       }
+      return false;
     });
+  const write = async (patch: Partial<typeof jobs.$inferInsert>) => {
+    await writeIf(patch);
+  };
 
   const extendLease = () =>
     serial(async () => {
@@ -218,8 +239,19 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
       { internal: internalError !== undefined },
     );
   };
-  const succeed = async () => {
-    await write({ status: "succeeded", error: null, resultUncertain: false, finishedAt: deps.now(), runAfter: null });
+  const succeed = async (onlyIf?: Extract<JobOutcome, { status: "succeeded" }>["onlyIfPayload"]) => {
+    const patch = { status: "succeeded" as const, error: null, resultUncertain: false, finishedAt: deps.now(), runAfter: null };
+    if (onlyIf) {
+      const expected = onlyIf.value === undefined || onlyIf.value === null ? null : JSON.stringify(onlyIf.value);
+      const unchanged = sql`(${jobs.payload} -> ${onlyIf.key}::text) IS NOT DISTINCT FROM ${expected}::jsonb`;
+      if (!(await writeIf(patch, unchanged))) {
+        // Condition fausse (ou bail perdu : `write` le détecte) : la tâche est reprise tout de suite.
+        await write({ status: "pending", error: onlyIf.requeueMessage, runAfter: deps.now() });
+        return;
+      }
+    } else {
+      await write(patch);
+    }
     if (!leaseLost) await resolveJobAlerts(deps, job);
   };
 
@@ -270,7 +302,9 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
     const outcome = await handler.run(run);
     const now = deps.now();
     if (outcome.status === "succeeded") {
-      await succeed();
+      await succeed(outcome.onlyIfPayload);
+    } else if (outcome.status === "requeue") {
+      await write({ status: "pending", error: outcome.message, runAfter: now });
     } else if (outcome.status === "waiting") {
       await write({
         status: "waiting",

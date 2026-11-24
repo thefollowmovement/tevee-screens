@@ -26,6 +26,11 @@ export interface MockDisplay {
   clientVersion: string;
   screenShotRequested: number;
   folderId: number;
+  /**
+   * Pilotage (T08a) : vrai = l'état de téléchargement est figé (un `collectNow`
+   * ne le fait plus passer à « à jour »). Jamais renvoyé par l'API.
+   */
+  inventoryHeld?: boolean;
 }
 
 export interface MockDisplayGroup {
