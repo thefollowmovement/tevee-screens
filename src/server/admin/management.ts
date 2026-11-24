@@ -4,6 +4,7 @@
 import "server-only";
 import {
   getDataAccess,
+  hasControlCharacters,
   NotFoundError,
   requireGlobalAdmin,
   ValidationError,
@@ -24,7 +25,7 @@ function cleanText(value: unknown, max: number, label: string, required: boolean
     return null;
   }
   if (text.length > max) throw new ValidationError(`${label} : ${max} caractères au plus.`);
-  if (/[\u0000-\u001f\u007f]/.test(text)) throw new ValidationError(`${label} contient des caractères invalides.`);
+  if (hasControlCharacters(text)) throw new ValidationError(`${label} contient des caractères invalides.`);
   return text;
 }
 

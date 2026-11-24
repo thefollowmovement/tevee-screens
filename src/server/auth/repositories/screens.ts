@@ -18,6 +18,7 @@ import {
   requireAdmin,
   requireGlobalAdmin,
   assertIdentifier,
+  hasControlCharacters,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -96,6 +97,7 @@ function cleanScreenName(name: string): string {
   if (cleaned === "" || cleaned.length > SCREEN_NAME_MAX_LENGTH) {
     throw new ValidationError(`Le nom de l'écran doit faire entre 1 et ${SCREEN_NAME_MAX_LENGTH} caractères.`);
   }
+  if (hasControlCharacters(cleaned)) throw new ValidationError("Le nom de l'écran contient des caractères invalides.");
   return cleaned;
 }
 
@@ -310,6 +312,7 @@ export function screensRepository(db: Database) {
       requireGlobalAdmin(ctx);
       const name = options.name === undefined ? undefined : cleanScreenName(options.name);
       assertIdentifier(id, "écran");
+      if (clientId !== null) assertIdentifier(clientId, "client");
       return db.transaction(async (tx) => {
         const current = await lockVisibleScreen(tx, ctx, id);
         if (options.expected) {

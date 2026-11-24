@@ -154,7 +154,7 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
         {screens.length === 0 ? (
           <p className="text-prune/80">
             Aucun écran. Attribuez-en un depuis « Nouveaux écrans détectés » sur la{" "}
-            <Link href="/admin" className="font-semibold underline">
+            <Link href="/admin" className="inline-flex min-h-11 items-center font-semibold underline">
               vue d&apos;ensemble
             </Link>
             .

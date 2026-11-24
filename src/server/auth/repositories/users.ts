@@ -10,6 +10,7 @@ import {
   requireAdmin,
   requireGlobalAdmin,
   assertIdentifier,
+  hasControlCharacters,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -119,6 +120,8 @@ export function usersRepository(db: Database) {
       }
       const email = normalizeEmail(input.email);
       const name = input.name.trim();
+      if (hasControlCharacters(email)) throw new ValidationError("Adresse e-mail invalide.");
+      if (hasControlCharacters(name)) throw new ValidationError("Le nom contient des caractères invalides.");
       try {
         return await db.transaction(async (tx) => {
           const [client] = await tx

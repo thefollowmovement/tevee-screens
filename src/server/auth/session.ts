@@ -14,7 +14,7 @@ import type { Database } from "@/server/db";
 import { clients, sessions, users } from "@/server/db/schema";
 import { writeAudit } from "./audit";
 import type { Auth } from "./better-auth";
-import type { AccessContext, Tx } from "./context";
+import { hasControlCharacters, requireGlobalAdmin, type AccessContext, type Tx } from "./context";
 import { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "./errors";
 import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
 import { generateInitialPassword, hashPassword } from "./passwords";
@@ -313,14 +313,16 @@ export function createAuthService(deps: {
       ctx: AccessContext,
       input: { clientId: unknown; email: unknown; name: unknown },
     ): Promise<{ user: User; initialPassword: string }> {
+      requireGlobalAdmin(ctx);
       const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
       const name = typeof input.name === "string" ? input.name.trim() : "";
-      if (!USER_EMAIL_RE.test(email) || email.length > EMAIL_MAX_LENGTH) {
+      if (!USER_EMAIL_RE.test(email) || email.length > EMAIL_MAX_LENGTH || hasControlCharacters(email)) {
         throw new ValidationError("Adresse e-mail invalide.");
       }
       if (name === "" || name.length > USER_NAME_MAX_LENGTH) {
         throw new ValidationError(`Le nom doit faire entre 1 et ${USER_NAME_MAX_LENGTH} caractères.`);
       }
+      if (hasControlCharacters(name)) throw new ValidationError("Le nom contient des caractères invalides.");
       const clientId = typeof input.clientId === "string" ? input.clientId : "";
       const initialPassword = generateInitialPassword();
       const hash = await hashPassword(auth, initialPassword);

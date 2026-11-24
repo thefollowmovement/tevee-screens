@@ -56,7 +56,7 @@ export type {
 } from "./repositories/screens";
 export { SCREEN_CHANGED_MEANWHILE, SCREEN_NAME_MAX_LENGTH } from "./repositories/screens";
 /** Équipe Tevee hors de l'espace d'un client (sinon AccessDeniedError). */
-export { requireGlobalAdmin } from "./context";
+export { hasControlCharacters, requireGlobalAdmin } from "./context";
 export type { User, UserCreate, UserUpdate } from "./repositories/users";
 export { USER_EMAIL_TAKEN } from "./repositories/users";
 

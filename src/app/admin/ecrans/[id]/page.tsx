@@ -31,8 +31,10 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
   }
   const { screen, activeClients } = detail;
   const expected = { screenId: screen.id, clientId: screen.clientId, latestJobId: screen.latestJobId };
-  const request = typeof demande === "string" && Object.hasOwn(REQUESTS, demande) ? REQUESTS[demande] : null;
   const job = screen.latestJob;
+  // Bandeau « … lancé » seulement tant que la tâche est active : jamais à côté de « Écran prêt ».
+  const request =
+    job?.active && typeof demande === "string" && Object.hasOwn(REQUESTS, demande) ? REQUESTS[demande] : null;
   // « Réessayer » seulement pour une tâche qui correspond à l'état actuel de l'écran.
   const jobMatchesScreen = job !== null && (job.kind === "release") === (screen.clientId === null);
   const others = activeClients.filter((c) => c.id !== screen.clientId);
@@ -62,7 +64,7 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
               Attribué à{" "}
               <Link
                 href={`/admin/clients/${encodeURIComponent(screen.clientId)}`}
-                className="font-semibold text-prune-noir underline"
+                className="inline-flex min-h-11 items-center font-semibold text-prune-noir underline"
               >
                 {screen.clientName ?? "client inconnu"}
               </Link>
