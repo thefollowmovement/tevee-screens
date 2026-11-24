@@ -52,7 +52,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
 
   return (
     <>
-      <AutoRefresh active={overview.preparations.some((s) => s.latestJob?.active)} intervalMs={5000} />
+      {overview.preparations.some((s) => s.latestJob?.active) && <AutoRefresh active intervalMs={5000} />}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl font-bold tracking-tight text-prune md:text-4xl">Vue d&apos;ensemble</h1>

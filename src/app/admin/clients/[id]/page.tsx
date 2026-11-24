@@ -56,7 +56,7 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
 
   return (
     <>
-      <AutoRefresh active={preparing} />
+      {preparing && <AutoRefresh active />}
       <nav aria-label="Fil d'Ariane" className="text-sm">
         <Link href="/admin/clients" className="inline-flex min-h-11 items-center font-semibold text-prune-noir underline">
           ← Tous les clients

@@ -39,7 +39,7 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
 
   return (
     <>
-      <AutoRefresh active={job?.active ?? false} />
+      {job?.active && <AutoRefresh active />}
       <nav aria-label="Fil d'Ariane" className="text-sm">
         <Link href="/admin" className="inline-flex min-h-11 items-center font-semibold text-prune-noir underline">
           ← Vue d&apos;ensemble
