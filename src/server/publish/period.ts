@@ -13,7 +13,13 @@
 import { formatParisDateTime } from "@/server/screens/format";
 
 const TIME_ZONE = "Europe/Paris";
-const INPUT_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+// Secondes « :00 » facultatives (certains navigateurs les envoient).
+const INPUT_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::00)?$/;
+/**
+ * Années acceptées à la saisie. Avant 2000 : faute de frappe (« 0026 »…) ;
+ * après 2037, la garde refuse avec son propre message (limite 32 bits).
+ */
+const MIN_YEAR = 2000;
 const DAY_MS = 86_400_000;
 
 const wallFormat = new Intl.DateTimeFormat("en-GB", {
@@ -43,21 +49,22 @@ function parisOffset(instant: number): number {
 /**
  * Instants qui correspondent à une heure murale de Paris, du plus ancien au
  * plus récent : 0 (heure sautée au passage à l'heure d'été), 1, ou 2 (heure
- * répétée au retour à l'heure d'hiver). `null` si la saisie est mal formée ou
- * n'est pas une date du calendrier.
+ * répétée au retour à l'heure d'hiver). `null` si la saisie est mal formée,
+ * n'est pas une date du calendrier ou est avant l'an 2000.
  */
 export function parisWallCandidates(value: string): Date[] | null {
   const m = INPUT_PATTERN.exec(value);
   if (!m) return null;
   const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
-  if (mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59) return null;
+  if (y < MIN_YEAR || mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59) return null;
   if (d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return null;
   const wall = Date.UTC(y, mo - 1, d, h, mi);
+  const wanted = value.slice(0, 16);
   const offsets = new Set([parisOffset(wall - DAY_MS), parisOffset(wall), parisOffset(wall + DAY_MS)]);
   const found = new Set<number>();
   for (const offset of offsets) {
     const instant = wall - offset;
-    if (toParisInputValue(new Date(instant)) === value) found.add(instant);
+    if (toParisInputValue(new Date(instant)) === wanted) found.add(instant);
   }
   return [...found].sort((a, b) => a - b).map((t) => new Date(t));
 }
@@ -73,14 +80,18 @@ export function parseParisInput(raw: string, label: "début" | "fin"): ParsedPer
   if (value === "") return { ok: true, date: null };
   const candidates = parisWallCandidates(value);
   if (!candidates) {
-    return { ok: false, message: `La date de ${label} de la période n'est pas valide : choisissez une date et une heure.` };
+    return {
+      ok: false,
+      message: `La date de ${label} de la période n'est pas valide : choisissez une date (à partir de l'an ${MIN_YEAR}) et une heure.`,
+    };
   }
   if (candidates.length === 0) {
-    const [day, time] = value.split("T") as [string, string];
+    const [day, rest] = value.split("T") as [string, string];
+    const time = rest.slice(0, 5);
     const [y, mo, d] = day.split("-");
     return {
       ok: false,
-      message: `Le ${d}/${mo}/${y} à ${time} n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour la ${label} de la période.`,
+      message: `Le ${d}/${mo}/${y} à ${time} n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour ${label === "début" ? "le début" : "la fin"} de la période.`,
     };
   }
   // Heure répétée en octobre : la première (heure d'été).

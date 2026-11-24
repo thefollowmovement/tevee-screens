@@ -31,6 +31,24 @@ describe("période d'affichage en heure de Paris", () => {
     expect(parseParisInput("2026-03-29T01:59", "début")).toEqual({ ok: true, date: new Date("2026-03-29T00:59:00Z") });
     expect(parseParisInput("2026-03-29T03:00", "début")).toEqual({ ok: true, date: new Date("2026-03-29T01:00:00Z") });
     expect(parisWallCandidates("2026-03-29T02:00")).toEqual([]);
+    const start = parseParisInput("2026-03-29T02:00", "début");
+    if (!start.ok) expect(start.message).toContain("pour le début de la période");
+    expect(start.ok).toBe(false);
+  });
+
+  it("secondes « :00 » facultatives acceptées ; année avant 2000 (faute de frappe) → « pas valide », jamais un faux changement d'heure", () => {
+    expect(parseParisInput("2026-07-14T09:30:00", "début")).toEqual({ ok: true, date: new Date("2026-07-14T07:30:00Z") });
+    expect(parseParisInput("2026-10-25T02:30:00", "début")).toEqual({ ok: true, date: new Date("2026-10-25T00:30:00Z") });
+    expect(parseParisInput("2026-07-14T09:30:15", "début").ok).toBe(false);
+    for (const value of ["0026-05-01T10:00", "1999-12-31T23:59", "0026-03-29T02:30"]) {
+      const parsed = parseParisInput(value, "fin");
+      expect(parsed.ok, value).toBe(false);
+      if (!parsed.ok) {
+        expect(parsed.message, value).toContain("La date de fin de la période n'est pas valide");
+        expect(parsed.message, value).not.toContain("heure d'été");
+      }
+    }
+    expect(parseParisInput("2000-01-01T00:00", "début")).toEqual({ ok: true, date: new Date("1999-12-31T23:00:00Z") });
   });
 
   it("retour à l'heure d'hiver (25 octobre 2026) : 02:30 existe deux fois → la première (heure d'été) est retenue", () => {

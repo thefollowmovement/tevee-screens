@@ -8,7 +8,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ItemsList, MiniLibrary, pendingLabel, PublishBar, type EditorItem, type MiniMedia } from "./editor";
+import { ItemsList, MiniLibrary, pendingLabel, PublishBar, PUBLISHING_DISCARD_WARNING, type EditorItem, type MiniMedia } from "./editor";
 import { PUBLISH_REQUESTED, SAVED, type EditorActionState } from "./editor-state";
 
 const actions = vi.hoisted(() => ({
@@ -155,7 +155,7 @@ describe("liste de ce qui passe sur l'écran", () => {
       .mockResolvedValueOnce({
         status: "error",
         message:
-          "Le 29/03/2026 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour la début de la période.",
+          "Le 29/03/2026 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour le début de la période.",
       });
     const user = userEvent.setup();
     render(
@@ -190,6 +190,9 @@ describe("liste de ce qui passe sur l'écran", () => {
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(await screen.findByText(/n'existe pas à Paris/)).toHaveAttribute("role", "status");
     expect(sent(actions.modifierElement, 1).get("debut")).toBe("2026-03-29T02:30");
+    // La saisie refusée reste dans les champs, pour être corrigée.
+    expect(screen.getByLabelText("À partir du")).toHaveValue("2026-03-29T02:30");
+    expect(screen.getByLabelText("Jusqu'au")).toHaveValue(sent(actions.modifierElement, 1).get("fin") as string);
   });
 });
 
@@ -243,6 +246,8 @@ describe("barre du bas : compteur, Annuler, Publier", () => {
     await user.click(screen.getByRole("button", { name: "Non, garder mes modifications" }));
     expect(screen.queryByText(/Annuler les 3 modifications/)).toBeNull();
     expect(actions.annulerModifications).not.toHaveBeenCalled();
+    // Le focus revient sur « Annuler » (pas perdu en haut de page).
+    expect(document.activeElement).toHaveAccessibleName("Annuler");
 
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     await user.click(screen.getByRole("button", { name: "Oui, annuler les modifications" }));
@@ -257,6 +262,21 @@ describe("barre du bas : compteur, Annuler, Publier", () => {
     );
     // La confirmation est refermée.
     expect(screen.queryByRole("button", { name: "Oui, annuler les modifications" })).toBeNull();
+  });
+
+  it("Annuler pendant une publication en cours : la confirmation ne promet pas « exactement » et dit quoi faire", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<PublishBar screenId={SCREEN} espaceClientId={SPACE} pendingChanges={2} publishing />);
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    const question = screen.getByText(/^Annuler les 2 modifications \?/);
+    expect(question).toHaveTextContent(PUBLISHING_DISCARD_WARNING);
+    expect(question).not.toHaveTextContent("exactement");
+    expect(PUBLISHING_DISCARD_WARNING).toContain("Publiez de nouveau");
+    // Publication terminée entre-temps : texte habituel.
+    rerender(<PublishBar screenId={SCREEN} espaceClientId={SPACE} pendingChanges={2} />);
+    expect(screen.getByText(/^Annuler les 2 modifications \?/)).toHaveTextContent(
+      "La liste reviendra exactement à la dernière publication.",
+    );
   });
 
   it("Publier : demande envoyée, message de l'état réel (jamais « publié ») ; refus lisible affiché", async () => {

@@ -119,7 +119,12 @@ export default async function EcranPage(props: PageProps<"/ecrans/[id]">) {
         </div>
       </div>
 
-      <PublishBar screenId={content.screen.id} espaceClientId={espaceClientId} pendingChanges={content.pendingChanges} />
+      <PublishBar
+        screenId={content.screen.id}
+        espaceClientId={espaceClientId}
+        pendingChanges={content.pendingChanges}
+        publishing={publication.status === "in_progress"}
+      />
       <AutoRefresh
         active={running || waiting}
         everyMs={running ? REFRESH_RUNNING_MS : REFRESH_WAITING_MS}

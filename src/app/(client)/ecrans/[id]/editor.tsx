@@ -247,9 +247,32 @@ export function ItemsList({
   );
 }
 
+/** État du formulaire de réglages : la saisie refusée est gardée pour être corrigée. */
+type SettingsState = EditorActionState & { submitted?: { duree: string; debut: string; fin: string } };
+
 /** Durée (secondes, vide = automatique) et période (heure de Paris) d'un élément. */
 export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; espaceClientId: string }) {
-  const [state, action, pending] = useActionState(modifierElement, EDITOR_IDLE);
+  // Après un refus, React remet le formulaire à ses valeurs par défaut : on
+  // garde donc la saisie refusée comme valeurs par défaut, pour que le
+  // commerçant la corrige au lieu de tout retaper. Après un succès, les
+  // valeurs affichées sont celles enregistrées (page relue).
+  const [state, action, pending] = useActionState<SettingsState, FormData>(
+    async (previous: SettingsState, fd: FormData): Promise<SettingsState> => {
+      const result = await modifierElement(previous, fd);
+      if (result.status !== "error") return result;
+      const field = (name: string) => {
+        const value = fd.get(name);
+        return typeof value === "string" ? value : "";
+      };
+      return { ...result, submitted: { duree: field("duree"), debut: field("debut"), fin: field("fin") } };
+    },
+    EDITOR_IDLE,
+  );
+  const values = state.submitted ?? {
+    duree: item.durationSeconds === null ? "" : String(item.durationSeconds),
+    debut: item.fromValue,
+    fin: item.toValue,
+  };
   const base = `reglages-${item.id}`;
   return (
     <form action={action} className="flex flex-col gap-3 px-3 pt-1 pb-3">
@@ -267,7 +290,7 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
           min={1}
           max={86400}
           step={1}
-          defaultValue={item.durationSeconds ?? ""}
+          defaultValue={values.duree}
           placeholder="Automatique"
           aria-describedby={`${base}-duree-aide`}
           className={`${INPUT} sm:max-w-40`}
@@ -283,13 +306,13 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
             <label htmlFor={`${base}-debut`} className="text-sm">
               À partir du
             </label>
-            <input id={`${base}-debut`} name="debut" type="datetime-local" max="2037-12-31T23:59" defaultValue={item.fromValue} className={INPUT} />
+            <input id={`${base}-debut`} name="debut" type="datetime-local" max="2037-12-31T23:59" defaultValue={values.debut} className={INPUT} />
           </div>
           <div className="flex flex-col gap-1">
             <label htmlFor={`${base}-fin`} className="text-sm">
               Jusqu&apos;au
             </label>
-            <input id={`${base}-fin`} name="fin" type="datetime-local" max="2037-12-31T23:59" defaultValue={item.toValue} className={INPUT} />
+            <input id={`${base}-fin`} name="fin" type="datetime-local" max="2037-12-31T23:59" defaultValue={values.fin} className={INPUT} />
           </div>
         </div>
         <p className="text-sm text-[#5E4F59]">Laissez vide pour afficher sans limite de date.</p>
@@ -375,6 +398,14 @@ export function MiniLibrary({ screenId, espaceClientId, media }: { screenId: str
   );
 }
 
+/**
+ * Confirmation d'« Annuler » pendant une publication en cours : la liste
+ * revient à la dernière publication terminée, mais la publication en cours
+ * peut encore envoyer les modifications à l'écran.
+ */
+export const PUBLISHING_DISCARD_WARNING =
+  "Une publication est en cours : la liste reviendra à la dernière publication terminée, mais l'écran peut quand même recevoir vos modifications. Publiez de nouveau ensuite pour qu'il affiche cette liste.";
+
 /** Texte du compteur : « 1 modification pas encore publiée », « 3 modifications… ». */
 export function pendingLabel(count: number): string {
   if (count <= 0) return "Aucune modification à publier";
@@ -386,10 +417,13 @@ export function PublishBar({
   screenId,
   espaceClientId,
   pendingChanges,
+  publishing = false,
 }: {
   screenId: string;
   espaceClientId: string;
   pendingChanges: number;
+  /** Une publication est en cours : elle enverra quand même ce qu'elle a déjà lu. */
+  publishing?: boolean;
 }) {
   const [state, action, pending] = useActionState(
     (previous: EditorActionState, fd: FormData) =>
@@ -400,8 +434,15 @@ export function PublishBar({
   const [confirmFor, setConfirmFor] = useState<EditorActionState | null>(null);
   const confirming = confirmFor === state && pendingChanges > 0;
   const question = useRef<HTMLParagraphElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const backToCancel = useRef(false);
   useEffect(() => {
     if (confirming) question.current?.focus();
+    else if (backToCancel.current) {
+      // « Non, garder mes modifications » : le focus revient sur « Annuler ».
+      backToCancel.current = false;
+      cancelButton.current?.focus();
+    }
   }, [confirming]);
 
   return (
@@ -416,8 +457,10 @@ export function PublishBar({
         {confirming ? (
           <div className="flex flex-col gap-2 rounded-xl bg-creme p-3 text-prune">
             <p ref={question} tabIndex={-1} className="font-semibold focus:outline-none">
-              Annuler {pendingChanges === 1 ? "la modification" : `les ${pendingChanges} modifications`} ? La liste
-              reviendra exactement à la dernière publication.
+              Annuler {pendingChanges === 1 ? "la modification" : `les ${pendingChanges} modifications`} ?{" "}
+              {publishing
+                ? PUBLISHING_DISCARD_WARNING
+                : "La liste reviendra exactement à la dernière publication."}
             </p>
             <div className="flex flex-wrap gap-2">
               <button
@@ -429,7 +472,14 @@ export function PublishBar({
               >
                 Oui, annuler les modifications
               </button>
-              <button type="button" onClick={() => setConfirmFor(null)} className={SMALL_BUTTON}>
+              <button
+                type="button"
+                onClick={() => {
+                  backToCancel.current = true;
+                  setConfirmFor(null);
+                }}
+                className={SMALL_BUTTON}
+              >
                 Non, garder mes modifications
               </button>
             </div>
@@ -440,7 +490,13 @@ export function PublishBar({
               {pendingLabel(pendingChanges)}
             </p>
             {pendingChanges > 0 && (
-              <button type="button" onClick={() => setConfirmFor(state)} disabled={pending} className={SMALL_BUTTON}>
+              <button
+                type="button"
+                ref={cancelButton}
+                onClick={() => setConfirmFor(state)}
+                disabled={pending}
+                className={SMALL_BUTTON}
+              >
                 Annuler
               </button>
             )}

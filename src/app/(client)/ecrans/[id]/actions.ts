@@ -111,7 +111,9 @@ export async function modifierElement(_prev: EditorActionState, formData: FormDa
       ["fin", "toAt", "fin"],
     ] as const) {
       const raw = text(formData, field).trim();
-      if (raw === toParisInputValue(item[key])) continue;
+      // Secondes « :00 » envoyées par certains navigateurs : même minute.
+      const minute = /^.{16}:00$/.test(raw) ? raw.slice(0, 16) : raw;
+      if (minute === toParisInputValue(item[key])) continue;
       const parsed = parseParisInput(raw, label);
       if (!parsed.ok) return error(parsed.message);
       patch[key] = parsed.date;
