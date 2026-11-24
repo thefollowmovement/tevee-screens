@@ -69,6 +69,8 @@ function readBody(text: string): UploadBody {
  * Envoie un fichier à la médiathèque (`POST /api/medias`, même route pour la
  * médiathèque et pour le dépôt sur la page d'un écran).
  */
+const SAVE_FAILED = "Le fichier n'a pas pu être enregistré. Réessayez.";
+
 export function uploadFile(file: File, clientId: string, onProgress: (percent: number) => void): Promise<UploadResult> {
   return new Promise((resolve) => {
     const fail = (error: string) => resolve({ ok: false, error });
@@ -84,11 +86,13 @@ export function uploadFile(file: File, clientId: string, onProgress: (percent: n
       if (xhr.status >= 200 && xhr.status < 300) {
         const id = body?.media?.id;
         const name = body?.media?.name;
-        return resolve({ ok: true, mediaId: typeof id === "string" ? id : "", name: typeof name === "string" ? name : file.name });
+        // Réponse inattendue (pas d'identifiant) : on ne prétend pas que c'est enregistré.
+        if (typeof id !== "string" || id === "") return fail(SAVE_FAILED);
+        return resolve({ ok: true, mediaId: id, name: typeof name === "string" ? name : file.name });
       }
       if (xhr.status === 401) return fail(NOT_SIGNED_IN);
       if (typeof body?.error === "string" && body.error) return fail(body.error);
-      fail("Le fichier n'a pas pu être enregistré. Réessayez.");
+      fail(SAVE_FAILED);
     };
     xhr.onerror = () => fail(INTERRUPTED);
     xhr.onabort = () => fail(INTERRUPTED);

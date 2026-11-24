@@ -16,7 +16,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { AccessDeniedError, getDataAccess, MEDIA_BEING_DELETED, NotFoundError, ValidationError } from "@/server/auth";
 import { getCurrentSession, isSameSpace, OTHER_TAB_ERROR } from "@/server/auth/next";
-import { listLibrary } from "@/server/media/library";
+import { mediaStateById } from "@/server/media/library";
 import {
   addScreenItem,
   discardScreenChanges,
@@ -29,6 +29,7 @@ import {
 import { parseParisInput, toParisInputValue } from "@/server/publish/period";
 import {
   ADDED,
+  ALREADY_ADDED,
   DISCARDED,
   DISCARDED_NEVER_PUBLISHED,
   DROP_NOT_SENT,
@@ -108,24 +109,27 @@ export async function ajouterMediaDepose(_prev: DropState, formData: FormData): 
   const screenId = text(formData, "screenId");
   const mediaId = text(formData, "mediaId");
   try {
+    const data = getDataAccess();
     // L'écran doit être dans le périmètre du client, même pendant l'attente.
-    await getDataAccess().screenItems.list(session.ctx, screenId);
-    const media = (await listLibrary(session.ctx)).find((m) => m.id === mediaId);
-    if (!media) return error(NOT_FOUND_MESSAGE);
-    switch (media.state.kind) {
+    await data.screenItems.list(session.ctx, screenId);
+    const { media, state } = await mediaStateById(session.ctx, mediaId);
+    switch (state.kind) {
       case "uploading":
         return { status: "idle", message: DROP_WAITING, waiting: true };
       case "ready":
         break;
       case "upload_failed":
-        return error(media.state.message);
+        return error(state.message);
       case "deleting":
       case "delete_failed":
         return error(MEDIA_BEING_DELETED);
       default:
         return error(DROP_NOT_SENT);
     }
-    await addScreenItem(session.ctx, screenId, { mediaId: media.id });
+    // Rappel après « prêt » (réponse perdue, second onglet) : déjà dans la
+    // liste → rien n'est rajouté (verrou sur l'écran dans la garde).
+    const { added } = await data.screenItems.addOnce(session.ctx, screenId, media.id);
+    if (!added) return ok(ALREADY_ADDED(media.name));
     revalidateScreen(screenId);
     return ok(ADDED(media.name));
   } catch (cause) {

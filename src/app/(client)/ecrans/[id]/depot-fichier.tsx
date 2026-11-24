@@ -25,6 +25,8 @@ interface Drop {
 /** Au-delà, on arrête de surveiller : le fichier reste dans la médiathèque. */
 const MAX_WAIT_MS = 15 * 60_000;
 
+const UPLOAD_UNEXPECTED = "Le fichier n'a pas pu être enregistré. Réessayez.";
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function DepotFichier({
@@ -59,6 +61,15 @@ export function DepotFichier({
     async (key: string, mediaId: string) => {
       const started = Date.now();
       while (alive.current) {
+        // Onglet caché : pas de vérification (elles reprennent au retour sur la page).
+        if (typeof document !== "undefined" && document.hidden) {
+          if (Date.now() - started > MAX_WAIT_MS) {
+            update(key, { status: "error", message: DROP_TIMEOUT });
+            return;
+          }
+          await sleep(pollMs);
+          continue;
+        }
         const fd = new FormData();
         fd.set("screenId", screenId);
         fd.set("mediaId", mediaId);
@@ -104,11 +115,16 @@ export function DepotFichier({
       for (const { file, drop } of items) {
         if (drop.status === "error") continue;
         queue.current = queue.current.then(async () => {
-          update(drop.key, { status: "sending" });
-          const result = await uploadFile(file, espaceClientId, (progress) => update(drop.key, { progress }));
-          if (!result.ok) return update(drop.key, { status: "error", message: result.error });
-          update(drop.key, { status: "preparing", progress: 100 });
-          void addWhenReady(drop.key, result.mediaId);
+          // Un échec imprévu ne doit pas bloquer les fichiers suivants de la file.
+          try {
+            update(drop.key, { status: "sending" });
+            const result = await uploadFile(file, espaceClientId, (progress) => update(drop.key, { progress }));
+            if (!result.ok) return update(drop.key, { status: "error", message: result.error });
+            update(drop.key, { status: "preparing", progress: 100 });
+            void addWhenReady(drop.key, result.mediaId);
+          } catch {
+            update(drop.key, { status: "error", message: UPLOAD_UNEXPECTED });
+          }
         });
       }
     },
@@ -140,7 +156,7 @@ export function DepotFichier({
       >
         <p id={hintId} className="text-sm text-prune/80">
           Glissez ici une image (JPG, PNG, WebP : 20 Mo au plus) ou une vidéo (MP4 : 300 Mo au plus). Elle sera ajoutée
-          à la fin de la liste dès qu&apos;elle sera prête.
+          à la fin de la liste dès qu&apos;elle sera prête. Restez sur cette page jusqu&apos;à « Prêt ».
         </p>
         {/* Vrai <input type="file"> invisible mais focalisable : Tab puis Entrée ou Espace. */}
         <input

@@ -15,6 +15,7 @@ import { OTHER_TAB_ERROR } from "@/server/auth/next";
 import { auditLog, jobs, media, screenItems, screens, sessions, type JobStep } from "@/server/db/schema";
 import {
   ADDED,
+  ALREADY_ADDED,
   DROP_NOT_SENT,
   DROP_WAITING,
   DURATION_INVALID,
@@ -665,6 +666,9 @@ describe("T08d : dépôt d'un fichier sur la page « Modifier un écran »", () 
     expect(await act("ajouterMediaDepose", values)).toEqual({ status: "ok", message: ADDED("Affiche soldes.png") });
     expect((await itemsOf(ids.vitrine)).map((i) => i.mediaId)).toEqual([ids.menu, ids.happy, mediaId]);
     expect(state.revalidated).toContain(`/ecrans/${ids.vitrine}`);
+    // Rappel (réponse perdue, second onglet) : rien n'est rajouté.
+    expect(await act("ajouterMediaDepose", values)).toEqual({ status: "ok", message: ALREADY_ADDED("Affiche soldes.png") });
+    expect((await itemsOf(ids.vitrine)).map((i) => i.mediaId)).toEqual([ids.menu, ids.happy, mediaId]);
     const html = visibleText(await page(ids.vitrine));
     expect(html).toContain("Affiche soldes.png");
     const counterAfter = html.match(/(\d+) modifications? pas encore publiée/)?.[1];
@@ -767,7 +771,11 @@ describe("T08d : refus puis « Annuler » sur un écran déjà publié", () => {
     expect(refused).toMatchObject({ status: "error" });
     expect((await itemsOf(ids.vitrine)).find((i) => i.id === ids.item1)).toMatchObject({ d: 40, from: null });
     // Un média prêt ajouté depuis la page (comme un fichier déposé).
-    expect(await act("ajouterMediaDepose", { screenId: ids.vitrine, mediaId: ids.menu, espaceClientId: space })).toMatchObject({ status: "ok" });
+    const [deposed] = await f.handle.db
+      .insert(media)
+      .values({ clientId: space, name: "Déposé", type: "image", sizeBytes: 1000, mimeType: "image/png", xiboMediaId: 16 })
+      .returning();
+    expect(await act("ajouterMediaDepose", { screenId: ids.vitrine, mediaId: deposed!.id, espaceClientId: space })).toMatchObject({ status: "ok" });
     expect(visibleText(await page(ids.vitrine))).toContain("2 modifications pas encore publiées");
 
     expect(await act("annulerModifications", { screenId: ids.vitrine, espaceClientId: space })).toEqual({
@@ -781,7 +789,7 @@ describe("T08d : refus puis « Annuler » sur un écran déjà publié", () => {
     const html = await page(ids.vitrine);
     expect(visibleText(html)).toContain("Aucune modification à publier");
     expect(html).toMatch(new RegExp(`id="reglages-${ids.item1}-duree"[^>]*value="15"|value="15"[^>]*id="reglages-${ids.item1}-duree"`));
-    // Le média reste dans la médiathèque du client.
-    expect(await f.handle.db.select().from(media).where(eq(media.id, ids.menu))).toHaveLength(1);
+    // Le média déposé reste dans la médiathèque du client.
+    expect(await f.handle.db.select().from(media).where(eq(media.id, deposed!.id))).toHaveLength(1);
   });
 });

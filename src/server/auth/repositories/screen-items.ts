@@ -97,6 +97,32 @@ function keepMedia(published: readonly { itemId: string; mediaId: string }[], it
 }
 
 /** Condition « l'élément est sur un écran du périmètre » (pour le WHERE des écritures). */
+/** Insère un élément dans une transaction (écran déjà lu dans le périmètre). */
+async function insertItem(tx: Executor, ctx: AccessContext, screen: Screen, input: ScreenItemCreate): Promise<ScreenItem> {
+  assertOnlyFields(input, allowedFields(ctx, ["mediaId", ...ITEM_FIELDS], ["xiboWidgetId"]));
+  assertItemValues(input);
+  if (!screen.clientId) {
+    throw new ValidationError("Cet écran n'est attribué à aucun client.");
+  }
+  // Refusé si le média est en cours de suppression (ligne verrouillée en partage).
+  const item = await findMediaForUse(tx, ctx, input.mediaId);
+  if (item.clientId !== screen.clientId) {
+    throw new AccessDeniedError("Ce média n'appartient pas au client de cet écran.");
+  }
+  const [row] = await tx
+    .insert(screenItems)
+    .values({ ...input, screenId: screen.id })
+    .returning();
+  await writeAudit(tx, ctx, {
+    action: "screen_item.add",
+    targetType: "screen",
+    targetId: screen.id,
+    clientId: screen.clientId,
+    details: { itemId: row!.id, mediaId: input.mediaId, position: input.position },
+  });
+  return row!;
+}
+
 function itemInScope(tx: Executor, ctx: AccessContext) {
   const condition = scopeCondition(resolveScope(ctx), screens.clientId);
   if (!condition) return undefined;
@@ -125,30 +151,28 @@ export function screenItemsRepository(db: Database) {
     },
 
     async add(ctx: AccessContext, screenId: string, input: ScreenItemCreate): Promise<ScreenItem> {
+      return db.transaction(async (tx) => insertItem(tx, ctx, await findVisibleScreen(tx, ctx, screenId), input));
+    },
+
+    /**
+     * Dépôt d'un fichier (T08d) : ajoute le média à la fin de la liste de
+     * l'écran SAUF s'il y est déjà (`added: false`, élément existant). La ligne
+     * de l'écran est verrouillée : deux appels simultanés (deux onglets, réponse
+     * perdue puis rejouée) n'ajoutent le média qu'une fois.
+     */
+    async addOnce(ctx: AccessContext, screenId: string, mediaId: string): Promise<{ item: ScreenItem; added: boolean }> {
       return db.transaction(async (tx) => {
-        const screen = await findVisibleScreen(tx, ctx, screenId);
-        assertOnlyFields(input, allowedFields(ctx, ["mediaId", ...ITEM_FIELDS], ["xiboWidgetId"]));
-        assertItemValues(input);
-        if (!screen.clientId) {
-          throw new ValidationError("Cet écran n'est attribué à aucun client.");
+        const screen = await lockVisibleScreen(tx, ctx, screenId);
+        assertIdentifier(mediaId, "média");
+        const current = await tx.select().from(screenItems).where(eq(screenItems.screenId, screenId));
+        const existing = current.find((i) => i.mediaId === mediaId);
+        if (existing) {
+          // Même périmètre que l'ajout : le média doit être visible (sinon « introuvable »).
+          await findMediaForUse(tx, ctx, mediaId);
+          return { item: existing, added: false };
         }
-        // Refusé si le média est en cours de suppression (ligne verrouillée en partage).
-        const item = await findMediaForUse(tx, ctx, input.mediaId);
-        if (item.clientId !== screen.clientId) {
-          throw new AccessDeniedError("Ce média n'appartient pas au client de cet écran.");
-        }
-        const [row] = await tx
-          .insert(screenItems)
-          .values({ ...input, screenId })
-          .returning();
-        await writeAudit(tx, ctx, {
-          action: "screen_item.add",
-          targetType: "screen",
-          targetId: screenId,
-          clientId: screen.clientId,
-          details: { itemId: row!.id, mediaId: input.mediaId, position: input.position },
-        });
-        return row!;
+        const position = current.reduce((max, i) => Math.max(max, i.position + 1), 0);
+        return { item: await insertItem(tx, ctx, screen, { mediaId, position }), added: true };
       });
     },
 
