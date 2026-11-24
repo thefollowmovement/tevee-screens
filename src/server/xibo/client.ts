@@ -85,22 +85,22 @@ function texte(data: unknown, champ: string, operation: string): string {
 
 export class XiboClient {
   readonly #http: XiboHttp;
-  readonly #timeZone: string;
+  /**
+   * Fuseau dans lequel les dates sont envoyées à Xibo (Europe/Paris par défaut).
+   * Propriété d'instance (pas un accesseur) : ce n'est pas un appel à Xibo,
+   * elle n'a donc pas sa place sur le prototype (voir swagger-conformity.test.ts).
+   */
+  readonly timeZone: string;
   readonly #uploadTimeoutMs: number;
 
   constructor(config: XiboConfig) {
     this.#http = new XiboHttp(config);
-    this.#timeZone = config.timeZone ?? "Europe/Paris";
+    this.timeZone = config.timeZone ?? "Europe/Paris";
     this.#uploadTimeoutMs = config.uploadTimeoutMs ?? 10 * 60 * 1000;
   }
 
-  /** Fuseau dans lequel les dates sont envoyées à Xibo (Europe/Paris par défaut). */
-  get timeZone(): string {
-    return this.#timeZone;
-  }
-
   #date(value: XiboDateInput): string {
-    return formatXiboDate(value, this.#timeZone);
+    return formatXiboDate(value, this.timeZone);
   }
 
   #dateOuVide(value: XiboDateInput | null | undefined): string | null | undefined {
