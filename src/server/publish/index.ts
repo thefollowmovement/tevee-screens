@@ -26,6 +26,8 @@ export interface ScreenContentItem {
   durationSeconds: number | null;
   fromAt: Date | null;
   toAt: Date | null;
+  /** Dernière écriture de l'élément. */
+  updatedAt: Date;
 }
 
 export interface ScreenContent {
@@ -67,6 +69,7 @@ export async function getScreenContent(
         durationSeconds: item.durationSeconds,
         fromAt: item.fromAt,
         toAt: item.toAt,
+        updatedAt: item.updatedAt,
       };
     }),
     pendingChanges: countPendingChanges(items, screen.publishedItems),
@@ -147,6 +150,34 @@ export function reorderScreenItems(
   data: DataAccess = getDataAccess(),
 ): Promise<ScreenItem[]> {
   return data.screenItems.reorder(ctx, screenId, itemIds);
+}
+
+export interface DiscardResult {
+  /** Rien n'avait jamais été publié : la liste a été vidée. */
+  neverPublished: boolean;
+  /** Nombre d'éléments remis en place. */
+  restored: number;
+  /** Noms des médias publiés qui n'ont pas pu être remis (null : média supprimé de la médiathèque). */
+  unavailable: (string | null)[];
+}
+
+/**
+ * « Annuler » : remet la liste de l'écran exactement comme à la dernière
+ * publication (vide si rien n'a jamais été publié), en une transaction, par
+ * la garde. Les médias publiés devenus indisponibles ne sont pas remis
+ * (listés dans `unavailable`).
+ */
+export async function discardScreenChanges(
+  ctx: AccessContext,
+  screenId: string,
+  data: DataAccess = getDataAccess(),
+): Promise<DiscardResult> {
+  const { items, unavailable, neverPublished } = await data.screenItems.restorePublished(ctx, screenId);
+  return {
+    neverPublished,
+    restored: items.length,
+    unavailable: unavailable.map((u) => u.name),
+  };
 }
 
 /**

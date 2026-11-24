@@ -175,3 +175,23 @@ export async function loadScreensOverview(
     captureInProgress: cards.some((c) => c.capture?.kind === "running"),
   };
 }
+
+/**
+ * Carte d'UN écran (page « Modifier un écran ») : état, dernière capture et
+ * demande de capture en cours. Garde : écran hors périmètre → NotFoundError.
+ */
+export async function loadScreenCard(
+  context: AccessContext,
+  screenId: string,
+  now: Date,
+  options: { data?: DataAccess; offlineAfterMinutes?: number } = {},
+): Promise<ScreenCard> {
+  const data = options.data ?? getDataAccess();
+  const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
+  const screen = await data.screens.get(context, screenId);
+  const [items, screenJobs] = await Promise.all([
+    data.screenItems.list(context, screen.id),
+    loadCaptureJobs(data, context, now),
+  ]);
+  return toCard(screen, items.length, screenJobs, now, threshold);
+}

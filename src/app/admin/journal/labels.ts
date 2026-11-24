@@ -18,6 +18,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "screen_item.add": "Contenu ajouté à un écran",
   "screen_item.update": "Contenu d'un écran modifié",
   "screen_item.remove": "Contenu retiré d'un écran",
+  "screen_item.reorder": "Ordre du contenu d'un écran modifié",
+  "screen_item.discard": "Modifications d'un écran annulées",
   "media.create": "Média importé",
   "media.update": "Média modifié",
   "media.delete": "Média supprimé",
