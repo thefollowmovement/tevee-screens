@@ -12,6 +12,14 @@ export const SCREEN_NOT_READY =
 
 const ACTIVE = ["pending", "running", "waiting"] as const;
 
+/**
+ * Clé du compteur de demandes dans le payload d'une tâche `publish` : chaque
+ * demande sur une tâche active l'incrémente ; le worker ne déclare la
+ * publication réussie que si ce compteur n'a pas bougé depuis sa lecture de
+ * la liste demandée (voir src/worker/jobs/publish.ts).
+ */
+export const PUBLISH_REQUESTS_KEY = "publishRequests";
+
 /** Écran du périmètre, ligne verrouillée jusqu'à la fin de la transaction. */
 async function lockScreen(tx: Executor, ctx: AccessContext, screenId: string) {
   const scope = resolveScope(ctx);
@@ -49,13 +57,14 @@ export function publicationsRepository(db: Database) {
      * encore envoyé à Xibo ou en cours de suppression.
      *
      * Une seule publication active par écran (index unique
-     * `jobs_publish_active_idx`) : un double clic renvoie la même tâche. Si
-     * la tâche active a déjà commencé (en cours ou en attente), elle est
-     * marquée « redemandée » (`payload.requestedAgainAt`) : le worker refait
-     * alors l'envoi avec le contenu le plus récent avant de terminer, aucune
-     * modification n'est perdue et deux tâches n'écrivent jamais en même temps
-     * dans la playlist. (Écriture système sur la tâche : le payload n'est pas
-     * modifiable par ailleurs côté client.)
+     * `jobs_publish_active_idx`) : un double clic renvoie la même tâche. Le
+     * compteur `payload.publishRequests` de la tâche active est incrémenté,
+     * dans une écriture conditionnée à ce qu'elle soit TOUJOURS active : le
+     * worker refait alors l'envoi avec le contenu le plus récent avant de
+     * terminer (sa réussite est conditionnée au compteur inchangé). Si la
+     * tâche vient de se terminer entre-temps, une nouvelle tâche est créée.
+     * Aucune modification n'est perdue et deux tâches n'écrivent jamais en
+     * même temps dans la playlist. (Écriture système sur la tâche.)
      */
     async request(ctx: AccessContext, screenId: string): Promise<{ job: Job; created: boolean }> {
       return db.transaction(async (tx) => {
@@ -94,15 +103,16 @@ export function publicationsRepository(db: Database) {
         }
         const active = await findActivePublishJob(tx, screenId);
         if (active) {
-          if (active.status !== "pending") {
-            await tx
-              .update(jobs)
-              .set({
-                payload: sql`${jobs.payload} || jsonb_build_object('requestedAgainAt', ${new Date().toISOString()}::text)`,
-              })
-              .where(eq(jobs.id, active.id));
-          }
-          return { job: active, created: false };
+          const counter = sql`(${jobs.payload} -> ${PUBLISH_REQUESTS_KEY}::text)`;
+          const [marked] = await tx
+            .update(jobs)
+            .set({
+              payload: sql`${jobs.payload} || jsonb_build_object(${PUBLISH_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1)`,
+            })
+            .where(and(eq(jobs.id, active.id), inArray(jobs.status, [...ACTIVE])))
+            .returning();
+          // Terminée entre la lecture et l'écriture : on en crée une nouvelle.
+          if (marked) return { job: marked, created: false };
         }
         const job = await insertJob(tx, ctx, { type: "publish", clientId: screen.clientId, payload: { screenId } });
         return { job, created: true };

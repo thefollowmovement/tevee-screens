@@ -94,6 +94,11 @@ export class XiboClient {
     this.#uploadTimeoutMs = config.uploadTimeoutMs ?? 10 * 60 * 1000;
   }
 
+  /** Fuseau dans lequel les dates sont envoyées à Xibo (Europe/Paris par défaut). */
+  get timeZone(): string {
+    return this.#timeZone;
+  }
+
   #date(value: XiboDateInput): string {
     return formatXiboDate(value, this.#timeZone);
   }

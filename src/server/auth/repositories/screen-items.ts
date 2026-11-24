@@ -30,6 +30,14 @@ const ITEM_FIELDS = ["position", "durationSeconds", "fromAt", "toAt"] as const;
 /** Durée d'affichage maximale d'un élément (24 h). */
 export const MAX_ITEM_DURATION_SECONDS = 86_400;
 
+/**
+ * Dernier instant accepté pour une période : 1er janvier 2038 à minuit, heure
+ * de Paris (= fin du 31 décembre 2037). Xibo stocke les dates des éléments en
+ * secondes Unix sur 32 bits (limite 2147483647, 19 janvier 2038) : au-delà,
+ * la date ne serait pas enregistrée telle quelle.
+ */
+export const MAX_ITEM_DATE = new Date("2038-01-01T00:00:00+01:00");
+
 /** Durée et période lisibles avant d'écrire (sinon erreur de base peu claire). */
 function assertItemValues(values: { durationSeconds?: number | null; fromAt?: Date | null; toAt?: Date | null }): void {
   const { durationSeconds, fromAt, toAt } = values;
@@ -43,6 +51,11 @@ function assertItemValues(values: { durationSeconds?: number | null; fromAt?: Da
   for (const date of [fromAt, toAt]) {
     if (date !== undefined && date !== null && (!(date instanceof Date) || Number.isNaN(date.getTime()))) {
       throw new ValidationError("Date de la période d'affichage invalide.");
+    }
+  }
+  for (const date of [fromAt, toAt]) {
+    if (date && date.getTime() > MAX_ITEM_DATE.getTime()) {
+      throw new ValidationError("Les dates de la période d'affichage doivent être au plus tard le 31 décembre 2037.");
     }
   }
   if (fromAt && toAt && toAt.getTime() <= fromAt.getTime()) {
@@ -89,7 +102,7 @@ export function screenItemsRepository(db: Database) {
         .select()
         .from(screenItems)
         .where(eq(screenItems.screenId, screenId))
-        .orderBy(asc(screenItems.position));
+        .orderBy(asc(screenItems.position), asc(screenItems.createdAt), asc(screenItems.id));
     },
 
     async get(ctx: AccessContext, itemId: string): Promise<ScreenItem> {
@@ -166,7 +179,7 @@ export function screenItemsRepository(db: Database) {
           .select()
           .from(screenItems)
           .where(eq(screenItems.screenId, screenId))
-          .orderBy(asc(screenItems.position))
+          .orderBy(asc(screenItems.position), asc(screenItems.createdAt), asc(screenItems.id))
           .for("update");
         const known = new Set(current.map((i) => i.id));
         if (
@@ -191,7 +204,11 @@ export function screenItemsRepository(db: Database) {
           clientId: screen.clientId,
           details: { itemIds: [...itemIds] },
         });
-        return tx.select().from(screenItems).where(eq(screenItems.screenId, screenId)).orderBy(asc(screenItems.position));
+        return tx
+          .select()
+          .from(screenItems)
+          .where(eq(screenItems.screenId, screenId))
+          .orderBy(asc(screenItems.position), asc(screenItems.createdAt), asc(screenItems.id));
       });
     },
 

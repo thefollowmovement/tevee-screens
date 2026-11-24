@@ -43,7 +43,7 @@ export type { Job, JobCreate, JobUpdate } from "./repositories/jobs";
 export type { Media, MediaCreate, MediaUpdate, MediaUsage } from "./repositories/media";
 /** Lecture gardée utilisable dans une transaction (le worker l'appelle sous verrou). */
 export { findMediaUsage, MEDIA_BEING_DELETED } from "./repositories/media";
-export { SCREEN_NOT_READY } from "./repositories/publications";
+export { PUBLISH_REQUESTS_KEY, SCREEN_NOT_READY } from "./repositories/publications";
 export { MAX_ITEM_DURATION_SECONDS } from "./repositories/screen-items";
 export type {
   ScreenItem,

@@ -3,7 +3,8 @@
 //   1. « Envoyée au serveur » : la playlist est relue dans Xibo (widgets
 //      inclus), comparée à la liste demandée en base, et SEULS les appels
 //      nécessaires sont envoyés (retraits, ajouts, durées, périodes, ordre).
-//      L'instantané publié est enregistré sur l'écran, puis collectNow.
+//      Puis collectNow ; l'instantané publié n'est enregistré sur l'écran
+//      qu'après (ou tout de suite si l'écran est hors ligne).
 //   2. « Téléchargée par l'écran » : attente de `mediaInventoryStatus = 1`
 //      (délai maximal réglable). Écran hors ligne : tâche « en attente »,
 //      jamais en échec ; elle reprend (depuis l'étape 1, sans écriture si rien
@@ -18,12 +19,13 @@
 //
 // SÉCURITÉ (screen-guard.ts) : l'écran doit appartenir au client de la tâche
 // au démarrage et avant CHAQUE écriture dans Xibo.
+import { isDeepStrictEqual } from "node:util";
 import { and, eq } from "drizzle-orm";
-import type { Media, Screen, ScreenItem } from "@/server/auth";
+import { PUBLISH_REQUESTS_KEY, type Media, type Screen, type ScreenItem } from "@/server/auth";
 import { jobs, screenItems, screens, type JobStep } from "@/server/db/schema";
 import { PUBLISH_STEPS, toPublishedItem, type PublishStepKey } from "@/server/publish/state";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
-import { XiboNotFoundError, type XiboClient, type XiboDisplay, type XiboPlaylist, type XiboWidget } from "@/server/xibo";
+import { formatXiboDate, XiboNotFoundError, type XiboClient, type XiboDisplay, type XiboPlaylist, type XiboWidget } from "@/server/xibo";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { assertScreenStillOwned, guardXiboWrites, ManualInterventionError, raiseAdminAlert } from "./screen-guard";
 import { captureAndStore } from "./screenshot";
@@ -36,6 +38,7 @@ export const PUBLISH_OFFLINE =
   "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.";
 export const PUBLISH_DOWNLOAD_TIMEOUT = "L'écran n'a pas fini de télécharger le contenu dans le délai prévu.";
 export const PUBLISH_ALERT = "publish_blocked";
+export const PUBLISH_REQUESTED_AGAIN = "Nouvelle publication demandée : reprise avec le contenu le plus récent.";
 
 /** Xibo : `toDt` « sans fin » (Widget::$DATE_MAX) et `fromDt` « sans début » (0). À vérifier sur le vrai Xibo. */
 const XIBO_DATE_MAX = 2147483647;
@@ -76,11 +79,26 @@ function widgetEpoch(value: unknown): number | null | undefined {
   return n;
 }
 
-const toEpoch = (d: Date | null) => (d === null ? null : Math.floor(d.getTime() / 1000));
+/**
+ * Date telle qu'elle est échangée avec Xibo : heure de Paris « AAAA-MM-JJ
+ * HH:MM:SS » (c'est ce que le client envoie). Comparer sous cette forme, et
+ * non en secondes Unix : l'heure ambiguë du dernier dimanche d'octobre
+ * (02:30 existe deux fois) est relue par Xibo comme l'une des deux
+ * occurrences ; la même chaîne envoyée ne doit pas être renvoyée à chaque
+ * publication. Seule l'occurrence peut alors différer d'une heure (voir
+ * docs/xibo-api.md, « À vérifier »).
+ */
+function widgetDate(value: unknown, timeZone: string): string | null | undefined {
+  const epoch = widgetEpoch(value);
+  return epoch === null || epoch === undefined ? epoch : formatXiboDate(new Date(epoch * 1000), timeZone);
+}
 
-function samePeriod(widget: XiboWidget, entry: Entry): boolean {
+const wantedDate = (d: Date | null, timeZone: string) => (d === null ? null : formatXiboDate(d, timeZone));
+
+function samePeriod(widget: XiboWidget, entry: Entry, timeZone: string): boolean {
   return (
-    widgetEpoch(widget.fromDt) === toEpoch(entry.item.fromAt) && widgetEpoch(widget.toDt) === toEpoch(entry.item.toAt)
+    widgetDate(widget.fromDt, timeZone) === wantedDate(entry.item.fromAt, timeZone) &&
+    widgetDate(widget.toDt, timeZone) === wantedDate(entry.item.toAt, timeZone)
   );
 }
 
@@ -217,7 +235,7 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
       await xibo.editWidget(w.widgetId, { useDuration: want.useDuration, duration: want.duration });
       writes += 1;
     }
-    if (!samePeriod(w, e)) {
+    if (!samePeriod(w, e, xibo.timeZone)) {
       // Dates envoyées en heure de Paris par le client Xibo ; vide = sans limite.
       await xibo.setWidgetExpiry(w.widgetId, { fromDt: e.item.fromAt, toDt: e.item.toAt, deleteOnExpiry: false });
       writes += 1;
@@ -237,17 +255,32 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
   return writes;
 }
 
-/** Marqueur « republication demandée pendant la tâche » (relu en base). */
-async function requestedAgainMarker(run: JobRun): Promise<unknown> {
+/**
+ * Compteur « republication demandée » de la tâche (`payload.publishRequests`,
+ * incrémenté par `publications.request` à chaque demande sur une tâche
+ * active), relu en base.
+ */
+async function publishRequestsCounter(run: JobRun): Promise<unknown> {
   const [row] = await run.deps.db.select({ payload: jobs.payload }).from(jobs).where(eq(jobs.id, run.job.id));
-  return row?.payload.requestedAgainAt ?? null;
+  return row?.payload[PUBLISH_REQUESTS_KEY] ?? null;
 }
 
-/** Étape 1 complète : diff, instantané publié, renvoie l'instant de l'envoi. */
-async function sendContent(c: Ctx): Promise<void> {
-  const { run, screen } = c;
+/** Étape 1 complète : diff minimal envoyé à Xibo, entrées publiées renvoyées. */
+async function sendContent(c: Ctx): Promise<Entry[]> {
   const entries = await readEntries(c);
   await syncPlaylist(c, entries);
+  return entries;
+}
+
+/**
+ * Instantané « ce qui est publié » (pour « N modifications pas encore
+ * publiées ») : écrit seulement une fois le contenu réellement parti vers
+ * l'écran (collectNow réussi, ou écran hors ligne qui le récupérera à sa
+ * reconnexion). Si collectNow échoue, rien n'est écrit : les modifications
+ * restent « à publier ».
+ */
+async function savePublishedSnapshot(c: Ctx, entries: Entry[]): Promise<void> {
+  const { run, screen } = c;
   await assertScreenStillOwned(run, screen.id);
   await run.deps.db
     .update(screens)
@@ -261,14 +294,26 @@ async function publishOnce(c: Ctx): Promise<JobOutcome> {
   const groupId = screen.xiboDisplayGroupId!;
 
   await run.setSteps(stepsOf({ sent: "running" }), "sent");
-  await sendContent(c);
+  const entries = await sendContent(c);
 
+  let display: XiboDisplay | undefined;
+  try {
+    display = await readDisplay(xibo, screen.xiboDisplayId);
+  } catch (error) {
+    // Le contenu est déjà dans Xibo (l'écran le récupérera à sa prochaine
+    // connexion) : c'est le suivi du téléchargement qui échoue.
+    await savePublishedSnapshot(c, entries);
+    await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "running" }), "downloaded");
+    throw error;
+  }
   // collectNow seulement si l'écran est en ligne ; sinon il récupérera tout à sa reconnexion.
-  if (!online(run, await readDisplay(xibo, screen.xiboDisplayId))) {
+  if (!online(run, display)) {
+    await savePublishedSnapshot(c, entries);
     await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "waiting" }), "downloaded");
     return { status: "waiting", message: PUBLISH_OFFLINE };
   }
   await xibo.collectNow(groupId);
+  await savePublishedSnapshot(c, entries);
   await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "running" }), "downloaded");
 
   // Étape 2 : attente bornée du téléchargement.
@@ -317,14 +362,22 @@ export const publishHandler: JobHandler = {
 
     try {
       for (let round = 0; round < MAX_ROUNDS; round += 1) {
-        const marker = await requestedAgainMarker(run);
+        // Lu AVANT de lire la liste demandée : toute demande ultérieure le change.
+        const counter = await publishRequestsCounter(run);
         const outcome = await publishOnce(c);
         if (outcome.status !== "succeeded") return outcome;
         // Republication demandée pendant l'envoi : on renvoie le contenu le plus récent.
-        if ((await requestedAgainMarker(run)) === marker) return outcome;
+        if (!isDeepStrictEqual(await publishRequestsCounter(run), counter)) continue;
+        // Le moteur ne déclare la réussite que si le compteur n'a toujours pas
+        // bougé, dans la même écriture (une demande arrivée après cette
+        // relecture remet la tâche « à faire » : rien n'est perdu).
+        return {
+          status: "succeeded",
+          onlyIfPayload: { key: PUBLISH_REQUESTS_KEY, value: counter, requeueMessage: PUBLISH_REQUESTED_AGAIN },
+        };
       }
       // Toujours redemandée : la tâche est reprise tout de suite (rien n'est perdu).
-      return { status: "waiting", message: "Nouvelle publication demandée : reprise.", retryInMs: 1 };
+      return { status: "requeue", message: PUBLISH_REQUESTED_AGAIN };
     } catch (error) {
       if (error instanceof ManualInterventionError) {
         await raiseAdminAlert(

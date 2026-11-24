@@ -132,8 +132,16 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
       message = "Publié : l'affichage est confirmé par une capture de l'écran.";
       break;
     case "waiting":
-      status = "waiting";
-      message = "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.";
+      // « Hors ligne » seulement si c'est bien le téléchargement par l'écran
+      // qui attend ; une tâche mise en pause pour une autre raison (ex.
+      // republications répétées, reprise immédiate) est « en cours ».
+      if (byKey.get("downloaded") === "waiting") {
+        status = "waiting";
+        message = "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.";
+      } else {
+        status = "in_progress";
+        message = "Publication en cours…";
+      }
       break;
     case "failed": {
       status = "failed";

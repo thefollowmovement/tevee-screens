@@ -50,4 +50,29 @@ describe("publicationState", () => {
     expect(failed.message).toMatch(/pas pu être envoyé/);
     expect(publicationState({ ...base, status: "succeeded", steps: [] }).steps.every((s) => s.state === "done")).toBe(true);
   });
+  it("en pause pour une autre raison que l'écran hors ligne : « Publication en cours… », jamais « hors ligne »", () => {
+    const pausedSteps: { key: string; label: string; status: "succeeded" | "running" }[][] = [
+      [],
+      [
+        { key: "sent", label: "", status: "succeeded" },
+        { key: "downloaded", label: "", status: "succeeded" },
+        { key: "confirmed", label: "", status: "running" },
+      ],
+      [{ key: "sent", label: "", status: "running" }],
+    ];
+    for (const steps of pausedSteps) {
+      const state = publicationState({ ...base, status: "waiting", steps });
+      expect(state).toMatchObject({ status: "in_progress", message: "Publication en cours…", canRetry: false });
+      expect(state.message).not.toMatch(/hors ligne/);
+    }
+    const offline = publicationState({
+      ...base,
+      status: "waiting",
+      steps: [
+        { key: "sent", label: "", status: "succeeded" },
+        { key: "downloaded", label: "", status: "waiting" },
+      ],
+    });
+    expect(offline.message).toMatch(/hors ligne/);
+  });
 });
