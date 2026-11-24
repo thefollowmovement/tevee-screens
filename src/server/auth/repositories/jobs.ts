@@ -133,6 +133,23 @@ export function jobsRepository(db: Database) {
       return findVisibleJob(db, ctx, id);
     },
 
+    /**
+     * Dernière tâche du type donné pour chacun des écrans (`payload.screenId`),
+     * dans le périmètre du contexte. Même ordre que l'attribution
+     * (`assignWithXiboJob`) : date de création puis identifiant, décroissants.
+     */
+    async latestPerScreen(ctx: AccessContext, type: JobType, screenIds: readonly string[]): Promise<Job[]> {
+      const scope = resolveScope(ctx);
+      if (screenIds.length === 0) return [];
+      for (const id of screenIds) assertIdentifier(id, "écran");
+      const screenKey = sql<string>`(${jobs.payload} ->> 'screenId')`;
+      return db
+        .selectDistinctOn([screenKey])
+        .from(jobs)
+        .where(and(scopeCondition(scope, jobs.clientId), eq(jobs.type, type), inArray(screenKey, [...screenIds])))
+        .orderBy(screenKey, desc(jobs.createdAt), desc(jobs.id));
+    },
+
     create(ctx: AccessContext, input: JobCreate): Promise<Job> {
       return db.transaction((tx) => insertJob(tx, ctx, input));
     },
