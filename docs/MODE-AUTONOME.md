@@ -1,0 +1,55 @@
+# Mode autonome — sessions programmées (toutes les 3 h)
+
+Ce manuel est lu par chaque session lancée automatiquement. Il complète `CLAUDE.md` (qui fait foi) : il ne le remplace pas.
+Personne ne surveille ces sessions : ne pose aucune question, n'attends aucune validation.
+
+## 0. Verrou : une seule équipe à la fois
+
+Le verrou est la branche distante `verrou/equipe` (jamais fusionnée, jamais sur `develop` ni `main`).
+
+1. `git fetch origin` puis regarde si `origin/verrou/equipe` existe :
+   `git ls-remote origin refs/heads/verrou/equipe`
+2. S'il existe, lis la date de son dernier commit : `git log -1 --format=%cI origin/verrou/equipe`.
+   - Moins de **3 h 30** : une autre équipe travaille. **Arrête-toi immédiatement**, sans rien modifier (pas même le journal).
+   - Plus de 3 h 30 : verrou abandonné. Supprime-le (`git push origin --delete verrou/equipe`) et continue.
+3. Pose le verrou : depuis `develop` à jour, crée un commit vide
+   `git commit --allow-empty -m "verrou : <date ISO> <identifiant de session>"` sur une branche locale temporaire,
+   puis `git push origin HEAD:refs/heads/verrou/equipe`. Si le push est refusé, une autre équipe vient de le prendre : arrête-toi.
+4. Toutes les 45 min environ, rafraîchis-le (nouveau commit vide sur la même branche, push normal).
+5. En fin de session (même en cas d'erreur) : `git push origin --delete verrou/equipe`.
+
+## 1. Reprendre l'état
+
+1. `git checkout develop && git pull`. Lis `CLAUDE.md`, `docs/backlog.md`, les 3 dernières entrées de `docs/journal.md`, la fin de `docs/decisions.md`.
+2. **Un ticket « En cours » passe en premier** : comme le verrou garantit qu'une seule équipe travaille, un ticket « En cours » est un travail interrompu. Reprends sa branche poussée (`git fetch origin feat/Txx-…`), son numéro de tour est noté dans le backlog. Relance l'étape où il s'était arrêté (développeur, relecture ou QA).
+3. Sinon, prends le premier ticket « À faire » dont les dépendances sont « Fait ». Mets-le « En cours (tour 1) » dans le backlog, commit + push `develop` **avant** de commencer.
+
+## 2. Le cycle (rappel de `CLAUDE.md`, avec les leçons apprises)
+
+- Développeur → Relecteur et Testeur QA (sous-agents de `.claude/agents/`, contextes neufs) → au plus **3 tours**.
+- Fusion `--no-ff` dans `develop` seulement si : Relecteur APPROUVÉ + QA VALIDÉ + `npm run check` vert **et** `npm run build` vert, lancés par toi après avoir intégré `develop` dans la branche.
+- Après 3 tours sans accord : pousse la branche, marque « Bloqué » avec la raison. **Ne crée au plus qu'un seul ticket de suite** pour le même sujet ; si la suite bloque aussi, écris « Décision de Mehdi nécessaire » dans le backlog et le journal, puis passe à un autre ticket.
+- **Règle de blocage pour la QA** (décision de Mehdi, T06f) : sur la sécurité des imports, seul un contournement prouvé qui charge un module protégé depuis le code de l'application **sans modifier un fichier surveillé** est bloquant. Les limites documentées dans `docs/decisions.md` vont au backlog.
+- Mets le numéro de tour à jour dans le backlog à chaque tour (« En cours (tour 2) »), et **pousse la branche du ticket après chaque commit** : la session peut s'arrêter à tout moment.
+
+## 3. Leçons pratiques
+
+- La machine n'a que **2 CPU** : tests ciblés d'abord. `npm run check` complet prend ~15-20 min ; lance-le en arrière-plan ou en morceaux (`npm run lint`, `npm run typecheck`, puis `npx vitest run src/worker`, `npx vitest run src/app src/components`, `npx vitest run src/server mock-xibo src/architecture src/repo-hygiene*`).
+- Un échec isolé de test lié au temps (bail, délai) quand la machine est chargée : relance le fichier seul ; s'il passe, relance la suite complète avant de fusionner, et note-le au backlog T14.
+- Après `git merge develop`, si deux branches ont créé une migration du même numéro : garde `drizzle/meta` de `develop`, supprime la migration de la branche, régénère avec `npx drizzle-kit generate --name <nom>` et vérifie que le SQL est identique.
+- Copies de travail : `git worktree add -b feat/Txx-slug /home/claude/wt-Txx develop` puis `npm ci`.
+- e2e : `PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome`, avec un port libre via `E2E_PORT`.
+- N'arrête que tes propres processus (jamais de `pkill` large).
+- Le test d'hygiène du dépôt n'accepte que des URL locales ou `example.com` dans le code et les tests.
+- N'écris **jamais** en toutes lettres, dans un fichier du dépôt, le nom de la variable interne de Next (deux soulignés, NEXT, PRIVATE) : le test d'architecture le refuse. Écris « variable interne de Next ».
+- Jamais de jargon Xibo, de chemin d'API ni de code HTTP dans ce que voit le commerçant.
+
+## 4. Budget de temps et fin de session
+
+- Ne lance plus de nouveau tour (développeur, relecture ou QA) après **2 h 15** de session ; termine proprement avant **2 h 45** pour ne pas chevaucher la session suivante.
+- Fin de session : mets à jour `docs/backlog.md` (statuts, numéros de tour), ajoute une entrée en haut de `docs/journal.md` (format de `CLAUDE.md`, en français simple pour Mehdi, avec « À vérifier par Mehdi sur le vrai Xibo »), commit + push `develop`, puis **supprime le verrou**.
+- S'il n'y a rien d'éligible (tout est Fait, Bloqué ou en attente d'une décision de Mehdi) : écris-le dans une courte entrée de journal et termine.
+
+## Interdits (rappel)
+
+Jamais de push sur `main`, jamais de vrai serveur Xibo, aucun secret dans le dépôt, pas de force-push sur `develop`, pas de déploiement, ne pas affaiblir ni supprimer un test pour le faire passer.
