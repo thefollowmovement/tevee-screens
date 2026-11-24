@@ -14,6 +14,9 @@ import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-hel
 import { OTHER_TAB_ERROR } from "@/server/auth/next";
 import { auditLog, jobs, media, screenItems, screens, sessions, type JobStep } from "@/server/db/schema";
 import {
+  ADDED,
+  DROP_NOT_SENT,
+  DROP_WAITING,
   DURATION_INVALID,
   EDITOR_IDLE,
   MEDIA_NOT_READY,
@@ -59,6 +62,11 @@ vi.mock("next/cache", () => ({
   },
   refresh: () => undefined,
 }));
+// Pas d'outils d'analyse des fichiers (ffprobe) pour les envois de T08d : le format est reconnu au contenu.
+vi.mock("@/server/media/tools", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/server/media/tools")>();
+  return { ...original, getMediaTools: async () => original.NO_MEDIA_TOOLS };
+});
 vi.mock("@/server/db/unsafe-system", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/db/unsafe-system")>()),
   getSystemDatabase: () => state.handle,
@@ -188,7 +196,7 @@ function visibleText(html: string): string {
   return html.replace(/<[^>]*>/g, " ");
 }
 
-type ActionName = "ajouterMedia" | "modifierElement" | "retirerElement" | "reordonnerElements" | "annulerModifications" | "publierEcran";
+type ActionName = "ajouterMedia" | "ajouterMediaDepose" | "modifierElement" | "retirerElement" | "reordonnerElements" | "annulerModifications" | "publierEcran";
 
 async function act(name: ActionName, values: Record<string, string | string[]>): Promise<EditorActionState | string> {
   const actions = await import("./actions");
@@ -606,5 +614,137 @@ describe("T08c : période terminée signalée sur la page", () => {
     const ended = html.indexOf("Cette période est terminée");
     expect(ended).toBeGreaterThan(html.indexOf("Menu du midi</h3>"));
     expect(ended).toBeLessThan(html.indexOf("Happy hour</h3>"));
+  });
+});
+
+describe("T08d : dépôt d'un fichier sur la page « Modifier un écran »", () => {
+  /** Envoi par la même route que la médiathèque (session = cookies de `state.headers`). */
+  async function upload(bytes: Uint8Array, name: string, space = f.ids.A) {
+    const { POST } = await import("@/app/api/medias/route");
+    const headers = new Headers({
+      host: "app.example.com",
+      origin: "http://app.example.com",
+      "content-type": "application/octet-stream",
+      "x-espace-client": space,
+    });
+    const request = new Request(`http://app.example.com/api/medias?nom=${encodeURIComponent(name)}`, {
+      method: "POST",
+      body: bytes as BodyInit,
+      headers,
+      duplex: "half",
+    } as RequestInit);
+    const response = await POST(request);
+    return { status: response.status, body: (await response.json()) as { ok: boolean; error?: string; media?: { id: string; name: string } } };
+  }
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1]);
+
+  /** Ce que fait le worker quand l'envoi vers les écrans réussit. */
+  async function finishUpload(mediaId: string) {
+    await f.handle.db.update(media).set({ xiboMediaId: 77 }).where(eq(media.id, mediaId));
+    await f.handle.db
+      .update(jobs)
+      .set({ status: "succeeded", finishedAt: new Date() })
+      .where(and(eq(jobs.type, "upload_media"), eq(jobs.clientId, f.ids.A)));
+  }
+
+  it("envoi réussi : média dans la médiathèque de A, « en attente » pendant l'envoi, puis ajouté en fin de liste et compté", async () => {
+    await as("a");
+    const counterBefore = visibleText(await page(ids.vitrine)).match(/(\d+) modifications? pas encore publiée/)?.[1] ?? "0";
+    const sent = await upload(PNG, "Affiche soldes.png");
+    expect(sent.status).toBe(201);
+    const mediaId = sent.body.media!.id;
+    const [row] = await f.handle.db.select().from(media).where(eq(media.id, mediaId));
+    expect(row).toMatchObject({ clientId: f.ids.A, name: "Affiche soldes.png" });
+
+    // Pendant l'envoi vers les écrans : rien n'est ajouté.
+    const values = { screenId: ids.vitrine, mediaId, espaceClientId: f.ids.A };
+    expect(await act("ajouterMediaDepose", values)).toEqual({ status: "idle", message: DROP_WAITING, waiting: true });
+    expect((await itemsOf(ids.vitrine)).map((i) => i.mediaId)).toEqual([ids.menu, ids.happy]);
+
+    await finishUpload(mediaId);
+    expect(await act("ajouterMediaDepose", values)).toEqual({ status: "ok", message: ADDED("Affiche soldes.png") });
+    expect((await itemsOf(ids.vitrine)).map((i) => i.mediaId)).toEqual([ids.menu, ids.happy, mediaId]);
+    expect(state.revalidated).toContain(`/ecrans/${ids.vitrine}`);
+    const html = visibleText(await page(ids.vitrine));
+    expect(html).toContain("Affiche soldes.png");
+    const counterAfter = html.match(/(\d+) modifications? pas encore publiée/)?.[1];
+    expect(Number(counterAfter)).toBe(Number(counterBefore) + 1);
+  });
+
+  it("la page propose la zone de dépôt avec un vrai bouton « Choisir un fichier »", async () => {
+    await as("a");
+    const html = await page(ids.vitrine);
+    expect(html).toContain("Ajouter un fichier de votre appareil");
+    expect(html).toMatch(/<input[^>]*type="file"/);
+    expect(html).toMatch(/<label[^>]*for="[^"]+"[^>]*>Choisir un fichier<\/label>/);
+  });
+
+  it("fichier refusé : message clair, rien dans la médiathèque ni sur l'écran", async () => {
+    await as("a");
+    const mediaBefore = await f.handle.db.select().from(media);
+    const sent = await upload(new TextEncoder().encode("%PDF-1.7\n"), "devis.pdf");
+    expect(sent.status).toBe(415);
+    expect(sent.body.ok).toBe(false);
+    expect(sent.body.error).toMatch(/format|JPG|PNG|MP4/i);
+    expect(sent.body.error).not.toMatch(/xibo|http|\b4\d\d\b/i);
+    expect(await f.handle.db.select().from(media)).toHaveLength(mediaBefore.length);
+    expect(await itemsOf(ids.vitrine)).toHaveLength(2);
+  });
+
+  it("envoi vers les écrans en échec : message clair, rien ajouté ; média jamais envoyé : refus", async () => {
+    await as("a");
+    const sent = await upload(PNG, "Promo.png");
+    const mediaId = sent.body.media!.id;
+    await f.handle.db
+      .update(jobs)
+      .set({ status: "failed", error: "Xibo a répondu 500", finishedAt: new Date() })
+      .where(and(eq(jobs.type, "upload_media"), eq(jobs.clientId, f.ids.A)));
+    const failed = await act("ajouterMediaDepose", { screenId: ids.vitrine, mediaId, espaceClientId: f.ids.A });
+    expect(failed).toMatchObject({ status: "error" });
+    expect((failed as EditorActionState).message).not.toMatch(/xibo|500/i);
+    // « Brouillon » : aucun envoi en cours ni réussi.
+    expect(await act("ajouterMediaDepose", { screenId: ids.vitrine, mediaId: ids.brouillon, espaceClientId: f.ids.A })).toEqual({
+      status: "error",
+      message: DROP_NOT_SENT,
+    });
+    expect(await itemsOf(ids.vitrine)).toHaveLength(2);
+  });
+
+  it("isolation : B ne peut pas déposer sur l'écran de A, A ne peut pas lier le média de B ; autre onglet refusé", async () => {
+    const before = await itemsOf(ids.vitrine);
+    await as("b");
+    // B envoie un fichier dans SA médiathèque puis tente de le lier à l'écran de A.
+    const sent = await upload(PNG, "Pain.png", f.ids.B);
+    expect(sent.status).toBe(201);
+    const mediaB = sent.body.media!.id;
+    await f.handle.db.update(media).set({ xiboMediaId: 88 }).where(eq(media.id, mediaB));
+    await f.handle.db.update(jobs).set({ status: "succeeded", finishedAt: new Date() }).where(eq(jobs.clientId, f.ids.B));
+    for (const mediaId of [mediaB, ids.menu]) {
+      expect(await act("ajouterMediaDepose", { screenId: ids.vitrine, mediaId, espaceClientId: f.ids.B })).toEqual({
+        status: "error",
+        message: NOT_FOUND_MESSAGE,
+      });
+    }
+    // A ne peut lier ni le média tout juste envoyé par B, ni un ancien média de B.
+    await as("a");
+    for (const mediaId of [mediaB, ids.croissants]) {
+      expect(await act("ajouterMediaDepose", { screenId: ids.vitrine, mediaId, espaceClientId: f.ids.A })).toEqual({
+        status: "error",
+        message: NOT_FOUND_MESSAGE,
+      });
+    }
+    // A ne peut pas déposer sur l'écran de B.
+    expect(await act("ajouterMediaDepose", { screenId: ids.ecranB, mediaId: ids.menu, espaceClientId: f.ids.A })).toEqual({
+      status: "error",
+      message: NOT_FOUND_MESSAGE,
+    });
+    // Envoi depuis une page d'un autre espace (autre onglet) : refusé.
+    expect((await upload(PNG, "x.png", f.ids.B)).status).toBe(409);
+    expect(await act("ajouterMediaDepose", { screenId: ids.vitrine, mediaId: ids.menu, espaceClientId: f.ids.B })).toEqual({
+      status: "error",
+      message: OTHER_TAB_ERROR,
+    });
+    expect(await itemsOf(ids.vitrine)).toEqual(before);
+    expect(await itemsOf(ids.ecranB)).toHaveLength(1);
   });
 });

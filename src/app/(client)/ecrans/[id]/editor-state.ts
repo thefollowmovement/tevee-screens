@@ -12,6 +12,9 @@ export interface EditorActionState {
  */
 export const AUTO_IMAGE_SECONDS = 10;
 
+/** Suivi d'un fichier déposé sur la page : `waiting` tant que le média part vers les écrans. */
+export type DropState = EditorActionState & { waiting?: boolean };
+
 export const EDITOR_IDLE: EditorActionState = { status: "idle", message: null };
 
 export const NOT_FOUND_MESSAGE =
@@ -45,3 +48,10 @@ export function unavailableNote(names: readonly (string | null)[]): string {
   ];
   return `Attention : ${parts.join(", ")} ; ${names.length > 1 ? "ils n'ont" : "il n'a"} pas pu être remis. Publiez pour mettre l'écran à jour.`;
 }
+
+/** Dépôt d'un fichier sur la page (T08d). */
+export const DROP_WAITING = "Préparation pour l'écran…";
+export const DROP_NOT_SENT =
+  "Ce fichier n'a pas pu être préparé pour vos écrans. Ouvrez la médiathèque pour réessayer l'envoi.";
+export const DROP_TIMEOUT =
+  "La préparation prend plus de temps que prévu. Le fichier est dans votre médiathèque : ajoutez-le depuis la liste à droite quand il sera prêt.";

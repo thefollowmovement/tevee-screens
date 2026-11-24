@@ -16,6 +16,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { AccessDeniedError, getDataAccess, MEDIA_BEING_DELETED, NotFoundError, ValidationError } from "@/server/auth";
 import { getCurrentSession, isSameSpace, OTHER_TAB_ERROR } from "@/server/auth/next";
+import { listLibrary } from "@/server/media/library";
 import {
   addScreenItem,
   discardScreenChanges,
@@ -30,6 +31,8 @@ import {
   ADDED,
   DISCARDED,
   DISCARDED_NEVER_PUBLISHED,
+  DROP_NOT_SENT,
+  DROP_WAITING,
   DURATION_INVALID,
   MEDIA_NOT_READY,
   NOT_FOUND_MESSAGE,
@@ -38,6 +41,7 @@ import {
   REMOVED,
   SAVED,
   unavailableNote,
+  type DropState,
   type EditorActionState,
 } from "./editor-state";
 
@@ -84,6 +88,46 @@ export async function ajouterMedia(_prev: EditorActionState, formData: FormData)
     await addScreenItem(session.ctx, screenId, { mediaId: item.id });
     revalidateScreen(screenId);
     return ok(ADDED(item.name));
+  } catch (cause) {
+    return failure(cause);
+  }
+}
+
+/**
+ * Dépôt d'un fichier sur la page (T08d) : le fichier est d'abord importé dans
+ * la médiathèque par la même route que la médiathèque (`POST /api/medias`,
+ * mêmes contrôles, même tâche d'envoi). La page appelle ensuite cette action
+ * à intervalles réguliers : tant que le média part vers les écrans, elle
+ * répond « en attente » ; dès qu'il est prêt, elle l'ajoute à la fin de la
+ * liste de l'écran (même règle que « Ajouter » depuis la mini médiathèque).
+ * Écran ou média d'un autre client : « introuvable » (garde), rien n'est ajouté.
+ */
+export async function ajouterMediaDepose(_prev: DropState, formData: FormData): Promise<DropState> {
+  const { session, sameSpace } = await spaceSession(formData);
+  if (!sameSpace) return error(OTHER_TAB_ERROR);
+  const screenId = text(formData, "screenId");
+  const mediaId = text(formData, "mediaId");
+  try {
+    // L'écran doit être dans le périmètre du client, même pendant l'attente.
+    await getDataAccess().screenItems.list(session.ctx, screenId);
+    const media = (await listLibrary(session.ctx)).find((m) => m.id === mediaId);
+    if (!media) return error(NOT_FOUND_MESSAGE);
+    switch (media.state.kind) {
+      case "uploading":
+        return { status: "idle", message: DROP_WAITING, waiting: true };
+      case "ready":
+        break;
+      case "upload_failed":
+        return error(media.state.message);
+      case "deleting":
+      case "delete_failed":
+        return error(MEDIA_BEING_DELETED);
+      default:
+        return error(DROP_NOT_SENT);
+    }
+    await addScreenItem(session.ctx, screenId, { mediaId: media.id });
+    revalidateScreen(screenId);
+    return ok(ADDED(media.name));
   } catch (cause) {
     return failure(cause);
   }

@@ -12,6 +12,7 @@ import { loadScreenCard, type ScreenCard } from "@/server/screens/overview";
 import { stateLabel } from "../../mediatheque/format";
 import { AutoRefresh } from "../auto-refresh";
 import { CaptureButton } from "../capture-button";
+import { DepotFichier } from "./depot-fichier";
 import { ItemsList, MiniLibrary, PublishBar, type EditorItem, type MiniMedia } from "./editor";
 import { AUTO_IMAGE_SECONDS } from "./editor-state";
 
@@ -119,6 +120,7 @@ export default async function EcranPage(props: PageProps<"/ecrans/[id]">) {
         <div className="flex flex-col gap-6">
           <ScreenNow card={card} espaceClientId={espaceClientId} />
           <PublicationSteps publication={publication} />
+          <DepotFichier screenId={content.screen.id} espaceClientId={espaceClientId} />
           <MiniLibrary screenId={content.screen.id} espaceClientId={espaceClientId} media={toMiniMedia(library)} />
         </div>
       </div>
