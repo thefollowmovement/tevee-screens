@@ -66,8 +66,10 @@ export function AssignForm({
   return (
     <form action={action} className="flex flex-col gap-3" aria-label={`${submitLabel} : ${screenName}`}>
       <Hidden expected={expected} />
-      <label htmlFor={`${id}-client`} className="flex flex-col gap-1.5 text-sm font-semibold text-prune-noir">
-        Client
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-client`} className="text-sm font-semibold text-prune-noir">
+          Client
+        </label>
         <select id={`${id}-client`} name="clientId" required defaultValue="" className={field}>
           <option value="" disabled>
             Choisir un client…
@@ -78,7 +80,7 @@ export function AssignForm({
             </option>
           ))}
         </select>
-      </label>
+      </div>
       <label htmlFor={`${id}-nom`} className="flex flex-col gap-1.5 text-sm font-semibold text-prune-noir">
         Nom affiché au client
         <input

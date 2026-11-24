@@ -3,6 +3,9 @@
 // better-auth → base PGlite, puis worker (tâche « prepare_screen ») contre le
 // Xibo simulé. Seuls `next/headers`, `next/navigation` et `next/cache` sont
 // simulés. (Fichier rangé hors de src/app : il importe le Xibo simulé.)
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { count, eq, sql } from "drizzle-orm";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -65,6 +68,7 @@ vi.mock("@/server/db/unsafe-system", async (importOriginal) => ({
 let f: AuthFixture;
 let mock: MockXibo;
 let deps: WorkerDeps;
+let storageDir: string;
 /** Écrans créés par la synchro (non attribués), par numéro d'écran Xibo. */
 const screenOf: Record<number, string> = {};
 
@@ -72,11 +76,12 @@ beforeAll(async () => {
   f = await createAuthFixture();
   state.handle = f.handle;
   mock = await startMockXibo({ port: 0, collectDelayMs: 10 });
+  storageDir = await mkdtemp(path.join(tmpdir(), "tevee-t06b-"));
   const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
   deps = {
     db: f.handle.db,
     xibo: createXiboClient({ url: mock.url, clientId: "exemple", clientSecret: "exemple", retries: 0, retryBaseDelayMs: 0, timeoutMs: 2000 }),
-    config: { ...DEFAULT_WORKER_CONFIG, jobRetryBaseMs: 0 },
+    config: { ...DEFAULT_WORKER_CONFIG, storageDir, jobRetryBaseMs: 0 },
     logger: silent,
     now: () => new Date(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -86,6 +91,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await mock?.stop();
   await f?.close();
+  if (storageDir) await rm(storageDir, { recursive: true, force: true });
 });
 
 beforeEach(async () => {
@@ -264,7 +270,7 @@ describe("accès : pages et actions admin réservées à l'équipe Tevee hors es
     await db().delete(auditLog);
     const before = await snapshot();
     for (const [name, run] of Object.entries(await everyAction())) {
-      expect(await attempt(run), name).toBe(expected);
+      expect(await attempt(run as () => Promise<unknown>), name).toBe(expected);
     }
     expect(await snapshot()).toBe(before);
     expect(await db().select().from(auditLog)).toEqual([]);
