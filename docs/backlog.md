@@ -21,8 +21,8 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T07b | Médiathèque : interface | T07a, T04 | Fait (2026-11-20, 1 tour) |
 | T08a | Publier : tâche de synchronisation de la playlist + suivi en 3 étapes (moteur) | T06b, T07b | Fait (2026-11-24, 3 tours) |
 | T08b | Modifier un écran : interface (liste réordonnable, durées, périodes, ajout depuis la médiathèque, Annuler/Publier, suivi en 3 étapes, capture) | T08a | Fait (2026-11-24, 3 tours) |
-| Fait (2026-11-24, 1 tour) |
-| T08d | Dépôt d'un fichier depuis l'ordinateur/téléphone directement sur la page « Modifier un écran » + reprises restantes (équité de la file, glisser au doigt, e2e « refus puis Annuler ») | T08c | En cours (tour 1 : développement) |
+| T08c | Reprises T08a/T08b (test fragile, saisie refusée conservée, messages, dates, étapes remises à zéro, raison d'un refus) + colonne admin « Dernière publication » | T08b | Fait (2026-11-24, 1 tour) |
+| T08d | Dépôt d'un fichier depuis l'ordinateur/téléphone directement sur la page « Modifier un écran » + reprises restantes (équité de la file, glisser au doigt, e2e « refus puis Annuler ») | T08c | En cours (tour 2 : développement) |
 | T09 | Campagnes (création, liste, pause, duplication) | T08 | À faire |
 | T10 | Diffusion express | T09 | À faire |
 | T11 | Planning semaine | T09 | À faire |
