@@ -20,7 +20,8 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T07a | Médiathèque : envoi, contrôles, job d'envoi vers Xibo (moteur) | T05a | Fait (2026-11-20, 3 tours) |
 | T07b | Médiathèque : interface | T07a, T04 | Fait (2026-11-20, 1 tour) |
 | T08a | Publier : tâche de synchronisation de la playlist + suivi en 3 étapes (moteur) | T06b, T07b | Fait (2026-11-24, 3 tours) |
-| T08b | Modifier un écran : interface (liste réordonnable, brouillon, bouton Publier, suivi) | T08a | À faire |
+| T08b | Modifier un écran : interface (liste réordonnable, durées, périodes, ajout depuis la médiathèque, Annuler/Publier, suivi en 3 étapes, capture) | T08a | En cours (tour 1) |
+| T08c | Reprises T08a + dépôt d'un fichier depuis l'ordinateur sur la page « Modifier un écran » + colonne admin « Dernière publication » | T08b | À faire |
 | T09 | Campagnes (création, liste, pause, duplication) | T08 | À faire |
 | T10 | Diffusion express | T09 | À faire |
 | T11 | Planning semaine | T09 | À faire |
@@ -85,6 +86,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 
 ## T08 — Modifier un écran + Publier avec suivi (découpé en T08a moteur / T08b interface)
 - Découpage (2026-11-24) : **T08a** = modèle « contenu demandé » d'un écran en base (éléments, ordre, durées, périodes) écrit par la garde, tâche `publish` (diff minimal vers la playlist Xibo → collectNow → attente `mediaInventoryStatus=1` avec délai → capture), écran hors ligne → « en attente » ; **T08b** = page « Modifier un écran » de la maquette (glisser-déposer accessible au clavier, ajout depuis la médiathèque, brouillon, barre « N modifications pas encore publiées », suivi en 3 étapes).
+- Découpage (2026-11-24, session du soir) : **T08b** = la page elle-même (liste, ordre au clavier et à la souris, durées, périodes, retrait, ajout depuis la mini médiathèque, barre « N modifications » avec Annuler et Publier, suivi en 3 étapes, capture « À l'écran en ce moment ») ; **T08c** = les « Reprises T08a » ci-dessous, l'import d'un fichier depuis l'ordinateur/téléphone directement dans la zone de dépôt, et la colonne admin « Dernière publication ».
 - Page conforme à la maquette : liste réordonnable (glisser-déposer accessible au clavier), durées, périodes, ajout depuis la médiathèque, brouillon local, bouton Publier.
 - Publier = job : synchroniser la playlist Xibo (ajouts, retraits, durées, ordre, expirations) → collectNow → attendre `mediaInventoryStatus=1` (timeout) → demander une capture. Les 3 étapes de suivi affichées.
 - **Critères** : diff minimal envoyé à Xibo ; échec à chaque étape testé ; écran hors ligne → « en attente », pas d'échec.
