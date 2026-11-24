@@ -2,6 +2,26 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-24 15:45 — Session automatique
+- Tickets fusionnés : T06b — l'espace admin (commit de fusion a6473e8, 2 tours). L'équipe Tevee a maintenant :
+  - une **vue d'ensemble** (`/admin`) : chiffres clés, tableau des clients, « Nouveaux écrans détectés » avec le formulaire d'attribution, préparations en cours ou en échec, alertes ;
+  - une page **Clients** : créer un client, le désactiver ou le réactiver, créer ses utilisateurs (un mot de passe initial est affiché une seule fois à l'admin, jamais enregistré en clair) ;
+  - une page par **écran** : suivi de la préparation dans Xibo étape par étape, bouton « Réessayer » en cas d'échec, « Changer de client », « Retirer du client » (avec confirmation).
+  3 038 tests verts, parcours testés dans un vrai navigateur sur ordinateur et téléphone.
+- Ce que les contrôles ont attrapé avant la fusion : un caractère invisible spécial (caractère « nul ») collé dans un nom d'écran, d'utilisateur ou dans une adresse e-mail faisait planter la page au lieu d'afficher « caractères invalides » ; deux liens trop petits pour un doigt sur téléphone ; le message « Préparation lancée » pouvait rester affiché à côté de « Écran prêt ».
+- Vérifié par les tests : deux admins qui attribuent le même écran en même temps → un seul gagne, l'autre est prévenu ; double clic → une seule tâche ; un commerçant ou un admin « dans l'espace d'un client » ne peut ni voir ni utiliser ces pages ; un utilisateur désactivé est déconnecté sur tous ses appareils.
+- Tickets bloqués : aucun.
+- Décisions prises : T08 découpé en deux (T08a : la publication côté serveur ; T08b : la page « Modifier un écran »). Le mot de passe initial reste affiché à l'admin en attendant l'invitation par e-mail (au backlog, avec un bouton « Nouveau mot de passe initial »).
+- Note technique : sur la machine de cette session, 7 tests de vidéos échouaient à cause d'un second programme ffmpeg installé par la machine (pas du code) ; ils passent avec le ffmpeg normal. Noté au backlog T14.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Appliquer les migrations puis se connecter en admin : la vue d'ensemble doit lister les écrans autorisés dans Xibo qui ne sont attribués à personne.
+  2. Créer un client de test, puis lui attribuer un écran (choisir un nom). La page de l'écran doit passer « Préparation en cours » → étapes cochées → « Écran prêt ». Dans Xibo doivent apparaître : un dossier `tevee-client-…`, un groupe d'écrans et une playlist `tevee-ecran-…`, une mise en page plein écran publiée et une programmation « toujours ».
+  3. Couper l'accès du serveur à Xibo pendant une préparation : la page doit afficher « nouvel essai prévu » ; après rétablissement, vérifier dans Xibo qu'il n'y a ni groupe, ni playlist, ni mise en page en double.
+  4. « Changer de client » puis « Retirer du client » : vérifier dans Xibo que la playlist est vidée et que les programmations de l'ancien client ont disparu.
+  5. Créer un utilisateur pour le client de test, noter le mot de passe affiché, se connecter avec dans une fenêtre privée : il ne doit voir que son écran. Le désactiver : il doit être déconnecté à la page suivante.
+  6. Regarder le nom que Xibo donne à la mise en page créée depuis la playlist (le Xibo simulé suppose le même nom que la playlist).
+- Prochain ticket : T08a (publication : envoyer à l'écran ce que le commerçant a choisi, avec suivi en 3 étapes).
+
 ## 2026-11-23 — Session reprise à la main
 - Tickets fusionnés : T06a → T06f — attribution d'un écran à un client (préparation dans Xibo : groupe d'écrans, playlist, mise en page plein écran, programmation « toujours ») et protection contre une attribution sans passer par Xibo (commit de fusion sur develop). 2 963 tests verts.
 - Décisions prises : la fonction qui attribue un écran sans passer par Xibo n'existe plus que dans les tests (protection principale). Le verrou automatique sur les imports reste une sécurité en plus. Après 4 tickets de durcissement (T06c à T06f) où les testeurs trouvaient à chaque tour une astuce plus pointue, Mehdi a décidé le 2026-11-23 de fusionner par exception : deux astuces volontaires connues restent ouvertes, notées en tête du backlog T14 et suivies par des tests « défaut connu ».
