@@ -447,7 +447,7 @@ describe("QA tour 2 : collectNow en échec puis réussite, compteur de modificat
 
 // ---------------------------------------------------------------------------
 describe("QA tour 2 : bornes des dates (fin 2037, heure de Paris)", () => {
-  it("31/12/2037 23:59 accepté (début et fin), publié une fois sans renvoi ; 01/01/2038 00:00:01 refusé", async () => {
+  it("31/12/2037 23:59 accepté (début et fin), publié une fois sans renvoi ; 01/01/2038 00:00 refusé", async () => {
     const s1 = await prepareScreen1();
     const img = await makeMedia(b.ids.A, "a.png");
     const img2 = await makeMedia(b.ids.A, "b.png");
@@ -455,10 +455,11 @@ describe("QA tour 2 : bornes des dates (fin 2037, heure de Paris)", () => {
     await addScreenItem(
       b.ctx.a,
       s1.id,
-      { mediaId: img2.id, fromAt: new Date("2037-12-31T23:59:00+01:00"), toAt: new Date("2038-01-01T00:00:00+01:00") },
+      { mediaId: img2.id, fromAt: new Date("2037-12-31T23:00:00+01:00"), toAt: new Date("2037-12-31T23:59:00+01:00") },
       data,
     );
-    for (const bad of [new Date("2038-01-01T00:00:01+01:00"), new Date("2038-01-19T03:14:08Z"), new Date("2100-01-01T00:00:00Z")]) {
+    // T08c : le 01/01/2038 00:00 (heure de Paris) est refusé, comme le dit le message.
+    for (const bad of [new Date("2038-01-01T00:00:00+01:00"), new Date("2038-01-01T00:00:01+01:00"), new Date("2038-01-19T03:14:08Z"), new Date("2100-01-01T00:00:00Z")]) {
       await expect(addScreenItem(b.ctx.a, s1.id, { mediaId: img.id, toAt: bad }, data)).rejects.toThrow(ValidationError);
       await expect(addScreenItem(b.ctx.a, s1.id, { mediaId: img.id, fromAt: bad }, data)).rejects.toThrow(
         /31 décembre 2037/,
@@ -469,7 +470,7 @@ describe("QA tour 2 : bornes des dates (fin 2037, heure de Paris)", () => {
     const w = widgetsOf(s1.xiboPlaylistId!);
     expect(w.map((x) => [x.fromDt, x.toDt])).toEqual([
       [null, "2037-12-31 23:59:00"],
-      ["2037-12-31 23:59:00", "2038-01-01 00:00:00"],
+      ["2037-12-31 23:00:00", "2037-12-31 23:59:00"],
     ]);
     const since = b.mock.requests().length;
     const { job: j2 } = await requestPublish(b.ctx.a, s1.id, data);

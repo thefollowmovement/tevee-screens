@@ -23,7 +23,14 @@ import { isDeepStrictEqual } from "node:util";
 import { and, eq } from "drizzle-orm";
 import { PUBLISH_REQUESTS_KEY, type Media, type Screen, type ScreenItem } from "@/server/auth";
 import { jobs, screenItems, screens, type JobStep } from "@/server/db/schema";
-import { PUBLISH_STEPS, toPublishedItem, type PublishStepKey } from "@/server/publish/state";
+import {
+  PUBLISH_MEDIA_DELETING,
+  PUBLISH_MEDIA_NOT_READY,
+  PUBLISH_STEPS,
+  SCREEN_NOT_READY,
+  toPublishedItem,
+  type PublishStepKey,
+} from "@/server/publish/state";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import { formatXiboDate, XiboNotFoundError, type XiboClient, type XiboDisplay, type XiboPlaylist, type XiboWidget } from "@/server/xibo";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
@@ -33,7 +40,8 @@ import { captureAndStore } from "./screenshot";
 /** Durée d'affichage d'une image sans durée choisie (secondes). */
 export const DEFAULT_IMAGE_DURATION_SECONDS = 10;
 
-export const PUBLISH_SCREEN_NOT_READY = "Cet écran n'est pas encore prêt : l'équipe Tevee doit terminer sa mise en service.";
+/** Même message que le refus de « Publier » côté dépôt (constante partagée). */
+export const PUBLISH_SCREEN_NOT_READY = SCREEN_NOT_READY;
 export const PUBLISH_OFFLINE =
   "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.";
 export const PUBLISH_DOWNLOAD_TIMEOUT = "L'écran n'a pas fini de télécharger le contenu dans le délai prévu.";
@@ -150,12 +158,9 @@ async function readEntries(c: Ctx): Promise<Entry[]> {
   for (const item of items) {
     const media = await run.data.media.get(run.access, item.mediaId);
     if (media.clientId !== screen.clientId) throw new JobRefusedError("Un média de cet écran appartient à un autre client.");
-    if (media.deletingAt !== null) {
-      throw new JobRefusedError(`« ${media.name} » est en cours de suppression : retirez-le de l'écran puis republiez.`);
-    }
-    if (media.xiboMediaId === null) {
-      throw new JobRefusedError(`« ${media.name} » n'est pas encore prêt : attendez la fin de son envoi puis republiez.`);
-    }
+    // Refus métier montrés tels quels au commerçant (voir readableRefusal).
+    if (media.deletingAt !== null) throw new JobRefusedError(PUBLISH_MEDIA_DELETING(media.name));
+    if (media.xiboMediaId === null) throw new JobRefusedError(PUBLISH_MEDIA_NOT_READY(media.name));
     entries.push({ item, media });
   }
   return entries;

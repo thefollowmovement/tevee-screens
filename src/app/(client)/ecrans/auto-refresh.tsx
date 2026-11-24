@@ -19,19 +19,29 @@ export function AutoRefresh({
   active,
   everyMs = AUTO_REFRESH_EVERY_MS,
   maxMs = AUTO_REFRESH_MAX_MS,
+  thenEveryMs,
 }: {
   active: boolean;
   /** Intervalle (par défaut 12 s). */
   everyMs?: number;
   /** Plafond (par défaut 3 min). */
   maxMs?: number;
+  /**
+   * Passé le plafond : continuer à cet intervalle (plus lent) au lieu de
+   * s'arrêter (ex. publication qui attend un écran hors ligne).
+   */
+  thenEveryMs?: number;
 }) {
   useEffect(() => {
     if (!active) return;
     const startedAt = Date.now();
-    const timer = window.setInterval(() => {
-      if (Date.now() - startedAt > maxMs) {
+    let slowed = false;
+    const tick = () => {
+      if (!slowed && Date.now() - startedAt > maxMs) {
         window.clearInterval(timer);
+        if (thenEveryMs === undefined) return;
+        slowed = true;
+        timer = window.setInterval(tick, thenEveryMs);
         return;
       }
       if (document.visibilityState === "hidden") return;
@@ -42,8 +52,9 @@ export function AutoRefresh({
           // Réseau coupé : on réessaiera au prochain tour.
         }
       });
-    }, everyMs);
+    };
+    let timer = window.setInterval(tick, everyMs);
     return () => window.clearInterval(timer);
-  }, [active, everyMs, maxMs]);
+  }, [active, everyMs, maxMs, thenEveryMs]);
   return null;
 }

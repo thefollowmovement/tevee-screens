@@ -595,3 +595,16 @@ describe("T08c : la version des réglages d'un élément ne change qu'avec ses r
     expect(versionOf(html, ids.item1)).not.toBe(v1b);
   });
 });
+
+describe("T08c : période terminée signalée sur la page", () => {
+  it("fin de période passée : avertissement sur cet élément seulement ; fin à venir : rien", async () => {
+    await f.handle.db.update(screenItems).set({ toAt: new Date("2026-01-01T00:00:00+01:00") }).where(eq(screenItems.id, ids.item1));
+    await f.handle.db.update(screenItems).set({ fromAt: null, toAt: new Date("2037-12-31T23:59:00+01:00") }).where(eq(screenItems.id, ids.item2));
+    await as("a");
+    const html = await page(ids.vitrine);
+    expect(html.match(/Cette période est terminée : ce média ne passera plus\./g)).toHaveLength(1);
+    const ended = html.indexOf("Cette période est terminée");
+    expect(ended).toBeGreaterThan(html.indexOf("Menu du midi</h3>"));
+    expect(ended).toBeLessThan(html.indexOf("Happy hour</h3>"));
+  });
+});

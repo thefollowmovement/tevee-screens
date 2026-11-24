@@ -14,6 +14,7 @@ import {
   type Executor,
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
+import { periodDateRefusal } from "../period-limits";
 import { findMediaForUse } from "./media";
 import { findVisibleScreen, lockVisibleScreen, type Screen } from "./screens";
 
@@ -21,7 +22,7 @@ export type ScreenItem = typeof screenItems.$inferSelect;
 type ScreenItemInsert = typeof screenItems.$inferInsert;
 export type ScreenItemCreate = Omit<
   ScreenItemInsert,
-  "id" | "screenId" | "createdAt" | "updatedAt"
+  "id" | "screenId" | "createdAt" | "updatedAt" | "settingsUpdatedAt"
 >;
 export type ScreenItemUpdate = Partial<Omit<ScreenItemCreate, "mediaId">>;
 
@@ -29,14 +30,6 @@ const ITEM_FIELDS = ["position", "durationSeconds", "fromAt", "toAt"] as const;
 
 /** Durée d'affichage maximale d'un élément (24 h). */
 export const MAX_ITEM_DURATION_SECONDS = 86_400;
-
-/**
- * Dernier instant accepté pour une période : 1er janvier 2038 à minuit, heure
- * de Paris (= fin du 31 décembre 2037). Xibo stocke les dates des éléments en
- * secondes Unix sur 32 bits (limite 2147483647, 19 janvier 2038) : au-delà,
- * la date ne serait pas enregistrée telle quelle.
- */
-export const MAX_ITEM_DATE = new Date("2038-01-01T00:00:00+01:00");
 
 /** Résultat de « Annuler les modifications » (`restorePublished`). */
 export interface RestoreResult {
@@ -65,10 +58,10 @@ function assertItemValues(values: { durationSeconds?: number | null; fromAt?: Da
       throw new ValidationError("Date de la période d'affichage invalide.");
     }
   }
+  // Entre le 01/01/2000 00:00 et le 31/12/2037 23:59 (heure de Paris), voir period-limits.ts.
   for (const date of [fromAt, toAt]) {
-    if (date && date.getTime() > MAX_ITEM_DATE.getTime()) {
-      throw new ValidationError("Les dates de la période d'affichage doivent être au plus tard le 31 décembre 2037.");
-    }
+    const refusal = date ? periodDateRefusal(date) : null;
+    if (refusal) throw new ValidationError(refusal);
   }
   if (fromAt && toAt && toAt.getTime() <= fromAt.getTime()) {
     throw new ValidationError("La fin de la période d'affichage doit être après son début.");

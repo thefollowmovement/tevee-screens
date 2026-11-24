@@ -20,6 +20,7 @@ export const MEDIA_NOT_READY = (name: string) =>
   `« ${name} » n'est pas encore prêt : attendez la fin de son envoi dans la médiathèque.`;
 export const DURATION_INVALID =
   "La durée doit être un nombre entier de secondes (ou laissez vide pour une durée automatique).";
+export const PERIOD_ENDED = "Cette période est terminée : ce média ne passera plus.";
 export const PUBLISH_REQUESTED = "Publication demandée : suivez les étapes ci-dessous.";
 export const PUBLISH_ALREADY =
   "Une publication est déjà en cours : vos dernières modifications y seront ajoutées.";

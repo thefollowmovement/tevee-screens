@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { countPendingChanges, publicationState, toPublishedItem } from "./state";
+import {
+  countPendingChanges,
+  PUBLISH_MEDIA_DELETING,
+  PUBLISH_MEDIA_NOT_READY,
+  publicationState,
+  readableRefusal,
+  SCREEN_NOT_READY,
+  toPublishedItem,
+} from "./state";
 
 const item = (id: string, extra: Partial<{ durationSeconds: number | null; fromAt: Date | null; toAt: Date | null }> = {}) => ({
   id,
@@ -74,5 +82,43 @@ describe("publicationState", () => {
       ],
     });
     expect(offline.message).toMatch(/hors ligne/);
+  });
+});
+
+describe("T08c : étapes et raison d'un refus", () => {
+  const base = { id: "j", createdAt: new Date(), finishedAt: null };
+  const steps = (a: "succeeded" | "failed" | "pending", b2: "succeeded" | "failed" | "pending", c: "succeeded" | "failed" | "pending") => [
+    { key: "sent", label: "Envoyée au serveur", status: a },
+    { key: "downloaded", label: "Téléchargée par l'écran", status: b2 },
+    { key: "confirmed", label: "Affichage confirmé par capture", status: c },
+  ];
+
+  it("tâche « à faire » : aucune étape cochée ni en échec, même si l'essai précédent en avait", () => {
+    for (const previous of [steps("succeeded", "succeeded", "succeeded"), steps("succeeded", "failed", "pending")]) {
+      const state = publicationState({ ...base, status: "pending", steps: previous });
+      expect(state.steps.map((s) => s.state)).toEqual(["todo", "todo", "todo"]);
+      expect(state.status).toBe("in_progress");
+    }
+  });
+
+  it("« démarrée » seulement si le worker l'a déjà prise (critère du texte d'« Annuler »)", () => {
+    expect(publicationState({ ...base, status: "pending", steps: [], startedAt: null }).started).toBe(false);
+    expect(publicationState({ ...base, status: "pending", steps: [] }).started).toBe(false);
+    expect(publicationState({ ...base, status: "pending", steps: [], startedAt: new Date() }).started).toBe(true);
+    expect(publicationState({ ...base, status: "running", steps: [], startedAt: new Date() }).started).toBe(true);
+    expect(publicationState(null).started).toBe(false);
+  });
+
+  it("refus métier connu du worker : affiché tel quel ; toute autre erreur : message générique", () => {
+    const failed = (error: string | null) => publicationState({ ...base, status: "failed", steps: steps("failed", "pending", "pending"), error });
+    expect(failed(PUBLISH_MEDIA_DELETING("Menu")).message).toBe(
+      "Le média « Menu » est en cours de suppression : retirez-le de la liste puis publiez à nouveau.",
+    );
+    expect(failed(PUBLISH_MEDIA_NOT_READY("Menu")).message).toBe(PUBLISH_MEDIA_NOT_READY("Menu"));
+    expect(failed(SCREEN_NOT_READY).message).toBe(SCREEN_NOT_READY);
+    for (const technical of [null, "Xibo a répondu 500", "Erreur interne ; nouvel essai prévu.", "Le média «  » est en cours"]) {
+      expect(failed(technical).message).toContain("n'a pas pu être envoyé");
+    }
+    expect(readableRefusal(PUBLISH_MEDIA_DELETING(""))).toBeNull();
   });
 });

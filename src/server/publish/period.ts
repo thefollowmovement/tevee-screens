@@ -10,16 +10,18 @@
 //   l'heure existe deux fois → on retient la première (heure d'été) ; à
 //   l'affichage, ces heures-là sont suivies de « (heure d'été) » ou
 //   « (heure d'hiver) ».
+import { MAX_ITEM_YEAR, MIN_ITEM_YEAR, PERIOD_TOO_LATE } from "@/server/auth/period-limits";
 import { formatParisDateTime } from "@/server/screens/format";
 
 const TIME_ZONE = "Europe/Paris";
 // Secondes « :00 » facultatives (certains navigateurs les envoient).
 const INPUT_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::00)?$/;
 /**
- * Années acceptées à la saisie. Avant 2000 : faute de frappe (« 0026 »…) ;
- * après 2037, la garde refuse avec son propre message (limite 32 bits).
+ * Années acceptées à la saisie (src/server/auth/period-limits.ts) : avant
+ * 2000, faute de frappe (« 0026 », 1970…) ; après 2037, limite des dates de
+ * Xibo (32 bits). La garde applique les mêmes bornes.
  */
-const MIN_YEAR = 2000;
+const MIN_YEAR = MIN_ITEM_YEAR;
 const DAY_MS = 86_400_000;
 
 const wallFormat = new Intl.DateTimeFormat("en-GB", {
@@ -78,17 +80,28 @@ export type ParsedPeriodDate = { ok: true; date: Date | null } | { ok: false; me
 export function parseParisInput(raw: string, label: "début" | "fin"): ParsedPeriodDate {
   const value = raw.trim();
   if (value === "") return { ok: true, date: null };
+  const m = INPUT_PATTERN.exec(value);
+  if (!m) {
+    return { ok: false, message: `La date de ${label} de la période n'est pas valide : choisissez une date et une heure.` };
+  }
+  const [y, mo, d] = [m[1]!, m[2]!, m[3]!];
+  const time = `${m[4]}:${m[5]}`;
+  // L'an 2000 ou 2037 n'est cité que si c'est la vraie raison du refus.
+  if (Number(y) < MIN_YEAR) {
+    return {
+      ok: false,
+      message: `La date de ${label} de la période n'est pas valide : choisissez une date à partir du 1er janvier ${MIN_YEAR}.`,
+    };
+  }
+  if (Number(y) > MAX_ITEM_YEAR) return { ok: false, message: PERIOD_TOO_LATE };
   const candidates = parisWallCandidates(value);
   if (!candidates) {
     return {
       ok: false,
-      message: `La date de ${label} de la période n'est pas valide : choisissez une date (à partir de l'an ${MIN_YEAR}) et une heure.`,
+      message: `La date de ${label} de la période n'est pas valide : le ${d}/${mo}/${y} à ${time} n'existe pas.`,
     };
   }
   if (candidates.length === 0) {
-    const [day, rest] = value.split("T") as [string, string];
-    const time = rest.slice(0, 5);
-    const [y, mo, d] = day.split("-");
     return {
       ok: false,
       message: `Le ${d}/${mo}/${y} à ${time} n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour ${label === "début" ? "le début" : "la fin"} de la période.`,

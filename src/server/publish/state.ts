@@ -3,6 +3,43 @@
 // de jargon Xibo ni de code HTTP : le message de la tâche n'est pas montré).
 import type { JobStep, PublishedItem } from "@/server/db/schema";
 
+/**
+ * Message (commerçant) : l'écran n'est pas encore préparé dans Xibo par
+ * l'équipe Tevee. Partagé par le dépôt (refus de « Publier ») et le worker
+ * (refus d'une publication déjà demandée).
+ */
+export const SCREEN_NOT_READY =
+  "Cet écran n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.";
+
+/** Refus du worker : un média de la liste est passé « en cours de suppression » après la demande. */
+export const PUBLISH_MEDIA_DELETING = (name: string) =>
+  `Le média « ${name} » est en cours de suppression : retirez-le de la liste puis publiez à nouveau.`;
+
+/** Refus du worker : un média de la liste n'est pas (ou plus) envoyé au serveur des écrans. */
+export const PUBLISH_MEDIA_NOT_READY = (name: string) =>
+  `Le média « ${name} » n'est pas encore prêt : attendez la fin de son envoi dans la médiathèque, puis publiez à nouveau.`;
+
+/** Gabarits des refus métier du worker, montrés tels quels au commerçant (le reste ne l'est jamais). */
+const NAMED_REFUSALS = [PUBLISH_MEDIA_DELETING, PUBLISH_MEDIA_NOT_READY].map((build) => {
+  const [before, after] = build("\u0000").split("\u0000") as [string, string];
+  return { before, after };
+});
+
+/**
+ * Raison lisible d'une publication refusée par le worker (média en cours de
+ * suppression, pas prêt, écran pas prêt), ou null si l'erreur de la tâche
+ * n'est pas l'un de ces refus connus (elle peut alors contenir du jargon
+ * technique et n'est jamais montrée).
+ */
+export function readableRefusal(error: string | null | undefined): string | null {
+  if (!error) return null;
+  if (error === SCREEN_NOT_READY) return error;
+  for (const { before, after } of NAMED_REFUSALS) {
+    if (error.length > before.length + after.length && error.startsWith(before) && error.endsWith(after)) return error;
+  }
+  return null;
+}
+
 /** Clés et libellés des 3 étapes, partagés avec le worker. */
 export const PUBLISH_STEPS = [
   { key: "sent", label: "Envoyée au serveur" },
@@ -77,6 +114,12 @@ export interface PublicationState {
   jobId: string | null;
   requestedAt: Date | null;
   finishedAt: Date | null;
+  /**
+   * Le worker a déjà pris cette publication au moins une fois (une partie du
+   * contenu a pu partir vers l'écran). Faux pour une publication seulement
+   * « à faire », jamais essayée : elle lira la liste au moment de partir.
+   */
+  started: boolean;
 }
 
 interface JobLike {
@@ -85,6 +128,10 @@ interface JobLike {
   steps: JobStep[];
   createdAt: Date;
   finishedAt: Date | null;
+  /** Première prise par le worker (null : jamais essayée). */
+  startedAt?: Date | null;
+  /** Dernier message de la tâche (jamais montré tel quel, sauf refus métier connu). */
+  error?: string | null;
 }
 
 const STEP_STATE: Record<JobStep["status"], PublicationStepState> = {
@@ -115,6 +162,7 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
       jobId: null,
       requestedAt: null,
       finishedAt: null,
+      started: false,
     };
   }
   const byKey = new Map(job.steps.map((s) => [s.key, s.status]));
@@ -122,6 +170,10 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
     const raw = byKey.get(s.key);
     let state: PublicationStepState = raw ? STEP_STATE[raw] : "todo";
     if (job.status === "succeeded") state = "done";
+    // Tâche repassée « à faire » (nouvel essai, nouvelle demande pendant
+    // l'envoi…) : les étapes du précédent essai ne valent plus, tout est à
+    // refaire. Le worker les réécrit dès qu'il reprend la tâche.
+    if (job.status === "pending") state = "todo";
     return { key: s.key, label: s.label, state };
   });
   let status: PublicationStatus;
@@ -146,7 +198,7 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
     case "failed": {
       status = "failed";
       const failed = steps.find((s) => s.state === "failed") ?? steps.find((s) => s.state !== "done") ?? steps[0]!;
-      message = FAILED_MESSAGES[failed.key];
+      message = readableRefusal(job.error) ?? FAILED_MESSAGES[failed.key];
       break;
     }
     default:
@@ -161,5 +213,6 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
     jobId: job.id,
     requestedAt: job.createdAt,
     finishedAt: job.finishedAt,
+    started: job.startedAt !== null && job.startedAt !== undefined,
   };
 }
