@@ -51,6 +51,44 @@ describe("période d'affichage en heure de Paris", () => {
     expect(parseParisInput("2000-01-01T00:00", "début")).toEqual({ ok: true, date: new Date("1999-12-31T23:00:00Z") });
   });
 
+  it("T08c : bornes 01/01/2000 00:00 – 31/12/2037 23:59 ; l'an 2000 / 2037 n'est cité que si c'est la vraie raison", () => {
+    expect(parseParisInput("2037-12-31T23:59", "fin")).toEqual({ ok: true, date: new Date("2037-12-31T22:59:00Z") });
+    expect(parseParisInput("2000-01-01T00:00", "début")).toEqual({ ok: true, date: new Date("1999-12-31T23:00:00Z") });
+    for (const late of ["2038-01-01T00:00", "2038-01-01T00:00:00", "2040-06-01T12:00"]) {
+      expect(parseParisInput(late, "fin"), late).toEqual({
+        ok: false,
+        message: "Les dates de la période d'affichage doivent être au plus tard le 31 décembre 2037.",
+      });
+    }
+    for (const early of ["1970-01-01T01:00", "1999-12-31T23:59"]) {
+      const parsed = parseParisInput(early, "début");
+      expect(parsed, early).toEqual({
+        ok: false,
+        message: "La date de début de la période n'est pas valide : choisissez une date à partir du 1er janvier 2000.",
+      });
+    }
+    // 30 février, 13e mois, 24:00 : « n'existe pas », sans parler de l'an 2000 ni de 2037.
+    for (const [value, shown] of [
+      ["2026-02-30T10:00", "30/02/2026 à 10:00"],
+      ["2026-13-01T10:00", "01/13/2026 à 10:00"],
+      ["2026-01-01T24:00", "01/01/2026 à 24:00"],
+    ] as const) {
+      const parsed = parseParisInput(value, "fin");
+      expect(parsed, value).toEqual({ ok: false, message: `La date de fin de la période n'est pas valide : le ${shown} n'existe pas.` });
+    }
+    // Saisie mal formée : message général, sans année.
+    const garbled = parseParisInput("demain", "début");
+    expect(garbled.ok).toBe(false);
+    if (!garbled.ok) expect(garbled.message).not.toMatch(/2000|2037/);
+    // Changement d'heure de mars inchangé : 02:30 n'existe pas, message dédié.
+    const gap = parseParisInput("2027-03-28T02:30", "début");
+    expect(gap.ok).toBe(false);
+    if (!gap.ok) {
+      expect(gap.message).toContain("28/03/2027 à 02:30 n'existe pas à Paris");
+      expect(gap.message).not.toMatch(/2000|2037/);
+    }
+  });
+
   it("retour à l'heure d'hiver (25 octobre 2026) : 02:30 existe deux fois → la première (heure d'été) est retenue", () => {
     expect(parisWallCandidates("2026-10-25T02:30")).toEqual([
       new Date("2026-10-25T00:30:00Z"),

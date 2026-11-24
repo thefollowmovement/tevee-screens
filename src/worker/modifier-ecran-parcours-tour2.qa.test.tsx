@@ -266,7 +266,8 @@ describe("QA T08b tour 2 — parcours contre le Xibo simulé", () => {
   it("publication demandée puis en cours : la barre reçoit `publishing` vrai ; terminée : faux", async () => {
     await act("ajouterMedia", { screenId: ids.vitrine, mediaId: ids.promo });
     expect((await act("publierEcran", { screenId: ids.vitrine })).status).toBe("ok");
-    expect(await publishBarProps(ids.vitrine)).toMatchObject({ publishing: true, pendingChanges: 1 });
+    // T08c : demandée mais pas encore prise par le worker → pas d'avertissement « peut quand même recevoir ».
+    expect(await publishBarProps(ids.vitrine)).toMatchObject({ publishing: false, pendingChanges: 1 });
     // Pendant que le worker lit l'écran (délai simulé).
     mock.control({ type: "http", path: "/api/display", method: "GET", delayMs: 300, times: 1 });
     const before = mock.requests().filter((r) => r.path === "/api/display").length;
@@ -314,13 +315,16 @@ describe("QA T08b tour 2 — parcours contre le Xibo simulé", () => {
     expect((await publishNow(ids.vitrine)).status).toBe("succeeded");
     await act("ajouterMedia", { screenId: ids.vitrine, mediaId: ids.film });
     expect((await act("publierEcran", { screenId: ids.vitrine })).status).toBe("ok");
-    expect(await publishBarProps(ids.vitrine)).toMatchObject({ publishing: true });
+    // T08c : pas encore prise par le worker → texte « exactement » (Annuler serait sans risque).
+    expect(await publishBarProps(ids.vitrine)).toMatchObject({ publishing: false });
     mock.control({ type: "http", path: "/api/display", method: "GET", delayMs: 300, times: 1 });
     const before = mock.requests().filter((r) => r.path === "/api/display").length;
     const running = runUntilDone((await latestPublishJob()).id);
     for (let i = 0; i < 200 && mock.requests().filter((r) => r.path === "/api/display").length === before; i++) {
       await new Promise((r) => setTimeout(r, 10));
     }
+    // Partie : l'avertissement « peut quand même recevoir » s'affiche.
+    expect(await publishBarProps(ids.vitrine)).toMatchObject({ publishing: true });
     expect((await act("annulerModifications", { screenId: ids.vitrine })).status).toBe("ok");
     expect((await running).status).toBe("succeeded");
     // « l'écran peut quand même recevoir vos modifications » : c'est le cas…

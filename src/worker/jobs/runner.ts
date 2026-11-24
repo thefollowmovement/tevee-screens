@@ -39,6 +39,14 @@ export type JobOutcome =
        * écriture que le passage à « réussi », donc atomique). Sinon (une demande
        * a modifié la tâche entre-temps), elle repasse aussitôt « à faire » avec
        * le message `requeueMessage`.
+       *
+       * ATTENTION : `payload[key]` ne doit JAMAIS valoir un JSON `null`. La
+       * comparaison se fait en SQL : `value` nul (ou absent) attend une clé
+       * ABSENTE du payload ; une clé présente valant `null` en JSON n'est pas
+       * « la même chose » pour PostgreSQL, la condition serait toujours fausse
+       * et la tâche reprise sans fin. Utiliser un nombre ou une chaîne (ex. le
+       * compteur `publishRequests`, toujours un nombre). Voir
+       * src/worker/publish.t08c.test.ts.
        */
       onlyIfPayload?: { key: string; value: unknown; requeueMessage: string };
     }

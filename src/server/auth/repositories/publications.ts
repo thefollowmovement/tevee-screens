@@ -5,10 +5,10 @@ import { jobs, media, screenItems, screens } from "@/server/db/schema";
 import { resolveScope, scopeCondition, assertIdentifier, type AccessContext, type Executor } from "../context";
 import { NotFoundError, ValidationError } from "../errors";
 import { insertJob, type Job } from "./jobs";
+import { SCREEN_NOT_READY } from "@/server/publish/state";
 
-/** Message (client) : l'écran n'est pas encore préparé dans Xibo par l'équipe Tevee. */
-export const SCREEN_NOT_READY =
-  "Cet écran n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.";
+/** Message (client) : l'écran n'est pas encore préparé dans Xibo (partagé avec le worker). */
+export { SCREEN_NOT_READY };
 
 const ACTIVE = ["pending", "running", "waiting"] as const;
 

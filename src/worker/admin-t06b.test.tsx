@@ -317,11 +317,35 @@ describe("vue d'ensemble", () => {
     // Nom prérempli avec le nom Xibo ; clients actifs dans la liste.
     expect(html).toContain('value="Écran démo 1 (en ligne)"');
     expect(html).toContain(`<option value="${f.ids.A}">Le Comptoir</option>`);
-    // Dernière publication : « — » tant que T08 n'existe pas.
-    expect(html).toContain("—");
+    // Dernière publication : « Jamais » tant qu'aucun écran du client n'a été publié (T08c).
+    expect(html.match(/data-testid="derniere-publication">Jamais</g)).toHaveLength(2);
     expect(html).toContain("Ouvrir son espace");
     // Aucun role="alert" au chargement.
     expect(html).not.toContain('role="alert"');
+  });
+
+  it("T08c : colonne « Dernière publication » = publication la plus récente des écrans du client (heure de Paris), « Jamais » sinon ; réservée à l'admin", async () => {
+    // Deux écrans de A publiés (le plus récent l'emporte, heure d'été → +2 h), un écran de B jamais publié.
+    await db().update(screens).set({ clientId: f.ids.A, publishedAt: new Date("2026-03-29T00:30:00Z") }).where(eq(screens.id, screenOf[1]!));
+    await db().update(screens).set({ clientId: f.ids.A, publishedAt: new Date("2026-03-29T01:15:00Z") }).where(eq(screens.id, screenOf[2]!));
+    await db().update(screens).set({ clientId: f.ids.B, publishedAt: null }).where(eq(screens.id, screenOf[3]!));
+    await as("admin");
+    const html = await render(async () => (await pages()).overview(noParams as never));
+    const rowOf = (name: string) => html.slice(html.indexOf(name), html.indexOf("</tr>", html.indexOf(name)));
+    // 01:15 UTC le 29 mars 2026 = 03:15 à Paris (passage à l'heure d'été la nuit même).
+    expect(rowOf("Le Comptoir")).toContain(
+      '<span data-testid="derniere-publication"><time dateTime="2026-03-29T01:15:00.000Z">29/03/2026 03:15</time></span>',
+    );
+    expect(rowOf("Boulangerie Martin")).toContain('<span data-testid="derniere-publication">Jamais</span>');
+    // Client (A ou B) et admin dans un espace : pas de vue d'ensemble, ni la page, ni les données.
+    for (const who of ["a", "b"] as const) {
+      await as(who);
+      expect(await render(async () => (await pages()).overview(noParams as never))).toBe("404");
+    }
+    const { loadAdminOverview } = await import("@/server/admin/overview");
+    const clientCtx = { userId: f.ids.userA, role: "client" as const, clientId: f.ids.A };
+    await expect(loadAdminOverview(clientCtx, new Date())).rejects.toThrow();
+    await expect(loadAdminOverview({ ...clientCtx, userId: f.ids.admin, role: "admin", clientId: null, actingAsClientId: f.ids.B }, new Date())).rejects.toThrow();
   });
 
   it("client désactivé : absent du tableau et de la liste d'attribution", async () => {

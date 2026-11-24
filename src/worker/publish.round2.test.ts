@@ -208,7 +208,7 @@ describe("T08a tour 2 : instantané publié et pannes de l'étape 2", () => {
 });
 
 describe("T08a tour 2 : saisie", () => {
-  it("dates après le 31 décembre 2037 refusées (limite des dates Xibo) ; 31/12/2037 accepté", async () => {
+  it("dates après le 31 décembre 2037 23:59 refusées (limite des dates Xibo) ; 31/12/2037 accepté", async () => {
     const s1 = await prepareScreen1();
     const img = await makeMedia(b.ids.A, "a.png");
     await expect(
@@ -220,9 +220,13 @@ describe("T08a tour 2 : saisie", () => {
     const item = await addScreenItem(
       b.ctx.a,
       s1.id,
-      { mediaId: img.id, toAt: new Date("2038-01-01T00:00:00+01:00") },
+      { mediaId: img.id, toAt: new Date("2037-12-31T23:59:00+01:00") },
       data,
     );
+    // T08c : le 01/01/2038 00:00 (heure de Paris) est refusé, comme le dit le message.
+    await expect(
+      addScreenItem(b.ctx.a, s1.id, { mediaId: img.id, toAt: new Date("2038-01-01T00:00:00+01:00") }, data),
+    ).rejects.toThrow(/31 décembre 2037/);
     await expect(updateScreenItem(b.ctx.a, item.id, { toAt: new Date("2039-01-01T00:00:00Z") }, data)).rejects.toThrow(
       ValidationError,
     );

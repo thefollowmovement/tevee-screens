@@ -183,6 +183,11 @@ async function page(id: string): Promise<string> {
   }
 }
 
+/** Texte visible d'un rendu HTML (balises et attributs retirés). */
+function visibleText(html: string): string {
+  return html.replace(/<[^>]*>/g, " ");
+}
+
 type ActionName = "ajouterMedia" | "modifierElement" | "retirerElement" | "reordonnerElements" | "annulerModifications" | "publierEcran";
 
 async function act(name: ActionName, values: Record<string, string | string[]>): Promise<EditorActionState | string> {
@@ -307,8 +312,12 @@ describe("page « Modifier un écran »", () => {
     expect(html).toMatch(/data-etat="failed"[^>]*>[^]*?Téléchargée par l'écran[^]*?Échec/);
     expect(html).toContain("l'écran ne l'a pas téléchargé à temps");
     expect(html).toMatch(/Demandée le <time dateTime="[^"]+">\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}<\/time>/);
-    // Le message technique de la tâche n'est jamais montré.
-    expect(html).not.toMatch(/500|xibo|\/api\//i);
+    // Le message technique de la tâche n'est jamais montré : ni code d'erreur
+    // dans le texte visible (les attributs peuvent contenir « 500 » par hasard :
+    // identifiant tiré au sort, heure en « .500Z »), ni « xibo » ni chemin
+    // d'API nulle part dans le HTML.
+    expect(visibleText(html)).not.toMatch(/\b(?:500|502|503|404)\b|\bHTTP\b/i);
+    expect(html).not.toMatch(/xibo|\/api\//i);
 
     // Dernière publication réussie, instantané = liste actuelle sauf une durée.
     await f.handle.db.delete(jobs).where(eq(jobs.type, "publish"));
@@ -537,5 +546,65 @@ describe("actions de la page « Modifier un écran »", () => {
     for (const [name, values] of all) expect(await act(name, { ...values, espaceClientId: f.ids.A }), name).toBe("→ /admin");
     expect(await itemsOf(ids.vitrine)).toEqual(before);
     expect(await publishJobs()).toHaveLength(0);
+  });
+});
+
+/** Version des réglages d'un élément, telle que la page la donne au formulaire. */
+function versionOf(html: string, itemId: string): string {
+  const m = new RegExp(`name="itemId" value="${itemId}"/>[^]*?name="version" value="([^"]*)"`).exec(html);
+  if (!m) throw new Error(`version introuvable pour ${itemId}`);
+  return m[1]!;
+}
+
+describe("T08c : la version des réglages d'un élément ne change qu'avec ses réglages visibles", () => {
+  it("déplacement et fin de publication : même version (saisie refusée gardée) ; durée modifiée ou « Annuler » : nouvelle version", async () => {
+    await as("a");
+    const v1 = versionOf(await page(ids.vitrine), ids.item1);
+    const v2 = versionOf(await page(ids.vitrine), ids.item2);
+
+    // Déplacement (l'ordre change, pas les réglages).
+    expect(await act("reordonnerElements", { screenId: ids.vitrine, itemIds: [ids.item2, ids.item1], espaceClientId: f.ids.A })).toMatchObject({ status: "ok" });
+    let html = await page(ids.vitrine);
+    expect(html.indexOf("Happy hour</h3>")).toBeLessThan(html.indexOf("Menu du midi</h3>"));
+    expect(versionOf(html, ids.item1)).toBe(v1);
+    expect(versionOf(html, ids.item2)).toBe(v2);
+
+    // Fin d'une publication : le worker enregistre le widget de chaque élément et l'instantané publié.
+    await f.handle.db.update(screenItems).set({ xiboWidgetId: 501 }).where(eq(screenItems.id, ids.item1));
+    await f.handle.db.update(screenItems).set({ xiboWidgetId: 502 }).where(eq(screenItems.id, ids.item2));
+    const items = await itemsOf(ids.vitrine);
+    await f.handle.db
+      .update(screens)
+      .set({ publishedItems: items.map((i) => ({ itemId: i.id, mediaId: i.mediaId, durationSeconds: i.d, fromAt: i.from, toAt: i.to })), publishedAt: new Date() })
+      .where(eq(screens.id, ids.vitrine));
+    await addPublishJob("succeeded", ["succeeded", "succeeded", "succeeded"]);
+    html = await page(ids.vitrine);
+    expect(versionOf(html, ids.item1)).toBe(v1);
+    expect(versionOf(html, ids.item2)).toBe(v2);
+
+    // Réglage réellement modifié : nouvelle version pour CET élément seulement.
+    expect(await act("modifierElement", { itemId: ids.item1, duree: "42", debut: "", fin: "", espaceClientId: f.ids.A })).toMatchObject({ status: "ok" });
+    html = await page(ids.vitrine);
+    const v1b = versionOf(html, ids.item1);
+    expect(v1b).not.toBe(v1);
+    expect(versionOf(html, ids.item2)).toBe(v2);
+
+    // « Annuler » remet les réglages publiés (réécrits) : nouvelle version, la saisie refusée est oubliée.
+    expect(await act("annulerModifications", { screenId: ids.vitrine, espaceClientId: f.ids.A })).toMatchObject({ status: "ok" });
+    html = await page(ids.vitrine);
+    expect(versionOf(html, ids.item1)).not.toBe(v1b);
+  });
+});
+
+describe("T08c : période terminée signalée sur la page", () => {
+  it("fin de période passée : avertissement sur cet élément seulement ; fin à venir : rien", async () => {
+    await f.handle.db.update(screenItems).set({ toAt: new Date("2026-01-01T00:00:00+01:00") }).where(eq(screenItems.id, ids.item1));
+    await f.handle.db.update(screenItems).set({ fromAt: null, toAt: new Date("2037-12-31T23:59:00+01:00") }).where(eq(screenItems.id, ids.item2));
+    await as("a");
+    const html = await page(ids.vitrine);
+    expect(html.match(/Cette période est terminée : ce média ne passera plus\./g)).toHaveLength(1);
+    const ended = html.indexOf("Cette période est terminée");
+    expect(ended).toBeGreaterThan(html.indexOf("Menu du midi</h3>"));
+    expect(ended).toBeLessThan(html.indexOf("Happy hour</h3>"));
   });
 });

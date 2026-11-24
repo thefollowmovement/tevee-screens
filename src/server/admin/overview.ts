@@ -44,6 +44,8 @@ export interface AdminClientRow {
   screenCount: number;
   offlineCount: number;
   missingCount: number;
+  /** Publication la plus récente parmi ses écrans (`screens.published_at`), ou null. */
+  lastPublishedAt: Date | null;
 }
 
 export interface AdminOverview {
@@ -123,6 +125,9 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
 
   const clients = active.map((c): AdminClientRow => {
     const own = managed.filter((v) => v.clientId === c.id);
+    const published = screens
+      .filter((s) => s.clientId === c.id && s.publishedAt !== null)
+      .map((s) => s.publishedAt!.getTime());
     return {
       id: c.id,
       name: c.name,
@@ -131,6 +136,7 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
       screenCount: own.length,
       offlineCount: own.filter((v) => v.state === "offline").length,
       missingCount: own.filter((v) => v.state === "missing").length,
+      lastPublishedAt: published.length > 0 ? new Date(Math.max(...published)) : null,
     };
   });
 

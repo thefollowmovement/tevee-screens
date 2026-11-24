@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, ilike } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import {
   campaignMedia,
@@ -183,9 +183,15 @@ export function mediaRepository(db: Database) {
      * sans tenir compte des majuscules (les caractères spéciaux de LIKE sont
      * pris au pied de la lettre).
      */
-    async list(ctx: AccessContext, options: { search?: string } = {}): Promise<Media[]> {
+    /**
+     * Médias du périmètre. `ids` : seulement ces médias (toujours dans le
+     * périmètre : un identifiant d'un autre client est simplement ignoré).
+     */
+    async list(ctx: AccessContext, options: { search?: string; ids?: readonly string[] } = {}): Promise<Media[]> {
       const scope = resolveScope(ctx);
       const search = cleanSearch(options.search);
+      if (options.ids !== undefined && options.ids.length === 0) return [];
+      for (const id of options.ids ?? []) assertIdentifier(id, "média");
       return db
         .select()
         .from(media)
@@ -193,6 +199,7 @@ export function mediaRepository(db: Database) {
           and(
             scopeCondition(scope, media.clientId),
             search ? ilike(media.name, `%${escapeLike(search)}%`) : undefined,
+            options.ids ? inArray(media.id, [...new Set(options.ids)]) : undefined,
           ),
         )
         .orderBy(desc(media.createdAt), asc(media.id));

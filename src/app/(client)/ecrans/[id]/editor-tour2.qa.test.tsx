@@ -96,12 +96,20 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const REFUSALS: { cas: string; saisie: { duree: string; debut: string; fin: string }; message: string }[] = [
+const REFUSALS: {
+  cas: string;
+  saisie: { duree: string; debut: string; fin: string };
+  message: string;
+  /** T08c : refus fait par le formulaire lui-même, avant tout envoi au serveur. */
+  local?: true;
+}[] = [
   {
-    // « 1e3 » passe le contrôle du navigateur (nombre valide) mais pas celui du serveur.
-    cas: "durée invalide (refusée par le serveur)",
+    // « 1e3 » passe le contrôle du navigateur (nombre valide) ; depuis T08c le
+    // formulaire le refuse lui-même (même message que le serveur), sans envoi.
+    cas: "durée invalide (refusée par le formulaire)",
     saisie: { duree: "1e3", debut: "2026-08-01T09:00", fin: "2026-08-15T21:00" },
     message: DURATION_INVALID,
+    local: true,
   },
   {
     cas: "fin avant le début",
@@ -114,28 +122,28 @@ const REFUSALS: { cas: string; saisie: { duree: string; debut: string; fin: stri
     message:
       "Le 29/03/2026 à 02:15 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour la fin de la période.",
   },
-  {
-    cas: "année avant 2000 (faute de frappe)",
-    saisie: { duree: "20", debut: "0026-08-01T09:00", fin: "" },
-    message: "La date de début de la période n'est pas valide : choisissez une date (à partir de l'an 2000) et une heure.",
-  },
 ];
 
 describe("QA T08b tour 2 — saisie gardée après chaque type de refus, puis correction", () => {
-  for (const { cas, saisie, message } of REFUSALS) {
+  for (const { cas, saisie, message, local } of REFUSALS) {
     it(`${cas} : la saisie reste, le message s'affiche ; correction → champs = valeurs enregistrées`, async () => {
       const user = userEvent.setup();
       render(<Harness />);
       await user.click(within(row("Menu du midi")).getByText("Modifier la durée et la période"));
 
-      actions.modifierElement.mockResolvedValueOnce(refused(message));
+      if (!local) actions.modifierElement.mockResolvedValueOnce(refused(message));
       await fill("Menu du midi", saisie);
       await user.click(fields("Menu du midi").save);
       await waitFor(() => expect(fields("Menu du midi").status()).toHaveTextContent(message));
       expect(valuesOf("Menu du midi")).toEqual(saisie);
-      // Ce qui a été envoyé est bien la saisie.
-      const fd = actions.modifierElement.mock.calls[0]![1] as FormData;
-      expect({ duree: fd.get("duree"), debut: fd.get("debut"), fin: fd.get("fin") }).toEqual(saisie);
+      if (local) {
+        // Refus du formulaire : rien n'est envoyé au serveur.
+        expect(actions.modifierElement).not.toHaveBeenCalled();
+      } else {
+        // Ce qui a été envoyé est bien la saisie.
+        const fd = actions.modifierElement.mock.calls[0]![1] as FormData;
+        expect({ duree: fd.get("duree"), debut: fd.get("debut"), fin: fd.get("fin") }).toEqual(saisie);
+      }
       // La ligne de résumé, elle, montre toujours les valeurs enregistrées.
       expect(row("Menu du midi")).toHaveTextContent("Durée : 15 s");
 
@@ -168,6 +176,9 @@ describe("QA T08b tour 2 — saisie gardée après chaque type de refus, puis co
     ["durée au-delà de 24 h", { duree: "90000", debut: "2026-08-01T09:00", fin: "" }],
     ["durée nulle", { duree: "0", debut: "", fin: "2026-08-01T09:00" }],
     ["année après 2037", { duree: "", debut: "2026-08-01T09:00", fin: "2038-06-01T10:00" }],
+    // T08c : champs bornés à partir du 01/01/2000 00:00 (faute de frappe « 0026 », 1970…).
+    ["année avant 2000 (faute de frappe)", { duree: "20", debut: "0026-08-01T09:00", fin: "" }],
+    ["année 1970", { duree: "20", debut: "1970-01-01T01:00", fin: "" }],
   ] as const) {
     it(`${cas} : bloqué par le contrôle du navigateur (rien n'est envoyé), la saisie reste`, async () => {
       const user = userEvent.setup();
@@ -183,9 +194,8 @@ describe("QA T08b tour 2 — saisie gardée après chaque type de refus, puis co
   it("deux refus de suite avec des saisies différentes : c'est la DERNIÈRE saisie qui reste", async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    actions.modifierElement
-      .mockResolvedValueOnce(refused(DURATION_INVALID))
-      .mockResolvedValueOnce(refused("La fin de la période d'affichage doit être après son début."));
+    // 1er refus : « 1e2 », refusé par le formulaire lui-même (T08c) ; 2e refus : par le serveur.
+    actions.modifierElement.mockResolvedValueOnce(refused("La fin de la période d'affichage doit être après son début."));
     await fill("Menu du midi", { duree: "1e2" });
     await user.click(fields("Menu du midi").save);
     await waitFor(() => expect(fields("Menu du midi").status()).toHaveTextContent(DURATION_INVALID));
@@ -198,7 +208,8 @@ describe("QA T08b tour 2 — saisie gardée après chaque type de refus, puis co
   it("refus puis succès SANS changement côté serveur (valeurs identiques) : les champs reviennent aux valeurs enregistrées, pas à la saisie refusée", async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    actions.modifierElement.mockResolvedValueOnce(refused(DURATION_INVALID)).mockImplementationOnce(async () => {
+    // Refus : « 1e1 », refusé par le formulaire lui-même (T08c), puis succès côté serveur.
+    actions.modifierElement.mockImplementationOnce(async () => {
       server.refresh();
       return ok(SAVED);
     });

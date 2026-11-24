@@ -21,6 +21,8 @@ export const metadata: Metadata = { title: "Modifier un écran — Tevee Screens
 const REFRESH_RUNNING_MS = 5_000;
 const REFRESH_WAITING_MS = 30_000;
 const REFRESH_MAX_MS = 20 * 60_000;
+/** Après 20 min, une publication qui attend un écran hors ligne est encore suivie, plus lentement. */
+const REFRESH_WAITING_SLOW_MS = 60_000;
 
 function thumbnailUrl(media: LibraryItem | undefined): string | null {
   if (!media) return null;
@@ -43,7 +45,7 @@ function notReadyNote(item: ScreenContentItem, media: LibraryItem | undefined): 
   return `Pas encore prêt${detail} : la publication sera refusée tant qu'il n'est pas prêt ou retiré.`;
 }
 
-function toEditorItems(content: ScreenContent, library: Map<string, LibraryItem>): EditorItem[] {
+function toEditorItems(content: ScreenContent, library: Map<string, LibraryItem>, now: Date): EditorItem[] {
   return content.items.map((item) => {
     const media = library.get(item.mediaId);
     return {
@@ -57,7 +59,8 @@ function toEditorItems(content: ScreenContent, library: Map<string, LibraryItem>
       fromValue: toParisInputValue(item.fromAt),
       toValue: toParisInputValue(item.toAt),
       notReadyNote: notReadyNote(item, media),
-      revision: item.updatedAt.toISOString(),
+      periodEnded: item.toAt !== null && item.toAt.getTime() <= now.getTime(),
+      revision: item.settingsUpdatedAt.toISOString(),
     };
   });
 }
@@ -112,7 +115,7 @@ export default async function EcranPage(props: PageProps<"/ecrans/[id]">) {
       </header>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <ItemsList screenId={content.screen.id} espaceClientId={espaceClientId} items={toEditorItems(content, libraryById)} />
+        <ItemsList screenId={content.screen.id} espaceClientId={espaceClientId} items={toEditorItems(content, libraryById, now)} />
         <div className="flex flex-col gap-6">
           <ScreenNow card={card} espaceClientId={espaceClientId} />
           <PublicationSteps publication={publication} />
@@ -124,12 +127,13 @@ export default async function EcranPage(props: PageProps<"/ecrans/[id]">) {
         screenId={content.screen.id}
         espaceClientId={espaceClientId}
         pendingChanges={content.pendingChanges}
-        publishing={publication.status === "in_progress"}
+        publishing={publication.status === "in_progress" && publication.started}
       />
       <AutoRefresh
         active={running || waiting}
         everyMs={running ? REFRESH_RUNNING_MS : REFRESH_WAITING_MS}
         maxMs={REFRESH_MAX_MS}
+        thenEveryMs={waiting ? REFRESH_WAITING_SLOW_MS : undefined}
       />
     </EspaceClient>
   );

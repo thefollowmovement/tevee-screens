@@ -28,6 +28,8 @@ export interface ScreenContentItem {
   toAt: Date | null;
   /** Dernière écriture de l'élément. */
   updatedAt: Date;
+  /** Dernière écriture de sa durée ou de sa période (pas d'un simple déplacement). */
+  settingsUpdatedAt: Date;
 }
 
 export interface ScreenContent {
@@ -53,7 +55,8 @@ export async function getScreenContent(
 ): Promise<ScreenContent> {
   const screen = await data.screens.get(ctx, screenId);
   const items = await data.screenItems.list(ctx, screen.id);
-  const mediaRows = new Map((await data.media.list(ctx)).map((m) => [m.id, m]));
+  // Seulement les médias de cet écran (pas toute la médiathèque du client).
+  const mediaRows = new Map((await data.media.list(ctx, { ids: items.map((i) => i.mediaId) })).map((m) => [m.id, m]));
   const [latest] = await data.jobs.latestPerScreen(ctx, "publish", [screen.id]);
   return {
     screen: { id: screen.id, name: screen.name },
@@ -70,6 +73,7 @@ export async function getScreenContent(
         fromAt: item.fromAt,
         toAt: item.toAt,
         updatedAt: item.updatedAt,
+        settingsUpdatedAt: item.settingsUpdatedAt,
       };
     }),
     pendingChanges: countPendingChanges(items, screen.publishedItems),

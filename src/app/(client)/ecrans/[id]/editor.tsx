@@ -6,7 +6,7 @@
 // serveur de ./actions (jamais d'appel direct au serveur des écrans).
 import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition, type DragEvent } from "react";
 import { ajouterMedia, annulerModifications, modifierElement, publierEcran, reordonnerElements, retirerElement } from "./actions";
-import { EDITOR_IDLE, MOVED, type EditorActionState } from "./editor-state";
+import { DURATION_INVALID, EDITOR_IDLE, MOVED, PERIOD_ENDED, type EditorActionState } from "./editor-state";
 
 export interface EditorItem {
   id: string;
@@ -23,7 +23,13 @@ export interface EditorItem {
   toValue: string;
   /** Média pas prêt ou en cours de suppression : la publication sera refusée. */
   notReadyNote: string | null;
-  /** Dernière écriture de l'élément côté serveur (change aussi quand « Annuler » le remet à l'identique). */
+  /** La fin de sa période est déjà passée : il ne passera plus (avertissement, sans blocage). */
+  periodEnded?: boolean;
+  /**
+   * Dernière écriture des réglages de l'élément (durée, période) côté serveur :
+   * change aussi quand « Annuler » les remet à l'identique, mais PAS quand
+   * l'élément est seulement déplacé ou qu'une publication se termine.
+   */
   revision?: string;
 }
 
@@ -196,6 +202,11 @@ export function ItemsList({
                     {item.type === "image" ? "Image" : "Vidéo"} · Durée : {item.durationLabel}
                   </p>
                   <p className="text-sm text-[#5E4F59]">Période : {item.periodLabel}</p>
+                  {item.periodEnded && (
+                    <p data-testid="periode-terminee" className="text-sm font-semibold text-[#7A4300]">
+                      {PERIOD_ENDED}
+                    </p>
+                  )}
                   {item.notReadyNote && <p className={`text-sm ${ERROR_TEXT}`}>{item.notReadyNote}</p>}
                 </div>
               </div>
@@ -257,8 +268,10 @@ type SettingsState = EditorActionState & {
 };
 
 /**
- * Version de l'élément telle que relue du serveur : change dès que l'élément
- * est modifié (y compris remis à l'identique par « Annuler », qui le réécrit).
+ * Version des réglages visibles de l'élément (durée, période) telle que relue
+ * du serveur : change quand ils sont modifiés (y compris remis à l'identique
+ * par « Annuler », qui les réécrit), pas quand l'élément est déplacé ni quand
+ * une publication se termine (la saisie refusée en cours est alors gardée).
  */
 function itemVersion(item: EditorItem): string {
   return [item.revision ?? "", item.durationSeconds ?? "", item.fromValue, item.toValue].join("|");
@@ -272,12 +285,18 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
   // valeurs affichées sont celles enregistrées (page relue).
   const [state, action, pending] = useActionState<SettingsState, FormData>(
     async (previous: SettingsState, fd: FormData): Promise<SettingsState> => {
-      const result = await modifierElement(previous, fd);
-      if (result.status !== "error") return result;
       const field = (name: string) => {
         const value = fd.get(name);
         return typeof value === "string" ? value : "";
       };
+      // Le champ « nombre » du navigateur accepte « 1e3 », « 2.5 »… : seul un
+      // nombre entier de secondes est permis (même règle que le serveur).
+      const duree = field("duree").trim();
+      const result: EditorActionState =
+        duree !== "" && !/^\d{1,9}$/.test(duree)
+          ? { status: "error", message: DURATION_INVALID }
+          : await modifierElement(previous, fd);
+      if (result.status !== "error") return result;
       return {
         ...result,
         submitted: { duree: field("duree"), debut: field("debut"), fin: field("fin") },
@@ -341,6 +360,7 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
               id={`${base}-debut`}
               name="debut"
               type="datetime-local"
+              min="2000-01-01T00:00"
               max="2037-12-31T23:59"
               defaultValue={values.debut}
               className={INPUT}
@@ -355,6 +375,7 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
               id={`${base}-fin`}
               name="fin"
               type="datetime-local"
+              min="2000-01-01T00:00"
               max="2037-12-31T23:59"
               defaultValue={values.fin}
               className={INPUT}
@@ -445,7 +466,8 @@ export function MiniLibrary({ screenId, espaceClientId, media }: { screenId: str
 }
 
 /**
- * Confirmation d'« Annuler » pendant une publication en cours : la liste
+ * Confirmation d'« Annuler » pendant une publication déjà partie (le worker
+ * l'a prise au moins une fois) : la liste
  * revient à la dernière publication terminée, mais la publication en cours
  * peut encore envoyer les modifications à l'écran.
  */
@@ -468,7 +490,10 @@ export function PublishBar({
   screenId: string;
   espaceClientId: string;
   pendingChanges: number;
-  /** Une publication est en cours : elle enverra quand même ce qu'elle a déjà lu. */
+  /**
+   * Une publication a réellement démarré (pas seulement « à faire ») : une
+   * partie des modifications a pu partir vers l'écran.
+   */
   publishing?: boolean;
 }) {
   const [state, action, pending] = useActionState(
