@@ -19,7 +19,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06f, T04 | Fait (2026-11-24, 2 tours) |
 | T07a | Médiathèque : envoi, contrôles, job d'envoi vers Xibo (moteur) | T05a | Fait (2026-11-20, 3 tours) |
 | T07b | Médiathèque : interface | T07a, T04 | Fait (2026-11-20, 1 tour) |
-| T08a | Publier : tâche de synchronisation de la playlist + suivi en 3 étapes (moteur) | T06b, T07b | En cours (tour 1) |
+| T08a | Publier : tâche de synchronisation de la playlist + suivi en 3 étapes (moteur) | T06b, T07b | En cours (tour 2) |
 | T08b | Modifier un écran : interface (liste réordonnable, brouillon, bouton Publier, suivi) | T08a | À faire |
 | T09 | Campagnes (création, liste, pause, duplication) | T08 | À faire |
 | T10 | Diffusion express | T09 | À faire |
