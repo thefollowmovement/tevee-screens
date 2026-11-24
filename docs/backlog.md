@@ -19,7 +19,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06f, T04 | Fait (2026-11-24, 2 tours) |
 | T07a | Médiathèque : envoi, contrôles, job d'envoi vers Xibo (moteur) | T05a | Fait (2026-11-20, 3 tours) |
 | T07b | Médiathèque : interface | T07a, T04 | Fait (2026-11-20, 1 tour) |
-| T08a | Publier : tâche de synchronisation de la playlist + suivi en 3 étapes (moteur) | T06b, T07b | En cours (tour 3) |
+| T08a | Publier : tâche de synchronisation de la playlist + suivi en 3 étapes (moteur) | T06b, T07b | Fait (2026-11-24, 3 tours) |
 | T08b | Modifier un écran : interface (liste réordonnable, brouillon, bouton Publier, suivi) | T08a | À faire |
 | T09 | Campagnes (création, liste, pause, duplication) | T08 | À faire |
 | T10 | Diffusion express | T09 | À faire |
@@ -88,6 +88,8 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 - Page conforme à la maquette : liste réordonnable (glisser-déposer accessible au clavier), durées, périodes, ajout depuis la médiathèque, brouillon local, bouton Publier.
 - Publier = job : synchroniser la playlist Xibo (ajouts, retraits, durées, ordre, expirations) → collectNow → attendre `mediaInventoryStatus=1` (timeout) → demander une capture. Les 3 étapes de suivi affichées.
 - **Critères** : diff minimal envoyé à Xibo ; échec à chaque étape testé ; écran hors ligne → « en attente », pas d'échec.
+
+- Reprises T08a (revue et QA, à faire avec T08b ou T14) : remettre à zéro les étapes affichées quand une publication repasse « à faire » ; afficher au commerçant la raison précise d'un refus du worker (média passé « en suppression ») au lieu de « n'a pas pu être envoyé » ; colonne « Dernière publication » de l'admin à remplir avec `screens.published_at` ; refuser les dates de période avant 2000 (un début au 01/01/1970 01:00 est renvoyé à chaque publication) et aligner le message « au plus tard le 31 décembre 2037 » (le 01/01/2038 00:00 est accepté) ; `runner.ts` : documenter qu'une valeur conditionnelle de `onlyIfPayload` ne doit jamais être un JSON `null` ; une tâche remise « à faire » passe devant les tâches plus récentes (équité de la file si un commerçant republie sans arrêt) ; `getScreenContent` lit toute la médiathèque au lieu des seuls médias de l'écran ; message « écran pas encore prêt » en double (worker et dépôt).
 
 ## T09 — Campagnes
 - Formulaire et liste conformes à la maquette ; conversion des règles (une fois / tous les jours / certains jours, plage, période, remplacer/rotation) en événements Xibo (voir `docs/xibo-api.md`) ; pause (suppression des événements, conservation en base), reprise, duplication, suppression.

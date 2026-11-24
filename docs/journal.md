@@ -2,6 +2,25 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-24 17:40 — Session automatique
+- Tickets fusionnés : T08a — la publication, côté serveur (commit de fusion 9b58942, 3 tours). Quand le commerçant appuiera sur « Publier » (le bouton arrive avec T08b), l'app :
+  1. compare ce qu'il a choisi avec ce qui est déjà dans Xibo et n'envoie que les différences (ajouts, retraits, durées, périodes, ordre) ;
+  2. demande à l'écran de se mettre à jour tout de suite et attend qu'il ait téléchargé le contenu ;
+  3. demande une capture pour confirmer l'affichage.
+  Les 3 étapes sont suivies et affichables (« Envoyée au serveur → Téléchargée par l'écran → Affichage confirmé par capture »). Un écran éteint met la publication « en attente » (pas d'échec) ; elle repart quand il revient. L'app sait aussi dire « N modifications pas encore publiées ». 3 134 tests verts.
+- Ce que les contrôles ont attrapé avant la fusion : si le commerçant cliquait « Publier » au moment exact où une publication se terminait, ses dernières modifications pouvaient être perdues alors que l'écran affichait « Publié » ; un faux message « écran hors ligne » quand le commerçant republiait plusieurs fois ; une période qui commence dans l'heure en double du 25 octobre (02:30) était renvoyée à Xibo à chaque publication ; les dates après 2037 (limite de Xibo) étaient acceptées ; le contrôle complet final a encore trouvé un petit oubli (tour 3, corrigé).
+- Tickets bloqués : aucun.
+- Décisions prises : ce qui a été publié la dernière fois est gardé en base pour chaque écran ; une seule publication à la fois par écran (un deuxième clic rejoint la publication en cours et elle renvoie le contenu le plus récent) ; une image sans durée choisie passe 10 secondes, une vidéo passe en entier ; une période d'affichage doit finir au plus tard le 31 décembre 2037 ; une publication attend un écran éteint sans limite de temps.
+- Note : comme ce matin, 7 tests vidéo ne passent sur cette machine qu'avec le ffmpeg normal (`PATH=/usr/bin:$PATH`), voir T14.
+- À vérifier par Mehdi sur le vrai Xibo (dès que T08b donnera le bouton « Publier » ; d'ici là, rien à tester côté écran) :
+  1. Le fuseau horaire réglé dans Xibo doit être Europe/Paris, comme l'app, sinon les périodes d'affichage seront décalées.
+  2. Dans Xibo, ouvrir la playlist `tevee-ecran-…` d'un écran publié : l'ordre, les durées et les dates de début/fin doivent correspondre à ce que le commerçant a choisi.
+  3. Juste après une publication, la page Displays de Xibo doit montrer l'écran « en téléchargement » puis « à jour ». S'il reste « à jour » tout du long, l'étape « Téléchargée par l'écran » sera validée trop tôt (la capture reste la vraie preuve) : me le dire.
+  4. Une vidéo ajoutée sans durée doit être jouée en entier.
+  5. Une période qui commence à 02:30 le 25 octobre : regarder quelle heure Xibo affiche (il y a deux 02:30 ce jour-là ; une heure d'écart est possible).
+  6. La liste détaillée est dans `docs/xibo-api.md`, rubrique « À vérifier » (points T08a).
+- Prochain ticket : T08b (page « Modifier un écran » avec le bouton Publier et le suivi en 3 étapes).
+
 ## 2026-11-24 15:45 — Session automatique
 - Tickets fusionnés : T06b — l'espace admin (commit de fusion a6473e8, 2 tours). L'équipe Tevee a maintenant :
   - une **vue d'ensemble** (`/admin`) : chiffres clés, tableau des clients, « Nouveaux écrans détectés » avec le formulaire d'attribution, préparations en cours ou en échec, alertes ;
