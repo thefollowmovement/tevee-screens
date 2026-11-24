@@ -346,6 +346,13 @@ export const screenItems = pgTable(
     fromAt: timestamp("from_at", { withTimezone: true }),
     toAt: timestamp("to_at", { withTimezone: true }),
     xiboWidgetId: integer("xibo_widget_id"),
+    /**
+     * Dernière écriture des réglages visibles de l'élément (durée, période),
+     * y compris quand « Annuler » les remet. Ne change PAS quand l'élément est
+     * seulement déplacé ou que le worker enregistre son widget : la page
+     * « Modifier un écran » garde ainsi une saisie refusée en cours.
+     */
+    settingsUpdatedAt: timestamp("settings_updated_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

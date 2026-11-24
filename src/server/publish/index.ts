@@ -28,6 +28,8 @@ export interface ScreenContentItem {
   toAt: Date | null;
   /** Dernière écriture de l'élément. */
   updatedAt: Date;
+  /** Dernière écriture de sa durée ou de sa période (pas d'un simple déplacement). */
+  settingsUpdatedAt: Date;
 }
 
 export interface ScreenContent {
@@ -70,6 +72,7 @@ export async function getScreenContent(
         fromAt: item.fromAt,
         toAt: item.toAt,
         updatedAt: item.updatedAt,
+        settingsUpdatedAt: item.settingsUpdatedAt,
       };
     }),
     pendingChanges: countPendingChanges(items, screen.publishedItems),

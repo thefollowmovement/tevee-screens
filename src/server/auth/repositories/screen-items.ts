@@ -75,6 +75,11 @@ function assertItemValues(values: { durationSeconds?: number | null; fromAt?: Da
   }
 }
 
+/** L'écriture touche-t-elle un réglage visible (durée, période) ? */
+function touchesSettings(patch: ScreenItemUpdate): boolean {
+  return patch.durationSeconds !== undefined || patch.fromAt !== undefined || patch.toAt !== undefined;
+}
+
 /** Élément visible = élément d'un écran visible. Renvoie aussi l'écran. */
 async function findVisibleItem(
   tx: Executor,
@@ -166,7 +171,7 @@ export function screenItemsRepository(db: Database) {
         const row = firstOrNotFound(
           await tx
             .update(screenItems)
-            .set(patch)
+            .set(touchesSettings(patch) ? { ...patch, settingsUpdatedAt: new Date() } : patch)
             .where(and(eq(screenItems.id, itemId), itemInScope(tx, ctx)))
             .returning(),
           "élément",
@@ -295,7 +300,8 @@ export function screenItemsRepository(db: Database) {
           if (existing && existing.mediaId === p.mediaId) {
             await tx
               .update(screenItems)
-              .set(values)
+              // Réglages remis par « Annuler » : nouvelle version visible de l'élément.
+              .set({ ...values, settingsUpdatedAt: new Date() })
               .where(and(eq(screenItems.id, p.itemId), eq(screenItems.screenId, screenId)));
           } else {
             await tx.insert(screenItems).values({ ...values, id: p.itemId, screenId, mediaId: p.mediaId });

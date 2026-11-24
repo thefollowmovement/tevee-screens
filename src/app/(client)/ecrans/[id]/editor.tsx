@@ -23,7 +23,11 @@ export interface EditorItem {
   toValue: string;
   /** Média pas prêt ou en cours de suppression : la publication sera refusée. */
   notReadyNote: string | null;
-  /** Dernière écriture de l'élément côté serveur (change aussi quand « Annuler » le remet à l'identique). */
+  /**
+   * Dernière écriture des réglages de l'élément (durée, période) côté serveur :
+   * change aussi quand « Annuler » les remet à l'identique, mais PAS quand
+   * l'élément est seulement déplacé ou qu'une publication se termine.
+   */
   revision?: string;
 }
 
@@ -257,8 +261,10 @@ type SettingsState = EditorActionState & {
 };
 
 /**
- * Version de l'élément telle que relue du serveur : change dès que l'élément
- * est modifié (y compris remis à l'identique par « Annuler », qui le réécrit).
+ * Version des réglages visibles de l'élément (durée, période) telle que relue
+ * du serveur : change quand ils sont modifiés (y compris remis à l'identique
+ * par « Annuler », qui les réécrit), pas quand l'élément est déplacé ni quand
+ * une publication se termine (la saisie refusée en cours est alors gardée).
  */
 function itemVersion(item: EditorItem): string {
   return [item.revision ?? "", item.durationSeconds ?? "", item.fromValue, item.toValue].join("|");

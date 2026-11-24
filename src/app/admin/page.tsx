@@ -5,6 +5,7 @@ import { loadAdminOverview, type AdminClientRow } from "@/server/admin/overview"
 import { OTHER_TAB_ERROR, requireAdminSpace } from "@/server/auth/next";
 import { loadAdminAlerts } from "@/server/alerts/view";
 import { listBlockedDeletions } from "@/server/media/library";
+import { formatParisDateTime } from "@/server/screens/format";
 import { getDataAccess } from "@/server/auth";
 import { debloquerMedia, ouvrirEspace } from "./actions";
 import { AlertesSection } from "./alertes-section";
@@ -324,8 +325,13 @@ function ClientsTable({ clients, openAlerts }: { clients: AdminClientRow[]; open
             </td>
             <td className={cell}>
               <span className={mobileLabel}>Dernière publication : </span>
-              {/* Les publications arrivent avec T08. */}
-              <span aria-label="aucune publication enregistrée">—</span>
+              <span data-testid="derniere-publication">
+                {c.lastPublishedAt ? (
+                  <time dateTime={c.lastPublishedAt.toISOString()}>{formatParisDateTime(c.lastPublishedAt)}</time>
+                ) : (
+                  "Jamais"
+                )}
+              </span>
             </td>
             <td className={`${cell} sm:text-right`}>
               <div className="flex flex-wrap gap-2 sm:justify-end max-sm:pt-2">
