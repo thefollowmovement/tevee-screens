@@ -106,6 +106,8 @@ describe("T08c : étapes et raison d'un refus", () => {
     expect(publicationState({ ...base, status: "pending", steps: [] }).started).toBe(false);
     expect(publicationState({ ...base, status: "pending", steps: [], startedAt: new Date() }).started).toBe(true);
     expect(publicationState({ ...base, status: "running", steps: [], startedAt: new Date() }).started).toBe(true);
+    expect(publicationState({ ...base, status: "running", steps: [] }).started).toBe(true);
+    expect(publicationState({ ...base, status: "waiting", steps: [] }).started).toBe(true);
     expect(publicationState(null).started).toBe(false);
   });
 

@@ -205,7 +205,8 @@ describe("QA T08b tour 2 — période : années limites et changements d'heure",
       ] as const) {
         const r = await set(debut, fin);
         expect(r, `${value} ${label}`).toMatchObject({ status: "error" });
-        expect(message(r), value).toBe(`La date de ${label} de la période n'est pas valide : choisissez une date (à partir de l'an 2000) et une heure.`);
+        // T08c : message reformulé (l'an 2000 n'est cité que quand c'est la vraie raison).
+        expect(message(r), value).toBe(`La date de ${label} de la période n'est pas valide : choisissez une date à partir du 1er janvier 2000.`);
         expect(message(r), value).not.toMatch(JARGON);
       }
     }
@@ -341,7 +342,8 @@ describe("QA T08b tour 2 — texte de confirmation d'« Annuler » selon l'état
   });
 
   it.each([
-    ["pending", [], true],
+    // T08c : demandée mais jamais prise par le worker → rien n'a pu partir, texte « exactement ».
+    ["pending", [], false],
     ["running", [step("sent", "running")], true],
     // Remise « à faire » après une republication demandée : toujours « en cours ».
     ["waiting", [step("sent", "succeeded")], true],
@@ -353,6 +355,21 @@ describe("QA T08b tour 2 — texte de confirmation d'« Annuler » selon l'état
     await as("a");
     await addJob(status, [...steps]);
     expect(await publishBarProps(ids.vitrine)).toMatchObject({ publishing });
+  });
+
+  it("T08c : tâche « à faire » déjà prise une fois (nouvel essai prévu) → publishing = true", async () => {
+    await as("a");
+    await f.handle.db.insert(jobs).values({
+      type: "publish",
+      clientId: f.ids.A,
+      status: "pending",
+      payload: { screenId: ids.vitrine },
+      steps: [step("sent", "failed")],
+      createdByRole: "client",
+      startedAt: new Date(),
+      attempts: 1,
+    });
+    expect(await publishBarProps(ids.vitrine)).toMatchObject({ publishing: true });
   });
 
   it("une publication en cours sur l'écran d'un AUTRE client, ou sur un autre écran du même client, ne change rien ici", async () => {

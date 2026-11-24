@@ -213,6 +213,7 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
     jobId: job.id,
     requestedAt: job.createdAt,
     finishedAt: job.finishedAt,
-    started: job.startedAt !== null && job.startedAt !== undefined,
+    // Seule une tâche « à faire » peut n'avoir jamais été prise (en cours / en pause : déjà prise).
+    started: job.status !== "pending" || (job.startedAt !== null && job.startedAt !== undefined),
   };
 }

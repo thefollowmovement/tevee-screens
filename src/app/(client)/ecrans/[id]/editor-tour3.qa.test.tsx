@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemsList, type EditorItem } from "./editor";
-import { DURATION_INVALID, SAVED, type EditorActionState } from "./editor-state";
+import { SAVED, type EditorActionState } from "./editor-state";
 
 const actions = vi.hoisted(() => ({
   ajouterMedia: vi.fn(),
@@ -60,7 +60,10 @@ async function serverSet(items: EditorItem[]) {
 // État publié : 8 s, sans période.
 const MENU_R1 = item("i-a", "Menu du midi", { durationSeconds: 8, durationLabel: "8 s", revision: "2026-11-24T10:00:00.000Z" });
 const HAPPY_R1 = item("i-b", "Happy hour", { type: "video", durationLabel: "automatique (vidéo en entier)", revision: "2026-11-24T10:00:00.000Z" });
-const SAISIE = { duree: "2e1", debut: "2026-08-01T09:00", fin: "2026-08-15T21:00" };
+// T08c : « 2e1 » est désormais refusé par le formulaire lui-même (sans envoi) ;
+// le refus du serveur est donc provoqué par une période à l'envers.
+const SAISIE = { duree: "21", debut: "2026-08-15T21:00", fin: "2026-08-01T09:00" };
+const REFUS = "La fin de la période d'affichage doit être après son début.";
 
 const row = (name: string) => screen.getAllByTestId("element-ecran").find((r) => within(r).queryByRole("heading", { name }))!;
 const fields = (name: string) => {
@@ -84,10 +87,10 @@ async function fill(name: string, values: { duree?: string; debut?: string; fin?
   if (values.fin !== undefined) fireEvent.change(x.fin, { target: { value: values.fin } });
 }
 async function refuseOnMenu(user: ReturnType<typeof userEvent.setup>) {
-  actions.modifierElement.mockResolvedValueOnce(refused(DURATION_INVALID));
+  actions.modifierElement.mockResolvedValueOnce(refused(REFUS));
   await fill("Menu du midi", SAISIE);
   await user.click(fields("Menu du midi").save);
-  await waitFor(() => expect(fields("Menu du midi").status()).toHaveTextContent(DURATION_INVALID));
+  await waitFor(() => expect(fields("Menu du midi").status()).toHaveTextContent(REFUS));
   expect(valuesOf("Menu du midi")).toEqual(SAISIE);
 }
 
@@ -123,7 +126,7 @@ describe("QA T08b tour 3 — saisie refusée et version de l'élément", () => {
     await refuseOnMenu(user);
     await serverSet([MENU_R1, HAPPY_R1]);
     expect(valuesOf("Menu du midi")).toEqual(SAISIE);
-    expect(fields("Menu du midi").status()).toHaveTextContent(DURATION_INVALID);
+    expect(fields("Menu du midi").status()).toHaveTextContent(REFUS);
     // Le commerçant commence à corriger, puis un autre rafraîchissement arrive.
     await fill("Menu du midi", { duree: "20" });
     await serverSet([MENU_R1, HAPPY_R1]);
@@ -145,7 +148,7 @@ describe("QA T08b tour 3 — saisie refusée et version de l'élément", () => {
     await waitFor(() => expect(fields("Happy hour").status()).toHaveTextContent(SAVED));
     expect(valuesOf("Happy hour")).toEqual({ duree: "30", debut: "", fin: "" });
     expect(valuesOf("Menu du midi")).toEqual(SAISIE);
-    expect(fields("Menu du midi").status()).toHaveTextContent(DURATION_INVALID);
+    expect(fields("Menu du midi").status()).toHaveTextContent(REFUS);
   });
 
   it("refus, puis correction enregistrée : le message de succès s'affiche (pas masqué par le changement de version) et les champs = valeurs enregistrées", async () => {
@@ -180,11 +183,11 @@ describe("QA T08b tour 3 — saisie refusée et version de l'élément", () => {
     await serverSet([menuR2, HAPPY_R1]);
     await waitFor(() => expect(valuesOf("Menu du midi")).toEqual({ duree: "8", debut: "", fin: "" }));
 
-    const second = { duree: "3e1", debut: "2026-09-01T09:00", fin: "" };
-    actions.modifierElement.mockResolvedValueOnce(refused(DURATION_INVALID));
+    const second = { duree: "31", debut: "2026-09-10T09:00", fin: "2026-09-01T09:00" };
+    actions.modifierElement.mockResolvedValueOnce(refused(REFUS));
     await fill("Menu du midi", second);
     await user.click(fields("Menu du midi").save);
-    await waitFor(() => expect(fields("Menu du midi").status()).toHaveTextContent(DURATION_INVALID));
+    await waitFor(() => expect(fields("Menu du midi").status()).toHaveTextContent(REFUS));
     expect(valuesOf("Menu du midi")).toEqual(second);
     expect(String((actions.modifierElement.mock.calls[1]![1] as FormData).get("version"))).toContain("2026-11-24T10:05:00.000Z");
     // Rafraîchissement sans changement : toujours gardée.
