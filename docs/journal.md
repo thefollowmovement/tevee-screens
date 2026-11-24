@@ -2,6 +2,31 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-24 21:42 — Session automatique
+- Tickets fusionnés : T08b — la page « Modifier un écran » (commit de fusion 0b89f7f, 3 tours). Depuis « Mes écrans », le commerçant ouvre un écran et peut maintenant :
+  - voir la liste de ce qui passe, dans l'ordre (vignette, nom, image ou vidéo, durée, période) ;
+  - changer l'ordre avec les boutons « Monter » / « Descendre » (au clavier aussi) ou en glissant à la souris ;
+  - régler la durée (vide = automatique : la vidéo en entier, 10 s pour une image) et une période d'affichage en heure de Paris ;
+  - ajouter un média depuis sa médiathèque (colonne de droite) ou en retirer un ;
+  - voir « N modifications pas encore publiées », puis **Annuler** (retour exact à la dernière publication, avec confirmation) ou **Publier sur l'écran** ;
+  - suivre la publication en 3 étapes (Envoyée au serveur → Téléchargée par l'écran → Affichage confirmé par capture), mise à jour toute seule ; un écran éteint affiche « En attente », pas « Échec » ;
+  - voir la dernière capture « À l'écran en ce moment » et en demander une nouvelle.
+  Tout passe par le serveur (jamais de lien direct vers Xibo depuis le navigateur) et un commerçant ne peut jamais toucher l'écran d'un autre (testé pour chaque bouton). 3 300 tests verts, parcours testé dans un vrai navigateur sur ordinateur et téléphone.
+- Ce que les contrôles ont attrapé avant la fusion : une faute dans un message (« la début de la période ») ; après une date refusée (par exemple 29/03 à 02:30, heure qui n'existe pas ce jour-là), le commerçant perdait tout ce qu'il avait tapé ; une année tapée « 0026 » donnait un faux message sur le changement d'heure ; après « Annuler », les champs pouvaient encore montrer une ancienne saisie refusée.
+- Tickets bloqués : aucun.
+- Décisions prises : « Annuler » remet la liste exactement comme à la dernière publication (un média supprimé depuis n'est pas remis, et la page le dit) ; si on annule pendant qu'une publication est en cours, un avertissement prévient que l'écran peut quand même recevoir les modifications et qu'il faudra republier ; pour la période, l'heure qui n'existe pas en mars est refusée avec un message clair, et pour l'heure en double d'octobre c'est la première (heure d'été) qui est retenue ; dates acceptées de l'an 2000 au 31/12/2037. Des outils de test (Testing Library) ont été ajoutés, pour les tests seulement.
+- Note : un test a échoué une fois au contrôle final pour une raison de hasard (il cherchait « 500 » dans la page et un identifiant tiré au hasard le contenait) ; relancé seul il passe, la suite complète relancée est verte. Sa correction est la première ligne de T08c.
+- Question pour Mehdi : quand une publication attend un écran éteint, l'app renvoie à chaque essai la liste **la plus récente**. Donc une modification faite pendant l'attente part sur l'écran à son retour, même sans recliquer « Publier ». Est-ce voulu ? (sinon on le corrige en T08c).
+- À vérifier par Mehdi sur le vrai Xibo (le bouton « Publier » existe maintenant) :
+  1. Le fuseau horaire réglé dans Xibo doit être Europe/Paris, comme l'app.
+  2. Sur un écran attribué : ajouter 2 médias, changer l'ordre, mettre 15 s à l'image, publier. Dans Xibo, la playlist `tevee-ecran-…` doit avoir le même ordre et les mêmes durées ; la page doit passer les 3 étapes et montrer la capture.
+  3. Une vidéo sans durée doit passer en entier ; une image sans durée 10 s.
+  4. Modifier puis « Annuler », puis republier : la playlist ne doit pas changer (pas de widget en double, rien de retiré puis remis). Cas précis : retirer un élément déjà publié, « Annuler », « Publier ».
+  5. Débrancher l'écran, publier : l'étape 2 reste « En attente » ; rebrancher : la publication aboutit d'elle-même.
+  6. Une période qui commence le 25/10 à 02:30 : regarder l'heure affichée par Xibo (une heure d'écart possible). Et une période qui finit le 31/12/2037 à 23:59 est-elle acceptée par Xibo ?
+  7. Sur le Chrome d'un commerçant, enregistrer une période : si ça échoue, me le dire (certains navigateurs envoient les secondes).
+- Prochain ticket : T08c (reprises T08a/T08b, dépôt d'un fichier directement sur la page, colonne admin « Dernière publication »).
+
 ## 2026-11-24 17:40 — Session automatique
 - Tickets fusionnés : T08a — la publication, côté serveur (commit de fusion 9b58942, 3 tours). Quand le commerçant appuiera sur « Publier » (le bouton arrive avec T08b), l'app :
   1. compare ce qu'il a choisi avec ce qui est déjà dans Xibo et n'envoie que les différences (ajouts, retraits, durées, périodes, ordre) ;
