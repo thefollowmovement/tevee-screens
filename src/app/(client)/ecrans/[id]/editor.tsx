@@ -23,6 +23,8 @@ export interface EditorItem {
   toValue: string;
   /** Média pas prêt ou en cours de suppression : la publication sera refusée. */
   notReadyNote: string | null;
+  /** Dernière écriture de l'élément côté serveur (change aussi quand « Annuler » le remet à l'identique). */
+  revision?: string;
 }
 
 export interface MiniMedia {
@@ -248,7 +250,19 @@ export function ItemsList({
 }
 
 /** État du formulaire de réglages : la saisie refusée est gardée pour être corrigée. */
-type SettingsState = EditorActionState & { submitted?: { duree: string; debut: string; fin: string } };
+type SettingsState = EditorActionState & {
+  submitted?: { duree: string; debut: string; fin: string };
+  /** Version de l'élément (côté serveur) au moment du refus. */
+  version?: string;
+};
+
+/**
+ * Version de l'élément telle que relue du serveur : change dès que l'élément
+ * est modifié (y compris remis à l'identique par « Annuler », qui le réécrit).
+ */
+function itemVersion(item: EditorItem): string {
+  return [item.revision ?? "", item.durationSeconds ?? "", item.fromValue, item.toValue].join("|");
+}
 
 /** Durée (secondes, vide = automatique) et période (heure de Paris) d'un élément. */
 export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; espaceClientId: string }) {
@@ -264,25 +278,41 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
         const value = fd.get(name);
         return typeof value === "string" ? value : "";
       };
-      return { ...result, submitted: { duree: field("duree"), debut: field("debut"), fin: field("fin") } };
+      return {
+        ...result,
+        submitted: { duree: field("duree"), debut: field("debut"), fin: field("fin") },
+        version: field("version"),
+      };
     },
     EDITOR_IDLE,
   );
-  const values = state.submitted ?? {
-    duree: item.durationSeconds === null ? "" : String(item.durationSeconds),
-    debut: item.fromValue,
-    fin: item.toValue,
-  };
+  // La saisie refusée n'est gardée que tant que l'élément n'a pas changé côté
+  // serveur (ex. « Annuler ») : sinon, les champs reprennent les valeurs
+  // enregistrées et l'ancien refus disparaît.
+  const version = itemVersion(item);
+  const stale = state.version !== undefined && state.version !== version;
+  const values =
+    state.submitted && !stale
+      ? state.submitted
+      : {
+          duree: item.durationSeconds === null ? "" : String(item.durationSeconds),
+          debut: item.fromValue,
+          fin: item.toValue,
+        };
+  // Champs recréés quand leur source change (saisie gardée ↔ valeurs du serveur).
+  const fieldsKey = state.submitted && !stale ? `saisie|${version}` : `serveur|${version}`;
   const base = `reglages-${item.id}`;
   return (
     <form action={action} className="flex flex-col gap-3 px-3 pt-1 pb-3">
       <input type="hidden" name="itemId" value={item.id} />
       <input type="hidden" name="espaceClientId" value={espaceClientId} />
+      <input type="hidden" name="version" value={version} />
       <div className="flex flex-col gap-1">
         <label htmlFor={`${base}-duree`} className="text-sm font-semibold">
           Durée d&apos;affichage (en secondes)
         </label>
         <input
+          key={`duree|${fieldsKey}`}
           id={`${base}-duree`}
           name="duree"
           type="number"
@@ -306,13 +336,29 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
             <label htmlFor={`${base}-debut`} className="text-sm">
               À partir du
             </label>
-            <input id={`${base}-debut`} name="debut" type="datetime-local" max="2037-12-31T23:59" defaultValue={values.debut} className={INPUT} />
+            <input
+              key={`debut|${fieldsKey}`}
+              id={`${base}-debut`}
+              name="debut"
+              type="datetime-local"
+              max="2037-12-31T23:59"
+              defaultValue={values.debut}
+              className={INPUT}
+            />
           </div>
           <div className="flex flex-col gap-1">
             <label htmlFor={`${base}-fin`} className="text-sm">
               Jusqu&apos;au
             </label>
-            <input id={`${base}-fin`} name="fin" type="datetime-local" max="2037-12-31T23:59" defaultValue={values.fin} className={INPUT} />
+            <input
+              key={`fin|${fieldsKey}`}
+              id={`${base}-fin`}
+              name="fin"
+              type="datetime-local"
+              max="2037-12-31T23:59"
+              defaultValue={values.fin}
+              className={INPUT}
+            />
           </div>
         </div>
         <p className="text-sm text-[#5E4F59]">Laissez vide pour afficher sans limite de date.</p>
@@ -326,7 +372,7 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
           {pending ? "Enregistrement…" : "Enregistrer"}
         </button>
         <p role="status" aria-live="polite" className={`text-sm ${state.status === "error" ? ERROR_TEXT : "text-prune/80"}`}>
-          {state.message}
+          {stale ? null : state.message}
         </p>
       </div>
     </form>

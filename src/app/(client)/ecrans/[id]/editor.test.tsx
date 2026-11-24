@@ -177,7 +177,8 @@ describe("liste de ce qui passe sur l'écran", () => {
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => expect(actions.modifierElement).toHaveBeenCalledTimes(1));
     const fd = sent(actions.modifierElement);
-    expect(Object.fromEntries(fd)).toEqual({
+    // `version` : version de l'élément affichée (pour oublier une saisie refusée si l'élément change ailleurs).
+    expect(Object.fromEntries([...fd].filter(([k]) => k !== "version"))).toEqual({
       itemId: "i-a",
       espaceClientId: SPACE,
       duree: "20",
@@ -193,6 +194,29 @@ describe("liste de ce qui passe sur l'écran", () => {
     // La saisie refusée reste dans les champs, pour être corrigée.
     expect(screen.getByLabelText("À partir du")).toHaveValue("2026-03-29T02:30");
     expect(screen.getByLabelText("Jusqu'au")).toHaveValue(sent(actions.modifierElement, 1).get("fin") as string);
+  });
+});
+
+describe("saisie refusée puis élément relu", () => {
+  it("relecture sans changement : la saisie reste ; « Annuler » qui remet les MÊMES valeurs (nouvelle version) : champs = serveur, refus effacé", async () => {
+    actions.modifierElement.mockResolvedValue({ status: "error", message: "La durée doit être un nombre entier de secondes." });
+    const user = userEvent.setup();
+    const v1 = item("i-a", "Menu du midi", { durationSeconds: 15, durationLabel: "15 s", revision: "2026-11-24T10:00:00.000Z" });
+    const { rerender } = render(<ItemsList screenId={SCREEN} espaceClientId={SPACE} items={[v1]} />);
+    await user.click(screen.getByText("Modifier la durée et la période"));
+    const duration = screen.getByLabelText("Durée d'affichage (en secondes)");
+    await user.clear(duration);
+    await user.type(duration, "20");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(await screen.findByText("La durée doit être un nombre entier de secondes.")).toBeInTheDocument();
+    expect(sent(actions.modifierElement).get("version")).toContain("2026-11-24T10:00:00.000Z");
+    // Rafraîchissement automatique, élément inchangé : la saisie est gardée.
+    rerender(<ItemsList screenId={SCREEN} espaceClientId={SPACE} items={[{ ...v1 }]} />);
+    expect(screen.getByLabelText("Durée d'affichage (en secondes)")).toHaveValue(20);
+    // « Annuler » réécrit l'élément avec les mêmes valeurs : nouvelle version.
+    rerender(<ItemsList screenId={SCREEN} espaceClientId={SPACE} items={[{ ...v1, revision: "2026-11-24T10:05:00.000Z" }]} />);
+    await waitFor(() => expect(screen.getByLabelText("Durée d'affichage (en secondes)")).toHaveValue(15));
+    expect(screen.queryByText("La durée doit être un nombre entier de secondes.")).toBeNull();
   });
 });
 

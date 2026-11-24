@@ -57,6 +57,7 @@ function toEditorItems(content: ScreenContent, library: Map<string, LibraryItem>
       fromValue: toParisInputValue(item.fromAt),
       toValue: toParisInputValue(item.toAt),
       notReadyNote: notReadyNote(item, media),
+      revision: item.updatedAt.toISOString(),
     };
   });
 }

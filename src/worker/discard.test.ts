@@ -128,8 +128,12 @@ describe("Annuler les modifications", () => {
     await removeScreenItem(b.ctx.a, i1.id, data);
     expect(await getPendingChanges(b.ctx.a, s1.id, data)).toBeGreaterThan(0);
 
+    const stampBefore = (await data.screenItems.get(b.ctx.a, i2.id)).updatedAt;
+    await new Promise((r) => setTimeout(r, 5));
     const result = await discardScreenChanges(b.ctx.a, s1.id, data);
     expect(result).toEqual({ neverPublished: false, restored: 2, unavailable: [] });
+    // Élément réécrit : sa version change (la page oublie une saisie refusée en cours).
+    expect((await data.screenItems.get(b.ctx.a, i2.id)).updatedAt.getTime()).toBeGreaterThan(stampBefore.getTime());
     const restored = await snapshot(s1.id);
     // Même identifiants, même ordre, mêmes réglages ; l'élément encore là
     // garde son widget, l'élément recréé le retrouvera à la publication.

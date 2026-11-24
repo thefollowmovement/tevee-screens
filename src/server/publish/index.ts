@@ -26,6 +26,8 @@ export interface ScreenContentItem {
   durationSeconds: number | null;
   fromAt: Date | null;
   toAt: Date | null;
+  /** Dernière écriture de l'élément. */
+  updatedAt: Date;
 }
 
 export interface ScreenContent {
@@ -67,6 +69,7 @@ export async function getScreenContent(
         durationSeconds: item.durationSeconds,
         fromAt: item.fromAt,
         toAt: item.toAt,
+        updatedAt: item.updatedAt,
       };
     }),
     pendingChanges: countPendingChanges(items, screen.publishedItems),
