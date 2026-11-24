@@ -1,4 +1,4 @@
-// QA T08b (tour 1) — « Modifier un écran » dans un vrai navigateur, contre
+// QA T08b (tours 1 et 2) — « Modifier un écran » dans un vrai navigateur, contre
 // `next start` et les données de démonstration (Le Comptoir : Vitrine avec
 // un élément « Café + croissant 3 € », jamais publié, médias pas encore
 // envoyés ; écran pas encore préparé par l'équipe Tevee).
@@ -91,10 +91,36 @@ test("parcours au clavier : réglages (heure sautée refusée, heure répétée 
   const status = row.getByRole("status").last();
   await expect(status).toContainText("n'existe pas à Paris");
   await expect(status).not.toContainText(JARGON);
-  // Français correct, et la saisie reste dans les champs pour être corrigée.
-  await expect.soft(status).toContainText("pour le début de la période");
-  await expect.soft(row.getByLabel("À partir du")).toHaveValue("2026-03-29T02:30");
-  await expect.soft(duree).toHaveValue("20");
+  // Français correct, et la saisie reste dans les champs pour être corrigée (corrigé au tour 2 : assertions strictes).
+  await expect(status).toContainText("pour le début de la période");
+  await expect(row.getByLabel("À partir du")).toHaveValue("2026-03-29T02:30");
+  await expect(duree).toHaveValue("20");
+  // Le résumé de la ligne, lui, n'a pas bougé (rien d'enregistré).
+  await expect(row).not.toContainText("Durée : 20 s");
+
+  // Tour 2 : fin avant le début → refus, les trois champs gardent la saisie.
+  await row.getByLabel("À partir du").fill("2026-11-02T10:00");
+  await row.getByLabel("Jusqu'au").fill("2026-11-01T10:00");
+  await row.getByRole("button", { name: "Enregistrer" }).press("Enter");
+  await expect(status).toContainText("La fin de la période d'affichage doit être après son début.");
+  await expect(duree).toHaveValue("20");
+  await expect(row.getByLabel("À partir du")).toHaveValue("2026-11-02T10:00");
+  await expect(row.getByLabel("Jusqu'au")).toHaveValue("2026-11-01T10:00");
+
+  // Tour 2 : durée hors bornes bloquée par le navigateur (rien n'est envoyé), saisie gardée.
+  await duree.fill("90000");
+  await row.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(duree).toHaveValue("90000");
+  expect(await duree.evaluate((el: HTMLInputElement) => el.validity.rangeOverflow)).toBe(true);
+
+  // Correction : seule la fin est changée, le reste de la saisie gardée est réutilisé.
+  await duree.fill("20");
+  await row.getByLabel("Jusqu'au").fill("2026-11-03T10:00");
+  await row.getByRole("button", { name: "Enregistrer" }).press("Enter");
+  await expect(page.getByTestId("element-ecran").first()).toContainText("Période : Du 02/11/2026 10:00 au 03/11/2026 10:00");
+  await expect(status).toContainText("Enregistré");
+  await expect(row.getByLabel("À partir du")).toHaveValue("2026-11-02T10:00");
+  await expect(row.getByLabel("Jusqu'au")).toHaveValue("2026-11-03T10:00");
 
   await duree.fill("20");
   await row.getByLabel("À partir du").fill("2026-10-25T02:30");
@@ -102,6 +128,10 @@ test("parcours au clavier : réglages (heure sautée refusée, heure répétée 
   await row.getByRole("button", { name: "Enregistrer" }).press("Enter");
   await expect(page.getByTestId("element-ecran").first()).toContainText("Durée : 20 s");
   await expect(page.getByTestId("element-ecran").first()).toContainText("Période : Du 25/10/2026 02:30 (heure d'été) au 25/10/2026 03:30");
+  // Après le succès, les champs montrent les valeurs enregistrées.
+  await expect(duree).toHaveValue("20");
+  await expect(row.getByLabel("À partir du")).toHaveValue("2026-10-25T02:30");
+  await expect(row.getByLabel("Jusqu'au")).toHaveValue("2026-10-25T03:30");
 
   // Publier : refus lisible (écran pas encore préparé / média pas prêt), jamais « publié ».
   await page.getByRole("button", { name: "Publier sur l'écran" }).press("Enter");
@@ -112,6 +142,14 @@ test("parcours au clavier : réglages (heure sautée refusée, heure répétée 
 
   // Annuler : confirmation au clavier, liste vide (jamais publié).
   await barre.getByRole("button", { name: "Annuler" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(barre.getByText(/Annuler la modification \?/)).toBeFocused();
+  // Tour 2 : « Non, garder mes modifications » rend le focus à « Annuler ».
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(barre.getByRole("button", { name: "Non, garder mes modifications" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(barre.getByRole("button", { name: "Annuler" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(barre.getByText(/Annuler la modification \?/)).toBeFocused();
   await page.keyboard.press("Tab");
