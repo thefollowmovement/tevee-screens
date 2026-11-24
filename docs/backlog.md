@@ -16,7 +16,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T06d | Verrou d'import par résolution TypeScript (test d'architecture) — reprend T06a + T06c | T06c | Fusionné avec T06f le 2026-11-23 (avait été bloqué, 3 tours) : relecteur APPROUVÉ, QA REFUSÉ — 3 contournements prouvés par build via `next.config.ts` (`turbopack.rules` avec chargeur maison ou `as: "*.js"`, clé calculée) ; branche poussée `feat/T06d-verrou-resolution` |
 | T06e | Configuration Next verrouillée par liste blanche exacte (suite de T06d) | T06d | Fusionné avec T06f le 2026-11-23 (avait été bloqué, 3 tours) : régression CSS (faux commentaire dans une chaîne masquant un `@plugin`) et `import.meta.glob` non vu ; branche poussée `feat/T06e-config-next` |
 | T06f | Clôture du verrou (décision de Mehdi : couper court) — fusionne T06a → T06f ensemble | T06e | Fait (2026-11-23, 3 tours, fusion par exception décidée par Mehdi : 2 trous connus en T14) |
-| T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06f, T04 | En cours (tour 1) |
+| T06b | Admin : vue d'ensemble, clients, attribution (interface) | T06f, T04 | En cours (tour 2) |
 | T07a | Médiathèque : envoi, contrôles, job d'envoi vers Xibo (moteur) | T05a | Fait (2026-11-20, 3 tours) |
 | T07b | Médiathèque : interface | T07a, T04 | Fait (2026-11-20, 1 tour) |
 | T08 | Modifier un écran + Publier avec suivi | T06, T07 | À faire |
