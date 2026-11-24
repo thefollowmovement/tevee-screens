@@ -748,3 +748,40 @@ describe("T08d : dépôt d'un fichier sur la page « Modifier un écran »", () 
     expect(await itemsOf(ids.ecranB)).toHaveLength(1);
   });
 });
+
+describe("T08d : refus puis « Annuler » sur un écran déjà publié", () => {
+  it("une date refusée n'écrit rien ; « Annuler » remet la liste et les champs publiés, le fichier déposé reste dans la médiathèque", async () => {
+    await as("a");
+    const published = await itemsOf(ids.vitrine);
+    await f.handle.db
+      .update(screens)
+      .set({
+        publishedItems: published.map((i) => ({ itemId: i.id, mediaId: i.mediaId, durationSeconds: i.d, fromAt: i.from, toAt: i.to })),
+        publishedAt: new Date(),
+      })
+      .where(eq(screens.id, ids.vitrine));
+    const space = f.ids.A;
+    // Une modification acceptée, puis une date refusée (02:30 n'existe pas le 29 mars 2026, heure d'été).
+    expect(await act("modifierElement", { itemId: ids.item1, espaceClientId: space, duree: "40", debut: "", fin: "" })).toMatchObject({ status: "ok" });
+    const refused = await act("modifierElement", { itemId: ids.item1, espaceClientId: space, duree: "40", debut: "2026-03-29T02:30", fin: "" });
+    expect(refused).toMatchObject({ status: "error" });
+    expect((await itemsOf(ids.vitrine)).find((i) => i.id === ids.item1)).toMatchObject({ d: 40, from: null });
+    // Un média prêt ajouté depuis la page (comme un fichier déposé).
+    expect(await act("ajouterMediaDepose", { screenId: ids.vitrine, mediaId: ids.menu, espaceClientId: space })).toMatchObject({ status: "ok" });
+    expect(visibleText(await page(ids.vitrine))).toContain("2 modifications pas encore publiées");
+
+    expect(await act("annulerModifications", { screenId: ids.vitrine, espaceClientId: space })).toEqual({
+      status: "ok",
+      message: "Modifications annulées : la liste est revenue à la dernière publication.",
+    });
+    const after = await itemsOf(ids.vitrine);
+    expect(after.map(({ id, mediaId, d, from, to }) => ({ id, mediaId, d, from, to }))).toEqual(
+      published.map(({ id, mediaId, d, from, to }) => ({ id, mediaId, d, from, to })),
+    );
+    const html = await page(ids.vitrine);
+    expect(visibleText(html)).toContain("Aucune modification à publier");
+    expect(html).toMatch(new RegExp(`id="reglages-${ids.item1}-duree"[^>]*value="15"|value="15"[^>]*id="reglages-${ids.item1}-duree"`));
+    // Le média reste dans la médiathèque du client.
+    expect(await f.handle.db.select().from(media).where(eq(media.id, ids.menu))).toHaveLength(1);
+  });
+});
