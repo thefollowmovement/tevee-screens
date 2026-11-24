@@ -69,6 +69,8 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 - **Critères** : job idempotent (relancé après une panne au milieu, il ne crée pas de doublons) ; testé avec pannes injectées.
 - Reprises T02/T03 : ajouter au client Xibo les lectures `GET /displaygroup`, `/playlist`, `/layout`, `/campaign` ; sur une erreur `resultatIncertain`, retrouver l'objet dans Xibo (nom/dossier) avant de recréer (tester avec la panne `afterHandler` du mock) ; à la réattribution d'un écran, vider aussi sa playlist **dans Xibo**, remettre à zéro son nom affiché et sa dernière capture, verrouiller la ligne (`SELECT … FOR UPDATE`).
 
+- Reprises T06b (à faire plus tard) : **invitation par e-mail** d'un nouvel utilisateur (lien de choix du mot de passe) avec le réglage SMTP de T12, à la place du mot de passe initial affiché une fois à l'admin ; changement de mot de passe par l'utilisateur lui-même ; colonne « Dernière publication » du tableau des clients à remplir avec T08 ; page « Tous les écrans » filtrable (aujourd'hui : écrans par client, et écrans non attribués sur la vue d'ensemble).
+
 ## T07 — Médiathèque
 - Import glisser-déposer, validation type/taille, recompression vidéo (ffmpeg) si disponible, upload vers Xibo (`POST /library`) dans le dossier du client, vignettes, suppression protégée si utilisé.
 - **Critères** : fichiers refusés avec message clair ; isolation testée ; upload en échec → job en échec visible.
