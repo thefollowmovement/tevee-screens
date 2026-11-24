@@ -14,9 +14,11 @@ import type { Database } from "@/server/db";
 import { clients, sessions, users } from "@/server/db/schema";
 import { writeAudit } from "./audit";
 import type { Auth } from "./better-auth";
-import type { AccessContext, Tx } from "./context";
-import { AccessDeniedError, NotFoundError, OtherTabError } from "./errors";
+import { hasControlCharacters, requireGlobalAdmin, type AccessContext, type Tx } from "./context";
+import { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "./errors";
 import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
+import { generateInitialPassword, hashPassword } from "./passwords";
+import { usersRepository, type User } from "./repositories/users";
 
 /** Message unique pour toute connexion refusée (on ne révèle pas si l'e-mail existe). */
 export const LOGIN_ERROR = "E-mail ou mot de passe incorrect.";
@@ -29,6 +31,11 @@ export const RATE_LIMIT_FULL_ERROR = "Trop de tentatives, réessayez plus tard."
 
 /** Longueur maximale d'une adresse e-mail (RFC 5321). Au-delà : refus immédiat. */
 export const EMAIL_MAX_LENGTH = 254;
+
+/** Forme acceptée d'une adresse e-mail pour un nouvel utilisateur. */
+const USER_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Longueur maximale du nom d'un utilisateur. */
+export const USER_NAME_MAX_LENGTH = 100;
 
 export interface CurrentSession {
   sessionId: string;
@@ -294,6 +301,33 @@ export function createAuthService(deps: {
         home: row?.role === "admin" ? "/admin" : "/ecrans",
         headers: result.headers,
       };
+    },
+
+    /**
+     * Équipe Tevee hors espace : crée un utilisateur pour un client, avec un
+     * mot de passe initial généré, haché par better-auth et enregistré par la
+     * garde (`users.createClientUserWithPasswordHash`). Le mot de passe en
+     * clair n'est renvoyé qu'ici, pour être affiché UNE fois à l'admin.
+     */
+    async createClientUser(
+      ctx: AccessContext,
+      input: { clientId: unknown; email: unknown; name: unknown },
+    ): Promise<{ user: User; initialPassword: string }> {
+      requireGlobalAdmin(ctx);
+      const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+      const name = typeof input.name === "string" ? input.name.trim() : "";
+      if (!USER_EMAIL_RE.test(email) || email.length > EMAIL_MAX_LENGTH || hasControlCharacters(email)) {
+        throw new ValidationError("Adresse e-mail invalide.");
+      }
+      if (name === "" || name.length > USER_NAME_MAX_LENGTH) {
+        throw new ValidationError(`Le nom doit faire entre 1 et ${USER_NAME_MAX_LENGTH} caractères.`);
+      }
+      if (hasControlCharacters(name)) throw new ValidationError("Le nom contient des caractères invalides.");
+      const clientId = typeof input.clientId === "string" ? input.clientId : "";
+      const initialPassword = generateInitialPassword();
+      const hash = await hashPassword(auth, initialPassword);
+      const user = await usersRepository(db).createClientUserWithPasswordHash(ctx, { email, name, clientId }, hash);
+      return { user, initialPassword };
     },
 
     /** Déconnecte l'appareil (ferme d'abord l'espace client ouvert, s'il y en a un). */

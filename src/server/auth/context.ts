@@ -138,6 +138,14 @@ export function allowedFields(
   return ctx.role === "admin" ? [...forEveryone, ...forAdmin] : forEveryone;
 }
 
+/**
+ * Caractères de contrôle (dont le caractère NUL, refusé par PostgreSQL) : jamais
+ * acceptés dans un texte saisi (nom, e-mail, ville…) ni dans un identifiant.
+ */
+export function hasControlCharacters(text: string): boolean {
+  return /[\u0000-\u001f\u007f]/.test(text);
+}
+
 /** Longueur maximale d'un identifiant (UUID : 36 ; données de démonstration : ~40). */
 export const MAX_IDENTIFIER_LENGTH = 128;
 
@@ -153,7 +161,7 @@ export function assertIdentifier(id: unknown, what: string): asserts id is strin
     typeof id !== "string" ||
     id.length === 0 ||
     id.length > MAX_IDENTIFIER_LENGTH ||
-    /[\u0000-\u001f\u007f]/.test(id)
+    hasControlCharacters(id)
   ) {
     throw new NotFoundError(what);
   }

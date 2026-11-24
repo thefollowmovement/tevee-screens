@@ -1,0 +1,79 @@
+// Gestion des clients et de leurs utilisateurs par l'équipe Tevee (hors de
+// l'espace d'un client). Tout passe par la garde (dépôts gardés), qui trace
+// chaque action dans le journal d'audit.
+import "server-only";
+import {
+  getDataAccess,
+  hasControlCharacters,
+  NotFoundError,
+  requireGlobalAdmin,
+  ValidationError,
+  type AccessContext,
+  type Client,
+  type DataAccess,
+  type User,
+} from "@/server/auth";
+
+export const CLIENT_NAME_MAX_LENGTH = 100;
+export const CLIENT_CITY_MAX_LENGTH = 100;
+
+/** Texte libre d'un formulaire : espaces retirés, caractères de contrôle refusés. */
+function cleanText(value: unknown, max: number, label: string, required: boolean): string | null {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (text === "") {
+    if (required) throw new ValidationError(`${label} est obligatoire.`);
+    return null;
+  }
+  if (text.length > max) throw new ValidationError(`${label} : ${max} caractères au plus.`);
+  if (hasControlCharacters(text)) throw new ValidationError(`${label} contient des caractères invalides.`);
+  return text;
+}
+
+/** Crée un client (actif). */
+export async function createClient(
+  ctx: AccessContext,
+  input: { name: unknown; city: unknown },
+  options: { data?: DataAccess } = {},
+): Promise<Client> {
+  requireGlobalAdmin(ctx);
+  const data = options.data ?? getDataAccess();
+  const name = cleanText(input.name, CLIENT_NAME_MAX_LENGTH, "Le nom du client", true)!;
+  const city = cleanText(input.city, CLIENT_CITY_MAX_LENGTH, "La ville", false);
+  return data.clients.create(ctx, { name, city });
+}
+
+/**
+ * Désactive ou réactive un client. Désactivé : ses utilisateurs ne peuvent
+ * plus se connecter (sessions refusées à la requête suivante), il disparaît
+ * de la liste d'attribution, et un admin dans son espace en est sorti.
+ */
+export async function setClientActive(
+  ctx: AccessContext,
+  clientId: unknown,
+  active: boolean,
+  options: { data?: DataAccess } = {},
+): Promise<Client> {
+  requireGlobalAdmin(ctx);
+  const data = options.data ?? getDataAccess();
+  if (typeof clientId !== "string") throw new NotFoundError("client");
+  return data.clients.update(ctx, clientId, { active });
+}
+
+/**
+ * Désactive ou réactive un utilisateur CLIENT (jamais un compte de l'équipe
+ * Tevee par cette voie). Désactivé : connexion refusée et sessions ouvertes
+ * refusées (et supprimées) à la requête suivante.
+ */
+export async function setClientUserActive(
+  ctx: AccessContext,
+  userId: unknown,
+  active: boolean,
+  options: { data?: DataAccess } = {},
+): Promise<User> {
+  requireGlobalAdmin(ctx);
+  const data = options.data ?? getDataAccess();
+  if (typeof userId !== "string") throw new NotFoundError("utilisateur");
+  const user = await data.users.get(ctx, userId);
+  if (user.role !== "client") throw new NotFoundError("utilisateur");
+  return data.users.update(ctx, user.id, { active });
+}

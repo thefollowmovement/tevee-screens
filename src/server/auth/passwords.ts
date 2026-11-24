@@ -1,5 +1,6 @@
 // Mots de passe : règles et enregistrement (toujours haché par better-auth).
 import "server-only";
+import { randomInt } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { accounts, sessions } from "@/server/db/schema";
@@ -39,4 +40,28 @@ export async function storePasswordHash(tx: Executor | Database, userId: string,
     await tx.insert(accounts).values({ userId, accountId: userId, providerId: "credential", password: hash });
   }
   await tx.delete(sessions).where(eq(sessions.userId, userId));
+}
+
+/** Caractères du mot de passe initial (sans 0/O, 1/l/I : lisible à recopier). */
+const INITIAL_PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/**
+ * Mot de passe initial d'un nouvel utilisateur : 4 groupes de 5 caractères
+ * tirés au hasard (générateur cryptographique), ex. « k7Pqa-3mXab-… ». Environ
+ * 115 bits d'entropie. Affiché une seule fois à l'admin, jamais enregistré en
+ * clair ni écrit dans un journal.
+ */
+export function generateInitialPassword(): string {
+  for (;;) {
+    const groups = Array.from({ length: 4 }, () =>
+      Array.from({ length: 5 }, () => INITIAL_PASSWORD_ALPHABET[randomInt(INITIAL_PASSWORD_ALPHABET.length)]).join(""),
+    );
+    const password = groups.join("-");
+    try {
+      assertStrongPassword(password);
+      return password;
+    } catch {
+      // Tirage trop peu varié (improbable) : on recommence.
+    }
+  }
 }

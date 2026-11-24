@@ -14,7 +14,8 @@ export const CLIENT_MENU: readonly NavItem[] = [
 
 /** Menu de l'espace admin. */
 export const ADMIN_MENU: readonly NavItem[] = [
-  { href: "/admin", label: "Clients", exact: true },
+  { href: "/admin", label: "Vue d'ensemble", exact: true },
+  { href: "/admin/clients", label: "Clients" },
   { href: "/admin/journal", label: "Journal" },
 ];
 

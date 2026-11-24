@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import {
   campaignScreens,
@@ -18,6 +18,7 @@ import {
   requireAdmin,
   requireGlobalAdmin,
   assertIdentifier,
+  hasControlCharacters,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -96,6 +97,7 @@ function cleanScreenName(name: string): string {
   if (cleaned === "" || cleaned.length > SCREEN_NAME_MAX_LENGTH) {
     throw new ValidationError(`Le nom de l'écran doit faire entre 1 et ${SCREEN_NAME_MAX_LENGTH} caractères.`);
   }
+  if (hasControlCharacters(cleaned)) throw new ValidationError("Le nom de l'écran contient des caractères invalides.");
   return cleaned;
 }
 
@@ -111,6 +113,38 @@ export interface ScreenAssignment {
   previous: Screen;
   /** Tâche « prepare_screen » créée : préparation (client) ou nettoyage (écran libéré) dans Xibo. */
   job: Job;
+  /**
+   * Vrai quand la même demande venait d'être faite (double clic, formulaire
+   * envoyé deux fois) : rien n'a été modifié et `job` est la tâche déjà créée.
+   */
+  alreadyRequested?: boolean;
+}
+
+/**
+ * Ce que l'admin voyait quand il a envoyé le formulaire : client actuel de
+ * l'écran et dernière tâche « prepare_screen » de l'écran (null : aucune).
+ * Vérifié sous verrou : si l'écran a changé entre-temps, la demande n'est pas
+ * appliquée (sauf si c'est exactement la même demande, encore active : elle
+ * est renvoyée telle quelle, sans nouvelle tâche).
+ */
+export interface AssignmentExpectation {
+  clientId: string | null;
+  latestJobId: string | null;
+}
+
+/** Message quand l'écran a changé depuis l'affichage du formulaire. */
+export const SCREEN_CHANGED_MEANWHILE =
+  "Cet écran a changé entre-temps (attribué, retiré ou relancé par ailleurs) : rechargez la page.";
+
+/** Dernière tâche « prepare_screen » de l'écran (sous le verrou de la ligne de l'écran). */
+async function latestPrepareJob(tx: Executor, screenId: string): Promise<Job | undefined> {
+  const [row] = await tx
+    .select()
+    .from(jobs)
+    .where(and(eq(jobs.type, "prepare_screen"), sql`${jobs.payload} ->> 'screenId' = ${screenId}`))
+    .orderBy(desc(jobs.createdAt), desc(jobs.id))
+    .limit(1);
+  return row;
 }
 
 /**
@@ -273,12 +307,33 @@ export function screensRepository(db: Database) {
       ctx: AccessContext,
       id: string,
       clientId: string | null,
-      options: { name?: string } = {},
+      options: { name?: string; expected?: AssignmentExpectation } = {},
     ): Promise<ScreenAssignment> {
       requireGlobalAdmin(ctx);
       const name = options.name === undefined ? undefined : cleanScreenName(options.name);
+      assertIdentifier(id, "écran");
+      if (clientId !== null) assertIdentifier(clientId, "client");
       return db.transaction(async (tx) => {
         const current = await lockVisibleScreen(tx, ctx, id);
+        if (options.expected) {
+          // Formulaire de l'interface admin : l'écran doit être tel que l'admin
+          // l'a vu. Un double clic (même demande, déjà enregistrée et encore
+          // active) renvoie la tâche existante sans en créer une autre.
+          const latest = await latestPrepareJob(tx, id);
+          const unchanged =
+            current.clientId === options.expected.clientId && (latest?.id ?? null) === options.expected.latestJobId;
+          if (!unchanged) {
+            const sameRequest =
+              latest !== undefined &&
+              current.clientId === clientId &&
+              latest.clientId === clientId &&
+              latest.createdByRole === "admin" &&
+              ["pending", "running", "waiting"].includes(latest.status) &&
+              (name === undefined || name === current.name);
+            if (sameRequest) return { screen: current, previous: current, job: latest, alreadyRequested: true };
+            throw new ValidationError(SCREEN_CHANGED_MEANWHILE);
+          }
+        }
         if (clientId !== null && current.clientId !== clientId && name === undefined) {
           throw new ValidationError("Donnez un nom à l'écran pour ce client.");
         }

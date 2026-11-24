@@ -15,6 +15,7 @@ import {
   getDataAccess,
   ValidationError,
   type AccessContext,
+  type AssignmentExpectation,
   type DataAccess,
   type ScreenAssignment,
 } from "@/server/auth";
@@ -24,6 +25,12 @@ export interface AssignmentOptions {
   data?: DataAccess;
   /** Dossier des fichiers stockés (défaut : STORAGE_DIR). */
   storageDir?: string;
+  /**
+   * Interface admin : état de l'écran vu par l'admin (client actuel, dernière
+   * tâche de préparation). Écran changé entre-temps : refus ; même demande
+   * déjà en cours (double clic) : la tâche existante est renvoyée.
+   */
+  expected?: AssignmentExpectation;
 }
 
 /** Supprime du disque l'ancienne capture (elle montre le contenu de l'ancien client). */
@@ -52,7 +59,10 @@ export async function assignScreen(
   const data = options.data ?? getDataAccess();
   if (typeof clientId !== "string" || clientId === "") throw new ValidationError("Choisissez un client.");
   // Droits (admin global), client existant et actif, nom valide : vérifiés par la garde.
-  const result = await data.screens.assignWithXiboJob(adminContext, screenId, clientId, { name: displayName });
+  const result = await data.screens.assignWithXiboJob(adminContext, screenId, clientId, {
+    name: displayName,
+    expected: options.expected,
+  });
   await removePreviousScreenshot(result, options.storageDir);
   return result;
 }
@@ -67,7 +77,7 @@ export async function unassignScreen(
   options: AssignmentOptions = {},
 ): Promise<ScreenAssignment> {
   const data = options.data ?? getDataAccess();
-  const result = await data.screens.assignWithXiboJob(adminContext, screenId, null);
+  const result = await data.screens.assignWithXiboJob(adminContext, screenId, null, { expected: options.expected });
   await removePreviousScreenshot(result, options.storageDir);
   return result;
 }
