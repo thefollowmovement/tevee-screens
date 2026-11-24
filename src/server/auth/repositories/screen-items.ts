@@ -27,6 +27,29 @@ export type ScreenItemUpdate = Partial<Omit<ScreenItemCreate, "mediaId">>;
 
 const ITEM_FIELDS = ["position", "durationSeconds", "fromAt", "toAt"] as const;
 
+/** Durée d'affichage maximale d'un élément (24 h). */
+export const MAX_ITEM_DURATION_SECONDS = 86_400;
+
+/** Durée et période lisibles avant d'écrire (sinon erreur de base peu claire). */
+function assertItemValues(values: { durationSeconds?: number | null; fromAt?: Date | null; toAt?: Date | null }): void {
+  const { durationSeconds, fromAt, toAt } = values;
+  if (
+    durationSeconds !== undefined &&
+    durationSeconds !== null &&
+    (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > MAX_ITEM_DURATION_SECONDS)
+  ) {
+    throw new ValidationError("La durée doit être un nombre entier de secondes, entre 1 seconde et 24 heures.");
+  }
+  for (const date of [fromAt, toAt]) {
+    if (date !== undefined && date !== null && (!(date instanceof Date) || Number.isNaN(date.getTime()))) {
+      throw new ValidationError("Date de la période d'affichage invalide.");
+    }
+  }
+  if (fromAt && toAt && toAt.getTime() <= fromAt.getTime()) {
+    throw new ValidationError("La fin de la période d'affichage doit être après son début.");
+  }
+}
+
 /** Élément visible = élément d'un écran visible. Renvoie aussi l'écran. */
 async function findVisibleItem(
   tx: Executor,
@@ -77,6 +100,7 @@ export function screenItemsRepository(db: Database) {
       return db.transaction(async (tx) => {
         const screen = await findVisibleScreen(tx, ctx, screenId);
         assertOnlyFields(input, allowedFields(ctx, ["mediaId", ...ITEM_FIELDS], ["xiboWidgetId"]));
+        assertItemValues(input);
         if (!screen.clientId) {
           throw new ValidationError("Cet écran n'est attribué à aucun client.");
         }
@@ -102,8 +126,13 @@ export function screenItemsRepository(db: Database) {
 
     async update(ctx: AccessContext, itemId: string, patch: ScreenItemUpdate): Promise<ScreenItem> {
       return db.transaction(async (tx) => {
-        const { screen } = await findVisibleItem(tx, ctx, itemId);
+        const { item, screen } = await findVisibleItem(tx, ctx, itemId);
         assertOnlyFields(patch, allowedFields(ctx, ITEM_FIELDS, ["xiboWidgetId"]));
+        assertItemValues({
+          durationSeconds: patch.durationSeconds,
+          fromAt: patch.fromAt === undefined ? item.fromAt : patch.fromAt,
+          toAt: patch.toAt === undefined ? item.toAt : patch.toAt,
+        });
         const row = firstOrNotFound(
           await tx
             .update(screenItems)
@@ -120,6 +149,49 @@ export function screenItemsRepository(db: Database) {
           details: { itemId, ...patch },
         });
         return row;
+      });
+    },
+
+    /**
+     * Nouvel ordre de « ce qui passe sur cet écran » : `itemIds` doit contenir
+     * TOUS les éléments de l'écran, chacun une fois (sinon refus : une liste
+     * périmée, affichée avant un ajout ailleurs, ne doit rien perdre).
+     */
+    async reorder(ctx: AccessContext, screenId: string, itemIds: readonly string[]): Promise<ScreenItem[]> {
+      return db.transaction(async (tx) => {
+        const screen = await findVisibleScreen(tx, ctx, screenId);
+        if (!Array.isArray(itemIds)) throw new ValidationError("Ordre invalide.");
+        for (const id of itemIds) assertIdentifier(id, "élément");
+        const current = await tx
+          .select()
+          .from(screenItems)
+          .where(eq(screenItems.screenId, screenId))
+          .orderBy(asc(screenItems.position))
+          .for("update");
+        const known = new Set(current.map((i) => i.id));
+        if (
+          new Set(itemIds).size !== itemIds.length ||
+          itemIds.length !== current.length ||
+          itemIds.some((id) => !known.has(id))
+        ) {
+          throw new ValidationError(
+            "La liste a changé entre-temps (élément ajouté ou retiré ailleurs) : rechargez la page puis recommencez.",
+          );
+        }
+        for (const [position, id] of itemIds.entries()) {
+          await tx
+            .update(screenItems)
+            .set({ position })
+            .where(and(eq(screenItems.id, id), eq(screenItems.screenId, screenId), itemInScope(tx, ctx)));
+        }
+        await writeAudit(tx, ctx, {
+          action: "screen_item.reorder",
+          targetType: "screen",
+          targetId: screenId,
+          clientId: screen.clientId,
+          details: { itemIds: [...itemIds] },
+        });
+        return tx.select().from(screenItems).where(eq(screenItems.screenId, screenId)).orderBy(asc(screenItems.position));
       });
     },
 

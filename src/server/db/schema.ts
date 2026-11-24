@@ -211,6 +211,16 @@ export const verifications = pgTable(
 
 // ─── Écrans et médias ──────────────────────────────────────────────────────
 
+/** Un élément tel qu'il a été publié (instantané, voir `screens.published_items`). */
+export interface PublishedItem {
+  itemId: string;
+  mediaId: string;
+  durationSeconds: number | null;
+  /** Instants ISO (UTC) ou nul. */
+  fromAt: string | null;
+  toAt: string | null;
+}
+
 /**
  * Un écran = un display Xibo. `client_id` nul = écran détecté mais pas encore
  * attribué. Les autres identifiants Xibo sont remplis quand l'écran est
@@ -257,6 +267,15 @@ export const screens = pgTable(
     xiboMissingCountedAt: timestamp("xibo_missing_counted_at", { withTimezone: true }),
     /** Rempli quand l'écran est introuvable dans Xibo (3 lectures sans lui) ; nul sinon. */
     xiboMissingAt: timestamp("xibo_missing_at", { withTimezone: true }),
+    /**
+     * Contenu envoyé à Xibo par la dernière publication réussie (étape
+     * « Envoyée au serveur »), écrit par le worker (tâche `publish`). Sert à
+     * compter les « modifications pas encore publiées ». Nul : rien de publié
+     * depuis l'attribution au client actuel (remis à nul à la réattribution).
+     */
+    publishedItems: jsonb("published_items").$type<PublishedItem[]>(),
+    /** Instant où ce contenu a été envoyé (nul si rien de publié). */
+    publishedAt: timestamp("published_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -575,6 +594,11 @@ export const jobs = pgTable(
       .where(
         sql`${t.type} IN ('upload_media', 'delete_media') AND ${t.status} IN ('pending', 'running', 'waiting')`,
       ),
+    // Une seule publication active par écran : deux tâches n'écrivent jamais
+    // en même temps dans la même playlist (double clic → la même tâche).
+    uniqueIndex("jobs_publish_active_idx")
+      .on(sql`(${t.payload} ->> 'screenId')`)
+      .where(sql`${t.type} = 'publish' AND ${t.status} IN ('pending', 'running', 'waiting')`),
     check("jobs_attempts_check", sql`${t.attempts} >= 0`),
     check(
       "jobs_type_check",

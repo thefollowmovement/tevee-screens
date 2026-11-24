@@ -34,7 +34,8 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
     - option `skip` (ajoutée par la QA T05a) : laisse passer normalement les N premières requêtes correspondantes avant d'appliquer la panne (ex. `{"type":"http","path":"/api/display","status":500,"skip":1,"times":1}` = la 2e page d'une liste paginée échoue) ;
     - `{"type":"screenshotImage","displayId":1,"base64":"…"}` (ajouté par la QA T05a) : image envoyée par l'écran à ses prochaines captures (taille ou format au choix) ;
     - `{"type":"expireTokens"}` : tous les tokens deviennent invalides ;
-    - `{"type":"displayOffline","displayId":1}` / `{"type":"displayOnline","displayId":1}`.
+    - `{"type":"displayOffline","displayId":1}` / `{"type":"displayOnline","displayId":1}` ;
+    - `{"type":"mediaInventoryStatus","displayId":1,"status":2,"hold":true}` (T08a) : force l'état de téléchargement d'un écran (1 = à jour, 2 = téléchargement, 3 = pas à jour) ; `hold: true` le fige (un `collectNow` ne le fait plus passer à « à jour »), `hold: false` rend le comportement normal.
   - `DELETE /__control/fault` : retire les pannes.
   - `GET /__control/requests` : journal des requêtes reçues ; `GET /__control/state` : état courant.
 
