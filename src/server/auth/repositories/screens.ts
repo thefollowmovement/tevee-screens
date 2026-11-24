@@ -78,7 +78,7 @@ export async function findVisibleScreen(
 }
 
 /** Même chose, ligne verrouillée jusqu'à la fin de la transaction (`SELECT … FOR UPDATE`). */
-async function lockVisibleScreen(tx: Executor, ctx: AccessContext, id: string): Promise<Screen> {
+export async function lockVisibleScreen(tx: Executor, ctx: AccessContext, id: string): Promise<Screen> {
   const scope = resolveScope(ctx);
   const [row] = await tx
     .select()

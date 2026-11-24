@@ -46,6 +46,7 @@ export { findMediaUsage, MEDIA_BEING_DELETED } from "./repositories/media";
 export { PUBLISH_REQUESTS_KEY, SCREEN_NOT_READY } from "./repositories/publications";
 export { MAX_ITEM_DURATION_SECONDS } from "./repositories/screen-items";
 export type {
+  RestoreResult,
   ScreenItem,
   ScreenItemCreate,
   ScreenItemUpdate,

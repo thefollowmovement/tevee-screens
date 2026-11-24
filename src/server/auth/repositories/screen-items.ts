@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { screenItems, screens } from "@/server/db/schema";
+import { media, screenItems, screens } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
   allowedFields,
@@ -15,7 +15,7 @@ import {
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { findMediaForUse } from "./media";
-import { findVisibleScreen, type Screen } from "./screens";
+import { findVisibleScreen, lockVisibleScreen, type Screen } from "./screens";
 
 export type ScreenItem = typeof screenItems.$inferSelect;
 type ScreenItemInsert = typeof screenItems.$inferInsert;
@@ -37,6 +37,18 @@ export const MAX_ITEM_DURATION_SECONDS = 86_400;
  * la date ne serait pas enregistrée telle quelle.
  */
 export const MAX_ITEM_DATE = new Date("2038-01-01T00:00:00+01:00");
+
+/** Résultat de « Annuler les modifications » (`restorePublished`). */
+export interface RestoreResult {
+  items: ScreenItem[];
+  /** Rien n'avait jamais été publié sur cet écran (liste vidée). */
+  neverPublished: boolean;
+  /**
+   * Éléments publiés qui n'ont pas pu être remis : média supprimé de la
+   * médiathèque (`name` nul) ou en cours de suppression.
+   */
+  unavailable: { mediaId: string; name: string | null }[];
+}
 
 /** Durée et période lisibles avant d'écrire (sinon erreur de base peu claire). */
 function assertItemValues(values: { durationSeconds?: number | null; fromAt?: Date | null; toAt?: Date | null }): void {
@@ -79,6 +91,11 @@ async function findVisibleItem(
     if (error instanceof NotFoundError) throw new NotFoundError("élément");
     throw error;
   }
+}
+
+/** Média publié de l'élément `itemId` dans l'instantané (`undefined` s'il n'y est pas). */
+function keepMedia(published: readonly { itemId: string; mediaId: string }[], itemId: string): string | undefined {
+  return published.find((p) => p.itemId === itemId)?.mediaId;
 }
 
 /** Condition « l'élément est sur un écran du périmètre » (pour le WHERE des écritures). */
@@ -209,6 +226,98 @@ export function screenItemsRepository(db: Database) {
           .from(screenItems)
           .where(eq(screenItems.screenId, screenId))
           .orderBy(asc(screenItems.position), asc(screenItems.createdAt), asc(screenItems.id));
+      });
+    },
+
+    /**
+     * « Annuler les modifications » : remet la liste de l'écran exactement
+     * comme à la dernière publication (`screens.published_items`) — mêmes
+     * éléments (mêmes identifiants), même ordre, mêmes durées et périodes ;
+     * liste vide si rien n'a jamais été publié. Un élément encore présent
+     * garde son widget connu ; un élément retiré depuis est recréé avec son
+     * identifiant. Un média publié qui n'est plus utilisable (supprimé, en
+     * cours de suppression, ou d'un autre client) n'est pas remis : il est
+     * renvoyé dans `unavailable`. Le tout dans une transaction, ligne de
+     * l'écran verrouillée (le worker écrit `published_items` sur cette ligne).
+     */
+    async restorePublished(ctx: AccessContext, screenId: string): Promise<RestoreResult> {
+      return db.transaction(async (tx) => {
+        resolveScope(ctx);
+        assertIdentifier(screenId, "écran");
+        const screen = await lockVisibleScreen(tx, ctx, screenId);
+        if (!screen.clientId) throw new ValidationError("Cet écran n'est attribué à aucun client.");
+        const current = await tx
+          .select()
+          .from(screenItems)
+          .where(eq(screenItems.screenId, screenId))
+          .orderBy(asc(screenItems.position), asc(screenItems.createdAt), asc(screenItems.id))
+          .for("update");
+        const published = screen.publishedItems ?? [];
+        const mediaIds = [...new Set(published.map((p) => p.mediaId))];
+        // Médias du client de l'écran, verrouillés en partage (pas de
+        // suppression qui démarre pendant la remise en place).
+        const mediaRows =
+          mediaIds.length === 0
+            ? []
+            : await tx
+                .select({ id: media.id, name: media.name, deletingAt: media.deletingAt })
+                .from(media)
+                .where(and(inArray(media.id, mediaIds), eq(media.clientId, screen.clientId)))
+                .for("share");
+        const mediaById = new Map(mediaRows.map((m) => [m.id, m]));
+        const keep = published.filter((p) => mediaById.get(p.mediaId)?.deletingAt === null);
+        const unavailable = published
+          .filter((p) => mediaById.get(p.mediaId)?.deletingAt !== null)
+          .map((p) => ({ mediaId: p.mediaId, name: mediaById.get(p.mediaId)?.name ?? null }));
+
+        const keepIds = new Set(keep.map((p) => p.itemId));
+        const currentById = new Map(current.map((i) => [i.id, i]));
+        const removed = current.filter((i) => !keepIds.has(i.id) || i.mediaId !== keepMedia(keep, i.id));
+        if (removed.length > 0) {
+          await tx.delete(screenItems).where(
+            and(
+              eq(screenItems.screenId, screenId),
+              inArray(
+                screenItems.id,
+                removed.map((i) => i.id),
+              ),
+            ),
+          );
+        }
+        for (const [position, p] of keep.entries()) {
+          const values = {
+            position,
+            durationSeconds: p.durationSeconds,
+            fromAt: p.fromAt === null ? null : new Date(p.fromAt),
+            toAt: p.toAt === null ? null : new Date(p.toAt),
+          };
+          const existing = currentById.get(p.itemId);
+          if (existing && existing.mediaId === p.mediaId) {
+            await tx
+              .update(screenItems)
+              .set(values)
+              .where(and(eq(screenItems.id, p.itemId), eq(screenItems.screenId, screenId)));
+          } else {
+            await tx.insert(screenItems).values({ ...values, id: p.itemId, screenId, mediaId: p.mediaId });
+          }
+        }
+        await writeAudit(tx, ctx, {
+          action: "screen_item.discard",
+          targetType: "screen",
+          targetId: screenId,
+          clientId: screen.clientId,
+          details: {
+            restored: keep.length,
+            removed: removed.filter((i) => !keepIds.has(i.id)).map((i) => i.id),
+            unavailableMediaIds: unavailable.map((u) => u.mediaId),
+          },
+        });
+        const items = await tx
+          .select()
+          .from(screenItems)
+          .where(eq(screenItems.screenId, screenId))
+          .orderBy(asc(screenItems.position), asc(screenItems.createdAt), asc(screenItems.id));
+        return { items, unavailable, neverPublished: screen.publishedItems === null };
       });
     },
 

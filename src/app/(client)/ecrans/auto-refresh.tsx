@@ -9,17 +9,28 @@ export const AUTO_REFRESH_EVERY_MS = 12_000;
 export const AUTO_REFRESH_MAX_MS = 3 * 60_000;
 
 /**
- * Tant qu'une capture est en attente ou en cours (`active`), relit la page
- * toutes les 12 s (au plus 3 min, et pas quand l'onglet est caché) pour que
+ * Tant qu'une capture (ou, page « Modifier un écran », une publication) est
+ * en attente ou en cours (`active`), relit la page toutes les 12 s (au plus
+ * 3 min par défaut, et pas quand l'onglet est caché) pour que
  * l'image et l'état de la carte apparaissent sans recharger. Passe par une
  * action serveur qui appelle `refresh()` de Next.
  */
-export function AutoRefresh({ active }: { active: boolean }) {
+export function AutoRefresh({
+  active,
+  everyMs = AUTO_REFRESH_EVERY_MS,
+  maxMs = AUTO_REFRESH_MAX_MS,
+}: {
+  active: boolean;
+  /** Intervalle (par défaut 12 s). */
+  everyMs?: number;
+  /** Plafond (par défaut 3 min). */
+  maxMs?: number;
+}) {
   useEffect(() => {
     if (!active) return;
     const startedAt = Date.now();
     const timer = window.setInterval(() => {
-      if (Date.now() - startedAt > AUTO_REFRESH_MAX_MS) {
+      if (Date.now() - startedAt > maxMs) {
         window.clearInterval(timer);
         return;
       }
@@ -31,8 +42,8 @@ export function AutoRefresh({ active }: { active: boolean }) {
           // Réseau coupé : on réessaiera au prochain tour.
         }
       });
-    }, AUTO_REFRESH_EVERY_MS);
+    }, everyMs);
     return () => window.clearInterval(timer);
-  }, [active]);
+  }, [active, everyMs, maxMs]);
   return null;
 }
