@@ -276,7 +276,8 @@ describe("migration 0006 sur une base existante", () => {
       await cp(root, dir, { recursive: true });
       const journalPath = path.join(dir, "meta/_journal.json");
       const journal = JSON.parse(await readFile(journalPath, "utf8")) as { entries: { tag: string }[] };
-      journal.entries = journal.entries.filter((e) => e.tag !== "0006_alertes_audit");
+      // Base « en 0005 » : la 0006 et toutes les suivantes (0007 de T08a…) retirées.
+      journal.entries = journal.entries.filter((e) => e.tag < "0006");
       await writeFile(journalPath, JSON.stringify(journal));
 
       const handle = createDatabase("pglite:memory");
