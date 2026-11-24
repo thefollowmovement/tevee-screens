@@ -2,6 +2,33 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-25 00:45 — Session automatique
+- Tickets fusionnés :
+  - **T08c** — corrections de la publication (commit de fusion f5414c1, 1 tour, relecture et QA d'accord du premier coup). Concrètement :
+    - le test qui échouait parfois par hasard (« 500 » trouvé dans un identifiant) ne regarde plus que le texte visible ;
+    - une saisie refusée dans « Modifier la durée et la période » n'est plus effacée quand on déplace un élément ou qu'une publication se termine ;
+    - la colonne admin « Dernière publication » est remplie (date et heure de Paris, ou « Jamais ») ;
+    - les 3 étapes affichées repartent de zéro quand une publication est relancée ;
+    - si un média de la liste est en cours de suppression, le commerçant voit exactement pourquoi la publication a échoué et quoi faire ;
+    - les dates de période sont acceptées du 01/01/2000 au 31/12/2037 23:59 (avant, 01/01/2038 00:00 passait et 1970 aussi) ; un 30 février affiche « cette date n'existe pas » ;
+    - « 1e3 » dans la durée est refusé tout de suite ; un avertissement prévient quand la période d'un média est déjà terminée ; l'avertissement d'« Annuler » n'apparaît plus si la publication n'a pas encore commencé ; la page continue de se mettre à jour (une fois par minute) tant qu'elle attend un écran éteint.
+  - **T08d** — déposer un fichier directement sur la page « Modifier un écran » (commit de fusion a015acc, 2 tours). Le commerçant glisse une photo ou une vidéo (ou appuie sur « Choisir un fichier », aussi depuis un téléphone) : elle part dans sa médiathèque avec les mêmes contrôles qu'avant, puis s'ajoute toute seule en fin de liste quand elle est prête (« Envoi en cours… » → « Préparation pour l'écran… » → « Prêt »). Ce que les contrôles ont attrapé : un même fichier pouvait être ajouté deux fois à l'écran (double clic, deux onglets) ; la page relisait toute la médiathèque toutes les 3 secondes (trop lourd) ; un message disait « à droite » alors que sur téléphone la médiathèque est en dessous. Un test « refus puis Annuler » sur un écran déjà publié a aussi été ajouté. 3 416 tests verts.
+- Tickets bloqués : aucun.
+- Décisions prises : T08c a été découpé en deux (T08c = corrections, T08d = dépôt d'un fichier sur la page). L'équité de la file des tâches et le glisser-déposer au doigt passent en T14 (sur téléphone, les boutons Monter/Descendre suffisent). Un fichier déposé sur la page n'est ajouté qu'une fois à l'écran même si on clique deux fois ou si deux onglets sont ouverts ; « Ajouter depuis la médiathèque » permet toujours de mettre volontairement le même média deux fois.
+- Question toujours ouverte pour Mehdi : quand une publication attend un écran éteint, elle part à son retour avec la liste **la plus récente** (même les modifications faites pendant l'attente, sans recliquer « Publier »). Est-ce voulu ? On n'y touche pas sans ta réponse.
+- Question nouvelle pour Mehdi : si le commerçant ferme la page pendant qu'un fichier déposé se prépare, le fichier finit dans sa médiathèque mais n'est pas ajouté à l'écran (la page lui demande de rester jusqu'à « Prêt »). Faut-il que l'ajout se fasse même page fermée ?
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **Avant tout : appliquer la nouvelle migration (0008)** sur la base de production, puis ouvrir « Modifier un écran » sur un écran déjà rempli : durées et périodes doivent être intactes.
+  2. Mettre une date de fin au 31/12/2037 23:59, publier, et vérifier dans Xibo que la date est enregistrée sans décalage.
+  3. Pendant une publication, mettre un média de la liste en suppression : le commerçant doit voir « Le média « … » est en cours de suppression : retirez-le de la liste puis publiez à nouveau. »
+  4. Débrancher un écran, publier, laisser la page ouverte plus de 20 min : les étapes doivent continuer à se mettre à jour environ une fois par minute, et la publication aboutir toute seule au rebranchement.
+  5. Dans le Chrome, Firefox ou Safari d'un commerçant, taper « 1e3 » puis « 1,5 » dans la durée : message de l'app pour « 1e3 », message du navigateur pour « 1,5 ».
+  6. Sur « Modifier un écran », déposer une image JPG puis une vidéo MP4 d'environ 100 Mo depuis un téléphone : « Envoi en cours… N % » → « Préparation pour l'écran… » → « Prêt », le média s'ajoute en fin de liste et le compteur de modifications augmente de 1. Publier : le média doit passer à l'écran.
+  7. Avec une longue vidéo, noter combien de temps Xibo met à la rendre « prête » : au-delà de 15 min, la page abandonne et dit d'ajouter le média depuis « Ajouter depuis la médiathèque ».
+  8. Un fichier refusé par Xibo (format refusé par le serveur) : le message ne doit contenir ni « Xibo » ni code d'erreur.
+  9. La colonne « Dernière publication » de l'admin doit afficher la date de la dernière publication réussie du client.
+- Prochain ticket : T09 (campagnes : création, liste, pause, duplication).
+
 ## 2026-11-24 21:42 — Session automatique
 - Tickets fusionnés : T08b — la page « Modifier un écran » (commit de fusion 0b89f7f, 3 tours). Depuis « Mes écrans », le commerçant ouvre un écran et peut maintenant :
   - voir la liste de ce qui passe, dans l'ordre (vignette, nom, image ou vidéo, durée, période) ;
