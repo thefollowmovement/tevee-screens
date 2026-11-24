@@ -18,6 +18,7 @@ import {
   listBlockedDeletions,
   listLibrary,
   mediaState,
+  mediaStateById,
   retryUpload,
   unblockMedia,
   UPLOAD_FAILED_GENERIC,
@@ -258,5 +259,60 @@ describe("suppression bloquée et « Débloquer » (admin global)", () => {
     await expect(deleteMedia(b.ctx.a, media.id, deps)).rejects.toMatchObject({ places: ["l'écran « Vitrine »"] });
     const row = (await b.handle.db.select().from(mediaTable).where(eq(mediaTable.id, media.id)))[0]!;
     expect(row.deletingAt).toBeNull();
+  });
+});
+
+describe("mediaStateById (dépôt de fichier, T08d)", () => {
+  it("même état que la médiathèque : en envoi, échec, prêt ; ignore les tâches des autres médias", async () => {
+    const { media } = await importAs(b.ctx.a, "Cible.png");
+    const other = await importAs(b.ctx.a, "Autre.png");
+    expect((await mediaStateById(b.ctx.a, media.id, deps)).state.kind).toBe("uploading");
+    await b.handle.db
+      .update(jobs)
+      .set({ status: "failed", error: "Xibo est en erreur (code 500)" })
+      .where(eq(jobs.id, other.job.id));
+    expect((await mediaStateById(b.ctx.a, media.id, deps)).state.kind).toBe("uploading");
+    await runAll();
+    const ready = await mediaStateById(b.ctx.a, media.id, deps);
+    expect(ready.state).toEqual(await stateOf(b.ctx.a, media.id));
+    expect(ready.state.kind).toBe("ready");
+    expect(ready.media.id).toBe(media.id);
+  });
+
+  it("échec d'envoi : message lisible, comme la médiathèque", async () => {
+    const { media, job } = await importAs(b.ctx.a);
+    await b.handle.db.update(jobs).set({ status: "failed", error: "Xibo est en erreur (code 500)" }).where(eq(jobs.id, job.id));
+    const { state } = await mediaStateById(b.ctx.a, media.id, deps);
+    expect(state).toMatchObject({ kind: "upload_failed", message: UPLOAD_FAILED_GENERIC });
+    expect(state).toEqual(await stateOf(b.ctx.a, media.id));
+  });
+
+  it("isolation : le média de A est introuvable pour B ; identifiant invalide refusé", async () => {
+    const { media } = await importAs(b.ctx.a);
+    await expect(mediaStateById(b.ctx.b, media.id, deps)).rejects.toThrow(NotFoundError);
+    await expect(mediaStateById(actingAs(b.ids.B), media.id, deps)).rejects.toThrow(NotFoundError);
+    expect((await mediaStateById(actingAs(b.ids.A), media.id, deps)).state.kind).toBe("uploading");
+    await expect(mediaStateById(b.ctx.a, "pas-un-id", deps)).rejects.toThrow();
+  });
+});
+
+describe("screenItems.addOnce (dépôt de fichier, T08d)", () => {
+  it("ajoute à la fin une seule fois, même en simultané ; un autre client ne peut rien ajouter", async () => {
+    const { media } = await importAs(b.ctx.a);
+    await runAll();
+    const results = await Promise.all([
+      data.screenItems.addOnce(b.ctx.a, b.ids.screen1, media.id),
+      data.screenItems.addOnce(b.ctx.a, b.ids.screen1, media.id),
+    ]);
+    expect(results.filter((r) => r.added)).toHaveLength(1);
+    expect(results[0]!.item.id).toBe(results[1]!.item.id);
+    expect(await b.handle.db.select().from(screenItems).where(eq(screenItems.screenId, b.ids.screen1))).toHaveLength(1);
+    // « Ajouter » (mini médiathèque) peut toujours l'ajouter volontairement une seconde fois.
+    await data.screenItems.add(b.ctx.a, b.ids.screen1, { mediaId: media.id, position: 1 });
+    expect(await b.handle.db.select().from(screenItems).where(eq(screenItems.screenId, b.ids.screen1))).toHaveLength(2);
+
+    await expect(data.screenItems.addOnce(b.ctx.b, b.ids.screen1, media.id)).rejects.toThrow(NotFoundError);
+    await expect(data.screenItems.addOnce(b.ctx.b, b.ids.screen2, media.id)).rejects.toThrow(NotFoundError);
+    expect(await b.handle.db.select().from(screenItems).where(eq(screenItems.screenId, b.ids.screen2))).toHaveLength(0);
   });
 });

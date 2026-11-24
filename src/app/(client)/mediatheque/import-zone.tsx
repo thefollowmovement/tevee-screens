@@ -51,9 +51,29 @@ interface Upload {
 const INTERRUPTED = "L'envoi a été interrompu (connexion perdue ?). Vérifiez votre connexion, puis réessayez.";
 const NOT_SIGNED_IN = "Vous n'êtes plus connecté : reconnectez-vous puis réessayez.";
 
-/** Envoie un fichier ; renvoie null si c'est bon, sinon le message d'erreur. */
-function send(file: File, clientId: string, onProgress: (percent: number) => void): Promise<string | null> {
+/** Résultat de l'envoi d'un fichier à la médiathèque. */
+export type UploadResult = { ok: true; mediaId: string; name: string } | { ok: false; error: string };
+
+type UploadBody = { error?: unknown; media?: { id?: unknown; name?: unknown } } | null;
+
+function readBody(text: string): UploadBody {
+  try {
+    return JSON.parse(text) as UploadBody;
+  } catch {
+    // Réponse illisible (proxy, page d'erreur) : message générique.
+    return null;
+  }
+}
+
+/**
+ * Envoie un fichier à la médiathèque (`POST /api/medias`, même route pour la
+ * médiathèque et pour le dépôt sur la page d'un écran).
+ */
+const SAVE_FAILED = "Le fichier n'a pas pu être enregistré. Réessayez.";
+
+export function uploadFile(file: File, clientId: string, onProgress: (percent: number) => void): Promise<UploadResult> {
   return new Promise((resolve) => {
+    const fail = (error: string) => resolve({ ok: false, error });
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/medias?nom=${encodeURIComponent(file.name)}`);
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
@@ -62,20 +82,28 @@ function send(file: File, clientId: string, onProgress: (percent: number) => voi
       if (event.lengthComputable && event.total > 0) onProgress(Math.round((event.loaded / event.total) * 100));
     };
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) return resolve(null);
-      if (xhr.status === 401) return resolve(NOT_SIGNED_IN);
-      try {
-        const body = JSON.parse(xhr.responseText) as { error?: unknown };
-        if (typeof body.error === "string" && body.error) return resolve(body.error);
-      } catch {
-        // Réponse illisible (proxy, page d'erreur) : message générique.
+      const body = readBody(xhr.responseText);
+      if (xhr.status >= 200 && xhr.status < 300) {
+        const id = body?.media?.id;
+        const name = body?.media?.name;
+        // Réponse inattendue (pas d'identifiant) : on ne prétend pas que c'est enregistré.
+        if (typeof id !== "string" || id === "") return fail(SAVE_FAILED);
+        return resolve({ ok: true, mediaId: id, name: typeof name === "string" ? name : file.name });
       }
-      resolve("Le fichier n'a pas pu être enregistré. Réessayez.");
+      if (xhr.status === 401) return fail(NOT_SIGNED_IN);
+      if (typeof body?.error === "string" && body.error) return fail(body.error);
+      fail(SAVE_FAILED);
     };
-    xhr.onerror = () => resolve(INTERRUPTED);
-    xhr.onabort = () => resolve(INTERRUPTED);
+    xhr.onerror = () => fail(INTERRUPTED);
+    xhr.onabort = () => fail(INTERRUPTED);
     xhr.send(file);
   });
+}
+
+/** Envoie un fichier ; renvoie null si c'est bon, sinon le message d'erreur. */
+async function send(file: File, clientId: string, onProgress: (percent: number) => void): Promise<string | null> {
+  const result = await uploadFile(file, clientId, onProgress);
+  return result.ok ? null : result.error;
 }
 
 export function ImportZone({ clientId }: { clientId: string }) {

@@ -159,6 +159,26 @@ export async function listLibrary(
   );
 }
 
+/**
+ * État d'UN média (vérification répétée du dépôt de fichier, T08d) : lit
+ * seulement ce média et ses tâches d'envoi/suppression, sans toucher aux
+ * fichiers. Un média d'un autre client : « introuvable » (garde).
+ */
+export async function mediaStateById(
+  ctx: AccessContext,
+  mediaId: string,
+  deps: Pick<MediaServiceDeps, "data"> = defaultMediaDeps(),
+): Promise<{ media: Media; state: MediaState }> {
+  assertMediaId(mediaId);
+  const media = await deps.data.media.get(ctx, mediaId);
+  // Les tâches d'un média sont toujours créées après lui.
+  const jobs = (await deps.data.jobs.list(ctx, { createdSince: media.createdAt })).filter(
+    (job) => job.payload.mediaId === media.id,
+  );
+  const { latest, active } = jobsByMedia(jobs);
+  return { media, state: mediaState(media, latest.get(media.id), active.get(media.id)) };
+}
+
 /** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */
 function isUniqueViolation(error: unknown, depth = 0): boolean {
   if (!error || typeof error !== "object" || depth > 5) return false;

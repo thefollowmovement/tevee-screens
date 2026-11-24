@@ -12,6 +12,9 @@ export interface EditorActionState {
  */
 export const AUTO_IMAGE_SECONDS = 10;
 
+/** Suivi d'un fichier déposé sur la page : `waiting` tant que le média part vers les écrans. */
+export type DropState = EditorActionState & { waiting?: boolean };
+
 export const EDITOR_IDLE: EditorActionState = { status: "idle", message: null };
 
 export const NOT_FOUND_MESSAGE =
@@ -27,6 +30,7 @@ export const PUBLISH_ALREADY =
 export const SAVED = "Enregistré. Pensez à publier pour mettre l'écran à jour.";
 export const REMOVED = (name: string) => `« ${name} » a été retiré de la liste.`;
 export const ADDED = (name: string) => `« ${name} » a été ajouté à la fin de la liste.`;
+export const ALREADY_ADDED = (name: string) => `« ${name} » est déjà dans la liste.`;
 export const MOVED = (name: string, position: number, total: number) =>
   `« ${name} » est maintenant en position ${position} sur ${total}.`;
 export const DISCARDED = "Modifications annulées : la liste est revenue à la dernière publication.";
@@ -45,3 +49,10 @@ export function unavailableNote(names: readonly (string | null)[]): string {
   ];
   return `Attention : ${parts.join(", ")} ; ${names.length > 1 ? "ils n'ont" : "il n'a"} pas pu être remis. Publiez pour mettre l'écran à jour.`;
 }
+
+/** Dépôt d'un fichier sur la page (T08d). */
+export const DROP_WAITING = "Préparation pour l'écran…";
+export const DROP_NOT_SENT =
+  "Ce fichier n'a pas pu être préparé pour vos écrans. Ouvrez la médiathèque pour réessayer l'envoi.";
+export const DROP_TIMEOUT =
+  "La préparation prend plus de temps que prévu. Le fichier est dans votre médiathèque : ajoutez-le depuis « Ajouter depuis la médiathèque » quand il sera prêt.";
