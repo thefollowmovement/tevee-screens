@@ -120,6 +120,7 @@ describe("statut lisible d'une diffusion express", () => {
       "En préparation",
       "Terminée",
       "Annulée",
+      "Remplacée", // T10b1b
       "Arrêt en cours",
       "N'a pas pu être lancée",
     ]);

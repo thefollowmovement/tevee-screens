@@ -223,9 +223,11 @@ async function findReplacements(
       endsAt: expressBroadcasts.endsAt,
       startsAt: expressBroadcasts.startsAt,
       screenId: expressBroadcastScreens.screenId,
+      ownScreen: sql<boolean>`${screens.clientId} IS NOT DISTINCT FROM ${clientId}`,
     })
     .from(expressBroadcastScreens)
     .innerJoin(expressBroadcasts, eq(expressBroadcasts.id, expressBroadcastScreens.broadcastId))
+    .innerJoin(screens, eq(screens.id, expressBroadcastScreens.screenId))
     .where(
       and(
         inArray(
@@ -245,7 +247,9 @@ async function findReplacements(
       entry = { broadcastId: r.broadcastId, mediaId: r.mediaId, endsAt: r.endsAt, screenIds: [], remainingScreenIds: [] };
       result.set(r.broadcastId, entry);
     }
-    (requested.has(r.screenId) ? entry.screenIds : entry.remainingScreenIds).push(r.screenId);
+    // Seul un écran du client peut être repris (un lien vers l'écran d'un autre
+    // client, qui ne devrait pas exister, n'est jamais touché).
+    (requested.has(r.screenId) && r.ownScreen ? entry.screenIds : entry.remainingScreenIds).push(r.screenId);
   }
   return [...result.values()].filter((r) => r.screenIds.length > 0);
 }
