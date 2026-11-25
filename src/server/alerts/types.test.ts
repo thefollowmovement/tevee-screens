@@ -7,7 +7,7 @@ const JARGON = /xibo|layout|display ?group|widget|daypart|playlist|api|http|500|
 
 describe("texte d'une alerte pour le commerçant", () => {
   it("chaque type de tâche a un texte de la liste fermée, sans jargon", () => {
-    for (const jobType of ["upload_media", "delete_media", "publish", "sync_campaign", "express_broadcast", "prepare_screen", "screenshot", "<script>", 42, undefined]) {
+    for (const jobType of ["upload_media", "delete_media", "publish", "sync_campaign", "sync_express", "prepare_screen", "screenshot", "<script>", 42, undefined]) {
       const text = clientAlertText({ type: "job_failed", details: { jobType } }, { mediaName: "Promo", screenName: "Vitrine" });
       expect(text).not.toMatch(JARGON);
       expect(text.length).toBeGreaterThan(20);

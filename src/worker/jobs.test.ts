@@ -205,9 +205,9 @@ describe("sécurité des jobs (payload non fiable)", () => {
     expect(await job(j.id)).toMatchObject({ status: "succeeded" });
   });
 
-  // « publish » est pris en charge depuis T08a : on prend un type encore sans handler.
+  // « publish » est pris en charge depuis T08a, « sync_express » depuis T10a : on prend un type encore sans handler.
   it("type pas encore pris en charge : en échec avec une raison", async () => {
-    const j = await data.jobs.create(b.ctx.a, { type: "express_broadcast", payload: { broadcastId: "e1" } });
+    const j = await data.jobs.create(b.ctx.admin, { type: "reconcile", payload: {} });
     await run();
     expect((await job(j.id)).error).toMatch(/pas encore pris en charge/);
   });

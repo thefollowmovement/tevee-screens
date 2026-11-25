@@ -40,7 +40,13 @@ export type { Client, ClientCreate, ClientUpdate } from "./repositories/clients"
 export type {
   ExpressBroadcast,
   ExpressBroadcastCreate,
+  ExpressBroadcastStart,
   ExpressBroadcastUpdate,
+} from "./repositories/express-broadcasts";
+export {
+  EXPRESS_ALREADY_OVER,
+  EXPRESS_SYNC_REQUESTS_KEY,
+  ExpressFieldError,
 } from "./repositories/express-broadcasts";
 export type { Job, JobCreate, JobUpdate } from "./repositories/jobs";
 export type { Media, MediaCreate, MediaUpdate, MediaUsage } from "./repositories/media";

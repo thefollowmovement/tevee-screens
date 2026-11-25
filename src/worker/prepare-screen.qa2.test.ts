@@ -521,7 +521,7 @@ describe("QA2 — règle « l'écran appartient au client de la tâche », dans 
     ["publish", { screenId: "S" }, "pending"],
     ["publish", { screenId: "S" }, "waiting"],
     ["sync_campaign", { screenIds: ["X", "S"] }, "pending"],
-    ["express_broadcast", { screenIds: ["S"] }, "waiting"],
+    ["sync_express", { screenIds: ["S"] }, "waiting"],
     ["screenshot", { screenId: "S" }, "pending"],
   ] as const)("tâche %s %j %s : annulée par la réattribution", async (type, payload, status) => {
     const p = JSON.parse(JSON.stringify(payload).replaceAll('"S"', JSON.stringify(b.ids.screen1)).replaceAll('"X"', JSON.stringify(b.ids.screen3))) as Record<string, unknown>;
@@ -533,7 +533,7 @@ describe("QA2 — règle « l'écran appartient au client de la tâche », dans 
   it.each([
     ["publish", { screenId: "S" }],
     ["sync_campaign", { screenIds: ["X", "S"] }],
-    ["express_broadcast", { screenIds: ["S"] }],
+    ["sync_express", { screenIds: ["S"] }],
     ["prepare_screen", { screenId: "S" }],
   ] as const)("tâche %s %j en cours : réattribution ET libération refusées, rien ne change", async (type, payload) => {
     const p = JSON.parse(JSON.stringify(payload).replaceAll('"S"', JSON.stringify(b.ids.screen1)).replaceAll('"X"', JSON.stringify(b.ids.screen3))) as Record<string, unknown>;

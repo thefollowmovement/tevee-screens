@@ -151,11 +151,11 @@ export function jobsRepository(db: Database) {
     },
 
     create(ctx: AccessContext, input: JobCreate): Promise<Job> {
-      // Synchronisation d'une campagne : créée seulement par le service des
-      // campagnes, dans la transaction de la modification (T09b).
+      // Synchronisation d'une campagne (T09b) ou d'une diffusion express (T10a) :
+      // créée seulement par son service, dans la transaction de la modification.
       return db.transaction((tx) => {
         resolveScope(ctx); // contexte invalide : refusé par la garde avant tout le reste
-        if (ctx.role !== "admin" && input?.type === "sync_campaign") {
+        if (ctx.role !== "admin" && (input?.type === "sync_campaign" || input?.type === "sync_express")) {
           throw new AccessDeniedError("Cette tâche est créée automatiquement par l'application.");
         }
         return insertJob(tx, ctx, input);

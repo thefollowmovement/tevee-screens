@@ -1,5 +1,5 @@
 // Règles communes aux tâches qui ÉCRIVENT dans Xibo pour un écran
-// (prepare_screen dès T06a ; publish, sync_campaign, express_broadcast en T08
+// (prepare_screen dès T06a ; publish, sync_campaign, sync_express en T08
 // à T10 doivent les utiliser aussi). Voir docs/decisions.md (T06a, tour 2).
 //
 // 1. L'écran doit toujours appartenir au client de la tâche : vérifié au
