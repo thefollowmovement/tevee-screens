@@ -151,7 +151,15 @@ export function jobsRepository(db: Database) {
     },
 
     create(ctx: AccessContext, input: JobCreate): Promise<Job> {
-      return db.transaction((tx) => insertJob(tx, ctx, input));
+      // Synchronisation d'une campagne : créée seulement par le service des
+      // campagnes, dans la transaction de la modification (T09b).
+      return db.transaction((tx) => {
+        resolveScope(ctx); // contexte invalide : refusé par la garde avant tout le reste
+        if (ctx.role !== "admin" && input?.type === "sync_campaign") {
+          throw new AccessDeniedError("Cette tâche est créée automatiquement par l'application.");
+        }
+        return insertJob(tx, ctx, input);
+      });
     },
 
     async update(ctx: AccessContext, id: string, patch: JobUpdate): Promise<Job> {

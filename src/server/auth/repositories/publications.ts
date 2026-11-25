@@ -33,6 +33,25 @@ async function lockScreen(tx: Executor, ctx: AccessContext, screenId: string) {
   return row;
 }
 
+/**
+ * Écran préparé dans Xibo pour son client actuel : display group et playlist
+ * enregistrés, et dernière tâche `prepare_screen` réussie pour ce client.
+ * Utilisé par la publication et par les campagnes (T09b).
+ */
+export async function isScreenPrepared(
+  tx: Executor,
+  screen: Pick<typeof screens.$inferSelect, "id" | "clientId" | "xiboPlaylistId" | "xiboDisplayGroupId">,
+): Promise<boolean> {
+  if (!screen.clientId || screen.xiboPlaylistId === null || screen.xiboDisplayGroupId === null) return false;
+  const [prepared] = await tx
+    .select({ status: jobs.status, clientId: jobs.clientId })
+    .from(jobs)
+    .where(and(eq(jobs.type, "prepare_screen"), sql`${jobs.payload} ->> 'screenId' = ${screen.id}`))
+    .orderBy(desc(jobs.createdAt), desc(jobs.id))
+    .limit(1);
+  return prepared?.status === "succeeded" && prepared.clientId === screen.clientId;
+}
+
 /** Tâche de publication active (en attente, en cours, ou en pause) de l'écran. */
 export async function findActivePublishJob(tx: Executor, screenId: string): Promise<Job | undefined> {
   const [row] = await tx
@@ -70,20 +89,7 @@ export function publicationsRepository(db: Database) {
       return db.transaction(async (tx) => {
         const screen = await lockScreen(tx, ctx, screenId);
         if (!screen.clientId) throw new ValidationError("Cet écran n'est attribué à aucun client.");
-        const [prepared] = await tx
-          .select({ status: jobs.status, clientId: jobs.clientId })
-          .from(jobs)
-          .where(and(eq(jobs.type, "prepare_screen"), sql`${jobs.payload} ->> 'screenId' = ${screenId}`))
-          .orderBy(desc(jobs.createdAt), desc(jobs.id))
-          .limit(1);
-        if (
-          screen.xiboPlaylistId === null ||
-          screen.xiboDisplayGroupId === null ||
-          prepared?.status !== "succeeded" ||
-          prepared.clientId !== screen.clientId
-        ) {
-          throw new ValidationError(SCREEN_NOT_READY);
-        }
+        if (!(await isScreenPrepared(tx, screen))) throw new ValidationError(SCREEN_NOT_READY);
         const rows = await tx
           .select({ name: media.name, clientId: media.clientId, xiboMediaId: media.xiboMediaId, deletingAt: media.deletingAt })
           .from(screenItems)

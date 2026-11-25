@@ -111,6 +111,9 @@ export interface MockCampaign {
   campaignId: number;
   isLayoutSpecific: number;
   layoutIds: number[];
+  /** Campagne créée par POST /campaign (les campagnes propres à un layout prennent le nom du layout). */
+  name?: string;
+  folderId?: number;
 }
 
 export interface MockEvent {

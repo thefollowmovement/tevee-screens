@@ -193,6 +193,8 @@ async function scenarioComplet(c: XiboClient): Promise<void> {
   await c.deleteScheduleRecurrence(evenement.eventId);
   await c.deleteScheduleEvent(ponctuel.eventId);
 
+  const campagne = await c.createCampaign({ name: "Conformité campagne", folderId: dossier.id, layoutIds: [layout2.layoutId] });
+  await c.deleteCampaign(campagne.campaignId);
   await c.deleteLayout(layout2.layoutId);
   await c.isMediaUsed(media.mediaId);
   await c.deleteMedia(media.mediaId, { forceDelete: true, purge: true });

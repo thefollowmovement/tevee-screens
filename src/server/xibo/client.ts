@@ -479,6 +479,22 @@ export class XiboClient {
     return this.#http.paginate<XiboCampaign>("/campaign", { ...filter });
   }
 
+  /** Crée une campagne Xibo (liste de layouts diffusés à la suite), ex. pour une campagne Tevee (T09b). */
+  async createCampaign(input: { name: string; folderId?: number; layoutIds: number[] }): Promise<XiboCampaign> {
+    return avecId<XiboCampaign>(
+      await this.#data("POST", "/campaign", {
+        form: { type: "list", name: input.name, folderId: input.folderId, layoutIds: input.layoutIds },
+      }),
+      "campaignId",
+      "POST /campaign",
+    );
+  }
+
+  /** Supprime une campagne Xibo (ses layouts sont conservés). */
+  async deleteCampaign(campaignId: number): Promise<void> {
+    await this.#action("DELETE", "/campaign/{campaignId}", { path: { campaignId } });
+  }
+
   /** Crée un layout plein écran à partir d'une playlist ou d'un média. */
   async createFullscreenLayout(input: {
     id: number;
