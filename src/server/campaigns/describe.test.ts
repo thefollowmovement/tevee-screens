@@ -50,8 +50,20 @@ describe("describeCampaign", () => {
     expect(describeCampaign(makeRule({ frequency: "weekdays", weekdays: [1, 2, 3, 4, 5, 6, 7] }))).toMatch(/^Tous les jours /);
   });
 
-  it("récurrente sur un seul jour", () => {
-    expect(describeCampaign(makeRule({ endDate: "2026-12-01" }))).toContain(", le mardi 1er décembre 2026 seulement, ");
+  it("récurrente sur un seul jour : le jour seulement, sans « tous les jours »", () => {
+    expect(describeCampaign(makeRule({ endDate: "2026-12-01" }))).toBe(
+      "Le mardi 1er décembre 2026 seulement, de 18:00 à 20:00, à la place du contenu habituel.",
+    );
+    expect(
+      describeCampaign(makeRule({ frequency: "weekdays", weekdays: [2], allDay: true, startTime: null, endTime: null, endDate: "2026-12-01" })),
+    ).toBe("Le mardi 1er décembre 2026 seulement, toute la journée, à la place du contenu habituel.");
+  });
+
+  it("fin à 24:00 dite « minuit » dans « de … à … »", () => {
+    expect(describeCampaign(makeRule({ startTime: "22:00", endTime: "24:00" }))).toMatch(/^Tous les jours de 22:00 à minuit, /);
+    expect(
+      describeCampaign(makeRule({ frequency: "once", startDate: "2026-12-04", endDate: "2026-12-04", startTime: "22:00", endTime: "24:00" })),
+    ).toBe("Une seule fois, le vendredi 4 décembre 2026 de 22:00 à minuit, à la place du contenu habituel.");
   });
 
   it("une seule fois, le même jour : forme simplifiée", () => {

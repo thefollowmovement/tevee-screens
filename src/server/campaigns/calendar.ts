@@ -54,23 +54,32 @@ export function parisDayOf(instant: Date): string {
  * Instants réels d'une heure murale de Paris : 0 (heure sautée de mars), 1 ou
  * 2 (heure répétée d'octobre, la plus ancienne d'abord). « 24:00 » = 00:00 du
  * lendemain (jamais ambiguë : les changements d'heure ont lieu à 02:00/03:00).
+ * Lève une erreur si le jour ou l'heure est mal formé, n'existe pas au
+ * calendrier ou est avant l'an 2000 : seules les règles validées par
+ * `validateCampaignRule` peuvent être calculées.
  */
 export function parisInstants(day: string, time: string): Date[] {
-  if (time === "24:00") return parisInstants(addDays(day, 1), "00:00");
-  return parisWallCandidates(`${day}T${time}`) ?? [];
+  if (time === "24:00" && isCalendarDay(day)) return parisInstants(addDays(day, 1), "00:00");
+  const found = parisWallCandidates(`${day}T${time}`);
+  if (found === null) {
+    throw new Error(
+      `Règle de campagne invalide : « ${day} ${time} » n'est pas un jour (AAAA-MM-JJ, à partir de l'an 2000) et une heure (HH:MM) acceptés. Validez la règle avec validateCampaignRule avant de la calculer.`,
+    );
+  }
+  return found;
 }
 
 /**
- * Instant d'une heure murale de Paris, sans refus : heure répétée → la
- * première (heure d'été) ; heure sautée (refusée à la saisie, mais une donnée
- * ancienne pourrait en contenir) → 03:00, le premier instant qui existe.
+ * Instant d'une heure murale de Paris : heure répétée → la première (heure
+ * d'été) ; heure sautée (refusée à la saisie, mais une donnée ancienne
+ * pourrait en contenir) → 03:00, le premier instant qui existe ce jour-là.
+ * Saisie invalide → erreur (voir `parisInstants`).
  */
 export function parisInstant(day: string, time: string): Date {
   const found = parisInstants(day, time);
   if (found.length > 0) return found[0]!;
-  const after = parisInstants(day, "03:00");
-  if (after.length > 0) return after[0]!;
-  throw new Error(`Heure de Paris impossible : ${day} ${time}`);
+  // Paris saute toujours de 02:00 à 03:00 : 03:00 existe forcément.
+  return parisInstants(day, "03:00")[0]!;
 }
 
 /** Heure murale au format Xibo « AAAA-MM-JJ HH:MM:SS » ; « 24:00 » s'écrit « lendemain 00:00:00 ». */

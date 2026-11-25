@@ -3,6 +3,7 @@
 // Les créneaux sont calculés en heure de Paris : « 18:00 » reste 18:00 à Paris
 // avant et après un changement d'heure (l'instant UTC change). Une journée
 // entière du dernier dimanche de mars dure 23 h, celle d'octobre 25 h.
+import { MIN_ITEM_DATE } from "@/server/auth/period-limits";
 import { BUSINESS_TIME_ZONE } from "@/server/screens/format";
 import { addDays, isoWeekday, parisDayOf, parisInstant } from "./calendar";
 import { MAX_OCCURRENCES, type CampaignStatus, type CampaignTiming } from "./rule";
@@ -13,6 +14,14 @@ export interface Occurrence {
 }
 
 const DAY_MS = 86_400_000;
+/**
+ * Bornes des fenêtres de calcul : les jours se comparent comme des textes
+ * « AAAA-MM-JJ », valables seulement pour des années à 4 chiffres. Aucune
+ * campagne valide ne commence avant 2000 ; au-delà de 9998, la borne de
+ * MAX_OCCURRENCES est atteinte bien avant.
+ */
+const WINDOW_MIN = MIN_ITEM_DATE.getTime();
+const WINDOW_MAX = Date.UTC(9999, 0, 1);
 
 /** Créneau d'une campagne « une seule fois ». */
 export function onceInterval(rule: CampaignTiming): Occurrence {
@@ -79,10 +88,14 @@ export function occurrences(rule: CampaignTiming, from: Date, to: Date): Occurre
     const interval = onceInterval(rule);
     return overlaps(interval) ? [interval] : [];
   }
+  // Fenêtre ramenée dans des années à 4 chiffres (les créneaux, eux, y sont tous).
+  const fromMs = Math.min(Math.max(from.getTime(), WINDOW_MIN), WINDOW_MAX);
+  const toMs = Math.min(Math.max(to.getTime(), WINDOW_MIN), WINDOW_MAX);
+  if (fromMs >= toMs) return [];
   // Un créneau répété ne déborde jamais sur le lendemain (fin au plus à 24:00) :
   // les jours avant celui de `from` ne peuvent pas chevaucher.
-  const fromDay = parisDayOf(from);
-  const toDay = parisDayOf(to);
+  const fromDay = parisDayOf(new Date(fromMs));
+  const toDay = parisDayOf(new Date(toMs));
   let day = fromDay > rule.startDate ? fromDay : rule.startDate;
   const lastDay = rule.endDate !== null && rule.endDate < toDay ? rule.endDate : toDay;
   const result: Occurrence[] = [];

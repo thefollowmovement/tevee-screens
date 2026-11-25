@@ -46,8 +46,16 @@ function describeDays(rule: CampaignTiming): string {
   const days = [...new Set(rule.weekdays)].sort((a, b) => a - b);
   if (days.length === 7) return "Tous les jours";
   if (days.join(",") === "1,2,3,4,5") return "Du lundi au vendredi";
-  const named = joinFrench(days.map((d) => `le ${DAY_NAMES[d - 1]}`));
-  return named.charAt(0).toUpperCase() + named.slice(1);
+  return capitalize(joinFrench(days.map((d) => `le ${DAY_NAMES[d - 1]}`)));
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Heure de fin dans « de … à … » : « 24:00 » se dit « minuit ». */
+function spokenEnd(time: string | null): string {
+  return time === "24:00" ? "minuit" : (time ?? "");
 }
 
 
@@ -62,15 +70,15 @@ function describeWhen(rule: CampaignTiming): string {
         : `Une seule fois, en continu du ${start} au ${end} inclus`;
     }
     return endDate === rule.startDate
-      ? `Une seule fois, le ${start} de ${rule.startTime} à ${rule.endTime}`
+      ? `Une seule fois, le ${start} de ${rule.startTime} à ${spokenEnd(rule.endTime)}`
       : `Une seule fois, du ${start} à ${rule.startTime} au ${end} à ${rule.endTime}`;
   }
-  let period: string;
-  if (rule.endDate === null) period = `à partir du ${start}, sans date de fin`;
-  else if (rule.endDate === rule.startDate) period = `le ${start} seulement`;
-  else period = `du ${start} au ${formatCalendarDay(rule.endDate)}`;
-  const hours = rule.allDay ? ", toute la journée" : ` de ${rule.startTime} à ${rule.endTime}`;
-  return `${describeDays(rule)}${hours}, ${period}`;
+  const hours = rule.allDay ? "toute la journée" : `de ${rule.startTime} à ${spokenEnd(rule.endTime)}`;
+  // Un seul jour possible : le dire simplement, sans « tous les jours ».
+  if (rule.endDate === rule.startDate) return `Le ${start} seulement, ${hours}`;
+  const period =
+    rule.endDate === null ? `à partir du ${start}, sans date de fin` : `du ${start} au ${formatCalendarDay(rule.endDate)}`;
+  return `${describeDays(rule)}${rule.allDay ? ", " : " "}${hours}, ${period}`;
 }
 
 function describeWhat(options: { screenNames?: readonly string[]; mediaCount?: number }): string | null {

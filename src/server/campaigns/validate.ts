@@ -81,8 +81,11 @@ export const MESSAGES = {
   screensMissing: "Choisissez au moins un écran.",
 } as const;
 
-// Caractères de contrôle (C0, DEL, C1) : sauts de ligne, tabulations…
-const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
+// Caractères de contrôle et de mise en forme invisibles (comme
+// src/server/media/formats.ts) : sauts de ligne, tabulations, espaces sans
+// chasse, inversion du sens d'écriture, séparateurs de ligne/paragraphe…
+const HIDDEN_CHARACTERS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const HIDDEN_CHARACTERS_ALL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 /** Heure saisie « HH:MM » (secondes « :00 » facultatives, envoyées par certains navigateurs). */
 function readTime(raw: string | null | undefined): string {
@@ -121,8 +124,9 @@ export function validateCampaignRule(
   const errors: CampaignRuleErrors = {};
 
   const name = (input.name ?? "").trim();
-  if (name === "") errors.name = MESSAGES.nameMissing;
-  else if (CONTROL_CHARACTERS.test(name)) errors.name = MESSAGES.nameInvalid;
+  // Un nom fait seulement d'espaces et de caractères invisibles est un nom manquant.
+  if (name.replace(HIDDEN_CHARACTERS_ALL, "").trim() === "") errors.name = MESSAGES.nameMissing;
+  else if (HIDDEN_CHARACTERS.test(name)) errors.name = MESSAGES.nameInvalid;
   else if ([...name].length > NAME_MAX_LENGTH) errors.name = MESSAGES.nameTooLong;
 
   const frequency = (CAMPAIGN_FREQUENCIES as readonly string[]).includes(input.frequency)
