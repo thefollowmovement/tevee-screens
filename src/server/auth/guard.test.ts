@@ -8,6 +8,7 @@ import * as schema from "@/server/db/schema";
 import { resolveScope } from "./context";
 import {
   AccessDeniedError,
+  EXPRESS_RAW_WRITE_DENIED,
   NotFoundError,
   ValidationError,
   type AccessContext,
@@ -255,7 +256,9 @@ describe("contraintes de la base", () => {
     expect(
       created.endsAt.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris" }),
     ).toBe("03:30:00");
-    await f.data.expressBroadcasts.delete(f.ctx.a, created.id);
+    // Suppression : refusée au client (T10b1), faite par l'admin global.
+    await expect(f.data.expressBroadcasts.delete(f.ctx.a, created.id)).rejects.toThrow(EXPRESS_RAW_WRITE_DENIED);
+    await f.data.expressBroadcasts.delete(f.ctx.admin, created.id);
   });
 
   // T10b1 : contrainte de la base vérifiée par les deux chemins d'écriture (brut admin global, service client).

@@ -14,7 +14,7 @@ import {
   screens,
   users,
 } from "@/server/db/schema";
-import { AccessDeniedError, NotFoundError, type AccessContext } from "./index";
+import { AccessDeniedError, EXPRESS_RAW_WRITE_DENIED, NotFoundError, type AccessContext } from "./index";
 import { createFixture, type Fixture } from "./test-fixtures";
 import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
 import { makeExpressReady } from "@/test-utils/express-ready";
@@ -519,7 +519,9 @@ describe("isolation — écrans d'une diffusion express", () => {
       screenIds: [ids.screenA],
     });
     expect(created.clientId).toBe(ids.A);
-    await data.expressBroadcasts.delete(ctx.a, created.id);
+    // T10b1 : suppression refusée au client, faite par l'admin global.
+    await expect(data.expressBroadcasts.delete(ctx.a, created.id)).rejects.toThrow(EXPRESS_RAW_WRITE_DENIED);
+    await data.expressBroadcasts.delete(ctx.admin, created.id);
   });
 });
 

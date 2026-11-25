@@ -27,6 +27,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   AccessDeniedError,
+  EXPRESS_AFTER_FAILURE_KEY,
   EXPRESS_SYNC_REQUESTS_KEY,
   NotFoundError,
   ValidationError,
@@ -374,8 +375,8 @@ export const syncExpressHandler: JobHandler = {
   },
 };
 
-/** Marqueur du payload : tâche de retrait créée après l'échec d'une diffusion (une seule fois). */
-export const EXPRESS_AFTER_FAILURE_KEY = "afterFailure";
+/** Marqueur du payload (défini avec la garde, qui l'ignore pour le message d'échec affiché). */
+export { EXPRESS_AFTER_FAILURE_KEY };
 
 /**
  * Appelée par la boucle du worker : crée une tâche `sync_express` (rôle

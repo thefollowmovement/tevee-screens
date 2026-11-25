@@ -320,7 +320,8 @@ describe("QA tour 2 — suppression refusée quand un identifiant Xibo est rense
     const { data, ids, ctx, handle } = f;
     await data.expressBroadcasts.update(ctx.admin, ids.expressA, { xiboEventId: 8888 });
     const before = await snapshotCounts(handle.db);
-    await expect(data.expressBroadcasts.delete(ctx.a, ids.expressA)).rejects.toBeInstanceOf(ValidationError);
+    // T10b1 : le client n'a jamais le droit de supprimer ; l'admin global est refusé tant que l'événement est enregistré.
+    await expect(data.expressBroadcasts.delete(ctx.a, ids.expressA)).rejects.toBeInstanceOf(AccessDeniedError);
     await expect(data.expressBroadcasts.delete(ctx.admin, ids.expressA)).rejects.toBeInstanceOf(ValidationError);
     expect(await snapshotCounts(handle.db)).toEqual(before);
   });

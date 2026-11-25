@@ -115,7 +115,73 @@ describe("lecture de la page « Diffusion express »", () => {
     expect(JSON.stringify(overview)).not.toMatch(JARGON);
   });
 
-  it("créée par le service : en préparation, puis visuel supprimé affiché sans planter", async () => {
+  it("échec puis retrait après échec réussi : le message du lancement reste, l'annulée reste « Annulée »", async () => {
+    const { data, ctx, ids, handle } = f;
+    const mk = (status: "failed" | "cancelled") =>
+      data.expressBroadcasts.create(ctx.admin, {
+        clientId: ids.A,
+        mediaId: ids.mediaA,
+        startsAt: new Date("2026-11-20T10:00:00Z"),
+        endsAt: new Date("2026-11-20T15:00:00Z"),
+        screenIds: [ids.screenA],
+        status,
+      });
+    const failed = await mk("failed");
+    const cancelled = await mk("cancelled");
+    const job = (clientId: string, broadcastId: string, minute: number, status: "failed" | "succeeded", error: string | null, afterFailure = false) => ({
+      clientId,
+      type: "sync_express" as const,
+      status,
+      error,
+      createdAt: new Date(`2026-11-20T10:${String(minute).padStart(2, "0")}:00Z`),
+      payload: { broadcastId, syncRequests: 0, ...(afterFailure ? { afterFailure: true } : {}) },
+    });
+    await handle.db.insert(jobs).values([
+      // Lancement en échec, puis retrait après échec (créé par le worker) réussi.
+      job(ids.A, failed.id, 1, "failed", EXPRESS_MESSAGES.mediaNotReady),
+      job(ids.A, failed.id, 2, "succeeded", null, true),
+      // Annulation pendant un lancement perdu : retrait en échec, puis retrait après échec réussi.
+      job(ids.A, cancelled.id, 1, "failed", EXPRESS_MESSAGES.cancelFailed),
+      job(ids.A, cancelled.id, 2, "succeeded", null, true),
+      // Tâche de B, plus récente, visant la diffusion de A : ignorée.
+      job(ids.B, failed.id, 5, "failed", EXPRESS_MESSAGES.screenNotReady),
+    ]);
+    // Cycle suivant du worker : rien ne change à l'affichage.
+    for (const c of [ctx.a, ctx.adminAsA]) {
+      const overview = await expressOverview(c, { data, now: during });
+      const byId = new Map([...overview.current, ...overview.upcoming, ...overview.recent].map((v) => [v.id, v]));
+      expect(byId.get(failed.id)).toMatchObject({ statusLabel: "N'a pas pu être lancée", message: EXPRESS_MESSAGES.mediaNotReady });
+      expect(byId.get(cancelled.id)).toMatchObject({ statusLabel: "Annulée", message: null });
+    }
+    // Lecture par la garde : rien pour B.
+    expect((await data.expressBroadcasts.latestSyncJobs(ctx.b, [failed.id, cancelled.id])).size).toBe(0);
+    expect((await data.expressBroadcasts.latestSyncJobs(ctx.a, [failed.id])).get(failed.id)).toEqual({
+      status: "succeeded",
+      error: null,
+      requestStatus: "failed",
+      failureError: EXPRESS_MESSAGES.mediaNotReady,
+    });
+  });
+
+  it("en attente, lancement en échec, fin passée : « N'a pas pu être lancée », jamais « Terminée »", async () => {
+    const { data, ctx, ids, handle } = f;
+    await handle.db.insert(jobs).values({
+      clientId: ids.A,
+      type: "sync_express",
+      status: "failed",
+      error: EXPRESS_MESSAGES.screenNotReady,
+      payload: { broadcastId: ids.expressA },
+    });
+    const after = new Date("2026-11-20T13:00:00Z");
+    const all = Object.values(await expressOverview(ctx.a, { data, now: after })).flat();
+    expect(all.find((v) => v.id === ids.expressA)).toMatchObject({
+      statusLabel: "N'a pas pu être lancée",
+      message: EXPRESS_MESSAGES.screenNotReady,
+      canCancel: false,
+    });
+  });
+
+  it("créée par le service : en préparation en heure de Paris ; libellé « visuel supprimé » sans jargon", async () => {
     const { data, ctx, ids } = f;
     await makeExpressReady(f.handle.db, { mediaIds: [ids.mediaA], screenIds: [ids.screenA] });
     const { broadcast } = await data.expressBroadcasts.createWithSyncJob(ctx.a, {

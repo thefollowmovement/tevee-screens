@@ -73,6 +73,35 @@ describe("statut lisible d'une diffusion express", () => {
     ["annulée, retrait en cours", b({ status: "cancelled" }), job("pending"), "stopping", null],
     ["annulée, retrait en échec", b({ status: "cancelled" }), job("failed", EXPRESS_MESSAGES.cancelFailed), "stopping", EXPRESS_MESSAGES.cancelFailed],
     ["annulée, retirée", b({ status: "cancelled" }), job("succeeded"), "cancelled", null],
+    ["en attente, tâche en échec, fin passée : jamais « Terminée »", b({ endsAt: past }), job("failed", EXPRESS_MESSAGES.screenNotReady), "failed", EXPRESS_MESSAGES.screenNotReady],
+    [
+      "en attente, lancement en échec puis retrait après échec réussi, fin passée",
+      b({ endsAt: past }),
+      { ...job("succeeded"), requestStatus: "failed", failureError: EXPRESS_MESSAGES.mediaNotReady },
+      "failed",
+      EXPRESS_MESSAGES.mediaNotReady,
+    ],
+    [
+      "en échec, retrait après échec réussi : le message du lancement reste",
+      b({ status: "failed" }),
+      { ...job("succeeded"), requestStatus: "failed", failureError: EXPRESS_MESSAGES.mediaNotReady },
+      "failed",
+      EXPRESS_MESSAGES.mediaNotReady,
+    ],
+    [
+      "en échec, seul le retrait après échec a échoué : message générique",
+      b({ status: "failed" }),
+      { ...job("failed", "HTTP 500"), requestStatus: null, failureError: null },
+      "failed",
+      EXPRESS_MESSAGES.failed,
+    ],
+    [
+      "annulée, retrait après échec réussi : « Annulée »",
+      b({ status: "cancelled" }),
+      { ...job("succeeded"), requestStatus: "failed", failureError: EXPRESS_MESSAGES.cancelFailed },
+      "cancelled",
+      null,
+    ],
   ] as const)("%s", (_nom, input, lastJob, status, message) => {
     const shown = expressDisplayStatus(input, lastJob, now);
     expect(shown).toEqual({ status, label: EXPRESS_STATUS_LABELS[status], message });

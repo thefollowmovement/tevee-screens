@@ -381,17 +381,16 @@ describe("QA T10b1 — parcours avec pannes du Xibo simulé", () => {
   });
 });
 
-describe("QA T10b1 — suppression brute restée ouverte au client (non bloquant, hors périmètre du brief)", () => {
-  // DÉFAUT (non bloquant pour T10b1, le brief ne vise que create / update) :
-  // `expressBroadcasts.delete` reste permis au client et à l'admin dans l'espace.
-  // Une diffusion « en échec » dont l'événement a quand même été créé dans Xibo
-  // (réponse perdue au dernier essai) n'a pas de numéro d'événement en base :
-  // la suppression est acceptée, et le nettoyage (`scheduleExpressCleanups`),
-  // qui part de la ligne en base, ne retrouve plus rien → l'événement prioritaire
-  // reste sur les écrans jusqu'à sa fin (jusqu'à 7 jours). Même trou pendant une
-  // tâche de lancement en cours. Aucune page n'appelle `delete` aujourd'hui ;
-  // à fermer comme create / update (T10b2 ou ticket dédié).
-  it.fails("le client supprime une diffusion « en échec » dont l'événement est resté dans Xibo : l'événement est quand même retiré", async () => {
+describe("QA T10b1 — suppression brute fermée au client (tour 2)", () => {
+  // Tour 1 : `expressBroadcasts.delete` restait permis au client et à l'admin
+  // dans l'espace. Une diffusion « en échec » dont l'événement a quand même
+  // été créé dans Xibo (réponse perdue au dernier essai) n'a pas de numéro
+  // d'événement en base : la supprimer faisait perdre la trace dont part le
+  // nettoyage (`scheduleExpressCleanups`), et l'événement prioritaire restait
+  // sur les écrans jusqu'à sa fin. Tour 2 : suppression refusée au client et
+  // à l'admin dans l'espace (comme create / update) ; la ligne reste, le
+  // nettoyage la retrouve et retire l'événement.
+  it("le client ne peut pas supprimer une diffusion « en échec » dont l'événement est resté dans Xibo : l'événement est retiré", async () => {
     mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 500, times: 2 });
     mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 500, afterHandler: true, times: 1 });
     const groups = [await screenGroup(ids.caisse)];
@@ -402,8 +401,11 @@ describe("QA T10b1 — suppression brute restée ouverte au client (non bloquant
     mock.clearFaults();
     expect(await row(b.id)).toMatchObject({ status: "failed", xiboEventId: null });
     expect(expressEventsFor(groups)).toHaveLength(before + 1); // créé malgré la réponse perdue
-    // Suppression brute par le client (devrait être refusée, comme create / update).
-    await data.expressBroadcasts.delete(ctx.a, b.id);
+    // Suppression brute par le client ou l'admin dans l'espace : refusée, la ligne reste.
+    for (const c of [ctx.a, ctx.adminAsA]) {
+      await expect(data.expressBroadcasts.delete(c, b.id)).rejects.toBeInstanceOf(AccessDeniedError);
+    }
+    expect(await row(b.id)).toMatchObject({ status: "failed" });
     await scheduleExpressCleanups(deps);
     await runAll();
     expect(expressEventsFor(groups)).toHaveLength(before);

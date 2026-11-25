@@ -27,23 +27,39 @@ export interface ExpressStatusInput {
 }
 
 export interface ExpressJobInput {
+  /** Tâche `sync_express` la plus récente (retrait après échec compris). */
   status: "pending" | "running" | "waiting" | "succeeded" | "failed" | string;
   error: string | null;
+  /**
+   * Dernière tâche hors retrait après échec (`afterFailure`) : `null` s'il n'y
+   * en a pas ; absent = la plus récente.
+   */
+  requestStatus?: string | null;
+  /**
+   * Erreur de la dernière tâche en échec hors retrait après échec (message de
+   * « N'a pas pu être lancée ») ; absent = erreur de la plus récente si elle a échoué.
+   */
+  failureError?: string | null;
 }
 
 const ACTIVE_JOB = new Set(["pending", "running", "waiting"]);
 
 /**
  * Statut affiché :
- * - « en échec » → « N'a pas pu être lancée » (+ message de la dernière tâche) ;
- * - « annulée » encore dans Xibo, ou tâche en cours, ou dernière tâche en
- *   échec → « Arrêt en cours » (jamais « Annulée » tant que l'écran peut encore
- *   la montrer) ; sinon « Annulée » ;
- * - « terminée », ou en attente / en cours dont la fin est passée → « Terminée »
- *   (l'écran revient de lui-même au contenu habituel à l'heure de fin) ;
- * - « en attente » dont la dernière tâche a échoué sans tâche en cours →
- *   « N'a pas pu être lancée » ; sinon « En préparation » ;
- * - « en cours » → « En cours ».
+ * - « en échec » → « N'a pas pu être lancée » + message de la dernière tâche
+ *   en échec hors retrait après échec (un retrait après échec réussi ne
+ *   remplace pas « visuel plus disponible » par le message générique) ;
+ * - « annulée » encore dans Xibo, ou tâche la plus récente en cours ou en
+ *   échec → « Arrêt en cours » (jamais « Annulée » tant que l'écran peut
+ *   encore la montrer) ; sinon « Annulée » (y compris quand le retrait après
+ *   échec a réussi) ;
+ * - « terminée » → « Terminée » ;
+ * - « en attente » dont la dernière tâche (hors retrait après échec) a échoué
+ *   → « N'a pas pu être lancée », même fin passée (jamais « Terminée » : elle
+ *   n'a jamais été affichée) ;
+ * - en attente / en cours dont la fin est passée → « Terminée » (l'écran
+ *   revient de lui-même au contenu habituel à l'heure de fin) ;
+ * - « en cours » → « En cours » ; sinon « En préparation ».
  */
 export function expressDisplayStatus(
   b: ExpressStatusInput,
@@ -52,7 +68,10 @@ export function expressDisplayStatus(
 ): { status: ExpressDisplayStatus; label: string; message: string | null } {
   const jobFailed = lastJob?.status === "failed";
   const jobActive = lastJob !== undefined && ACTIVE_JOB.has(lastJob.status);
-  const failure = () => expressSyncFailureMessage(lastJob?.error ?? null);
+  const requestStatus = lastJob?.requestStatus === undefined ? lastJob?.status : lastJob.requestStatus;
+  const failureError =
+    lastJob?.failureError === undefined ? (jobFailed ? lastJob!.error : null) : lastJob.failureError;
+  const failure = () => expressSyncFailureMessage(failureError);
   const result = (status: ExpressDisplayStatus, message: string | null = null) => ({
     status,
     label: EXPRESS_STATUS_LABELS[status],
@@ -62,15 +81,17 @@ export function expressDisplayStatus(
     case "failed":
       return result("failed", failure());
     case "cancelled":
-      if (b.xiboEventId !== null || jobActive || jobFailed) return result("stopping", jobFailed ? failure() : null);
+      if (b.xiboEventId !== null || jobActive || jobFailed) {
+        return result("stopping", jobFailed ? expressSyncFailureMessage(lastJob!.error) : null);
+      }
       return result("cancelled");
     case "ended":
       return result("ended");
     case "pending":
     case "active":
+      if (b.status === "pending" && requestStatus === "failed") return result("failed", failure());
       if (b.endsAt.getTime() <= now.getTime()) return result("ended");
       if (b.status === "active") return result("live");
-      if (jobFailed) return result("failed", failure());
       return result("preparing");
   }
 }

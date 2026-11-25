@@ -4,7 +4,13 @@
 // `requestCancel`), qui crée la tâche Xibo dans la même transaction.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeExpressReady } from "@/test-utils/express-ready";
-import { AccessDeniedError, EXPRESS_RAW_WRITE_DENIED, NotFoundError } from "./index";
+import {
+  AccessDeniedError,
+  EXPRESS_DELETE_SCHEDULED,
+  EXPRESS_RAW_WRITE_DENIED,
+  NotFoundError,
+  ValidationError,
+} from "./index";
 import { snapshotCounts } from "./qa-helpers";
 import { createFixture, type Fixture } from "./test-fixtures";
 
@@ -41,6 +47,28 @@ describe("T10b1 — écritures brutes des diffusions express", () => {
     );
     expect(await snapshotCounts(handle.db)).toEqual(before);
     expect((await data.expressBroadcasts.get(ctx.a, ids.expressA)).status).toBe("pending");
+  });
+
+  it("delete : refusé au client et à l'admin dans l'espace (rien supprimé), introuvable chez l'autre client, accepté pour l'admin global", async () => {
+    const { data, ids, ctx, handle } = f;
+    const before = await snapshotCounts(handle.db);
+    for (const c of [ctx.a, ctx.adminAsA]) {
+      await expect(data.expressBroadcasts.delete(c, ids.expressA)).rejects.toThrow(
+        new AccessDeniedError(EXPRESS_RAW_WRITE_DENIED),
+      );
+      // La diffusion d'un autre client reste « introuvable » (pas « interdite »).
+      await expect(data.expressBroadcasts.delete(c, ids.expressB)).rejects.toBeInstanceOf(NotFoundError);
+    }
+    expect(await snapshotCounts(handle.db)).toEqual(before);
+    // Admin global : refusé tant que l'événement est enregistré (message sans jargon), puis accepté.
+    await data.expressBroadcasts.update(ctx.admin, ids.expressA, { xiboEventId: 4242 });
+    await expect(data.expressBroadcasts.delete(ctx.admin, ids.expressA)).rejects.toThrow(
+      new ValidationError(EXPRESS_DELETE_SCHEDULED),
+    );
+    expect(EXPRESS_DELETE_SCHEDULED).not.toMatch(/xibo|http|api|événement/i);
+    await data.expressBroadcasts.update(ctx.admin, ids.expressA, { xiboEventId: null });
+    await data.expressBroadcasts.delete(ctx.admin, ids.expressA);
+    await expect(data.expressBroadcasts.get(ctx.admin, ids.expressA)).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("le message ne contient aucun mot technique", () => {

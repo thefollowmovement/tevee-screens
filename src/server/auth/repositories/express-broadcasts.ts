@@ -55,7 +55,7 @@ export const EXPRESS_RAW_WRITE_DENIED =
   "Une diffusion express se lance et s'annule depuis la page « Diffusion express ».";
 
 /**
- * Écritures brutes (`create` / `update`) : équipe Tevee hors espace client
+ * Écritures brutes (`create` / `update` / `delete`) : équipe Tevee hors espace client
  * seulement (réparations manuelles). Un commerçant ou un admin « dans
  * l'espace » passe par `createWithSyncJob` / `requestCancel`, qui créent la
  * tâche Xibo dans la même transaction (jamais une ligne sans tâche).
@@ -69,6 +69,11 @@ function assertRawWriteAllowed(ctx: AccessContext): void {
 
 /** Compteur de demandes de la tâche `sync_express` (même principe que les campagnes, T09b). */
 export const EXPRESS_SYNC_REQUESTS_KEY = "syncRequests";
+/** Marqueur du payload : tâche de retrait créée par le worker après l'échec d'une diffusion (une seule fois). */
+export const EXPRESS_AFTER_FAILURE_KEY = "afterFailure";
+/** Suppression refusée tant que la diffusion peut encore s'afficher (sans jargon). */
+export const EXPRESS_DELETE_SCHEDULED =
+  "Cette diffusion est peut-être encore affichée sur vos écrans : arrêtez-la d'abord.";
 export const EXPRESS_ALREADY_OVER = "Cette diffusion est déjà terminée.";
 
 /** Saisie refusée sur un champ précis (le service en fait une erreur de formulaire). */
@@ -182,10 +187,23 @@ export function isExpressCancellable(
   return live || retry;
 }
 
-/** Dernière tâche `sync_express` d'une diffusion (lecture pour la page). */
+/** Tâches `sync_express` d'une diffusion utiles à la page. */
 export interface ExpressLatestJob {
+  /** Statut et erreur de la tâche la plus récente (retrait après échec compris). */
   status: Job["status"];
   error: string | null;
+  /**
+   * Statut de la dernière tâche demandée par le commerçant, l'équipe ou la fin
+   * naturelle, c'est-à-dire hors retrait après échec (`afterFailure`) ;
+   * `null` s'il n'y en a pas.
+   */
+  requestStatus: Job["status"] | null;
+  /**
+   * Erreur de la dernière tâche en échec hors retrait après échec : c'est
+   * elle qui explique « N'a pas pu être lancée » (un retrait après échec
+   * réussi ne l'efface pas). `null` s'il n'y en a pas.
+   */
+  failureError: string | null;
 }
 
 /**
@@ -227,7 +245,7 @@ async function cancelInTx(
  * Diffusions express. Le statut suit ce que Xibo a réellement fait : il est
  * écrit par le worker ou l'équipe Tevee. Un client (ou un admin dans son
  * espace) crée une diffusion par `createWithSyncJob` et l'annule par
- * `requestCancel` ; `create` / `update` bruts sont réservés à l'admin global.
+ * `requestCancel` ; `create` / `update` / `delete` bruts sont réservés à l'admin global.
  */
 export function expressBroadcastsRepository(db: Database) {
   return {
@@ -396,7 +414,12 @@ export function expressBroadcastsRepository(db: Database) {
       if (ids.length === 0) return result;
       for (const id of ids) assertIdentifier(id, "diffusion express");
       const rows = await db
-        .select({ broadcastId: expressBroadcasts.id, status: jobs.status, error: jobs.error })
+        .select({
+          broadcastId: expressBroadcasts.id,
+          status: jobs.status,
+          error: jobs.error,
+          afterFailure: sql<boolean>`coalesce(${jobs.payload} ->> ${EXPRESS_AFTER_FAILURE_KEY}::text = 'true', false)`,
+        })
         .from(jobs)
         .innerJoin(
           expressBroadcasts,
@@ -413,8 +436,24 @@ export function expressBroadcastsRepository(db: Database) {
           ),
         )
         .orderBy(desc(jobs.createdAt), desc(jobs.id));
+      // Lignes de la plus récente à la plus ancienne.
+      const seenRequest = new Set<string>();
+      const seenFailure = new Set<string>();
       for (const r of rows) {
-        if (!result.has(r.broadcastId)) result.set(r.broadcastId, { status: r.status, error: r.error });
+        let entry = result.get(r.broadcastId);
+        if (!entry) {
+          entry = { status: r.status, error: r.error, requestStatus: null, failureError: null };
+          result.set(r.broadcastId, entry);
+        }
+        if (r.afterFailure) continue;
+        if (!seenRequest.has(r.broadcastId)) {
+          seenRequest.add(r.broadcastId);
+          entry.requestStatus = r.status;
+        }
+        if (r.status === "failed" && !seenFailure.has(r.broadcastId)) {
+          seenFailure.add(r.broadcastId);
+          entry.failureError = r.error;
+        }
       }
       return result;
     },
@@ -434,14 +473,19 @@ export function expressBroadcastsRepository(db: Database) {
       return result;
     },
 
-    /** Refusé tant qu'un événement Xibo est enregistré : il faut d'abord le retirer de Xibo. */
+    /**
+     * Suppression brute (admin global seulement, T10b1 : un commerçant ou un
+     * admin dans l'espace ne supprime jamais une diffusion, il l'arrête).
+     * Refusée tant qu'un événement Xibo est enregistré : il faut d'abord le
+     * retirer. La diffusion d'un autre client reste « introuvable » (pas
+     * « interdite ») : la visibilité est vérifiée avant le rôle.
+     */
     async delete(ctx: AccessContext, id: string): Promise<void> {
       await db.transaction(async (tx) => {
         const existing = await findVisibleBroadcast(tx, ctx, id);
+        assertRawWriteAllowed(ctx);
         if (existing.xiboEventId !== null) {
-          throw new ValidationError(
-            "Cette diffusion est encore programmée dans Xibo : annulez-la d'abord.",
-          );
+          throw new ValidationError(EXPRESS_DELETE_SCHEDULED);
         }
         firstOrNotFound(
           await tx.delete(expressBroadcasts).where(broadcastInScope(ctx, id)).returning(),
