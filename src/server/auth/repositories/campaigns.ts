@@ -345,10 +345,11 @@ export function campaignsRepository(db: Database) {
       ctx: AccessContext,
       id: string,
       status: "active" | "paused",
-    ): Promise<{ campaign: Campaign; job: Job | null }> {
+    ): Promise<{ campaign: Campaign; job: Job }> {
       return db.transaction(async (tx) => {
         const existing = await lockModifiableCampaign(tx, ctx, id);
-        if (existing.status === status) return { campaign: existing, job: null };
+        // Déjà dans ce statut (nouveau clic après un échec) : on relance quand même la
+        // synchronisation (tâche idempotente ; la tâche active est réutilisée).
         if (status === "active") {
           const mediaIds = (
             await tx.select({ id: campaignMedia.mediaId }).from(campaignMedia).where(eq(campaignMedia.campaignId, id))
@@ -363,10 +364,13 @@ export function campaignsRepository(db: Database) {
           if (screenIds.length === 0) throw new ValidationError("Choisissez au moins un écran avant de reprendre.");
           await assertReadyForXibo(tx, mediaIds, screenIds);
         }
-        const campaign = firstOrNotFound(
-          await tx.update(campaigns).set({ status }).where(campaignInScope(ctx, id)).returning(),
-          "campagne",
-        );
+        const campaign =
+          existing.status === status
+            ? existing
+            : firstOrNotFound(
+                await tx.update(campaigns).set({ status }).where(campaignInScope(ctx, id)).returning(),
+                "campagne",
+              );
         await audit(tx, ctx, campaign, status === "paused" ? "pause" : "resume", { name: campaign.name });
         return { campaign, job: await requestSync(tx, ctx, campaign) };
       });

@@ -143,12 +143,13 @@ describe("pause, reprise", () => {
     await f.handle.db.update(jobs).set({ status: "succeeded" }).where(eq(jobs.type, "sync_campaign"));
     const paused = await pauseCampaign(f.ctx.a, campaign.id, opts());
     expect(paused.campaign.status).toBe("paused");
-    expect(paused.job?.type).toBe("sync_campaign");
+    expect(paused.job.type).toBe("sync_campaign");
     expect(await row(campaign.id)).toBeDefined();
-    expect((await pauseCampaign(f.ctx.a, campaign.id, opts())).job).toBeNull();
+    // Nouveau clic sur « Pause » : la synchronisation est relancée (même tâche active).
+    expect((await pauseCampaign(f.ctx.a, campaign.id, opts())).job.id).toBe(paused.job.id);
     const resumed = await resumeCampaign(f.ctx.a, campaign.id, opts());
     expect(resumed.campaign.status).toBe("active");
-    expect(resumed.job?.id).toBe(paused.job?.id);
+    expect(resumed.job.id).toBe(paused.job.id);
   });
 
   it("isolation : un client ne peut ni pauser ni reprendre la campagne d'un autre", async () => {

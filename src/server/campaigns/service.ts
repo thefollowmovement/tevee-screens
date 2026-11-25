@@ -82,7 +82,7 @@ export function pauseCampaign(
   ctx: AccessContext,
   id: string,
   options: ServiceOptions = {},
-): Promise<{ campaign: Campaign; job: Job | null }> {
+): Promise<{ campaign: Campaign; job: Job }> {
   return (options.data ?? getDataAccess()).campaigns.setStatusWithSyncJob(ctx, id, "paused");
 }
 
@@ -91,7 +91,7 @@ export function resumeCampaign(
   ctx: AccessContext,
   id: string,
   options: ServiceOptions = {},
-): Promise<{ campaign: Campaign; job: Job | null }> {
+): Promise<{ campaign: Campaign; job: Job }> {
   return (options.data ?? getDataAccess()).campaigns.setStatusWithSyncJob(ctx, id, "active");
 }
 
