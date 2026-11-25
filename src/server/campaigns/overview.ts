@@ -1,0 +1,184 @@
+// Données de la page « Campagnes » et du formulaire (T09c), lues par la garde.
+//
+// Un client ne lit que ses campagnes, ses médias et ses écrans (garde
+// d'accès) ; une campagne d'un autre client est « introuvable ». Rien n'est
+// écrit ici : les modifications passent par `./service.ts`.
+import "server-only";
+import { getDataAccess, type AccessContext, type Campaign, type DataAccess, type Job } from "@/server/auth";
+import { listLibrary, type LibraryItem } from "@/server/media/library";
+import { describeCampaign, formatCalendarDay } from "./describe";
+import { campaignState, formatCampaignState, type CampaignState } from "./occurrences";
+import { campaignSyncFailureMessage } from "./sync-messages";
+
+export type CampaignTab = "toutes" | "en-diffusion" | "programmees" | "terminees";
+
+/** Mise à jour des écrans (dernière tâche `sync_campaign` de la campagne). */
+export type CampaignSync = { kind: "running" } | { kind: "failed"; message: string } | null;
+
+export interface CampaignRow {
+  id: string;
+  name: string;
+  /** « live », « next », « ended », « paused », ou « deleting » (en cours de suppression). */
+  stateKind: CampaignState["kind"] | "deleting";
+  stateLabel: string;
+  sentence: string;
+  screenNames: string[];
+  periodLabel: string;
+  modeLabel: "Remplace" | "Dans la rotation";
+  paused: boolean;
+  deleting: boolean;
+  thumbnailUrl: string | null;
+  firstMediaName: string | null;
+  sync: CampaignSync;
+}
+
+const ACTIVE_JOB = new Set(["pending", "running", "waiting"]);
+
+/** Onglet où apparaît une campagne (en plus de « Toutes ») : en pause ou en suppression → aucun. */
+export function campaignTab(row: Pick<CampaignRow, "stateKind">): CampaignTab | null {
+  switch (row.stateKind) {
+    case "live":
+      return "en-diffusion";
+    case "next":
+      return "programmees";
+    case "ended":
+      return "terminees";
+    default:
+      return null;
+  }
+}
+
+export function thumbnailUrl(media: Pick<LibraryItem, "id" | "preview"> | undefined): string | null {
+  if (!media) return null;
+  if (media.preview === "thumbnail") return `/api/medias/${encodeURIComponent(media.id)}/vignette`;
+  if (media.preview === "original") return `/api/medias/${encodeURIComponent(media.id)}/fichier`;
+  return null;
+}
+
+/** « Du mardi 1er décembre 2026 au jeudi 31 décembre 2026 », « À partir du … (sans date de fin) », « Le … ». */
+export function periodLabel(campaign: Pick<Campaign, "frequency" | "startDate" | "endDate">): string {
+  const start = formatCalendarDay(campaign.startDate);
+  if (campaign.endDate === null) {
+    return campaign.frequency === "once" ? `Le ${start}` : `À partir du ${start}, sans date de fin`;
+  }
+  if (campaign.endDate === campaign.startDate) return `Le ${start}`;
+  return `Du ${start} au ${formatCalendarDay(campaign.endDate)}`;
+}
+
+/** Dernière tâche `sync_campaign` de chaque campagne (`jobs` du plus récent au plus ancien). */
+function syncByCampaign(jobs: readonly Job[]): Map<string, CampaignSync> {
+  const result = new Map<string, CampaignSync>();
+  for (const job of jobs) {
+    const campaignId = job.payload.campaignId;
+    if (typeof campaignId !== "string" || result.has(campaignId)) continue;
+    if (ACTIVE_JOB.has(job.status)) result.set(campaignId, { kind: "running" });
+    else if (job.status === "failed") result.set(campaignId, { kind: "failed", message: campaignSyncFailureMessage(job.error) });
+    else result.set(campaignId, null);
+  }
+  return result;
+}
+
+/** Lignes de la page « Campagnes » (plus récentes d'abord). */
+export async function listCampaignRows(
+  ctx: AccessContext,
+  now: Date,
+  deps: { data?: DataAccess; library?: readonly LibraryItem[] } = {},
+): Promise<CampaignRow[]> {
+  const data = deps.data ?? getDataAccess();
+  const [rows, screens, library, jobs] = await Promise.all([
+    data.campaigns.list(ctx),
+    data.screens.list(ctx),
+    deps.library ?? listLibrary(ctx),
+    data.jobs.list(ctx, { type: "sync_campaign" }),
+  ]);
+  const screenNames = new Map(screens.map((s) => [s.id, s.name]));
+  const mediaById = new Map(library.map((m) => [m.id, m]));
+  const sync = syncByCampaign(jobs);
+  return Promise.all(
+    rows.map(async (campaign) => {
+      const [mediaIds, screenIds] = await Promise.all([
+        data.campaigns.listMedia(ctx, campaign.id),
+        data.campaigns.listScreens(ctx, campaign.id),
+      ]);
+      const names = screenIds
+        .map((id) => screenNames.get(id))
+        .filter((n): n is string => n !== undefined)
+        .sort((a, b) => a.localeCompare(b, "fr"));
+      const first = mediaById.get(mediaIds[0] ?? "");
+      const deleting = campaign.deletingAt !== null;
+      const state = campaignState(campaign, campaign.status, now);
+      return {
+        id: campaign.id,
+        name: campaign.name,
+        stateKind: deleting ? "deleting" : state.kind,
+        stateLabel: deleting ? "En cours de suppression" : formatCampaignState(state),
+        sentence: describeCampaign(campaign, { mediaCount: mediaIds.length }),
+        screenNames: names,
+        periodLabel: periodLabel(campaign),
+        modeLabel: campaign.mode === "replace" ? "Remplace" : "Dans la rotation",
+        paused: campaign.status === "paused",
+        deleting,
+        thumbnailUrl: thumbnailUrl(first),
+        firstMediaName: first?.name ?? null,
+        sync: sync.get(campaign.id) ?? null,
+      } satisfies CampaignRow;
+    }),
+  );
+}
+
+/** Valeurs du formulaire (mêmes noms que la saisie du service). */
+export interface CampaignFormValues {
+  name: string;
+  mediaIds: string[];
+  screenIds: string[];
+  frequency: "once" | "daily" | "weekdays";
+  weekdays: number[];
+  allDay: boolean;
+  startTime: string;
+  endTime: string;
+  startDate: string;
+  endDate: string;
+  mode: "replace" | "rotation";
+}
+
+/** Choix proposés par le formulaire : médias et écrans du client seulement. */
+export interface CampaignFormChoices {
+  media: { id: string; name: string; type: "image" | "video"; thumbnailUrl: string | null; ready: boolean }[];
+  screens: { id: string; name: string }[];
+}
+
+export async function loadFormChoices(ctx: AccessContext, data: DataAccess = getDataAccess()): Promise<CampaignFormChoices> {
+  const [library, screens] = await Promise.all([listLibrary(ctx), data.screens.list(ctx)]);
+  return {
+    media: library
+      .filter((m) => m.state.kind !== "deleting" && m.state.kind !== "delete_failed")
+      .map((m) => ({ id: m.id, name: m.name, type: m.type, thumbnailUrl: thumbnailUrl(m), ready: m.state.kind === "ready" })),
+    screens: screens.map((s) => ({ id: s.id, name: s.name })).sort((a, b) => a.name.localeCompare(b.name, "fr")),
+  };
+}
+
+/** Valeurs d'une campagne existante (garde : « introuvable » pour un autre client). */
+export async function loadCampaignFormValues(
+  ctx: AccessContext,
+  id: string,
+  data: DataAccess = getDataAccess(),
+): Promise<{ campaign: Campaign; values: CampaignFormValues }> {
+  const campaign = await data.campaigns.get(ctx, id);
+  const [mediaIds, screenIds] = await Promise.all([data.campaigns.listMedia(ctx, id), data.campaigns.listScreens(ctx, id)]);
+  return {
+    campaign,
+    values: {
+      name: campaign.name,
+      mediaIds,
+      screenIds,
+      frequency: campaign.frequency,
+      weekdays: [...campaign.weekdays],
+      allDay: campaign.allDay,
+      startTime: campaign.startTime ?? "",
+      endTime: campaign.endTime ?? "",
+      startDate: campaign.startDate,
+      endDate: campaign.endDate ?? "",
+      mode: campaign.mode,
+    },
+  };
+}

@@ -31,6 +31,7 @@ import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { CAMPAIGN_SYNC_REQUESTS_KEY, NotFoundError, type Campaign, type CampaignXiboEvent } from "@/server/auth";
 import { toXiboSchedule } from "@/server/campaigns";
+import { CAMPAIGN_MESSAGES } from "@/server/campaigns/sync-messages";
 import { campaignXiboEvents, campaigns, type JobStep } from "@/server/db/schema";
 import {
   findOrCreateClientFolder,
@@ -54,13 +55,8 @@ export function contentSignature(xiboMediaIds: readonly number[]): string {
   return createHash("sha256").update(xiboMediaIds.join(",")).digest("hex").slice(0, 10);
 }
 
-/** Messages visibles du commerçant : sans jargon technique. */
-export const CAMPAIGN_MESSAGES = {
-  failed: "La mise à jour de la campagne sur vos écrans n'a pas pu se faire. L'équipe Tevee est prévenue si le problème persiste.",
-  mediaNotReady: "Un design de la campagne n'est pas prêt (envoi en cours ou en échec) : retirez-le ou attendez la fin de l'envoi.",
-  screenNotReady: "Un écran de la campagne n'est pas encore prêt : l'équipe Tevee termine sa mise en service.",
-  requestedAgain: "Nouvelle modification de la campagne : mise à jour en cours.",
-} as const;
+/** Messages visibles du commerçant : sans jargon technique (partagés avec l'interface). */
+export { CAMPAIGN_MESSAGES };
 
 const LABELS = {
   content: "Designs de la campagne préparés",
