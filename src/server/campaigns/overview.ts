@@ -65,10 +65,15 @@ export function periodLabel(campaign: Pick<Campaign, "frequency" | "startDate" |
   return `Du ${start} au ${formatCalendarDay(campaign.endDate)}`;
 }
 
-/** Dernière tâche `sync_campaign` de chaque campagne (`jobs` du plus récent au plus ancien). */
+/** Ordre « plus récente d'abord » ; à `createdAt` égal, `id` départage (ordre stable). */
+function newestFirst(a: Job, b: Job): number {
+  return b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+}
+
+/** Dernière tâche `sync_campaign` de chaque campagne. */
 function syncByCampaign(jobs: readonly Job[]): Map<string, CampaignSync> {
   const result = new Map<string, CampaignSync>();
-  for (const job of jobs) {
+  for (const job of [...jobs].sort(newestFirst)) {
     const campaignId = job.payload.campaignId;
     if (typeof campaignId !== "string" || result.has(campaignId)) continue;
     if (ACTIVE_JOB.has(job.status)) result.set(campaignId, { kind: "running" });
