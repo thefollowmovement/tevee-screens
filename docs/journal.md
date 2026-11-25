@@ -2,6 +2,36 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-25 12:15 — Session automatique
+- Tickets fusionnés :
+  - **T10a + T10a2** — le « moteur » de la diffusion express (commit de fusion 9f163c0). Pas encore de page (c'est T10b2), mais l'app sait maintenant lancer une diffusion express sur un ou plusieurs écrans jusqu'à une heure de fin (entre 5 minutes et 7 jours), l'annuler, et la faire s'arrêter toute seule à la fin, avec retrait propre dans Xibo. Ce que les contrôles ont attrapé à cette session :
+    - au 2e tour, la QA a trouvé un cas où une diffusion **annulée pendant son lancement** (Xibo qui perd une réponse, puis qui tombe en panne) restait à l'écran jusqu'à 7 jours, alors que l'app la disait arrêtée, sans moyen de l'arrêter. Corrigé au 3e tour : dès que Xibo revient, l'app retire elle-même l'événement et le design, une seule fois ;
+    - le contrôle final a ensuite échoué sur un test qui n'avait rien à voir en apparence (alertes avec deux workers). La vraie cause était un **défaut ancien du worker** : quand le tour de synchronisation des écrans durait plus longtemps que prévu (par exemple un Xibo lent), le worker n'exécutait plus **aucune** tâche (publications, envois de fichiers, campagnes, diffusions). Le test échouait déjà une fois sur trois avant ; la diffusion express l'a rendu systématique. Comme T10a avait déjà fait ses 3 tours, il a été marqué « Bloqué » et la correction a été faite dans un ticket de suite, **T10a2** : le worker exécute maintenant toujours au moins une tâche à chaque tour. Relecture et QA d'accord du premier coup.
+    4 115 tests verts, construction de l'app verte.
+- Ticket en cours : **T10b1** (préparer la page « Diffusion express » côté serveur : interdire au commerçant d'écrire directement dans la table des diffusions sans passer par les contrôles, lister ses diffusions avec un état lisible, et les actions « Lancer » / « Annuler »). Lancé en fin de session, rien de livré : la première partie oblige à réécrire 16 tests existants qui utilisaient ce raccourci. C'est prévu ; la prochaine session le fait en deux tours.
+- Tickets bloqués : T10a au contrôle final (réglé par T10a2 et fusionné avec lui). Aucun autre.
+- Décisions prises :
+  - Une diffusion « en échec » ou « annulée » dont la dernière tentative a échoué reçoit **une seule** tâche de retrait automatique ; si ce retrait échoue lui aussi, l'événement reste jusqu'à son heure de fin et l'équipe Tevee reçoit l'alerte « tâche en échec » (pas de boucle).
+  - Une annulation est refusée une fois l'heure de fin passée (« Cette diffusion est déjà terminée. »).
+  - Le worker exécute au moins une tâche par tour, même si la synchro des écrans a été longue. Conséquence : avec un Xibo très lent, les tâches avancent d'une par tour (environ une par minute) ; c'est lent mais plus bloqué.
+  - T10b découpé : T10b1 = la partie serveur, T10b2 = la page en 3 étapes. Réécrire les tests qui écrivaient directement dans la table des diffusions est accepté, à condition que chacun vérifie désormais le refus et que le même cas soit fait par le bon chemin.
+- Questions pour Mehdi (toujours ouvertes, nécessaires pour T10b2) :
+  1. Diffusion express « jusqu'à la fermeture » : faut-il une heure de fermeture par commerce, et qui la remplit (vous ou le commerçant) ?
+  2. Deux diffusions express en même temps sur le même écran : on les refuse, ou la plus récente remplace l'autre ?
+  3. Les autres questions de l'entrée précédente (aperçu de la semaine, « jusqu'à minuit » dans le formulaire des campagnes, emojis composés, publication quand l'écran revient, fichier déposé si la page est fermée) restent ouvertes.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **Avant tout : appliquer la migration 0010** (table des diffusions express) sur la base de production.
+  2. Lancer depuis un script ou l'outil admin une diffusion express de 30 min sur un écran de test : un design `tevee-express-…` publié dans le dossier du client, **un** événement « Layout » priorité 10 à l'heure de Paris, l'image à l'écran en moins d'une minute. L'annuler : l'écran reprend son contenu habituel, l'événement et le design disparaissent.
+  3. En lancer une de 5 min et attendre : l'écran revient seul, puis l'événement et le design disparaissent.
+  4. La priorité 10 passe-t-elle bien devant une campagne « Remplacer » et l'événement « toujours » ?
+  5. `GET /schedule` filtré par la campagne du design `tevee-express-…` et `eventTypeId=1` retrouve-t-il bien l'événement (l'app en dépend pour ne pas créer de doublon et pour retirer une diffusion dont la réponse s'est perdue) ?
+  6. Xibo accepte-t-il de supprimer le design juste après avoir supprimé son événement, et l'écran revient-il à sa liste habituelle après « prévenir les écrans » ?
+  7. Heure de fin pendant l'heure répétée du dernier dimanche d'octobre (ex. 02:20) : noter laquelle des deux 02:20 Xibo retient (l'app coupe de toute façon à la vraie fin).
+  8. Fin à minuit pile : Xibo comprend-il « 00:00:00 » comme le début du jour suivant ?
+  9. Avec beaucoup d'écrans ou un Xibo lent (synchro de plus d'une minute) : une publication lancée depuis « Modifier un écran » aboutit quand même (plus lentement).
+  10. Arrêter le worker pendant une synchro : il s'arrête en quelques secondes et aucun e-mail d'alerte n'arrive en double (petit défaut connu, noté pour T14 : il peut encore finir d'envoyer un e-mail avant de s'arrêter).
+- Prochain ticket : T10b1 (fermer les écritures directes + adapter les tests, puis lecture et actions serveur), puis T10b2 (page « Diffusion express »).
+
 ## 2026-11-25 09:25 — Session automatique
 - Tickets fusionnés :
   - **T09c** — la page « Campagnes » et son formulaire (commit de fusion 5b892ab, 3 tours). Le dernier souci venait d'un test ajouté par la QA, rangé au mauvais endroit : il a été déplacé dans le dossier prévu pour les tests qui utilisent le Xibo simulé, sans toucher aux règles. Le commerçant peut maintenant voir ses campagnes par onglets, en créer, modifier, mettre en pause, reprendre, dupliquer et supprimer, avec la phrase « En clair ». 3 914 tests verts, construction de l'app verte.
