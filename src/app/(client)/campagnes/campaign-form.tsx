@@ -254,8 +254,8 @@ export function CampaignForm({
             </ol>
           )}
           <FieldError id="champ-mediaIds" message={errors.mediaIds} />
-          <details className="rounded-lg border border-prune/20" open={values.mediaIds.length === 0}>
-            <summary className="flex min-h-11 cursor-pointer items-center px-3 font-semibold">Ajouter un design de ma médiathèque</summary>
+          <div className="flex flex-col gap-2 rounded-lg border border-prune/20 pt-3">
+            <h3 className="px-3 font-semibold">Ajouter un design de ma médiathèque</h3>
             {available.length === 0 ? (
               <p className="px-3 pb-3 text-sm text-[#5E4F59]">
                 {choices.media.length === 0 ? (
@@ -293,7 +293,7 @@ export function CampaignForm({
                 ))}
               </ul>
             )}
-          </details>
+          </div>
         </Step>
 
         <Step n={3} title="Sur quels écrans ?">
