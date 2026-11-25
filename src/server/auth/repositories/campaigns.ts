@@ -160,14 +160,20 @@ async function replaceMediaAndScreens(
 
 const ACTIVE_JOB = ["pending", "running", "waiting"] as const;
 
-/** Tâche de synchronisation active (en attente, en cours, ou en pause) de la campagne. */
-export async function findActiveCampaignJob(tx: Executor, campaignId: string): Promise<Job | undefined> {
+/**
+ * Tâche de synchronisation active (en attente, en cours, ou en pause) de la
+ * campagne, du client de la campagne seulement (une tâche d'un autre client
+ * n'est jamais réutilisée).
+ */
+export async function findActiveCampaignJob(tx: Executor, campaign: Pick<Campaign, "id" | "clientId">): Promise<Job | undefined> {
+  const campaignId = campaign.id;
   const [row] = await tx
     .select()
     .from(jobs)
     .where(
       and(
         eq(jobs.type, "sync_campaign"),
+        eq(jobs.clientId, campaign.clientId),
         inArray(jobs.status, [...ACTIVE_JOB]),
         sql`${jobs.payload} ->> 'campaignId' = ${campaignId}`,
       ),
@@ -182,7 +188,7 @@ export async function findActiveCampaignJob(tx: Executor, campaignId: string): P
  * compteur est incrémenté (le worker recommencera avec l'état le plus récent).
  */
 async function requestSync(tx: Executor, ctx: AccessContext, campaign: Campaign): Promise<Job> {
-  const active = await findActiveCampaignJob(tx, campaign.id);
+  const active = await findActiveCampaignJob(tx, campaign);
   if (active) {
     const counter = sql`(${jobs.payload} -> ${CAMPAIGN_SYNC_REQUESTS_KEY}::text)`;
     const [marked] = await tx
@@ -411,7 +417,7 @@ export function campaignsRepository(db: Database) {
       return db.transaction(async (tx) => {
         const existing = await lockCampaign(tx, ctx, id);
         if (existing.deletingAt !== null) {
-          const active = await findActiveCampaignJob(tx, id);
+          const active = await findActiveCampaignJob(tx, existing);
           return { campaign: existing, job: active ?? (await requestSync(tx, ctx, existing)) };
         }
         const campaign = firstOrNotFound(

@@ -1,5 +1,5 @@
 {
-  "id": "f8e85ee3-0d28-4c50-b2fa-37ae2b18f8ac",
+  "id": "d03f9589-cab7-4ac8-89ad-a75d28508ac4",
   "prevId": "2e6b665a-f9ee-4ccd-9fcb-d04a02d96882",
   "version": "7",
   "dialect": "postgresql",
@@ -1494,6 +1494,12 @@
         "jobs_campaign_active_idx": {
           "name": "jobs_campaign_active_idx",
           "columns": [
+            {
+              "expression": "coalesce(\"client_id\", '')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
             {
               "expression": "(\"payload\" ->> 'campaignId')",
               "asc": true,

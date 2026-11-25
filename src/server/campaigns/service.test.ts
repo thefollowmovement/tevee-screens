@@ -2,7 +2,7 @@
 // transaction, pause / reprise / copie / suppression, et isolation entre clients.
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CAMPAIGN_BEING_DELETED, NotFoundError, ValidationError } from "@/server/auth";
+import { AccessDeniedError, CAMPAIGN_BEING_DELETED, NotFoundError, ValidationError } from "@/server/auth";
 import { createFixture, type Fixture } from "@/server/auth/test-fixtures";
 import { auditLog, campaignXiboEvents, campaigns, jobs, media, screens } from "@/server/db/schema";
 import {
@@ -116,6 +116,27 @@ describe("updateCampaign", () => {
     expect(updated.job.id).toBe(job.id);
     expect(updated.job.payload).toMatchObject({ syncRequests: 1 });
     expect(await syncJobs(campaign.id)).toHaveLength(1);
+  });
+
+  it("isolation : une tâche active d'un autre client visant la campagne n'est jamais réutilisée", async () => {
+    const [foreign] = await f.handle.db
+      .insert(jobs)
+      .values({ clientId: f.ids.B, type: "sync_campaign", createdByRole: "client", payload: { campaignId: f.ids.campaignA, syncRequests: 0 } })
+      .returning();
+    const { job } = await updateCampaign(f.ctx.a, f.ids.campaignA, formA(), opts());
+    expect(job.id).not.toBe(foreign!.id);
+    expect(job.clientId).toBe(f.ids.A);
+    const after = (await f.handle.db.select().from(jobs).where(eq(jobs.id, foreign!.id)))[0]!;
+    expect(after.payload).toEqual({ campaignId: f.ids.campaignA, syncRequests: 0 });
+  });
+
+  it("isolation : un client ne peut pas créer lui-même une tâche sync_campaign", async () => {
+    await expect(
+      f.data.jobs.create(f.ctx.b, { type: "sync_campaign", payload: { campaignId: f.ids.campaignB } }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(
+      f.data.jobs.create(f.ctx.b, { type: "sync_campaign", payload: { campaignId: f.ids.campaignA } }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
   });
 
   it("isolation : un client ne lit ni ne modifie la campagne d'un autre (introuvable)", async () => {

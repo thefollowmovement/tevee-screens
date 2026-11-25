@@ -4,7 +4,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nextId } from "../../mock-xibo/state";
-import { createDataAccess, type DataAccess } from "@/server/auth";
+import { AccessDeniedError, createDataAccess, type DataAccess } from "@/server/auth";
 import {
   createCampaign,
   deleteCampaign,
@@ -272,9 +272,17 @@ describe("sync_campaign contre le Xibo simulé", () => {
   it("isolation : une tâche d'un autre client visant cette campagne ne touche à rien", async () => {
     const c = await createAndSync();
     await b.handle.db.update(campaigns).set({ deletingAt: new Date() }).where(eq(campaigns.id, c.id));
-    const j = await data.jobs.create(b.ctx.b, { type: "sync_campaign", payload: { campaignId: c.id } });
+    // Le client B ne peut pas créer cette tâche lui-même…
+    await expect(
+      data.jobs.create(b.ctx.b, { type: "sync_campaign", payload: { campaignId: c.id } }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
+    // … et une tâche de B (écrite en base) visant la campagne de A ne fait rien.
+    const [j] = await b.handle.db
+      .insert(jobs)
+      .values({ clientId: b.ids.B, type: "sync_campaign", createdByRole: "client", payload: { campaignId: c.id } })
+      .returning();
     await runAll();
-    expect((await job(j.id)).status).not.toBe("running");
+    expect((await job(j!.id)).status).not.toBe("running");
     expect(await row(c.id)).toBeDefined();
     expect(eventsOfCampaign(c.xiboCampaignId)).toHaveLength(2);
     expect(ourCampaigns(c.id)).toHaveLength(1);

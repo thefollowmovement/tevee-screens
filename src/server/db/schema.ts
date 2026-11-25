@@ -622,8 +622,9 @@ export const jobs = pgTable(
       .where(sql`${t.type} = 'publish' AND ${t.status} IN ('pending', 'running', 'waiting')`),
     // Une seule synchronisation active par campagne (T09b) : deux tâches ne
     // modifient jamais en même temps la même campagne dans Xibo.
+    // Index par client : une tâche d'un autre client (payload non fiable) ne bloque ni ne remplace jamais celle-ci.
     uniqueIndex("jobs_campaign_active_idx")
-      .on(sql`(${t.payload} ->> 'campaignId')`)
+      .on(sql`coalesce(${t.clientId}, '')`, sql`(${t.payload} ->> 'campaignId')`)
       .where(sql`${t.type} = 'sync_campaign' AND ${t.status} IN ('pending', 'running', 'waiting')`),
     check("jobs_attempts_check", sql`${t.attempts} >= 0`),
     check(
