@@ -73,6 +73,13 @@ describe("statut lisible d'une diffusion express", () => {
     ["annulée, retrait en cours", b({ status: "cancelled" }), job("pending"), "stopping", null],
     ["annulée, retrait en échec", b({ status: "cancelled" }), job("failed", EXPRESS_MESSAGES.cancelFailed), "stopping", EXPRESS_MESSAGES.cancelFailed],
     ["annulée, retirée", b({ status: "cancelled" }), job("succeeded"), "cancelled", null],
+    [
+      "annulée, arrêt en échec sans message lisible (tâche interrompue, erreur interne) : message d'arrêt",
+      b({ status: "cancelled", xiboEventId: 12 }),
+      job("failed", "Tâche interrompue trop souvent"),
+      "stopping",
+      EXPRESS_MESSAGES.cancelFailed,
+    ],
     ["en attente, tâche en échec, fin passée : jamais « Terminée »", b({ endsAt: past }), job("failed", EXPRESS_MESSAGES.screenNotReady), "failed", EXPRESS_MESSAGES.screenNotReady],
     [
       "en attente, lancement en échec puis retrait après échec réussi, fin passée",

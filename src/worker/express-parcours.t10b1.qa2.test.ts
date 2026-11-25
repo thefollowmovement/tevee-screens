@@ -323,7 +323,7 @@ describe("QA T10b1 tour 2 — annulée dont le retrait échoue", () => {
   // cours » avec « La diffusion express n'a pas pu être lancée sur vos
   // écrans », alors qu'elle a été lancée (elle est peut-être encore à
   // l'écran). Attendu : le message d'arrêt impossible (`cancelFailed`).
-  it.fails("en cours, tâche d'arrêt interrompue trop souvent : « Arrêt en cours » avec le message d'ARRÊT impossible, pas « n'a pas pu être lancée »", async () => {
+  it("en cours, tâche d'arrêt interrompue trop souvent : « Arrêt en cours » avec le message d'ARRÊT impossible, pas « n'a pas pu être lancée »", async () => {
     expect(await launch(form())).toMatchObject({ status: "ok" });
     const b = await lastOf(f.ids.A);
     await runAll();
@@ -399,7 +399,7 @@ describe("QA T10b1 tour 2 — tâche de lancement interrompue trop souvent (diff
   // cycle suivant). Seul chemin réel : la tâche échouée sans passer par le
   // handler (« interrompue trop souvent »), qui ne passe donc pas la
   // diffusion « en échec ».
-  it.fails("fin passée puis cycle suivant du worker : reste « N'a pas pu être lancée » (pas « Terminée »)", async () => {
+  it("fin passée puis cycle suivant du worker : reste « N'a pas pu être lancée » (pas « Terminée »)", async () => {
     const b = await interruptedLaunch("5");
     clockShiftMs = 6 * 60_000;
     const later = new Date(Date.now() + clockShiftMs);

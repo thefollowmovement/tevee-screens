@@ -311,6 +311,36 @@ describe("diffusion express", () => {
     expect(await scheduleExpressCleanups(b.deps)).toBe(0);
   });
 
+  it("lancement échoué hors du handler (tâche interrompue trop souvent) : le cycle du worker la passe « en échec », un seul retrait, jamais « terminée »", async () => {
+    const now = new Date();
+    const { broadcast, job: j } = await launch(now, new Date(now.getTime() + 10 * MIN));
+    await b.handle.db.update(jobs).set({ attempts: b.deps.config.jobMaxAttempts }).where(eq(jobs.id, j.id));
+    await runAll();
+    expect((await job(j.id)).status).toBe("failed");
+    expect((await row(broadcast.id)).status).toBe("pending");
+    // Cycle suivant : « en échec » + une tâche de retrait après échec (une seule fois).
+    expect(await scheduleExpressCleanups(b.deps)).toBe(1);
+    expect((await row(broadcast.id)).status).toBe("failed");
+    await runAll();
+    const all = await b.handle.db.select().from(jobs).where(eq(jobs.type, "sync_express"));
+    expect(all.map((x) => [x.status, x.payload.afterFailure === true]).sort()).toEqual([
+      ["failed", false],
+      ["succeeded", true],
+    ]);
+    // Fin passée : toujours « en échec », aucune nouvelle tâche.
+    clockAt(new Date(now.getTime() + 11 * MIN));
+    for (let i = 0; i < 3; i++) expect(await scheduleExpressCleanups(b.deps)).toBe(0);
+    expect(await row(broadcast.id)).toMatchObject({ status: "failed", xiboEventId: null });
+    expect(expressEvents()).toHaveLength(0);
+    expect(layoutsOf(broadcast.id)).toHaveLength(0);
+  });
+
+  it("une diffusion en attente dont la tâche de lancement est encore en file n'est pas passée « en échec »", async () => {
+    const { broadcast } = await launch();
+    expect(await scheduleExpressCleanups(b.deps)).toBe(0);
+    expect((await row(broadcast.id)).status).toBe("pending");
+  });
+
   it("annulation refusée une fois la fin passée (le cycle du worker la termine)", async () => {
     const now = new Date();
     const { broadcast } = await launch(now, new Date(now.getTime() + 10 * MIN));

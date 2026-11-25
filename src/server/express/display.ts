@@ -7,7 +7,7 @@
 import { addDays, parisDayOf } from "@/server/campaigns/calendar";
 import { formatCalendarDay } from "@/server/campaigns/describe";
 import { parisWallCandidates, toParisInputValue } from "@/server/publish/period";
-import { expressSyncFailureMessage } from "./rules";
+import { EXPRESS_MESSAGES, expressSyncFailureMessage } from "./rules";
 
 export type ExpressDisplayStatus = "live" | "preparing" | "ended" | "cancelled" | "stopping" | "failed";
 
@@ -82,7 +82,10 @@ export function expressDisplayStatus(
       return result("failed", failure());
     case "cancelled":
       if (b.xiboEventId !== null || jobActive || jobFailed) {
-        return result("stopping", jobFailed ? expressSyncFailureMessage(lastJob!.error) : null);
+        return result(
+          "stopping",
+          jobFailed ? expressSyncFailureMessage(lastJob!.error, EXPRESS_MESSAGES.cancelFailed) : null,
+        );
       }
       return result("cancelled");
     case "ended":
