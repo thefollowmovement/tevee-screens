@@ -1,6 +1,7 @@
 // Boucle du worker : synchro des états toutes les `syncIntervalMs`, et entre
 // deux synchros, exécution des jobs disponibles. `stop()` termine le job en
-// cours puis rend la main (arrêt propre sur SIGINT/SIGTERM).
+// cours puis rend la main (arrêt propre sur SIGINT/SIGTERM). Une tâche au
+// moins est tentée à chaque tour, même si la synchro a dépassé l'intervalle.
 // Après chaque synchro : entretien des tâches de capture, puis e-mail des
 // nouvelles alertes (T12) — l'envoi tourne en arrière-plan et ne retient
 // jamais la boucle (un seul envoi à la fois). Avant l'envoi : tâches de fin
@@ -98,8 +99,12 @@ export function createWorkerLoop(
           notifyInBackground();
         }
         try {
-          while (!stopped && Date.now() < nextSync && (await steps.runJob(deps, handlers))) {
+          // Au moins une tâche par tour, même si la synchro et ses étapes ont
+          // dépassé l'intervalle (Xibo lent) : sinon les tâches n'avancent plus.
+          let first = true;
+          while (!stopped && (first || Date.now() < nextSync) && (await steps.runJob(deps, handlers))) {
             // On enchaîne les jobs disponibles.
+            first = false;
           }
         } catch (error) {
           logger.error(`Exécution des tâches interrompue : ${errorMessage(error)}`);
