@@ -142,3 +142,24 @@ describe("campaignState et formatCampaignState", () => {
     expect(formatCampaignState(state)).toBe("Prochaine : dim. 25 oct. 18:00");
   });
 });
+
+describe("formatCampaignState — année (T09d)", () => {
+  const now = new Date("2026-11-25T10:00:00Z");
+  it("année affichée quand le prochain passage n'est pas dans l'année en cours (Paris)", () => {
+    expect(formatCampaignState({ kind: "next", at: new Date("2027-01-07T09:00:00Z") }, now)).toBe("Prochaine : jeu. 7 janv. 2027 10:00");
+  });
+  it("même année : inchangé", () => {
+    expect(formatCampaignState({ kind: "next", at: new Date("2026-12-07T09:00:00Z") }, now)).toBe("Prochaine : lun. 7 déc. 10:00");
+  });
+  it("réveillon : l'année se lit à Paris, pas en UTC", () => {
+    // 31/12/2026 23:30 UTC = 1er janvier 2027 00:30 à Paris : année suivante.
+    expect(formatCampaignState({ kind: "next", at: new Date("2026-12-31T23:30:00Z") }, now)).toBe("Prochaine : ven. 1 janv. 2027 00:30");
+    // Maintenant = 31/12/2026 23:30 UTC (déjà 2027 à Paris) : passage du 2 janvier 2027 sans année.
+    expect(formatCampaignState({ kind: "next", at: new Date("2027-01-02T09:00:00Z") }, new Date("2026-12-31T23:30:00Z"))).toBe(
+      "Prochaine : sam. 2 janv. 10:00",
+    );
+  });
+  it("sans « maintenant » : jamais d'année (comportement d'origine)", () => {
+    expect(formatCampaignState({ kind: "next", at: new Date("2027-01-07T09:00:00Z") })).toBe("Prochaine : jeu. 7 janv. 10:00");
+  });
+});

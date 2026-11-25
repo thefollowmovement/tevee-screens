@@ -136,6 +136,7 @@ export function campaignState(rule: CampaignTiming, status: CampaignStatus, now:
 
 const nextFormat = new Intl.DateTimeFormat("fr-FR", {
   timeZone: BUSINESS_TIME_ZONE,
+  year: "numeric",
   weekday: "short",
   day: "numeric",
   month: "short",
@@ -144,8 +145,12 @@ const nextFormat = new Intl.DateTimeFormat("fr-FR", {
   hourCycle: "h23",
 });
 
-/** « En pause », « En diffusion maintenant », « Prochaine : dim. 22 nov. 10:00 » (heure de Paris), « Terminée ». */
-export function formatCampaignState(state: CampaignState): string {
+/**
+ * « En pause », « En diffusion maintenant », « Prochaine : dim. 22 nov. 10:00 »
+ * (heure de Paris), « Terminée ». Avec `now` : l'année est ajoutée quand elle
+ * n'est pas l'année en cours à Paris (« Prochaine : jeu. 7 janv. 2027 10:00 »).
+ */
+export function formatCampaignState(state: CampaignState, now?: Date): string {
   switch (state.kind) {
     case "paused":
       return "En pause";
@@ -155,7 +160,8 @@ export function formatCampaignState(state: CampaignState): string {
       return "Terminée";
     case "next": {
       const p = Object.fromEntries(nextFormat.formatToParts(state.at).map((x) => [x.type, x.value]));
-      return `Prochaine : ${p.weekday} ${p.day} ${p.month} ${p.hour}:${p.minute}`;
+      const showYear = now !== undefined && !Number.isNaN(now.getTime()) && parisDayOf(now).slice(0, 4) !== p.year;
+      return `Prochaine : ${p.weekday} ${p.day} ${p.month}${showYear ? ` ${p.year}` : ""} ${p.hour}:${p.minute}`;
     }
   }
 }

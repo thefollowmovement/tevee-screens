@@ -16,3 +16,5 @@ export {
 } from "./occurrences";
 export type { Occurrence, CampaignState } from "./occurrences";
 export { describeCampaign, formatCalendarDay } from "./describe";
+export { weekPreview, formatShortDay, formatWeekTitle } from "./week-preview";
+export type { WeekPreview, PreviewDay, PreviewSegment } from "./week-preview";
