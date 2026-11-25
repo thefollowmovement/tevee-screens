@@ -30,9 +30,12 @@ export { clampPage } from "./repositories/audit-log";
 export type {
   Campaign,
   CampaignCreate,
+  CampaignRuleFields,
+  CampaignSaveInput,
   CampaignUpdate,
   CampaignXiboEvent,
 } from "./repositories/campaigns";
+export { CAMPAIGN_BEING_DELETED, CAMPAIGN_SYNC_REQUESTS_KEY } from "./repositories/campaigns";
 export type { Client, ClientCreate, ClientUpdate } from "./repositories/clients";
 export type {
   ExpressBroadcast,

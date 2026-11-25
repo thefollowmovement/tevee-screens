@@ -401,6 +401,20 @@ export const campaigns = pgTable(
     mode: campaignMode("mode").notNull(),
     status: campaignStatus("status").notNull().default("active"),
     priority: integer("priority").notNull().default(0),
+    /**
+     * Suppression demandée (T09b) : la campagne refuse toute modification ; la
+     * ligne est supprimée par la tâche `sync_campaign` une fois tout retiré de Xibo.
+     */
+    deletingAt: timestamp("deleting_at", { withTimezone: true }),
+    /** Campagne Xibo qui regroupe les layouts de la campagne (écrit par le worker). */
+    xiboCampaignId: integer("xibo_campaign_id"),
+    /** Layouts plein écran (un par média, dans l'ordre) de cette campagne Xibo. */
+    xiboLayoutIds: integer("xibo_layout_ids").array().notNull().default(sql`'{}'::integer[]`),
+    /**
+     * Signature du contenu envoyé à Xibo (médias Xibo et durées, dans l'ordre) :
+     * si elle change, le worker reconstruit le contenu.
+     */
+    xiboContentKey: text("xibo_content_key"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -606,6 +620,11 @@ export const jobs = pgTable(
     uniqueIndex("jobs_publish_active_idx")
       .on(sql`(${t.payload} ->> 'screenId')`)
       .where(sql`${t.type} = 'publish' AND ${t.status} IN ('pending', 'running', 'waiting')`),
+    // Une seule synchronisation active par campagne (T09b) : deux tâches ne
+    // modifient jamais en même temps la même campagne dans Xibo.
+    uniqueIndex("jobs_campaign_active_idx")
+      .on(sql`(${t.payload} ->> 'campaignId')`)
+      .where(sql`${t.type} = 'sync_campaign' AND ${t.status} IN ('pending', 'running', 'waiting')`),
     check("jobs_attempts_check", sql`${t.attempts} >= 0`),
     check(
       "jobs_type_check",
