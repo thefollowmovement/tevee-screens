@@ -17,6 +17,8 @@
 //      contenu actuel est supprimé (campagne Xibo puis layouts).
 // En pause : événements supprimés, contenu conservé.
 // Suppression demandée : événements, puis contenu, puis la ligne en base.
+// Dans les trois cas, les événements NON enregistrés en base qui visent l'un
+// des contenus de la campagne (actuel ou ancien) sont aussi supprimés.
 //
 // IDEMPOTENT : chaque objet est cherché (identifiant enregistré, puis nom
 // stable) avant d'être créé, et chaque identifiant est enregistré dès qu'il est
@@ -186,16 +188,25 @@ async function ensureContent(c: Ctx, xiboMediaIds: number[]): Promise<number> {
   return xiboCampaign.campaignId;
 }
 
+/**
+ * Toutes les campagnes Xibo (contenus) de CETTE campagne : celle enregistrée en
+ * base et toute campagne Xibo (non propre à un layout) dont le nom commence par
+ * `tevee-campagne-<id>-` (anciens contenus pas encore nettoyés).
+ */
+async function allXiboCampaignIds(c: Ctx): Promise<Set<number>> {
+  const prefix = campaignObjectPrefix(c.campaign.id);
+  const ids = new Set<number>();
+  if (c.campaign.xiboCampaignId !== null) ids.add(c.campaign.xiboCampaignId);
+  for (const x of await c.xibo.listCampaigns({ name: prefix, isLayoutSpecific: 0 })) {
+    if (x.campaign.startsWith(prefix) && Number(x.isLayoutSpecific) === 0) ids.add(x.campaignId);
+  }
+  return ids;
+}
+
 /** Supprime tout objet Xibo de la campagne qui n'est pas le contenu actuel (ou tout, si `keep` est vide). */
 async function cleanupContent(c: Ctx, keep: { xiboCampaignId: number | null; xiboLayoutIds: number[] }): Promise<void> {
   const prefix = campaignObjectPrefix(c.campaign.id);
-  const stale = new Set<number>();
-  if (c.campaign.xiboCampaignId !== null && c.campaign.xiboCampaignId !== keep.xiboCampaignId) stale.add(c.campaign.xiboCampaignId);
-  for (const x of await c.xibo.listCampaigns({ name: prefix, isLayoutSpecific: 0 })) {
-    if (x.campaign.startsWith(prefix) && Number(x.isLayoutSpecific) === 0 && x.campaignId !== keep.xiboCampaignId) {
-      stale.add(x.campaignId);
-    }
-  }
+  const stale = [...(await allXiboCampaignIds(c))].filter((id) => id !== keep.xiboCampaignId);
   for (const id of stale) await ignoreNotFound(() => c.xibo.deleteCampaign(id));
 
   const staleLayouts = new Set<number>(c.campaign.xiboLayoutIds.filter((id) => !keep.xiboLayoutIds.includes(id)));
@@ -215,18 +226,26 @@ async function removeEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<void> 
 }
 
 /**
- * Supprime les événements de la campagne Xibo qui ne sont pas enregistrés en
- * base (ex. création dont la réponse s'est perdue, puis écran retiré ou pause).
+ * Supprime les événements Xibo non enregistrés en base (ex. création dont la
+ * réponse s'est perdue, puis écran retiré, pause ou suppression), sur TOUTES
+ * les campagnes Xibo de cette campagne, y compris un ancien contenu pas encore
+ * nettoyé. On ne compte pas sur Xibo pour effacer les événements avec la
+ * campagne. Seuls les événements de type campagne qui visent l'un de NOS
+ * contenus sont touchés : jamais ceux d'une autre campagne ni les événements
+ * « toujours » des écrans (qui visent la campagne propre au layout de l'écran).
  */
-async function removeUnrecordedEvents(c: Ctx, xiboCampaignId: number | null): Promise<void> {
-  if (xiboCampaignId === null) return;
+async function removeUnrecordedEvents(c: Ctx): Promise<void> {
+  const ours = await allXiboCampaignIds(c);
+  if (ours.size === 0) return;
   const known = new Set(
     (await c.run.data.campaigns.listXiboEvents(c.run.access, c.campaign.id)).map((e) => e.xiboEventId),
   );
-  const events = await c.xibo.listScheduleEvents({ campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign });
-  for (const e of events) {
-    if (e.campaignId !== xiboCampaignId || known.has(e.eventId)) continue;
-    await ignoreNotFound(() => c.xibo.deleteScheduleEvent(e.eventId));
+  for (const xiboCampaignId of ours) {
+    const events = await c.xibo.listScheduleEvents({ campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign });
+    for (const e of events) {
+      if (e.campaignId !== xiboCampaignId || known.has(e.eventId)) continue;
+      await ignoreNotFound(() => c.xibo.deleteScheduleEvent(e.eventId));
+    }
   }
 }
 
@@ -336,7 +355,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     const steps = new Steps(run, DELETE_LABELS);
     await steps.start("events");
     await removeEvents(c, state.events);
-    await removeUnrecordedEvents(c, c.campaign.xiboCampaignId);
+    await removeUnrecordedEvents(c);
     await steps.done("events");
     await steps.start("cleanup");
     await cleanupContent(c, { xiboCampaignId: null, xiboLayoutIds: [] });
@@ -352,7 +371,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     const steps = new Steps(run, PAUSE_LABELS);
     await steps.start("events");
     await removeEvents(c, state.events);
-    await removeUnrecordedEvents(c, c.campaign.xiboCampaignId);
+    await removeUnrecordedEvents(c);
     await steps.done("events");
     return succeeded;
   }
@@ -364,7 +383,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
   await steps.done("content");
   await steps.start("events");
   await syncEvents(c, xiboCampaignId, displayGroupIds, state.events);
-  await removeUnrecordedEvents(c, xiboCampaignId);
+  await removeUnrecordedEvents(c);
   await steps.done("events");
   await steps.start("cleanup");
   await cleanupContent(c, { xiboCampaignId, xiboLayoutIds: c.campaign.xiboLayoutIds });

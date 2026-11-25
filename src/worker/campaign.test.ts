@@ -4,7 +4,8 @@
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nextId } from "../../mock-xibo/state";
-import { AccessDeniedError, createDataAccess, type DataAccess } from "@/server/auth";
+import { AccessDeniedError, createDataAccess, type Campaign, type DataAccess } from "@/server/auth";
+import { toXiboSchedule } from "@/server/campaigns";
 import {
   createCampaign,
   deleteCampaign,
@@ -14,6 +15,7 @@ import {
   type CampaignFormInput,
 } from "@/server/campaigns/service";
 import { campaignXiboEvents, campaigns, jobs, media, screens } from "@/server/db/schema";
+import { XIBO_EVENT_TYPE } from "@/server/xibo";
 import { assignScreen } from "@/server/screens/assignment";
 import { campaignObjectPrefix } from "./jobs/campaign";
 import { JOB_HANDLERS } from "./jobs/handlers";
@@ -249,6 +251,34 @@ describe("sync_campaign contre le Xibo simulé", () => {
     const events = eventsOfCampaign(c.xiboCampaignId);
     expect(events).toHaveLength(1);
     expect(events[0]!.displayGroupIds).toEqual([setup.s1.xiboDisplayGroupId]);
+  });
+
+  it("événement non enregistré sur l'ancien contenu : retiré avant la suppression de l'ancien contenu, sans toucher aux autres", async () => {
+    const other = await createAndSync({ name: "Brunch" });
+    const c = await createAndSync({ screenIds: [setup.s1.id] });
+    const otherEvents = eventsOfCampaign(other.xiboCampaignId).map((e) => e.eventId).sort();
+    const always = [...b.mock.state.events.values()].filter((e) => e.eventTypeId === XIBO_EVENT_TYPE.layout).map((e) => e.eventId);
+    expect(always.length).toBeGreaterThan(0);
+    // Créé dans Xibo mais jamais enregistré chez nous (réponse perdue), sur le contenu actuel.
+    const lost = await b.deps.xibo.createScheduleEvent({
+      ...toXiboSchedule(c as Campaign),
+      eventTypeId: XIBO_EVENT_TYPE.campaign,
+      campaignId: c.xiboCampaignId!,
+      displayGroupIds: [setup.s3.xiboDisplayGroupId!],
+      displayOrder: 0,
+    });
+    const from = b.mock.requests().length;
+    const { job: j } = await updateCampaign(b.ctx.a, c.id, form({ mediaIds: [setup.m2.id], screenIds: [setup.s1.id] }), opts());
+    await runAll();
+    expect((await job(j.id)).status).toBe("succeeded");
+    const calls = b.mock.requests().slice(from).map((r) => `${r.method} ${r.path}`);
+    const deleteLost = calls.indexOf(`DELETE /api/schedule/${lost.eventId}`);
+    expect(deleteLost).toBeGreaterThanOrEqual(0);
+    expect(calls.indexOf(`DELETE /api/campaign/${c.xiboCampaignId}`)).toBeGreaterThan(deleteLost);
+    expect(b.mock.state.events.has(lost.eventId)).toBe(false);
+    // L'autre campagne et les événements « toujours » des écrans n'ont pas bougé.
+    expect(eventsOfCampaign(other.xiboCampaignId).map((e) => e.eventId).sort()).toEqual(otherEvents);
+    for (const id of always) expect(b.mock.state.events.has(id)).toBe(true);
   });
 
   it("reprise après interruption (réponse perdue à la création de la campagne Xibo) : pas de doublon", async () => {

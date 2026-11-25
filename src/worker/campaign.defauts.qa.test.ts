@@ -113,7 +113,6 @@ describe("QA T09b — défauts", () => {
     const { job: p } = await pauseCampaign(b.ctx.a, c.id, opts());
     await runAll();
     const failed = await job(p!.id);
-    console.log("MESSAGE ECHEC:", failed.status, failed.error);
     expect(failed.status).toBe("failed");
     b.mock.clearFaults();
     const again = await pauseCampaign(b.ctx.a, c.id, opts());
