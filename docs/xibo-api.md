@@ -63,7 +63,10 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 
 - [ ] `client_credentials` fonctionne avec l'application créée (token obtenu, `GET /about` OK)
 - [ ] Format exact des dates attendu par `POST /schedule` (`Y-m-d H:i:s` ?) et fuseau appliqué
-- [ ] Numérotation de `recurrenceRepeatsOn`
+- [ ] Numérotation de `recurrenceRepeatsOn` : on envoie 1 = lundi … 7 = dimanche (T09a). Test : campagne « certains jours » cochée samedi seulement → vérifier dans le calendrier de Xibo qu'elle tombe bien le samedi
+- [ ] Sens de `recurrenceRange` (T09a) : on envoie le lendemain de la date de fin à 00:00:00. Vérifier qu'une campagne « tous les jours de 18:00 à 20:00 » finissant le 31 passe bien le 31, et surtout qu'une campagne « tous les jours, toute la journée » finissant le 31 ne passe **pas** le 1er du mois suivant (son créneau suivant commence pile à 00:00:00 : tout dépend si Xibo compare avec « < » ou « <= »)
+- [ ] Première occurrence d'une récurrence `Week` (T09a) : on pose `fromDt` sur le premier jour coché. Vérifier qu'aucun créneau n'apparaît un jour non coché, et que les semaines suivantes tombent bien sur les jours cochés
+- [ ] Récurrence et changement d'heure (T09a) : campagne « tous les jours 18:00–20:00 » avec `syncTimezone=0` créée en mars → vérifier dans le calendrier qu'elle passe toujours à 18:00 (heure de Paris) après le dernier dimanche de mars et d'octobre
 - [ ] Valeurs acceptées de `type` pour `POST /layout/fullscreen`
 - [ ] Récupération de l'image de capture d'écran
 - [ ] `collectNow` fonctionne sur les players LG (webOS), Samsung (Tizen) et Android

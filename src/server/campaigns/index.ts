@@ -1,0 +1,18 @@
+// Règles des campagnes (T09a) : fonctions pures, sans base ni Xibo.
+// Réutilisées par le service des campagnes (T09b) et le planning (T11).
+export * from "./rule";
+export { validateCampaignRule, MESSAGES as CAMPAIGN_MESSAGES } from "./validate";
+export type { CampaignRuleInput, CampaignRuleField, CampaignRuleErrors, CampaignRuleValidation } from "./validate";
+export { toXiboSchedule, CAMPAIGN_PRIORITY } from "./xibo-schedule";
+export type { CampaignXiboSchedule } from "./xibo-schedule";
+export {
+  occurrences,
+  onceInterval,
+  firstOccurrenceDay,
+  lastOccurrenceDay,
+  lastOccurrenceEnd,
+  campaignState,
+  formatCampaignState,
+} from "./occurrences";
+export type { Occurrence, CampaignState } from "./occurrences";
+export { describeCampaign, formatCalendarDay } from "./describe";
