@@ -153,17 +153,20 @@ async function screenIdsOf(tx: Executor, id: string): Promise<string[]> {
 /**
  * Annulation dans la transaction en cours : seulement une diffusion en attente
  * ou en cours (ou déjà annulée mais encore dans Xibo : nouvel essai du
- * retrait). Statut « annulée » tout de suite (c'est la demande du commerçant),
+ * retrait). Fin déjà passée (`ends_at <= now`) : refusée comme « déjà
+ * terminée », le cycle du worker la retire. Statut « annulée » tout de suite (c'est la demande du commerçant),
  * la tâche retire ensuite l'événement de Xibo et efface `xibo_event_id`.
  */
 async function cancelInTx(
   tx: Executor,
   ctx: AccessContext,
   id: string,
+  now: Date,
 ): Promise<{ broadcast: ExpressBroadcast; job: Job }> {
   const existing = await lockBroadcast(tx, ctx, id);
   const retry = existing.status === "cancelled" && existing.xiboEventId !== null;
-  if (existing.status !== "pending" && existing.status !== "active" && !retry) {
+  const live = (existing.status === "pending" || existing.status === "active") && existing.endsAt > now;
+  if (!live && !retry) {
     throw new ValidationError(EXPRESS_ALREADY_OVER);
   }
   const broadcast = firstOrNotFound(
@@ -337,9 +340,13 @@ export function expressBroadcastsRepository(db: Database) {
       });
     },
 
-    /** Annule (en attente ou en cours) et lance la tâche de retrait ; sinon « déjà terminée ». */
-    requestCancel(ctx: AccessContext, id: string): Promise<{ broadcast: ExpressBroadcast; job: Job }> {
-      return db.transaction((tx) => cancelInTx(tx, ctx, id));
+    /** Annule (en attente ou en cours, fin pas passée) et lance la tâche de retrait ; sinon « déjà terminée ». */
+    requestCancel(
+      ctx: AccessContext,
+      id: string,
+      now: Date = new Date(),
+    ): Promise<{ broadcast: ExpressBroadcast; job: Job }> {
+      return db.transaction((tx) => cancelInTx(tx, ctx, id, now));
     },
 
     /** Écrans de plusieurs diffusions du périmètre (une seule requête). */

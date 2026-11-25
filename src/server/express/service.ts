@@ -93,7 +93,8 @@ export async function createExpressBroadcast(
 }
 
 /**
- * Annulation : seulement une diffusion en attente ou en cours (sinon « Cette
+ * Annulation : seulement une diffusion en attente ou en cours dont la fin
+ * n'est pas passée (sinon « Cette
  * diffusion est déjà terminée. »). La tâche retire la diffusion des écrans.
  */
 export function cancelExpressBroadcast(
@@ -101,7 +102,7 @@ export function cancelExpressBroadcast(
   id: string,
   options: ServiceOptions = {},
 ): Promise<{ broadcast: ExpressBroadcast; job: Job }> {
-  return (options.data ?? getDataAccess()).expressBroadcasts.requestCancel(ctx, id);
+  return (options.data ?? getDataAccess()).expressBroadcasts.requestCancel(ctx, id, options.now ?? new Date());
 }
 
 /** Diffusions du périmètre : en cours, à venir, récentes (les 20 dernières). */

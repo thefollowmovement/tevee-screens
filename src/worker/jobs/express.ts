@@ -320,7 +320,12 @@ function isFinal(run: JobRun, error: unknown): boolean {
   return !retryable || run.job.attempts + 1 >= run.deps.config.jobMaxAttempts;
 }
 
-/** Échec définitif d'un lancement : la diffusion encore « en attente » passe « en échec ». */
+/**
+ * Échec définitif d'un lancement : la diffusion encore « en attente » passe
+ * « en échec ». Ce qui a pu rester dans Xibo (layout, événement dont la
+ * réponse s'est perdue) est retiré par une tâche créée ensuite par
+ * `scheduleExpressCleanups` (la tâche en cours occupe encore la place unique).
+ */
 async function markFailed(run: JobRun): Promise<void> {
   const broadcastId = run.job.payload.broadcastId;
   if (typeof broadcastId !== "string" || !run.job.clientId) return;
@@ -369,13 +374,21 @@ export const syncExpressHandler: JobHandler = {
   },
 };
 
+/** Marqueur du payload : tâche de retrait créée après l'échec d'une diffusion (une seule fois). */
+export const EXPRESS_AFTER_FAILURE_KEY = "afterFailure";
+
 /**
  * Appelée par la boucle du worker : crée une tâche `sync_express` (rôle
  * « system », client de la diffusion) pour
  *   - chaque diffusion en attente ou en cours dont la fin est passée (fin
  *     naturelle : retrait du layout et de l'événement, statut « terminée ») ;
  *   - chaque diffusion annulée encore enregistrée dans Xibo sans tâche depuis
- *     sa dernière modification (annulation faite sans passer par le service).
+ *     sa dernière modification (annulation faite sans passer par le service) ;
+ *   - chaque diffusion « en échec » (une réponse perdue ou un refus a pu
+ *     laisser un layout ou un événement dans Xibo) : UNE seule tâche de retrait
+ *     par diffusion, repérée par le marqueur `afterFailure` du payload (pas par
+ *     une date : le retrait réécrit `updated_at`, un critère de date bouclerait).
+ *     Le statut reste « en échec ».
  * Une seule tâche par diffusion et par fin : si elle échoue, elle n'est pas
  * recréée en boucle (alerte `job_failed`, l'équipe Tevee relance). Renvoie le
  * nombre de tâches créées.
@@ -388,12 +401,17 @@ export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now
       AND j.payload ->> 'broadcastId' = ${expressBroadcasts.id}
       AND (j.status IN ('pending', 'running', 'waiting') OR j.created_at >= ${since}))`;
   const due = await deps.db
-    .select({ id: expressBroadcasts.id, clientId: expressBroadcasts.clientId })
+    .select({ id: expressBroadcasts.id, clientId: expressBroadcasts.clientId, status: expressBroadcasts.status })
     .from(expressBroadcasts)
     .where(
       sql`(
         (${inArray(expressBroadcasts.status, ["pending", "active"])} AND ${expressBroadcasts.endsAt} <= ${now.toISOString()}::timestamptz AND ${jobFor(sql`${expressBroadcasts.endsAt}`)})
         OR (${expressBroadcasts.status} = 'cancelled' AND ${expressBroadcasts.xiboEventId} IS NOT NULL AND ${jobFor(sql`${expressBroadcasts.updatedAt}`)})
+        OR (${expressBroadcasts.status} = 'failed' AND NOT EXISTS (
+          SELECT 1 FROM ${jobs} j
+          WHERE j.type = 'sync_express' AND j.client_id = ${expressBroadcasts.clientId}
+            AND j.payload ->> 'broadcastId' = ${expressBroadcasts.id}
+            AND (j.status IN ('pending', 'running', 'waiting') OR j.payload ->> ${EXPRESS_AFTER_FAILURE_KEY} = 'true')))
       )`,
     )
     .limit(100);
@@ -405,7 +423,11 @@ export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now
         type: "sync_express",
         clientId: b.clientId,
         createdByRole: "system",
-        payload: { broadcastId: b.id, [EXPRESS_SYNC_REQUESTS_KEY]: 0 },
+        payload: {
+          broadcastId: b.id,
+          [EXPRESS_SYNC_REQUESTS_KEY]: 0,
+          ...(b.status === "failed" ? { [EXPRESS_AFTER_FAILURE_KEY]: true } : {}),
+        },
       })
       .onConflictDoNothing()
       .returning({ id: jobs.id });

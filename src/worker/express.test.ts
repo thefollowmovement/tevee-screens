@@ -271,6 +271,52 @@ describe("diffusion express", () => {
     await expect(cancelExpressBroadcast(b.ctx.a, broadcast.id, { data })).rejects.toThrow(EXPRESS_ALREADY_OVER);
   });
 
+  it("réponse perdue au 3e et dernier essai : « en échec », puis une seule tâche retire l'événement et le layout de Xibo", async () => {
+    b.mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 500, times: 2 });
+    b.mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 500, afterHandler: true, times: 1 });
+    const { broadcast, job: j } = await launch();
+    await runAll();
+    expect((await job(j.id)).status).toBe("failed");
+    expect((await row(broadcast.id)).status).toBe("failed");
+    // L'événement priorité 10 a bien été créé (réponse perdue) : il ne doit pas rester jusqu'à la fin.
+    expect(expressEvents()).toHaveLength(1);
+    expect(layoutsOf(broadcast.id)).toHaveLength(1);
+    expect(await scheduleExpressCleanups(b.deps)).toBe(1);
+    expect(await scheduleExpressCleanups(b.deps)).toBe(0); // tâche déjà en file
+    await runAll();
+    const cleanup = (await b.handle.db.select().from(jobs)).find((x) => x.createdByRole === "system")!;
+    expect(cleanup.status).toBe("succeeded");
+    expect(expressEvents()).toHaveLength(0);
+    expect(layoutsOf(broadcast.id)).toHaveLength(0);
+    expect(await row(broadcast.id)).toMatchObject({ status: "failed", xiboEventId: null });
+    for (let i = 0; i < 3; i++) expect(await scheduleExpressCleanups(b.deps)).toBe(0);
+    await expect(cancelExpressBroadcast(b.ctx.a, broadcast.id, { data })).rejects.toThrow(EXPRESS_ALREADY_OVER);
+  });
+
+  it("événement refusé (4xx) après la publication du layout : « en échec », layout retiré de Xibo", async () => {
+    b.mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 422 });
+    const { broadcast, job: j } = await launch();
+    await runAll();
+    expect((await job(j.id)).status).toBe("failed");
+    expect((await row(broadcast.id)).status).toBe("failed");
+    expect(layoutsOf(broadcast.id)).toHaveLength(1);
+    expect(await scheduleExpressCleanups(b.deps)).toBe(1);
+    await runAll();
+    expect(layoutsOf(broadcast.id)).toHaveLength(0);
+    expect(expressEvents()).toHaveLength(0);
+    expect((await row(broadcast.id)).status).toBe("failed");
+    expect(await scheduleExpressCleanups(b.deps)).toBe(0);
+  });
+
+  it("annulation refusée une fois la fin passée (le cycle du worker la termine)", async () => {
+    const now = new Date();
+    const { broadcast } = await launch(now, new Date(now.getTime() + 10 * MIN));
+    await runAll();
+    const later = new Date(now.getTime() + 10 * MIN);
+    await expect(cancelExpressBroadcast(b.ctx.a, broadcast.id, { data, now: later })).rejects.toThrow(EXPRESS_ALREADY_OVER);
+    expect((await row(broadcast.id)).status).toBe("active");
+  });
+
   describe("validation", () => {
     const now = () => new Date();
     const create = (input: Partial<{ mediaId: string; screenIds: string[]; endsAt: Date }>, at = now()) =>

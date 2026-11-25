@@ -262,7 +262,7 @@ describe("diffusion express — cas limites QA", () => {
     // jusqu'au bout, et le journal d'audit enregistre une annulation. La liste
     // (`expressGroup`) la range pourtant déjà parmi les « récentes ». Attendu : « Cette
     // diffusion est déjà terminée. » et statut final « terminée ».
-    it.fails("annulation après la fin (fin passée, cycle pas encore passé) : refusée, la diffusion finit « terminée »", async () => {
+    it("annulation après la fin (fin passée, cycle pas encore passé) : refusée, la diffusion finit « terminée »", async () => {
       const real = new Date();
       const now = new Date(real.getTime() - 10 * MIN);
       const { broadcast } = await launch({ now, endsAt: new Date(real.getTime() - 1000) });
