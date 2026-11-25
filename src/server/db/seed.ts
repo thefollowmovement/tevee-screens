@@ -15,6 +15,7 @@ import {
   campaigns,
   clients,
   media,
+  restaurants,
   screenItems,
   screens,
   users,
@@ -37,6 +38,10 @@ const ID = {
   admin: "demo-user-admin",
   userComptoir: "demo-user-comptoir",
   userMartin: "demo-user-martin",
+  // Le Comptoir : deux restaurants (franchisé) ; Boulangerie Martin : un seul.
+  restaurantBastille: "demo-restaurant-comptoir-bastille",
+  restaurantMontmartre: "demo-restaurant-comptoir-montmartre",
+  restaurantMartin: "demo-restaurant-martin",
   screenVitrine: "demo-screen-comptoir-vitrine",
   screenTerrasse: "demo-screen-comptoir-terrasse",
   screenMartin: "demo-screen-martin-caisse",
@@ -77,6 +82,16 @@ export async function seed(url: string | undefined = process.env.DATABASE_URL, o
         ])
         .onConflictDoNothing();
       await tx
+        .insert(restaurants)
+        .values([
+          { id: ID.restaurantBastille, clientId: ID.comptoir, name: "Le Comptoir Bastille", closingTime: "23:30" },
+          // Ferme après minuit : la fermeture tombe le lendemain (journée commerciale).
+          { id: ID.restaurantMontmartre, clientId: ID.comptoir, name: "Le Comptoir Montmartre", closingTime: "01:30" },
+          // Heure de fermeture pas encore remplie par le commerçant.
+          { id: ID.restaurantMartin, clientId: ID.martin, name: "Boulangerie Martin", closingTime: null },
+        ])
+        .onConflictDoNothing();
+      await tx
         .insert(users)
         .values([
           { id: ID.admin, email: "admin@example.com", name: "Admin Tevee", role: "admin" },
@@ -110,6 +125,7 @@ export async function seed(url: string | undefined = process.env.DATABASE_URL, o
           {
             id: ID.screenVitrine,
             clientId: ID.comptoir,
+            restaurantId: ID.restaurantBastille,
             name: "Vitrine",
             xiboDisplayId: 1,
             online: true,
@@ -119,6 +135,7 @@ export async function seed(url: string | undefined = process.env.DATABASE_URL, o
           {
             id: ID.screenTerrasse,
             clientId: ID.comptoir,
+            restaurantId: ID.restaurantMontmartre,
             name: "Terrasse",
             xiboDisplayId: 2,
             online: false,
@@ -127,6 +144,7 @@ export async function seed(url: string | undefined = process.env.DATABASE_URL, o
           {
             id: ID.screenMartin,
             clientId: ID.martin,
+            restaurantId: ID.restaurantMartin,
             name: "Caisse",
             xiboDisplayId: 3,
             online: true,
