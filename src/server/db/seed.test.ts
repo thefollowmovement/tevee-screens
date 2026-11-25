@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAuth } from "@/server/auth/better-auth";
 import { createAuthService } from "@/server/auth/session";
-import { accounts, campaigns, clients, media, screens, users } from "./schema";
+import { accounts, campaigns, clients, media, restaurants, screens, users } from "./schema";
 import { DEMO_PASSWORD, seed } from "./seed";
 import { createDatabase } from "./unsafe-system";
 
@@ -33,6 +33,24 @@ describe("données de démonstration (db:seed)", () => {
       }
       const allScreens = await db.select().from(screens);
       expect(allScreens.filter((s) => s.clientId === null)).toHaveLength(1);
+      // T15a1 : restaurants de démonstration (Le Comptoir en a deux), chaque
+      // écran attribué dans un restaurant de SON client, l'écran libre sans restaurant.
+      const allRestaurants = await db.select().from(restaurants);
+      const byClient = (name: string) => {
+        const client = allClients.find((c) => c.name === name)!;
+        return allRestaurants.filter((r) => r.clientId === client.id);
+      };
+      expect(byClient("Le Comptoir")).toHaveLength(2);
+      expect(byClient("Boulangerie Martin")).toHaveLength(1);
+      for (const screen of allScreens) {
+        if (screen.clientId === null) {
+          expect(screen.restaurantId).toBeNull();
+        } else {
+          const restaurant = allRestaurants.find((r) => r.id === screen.restaurantId);
+          expect(restaurant?.clientId).toBe(screen.clientId);
+        }
+      }
+      expect(new Set(allScreens.filter((s) => s.clientId === byClient("Le Comptoir")[0]!.clientId).map((s) => s.restaurantId)).size).toBe(2);
       expect(await db.select().from(media)).toHaveLength(3);
       expect(await db.select().from(campaigns)).toHaveLength(2);
     } finally {

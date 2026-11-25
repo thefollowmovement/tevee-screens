@@ -7,7 +7,7 @@ import path from "node:path";
 import { sql } from "drizzle-orm";
 import { startMockXibo, type MockXibo } from "../../mock-xibo/server";
 import type { AccessContext } from "@/server/auth";
-import { clients, screens, users } from "@/server/db/schema";
+import { clients, restaurants, screens, users } from "@/server/db/schema";
 import { createDatabase, type DatabaseHandle } from "@/server/db/unsafe-system";
 import { createXiboClient, type XiboClient } from "@/server/xibo";
 import { DEFAULT_WORKER_CONFIG, type WorkerConfig } from "./config";
@@ -21,7 +21,7 @@ export interface Bench {
   logs: { level: string; message: string }[];
   /** Décalage appliqué à l'horloge du worker (ms). */
   shift(ms: number): void;
-  ids: { A: string; B: string; admin: string; userA: string; userB: string; screen1: string; screen2: string; screen3: string };
+  ids: { A: string; B: string; restaurantA: string; restaurantB: string; admin: string; userA: string; userB: string; screen1: string; screen2: string; screen3: string };
   ctx: { admin: AccessContext; a: AccessContext; b: AccessContext };
   close(): Promise<void>;
 }
@@ -37,7 +37,7 @@ async function cleanDatabase(): Promise<DatabaseHandle> {
   })();
   const handle = await shared;
   await handle.db.execute(
-    sql`TRUNCATE audit_log, alerts, jobs, screen_items, campaign_media, campaign_screens, campaign_xibo_events, campaigns, express_broadcast_screens, express_broadcasts, media, screens, users, clients CASCADE`,
+    sql`TRUNCATE audit_log, alerts, jobs, screen_items, campaign_media, campaign_screens, campaign_xibo_events, campaigns, express_broadcast_screens, express_broadcasts, media, screens, restaurants, users, clients CASCADE`,
   );
   return handle;
 }
@@ -71,6 +71,9 @@ export async function createBench(config: Partial<WorkerConfig> = {}): Promise<B
   const { db } = handle;
   const [A] = await db.insert(clients).values({ name: "Le Comptoir" }).returning();
   const [B] = await db.insert(clients).values({ name: "Boulangerie Martin" }).returning();
+  // Chaque client a toujours au moins un restaurant (créé avec lui par la garde).
+  const [restaurantA] = await db.insert(restaurants).values({ clientId: A!.id, name: "Le Comptoir" }).returning();
+  const [restaurantB] = await db.insert(restaurants).values({ clientId: B!.id, name: "Boulangerie Martin" }).returning();
   const [admin] = await db.insert(users).values({ email: "admin@example.com", name: "Admin", role: "admin" }).returning();
   const [userA] = await db
     .insert(users)
@@ -114,6 +117,8 @@ export async function createBench(config: Partial<WorkerConfig> = {}): Promise<B
     ids: {
       A: A!.id,
       B: B!.id,
+      restaurantA: restaurantA!.id,
+      restaurantB: restaurantB!.id,
       admin: admin!.id,
       userA: userA!.id,
       userB: userB!.id,

@@ -6,6 +6,7 @@ import { writeAudit } from "../audit";
 import {
   assertOnlyFields,
   firstOrNotFound,
+  hasControlCharacters,
   requireAdmin,
   requireGlobalAdmin,
   assertIdentifier,
@@ -15,6 +16,7 @@ import {
   type Executor,
 } from "../context";
 import { NotFoundError } from "../errors";
+import { insertRestaurant, RESTAURANT_NAME_MAX_LENGTH } from "./restaurants";
 
 export type Client = typeof clients.$inferSelect;
 export interface ClientCreate {
@@ -25,6 +27,12 @@ export interface ClientCreate {
 export type ClientUpdate = Partial<ClientCreate>;
 
 const CLIENT_FIELDS = ["name", "city", "active"] as const;
+
+/** Nom du restaurant par défaut d'un nouveau client : celui du client (nettoyé). */
+function defaultRestaurantName(clientName: unknown): string {
+  const name = typeof clientName === "string" ? clientName.trim().slice(0, RESTAURANT_NAME_MAX_LENGTH).trim() : "";
+  return name === "" || hasControlCharacters(name) ? "Restaurant" : name;
+}
 
 async function findVisible(tx: Executor, ctx: AccessContext, id: string): Promise<Client> {
   const scope = resolveScope(ctx);
@@ -53,17 +61,24 @@ export function clientsRepository(db: Database) {
       return findVisible(db, ctx, id);
     },
 
+    /**
+     * Crée le client ET, dans la même transaction, son restaurant par défaut
+     * (même nom) : un client a toujours au moins un restaurant.
+     */
     async create(ctx: AccessContext, input: ClientCreate): Promise<Client> {
       requireGlobalAdmin(ctx);
       assertOnlyFields(input, CLIENT_FIELDS);
       return db.transaction(async (tx) => {
         const [row] = await tx.insert(clients).values(input).returning();
+        const restaurant = await insertRestaurant(tx, ctx, row!.id, defaultRestaurantName(input.name), {
+          audit: false,
+        });
         await writeAudit(tx, ctx, {
           action: "client.create",
           targetType: "client",
           targetId: row!.id,
           clientId: row!.id,
-          details: { ...input },
+          details: { ...input, defaultRestaurant: { id: restaurant.id, name: restaurant.name } },
         });
         return row!;
       });

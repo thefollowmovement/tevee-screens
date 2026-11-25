@@ -18,6 +18,7 @@ import { expressBroadcastsRepository } from "./repositories/express-broadcasts";
 import { jobsRepository } from "./repositories/jobs";
 import { mediaRepository } from "./repositories/media";
 import { publicationsRepository } from "./repositories/publications";
+import { restaurantsRepository } from "./repositories/restaurants";
 import { screenItemsRepository } from "./repositories/screen-items";
 import { screensRepository } from "./repositories/screens";
 import { usersRepository } from "./repositories/users";
@@ -60,6 +61,13 @@ export type { Media, MediaCreate, MediaUpdate, MediaUsage } from "./repositories
 /** Lecture gardée utilisable dans une transaction (le worker l'appelle sous verrou). */
 export { findMediaUsage, MEDIA_BEING_DELETED } from "./repositories/media";
 export { PUBLISH_REQUESTS_KEY, SCREEN_NOT_READY } from "./repositories/publications";
+export type { Restaurant, RestaurantWithScreenCount } from "./repositories/restaurants";
+export {
+  CLOSING_TIME_INVALID,
+  RESTAURANT_NAME_MAX_LENGTH,
+  RESTAURANT_NAME_TAKEN,
+  RESTAURANT_REQUIRED,
+} from "./repositories/restaurants";
 export { MAX_ITEM_DURATION_SECONDS } from "./repositories/screen-items";
 export type {
   RestoreResult,
@@ -92,6 +100,7 @@ export function createDataAccess(db: Database) {
     expressBroadcasts: expressBroadcastsRepository(db),
     jobs: jobsRepository(db),
     publications: publicationsRepository(db),
+    restaurants: restaurantsRepository(db),
     alerts: alertsRepository(db),
     auditLog: auditLogRepository(db),
   };

@@ -2,7 +2,7 @@
 // ouvert par un admin (niveau service : better-auth + base PGlite réelles).
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { auditLog, clients, sessions, users } from "@/server/db/schema";
+import { auditLog, clients, restaurants, sessions, users } from "@/server/db/schema";
 import { createAuthFixture, EMAILS, PASSWORDS, requestHeadersFrom, type AuthFixture } from "./auth-test-helpers";
 import { upsertAdmin } from "./bootstrap";
 import { COOKIE_PREFIX } from "./better-auth";
@@ -292,6 +292,8 @@ describe("QA escalade : espace d'un client", () => {
     await f.service.openClientSpace(session, f.ids.A);
     await f.handle.db.delete(auditLog);
     await f.handle.db.delete(users).where(eq(users.clientId, f.ids.A));
+    // T15a1 : le restaurant de A (clé étrangère RESTRICT) part avec lui.
+    await f.handle.db.delete(restaurants).where(eq(restaurants.clientId, f.ids.A));
     await f.handle.db.delete(clients).where(eq(clients.id, f.ids.A));
     const after = await f.service.getSession(headers);
     expect(after?.actingAs).toBe(false);

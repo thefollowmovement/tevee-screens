@@ -15,6 +15,7 @@ import {
   expressBroadcasts,
   jobs,
   media,
+  restaurants,
   screenItems,
   screens,
   users,
@@ -44,6 +45,9 @@ async function insertFixture(handle: DatabaseHandle) {
     .returning();
   const A = clientA!.id;
   const B = clientB!.id;
+  // Chaque client a toujours au moins un restaurant (créé avec lui par la garde).
+  const [restaurantA] = await db.insert(restaurants).values({ clientId: A, name: "Le Comptoir" }).returning();
+  const [restaurantB] = await db.insert(restaurants).values({ clientId: B, name: "Boulangerie Martin" }).returning();
 
   const [admin] = await db
     .insert(users)
@@ -164,6 +168,8 @@ async function insertFixture(handle: DatabaseHandle) {
   return {
     A,
     B,
+    restaurantA: restaurantA!.id,
+    restaurantB: restaurantB!.id,
     admin: admin!.id,
     userA: userA!.id,
     userB: userB!.id,

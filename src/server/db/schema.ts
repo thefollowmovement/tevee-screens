@@ -20,6 +20,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -28,6 +29,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
@@ -209,6 +211,39 @@ export const verifications = pgTable(
   (t) => [index("verifications_identifier_idx").on(t.identifier)],
 );
 
+// ─── Restaurants (points de vente) ─────────────────────────────────────────
+
+/**
+ * Un restaurant (point de vente) d'un client : client → restaurants → écrans.
+ * Un client a toujours au moins un restaurant (créé avec lui, ou par la
+ * migration 0012 pour les clients existants). N'existe que dans notre base
+ * (rien côté Xibo). `closing_time` : heure de fermeture « HH:MM » en heure de
+ * Paris, remplie par le commerçant (nulle = pas encore remplie).
+ * L'unicité `(id, client_id)` sert de cible à la clé étrangère composée de
+ * `screens` : un écran ne peut appartenir qu'à un restaurant de SON client.
+ */
+export const restaurants = pgTable(
+  "restaurants",
+  {
+    id: id(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    closingTime: text("closing_time"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("restaurants_id_client_id_unique").on(t.id, t.clientId),
+    uniqueIndex("restaurants_client_name_idx").on(t.clientId, sql`lower(btrim(${t.name}))`),
+    check(
+      "restaurants_closing_time_check",
+      sql`${t.closingTime} IS NULL OR ${t.closingTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`,
+    ),
+  ],
+);
+
 // ─── Écrans et médias ──────────────────────────────────────────────────────
 
 /** Un élément tel qu'il a été publié (instantané, voir `screens.published_items`). */
@@ -233,6 +268,16 @@ export const screens = pgTable(
     clientId: text("client_id").references(() => clients.id, {
       onDelete: "restrict",
     }),
+    /**
+     * Restaurant du client auquel l'écran appartient (nul si et seulement si
+     * l'écran n'est pas attribué). Clé étrangère composée `(restaurant_id,
+     * client_id)` : la base refuse un restaurant d'un autre client. Si une
+     * écriture donne un client sans restaurant (ou change de client sans
+     * changer de restaurant), un déclencheur de la base choisit le restaurant
+     * du client quand il n'en a qu'un (migration 0012) ; sinon l'écriture est
+     * refusée.
+     */
+    restaurantId: text("restaurant_id"),
     name: text("name").notNull(),
     xiboDisplayId: integer("xibo_display_id").notNull().unique(),
     xiboDisplayGroupId: integer("xibo_display_group_id").unique(),
@@ -279,7 +324,16 @@ export const screens = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("screens_client_id_idx").on(t.clientId)],
+  (t) => [
+    index("screens_client_id_idx").on(t.clientId),
+    index("screens_restaurant_id_idx").on(t.restaurantId),
+    foreignKey({
+      name: "screens_restaurant_client_fk",
+      columns: [t.restaurantId, t.clientId],
+      foreignColumns: [restaurants.id, restaurants.clientId],
+    }).onDelete("restrict"),
+    check("screens_restaurant_client_check", sql`(${t.clientId} IS NULL) = (${t.restaurantId} IS NULL)`),
+  ],
 );
 
 /**

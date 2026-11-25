@@ -6,6 +6,7 @@ import {
   clients,
   expressBroadcastScreens,
   jobs,
+  restaurants,
   screenItems,
   screens,
 } from "@/server/db/schema";
@@ -26,6 +27,7 @@ import {
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { insertJob, type Job } from "./jobs";
+import { resolveScreenRestaurant } from "./restaurants";
 
 export type Screen = typeof screens.$inferSelect;
 type ScreenInsert = typeof screens.$inferInsert;
@@ -147,21 +149,60 @@ async function latestPrepareJob(tx: Executor, screenId: string): Promise<Job | u
   return row;
 }
 
+/** Change le restaurant d'un écran (même client), journal d'audit compris. */
+async function moveToRestaurantInTx(
+  tx: Executor,
+  ctx: AccessContext,
+  existing: Screen,
+  restaurantId: string,
+): Promise<Screen> {
+  if (existing.restaurantId === restaurantId) return existing;
+  const row = firstOrNotFound(
+    await tx.update(screens).set({ restaurantId }).where(eq(screens.id, existing.id)).returning(),
+    "écran",
+  );
+  const names = await tx
+    .select({ id: restaurants.id, name: restaurants.name })
+    .from(restaurants)
+    .where(and(eq(restaurants.clientId, existing.clientId!), inArray(restaurants.id, [restaurantId, existing.restaurantId ?? restaurantId])));
+  const nameOf = (rid: string | null) => names.find((n) => n.id === rid)?.name ?? null;
+  await writeAudit(tx, ctx, {
+    action: "screen.restaurant",
+    targetType: "screen",
+    targetId: existing.id,
+    clientId: existing.clientId,
+    details: { name: existing.name, from: nameOf(existing.restaurantId), to: nameOf(restaurantId) },
+  });
+  return row;
+}
+
 /**
  * Cœur de l'attribution, dans une transaction en cours. La ligne de l'écran
  * est verrouillée : deux attributions simultanées du même écran passent l'une
  * après l'autre. Utilisé par `assignWithXiboJob` et, dans les tests seulement,
  * par `src/test-utils/screens-assign.ts` (attribution sans tâche Xibo, T06f).
+ * Restaurant : `restaurantId` s'il est donné (il doit être à `clientId`), sinon
+ * le restaurant actuel si l'écran est déjà à ce client, sinon le seul
+ * restaurant du client (plusieurs : « Choisissez un restaurant. »). Libérer
+ * l'écran vide son restaurant.
  */
 export async function assignInTx(
   tx: Executor,
   ctx: AccessContext,
   id: string,
   clientId: string | null,
+  restaurantId?: string,
 ): Promise<{ screen: Screen; previous: Screen }> {
   requireGlobalAdmin(ctx);
   const existing = await lockVisibleScreen(tx, ctx, id);
-  if (existing.clientId === clientId) return { screen: existing, previous: existing };
+  const targetRestaurant =
+    clientId === null ? null : await resolveScreenRestaurant(tx, clientId, restaurantId, existing);
+  if (existing.clientId === clientId) {
+    if (targetRestaurant === null || targetRestaurant === existing.restaurantId) {
+      return { screen: existing, previous: existing };
+    }
+    return { screen: await moveToRestaurantInTx(tx, ctx, existing, targetRestaurant), previous: existing };
+  }
 
   const [inCampaign] = await tx
     .select({ id: campaignScreens.campaignId })
@@ -187,7 +228,7 @@ export async function assignInTx(
     // Rien de l'ancien client n'est « publié » pour le nouveau : instantané remis à zéro.
     await tx
       .update(screens)
-      .set({ clientId, publishedItems: null, publishedAt: null })
+      .set({ clientId, restaurantId: targetRestaurant, publishedItems: null, publishedAt: null })
       .where(eq(screens.id, id))
       .returning(),
     "écran",
@@ -207,7 +248,7 @@ export async function assignInTx(
       targetType: "screen",
       targetId: id,
       clientId,
-      details: { name: row.name },
+      details: { name: row.name, restaurantId: targetRestaurant },
     });
   }
   return { screen: row, previous: existing };
@@ -312,12 +353,13 @@ export function screensRepository(db: Database) {
       ctx: AccessContext,
       id: string,
       clientId: string | null,
-      options: { name?: string; expected?: AssignmentExpectation } = {},
+      options: { name?: string; expected?: AssignmentExpectation; restaurantId?: string } = {},
     ): Promise<ScreenAssignment> {
       requireGlobalAdmin(ctx);
       const name = options.name === undefined ? undefined : cleanScreenName(options.name);
       assertIdentifier(id, "écran");
       if (clientId !== null) assertIdentifier(clientId, "client");
+      if (options.restaurantId !== undefined) assertIdentifier(options.restaurantId, "restaurant");
       return db.transaction(async (tx) => {
         const current = await lockVisibleScreen(tx, ctx, id);
         if (options.expected) {
@@ -334,7 +376,8 @@ export function screensRepository(db: Database) {
               latest.clientId === clientId &&
               latest.createdByRole === "admin" &&
               ["pending", "running", "waiting"].includes(latest.status) &&
-              (name === undefined || name === current.name);
+              (name === undefined || name === current.name) &&
+              (options.restaurantId === undefined || options.restaurantId === current.restaurantId);
             if (sameRequest) return { screen: current, previous: current, job: latest, alreadyRequested: true };
             throw new ValidationError(SCREEN_CHANGED_MEANWHILE);
           }
@@ -374,7 +417,7 @@ export function screensRepository(db: Database) {
           throw new ValidationError("Une tâche sur cet écran est en cours dans Xibo : réessayez dans une minute.");
         }
 
-        const assigned = await assignInTx(tx, ctx, id, clientId);
+        const assigned = await assignInTx(tx, ctx, id, clientId, options.restaurantId);
         const { previous } = assigned;
         const clientChanged = previous.clientId !== clientId;
         const patch: Partial<ScreenInsert> = {};
@@ -406,6 +449,26 @@ export function screensRepository(db: Database) {
           payload: { screenId: id },
         });
         return { screen, previous, job };
+      });
+    },
+
+    /**
+     * Équipe Tevee hors de l'espace d'un client : range un écran déjà attribué
+     * dans un autre restaurant du MÊME client. Rien ne change dans Xibo (le
+     * restaurant n'existe que chez nous) : ni nouvelle préparation, ni tâche.
+     * Restaurant d'un autre client : « introuvable ».
+     */
+    async moveToRestaurant(ctx: AccessContext, id: string, restaurantId: string): Promise<Screen> {
+      requireGlobalAdmin(ctx);
+      assertIdentifier(id, "écran");
+      assertIdentifier(restaurantId, "restaurant");
+      return db.transaction(async (tx) => {
+        const existing = await lockVisibleScreen(tx, ctx, id);
+        if (existing.clientId === null) {
+          throw new ValidationError("Cet écran n'est attribué à aucun client : attribuez-le d'abord.");
+        }
+        const target = await resolveScreenRestaurant(tx, existing.clientId, restaurantId, existing);
+        return moveToRestaurantInTx(tx, ctx, existing, target);
       });
     },
 

@@ -1,7 +1,7 @@
 // Outils de test pour la connexion : base PGlite en mémoire avec deux clients,
 // un admin et un utilisateur par client, tous avec un mot de passe connu.
 import "server-only";
-import { clients, users } from "@/server/db/schema";
+import { clients, restaurants, users } from "@/server/db/schema";
 import { createDatabase, type DatabaseHandle } from "@/server/db/unsafe-system";
 import { createAuth, type Auth } from "./better-auth";
 import { LoginAttemptGuard } from "./login-rate-limit";
@@ -48,6 +48,10 @@ export async function createAuthFixture(): Promise<AuthFixture> {
   const { db } = handle;
   const [clientA] = await db.insert(clients).values({ name: "Le Comptoir", city: "Paris" }).returning();
   const [clientB] = await db.insert(clients).values({ name: "Boulangerie Martin", city: "Lyon" }).returning();
+  await db.insert(restaurants).values([
+    { clientId: clientA!.id, name: "Le Comptoir" },
+    { clientId: clientB!.id, name: "Boulangerie Martin" },
+  ]);
   const [admin] = await db.insert(users).values({ email: EMAILS.admin, name: "Admin Tevee", role: "admin" }).returning();
   const [userA] = await db
     .insert(users)

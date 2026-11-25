@@ -27,6 +27,9 @@ export type CaptureRequestStatus =
 export interface ScreenCard {
   id: string;
   name: string;
+  /** Restaurant du client où l'écran est rangé (T15 ; pas encore affiché). */
+  restaurantId: string | null;
+  restaurantName: string | null;
   state: ScreenDisplayState;
   /** Texte du voyant (jamais une couleur seule). */
   stateLabel: string;
@@ -117,12 +120,21 @@ export function captureRequestStatus(
   return null;
 }
 
-function toCard(screen: Screen, itemCount: number, screenJobs: readonly Job[], now: Date, threshold: number): ScreenCard {
+function toCard(
+  screen: Screen,
+  itemCount: number,
+  screenJobs: readonly Job[],
+  now: Date,
+  threshold: number,
+  restaurantNames: ReadonlyMap<string, string>,
+): ScreenCard {
   const state = computeScreenState(screen, now, threshold);
   const hasScreenshot = screen.lastScreenshotAt !== null && isScreenshotPath(screen.lastScreenshotPath);
   return {
     id: screen.id,
     name: screen.name,
+    restaurantId: screen.restaurantId,
+    restaurantName: screen.restaurantId ? (restaurantNames.get(screen.restaurantId) ?? null) : null,
     state,
     stateLabel: CLIENT_STATE_LABELS[state],
     itemCount,
@@ -136,6 +148,11 @@ function toCard(screen: Screen, itemCount: number, screenJobs: readonly Job[], n
       : null,
     capture: captureRequestStatus(screen, screenJobs, state),
   };
+}
+
+/** Noms des restaurants du périmètre (lus via la garde). */
+async function loadRestaurantNames(data: DataAccess, context: AccessContext): Promise<Map<string, string>> {
+  return new Map((await data.restaurants.list(context)).map((r) => [r.id, r.name]));
 }
 
 async function loadCaptureJobs(data: DataAccess, context: AccessContext, now: Date): Promise<Job[]> {
@@ -161,9 +178,17 @@ export async function loadScreensOverview(
   // son âge (T12 : une vieille demande qui bloque l'anti-rebond doit se voir ;
   // le worker l'abandonne après 7 jours et efface les tâches terminées).
   const screenJobs = rows.length > 0 ? await loadCaptureJobs(data, context, now) : [];
+  const restaurantNames = rows.length > 0 ? await loadRestaurantNames(data, context) : new Map<string, string>();
   const cards = await Promise.all(
     rows.map(async (screen) =>
-      toCard(screen, (await data.screenItems.list(context, screen.id)).length, screenJobs, now, threshold),
+      toCard(
+        screen,
+        (await data.screenItems.list(context, screen.id)).length,
+        screenJobs,
+        now,
+        threshold,
+        restaurantNames,
+      ),
     ),
   );
   return {
@@ -189,9 +214,10 @@ export async function loadScreenCard(
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
   const screen = await data.screens.get(context, screenId);
-  const [items, screenJobs] = await Promise.all([
+  const [items, screenJobs, restaurantNames] = await Promise.all([
     data.screenItems.list(context, screen.id),
     loadCaptureJobs(data, context, now),
+    loadRestaurantNames(data, context),
   ]);
-  return toCard(screen, items.length, screenJobs, now, threshold);
+  return toCard(screen, items.length, screenJobs, now, threshold, restaurantNames);
 }
