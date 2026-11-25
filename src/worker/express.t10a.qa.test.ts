@@ -255,13 +255,11 @@ describe("diffusion express — cas limites QA", () => {
   });
 
   describe("fin de diffusion", () => {
-    // BUG (bloquant QA T10a) : `requestCancel` ne regarde que le statut en base. Une diffusion
-    // dont la fin est passée mais que le worker n'a pas encore marquée « terminée » (quelques
-    // secondes en temps normal, indéfiniment si la tâche de fin a échoué) est acceptée comme
-    // « annulée » : l'historique du commerçant affiche « annulée » pour une diffusion jouée
-    // jusqu'au bout, et le journal d'audit enregistre une annulation. La liste
-    // (`expressGroup`) la range pourtant déjà parmi les « récentes ». Attendu : « Cette
-    // diffusion est déjà terminée. » et statut final « terminée ».
+    // Une diffusion dont la fin est passée mais que le worker n'a pas encore marquée
+    // « terminée » (quelques secondes en temps normal, plus longtemps si la tâche de fin a
+    // échoué) n'est pas « annulable » : l'annulation est refusée avec « Cette diffusion est
+    // déjà terminée. » (pas d'annulation dans l'historique ni dans le journal d'audit), et
+    // le cycle du worker la passe « terminée ».
     it("annulation après la fin (fin passée, cycle pas encore passé) : refusée, la diffusion finit « terminée »", async () => {
       const real = new Date();
       const now = new Date(real.getTime() - 10 * MIN);

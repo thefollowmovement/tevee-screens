@@ -413,11 +413,9 @@ describe("diffusion express — QA tour 2", () => {
     // Cas trouvé en QA tour 2 (même famille que la demande 1, mais statut « annulée ») :
     // le commerçant annule pendant le 3e et dernier essai du lancement ; l'événement
     // priorité 10 est créé mais sa réponse se perd. La tâche échoue, la diffusion est
-    // « annulée » avec `xibo_event_id` vide : le cycle du worker ne la retire pas
-    // (il ne regarde que les annulées dont l'événement est enregistré), et une nouvelle
-    // annulation est refusée (« déjà terminée »). L'événement reste à l'écran jusqu'à
-    // la fin choisie (jusqu'à 7 jours) alors que l'interface la dira arrêtée.
-    it.fails("annulation pendant le dernier essai, réponse du POST perdue : l'événement finit retiré de Xibo", async () => {
+    // « annulée » avec `xibo_event_id` vide. Attendu (tour 3) : le cycle du worker crée
+    // une tâche de retrait après échec (`afterFailure`) qui retire l'événement.
+    it("annulation pendant le dernier essai, réponse du POST perdue : l'événement finit retiré de Xibo", async () => {
       loseLastScheduleResponse();
       const { broadcast, job: j } = await launch();
       await runNextJob(b.deps, JOB_HANDLERS);
@@ -442,8 +440,8 @@ describe("diffusion express — QA tour 2", () => {
     // Même cause, scénario plus probable : réponse du POST perdue au 1er essai, le commerçant
     // annule pendant l'attente du nouvel essai, puis Xibo reste indisponible pendant les deux
     // essais suivants (le retrait). Tâche « en échec », diffusion « annulée » sans événement
-    // enregistré : plus aucun retrait automatique, nouvelle annulation refusée.
-    it.fails("réponse perdue au 1er essai, annulation, retrait en échec (Xibo indisponible 2 fois) : l'événement finit retiré", async () => {
+    // enregistré : une fois Xibo revenu, la tâche de retrait après échec le retire.
+    it("réponse perdue au 1er essai, annulation, retrait en échec (Xibo indisponible 2 fois) : l'événement finit retiré", async () => {
       b.mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 500, afterHandler: true, times: 1 });
       const { broadcast, job: j } = await launch();
       await runNextJob(b.deps, JOB_HANDLERS);
@@ -461,6 +459,56 @@ describe("diffusion express — QA tour 2", () => {
         await runAll();
       }
       expect(eventsOfBroadcast(broadcast.id)).toHaveLength(0);
+    });
+
+    /** Réponse du POST perdue au 1er essai, annulation, retrait en échec : « annulée », événement resté. */
+    async function cancelledWithLostEvent() {
+      b.mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 500, afterHandler: true, times: 1 });
+      const created = await launch();
+      await runNextJob(b.deps, JOB_HANDLERS);
+      await cancelExpressBroadcast(b.ctx.a, created.broadcast.id, { data });
+      b.mock.control({ type: "http", path: "/api/layout", method: "GET", status: 503, times: 2 });
+      await runAll();
+      expect((await job(created.job.id)).status).toBe("failed");
+      expect(await row(created.broadcast.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
+      expect(eventsOfBroadcast(created.broadcast.id)).toHaveLength(1);
+      return created;
+    }
+
+    it("annulée après un lancement en échec : une seule tâche de retrait (système, client de la diffusion), puis plus rien sur plusieurs cycles", async () => {
+      const { broadcast } = await cancelledWithLostEvent();
+      expect(await scheduleExpressCleanups(b.deps)).toBe(1);
+      await runAll();
+      const cleanup = (await jobsOf(broadcast.id)).find((j) => j.createdByRole === "system")!;
+      expect(cleanup.status).toBe("succeeded");
+      expect(cleanup.clientId).toBe(broadcast.clientId);
+      expect(cleanup.payload[EXPRESS_AFTER_FAILURE_KEY]).toBe(true);
+      expect(eventsOfBroadcast(broadcast.id)).toHaveLength(0);
+      expect(layoutsOf(broadcast.id)).toHaveLength(0);
+      expect(await row(broadcast.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
+      expect(await workerCycles(5)).toBe(0);
+      expect(await jobsOf(broadcast.id)).toHaveLength(2);
+    });
+
+    it("annulée après un lancement en échec, retrait après échec en échec lui aussi : pas de seconde tâche", async () => {
+      const { broadcast } = await cancelledWithLostEvent();
+      b.mock.control({ type: "http", path: "/api/layout", method: "GET", status: 503, times: 3 });
+      expect(await workerCycles(5)).toBe(1);
+      const cleanup = (await jobsOf(broadcast.id)).find((j) => j.createdByRole === "system")!;
+      expect(cleanup.status).toBe("failed");
+      expect(cleanup.payload[EXPRESS_AFTER_FAILURE_KEY]).toBe(true);
+      expect(await workerCycles(3)).toBe(0);
+      expect(await jobsOf(broadcast.id)).toHaveLength(2);
+      expect((await row(broadcast.id)).status).toBe("cancelled");
+    });
+
+    it("annulée dont le retrait a réussi du premier coup : jamais reprise par le cycle", async () => {
+      const { broadcast } = await launch();
+      await runAll();
+      await cancelExpressBroadcast(b.ctx.a, broadcast.id, { data });
+      await runAll();
+      expect(await row(broadcast.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
+      expect(await workerCycles(3)).toBe(0);
     });
 
     it("annulation pendant un essai intermédiaire (réponse perdue au 2e) : le 3e essai retire l'événement retrouvé", async () => {

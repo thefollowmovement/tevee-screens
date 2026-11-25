@@ -388,30 +388,43 @@ export const EXPRESS_AFTER_FAILURE_KEY = "afterFailure";
  *     laisser un layout ou un événement dans Xibo) : UNE seule tâche de retrait
  *     par diffusion, repérée par le marqueur `afterFailure` du payload (pas par
  *     une date : le retrait réécrit `updated_at`, un critère de date bouclerait).
- *     Le statut reste « en échec ».
+ *     Le statut reste « en échec » ;
+ *   - chaque diffusion « annulée » dont la DERNIÈRE tâche `sync_express` a
+ *     échoué (annulation pendant un lancement dont la réponse s'est perdue,
+ *     puis retrait impossible) : même règle, une seule tâche `afterFailure`,
+ *     le statut reste « annulée ». Une annulée dont le retrait a réussi n'est
+ *     jamais reprise (sa dernière tâche a réussi).
  * Une seule tâche par diffusion et par fin : si elle échoue, elle n'est pas
  * recréée en boucle (alerte `job_failed`, l'équipe Tevee relance). Renvoie le
  * nombre de tâches créées.
  */
 export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now">): Promise<number> {
   const now = deps.now();
+  const ofBroadcast = sql`j.type = 'sync_express' AND j.client_id = ${expressBroadcasts.clientId}
+      AND j.payload ->> 'broadcastId' = ${expressBroadcasts.id}`;
   const jobFor = (since: ReturnType<typeof sql>) => sql`NOT EXISTS (
     SELECT 1 FROM ${jobs} j
-    WHERE j.type = 'sync_express' AND j.client_id = ${expressBroadcasts.clientId}
-      AND j.payload ->> 'broadcastId' = ${expressBroadcasts.id}
-      AND (j.status IN ('pending', 'running', 'waiting') OR j.created_at >= ${since}))`;
+    WHERE ${ofBroadcast} AND (j.status IN ('pending', 'running', 'waiting') OR j.created_at >= ${since}))`;
+  // Pas de tâche active ni de tâche de retrait après échec déjà créée (une seule fois).
+  const noAfterFailureJob = sql`NOT EXISTS (
+    SELECT 1 FROM ${jobs} j
+    WHERE ${ofBroadcast}
+      AND (j.status IN ('pending', 'running', 'waiting') OR j.payload ->> ${EXPRESS_AFTER_FAILURE_KEY} = 'true'))`;
+  // Annulée dont la DERNIÈRE tâche a échoué (lancement dont la réponse s'est perdue,
+  // ou retrait impossible) : un événement a pu rester dans Xibo sans être enregistré.
+  const lastJobFailed = sql`(
+    SELECT j.status FROM ${jobs} j WHERE ${ofBroadcast}
+    ORDER BY j.created_at DESC, j.id DESC LIMIT 1) = 'failed'`;
+  const retryAfterFailure = sql`(${expressBroadcasts.status} = 'failed' OR (${expressBroadcasts.status} = 'cancelled' AND ${lastJobFailed}))`;
+  const afterFailure = sql<boolean>`(${retryAfterFailure} AND ${noAfterFailureJob})`;
   const due = await deps.db
-    .select({ id: expressBroadcasts.id, clientId: expressBroadcasts.clientId, status: expressBroadcasts.status })
+    .select({ id: expressBroadcasts.id, clientId: expressBroadcasts.clientId, afterFailure })
     .from(expressBroadcasts)
     .where(
       sql`(
         (${inArray(expressBroadcasts.status, ["pending", "active"])} AND ${expressBroadcasts.endsAt} <= ${now.toISOString()}::timestamptz AND ${jobFor(sql`${expressBroadcasts.endsAt}`)})
         OR (${expressBroadcasts.status} = 'cancelled' AND ${expressBroadcasts.xiboEventId} IS NOT NULL AND ${jobFor(sql`${expressBroadcasts.updatedAt}`)})
-        OR (${expressBroadcasts.status} = 'failed' AND NOT EXISTS (
-          SELECT 1 FROM ${jobs} j
-          WHERE j.type = 'sync_express' AND j.client_id = ${expressBroadcasts.clientId}
-            AND j.payload ->> 'broadcastId' = ${expressBroadcasts.id}
-            AND (j.status IN ('pending', 'running', 'waiting') OR j.payload ->> ${EXPRESS_AFTER_FAILURE_KEY} = 'true')))
+        OR ${afterFailure}
       )`,
     )
     .limit(100);
@@ -426,7 +439,7 @@ export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now
         payload: {
           broadcastId: b.id,
           [EXPRESS_SYNC_REQUESTS_KEY]: 0,
-          ...(b.status === "failed" ? { [EXPRESS_AFTER_FAILURE_KEY]: true } : {}),
+          ...(b.afterFailure ? { [EXPRESS_AFTER_FAILURE_KEY]: true } : {}),
         },
       })
       .onConflictDoNothing()
