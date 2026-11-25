@@ -24,7 +24,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T08c | Reprises T08a/T08b (test fragile, saisie refusée conservée, messages, dates, étapes remises à zéro, raison d'un refus) + colonne admin « Dernière publication » | T08b | Fait (2026-11-24, 1 tour) |
 | T08d | Dépôt d'un fichier depuis l'ordinateur/téléphone directement sur la page « Modifier un écran » + reprises restantes (équité de la file, glisser au doigt, e2e « refus puis Annuler ») | T08c | Fait (2026-11-24, 2 tours) |
 | T09a | Campagnes : règles de diffusion (validation du formulaire, conversion en événements Xibo, occurrences en heure de Paris, état « En diffusion / Prochaine / Terminée », phrase « En clair ») — fonctions pures | T08d | Fait (2026-11-25, 2 tours) |
-| T09b | Campagnes : service (créer, modifier, pause, reprise, dupliquer, supprimer, avec la garde) + tâche `sync_campaign` (contenu et événements dans Xibo, mise à jour des événements existants) + Xibo simulé | T09a | En cours (tour 2 : corrections du développeur poussées, à relire et tester) — branche `feat/T09b-service-campagnes` |
+| T09b | Campagnes : service (créer, modifier, pause, reprise, dupliquer, supprimer, avec la garde) + tâche `sync_campaign` (contenu et événements dans Xibo, mise à jour des événements existants) + Xibo simulé | T09a | En cours (tour 3 : développeur — événement perdu sur un ancien contenu en pause + décisions à jour) — branche `feat/T09b-service-campagnes` |
 | T09c | Campagnes : interface (liste à onglets, formulaire, panneau « En clair » + aperçu de la semaine, Modifier · Pause · Dupliquer) | T09b | À faire |
 | T10 | Diffusion express | T09c | À faire |
 | T11 | Planning semaine | T09c | À faire |
