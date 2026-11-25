@@ -2,6 +2,26 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-25 06:30 — Session automatique
+- Tickets fusionnés :
+  - **T09b** — enregistrer une campagne et l'envoyer aux écrans (commit de fusion 88175aa, 3 tours). Pas encore de page (c'est T09c), mais le « moteur » est là : créer, modifier, mettre en pause, reprendre, dupliquer, supprimer une campagne. Chaque action lance une mise à jour des écrans dans Xibo : un passage par écran ; une modification met à jour les passages existants au lieu de les recréer ; la pause les retire (la campagne reste enregistrée) ; la reprise les remet ; une copie est créée en pause sans rien envoyer ; la suppression retire tout de Xibo avant d'effacer la campagne. Ce que les contrôles ont attrapé à ce dernier tour : après deux pannes de suite de Xibo (une réponse perdue, puis un changement de designs interrompu), une campagne « en pause » pouvait encore passer sur un écran. Corrigé : à chaque pause, suppression ou mise à jour, l'app cherche et retire tous les passages de cette campagne qu'elle ne connaît pas, sur toutes ses anciennes versions. 3 845 tests verts, construction de l'app verte.
+- Ticket en cours : **T09c** — la page « Campagnes » et le formulaire (branche poussée `feat/T09c-interface-campagnes`, presque prête). Le commerçant pourra : voir ses campagnes par onglets (Toutes / En diffusion / Programmées / Terminées) avec l'état (« En diffusion maintenant », « Prochaine : … »), la phrase « En clair », les écrans, la période et le mode ; créer ou modifier une campagne en 5 étapes (nom, designs dans l'ordre, écrans, quand, comment) avec la phrase « En clair » qui se met à jour pendant la saisie ; mettre en pause, reprendre, dupliquer, supprimer (avec confirmation) ; voir « Mise à jour des écrans en cours… » ou un message d'échec simple avec « Réessayer ». Relecture **approuvée** et QA **validée** au 2e tour (le 1er tour avait trouvé qu'un refus de « Pause » pouvait être caché par l'ancien message « Copie créée »). Mais le contrôle final a échoué sur un point technique **dans un test ajouté par la QA** (il utilise le Xibo simulé d'une façon que les règles du projet interdisent depuis ce dossier) : pas de fusion tant que ce n'est pas corrigé. Rien à voir avec ce que verra le commerçant. La prochaine session fait corriger ce test, relance le contrôle complet et fusionne.
+- Tickets bloqués : aucun.
+- Décisions prises : T09c découpé en deux : T09c = la page « Campagnes » (liste, onglets, actions) et le formulaire ; T09d = l'aperçu de la semaine dans le panneau « En clair » et les petites reprises de l'interface (année dans « Prochaine », 24:00, emojis composés). Une campagne en pause ou en cours de suppression n'apparaît que dans l'onglet « Toutes ». Si une mise à jour des écrans échoue, le commerçant voit un message simple et un bouton « Réessayer la mise à jour ».
+- Questions toujours ouvertes pour Mehdi : emojis composés (👨‍👩‍👧, 👩‍🍳, 🏳️‍🌈) refusés dans le nom d'une campagne — on les accepte entre deux emojis ? ; publication qui part avec la liste la plus récente quand l'écran revient ; ajout à l'écran d'un fichier déposé si la page est fermée avant « Prêt ».
+- À vérifier par Mehdi sur le vrai Xibo (campagnes ; les points 1 à 7 de l'entrée précédente restent valables) :
+  1. **Avant tout : appliquer la nouvelle migration (0009)** sur la base de production.
+  2. Créer une campagne « certains jours » 18:00–20:00 sur 2 écrans : dans le calendrier Xibo, un passage par écran, aux bons jours et heures (heure de Paris), et l'événement « toujours » de chaque écran intact.
+  3. Changer les designs de la campagne : les mêmes passages (mêmes numéros) doivent maintenant viser le nouveau contenu, et l'ancien contenu (mises en page et campagne Xibo au nom `tevee-campagne-…`) doit disparaître.
+  4. Pause : plus aucun passage de la campagne dans le calendrier. Reprendre : ils reviennent, un seul par écran.
+  5. Supprimer : passages, campagne Xibo et mises en page de la campagne disparaissent.
+  6. Dans Xibo, ouvrir l'adresse de lecture du calendrier filtrée sur la campagne (`GET /schedule` avec `campaignId` et le type campagne, sans dates) : elle doit renvoyer tous les passages, y compris répétés et à venir (l'app en dépend pour retrouver un passage « perdu »).
+  7. Supprimer à la main une campagne Xibo qui a encore des passages : noter si Xibo refuse ou supprime les passages avec elle.
+  8. Passer une campagne de « certains jours » à « une seule fois » : le passage garde son numéro et la répétition disparaît.
+  9. La recherche par nom (`GET /campaign?name=tevee-campagne-…`) retrouve bien toutes les campagnes de ce nom malgré les tirets, et les campagnes « propres à une mise en page » sont bien exclues.
+  10. Mode « Remplacer le contenu habituel » : la campagne passe à la place de la liste de l'écran ; mode « Ajouter à la rotation » : elle passe avec.
+- Prochain ticket : T09c (corriger le test QA, contrôle final, fusion), puis T09d (aperçu de la semaine).
+
 ## 2026-11-25 03:35 — Session automatique
 - Tickets fusionnés :
   - **T09a** — les règles des campagnes (commit de fusion b7dceaf, 2 tours). Pas encore de page visible : c'est le « cerveau » que les campagnes, puis le planning, vont utiliser. Concrètement, l'app sait maintenant :
