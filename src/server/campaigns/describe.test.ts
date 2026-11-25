@@ -102,4 +102,16 @@ describe("describeCampaign", () => {
     const text = describeCampaign(makeRule(), { screenNames: ["A"], mediaCount: 2 });
     expect(text).not.toMatch(/layout|événement|xibo|priorit|playlist|récurrence/i);
   });
+
+  it("une seule fois sur plusieurs jours finissant à 24:00 : « jusqu'à la fin du … » (T09d)", () => {
+    const rule = makeRule({ frequency: "once", startDate: "2026-12-01", endDate: "2026-12-03", startTime: "22:00", endTime: "24:00" });
+    expect(describeCampaign(rule)).toBe(
+      "Une seule fois, du mardi 1er décembre 2026 à 22:00 jusqu'à la fin du jeudi 3 décembre 2026, à la place du contenu habituel.",
+    );
+    expect(describeCampaign(rule)).not.toMatch(/24:00|minuit/);
+    // Une autre heure de fin reste écrite « au … à … ».
+    expect(describeCampaign({ ...rule, endTime: "23:00" })).toBe(
+      "Une seule fois, du mardi 1er décembre 2026 à 22:00 au jeudi 3 décembre 2026 à 23:00, à la place du contenu habituel.",
+    );
+  });
 });

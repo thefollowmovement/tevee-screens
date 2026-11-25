@@ -58,7 +58,6 @@ function spokenEnd(time: string | null): string {
   return time === "24:00" ? "minuit" : (time ?? "");
 }
 
-
 function describeWhen(rule: CampaignTiming): string {
   const start = formatCalendarDay(rule.startDate);
   if (rule.frequency === "once") {
@@ -69,8 +68,10 @@ function describeWhen(rule: CampaignTiming): string {
         ? `Une seule fois, le ${start}, toute la journée`
         : `Une seule fois, en continu du ${start} au ${end} inclus`;
     }
-    return endDate === rule.startDate
-      ? `Une seule fois, le ${start} de ${rule.startTime} à ${spokenEnd(rule.endTime)}`
+    if (endDate === rule.startDate) return `Une seule fois, le ${start} de ${rule.startTime} à ${spokenEnd(rule.endTime)}`;
+    // Fin à 24:00 sur un autre jour : « minuit » seul serait ambigu (début ou fin du jour ?).
+    return rule.endTime === "24:00"
+      ? `Une seule fois, du ${start} à ${rule.startTime} jusqu'à la fin du ${end}`
       : `Une seule fois, du ${start} à ${rule.startTime} au ${end} à ${rule.endTime}`;
   }
   const hours = rule.allDay ? "toute la journée" : `de ${rule.startTime} à ${spokenEnd(rule.endTime)}`;

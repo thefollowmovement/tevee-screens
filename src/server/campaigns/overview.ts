@@ -116,7 +116,7 @@ export async function listCampaignRows(
         id: campaign.id,
         name: campaign.name,
         stateKind: deleting ? "deleting" : state.kind,
-        stateLabel: deleting ? "En cours de suppression" : formatCampaignState(state),
+        stateLabel: deleting ? "En cours de suppression" : formatCampaignState(state, now),
         sentence: describeCampaign(campaign, { mediaCount: mediaIds.length }),
         screenNames: names,
         periodLabel: periodLabel(campaign),

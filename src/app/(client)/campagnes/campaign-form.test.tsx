@@ -178,4 +178,138 @@ describe("formulaire de campagne", () => {
     expect(fd.get("startTime")).toBeNull();
     expect(fd.get("endDate")).toBe("2037-12-24");
   });
+
+});
+
+describe("aperçu de la semaine (T09d)", () => {
+  const days = () => within(screen.getByTestId("apercu-semaine")).getAllByTestId("apercu-jour");
+
+  it("suit la saisie : message neutre tant que c'est incomplet, puis les 7 jours ; cocher un jour change l'aperçu", async () => {
+    const user = userEvent.setup();
+    render(<CampaignForm espaceClientId={SPACE} initial={{ ...EMPTY, frequency: "weekdays", startTime: "18:00", endTime: "20:00" }} choices={CHOICES} />);
+    // Aucun jour coché : pas d'erreur, un message neutre.
+    expect(screen.getByTestId("apercu-vide")).toHaveTextContent("L'aperçu s'affichera quand les dates et heures seront complètes.");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await user.click(screen.getByRole("checkbox", { name: "vendredi" }));
+    // Premier créneau : vendredi 2 janvier 2037 (début le jeudi 1er) → semaine du lundi 29 décembre 2036.
+    expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 29 décembre 2036");
+    expect(screen.getByRole("list", { name: "Semaine du 29 décembre 2036" })).toBeInTheDocument();
+    expect(days().map((li) => li.textContent)).toEqual([
+      "lun. 29 déc. : rien",
+      "mar. 30 déc. : rien",
+      "mer. 31 déc. : rien",
+      "jeu. 1er janv. : rien",
+      "ven. 2 janv. : 18:00 – 20:00",
+      "sam. 3 janv. : rien",
+      "dim. 4 janv. : rien",
+    ]);
+
+    await user.click(screen.getByRole("checkbox", { name: "samedi" }));
+    expect(days()[5]).toHaveTextContent("sam. 3 janv. : 18:00 – 20:00");
+
+    // Semaine suivante : le lundi coché passe aussi.
+    await user.click(screen.getByRole("checkbox", { name: "lundi" }));
+    expect(days()[0]).toHaveTextContent("lun. 29 déc. : rien");
+    await user.click(screen.getByRole("button", { name: "Semaine suivante" }));
+    expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 5 janvier 2037");
+    expect(days()[0]).toHaveTextContent("lun. 5 janv. : 18:00 – 20:00");
+    await user.click(screen.getByRole("button", { name: "Semaine précédente" }));
+    expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 29 décembre 2036");
+
+    // Changer les heures met l'aperçu à jour aussitôt.
+    await user.clear(screen.getByLabelText("À (heure)"));
+    await user.type(screen.getByLabelText("À (heure)"), "21:30");
+    expect(days()[4]).toHaveTextContent("ven. 2 janv. : 18:00 – 21:30");
+    // Heure incomplète : retour au message neutre.
+    await user.clear(screen.getByLabelText("À (heure)"));
+    expect(screen.getByTestId("apercu-vide")).toBeInTheDocument();
+  });
+
+  it("vrais boutons ≥ 44 px pour changer de semaine ; un changement de règle ramène à la semaine de départ", async () => {
+    const user = userEvent.setup();
+    render(<CampaignForm espaceClientId={SPACE} initial={{ ...EMPTY, allDay: true }} choices={CHOICES} />);
+    expect(days().map((li) => li.textContent)).toContain("jeu. 1er janv. : toute la journée");
+    const next = screen.getByRole("button", { name: "Semaine suivante" });
+    expect(next).toHaveAttribute("type", "button");
+    expect(next.className).toMatch(/min-h-11/);
+    await user.click(next);
+    await user.click(next);
+    expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 12 janvier 2037");
+    await user.click(screen.getByRole("checkbox", { name: "Toute la journée" }));
+    await user.type(screen.getByLabelText("De (heure)"), "08:00");
+    await user.type(screen.getByLabelText("À (heure)"), "09:00");
+    expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 29 décembre 2036");
+    expect(days()[3]).toHaveTextContent("jeu. 1er janv. : 08:00 – 09:00");
+  });
+
+  it("création d'une campagne déjà passée : aperçu remplacé par un message clair, sans erreur", () => {
+    render(
+      <CampaignForm
+        espaceClientId={SPACE}
+        initial={{ ...EMPTY, frequency: "once", startDate: "2001-01-05", startTime: "10:00", endTime: "11:00" }}
+        choices={CHOICES}
+      />,
+    );
+    expect(screen.getByTestId("apercu-vide")).toHaveTextContent("Cette campagne serait déjà terminée");
+  });
+
+  it("modification d'une campagne terminée : sa dernière semaine, signalée", () => {
+    render(
+      <CampaignForm
+        espaceClientId={SPACE}
+        campaignId="c-1"
+        initial={{ ...EMPTY, frequency: "once", startDate: "2001-01-05", endDate: "2001-01-05", startTime: "10:00", endTime: "11:00" }}
+        choices={CHOICES}
+      />,
+    );
+    expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 1er janvier 2001");
+    expect(screen.getByText("Cette campagne est terminée : voici sa dernière semaine de diffusion.")).toBeInTheDocument();
+    expect(days()[4]).toHaveTextContent("ven. 5 janv. : 10:00 – 11:00");
+  });
+});
+
+describe("« Cette campagne serait déjà terminée. » (reprise T09a)", () => {
+  it("affiché sous « Quand ? », relié aux dates et heures, même quand la date de fin est vide", async () => {
+    const user = userEvent.setup();
+    actions.enregistrerCampagne.mockResolvedValue({
+      status: "error",
+      message: FORM_INVALID,
+      errors: { endDate: MESSAGES.alreadyEnded },
+    } satisfies CampaignFormState);
+    render(
+      <CampaignForm
+        espaceClientId={SPACE}
+        initial={{ ...EMPTY, name: "Vieille promo", mediaIds: ["m-menu"], screenIds: ["s-vitrine"], frequency: "once", startTime: "10:00", endTime: "11:00" }}
+        choices={CHOICES}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Créer la campagne" }));
+    const message = await screen.findByTestId("erreur-champ-quand");
+    expect(message).toHaveTextContent(MESSAGES.alreadyEnded);
+    // Dans la section « Quand ? ».
+    expect(within(screen.getByRole("region", { name: "4. Quand ?" })).getByTestId("erreur-champ-quand")).toBe(message);
+    // Plus rattaché au seul champ de date de fin (vide ici).
+    expect(screen.queryByTestId("erreur-champ-endDate")).toBeNull();
+    const endDate = screen.getByLabelText("Jour de fin (vide : le même jour)");
+    expect(endDate).toHaveValue("");
+    expect(endDate).not.toHaveAttribute("aria-invalid");
+    for (const label of ["Jour de début", "Heure de début", "Jour de fin (vide : le même jour)", "Heure de fin"]) {
+      expect(screen.getByLabelText(label)).toHaveAccessibleDescription(MESSAGES.alreadyEnded);
+    }
+  });
+
+  it("une autre erreur de date de fin reste sous le champ", async () => {
+    const user = userEvent.setup();
+    actions.enregistrerCampagne.mockResolvedValue({
+      status: "error",
+      message: FORM_INVALID,
+      errors: { endDate: MESSAGES.endDateBeforeStart },
+    } satisfies CampaignFormState);
+    render(<CampaignForm espaceClientId={SPACE} initial={{ ...EMPTY, frequency: "once", startTime: "10:00", endTime: "11:00" }} choices={CHOICES} />);
+    await user.click(screen.getByRole("button", { name: "Créer la campagne" }));
+    expect(await screen.findByTestId("erreur-champ-endDate")).toHaveTextContent(MESSAGES.endDateBeforeStart);
+    expect(screen.queryByTestId("erreur-champ-quand")).toBeNull();
+    expect(screen.getByLabelText("Jour de fin (vide : le même jour)")).toHaveAccessibleDescription(MESSAGES.endDateBeforeStart);
+  });
 });

@@ -329,7 +329,7 @@ describe("page « Campagnes » : liste et onglets", () => {
 
     const next = l.get("Soirée de Noël 2037")!;
     expect(next).toMatch(/^ data-etat="next"/);
-    expect(next).toContain("Prochaine : jeu. 24 déc. 18:00");
+    expect(next).toContain("Prochaine : jeu. 24 déc. 2037 18:00");
     expect(next).toContain("Le jeudi 24 décembre 2037");
     expect(next).toContain(">Dans la rotation<");
 

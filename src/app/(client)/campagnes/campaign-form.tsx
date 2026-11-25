@@ -6,11 +6,13 @@
 // Tous les champs sont contrôlés et l'envoi passe par `onSubmit` (sans remise
 // à zéro automatique du formulaire) : après un refus, la saisie reste.
 // Le panneau « En clair » utilise les mêmes fonctions pures que le serveur
-// (`validateCampaignRule`, `describeCampaign`) : rien n'est envoyé pour l'afficher.
+// (`validateCampaignRule`, `describeCampaign`, `weekPreview` qui s'appuie sur
+// `occurrences`) : rien n'est envoyé pour l'afficher.
 import Link from "next/link";
 import { startTransition, useActionState, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { describeCampaign } from "@/server/campaigns/describe";
-import { validateCampaignRule, type CampaignRuleField } from "@/server/campaigns/validate";
+import { MESSAGES, validateCampaignRule, type CampaignRuleField } from "@/server/campaigns/validate";
+import { weekPreview, type WeekPreview } from "@/server/campaigns/week-preview";
 import { enregistrerCampagne } from "./actions";
 import { FORM_IDLE } from "./campaign-state";
 import { primaryButton, secondaryButton } from "./row-actions";
@@ -52,6 +54,77 @@ const smallButton =
 const choiceClass =
   "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-prune/20 bg-fond px-3 py-2 has-[:checked]:border-prune-noir has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-rose";
 
+/** Champs du « quand » : changer l'un d'eux ramène l'aperçu sur sa semaine de départ. */
+const TIMING_KEYS: readonly (keyof FormValues)[] = ["frequency", "weekdays", "allDay", "startTime", "endTime", "startDate", "endDate"];
+/** Champs reliés au message global du « quand » (« Cette campagne serait déjà terminée. »). */
+const WHEN_FIELDS: readonly CampaignRuleField[] = ["startDate", "endDate", "startTime", "endTime"];
+
+/** Aperçu de la semaine (T09d) : sept jours en texte, une barre décorative, navigation. */
+function WeekPreviewPanel({
+  preview,
+  emptyMessage,
+  offset,
+  onMove,
+}: {
+  preview: WeekPreview | null;
+  emptyMessage: string;
+  offset: number;
+  onMove: (delta: -1 | 1) => void;
+}) {
+  return (
+    <section aria-labelledby="titre-apercu" className="flex flex-col gap-2 border-t border-prune/15 pt-3">
+      <h3 id="titre-apercu" className="font-bold">
+        Aperçu de la semaine
+      </h3>
+      {preview === null ? (
+        <p data-testid="apercu-vide" className="text-prune/70">
+          {emptyMessage}
+        </p>
+      ) : (
+        <>
+          <p data-testid="apercu-titre" aria-live="polite" className="font-semibold">
+            {preview.title}
+            {preview.current ? " (cette semaine)" : ""}
+          </p>
+          {preview.ended && offset === 0 && <p className="text-sm">Cette campagne est terminée : voici sa dernière semaine de diffusion.</p>}
+          <ul data-testid="apercu-semaine" aria-label={preview.title} className="flex flex-col gap-1">
+            {preview.days.map((d) => (
+              <li key={d.day} data-testid="apercu-jour" className="flex flex-col gap-1 rounded-lg bg-white/70 px-3 py-2">
+                <span className="flex flex-wrap justify-between gap-x-3">
+                  <span className="font-semibold">
+                    {d.label}
+                    <span className="sr-only"> : </span>
+                  </span>
+                  <span className={d.slots.length > 0 ? "font-semibold" : "text-prune/70"}>
+                    {d.slots.length > 0 ? d.slots.join(", ") : "rien"}
+                  </span>
+                </span>
+                <span aria-hidden="true" className="relative h-2 overflow-hidden rounded-full bg-prune/10">
+                  {d.segments.map((seg) => (
+                    <span
+                      key={`${seg.from}-${seg.to}`}
+                      className="absolute inset-y-0 rounded-full bg-rose"
+                      style={{ left: `${(seg.from / 1440) * 100}%`, width: `${((seg.to - seg.from) / 1440) * 100}%` }}
+                    />
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={!preview.canGoBack} onClick={() => onMove(-1)} className={smallButton}>
+              Semaine précédente
+            </button>
+            <button type="button" disabled={!preview.canGoForward} onClick={() => onMove(1)} className={smallButton}>
+              Semaine suivante
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function FieldError({ id, message }: { id: string; message: string | undefined }) {
   if (!message) return null;
   return (
@@ -92,9 +165,13 @@ export function CampaignForm({
   const [values, setValues] = useState<FormValues>(initial);
   const [noEndDate, setNoEndDate] = useState(initial.frequency !== "once" && initial.endDate === "");
   const [announce, setAnnounce] = useState("");
+  const [weekOffset, setWeekOffset] = useState(0);
   const listRef = useRef<HTMLOListElement>(null);
   const errors = state.errors;
-  const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setValues((v) => ({ ...v, [key]: value }));
+  const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
+    setValues((v) => ({ ...v, [key]: value }));
+    if (TIMING_KEYS.includes(key)) setWeekOffset(0);
+  };
 
   const mediaById = new Map(choices.media.map((m) => [m.id, m]));
   const screenNameById = new Map(choices.screens.map((s) => [s.id, s.name]));
@@ -103,6 +180,7 @@ export function CampaignForm({
 
   // Phrase « En clair » : dès que le « quand » et le « comment » sont valides
   // (le nom, les designs et les écrans n'y changent rien, ils sont contrôlés à l'envoi).
+  const now = new Date();
   const check = validateCampaignRule(
     {
       name: "campagne",
@@ -115,7 +193,7 @@ export function CampaignForm({
       endDate: endDate === "" ? null : endDate,
       mode: values.mode,
     },
-    new Date(),
+    now,
     { creating: campaignId === undefined },
   );
   const sentence = check.ok
@@ -124,6 +202,12 @@ export function CampaignForm({
         mediaCount: values.mediaIds.length,
       })
     : null;
+  // Aperçu de la semaine : mêmes créneaux que ceux envoyés aux écrans (`occurrences`).
+  const preview = check.ok ? weekPreview(check.rule, now, weekOffset) : null;
+  const onlyAlreadyEnded = !check.ok && Object.keys(check.errors).length === 1 && check.errors.endDate === MESSAGES.alreadyEnded;
+  const previewEmpty = onlyAlreadyEnded
+    ? "Cette campagne serait déjà terminée : choisissez des dates à venir pour voir l'aperçu."
+    : "L'aperçu s'affichera quand les dates et heures seront complètes.";
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -163,8 +247,16 @@ export function CampaignForm({
     setAnnounce(`« ${mediaById.get(id)?.name ?? "Design"} » a été ajouté en position ${values.mediaIds.length + 1}.`);
   }
 
-  const invalid = (field: CampaignRuleField) => (errors[field] ? true : undefined);
-  const describedBy = (field: CampaignRuleField) => (errors[field] ? `champ-${field}` : undefined);
+  // « Cette campagne serait déjà terminée. » concerne tout le « quand » (la date de
+  // fin peut être vide ou désactivée) : affiché sous la section « Quand ? » et
+  // relié aux champs de dates et d'heures.
+  const whenError = errors.endDate === MESSAGES.alreadyEnded ? errors.endDate : undefined;
+  const fieldError = (field: CampaignRuleField) => (field === "endDate" && whenError ? undefined : errors[field]);
+  const invalid = (field: CampaignRuleField) => (fieldError(field) ? true : undefined);
+  const describedBy = (field: CampaignRuleField) =>
+    [fieldError(field) ? `champ-${field}` : null, whenError && WHEN_FIELDS.includes(field) ? "champ-quand" : null]
+      .filter((x) => x !== null)
+      .join(" ") || undefined;
   const available = choices.media.filter((m) => !values.mediaIds.includes(m.id));
 
   return (
@@ -444,13 +536,16 @@ export function CampaignForm({
                   <input
                     type="checkbox"
                     checked={noEndDate}
-                    onChange={(e) => setNoEndDate(e.target.checked)}
+                    onChange={(e) => {
+                      setNoEndDate(e.target.checked);
+                      setWeekOffset(0);
+                    }}
                     className="size-5 accent-prune-noir"
                   />
                   Sans date de fin
                 </label>
               )}
-              <FieldError id="champ-endDate" message={errors.endDate} />
+              <FieldError id="champ-endDate" message={fieldError("endDate")} />
             </div>
             {!values.allDay && (
               <div className="flex flex-col gap-1">
@@ -471,6 +566,7 @@ export function CampaignForm({
               </div>
             )}
           </div>
+          <FieldError id="champ-quand" message={whenError} />
         </Step>
 
         <Step n={5} title="Comment ?">
@@ -518,6 +614,12 @@ export function CampaignForm({
         <p data-testid="en-clair" aria-live="polite" className={sentence ? "" : "text-prune/70"}>
           {sentence ?? "Remplissez le formulaire : le résumé de votre campagne s'affichera ici."}
         </p>
+        <WeekPreviewPanel
+          preview={preview}
+          emptyMessage={previewEmpty}
+          offset={weekOffset}
+          onMove={(delta) => setWeekOffset((o) => o + delta)}
+        />
       </aside>
     </form>
   );
