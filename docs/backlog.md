@@ -30,9 +30,12 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T10a | Diffusion express : moteur — service (créer, annuler, avec la garde) + tâche `sync_express` (événement prioritaire 10 avec fin, collectNow, retrait à l'annulation, statut « terminée » à la fin) + Xibo simulé | T09d | Fait (2026-11-25, 3 tours ; contrôle final bloqué puis réglé par T10a2, fusionné avec lui) |
 | T10a2 | Suite de T10a : corriger la régression de la boucle du worker (test `alerts-t12.qa` « deux boucles de worker »), contrôle final et fusion de tout T10a | T10a | Fait (2026-11-25, 1 tour, fusion 9f163c0 avec T10a) |
 | T10b1 | Diffusion express : fermer les écritures brutes de la garde (`create`/`update` des diffusions réservées au service) + actions serveur (lancer, annuler, lister les diffusions du client avec état lisible), sans page | T10a2 | En cours (tour 1 inachevé : rien de livré, branche `feat/T10b1-express-actions` identique à `develop` ; voir « État de T10b1 ») |
-| T10b2 | Diffusion express : interface en 3 étapes (visuel, écrans, durée) + récapitulatif + « Diffuser maintenant » + annulation, mobile | T10b1 | À faire |
+| T15a | Restaurants (points de vente) : niveau entre le client et ses écrans — table des restaurants du client, chaque écran rattaché à un restaurant, **heure de fermeture par restaurant** (remplie par le commerçant), attribution admin d'un écran à un client **et** un restaurant, isolation testée ; un client à un seul restaurant ne voit pas ce niveau | T10b1 | À faire (priorité : avant T10b2) |
+| T10b2 | Diffusion express : interface en 3 étapes (visuel, écrans, durée) + récapitulatif + « Diffuser maintenant » + annulation, mobile | T10b1, T15a | À faire |
+| T15b | Restaurants : choisir les écrans par restaurant (« Tout le restaurant », « Tous les restaurants ») dans les campagnes ; « Mes écrans » rangé par restaurant ; filtre par restaurant | T15a, T10b2 | À faire |
 | T09e | Campagnes : réponses de Mehdi du 2026-11-25 — aperçu sur la semaine en cours, case « jusqu'à minuit », aucun emoji dans le nom (voir `docs/decisions.md`, « Réponses de Mehdi aux 5 questions ») | T09d | À faire (petit ; après T10b2) |
-| T11 | Planning semaine | T09d | À faire |
+| T15c | Comptes gérant limités à un ou plusieurs restaurants (le franchisé voit tout, le gérant seulement ses restaurants) — dans la garde centralisée, tests d'isolation par restaurant sur chaque route | T15b | À faire |
+| T11 | Planning semaine | T09d, T15b | À faire (filtre par restaurant) |
 | T12 | Alertes + journal d'audit | T05 | Fait (2026-11-20, 3 tours) |
 | T13 | Réconciliation base ↔ Xibo | T09c | À faire |
 | T14 | Durcissement (sécurité, fuseaux, mobile) | T10, T11 | À faire |
@@ -139,6 +142,15 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 - Parcours en 3 étapes de la maquette ; événement prioritaire max avec fin ; collectNow ; retour automatique ; annulation possible.
 - **Critères** : publiée en moins de 3 actions depuis l'accueil ; écrans hors ligne non cochés par défaut ; testée sur mobile.
 - Reprise T03 : annuler une diffusion lance le job qui retire l'événement Xibo ; une diffusion déjà terminée ou en échec ne peut pas être « annulée ».
+
+## T15 — Restaurants (points de vente) — demande de Mehdi du 2026-11-25
+- **Besoin** (Mehdi) : un franchisé avec 10 restaurants de 4 écrans chacun doit pouvoir, **en une seule connexion**, envoyer un visuel sur 8 restaurants d'un coup sans cocher 32 écrans un par un. Aujourd'hui les écrans sont rattachés directement au client, sans niveau « restaurant ».
+- **Modèle** : client → restaurants → écrans. Chaque écran attribué appartient à exactement un restaurant du même client. Un client existant reçoit un restaurant par défaut (nom du client) qui reprend tous ses écrans (migration). Si le client n'a qu'un restaurant, l'interface n'affiche pas ce niveau (rester ultra simple pour un commerce seul).
+- **Qui fait quoi** : l'admin crée les restaurants d'un client et y attribue les écrans (page d'attribution T06) ; le commerçant peut renommer ses restaurants et remplit **l'heure de fermeture de chacun** (remplace « une heure par client » de la réponse 1 du 2026-11-25).
+- **Diffusion express « Jusqu'à la fermeture »** sur plusieurs restaurants : chaque restaurant s'arrête à **sa** fermeture du jour (plusieurs fins → un événement Xibo par heure de fin distincte, ou une diffusion par restaurant ; au choix du développeur, à écrire dans `docs/decisions.md`). Restaurant sans heure de fermeture ou déjà fermé : non proposé pour ce choix, avec la raison.
+- **Sélection d'écrans** (express en T10b2, campagnes en T15b) : cases « Tous les restaurants », puis par restaurant « Tout le restaurant » (état partiel visible), puis les écrans ; compteur « 32 écrans dans 8 restaurants ». Zones ≥ 44 px, utilisable au doigt.
+- **Isolation** : un restaurant d'un autre client est « introuvable » partout ; tests d'isolation sur chaque nouvelle route. T15c ajoute la restriction par restaurant pour les comptes gérant **dans la garde centralisée** (`src/server/auth/`), jamais dans les pages.
+- **Ordre** : T10b1 → T15a → T10b2 (avec la sélection par restaurant et la fermeture par restaurant) → T15b → T09e → T15c → T11 (filtre par restaurant) → T13 → T14.
 
 ## T11 — Planning semaine
 - Vue semaine depuis notre base, filtre par écran, ligne maintenant, navigation semaines.

@@ -448,3 +448,8 @@ Ses mots, puis comment l'équipe les applique. Ces réponses remplacent les choi
 3. Aperçu de la semaine — *« semaine en cours sauf si elle est programmée sur la semaine suivante aussi »*. Lecture retenue : l'aperçu s'ouvre sur la **semaine en cours** dès que la campagne y a au moins un créneau (même passé) ; il ne s'ouvre sur la semaine suivante que si la campagne n'a **aucun** créneau cette semaine (elle commence plus tard). À faire confirmer par Mehdi si la lecture est mauvaise. → **T09e**.
 4. Fin à minuit — *« jusqu'à minuit »*. Ajouter une case « jusqu'à minuit » à côté de l'heure de fin (campagnes), qui enregistre 24:00 ; une campagne déjà à 24:00 se rouvre case cochée. → **T09e**.
 5. Emojis — *« non pas d'emoji »*. Aucun emoji dans un nom de campagne (simples ou composés) : refus avec « Les emojis ne sont pas acceptés dans le nom. ». Les noms déjà enregistrés ne sont pas modifiés. → **T09e**.
+
+## 2026-11-25 — Niveau « Restaurants » (demande de Mehdi, 13:04 Paris)
+- Mehdi valide l'ajout d'un niveau **restaurants (points de vente)** entre le client et ses écrans, pour les franchisés multi-sites : un seul compte, sélection d'écrans par restaurant, **heure de fermeture par restaurant** (remplie par le commerçant). Cela **remplace** l'heure de fermeture « par client » de la réponse 1 ci-dessus.
+- Comptes gérant limités à leurs restaurants : retenus, mais après la sélection par restaurant (T15c), et uniquement dans la garde centralisée.
+- Détail et ordre des tickets : `docs/backlog.md`, section T15.
