@@ -3,7 +3,7 @@
 // Dupliquer · Supprimer (avec une vraie boîte de dialogue <dialog>). Le
 // résultat (ou le refus) est affiché sous les boutons.
 import Link from "next/link";
-import { useActionState, useId, useRef } from "react";
+import { useActionState, useId, useRef, useState } from "react";
 import { dupliquer, mettreEnPause, reprendre, supprimer } from "./actions";
 import { ACTION_IDLE } from "./campaign-state";
 
@@ -31,17 +31,21 @@ export function CampaignRowActions({
   const [resumeState, resumeAction, resuming] = useActionState(reprendre, ACTION_IDLE);
   // Bouton affiché : l'inverse du statut. « Réessayer » : le même statut
   // (un nouveau clic relance la mise à jour des écrans, voir T09b).
-  const [pauseState, pauseAction, pausing] = paused
-    ? [resumeState, resumeAction, resuming]
-    : [pauseOnlyState, pauseOnlyAction, pausingOnly];
-  const [retryState, retryAction, retrying] = paused
-    ? [pauseOnlyState, pauseOnlyAction, pausingOnly]
-    : [resumeState, resumeAction, resuming];
+  const [pauseAction, pausing, pauseKind] = paused
+    ? ([resumeAction, resuming, "resume"] as const)
+    : ([pauseOnlyAction, pausingOnly, "pause"] as const);
+  const [retryAction, retrying, retryKind] = paused
+    ? ([pauseOnlyAction, pausingOnly, "pause"] as const)
+    : ([resumeAction, resuming, "resume"] as const);
   const [copyState, copyAction, copying] = useActionState(dupliquer, ACTION_IDLE);
   const [deleteState, deleteAction, deleting] = useActionState(supprimer, ACTION_IDLE);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const state = [deleteState, copyState, pauseState, retryState].find((s) => s.status !== "idle") ?? ACTION_IDLE;
+  // Le message affiché est celui de la DERNIÈRE action lancée : les états des
+  // autres actions restent en mémoire et ne doivent jamais masquer un refus.
+  const [last, setLast] = useState<"pause" | "resume" | "copy" | "delete" | null>(null);
+  const states = { pause: pauseOnlyState, resume: resumeState, copy: copyState, delete: deleteState };
+  const state = last ? states[last] : ACTION_IDLE;
 
   const hidden = (
     <>
@@ -54,7 +58,7 @@ export function CampaignRowActions({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
         {retry && (
-          <form action={retryAction}>
+          <form action={retryAction} onSubmit={() => setLast(retryKind)}>
             {hidden}
             <button type="submit" disabled={retrying} aria-label={`Réessayer la mise à jour de « ${name} »`} className={primaryButton}>
               Réessayer la mise à jour
@@ -68,7 +72,7 @@ export function CampaignRowActions({
         >
           Modifier
         </Link>
-        <form action={pauseAction}>
+        <form action={pauseAction} onSubmit={() => setLast(pauseKind)}>
           {hidden}
           <button
             type="submit"
@@ -79,7 +83,7 @@ export function CampaignRowActions({
             {paused ? "Reprendre" : "Pause"}
           </button>
         </form>
-        <form action={copyAction}>
+        <form action={copyAction} onSubmit={() => setLast("copy")}>
           {hidden}
           <button type="submit" disabled={copying} aria-label={`Dupliquer « ${name} »`} className={secondaryButton}>
             Dupliquer
@@ -118,7 +122,10 @@ export function CampaignRowActions({
         <p className="mt-2 text-prune/80">
           Elle sera retirée de vos écrans puis supprimée définitivement. Les designs restent dans votre médiathèque.
         </p>
-        <form action={deleteAction} onSubmit={() => dialogRef.current?.close()} className="mt-5 flex flex-wrap justify-end gap-2">
+        <form action={deleteAction} onSubmit={() => {
+            setLast("delete");
+            dialogRef.current?.close();
+          }} className="mt-5 flex flex-wrap justify-end gap-2">
           {hidden}
           <button type="button" className={secondaryButton} onClick={() => dialogRef.current?.close()}>
             Annuler

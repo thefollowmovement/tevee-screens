@@ -6,7 +6,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { DELETION_REQUESTED, PAUSED, RESUMED } from "./campaign-state";
+import { DELETION_REQUESTED, DUPLICATED, PAUSED, RESUMED } from "./campaign-state";
 import { CampaignRowActions } from "./row-actions";
 
 const actions = vi.hoisted(() => ({
@@ -83,5 +83,41 @@ describe("actions d'une campagne", () => {
     render(<CampaignRowActions campaignId="c-4" name="Promo" espaceClientId="espace-a" paused={false} retry={false} />);
     await user.click(screen.getByRole("button", { name: "Dupliquer « Promo »" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Cette campagne est introuvable.");
+  });
+
+  it("Dupliquer réussi puis Pause refusée : c'est le refus qui s'affiche", async () => {
+    const user = userEvent.setup();
+    actions.dupliquer.mockResolvedValue({ status: "ok", message: DUPLICATED("Promo (copie)") });
+    actions.mettreEnPause.mockResolvedValue({ status: "error", message: "Cette campagne est en cours de suppression." });
+    render(<CampaignRowActions campaignId="c-5" name="Promo" espaceClientId="espace-a" paused={false} retry={false} />);
+    await user.click(screen.getByRole("button", { name: "Dupliquer « Promo »" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Copie créée en pause");
+    await user.click(screen.getByRole("button", { name: "Pause « Promo »" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cette campagne est en cours de suppression.");
+    expect(screen.queryByText(/Copie créée en pause/)).toBeNull();
+  });
+
+  it("Dupliquer réussi puis Reprendre refusé : c'est le refus qui s'affiche", async () => {
+    const user = userEvent.setup();
+    actions.dupliquer.mockResolvedValue({ status: "ok", message: DUPLICATED("Brunch (copie)") });
+    actions.reprendre.mockResolvedValue({ status: "error", message: "Choisissez au moins un écran avant de reprendre." });
+    render(<CampaignRowActions campaignId="c-6" name="Brunch" espaceClientId="espace-a" paused retry={false} />);
+    await user.click(screen.getByRole("button", { name: "Dupliquer « Brunch »" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Copie créée en pause");
+    await user.click(screen.getByRole("button", { name: "Reprendre « Brunch »" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choisissez au moins un écran avant de reprendre.");
+    expect(screen.queryByText(/Copie créée en pause/)).toBeNull();
+  });
+
+  it("Dupliquer réussi puis Pause réussie : c'est le message de la pause qui s'affiche", async () => {
+    const user = userEvent.setup();
+    actions.dupliquer.mockResolvedValue({ status: "ok", message: DUPLICATED("Promo (copie)") });
+    actions.mettreEnPause.mockResolvedValue({ status: "ok", message: PAUSED });
+    render(<CampaignRowActions campaignId="c-7" name="Promo" espaceClientId="espace-a" paused={false} retry={false} />);
+    await user.click(screen.getByRole("button", { name: "Dupliquer « Promo »" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Copie créée en pause");
+    await user.click(screen.getByRole("button", { name: "Pause « Promo »" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(PAUSED));
+    expect(screen.queryByText(/Copie créée en pause/)).toBeNull();
   });
 });
