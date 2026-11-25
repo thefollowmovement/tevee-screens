@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-25 21:15 — Session automatique
+- Tickets fusionnés :
+  - **T15a1** — les « restaurants » (points de vente) côté moteur, sans page encore (commit de fusion 17dd2ff, 1 tour). Le ticket T15a était trop gros pour une session : il est coupé en **T15a1** (base de données et règles, fait) et **T15a2** (les pages admin et commerçant, à faire). Ce qui existe maintenant :
+    - chaque client a un ou plusieurs restaurants ; chaque écran attribué appartient à un restaurant **de son client**. C'est la base de données elle-même qui refuse un écran rangé dans le restaurant d'un autre client ;
+    - à l'installation de la mise à jour, chaque client existant reçoit **un restaurant à son nom** qui reprend tous ses écrans ; un nouveau client reçoit aussi le sien automatiquement ;
+    - vous (équipe Tevee) pouvez créer des restaurants pour un client, choisir le restaurant à l'attribution d'un écran (obligatoire seulement si le client en a plusieurs) et changer un écran de restaurant sans rien refaire dans Xibo ;
+    - le commerçant pourra renommer ses restaurants et remplir **l'heure de fermeture de chacun** ; la règle qui calcule « la prochaine fermeture » en heure de Paris est prête pour la future diffusion express « Jusqu'à la fermeture ».
+    Relecture et QA d'accord du premier coup ; la QA a ajouté 68 tests (autre client qui tente d'utiliser un restaurant, noms en double « Bastille » / « bastille », heures mal écrites, nuits de changement d'heure 2026 et 2027, parcours complet contre le Xibo simulé). 4 545 tests verts, construction de l'app verte.
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, section T15a1) :
+  - **La journée d'un restaurant bascule à 06:00 du matin.** Une fermeture avant 06:00 (ex. 01:30) est comprise comme « la nuit suivante » : un bar qui ferme à 01:30 est encore ouvert à 23:00 et jusqu'à 01:25. **À confirmer par vous.** Conséquence à trancher : un restaurant qui ferme pile à 06:00 serait toujours vu « fermé » ; on propose de traiter 06:00 comme « le lendemain matin ».
+  - Une fermeture à moins de 5 minutes est considérée comme passée (même minimum que la diffusion express).
+  - Nuit du passage à l'heure d'été : une fermeture à 02:30 (heure qui n'existe pas) devient 03:00. Nuit du passage à l'heure d'hiver : on retient la première 02:30.
+  - Quand un client n'a qu'un restaurant, la base le choisit d'office pour ses écrans ; s'il en a plusieurs, il faut toujours choisir.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **Avant tout : appliquer la migration 0012** (restaurants) sur la base de production, après la 0011. Ensuite, vérifier que chaque client a bien un restaurant à son nom et que tous ses écrans y sont rangés.
+  2. Rien ne change dans Xibo pour ce ticket (le restaurant n'existe que dans notre base). Quand la page T15a2 existera : attribuer un écran de test à un client qui a deux restaurants, en choisissant le restaurant, et vérifier que la préparation de l'écran dans Xibo réussit comme avant.
+  3. Me dire si la règle « la journée bascule à 06:00 » vous convient, et ce qu'on fait d'un restaurant qui ferme à 06:00 ou plus tard le matin.
+  4. Les points des entrées précédentes (migrations 0010 et 0011, diffusion express) restent à faire quand la page T10b2 existera.
+- Prochain ticket : **T15a2** (pages : l'admin crée les restaurants et choisit le restaurant à l'attribution ; le commerçant renomme et remplit ses heures de fermeture), puis T10b2 (la page « Diffusion express »).
+
 ## 2026-11-25 18:45 — Session automatique
 - Tickets fusionnés :
   - **T10b1** — la partie « serveur » de la future page « Diffusion express » (commit de fusion c3a02bb, 3 tours). Rappel : le commerçant ne peut plus écrire directement une diffusion dans la base, il passe par les contrôles ; la page saura afficher chaque diffusion avec un statut en français et l'heure de fin en heure de Paris ; les actions « Lancer » et « Arrêter » existent côté serveur. Ce que les contrôles ont encore attrapé au 2e tour : (1) quand le lancement plantait d'une certaine façon (tâche interrompue trop souvent), la diffusion s'affichait « Terminée » au lieu de « N'a pas pu être lancée » une minute plus tard ; (2) un arrêt raté affichait « n'a pas pu être lancée » alors qu'elle avait bien été lancée. Corrigés au 3e tour, relecture et QA d'accord. 4 383 tests verts, construction de l'app verte.
