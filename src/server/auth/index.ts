@@ -42,10 +42,12 @@ export type {
   ExpressBroadcastCreate,
   ExpressBroadcastStart,
   ExpressBroadcastUpdate,
+  ExpressLatestJob,
 } from "./repositories/express-broadcasts";
 export {
   EXPRESS_ALREADY_OVER,
   EXPRESS_RAW_WRITE_DENIED,
+  isExpressCancellable,
   EXPRESS_SYNC_REQUESTS_KEY,
   ExpressFieldError,
 } from "./repositories/express-broadcasts";

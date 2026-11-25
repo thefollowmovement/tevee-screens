@@ -168,6 +168,27 @@ async function screenIdsOf(tx: Executor, id: string): Promise<string[]> {
 }
 
 /**
+ * Vrai si `requestCancel` accepterait l'annulation à `now` : diffusion en
+ * attente ou en cours dont la fin n'est pas passée, ou déjà annulée mais
+ * encore enregistrée dans Xibo (nouvel essai du retrait). Partagé avec la
+ * lecture de la page (bouton « Arrêter »).
+ */
+export function isExpressCancellable(
+  b: Pick<ExpressBroadcast, "status" | "endsAt" | "xiboEventId">,
+  now: Date,
+): boolean {
+  const retry = b.status === "cancelled" && b.xiboEventId !== null;
+  const live = (b.status === "pending" || b.status === "active") && b.endsAt.getTime() > now.getTime();
+  return live || retry;
+}
+
+/** Dernière tâche `sync_express` d'une diffusion (lecture pour la page). */
+export interface ExpressLatestJob {
+  status: Job["status"];
+  error: string | null;
+}
+
+/**
  * Annulation dans la transaction en cours : seulement une diffusion en attente
  * ou en cours (ou déjà annulée mais encore dans Xibo : nouvel essai du
  * retrait). Fin déjà passée (`ends_at <= now`) : refusée comme « déjà
@@ -181,9 +202,7 @@ async function cancelInTx(
   now: Date,
 ): Promise<{ broadcast: ExpressBroadcast; job: Job }> {
   const existing = await lockBroadcast(tx, ctx, id);
-  const retry = existing.status === "cancelled" && existing.xiboEventId !== null;
-  const live = (existing.status === "pending" || existing.status === "active") && existing.endsAt > now;
-  if (!live && !retry) {
+  if (!isExpressCancellable(existing, now)) {
     throw new ValidationError(EXPRESS_ALREADY_OVER);
   }
   const broadcast = firstOrNotFound(
@@ -364,6 +383,40 @@ export function expressBroadcastsRepository(db: Database) {
       now: Date = new Date(),
     ): Promise<{ broadcast: ExpressBroadcast; job: Job }> {
       return db.transaction((tx) => cancelInTx(tx, ctx, id, now));
+    },
+
+    /**
+     * Dernière tâche `sync_express` de chaque diffusion du périmètre. Seules
+     * les tâches du client de la diffusion comptent (une tâche d'un autre
+     * client qui viserait le même identifiant est ignorée).
+     */
+    async latestSyncJobs(ctx: AccessContext, ids: readonly string[]): Promise<Map<string, ExpressLatestJob>> {
+      const scope = resolveScope(ctx);
+      const result = new Map<string, ExpressLatestJob>();
+      if (ids.length === 0) return result;
+      for (const id of ids) assertIdentifier(id, "diffusion express");
+      const rows = await db
+        .select({ broadcastId: expressBroadcasts.id, status: jobs.status, error: jobs.error })
+        .from(jobs)
+        .innerJoin(
+          expressBroadcasts,
+          and(
+            sql`${jobs.payload} ->> 'broadcastId' = ${expressBroadcasts.id}`,
+            eq(jobs.clientId, expressBroadcasts.clientId),
+          ),
+        )
+        .where(
+          and(
+            eq(jobs.type, "sync_express"),
+            inArray(expressBroadcasts.id, [...ids]),
+            scopeCondition(scope, expressBroadcasts.clientId),
+          ),
+        )
+        .orderBy(desc(jobs.createdAt), desc(jobs.id));
+      for (const r of rows) {
+        if (!result.has(r.broadcastId)) result.set(r.broadcastId, { status: r.status, error: r.error });
+      }
+      return result;
     },
 
     /** Écrans de plusieurs diffusions du périmètre (une seule requête). */
