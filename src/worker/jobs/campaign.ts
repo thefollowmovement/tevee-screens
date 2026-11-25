@@ -127,7 +127,7 @@ async function forgetEvent(c: Ctx, event: CampaignXiboEvent): Promise<void> {
 
 // --- Contenu (layouts + campagne Xibo) -------------------------------------------
 
-async function publishIfDraft(xibo: XiboClient, layout: XiboLayout): Promise<void> {
+export async function publishIfDraft(xibo: XiboClient, layout: XiboLayout): Promise<void> {
   if (Number(layout.publishedStatusId) === 1) return;
   try {
     await xibo.publishLayout(layout.layoutId);

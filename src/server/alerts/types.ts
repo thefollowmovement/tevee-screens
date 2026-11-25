@@ -70,7 +70,7 @@ export function clientAlertText(alert: ClientAlertInput, names: ClientAlertNames
         return `La publication sur l'écran${quoted(names.screenName)} n'a pas abouti. Réessayez dans quelques minutes.`;
       case "sync_campaign":
         return "Une campagne n'a pas pu être mise à jour sur vos écrans. Réessayez dans quelques minutes.";
-      case "express_broadcast":
+      case "sync_express":
         return "Une diffusion express n'a pas pu être lancée. Réessayez dans quelques minutes.";
       default:
         return "Une opération sur vos écrans n'a pas abouti. Réessayez dans quelques minutes.";

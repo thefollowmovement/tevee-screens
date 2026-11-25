@@ -3,9 +3,11 @@
 // cours puis rend la main (arrêt propre sur SIGINT/SIGTERM).
 // Après chaque synchro : entretien des tâches de capture, puis e-mail des
 // nouvelles alertes (T12) — l'envoi tourne en arrière-plan et ne retient
-// jamais la boucle (un seul envoi à la fois).
+// jamais la boucle (un seul envoi à la fois). Avant l'envoi : tâches de fin
+// des diffusions express dont l'heure de fin est passée (T10a).
 import { maintainScreenshotJobs } from "./alerts";
 import { errorMessage, type WorkerDeps } from "./deps";
+import { scheduleExpressCleanups } from "./jobs/express";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
 import { disabledNotifier, type AlertNotifier } from "./notify";
 import { syncScreens } from "./sync";
@@ -21,12 +23,19 @@ export interface WorkerSteps {
   sync: typeof syncScreens;
   runJob: typeof runNextJob;
   maintain?: typeof maintainScreenshotJobs;
+  /** Fin des diffusions express (T10a) : tâche de retrait quand la fin est passée. */
+  expressCleanups?: typeof scheduleExpressCleanups;
 }
 
 export function createWorkerLoop(
   deps: WorkerDeps,
   handlers: JobHandlers,
-  steps: WorkerSteps = { sync: syncScreens, runJob: runNextJob, maintain: maintainScreenshotJobs },
+  steps: WorkerSteps = {
+    sync: syncScreens,
+    runJob: runNextJob,
+    maintain: maintainScreenshotJobs,
+    expressCleanups: scheduleExpressCleanups,
+  },
   notifier: AlertNotifier = disabledNotifier,
 ): WorkerLoop {
   let stopped = false;
@@ -80,6 +89,11 @@ export function createWorkerLoop(
             await steps.maintain?.(deps);
           } catch (error) {
             logger.error(`Entretien des tâches interrompu : ${errorMessage(error)}`);
+          }
+          try {
+            await steps.expressCleanups?.(deps);
+          } catch (error) {
+            logger.error(`Fin des diffusions express interrompue : ${errorMessage(error)}`);
           }
           notifyInBackground();
         }

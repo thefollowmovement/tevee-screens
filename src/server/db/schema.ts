@@ -550,7 +550,7 @@ export const JOB_TYPES = [
   "delete_media", // T07 : supprimer un média (Xibo, base, fichiers)
   "publish", // T08 : publier la playlist d'un écran
   "sync_campaign", // T09 : créer / mettre à jour / retirer les événements d'une campagne
-  "express_broadcast", // T10 : lancer ou annuler une diffusion express
+  "sync_express", // T10 : lancer, annuler ou terminer une diffusion express
   "sync", // T05 : synchro des états des écrans
   "reconcile", // T13 : réconciliation base ↔ Xibo
   "screenshot", // T05 : demander une capture d'écran et la stocker
@@ -626,6 +626,10 @@ export const jobs = pgTable(
     uniqueIndex("jobs_campaign_active_idx")
       .on(sql`coalesce(${t.clientId}, '')`, sql`(${t.payload} ->> 'campaignId')`)
       .where(sql`${t.type} = 'sync_campaign' AND ${t.status} IN ('pending', 'running', 'waiting')`),
+    // Une seule tâche active par diffusion express (T10a), par client comme pour les campagnes.
+    uniqueIndex("jobs_express_active_idx")
+      .on(sql`coalesce(${t.clientId}, '')`, sql`(${t.payload} ->> 'broadcastId')`)
+      .where(sql`${t.type} = 'sync_express' AND ${t.status} IN ('pending', 'running', 'waiting')`),
     check("jobs_attempts_check", sql`${t.attempts} >= 0`),
     check(
       "jobs_type_check",

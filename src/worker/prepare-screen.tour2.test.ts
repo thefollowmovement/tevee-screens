@@ -381,7 +381,7 @@ describe("attribution : toutes les tâches qui touchent l'écran", () => {
     const running = await forgeJob("screenshot", { screenId: b.ids.screen1 }, "running");
     await expect(assignScreen(b.ctx.admin, b.ids.screen1, b.ids.B, "Comptoir", opts())).rejects.toThrow(/en cours/);
     await b.handle.db.update(jobs).set({ status: "succeeded" }).where(eq(jobs.id, running.id));
-    await forgeJob("express_broadcast", { screenIds: [b.ids.screen1] }, "running");
+    await forgeJob("sync_express", { screenIds: [b.ids.screen1] }, "running");
     await expect(unassignScreen(b.ctx.admin, b.ids.screen1, opts())).rejects.toThrow(/en cours/);
     expect((await screen(b.ids.screen1)).clientId).toBe(b.ids.A);
   });
