@@ -22,7 +22,7 @@ import { DEFAULT_WORKER_CONFIG } from "@/worker/config";
 import type { WorkerDeps } from "@/worker/deps";
 import { JOB_HANDLERS } from "@/worker/jobs/handlers";
 import { runNextJob } from "@/worker/jobs/runner";
-import { ACTION_IDLE, FORM_IDLE, type CampaignActionState, type CampaignFormState } from "./(client)/campagnes/campaign-state";
+import { ACTION_IDLE, FORM_IDLE, type CampaignActionState, type CampaignFormState } from "@/app/(client)/campagnes/campaign-state";
 
 const state = vi.hoisted(() => ({ headers: new Headers(), handle: undefined as unknown }));
 
@@ -150,7 +150,7 @@ function formData(values: Record<string, string | string[]>): FormData {
 }
 
 async function save(values: Record<string, string | string[]>): Promise<CampaignFormState | string> {
-  const actions = await import("./(client)/campagnes/actions");
+  const actions = await import("@/app/(client)/campagnes/actions");
   try {
     return await actions.enregistrerCampagne(FORM_IDLE, formData(values));
   } catch (error) {
@@ -160,12 +160,12 @@ async function save(values: Record<string, string | string[]>): Promise<Campaign
 }
 
 async function act(name: "mettreEnPause" | "reprendre" | "dupliquer" | "supprimer", campaignId: string) {
-  const actions = await import("./(client)/campagnes/actions");
+  const actions = await import("@/app/(client)/campagnes/actions");
   return actions[name](ACTION_IDLE, formData({ campaignId, espaceClientId: f.ids.A })) as Promise<CampaignActionState>;
 }
 
 async function listPage(): Promise<string> {
-  const { default: Page } = await import("./(client)/campagnes/page");
+  const { default: Page } = await import("@/app/(client)/campagnes/page");
   const html = renderToStaticMarkup((await Page({ searchParams: Promise.resolve({}) } as never)) as ReactElement);
   return html.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 }
