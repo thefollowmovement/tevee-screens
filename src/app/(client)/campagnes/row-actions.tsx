@@ -56,29 +56,43 @@ export function CampaignRowActions({
         {retry && (
           <form action={retryAction}>
             {hidden}
-            <button type="submit" disabled={retrying} className={primaryButton}>
-              Réessayer la mise à jour<span className="sr-only"> de « {name} »</span>
+            <button type="submit" disabled={retrying} aria-label={`Réessayer la mise à jour de « ${name} »`} className={primaryButton}>
+              Réessayer la mise à jour
             </button>
           </form>
         )}
-        <Link href={`/campagnes/${encodeURIComponent(campaignId)}/modifier`} className={secondaryButton}>
-          Modifier<span className="sr-only"> « {name} »</span>
+        <Link
+          href={`/campagnes/${encodeURIComponent(campaignId)}/modifier`}
+          aria-label={`Modifier « ${name} »`}
+          className={secondaryButton}
+        >
+          Modifier
         </Link>
         <form action={pauseAction}>
           {hidden}
-          <button type="submit" disabled={pausing} className={secondaryButton}>
+          <button
+            type="submit"
+            disabled={pausing}
+            aria-label={`${paused ? "Reprendre" : "Pause"} « ${name} »`}
+            className={secondaryButton}
+          >
             {paused ? "Reprendre" : "Pause"}
-            <span className="sr-only"> « {name} »</span>
           </button>
         </form>
         <form action={copyAction}>
           {hidden}
-          <button type="submit" disabled={copying} className={secondaryButton}>
-            Dupliquer<span className="sr-only"> « {name} »</span>
+          <button type="submit" disabled={copying} aria-label={`Dupliquer « ${name} »`} className={secondaryButton}>
+            Dupliquer
           </button>
         </form>
-        <button type="button" disabled={deleting} className={secondaryButton} onClick={() => dialogRef.current?.showModal()}>
-          Supprimer<span className="sr-only"> « {name} »</span>
+        <button
+          type="button"
+          disabled={deleting}
+          aria-label={`Supprimer « ${name} »`}
+          className={secondaryButton}
+          onClick={() => dialogRef.current?.showModal()}
+        >
+          Supprimer
         </button>
       </div>
 
@@ -125,8 +139,8 @@ export function RetryDeletion({ campaignId, name, espaceClientId }: { campaignId
     <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="campaignId" value={campaignId} />
       <input type="hidden" name="espaceClientId" value={espaceClientId} />
-      <button type="submit" disabled={pending} className={`${primaryButton} self-start`}>
-        Réessayer la suppression<span className="sr-only"> de « {name} »</span>
+      <button type="submit" disabled={pending} aria-label={`Réessayer la suppression de « ${name} »`} className={`${primaryButton} self-start`}>
+        Réessayer la suppression
       </button>
       {state.status !== "idle" && (
         <p role={state.status === "error" ? "alert" : "status"} className="text-sm font-medium">

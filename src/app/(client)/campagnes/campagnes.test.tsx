@@ -341,13 +341,14 @@ describe("page « Campagnes » : liste et onglets", () => {
     const paused = l.get("Brunch du dimanche")!;
     expect(paused).toMatch(/^ data-etat="paused"/);
     expect(paused).toContain("En pause");
-    expect(paused).toMatch(/<button type="submit"[^>]*>Reprendre<span class="sr-only"> « Brunch du dimanche »<\/span><\/button>/);
+    expect(paused).toMatch(/<button type="submit"[^>]*aria-label="Reprendre « Brunch du dimanche »"[^>]*>Reprendre<\/button>/);
 
     // Actions d'une campagne active : vrais liens et boutons, libellés explicites.
-    expect(live).toMatch(new RegExp(`<a[^>]*href="/campagnes/${ids.live}/modifier"[^>]*>Modifier<span class="sr-only"> « Promo permanente »</span></a>`));
-    expect(live).toMatch(/<button type="submit"[^>]*>Pause<span class="sr-only"> « Promo permanente »<\/span><\/button>/);
-    expect(live).toMatch(/<button type="submit"[^>]*>Dupliquer<span class="sr-only"> « Promo permanente »<\/span><\/button>/);
-    expect(live).toMatch(/<button type="button"[^>]*>Supprimer<span class="sr-only"> « Promo permanente »<\/span><\/button>/);
+    expect(live).toMatch(new RegExp(`<a[^>]*href="/campagnes/${ids.live}/modifier"[^>]*>Modifier</a>`));
+    expect(live).toContain('aria-label="Modifier « Promo permanente »"');
+    expect(live).toMatch(/<button type="submit"[^>]*aria-label="Pause « Promo permanente »"[^>]*>Pause<\/button>/);
+    expect(live).toMatch(/<button type="submit"[^>]*aria-label="Dupliquer « Promo permanente »"[^>]*>Dupliquer<\/button>/);
+    expect(live).toMatch(/<button type="button"[^>]*aria-label="Supprimer « Promo permanente »"[^>]*>Supprimer<\/button>/);
     // Confirmation de suppression dans une vraie boîte de dialogue.
     expect(live).toContain("Supprimer la campagne « Promo permanente » ?");
     expect(live).toMatch(/<button type="submit"[^>]*>Oui, supprimer<\/button>/);
@@ -423,12 +424,12 @@ describe("page « Campagnes » : liste et onglets", () => {
     expect(paused).toContain(CAMPAIGN_MESSAGES.failed);
     expect(paused).not.toMatch(JARGON);
     // Réessayer = recliquer « Pause » sur une campagne en pause (T09b).
-    expect(paused).toMatch(/<button type="submit"[^>]*>Réessayer la mise à jour<span class="sr-only"> de « Brunch du dimanche »<\/span><\/button>/);
+    expect(paused).toMatch(/<button type="submit"[^>]*aria-label="Réessayer la mise à jour de « Brunch du dimanche »"[^>]*>Réessayer la mise à jour<\/button>/);
     expect(l.get("Promo permanente")).not.toContain("Réessayer la mise à jour");
     // Suppression en échec : message lisible conservé, seul bouton « Réessayer la suppression ».
     const deleting = l.get("Ancienne affiche")!;
     expect(deleting).toContain(CAMPAIGN_MESSAGES.screenNotReady);
-    expect(deleting).toMatch(/>Réessayer la suppression<span class="sr-only"> de « Ancienne affiche »<\/span><\/button>/);
+    expect(deleting).toMatch(/aria-label="Réessayer la suppression de « Ancienne affiche »"[^>]*>Réessayer la suppression<\/button>/);
     expect(deleting).not.toMatch(/>(Modifier|Pause|Dupliquer)</);
   });
 

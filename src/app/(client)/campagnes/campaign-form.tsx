@@ -142,9 +142,10 @@ export function CampaignForm({
     // Le focus reste sur le même bouton du design déplacé.
     const which = delta === -1 ? "monter" : "descendre";
     requestAnimationFrame(() => {
-      const button = listRef.current?.querySelector<HTMLButtonElement>(`[data-media="${CSS.escape(ids[target]!)}"][data-move="${which}"]`);
-      if (button && !button.disabled) button.focus();
-      else listRef.current?.querySelector<HTMLButtonElement>(`[data-media="${CSS.escape(ids[target]!)}"][data-move]:not(:disabled)`)?.focus();
+      const buttons = [...(listRef.current?.querySelectorAll<HTMLButtonElement>("button[data-move]") ?? [])].filter(
+        (b) => b.dataset.media === ids[target] && !b.disabled,
+      );
+      (buttons.find((b) => b.dataset.move === which) ?? buttons[0])?.focus();
     });
   }
 
