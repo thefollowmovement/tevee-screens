@@ -225,6 +225,32 @@ describe("sync_campaign contre le Xibo simulé", () => {
     expect(ourLayouts(c.id)).toHaveLength(2);
   });
 
+  it("réponse perdue à la création d'un événement puis pause avant la relance : aucun événement ne reste", async () => {
+    const c = await createAndSync({ screenIds: [setup.s1.id] });
+    b.mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 500, afterHandler: true, times: 1 });
+    await updateCampaign(b.ctx.a, c.id, form(), opts());
+    await runNextJob(b.deps, JOB_HANDLERS);
+    expect(eventsOfCampaign(c.xiboCampaignId)).toHaveLength(2);
+    expect(await recorded(c.id)).toHaveLength(1);
+    await pauseCampaign(b.ctx.a, c.id, opts());
+    await runAll();
+    expect(eventsOfCampaign(c.xiboCampaignId)).toHaveLength(0);
+    expect(await recorded(c.id)).toHaveLength(0);
+  });
+
+  it("réponse perdue à la création d'un événement puis écran retiré avant la relance : son événement est supprimé", async () => {
+    const c = await createAndSync({ screenIds: [setup.s1.id] });
+    b.mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 500, afterHandler: true, times: 1 });
+    await updateCampaign(b.ctx.a, c.id, form(), opts());
+    await runNextJob(b.deps, JOB_HANDLERS);
+    expect(eventsOfCampaign(c.xiboCampaignId)).toHaveLength(2);
+    await updateCampaign(b.ctx.a, c.id, form({ screenIds: [setup.s1.id] }), opts());
+    await runAll();
+    const events = eventsOfCampaign(c.xiboCampaignId);
+    expect(events).toHaveLength(1);
+    expect(events[0]!.displayGroupIds).toEqual([setup.s1.xiboDisplayGroupId]);
+  });
+
   it("reprise après interruption (réponse perdue à la création de la campagne Xibo) : pas de doublon", async () => {
     b.mock.control({ type: "http", path: "/api/campaign", method: "POST", status: 500, afterHandler: true, times: 1 });
     const { campaign, job: j } = await createCampaign(b.ctx.a, form(), opts());

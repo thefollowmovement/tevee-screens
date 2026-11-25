@@ -214,6 +214,22 @@ async function removeEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<void> 
   }
 }
 
+/**
+ * Supprime les événements de la campagne Xibo qui ne sont pas enregistrés en
+ * base (ex. création dont la réponse s'est perdue, puis écran retiré ou pause).
+ */
+async function removeUnrecordedEvents(c: Ctx, xiboCampaignId: number | null): Promise<void> {
+  if (xiboCampaignId === null) return;
+  const known = new Set(
+    (await c.run.data.campaigns.listXiboEvents(c.run.access, c.campaign.id)).map((e) => e.xiboEventId),
+  );
+  const events = await c.xibo.listScheduleEvents({ campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign });
+  for (const e of events) {
+    if (e.campaignId !== xiboCampaignId || known.has(e.eventId)) continue;
+    await ignoreNotFound(() => c.xibo.deleteScheduleEvent(e.eventId));
+  }
+}
+
 async function syncEvents(c: Ctx, xiboCampaignId: number, displayGroupIds: number[], recorded: CampaignXiboEvent[]) {
   const schedule = toXiboSchedule(c.campaign);
   const input = (displayGroupId: number): XiboScheduleInput => ({
@@ -320,6 +336,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     const steps = new Steps(run, DELETE_LABELS);
     await steps.start("events");
     await removeEvents(c, state.events);
+    await removeUnrecordedEvents(c, c.campaign.xiboCampaignId);
     await steps.done("events");
     await steps.start("cleanup");
     await cleanupContent(c, { xiboCampaignId: null, xiboLayoutIds: [] });
@@ -335,6 +352,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     const steps = new Steps(run, PAUSE_LABELS);
     await steps.start("events");
     await removeEvents(c, state.events);
+    await removeUnrecordedEvents(c, c.campaign.xiboCampaignId);
     await steps.done("events");
     return succeeded;
   }
@@ -346,6 +364,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
   await steps.done("content");
   await steps.start("events");
   await syncEvents(c, xiboCampaignId, displayGroupIds, state.events);
+  await removeUnrecordedEvents(c, xiboCampaignId);
   await steps.done("events");
   await steps.start("cleanup");
   await cleanupContent(c, { xiboCampaignId, xiboLayoutIds: c.campaign.xiboLayoutIds });
