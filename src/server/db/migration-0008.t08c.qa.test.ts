@@ -27,7 +27,8 @@ function foldersUpTo0007(): { before: string; full: string } {
   cpSync(MIGRATIONS_FOLDER, before, { recursive: true });
   const journalPath = path.join(before, "meta", "_journal.json");
   const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: { tag: string }[] };
-  journal.entries = journal.entries.filter((e) => e.tag !== "0008_reglages_element");
+  // Toutes les migrations après 0007 sont retirées (0008 et les suivantes, ex. 0009 de T09b).
+  journal.entries = journal.entries.filter((e) => e.tag.slice(0, 4) <= "0007");
   expect(journal.entries.at(-1)!.tag).toBe("0007_publication");
   writeFileSync(journalPath, JSON.stringify(journal));
   return { before, full: MIGRATIONS_FOLDER };
