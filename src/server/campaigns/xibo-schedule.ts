@@ -9,13 +9,14 @@
 // - tous les jours : Day/1 ; certains jours : Week/1 + jours cochés, et le
 //   premier créneau est posé sur le premier jour coché (Xibo diffuse toujours
 //   la première occurrence, même un jour non coché) ;
-// - recurrenceRange = lendemain de la date de fin à 00:00:00 (dernier créneau
-//   le jour de fin inclus), null sans date de fin ;
+// - recurrenceRange = date de fin à 23:59:59 : tout créneau du dernier jour
+//   commence au plus tard à 23:59, celui du lendemain à 00:00 au plus tôt, donc
+//   juste que Xibo compare avec « < » ou « <= » ; null sans date de fin ;
 // - isPriority : « replace » → 1, « rotation » → 0 (10 = diffusion express).
 // Un événement par écran : les groupes d'écrans, la campagne Xibo et le type
 // d'événement sont ajoutés par la tâche de synchronisation (T09b).
 import type { XiboScheduleInput } from "@/server/xibo/client";
-import { addDays, xiboWallDate } from "./calendar";
+import { xiboWallDate } from "./calendar";
 import { firstOccurrenceDay } from "./occurrences";
 import type { CampaignMode, CampaignTiming } from "./rule";
 
@@ -47,7 +48,7 @@ export function toXiboSchedule(rule: CampaignTiming): CampaignXiboSchedule {
 
   const firstDay = firstOccurrenceDay(rule);
   if (firstDay === null) throw new Error("Campagne « certains jours » sans jour coché.");
-  const recurrenceRange = rule.endDate === null ? null : `${addDays(rule.endDate, 1)} 00:00:00`;
+  const recurrenceRange = rule.endDate === null ? null : `${rule.endDate} 23:59:59`;
   const base = {
     ...common,
     fromDt: xiboWallDate(firstDay, startTime),

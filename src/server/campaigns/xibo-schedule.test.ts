@@ -46,7 +46,7 @@ describe("toXiboSchedule — une seule fois", () => {
 });
 
 describe("toXiboSchedule — tous les jours", () => {
-  it("avec date de fin : Day/1, fin de répétition au lendemain de la date de fin à 00:00", () => {
+  it("avec date de fin : Day/1, fin de répétition le jour de fin à 23:59:59", () => {
     expect(toXiboSchedule(makeRule())).toEqual({
       fromDt: "2026-12-01 18:00:00",
       toDt: "2026-12-01 20:00:00",
@@ -54,7 +54,7 @@ describe("toXiboSchedule — tous les jours", () => {
       syncTimezone: false,
       recurrenceType: "Day",
       recurrenceDetail: 1,
-      recurrenceRange: "2027-01-01 00:00:00",
+      recurrenceRange: "2026-12-31 23:59:59",
     });
   });
 
@@ -71,10 +71,25 @@ describe("toXiboSchedule — tous les jours", () => {
     expect([late.fromDt, late.toDt]).toEqual(["2026-12-01 22:00:00", "2026-12-02 00:00:00"]);
   });
 
-  it("date de fin au 31/12/2037 : fin de répétition au 01/01/2038, encore acceptée par Xibo (32 bits)", () => {
+  it("toute la journée finissant le 31 : la fin de répétition est avant le créneau du 1er (00:00)", () => {
+    const s = toXiboSchedule(makeRule({ allDay: true, startTime: null, endTime: null, endDate: "2026-12-31" }));
+    expect(s.recurrenceRange).toBe("2026-12-31 23:59:59");
+    // Créneau du 31 : commence avant la fin de répétition ; créneau du 1er : après,
+    // que Xibo compare avec « < » ou « <= » (textes « AAAA-MM-JJ HH:MM:SS » comparables).
+    expect("2026-12-31 00:00:00" < s.recurrenceRange!).toBe(true);
+    expect("2027-01-01 00:00:00" > s.recurrenceRange!).toBe(true);
+  });
+
+  it("dernier créneau à 23:00 le jour de fin : commence avant la fin de répétition", () => {
+    const s = toXiboSchedule(makeRule({ startTime: "23:00", endTime: "24:00" }));
+    expect(s.recurrenceRange).toBe("2026-12-31 23:59:59");
+    expect("2026-12-31 23:00:00" < s.recurrenceRange!).toBe(true);
+  });
+
+  it("date de fin au 31/12/2037 : fin de répétition le 31/12/2037 à 23:59:59 (limite 32 bits de Xibo respectée)", () => {
     const s = toXiboSchedule(makeRule({ startDate: "2037-12-01", endDate: "2037-12-31" }));
-    expect(s.recurrenceRange).toBe("2038-01-01 00:00:00");
-    expect(new Date("2038-01-01T00:00:00+01:00").getTime() / 1000).toBeLessThan(2_147_483_647);
+    expect(s.recurrenceRange).toBe("2037-12-31 23:59:59");
+    expect(new Date("2037-12-31T23:59:59+01:00").getTime() / 1000).toBeLessThan(2_147_483_647);
   });
 
   it("le même texte de date que le client Xibo (format accepté par formatXiboDate)", () => {
@@ -111,9 +126,9 @@ describe("toXiboSchedule — certains jours", () => {
     expect(s.fromDt).toBe("2026-12-07 18:00:00");
   });
 
-  it("fin de répétition : lendemain de la date de fin à 00:00", () => {
+  it("fin de répétition : date de fin à 23:59:59", () => {
     const s = toXiboSchedule(makeRule({ frequency: "weekdays", weekdays: [1, 3, 5], endDate: "2026-12-18" }));
-    expect(s.recurrenceRange).toBe("2026-12-19 00:00:00");
+    expect(s.recurrenceRange).toBe("2026-12-18 23:59:59");
   });
 
   it("toute la journée", () => {
