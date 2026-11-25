@@ -2,6 +2,24 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-25 18:45 — Session automatique
+- Tickets fusionnés :
+  - **T10b1** — la partie « serveur » de la future page « Diffusion express » (commit de fusion c3a02bb, 3 tours). Rappel : le commerçant ne peut plus écrire directement une diffusion dans la base, il passe par les contrôles ; la page saura afficher chaque diffusion avec un statut en français et l'heure de fin en heure de Paris ; les actions « Lancer » et « Arrêter » existent côté serveur. Ce que les contrôles ont encore attrapé au 2e tour : (1) quand le lancement plantait d'une certaine façon (tâche interrompue trop souvent), la diffusion s'affichait « Terminée » au lieu de « N'a pas pu être lancée » une minute plus tard ; (2) un arrêt raté affichait « n'a pas pu être lancée » alors qu'elle avait bien été lancée. Corrigés au 3e tour, relecture et QA d'accord. 4 383 tests verts, construction de l'app verte.
+  - **T10b1b** — « la plus récente remplace l'ancienne » sur un même écran (commit de fusion a2652a1, 1 tour). Relecture et QA d'accord du premier coup ; la QA a essayé 18 cas difficiles (lancements en rafale sur le même écran, deux lancements à la même seconde, Xibo en panne ou lent pendant le remplacement, réponse perdue, fin naturelle, changement d'heure, autre client sur un écran forgé) sans trouver de bug. 4 416 tests verts, construction de l'app verte.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **« La plus récente remplace »** (votre réponse 2) : lancer une diffusion sur un écran qui en a déjà une **du même commerçant** retire cet écran à l'ancienne, tout de suite en base et par une tâche dans Xibo. Si l'ancienne garde d'autres écrans, son événement Xibo est **modifié** (même numéro, mêmes dates) plutôt que supprimé puis recréé, pour éviter un trou à l'écran. Si elle n'a plus aucun écran, elle s'affiche « Remplacée » et disparaît de Xibo. On garde la trace des écrans retirés (pas d'effacement), pour l'historique.
+  - Une diffusion déjà en train d'être arrêtée n'est pas « remplacée » : elle reste « Annulée ».
+  - Petit souci de la machine des sessions (pas du code) : un faux programme vidéo `ffmpeg` installé sur la machine faisait échouer 7 tests sur les vidéos, aussi sur `develop`. Avec le vrai programme ils passent. Noté dans le manuel du mode autonome.
+- Point à surveiller (pas un bug, noté au backlog) : si la modification de l'ancienne diffusion échoue pour de bon dans Xibo (Xibo en panne longtemps), l'ancienne continue de passer sur l'écran repris en alternance avec la nouvelle, jusqu'à sa fin ou jusqu'à ce que le commerçant l'arrête ; l'équipe reçoit l'alerte « tâche en échec ». La page n'affiche pas encore de message dans ce cas (à ajouter avec T10b2).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **Avant tout : appliquer la migration 0011** (trace des écrans retirés d'une diffusion express) sur la base de production, après la 0010.
+  2. Lancer une diffusion A sur deux écrans de test (écrans 1 et 2), puis une diffusion B sur l'écran 2 seulement. Dans Xibo : l'événement de A garde **le même numéro et les mêmes dates**, mais ne vise plus que l'écran 1 ; l'écran 2 n'affiche plus que B en moins d'une minute, sans alterner ; l'écran 1 continue A sans coupure.
+  3. Lancer ensuite C sur l'écran 1 : l'événement et le design `tevee-express-…` de A disparaissent de Xibo.
+  4. Une diffusion qui finit pendant l'heure en double de fin octobre (02:00–02:59) : noter l'heure réelle d'arrêt.
+  5. Les points des deux entrées précédentes (migration 0010, lancement / arrêt d'une diffusion de 30 min, Xibo coupé pendant un arrêt) restent à faire quand la page T10b2 existera.
+- Prochain ticket : T15a (restaurants : niveau entre le client et ses écrans, heure de fermeture par restaurant), puis T10b2 (la page « Diffusion express »).
+
 ## 2026-11-25 15:25 — Session automatique
 - Tickets fusionnés : aucun cette session.
 - Ticket en cours : **T10b1** — la partie « serveur » de la future page « Diffusion express » (la page elle-même, c'est T10b2). Deux tours faits, branche `feat/T10b1-express-actions` poussée (dernier commit 8c965f0) :
