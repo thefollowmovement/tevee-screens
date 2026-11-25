@@ -6,7 +6,7 @@ import { loadAdminScreen } from "@/server/admin/overview";
 import { NotFoundError } from "@/server/auth";
 import { requireAdminSpace } from "@/server/auth/next";
 import { card, notice } from "../../styles";
-import { AssignForm, RemoveButton } from "../formulaires";
+import { AssignForm, MoveScreenForm, RemoveButton } from "../formulaires";
 import { PrepareStatus } from "../prepare-status";
 
 export const metadata: Metadata = { title: "Écran — Tevee Screens" };
@@ -38,6 +38,9 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
   // « Réessayer » seulement pour une tâche qui correspond à l'état actuel de l'écran.
   const jobMatchesScreen = job !== null && (job.kind === "release") === (screen.clientId === null);
   const others = activeClients.filter((c) => c.id !== screen.clientId);
+  // Restaurants du client actuel : affichés (et changeables) seulement s'il en a plusieurs.
+  const ownRestaurants = activeClients.find((c) => c.id === screen.clientId)?.restaurants ?? [];
+  const restaurantName = ownRestaurants.find((r) => r.id === screen.restaurantId)?.name ?? null;
 
   return (
     <>
@@ -68,6 +71,7 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
               >
                 {screen.clientName ?? "client inconnu"}
               </Link>
+              {ownRestaurants.length > 1 && restaurantName && <> · restaurant « {restaurantName} »</>}
             </>
           ) : (
             "Non attribué"
@@ -109,8 +113,22 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
       ) : (
         <section aria-labelledby="gerer" className={`${card} flex flex-col gap-5`}>
           <h2 id="gerer" className="text-xl font-bold text-prune-noir">
-            Changer de client ou retirer
+            {ownRestaurants.length > 1 ? "Changer de restaurant, de client ou retirer" : "Changer de client ou retirer"}
           </h2>
+          {ownRestaurants.length > 1 && (
+            <div className="flex flex-col gap-2">
+              <h3 className="font-semibold text-prune-noir">Changer de restaurant</h3>
+              <p className="text-sm text-prune/80">
+                L&apos;écran reste chez {screen.clientName ?? "ce client"} : rien ne change sur l&apos;écran.
+              </p>
+              <MoveScreenForm
+                screenId={screen.id}
+                screenName={screen.name}
+                restaurantId={screen.restaurantId}
+                restaurants={ownRestaurants}
+              />
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             <h3 className="font-semibold text-prune-noir">Changer de client</h3>
             <p className="text-sm text-prune/80">

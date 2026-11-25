@@ -2,19 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { RestaurantSettingsForm } from "@/components/restaurant-settings-form";
 import { loadAdminClient } from "@/server/admin/overview";
 import { NotFoundError } from "@/server/auth";
 import { requireAdminSpace } from "@/server/auth/next";
+import { closesAfterMidnight } from "@/server/restaurants/settings";
 import { ouvrirEspace } from "../../actions";
-import { RemoveButton } from "../../ecrans/formulaires";
+import { MoveScreenForm, RemoveButton } from "../../ecrans/formulaires";
 import {
   desactiverClient,
   desactiverUtilisateur,
+  modifierRestaurant,
   reactiverClient,
   reactiverUtilisateur,
 } from "../../gestion-actions";
 import { card, darkButton, notice, outlineButton } from "../../styles";
-import { NewUserForm } from "../formulaires";
+import { NewRestaurantForm, NewUserForm } from "../formulaires";
 
 export const metadata: Metadata = { title: "Client — Tevee Screens" };
 
@@ -46,7 +49,10 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
     if (error instanceof NotFoundError) notFound();
     throw error;
   }
-  const { client, users, screens } = detail;
+  const { client, users, screens, restaurants } = detail;
+  const restaurantNames = new Map(restaurants.map((r) => [r.id, r.name]));
+  const restaurantChoices = restaurants.map((r) => ({ id: r.id, name: r.name }));
+  const severalRestaurants = restaurants.length > 1;
   const message =
     (typeof query.client === "string" && pick(MESSAGES, `client=${query.client}`)) ||
     (typeof query.utilisateur === "string" && pick(MESSAGES, `utilisateur=${query.utilisateur}`)) ||
@@ -147,6 +153,37 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
         )}
       </div>
 
+      <section aria-labelledby="restaurants-client" className={`${card} flex flex-col gap-3`}>
+        <h2 id="restaurants-client" className="text-xl font-bold text-prune-noir">
+          Restaurants ({restaurants.length})
+        </h2>
+        <p className="text-sm text-prune/80">
+          L&apos;heure de fermeture sert à la diffusion express « Jusqu&apos;à la fermeture » (heure de Paris). Une
+          heure avant 06:00 veut dire dans la nuit, après minuit (ex. 01:30). Le commerçant peut aussi la régler
+          lui-même.
+        </p>
+        <ul className="flex flex-col divide-y divide-prune/10" aria-label="Restaurants du client">
+          {restaurants.map((r) => (
+            <li key={r.id} data-testid="restaurant" className="flex flex-col gap-2 py-3">
+              <p className="font-semibold break-words text-prune-noir">{r.name}</p>
+              <p className="text-sm text-prune/75">
+                {r.screenCount} écran{r.screenCount > 1 ? "s" : ""} ·{" "}
+                {r.closingTime === null
+                  ? "heure de fermeture pas encore indiquée"
+                  : `ferme à ${r.closingTime}${closesAfterMidnight(r.closingTime) ? " (dans la nuit, après minuit)" : ""}`}
+              </p>
+              <RestaurantSettingsForm
+                action={modifierRestaurant}
+                restaurant={{ id: r.id, name: r.name, closingTime: r.closingTime }}
+                showName
+                formLabel={`Réglages du restaurant ${r.name}`}
+              />
+            </li>
+          ))}
+        </ul>
+        <NewRestaurantForm clientId={client.id} clientName={client.name} />
+      </section>
+
       <section aria-labelledby="ecrans-client" className={`${card} flex flex-col gap-3`}>
         <h2 id="ecrans-client" className="text-xl font-bold text-prune-noir">
           Écrans ({screens.length})
@@ -165,6 +202,11 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
               <li key={s.id} className="flex flex-col gap-3 py-3 md:flex-row md:items-center md:justify-between">
                 <div className="min-w-0">
                   <p className="font-semibold break-words text-prune-noir">{s.name}</p>
+                  {severalRestaurants && (
+                    <p className="text-sm font-semibold break-words text-prune" data-testid="restaurant-ecran">
+                      Restaurant : {(s.restaurantId && restaurantNames.get(s.restaurantId)) ?? "aucun"}
+                    </p>
+                  )}
                   <p className="text-sm text-prune/75">
                     Écran Xibo n° {s.xiboDisplayId} · {s.stateLabel} · dernier contact {s.lastContact}
                   </p>
@@ -175,6 +217,14 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                   )}
                 </div>
                 <div className="flex flex-wrap items-start gap-2">
+                  {severalRestaurants && (
+                    <MoveScreenForm
+                      screenId={s.id}
+                      screenName={s.name}
+                      restaurantId={s.restaurantId}
+                      restaurants={restaurantChoices}
+                    />
+                  )}
                   <Link
                     href={`/admin/ecrans/${encodeURIComponent(s.id)}`}
                     className={outlineButton}

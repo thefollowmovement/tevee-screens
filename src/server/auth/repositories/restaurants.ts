@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, count, eq, ne, sql } from "drizzle-orm";
+import { isWallTime } from "@/server/campaigns/calendar";
 import type { Database } from "@/server/db";
 import { clients, restaurants, screens } from "@/server/db/schema";
 import { writeAudit } from "../audit";
@@ -28,8 +29,6 @@ export const CLOSING_TIME_INVALID = "Indiquez une heure au format HH:MM (ex. 22:
 /** Message quand le client a plusieurs restaurants et qu'aucun n'est choisi. */
 export const RESTAURANT_REQUIRED = "Choisissez un restaurant.";
 
-const CLOSING_TIME_PATTERN = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
-
 /** Nom saisi : espaces retirés, 1 à 100 caractères, sans caractère de contrôle. */
 export function cleanRestaurantName(name: unknown): string {
   const cleaned = typeof name === "string" ? name.trim() : "";
@@ -48,7 +47,7 @@ export function cleanRestaurantName(name: unknown): string {
 export function cleanClosingTime(value: unknown): string | null {
   if (value === null) return null;
   const text = typeof value === "string" ? value.trim() : "";
-  if (!CLOSING_TIME_PATTERN.test(text)) throw new ValidationError(CLOSING_TIME_INVALID);
+  if (!isWallTime(text)) throw new ValidationError(CLOSING_TIME_INVALID);
   return text;
 }
 

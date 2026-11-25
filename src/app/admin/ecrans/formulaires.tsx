@@ -5,7 +5,15 @@
 // serveur refuse aussi le double envoi (état de l'écran renvoyé dans les
 // champs cachés « attendu… »).
 import { useActionState, useId, useRef } from "react";
-import { attribuerEcran, relancerPreparation, retirerEcran, type AdminFormState } from "../gestion-actions";
+import { FormMessage } from "@/components/restaurant-settings-form";
+import { RESTAURANT_FORM_IDLE } from "@/components/restaurant-form-state";
+import {
+  attribuerEcran,
+  changerRestaurantEcran,
+  relancerPreparation,
+  retirerEcran,
+  type AdminFormState,
+} from "../gestion-actions";
 import { darkButton, field, outlineButton, roseButton } from "../styles";
 
 const idle: AdminFormState = { status: "idle" };
@@ -37,8 +45,19 @@ function ErrorMessage({ state }: { state: AdminFormState }) {
   );
 }
 
+/** Client proposé à l'attribution, avec ses restaurants. */
+export interface AssignableClientOption {
+  id: string;
+  name: string;
+  restaurants: { id: string; name: string }[];
+}
+
 /**
  * Attribuer un écran détecté à un client, ou le passer à un autre client.
+ * Un seul menu, utilisable sans JavaScript : un client à un seul restaurant
+ * est une simple option (son restaurant est pris d'office) ; un client à
+ * plusieurs restaurants est un groupe d'options « Client — Restaurant »
+ * (valeur « idClient:idRestaurant », vérifiée par la garde).
  * `defaultName` : nom proposé (nom connu de Xibo pour un écran détecté ;
  * vide pour un changement de client : le nom donné par l'ancien client ne
  * doit pas rester).
@@ -54,7 +73,7 @@ export function AssignForm({
   expected: ScreenExpectation;
   screenName: string;
   defaultName: string;
-  clients: { id: string; name: string }[];
+  clients: AssignableClientOption[];
   submitLabel: string;
   help?: string;
 }) {
@@ -63,22 +82,33 @@ export function AssignForm({
   if (clients.length === 0) {
     return <p className="text-sm text-prune/80">Aucun client actif : créez d&apos;abord un client.</p>;
   }
+  const withRestaurants = clients.some((c) => c.restaurants.length > 1);
   return (
     <form action={action} className="flex flex-col gap-3" aria-label={`${submitLabel} : ${screenName}`}>
       <Hidden expected={expected} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-client`} className="text-sm font-semibold text-prune-noir">
-          Client
+          {withRestaurants ? "Client et restaurant" : "Client"}
         </label>
         <select id={`${id}-client`} name="clientId" required defaultValue="" className={field}>
           <option value="" disabled>
-            Choisir un client…
+            {withRestaurants ? "Choisir un client et un restaurant…" : "Choisir un client…"}
           </option>
-          {clients.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
+          {clients.map((c) =>
+            c.restaurants.length > 1 ? (
+              <optgroup key={c.id} label={c.name}>
+                {c.restaurants.map((r) => (
+                  <option key={r.id} value={`${c.id}:${r.id}`}>
+                    {c.name} — {r.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ),
+          )}
         </select>
       </div>
       <label htmlFor={`${id}-nom`} className="flex flex-col gap-1.5 text-sm font-semibold text-prune-noir">
@@ -166,6 +196,61 @@ export function RetryButton({ expected, screenName }: { expected: ScreenExpectat
         <span className="sr-only"> : {screenName}</span>
       </button>
       <ErrorMessage state={state} />
+    </form>
+  );
+}
+
+/**
+ * Ranger un écran attribué dans un autre restaurant de son client (client à
+ * plusieurs restaurants). Pas une nouvelle attribution : rien ne change sur
+ * l'écran.
+ */
+export function MoveScreenForm({
+  screenId,
+  screenName,
+  restaurantId,
+  restaurants,
+}: {
+  screenId: string;
+  screenName: string;
+  /** Restaurant actuel de l'écran. */
+  restaurantId: string | null;
+  restaurants: { id: string; name: string }[];
+}) {
+  const [state, action, pending] = useActionState(changerRestaurantEcran, RESTAURANT_FORM_IDLE);
+  const id = useId();
+  return (
+    <form action={action} className="flex flex-col gap-2" aria-label={`Changer de restaurant : ${screenName}`}>
+      <input type="hidden" name="screenId" value={screenId} />
+      <div className="flex flex-wrap items-end gap-2">
+        <label htmlFor={`${id}-restaurant`} className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold text-prune-noir">
+          Restaurant
+          <select
+            key={restaurantId ?? ""}
+            id={`${id}-restaurant`}
+            name="restaurantId"
+            required
+            defaultValue={restaurantId ?? ""}
+            className={field}
+          >
+            {restaurantId === null && (
+              <option value="" disabled>
+                Choisir un restaurant…
+              </option>
+            )}
+            {restaurants.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" disabled={pending} className={outlineButton}>
+          {pending ? "Envoi…" : "Changer de restaurant"}
+          <span className="sr-only"> : {screenName}</span>
+        </button>
+      </div>
+      <FormMessage state={state} />
     </form>
   );
 }

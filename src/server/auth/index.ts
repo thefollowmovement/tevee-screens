@@ -63,6 +63,8 @@ export { findMediaUsage, MEDIA_BEING_DELETED } from "./repositories/media";
 export { PUBLISH_REQUESTS_KEY, SCREEN_NOT_READY } from "./repositories/publications";
 export type { Restaurant, RestaurantWithScreenCount } from "./repositories/restaurants";
 export {
+  cleanClosingTime,
+  cleanRestaurantName,
   CLOSING_TIME_INVALID,
   RESTAURANT_NAME_MAX_LENGTH,
   RESTAURANT_NAME_TAKEN,

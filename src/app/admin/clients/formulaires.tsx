@@ -3,7 +3,9 @@
 // de passe initial d'un nouvel utilisateur n'existe que dans la réponse de
 // l'action : il est affiché ici une seule fois (il disparaît au rechargement).
 import { useActionState, useId } from "react";
-import { creerClient, creerUtilisateur, type AdminFormState, type UserFormState } from "../gestion-actions";
+import { RESTAURANT_FORM_IDLE } from "@/components/restaurant-form-state";
+import { FormMessage } from "@/components/restaurant-settings-form";
+import { creerClient, creerRestaurant, creerUtilisateur, type AdminFormState, type UserFormState } from "../gestion-actions";
 import { darkButton, field } from "../styles";
 
 const idle = { status: "idle" } as const;
@@ -87,5 +89,39 @@ export function NewUserForm({ clientId, clientName }: { clientId: string; client
         </div>
       )}
     </div>
+  );
+}
+
+/** « Ajouter un restaurant » à un client (nom). */
+export function NewRestaurantForm({ clientId, clientName }: { clientId: string; clientName: string }) {
+  const [state, action, pending] = useActionState(creerRestaurant, RESTAURANT_FORM_IDLE);
+  const id = useId();
+  const kept = state.status === "error" ? state.values?.nom : undefined;
+  return (
+    <form action={action} className="flex flex-col gap-3" aria-label={`Ajouter un restaurant à ${clientName}`}>
+      <input type="hidden" name="clientId" value={clientId} />
+      <div className="flex flex-wrap items-end gap-3">
+        <label
+          htmlFor={`${id}-nom`}
+          className="flex min-w-0 flex-[2_1_14rem] flex-col gap-1.5 text-sm font-semibold text-prune-noir"
+        >
+          Nom du nouveau restaurant
+          <input
+            id={`${id}-nom`}
+            name="nom"
+            type="text"
+            required
+            maxLength={100}
+            autoComplete="off"
+            defaultValue={kept ?? ""}
+            className={field}
+          />
+        </label>
+        <button type="submit" disabled={pending} className={darkButton}>
+          {pending ? "Ajout…" : "Ajouter un restaurant"}
+        </button>
+      </div>
+      <FormMessage state={state} />
+    </form>
   );
 }
