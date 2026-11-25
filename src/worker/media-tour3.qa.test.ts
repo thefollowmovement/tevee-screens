@@ -19,6 +19,7 @@ import { NO_MEDIA_TOOLS } from "@/server/media/tools";
 import { createDeleteMediaHandler, createUploadMediaHandler } from "./jobs/media";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
+import { makeExpressReady } from "@/test-utils/express-ready";
 
 let b: Bench;
 let data: DataAccess;
@@ -106,7 +107,8 @@ describe("QA T07a tour 3 — utilisation du média pendant la demande de suppres
   async function employ(kind: Use, mediaId: string, campaignId: string) {
     if (kind === "écran") return data.screenItems.add(b.ctx.a, b.ids.screen1, { mediaId, position: 0 });
     if (kind === "campagne") return data.campaigns.setMedia(b.ctx.a, campaignId, [mediaId]);
-    return data.expressBroadcasts.create(b.ctx.a, {
+    // T10b1 : par le service, seul chemin de création ouvert au client (écran préparé dans le test).
+    return data.expressBroadcasts.createWithSyncJob(b.ctx.a, {
       mediaId,
       startsAt: new Date("2026-10-25T00:30:00Z"),
       endsAt: new Date("2026-10-25T02:30:00Z"),
@@ -119,6 +121,7 @@ describe("QA T07a tour 3 — utilisation du média pendant la demande de suppres
       it(`${kind}, lancés ensemble (${order}) : exactement l'un des deux gagne, état cohérent`, async () => {
         const media = await uploaded();
         const campaign = await newCampaign();
+        if (kind === "diffusion") await makeExpressReady(b.handle.db, { screenIds: [b.ids.screen1] });
         // deleteMedia fait deux lectures avant sa transaction : lancé en même temps, l'utilisation
         // gagne toujours. « Suppression d'abord » appelle donc directement la transaction de la garde.
         const del = () =>

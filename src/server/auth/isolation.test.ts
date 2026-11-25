@@ -14,9 +14,10 @@ import {
   screens,
   users,
 } from "@/server/db/schema";
-import { AccessDeniedError, NotFoundError, type AccessContext } from "./index";
+import { AccessDeniedError, EXPRESS_RAW_WRITE_DENIED, NotFoundError, type AccessContext } from "./index";
 import { createFixture, type Fixture } from "./test-fixtures";
 import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
+import { makeExpressReady } from "@/test-utils/express-ready";
 
 let f: Fixture;
 
@@ -173,18 +174,18 @@ const cases: TableCase[] = [
     read: readRow(expressBroadcasts),
     list: (c) => f.data.expressBroadcasts.list(c),
     get: (c, id) => f.data.expressBroadcasts.get(c, id),
-    update: (c, id) =>
-      f.data.expressBroadcasts.update(c, id, {
-        endsAt: new Date(Date.parse("2026-11-20T12:00:00Z") + ++n * 1000),
-      }),
+    // T10b1 : un client (ou l'admin dans son espace) ne modifie une diffusion
+    // qu'en l'annulant par le service, et n'en crée que par le service ; les
+    // écritures brutes sont refusées (voir express-raw-writes.test.ts).
+    update: (c, id) => f.data.expressBroadcasts.requestCancel(c, id, new Date("2026-11-20T10:30:00Z")),
     remove: (c, id) => f.data.expressBroadcasts.delete(c, id),
     createFor: (c, clientId) =>
-      f.data.expressBroadcasts.create(c, {
+      f.data.expressBroadcasts.createWithSyncJob(c, {
         clientId,
         mediaId: clientId === f.ids.B ? f.ids.mediaB : f.ids.mediaA,
         startsAt: new Date("2026-11-21T10:00:00Z"),
         endsAt: new Date("2026-11-21T11:00:00Z"),
-        screenIds: [],
+        screenIds: [clientId === f.ids.B ? f.ids.screenB : f.ids.screenA],
       }),
     move: (c, id, clientId) => f.data.expressBroadcasts.update(c, id, sneaky({ clientId })),
     ownWriter: "a",
@@ -477,18 +478,33 @@ describe("isolation — écrans d'une diffusion express", () => {
     ]);
   });
 
+  // T10b1 : le client crée par le service (`createWithSyncJob`) ; l'écriture brute reste testée pour l'admin global.
   it("refuse le média ou l'écran de B dans une diffusion de A", async () => {
     const { ids, ctx, data } = f;
     const base = {
       startsAt: new Date("2026-11-22T10:00:00Z"),
       endsAt: new Date("2026-11-22T11:00:00Z"),
     };
-    await expect(
-      data.expressBroadcasts.create(ctx.a, { ...base, mediaId: ids.mediaB, screenIds: [ids.screenA] }),
-    ).rejects.toBeInstanceOf(NotFoundError);
-    await expect(
-      data.expressBroadcasts.create(ctx.a, { ...base, mediaId: ids.mediaA, screenIds: [ids.screenB] }),
-    ).rejects.toBeInstanceOf(NotFoundError);
+    // Tout est « prêt » des deux côtés : seul le propriétaire fait la différence.
+    await makeExpressReady(f.handle.db, { mediaIds: [ids.mediaA, ids.mediaB], screenIds: [ids.screenA, ids.screenB] });
+    const before = (await data.expressBroadcasts.list(ctx.admin)).length;
+    for (const c of [ctx.a, ctx.adminAsA]) {
+      await expect(
+        data.expressBroadcasts.createWithSyncJob(c, { ...base, mediaId: ids.mediaB, screenIds: [ids.screenA] }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(
+        data.expressBroadcasts.createWithSyncJob(c, { ...base, mediaId: ids.mediaA, screenIds: [ids.screenB] }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+    }
+    for (const pair of [
+      { mediaId: ids.mediaA, screenIds: [ids.screenB] },
+      { mediaId: ids.mediaB, screenIds: [ids.screenA] },
+    ]) {
+      await expect(
+        data.expressBroadcasts.create(ctx.admin, { ...base, clientId: ids.A, ...pair }),
+      ).rejects.toBeInstanceOf(AccessDeniedError);
+    }
+    expect(await data.expressBroadcasts.list(ctx.admin)).toHaveLength(before);
     await expect(
       data.expressBroadcasts.create(ctx.admin, {
         ...base,
@@ -497,13 +513,15 @@ describe("isolation — écrans d'une diffusion express", () => {
         screenIds: [ids.screenB],
       }),
     ).rejects.toBeInstanceOf(AccessDeniedError);
-    const created = await data.expressBroadcasts.create(ctx.a, {
+    const { broadcast: created } = await data.expressBroadcasts.createWithSyncJob(ctx.a, {
       ...base,
       mediaId: ids.mediaA,
       screenIds: [ids.screenA],
     });
     expect(created.clientId).toBe(ids.A);
-    await data.expressBroadcasts.delete(ctx.a, created.id);
+    // T10b1 : suppression refusée au client, faite par l'admin global.
+    await expect(data.expressBroadcasts.delete(ctx.a, created.id)).rejects.toThrow(EXPRESS_RAW_WRITE_DENIED);
+    await data.expressBroadcasts.delete(ctx.admin, created.id);
   });
 });
 

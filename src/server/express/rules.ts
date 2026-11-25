@@ -31,10 +31,18 @@ export const EXPRESS_MESSAGES = {
 
 const READABLE = new Set<string>(Object.values(EXPRESS_MESSAGES));
 
-/** Message d'échec d'une tâche `sync_express` lisible par le commerçant (sinon message générique). */
-export function expressSyncFailureMessage(error: string | null): string {
+/**
+ * Message d'échec d'une tâche `sync_express` lisible par le commerçant ; sinon
+ * (erreur interne, tâche interrompue trop souvent…) message générique selon
+ * l'état : `fallback` = `EXPRESS_MESSAGES.cancelFailed` pour une diffusion
+ * annulée (c'est l'arrêt qui a échoué), lancement impossible sinon.
+ */
+export function expressSyncFailureMessage(
+  error: string | null,
+  fallback: string = EXPRESS_MESSAGES.failed,
+): string {
   const message = error?.trim() ?? "";
-  return READABLE.has(message) && message !== EXPRESS_MESSAGES.requestedAgain ? message : EXPRESS_MESSAGES.failed;
+  return READABLE.has(message) && message !== EXPRESS_MESSAGES.requestedAgain ? message : fallback;
 }
 
 /** Contrôle de l'heure de fin (début = maintenant) ; `null` si elle est acceptable. */

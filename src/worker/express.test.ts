@@ -221,10 +221,13 @@ describe("diffusion express", () => {
     await expect(cancelExpressBroadcast(b.ctx.a, broadcast.id, { data })).rejects.toThrow(EXPRESS_ALREADY_OVER);
   });
 
-  it("annulation faite sans le service (garde brute) : le cycle du worker retire quand même l'événement", async () => {
+  // T10b1 : seule l'équipe Tevee (admin global) peut encore écrire le statut en brut ; le client est refusé.
+  it("annulation faite sans le service (garde brute, admin global) : le cycle du worker retire quand même l'événement", async () => {
     const { broadcast } = await launch();
     await runAll();
-    await data.expressBroadcasts.update(b.ctx.a, broadcast.id, { status: "cancelled" });
+    await expect(data.expressBroadcasts.update(b.ctx.a, broadcast.id, { status: "cancelled" })).rejects.toThrow(AccessDeniedError);
+    expect(await scheduleExpressCleanups(b.deps)).toBe(0);
+    await data.expressBroadcasts.update(b.ctx.admin, broadcast.id, { status: "cancelled" });
     expect(await scheduleExpressCleanups(b.deps)).toBe(1);
     await runAll();
     expect(await row(broadcast.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
@@ -306,6 +309,36 @@ describe("diffusion express", () => {
     expect(expressEvents()).toHaveLength(0);
     expect((await row(broadcast.id)).status).toBe("failed");
     expect(await scheduleExpressCleanups(b.deps)).toBe(0);
+  });
+
+  it("lancement échoué hors du handler (tâche interrompue trop souvent) : le cycle du worker la passe « en échec », un seul retrait, jamais « terminée »", async () => {
+    const now = new Date();
+    const { broadcast, job: j } = await launch(now, new Date(now.getTime() + 10 * MIN));
+    await b.handle.db.update(jobs).set({ attempts: b.deps.config.jobMaxAttempts }).where(eq(jobs.id, j.id));
+    await runAll();
+    expect((await job(j.id)).status).toBe("failed");
+    expect((await row(broadcast.id)).status).toBe("pending");
+    // Cycle suivant : « en échec » + une tâche de retrait après échec (une seule fois).
+    expect(await scheduleExpressCleanups(b.deps)).toBe(1);
+    expect((await row(broadcast.id)).status).toBe("failed");
+    await runAll();
+    const all = await b.handle.db.select().from(jobs).where(eq(jobs.type, "sync_express"));
+    expect(all.map((x) => [x.status, x.payload.afterFailure === true]).sort()).toEqual([
+      ["failed", false],
+      ["succeeded", true],
+    ]);
+    // Fin passée : toujours « en échec », aucune nouvelle tâche.
+    clockAt(new Date(now.getTime() + 11 * MIN));
+    for (let i = 0; i < 3; i++) expect(await scheduleExpressCleanups(b.deps)).toBe(0);
+    expect(await row(broadcast.id)).toMatchObject({ status: "failed", xiboEventId: null });
+    expect(expressEvents()).toHaveLength(0);
+    expect(layoutsOf(broadcast.id)).toHaveLength(0);
+  });
+
+  it("une diffusion en attente dont la tâche de lancement est encore en file n'est pas passée « en échec »", async () => {
+    const { broadcast } = await launch();
+    expect(await scheduleExpressCleanups(b.deps)).toBe(0);
+    expect((await row(broadcast.id)).status).toBe("pending");
   });
 
   it("annulation refusée une fois la fin passée (le cycle du worker la termine)", async () => {

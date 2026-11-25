@@ -331,7 +331,9 @@ describe("demande de suppression", () => {
       .values({ clientId: b.ids.A, name: "Soldes d'hiver", frequency: "once", allDay: true, startDate: "2026-03-29", mode: "replace" })
       .returning();
     await data.campaigns.setMedia(b.ctx.a, campaign!.id, [media.id]);
-    await data.expressBroadcasts.create(b.ctx.a, {
+    // T10b1 : préparation par l'admin global (écriture brute refusée au client).
+    await data.expressBroadcasts.create(b.ctx.admin, {
+      clientId: b.ids.A,
       mediaId: media.id,
       startsAt: new Date("2026-10-25T01:30:00Z"), // 02:30 heure d'hiver à Paris, jour du changement d'heure
       endsAt: new Date("2026-10-25T03:00:00Z"),

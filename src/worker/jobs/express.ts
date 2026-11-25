@@ -27,6 +27,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   AccessDeniedError,
+  EXPRESS_AFTER_FAILURE_KEY,
   EXPRESS_SYNC_REQUESTS_KEY,
   NotFoundError,
   ValidationError,
@@ -374,12 +375,15 @@ export const syncExpressHandler: JobHandler = {
   },
 };
 
-/** Marqueur du payload : tâche de retrait créée après l'échec d'une diffusion (une seule fois). */
-export const EXPRESS_AFTER_FAILURE_KEY = "afterFailure";
+/** Marqueur du payload (défini avec la garde, qui l'ignore pour le message d'échec affiché). */
+export { EXPRESS_AFTER_FAILURE_KEY };
 
 /**
- * Appelée par la boucle du worker : crée une tâche `sync_express` (rôle
- * « system », client de la diffusion) pour
+ * Appelée par la boucle du worker. D'abord, une diffusion « en attente » dont
+ * la dernière tâche a échoué sans passer par le handler (interrompue trop
+ * souvent, erreur interne) passe « en échec », comme l'aurait fait
+ * `markFailed`. Puis crée une tâche `sync_express` (rôle « system », client
+ * de la diffusion) pour
  *   - chaque diffusion en attente ou en cours dont la fin est passée (fin
  *     naturelle : retrait du layout et de l'événement, statut « terminée ») ;
  *   - chaque diffusion annulée encore enregistrée dans Xibo sans tâche depuis
@@ -415,6 +419,18 @@ export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now
   const lastJobFailed = sql`(
     SELECT j.status FROM ${jobs} j WHERE ${ofBroadcast}
     ORDER BY j.created_at DESC, j.id DESC LIMIT 1) = 'failed'`;
+  // Lancement en échec définitif SANS passer par le handler (tâche interrompue
+  // trop souvent, erreur interne) : `markFailed` n'a pas tourné, la diffusion
+  // est restée « en attente ». On la passe « en échec » ici (même effet que
+  // `markFailed`), AVANT la sélection : elle reçoit alors la tâche de retrait
+  // après échec (une seule fois) au lieu d'une tâche de fin naturelle qui
+  // l'aurait passée « terminée ».
+  const noActiveJob = sql`NOT EXISTS (
+    SELECT 1 FROM ${jobs} j WHERE ${ofBroadcast} AND j.status IN ('pending', 'running', 'waiting'))`;
+  await deps.db
+    .update(expressBroadcasts)
+    .set({ status: "failed" })
+    .where(sql`${expressBroadcasts.status} = 'pending' AND ${lastJobFailed} AND ${noActiveJob}`);
   const retryAfterFailure = sql`(${expressBroadcasts.status} = 'failed' OR (${expressBroadcasts.status} = 'cancelled' AND ${lastJobFailed}))`;
   const afterFailure = sql<boolean>`(${retryAfterFailure} AND ${noAfterFailureJob})`;
   const due = await deps.db

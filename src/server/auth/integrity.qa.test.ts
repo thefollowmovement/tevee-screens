@@ -4,10 +4,11 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { alerts, auditLog, campaigns, clients, jobs, users } from "@/server/db/schema";
-import type { AccessContext, AuditLogEntry } from "./index";
+import { AccessDeniedError, EXPRESS_RAW_WRITE_DENIED, type AccessContext, type AuditLogEntry } from "./index";
 import { rows, snapshotCounts } from "./qa-helpers";
 import { createFixture, type Fixture } from "./test-fixtures";
 import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
+import { makeExpressReady } from "@/test-utils/express-ready";
 
 let f: Fixture;
 
@@ -67,7 +68,9 @@ describe("QA intégrité — suppressions", () => {
     const m1 = await data.media.create(ctx.a, { name: "Camp.", type: "image", sizeBytes: 1, mimeType: "image/png" });
     const m2 = await data.media.create(ctx.a, { name: "Expr.", type: "image", sizeBytes: 1, mimeType: "image/png" });
     await data.campaigns.setMedia(ctx.a, ids.campaignA, [ids.mediaA, m1.id]);
-    const express = await data.expressBroadcasts.create(ctx.a, {
+    // T10b1 : préparation par l'admin global (écriture brute refusée au client).
+    const express = await data.expressBroadcasts.create(ctx.admin, {
+      clientId: ids.A,
       mediaId: m2.id,
       startsAt: new Date("2026-12-01T10:00:00Z"),
       endsAt: new Date("2026-12-01T11:00:00Z"),
@@ -80,7 +83,9 @@ describe("QA intégrité — suppressions", () => {
     expect(await snapshotCounts(handle.db)).toEqual(before);
     // Nettoyage : une fois libérés, ils se suppriment (avec une ligne d'audit chacun).
     await data.campaigns.setMedia(ctx.a, ids.campaignA, [ids.mediaA]);
-    await data.expressBroadcasts.delete(ctx.a, express.id);
+    // T10b1 : le client ne supprime pas une diffusion express (refusé) ; l'admin global le fait.
+    await expect(data.expressBroadcasts.delete(ctx.a, express.id)).rejects.toThrow(EXPRESS_RAW_WRITE_DENIED);
+    await data.expressBroadcasts.delete(ctx.admin, express.id);
     const added = await newAudit(async () => {
       await data.media.delete(ctx.a, m1.id);
       await data.media.delete(ctx.a, m2.id);
@@ -182,9 +187,10 @@ describe("QA intégrité — journal d'audit", () => {
       ["campaign.set_media", ctx.a, () => data.campaigns.setMedia(ctx.a, campaignId, []), () => ({ clientId: ids.A })],
       ["campaign.set_screens", ctx.a, () => data.campaigns.setScreens(ctx.a, campaignId, []), () => ({ clientId: ids.A })],
       ["campaign.delete", ctx.a, () => data.campaigns.delete(ctx.a, campaignId), () => ({ clientId: ids.A, targetId: campaignId })],
-      ["express.create", ctx.a, async () => { expressId = (await data.expressBroadcasts.create(ctx.a, { mediaId, startsAt: new Date("2026-12-01T10:00:00Z"), endsAt: new Date("2026-12-01T10:30:00Z"), screenIds: [screenId] })).id; }, () => ({ clientId: ids.A, targetId: expressId })],
-      ["express.update", ctx.a, () => data.expressBroadcasts.update(ctx.a, expressId, { status: "cancelled" }), () => ({ clientId: ids.A })],
-      ["express.delete", ctx.a, () => data.expressBroadcasts.delete(ctx.a, expressId), () => ({ clientId: ids.A })],
+      // T10b1 : écritures brutes par l'admin global ; le chemin du client (service) est vérifié dans le test suivant.
+      ["express.create", ctx.admin, async () => { expressId = (await data.expressBroadcasts.create(ctx.admin, { clientId: ids.A, mediaId, startsAt: new Date("2026-12-01T10:00:00Z"), endsAt: new Date("2026-12-01T10:30:00Z"), screenIds: [screenId] })).id; }, () => ({ clientId: ids.A, targetId: expressId })],
+      ["express.update", ctx.admin, () => data.expressBroadcasts.update(ctx.admin, expressId, { status: "cancelled" }), () => ({ clientId: ids.A })],
+      ["express.delete", ctx.admin, () => data.expressBroadcasts.delete(ctx.admin, expressId), () => ({ clientId: ids.A })],
       ["media.delete", ctx.a, () => data.media.delete(ctx.a, mediaId), () => ({ clientId: ids.A })],
       ["job.create", ctx.a, async () => { jobId = (await data.jobs.create(ctx.a, { type: "publish" })).id; }, () => ({ clientId: ids.A, targetId: jobId })],
       ["job.update", ctx.admin, () => data.jobs.update(ctx.admin, jobId, { status: "running", attempts: 1 }), () => ({ clientId: ids.A })],
@@ -203,6 +209,40 @@ describe("QA intégrité — journal d'audit", () => {
         actingAsClientId: actx.actingAsClientId ?? null,
         ...expected(),
       });
+    }
+  });
+
+  it("diffusion express par le service (client, puis admin dans l'espace) : lignes d'audit du vrai auteur ; brut refusé sans audit", async () => {
+    const { data, ctx, ids, handle } = f;
+    const m = await data.media.create(ctx.a, { name: "Audit express", type: "image", sizeBytes: 1, mimeType: "image/png" });
+    await makeExpressReady(handle.db, { mediaIds: [m.id], screenIds: [ids.screenA] });
+    const input = {
+      mediaId: m.id,
+      startsAt: new Date("2026-12-03T10:00:00Z"),
+      endsAt: new Date("2026-12-03T11:00:00Z"),
+      screenIds: [ids.screenA],
+    };
+    for (const actx of [ctx.a, ctx.adminAsA]) {
+      // Écriture brute : refusée, aucune ligne d'audit.
+      expect(
+        await newAudit(() => expect(data.expressBroadcasts.create(actx, input)).rejects.toBeInstanceOf(AccessDeniedError)),
+      ).toEqual([]);
+      let id = "";
+      const created = await newAudit(async () => {
+        id = (await data.expressBroadcasts.createWithSyncJob(actx, input)).broadcast.id;
+      });
+      const who = { actorUserId: actx.userId, actingAsClientId: actx.actingAsClientId ?? null, clientId: ids.A };
+      expect(created.map((a) => a.action).sort()).toEqual(["express.create", "job.create"]);
+      expect(created.find((a) => a.action === "express.create")).toMatchObject({ ...who, targetId: id });
+      expect(
+        await newAudit(() =>
+          expect(data.expressBroadcasts.update(actx, id, { status: "cancelled" })).rejects.toBeInstanceOf(AccessDeniedError),
+        ),
+      ).toEqual([]);
+      const cancelled = await newAudit(() => data.expressBroadcasts.requestCancel(actx, id, new Date("2026-12-03T10:30:00Z")));
+      // La tâche de lancement est encore en attente : elle est reprise (pas de nouvelle tâche).
+      expect(cancelled).toHaveLength(1);
+      expect(cancelled[0]).toMatchObject({ ...who, action: "express.cancel", targetId: id });
     }
   });
 
@@ -337,11 +377,18 @@ describe("QA intégrité — contraintes de saisie", () => {
     }
   });
 
-  it("diffusion express de durée nulle refusée", async () => {
+  // T10b1 : le client crée par le service ; l'écriture brute (admin global) reste contrôlée par la base.
+  it("diffusion express de durée nulle refusée (brut admin global et service), rien d'ajouté", async () => {
     const at = new Date("2026-12-01T10:00:00Z");
+    await makeExpressReady(f.handle.db, { mediaIds: [f.ids.mediaA], screenIds: [f.ids.screenA] });
+    const before = await snapshotCounts(f.handle.db);
     await expect(
-      f.data.expressBroadcasts.create(f.ctx.a, { mediaId: f.ids.mediaA, startsAt: at, endsAt: at, screenIds: [] }),
+      f.data.expressBroadcasts.create(f.ctx.admin, { clientId: f.ids.A, mediaId: f.ids.mediaA, startsAt: at, endsAt: at, screenIds: [] }),
     ).rejects.toThrow();
+    await expect(
+      f.data.expressBroadcasts.createWithSyncJob(f.ctx.a, { mediaId: f.ids.mediaA, startsAt: at, endsAt: at, screenIds: [f.ids.screenA] }),
+    ).rejects.toThrow();
+    expect(await snapshotCounts(f.handle.db)).toEqual(before);
   });
 
   it("e-mail en double avec une casse ou des espaces différents : refusé (création et modification)", async () => {
@@ -404,19 +451,22 @@ describe("QA intégrité — changements d'heure (Europe/Paris)", () => {
     const { data, ctx, ids } = f;
     const startsAt = new Date("2026-10-25T02:30:00+02:00");
     const endsAt = new Date("2026-10-25T02:30:00+01:00");
-    const e = await data.expressBroadcasts.create(ctx.a, { mediaId: ids.mediaA, startsAt, endsAt, screenIds: [ids.screenA] });
+    // T10b1 : écrite par l'admin global (brut), relue par le client.
+    const e = await data.expressBroadcasts.create(ctx.admin, { clientId: ids.A, mediaId: ids.mediaA, startsAt, endsAt, screenIds: [ids.screenA] });
     const read = await data.expressBroadcasts.get(ctx.a, e.id);
     expect(read.endsAt.getTime() - read.startsAt.getTime()).toBe(3_600_000);
     expect(paris(read.startsAt)).toContain("02:30:00");
     expect(paris(read.endsAt)).toContain("02:30:00");
-    await data.expressBroadcasts.delete(ctx.a, e.id);
+    await expect(data.expressBroadcasts.delete(ctx.a, e.id)).rejects.toThrow(EXPRESS_RAW_WRITE_DENIED);
+    await data.expressBroadcasts.delete(ctx.admin, e.id);
   });
 
   it("le fuseau de la session SQL ne change pas les instants ni les dates de campagne", async () => {
     const { data, ctx, ids, handle } = f;
     const startsAt = new Date("2026-03-29T00:30:00Z");
     const endsAt = new Date("2026-03-29T01:30:00Z");
-    const e = await data.expressBroadcasts.create(ctx.a, { mediaId: ids.mediaA, startsAt, endsAt, screenIds: [] });
+    // T10b1 : écrite par l'admin global (brut), relue par le client.
+    const e = await data.expressBroadcasts.create(ctx.admin, { clientId: ids.A, mediaId: ids.mediaA, startsAt, endsAt, screenIds: [] });
     const c = await data.campaigns.create(ctx.a, {
       name: "Minuit",
       frequency: "once",
@@ -435,7 +485,8 @@ describe("QA intégrité — changements d'heure (Europe/Paris)", () => {
       expect(rc.endDate, tz).toBe("2026-10-25");
     }
     await handle.db.execute(sql.raw(`set time zone 'UTC'`));
-    await data.expressBroadcasts.delete(ctx.a, e.id);
+    await expect(data.expressBroadcasts.delete(ctx.a, e.id)).rejects.toThrow(EXPRESS_RAW_WRITE_DENIED);
+    await data.expressBroadcasts.delete(ctx.admin, e.id);
     await data.campaigns.delete(ctx.a, c.id);
   });
 
