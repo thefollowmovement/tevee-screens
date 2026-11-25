@@ -419,42 +419,6 @@ export function campaignsRepository(db: Database) {
       });
     },
 
-    // ── Écritures du worker (accès équipe Tevee / système) ──
-
-    /** Enregistre le contenu Xibo de la campagne (campagne Xibo, layouts, signature). */
-    async setXiboContent(
-      ctx: AccessContext,
-      id: string,
-      content: { xiboCampaignId: number | null; xiboLayoutIds: number[]; xiboContentKey: string | null },
-    ): Promise<Campaign> {
-      return db.transaction(async (tx) => {
-        await findVisibleCampaign(tx, ctx, id);
-        requireAdmin(ctx);
-        assertOnlyFields(content, ["xiboCampaignId", "xiboLayoutIds", "xiboContentKey"]);
-        return firstOrNotFound(
-          await tx.update(campaigns).set(content).where(campaignInScope(ctx, id)).returning(),
-          "campagne",
-        );
-      });
-    },
-
-    /** Fin de la suppression : plus aucun événement enregistré, la ligne est supprimée. */
-    async finalizeDeletion(ctx: AccessContext, id: string): Promise<void> {
-      await db.transaction(async (tx) => {
-        const existing = await lockCampaign(tx, ctx, id);
-        requireAdmin(ctx);
-        if (existing.deletingAt === null) throw new ValidationError("Suppression non demandée.");
-        const [left] = await tx
-          .select({ id: campaignXiboEvents.id })
-          .from(campaignXiboEvents)
-          .where(eq(campaignXiboEvents.campaignId, id))
-          .limit(1);
-        if (left) throw new ValidationError("Des événements de cette campagne sont encore enregistrés.");
-        firstOrNotFound(await tx.delete(campaigns).where(campaignInScope(ctx, id)).returning(), "campagne");
-        await audit(tx, ctx, existing, "delete", { name: existing.name });
-      });
-    },
-
     // ── Médias de la campagne (dans l'ordre) ──
 
     async listMedia(ctx: AccessContext, campaignId: string): Promise<string[]> {

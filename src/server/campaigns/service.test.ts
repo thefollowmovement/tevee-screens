@@ -191,14 +191,4 @@ describe("deleteCampaign", () => {
     await expect(deleteCampaign(f.ctx.b, f.ids.campaignA, opts())).rejects.toBeInstanceOf(NotFoundError);
     expect((await row(f.ids.campaignA))?.deletingAt).toBeNull();
   });
-
-  it("la suppression définitive est réservée au worker (équipe Tevee) et attend que tout soit retiré", async () => {
-    await deleteCampaign(f.ctx.a, f.ids.campaignA, opts());
-    await expect(f.data.campaigns.finalizeDeletion(f.ctx.a, f.ids.campaignA)).rejects.toThrow();
-    await f.data.campaigns.addXiboEvent(f.ctx.admin, f.ids.campaignA, { xiboEventId: 777, displayGroupId: 201 });
-    await expect(f.data.campaigns.finalizeDeletion(f.ctx.admin, f.ids.campaignA)).rejects.toBeInstanceOf(ValidationError);
-    await f.data.campaigns.removeXiboEvent(f.ctx.admin, f.ids.campaignA, 777);
-    await f.data.campaigns.finalizeDeletion(f.ctx.admin, f.ids.campaignA);
-    expect(await row(f.ids.campaignA)).toBeUndefined();
-  });
 });

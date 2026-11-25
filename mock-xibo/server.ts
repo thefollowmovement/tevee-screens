@@ -335,10 +335,10 @@ function campaignJson(state: MockState, c: MockCampaign) {
   const premier = state.layouts.get(c.layoutIds[0] ?? -1);
   return {
     campaignId: c.campaignId,
-    campaign: premier?.layout ?? `Campaign ${c.campaignId}`,
+    campaign: c.name ?? premier?.layout ?? `Campaign ${c.campaignId}`,
     isLayoutSpecific: c.isLayoutSpecific,
     numberLayouts: c.layoutIds.length,
-    folderId: premier?.folderId ?? ROOT_FOLDER_ID,
+    folderId: c.folderId ?? premier?.folderId ?? ROOT_FOLDER_ID,
   };
 }
 
@@ -1053,6 +1053,37 @@ export const ROUTES: RouteDef[] = [
             (q.int("folderId") === undefined || c.folderId === q.int("folderId")),
         );
       return paginer(liste, q);
+    },
+  },
+  {
+    method: "POST",
+    path: "/campaign",
+    params: ["type", "name", "folderId", "layoutIds", "cyclePlaybackEnabled", "playCount", "listPlayOrder", "targetType", "target"],
+    handler: ({ state }, _p, q) => {
+      const type = q.requiredStr("type");
+      if (type !== "list" && type !== "ad") throw invalid("Invalid type", "type");
+      const name = q.requiredStr("name");
+      const folderId = q.int("folderId") ?? ROOT_FOLDER_ID;
+      getOr404(state.folders, folderId, "Folder");
+      const layoutIds = q.intArray("layoutIds") ?? [];
+      for (const id of layoutIds) getOr404(state.layouts, id, "Layout");
+      const campaignId = nextId(state, "campaign");
+      const c: MockCampaign = { campaignId, isLayoutSpecific: 0, layoutIds, name, folderId };
+      state.campaigns.set(campaignId, c);
+      return ok(campaignJson(state, c), 201);
+    },
+  },
+  {
+    method: "DELETE",
+    path: "/campaign/{campaignId}",
+    params: [],
+    handler: ({ state }, p) => {
+      const c = getOr404(state.campaigns, pathInt(p, "campaignId"), "Campaign");
+      if (c.isLayoutSpecific) throw invalid("Cannot delete a Layout specific Campaign, delete the Layout instead.", "campaignId");
+      // Comme Xibo (à vérifier) : les événements planifiés de la campagne disparaissent avec elle ; ses layouts restent.
+      for (const e of [...state.events.values()]) if (e.campaignId === c.campaignId) state.events.delete(e.eventId);
+      state.campaigns.delete(c.campaignId);
+      return noContent();
     },
   },
   {

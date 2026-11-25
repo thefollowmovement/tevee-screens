@@ -4,6 +4,7 @@ import { prepareScreenHandler } from "./prepare-screen";
 import { JobRetryableError, type JobHandler, type JobHandlers } from "./runner";
 import { createDeleteMediaHandler, createUploadMediaHandler } from "./media";
 import { publishHandler } from "./publish";
+import { syncCampaignHandler } from "./campaign";
 import { screenshotHandler } from "./screenshot";
 
 /** Synchro immédiate des états (réservée à l'équipe Tevee : SYSTEM_JOB_TYPES). */
@@ -23,4 +24,5 @@ export const JOB_HANDLERS: JobHandlers = {
   upload_media: createUploadMediaHandler(),
   delete_media: createDeleteMediaHandler(),
   publish: publishHandler,
+  sync_campaign: syncCampaignHandler,
 };
