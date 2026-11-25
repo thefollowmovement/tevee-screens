@@ -2,6 +2,26 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-25 15:25 — Session automatique
+- Tickets fusionnés : aucun cette session.
+- Ticket en cours : **T10b1** — la partie « serveur » de la future page « Diffusion express » (la page elle-même, c'est T10b2). Deux tours faits, branche `feat/T10b1-express-actions` poussée (dernier commit 8c965f0) :
+  - **Fermeture des raccourcis** : un commerçant (ou l'équipe Tevee « dans son espace ») ne peut plus créer, modifier ni supprimer une diffusion express directement dans la base ; il doit passer par les contrôles (bornes, vérification du visuel et des écrans, tâche d'envoi aux écrans). Une vingtaine de tests existants qui utilisaient ce raccourci ont été réécrits : chacun vérifie maintenant que le raccourci est refusé **et** refait le même cas par le bon chemin. L'isolation entre clients reste testée partout.
+  - **Lecture prête pour la page** : pour chaque diffusion, le nom du visuel, les noms des écrans, un statut en français (« En préparation », « En cours », « Arrêt en cours », « Annulée », « Terminée », « N'a pas pu être lancée »), « jusqu'à 18:30 » / « jusqu'à demain 02:00 » en heure de Paris, et si on peut encore l'arrêter.
+  - **Actions « Lancer » et « Arrêter »** côté serveur, sur le modèle des campagnes. La fin se choisit en durée, en heure (« 18:30 » : aujourd'hui, ou demain si l'heure est passée) ou en date. L'heure « maintenant » est toujours celle du serveur. Heure qui n'existe pas (nuit du passage à l'heure d'été) : message clair ; heure qui existe deux fois (nuit du passage à l'heure d'hiver) : la première est retenue.
+  - Ce que les contrôles ont attrapé : au 1er tour, la relecture a vu que le message utile d'un échec (« Le visuel n'est plus disponible : choisissez-en un autre. ») était remplacé par un message général dès la minute suivante ; la QA (118 tests ajoutés, dont un parcours complet contre le Xibo simulé) a trouvé que la **suppression** directe restait ouverte, ce qui pouvait laisser une diffusion à l'écran jusqu'à 7 jours. Les deux sont corrigés au 2e tour. La relecture et la QA de ce 2e tour n'ont pas pu être faites dans le temps de la session : la prochaine s'en charge, puis fait le contrôle complet et fusionne.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - La règle « la plus récente remplace l'ancienne sur un même écran » (votre réponse 2) est sortie de T10b1 dans un ticket à part, **T10b1b**, à faire juste après (elle touche l'envoi à Xibo, pas seulement la base). Ordre : T10b1 → T10b1b → T15a (restaurants) → T10b2 (la page).
+  - Lancer / arrêter une diffusion express ne passe plus que par les contrôles ; seule l'équipe Tevee (vue d'ensemble, hors espace d'un client) garde l'accès direct, pour dépanner.
+  - Une fin à une heure « répétée » (dernier dimanche d'octobre, entre 02:00 et 02:59) retient la première ; une heure « qui n'existe pas » (dernier dimanche de mars, 02:00–02:59) est refusée avec un message.
+  - Le message d'échec affiché au commerçant est celui de la dernière vraie tentative en échec (pas celui de la tâche de nettoyage qui suit).
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau côté Xibo dans ce ticket (aucun nouvel appel). Quand la page T10b2 existera :
+  1. Lancer une diffusion de 30 min sur un écran de test : elle apparaît en moins d'une minute ; la page passe de « En préparation » à « En cours ».
+  2. L'arrêter : l'écran reprend son contenu habituel ; la page passe par « Arrêt en cours » puis « Annulée ».
+  3. Couper l'accès à Xibo pendant un arrêt : la page reste sur « Arrêt en cours » avec un bouton pour réessayer ; un nouvel essai après rétablissement retire bien la diffusion.
+  4. Les points 1 à 10 de l'entrée précédente (diffusion express, migration 0010) restent à faire.
+- Prochain ticket : T10b1 (relecture + QA du tour 2, contrôle complet, fusion), puis T10b1b.
+
 ## 2026-11-25 12:15 — Session automatique
 - Tickets fusionnés :
   - **T10a + T10a2** — le « moteur » de la diffusion express (commit de fusion 9f163c0). Pas encore de page (c'est T10b2), mais l'app sait maintenant lancer une diffusion express sur un ou plusieurs écrans jusqu'à une heure de fin (entre 5 minutes et 7 jours), l'annuler, et la faire s'arrêter toute seule à la fin, avec retrait propre dans Xibo. Ce que les contrôles ont attrapé à cette session :
