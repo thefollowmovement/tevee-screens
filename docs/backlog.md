@@ -23,8 +23,8 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T08b | Modifier un écran : interface (liste réordonnable, durées, périodes, ajout depuis la médiathèque, Annuler/Publier, suivi en 3 étapes, capture) | T08a | Fait (2026-11-24, 3 tours) |
 | T08c | Reprises T08a/T08b (test fragile, saisie refusée conservée, messages, dates, étapes remises à zéro, raison d'un refus) + colonne admin « Dernière publication » | T08b | Fait (2026-11-24, 1 tour) |
 | T08d | Dépôt d'un fichier depuis l'ordinateur/téléphone directement sur la page « Modifier un écran » + reprises restantes (équité de la file, glisser au doigt, e2e « refus puis Annuler ») | T08c | Fait (2026-11-24, 2 tours) |
-| T09a | Campagnes : règles de diffusion (validation du formulaire, conversion en événements Xibo, occurrences en heure de Paris, état « En diffusion / Prochaine / Terminée », phrase « En clair ») — fonctions pures | T08d | En cours (tour 2) |
-| T09b | Campagnes : service (créer, modifier, pause, reprise, dupliquer, supprimer, avec la garde) + tâche `sync_campaign` (contenu et événements dans Xibo, mise à jour des événements existants) + Xibo simulé | T09a | À faire |
+| T09a | Campagnes : règles de diffusion (validation du formulaire, conversion en événements Xibo, occurrences en heure de Paris, état « En diffusion / Prochaine / Terminée », phrase « En clair ») — fonctions pures | T08d | Fait (2026-11-25, 2 tours) |
+| T09b | Campagnes : service (créer, modifier, pause, reprise, dupliquer, supprimer, avec la garde) + tâche `sync_campaign` (contenu et événements dans Xibo, mise à jour des événements existants) + Xibo simulé | T09a | En cours (tour 1) |
 | T09c | Campagnes : interface (liste à onglets, formulaire, panneau « En clair » + aperçu de la semaine, Modifier · Pause · Dupliquer) | T09b | À faire |
 | T10 | Diffusion express | T09c | À faire |
 | T11 | Planning semaine | T09c | À faire |
@@ -109,6 +109,9 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 - Phrase « En clair » générée.
 - **Critères** : tests de conversion couvrant chaque cas, dont changement d'heure ; isolation ; édition = mise à jour des événements existants.
 - **Découpage (2026-11-25)** : T09a = règles pures (module `src/server/campaigns/`, réutilisé par T09b, T09c et le planning T11) ; T09b = service + tâche Xibo ; T09c = interface.
+- Reprises T09a pour T09b : le service ne passe aux fonctions de `src/server/campaigns/` que des règles validées (`parisInstant` lève une erreur pour une date avant 2000 venant de la base) ; nom de campagne envoyé à Xibo : vérifier qu'un emoji ou une espace insécable passe.
+- Reprises T09a pour T09c (interface) : afficher l'année dans « Prochaine : … » quand elle diffère de l'année en cours (sinon « jeu. 25 nov. » se lit comme aujourd'hui) ; le message « Cette campagne serait déjà terminée. » est rattaché au champ date de fin même quand il est vide → l'afficher à un endroit visible ; **décision à prendre** : les emojis composés (👨‍👩‍👧, 👩‍🍳, 🏳️‍🌈, drapeau de l'Écosse) sont refusés dans le nom (« caractère non autorisé ») à cause du caractère de liaison invisible — proposition : l'accepter entre deux emojis seulement ; phrase « En clair » d'une campagne « une seule fois » sur plusieurs jours qui finit à 24:00 (« jeudi à 24:00 ») à rendre cohérente avec « minuit ».
+- Reprises T09a pour T14 : normaliser le nom en NFC (comme les médias) ; refuser les noms qui s'affichent vides (U+3164, U+2800, accent combinant seul, usage privé) et les demi-caractères isolés (`isWellFormed`) ; `campaignState` avec une date « maintenant » invalide rend « Terminée » au lieu d'une erreur ; `vitest.config.ts` impose `TZ=Europe/Paris`, donc `TZ=… npx vitest` ne teste jamais un autre fuseau : ajouter, comme pour les campagnes, un test qui change le fuseau à chaud pour `src/server/publish/period.ts` et les autres modules de dates.
 
 ## T10 — Diffusion express
 - Parcours en 3 étapes de la maquette ; événement prioritaire max avec fin ; collectNow ; retour automatique ; annulation possible.
