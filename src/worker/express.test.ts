@@ -221,10 +221,13 @@ describe("diffusion express", () => {
     await expect(cancelExpressBroadcast(b.ctx.a, broadcast.id, { data })).rejects.toThrow(EXPRESS_ALREADY_OVER);
   });
 
-  it("annulation faite sans le service (garde brute) : le cycle du worker retire quand même l'événement", async () => {
+  // T10b1 : seule l'équipe Tevee (admin global) peut encore écrire le statut en brut ; le client est refusé.
+  it("annulation faite sans le service (garde brute, admin global) : le cycle du worker retire quand même l'événement", async () => {
     const { broadcast } = await launch();
     await runAll();
-    await data.expressBroadcasts.update(b.ctx.a, broadcast.id, { status: "cancelled" });
+    await expect(data.expressBroadcasts.update(b.ctx.a, broadcast.id, { status: "cancelled" })).rejects.toThrow(AccessDeniedError);
+    expect(await scheduleExpressCleanups(b.deps)).toBe(0);
+    await data.expressBroadcasts.update(b.ctx.admin, broadcast.id, { status: "cancelled" });
     expect(await scheduleExpressCleanups(b.deps)).toBe(1);
     await runAll();
     expect(await row(broadcast.id)).toMatchObject({ status: "cancelled", xiboEventId: null });

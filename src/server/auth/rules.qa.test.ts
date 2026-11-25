@@ -4,10 +4,11 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { campaignScreens, expressBroadcastScreens, jobs, screenItems, users } from "@/server/db/schema";
-import { AccessDeniedError, NotFoundError, ValidationError, type AccessContext } from "./index";
+import { AccessDeniedError, EXPRESS_ALREADY_OVER, NotFoundError, ValidationError, type AccessContext } from "./index";
 import { crossClientLinks, snapshotCounts } from "./qa-helpers";
 import { createFixture, type Fixture } from "./test-fixtures";
 import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
+import { makeExpressReady } from "@/test-utils/express-ready";
 
 let f: Fixture;
 
@@ -42,7 +43,9 @@ describe("QA tour 2 — réattribution d'un écran", () => {
   it("refusée aussi quand seule une diffusion express (même annulée) vise l'écran", async () => {
     const { data, ids, ctx, handle } = f;
     await handle.db.delete(campaignScreens).where(eq(campaignScreens.screenId, ids.screenA));
-    await data.expressBroadcasts.update(ctx.a, ids.expressA, { status: "cancelled" });
+    // T10b1 : annulation par le service (l'écriture brute est réservée à l'admin global).
+    await data.expressBroadcasts.requestCancel(ctx.a, ids.expressA, new Date("2026-11-20T10:30:00Z"));
+    expect((await data.expressBroadcasts.get(ctx.a, ids.expressA)).status).toBe("cancelled");
     await expect(assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B)).rejects.toBeInstanceOf(ValidationError);
     expect((await data.screens.get(ctx.a, ids.screenA)).clientId).toBe(ids.A);
   });
@@ -230,33 +233,56 @@ describe("QA tour 2 — statut des diffusions express", () => {
     },
   );
 
-  it("un client crée « en attente » (explicite ou non)", async () => {
-    const { data, ids, ctx } = f;
-    const a = await data.expressBroadcasts.create(ctx.a, { mediaId: ids.mediaA, ...period, screenIds: [] });
-    const b = await data.expressBroadcasts.create(ctx.a, { mediaId: ids.mediaA, ...period, screenIds: [], status: "pending" });
-    expect([a.status, b.status]).toEqual(["pending", "pending"]);
+  // T10b1 : écriture brute refusée au client (même « en attente ») ; le service crée toujours « en attente ».
+  it("un client crée « en attente » (explicite ou non) : brut refusé, par le service toujours « en attente »", async () => {
+    const { data, ids, ctx, handle } = f;
+    const before = await snapshotCounts(handle.db);
+    await expect(
+      data.expressBroadcasts.create(ctx.a, { mediaId: ids.mediaA, ...period, screenIds: [] }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(
+      data.expressBroadcasts.create(ctx.a, { mediaId: ids.mediaA, ...period, screenIds: [], status: "pending" }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
+    expect(await snapshotCounts(handle.db)).toEqual(before);
+    await makeExpressReady(handle.db, { mediaIds: [ids.mediaA], screenIds: [ids.screenA] });
+    const a = await data.expressBroadcasts.createWithSyncJob(ctx.a, { mediaId: ids.mediaA, ...period, screenIds: [ids.screenA] });
+    const b = await data.expressBroadcasts.createWithSyncJob(
+      ctx.a,
+      brut({ mediaId: ids.mediaA, ...period, screenIds: [ids.screenA], status: "active" }),
+    );
+    expect([a.broadcast.status, b.broadcast.status]).toEqual(["pending", "pending"]);
   });
 
-  it("un client peut seulement annuler, et pas « dés-annuler »", async () => {
+  // T10b1 : toute écriture brute du client est refusée ; l'annulation passe par le service.
+  it("un client peut seulement annuler (par le service), et pas « dés-annuler »", async () => {
     const { data, ids, ctx } = f;
-    for (const status of ["active", "ended", "failed", "pending", null]) {
+    for (const status of ["active", "ended", "failed", "pending", "cancelled", null]) {
       await expect(
         data.expressBroadcasts.update(ctx.a, ids.expressA, brut({ status })),
         String(status),
       ).rejects.toThrow();
     }
     expect((await data.expressBroadcasts.get(ctx.a, ids.expressA)).status).toBe("pending");
-    await data.expressBroadcasts.update(ctx.a, ids.expressA, { status: "cancelled" });
+    await data.expressBroadcasts.requestCancel(ctx.a, ids.expressA, new Date("2026-11-20T10:30:00Z"));
     await expect(data.expressBroadcasts.update(ctx.a, ids.expressA, { status: "pending" })).rejects.toThrow();
     await expect(
       data.expressBroadcasts.update(ctx.a, ids.expressA, brut({ status: "cancelled", xiboEventId: null })),
     ).rejects.toThrow();
+    // Une annulée sans événement Xibo ne se ré-annule pas (rien à retirer).
+    await expect(
+      data.expressBroadcasts.requestCancel(ctx.a, ids.expressA, new Date("2026-11-20T10:31:00Z")),
+    ).rejects.toThrow(EXPRESS_ALREADY_OVER);
     expect((await data.expressBroadcasts.get(ctx.a, ids.expressA)).status).toBe("cancelled");
   });
 
-  it("l'équipe Tevee peut écrire les autres statuts", async () => {
+  // T10b1 : écriture brute réservée à l'admin global ; dans l'espace d'un client, il passe par le service.
+  it("l'équipe Tevee (hors espace client) peut écrire les autres statuts ; dans l'espace d'un client, refusé", async () => {
     const { data, ids, ctx } = f;
-    const e = await data.expressBroadcasts.update(ctx.adminAsA, ids.expressA, { status: "active", xiboEventId: 9001 });
+    await expect(
+      data.expressBroadcasts.update(ctx.adminAsA, ids.expressA, { status: "active", xiboEventId: 9001 }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
+    expect(await data.expressBroadcasts.get(ctx.admin, ids.expressA)).toMatchObject({ status: "pending", xiboEventId: null });
+    const e = await data.expressBroadcasts.update(ctx.admin, ids.expressA, { status: "active", xiboEventId: 9001 });
     expect(e).toMatchObject({ status: "active", xiboEventId: 9001 });
   });
 });

@@ -12,6 +12,7 @@ import {
 import { crossClientLinks, snapshotCounts } from "./qa-helpers";
 import { createFixture, type Fixture } from "./test-fixtures";
 import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
+import { makeExpressReady } from "@/test-utils/express-ready";
 
 // Base partagée : les tests ci-dessous ne doivent rien changer chez B (c'est ce
 // qu'ils vérifient). Les scénarios qui modifient vraiment les données ont leur
@@ -97,6 +98,23 @@ describe("QA isolation — A passe un identifiant de B à chaque fonction", () =
       ["campaigns.removeXiboEvent", () => data.campaigns.removeXiboEvent(ctx.a, ids.campaignB, 502)],
       ["expressBroadcasts.update", () =>
         data.expressBroadcasts.update(ctx.a, ids.expressB, { status: "cancelled" })],
+      // T10b1 : les écritures brutes sont refusées au client ; le chemin du service est attaqué aussi.
+      ["expressBroadcasts.requestCancel", () =>
+        data.expressBroadcasts.requestCancel(ctx.a, ids.expressB, new Date("2026-11-20T10:30:00Z"))],
+      ["expressBroadcasts.createWithSyncJob(écran B)", () =>
+        data.expressBroadcasts.createWithSyncJob(ctx.a, {
+          mediaId: ids.mediaA,
+          startsAt: new Date("2026-11-20T10:00:00Z"),
+          endsAt: new Date("2026-11-20T11:00:00Z"),
+          screenIds: [ids.screenA, ids.screenB],
+        })],
+      ["expressBroadcasts.createWithSyncJob(média B)", () =>
+        data.expressBroadcasts.createWithSyncJob(ctx.a, {
+          mediaId: ids.mediaB,
+          startsAt: new Date("2026-11-20T10:00:00Z"),
+          endsAt: new Date("2026-11-20T11:00:00Z"),
+          screenIds: [ids.screenA],
+        })],
       ["expressBroadcasts.delete", () => data.expressBroadcasts.delete(ctx.a, ids.expressB)],
       ["expressBroadcasts.create(écran B)", () =>
         data.expressBroadcasts.create(ctx.a, {
@@ -173,7 +191,8 @@ describe("QA isolation — champs ajoutés au mépris des types", () => {
       ["media(admin)", (p) => data.media.update(ctx.admin, ids.mediaA, brut(p)), { name: "pirate" }],
       ["campaigns", (p) => data.campaigns.update(ctx.a, ids.campaignA, brut(p)), { name: "pirate" }],
       ["campaigns(admin)", (p) => data.campaigns.update(ctx.admin, ids.campaignA, brut(p)), { name: "pirate" }],
-      ["express", (p) => data.expressBroadcasts.update(ctx.a, ids.expressA, brut(p)), { status: "cancelled" }],
+      // T10b1 : écriture brute réservée à l'admin global (le client est refusé d'office, voir express-raw-writes.test.ts).
+      ["express(admin)", (p) => data.expressBroadcasts.update(ctx.admin, ids.expressA, brut(p)), { status: "cancelled" }],
       ["jobs", (p) => data.jobs.update(ctx.admin, ids.jobA, brut(p)), { status: "running" }],
       ["alerts", (p) => data.alerts.update(ctx.admin, ids.alertA, brut(p)), { resolved: true }],
     ];
@@ -269,6 +288,19 @@ describe("QA isolation — champs ajoutés au mépris des types", () => {
         xiboEventId: 77,
       })),
     ).rejects.toThrow();
+    // T10b1 : par le service, un client B glissé dans la saisie est refusé, un numéro d'événement est ignoré.
+    const serviceInput = {
+      mediaId: ids.mediaA,
+      startsAt: new Date("2026-11-20T10:00:00Z"),
+      endsAt: new Date("2026-11-20T11:00:00Z"),
+      screenIds: [ids.screenA],
+    };
+    await expect(
+      data.expressBroadcasts.createWithSyncJob(ctx.a, brut({ ...serviceInput, clientId: ids.B })),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
+    await makeExpressReady(f.handle.db, { mediaIds: [ids.mediaA], screenIds: [ids.screenA] });
+    const { broadcast } = await data.expressBroadcasts.createWithSyncJob(ctx.a, brut({ ...serviceInput, xiboEventId: 77 }));
+    expect(broadcast).toMatchObject({ clientId: ids.A, xiboEventId: null, status: "pending" });
     await expect(
       data.screenItems.add(ctx.a, ids.screenA, brut({ mediaId: ids.mediaA, position: 1, screenId: ids.screenB })),
     ).rejects.toThrow();

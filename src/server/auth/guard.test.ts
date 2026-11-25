@@ -14,6 +14,7 @@ import {
 } from "./index";
 import { createFixture, type Fixture } from "./test-fixtures";
 import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
+import { makeExpressReady } from "@/test-utils/express-ready";
 
 let f: Fixture;
 
@@ -241,7 +242,9 @@ describe("contraintes de la base", () => {
     // 01:30 UTC = 03:30 heure d'été, juste après le passage 02:00 → 03:00.
     const startsAt = new Date("2026-03-29T00:30:00Z");
     const endsAt = new Date("2026-03-29T01:30:00Z");
-    const created = await f.data.expressBroadcasts.create(f.ctx.a, {
+    // T10b1 : le client crée par le service (écriture brute réservée à l'admin global).
+    await makeExpressReady(f.handle.db, { mediaIds: [f.ids.mediaA], screenIds: [f.ids.screenA] });
+    const { broadcast: created } = await f.data.expressBroadcasts.createWithSyncJob(f.ctx.a, {
       mediaId: f.ids.mediaA,
       startsAt,
       endsAt,
@@ -255,14 +258,21 @@ describe("contraintes de la base", () => {
     await f.data.expressBroadcasts.delete(f.ctx.a, created.id);
   });
 
+  // T10b1 : contrainte de la base vérifiée par les deux chemins d'écriture (brut admin global, service client).
   it("refuse une diffusion express qui finit avant de commencer", async () => {
+    const reversed = {
+      mediaId: f.ids.mediaA,
+      startsAt: new Date("2026-11-20T11:00:00Z"),
+      endsAt: new Date("2026-11-20T10:00:00Z"),
+    };
+    await makeExpressReady(f.handle.db, { mediaIds: [f.ids.mediaA], screenIds: [f.ids.screenA] });
+    const before = (await f.data.expressBroadcasts.list(f.ctx.admin)).length;
     await expect(
-      f.data.expressBroadcasts.create(f.ctx.a, {
-        mediaId: f.ids.mediaA,
-        startsAt: new Date("2026-11-20T11:00:00Z"),
-        endsAt: new Date("2026-11-20T10:00:00Z"),
-        screenIds: [],
-      }),
+      f.data.expressBroadcasts.create(f.ctx.admin, { ...reversed, clientId: f.ids.A, screenIds: [] }),
     ).rejects.toThrow();
+    await expect(
+      f.data.expressBroadcasts.createWithSyncJob(f.ctx.a, { ...reversed, screenIds: [f.ids.screenA] }),
+    ).rejects.toThrow();
+    expect(await f.data.expressBroadcasts.list(f.ctx.admin)).toHaveLength(before);
   });
 });

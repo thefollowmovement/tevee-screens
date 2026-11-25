@@ -50,6 +50,23 @@ const broadcastInScope = (ctx: AccessContext, id: string) =>
   and(eq(expressBroadcasts.id, id), scopeCondition(resolveScope(ctx), expressBroadcasts.clientId));
 
 
+/** Message des écritures brutes refusées (T10b1). */
+export const EXPRESS_RAW_WRITE_DENIED =
+  "Une diffusion express se lance et s'annule depuis la page « Diffusion express ».";
+
+/**
+ * Écritures brutes (`create` / `update`) : équipe Tevee hors espace client
+ * seulement (réparations manuelles). Un commerçant ou un admin « dans
+ * l'espace » passe par `createWithSyncJob` / `requestCancel`, qui créent la
+ * tâche Xibo dans la même transaction (jamais une ligne sans tâche).
+ */
+function assertRawWriteAllowed(ctx: AccessContext): void {
+  const scope = resolveScope(ctx);
+  if (ctx.role !== "admin" || scope.kind !== "all") {
+    throw new AccessDeniedError(EXPRESS_RAW_WRITE_DENIED);
+  }
+}
+
 /** Compteur de demandes de la tâche `sync_express` (même principe que les campagnes, T09b). */
 export const EXPRESS_SYNC_REQUESTS_KEY = "syncRequests";
 export const EXPRESS_ALREADY_OVER = "Cette diffusion est déjà terminée.";
@@ -189,8 +206,9 @@ async function cancelInTx(
 
 /**
  * Diffusions express. Le statut suit ce que Xibo a réellement fait : il est
- * écrit par le worker ou l'équipe Tevee. Un client crée une diffusion
- * « en attente » et peut seulement l'annuler (`cancelled`).
+ * écrit par le worker ou l'équipe Tevee. Un client (ou un admin dans son
+ * espace) crée une diffusion par `createWithSyncJob` et l'annule par
+ * `requestCancel` ; `create` / `update` bruts sont réservés à l'admin global.
  */
 export function expressBroadcastsRepository(db: Database) {
   return {
@@ -207,8 +225,12 @@ export function expressBroadcastsRepository(db: Database) {
       return findVisibleBroadcast(db, ctx, id);
     },
 
-    /** Le média et les écrans doivent appartenir au client de la diffusion. */
+    /**
+     * Écriture brute (admin global seulement, sans tâche Xibo). Le média et les
+     * écrans doivent appartenir au client de la diffusion.
+     */
     async create(ctx: AccessContext, input: ExpressBroadcastCreate): Promise<ExpressBroadcast> {
+      assertRawWriteAllowed(ctx);
       const scope = resolveScope(ctx);
       assertOnlyFields(
         input,
@@ -218,9 +240,6 @@ export function expressBroadcastsRepository(db: Database) {
           ["xiboEventId"],
         ),
       );
-      if (ctx.role !== "admin" && input.status !== undefined && input.status !== "pending") {
-        throw new AccessDeniedError("Une nouvelle diffusion démarre toujours « en attente ».");
-      }
       const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
       const { screenIds, ...values } = input;
       return db.transaction(async (tx) => {
@@ -231,7 +250,7 @@ export function expressBroadcastsRepository(db: Database) {
           .values({
             ...values,
             clientId,
-            status: ctx.role === "admin" ? values.status : "pending",
+            status: values.status,
           })
           .returning();
         if (screenIds.length > 0) {
@@ -264,12 +283,10 @@ export function expressBroadcastsRepository(db: Database) {
       id: string,
       patch: ExpressBroadcastUpdate,
     ): Promise<ExpressBroadcast> {
+      assertRawWriteAllowed(ctx);
       return db.transaction(async (tx) => {
         const existing = await findVisibleBroadcast(tx, ctx, id);
         assertOnlyFields(patch, allowedFields(ctx, ["startsAt", "endsAt", "status"], ["xiboEventId"]));
-        if (ctx.role !== "admin" && patch.status !== undefined && patch.status !== "cancelled") {
-          throw new AccessDeniedError("Vous pouvez seulement annuler une diffusion.");
-        }
         const row = firstOrNotFound(
           await tx.update(expressBroadcasts).set(patch).where(broadcastInScope(ctx, id)).returning(),
           "diffusion express",

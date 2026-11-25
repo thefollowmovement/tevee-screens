@@ -383,14 +383,15 @@ describe("QA T07a — isolation des clients", () => {
       .values({ clientId: b.ids.B, name: "Campagne B", frequency: "once", allDay: true, startDate: "2026-03-29", mode: "replace" })
       .returning();
     await expect(data.campaigns.setMedia(b.ctx.b, campaignB!.id, [media.id])).rejects.toThrow();
+    // T10b1 : B passe par le service (seul chemin ouvert à un client) : le média de A est introuvable.
     await expect(
-      data.expressBroadcasts.create(b.ctx.b, {
+      data.expressBroadcasts.createWithSyncJob(b.ctx.b, {
         mediaId: media.id,
         startsAt: new Date("2026-03-29T00:30:00Z"),
         endsAt: new Date("2026-03-29T02:30:00Z"),
         screenIds: [b.ids.screen2],
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(NotFoundError);
     // A utilise son média sur l'écran de B : refusé aussi.
     await expect(data.screenItems.add(b.ctx.a, b.ids.screen2, { mediaId: media.id, position: 0 })).rejects.toThrow();
     // Le média de A est intact et non utilisé.
@@ -458,9 +459,10 @@ describe("QA T07a — demande de suppression", () => {
 
   it("utilisé par une diffusion express terminée ou annulée : refusée, « (terminée) » dans la liste", async () => {
     const media = await imported();
-    const adminAsA = { ...b.ctx.admin, actingAsClientId: b.ids.A };
+    // T10b1 : préparation par l'admin global (seul autorisé à écrire un statut directement).
     for (const [status, day] of [["ended", 29], ["cancelled", 30]] as const) {
-      await data.expressBroadcasts.create(adminAsA, {
+      await data.expressBroadcasts.create(b.ctx.admin, {
+        clientId: b.ids.A,
         mediaId: media.id,
         startsAt: new Date(`2026-03-${day}T00:30:00Z`),
         endsAt: new Date(`2026-03-${day}T01:30:00Z`),

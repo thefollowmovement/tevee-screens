@@ -320,8 +320,9 @@ describe("suppression d'un média", () => {
       .values({ clientId: b.ids.A, name: "Soldes", frequency: "once", allDay: true, startDate: "2026-10-25", mode: "replace" })
       .returning();
     await expect(data.campaigns.setMedia(b.ctx.a, campaign!.id, [media.id])).rejects.toThrow(MEDIA_BEING_DELETED);
+    // T10b1 : le client crée une diffusion par le service (l'écriture brute lui est refusée).
     await expect(
-      data.expressBroadcasts.create(b.ctx.a, {
+      data.expressBroadcasts.createWithSyncJob(b.ctx.a, {
         mediaId: media.id,
         startsAt: new Date("2026-10-25T00:30:00Z"),
         endsAt: new Date("2026-10-25T02:30:00Z"),

@@ -8,6 +8,7 @@ import { clampLimit } from "./repositories/audit-log";
 import { AccessDeniedError, ValidationError } from "./index";
 import { createFixture, type Fixture } from "./test-fixtures";
 import { assignScreenWithoutXiboJob } from "@/test-utils/screens-assign";
+import { makeExpressReady } from "@/test-utils/express-ready";
 
 let f: Fixture;
 
@@ -93,15 +94,15 @@ describe("statut d'une diffusion express", () => {
     startsAt: new Date("2026-11-25T10:00:00Z"),
     endsAt: new Date("2026-11-25T11:00:00Z"),
   };
+  /** Pendant la diffusion `expressA` du jeu de test (20/11/2026, 10:00–11:00 UTC). */
+  const duringExpressA = new Date("2026-11-20T10:30:00Z");
 
-  it("créée par un client : toujours « en attente »", async () => {
+  // T10b1 : l'écriture brute est refusée au client ; le même cas passe par le service.
+  it("créée par un client : écriture brute refusée ; par le service, toujours « en attente »", async () => {
     const { data, ids, ctx } = f;
-    const created = await data.expressBroadcasts.create(ctx.a, {
-      ...period,
-      mediaId: ids.mediaA,
-      screenIds: [ids.screenA],
-    });
-    expect(created.status).toBe("pending");
+    await expect(
+      data.expressBroadcasts.create(ctx.a, { ...period, mediaId: ids.mediaA, screenIds: [ids.screenA] }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
     await expect(
       data.expressBroadcasts.create(ctx.a, {
         ...period,
@@ -110,17 +111,25 @@ describe("statut d'une diffusion express", () => {
         status: "active",
       }),
     ).rejects.toBeInstanceOf(AccessDeniedError);
+    expect(await data.expressBroadcasts.list(ctx.a)).toHaveLength(1);
+    await makeExpressReady(f.handle.db, { mediaIds: [ids.mediaA], screenIds: [ids.screenA] });
+    const { broadcast: created } = await data.expressBroadcasts.createWithSyncJob(ctx.a, {
+      ...period,
+      mediaId: ids.mediaA,
+      screenIds: [ids.screenA],
+    });
+    expect(created.status).toBe("pending");
   });
 
-  it("un client peut seulement annuler ; les autres statuts sont réservés", async () => {
+  it("un client ne peut qu'annuler, par le service ; écriture brute refusée ; les autres statuts sont réservés", async () => {
     const { data, ids, ctx } = f;
-    for (const status of ["active", "ended", "failed", "pending"] as const) {
+    for (const status of ["active", "ended", "failed", "pending", "cancelled"] as const) {
       await expect(
         data.expressBroadcasts.update(ctx.a, ids.expressA, { status }),
       ).rejects.toBeInstanceOf(AccessDeniedError);
     }
     expect((await data.expressBroadcasts.get(ctx.a, ids.expressA)).status).toBe("pending");
-    const cancelled = await data.expressBroadcasts.update(ctx.a, ids.expressA, { status: "cancelled" });
+    const { broadcast: cancelled } = await data.expressBroadcasts.requestCancel(ctx.a, ids.expressA, duringExpressA);
     expect(cancelled.status).toBe("cancelled");
     const active = await data.expressBroadcasts.update(ctx.admin, ids.expressB, { status: "active" });
     expect(active.status).toBe("active");

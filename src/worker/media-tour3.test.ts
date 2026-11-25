@@ -80,8 +80,9 @@ async function newCampaign() {
 async function expectNoUsePossible(mediaId: string, campaignId: string) {
   await expect(data.screenItems.add(b.ctx.a, b.ids.screen1, { mediaId, position: 0 })).rejects.toThrow(MEDIA_BEING_DELETED);
   await expect(data.campaigns.setMedia(b.ctx.a, campaignId, [mediaId])).rejects.toThrow(MEDIA_BEING_DELETED);
+  // T10b1 : par le service, seul chemin de création ouvert au client.
   await expect(
-    data.expressBroadcasts.create(b.ctx.a, {
+    data.expressBroadcasts.createWithSyncJob(b.ctx.a, {
       mediaId,
       startsAt: new Date("2026-10-25T00:30:00Z"),
       endsAt: new Date("2026-10-25T02:30:00Z"),

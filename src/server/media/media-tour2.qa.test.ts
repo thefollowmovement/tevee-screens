@@ -210,9 +210,10 @@ describe("QA T07a tour 2 — identifiants piégés", () => {
       await expectSafeRefusal(`media.delete ${l}`, data.media.delete(ctx, id));
       await expectSafeRefusal(`screenItems.add ${l}`, data.screenItems.add(ctx, b.ids.screen2, { mediaId: id, position: 0 }));
       await expectSafeRefusal(`campaigns.setMedia ${l}`, data.campaigns.setMedia(ctx, campaign!.id, [id]));
+      // T10b1 : le client passe par le service (l'écriture brute lui est refusée d'office).
       await expectSafeRefusal(
-        `expressBroadcasts.create ${l}`,
-        data.expressBroadcasts.create(ctx, {
+        `expressBroadcasts.createWithSyncJob ${l}`,
+        data.expressBroadcasts.createWithSyncJob(ctx, {
           mediaId: id,
           startsAt: new Date("2026-10-25T00:30:00Z"),
           endsAt: new Date("2026-10-25T02:30:00Z"),
@@ -276,13 +277,16 @@ describe("QA T07a tour 2 — en cours de suppression : l'admin non plus ne peut 
       .returning();
     await expect(data.campaigns.setMedia(admin, campaign!.id, [media.id])).rejects.toThrow(MEDIA_BEING_DELETED);
     await expect(data.campaigns.setMedia(b.ctx.admin, campaign!.id, [media.id])).rejects.toThrow(MEDIA_BEING_DELETED);
+    // T10b1 : dans l'espace du client, la diffusion passe par le service ; l'écriture brute de l'admin global est refusée aussi.
+    const express = {
+      mediaId: media.id,
+      startsAt: new Date("2026-10-25T00:30:00Z"),
+      endsAt: new Date("2026-10-25T02:30:00Z"),
+      screenIds: [b.ids.screen1],
+    };
+    await expect(data.expressBroadcasts.createWithSyncJob(admin, express)).rejects.toThrow(MEDIA_BEING_DELETED);
     await expect(
-      data.expressBroadcasts.create(admin, {
-        mediaId: media.id,
-        startsAt: new Date("2026-10-25T00:30:00Z"),
-        endsAt: new Date("2026-10-25T02:30:00Z"),
-        screenIds: [b.ids.screen1],
-      }),
+      data.expressBroadcasts.create(b.ctx.admin, { ...express, clientId: b.ids.A }),
     ).rejects.toThrow(MEDIA_BEING_DELETED);
     expect(await data.campaigns.listMedia(b.ctx.a, campaign!.id)).toEqual([]);
   });
