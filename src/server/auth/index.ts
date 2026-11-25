@@ -43,6 +43,7 @@ export type {
   ExpressBroadcastStart,
   ExpressBroadcastUpdate,
   ExpressLatestJob,
+  ExpressReplacement,
 } from "./repositories/express-broadcasts";
 export {
   EXPRESS_ALREADY_OVER,
@@ -51,6 +52,7 @@ export {
   EXPRESS_SYNC_REQUESTS_KEY,
   EXPRESS_AFTER_FAILURE_KEY,
   EXPRESS_DELETE_SCHEDULED,
+  EXPRESS_CANCEL_REPLACED,
   ExpressFieldError,
 } from "./repositories/express-broadcasts";
 export type { Job, JobCreate, JobUpdate } from "./repositories/jobs";

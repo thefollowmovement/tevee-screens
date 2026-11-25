@@ -22,6 +22,11 @@
 // pas recréé). Écritures en base : accès système, toujours limitées au client
 // de la tâche. Lectures : via la garde, avec le contexte du job.
 //
+// Remplacement (T10b1b) : une diffusion plus récente du même client qui
+// reprend des écrans les marque « repris » ; la tâche de l'ancienne met alors
+// son événement à jour pour les écrans qui lui restent (ou le retire si elle
+// est annulée « remplacée »), puis prévient aussi les écrans repris.
+//
 // Fin naturelle : `scheduleExpressCleanups` (appelée par la boucle du worker
 // après chaque synchro) crée une tâche quand la fin d'une diffusion est passée.
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -243,9 +248,12 @@ async function sync(run: JobRun): Promise<JobOutcome> {
 
   let broadcast: ExpressBroadcast;
   let screenIds: string[];
+  let allScreenIds: string[];
   try {
     broadcast = await run.data.expressBroadcasts.get(run.access, broadcastId);
+    // Écrans encore visés, et tous les écrans (y compris repris par une diffusion plus récente).
     screenIds = await run.data.expressBroadcasts.listScreens(run.access, broadcastId);
+    allScreenIds = await run.data.expressBroadcasts.listScreens(run.access, broadcastId, { includeReleased: true });
   } catch (error) {
     // Diffusion d'un autre client (payload non fiable) ou supprimée : rien à faire.
     if (error instanceof NotFoundError) return { status: "succeeded" };
@@ -273,7 +281,13 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       { key: "event", label: "Diffusion programmée sur les écrans", status: "succeeded" },
       { key: "collect", label: "Écrans prévenus", status: "running" },
     ], "collect");
-    await collectNow(c, displayGroupIds);
+    // Écrans repris par une diffusion plus récente : prévenus aussi, pour
+    // qu'ils arrêtent tout de suite l'ancienne (ils ne sont plus dans l'événement).
+    const released = await displayGroupsForCleanup(
+      c,
+      allScreenIds.filter((id) => !screenIds.includes(id)),
+    );
+    await collectNow(c, [...new Set([...displayGroupIds, ...released])]);
     await run.setSteps([
       { key: "content", label: "Visuel préparé", status: "succeeded" },
       { key: "event", label: "Diffusion programmée sur les écrans", status: "succeeded" },
@@ -296,7 +310,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       removed = true;
     }
   }
-  if (removed) await collectNow(c, await displayGroupsForCleanup(c, screenIds));
+  if (removed) await collectNow(c, [...new Set(await displayGroupsForCleanup(c, allScreenIds))]);
   if (layout) await ignoreNotFound(() => c.xibo.deleteLayout(layout.layoutId));
   await recordRemoved(c, now);
   await run.setSteps([{ key: "remove", label: "Diffusion retirée des écrans", status: "succeeded" }]);

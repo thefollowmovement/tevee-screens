@@ -13,10 +13,14 @@ export interface ExpressView {
   id: string;
   mediaId: string;
   mediaName: string;
-  /** Noms des écrans de la diffusion visibles par le client (ordre alphabétique). */
+  /**
+   * Noms des écrans de la diffusion visibles par le client (ordre
+   * alphabétique) : ceux qu'elle vise encore ; une diffusion remplacée partout
+   * garde les écrans où elle passait.
+   */
   screenNames: string[];
   status: ExpressDisplayStatus;
-  /** « En cours », « En préparation », « Terminée », « Annulée », « Arrêt en cours », « N'a pas pu être lancée ». */
+  /** « En cours », « En préparation », « Terminée », « Annulée », « Remplacée », « Arrêt en cours », « N'a pas pu être lancée ». */
   statusLabel: string;
   /** Explication d'un échec, sans jargon (sinon `null`). */
   message: string | null;
@@ -73,4 +77,47 @@ export async function expressOverview(ctx: AccessContext, options: ServiceOption
     };
   };
   return { current: list.current.map(view), upcoming: list.upcoming.map(view), recent: list.recent.map(view) };
+}
+
+/** Diffusion en cours qu'un nouveau lancement remplacerait (T10b1b). */
+export interface ExpressReplacementView {
+  id: string;
+  mediaName: string;
+  /** Écrans repris à cette diffusion (noms, ordre alphabétique). */
+  screenNames: string[];
+  /** Vrai si elle n'aurait plus aucun écran (elle s'arrêterait : « Remplacée »). */
+  fullyReplaced: boolean;
+}
+
+/**
+ * Lecture seule pour le récapitulatif (T10b2, « Remplacera la diffusion en
+ * cours sur : … ») : diffusions en cours du client que lancer une diffusion
+ * sur `screenIds` maintenant remplacerait, et sur quels écrans. Même règle
+ * que la création (garde) ; jamais la diffusion ni l'écran d'un autre client.
+ * `now` : horloge du serveur ; `clientId` : admin global seulement.
+ */
+export async function expressReplacementPreview(
+  ctx: AccessContext,
+  screenIds: readonly string[],
+  options: ServiceOptions & { clientId?: string } = {},
+): Promise<ExpressReplacementView[]> {
+  const data = options.data ?? getDataAccess();
+  const now = options.now ?? new Date();
+  const replacements = await data.expressBroadcasts.replacementsFor(ctx, screenIds, now, options.clientId);
+  if (replacements.length === 0) return [];
+  const [screens, media] = await Promise.all([
+    data.screens.list(ctx),
+    data.media.list(ctx, { ids: [...new Set(replacements.map((r) => r.mediaId))] }),
+  ]);
+  const screenName = new Map(screens.map((s) => [s.id, s.name]));
+  const mediaName = new Map(media.map((m) => [m.id, m.name]));
+  return replacements.map((r) => ({
+    id: r.broadcastId,
+    mediaName: mediaName.get(r.mediaId) ?? MEDIA_GONE,
+    screenNames: r.screenIds
+      .map((id) => screenName.get(id))
+      .filter((name): name is string => name !== undefined)
+      .sort((x, y) => x.localeCompare(y, "fr")),
+    fullyReplaced: r.remainingScreenIds.length === 0,
+  }));
 }

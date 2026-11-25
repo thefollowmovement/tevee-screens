@@ -9,13 +9,21 @@ import { formatCalendarDay } from "@/server/campaigns/describe";
 import { parisWallCandidates, toParisInputValue } from "@/server/publish/period";
 import { EXPRESS_MESSAGES, expressSyncFailureMessage } from "./rules";
 
-export type ExpressDisplayStatus = "live" | "preparing" | "ended" | "cancelled" | "stopping" | "failed";
+export type ExpressDisplayStatus =
+  | "live"
+  | "preparing"
+  | "ended"
+  | "cancelled"
+  | "replaced"
+  | "stopping"
+  | "failed";
 
 export const EXPRESS_STATUS_LABELS: Record<ExpressDisplayStatus, string> = {
   live: "En cours",
   preparing: "En préparation",
   ended: "Terminée",
   cancelled: "Annulée",
+  replaced: "Remplacée",
   stopping: "Arrêt en cours",
   failed: "N'a pas pu être lancée",
 };
@@ -24,6 +32,8 @@ export interface ExpressStatusInput {
   status: "pending" | "active" | "ended" | "cancelled" | "failed";
   endsAt: Date;
   xiboEventId: number | null;
+  /** `replaced` : annulée parce qu'une diffusion plus récente a repris tous ses écrans (T10b1b). */
+  cancelReason?: string | null;
 }
 
 export interface ExpressJobInput {
@@ -87,7 +97,7 @@ export function expressDisplayStatus(
           jobFailed ? expressSyncFailureMessage(lastJob!.error, EXPRESS_MESSAGES.cancelFailed) : null,
         );
       }
-      return result("cancelled");
+      return result(b.cancelReason === "replaced" ? "replaced" : "cancelled");
     case "ended":
       return result("ended");
     case "pending":
