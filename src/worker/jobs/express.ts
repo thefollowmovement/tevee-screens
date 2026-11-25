@@ -352,7 +352,12 @@ export const syncExpressHandler: JobHandler = {
       const [row] = await run.deps.db
         .select({ status: expressBroadcasts.status })
         .from(expressBroadcasts)
-        .where(eq(expressBroadcasts.id, String(run.job.payload.broadcastId)));
+        .where(
+          and(
+            eq(expressBroadcasts.id, String(run.job.payload.broadcastId)),
+            eq(expressBroadcasts.clientId, run.job.clientId ?? ""),
+          ),
+        );
       const message = row?.status === "cancelled" ? EXPRESS_MESSAGES.cancelFailed : EXPRESS_MESSAGES.failed;
       const Kind = error.constructor as new (message: string, details: ConstructorParameters<typeof XiboError>[1]) => XiboError;
       throw new Kind(message, {
