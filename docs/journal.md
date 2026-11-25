@@ -2,6 +2,29 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-25 23:05 — Session automatique
+- Tickets fusionnés :
+  - **T15a2** — les pages des « restaurants » (commit de fusion 70b6b89, 1 tour). Ce qui est visible maintenant :
+    - **Côté équipe Tevee**, sur la page d'un client : une section « Restaurants » avec chaque restaurant, son nombre d'écrans et son heure de fermeture ; vous pouvez ajouter un restaurant, le renommer et régler son heure.
+    - **Attribuer un écran** : la liste des clients montre, pour un client qui a plusieurs restaurants, une ligne par restaurant (« Le Comptoir — Bastille »). Pour un client à un seul restaurant, rien ne change : le restaurant est pris d'office.
+    - **Changer un écran de restaurant** : bouton « Changer de restaurant » sur la page du client et sur la page de l'écran (seulement si le client a plusieurs restaurants). Rien n'est refait dans Xibo, l'écran continue de passer la même chose.
+    - **Côté commerçant** : nouvelle page **Réglages**, ouverte par un lien discret sous le résumé de « Mes écrans » (le menu principal ne change pas). Avec plusieurs restaurants : « Mes restaurants », pour renommer chacun et remplir son heure de fermeture. Avec un seul commerce : seulement « Heure de fermeture de votre commerce », sans jamais le mot « restaurant ». Une phrase explique que 01:30 veut dire « dans la nuit, après minuit ».
+    - Sur « Mes écrans », le nom du restaurant apparaît sur chaque carte quand le client en a plusieurs (le rangement par restaurant viendra avec T15b).
+    Relecture et QA d'accord du premier coup ; la QA a ajouté 43 tests (commerçant qui tente de toucher au restaurant d'un autre client, formulaires trafiqués, heures mal écrites comme « 24:00 » ou « 7:5 », noms en double « bastille » / « BASTILLE », client désactivé, aucun mot « restaurant » pour un commerce seul). 4 638 tests verts, construction de l'app verte.
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, section T15a2) :
+  - La page du commerçant s'appelle `/reglages` (adresse neutre) et n'est pas dans le menu principal, pour garder le menu de la maquette.
+  - Attribution : un seul menu déroulant client + restaurant, qui marche même sans JavaScript.
+  - Pas de suppression de restaurant pour l'instant (pas demandé).
+- Petit souci de la machine (pas du code) : un lancement de tests de la QA a laissé un dossier de cache dans le code, ce qui a fait échouer un test de sécurité du dépôt lors du contrôle final. Dossier supprimé, test relancé : vert.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Les migrations 0010, 0011 et 0012 doivent être appliquées sur la base de production (aucune nouvelle migration dans ce ticket).
+  2. Sur la page d'un client de test, ajouter un 2e restaurant, puis attribuer un nouvel écran détecté en choisissant « Client — 2e restaurant » : la préparation dans Xibo doit se passer comme avant (l'écran affiche son contenu habituel en quelques minutes).
+  3. Sur la page de cet écran, « Changer de restaurant » vers le 1er restaurant : rien ne doit changer sur l'écran, et aucune nouvelle préparation ne doit apparaître dans Xibo.
+  4. Sur téléphone, dans l'espace d'un commerçant, ouvrir « Heure de fermeture » sous le résumé de « Mes écrans », choisir une heure avec le sélecteur du téléphone et enregistrer : le message de confirmation doit s'afficher et l'heure doit rester affichée. Essayer aussi « Effacer l'heure ».
+  5. Toujours en attente de votre réponse : la règle « la journée d'un restaurant bascule à 06:00 » (voir l'entrée précédente).
+- Prochain ticket : **T10b2** (la page « Diffusion express » en 3 étapes, avec le choix des écrans par restaurant et « jusqu'à la fermeture » de chaque restaurant). Il est gros : la prochaine session le découpera sans doute.
+
 ## 2026-11-25 21:15 — Session automatique
 - Tickets fusionnés :
   - **T15a1** — les « restaurants » (points de vente) côté moteur, sans page encore (commit de fusion 17dd2ff, 1 tour). Le ticket T15a était trop gros pour une session : il est coupé en **T15a1** (base de données et règles, fait) et **T15a2** (les pages admin et commerçant, à faire). Ce qui existe maintenant :
