@@ -181,6 +181,18 @@ describe("pause, reprise", () => {
   });
 });
 
+describe("média en cours de suppression", () => {
+  it("refusé à la modification et à la reprise, avec un message clair", async () => {
+    const { campaign } = await createCampaign(f.ctx.a, formA(), opts());
+    await f.handle.db.update(jobs).set({ status: "succeeded" }).where(eq(jobs.type, "sync_campaign"));
+    await pauseCampaign(f.ctx.a, campaign.id, opts());
+    await f.handle.db.update(media).set({ deletingAt: new Date() }).where(eq(media.id, f.ids.mediaA));
+    await expect(updateCampaign(f.ctx.a, campaign.id, formA(), opts())).rejects.toBeInstanceOf(ValidationError);
+    await expect(resumeCampaign(f.ctx.a, campaign.id, opts())).rejects.toThrow(/Promo café.*en cours de suppression/);
+    expect((await row(campaign.id))?.status).toBe("paused");
+  });
+});
+
 describe("duplicateCampaign", () => {
   it("copie « Copie de … » en pause, mêmes médias et écrans, aucune tâche", async () => {
     const copy = await duplicateCampaign(f.ctx.a, f.ids.campaignA, opts());

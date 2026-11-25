@@ -121,10 +121,13 @@ async function assertReadyForXibo(
 ): Promise<void> {
   if (mediaIds.length > 0) {
     const rows = await tx
-      .select({ id: media.id, name: media.name, xiboMediaId: media.xiboMediaId })
+      .select({ id: media.id, name: media.name, xiboMediaId: media.xiboMediaId, deletingAt: media.deletingAt })
       .from(media)
       .where(inArray(media.id, [...mediaIds]));
     for (const row of rows) {
+      if (row.deletingAt !== null) {
+        throw new ValidationError(`« ${row.name} » est en cours de suppression : retirez-le de la campagne.`);
+      }
       if (row.xiboMediaId === null) {
         throw new ValidationError(
           `« ${row.name} » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou retirez-le de la campagne.`,
