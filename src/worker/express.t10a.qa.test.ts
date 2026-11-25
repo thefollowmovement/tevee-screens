@@ -312,9 +312,12 @@ describe("diffusion express — cas limites QA", () => {
   });
 
   describe("plusieurs diffusions, écrans et médias", () => {
-    it("deux diffusions simultanées sur le même écran : deux événements ; annuler l'une ne touche pas l'autre", async () => {
+    // T10b1b : sur un même écran, la plus récente remplace l'ancienne (décision de
+    // Mehdi) ; les deux diffusions simultanées sont donc sur deux écrans.
+    it("deux diffusions simultanées sur deux écrans : deux événements ; annuler l'une ne touche pas l'autre", async () => {
       const m2 = await makeMedia("Soldes");
-      const first = await launch();
+      const s3 = await prepare(b.ids.screen3, b.ids.A, "Caisse");
+      const first = await launch({ screenIds: [s3.id] });
       const second = await launch({ mediaId: m2.id });
       await runAll();
       expect(expressEvents()).toHaveLength(2);
@@ -327,9 +330,10 @@ describe("diffusion express — cas limites QA", () => {
       expect(await row(second.broadcast.id)).toMatchObject({ status: "active", xiboEventId: keepId });
     });
 
-    it("deux diffusions avec le même média sur le même écran : deux layouts distincts, fin de l'une sans toucher l'autre", async () => {
+    it("deux diffusions avec le même média sur deux écrans : deux layouts distincts, fin de l'une sans toucher l'autre", async () => {
       const now = new Date();
-      const short = await launch({ now, endsAt: new Date(now.getTime() + 10 * MIN) });
+      const s3 = await prepare(b.ids.screen3, b.ids.A, "Caisse");
+      const short = await launch({ now, endsAt: new Date(now.getTime() + 10 * MIN), screenIds: [s3.id] });
       const long = await launch({ now, endsAt: new Date(now.getTime() + 2 * HOUR) });
       await runAll();
       expect(layoutsOf(short.broadcast.id)).toHaveLength(1);
@@ -391,7 +395,8 @@ describe("diffusion express — cas limites QA", () => {
 
     it("média passé « en suppression » pendant la diffusion : l'annulation et la fin naturelle retirent quand même tout", async () => {
       const now = new Date();
-      const a1 = await launch({ now, endsAt: new Date(now.getTime() + 10 * MIN) });
+      const s3 = await prepare(b.ids.screen3, b.ids.A, "Caisse"); // T10b1b : un écran chacune
+      const a1 = await launch({ now, endsAt: new Date(now.getTime() + 10 * MIN), screenIds: [s3.id] });
       const a2 = await launch({ now });
       await runAll();
       await b.handle.db.update(media).set({ deletingAt: new Date() }).where(eq(media.id, m1.id));
@@ -497,7 +502,8 @@ describe("diffusion express — cas limites QA", () => {
       expect(expressXiboWindow(start, second).toDt).toBe("2026-10-25 02:30:00");
 
       const now = new Date("2026-10-24T23:00:00Z"); // 01:00 d'été
-      const early = await launch({ now, endsAt: first });
+      const s3 = await prepare(b.ids.screen3, b.ids.A, "Caisse"); // T10b1b : un écran chacune
+      const early = await launch({ now, endsAt: first, screenIds: [s3.id] });
       const late = await launch({ now, endsAt: second });
       await runAll();
       clockAt(new Date(first.getTime() + 1));
@@ -612,7 +618,9 @@ describe("diffusion express — cas limites QA", () => {
     it("appelé 20 fois puis 10 fois en parallèle : une seule tâche de fin par diffusion", async () => {
       const real = new Date();
       const now = new Date(real.getTime() - 10 * MIN);
-      const one = await launch({ now, endsAt: new Date(real.getTime() - 1000) });
+      const s3 = await prepare(b.ids.screen3, b.ids.A, "Caisse"); // T10b1b : un écran chacune
+      clockAt(now);
+      const one = await launch({ now, endsAt: new Date(real.getTime() - 1000), screenIds: [s3.id] });
       const two = await launch({ now, endsAt: new Date(real.getTime() - 2000) });
       await runAll();
       await backdateJobs(one.broadcast.id, now);

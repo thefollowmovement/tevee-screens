@@ -505,6 +505,11 @@ export const expressBroadcasts = pgTable(
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
     status: expressStatus("status").notNull().default("pending"),
+    /**
+     * Raison d'une annulation qui ne vient pas du commerçant (T10b1b) :
+     * `replaced` = remplacée sur tous ses écrans par une diffusion plus récente.
+     */
+    cancelReason: text("cancel_reason").$type<"replaced">(),
     xiboEventId: integer("xibo_event_id").unique(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -512,6 +517,7 @@ export const expressBroadcasts = pgTable(
   (t) => [
     index("express_broadcasts_client_id_idx").on(t.clientId),
     check("express_broadcasts_period_check", sql`${t.endsAt} > ${t.startsAt}`),
+    check("express_broadcasts_cancel_reason_check", sql`${t.cancelReason} IS NULL OR ${t.cancelReason} = 'replaced'`),
   ],
 );
 
@@ -524,6 +530,12 @@ export const expressBroadcastScreens = pgTable(
     screenId: text("screen_id")
       .notNull()
       .references(() => screens.id, { onDelete: "restrict" }),
+    /**
+     * Écran repris par une diffusion plus récente du même client (T10b1b) :
+     * la diffusion ne vise plus cet écran (le lien est gardé pour l'historique
+     * et pour prévenir l'écran lors du retrait dans Xibo).
+     */
+    releasedAt: timestamp("released_at", { withTimezone: true }),
   },
   (t) => [
     primaryKey({ columns: [t.broadcastId, t.screenId] }),

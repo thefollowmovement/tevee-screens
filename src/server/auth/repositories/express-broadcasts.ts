@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { expressBroadcastScreens, expressBroadcasts, jobs, media, screens } from "@/server/db/schema";
 import { writeAudit } from "../audit";
@@ -75,6 +75,8 @@ export const EXPRESS_AFTER_FAILURE_KEY = "afterFailure";
 export const EXPRESS_DELETE_SCHEDULED =
   "Cette diffusion est peut-être encore affichée sur vos écrans : arrêtez-la d'abord.";
 export const EXPRESS_ALREADY_OVER = "Cette diffusion est déjà terminée.";
+/** Raison d'annulation : remplacée sur tous ses écrans par une diffusion plus récente (T10b1b). */
+export const EXPRESS_CANCEL_REPLACED = "replaced" as const;
 
 /** Saisie refusée sur un champ précis (le service en fait une erreur de formulaire). */
 export class ExpressFieldError extends ValidationError {
@@ -162,6 +164,145 @@ async function lockBroadcast(tx: Executor, ctx: AccessContext, id: string): Prom
     .for("update");
   if (!row) throw new NotFoundError("diffusion express");
   return row;
+}
+
+/**
+ * Diffusion en cours qu'une nouvelle diffusion sur `screenIds` remplacerait
+ * (T10b1b, « on diffuse la plus récente ») : `screenIds` = écrans repris,
+ * `remainingScreenIds` = écrans qui lui resteraient.
+ */
+export interface ExpressReplacement {
+  broadcastId: string;
+  mediaId: string;
+  endsAt: Date;
+  screenIds: string[];
+  remainingScreenIds: string[];
+}
+
+/**
+ * Diffusions du client `clientId` encore à l'antenne à `now` (en attente ou en
+ * cours, fin pas passée) qui visent encore un des écrans demandés. Seuls les
+ * diffusions ET les écrans du client comptent : une diffusion d'un autre
+ * client n'est jamais renvoyée, même pour un identifiant d'écran partagé ou
+ * forgé. `lock` : verrouille les diffusions trouvées (création).
+ */
+async function findReplacements(
+  tx: Executor,
+  clientId: string,
+  screenIds: readonly string[],
+  now: Date,
+  lock: boolean,
+): Promise<ExpressReplacement[]> {
+  if (screenIds.length === 0) return [];
+  const live = and(
+    eq(expressBroadcasts.clientId, clientId),
+    inArray(expressBroadcasts.status, ["pending", "active"]),
+    sql`${expressBroadcasts.endsAt} > ${now.toISOString()}::timestamptz`,
+  );
+  const hitQuery = tx
+    .select({ id: expressBroadcasts.id })
+    .from(expressBroadcasts)
+    .where(
+      and(
+        live,
+        sql`EXISTS (SELECT 1 FROM ${expressBroadcastScreens} l JOIN ${screens} s ON s.id = l.screen_id
+          WHERE l.broadcast_id = ${expressBroadcasts.id} AND l.released_at IS NULL
+            AND s.client_id = ${clientId} AND l.screen_id IN (${sql.join(
+              screenIds.map((id) => sql`${id}`),
+              sql`, `,
+            )}))`,
+      ),
+    )
+    .orderBy(asc(expressBroadcasts.id));
+  const hits = lock ? await hitQuery.for("update") : await hitQuery;
+  if (hits.length === 0) return [];
+  const rows = await tx
+    .select({
+      broadcastId: expressBroadcasts.id,
+      mediaId: expressBroadcasts.mediaId,
+      endsAt: expressBroadcasts.endsAt,
+      startsAt: expressBroadcasts.startsAt,
+      screenId: expressBroadcastScreens.screenId,
+      ownScreen: sql<boolean>`${screens.clientId} IS NOT DISTINCT FROM ${clientId}`,
+    })
+    .from(expressBroadcastScreens)
+    .innerJoin(expressBroadcasts, eq(expressBroadcasts.id, expressBroadcastScreens.broadcastId))
+    .innerJoin(screens, eq(screens.id, expressBroadcastScreens.screenId))
+    .where(
+      and(
+        inArray(
+          expressBroadcastScreens.broadcastId,
+          hits.map((h) => h.id),
+        ),
+        isNull(expressBroadcastScreens.releasedAt),
+        live,
+      ),
+    )
+    .orderBy(desc(expressBroadcasts.startsAt), asc(expressBroadcasts.id));
+  const requested = new Set(screenIds);
+  const result = new Map<string, ExpressReplacement>();
+  for (const r of rows) {
+    let entry = result.get(r.broadcastId);
+    if (!entry) {
+      entry = { broadcastId: r.broadcastId, mediaId: r.mediaId, endsAt: r.endsAt, screenIds: [], remainingScreenIds: [] };
+      result.set(r.broadcastId, entry);
+    }
+    // Seul un écran du client peut être repris (un lien vers l'écran d'un autre
+    // client, qui ne devrait pas exister, n'est jamais touché).
+    (requested.has(r.screenId) && r.ownScreen ? entry.screenIds : entry.remainingScreenIds).push(r.screenId);
+  }
+  return [...result.values()].filter((r) => r.screenIds.length > 0);
+}
+
+/**
+ * La nouvelle diffusion `replacedBy` reprend ses écrans aux diffusions en
+ * cours du même client (dans la transaction de création) : liens marqués
+ * « repris » ; une diffusion qui n'a plus aucun écran passe « annulée »
+ * (raison « remplacée ») ; chacune reçoit sa tâche `sync_express` (mise à jour
+ * ou retrait de son événement Xibo). Renvoie les diffusions touchées.
+ */
+async function replaceOnScreens(
+  tx: Executor,
+  ctx: AccessContext,
+  clientId: string,
+  replacedBy: string,
+  screenIds: readonly string[],
+  now: Date,
+): Promise<ExpressReplacement[]> {
+  const replacements = (await findReplacements(tx, clientId, screenIds, now, true)).filter(
+    (r) => r.broadcastId !== replacedBy,
+  );
+  for (const r of replacements) {
+    await tx
+      .update(expressBroadcastScreens)
+      .set({ releasedAt: now })
+      .where(
+        and(
+          eq(expressBroadcastScreens.broadcastId, r.broadcastId),
+          inArray(expressBroadcastScreens.screenId, r.screenIds),
+          isNull(expressBroadcastScreens.releasedAt),
+        ),
+      );
+    const fully = r.remainingScreenIds.length === 0;
+    const whereOld = and(eq(expressBroadcasts.id, r.broadcastId), eq(expressBroadcasts.clientId, clientId));
+    const [old] = fully
+      ? await tx
+          .update(expressBroadcasts)
+          .set({ status: "cancelled", cancelReason: EXPRESS_CANCEL_REPLACED })
+          .where(whereOld)
+          .returning()
+      : await tx.select().from(expressBroadcasts).where(whereOld);
+    await writeAudit(tx, ctx, {
+      action: "express.replace",
+      targetType: "express_broadcast",
+      targetId: r.broadcastId,
+      clientId,
+      details: { replacedBy, screenIds: r.screenIds, fullyReplaced: fully },
+    });
+    // Tous les écrans (gardés et repris) : la réattribution d'un écran voit la tâche.
+    await requestExpressSync(tx, ctx, old!, [...r.remainingScreenIds, ...r.screenIds]);
+  }
+  return replacements;
 }
 
 async function screenIdsOf(tx: Executor, id: string): Promise<string[]> {
@@ -306,13 +447,42 @@ export function expressBroadcastsRepository(db: Database) {
       });
     },
 
-    async listScreens(ctx: AccessContext, id: string): Promise<string[]> {
+    /**
+     * Écrans visés par la diffusion. Un écran repris par une diffusion plus
+     * récente (T10b1b) n'est renvoyé qu'avec `includeReleased` (le worker
+     * prévient aussi ces écrans quand il modifie ou retire l'événement).
+     */
+    async listScreens(ctx: AccessContext, id: string, options: { includeReleased?: boolean } = {}): Promise<string[]> {
       await findVisibleBroadcast(db, ctx, id);
       const rows = await db
         .select({ screenId: expressBroadcastScreens.screenId })
         .from(expressBroadcastScreens)
-        .where(eq(expressBroadcastScreens.broadcastId, id));
+        .where(
+          and(
+            eq(expressBroadcastScreens.broadcastId, id),
+            options.includeReleased ? undefined : isNull(expressBroadcastScreens.releasedAt),
+          ),
+        );
       return rows.map((r) => r.screenId);
+    },
+
+    /**
+     * Lecture seule (T10b2, « Remplacera la diffusion en cours sur : … ») :
+     * diffusions en cours du client qu'une nouvelle diffusion sur `screenIds`
+     * lancée à `now` remplacerait, et sur quels écrans. Seulement les
+     * diffusions et les écrans du client (admin global : `clientId` obligatoire).
+     */
+    async replacementsFor(
+      ctx: AccessContext,
+      screenIds: readonly string[],
+      now: Date,
+      clientId?: string,
+    ): Promise<ExpressReplacement[]> {
+      const scope = resolveScope(ctx);
+      const owner = ownerForCreate(scope, clientId, { nullable: false })!;
+      if (!Array.isArray(screenIds)) throw new ValidationError("La sélection d'écrans n'est pas valide.");
+      for (const id of screenIds) assertIdentifier(id, "écran");
+      return findReplacements(db, owner, [...new Set(screenIds)], now, false);
     },
 
     async update(
@@ -364,7 +534,14 @@ export function expressBroadcastsRepository(db: Database) {
             `« ${m!.name} » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou choisissez un autre visuel.`,
           );
         }
-        const screenRows = await tx.select().from(screens).where(inArray(screens.id, [...input.screenIds]));
+        // Verrou des écrans (ordre fixe) : deux lancements simultanés sur un même
+        // écran passent l'un après l'autre, le second remplace le premier.
+        const screenRows = await tx
+          .select()
+          .from(screens)
+          .where(inArray(screens.id, [...input.screenIds]))
+          .orderBy(asc(screens.id))
+          .for("update");
         for (const row of screenRows) {
           if (!(await isScreenPrepared(tx, row))) {
             throw new ExpressFieldError("screenIds", `« ${row.name} » : ${SCREEN_NOT_READY}`);
@@ -390,6 +567,9 @@ export function expressBroadcastsRepository(db: Database) {
             endsAt: broadcast.endsAt,
           },
         });
+        // « On diffuse la plus récente » (T10b1b) : les diffusions en cours du
+        // client sur ces écrans les perdent, dans la même transaction.
+        await replaceOnScreens(tx, ctx, clientId, broadcast.id, input.screenIds, input.startsAt);
         return { broadcast, job: await requestExpressSync(tx, ctx, broadcast, input.screenIds) };
       });
     },
@@ -458,18 +638,32 @@ export function expressBroadcastsRepository(db: Database) {
       return result;
     },
 
-    /** Écrans de plusieurs diffusions du périmètre (une seule requête). */
+    /**
+     * Écrans de plusieurs diffusions du périmètre (une seule requête) : ceux
+     * qu'elle vise encore ; les écrans repris par une diffusion plus récente
+     * n'y sont plus, sauf pour une diffusion remplacée partout (elle garde la
+     * liste des écrans où elle passait).
+     */
     async screensByBroadcast(ctx: AccessContext, ids: readonly string[]): Promise<Map<string, string[]>> {
       const scope = resolveScope(ctx);
       const result = new Map<string, string[]>();
       if (ids.length === 0) return result;
       for (const id of ids) assertIdentifier(id, "diffusion express");
       const rows = await db
-        .select({ broadcastId: expressBroadcastScreens.broadcastId, screenId: expressBroadcastScreens.screenId })
+        .select({
+          broadcastId: expressBroadcastScreens.broadcastId,
+          screenId: expressBroadcastScreens.screenId,
+          released: sql<boolean>`${expressBroadcastScreens.releasedAt} IS NOT NULL`,
+        })
         .from(expressBroadcastScreens)
         .innerJoin(expressBroadcasts, eq(expressBroadcasts.id, expressBroadcastScreens.broadcastId))
         .where(and(inArray(expressBroadcastScreens.broadcastId, [...ids]), scopeCondition(scope, expressBroadcasts.clientId)));
-      for (const r of rows) result.set(r.broadcastId, [...(result.get(r.broadcastId) ?? []), r.screenId]);
+      const kept = new Map<string, string[]>();
+      for (const r of rows) {
+        result.set(r.broadcastId, [...(result.get(r.broadcastId) ?? []), r.screenId]);
+        if (!r.released) kept.set(r.broadcastId, [...(kept.get(r.broadcastId) ?? []), r.screenId]);
+      }
+      for (const [id, list] of kept) result.set(id, list);
       return result;
     },
 
