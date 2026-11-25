@@ -207,7 +207,7 @@ describe("sécurité des jobs (payload non fiable)", () => {
 
   // « publish » est pris en charge depuis T08a : on prend un type encore sans handler.
   it("type pas encore pris en charge : en échec avec une raison", async () => {
-    const j = await data.jobs.create(b.ctx.a, { type: "sync_campaign", payload: { campaignId: "c1" } });
+    const j = await data.jobs.create(b.ctx.a, { type: "express_broadcast", payload: { broadcastId: "e1" } });
     await run();
     expect((await job(j.id)).error).toMatch(/pas encore pris en charge/);
   });
