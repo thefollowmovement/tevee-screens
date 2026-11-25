@@ -2,6 +2,36 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-25 03:35 — Session automatique
+- Tickets fusionnés :
+  - **T09a** — les règles des campagnes (commit de fusion b7dceaf, 2 tours). Pas encore de page visible : c'est le « cerveau » que les campagnes, puis le planning, vont utiliser. Concrètement, l'app sait maintenant :
+    - vérifier un formulaire de campagne (nom, « une seule fois » / « tous les jours » / « certains jours », plage horaire ou toute la journée, dates de début et de fin) avec des messages simples ;
+    - traduire la campagne en réglages pour Xibo (heures de Paris, répétition par jour ou par semaine, « Remplace » passe devant le contenu habituel, « Dans la rotation » passe avec) ;
+    - calculer les créneaux réels (18:00 reste 18:00 après les changements d'heure ; le dernier dimanche de mars une journée dure 23 h, celui d'octobre 25 h) ;
+    - dire « En diffusion maintenant », « Prochaine : dim. 22 nov. 10:00 », « Terminée » ou « En pause » ;
+    - écrire la phrase « En clair », par exemple « Tous les jours de 18:00 à 20:00, du mardi 1er décembre 2026 au jeudi 31 décembre 2026, sur Comptoir et Terrasse, à la place du contenu habituel. »
+    Ce que les contrôles ont attrapé : un nom de campagne pouvait contenir des caractères invisibles ou trompeurs (texte écrit à l'envers) ; aucun test ne vérifiait vraiment que le calcul ne dépend pas du fuseau de la machine ; une phrase « Tous les jours … le mardi seulement » contradictoire. 3 729 tests verts, construction de l'app verte.
+- Ticket en cours : **T09b** — enregistrer, modifier, mettre en pause, reprendre, dupliquer et supprimer une campagne, et la tâche qui l'envoie à Xibo (un événement par écran ; une modification met à jour les événements existants au lieu de les recréer). Branche poussée `feat/T09b-service-campagnes`. Au 1er tour, relecture et QA ont trouvé de vrais problèmes, tous corrigés au 2e tour mais pas encore revérifiés :
+  - une campagne pouvait rester affichée sur l'écran alors que l'app la montrait « en pause » (si Xibo avait créé un passage sans que l'app reçoive la réponse) ;
+  - après une pause ratée (Xibo en panne), recliquer « Pause » ne faisait rien ;
+  - le message d'échec promettait un « nouvel essai automatique » qui n'avait pas lieu ;
+  - un autre client aurait pu, en théorie, bloquer la synchro d'une campagne (il lui fallait un identifiant impossible à deviner) ;
+  - un média en cours de suppression était accepté à la reprise.
+  La prochaine session relit et teste ce 2e tour.
+- Tickets bloqués : aucun.
+- Décisions prises : T09 découpé en T09a (règles), T09b (enregistrement + envoi à Xibo), T09c (pages). Une plage horaire ne peut pas traverser minuit (on choisit 24:00 comme fin). Pour les campagnes qui se répètent, les heures de 02:00 à 02:59 sont refusées (elles n'existent pas ou existent deux fois lors des changements d'heure). Une campagne « certains jours » démarre au premier jour coché. La fin de répétition est envoyée à Xibo comme « date de fin à 23:59:59 ». Une copie de campagne est créée en pause. Une campagne supprimée n'est vraiment effacée qu'une fois tout retiré de Xibo.
+- Question pour Mehdi : les emojis composés (👨‍👩‍👧, 👩‍🍳, 🏳️‍🌈) sont aujourd'hui refusés dans le nom d'une campagne (« caractère non autorisé ») à cause d'un caractère de liaison invisible. Proposition : les accepter (seulement entre deux emojis). D'accord ?
+- Questions toujours ouvertes (sessions précédentes) : publication qui part avec la liste la plus récente quand l'écran revient ; ajout à l'écran d'un fichier déposé si la page est fermée avant « Prêt ».
+- À vérifier par Mehdi sur le vrai Xibo (rien n'est encore branché pour les campagnes : à faire quand T09b sera fusionné ; détails dans `docs/xibo-api.md`) :
+  1. Dans Xibo, créer à la main un événement répété « par semaine » en ne cochant que le samedi, puis lire ce que Xibo enregistre : la valeur des jours doit être « 6 » (1 = lundi … 7 = dimanche).
+  2. Un événement « tous les jours » 18:00–20:00 avec fin de répétition le 31 à 23:59:59 : il doit passer le 31 et pas le 1er ; même chose pour « toute la journée » et pour 22:00–24:00 (doit bien passer le 31 jusqu'à minuit).
+  3. Un événement répété « par semaine » qui commence un jour coché : rien ne doit passer un jour non coché la première semaine.
+  4. Un événement « tous les jours 18:00 » créé avant le changement d'heure : il doit toujours commencer à 18:00 (heure de Paris) après fin mars et fin octobre.
+  5. Un événement unique le 25/10 à 02:30 (heure qui existe deux fois) : Xibo doit le lancer à la première 02:30 (heure d'été).
+  6. Un événement qui finit le 01/01/2038 à 00:00 : Xibo doit l'accepter.
+  7. Pour T09b : `POST /campaign` avec plusieurs layouts (dans l'ordre, dans le dossier du client) ; un événement de type campagne sans « daypart » est-il accepté ; durée d'un layout plein écran créé à partir d'une vidéo ; ce que fait la suppression d'une campagne Xibo de ses layouts et de ses événements ; la recherche par nom (`GET /campaign?name=…`) est-elle partielle ; `GET /schedule` avec seulement le numéro de campagne renvoie-t-il tous ses événements.
+- Prochain ticket : T09b (relecture + QA du tour 2), puis T09c (pages des campagnes).
+
 ## 2026-11-25 00:45 — Session automatique
 - Tickets fusionnés :
   - **T08c** — corrections de la publication (commit de fusion f5414c1, 1 tour, relecture et QA d'accord du premier coup). Concrètement :
