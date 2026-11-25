@@ -285,7 +285,13 @@ export function screensRepository(db: Database) {
       assertScreenshotPathReset(input);
       const clientId = ownerForCreate(scope, input.clientId, { nullable: true });
       return db.transaction(async (tx) => {
-        const [row] = await tx.insert(screens).values({ ...input, clientId }).returning();
+        // Écran créé directement chez un client : son seul restaurant ; plusieurs →
+        // « Choisissez un restaurant. » (plutôt que l'erreur brute de la base).
+        const restaurantId =
+          clientId === null
+            ? null
+            : await resolveScreenRestaurant(tx, clientId, undefined, { clientId: null, restaurantId: null });
+        const [row] = await tx.insert(screens).values({ ...input, clientId, restaurantId }).returning();
         await writeAudit(tx, ctx, {
           action: "screen.create",
           targetType: "screen",

@@ -27,7 +27,7 @@ export type CaptureRequestStatus =
 export interface ScreenCard {
   id: string;
   name: string;
-  /** Restaurant du client où l'écran est rangé (T15 ; pas encore affiché). */
+  /** Restaurant du client où l'écran est rangé (affiché si le client en a plusieurs). */
   restaurantId: string | null;
   restaurantName: string | null;
   state: ScreenDisplayState;
@@ -52,6 +52,8 @@ export interface ScreensOverview {
   offline: number;
   /** Écrans « Indisponible » (introuvables dans Xibo). */
   unavailable: number;
+  /** Nombre de restaurants du client (au moins 2 : le nom du restaurant est affiché sur chaque carte). */
+  restaurantCount: number;
   /**
    * Au moins une capture en cours sur un écran connecté : la page se
    * rafraîchit seule. Pas pour une capture qui attend un écran hors ligne.
@@ -178,7 +180,7 @@ export async function loadScreensOverview(
   // son âge (T12 : une vieille demande qui bloque l'anti-rebond doit se voir ;
   // le worker l'abandonne après 7 jours et efface les tâches terminées).
   const screenJobs = rows.length > 0 ? await loadCaptureJobs(data, context, now) : [];
-  const restaurantNames = rows.length > 0 ? await loadRestaurantNames(data, context) : new Map<string, string>();
+  const restaurantNames = await loadRestaurantNames(data, context);
   const cards = await Promise.all(
     rows.map(async (screen) =>
       toCard(
@@ -197,6 +199,7 @@ export async function loadScreensOverview(
     upToDate: cards.filter((c) => c.state === "online").length,
     offline: cards.filter((c) => c.state === "offline").length,
     unavailable: cards.filter((c) => c.state === "missing").length,
+    restaurantCount: restaurantNames.size,
     captureInProgress: cards.some((c) => c.capture?.kind === "running"),
   };
 }

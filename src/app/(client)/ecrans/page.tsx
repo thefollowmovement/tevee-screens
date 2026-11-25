@@ -23,6 +23,8 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
   const alerts = await loadClientAlerts(session.ctx, now);
   const offlineScreens = overview.screens.filter((s) => s.state === "offline");
   const openAlerts = alerts.open.length;
+  // Plusieurs restaurants : leur nom apparaît sur chaque carte (le rangement par restaurant viendra avec T15b).
+  const severalRestaurants = overview.restaurantCount > 1;
 
   return (
     <EspaceClient session={session}>
@@ -40,6 +42,14 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
             {overview.offline} hors ligne
             {overview.unavailable > 0 && ` · ${overview.unavailable} indisponible${overview.unavailable > 1 ? "s" : ""}`}
           </p>
+          {/* Lien discret vers les réglages (T15a2) : sans le mot « restaurant » pour un commerce seul. */}
+          <Link
+            href="/reglages"
+            data-testid="lien-reglages"
+            className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-prune underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
+          >
+            {severalRestaurants ? "Mes restaurants et heures de fermeture" : "Heure de fermeture"}
+          </Link>
         </div>
         <Link
           href="/diffusion-express"
@@ -87,7 +97,12 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
       ) : (
         <section aria-label="Liste des écrans" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {overview.screens.map((screen) => (
-            <ScreenCardView key={screen.id} screen={screen} espaceClientId={session.client.id} />
+            <ScreenCardView
+              key={screen.id}
+              screen={screen}
+              espaceClientId={session.client.id}
+              showRestaurant={severalRestaurants}
+            />
           ))}
         </section>
       )}
@@ -162,7 +177,15 @@ function StateIcon({ state }: { state: ScreenDisplayState }) {
   );
 }
 
-function ScreenCardView({ screen, espaceClientId }: { screen: ScreenCard; espaceClientId: string }) {
+function ScreenCardView({
+  screen,
+  espaceClientId,
+  showRestaurant,
+}: {
+  screen: ScreenCard;
+  espaceClientId: string;
+  showRestaurant: boolean;
+}) {
   const offline = screen.state === "offline";
   return (
     <article
@@ -207,6 +230,11 @@ function ScreenCardView({ screen, espaceClientId }: { screen: ScreenCard; espace
             {screen.stateLabel}
           </span>
         </div>
+        {showRestaurant && screen.restaurantName && (
+          <p data-testid="restaurant-carte" className="-mt-1.5 text-sm font-semibold break-words text-prune">
+            {screen.restaurantName}
+          </p>
+        )}
         {screen.capture?.kind === "failed" && (
           <p data-testid="capture-echec" className="text-sm font-medium break-words text-[#A11A10]">
             {screen.capture.note}

@@ -9,6 +9,7 @@ import {
   type Client,
   type DataAccess,
   type Job,
+  type RestaurantWithScreenCount,
   type Screen,
   type User,
 } from "@/server/auth";
@@ -23,6 +24,8 @@ export interface AdminScreenView {
   xiboDisplayId: number;
   clientId: string | null;
   clientName: string | null;
+  /** Restaurant du client où l'écran est rangé (null : non attribué). */
+  restaurantId: string | null;
   state: ScreenDisplayState;
   stateLabel: string;
   /** « il y a 3 min », « jamais ». */
@@ -62,8 +65,15 @@ export interface AdminOverview {
   unassigned: AdminScreenView[];
   /** Écrans dont la dernière préparation est en cours ou en échec. */
   preparations: AdminScreenView[];
-  /** Clients proposés dans la liste « Attribuer à » (actifs seulement). */
-  assignableClients: { id: string; name: string }[];
+  /** Clients proposés dans la liste « Attribuer à » (actifs seulement), avec leurs restaurants. */
+  assignableClients: AssignableClient[];
+}
+
+/** Un client proposé à l'attribution d'un écran, avec ses restaurants (triés par nom). */
+export interface AssignableClient {
+  id: string;
+  name: string;
+  restaurants: { id: string; name: string }[];
 }
 
 interface LoadOptions {
@@ -86,6 +96,7 @@ function toView(
     xiboDisplayId: screen.xiboDisplayId,
     clientId: screen.clientId,
     clientName: screen.clientId ? (clientNames.get(screen.clientId) ?? null) : null,
+    restaurantId: screen.restaurantId,
     state,
     stateLabel: SCREEN_STATE_LABELS[state],
     lastContact: formatLastContact(screen.lastSeenAt, now),
@@ -107,15 +118,28 @@ async function latestPrepareJobs(data: DataAccess, ctx: AccessContext, screens: 
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "fr");
 
+/** Clients actifs triés par nom, chacun avec ses restaurants (lus via la garde). */
+function assignable(clients: readonly Client[], restaurants: readonly RestaurantWithScreenCount[]): AssignableClient[] {
+  return clients
+    .filter((c) => c.active)
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      restaurants: restaurants.filter((r) => r.clientId === c.id).map((r) => ({ id: r.id, name: r.name })),
+    }))
+    .sort(byName);
+}
+
 /** Vue d'ensemble (page /admin). */
 export async function loadAdminOverview(ctx: AccessContext, now: Date, options: LoadOptions = {}): Promise<AdminOverview> {
   requireGlobalAdmin(ctx);
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
-  const [allClients, users, screens] = await Promise.all([
+  const [allClients, users, screens, allRestaurants] = await Promise.all([
     data.clients.list(ctx),
     data.users.list(ctx),
     data.screens.list(ctx),
+    data.restaurants.list(ctx),
   ]);
   const latest = await latestPrepareJobs(data, ctx, screens);
   const clientNames = new Map(allClients.map((c) => [c.id, c.name]));
@@ -151,7 +175,7 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
     clients,
     unassigned: views.filter((v) => v.clientId === null),
     preparations: views.filter((v) => v.latestJob && (v.latestJob.active || v.latestJob.state === "failed")),
-    assignableClients: active.map((c) => ({ id: c.id, name: c.name })).sort(byName),
+    assignableClients: assignable(allClients, allRestaurants),
   };
 }
 
@@ -160,6 +184,8 @@ export interface AdminClientDetail {
   /** Utilisateurs du client (actifs et désactivés). */
   users: User[];
   screens: AdminScreenView[];
+  /** Restaurants du client (triés par nom), avec le nombre d'écrans de chacun. */
+  restaurants: RestaurantWithScreenCount[];
   /** Autres clients actifs (pour « Changer de client »). */
   otherClients: { id: string; name: string }[];
 }
@@ -175,10 +201,11 @@ export async function loadAdminClient(
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
   const client = await data.clients.get(ctx, clientId);
-  const [allClients, users, screens] = await Promise.all([
+  const [allClients, users, screens, restaurants] = await Promise.all([
     data.clients.list(ctx),
     data.users.list(ctx),
     data.screens.list(ctx),
+    data.restaurants.list(ctx, { clientId: client.id }),
   ]);
   const own = screens.filter((s) => s.clientId === client.id);
   const latest = await latestPrepareJobs(data, ctx, own);
@@ -187,6 +214,7 @@ export async function loadAdminClient(
     client,
     users: users.filter((u) => u.clientId === client.id && u.role === "client"),
     screens: own.map((s) => toView(s, clientNames, latest, now, threshold)),
+    restaurants,
     otherClients: allClients
       .filter((c) => c.active && c.id !== client.id)
       .map((c) => ({ id: c.id, name: c.name }))
@@ -196,8 +224,8 @@ export async function loadAdminClient(
 
 export interface AdminScreenDetail {
   screen: AdminScreenView;
-  /** Clients actifs (attribution ou changement de client). */
-  activeClients: { id: string; name: string }[];
+  /** Clients actifs (attribution ou changement de client), avec leurs restaurants. */
+  activeClients: AssignableClient[];
 }
 
 /** Page d'un écran (/admin/ecrans/[id]). Écran inconnu : NotFoundError. */
@@ -211,15 +239,12 @@ export async function loadAdminScreen(
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
   const screen = await data.screens.get(ctx, screenId);
-  const allClients = await data.clients.list(ctx);
+  const [allClients, allRestaurants] = await Promise.all([data.clients.list(ctx), data.restaurants.list(ctx)]);
   const latest = await latestPrepareJobs(data, ctx, [screen]);
   const clientNames = new Map(allClients.map((c) => [c.id, c.name]));
   return {
     screen: toView(screen, clientNames, latest, now, threshold),
-    activeClients: allClients
-      .filter((c) => c.active)
-      .map((c) => ({ id: c.id, name: c.name }))
-      .sort(byName),
+    activeClients: assignable(allClients, allRestaurants),
   };
 }
 
