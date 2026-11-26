@@ -2,6 +2,34 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-26 12:45 — Session automatique
+- Tickets fusionnés :
+  - **T15c2** — **les gérants peuvent utiliser les campagnes et la diffusion express, mais seulement sur leurs restaurants** (commit de fusion 1ad684b, 1 tour). Toujours rien à voir tant qu'aucun gérant n'existe (la page pour en créer un, c'est T15c3). Ce qui change pour un gérant limité à Bastille :
+    - il voit une campagne ou une diffusion express **si elle passe sur au moins un de ses écrans** ; une campagne qui ne passe qu'à Montmartre lui répond « introuvable » ;
+    - il ne voit **jamais le nom** d'un écran d'un autre restaurant : une campagne du franchisé qui passe à Bastille et à Montmartre s'affiche « Vitrine + 2 écrans d'autres restaurants » ;
+    - il crée des campagnes et lance des diffusions express **uniquement sur ses écrans** (y compris « Jusqu'à la fermeture », qui ne propose que ses restaurants) ;
+    - il ne peut **modifier, mettre en pause, supprimer ou arrêter** que ce qui est entièrement chez lui. Pour une campagne partagée avec d'autres restaurants, il lit à la place : « Cette campagne passe aussi sur les écrans d'autres restaurants : seul le responsable du compte peut la modifier. » ;
+    - il peut **dupliquer** une campagne partagée : la copie ne garde que ses écrans (pratique pour reprendre une campagne du franchisé pour son seul restaurant) ;
+    - **diffusion express « la plus récente remplace l'ancienne »** : si le franchisé a lancé une diffusion sur Bastille et Montmartre, et que le gérant de Bastille lance la sienne, seul l'écran de Bastille est repris ; Montmartre continue d'afficher celle du franchisé (vérifié contre le Xibo simulé, y compris quand Xibo refuse la mise à jour) ;
+    - les tâches et alertes des campagnes et diffusions suivent la même règle (le gérant ne voit que celles qui le concernent) ;
+    - un visuel utilisé seulement chez lui (ses écrans, ses campagnes) peut être supprimé normalement ; s'il sert aussi ailleurs, il reste protégé.
+  - Pour le franchisé, un commerce seul et l'équipe Tevee : **aucun changement**.
+  - Contrôles : relecture et QA d'accord du premier coup ; 36 tests du développeur + 24 tests de la QA (écran déplacé de restaurant juste avant d'enregistrer, identifiants trafiqués dans chaque bouton, panne de Xibo pendant le remplacement, nuit du changement d'heure d'octobre…). 5 084 tests verts, construction de l'app verte.
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, section T15c2) :
+  - les écrans des autres restaurants sont **comptés mais jamais nommés** ;
+  - « Dupliquer » une campagne partagée = copie limitée aux écrans du gérant ;
+  - quand le gérant reprend son écran à une diffusion du franchisé qui passe aussi ailleurs, cette diffusion **disparaît de sa liste** (elle ne passe plus chez lui) — à me confirmer ;
+  - le journal d'activité du client reste caché aux gérants.
+- Petit souci de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; le contrôle final a été fait avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Aucune nouvelle migration dans cette session (0010 à 0013 restent à appliquer si ce n'est pas fait).
+  2. Vos commerçants actuels ne doivent voir aucune différence (campagnes, diffusion express, médiathèque).
+  3. Quand T15c3 sera là (ou en créant un gérant à la main en base) : le franchisé lance une diffusion express sur un écran de Bastille et un de Montmartre ; le gérant de Bastille lance la sienne sur son écran. Dans Xibo (Planning), l'événement du franchisé ne doit plus viser que le groupe d'écrans de Montmartre, et l'écran de Montmartre doit continuer à l'afficher.
+  4. Sur le vrai PostgreSQL (la base de test n'a qu'une connexion, les vrais conflits n'ont pas pu être testés) : un gérant enregistre une campagne de Bastille pendant que l'équipe Tevee déplace un de ses écrans vers Montmartre. L'une des deux opérations doit attendre l'autre ; jamais de campagne modifiée par le gérant avec un écran de Montmartre.
+  5. Me confirmer : (a) afficher « + 2 écrans d'autres restaurants » au gérant vous va (ou préférez-vous ne rien dire) ? (b) la copie d'une campagne partagée limitée à ses écrans ; (c) toujours en attente : qui crée les gérants, et la règle « la journée d'un restaurant bascule à 06:00 ».
+- Prochain ticket : **T15c3** (page admin pour créer un gérant et cocher ses restaurants, parcours du gérant vérifié).
+
 ## 2026-11-26 09:15 — Session automatique
 - Le ticket T15c (comptes gérant) touche toute la « garde » qui protège les données : il est coupé en trois. **T15c1** (le moteur, partie écrans) est fait ; **T15c2** (campagnes et diffusions express pour un gérant) et **T15c3** (la page où vous créez un gérant et cochez ses restaurants) restent à faire.
 - Tickets fusionnés :
