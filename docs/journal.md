@@ -2,6 +2,31 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-26 21:25 — Session automatique
+- Tickets fusionnés :
+  - **T11a** — **le moteur du planning de la semaine** (commit de fusion c96ca47, 2 tours). Pas encore de page à voir, mais tout le calcul est prêt :
+    - pour une semaine donnée, il liste ce qui passe sur les écrans du commerçant, jour par jour, en heure de Paris : les campagnes actives (pas celles en pause) et les diffusions express ;
+    - un créneau qui passe minuit est coupé en deux (fin du soir, puis début du lendemain) ; les campagnes qui tombent en même temps sont placées côte à côte ; chaque campagne garde la même couleur d'une semaine à l'autre ;
+    - la journée affichée va de 08:00 à minuit, et commence plus tôt seulement si quelque chose passe avant 08:00 ;
+    - filtres par écran et par restaurant ; un gérant ne voit que ses écrans (les écrans des autres restaurants sont seulement comptés, jamais nommés) ;
+    - vérifié aux semaines des changements d'heure (29 mars et 25 octobre 2026) et quel que soit le fuseau de l'ordinateur.
+    - Le relecteur a demandé un test de sécurité de plus au tour 1 (ajouté au tour 2). 5 354 tests verts, construction verte.
+- Ticket en cours : **T11b** — **la page « Planning »** (branche `feat/T11b-planning-page`, poussée). Elle est faite et approuvée par la relecture et la QA (vérifiée dans Chrome sur ordinateur et téléphone) : semaine en grille 7 jours, semaine précédente / suivante, filtres par restaurant et par écran, ligne « maintenant », légende avec « Modifier », liste par jour sur téléphone, phrase claire si rien n'est programmé.
+  - **Pourquoi ce n'est pas fusionné** : le contrôle complet final a trouvé 1 test rouge sur 5 448. Ce n'est pas l'application : un test écrit par la QA utilise une fausse adresse `http://x`, et notre test de propreté du dépôt n'accepte que des adresses locales. Il suffit de remplacer 3 fois `http://x` par `http://localhost`. L'heure limite de la session était passée, donc la correction est pour la prochaine session (tour 2), puis fusion.
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, sections T11a et T11b) :
+  - **Diffusions express annulées à la main : pas montrées dans le planning**, même la partie déjà diffusée, car la base ne garde pas l'heure de l'arrêt. Si vous voulez les voir, il faudra enregistrer cette heure (petite migration). Les diffusions remplacées par une plus récente sont montrées jusqu'à leur remplacement.
+  - 6 couleurs pour les campagnes (deux campagnes peuvent avoir la même, on les distingue par leur nom) ; les diffusions express toujours en rose.
+  - Si on choisit un écran et un restaurant en même temps, l'écran l'emporte.
+  - Le lien « Modifier » n'apparaît que si la personne peut vraiment modifier la campagne (jamais pour un gérant sur une campagne partagée).
+- Petit souci de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; les contrôles complets ont été faits avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo (rien n'est envoyé à Xibo par ces tickets, mais une fois T11b fusionné) :
+  1. Créez une campagne « tous les jours 18:00 – 20:00 » sur un écran : la page Planning doit montrer 18:00 – 20:00 chaque jour, et dans Xibo (Planning) l'événement doit avoir les mêmes heures.
+  2. Lancez une diffusion express le soir jusqu'au lendemain matin : le planning doit montrer « 22:00 – minuit » puis « 00:00 – … » le lendemain, comme ce que l'écran diffuse vraiment.
+  3. En mars prochain (semaine du 28 mars 2027, passage à l’heure d’été) ou en regardant la semaine du 25 octobre 2026 : les heures du planning doivent rester celles de Paris (18:00 reste 18:00).
+  4. Regardez la page avec beaucoup de campagnes en même temps : au-delà de 4 ou 5 en même temps, les noms deviennent illisibles dans la grille (la légende et la version téléphone restent complètes) ; noté pour plus tard.
+- Prochain ticket : **T11b, tour 2** (3 adresses de test à corriger, puis fusion), ensuite **T13** (comparaison entre notre base et Xibo).
+
 ## 2026-11-26 18:45 — Session automatique
 - Tickets fusionnés :
   - **T15c3** — **la page pour créer un gérant et choisir ses restaurants** (commit de fusion acc1161, 2 tours). Sur la page d'un client (admin) :
