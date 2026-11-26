@@ -41,6 +41,7 @@ export type { Client, ClientCreate, ClientUpdate } from "./repositories/clients"
 export type {
   ExpressBroadcast,
   ExpressBroadcastCreate,
+  ExpressBroadcastGroupsStart,
   ExpressBroadcastStart,
   ExpressBroadcastUpdate,
   ExpressLatestJob,

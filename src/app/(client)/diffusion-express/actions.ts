@@ -19,7 +19,13 @@ import { AccessDeniedError, EXPRESS_ALREADY_OVER, NotFoundError, ValidationError
 import { getCurrentSession, isSameSpace, OTHER_TAB_ERROR } from "@/server/auth/next";
 import { END_FIELD, isExpressEndMode, parseExpressEnd } from "@/server/express/end-input";
 import { EXPRESS_FORM_MESSAGES } from "@/server/express/rules";
-import { cancelExpressBroadcast, createExpressBroadcast, ExpressFormError } from "@/server/express/service";
+import { CLOSING_END } from "@/server/express/closing-end";
+import {
+  cancelExpressBroadcast,
+  createExpressBroadcast,
+  createExpressUntilClosing,
+  ExpressFormError,
+} from "@/server/express/service";
 import {
   EXPRESS_ALREADY_OVER_MESSAGE,
   EXPRESS_CANCEL_REQUESTED,
@@ -70,7 +76,8 @@ function revalidateExpress(): void {
  * Lance une diffusion express qui commence maintenant (horloge du serveur).
  * Champs : `mediaId`, `screenIds` (plusieurs), `fin` = `duree` (`dureeMinutes`)
  * | `heure` (`heureFin`, « HH:MM » de Paris) | `date` (`dateFin`,
- * « AAAA-MM-JJTHH:MM » de Paris). Refus : un message par champ.
+ * « AAAA-MM-JJTHH:MM » de Paris) | `fermeture` (chaque écran jusqu'à la
+ * prochaine fermeture de son restaurant, T10b2b). Refus : un message par champ.
  */
 export async function lancerDiffusion(_prev: ExpressFormState, formData: FormData): Promise<ExpressFormState> {
   const { session, sameSpace } = await spaceSession(formData);
@@ -80,7 +87,10 @@ export async function lancerDiffusion(_prev: ExpressFormState, formData: FormDat
   const mediaId = text(formData, "mediaId");
   const mode = text(formData, "fin").trim();
   const now = new Date();
-  const end = parseExpressEnd(
+  const untilClosing = mode === CLOSING_END;
+  const end = untilClosing
+    ? ({ ok: true, endsAt: now, field: "fin" } as const)
+    : parseExpressEnd(
     {
       fin: mode,
       dureeMinutes: text(formData, "dureeMinutes"),
@@ -100,7 +110,8 @@ export async function lancerDiffusion(_prev: ExpressFormState, formData: FormDat
   }
   try {
     // `now` vient de l'horloge du serveur (ci-dessus), jamais du formulaire.
-    await createExpressBroadcast(session.ctx, { mediaId, screenIds, endsAt: end.endsAt }, { now });
+    if (untilClosing) await createExpressUntilClosing(session.ctx, { mediaId, screenIds }, { now });
+    else await createExpressBroadcast(session.ctx, { mediaId, screenIds, endsAt: end.endsAt }, { now });
   } catch (cause) {
     if (cause instanceof ExpressFormError) {
       const { endsAt, ...others } = cause.errors;

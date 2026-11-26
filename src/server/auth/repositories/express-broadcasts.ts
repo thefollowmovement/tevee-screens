@@ -89,6 +89,15 @@ export class ExpressFieldError extends ValidationError {
   }
 }
 
+/** Plusieurs diffusions lancées ensemble, chacune avec sa fin (T10b2b, « Jusqu'à la fermeture »). */
+export interface ExpressBroadcastGroupsStart {
+  mediaId: string;
+  startsAt: Date;
+  groups: readonly { screenIds: readonly string[]; endsAt: Date }[];
+  /** Admin global seulement : client des diffusions. */
+  clientId?: string;
+}
+
 export interface ExpressBroadcastStart {
   mediaId: string;
   screenIds: readonly string[];
@@ -415,6 +424,81 @@ async function cancelInTx(
 }
 
 /**
+ * Crée une diffusion « en attente » par groupe d'écrans (chacun sa fin), avec
+ * ses écrans et la tâche `sync_express` qui la lance dans Xibo, toutes dans une
+ * seule transaction. Média et écrans du client (sinon « introuvable »), média
+ * déjà envoyé à Xibo et pas en suppression, écrans préparés.
+ */
+async function createGroups(
+  db: Database,
+  ctx: AccessContext,
+  input: ExpressBroadcastGroupsStart,
+): Promise<{ broadcast: ExpressBroadcast; job: Job }[]> {
+  const scope = resolveScope(ctx);
+  const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
+  const allScreenIds = input.groups.flatMap((g) => [...g.screenIds]);
+  if (input.groups.length === 0 || input.groups.some((g) => g.screenIds.length === 0)) {
+    throw new ExpressFieldError("screenIds", "Choisissez au moins un écran.");
+  }
+  if (new Set(allScreenIds).size !== allScreenIds.length) {
+    throw new ValidationError("La sélection d'écrans n'est pas valide.");
+  }
+  return db.transaction(async (tx) => {
+    await assertMediaOwnedBy(tx, ctx, clientId, [input.mediaId]);
+    await assertScreensOwnedBy(tx, ctx, clientId, allScreenIds);
+    const [m] = await tx.select().from(media).where(eq(media.id, input.mediaId));
+    if (m!.xiboMediaId === null) {
+      throw new ExpressFieldError(
+        "mediaId",
+        `« ${m!.name} » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou choisissez un autre visuel.`,
+      );
+    }
+    // Verrou des écrans (ordre fixe, tous les groupes d'un coup) : deux
+    // lancements simultanés sur un même écran passent l'un après l'autre, le
+    // second remplace le premier.
+    const screenRows = await tx
+      .select()
+      .from(screens)
+      .where(inArray(screens.id, allScreenIds))
+      .orderBy(asc(screens.id))
+      .for("update");
+    for (const row of screenRows) {
+      if (!(await isScreenPrepared(tx, row))) {
+        throw new ExpressFieldError("screenIds", `« ${row.name} » : ${SCREEN_NOT_READY}`);
+      }
+    }
+    const created: { broadcast: ExpressBroadcast; job: Job }[] = [];
+    for (const group of input.groups) {
+      const [row] = await tx
+        .insert(expressBroadcasts)
+        .values({ clientId, mediaId: input.mediaId, startsAt: input.startsAt, endsAt: group.endsAt, status: "pending" })
+        .returning();
+      const broadcast = row!;
+      await tx
+        .insert(expressBroadcastScreens)
+        .values(group.screenIds.map((screenId) => ({ broadcastId: broadcast.id, screenId })));
+      await writeAudit(tx, ctx, {
+        action: "express.create",
+        targetType: "express_broadcast",
+        targetId: broadcast.id,
+        clientId,
+        details: {
+          mediaId: input.mediaId,
+          screenIds: [...group.screenIds],
+          startsAt: broadcast.startsAt,
+          endsAt: broadcast.endsAt,
+        },
+      });
+      // « On diffuse la plus récente » (T10b1b) : les diffusions en cours du
+      // client sur ces écrans les perdent, dans la même transaction.
+      await replaceOnScreens(tx, ctx, clientId, broadcast.id, group.screenIds, input.startsAt);
+      created.push({ broadcast, job: await requestExpressSync(tx, ctx, broadcast, group.screenIds) });
+    }
+    return created;
+  });
+}
+
+/**
  * Diffusions express. Le statut suit ce que Xibo a réellement fait : il est
  * écrit par le worker ou l'équipe Tevee. Un client (ou un admin dans son
  * espace) crée une diffusion par `createWithSyncJob` et l'annule par
@@ -553,57 +637,26 @@ export function expressBroadcastsRepository(db: Database) {
       ctx: AccessContext,
       input: ExpressBroadcastStart,
     ): Promise<{ broadcast: ExpressBroadcast; job: Job }> {
-      const scope = resolveScope(ctx);
-      const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
-      if (input.screenIds.length === 0) throw new ExpressFieldError("screenIds", "Choisissez au moins un écran.");
-      return db.transaction(async (tx) => {
-        await assertMediaOwnedBy(tx, ctx, clientId, [input.mediaId]);
-        await assertScreensOwnedBy(tx, ctx, clientId, input.screenIds);
-        const [m] = await tx.select().from(media).where(eq(media.id, input.mediaId));
-        if (m!.xiboMediaId === null) {
-          throw new ExpressFieldError(
-            "mediaId",
-            `« ${m!.name} » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou choisissez un autre visuel.`,
-          );
-        }
-        // Verrou des écrans (ordre fixe) : deux lancements simultanés sur un même
-        // écran passent l'un après l'autre, le second remplace le premier.
-        const screenRows = await tx
-          .select()
-          .from(screens)
-          .where(inArray(screens.id, [...input.screenIds]))
-          .orderBy(asc(screens.id))
-          .for("update");
-        for (const row of screenRows) {
-          if (!(await isScreenPrepared(tx, row))) {
-            throw new ExpressFieldError("screenIds", `« ${row.name} » : ${SCREEN_NOT_READY}`);
-          }
-        }
-        const [row] = await tx
-          .insert(expressBroadcasts)
-          .values({ clientId, mediaId: input.mediaId, startsAt: input.startsAt, endsAt: input.endsAt, status: "pending" })
-          .returning();
-        const broadcast = row!;
-        await tx
-          .insert(expressBroadcastScreens)
-          .values(input.screenIds.map((screenId) => ({ broadcastId: broadcast.id, screenId })));
-        await writeAudit(tx, ctx, {
-          action: "express.create",
-          targetType: "express_broadcast",
-          targetId: broadcast.id,
-          clientId,
-          details: {
-            mediaId: input.mediaId,
-            screenIds: [...input.screenIds],
-            startsAt: broadcast.startsAt,
-            endsAt: broadcast.endsAt,
-          },
-        });
-        // « On diffuse la plus récente » (T10b1b) : les diffusions en cours du
-        // client sur ces écrans les perdent, dans la même transaction.
-        await replaceOnScreens(tx, ctx, clientId, broadcast.id, input.screenIds, input.startsAt);
-        return { broadcast, job: await requestExpressSync(tx, ctx, broadcast, input.screenIds) };
+      const [created] = await createGroups(db, ctx, {
+        mediaId: input.mediaId,
+        startsAt: input.startsAt,
+        clientId: input.clientId,
+        groups: [{ screenIds: input.screenIds, endsAt: input.endsAt }],
       });
+      return created!;
+    },
+
+    /**
+     * « Jusqu'à la fermeture » (T10b2b) : une diffusion par heure de fin, toutes
+     * dans UNE transaction (tout ou rien), avec les mêmes contrôles et la même
+     * règle « la plus récente remplace » que `createWithSyncJob`. Un écran ne
+     * peut figurer que dans un seul groupe.
+     */
+    createGroupsWithSyncJob(
+      ctx: AccessContext,
+      input: ExpressBroadcastGroupsStart,
+    ): Promise<{ broadcast: ExpressBroadcast; job: Job }[]> {
+      return createGroups(db, ctx, input);
     },
 
     /** Annule (en attente ou en cours, fin pas passée) et lance la tâche de retrait ; sinon « déjà terminée ». */

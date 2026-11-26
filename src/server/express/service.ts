@@ -9,6 +9,7 @@ import "server-only";
 import {
   ExpressFieldError,
   getDataAccess,
+  NotFoundError,
   ValidationError,
   type AccessContext,
   type DataAccess,
@@ -22,6 +23,7 @@ import {
   type ExpressFormErrors,
 } from "./rules";
 import { expressDisplayStatus } from "./display";
+import { closingPlan, closingRefusal, type ClosingRestaurant } from "./closing-end";
 
 export interface ExpressFormInput {
   mediaId: string;
@@ -86,6 +88,83 @@ export async function createExpressBroadcast(
       startsAt: now,
       endsAt: input.endsAt,
       clientId: input.clientId,
+    });
+  } catch (error) {
+    if (error instanceof ExpressFieldError) throw new ExpressFormError({ [error.field]: error.message });
+    throw error;
+  }
+}
+
+export interface ExpressClosingInput {
+  mediaId: string;
+  screenIds: readonly string[];
+  /** Admin global seulement : client de la diffusion. */
+  clientId?: string;
+}
+
+/**
+ * « Jusqu'à la fermeture » (T10b2b) : chaque écran s'arrête à la prochaine
+ * fermeture de SON restaurant (horloge du serveur). Une diffusion par heure de
+ * fin distincte, toutes créées dans une seule transaction par la garde (tout
+ * ou rien, « la plus récente remplace », une tâche par diffusion). Un
+ * restaurant coché sans heure de fermeture ou déjà fermé : refus de tout
+ * l'envoi (message sous le champ de fin). Écran ou restaurant d'un autre
+ * client : « introuvable ».
+ */
+export async function createExpressUntilClosing(
+  ctx: AccessContext,
+  input: ExpressClosingInput,
+  options: ServiceOptions = {},
+): Promise<{ broadcast: ExpressBroadcast; job: Job }[]> {
+  const data = options.data ?? getDataAccess();
+  const now = options.now ?? new Date();
+  const errors: ExpressFormErrors = {};
+  if (typeof input?.mediaId !== "string" || input.mediaId === "") errors.mediaId = EXPRESS_FORM_MESSAGES.mediaMissing;
+  if (!Array.isArray(input?.screenIds) || input.screenIds.length === 0) {
+    errors.screenIds = EXPRESS_FORM_MESSAGES.screensMissing;
+  } else if (input.screenIds.some((id) => typeof id !== "string")) {
+    throw new ValidationError("La diffusion n'est pas valide.");
+  }
+  if (errors.screenIds) throw new ExpressFormError(errors);
+  // Écrans et restaurants lus par la garde : seulement ceux du périmètre.
+  const [screenRows, restaurantRows] = await Promise.all([
+    data.screens.list(ctx),
+    data.restaurants.list(ctx, input.clientId !== undefined ? { clientId: input.clientId } : {}),
+  ]);
+  const screenById = new Map(screenRows.map((s) => [s.id, s]));
+  const restaurantById = new Map(restaurantRows.map((r) => [r.id, r]));
+  const byRestaurant = new Map<string, string[]>();
+  for (const id of input.screenIds) {
+    const screen = screenById.get(id);
+    const restaurant = screen?.restaurantId ? restaurantById.get(screen.restaurantId) : undefined;
+    if (!screen || !restaurant || (input.clientId !== undefined && screen.clientId !== input.clientId)) {
+      throw new NotFoundError("écran");
+    }
+    byRestaurant.set(restaurant.id, [...(byRestaurant.get(restaurant.id) ?? []), id]);
+  }
+  const chosen: ClosingRestaurant[] = [...byRestaurant.keys()]
+    .map((id) => restaurantById.get(id)!)
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"))
+    .map((r) => ({ id: r.id, name: r.name, closingTime: r.closingTime }));
+  const plan = closingPlan(chosen, now);
+  const refusal = closingRefusal(plan, restaurantRows.length <= 1);
+  if (refusal) errors.endsAt = refusal;
+  if (Object.keys(errors).length > 0) throw new ExpressFormError(errors);
+  // Un groupe par heure de fin (deux restaurants qui ferment à la même heure : une diffusion).
+  const groups = new Map<number, { screenIds: string[]; endsAt: Date }>();
+  for (const end of plan.ends) {
+    const endError = validateExpressEnd(end.endsAt, now);
+    if (endError) throw new ExpressFormError({ endsAt: endError });
+    const group = groups.get(end.endsAt.getTime()) ?? { screenIds: [], endsAt: end.endsAt };
+    group.screenIds.push(...byRestaurant.get(end.restaurantId)!);
+    groups.set(end.endsAt.getTime(), group);
+  }
+  try {
+    return await data.expressBroadcasts.createGroupsWithSyncJob(ctx, {
+      mediaId: input.mediaId,
+      startsAt: now,
+      clientId: input.clientId,
+      groups: [...groups.values()].sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime()),
     });
   } catch (error) {
     if (error instanceof ExpressFieldError) throw new ExpressFormError({ [error.field]: error.message });
