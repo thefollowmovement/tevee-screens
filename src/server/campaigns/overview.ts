@@ -23,6 +23,16 @@ export interface CampaignRow {
   stateLabel: string;
   sentence: string;
   screenNames: string[];
+  /**
+   * Compte gérant (T15c2) : écrans de la campagne dans d'autres restaurants
+   * (comptés, jamais nommés) ; 0 pour tout autre compte.
+   */
+  otherScreenCount: number;
+  /**
+   * Ce compte peut modifier, mettre en pause, reprendre et supprimer la
+   * campagne (gérant : seulement si elle ne passe que dans ses restaurants).
+   */
+  editable: boolean;
   /** Restaurants des écrans visés (filtre par restaurant, T15b2). */
   restaurantIds: string[];
   periodLabel: string;
@@ -102,6 +112,10 @@ export async function listCampaignRows(
   const screenRestaurant = new Map(screens.map((s) => [s.id, s.restaurantId]));
   const mediaById = new Map(library.map((m) => [m.id, m]));
   const sync = syncByCampaign(jobs);
+  const access = await data.campaigns.accessInfo(
+    ctx,
+    rows.map((c) => c.id),
+  );
   return Promise.all(
     rows.map(async (campaign) => {
       const [mediaIds, screenIds] = await Promise.all([
@@ -125,6 +139,8 @@ export async function listCampaignRows(
         stateLabel: deleting ? "En cours de suppression" : formatCampaignState(state, now),
         sentence: describeCampaign(campaign, { mediaCount: mediaIds.length }),
         screenNames: names,
+        otherScreenCount: access.get(campaign.id)?.otherScreenCount ?? 0,
+        editable: access.get(campaign.id)?.editable ?? false,
         restaurantIds,
         periodLabel: periodLabel(campaign),
         modeLabel: campaign.mode === "replace" ? "Remplace" : "Dans la rotation",
@@ -182,16 +198,25 @@ export async function loadFormChoices(ctx: AccessContext, data: DataAccess = get
   };
 }
 
-/** Valeurs d'une campagne existante (garde : « introuvable » pour un autre client). */
+/**
+ * Valeurs d'une campagne existante (garde : « introuvable » pour un autre
+ * client, ou pour un gérant si elle ne passe sur aucun de ses écrans).
+ */
 export async function loadCampaignFormValues(
   ctx: AccessContext,
   id: string,
   data: DataAccess = getDataAccess(),
-): Promise<{ campaign: Campaign; values: CampaignFormValues }> {
+): Promise<{ campaign: Campaign; values: CampaignFormValues; editable: boolean }> {
   const campaign = await data.campaigns.get(ctx, id);
-  const [mediaIds, screenIds] = await Promise.all([data.campaigns.listMedia(ctx, id), data.campaigns.listScreens(ctx, id)]);
+  const [mediaIds, screenIds, access] = await Promise.all([
+    data.campaigns.listMedia(ctx, id),
+    data.campaigns.listScreens(ctx, id),
+    data.campaigns.accessInfo(ctx, [campaign.id]),
+  ]);
   return {
     campaign,
+    // Gérant (T15c2) : campagne qui passe aussi dans d'autres restaurants → pas de formulaire.
+    editable: access.get(campaign.id)?.editable ?? false,
     values: {
       name: campaign.name,
       mediaIds,

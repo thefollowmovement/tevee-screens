@@ -17,17 +17,28 @@ import {
   ownerForCreate,
   requireAdmin,
   assertIdentifier,
+  isRestricted,
   resolveScope,
   scopeCondition,
   type AccessContext,
   type Executor,
+  type Scope,
   type WithOptionalClient,
 } from "../context";
-import { NotFoundError, ValidationError } from "../errors";
+import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
 import { isScreenPrepared, SCREEN_NOT_READY } from "./publications";
-import { closedToRestrictedAccounts } from "./restricted";
+import { screenScopeCondition } from "./screen-scope";
+import {
+  assertCampaignEditable,
+  campaignAccess,
+  campaignVisibleCondition,
+  keepOwnScreens,
+  lockScreensInScope,
+  screenNotFound,
+  type SharedAccess,
+} from "./shared-scope";
 
 export type Campaign = typeof campaigns.$inferSelect;
 type CampaignInsert = typeof campaigns.$inferInsert;
@@ -60,9 +71,17 @@ async function findVisibleCampaign(
   const [row] = await tx
     .select()
     .from(campaigns)
-    .where(and(eq(campaigns.id, id), scopeCondition(scope, campaigns.clientId)));
+    .where(campaignVisible(tx, scope, id));
   if (!row) throw new NotFoundError("campagne");
   return row;
+}
+
+/**
+ * Condition « campagne `id` du périmètre » : du client et, pour un compte
+ * gérant (T15c2), qui vise au moins un écran de ses restaurants.
+ */
+function campaignVisible(tx: Executor, scope: Scope, id: string) {
+  return and(eq(campaigns.id, id), scopeCondition(scope, campaigns.clientId), campaignVisibleCondition(tx, scope));
 }
 
 /** Message (client) : la campagne est en cours de suppression, plus rien n'y est modifiable. */
@@ -102,16 +121,46 @@ async function lockCampaign(tx: Executor, ctx: AccessContext, id: string): Promi
   const [row] = await tx
     .select()
     .from(campaigns)
-    .where(and(eq(campaigns.id, id), scopeCondition(scope, campaigns.clientId)))
+    .where(campaignVisible(tx, scope, id))
     .for("update");
   if (!row) throw new NotFoundError("campagne");
   return row;
 }
 
-async function lockModifiableCampaign(tx: Executor, ctx: AccessContext, id: string): Promise<Campaign> {
+/**
+ * Campagne du périmètre verrouillée, que ce compte peut modifier : pour un
+ * gérant, tous ses écrans doivent être dans ses restaurants (contrôle fait
+ * après le verrou, écrans verrouillés en partage : un écran déplacé au même
+ * moment ne passe pas entre les mailles).
+ */
+async function lockEditableCampaign(tx: Executor, ctx: AccessContext, id: string): Promise<Campaign> {
   const row = await lockCampaign(tx, ctx, id);
+  await assertCampaignEditable(tx, resolveScope(ctx), row.id);
+  return row;
+}
+
+async function lockModifiableCampaign(tx: Executor, ctx: AccessContext, id: string): Promise<Campaign> {
+  const row = await lockEditableCampaign(tx, ctx, id);
   if (row.deletingAt !== null) throw new ValidationError(CAMPAIGN_BEING_DELETED);
   return row;
+}
+
+/**
+ * Nouveaux écrans d'une campagne : du client (sinon « introuvable ») et, pour
+ * un gérant, dans ses restaurants (contrôle refait sous verrou) et au moins un
+ * (une campagne sans écran ne lui serait plus visible).
+ */
+async function assertNewScreens(
+  tx: Executor,
+  ctx: AccessContext,
+  clientId: string,
+  screenIds: readonly string[],
+): Promise<void> {
+  await assertScreensOwnedBy(tx, ctx, clientId, screenIds);
+  const scope = resolveScope(ctx);
+  if (!isRestricted(scope)) return;
+  if (screenIds.length === 0) throw new ValidationError("Choisissez au moins un écran.");
+  await lockScreensInScope(tx, scope, screenIds, screenNotFound);
 }
 
 /** Médias envoyés à Xibo et écrans préparés : sinon refus lisible. */
@@ -211,8 +260,7 @@ async function requestSync(tx: Executor, ctx: AccessContext, campaign: Campaign)
   });
 }
 
-const campaignInScope = (ctx: AccessContext, id: string) =>
-  and(eq(campaigns.id, id), scopeCondition(resolveScope(ctx), campaigns.clientId));
+const campaignInScope = (tx: Executor, ctx: AccessContext, id: string) => campaignVisible(tx, resolveScope(ctx), id);
 
 const NAME_MAX = 80;
 
@@ -231,14 +279,13 @@ function pickRule(rule: CampaignRuleFields): CampaignRuleFields {
 }
 
 /**
- * Comptes gérant (T15c1) : fermé en attendant T15c2 — listes vides, toute
- * autre opération refusée (voir `closedToRestrictedAccounts`).
+ * Campagnes. Compte gérant (T15c2) : voit les campagnes qui visent au moins
+ * un écran de ses restaurants (seulement ces écrans dans `listScreens`, les
+ * autres comptés par `accessInfo`), ne modifie que celles entièrement dans
+ * ses restaurants (`CAMPAIGN_SHARED_DENIED` sinon), ne crée et ne copie que
+ * sur ses écrans.
  */
 export function campaignsRepository(db: Database) {
-  return closedToRestrictedAccounts(campaignsRepositoryForAllAccounts(db), { list: () => [] });
-}
-
-function campaignsRepositoryForAllAccounts(db: Database) {
   const audit = (
     tx: Executor,
     ctx: AccessContext,
@@ -260,7 +307,7 @@ function campaignsRepositoryForAllAccounts(db: Database) {
       return db
         .select()
         .from(campaigns)
-        .where(scopeCondition(scope, campaigns.clientId))
+        .where(and(scopeCondition(scope, campaigns.clientId), campaignVisibleCondition(db, scope)))
         .orderBy(desc(campaigns.createdAt));
     },
 
@@ -268,8 +315,33 @@ function campaignsRepositoryForAllAccounts(db: Database) {
       return findVisibleCampaign(db, ctx, id);
     },
 
+    /**
+     * Pour chaque campagne visible parmi `ids` : modifiable par ce compte
+     * (gérant : tous ses écrans dans ses restaurants) et nombre d'écrans
+     * d'autres restaurants. Les identifiants invisibles sont ignorés. Toujours
+     * modifiable, 0 écran d'ailleurs, pour un compte non limité.
+     */
+    async accessInfo(ctx: AccessContext, ids: readonly string[]): Promise<Map<string, SharedAccess>> {
+      const scope = resolveScope(ctx);
+      if (ids.length === 0) return new Map();
+      for (const id of ids) assertIdentifier(id, "campagne");
+      const visible = await db
+        .select({ id: campaigns.id })
+        .from(campaigns)
+        .where(
+          and(inArray(campaigns.id, [...new Set(ids)]), scopeCondition(scope, campaigns.clientId), campaignVisibleCondition(db, scope)),
+        );
+      return campaignAccess(
+        db,
+        scope,
+        visible.map((r) => r.id),
+      );
+    },
+
     async create(ctx: AccessContext, input: CampaignCreate): Promise<Campaign> {
       const scope = resolveScope(ctx);
+      // Gérant : une campagne sans écran ne lui serait pas visible ; il passe par `createWithSyncJob`.
+      if (isRestricted(scope)) throw new AccessDeniedError();
       assertOnlyFields(input, ["clientId", ...CAMPAIGN_FIELDS]);
       const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
       return db.transaction(async (tx) => {
@@ -284,7 +356,7 @@ function campaignsRepositoryForAllAccounts(db: Database) {
         const existing = await lockModifiableCampaign(tx, ctx, id);
         assertOnlyFields(patch, CAMPAIGN_FIELDS);
         const row = firstOrNotFound(
-          await tx.update(campaigns).set(patch).where(campaignInScope(ctx, id)).returning(),
+          await tx.update(campaigns).set(patch).where(campaignInScope(tx, ctx, id)).returning(),
           "campagne",
         );
         await audit(tx, ctx, existing, "update", { ...patch });
@@ -295,9 +367,9 @@ function campaignsRepositoryForAllAccounts(db: Database) {
     /** Refusé par la base tant que des événements Xibo de la campagne sont enregistrés. */
     async delete(ctx: AccessContext, id: string): Promise<void> {
       await db.transaction(async (tx) => {
-        const existing = await findVisibleCampaign(tx, ctx, id);
+        const existing = await lockEditableCampaign(tx, ctx, id);
         firstOrNotFound(
-          await tx.delete(campaigns).where(campaignInScope(ctx, id)).returning(),
+          await tx.delete(campaigns).where(campaignInScope(tx, ctx, id)).returning(),
           "campagne",
         );
         await audit(tx, ctx, existing, "delete", { name: existing.name });
@@ -316,7 +388,7 @@ function campaignsRepositoryForAllAccounts(db: Database) {
       const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
       return db.transaction(async (tx) => {
         await assertMediaOwnedBy(tx, ctx, clientId, input.mediaIds);
-        await assertScreensOwnedBy(tx, ctx, clientId, input.screenIds);
+        await assertNewScreens(tx, ctx, clientId, input.screenIds);
         await assertReadyForXibo(tx, input.mediaIds, input.screenIds);
         const [row] = await tx
           .insert(campaigns)
@@ -342,10 +414,10 @@ function campaignsRepositoryForAllAccounts(db: Database) {
       return db.transaction(async (tx) => {
         const existing = await lockModifiableCampaign(tx, ctx, id);
         await assertMediaOwnedBy(tx, ctx, existing.clientId, input.mediaIds);
-        await assertScreensOwnedBy(tx, ctx, existing.clientId, input.screenIds);
+        await assertNewScreens(tx, ctx, existing.clientId, input.screenIds);
         if (existing.status === "active") await assertReadyForXibo(tx, input.mediaIds, input.screenIds);
         const campaign = firstOrNotFound(
-          await tx.update(campaigns).set(pickRule(input.rule)).where(campaignInScope(ctx, id)).returning(),
+          await tx.update(campaigns).set(pickRule(input.rule)).where(campaignInScope(tx, ctx, id)).returning(),
           "campagne",
         );
         await replaceMediaAndScreens(tx, id, input.mediaIds, input.screenIds);
@@ -386,7 +458,7 @@ function campaignsRepositoryForAllAccounts(db: Database) {
           existing.status === status
             ? existing
             : firstOrNotFound(
-                await tx.update(campaigns).set({ status }).where(campaignInScope(ctx, id)).returning(),
+                await tx.update(campaigns).set({ status }).where(campaignInScope(tx, ctx, id)).returning(),
                 "campagne",
               );
         await audit(tx, ctx, campaign, status === "paused" ? "pause" : "resume", { name: campaign.name });
@@ -394,10 +466,15 @@ function campaignsRepositoryForAllAccounts(db: Database) {
       });
     },
 
-    /** Copie « Copie de … », créée en pause : aucun effet dans Xibo. */
+    /**
+     * Copie « Copie de … », créée en pause : aucun effet dans Xibo. Gérant
+     * (T15c2) : la copie ne garde que les écrans de ses restaurants (jamais
+     * un écran d'autrui), même si la campagne d'origine passe aussi ailleurs.
+     */
     async duplicate(ctx: AccessContext, id: string): Promise<Campaign> {
       return db.transaction(async (tx) => {
-        const source = await lockModifiableCampaign(tx, ctx, id);
+        const source = await lockCampaign(tx, ctx, id);
+        if (source.deletingAt !== null) throw new ValidationError(CAMPAIGN_BEING_DELETED);
         const mediaIds = (
           await tx
             .select({ id: campaignMedia.mediaId })
@@ -405,9 +482,15 @@ function campaignsRepositoryForAllAccounts(db: Database) {
             .where(eq(campaignMedia.campaignId, id))
             .orderBy(asc(campaignMedia.position))
         ).map((r) => r.id);
-        const screenIds = (
+        const scope = resolveScope(ctx);
+        const sourceScreenIds = (
           await tx.select({ id: campaignScreens.screenId }).from(campaignScreens).where(eq(campaignScreens.campaignId, id))
         ).map((r) => r.id);
+        const screenIds = await keepOwnScreens(tx, scope, sourceScreenIds);
+        if (isRestricted(scope)) {
+          if (screenIds.length === 0) throw new NotFoundError("campagne");
+          await lockScreensInScope(tx, scope, screenIds, () => new NotFoundError("campagne"));
+        }
         const name = [...`Copie de ${source.name}`].slice(0, NAME_MAX).join("");
         const [row] = await tx
           .insert(campaigns)
@@ -427,13 +510,13 @@ function campaignsRepositoryForAllAccounts(db: Database) {
      */
     async requestDeletion(ctx: AccessContext, id: string): Promise<{ campaign: Campaign; job: Job }> {
       return db.transaction(async (tx) => {
-        const existing = await lockCampaign(tx, ctx, id);
+        const existing = await lockEditableCampaign(tx, ctx, id);
         if (existing.deletingAt !== null) {
           const active = await findActiveCampaignJob(tx, existing);
           return { campaign: existing, job: active ?? (await requestSync(tx, ctx, existing)) };
         }
         const campaign = firstOrNotFound(
-          await tx.update(campaigns).set({ deletingAt: new Date() }).where(campaignInScope(ctx, id)).returning(),
+          await tx.update(campaigns).set({ deletingAt: new Date() }).where(campaignInScope(tx, ctx, id)).returning(),
           "campagne",
         );
         await audit(tx, ctx, campaign, "request_deletion", { name: campaign.name });
@@ -470,20 +553,25 @@ function campaignsRepositoryForAllAccounts(db: Database) {
 
     // ── Écrans visés ──
 
+    /** Écrans visés. Gérant : seulement ceux de ses restaurants (les autres : `accessInfo`). */
     async listScreens(ctx: AccessContext, campaignId: string): Promise<string[]> {
-      await findVisibleCampaign(db, ctx, campaignId);
+      const campaign = await findVisibleCampaign(db, ctx, campaignId);
       const rows = await db
         .select({ screenId: campaignScreens.screenId })
         .from(campaignScreens)
-        .where(eq(campaignScreens.campaignId, campaignId));
-      return rows.map((r) => r.screenId);
+        .where(eq(campaignScreens.campaignId, campaign.id));
+      return keepOwnScreens(
+        db,
+        resolveScope(ctx),
+        rows.map((r) => r.screenId),
+      );
     },
 
     /** Remplace la liste des écrans visés. Chaque écran doit appartenir au client de la campagne. */
     async setScreens(ctx: AccessContext, campaignId: string, screenIds: readonly string[]): Promise<void> {
       await db.transaction(async (tx) => {
         const campaign = await lockModifiableCampaign(tx, ctx, campaignId);
-        await assertScreensOwnedBy(tx, ctx, campaign.clientId, screenIds);
+        await assertNewScreens(tx, ctx, campaign.clientId, screenIds);
         await tx.delete(campaignScreens).where(eq(campaignScreens.campaignId, campaignId));
         if (screenIds.length > 0) {
           await tx
@@ -496,12 +584,24 @@ function campaignsRepositoryForAllAccounts(db: Database) {
 
     // ── Événements Xibo (écriture : équipe Tevee / worker seulement) ──
 
+    /** Événements Xibo. Gérant : seulement ceux des écrans de ses restaurants. */
     async listXiboEvents(ctx: AccessContext, campaignId: string): Promise<CampaignXiboEvent[]> {
       await findVisibleCampaign(db, ctx, campaignId);
+      const scope = resolveScope(ctx);
       return db
         .select()
         .from(campaignXiboEvents)
-        .where(eq(campaignXiboEvents.campaignId, campaignId));
+        .where(
+          and(
+            eq(campaignXiboEvents.campaignId, campaignId),
+            isRestricted(scope)
+              ? inArray(
+                  campaignXiboEvents.displayGroupId,
+                  db.select({ id: screens.xiboDisplayGroupId }).from(screens).where(screenScopeCondition(scope)),
+                )
+              : undefined,
+          ),
+        );
     },
 
     async addXiboEvent(

@@ -25,6 +25,11 @@ export interface ExpressView {
    * garde les écrans où elle passait.
    */
   screenNames: string[];
+  /**
+   * Compte gérant (T15c2) : écrans de la diffusion dans d'autres restaurants
+   * (comptés, jamais nommés) ; 0 pour tout autre compte.
+   */
+  otherScreenCount: number;
   status: ExpressDisplayStatus;
   /** « En cours », « En préparation », « Terminée », « Annulée », « Remplacée », « Arrêt en cours », « N'a pas pu être lancée ». */
   statusLabel: string;
@@ -42,6 +47,11 @@ export interface ExpressView {
   syncing: boolean;
   /** Vrai seulement si l'annulation serait acceptée maintenant (même règle que la garde). */
   canCancel: boolean;
+  /**
+   * Gérant (T15c2) : la diffusion pourrait être arrêtée, mais elle passe aussi
+   * dans d'autres restaurants : seul le responsable du compte peut l'arrêter.
+   */
+  stopReservedToOwner: boolean;
 }
 
 export interface ExpressOverview {
@@ -56,10 +66,14 @@ export async function expressOverview(ctx: AccessContext, options: ServiceOption
   const now = options.now ?? new Date();
   const list = await listExpressBroadcasts(ctx, { data, now });
   const all = [...list.current, ...list.upcoming, ...list.recent];
-  const [screens, media, jobs] = await Promise.all([
+  const [screens, media, jobs, access] = await Promise.all([
     data.screens.list(ctx),
     data.media.list(ctx, { ids: [...new Set(all.map((b) => b.mediaId))] }),
     data.expressBroadcasts.latestSyncJobs(
+      ctx,
+      all.map((b) => b.id),
+    ),
+    data.expressBroadcasts.accessInfo(
       ctx,
       all.map((b) => b.id),
     ),
@@ -68,6 +82,8 @@ export async function expressOverview(ctx: AccessContext, options: ServiceOption
   const mediaName = new Map(media.map((m) => [m.id, m.name]));
   const view = (b: ExpressListItem): ExpressView => {
     const shown = expressDisplayStatus(b, jobs.get(b.id), now);
+    const cancellable = isExpressCancellable(b, now, jobs.get(b.id)?.status);
+    const editable = access.get(b.id)?.editable ?? false;
     return {
       id: b.id,
       mediaId: b.mediaId,
@@ -76,6 +92,7 @@ export async function expressOverview(ctx: AccessContext, options: ServiceOption
         .map((id) => screenName.get(id))
         .filter((name): name is string => name !== undefined)
         .sort((x, y) => x.localeCompare(y, "fr")),
+      otherScreenCount: access.get(b.id)?.otherScreenCount ?? 0,
       status: shown.status,
       statusLabel: shown.label,
       message: shown.message,
@@ -85,7 +102,8 @@ export async function expressOverview(ctx: AccessContext, options: ServiceOption
       startLabel: formatExpressMoment(b.startsAt, now),
       endLabel: formatExpressUntil(b.endsAt, now),
       syncing: ["pending", "running", "waiting"].includes(jobs.get(b.id)?.status ?? ""),
-      canCancel: isExpressCancellable(b, now, jobs.get(b.id)?.status),
+      canCancel: cancellable && editable,
+      stopReservedToOwner: cancellable && !editable,
     };
   };
   return { current: list.current.map(view), upcoming: list.upcoming.map(view), recent: list.recent.map(view) };
@@ -133,6 +151,7 @@ export async function expressReplacementPreview(
       .map((id) => screenName.get(id))
       .filter((name): name is string => name !== undefined)
       .sort((x, y) => x.localeCompare(y, "fr")),
-    fullyReplaced: r.remainingScreenIds.length === 0,
+    // Gérant (T15c2) : la diffusion continue si elle garde des écrans dans d'autres restaurants.
+    fullyReplaced: r.remainingScreenIds.length === 0 && (r.remainingElsewhere ?? 0) === 0,
   }));
 }

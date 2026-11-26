@@ -4,6 +4,7 @@ import { EspaceClient } from "@/components/espace-shell";
 import { requireClientSpace } from "@/server/auth/next";
 import type { ExpressView } from "@/server/express/overview";
 import { loadExpressPage } from "@/server/express/page-data";
+import { EXPRESS_SHARED_NOTE, screensLine } from "@/server/restaurants/shared-labels";
 import { ExpressForm } from "./express-form";
 import { ExpressRowActions } from "./row-actions";
 
@@ -115,7 +116,7 @@ function BroadcastLine({ b, thumbnail, espaceClientId }: { b: ExpressView; thumb
         </div>
         <dl className="grid gap-x-4 gap-y-1 text-sm text-[#5E4F59] sm:grid-cols-[auto_1fr]">
           <dt className="font-semibold">Écrans</dt>
-          <dd className="break-words">{b.screenNames.length > 0 ? b.screenNames.join(", ") : "Aucun écran"}</dd>
+          <dd className="break-words">{screensLine(b.screenNames, b.otherScreenCount)}</dd>
           <dt className="font-semibold">Début</dt>
           <dd>{b.startLabel}</dd>
           <dt className="font-semibold">Fin</dt>
@@ -129,6 +130,11 @@ function BroadcastLine({ b, thumbnail, espaceClientId }: { b: ExpressView; thumb
         {b.warning && (
           <p data-testid="avertissement-diffusion" role="note" className="rounded-lg bg-[#FFEFD4] px-3 py-2 text-sm font-semibold break-words text-[#7A4300]">
             {b.warning}
+          </p>
+        )}
+        {b.stopReservedToOwner && (
+          <p data-testid="diffusion-partagee" className="text-sm break-words text-[#5E4F59]">
+            {EXPRESS_SHARED_NOTE}
           </p>
         )}
         {b.canCancel && (

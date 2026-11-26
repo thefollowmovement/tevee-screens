@@ -1,7 +1,7 @@
 import "server-only";
 import { and, count, desc, eq, gte, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { alerts } from "@/server/db/schema";
+import { alerts, jobs } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
   assertOnlyFields,
@@ -20,6 +20,7 @@ import {
 import { NotFoundError } from "../errors";
 import { isPlainFilter } from "./audit-log";
 import { restrictedScreenCondition } from "./screen-scope";
+import { restrictedSyncJobCondition } from "./shared-scope";
 
 export type Alert = typeof alerts.$inferSelect;
 /**
@@ -44,19 +45,27 @@ function visibleCondition(tx: Executor, scope: Scope): SQL | undefined {
     : and(scopeCondition(scope, alerts.clientId), eq(alerts.adminOnly, false), restrictedAlertCondition(tx, scope));
 }
 
-/** Types de tâches dont les alertes sont cachées à un compte gérant (fonctions fermées en attendant T15c2). */
-const JOB_TYPES_HIDDEN_FROM_RESTRICTED = ["sync_campaign", "sync_express"];
+/** Tâches sans écran dont les alertes sont visibles par un gérant (médiathèque partagée par le client). */
+const RESTRICTED_ALERT_JOB_TYPES = ["upload_media", "delete_media"];
 
 /**
- * Compte gérant (T15c1) : une alerte qui concerne un écran (cible « écran »,
- * ou `details.screenId` d'une alerte de tâche) n'est visible que si l'écran
- * est dans ses restaurants. Les alertes sans écran (envoi d'un média…)
- * restent visibles, sauf celles des campagnes et diffusions express.
+ * Compte gérant (T15c1, liste blanche depuis T15c2). Visible seulement :
+ * - une alerte qui concerne un de ses écrans (cible « écran », ou
+ *   `details.screenId` d'une alerte de tâche) ;
+ * - sans écran, l'alerte d'une tâche de la médiathèque ;
+ * - sans écran, l'alerte d'une tâche de campagne ou de diffusion express
+ *   (cible « tâche ») dont il voit la campagne ou la diffusion.
+ * Toute autre alerte (type inconnu, alerte sans cible ni tâche…) est cachée.
  */
 function restrictedAlertCondition(tx: Executor, scope: Scope): SQL | undefined {
   if (!isRestricted(scope)) return undefined;
   const detailScreen = sql`(${alerts.details} ->> 'screenId')`;
   const jobType = sql`(${alerts.details} ->> 'jobType')`;
+  const withoutScreen = and(sql`${alerts.targetType} IS DISTINCT FROM 'screen'`, sql`${detailScreen} IS NULL`);
+  const visibleSyncJobs = tx
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(and(eq(jobs.clientId, scope.clientId), restrictedSyncJobCondition(tx, scope)));
   return or(
     and(eq(alerts.targetType, "screen"), restrictedScreenCondition(tx, scope, alerts.targetId)),
     and(
@@ -64,10 +73,12 @@ function restrictedAlertCondition(tx: Executor, scope: Scope): SQL | undefined {
       sql`${detailScreen} IS NOT NULL`,
       restrictedScreenCondition(tx, scope, detailScreen),
     ),
+    and(withoutScreen, inArray(jobType, RESTRICTED_ALERT_JOB_TYPES)),
     and(
-      sql`${alerts.targetType} IS DISTINCT FROM 'screen'`,
-      sql`${detailScreen} IS NULL`,
-      or(sql`${jobType} IS NULL`, sql`NOT (${inArray(jobType, JOB_TYPES_HIDDEN_FROM_RESTRICTED)})`),
+      withoutScreen,
+      inArray(jobType, ["sync_campaign", "sync_express"]),
+      eq(alerts.targetType, "job"),
+      inArray(alerts.targetId, visibleSyncJobs),
     ),
   );
 }

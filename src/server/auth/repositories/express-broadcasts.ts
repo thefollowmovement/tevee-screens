@@ -9,17 +9,28 @@ import {
   firstOrNotFound,
   ownerForCreate,
   assertIdentifier,
+  isRestricted,
   resolveScope,
   scopeCondition,
   type AccessContext,
   type Executor,
+  type Scope,
   type WithOptionalClient,
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
 import { isScreenPrepared, SCREEN_NOT_READY } from "./publications";
-import { closedToRestrictedAccounts } from "./restricted";
+import { screenScopeCondition } from "./screen-scope";
+import {
+  assertBroadcastEditable,
+  broadcastAccess,
+  broadcastVisibleCondition,
+  keepOwnScreens,
+  lockScreensInScope,
+  screenNotFound,
+  type SharedAccess,
+} from "./shared-scope";
 
 export type ExpressBroadcast = typeof expressBroadcasts.$inferSelect;
 type ExpressInsert = typeof expressBroadcasts.$inferInsert;
@@ -42,13 +53,24 @@ async function findVisibleBroadcast(
   const [row] = await tx
     .select()
     .from(expressBroadcasts)
-    .where(and(eq(expressBroadcasts.id, id), scopeCondition(scope, expressBroadcasts.clientId)));
+    .where(broadcastVisible(tx, scope, id));
   if (!row) throw new NotFoundError("diffusion express");
   return row;
 }
 
-const broadcastInScope = (ctx: AccessContext, id: string) =>
-  and(eq(expressBroadcasts.id, id), scopeCondition(resolveScope(ctx), expressBroadcasts.clientId));
+/**
+ * Condition « diffusion `id` du périmètre » : du client et, pour un compte
+ * gérant (T15c2), qui vise au moins un écran de ses restaurants.
+ */
+function broadcastVisible(tx: Executor, scope: Scope, id: string) {
+  return and(
+    eq(expressBroadcasts.id, id),
+    scopeCondition(scope, expressBroadcasts.clientId),
+    broadcastVisibleCondition(tx, scope),
+  );
+}
+
+const broadcastInScope = (tx: Executor, ctx: AccessContext, id: string) => broadcastVisible(tx, resolveScope(ctx), id);
 
 
 /** Message des écritures brutes refusées (T10b1). */
@@ -170,7 +192,7 @@ async function lockBroadcast(tx: Executor, ctx: AccessContext, id: string): Prom
   const [row] = await tx
     .select()
     .from(expressBroadcasts)
-    .where(and(eq(expressBroadcasts.id, id), scopeCondition(scope, expressBroadcasts.clientId)))
+    .where(broadcastVisible(tx, scope, id))
     .for("update");
   if (!row) throw new NotFoundError("diffusion express");
   return row;
@@ -187,6 +209,12 @@ export interface ExpressReplacement {
   endsAt: Date;
   screenIds: string[];
   remainingScreenIds: string[];
+  /**
+   * Compte gérant (T15c2, `replacementsFor`) : écrans qui resteraient à la
+   * diffusion dans d'autres restaurants (comptés, jamais nommés ;
+   * `remainingScreenIds` ne garde alors que ses écrans). Absent sinon.
+   */
+  remainingElsewhere?: number;
 }
 
 /**
@@ -399,6 +427,8 @@ async function cancelInTx(
   now: Date,
 ): Promise<{ broadcast: ExpressBroadcast; job: Job }> {
   const existing = await lockBroadcast(tx, ctx, id);
+  // Gérant (T15c2) : seulement une diffusion entièrement dans ses restaurants (contrôle sous verrou).
+  await assertBroadcastEditable(tx, resolveScope(ctx), existing.id);
   const lastJobStatus =
     existing.status === "cancelled" && existing.xiboEventId === null
       ? await latestExpressJobStatus(tx, existing)
@@ -410,7 +440,7 @@ async function cancelInTx(
     await tx
       .update(expressBroadcasts)
       .set({ status: "cancelled" })
-      .where(broadcastInScope(ctx, id))
+      .where(broadcastInScope(tx, ctx, id))
       .returning(),
     "diffusion express",
   );
@@ -463,6 +493,8 @@ async function createGroups(
       .where(inArray(screens.id, allScreenIds))
       .orderBy(asc(screens.id))
       .for("update");
+    // Gérant (T15c2) : écrans relus sous verrou (un écran déplacé entre-temps est « introuvable »).
+    await lockScreensInScope(tx, scope, allScreenIds, screenNotFound);
     for (const row of screenRows) {
       if (!(await isScreenPrepared(tx, row))) {
         throw new ExpressFieldError("screenIds", `« ${row.name} » : ${SCREEN_NOT_READY}`);
@@ -504,34 +536,51 @@ async function createGroups(
  * écrit par le worker ou l'équipe Tevee. Un client (ou un admin dans son
  * espace) crée une diffusion par `createWithSyncJob` et l'annule par
  * `requestCancel` ; `create` / `update` / `delete` bruts sont réservés à l'admin global.
- */
-/**
- * Comptes gérant (T15c1) : fermé en attendant T15c2 — listes vides, toute
- * autre opération refusée (voir `closedToRestrictedAccounts`).
+ * Compte gérant (T15c2) : voit les diffusions qui visent au moins un écran de
+ * ses restaurants (seulement ces écrans ; les autres comptés par
+ * `accessInfo`), lance seulement sur ses écrans, n'arrête que celles
+ * entièrement dans ses restaurants (`EXPRESS_SHARED_DENIED` sinon).
  */
 export function expressBroadcastsRepository(db: Database) {
-  return closedToRestrictedAccounts(expressBroadcastsRepositoryForAllAccounts(db), {
-    list: () => [],
-    replacementsFor: () => [],
-    latestSyncJobs: () => new Map(),
-    preparedScreenIds: () => new Set(),
-    screensByBroadcast: () => new Map(),
-  });
-}
-
-function expressBroadcastsRepositoryForAllAccounts(db: Database) {
   return {
     async list(ctx: AccessContext): Promise<ExpressBroadcast[]> {
       const scope = resolveScope(ctx);
       return db
         .select()
         .from(expressBroadcasts)
-        .where(scopeCondition(scope, expressBroadcasts.clientId))
+        .where(and(scopeCondition(scope, expressBroadcasts.clientId), broadcastVisibleCondition(db, scope)))
         .orderBy(desc(expressBroadcasts.startsAt));
     },
 
     get(ctx: AccessContext, id: string): Promise<ExpressBroadcast> {
       return findVisibleBroadcast(db, ctx, id);
+    },
+
+    /**
+     * Pour chaque diffusion visible parmi `ids` : arrêtable par ce compte
+     * (gérant : tous ses écrans dans ses restaurants) et nombre d'écrans
+     * d'autres restaurants. Identifiants invisibles ignorés ; toujours
+     * modifiable, 0 écran d'ailleurs, pour un compte non limité.
+     */
+    async accessInfo(ctx: AccessContext, ids: readonly string[]): Promise<Map<string, SharedAccess>> {
+      const scope = resolveScope(ctx);
+      if (ids.length === 0) return new Map();
+      for (const id of ids) assertIdentifier(id, "diffusion express");
+      const visible = await db
+        .select({ id: expressBroadcasts.id })
+        .from(expressBroadcasts)
+        .where(
+          and(
+            inArray(expressBroadcasts.id, [...new Set(ids)]),
+            scopeCondition(scope, expressBroadcasts.clientId),
+            broadcastVisibleCondition(db, scope),
+          ),
+        );
+      return broadcastAccess(
+        db,
+        scope,
+        visible.map((r) => r.id),
+      );
     },
 
     /**
@@ -585,6 +634,7 @@ function expressBroadcastsRepositoryForAllAccounts(db: Database) {
      */
     async listScreens(ctx: AccessContext, id: string, options: { includeReleased?: boolean } = {}): Promise<string[]> {
       await findVisibleBroadcast(db, ctx, id);
+      const scope = resolveScope(ctx);
       const rows = await db
         .select({ screenId: expressBroadcastScreens.screenId })
         .from(expressBroadcastScreens)
@@ -594,7 +644,12 @@ function expressBroadcastsRepositoryForAllAccounts(db: Database) {
             options.includeReleased ? undefined : isNull(expressBroadcastScreens.releasedAt),
           ),
         );
-      return rows.map((r) => r.screenId);
+      // Gérant : seulement ses écrans.
+      return keepOwnScreens(
+        db,
+        scope,
+        rows.map((r) => r.screenId),
+      );
     },
 
     /**
@@ -613,7 +668,16 @@ function expressBroadcastsRepositoryForAllAccounts(db: Database) {
       const owner = ownerForCreate(scope, clientId, { nullable: false })!;
       if (!Array.isArray(screenIds)) throw new ValidationError("La sélection d'écrans n'est pas valide.");
       for (const id of screenIds) assertIdentifier(id, "écran");
-      return findReplacements(db, owner, [...new Set(screenIds)], now, false);
+      if (!isRestricted(scope)) return findReplacements(db, owner, [...new Set(screenIds)], now, false);
+      // Gérant (T15c2) : seulement ses écrans demandés ; les écrans qui resteraient
+      // ailleurs sont comptés, jamais renvoyés.
+      const requested = await keepOwnScreens(db, scope, [...new Set(screenIds)]);
+      const found = await findReplacements(db, owner, requested, now, false);
+      const own = new Set(await keepOwnScreens(db, scope, found.flatMap((r) => r.remainingScreenIds)));
+      return found.map((r) => {
+        const remaining = r.remainingScreenIds.filter((id) => own.has(id));
+        return { ...r, remainingScreenIds: remaining, remainingElsewhere: r.remainingScreenIds.length - remaining.length };
+      });
     },
 
     async update(
@@ -626,7 +690,7 @@ function expressBroadcastsRepositoryForAllAccounts(db: Database) {
         const existing = await findVisibleBroadcast(tx, ctx, id);
         assertOnlyFields(patch, allowedFields(ctx, ["startsAt", "endsAt", "status"], ["xiboEventId"]));
         const row = firstOrNotFound(
-          await tx.update(expressBroadcasts).set(patch).where(broadcastInScope(ctx, id)).returning(),
+          await tx.update(expressBroadcasts).set(patch).where(broadcastInScope(tx, ctx, id)).returning(),
           "diffusion express",
         );
         await writeAudit(tx, ctx, {
@@ -713,6 +777,7 @@ function expressBroadcastsRepositoryForAllAccounts(db: Database) {
             eq(jobs.type, "sync_express"),
             inArray(expressBroadcasts.id, [...ids]),
             scopeCondition(scope, expressBroadcasts.clientId),
+            broadcastVisibleCondition(db, scope),
           ),
         )
         .orderBy(desc(jobs.createdAt), desc(jobs.id));
@@ -746,7 +811,7 @@ function expressBroadcastsRepositoryForAllAccounts(db: Database) {
      */
     async preparedScreenIds(ctx: AccessContext): Promise<Set<string>> {
       const scope = resolveScope(ctx);
-      const rows = await db.select().from(screens).where(scopeCondition(scope, screens.clientId));
+      const rows = await db.select().from(screens).where(screenScopeCondition(scope));
       const result = new Set<string>();
       for (const row of rows) if (await isScreenPrepared(db, row)) result.add(row.id);
       return result;
@@ -771,13 +836,24 @@ function expressBroadcastsRepositoryForAllAccounts(db: Database) {
         })
         .from(expressBroadcastScreens)
         .innerJoin(expressBroadcasts, eq(expressBroadcasts.id, expressBroadcastScreens.broadcastId))
-        .where(and(inArray(expressBroadcastScreens.broadcastId, [...ids]), scopeCondition(scope, expressBroadcasts.clientId)));
+        .where(
+          and(
+            inArray(expressBroadcastScreens.broadcastId, [...ids]),
+            scopeCondition(scope, expressBroadcasts.clientId),
+            broadcastVisibleCondition(db, scope),
+          ),
+        );
       const kept = new Map<string, string[]>();
       for (const r of rows) {
         result.set(r.broadcastId, [...(result.get(r.broadcastId) ?? []), r.screenId]);
         if (!r.released) kept.set(r.broadcastId, [...(kept.get(r.broadcastId) ?? []), r.screenId]);
       }
       for (const [id, list] of kept) result.set(id, list);
+      if (isRestricted(scope)) {
+        // Gérant : seulement ses écrans (les autres : `accessInfo`).
+        const own = new Set(await keepOwnScreens(db, scope, rows.map((r) => r.screenId)));
+        for (const [id, list] of result) result.set(id, list.filter((screenId) => own.has(screenId)));
+      }
       return result;
     },
 
@@ -796,7 +872,7 @@ function expressBroadcastsRepositoryForAllAccounts(db: Database) {
           throw new ValidationError(EXPRESS_DELETE_SCHEDULED);
         }
         firstOrNotFound(
-          await tx.delete(expressBroadcasts).where(broadcastInScope(ctx, id)).returning(),
+          await tx.delete(expressBroadcasts).where(broadcastInScope(tx, ctx, id)).returning(),
           "diffusion express",
         );
         await writeAudit(tx, ctx, {

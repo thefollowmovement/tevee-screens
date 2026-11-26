@@ -84,7 +84,7 @@ function validRestaurantIds(value: unknown): readonly string[] {
   return Object.freeze([...new Set(value as string[])]);
 }
 
-/** Refus d'une fonction pas encore ouverte aux comptes gérant (campagnes, diffusions express : T15c2). */
+/** Refus d'une fonction fermée aux comptes gérant (journal d'audit du client, tâches hors de son périmètre). */
 export const RESTRICTED_ACCOUNT_DENIED = "Cette fonction n'est pas encore disponible pour votre compte.";
 
 /** Vrai pour un compte gérant limité à ses restaurants (contexte déjà validé). */
