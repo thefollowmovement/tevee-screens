@@ -9,6 +9,13 @@
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { ExpressEndMode } from "@/server/express/end-input";
+import {
+  CLOSING_END,
+  closingPlan,
+  closingRecap,
+  closingRefusal,
+  closingTimeLabel,
+} from "@/server/express/closing-end";
 import { endSummary, replacementParts, screensCountLabel } from "@/server/express/recap";
 import { lancerDiffusion } from "./actions";
 import { EXPRESS_FORM_IDLE, type ExpressFormField } from "./express-state";
@@ -36,7 +43,8 @@ export interface ExpressFormProps {
   espaceClientId: string;
   media: ExpressFormMedia[];
   screens: ExpressFormScreen[];
-  restaurants: { id: string; name: string }[];
+  /** `closingTime` : heure de fermeture « HH:MM » (absente ou `null` : pas remplie). */
+  restaurants: { id: string; name: string; closingTime?: string | null }[];
   multiRestaurant: boolean;
   replacements: { mediaName: string; screenIds: string[] }[];
   defaults: { heureFin: string; dateFin: string; dateMin: string; dateMax: string };
@@ -177,6 +185,45 @@ function useNow(nowIso: string): Date {
   return now;
 }
 
+/**
+ * Option « Jusqu'à la fermeture » (T10b2b). Un seul restaurant : « (23:30) »,
+ * ou grisée avec la raison (pas d'heure → lien vers les réglages ; déjà fermé).
+ * Plusieurs restaurants : active si au moins un restaurant coché ferme plus tard.
+ */
+function ClosingChoice(props: {
+  checked: boolean;
+  onChange: () => void;
+  available: boolean;
+  single: boolean;
+  endsAt: Date | undefined;
+  notSet: boolean;
+}) {
+  const { checked, onChange, available, single, endsAt, notSet } = props;
+  const label = single && endsAt ? `Jusqu'à la fermeture (${closingTimeLabel(endsAt)})` : "Jusqu'à la fermeture";
+  return (
+    <div className="flex flex-col gap-1">
+      <label className={`${choiceClass} ${available ? "" : "opacity-60"}`}>
+        <input
+          type="radio"
+          name="fin"
+          value={CLOSING_END}
+          checked={checked && available}
+          disabled={!available}
+          onChange={onChange}
+          className="size-5 shrink-0 accent-prune-noir"
+        />
+        <span className="font-semibold">{label}</span>
+      </label>
+      {!available && single && notSet && (
+        <Link href="/reglages" className={linkClass}>
+          Indiquer l&apos;heure de fermeture
+        </Link>
+      )}
+      {!available && single && !notSet && <p className="text-sm text-[#5E4F59]">Le commerce est déjà fermé</p>}
+    </div>
+  );
+}
+
 export function ExpressForm(props: ExpressFormProps) {
   const { espaceClientId, media, screens, restaurants, multiRestaurant, replacements, defaults } = props;
   const [state, formAction, pending] = useActionState(lancerDiffusion, EXPRESS_FORM_IDLE);
@@ -184,7 +231,7 @@ export function ExpressForm(props: ExpressFormProps) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(
     () => new Set(screens.filter((s) => s.checkedByDefault).map((s) => s.id)),
   );
-  const [fin, setFin] = useState<ExpressEndMode>("duree");
+  const [fin, setFin] = useState<ExpressEndMode | typeof CLOSING_END>("duree");
   const [heureFin, setHeureFin] = useState(defaults.heureFin);
   const [dateFin, setDateFin] = useState(defaults.dateFin);
   const now = useNow(props.nowIso);
@@ -197,7 +244,21 @@ export function ExpressForm(props: ExpressFormProps) {
     ready.filter((s) => checked.has(s.id) && s.restaurantId !== null).map((s) => s.restaurantId),
   ).size;
   const chosenMedia = media.find((m) => m.id === mediaId);
-  const endText = endSummary({ fin, dureeMinutes: String(DEFAULT_DURATION_MINUTES), heureFin, dateFin }, now);
+  // « Jusqu'à la fermeture » (T10b2b) : fin de chaque restaurant coché (un seul restaurant : le sien).
+  const single = !multiRestaurant;
+  const closingRestaurants = single
+    ? restaurants.slice(0, 1)
+    : restaurants.filter((r) => ready.some((s) => checked.has(s.id) && s.restaurantId === r.id));
+  const closing = closingPlan(
+    closingRestaurants.map((r) => ({ id: r.id, name: r.name, closingTime: r.closingTime ?? null })),
+    now,
+  );
+  const closingWarning = closingRefusal(closing, single);
+  const closingAvailable = closing.ends.length > 0;
+  const endText =
+    fin === CLOSING_END
+      ? closingRecap(closing, now, single)
+      : endSummary({ fin, dureeMinutes: String(DEFAULT_DURATION_MINUTES), heureFin, dateFin }, now);
   const replaced = replacementParts(replacements, checked, screenName);
 
   function toggle(ids: readonly string[], on: boolean) {
@@ -350,6 +411,14 @@ export function ExpressForm(props: ExpressFormProps) {
                 <span className="font-semibold">{c.label}</span>
               </label>
             ))}
+            <ClosingChoice
+              checked={fin === CLOSING_END}
+              onChange={() => setFin(CLOSING_END)}
+              available={closingAvailable}
+              single={single}
+              endsAt={single ? closing.ends[0]?.endsAt : undefined}
+              notSet={single && closing.notSet.length > 0}
+            />
           </fieldset>
           <FieldError id="champ-fin" message={errors.fin} />
           {fin === "duree" && (
@@ -418,6 +487,11 @@ export function ExpressForm(props: ExpressFormProps) {
           <dt className="font-semibold">Fin</dt>
           <dd data-testid="recap-fin">{endText ?? "à préciser"}</dd>
         </dl>
+        {fin === CLOSING_END && !single && closingWarning && (
+          <p data-testid="recap-fermeture" className="rounded-lg bg-white/70 px-3 py-2 font-semibold break-words text-[#A11A10]">
+            {closingWarning}
+          </p>
+        )}
         {replaced.length > 0 && (
           <p data-testid="recap-remplacement" className="rounded-lg bg-white/70 px-3 py-2 font-semibold break-words text-prune-noir">
             Remplacera la diffusion en cours sur : {replaced.join(" ; ")}

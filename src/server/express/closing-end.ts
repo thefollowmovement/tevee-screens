@@ -7,7 +7,9 @@
 // Un restaurant coché sans heure de fermeture, ou déjà fermé, bloque tout
 // l'envoi : le message nomme le(s) restaurant(s). Client à un seul
 // restaurant : jamais le mot « restaurant » (« votre commerce »).
+import { toParisInputValue } from "@/server/publish/period";
 import { nextClosing } from "@/server/restaurants/closing";
+import { formatExpressUntil } from "./display";
 
 /** Valeur du champ `fin` pour « Jusqu'à la fermeture ». */
 export const CLOSING_END = "fermeture";
@@ -70,4 +72,16 @@ export function closingRefusal(plan: ClosingPlan, singleRestaurant: boolean): st
   if (plan.closed.length === 1) parts.push(`${plan.closed[0]} est déjà fermé.`);
   if (plan.closed.length > 1) parts.push(`${joinNames(plan.closed)} sont déjà fermés.`);
   return parts.join(" ");
+}
+
+/** Récapitulatif : « Bastille : jusqu'à 23:30 · Montmartre : jusqu'à demain 01:30 » (un seul restaurant : « jusqu'à 23:30 »). */
+export function closingRecap(plan: ClosingPlan, now: Date, singleRestaurant: boolean): string | null {
+  if (plan.ends.length === 0) return null;
+  if (singleRestaurant) return formatExpressUntil(plan.ends[0]!.endsAt, now);
+  return plan.ends.map((e) => `${e.name} : ${formatExpressUntil(e.endsAt, now)}`).join(" · ");
+}
+
+/** Heure de fermeture affichée dans l'option (« 23:30 »), heure de Paris. */
+export function closingTimeLabel(endsAt: Date): string {
+  return toParisInputValue(endsAt).slice(11, 16);
 }
