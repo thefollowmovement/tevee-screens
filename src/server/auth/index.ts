@@ -92,7 +92,7 @@ export { SCREEN_CHANGED_MEANWHILE, SCREEN_NAME_MAX_LENGTH } from "./repositories
 /** Équipe Tevee hors de l'espace d'un client (sinon AccessDeniedError). */
 export { hasControlCharacters, requireGlobalAdmin, RESTRICTED_ACCOUNT_DENIED } from "./context";
 export type { User, UserCreate, UserUpdate } from "./repositories/users";
-export { USER_EMAIL_TAKEN } from "./repositories/users";
+export { RESTAURANT_CHOICE_REQUIRED, USER_EMAIL_TAKEN } from "./repositories/users";
 
 /** Construit l'ensemble des dépôts gardés sur une base donnée (tests, worker). */
 export function createDataAccess(db: Database) {

@@ -17,8 +17,8 @@ export function screensLine(names: readonly string[], otherScreenCount: number):
 
 /** Phrase affichée à la place de « Modifier / Pause / Supprimer » (sans jargon). */
 export const CAMPAIGN_SHARED_NOTE =
-  "Cette campagne passe aussi dans d'autres restaurants : seul le responsable du compte peut la modifier. Vous pouvez la dupliquer pour vos écrans.";
+  "Cette campagne passe aussi sur les écrans d'autres restaurants : seul le responsable du compte peut la modifier. Vous pouvez la dupliquer pour vos écrans.";
 
 /** Phrase affichée à la place de « Arrêter ». */
 export const EXPRESS_SHARED_NOTE =
-  "Cette diffusion passe aussi dans d'autres restaurants : seul le responsable du compte peut l'arrêter.";
+  "Cette diffusion passe aussi sur les écrans d'autres restaurants : seul le responsable du compte peut l'arrêter.";

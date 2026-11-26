@@ -40,9 +40,15 @@ export default async function ModifierCampagnePage(props: PageProps<"/campagnes/
         {`Modifier la campagne « ${campaign.name} »`}
       </h1>
       {!editable ? (
-        <p role="status" data-testid="campagne-partagee" className="rounded-2xl bg-creme p-6 font-semibold text-prune">
-          {CAMPAIGN_SHARED_NOTE}
-        </p>
+        <div role="status" data-testid="campagne-partagee" className="flex flex-col gap-3 rounded-2xl bg-creme p-6 text-prune">
+          <p className="font-semibold">{CAMPAIGN_SHARED_NOTE}</p>
+          <Link
+            href="/campagnes"
+            className="inline-flex min-h-11 items-center self-start font-semibold text-prune-noir underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
+          >
+            Retour aux campagnes
+          </Link>
+        </div>
       ) : campaign.deletingAt !== null ? (
         <p role="status" className="rounded-2xl bg-creme p-6 font-semibold text-prune">
           Cette campagne est en cours de suppression : elle ne peut plus être modifiée.

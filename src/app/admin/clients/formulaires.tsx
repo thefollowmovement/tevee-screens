@@ -1,12 +1,158 @@
 "use client";
-// Formulaires de l'équipe Tevee : nouveau client, nouvel utilisateur. Le mot
-// de passe initial d'un nouvel utilisateur n'existe que dans la réponse de
-// l'action : il est affiché ici une seule fois (il disparaît au rechargement).
-import { useActionState, useId } from "react";
+// Formulaires de l'équipe Tevee : nouveau client, nouvel utilisateur, accès
+// d'un compte à ses restaurants (T15c3). Le mot de passe initial d'un nouvel
+// utilisateur n'existe que dans la réponse de l'action : il est affiché ici
+// une seule fois (il disparaît au rechargement).
+import { useActionState, useId, useState } from "react";
 import { RESTAURANT_FORM_IDLE } from "@/components/restaurant-form-state";
 import { FormMessage } from "@/components/restaurant-settings-form";
-import { creerClient, creerRestaurant, creerUtilisateur, type AdminFormState, type UserFormState } from "../gestion-actions";
-import { darkButton, field } from "../styles";
+import {
+  creerClient,
+  creerRestaurant,
+  creerUtilisateur,
+  reglerRestaurantsUtilisateur,
+  type AdminFormState,
+  type UserFormState,
+} from "../gestion-actions";
+import { darkButton, field, outlineButton } from "../styles";
+
+export interface RestaurantOption {
+  id: string;
+  name: string;
+}
+
+const choice =
+  "flex min-h-11 items-center gap-3 rounded-lg px-2 text-base font-medium text-prune-noir hover:bg-creme has-focus-visible:outline-2 has-focus-visible:outline-prune-noir";
+const box = "size-5 shrink-0 accent-prune-noir";
+
+/**
+ * « Accès à tous les restaurants » / « Seulement ces restaurants : » + une
+ * case par restaurant (`acces` = `tous` | `limite`, cases `restaurantIds`).
+ * Cocher une case choisit « Seulement ces restaurants » ; choisir « tous »
+ * décoche les cases (l'action les ignore de toute façon).
+ */
+function RestaurantAccessFields({
+  restaurants,
+  initialLimited,
+  initialIds,
+  legend,
+}: {
+  restaurants: readonly RestaurantOption[];
+  initialLimited: boolean;
+  initialIds: readonly string[];
+  legend: string;
+}) {
+  const [limited, setLimited] = useState(initialLimited);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(initialLimited ? initialIds : []));
+  const toggle = (id: string, on: boolean) => {
+    const next = new Set(selected);
+    if (on) next.add(id);
+    else next.delete(id);
+    setSelected(next);
+    if (on) setLimited(true);
+  };
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-1">
+      <legend className="mb-1 text-sm font-semibold text-prune-noir">{legend}</legend>
+      <label className={choice}>
+        <input
+          type="radio"
+          name="acces"
+          value="tous"
+          checked={!limited}
+          onChange={() => {
+            setLimited(false);
+            setSelected(new Set());
+          }}
+          className={box}
+        />
+        Accès à tous les restaurants
+      </label>
+      <label className={choice}>
+        <input type="radio" name="acces" value="limite" checked={limited} onChange={() => setLimited(true)} className={box} />
+        Seulement ces restaurants :
+      </label>
+      <fieldset className="ml-8 flex min-w-0 flex-col gap-1">
+        <legend className="sr-only">Restaurants autorisés</legend>
+        {restaurants.map((r) => (
+          <label key={r.id} className={choice} data-testid="choix-restaurant">
+            <input
+              type="checkbox"
+              name="restaurantIds"
+              value={r.id}
+              checked={selected.has(r.id)}
+              onChange={(e) => toggle(r.id, e.target.checked)}
+              className={box}
+            />
+            <span className="min-w-0 break-words">{r.name}</span>
+          </label>
+        ))}
+      </fieldset>
+    </fieldset>
+  );
+}
+
+/**
+ * Accès d'un compte à ses restaurants, sur la page du client (T15c3).
+ * Client à plusieurs restaurants : « Restaurants de ce compte » (repliable).
+ * Client à un seul restaurant : rien, sauf pour un compte déjà limité, qui
+ * peut être remis à l'accès complet (sans parler de restaurant).
+ */
+export function UserRestaurantsForm({
+  clientId,
+  user,
+  restaurants,
+  limited,
+  restaurantIds,
+}: {
+  clientId: string;
+  user: { id: string; name: string };
+  restaurants: readonly RestaurantOption[];
+  limited: boolean;
+  restaurantIds: readonly string[];
+}) {
+  const [state, action, pending] = useActionState(reglerRestaurantsUtilisateur, RESTAURANT_FORM_IDLE);
+  const hidden = (
+    <>
+      <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="userId" value={user.id} />
+    </>
+  );
+  if (restaurants.length < 2) {
+    if (!limited) return null;
+    return (
+      <form action={action} className="flex flex-col gap-2" aria-label={`Accès de ${user.name}`}>
+        {hidden}
+        <input type="hidden" name="acces" value="tous" />
+        <button type="submit" disabled={pending} className={outlineButton}>
+          {pending ? "Enregistrement…" : "Rétablir l'accès complet"}
+          <span className="sr-only"> : {user.name}</span>
+        </button>
+        <FormMessage state={state} />
+      </form>
+    );
+  }
+  return (
+    <details className="group rounded-xl border border-prune/15 bg-white" data-testid="acces-restaurants">
+      <summary className="flex min-h-11 cursor-pointer items-center px-4 font-semibold text-prune-noir focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir">
+        Restaurants de ce compte<span className="sr-only"> : {user.name}</span>
+      </summary>
+      <form action={action} className="flex flex-col gap-3 px-4 pb-4" aria-label={`Restaurants de ${user.name}`}>
+        {hidden}
+        <RestaurantAccessFields
+          restaurants={restaurants}
+          initialLimited={limited}
+          initialIds={restaurantIds}
+          legend={`Accès de ${user.name}`}
+        />
+        <button type="submit" disabled={pending} className={darkButton}>
+          {pending ? "Enregistrement…" : "Enregistrer l'accès"}
+        </button>
+        <FormMessage state={state} />
+      </form>
+    </details>
+  );
+}
 
 const idle = { status: "idle" } as const;
 
@@ -40,7 +186,16 @@ export function NewClientForm() {
   );
 }
 
-export function NewUserForm({ clientId, clientName }: { clientId: string; clientName: string }) {
+export function NewUserForm({
+  clientId,
+  clientName,
+  restaurants = [],
+}: {
+  clientId: string;
+  clientName: string;
+  /** Restaurants du client : choix de l'accès seulement s'il en a au moins deux (T15c3). */
+  restaurants?: readonly RestaurantOption[];
+}) {
   const [state, action, pending] = useActionState<UserFormState, FormData>(creerUtilisateur, idle);
   const id = useId();
   return (
@@ -64,6 +219,9 @@ export function NewUserForm({ clientId, clientName }: { clientId: string; client
           />
         </label>
         <p className="text-sm text-prune/75">Rôle : client (gère les écrans de {clientName}).</p>
+        {restaurants.length >= 2 && (
+          <RestaurantAccessFields restaurants={restaurants} initialLimited={false} initialIds={[]} legend="Accès du compte" />
+        )}
         <button type="submit" disabled={pending} className={darkButton}>
           {pending ? "Création…" : "Créer l'utilisateur"}
         </button>
@@ -78,6 +236,7 @@ export function NewUserForm({ clientId, clientName }: { clientId: string; client
           <p className="font-bold">
             Compte créé pour {state.name} ({state.email}).
           </p>
+          {state.access && <p data-testid="acces-nouveau-compte">{state.access}.</p>}
           <p>
             Mot de passe initial :{" "}
             <code className="rounded bg-white px-2 py-1 font-mono text-base break-all select-all">{state.initialPassword}</code>

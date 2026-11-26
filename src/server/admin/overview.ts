@@ -186,6 +186,8 @@ export interface AdminClientDetail {
   screens: AdminScreenView[];
   /** Restaurants du client (triés par nom), avec le nombre d'écrans de chacun. */
   restaurants: RestaurantWithScreenCount[];
+  /** Comptes limités (gérants, T15c3) : identifiant du compte → ses restaurants, triés par nom. */
+  restaurantAccess: Map<string, string[]>;
   /** Autres clients actifs (pour « Changer de client »). */
   otherClients: { id: string; name: string }[];
 }
@@ -201,11 +203,12 @@ export async function loadAdminClient(
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
   const client = await data.clients.get(ctx, clientId);
-  const [allClients, users, screens, restaurants] = await Promise.all([
+  const [allClients, users, screens, restaurants, restaurantAccess] = await Promise.all([
     data.clients.list(ctx),
     data.users.list(ctx),
     data.screens.list(ctx),
     data.restaurants.list(ctx, { clientId: client.id }),
+    data.users.restaurantAccessByUser(ctx, client.id),
   ]);
   const own = screens.filter((s) => s.clientId === client.id);
   const latest = await latestPrepareJobs(data, ctx, own);
@@ -215,6 +218,7 @@ export async function loadAdminClient(
     users: users.filter((u) => u.clientId === client.id && u.role === "client"),
     screens: own.map((s) => toView(s, clientNames, latest, now, threshold)),
     restaurants,
+    restaurantAccess,
     otherClients: allClients
       .filter((c) => c.active && c.id !== client.id)
       .map((c) => ({ id: c.id, name: c.name }))

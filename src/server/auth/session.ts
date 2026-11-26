@@ -19,7 +19,7 @@ import { hasControlCharacters, requireGlobalAdmin, type AccessContext, type Tx }
 import { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "./errors";
 import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
 import { generateInitialPassword, hashPassword } from "./passwords";
-import { usersRepository, type User } from "./repositories/users";
+import { RESTAURANT_CHOICE_REQUIRED, usersRepository, type User } from "./repositories/users";
 
 /** Message unique pour toute connexion refusée (on ne révèle pas si l'e-mail existe). */
 export const LOGIN_ERROR = "E-mail ou mot de passe incorrect.";
@@ -321,12 +321,22 @@ export function createAuthService(deps: {
      * mot de passe initial généré, haché par better-auth et enregistré par la
      * garde (`users.createClientUserWithPasswordHash`). Le mot de passe en
      * clair n'est renvoyé qu'ici, pour être affiché UNE fois à l'admin.
+     * `restaurantIds` (facultatif, T15c3) : compte gérant limité à ces
+     * restaurants du client (au moins un), posé dans la même transaction.
      */
     async createClientUser(
       ctx: AccessContext,
-      input: { clientId: unknown; email: unknown; name: unknown },
+      input: { clientId: unknown; email: unknown; name: unknown; restaurantIds?: unknown },
     ): Promise<{ user: User; initialPassword: string }> {
       requireGlobalAdmin(ctx);
+      let restaurantIds: string[] | undefined;
+      if (input.restaurantIds !== undefined) {
+        if (!Array.isArray(input.restaurantIds) || !input.restaurantIds.every((r) => typeof r === "string")) {
+          throw new ValidationError("Réglage des restaurants invalide.");
+        }
+        restaurantIds = input.restaurantIds as string[];
+        if (restaurantIds.length === 0) throw new ValidationError(RESTAURANT_CHOICE_REQUIRED);
+      }
       const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
       const name = typeof input.name === "string" ? input.name.trim() : "";
       if (!USER_EMAIL_RE.test(email) || email.length > EMAIL_MAX_LENGTH || hasControlCharacters(email)) {
@@ -339,7 +349,12 @@ export function createAuthService(deps: {
       const clientId = typeof input.clientId === "string" ? input.clientId : "";
       const initialPassword = generateInitialPassword();
       const hash = await hashPassword(auth, initialPassword);
-      const user = await usersRepository(db).createClientUserWithPasswordHash(ctx, { email, name, clientId }, hash);
+      const user = await usersRepository(db).createClientUserWithPasswordHash(
+        ctx,
+        { email, name, clientId },
+        hash,
+        restaurantIds === undefined ? {} : { restaurantIds },
+      );
       return { user, initialPassword };
     },
 

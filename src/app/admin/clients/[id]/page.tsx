@@ -17,7 +17,8 @@ import {
   reactiverUtilisateur,
 } from "../../gestion-actions";
 import { card, darkButton, notice, outlineButton } from "../../styles";
-import { NewRestaurantForm, NewUserForm } from "../formulaires";
+import { restaurantAccessLabel } from "../acces";
+import { NewRestaurantForm, NewUserForm, UserRestaurantsForm } from "../formulaires";
 
 export const metadata: Metadata = { title: "Client — Tevee Screens" };
 
@@ -49,7 +50,7 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
     if (error instanceof NotFoundError) notFound();
     throw error;
   }
-  const { client, users, screens, restaurants } = detail;
+  const { client, users, screens, restaurants, restaurantAccess } = detail;
   const restaurantNames = new Map(restaurants.map((r) => [r.id, r.name]));
   const restaurantChoices = restaurants.map((r) => ({ id: r.id, name: r.name }));
   const severalRestaurants = restaurants.length > 1;
@@ -114,30 +115,41 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
           ) : (
             <ul className="flex flex-col divide-y divide-prune/10" aria-label="Utilisateurs du client">
               {users.map((u) => (
-                <li
-                  key={u.id}
-                  data-testid="utilisateur"
-                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <p className="font-semibold break-words text-prune-noir">
-                      {u.name}
-                      {!u.active && (
-                        <span className="ml-2 rounded-full bg-prune/10 px-2 py-0.5 text-xs font-semibold text-prune">
-                          désactivé
-                        </span>
+                <li key={u.id} data-testid="utilisateur" className="flex flex-col gap-2 py-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="font-semibold break-words text-prune-noir">
+                        {u.name}
+                        {!u.active && (
+                          <span className="ml-2 rounded-full bg-prune/10 px-2 py-0.5 text-xs font-semibold text-prune">
+                            désactivé
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-sm break-all text-prune/75">{u.email}</p>
+                      {/* Accès en clair (T15c3) ; client à un seul restaurant : seulement un compte limité. */}
+                      {(severalRestaurants || u.limitedToRestaurants) && (
+                        <p className="text-sm font-semibold break-words text-prune" data-testid="acces-utilisateur">
+                          {restaurantAccessLabel(u.limitedToRestaurants, restaurantAccess.get(u.id) ?? [], restaurantNames)}
+                        </p>
                       )}
-                    </p>
-                    <p className="text-sm break-all text-prune/75">{u.email}</p>
+                    </div>
+                    <form action={u.active ? desactiverUtilisateur : reactiverUtilisateur}>
+                      <input type="hidden" name="clientId" value={client.id} />
+                      <input type="hidden" name="userId" value={u.id} />
+                      <button type="submit" className={outlineButton}>
+                        {u.active ? "Désactiver" : "Réactiver"}
+                        <span className="sr-only"> : {u.name}</span>
+                      </button>
+                    </form>
                   </div>
-                  <form action={u.active ? desactiverUtilisateur : reactiverUtilisateur}>
-                    <input type="hidden" name="clientId" value={client.id} />
-                    <input type="hidden" name="userId" value={u.id} />
-                    <button type="submit" className={outlineButton}>
-                      {u.active ? "Désactiver" : "Réactiver"}
-                      <span className="sr-only"> : {u.name}</span>
-                    </button>
-                  </form>
+                  <UserRestaurantsForm
+                    clientId={client.id}
+                    user={{ id: u.id, name: u.name }}
+                    restaurants={restaurantChoices}
+                    limited={u.limitedToRestaurants}
+                    restaurantIds={restaurantAccess.get(u.id) ?? []}
+                  />
                 </li>
               ))}
             </ul>
@@ -148,7 +160,7 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
             <h2 id="nouvel-utilisateur" className="text-xl font-bold text-prune-noir">
               Nouvel utilisateur
             </h2>
-            <NewUserForm clientId={client.id} clientName={client.name} />
+            <NewUserForm clientId={client.id} clientName={client.name} restaurants={restaurantChoices} />
           </section>
         )}
       </div>

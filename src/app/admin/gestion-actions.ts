@@ -3,7 +3,7 @@
 // écran, retrait, changement de client, relance d'une préparation ; création,
 // désactivation et réactivation des clients et de leurs utilisateurs ;
 // restaurants d'un client (création, réglages, changement de restaurant d'un
-// écran — T15a2, rien dans Xibo).
+// écran — T15a2, rien dans Xibo) ; restaurants d'un compte gérant (T15c3).
 //
 // Accès (vérifié ici AVANT de lire le formulaire, puis par la garde) :
 // non connecté → /connexion ; client ou admin dans l'espace d'un client → 404.
@@ -12,20 +12,31 @@
 // exécute (préparation suivie sur la page de l'écran).
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
-import { AccessDeniedError, getDataAccess, NotFoundError, ValidationError } from "@/server/auth";
+import {
+  AccessDeniedError,
+  getDataAccess,
+  NotFoundError,
+  RESTAURANT_CHOICE_REQUIRED,
+  ValidationError,
+  type AccessContext,
+} from "@/server/auth";
 import { getAuthService, getCurrentSession } from "@/server/auth/next";
 import { createClient, setClientActive, setClientUserActive } from "@/server/admin/management";
 import type { RestaurantFormState } from "@/components/restaurant-form-state";
 import { saveRestaurantSettings } from "@/server/restaurants/settings";
 import { assignScreen, moveScreenToRestaurant, unassignScreen } from "@/server/screens/assignment";
+import { restaurantAccessLabel, restaurantAccessSentence } from "./clients/acces";
 
 export type AdminFormState = { status: "idle" } | { status: "error"; message: string };
 
 export type UserFormState =
   | { status: "idle" }
   | { status: "error"; message: string }
-  /** Mot de passe initial : renvoyé une seule fois, jamais enregistré en clair. */
-  | { status: "created"; email: string; name: string; initialPassword: string };
+  /**
+   * Mot de passe initial : renvoyé une seule fois, jamais enregistré en clair.
+   * `access` : restaurants du compte en clair, seulement s'il est limité (T15c3).
+   */
+  | { status: "created"; email: string; name: string; initialPassword: string; access?: string };
 
 /** Équipe Tevee hors de l'espace d'un client, sinon 404 (ou /connexion). */
 async function globalAdminSession() {
@@ -51,17 +62,15 @@ function expectation(formData: FormData) {
 }
 
 const SCREEN_NOT_FOUND = "Cet écran est introuvable. Rechargez la page.";
+const USER_NOT_FOUND = "Ce compte est introuvable. Rechargez la page.";
 const CLIENT_NOT_FOUND = "Ce client est introuvable ou désactivé. Rechargez la page.";
 const RESTAURANT_NOT_FOUND = "Ce restaurant est introuvable. Rechargez la page.";
 
 /** Erreurs prévues → message lisible ; les autres remontent (page d'erreur). */
 function failure(error: unknown, notFoundMessage: string): AdminFormState {
   if (error instanceof NotFoundError) {
-    const message = error.message.startsWith("Client")
-      ? CLIENT_NOT_FOUND
-      : error.message.startsWith("Restaurant")
-        ? RESTAURANT_NOT_FOUND
-        : notFoundMessage;
+    const message =
+      error.what === "client" ? CLIENT_NOT_FOUND : error.what === "restaurant" ? RESTAURANT_NOT_FOUND : notFoundMessage;
     return { status: "error", message };
   }
   if (error instanceof ValidationError || error instanceof AccessDeniedError) {
@@ -179,16 +188,92 @@ export async function reactiverClient(formData: FormData): Promise<void> {
 export async function creerUtilisateur(_prev: UserFormState, formData: FormData): Promise<UserFormState> {
   const session = await globalAdminSession();
   const clientId = text(formData, "clientId");
+  // Gérant (T15c3) : « Seulement ces restaurants » → compte limité dès sa création
+  // (même transaction). Sans choix (client à un seul restaurant) : accès à tout.
+  const access = restaurantChoice(formData, { optional: true });
+  if (access === "invalid") return { status: "error", message: "Choisissez l'accès du compte." };
+  if (access.limited && access.restaurantIds.length === 0) {
+    return { status: "error", message: RESTAURANT_CHOICE_REQUIRED };
+  }
   try {
     const { user, initialPassword } = await getAuthService().createClientUser(session.ctx, {
       clientId,
       email: formData.get("email"),
       name: formData.get("nom"),
+      ...(access.limited ? { restaurantIds: access.restaurantIds } : {}),
     });
-    revalidatePath(`/admin/clients/${encodeURIComponent(clientId)}`);
-    return { status: "created", email: user.email, name: user.name, initialPassword };
+    revalidatePath(clientPage(clientId));
+    const created = { status: "created" as const, email: user.email, name: user.name, initialPassword };
+    if (!access.limited) return created;
+    return { ...created, access: await accessLabelFor(session.ctx, clientId, true, access.restaurantIds) };
   } catch (error) {
     return failure(error, CLIENT_NOT_FOUND);
+  }
+}
+
+/**
+ * Choix « Accès à tous les restaurants » / « Seulement ces restaurants » d'un
+ * formulaire (`acces` = `tous` | `limite`, cases `restaurantIds`). Les cases
+ * sont ignorées pour « tous ». `optional` : champ absent = tous (formulaire
+ * de création d'un client à un seul restaurant).
+ */
+function restaurantChoice(
+  formData: FormData,
+  { optional = false }: { optional?: boolean } = {},
+): { limited: boolean; restaurantIds: string[] } | "invalid" {
+  const value = formData.get("acces");
+  if (value === null && optional) return { limited: false, restaurantIds: [] };
+  if (value === "tous") return { limited: false, restaurantIds: [] };
+  if (value !== "limite") return "invalid";
+  const ids = formData.getAll("restaurantIds").filter((v): v is string => typeof v === "string" && v !== "");
+  return { limited: true, restaurantIds: [...new Set(ids)] };
+}
+
+/** Accès en clair, avec les noms des restaurants du client lus par la garde. */
+async function accessLabelFor(
+  ctx: AccessContext,
+  clientId: string,
+  limited: boolean,
+  restaurantIds: readonly string[],
+): Promise<string> {
+  const list = await getDataAccess().restaurants.list(ctx, { clientId });
+  return restaurantAccessLabel(limited, restaurantIds, new Map(list.map((r) => [r.id, r.name])));
+}
+
+/**
+ * Régler les restaurants d'un compte client (T15c3) : « Accès à tous les
+ * restaurants » ou « Seulement ces restaurants » + cases. Le compte doit être
+ * celui du client de la page (sinon introuvable) ; chaque restaurant doit être
+ * de ce client (vérifié par la garde, sinon introuvable et rien ne change).
+ */
+export async function reglerRestaurantsUtilisateur(
+  _prev: RestaurantFormState,
+  formData: FormData,
+): Promise<RestaurantFormState> {
+  const session = await globalAdminSession();
+  const clientId = text(formData, "clientId");
+  const access = restaurantChoice(formData);
+  if (access === "invalid") return { status: "error", message: "Choisissez l'accès du compte." };
+  if (access.limited && access.restaurantIds.length === 0) {
+    return { status: "error", message: RESTAURANT_CHOICE_REQUIRED };
+  }
+  const data = getDataAccess();
+  try {
+    const target = await data.users.get(session.ctx, text(formData, "userId"));
+    // Compte d'un autre client que celui de la page (identifiant forgé) : introuvable.
+    if (target.clientId === null || target.clientId !== clientId) throw new NotFoundError("utilisateur");
+    const { user, restaurantIds } = await data.users.setRestaurantAccess(session.ctx, target.id, access);
+    revalidatePath(clientPage(clientId));
+    const list = await data.restaurants.list(session.ctx, { clientId });
+    // Client à un seul restaurant : le mot « restaurant » n'apparaît pas (T15b2).
+    const label =
+      list.length < 2 && !user.limitedToRestaurants
+        ? "accès complet"
+        : restaurantAccessSentence(user.limitedToRestaurants, restaurantIds, new Map(list.map((r) => [r.id, r.name])));
+    return { status: "ok", message: `Accès de ${user.name} enregistré : ${label}.` };
+  } catch (error) {
+    // Compte introuvable → USER_NOT_FOUND ; restaurant d'un autre client → RESTAURANT_NOT_FOUND.
+    return failure(error, USER_NOT_FOUND);
   }
 }
 
@@ -270,7 +355,7 @@ export async function changerRestaurantEcran(_prev: RestaurantFormState, formDat
     revalidatePath(screenPage(screen.id));
     return { status: "ok", message: `Écran « ${screen.name} » rangé dans « ${restaurant.name} ».` };
   } catch (error) {
-    if (error instanceof NotFoundError && !error.message.startsWith("Restaurant")) {
+    if (error instanceof NotFoundError && error.what !== "restaurant") {
       return { status: "error", message: SCREEN_NOT_FOUND };
     }
     return restaurantFailure(error);

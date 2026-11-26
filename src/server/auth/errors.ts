@@ -25,8 +25,11 @@ export class OtherTabError extends AccessDeniedError {
  */
 export class NotFoundError extends Error {
   override name = "NotFoundError";
+  /** Ce qui manque (« client », « restaurant », « utilisateur »…) : à tester plutôt que le message. */
+  readonly what: string;
   constructor(what = "élément") {
     super(`${what.charAt(0).toUpperCase()}${what.slice(1)} introuvable.`);
+    this.what = what;
   }
 }
 
