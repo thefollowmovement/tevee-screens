@@ -65,7 +65,14 @@ function restrictedAlertCondition(tx: Executor, scope: Scope): SQL | undefined {
   const visibleSyncJobs = tx
     .select({ id: jobs.id })
     .from(jobs)
-    .where(and(eq(jobs.clientId, scope.clientId), restrictedSyncJobCondition(tx, scope)));
+    .where(
+      and(
+        eq(jobs.clientId, scope.clientId),
+        restrictedSyncJobCondition(tx, scope),
+        // Le type annoncé par l'alerte est bien celui de la tâche visée.
+        sql`${jobs.type}::text = ${jobType}`,
+      ),
+    );
   return or(
     and(eq(alerts.targetType, "screen"), restrictedScreenCondition(tx, scope, alerts.targetId)),
     and(

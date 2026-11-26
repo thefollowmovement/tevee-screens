@@ -13,13 +13,23 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
-import { createDataAccess, MEDIA_USED_ELSEWHERE, RESTRICTED_ACCOUNT_DENIED } from "@/server/auth";
+import {
+  CAMPAIGN_SHARED_DENIED,
+  createDataAccess,
+  EXPRESS_SHARED_DENIED,
+  MEDIA_USED_ELSEWHERE,
+  RESTRICTED_ACCOUNT_DENIED,
+} from "@/server/auth";
+import { CAMPAIGN_NOT_FOUND, CHOICE_NOT_FOUND } from "@/app/(client)/campagnes/campaign-state";
+import { EXPRESS_CHOICE_NOT_FOUND, EXPRESS_NOT_FOUND } from "@/app/(client)/diffusion-express/express-state";
+import { CAMPAIGN_SHARED_NOTE, EXPRESS_SHARED_NOTE } from "@/server/restaurants/shared-labels";
 import {
   alerts,
   auditLog,
   campaignMedia,
   campaigns,
   campaignScreens,
+  expressBroadcastScreens,
   expressBroadcasts,
   jobs,
   media,
@@ -268,31 +278,128 @@ describe("QA T15c1 — médiathèque", () => {
   });
 });
 
-describe("QA T15c1 — campagnes et diffusion express (fermées au gérant)", () => {
-  it("lancer une diffusion sur sa Vitrine ou la Terrasse : refusée avec le message simple, rien créé", async () => {
+describe("T15c2 — campagnes et diffusion express du gérant (identifiants forgés dans les actions)", () => {
+  /** Campagne « mixte » (Vitrine + Terrasse) et diffusions en cours : mixte et Montmartre seule. */
+  async function shared() {
+    const { db } = f.handle;
+    const [mixte] = await db
+      .insert(campaigns)
+      .values({ clientId: f.ids.A, name: "Campagne mixte", frequency: "daily", allDay: true, startDate: "2037-01-01", mode: "replace" })
+      .returning();
+    await db.insert(campaignMedia).values({ campaignId: mixte!.id, mediaId: ids.libre, position: 0 });
+    await db.insert(campaignScreens).values([
+      { campaignId: mixte!.id, screenId: ids.vitrine },
+      { campaignId: mixte!.id, screenId: ids.terrasse },
+    ]);
+    const live = { clientId: f.ids.A, mediaId: ids.libre, status: "active" as const, startsAt: new Date(Date.now() - 60_000), endsAt: new Date(Date.now() + 3_600_000) };
+    const [eMixte] = await db.insert(expressBroadcasts).values({ ...live, xiboEventId: 4001 }).returning();
+    const [eMontmartre] = await db.insert(expressBroadcasts).values({ ...live, xiboEventId: 4002 }).returning();
+    await db.insert(expressBroadcastScreens).values([
+      { broadcastId: eMixte!.id, screenId: ids.vitrine },
+      { broadcastId: eMixte!.id, screenId: ids.terrasse },
+      { broadcastId: eMontmartre!.id, screenId: ids.terrasse },
+    ]);
+    return { mixte: mixte!.id, eMixte: eMixte!.id, eMontmartre: eMontmartre!.id };
+  }
+
+  it("lancer une diffusion sur la Terrasse : introuvable, rien créé ; sur sa Vitrine : lancée", async () => {
     await asGerant();
     const { lancerDiffusion } = await import("@/app/(client)/diffusion-express/actions");
-    for (const screenId of [ids.vitrine, ids.terrasse]) {
-      const r = await lancerDiffusion({ status: "idle" } as never, form({ screenIds: [screenId], mediaId: ids.libre, fin: "duree", dureeMinutes: "30" }));
-      expect(r).toMatchObject({ status: "error" });
+    const launch = (screenIds: string[]) =>
+      lancerDiffusion({ status: "idle" } as never, form({ screenIds, mediaId: ids.libre, fin: "duree", dureeMinutes: "30" }));
+    for (const screenIds of [[ids.terrasse], [ids.vitrine, ids.terrasse]]) {
+      const r = await launch(screenIds);
+      expect(r).toMatchObject({ status: "error", message: EXPRESS_CHOICE_NOT_FOUND });
       expect(JSON.stringify(r)).not.toContain("Terrasse");
     }
     expect(await f.handle.db.select().from(expressBroadcasts)).toEqual([]);
     expect(await f.handle.db.select().from(jobs).where(eq(jobs.type, "sync_express"))).toEqual([]);
+    expect(await launch([ids.vitrine])).toMatchObject({ status: "ok" });
+    expect((await f.handle.db.select().from(expressBroadcastScreens)).map((l) => l.screenId)).toEqual([ids.vitrine]);
   });
 
-  it("mettre en pause / supprimer / dupliquer la campagne de Montmartre : refusé, la campagne n'a pas bougé", async () => {
+  it("arrêter : diffusion mixte refusée (message lisible), diffusion de Montmartre introuvable, rien n'a bougé", async () => {
+    const { eMixte, eMontmartre } = await shared();
+    await asGerant();
+    const { annulerDiffusion } = await import("@/app/(client)/diffusion-express/actions");
+    expect(await annulerDiffusion({ status: "idle" } as never, form({ id: eMixte }))).toEqual({ status: "error", message: EXPRESS_SHARED_DENIED });
+    expect(await annulerDiffusion({ status: "idle" } as never, form({ id: eMontmartre }))).toEqual({ status: "error", message: EXPRESS_NOT_FOUND });
+    const rows = await f.handle.db.select().from(expressBroadcasts);
+    expect(rows.every((r) => r.status === "active")).toBe(true);
+    expect(await f.handle.db.select().from(jobs).where(eq(jobs.type, "sync_express"))).toEqual([]);
+  });
+
+  it("campagne de Montmartre forgée : pause / reprise / suppression / copie introuvables ; campagne mixte : refus lisible, copie limitée à la Vitrine", async () => {
+    const { mixte } = await shared();
     await asGerant();
     const c = await import("@/app/(client)/campagnes/actions");
     const idle = { status: "idle" } as never;
     for (const action of [c.mettreEnPause, c.supprimer, c.dupliquer, c.reprendre]) {
-      const r = await action(idle, form({ campaignId: ids.campaign }));
-      expect(r).toMatchObject({ status: "error", message: RESTRICTED_ACCOUNT_DENIED });
+      expect(await action(idle, form({ campaignId: ids.campaign }))).toEqual({ status: "error", message: CAMPAIGN_NOT_FOUND });
     }
-    const rows = await f.handle.db.select().from(campaigns);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ name: "Campagne Montmartre", status: "active", deletingAt: null });
+    for (const action of [c.mettreEnPause, c.supprimer, c.reprendre]) {
+      expect(await action(idle, form({ campaignId: mixte }))).toEqual({ status: "error", message: CAMPAIGN_SHARED_DENIED });
+    }
     expect(await f.handle.db.select().from(jobs).where(eq(jobs.type, "sync_campaign"))).toEqual([]);
+    expect(await c.dupliquer(idle, form({ campaignId: mixte }))).toMatchObject({ status: "ok" });
+    const copy = (await f.handle.db.select().from(campaigns).where(eq(campaigns.name, "Copie de Campagne mixte")))[0]!;
+    expect((await f.handle.db.select().from(campaignScreens).where(eq(campaignScreens.campaignId, copy.id))).map((l) => l.screenId)).toEqual([
+      ids.vitrine,
+    ]);
+    const originals = await f.handle.db.select().from(campaigns).where(eq(campaigns.status, "active"));
+    expect(originals.every((r) => r.deletingAt === null)).toBe(true);
+  });
+
+  it("enregistrer : création sur la Terrasse introuvable ; modifier la campagne mixte refusé ; celle de Montmartre introuvable", async () => {
+    const { mixte } = await shared();
+    await asGerant();
+    const { enregistrerCampagne } = await import("@/app/(client)/campagnes/actions");
+    const fields = (screenIds: string[], campaignId?: string) =>
+      form({
+        ...(campaignId ? { campaignId } : {}),
+        name: "Forgée",
+        mediaIds: [ids.libre],
+        screenIds,
+        frequency: "daily",
+        allDay: "1",
+        startDate: "2037-02-01",
+        endDate: "",
+        mode: "replace",
+      });
+    const idle = { status: "idle", message: null, errors: {} } as never;
+    expect(await enregistrerCampagne(idle, fields([ids.vitrine, ids.terrasse]))).toMatchObject({ status: "error", message: CHOICE_NOT_FOUND });
+    expect(await enregistrerCampagne(idle, fields([ids.vitrine], mixte))).toMatchObject({ status: "error", message: CAMPAIGN_SHARED_DENIED });
+    expect(await enregistrerCampagne(idle, fields([ids.vitrine], ids.campaign))).toMatchObject({ status: "error", message: CAMPAIGN_NOT_FOUND });
+    expect(await f.handle.db.select().from(campaigns).where(eq(campaigns.name, "Forgée"))).toEqual([]);
+    // Sur sa Vitrine : créée (redirection vers la liste).
+    await expect(enregistrerCampagne(idle, fields([ids.vitrine]))).rejects.toThrow(/redirect \/campagnes/);
+  });
+
+  it("pages : liste et diffusion express sans nom d'écran de Montmartre ; « Modifier » : phrase pour la mixte, 404 pour Montmartre", async () => {
+    const { mixte } = await shared();
+    await asGerant();
+    const liste = await render(async () => (await import("@/app/(client)/campagnes/page")).default());
+    expect(liste).toContain("Campagne mixte");
+    expect(liste).toContain("Vitrine + 1 écran d'un autre restaurant");
+    expect(liste).toContain(CAMPAIGN_SHARED_NOTE);
+    expect(liste).not.toContain("Modifier « Campagne mixte »");
+    expect(liste).not.toContain("Supprimer « Campagne mixte »");
+    expect(liste).toContain("Dupliquer « Campagne mixte »");
+    expect(liste).not.toContain("Campagne Montmartre");
+    const express = await render(async () => (await import("@/app/(client)/diffusion-express/page")).default());
+    expect(express).toContain(EXPRESS_SHARED_NOTE);
+    expect(express).toContain("Vitrine + 1 écran d'un autre restaurant");
+    for (const html of [liste, express]) {
+      expect(html).not.toContain("Terrasse secrète");
+      expect(html).not.toContain(ids.terrasse);
+      expect(html).not.toContain(RESTRICTED_ACCOUNT_DENIED);
+    }
+    const page = (await import("@/app/(client)/campagnes/[id]/modifier/page")).default;
+    const modifier = await render(async () => page({ params: Promise.resolve({ id: mixte }) } as never));
+    expect(modifier).toContain(CAMPAIGN_SHARED_NOTE);
+    expect(modifier).not.toContain("Terrasse secrète");
+    expect(modifier).not.toContain(`name="screenIds"`);
+    expect(await render(async () => page({ params: Promise.resolve({ id: ids.campaign }) } as never))).toBe("404");
   });
 
   it("pages « Nouvelle campagne » et « Planning » : rendues sans rien de Montmartre", async () => {
@@ -306,21 +413,6 @@ describe("QA T15c1 — campagnes et diffusion express (fermées au gérant)", ()
       expect(html).not.toContain(ids.montmartre);
     }
     expect(nouvelle).toContain("Vitrine");
-  });
-
-  it("page « Modifier » de la campagne de Montmartre : ne montre rien de la campagne (refus ou introuvable)", async () => {
-    await asGerant();
-    const page = (await import("@/app/(client)/campagnes/[id]/modifier/page")).default;
-    let html = "";
-    try {
-      html = await render(async () => page({ params: Promise.resolve({ id: ids.campaign }) } as never));
-    } catch (error) {
-      // Refus de la garde : page d'erreur générique de Next (pas de données).
-      expect((error as Error).message).toBe(RESTRICTED_ACCOUNT_DENIED);
-      return;
-    }
-    expect(html).not.toContain("Campagne Montmartre");
-    expect(html).not.toContain("Terrasse secrète");
   });
 });
 
