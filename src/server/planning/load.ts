@@ -55,6 +55,8 @@ function weekOccurrences(campaign: Campaign, frame: PlanningWeekFrame): Occurren
   try {
     return occurrences(campaign, frame.start, frame.end);
   } catch {
+    // Seul l'identifiant (jamais le nom ni les heures) : de quoi retrouver la ligne.
+    console.warn(`Planning : règle de la campagne ${campaign.id} non calculable, campagne ignorée.`);
     return [];
   }
 }

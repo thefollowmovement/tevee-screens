@@ -375,4 +375,51 @@ describe("dépôt : écrans des diffusions avec leur reprise", () => {
     expect((await data.expressBroadcasts.screenPeriods(ctx.adminAsA, [ids.expressB])).size).toBe(0);
     await expect(data.expressBroadcasts.screenPeriods(ctx.a, ["\u0000"])).rejects.toThrow();
   });
+
+  it("gérant limité à Bastille : seulement ses écrans, jamais Montmartre ni B ; écran repris → diffusion partagée invisible", async () => {
+    const { data, ids, handle } = f;
+    const { db } = handle;
+    const bastille = ids.restaurantA;
+    const [m] = await db.insert(restaurants).values({ clientId: ids.A, name: "Montmartre" }).returning();
+    await db.update(screens).set({ restaurantId: bastille }).where(eq(screens.id, ids.screenA));
+    const salle = await addScreen("Salle Montmartre", m!.id, 2);
+    const broadcast = async (screenIds: string[]) => {
+      const [e] = await db
+        .insert(expressBroadcasts)
+        .values({
+          clientId: ids.A,
+          mediaId: ids.mediaA,
+          status: "active",
+          startsAt: new Date("2026-11-25T14:00:00Z"),
+          endsAt: new Date("2026-11-25T16:00:00Z"),
+        })
+        .returning();
+      await db.insert(expressBroadcastScreens).values(screenIds.map((screenId) => ({ broadcastId: e!.id, screenId })));
+      return e!.id;
+    };
+    const mixte = await broadcast([ids.screenA, salle]);
+    const montmartreOnly = await broadcast([salle]);
+    const [g] = await db
+      .insert(users)
+      .values({ email: "bastille2@comptoir.example.com", name: "Gérant Bastille", role: "client", clientId: ids.A, limitedToRestaurants: true })
+      .returning();
+    await db.insert(userRestaurants).values({ userId: g!.id, restaurantId: bastille, clientId: ids.A });
+    const gerantBastille: AccessContext = { userId: g!.id, role: "client", clientId: ids.A, restaurantIds: [bastille] };
+
+    const periods = await data.expressBroadcasts.screenPeriods(gerantBastille, [mixte, montmartreOnly, ids.expressB]);
+    // (1) seule la diffusion mixte, avec seulement la Vitrine ; (2) Montmartre seul et B absents.
+    expect([...periods.keys()]).toEqual([mixte]);
+    expect(periods.get(mixte)).toEqual([{ screenId: ids.screenA, releasedAt: null }]);
+    expect(JSON.stringify([...periods])).not.toContain(salle);
+    // Le franchisé, lui, reçoit les deux écrans.
+    expect((await data.expressBroadcasts.screenPeriods(f.ctx.a, [mixte])).get(mixte)?.map((p) => p.screenId).sort()).toEqual(
+      [ids.screenA, salle].sort(),
+    );
+    // (3) Vitrine reprise par une diffusion plus récente : la diffusion partagée ne passe plus chez lui.
+    await db
+      .update(expressBroadcastScreens)
+      .set({ releasedAt: new Date("2026-11-25T15:00:00Z") })
+      .where(eq(expressBroadcastScreens.screenId, ids.screenA));
+    expect((await data.expressBroadcasts.screenPeriods(gerantBastille, [mixte, montmartreOnly, ids.expressB])).size).toBe(0);
+  });
 });
