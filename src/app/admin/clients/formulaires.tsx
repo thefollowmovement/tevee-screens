@@ -23,7 +23,8 @@ export interface RestaurantOption {
 
 const choice =
   "flex min-h-11 items-center gap-3 rounded-lg px-2 text-base font-medium text-prune-noir hover:bg-creme has-focus-visible:outline-2 has-focus-visible:outline-prune-noir";
-const box = "size-5 shrink-0 accent-prune-noir";
+// Case de 20 px de large mais 44 px de haut : la zone mesurée reste ≥ 44 px (le navigateur la dessine centrée).
+const box = "h-11 w-5 shrink-0 accent-prune-noir";
 
 /**
  * « Accès à tous les restaurants » / « Seulement ces restaurants : » + une
