@@ -313,17 +313,14 @@ async function screenIdsOf(tx: Executor, id: string): Promise<string[]> {
   return rows.map((r) => r.screenId);
 }
 
-/** Dernière tâche qui permet de relancer le retrait d'une annulée sans numéro d'événement. */
-const RETRYABLE_JOB = new Set<string>(["failed", "pending", "running", "waiting"]);
-
 /**
  * Vrai si `requestCancel` accepterait l'annulation à `now` : diffusion en
  * attente ou en cours dont la fin n'est pas passée, ou déjà annulée mais
  * encore enregistrée dans Xibo, ou annulée dont la dernière tâche
- * `sync_express` (`lastJobStatus`) a échoué ou tourne encore (T10b2a :
- * arrêtée pendant le lancement, numéro d'événement inconnu — la réponse de
- * création a pu se perdre, un événement peut donc exister) → nouvel essai du
- * retrait (une tâche active est réutilisée : un seul retrait à la fois). Partagé
+ * `sync_express` (`lastJobStatus`) a échoué (T10b2a : arrêtée pendant le
+ * lancement, numéro d'événement inconnu — la réponse de création a pu se
+ * perdre, un événement peut donc exister) → nouvel essai du retrait. Tant que
+ * ce nouvel essai tourne, une nouvelle demande est refusée (une seule tâche). Partagé
  * avec la lecture de la page (bouton « Arrêter » / « Réessayer l'arrêt »).
  */
 export function isExpressCancellable(
@@ -331,9 +328,7 @@ export function isExpressCancellable(
   now: Date,
   lastJobStatus?: string | null,
 ): boolean {
-  const retry =
-    b.status === "cancelled" &&
-    (b.xiboEventId !== null || (lastJobStatus !== undefined && lastJobStatus !== null && RETRYABLE_JOB.has(lastJobStatus)));
+  const retry = b.status === "cancelled" && (b.xiboEventId !== null || lastJobStatus === "failed");
   const live = (b.status === "pending" || b.status === "active") && b.endsAt.getTime() > now.getTime();
   return live || retry;
 }

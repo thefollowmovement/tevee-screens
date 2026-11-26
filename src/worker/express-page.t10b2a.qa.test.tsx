@@ -460,15 +460,16 @@ describe("QA T10b2a — « Arrêt en cours » sans bouton", () => {
     state.headers = await f.login("b");
     expect((await cancel(b.id, f.ids.B)).status).toBe("error");
     state.headers = await f.login("a");
-    // Deux clics : une seule tâche active.
+    // Deux clics : le second est refusé tant que le nouvel essai tourne → une seule tâche active.
     expect(await cancel(b.id, f.ids.A)).toMatchObject({ status: "ok" });
-    expect(await cancel(b.id, f.ids.A)).toMatchObject({ status: "ok" });
+    expect(await cancel(b.id, f.ids.A)).toMatchObject({ status: "error" });
     const active = (await f.handle.db.select().from(jobs)).filter(
       (j) => j.type === "sync_express" && j.payload.broadcastId === b.id && ["pending", "running", "waiting"].includes(j.status),
     );
     expect(active).toHaveLength(1);
     html = await page();
     expect(html).toContain('data-auto-refresh="oui"');
+    for (const l of lineOf(html, "stopping")) if (l.includes("Réessayer")) expect(l).not.toContain(b.id);
     await runAll();
     html = await page();
     expect(lineOf(html, "stopping")).toHaveLength(n0);
