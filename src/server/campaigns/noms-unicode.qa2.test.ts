@@ -1,7 +1,8 @@
 // T09a QA tour 2 : noms de campagne et caractères Unicode piégeux.
 // Vérifie la correction du défaut 1 (tour 1) sur d'autres caractères invisibles,
 // sans refuser à tort les noms ordinaires d'un commerçant (accents, typographie
-// française, emojis simples, autres écritures).
+// française, symboles de texte, autres écritures). Emojis refusés depuis T09e
+// (réponse de Mehdi) : voir validate.emoji.test.ts.
 import { describe, expect, it } from "vitest";
 import { validateCampaignRule, type CampaignRuleInput } from "./validate";
 import { CAMPAIGN_MESSAGES as M, NAME_MAX_LENGTH } from "./index";
@@ -68,10 +69,9 @@ describe("noms ordinaires d'un commerçant : acceptés", () => {
     ["ligatures et apostrophe typographique", "L’été de l’Œuf"],
     ["guillemets français avec espaces insécables", "« Promo »"],
     ["pourcentage avec espace fine insécable", "Soldes -50 %"],
-    ["emoji avec sélecteur de variante U+FE0F", "Soldes ❤️"],
-    ["emoji avec couleur de peau", "Merci \u{1F44D}\u{1F3FD}"],
-    ["drapeau français (indicateurs régionaux)", "\u{1F1EB}\u{1F1F7} Fabriqué en France"],
-    ["sapin de Noël", "\u{1F384} Noël"],
+    ["symboles de texte sans sélecteur emoji", "J'♥ Paris © ™ ® ‼ ✔ ★ → 1 # *"],
+    ["euro, degré, numéro, fractions, points de suspension", "Café 2 € – 30° – n° 1 – ½ prix…"],
+    ["chiffres seuls", "2026"],
     ["arabe sans caractère de contrôle", "عرض خاص"],
     ["hébreu", "מבצע"],
     ["chinois", "春节促销"],
@@ -86,11 +86,12 @@ describe("noms ordinaires d'un commerçant : acceptés", () => {
 });
 
 describe("longueur du nom comptée en caractères, pas en unités UTF-16", () => {
-  it(`${NAME_MAX_LENGTH} emojis (hors plan de base) : accepté`, () => {
-    expect(acceptedName("\u{1F384}".repeat(NAME_MAX_LENGTH))).toHaveLength(NAME_MAX_LENGTH * 2);
+  // T09e : emojis refusés, on mesure avec un idéogramme hors plan de base (U+20000).
+  it(`${NAME_MAX_LENGTH} caractères hors plan de base : accepté`, () => {
+    expect(acceptedName("\u{20000}".repeat(NAME_MAX_LENGTH))).toHaveLength(NAME_MAX_LENGTH * 2);
   });
-  it(`${NAME_MAX_LENGTH + 1} emojis : trop long`, () => {
-    expect(nameError("\u{1F384}".repeat(NAME_MAX_LENGTH + 1))).toBe(M.nameTooLong);
+  it(`${NAME_MAX_LENGTH + 1} caractères hors plan de base : trop long`, () => {
+    expect(nameError("\u{20000}".repeat(NAME_MAX_LENGTH + 1))).toBe(M.nameTooLong);
   });
   it(`${NAME_MAX_LENGTH} caractères entourés d'espaces : accepté (espaces retirés avant de compter)`, () => {
     expect(acceptedName(`   ${"é".repeat(NAME_MAX_LENGTH)}   `)).toBe("é".repeat(NAME_MAX_LENGTH));
