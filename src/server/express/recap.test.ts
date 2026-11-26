@@ -40,6 +40,17 @@ describe("récapitulatif", () => {
     expect(endSummary(input("fermeture"), now)).toBeNull();
   });
 
+  it("hors bornes du service (moins de 5 min, plus de 7 jours) : « à préciser » (null)", () => {
+    const now = new Date("2026-11-26T10:00:00Z"); // 11:00 à Paris
+    expect(endSummary(input("date", { dateFin: "2026-11-26T11:03" }), now)).toBeNull();
+    expect(endSummary(input("heure", { heureFin: "11:04" }), now)).toBeNull();
+    expect(endSummary(input("date", { dateFin: "2026-11-26T11:05" }), now)).toBe("jusqu'à 11:05");
+    expect(endSummary(input("date", { dateFin: "2026-12-03T11:00" }), now)).toBe("jusqu'au jeudi 3 décembre 11:00");
+    expect(endSummary(input("date", { dateFin: "2026-12-03T11:01" }), now)).toBeNull();
+    expect(endSummary(input("duree", { dureeMinutes: "3" }), now)).toBeNull();
+    expect(endSummary(input("duree", { dureeMinutes: "20000" }), now)).toBeNull();
+  });
+
   it("changement d'heure : heure inexistante (mars) refusée, heure répétée (octobre) signalée", () => {
     // Samedi 28 mars 2026, 12:00 à Paris : 02:30 demain n'existe pas.
     expect(endSummary(input("heure", { heureFin: "02:30" }), new Date("2026-03-28T11:00:00Z"))).toBeNull();

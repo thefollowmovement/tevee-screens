@@ -4,6 +4,7 @@
 // l'envoi (horloge du serveur).
 import { formatExpressUntil } from "./display";
 import { parseExpressEnd, type ExpressEndInput } from "./end-input";
+import { validateExpressEnd } from "./rules";
 
 /** Règle française : 0 et 1 au singulier. */
 const plural = (n: number, one: string, many: string) => `${n} ${n <= 1 ? one : many}`;
@@ -24,15 +25,15 @@ export function durationLabel(minutes: number): string {
 /**
  * Fin en clair : « pendant 1 heure », « jusqu'à 18:30 », « jusqu'à demain
  * 02:00 », « jusqu'au jeudi 3 décembre 18:30 » ; `null` si la saisie n'est pas
- * encore complète ou valide (le serveur dira pourquoi à l'envoi).
+ * encore complète ou valide, ou hors des bornes du service (au moins 5 min,
+ * au plus 7 jours : `validateExpressEnd`) — le serveur dira pourquoi à l'envoi.
  */
 export function endSummary(input: ExpressEndInput, now: Date): string | null {
-  if (input.fin === "duree") {
-    const minutes = Number(input.dureeMinutes);
-    return Number.isInteger(minutes) && minutes > 0 ? `pendant ${durationLabel(minutes)}` : null;
-  }
   const end = parseExpressEnd(input, now);
-  return end.ok && end.endsAt.getTime() > now.getTime() ? formatExpressUntil(end.endsAt, now) : null;
+  // Hors bornes (moins de 5 min, plus de 7 jours) : le serveur refusera → « à préciser ».
+  if (!end.ok || validateExpressEnd(end.endsAt, now) !== null) return null;
+  if (input.fin === "duree") return `pendant ${durationLabel(Number(input.dureeMinutes))}`;
+  return formatExpressUntil(end.endsAt, now);
 }
 
 export interface ReplacementInput {

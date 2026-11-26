@@ -162,13 +162,18 @@ function ScreenOption({
   );
 }
 
-/** Horloge du récapitulatif : celle du serveur au rendu, puis celle du navigateur toutes les 30 s. */
+/**
+ * Horloge du récapitulatif : celle du serveur au rendu, puis, toutes les 30 s,
+ * l'horloge du navigateur corrigée de l'écart serveur ↔ navigateur mesuré au
+ * montage (un téléphone mal réglé ne change pas le « aujourd'hui / demain »).
+ */
 function useNow(nowIso: string): Date {
   const [now, setNow] = useState(() => new Date(nowIso));
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 30_000);
+    const offset = new Date(nowIso).getTime() - Date.now();
+    const timer = setInterval(() => setNow(new Date(Date.now() + offset)), 30_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [nowIso]);
   return now;
 }
 
@@ -188,7 +193,9 @@ export function ExpressForm(props: ExpressFormProps) {
   const ready = screens.filter((s) => s.ready);
   const checked = new Set(ready.filter((s) => selected.has(s.id)).map((s) => s.id));
   const screenName = new Map(screens.map((s) => [s.id, s.name]));
-  const restaurantCount = new Set(ready.filter((s) => checked.has(s.id)).map((s) => s.restaurantId)).size;
+  const restaurantCount = new Set(
+    ready.filter((s) => checked.has(s.id) && s.restaurantId !== null).map((s) => s.restaurantId),
+  ).size;
   const chosenMedia = media.find((m) => m.id === mediaId);
   const endText = endSummary({ fin, dureeMinutes: String(DEFAULT_DURATION_MINUTES), heureFin, dateFin }, now);
   const replaced = replacementParts(replacements, checked, screenName);

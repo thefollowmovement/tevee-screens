@@ -419,7 +419,7 @@ describe("QA T10b2a — heure de fin : récapitulatif = ce que le serveur enregi
     expect(end.ok && end.endsAt.getTime() - now.getTime()).toBeGreaterThanOrEqual(3_600_000);
   });
 
-  // BUG (non bloquant) — la page propose « dans au moins 1 h, arrondie au quart
+  // Corrigé au tour 2 (était un `it.fails` de la QA). Constat d'origine : la page propose « dans au moins 1 h, arrondie au quart
   // d'heure » (`suggestedEnd`, page-data.ts). Le dernier dimanche d'octobre à
   // 02:20 heure d'été, la valeur proposée est « 02:30 » (= 02:30 heure
   // d'hiver, 1 h 10 plus tard), mais « 02:30 » existe deux fois et le serveur
@@ -427,7 +427,7 @@ describe("QA T10b2a — heure de fin : récapitulatif = ce que le serveur enregi
   // d'au moins 1 heure. Le récapitulatif l'affiche honnêtement (« jusqu'à 02:30
   // (heure d'été) »), mais la valeur proposée ne tient pas sa promesse.
   // Même chose pour « Dates personnalisées » (2026-10-25T02:30).
-  it.fails("valeurs proposées au changement d'heure d'octobre (02:20 heure d'été) : au moins 1 h", async () => {
+  it("valeurs proposées au changement d'heure d'octobre (02:20 heure d'été) : au moins 1 h", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-25T00:20:00Z") });
     const now = new Date();
     const pd = await loadExpressPage(ctxA, now);

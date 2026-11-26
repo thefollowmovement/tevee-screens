@@ -38,6 +38,8 @@ export interface ExpressView {
   startLabel: string;
   /** Fin en heure de Paris : « jusqu'à 18:30 », « jusqu'à demain 02:00 », « jusqu'au jeudi 3 décembre 18:30 ». */
   endLabel: string;
+  /** Dernière tâche de la diffusion en attente ou en cours (la page se recharge tant que c'est vrai). */
+  syncing: boolean;
   /** Vrai seulement si l'annulation serait acceptée maintenant (même règle que la garde). */
   canCancel: boolean;
 }
@@ -82,7 +84,8 @@ export async function expressOverview(ctx: AccessContext, options: ServiceOption
       endsAt: b.endsAt,
       startLabel: formatExpressMoment(b.startsAt, now),
       endLabel: formatExpressUntil(b.endsAt, now),
-      canCancel: isExpressCancellable(b, now),
+      syncing: ["pending", "running", "waiting"].includes(jobs.get(b.id)?.status ?? ""),
+      canCancel: isExpressCancellable(b, now, jobs.get(b.id)?.status),
     };
   };
   return { current: list.current.map(view), upcoming: list.upcoming.map(view), recent: list.recent.map(view) };

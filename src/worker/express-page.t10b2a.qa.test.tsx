@@ -435,16 +435,12 @@ describe("QA T10b2a — « Arrêt en cours » sans bouton", () => {
     return b;
   }
 
-  // BUG (non bloquant) — critère 4 : « Réessayer l'arrêt » sur « Arrêt en
-  // cours ». Diffusion arrêtée pendant « En préparation » puis retrait en
-  // échec (panne du serveur des écrans) : la page l'affiche « Arrêt en cours »
-  // avec « L'arrêt … n'a pas pu se faire », mais SANS bouton (canCancel exige
-  // un numéro d'événement) et l'action d'arrêt la refuse. Le commerçant n'a
-  // aucun moyen d'agir ; la page se recharge toutes les 5 s tant que le
-  // nettoyage automatique (une seule tentative) n'a pas réussi — et pour
-  // toujours s'il échoue aussi. Rien ne passe sur les écrans (aucun événement
-  // créé), donc pas de visuel bloqué à l'écran.
-  it.fails("arrêt pendant « En préparation » + retrait en échec : « Arrêt en cours » propose « Réessayer l'arrêt »", async () => {
+  // Corrigé au tour 2 (était un `it.fails` de la QA) — critère 4 : « Réessayer
+  // l'arrêt » sur « Arrêt en cours ». Diffusion arrêtée pendant « En
+  // préparation » puis retrait en échec (panne du serveur des écrans) : le
+  // bouton est proposé (un événement peut exister si la réponse de création
+  // s'est perdue) et l'action d'arrêt relance le retrait.
+  it("arrêt pendant « En préparation » + retrait en échec : « Arrêt en cours » propose « Réessayer l'arrêt »", async () => {
     const b = await stuckWithoutEvent();
     const html = await page();
     const line = lines(html).find((l) => l.includes(b.id) || l.includes("Arrêt en cours"))!;
@@ -452,21 +448,38 @@ describe("QA T10b2a — « Arrêt en cours » sans bouton", () => {
     expect(line).toMatch(/<button type="submit"[^>]*>Réessayer l'arrêt<\/button>/);
   });
 
-  it("même cas : constaté sans bouton, auto-rafraîchissement actif ; le nettoyage automatique le résout quand le serveur revient", async () => {
-    const n0 = lineOf(await page(), "stopping").length; // le cas précédent (it.fails) en a laissé un
+  it("même cas : « Réessayer l'arrêt » relance le retrait (une seule tâche active), puis « Annulée » ; B ne peut pas le relancer", async () => {
+    const n0 = lineOf(await page(), "stopping").length; // le cas précédent en a laissé un
     const b = await stuckWithoutEvent();
     let html = await page();
     const stuck = lineOf(html, "stopping");
     expect(stuck).toHaveLength(n0 + 1);
-    for (const l of stuck) expect(l).not.toContain("Réessayer l'arrêt");
+    for (const l of stuck) expect(l).toContain("Réessayer l'arrêt");
+    expect(html).toContain('data-auto-refresh="non"'); // tâche en échec pour de bon : pas de rechargement sans fin
+    // Un autre client ne peut pas relancer l'arrêt (introuvable).
+    state.headers = await f.login("b");
+    expect((await cancel(b.id, f.ids.B)).status).toBe("error");
+    state.headers = await f.login("a");
+    // Deux clics : une seule tâche active.
+    expect(await cancel(b.id, f.ids.A)).toMatchObject({ status: "ok" });
+    expect(await cancel(b.id, f.ids.A)).toMatchObject({ status: "ok" });
+    const active = (await f.handle.db.select().from(jobs)).filter(
+      (j) => j.type === "sync_express" && j.payload.broadcastId === b.id && ["pending", "running", "waiting"].includes(j.status),
+    );
+    expect(active).toHaveLength(1);
+    html = await page();
     expect(html).toContain('data-auto-refresh="oui"');
-    expect((await cancel(b.id, f.ids.A)).status).toBe("error");
+    await runAll();
+    html = await page();
+    expect(lineOf(html, "stopping")).toHaveLength(n0);
+    for (const l of lineOf(html, "stopping")) expect(l).not.toContain(b.id);
+    expect(await row(b.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
+    expect(lineOf(html, "cancelled").length).toBeGreaterThanOrEqual(1);
+    // Le nettoyage automatique résout aussi celle laissée par le cas précédent quand le serveur revient.
     const { scheduleExpressCleanups } = await import("@/worker/jobs/express");
     await scheduleExpressCleanups(deps);
     await runAll();
-    html = await page();
-    expect(lineOf(html, "stopping")).toHaveLength(0);
+    expect(lineOf(await page(), "stopping")).toHaveLength(0);
     expect(await row(b.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
-    expect(lineOf(html, "cancelled").length).toBeGreaterThanOrEqual(1);
   });
 });

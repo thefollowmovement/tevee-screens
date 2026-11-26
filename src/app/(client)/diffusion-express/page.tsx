@@ -37,7 +37,11 @@ export default async function DiffusionExpressPage() {
   const active = [...current, ...upcoming, ...recent.filter((b) => b.status === "stopping")];
   const history = recent.filter((b) => b.status !== "stopping");
   const thumbnails = new Map(data.media.map((m) => [m.id, m.thumbnailUrl]));
-  const refreshing = [...active, ...history].some((b) => b.status === "preparing" || b.status === "stopping");
+  // Rechargement seulement tant qu'une tâche tourne encore (jamais sans fin
+  // sur une diffusion dont la dernière tâche a échoué pour de bon).
+  const refreshing = [...active, ...history].some(
+    (b) => (b.status === "preparing" || b.status === "stopping") && b.syncing,
+  );
 
   return (
     <EspaceClient session={session}>

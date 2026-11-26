@@ -9,6 +9,7 @@ import { listLibrary } from "@/server/media/library";
 import { toParisInputValue } from "@/server/publish/period";
 import { offlineThresholdMinutes } from "@/server/screens/overview";
 import { computeScreenState, type ScreenDisplayState } from "@/server/screens/status";
+import { parseExpressEnd } from "./end-input";
 import { expressOverview, expressReplacementPreview, type ExpressOverview, type ExpressReplacementView } from "./overview";
 import { EXPRESS_MAX_DURATION_MS } from "./rules";
 
@@ -64,9 +65,27 @@ export interface ExpressPageData {
 
 const QUARTER_MS = 15 * 60_000;
 
-/** Fin proposée : dans au moins 1 h, arrondie au quart d'heure suivant. */
-function suggestedEnd(now: Date): Date {
-  return new Date(Math.ceil((now.getTime() + 3_600_000) / QUARTER_MS) * QUARTER_MS);
+const HOUR_MS = 3_600_000;
+
+/**
+ * Fin proposée : dans au moins 1 h, arrondie au quart d'heure suivant, et
+ * telle que l'heure murale affichée, relue par le serveur (`parseExpressEnd`,
+ * « Jusqu'à une heure » comme « Dates personnalisées »), donne encore au moins
+ * 1 h. Nuit du retour à l'heure d'hiver : une heure répétée (02:30) serait
+ * relue comme sa première occurrence (plus tôt) → on avance d'un quart
+ * d'heure jusqu'à une heure qui tient la promesse.
+ */
+export function suggestedEnd(now: Date): Date {
+  let end = new Date(Math.ceil((now.getTime() + HOUR_MS) / QUARTER_MS) * QUARTER_MS);
+  for (let i = 0; i < 12; i++) {
+    const wall = toParisInputValue(end);
+    const byTime = parseExpressEnd({ fin: "heure", heureFin: wall.slice(11, 16), dureeMinutes: "", dateFin: "" }, now);
+    const byDate = parseExpressEnd({ fin: "date", heureFin: "", dureeMinutes: "", dateFin: wall }, now);
+    const long = (r: typeof byTime) => r.ok && r.endsAt.getTime() - now.getTime() >= HOUR_MS;
+    if (long(byTime) && long(byDate)) return end;
+    end = new Date(end.getTime() + QUARTER_MS);
+  }
+  return end;
 }
 
 export async function loadExpressPage(

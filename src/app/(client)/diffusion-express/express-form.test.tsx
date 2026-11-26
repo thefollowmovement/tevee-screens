@@ -155,6 +155,12 @@ describe("formulaire « Diffusion express »", () => {
     expect(within(group).getAllByRole("checkbox").map((c) => c.getAttribute("value"))).toEqual(["s-m1", "s-m2"]);
   });
 
+  it("compteur de restaurants : un écran sans restaurant n'ajoute pas de restaurant", () => {
+    const screens = [...MULTI.screens!, scr("s-x", "Écran sans restaurant", null as unknown as string)];
+    render(<ExpressForm {...props({ ...MULTI, screens })} />);
+    expect(screen.getByTestId("compteur-ecrans")).toHaveTextContent("4 écrans dans 2 restaurants sélectionnés");
+  });
+
   it("récapitulatif : « Remplacera la diffusion en cours sur : … » seulement pour les écrans cochés", async () => {
     const user = userEvent.setup();
     render(
