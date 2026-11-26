@@ -23,6 +23,8 @@ export interface CampaignRow {
   stateLabel: string;
   sentence: string;
   screenNames: string[];
+  /** Restaurants des écrans visés (filtre par restaurant, T15b2). */
+  restaurantIds: string[];
   periodLabel: string;
   modeLabel: "Remplace" | "Dans la rotation";
   paused: boolean;
@@ -97,6 +99,7 @@ export async function listCampaignRows(
     data.jobs.list(ctx, { type: "sync_campaign" }),
   ]);
   const screenNames = new Map(screens.map((s) => [s.id, s.name]));
+  const screenRestaurant = new Map(screens.map((s) => [s.id, s.restaurantId]));
   const mediaById = new Map(library.map((m) => [m.id, m]));
   const sync = syncByCampaign(jobs);
   return Promise.all(
@@ -109,6 +112,9 @@ export async function listCampaignRows(
         .map((id) => screenNames.get(id))
         .filter((n): n is string => n !== undefined)
         .sort((a, b) => a.localeCompare(b, "fr"));
+      const restaurantIds = [
+        ...new Set(screenIds.map((id) => screenRestaurant.get(id)).filter((r): r is string => typeof r === "string")),
+      ];
       const first = mediaById.get(mediaIds[0] ?? "");
       const deleting = campaign.deletingAt !== null;
       const state = campaignState(campaign, campaign.status, now);
@@ -119,6 +125,7 @@ export async function listCampaignRows(
         stateLabel: deleting ? "En cours de suppression" : formatCampaignState(state, now),
         sentence: describeCampaign(campaign, { mediaCount: mediaIds.length }),
         screenNames: names,
+        restaurantIds,
         periodLabel: periodLabel(campaign),
         modeLabel: campaign.mode === "replace" ? "Remplace" : "Dans la rotation",
         paused: campaign.status === "paused",
