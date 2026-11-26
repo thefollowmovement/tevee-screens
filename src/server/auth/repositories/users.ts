@@ -208,6 +208,10 @@ export function usersRepository(db: Database) {
         throw new ValidationError("Réglage des restaurants invalide.");
       }
       for (const rid of access.restaurantIds) assertIdentifier(rid, "restaurant");
+      // Reprise T15c1 : une liste avec un compte non limité est une erreur de l'appelant (jamais ignorée).
+      if (!access.limited && access.restaurantIds.length > 0) {
+        throw new ValidationError("Un compte non limité ne peut pas avoir de liste de restaurants.");
+      }
       const wanted = access.limited ? [...new Set(access.restaurantIds)] : [];
       return db.transaction(async (tx) => {
         const scope = resolveScope(ctx);

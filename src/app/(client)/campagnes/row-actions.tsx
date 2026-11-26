@@ -18,6 +18,7 @@ export function CampaignRowActions({
   espaceClientId,
   paused,
   retry,
+  editable = true,
 }: {
   campaignId: string;
   name: string;
@@ -26,6 +27,11 @@ export function CampaignRowActions({
   paused: boolean;
   /** La dernière mise à jour des écrans a échoué : bouton « Réessayer la mise à jour ». */
   retry: boolean;
+  /**
+   * Faux pour un gérant quand la campagne passe aussi dans d'autres
+   * restaurants (T15c2) : seul « Dupliquer » est proposé.
+   */
+  editable?: boolean;
 }) {
   const [pauseOnlyState, pauseOnlyAction, pausingOnly] = useActionState(mettreEnPause, ACTION_IDLE);
   const [resumeState, resumeAction, resuming] = useActionState(reprendre, ACTION_IDLE);
@@ -57,7 +63,7 @@ export function CampaignRowActions({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
-        {retry && (
+        {editable && retry && (
           <form action={retryAction} onSubmit={() => setLast(retryKind)}>
             {hidden}
             <button type="submit" disabled={retrying} aria-label={`Réessayer la mise à jour de « ${name} »`} className={primaryButton}>
@@ -65,39 +71,45 @@ export function CampaignRowActions({
             </button>
           </form>
         )}
-        <Link
-          href={`/campagnes/${encodeURIComponent(campaignId)}/modifier`}
-          aria-label={`Modifier « ${name} »`}
-          className={secondaryButton}
-        >
-          Modifier
-        </Link>
-        <form action={pauseAction} onSubmit={() => setLast(pauseKind)}>
-          {hidden}
-          <button
-            type="submit"
-            disabled={pausing}
-            aria-label={`${paused ? "Reprendre" : "Pause"} « ${name} »`}
-            className={secondaryButton}
-          >
-            {paused ? "Reprendre" : "Pause"}
-          </button>
-        </form>
+        {editable && (
+          <>
+            <Link
+              href={`/campagnes/${encodeURIComponent(campaignId)}/modifier`}
+              aria-label={`Modifier « ${name} »`}
+              className={secondaryButton}
+            >
+              Modifier
+            </Link>
+            <form action={pauseAction} onSubmit={() => setLast(pauseKind)}>
+              {hidden}
+              <button
+                type="submit"
+                disabled={pausing}
+                aria-label={`${paused ? "Reprendre" : "Pause"} « ${name} »`}
+                className={secondaryButton}
+              >
+                {paused ? "Reprendre" : "Pause"}
+              </button>
+            </form>
+          </>
+        )}
         <form action={copyAction} onSubmit={() => setLast("copy")}>
           {hidden}
           <button type="submit" disabled={copying} aria-label={`Dupliquer « ${name} »`} className={secondaryButton}>
             Dupliquer
           </button>
         </form>
-        <button
-          type="button"
-          disabled={deleting}
-          aria-label={`Supprimer « ${name} »`}
-          className={secondaryButton}
-          onClick={() => dialogRef.current?.showModal()}
-        >
-          Supprimer
-        </button>
+        {editable && (
+          <button
+            type="button"
+            disabled={deleting}
+            aria-label={`Supprimer « ${name} »`}
+            className={secondaryButton}
+            onClick={() => dialogRef.current?.showModal()}
+          >
+            Supprimer
+          </button>
+        )}
       </div>
 
       {state.status !== "idle" && (

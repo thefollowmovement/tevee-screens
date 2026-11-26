@@ -168,7 +168,7 @@ describe("QA T15c1 — droits changés (limité ↔ non limité, restaurant reti
   });
 
   it("limité → non limité → limité : Montmartre visible puis de nouveau introuvable ; la liste est vidée au passage", async () => {
-    await f.data.users.setRestaurantAccess(f.ctx.admin, ids.gerant, { limited: false, restaurantIds: [ids.bastille, ids.montmartre] });
+    await f.data.users.setRestaurantAccess(f.ctx.admin, ids.gerant, { limited: false, restaurantIds: [] });
     const { db } = f.handle;
     expect(await db.select().from(userRestaurants).where(eq(userRestaurants.userId, ids.gerant))).toEqual([]);
     let ctx = await freshCtx(ids.gerant);
@@ -312,11 +312,14 @@ describe("QA T15c1 — identifiants forgés par le gérant", () => {
 });
 
 describe("QA T15c1 — médiathèque partagée : suppression", () => {
-  it("visuel utilisé seulement par une campagne (aucun écran) : suppression refusée au gérant, rien marqué, aucune tâche", async () => {
+  it("visuel utilisé seulement par une campagne et une diffusion de Bastille : usage habituel (T15c2), rien marqué, aucune tâche", async () => {
     const { db } = f.handle;
     // mediaA est sur la Vitrine, dans la campagne A et la diffusion A : on le retire de la Vitrine.
     await db.delete(screenItems).where(eq(screenItems.mediaId, f.ids.mediaA));
-    await expect(f.data.media.requestDeletion(gerant, f.ids.mediaA)).rejects.toThrow(MEDIA_USED_ELSEWHERE);
+    // T15c2 : la campagne et la diffusion ne passent que sur la Vitrine (Bastille) : pas « ailleurs ».
+    const own = await f.data.media.requestDeletion(gerant, f.ids.mediaA);
+    expect(own.job).toBeNull();
+    expect(own.usage.map((u) => u.kind).sort()).toEqual(["campaign", "express"]);
     const [m] = await db.select().from(media).where(eq(media.id, f.ids.mediaA));
     expect(m!.deletingAt).toBeNull();
     const del = await db.select().from(jobs).where(and(eq(jobs.type, "delete_media"), eq(jobs.clientId, ids.A)));
@@ -352,24 +355,22 @@ describe("QA T15c1 — médiathèque partagée : suppression", () => {
 });
 
 describe("QA T15c1 — campagnes et diffusions express forgées", () => {
-  it("chaque opération par identifiant (A ou B) est refusée au gérant, sans fuite de données", async () => {
+  it("chaque opération par identifiant de B est introuvable pour le gérant, sans fuite de données (T15c2 : plus de refus provisoire)", async () => {
     const calls: Array<() => Promise<unknown>> = [
-      () => f.data.campaigns.get(gerant, f.ids.campaignA),
       () => f.data.campaigns.get(gerant, f.ids.campaignB),
-      () => f.data.campaigns.listMedia(gerant, f.ids.campaignA),
-      () => f.data.campaigns.listScreens(gerant, f.ids.campaignA),
-      () => f.data.campaigns.requestDeletion(gerant, f.ids.campaignA),
-      () => f.data.campaigns.duplicate(gerant, f.ids.campaignA),
-      () => f.data.expressBroadcasts.get(gerant, f.ids.expressA),
-      () => f.data.expressBroadcasts.listScreens(gerant, f.ids.expressA),
-      () => f.data.expressBroadcasts.requestCancel(gerant, f.ids.expressA),
+      () => f.data.campaigns.listMedia(gerant, f.ids.campaignB),
+      () => f.data.campaigns.listScreens(gerant, f.ids.campaignB),
+      () => f.data.campaigns.requestDeletion(gerant, f.ids.campaignB),
+      () => f.data.campaigns.duplicate(gerant, f.ids.campaignB),
+      () => f.data.expressBroadcasts.get(gerant, f.ids.expressB),
+      () => f.data.expressBroadcasts.listScreens(gerant, f.ids.expressB),
+      () => f.data.expressBroadcasts.requestCancel(gerant, f.ids.expressB),
     ];
     for (const call of calls) {
-      await expect(call()).rejects.toThrow(RESTRICTED_ACCOUNT_DENIED);
+      await expect(call()).rejects.toBeInstanceOf(NotFoundError);
     }
-    // Lectures « vides » : rien, même pour des écrans de Bastille.
-    expect(await f.data.expressBroadcasts.replacementsFor(gerant, [ids.vitrine], new Date())).toEqual([]);
-    expect([...(await f.data.expressBroadcasts.preparedScreenIds(gerant))]).toEqual([]);
+    // Lecture : rien pour la diffusion A (terminée), ni pour un écran de B.
+    expect(await f.data.expressBroadcasts.replacementsFor(gerant, [ids.vitrine, f.ids.screenB], new Date())).toEqual([]);
   });
 });
 

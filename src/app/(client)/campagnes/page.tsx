@@ -5,6 +5,7 @@ import { FILTER_PILL, FILTER_PILL_ACTIVE, FILTER_PILL_IDLE, hrefWith, Restaurant
 import { requireClientSpace } from "@/server/auth/next";
 import { loadRestaurantChoices, ofRestaurant, pickRestaurant, showRestaurantFilter } from "@/server/restaurants/filter";
 import { campaignTab, listCampaignRows, type CampaignRow, type CampaignTab } from "@/server/campaigns/overview";
+import { CAMPAIGN_SHARED_NOTE, screensLine } from "@/server/restaurants/shared-labels";
 import { AutoRefresh } from "../ecrans/auto-refresh";
 import { SAVED_NOTICE } from "./campaign-state";
 import { CampaignRowActions, primaryButton, RetryDeletion } from "./row-actions";
@@ -163,12 +164,18 @@ function CampaignLine({ row, espaceClientId }: { row: CampaignRow; espaceClientI
         </p>
         <dl className="grid gap-x-4 gap-y-1 text-sm text-[#5E4F59] sm:grid-cols-[auto_1fr]">
           <dt className="font-semibold">Écrans</dt>
-          <dd className="break-words">{row.screenNames.length > 0 ? row.screenNames.join(", ") : "Aucun écran"}</dd>
+          <dd className="break-words">{screensLine(row.screenNames, row.otherScreenCount)}</dd>
           <dt className="font-semibold">Période</dt>
           <dd>{row.periodLabel}</dd>
         </dl>
         <SyncNote row={row} />
+        {!row.editable && !row.deleting && (
+          <p data-testid="campagne-partagee" className="text-sm break-words text-[#5E4F59]">
+            {CAMPAIGN_SHARED_NOTE}
+          </p>
+        )}
         {row.deleting ? (
+          row.editable &&
           row.sync?.kind === "failed" && <RetryDeletion campaignId={row.id} name={row.name} espaceClientId={espaceClientId} />
         ) : (
           <CampaignRowActions
@@ -177,6 +184,7 @@ function CampaignLine({ row, espaceClientId }: { row: CampaignRow; espaceClientI
             espaceClientId={espaceClientId}
             paused={row.paused}
             retry={row.sync?.kind === "failed"}
+            editable={row.editable}
           />
         )}
       </div>

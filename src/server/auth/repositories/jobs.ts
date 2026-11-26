@@ -20,6 +20,7 @@ import {
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { restrictedScreenCondition, screenScopeCondition } from "./screen-scope";
+import { restrictedSyncJobCondition } from "./shared-scope";
 
 export type Job = typeof jobs.$inferSelect;
 type JobInsert = typeof jobs.$inferInsert;
@@ -38,10 +39,14 @@ const ACTIVE_STATUSES = ["pending", "running", "waiting"] as const;
 /** Tâches sans écran qu'un compte gérant voit (la médiathèque est partagée par tout le client). */
 const RESTRICTED_JOB_TYPES_WITHOUT_SCREEN: readonly JobType[] = ["upload_media", "delete_media"];
 
+/** Tâches des campagnes et diffusions express (créées seulement par leurs services, dans la garde). */
+const SYNC_JOB_TYPES: readonly JobType[] = ["sync_campaign", "sync_express"];
+
 /**
- * Compte gérant (T15c1) : une tâche liée à un écran (`payload.screenId`) n'est
- * visible que si l'écran est dans ses restaurants ; sans écran, seules les
- * tâches de la médiathèque le sont (campagnes, diffusions express : T15c2).
+ * Compte gérant (T15c1, T15c2) : liste blanche. Une tâche liée à un écran
+ * (`payload.screenId`) n'est visible que si l'écran est dans ses restaurants ;
+ * sans écran, seules les tâches de la médiathèque, et celles d'une campagne ou
+ * d'une diffusion express qu'il voit (`restrictedSyncJobCondition`).
  * Undefined pour tout autre compte.
  */
 function restrictedJobCondition(tx: Executor, scope: Scope): SQL | undefined {
@@ -54,6 +59,7 @@ function restrictedJobCondition(tx: Executor, scope: Scope): SQL | undefined {
       isNull(sql`(${jobs.payload} -> 'screenIds')`),
       inArray(jobs.type, [...RESTRICTED_JOB_TYPES_WITHOUT_SCREEN]),
     ),
+    and(sql`${screenKey} IS NULL`, restrictedSyncJobCondition(tx, scope)),
   );
 }
 
@@ -82,6 +88,11 @@ const jobInScope = (tx: Executor, ctx: AccessContext, id: string) =>
  */
 async function assertRestrictedJobAllowed(tx: Executor, scope: Scope, input: JobCreate): Promise<void> {
   if (!isRestricted(scope)) return;
+  // Campagnes et diffusions express (T15c2) : créées seulement par leurs services
+  // (`jobs.create` les refuse à un compte client), qui ont déjà fait les contrôles
+  // du gérant. Le remplacement d'une diffusion plus ancienne crée aussi la tâche
+  // de celle-ci, même si elle ne lui est plus visible ensuite.
+  if (SYNC_JOB_TYPES.includes(input.type)) return;
   const payload: Record<string, unknown> =
     input.payload && typeof input.payload === "object" ? input.payload : {};
   if (payload.screenIds !== undefined) throw new AccessDeniedError(RESTRICTED_ACCOUNT_DENIED);

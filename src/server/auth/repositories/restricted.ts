@@ -5,8 +5,8 @@ import { AccessDeniedError } from "../errors";
 type RepositoryMethod = (ctx: AccessContext, ...args: never[]) => Promise<unknown>;
 
 /**
- * Ferme un dépôt aux comptes gérant (T15c1, en attendant T15c2 pour les
- * campagnes et diffusions express) : pour un contexte limité à des
+ * Ferme un dépôt aux comptes gérant (T15c1 ; depuis T15c2, seulement le
+ * journal d'audit du client) : pour un contexte limité à des
  * restaurants, les méthodes de `emptyResults` renvoient une valeur vide (une
  * page qui liste ne plante pas et ne montre rien) et toutes les autres sont
  * refusées (`AccessDeniedError`). Fermé par défaut : une méthode ajoutée plus

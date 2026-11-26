@@ -5,11 +5,16 @@ import { EspaceClient } from "@/components/espace-shell";
 import { NotFoundError } from "@/server/auth";
 import { requireClientSpace } from "@/server/auth/next";
 import { loadCampaignFormValues, loadFormChoices } from "@/server/campaigns/overview";
+import { CAMPAIGN_SHARED_NOTE } from "@/server/restaurants/shared-labels";
 import { CampaignForm } from "../../campaign-form";
 
 export const metadata: Metadata = { title: "Modifier une campagne — Tevee Screens" };
 
-/** Page « Modifier une campagne » (T09c). Garde : campagne d'un autre client → 404. */
+/**
+ * Page « Modifier une campagne » (T09c). Garde : campagne d'un autre client
+ * (ou, pour un gérant, d'aucun de ses restaurants) → 404 ; campagne qui passe
+ * aussi dans d'autres restaurants (gérant, T15c2) → phrase sans formulaire.
+ */
 export default async function ModifierCampagnePage(props: PageProps<"/campagnes/[id]/modifier">) {
   const session = await requireClientSpace();
   const { id } = await props.params;
@@ -20,7 +25,7 @@ export default async function ModifierCampagnePage(props: PageProps<"/campagnes/
     if (error instanceof NotFoundError) notFound();
     throw error;
   }
-  const { campaign, values } = loaded;
+  const { campaign, values, editable } = loaded;
   const choices = await loadFormChoices(session.ctx);
   const known = new Set(choices.media.map((m) => m.id));
   return (
@@ -34,7 +39,11 @@ export default async function ModifierCampagnePage(props: PageProps<"/campagnes/
       <h1 className="min-w-0 text-3xl font-bold tracking-tight break-words text-prune-noir md:text-4xl">
         {`Modifier la campagne « ${campaign.name} »`}
       </h1>
-      {campaign.deletingAt !== null ? (
+      {!editable ? (
+        <p role="status" data-testid="campagne-partagee" className="rounded-2xl bg-creme p-6 font-semibold text-prune">
+          {CAMPAIGN_SHARED_NOTE}
+        </p>
+      ) : campaign.deletingAt !== null ? (
         <p role="status" className="rounded-2xl bg-creme p-6 font-semibold text-prune">
           Cette campagne est en cours de suppression : elle ne peut plus être modifiée.
         </p>

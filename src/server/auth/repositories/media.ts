@@ -27,6 +27,12 @@ import {
 import { NotFoundError, ValidationError } from "../errors";
 import { hasActiveDeleteMediaJob, insertJob, type Job } from "./jobs";
 import { screenScopeCondition } from "./screen-scope";
+import {
+  broadcastEditableCondition,
+  broadcastVisibleCondition,
+  campaignEditableCondition,
+  campaignVisibleCondition,
+} from "./shared-scope";
 
 export type Media = typeof media.$inferSelect;
 type MediaInsert = typeof media.$inferInsert;
@@ -120,9 +126,9 @@ export async function findMediaForUse(tx: Executor, ctx: AccessContext, id: stri
  * diffusions express (y compris terminées : la base les garde et elles
  * empêchent la suppression). Vide = supprimable. Utilisable dans une
  * transaction (le worker l'appelle sous verrou).
- * Compte gérant (T15c1) : seulement les écrans de ses restaurants (ni
- * campagnes ni diffusions, fermées en attendant T15c2) ; la demande de
- * suppression vérifie à part qu'il n'y a pas d'autre utilisation.
+ * Compte gérant (T15c1, T15c2) : seulement les écrans de ses restaurants, et
+ * les campagnes et diffusions entièrement dans ses restaurants ; la demande
+ * de suppression vérifie à part qu'il n'y a pas d'autre utilisation.
  */
 export async function findMediaUsage(tx: Executor, ctx: AccessContext, id: string): Promise<MediaUsage[]> {
   const scope = resolveScope(ctx);
@@ -133,12 +139,18 @@ export async function findMediaUsage(tx: Executor, ctx: AccessContext, id: strin
     .innerJoin(screens, eq(screens.id, screenItems.screenId))
     .where(and(eq(screenItems.mediaId, existing.id), screenScopeCondition(scope)))
     .orderBy(asc(screens.name), asc(screens.id));
-  if (isRestricted(scope)) return screenRows.map((r) => ({ kind: "screen" as const, ...r }));
   const campaignRows = await tx
     .selectDistinct({ id: campaigns.id, name: campaigns.name })
     .from(campaignMedia)
     .innerJoin(campaigns, eq(campaigns.id, campaignMedia.campaignId))
-    .where(and(eq(campaignMedia.mediaId, existing.id), scopeCondition(scope, campaigns.clientId)))
+    .where(
+      and(
+        eq(campaignMedia.mediaId, existing.id),
+        scopeCondition(scope, campaigns.clientId),
+        campaignVisibleCondition(tx, scope),
+        campaignEditableCondition(tx, scope),
+      ),
+    )
     .orderBy(asc(campaigns.name), asc(campaigns.id));
   const expressRows = await tx
     .select({
@@ -148,7 +160,14 @@ export async function findMediaUsage(tx: Executor, ctx: AccessContext, id: strin
       status: expressBroadcasts.status,
     })
     .from(expressBroadcasts)
-    .where(and(eq(expressBroadcasts.mediaId, existing.id), scopeCondition(scope, expressBroadcasts.clientId)))
+    .where(
+      and(
+        eq(expressBroadcasts.mediaId, existing.id),
+        scopeCondition(scope, expressBroadcasts.clientId),
+        broadcastVisibleCondition(tx, scope),
+        broadcastEditableCondition(tx, scope),
+      ),
+    )
     .orderBy(asc(expressBroadcasts.startsAt));
   return [
     ...screenRows.map((r) => ({ kind: "screen" as const, ...r })),

@@ -273,13 +273,14 @@ describe("tâches", () => {
     [jobVitrine, jobSalle, jobMedia, jobCampaign] = rows.map((r) => r.id) as [string, string, string, string];
   });
 
-  it("list / get : tâches de ses écrans et de la médiathèque ; jamais celles d'un autre restaurant ni des campagnes", async () => {
+  it("list / get : tâches de ses écrans, de la médiathèque et de ses campagnes ; jamais celles d'un autre restaurant", async () => {
+    // T15c2 : la campagne A passe sur la Vitrine (Bastille) : sa tâche est visible du gérant
+    // (cas des campagnes d'autres restaurants : gerant-campagnes.t15c2.test.ts).
     const seen = (await f.data.jobs.list(ctx.gerant)).map((j) => j.id);
-    expect(sorted(seen)).toEqual(sorted([jobVitrine, jobMedia]));
+    expect(sorted(seen)).toEqual(sorted([jobVitrine, jobMedia, jobCampaign]));
     expect((await f.data.jobs.get(ctx.gerant, jobVitrine)).id).toBe(jobVitrine);
     expect((await f.data.jobs.get(ctx.gerant, jobMedia)).id).toBe(jobMedia);
     await notFound(f.data.jobs.get(ctx.gerant, jobSalle));
-    await notFound(f.data.jobs.get(ctx.gerant, jobCampaign));
     await notFound(f.data.jobs.get(ctx.gerant, ids.jobB));
     expect((await f.data.jobs.list(ctx.vide)).map((j) => j.id)).toEqual([jobMedia]);
     const all = (await f.data.jobs.list(ctx.franchise)).map((j) => j.id);
@@ -334,7 +335,9 @@ describe("alertes", () => {
 
   it("list / get : alertes de ses écrans et sans écran ; jamais celles d'un autre restaurant ni des campagnes", async () => {
     const seen = (await f.data.alerts.list(ctx.gerant)).map((a) => a.id);
-    expect(seen).toEqual(expect.arrayContaining([offVitrine, failMedia, ids.alertA]));
+    expect(seen).toEqual(expect.arrayContaining([offVitrine, failMedia]));
+    // T15c2 (liste blanche) : une alerte sans écran ni tâche connue (alertA du jeu de test) est cachée.
+    expect(seen).not.toContain(ids.alertA);
     expect(seen).not.toContain(offSalle);
     expect(seen).not.toContain(failSalle);
     expect(seen).not.toContain(failCampaign);
@@ -386,8 +389,13 @@ describe("médiathèque (partagée par tout le client)", () => {
     await expect(f.data.media.requestDeletion(ctx.gerant, ids.mediaSalle)).rejects.toThrow(MEDIA_USED_ELSEWHERE);
     await expect(f.data.media.requestDeletion(ctx.vide, ids.mediaSalle)).rejects.toThrow(MEDIA_USED_ELSEWHERE);
     expect(MEDIA_USED_ELSEWHERE).not.toContain("Salle");
-    // Utilisé par une campagne et une diffusion (mediaA, fixture) : refusé aussi.
-    await expect(f.data.media.requestDeletion(ctx.gerant, ids.mediaA)).rejects.toThrow(MEDIA_USED_ELSEWHERE);
+    // T15c2 : mediaA (Vitrine, campagne A et diffusion A, toutes sur Bastille) n'est utilisé que chez lui :
+    // usage habituel, pas « ailleurs ».
+    expect((await f.data.media.requestDeletion(ctx.gerant, ids.mediaA)).usage.map((u) => u.kind).sort()).toEqual([
+      "campaign",
+      "express",
+      "screen",
+    ]);
     const rows = await f.handle.db.select().from(media).where(eq(media.clientId, ids.A));
     expect(rows.every((m) => m.deletingAt === null)).toBe(true);
     expect(await f.handle.db.select().from(jobs).where(eq(jobs.type, "delete_media"))).toEqual([]);
@@ -411,33 +419,16 @@ describe("médiathèque (partagée par tout le client)", () => {
   });
 });
 
-describe("campagnes et diffusions express : fermées au gérant en attendant T15c2", () => {
-  it("listes vides", async () => {
-    expect(await f.data.campaigns.list(ctx.gerant)).toEqual([]);
+describe("campagnes et diffusions express : ouvertes au gérant depuis T15c2 (détail : gerant-campagnes.t15c2.test.ts)", () => {
+  it("campagne et diffusion de Bastille visibles ; celles de B introuvables ; plus de message « pas encore disponible »", async () => {
+    expect((await f.data.campaigns.list(ctx.gerant)).map((c) => c.id)).toEqual([ids.campaignA]);
     expect(await f.data.campaigns.list(ctx.vide)).toEqual([]);
-    expect(await f.data.expressBroadcasts.list(ctx.gerant)).toEqual([]);
-    expect(await f.data.expressBroadcasts.preparedScreenIds(ctx.gerant)).toEqual(new Set());
-    expect(await f.data.expressBroadcasts.screensByBroadcast(ctx.gerant, [ids.expressA])).toEqual(new Map());
-    expect(await f.data.expressBroadcasts.latestSyncJobs(ctx.gerant, [ids.expressA])).toEqual(new Map());
-    expect(await f.data.expressBroadcasts.replacementsFor(ctx.gerant, [ids.screenA], new Date())).toEqual([]);
-    // Le franchisé et l'admin dans l'espace voient toujours tout.
-    expect((await f.data.campaigns.list(ctx.franchise)).map((c) => c.id)).toEqual([ids.campaignA]);
-    expect((await f.data.expressBroadcasts.list(ctx.adminAsA)).map((e) => e.id)).toEqual([ids.expressA]);
-  });
-
-  it("toute autre opération refusée avec un message simple", async () => {
-    const denied = (p: Promise<unknown>) => expect(p).rejects.toThrow(new AccessDeniedError(RESTRICTED_ACCOUNT_DENIED));
-    await denied(f.data.campaigns.get(ctx.gerant, ids.campaignA));
-    await denied(f.data.campaigns.listScreens(ctx.gerant, ids.campaignA));
-    await denied(f.data.campaigns.listMedia(ctx.gerant, ids.campaignA));
-    await denied(f.data.campaigns.requestDeletion(ctx.gerant, ids.campaignA));
-    await denied(f.data.campaigns.duplicate(ctx.gerant, ids.campaignA));
-    await denied(f.data.campaigns.get(ctx.gerant, ids.campaignB));
-    await denied(f.data.expressBroadcasts.get(ctx.gerant, ids.expressA));
-    await denied(f.data.expressBroadcasts.listScreens(ctx.gerant, ids.expressA));
-    await denied(f.data.expressBroadcasts.delete(ctx.gerant, ids.expressA));
-    await denied(f.data.expressBroadcasts.requestCancel(ctx.gerant, ids.expressA, new Date()));
-    await denied(f.data.expressBroadcasts.get(ctx.vide, ids.expressA));
+    expect((await f.data.expressBroadcasts.list(ctx.gerant)).map((e) => e.id)).toEqual([ids.expressA]);
+    await notFound(f.data.campaigns.get(ctx.gerant, ids.campaignB));
+    await notFound(f.data.expressBroadcasts.get(ctx.gerant, ids.expressB));
+    await notFound(f.data.expressBroadcasts.get(ctx.vide, ids.expressA));
+    const error = await f.data.campaigns.requestDeletion(ctx.gerant, ids.campaignB).catch((e: unknown) => e);
+    expect((error as Error).message).not.toBe(RESTRICTED_ACCOUNT_DENIED);
     expect((await f.data.campaigns.get(ctx.franchise, ids.campaignA)).id).toBe(ids.campaignA);
   });
 
@@ -459,7 +450,12 @@ describe("users.setRestaurantAccess (équipe Tevee)", () => {
     expect(await links(ids.userA)).toEqual([ids.montmartre]);
     await f.data.users.setRestaurantAccess(ctx.adminAsA, ids.userA, { limited: true, restaurantIds: [ids.bastille, ids.montmartre, ids.bastille] });
     expect(sorted(await links(ids.userA))).toEqual(sorted([ids.bastille, ids.montmartre]));
-    await f.data.users.setRestaurantAccess(ctx.adminAsA, ids.gerant, { limited: false, restaurantIds: [ids.bastille] });
+    // T15c2 : une liste avec `limited: false` est refusée (plus ignorée), rien n'est écrit.
+    await expect(
+      f.data.users.setRestaurantAccess(ctx.adminAsA, ids.gerant, { limited: false, restaurantIds: [ids.bastille] }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(await links(ids.gerant)).toEqual([ids.bastille]);
+    await f.data.users.setRestaurantAccess(ctx.adminAsA, ids.gerant, { limited: false, restaurantIds: [] });
     expect(await links(ids.gerant)).toEqual([]);
     const [gerant] = await f.handle.db.select().from(users).where(eq(users.id, ids.gerant));
     expect(gerant!.limitedToRestaurants).toBe(false);
