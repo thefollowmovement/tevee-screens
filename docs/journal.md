@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-26 18:20 — Session automatique
+- Tickets fusionnés :
+  - **T15c3** — **la page pour créer un gérant et choisir ses restaurants** (commit de fusion acc1161, 2 tours). Sur la page d'un client (admin) :
+    - chaque compte affiche son accès en clair : « Tous les restaurants » ou « Limité à : Bastille » ; un bloc « Restaurants de ce compte » permet de le changer ;
+    - « Nouvel utilisateur » permet de créer directement un gérant limité à un ou plusieurs restaurants (le compte et sa limite sont créés ensemble) ;
+    - le bug trouvé la dernière fois est corrigé : après « Enregistrer l'accès », le formulaire montre bien l'accès enregistré, et recliquer ne rend plus l'accès complet au gérant ; après une création, le formulaire repart sur « Accès à tous les restaurants » ;
+    - un client à un seul restaurant ne voit aucun de ces choix ni le mot « restaurant » ;
+    - le gérant ne voit rien des autres restaurants sur aucune page (vérifié dans un vrai navigateur, ordinateur et téléphone).
+    - Contrôles : relecture et QA d'accord au tour 2 ; 14 tests QA de plus (envois à la suite, deux comptes sur la même page, sans JavaScript, erreur puis renvoi). 5 175 tests verts, construction verte.
+  - **T15d** — **restaurants ouverts 24 h/24 et fermeture à 06:00** (commit de fusion d723600, 3 tours ; les tours 2 et 3 n'ont corrigé que deux anciens tests trouvés par le contrôle complet) :
+    - dans les réglages d'un restaurant (page « Réglages » du commerçant et page du client côté admin), une case **« Ouvert 24 h/24 »** à côté de l'heure de fermeture. Cochée, l'heure est cachée et ignorée (mais gardée : si on décoche, l'ancienne heure revient) ;
+    - pour un restaurant ouvert 24 h/24, la diffusion express **« Jusqu'à la fermeture » n'est pas proposée**, avec la raison « Ouvert 24 h/24 » (et refusée même si quelqu'un trafique le formulaire) ;
+    - **une fermeture réglée à 06:00 veut dire « le lendemain matin »** : avant, un tel restaurant était vu « fermé » toute la journée ; maintenant la page affiche « Ferme à 06:00 (le lendemain matin) » et une diffusion lancée le soir s'arrête le lendemain à 06:00 ;
+    - vérifié aux nuits de changement d'heure (29 mars et 25 octobre 2026) ; un commerce seul ne voit jamais le mot « restaurant » ;
+    - nouvelle migration **0014** (une colonne « ouvert 24 h/24 », à « non » pour tous les restaurants existants).
+- Tickets bloqués : aucun.
+- Décisions prises : T15d (détail dans `docs/decisions.md`) : l'heure de fermeture est gardée quand on coche « 24 h/24 » ; si on choisit plusieurs restaurants dont un ouvert 24 h/24, « Jusqu'à la fermeture » est refusé pour tout l'envoi en nommant ce restaurant (même règle que « sans heure » ou « déjà fermé ») — dites-moi si vous préférez lancer quand même sur les autres. Question nouvelle : une fermeture entre 06:01 et 06:04 est encore vue « fermée », et un établissement qui fermerait à 06:30 ou 07:00 ne serait « ouvert » qu'à partir de 06:00 : est-ce que ça peut arriver chez vos clients ?
+- Petit souci de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; les contrôles finaux ont été faits avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **Gérants (T15c3)** — rien n'est envoyé à Xibo, mais c'est maintenant testable de bout en bout : sur la page d'un client à deux restaurants, créez un utilisateur limité à Bastille (notez le mot de passe affiché une seule fois), connectez-vous avec ce compte dans une fenêtre privée : « Mes écrans », « Campagnes », « Diffusion express » ne doivent montrer que Bastille. Puis, côté admin, passez-le à Montmartre et rechargez sa page : il ne voit plus que Montmartre.
+  2. Toujours avec ce gérant : le franchisé lance une diffusion express sur un écran de Bastille et un de Montmartre, puis le gérant de Bastille lance la sienne. Dans Xibo (Planning), l'événement du franchisé ne doit plus viser que le groupe d'écrans de Montmartre.
+  3. **Restaurants 24 h/24 (T15d)** : appliquer la migration 0014 sur la vraie base (tous les restaurants existants doivent rester « pas 24 h/24 », heures intactes). Régler un restaurant à 06:00 et lancer le soir une diffusion express « Jusqu'à la fermeture » : dans Xibo (Planning), l'événement doit finir **le lendemain à 06:00** heure de Paris. Cocher « Ouvert 24 h/24 » : « Jusqu'à la fermeture » doit être grisé ; décocher : l'ancienne heure revient. Vérifier aussi que la case reste nette et alignée avec son texte dans votre navigateur.
+- Prochain ticket : **T11** (planning de la semaine, avec filtre par restaurant).
+
 ## 2026-11-26 15:20 — Session automatique
 - Tickets fusionnés : aucun cette fois.
 - Ticket en cours : **T15c3** — la page où l'équipe Tevee crée un gérant et choisit ses restaurants (branche `feat/T15c3-gerant-interface`, dernier commit f156b43, poussée). Le tour 1 est fait, mais **pas fusionné** :
