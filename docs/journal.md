@@ -2,6 +2,18 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-27 00:20 — Session automatique
+- Tickets fusionnés : aucun cette fois.
+- Ticket presque prêt : **T11b — la page « Planning »** (branche `feat/T11b-planning-page`, poussée). Les 3 adresses de test sont corrigées (tour 2) ; la relecture et la QA sont d'accord ; la construction de l'app est verte.
+  - **Pourquoi ce n'est pas fusionné** : le contrôle complet final a trouvé 1 test rouge sur 5 448, et **ce n'est pas la page Planning**. C'est un ancien test (diffusion express d'un gérant) qui règle la fermeture d'un restaurant à 23:00, puis vérifie que « Jusqu'à la fermeture » est proposé… en lisant l'heure réelle. Le contrôle tournait à 23:30 à Paris : le restaurant était donc « déjà fermé » et le test échouait. Il échoue de la même façon sur `develop` toutes les nuits entre 23:00 et 06:00. L'application elle-même se comporte bien (il est normal de ne pas proposer « Jusqu'à la fermeture » après la fermeture).
+  - Je n'ai pas contourné la règle « tout doit être vert » : j'ai ouvert un petit ticket **T14a** pour rendre ce test indépendant de l'heure.
+- Ticket en cours : **T14a — tests qui dépendent de l'heure de la journée** (branche `feat/T14a-test-heure-fermeture`, poussée). Le développeur a corrigé 2 tests (celui ci-dessus, et un test « restaurants 24 h/24 » qui échouait entre 01:30 et 06:00) en figeant l'heure à midi uniquement pendant ces tests ; ce qu'ils vérifient ne change pas. Il l'a prouvé en simulant 00:10, 02:00, 05:00 et 12:00 : tout est vert. Reste la relecture et la QA : il n'y avait plus le temps (le contrôle complet prend 36 min sur cette machine).
+- Tickets bloqués : aucun.
+- Décisions prises : aucune nouvelle. Seuls des fichiers de test ont changé dans cette session.
+- Petit souci de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; le contrôle complet a été fait avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau (rien n'est envoyé à Xibo par T11b ni T14a). Les points de la session de 21:25 restent valables dès que T11b sera fusionné ; **ne testez pas encore la branche T11b**, attendez sa fusion.
+- Prochain ticket : **T14a** (relecture + QA, puis fusion), puis **T11b** (intégrer `develop`, contrôle complet, fusion sans nouveau tour), ensuite **T13**.
+
 ## 2026-11-26 21:25 — Session automatique
 - Tickets fusionnés :
   - **T11a** — **le moteur du planning de la semaine** (commit de fusion c96ca47, 2 tours). Pas encore de page à voir, mais tout le calcul est prêt :
