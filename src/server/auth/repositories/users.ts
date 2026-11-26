@@ -32,6 +32,9 @@ export type UserUpdate = Partial<Pick<UserCreate, "email" | "name" | "active">>;
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
+/** Compte « limité à certains restaurants » sans aucun restaurant choisi (création, page de l'admin). */
+export const RESTAURANT_CHOICE_REQUIRED = "Cochez au moins un restaurant.";
+
 /** Message quand l'adresse e-mail appartient déjà à un compte. */
 export const USER_EMAIL_TAKEN = "Cette adresse e-mail est déjà utilisée par un autre compte.";
 
@@ -54,6 +57,47 @@ async function findVisible(tx: Executor, ctx: AccessContext, id: string): Promis
   return row;
 }
 
+/**
+ * Pose la restriction « restaurants » d'un compte client DANS la transaction
+ * de l'appelant (T15c1, T15c3) : chaque restaurant doit être du client du
+ * compte (sinon introuvable, rien n'est écrit), liste remplacée, une ligne de
+ * journal `user.restaurants`.
+ */
+async function applyRestaurantAccess(
+  tx: Executor,
+  ctx: AccessContext,
+  user: { id: string; email: string; clientId: string },
+  limited: boolean,
+  wanted: readonly string[],
+): Promise<User> {
+  if (wanted.length > 0) {
+    const found = await tx
+      .select({ id: restaurants.id })
+      .from(restaurants)
+      .where(and(eq(restaurants.clientId, user.clientId), inArray(restaurants.id, [...wanted])))
+      .for("share");
+    if (found.length !== wanted.length) throw new NotFoundError("restaurant");
+  }
+  const row = firstOrNotFound(
+    await tx.update(users).set({ limitedToRestaurants: limited }).where(eq(users.id, user.id)).returning(),
+    "utilisateur",
+  );
+  await tx.delete(userRestaurants).where(eq(userRestaurants.userId, user.id));
+  if (wanted.length > 0) {
+    await tx
+      .insert(userRestaurants)
+      .values(wanted.map((restaurantId) => ({ userId: user.id, restaurantId, clientId: user.clientId })));
+  }
+  await writeAudit(tx, ctx, {
+    action: "user.restaurants",
+    targetType: "user",
+    targetId: user.id,
+    clientId: user.clientId,
+    details: { email: user.email, limited, restaurantIds: [...wanted] },
+  });
+  return row;
+}
+
 export function usersRepository(db: Database) {
   return {
     /** Admin : tout le monde ; dans l'espace d'un client : les utilisateurs de ce client. */
@@ -68,6 +112,25 @@ export function usersRepository(db: Database) {
 
     get(ctx: AccessContext, id: string): Promise<User> {
       return findVisible(db, ctx, id);
+    },
+
+    /**
+     * Équipe Tevee (T15c3) : restaurants des comptes limités d'un client
+     * (identifiant du compte → restaurants, triés par nom). Un compte absent
+     * n'a aucune ligne (non limité, ou limité à aucun restaurant).
+     */
+    async restaurantAccessByUser(ctx: AccessContext, clientId: string): Promise<Map<string, string[]>> {
+      const scope = requireAdmin(ctx);
+      assertIdentifier(clientId, "client");
+      const rows = await db
+        .select({ userId: userRestaurants.userId, restaurantId: userRestaurants.restaurantId })
+        .from(userRestaurants)
+        .innerJoin(restaurants, eq(restaurants.id, userRestaurants.restaurantId))
+        .where(and(eq(userRestaurants.clientId, clientId), scopeCondition(scope, userRestaurants.clientId)))
+        .orderBy(asc(restaurants.name), asc(restaurants.id));
+      const byUser = new Map<string, string[]>();
+      for (const row of rows) byUser.set(row.userId, [...(byUser.get(row.userId) ?? []), row.restaurantId]);
+      return byUser;
     },
 
     /** Équipe Tevee seulement. Créer un admin : admin global seulement. */
@@ -111,10 +174,21 @@ export function usersRepository(db: Database) {
       ctx: AccessContext,
       input: { email: string; name: string; clientId: string },
       passwordHash: string,
+      options: { restaurantIds?: readonly string[] } = {},
     ): Promise<User> {
       requireGlobalAdmin(ctx);
       assertOnlyFields(input, ["email", "name", "clientId"]);
       assertIdentifier(input.clientId, "client");
+      // Gérant (T15c3) : compte limité à ces restaurants dès sa création.
+      // Entrée forgée (chaîne, nombre, objet) : refusée AVANT toute lecture (`new Set` découperait une chaîne).
+      const forced = options.restaurantIds;
+      if (forced !== undefined && (!Array.isArray(forced) || forced.length === 0)) {
+        throw new ValidationError(RESTAURANT_CHOICE_REQUIRED);
+      }
+      const limitedTo = forced === undefined ? null : [...new Set(forced)];
+      if (limitedTo !== null) {
+        for (const rid of limitedTo) assertIdentifier(rid, "restaurant");
+      }
       if (typeof passwordHash !== "string" || passwordHash === "") {
         throw new ValidationError("Mot de passe manquant.");
       }
@@ -153,6 +227,10 @@ export function usersRepository(db: Database) {
             clientId: input.clientId,
             details: { email: row!.email, role: "client", via: "admin" },
           });
+          // Même transaction : jamais un compte créé avec accès à tout s'il devait être limité.
+          if (limitedTo !== null) {
+            return applyRestaurantAccess(tx, ctx, { id: row!.id, email: row!.email, clientId: input.clientId }, true, limitedTo);
+          }
           return row!;
         });
       } catch (error) {
@@ -224,34 +302,8 @@ export function usersRepository(db: Database) {
         if (existing.role !== "client" || existing.clientId === null) {
           throw new ValidationError("Seul un compte client peut être limité à des restaurants.");
         }
-        const clientId = existing.clientId;
-        if (wanted.length > 0) {
-          const found = await tx
-            .select({ id: restaurants.id })
-            .from(restaurants)
-            .where(and(eq(restaurants.clientId, clientId), inArray(restaurants.id, wanted)))
-            .for("share");
-          if (found.length !== wanted.length) throw new NotFoundError("restaurant");
-        }
-        const row = firstOrNotFound(
-          await tx
-            .update(users)
-            .set({ limitedToRestaurants: access.limited })
-            .where(eq(users.id, id))
-            .returning(),
-          "utilisateur",
-        );
-        await tx.delete(userRestaurants).where(eq(userRestaurants.userId, id));
-        if (wanted.length > 0) {
-          await tx.insert(userRestaurants).values(wanted.map((restaurantId) => ({ userId: id, restaurantId, clientId })));
-        }
-        await writeAudit(tx, ctx, {
-          action: "user.restaurants",
-          targetType: "user",
-          targetId: id,
-          clientId,
-          details: { email: existing.email, limited: access.limited, restaurantIds: wanted },
-        });
+        const user = { id, email: existing.email, clientId: existing.clientId };
+        const row = await applyRestaurantAccess(tx, ctx, user, access.limited, wanted);
         return { user: row, restaurantIds: wanted };
       });
     },
