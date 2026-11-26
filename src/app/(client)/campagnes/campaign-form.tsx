@@ -61,6 +61,9 @@ const smallButton =
 const choiceClass =
   "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-prune/20 bg-fond px-3 py-2 has-[:checked]:border-prune-noir has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-rose";
 
+/** Fin « jusqu'à minuit » : 24:00 (fin du jour, même règle que la validation). */
+const MIDNIGHT = "24:00";
+
 /** Champs du « quand » : changer l'un d'eux ramène l'aperçu sur sa semaine de départ. */
 const TIMING_KEYS: readonly (keyof FormValues)[] = ["frequency", "weekdays", "allDay", "startTime", "endTime", "startDate", "endDate"];
 /** Champs reliés au message global du « quand » (« Cette campagne serait déjà terminée. »). */
@@ -182,6 +185,8 @@ export function CampaignForm({
   const [announce, setAnnounce] = useState("");
   const [weekOffset, setWeekOffset] = useState(0);
   const listRef = useRef<HTMLOListElement>(null);
+  // Heure de fin saisie avant de cocher « Jusqu'à minuit », remise si on décoche.
+  const endTimeBeforeMidnight = useRef(initial.endTime === MIDNIGHT ? "" : initial.endTime);
   const errors = state.errors;
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
     setValues((v) => ({ ...v, [key]: value }));
@@ -203,6 +208,7 @@ export function CampaignForm({
           multiRestaurant ? wholeRestaurants(fullyCheckedRestaurants(pickerScreens, restaurants, selectedScreens)) : ""
         }`;
   const once = values.frequency === "once";
+  const untilMidnight = values.endTime === MIDNIGHT;
   const endDate = !once && noEndDate ? "" : values.endDate;
 
   // Phrase « En clair » : dès que le « quand » et le « comment » sont valides
@@ -580,13 +586,30 @@ export function CampaignForm({
                 <input
                   id="campagne-heure-fin"
                   type="time"
-                  name="endTime"
-                  value={values.endTime}
+                  name={untilMidnight ? undefined : "endTime"}
+                  value={untilMidnight ? "" : values.endTime}
+                  disabled={untilMidnight}
                   onChange={(e) => set("endTime", e.target.value)}
                   aria-invalid={invalid("endTime")}
                   aria-describedby={describedBy("endTime")}
-                  className={inputClass}
+                  className={`${inputClass} disabled:opacity-50`}
                 />
+                {/* « Jusqu'à minuit » (réponse de Mehdi, T09e) : enregistre 24:00, qu'un champ d'heure ne sait pas afficher. */}
+                {untilMidnight && <input type="hidden" name="endTime" value={MIDNIGHT} />}
+                <label className="flex min-h-11 items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={untilMidnight}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        endTimeBeforeMidnight.current = values.endTime;
+                        set("endTime", MIDNIGHT);
+                      } else set("endTime", endTimeBeforeMidnight.current);
+                    }}
+                    className="size-5 accent-prune-noir"
+                  />
+                  Jusqu&apos;à minuit
+                </label>
                 <FieldError id="champ-endTime" message={errors.endTime} />
               </div>
             )}
