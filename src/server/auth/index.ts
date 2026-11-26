@@ -6,7 +6,9 @@
 // (`actingAsClientId`), il est limité à ce client et le journal d'audit
 // enregistre l'admin réel. Une ressource d'un autre client est signalée comme
 // introuvable (`NotFoundError`), jamais comme interdite, pour ne pas révéler
-// son existence.
+// son existence. Un compte gérant (`restaurantIds`, T15c1) ne voit que les
+// écrans de ses restaurants ; un restaurant de son client hors de sa liste est
+// aussi « introuvable ». Réglage : `users.setRestaurantAccess` (équipe Tevee).
 import "server-only";
 import type { Database } from "@/server/db";
 import { getSystemDatabase } from "@/server/db/unsafe-system";
@@ -60,7 +62,7 @@ export {
 export type { Job, JobCreate, JobUpdate } from "./repositories/jobs";
 export type { Media, MediaCreate, MediaUpdate, MediaUsage } from "./repositories/media";
 /** Lecture gardée utilisable dans une transaction (le worker l'appelle sous verrou). */
-export { findMediaUsage, MEDIA_BEING_DELETED } from "./repositories/media";
+export { findMediaUsage, MEDIA_BEING_DELETED, MEDIA_USED_ELSEWHERE } from "./repositories/media";
 export { PUBLISH_REQUESTS_KEY, SCREEN_NOT_READY } from "./repositories/publications";
 export type { Restaurant, RestaurantWithScreenCount } from "./repositories/restaurants";
 export {
@@ -87,7 +89,7 @@ export type {
 } from "./repositories/screens";
 export { SCREEN_CHANGED_MEANWHILE, SCREEN_NAME_MAX_LENGTH } from "./repositories/screens";
 /** Équipe Tevee hors de l'espace d'un client (sinon AccessDeniedError). */
-export { hasControlCharacters, requireGlobalAdmin } from "./context";
+export { hasControlCharacters, requireGlobalAdmin, RESTRICTED_ACCOUNT_DENIED } from "./context";
 export type { User, UserCreate, UserUpdate } from "./repositories/users";
 export { USER_EMAIL_TAKEN } from "./repositories/users";
 

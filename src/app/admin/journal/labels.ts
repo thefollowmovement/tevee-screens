@@ -10,6 +10,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "user.update": "Utilisateur modifié",
   "user.delete": "Utilisateur supprimé",
   "user.password_reset": "Mot de passe changé",
+  "user.restaurants": "Restaurants d'un compte réglés",
   "screen.create": "Écran créé",
   "screen.update": "Écran modifié",
   "screen.delete": "Écran supprimé",

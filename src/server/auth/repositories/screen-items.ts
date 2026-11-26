@@ -9,13 +9,13 @@ import {
   assertOnlyFields,
   firstOrNotFound,
   resolveScope,
-  scopeCondition,
   type AccessContext,
   type Executor,
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { periodDateRefusal } from "../period-limits";
 import { findMediaForUse } from "./media";
+import { screenScopeCondition } from "./screen-scope";
 import { findVisibleScreen, lockVisibleScreen, type Screen } from "./screens";
 
 export type ScreenItem = typeof screenItems.$inferSelect;
@@ -124,7 +124,7 @@ async function insertItem(tx: Executor, ctx: AccessContext, screen: Screen, inpu
 }
 
 function itemInScope(tx: Executor, ctx: AccessContext) {
-  const condition = scopeCondition(resolveScope(ctx), screens.clientId);
+  const condition = screenScopeCondition(resolveScope(ctx));
   if (!condition) return undefined;
   return inArray(screenItems.screenId, tx.select({ id: screens.id }).from(screens).where(condition));
 }

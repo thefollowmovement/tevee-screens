@@ -11,6 +11,7 @@ import {
   type AccessContext,
 } from "../context";
 import { NotFoundError } from "../errors";
+import { closedToRestrictedAccounts } from "./restricted";
 
 export type AuditLogEntry = typeof auditLog.$inferSelect;
 
@@ -57,6 +58,11 @@ export function clampLimit(limit: number | undefined): number {
  * dans son espace) ne voit que les lignes qui concernent ce client.
  */
 export function auditLogRepository(db: Database) {
+  // Compte gérant (T15c1) : le journal du client cite des écrans et restaurants d'autrui → rien.
+  return closedToRestrictedAccounts(auditLogRepositoryForAllAccounts(db), { list: () => [] });
+}
+
+function auditLogRepositoryForAllAccounts(db: Database) {
   return {
     async list(ctx: AccessContext, options: { limit?: number } = {}): Promise<AuditLogEntry[]> {
       const scope = resolveScope(ctx);

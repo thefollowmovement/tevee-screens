@@ -1,7 +1,7 @@
 import "server-only";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { accounts, clients, users } from "@/server/db/schema";
+import { accounts, clients, restaurants, userRestaurants, users } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
   assertOnlyFields,
@@ -185,6 +185,70 @@ export function usersRepository(db: Database) {
           details: { ...values },
         });
         return row;
+      });
+    },
+
+    /**
+     * Équipe Tevee (admin global ou dans l'espace du client) : règle les
+     * restaurants d'un compte client (T15c1). `limited: false` = franchisé,
+     * voit tout son client (la liste est vidée) ; `limited: true` = gérant,
+     * ne voit que `restaurantIds` (liste vide = aucun écran). Chaque
+     * restaurant doit être du client de l'utilisateur (sinon introuvable).
+     * Liste remplacée en une transaction, une ligne de journal. Effet au
+     * prochain chargement de page du compte (relu à chaque requête).
+     */
+    async setRestaurantAccess(
+      ctx: AccessContext,
+      id: string,
+      access: { limited: boolean; restaurantIds: readonly string[] },
+    ): Promise<{ user: User; restaurantIds: string[] }> {
+      requireAdmin(ctx);
+      assertIdentifier(id, "utilisateur");
+      if (!access || typeof access.limited !== "boolean" || !Array.isArray(access.restaurantIds)) {
+        throw new ValidationError("Réglage des restaurants invalide.");
+      }
+      for (const rid of access.restaurantIds) assertIdentifier(rid, "restaurant");
+      const wanted = access.limited ? [...new Set(access.restaurantIds)] : [];
+      return db.transaction(async (tx) => {
+        const scope = resolveScope(ctx);
+        const [existing] = await tx
+          .select()
+          .from(users)
+          .where(and(eq(users.id, id), scopeCondition(scope, users.clientId)))
+          .for("update");
+        if (!existing) throw new NotFoundError("utilisateur");
+        if (existing.role !== "client" || existing.clientId === null) {
+          throw new ValidationError("Seul un compte client peut être limité à des restaurants.");
+        }
+        const clientId = existing.clientId;
+        if (wanted.length > 0) {
+          const found = await tx
+            .select({ id: restaurants.id })
+            .from(restaurants)
+            .where(and(eq(restaurants.clientId, clientId), inArray(restaurants.id, wanted)))
+            .for("share");
+          if (found.length !== wanted.length) throw new NotFoundError("restaurant");
+        }
+        const row = firstOrNotFound(
+          await tx
+            .update(users)
+            .set({ limitedToRestaurants: access.limited })
+            .where(eq(users.id, id))
+            .returning(),
+          "utilisateur",
+        );
+        await tx.delete(userRestaurants).where(eq(userRestaurants.userId, id));
+        if (wanted.length > 0) {
+          await tx.insert(userRestaurants).values(wanted.map((restaurantId) => ({ userId: id, restaurantId, clientId })));
+        }
+        await writeAudit(tx, ctx, {
+          action: "user.restaurants",
+          targetType: "user",
+          targetId: id,
+          clientId,
+          details: { email: existing.email, limited: access.limited, restaurantIds: wanted },
+        });
+        return { user: row, restaurantIds: wanted };
       });
     },
 

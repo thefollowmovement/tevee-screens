@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, type SQL } from "drizzle-orm";
+import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "@/server/db";
 import { AccessDeniedError, NotFoundError, ValidationError } from "./errors";
@@ -10,16 +10,26 @@ import { AccessDeniedError, NotFoundError, ValidationError } from "./errors";
  * - client : `clientId` obligatoire, pas d'`actingAsClientId` ;
  * - admin : `clientId` nul ; `actingAsClientId` renseigné quand l'admin a
  *   « ouvert l'espace » d'un client (il est alors limité à ce client).
+ * - `restaurantIds` (T15c1) : présent seulement pour un compte gérant limité à
+ *   ses restaurants (relu en base à chaque requête) ; vide = aucun restaurant,
+ *   donc aucun écran. Absent = tout le client. Jamais sur un admin.
  */
 export interface AccessContext {
   userId: string;
   role: "admin" | "client";
   clientId: string | null;
   actingAsClientId?: string;
+  restaurantIds?: readonly string[];
 }
 
-/** Périmètre de données visible : tout (admin) ou un seul client. */
-export type Scope = { kind: "all" } | { kind: "client"; clientId: string };
+/**
+ * Périmètre de données visible : tout (admin) ou un seul client. Pour un
+ * compte gérant, `restaurantIds` limite les écrans et restaurants visibles
+ * (absent = tout le client).
+ */
+export type Scope =
+  | { kind: "all" }
+  | { kind: "client"; clientId: string; restaurantIds?: readonly string[] };
 
 /** Exécuteur de requêtes : la base ou une transaction en cours. */
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -45,10 +55,15 @@ export function resolveScope(ctx: AccessContext): Scope {
     if (ctx.actingAsClientId !== undefined) {
       throw new AccessDeniedError();
     }
+    if (ctx.restaurantIds !== undefined) {
+      return { kind: "client", clientId: ctx.clientId, restaurantIds: validRestaurantIds(ctx.restaurantIds) };
+    }
     return { kind: "client", clientId: ctx.clientId };
   }
   if (ctx.role === "admin") {
     if (ctx.clientId !== null) throw new AccessDeniedError();
+    // L'équipe Tevee n'est jamais limitée à des restaurants, même dans l'espace d'un client.
+    if (ctx.restaurantIds !== undefined) throw new AccessDeniedError();
     if (ctx.actingAsClientId !== undefined) {
       if (!ctx.actingAsClientId) throw new AccessDeniedError();
       return { kind: "client", clientId: ctx.actingAsClientId };
@@ -56,6 +71,36 @@ export function resolveScope(ctx: AccessContext): Scope {
     return { kind: "all" };
   }
   throw new AccessDeniedError();
+}
+
+/** Liste de restaurants d'un contexte : tableau d'identifiants valides, sinon refus. */
+function validRestaurantIds(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) throw new AccessDeniedError();
+  for (const id of value) {
+    if (typeof id !== "string" || id.length === 0 || id.length > MAX_IDENTIFIER_LENGTH || hasControlCharacters(id)) {
+      throw new AccessDeniedError();
+    }
+  }
+  return Object.freeze([...new Set(value as string[])]);
+}
+
+/** Refus d'une fonction pas encore ouverte aux comptes gérant (campagnes, diffusions express : T15c2). */
+export const RESTRICTED_ACCOUNT_DENIED = "Cette fonction n'est pas encore disponible pour votre compte.";
+
+/** Vrai pour un compte gérant limité à ses restaurants (contexte déjà validé). */
+export function isRestricted(scope: Scope): scope is { kind: "client"; clientId: string; restaurantIds: readonly string[] } {
+  return scope.kind === "client" && scope.restaurantIds !== undefined;
+}
+
+/**
+ * Condition SQL qui limite `column` (identifiant de restaurant) aux restaurants
+ * d'un compte gérant (undefined = pas de limite ; aucun restaurant = rien).
+ * S'ajoute à `scopeCondition`, qu'elle ne remplace jamais.
+ */
+export function restaurantCondition(scope: Scope, column: AnyPgColumn): SQL | undefined {
+  if (!isRestricted(scope)) return undefined;
+  if (scope.restaurantIds.length === 0) return sql`false`;
+  return inArray(column, [...scope.restaurantIds]);
 }
 
 /** Équipe Tevee (dans son espace ou dans celui d'un client). */

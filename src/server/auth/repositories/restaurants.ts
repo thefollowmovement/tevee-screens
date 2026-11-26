@@ -10,6 +10,7 @@ import {
   hasControlCharacters,
   requireGlobalAdmin,
   resolveScope,
+  restaurantCondition,
   scopeCondition,
   type AccessContext,
   type Executor,
@@ -82,7 +83,9 @@ async function lockVisibleRestaurant(tx: Executor, ctx: AccessContext, id: strin
   const [row] = await tx
     .select()
     .from(restaurants)
-    .where(and(eq(restaurants.id, id), scopeCondition(scope, restaurants.clientId)))
+    .where(
+      and(eq(restaurants.id, id), scopeCondition(scope, restaurants.clientId), restaurantCondition(scope, restaurants.id)),
+    )
     .for("update");
   if (!row) throw new NotFoundError("restaurant");
   return row;
@@ -170,6 +173,7 @@ export function restaurantsRepository(db: Database) {
         .where(
           and(
             scopeCondition(scope, restaurants.clientId),
+            restaurantCondition(scope, restaurants.id),
             options.clientId !== undefined ? eq(restaurants.clientId, options.clientId) : undefined,
           ),
         )
@@ -184,7 +188,13 @@ export function restaurantsRepository(db: Database) {
       const [row] = await db
         .select()
         .from(restaurants)
-        .where(and(eq(restaurants.id, id), scopeCondition(scope, restaurants.clientId)));
+        .where(
+          and(
+            eq(restaurants.id, id),
+            scopeCondition(scope, restaurants.clientId),
+            restaurantCondition(scope, restaurants.id),
+          ),
+        );
       if (!row) throw new NotFoundError("restaurant");
       return row;
     },
