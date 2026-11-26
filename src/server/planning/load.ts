@@ -1,0 +1,202 @@
+// Planning de la semaine (T11a) : lecture par la garde, prête à afficher
+// (la page `/planning` est T11b).
+//
+// Tout est lu par la garde (`src/server/auth/`) : un client ne reçoit que ses
+// campagnes, ses diffusions, ses écrans et ses restaurants (admin « dans
+// l'espace » : ceux du client ouvert ; gérant : ce qui vise ses écrans, les
+// écrans d'autres restaurants seulement comptés). Aucun appel au serveur des
+// écrans : notre base est la source de vérité. Règles (contenu montré,
+// diffusions annulées, filtres) : docs/decisions.md, « T11a ».
+import "server-only";
+import { getDataAccess, type AccessContext, type Campaign, type DataAccess, type ExpressBroadcast } from "@/server/auth";
+import { occurrences, type Occurrence } from "@/server/campaigns/occurrences";
+import { MEDIA_GONE } from "@/server/express/overview";
+import { pickRestaurant, restaurantsWithScreens, showRestaurantFilter, type RestaurantChoice } from "@/server/restaurants/filter";
+import {
+  buildPlanningCalendar,
+  CAMPAIGN_COLOR_COUNT,
+  EXPRESS_COLOR_INDEX,
+  planningWeekFrame,
+  type PlanningCalendar,
+  type PlanningSource,
+  type PlanningWeekFrame,
+} from "./week";
+
+export interface PlanningScreenChoice {
+  id: string;
+  name: string;
+  restaurantId: string | null;
+}
+
+export interface PlanningWeek extends Omit<PlanningWeekFrame, "start" | "end" | "sunday">, PlanningCalendar {
+  /** Écrans visibles (liste « Tous les écrans » + un par écran), triés par nom. */
+  screens: PlanningScreenChoice[];
+  /** Restaurants qui ont des écrans, seulement s'il y en a au moins deux (sinon vide). */
+  restaurants: RestaurantChoice[];
+  /** Écran filtré, pris dans `screens` (jamais l'identifiant reçu tel quel), sinon null. */
+  activeScreenId: string | null;
+  /** Restaurant filtré, pris dans `restaurants`, sinon null. */
+  activeRestaurantId: string | null;
+}
+
+export interface PlanningQuery {
+  /** Semaines depuis celle de `now` (négatif = passé). Absurde → 0. */
+  weekOffset?: number;
+  /** Identifiants reçus de l'adresse : cherchés dans les listes lues par la garde, jamais en base. */
+  screenId?: unknown;
+  restaurantId?: unknown;
+}
+
+/** Statuts d'une diffusion express qui passe (ou a passé) de `startsAt` à `endsAt`. */
+const EXPRESS_SHOWN = new Set<ExpressBroadcast["status"]>(["pending", "active", "ended"]);
+
+/** Créneaux d'une campagne dans la semaine ; règle non calculable (donnée ancienne invalide) → aucun. */
+function weekOccurrences(campaign: Campaign, frame: PlanningWeekFrame): Occurrence[] {
+  try {
+    return occurrences(campaign, frame.start, frame.end);
+  } catch {
+    // Seul l'identifiant (jamais le nom ni les heures) : de quoi retrouver la ligne.
+    console.warn(`Planning : règle de la campagne ${campaign.id} non calculable, campagne ignorée.`);
+    return [];
+  }
+}
+
+/** Ordre de création (puis identifiant) : la couleur d'une campagne ne dépend pas de la semaine. */
+function colorRanks(campaigns: readonly Campaign[]): Map<string, number> {
+  const sorted = [...campaigns].sort(
+    (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+  return new Map(sorted.map((c, i) => [c.id, i]));
+}
+
+/**
+ * Planning d'une semaine pour `ctx`. `now` : horloge du serveur (semaine de
+ * départ et ligne « maintenant »). Filtres sûrs : un écran ou un restaurant
+ * inconnu, mal formé ou d'un autre client est ignoré (« Tous »), sans erreur.
+ * Écran ET restaurant donnés : l'écran gagne ; le restaurant n'est gardé que
+ * si l'écran en fait partie (sinon il est ignoré).
+ */
+export async function loadPlanningWeek(
+  ctx: AccessContext,
+  query: PlanningQuery,
+  now: Date,
+  data: DataAccess = getDataAccess(),
+): Promise<PlanningWeek> {
+  const frame = planningWeekFrame(now, query?.weekOffset);
+  const [campaignRows, screenRows, restaurantRows, broadcastRows] = await Promise.all([
+    data.campaigns.list(ctx),
+    data.screens.list(ctx),
+    data.restaurants.list(ctx),
+    data.expressBroadcasts.list(ctx),
+  ]);
+
+  // Filtres : choisis seulement dans les listes lues par la garde.
+  const screens = screenRows
+    .map((s) => ({ id: s.id, name: s.name, restaurantId: s.restaurantId }))
+    .sort((a, b) => a.name.localeCompare(b.name, "fr") || (a.id < b.id ? -1 : 1));
+  const choices = restaurantsWithScreens(restaurantRows, screens);
+  const restaurants = showRestaurantFilter(choices) ? choices : [];
+  const activeScreen = typeof query?.screenId === "string" ? (screens.find((s) => s.id === query.screenId) ?? null) : null;
+  let activeRestaurant = pickRestaurant(restaurants, typeof query?.restaurantId === "string" ? query.restaurantId : undefined);
+  if (activeScreen && activeRestaurant && activeScreen.restaurantId !== activeRestaurant.id) activeRestaurant = null;
+  const screenName = new Map(screens.map((s) => [s.id, s.name]));
+  /** Écrans retenus par le filtre (null = tous). */
+  const target: Set<string> | null = activeScreen
+    ? new Set([activeScreen.id])
+    : activeRestaurant
+      ? new Set(screens.filter((s) => s.restaurantId === activeRestaurant!.id).map((s) => s.id))
+      : null;
+  const namesOf = (ids: readonly string[]) =>
+    ids
+      .map((id) => screenName.get(id))
+      .filter((n): n is string => n !== undefined)
+      .sort((a, b) => a.localeCompare(b, "fr"));
+
+  // Campagnes actives (ni en pause, ni en suppression) qui ont un créneau dans la semaine.
+  const ranks = colorRanks(campaignRows);
+  const candidates = campaignRows
+    .filter((c) => c.status === "active" && c.deletingAt === null)
+    .map((c) => ({ campaign: c, intervals: weekOccurrences(c, frame) }))
+    .filter((c) => c.intervals.length > 0);
+  const campaignScreens = await Promise.all(candidates.map((c) => data.campaigns.listScreens(ctx, c.campaign.id)));
+  const campaignAccess = await data.campaigns.accessInfo(
+    ctx,
+    candidates.map((c) => c.campaign.id),
+  );
+  const campaignSources: { source: PlanningSource; rank: number }[] = [];
+  candidates.forEach(({ campaign, intervals }, i) => {
+    const visible = campaignScreens[i]!.filter((id) => screenName.has(id));
+    // Aucun écran visible : la campagne ne passe nulle part pour ce compte.
+    if (visible.length === 0) return;
+    if (target && !visible.some((id) => target.has(id))) return;
+    const rank = ranks.get(campaign.id) ?? 0;
+    campaignSources.push({
+      rank,
+      source: {
+        kind: "campaign",
+        sourceId: campaign.id,
+        name: campaign.name,
+        mode: campaign.mode,
+        colorIndex: rank % CAMPAIGN_COLOR_COUNT,
+        intervals,
+        screenNames: namesOf(visible),
+        otherScreenCount: campaignAccess.get(campaign.id)?.otherScreenCount ?? 0,
+      },
+    });
+  });
+  campaignSources.sort((a, b) => a.rank - b.rank);
+
+  // Diffusions express qui ont passé (ou passent) dans la semaine.
+  const broadcasts = broadcastRows.filter(
+    (b) =>
+      (EXPRESS_SHOWN.has(b.status) || (b.status === "cancelled" && b.cancelReason === "replaced")) &&
+      b.endsAt > frame.start &&
+      b.startsAt < frame.end,
+  );
+  const ids = broadcasts.map((b) => b.id);
+  const [periods, broadcastAccess, media] = await Promise.all([
+    data.expressBroadcasts.screenPeriods(ctx, ids),
+    data.expressBroadcasts.accessInfo(ctx, ids),
+    data.media.list(ctx, { ids: [...new Set(broadcasts.map((b) => b.mediaId))] }),
+  ]);
+  const mediaName = new Map(media.map((m) => [m.id, m.name]));
+  const expressSources: PlanningSource[] = [];
+  for (const b of [...broadcasts].sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime() || (x.id < y.id ? -1 : 1))) {
+    // Sur chaque écran, la diffusion s'arrête à sa fin ou quand une plus récente le reprend.
+    const passed = (periods.get(b.id) ?? [])
+      .filter((p) => screenName.has(p.screenId))
+      .map((p) => ({
+        screenId: p.screenId,
+        end: p.releasedAt !== null && p.releasedAt < b.endsAt ? p.releasedAt : b.endsAt,
+      }))
+      .filter((p) => p.end > b.startsAt);
+    const considered = target ? passed.filter((p) => target.has(p.screenId)) : passed;
+    if (considered.length === 0) continue;
+    const end = new Date(Math.max(...considered.map((p) => p.end.getTime())));
+    expressSources.push({
+      kind: "express",
+      sourceId: b.id,
+      name: `Diffusion express : ${mediaName.get(b.mediaId) ?? MEDIA_GONE}`,
+      mode: null,
+      colorIndex: EXPRESS_COLOR_INDEX,
+      intervals: [{ start: b.startsAt, end }],
+      screenNames: namesOf(passed.map((p) => p.screenId)),
+      otherScreenCount: broadcastAccess.get(b.id)?.otherScreenCount ?? 0,
+    });
+  }
+
+  const calendar = buildPlanningCalendar(frame, [...campaignSources.map((c) => c.source), ...expressSources], now);
+  return {
+    monday: frame.monday,
+    title: frame.title,
+    current: frame.current,
+    canGoBack: frame.canGoBack,
+    canGoForward: frame.canGoForward,
+    weekOffset: frame.weekOffset,
+    ...calendar,
+    screens,
+    restaurants,
+    activeScreenId: activeScreen?.id ?? null,
+    activeRestaurantId: activeRestaurant?.id ?? null,
+  };
+}
