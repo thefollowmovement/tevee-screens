@@ -289,7 +289,7 @@ export function ExpressForm(props: ExpressFormProps) {
                   {groups.map((g) => (
                     <div key={g.id} data-testid="restaurant" data-restaurant={g.name} className="flex flex-col gap-2 rounded-xl border border-prune/15 p-2">
                       <GroupCheckbox ids={readyIds(g.screens)} checked={checked} onToggle={toggle} testId="tout-le-restaurant">
-                        {g.name}
+                        {g.name}{" "}
                         <span className="block text-sm font-normal text-[#5E4F59]">Tout le restaurant</span>
                       </GroupCheckbox>
                       <ul aria-label={`Écrans de ${g.name}`} className="flex flex-col gap-2 pl-4">

@@ -5,7 +5,8 @@
 import { formatExpressUntil } from "./display";
 import { parseExpressEnd, type ExpressEndInput } from "./end-input";
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** Règle française : 0 et 1 au singulier. */
+const plural = (n: number, one: string, many: string) => `${n} ${n <= 1 ? one : many}`;
 
 /** « 3 écrans », « 1 écran », et « dans 2 restaurants » si le client en a plusieurs. */
 export function screensCountLabel(screens: number, restaurants: number, multiRestaurant: boolean): string {
