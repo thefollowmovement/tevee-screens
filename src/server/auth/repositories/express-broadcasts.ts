@@ -639,6 +639,20 @@ export function expressBroadcastsRepository(db: Database) {
     },
 
     /**
+     * Lecture seule pour la page (T10b2a) : identifiants des écrans du
+     * périmètre qu'une diffusion express accepterait aujourd'hui (même règle
+     * que `createWithSyncJob` : écran attribué, préparé par une tâche réussie
+     * de son client). Jamais un écran d'un autre client.
+     */
+    async preparedScreenIds(ctx: AccessContext): Promise<Set<string>> {
+      const scope = resolveScope(ctx);
+      const rows = await db.select().from(screens).where(scopeCondition(scope, screens.clientId));
+      const result = new Set<string>();
+      for (const row of rows) if (await isScreenPrepared(db, row)) result.add(row.id);
+      return result;
+    },
+
+    /**
      * Écrans de plusieurs diffusions du périmètre (une seule requête) : ceux
      * qu'elle vise encore ; les écrans repris par une diffusion plus récente
      * n'y sont plus, sauf pour une diffusion remplacée partout (elle garde la

@@ -1,5 +1,5 @@
 "use server";
-// Actions de la page « Diffusion express » (T10b1 ; la page elle-même : T10b2).
+// Actions de la page « Diffusion express » (T10b1 ; la page elle-même : T10b2a).
 // Elles ne parlent jamais au serveur des écrans : elles passent par le service
 // (`src/server/express/service.ts`), qui écrit en base par la garde d'accès et
 // crée la tâche exécutée par le worker.
@@ -28,6 +28,7 @@ import {
   EXPRESS_FORM_INVALID,
   EXPRESS_LAUNCH_REQUESTED,
   EXPRESS_NOT_FOUND,
+  EXPRESS_SCREEN_TWICE,
   EXPRESS_UNEXPECTED_CANCEL,
   EXPRESS_UNEXPECTED_LAUNCH,
   type ExpressActionState,
@@ -88,10 +89,13 @@ export async function lancerDiffusion(_prev: ExpressFormState, formData: FormDat
     },
     now,
   );
-  if (!end.ok) {
-    const errors: ExpressFormState["errors"] = { [end.field]: end.message };
+  // Reprise T10b1 : un écran envoyé deux fois → message sous le champ des écrans.
+  const duplicated = new Set(screenIds).size !== screenIds.length;
+  if (!end.ok || duplicated) {
+    const errors: ExpressFormState["errors"] = end.ok ? {} : { [end.field]: end.message };
     if (mediaId === "") errors.mediaId = EXPRESS_FORM_MESSAGES.mediaMissing;
     if (screenIds.length === 0) errors.screenIds = EXPRESS_FORM_MESSAGES.screensMissing;
+    if (duplicated) errors.screenIds = EXPRESS_SCREEN_TWICE;
     return formError(EXPRESS_FORM_INVALID, errors);
   }
   try {

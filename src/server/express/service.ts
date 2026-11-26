@@ -21,6 +21,7 @@ import {
   validateExpressEnd,
   type ExpressFormErrors,
 } from "./rules";
+import { expressDisplayStatus } from "./display";
 
 export interface ExpressFormInput {
   mediaId: string;
@@ -105,16 +106,30 @@ export function cancelExpressBroadcast(
   return (options.data ?? getDataAccess()).expressBroadcasts.requestCancel(ctx, id, options.now ?? new Date());
 }
 
-/** Diffusions du périmètre : en cours, à venir, récentes (les 20 dernières). */
+/** Diffusions du périmètre : en cours, à venir, récentes (les 20 dernières, plus les « Arrêt en cours » plus anciennes). */
 export async function listExpressBroadcasts(ctx: AccessContext, options: ServiceOptions = {}): Promise<ExpressList> {
   const data = options.data ?? getDataAccess();
   const now = options.now ?? new Date();
   const rows = await data.expressBroadcasts.list(ctx);
   const result: ExpressList = { current: [], upcoming: [], recent: [] };
   const grouped = rows.map((row) => ({ row, group: expressGroup(row, now) }));
+  const recent = grouped.filter((g) => g.group === "recent");
+  // Au-delà des 20 récentes, une diffusion « Arrêt en cours » reste listée
+  // (reprise T10b1) : sinon son bouton « Réessayer l'arrêt » disparaîtrait.
+  // Même règle que l'affichage (`expressDisplayStatus`), dernière tâche lue
+  // par la garde, seulement pour les annulées hors limite.
+  const older = recent.slice(RECENT_LIMIT).filter((g) => g.row.status === "cancelled");
+  const olderJobs =
+    older.length > 0
+      ? await data.expressBroadcasts.latestSyncJobs(
+          ctx,
+          older.map((g) => g.row.id),
+        )
+      : new Map();
   const kept = [
     ...grouped.filter((g) => g.group !== "recent"),
-    ...grouped.filter((g) => g.group === "recent").slice(0, RECENT_LIMIT),
+    ...recent.slice(0, RECENT_LIMIT),
+    ...older.filter((g) => expressDisplayStatus(g.row, olderJobs.get(g.row.id), now).status === "stopping"),
   ];
   const screens = await data.expressBroadcasts.screensByBroadcast(
     ctx,

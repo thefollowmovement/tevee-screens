@@ -3,7 +3,13 @@
 // écrans. Rien n'est écrit ici (création / annulation : `./service.ts`).
 import "server-only";
 import { getDataAccess, isExpressCancellable, type AccessContext } from "@/server/auth";
-import { formatExpressMoment, formatExpressUntil, expressDisplayStatus, type ExpressDisplayStatus } from "./display";
+import {
+  expressDisplayStatus,
+  expressLiveWarning,
+  formatExpressMoment,
+  formatExpressUntil,
+  type ExpressDisplayStatus,
+} from "./display";
 import { listExpressBroadcasts, type ExpressListItem, type ServiceOptions } from "./service";
 
 /** Visuel supprimé entre-temps (ne devrait pas arriver : un visuel utilisé ne se supprime pas). */
@@ -24,6 +30,8 @@ export interface ExpressView {
   statusLabel: string;
   /** Explication d'un échec, sans jargon (sinon `null`). */
   message: string | null;
+  /** « En cours » dont la dernière mise à jour a échoué (T10b2a, reprise T10b1b), sinon `null`. */
+  warning: string | null;
   startsAt: Date;
   endsAt: Date;
   /** Début en heure de Paris : « 14:05 », « hier 23:10 », « mardi 1er décembre 14:05 ». */
@@ -69,6 +77,7 @@ export async function expressOverview(ctx: AccessContext, options: ServiceOption
       status: shown.status,
       statusLabel: shown.label,
       message: shown.message,
+      warning: expressLiveWarning(b, jobs.get(b.id), now),
       startsAt: b.startsAt,
       endsAt: b.endsAt,
       startLabel: formatExpressMoment(b.startsAt, now),
@@ -83,6 +92,8 @@ export async function expressOverview(ctx: AccessContext, options: ServiceOption
 export interface ExpressReplacementView {
   id: string;
   mediaName: string;
+  /** Écrans repris à cette diffusion (identifiants, pour filtrer selon les cases cochées). */
+  screenIds: string[];
   /** Écrans repris à cette diffusion (noms, ordre alphabétique). */
   screenNames: string[];
   /** Vrai si elle n'aurait plus aucun écran (elle s'arrêterait : « Remplacée »). */
@@ -114,6 +125,7 @@ export async function expressReplacementPreview(
   return replacements.map((r) => ({
     id: r.broadcastId,
     mediaName: mediaName.get(r.mediaId) ?? MEDIA_GONE,
+    screenIds: r.screenIds.filter((id) => screenName.has(id)),
     screenNames: r.screenIds
       .map((id) => screenName.get(id))
       .filter((name): name is string => name !== undefined)
