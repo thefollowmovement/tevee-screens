@@ -153,7 +153,7 @@ function ClosingFields({
           value="1"
           checked={openAllDay}
           onChange={(event) => setOpenAllDay(event.target.checked)}
-          className="size-5 shrink-0 accent-prune-noir"
+          className="min-h-11 w-5 shrink-0 accent-prune-noir"
         />
         Ouvert 24 h/24
         {showName && <span className="sr-only"> : {restaurant.name}</span>}
