@@ -31,3 +31,23 @@ describe("« Jusqu'à la fermeture » : plan et message de refus", () => {
     expect(joinNames([])).toBe("");
   });
 });
+
+describe("T15d — restaurants ouverts 24 h/24", () => {
+  const allDay = (name: string, closingTime: string | null = "23:30") => ({ ...r(name, closingTime), openAllDay: true });
+
+  it("jamais de fin calculée, même avec une heure gardée ; nommés dans le refus", () => {
+    const plan = closingPlan([allDay("Bastille"), r("Montmartre", "01:30")], now);
+    expect(plan.allDay).toEqual(["Bastille"]);
+    expect(plan.ends.map((e) => e.name)).toEqual(["Montmartre"]);
+    expect(closingRefusal(plan, false)).toBe("Bastille est ouvert 24 h/24.");
+    expect(closingRefusal(closingPlan([allDay("A"), allDay("B", null), r("C", null)], now), false)).toBe(
+      "C n'a pas d'heure de fermeture. A et B sont ouverts 24 h/24.",
+    );
+  });
+
+  it("un seul commerce : raison sans le mot « restaurant »", () => {
+    const message = closingRefusal(closingPlan([allDay("Bastille")], now), true);
+    expect(message).toBe("Ouvert 24 h/24 : choisissez une autre fin.");
+    expect(message).not.toMatch(/restaurant/i);
+  });
+});

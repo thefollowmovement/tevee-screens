@@ -308,7 +308,10 @@ export async function reactiverUtilisateur(formData: FormData): Promise<void> {
 const clientPage = (id: string) => `/admin/clients/${encodeURIComponent(id)}`;
 
 /** Erreur d'un formulaire de restaurant (avec la saisie à conserver), ou erreur inattendue relancée. */
-function restaurantFailure(error: unknown, values?: { nom?: string; fermeture?: string }): RestaurantFormState {
+function restaurantFailure(
+  error: unknown,
+  values?: { nom?: string; fermeture?: string; ouvert24h?: boolean },
+): RestaurantFormState {
   const result = failure(error, RESTAURANT_NOT_FOUND);
   return result.status === "error" ? { ...result, ...(values ? { values } : {}) } : result;
 }
@@ -327,21 +330,24 @@ export async function creerRestaurant(_prev: RestaurantFormState, formData: Form
   }
 }
 
-/** Renommer un restaurant et régler son heure de fermeture (vide : pas indiquée). */
+/** Renommer un restaurant et régler son heure de fermeture (vide : pas indiquée) ou « Ouvert 24 h/24 » (T15d). */
 export async function modifierRestaurant(_prev: RestaurantFormState, formData: FormData): Promise<RestaurantFormState> {
   const session = await globalAdminSession();
   const nom = text(formData, "nom");
   // Bouton « Effacer l'heure » : heure de fermeture vidée (pas indiquée).
   const fermeture = text(formData, "effacer") === "1" ? "" : text(formData, "fermeture");
+  // Case « Ouvert 24 h/24 » : cochée → l'heure est ignorée (gardée en base).
+  const ouvert24h = text(formData, "ouvert24h") === "1";
   try {
     const restaurant = await saveRestaurantSettings(session.ctx, text(formData, "restaurantId"), {
       name: nom,
       closingTime: fermeture,
+      openAllDay: ouvert24h,
     });
     revalidatePath(clientPage(restaurant.clientId));
     return { status: "ok", message: `Restaurant « ${restaurant.name} » enregistré.` };
   } catch (error) {
-    return restaurantFailure(error, { nom, fermeture });
+    return restaurantFailure(error, { nom, fermeture, ouvert24h });
   }
 }
 

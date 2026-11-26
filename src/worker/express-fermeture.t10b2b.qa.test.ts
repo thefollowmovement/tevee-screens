@@ -161,11 +161,25 @@ describe("QA T10b2b — parcours contre le Xibo simulé", () => {
     expect(priorityEvents()).toHaveLength(0);
   });
 
-  it("fermeture exactement à 06:00 : vue fermée (limite connue T15a1), refus nommant le restaurant", async () => {
+  it("fermeture exactement à 06:00 (T15d) : le lendemain matin, événement envoyé à Xibo jusqu'à 06:00 heure de Paris", async () => {
     await data.restaurants.setClosingTime(b.ctx.a, montmartre, "06:00");
-    const error = await formError(createExpressUntilClosing(b.ctx.a, { mediaId: promo.id, screenIds: both() }, { data, now }));
-    expect(error.errors.endsAt).toBe("Montmartre est déjà fermé.");
-    expect(await allBroadcasts()).toHaveLength(0);
+    const created = await createExpressUntilClosing(b.ctx.a, { mediaId: promo.id, screenIds: both() }, { data, now });
+    // Bastille 23:30 ce soir ; Montmartre vendredi 15 janvier 2027 à 06:00 Paris (UTC+1) = 05:00Z.
+    expect(created.map((c) => c.broadcast.endsAt.toISOString()).sort()).toEqual([
+      "2027-01-14T22:30:00.000Z",
+      "2027-01-15T05:00:00.000Z",
+    ]);
+    await runAll();
+    expect((await syncJobs()).map((j) => j.status)).toEqual(["succeeded", "succeeded"]);
+    const g1 = await groupOf(b.ids.screen1);
+    const g3 = await groupOf(b.ids.screen3);
+    const events = priorityEvents();
+    expect(events).toHaveLength(2);
+    const mont = events.find((e) => e.displayGroupIds.includes(g3))!;
+    expect(mont.displayGroupIds).toEqual([g3]);
+    expect(mont.toDt).toBe("2027-01-15 06:00:00");
+    expect(events.find((e) => e.displayGroupIds.includes(g1))!.toDt).toBe("2027-01-14 23:30:00");
+    expect((await allBroadcasts()).map((r) => r.status).sort()).toEqual(["active", "active"]);
   });
 
   it("deux restaurants fermés et un sans heure : un seul message qui les nomme tous", async () => {

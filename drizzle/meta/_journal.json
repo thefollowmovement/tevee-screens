@@ -99,6 +99,13 @@
       "when": 1795673456459,
       "tag": "0013_comptes_gerant",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795709323544,
+      "tag": "0014_restaurants_ouvert_24h",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,6 @@
 export type RestaurantFormState =
   | { status: "idle" }
   | { status: "ok"; message: string }
-  | { status: "error"; message: string; values?: { nom?: string; fermeture?: string } };
+  | { status: "error"; message: string; values?: { nom?: string; fermeture?: string; ouvert24h?: boolean } };
 
 export const RESTAURANT_FORM_IDLE: RestaurantFormState = { status: "idle" };

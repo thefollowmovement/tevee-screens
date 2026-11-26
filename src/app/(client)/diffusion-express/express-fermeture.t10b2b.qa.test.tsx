@@ -98,7 +98,7 @@ beforeEach(async () => {
   await db.delete(screens);
   await db.delete(media);
   await db.delete(restaurants).where(eq(restaurants.name, "Montmartre"));
-  await db.update(restaurants).set({ closingTime: null });
+  await db.update(restaurants).set({ closingTime: null, openAllDay: false });
   const screen = async (clientId: string, name: string, n: number) => {
     const [row] = await db
       .insert(screens)
@@ -248,12 +248,15 @@ describe("QA T10b2b — action lancerDiffusion, fin=fermeture", () => {
     expect(rows[0]!.endsAt.toISOString()).toBe("2026-11-26T17:05:00.000Z");
   });
 
-  it("fermeture exactement à 06:00 : vue « fermée » (limite connue T15a1), refus, rien créé", async () => {
+  it("fermeture exactement à 06:00 : le lendemain matin (T15d, plus « fermée »), diffusion jusqu'à 06:00 demain", async () => {
     serverClock(EVENING);
     await closing(ids.restoA, "06:00");
     await as("a");
-    expect(await launch(form())).toEqual(invalid({ fin: "Le commerce est déjà fermé." }));
-    expect(await broadcastsOf(f.ids.A)).toHaveLength(0);
+    expect(await launch(form())).toMatchObject({ status: "ok" });
+    const rows = await broadcastsOf(f.ids.A);
+    expect(rows).toHaveLength(1);
+    // Vendredi 27 novembre 2026, 06:00 à Paris = 05:00Z.
+    expect(rows[0]!.endsAt.toISOString()).toBe("2026-11-27T05:00:00.000Z");
   });
 
   it("deux restaurants, l'un sans heure : le restaurant est nommé sous le champ de fin, rien créé (tout ou rien)", async () => {
@@ -368,10 +371,10 @@ describe("QA T10b2b — page serveur avec de vraies heures de fermeture", () => 
     expect(html).not.toMatch(/restaurant/i);
   });
 
-  it("un seul restaurant déjà fermé (et 06:00) : option grisée « Le commerce est déjà fermé », pas de lien", async () => {
+  it("un seul restaurant déjà fermé : option grisée « Le commerce est déjà fermé », pas de lien", async () => {
     serverClock(EVENING);
     await as("a");
-    for (const time of ["17:00", "06:00", "18:04"]) {
+    for (const time of ["17:00", "18:04"]) {
       await closing(ids.restoA, time);
       const html = await page();
       expect(closingInput(html)).toMatch(/disabled/);
@@ -404,5 +407,58 @@ describe("QA T10b2b — page serveur avec de vraies heures de fermeture", () => 
     // Écrans hors ligne (pas cochés par défaut) : rien à calculer, option grisée.
     await f.handle.db.update(screens).set({ lastSeenAt: new Date(Date.now() - 6 * 3_600_000), online: false });
     expect(closingInput(await page())).toMatch(/disabled/);
+  });
+});
+
+// ─── T15d : restaurants ouverts 24 h/24 ────────────────────────────────────
+const allDay = (restaurantId: string, value = true) =>
+  f.handle.db.update(restaurants).set({ openAllDay: value }).where(eq(restaurants.id, restaurantId));
+
+describe("T15d — « Jusqu'à la fermeture » et ouvert 24 h/24", () => {
+  it("un seul commerce ouvert 24 h/24 (même avec une heure gardée) : option grisée « Ouvert 24 h/24 », jamais « restaurant »", async () => {
+    serverClock(EVENING);
+    await closing(ids.restoA, "23:30");
+    await allDay(ids.restoA);
+    await as("a");
+    const html = await page();
+    expect(closingInput(html)).toMatch(/disabled/);
+    expect(html).toContain("Ouvert 24 h/24");
+    expect(html).not.toContain("Jusqu'à la fermeture (23:30)");
+    expect(html).not.toContain("Le commerce est déjà fermé");
+    expect(html).not.toContain('href="/reglages"');
+    expect(html).not.toMatch(/restaurant/i);
+  });
+
+  it("forgé côté serveur pour un commerce ouvert 24 h/24 : refus sous le champ de fin, rien créé", async () => {
+    serverClock(EVENING);
+    await closing(ids.restoA, "23:30");
+    await allDay(ids.restoA);
+    await as("a");
+    expect(await launch(form())).toEqual(invalid({ fin: "Ouvert 24 h/24 : choisissez une autre fin." }));
+    expect(await broadcastsOf(f.ids.A)).toHaveLength(0);
+    expect(await expressJobs()).toHaveLength(0);
+  });
+
+  it("plusieurs restaurants tous 24 h/24 : option grisée avec la raison ; un seul des deux : refus nommé, rien créé", async () => {
+    serverClock(EVENING);
+    const montmartre = await addMontmartre("01:30");
+    await allDay(ids.restoA);
+    await allDay(montmartre);
+    await f.handle.db.update(screens).set({ lastSeenAt: new Date() });
+    await as("a");
+    const html = await page();
+    expect(closingInput(html)).toMatch(/disabled/);
+    expect(html).toContain("sont ouverts 24 h/24.");
+    expect(await launch(form({ screenIds: [ids.vitrine, ids.terrasse] }))).toEqual(
+      invalid({ fin: "Le Comptoir et Montmartre sont ouverts 24 h/24." }),
+    );
+    // Montmartre ferme de nouveau à 01:30 : le restaurant 24 h/24 coché bloque encore l'envoi.
+    await allDay(montmartre, false);
+    expect(await launch(form({ screenIds: [ids.vitrine, ids.terrasse] }))).toEqual(
+      invalid({ fin: "Le Comptoir est ouvert 24 h/24." }),
+    );
+    expect(await broadcastsOf(f.ids.A)).toHaveLength(0);
+    // Seul l'écran de Montmartre : accepté.
+    expect(await launch(form({ screenIds: [ids.terrasse] }))).toMatchObject({ status: "ok" });
   });
 });

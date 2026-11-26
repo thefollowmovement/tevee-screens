@@ -49,6 +49,8 @@ export interface ExpressRestaurantChoice {
   name: string;
   /** Heure de fermeture « HH:MM » (Paris), ou `null` si pas remplie (« Jusqu'à la fermeture », T10b2b). */
   closingTime: string | null;
+  /** Ouvert 24 h/24 (T15d) : « Jusqu'à la fermeture » pas proposé. */
+  openAllDay: boolean;
 }
 
 export interface ExpressPageData {
@@ -137,7 +139,7 @@ export async function loadExpressPage(
     screens,
     restaurants: restaurantRows
       .filter((r) => withScreens.has(r.id))
-      .map((r) => ({ id: r.id, name: r.name, closingTime: r.closingTime }))
+      .map((r) => ({ id: r.id, name: r.name, closingTime: r.closingTime, openAllDay: r.openAllDay }))
       .sort((a, b) => a.name.localeCompare(b.name, "fr")),
     multiRestaurant: restaurantRows.length >= 2,
     replacements,

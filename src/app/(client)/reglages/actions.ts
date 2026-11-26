@@ -1,6 +1,6 @@
 "use server";
 // Action de la page de réglage des restaurants du commerçant (T15a2) : nom et
-// heure de fermeture d'UN restaurant. Rien n'est envoyé aux écrans.
+// heure de fermeture (ou « Ouvert 24 h/24 », T15d) d'UN restaurant. Rien n'est envoyé aux écrans.
 // - Session obligatoire ; admin hors espace → /admin.
 // - Règle des actions faites dans un espace : refus si l'espace affiché
 //   (`espaceClientId`) n'est plus celui de la session (autre onglet).
@@ -35,13 +35,16 @@ export async function enregistrerRestaurant(
   const nom = text(formData, "nom");
   // Bouton « Effacer l'heure » : heure de fermeture vidée (pas indiquée).
   const fermeture = text(formData, "effacer") === "1" ? "" : (text(formData, "fermeture") ?? "");
+  // Case « Ouvert 24 h/24 » : cochée → l'heure est ignorée (gardée en base).
+  const ouvert24h = text(formData, "ouvert24h") === "1";
   try {
     await saveRestaurantSettings(session.ctx, text(formData, "restaurantId") ?? "", {
       ...(nom !== undefined ? { name: nom } : {}),
       closingTime: fermeture,
+      openAllDay: ouvert24h,
     });
   } catch (error) {
-    const values = { ...(nom !== undefined ? { nom } : {}), fermeture };
+    const values = { ...(nom !== undefined ? { nom } : {}), fermeture, ouvert24h };
     if (error instanceof NotFoundError) return { status: "error", message: RESTAURANT_NOT_FOUND_MESSAGE, values };
     if (error instanceof ValidationError || error instanceof AccessDeniedError) {
       return { status: "error", message: error.message, values };
@@ -52,6 +55,9 @@ export async function enregistrerRestaurant(
   revalidatePath("/ecrans");
   return {
     status: "ok",
-    message: fermeture === "" ? "Enregistré : heure de fermeture effacée." : `Enregistré : fermeture à ${fermeture.trim()}.`,
+    message: ouvert24h
+      ? "Enregistré : ouvert 24 h/24."
+      : fermeture === ""
+        ? "Enregistré : heure de fermeture effacée." : `Enregistré : fermeture à ${fermeture.trim()}.`,
   };
 }

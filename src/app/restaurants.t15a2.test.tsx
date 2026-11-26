@@ -224,7 +224,7 @@ describe("modifierRestaurant (équipe Tevee)", () => {
 
     expect(
       await a.modifierRestaurant(idle, form({ restaurantId: ids.montmartre, nom: "Autre nom", fermeture: "25:00" })),
-    ).toEqual({ status: "error", message: CLOSING_TIME_INVALID, values: { nom: "Autre nom", fermeture: "25:00" } });
+    ).toEqual({ status: "error", message: CLOSING_TIME_INVALID, values: { nom: "Autre nom", fermeture: "25:00", ouvert24h: false } });
     expect(await restaurantRow(ids.montmartre)).toMatchObject({ name: "Montmartre — Abbesses", closingTime: "01:30" });
 
     expect(
@@ -453,7 +453,7 @@ describe("enregistrerRestaurant (commerçant)", () => {
     for (const fermeture of ["7h30", "24:00", "7:30", "22:30:00"]) {
       expect(
         await c.enregistrerRestaurant(idle, form({ espaceClientId: f.ids.A, restaurantId: ids.bastille, nom: "Nouveau", fermeture })),
-      ).toEqual({ status: "error", message: CLOSING_TIME_INVALID, values: { nom: "Nouveau", fermeture } });
+      ).toEqual({ status: "error", message: CLOSING_TIME_INVALID, values: { nom: "Nouveau", fermeture, ouvert24h: false } });
     }
     expect(
       await c.enregistrerRestaurant(idle, form({ espaceClientId: f.ids.A, restaurantId: ids.bastille, nom: " MONTMARTRE ", fermeture: "" })),
@@ -577,5 +577,102 @@ describe("reprises T15a1", () => {
     expect(
       (await db().select({ n: sql<number>`count(*)::int` }).from(screens).where(eq(screens.xiboDisplayId, 50)))[0]!.n,
     ).toBe(0);
+  });
+});
+
+// --- T15d : « Ouvert 24 h/24 » ---------------------------------------------------
+
+describe("T15d — « Ouvert 24 h/24 » dans les réglages", () => {
+  async function reglages(): Promise<string> {
+    const Page = (await import("@/app/(client)/reglages/page")).default;
+    return render(() => Page());
+  }
+  /** La case « Ouvert 24 h/24 » : vrai `<input type="checkbox">` dans un `<label>` d'au moins 44 px. */
+  function checkboxes(html: string): string[] {
+    return [...html.matchAll(/<label[^>]*min-h-11[^>]*><input[^>]*type="checkbox"[^>]*name="ouvert24h"[^>]*\/?>Ouvert 24 h\/24/g)].map(
+      (m) => m[0],
+    );
+  }
+
+  it("commerçant à plusieurs restaurants : une case par restaurant ; cochée → résumé « Ouvert 24 h/24 », heure masquée mais gardée", async () => {
+    await db().update(restaurants).set({ openAllDay: true }).where(eq(restaurants.id, ids.bastille));
+    await as("a");
+    const html = await reglages();
+    expect(checkboxes(html)).toHaveLength(2);
+    const rows = html.split('data-testid="restaurant"').slice(1);
+    expect(visible(rows[0]!)).toContain("1 écran · Ouvert 24 h/24");
+    expect(visible(rows[0]!)).not.toContain("Ferme à 23:30");
+    expect(rows[0]!).toMatch(/<input[^>]*type="checkbox"[^>]*checked/);
+    // Heure masquée mais toujours dans le formulaire (gardée), pas de bouton « Effacer l'heure ».
+    expect(rows[0]!).toMatch(/<label[^>]*hidden[^>]*>Heure de fermeture<input[^>]*value="23:30"/);
+    expect(rows[0]!).not.toContain("Effacer l'heure");
+    expect(rows[1]!).not.toMatch(/<input[^>]*type="checkbox"[^>]*checked/);
+  });
+
+  it("commerce à un seul restaurant : la case est là, jamais le mot « restaurant »", async () => {
+    await db().update(restaurants).set({ openAllDay: true }).where(eq(restaurants.id, ids.martin));
+    await as("b");
+    const html = await reglages();
+    expect(checkboxes(html)).toHaveLength(1);
+    expect(visible(html)).toContain("Ouvert 24 h/24");
+    expect(visible(html).toLowerCase()).not.toContain("restaurant");
+  });
+
+  it("fermeture à 06:00 : annoncée « le lendemain matin »", async () => {
+    await db().update(restaurants).set({ closingTime: "06:00" }).where(eq(restaurants.id, ids.bastille));
+    await as("a");
+    expect(visible(await reglages())).toContain("Ferme à 06:00 (le lendemain matin)");
+    await as("admin");
+    const Page = (await import("@/app/admin/clients/[id]/page")).default;
+    expect(visible(await render(() => Page(withId(f.ids.A) as never)))).toContain("ferme à 06:00 (le lendemain matin)");
+  });
+
+  it("enregistrerRestaurant : cocher garde l'heure ; décocher la remet en service ; confirmation sans « restaurant »", async () => {
+    await as("a");
+    const c = await client();
+    expect(
+      await c.enregistrerRestaurant(
+        idle,
+        form({ espaceClientId: f.ids.A, restaurantId: ids.bastille, nom: "Bastille", fermeture: "23:30", ouvert24h: "1" }),
+      ),
+    ).toEqual({ status: "ok", message: "Enregistré : ouvert 24 h/24." });
+    expect(await restaurantRow(ids.bastille)).toMatchObject({ openAllDay: true, closingTime: "23:30" });
+    expect(
+      await c.enregistrerRestaurant(idle, form({ espaceClientId: f.ids.A, restaurantId: ids.bastille, nom: "Bastille", fermeture: "23:30" })),
+    ).toEqual({ status: "ok", message: "Enregistré : fermeture à 23:30." });
+    expect(await restaurantRow(ids.bastille)).toMatchObject({ openAllDay: false, closingTime: "23:30" });
+  });
+
+  it("isolation : B ne coche pas un restaurant de A ; l'admin dans l'espace de A règle ceux de A", async () => {
+    await as("b");
+    const c = await client();
+    expect(
+      await c.enregistrerRestaurant(idle, form({ espaceClientId: f.ids.B, restaurantId: ids.bastille, fermeture: "", ouvert24h: "1" })),
+    ).toMatchObject({ status: "error", message: "Élément introuvable. Rechargez la page." });
+    expect((await restaurantRow(ids.bastille)).openAllDay).toBe(false);
+    await asAdminIn(f.ids.A);
+    expect(
+      await c.enregistrerRestaurant(
+        idle,
+        form({ espaceClientId: f.ids.A, restaurantId: ids.montmartre, nom: "Montmartre", fermeture: "", ouvert24h: "1" }),
+      ),
+    ).toMatchObject({ status: "ok" });
+    expect((await restaurantRow(ids.montmartre)).openAllDay).toBe(true);
+    expect((await restaurantRow(ids.martin)).openAllDay).toBe(false);
+  });
+
+  it("modifierRestaurant (équipe Tevee) : coche et décoche ; page du client : « ouvert 24 h/24 »", async () => {
+    await as("admin");
+    const a = await admin();
+    expect(
+      await a.modifierRestaurant(idle, form({ restaurantId: ids.martin, nom: "Boulangerie Martin", fermeture: "", ouvert24h: "1" })),
+    ).toEqual({ status: "ok", message: "Restaurant « Boulangerie Martin » enregistré." });
+    expect((await restaurantRow(ids.martin)).openAllDay).toBe(true);
+    const Page = (await import("@/app/admin/clients/[id]/page")).default;
+    const html = await render(() => Page(withId(f.ids.B) as never));
+    expect(visible(html)).toContain("ouvert 24 h/24");
+    expect(checkboxes(html)).toHaveLength(1);
+    await a.modifierRestaurant(idle, form({ restaurantId: ids.martin, nom: "Boulangerie Martin", fermeture: "19:00" }));
+    expect(await restaurantRow(ids.martin)).toMatchObject({ openAllDay: false, closingTime: "19:00" });
   });
 });

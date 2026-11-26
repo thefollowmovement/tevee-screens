@@ -228,6 +228,7 @@ export const verifications = pgTable(
  * migration 0012 pour les clients existants). N'existe que dans notre base
  * (rien côté Xibo). `closing_time` : heure de fermeture « HH:MM » en heure de
  * Paris, remplie par le commerçant (nulle = pas encore remplie).
+ * `open_all_day` (T15d) : ouvert 24 h/24, l'heure de fermeture est ignorée.
  * L'unicité `(id, client_id)` sert de cible à la clé étrangère composée de
  * `screens` : un écran ne peut appartenir qu'à un restaurant de SON client.
  */
@@ -240,6 +241,11 @@ export const restaurants = pgTable(
       .references(() => clients.id, { onDelete: "restrict" }),
     name: text("name").notNull(),
     closingTime: text("closing_time"),
+    /**
+     * Ouvert 24 h/24 (T15d) : pas de fermeture, « Jusqu'à la fermeture » n'est
+     * pas proposé. L'heure de fermeture enregistrée est gardée mais ignorée.
+     */
+    openAllDay: boolean("open_all_day").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
