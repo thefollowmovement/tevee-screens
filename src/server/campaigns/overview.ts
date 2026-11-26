@@ -149,16 +149,29 @@ export interface CampaignFormValues {
 /** Choix proposés par le formulaire : médias et écrans du client seulement. */
 export interface CampaignFormChoices {
   media: { id: string; name: string; type: "image" | "video"; thumbnailUrl: string | null; ready: boolean }[];
-  screens: { id: string; name: string }[];
+  screens: { id: string; name: string; restaurantId: string | null }[];
+  /** Restaurants du client qui ont au moins un écran, triés par nom (T15b1). */
+  restaurants: { id: string; name: string }[];
+  /** Le client a au moins deux restaurants : choix des écrans par restaurant. */
+  multiRestaurant: boolean;
 }
 
 export async function loadFormChoices(ctx: AccessContext, data: DataAccess = getDataAccess()): Promise<CampaignFormChoices> {
-  const [library, screens] = await Promise.all([listLibrary(ctx), data.screens.list(ctx)]);
+  // Tout est lu par la garde : seulement les écrans et restaurants du client du contexte.
+  const [library, screens, restaurants] = await Promise.all([listLibrary(ctx), data.screens.list(ctx), data.restaurants.list(ctx)]);
+  const withScreens = new Set(screens.map((s) => s.restaurantId));
   return {
     media: library
       .filter((m) => m.state.kind !== "deleting" && m.state.kind !== "delete_failed")
       .map((m) => ({ id: m.id, name: m.name, type: m.type, thumbnailUrl: thumbnailUrl(m), ready: m.state.kind === "ready" })),
-    screens: screens.map((s) => ({ id: s.id, name: s.name })).sort((a, b) => a.name.localeCompare(b.name, "fr")),
+    screens: screens
+      .map((s) => ({ id: s.id, name: s.name, restaurantId: s.restaurantId }))
+      .sort((a, b) => a.name.localeCompare(b.name, "fr")),
+    restaurants: restaurants
+      .filter((r) => withScreens.has(r.id))
+      .map((r) => ({ id: r.id, name: r.name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "fr")),
+    multiRestaurant: restaurants.length >= 2,
   };
 }
 
