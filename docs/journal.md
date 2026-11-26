@@ -2,7 +2,7 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
-## 2026-11-26 18:20 — Session automatique
+## 2026-11-26 18:45 — Session automatique
 - Tickets fusionnés :
   - **T15c3** — **la page pour créer un gérant et choisir ses restaurants** (commit de fusion acc1161, 2 tours). Sur la page d'un client (admin) :
     - chaque compte affiche son accès en clair : « Tous les restaurants » ou « Limité à : Bastille » ; un bloc « Restaurants de ce compte » permet de le changer ;
