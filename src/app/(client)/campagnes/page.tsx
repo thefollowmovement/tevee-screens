@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EspaceClient } from "@/components/espace-shell";
+import { FILTER_PILL, FILTER_PILL_ACTIVE, FILTER_PILL_IDLE, hrefWith, RestaurantFilter } from "@/components/restaurant-filter";
 import { requireClientSpace } from "@/server/auth/next";
+import { loadRestaurantChoices, ofRestaurant, pickRestaurant, showRestaurantFilter } from "@/server/restaurants/filter";
 import { campaignTab, listCampaignRows, type CampaignRow, type CampaignTab } from "@/server/campaigns/overview";
 import { AutoRefresh } from "../ecrans/auto-refresh";
 import { SAVED_NOTICE } from "./campaign-state";
@@ -35,6 +37,14 @@ const STATE_STYLE: Record<CampaignRow["stateKind"], string> = {
   deleting: "bg-[#FDE7E4] text-[#A11A10]",
 };
 
+/** Message vide quand un restaurant est choisi (« … sur les écrans de Bastille. »). */
+const EMPTY_TAB_RESTAURANT: Record<CampaignTab, (of: string) => string> = {
+  toutes: (of) => `Aucune campagne sur les écrans ${of}.`,
+  "en-diffusion": (of) => `Aucune campagne ne passe en ce moment sur les écrans ${of}.`,
+  programmees: (of) => `Aucune campagne programmée sur les écrans ${of}.`,
+  terminees: (of) => `Aucune campagne terminée sur les écrans ${of}.`,
+};
+
 function readTab(value: string | string[] | undefined): CampaignTab {
   return TABS.find((t) => t.key === value)?.key ?? "toutes";
 }
@@ -50,8 +60,16 @@ export default async function CampagnesPage(props: Partial<PageProps<"/campagnes
   const tab = readTab(searchParams.onglet);
   const savedKey: unknown = searchParams.enregistree;
   const saved = savedKey === "creee" || savedKey === "modifiee" ? SAVED_NOTICE[savedKey] : null;
-  const rows = await listCampaignRows(session.ctx, new Date());
-  const shown = tab === "toutes" ? rows : rows.filter((r) => campaignTab(r) === tab);
+  const [rows, choices] = await Promise.all([listCampaignRows(session.ctx, new Date()), loadRestaurantChoices(session.ctx)]);
+  // Filtre par restaurant (T15b2) : client à plusieurs restaurants seulement. Le restaurant
+  // actif est cherché dans ceux du contexte (garde) : inconnu ou d'un autre client → « Tous ».
+  const withFilter = choices.restaurantCount > 1 && showRestaurantFilter(choices.restaurants);
+  const restaurant = withFilter ? pickRestaurant(choices.restaurants, searchParams.restaurant) : null;
+  const shown = rows
+    .filter((r) => tab === "toutes" || campaignTab(r) === tab)
+    .filter((r) => restaurant === null || r.restaurantIds.includes(restaurant.id));
+  const tabHref = (key: CampaignTab) =>
+    hrefWith("/campagnes", { onglet: key === "toutes" ? null : key, restaurant: restaurant?.id });
   const espaceClientId = session.client.id;
   const running = rows.some((r) => r.sync?.kind === "running");
 
@@ -87,18 +105,25 @@ export default async function CampagnesPage(props: Partial<PageProps<"/campagnes
             {TABS.map((t) => (
               <Link
                 key={t.key}
-                href={t.key === "toutes" ? "/campagnes" : `/campagnes?onglet=${t.key}`}
+                href={tabHref(t.key)}
                 aria-current={t.key === tab ? "page" : undefined}
-                className={`inline-flex min-h-11 items-center rounded-full px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir ${
-                  t.key === tab ? "bg-prune-noir text-creme" : "border border-prune/30 bg-white text-prune-noir hover:bg-creme"
-                }`}
+                className={`${FILTER_PILL} ${t.key === tab ? FILTER_PILL_ACTIVE : FILTER_PILL_IDLE}`}
               >
                 {t.label}
               </Link>
             ))}
           </nav>
+          {withFilter && (
+            <RestaurantFilter
+              restaurants={choices.restaurants}
+              activeId={restaurant?.id ?? null}
+              hrefFor={(id) => hrefWith("/campagnes", { onglet: tab === "toutes" ? null : tab, restaurant: id })}
+            />
+          )}
           {shown.length === 0 ? (
-            <p className="rounded-2xl bg-white p-6 text-prune">{EMPTY_TAB[tab]}</p>
+            <p data-testid="campagnes-filtre-vide" className="rounded-2xl bg-white p-6 break-words text-prune">
+              {restaurant ? EMPTY_TAB_RESTAURANT[tab](ofRestaurant(restaurant.name)) : EMPTY_TAB[tab]}
+            </p>
           ) : (
             <ul aria-label="Campagnes" className="flex flex-col gap-4">
               {shown.map((row) => (

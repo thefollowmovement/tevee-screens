@@ -483,7 +483,11 @@ describe("QA « Mes écrans » : noms des restaurants", () => {
     await db().update(screens).set({ restaurantId: ids.bastille }).where(eq(screens.id, ids.terrasse));
     await as("a");
     const html = await mesEcrans();
-    expect(html.match(/data-testid="restaurant-carte"/g)).toHaveLength(2);
+    // T15b2 : le nom est le titre de la section (plus répété sur chaque carte) ; les 2 cartes y sont.
+    const sections = html.split('data-testid="section-restaurant"').slice(1);
+    expect(sections).toHaveLength(1);
+    expect(sections[0]).toMatch(/<h2[^>]*><span[^>]*>Bastille<\/span>/);
+    expect(sections[0]!.match(/data-testid="carte-ecran"/g)).toHaveLength(2);
     expect(html).toMatch(/href="\/reglages"[^>]*>Mes restaurants et heures de fermeture</);
     expect(html).not.toContain("Boulangerie Martin");
   });

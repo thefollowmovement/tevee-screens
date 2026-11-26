@@ -4,6 +4,7 @@
 // le worker).
 import "server-only";
 import { getDataAccess, type AccessContext, type DataAccess, type Job, type Screen } from "@/server/auth";
+import { restaurantsWithScreens, type RestaurantChoice } from "@/server/restaurants/filter";
 import { isScreenshotPath } from "@/server/storage";
 import { clientCaptureFailure } from "./capture-errors";
 import { formatCaptureTime, formatLastContact, offlineDuration } from "./format";
@@ -52,8 +53,10 @@ export interface ScreensOverview {
   offline: number;
   /** Écrans « Indisponible » (introuvables dans Xibo). */
   unavailable: number;
-  /** Nombre de restaurants du client (au moins 2 : le nom du restaurant est affiché sur chaque carte). */
+  /** Nombre de restaurants du client (au moins 2 : écrans rangés par restaurant). */
   restaurantCount: number;
+  /** Restaurants qui ont au moins un écran, triés par nom (sections et filtre, T15b2). */
+  restaurants: RestaurantChoice[];
   /**
    * Au moins une capture en cours sur un écran connecté : la page se
    * rafraîchit seule. Pas pour une capture qui attend un écran hors ligne.
@@ -157,6 +160,31 @@ async function loadRestaurantNames(data: DataAccess, context: AccessContext): Pr
   return new Map((await data.restaurants.list(context)).map((r) => [r.id, r.name]));
 }
 
+/** Écrans rangés par restaurant (« Mes écrans », client à plusieurs restaurants). */
+export interface ScreenGroup {
+  /** Restaurant de la section ; null : écrans sans restaurant connu (« Autres écrans »). */
+  restaurant: RestaurantChoice | null;
+  screens: ScreenCard[];
+}
+
+/**
+ * Une section par restaurant qui a des écrans (ordre de `restaurants`, déjà
+ * trié par nom), puis les écrans sans restaurant connu. Ordre des cartes
+ * conservé dans chaque section.
+ */
+export function groupScreensByRestaurant(
+  screens: readonly ScreenCard[],
+  restaurants: readonly RestaurantChoice[],
+): ScreenGroup[] {
+  const known = new Set(restaurants.map((r) => r.id));
+  const groups: ScreenGroup[] = restaurants
+    .map((restaurant) => ({ restaurant, screens: screens.filter((s) => s.restaurantId === restaurant.id) }))
+    .filter((g) => g.screens.length > 0);
+  const others = screens.filter((s) => s.restaurantId === null || !known.has(s.restaurantId));
+  if (others.length > 0) groups.push({ restaurant: null, screens: others });
+  return groups;
+}
+
 async function loadCaptureJobs(data: DataAccess, context: AccessContext, now: Date): Promise<Job[]> {
   const [recent, active] = await Promise.all([
     data.jobs.list(context, { type: "screenshot", createdSince: new Date(now.getTime() - CAPTURE_JOBS_WINDOW_MS) }),
@@ -200,6 +228,10 @@ export async function loadScreensOverview(
     offline: cards.filter((c) => c.state === "offline").length,
     unavailable: cards.filter((c) => c.state === "missing").length,
     restaurantCount: restaurantNames.size,
+    restaurants: restaurantsWithScreens(
+      [...restaurantNames].map(([id, name]) => ({ id, name })),
+      rows,
+    ),
     captureInProgress: cards.some((c) => c.capture?.kind === "running"),
   };
 }

@@ -536,14 +536,17 @@ describe("« Mes écrans » et les restaurants", () => {
     return render(() => Page({ params: Promise.resolve({}), searchParams: Promise.resolve({}) } as never));
   }
 
-  it("plusieurs restaurants : le nom du restaurant sur chaque carte et un lien « Mes restaurants »", async () => {
+  it("plusieurs restaurants : chaque carte rangée sous le nom de son restaurant et un lien « Mes restaurants »", async () => {
     await as("a");
     const html = await mesEcrans();
     const cards = html.split('data-testid="carte-ecran"').slice(1);
     expect(cards).toHaveLength(2);
-    const byName = new Map(cards.map((c) => [/<h2[^>]*>([^<]*)<\/h2>/.exec(c)?.[1], c]));
-    expect(byName.get("Vitrine")).toMatch(/data-testid="restaurant-carte"[^>]*>Bastille</);
-    expect(byName.get("Terrasse")).toMatch(/data-testid="restaurant-carte"[^>]*>Montmartre</);
+    // T15b2 : le nom du restaurant est le titre de la section (plus sur la carte).
+    const sections = html.split('data-testid="section-restaurant"').slice(1);
+    const bySection = new Map(sections.map((s) => [/<h2[^>]*><span[^>]*>([^<]*)<\/span>/.exec(s)?.[1], s]));
+    expect(bySection.get("Bastille")).toMatch(/<h3[^>]*>Vitrine<\/h3>/);
+    expect(bySection.get("Bastille")).not.toContain("Terrasse");
+    expect(bySection.get("Montmartre")).toMatch(/<h3[^>]*>Terrasse<\/h3>/);
     expect(html).toMatch(/href="\/reglages"[^>]*>Mes restaurants et heures de fermeture</);
   });
 

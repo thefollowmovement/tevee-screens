@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EspaceClient } from "@/components/espace-shell";
+import { hrefWith, RestaurantFilter } from "@/components/restaurant-filter";
 import { loadClientAlerts } from "@/server/alerts/view";
 import { OTHER_TAB_ERROR, requireClientSpace } from "@/server/auth/next";
-import { loadScreensOverview, type ScreenCard } from "@/server/screens/overview";
+import { pickRestaurant, showRestaurantFilter } from "@/server/restaurants/filter";
+import { groupScreensByRestaurant, loadScreensOverview, type ScreenCard, type ScreenGroup } from "@/server/screens/overview";
 import type { ScreenDisplayState } from "@/server/screens/status";
 import { AutoRefresh } from "./auto-refresh";
 import { CaptureButton } from "./capture-button";
@@ -17,14 +19,21 @@ function plural(count: number, singular: string, pluralForm: string): string {
 export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = {}) {
   // Garde dans la page aussi (le layout ne suffit pas : ils s'exécutent en parallèle).
   const session = await requireClientSpace();
-  const { erreur } = (await props.searchParams) ?? {};
+  const { erreur, restaurant } = (await props.searchParams) ?? {};
   const now = new Date();
   const overview = await loadScreensOverview(session.ctx, now);
   const alerts = await loadClientAlerts(session.ctx, now);
   const offlineScreens = overview.screens.filter((s) => s.state === "offline");
   const openAlerts = alerts.open.length;
-  // Plusieurs restaurants : leur nom apparaît sur chaque carte (le rangement par restaurant viendra avec T15b).
+  // Plusieurs restaurants : écrans rangés par restaurant (T15b2) ; un seul : rendu inchangé.
   const severalRestaurants = overview.restaurantCount > 1;
+  // Restaurant actif cherché dans les restaurants du contexte (garde) : inconnu ou d'un autre client → « Tous ».
+  const active = severalRestaurants ? pickRestaurant(overview.restaurants, restaurant) : null;
+  const groups = severalRestaurants
+    ? groupScreensByRestaurant(overview.screens, overview.restaurants).filter(
+        (g) => active === null || g.restaurant?.id === active.id,
+      )
+    : [];
 
   return (
     <EspaceClient session={session}>
@@ -94,15 +103,27 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
         <div className="rounded-2xl bg-creme p-6 text-prune">
           <p className="text-lg font-semibold">Aucun écran pour l&apos;instant — l&apos;équipe Tevee les ajoute pour vous.</p>
         </div>
+      ) : severalRestaurants ? (
+        <>
+          {showRestaurantFilter(overview.restaurants) && (
+            <RestaurantFilter
+              restaurants={overview.restaurants}
+              activeId={active?.id ?? null}
+              hrefFor={(id) => hrefWith("/ecrans", { restaurant: id })}
+            />
+          )}
+          {groups.map((group) => (
+            <RestaurantSection
+              key={group.restaurant?.id ?? "autres"}
+              group={group}
+              espaceClientId={session.client.id}
+            />
+          ))}
+        </>
       ) : (
         <section aria-label="Liste des écrans" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {overview.screens.map((screen) => (
-            <ScreenCardView
-              key={screen.id}
-              screen={screen}
-              espaceClientId={session.client.id}
-              showRestaurant={severalRestaurants}
-            />
+            <ScreenCardView key={screen.id} screen={screen} espaceClientId={session.client.id} />
           ))}
         </section>
       )}
@@ -128,6 +149,29 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
         <p className="rounded-xl bg-fond px-3.5 py-3 text-sm text-[#5E4F59]">Rien de programmé aujourd&apos;hui</p>
       </section>
     </EspaceClient>
+  );
+}
+
+/** Section d'un restaurant (titre : nom + nombre d'écrans), cartes en grille. */
+function RestaurantSection({ group, espaceClientId }: { group: ScreenGroup; espaceClientId: string }) {
+  const titleId = `restaurant-${group.restaurant?.id ?? "autres"}`;
+  return (
+    <section
+      aria-labelledby={titleId}
+      data-testid="section-restaurant"
+      data-restaurant={group.restaurant?.id ?? "autres"}
+      className="flex flex-col gap-3"
+    >
+      <h2 id={titleId} className="flex flex-wrap items-baseline gap-x-2.5 text-xl font-bold text-prune-noir">
+        <span className="min-w-0 wrap-anywhere">{group.restaurant?.name ?? "Autres écrans"}</span>
+        <span className="text-[15px] font-semibold text-[#5E4F59]">{plural(group.screens.length, "écran", "écrans")}</span>
+      </h2>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        {group.screens.map((screen) => (
+          <ScreenCardView key={screen.id} screen={screen} espaceClientId={espaceClientId} headingLevel={3} />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -180,13 +224,15 @@ function StateIcon({ state }: { state: ScreenDisplayState }) {
 function ScreenCardView({
   screen,
   espaceClientId,
-  showRestaurant,
+  headingLevel = 2,
 }: {
   screen: ScreenCard;
   espaceClientId: string;
-  showRestaurant: boolean;
+  /** 3 dans une section de restaurant (titre de section en h2). */
+  headingLevel?: 2 | 3;
 }) {
   const offline = screen.state === "offline";
+  const Heading = headingLevel === 3 ? "h3" : "h2";
   return (
     <article
       data-testid="carte-ecran"
@@ -220,7 +266,7 @@ function ScreenCardView({
       )}
       <div className="flex flex-col gap-3 px-5 pt-4 pb-5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <h2 className="min-w-0 text-lg font-bold break-words">{screen.name}</h2>
+          <Heading className="min-w-0 text-lg font-bold break-words">{screen.name}</Heading>
           <span
             data-testid="voyant"
             data-etat={screen.state}
@@ -230,11 +276,6 @@ function ScreenCardView({
             {screen.stateLabel}
           </span>
         </div>
-        {showRestaurant && screen.restaurantName && (
-          <p data-testid="restaurant-carte" className="-mt-1.5 text-sm font-semibold break-words text-prune">
-            {screen.restaurantName}
-          </p>
-        )}
         {screen.capture?.kind === "failed" && (
           <p data-testid="capture-echec" className="text-sm font-medium break-words text-[#A11A10]">
             {screen.capture.note}
