@@ -57,6 +57,7 @@ export const MESSAGES = {
   nameMissing: "Donnez un nom à la campagne.",
   nameTooLong: `Le nom doit faire ${NAME_MAX_LENGTH} caractères au plus.`,
   nameInvalid: "Le nom contient un caractère non autorisé.",
+  nameEmoji: "Les emojis ne sont pas acceptés dans le nom.",
   frequency: "Choisissez quand la campagne passe : une seule fois, tous les jours ou certains jours.",
   mode: "Choisissez si la campagne passe à la place du contenu habituel ou avec le reste du contenu.",
   weekdaysMissing: "Cochez au moins un jour.",
@@ -86,6 +87,19 @@ export const MESSAGES = {
 // chasse, inversion du sens d'écriture, séparateurs de ligne/paragraphe…
 const HIDDEN_CHARACTERS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const HIDDEN_CHARACTERS_ALL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+
+// Emojis (réponse de Mehdi, T09e) : caractères affichés en emoji par défaut
+// (😀, ⌚, 🎄…), modificateurs de teinte, indicateurs régionaux (drapeaux),
+// sélecteur de variante emoji U+FE0F (❤️, ☀️, keycap « 1️⃣ ») et cabochon de
+// touche U+20E3. Les séquences composées (ZWJ, drapeaux, teintes, étiquettes)
+// contiennent toujours l'un d'eux. Les symboles de texte sans U+FE0F restent
+// acceptés : ©, ®, ™, ‼, ♥, ✔, chiffres, « », €…
+const EMOJI = /[\p{Emoji_Presentation}\p{Emoji_Modifier}\p{Regional_Indicator}\u{FE0F}\u{20E3}]/u;
+
+/** Vrai si le texte contient un emoji (simple ou composé). */
+export function containsEmoji(text: string): boolean {
+  return EMOJI.test(text);
+}
 
 /** Heure saisie « HH:MM » (secondes « :00 » facultatives, envoyées par certains navigateurs). */
 function readTime(raw: string | null | undefined): string {
@@ -126,6 +140,8 @@ export function validateCampaignRule(
   const name = (input.name ?? "").trim();
   // Un nom fait seulement d'espaces et de caractères invisibles est un nom manquant.
   if (name.replace(HIDDEN_CHARACTERS_ALL, "").trim() === "") errors.name = MESSAGES.nameMissing;
+  // Avant les invisibles : une séquence ZWJ (👨‍👩‍👧) parle d'emoji, pas de caractère invisible.
+  else if (containsEmoji(name)) errors.name = MESSAGES.nameEmoji;
   else if (HIDDEN_CHARACTERS.test(name)) errors.name = MESSAGES.nameInvalid;
   else if ([...name].length > NAME_MAX_LENGTH) errors.name = MESSAGES.nameTooLong;
 

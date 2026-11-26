@@ -141,8 +141,9 @@ describe("QA T09b — saisies invalides", () => {
 });
 
 describe("QA T09b — copie, reprise, suppression", () => {
-  it("copie d'un nom de 80 caractères : nom tronqué à 80 (accents/emoji compris), copie en pause", async () => {
-    const long = "é".repeat(78) + "😀x";
+  it("copie d'un nom de 80 caractères : nom tronqué à 80 (accents/hors plan de base compris), copie en pause", async () => {
+    // T09e : emoji refusé dans un nom, idéogramme hors plan de base à la place.
+    const long = "é".repeat(78) + "\u{20000}x";
     const { campaign } = await createCampaign(f.ctx.a, formA({ name: long }), opts());
     const copy = await duplicateCampaign(f.ctx.a, campaign.id, opts());
     expect([...copy.name].length).toBeLessThanOrEqual(80);

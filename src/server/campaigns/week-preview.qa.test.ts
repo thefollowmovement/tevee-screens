@@ -125,17 +125,18 @@ describe("QA T09d — bord de semaine et minuit", () => {
     expect(q.current).toBe(true);
   });
 
-  it("créneau du jour en cours : la semaine de maintenant ; dimanche soir après le créneau : la semaine suivante", () => {
+  it("créneau du jour en cours : la semaine de maintenant ; dimanche soir après le créneau : toujours cette semaine (T09e)", () => {
     const rule = makeRule({ startDate: "2026-11-01", endDate: null, frequency: "weekdays", weekdays: [7], startTime: "20:00", endTime: "22:00" });
     // Dimanche 29/11, 21:00 à Paris : en cours.
     const live = preview(rule, new Date("2026-11-29T20:00:00Z"));
     expect(live.monday).toBe("2026-11-23");
     expect(live.current).toBe(true);
-    // Dimanche 29/11, 22:00 à Paris pile : le créneau ne passe plus (fin exclue) → dimanche suivant.
+    // Dimanche 29/11, 22:00 à Paris pile : le créneau ne passe plus (fin exclue), mais il
+    // était dans la semaine en cours → on reste sur cette semaine (T09e, réponse 3 de Mehdi).
     const after = preview(rule, new Date("2026-11-29T21:00:00Z"));
-    expect(after.monday).toBe("2026-11-30");
-    expect(after.current).toBe(false);
-    expect(texts(after)[6]).toBe("dim. 6 déc. : 20:00 – 22:00");
+    expect(after.monday).toBe("2026-11-23");
+    expect(after.current).toBe(true);
+    expect(texts(after)[6]).toBe("dim. 29 nov. : 20:00 – 22:00");
   });
 });
 
@@ -437,8 +438,13 @@ describe("QA T09d — propriété : l'aperçu dit exactement ce que calcule `occ
         expect(base.current).toBe(true);
         expect(base.ended).toBe(false);
       } else if (state.kind === "next") {
-        const d = parisDayOf(state.at);
+        // T09e : semaine en cours si elle a au moins un créneau, sinon celle du prochain.
+        const today = parisDayOf(now);
+        const todayMonday = addDays(today, 1 - isoWeekday(today));
+        const thisWeek = occurrences(rule, parisInstant(todayMonday, "00:00"), parisInstant(addDays(todayMonday, 6), "24:00"));
+        const d = thisWeek.length > 0 ? today : parisDayOf(state.at);
         expect(d >= base.monday && d <= sunday).toBe(true);
+        expect(base.current).toBe(thisWeek.length > 0);
         expect(base.ended).toBe(false);
       } else {
         expect(base.ended).toBe(true);

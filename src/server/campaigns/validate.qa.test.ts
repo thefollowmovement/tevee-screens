@@ -45,9 +45,10 @@ describe("QA nom", () => {
     }
   });
 
-  it("80 caractères visibles acceptés, 81 refusés (lettres accentuées, emoji, idéogrammes)", () => {
-    expect(ruleOf({ name: "😀".repeat(80) }).name).toBe("😀".repeat(80));
-    expect(errorsOf({ name: "😀".repeat(81) }).name).toBe(M.nameTooLong);
+  it("80 caractères visibles acceptés, 81 refusés (lettres accentuées, hors plan de base, idéogrammes)", () => {
+    // T09e : emojis refusés, idéogramme hors plan de base à la place.
+    expect(ruleOf({ name: "\u{20000}".repeat(80) }).name).toBe("\u{20000}".repeat(80));
+    expect(errorsOf({ name: "\u{20000}".repeat(81) }).name).toBe(M.nameTooLong);
     expect(ruleOf({ name: "à".repeat(80) }).name).toBe("à".repeat(80));
     expect(ruleOf({ name: "店".repeat(80) }).name).toBe("店".repeat(80));
     expect(errorsOf({ name: "店".repeat(81) }).name).toBe(M.nameTooLong);
@@ -63,9 +64,10 @@ describe("QA nom", () => {
     }
   });
 
-  it("nom ordinaire avec apostrophes, guillemets, symboles et emoji accepté tel quel", () => {
-    const name = "Soldes d'hiver « -50 % » & co 🎄";
+  it("nom ordinaire avec apostrophes, guillemets et symboles accepté tel quel ; avec un emoji refusé (T09e)", () => {
+    const name = "Soldes d'hiver « -50 % » & co ©";
     expect(ruleOf({ name }).name).toBe(name);
+    expect(errorsOf({ name: "Soldes d'hiver « -50 % » & co 🎄" }).name).toBe(M.nameEmoji);
   });
 
   it("nom absent du formulaire (undefined) : nom manquant, sans exception", () => {
