@@ -2,6 +2,35 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-26 02:45 — Session automatique
+- Le ticket T10b2 (la page « Diffusion express ») était trop gros pour une session : il est coupé en **T10b2a** (la page) et **T10b2b** (« Jusqu'à la fermeture »). Les deux sont faits.
+- Tickets fusionnés :
+  - **T10b2a** — la page **Diffusion express** existe enfin (commit de fusion f8d7571, 2 tours). Ce que voit le commerçant, sur une seule page :
+    1. **Quel visuel ?** — les visuels prêts de sa médiathèque, avec leur vignette (si la médiathèque est vide : un lien pour en importer un).
+    2. **Sur quels écrans ?** — chaque écran avec son état. Les écrans en ligne sont cochés d'office, les écrans hors ligne non. Avec plusieurs restaurants : les écrans sont rangés par restaurant, avec « Tous les restaurants » et « Tout le restaurant », et un compteur « 32 écrans dans 8 restaurants ». Avec un seul commerce : « Tous les écrans », jamais le mot « restaurant ».
+    3. **Pendant combien de temps ?** — « 1 heure » (choisi d'office), « Jusqu'à une heure », « Dates personnalisées ».
+    - À droite (en bas sur téléphone), un **récapitulatif** : visuel, écrans, « Maintenant », la fin en clair, « Ensuite, chaque écran reprend automatiquement son contenu habituel. », et « Remplacera la diffusion en cours sur : … » quand c'est le cas. Puis le bouton **« Diffuser maintenant »**. Le parcours le plus court : choisir un visuel, puis « Diffuser maintenant ».
+    - En dessous : les diffusions en cours et récentes, avec **« Arrêter »** (avec confirmation) et **« Réessayer l'arrêt »** si un arrêt a raté. La page se met à jour toute seule pendant qu'une diffusion se prépare ou s'arrête.
+    - Ce que les contrôles ont attrapé et qui est corrigé : une diffusion arrêtée pendant sa préparation, avec une panne au moment du retrait, restait « Arrêt en cours » sans aucun bouton ; la nuit du changement d'heure d'octobre, l'heure de fin proposée ne laissait que 10 minutes ; la page se rechargeait toutes les 5 secondes sans fin dans un cas d'échec ; le récapitulatif pouvait se tromper d'un jour si l'horloge du téléphone était fausse.
+  - **T10b2b** — **« Jusqu'à la fermeture »** (commit de fusion 89ff63d, 1 tour). Chaque écran s'arrête à l'heure de fermeture **de son restaurant** : si Bastille ferme à 23:30 et Montmartre à 01:30, deux diffusions sont créées d'un coup (une par heure de fin), tout ou rien. Si un restaurant coché n'a pas d'heure de fermeture ou est déjà fermé, rien n'est envoyé et le message le nomme. Pour un commerce seul : « Jusqu'à la fermeture (23:30) », grisé avec un lien « Indiquer l'heure de fermeture » tant qu'elle n'est pas remplie, ou « Le commerce est déjà fermé ».
+  - Au total la QA a ajouté environ 100 tests sur ces deux tickets (autre client qui forge un écran ou un visuel, clics en rafale, Xibo en panne pendant l'arrêt, réponse perdue, changements d'heure, minuit, téléphone de 375 px de large dans un vrai navigateur). 4 745 tests verts, construction de l'app verte.
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, sections T10b2a et T10b2b) :
+  - Pas d'import de visuel directement depuis la page : un lien vers la médiathèque (un visuel qui vient d'être déposé n'est de toute façon pas encore prêt).
+  - Un écran en ligne mais « indisponible » peut être coché, mais il ne l'est pas d'office.
+  - « Jusqu'à la fermeture » sur plusieurs restaurants = une diffusion par heure de fermeture différente, créées ensemble.
+  - « Réessayer l'arrêt » est proposé même quand on ne sait pas si la diffusion a vraiment été créée dans Xibo (réponse perdue) : on préfère retenter le retrait que d'afficher « Annulée » à tort.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Aucune nouvelle migration dans cette session (les 0010, 0011, 0012 restent à appliquer si ce n'est pas fait).
+  2. Dans l'espace d'un commerçant de test, ouvrir « Diffusion express », choisir un visuel et cliquer « Diffuser maintenant » sans rien changer : le visuel doit passer devant le contenu habituel en moins d'une minute sur les écrans en ligne, pendant 1 heure.
+  3. Cliquer « Arrêter » : l'écran doit reprendre son contenu habituel, et l'événement doit disparaître du planning Xibo.
+  4. Lancer une 2e diffusion sur le même écran : le récapitulatif annonce « Remplacera la diffusion en cours sur : … » ; dans Xibo, l'ancien événement doit disparaître (ou perdre cet écran) et l'écran ne montrer que la nouvelle.
+  5. « Jusqu'à une heure » (ex. 18:30) : l'écran doit s'arrêter à 18:30 heure de Paris, à la minute près.
+  6. Avec un client à 2 restaurants qui ferment à des heures différentes : « Jusqu'à la fermeture » doit créer **2 événements** dans le planning Xibo, chacun sur les écrans de son restaurant, avec sa propre heure de fin.
+  7. Sur téléphone : la page doit tenir en largeur, les cases doivent se cocher facilement au doigt.
+  8. Toujours en attente de votre réponse : la règle « la journée d'un restaurant bascule à 06:00 » — conséquence visible maintenant : un restaurant qui ferme à 06:00 pile est toujours vu « déjà fermé » pour « Jusqu'à la fermeture ».
+- Prochain ticket : **T15b** (choisir les écrans par restaurant dans les campagnes, « Mes écrans » rangé par restaurant).
+
 ## 2026-11-25 23:05 — Session automatique
 - Tickets fusionnés :
   - **T15a2** — les pages des « restaurants » (commit de fusion 70b6b89, 1 tour). Ce qui est visible maintenant :
