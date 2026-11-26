@@ -180,11 +180,13 @@ export function usersRepository(db: Database) {
       assertOnlyFields(input, ["email", "name", "clientId"]);
       assertIdentifier(input.clientId, "client");
       // Gérant (T15c3) : compte limité à ces restaurants dès sa création.
-      const limitedTo = options.restaurantIds === undefined ? null : [...new Set(options.restaurantIds)];
+      // Entrée forgée (chaîne, nombre, objet) : refusée AVANT toute lecture (`new Set` découperait une chaîne).
+      const forced = options.restaurantIds;
+      if (forced !== undefined && (!Array.isArray(forced) || forced.length === 0)) {
+        throw new ValidationError(RESTAURANT_CHOICE_REQUIRED);
+      }
+      const limitedTo = forced === undefined ? null : [...new Set(forced)];
       if (limitedTo !== null) {
-        if (!Array.isArray(options.restaurantIds) || limitedTo.length === 0) {
-          throw new ValidationError(RESTAURANT_CHOICE_REQUIRED);
-        }
         for (const rid of limitedTo) assertIdentifier(rid, "restaurant");
       }
       if (typeof passwordHash !== "string" || passwordHash === "") {

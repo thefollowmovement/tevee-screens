@@ -489,3 +489,50 @@ describe("creerUtilisateur avec l'accès (équipe Tevee)", () => {
     expect(row!.user_restaurants.restaurantId).toBe(ids.montmartre);
   });
 });
+
+// --- Tour 2 : mot de passe jamais perdu, client à un seul restaurant ---------------
+
+describe("tour 2 : création d'un gérant et libellés", () => {
+  const newUser = async (email: string) => (await db().select().from(users).where(eq(users.email, email)))[0];
+
+  it("les noms des restaurants sont lus AVANT la création : si la lecture échoue, aucun compte n'existe (aucun mot de passe perdu)", async () => {
+    await as("admin");
+    const a = await actions();
+    const { getDataAccess } = await import("@/server/auth");
+    const spy = vi.spyOn(getDataAccess().restaurants, "list").mockRejectedValueOnce(new Error("lecture impossible"));
+    try {
+      await expect(
+        a.creerUtilisateur(
+          idle,
+          form({ clientId: f.ids.A, nom: "Ana", email: "ana@comptoir.example.com", acces: "limite", restaurantIds: [ids.bastille] }),
+        ),
+      ).rejects.toThrow("lecture impossible");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await newUser("ana@comptoir.example.com")).toBeUndefined();
+    expect(await audits("user.create")).toHaveLength(0);
+
+    // Lecture rétablie : le compte est créé et le mot de passe rendu, avec l'accès en clair.
+    const result = await a.creerUtilisateur(
+      idle,
+      form({ clientId: f.ids.A, nom: "Ana", email: "ana@comptoir.example.com", acces: "limite", restaurantIds: [ids.bastille] }),
+    );
+    expect(result).toMatchObject({ status: "created", access: "Limité à : Bastille" });
+    expect((result as { initialPassword: string }).initialPassword.length).toBeGreaterThan(0);
+  });
+
+  it("client à un seul restaurant, compte limité à aucun restaurant : « Accès limité : aucun écran », jamais le mot « restaurant »", async () => {
+    await db().update(users).set({ limitedToRestaurants: true }).where(eq(users.id, f.ids.userB));
+    await as("admin");
+    const row = userRow(await renderClientPage(f.ids.B), "gerant@martin.example.com");
+    expect(visible(row)).toContain("Accès limité : aucun écran");
+    expect(row).not.toMatch(/restaurant/i);
+    expect(visible(row)).toContain("Rétablir l'accès complet");
+
+    // Client à plusieurs restaurants : le libellé nomme toujours les restaurants.
+    await db().update(users).set({ limitedToRestaurants: true }).where(eq(users.id, f.ids.userA));
+    const rowA = userRow(await renderClientPage(f.ids.A), "gerant@comptoir.example.com");
+    expect(visible(rowA)).toContain("Limité à : aucun restaurant");
+  });
+});

@@ -196,6 +196,9 @@ export async function creerUtilisateur(_prev: UserFormState, formData: FormData)
     return { status: "error", message: RESTAURANT_CHOICE_REQUIRED };
   }
   try {
+    // Noms des restaurants lus AVANT la création : une fois le compte créé, plus
+    // rien ne peut échouer avant de rendre le mot de passe (affiché une seule fois).
+    const label = access.limited ? await accessLabelFor(session.ctx, clientId, true, access.restaurantIds) : undefined;
     const { user, initialPassword } = await getAuthService().createClientUser(session.ctx, {
       clientId,
       email: formData.get("email"),
@@ -204,8 +207,7 @@ export async function creerUtilisateur(_prev: UserFormState, formData: FormData)
     });
     revalidatePath(clientPage(clientId));
     const created = { status: "created" as const, email: user.email, name: user.name, initialPassword };
-    if (!access.limited) return created;
-    return { ...created, access: await accessLabelFor(session.ctx, clientId, true, access.restaurantIds) };
+    return label === undefined ? created : { ...created, access: label };
   } catch (error) {
     return failure(error, CLIENT_NOT_FOUND);
   }
@@ -269,7 +271,9 @@ export async function reglerRestaurantsUtilisateur(
     const label =
       list.length < 2 && !user.limitedToRestaurants
         ? "accès complet"
-        : restaurantAccessSentence(user.limitedToRestaurants, restaurantIds, new Map(list.map((r) => [r.id, r.name])));
+        : restaurantAccessSentence(user.limitedToRestaurants, restaurantIds, new Map(list.map((r) => [r.id, r.name])), {
+            singleRestaurant: list.length < 2,
+          });
     return { status: "ok", message: `Accès de ${user.name} enregistré : ${label}.` };
   } catch (error) {
     // Compte introuvable → USER_NOT_FOUND ; restaurant d'un autre client → RESTAURANT_NOT_FOUND.

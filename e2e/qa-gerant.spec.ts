@@ -65,8 +65,10 @@ test("QA gérant : réglage de l'accès, effet immédiat sur la session ouverte,
   await reglage.getByRole("button", { name: "Enregistrer l'accès" }).click();
   await expect(reglage).toContainText(`Accès de ${name} enregistré : limité à Le Comptoir Bastille.`);
   await expect(ligne.getByTestId("acces-utilisateur")).toHaveText("Limité à : Le Comptoir Bastille");
-  // Rechargement : le formulaire, juste après l'envoi, ne montre pas l'état enregistré
-  // (voir le test `test.fail` plus bas) ; après rechargement, il est juste.
+  // Juste après l'envoi, le formulaire montre l'accès enregistré (corrigé au tour 2) ;
+  // après rechargement aussi.
+  await expect(reglage.getByRole("checkbox", { name: "Le Comptoir Bastille" })).toBeChecked();
+  await expect(reglage.getByRole("radio", { name: "Seulement ces restaurants :" })).toBeChecked();
   await admin.reload();
   await ligne.getByText("Restaurants de ce compte").click();
   await expect(reglage.getByRole("checkbox", { name: "Le Comptoir Bastille" })).toBeChecked();
@@ -104,17 +106,15 @@ test("QA gérant : réglage de l'accès, effet immédiat sur la session ouverte,
   await gerant.context().close();
 });
 
-// BUG (T15c3, tour 1) : après « Enregistrer l'accès », React remet le formulaire
-// à son état d'origine (celui du premier affichage) alors que l'état interne et
-// le libellé disent l'accès enregistré. Le formulaire montre alors « Accès à tous
-// les restaurants » sans case cochée pour un compte qui vient d'être limité ;
-// un second clic sur « Enregistrer l'accès » (sans rien toucher) rend au gérant
-// l'accès à TOUS les restaurants. Attendu : le formulaire montre l'accès
-// enregistré, et un second envoi ne change rien.
+// Bug du tour 1 (corrigé au tour 2) : après « Enregistrer l'accès », React remettait
+// le formulaire à son état d'origine (celui du premier affichage). Le formulaire
+// montrait « Accès à tous les restaurants » pour un compte qui venait d'être
+// limité, et un second clic sur « Enregistrer l'accès » (sans rien toucher)
+// rendait au gérant l'accès à TOUS les restaurants. Attendu : le formulaire montre
+// l'accès enregistré, et un second envoi ne change rien.
 test("QA gérant : après « Enregistrer l'accès », le formulaire montre l'accès enregistré ; un second envoi ne l'élargit pas", async ({
   browser,
 }, testInfo) => {
-  test.fail(true, "bug T15c3 : formulaire remis à l'état du premier affichage après l'envoi");
   const suffix = testInfo.project.name;
   const email = `qa-renvoi.${suffix}@lecomptoir.example.com`;
   const name = `QA Renvoi ${suffix}`;
@@ -134,6 +134,9 @@ test("QA gérant : après « Enregistrer l'accès », le formulaire montre l'acc
   await reglage.getByRole("checkbox", { name: "Le Comptoir Bastille" }).check();
   await reglage.getByRole("button", { name: "Enregistrer l'accès" }).click();
   await expect(reglage).toContainText(`Accès de ${name} enregistré : limité à Le Comptoir Bastille.`);
+  await expect(reglage.getByRole("radio", { name: "Seulement ces restaurants :" })).toBeChecked();
+  await expect(reglage.getByRole("checkbox", { name: "Le Comptoir Bastille" })).toBeChecked();
+  await expect(reglage.getByRole("checkbox", { name: "Le Comptoir Montmartre" })).not.toBeChecked();
 
   // Second envoi sans rien toucher : l'accès doit rester limité à Bastille.
   await reglage.getByRole("button", { name: "Enregistrer l'accès" }).click();
@@ -146,13 +149,11 @@ test("QA gérant : après « Enregistrer l'accès », le formulaire montre l'acc
   await admin.context().close();
 });
 
-// BUG (même cause) : formulaire « Nouvel utilisateur » après une première
-// création limitée à Bastille. Le formulaire est vidé et affiche « Accès à tous
-// les restaurants », mais l'état interne garde Bastille : dès que l'admin coche
-// Montmartre pour le second compte, Bastille se re-coche toute seule et le
-// second compte est créé limité à Bastille + Montmartre (attendu : Montmartre).
+// Même cause (corrigé au tour 2) : formulaire « Nouvel utilisateur » après une
+// première création limitée à Bastille. Le formulaire affichait « Accès à tous
+// les restaurants » mais gardait Bastille en interne : en cochant Montmartre pour
+// le second compte, Bastille se re-cochait toute seule (attendu : Montmartre seul).
 test("QA gérant : deux créations de suite, la case cochée du second compte le limite bien", async ({ browser }, testInfo) => {
-  test.fail(true, "bug T15c3 : formulaire remis à l'état du premier affichage après l'envoi");
   const suffix = testInfo.project.name;
   const admin = await newPage(browser, suffix === "ordinateur" ? "203.0.113.64" : "203.0.113.74");
   await login(admin, "admin@example.com");
@@ -167,6 +168,9 @@ test("QA gérant : deux créations de suite, la case cochée du second compte le
   await acces.getByRole("checkbox", { name: "Le Comptoir Bastille" }).check();
   await formUser.getByRole("button", { name: "Créer l'utilisateur" }).click();
   await expect(admin.getByTestId("acces-nouveau-compte")).toContainText("Limité à : Le Comptoir Bastille");
+  // Après une création réussie : « Accès à tous les restaurants », rien de coché.
+  await expect(acces.getByRole("radio", { name: "Accès à tous les restaurants" })).toBeChecked();
+  await expect(acces.getByRole("checkbox", { name: "Le Comptoir Bastille" })).not.toBeChecked();
 
   const second = `qa-second.${suffix}@lecomptoir.example.com`;
   await formUser.getByLabel("Nom").fill(`QA Second ${suffix}`);

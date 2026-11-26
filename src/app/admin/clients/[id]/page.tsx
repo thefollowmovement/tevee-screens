@@ -130,7 +130,9 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                       {/* Accès en clair (T15c3) ; client à un seul restaurant : seulement un compte limité. */}
                       {(severalRestaurants || u.limitedToRestaurants) && (
                         <p className="text-sm font-semibold break-words text-prune" data-testid="acces-utilisateur">
-                          {restaurantAccessLabel(u.limitedToRestaurants, restaurantAccess.get(u.id) ?? [], restaurantNames)}
+                          {restaurantAccessLabel(u.limitedToRestaurants, restaurantAccess.get(u.id) ?? [], restaurantNames, {
+                            singleRestaurant: !severalRestaurants,
+                          })}
                         </p>
                       )}
                     </div>

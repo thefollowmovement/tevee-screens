@@ -3,7 +3,7 @@
 // d'un compte à ses restaurants (T15c3). Le mot de passe initial d'un nouvel
 // utilisateur n'existe que dans la réponse de l'action : il est affiché ici
 // une seule fois (il disparaît au rechargement).
-import { useActionState, useId, useState } from "react";
+import { startTransition, useActionState, useId, useState, type FormEvent } from "react";
 import { RESTAURANT_FORM_IDLE } from "@/components/restaurant-form-state";
 import { FormMessage } from "@/components/restaurant-settings-form";
 import {
@@ -113,6 +113,17 @@ export function UserRestaurantsForm({
   restaurantIds: readonly string[];
 }) {
   const [state, action, pending] = useActionState(reglerRestaurantsUtilisateur, RESTAURANT_FORM_IDLE);
+  // Envoi sans la remise à zéro automatique de React (tour 2 du ticket) : elle
+  // remettait les cases dans l'état du PREMIER affichage alors que l'accès
+  // enregistré était autre, et un second envoi élargissait l'accès du gérant.
+  // `action` reste sur le formulaire pour un envoi avant le chargement du script.
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    startTransition(() => action(formData));
+  };
+  // Accès enregistré (relu par la page après chaque envoi) : s'il change, les cases repartent de lui.
+  const savedKey = `${limited ? "limite" : "tous"}:${restaurantIds.join(",")}`;
   const hidden = (
     <>
       <input type="hidden" name="clientId" value={clientId} />
@@ -138,9 +149,15 @@ export function UserRestaurantsForm({
       <summary className="flex min-h-11 cursor-pointer items-center px-4 font-semibold text-prune-noir focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir">
         Restaurants de ce compte<span className="sr-only"> : {user.name}</span>
       </summary>
-      <form action={action} className="flex flex-col gap-3 px-4 pb-4" aria-label={`Restaurants de ${user.name}`}>
+      <form
+        action={action}
+        onSubmit={submit}
+        className="flex flex-col gap-3 px-4 pb-4"
+        aria-label={`Restaurants de ${user.name}`}
+      >
         {hidden}
         <RestaurantAccessFields
+          key={savedKey}
           restaurants={restaurants}
           initialLimited={limited}
           initialIds={restaurantIds}
@@ -199,6 +216,15 @@ export function NewUserForm({
 }) {
   const [state, action, pending] = useActionState<UserFormState, FormData>(creerUtilisateur, idle);
   const id = useId();
+  // Après chaque envoi, React vide le formulaire : les choix d'accès repartent
+  // aussi de zéro (« Accès à tous les restaurants », rien de coché), sinon une
+  // case du compte précédent revenait toute seule (tour 2 du ticket).
+  const [seen, setSeen] = useState(state);
+  const [round, setRound] = useState(0);
+  if (state !== seen) {
+    setSeen(state);
+    setRound(round + 1);
+  }
   return (
     <div className="flex flex-col gap-3">
       <form action={action} className="flex flex-col gap-3" aria-label={`Nouvel utilisateur pour ${clientName}`}>
@@ -221,7 +247,13 @@ export function NewUserForm({
         </label>
         <p className="text-sm text-prune/75">Rôle : client (gère les écrans de {clientName}).</p>
         {restaurants.length >= 2 && (
-          <RestaurantAccessFields restaurants={restaurants} initialLimited={false} initialIds={[]} legend="Accès du compte" />
+          <RestaurantAccessFields
+            key={round}
+            restaurants={restaurants}
+            initialLimited={false}
+            initialIds={[]}
+            legend="Accès du compte"
+          />
         )}
         <button type="submit" disabled={pending} className={darkButton}>
           {pending ? "Création…" : "Créer l'utilisateur"}
