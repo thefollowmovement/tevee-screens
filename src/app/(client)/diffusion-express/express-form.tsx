@@ -7,7 +7,8 @@
 // calculé dans le navigateur avec les mêmes fonctions pures que le serveur ;
 // la fin réelle est recalculée par le serveur à l'envoi (son horloge).
 import Link from "next/link";
-import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { startTransition, useActionState, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { checkedRestaurantCount, ScreenPicker, type PickerScreen } from "@/components/screen-picker";
 import type { ExpressEndMode } from "@/server/express/end-input";
 import {
   CLOSING_END,
@@ -89,87 +90,6 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-/** Case « tout cocher » d'un groupe, avec l'état partiel visible (`indeterminate`). */
-function GroupCheckbox({
-  ids,
-  checked,
-  onToggle,
-  testId,
-  children,
-}: {
-  ids: readonly string[];
-  checked: ReadonlySet<string>;
-  onToggle: (ids: readonly string[], on: boolean) => void;
-  testId: string;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
-  const count = ids.filter((id) => checked.has(id)).length;
-  const all = ids.length > 0 && count === ids.length;
-  const partial = count > 0 && !all;
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = partial;
-  }, [partial]);
-  return (
-    <label className={`${choiceClass} font-semibold`}>
-      <input
-        ref={ref}
-        type="checkbox"
-        data-testid={testId}
-        checked={all}
-        disabled={ids.length === 0}
-        onChange={() => onToggle(ids, !all)}
-        className="size-5 shrink-0 accent-prune-noir"
-      />
-      <span className="min-w-0 flex-1 break-words">{children}</span>
-      <span className="text-sm font-normal text-[#5E4F59]">
-        {count} sur {ids.length}
-      </span>
-    </label>
-  );
-}
-
-function ScreenOption({
-  screen,
-  checked,
-  onToggle,
-  describedBy,
-}: {
-  screen: ExpressFormScreen;
-  checked: boolean;
-  onToggle: (ids: readonly string[], on: boolean) => void;
-  describedBy: string | undefined;
-}) {
-  const reasonId = useId();
-  return (
-    <li>
-      <label className={choiceClass} data-testid="ecran-choix" data-ecran={screen.name}>
-        <input
-          type="checkbox"
-          name="screenIds"
-          value={screen.id}
-          checked={screen.ready && checked}
-          disabled={!screen.ready}
-          onChange={(e) => onToggle([screen.id], e.target.checked)}
-          aria-describedby={[screen.ready ? null : reasonId, describedBy ?? null].filter((x) => x !== null).join(" ") || undefined}
-          className="size-5 shrink-0 accent-prune-noir"
-        />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="font-semibold break-words">{screen.name}</span>
-          {!screen.ready && (
-            <span id={reasonId} className="text-sm text-[#7A4300]">
-              {screen.notReadyReason}
-            </span>
-          )}
-        </span>
-        <span data-testid="etat-ecran" className={`shrink-0 rounded-full px-3 py-0.5 text-[13px] font-semibold ${STATE_STYLE[screen.state]}`}>
-          {screen.stateLabel}
-        </span>
-      </label>
-    </li>
-  );
-}
-
 /**
  * Horloge du récapitulatif : celle du serveur au rendu, puis, toutes les 30 s,
  * l'horloge du navigateur corrigée de l'écart serveur ↔ navigateur mesuré au
@@ -240,9 +160,16 @@ export function ExpressForm(props: ExpressFormProps) {
   const ready = screens.filter((s) => s.ready);
   const checked = new Set(ready.filter((s) => selected.has(s.id)).map((s) => s.id));
   const screenName = new Map(screens.map((s) => [s.id, s.name]));
-  const restaurantCount = new Set(
-    ready.filter((s) => checked.has(s.id) && s.restaurantId !== null).map((s) => s.restaurantId),
-  ).size;
+  // Choix des écrans par restaurant : composant partagé avec les campagnes (T15b1).
+  const pickerScreens: PickerScreen[] = screens.map((s) => ({
+    id: s.id,
+    name: s.name,
+    restaurantId: s.restaurantId,
+    disabled: !s.ready,
+    note: s.ready ? null : s.notReadyReason,
+    badge: { label: s.stateLabel, className: STATE_STYLE[s.state] },
+  }));
+  const restaurantCount = checkedRestaurantCount(pickerScreens, checked);
   const chosenMedia = media.find((m) => m.id === mediaId);
   // « Jusqu'à la fermeture » (T10b2b) : fin de chaque restaurant coché (un seul restaurant : le sien).
   const single = !multiRestaurant;
@@ -280,12 +207,6 @@ export function ExpressForm(props: ExpressFormProps) {
 
   const invalid = (field: ExpressFormField) => (errors[field] ? true : undefined);
   const describedBy = (field: ExpressFormField) => (errors[field] ? `champ-${field}` : undefined);
-  const readyIds = (list: readonly ExpressFormScreen[]) => list.filter((s) => s.ready).map((s) => s.id);
-  const groups = restaurants
-    .map((r) => ({ ...r, screens: screens.filter((s) => s.restaurantId === r.id) }))
-    .filter((g) => g.screens.length > 0);
-  const known = new Set(groups.map((g) => g.id));
-  const orphans = screens.filter((s) => s.restaurantId === null || !known.has(s.restaurantId));
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -349,47 +270,14 @@ export function ExpressForm(props: ExpressFormProps) {
             <fieldset aria-describedby={describedBy("screenIds")} aria-invalid={invalid("screenIds")} className="flex min-w-0 flex-col gap-3">
               <legend className="sr-only">Écrans de la diffusion</legend>
               <p className="text-sm text-[#5E4F59]">Les écrans hors ligne ne sont pas cochés : ils n&apos;afficheraient rien tant qu&apos;ils sont éteints.</p>
-              {multiRestaurant ? (
-                <>
-                  <GroupCheckbox ids={readyIds(screens)} checked={checked} onToggle={toggle} testId="tous-restaurants">
-                    Tous les restaurants
-                  </GroupCheckbox>
-                  {groups.map((g) => (
-                    <div key={g.id} data-testid="restaurant" data-restaurant={g.name} className="flex flex-col gap-2 rounded-xl border border-prune/15 p-2">
-                      <GroupCheckbox ids={readyIds(g.screens)} checked={checked} onToggle={toggle} testId="tout-le-restaurant">
-                        {g.name}{" "}
-                        <span className="block text-sm font-normal text-[#5E4F59]">Tout le restaurant</span>
-                      </GroupCheckbox>
-                      <ul aria-label={`Écrans de ${g.name}`} className="flex flex-col gap-2 pl-4">
-                        {g.screens.map((s) => (
-                          <ScreenOption key={s.id} screen={s} checked={checked.has(s.id)} onToggle={toggle} describedBy={describedBy("screenIds")} />
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                  {orphans.length > 0 && (
-                    <ul aria-label="Autres écrans" className="flex flex-col gap-2">
-                      {orphans.map((s) => (
-                        <ScreenOption key={s.id} screen={s} checked={checked.has(s.id)} onToggle={toggle} describedBy={describedBy("screenIds")} />
-                      ))}
-                    </ul>
-                  )}
-                </>
-              ) : (
-                <>
-                  <GroupCheckbox ids={readyIds(screens)} checked={checked} onToggle={toggle} testId="tous-ecrans">
-                    Tous les écrans
-                  </GroupCheckbox>
-                  <ul aria-label="Écrans" className="flex flex-col gap-2 pl-4">
-                    {screens.map((s) => (
-                      <ScreenOption key={s.id} screen={s} checked={checked.has(s.id)} onToggle={toggle} describedBy={describedBy("screenIds")} />
-                    ))}
-                  </ul>
-                </>
-              )}
-              <p data-testid="compteur-ecrans" aria-live="polite" className="font-semibold text-prune-noir">
-                {screensCountLabel(checked.size, restaurantCount, multiRestaurant)} sélectionné{checked.size > 1 ? "s" : ""}
-              </p>
+              <ScreenPicker
+                screens={pickerScreens}
+                restaurants={restaurants}
+                multiRestaurant={multiRestaurant}
+                selected={checked}
+                onToggle={toggle}
+                describedBy={describedBy("screenIds")}
+              />
             </fieldset>
           )}
           <FieldError id="champ-screenIds" message={errors.screenIds} />
