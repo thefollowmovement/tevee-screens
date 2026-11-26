@@ -23,7 +23,7 @@ Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 - À vérifier par Mehdi sur le vrai Xibo (rien n'est envoyé à Xibo par ces tickets, mais une fois T11b fusionné) :
   1. Créez une campagne « tous les jours 18:00 – 20:00 » sur un écran : la page Planning doit montrer 18:00 – 20:00 chaque jour, et dans Xibo (Planning) l'événement doit avoir les mêmes heures.
   2. Lancez une diffusion express le soir jusqu'au lendemain matin : le planning doit montrer « 22:00 – minuit » puis « 00:00 – … » le lendemain, comme ce que l'écran diffuse vraiment.
-  3. En mars prochain (semaine du 29 mars 2027) ou en regardant la semaine du 25 octobre 2026 : les heures du planning doivent rester celles de Paris (18:00 reste 18:00).
+  3. En mars prochain (semaine du 28 mars 2027, passage à l’heure d’été) ou en regardant la semaine du 25 octobre 2026 : les heures du planning doivent rester celles de Paris (18:00 reste 18:00).
   4. Regardez la page avec beaucoup de campagnes en même temps : au-delà de 4 ou 5 en même temps, les noms deviennent illisibles dans la grille (la légende et la version téléphone restent complètes) ; noté pour plus tard.
 - Prochain ticket : **T11b, tour 2** (3 adresses de test à corriger, puis fusion), ensuite **T13** (comparaison entre notre base et Xibo).
 
