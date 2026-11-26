@@ -96,11 +96,20 @@ function minutesOf(time: string): number {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 }
 
-/** Jour où l'aperçu commence : en cours → aujourd'hui ; à venir → premier créneau ; terminée → dernier jour diffusé. */
+/**
+ * Jour où l'aperçu commence (réponse 3 de Mehdi, T09e) : la semaine en cours
+ * dès que la campagne y a au moins un créneau, même passé ; sinon la semaine
+ * de son prochain créneau ; terminée → dernier jour diffusé (T09d).
+ */
 function anchorDay(rule: CampaignTiming, now: Date): { day: string; ended: boolean } {
   const state = campaignState(rule, "active", now);
-  if (state.kind === "live") return { day: parisDayOf(now), ended: false };
-  if (state.kind === "next") return { day: parisDayOf(state.at), ended: false };
+  const today = parisDayOf(now);
+  if (state.kind === "live") return { day: today, ended: false };
+  if (state.kind === "next") {
+    const monday = mondayOf(today);
+    const thisWeek = occurrences(rule, parisInstant(monday, "00:00"), parisInstant(addDays(monday, 6), "24:00"));
+    return { day: thisWeek.length > 0 ? today : parisDayOf(state.at), ended: false };
+  }
   const lastEnd = lastOccurrenceEnd(rule);
   // Dernier instant diffusé (le créneau ne passe plus à sa fin).
   return { day: lastEnd ? parisDayOf(new Date(lastEnd.getTime() - 1)) : rule.startDate, ended: true };
@@ -130,8 +139,9 @@ function describeDay(day: string, list: readonly Occurrence[]): PreviewDay {
 /**
  * Aperçu d'une semaine (lundi → dimanche) d'une campagne validée par
  * `validateCampaignRule`. Semaine de départ (`weekOffset` = 0) : celle de
- * maintenant si la campagne est en cours, sinon celle de son prochain
- * créneau, ou celle de son dernier créneau si elle est terminée.
+ * maintenant si la campagne y a au moins un créneau (même passé) ou est en
+ * cours, sinon celle de son prochain créneau, ou celle de son dernier créneau
+ * si elle est terminée.
  * `weekOffset` décale de ± n semaines, borné entre 2000 et 2037.
  * Règle non calculable (non validée : jour ou heure impossible, avant 2000…)
  * ou `now` invalide → null, jamais d'erreur : l'aperçu suit une saisie en cours.

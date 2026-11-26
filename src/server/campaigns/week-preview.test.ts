@@ -103,13 +103,16 @@ describe("weekPreview — semaine affichée", () => {
     expect(p.days.every((d) => d.slots.join() === "toute la journée")).toBe(true);
   });
 
-  it("à venir : la semaine du premier créneau à partir de maintenant (créneau du jour passé → le suivant)", () => {
+  it("créneau de la semaine déjà passé : on reste sur la semaine en cours (T09e, réponse 3 de Mehdi)", () => {
     const rule = makeRule({ startDate: "2026-11-01", endDate: null, frequency: "weekdays", weekdays: [7], startTime: "09:00", endTime: "10:00" });
-    // Dimanche 29 novembre 2026 à 10:30 : le créneau du jour est fini, le prochain est le 6 décembre.
+    // Dimanche 29 novembre 2026 à 10:30 : le créneau du jour est fini (le prochain est le
+    // 6 décembre), mais la semaine en cours en a eu un → semaine en cours.
     const p = preview(rule, new Date("2026-11-29T09:30:00Z"));
-    expect(p.monday).toBe("2026-11-30");
-    expect(p.current).toBe(false);
-    expect(p.days[6]!.text).toBe("dim. 6 déc. : 09:00 – 10:00");
+    expect(p.monday).toBe("2026-11-23");
+    expect(p.current).toBe(true);
+    expect(p.days[6]!.text).toBe("dim. 29 nov. : 09:00 – 10:00");
+    // La semaine suivante reste à un clic.
+    expect(preview(rule, new Date("2026-11-29T09:30:00Z"), 1).days[6]!.text).toBe("dim. 6 déc. : 09:00 – 10:00");
   });
 
   it("sans date de fin, loin dans le futur : on navigue de semaine en semaine", () => {
