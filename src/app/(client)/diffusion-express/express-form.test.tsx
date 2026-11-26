@@ -85,7 +85,8 @@ describe("formulaire « Diffusion express »", () => {
     expect(box("Cuisine")).toBeDisabled();
     expect(box("Cuisine")).toHaveAccessibleDescription(/Pas encore prêt/);
     expect(screen.getByRole("radio", { name: "1 heure" })).toBeChecked();
-    expect(screen.queryByText(/fermeture/i)).toBeNull();
+    // T10b2b : « Jusqu'à la fermeture » existe, mais n'est pas choisie par défaut.
+    expect(screen.getByRole("radio", { name: /^Jusqu'à la fermeture/ })).not.toBeChecked();
     expect(document.body.textContent).not.toMatch(/restaurant/i);
     const all = screen.getByRole("checkbox", { name: /Tous les écrans/ });
     expect((all as HTMLInputElement).indeterminate).toBe(true);

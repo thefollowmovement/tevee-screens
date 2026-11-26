@@ -220,7 +220,7 @@ describe("page « Diffusion express » : formulaire en 3 étapes", () => {
     expect(html).toMatch(/<input type="hidden" name="dureeMinutes" value="60"\/>/);
     expect(html).toContain("Jusqu'à une heure");
     expect(html).toContain("Dates personnalisées");
-    expect(html).not.toMatch(/fermeture/i);
+    expect(html).toMatch(/Jusqu&#x27;à la fermeture|Jusqu'à la fermeture/);
     // Récapitulatif.
     expect(html).toContain("Récapitulatif");
     expect(html).toContain("Maintenant");
