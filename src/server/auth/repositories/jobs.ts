@@ -1,7 +1,7 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { JOB_TYPES, SYSTEM_JOB_TYPES, jobs, type JobType } from "@/server/db/schema";
+import { JOB_TYPES, SYSTEM_JOB_TYPES, jobs, screens, type JobType } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
   allowedFields,
@@ -10,12 +10,16 @@ import {
   ownerForCreate,
   requireAdmin,
   assertIdentifier,
+  isRestricted,
   resolveScope,
+  RESTRICTED_ACCOUNT_DENIED,
   scopeCondition,
   type AccessContext,
   type Executor,
+  type Scope,
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
+import { restrictedScreenCondition, screenScopeCondition } from "./screen-scope";
 
 export type Job = typeof jobs.$inferSelect;
 type JobInsert = typeof jobs.$inferInsert;
@@ -31,19 +35,69 @@ export { JOB_TYPES, SYSTEM_JOB_TYPES, type JobType };
 /** Statuts d'un job pas encore terminé. */
 const ACTIVE_STATUSES = ["pending", "running", "waiting"] as const;
 
+/** Tâches sans écran qu'un compte gérant voit (la médiathèque est partagée par tout le client). */
+const RESTRICTED_JOB_TYPES_WITHOUT_SCREEN: readonly JobType[] = ["upload_media", "delete_media"];
+
+/**
+ * Compte gérant (T15c1) : une tâche liée à un écran (`payload.screenId`) n'est
+ * visible que si l'écran est dans ses restaurants ; sans écran, seules les
+ * tâches de la médiathèque le sont (campagnes, diffusions express : T15c2).
+ * Undefined pour tout autre compte.
+ */
+function restrictedJobCondition(tx: Executor, scope: Scope): SQL | undefined {
+  if (!isRestricted(scope)) return undefined;
+  const screenKey = sql`(${jobs.payload} ->> 'screenId')`;
+  return or(
+    and(sql`${screenKey} IS NOT NULL`, restrictedScreenCondition(tx, scope, screenKey)),
+    and(
+      sql`${screenKey} IS NULL`,
+      isNull(sql`(${jobs.payload} -> 'screenIds')`),
+      inArray(jobs.type, [...RESTRICTED_JOB_TYPES_WITHOUT_SCREEN]),
+    ),
+  );
+}
+
+/** Condition « tâche du périmètre » (client, puis restaurants d'un gérant). */
+function jobScopeCondition(tx: Executor, scope: Scope): SQL | undefined {
+  return and(scopeCondition(scope, jobs.clientId), restrictedJobCondition(tx, scope));
+}
+
 async function findVisibleJob(tx: Executor, ctx: AccessContext, id: string): Promise<Job> {
   const scope = resolveScope(ctx);
   assertIdentifier(id, "tâche");
   const [row] = await tx
     .select()
     .from(jobs)
-    .where(and(eq(jobs.id, id), scopeCondition(scope, jobs.clientId)));
+    .where(and(eq(jobs.id, id), jobScopeCondition(tx, scope)));
   if (!row) throw new NotFoundError("tâche");
   return row;
 }
 
-const jobInScope = (ctx: AccessContext, id: string) =>
-  and(eq(jobs.id, id), scopeCondition(resolveScope(ctx), jobs.clientId));
+const jobInScope = (tx: Executor, ctx: AccessContext, id: string) =>
+  and(eq(jobs.id, id), jobScopeCondition(tx, resolveScope(ctx)));
+
+/**
+ * Compte gérant : une tâche sur un écran hors de ses restaurants est
+ * « introuvable » ; sans écran, seules les tâches de la médiathèque sont permises.
+ */
+async function assertRestrictedJobAllowed(tx: Executor, scope: Scope, input: JobCreate): Promise<void> {
+  if (!isRestricted(scope)) return;
+  const payload: Record<string, unknown> =
+    input.payload && typeof input.payload === "object" ? input.payload : {};
+  if (payload.screenIds !== undefined) throw new AccessDeniedError(RESTRICTED_ACCOUNT_DENIED);
+  if (payload.screenId !== undefined) {
+    assertIdentifier(payload.screenId, "écran");
+    const [screen] = await tx
+      .select({ id: screens.id })
+      .from(screens)
+      .where(and(eq(screens.id, payload.screenId), screenScopeCondition(scope)));
+    if (!screen) throw new NotFoundError("écran");
+    return;
+  }
+  if (!RESTRICTED_JOB_TYPES_WITHOUT_SCREEN.includes(input.type)) {
+    throw new AccessDeniedError(RESTRICTED_ACCOUNT_DENIED);
+  }
+}
 
 /**
  * Crée un job dans une transaction en cours, avec les contrôles de la garde :
@@ -62,6 +116,7 @@ export async function insertJob(tx: Executor, ctx: AccessContext, input: JobCrea
     throw new AccessDeniedError("Cette tâche est réservée à l'équipe Tevee.");
   }
   const clientId = ownerForCreate(scope, input.clientId, { nullable: true });
+  await assertRestrictedJobAllowed(tx, scope, input);
   const createdByRole = ctx.role === "admin" ? "admin" : "client";
   const [row] = await tx
     .insert(jobs)
@@ -120,7 +175,7 @@ export function jobsRepository(db: Database) {
         .from(jobs)
         .where(
           and(
-            scopeCondition(scope, jobs.clientId),
+            jobScopeCondition(db, scope),
             options.type ? eq(jobs.type, options.type) : undefined,
             options.activeOnly ? inArray(jobs.status, [...ACTIVE_STATUSES]) : undefined,
             options.createdSince ? gte(jobs.createdAt, options.createdSince) : undefined,
@@ -146,7 +201,7 @@ export function jobsRepository(db: Database) {
       return db
         .selectDistinctOn([screenKey])
         .from(jobs)
-        .where(and(scopeCondition(scope, jobs.clientId), eq(jobs.type, type), inArray(screenKey, [...screenIds])))
+        .where(and(jobScopeCondition(db, scope), eq(jobs.type, type), inArray(screenKey, [...screenIds])))
         .orderBy(screenKey, desc(jobs.createdAt), desc(jobs.id));
     },
 
@@ -176,7 +231,7 @@ export function jobsRepository(db: Database) {
           "finishedAt",
         ]);
         const row = firstOrNotFound(
-          await tx.update(jobs).set(patch).where(jobInScope(ctx, id)).returning(),
+          await tx.update(jobs).set(patch).where(jobInScope(tx, ctx, id)).returning(),
           "tâche",
         );
         await writeAudit(tx, ctx, {
@@ -194,7 +249,7 @@ export function jobsRepository(db: Database) {
       await db.transaction(async (tx) => {
         const existing = await findVisibleJob(tx, ctx, id);
         requireAdmin(ctx);
-        firstOrNotFound(await tx.delete(jobs).where(jobInScope(ctx, id)).returning(), "tâche");
+        firstOrNotFound(await tx.delete(jobs).where(jobInScope(tx, ctx, id)).returning(), "tâche");
         await writeAudit(tx, ctx, {
           action: "job.delete",
           targetType: "job",

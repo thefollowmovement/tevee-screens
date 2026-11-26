@@ -27,6 +27,7 @@ import { NotFoundError, ValidationError } from "../errors";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
 import { isScreenPrepared, SCREEN_NOT_READY } from "./publications";
+import { closedToRestrictedAccounts } from "./restricted";
 
 export type Campaign = typeof campaigns.$inferSelect;
 type CampaignInsert = typeof campaigns.$inferInsert;
@@ -229,7 +230,15 @@ function pickRule(rule: CampaignRuleFields): CampaignRuleFields {
   };
 }
 
+/**
+ * Comptes gérant (T15c1) : fermé en attendant T15c2 — listes vides, toute
+ * autre opération refusée (voir `closedToRestrictedAccounts`).
+ */
 export function campaignsRepository(db: Database) {
+  return closedToRestrictedAccounts(campaignsRepositoryForAllAccounts(db), { list: () => [] });
+}
+
+function campaignsRepositoryForAllAccounts(db: Database) {
   const audit = (
     tx: Executor,
     ctx: AccessContext,

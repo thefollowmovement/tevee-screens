@@ -21,13 +21,13 @@ import {
   assertIdentifier,
   hasControlCharacters,
   resolveScope,
-  scopeCondition,
   type AccessContext,
   type Executor,
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { insertJob, type Job } from "./jobs";
 import { resolveScreenRestaurant } from "./restaurants";
+import { screenScopeCondition } from "./screen-scope";
 
 export type Screen = typeof screens.$inferSelect;
 type ScreenInsert = typeof screens.$inferInsert;
@@ -74,7 +74,7 @@ export async function findVisibleScreen(
   const [row] = await tx
     .select()
     .from(screens)
-    .where(and(eq(screens.id, id), scopeCondition(scope, screens.clientId)));
+    .where(and(eq(screens.id, id), screenScopeCondition(scope)));
   if (!row) throw new NotFoundError("écran");
   return row;
 }
@@ -85,7 +85,7 @@ export async function lockVisibleScreen(tx: Executor, ctx: AccessContext, id: st
   const [row] = await tx
     .select()
     .from(screens)
-    .where(and(eq(screens.id, id), scopeCondition(scope, screens.clientId)))
+    .where(and(eq(screens.id, id), screenScopeCondition(scope)))
     .for("update");
   if (!row) throw new NotFoundError("écran");
   return row;
@@ -267,7 +267,7 @@ export function screensRepository(db: Database) {
         .from(screens)
         .where(
           and(
-            scopeCondition(scope, screens.clientId),
+            screenScopeCondition(scope),
             options.unassignedOnly ? isNull(screens.clientId) : undefined,
           ),
         )
@@ -313,7 +313,7 @@ export function screensRepository(db: Database) {
           await tx
             .update(screens)
             .set(patch)
-            .where(and(eq(screens.id, id), scopeCondition(resolveScope(ctx), screens.clientId)))
+            .where(and(eq(screens.id, id), screenScopeCondition(resolveScope(ctx))))
             .returning(),
           "écran",
         );
@@ -500,7 +500,7 @@ export function screensRepository(db: Database) {
         firstOrNotFound(
           await tx
             .delete(screens)
-            .where(and(eq(screens.id, id), scopeCondition(scope, screens.clientId)))
+            .where(and(eq(screens.id, id), screenScopeCondition(scope)))
             .returning(),
           "écran",
         );

@@ -122,6 +122,12 @@ export const users = pgTable(
       onDelete: "restrict",
     }),
     active: boolean("active").notNull().default(true),
+    /**
+     * Compte gérant (T15c1) : vrai = ne voit que les restaurants listés dans
+     * `user_restaurants` (aucune ligne = aucun écran, jamais « tout ») ; faux =
+     * voit tout son client (franchisé, commerce seul). Jamais vrai pour un admin.
+     */
+    limitedToRestaurants: boolean("limited_to_restaurants").notNull().default(false),
     /** Champ exigé par better-auth (pas de vérification d'e-mail pour l'instant). */
     emailVerified: boolean("email_verified").notNull().default(false),
     /** Champ exigé par better-auth (non utilisé). */
@@ -136,6 +142,9 @@ export const users = pgTable(
       "users_role_client_check",
       sql`(${t.role} = 'admin' AND ${t.clientId} IS NULL) OR (${t.role} = 'client' AND ${t.clientId} IS NOT NULL)`,
     ),
+    check("users_limited_client_check", sql`NOT ${t.limitedToRestaurants} OR ${t.role} = 'client'`),
+    // Cible de la clé étrangère composée de `user_restaurants` (même client).
+    unique("users_id_client_id_unique").on(t.id, t.clientId),
   ],
 );
 
@@ -241,6 +250,38 @@ export const restaurants = pgTable(
       "restaurants_closing_time_check",
       sql`${t.closingTime} IS NULL OR ${t.closingTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`,
     ),
+  ],
+);
+
+/**
+ * Restaurants d'un compte gérant (T15c1), lus seulement si
+ * `users.limited_to_restaurants` est vrai. Deux clés étrangères composées
+ * garantissent par la base que l'utilisateur et le restaurant sont du MÊME
+ * client (`client_id` recopié) : impossible de lier un gérant à un restaurant
+ * d'un autre client, même par une écriture directe. Utilisateur ou restaurant
+ * supprimé : ses lignes partent (cascade). Changer le client d'un utilisateur
+ * qui a des lignes est refusé.
+ */
+export const userRestaurants = pgTable(
+  "user_restaurants",
+  {
+    userId: text("user_id").notNull(),
+    restaurantId: text("restaurant_id").notNull(),
+    clientId: text("client_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.restaurantId] }),
+    index("user_restaurants_restaurant_id_idx").on(t.restaurantId),
+    foreignKey({
+      name: "user_restaurants_user_client_fk",
+      columns: [t.userId, t.clientId],
+      foreignColumns: [users.id, users.clientId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "user_restaurants_restaurant_client_fk",
+      columns: [t.restaurantId, t.clientId],
+      foreignColumns: [restaurants.id, restaurants.clientId],
+    }).onDelete("cascade"),
   ],
 );
 

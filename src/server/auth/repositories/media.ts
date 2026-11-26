@@ -16,6 +16,7 @@ import {
   firstOrNotFound,
   ownerForCreate,
   assertIdentifier,
+  isRestricted,
   requireGlobalAdmin,
   resolveScope,
   scopeCondition,
@@ -25,6 +26,7 @@ import {
 } from "../context";
 import { NotFoundError, ValidationError } from "../errors";
 import { hasActiveDeleteMediaJob, insertJob, type Job } from "./jobs";
+import { screenScopeCondition } from "./screen-scope";
 
 export type Media = typeof media.$inferSelect;
 type MediaInsert = typeof media.$inferInsert;
@@ -52,6 +54,14 @@ const MIME_KIND: Record<string, Media["type"]> = {
 
 /** Média dont la suppression est en cours : plus aucune nouvelle utilisation. */
 export const MEDIA_BEING_DELETED = "Ce média est en cours de suppression.";
+
+/**
+ * Compte gérant (T15c1) : le visuel est aussi utilisé hors de ses restaurants
+ * (écran d'un autre restaurant, campagne ou diffusion express). Les écrans
+ * d'autrui ne sont jamais nommés.
+ */
+export const MEDIA_USED_ELSEWHERE =
+  "Ce visuel est aussi utilisé ailleurs (autres restaurants, campagnes ou diffusions) : il ne peut pas être supprimé depuis votre compte.";
 
 /** Longueur maximale d'une recherche par nom (au-delà, elle est coupée). */
 export const MAX_SEARCH_LENGTH = 100;
@@ -110,6 +120,9 @@ export async function findMediaForUse(tx: Executor, ctx: AccessContext, id: stri
  * diffusions express (y compris terminées : la base les garde et elles
  * empêchent la suppression). Vide = supprimable. Utilisable dans une
  * transaction (le worker l'appelle sous verrou).
+ * Compte gérant (T15c1) : seulement les écrans de ses restaurants (ni
+ * campagnes ni diffusions, fermées en attendant T15c2) ; la demande de
+ * suppression vérifie à part qu'il n'y a pas d'autre utilisation.
  */
 export async function findMediaUsage(tx: Executor, ctx: AccessContext, id: string): Promise<MediaUsage[]> {
   const scope = resolveScope(ctx);
@@ -118,8 +131,9 @@ export async function findMediaUsage(tx: Executor, ctx: AccessContext, id: strin
     .selectDistinct({ id: screens.id, name: screens.name })
     .from(screenItems)
     .innerJoin(screens, eq(screens.id, screenItems.screenId))
-    .where(and(eq(screenItems.mediaId, existing.id), scopeCondition(scope, screens.clientId)))
+    .where(and(eq(screenItems.mediaId, existing.id), screenScopeCondition(scope)))
     .orderBy(asc(screens.name), asc(screens.id));
+  if (isRestricted(scope)) return screenRows.map((r) => ({ kind: "screen" as const, ...r }));
   const campaignRows = await tx
     .selectDistinct({ id: campaigns.id, name: campaigns.name })
     .from(campaignMedia)
@@ -161,6 +175,13 @@ async function lockAndMarkDeleting(
     .for("update");
   if (!row) throw new NotFoundError("média");
   const usage = await findMediaUsage(tx, ctx, id);
+  if (isRestricted(scope)) {
+    // Toutes les utilisations chez ce client (mêmes données que pour le
+    // franchisé) : s'il y en a hors de ses restaurants, refus sans les nommer.
+    const wholeClient: AccessContext = { userId: ctx.userId, role: ctx.role, clientId: ctx.clientId };
+    const all = await findMediaUsage(tx, wholeClient, id);
+    if (all.length > usage.length) throw new ValidationError(MEDIA_USED_ELSEWHERE);
+  }
   if (usage.length > 0 || row.deletingAt !== null) return { row, usage };
   await tx
     .update(media)

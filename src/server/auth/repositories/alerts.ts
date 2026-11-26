@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, gte, or, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { alerts } from "@/server/db/schema";
 import { writeAudit } from "../audit";
@@ -10,6 +10,7 @@ import {
   requireAdmin,
   requireGlobalAdmin,
   assertIdentifier,
+  isRestricted,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -18,6 +19,7 @@ import {
 } from "../context";
 import { NotFoundError } from "../errors";
 import { isPlainFilter } from "./audit-log";
+import { restrictedScreenCondition } from "./screen-scope";
 
 export type Alert = typeof alerts.$inferSelect;
 /**
@@ -36,8 +38,38 @@ export type AlertUpdate = Partial<Pick<AlertInsert, "message" | "level" | "resol
  * client (client ou admin « dans l'espace »), jamais les alertes réservées à
  * l'équipe Tevee (`admin_only`).
  */
-function visibleCondition(scope: Scope): SQL | undefined {
-  return scope.kind === "all" ? undefined : and(scopeCondition(scope, alerts.clientId), eq(alerts.adminOnly, false));
+function visibleCondition(tx: Executor, scope: Scope): SQL | undefined {
+  return scope.kind === "all"
+    ? undefined
+    : and(scopeCondition(scope, alerts.clientId), eq(alerts.adminOnly, false), restrictedAlertCondition(tx, scope));
+}
+
+/** Types de tâches dont les alertes sont cachées à un compte gérant (fonctions fermées en attendant T15c2). */
+const JOB_TYPES_HIDDEN_FROM_RESTRICTED = ["sync_campaign", "sync_express"];
+
+/**
+ * Compte gérant (T15c1) : une alerte qui concerne un écran (cible « écran »,
+ * ou `details.screenId` d'une alerte de tâche) n'est visible que si l'écran
+ * est dans ses restaurants. Les alertes sans écran (envoi d'un média…)
+ * restent visibles, sauf celles des campagnes et diffusions express.
+ */
+function restrictedAlertCondition(tx: Executor, scope: Scope): SQL | undefined {
+  if (!isRestricted(scope)) return undefined;
+  const detailScreen = sql`(${alerts.details} ->> 'screenId')`;
+  const jobType = sql`(${alerts.details} ->> 'jobType')`;
+  return or(
+    and(eq(alerts.targetType, "screen"), restrictedScreenCondition(tx, scope, alerts.targetId)),
+    and(
+      sql`${alerts.targetType} IS DISTINCT FROM 'screen'`,
+      sql`${detailScreen} IS NOT NULL`,
+      restrictedScreenCondition(tx, scope, detailScreen),
+    ),
+    and(
+      sql`${alerts.targetType} IS DISTINCT FROM 'screen'`,
+      sql`${detailScreen} IS NULL`,
+      or(sql`${jobType} IS NULL`, sql`NOT (${inArray(jobType, JOB_TYPES_HIDDEN_FROM_RESTRICTED)})`),
+    ),
+  );
 }
 
 /** Colonnes renvoyées à tout autre lecteur que la page de l'équipe Tevee. */
@@ -63,17 +95,17 @@ async function findVisibleAlert(tx: Executor, ctx: AccessContext, id: string): P
   const [row] = await tx
     .select(clientColumns)
     .from(alerts)
-    .where(and(eq(alerts.id, id), visibleCondition(scope)));
+    .where(and(eq(alerts.id, id), visibleCondition(tx, scope)));
   if (!row) throw new NotFoundError("alerte");
   return row;
 }
 
-const alertInScope = (ctx: AccessContext, id: string) =>
-  and(eq(alerts.id, id), visibleCondition(resolveScope(ctx)));
+const alertInScope = (tx: Executor, ctx: AccessContext, id: string) =>
+  and(eq(alerts.id, id), visibleCondition(tx, resolveScope(ctx)));
 
-function listCondition(scope: Scope, options: AlertListOptions): SQL | undefined {
+function listCondition(tx: Executor, scope: Scope, options: AlertListOptions): SQL | undefined {
   return and(
-    visibleCondition(scope),
+    visibleCondition(tx, scope),
     options.unresolvedOnly ? eq(alerts.resolved, false) : undefined,
     options.openOrResolvedSince
       ? or(eq(alerts.resolved, false), gte(alerts.resolvedAt, options.openOrResolvedSince))
@@ -107,7 +139,7 @@ export function alertsRepository(db: Database) {
       const query = db
         .select(clientColumns)
         .from(alerts)
-        .where(listCondition(scope, options))
+        .where(listCondition(db, scope, options))
         .orderBy(desc(alerts.createdAt), desc(alerts.id));
       return options.limit === undefined ? query : query.limit(clampAlertLimit(options.limit));
     },
@@ -119,7 +151,7 @@ export function alertsRepository(db: Database) {
       const query = db
         .select()
         .from(alerts)
-        .where(listCondition({ kind: "all" }, options))
+        .where(listCondition(db, { kind: "all" }, options))
         .orderBy(desc(alerts.createdAt), desc(alerts.id));
       return options.limit === undefined ? query : query.limit(clampAlertLimit(options.limit));
     },
@@ -195,7 +227,7 @@ export function alertsRepository(db: Database) {
         requireAdmin(ctx);
         assertOnlyFields(patch, ["message", "level", "resolved", "resolvedAt"]);
         const row = firstOrNotFound(
-          await tx.update(alerts).set(patch).where(alertInScope(ctx, id)).returning(clientColumns),
+          await tx.update(alerts).set(patch).where(alertInScope(tx, ctx, id)).returning(clientColumns),
           "alerte",
         );
         await writeAudit(tx, ctx, {
@@ -213,7 +245,7 @@ export function alertsRepository(db: Database) {
       await db.transaction(async (tx) => {
         const existing = await findVisibleAlert(tx, ctx, id);
         requireAdmin(ctx);
-        firstOrNotFound(await tx.delete(alerts).where(alertInScope(ctx, id)).returning(), "alerte");
+        firstOrNotFound(await tx.delete(alerts).where(alertInScope(tx, ctx, id)).returning(), "alerte");
         await writeAudit(tx, ctx, {
           action: "alert.delete",
           targetType: "alert",

@@ -19,6 +19,7 @@ import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
 import { isScreenPrepared, SCREEN_NOT_READY } from "./publications";
+import { closedToRestrictedAccounts } from "./restricted";
 
 export type ExpressBroadcast = typeof expressBroadcasts.$inferSelect;
 type ExpressInsert = typeof expressBroadcasts.$inferInsert;
@@ -504,7 +505,21 @@ async function createGroups(
  * espace) crée une diffusion par `createWithSyncJob` et l'annule par
  * `requestCancel` ; `create` / `update` / `delete` bruts sont réservés à l'admin global.
  */
+/**
+ * Comptes gérant (T15c1) : fermé en attendant T15c2 — listes vides, toute
+ * autre opération refusée (voir `closedToRestrictedAccounts`).
+ */
 export function expressBroadcastsRepository(db: Database) {
+  return closedToRestrictedAccounts(expressBroadcastsRepositoryForAllAccounts(db), {
+    list: () => [],
+    replacementsFor: () => [],
+    latestSyncJobs: () => new Map(),
+    preparedScreenIds: () => new Set(),
+    screensByBroadcast: () => new Map(),
+  });
+}
+
+function expressBroadcastsRepositoryForAllAccounts(db: Database) {
   return {
     async list(ctx: AccessContext): Promise<ExpressBroadcast[]> {
       const scope = resolveScope(ctx);

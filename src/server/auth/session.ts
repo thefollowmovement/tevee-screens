@@ -6,12 +6,13 @@
 // À chaque requête :
 // - un utilisateur désactivé, ou dont le client est désactivé, est refusé et
 //   toutes ses sessions sont supprimées ;
+// - les restaurants d'un compte gérant (T15c1) sont relus ;
 // - l'espace ouvert par un admin (`sessions.acting_as_client_id`) doit désigner
 //   un client existant et actif, sinon le choix est effacé.
 import "server-only";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { clients, sessions, users } from "@/server/db/schema";
+import { clients, sessions, userRestaurants, users } from "@/server/db/schema";
 import { writeAudit } from "./audit";
 import type { Auth } from "./better-auth";
 import { hasControlCharacters, requireGlobalAdmin, type AccessContext, type Tx } from "./context";
@@ -106,6 +107,7 @@ export function createAuthService(deps: {
         role: users.role,
         active: users.active,
         clientId: users.clientId,
+        limitedToRestaurants: users.limitedToRestaurants,
         clientName: clients.name,
         clientActive: clients.active,
       })
@@ -132,10 +134,21 @@ export function createAuthService(deps: {
       if (sessionRow.actingAsClientId !== null) {
         await db.update(sessions).set({ actingAsClientId: null }).where(eq(sessions.id, sessionId));
       }
+      // Compte gérant (T15c1) : ses restaurants, relus en base à chaque requête
+      // (un changement s'applique au prochain chargement, sans reconnexion).
+      // Aucune ligne = aucun restaurant (jamais « tout »).
+      const ctx: AccessContext = { userId: row.id, role: "client", clientId: row.clientId };
+      if (row.limitedToRestaurants) {
+        const links = await db
+          .select({ restaurantId: userRestaurants.restaurantId })
+          .from(userRestaurants)
+          .where(and(eq(userRestaurants.userId, row.id), eq(userRestaurants.clientId, row.clientId!)));
+        ctx.restaurantIds = links.map((l) => l.restaurantId);
+      }
       return {
         sessionId,
         user,
-        ctx: { userId: row.id, role: "client", clientId: row.clientId },
+        ctx,
         client: { id: row.clientId!, name: row.clientName! },
         actingAs: false,
       };

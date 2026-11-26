@@ -2,9 +2,10 @@ import "server-only";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { jobs, media, screenItems, screens } from "@/server/db/schema";
-import { resolveScope, scopeCondition, assertIdentifier, type AccessContext, type Executor } from "../context";
+import { resolveScope, assertIdentifier, type AccessContext, type Executor } from "../context";
 import { NotFoundError, ValidationError } from "../errors";
 import { insertJob, type Job } from "./jobs";
+import { screenScopeCondition } from "./screen-scope";
 import { SCREEN_NOT_READY } from "@/server/publish/state";
 
 /** Message (client) : l'écran n'est pas encore préparé dans Xibo (partagé avec le worker). */
@@ -27,7 +28,7 @@ async function lockScreen(tx: Executor, ctx: AccessContext, screenId: string) {
   const [row] = await tx
     .select()
     .from(screens)
-    .where(and(eq(screens.id, screenId), scopeCondition(scope, screens.clientId)))
+    .where(and(eq(screens.id, screenId), screenScopeCondition(scope)))
     .for("update");
   if (!row) throw new NotFoundError("écran");
   return row;
