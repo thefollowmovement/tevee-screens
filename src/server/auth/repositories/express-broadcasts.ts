@@ -858,6 +858,50 @@ export function expressBroadcastsRepository(db: Database) {
     },
 
     /**
+     * Planning (T11a) : écrans de plusieurs diffusions du périmètre, chacun
+     * avec l'heure où une diffusion plus récente l'a repris (`releasedAt`,
+     * null = encore visé). Diffusions invisibles ignorées. Gérant : seulement
+     * ses écrans (les autres sont comptés par `accessInfo`).
+     */
+    async screenPeriods(
+      ctx: AccessContext,
+      ids: readonly string[],
+    ): Promise<Map<string, { screenId: string; releasedAt: Date | null }[]>> {
+      const scope = resolveScope(ctx);
+      const result = new Map<string, { screenId: string; releasedAt: Date | null }[]>();
+      if (ids.length === 0) return result;
+      for (const id of ids) assertIdentifier(id, "diffusion express");
+      const rows = await db
+        .select({
+          broadcastId: expressBroadcastScreens.broadcastId,
+          screenId: expressBroadcastScreens.screenId,
+          releasedAt: expressBroadcastScreens.releasedAt,
+        })
+        .from(expressBroadcastScreens)
+        .innerJoin(expressBroadcasts, eq(expressBroadcasts.id, expressBroadcastScreens.broadcastId))
+        .where(
+          and(
+            inArray(expressBroadcastScreens.broadcastId, [...new Set(ids)]),
+            scopeCondition(scope, expressBroadcasts.clientId),
+            broadcastVisibleCondition(db, scope),
+          ),
+        )
+        .orderBy(asc(expressBroadcastScreens.broadcastId), asc(expressBroadcastScreens.screenId));
+      const own = new Set(
+        await keepOwnScreens(
+          db,
+          scope,
+          rows.map((r) => r.screenId),
+        ),
+      );
+      for (const r of rows) {
+        if (!own.has(r.screenId)) continue;
+        result.set(r.broadcastId, [...(result.get(r.broadcastId) ?? []), { screenId: r.screenId, releasedAt: r.releasedAt }]);
+      }
+      return result;
+    },
+
+    /**
      * Suppression brute (admin global seulement, T10b1 : un commerçant ou un
      * admin dans l'espace ne supprime jamais une diffusion, il l'arrête).
      * Refusée tant qu'un événement Xibo est enregistré : il faut d'abord le
