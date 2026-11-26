@@ -254,16 +254,25 @@ describe("QA T15c2 — diffusion express : « Réessayer l'arrêt », fermeture,
   });
 
   it("formulaire : « Jusqu'à la fermeture » ne propose que Bastille (jamais le nom Montmartre)", async () => {
-    await f.handle.db.update(restaurants).set({ closingTime: "23:00" });
-    // Le visuel partagé du jeu de données s'appelle « Menu Montmartre affiché » : renommé pour ce test.
-    await f.handle.db.update(media).set({ name: "Menu du jour" }).where(eq(media.id, ids.menu));
-    await asGerant();
-    const page = await render(async () => (await import("@/app/(client)/diffusion-express/page")).default());
-    expect(page).not.toMatch(/^→|^404$/);
-    expect(page).not.toContain("Montmartre");
-    expect(page).not.toContain(ids.montmartre);
-    expect(page).toContain("Vitrine");
-    expect(page).toContain("Jusqu'à la fermeture (23:00)");
+    // Heure figée en pleine journée (12:00 à Paris) : sinon, entre 23:00 et
+    // 06:00, le restaurant serait vu « déjà fermé » et l'option grisée (T14a).
+    // Seule la date est simulée : les minuteries réelles restent en place.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-26T11:00:00Z"));
+    try {
+      await f.handle.db.update(restaurants).set({ closingTime: "23:00" });
+      // Le visuel partagé du jeu de données s'appelle « Menu Montmartre affiché » : renommé pour ce test.
+      await f.handle.db.update(media).set({ name: "Menu du jour" }).where(eq(media.id, ids.menu));
+      await asGerant();
+      const page = await render(async () => (await import("@/app/(client)/diffusion-express/page")).default());
+      expect(page).not.toMatch(/^→|^404$/);
+      expect(page).not.toContain("Montmartre");
+      expect(page).not.toContain(ids.montmartre);
+      expect(page).toContain("Vitrine");
+      expect(page).toContain("Jusqu'à la fermeture (23:00)");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("identifiants forgés : diffusion / campagne d'un autre client, texte invalide → introuvable, jamais la page d'erreur", async () => {
