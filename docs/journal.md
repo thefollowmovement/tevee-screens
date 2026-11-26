@@ -2,6 +2,29 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-26 09:15 — Session automatique
+- Le ticket T15c (comptes gérant) touche toute la « garde » qui protège les données : il est coupé en trois. **T15c1** (le moteur, partie écrans) est fait ; **T15c2** (campagnes et diffusions express pour un gérant) et **T15c3** (la page où vous créez un gérant et cochez ses restaurants) restent à faire.
+- Tickets fusionnés :
+  - **T15c1** — **comptes gérant limités à leurs restaurants, côté moteur** (commit de fusion 384ea80, 1 tour). Rien de visible pour l'instant : aucune page ne permet encore de créer un gérant (ce sera T15c3). Ce qui existe maintenant :
+    - un compte commerçant peut être « limité » à un ou plusieurs restaurants de son client. Un compte non limité (le franchisé) voit tout, comme aujourd'hui. **Tous les comptes existants restent non limités.**
+    - un gérant limité à Bastille ne voit que Bastille : ses écrans, leur contenu, la publication, la capture, les alertes et le suivi des tâches de ces écrans, et l'heure de fermeture de Bastille. Un écran de Montmartre lui répond « introuvable », exactement comme un écran d'un autre client ;
+    - un gérant limité à **aucun** restaurant ne voit **aucun** écran (jamais « tout ») ;
+    - la restriction est relue à chaque page : si vous retirez un restaurant à un gérant, ou si vous déplacez un écran vers un autre restaurant, c'est pris en compte tout de suite, sans qu'il se reconnecte ;
+    - la médiathèque reste commune à tout le client (le gérant voit et ajoute les visuels), mais il ne peut pas supprimer un visuel utilisé ailleurs : « Ce visuel est utilisé par d'autres restaurants. » ;
+    - en attendant T15c2, un gérant **ne peut pas** utiliser les campagnes ni la diffusion express (listes vides, envoi refusé avec « Cette fonction n'est pas encore disponible pour votre compte. »), et ne voit pas le journal d'activité du client (il cite les écrans des autres restaurants).
+  - Contrôles : la relecture et la QA ont été d'accord du premier coup ; la QA a ajouté 37 tests (écran déplacé pendant que le gérant est connecté, restaurant retiré, identifiants trafiqués dans chaque bouton des pages, capture d'écran d'un autre restaurant, migration appliquée sur une base déjà remplie). 5 038 tests verts, construction de l'app verte.
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, section T15c1) :
+  - un compte « limité » sans restaurant ne voit rien (fermé par défaut) ;
+  - les alertes et tâches qui ne concernent pas un écran (ex. envoi d'un visuel) restent visibles pour le gérant ; celles des campagnes et diffusions express sont cachées jusqu'à T15c2 ;
+  - seul quelqu'un de l'équipe Tevee peut choisir les restaurants d'un compte (pas le franchisé) — à me dire si vous voulez que le franchisé puisse le faire lui-même.
+- Petit souci de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; le contrôle final a été fait avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **Nouvelle migration 0013** (comptes gérant) à appliquer sur la vraie base PostgreSQL, après 0010, 0011 et 0012 si ce n'est pas fait. Elle a été testée sur la base embarquée seulement : vérifier qu'elle passe sans erreur et que les comptes existants voient toujours tous leurs écrans.
+  2. Rien d'autre ne touche Xibo dans cette session : vos commerçants actuels ne doivent voir aucune différence (« Mes écrans », publier, capture, médiathèque, campagnes, diffusion express).
+  3. Me confirmer : (a) qui crée les gérants — l'équipe Tevee seulement, ou aussi le franchisé ? (b) un gérant doit-il pouvoir lancer une campagne / une diffusion express sur ses seuls écrans (c'est le plan de T15c2) ? (c) toujours en attente : la règle « la journée d'un restaurant bascule à 06:00 ».
+- Prochain ticket : **T15c2** (campagnes et diffusions express pour un gérant).
+
 ## 2026-11-26 06:45 — Session automatique
 - Le ticket T15b était trop gros pour une session : il est coupé en **T15b1** (campagnes) et **T15b2** (« Mes écrans » et filtres). Les deux sont faits, plus T09e.
 - Tickets fusionnés :
