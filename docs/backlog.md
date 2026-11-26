@@ -42,7 +42,8 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T15c1 | Comptes gérant — moteur, partie écrans : table `user_restaurants` + migration (aucune ligne = franchisé, voit tout), restriction lue à chaque requête dans le contexte de la garde, appliquée aux écrans, restaurants, contenus d'écran, publications, alertes, tâches ; campagnes et diffusions express **refusées** à un gérant en attendant T15c2 (fermé par défaut) ; l'admin règle les restaurants d'un compte par la garde — sans page | T15b2 | Fait (2026-11-26, 1 tour, fusion 384ea80) |
 | T15c2 | Comptes gérant — campagnes et diffusions express : une campagne / diffusion visible si elle touche au moins un écran du gérant, création limitée à ses écrans, modification / pause / suppression / arrêt refusés si elle touche des écrans hors de ses restaurants ; remplacement express sans toucher aux autres restaurants | T15c1 | Fait (2026-11-26, 1 tour, fusion 1ad684b) |
 | T15c3 | Comptes gérant — interface : l'admin crée un compte gérant et coche ses restaurants (page du client) ; pages du gérant vérifiées (filtres, « Réglages », aucun restaurant d'autrui visible), e2e | T15c2 | Fait (2026-11-26, 2 tours, fusion acc1161) |
-| T11 | Planning semaine | T09d, T15b2 | À faire (filtre par restaurant ; après T15c3) |
+| T11a | Planning semaine — moteur (sans page) : `loadPlanningWeek` lu par la garde (campagnes actives + diffusions express), blocs par jour en heure de Paris, plage 08:00–24:00 élargie si besoin, colonnes pour les chevauchements, légende, ligne « maintenant », filtres écran / restaurant, navigation semaines, tests changement d'heure et isolation | T09d, T15b2 | En cours (tour 1) |
+| T11b | Planning semaine — la page `/planning` (grille 7 jours, filtres écran et restaurant, légende, ligne maintenant, semaine précédente / suivante, version téléphone en liste par jour) | T11a | À faire |
 | T12 | Alertes + journal d'audit | T05 | Fait (2026-11-20, 3 tours) |
 | T13 | Réconciliation base ↔ Xibo | T09c | À faire |
 | T14 | Durcissement (sécurité, fuseaux, mobile) | T10, T11 | À faire |
@@ -199,6 +200,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 - **Ordre** : T10b1 → T10b1b → T15a1 → T15a2 → T10b2 (avec la sélection par restaurant et la fermeture par restaurant) → T15b1 → T15b2 → T09e → T15c → T11 (filtre par restaurant) → T13 → T14.
 
 ## T11 — Planning semaine
+- **Découpage (2026-11-26, session de 19:05 Paris)** : T11 trop gros pour une session → T11a (moteur, sans page) puis T11b (page).
 - Vue semaine depuis notre base, filtre par écran, ligne maintenant, navigation semaines.
 - **Critères** : cohérent avec les campagnes (mêmes règles de récurrence), testé autour d'un changement d'heure.
 
