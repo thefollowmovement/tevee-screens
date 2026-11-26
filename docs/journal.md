@@ -2,6 +2,41 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-26 06:45 — Session automatique
+- Le ticket T15b était trop gros pour une session : il est coupé en **T15b1** (campagnes) et **T15b2** (« Mes écrans » et filtres). Les deux sont faits, plus T09e.
+- Tickets fusionnés :
+  - **T15b1** — **choisir les écrans d'une campagne par restaurant** (commit de fusion c15acda, 1 tour). Dans « Nouvelle campagne » et « Modifier », l'étape « Sur quels écrans ? » marche maintenant comme la Diffusion express :
+    - client à plusieurs restaurants : une case « Tous les restaurants », puis pour chaque restaurant une case « Tout le restaurant » (avec un tiret et « 1 sur 2 » quand il est coché en partie), puis ses écrans ; un compteur « 3 écrans dans 2 restaurants » ;
+    - commerce seul : « Tous les écrans » et la liste, jamais le mot « restaurant » ;
+    - en modification, les écrans déjà choisis sont cochés et chaque restaurant affiche le bon état ;
+    - le panneau « En clair » ajoute une ligne « Écrans : 3 écrans dans 2 restaurants (tout le restaurant Bastille) ».
+    La Diffusion express utilise désormais la même brique ; son affichage n'a pas changé (tous ses anciens tests passent sans retouche).
+  - **T15b2** — **« Mes écrans » rangé par restaurant + filtres** (commit de fusion a8ee820, 1 tour) :
+    - client à plusieurs restaurants : « Mes écrans » montre une section par restaurant (nom + « 4 écrans »), triées par nom ; le nom du restaurant n'est plus répété sur chaque carte ;
+    - une rangée de boutons « Tous les restaurants · Bastille · Montmartre… » filtre la page « Mes écrans » et la liste des « Campagnes » (une campagne apparaît pour un restaurant si elle passe sur au moins un de ses écrans ; le filtre se combine avec les onglets « En diffusion / Prochaines / Terminées ») ;
+    - même filtré, **toutes les alertes « hors ligne » restent affichées** et le résumé en haut reste global ;
+    - commerce seul : la page est exactement la même qu'avant.
+  - **T09e** — **vos réponses du 25/11 sur les campagnes** (commit de fusion 04e313d, 1 tour) :
+    - **plus d'emoji dans le nom d'une campagne** : « Les emojis ne sont pas acceptés dans le nom. » (simples, composés, drapeaux, teintes de peau, « 1️⃣ »). Les accents, €, ©, ™, « » passent. Les anciens noms ne sont pas touchés ; mais pour **modifier** une ancienne campagne (ou sa copie « Copie de … ») dont le nom a un emoji, il faudra retirer l'emoji ;
+    - **case « Jusqu'à minuit »** à côté de l'heure de fin : elle enregistre 24:00 ; une campagne qui finit à minuit se rouvre case cochée ;
+    - **l'aperçu de la semaine s'ouvre sur la semaine en cours** dès qu'elle contient un passage de la campagne, même déjà passé ; sinon sur la semaine du prochain passage.
+  - Contrôles : la QA a ajouté 133 tests sur ces trois tickets (autre client qui a aussi un restaurant « Bastille », adresse trafiquée avec l'identifiant d'un restaurant d'un autre client ou du code, écran déplacé de restaurant, client désactivé, emojis récents, nuit du changement d'heure de mars 2027…). Aucun bug bloquant trouvé.
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, sections T15b1, T15b2, T09e) :
+  - La page « Nouvelle campagne » coche toujours d'office l'unique écran d'un client qui n'en a qu'un (comme avant).
+  - Le filtre par restaurant n'apparaît que si au moins deux restaurants ont des écrans. Une adresse avec un restaurant inconnu ou d'un autre client affiche simplement « Tous les restaurants ».
+  - Les symboles « texte » comme ❤ ou ☀ tapés **sans** le marqueur emoji sont acceptés dans les noms (ils peuvent quand même s'afficher en couleur sur certains téléphones).
+- Petit souci de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; 7 tests vidéo échouent avec lui et passent avec le vrai. Les contrôles finaux ont été faits avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Aucune nouvelle migration dans cette session (0010, 0011, 0012 restent à appliquer si ce n'est pas fait).
+  2. Avec un client de test à 2 restaurants : créer une campagne en cochant « Tout le restaurant » pour un seul restaurant, publier, puis vérifier dans le planning Xibo que l'événement ne vise **que** les écrans de ce restaurant.
+  3. Créer une campagne 23:30 → « Jusqu'à minuit » : dans Xibo, l'événement doit finir à 00:00 le lendemain, sans trou ni jour en trop (à revérifier un soir de changement d'heure si possible).
+  4. Une ancienne campagne dont le nom a un emoji : elle doit continuer de passer normalement à l'écran.
+  5. Sur téléphone : la page « Mes écrans » avec sections et la rangée de filtres doit tenir en largeur, avec des noms de restaurant longs ; la case à tiret « Tout le restaurant » doit être lisible.
+  6. Me confirmer : (a) l'aperçu sur la semaine en cours même quand le seul passage de la semaine est déjà passé (ex. dimanche soir, passage du lundi) ; (b) ❤ / ☀ sans marqueur acceptés ; (c) toujours en attente : la règle « la journée d'un restaurant bascule à 06:00 ».
+  7. Message à reformuler peut-être : « Aucune campagne sur les écrans de Le Marais » (au lieu de « du Marais ») si un restaurant commence par « Le » / « Les » — noté au backlog.
+- Prochain ticket : **T15c** (comptes gérant limités à leurs restaurants).
+
 ## 2026-11-26 02:45 — Session automatique
 - Le ticket T10b2 (la page « Diffusion express ») était trop gros pour une session : il est coupé en **T10b2a** (la page) et **T10b2b** (« Jusqu'à la fermeture »). Les deux sont faits.
 - Tickets fusionnés :
