@@ -547,7 +547,8 @@ describe("formulaire « Nouvelle campagne / modifier »", () => {
     // Pas encore prêt : visible mais sans bouton.
     expect(html).toContain("Brouillon");
     expect(html).not.toContain('aria-label="Ajouter « Brouillon » à la campagne"');
-    expect(html).toMatch(/<label[^>]*><input type="checkbox"[^>]*name="screenIds" value="[^"]+"\/><span[^>]*>Vitrine<\/span><\/label>/);
+    // T15b1 : case d'écran du composant partagé (nom dans un `<span>` imbriqué).
+    expect(html).toMatch(/<label[^>]*><input type="checkbox"[^>]*name="screenIds" value="[^"]+"\/><span[^>]*><span[^>]*>Vitrine<\/span><\/span><\/label>/);
     expect(html).toMatch(/<input type="radio"[^>]*name="frequency" value="weekdays"/);
     expect(html).toMatch(/<input type="radio"[^>]*name="mode" value="rotation"/);
     expect(html).not.toContain("Croissants secrets");

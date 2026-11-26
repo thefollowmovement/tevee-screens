@@ -13,6 +13,8 @@ import { startTransition, useActionState, useId, useRef, useState, type FormEven
 import { describeCampaign } from "@/server/campaigns/describe";
 import { MESSAGES, validateCampaignRule, type CampaignRuleField } from "@/server/campaigns/validate";
 import { weekPreview, type WeekPreview } from "@/server/campaigns/week-preview";
+import { screensCountLabel } from "@/server/express/recap";
+import { checkedIds, checkedRestaurantCount, fullyCheckedRestaurants, ScreenPicker, type PickerScreen } from "@/components/screen-picker";
 import { enregistrerCampagne } from "./actions";
 import { FORM_IDLE } from "./campaign-state";
 import { primaryButton, secondaryButton } from "./row-actions";
@@ -33,7 +35,12 @@ export interface FormValues {
 
 export interface FormChoices {
   media: { id: string; name: string; type: "image" | "video"; thumbnailUrl: string | null; ready: boolean }[];
-  screens: { id: string; name: string }[];
+  /** `restaurantId` absent : écran sans restaurant (regroupé à part si le client a plusieurs restaurants). */
+  screens: { id: string; name: string; restaurantId?: string | null }[];
+  /** Restaurants du client qui ont des écrans (T15b1) ; absent : aucun. */
+  restaurants?: { id: string; name: string }[];
+  /** Le client a au moins deux restaurants : choix des écrans par restaurant (absent : non). */
+  multiRestaurant?: boolean;
 }
 
 const WEEKDAYS = [
@@ -58,6 +65,14 @@ const choiceClass =
 const TIMING_KEYS: readonly (keyof FormValues)[] = ["frequency", "weekdays", "allDay", "startTime", "endTime", "startDate", "endDate"];
 /** Champs reliés au message global du « quand » (« Cette campagne serait déjà terminée. »). */
 const WHEN_FIELDS: readonly CampaignRuleField[] = ["startDate", "endDate", "startTime", "endTime"];
+
+/** « (tout le restaurant Bastille et tout le restaurant Nation) », vide si aucun restaurant entier. */
+function wholeRestaurants(names: readonly string[]): string {
+  if (names.length === 0) return "";
+  const parts = names.map((n) => `tout le restaurant ${n}`);
+  const text = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} et ${parts[parts.length - 1]!}`;
+  return ` (${text})`;
+}
 
 /** Aperçu de la semaine (T09d) : sept jours en texte, une barre décorative, navigation. */
 function WeekPreviewPanel({
@@ -175,6 +190,18 @@ export function CampaignForm({
 
   const mediaById = new Map(choices.media.map((m) => [m.id, m]));
   const screenNameById = new Map(choices.screens.map((s) => [s.id, s.name]));
+  // Choix des écrans par restaurant (T15b1) : tous les écrans du client sont cochables.
+  const pickerScreens: PickerScreen[] = choices.screens.map((s) => ({ id: s.id, name: s.name, restaurantId: s.restaurantId ?? null }));
+  const restaurants = choices.restaurants ?? [];
+  const multiRestaurant = choices.multiRestaurant === true;
+  const selectedScreens = new Set(values.screenIds);
+  const screenCount = checkedIds(pickerScreens, selectedScreens).size;
+  const screensSummary =
+    screenCount === 0
+      ? null
+      : `${screensCountLabel(screenCount, checkedRestaurantCount(pickerScreens, selectedScreens), multiRestaurant)}${
+          multiRestaurant ? wholeRestaurants(fullyCheckedRestaurants(pickerScreens, restaurants, selectedScreens)) : ""
+        }`;
   const once = values.frequency === "once";
   const endDate = !once && noEndDate ? "" : values.endDate;
 
@@ -208,6 +235,11 @@ export function CampaignForm({
   const previewEmpty = onlyAlreadyEnded
     ? "Cette campagne serait déjà terminée : choisissez des dates à venir pour voir l'aperçu."
     : "L'aperçu s'affichera quand les dates et heures seront complètes.";
+
+  function toggleScreens(ids: readonly string[], on: boolean) {
+    const current = values.screenIds;
+    set("screenIds", on ? [...current, ...ids.filter((id) => !current.includes(id))] : current.filter((id) => !ids.includes(id)));
+  }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -392,23 +424,16 @@ export function CampaignForm({
           {choices.screens.length === 0 ? (
             <p className="text-sm text-[#5E4F59]">Vous n&apos;avez pas encore d&apos;écran : l&apos;équipe Tevee doit d&apos;abord l&apos;installer.</p>
           ) : (
-            <fieldset aria-describedby={describedBy("screenIds")} className="flex flex-col gap-2">
+            <fieldset aria-describedby={describedBy("screenIds")} className="flex min-w-0 flex-col gap-2">
               <legend className="sr-only">Écrans de la campagne</legend>
-              {choices.screens.map((s) => (
-                <label key={s.id} className={choiceClass}>
-                  <input
-                    type="checkbox"
-                    name="screenIds"
-                    value={s.id}
-                    checked={values.screenIds.includes(s.id)}
-                    onChange={(e) =>
-                      set("screenIds", e.target.checked ? [...values.screenIds, s.id] : values.screenIds.filter((x) => x !== s.id))
-                    }
-                    className="size-5 accent-prune-noir"
-                  />
-                  <span className="break-words">{s.name}</span>
-                </label>
-              ))}
+              <ScreenPicker
+                screens={pickerScreens}
+                restaurants={restaurants}
+                multiRestaurant={multiRestaurant}
+                selected={selectedScreens}
+                onToggle={toggleScreens}
+                describedBy={describedBy("screenIds")}
+              />
             </fieldset>
           )}
           <FieldError id="champ-screenIds" message={errors.screenIds} />
@@ -614,6 +639,11 @@ export function CampaignForm({
         <p data-testid="en-clair" aria-live="polite" className={sentence ? "" : "text-prune/70"}>
           {sentence ?? "Remplissez le formulaire : le résumé de votre campagne s'affichera ici."}
         </p>
+        {screensSummary && (
+          <p data-testid="en-clair-ecrans" className="break-words">
+            <span className="font-semibold">Écrans :</span> {screensSummary}
+          </p>
+        )}
         <WeekPreviewPanel
           preview={preview}
           emptyMessage={previewEmpty}
