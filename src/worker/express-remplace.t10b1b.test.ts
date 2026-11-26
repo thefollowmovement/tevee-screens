@@ -325,7 +325,7 @@ describe("diffusion express : la plus récente remplace l'ancienne sur un même 
       ).rejects.toBeInstanceOf(AccessDeniedError);
       // B voit bien la sienne (sur son écran seulement, jamais celui de A).
       expect(await expressReplacementPreview(b.ctx.b, [comptoirB.id, vitrine.id], { data })).toEqual([
-        { id: ofB.broadcast.id, mediaName: "Pain", screenNames: ["Comptoir"], fullyReplaced: false },
+        { id: ofB.broadcast.id, mediaName: "Pain", screenIds: [comptoirB.id], screenNames: ["Comptoir"], fullyReplaced: false },
       ]);
     });
   });
@@ -335,10 +335,17 @@ describe("diffusion express : la plus récente remplace l'ancienne sur un même 
     const old = await launch([vitrine.id, caisse.id], { now });
     const jobsBefore = (await b.handle.db.select().from(jobs)).length;
     expect(await expressReplacementPreview(b.ctx.a, [caisse.id], { data, now })).toEqual([
-      { id: old.broadcast.id, mediaName: "Promo", screenNames: ["Caisse"], fullyReplaced: false },
+      { id: old.broadcast.id, mediaName: "Promo", screenIds: [caisse.id], screenNames: ["Caisse"], fullyReplaced: false },
     ]);
-    expect(await expressReplacementPreview(b.ctx.a, [caisse.id, vitrine.id], { data, now })).toEqual([
-      { id: old.broadcast.id, mediaName: "Promo", screenNames: ["Caisse", "Vitrine"], fullyReplaced: true },
+    const both = await expressReplacementPreview(b.ctx.a, [caisse.id, vitrine.id], { data, now });
+    expect(both.map((r) => ({ ...r, screenIds: [...r.screenIds].sort() }))).toEqual([
+      {
+        id: old.broadcast.id,
+        mediaName: "Promo",
+        screenIds: [caisse.id, vitrine.id].sort(),
+        screenNames: ["Caisse", "Vitrine"],
+        fullyReplaced: true,
+      },
     ]);
     // Admin global : client obligatoire ; admin « dans l'espace » : comme le client.
     await expect(data.expressBroadcasts.replacementsFor(b.ctx.admin, [caisse.id], now)).rejects.toThrow(/client/i);

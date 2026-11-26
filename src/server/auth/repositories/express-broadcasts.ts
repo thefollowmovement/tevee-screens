@@ -316,16 +316,44 @@ async function screenIdsOf(tx: Executor, id: string): Promise<string[]> {
 /**
  * Vrai si `requestCancel` accepterait l'annulation à `now` : diffusion en
  * attente ou en cours dont la fin n'est pas passée, ou déjà annulée mais
- * encore enregistrée dans Xibo (nouvel essai du retrait). Partagé avec la
- * lecture de la page (bouton « Arrêter »).
+ * encore enregistrée dans Xibo, ou annulée dont la dernière tâche
+ * `sync_express` (`lastJobStatus`) a échoué (T10b2a : arrêtée pendant le
+ * lancement, numéro d'événement inconnu — la réponse de création a pu se
+ * perdre, un événement peut donc exister) → nouvel essai du retrait. Tant que
+ * ce nouvel essai tourne, une nouvelle demande est refusée (une seule tâche). Partagé
+ * avec la lecture de la page (bouton « Arrêter » / « Réessayer l'arrêt »).
  */
 export function isExpressCancellable(
   b: Pick<ExpressBroadcast, "status" | "endsAt" | "xiboEventId">,
   now: Date,
+  lastJobStatus?: string | null,
 ): boolean {
-  const retry = b.status === "cancelled" && b.xiboEventId !== null;
+  const retry = b.status === "cancelled" && (b.xiboEventId !== null || lastJobStatus === "failed");
   const live = (b.status === "pending" || b.status === "active") && b.endsAt.getTime() > now.getTime();
   return live || retry;
+}
+
+/**
+ * Statut de la tâche `sync_express` la plus récente de la diffusion (retrait
+ * après échec compris), tâches du client de la diffusion seulement.
+ */
+async function latestExpressJobStatus(
+  tx: Executor,
+  broadcast: Pick<ExpressBroadcast, "id" | "clientId">,
+): Promise<Job["status"] | null> {
+  const [row] = await tx
+    .select({ status: jobs.status })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.type, "sync_express"),
+        eq(jobs.clientId, broadcast.clientId),
+        sql`${jobs.payload} ->> 'broadcastId' = ${broadcast.id}`,
+      ),
+    )
+    .orderBy(desc(jobs.createdAt), desc(jobs.id))
+    .limit(1);
+  return row?.status ?? null;
 }
 
 /** Tâches `sync_express` d'une diffusion utiles à la page. */
@@ -361,7 +389,11 @@ async function cancelInTx(
   now: Date,
 ): Promise<{ broadcast: ExpressBroadcast; job: Job }> {
   const existing = await lockBroadcast(tx, ctx, id);
-  if (!isExpressCancellable(existing, now)) {
+  const lastJobStatus =
+    existing.status === "cancelled" && existing.xiboEventId === null
+      ? await latestExpressJobStatus(tx, existing)
+      : null;
+  if (!isExpressCancellable(existing, now, lastJobStatus)) {
     throw new ValidationError(EXPRESS_ALREADY_OVER);
   }
   const broadcast = firstOrNotFound(
@@ -635,6 +667,20 @@ export function expressBroadcastsRepository(db: Database) {
           entry.failureError = r.error;
         }
       }
+      return result;
+    },
+
+    /**
+     * Lecture seule pour la page (T10b2a) : identifiants des écrans du
+     * périmètre qu'une diffusion express accepterait aujourd'hui (même règle
+     * que `createWithSyncJob` : écran attribué, préparé par une tâche réussie
+     * de son client). Jamais un écran d'un autre client.
+     */
+    async preparedScreenIds(ctx: AccessContext): Promise<Set<string>> {
+      const scope = resolveScope(ctx);
+      const rows = await db.select().from(screens).where(scopeCondition(scope, screens.clientId));
+      const result = new Set<string>();
+      for (const row of rows) if (await isScreenPrepared(db, row)) result.add(row.id);
       return result;
     },
 

@@ -109,6 +109,25 @@ export function expressDisplayStatus(
   }
 }
 
+/**
+ * Avertissement d'une diffusion affichée « En cours » dont la dernière tâche a
+ * échoué (reprise T10b1b) : une mise à jour (par exemple retirer un écran repris
+ * par une diffusion plus récente) n'a pas pu se faire, la diffusion peut donc
+ * encore passer sur un écran qu'elle ne devrait plus occuper.
+ */
+export const EXPRESS_LIVE_WARNING =
+  "La dernière mise à jour de cette diffusion n'a pas pu se faire sur vos écrans : elle peut encore s'afficher sur un écran repris par une diffusion plus récente. Arrêtez-la si besoin ; l'équipe Tevee est prévenue si le problème persiste.";
+
+/** Avertissement à afficher sous une diffusion « En cours » (sinon `null`). */
+export function expressLiveWarning(
+  b: ExpressStatusInput,
+  lastJob: ExpressJobInput | undefined,
+  now: Date,
+): string | null {
+  if (lastJob?.status !== "failed") return null;
+  return expressDisplayStatus(b, lastJob, now).status === "live" ? EXPRESS_LIVE_WARNING : null;
+}
+
 /** Repère de jour d'un instant par rapport à maintenant, en heure de Paris. */
 function relativeDay(instant: Date, now: Date): "today" | "tomorrow" | "yesterday" | "other" {
   const day = parisDayOf(instant);
