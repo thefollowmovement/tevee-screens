@@ -312,6 +312,13 @@ describe("T15c2 — campagnes et diffusion express du gérant (identifiants forg
       expect(r).toMatchObject({ status: "error", message: EXPRESS_CHOICE_NOT_FOUND });
       expect(JSON.stringify(r)).not.toContain("Terrasse");
     }
+    // « Jusqu'à la fermeture » : la Terrasse forgée est introuvable même si Montmartre a une heure de fermeture.
+    await f.handle.db.update(restaurants).set({ closingTime: "23:59" });
+    const closing = await lancerDiffusion(
+      { status: "idle" } as never,
+      form({ screenIds: [ids.vitrine, ids.terrasse], mediaId: ids.libre, fin: "fermeture" }),
+    );
+    expect(closing).toMatchObject({ status: "error", message: EXPRESS_CHOICE_NOT_FOUND });
     expect(await f.handle.db.select().from(expressBroadcasts)).toEqual([]);
     expect(await f.handle.db.select().from(jobs).where(eq(jobs.type, "sync_express"))).toEqual([]);
     expect(await launch([ids.vitrine])).toMatchObject({ status: "ok" });
