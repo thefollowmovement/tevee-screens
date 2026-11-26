@@ -2,6 +2,18 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-26 15:20 — Session automatique
+- Tickets fusionnés : aucun cette fois.
+- Ticket en cours : **T15c3** — la page où l'équipe Tevee crée un gérant et choisit ses restaurants (branche `feat/T15c3-gerant-interface`, dernier commit f156b43, poussée). Le tour 1 est fait, mais **pas fusionné** :
+  - ce qui est prêt : sur la page d'un client, chaque compte affiche « Tous les restaurants » ou « Limité à : Bastille » ; un bloc « Restaurants de ce compte » permet de changer ; le formulaire « Nouvel utilisateur » permet de créer directement un gérant limité (le compte et sa limite sont créés ensemble, jamais l'un sans l'autre) ; un client à un seul restaurant ne voit aucun de ces choix. Le gérant ne voit rien des autres restaurants sur aucune page (vérifié page par page, et dans un vrai navigateur sur ordinateur et téléphone). Ouvrir « Modifier » sur une campagne partagée avec d'autres restaurants affiche maintenant une phrase claire au lieu d'une page d'erreur.
+  - **pourquoi ce n'est pas fusionné** : la QA a trouvé un vrai bug. Après avoir limité un compte à Bastille et enregistré, le formulaire réaffiche « Accès à tous les restaurants » ; si on reclique « Enregistrer », le gérant retrouve l'accès à tout. Même souci sur « Nouvel utilisateur » (une case cochée pour le compte précédent revient toute seule). Le relecteur demande aussi un test de sécurité manquant. C'est noté précisément dans le backlog ; la prochaine session reprend au tour 2.
+  - le temps de la session était écoulé (le développeur a pris 1 h 25, la QA 50 min) : pas de nouveau tour lancé.
+- Tickets bloqués : aucun.
+- Décisions prises : aucune nouvelle (vos réponses de 15:21 sont bien lues : création des gérants par l'équipe Tevee seule, ce qui correspond à T15c3 ; T15d ajouté après T15c3).
+- Trouvé en passant : un test de navigateur existant (`admin-attribution`) est faux depuis T15a2 (il cherche une liste « Client » qui s'appelle maintenant « Client et restaurant »). Ce n'est pas l'application qui est cassée, c'est le test ; noté en T14.
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau (T15c3 n'envoie rien à Xibo). Les points de la session de 12:45 restent valables (migrations 0010 à 0013, remplacement express entre restaurants). **Ne testez pas encore la branche T15c3** : attendez sa fusion.
+- Prochain ticket : **T15c3, tour 2** (corriger le formulaire, ajouter le test de sécurité, puis relecture + QA), ensuite T15d.
+
 ## 2026-11-26 12:45 — Session automatique
 - Tickets fusionnés :
   - **T15c2** — **les gérants peuvent utiliser les campagnes et la diffusion express, mais seulement sur leurs restaurants** (commit de fusion 1ad684b, 1 tour). Toujours rien à voir tant qu'aucun gérant n'existe (la page pour en créer un, c'est T15c3). Ce qui change pour un gérant limité à Bastille :
