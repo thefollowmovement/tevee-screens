@@ -265,7 +265,7 @@ describe("T11b QA — ?semaine= dans l'adresse", () => {
     const links = weekNav(html);
     expect(links.map((l) => l.text)).toEqual(["Cette semaine", "Semaine suivante →"]);
     // Le décalage réel (et non -99999) : la suivante est la semaine du 10 janvier 2000.
-    const next = new URL(links[1]!.href, "http://x").searchParams.get("semaine")!;
+    const next = new URL(links[1]!.href, "http://localhost").searchParams.get("semaine")!;
     expect(Number(next)).toBeGreaterThan(-2100);
     vi.setSystemTime(NOW);
     expect(await planning({ semaine: next })).toContain("Semaine du 10 janvier 2000");
@@ -274,11 +274,11 @@ describe("T11b QA — ?semaine= dans l'adresse", () => {
   it("décembre 2037 : avant-dernière semaine → « suivante » active ; dernière (28 décembre) → désactivée", async () => {
     await as("a");
     const last = await planning({ semaine: "999999" });
-    const prev = new URL(weekNav(last)[0]!.href, "http://x").searchParams.get("semaine")!;
+    const prev = new URL(weekNav(last)[0]!.href, "http://localhost").searchParams.get("semaine")!;
     const before = await planning({ semaine: prev });
     expect(before).toContain("Semaine du 21 décembre 2037");
     expect(weekNav(before).map((l) => l.text)).toEqual(["← Semaine précédente", "Cette semaine", "Semaine suivante →"]);
-    const next = new URL(weekNav(before)[2]!.href, "http://x").searchParams.get("semaine")!;
+    const next = new URL(weekNav(before)[2]!.href, "http://localhost").searchParams.get("semaine")!;
     const atEnd = await planning({ semaine: next });
     expect(atEnd).toContain("Semaine du 28 décembre 2037");
     expect(atEnd).toMatch(/<span aria-disabled="true"[^>]*>Semaine suivante →<\/span>/);
