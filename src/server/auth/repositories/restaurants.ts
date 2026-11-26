@@ -27,6 +27,8 @@ export const RESTAURANT_NAME_MAX_LENGTH = 100;
 export const RESTAURANT_NAME_TAKEN = "Un restaurant de ce nom existe déjà.";
 /** Message quand l'heure de fermeture n'est pas au format attendu. */
 export const CLOSING_TIME_INVALID = "Indiquez une heure au format HH:MM (ex. 22:30).";
+/** Message quand la case « Ouvert 24 h/24 » reçoit autre chose qu'oui/non (T15d). */
+export const OPEN_ALL_DAY_INVALID = "Réglage « Ouvert 24 h/24 » invalide.";
 /** Message quand le client a plusieurs restaurants et qu'aucun n'est choisi. */
 export const RESTAURANT_REQUIRED = "Choisissez un restaurant.";
 
@@ -264,6 +266,30 @@ export function restaurantsRepository(db: Database) {
           targetId: id,
           clientId: existing.clientId,
           details: { name: existing.name, from: existing.closingTime, to: cleaned },
+        });
+        return row;
+      });
+    },
+
+    /**
+     * « Ouvert 24 h/24 » (T15d) : coché, l'heure de fermeture enregistrée est
+     * gardée mais ignorée (« Jusqu'à la fermeture » n'est pas proposé).
+     */
+    async setOpenAllDay(ctx: AccessContext, id: string, openAllDay: unknown): Promise<Restaurant> {
+      if (typeof openAllDay !== "boolean") throw new ValidationError(OPEN_ALL_DAY_INVALID);
+      return db.transaction(async (tx) => {
+        const existing = await lockVisibleRestaurant(tx, ctx, id);
+        if (existing.openAllDay === openAllDay) return existing;
+        const row = firstOrNotFound(
+          await tx.update(restaurants).set({ openAllDay }).where(eq(restaurants.id, id)).returning(),
+          "restaurant",
+        );
+        await writeAudit(tx, ctx, {
+          action: "restaurant.open_all_day",
+          targetType: "restaurant",
+          targetId: id,
+          clientId: existing.clientId,
+          details: { name: existing.name, from: existing.openAllDay, to: openAllDay },
         });
         return row;
       });

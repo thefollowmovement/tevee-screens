@@ -6,7 +6,7 @@ import { RestaurantSettingsForm } from "@/components/restaurant-settings-form";
 import { loadAdminClient } from "@/server/admin/overview";
 import { NotFoundError } from "@/server/auth";
 import { requireAdminSpace } from "@/server/auth/next";
-import { closesAfterMidnight } from "@/server/restaurants/settings";
+import { closingTimeNote } from "@/server/restaurants/settings";
 import { ouvrirEspace } from "../../actions";
 import { MoveScreenForm, RemoveButton } from "../../ecrans/formulaires";
 import {
@@ -182,13 +182,15 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
               <p className="font-semibold break-words text-prune-noir">{r.name}</p>
               <p className="text-sm text-prune/75">
                 {r.screenCount} écran{r.screenCount > 1 ? "s" : ""} ·{" "}
-                {r.closingTime === null
-                  ? "heure de fermeture pas encore indiquée"
-                  : `ferme à ${r.closingTime}${closesAfterMidnight(r.closingTime) ? " (dans la nuit, après minuit)" : ""}`}
+                {r.openAllDay
+                  ? "ouvert 24 h/24"
+                  : r.closingTime === null
+                    ? "heure de fermeture pas encore indiquée"
+                    : `ferme à ${r.closingTime}${closingTimeNote(r.closingTime)}`}
               </p>
               <RestaurantSettingsForm
                 action={modifierRestaurant}
-                restaurant={{ id: r.id, name: r.name, closingTime: r.closingTime }}
+                restaurant={{ id: r.id, name: r.name, closingTime: r.closingTime, openAllDay: r.openAllDay }}
                 showName
                 formLabel={`Réglages du restaurant ${r.name}`}
               />

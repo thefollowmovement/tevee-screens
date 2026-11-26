@@ -20,6 +20,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "restaurant.create": "Restaurant créé",
   "restaurant.rename": "Restaurant renommé",
   "restaurant.closing_time": "Heure de fermeture d'un restaurant modifiée",
+  "restaurant.open_all_day": "« Ouvert 24 h/24 » d'un restaurant modifié",
   "screen_item.add": "Contenu ajouté à un écran",
   "screen_item.update": "Contenu d'un écran modifié",
   "screen_item.remove": "Contenu retiré d'un écran",

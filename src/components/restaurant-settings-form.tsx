@@ -1,9 +1,10 @@
 "use client";
 // Formulaire des réglages d'un restaurant (T15a2) : nom (facultatif à
-// l'affichage) et heure de fermeture. Utilisé par la page du commerçant et
+// l'affichage), heure de fermeture et case « Ouvert 24 h/24 » (T15d : cochée,
+// l'heure est masquée et ignorée par le serveur, mais pas effacée). Utilisé par la page du commerçant et
 // par la page d'un client côté équipe Tevee, chacune avec SON action serveur.
 // Fonctionne sans JavaScript (action serveur + état renvoyé dans la page).
-import { useActionState, useId } from "react";
+import { useActionState, useId, useState } from "react";
 import { RESTAURANT_FORM_IDLE, type RestaurantFormState } from "./restaurant-form-state";
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir";
@@ -35,6 +36,8 @@ export interface RestaurantSettings {
   name: string;
   /** « HH:MM » ou null (pas encore indiquée). */
   closingTime: string | null;
+  /** Ouvert 24 h/24 (T15d). */
+  openAllDay: boolean;
 }
 
 export function RestaurantSettingsForm({
@@ -59,7 +62,7 @@ export function RestaurantSettingsForm({
   return (
     <form
       // Valeurs enregistrées changées : les champs repartent des nouvelles valeurs.
-      key={`${restaurant.name}|${restaurant.closingTime ?? ""}`}
+      key={`${restaurant.name}|${restaurant.closingTime ?? ""}|${restaurant.openAllDay ? "24h" : ""}|${values?.ouvert24h ?? ""}`}
       action={formAction}
       aria-label={formLabel}
       className="flex flex-col gap-3"
@@ -87,31 +90,84 @@ export function RestaurantSettingsForm({
             />
           </label>
         )}
-        <label
-          htmlFor={`${id}-fermeture`}
-          className="flex min-w-0 flex-[1_1_9rem] flex-col gap-1.5 text-sm font-semibold text-prune-noir"
-        >
-          Heure de fermeture
-          <input
-            id={`${id}-fermeture`}
-            name="fermeture"
-            type="time"
-            defaultValue={values?.fermeture ?? restaurant.closingTime ?? ""}
-            className={field}
-          />
-        </label>
-        <button type="submit" disabled={pending} className={darkButton}>
-          {pending ? "Enregistrement…" : "Enregistrer"}
-          {showName && <span className="sr-only"> : {restaurant.name}</span>}
-        </button>
-        {restaurant.closingTime !== null && (
-          <button type="submit" name="effacer" value="1" disabled={pending} className={outlineButton}>
-            Effacer l&apos;heure
-            {showName && <span className="sr-only"> : {restaurant.name}</span>}
-          </button>
-        )}
+        <ClosingFields
+          id={id}
+          restaurant={restaurant}
+          showName={showName}
+          pending={pending}
+          initialOpenAllDay={values?.ouvert24h ?? restaurant.openAllDay}
+          initialTime={values?.fermeture ?? restaurant.closingTime ?? ""}
+        />
       </div>
       <FormMessage state={state} />
     </form>
+  );
+}
+
+/**
+ * Heure de fermeture + case « Ouvert 24 h/24 » + boutons (T15d). Case cochée :
+ * le champ heure (toujours envoyé, ignoré par le serveur) et « Effacer
+ * l'heure » sont masqués ; l'heure enregistrée est gardée.
+ */
+function ClosingFields({
+  id,
+  restaurant,
+  showName,
+  pending,
+  initialOpenAllDay,
+  initialTime,
+}: {
+  id: string;
+  restaurant: RestaurantSettings;
+  showName: boolean;
+  pending: boolean;
+  initialOpenAllDay: boolean;
+  initialTime: string;
+}) {
+  const [openAllDay, setOpenAllDay] = useState(initialOpenAllDay);
+  return (
+    <>
+      {/* Masqué mais toujours envoyé : l'heure enregistrée n'est jamais perdue en décochant. */}
+      <label
+        htmlFor={`${id}-fermeture`}
+        hidden={openAllDay}
+        className={`${openAllDay ? "hidden" : "flex"} min-w-0 flex-[1_1_9rem] flex-col gap-1.5 text-sm font-semibold text-prune-noir`}
+      >
+        Heure de fermeture
+        <input
+          id={`${id}-fermeture`}
+          name="fermeture"
+          type="time"
+          defaultValue={initialTime}
+          className={field}
+        />
+      </label>
+      <label
+        htmlFor={`${id}-ouvert24h`}
+        className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-1 text-sm font-semibold text-prune-noir"
+      >
+        <input
+          id={`${id}-ouvert24h`}
+          name="ouvert24h"
+          type="checkbox"
+          value="1"
+          checked={openAllDay}
+          onChange={(event) => setOpenAllDay(event.target.checked)}
+          className="size-5 shrink-0 accent-prune-noir"
+        />
+        Ouvert 24 h/24
+        {showName && <span className="sr-only"> : {restaurant.name}</span>}
+      </label>
+      <button type="submit" disabled={pending} className={darkButton}>
+        {pending ? "Enregistrement…" : "Enregistrer"}
+        {showName && <span className="sr-only"> : {restaurant.name}</span>}
+      </button>
+      {!openAllDay && restaurant.closingTime !== null && (
+        <button type="submit" name="effacer" value="1" disabled={pending} className={outlineButton}>
+          Effacer l&apos;heure
+          {showName && <span className="sr-only"> : {restaurant.name}</span>}
+        </button>
+      )}
+    </>
   );
 }

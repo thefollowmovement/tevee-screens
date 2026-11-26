@@ -42,13 +42,14 @@ describe("QA bornes exactes", () => {
     expect(nextClosing("05:59", at("2026-11-27T04:54:00Z"))).toEqual(open("2026-11-27T04:59:00Z"));
   });
 
-  it("fermeture 06:00 (comportement actuel, à faire confirmer) : toujours « fermé », quelle que soit l'heure", () => {
-    // 06:00 n'est pas « avant 06:00 » : la fermeture tombe au DÉBUT du jour
-    // commercial, donc toujours passée. Un bar qui ferme à 06:00 ne pourra
-    // jamais diffuser « jusqu'à la fermeture ».
+  it("fermeture 06:00 (T15d, confirmé par Mehdi) : le lendemain matin, plus jamais « fermé » toute la journée", () => {
+    // 06:00 termine le jour commercial en cours (lendemain calendaire).
     for (const iso of ["2026-11-25T05:00:00Z", "2026-11-25T12:00:00Z", "2026-11-25T22:00:00Z", "2026-11-26T04:50:00Z"]) {
-      expect(nextClosing("06:00", at(iso))).toEqual(CLOSED);
+      expect(nextClosing("06:00", at(iso))).toEqual(open("2026-11-26T05:00:00Z"));
     }
+    // Moins de 5 minutes avant 06:00 : fermé, puis ouvert de nouveau à 06:00.
+    expect(nextClosing("06:00", at("2026-11-26T04:55:00.001Z"))).toEqual(CLOSED);
+    expect(nextClosing("06:00", at("2026-11-26T05:00:00Z"))).toEqual(open("2026-11-27T05:00:00Z"));
   });
 
   it("fermeture 23:59 : vue à 23:54 ouvert, 23:55 fermé", () => {

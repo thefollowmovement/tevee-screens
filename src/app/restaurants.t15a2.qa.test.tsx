@@ -271,7 +271,7 @@ describe("QA heures de fermeture limites (commerçant)", () => {
       expect(result).toEqual({
         status: "error",
         message: CLOSING_TIME_INVALID,
-        values: { nom: "Bastille", fermeture: input },
+        values: { nom: "Bastille", fermeture: input, ouvert24h: false },
       });
       expect(await restaurantRow(ids.bastille)).toMatchObject({ name: "Bastille", closingTime: "23:30" });
       expect(await db().select().from(auditLog)).toEqual([]);
@@ -330,7 +330,7 @@ describe("QA noms de restaurant limites", () => {
       expect(result, JSON.stringify(nom)).toEqual({
         status: "error",
         message: RESTAURANT_NAME_TAKEN,
-        values: { nom, fermeture: "02:00" },
+        values: { nom, fermeture: "02:00", ouvert24h: false },
       });
     }
     expect(await restaurantRow(ids.montmartre)).toMatchObject({ name: "Montmartre", closingTime: null });
@@ -645,7 +645,7 @@ describe("QA modifierRestaurant (admin) : cas limites", () => {
       expect(await a.modifierRestaurant(idle, form({ restaurantId: ids.bastille, nom: "Bastille", fermeture }))).toEqual({
         status: "error",
         message: CLOSING_TIME_INVALID,
-        values: { nom: "Bastille", fermeture },
+        values: { nom: "Bastille", fermeture, ouvert24h: false },
       });
     }
     for (const restaurantId of [UNKNOWN_UUID, "", "a\u0000b"]) {

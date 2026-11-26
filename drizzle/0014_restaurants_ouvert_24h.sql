@@ -1,0 +1,1 @@
+ALTER TABLE "restaurants" ADD COLUMN "open_all_day" boolean DEFAULT false NOT NULL;

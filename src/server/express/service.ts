@@ -107,7 +107,7 @@ export interface ExpressClosingInput {
  * fermeture de SON restaurant (horloge du serveur). Une diffusion par heure de
  * fin distincte, toutes créées dans une seule transaction par la garde (tout
  * ou rien, « la plus récente remplace », une tâche par diffusion). Un
- * restaurant coché sans heure de fermeture ou déjà fermé : refus de tout
+ * restaurant coché sans heure de fermeture, déjà fermé ou ouvert 24 h/24 : refus de tout
  * l'envoi (message sous le champ de fin). Écran ou restaurant d'un autre
  * client : « introuvable ».
  */
@@ -145,7 +145,7 @@ export async function createExpressUntilClosing(
   const chosen: ClosingRestaurant[] = [...byRestaurant.keys()]
     .map((id) => restaurantById.get(id)!)
     .sort((a, b) => a.name.localeCompare(b.name, "fr"))
-    .map((r) => ({ id: r.id, name: r.name, closingTime: r.closingTime }));
+    .map((r) => ({ id: r.id, name: r.name, closingTime: r.closingTime, openAllDay: r.openAllDay }));
   const plan = closingPlan(chosen, now);
   const refusal = closingRefusal(plan, restaurantRows.length <= 1);
   if (refusal) errors.endsAt = refusal;

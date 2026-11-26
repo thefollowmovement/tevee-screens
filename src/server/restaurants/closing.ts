@@ -3,11 +3,14 @@
 // serveur). Servira à la diffusion express « Jusqu'à la fermeture » (T10b2).
 //
 // Heure de fermeture « HH:MM » en heure de Paris, remplie par le commerçant.
-// Journée commerciale : elle bascule à 06:00 (heure murale de Paris). Une
-// fermeture à 06:00 ou plus tard tombe le jour commercial même ; une fermeture
-// avant 06:00 (ex. 01:30, restaurant qui ferme après minuit) tombe le
-// LENDEMAIN calendaire de ce jour commercial. Hypothèse à faire confirmer par
-// Mehdi (docs/decisions.md, T15a1).
+// Journée commerciale : elle bascule à 06:00 (heure murale de Paris, confirmé
+// par Mehdi le 2026-11-26). Une fermeture après 06:00 tombe le jour commercial
+// même ; une fermeture avant 06:00 (ex. 01:30, restaurant qui ferme après
+// minuit) ou pile à 06:00 (le lendemain matin, T15d) tombe le LENDEMAIN
+// calendaire de ce jour commercial : 06:00 termine le jour commercial en cours.
+//
+// Restaurant ouvert 24 h/24 (T15d) : jamais de fermeture, l'heure enregistrée
+// est ignorée.
 //
 // Fermeture à moins de 5 minutes ou déjà passée : « fermé » (même minimum que
 // la diffusion express, `validateExpressEnd`).
@@ -27,7 +30,9 @@ export type NextClosing =
   /** Heure de fermeture pas encore remplie (ou illisible). */
   | { kind: "not_set" }
   /** Fermeture déjà passée ou dans moins de 5 minutes. */
-  | { kind: "closed" };
+  | { kind: "closed" }
+  /** Ouvert 24 h/24 : jamais fermé (T15d). */
+  | { kind: "open_all_day" };
 
 /** Jour commercial (« AAAA-MM-JJ ») d'un instant : avant 06:00 à Paris, c'est encore la veille. */
 export function commercialDayOf(now: Date): string {
@@ -36,11 +41,13 @@ export function commercialDayOf(now: Date): string {
   return wall.slice(11, 16) < COMMERCIAL_DAY_START ? addDays(day, -1) : day;
 }
 
-/** Prochaine fermeture d'un restaurant, vue à l'instant `now`. */
-export function nextClosing(closingTime: string | null | undefined, now: Date): NextClosing {
+/** Prochaine fermeture d'un restaurant, vue à l'instant `now` (`openAllDay` : ouvert 24 h/24). */
+export function nextClosing(closingTime: string | null | undefined, now: Date, openAllDay = false): NextClosing {
+  if (openAllDay) return { kind: "open_all_day" };
   if (typeof closingTime !== "string" || !isWallTime(closingTime)) return { kind: "not_set" };
   const commercialDay = commercialDayOf(now);
-  const closingDay = closingTime < COMMERCIAL_DAY_START ? addDays(commercialDay, 1) : commercialDay;
+  // 06:00 pile : la fin du jour commercial en cours (le lendemain matin), pas son début.
+  const closingDay = closingTime <= COMMERCIAL_DAY_START ? addDays(commercialDay, 1) : commercialDay;
   const endsAt = parisInstant(closingDay, closingTime);
   if (endsAt.getTime() - now.getTime() < EXPRESS_MIN_DURATION_MS) return { kind: "closed" };
   return { kind: "open", endsAt };
