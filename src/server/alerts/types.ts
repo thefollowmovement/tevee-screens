@@ -5,6 +5,7 @@
 // ci-dessous (d'après le type de l'alerte et le type de tâche), jamais de la
 // colonne `message`, qui contient le détail technique pour l'équipe Tevee
 // (Xibo, routes, codes HTTP, erreurs internes).
+import { translate, type Locale } from "@/i18n";
 
 /** Écran attribué sans contact depuis plus que le seuil « hors ligne ». */
 export const SCREEN_OFFLINE_ALERT = "screen_offline";
@@ -59,30 +60,31 @@ const quoted = (name: string | null | undefined) => (name ? ` « ${name} »` : "
  * de tâche est relu dans `details.jobType` et comparé à une liste connue :
  * une valeur inattendue donne le texte générique.
  */
-export function clientAlertText(alert: ClientAlertInput, names: ClientAlertNames = {}): string {
+export function clientAlertText(alert: ClientAlertInput, names: ClientAlertNames = {}, locale: Locale = "fr"): string {
+  // Texte fabriqué à l'affichage par sorte + paramètres, dans la langue du commerçant (T16b1).
+  const name = (value: string | null | undefined) => (value ? ` ${translate(locale, "alert.quotedName", { name: value })}` : "");
   if (alert.type === SCREEN_OFFLINE_ALERT) {
-    const head = names.offlineFor
-      ? `L'écran${quoted(names.screenName)} ne répond plus depuis ${names.offlineFor}`
-      : `L'écran${quoted(names.screenName)} ne répond plus`;
-    return `${head} — vérifiez qu'il est allumé et connecté.`;
+    return names.offlineFor
+      ? translate(locale, "alert.offlineSince", { name: name(names.screenName), duration: names.offlineFor })
+      : translate(locale, "alert.offline", { name: name(names.screenName) });
   }
   if (alert.type === JOB_FAILED_ALERT) {
     switch (alert.details.jobType) {
       case "upload_media":
-        return `L'envoi du média${quoted(names.mediaName)} vers vos écrans n'a pas abouti. Vous pouvez réessayer depuis la médiathèque.`;
+        return translate(locale, "alert.uploadFailed", { name: name(names.mediaName) });
       case "delete_media":
-        return `La suppression du média${quoted(names.mediaName)} n'a pas abouti. Vous pouvez réessayer depuis la médiathèque.`;
+        return translate(locale, "alert.deleteFailed", { name: name(names.mediaName) });
       case "publish":
-        return `La publication sur l'écran${quoted(names.screenName)} n'a pas abouti. Réessayez dans quelques minutes.`;
+        return translate(locale, "alert.publishFailed", { name: name(names.screenName) });
       case "sync_campaign":
-        return "Une campagne n'a pas pu être mise à jour sur vos écrans. Réessayez dans quelques minutes.";
+        return translate(locale, "alert.campaignFailed");
       case "sync_express":
-        return "Une diffusion express n'a pas pu être lancée. Réessayez dans quelques minutes.";
+        return translate(locale, "alert.expressFailed");
       default:
-        return "Une opération sur vos écrans n'a pas abouti. Réessayez dans quelques minutes.";
+        return translate(locale, "alert.jobFailed");
     }
   }
-  return "Un problème a été détecté sur vos écrans. Si cela continue, contactez l'équipe Tevee.";
+  return translate(locale, "alert.unknownProblem");
 }
 
 /** Nom lu dans les détails d'une alerte (donnée non fiable) : texte court sur une ligne, sinon ignoré. */

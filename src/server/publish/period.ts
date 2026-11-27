@@ -11,6 +11,8 @@
 //   l'affichage, ces heures-là sont suivies de « (heure d'été) » ou
 //   « (heure d'hiver) ».
 import { MAX_ITEM_YEAR, MIN_ITEM_YEAR, PERIOD_TOO_LATE } from "@/server/auth/period-limits";
+import { translate, type Locale } from "@/i18n";
+import { formatDateTime } from "@/i18n/format";
 import { formatParisDateTime } from "@/server/screens/format";
 
 const TIME_ZONE = "Europe/Paris";
@@ -77,34 +79,36 @@ export type ParsedPeriodDate = { ok: true; date: Date | null } | { ok: false; me
  * Lit la saisie d'un champ « date et heure » comme une heure de Paris. Vide →
  * pas de limite (`null`). `label` : « début » ou « fin », pour le message.
  */
-export function parseParisInput(raw: string, label: "début" | "fin"): ParsedPeriodDate {
+export function parseParisInput(raw: string, label: "début" | "fin", locale: Locale = "fr"): ParsedPeriodDate {
   const value = raw.trim();
   if (value === "") return { ok: true, date: null };
+  // Messages dans la langue de la personne (T16b1) ; « début » / « fin » choisit la phrase.
+  const side = label === "début" ? "start" : "end";
   const m = INPUT_PATTERN.exec(value);
-  if (!m) {
-    return { ok: false, message: `La date de ${label} de la période n'est pas valide : choisissez une date et une heure.` };
-  }
+  if (!m) return { ok: false, message: translate(locale, side === "start" ? "period.invalid.start" : "period.invalid.end") };
   const [y, mo, d] = [m[1]!, m[2]!, m[3]!];
   const time = `${m[4]}:${m[5]}`;
+  // Date telle que saisie, écrite à la manière de la langue (jour/mois/année ou mois/jour/année).
+  const date = locale === "fr" ? `${d}/${mo}/${y}` : `${mo}/${d}/${y}`;
   // L'an 2000 ou 2037 n'est cité que si c'est la vraie raison du refus.
   if (Number(y) < MIN_YEAR) {
     return {
       ok: false,
-      message: `La date de ${label} de la période n'est pas valide : choisissez une date à partir du 1er janvier ${MIN_YEAR}.`,
+      message: translate(locale, side === "start" ? "period.tooEarly.start" : "period.tooEarly.end", { year: String(MIN_YEAR) }),
     };
   }
-  if (Number(y) > MAX_ITEM_YEAR) return { ok: false, message: PERIOD_TOO_LATE };
+  if (Number(y) > MAX_ITEM_YEAR) return { ok: false, message: locale === "fr" ? PERIOD_TOO_LATE : translate(locale, "period.tooLate") };
   const candidates = parisWallCandidates(value);
   if (!candidates) {
     return {
       ok: false,
-      message: `La date de ${label} de la période n'est pas valide : le ${d}/${mo}/${y} à ${time} n'existe pas.`,
+      message: translate(locale, side === "start" ? "period.impossible.start" : "period.impossible.end", { date, time }),
     };
   }
   if (candidates.length === 0) {
     return {
       ok: false,
-      message: `Le ${d}/${mo}/${y} à ${time} n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour ${label === "début" ? "le début" : "la fin"} de la période.`,
+      message: translate(locale, side === "start" ? "period.skipped.start" : "period.skipped.end", { date, time }),
     };
   }
   // Heure répétée en octobre : la première (heure d'été).
@@ -112,19 +116,23 @@ export function parseParisInput(raw: string, label: "début" | "fin"): ParsedPer
 }
 
 /** Date et heure de Paris lisibles, précisant l'heure d'été ou d'hiver quand elle existe deux fois. */
-export function formatPeriodDate(date: Date): string {
-  const text = formatParisDateTime(date);
+export function formatPeriodDate(date: Date, locale: Locale = "fr"): string {
+  const text = locale === "fr" ? formatParisDateTime(date) : formatDateTime(locale, date);
   const candidates = parisWallCandidates(toParisInputValue(date));
   if (candidates && candidates.length > 1) {
-    return `${text} (${date.getTime() === candidates[0]!.getTime() ? "heure d'été" : "heure d'hiver"})`;
+    return translate(locale, date.getTime() === candidates[0]!.getTime() ? "period.summerTime" : "period.winterTime", {
+      date: text,
+    });
   }
   return text;
 }
 
 /** Période d'affichage en clair : « Tout le temps », « Du … au … », « À partir du … », « Jusqu'au … ». */
-export function formatPeriod(fromAt: Date | null, toAt: Date | null): string {
-  if (fromAt && toAt) return `Du ${formatPeriodDate(fromAt)} au ${formatPeriodDate(toAt)}`;
-  if (fromAt) return `À partir du ${formatPeriodDate(fromAt)}`;
-  if (toAt) return `Jusqu'au ${formatPeriodDate(toAt)}`;
-  return "Tout le temps";
+export function formatPeriod(fromAt: Date | null, toAt: Date | null, locale: Locale = "fr"): string {
+  if (fromAt && toAt) {
+    return translate(locale, "period.fromTo", { from: formatPeriodDate(fromAt, locale), to: formatPeriodDate(toAt, locale) });
+  }
+  if (fromAt) return translate(locale, "period.from", { from: formatPeriodDate(fromAt, locale) });
+  if (toAt) return translate(locale, "period.until", { to: formatPeriodDate(toAt, locale) });
+  return translate(locale, "period.always");
 }

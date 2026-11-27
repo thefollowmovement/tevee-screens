@@ -5,6 +5,8 @@
 // « vérifier dans Xibo », erreur interne…) : il n'est JAMAIS montré au client.
 // Seuls les échecs connus ci-dessous, écrits par le handler de capture, ont
 // une explication pour le commerçant ; tout le reste reçoit un texte générique.
+// Ces textes (montrés au commerçant) passent par le dictionnaire (T16b1).
+import { translate, translateRef, type Locale, type MessageKey } from "@/i18n";
 
 /** Écrit par le worker : écran resté hors ligne au-delà du délai d'abandon. */
 export const CAPTURE_GAVE_UP_OFFLINE =
@@ -15,18 +17,16 @@ export const CAPTURE_TIMEOUT = "L'écran n'a pas envoyé sa capture à temps ; n
 /** Écrit par le worker : demande restée active plus de 7 jours (worker arrêté longtemps), abandonnée. */
 export const CAPTURE_TOO_OLD = "Demande de capture trop ancienne (plus de 7 jours) : abandonnée par l'entretien du worker.";
 
-export const CAPTURE_FAILED_GENERIC = "La dernière capture n'a pas pu être prise. Réessayez dans quelques minutes.";
+export const CAPTURE_FAILED_GENERIC = translate("fr", "capture.failed.generic");
 
-const CLIENT_MESSAGES: Record<string, string> = {
-  [CAPTURE_GAVE_UP_OFFLINE]:
-    "La dernière capture n'a pas pu être prise : l'écran est resté hors ligne trop longtemps. Vérifiez qu'il est allumé et connecté, puis réessayez.",
-  [CAPTURE_TOO_OLD]:
-    "La dernière demande de capture était trop ancienne et a été abandonnée. Demandez une nouvelle capture.",
-  [CAPTURE_TIMEOUT]:
-    "La dernière capture n'a pas pu être prise : l'écran n'a pas envoyé son image à temps. Réessayez dans quelques minutes.",
+const CLIENT_MESSAGES: Record<string, MessageKey> = {
+  [CAPTURE_GAVE_UP_OFFLINE]: "capture.failed.offline",
+  [CAPTURE_TOO_OLD]: "capture.failed.tooOld",
+  [CAPTURE_TIMEOUT]: "capture.failed.timeout",
 };
 
-/** Texte montré au commerçant pour une tâche de capture en échec. */
-export function clientCaptureFailure(jobError: string | null | undefined): string {
-  return (jobError && Object.hasOwn(CLIENT_MESSAGES, jobError) ? CLIENT_MESSAGES[jobError] : undefined) ?? CAPTURE_FAILED_GENERIC;
+/** Texte montré au commerçant (dans sa langue) pour une tâche de capture en échec. */
+export function clientCaptureFailure(jobError: string | null | undefined, locale: Locale = "fr"): string {
+  const key = jobError && Object.hasOwn(CLIENT_MESSAGES, jobError) ? CLIENT_MESSAGES[jobError] : undefined;
+  return translateRef(locale, { key: key ?? "capture.failed.generic" });
 }

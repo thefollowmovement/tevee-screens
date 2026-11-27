@@ -5,20 +5,13 @@
 // l'écran et récupère l'image.
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { DEFAULT_LOCALE, translate } from "@/i18n";
 import { NotFoundError } from "@/server/auth";
-import { getCurrentSession, isSameSpace, OTHER_TAB_ERROR } from "@/server/auth/next";
+import { getCurrentSession, isSameSpace } from "@/server/auth/next";
 import { offlineThresholdMinutes } from "@/server/screens/overview";
 import { requestScreenshotOnce } from "@/server/screens/screenshot";
 import { computeScreenState } from "@/server/screens/status";
-import {
-  CAPTURE_ALREADY,
-  CAPTURE_ALREADY_OFFLINE,
-  CAPTURE_ERROR,
-  CAPTURE_NOT_FOUND,
-  CAPTURE_REQUESTED,
-  CAPTURE_REQUESTED_OFFLINE,
-  type CaptureState,
-} from "./capture-messages";
+import type { CaptureState } from "./capture-messages";
 
 /**
  * Demande au navigateur de recharger les données de la page affichée. Hors
@@ -37,8 +30,10 @@ export async function rafraichirCapture(_previous: CaptureState, formData: FormD
   const session = await getCurrentSession();
   if (!session) redirect("/connexion");
   if (!session.client) redirect("/admin");
+  // Réponses dans la langue de la personne connectée (T16b1).
+  const locale = session.user.locale ?? DEFAULT_LOCALE;
   // Règle des actions faites dans un espace (docs/decisions.md, T04).
-  if (!isSameSpace(session, formData)) return { status: "error", message: OTHER_TAB_ERROR };
+  if (!isSameSpace(session, formData)) return { status: "error", message: translate(locale, "error.otherTab") };
 
   const raw = formData.get("screenId");
   const screenId = typeof raw === "string" ? raw : "";
@@ -53,13 +48,19 @@ export async function rafraichirCapture(_previous: CaptureState, formData: FormD
     // rafraîchit seule jusqu'à l'arrivée de l'image.
     refreshPage();
     if (!created) {
-      return { status: "already", message: waitsForScreen ? CAPTURE_ALREADY_OFFLINE : CAPTURE_ALREADY };
+      return {
+        status: "already",
+        message: translate(locale, waitsForScreen ? "capture.alreadyOffline" : "capture.already"),
+      };
     }
-    return { status: "requested", message: waitsForScreen ? CAPTURE_REQUESTED_OFFLINE : CAPTURE_REQUESTED };
+    return {
+      status: "requested",
+      message: translate(locale, waitsForScreen ? "capture.requestedOffline" : "capture.requested"),
+    };
   } catch (error) {
-    if (error instanceof NotFoundError) return { status: "error", message: CAPTURE_NOT_FOUND };
+    if (error instanceof NotFoundError) return { status: "error", message: translate(locale, "capture.notFound") };
     console.error("Demande de capture impossible :", error instanceof Error ? error.message : error);
-    return { status: "error", message: CAPTURE_ERROR };
+    return { status: "error", message: translate(locale, "capture.error") };
   }
 }
 

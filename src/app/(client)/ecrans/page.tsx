@@ -2,27 +2,30 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EspaceClient } from "@/components/espace-shell";
 import { hrefWith, RestaurantFilter } from "@/components/restaurant-filter";
+import { DEFAULT_LOCALE, translate, translatePlural, translator, type Locale, type Translator } from "@/i18n";
 import { loadClientAlerts } from "@/server/alerts/view";
-import { OTHER_TAB_ERROR, requireClientSpace } from "@/server/auth/next";
+import { requireClientSpace } from "@/server/auth/next";
+import { getRequestLocale } from "@/server/i18n/request";
 import { pickRestaurant, showRestaurantFilter } from "@/server/restaurants/filter";
 import { groupScreensByRestaurant, loadScreensOverview, type ScreenCard, type ScreenGroup } from "@/server/screens/overview";
 import type { ScreenDisplayState } from "@/server/screens/status";
 import { AutoRefresh } from "./auto-refresh";
 import { CaptureButton } from "./capture-button";
 
-export const metadata: Metadata = { title: "Mes écrans — Tevee Screens" };
-
-function plural(count: number, singular: string, pluralForm: string): string {
-  return `${count} ${count > 1 ? pluralForm : singular}`;
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translate(await getRequestLocale(), "meta.screens") };
 }
 
 export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = {}) {
   // Garde dans la page aussi (le layout ne suffit pas : ils s'exécutent en parallèle).
   const session = await requireClientSpace();
+  // Langue de la personne connectée (T16b1), celle de l'admin dans l'espace d'un client.
+  const locale = session.user.locale ?? DEFAULT_LOCALE;
+  const t = translator(locale);
   const { erreur, restaurant } = (await props.searchParams) ?? {};
   const now = new Date();
-  const overview = await loadScreensOverview(session.ctx, now);
-  const alerts = await loadClientAlerts(session.ctx, now);
+  const overview = await loadScreensOverview(session.ctx, now, { locale });
+  const alerts = await loadClientAlerts(session.ctx, now, { locale });
   const offlineScreens = overview.screens.filter((s) => s.state === "offline");
   const openAlerts = alerts.open.length;
   // Plusieurs restaurants : écrans rangés par restaurant (T15b2) ; un seul : rendu inchangé.
@@ -39,17 +42,17 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
     <EspaceClient session={session}>
       {erreur === "autre-onglet" && (
         <p role="alert" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
-          {OTHER_TAB_ERROR}
+          {t("error.otherTab")}
         </p>
       )}
 
       <header className="flex flex-wrap items-end justify-between gap-5">
         <div className="flex flex-col gap-1.5">
-          <h1 className="text-3xl font-bold tracking-tight text-prune-noir md:text-4xl">Mes écrans</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-prune-noir md:text-4xl">{t("screens.title")}</h1>
           <p className="text-[15px] text-[#5E4F59]" data-testid="resume-ecrans">
-            {plural(overview.total, "écran", "écrans")} · {overview.upToDate} à jour ·{" "}
-            {overview.offline} hors ligne
-            {overview.unavailable > 0 && ` · ${overview.unavailable} indisponible${overview.unavailable > 1 ? "s" : ""}`}
+            {translatePlural(locale, "count.screens", overview.total)} ·{" "}
+            {t("screens.upToDate", { count: overview.upToDate })} · {t("screens.offline", { count: overview.offline })}
+            {overview.unavailable > 0 && ` · ${translatePlural(locale, "screens.unavailable", overview.unavailable)}`}
           </p>
           {/* Lien discret vers les réglages (T15a2) : sans le mot « restaurant » pour un commerce seul. */}
           <Link
@@ -57,7 +60,7 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
             data-testid="lien-reglages"
             className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-prune underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
           >
-            {severalRestaurants ? "Mes restaurants et heures de fermeture" : "Heure de fermeture"}
+            {severalRestaurants ? t("screens.settingsLinkSeveral") : t("screens.settingsLinkSingle")}
           </Link>
         </div>
         <Link
@@ -67,19 +70,20 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M13 2L4 14h7l-1 8 9-12h-7z" />
           </svg>
-          Diffuser une promo maintenant
+          {t("screens.expressCta")}
         </Link>
       </header>
 
       {(offlineScreens.length > 0 || openAlerts > 0) && (
         // Une région nommée plutôt que plusieurs role="alert" : les lecteurs
         // d'écran ne lisent pas toutes les alertes d'un coup au chargement.
-        <div role="region" aria-label="Alertes" className="flex flex-col gap-3">
+        <div role="region" aria-label={t("screens.alertsRegion")} className="flex flex-col gap-3">
           {offlineScreens.map((screen) => (
             <OfflineAlert
               key={screen.id}
               screen={screen}
               teamNotified={alerts.teamNotifiedScreenIds.has(screen.id)}
+              t={t}
             />
           ))}
           {openAlerts > 0 && (
@@ -87,12 +91,12 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
               data-testid="resume-alertes"
               className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-[#ECE1E6] bg-white px-5 py-2 text-[15px] text-prune"
             >
-              <span>{plural(openAlerts, "alerte en cours", "alertes en cours")} pour votre commerce.</span>
+              <span>{translatePlural(locale, "screens.openAlerts", openAlerts)}</span>
               <Link
                 href="/alertes"
                 className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
               >
-                Voir les alertes
+                {t("screens.seeAlerts")}
               </Link>
             </p>
           )}
@@ -101,7 +105,7 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
 
       {overview.total === 0 ? (
         <div className="rounded-2xl bg-creme p-6 text-prune">
-          <p className="text-lg font-semibold">Aucun écran pour l&apos;instant — l&apos;équipe Tevee les ajoute pour vous.</p>
+          <p className="text-lg font-semibold">{t("screens.empty")}</p>
         </div>
       ) : severalRestaurants ? (
         <>
@@ -110,6 +114,7 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
               restaurants={overview.restaurants}
               activeId={active?.id ?? null}
               hrefFor={(id) => hrefWith("/ecrans", { restaurant: id })}
+              locale={locale}
             />
           )}
           {groups.map((group) => (
@@ -117,13 +122,14 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
               key={group.restaurant?.id ?? "autres"}
               group={group}
               espaceClientId={session.client.id}
+              locale={locale}
             />
           ))}
         </>
       ) : (
-        <section aria-label="Liste des écrans" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        <section aria-label={t("screens.listLabel")} className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {overview.screens.map((screen) => (
-            <ScreenCardView key={screen.id} screen={screen} espaceClientId={session.client.id} />
+            <ScreenCardView key={screen.id} screen={screen} espaceClientId={session.client.id} locale={locale} />
           ))}
         </section>
       )}
@@ -136,24 +142,24 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="titre-aujourdhui" className="text-lg font-bold">
-            Aujourd&apos;hui sur vos écrans
+            {t("screens.today")}
           </h2>
           <Link
             href="/planning"
             className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
           >
-            Voir le planning
+            {t("screens.seeSchedule")}
           </Link>
         </div>
         {/* Les créneaux du jour arriveront avec les campagnes (T09). */}
-        <p className="rounded-xl bg-fond px-3.5 py-3 text-sm text-[#5E4F59]">Rien de programmé aujourd&apos;hui</p>
+        <p className="rounded-xl bg-fond px-3.5 py-3 text-sm text-[#5E4F59]">{t("screens.nothingToday")}</p>
       </section>
     </EspaceClient>
   );
 }
 
 /** Section d'un restaurant (titre : nom + nombre d'écrans), cartes en grille. */
-function RestaurantSection({ group, espaceClientId }: { group: ScreenGroup; espaceClientId: string }) {
+function RestaurantSection({ group, espaceClientId, locale }: { group: ScreenGroup; espaceClientId: string; locale: Locale }) {
   const titleId = `restaurant-${group.restaurant?.id ?? "autres"}`;
   return (
     <section
@@ -163,22 +169,22 @@ function RestaurantSection({ group, espaceClientId }: { group: ScreenGroup; espa
       className="flex flex-col gap-3"
     >
       <h2 id={titleId} className="flex flex-wrap items-baseline gap-x-2.5 text-xl font-bold text-prune-noir">
-        <span className="min-w-0 wrap-anywhere">{group.restaurant?.name ?? "Autres écrans"}</span>
-        <span className="text-[15px] font-semibold text-[#5E4F59]">{plural(group.screens.length, "écran", "écrans")}</span>
+        <span className="min-w-0 wrap-anywhere">{group.restaurant?.name ?? translate(locale, "screens.otherScreens")}</span>
+        <span className="text-[15px] font-semibold text-[#5E4F59]">{translatePlural(locale, "count.screens", group.screens.length)}</span>
       </h2>
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {group.screens.map((screen) => (
-          <ScreenCardView key={screen.id} screen={screen} espaceClientId={espaceClientId} headingLevel={3} />
+          <ScreenCardView key={screen.id} screen={screen} espaceClientId={espaceClientId} headingLevel={3} locale={locale} />
         ))}
       </div>
     </section>
   );
 }
 
-function OfflineAlert({ screen, teamNotified }: { screen: ScreenCard; teamNotified: boolean }) {
+function OfflineAlert({ screen, teamNotified, t }: { screen: ScreenCard; teamNotified: boolean; t: Translator }) {
   const headline = screen.offlineFor
-    ? `L'écran « ${screen.name} » ne répond plus depuis ${screen.offlineFor}`
-    : `L'écran « ${screen.name} » ne répond pas`;
+    ? t("screens.offlineSince", { name: screen.name, duration: screen.offlineFor })
+    : t("screens.offlineNoDuration", { name: screen.name });
   return (
     <div
       data-testid="alerte-hors-ligne"
@@ -191,9 +197,9 @@ function OfflineAlert({ screen, teamNotified }: { screen: ScreenCard; teamNotifi
       {/* min-w-0 + wrap-anywhere : un nom très long sans espace se coupe au lieu de déborder
           (break-words seul ne réduit pas la largeur minimale du bloc). */}
       <p className="min-w-0 text-[15px] wrap-anywhere">
-        <strong>{headline}</strong> — vérifiez qu&apos;il est allumé et connecté.
+        <strong>{headline}</strong> {t("screens.offlineCheck")}
         {/* Seulement si l'e-mail d'alerte est réglé ET déjà parti pour cet écran : jamais de promesse fausse. */}
-        {teamNotified && " L'équipe Tevee est prévenue."}
+        {teamNotified && ` ${t("screens.teamNotified")}`}
       </p>
     </div>
   );
@@ -225,12 +231,15 @@ function ScreenCardView({
   screen,
   espaceClientId,
   headingLevel = 2,
+  locale,
 }: {
   screen: ScreenCard;
   espaceClientId: string;
+  locale: Locale;
   /** 3 dans une section de restaurant (titre de section en h2). */
   headingLevel?: 2 | 3;
 }) {
+  const t = translator(locale);
   const offline = screen.state === "offline";
   const Heading = headingLevel === 3 ? "h3" : "h2";
   return (
@@ -243,12 +252,12 @@ function ScreenCardView({
           {/* eslint-disable-next-line @next/next/no-img-element -- image privée servie par notre route (cookie de session), pas d'optimisation Next */}
           <img
             src={screen.screenshot.url}
-            alt={`Dernière capture de l'écran ${screen.name}`}
+            alt={t("capture.imageAlt", { name: screen.name })}
             className="size-full object-cover"
             loading="lazy"
           />
           <figcaption className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] rounded-md bg-prune-noir/80 px-2 py-1 text-[13px] text-creme">
-            Capture de {screen.screenshot.takenAt}
+            {t("capture.takenAt", { time: screen.screenshot.takenAt })}
             {screen.capture && screen.capture.kind !== "failed" && ` · ${screen.capture.note}`}
           </figcaption>
         </figure>
@@ -259,7 +268,7 @@ function ScreenCardView({
             <path d="M8 20h8M12 16v4" />
           </svg>
           <span className="text-sm font-medium">
-            Pas encore de capture
+            {t("capture.none")}
             {screen.capture && screen.capture.kind !== "failed" && ` · ${screen.capture.note}`}
           </span>
         </div>
@@ -282,20 +291,18 @@ function ScreenCardView({
           </p>
         )}
         <p className="text-sm text-[#5E4F59]">
-          {screen.itemCount === 0
-            ? "Rien pour l'instant"
-            : `Diffuse ${plural(screen.itemCount, "élément", "éléments")}`}
+          {screen.itemCount === 0 ? t("screens.nothingYet") : translatePlural(locale, "screens.plays", screen.itemCount)}
         </p>
         <p className={`text-[13px] ${offline ? "text-[#A11A10]" : "text-[#6E5F69]"}`}>
-          Dernier contact : {screen.lastContact}
+          {t("screens.lastContact", { when: screen.lastContact })}
         </p>
         <div className="mt-1 flex flex-wrap items-start gap-2.5">
           <Link
             href={`/ecrans/${encodeURIComponent(screen.id)}`}
-            aria-label={`Modifier l'écran ${screen.name}`}
+            aria-label={t("screens.editLabel", { name: screen.name })}
             className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg bg-prune-noir px-3 text-sm font-semibold text-creme hover:bg-prune focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
           >
-            Modifier
+            {t("screens.edit")}
           </Link>
           {/* Nouvelle capture affichée : le bouton repart de zéro (message effacé). */}
           <CaptureButton
@@ -303,6 +310,7 @@ function ScreenCardView({
             screenId={screen.id}
             screenName={screen.name}
             espaceClientId={espaceClientId}
+            locale={locale}
           />
         </div>
       </div>

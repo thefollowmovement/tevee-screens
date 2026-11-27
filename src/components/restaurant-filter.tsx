@@ -2,6 +2,7 @@
 // même allure que les onglets des campagnes. De simples liens : marche sans
 // JavaScript. Composant serveur (aucun état).
 import Link from "next/link";
+import { translator, type Locale } from "@/i18n";
 
 export const FILTER_PILL =
   "inline-flex min-h-11 items-center max-w-full rounded-full px-4 font-semibold wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir";
@@ -20,15 +21,19 @@ export function RestaurantFilter({
   restaurants,
   activeId,
   hrefFor,
+  locale = "fr",
 }: {
   restaurants: readonly { id: string; name: string }[];
   activeId: string | null;
   /** Adresse du lien (null : « Tous les restaurants »), qui garde les autres paramètres de la page. */
   hrefFor: (restaurantId: string | null) => string;
+  /** Langue de la personne connectée (T16b1) ; français par défaut (page des campagnes jusqu'à T16b2). */
+  locale?: Locale;
 }) {
-  const links = [{ id: null as string | null, name: "Tous les restaurants" }, ...restaurants];
+  const t = translator(locale);
+  const links = [{ id: null as string | null, name: t("restaurantFilter.all") }, ...restaurants];
   return (
-    <nav aria-label="Filtrer par restaurant" data-testid="filtre-restaurant" className="flex flex-wrap gap-2">
+    <nav aria-label={t("restaurantFilter.label")} data-testid="filtre-restaurant" className="flex flex-wrap gap-2">
       {links.map((link) => {
         const active = link.id === activeId;
         return (
