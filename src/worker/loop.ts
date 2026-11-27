@@ -10,11 +10,14 @@
 // (première fois une minute au plus après le démarrage), en arrière-plan comme
 // l'e-mail : elle ne retient jamais les tâches, une seule à la fois, et
 // s'arrête entre deux écrans quand le worker s'arrête.
+// Arrêt (T14d) : après la tâche en cours, l'e-mail en cours d'envoi est
+// attendu au plus `SHUTDOWN_EMAIL_WAIT_MS` puis abandonné ; quand `run()` rend
+// la main, plus rien n'écrit en base (la base peut être fermée).
 import { maintainScreenshotJobs } from "./alerts";
 import { errorMessage, type WorkerDeps } from "./deps";
 import { scheduleExpressCleanups } from "./jobs/express";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
-import { disabledNotifier, type AlertNotifier } from "./notify";
+import { disabledNotifier, SHUTDOWN_EMAIL_WAIT_MS, type AlertNotifier } from "./notify";
 import { reconcileScreens } from "./reconcile";
 import { syncScreens } from "./sync";
 
@@ -49,7 +52,12 @@ export function createWorkerLoop(
     reconcile: reconcileScreens,
   },
   notifier: AlertNotifier = disabledNotifier,
+  options: {
+    /** Attente maximale de l'e-mail en cours à l'arrêt (20 s par défaut). */
+    shutdownEmailWaitMs?: number;
+  } = {},
 ): WorkerLoop {
+  const shutdownEmailWaitMs = options.shutdownEmailWaitMs ?? SHUTDOWN_EMAIL_WAIT_MS;
   let stopped = false;
   let sending: Promise<unknown> | null = null;
 
@@ -141,7 +149,9 @@ export function createWorkerLoop(
         }
         if (!stopped) await pause(Math.max(0, Math.min(config.jobPollMs, nextSync - Date.now())));
       }
-      // Un e-mail en cours d'envoi se termine (délais SMTP courts).
+      // E-mail en cours d'envoi : attendu au plus `shutdownEmailWaitMs`, puis
+      // abandonné (réservation levée) ; aucun nouvel envoi ensuite.
+      await notifier.drain?.(deps, shutdownEmailWaitMs);
       if (sending) await sending;
       // Une réconciliation en cours s'arrête au prochain écran.
       if (reconciling) await reconciling;
