@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment, type ReactNode } from "react";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { DEFAULT_LOCALE, interpolateParts, type Locale } from "@/i18n";
+import { adminTemplate, adminTranslator, translateAdmin } from "@/i18n/admin";
 import { DRIFTS_PAGE_LIMIT, loadDriftsPage, type DriftScreenGroup } from "@/server/admin/drifts";
 import { requireAdminSpace } from "@/server/auth/next";
+import { getRequestLocale } from "@/server/i18n/request";
 import { card } from "../styles";
 import { ReverifierButton } from "./reverifier";
 
-export const metadata: Metadata = { title: "Écarts avec Xibo — Tevee Screens" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translateAdmin(await getRequestLocale(), "admin.meta.drifts") };
+}
 
 const LEVEL_BADGE: Record<string, string> = {
   critical: "border-[#F2B8B1] bg-[#FDE7E4]",
@@ -25,33 +31,32 @@ const CHECK_TONE: Record<string, string> = {
  */
 export default async function AdminDriftsPage() {
   const session = await requireAdminSpace();
+  const locale = session.user.locale ?? DEFAULT_LOCALE;
+  const t = adminTranslator(locale);
   const now = new Date();
-  const { groups, openCount, checking, truncated } = await loadDriftsPage(session.ctx, now);
+  const { groups, openCount, checking, truncated } = await loadDriftsPage(session.ctx, now, { locale });
 
   return (
     <>
       {checking && <AutoRefresh active />}
       <header className="flex flex-col gap-1">
-        <h1 className="text-3xl font-bold tracking-tight text-prune">Écarts avec Xibo</h1>
-        <p className="text-prune/80">
-          Ce que Xibo affiche et ce que Tevee a publié sont comparés automatiquement. Rien n&apos;est corrigé tout seul :
-          chaque écart est à traiter dans Xibo ou en republiant l&apos;écran.
-        </p>
+        <h1 className="text-3xl font-bold tracking-tight text-prune">{t("admin.drifts.title")}</h1>
+        <p className="text-prune/80">{t("admin.drifts.intro")}</p>
       </header>
       {openCount === 0 && (
         <p data-testid="aucun-ecart" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
-          Aucun écart : Xibo correspond à ce que Tevee a publié.
+          {t("admin.drifts.none")}
         </p>
       )}
       {truncated && (
         <p role="status" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
-          Trop d&apos;écarts ouverts : seuls les {DRIFTS_PAGE_LIMIT} plus anciens sont affichés.
+          {t("admin.drifts.truncated", { limit: DRIFTS_PAGE_LIMIT })}
         </p>
       )}
       {groups.length > 0 && (
-        <ul className="flex flex-col gap-4" aria-label="Écarts par écran">
+        <ul className="flex flex-col gap-4" aria-label={t("admin.drifts.byScreen")}>
           {groups.map((g) => (
-            <ScreenCard key={g.screenId} group={g} />
+            <ScreenCard key={g.screenId} group={g} locale={locale} />
           ))}
         </ul>
       )}
@@ -59,8 +64,12 @@ export default async function AdminDriftsPage() {
   );
 }
 
-function ScreenCard({ group: g }: { group: DriftScreenGroup }) {
+function ScreenCard({ group: g, locale }: { group: DriftScreenGroup; locale: Locale }) {
+  const t = adminTranslator(locale);
   const titleId = `ecran-${g.screenId}`;
+  const clientLine = interpolateParts<ReactNode>(adminTemplate(locale, "admin.drifts.client"), {
+    name: <span className="font-semibold">{g.clientName}</span>,
+  });
   return (
     <li data-testid="ecart-ecran" data-ecran={g.screenId} className={`${card} flex min-w-0 flex-col gap-3`}>
       <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3">
@@ -75,19 +84,16 @@ function ScreenCard({ group: g }: { group: DriftScreenGroup }) {
             )}
           </h2>
           <p className="break-words text-sm text-prune/80">
-            Client : <span className="font-semibold">{g.clientName}</span>
-            {g.restaurantName && (
-              <>
-                {" "}
-                · restaurant « {g.restaurantName} »
-              </>
-            )}
+            {clientLine.map((part, i) => (
+              <Fragment key={i}>{part}</Fragment>
+            ))}
+            {g.restaurantName && t("admin.restaurantSuffix", { name: g.restaurantName })}
           </p>
         </header>
         {g.drifts.length === 0 ? (
-          <p className="text-prune/80">Aucun écart ouvert sur cet écran.</p>
+          <p className="text-prune/80">{t("admin.drifts.noneOnScreen")}</p>
         ) : (
-          <ul className="flex flex-col gap-2" aria-label={`Écarts de l'écran ${g.screenName}`}>
+          <ul className="flex flex-col gap-2" aria-label={t("admin.drifts.ofScreen", { name: g.screenName })}>
             {g.drifts.map((d) => (
               <li
                 key={d.id}
@@ -98,10 +104,17 @@ function ScreenCard({ group: g }: { group: DriftScreenGroup }) {
                 <p className="text-sm font-bold uppercase tracking-wide">{d.levelLabel}</p>
                 <p className="break-words font-medium">{d.text}</p>
                 <p className="text-sm text-prune/90">
-                  Depuis le <time dateTime={d.openedAtIso}>{d.openedAt}</time> (heure de Paris) · depuis {d.since}
+                  {interpolateParts<ReactNode>(adminTemplate(locale, "admin.drifts.since"), {
+                    time: <time dateTime={d.openedAtIso}>{d.openedAt}</time>,
+                    since: d.since,
+                  }).map((part, i) => (
+                    <Fragment key={i}>{part}</Fragment>
+                  ))}
                 </p>
                 <details className="text-sm text-prune/90">
-                  <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Détail technique</summary>
+                  <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
+                    {t("admin.technicalDetail")}
+                  </summary>
                   <p className="whitespace-pre-wrap break-words">{d.technical}</p>
                 </details>
               </li>
@@ -111,7 +124,12 @@ function ScreenCard({ group: g }: { group: DriftScreenGroup }) {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           {/* Écran introuvable (supprimé) : rien à revérifier. */}
           {g.href && (
-            <ReverifierButton screenId={g.screenId} screenName={g.screenName} disabled={g.check?.active === true} />
+            <ReverifierButton
+              screenId={g.screenId}
+              screenName={g.screenName}
+              disabled={g.check?.active === true}
+              locale={locale}
+            />
           )}
           {g.check && (
             <p

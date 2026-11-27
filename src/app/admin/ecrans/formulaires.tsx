@@ -7,6 +7,8 @@
 import { useActionState, useId, useRef } from "react";
 import { FormMessage } from "@/components/restaurant-settings-form";
 import { RESTAURANT_FORM_IDLE } from "@/components/restaurant-form-state";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n";
+import { adminTranslator, srName } from "@/i18n/admin";
 import {
   attribuerEcran,
   changerRestaurantEcran,
@@ -69,6 +71,7 @@ export function AssignForm({
   clients,
   submitLabel,
   help,
+  locale = DEFAULT_LOCALE,
 }: {
   expected: ScreenExpectation;
   screenName: string;
@@ -76,23 +79,26 @@ export function AssignForm({
   clients: AssignableClientOption[];
   submitLabel: string;
   help?: string;
+  /** Langue de l'admin connecté (T16c1). */
+  locale?: Locale;
 }) {
+  const t = adminTranslator(locale);
   const [state, action, pending] = useActionState(attribuerEcran, idle);
   const id = useId();
   if (clients.length === 0) {
-    return <p className="text-sm text-prune/80">Aucun client actif : créez d&apos;abord un client.</p>;
+    return <p className="text-sm text-prune/80">{t("admin.assign.noClients")}</p>;
   }
   const withRestaurants = clients.some((c) => c.restaurants.length > 1);
   return (
-    <form action={action} className="flex flex-col gap-3" aria-label={`${submitLabel} : ${screenName}`}>
+    <form action={action} className="flex flex-col gap-3" aria-label={`${submitLabel}${srName(locale, screenName)}`}>
       <Hidden expected={expected} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-client`} className="text-sm font-semibold text-prune-noir">
-          {withRestaurants ? "Client et restaurant" : "Client"}
+          {withRestaurants ? t("admin.assign.clientAndRestaurant") : t("admin.assign.client")}
         </label>
         <select id={`${id}-client`} name="clientId" required defaultValue="" className={field}>
           <option value="" disabled>
-            {withRestaurants ? "Choisir un client et un restaurant…" : "Choisir un client…"}
+            {withRestaurants ? t("admin.assign.chooseClientAndRestaurant") : t("admin.assign.chooseClient")}
           </option>
           {clients.map((c) =>
             c.restaurants.length > 1 ? (
@@ -112,7 +118,7 @@ export function AssignForm({
         </select>
       </div>
       <label htmlFor={`${id}-nom`} className="flex flex-col gap-1.5 text-sm font-semibold text-prune-noir">
-        Nom affiché au client
+        {t("admin.assign.displayName")}
         <input
           id={`${id}-nom`}
           name="nom"
@@ -125,8 +131,8 @@ export function AssignForm({
         />
       </label>
       <button type="submit" disabled={pending} className={darkButton}>
-        {pending ? "Envoi…" : submitLabel}
-        <span className="sr-only"> : {screenName}</span>
+        {pending ? t("admin.sending") : submitLabel}
+        <span className="sr-only">{srName(locale, screenName)}</span>
       </button>
       {help && <p className="text-xs text-prune/75">{help}</p>}
       <ErrorMessage state={state} />
@@ -139,19 +145,23 @@ export function RemoveButton({
   expected,
   screenName,
   clientName,
+  locale = DEFAULT_LOCALE,
 }: {
   expected: ScreenExpectation;
   screenName: string;
   clientName: string;
+  /** Langue de l'admin connecté (T16c1). */
+  locale?: Locale;
 }) {
+  const t = adminTranslator(locale);
   const [state, action, pending] = useActionState(retirerEcran, idle);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   return (
     <div className="flex flex-col gap-2">
       <button type="button" className={outlineButton} disabled={pending} onClick={() => dialogRef.current?.showModal()}>
-        {pending ? "Retrait…" : "Retirer du client"}
-        <span className="sr-only"> : {screenName}</span>
+        {pending ? t("admin.remove.removing") : t("admin.screen.remove")}
+        <span className="sr-only">{srName(locale, screenName)}</span>
       </button>
       <ErrorMessage state={state} />
       <dialog
@@ -160,13 +170,9 @@ export function RemoveButton({
         className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-2xl bg-white p-6 text-prune-noir shadow-xl backdrop:bg-prune-noir/60"
       >
         <h2 id={titleId} className="text-xl font-bold">
-          Retirer « {screenName} » de {clientName} ?
+          {t("admin.remove.title", { screen: screenName, client: clientName })}
         </h2>
-        <p className="mt-2 text-prune/80">
-          Le client ne verra plus cet écran. Ce qui passe dessus sera vidé et ses diffusions retirées ; l&apos;écran
-          reviendra dans « Nouveaux écrans détectés ». Refusé s&apos;il est encore utilisé dans une campagne ou une
-          diffusion express.
-        </p>
+        <p className="mt-2 text-prune/80">{t("admin.remove.text")}</p>
         <form
           action={action}
           onSubmit={() => dialogRef.current?.close()}
@@ -174,10 +180,10 @@ export function RemoveButton({
         >
           <Hidden expected={expected} />
           <button type="button" className={outlineButton} onClick={() => dialogRef.current?.close()}>
-            Annuler
+            {t("admin.remove.cancel")}
           </button>
           <button type="submit" className={roseButton}>
-            Oui, retirer l&apos;écran
+            {t("admin.remove.confirm")}
           </button>
         </form>
       </dialog>
@@ -186,14 +192,24 @@ export function RemoveButton({
 }
 
 /** « Réessayer » après une préparation (ou un retrait) en échec. */
-export function RetryButton({ expected, screenName }: { expected: ScreenExpectation; screenName: string }) {
+export function RetryButton({
+  expected,
+  screenName,
+  locale = DEFAULT_LOCALE,
+}: {
+  expected: ScreenExpectation;
+  screenName: string;
+  /** Langue de l'admin connecté (T16c1). */
+  locale?: Locale;
+}) {
+  const t = adminTranslator(locale);
   const [state, action, pending] = useActionState(relancerPreparation, idle);
   return (
     <form action={action} className="flex flex-col gap-2">
       <Hidden expected={expected} />
       <button type="submit" disabled={pending} className={roseButton}>
-        {pending ? "Relance…" : "Réessayer"}
-        <span className="sr-only"> : {screenName}</span>
+        {pending ? t("admin.retry.retrying") : t("admin.retry.submit")}
+        <span className="sr-only">{srName(locale, screenName)}</span>
       </button>
       <ErrorMessage state={state} />
     </form>
@@ -210,21 +226,25 @@ export function MoveScreenForm({
   screenName,
   restaurantId,
   restaurants,
+  locale = DEFAULT_LOCALE,
 }: {
   screenId: string;
   screenName: string;
   /** Restaurant actuel de l'écran. */
   restaurantId: string | null;
   restaurants: { id: string; name: string }[];
+  /** Langue de l'admin connecté (T16c1). */
+  locale?: Locale;
 }) {
+  const t = adminTranslator(locale);
   const [state, action, pending] = useActionState(changerRestaurantEcran, RESTAURANT_FORM_IDLE);
   const id = useId();
   return (
-    <form action={action} className="flex flex-col gap-2" aria-label={`Changer de restaurant : ${screenName}`}>
+    <form action={action} className="flex flex-col gap-2" aria-label={t("admin.move.form", { name: screenName })}>
       <input type="hidden" name="screenId" value={screenId} />
       <div className="flex flex-wrap items-end gap-2">
         <label htmlFor={`${id}-restaurant`} className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold text-prune-noir">
-          Restaurant
+          {t("admin.move.restaurant")}
           <select
             key={restaurantId ?? ""}
             id={`${id}-restaurant`}
@@ -235,7 +255,7 @@ export function MoveScreenForm({
           >
             {restaurantId === null && (
               <option value="" disabled>
-                Choisir un restaurant…
+                {t("admin.move.choose")}
               </option>
             )}
             {restaurants.map((r) => (
@@ -246,8 +266,8 @@ export function MoveScreenForm({
           </select>
         </label>
         <button type="submit" disabled={pending} className={outlineButton}>
-          {pending ? "Envoi…" : "Changer de restaurant"}
-          <span className="sr-only"> : {screenName}</span>
+          {pending ? t("admin.sending") : t("admin.screen.changeRestaurant")}
+          <span className="sr-only">{srName(locale, screenName)}</span>
         </button>
       </div>
       <FormMessage state={state} />

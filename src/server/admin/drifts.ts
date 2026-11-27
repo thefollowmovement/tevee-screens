@@ -3,6 +3,8 @@
 // écran, et dernière revérification (tâche `reconcile`) de chaque écran.
 // Lu via la garde, réservé à l'admin global (hors de l'espace d'un client).
 import "server-only";
+import type { Locale } from "@/i18n";
+import { translateAdmin } from "@/i18n/admin";
 import { RECONCILE_DRIFT_ALERT, reconcileDriftText, safeId } from "@/server/alerts/types";
 import {
   getDataAccess,
@@ -12,7 +14,8 @@ import {
   type DataAccess,
   type Job,
 } from "@/server/auth";
-import { formatDuration, formatParisDateTime } from "@/server/screens/format";
+import { formatDuration } from "@/server/screens/format";
+import { adminDateTime } from "./format";
 import { reconcileCheckView, type ReconcileCheckView } from "./reconcile-check";
 
 /** Nombre maximal d'écarts lus pour la page (les plus anciens). */
@@ -26,8 +29,8 @@ export interface DriftItemView {
   /** Phrase lisible (« Le média « Promo.jpg » publié manque dans la playlist. »). */
   text: string;
   level: Alert["level"];
-  /** Niveau en toutes lettres (jamais seulement par la couleur). */
-  levelLabel: "Critique" | "Avertissement";
+  /** Niveau en toutes lettres (jamais seulement par la couleur) : « Critique », « Avertissement ». */
+  levelLabel: string;
   /** Ouverture en heure de Paris (« 27/11/2026 12:30 ») et instant exact. */
   openedAt: string;
   openedAtIso: string;
@@ -75,7 +78,7 @@ export interface DriftsInput {
  * d'abord, puis l'écart le plus ancien d'abord ; les écrans sans écart ouvert
  * (revérification récente) à la fin. Fonction pure.
  */
-export function buildDriftGroups(input: DriftsInput, now: Date): DriftScreenGroup[] {
+export function buildDriftGroups(input: DriftsInput, now: Date, locale: Locale = "fr"): DriftScreenGroup[] {
   const screens = new Map(input.screens.map((s) => [s.id, s]));
   const clientNames = new Map(input.clients.map((c) => [c.id, c.name]));
   const restaurantsByClient = new Map<string, { id: string; name: string }[]>();
@@ -105,13 +108,15 @@ export function buildDriftGroups(input: DriftsInput, now: Date): DriftScreenGrou
       oldest: Number.POSITIVE_INFINITY,
       group: {
         screenId,
-        screenName: screen?.name ?? "Écran introuvable",
-        clientName: clientId ? (clientNames.get(clientId) ?? "Client inconnu") : "Aucun client",
+        screenName: screen?.name ?? translateAdmin(locale, "admin.drifts.screenNotFound"),
+        clientName: clientId
+          ? (clientNames.get(clientId) ?? translateAdmin(locale, "admin.unknownClient"))
+          : translateAdmin(locale, "admin.drifts.noClient"),
         restaurantName: restaurant,
         href: screen ? `/admin/ecrans/${encodeURIComponent(screen.id)}` : null,
         drifts: [],
         hasCritical: false,
-        check: check ? reconcileCheckView(check, now) : null,
+        check: check ? reconcileCheckView(check, now, locale) : null,
       },
     };
     groups.set(screenId, acc);
@@ -130,12 +135,12 @@ export function buildDriftGroups(input: DriftsInput, now: Date): DriftScreenGrou
     acc.oldest = Math.min(acc.oldest, alert.createdAt.getTime());
     acc.group.drifts.push({
       id: alert.id,
-      text: reconcileDriftText(alert.details),
+      text: reconcileDriftText(alert.details, locale),
       level: alert.level,
-      levelLabel: critical ? "Critique" : "Avertissement",
-      openedAt: formatParisDateTime(alert.createdAt),
+      levelLabel: translateAdmin(locale, critical ? "admin.drifts.critical" : "admin.drifts.warning"),
+      openedAt: adminDateTime(locale, alert.createdAt),
       openedAtIso: alert.createdAt.toISOString(),
-      since: formatDuration(now.getTime() - alert.createdAt.getTime()),
+      since: formatDuration(now.getTime() - alert.createdAt.getTime(), locale),
       technical: alert.message,
     });
   }
@@ -165,7 +170,7 @@ export function buildDriftGroups(input: DriftsInput, now: Date): DriftScreenGrou
 export async function loadDriftsPage(
   ctx: AccessContext,
   now: Date,
-  options: { data?: DataAccess } = {},
+  options: { data?: DataAccess; locale?: Locale } = {},
 ): Promise<DriftsPage> {
   requireGlobalAdmin(ctx);
   const data = options.data ?? getDataAccess();
@@ -202,6 +207,7 @@ export async function loadDriftsPage(
       checks,
     },
     now,
+    options.locale ?? "fr",
   );
   return {
     groups,

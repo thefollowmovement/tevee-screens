@@ -16,9 +16,12 @@ const albertSans = localFont({
   adjustFontFallback: "Arial",
 });
 
+// Description bilingue (T16c1) : `metadata` reste statique (pas de
+// `generateMetadata` ici, qui obligerait à lire la session pour chaque page) ;
+// chaque page donne son titre dans la langue de la personne.
 export const metadata: Metadata = {
   title: "Tevee Screens",
-  description: "Interface de gestion des écrans Tevee",
+  description: "Interface de gestion des écrans Tevee · Tevee screen management",
 };
 
 export const viewport: Viewport = {

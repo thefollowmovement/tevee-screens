@@ -1,5 +1,6 @@
 import "server-only";
-import { translate, translateRef, type Locale, type MessageRef } from "@/i18n";
+import { translate, type Locale, type MessageRef } from "@/i18n";
+import { translateAnyRef, type AdminMessageRef } from "@/i18n/admin";
 
 /**
  * Message d'une erreur : texte français (historique, encore utilisé par les
@@ -7,17 +8,20 @@ import { translate, translateRef, type Locale, type MessageRef } from "@/i18n";
  * `message` vaut le texte français et `messageRef` garde le code pour le
  * traduire dans la langue de la personne (`localizedErrorMessage`).
  */
-type ErrorText = string | MessageRef;
+type ErrorText = string | MessageRef | AdminMessageRef;
 
-function split(text: ErrorText): { message: string; ref?: MessageRef } {
-  return typeof text === "string" ? { message: text } : { message: translateRef("fr", text), ref: text };
+/** Code d'un message : dictionnaire du commerçant, ou de l'équipe Tevee (refus réservés à l'équipe, T16c1). */
+export type ErrorMessageRef = MessageRef | AdminMessageRef;
+
+function split(text: ErrorText): { message: string; ref?: ErrorMessageRef } {
+  return typeof text === "string" ? { message: text } : { message: translateAnyRef("fr", text), ref: text };
 }
 
 /**
  * Code attaché à l'erreur, NON énumérable : deux erreurs de même classe et de
  * même message restent égales pour les tests (`toThrow(new ValidationError(…))`).
  */
-function attachRef(error: Error, ref: MessageRef | undefined): void {
+function attachRef(error: Error, ref: ErrorMessageRef | undefined): void {
   if (ref) Object.defineProperty(error, "messageRef", { value: ref, enumerable: false, writable: false });
 }
 
@@ -25,7 +29,7 @@ function attachRef(error: Error, ref: MessageRef | undefined): void {
 export class AccessDeniedError extends Error {
   override name = "AccessDeniedError";
   /** Code du message (T16a), s'il en a un. */
-  declare readonly messageRef?: MessageRef;
+  declare readonly messageRef?: ErrorMessageRef;
   constructor(text: ErrorText = { key: "error.accessDenied" }) {
     const { message, ref } = split(text);
     super(message);
@@ -62,7 +66,7 @@ export class NotFoundError extends Error {
 export class ValidationError extends Error {
   override name = "ValidationError";
   /** Code du message (T16a), s'il en a un. */
-  declare readonly messageRef?: MessageRef;
+  declare readonly messageRef?: ErrorMessageRef;
   constructor(text?: ErrorText) {
     const { message, ref } = text === undefined ? { message: "" } : split(text);
     super(message);
@@ -77,7 +81,7 @@ export class ValidationError extends Error {
  * plutôt qu'une phrase française.
  */
 export function localizedErrorMessage(locale: Locale, error: AccessDeniedError | ValidationError): string {
-  if (error.messageRef) return translateRef(locale, error.messageRef);
+  if (error.messageRef) return translateAnyRef(locale, error.messageRef);
   if (locale === "fr") return error.message;
   return translate(locale, error instanceof AccessDeniedError ? "error.accessDenied" : "error.generic");
 }

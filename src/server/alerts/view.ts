@@ -7,6 +7,7 @@
 //   technique, et le nombre d'alertes ouvertes par client.
 import "server-only";
 import type { Locale } from "@/i18n";
+import { translateAdmin } from "@/i18n/admin";
 import { formatDateTime } from "@/i18n/format";
 import {
   getDataAccess,
@@ -15,6 +16,7 @@ import {
   type ClientAlert,
   type DataAccess,
 } from "@/server/auth";
+import { adminDateTime } from "@/server/admin/format";
 import { formatParisDateTime, offlineDuration } from "@/server/screens/format";
 import { offlineThresholdMinutes } from "@/server/screens/overview";
 import { computeScreenState } from "@/server/screens/status";
@@ -147,7 +149,7 @@ export const ADMIN_ALERT_FILTERS = [
  */
 export async function loadAdminAlerts(
   ctx: AccessContext,
-  options: { type?: string; data?: DataAccess } = {},
+  options: { type?: string; data?: DataAccess; locale?: Locale } = {},
 ): Promise<{
   alerts: AdminAlertView[];
   openByClient: Map<string | null, number>;
@@ -156,6 +158,7 @@ export async function loadAdminAlerts(
   type: string | undefined;
 }> {
   const data = options.data ?? getDataAccess();
+  const locale = options.locale ?? "fr";
   const openByClient = await data.alerts.countOpenByClient(ctx);
   const type = options.type && (ADMIN_ALERT_FILTERS as readonly string[]).includes(options.type) ? options.type : undefined;
   const rows = await data.alerts.listForTeam(ctx, { unresolvedOnly: true, type, limit: 300 });
@@ -169,39 +172,43 @@ export async function loadAdminAlerts(
     alerts: rows.map((a) => ({
       id: a.id,
       type: a.type,
-      typeLabel: alertTypeLabel(a.type),
+      typeLabel: alertTypeLabel(a.type, locale),
       level: a.level,
       adminOnly: a.adminOnly,
       clientId: a.clientId,
-      clientName: a.clientId ? (clientNames.get(a.clientId) ?? "Client inconnu") : null,
-      target: targetLabel(a, screenNames),
+      clientName: a.clientId ? (clientNames.get(a.clientId) ?? translateAdmin(locale, "admin.unknownClient")) : null,
+      target: targetLabel(a, screenNames, locale),
       message: a.message,
       details: JSON.stringify(a.details),
-      openedAt: formatParisDateTime(a.createdAt),
+      openedAt: adminDateTime(locale, a.createdAt),
       openedAtIso: a.createdAt.toISOString(),
       emailed: a.notifiedAt !== null,
     })),
   };
 }
 
-function targetLabel(alert: Alert, screenNames: Map<string, string>): string | null {
+function targetLabel(alert: Alert, screenNames: Map<string, string>, locale: Locale): string | null {
   if (!alert.targetType || !alert.targetId) return null;
-  if (alert.targetType === "screen") return `Écran « ${screenNames.get(alert.targetId) ?? alert.targetId} »`;
+  if (alert.targetType === "screen") {
+    return translateAdmin(locale, "admin.alertTarget.screen", { name: screenNames.get(alert.targetId) ?? alert.targetId });
+  }
   if (alert.targetType === "job") {
     const jobType = typeof alert.details.jobType === "string" ? alert.details.jobType : "?";
     const mediaId = safeId(alert.details.mediaId);
     const screenId = safeId(alert.details.screenId);
     const subject = screenId
-      ? ` · écran « ${screenNames.get(screenId) ?? screenId} »`
+      ? translateAdmin(locale, "admin.alertTarget.jobScreen", { name: screenNames.get(screenId) ?? screenId })
       : mediaId
-        ? ` · média ${mediaId}`
+        ? translateAdmin(locale, "admin.alertTarget.jobMedia", { id: mediaId })
         : "";
-    return `Tâche ${jobType} ${alert.targetId}${subject}`;
+    return translateAdmin(locale, "admin.alertTarget.job", { type: jobType, id: alert.targetId, subject });
   }
   if (alert.targetType === "reconcile") {
     // Écart trouvé par la réconciliation (T13a) : cible = « <écran>:<écart> ».
     const screenId = safeId(alert.details.screenId);
-    return screenId ? `Écart · écran « ${screenNames.get(screenId) ?? screenId} »` : "Écart avec Xibo";
+    return screenId
+      ? translateAdmin(locale, "admin.alertTarget.driftScreen", { name: screenNames.get(screenId) ?? screenId })
+      : translateAdmin(locale, "admin.alertTarget.drift");
   }
   return `${alert.targetType} ${alert.targetId}`;
 }

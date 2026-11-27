@@ -2,6 +2,7 @@
 // l'espace d'un client). Tout passe par la garde (dépôts gardés), qui trace
 // chaque action dans le journal d'audit.
 import "server-only";
+import type { AdminKey } from "@/i18n/admin";
 import {
   getDataAccess,
   hasControlCharacters,
@@ -17,15 +18,31 @@ import {
 export const CLIENT_NAME_MAX_LENGTH = 100;
 export const CLIENT_CITY_MAX_LENGTH = 100;
 
+/** Refus d'un champ, par code (T16c1) : obligatoire, trop long, caractères invalides. */
+interface FieldErrors {
+  required: AdminKey | null;
+  length: AdminKey;
+  invalid: AdminKey;
+}
+const FIELD_ERRORS: Record<"clientName" | "city", FieldErrors> = {
+  clientName: {
+    required: "admin.error.clientNameRequired",
+    length: "admin.error.clientNameLength",
+    invalid: "admin.error.clientNameInvalid",
+  },
+  city: { required: null, length: "admin.error.cityLength", invalid: "admin.error.cityInvalid" },
+};
+
 /** Texte libre d'un formulaire : espaces retirés, caractères de contrôle refusés. */
-function cleanText(value: unknown, max: number, label: string, required: boolean): string | null {
+function cleanText(value: unknown, max: number, field: keyof typeof FIELD_ERRORS): string | null {
+  const errors = FIELD_ERRORS[field];
   const text = typeof value === "string" ? value.trim() : "";
   if (text === "") {
-    if (required) throw new ValidationError(`${label} est obligatoire.`);
+    if (errors.required) throw new ValidationError({ key: errors.required });
     return null;
   }
-  if (text.length > max) throw new ValidationError(`${label} : ${max} caractères au plus.`);
-  if (hasControlCharacters(text)) throw new ValidationError(`${label} contient des caractères invalides.`);
+  if (text.length > max) throw new ValidationError({ key: errors.length, params: { max } });
+  if (hasControlCharacters(text)) throw new ValidationError({ key: errors.invalid });
   return text;
 }
 
@@ -37,8 +54,8 @@ export async function createClient(
 ): Promise<Client> {
   requireGlobalAdmin(ctx);
   const data = options.data ?? getDataAccess();
-  const name = cleanText(input.name, CLIENT_NAME_MAX_LENGTH, "Le nom du client", true)!;
-  const city = cleanText(input.city, CLIENT_CITY_MAX_LENGTH, "La ville", false);
+  const name = cleanText(input.name, CLIENT_NAME_MAX_LENGTH, "clientName")!;
+  const city = cleanText(input.city, CLIENT_CITY_MAX_LENGTH, "city");
   return data.clients.create(ctx, { name, city });
 }
 

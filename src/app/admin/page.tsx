@@ -1,26 +1,35 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment, type ReactNode } from "react";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { DEFAULT_LOCALE, interpolateParts, translate, type Locale } from "@/i18n";
+import { adminTemplate, adminTranslator, srName, translateAdmin, translateAdminPlural, type AdminKey } from "@/i18n/admin";
+import { adminDateTime } from "@/server/admin/format";
 import { loadAdminOverview, type AdminClientRow } from "@/server/admin/overview";
-import { OTHER_TAB_ERROR, requireAdminSpace } from "@/server/auth/next";
+import { requireAdminSpace } from "@/server/auth/next";
 import { loadAdminAlerts } from "@/server/alerts/view";
 import { listBlockedDeletions } from "@/server/media/library";
-import { formatParisDateTime } from "@/server/screens/format";
 import { getDataAccess } from "@/server/auth";
+import { getRequestLocale } from "@/server/i18n/request";
 import { debloquerMedia, ouvrirEspace } from "./actions";
 import { AlertesSection } from "./alertes-section";
 import { AssignForm } from "./ecrans/formulaires";
+import { ParisTime } from "./paris-time";
 import { card, darkButton, notice, roseButton } from "./styles";
 
-export const metadata: Metadata = { title: "Vue d'ensemble — Tevee Screens" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translateAdmin(await getRequestLocale(), "admin.meta.overview") };
+}
 
-const ERRORS: Record<string, string> = {
-  "client-introuvable": "Ce client n'existe pas ou a été désactivé.",
-  "autre-onglet": OTHER_TAB_ERROR,
-  "media-introuvable": "Ce média n'existe plus.",
-  "suppression-active": "Une suppression de ce média est en cours : attendez qu'elle soit terminée.",
-  "alerte-introuvable": "Cette alerte n'existe plus.",
+/** Erreurs annoncées par l'adresse (`?erreur=…`), traduites dans la langue de l'admin. */
+const ERRORS: Record<string, (locale: Locale) => string> = {
+  "client-introuvable": (l) => translateAdmin(l, "admin.overview.error.clientNotFound"),
+  "autre-onglet": (l) => translate(l, "error.otherTab"),
+  "media-introuvable": (l) => translateAdmin(l, "admin.overview.error.mediaNotFound"),
+  "suppression-active": (l) => translateAdmin(l, "admin.overview.error.deletionActive"),
+  "alerte-introuvable": (l) => translateAdmin(l, "admin.overview.error.alertNotFound"),
 };
+
 
 /** Recherche de client : texte simple, borné (sinon ignorée). */
 function searchTerm(q: unknown): string {
@@ -35,11 +44,13 @@ function normalize(text: string): string {
 
 export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const session = await requireAdminSpace();
+  const locale = session.user.locale ?? DEFAULT_LOCALE;
+  const t = adminTranslator(locale);
   const { erreur, media, alerte, type, q } = await searchParams;
   const alertType = typeof type === "string" ? type : undefined;
   const [alertsData, overview, blocked, allClients] = await Promise.all([
-    loadAdminAlerts(session.ctx, { type: alertType }),
-    loadAdminOverview(session.ctx, new Date()),
+    loadAdminAlerts(session.ctx, { type: alertType, locale }),
+    loadAdminOverview(session.ctx, new Date(), { locale }),
     listBlockedDeletions(session.ctx),
     getDataAccess().clients.list(session.ctx),
   ]);
@@ -48,7 +59,10 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const shownClients = term
     ? overview.clients.filter((c) => normalize(`${c.name} ${c.city ?? ""}`).includes(normalize(term)))
     : overview.clients;
-  const error = typeof erreur === "string" && Object.hasOwn(ERRORS, erreur) ? ERRORS[erreur] : null;
+  const error = typeof erreur === "string" && Object.hasOwn(ERRORS, erreur) ? ERRORS[erreur]!(locale) : null;
+  const blockedText = interpolateParts<ReactNode>(adminTemplate(locale, "admin.overview.blocked.text"), {
+    check: <strong>{t("admin.overview.blocked.check")}</strong>,
+  });
   const { kpis } = overview;
 
   return (
@@ -56,11 +70,11 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       {overview.preparations.some((s) => s.latestJob?.active) && <AutoRefresh active intervalMs={5000} />}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-3xl font-bold tracking-tight text-prune md:text-4xl">Vue d&apos;ensemble</h1>
-          <p className="text-prune/75">États des écrans tels que relevés par la dernière synchronisation avec Xibo.</p>
+          <h1 className="text-3xl font-bold tracking-tight text-prune md:text-4xl">{t("admin.overview.title")}</h1>
+          <p className="text-prune/75">{t("admin.overview.intro")}</p>
         </div>
         <Link href="/admin/clients#nouveau-client" className={`${roseButton} border-2 border-prune-noir`}>
-          + Nouveau client
+          {t("admin.overview.newClient")}
         </Link>
       </header>
 
@@ -71,40 +85,51 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       )}
       {alerte === "traitee" && (
         <p role="status" className={notice}>
-          Alerte marquée comme traitée.
+          {t("admin.overview.alertHandled")}
         </p>
       )}
       {media === "debloque" && (
         <p role="status" className={notice}>
-          Média débloqué : le client peut de nouveau l&apos;utiliser ou réessayer de le supprimer.
+          {t("admin.overview.mediaUnblocked")}
         </p>
       )}
 
-      <section aria-label="Chiffres clés" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <Kpi label="Clients actifs" value={kpis.activeClients} />
-        <Kpi label="Écrans gérés" value={kpis.managedScreens} />
-        <Kpi label="En ligne et à jour" value={kpis.onlineUpToDate} tone="text-[#17613A]" />
-        <Kpi label="Hors ligne" value={kpis.offline} tone="text-[#A11A10]" border={kpis.offline > 0 ? "border-[#F2B8B1]" : undefined} />
-        <Kpi label="Non attribués" value={kpis.unassigned} tone="text-[#7A4300]" />
-        <Kpi label="Alertes ouvertes" value={alertsData.totalOpen} tone={alertsData.totalOpen > 0 ? "text-[#A11A10]" : undefined} />
+      <section aria-label={t("admin.overview.kpis")} className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <Kpi locale={locale} label="admin.overview.kpi.activeClients" value={kpis.activeClients} />
+        <Kpi locale={locale} label="admin.overview.kpi.managedScreens" value={kpis.managedScreens} />
+        <Kpi locale={locale} label="admin.overview.kpi.onlineUpToDate" value={kpis.onlineUpToDate} tone="text-[#17613A]" />
+        <Kpi
+          locale={locale}
+          label="admin.overview.kpi.offline"
+          value={kpis.offline}
+          tone="text-[#A11A10]"
+          border={kpis.offline > 0 ? "border-[#F2B8B1]" : undefined}
+        />
+        <Kpi locale={locale} label="admin.overview.kpi.unassigned" value={kpis.unassigned} tone="text-[#7A4300]" />
+        <Kpi
+          locale={locale}
+          label="admin.overview.kpi.openAlerts"
+          value={alertsData.totalOpen}
+          tone={alertsData.totalOpen > 0 ? "text-[#A11A10]" : undefined}
+        />
       </section>
 
       <div className="flex flex-wrap items-start gap-6">
         <section aria-labelledby="titre-clients" className={`${card} flex min-w-0 flex-[3_1_36rem] flex-col gap-3`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="titre-clients" className="text-xl font-bold text-prune-noir">
-              Clients
+              {translate(locale, "nav.admin.clients")}
             </h2>
             <form method="get" action="/admin" role="search" className="flex flex-wrap items-center gap-2">
               <label htmlFor="recherche-client" className="sr-only">
-                Rechercher un client
+                {t("admin.overview.search")}
               </label>
               <input
                 id="recherche-client"
                 type="search"
                 name="q"
                 defaultValue={term}
-                placeholder="Rechercher un client"
+                placeholder={t("admin.overview.search")}
                 maxLength={100}
                 className="min-h-11 rounded-xl border border-prune/25 bg-white px-3 text-base text-prune-noir focus-visible:outline-2 focus-visible:outline-prune-noir"
               />
@@ -112,16 +137,16 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                 type="submit"
                 className="min-h-11 rounded-xl border-2 border-prune-noir px-4 font-semibold text-prune-noir hover:bg-creme focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir"
               >
-                Rechercher
+                {t("admin.overview.searchButton")}
               </button>
             </form>
           </div>
           {overview.clients.length === 0 ? (
-            <p className="text-prune/80">Aucun client actif pour l&apos;instant.</p>
+            <p className="text-prune/80">{t("admin.overview.noClients")}</p>
           ) : shownClients.length === 0 ? (
-            <p className="text-prune/80">Aucun client ne correspond à « {term} ».</p>
+            <p className="text-prune/80">{t("admin.overview.noMatch", { term })}</p>
           ) : (
-            <ClientsTable clients={shownClients} openAlerts={alertsData.openByClient} />
+            <ClientsTable clients={shownClients} openAlerts={alertsData.openByClient} locale={locale} />
           )}
         </section>
 
@@ -131,22 +156,22 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
             className={`${card} flex flex-col gap-4 ${overview.unassigned.length > 0 ? "border-2 border-[#E9C68A]" : ""}`}
           >
             <h2 id="titre-nouveaux-ecrans" className="text-xl font-bold text-prune-noir">
-              Nouveaux écrans détectés ({overview.unassigned.length})
+              {t("admin.overview.newScreens", { count: overview.unassigned.length })}
             </h2>
             {overview.unassigned.length === 0 ? (
-              <p className="text-prune/80">Aucun écran en attente : tous les écrans connus de Xibo sont attribués.</p>
+              <p className="text-prune/80">{t("admin.overview.noNewScreens")}</p>
             ) : (
-              <ul className="flex flex-col gap-5" aria-label="Écrans à attribuer">
+              <ul className="flex flex-col gap-5" aria-label={t("admin.overview.screensToAssign")}>
                 {overview.unassigned.map((s) => (
                   <li key={s.id} data-testid="ecran-detecte" className="flex flex-col gap-3 border-t border-prune/10 pt-4 first:border-t-0 first:pt-0">
                     <div className="flex flex-col gap-0.5">
-                      <p className="font-semibold break-words text-prune-noir">« {s.name} »</p>
+                      <p className="font-semibold break-words text-prune-noir">{t("admin.quoted", { name: s.name })}</p>
                       <p className="text-sm text-prune/75">
-                        Écran Xibo n° {s.xiboDisplayId} · {s.stateLabel} · dernier contact {s.lastContact}
+                        {t("admin.screenLine", { id: s.xiboDisplayId, state: s.stateLabel, lastContact: s.lastContact })}
                         {s.lastSeenAt && (
                           <>
                             {" "}
-                            (<time dateTime={s.lastSeenAtIso ?? undefined}>{s.lastSeenAt}</time>, heure de Paris)
+                            <ParisTime locale={locale} text={s.lastSeenAt} iso={s.lastSeenAtIso ?? undefined} />
                           </>
                         )}
                       </p>
@@ -159,8 +184,9 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                       screenName={s.name}
                       defaultName={s.name}
                       clients={overview.assignableClients}
-                      submitLabel="Attribuer et préparer l'écran"
-                      help="Crée automatiquement son groupe, sa playlist et son contenu par défaut dans Xibo."
+                      submitLabel={t("admin.overview.assignSubmit")}
+                      help={t("admin.overview.assignHelp")}
+                      locale={locale}
                     />
                   </li>
                 ))}
@@ -171,9 +197,9 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           {overview.preparations.length > 0 && (
             <section aria-labelledby="titre-preparations" className={`${card} flex flex-col gap-3`}>
               <h2 id="titre-preparations" className="text-xl font-bold text-prune-noir">
-                Préparations en cours ou en échec
+                {t("admin.overview.preparations")}
               </h2>
-              <ul className="flex flex-col gap-3" aria-label="Préparations d'écrans">
+              <ul className="flex flex-col gap-3" aria-label={t("admin.overview.preparationsList")}>
                 {overview.preparations.map((s) => (
                   <li
                     key={s.id}
@@ -182,14 +208,15 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                     className={`flex flex-col gap-2 rounded-xl p-3 ${s.latestJob!.state === "failed" ? "bg-[#FDE7E4]" : "bg-creme"}`}
                   >
                     <p className="font-semibold break-words text-prune-noir">
-                      {s.name} — {s.clientName ?? "non attribué"}
+                      {s.name} — {s.clientName ?? t("admin.overview.unassignedClient")}
                     </p>
                     <p className="text-sm text-prune-noir">{s.latestJob!.title}</p>
                     <Link
                       href={`/admin/ecrans/${encodeURIComponent(s.id)}`}
                       className="inline-flex min-h-11 items-center font-semibold text-prune-noir underline"
                     >
-                      Voir le suivi<span className="sr-only"> : {s.name}</span>
+                      {t("admin.overview.viewProgress")}
+                      <span className="sr-only">{srName(locale, s.name)}</span>
                     </Link>
                   </li>
                 ))}
@@ -199,20 +226,19 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
         </aside>
       </div>
 
-      <AlertesSection alerts={alertsData.alerts} totalOpen={alertsData.totalOpen} type={alertsData.type} />
+      <AlertesSection alerts={alertsData.alerts} totalOpen={alertsData.totalOpen} type={alertsData.type} locale={locale} />
 
       {blocked.length > 0 && (
         <section aria-labelledby="medias-bloques" className="flex flex-col gap-3">
           <h2 id="medias-bloques" className="text-2xl font-bold text-prune">
-            Médias bloqués en suppression
+            {t("admin.overview.blocked.title")}
           </h2>
           <p className="text-prune/80">
-            La suppression de ces médias a échoué sans que l&apos;on sache si Xibo les a déjà effacés : ils ne
-            peuvent plus être utilisés. <strong>Vérifiez d&apos;abord dans Xibo</strong> (médiathèque, dossier du
-            client, nom « tevee-media-… ») : si le média y est encore, « Débloquer » le rend de nouveau utilisable ;
-            s&apos;il n&apos;y est plus, demandez plutôt au client de réessayer la suppression.
+            {blockedText.map((part, i) => (
+              <Fragment key={i}>{part}</Fragment>
+            ))}
           </p>
-          <ul className="flex flex-col gap-3" aria-label="Médias bloqués">
+          <ul className="flex flex-col gap-3" aria-label={t("admin.overview.blocked.list")}>
             {blocked.map((m) => (
               <li
                 key={m.id}
@@ -221,7 +247,8 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                 <div className="min-w-0">
                   <p className="font-semibold break-words text-prune-noir">{m.name}</p>
                   <p className="text-prune/75">
-                    {clientName.get(m.clientId) ?? "Client inconnu"} · nom dans Xibo : tevee-media-{m.id}
+                    {clientName.get(m.clientId) ?? t("admin.unknownClient")} ·{" "}
+                    {t("admin.overview.blocked.xiboName", { id: m.id })}
                   </p>
                   {m.lastError && <p className="text-sm break-words text-prune/75">{m.lastError}</p>}
                 </div>
@@ -231,7 +258,8 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                     type="submit"
                     className="min-h-11 rounded-lg border-2 border-prune-noir px-5 font-semibold text-prune-noir hover:bg-creme focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir"
                   >
-                    Débloquer<span className="sr-only"> : {m.name}</span>
+                    {t("admin.overview.blocked.unblock")}
+                    <span className="sr-only">{srName(locale, m.name)}</span>
                   </button>
                 </form>
               </li>
@@ -243,11 +271,25 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   );
 }
 
-function Kpi({ label, value, tone, border }: { label: string; value: number; tone?: string; border?: string }) {
+function Kpi({
+  locale,
+  label: labelKey,
+  value,
+  tone,
+  border,
+}: {
+  locale: Locale;
+  label: AdminKey;
+  value: number;
+  tone?: string;
+  border?: string;
+}) {
+  const label = adminTemplate(locale, labelKey);
   return (
     <div className={`flex flex-col gap-1 rounded-2xl border bg-white p-4 ${border ?? "border-prune/10"}`}>
       <span className="text-sm text-prune/75">{label}</span>
-      <strong className={`text-3xl font-bold ${tone ?? "text-prune-noir"}`} data-testid={`kpi-${label}`}>
+      {/* Identifiant de test : libellé français, le même dans les deux langues. */}
+      <strong className={`text-3xl font-bold ${tone ?? "text-prune-noir"}`} data-testid={`kpi-${adminTemplate("fr", labelKey)}`}>
         {value}
       </strong>
     </div>
@@ -255,17 +297,25 @@ function Kpi({ label, value, tone, border }: { label: string; value: number; ton
 }
 
 /** État d'un client en une étiquette (jamais une couleur seule). */
-function StateBadge({ row }: { row: AdminClientRow }) {
+function StateBadge({ row, locale }: { row: AdminClientRow; locale: Locale }) {
   const problems = row.offlineCount + row.missingCount;
   if (row.screenCount === 0) {
-    return <span className="rounded-full bg-prune/10 px-2.5 py-1 text-xs font-semibold text-prune">Aucun écran</span>;
+    return (
+      <span className="rounded-full bg-prune/10 px-2.5 py-1 text-xs font-semibold text-prune">
+        {translateAdmin(locale, "admin.overview.badge.noScreens")}
+      </span>
+    );
   }
   if (problems === 0) {
-    return <span className="rounded-full bg-[#E2F3E6] px-2.5 py-1 text-xs font-semibold text-[#17613A]">Tout est à jour</span>;
+    return (
+      <span className="rounded-full bg-[#E2F3E6] px-2.5 py-1 text-xs font-semibold text-[#17613A]">
+        {translateAdmin(locale, "admin.overview.badge.allGood")}
+      </span>
+    );
   }
   const parts = [
-    row.offlineCount > 0 ? `${row.offlineCount} hors ligne` : null,
-    row.missingCount > 0 ? `${row.missingCount} introuvable${row.missingCount > 1 ? "s" : ""}` : null,
+    row.offlineCount > 0 ? translateAdminPlural(locale, "admin.overview.badge.offline", row.offlineCount) : null,
+    row.missingCount > 0 ? translateAdminPlural(locale, "admin.overview.badge.missing", row.missingCount) : null,
   ].filter(Boolean);
   return (
     <span className="rounded-full bg-[#FDE7E4] px-2.5 py-1 text-xs font-semibold text-[#A11A10]">{parts.join(" · ")}</span>
@@ -273,7 +323,16 @@ function StateBadge({ row }: { row: AdminClientRow }) {
 }
 
 /** Tableau des clients ; sous 640 px, chaque ligne devient une carte. */
-function ClientsTable({ clients, openAlerts }: { clients: AdminClientRow[]; openAlerts: Map<string | null, number> }) {
+function ClientsTable({
+  clients,
+  openAlerts,
+  locale,
+}: {
+  clients: AdminClientRow[];
+  openAlerts: Map<string | null, number>;
+  locale: Locale;
+}) {
+  const t = adminTranslator(locale);
   const cell = "px-2 py-3 align-middle max-sm:px-0 max-sm:py-1";
   const mobileLabel = "font-semibold sm:hidden";
   return (
@@ -281,19 +340,19 @@ function ClientsTable({ clients, openAlerts }: { clients: AdminClientRow[]; open
       <thead className="max-sm:sr-only">
         <tr className="border-b border-prune/10 text-left text-prune/75">
           <th scope="col" className="px-2 py-2 font-semibold">
-            Client
+            {t("admin.overview.col.client")}
           </th>
           <th scope="col" className="px-2 py-2 font-semibold">
-            Écrans
+            {t("admin.overview.col.screens")}
           </th>
           <th scope="col" className="px-2 py-2 font-semibold">
-            État
+            {t("admin.overview.col.state")}
           </th>
           <th scope="col" className="px-2 py-2 font-semibold">
-            Dernière publication
+            {t("admin.overview.col.lastPublished")}
           </th>
           <th scope="col" className="px-2 py-2 font-semibold">
-            <span className="sr-only">Actions</span>
+            <span className="sr-only">{t("admin.overview.col.actions")}</span>
           </th>
         </tr>
       </thead>
@@ -308,28 +367,28 @@ function ClientsTable({ clients, openAlerts }: { clients: AdminClientRow[]; open
               <strong className="text-base break-words text-prune-noir">{c.name}</strong>
               <br />
               <span className="text-prune/75">
-                {[c.city, `${c.userCount} utilisateur${c.userCount > 1 ? "s" : ""}`].filter(Boolean).join(" · ")}
+                {[c.city, translateAdminPlural(locale, "admin.overview.users", c.userCount)].filter(Boolean).join(" · ")}
               </span>
               <br />
               <span data-testid="alertes-client" className="text-prune/75">
-                {alertCount(openAlerts.get(c.id) ?? 0)}
+                {alertCount(openAlerts.get(c.id) ?? 0, locale)}
               </span>
             </td>
             <td className={cell}>
-              <span className={mobileLabel}>Écrans : </span>
+              <span className={mobileLabel}>{t("admin.overview.label.screens")} </span>
               {c.screenCount}
             </td>
             <td className={cell}>
-              <span className={mobileLabel}>État : </span>
-              <StateBadge row={c} />
+              <span className={mobileLabel}>{t("admin.overview.label.state")} </span>
+              <StateBadge row={c} locale={locale} />
             </td>
             <td className={cell}>
-              <span className={mobileLabel}>Dernière publication : </span>
+              <span className={mobileLabel}>{t("admin.overview.label.lastPublished")} </span>
               <span data-testid="derniere-publication">
                 {c.lastPublishedAt ? (
-                  <time dateTime={c.lastPublishedAt.toISOString()}>{formatParisDateTime(c.lastPublishedAt)}</time>
+                  <time dateTime={c.lastPublishedAt.toISOString()}>{adminDateTime(locale, c.lastPublishedAt)}</time>
                 ) : (
-                  "Jamais"
+                  t("admin.overview.never")
                 )}
               </span>
             </td>
@@ -338,14 +397,16 @@ function ClientsTable({ clients, openAlerts }: { clients: AdminClientRow[]; open
                 <form action={ouvrirEspace}>
                   <input type="hidden" name="clientId" value={c.id} />
                   <button type="submit" className={`${darkButton} min-h-11 whitespace-nowrap`}>
-                    Ouvrir son espace<span className="sr-only"> : {c.name}</span>
+                    {t("admin.openSpace")}
+                    <span className="sr-only">{srName(locale, c.name)}</span>
                   </button>
                 </form>
                 <Link
                   href={`/admin/clients/${encodeURIComponent(c.id)}`}
                   className="inline-flex min-h-11 items-center justify-center rounded-xl border-2 border-prune-noir px-4 font-semibold text-prune-noir hover:bg-creme focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir"
                 >
-                  Gérer<span className="sr-only"> : {c.name}</span>
+                  {t("admin.manage")}
+                  <span className="sr-only">{srName(locale, c.name)}</span>
                 </Link>
               </div>
             </td>
@@ -356,7 +417,7 @@ function ClientsTable({ clients, openAlerts }: { clients: AdminClientRow[]; open
   );
 }
 
-function alertCount(n: number): string {
-  if (n === 0) return "Aucune alerte ouverte";
-  return n === 1 ? "1 alerte ouverte" : `${n} alertes ouvertes`;
+function alertCount(n: number, locale: Locale): string {
+  if (n === 0) return translateAdmin(locale, "admin.overview.noOpenAlerts");
+  return translateAdminPlural(locale, "admin.overview.openAlerts", n);
 }

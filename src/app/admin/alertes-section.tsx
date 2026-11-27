@@ -1,7 +1,11 @@
 import Link from "next/link";
+import { Fragment, type ReactNode } from "react";
+import { DEFAULT_LOCALE, interpolateParts, type Locale } from "@/i18n";
+import { adminTemplate, adminTranslator, srName } from "@/i18n/admin";
 import { ADMIN_ALERT_FILTERS, type AdminAlertView } from "@/server/alerts/view";
 import { alertTypeLabel } from "@/server/alerts/types";
 import { marquerAlerteTraitee, ouvrirEspace } from "./actions";
+import { ParisTime } from "./paris-time";
 
 /**
  * Alertes ouvertes, pour l'équipe Tevee (page /admin) : filtre par type,
@@ -12,23 +16,32 @@ export function AlertesSection({
   alerts,
   totalOpen,
   type,
+  locale = DEFAULT_LOCALE,
 }: {
   alerts: AdminAlertView[];
   totalOpen: number;
   /** Filtre en cours (type d'alerte), ou undefined pour toutes. */
   type: string | undefined;
+  /** Langue de l'admin connecté (T16c1). */
+  locale?: Locale;
 }) {
+  const t = adminTranslator(locale);
   const filters: { value: string | undefined; label: string }[] = [
-    { value: undefined, label: "Toutes" },
-    ...ADMIN_ALERT_FILTERS.map((t) => ({ value: t, label: alertTypeLabel(t) })),
+    { value: undefined, label: t("admin.alerts.all") },
+    ...ADMIN_ALERT_FILTERS.map((value) => ({ value, label: alertTypeLabel(value, locale) })),
   ];
+  const title = interpolateParts<ReactNode>(adminTemplate(locale, "admin.alerts.title"), {
+    count: <span data-testid="total-alertes">({totalOpen})</span>,
+  });
   return (
     // Un seul conteneur nommé, sans role="alert" (rien n'est lu d'un coup au chargement).
-    <section id="alertes" role="region" aria-label="Alertes ouvertes" className="flex flex-col gap-3">
+    <section id="alertes" role="region" aria-label={t("admin.alerts.region")} className="flex flex-col gap-3">
       <h2 className="text-2xl font-bold text-prune">
-        Alertes ouvertes <span data-testid="total-alertes">({totalOpen})</span>
+        {title.map((part, i) => (
+          <Fragment key={i}>{part}</Fragment>
+        ))}
       </h2>
-      <nav aria-label="Filtrer les alertes par type">
+      <nav aria-label={t("admin.alerts.filter")}>
         <ul className="flex flex-wrap gap-2">
           {filters.map((f) => {
             const current = f.value === type;
@@ -50,10 +63,10 @@ export function AlertesSection({
       </nav>
       {alerts.length === 0 ? (
         <p data-testid="aucune-alerte-admin" className="rounded-xl bg-creme px-4 py-3 text-prune">
-          Aucune alerte ouverte{type ? " de ce type" : ""}.
+          {type ? t("admin.alerts.noneOfType") : t("admin.alerts.none")}
         </p>
       ) : (
-        <ul className="flex flex-col gap-3" aria-label="Liste des alertes ouvertes">
+        <ul className="flex flex-col gap-3" aria-label={t("admin.alerts.list")}>
           {alerts.map((a) => (
             <li
               key={a.id}
@@ -64,18 +77,26 @@ export function AlertesSection({
               <div className="flex flex-col gap-1">
                 <p className="font-semibold text-prune-noir">
                   {a.typeLabel}
-                  {a.level === "critical" && " · critique"}
-                  {a.adminOnly && " · équipe Tevee seulement"}
+                  {a.level === "critical" && t("admin.alerts.critical")}
+                  {a.adminOnly && t("admin.alerts.teamOnly")}
                   {" — "}
-                  {a.clientName ?? "Sans client"}
+                  {a.clientName ?? t("admin.alerts.noClient")}
                 </p>
                 {a.target && <p className="text-sm break-words text-prune/80">{a.target}</p>}
                 <p className="text-sm text-prune/80">
-                  Ouverte le <time dateTime={a.openedAtIso}>{a.openedAt}</time> (heure de Paris)
-                  {a.emailed ? " · e-mail envoyé" : ""}
+                  <ParisTime
+                    locale={locale}
+                    text={a.openedAt}
+                    iso={a.openedAtIso}
+                    template="admin.alerts.openedAt"
+                    parentheses={false}
+                  />
+                  {a.emailed ? t("admin.alerts.emailed") : ""}
                 </p>
                 <details className="text-sm text-prune/90">
-                  <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Détail technique</summary>
+                  <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
+                    {t("admin.technicalDetail")}
+                  </summary>
                   <p data-testid="detail-technique" className="break-words whitespace-pre-wrap">
                     {a.message}
                   </p>
@@ -90,7 +111,11 @@ export function AlertesSection({
                     type="submit"
                     className="min-h-11 rounded-lg bg-prune-noir px-5 font-semibold text-creme hover:bg-prune focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
                   >
-                    Marquer comme traitée<span className="sr-only"> : {a.typeLabel}{a.target ? `, ${a.target}` : ""}</span>
+                    {t("admin.alerts.markHandled")}
+                    <span className="sr-only">
+                      {srName(locale, a.typeLabel)}
+                      {a.target ? `, ${a.target}` : ""}
+                    </span>
                   </button>
                 </form>
                 {a.clientId && (
@@ -100,7 +125,8 @@ export function AlertesSection({
                       type="submit"
                       className="min-h-11 rounded-lg border-2 border-prune-noir px-5 font-semibold text-prune-noir hover:bg-creme focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir"
                     >
-                      Ouvrir l&apos;espace<span className="sr-only"> : {a.clientName}</span>
+                      {t("admin.alerts.openSpace")}
+                      <span className="sr-only">{srName(locale, a.clientName ?? "")}</span>
                     </button>
                   </form>
                 )}

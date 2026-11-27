@@ -1,12 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Fragment, type ReactNode } from "react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { RestaurantSettingsForm } from "@/components/restaurant-settings-form";
+import { DEFAULT_LOCALE, interpolateParts, type Locale } from "@/i18n";
+import { formatWallTime } from "@/i18n/format";
+import {
+  adminTemplate,
+  adminTranslator,
+  srName,
+  translateAdmin,
+  translateAdminPlural,
+  type AdminKey,
+} from "@/i18n/admin";
 import { loadAdminClient } from "@/server/admin/overview";
 import { NotFoundError } from "@/server/auth";
 import { requireAdminSpace } from "@/server/auth/next";
-import { closingTimeNote } from "@/server/restaurants/settings";
+import { getRequestLocale } from "@/server/i18n/request";
+import { closingTimeNoteKind } from "@/server/restaurants/settings";
 import { ouvrirEspace } from "../../actions";
 import { MoveScreenForm, RemoveButton } from "../../ecrans/formulaires";
 import {
@@ -20,32 +32,47 @@ import { card, darkButton, notice, outlineButton } from "../../styles";
 import { restaurantAccessLabel } from "../acces";
 import { NewRestaurantForm, NewUserForm, UserRestaurantsForm } from "../formulaires";
 
-export const metadata: Metadata = { title: "Client — Tevee Screens" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translateAdmin(await getRequestLocale(), "admin.meta.client") };
+}
 
-const MESSAGES: Record<string, string> = {
-  "client=cree": "Client créé. Ajoutez-lui un utilisateur, puis attribuez-lui ses écrans depuis la vue d'ensemble.",
-  "client=desactive": "Client désactivé : ses utilisateurs ne peuvent plus se connecter.",
-  "client=reactive": "Client réactivé.",
-  "utilisateur=desactive": "Utilisateur désactivé : il ne peut plus se connecter.",
-  "utilisateur=reactive": "Utilisateur réactivé.",
+const MESSAGES: Record<string, AdminKey> = {
+  "client=cree": "admin.client.msg.created",
+  "client=desactive": "admin.client.msg.deactivated",
+  "client=reactive": "admin.client.msg.reactivated",
+  "utilisateur=desactive": "admin.client.msg.userDeactivated",
+  "utilisateur=reactive": "admin.client.msg.userReactivated",
 };
-const ERRORS: Record<string, string> = {
-  "utilisateur-introuvable": "Cet utilisateur est introuvable.",
-  refuse: "Action refusée. Rechargez la page.",
+const ERRORS: Record<string, AdminKey> = {
+  "utilisateur-introuvable": "admin.client.error.userNotFound",
+  refuse: "admin.clients.error.refused",
 };
 
-function pick(table: Record<string, string>, key: string): string | null {
-  return Object.hasOwn(table, key) ? table[key]! : null;
+function pick(locale: Locale, table: Record<string, AdminKey>, key: string): string | null {
+  return Object.hasOwn(table, key) ? adminTemplate(locale, table[key]!) : null;
+}
+
+/** « 2 écrans · ferme à 01:30 (dans la nuit, après minuit) » / « 2 screens · closes at 1:30 AM (during the night, after midnight) ». */
+function closingSummary(locale: Locale, r: { closingTime: string | null; openAllDay: boolean }): string {
+  if (r.openAllDay) return translateAdmin(locale, "admin.client.openAllDay");
+  if (r.closingTime === null) return translateAdmin(locale, "admin.client.closingNotSet");
+  const time = formatWallTime(locale, r.closingTime);
+  const note = closingTimeNoteKind(r.closingTime);
+  if (note === "afterMidnight") return translateAdmin(locale, "admin.client.closesAtAfterMidnight", { time });
+  if (note === "nextMorning") return translateAdmin(locale, "admin.client.closesAtNextMorning", { time });
+  return translateAdmin(locale, "admin.client.closesAt", { time });
 }
 
 /** Équipe Tevee : un client, ses utilisateurs et ses écrans. */
 export default async function AdminClientPage({ params, searchParams }: PageProps<"/admin/clients/[id]">) {
   const session = await requireAdminSpace();
+  const locale = session.user.locale ?? DEFAULT_LOCALE;
+  const t = adminTranslator(locale);
   const { id } = await params;
   const query = await searchParams;
   let detail;
   try {
-    detail = await loadAdminClient(session.ctx, id, new Date());
+    detail = await loadAdminClient(session.ctx, id, new Date(), { locale });
   } catch (error) {
     if (error instanceof NotFoundError) notFound();
     throw error;
@@ -55,25 +82,32 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
   const restaurantChoices = restaurants.map((r) => ({ id: r.id, name: r.name }));
   const severalRestaurants = restaurants.length > 1;
   const message =
-    (typeof query.client === "string" && pick(MESSAGES, `client=${query.client}`)) ||
-    (typeof query.utilisateur === "string" && pick(MESSAGES, `utilisateur=${query.utilisateur}`)) ||
+    (typeof query.client === "string" && pick(locale, MESSAGES, `client=${query.client}`)) ||
+    (typeof query.utilisateur === "string" && pick(locale, MESSAGES, `utilisateur=${query.utilisateur}`)) ||
     null;
-  const error = typeof query.erreur === "string" ? pick(ERRORS, query.erreur) : null;
+  const error = typeof query.erreur === "string" ? pick(locale, ERRORS, query.erreur) : null;
+  const noScreens = interpolateParts<ReactNode>(adminTemplate(locale, "admin.client.noScreens"), {
+    link: (
+      <Link href="/admin" className="inline-flex min-h-11 items-center font-semibold underline">
+        {t("admin.client.overviewLink")}
+      </Link>
+    ),
+  });
   const preparing = screens.some((s) => s.latestJob?.active);
 
   return (
     <>
       {preparing && <AutoRefresh active />}
-      <nav aria-label="Fil d'Ariane" className="text-sm">
+      <nav aria-label={t("admin.breadcrumb")} className="text-sm">
         <Link href="/admin/clients" className="inline-flex min-h-11 items-center font-semibold text-prune-noir underline">
-          ← Tous les clients
+          {t("admin.client.allClients")}
         </Link>
       </nav>
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-3xl font-bold tracking-tight break-words text-prune">{client.name}</h1>
           <p className="text-prune/80">
-            {[client.city, client.active ? "Client actif" : "Client désactivé"].filter(Boolean).join(" · ")}
+            {[client.city, client.active ? t("admin.client.active") : t("admin.client.inactive")].filter(Boolean).join(" · ")}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -81,14 +115,15 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
             <form action={ouvrirEspace}>
               <input type="hidden" name="clientId" value={client.id} />
               <button type="submit" className={darkButton}>
-                Ouvrir son espace<span className="sr-only"> : {client.name}</span>
+                {t("admin.openSpace")}
+                <span className="sr-only">{srName(locale, client.name)}</span>
               </button>
             </form>
           )}
           <form action={client.active ? desactiverClient : reactiverClient}>
             <input type="hidden" name="clientId" value={client.id} />
             <button type="submit" className={outlineButton}>
-              {client.active ? "Désactiver le client" : "Réactiver le client"}
+              {client.active ? t("admin.client.deactivate") : t("admin.client.reactivate")}
             </button>
           </form>
         </div>
@@ -108,12 +143,12 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
       <div className="flex flex-wrap items-start gap-6">
         <section aria-labelledby="utilisateurs" className={`${card} flex min-w-0 flex-[3_1_28rem] flex-col gap-3`}>
           <h2 id="utilisateurs" className="text-xl font-bold text-prune-noir">
-            Utilisateurs ({users.length})
+            {t("admin.client.users", { count: users.length })}
           </h2>
           {users.length === 0 ? (
-            <p className="text-prune/80">Aucun utilisateur pour ce client.</p>
+            <p className="text-prune/80">{t("admin.client.noUsers")}</p>
           ) : (
-            <ul className="flex flex-col divide-y divide-prune/10" aria-label="Utilisateurs du client">
+            <ul className="flex flex-col divide-y divide-prune/10" aria-label={t("admin.client.usersList")}>
               {users.map((u) => (
                 <li key={u.id} data-testid="utilisateur" className="flex flex-col gap-2 py-3">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -122,7 +157,7 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                         {u.name}
                         {!u.active && (
                           <span className="ml-2 rounded-full bg-prune/10 px-2 py-0.5 text-xs font-semibold text-prune">
-                            désactivé
+                            {t("admin.deactivatedBadge")}
                           </span>
                         )}
                       </p>
@@ -132,6 +167,7 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                         <p className="text-sm font-semibold break-words text-prune" data-testid="acces-utilisateur">
                           {restaurantAccessLabel(u.limitedToRestaurants, restaurantAccess.get(u.id) ?? [], restaurantNames, {
                             singleRestaurant: !severalRestaurants,
+                            locale,
                           })}
                         </p>
                       )}
@@ -140,8 +176,8 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                       <input type="hidden" name="clientId" value={client.id} />
                       <input type="hidden" name="userId" value={u.id} />
                       <button type="submit" className={outlineButton}>
-                        {u.active ? "Désactiver" : "Réactiver"}
-                        <span className="sr-only"> : {u.name}</span>
+                        {u.active ? t("admin.client.deactivateUser") : t("admin.client.reactivateUser")}
+                        <span className="sr-only">{srName(locale, u.name)}</span>
                       </button>
                     </form>
                   </div>
@@ -151,6 +187,7 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                     restaurants={restaurantChoices}
                     limited={u.limitedToRestaurants}
                     restaurantIds={restaurantAccess.get(u.id) ?? []}
+                    locale={locale}
                   />
                 </li>
               ))}
@@ -160,71 +197,63 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
         {client.active && (
           <section aria-labelledby="nouvel-utilisateur" className={`${card} flex min-w-0 flex-[2_1_20rem] flex-col gap-3`}>
             <h2 id="nouvel-utilisateur" className="text-xl font-bold text-prune-noir">
-              Nouvel utilisateur
+              {t("admin.client.newUser")}
             </h2>
-            <NewUserForm clientId={client.id} clientName={client.name} restaurants={restaurantChoices} />
+            <NewUserForm clientId={client.id} clientName={client.name} restaurants={restaurantChoices} locale={locale} />
           </section>
         )}
       </div>
 
       <section aria-labelledby="restaurants-client" className={`${card} flex flex-col gap-3`}>
         <h2 id="restaurants-client" className="text-xl font-bold text-prune-noir">
-          Restaurants ({restaurants.length})
+          {t("admin.client.restaurants", { count: restaurants.length })}
         </h2>
-        <p className="text-sm text-prune/80">
-          L&apos;heure de fermeture sert à la diffusion express « Jusqu&apos;à la fermeture » (heure de Paris). Une
-          heure avant 06:00 veut dire dans la nuit, après minuit (ex. 01:30). Le commerçant peut aussi la régler
-          lui-même.
-        </p>
-        <ul className="flex flex-col divide-y divide-prune/10" aria-label="Restaurants du client">
+        <p className="text-sm text-prune/80">{t("admin.client.closingHelp")}</p>
+        <ul className="flex flex-col divide-y divide-prune/10" aria-label={t("admin.client.restaurantsList")}>
           {restaurants.map((r) => (
             <li key={r.id} data-testid="restaurant" className="flex flex-col gap-2 py-3">
               <p className="font-semibold break-words text-prune-noir">{r.name}</p>
               <p className="text-sm text-prune/75">
-                {r.screenCount} écran{r.screenCount > 1 ? "s" : ""} ·{" "}
-                {r.openAllDay
-                  ? "ouvert 24 h/24"
-                  : r.closingTime === null
-                    ? "heure de fermeture pas encore indiquée"
-                    : `ferme à ${r.closingTime}${closingTimeNote(r.closingTime)}`}
+                {translateAdminPlural(locale, "admin.clients.screens", r.screenCount)} · {closingSummary(locale, r)}
               </p>
               <RestaurantSettingsForm
                 action={modifierRestaurant}
                 restaurant={{ id: r.id, name: r.name, closingTime: r.closingTime, openAllDay: r.openAllDay }}
                 showName
-                formLabel={`Réglages du restaurant ${r.name}`}
+                formLabel={t("admin.client.restaurantForm", { name: r.name })}
+                locale={locale}
               />
             </li>
           ))}
         </ul>
-        <NewRestaurantForm clientId={client.id} clientName={client.name} />
+        <NewRestaurantForm clientId={client.id} clientName={client.name} locale={locale} />
       </section>
 
       <section aria-labelledby="ecrans-client" className={`${card} flex flex-col gap-3`}>
         <h2 id="ecrans-client" className="text-xl font-bold text-prune-noir">
-          Écrans ({screens.length})
+          {t("admin.client.screens", { count: screens.length })}
         </h2>
         {screens.length === 0 ? (
           <p className="text-prune/80">
-            Aucun écran. Attribuez-en un depuis « Nouveaux écrans détectés » sur la{" "}
-            <Link href="/admin" className="inline-flex min-h-11 items-center font-semibold underline">
-              vue d&apos;ensemble
-            </Link>
-            .
+            {noScreens.map((part, i) => (
+              <Fragment key={i}>{part}</Fragment>
+            ))}
           </p>
         ) : (
-          <ul className="flex flex-col divide-y divide-prune/10" aria-label="Écrans du client">
+          <ul className="flex flex-col divide-y divide-prune/10" aria-label={t("admin.client.screensList")}>
             {screens.map((s) => (
               <li key={s.id} className="flex flex-col gap-3 py-3 md:flex-row md:items-center md:justify-between">
                 <div className="min-w-0">
                   <p className="font-semibold break-words text-prune-noir">{s.name}</p>
                   {severalRestaurants && (
                     <p className="text-sm font-semibold break-words text-prune" data-testid="restaurant-ecran">
-                      Restaurant : {(s.restaurantId && restaurantNames.get(s.restaurantId)) ?? "aucun"}
+                      {t("admin.client.screenRestaurant", {
+                        name: (s.restaurantId && restaurantNames.get(s.restaurantId)) ?? t("admin.client.noRestaurant"),
+                      })}
                     </p>
                   )}
                   <p className="text-sm text-prune/75">
-                    Écran Xibo n° {s.xiboDisplayId} · {s.stateLabel} · dernier contact {s.lastContact}
+                    {t("admin.screenLine", { id: s.xiboDisplayId, state: s.stateLabel, lastContact: s.lastContact })}
                   </p>
                   {s.latestJob && (
                     <p className="text-sm font-semibold text-prune-noir" data-testid="etat-preparation">
@@ -239,18 +268,21 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                       screenName={s.name}
                       restaurantId={s.restaurantId}
                       restaurants={restaurantChoices}
+                      locale={locale}
                     />
                   )}
                   <Link
                     href={`/admin/ecrans/${encodeURIComponent(s.id)}`}
                     className={outlineButton}
                   >
-                    Gérer l&apos;écran<span className="sr-only"> : {s.name}</span>
+                    {t("admin.client.manageScreen")}
+                    <span className="sr-only">{srName(locale, s.name)}</span>
                   </Link>
                   <RemoveButton
                     expected={{ screenId: s.id, clientId: s.clientId, latestJobId: s.latestJobId }}
                     screenName={s.name}
                     clientName={client.name}
+                    locale={locale}
                   />
                 </div>
               </li>

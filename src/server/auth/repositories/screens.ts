@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { translateAdmin } from "@/i18n/admin";
 import type { Database } from "@/server/db";
 import {
   campaignScreens,
@@ -97,9 +98,9 @@ export const SCREEN_NAME_MAX_LENGTH = 100;
 function cleanScreenName(name: string): string {
   const cleaned = typeof name === "string" ? name.trim() : "";
   if (cleaned === "" || cleaned.length > SCREEN_NAME_MAX_LENGTH) {
-    throw new ValidationError(`Le nom de l'écran doit faire entre 1 et ${SCREEN_NAME_MAX_LENGTH} caractères.`);
+    throw new ValidationError({ key: "admin.error.screenNameLength", params: { max: SCREEN_NAME_MAX_LENGTH } });
   }
-  if (hasControlCharacters(cleaned)) throw new ValidationError("Le nom de l'écran contient des caractères invalides.");
+  if (hasControlCharacters(cleaned)) throw new ValidationError({ key: "admin.error.screenNameInvalid" });
   return cleaned;
 }
 
@@ -135,8 +136,7 @@ export interface AssignmentExpectation {
 }
 
 /** Message quand l'écran a changé depuis l'affichage du formulaire. */
-export const SCREEN_CHANGED_MEANWHILE =
-  "Cet écran a changé entre-temps (attribué, retiré ou relancé par ailleurs) : rechargez la page.";
+export const SCREEN_CHANGED_MEANWHILE = translateAdmin("fr", "admin.error.screenChanged");
 
 /** Dernière tâche « prepare_screen » de l'écran (sous le verrou de la ligne de l'écran). */
 async function latestPrepareJob(tx: Executor, screenId: string): Promise<Job | undefined> {
@@ -215,9 +215,7 @@ export async function assignInTx(
     .where(eq(expressBroadcastScreens.screenId, id))
     .limit(1);
   if (inCampaign || inExpress) {
-    throw new ValidationError(
-      "Retirez d'abord cet écran des campagnes et diffusions de son client actuel.",
-    );
+    throw new ValidationError({ key: "admin.error.screenInUse" });
   }
 
   const removed = await tx
@@ -385,11 +383,11 @@ export function screensRepository(db: Database) {
               (name === undefined || name === current.name) &&
               (options.restaurantId === undefined || options.restaurantId === current.restaurantId);
             if (sameRequest) return { screen: current, previous: current, job: latest, alreadyRequested: true };
-            throw new ValidationError(SCREEN_CHANGED_MEANWHILE);
+            throw new ValidationError({ key: "admin.error.screenChanged" });
           }
         }
         if (clientId !== null && current.clientId !== clientId && name === undefined) {
-          throw new ValidationError("Donnez un nom à l'écran pour ce client.");
+          throw new ValidationError({ key: "admin.error.screenNameRequired" });
         }
         if (clientId !== null) {
           const [client] = await tx
@@ -399,7 +397,7 @@ export function screensRepository(db: Database) {
             .for("share");
           if (!client) throw new NotFoundError("client");
           if (!client.active) {
-            throw new ValidationError("Ce client est désactivé : impossible de lui attribuer un écran.");
+            throw new ValidationError({ key: "admin.error.clientInactiveScreen" });
           }
         }
         // Toute tâche qui touche cet écran, quel que soit son type (règle T06a).
@@ -420,7 +418,7 @@ export function screensRepository(db: Database) {
           .where(and(touchesScreen, eq(jobs.status, "running")))
           .limit(1);
         if (running) {
-          throw new ValidationError("Une tâche sur cet écran est en cours dans Xibo : réessayez dans une minute.");
+          throw new ValidationError({ key: "admin.error.screenJobRunning" });
         }
 
         const assigned = await assignInTx(tx, ctx, id, clientId, options.restaurantId);
@@ -471,7 +469,7 @@ export function screensRepository(db: Database) {
       return db.transaction(async (tx) => {
         const existing = await lockVisibleScreen(tx, ctx, id);
         if (existing.clientId === null) {
-          throw new ValidationError("Cet écran n'est attribué à aucun client : attribuez-le d'abord.");
+          throw new ValidationError({ key: "admin.error.screenNotAssigned" });
         }
         const target = await resolveScreenRestaurant(tx, existing.clientId, restaurantId, existing);
         return moveToRestaurantInTx(tx, ctx, existing, target);

@@ -68,7 +68,7 @@ export async function assignScreen(
   options: AssignScreenOptions = {},
 ): Promise<ScreenAssignment> {
   const data = options.data ?? getDataAccess();
-  if (typeof clientId !== "string" || clientId === "") throw new ValidationError("Choisissez un client.");
+  if (typeof clientId !== "string" || clientId === "") throw new ValidationError({ key: "admin.action.chooseClient" });
   // Droits (admin global), client existant et actif, restaurant du client, nom valide : vérifiés par la garde.
   const result = await data.screens.assignWithXiboJob(adminContext, screenId, clientId, {
     name: displayName,
@@ -106,6 +106,6 @@ export async function moveScreenToRestaurant(
   options: { data?: DataAccess } = {},
 ): Promise<Screen> {
   const data = options.data ?? getDataAccess();
-  if (typeof restaurantId !== "string" || restaurantId === "") throw new ValidationError("Choisissez un restaurant.");
+  if (typeof restaurantId !== "string" || restaurantId === "") throw new ValidationError({ key: "admin.error.chooseRestaurant" });
   return data.screens.moveToRestaurant(adminContext, screenId, restaurantId);
 }
