@@ -2,6 +2,34 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-27 12:45 — Session automatique
+- Tickets fusionnés :
+  - **T14c + T14c2 — démarrage et configuration** (commit de fusion cebbcb8). Contrôle complet (6 025 tests) et construction de l'app verts. Merci pour votre réponse sur le secret Xibo (plus de 16 caractères) : c'est fusionné tel quel. Ce que ça change :
+    - le serveur et le worker **refusent de démarrer en production sans adresse de base de données**, ou avec une base « en mémoire » (qui perdrait tout au redémarrage) ; le message d'erreur n'affiche jamais le mot de passe ;
+    - le secret Xibo (`XIBO_CLIENT_SECRET`) doit faire au moins 16 caractères ;
+    - si l'adresse IP des visiteurs est inconnue, un attaquant ne peut plus bloquer la connexion de tout le monde ;
+    - la construction de l'app est ajoutée à la vérification automatique GitHub ; un test de bout en bout cassé est réparé.
+    - **Pour votre `.env.local`** : la valeur factice du secret Xibo passe de `exemple` à `secret-factice-01`.
+  - **T14d — un seul worker, et un arrêt propre** (commit de fusion 590d7ba, 3 tours) :
+    - **un seul worker par base** : si un deuxième worker est lancé sur la même base PostgreSQL, il s'arrête tout de suite avec « Un autre worker tourne déjà sur cette base : arrêt. » (avant, deux workers auraient fait le travail en double) ;
+    - **arrêt propre** : quand on arrête le worker, il finit sa tâche, puis attend au plus 20 s l'e-mail d'alerte en cours d'envoi avant de fermer la base. Avant, cet e-mail pouvait repartir une deuxième fois au redémarrage ;
+    - si PostgreSQL redémarre, le worker s'arrête (code 1) : il faut qu'il soit relancé automatiquement par le système (voir ci-dessous) ;
+    - nouvelle commande recommandée pour lancer le worker en service (dans le README) : `node --conditions=react-server --import tsx src/worker/index.ts`, avec `NODE_ENV=production`. L'ancienne (`npx tsx …`) pouvait couper l'arrêt propre.
+    - Tours : au tour 1, la relecture a trouvé que le verrou pouvait rester pris si la fermeture de la base échouait, et que le texte donnait de mauvais délais pour Docker ; corrigé au tour 2. Au tour 3, seules des données de test ont été mises à jour (règle du secret de T14c).
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, section T14d) : verrou consultatif PostgreSQL (rien en base, pas de migration) ; pas de verrou avec PGlite (un seul processus par base de toute façon) ; attente de 20 s pour l'e-mail à l'arrêt ; dans la section T12, la marge tolérée entre les horloges des machines est corrigée (1 min, pas 4) ; doublon d'e-mail possible si le serveur SMTP reçoit le message sans le confirmer (limite du protocole, acceptée). Pas de nouvelle dépendance. Le script `npm run worker` (développement) n'a pas changé : deux contrôles de sécurité du code l'interdisent, c'est noté au backlog.
+- Petits soucis de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; les contrôles ont été faits avec le vrai.
+- À vérifier par Mehdi sur le vrai serveur (rien n'est envoyé à Xibo par T14c/T14d) :
+  1. **T14c** : sur le serveur, lancez l'app (`next start`) sans `DATABASE_URL`, puis avec `DATABASE_URL=pglite:memory` : elle doit refuser de démarrer avec un message clair. Avec la vraie adresse `postgres://…` : elle démarre. Même chose pour le worker avec `NODE_ENV=production`.
+  2. **T14c** : avec `TRUSTED_PROXY_HOPS=1` derrière votre vrai proxy, envoyez depuis un poste extérieur l'en-tête `X-Forwarded-For: inconnue` et 30 mauvais mots de passe : votre adresse doit être bloquée. Vérifiez aussi que le port de l'app n'est pas joignable sans passer par le proxy.
+  3. **T14d** : lancez le worker avec la commande du README. Dans un 2e terminal, lancez-en un deuxième sur la même base : il doit afficher « Un autre worker tourne déjà sur cette base : arrêt. » et s'arrêter (`echo $?` → 1).
+  4. **T14d** : si la base passe par PgBouncer en mode « transaction », dites-le-nous : le verrou ne marche pas dans ce mode (il faut une connexion directe ou le mode « session »).
+  5. **T14d** : réglez le délai d'arrêt du système à au moins 30 s plus la durée d'une tâche longue (Docker : `stop_grace_period`, 10 s par défaut ; systemd : `TimeoutStopSec`) et la relance automatique (`restart: always` / `Restart=always`). Puis arrêtez le service : le journal du worker doit montrer « Arrêt propre du worker. ».
+  6. **T14d** : redémarrez PostgreSQL pendant que le worker tourne : il doit écrire que la connexion du verrou est perdue, s'arrêter, puis être relancé tout seul.
+  7. **T14d** : vérifiez qu'avec un mauvais mot de passe de base, le message du worker ne montre que `code 28P01`, jamais le mot de passe ni l'adresse.
+  8. Horloges des machines synchronisées (NTP) : écart toléré 1 min.
+- Prochain ticket : **T16a** (anglais — mécanique et choix de la langue), à découper en commençant par la mécanique (dictionnaires, langue par utilisateur, sélecteur, formats de date) ; puis T16b, T16c, et le reste de T14.
+
 ## 2026-11-27 08:20 — Session automatique
 - Tickets fusionnés :
   - **T14b** — **le dernier trou du « verrou » de l'attribution des écrans est fermé** (commit de fusion f37229e, 2 tours). En novembre, vous aviez accepté de fusionner T06f avec deux petits trous connus dans le contrôle automatique qui empêche le code des pages d'atteindre un module protégé par un détour. Ces deux trous sont bouchés : le contrôle n'accepte plus le détour « fonction maison », ni une fausse fonction qui porte le nom d'une fonction autorisée. Les 4 tests marqués « échec attendu » à cause de ces trous sont redevenus des tests normaux, et verts. Au tour 1, la QA a encore trouvé 6 variantes théoriques ; elles sont refusées au tour 2. Il reste quelques variantes encore plus tordues qui ne marchent pas en vrai (l'outil de construction de Next ne les suit pas) : notées au backlog, non bloquantes. Rien ne change pour les commerçants ni pour vous à l'écran.
