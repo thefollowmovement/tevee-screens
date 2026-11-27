@@ -12,7 +12,7 @@ import { processSingleton } from "@/server/db/process-singleton";
 import { createAuth } from "./better-auth";
 import { resolveTrustedProxyHops } from "./config";
 import type { AccessContext } from "./context";
-import { LoginAttemptGuard } from "./login-rate-limit";
+import { LoginAttemptGuard, UNKNOWN_IP } from "./login-rate-limit";
 import { createAuthService, type AuthService, type CurrentSession } from "./session";
 
 let service: AuthService | undefined;
@@ -83,13 +83,14 @@ export async function requireAdminSpace(): Promise<CurrentSession> {
  * ajoute à la fin l'adresse qu'il voit ; ce qui est avant a pu être inventé
  * par le visiteur). N = 0 (par défaut) : l'en-tête est ignoré — Next ne
  * fournit pas l'adresse de la connexion séparément — et la clé est « inconnue »
- * (la limite devient alors : 5 échecs par e-mail).
+ * (`UNKNOWN_IP` : la limite devient alors 5 échecs par e-mail, sans limite par
+ * IP commune à tous les visiteurs, T14c).
  */
 export function clientIp(h: Headers, hops: number = resolveTrustedProxyHops()): string {
-  if (hops <= 0) return "inconnue";
+  if (hops <= 0) return UNKNOWN_IP;
   const parts = (h.get("x-forwarded-for") ?? "").split(",").map((p) => p.trim());
-  if (parts.length < hops) return "inconnue";
-  return parts[parts.length - hops] || "inconnue";
+  if (parts.length < hops) return UNKNOWN_IP;
+  return parts[parts.length - hops] || UNKNOWN_IP;
 }
 
 /** Message quand une action vise un autre espace que celui de la session. */

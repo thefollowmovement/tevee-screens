@@ -63,6 +63,8 @@ describe("instrumentation (register au démarrage du serveur)", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("BETTER_AUTH_SECRET", "court");
     vi.stubEnv("BETTER_AUTH_URL", "https://ecrans.example.com");
+    // T14c : base obligatoire en production (vérifiée aussi au démarrage).
+    vi.stubEnv("DATABASE_URL", "postgres://tevee:motdepasse-factice@localhost:5432/tevee");
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const exit = vi.fn();
@@ -116,6 +118,7 @@ describe("T04 tour 3 : avertissement au démarrage si TRUSTED_PROXY_HOPS=0 en pr
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
     vi.stubEnv("BETTER_AUTH_URL", "https://ecrans.example.com");
+    vi.stubEnv("DATABASE_URL", "postgres://tevee:motdepasse-factice@localhost:5432/tevee");
     vi.stubEnv("TRUSTED_PROXY_HOPS", "0");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const exit = vi.fn();

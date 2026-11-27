@@ -135,11 +135,13 @@ describe("QA tour 3 : limite de 30 par IP", () => {
     }
   });
 
-  it("TRUSTED_PROXY_HOPS=0 (clé « inconnue ») : LIMITE CONNUE documentée — 30 échecs de n'importe qui bloquent toutes les connexions", async () => {
+  // T14c : limite levée — la clé « inconnue » n'a plus de compteur par IP
+  // commun à tout le monde. L'avertissement de démarrage reste.
+  it("TRUSTED_PROXY_HOPS=0 (clé « inconnue ») : 30 échecs de n'importe qui ne bloquent plus les autres connexions (T14c)", async () => {
     const { service } = guarded();
     for (let i = 0; i < 30; i++) await service.signIn({ email: `w${i}@ex.fr`, password: WRONG, ip: "inconnue" });
     expect(await service.signIn({ email: EMAILS.admin, password: PASSWORDS.admin, ip: "inconnue" })).toMatchObject({
-      reason: "rate_limited",
+      ok: true,
     });
     expect(authConfigWarnings({ NODE_ENV: "production" }).join(" ")).toMatch(/TRUSTED_PROXY_HOPS=0/);
   });

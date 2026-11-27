@@ -12,13 +12,21 @@
 // pleine, la nouvelle tentative est refusée.
 import "server-only";
 
-/** Valeurs par défaut (documentées dans docs/decisions.md, T04). */
+/**
+ * Clé d'adresse IP quand celle du visiteur n'est pas connue
+ * (`TRUSTED_PROXY_HOPS=0`, en-tête X-Forwarded-For absent ou trop court).
+ * T14c : la limite par IP ne s'applique pas à cette clé (sinon tous les
+ * visiteurs partageraient le même compteur) ; les limites par e-mail restent.
+ */
+export const UNKNOWN_IP = "inconnue";
+
+/** Valeurs par défaut (documentées dans docs/decisions.md, T04 et T14c). */
 export const LOGIN_LIMITS = {
   /** Échecs par couple (e-mail, IP). */
   perEmailAndIp: 5,
   /** Échecs par e-mail, quelle que soit l'IP. */
   perEmail: 20,
-  /** Échecs par IP, toutes adresses e-mail confondues (clé « inconnue » comprise). */
+  /** Échecs par IP connue, toutes adresses e-mail confondues (pas pour la clé « inconnue », T14c). */
   perIp: 30,
   /** Fenêtre glissante. */
   windowMs: 15 * 60_000,
@@ -145,7 +153,9 @@ export type AcquireResult =
 /**
  * Trois limites combinées sur 15 minutes : 5 échecs par (e-mail, IP), 20 échecs
  * par e-mail quelle que soit l'IP, 30 échecs par IP toutes adresses e-mail
- * confondues.
+ * confondues. Quand l'IP est inconnue (`UNKNOWN_IP`), la limite par IP n'est
+ * pas appliquée : restent 5 échecs par e-mail (couple e-mail + « inconnue »)
+ * et 20 par e-mail.
  */
 export class LoginAttemptGuard {
   readonly byEmailAndIp: LoginRateLimiter;
@@ -175,19 +185,22 @@ export class LoginAttemptGuard {
   acquire(email: string, ip: string): AcquireResult {
     const pairKey = LoginRateLimiter.key(email, ip);
     const emailKey = email.trim().toLowerCase();
-    const checks = [this.byEmailAndIp.check(pairKey), this.byEmail.check(emailKey), this.byIp.check(ip)];
+    // IP inconnue : pas de compteur commun à tous les visiteurs.
+    const limitIp = ip !== UNKNOWN_IP;
+    const checks = [this.byEmailAndIp.check(pairKey), this.byEmail.check(emailKey)];
+    if (limitIp) checks.push(this.byIp.check(ip));
     const blocked = checks.filter((c): c is { allowed: false; retryAfterMs: number } => !c.allowed);
     if (blocked.length > 0) {
       return { allowed: false, reason: "limit", retryAfterMs: Math.max(...blocked.map((c) => c.retryAfterMs)) };
     }
     // Place vérifiée dans les trois tables AVANT d'écrire dans l'une d'elles :
     // soit la tentative est notée partout, soit nulle part.
-    if (!this.byEmailAndIp.hasRoom(pairKey) || !this.byEmail.hasRoom(emailKey) || !this.byIp.hasRoom(ip)) {
+    if (!this.byEmailAndIp.hasRoom(pairKey) || !this.byEmail.hasRoom(emailKey) || (limitIp && !this.byIp.hasRoom(ip))) {
       return { allowed: false, reason: "full", retryAfterMs: this.byIp.windowMs };
     }
     this.byEmailAndIp.recordFailure(pairKey);
     const emailStamp = this.byEmail.recordFailure(emailKey);
-    const ipStamp = this.byIp.recordFailure(ip);
+    const ipStamp = limitIp ? this.byIp.recordFailure(ip) : null;
     return {
       allowed: true,
       succeeded: () => {

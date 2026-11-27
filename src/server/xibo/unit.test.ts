@@ -71,7 +71,7 @@ describe("configuration", () => {
     const config = readXiboConfigFromEnv({
       XIBO_URL: "http://localhost:4010/api/",
       XIBO_CLIENT_ID: "exemple",
-      XIBO_CLIENT_SECRET: "exemple",
+      XIBO_CLIENT_SECRET: "secret-factice-01",
     });
     expect(config.url).toBe("http://localhost:4010");
     expect(config.clientId).toBe("exemple");

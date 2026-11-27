@@ -1,6 +1,7 @@
 import "server-only";
 
 import { XiboConfigError } from "./errors";
+import { assertXiboClientSecret } from "./secret";
 
 /** Trace d'un appel, utilisée par les tests de conformité au swagger. */
 export interface XiboRequestTrace {
@@ -69,6 +70,7 @@ export function readXiboConfigFromEnv(env: Record<string, string | undefined> = 
       `Configuration Xibo incomplète : variable(s) manquante(s) ${manquantes.join(", ")}.`,
     );
   }
+  assertXiboClientSecret(env.XIBO_CLIENT_SECRET as string);
   return {
     url: normalizeXiboUrl(env.XIBO_URL as string),
     clientId: (env.XIBO_CLIENT_ID as string).trim(),

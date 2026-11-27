@@ -74,13 +74,14 @@ describe("QA seed — jamais dans une vraie base PostgreSQL par accident", () =>
   });
 
   it.each([
-    ["URL PostgreSQL", FAUSSE_BASE],
-    ["URL avec espaces", `  ${FAUSSE_BASE}  `],
-    ["postgresql://", "postgresql://demo@127.0.0.1:1/tevee"],
-    ["préfixe PGlite en majuscules (pris pour PostgreSQL)", "PGLITE:memory"],
-  ])("seed(%s) refusé sans --force-postgres, immédiatement", async (_nom, url) => {
+    ["URL PostgreSQL", FAUSSE_BASE, /Refusé/],
+    ["URL avec espaces", `  ${FAUSSE_BASE}  `, /Refusé/],
+    ["postgresql://", "postgresql://demo@127.0.0.1:1/tevee", /Refusé/],
+    // T14c : adresse ni postgres(ql):// ni pglite: (sensible à la casse) → refusée d'emblée.
+    ["préfixe PGlite en majuscules (adresse non acceptée)", "PGLITE:memory", /n'est pas une adresse de base acceptée/],
+  ])("seed(%s) refusé sans --force-postgres, immédiatement", async (_nom, url, message) => {
     const start = Date.now();
-    await expect(seed(url)).rejects.toThrow(/Refusé/);
+    await expect(seed(url)).rejects.toThrow(message);
     expect(Date.now() - start).toBeLessThan(2000);
   });
 

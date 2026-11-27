@@ -5,6 +5,7 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDatabase, resolveDatabaseTarget, type DatabaseHandle } from "./client";
+import { DatabaseConfigError } from "./database-url";
 import * as dbIndex from "./index";
 import * as unsafeSystem from "./unsafe-system";
 import { appMeta } from "./schema";
@@ -46,17 +47,21 @@ describe("resolveDatabaseTarget — cas limites", () => {
   // Sécurité : une URL de production mal écrite ne doit JAMAIS retomber
   // silencieusement sur une base PGlite en mémoire (perte de données au
   // redémarrage). Seules la valeur vide et le préfixe exact `pglite:` y mènent.
-  it.each([
-    "not-a-url",
-    "postgres://",
-    "postgres://u:motdepasse@",
-    "mysql://u:p@hote/base",
-    "pglite",
-    "memory",
-    "PGLITE:memory",
-  ])("ne retombe pas sur PGlite pour la valeur invalide %j", (valeur) => {
-    expect(resolveDatabaseTarget(valeur).kind).toBe("postgres");
-  });
+  // T14c : une valeur qui n'est ni postgres(ql):// ni pglite: est désormais
+  // refusée (erreur claire) au lieu d'être tentée comme PostgreSQL.
+  it.each(["postgres://", "postgres://u:motdepasse@"])(
+    "ne retombe pas sur PGlite pour la valeur invalide %j",
+    (valeur) => {
+      expect(resolveDatabaseTarget(valeur).kind).toBe("postgres");
+    },
+  );
+
+  it.each(["not-a-url", "mysql://u:p@hote/base", "pglite", "memory", "PGLITE:memory"])(
+    "ne retombe pas sur PGlite pour la valeur invalide %j (refusée)",
+    (valeur) => {
+      expect(() => resolveDatabaseTarget(valeur)).toThrow(DatabaseConfigError);
+    },
+  );
 });
 
 describe("createDatabase — URL PostgreSQL injoignable ou invalide", () => {
