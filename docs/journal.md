@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-27 06:10 — Session automatique
+- Tickets fusionnés :
+  - **T13b** — **la page « Écarts avec Xibo » et le bouton « Revérifier »** (commit de fusion 395219c, 2 tours). Dans l'espace admin, nouveau menu « Écarts avec Xibo » :
+    - la liste des écarts encore ouverts, rangés par écran : le client, le restaurant (seulement si le client en a plusieurs), l'écran (lien vers sa fiche), puis pour chaque écart une phrase claire (par ex. « Le média « Promo.jpg » publié manque dans la playlist »), le niveau écrit en toutes lettres (Critique / Avertissement) et depuis quand (« le 20 nov. à 14:32, depuis 2 h ») ; le détail technique est dans un bloc repliable ;
+    - les écrans avec un écart critique d'abord, puis les plus anciens ; s'il n'y a rien : « Aucun écart : Xibo correspond à ce que Tevee a publié. » ;
+    - **« Revérifier »** sur chaque écran : l'app relit tout de suite Xibo pour cet écran seulement (toujours en lecture seule, rien n'est modifié dans Xibo) et affiche le vrai résultat une fois fini : « Vérification demandée… », « en cours… », « Revérifié à 14:32 : aucun écart », « 2 écarts toujours présents », « reportée » (une publication ou une mise à jour est en cours), « impossible » (Xibo n'a pas répondu). Cliquer plusieurs fois ne lance qu'une seule vérification. Les écarts réparés se ferment.
+    - Au tour 1, la relecture a trouvé un vrai défaut : quand une partie de l'écran ne pouvait pas être comparée (par ex. la dernière publication a échoué), le bouton pouvait dire « aucun écart » alors qu'un écart restait listé. Corrigé au tour 2 : le résultat dit alors « vérification partielle… » et le nombre annoncé est toujours celui des écarts affichés.
+    - Seule l'équipe Tevee voit cette page et ce bouton (testé : commerçant, gérant, vous « dans l'espace » d'un client, compte désactivé — tous refusés).
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, section T13b) : « Revérifier » est une tâche du worker (type `reconcile`, prévu depuis le début) ; si Xibo ne répond pas pendant une revérification, pas d'alerte « tâche en échec » en plus (le message s'affiche sur la page) ; pas de migration, pas de nouvelle dépendance. Petits défauts notés au backlog (non bloquants), dont : le bandeau « Aucun écart » peut s'afficher au-dessus d'une carte « vérification partielle ».
+- Petit souci de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; le contrôle complet (5 591 tests) a été fait avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo (mettez `RECONCILE_INTERVAL_MS=60000` pour ne pas attendre 15 min) :
+  1. Dans Xibo, supprimez un élément de la playlist `tevee-ecran-…` d'un écran de test. Attendez la vérification, ouvrez « Écarts avec Xibo » : l'écart apparaît avec le nom du média, l'écran et le client.
+  2. Remettez l'élément (ou republiez l'écran), cliquez « Revérifier » : « Vérification demandée… » puis « Revérifié à HH:MM : aucun écart », et l'écart disparaît.
+  3. Sans rien réparer, cliquez « Revérifier » : « 1 écart toujours présent ».
+  4. Pendant une revérification, regardez le journal de Xibo : aucune modification ne doit apparaître.
+  5. Sur un écran dont la dernière publication a échoué, « Revérifier » doit dire « vérification partielle… », jamais « aucun écart ».
+  6. Rendez Xibo injoignable un instant (mauvaise adresse sur le serveur de test) puis « Revérifier » : « Vérification impossible : Xibo n'a pas répondu… », et l'écart reste affiché.
+  7. Notez combien de temps prend une revérification sur un écran qui a beaucoup de campagnes.
+- Prochain ticket : **T14** (durcissement) — à découper en commençant par le point « EN PREMIER » (verrou `import.meta.url`).
+
 ## 2026-11-27 03:35 — Session automatique
 - Tickets fusionnés :
   - **T14a** — **les tests qui échouaient la nuit** (commit de fusion ec36ab4, 1 tour). Trois tests liés à « Jusqu'à la fermeture » lisaient l'heure réelle et échouaient (ou ne vérifiaient plus rien) entre 23:00 et 06:00. Ils figent maintenant l'heure à midi pendant le test ; ce qu'ils vérifient ne change pas (un des trois vérifie même un peu plus qu'avant). Le contrôle complet a tourné à 01:30 du matin : tout vert.
