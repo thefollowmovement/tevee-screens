@@ -8,8 +8,8 @@
 //   (textes identiques à ceux d'avant T16c1), formaté en anglais (« 1,234 ») ;
 // - `AdminMessageRef` : refus de la garde réservé à l'équipe Tevee, rendu par
 //   CODE et traduit au moment de répondre (`localizedErrorMessage`) ;
-// - `srName(langue, nom)` : « : nom » / « : nom » des textes lus par les
-//   lecteurs d'écran (espace avant les deux-points en français seulement).
+// - `srName(langue, nom)` : suffixe lu par les lecteurs d'écran après un
+//   bouton (« ␣: Vitrine » en français, « : Vitrine » en anglais).
 import { formatNumber } from "../format";
 import { interpolate, translateRef, type MessageRef, type ParamValue } from "../index";
 import type { Locale } from "../locales";
