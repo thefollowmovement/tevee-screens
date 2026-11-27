@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { EspaceClient } from "@/components/espace-shell";
+import { DEFAULT_LOCALE, translate, translator, type Locale, type Translator } from "@/i18n";
 import { requireClientSpace } from "@/server/auth/next";
 import type { ExpressView } from "@/server/express/overview";
 import { loadExpressPage } from "@/server/express/page-data";
-import { EXPRESS_SHARED_NOTE, screensLine } from "@/server/restaurants/shared-labels";
+import { getRequestLocale } from "@/server/i18n/request";
+import { screensLine } from "@/server/restaurants/shared-labels";
 import { ExpressForm } from "./express-form";
 import { ExpressRowActions } from "./row-actions";
 
-export const metadata: Metadata = { title: "Diffusion express — Tevee Screens" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translate(await getRequestLocale(), "meta.express") };
+}
 
 /** Rafraîchissement tant qu'une diffusion est « En préparation » ou « Arrêt en cours ». */
 const REFRESH_MS = 5_000;
@@ -28,11 +32,14 @@ const STATUS_STYLE: Record<ExpressView["status"], string> = {
  * durée), le récapitulatif et « Diffuser maintenant », puis la liste des
  * diffusions du client avec « Arrêter ». Toutes les données sont lues par la
  * garde pour le client de la session (ou le client ouvert par l'admin).
+ * Textes dans la langue de la personne connectée (T16b3, français par défaut).
  */
 export default async function DiffusionExpressPage() {
   const session = await requireClientSpace();
+  const locale: Locale = session.user.locale ?? DEFAULT_LOCALE;
+  const t = translator(locale);
   const now = new Date();
-  const data = await loadExpressPage(session.ctx, now);
+  const data = await loadExpressPage(session.ctx, now, { locale });
   const espaceClientId = session.client.id;
   const { current, upcoming, recent } = data.overview;
   const active = [...current, ...upcoming, ...recent.filter((b) => b.status === "stopping")];
@@ -47,8 +54,8 @@ export default async function DiffusionExpressPage() {
   return (
     <EspaceClient session={session}>
       <header className="flex flex-col gap-1">
-        <h1 className="text-3xl font-bold tracking-tight text-prune-noir md:text-4xl">Diffusion express</h1>
-        <p className="text-prune/80">Un visuel sur vos écrans tout de suite, devant tout le reste, pendant le temps choisi.</p>
+        <h1 className="text-3xl font-bold tracking-tight text-prune-noir md:text-4xl">{t("express.title")}</h1>
+        <p className="text-prune/80">{t("express.intro")}</p>
       </header>
 
       <ExpressForm
@@ -60,20 +67,21 @@ export default async function DiffusionExpressPage() {
         replacements={data.replacements.map((r) => ({ mediaName: r.mediaName, screenIds: r.screenIds }))}
         defaults={data.defaults}
         nowIso={now.toISOString()}
+        locale={locale}
       />
 
       <section aria-labelledby="titre-en-cours" className="flex flex-col gap-3">
         <h2 id="titre-en-cours" className="text-2xl font-bold text-prune-noir">
-          En ce moment
+          {t("express.nowTitle")}
         </h2>
         {active.length === 0 ? (
           <p data-testid="aucune-diffusion" className="rounded-2xl bg-white p-4 text-prune">
-            Aucune diffusion express en ce moment.
+            {t("express.noneNow")}
           </p>
         ) : (
-          <ul aria-label="Diffusions en ce moment" className="flex flex-col gap-3">
+          <ul aria-label={t("express.nowListLabel")} className="flex flex-col gap-3">
             {active.map((b) => (
-              <BroadcastLine key={b.id} b={b} thumbnail={thumbnails.get(b.mediaId) ?? null} espaceClientId={espaceClientId} />
+              <BroadcastLine key={b.id} b={b} thumbnail={thumbnails.get(b.mediaId) ?? null} espaceClientId={espaceClientId} locale={locale} t={t} />
             ))}
           </ul>
         )}
@@ -82,11 +90,11 @@ export default async function DiffusionExpressPage() {
       {history.length > 0 && (
         <section aria-labelledby="titre-historique" className="flex flex-col gap-3">
           <h2 id="titre-historique" className="text-2xl font-bold text-prune-noir">
-            Dernières diffusions
+            {t("express.historyTitle")}
           </h2>
-          <ul aria-label="Dernières diffusions" className="flex flex-col gap-3">
+          <ul aria-label={t("express.historyTitle")} className="flex flex-col gap-3">
             {history.map((b) => (
-              <BroadcastLine key={b.id} b={b} thumbnail={thumbnails.get(b.mediaId) ?? null} espaceClientId={espaceClientId} />
+              <BroadcastLine key={b.id} b={b} thumbnail={thumbnails.get(b.mediaId) ?? null} espaceClientId={espaceClientId} locale={locale} t={t} />
             ))}
           </ul>
         </section>
@@ -96,7 +104,19 @@ export default async function DiffusionExpressPage() {
   );
 }
 
-function BroadcastLine({ b, thumbnail, espaceClientId }: { b: ExpressView; thumbnail: string | null; espaceClientId: string }) {
+function BroadcastLine({
+  b,
+  thumbnail,
+  espaceClientId,
+  locale,
+  t,
+}: {
+  b: ExpressView;
+  thumbnail: string | null;
+  espaceClientId: string;
+  locale: Locale;
+  t: Translator;
+}) {
   return (
     <li data-testid="diffusion" data-statut={b.status} className="flex flex-col gap-3 rounded-2xl border border-[#ECE1E6] bg-white p-4 sm:flex-row">
       {thumbnail ? (
@@ -104,7 +124,7 @@ function BroadcastLine({ b, thumbnail, espaceClientId }: { b: ExpressView; thumb
         <img src={thumbnail} alt="" className="aspect-video w-full shrink-0 rounded-lg bg-prune-noir object-cover sm:w-32" />
       ) : (
         <div aria-hidden="true" className="flex aspect-video w-full shrink-0 items-center justify-center rounded-lg bg-[#EFE6EA] text-sm text-[#6E5F69] sm:w-32">
-          Pas d&apos;aperçu
+          {t("express.noPreview")}
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -115,11 +135,11 @@ function BroadcastLine({ b, thumbnail, espaceClientId }: { b: ExpressView; thumb
           </span>
         </div>
         <dl className="grid gap-x-4 gap-y-1 text-sm text-[#5E4F59] sm:grid-cols-[auto_1fr]">
-          <dt className="font-semibold">Écrans</dt>
-          <dd className="break-words">{screensLine(b.screenNames, b.otherScreenCount)}</dd>
-          <dt className="font-semibold">Début</dt>
+          <dt className="font-semibold">{t("express.screens")}</dt>
+          <dd className="break-words">{screensLine(b.screenNames, b.otherScreenCount, locale)}</dd>
+          <dt className="font-semibold">{t("express.start")}</dt>
           <dd>{b.startLabel}</dd>
-          <dt className="font-semibold">Fin</dt>
+          <dt className="font-semibold">{t("express.end")}</dt>
           <dd>{b.endLabel}</dd>
         </dl>
         {b.message && (
@@ -134,11 +154,17 @@ function BroadcastLine({ b, thumbnail, espaceClientId }: { b: ExpressView; thumb
         )}
         {b.stopReservedToOwner && (
           <p data-testid="diffusion-partagee" className="text-sm break-words text-[#5E4F59]">
-            {EXPRESS_SHARED_NOTE}
+            {t("express.sharedNote")}
           </p>
         )}
         {b.canCancel && (
-          <ExpressRowActions broadcastId={b.id} mediaName={b.mediaName} espaceClientId={espaceClientId} stopping={b.status === "stopping"} />
+          <ExpressRowActions
+            broadcastId={b.id}
+            mediaName={b.mediaName}
+            espaceClientId={espaceClientId}
+            stopping={b.status === "stopping"}
+            locale={locale}
+          />
         )}
       </div>
     </li>
