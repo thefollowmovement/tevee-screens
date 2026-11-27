@@ -30,10 +30,19 @@ class NotFound extends Error {
   }
 }
 
+/** Cookie `name` de la requête simulée (premier trouvé), comme `cookies().get` de Next. */
+function requestCookie(name: string): { name: string; value: string } | undefined {
+  for (const part of (state.headers.get("cookie") ?? "").split(";")) {
+    const eq = part.indexOf("=");
+    if (eq !== -1 && part.slice(0, eq).trim() === name) return { name, value: part.slice(eq + 1).trim() };
+  }
+  return undefined;
+}
+
 vi.mock("next/headers", () => ({
   headers: async () => state.headers,
   cookies: async () => ({
-    get: () => undefined,
+    get: (name: string) => requestCookie(name),
     set: (name: string, value: string, options: Record<string, unknown>) => {
       state.setCookies.push({ name, value, options });
     },
@@ -237,6 +246,8 @@ describe("choisirLangue (page de connexion)", () => {
     expect(cookie!.value).toBe("en");
     expect(cookie!.options).toMatchObject({ path: "/", sameSite: "lax", httpOnly: true });
     expect(cookie!.options.maxAge).toBeGreaterThan(0);
+    // Page et layouts recalculés (sinon la page affichée ne change pas).
+    expect(state.revalidated).toContainEqual(["/", "layout"]);
     expect(await allLocales()).toEqual(before);
   });
 

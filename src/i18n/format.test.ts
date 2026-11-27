@@ -1,6 +1,7 @@
 // T16a : dates, heures et nombres selon la langue. Heure TOUJOURS de Paris,
 // y compris autour des changements d'heure (dernier dimanche de mars et
-// d'octobre), quel que soit le fuseau de la machine.
+// d'octobre). Le fuseau est donné explicitement à Intl (vérifié à la main
+// avec TZ=America/New_York : mêmes résultats).
 import { describe, expect, it } from "vitest";
 import { formatDate, formatDateTime, formatNumber, formatTime, formatWallTime } from "./format";
 

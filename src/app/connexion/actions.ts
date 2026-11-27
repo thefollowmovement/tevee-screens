@@ -1,4 +1,5 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { LOCALE_COOKIE, parseLocale } from "@/i18n";
@@ -52,4 +53,8 @@ export async function choisirLangue(formData: FormData): Promise<void> {
     secure: process.env.NODE_ENV === "production",
     maxAge: LOCALE_COOKIE_MAX_AGE,
   });
+  // Page et layouts recalculés dans la réponse (`<html lang>` compris) : poser
+  // le cookie seul ne suffit pas à rafraîchir la page affichée (vérifié dans
+  // un vrai navigateur).
+  revalidatePath("/", "layout");
 }

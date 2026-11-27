@@ -25,23 +25,5 @@ export function parseLocale(value: unknown): Locale {
   return isLocale(value) ? value : DEFAULT_LOCALE;
 }
 
-/**
- * Langue lue dans l'en-tête `Cookie` d'une requête. Valeur absente, inconnue,
- * en double ou malformée → français.
- */
-export function localeFromCookieHeader(header: string | null | undefined): Locale {
-  if (!header) return DEFAULT_LOCALE;
-  const values: string[] = [];
-  for (const part of header.split(";")) {
-    const eq = part.indexOf("=");
-    if (eq === -1) continue;
-    if (part.slice(0, eq).trim() !== LOCALE_COOKIE) continue;
-    values.push(part.slice(eq + 1).trim());
-  }
-  // Deux cookies du même nom (chemins différents, cookie forgé) : on ne devine pas.
-  if (values.length !== 1) return DEFAULT_LOCALE;
-  return parseLocale(values[0]);
-}
-
 /** Étiquette BCP 47 utilisée par les fonctions de format (`Intl`). */
 export const INTL_LOCALE: Readonly<Record<Locale, string>> = { fr: "fr-FR", en: "en-US" };

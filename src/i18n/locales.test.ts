@@ -1,7 +1,8 @@
-// T16a : langue lue dans le cookie de la page de connexion. Toute valeur
-// inconnue ou douteuse → français.
+// T16a : langue reçue d'un formulaire, du cookie de la page de connexion ou
+// de la base. Toute valeur inconnue ou douteuse → français. (Lecture du cookie
+// dans une vraie requête : src/app/langue.t16a.test.tsx.)
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, localeFromCookieHeader, parseLocale } from "./locales";
+import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, parseLocale } from "./locales";
 
 describe("parseLocale / isLocale", () => {
   it.each([
@@ -22,30 +23,8 @@ describe("parseLocale / isLocale", () => {
     expect(isLocale(value)).toBe(value === "fr" || value === "en");
   });
 
-  it("le défaut est le français", () => {
+  it("le défaut est le français ; nom du cookie stable", () => {
     expect(DEFAULT_LOCALE).toBe("fr");
-  });
-});
-
-describe("localeFromCookieHeader", () => {
-  it.each([
-    [null, "fr"],
-    ["", "fr"],
-    [`${LOCALE_COOKIE}=en`, "en"],
-    [`${LOCALE_COOKIE}=fr`, "fr"],
-    [`autre=1; ${LOCALE_COOKIE}=en; tevee.session_token=abc.def`, "en"],
-    [`${LOCALE_COOKIE}= en `, "en"],
-    [`${LOCALE_COOKIE}=de`, "fr"],
-    [`${LOCALE_COOKIE}=EN`, "fr"],
-    [`${LOCALE_COOKIE}=en%00`, "fr"],
-    [`${LOCALE_COOKIE}=<script>`, "fr"],
-    [`${LOCALE_COOKIE}=${"e".repeat(5000)}`, "fr"],
-    [`${LOCALE_COOKIE}`, "fr"],
-    [`x${LOCALE_COOKIE}=en`, "fr"],
-    // Deux cookies du même nom : on ne devine pas lequel compte.
-    [`${LOCALE_COOKIE}=en; ${LOCALE_COOKIE}=fr`, "fr"],
-    [`${LOCALE_COOKIE}=en; ${LOCALE_COOKIE}=en`, "fr"],
-  ] as const)("%j → %s", (header, expected) => {
-    expect(localeFromCookieHeader(header)).toBe(expected);
+    expect(LOCALE_COOKIE).toBe("tevee.langue");
   });
 });
