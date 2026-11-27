@@ -1003,28 +1003,206 @@ const IMPORT_ATTRIBUTE = "attribut d'import interdit (chargeur Turbopack possibl
 /** Seules propriétés d'`import.meta` permises hors des tests (T06f). */
 const IMPORT_META_ALLOWED = new Set(["url", "dirname", "filename"]);
 const IMPORT_META_URL =
-  "import.meta.url hors liste blanche : permis seulement en 2e argument direct d'un appel ou d'un new (new URL(\"chemin fixe\", import.meta.url)) ou seul dans fileURLToPath(import.meta.url) — pas de variable, fonction, gabarit, concaténation, ternaire, ?. ni as";
+  "import.meta.url hors liste blanche : permis seulement en 2e argument direct de new URL(\"chemin fixe\", import.meta.url) ou URL.parse(\"chemin fixe\", import.meta.url) avec le URL global (aucun URL déclaré ni réaffecté dans le fichier), ou seul argument de fileURLToPath(import.meta.url) importé de node:url (nom ni redéclaré ni réaffecté) — pas de variable, fonction maison, gabarit, concaténation, ternaire, ?. ni as";
+
+/** Liaison créée par un `import` (valeur, pas `import type`). */
+type ImportBinding = {
+  module: string;
+  /** Nom importé, `"default"` ou `"*"` (espace de noms). */
+  imported: string;
+  typeOnly: boolean;
+};
 
 /**
- * Liste blanche d'`import.meta.url` (T06f, tour 3), sur le nœud `import.meta` :
- * `import.meta.url` écrit tel quel (sans parenthèses, `as`, `!`, `?.`), et
- * placé soit en 2e argument direct d'un appel ou d'un `new` (alors relevé
- * comme un import du 1er argument, qui doit être une chaîne fixe), soit seul
- * argument de `fileURLToPath(…)`. Toute autre place (variable, `return`,
- * fonction fléchée, propriété, gabarit, concaténation, ternaire,
- * `new URL(import.meta.url)`) est refusée : Turbopack suit ces détours.
+ * Ce que le fichier déclare et réaffecte, relevé sans résolution de portée
+ * (analyse conservatrice, T14b) : un nom déclaré deux fois (import puis
+ * paramètre ou variable qui le masque) ou réaffecté n'importe où dans le
+ * fichier perd le bénéfice de la liste blanche d'`import.meta.url`.
  */
-function isAllowedImportMetaUrl(meta: ts.MetaProperty): boolean {
+type FileBindings = {
+  /** Nombre de déclarations de valeur par nom (variable, paramètre, fonction, classe, enum et membre d'enum, namespace, import). */
+  declarations: Map<string, number>;
+  imports: Map<string, ImportBinding>;
+  /**
+   * Noms (variables ou propriétés `x.nom`, `x["nom"]`) écrits par une
+   * affectation, `++`/`--` ou une déstructuration, et objets nommés passés en
+   * 1er argument d'un modificateur (`Object.assign(x, …)`, `Reflect.set(x, …)`…).
+   */
+  written: Set<string>;
+};
+
+function bindingNames(name: ts.BindingName, out: string[]): void {
+  if (ts.isIdentifier(name)) {
+    out.push(name.text);
+    return;
+  }
+  for (const el of name.elements) if (!ts.isOmittedExpression(el)) bindingNames(el.name, out);
+}
+
+function collectFileBindings(sf: ts.SourceFile): FileBindings {
+  const declarations = new Map<string, number>();
+  const imports = new Map<string, ImportBinding>();
+  const written = new Set<string>();
+  const declare = (name: string) => declarations.set(name, (declarations.get(name) ?? 0) + 1);
+  const allIdentifiers = (n: ts.Node): void => {
+    if (ts.isIdentifier(n)) written.add(n.text);
+    ts.forEachChild(n, allIdentifiers);
+  };
+  const write = (target: ts.Expression) => {
+    const t = stripWrappers(target);
+    if (ts.isIdentifier(t)) written.add(t.text);
+    else if (ts.isPropertyAccessExpression(t)) written.add(t.name.text);
+    else if (ts.isElementAccessExpression(t) && isFixedString(t.argumentExpression)) written.add(t.argumentExpression.text);
+    // Déstructuration (`({ URL } = x)`, `[URL] = x`) : tous les noms du motif, par prudence.
+    else if (ts.isObjectLiteralExpression(t) || ts.isArrayLiteralExpression(t)) allIdentifiers(t);
+  };
+
+  const visit = (node: ts.Node): void => {
+    if (isTypeOnlyNode(node)) return;
+    if (ts.isVariableDeclaration(node) || ts.isParameter(node)) {
+      const names: string[] = [];
+      bindingNames(node.name, names);
+      names.forEach(declare);
+    } else if (
+      (ts.isFunctionDeclaration(node) ||
+        ts.isFunctionExpression(node) ||
+        ts.isClassDeclaration(node) ||
+        ts.isClassExpression(node) ||
+        ts.isEnumDeclaration(node) ||
+        ts.isModuleDeclaration(node) ||
+        ts.isImportEqualsDeclaration(node)) &&
+      node.name &&
+      ts.isIdentifier(node.name)
+    ) {
+      declare(node.name.text);
+    } else if (ts.isImportDeclaration(node) && node.importClause && isFixedString(node.moduleSpecifier)) {
+      const clause = node.importClause;
+      const source = node.moduleSpecifier.text;
+      const add = (local: string, imported: string, typeOnly: boolean) => {
+        declare(local);
+        imports.set(local, { module: source, imported, typeOnly: clause.isTypeOnly || typeOnly });
+      };
+      if (clause.name) add(clause.name.text, "default", false);
+      const bindings = clause.namedBindings;
+      if (bindings && ts.isNamespaceImport(bindings)) add(bindings.name.text, "*", false);
+      if (bindings && ts.isNamedImports(bindings)) {
+        for (const s of bindings.elements) add(s.name.text, (s.propertyName ?? s.name).text, s.isTypeOnly);
+      }
+    } else if (ts.isEnumMember(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name))) {
+      // Dans le corps de l'enum, un membre se lit par son nom nu (`URL` = `E.URL`).
+      declare(node.name.text);
+    } else if (ts.isCallExpression(node) && isObjectMutator(node.expression)) {
+      const target = node.arguments[0] && stripWrappers(node.arguments[0]);
+      if (target && ts.isIdentifier(target)) written.add(target.text);
+    } else if (ts.isBinaryExpression(node)) {
+      const op = node.operatorToken.kind;
+      if (op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment) write(node.left);
+    } else if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
+      if (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken) write(node.operand);
+    } else if ((ts.isForInStatement(node) || ts.isForOfStatement(node)) && !ts.isVariableDeclarationList(node.initializer)) {
+      write(node.initializer);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return { declarations, imports, written };
+}
+
+/** Fonctions qui modifient l'objet reçu en 1er argument (T14b, tour 2). */
+const OBJECT_MUTATORS: Record<string, readonly string[]> = {
+  Object: ["assign", "defineProperty", "defineProperties", "setPrototypeOf"],
+  Reflect: ["set", "defineProperty", "setPrototypeOf"],
+};
+
+function isObjectMutator(callee: ts.Expression): boolean {
+  const c = stripWrappers(callee);
+  if (!ts.isPropertyAccessExpression(c) && !ts.isElementAccessExpression(c)) return false;
+  const obj = stripWrappers(c.expression);
+  const key = ts.isPropertyAccessExpression(c) ? c.name.text : isFixedString(c.argumentExpression) ? c.argumentExpression.text : "";
+  return ts.isIdentifier(obj) && (OBJECT_MUTATORS[obj.text]?.includes(key) ?? false);
+}
+
+const NODE_URL_MODULE = /^(node:)?url$/;
+/** Objets globaux qui portent `URL` : modifiés dans le fichier, `URL` n'est plus sûr. */
+const GLOBAL_OBJECTS = ["URL", "globalThis", "window", "self", "global"];
+
+/** `URL` (identifiant nu) désigne-t-il sûrement le `URL` global ? */
+function isGlobalUrl(callee: ts.Expression, b: FileBindings): boolean {
+  return (
+    ts.isIdentifier(callee) &&
+    callee.text === "URL" &&
+    !b.declarations.has("URL") &&
+    !GLOBAL_OBJECTS.some((name) => b.written.has(name))
+  );
+}
+
+/** Nom local déclaré une seule fois, par un import de valeur de `node:url` / `url`, et jamais réaffecté. */
+function nodeUrlImport(local: string, b: FileBindings): ImportBinding | null {
+  const imp = b.imports.get(local);
+  if (!imp || imp.typeOnly || !NODE_URL_MODULE.test(imp.module)) return null;
+  if (b.declarations.get(local) !== 1 || b.written.has(local)) return null;
+  return imp;
+}
+
+/**
+ * Liste blanche d'`import.meta.url` (T06f tour 3, resserrée par T14b), sur le
+ * nœud `import.meta` : `import.meta.url` écrit tel quel (sans parenthèses,
+ * `as`, `!`, `?.`), et placé seulement :
+ * - en 2e argument direct de `new URL("chemin fixe", import.meta.url)` ou de
+ *   `URL.parse("chemin fixe", import.meta.url)` (2 arguments exactement), où
+ *   `URL` est le `URL` global : aucun `URL` déclaré (variable, paramètre,
+ *   fonction, classe, membre d'enum, import, y compris `import { URL } from
+ *   "node:url"`) ni réaffecté dans le fichier, aucun `x.parse = …` pour
+ *   `URL.parse`, aucun `URL` / `globalThis` / `window` / `self` / `global`
+ *   passé à `Object.assign`, `Object.defineProperty`, `Reflect.set`…, appel
+ *   sans `globalThis.`, `window.`, `(URL)`… Le 1er argument est relevé comme
+ *   un import (voir `collectUsages`) ;
+ * - seul argument de `fileURLToPath(import.meta.url)` où `fileURLToPath` est
+ *   un import de valeur de `node:url` / `url` : nommé (`{ fileURLToPath }`,
+ *   `{ fileURLToPath as f }` puis `f(…)`), ou `x.fileURLToPath(…)` avec
+ *   `import * as x` / `import x from`. Refusé si le nom local est déclaré
+ *   ailleurs dans le fichier (paramètre ou variable qui le masque), réaffecté
+ *   ou passé à `Object.assign(x, …)` et autres modificateurs, si l'import est
+ *   `import type` ou vient d'un autre module.
+ * Toute autre place (fonction maison à 2 paramètres, méthode d'objet, autre
+ * `new`, variable, `return`, propriété, gabarit, concaténation, ternaire,
+ * `new URL(import.meta.url)`) est refusée : Turbopack suit ces détours.
+ * Dans un `with (…) { }`, aucun nom n'est sûr : refusé.
+ */
+function isAllowedImportMetaUrl(meta: ts.MetaProperty, b: FileBindings): boolean {
   const url = meta.parent;
   if (!url || !ts.isPropertyAccessExpression(url) || url.expression !== meta || url.questionDotToken) return false;
+  for (let a: ts.Node | undefined = url; a; a = a.parent) if (ts.isWithStatement(a)) return false;
   const p = url.parent;
   if (!p || !(ts.isCallExpression(p) || ts.isNewExpression(p))) return false;
   const args = p.arguments ?? [];
-  if (args.length >= 2 && args[1] === url) return true;
+  if (ts.isCallExpression(p) && p.questionDotToken) return false;
+
+  if (args.length === 2 && args[1] === url) {
+    if (!isFixedString(stripWrappers(args[0]!))) return false;
+    if (ts.isNewExpression(p)) return isGlobalUrl(p.expression, b);
+    const callee = p.expression;
+    return (
+      ts.isPropertyAccessExpression(callee) &&
+      !callee.questionDotToken &&
+      callee.name.text === "parse" &&
+      !b.written.has("parse") &&
+      isGlobalUrl(callee.expression, b)
+    );
+  }
   if (ts.isCallExpression(p) && args.length === 1 && args[0] === url) {
     const callee = p.expression;
-    const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
-    return name === "fileURLToPath";
+    if (ts.isIdentifier(callee)) return nodeUrlImport(callee.text, b)?.imported === "fileURLToPath";
+    if (
+      ts.isPropertyAccessExpression(callee) &&
+      !callee.questionDotToken &&
+      callee.name.text === "fileURLToPath" &&
+      ts.isIdentifier(callee.expression) &&
+      !b.written.has("fileURLToPath")
+    ) {
+      const imported = nodeUrlImport(callee.expression.text, b)?.imported;
+      return imported === "*" || imported === "default";
+    }
   }
   return false;
 }
@@ -1136,6 +1314,7 @@ function isTypeOnlyNode(node: ts.Node): boolean {
 /** Relève tous les modules chargés et les formes interdites d'un fichier. */
 export function collectUsages(fileName: string, code: string): Usage[] {
   const sf = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true, scriptKind(fileName));
+  const bindings = collectFileBindings(sf);
   const usages: Usage[] = [];
   const lineOf = (n: ts.Node) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
   const isCjsFile = /\.(cjs|cts)$/.test(fileName);
@@ -1283,7 +1462,7 @@ export function collectUsages(fileName: string, code: string): Usage[] {
       }
       const allowed = p !== undefined && ts.isPropertyAccessExpression(p) && p.expression === child && IMPORT_META_ALLOWED.has(p.name.text);
       if (!allowed) syntax(p ?? node, IMPORT_META);
-      else if (ts.isPropertyAccessExpression(p) && p.name.text === "url" && !isAllowedImportMetaUrl(node)) syntax(p, IMPORT_META_URL);
+      else if (ts.isPropertyAccessExpression(p) && p.name.text === "url" && !isAllowedImportMetaUrl(node, bindings)) syntax(p, IMPORT_META_URL);
     }
     if (ts.isElementAccessExpression(node) && isFixedString(node.argumentExpression)) {
       const key = node.argumentExpression.text;
