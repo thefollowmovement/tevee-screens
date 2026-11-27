@@ -37,6 +37,8 @@ async function expectEnglish(page: Page, step: string) {
 const ip = (project: string) => `198.51.${project === "telephone" ? 164 : 163}.7`;
 
 test("parcours complet en anglais : connexion, Mes écrans, publier, campagne, diffusion express, planning", async ({ browser }, info) => {
+  // Six pages rendues par `next start` sur une petite machine : plus long que le délai par défaut.
+  test.setTimeout(180_000);
   const context = await browser.newContext({ ...info.project.use, extraHTTPHeaders: { "x-forwarded-for": ip(info.project.name) } });
   const page = await context.newPage();
 
@@ -60,7 +62,7 @@ test("parcours complet en anglais : connexion, Mes écrans, publier, campagne, d
 
     // Publier : refus lisible en anglais (écran pas encore préparé), jamais « Published ».
     await page.goto(VITRINE);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit the screen “Vitrine”");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit screen “Vitrine”");
     await page.getByRole("button", { name: "Publish to screen" }).click();
     const publishing = page.getByRole("region", { name: "Publishing" });
     await expect(publishing.getByRole("status")).not.toBeEmpty();
@@ -73,8 +75,8 @@ test("parcours complet en anglais : connexion, Mes écrans, publier, campagne, d
     await expectEnglish(page, "Campaigns");
     await page.getByRole("link", { name: "New campaign" }).first().click();
     await expect(page).toHaveURL(/\/campagnes\/nouvelle$/);
-    await page.getByRole("button", { name: "Save the campaign" }).click();
-    await expect(page.getByText("Check the fields marked below.")).toBeVisible();
+    await page.getByRole("button", { name: "Create the campaign" }).click();
+    await expect(page.getByTestId("erreur-formulaire")).toHaveText("Check the fields marked below.");
     await expectEnglish(page, "New campaign");
 
     // Diffusion express : formulaire, « Until closing », récapitulatif ; envoi vide → refus en anglais.
@@ -101,10 +103,13 @@ test("parcours complet en anglais : connexion, Mes écrans, publier, campagne, d
     await expect(page.getByRole("link", { name: "This week" })).toBeVisible();
     await expectEnglish(page, "Schedule (next week)");
   } finally {
-    // Retour au français : le compte de démonstration reste comme avant.
-    await page.goto("/reglages");
-    await page.getByRole("button", { name: "Français", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Se déconnecter" }).first()).toBeVisible();
+    // Retour au français : le compte de démonstration reste comme avant
+    // (sans masquer l'erreur du parcours si la page est déjà fermée).
+    if (!page.isClosed()) {
+      await page.goto("/reglages");
+      await page.getByRole("button", { name: "Français", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Se déconnecter" }).first()).toBeVisible();
+    }
     await context.close();
   }
 });
