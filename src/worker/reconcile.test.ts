@@ -13,6 +13,7 @@ import { addScreenItem, requestPublish } from "@/server/publish";
 import { assignScreen } from "@/server/screens/assignment";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { runNextJob } from "./jobs/runner";
+import { readWorkerConfig } from "./config";
 import { createWorkerLoop } from "./loop";
 import { readOnlyXibo, RECONCILE_DRIFT_ALERT, reconcileScreens } from "./reconcile";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
@@ -335,6 +336,45 @@ describe("réconciliation : tâches en cours", () => {
     await runAll();
     await reconcileScreens(b.deps);
     expect(await openDrifts()).toEqual([]);
+  });
+});
+
+describe("réconciliation : attendu modifié pendant la lecture de Xibo", () => {
+  it("l'écran est sauté cette fois (pas de faux écart), puis vérifié normalement", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    b.mock.state.layouts.delete(s1.xiboLayoutId!);
+    // Une écriture en base arrive pendant la lecture de Xibo (ex. tâche finie entre-temps).
+    let changed = false;
+    const xibo = new Proxy(b.xibo, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target) as unknown;
+        if (typeof value !== "function") return value;
+        const method = (value as (...args: unknown[]) => unknown).bind(target);
+        if (prop !== "listLayouts") return method;
+        return async (...args: unknown[]) => {
+          if (!changed) {
+            changed = true;
+            await b.handle.db.update(screens).set({ name: "Vitrine (renommé)" }).where(eq(screens.id, s1.id));
+          }
+          return method(...args);
+        };
+      },
+    });
+    const r1 = await reconcileScreens({ ...b.deps, xibo });
+    expect(r1).toMatchObject({ checked: 0, skipped: 1, drifts: 0 });
+    expect(await driftAlerts()).toEqual([]);
+    const r2 = await reconcileScreens({ ...b.deps, xibo });
+    expect(r2).toMatchObject({ checked: 1, drifts: 1 });
+    expect((await openDrifts())[0]!.message).toContain("« Vitrine (renommé) »");
+  });
+});
+
+describe("réconciliation : réglage de la fréquence", () => {
+  it("RECONCILE_INTERVAL_MS : 15 min par défaut, valeur lue, valeur invalide refusée", () => {
+    expect(readWorkerConfig({}).reconcileIntervalMs).toBe(15 * 60_000);
+    expect(readWorkerConfig({ RECONCILE_INTERVAL_MS: "60000" }).reconcileIntervalMs).toBe(60_000);
+    expect(() => readWorkerConfig({ RECONCILE_INTERVAL_MS: "0" })).toThrow(/RECONCILE_INTERVAL_MS/);
+    expect(() => readWorkerConfig({ RECONCILE_INTERVAL_MS: "vite" })).toThrow(/RECONCILE_INTERVAL_MS/);
   });
 });
 
