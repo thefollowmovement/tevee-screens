@@ -21,6 +21,5 @@ export function screensLine(names: readonly string[], otherScreenCount: number, 
 /** Phrase affichée à la place de « Modifier / Pause / Supprimer » (sans jargon). */
 export const CAMPAIGN_SHARED_NOTE = translate("fr", "campaigns.sharedNote");
 
-/** Phrase affichée à la place de « Arrêter ». */
-export const EXPRESS_SHARED_NOTE =
-  "Cette diffusion passe aussi sur les écrans d'autres restaurants : seul le responsable du compte peut l'arrêter.";
+/** Phrase affichée à la place de « Arrêter » (français ; page : `translate(langue, "express.sharedNote")`). */
+export const EXPRESS_SHARED_NOTE = translate("fr", "express.sharedNote");

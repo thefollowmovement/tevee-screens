@@ -7,6 +7,10 @@
 // Un restaurant coché sans heure de fermeture, déjà fermé, ou ouvert 24 h/24
 // (T15d), bloque tout l'envoi : le message nomme le(s) restaurant(s). Client à un seul
 // restaurant : jamais le mot « restaurant » (« votre commerce »).
+// T16b3 : langue en option (français par défaut, texte identique).
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
+import { formatWallTime } from "@/i18n/format";
+import { joinList } from "@/server/campaigns/describe";
 import { toParisInputValue } from "@/server/publish/period";
 import { nextClosing } from "@/server/restaurants/closing";
 import { formatExpressUntil } from "./display";
@@ -39,19 +43,24 @@ export interface ClosingPlan {
   allDay: string[];
 }
 
+/** Textes français (compatibilité : tests). */
 export const CLOSING_MESSAGES = {
-  singleNotSet: "Indiquez d'abord l'heure de fermeture de votre commerce.",
-  singleClosed: "Le commerce est déjà fermé.",
-  singleAllDay: "Ouvert 24 h/24 : choisissez une autre fin.",
+  singleNotSet: translate("fr", "expressClosing.singleNotSet"),
+  singleClosed: translate("fr", "expressClosing.singleClosed"),
+  singleAllDay: translate("fr", "expressClosing.singleAllDay"),
 } as const;
 
 /** Raison affichée sous l'option quand le commerce est ouvert 24 h/24 (T15d). */
-export const OPEN_ALL_DAY_LABEL = "Ouvert 24 h/24";
+export const OPEN_ALL_DAY_LABEL = translate("fr", "expressClosing.openAllDay");
 
-/** « Bastille », « Bastille et Montmartre », « Bastille, Montmartre et Nation ». */
-export function joinNames(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} et ${names[names.length - 1]}`;
+/** Même raison, dans la langue demandée. */
+export function openAllDayLabel(locale: Locale = DEFAULT_LOCALE): string {
+  return translate(locale, "expressClosing.openAllDay");
+}
+
+/** « Bastille », « Bastille et Montmartre », « Bastille, Montmartre et Nation » ; anglais « A, B, and C ». */
+export function joinNames(names: readonly string[], locale: Locale = DEFAULT_LOCALE): string {
+  return joinList(names, locale);
 }
 
 /** Fin de chaque restaurant coché, vue à l'instant `now` (horloge du serveur à l'envoi). */
@@ -72,30 +81,46 @@ export function closingPlan(restaurants: readonly ClosingRestaurant[], now: Date
  * cochés ferment plus tard. `singleRestaurant` : le client n'a qu'un
  * restaurant (on parle de « votre commerce », jamais de « restaurant »).
  */
-export function closingRefusal(plan: ClosingPlan, singleRestaurant: boolean): string | null {
+export function closingRefusal(
+  plan: ClosingPlan,
+  singleRestaurant: boolean,
+  locale: Locale = DEFAULT_LOCALE,
+): string | null {
   if (plan.notSet.length === 0 && plan.closed.length === 0 && plan.allDay.length === 0) return null;
   if (singleRestaurant) {
-    if (plan.allDay.length > 0) return CLOSING_MESSAGES.singleAllDay;
-    return plan.notSet.length > 0 ? CLOSING_MESSAGES.singleNotSet : CLOSING_MESSAGES.singleClosed;
+    if (plan.allDay.length > 0) return translate(locale, "expressClosing.singleAllDay");
+    return translate(locale, plan.notSet.length > 0 ? "expressClosing.singleNotSet" : "expressClosing.singleClosed");
   }
   const parts: string[] = [];
-  if (plan.notSet.length === 1) parts.push(`${plan.notSet[0]} n'a pas d'heure de fermeture.`);
-  if (plan.notSet.length > 1) parts.push(`${joinNames(plan.notSet)} n'ont pas d'heure de fermeture.`);
-  if (plan.closed.length === 1) parts.push(`${plan.closed[0]} est déjà fermé.`);
-  if (plan.closed.length > 1) parts.push(`${joinNames(plan.closed)} sont déjà fermés.`);
-  if (plan.allDay.length === 1) parts.push(`${plan.allDay[0]} est ouvert 24 h/24.`);
-  if (plan.allDay.length > 1) parts.push(`${joinNames(plan.allDay)} sont ouverts 24 h/24.`);
+  const add = (names: readonly string[], kind: "notSet" | "closed" | "allDay") => {
+    if (names.length === 0) return;
+    const key = names.length === 1 ? (`expressClosing.${kind}.single` as const) : (`expressClosing.${kind}.several` as const);
+    parts.push(translate(locale, key, { names: joinNames(names, locale) }));
+  };
+  add(plan.notSet, "notSet");
+  add(plan.closed, "closed");
+  add(plan.allDay, "allDay");
   return parts.join(" ");
 }
 
-/** Récapitulatif : « Bastille : jusqu'à 23:30 · Montmartre : jusqu'à demain 01:30 » (un seul restaurant : « jusqu'à 23:30 »). */
-export function closingRecap(plan: ClosingPlan, now: Date, singleRestaurant: boolean): string | null {
+/**
+ * Récapitulatif : « Bastille : jusqu'à 23:30 · Montmartre : jusqu'à demain 01:30 »
+ * (un seul restaurant : « jusqu'à 23:30 ») ; anglais « Bastille: until 11:30 PM · … ».
+ */
+export function closingRecap(
+  plan: ClosingPlan,
+  now: Date,
+  singleRestaurant: boolean,
+  locale: Locale = DEFAULT_LOCALE,
+): string | null {
   if (plan.ends.length === 0) return null;
-  if (singleRestaurant) return formatExpressUntil(plan.ends[0]!.endsAt, now);
-  return plan.ends.map((e) => `${e.name} : ${formatExpressUntil(e.endsAt, now)}`).join(" · ");
+  if (singleRestaurant) return formatExpressUntil(plan.ends[0]!.endsAt, now, locale);
+  const separator = locale === "en" ? ": " : " : ";
+  return plan.ends.map((e) => `${e.name}${separator}${formatExpressUntil(e.endsAt, now, locale)}`).join(" · ");
 }
 
-/** Heure de fermeture affichée dans l'option (« 23:30 »), heure de Paris. */
-export function closingTimeLabel(endsAt: Date): string {
-  return toParisInputValue(endsAt).slice(11, 16);
+/** Heure de fermeture affichée dans l'option (« 23:30 » / « 11:30 PM »), heure de Paris. */
+export function closingTimeLabel(endsAt: Date, locale: Locale = DEFAULT_LOCALE): string {
+  const time = toParisInputValue(endsAt).slice(11, 16);
+  return locale === "fr" ? time : formatWallTime(locale, time);
 }

@@ -15,7 +15,7 @@
 // d'écrans et de restaurants ne sont jamais traduits.
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { DEFAULT_LOCALE, interpolate, translate, translatePlural, translator, type Locale } from "@/i18n";
-import { formatNumber } from "@/i18n/format";
+import { inRestaurantsText, screensCountText } from "@/i18n/counts";
 
 export interface PickerScreen {
   id: string;
@@ -75,29 +75,8 @@ export function fullyCheckedRestaurants(
     .map((g) => g.name);
 }
 
-/**
- * « dans 2 restaurants » / « in 2 restaurants ». Écrit dans le code pour chaque
- * langue (pas dans le dictionnaire : le morceau « restaurant », identique en
- * anglais, y serait pris pour un reste de français). Pluriel : 0 et 1 au
- * singulier en français, seulement 1 en anglais (comme `translatePlural`).
- */
-function inRestaurantsText(restaurants: number, locale: Locale): string {
-  const count = formatNumber(locale === "en" ? "en" : "fr", restaurants);
-  if (locale === "en") return `in ${count} ${restaurants === 1 ? "restaurant" : "restaurants"}`;
-  return `dans ${count} ${restaurants <= 1 ? "restaurant" : "restaurants"}`;
-}
-
-/** « 3 écrans », « 3 écrans dans 2 restaurants » (client à plusieurs restaurants) ; « 3 screens in 2 restaurants ». */
-export function screensCountText(
-  screens: number,
-  restaurants: number,
-  multiRestaurant: boolean,
-  locale: Locale = DEFAULT_LOCALE,
-): string {
-  const base = translatePlural(locale, "count.screens", screens);
-  if (!multiRestaurant || screens <= 0) return base;
-  return `${base} ${inRestaurantsText(restaurants, locale)}`;
-}
+/** Compteur « 3 écrans dans 2 restaurants » : fonction partagée (T16b3), voir `src/i18n/counts.ts`. */
+export { screensCountText };
 
 /** Compteur sous les cases : « 2 écrans dans 1 restaurant sélectionnés », « 1 screen selected ». */
 export function selectedScreensText(
