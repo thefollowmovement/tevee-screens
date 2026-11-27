@@ -15,6 +15,9 @@ import {
 import { formatDuration, formatParisDateTime } from "@/server/screens/format";
 import { reconcileCheckView, type ReconcileCheckView } from "./reconcile-check";
 
+/** Nombre maximal d'écarts lus pour la page (les plus anciens). */
+export const DRIFTS_PAGE_LIMIT = 500;
+
 /** Un écran dont la revérification est récente reste affiché ce temps-là, même sans écart ouvert. */
 export const RECENT_CHECK_WINDOW_MS = 24 * 3_600_000;
 
@@ -54,6 +57,8 @@ export interface DriftsPage {
   openCount: number;
   /** Une revérification est à faire ou en cours (la page se rafraîchit seule). */
   checking: boolean;
+  /** Limite atteinte : des écarts plus récents ne sont pas affichés. */
+  truncated: boolean;
 }
 
 export interface DriftsInput {
@@ -164,7 +169,13 @@ export async function loadDriftsPage(
 ): Promise<DriftsPage> {
   requireGlobalAdmin(ctx);
   const data = options.data ?? getDataAccess();
-  const alerts = await data.alerts.listForTeam(ctx, { unresolvedOnly: true, type: RECONCILE_DRIFT_ALERT, limit: 500 });
+  // Les plus anciennes d'abord : au-delà de la limite, ce sont les plus récentes qui manquent (signalé sur la page).
+  const alerts = await data.alerts.listForTeam(ctx, {
+    unresolvedOnly: true,
+    type: RECONCILE_DRIFT_ALERT,
+    limit: DRIFTS_PAGE_LIMIT,
+    oldestFirst: true,
+  });
   const screens = await data.screens.list(ctx);
   const recentChecks = await data.jobs.list(ctx, {
     type: "reconcile",
@@ -196,5 +207,6 @@ export async function loadDriftsPage(
     groups,
     openCount: groups.reduce((n, g) => n + g.drifts.length, 0),
     checking: groups.some((g) => g.check?.active === true),
+    truncated: alerts.length >= DRIFTS_PAGE_LIMIT,
   };
 }

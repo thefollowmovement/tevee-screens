@@ -149,7 +149,7 @@ describe("QA T13b — beaucoup d'écarts ouverts", () => {
   // Plus de 500 écarts ouverts (panne massive côté Xibo) : la page lit au plus
   // 500 alertes, les plus RÉCENTES d'abord ; l'écart le plus ancien (en tête de
   // l'ordre demandé) disparaît alors de la page. Cas extrême, non bloquant.
-  it.fails("au-delà de 500 écarts ouverts, l'écart le plus ancien reste affiché", async () => {
+  it("au-delà de 500 écarts ouverts, l'écart le plus ancien reste affiché", async () => {
     const [s1, s2] = screenIds;
     await attach(s1!, f.ids.A, "Vitrine");
     await attach(s2!, f.ids.B, "Caisse");

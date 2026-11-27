@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { loadDriftsPage, type DriftScreenGroup } from "@/server/admin/drifts";
+import { DRIFTS_PAGE_LIMIT, loadDriftsPage, type DriftScreenGroup } from "@/server/admin/drifts";
 import { requireAdminSpace } from "@/server/auth/next";
 import { card } from "../styles";
 import { ReverifierButton } from "./reverifier";
@@ -26,7 +26,7 @@ const CHECK_TONE: Record<string, string> = {
 export default async function AdminDriftsPage() {
   const session = await requireAdminSpace();
   const now = new Date();
-  const { groups, openCount, checking } = await loadDriftsPage(session.ctx, now);
+  const { groups, openCount, checking, truncated } = await loadDriftsPage(session.ctx, now);
 
   return (
     <>
@@ -41,6 +41,11 @@ export default async function AdminDriftsPage() {
       {openCount === 0 && (
         <p data-testid="aucun-ecart" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
           Aucun écart : Xibo correspond à ce que Tevee a publié.
+        </p>
+      )}
+      {truncated && (
+        <p role="status" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
+          Trop d&apos;écarts ouverts : seuls les {DRIFTS_PAGE_LIMIT} plus anciens sont affichés.
         </p>
       )}
       {groups.length > 0 && (
@@ -104,7 +109,10 @@ function ScreenCard({ group: g }: { group: DriftScreenGroup }) {
           </ul>
         )}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <ReverifierButton screenId={g.screenId} screenName={g.screenName} disabled={g.check?.active === true} />
+          {/* Écran introuvable (supprimé) : rien à revérifier. */}
+          {g.href && (
+            <ReverifierButton screenId={g.screenId} screenName={g.screenName} disabled={g.check?.active === true} />
+          )}
           {g.check && (
             <p
               role="status"

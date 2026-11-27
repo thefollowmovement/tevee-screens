@@ -11,16 +11,20 @@
 // - Lecture Xibo en échec : tâche en échec avec `RECONCILE_XIBO_FAILED`, aucune
 //   alerte ouverte ni fermée. Pas d'alerte « tâche en échec » (voir
 //   docs/decisions.md, T13b) ; pas de nouvel essai : l'équipe relance.
+// - Une portée non comparée (dernière publication en échec, média sans
+//   identifiant Xibo, groupe absent…) : résultat « vérification partielle »,
+//   jamais « aucun écart ». Le nombre annoncé est celui des alertes d'écart
+//   encore ouvertes pour l'écran après la vérification.
 // Le résultat est écrit dans le payload (`result`) juste avant la réussite.
-import { and, eq, sql } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { NotFoundError } from "@/server/auth";
-import { safeId } from "@/server/alerts/types";
+import { RECONCILE_DRIFT_ALERT, safeId } from "@/server/alerts/types";
 import {
   RECONCILE_RESULT_KEY,
   RECONCILE_XIBO_FAILED,
   type ReconcileCheckResult,
 } from "@/server/admin/reconcile-check";
-import { jobs } from "@/server/db/schema";
+import { alerts, jobs } from "@/server/db/schema";
 import { isScreenBusy, reconcileScreens, resolveAlertsOfReleasedScreens } from "../reconcile";
 import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 
@@ -56,12 +60,32 @@ export const reconcileHandler: JobHandler = {
     if (await isScreenBusy(deps.db, screen.id)) return finish(run, { outcome: "busy" });
 
     const result = await run.withLeaseHeartbeat(() => reconcileScreens(deps, { screenIds: [screen.id] }));
+    // Liste des écrans illisible (base) : erreur interne, jamais un faux « pas prêt ».
+    if (result.readFailed) throw new Error("Réconciliation : lecture des écrans à vérifier en échec.");
     const outcome = result.outcomes.find((o) => o.screenId === screen.id);
     if (!outcome) return finish(run, { outcome: "not_ready" });
     if (outcome.status === "failed") return { status: "failed", message: RECONCILE_XIBO_FAILED };
     if (outcome.status === "skipped") {
       return finish(run, { outcome: outcome.reason === "changed" ? "busy" : "not_ready" });
     }
-    return finish(run, { outcome: "checked", drifts: outcome.drifts });
+    // Nombre annoncé = alertes d'écart encore ouvertes pour l'écran (y compris
+    // celles des portées non comparées cette fois), jamais seulement `drifts`.
+    const [open] = await deps.db
+      .select({ n: count() })
+      .from(alerts)
+      .where(
+        and(
+          eq(alerts.type, RECONCILE_DRIFT_ALERT),
+          eq(alerts.resolved, false),
+          eq(alerts.clientId, screen.clientId),
+          sql`${alerts.details} ->> 'screenId' = ${screen.id}`,
+        ),
+      );
+    const drifts = Math.max(Number(open?.n ?? 0), outcome.drifts);
+    return finish(run, {
+      outcome: "checked",
+      drifts,
+      ...(outcome.skipped.length > 0 ? { partial: true } : {}),
+    });
   },
 };

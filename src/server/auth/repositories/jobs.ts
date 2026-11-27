@@ -233,7 +233,8 @@ export function jobsRepository(db: Database) {
      * « Revérifier » un écran (T13b) : tâche `reconcile` (payload : `screenId`)
      * pour le client actuel de l'écran. Équipe Tevee hors de l'espace d'un
      * client seulement. Anti-doublon : ligne de l'écran verrouillée, puis une
-     * tâche `reconcile` active (à faire / en cours) de cet écran est rendue
+     * tâche `reconcile` active (à faire / en cours) de cet écran, pour son
+     * client actuel, est rendue
      * telle quelle (`created: false`). Audit : `job.create` (dans `insertJob`).
      */
     async requestReconcile(ctx: AccessContext, screenId: string): Promise<{ job: Job; created: boolean }> {
@@ -254,6 +255,8 @@ export function jobsRepository(db: Database) {
               eq(jobs.type, "reconcile"),
               inArray(jobs.status, [...ACTIVE_STATUSES]),
               sql`${jobs.payload} ->> 'screenId' = ${screen.id}`,
+              // Tâche du client ACTUEL de l'écran : jamais celle d'un ancien client (réattribution).
+              screen.clientId === null ? isNull(jobs.clientId) : eq(jobs.clientId, screen.clientId),
             ),
           )
           .orderBy(desc(jobs.createdAt))

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, gte, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { alerts, jobs } from "@/server/db/schema";
 import { writeAudit } from "../audit";
@@ -141,6 +141,8 @@ export interface AlertListOptions {
   type?: string;
   /** Nombre maximal de lignes (1 à 500). */
   limit?: number;
+  /** Les plus anciennes d'abord (par défaut : les plus récentes d'abord). */
+  oldestFirst?: boolean;
 }
 
 /**
@@ -170,7 +172,9 @@ export function alertsRepository(db: Database) {
         .select()
         .from(alerts)
         .where(listCondition(db, { kind: "all" }, options))
-        .orderBy(desc(alerts.createdAt), desc(alerts.id));
+        .orderBy(
+          ...(options.oldestFirst ? [asc(alerts.createdAt), asc(alerts.id)] : [desc(alerts.createdAt), desc(alerts.id)]),
+        );
       return options.limit === undefined ? query : query.limit(clampAlertLimit(options.limit));
     },
 

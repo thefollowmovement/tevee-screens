@@ -490,8 +490,13 @@ export async function resolveAlertsOfReleasedScreens(
 
 /** Résultat de la vérification d'un écran candidat. */
 export type ScreenReconcileOutcome =
-  /** Comparé : `drifts` écarts trouvés (alertes ouvertes ou gardées ouvertes). */
-  | { screenId: string; status: "checked"; drifts: number }
+  /**
+   * Comparé : `drifts` écarts trouvés (alertes ouvertes ou gardées ouvertes).
+   * `skipped` : portées NON comparées cette fois (dernière publication en
+   * échec, média sans identifiant Xibo, groupe absent, tâche en cours…) — leurs
+   * alertes déjà ouvertes restent ouvertes sans être comptées dans `drifts`.
+   */
+  | { screenId: string; status: "checked"; drifts: number; skipped: string[] }
   /**
    * Pas comparé : `not_ready` = pas attribué ou pas préparé (préparation en
    * cours ou en échec) ; `changed` = l'attendu a changé pendant la lecture de
@@ -515,6 +520,8 @@ export interface ReconcileResult {
   resolved: number;
   /** Détail par écran candidat, dans l'ordre de vérification. */
   outcomes: ScreenReconcileOutcome[];
+  /** La liste des écrans à vérifier n'a pas pu être lue (erreur de base) : rien n'a été vérifié. */
+  readFailed?: true;
 }
 
 /**
@@ -566,6 +573,7 @@ export async function reconcileScreens(
       .orderBy(screens.id);
   } catch (error) {
     logger.error(`Réconciliation impossible : lecture des écrans en échec (${errorMessage(error)}).`);
+    result.readFailed = true;
     return result;
   }
   result.screens = candidates.length;
@@ -594,7 +602,7 @@ export async function reconcileScreens(
       }
       const { drifts, skipped } = compareScreen(before, observed);
       const applied = await applyAlerts(deps, before, drifts, skipped);
-      result.outcomes.push({ screenId: id, status: "checked", drifts: drifts.length });
+      result.outcomes.push({ screenId: id, status: "checked", drifts: drifts.length, skipped });
       result.checked++;
       result.drifts += drifts.length;
       result.opened += applied.opened;

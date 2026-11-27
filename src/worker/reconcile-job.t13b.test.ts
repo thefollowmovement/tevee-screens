@@ -228,7 +228,65 @@ describe("Revérifier : résultat de la tâche", () => {
   });
 });
 
+describe("Revérifier : vérification partielle (tour 2)", () => {
+  it("dernière publication en échec après le dernier envoi : jamais « aucun écart », nombre = écarts ouverts", async () => {
+    const { screen, widget } = await screenWithMissingWidget();
+    // L'écart est même réparé dans Xibo : sans comparaison des widgets, on ne peut pas le savoir.
+    b.mock.state.widgets.set(widget.widgetId, widget);
+    await b.handle.db.insert(jobs).values({
+      type: "publish",
+      clientId: b.ids.A,
+      createdByRole: "client",
+      payload: { screenId: screen.id },
+      status: "failed",
+      error: "échec",
+      finishedAt: new Date(Date.now() + 1000),
+    });
+    const done = await reverify(screen.id);
+    expect(done.status).toBe("succeeded");
+    expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 1, partial: true });
+    const open = await openDrifts();
+    expect(open).toHaveLength(1);
+    const view = reconcileCheckView(done, done.finishedAt!);
+    expect(view.state).toBe("partial");
+    expect(view.text).not.toContain("aucun écart");
+    expect(view.text).toMatch(
+      /^Revérifié à \d{2}:\d{2} : vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication en échec ou élément manquant\)\. 1 écart toujours présent\.$/,
+    );
+  });
+
+  it("groupe d'écrans absent : le planning n'est pas comparé, le nombre annoncé = tous les écarts ouverts", async () => {
+    const { screen } = await screenWithMissingWidget();
+    // Événement « toujours » supprimé : alerte ouverte (portée « events »).
+    const always = [...b.mock.state.events.values()].find((e) => e.displayGroupIds.includes(screen.xiboDisplayGroupId!))!;
+    b.mock.state.events.delete(always.eventId);
+    await reconcileScreens(b.deps);
+    expect(await openDrifts()).toHaveLength(2);
+    // Puis le groupe disparaît : le planning n'est plus lisible, l'alerte « toujours » reste ouverte.
+    b.mock.state.displayGroups.delete(screen.xiboDisplayGroupId!);
+    const done = await reverify(screen.id);
+    const open = await openDrifts();
+    expect(open.map((a) => a.details.kind).sort()).toEqual(["always_event_missing", "display_group_missing", "widget_missing"]);
+    expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 3, partial: true });
+    expect(reconcileCheckView(done, done.finishedAt!).text).toMatch(/3 écarts toujours présents\.$/);
+  });
+});
+
 describe("Revérifier : demande (garde d'accès)", () => {
+  it("après réattribution, la tâche active de l'ancien client n'est pas réutilisée", async () => {
+    const { screen } = await screenWithMissingWidget();
+    const first = await data.jobs.requestReconcile(b.ctx.admin, screen.id);
+    expect(first.job.clientId).toBe(b.ids.A);
+    await b.handle.db
+      .update(screens)
+      .set({ clientId: b.ids.B, restaurantId: b.ids.restaurantB })
+      .where(eq(screens.id, screen.id));
+    const second = await data.jobs.requestReconcile(b.ctx.admin, screen.id);
+    expect(second.created).toBe(true);
+    expect(second.job.id).not.toBe(first.job.id);
+    expect(second.job.clientId).toBe(b.ids.B);
+  });
+
   it("double clic → une seule tâche active, réutilisée ; audit « job.create » une fois", async () => {
     const { screen } = await screenWithMissingWidget();
     const [first, second] = await Promise.all([

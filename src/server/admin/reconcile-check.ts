@@ -13,8 +13,13 @@ export const RECONCILE_RESULT_KEY = "result";
 
 /** Résultat d'une revérification réussie (écrit par le worker). */
 export type ReconcileCheckResult =
-  /** Écran comparé : `drifts` écarts trouvés. */
-  | { outcome: "checked"; drifts: number }
+  /**
+   * Écran comparé : `drifts` = alertes d'écart encore ouvertes pour l'écran
+   * après la vérification. `partial` : une partie de l'écran n'a pas pu être
+   * comparée (dernière publication en échec, élément manquant) — jamais
+   * annoncé comme « aucun écart ».
+   */
+  | { outcome: "checked"; drifts: number; partial?: boolean }
   /** Une publication ou une mise à jour est en cours sur l'écran : rien comparé. */
   | { outcome: "busy" }
   /** Écran pas prêt dans Xibo, ou plus attribué au client de la tâche : rien comparé. */
@@ -30,7 +35,7 @@ export function parseReconcileResult(payload: unknown): ReconcileCheckResult | n
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
   if (r.outcome === "checked" && typeof r.drifts === "number" && Number.isInteger(r.drifts) && r.drifts >= 0) {
-    return { outcome: "checked", drifts: r.drifts };
+    return r.partial === true ? { outcome: "checked", drifts: r.drifts, partial: true } : { outcome: "checked", drifts: r.drifts };
   }
   if (r.outcome === "busy" || r.outcome === "not_ready") return { outcome: r.outcome };
   return null;
@@ -40,7 +45,7 @@ export interface ReconcileCheckView {
   jobId: string;
   /** Tâche pas terminée (la page se rafraîchit seule). */
   active: boolean;
-  state: "requested" | "running" | "clean" | "drifts" | "postponed" | "not_ready" | "failed" | "done";
+  state: "requested" | "running" | "clean" | "drifts" | "partial" | "postponed" | "not_ready" | "failed" | "done";
   text: string;
 }
 
@@ -88,14 +93,18 @@ export function reconcileCheckView(job: Pick<Job, "id" | "status" | "payload" | 
         };
       }
       if (result?.outcome === "checked") {
-        if (result.drifts === 0) return { ...base, active: false, state: "clean", text: `Revérifié ${when} : aucun écart.` };
         const n = result.drifts;
-        return {
-          ...base,
-          active: false,
-          state: "drifts",
-          text: `Revérifié ${when} : ${n} ${n > 1 ? "écarts toujours présents" : "écart toujours présent"}.`,
-        };
+        const count = n === 0 ? null : `${n} ${n > 1 ? "écarts toujours présents" : "écart toujours présent"}`;
+        if (result.partial) {
+          return {
+            ...base,
+            active: false,
+            state: "partial",
+            text: `Revérifié ${when} : vérification partielle, une partie de l'écran n'a pas pu être comparée (dernière publication en échec ou élément manquant). ${count ? `${count[0]!.toUpperCase()}${count.slice(1)}.` : "Aucun écart sur la partie comparée."}`,
+          };
+        }
+        if (count === null) return { ...base, active: false, state: "clean", text: `Revérifié ${when} : aucun écart.` };
+        return { ...base, active: false, state: "drifts", text: `Revérifié ${when} : ${count}.` };
       }
       return { ...base, active: false, state: "done", text: `Vérification terminée ${when}.` };
     }
