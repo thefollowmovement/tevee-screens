@@ -121,7 +121,7 @@ export const adminFr = {
   "admin.alertType.xibo_unreachable": "Xibo injoignable",
   "admin.alertType.reconcile_drift": "Écart avec Xibo",
   "admin.alertType.job_internal_error": "Erreur interne d'une tâche",
-  "admin.alertType.other": "Autre alerte",
+  "admin.alertType.unknown": "Autre alerte",
   "admin.alertTarget.screen": "Écran « {name} »",
   "admin.alertTarget.job": "Tâche {type} {id}{subject}",
   "admin.alertTarget.jobScreen": " · écran « {name} »",
@@ -347,7 +347,7 @@ export const adminFr = {
   "admin.drift.express_event_missing":
     "La diffusion express{name} est en cours mais manque dans le planning de l'écran.",
   "admin.drift.orphan_event": "Un événement inconnu de Tevee est programmé sur l'écran.",
-  "admin.drift.other": "Un écart avec Xibo a été trouvé sur l'écran.",
+  "admin.drift.unknown": "Un écart avec Xibo a été trouvé sur l'écran.",
   "admin.drift.quotedName": " « {name} »",
   "admin.check.requested": "Vérification demandée…",
   "admin.check.running": "Vérification en cours…",

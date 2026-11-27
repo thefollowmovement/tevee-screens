@@ -49,7 +49,7 @@ export function alertTypeLabel(type: string, locale: Locale = "fr"): string {
   const key = `admin.alertType.${type}`;
   return Object.hasOwn(ALERT_TYPE_LABELS, type) && isAdminKey(key)
     ? adminTemplate(locale, key)
-    : translateAdmin(locale, "admin.alertType.other");
+    : translateAdmin(locale, "admin.alertType.unknown");
 }
 
 /** Ce que l'affichage côté commerçant sait d'une alerte (jamais `message`). */
@@ -139,7 +139,7 @@ export function reconcileDriftText(details: Record<string, unknown>, locale: Loc
     case "express_event_missing":
       return translateAdmin(locale, "admin.drift.express_event_missing", { name: name("mediaName") });
     default:
-      return translateAdmin(locale, "admin.drift.other");
+      return translateAdmin(locale, "admin.drift.unknown");
   }
 }
 
