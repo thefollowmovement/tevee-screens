@@ -622,3 +622,79 @@ describe("QA T13a — boucle du worker (vraie réconciliation)", () => {
     expect(keysOf(await openDrifts())).toEqual(["layout_missing"]);
   });
 });
+
+describe("QA T13a — campagne terminée (tour 2) : à venir, jours cochés, minuit", () => {
+  const removeCampaignEvents = (groupId: number) => {
+    for (const e of eventsOfGroup(groupId).filter((e) => e.eventTypeId === 5)) b.mock.state.events.delete(e.eventId);
+  };
+  const clockAt = (iso: string) => b.shift(new Date(iso).getTime() - Date.now());
+
+  it("campagne à venir (période future) déjà synchronisée : attendue ; événement présent → rien ; disparu → écart", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const promo = await makeMedia("Promo");
+    const form = { ...campaignForm(promo.id, [s1.id]), startDate: "2027-06-01", endDate: "2027-06-30" };
+    const { campaign } = await createCampaign(b.ctx.a, form, { data, now: new Date("2026-11-01T10:00:00Z") });
+    await runAll();
+    clockAt("2026-12-15T12:00:00Z");
+    expect(await reconcileScreens(b.deps)).toMatchObject({ checked: 1, drifts: 0 });
+    removeCampaignEvents(s1.xiboDisplayGroupId!);
+    await reconcileScreens(b.deps);
+    expect(keysOf(await openDrifts())).toEqual([`campaign_event_missing:${campaign.id}`]);
+  });
+
+  it("campagne « certains jours » (lundi seulement) dont le dernier lundi est passé mais la date de fin pas encore : terminée, rien d'attendu", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const promo = await makeMedia("Promo");
+    // Du lundi 23/11/2026 au dimanche 29/11/2026, lundi seulement, 17:00-19:00 (Paris).
+    const form: CampaignFormInput = {
+      ...campaignForm(promo.id, [s1.id]),
+      frequency: "weekdays",
+      weekdays: [1],
+      startDate: "2026-11-23",
+      endDate: "2026-11-29",
+    };
+    const { campaign } = await createCampaign(b.ctx.a, form, { data, now: new Date("2026-11-01T10:00:00Z") });
+    await runAll();
+    removeCampaignEvents(s1.xiboDisplayGroupId!);
+    // Lundi 23/11 18:59 Paris (17:59 UTC) : créneau en cours → écart.
+    clockAt("2026-11-23T17:59:00Z");
+    await reconcileScreens(b.deps);
+    expect(keysOf(await openDrifts())).toEqual([`campaign_event_missing:${campaign.id}`]);
+    // Mercredi 25/11 : plus aucun lundi avant la fin → terminée → alerte fermée.
+    clockAt("2026-11-25T12:00:00Z");
+    await reconcileScreens(b.deps);
+    expect(await openDrifts()).toEqual([]);
+  });
+
+  it("campagne « tous les jours, toute la journée » finie le 31/12 : attendue à 23:59 Paris, plus à minuit Paris (23:00 UTC)", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const promo = await makeMedia("Promo");
+    const form: CampaignFormInput = { ...campaignForm(promo.id, [s1.id]), allDay: true, startTime: null, endTime: null };
+    const { campaign } = await createCampaign(b.ctx.a, form, { data, now: new Date("2026-11-01T10:00:00Z") });
+    await runAll();
+    removeCampaignEvents(s1.xiboDisplayGroupId!);
+    clockAt("2026-12-31T22:59:00Z");
+    await reconcileScreens(b.deps);
+    expect(keysOf(await openDrifts())).toEqual([`campaign_event_missing:${campaign.id}`]);
+    clockAt("2026-12-31T23:00:00Z");
+    await reconcileScreens(b.deps);
+    expect(await openDrifts()).toEqual([]);
+  });
+
+  it("campagne « une seule fois » finie hier, événement toujours dans Xibo : connu, ni attendu ni orphelin", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const promo = await makeMedia("Promo");
+    const form: CampaignFormInput = {
+      ...campaignForm(promo.id, [s1.id]),
+      frequency: "once",
+      startDate: "2026-12-10",
+      endDate: "2026-12-10",
+    };
+    await createCampaign(b.ctx.a, form, { data, now: new Date("2026-11-01T10:00:00Z") });
+    await runAll();
+    expect(eventsOfGroup(s1.xiboDisplayGroupId!).some((e) => e.eventTypeId === 5)).toBe(true);
+    clockAt("2026-12-11T09:00:00Z");
+    expect(await reconcileScreens(b.deps)).toMatchObject({ checked: 1, drifts: 0 });
+    expect(await driftAlerts()).toEqual([]);
+  });
+});
