@@ -83,9 +83,10 @@ export function authConfigWarnings(env: Env = process.env): string[] {
   const warnings: string[] = [];
   if (env.NODE_ENV === "production" && resolveTrustedProxyHops(env.TRUSTED_PROXY_HOPS) === 0) {
     warnings.push(
-      "TRUSTED_PROXY_HOPS=0 : l'adresse IP des visiteurs est inconnue. Les limites de tentatives de connexion " +
-        "sont alors communes à tout le monde (30 échecs en 15 minutes bloquent toutes les connexions, même avec le bon mot de passe ; " +
-        "5 échecs bloquent un compte pour tous). Derrière un proxy (cas normal en production), réglez TRUSTED_PROXY_HOPS=1.",
+      "TRUSTED_PROXY_HOPS=0 : l'adresse IP des visiteurs est inconnue. La limite de tentatives de connexion " +
+        "par adresse IP est alors désactivée (seules restent les limites par compte : 5 échecs en 15 minutes bloquent " +
+        "ce compte pour tout le monde). Un attaquant peut aussi remplir la table des tentatives en essayant beaucoup de comptes : " +
+        "les nouvelles connexions sont alors refusées pendant 15 minutes. Derrière un proxy (cas normal en production), réglez TRUSTED_PROXY_HOPS=1.",
     );
   }
   return warnings;

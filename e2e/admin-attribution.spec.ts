@@ -63,7 +63,8 @@ test("admin : crée un client et un utilisateur, attribue l'écran détecté, pu
     const detectes = page.getByRole("list", { name: "Écrans à attribuer" });
     const carte = detectes.getByTestId("ecran-detecte").filter({ hasText: "Nouvel écran" });
     await expect(carte).toContainText("Écran Xibo n° 4");
-    await carte.getByLabel("Client", { exact: true }).selectOption({ label: clientName });
+    // Libellé « Client et restaurant » (T15a2) : les données de démonstration ont un client à plusieurs restaurants.
+    await carte.getByLabel("Client et restaurant", { exact: true }).selectOption({ label: clientName });
     await expect(carte.getByLabel("Nom affiché au client")).toHaveValue("Nouvel écran");
     await carte.getByLabel("Nom affiché au client").fill("Accueil");
     await carte.getByRole("button", { name: /Attribuer et préparer l'écran/ }).click();

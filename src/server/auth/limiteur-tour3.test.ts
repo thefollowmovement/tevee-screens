@@ -29,9 +29,14 @@ describe("limite par IP, toutes adresses e-mail confondues", () => {
     expect(g.acquire("encore-un@ex.fr", "192.0.2.1").allowed).toBe(true);
   });
 
-  it("la clé « inconnue » (TRUSTED_PROXY_HOPS=0) est limitée comme une IP", () => {
+  // T14c : la clé « inconnue » n'est plus limitée comme une IP (elle serait
+  // commune à tous les visiteurs) ; les limites par e-mail restent.
+  it("la clé « inconnue » (TRUSTED_PROXY_HOPS=0) n'a pas de limite par IP (T14c), seulement les limites par e-mail", () => {
     const { g } = guard();
-    for (let i = 0; i < LOGIN_LIMITS.perIp; i++) g.acquire(`inconnu-${i}@ex.fr`, "inconnue");
+    for (let i = 0; i < LOGIN_LIMITS.perIp; i++) expect(g.acquire(`inconnu-${i}@ex.fr`, "inconnue").allowed).toBe(true);
+    expect(g.acquire("victime@ex.fr", "inconnue").allowed).toBe(true);
+    expect(g.byIp.size).toBe(0);
+    for (let k = 1; k < LOGIN_LIMITS.perEmailAndIp; k++) g.acquire("victime@ex.fr", "inconnue");
     expect(g.acquire("victime@ex.fr", "inconnue")).toMatchObject({ allowed: false, reason: "limit" });
   });
 
@@ -174,12 +179,13 @@ describe("service de connexion (better-auth + PGlite)", () => {
     expect(await f.handle.db.select().from(sessions)).toHaveLength(0);
   }, 120_000);
 
+  // T14c : IP connue (l'adresse « inconnue » n'a plus de limite par IP).
   it("inondation depuis une seule IP (mot de passe non vide) : arrêtée par la limite par IP, au plus 30 mots de passe vérifiés", async () => {
     const { service } = guarded();
     const spy = vi.spyOn(f.auth.api, "signInEmail");
     const out = [];
     for (let i = 0; i < 60; i++) {
-      out.push(await service.signIn({ email: `bidon-${i}@ex.fr`, password: "nimporte-quoi", ip: "inconnue" }));
+      out.push(await service.signIn({ email: `bidon-${i}@ex.fr`, password: "nimporte-quoi", ip: "192.0.2.77" }));
     }
     expect(spy.mock.calls.length).toBe(LOGIN_LIMITS.perIp);
     expect(out.slice(LOGIN_LIMITS.perIp).every((r) => !r.ok && r.reason === "rate_limited")).toBe(true);
