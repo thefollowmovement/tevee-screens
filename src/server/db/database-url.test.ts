@@ -100,6 +100,16 @@ describe("checkDatabaseUrl", () => {
     }
   });
 
+  it("stockage de navigateur sans nom (`idb://`, `opfs-ahp://`, `memfs2opfs://`) = base en mémoire pour PGlite : refusé en production", () => {
+    for (const v of ["pglite:idb://", "pglite:opfs-ahp://", "pglite:memfs2opfs://", " pglite: idb:// ", "pglite:idb://   "]) {
+      expect(() => checkDatabaseUrl(v, "production")).toThrow(/base en mémoire refusée en production/);
+      expect(resolveDatabaseTarget(v, "development")).toEqual({ kind: "pglite", dataDir: null });
+    }
+    // Avec un nom ou en majuscules : pas en mémoire pour PGlite (dossier transmis tel quel).
+    expect(resolveDatabaseTarget("pglite:idb://tevee", "production")).toEqual({ kind: "pglite", dataDir: "idb://tevee" });
+    expect(resolveDatabaseTarget("pglite:IDB://", "production")).toEqual({ kind: "pglite", dataDir: "IDB://" });
+  });
+
   it("production, PGlite sur disque : acceptée (tests de bout en bout)", () => {
     expect(resolveDatabaseTarget("pglite:./.pglite/e2e", "production")).toEqual({ kind: "pglite", dataDir: "./.pglite/e2e" });
     expect(resolveDatabaseTarget("pglite:./memory", "production")).toEqual({ kind: "pglite", dataDir: "./memory" });

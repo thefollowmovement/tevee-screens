@@ -17,14 +17,24 @@ export class DatabaseConfigError extends Error {
 const PGLITE_PREFIX = "pglite:";
 
 /**
+ * Préfixes de stockage de navigateur reconnus par PGlite 0.5.17 : PGlite les
+ * retire, et si le nom qui reste est VIDE, il ouvre une base en mémoire.
+ * (Avec un nom, ils sont acceptés ici mais échouent sous Node : limite connue.)
+ */
+const PGLITE_BROWSER_PREFIXES = ["idb://", "opfs-ahp://", "memfs2opfs://"] as const;
+
+/**
  * Dossier d'une valeur `pglite:…` (déjà nettoyée), ou `null` pour une base en
- * mémoire : `pglite:`, `pglite:memory`, et tout `pglite:memory://…` (PGlite
- * ouvre en mémoire tout dossier qui commence par `memory://`). Règle unique,
+ * mémoire. Reproduit la règle de PGlite 0.5.17 (choix du système de fichiers,
+ * sensible à la casse) : vide, `memory` (notre alias), tout `memory://…`, et
+ * `idb://`, `opfs-ahp://`, `memfs2opfs://` sans nom → en mémoire. Règle unique,
  * utilisée par `checkDatabaseUrl` et `resolveDatabaseTarget`.
  */
 export function pgliteDataDir(value: string): string | null {
   const rest = value.slice(PGLITE_PREFIX.length).trim();
-  return rest === "" || rest === "memory" || rest.startsWith("memory://") ? null : rest;
+  if (rest === "" || rest === "memory" || rest.startsWith("memory://")) return null;
+  if (PGLITE_BROWSER_PREFIXES.some((prefix) => rest === prefix)) return null;
+  return rest;
 }
 
 /**
