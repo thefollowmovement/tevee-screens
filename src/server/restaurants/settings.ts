@@ -9,7 +9,6 @@ import {
   getDataAccess,
   type AccessContext,
   type DataAccess,
-  OPEN_ALL_DAY_INVALID,
   type Restaurant,
   ValidationError,
 } from "@/server/auth";
@@ -43,7 +42,7 @@ export async function saveRestaurantSettings(
 ): Promise<Restaurant> {
   const data = options.data ?? getDataAccess();
   if (input.openAllDay !== undefined && typeof input.openAllDay !== "boolean") {
-    throw new ValidationError(OPEN_ALL_DAY_INVALID);
+    throw new ValidationError({ key: "error.restaurant.openAllDayInvalid" });
   }
   const openAllDay = input.openAllDay;
   const closingTime =
@@ -66,8 +65,15 @@ export function closesAfterMidnight(closingTime: string | null): boolean {
   return closingTime !== null && closingTime < COMMERCIAL_DAY_START;
 }
 
+/** Précision à donner après l'heure (T16a : le texte vient du dictionnaire de la langue). */
+export function closingTimeNoteKind(closingTime: string | null): "afterMidnight" | "nextMorning" | null {
+  if (closesAfterMidnight(closingTime)) return "afterMidnight";
+  return closingTime === COMMERCIAL_DAY_START ? "nextMorning" : null;
+}
+
 /** Précision affichée après l'heure : « (dans la nuit, après minuit) », « (le lendemain matin) » pour 06:00 (T15d), sinon rien. */
 export function closingTimeNote(closingTime: string | null): string {
-  if (closesAfterMidnight(closingTime)) return " (dans la nuit, après minuit)";
-  return closingTime === COMMERCIAL_DAY_START ? " (le lendemain matin)" : "";
+  const kind = closingTimeNoteKind(closingTime);
+  if (kind === "afterMidnight") return " (dans la nuit, après minuit)";
+  return kind === "nextMorning" ? " (le lendemain matin)" : "";
 }

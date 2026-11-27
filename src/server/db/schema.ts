@@ -128,6 +128,13 @@ export const users = pgTable(
      * voit tout son client (franchisé, commerce seul). Jamais vrai pour un admin.
      */
     limitedToRestaurants: boolean("limited_to_restaurants").notNull().default(false),
+    /**
+     * Langue de l'interface choisie par l'utilisateur (T16a) : « fr » (défaut,
+     * aussi pour les comptes existants) ou « en ». Relue avec la session à
+     * chaque requête ; modifiable seulement par l'utilisateur lui-même
+     * (`users.setOwnLocale`).
+     */
+    locale: text("locale").notNull().default("fr"),
     /** Champ exigé par better-auth (pas de vérification d'e-mail pour l'instant). */
     emailVerified: boolean("email_verified").notNull().default(false),
     /** Champ exigé par better-auth (non utilisé). */
@@ -143,6 +150,7 @@ export const users = pgTable(
       sql`(${t.role} = 'admin' AND ${t.clientId} IS NULL) OR (${t.role} = 'client' AND ${t.clientId} IS NOT NULL)`,
     ),
     check("users_limited_client_check", sql`NOT ${t.limitedToRestaurants} OR ${t.role} = 'client'`),
+    check("users_locale_check", sql`${t.locale} IN ('fr', 'en')`),
     // Cible de la clé étrangère composée de `user_restaurants` (même client).
     unique("users_id_client_id_unique").on(t.id, t.clientId),
   ],

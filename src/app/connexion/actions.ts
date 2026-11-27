@@ -1,18 +1,25 @@
 "use server";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { LOCALE_COOKIE, parseLocale } from "@/i18n";
 import { clientIp, getAuthService } from "@/server/auth/next";
+import { getRequestLocale } from "@/server/i18n/request";
 
 export interface ConnexionState {
+  /** Message déjà traduit dans la langue de la page (rendu par code côté serveur, T16a). */
   error: string | null;
   email: string;
 }
 
+/** Durée de vie du cookie de langue : un an. */
+const LOCALE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
+
 /**
  * Connexion par e-mail et mot de passe. Message identique pour un e-mail
- * inconnu, un mauvais mot de passe ou un compte désactivé. Le cookie de
- * session est posé par better-auth (plugin nextCookies). Le mot de passe n'est
- * jamais renvoyé ni journalisé.
+ * inconnu, un mauvais mot de passe ou un compte désactivé, dans la langue
+ * choisie sur la page (cookie de langue, T16a). Le cookie de session est posé
+ * par better-auth (plugin nextCookies). Le mot de passe n'est jamais renvoyé
+ * ni journalisé.
  */
 export async function seConnecter(_prev: ConnexionState, formData: FormData): Promise<ConnexionState> {
   const h = await headers();
@@ -22,9 +29,27 @@ export async function seConnecter(_prev: ConnexionState, formData: FormData): Pr
     password: formData.get("password"),
     ip: clientIp(h),
     headers: h,
+    locale: await getRequestLocale(),
   });
   if (!result.ok) {
     return { error: result.message, email: typeof email === "string" ? email.slice(0, 254) : "" };
   }
   redirect(result.home);
+}
+
+/**
+ * Choix de la langue sur la page de connexion (T16a) : enregistré dans un
+ * cookie qui ne contient que « fr » ou « en » (valeur inconnue → français).
+ * Il ne sert qu'avant la connexion : une fois connecté, la langue enregistrée
+ * de l'utilisateur fait foi et n'est jamais modifiée par ce cookie.
+ */
+export async function choisirLangue(formData: FormData): Promise<void> {
+  const locale = parseLocale(formData.get("langue"));
+  (await cookies()).set(LOCALE_COOKIE, locale, {
+    path: "/",
+    sameSite: "lax",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    maxAge: LOCALE_COOKIE_MAX_AGE,
+  });
 }

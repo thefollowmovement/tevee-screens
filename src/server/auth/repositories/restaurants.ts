@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, count, eq, ne, sql } from "drizzle-orm";
+import { translate } from "@/i18n";
 import { isWallTime } from "@/server/campaigns/calendar";
 import type { Database } from "@/server/db";
 import { clients, restaurants, screens } from "@/server/db/schema";
@@ -24,11 +25,11 @@ export type RestaurantWithScreenCount = Restaurant & { screenCount: number };
 /** Longueur maximale du nom d'un restaurant. */
 export const RESTAURANT_NAME_MAX_LENGTH = 100;
 /** Message quand le client a déjà un restaurant de ce nom (casse et espaces ignorés). */
-export const RESTAURANT_NAME_TAKEN = "Un restaurant de ce nom existe déjà.";
+export const RESTAURANT_NAME_TAKEN = translate("fr", "error.restaurant.nameTaken");
 /** Message quand l'heure de fermeture n'est pas au format attendu. */
-export const CLOSING_TIME_INVALID = "Indiquez une heure au format HH:MM (ex. 22:30).";
+export const CLOSING_TIME_INVALID = translate("fr", "error.restaurant.closingTimeInvalid");
 /** Message quand la case « Ouvert 24 h/24 » reçoit autre chose qu'oui/non (T15d). */
-export const OPEN_ALL_DAY_INVALID = "Réglage « Ouvert 24 h/24 » invalide.";
+export const OPEN_ALL_DAY_INVALID = translate("fr", "error.restaurant.openAllDayInvalid");
 /** Message quand le client a plusieurs restaurants et qu'aucun n'est choisi. */
 export const RESTAURANT_REQUIRED = "Choisissez un restaurant.";
 
@@ -36,12 +37,10 @@ export const RESTAURANT_REQUIRED = "Choisissez un restaurant.";
 export function cleanRestaurantName(name: unknown): string {
   const cleaned = typeof name === "string" ? name.trim() : "";
   if (cleaned === "" || cleaned.length > RESTAURANT_NAME_MAX_LENGTH) {
-    throw new ValidationError(
-      `Le nom du restaurant doit faire entre 1 et ${RESTAURANT_NAME_MAX_LENGTH} caractères.`,
-    );
+    throw new ValidationError({ key: "error.restaurant.nameLength", params: { max: RESTAURANT_NAME_MAX_LENGTH } });
   }
   if (hasControlCharacters(cleaned)) {
-    throw new ValidationError("Le nom du restaurant contient des caractères invalides.");
+    throw new ValidationError({ key: "error.restaurant.nameInvalidCharacters" });
   }
   return cleaned;
 }
@@ -50,7 +49,7 @@ export function cleanRestaurantName(name: unknown): string {
 export function cleanClosingTime(value: unknown): string | null {
   if (value === null) return null;
   const text = typeof value === "string" ? value.trim() : "";
-  if (!isWallTime(text)) throw new ValidationError(CLOSING_TIME_INVALID);
+  if (!isWallTime(text)) throw new ValidationError({ key: "error.restaurant.closingTimeInvalid" });
   return text;
 }
 
@@ -75,7 +74,7 @@ async function assertNameFree(tx: Executor, clientId: string, name: string, exce
       ),
     )
     .limit(1);
-  if (taken) throw new ValidationError(RESTAURANT_NAME_TAKEN);
+  if (taken) throw new ValidationError({ key: "error.restaurant.nameTaken" });
 }
 
 /** Restaurant visible dans le périmètre du contexte (ligne verrouillée), sinon NotFoundError. */
@@ -218,7 +217,7 @@ export function restaurantsRepository(db: Database) {
         });
       } catch (error) {
         // Deux créations simultanées du même nom : l'index unique tranche.
-        if (isUniqueViolation(error)) throw new ValidationError(RESTAURANT_NAME_TAKEN);
+        if (isUniqueViolation(error)) throw new ValidationError({ key: "error.restaurant.nameTaken" });
         throw error;
       }
     },
@@ -245,7 +244,7 @@ export function restaurantsRepository(db: Database) {
           return row;
         });
       } catch (error) {
-        if (isUniqueViolation(error)) throw new ValidationError(RESTAURANT_NAME_TAKEN);
+        if (isUniqueViolation(error)) throw new ValidationError({ key: "error.restaurant.nameTaken" });
         throw error;
       }
     },
@@ -276,7 +275,7 @@ export function restaurantsRepository(db: Database) {
      * gardée mais ignorée (« Jusqu'à la fermeture » n'est pas proposé).
      */
     async setOpenAllDay(ctx: AccessContext, id: string, openAllDay: unknown): Promise<Restaurant> {
-      if (typeof openAllDay !== "boolean") throw new ValidationError(OPEN_ALL_DAY_INVALID);
+      if (typeof openAllDay !== "boolean") throw new ValidationError({ key: "error.restaurant.openAllDayInvalid" });
       return db.transaction(async (tx) => {
         const existing = await lockVisibleRestaurant(tx, ctx, id);
         if (existing.openAllDay === openAllDay) return existing;

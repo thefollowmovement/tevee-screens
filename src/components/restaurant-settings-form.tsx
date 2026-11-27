@@ -4,7 +4,9 @@
 // l'heure est masquée et ignorée par le serveur, mais pas effacée). Utilisé par la page du commerçant et
 // par la page d'un client côté équipe Tevee, chacune avec SON action serveur.
 // Fonctionne sans JavaScript (action serveur + état renvoyé dans la page).
+// Textes : dictionnaire de la langue reçue (T16a ; français par défaut).
 import { useActionState, useId, useState } from "react";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import { RESTAURANT_FORM_IDLE, type RestaurantFormState } from "./restaurant-form-state";
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir";
@@ -46,6 +48,7 @@ export function RestaurantSettingsForm({
   showName,
   hidden = {},
   formLabel,
+  locale = DEFAULT_LOCALE,
 }: {
   action: (previous: RestaurantFormState, formData: FormData) => Promise<RestaurantFormState>;
   restaurant: RestaurantSettings;
@@ -55,6 +58,8 @@ export function RestaurantSettingsForm({
   hidden?: Record<string, string>;
   /** Nom accessible du formulaire. */
   formLabel: string;
+  /** Langue des libellés (T16a). */
+  locale?: Locale;
 }) {
   const [state, formAction, pending] = useActionState(action, RESTAURANT_FORM_IDLE);
   const id = useId();
@@ -77,7 +82,7 @@ export function RestaurantSettingsForm({
             htmlFor={`${id}-nom`}
             className="flex min-w-0 flex-[2_1_14rem] flex-col gap-1.5 text-sm font-semibold text-prune-noir"
           >
-            Nom
+            {translate(locale, "restaurantForm.name")}
             <input
               id={`${id}-nom`}
               name="nom"
@@ -95,6 +100,7 @@ export function RestaurantSettingsForm({
           restaurant={restaurant}
           showName={showName}
           pending={pending}
+          locale={locale}
           initialOpenAllDay={values?.ouvert24h ?? restaurant.openAllDay}
           initialTime={values?.fermeture ?? restaurant.closingTime ?? ""}
         />
@@ -114,6 +120,7 @@ function ClosingFields({
   restaurant,
   showName,
   pending,
+  locale,
   initialOpenAllDay,
   initialTime,
 }: {
@@ -121,6 +128,7 @@ function ClosingFields({
   restaurant: RestaurantSettings;
   showName: boolean;
   pending: boolean;
+  locale: Locale;
   initialOpenAllDay: boolean;
   initialTime: string;
 }) {
@@ -133,7 +141,7 @@ function ClosingFields({
         hidden={openAllDay}
         className={`${openAllDay ? "hidden" : "flex"} min-w-0 flex-[1_1_9rem] flex-col gap-1.5 text-sm font-semibold text-prune-noir`}
       >
-        Heure de fermeture
+        {translate(locale, "restaurantForm.closingTime")}
         <input
           id={`${id}-fermeture`}
           name="fermeture"
@@ -155,16 +163,16 @@ function ClosingFields({
           onChange={(event) => setOpenAllDay(event.target.checked)}
           className="min-h-11 w-5 shrink-0 accent-prune-noir"
         />
-        Ouvert 24 h/24
+        {translate(locale, "restaurantForm.openAllDay")}
         {showName && <span className="sr-only"> : {restaurant.name}</span>}
       </label>
       <button type="submit" disabled={pending} className={darkButton}>
-        {pending ? "Enregistrement…" : "Enregistrer"}
+        {pending ? translate(locale, "restaurantForm.saving") : translate(locale, "restaurantForm.save")}
         {showName && <span className="sr-only"> : {restaurant.name}</span>}
       </button>
       {!openAllDay && restaurant.closingTime !== null && (
         <button type="submit" name="effacer" value="1" disabled={pending} className={outlineButton}>
-          Effacer l&apos;heure
+          {translate(locale, "restaurantForm.clearTime")}
           {showName && <span className="sr-only"> : {restaurant.name}</span>}
         </button>
       )}

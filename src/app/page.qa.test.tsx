@@ -9,18 +9,19 @@ import RootLayout, { metadata } from "./layout";
 vi.mock("next/font/local", () => ({
   default: () => ({ className: "police-albert", variable: "variable-albert", style: {} }),
 }));
+// [Dév T16a] Le layout lit la langue de la requête (asynchrone) : simulée ici,
+// sans cookie ni session → français. L'anglais est testé dans src/i18n.
+vi.mock("@/server/i18n/request", () => ({ getRequestLocale: async () => "fr" }));
 
 const racine = process.cwd();
 
 // T04 : « / » ne fait plus que rediriger selon la session (testé dans
 // src/app/routing.test.tsx). Restent ici le layout et le thème.
 describe("layout racine", () => {
-  it("le layout déclare lang=\"fr\" et le titre de l'onglet", () => {
+  it("le layout déclare lang=\"fr\" et le titre de l'onglet", async () => {
     const html = renderToStaticMarkup(
       // LayoutProps de Next : params n'est pas utilisé par le layout racine.
-      <RootLayout params={Promise.resolve({})}>
-        <p>contenu</p>
-      </RootLayout>,
+      await RootLayout({ params: Promise.resolve({}), children: <p>contenu</p> }),
     );
     expect(html).toMatch(/<html[^>]*\blang="fr"/);
     expect(html).toContain("<p>contenu</p>");

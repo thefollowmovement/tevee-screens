@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { getRequestLocale } from "@/server/i18n/request";
 import "./globals.css";
 
 // Police Albert Sans auto-hébergée (paquet @fontsource-variable/albert-sans,
@@ -24,9 +25,15 @@ export const viewport: Viewport = {
   themeColor: "#0d060b",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+/**
+ * `<html lang>` : langue de la requête (T16a) — celle de l'utilisateur
+ * connecté, sinon le cookie de la page de connexion, sinon le français.
+ * Recalculé quand la langue change (cookie posé ou `revalidatePath` du layout).
+ */
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const locale = await getRequestLocale();
   return (
-    <html lang="fr" className={`${albertSans.variable} h-full antialiased`}>
+    <html lang={locale} className={`${albertSans.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );

@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { isLocale, type Locale } from "@/i18n";
 import type { Database } from "@/server/db";
 import { accounts, clients, restaurants, userRestaurants, users } from "@/server/db/schema";
 import { writeAudit } from "../audit";
@@ -112,6 +113,32 @@ export function usersRepository(db: Database) {
 
     get(ctx: AccessContext, id: string): Promise<User> {
       return findVisible(db, ctx, id);
+    },
+
+    /**
+     * Langue de l'interface de la personne CONNECTÉE (T16a), et d'elle seule :
+     * la ligne modifiée est celle de `ctx.userId`, jamais un identifiant venu
+     * du formulaire. Un admin dans l'espace d'un client change SA langue, pas
+     * celle des comptes du client. Pas de journal d'audit (préférence
+     * personnelle, sans effet sur les écrans).
+     */
+    async setOwnLocale(ctx: AccessContext, locale: unknown): Promise<Locale> {
+      resolveScope(ctx);
+      assertIdentifier(ctx.userId, "utilisateur");
+      if (!isLocale(locale)) throw new ValidationError({ key: "error.language.invalid" });
+      const owner =
+        ctx.role === "client" && ctx.clientId !== null
+          ? and(eq(users.role, "client"), eq(users.clientId, ctx.clientId))
+          : and(eq(users.role, "admin"), isNull(users.clientId));
+      firstOrNotFound(
+        await db
+          .update(users)
+          .set({ locale })
+          .where(and(eq(users.id, ctx.userId), owner))
+          .returning({ id: users.id }),
+        "utilisateur",
+      );
+      return locale;
     },
 
     /**
