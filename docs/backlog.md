@@ -47,7 +47,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T12 | Alertes + journal d'audit | T05 | Fait (2026-11-20, 3 tours) |
 | T14a | Tests dépendants de l'heure de la journée : « Jusqu'à la fermeture » (T15c2 QA) et « plusieurs restaurants, un seul 24 h/24 » (T15d QA) échouent la nuit (23:00–06:00 Paris) → figer la date dans ces deux tests, assertions inchangées | — | Fait (2026-11-27, 1 tour, fusion ec36ab4) |
 | T13a | Réconciliation — moteur : tâche périodique du worker qui compare, pour chaque écran attribué, ce que notre base attend (widgets de la playlist dédiée, événements « toujours », campagnes, diffusions express) et ce que Xibo contient ; chaque écart devient une alerte pour l'admin (pas de correction automatique) ; Xibo simulé ; sans page | T09c, T12 | Fait (2026-11-27, 3 tours, fusion 185d2f9) |
-| T13b | Réconciliation — affichage des écarts pour l'admin (où, quoi, depuis quand) + bouton « Revérifier » | T13a | À faire |
+| T13b | Réconciliation — affichage des écarts pour l'admin (où, quoi, depuis quand) + bouton « Revérifier » | T13a | En cours (tour 1) |
 | T14 | Durcissement (sécurité, fuseaux, mobile) | T10, T11 | À faire |
 
 ---
