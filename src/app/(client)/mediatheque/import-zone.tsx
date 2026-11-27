@@ -9,7 +9,8 @@
 // d'envoyer pour rien : le serveur refait tous les contrôles, et reconnaît le
 // format au contenu du fichier.
 import { useRouter } from "next/navigation";
-import { useCallback, useId, useRef, useState, type DragEvent } from "react";
+import { useCallback, useId, useMemo, useRef, useState, type DragEvent } from "react";
+import { translate, translator, type Locale } from "@/i18n";
 import {
   EMPTY_FILE,
   FORMAT_NOT_SUPPORTED,
@@ -28,13 +29,16 @@ const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
 const VIDEO_EXT = /\.(mp4|m4v|mov)$/i;
 
 /** Contrôle rapide avant envoi (le serveur décide) : message d'erreur ou null. */
-export function precheck(file: { name: string; type: string; size: number }): string | null {
-  if (file.size === 0) return EMPTY_FILE;
+export function precheck(file: { name: string; type: string; size: number }, locale: Locale = "fr"): string | null {
+  // Français : constantes historiques ; autre langue : même message par sa clé (T16b1).
+  const say = (french: string, key: "mediaError.emptyFile" | "mediaError.formatNotSupported" | "mediaError.imageTooLarge" | "mediaError.videoTooLarge") =>
+    locale === "fr" ? french : translate(locale, key);
+  if (file.size === 0) return say(EMPTY_FILE, "mediaError.emptyFile");
   const isImage = IMAGE_TYPES.has(file.type) || IMAGE_EXT.test(file.name);
   const isVideo = !isImage && (VIDEO_TYPES.has(file.type) || VIDEO_EXT.test(file.name));
-  if (!isImage && !isVideo) return FORMAT_NOT_SUPPORTED;
-  if (isImage && file.size > MAX_IMAGE_BYTES) return TOO_LARGE_IMAGE;
-  if (isVideo && file.size > MAX_VIDEO_BYTES) return TOO_LARGE_VIDEO;
+  if (!isImage && !isVideo) return say(FORMAT_NOT_SUPPORTED, "mediaError.formatNotSupported");
+  if (isImage && file.size > MAX_IMAGE_BYTES) return say(TOO_LARGE_IMAGE, "mediaError.imageTooLarge");
+  if (isVideo && file.size > MAX_VIDEO_BYTES) return say(TOO_LARGE_VIDEO, "mediaError.videoTooLarge");
   return null;
 }
 
@@ -48,8 +52,7 @@ interface Upload {
   error?: string;
 }
 
-const INTERRUPTED = "L'envoi a été interrompu (connexion perdue ?). Vérifiez votre connexion, puis réessayez.";
-const NOT_SIGNED_IN = "Vous n'êtes plus connecté : reconnectez-vous puis réessayez.";
+
 
 /** Résultat de l'envoi d'un fichier à la médiathèque. */
 export type UploadResult = { ok: true; mediaId: string; name: string } | { ok: false; error: string };
@@ -69,9 +72,16 @@ function readBody(text: string): UploadBody {
  * Envoie un fichier à la médiathèque (`POST /api/medias`, même route pour la
  * médiathèque et pour le dépôt sur la page d'un écran).
  */
-const SAVE_FAILED = "Le fichier n'a pas pu être enregistré. Réessayez.";
 
-export function uploadFile(file: File, clientId: string, onProgress: (percent: number) => void): Promise<UploadResult> {
+export function uploadFile(
+  file: File,
+  clientId: string,
+  onProgress: (percent: number) => void,
+  locale: Locale = "fr",
+): Promise<UploadResult> {
+  const SAVE_FAILED = translate(locale, "import.saveFailed");
+  const NOT_SIGNED_IN = translate(locale, "import.notSignedIn");
+  const INTERRUPTED = translate(locale, "import.interrupted");
   return new Promise((resolve) => {
     const fail = (error: string) => resolve({ ok: false, error });
     const xhr = new XMLHttpRequest();
@@ -101,12 +111,18 @@ export function uploadFile(file: File, clientId: string, onProgress: (percent: n
 }
 
 /** Envoie un fichier ; renvoie null si c'est bon, sinon le message d'erreur. */
-async function send(file: File, clientId: string, onProgress: (percent: number) => void): Promise<string | null> {
-  const result = await uploadFile(file, clientId, onProgress);
+async function send(
+  file: File,
+  clientId: string,
+  onProgress: (percent: number) => void,
+  locale: Locale,
+): Promise<string | null> {
+  const result = await uploadFile(file, clientId, onProgress, locale);
   return result.ok ? null : result.error;
 }
 
-export function ImportZone({ clientId }: { clientId: string }) {
+export function ImportZone({ clientId, locale = "fr" }: { clientId: string; locale?: Locale }) {
+  const t = useMemo(() => translator(locale), [locale]);
   const router = useRouter();
   const inputId = useId();
   const hintId = useId();
@@ -123,10 +139,10 @@ export function ImportZone({ clientId }: { clientId: string }) {
       if (!files || files.length === 0) return;
       const items = Array.from(files).map((file) => {
         counter.current += 1;
-        const error = precheck(file);
+        const error = precheck(file, locale);
         const upload: Upload = {
           key: `${counter.current}`,
-          name: file.name || "Sans nom",
+          name: file.name || t("drop.unnamed"),
           status: error ? "error" : "waiting",
           progress: 0,
           ...(error ? { error } : {}),
@@ -139,13 +155,13 @@ export function ImportZone({ clientId }: { clientId: string }) {
         if (upload.status === "error") continue;
         queue.current = queue.current.then(async () => {
           update(upload.key, { status: "sending" });
-          const error = await send(file, clientId, (progress) => update(upload.key, { progress }));
+          const error = await send(file, clientId, (progress) => update(upload.key, { progress }), locale);
           update(upload.key, error ? { status: "error", error } : { status: "done", progress: 100 });
           if (!error) router.refresh();
         });
       }
     },
-    [clientId, router],
+    [clientId, router, locale, t],
   );
 
   const onDrop = (event: DragEvent<HTMLElement>) => {
@@ -155,7 +171,7 @@ export function ImportZone({ clientId }: { clientId: string }) {
   };
 
   return (
-    <section aria-label="Importer des fichiers" className="flex flex-col gap-3">
+    <section aria-label={t("import.label")} className="flex flex-col gap-3">
       <div
         onDragOver={(event) => {
           event.preventDefault();
@@ -172,7 +188,7 @@ export function ImportZone({ clientId }: { clientId: string }) {
           <path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4" />
         </svg>
         <p id={hintId} className="text-prune/80">
-          Glissez ici vos images (JPG, PNG, WebP : 20 Mo au plus) ou vidéos (MP4 : 300 Mo au plus)
+          {t("import.hint")}
         </p>
         {/* Vrai <input type="file"> rendu invisible mais focalisable : Tab puis Entrée ou Espace. */}
         <input
@@ -191,25 +207,25 @@ export function ImportZone({ clientId }: { clientId: string }) {
           htmlFor={inputId}
           className="inline-flex min-h-11 cursor-pointer items-center rounded-lg bg-rose px-5 font-bold text-prune-noir hover:bg-rose/90 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-prune-noir"
         >
-          Choisir des fichiers
+          {t("import.choose")}
         </label>
       </div>
 
       {uploads.length > 0 && (
-        <ul aria-label="Fichiers envoyés" aria-live="polite" className="flex flex-col gap-2">
+        <ul aria-label={t("import.listLabel")} aria-live="polite" className="flex flex-col gap-2">
           {uploads.map((u) => (
             <li key={u.key} className="flex flex-col gap-1 rounded-xl bg-white px-4 py-3 shadow-sm">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="min-w-0 truncate font-semibold">{u.name}</span>
                 <span className="text-sm text-prune/80">
-                  {u.status === "waiting" && "En attente…"}
-                  {u.status === "sending" && `Envoi au serveur… ${u.progress} %`}
-                  {u.status === "done" && "Reçu : envoi vers les écrans en cours"}
-                  {u.status === "error" && "Refusé"}
+                  {u.status === "waiting" && t("import.waiting")}
+                  {u.status === "sending" && t("import.sending", { percent: u.progress })}
+                  {u.status === "done" && t("import.done")}
+                  {u.status === "error" && t("import.refused")}
                 </span>
               </div>
               {(u.status === "sending" || u.status === "waiting") && (
-                <progress max={100} value={u.progress} aria-label={`Envoi de ${u.name}`} className="h-2 w-full accent-rose" />
+                <progress max={100} value={u.progress} aria-label={t("import.progressLabel", { name: u.name })} className="h-2 w-full accent-rose" />
               )}
               {u.status === "error" && (
                 <p role="alert" className="text-sm font-medium text-prune-noir">

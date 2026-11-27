@@ -28,15 +28,17 @@ import {
   TOO_LARGE_IMAGE,
   TOO_LARGE_VIDEO,
 } from "./formats";
+import { translate } from "@/i18n";
+import { localizeMediaMessage } from "./library";
 import { defaultMediaDeps, importMedia, MediaProcessingError, MediaRejectedError, type MediaServiceDeps } from "./import";
 
 /** En-tête qui porte le client de l'espace affiché par la page (règle « même espace »). */
 export const SPACE_HEADER = "x-espace-client";
 
-export const NOT_SIGNED_IN = "Vous n'êtes plus connecté : reconnectez-vous puis réessayez.";
-export const TOO_LARGE_ANY = "Fichier trop lourd : 20 Mo au maximum pour une image, 300 Mo pour une vidéo.";
-export const UPLOAD_SERVER_ERROR = "Erreur sur le serveur : le fichier n'a pas été enregistré. Réessayez.";
-export const NOT_SAME_ORIGIN = "Envoi refusé : il doit venir de cette page.";
+export const NOT_SIGNED_IN = translate("fr", "mediaError.notSignedIn");
+export const TOO_LARGE_ANY = translate("fr", "mediaError.tooLargeAny");
+export const UPLOAD_SERVER_ERROR = translate("fr", "mediaError.serverError");
+export const NOT_SAME_ORIGIN = translate("fr", "mediaError.notSameOrigin");
 
 /** En-têtes communs à toutes les réponses de la médiathèque. */
 const BASE_HEADERS = {
@@ -98,12 +100,30 @@ export async function handleUploadRequest(
   session: CurrentSession | null,
   deps: MediaServiceDeps = defaultMediaDeps(),
 ): Promise<Response> {
+  const response = await uploadResponse(request, session, deps);
+  // Refus dans la langue de la personne connectée (T16b1) : le message
+  // français est retrouvé par sa clé ; inconnu → message générique.
+  const locale = session?.user.locale ?? "fr";
+  if (locale === "fr" || response.ok) return response;
+  const body = (await response
+    .clone()
+    .json()
+    .catch(() => null)) as { error?: unknown } | null;
+  if (typeof body?.error !== "string") return response;
+  return refuse(response.status, localizeMediaMessage(locale, body.error));
+}
+
+async function uploadResponse(
+  request: Request,
+  session: CurrentSession | null,
+  deps: MediaServiceDeps,
+): Promise<Response> {
   if (!isSameOrigin(request)) return refuse(403, NOT_SAME_ORIGIN);
   if (!session) return refuse(401, NOT_SIGNED_IN);
   if (!session.client) return refuse(403, "Ouvrez l'espace d'un client pour importer un média.");
   // Espace changé dans un autre onglet depuis l'affichage de la page.
   if (request.headers.get(SPACE_HEADER) !== session.client.id) {
-    return refuse(409, "Vous avez changé d'espace dans un autre onglet. Rechargez la page.");
+    return refuse(409, translate("fr", "error.otherTab"));
   }
   const declared = Number(request.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > MAX_VIDEO_BYTES) return refuse(413, TOO_LARGE_ANY);
@@ -115,7 +135,7 @@ export async function handleUploadRequest(
   } catch (error) {
     // Envoi abandonné par le navigateur (page fermée, connexion perdue) : le
     // fichier temporaire est déjà supprimé, personne ne lira la réponse.
-    if (request.signal?.aborted && !(error instanceof MediaRejectedError)) return refuse(400, "Envoi interrompu.");
+    if (request.signal?.aborted && !(error instanceof MediaRejectedError)) return refuse(400, translate("fr", "mediaError.interrupted"));
     return errorResponse(error);
   }
 }

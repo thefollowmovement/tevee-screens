@@ -4,6 +4,7 @@
 // suppression. Le résultat (refus avec la liste des endroits, erreur) est
 // affiché dans la carte.
 import { useActionState, useId, useRef } from "react";
+import { translator, type Locale } from "@/i18n";
 import { reessayerEnvoi, supprimerMedia, type MediaActionState } from "./actions";
 
 const idle: MediaActionState = { status: "idle" };
@@ -20,6 +21,7 @@ export function MediaActions({
   canDelete,
   retryUpload,
   retryDelete,
+  locale = "fr",
 }: {
   mediaId: string;
   name: string;
@@ -29,7 +31,10 @@ export function MediaActions({
   /** Libellé du bouton d'envoi (« Réessayer », « Envoyer vers les écrans »), ou null. */
   retryUpload: string | null;
   retryDelete: boolean;
+  /** Langue de la personne connectée (T16b1). */
+  locale?: Locale;
 }) {
+  const t = translator(locale);
   const [deleteState, deleteAction, deleting] = useActionState(supprimerMedia, idle);
   const [uploadState, uploadAction, uploading] = useActionState(reessayerEnvoi, idle);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -50,8 +55,8 @@ export function MediaActions({
           <form action={uploadAction}>
             {hidden}
             <button type="submit" disabled={uploading} className={primary}>
-              {uploading ? "Envoi…" : retryUpload}
-              <span className="sr-only"> : « {name} »</span>
+              {uploading ? t("mediaActions.sending") : retryUpload}
+              <span className="sr-only">{" "}{t("mediaActions.retrySr", { name })}</span>
             </button>
           </form>
         )}
@@ -59,13 +64,15 @@ export function MediaActions({
           <form action={deleteAction}>
             {hidden}
             <button type="submit" disabled={deleting} className={primary}>
-              Réessayer la suppression<span className="sr-only"> de « {name} »</span>
+              {t("mediaActions.retryDelete")}
+              <span className="sr-only"> {t("mediaActions.retryDeleteSr", { name })}</span>
             </button>
           </form>
         )}
         {canDelete && (
           <button type="button" className={secondary} onClick={() => dialogRef.current?.showModal()}>
-            Supprimer<span className="sr-only"> « {name} »</span>
+            {t("mediaActions.delete")}
+            <span className="sr-only"> {t("mediaActions.nameSr", { name })}</span>
           </button>
         )}
       </div>
@@ -95,19 +102,16 @@ export function MediaActions({
           className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-white p-6 text-prune-noir shadow-xl backdrop:bg-prune-noir/60"
         >
           <h2 id={titleId} className="text-xl font-bold">
-            Supprimer « {name} » ?
+            {t("mediaActions.confirmTitle", { name })}
           </h2>
-          <p className="mt-2 text-prune/80">
-            Il sera retiré de votre médiathèque et de celle de vos écrans. S&apos;il est encore utilisé sur un écran ou
-            dans une campagne, la suppression sera refusée.
-          </p>
+          <p className="mt-2 text-prune/80">{t("mediaActions.confirmText")}</p>
           <form action={deleteAction} onSubmit={() => dialogRef.current?.close()} className="mt-5 flex flex-wrap justify-end gap-2">
             {hidden}
             <button type="button" className={secondary} onClick={() => dialogRef.current?.close()}>
-              Annuler
+              {t("mediaActions.cancel")}
             </button>
             <button type="submit" className={primary}>
-              Oui, supprimer
+              {t("mediaActions.confirm")}
             </button>
           </form>
         </dialog>

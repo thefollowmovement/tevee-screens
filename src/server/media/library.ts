@@ -8,6 +8,7 @@
 // connus et compréhensibles ; tous les autres sont remplacés par un message
 // générique. Le détail reste disponible pour l'équipe Tevee (`technical`).
 import "server-only";
+import { translate, translateRef, type Locale, type MessageKey } from "@/i18n";
 import { AccessDeniedError, ValidationError, type AccessContext, type Job, type Media } from "@/server/auth";
 import { MOV_NEEDS_CONVERSION, SERVER_PROCESSING_ERROR } from "./formats";
 import { assertMediaId, defaultMediaDeps, type MediaServiceDeps } from "./import";
@@ -41,13 +42,58 @@ export interface LibraryItem {
   state: MediaState;
 }
 
-export const UPLOAD_FAILED_GENERIC =
-  "Le serveur des écrans n'a pas répondu correctement. Réessayez dans quelques minutes ; si cela continue, contactez l'équipe Tevee.";
-export const DELETE_FAILED_GENERIC =
-  "La suppression n'a pas pu se faire pour le moment. Réessayez dans quelques minutes ; si cela continue, contactez l'équipe Tevee.";
-export const DELETE_NEEDS_TEVEE =
-  "Ce média est peut-être encore affiché sur un écran : l'équipe Tevee doit vérifier avant de le supprimer.";
-export const NOT_SENT_MESSAGE = "Ce média n'a pas encore été envoyé vers vos écrans.";
+export const UPLOAD_FAILED_GENERIC = translate("fr", "mediaError.uploadFailedGeneric");
+export const DELETE_FAILED_GENERIC = translate("fr", "mediaError.deleteFailedGeneric");
+export const DELETE_NEEDS_TEVEE = translate("fr", "mediaError.deleteNeedsTevee");
+export const NOT_SENT_MESSAGE = translate("fr", "mediaError.notSent");
+
+/**
+ * Messages du serveur sur les médias que le commerçant peut lire (T16b1) : le
+ * texte français enregistré (tâche, refus) est retrouvé par sa clé pour être
+ * montré dans la langue de la personne. Les constantes françaises ci-dessus
+ * et dans `formats.ts` / `import.ts` / `http.ts` sont fabriquées à partir de
+ * ces mêmes clés : l'égalité est garantie par construction.
+ */
+const MEDIA_MESSAGE_KEYS = [
+  "mediaError.formatNotSupported",
+  "mediaError.emptyFile",
+  "mediaError.imageTooLarge",
+  "mediaError.videoTooLarge",
+  "mediaError.animatedImage",
+  "mediaError.videoDimensions",
+  "mediaError.movNeedsConversion",
+  "mediaError.processing",
+  "mediaError.unreadable",
+  "mediaError.tooManyPixels",
+  "mediaError.invalidFile",
+  "mediaError.noFile",
+  "mediaError.tooLargeAny",
+  "mediaError.serverError",
+  "mediaError.notSameOrigin",
+  "mediaError.interrupted",
+  "mediaError.notSignedIn",
+  "mediaError.uploadFailedGeneric",
+  "mediaError.deleteFailedGeneric",
+  "mediaError.deleteNeedsTevee",
+  "mediaError.notSent",
+  "mediaError.fileMissing",
+  "mediaError.videoBroken",
+  "mediaError.beingDeleted",
+  "mediaError.stillUploading",
+  "error.otherTab",
+] as const satisfies readonly MessageKey[];
+const MEDIA_MESSAGE_BY_FRENCH = new Map<string, MessageKey>(MEDIA_MESSAGE_KEYS.map((key) => [translate("fr", key), key]));
+
+/**
+ * Texte d'un message média dans la langue demandée. Français : inchangé.
+ * Autre langue : message connu → traduit ; message inconnu (ex. avec une
+ * durée ou une liste d'endroits) → message générique, jamais une phrase française.
+ */
+export function localizeMediaMessage(locale: Locale, frenchText: string): string {
+  if (locale === "fr") return frenchText;
+  const key = MEDIA_MESSAGE_BY_FRENCH.get(frenchText);
+  return translateRef(locale, { key: key ?? "mediaError.uploadFailedGeneric" });
+}
 
 /**
  * Messages d'échec des tâches que le commerçant peut lire tels quels (pas de
@@ -56,8 +102,8 @@ export const NOT_SENT_MESSAGE = "Ce média n'a pas encore été envoyé vers vos
 const READABLE_EXACT = new Set([
   MOV_NEEDS_CONVERSION,
   SERVER_PROCESSING_ERROR,
-  "Le fichier de ce média est introuvable sur le serveur : importez-le de nouveau.",
-  "La vidéo n'a pas pu être convertie : le fichier semble abîmé. Importez-la de nouveau ou essayez un autre fichier.",
+  translate("fr", "mediaError.fileMissing"),
+  translate("fr", "mediaError.videoBroken"),
 ]);
 const READABLE_PREFIXES = ["La vidéo est trop longue à préparer (", "Ce média est encore utilisé : "];
 

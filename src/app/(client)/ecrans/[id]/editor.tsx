@@ -6,7 +6,7 @@
 // serveur de ./actions (jamais d'appel direct au serveur des écrans).
 import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition, type DragEvent } from "react";
 import { ajouterMedia, annulerModifications, modifierElement, publierEcran, reordonnerElements, retirerElement } from "./actions";
-import { DURATION_INVALID, EDITOR_IDLE, MOVED, PERIOD_ENDED, type EditorActionState } from "./editor-state";
+import { EDITOR_IDLE, translate, translatePlural, translator, type EditorActionState, type Locale } from "./editor-state";
 
 export interface EditorItem {
   id: string;
@@ -76,11 +76,15 @@ export function ItemsList({
   screenId,
   espaceClientId,
   items,
+  locale = "fr",
 }: {
   screenId: string;
   espaceClientId: string;
   items: EditorItem[];
+  /** Langue de la personne connectée (T16b1). */
+  locale?: Locale;
 }) {
+  const t = translator(locale);
   const [shown, setShown] = useOptimistic(items, (_current, next: EditorItem[]) => next);
   const [, startTransition] = useTransition();
   const [notice, setNotice] = useState<EditorActionState>(EDITOR_IDLE);
@@ -107,7 +111,7 @@ export function ItemsList({
         EDITOR_IDLE,
         formData({ screenId, espaceClientId }, { name: "itemIds", values: next.map((i) => i.id) }),
       );
-      setNotice(result.status === "error" ? result : { status: "ok", message: MOVED(moved.name, position + 1, next.length) });
+      setNotice(result.status === "error" ? result : { status: "ok", message: t("editor.moved", { name: moved.name, position: position + 1, total: next.length }) });
     });
   }
 
@@ -146,10 +150,10 @@ export function ItemsList({
     <section aria-labelledby="titre-liste" className="flex flex-col gap-4 rounded-2xl border border-[#ECE1E6] bg-white p-4 md:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="titre-liste" ref={heading} tabIndex={-1} className="text-lg font-bold focus:outline-none">
-          Ce qui passe sur cet écran
+          {t("editor.listTitle")}
         </h2>
         <p className="text-sm text-[#5E4F59]">
-          {shown.length === 0 ? "Aucun élément" : `${shown.length} élément${shown.length > 1 ? "s" : ""}, dans l'ordre de passage`}
+          {shown.length === 0 ? t("editor.noItems") : translatePlural(locale, "editor.itemsInOrder", shown.length)}
         </p>
       </div>
       <p role="status" aria-live="polite" className={`text-sm ${notice.status === "error" ? ERROR_TEXT : "text-prune/80"}`}>
@@ -157,13 +161,11 @@ export function ItemsList({
       </p>
       {shown.length === 0 ? (
         <div className="rounded-xl bg-creme p-5 text-prune">
-          <p className="font-semibold">Rien ne passe encore sur cet écran.</p>
-          <p className="mt-1 text-sm text-prune/80">
-            Ajoutez une image ou une vidéo depuis la médiathèque, puis publiez sur l&apos;écran.
-          </p>
+          <p className="font-semibold">{t("editor.emptyTitle")}</p>
+          <p className="mt-1 text-sm text-prune/80">{t("editor.emptyHelp")}</p>
         </div>
       ) : (
-        <ol aria-label="Ordre de passage" className="flex flex-col gap-3">
+        <ol aria-label={t("editor.orderLabel")} className="flex flex-col gap-3">
           {shown.map((item, index) => (
             <li
               key={item.id}
@@ -182,7 +184,7 @@ export function ItemsList({
                     e.dataTransfer.effectAllowed = "move";
                     e.dataTransfer.setData("text/plain", item.id);
                   }}
-                  title="Glisser pour déplacer"
+                  title={t("editor.dragHandle")}
                   className="flex min-h-11 w-8 shrink-0 cursor-grab flex-col items-center justify-center gap-0.5 rounded-md text-sm font-bold text-prune/70 hover:bg-white"
                 >
                   <span>{index + 1}</span>
@@ -199,12 +201,13 @@ export function ItemsList({
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <h3 className="font-semibold wrap-anywhere">{item.name}</h3>
                   <p className="text-sm text-[#5E4F59]">
-                    {item.type === "image" ? "Image" : "Vidéo"} · Durée : {item.durationLabel}
+                    {item.type === "image" ? t("editor.image") : t("editor.video")} ·{" "}
+                    {t("editor.duration", { duration: item.durationLabel })}
                   </p>
-                  <p className="text-sm text-[#5E4F59]">Période : {item.periodLabel}</p>
+                  <p className="text-sm text-[#5E4F59]">{t("editor.period", { period: item.periodLabel })}</p>
                   {item.periodEnded && (
                     <p data-testid="periode-terminee" className="text-sm font-semibold text-[#7A4300]">
-                      {PERIOD_ENDED}
+                      {t("editor.periodEnded")}
                     </p>
                   )}
                   {item.notReadyNote && <p className={`text-sm ${ERROR_TEXT}`}>{item.notReadyNote}</p>}
@@ -219,10 +222,10 @@ export function ItemsList({
                   }}
                   disabled={index === 0}
                   onClick={() => move(index, -1)}
-                  aria-label={`Monter « ${item.name} » d'une place`}
+                  aria-label={t("editor.moveUpLabel", { name: item.name })}
                   className={SMALL_BUTTON}
                 >
-                  <span aria-hidden="true">↑</span> Monter
+                  <span aria-hidden="true">↑</span> {t("editor.moveUp")}
                 </button>
                 <button
                   type="button"
@@ -232,25 +235,25 @@ export function ItemsList({
                   }}
                   disabled={index === shown.length - 1}
                   onClick={() => move(index, 1)}
-                  aria-label={`Descendre « ${item.name} » d'une place`}
+                  aria-label={t("editor.moveDownLabel", { name: item.name })}
                   className={SMALL_BUTTON}
                 >
-                  <span aria-hidden="true">↓</span> Descendre
+                  <span aria-hidden="true">↓</span> {t("editor.moveDown")}
                 </button>
                 <button
                   type="button"
                   onClick={() => remove(item)}
-                  aria-label={`Retirer « ${item.name} » de l'écran`}
+                  aria-label={t("editor.removeLabel", { name: item.name })}
                   className={`${SMALL_BUTTON} sm:ml-auto`}
                 >
-                  Retirer
+                  {t("editor.remove")}
                 </button>
               </div>
               <details className="rounded-lg bg-white">
                 <summary className={`flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold ${FOCUS}`}>
-                  Modifier la durée et la période
+                  {t("editor.editSettings")}
                 </summary>
-                <ItemSettingsForm item={item} espaceClientId={espaceClientId} />
+                <ItemSettingsForm item={item} espaceClientId={espaceClientId} locale={locale} />
               </details>
             </li>
           ))}
@@ -278,7 +281,16 @@ function itemVersion(item: EditorItem): string {
 }
 
 /** Durée (secondes, vide = automatique) et période (heure de Paris) d'un élément. */
-export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; espaceClientId: string }) {
+export function ItemSettingsForm({
+  item,
+  espaceClientId,
+  locale = "fr",
+}: {
+  item: EditorItem;
+  espaceClientId: string;
+  locale?: Locale;
+}) {
+  const t = translator(locale);
   // Après un refus, React remet le formulaire à ses valeurs par défaut : on
   // garde donc la saisie refusée comme valeurs par défaut, pour que le
   // commerçant la corrige au lieu de tout retaper. Après un succès, les
@@ -294,7 +306,7 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
       const duree = field("duree").trim();
       const result: EditorActionState =
         duree !== "" && !/^\d{1,9}$/.test(duree)
-          ? { status: "error", message: DURATION_INVALID }
+          ? { status: "error", message: t("editor.durationInvalid") }
           : await modifierElement(previous, fd);
       if (result.status !== "error") return result;
       return {
@@ -328,7 +340,7 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
       <input type="hidden" name="version" value={version} />
       <div className="flex flex-col gap-1">
         <label htmlFor={`${base}-duree`} className="text-sm font-semibold">
-          Durée d&apos;affichage (en secondes)
+          {t("editor.durationField")}
         </label>
         <input
           key={`duree|${fieldsKey}`}
@@ -340,20 +352,20 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
           max={86400}
           step={1}
           defaultValue={values.duree}
-          placeholder="Automatique"
+          placeholder={t("editor.durationPlaceholder")}
           aria-describedby={`${base}-duree-aide`}
           className={`${INPUT} sm:max-w-40`}
         />
         <p id={`${base}-duree-aide`} className="text-sm text-[#5E4F59]">
-          Laissez vide pour une durée automatique : la vidéo en entier, ou 10 secondes pour une image.
+          {t("editor.durationHelp")}
         </p>
       </div>
       <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm font-semibold">Période d&apos;affichage (heure de Paris, facultatif)</legend>
+        <legend className="text-sm font-semibold">{t("editor.periodLegend")}</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             <label htmlFor={`${base}-debut`} className="text-sm">
-              À partir du
+              {t("editor.periodFrom")}
             </label>
             <input
               key={`debut|${fieldsKey}`}
@@ -368,7 +380,7 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
           </div>
           <div className="flex flex-col gap-1">
             <label htmlFor={`${base}-fin`} className="text-sm">
-              Jusqu&apos;au
+              {t("editor.periodTo")}
             </label>
             <input
               key={`fin|${fieldsKey}`}
@@ -382,7 +394,7 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
             />
           </div>
         </div>
-        <p className="text-sm text-[#5E4F59]">Laissez vide pour afficher sans limite de date.</p>
+        <p className="text-sm text-[#5E4F59]">{t("editor.periodHelp")}</p>
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <button
@@ -390,7 +402,7 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
           disabled={pending}
           className={`min-h-11 rounded-lg bg-prune-noir px-4 text-sm font-semibold text-creme hover:bg-prune disabled:opacity-70 ${FOCUS}`}
         >
-          {pending ? "Enregistrement…" : "Enregistrer"}
+          {pending ? t("editor.saving") : t("editor.save")}
         </button>
         <p role="status" aria-live="polite" className={`text-sm ${state.status === "error" ? ERROR_TEXT : "text-prune/80"}`}>
           {stale ? null : state.message}
@@ -401,7 +413,18 @@ export function ItemSettingsForm({ item, espaceClientId }: { item: EditorItem; e
 }
 
 /** Une ligne de la mini médiathèque : « Ajouter » si le média est prêt. */
-function MiniMediaRow({ media, screenId, espaceClientId }: { media: MiniMedia; screenId: string; espaceClientId: string }) {
+function MiniMediaRow({
+  media,
+  screenId,
+  espaceClientId,
+  locale,
+}: {
+  media: MiniMedia;
+  screenId: string;
+  espaceClientId: string;
+  locale: Locale;
+}) {
+  const t = translator(locale);
   const [state, action, pending] = useActionState(ajouterMedia, EDITOR_IDLE);
   return (
     <li data-testid="mini-media" className="flex flex-col gap-1.5 border-b border-[#ECE1E6] py-2.5 last:border-b-0">
@@ -410,7 +433,7 @@ function MiniMediaRow({ media, screenId, espaceClientId }: { media: MiniMedia; s
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="text-sm font-semibold wrap-anywhere">{media.name}</span>
           <span className="text-xs text-[#5E4F59]">
-            {media.type === "image" ? "Image" : "Vidéo"}
+            {media.type === "image" ? t("editor.image") : t("editor.video")}
             {!media.ready && ` · ${media.stateLabel}`}
           </span>
         </div>
@@ -422,14 +445,14 @@ function MiniMediaRow({ media, screenId, espaceClientId }: { media: MiniMedia; s
             <button
               type="submit"
               disabled={pending}
-              aria-label={`Ajouter « ${media.name} » à l'écran`}
+              aria-label={t("editor.addLabel", { name: media.name })}
               className={`${SMALL_BUTTON} border-prune-noir bg-rose hover:bg-rose/90`}
             >
-              {pending ? "Ajout…" : "Ajouter"}
+              {pending ? t("editor.adding") : t("editor.add")}
             </button>
           </form>
         ) : (
-          <span className="shrink-0 text-xs font-semibold text-prune/70">Non disponible</span>
+          <span className="shrink-0 text-xs font-semibold text-prune/70">{t("editor.unavailable")}</span>
         )}
       </div>
       <p role="status" aria-live="polite" className={`text-sm ${state.status === "error" ? ERROR_TEXT : "text-prune/80"}`}>
@@ -440,18 +463,29 @@ function MiniMediaRow({ media, screenId, espaceClientId }: { media: MiniMedia; s
 }
 
 /** Mini médiathèque (colonne de droite sur ordinateur). */
-export function MiniLibrary({ screenId, espaceClientId, media }: { screenId: string; espaceClientId: string; media: MiniMedia[] }) {
+export function MiniLibrary({
+  screenId,
+  espaceClientId,
+  media,
+  locale = "fr",
+}: {
+  screenId: string;
+  espaceClientId: string;
+  media: MiniMedia[];
+  locale?: Locale;
+}) {
+  const t = translator(locale);
   return (
     <section aria-labelledby="titre-mini-mediatheque" className="flex flex-col gap-2 rounded-2xl border border-[#ECE1E6] bg-white p-4">
       <h2 id="titre-mini-mediatheque" className="text-lg font-bold">
-        Ajouter depuis la médiathèque
+        {t("editor.miniLibraryTitle")}
       </h2>
       {media.length === 0 ? (
-        <p className="rounded-xl bg-creme p-3 text-sm text-prune">Votre médiathèque est vide.</p>
+        <p className="rounded-xl bg-creme p-3 text-sm text-prune">{t("editor.libraryEmpty")}</p>
       ) : (
-        <ul aria-label="Médias de la médiathèque" className="max-h-[28rem] overflow-y-auto pr-1">
+        <ul aria-label={t("editor.libraryLabel")} className="max-h-[28rem] overflow-y-auto pr-1">
           {media.map((m) => (
-            <MiniMediaRow key={m.id} media={m} screenId={screenId} espaceClientId={espaceClientId} />
+            <MiniMediaRow key={m.id} media={m} screenId={screenId} espaceClientId={espaceClientId} locale={locale} />
           ))}
         </ul>
       )}
@@ -459,7 +493,7 @@ export function MiniLibrary({ screenId, espaceClientId, media }: { screenId: str
         href="/mediatheque"
         className={`inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-2 ${FOCUS}`}
       >
-        Importer un nouveau fichier dans la médiathèque
+        {t("editor.importLink")}
       </a>
     </section>
   );
@@ -471,13 +505,12 @@ export function MiniLibrary({ screenId, espaceClientId, media }: { screenId: str
  * revient à la dernière publication terminée, mais la publication en cours
  * peut encore envoyer les modifications à l'écran.
  */
-export const PUBLISHING_DISCARD_WARNING =
-  "Une publication est en cours : la liste reviendra à la dernière publication terminée, mais l'écran peut quand même recevoir vos modifications. Publiez de nouveau ensuite pour qu'il affiche cette liste.";
+export const PUBLISHING_DISCARD_WARNING = translate("fr", "editor.publishingDiscardWarning");
 
 /** Texte du compteur : « 1 modification pas encore publiée », « 3 modifications… ». */
-export function pendingLabel(count: number): string {
-  if (count <= 0) return "Aucune modification à publier";
-  return count === 1 ? "1 modification pas encore publiée" : `${count} modifications pas encore publiées`;
+export function pendingLabel(count: number, locale: Locale = "fr"): string {
+  if (count <= 0) return translate(locale, "editor.pending.none");
+  return translatePlural(locale, "editor.pending", count);
 }
 
 /** Barre du bas : compteur, « Annuler » (avec confirmation) et « Publier sur l'écran ». */
@@ -486,6 +519,7 @@ export function PublishBar({
   espaceClientId,
   pendingChanges,
   publishing = false,
+  locale = "fr",
 }: {
   screenId: string;
   espaceClientId: string;
@@ -495,7 +529,10 @@ export function PublishBar({
    * partie des modifications a pu partir vers l'écran.
    */
   publishing?: boolean;
+  /** Langue de la personne connectée (T16b1). */
+  locale?: Locale;
 }) {
+  const t = translator(locale);
   const [state, action, pending] = useActionState(
     (previous: EditorActionState, fd: FormData) =>
       fd.get("intention") === "annuler" ? annulerModifications(previous, fd) : publierEcran(previous, fd),
@@ -519,7 +556,7 @@ export function PublishBar({
   return (
     <div
       role="region"
-      aria-label="Publication"
+      aria-label={t("editor.publishRegion")}
       className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-[#ECE1E6] bg-white/95 px-4 py-3 backdrop-blur md:-mx-10 md:px-10"
     >
       <form action={action} className="flex flex-col gap-2">
@@ -528,10 +565,10 @@ export function PublishBar({
         {confirming ? (
           <div className="flex flex-col gap-2 rounded-xl bg-creme p-3 text-prune">
             <p ref={question} tabIndex={-1} className="font-semibold focus:outline-none">
-              Annuler {pendingChanges === 1 ? "la modification" : `les ${pendingChanges} modifications`} ?{" "}
-              {publishing
-                ? PUBLISHING_DISCARD_WARNING
-                : "La liste reviendra exactement à la dernière publication."}
+              {pendingChanges === 1
+                ? t("editor.discardQuestionSingle")
+                : t("editor.discardQuestionMany", { count: pendingChanges })}{" "}
+              {publishing ? t("editor.publishingDiscardWarning") : t("editor.discardExplain")}
             </p>
             <div className="flex flex-wrap gap-2">
               <button
@@ -541,7 +578,7 @@ export function PublishBar({
                 disabled={pending}
                 className={`min-h-11 rounded-lg bg-prune-noir px-4 text-sm font-semibold text-creme hover:bg-prune disabled:opacity-70 ${FOCUS}`}
               >
-                Oui, annuler les modifications
+                {t("editor.discardYes")}
               </button>
               <button
                 type="button"
@@ -551,14 +588,14 @@ export function PublishBar({
                 }}
                 className={SMALL_BUTTON}
               >
-                Non, garder mes modifications
+                {t("editor.discardNo")}
               </button>
             </div>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
             <p data-testid="compteur-modifications" className="min-w-0 flex-1 font-semibold">
-              {pendingLabel(pendingChanges)}
+              {pendingLabel(pendingChanges, locale)}
             </p>
             {pendingChanges > 0 && (
               <button
@@ -568,7 +605,7 @@ export function PublishBar({
                 disabled={pending}
                 className={SMALL_BUTTON}
               >
-                Annuler
+                {t("editor.cancel")}
               </button>
             )}
             <button
@@ -578,7 +615,7 @@ export function PublishBar({
               disabled={pending}
               className={`inline-flex min-h-12 items-center rounded-xl border-[1.5px] border-prune-noir bg-rose px-5 text-[15px] font-bold text-prune-noir hover:bg-rose/90 disabled:opacity-70 ${FOCUS}`}
             >
-              {pending ? "Envoi de la demande…" : "Publier sur l'écran"}
+              {pending ? t("editor.publishing") : t("editor.publish")}
             </button>
           </div>
         )}

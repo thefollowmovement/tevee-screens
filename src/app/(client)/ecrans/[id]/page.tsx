@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EspaceClient } from "@/components/espace-shell";
+import { DEFAULT_LOCALE, interpolateParts, translate, translateRef, translator, type Locale, type Translator } from "@/i18n";
+import { formatDateTime } from "@/i18n/format";
 import { NotFoundError } from "@/server/auth";
 import { requireClientSpace } from "@/server/auth/next";
 import { listLibrary, type LibraryItem } from "@/server/media/library";
 import { getScreenContent, type PublicationState, type ScreenContent, type ScreenContentItem } from "@/server/publish";
 import { formatPeriod, toParisInputValue } from "@/server/publish/period";
 import { formatParisDateTime } from "@/server/screens/format";
+import { getRequestLocale } from "@/server/i18n/request";
 import { loadScreenCard, type ScreenCard } from "@/server/screens/overview";
 import { stateLabel } from "../../mediatheque/format";
 import { AutoRefresh } from "../auto-refresh";
@@ -16,7 +19,9 @@ import { DepotFichier } from "./depot-fichier";
 import { ItemsList, MiniLibrary, PublishBar, type EditorItem, type MiniMedia } from "./editor";
 import { AUTO_IMAGE_SECONDS } from "./editor-state";
 
-export const metadata: Metadata = { title: "Modifier un écran — Tevee Screens" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translate(await getRequestLocale(), "meta.editScreen") };
+}
 
 /** Rafraîchissement pendant une publication (ou une capture) en cours, et quand elle attend l'écran. */
 const REFRESH_RUNNING_MS = 5_000;
@@ -32,21 +37,25 @@ function thumbnailUrl(media: LibraryItem | undefined): string | null {
   return null;
 }
 
-function durationLabel(item: ScreenContentItem): string {
-  if (item.durationSeconds !== null) return `${item.durationSeconds} s`;
-  return item.mediaType === "video" ? "automatique (vidéo en entier)" : `automatique (${AUTO_IMAGE_SECONDS} s)`;
+function durationLabel(item: ScreenContentItem, t: Translator): string {
+  if (item.durationSeconds !== null) return t("editScreen.durationSeconds", { count: item.durationSeconds });
+  return item.mediaType === "video"
+    ? t("editScreen.durationAutoVideo")
+    : t("editScreen.durationAutoImage", { count: AUTO_IMAGE_SECONDS });
 }
 
-function notReadyNote(item: ScreenContentItem, media: LibraryItem | undefined): string | null {
+function notReadyNote(item: ScreenContentItem, media: LibraryItem | undefined, locale: Locale): string | null {
   if (item.mediaReady) return null;
   if (media?.state.kind === "deleting" || media?.state.kind === "delete_failed") {
-    return "Ce média est en cours de suppression : retirez-le de l'écran avant de publier.";
+    return translate(locale, "editScreen.mediaDeleting");
   }
-  const detail = media ? ` (${stateLabel(media.state)})` : "";
-  return `Pas encore prêt${detail} : la publication sera refusée tant qu'il n'est pas prêt ou retiré.`;
+  return media
+    ? translate(locale, "editScreen.notReadyDetail", { state: stateLabel(media.state, locale) })
+    : translate(locale, "editScreen.notReady");
 }
 
-function toEditorItems(content: ScreenContent, library: Map<string, LibraryItem>, now: Date): EditorItem[] {
+function toEditorItems(content: ScreenContent, library: Map<string, LibraryItem>, now: Date, locale: Locale): EditorItem[] {
+  const t = translator(locale);
   return content.items.map((item) => {
     const media = library.get(item.mediaId);
     return {
@@ -55,25 +64,28 @@ function toEditorItems(content: ScreenContent, library: Map<string, LibraryItem>
       type: item.mediaType,
       thumbnailUrl: thumbnailUrl(media),
       durationSeconds: item.durationSeconds,
-      durationLabel: durationLabel(item),
-      periodLabel: formatPeriod(item.fromAt, item.toAt),
+      durationLabel: durationLabel(item, t),
+      periodLabel: formatPeriod(item.fromAt, item.toAt, locale),
       fromValue: toParisInputValue(item.fromAt),
       toValue: toParisInputValue(item.toAt),
-      notReadyNote: notReadyNote(item, media),
+      notReadyNote: notReadyNote(item, media, locale),
       periodEnded: item.toAt !== null && item.toAt.getTime() <= now.getTime(),
       revision: item.settingsUpdatedAt.toISOString(),
     };
   });
 }
 
-function toMiniMedia(items: readonly LibraryItem[]): MiniMedia[] {
+function toMiniMedia(items: readonly LibraryItem[], locale: Locale): MiniMedia[] {
   return items.map((m) => ({
     id: m.id,
     name: m.name,
     type: m.type,
     thumbnailUrl: thumbnailUrl(m),
     ready: m.state.kind === "ready",
-    stateLabel: m.state.kind === "deleting" || m.state.kind === "delete_failed" ? "En cours de suppression" : stateLabel(m.state),
+    stateLabel:
+      m.state.kind === "deleting" || m.state.kind === "delete_failed"
+        ? translate(locale, "editScreen.deletingLabel")
+        : stateLabel(m.state, locale),
   }));
 }
 
@@ -81,12 +93,15 @@ function toMiniMedia(items: readonly LibraryItem[]): MiniMedia[] {
 export default async function EcranPage(props: PageProps<"/ecrans/[id]">) {
   const session = await requireClientSpace();
   const { id } = await props.params;
+  // Langue de la personne connectée (T16b1).
+  const locale = session.user.locale ?? DEFAULT_LOCALE;
+  const t = translator(locale);
   const now = new Date();
   let content: ScreenContent;
   let card: ScreenCard;
   try {
     content = await getScreenContent(session.ctx, id);
-    card = await loadScreenCard(session.ctx, id, now);
+    card = await loadScreenCard(session.ctx, id, now, { locale });
   } catch (error) {
     if (error instanceof NotFoundError) notFound();
     throw error;
@@ -104,11 +119,11 @@ export default async function EcranPage(props: PageProps<"/ecrans/[id]">) {
         href="/ecrans"
         className="inline-flex min-h-11 items-center self-start text-sm font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
       >
-        ← Mes écrans
+        {t("editScreen.back")}
       </Link>
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="min-w-0 text-3xl font-bold tracking-tight break-words text-prune-noir md:text-4xl">
-          {`Modifier l'écran « ${content.screen.name} »`}
+          {t("editScreen.title", { name: content.screen.name })}
         </h1>
         <span data-testid="voyant" data-etat={card.state} className="rounded-full bg-white px-3 py-1 text-[13px] font-semibold text-prune">
           {card.stateLabel}
@@ -116,12 +131,22 @@ export default async function EcranPage(props: PageProps<"/ecrans/[id]">) {
       </header>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <ItemsList screenId={content.screen.id} espaceClientId={espaceClientId} items={toEditorItems(content, libraryById, now)} />
+        <ItemsList
+          screenId={content.screen.id}
+          espaceClientId={espaceClientId}
+          items={toEditorItems(content, libraryById, now, locale)}
+          locale={locale}
+        />
         <div className="flex flex-col gap-6">
-          <ScreenNow card={card} espaceClientId={espaceClientId} />
-          <PublicationSteps publication={publication} />
-          <DepotFichier screenId={content.screen.id} espaceClientId={espaceClientId} />
-          <MiniLibrary screenId={content.screen.id} espaceClientId={espaceClientId} media={toMiniMedia(library)} />
+          <ScreenNow card={card} espaceClientId={espaceClientId} locale={locale} />
+          <PublicationSteps publication={publication} locale={locale} />
+          <DepotFichier screenId={content.screen.id} espaceClientId={espaceClientId} locale={locale} />
+          <MiniLibrary
+            screenId={content.screen.id}
+            espaceClientId={espaceClientId}
+            media={toMiniMedia(library, locale)}
+            locale={locale}
+          />
         </div>
       </div>
 
@@ -130,6 +155,7 @@ export default async function EcranPage(props: PageProps<"/ecrans/[id]">) {
         espaceClientId={espaceClientId}
         pendingChanges={content.pendingChanges}
         publishing={publication.status === "in_progress" && publication.started}
+        locale={locale}
       />
       <AutoRefresh
         active={running || waiting}
@@ -142,28 +168,29 @@ export default async function EcranPage(props: PageProps<"/ecrans/[id]">) {
 }
 
 /** « À l'écran en ce moment » : dernière capture + nouvelle capture. */
-function ScreenNow({ card, espaceClientId }: { card: ScreenCard; espaceClientId: string }) {
+function ScreenNow({ card, espaceClientId, locale }: { card: ScreenCard; espaceClientId: string; locale: Locale }) {
+  const t = translator(locale);
   return (
     <section aria-labelledby="titre-a-l-ecran" className="flex flex-col gap-3 rounded-2xl border border-[#ECE1E6] bg-white p-4">
       <h2 id="titre-a-l-ecran" className="text-lg font-bold">
-        À l&apos;écran en ce moment
+        {t("editScreen.now")}
       </h2>
       {card.screenshot ? (
         <figure className="flex flex-col gap-1.5">
           {/* eslint-disable-next-line @next/next/no-img-element -- image privée servie par notre route (cookie de session), pas d'optimisation Next */}
           <img
             src={card.screenshot.url}
-            alt={`Dernière capture de l'écran ${card.name}`}
+            alt={t("capture.imageAlt", { name: card.name })}
             className="aspect-video w-full rounded-lg bg-prune-noir object-cover"
           />
           <figcaption className="text-sm text-[#5E4F59]">
-            Capture de {card.screenshot.takenAt}
+            {t("capture.takenAt", { time: card.screenshot.takenAt })}
             {card.capture && card.capture.kind !== "failed" && ` · ${card.capture.note}`}
           </figcaption>
         </figure>
       ) : (
         <p className="flex aspect-video items-center justify-center rounded-lg bg-[#EFE6EA] px-3 text-center text-sm font-medium text-[#6E5F69]">
-          Pas encore de capture
+          {t("capture.none")}
           {card.capture && card.capture.kind !== "failed" && ` · ${card.capture.note}`}
         </p>
       )}
@@ -177,18 +204,25 @@ function ScreenNow({ card, espaceClientId }: { card: ScreenCard; espaceClientId:
         screenId={card.id}
         screenName={card.name}
         espaceClientId={espaceClientId}
+        locale={locale}
       />
     </section>
   );
 }
 
-const STEP_TEXT: Record<PublicationState["steps"][number]["state"], string> = {
-  todo: "À faire",
-  in_progress: "En cours…",
-  done: "Fait",
-  waiting: "En attente : écran éteint ou hors ligne",
-  failed: "Échec",
-};
+const STEP_TEXT = {
+  todo: "step.todo",
+  in_progress: "step.inProgress",
+  done: "step.done",
+  waiting: "step.waiting",
+  failed: "step.failed",
+} as const satisfies Record<PublicationState["steps"][number]["state"], string>;
+
+const STEP_LABEL = {
+  sent: "publishStep.sent",
+  downloaded: "publishStep.downloaded",
+  confirmed: "publishStep.confirmed",
+} as const satisfies Record<PublicationState["steps"][number]["key"], string>;
 
 const STEP_STYLE: Record<PublicationState["steps"][number]["state"], string> = {
   todo: "bg-[#EFE6EA] text-[#5E4F59]",
@@ -199,26 +233,33 @@ const STEP_STYLE: Record<PublicationState["steps"][number]["state"], string> = {
 };
 
 /** Suivi de la dernière publication en 3 étapes (état réel de la publication en base). */
-function PublicationSteps({ publication }: { publication: PublicationState }) {
+function PublicationSteps({ publication, locale }: { publication: PublicationState; locale: Locale }) {
+  const t = translator(locale);
+  const requestedAt = publication.requestedAt;
   return (
     <section aria-labelledby="titre-publication" className="flex flex-col gap-3 rounded-2xl border border-[#ECE1E6] bg-white p-4">
       <h2 id="titre-publication" className="text-lg font-bold">
-        Dernière publication
+        {t("editScreen.lastPublication")}
       </h2>
-      {publication.requestedAt && (
+      {requestedAt && (
         <p className="text-sm text-[#5E4F59]">
-          Demandée le{" "}
-          <time dateTime={publication.requestedAt.toISOString()}>{formatParisDateTime(publication.requestedAt)}</time>
+          {interpolateParts(t("editScreen.requestedOn", { date: "{date}" }), {
+            date: (
+              <time key="demande" dateTime={requestedAt.toISOString()}>
+                {locale === "fr" ? formatParisDateTime(requestedAt) : formatDateTime(locale, requestedAt)}
+              </time>
+            ),
+          })}
         </p>
       )}
-      <ol aria-label="Étapes de la dernière publication" className="flex flex-col gap-2">
+      <ol aria-label={t("editScreen.stepsLabel")} className="flex flex-col gap-2">
         {publication.steps.map((step, index) => (
           <li key={step.key} data-testid="etape-publication" data-etat={step.state} className="flex flex-col gap-1 rounded-lg bg-fond px-3 py-2">
             <span className="text-sm font-semibold">
-              {index + 1}. {step.label}
+              {index + 1}. {t(STEP_LABEL[step.key])}
             </span>
             <span className={`self-start rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${STEP_STYLE[step.state]}`}>
-              {STEP_TEXT[step.state]}
+              {t(STEP_TEXT[step.state])}
             </span>
           </li>
         ))}
@@ -227,7 +268,7 @@ function PublicationSteps({ publication }: { publication: PublicationState }) {
         data-testid="message-publication"
         className={`text-sm ${publication.status === "failed" ? "font-semibold text-[#A11A10]" : "text-[#5E4F59]"}`}
       >
-        {publication.message}
+        {translateRef(locale, publication.messageRef)}
       </p>
     </section>
   );
