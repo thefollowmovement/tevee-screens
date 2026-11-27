@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
 import { EspaceClient } from "@/components/espace-shell";
+import { DEFAULT_LOCALE, translate, translatePlural, translator, type Locale } from "@/i18n";
 import { requireClientSpace } from "@/server/auth/next";
 import type { LibraryItem, MediaState } from "@/server/media/library";
 import { listLibrary } from "@/server/media/library";
+import { getRequestLocale } from "@/server/i18n/request";
 import { AutoRefresh } from "./auto-refresh";
 import { formatAddedOn, formatDuration, formatSize, stateLabel } from "./format";
 import { ImportZone } from "./import-zone";
 import { MediaActions } from "./media-actions";
 
-export const metadata: Metadata = { title: "Médiathèque — Tevee Screens" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translate(await getRequestLocale(), "meta.media") };
+}
 
 const STATE_STYLE: Record<MediaState["kind"], string> = {
   uploading: "bg-creme text-prune",
@@ -64,12 +68,25 @@ function Thumbnail({ item }: { item: LibraryItem }) {
   );
 }
 
-function MediaCard({ item, clientId, isAdmin, actingAs }: { item: LibraryItem; clientId: string; isAdmin: boolean; actingAs: boolean }) {
+function MediaCard({
+  item,
+  clientId,
+  isAdmin,
+  actingAs,
+  locale,
+}: {
+  item: LibraryItem;
+  clientId: string;
+  isAdmin: boolean;
+  actingAs: boolean;
+  locale: Locale;
+}) {
+  const t = translator(locale);
   const { state } = item;
   const details = [
-    item.type === "image" ? "Image" : "Vidéo",
+    item.type === "image" ? t("editor.image") : t("editor.video"),
     ...(item.type === "video" && item.durationMs !== null ? [formatDuration(item.durationMs)] : []),
-    formatSize(item.sizeBytes),
+    formatSize(item.sizeBytes, locale),
   ].join(" · ");
   return (
     <li className="flex flex-col rounded-2xl border border-[#ECE1E6] bg-white" data-testid="carte-media">
@@ -77,16 +94,17 @@ function MediaCard({ item, clientId, isAdmin, actingAs }: { item: LibraryItem; c
       <div className="flex flex-1 flex-col gap-2 p-4">
         <h2 className="text-base font-semibold break-words">{item.name}</h2>
         <p className="text-sm text-prune/80">{details}</p>
-        <p className="text-sm text-prune/80">Ajouté le {formatAddedOn(item.createdAt)}</p>
+        <p className="text-sm text-prune/80">{t("media.addedOn", { date: formatAddedOn(item.createdAt, locale) })}</p>
         <p className={`rounded-lg px-3 py-2 text-sm font-semibold ${STATE_STYLE[state.kind]}`} data-testid="etat-media">
-          {stateLabel(state)}
+          {stateLabel(state, locale)}
         </p>
         {isAdmin && (state.kind === "upload_failed" || state.kind === "delete_failed") && state.technical && (
           <details className="text-sm text-prune/80">
-            <summary className="min-h-11 cursor-pointer py-2 font-medium">Détail technique (équipe Tevee)</summary>
+            <summary className="min-h-11 cursor-pointer py-2 font-medium">{t("media.technicalDetail")}</summary>
             <p className="break-words">{state.technical}</p>
           </details>
         )}
+        {/* Réservé à l'équipe Tevee (nomme Xibo) : reste en français, traduit avec les pages admin (T16c). */}
         {isAdmin && actingAs && state.kind === "delete_failed" && state.blocked && (
           <p className="text-sm text-prune/80">
             Équipe Tevee : si la suppression reste bloquée, vérifiez d&apos;abord ce média dans Xibo, puis quittez
@@ -99,8 +117,11 @@ function MediaCard({ item, clientId, isAdmin, actingAs }: { item: LibraryItem; c
             name={item.name}
             clientId={clientId}
             canDelete={state.kind === "ready" || state.kind === "not_sent" || state.kind === "upload_failed"}
-            retryUpload={state.kind === "upload_failed" ? "Réessayer" : state.kind === "not_sent" ? "Envoyer vers les écrans" : null}
+            retryUpload={
+              state.kind === "upload_failed" ? t("media.retry") : state.kind === "not_sent" ? t("media.sendToScreens") : null
+            }
             retryDelete={state.kind === "delete_failed"}
+            locale={locale}
           />
         </div>
       </div>
@@ -116,23 +137,25 @@ export default async function MediathequePage(props: Partial<PageProps<"/mediath
   const items = await listLibrary(session.ctx, { search });
   const busy = items.some((i) => i.state.kind === "uploading" || i.state.kind === "deleting");
   const isAdmin = session.user.role === "admin";
+  // Langue de la personne connectée (T16b1).
+  const locale = session.user.locale ?? DEFAULT_LOCALE;
+  const t = translator(locale);
 
   return (
     <EspaceClient session={session}>
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h1 className="text-3xl font-bold tracking-tight text-prune">Médiathèque</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-prune">{t("media.title")}</h1>
         <p className="text-prune/80">
-          {items.length} média{items.length > 1 ? "s" : ""}
-          {search.trim() ? " trouvé" + (items.length > 1 ? "s" : "") : ""}
+          {translatePlural(locale, search.trim() ? "media.found" : "media.count", items.length)}
         </p>
       </div>
 
-      <ImportZone clientId={session.client.id} />
+      <ImportZone clientId={session.client.id} locale={locale} />
 
       <form method="get" role="search" className="flex flex-wrap items-end gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <label htmlFor="recherche-media" className="font-semibold text-prune">
-            Rechercher un média
+            {t("media.searchLabel")}
           </label>
           <input
             id="recherche-media"
@@ -140,7 +163,7 @@ export default async function MediathequePage(props: Partial<PageProps<"/mediath
             type="search"
             defaultValue={search}
             maxLength={100}
-            placeholder="Nom du fichier"
+            placeholder={t("media.searchPlaceholder")}
             className="min-h-11 w-full rounded-lg border border-prune/25 bg-white px-3 text-base focus:border-prune focus:outline-2 focus:outline-offset-1 focus:outline-rose"
           />
         </div>
@@ -148,14 +171,14 @@ export default async function MediathequePage(props: Partial<PageProps<"/mediath
           type="submit"
           className="min-h-11 rounded-lg bg-prune-noir px-5 font-semibold text-creme hover:bg-prune focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
         >
-          Rechercher
+          {t("media.search")}
         </button>
         {search.trim() && (
           <a
             href="/mediatheque"
             className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-prune underline underline-offset-2 hover:bg-creme"
           >
-            Voir tous les médias
+            {t("media.showAll")}
           </a>
         )}
       </form>
@@ -163,20 +186,25 @@ export default async function MediathequePage(props: Partial<PageProps<"/mediath
       {items.length === 0 ? (
         <div className="rounded-2xl bg-creme p-6 text-prune">
           {search.trim() ? (
-            <p className="text-lg font-semibold">Aucun média ne correspond à « {search.trim()} ».</p>
+            <p className="text-lg font-semibold">{t("media.noMatch", { search: search.trim() })}</p>
           ) : (
             <>
-              <p className="text-lg font-semibold">Votre médiathèque est vide</p>
-              <p className="mt-1 text-prune/80">
-                Importez une image ou une vidéo ci-dessus : elle sera ensuite prête pour vos écrans.
-              </p>
+              <p className="text-lg font-semibold">{t("media.emptyTitle")}</p>
+              <p className="mt-1 text-prune/80">{t("media.emptyHelp")}</p>
             </>
           )}
         </div>
       ) : (
-        <ul aria-label="Médias" className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul aria-label={t("media.listLabel")} className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {items.map((item) => (
-            <MediaCard key={item.id} item={item} clientId={session.client.id} isAdmin={isAdmin} actingAs={session.actingAs} />
+            <MediaCard
+              key={item.id}
+              item={item}
+              clientId={session.client.id}
+              isAdmin={isAdmin}
+              actingAs={session.actingAs}
+              locale={locale}
+            />
           ))}
         </ul>
       )}

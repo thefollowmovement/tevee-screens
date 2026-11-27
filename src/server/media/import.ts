@@ -11,6 +11,7 @@
 //    `media/<id>.<ext>`, puis job `upload_media` (vignette, recompression,
 //    envoi à Xibo : faits par le worker).
 import "server-only";
+import { translate } from "@/i18n";
 import { mkdir, open, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -67,9 +68,8 @@ export function assertMediaId(mediaId: unknown): asserts mediaId is string {
   if (!isUuid(mediaId)) throw new NotFoundError("média");
 }
 
-export const UNREADABLE_FILE =
-  "Fichier illisible : il semble abîmé ou incomplet. Réessayez avec un autre fichier.";
-export const TOO_MANY_PIXELS = "Image trop grande (100 millions de pixels au maximum).";
+export const UNREADABLE_FILE = translate("fr", "mediaError.unreadable");
+export const TOO_MANY_PIXELS = translate("fr", "mediaError.tooManyPixels");
 /** Au-delà, la fabrication de la vignette et l'affichage sur l'écran deviennent risqués. */
 export const MAX_IMAGE_PIXELS = 100_000_000;
 

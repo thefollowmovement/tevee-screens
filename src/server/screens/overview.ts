@@ -3,6 +3,7 @@
 // client. Aucune lecture de Xibo ici : tout vient de notre base (remplie par
 // le worker).
 import "server-only";
+import { translate, translateRef, type Locale, type MessageKey } from "@/i18n";
 import { getDataAccess, type AccessContext, type DataAccess, type Job, type Screen } from "@/server/auth";
 import { restaurantsWithScreens, type RestaurantChoice } from "@/server/restaurants/filter";
 import { isScreenshotPath } from "@/server/storage";
@@ -64,16 +65,29 @@ export interface ScreensOverview {
   captureInProgress: boolean;
 }
 
-/** Libellés vus par le commerçant (pas de jargon Xibo). */
-export const CLIENT_STATE_LABELS: Record<ScreenDisplayState, string> = {
-  online: "En ligne · à jour",
-  downloading: "Téléchargement",
-  offline: "Hors ligne",
-  missing: "Indisponible",
+/** Clés des libellés vus par le commerçant (pas de jargon Xibo), traduits dans sa langue (T16b1). */
+export const CLIENT_STATE_KEYS: Record<ScreenDisplayState, MessageKey> = {
+  online: "screenState.online",
+  downloading: "screenState.downloading",
+  offline: "screenState.offline",
+  missing: "screenState.missing",
 };
 
-export const CAPTURE_NOTE_RUNNING = "mise à jour en cours";
-export const CAPTURE_NOTE_WAITING = "en attente de connexion de l'écran";
+/** Libellé d'un état dans la langue demandée. */
+export function clientStateLabel(state: ScreenDisplayState, locale: Locale = "fr"): string {
+  return translateRef(locale, { key: CLIENT_STATE_KEYS[state] });
+}
+
+/** Libellés en français (historique, tests). */
+export const CLIENT_STATE_LABELS: Record<ScreenDisplayState, string> = {
+  online: clientStateLabel("online"),
+  downloading: clientStateLabel("downloading"),
+  offline: clientStateLabel("offline"),
+  missing: clientStateLabel("missing"),
+};
+
+export const CAPTURE_NOTE_RUNNING = translate("fr", "capture.noteRunning");
+export const CAPTURE_NOTE_WAITING = translate("fr", "capture.noteWaiting");
 
 /** Lien de l'image de la dernière capture (servie par `/ecrans/[id]/capture`). */
 export function screenshotUrl(screenId: string, takenAt: Date): string {
@@ -103,6 +117,7 @@ export function captureRequestStatus(
   screen: Screen,
   screenJobs: readonly Job[],
   state?: ScreenDisplayState,
+  locale: Locale = "fr",
 ): CaptureRequestStatus {
   const mine = screenJobs.filter((j) => j.payload.screenId === screen.id && j.clientId === screen.clientId);
   const active = mine.find((j) => ACTIVE.has(j.status));
@@ -111,15 +126,15 @@ export function captureRequestStatus(
     // indisponible : la capture attend l'écran.
     const waitsForScreen = active.status === "waiting" || state === "offline" || state === "missing";
     return waitsForScreen
-      ? { kind: "waiting", note: CAPTURE_NOTE_WAITING }
-      : { kind: "running", note: CAPTURE_NOTE_RUNNING };
+      ? { kind: "waiting", note: translate(locale, "capture.noteWaiting") }
+      : { kind: "running", note: translate(locale, "capture.noteRunning") };
   }
   const last = mine[0];
   if (last?.status === "failed") {
     const failedAt = (last.finishedAt ?? last.updatedAt ?? last.createdAt).getTime();
     if (!screen.lastScreenshotAt || failedAt > screen.lastScreenshotAt.getTime()) {
       // Jamais le texte brut de la tâche (jargon Xibo, routes techniques…).
-      return { kind: "failed", note: clientCaptureFailure(last.error) };
+      return { kind: "failed", note: clientCaptureFailure(last.error, locale) };
     }
   }
   return null;
@@ -132,6 +147,7 @@ function toCard(
   now: Date,
   threshold: number,
   restaurantNames: ReadonlyMap<string, string>,
+  locale: Locale = "fr",
 ): ScreenCard {
   const state = computeScreenState(screen, now, threshold);
   const hasScreenshot = screen.lastScreenshotAt !== null && isScreenshotPath(screen.lastScreenshotPath);
@@ -141,17 +157,17 @@ function toCard(
     restaurantId: screen.restaurantId,
     restaurantName: screen.restaurantId ? (restaurantNames.get(screen.restaurantId) ?? null) : null,
     state,
-    stateLabel: CLIENT_STATE_LABELS[state],
+    stateLabel: clientStateLabel(state, locale),
     itemCount,
-    lastContact: formatLastContact(screen.lastSeenAt, now),
-    offlineFor: state === "offline" ? offlineDuration(screen.lastSeenAt, now) : null,
+    lastContact: formatLastContact(screen.lastSeenAt, now, locale),
+    offlineFor: state === "offline" ? offlineDuration(screen.lastSeenAt, now, locale) : null,
     screenshot: hasScreenshot
       ? {
           url: screenshotUrl(screen.id, screen.lastScreenshotAt!),
-          takenAt: formatCaptureTime(screen.lastScreenshotAt!, now),
+          takenAt: formatCaptureTime(screen.lastScreenshotAt!, now, locale),
         }
       : null,
-    capture: captureRequestStatus(screen, screenJobs, state),
+    capture: captureRequestStatus(screen, screenJobs, state, locale),
   };
 }
 
@@ -198,7 +214,7 @@ async function loadCaptureJobs(data: DataAccess, context: AccessContext, now: Da
 export async function loadScreensOverview(
   context: AccessContext,
   now: Date,
-  options: { data?: DataAccess; offlineAfterMinutes?: number } = {},
+  options: { data?: DataAccess; offlineAfterMinutes?: number; locale?: Locale } = {},
 ): Promise<ScreensOverview> {
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
@@ -218,6 +234,7 @@ export async function loadScreensOverview(
         now,
         threshold,
         restaurantNames,
+        options.locale,
       ),
     ),
   );
@@ -244,7 +261,7 @@ export async function loadScreenCard(
   context: AccessContext,
   screenId: string,
   now: Date,
-  options: { data?: DataAccess; offlineAfterMinutes?: number } = {},
+  options: { data?: DataAccess; offlineAfterMinutes?: number; locale?: Locale } = {},
 ): Promise<ScreenCard> {
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
@@ -254,5 +271,5 @@ export async function loadScreenCard(
     loadCaptureJobs(data, context, now),
     loadRestaurantNames(data, context),
   ]);
-  return toCard(screen, items.length, screenJobs, now, threshold, restaurantNames);
+  return toCard(screen, items.length, screenJobs, now, threshold, restaurantNames, options.locale);
 }

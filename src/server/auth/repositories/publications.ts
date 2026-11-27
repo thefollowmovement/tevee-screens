@@ -90,7 +90,7 @@ export function publicationsRepository(db: Database) {
       return db.transaction(async (tx) => {
         const screen = await lockScreen(tx, ctx, screenId);
         if (!screen.clientId) throw new ValidationError("Cet écran n'est attribué à aucun client.");
-        if (!(await isScreenPrepared(tx, screen))) throw new ValidationError(SCREEN_NOT_READY);
+        if (!(await isScreenPrepared(tx, screen))) throw new ValidationError({ key: "publication.screenNotReady" });
         const rows = await tx
           .select({ name: media.name, clientId: media.clientId, xiboMediaId: media.xiboMediaId, deletingAt: media.deletingAt })
           .from(screenItems)
@@ -100,12 +100,10 @@ export function publicationsRepository(db: Database) {
         for (const row of rows) {
           if (row.clientId !== screen.clientId) throw new ValidationError("Un média de cet écran appartient à un autre client.");
           if (row.deletingAt !== null) {
-            throw new ValidationError(`« ${row.name} » est en cours de suppression : retirez-le de l'écran avant de publier.`);
+            throw new ValidationError({ key: "publication.itemBeingDeleted", params: { name: row.name } });
           }
           if (row.xiboMediaId === null) {
-            throw new ValidationError(
-              `« ${row.name} » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou retirez-le de l'écran.`,
-            );
+            throw new ValidationError({ key: "publication.itemNotReady", params: { name: row.name } });
           }
         }
         const active = await findActivePublishJob(tx, screenId);

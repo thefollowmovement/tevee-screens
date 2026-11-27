@@ -2,6 +2,7 @@
 // octets), jamais par l'extension du nom ni par le type annoncé par le
 // navigateur. Module pur (sans accès disque ni base) : testable seul.
 
+import { translate } from "@/i18n";
 export type MediaKind = "image" | "video";
 
 export interface MediaFormat {
@@ -20,20 +21,19 @@ export const SNIFF_BYTES = 16;
 /** Longueur maximale (en caractères) du nom affiché d'un média. */
 export const MAX_DISPLAY_NAME_LENGTH = 120;
 
-export const FORMAT_NOT_SUPPORTED =
-  "Format non pris en charge : utilisez une image JPG, PNG ou WebP, ou une vidéo MP4.";
-export const EMPTY_FILE = "Le fichier est vide.";
-export const TOO_LARGE_IMAGE = "Image trop lourde : 20 Mo au maximum.";
-export const TOO_LARGE_VIDEO = "Vidéo trop lourde : 300 Mo au maximum.";
-export const ANIMATED_IMAGE = "Les images animées ne sont pas prises en charge.";
+// Messages (français) fabriqués à partir du dictionnaire (T16b1) : traduits par clé à l'affichage.
+export const FORMAT_NOT_SUPPORTED = translate("fr", "mediaError.formatNotSupported");
+export const EMPTY_FILE = translate("fr", "mediaError.emptyFile");
+export const TOO_LARGE_IMAGE = translate("fr", "mediaError.imageTooLarge");
+export const TOO_LARGE_VIDEO = translate("fr", "mediaError.videoTooLarge");
+export const ANIMATED_IMAGE = translate("fr", "mediaError.animatedImage");
 /** Dimensions maximales d'une vidéo à l'import (paysage ; l'équivalent portrait est accepté). */
 export const MAX_VIDEO_LONG_SIDE = 4096;
 export const MAX_VIDEO_SHORT_SIDE = 2304;
-export const VIDEO_TOO_LARGE_DIMENSIONS = "Vidéo trop grande : 4096 × 2304 pixels au maximum.";
-export const MOV_NEEDS_CONVERSION =
-  "Les vidéos MOV (iPhone) ne peuvent pas être converties sur le serveur pour le moment : exportez-la en MP4, puis réessayez.";
+export const VIDEO_TOO_LARGE_DIMENSIONS = translate("fr", "mediaError.videoDimensions");
+export const MOV_NEEDS_CONVERSION = translate("fr", "mediaError.movNeedsConversion");
 /** Programme de traitement (ffmpeg/ffprobe) en panne ou trop lent : ce n'est pas la faute du fichier. */
-export const SERVER_PROCESSING_ERROR = "Erreur de traitement sur le serveur ; réessayez plus tard.";
+export const SERVER_PROCESSING_ERROR = translate("fr", "mediaError.processing");
 
 const FORMATS: Record<MediaFormat["mimeType"], MediaFormat> = {
   "image/jpeg": { kind: "image", mimeType: "image/jpeg", extension: "jpg" },

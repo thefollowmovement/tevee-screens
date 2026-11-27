@@ -5,44 +5,57 @@
 // fin octobre), une heure réelle reste une heure.
 // Les HEURES affichées (« Capture de 17:58 ») sont en heure de Paris.
 
+import { translate, translatePlural, type Locale } from "@/i18n";
+import { formatTime } from "@/i18n/format";
+
 export const BUSINESS_TIME_ZONE = "Europe/Paris";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** Durée lisible : « moins d'une minute », « 3 min », « 2 h », « 1 h 05 », « 1 jour », « 3 jours ». */
-export function formatDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms < MINUTE) return "moins d'une minute";
-  if (ms < HOUR) return `${Math.floor(ms / MINUTE)} min`;
+/**
+ * Durée lisible : « moins d'une minute », « 3 min », « 2 h », « 1 h 05 », « 1 jour », « 3 jours »
+ * (anglais : « 3 min », « 2 hr », « 1 hr 5 min », « 3 days », T16b1).
+ */
+export function formatDuration(ms: number, locale: Locale = "fr"): string {
+  if (!Number.isFinite(ms) || ms < MINUTE) return translate(locale, "duration.lessThanMinute");
+  if (ms < HOUR) return translatePlural(locale, "duration.minutes", Math.floor(ms / MINUTE));
   if (ms < DAY) {
     const hours = Math.floor(ms / HOUR);
     const minutes = Math.floor((ms % HOUR) / MINUTE);
-    return minutes === 0 ? `${hours} h` : `${hours} h ${String(minutes).padStart(2, "0")}`;
+    return minutes === 0
+      ? translate(locale, "duration.hours", { hours })
+      : translate(locale, "duration.hoursMinutes", {
+          hours,
+          minutes: locale === "fr" ? String(minutes).padStart(2, "0") : minutes,
+        });
   }
   const days = Math.floor(ms / DAY);
-  return days === 1 ? "1 jour" : `${days} jours`;
+  // Français : comme avant T16b1, sans séparateur de milliers (« 1500 jours »).
+  if (locale === "fr") return days === 1 ? "1 jour" : `${days} jours`;
+  return translatePlural(locale, "duration.days", days);
 }
 
 /** Dernier contact en relatif : « à l'instant », « il y a 3 min », « jamais ». */
-export function formatLastContact(lastSeenAt: Date | null, now: Date): string {
-  if (!lastSeenAt || Number.isNaN(lastSeenAt.getTime())) return "jamais";
+export function formatLastContact(lastSeenAt: Date | null, now: Date, locale: Locale = "fr"): string {
+  if (!lastSeenAt || Number.isNaN(lastSeenAt.getTime())) return translate(locale, "lastContact.never");
   const elapsed = now.getTime() - lastSeenAt.getTime();
   // Horloge du serveur Xibo en avance de plus de 5 min : on ne sait pas.
-  if (elapsed < -5 * MINUTE) return "heure inconnue";
-  if (elapsed < MINUTE) return "à l'instant";
-  return `il y a ${formatDuration(elapsed)}`;
+  if (elapsed < -5 * MINUTE) return translate(locale, "lastContact.unknown");
+  if (elapsed < MINUTE) return translate(locale, "lastContact.justNow");
+  return translate(locale, "lastContact.ago", { duration: formatDuration(elapsed, locale) });
 }
 
 /**
  * Durée depuis le dernier contact pour l'alerte « hors ligne », ou null si
  * elle n'est pas connue (jamais vu, horloge déréglée).
  */
-export function offlineDuration(lastSeenAt: Date | null, now: Date): string | null {
+export function offlineDuration(lastSeenAt: Date | null, now: Date, locale: Locale = "fr"): string | null {
   if (!lastSeenAt || Number.isNaN(lastSeenAt.getTime())) return null;
   const elapsed = now.getTime() - lastSeenAt.getTime();
   if (elapsed < 0) return null;
-  return formatDuration(elapsed);
+  return formatDuration(elapsed, locale);
 }
 
 const dayKeyFormat = new Intl.DateTimeFormat("en-CA", {
@@ -74,14 +87,20 @@ function previousDay(day: string): string {
   return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
 }
 
-/** Heure d'une capture, en heure de Paris : « 17:58 », « hier à 17:58 », « 18 nov. à 17:58 ». */
-export function formatCaptureTime(takenAt: Date, now: Date): string {
-  const time = timeFormat.format(takenAt);
+const enDayFormat = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, day: "numeric", month: "short" });
+
+/**
+ * Heure d'une capture, en heure de Paris : « 17:58 », « hier à 17:58 », « 18 nov. à 17:58 »
+ * (anglais : « 5:58 PM », « yesterday at 5:58 PM », « Nov 18 at 5:58 PM »).
+ */
+export function formatCaptureTime(takenAt: Date, now: Date, locale: Locale = "fr"): string {
+  const time = locale === "fr" ? timeFormat.format(takenAt) : formatTime(locale, takenAt);
   const day = parisDay(takenAt);
   const today = parisDay(now);
   if (day === today) return time;
-  if (day === previousDay(today)) return `hier à ${time}`;
-  return `${dateFormat.format(takenAt)} à ${time}`;
+  if (day === previousDay(today)) return translate(locale, "captureTime.yesterday", { time });
+  const date = locale === "fr" ? dateFormat.format(takenAt) : enDayFormat.format(takenAt);
+  return translate(locale, "captureTime.onDay", { date, time });
 }
 
 const dateTimeFormat = new Intl.DateTimeFormat("fr-FR", {

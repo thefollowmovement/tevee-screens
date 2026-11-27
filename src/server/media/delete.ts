@@ -6,6 +6,7 @@
 // (média et vignette). Si Xibo échoue de façon certaine (ou si le média y est
 // confirmé présent), le worker lève cet état ; si l'on ne sait pas, il le garde.
 import "server-only";
+import { translate } from "@/i18n";
 import {
   ValidationError,
   type AccessContext,
@@ -14,8 +15,7 @@ import {
 } from "@/server/auth";
 import { assertMediaId, defaultMediaDeps, type MediaServiceDeps } from "./import";
 
-export const UPLOAD_IN_PROGRESS =
-  "Ce média est en cours d'envoi vers vos écrans : réessayez quand l'envoi sera terminé.";
+export const UPLOAD_IN_PROGRESS = translate("fr", "mediaError.stillUploading");
 
 /** Média encore utilisé : `places` donne les endroits, lisibles par le client. */
 export class MediaInUseError extends ValidationError {
@@ -66,7 +66,7 @@ async function activeMediaJob(ctx: AccessContext, deps: MediaServiceDeps, mediaI
 
 function reuseOrRefuse(job: Job): Job {
   if (job.type === "delete_media") return job;
-  throw new ValidationError(UPLOAD_IN_PROGRESS);
+  throw new ValidationError({ key: "mediaError.stillUploading" });
 }
 
 /**

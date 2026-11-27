@@ -1,6 +1,7 @@
 // Calculs purs de la publication (T08a) : modifications pas encore publiées
 // et état de la dernière publication en 3 étapes, en français simple (jamais
 // de jargon Xibo ni de code HTTP : le message de la tâche n'est pas montré).
+import { translate, translateRef, type MessageKey, type MessageRef } from "@/i18n";
 import type { JobStep, PublishedItem } from "@/server/db/schema";
 
 /**
@@ -8,22 +9,40 @@ import type { JobStep, PublishedItem } from "@/server/db/schema";
  * l'équipe Tevee. Partagé par le dépôt (refus de « Publier ») et le worker
  * (refus d'une publication déjà demandée).
  */
-export const SCREEN_NOT_READY =
-  "Cet écran n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.";
+export const SCREEN_NOT_READY = translate("fr", "publication.screenNotReady");
 
 /** Refus du worker : un média de la liste est passé « en cours de suppression » après la demande. */
-export const PUBLISH_MEDIA_DELETING = (name: string) =>
-  `Le média « ${name} » est en cours de suppression : retirez-le de la liste puis publiez à nouveau.`;
+export const PUBLISH_MEDIA_DELETING = (name: string) => translate("fr", "publication.mediaDeleting", { name });
 
 /** Refus du worker : un média de la liste n'est pas (ou plus) envoyé au serveur des écrans. */
-export const PUBLISH_MEDIA_NOT_READY = (name: string) =>
-  `Le média « ${name} » n'est pas encore prêt : attendez la fin de son envoi dans la médiathèque, puis publiez à nouveau.`;
+export const PUBLISH_MEDIA_NOT_READY = (name: string) => translate("fr", "publication.mediaNotReady", { name });
 
 /** Gabarits des refus métier du worker, montrés tels quels au commerçant (le reste ne l'est jamais). */
-const NAMED_REFUSALS = [PUBLISH_MEDIA_DELETING, PUBLISH_MEDIA_NOT_READY].map((build) => {
+const NAMED_REFUSALS = (
+  [
+    [PUBLISH_MEDIA_DELETING, "publication.mediaDeleting"],
+    [PUBLISH_MEDIA_NOT_READY, "publication.mediaNotReady"],
+  ] as const
+).map(([build, key]) => {
   const [before, after] = build("\u0000").split("\u0000") as [string, string];
-  return { before, after };
+  return { before, after, key };
 });
+
+/**
+ * Code (clé + nom du média) d'un refus métier connu du worker, pour le
+ * traduire dans la langue du commerçant (T16b1) ; null sinon. Le texte
+ * enregistré dans la tâche reste en français.
+ */
+export function refusalRef(error: string | null | undefined): MessageRef | null {
+  if (!error) return null;
+  if (error === SCREEN_NOT_READY) return { key: "publication.screenNotReady" };
+  for (const { before, after, key } of NAMED_REFUSALS) {
+    if (error.length > before.length + after.length && error.startsWith(before) && error.endsWith(after)) {
+      return { key, params: { name: error.slice(before.length, error.length - after.length) } };
+    }
+  }
+  return null;
+}
 
 /**
  * Raison lisible d'une publication refusée par le worker (média en cours de
@@ -32,12 +51,8 @@ const NAMED_REFUSALS = [PUBLISH_MEDIA_DELETING, PUBLISH_MEDIA_NOT_READY].map((bu
  * technique et n'est jamais montrée).
  */
 export function readableRefusal(error: string | null | undefined): string | null {
-  if (!error) return null;
-  if (error === SCREEN_NOT_READY) return error;
-  for (const { before, after } of NAMED_REFUSALS) {
-    if (error.length > before.length + after.length && error.startsWith(before) && error.endsWith(after)) return error;
-  }
-  return null;
+  // Même reconnaissance que `refusalRef` : refus connu → le texte enregistré, tel quel.
+  return refusalRef(error) ? error! : null;
 }
 
 /** Clés et libellés des 3 étapes, partagés avec le worker. */
@@ -106,8 +121,10 @@ export type PublicationStepState = "todo" | "in_progress" | "done" | "waiting" |
 
 export interface PublicationState {
   status: PublicationStatus;
-  /** Phrase pour le commerçant. */
+  /** Phrase pour le commerçant (en français). */
   message: string;
+  /** La même phrase par code, à traduire dans la langue du commerçant (T16b1). */
+  messageRef: MessageRef;
   steps: { key: PublishStepKey; label: string; state: PublicationStepState }[];
   /** « Réessayer » proposé (dernière publication en échec). */
   canRetry: boolean;
@@ -143,12 +160,10 @@ const STEP_STATE: Record<JobStep["status"], PublicationStepState> = {
   skipped: "todo",
 };
 
-const FAILED_MESSAGES: Record<PublishStepKey, string> = {
-  sent: "Le contenu n'a pas pu être envoyé. Vous pouvez réessayer ; l'équipe Tevee est prévenue.",
-  downloaded:
-    "Le contenu est envoyé, mais l'écran ne l'a pas téléchargé à temps. Vous pouvez réessayer ; l'équipe Tevee est prévenue.",
-  confirmed:
-    "Le contenu est envoyé, mais l'affichage n'a pas pu être confirmé par une capture. Vous pouvez réessayer ; l'équipe Tevee est prévenue.",
+const FAILED_MESSAGES: Record<PublishStepKey, MessageKey> = {
+  sent: "publication.failed.sent",
+  downloaded: "publication.failed.downloaded",
+  confirmed: "publication.failed.confirmed",
 };
 
 /** État affichable de la dernière publication (`job` nul : jamais publié). */
@@ -156,7 +171,8 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
   if (!job) {
     return {
       status: "none",
-      message: "Pas encore publié.",
+      message: translate("fr", "publication.none"),
+      messageRef: { key: "publication.none" },
       steps: PUBLISH_STEPS.map((s) => ({ ...s, state: "todo" })),
       canRetry: false,
       jobId: null,
@@ -177,11 +193,11 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
     return { key: s.key, label: s.label, state };
   });
   let status: PublicationStatus;
-  let message: string;
+  let messageRef: MessageRef;
   switch (job.status) {
     case "succeeded":
       status = "succeeded";
-      message = "Publié : l'affichage est confirmé par une capture de l'écran.";
+      messageRef = { key: "publication.succeeded" };
       break;
     case "waiting":
       // « Hors ligne » seulement si c'est bien le téléchargement par l'écran
@@ -189,25 +205,26 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
       // republications répétées, reprise immédiate) est « en cours ».
       if (byKey.get("downloaded") === "waiting") {
         status = "waiting";
-        message = "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.";
+        messageRef = { key: "publication.waitingOffline" };
       } else {
         status = "in_progress";
-        message = "Publication en cours…";
+        messageRef = { key: "publication.inProgress" };
       }
       break;
     case "failed": {
       status = "failed";
       const failed = steps.find((s) => s.state === "failed") ?? steps.find((s) => s.state !== "done") ?? steps[0]!;
-      message = readableRefusal(job.error) ?? FAILED_MESSAGES[failed.key];
+      messageRef = refusalRef(job.error) ?? { key: FAILED_MESSAGES[failed.key] };
       break;
     }
     default:
       status = "in_progress";
-      message = "Publication en cours…";
+      messageRef = { key: "publication.inProgress" };
   }
   return {
     status,
-    message,
+    message: translateRef("fr", messageRef),
+    messageRef,
     steps,
     canRetry: status === "failed",
     jobId: job.id,

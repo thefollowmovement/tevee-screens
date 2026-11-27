@@ -8,6 +8,7 @@
 // - `MessageRef` : message du serveur rendu par CODE (clé + paramètres), traduit
 //   au moment d'être montré, dans la langue de la personne.
 import { en, type Dictionary } from "./en";
+import { formatNumber } from "./format";
 import { fr } from "./fr";
 import { INTL_LOCALE, type Locale } from "./locales";
 
@@ -87,11 +88,14 @@ const pluralRules = new Map<Locale, Intl.PluralRules>();
 export function translatePlural(locale: Locale, base: PluralBase, count: number): string {
   let rules = pluralRules.get(locale);
   if (!rules) {
-    rules = new Intl.PluralRules(INTL_LOCALE[locale]);
+    rules = new Intl.PluralRules(INTL_LOCALE[locale] ?? INTL_LOCALE.fr);
     pluralRules.set(locale, rules);
   }
   const key = `${base}.${rules.select(count) === "one" ? "one" : "other"}` as MessageKey;
-  return interpolate(DICTIONARIES[locale][key], { count });
+  // Repli sur le français si la clé manque (comme `translate`) ; nombre formaté
+  // selon la langue (« 1 234 écrans » / « 1,234 screens »).
+  const text = DICTIONARIES[locale]?.[key] ?? fr[key];
+  return interpolate(text, { count: formatNumber(DICTIONARIES[locale] ? locale : "fr", count) });
 }
 
 /** Fonction de traduction liée à une langue (pratique dans un composant). */

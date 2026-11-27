@@ -1,4 +1,5 @@
 import "server-only";
+import { translate } from "@/i18n";
 import { and, asc, desc, eq, ilike, inArray } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import {
@@ -59,15 +60,14 @@ const MIME_KIND: Record<string, Media["type"]> = {
 };
 
 /** Média dont la suppression est en cours : plus aucune nouvelle utilisation. */
-export const MEDIA_BEING_DELETED = "Ce média est en cours de suppression.";
+export const MEDIA_BEING_DELETED = translate("fr", "mediaError.beingDeleted");
 
 /**
  * Compte gérant (T15c1) : le visuel est aussi utilisé hors de ses restaurants
  * (écran d'un autre restaurant, campagne ou diffusion express). Les écrans
  * d'autrui ne sont jamais nommés.
  */
-export const MEDIA_USED_ELSEWHERE =
-  "Ce visuel est aussi utilisé ailleurs (autres restaurants, campagnes ou diffusions) : il ne peut pas être supprimé depuis votre compte.";
+export const MEDIA_USED_ELSEWHERE = translate("fr", "mediaError.usedElsewhere");
 
 /** Longueur maximale d'une recherche par nom (au-delà, elle est coupée). */
 export const MAX_SEARCH_LENGTH = 100;
@@ -117,7 +117,7 @@ export async function findMediaForUse(tx: Executor, ctx: AccessContext, id: stri
     .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)))
     .for("share");
   if (!row) throw new NotFoundError("média");
-  if (row.deletingAt !== null) throw new ValidationError(MEDIA_BEING_DELETED);
+  if (row.deletingAt !== null) throw new ValidationError({ key: "mediaError.beingDeleted" });
   return row;
 }
 
@@ -199,7 +199,7 @@ async function lockAndMarkDeleting(
     // franchisé) : s'il y en a hors de ses restaurants, refus sans les nommer.
     const wholeClient: AccessContext = { userId: ctx.userId, role: ctx.role, clientId: ctx.clientId };
     const all = await findMediaUsage(tx, wholeClient, id);
-    if (all.length > usage.length) throw new ValidationError(MEDIA_USED_ELSEWHERE);
+    if (all.length > usage.length) throw new ValidationError({ key: "mediaError.usedElsewhere" });
   }
   if (usage.length > 0 || row.deletingAt !== null) return { row, usage };
   await tx

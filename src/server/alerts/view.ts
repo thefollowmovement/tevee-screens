@@ -6,6 +6,8 @@
 // - Équipe Tevee (hors espace) : toutes les alertes ouvertes avec le détail
 //   technique, et le nombre d'alertes ouvertes par client.
 import "server-only";
+import type { Locale } from "@/i18n";
+import { formatDateTime } from "@/i18n/format";
 import {
   getDataAccess,
   type AccessContext,
@@ -53,8 +55,9 @@ export interface ClientAlerts {
 export async function loadClientAlerts(
   ctx: AccessContext,
   now: Date,
-  options: { data?: DataAccess; emailConfigured?: boolean; offlineAfterMinutes?: number } = {},
+  options: { data?: DataAccess; emailConfigured?: boolean; offlineAfterMinutes?: number; locale?: Locale } = {},
 ): Promise<ClientAlerts> {
+  const locale = options.locale ?? "fr";
   const data = options.data ?? getDataAccess();
   const emailConfigured = options.emailConfigured ?? isAlertEmailConfigured();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
@@ -80,16 +83,21 @@ export async function loadClientAlerts(
     const m = mediaId ? media.get(mediaId) : undefined;
     const offlineFor =
       alert.type === SCREEN_OFFLINE_ALERT && screen && !alert.resolved && computeScreenState(screen, now, threshold) === "offline"
-        ? offlineDuration(screen.lastSeenAt, now)
+        ? offlineDuration(screen.lastSeenAt, now, locale)
         : null;
     const view: ClientAlertView = {
       id: alert.id,
       type: alert.type,
       level: alert.level,
-      text: clientAlertText(alert, { screenName: screen?.name ?? null, mediaName: m?.name ?? null, offlineFor }),
-      openedAt: formatParisDateTime(alert.createdAt),
+      text: clientAlertText(alert, { screenName: screen?.name ?? null, mediaName: m?.name ?? null, offlineFor }, locale),
+      // Français : format historique « 25/10/2026 02:30 » ; anglais : « Oct 25, 2026, 2:30 AM » (heure de Paris).
+      openedAt: locale === "fr" ? formatParisDateTime(alert.createdAt) : formatDateTime(locale, alert.createdAt),
       openedAtIso: alert.createdAt.toISOString(),
-      resolvedAt: alert.resolvedAt ? formatParisDateTime(alert.resolvedAt) : null,
+      resolvedAt: alert.resolvedAt
+        ? locale === "fr"
+          ? formatParisDateTime(alert.resolvedAt)
+          : formatDateTime(locale, alert.resolvedAt)
+        : null,
       resolvedAtIso: alert.resolvedAt ? alert.resolvedAt.toISOString() : null,
       href: mediaId && m ? "/mediatheque" : screen ? `/ecrans/${encodeURIComponent(screen.id)}` : null,
       screenId: screen?.id ?? null,
