@@ -137,7 +137,7 @@ describe("QA T14d — worker réel (tsx src/worker/index.ts)", () => {
   const xiboEnv = () => ({
     XIBO_URL: mock.url,
     XIBO_CLIENT_ID: "exemple",
-    XIBO_CLIENT_SECRET: "exemple",
+    XIBO_CLIENT_SECRET: "secret-factice-01",
     STORAGE_DIR: storage,
   });
 
@@ -194,7 +194,7 @@ describe.skipIf(!realUrl)("QA T14d — vrai PostgreSQL (TEST_POSTGRES_URL)", () 
   const env = () => ({
     XIBO_URL: mock.url,
     XIBO_CLIENT_ID: "exemple",
-    XIBO_CLIENT_SECRET: "exemple",
+    XIBO_CLIENT_SECRET: "secret-factice-01",
     STORAGE_DIR: storage,
     DATABASE_URL: realUrl!,
   });

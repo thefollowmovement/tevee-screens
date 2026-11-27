@@ -241,7 +241,7 @@ afterAll(async () => {
 const xiboEnv = () => ({
   XIBO_URL: mock.url,
   XIBO_CLIENT_ID: "exemple",
-  XIBO_CLIENT_SECRET: "exemple",
+  XIBO_CLIENT_SECRET: "secret-factice-01",
   STORAGE_DIR: storage,
 });
 
