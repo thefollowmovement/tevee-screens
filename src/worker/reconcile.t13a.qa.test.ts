@@ -21,6 +21,7 @@ import { addScreenItem, getScreenContent, removeScreenItem, requestPublish } fro
 import { assignScreen } from "@/server/screens/assignment";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { runNextJob } from "./jobs/runner";
+import { createWorkerLoop } from "./loop";
 import { RECONCILE_DRIFT_ALERT, reconcileScreens } from "./reconcile";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
@@ -564,5 +565,60 @@ describe("QA T13a — publication en échec", () => {
     const [w] = widgetsOf(s1.xiboPlaylistId!);
     b.mock.state.widgets.delete(w!.widgetId);
     expect((await reconcileScreens(b.deps)).drifts).toBe(1);
+  });
+});
+
+describe("QA T13a — client à plusieurs écrans", () => {
+  it("campagne sur deux écrans : groupe d'un écran retiré de l'événement dans Xibo → écart sur cet écran seulement", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const s3 = await prepare(b.ids.screen3, b.ids.A, "Caisse");
+    const promo = await makeMedia("Promo");
+    const { campaign } = await createCampaign(b.ctx.a, campaignForm(promo.id, [s1.id, s3.id]), {
+      data,
+      now: new Date("2026-10-01T10:00:00Z"),
+    });
+    await runAll();
+    expect((await reconcileScreens(b.deps)).drifts).toBe(0);
+    const g3 = s3.xiboDisplayGroupId!;
+    const onS3 = eventsOfGroup(g3).filter((e) => e.eventTypeId === 5);
+    expect(onS3.length).toBeGreaterThan(0);
+    for (const e of onS3) {
+      if (e.displayGroupIds.length > 1) e.displayGroupIds = e.displayGroupIds.filter((g) => g !== g3);
+      else b.mock.state.events.delete(e.eventId);
+    }
+    await reconcileScreens(b.deps);
+    const open = await openDrifts();
+    expect(open.map((a) => [a.details.screenId, a.details.key])).toEqual([[s3.id, `campaign_event_missing:${campaign.id}`]]);
+  });
+
+  it("événement « toujours » en double (dupliqué dans Xibo) : signalé comme inconnu, l'original reste reconnu", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const [always] = eventsOfGroup(s1.xiboDisplayGroupId!);
+    const copyId = nextId(b.mock.state, "event");
+    b.mock.state.events.set(copyId, { ...always!, eventId: copyId, displayGroupIds: [...always!.displayGroupIds] });
+    await reconcileScreens(b.deps);
+    expect(keysOf(await openDrifts())).toEqual([`orphan_event:${copyId}`]);
+  });
+});
+
+describe("QA T13a — boucle du worker (vraie réconciliation)", () => {
+  it("la boucle lance la vérification, ouvre l'alerte, et s'arrête proprement", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    b.mock.state.layouts.delete(s1.xiboLayoutId!);
+    const loop = createWorkerLoop(
+      { ...b.deps, config: { ...b.deps.config, syncIntervalMs: 10, jobPollMs: 5, reconcileIntervalMs: 20 } },
+      {},
+      {
+        sync: async () => ({ ok: true, updated: 0, created: 0, newlyMissing: 0 }),
+        runJob: (deps, handlers) => runNextJob(deps, handlers),
+        reconcile: reconcileScreens,
+      },
+    );
+    const running = loop.run();
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && (await openDrifts()).length === 0) await new Promise((r) => setTimeout(r, 20));
+    loop.stop();
+    await running;
+    expect(keysOf(await openDrifts())).toEqual(["layout_missing"]);
   });
 });
