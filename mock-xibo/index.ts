@@ -8,7 +8,7 @@ const port = Number(process.env.MOCK_XIBO_PORT ?? 4010);
 startMockXibo({
   port,
   clientId: process.env.XIBO_CLIENT_ID ?? "exemple",
-  clientSecret: process.env.XIBO_CLIENT_SECRET ?? "exemple",
+  clientSecret: process.env.XIBO_CLIENT_SECRET ?? "secret-factice-01",
 })
   .then((mock) => {
     console.log(`Xibo simulé démarré sur ${mock.url} (API : ${mock.url}/api, contrôle : ${mock.url}/__control/…)`);

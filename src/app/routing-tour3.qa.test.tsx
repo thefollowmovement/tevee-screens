@@ -168,6 +168,8 @@ describe("QA tour 3 : avertissement au démarrage avec TRUSTED_PROXY_HOPS=0", ()
     vi.stubEnv("NEXT_PHASE", "phase-production-server");
     vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
     vi.stubEnv("BETTER_AUTH_URL", "https://ecrans.example.com");
+    // T14c : base obligatoire en production (vérifiée aussi au démarrage).
+    vi.stubEnv("DATABASE_URL", "postgres://tevee:motdepasse-factice@localhost:5432/tevee");
     vi.stubEnv("TRUSTED_PROXY_HOPS", "");
     for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
