@@ -2,6 +2,32 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-27 21:25 — Session automatique
+- Tickets fusionnés :
+  - **T16b1 — l'anglais pour « Mes écrans », « Publier », la médiathèque et les alertes** (commit de fusion fde7105, 2 tours). La vérification complète qui manquait hier soir a été relancée : tout est vert (6 453 tests) et la construction de l'app aussi.
+  - **T16b2 — l'anglais pour les campagnes** (commit de fusion 42f41e6, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 81 tests ajoutés, aucun défaut trouvé ; vérification complète 6 566 tests et construction vertes). Ce que ça change pour un compte réglé en **English** :
+    - la liste des campagnes, « New campaign », « Edit », les boutons (pause, reprise, copie, suppression) et tous les messages d'erreur sont en anglais ;
+    - la phrase « En clair » et l'aperçu de la semaine sont **écrits pour l'anglais** (pas traduits mot à mot), à l'heure de Paris : « Every day from 6:00 PM to 8:00 PM… », « midnight », avec les changements d'heure de mars et d'octobre testés ;
+    - le choix des écrans par restaurant et le filtre par restaurant sont traduits (« 2 screens in 1 restaurant selected ») ;
+    - « ce média est encore utilisé » liste maintenant les endroits en anglais (« Campaign “Soldes” »…) ;
+    - les campagnes programmées s'appellent « Upcoming » (et pas « Scheduled », pour rester loin du vocabulaire de Xibo).
+    - Pour un compte en français : rien ne change.
+- Ticket en cours : **T16b3 — l'anglais pour la diffusion express et le planning** (branche `feat/T16b3-anglais-express-planning`, poussée). Relecteur **APPROUVÉ**, QA **VALIDÉ** dès le 1er tour, avec un test de bout en bout dans un vrai navigateur (connexion → Réglages en English → Mes écrans → publier → campagne → diffusion express → planning). **Pas encore fusionné** : la vérification complète prend environ 40 minutes sur cette machine et la session n'avait plus le temps. La prochaine session la lance puis fusionne.
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, sections T16b2 et T16b3) :
+  - quand on **duplique** une campagne, le nom « Copie de … » / « Copy of … » est écrit dans la langue de la personne qui duplique. Conséquence : si vous (admin, réglé en anglais) dupliquez dans l'espace d'un client francophone, la copie s'appellera « Copy of … » chez lui. **Dites-nous si vous préférez le français dans ce cas.**
+  - Pour gagner du temps, T16b2 a été commencé pendant que la vérification complète de T16b1 tournait, sur une branche partie de T16b1 déjà approuvé (et T16b3 de même sur T16b2). Rien n'a été fusionné sans sa propre vérification complète.
+- Trouvé en passant : le test de bout en bout `e2e/qa-diffusion-express.spec.ts` échoue **déjà sur `develop`** (il date d'avant l'option « Jusqu'à la fermeture » et refuse le mot « fermeture » sur la page). Ce n'est pas un vrai problème de l'app, le test est à mettre à jour (noté au backlog). Ces tests-là ne font pas partie de la vérification automatique.
+- Petits soucis de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; les vérifications sont faites avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo (avec un compte réglé en **English**) :
+  1. **T16b1** : publier un écran et suivre les 3 étapes jusqu'à « Published… » ; importer une vidéo MOV d'iPhone (le refus doit être en anglais) ; débrancher un écran puis ouvrir « Alerts » (heure de Paris). Relire les mots « 2 hr », « Last seen », « Display dates », « Discard ».
+  2. **T16b2** : créer une campagne « une seule fois » le dimanche 29 mars 2026 de 01:30 à 03:30, et une autre le dimanche 25 octobre 2026 de 02:30 à 03:30. Dans Xibo, les créneaux doivent être à ces heures de Paris (le 25 octobre, la première 02:30, heure d'été).
+  3. **T16b2** : dupliquer une campagne : la copie « Copy of … » est en pause et n'apparaît pas dans le planning Xibo tant qu'on ne la reprend pas.
+  4. **T16b2** : supprimer un visuel encore utilisé par une campagne et par une diffusion express : la liste des endroits doit être en anglais.
+  5. Provoquer un vrai échec (écran débranché, Xibo arrêté pendant une mise à jour) : le message en anglais doit être lisible, sans « Xibo » ni code d'erreur.
+- Rappel : **ne passez pas `develop` sur `main` pour l'anglais avant la fin de T16b3 et T16c** (les pages admin sont encore en français).
+- Prochain ticket : **finir T16b3** (vérification complète puis fusion), puis T16c (pages admin en anglais).
+
 ## 2026-11-27 18:45 — Session automatique
 - Tickets fusionnés : aucun cette fois — **T16b1 est prêt mais pas encore fusionné** (voir ci-dessous).
 - Ticket en cours : **T16b1 — l'anglais pour « Mes écrans », « Modifier un écran / Publier », la médiathèque et les alertes** (branche `feat/T16b1-anglais-ecrans-medias`, poussée). Le ticket T16b était trop gros pour une session : il est découpé en T16b1, T16b2 (campagnes) et T16b3 (diffusion express, planning, parcours complet en anglais).
