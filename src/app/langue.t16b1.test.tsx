@@ -4,17 +4,44 @@
 import { eq } from "drizzle-orm";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { en } from "@/i18n/en";
 import { fr } from "@/i18n/fr";
 import { LOCALE_COOKIE, type MessageKey } from "@/i18n";
-import { createAuthFixture, EMAILS, PASSWORDS, type AuthFixture } from "@/server/auth/auth-test-helpers";
-import { alerts, auditLog, jobs, media, restaurants, screenItems, screens, sessions, users } from "@/server/db/schema";
+import {
+  createAuthFixture,
+  EMAILS,
+  PASSWORDS,
+  type AuthFixture,
+} from "@/server/auth/auth-test-helpers";
+import {
+  alerts,
+  auditLog,
+  jobs,
+  media,
+  restaurants,
+  screenItems,
+  screens,
+  sessions,
+  users,
+} from "@/server/db/schema";
 
 const state = vi.hoisted(() => ({
   headers: new Headers(),
   handle: undefined as unknown,
-  setCookies: [] as { name: string; value: string; options: Record<string, unknown> }[],
+  setCookies: [] as {
+    name: string;
+    value: string;
+    options: Record<string, unknown>;
+  }[],
   revalidated: [] as string[][],
 }));
 
@@ -30,10 +57,13 @@ class NotFound extends Error {
 }
 
 /** Cookie `name` de la requête simulée (premier trouvé), comme `cookies().get` de Next. */
-function requestCookie(name: string): { name: string; value: string } | undefined {
+function requestCookie(
+  name: string,
+): { name: string; value: string } | undefined {
   for (const part of (state.headers.get("cookie") ?? "").split(";")) {
     const eq = part.indexOf("=");
-    if (eq !== -1 && part.slice(0, eq).trim() === name) return { name, value: part.slice(eq + 1).trim() };
+    if (eq !== -1 && part.slice(0, eq).trim() === name)
+      return { name, value: part.slice(eq + 1).trim() };
   }
   return undefined;
 }
@@ -65,7 +95,11 @@ vi.mock("next/cache", () => ({
   refresh: () => undefined,
 }));
 vi.mock("next/font/local", () => ({
-  default: () => ({ className: "police-albert", variable: "variable-albert", style: {} }),
+  default: () => ({
+    className: "police-albert",
+    variable: "variable-albert",
+    style: {},
+  }),
 }));
 vi.mock("@/server/db/unsafe-system", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/db/unsafe-system")>()),
@@ -100,11 +134,14 @@ async function login(who: "admin" | "a" | "b"): Promise<Headers> {
 }
 function withLangCookie(headers: Headers, value: string): Headers {
   const cookie = headers.get("cookie");
-  return new Headers({ cookie: `${cookie ? `${cookie}; ` : ""}${LOCALE_COOKIE}=${value}` });
+  return new Headers({
+    cookie: `${cookie ? `${cookie}; ` : ""}${LOCALE_COOKIE}=${value}`,
+  });
 }
 async function as(who: "anonyme" | "admin" | "a" | "b", langCookie?: string) {
   const base = who === "anonyme" ? new Headers() : await login(who);
-  state.headers = langCookie === undefined ? base : withLangCookie(base, langCookie);
+  state.headers =
+    langCookie === undefined ? base : withLangCookie(base, langCookie);
 }
 async function asAdminIn(clientId: string) {
   await as("admin");
@@ -116,7 +153,9 @@ async function setLocale(userId: string, locale: "fr" | "en") {
   await f.handle.db.update(users).set({ locale }).where(eq(users.id, userId));
 }
 async function allLocales(): Promise<Record<string, string>> {
-  const rows = await f.handle.db.select({ id: users.id, locale: users.locale }).from(users);
+  const rows = await f.handle.db
+    .select({ id: users.id, locale: users.locale })
+    .from(users);
   return Object.fromEntries(rows.map((r) => [r.id, r.locale]));
 }
 
@@ -143,7 +182,8 @@ async function render(run: () => unknown): Promise<string> {
   return decode(renderToStaticMarkup(result as ReactElement));
 }
 /** Texte visible (balises retirées, espaces regroupés). */
-const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const visible = (html: string) =>
+  html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 function form(values: Record<string, string>): FormData {
   const fd = new FormData();
@@ -178,27 +218,80 @@ function frenchAccents(html: string, userContent: readonly string[]): string[] {
   return text.match(/[àâçéèêëîïôûùüÿœ«»]/gi) ?? [];
 }
 
-
 // --- Données : client A (Vitrine en ligne, Terrasse hors ligne, un média, une alerte) ; client B (Four) ---
 const ids = { vitrine: "", terrasse: "", fourB: "", mediaA: "", mediaB: "" };
 async function seed() {
   const { db } = f.handle;
   const now = Date.now();
-  const screen = async (clientId: string, name: string, n: number, online: boolean, lastSeenAt: Date) =>
-    (await db.insert(screens).values({ clientId, name, xiboDisplayId: n, online, lastSeenAt, mediaStatus: "up_to_date" }).returning())[0]!.id;
-  ids.vitrine = await screen(f.ids.A, "Vitrine", 1, true, new Date(now - 30_000));
-  ids.terrasse = await screen(f.ids.A, "Terrasse", 2, false, new Date(now - 2 * 3_600_000));
-  ids.fourB = await screen(f.ids.B, "Four secret B", 3, true, new Date(now - 30_000));
+  const screen = async (
+    clientId: string,
+    name: string,
+    n: number,
+    online: boolean,
+    lastSeenAt: Date,
+  ) =>
+    (
+      await db
+        .insert(screens)
+        .values({
+          clientId,
+          name,
+          xiboDisplayId: n,
+          online,
+          lastSeenAt,
+          mediaStatus: "up_to_date",
+        })
+        .returning()
+    )[0]!.id;
+  ids.vitrine = await screen(
+    f.ids.A,
+    "Vitrine",
+    1,
+    true,
+    new Date(now - 30_000),
+  );
+  ids.terrasse = await screen(
+    f.ids.A,
+    "Terrasse",
+    2,
+    false,
+    new Date(now - 2 * 3_600_000),
+  );
+  ids.fourB = await screen(
+    f.ids.B,
+    "Four secret B",
+    3,
+    true,
+    new Date(now - 30_000),
+  );
   ids.mediaA = (
     await db
       .insert(media)
-      .values({ clientId: f.ids.A, name: "Promo cafe", type: "image", sizeBytes: 2_500_000, mimeType: "image/png", xiboMediaId: 7 })
+      .values({
+        clientId: f.ids.A,
+        name: "Promo cafe",
+        type: "image",
+        sizeBytes: 2_500_000,
+        mimeType: "image/png",
+        xiboMediaId: 7,
+      })
       .returning()
   )[0]!.id;
   ids.mediaB = (
-    await db.insert(media).values({ clientId: f.ids.B, name: "Media secret B", type: "image", sizeBytes: 10, mimeType: "image/png" }).returning()
+    await db
+      .insert(media)
+      .values({
+        clientId: f.ids.B,
+        name: "Media secret B",
+        type: "image",
+        sizeBytes: 10,
+        mimeType: "image/png",
+      })
+      .returning()
   )[0]!.id;
-  await db.insert(screenItems).values({ screenId: ids.vitrine, mediaId: ids.mediaA, position: 0 });
+  await db
+    .insert(screenItems)
+    .values({ screenId: ids.vitrine, mediaId: ids.mediaA, position: 0 });
   await db.insert(alerts).values({
     clientId: f.ids.A,
     type: "screen_offline",
@@ -240,13 +333,26 @@ const T16B1_PREFIXES = [
   "alert.",
 ] as const;
 /** Noms saisis (jamais traduits) : retirés avant de chercher des lettres françaises. */
-const NAMES = ["Le Comptoir", "Gérant A", "Vitrine", "Terrasse", "Promo cafe", "Salle", "Admin Tevee"];
+const NAMES = [
+  "Le Comptoir",
+  "Gérant A",
+  "Vitrine",
+  "Terrasse",
+  "Promo cafe",
+  "Salle",
+  "Admin Tevee",
+];
 
-const ecransPage = async () => (await import("./(client)/ecrans/page")).default({});
+const ecransPage = async () =>
+  (await import("./(client)/ecrans/page")).default({});
 const ecranPage = async (id: string) =>
-  (await import("./(client)/ecrans/[id]/page")).default({ params: Promise.resolve({ id }) } as never);
-const mediathequePage = async () => (await import("./(client)/mediatheque/page")).default({});
-const alertesPage = async () => (await import("./(client)/alertes/page")).default();
+  (await import("./(client)/ecrans/[id]/page")).default({
+    params: Promise.resolve({ id }),
+  } as never);
+const mediathequePage = async () =>
+  (await import("./(client)/mediatheque/page")).default({});
+const alertesPage = async () =>
+  (await import("./(client)/alertes/page")).default();
 
 async function englishPages(): Promise<Record<string, string>> {
   return {
@@ -259,11 +365,17 @@ async function englishPages(): Promise<Record<string, string>> {
 
 function expectEnglish(pages: Record<string, string>) {
   for (const [name, html] of Object.entries(pages)) {
-    expect(html.startsWith("→") || html === "404", `${name} rendue`).toBe(false);
+    expect(html.startsWith("→") || html === "404", `${name} rendue`).toBe(
+      false,
+    );
     expectNoFrench(html, T16B1_PREFIXES);
-    expect(frenchAccents(html, NAMES), `${name} : lettres françaises`).toEqual([]);
+    expect(frenchAccents(html, NAMES), `${name} : lettres françaises`).toEqual(
+      [],
+    );
     // Mots-témoins de l'interface française.
-    expect(visible(html), name).not.toMatch(/\b(écrans?|Publier|Médiathèque|Modifier|Alertes|Aucun|Rechercher)\b/);
+    expect(visible(html), name).not.toMatch(
+      /\b(écrans?|Publier|Médiathèque|Modifier|Alertes|Aucun|Rechercher)\b/,
+    );
     // Jamais de mot technique ni de donnée d'un autre client.
     expect(html, name).not.toMatch(/xibo|HTTP 500/i);
     expect(html, name).not.toContain("secret B");
@@ -277,10 +389,14 @@ describe("T16b1 : commerçant réglé en anglais", () => {
     const pages = await englishPages();
     expectEnglish(pages);
     expect(pages.ecrans).toContain("My screens</h1>");
-    expect(visible(pages.ecrans)).toContain("2 screens · 1 up to date · 1 offline");
+    expect(visible(pages.ecrans)).toContain(
+      "2 screens · 1 up to date · 1 offline",
+    );
     expect(visible(pages.ecrans)).toContain("Online · up to date");
     expect(visible(pages.ecrans)).toContain("Playing 1 item");
-    expect(visible(pages.ecrans)).toMatch(/Screen “Terrasse” hasn't responded for 2 hr/);
+    expect(visible(pages.ecrans)).toMatch(
+      /Screen “Terrasse” hasn't responded for 2 hr/,
+    );
     expect(visible(pages.ecran)).toContain("Edit screen “Vitrine”");
     expect(visible(pages.ecran)).toContain("Publish to screen");
     expect(visible(pages.ecran)).toContain("Not published yet.");
@@ -289,7 +405,9 @@ describe("T16b1 : commerçant réglé en anglais", () => {
     expect(visible(pages.mediatheque)).toContain("2.4 MB");
     // Date d'alerte au format anglais, heure de Paris (25 oct. 2026 02:30 heure d'été).
     expect(visible(pages.alertes)).toContain("Since Oct 25, 2026, 2:30 AM");
-    expect(visible(pages.alertes)).toContain("Sending the file “Promo cafe” to your screens didn't work.");
+    expect(visible(pages.alertes)).toContain(
+      "Sending the file “Promo cafe” to your screens didn't work.",
+    );
   });
 
   it("la langue de la requête (donc <html lang>) suit le compte : en", async () => {
@@ -306,19 +424,47 @@ describe("T16b1 : commerçant réglé en anglais", () => {
     const editeur = await import("./(client)/ecrans/[id]/actions");
     const mediatheque = await import("./(client)/mediatheque/actions");
     const idle = { status: "idle" as const, message: null };
-    expect(await ecrans.rafraichirCapture(idle, form({ screenId: ids.fourB, espaceClientId: f.ids.A }))).toEqual({
+    expect(
+      await ecrans.rafraichirCapture(
+        idle,
+        form({ screenId: ids.fourB, espaceClientId: f.ids.A }),
+      ),
+    ).toEqual({
       status: "error",
       message: "Screen not found.",
     });
     expect(
-      await editeur.ajouterMedia(idle, form({ screenId: ids.vitrine, mediaId: ids.mediaA, espaceClientId: f.ids.B })),
+      await editeur.ajouterMedia(
+        idle,
+        form({
+          screenId: ids.vitrine,
+          mediaId: ids.mediaA,
+          espaceClientId: f.ids.B,
+        }),
+      ),
     ).toEqual({ status: "error", message: en["error.otherTab"] });
-    const other = await editeur.ajouterMedia(idle, form({ screenId: ids.vitrine, mediaId: ids.mediaB, espaceClientId: f.ids.A }));
+    const other = await editeur.ajouterMedia(
+      idle,
+      form({
+        screenId: ids.vitrine,
+        mediaId: ids.mediaB,
+        espaceClientId: f.ids.A,
+      }),
+    );
     expect(other.status).toBe("error");
     expect(other.message).toBe(en["editor.notFound"]);
-    const del = await mediatheque.supprimerMedia({ status: "idle" }, form({ mediaId: ids.mediaB, espaceClientId: f.ids.A }));
-    expect(del).toEqual({ status: "error", message: en["mediaActions.notFound"] });
-    const order = await editeur.reordonnerElements(idle, form({ screenId: ids.vitrine, espaceClientId: f.ids.A, itemIds: "x" }));
+    const del = await mediatheque.supprimerMedia(
+      { status: "idle" },
+      form({ mediaId: ids.mediaB, espaceClientId: f.ids.A }),
+    );
+    expect(del).toEqual({
+      status: "error",
+      message: en["mediaActions.notFound"],
+    });
+    const order = await editeur.reordonnerElements(
+      idle,
+      form({ screenId: ids.vitrine, espaceClientId: f.ids.A, itemIds: "x" }),
+    );
     expect(order.message).not.toMatch(/[àâçéèêëîïôûùü«»]/);
   });
 });
@@ -326,10 +472,23 @@ describe("T16b1 : commerçant réglé en anglais", () => {
 describe("T16b1 : gérant (plusieurs restaurants) réglé en anglais", () => {
   it("sections et filtre par restaurant en anglais, noms saisis non traduits", async () => {
     const { db } = f.handle;
-    const [salle] = await db.insert(restaurants).values({ clientId: f.ids.A, name: "Salle" }).returning();
-    const [comptoir] = await db.select().from(restaurants).where(eq(restaurants.clientId, f.ids.A)).limit(1);
-    await db.update(screens).set({ restaurantId: salle!.id }).where(eq(screens.id, ids.terrasse));
-    await db.update(screens).set({ restaurantId: comptoir!.id }).where(eq(screens.id, ids.vitrine));
+    const [salle] = await db
+      .insert(restaurants)
+      .values({ clientId: f.ids.A, name: "Salle" })
+      .returning();
+    const [comptoir] = await db
+      .select()
+      .from(restaurants)
+      .where(eq(restaurants.clientId, f.ids.A))
+      .limit(1);
+    await db
+      .update(screens)
+      .set({ restaurantId: salle!.id })
+      .where(eq(screens.id, ids.terrasse));
+    await db
+      .update(screens)
+      .set({ restaurantId: comptoir!.id })
+      .where(eq(screens.id, ids.vitrine));
     try {
       await setLocale(f.ids.userA, "en");
       await as("a");
@@ -341,7 +500,10 @@ describe("T16b1 : gérant (plusieurs restaurants) réglé en anglais", () => {
       expect(text).toContain("My restaurants and closing times");
       expect(pages.ecrans).toContain('aria-label="Filter by restaurant"');
     } finally {
-      await db.update(screens).set({ restaurantId: comptoir!.id }).where(eq(screens.id, ids.terrasse));
+      await db
+        .update(screens)
+        .set({ restaurantId: comptoir!.id })
+        .where(eq(screens.id, ids.terrasse));
       await db.delete(restaurants).where(eq(restaurants.id, salle!.id));
     }
   });
@@ -356,14 +518,18 @@ describe("T16b1 : compte en français inchangé", () => {
     expect(visible(html)).toContain("Diffuse 1 élément");
     const alertes = visible(await render(alertesPage));
     expect(alertes).toContain("Depuis le 25/10/2026 02:30");
-    expect(alertes).toContain("L'envoi du média « Promo cafe » vers vos écrans n'a pas abouti.");
+    expect(alertes).toContain(
+      "L'envoi du média « Promo cafe » vers vos écrans n'a pas abouti.",
+    );
   });
 });
 
 describe("translatePlural : repli et nombre formaté (reprise T16a)", () => {
   it("« 1 234 écrans » / « 1,234 screens », 0 au singulier en français", async () => {
     const { translatePlural } = await import("@/i18n");
-    expect(translatePlural("fr", "count.screens", 1234).replace(/\s/g, " ")).toBe("1 234 écrans");
+    expect(
+      translatePlural("fr", "count.screens", 1234).replace(/\s/g, " "),
+    ).toBe("1 234 écrans");
     expect(translatePlural("en", "count.screens", 1234)).toBe("1,234 screens");
     expect(translatePlural("fr", "count.screens", 0)).toBe("0 écran");
     expect(translatePlural("en", "count.screens", 1)).toBe("1 screen");
