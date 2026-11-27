@@ -8,9 +8,9 @@
 // écrans : notre base est la source de vérité. Règles (contenu montré,
 // diffusions annulées, filtres) : docs/decisions.md, « T11a ».
 import "server-only";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import { getDataAccess, type AccessContext, type Campaign, type DataAccess, type ExpressBroadcast } from "@/server/auth";
 import { occurrences, type Occurrence } from "@/server/campaigns/occurrences";
-import { MEDIA_GONE } from "@/server/express/overview";
 import { pickRestaurant, restaurantsWithScreens, showRestaurantFilter, type RestaurantChoice } from "@/server/restaurants/filter";
 import {
   buildPlanningCalendar,
@@ -74,15 +74,17 @@ function colorRanks(campaigns: readonly Campaign[]): Map<string, number> {
  * départ et ligne « maintenant »). Filtres sûrs : un écran ou un restaurant
  * inconnu, mal formé ou d'un autre client est ignoré (« Tous »), sans erreur.
  * Écran ET restaurant donnés : l'écran gagne ; le restaurant n'est gardé que
- * si l'écran en fait partie (sinon il est ignoré).
+ * si l'écran en fait partie (sinon il est ignoré). `locale` : langue des
+ * textes (T16b3, français par défaut) ; noms saisis jamais traduits.
  */
 export async function loadPlanningWeek(
   ctx: AccessContext,
   query: PlanningQuery,
   now: Date,
   data: DataAccess = getDataAccess(),
+  locale: Locale = DEFAULT_LOCALE,
 ): Promise<PlanningWeek> {
-  const frame = planningWeekFrame(now, query?.weekOffset);
+  const frame = planningWeekFrame(now, query?.weekOffset, locale);
   const [campaignRows, screenRows, restaurantRows, broadcastRows] = await Promise.all([
     data.campaigns.list(ctx),
     data.screens.list(ctx),
@@ -176,7 +178,9 @@ export async function loadPlanningWeek(
     expressSources.push({
       kind: "express",
       sourceId: b.id,
-      name: `Diffusion express : ${mediaName.get(b.mediaId) ?? MEDIA_GONE}`,
+      name: translate(locale, "planning.expressName", {
+        name: mediaName.get(b.mediaId) ?? translate(locale, "express.mediaGone"),
+      }),
       mode: null,
       colorIndex: EXPRESS_COLOR_INDEX,
       intervals: [{ start: b.startsAt, end }],
@@ -185,7 +189,7 @@ export async function loadPlanningWeek(
     });
   }
 
-  const calendar = buildPlanningCalendar(frame, [...campaignSources.map((c) => c.source), ...expressSources], now);
+  const calendar = buildPlanningCalendar(frame, [...campaignSources.map((c) => c.source), ...expressSources], now, locale);
   return {
     monday: frame.monday,
     title: frame.title,

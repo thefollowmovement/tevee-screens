@@ -13,12 +13,15 @@
 //   n'est lue dans le formulaire.
 // - Un admin « dans l'espace » d'un client agit pour ce client ; le journal
 //   d'audit (écrit par la garde) garde l'admin réel.
+// - Réponses dans la langue de la personne connectée (T16b3) : refus par code
+//   traduits ici, forme des résultats inchangée (texte).
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { AccessDeniedError, EXPRESS_ALREADY_OVER, NotFoundError, ValidationError } from "@/server/auth";
-import { getCurrentSession, isSameSpace, OTHER_TAB_ERROR } from "@/server/auth/next";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
+import { AccessDeniedError, EXPRESS_ALREADY_OVER, localizedErrorMessage, NotFoundError, ValidationError } from "@/server/auth";
+import { getCurrentSession, isSameSpace } from "@/server/auth/next";
 import { END_FIELD, isExpressEndMode, parseExpressEnd } from "@/server/express/end-input";
-import { EXPRESS_FORM_MESSAGES } from "@/server/express/rules";
+import { expressFormMessage } from "@/server/express/rules";
 import { CLOSING_END } from "@/server/express/closing-end";
 import {
   cancelExpressBroadcast,
@@ -26,20 +29,7 @@ import {
   createExpressUntilClosing,
   ExpressFormError,
 } from "@/server/express/service";
-import {
-  EXPRESS_ALREADY_OVER_MESSAGE,
-  EXPRESS_CANCEL_REQUESTED,
-  EXPRESS_CHOICE_NOT_FOUND,
-  EXPRESS_FORM_BROKEN,
-  EXPRESS_FORM_INVALID,
-  EXPRESS_LAUNCH_REQUESTED,
-  EXPRESS_NOT_FOUND,
-  EXPRESS_SCREEN_TWICE,
-  EXPRESS_UNEXPECTED_CANCEL,
-  EXPRESS_UNEXPECTED_LAUNCH,
-  type ExpressActionState,
-  type ExpressFormState,
-} from "./express-state";
+import type { ExpressActionState, ExpressFormState } from "./express-state";
 
 /** Au-delà, la liste d'écrans envoyée est refusée sans lecture (comme les campagnes). */
 const MAX_CHOICES = 200;
@@ -48,7 +38,8 @@ async function spaceSession(formData: FormData) {
   const session = await getCurrentSession();
   if (!session) redirect("/connexion");
   if (!session.client) redirect("/admin");
-  return { session, sameSpace: isSameSpace(session, formData) };
+  const locale: Locale = session.user.locale ?? DEFAULT_LOCALE;
+  return { session, locale, sameSpace: isSameSpace(session, formData) };
 }
 
 function text(formData: FormData, name: string): string {
@@ -80,10 +71,10 @@ function revalidateExpress(): void {
  * prochaine fermeture de son restaurant, T10b2b). Refus : un message par champ.
  */
 export async function lancerDiffusion(_prev: ExpressFormState, formData: FormData): Promise<ExpressFormState> {
-  const { session, sameSpace } = await spaceSession(formData);
-  if (!sameSpace) return formError(OTHER_TAB_ERROR);
+  const { session, locale, sameSpace } = await spaceSession(formData);
+  if (!sameSpace) return formError(translate(locale, "error.otherTab"));
   const screenIds = list(formData, "screenIds");
-  if (!screenIds) return formError(EXPRESS_FORM_BROKEN);
+  if (!screenIds) return formError(translate(locale, "expressAction.formBroken"));
   const mediaId = text(formData, "mediaId");
   const mode = text(formData, "fin").trim();
   const now = new Date();
@@ -98,15 +89,16 @@ export async function lancerDiffusion(_prev: ExpressFormState, formData: FormDat
       dateFin: text(formData, "dateFin"),
     },
     now,
+    locale,
   );
   // Reprise T10b1 : un écran envoyé deux fois → message sous le champ des écrans.
   const duplicated = new Set(screenIds).size !== screenIds.length;
   if (!end.ok || duplicated) {
     const errors: ExpressFormState["errors"] = end.ok ? {} : { [end.field]: end.message };
-    if (mediaId === "") errors.mediaId = EXPRESS_FORM_MESSAGES.mediaMissing;
-    if (screenIds.length === 0) errors.screenIds = EXPRESS_FORM_MESSAGES.screensMissing;
-    if (duplicated) errors.screenIds = EXPRESS_SCREEN_TWICE;
-    return formError(EXPRESS_FORM_INVALID, errors);
+    if (mediaId === "") errors.mediaId = expressFormMessage("mediaMissing", locale);
+    if (screenIds.length === 0) errors.screenIds = expressFormMessage("screensMissing", locale);
+    if (duplicated) errors.screenIds = translate(locale, "expressAction.screenTwice");
+    return formError(translate(locale, "expressAction.formInvalid"), errors);
   }
   try {
     // `now` vient de l'horloge du serveur (ci-dessus), jamais du formulaire.
@@ -114,37 +106,40 @@ export async function lancerDiffusion(_prev: ExpressFormState, formData: FormDat
     else await createExpressBroadcast(session.ctx, { mediaId, screenIds, endsAt: end.endsAt }, { now });
   } catch (cause) {
     if (cause instanceof ExpressFormError) {
-      const { endsAt, ...others } = cause.errors;
+      const { endsAt, ...others } = cause.localizedErrors(locale);
       const endField = isExpressEndMode(mode) ? END_FIELD[mode] : "fin";
-      return formError(EXPRESS_FORM_INVALID, endsAt ? { ...others, [endField]: endsAt } : others);
+      return formError(translate(locale, "expressAction.formInvalid"), endsAt ? { ...others, [endField]: endsAt } : others);
     }
-    if (cause instanceof NotFoundError) return formError(EXPRESS_CHOICE_NOT_FOUND);
-    if (cause instanceof ValidationError || cause instanceof AccessDeniedError) return formError(cause.message);
+    if (cause instanceof NotFoundError) return formError(translate(locale, "expressAction.choiceNotFound"));
+    if (cause instanceof ValidationError || cause instanceof AccessDeniedError) {
+      return formError(localizedErrorMessage(locale, cause));
+    }
     console.error("Lancement d'une diffusion express impossible :", cause instanceof Error ? cause.message : cause);
-    return formError(EXPRESS_UNEXPECTED_LAUNCH);
+    return formError(translate(locale, "expressAction.unexpectedLaunch"));
   }
   revalidateExpress();
-  return { status: "ok", message: EXPRESS_LAUNCH_REQUESTED, errors: {} };
+  return { status: "ok", message: translate(locale, "expressAction.launchRequested"), errors: {} };
 }
 
 /** Arrête une diffusion en attente ou en cours (champ `id`) : la tâche la retire des écrans. */
 export async function annulerDiffusion(_prev: ExpressActionState, formData: FormData): Promise<ExpressActionState> {
-  const { session, sameSpace } = await spaceSession(formData);
-  if (!sameSpace) return { status: "error", message: OTHER_TAB_ERROR };
+  const { session, locale, sameSpace } = await spaceSession(formData);
+  if (!sameSpace) return { status: "error", message: translate(locale, "error.otherTab") };
   try {
     // Pas d'option `now` : l'annulation compare la fin à l'horloge du serveur.
     await cancelExpressBroadcast(session.ctx, text(formData, "id"));
   } catch (cause) {
-    if (cause instanceof NotFoundError) return { status: "error", message: EXPRESS_NOT_FOUND };
-    if (cause instanceof ValidationError && cause.message === EXPRESS_ALREADY_OVER) {
-      return { status: "error", message: EXPRESS_ALREADY_OVER_MESSAGE };
+    if (cause instanceof NotFoundError) return { status: "error", message: translate(locale, "expressAction.notFound") };
+    if (cause instanceof ValidationError &&
+      (cause.messageRef?.key === "expressError.alreadyOver" || cause.message === EXPRESS_ALREADY_OVER)) {
+      return { status: "error", message: translate(locale, "expressAction.alreadyOver") };
     }
     if (cause instanceof ValidationError || cause instanceof AccessDeniedError) {
-      return { status: "error", message: cause.message };
+      return { status: "error", message: localizedErrorMessage(locale, cause) };
     }
     console.error("Arrêt d'une diffusion express impossible :", cause instanceof Error ? cause.message : cause);
-    return { status: "error", message: EXPRESS_UNEXPECTED_CANCEL };
+    return { status: "error", message: translate(locale, "expressAction.unexpectedCancel") };
   }
   revalidateExpress();
-  return { status: "ok", message: EXPRESS_CANCEL_REQUESTED };
+  return { status: "ok", message: translate(locale, "expressAction.cancelRequested") };
 }

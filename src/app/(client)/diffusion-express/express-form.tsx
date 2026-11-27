@@ -9,6 +9,7 @@
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { checkedRestaurantCount, ScreenPicker, type PickerScreen } from "@/components/screen-picker";
+import { DEFAULT_LOCALE, translator, type Locale, type Translator } from "@/i18n";
 import type { ExpressEndMode } from "@/server/express/end-input";
 import {
   CLOSING_END,
@@ -16,7 +17,7 @@ import {
   closingRecap,
   closingRefusal,
   closingTimeLabel,
-  OPEN_ALL_DAY_LABEL,
+  openAllDayLabel,
 } from "@/server/express/closing-end";
 import { endSummary, replacementParts, screensCountLabel } from "@/server/express/recap";
 import { lancerDiffusion } from "./actions";
@@ -52,16 +53,18 @@ export interface ExpressFormProps {
   defaults: { heureFin: string; dateFin: string; dateMin: string; dateMax: string };
   /** Heure du serveur au rendu (ISO) : point de départ du récapitulatif, mis à jour ensuite. */
   nowIso: string;
+  /** Langue de la personne connectée (T16b3) ; français par défaut. */
+  locale?: Locale;
 }
 
 /** Durée du choix « 1 heure ». */
 export const DEFAULT_DURATION_MINUTES = 60;
 
-const END_CHOICES: readonly { value: ExpressEndMode; label: string }[] = [
-  { value: "duree", label: "1 heure" },
-  { value: "heure", label: "Jusqu'à une heure" },
-  { value: "date", label: "Dates personnalisées" },
-];
+const END_CHOICES = [
+  { value: "duree", label: "express.end.oneHour" },
+  { value: "heure", label: "express.end.untilTime" },
+  { value: "date", label: "express.end.custom" },
+] as const satisfies readonly { value: ExpressEndMode; label: string }[];
 
 const STATE_STYLE: Record<ExpressFormScreen["state"], string> = {
   online: "bg-[#E2F3E6] text-[#17613A]",
@@ -121,9 +124,14 @@ function ClosingChoice(props: {
   notSet: boolean;
   /** Raison « ouvert 24 h/24 » (T15d), ou `null`. */
   allDayReason: string | null;
+  locale: Locale;
+  t: Translator;
 }) {
-  const { checked, onChange, available, single, endsAt, notSet, allDayReason } = props;
-  const label = single && endsAt ? `Jusqu'à la fermeture (${closingTimeLabel(endsAt)})` : "Jusqu'à la fermeture";
+  const { checked, onChange, available, single, endsAt, notSet, allDayReason, locale, t } = props;
+  const label =
+    single && endsAt
+      ? t("express.untilClosingAt", { time: closingTimeLabel(endsAt, locale) })
+      : t("express.untilClosing");
   return (
     <div className="flex flex-col gap-1">
       <label className={`${choiceClass} ${available ? "" : "opacity-60"}`}>
@@ -141,16 +149,18 @@ function ClosingChoice(props: {
       {!available && allDayReason && <p className="text-sm text-[#5E4F59]">{allDayReason}</p>}
       {!available && !allDayReason && single && notSet && (
         <Link href="/reglages" className={linkClass}>
-          Indiquer l&apos;heure de fermeture
+          {t("express.setClosingTime")}
         </Link>
       )}
-      {!available && !allDayReason && single && !notSet && <p className="text-sm text-[#5E4F59]">Le commerce est déjà fermé</p>}
+      {!available && !allDayReason && single && !notSet && <p className="text-sm text-[#5E4F59]">{t("express.alreadyClosed")}</p>}
     </div>
   );
 }
 
 export function ExpressForm(props: ExpressFormProps) {
   const { espaceClientId, media, screens, restaurants, multiRestaurant, replacements, defaults } = props;
+  const locale = props.locale ?? DEFAULT_LOCALE;
+  const t = translator(locale);
   const [state, formAction, pending] = useActionState(lancerDiffusion, EXPRESS_FORM_IDLE);
   const [mediaId, setMediaId] = useState("");
   const [selected, setSelected] = useState<ReadonlySet<string>>(
@@ -190,17 +200,17 @@ export function ExpressForm(props: ExpressFormProps) {
     })),
     now,
   );
-  const closingWarning = closingRefusal(closing, single);
+  const closingWarning = closingRefusal(closing, single, locale);
   const closingAvailable = closing.ends.length > 0;
   // Tous les restaurants cochés sont ouverts 24 h/24 (T15d) : la raison sous l'option.
   const allDay =
     closing.allDay.length > 0 && closing.ends.length === 0 && closing.notSet.length === 0 && closing.closed.length === 0;
-  const allDayReason = !allDay ? null : single ? OPEN_ALL_DAY_LABEL : closingWarning;
+  const allDayReason = !allDay ? null : single ? openAllDayLabel(locale) : closingWarning;
   const endText =
     fin === CLOSING_END
-      ? closingRecap(closing, now, single)
-      : endSummary({ fin, dureeMinutes: String(DEFAULT_DURATION_MINUTES), heureFin, dateFin }, now);
-  const replaced = replacementParts(replacements, checked, screenName);
+      ? closingRecap(closing, now, single, locale)
+      : endSummary({ fin, dureeMinutes: String(DEFAULT_DURATION_MINUTES), heureFin, dateFin }, now, locale);
+  const replaced = replacementParts(replacements, checked, screenName, locale);
 
   function toggle(ids: readonly string[], on: boolean) {
     setSelected((current) => {
@@ -226,18 +236,18 @@ export function ExpressForm(props: ExpressFormProps) {
     <form onSubmit={onSubmit} noValidate className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <input type="hidden" name="espaceClientId" value={espaceClientId} />
       <div className="flex min-w-0 flex-col gap-6">
-        <Step n={1} title="Quel visuel ?">
+        <Step n={1} title={t("express.step.media")}>
           {media.length === 0 ? (
             <div data-testid="visuels-vide" className="flex flex-col items-start gap-2 rounded-lg bg-creme p-4 text-prune">
-              <p>Votre médiathèque n&apos;a pas encore de visuel prêt à diffuser.</p>
+              <p>{t("express.noMedia")}</p>
               <Link href="/mediatheque" className={linkClass}>
-                Importer un visuel dans la médiathèque
+                {t("express.importMedia")}
               </Link>
             </div>
           ) : (
             <>
               <fieldset aria-describedby={describedBy("mediaId")} aria-invalid={invalid("mediaId")} className="min-w-0">
-                <legend className="sr-only">Visuel à diffuser</legend>
+                <legend className="sr-only">{t("express.mediaLegend")}</legend>
                 <ul className="grid gap-2 sm:grid-cols-2">
                   {media.map((m) => (
                     <li key={m.id}>
@@ -255,12 +265,12 @@ export function ExpressForm(props: ExpressFormProps) {
                           <img src={m.thumbnailUrl} alt="" className="h-11 w-20 shrink-0 rounded bg-prune-noir object-cover" />
                         ) : (
                           <span aria-hidden="true" className="flex h-11 w-20 shrink-0 items-center justify-center rounded bg-[#EFE6EA] text-xs text-[#6E5F69]">
-                            {m.type === "video" ? "Vidéo" : "Image"}
+                            {m.type === "video" ? t("express.video") : t("express.image")}
                           </span>
                         )}
                         <span className="min-w-0 flex-1 font-semibold break-words">
                           {m.name}
-                          {m.type === "video" && <span className="block text-sm font-normal text-[#5E4F59]">Vidéo</span>}
+                          {m.type === "video" && <span className="block text-sm font-normal text-[#5E4F59]">{t("express.video")}</span>}
                         </span>
                       </label>
                     </li>
@@ -268,22 +278,22 @@ export function ExpressForm(props: ExpressFormProps) {
                 </ul>
               </fieldset>
               <Link href="/mediatheque" className={`${linkClass} self-start text-sm`}>
-                Importer un autre visuel
+                {t("express.importOther")}
               </Link>
             </>
           )}
           <FieldError id="champ-mediaId" message={errors.mediaId} />
         </Step>
 
-        <Step n={2} title="Sur quels écrans ?">
+        <Step n={2} title={t("express.step.screens")}>
           {screens.length === 0 ? (
             <p data-testid="ecrans-vide" className="rounded-lg bg-creme p-4 text-prune">
-              Aucun écran n&apos;est encore relié à votre espace : l&apos;équipe Tevee s&apos;en occupe.
+              {t("express.noScreens")}
             </p>
           ) : (
             <fieldset aria-describedby={describedBy("screenIds")} aria-invalid={invalid("screenIds")} className="flex min-w-0 flex-col gap-3">
-              <legend className="sr-only">Écrans de la diffusion</legend>
-              <p className="text-sm text-[#5E4F59]">Les écrans hors ligne ne sont pas cochés : ils n&apos;afficheraient rien tant qu&apos;ils sont éteints.</p>
+              <legend className="sr-only">{t("express.screensLegend")}</legend>
+              <p className="text-sm text-[#5E4F59]">{t("express.offlineHelp")}</p>
               <ScreenPicker
                 screens={pickerScreens}
                 restaurants={restaurants}
@@ -291,15 +301,16 @@ export function ExpressForm(props: ExpressFormProps) {
                 selected={checked}
                 onToggle={toggle}
                 describedBy={describedBy("screenIds")}
+                locale={locale}
               />
             </fieldset>
           )}
           <FieldError id="champ-screenIds" message={errors.screenIds} />
         </Step>
 
-        <Step n={3} title="Pendant combien de temps ?">
+        <Step n={3} title={t("express.step.end")}>
           <fieldset aria-describedby={describedBy("fin")} className="flex min-w-0 flex-col gap-2">
-            <legend className="sr-only">Fin de la diffusion</legend>
+            <legend className="sr-only">{t("express.endLegend")}</legend>
             {END_CHOICES.map((c) => (
               <label key={c.value} className={choiceClass}>
                 <input
@@ -310,7 +321,7 @@ export function ExpressForm(props: ExpressFormProps) {
                   onChange={() => setFin(c.value)}
                   className="size-5 shrink-0 accent-prune-noir"
                 />
-                <span className="font-semibold">{c.label}</span>
+                <span className="font-semibold">{t(c.label)}</span>
               </label>
             ))}
             <ClosingChoice
@@ -321,6 +332,8 @@ export function ExpressForm(props: ExpressFormProps) {
               endsAt={single ? closing.ends[0]?.endsAt : undefined}
               notSet={single && closing.notSet.length > 0}
               allDayReason={allDayReason}
+              locale={locale}
+              t={t}
             />
           </fieldset>
           <FieldError id="champ-fin" message={errors.fin} />
@@ -333,7 +346,7 @@ export function ExpressForm(props: ExpressFormProps) {
           {fin === "heure" && (
             <div className="flex flex-col gap-1">
               <label htmlFor="express-heure-fin" className="font-semibold">
-                Heure de fin
+                {t("express.endTime")}
               </label>
               <input
                 id="express-heure-fin"
@@ -345,14 +358,14 @@ export function ExpressForm(props: ExpressFormProps) {
                 aria-describedby={describedBy("heureFin")}
                 className={`${inputClass} self-start`}
               />
-              <p className="text-sm text-[#5E4F59]">Si l&apos;heure est déjà passée aujourd&apos;hui, la diffusion s&apos;arrête demain à cette heure.</p>
+              <p className="text-sm text-[#5E4F59]">{t("express.endTimeHelp")}</p>
               <FieldError id="champ-heureFin" message={errors.heureFin} />
             </div>
           )}
           {fin === "date" && (
             <div className="flex flex-col gap-1">
               <label htmlFor="express-date-fin" className="font-semibold">
-                Fin (date et heure)
+                {t("express.endDate")}
               </label>
               <input
                 id="express-date-fin"
@@ -367,7 +380,7 @@ export function ExpressForm(props: ExpressFormProps) {
                 aria-describedby={describedBy("dateFin")}
                 className={`${inputClass} self-start`}
               />
-              <p className="text-sm text-[#5E4F59]">Une diffusion express dure 7 jours au plus.</p>
+              <p className="text-sm text-[#5E4F59]">{t("express.endDateHelp")}</p>
               <FieldError id="champ-dateFin" message={errors.dateFin} />
             </div>
           )}
@@ -376,19 +389,19 @@ export function ExpressForm(props: ExpressFormProps) {
 
       <aside aria-labelledby="titre-recap" className="flex flex-col gap-3 rounded-2xl bg-creme p-4 text-prune lg:sticky lg:top-4">
         <h2 id="titre-recap" className="text-lg font-bold text-prune-noir">
-          Récapitulatif
+          {t("express.recap")}
         </h2>
         <dl data-testid="recapitulatif" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-          <dt className="font-semibold">Visuel</dt>
+          <dt className="font-semibold">{t("express.recap.media")}</dt>
           <dd data-testid="recap-visuel" className="break-words">
-            {chosenMedia ? chosenMedia.name : "à choisir"}
+            {chosenMedia ? chosenMedia.name : t("express.recap.toChoose")}
           </dd>
-          <dt className="font-semibold">Écrans</dt>
-          <dd data-testid="recap-ecrans">{screensCountLabel(checked.size, restaurantCount, multiRestaurant)}</dd>
-          <dt className="font-semibold">Début</dt>
-          <dd>Maintenant</dd>
-          <dt className="font-semibold">Fin</dt>
-          <dd data-testid="recap-fin">{endText ?? "à préciser"}</dd>
+          <dt className="font-semibold">{t("express.screens")}</dt>
+          <dd data-testid="recap-ecrans">{screensCountLabel(checked.size, restaurantCount, multiRestaurant, locale)}</dd>
+          <dt className="font-semibold">{t("express.start")}</dt>
+          <dd>{t("express.recap.now")}</dd>
+          <dt className="font-semibold">{t("express.end")}</dt>
+          <dd data-testid="recap-fin">{endText ?? t("express.recap.toSpecify")}</dd>
         </dl>
         {fin === CLOSING_END && !single && closingWarning && (
           <p data-testid="recap-fermeture" className="rounded-lg bg-white/70 px-3 py-2 font-semibold break-words text-[#A11A10]">
@@ -397,12 +410,12 @@ export function ExpressForm(props: ExpressFormProps) {
         )}
         {replaced.length > 0 && (
           <p data-testid="recap-remplacement" className="rounded-lg bg-white/70 px-3 py-2 font-semibold break-words text-prune-noir">
-            Remplacera la diffusion en cours sur : {replaced.join(" ; ")}
+            {t("express.recap.replaces", { list: replaced.join(locale === "en" ? "; " : " ; ") })}
           </p>
         )}
-        <p>Ensuite, chaque écran reprend automatiquement son contenu habituel.</p>
+        <p>{t("express.recap.afterwards")}</p>
         <button type="submit" disabled={pending} className={`${primaryButton} w-full text-lg`}>
-          {pending ? "Envoi en cours…" : "Diffuser maintenant"}
+          {pending ? t("express.submitting") : t("express.submit")}
         </button>
         {state.status !== "idle" && state.message && (
           <p

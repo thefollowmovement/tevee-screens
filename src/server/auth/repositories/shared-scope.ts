@@ -32,8 +32,7 @@ import { screenScopeCondition } from "./screen-scope";
 export const CAMPAIGN_SHARED_DENIED = translate("fr", "campaignError.sharedDenied");
 
 /** Refus (gérant) : diffusion express qui passe aussi sur les écrans d'autres restaurants. */
-export const EXPRESS_SHARED_DENIED =
-  "Cette diffusion passe aussi sur les écrans d'autres restaurants : seul le responsable du compte peut l'arrêter.";
+export const EXPRESS_SHARED_DENIED = translate("fr", "expressError.sharedDenied");
 
 /** Pour chaque campagne / diffusion visible : modifiable par ce compte, et nombre d'écrans d'autres restaurants (jamais leurs noms). */
 export interface SharedAccess {
@@ -232,6 +231,6 @@ export async function assertBroadcastEditable(tx: Executor, scope: Scope, broadc
     tx,
     scope,
     rows.map((r) => r.screenId),
-    () => new AccessDeniedError(EXPRESS_SHARED_DENIED),
+    () => new AccessDeniedError({ key: "expressError.sharedDenied" }),
   );
 }

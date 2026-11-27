@@ -2,6 +2,7 @@
 // par la garde : un client ne voit que ses diffusions, ses visuels et ses
 // écrans. Rien n'est écrit ici (création / annulation : `./service.ts`).
 import "server-only";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import { getDataAccess, isExpressCancellable, type AccessContext } from "@/server/auth";
 import {
   expressDisplayStatus,
@@ -13,7 +14,7 @@ import {
 import { listExpressBroadcasts, type ExpressListItem, type ServiceOptions } from "./service";
 
 /** Visuel supprimé entre-temps (ne devrait pas arriver : un visuel utilisé ne se supprime pas). */
-export const MEDIA_GONE = "Visuel supprimé";
+export const MEDIA_GONE = translate("fr", "express.mediaGone");
 
 export interface ExpressView {
   id: string;
@@ -60,10 +61,18 @@ export interface ExpressOverview {
   recent: ExpressView[];
 }
 
-/** Diffusions du périmètre prêtes à afficher (en cours, à venir, 20 récentes). `now` : horloge du serveur. */
-export async function expressOverview(ctx: AccessContext, options: ServiceOptions = {}): Promise<ExpressOverview> {
+/**
+ * Diffusions du périmètre prêtes à afficher (en cours, à venir, 20 récentes).
+ * `now` : horloge du serveur ; `locale` : langue des textes (français par défaut).
+ */
+export async function expressOverview(
+  ctx: AccessContext,
+  options: ServiceOptions & { locale?: Locale } = {},
+): Promise<ExpressOverview> {
   const data = options.data ?? getDataAccess();
   const now = options.now ?? new Date();
+  const locale = options.locale ?? DEFAULT_LOCALE;
+  const mediaGone = translate(locale, "express.mediaGone");
   const list = await listExpressBroadcasts(ctx, { data, now });
   const all = [...list.current, ...list.upcoming, ...list.recent];
   const [screens, media, jobs, access] = await Promise.all([
@@ -81,13 +90,13 @@ export async function expressOverview(ctx: AccessContext, options: ServiceOption
   const screenName = new Map(screens.map((s) => [s.id, s.name]));
   const mediaName = new Map(media.map((m) => [m.id, m.name]));
   const view = (b: ExpressListItem): ExpressView => {
-    const shown = expressDisplayStatus(b, jobs.get(b.id), now);
+    const shown = expressDisplayStatus(b, jobs.get(b.id), now, locale);
     const cancellable = isExpressCancellable(b, now, jobs.get(b.id)?.status);
     const editable = access.get(b.id)?.editable ?? false;
     return {
       id: b.id,
       mediaId: b.mediaId,
-      mediaName: mediaName.get(b.mediaId) ?? MEDIA_GONE,
+      mediaName: mediaName.get(b.mediaId) ?? mediaGone,
       screenNames: b.screenIds
         .map((id) => screenName.get(id))
         .filter((name): name is string => name !== undefined)
@@ -96,11 +105,11 @@ export async function expressOverview(ctx: AccessContext, options: ServiceOption
       status: shown.status,
       statusLabel: shown.label,
       message: shown.message,
-      warning: expressLiveWarning(b, jobs.get(b.id), now),
+      warning: expressLiveWarning(b, jobs.get(b.id), now, locale),
       startsAt: b.startsAt,
       endsAt: b.endsAt,
-      startLabel: formatExpressMoment(b.startsAt, now),
-      endLabel: formatExpressUntil(b.endsAt, now),
+      startLabel: formatExpressMoment(b.startsAt, now, locale),
+      endLabel: formatExpressUntil(b.endsAt, now, locale),
       syncing: ["pending", "running", "waiting"].includes(jobs.get(b.id)?.status ?? ""),
       canCancel: cancellable && editable,
       stopReservedToOwner: cancellable && !editable,
@@ -131,9 +140,10 @@ export interface ExpressReplacementView {
 export async function expressReplacementPreview(
   ctx: AccessContext,
   screenIds: readonly string[],
-  options: ServiceOptions & { clientId?: string } = {},
+  options: ServiceOptions & { clientId?: string; locale?: Locale } = {},
 ): Promise<ExpressReplacementView[]> {
   const data = options.data ?? getDataAccess();
+  const mediaGone = translate(options.locale ?? DEFAULT_LOCALE, "express.mediaGone");
   const now = options.now ?? new Date();
   const replacements = await data.expressBroadcasts.replacementsFor(ctx, screenIds, now, options.clientId);
   if (replacements.length === 0) return [];
@@ -145,7 +155,7 @@ export async function expressReplacementPreview(
   const mediaName = new Map(media.map((m) => [m.id, m.name]));
   return replacements.map((r) => ({
     id: r.broadcastId,
-    mediaName: mediaName.get(r.mediaId) ?? MEDIA_GONE,
+    mediaName: mediaName.get(r.mediaId) ?? mediaGone,
     screenIds: r.screenIds.filter((id) => screenName.has(id)),
     screenNames: r.screenIds
       .map((id) => screenName.get(id))

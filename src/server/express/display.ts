@@ -4,8 +4,14 @@
 // d'événement et de la dernière tâche `sync_express`, et heures en heure de
 // Paris (« jusqu'à 18:30 », « jusqu'à demain 02:00 », « jusqu'au jeudi
 // 3 décembre 18:30 »). Correspondance documentée dans docs/decisions.md (T10b1).
+//
+// T16b3 : langue en option (français par défaut, texte identique). Anglais :
+// « until 6:30 PM », « until tomorrow at 2:00 AM », « until Thursday,
+// December 3 at 6:30 PM » ; heure toujours de Paris.
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
+import { formatWallTime } from "@/i18n/format";
 import { addDays, parisDayOf } from "@/server/campaigns/calendar";
-import { formatCalendarDay } from "@/server/campaigns/describe";
+import { formatCalendarDayIn } from "@/server/campaigns/describe";
 import { parisWallCandidates, toParisInputValue } from "@/server/publish/period";
 import { EXPRESS_MESSAGES, expressSyncFailureMessage } from "./rules";
 
@@ -18,14 +24,20 @@ export type ExpressDisplayStatus =
   | "stopping"
   | "failed";
 
+/** Libellé d'un statut dans la langue demandée. */
+export function expressStatusLabel(status: ExpressDisplayStatus, locale: Locale = DEFAULT_LOCALE): string {
+  return translate(locale, `expressStatus.${status}`);
+}
+
+/** Libellés français (compatibilité). */
 export const EXPRESS_STATUS_LABELS: Record<ExpressDisplayStatus, string> = {
-  live: "En cours",
-  preparing: "En préparation",
-  ended: "Terminée",
-  cancelled: "Annulée",
-  replaced: "Remplacée",
-  stopping: "Arrêt en cours",
-  failed: "N'a pas pu être lancée",
+  live: expressStatusLabel("live"),
+  preparing: expressStatusLabel("preparing"),
+  ended: expressStatusLabel("ended"),
+  cancelled: expressStatusLabel("cancelled"),
+  replaced: expressStatusLabel("replaced"),
+  stopping: expressStatusLabel("stopping"),
+  failed: expressStatusLabel("failed"),
 };
 
 export interface ExpressStatusInput {
@@ -75,16 +87,17 @@ export function expressDisplayStatus(
   b: ExpressStatusInput,
   lastJob: ExpressJobInput | undefined,
   now: Date,
+  locale: Locale = DEFAULT_LOCALE,
 ): { status: ExpressDisplayStatus; label: string; message: string | null } {
   const jobFailed = lastJob?.status === "failed";
   const jobActive = lastJob !== undefined && ACTIVE_JOB.has(lastJob.status);
   const requestStatus = lastJob?.requestStatus === undefined ? lastJob?.status : lastJob.requestStatus;
   const failureError =
     lastJob?.failureError === undefined ? (jobFailed ? lastJob!.error : null) : lastJob.failureError;
-  const failure = () => expressSyncFailureMessage(failureError);
+  const failure = () => expressSyncFailureMessage(failureError, EXPRESS_MESSAGES.failed, locale);
   const result = (status: ExpressDisplayStatus, message: string | null = null) => ({
     status,
-    label: EXPRESS_STATUS_LABELS[status],
+    label: expressStatusLabel(status, locale),
     message,
   });
   switch (b.status) {
@@ -94,7 +107,7 @@ export function expressDisplayStatus(
       if (b.xiboEventId !== null || jobActive || jobFailed) {
         return result(
           "stopping",
-          jobFailed ? expressSyncFailureMessage(lastJob!.error, EXPRESS_MESSAGES.cancelFailed) : null,
+          jobFailed ? expressSyncFailureMessage(lastJob!.error, EXPRESS_MESSAGES.cancelFailed, locale) : null,
         );
       }
       return result(b.cancelReason === "replaced" ? "replaced" : "cancelled");
@@ -115,17 +128,17 @@ export function expressDisplayStatus(
  * par une diffusion plus récente) n'a pas pu se faire, la diffusion peut donc
  * encore passer sur un écran qu'elle ne devrait plus occuper.
  */
-export const EXPRESS_LIVE_WARNING =
-  "La dernière mise à jour de cette diffusion n'a pas pu se faire sur vos écrans : elle peut encore s'afficher sur un écran repris par une diffusion plus récente. Arrêtez-la si besoin ; l'équipe Tevee est prévenue si le problème persiste.";
+export const EXPRESS_LIVE_WARNING = translate("fr", "express.liveWarning");
 
 /** Avertissement à afficher sous une diffusion « En cours » (sinon `null`). */
 export function expressLiveWarning(
   b: ExpressStatusInput,
   lastJob: ExpressJobInput | undefined,
   now: Date,
+  locale: Locale = DEFAULT_LOCALE,
 ): string | null {
   if (lastJob?.status !== "failed") return null;
-  return expressDisplayStatus(b, lastJob, now).status === "live" ? EXPRESS_LIVE_WARNING : null;
+  return expressDisplayStatus(b, lastJob, now).status === "live" ? translate(locale, "express.liveWarning") : null;
 }
 
 /** Repère de jour d'un instant par rapport à maintenant, en heure de Paris. */
@@ -138,41 +151,69 @@ function relativeDay(instant: Date, now: Date): "today" | "tomorrow" | "yesterda
   return "other";
 }
 
-/** « 18:30 », avec « (heure d'été) » / « (heure d'hiver) » quand l'heure existe deux fois (fin octobre). */
-function parisTime(instant: Date): string {
+/**
+ * « 18:30 » / « 6:30 PM », avec « (heure d'été) » / « (heure d'hiver) »
+ * (« (summer time) » / « (winter time) ») quand l'heure existe deux fois (fin octobre).
+ */
+function parisTime(instant: Date, locale: Locale): string {
   const wall = toParisInputValue(instant);
-  const time = wall.slice(11, 16);
+  const time = locale === "fr" ? wall.slice(11, 16) : formatWallTime(locale, wall.slice(11, 16));
   const candidates = parisWallCandidates(wall);
   if (candidates && candidates.length > 1) {
-    return `${time} (${instant.getTime() === candidates[0]!.getTime() ? "heure d'été" : "heure d'hiver"})`;
+    const summer = instant.getTime() === candidates[0]!.getTime();
+    if (locale === "en") return `${time} (${summer ? "summer time" : "winter time"})`;
+    return `${time} (${summer ? "heure d'été" : "heure d'hiver"})`;
   }
   return time;
 }
 
-/** « jeudi 3 décembre » (année ajoutée si ce n'est pas l'année en cours à Paris). */
-function parisDayText(instant: Date, now: Date): string {
+/** « jeudi 3 décembre » / « Thursday, December 3 » (année ajoutée si ce n'est pas l'année en cours à Paris). */
+function parisDayText(instant: Date, now: Date, locale: Locale): string {
   const day = parisDayOf(instant);
-  const text = formatCalendarDay(day);
-  return day.slice(0, 4) === parisDayOf(now).slice(0, 4) ? text.replace(/ \d{4}$/, "") : text;
+  const text = formatCalendarDayIn(locale, day);
+  if (day.slice(0, 4) !== parisDayOf(now).slice(0, 4)) return text;
+  return locale === "en" ? text.replace(/, \d{4}$/, "") : text.replace(/ \d{4}$/, "");
 }
 
-/** Moment en heure de Paris : « 14:05 », « hier 23:10 », « demain 02:00 », « mardi 1er décembre 14:05 ». */
-export function formatExpressMoment(instant: Date, now: Date): string {
-  switch (relativeDay(instant, now)) {
+/**
+ * Moment en heure de Paris : « 14:05 », « hier 23:10 », « demain 02:00 »,
+ * « mardi 1er décembre 14:05 » ; anglais « 2:05 PM », « yesterday at 11:10 PM »,
+ * « tomorrow at 2:00 AM », « Tuesday, December 1 at 2:05 PM ».
+ */
+export function formatExpressMoment(instant: Date, now: Date, locale: Locale = DEFAULT_LOCALE): string {
+  const time = parisTime(instant, locale);
+  const relative = relativeDay(instant, now);
+  if (locale === "en") {
+    switch (relative) {
+      case "today":
+        return time;
+      case "tomorrow":
+        return `tomorrow at ${time}`;
+      case "yesterday":
+        return `yesterday at ${time}`;
+      case "other":
+        return `${parisDayText(instant, now, locale)} at ${time}`;
+    }
+  }
+  switch (relative) {
     case "today":
-      return parisTime(instant);
+      return time;
     case "tomorrow":
-      return `demain ${parisTime(instant)}`;
+      return `demain ${time}`;
     case "yesterday":
-      return `hier ${parisTime(instant)}`;
+      return `hier ${time}`;
     case "other":
-      return `${parisDayText(instant, now)} ${parisTime(instant)}`;
+      return `${parisDayText(instant, now, locale)} ${time}`;
   }
 }
 
-/** Fin en heure de Paris : « jusqu'à 18:30 », « jusqu'à demain 02:00 », « jusqu'au jeudi 3 décembre 18:30 ». */
-export function formatExpressUntil(endsAt: Date, now: Date): string {
-  return relativeDay(endsAt, now) === "other"
-    ? `jusqu'au ${formatExpressMoment(endsAt, now)}`
-    : `jusqu'à ${formatExpressMoment(endsAt, now)}`;
+/**
+ * Fin en heure de Paris : « jusqu'à 18:30 », « jusqu'à demain 02:00 »,
+ * « jusqu'au jeudi 3 décembre 18:30 » ; anglais « until 6:30 PM », « until
+ * tomorrow at 2:00 AM », « until Thursday, December 3 at 6:30 PM ».
+ */
+export function formatExpressUntil(endsAt: Date, now: Date, locale: Locale = DEFAULT_LOCALE): string {
+  const moment = formatExpressMoment(endsAt, now, locale);
+  if (locale === "en") return `until ${moment}`;
+  return relativeDay(endsAt, now) === "other" ? `jusqu'au ${moment}` : `jusqu'à ${moment}`;
 }

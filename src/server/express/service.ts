@@ -6,9 +6,11 @@
 // `sync_express` dans la même transaction ; le worker
 // (src/worker/jobs/express.ts) fait ensuite le travail dans Xibo.
 import "server-only";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n";
 import {
   ExpressFieldError,
   getDataAccess,
+  localizedErrorMessage,
   NotFoundError,
   ValidationError,
   type AccessContext,
@@ -17,10 +19,12 @@ import {
   type Job,
 } from "@/server/auth";
 import {
-  EXPRESS_FORM_MESSAGES,
+  checkExpressEnd,
+  expressFormMessage,
   expressGroup,
-  validateExpressEnd,
+  type ExpressField,
   type ExpressFormErrors,
+  type ExpressFormProblem,
 } from "./rules";
 import { expressDisplayStatus } from "./display";
 import { closingPlan, closingRefusal, type ClosingRestaurant } from "./closing-end";
@@ -33,12 +37,40 @@ export interface ExpressFormInput {
   clientId?: string;
 }
 
-/** Saisie refusée : un message par champ, à afficher sous chaque champ du formulaire. */
+/** Texte d'un refus, fabriqué dans la langue demandée (T16b3). */
+export type LocalizedText = (locale: Locale) => string;
+
+/**
+ * Saisie refusée : un message par champ, à afficher sous chaque champ du
+ * formulaire. `errors` = textes français (compatibilité) ;
+ * `localizedErrors(langue)` = les mêmes refus dans la langue de la personne
+ * (codes du dictionnaire, noms saisis jamais traduits).
+ */
 export class ExpressFormError extends ValidationError {
   override name = "ExpressFormError";
-  constructor(readonly errors: ExpressFormErrors) {
-    super(Object.values(errors)[0] ?? "La diffusion n'est pas valide.");
+  readonly errors: ExpressFormErrors;
+  readonly #texts: Partial<Record<ExpressField, LocalizedText>>;
+  constructor(texts: Partial<Record<ExpressField, LocalizedText>>) {
+    const errors: ExpressFormErrors = {};
+    for (const [field, text] of Object.entries(texts) as [ExpressField, LocalizedText][]) errors[field] = text("fr");
+    super(Object.values(errors)[0] ?? { key: "expressError.invalid" });
+    this.errors = errors;
+    this.#texts = texts;
   }
+
+  /** Refus par champ dans la langue demandée (français : identique à `errors`). */
+  localizedErrors(locale: Locale = DEFAULT_LOCALE): ExpressFormErrors {
+    const errors: ExpressFormErrors = {};
+    for (const [field, text] of Object.entries(this.#texts) as [ExpressField, LocalizedText][]) errors[field] = text(locale);
+    return errors;
+  }
+}
+
+const problem = (code: ExpressFormProblem): LocalizedText => (locale) => expressFormMessage(code, locale);
+
+/** Refus de la garde sur un champ → erreur de formulaire (code traduit à l'affichage). */
+function fieldError(error: ExpressFieldError): ExpressFormError {
+  return new ExpressFormError({ [error.field]: (locale: Locale) => localizedErrorMessage(locale, error) });
 }
 
 export interface ServiceOptions {
@@ -71,15 +103,15 @@ export async function createExpressBroadcast(
 ): Promise<{ broadcast: ExpressBroadcast; job: Job }> {
   const data = options.data ?? getDataAccess();
   const now = options.now ?? new Date();
-  const errors: ExpressFormErrors = {};
-  if (typeof input?.mediaId !== "string" || input.mediaId === "") errors.mediaId = EXPRESS_FORM_MESSAGES.mediaMissing;
+  const errors: Partial<Record<ExpressField, LocalizedText>> = {};
+  if (typeof input?.mediaId !== "string" || input.mediaId === "") errors.mediaId = problem("mediaMissing");
   if (!Array.isArray(input?.screenIds) || input.screenIds.length === 0) {
-    errors.screenIds = EXPRESS_FORM_MESSAGES.screensMissing;
+    errors.screenIds = problem("screensMissing");
   } else if (input.screenIds.some((id) => typeof id !== "string")) {
-    throw new ValidationError("La diffusion n'est pas valide.");
+    throw new ValidationError({ key: "expressError.invalid" });
   }
-  const endError = validateExpressEnd(input?.endsAt, now);
-  if (endError) errors.endsAt = endError;
+  const endError = checkExpressEnd(input?.endsAt, now);
+  if (endError) errors.endsAt = problem(endError);
   if (Object.keys(errors).length > 0) throw new ExpressFormError(errors);
   try {
     return await data.expressBroadcasts.createWithSyncJob(ctx, {
@@ -90,7 +122,7 @@ export async function createExpressBroadcast(
       clientId: input.clientId,
     });
   } catch (error) {
-    if (error instanceof ExpressFieldError) throw new ExpressFormError({ [error.field]: error.message });
+    if (error instanceof ExpressFieldError) throw fieldError(error);
     throw error;
   }
 }
@@ -118,12 +150,12 @@ export async function createExpressUntilClosing(
 ): Promise<{ broadcast: ExpressBroadcast; job: Job }[]> {
   const data = options.data ?? getDataAccess();
   const now = options.now ?? new Date();
-  const errors: ExpressFormErrors = {};
-  if (typeof input?.mediaId !== "string" || input.mediaId === "") errors.mediaId = EXPRESS_FORM_MESSAGES.mediaMissing;
+  const errors: Partial<Record<ExpressField, LocalizedText>> = {};
+  if (typeof input?.mediaId !== "string" || input.mediaId === "") errors.mediaId = problem("mediaMissing");
   if (!Array.isArray(input?.screenIds) || input.screenIds.length === 0) {
-    errors.screenIds = EXPRESS_FORM_MESSAGES.screensMissing;
+    errors.screenIds = problem("screensMissing");
   } else if (input.screenIds.some((id) => typeof id !== "string")) {
-    throw new ValidationError("La diffusion n'est pas valide.");
+    throw new ValidationError({ key: "expressError.invalid" });
   }
   if (errors.screenIds) throw new ExpressFormError(errors);
   // Écrans et restaurants lus par la garde : seulement ceux du périmètre.
@@ -147,14 +179,14 @@ export async function createExpressUntilClosing(
     .sort((a, b) => a.name.localeCompare(b.name, "fr"))
     .map((r) => ({ id: r.id, name: r.name, closingTime: r.closingTime, openAllDay: r.openAllDay }));
   const plan = closingPlan(chosen, now);
-  const refusal = closingRefusal(plan, restaurantRows.length <= 1);
-  if (refusal) errors.endsAt = refusal;
+  const single = restaurantRows.length <= 1;
+  if (closingRefusal(plan, single)) errors.endsAt = (locale) => closingRefusal(plan, single, locale) ?? "";
   if (Object.keys(errors).length > 0) throw new ExpressFormError(errors);
   // Un groupe par heure de fin (deux restaurants qui ferment à la même heure : une diffusion).
   const groups = new Map<number, { screenIds: string[]; endsAt: Date }>();
   for (const end of plan.ends) {
-    const endError = validateExpressEnd(end.endsAt, now);
-    if (endError) throw new ExpressFormError({ endsAt: endError });
+    const endError = checkExpressEnd(end.endsAt, now);
+    if (endError) throw new ExpressFormError({ endsAt: problem(endError) });
     const group = groups.get(end.endsAt.getTime()) ?? { screenIds: [], endsAt: end.endsAt };
     group.screenIds.push(...byRestaurant.get(end.restaurantId)!);
     groups.set(end.endsAt.getTime(), group);
@@ -167,7 +199,7 @@ export async function createExpressUntilClosing(
       groups: [...groups.values()].sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime()),
     });
   } catch (error) {
-    if (error instanceof ExpressFieldError) throw new ExpressFormError({ [error.field]: error.message });
+    if (error instanceof ExpressFieldError) throw fieldError(error);
     throw error;
   }
 }

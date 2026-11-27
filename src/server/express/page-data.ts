@@ -3,6 +3,7 @@
 // diffusions (admin « dans l'espace » : ceux du client ouvert). Rien n'est
 // écrit ici ; aucune lecture du serveur des écrans (tout vient de notre base).
 import "server-only";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import { getDataAccess, type AccessContext, type DataAccess } from "@/server/auth";
 import { thumbnailUrl } from "@/server/campaigns/overview";
 import { listLibrary } from "@/server/media/library";
@@ -14,15 +15,20 @@ import { expressOverview, expressReplacementPreview, type ExpressOverview, type 
 import { EXPRESS_MAX_DURATION_MS } from "./rules";
 
 /** Libellés de l'état d'un écran sur cette page (sans jargon). */
+export function expressScreenStateLabel(state: ScreenDisplayState, locale: Locale = DEFAULT_LOCALE): string {
+  return translate(locale, `express.screenState.${state}`);
+}
+
+/** Libellés français (compatibilité). */
 export const EXPRESS_SCREEN_STATE_LABELS: Record<ScreenDisplayState, string> = {
-  online: "En ligne",
-  downloading: "En ligne (mise à jour en cours)",
-  offline: "Hors ligne",
-  missing: "Indisponible",
+  online: expressScreenStateLabel("online"),
+  downloading: expressScreenStateLabel("downloading"),
+  offline: expressScreenStateLabel("offline"),
+  missing: expressScreenStateLabel("missing"),
 };
 
 /** Raison affichée sous un écran qu'une diffusion n'accepterait pas encore. */
-export const EXPRESS_SCREEN_NOT_READY = "Pas encore prêt : l'équipe Tevee termine sa mise en service.";
+export const EXPRESS_SCREEN_NOT_READY = translate("fr", "express.screenNotReadyNote");
 
 export interface ExpressMediaChoice {
   id: string;
@@ -95,16 +101,17 @@ export function suggestedEnd(now: Date): Date {
 export async function loadExpressPage(
   ctx: AccessContext,
   now: Date,
-  options: { data?: DataAccess; offlineAfterMinutes?: number } = {},
+  options: { data?: DataAccess; offlineAfterMinutes?: number; locale?: Locale } = {},
 ): Promise<ExpressPageData> {
   const data = options.data ?? getDataAccess();
+  const locale = options.locale ?? DEFAULT_LOCALE;
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
   const [library, screenRows, restaurantRows, prepared, overview] = await Promise.all([
     listLibrary(ctx),
     data.screens.list(ctx),
     data.restaurants.list(ctx),
     data.expressBroadcasts.preparedScreenIds(ctx),
-    expressOverview(ctx, { data, now }),
+    expressOverview(ctx, { data, now, locale }),
   ]);
   const screens = screenRows
     .map((s): ExpressScreenChoice => {
@@ -115,9 +122,9 @@ export async function loadExpressPage(
         name: s.name,
         restaurantId: s.restaurantId,
         state,
-        stateLabel: EXPRESS_SCREEN_STATE_LABELS[state],
+        stateLabel: expressScreenStateLabel(state, locale),
         ready,
-        notReadyReason: ready ? null : EXPRESS_SCREEN_NOT_READY,
+        notReadyReason: ready ? null : translate(locale, "express.screenNotReadyNote"),
         checkedByDefault: ready && (state === "online" || state === "downloading"),
       };
     })
@@ -128,7 +135,7 @@ export async function loadExpressPage(
       ? await expressReplacementPreview(
           ctx,
           screens.map((s) => s.id),
-          { data, now },
+          { data, now, locale },
         )
       : [];
   const end = suggestedEnd(now);

@@ -1,4 +1,5 @@
 import "server-only";
+import { translate, type MessageRef } from "@/i18n";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { expressBroadcastScreens, expressBroadcasts, jobs, media, screens } from "@/server/db/schema";
@@ -20,7 +21,7 @@ import {
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
-import { isScreenPrepared, SCREEN_NOT_READY } from "./publications";
+import { isScreenPrepared } from "./publications";
 import { screenScopeCondition } from "./screen-scope";
 import {
   assertBroadcastEditable,
@@ -97,16 +98,20 @@ export const EXPRESS_AFTER_FAILURE_KEY = "afterFailure";
 /** Suppression refusée tant que la diffusion peut encore s'afficher (sans jargon). */
 export const EXPRESS_DELETE_SCHEDULED =
   "Cette diffusion est peut-être encore affichée sur vos écrans : arrêtez-la d'abord.";
-export const EXPRESS_ALREADY_OVER = "Cette diffusion est déjà terminée.";
+export const EXPRESS_ALREADY_OVER = translate("fr", "expressError.alreadyOver");
 /** Raison d'annulation : remplacée sur tous ses écrans par une diffusion plus récente (T10b1b). */
 export const EXPRESS_CANCEL_REPLACED = "replaced" as const;
 
-/** Saisie refusée sur un champ précis (le service en fait une erreur de formulaire). */
+/**
+ * Saisie refusée sur un champ précis (le service en fait une erreur de
+ * formulaire). Message par code (T16b3) : `message` = français, `messageRef`
+ * = code traduit dans la langue de la personne.
+ */
 export class ExpressFieldError extends ValidationError {
   override name = "ExpressFieldError";
   constructor(
     readonly field: "mediaId" | "screenIds" | "endsAt",
-    message: string,
+    message: string | MessageRef,
   ) {
     super(message);
   }
@@ -434,7 +439,7 @@ async function cancelInTx(
       ? await latestExpressJobStatus(tx, existing)
       : null;
   if (!isExpressCancellable(existing, now, lastJobStatus)) {
-    throw new ValidationError(EXPRESS_ALREADY_OVER);
+    throw new ValidationError({ key: "expressError.alreadyOver" });
   }
   const broadcast = firstOrNotFound(
     await tx
@@ -469,20 +474,17 @@ async function createGroups(
   const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
   const allScreenIds = input.groups.flatMap((g) => [...g.screenIds]);
   if (input.groups.length === 0 || input.groups.some((g) => g.screenIds.length === 0)) {
-    throw new ExpressFieldError("screenIds", "Choisissez au moins un écran.");
+    throw new ExpressFieldError("screenIds", { key: "expressForm.screensMissing" });
   }
   if (new Set(allScreenIds).size !== allScreenIds.length) {
-    throw new ValidationError("La sélection d'écrans n'est pas valide.");
+    throw new ValidationError({ key: "expressError.invalidSelection" });
   }
   return db.transaction(async (tx) => {
     await assertMediaOwnedBy(tx, ctx, clientId, [input.mediaId]);
     await assertScreensOwnedBy(tx, ctx, clientId, allScreenIds);
     const [m] = await tx.select().from(media).where(eq(media.id, input.mediaId));
     if (m!.xiboMediaId === null) {
-      throw new ExpressFieldError(
-        "mediaId",
-        `« ${m!.name} » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou choisissez un autre visuel.`,
-      );
+      throw new ExpressFieldError("mediaId", { key: "expressError.mediaNotReady", params: { name: m!.name } });
     }
     // Verrou des écrans (ordre fixe, tous les groupes d'un coup) : deux
     // lancements simultanés sur un même écran passent l'un après l'autre, le
@@ -497,7 +499,7 @@ async function createGroups(
     await lockScreensInScope(tx, scope, allScreenIds, screenNotFound);
     for (const row of screenRows) {
       if (!(await isScreenPrepared(tx, row))) {
-        throw new ExpressFieldError("screenIds", `« ${row.name} » : ${SCREEN_NOT_READY}`);
+        throw new ExpressFieldError("screenIds", { key: "expressError.screenNotReady", params: { name: row.name } });
       }
     }
     const created: { broadcast: ExpressBroadcast; job: Job }[] = [];
@@ -666,7 +668,7 @@ export function expressBroadcastsRepository(db: Database) {
     ): Promise<ExpressReplacement[]> {
       const scope = resolveScope(ctx);
       const owner = ownerForCreate(scope, clientId, { nullable: false })!;
-      if (!Array.isArray(screenIds)) throw new ValidationError("La sélection d'écrans n'est pas valide.");
+      if (!Array.isArray(screenIds)) throw new ValidationError({ key: "expressError.invalidSelection" });
       for (const id of screenIds) assertIdentifier(id, "écran");
       if (!isRestricted(scope)) return findReplacements(db, owner, [...new Set(screenIds)], now, false);
       // Gérant (T15c2) : seulement ses écrans demandés ; les écrans qui resteraient

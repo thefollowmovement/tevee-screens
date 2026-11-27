@@ -1,7 +1,11 @@
 // Affichage du planning de la semaine (T11b) : grille (écran large), liste par
 // jour (téléphone) et légende. Composants serveur sans état : tout vient de
 // `loadPlanningWeek` (T11a), rien n'est recalculé ici à part la mise en page.
+// T16b3 : textes dans la langue `locale` (français par défaut, identique).
 import Link from "next/link";
+import { DEFAULT_LOCALE, translate, translator, type Locale } from "@/i18n";
+import { formatWallTime } from "@/i18n/format";
+import { EN_DAY_NAMES, EN_MONTH_NAMES } from "@/server/campaigns/describe";
 import type { PlanningWeek } from "@/server/planning/load";
 import { EXPRESS_COLOR_INDEX, type PlanningBlock, type PlanningDay } from "@/server/planning/week";
 import { screensLine } from "@/server/restaurants/shared-labels";
@@ -53,9 +57,11 @@ const LONG_MONTHS = [
   "décembre",
 ];
 
-/** « lundi 30 novembre » (le jour de la semaine vient de l'ordre des 7 jours). */
-function longDay(day: string, index: number): string {
-  return `${LONG_DAYS[index]} ${Number(day.slice(8, 10))} ${LONG_MONTHS[Number(day.slice(5, 7)) - 1]}`;
+/** « lundi 30 novembre » / « Monday, November 30 » (le jour de la semaine vient de l'ordre des 7 jours). */
+function longDay(day: string, index: number, locale: Locale): string {
+  const month = Number(day.slice(5, 7)) - 1;
+  if (locale === "en") return `${EN_DAY_NAMES[index]}, ${EN_MONTH_NAMES[month]} ${Number(day.slice(8, 10))}`;
+  return `${LONG_DAYS[index]} ${Number(day.slice(8, 10))} ${LONG_MONTHS[month]}`;
 }
 
 /** « 18:00 – 20:00 », ou seulement « 02:30 » pour un bloc de durée nulle (heure répétée d'octobre). */
@@ -64,30 +70,51 @@ export function hoursText(block: PlanningBlock): string {
 }
 
 /** « Remplace le contenu habituel », « Dans la rotation » ou « Diffusion express ». */
-function kindText(block: PlanningBlock): string {
-  if (block.kind === "express") return "Diffusion express";
-  return block.mode === "rotation" ? "Dans la rotation" : "Remplace le contenu habituel";
+function kindText(block: PlanningBlock, locale: Locale): string {
+  if (block.kind === "express") return translate(locale, "planning.kind.express");
+  return translate(locale, block.mode === "rotation" ? "planning.kind.rotation" : "planning.kind.replace");
 }
 
 /** Texte complet d'un bloc pour les lecteurs d'écran. */
-function blockLabel(block: PlanningBlock, dayText: string): string {
-  const hours = block.from === block.to ? `à ${block.startText}` : `de ${block.startText} à ${block.endText}`;
-  return `${block.name}, ${dayText}, ${hours}. ${kindText(block)}. Écrans : ${screensLine(block.screenNames, block.otherScreenCount)}.`;
+function blockLabel(block: PlanningBlock, dayText: string, locale: Locale): string {
+  const hours =
+    block.from === block.to
+      ? translate(locale, "planning.blockAt", { time: block.startText })
+      : translate(locale, "planning.blockRange", { from: block.startText, to: block.endText });
+  return translate(locale, "planning.blockLabel", {
+    name: block.name,
+    day: dayText,
+    hours,
+    kind: kindText(block, locale),
+    screens: screensLine(block.screenNames, block.otherScreenCount, locale),
+  });
 }
 
 function hhmm(minutes: number): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
+/** Heure « 14:05 » / « 2:05 PM » (minutes depuis 00:00, heure de Paris). */
+function clock(minutes: number, locale: Locale): string {
+  return locale === "fr" ? hhmm(minutes) : formatWallTime(locale, hhmm(minutes));
+}
+
+/** Graduation de la grille : « 08:00 » ; anglais court « 8 AM » (colonne étroite). */
+function hourMark(minutes: number, locale: Locale): string {
+  if (locale === "fr") return hhmm(minutes);
+  return clock(minutes, locale).replace(":00", "");
+}
+
 /** Grille de la semaine (écran large). */
-export function WeekGrid({ week }: { week: PlanningWeek }) {
+export function WeekGrid({ week, locale = DEFAULT_LOCALE }: { week: PlanningWeek; locale?: Locale }) {
+  const t = translator(locale);
   const { from, to } = week.range;
   const hours: number[] = [];
   for (let m = from; m < to; m += 60) hours.push(m);
   const heightRem = ((to - from) / 60) * HOUR_REM;
   const showNow = week.now !== null && week.now.minute >= from && week.now.minute <= to;
   return (
-    <section aria-label="Grille de la semaine" data-testid="grille-planning" className="hidden overflow-x-auto rounded-2xl bg-white p-4 md:block">
+    <section aria-label={t("planning.gridLabel")} data-testid="grille-planning" className="hidden overflow-x-auto rounded-2xl bg-white p-4 md:block">
       <div className="grid min-w-[44rem] grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]">
         <div aria-hidden="true" />
         {week.days.map((day) => (
@@ -98,7 +125,7 @@ export function WeekGrid({ week }: { week: PlanningWeek }) {
               className={`inline-block rounded-full px-3 py-1 text-sm font-semibold ${day.isToday ? "bg-prune-noir text-creme" : "text-prune"}`}
             >
               {day.label}
-              {day.isToday && <span className="sr-only"> (aujourd&apos;hui)</span>}
+              {day.isToday && <span className="sr-only"> {t("planning.todaySr")}</span>}
             </span>
           </div>
         ))}
@@ -110,12 +137,21 @@ export function WeekGrid({ week }: { week: PlanningWeek }) {
               className="absolute right-2 -translate-y-1/2 text-xs text-[#6E5F69] first:translate-y-0"
               style={{ top: `${((m - from) / 60) * HOUR_REM}rem` }}
             >
-              {hhmm(m)}
+              {hourMark(m, locale)}
             </span>
           ))}
         </div>
         {week.days.map((day, index) => (
-          <DayColumn key={day.day} day={day} dayText={longDay(day.day, index)} from={from} heightRem={heightRem} hours={hours} now={showNow && week.now?.day === day.day ? week.now.minute : null} />
+          <DayColumn
+            key={day.day}
+            day={day}
+            dayText={longDay(day.day, index, locale)}
+            from={from}
+            heightRem={heightRem}
+            hours={hours}
+            now={showNow && week.now?.day === day.day ? week.now.minute : null}
+            locale={locale}
+          />
         ))}
       </div>
     </section>
@@ -129,6 +165,7 @@ function DayColumn({
   heightRem,
   hours,
   now,
+  locale,
 }: {
   day: PlanningDay;
   dayText: string;
@@ -136,6 +173,7 @@ function DayColumn({
   heightRem: number;
   hours: number[];
   now: number | null;
+  locale: Locale;
 }) {
   const rem = (minutes: number) => ((minutes - from) / 60) * HOUR_REM;
   return (
@@ -165,7 +203,7 @@ function DayColumn({
               width: `calc(${width}% - 2px)`,
             }}
           >
-            <span className="sr-only">{blockLabel(block, dayText)}</span>
+            <span className="sr-only">{blockLabel(block, dayText, locale)}</span>
             <span aria-hidden="true" className="block font-semibold break-words">
               {block.name}
             </span>
@@ -181,7 +219,7 @@ function DayColumn({
           className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-[#E0004D]"
           style={{ top: `${rem(now)}rem` }}
         >
-          <span className="sr-only">Maintenant : {hhmm(now)}</span>
+          <span className="sr-only">{translate(locale, "planning.now", { time: clock(now, locale) })}</span>
           <span aria-hidden="true" className="absolute -top-1.5 -left-1.5 h-3 w-3 rounded-full bg-[#E0004D]" />
         </div>
       )}
@@ -190,18 +228,27 @@ function DayColumn({
 }
 
 /** Liste par jour (téléphone). */
-export function WeekList({ week, editHref }: { week: PlanningWeek; editHref: (block: PlanningBlock) => string | null }) {
+export function WeekList({
+  week,
+  editHref,
+  locale = DEFAULT_LOCALE,
+}: {
+  week: PlanningWeek;
+  editHref: (block: PlanningBlock) => string | null;
+  locale?: Locale;
+}) {
+  const t = translator(locale);
   return (
-    <ol aria-label="Jours de la semaine" data-testid="liste-planning" className="flex flex-col gap-3 md:hidden">
+    <ol aria-label={t("planning.daysLabel")} data-testid="liste-planning" className="flex flex-col gap-3 md:hidden">
       {week.days.map((day, index) => (
         <li key={day.day} data-testid="jour-planning" className={`rounded-2xl p-4 ${day.isToday ? "bg-creme" : "bg-white"}`}>
           <h2 className="font-bold text-prune-noir">
-            <span className="sr-only">{longDay(day.day, index)}</span>
+            <span className="sr-only">{longDay(day.day, index, locale)}</span>
             <span aria-hidden="true">{day.label}</span>
-            {day.isToday && <span className="ml-2 rounded-full bg-prune-noir px-2 py-0.5 text-xs text-creme">Aujourd&apos;hui</span>}
+            {day.isToday && <span className="ml-2 rounded-full bg-prune-noir px-2 py-0.5 text-xs text-creme">{t("planning.today")}</span>}
           </h2>
           {day.blocks.length === 0 ? (
-            <p className="mt-1 text-sm text-[#5E4F59]">Rien de programmé</p>
+            <p className="mt-1 text-sm text-[#5E4F59]">{t("planning.nothing")}</p>
           ) : (
             <ul className="mt-2 flex flex-col gap-2">
               {day.blocks.map((block) => {
@@ -210,8 +257,10 @@ export function WeekList({ week, editHref }: { week: PlanningWeek; editHref: (bl
                   <>
                     <span aria-hidden="true" className={`mt-1 h-3 w-3 shrink-0 rounded-full border-2 ${colorClass(block.colorIndex)}`} />
                     <span className="min-w-0 break-words">
-                      <span className="font-semibold">{hoursText(block)}</span> · {block.name} · {kindText(block)}
-                      <span className="block text-sm text-[#5E4F59]">Écrans : {screensLine(block.screenNames, block.otherScreenCount)}</span>
+                      <span className="font-semibold">{hoursText(block)}</span> · {block.name} · {kindText(block, locale)}
+                      <span className="block text-sm text-[#5E4F59]">
+                        {t("planning.screensLine", { screens: screensLine(block.screenNames, block.otherScreenCount, locale) })}
+                      </span>
                     </span>
                   </>
                 );
@@ -239,11 +288,20 @@ export function WeekList({ week, editHref }: { week: PlanningWeek; editHref: (bl
 }
 
 /** Légende : une pastille par campagne / diffusion de la semaine. */
-export function Legend({ week, editHref }: { week: PlanningWeek; editHref: (sourceId: string, kind: "campaign" | "express") => string | null }) {
+export function Legend({
+  week,
+  editHref,
+  locale = DEFAULT_LOCALE,
+}: {
+  week: PlanningWeek;
+  editHref: (sourceId: string, kind: "campaign" | "express") => string | null;
+  locale?: Locale;
+}) {
+  const t = translator(locale);
   return (
     <section aria-labelledby="legende-titre" data-testid="legende" className="flex flex-col gap-2 rounded-2xl bg-white p-4">
       <h2 id="legende-titre" className="font-bold text-prune-noir">
-        Légende
+        {t("planning.legendTitle")}
       </h2>
       <ul className="flex flex-col gap-1">
         {week.legend.map((entry) => {
@@ -258,14 +316,15 @@ export function Legend({ week, editHref }: { week: PlanningWeek; editHref: (sour
                   href={href}
                   className="inline-flex min-h-11 items-center text-sm font-semibold text-prune-noir underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
                 >
-                  Modifier<span className="sr-only"> la campagne {entry.name}</span>
+                  {t("planning.edit")}
+                  <span className="sr-only"> {t("planning.editCampaignSr", { name: entry.name })}</span>
                 </Link>
               )}
             </li>
           );
         })}
       </ul>
-      <p className="text-sm text-prune">En dehors de ces créneaux, vos écrans passent leur contenu habituel.</p>
+      <p className="text-sm text-prune">{t("planning.outside")}</p>
     </section>
   );
 }
