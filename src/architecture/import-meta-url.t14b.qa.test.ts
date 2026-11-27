@@ -6,11 +6,11 @@
 // par des formes de déclaration moins courantes…) et faux positifs sur des
 // formes légitimes.
 //
-// Le bloc final « non bloquant — backlog » contient des `it.fails` : ce sont
-// des trous de la liste blanche, signalés au Chef, NON exploitables au build
+// Le bloc final « non bloquant — backlog » contenait des `it.fails` : des
+// trous de la liste blanche, signalés au Chef, NON exploitables au build
 // (Turbopack lit le code statiquement : `URL.parse(…)` ou un `URL` membre
-// d'enum ne donnent jamais la valeur `import.meta.url` à son analyseur). Ils
-// devront repasser en `it` le jour où ils sont fermés.
+// d'enum ne donnent jamais la valeur `import.meta.url` à son analyseur).
+// Fermés au tour 2 de T14b : ce sont maintenant des `it`.
 import fs from "node:fs";
 import { builtinModules } from "node:module";
 import os from "node:os";
@@ -272,7 +272,7 @@ describe("QA T14b — formes légitimes acceptées (pas de faux positif)", () =>
 });
 
 // ---------------------------------------------------------------------------
-// Non bloquant — backlog (trous signalés au Chef, NON exploitables au build)
+// Non bloquant — backlog (trous signalés au Chef, NON exploitables au build ; fermés au tour 2)
 // ---------------------------------------------------------------------------
 
 describe("QA T14b — non bloquant / backlog : trous restants de la liste blanche", () => {
@@ -283,11 +283,11 @@ describe("QA T14b — non bloquant / backlog : trous restants de la liste blanch
   // et `isGlobalUrl` ne regarde que `URL`. À l'exécution, `base` vaut
   // import.meta.url ; Turbopack, lui, ne relie pas `URL.parse(…)` à
   // import.meta.url (appel inconnu) : rien n'est compilé.
-  it.fails("URL.parse = (a, b) => b puis URL.parse(\"x\", import.meta.url) : devrait être refusé", () => {
+  it("URL.parse = (a, b) => b puis URL.parse(\"x\", import.meta.url) : devrait être refusé", () => {
     const code = `${W}URL.parse = ((_a: string, b: string) => b) as never;\nconst base = URL.parse("x", import.meta.url);\n${GET_TS}`;
     expect(archRefuses(FILE, code)).toBe(true);
   });
-  it.fails("URL[\"parse\"] = … : devrait être refusé", () => {
+  it("URL[\"parse\"] = … : devrait être refusé", () => {
     const code = 'URL["parse"] = ((_a: string, b: string) => b) as never;\nexport const base = URL.parse("x", import.meta.url);\n';
     expect(archRefuses(FILE, code)).toBe(true);
   });
@@ -296,7 +296,7 @@ describe("QA T14b — non bloquant / backlog : trous restants de la liste blanch
   // (TypeScript réécrit `URL` en `E.URL`) ; `collectFileBindings` ne compte
   // pas les membres d'enum. TypeScript refuse `new` sur un membre d'enum
   // (il faut un @ts-expect-error) et Turbopack n'y voit pas import.meta.url.
-  it.fails("membre d'enum URL utilisé dans l'enum : devrait être refusé", () => {
+  it("membre d'enum URL utilisé dans l'enum : devrait être refusé", () => {
     const code =
       'enum E {\n  URL = (function (_a: string, b: string) { return new String(b); }) as never,\n  // @ts-expect-error QA\n  X = new URL("x", import.meta.url) as never,\n}\nexport const e = E;\n';
     expect(archRefuses(FILE, code)).toBe(true);
@@ -305,15 +305,15 @@ describe("QA T14b — non bloquant / backlog : trous restants de la liste blanch
   // Remplacements par appel (même fichier) : limite déjà écrite dans
   // docs/decisions.md pour « un autre module » ; elle vaut aussi dans le
   // même fichier. Turbopack ne voit pas ces effets.
-  it.fails("Object.assign(URL, { parse }) dans le même fichier : devrait être refusé", () => {
+  it("Object.assign(URL, { parse }) dans le même fichier : devrait être refusé", () => {
     const code = 'Object.assign(URL, { parse: (_a: string, b: string) => b });\nexport const base = URL.parse("x", import.meta.url);\n';
     expect(archRefuses(FILE, code)).toBe(true);
   });
-  it.fails("Object.assign(url, { fileURLToPath }) dans le même fichier : devrait être refusé", () => {
+  it("Object.assign(url, { fileURLToPath }) dans le même fichier : devrait être refusé", () => {
     const code = 'import url from "node:url";\nObject.assign(url, { fileURLToPath: (u: string) => u });\nexport const f = url.fileURLToPath(import.meta.url);\n';
     expect(archRefuses(FILE, code)).toBe(true);
   });
-  it.fails("Object.defineProperty(globalThis, \"URL\", …) dans le même fichier : devrait être refusé", () => {
+  it("Object.defineProperty(globalThis, \"URL\", …) dans le même fichier : devrait être refusé", () => {
     const code =
       'Object.defineProperty(globalThis, "URL", { value: function (_a: string, b: string) { return new String(b); } });\nexport const u = new URL("x", import.meta.url);\n';
     expect(archRefuses(FILE, code)).toBe(true);

@@ -1020,10 +1020,14 @@ type ImportBinding = {
  * fichier perd le bénéfice de la liste blanche d'`import.meta.url`.
  */
 type FileBindings = {
-  /** Nombre de déclarations de valeur par nom (variable, paramètre, fonction, classe, enum, namespace, import). */
+  /** Nombre de déclarations de valeur par nom (variable, paramètre, fonction, classe, enum et membre d'enum, namespace, import). */
   declarations: Map<string, number>;
   imports: Map<string, ImportBinding>;
-  /** Noms (variables ou propriétés `x.nom`, `x["nom"]`) écrits par une affectation, `++`/`--` ou une déstructuration. */
+  /**
+   * Noms (variables ou propriétés `x.nom`, `x["nom"]`) écrits par une
+   * affectation, `++`/`--` ou une déstructuration, et objets nommés passés en
+   * 1er argument d'un modificateur (`Object.assign(x, …)`, `Reflect.set(x, …)`…).
+   */
   written: Set<string>;
 };
 
@@ -1084,6 +1088,12 @@ function collectFileBindings(sf: ts.SourceFile): FileBindings {
       if (bindings && ts.isNamedImports(bindings)) {
         for (const s of bindings.elements) add(s.name.text, (s.propertyName ?? s.name).text, s.isTypeOnly);
       }
+    } else if (ts.isEnumMember(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name))) {
+      // Dans le corps de l'enum, un membre se lit par son nom nu (`URL` = `E.URL`).
+      declare(node.name.text);
+    } else if (ts.isCallExpression(node) && isObjectMutator(node.expression)) {
+      const target = node.arguments[0] && stripWrappers(node.arguments[0]);
+      if (target && ts.isIdentifier(target)) written.add(target.text);
     } else if (ts.isBinaryExpression(node)) {
       const op = node.operatorToken.kind;
       if (op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment) write(node.left);
@@ -1098,11 +1108,32 @@ function collectFileBindings(sf: ts.SourceFile): FileBindings {
   return { declarations, imports, written };
 }
 
+/** Fonctions qui modifient l'objet reçu en 1er argument (T14b, tour 2). */
+const OBJECT_MUTATORS: Record<string, readonly string[]> = {
+  Object: ["assign", "defineProperty", "defineProperties", "setPrototypeOf"],
+  Reflect: ["set", "defineProperty", "setPrototypeOf"],
+};
+
+function isObjectMutator(callee: ts.Expression): boolean {
+  const c = stripWrappers(callee);
+  if (!ts.isPropertyAccessExpression(c) && !ts.isElementAccessExpression(c)) return false;
+  const obj = stripWrappers(c.expression);
+  const key = ts.isPropertyAccessExpression(c) ? c.name.text : isFixedString(c.argumentExpression) ? c.argumentExpression.text : "";
+  return ts.isIdentifier(obj) && (OBJECT_MUTATORS[obj.text]?.includes(key) ?? false);
+}
+
 const NODE_URL_MODULE = /^(node:)?url$/;
+/** Objets globaux qui portent `URL` : modifiés dans le fichier, `URL` n'est plus sûr. */
+const GLOBAL_OBJECTS = ["URL", "globalThis", "window", "self", "global"];
 
 /** `URL` (identifiant nu) désigne-t-il sûrement le `URL` global ? */
 function isGlobalUrl(callee: ts.Expression, b: FileBindings): boolean {
-  return ts.isIdentifier(callee) && callee.text === "URL" && !b.declarations.has("URL") && !b.written.has("URL");
+  return (
+    ts.isIdentifier(callee) &&
+    callee.text === "URL" &&
+    !b.declarations.has("URL") &&
+    !GLOBAL_OBJECTS.some((name) => b.written.has(name))
+  );
 }
 
 /** Nom local déclaré une seule fois, par un import de valeur de `node:url` / `url`, et jamais réaffecté. */
@@ -1120,15 +1151,19 @@ function nodeUrlImport(local: string, b: FileBindings): ImportBinding | null {
  * - en 2e argument direct de `new URL("chemin fixe", import.meta.url)` ou de
  *   `URL.parse("chemin fixe", import.meta.url)` (2 arguments exactement), où
  *   `URL` est le `URL` global : aucun `URL` déclaré (variable, paramètre,
- *   fonction, classe, import, y compris `import { URL } from "node:url"`) ni
- *   réaffecté dans le fichier, appel sans `globalThis.`, `window.`, `(URL)`…
- *   Le 1er argument est relevé comme un import (voir `collectUsages`) ;
+ *   fonction, classe, membre d'enum, import, y compris `import { URL } from
+ *   "node:url"`) ni réaffecté dans le fichier, aucun `x.parse = …` pour
+ *   `URL.parse`, aucun `URL` / `globalThis` / `window` / `self` / `global`
+ *   passé à `Object.assign`, `Object.defineProperty`, `Reflect.set`…, appel
+ *   sans `globalThis.`, `window.`, `(URL)`… Le 1er argument est relevé comme
+ *   un import (voir `collectUsages`) ;
  * - seul argument de `fileURLToPath(import.meta.url)` où `fileURLToPath` est
  *   un import de valeur de `node:url` / `url` : nommé (`{ fileURLToPath }`,
  *   `{ fileURLToPath as f }` puis `f(…)`), ou `x.fileURLToPath(…)` avec
  *   `import * as x` / `import x from`. Refusé si le nom local est déclaré
- *   ailleurs dans le fichier (paramètre ou variable qui le masque) ou
- *   réaffecté, si l'import est `import type` ou vient d'un autre module.
+ *   ailleurs dans le fichier (paramètre ou variable qui le masque), réaffecté
+ *   ou passé à `Object.assign(x, …)` et autres modificateurs, si l'import est
+ *   `import type` ou vient d'un autre module.
  * Toute autre place (fonction maison à 2 paramètres, méthode d'objet, autre
  * `new`, variable, `return`, propriété, gabarit, concaténation, ternaire,
  * `new URL(import.meta.url)`) est refusée : Turbopack suit ces détours.
@@ -1151,6 +1186,7 @@ function isAllowedImportMetaUrl(meta: ts.MetaProperty, b: FileBindings): boolean
       ts.isPropertyAccessExpression(callee) &&
       !callee.questionDotToken &&
       callee.name.text === "parse" &&
+      !b.written.has("parse") &&
       isGlobalUrl(callee.expression, b)
     );
   }

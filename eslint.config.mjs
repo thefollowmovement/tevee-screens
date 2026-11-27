@@ -178,8 +178,13 @@ function declaresOrWrites(name) {
     `AssignmentExpression > MemberExpression.left[property.name='${name}']`,
     `UpdateExpression > Identifier.argument${n}`,
     `TSImportEqualsDeclaration > Identifier.id${n}`,
+    `TSEnumMember > Identifier.id${n}`,
   ].join(", ");
 }
+// `Object.assign(x, …)`, `Object.defineProperty(x, …)`, `Reflect.set(x, …)`…
+// sur un objet nommé (T14b, tour 2).
+const OBJECT_MUTATOR_CALL =
+  "CallExpression[callee.object.name=/^(Object|Reflect)$/][callee.property.name=/^(assign|defineProperty|defineProperties|setPrototypeOf|set)$/]";
 const NODE_URL_SOURCE = "[source.value=/^(node:)?url$/]";
 const IMPORT_META_MESSAGE =
   "import.meta autre que .url, .dirname, .filename : interdit hors des tests (import.meta.glob, webpackContext… chargent des modules sans import visible).";
@@ -218,9 +223,11 @@ const GENERAL_SYNTAX = [
     message: IMPORT_META_URL_MESSAGE,
   },
   // … et `URL` doit être le URL global : refusé si le fichier déclare ou
-  // réaffecte `URL` (y compris `import { URL } from "node:url"`, `globalThis.URL = …`).
+  // réaffecte `URL` (y compris `import { URL } from "node:url"`, `globalThis.URL = …`,
+  // membre d'enum), réaffecte `URL.parse`, ou passe `URL` / un objet global à
+  // `Object.assign`, `Object.defineProperty`, `Reflect.set`…
   {
-    selector: `Program:has(${declaresOrWrites("URL")}, :matches(ImportSpecifier, ImportDefaultSpecifier, ImportNamespaceSpecifier) > Identifier.local[name='URL']) :matches(NewExpression[callee.name='URL'], CallExpression[callee.object.name='URL']) > ${IMPORT_META_URL_NODE}.arguments`,
+    selector: `Program:has(${declaresOrWrites("URL")}, :matches(ImportSpecifier, ImportDefaultSpecifier, ImportNamespaceSpecifier) > Identifier.local[name='URL'], AssignmentExpression > MemberExpression.left[object.name='URL']:matches([property.name='parse'], [property.value='parse']), ${OBJECT_MUTATOR_CALL} > Identifier.arguments:first-child[name=/^(URL|globalThis|window|self|global)$/]) :matches(NewExpression[callee.name='URL'], CallExpression[callee.object.name='URL']) > ${IMPORT_META_URL_NODE}.arguments`,
     message: IMPORT_META_URL_MESSAGE,
   },
   // … et `fileURLToPath` doit être l'import nommé `{ fileURLToPath }` de
@@ -240,7 +247,9 @@ const GENERAL_SYNTAX = [
     message: IMPORT_META_URL_MESSAGE,
   },
   // … et `x.fileURLToPath(…)` exige un import par défaut ou espace de noms de
-  // node:url dans le fichier, sans `x.fileURLToPath = …`.
+  // node:url dans le fichier, sans `x.fileURLToPath = …` ni objet nommé passé
+  // à `Object.assign` / `Object.defineProperty` / `Reflect.set`… (par prudence,
+  // quel que soit l'objet : ESLint ne relie pas les noms).
   // LIMITES d'ESLint (sans analyse de portée), couvertes par le test
   // d'architecture (src/architecture/import-boundaries.ts) : ESLint ne relie
   // pas `x` à cet import ni ne voit un `x` masqué ; un import renommé
@@ -251,7 +260,7 @@ const GENERAL_SYNTAX = [
     selector: [
       ":matches(",
       `Program:not(:has(ImportDeclaration${NODE_URL_SOURCE}[importKind='value'] > :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier))), `,
-      "Program:has(AssignmentExpression > MemberExpression.left[property.name='fileURLToPath'])",
+      `Program:has(AssignmentExpression > MemberExpression.left[property.name='fileURLToPath'], ${OBJECT_MUTATOR_CALL} > Identifier.arguments:first-child)`,
       `) CallExpression[callee.type='MemberExpression'][callee.property.name='fileURLToPath'] > ${IMPORT_META_URL_NODE}.arguments`,
     ].join(""),
     message: IMPORT_META_URL_MESSAGE,
