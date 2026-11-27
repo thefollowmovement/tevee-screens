@@ -15,6 +15,7 @@ import type { Database } from "@/server/db";
 import { clients, sessions, userRestaurants, users } from "@/server/db/schema";
 import { writeAudit } from "./audit";
 import type { Auth } from "./better-auth";
+import { parseLocale, translate, translatePlural, type Locale } from "@/i18n";
 import { hasControlCharacters, requireGlobalAdmin, type AccessContext, type Tx } from "./context";
 import { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "./errors";
 import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
@@ -22,13 +23,13 @@ import { generateInitialPassword, hashPassword } from "./passwords";
 import { RESTAURANT_CHOICE_REQUIRED, usersRepository, type User } from "./repositories/users";
 
 /** Message unique pour toute connexion refusée (on ne révèle pas si l'e-mail existe). */
-export const LOGIN_ERROR = "E-mail ou mot de passe incorrect.";
+export const LOGIN_ERROR = translate("fr", "error.login.invalid");
 
 /**
  * Table du limiteur pleine d'entrées encore valides (inondation) : protection
  * de dernier recours, on refuse plutôt que d'oublier un compte bloqué.
  */
-export const RATE_LIMIT_FULL_ERROR = "Trop de tentatives, réessayez plus tard.";
+export const RATE_LIMIT_FULL_ERROR = translate("fr", "error.login.tooManyAttemptsLater");
 
 /** Longueur maximale d'une adresse e-mail (RFC 5321). Au-delà : refus immédiat. */
 export const EMAIL_MAX_LENGTH = 254;
@@ -40,7 +41,18 @@ export const USER_NAME_MAX_LENGTH = 100;
 
 export interface CurrentSession {
   sessionId: string;
-  user: { id: string; email: string; name: string; role: "admin" | "client" };
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    role: "admin" | "client";
+    /**
+     * Langue enregistrée de l'utilisateur (T16a), toujours renseignée par
+     * `getSession` (celle de l'admin même dans l'espace d'un client). Absente
+     * seulement dans une session construite à la main : français.
+     */
+    locale?: Locale;
+  };
   /** Contexte à passer à la garde d'accès. */
   ctx: AccessContext;
   /** Commerce affiché : celui de l'utilisateur client, ou celui ouvert par l'admin. */
@@ -60,6 +72,8 @@ export interface SignInInput {
   ip: string;
   /** En-têtes de la requête (adresse IP et navigateur notés dans la session). */
   headers?: Headers;
+  /** Langue du message d'erreur renvoyé (T16a) ; français par défaut. */
+  locale?: Locale;
 }
 
 /** Page d'accueil selon le rôle. */
@@ -69,9 +83,10 @@ export function homePathFor(session: CurrentSession | null): string {
   return "/ecrans";
 }
 
-function minutesText(ms: number): string {
+/** « Trop de tentatives. Réessayez dans 15 minutes. » dans la langue demandée. */
+function tooManyAttemptsText(locale: Locale, ms: number): string {
   const minutes = Math.max(1, Math.ceil(ms / 60_000));
-  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+  return translatePlural(locale, "error.login.tooManyAttempts", minutes);
 }
 
 export function createAuthService(deps: {
@@ -108,6 +123,7 @@ export function createAuthService(deps: {
         active: users.active,
         clientId: users.clientId,
         limitedToRestaurants: users.limitedToRestaurants,
+        locale: users.locale,
         clientName: clients.name,
         clientActive: clients.active,
       })
@@ -122,7 +138,7 @@ export function createAuthService(deps: {
       return null;
     }
 
-    const user = { id: row.id, email: row.email, name: row.name, role: row.role };
+    const user = { id: row.id, email: row.email, name: row.name, role: row.role, locale: parseLocale(row.locale) };
     const sessionId = found.session.id;
     const [sessionRow] = await db
       .select({ actingAsClientId: sessions.actingAsClientId })
@@ -256,7 +272,8 @@ export function createAuthService(deps: {
     leaveClientSpace,
 
     async signIn(input: SignInInput): Promise<SignInResult> {
-      const invalid: SignInResult = { ok: false, reason: "invalid", message: LOGIN_ERROR };
+      const locale = parseLocale(input.locale);
+      const invalid: SignInResult = { ok: false, reason: "invalid", message: translate(locale, "error.login.invalid") };
       const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
       const password = typeof input.password === "string" ? input.password : "";
       // E-mail vide, sans « @ » ou démesuré, mot de passe vide : refusé avant
@@ -273,8 +290,8 @@ export function createAuthService(deps: {
           reason: "rate_limited",
           message:
             attempt.reason === "full"
-              ? RATE_LIMIT_FULL_ERROR
-              : `Trop de tentatives. Réessayez dans ${minutesText(attempt.retryAfterMs)}.`,
+              ? translate(locale, "error.login.tooManyAttemptsLater")
+              : tooManyAttemptsText(locale, attempt.retryAfterMs),
         };
       }
       const requestHeaders = input.headers ?? new Headers();

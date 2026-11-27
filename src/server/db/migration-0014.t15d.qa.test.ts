@@ -47,11 +47,15 @@ const SEED = `
 `;
 
 describe("QA migration 0014 sur une base existante", () => {
-  it("le dossier des migrations contient bien la 0014 en dernier", () => {
+  // [Dév T16a] « en dernier » n'est plus vrai depuis la 0015 (langue) : on
+  // vérifie qu'elle est présente, juste après la 0013.
+  it("le dossier des migrations contient bien la 0014, juste après la 0013", () => {
     const journal = JSON.parse(readFileSync(path.join(MIGRATIONS_FOLDER, "meta", "_journal.json"), "utf8")) as {
       entries: { tag: string }[];
     };
-    expect(journal.entries.at(-1)!.tag).toBe("0014_restaurants_ouvert_24h");
+    const tags = journal.entries.map((e) => e.tag);
+    expect(tags).toContain("0014_restaurants_ouvert_24h");
+    expect(tags.indexOf("0014_restaurants_ouvert_24h")).toBe(tags.indexOf("0013_comptes_gerant") + 1);
   });
 
   it("restaurants existants : open_all_day faux, heure et nom intacts", async () => {

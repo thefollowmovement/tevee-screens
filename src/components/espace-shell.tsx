@@ -1,40 +1,70 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { quitterEspace, seDeconnecter } from "@/app/actions";
+import { DEFAULT_LOCALE, interpolateParts, template, translate, type Locale, type MessageKey } from "@/i18n";
 import { Logo } from "./logo";
 import { NavLinks, type NavItem } from "./nav-links";
 
-/** Menu de l'espace client (maquette). */
-export const CLIENT_MENU: readonly NavItem[] = [
-  { href: "/ecrans", label: "Mes écrans" },
-  { href: "/diffusion-express", label: "Diffusion express" },
-  { href: "/campagnes", label: "Campagnes" },
-  { href: "/planning", label: "Planning" },
-  { href: "/mediatheque", label: "Médiathèque" },
+const CLIENT_MENU_KEYS: readonly { href: string; key: MessageKey; exact?: boolean }[] = [
+  { href: "/ecrans", key: "nav.client.screens" },
+  { href: "/diffusion-express", key: "nav.client.express" },
+  { href: "/campagnes", key: "nav.client.campaigns" },
+  { href: "/planning", key: "nav.client.planning" },
+  { href: "/mediatheque", key: "nav.client.media" },
 ];
 
-/** Menu de l'espace admin. */
-export const ADMIN_MENU: readonly NavItem[] = [
-  { href: "/admin", label: "Vue d'ensemble", exact: true },
-  { href: "/admin/clients", label: "Clients" },
-  { href: "/admin/ecarts", label: "Écarts avec Xibo" },
-  { href: "/admin/journal", label: "Journal" },
+const ADMIN_MENU_KEYS: readonly { href: string; key: MessageKey; exact?: boolean }[] = [
+  { href: "/admin", key: "nav.admin.overview", exact: true },
+  { href: "/admin/clients", key: "nav.admin.clients" },
+  { href: "/admin/ecarts", key: "nav.admin.drifts" },
+  { href: "/admin/journal", key: "nav.admin.log" },
 ];
+
+function menu(keys: typeof CLIENT_MENU_KEYS, locale: Locale): readonly NavItem[] {
+  return keys.map(({ key, ...item }) => ({ ...item, label: template(locale, key) }));
+}
+
+/** Menu de l'espace client (maquette), dans la langue demandée. */
+export function clientMenu(locale: Locale): readonly NavItem[] {
+  return menu(CLIENT_MENU_KEYS, locale);
+}
+
+/** Menu de l'espace admin, dans la langue demandée. */
+export function adminMenu(locale: Locale): readonly NavItem[] {
+  return menu(ADMIN_MENU_KEYS, locale);
+}
+
+/** Menus en français (référence). */
+export const CLIENT_MENU: readonly NavItem[] = clientMenu(DEFAULT_LOCALE);
+export const ADMIN_MENU: readonly NavItem[] = adminMenu(DEFAULT_LOCALE);
 
 /**
  * Bandeau permanent affiché quand un admin est dans l'espace d'un client.
  * Texte noir prune sur rose (contraste 6,6:1), collé en haut de l'écran, y
  * compris sur téléphone.
  */
-export function BandeauEspace({ clientId, clientName }: { clientId: string; clientName: string }) {
+export function BandeauEspace({
+  clientId,
+  clientName,
+  locale = DEFAULT_LOCALE,
+}: {
+  clientId: string;
+  clientName: string;
+  locale?: Locale;
+}) {
+  const text = interpolateParts<ReactNode>(template(locale, "banner.text"), {
+    client: <strong className="font-bold">{clientName}</strong>,
+  });
   return (
     <div
       role="region"
-      aria-label="Espace client ouvert"
+      aria-label={translate(locale, "banner.label")}
       data-testid="bandeau-espace"
       className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-rose px-4 py-2 text-center text-base font-semibold text-prune-noir md:h-(--bandeau-h) md:flex-nowrap md:py-0"
     >
       <p className="min-w-0 md:truncate">
-        Vous êtes dans l&apos;espace de <strong className="font-bold">{clientName}</strong>
+        {text.map((part, i) => (
+          <Fragment key={i}>{part}</Fragment>
+        ))}
       </p>
       <span aria-hidden="true">—</span>
       <form action={quitterEspace}>
@@ -44,7 +74,7 @@ export function BandeauEspace({ clientId, clientName }: { clientId: string; clie
           type="submit"
           className="min-h-11 rounded-lg border-2 border-prune-noir px-4 font-bold underline-offset-2 hover:bg-prune-noir hover:text-creme focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir"
         >
-          Quitter
+          {translate(locale, "banner.leave")}
         </button>
       </form>
     </div>
@@ -57,6 +87,7 @@ export function EspaceShell({
   userName,
   subtitle,
   banner,
+  locale = DEFAULT_LOCALE,
   children,
 }: {
   menu: readonly NavItem[];
@@ -64,6 +95,8 @@ export function EspaceShell({
   /** Nom du commerce, ou « Équipe Tevee ». */
   subtitle: string;
   banner?: ReactNode;
+  /** Langue de la personne connectée (T16a). */
+  locale?: Locale;
   children: ReactNode;
 }) {
   return (
@@ -77,18 +110,18 @@ export function EspaceShell({
             <Logo tone="light" />
             <p className="truncate text-sm text-creme/75">{subtitle}</p>
           </div>
-          <nav aria-label="Menu principal">
+          <nav aria-label={translate(locale, "nav.mainMenu")}>
             <NavLinks items={menu} />
           </nav>
           <div className="mt-auto hidden flex-col gap-2 md:flex">
             <p className="truncate text-sm text-creme/75">{userName}</p>
-            <DeconnexionButton />
+            <DeconnexionButton locale={locale} />
           </div>
         </aside>
         <main className="flex min-w-0 flex-1 flex-col gap-6 px-4 py-6 md:px-10 md:py-10">
           {children}
           <div className="mt-auto md:hidden">
-            <DeconnexionButton tone="dark" />
+            <DeconnexionButton tone="dark" locale={locale} />
           </div>
         </main>
       </div>
@@ -96,7 +129,7 @@ export function EspaceShell({
   );
 }
 
-function DeconnexionButton({ tone = "light" }: { tone?: "light" | "dark" }) {
+function DeconnexionButton({ tone = "light", locale }: { tone?: "light" | "dark"; locale: Locale }) {
   return (
     <form action={seDeconnecter}>
       <button
@@ -107,24 +140,9 @@ function DeconnexionButton({ tone = "light" }: { tone?: "light" | "dark" }) {
             : "border-prune/30 text-prune hover:bg-creme"
         }`}
       >
-        Se déconnecter
+        {translate(locale, "shell.signOut")}
       </button>
     </form>
-  );
-}
-
-/** Page « bientôt disponible » (contenu des tickets suivants). */
-export function BientotDisponible({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <>
-      <h1 className="text-3xl font-bold tracking-tight text-prune">{title}</h1>
-      <div className="rounded-2xl bg-creme p-6 text-prune">
-        <p className="text-lg font-semibold">Bientôt disponible</p>
-        <p className="mt-1 text-prune/80">
-          {children ?? "Cette partie de l'interface arrive dans une prochaine version."}
-        </p>
-      </div>
-    </>
   );
 }
 
@@ -138,15 +156,22 @@ export function EspaceClient({
   session,
   children,
 }: {
-  session: { user: { name: string }; client: { id: string; name: string }; actingAs: boolean };
+  session: { user: { name: string; locale?: Locale }; client: { id: string; name: string }; actingAs: boolean };
   children: ReactNode;
 }) {
+  // Langue de la personne connectée : celle de l'admin quand il est dans l'espace d'un client.
+  const locale = session.user.locale ?? DEFAULT_LOCALE;
   return (
     <EspaceShell
-      menu={CLIENT_MENU}
+      menu={clientMenu(locale)}
       userName={session.user.name}
       subtitle={session.client.name}
-      banner={session.actingAs ? <BandeauEspace clientId={session.client.id} clientName={session.client.name} /> : undefined}
+      locale={locale}
+      banner={
+        session.actingAs ? (
+          <BandeauEspace clientId={session.client.id} clientName={session.client.name} locale={locale} />
+        ) : undefined
+      }
     >
       {children}
     </EspaceShell>
