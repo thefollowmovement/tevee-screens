@@ -527,3 +527,42 @@ describe("QA T13a — écran réattribué à un autre client (parcours complet)"
     expect(keysOf(await openDrifts())).toEqual([`widget_extra:${extra}`]);
   });
 });
+
+describe("QA T13a — campagne terminée", () => {
+  it("campagne « Terminée » (fin passée) dont l'événement a disparu de Xibo : rien d'attendu, pas d'alerte", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const promo = await makeMedia("Promo");
+    // Créée quand elle était à venir ; sa période (janvier 2026) est finie à l'heure du worker.
+    const form = { ...campaignForm(promo.id, [s1.id]), startDate: "2026-01-01", endDate: "2026-01-31" };
+    await createCampaign(b.ctx.a, form, { data, now: new Date("2025-12-01T10:00:00Z") });
+    await runAll();
+    expect(b.deps.now().getTime()).toBeGreaterThan(new Date("2026-02-01T00:00:00Z").getTime());
+    for (const e of eventsOfGroup(s1.xiboDisplayGroupId!).filter((e) => e.eventTypeId === 5)) b.mock.state.events.delete(e.eventId);
+    await reconcileScreens(b.deps);
+    expect(keysOf(await openDrifts())).toEqual([]);
+  });
+});
+
+describe("QA T13a — publication en échec", () => {
+  it("publication en échec définitif (Xibo 500 à l'ajout) : contenu inconnu, pas de faux écart ; republiée → comparée de nouveau", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const promo = await makeMedia("Promo");
+    await addScreenItem(b.ctx.a, s1.id, { mediaId: promo.id }, data);
+    await publish(b.ctx.a, s1.id);
+    await addScreenItem(b.ctx.a, s1.id, { mediaId: (await makeMedia("Menu")).id }, data);
+    b.mock.control({ type: "http", path: "/api/playlist/library/assign/*", method: "POST", status: 500 });
+    const { job: j } = await requestPublish(b.ctx.a, s1.id, data);
+    await runAll();
+    expect((await job(j.id)).status).toBe("failed");
+    b.mock.clearFaults();
+    for (const w of widgetsOf(s1.xiboPlaylistId!)) b.mock.state.widgets.delete(w.widgetId);
+    const r = await reconcileScreens(b.deps);
+    expect(r).toMatchObject({ checked: 1, drifts: 0 });
+
+    await publish(b.ctx.a, s1.id);
+    expect((await reconcileScreens(b.deps)).drifts).toBe(0);
+    const [w] = widgetsOf(s1.xiboPlaylistId!);
+    b.mock.state.widgets.delete(w!.widgetId);
+    expect((await reconcileScreens(b.deps)).drifts).toBe(1);
+  });
+});
