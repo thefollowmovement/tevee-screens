@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-27 03:35 — Session automatique
+- Tickets fusionnés :
+  - **T14a** — **les tests qui échouaient la nuit** (commit de fusion ec36ab4, 1 tour). Trois tests liés à « Jusqu'à la fermeture » lisaient l'heure réelle et échouaient (ou ne vérifiaient plus rien) entre 23:00 et 06:00. Ils figent maintenant l'heure à midi pendant le test ; ce qu'ils vérifient ne change pas (un des trois vérifie même un peu plus qu'avant). Le contrôle complet a tourné à 01:30 du matin : tout vert.
+  - **T11b** — **la page « Planning »** (commit de fusion 439d95d). C'était le ticket bloqué hier soir par le test de nuit ci-dessus ; une fois T14a fusionné, le contrôle complet (5 430 tests) et la construction de l'app sont verts. Vous pouvez la tester : menu « Planning ».
+  - **T13a** — **la vérification automatique « notre base ↔ Xibo »** (commit de fusion 185d2f9, 3 tours). Toutes les 15 minutes, le worker relit dans Xibo (en lecture seule, il ne modifie jamais rien) ce qui devrait s'y trouver pour chaque écran attribué, et ouvre une alerte « Écart avec Xibo » pour l'équipe Tevee quand quelque chose ne colle pas :
+    - un objet de l'écran a disparu (groupe d'écrans, playlist, layout, événement « toujours », ou l'écran sorti de son groupe) — niveau « critique » ;
+    - la playlist ne contient pas ce qui a été publié (média manquant ou élément en trop) ;
+    - une campagne en cours ou une diffusion express à l'antenne n'est pas dans le planning Xibo de l'écran, ou un événement inconnu de chez nous y a été ajouté.
+    - L'alerte se ferme toute seule quand l'écart disparaît. Rien n'est signalé pendant qu'une publication ou une mise à jour est en cours, ni pour une campagne en pause ou terminée, ni pour une diffusion arrêtée ou finie. Les commerçants ne voient jamais ces alertes (testé, y compris un gérant et vous « dans l'espace » d'un client). Pas encore de page dédiée : les alertes apparaissent dans la page Alertes de l'admin (filtre « Écart avec Xibo »). La page dédiée et le bouton « Revérifier » sont le ticket T13b.
+    - Au tour 1, la QA a trouvé une vraie fausse alerte (une campagne terminée était encore attendue) ; corrigée au tour 2. Au tour 2, le relecteur a vu que des tests auraient cassé après le 31 décembre ; corrigé au tour 3.
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, section T13a) : la vérification est une étape de fond du worker (pas une tâche dans la file) ; réglage `RECONCILE_INTERVAL_MS` (15 min par défaut) ; une alerte par écart ; pas de correction automatique. Non traité : les layouts orphelins laissés par une réponse perdue de Xibo (on ne sait pas les reconnaître sûrement), et seul le groupe dédié de l'écran est vérifié.
+- Petit souci de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; les contrôles complets ont été faits avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **Planning** (T11b) : les 4 points de la session du 26/11 à 21:25 (campagne 18:00–20:00 visible chaque jour et identique au planning Xibo ; diffusion express le soir coupée à minuit ; heures de Paris aux semaines de changement d'heure ; beaucoup de campagnes en même temps).
+  2. **Vérification automatique** (T13a) — mettez `RECONCILE_INTERVAL_MS=60000` (1 min) sur le serveur de test pour ne pas attendre 15 min :
+     a. Écran de test préparé et publié : attendez une vérification → aucune alerte « Écart avec Xibo ».
+     b. Dans Xibo, supprimez un élément de la playlist `tevee-ecran-…` → une alerte admin nomme l'écran, le client et le média manquant. Republiez l'écran → l'alerte se ferme.
+     c. Ajoutez à la main un événement sur le groupe `tevee-ecran-…` → alerte « événement inconnu ». Supprimez-le → alerte fermée.
+     d. Laissez finir une campagne de test : le lendemain, aucune alerte (que Xibo garde l'événement ou le retire de lui-même — dites-nous lequel des deux il fait).
+     e. Connecté comme commerçant : aucune de ces alertes ne doit apparaître.
+     f. Si **toutes** les playlists sont signalées « élément en trop / média manquant » dès la première vérification, ou tous les événements « manquants », c'est que le vrai Xibo répond un peu autrement que prévu (3 questions précises notées dans `docs/xibo-api.md`, section T13a) : dites-le-nous, c'est un réglage de lecture, rien n'est modifié dans Xibo.
+- Prochain ticket : **T13b** (page des écarts pour l'admin + bouton « Revérifier »), puis **T14** (durcissement).
+
 ## 2026-11-27 00:20 — Session automatique
 - Tickets fusionnés : aucun cette fois.
 - Ticket presque prêt : **T11b — la page « Planning »** (branche `feat/T11b-planning-page`, poussée). Les 3 adresses de test sont corrigées (tour 2) ; la relecture et la QA sont d'accord ; la construction de l'app est verte.
