@@ -395,14 +395,14 @@ describe("QA T14d — deux `drain` concurrents", () => {
     expect(smtp.state.calls).toBe(1);
   });
 
-  // DÉFAUT (non bloquant, aucun chemin du worker n'appelle `drain` deux fois) :
+  // Ancien DÉFAUT, corrigé au tour 2 de T14d (aucun chemin du worker n'appelle `drain` deux fois) :
   // le contrat de `AlertNotifier.drain` dit « une fois la promesse résolue, le
   // notificateur n'écrit plus jamais en base ». Avec deux `drain` concurrents,
   // le second (délai plus long) se résout dès que l'envoi abandonné par le
   // premier est réglé (`entry.done`), alors que la levée de réservation
   // (`releaseClaim`, lancée par `abandon()`) est encore en cours : `entry.done`
   // n'inclut pas l'écriture d'`abandon()`.
-  it.fails("le second drain ne rend la main qu'après la levée de réservation lancée par le premier", async () => {
+  it("le second drain ne rend la main qu'après la levée de réservation lancée par le premier", async () => {
     await insertAlerts(1);
     const smtp = controllableMailer();
     const j = journaledDb(b.handle.db, 300);

@@ -63,9 +63,11 @@ export const CLAIM_STALE_MS = 5 * 60_000;
 export const SEND_HARD_LIMIT_MS = 4 * 60_000;
 /**
  * Arrêt du worker : attente maximale de l'e-mail en cours avant de fermer la
- * base (au-delà, envoi abandonné ; il repartira au prochain démarrage). Court
- * pour ne pas retenir un arrêt (systemd, Docker tuent souvent après 30 s), plus
- * long que les délais SMTP de connexion et d'accueil (10 s).
+ * base (au-delà, envoi abandonné ; il repartira au prochain démarrage). Plus
+ * long que les délais SMTP de connexion et d'accueil (10 s), assez court pour
+ * ne pas retenir un arrêt. Docker tue le processus 10 s après SIGTERM par
+ * défaut, systemd 90 s : régler `stop_grace_period` (ou `docker stop -t`) /
+ * `TimeoutStopSec` à au moins 30 s + la durée d'une tâche longue (README).
  */
 export const SHUTDOWN_EMAIL_WAIT_MS = 20_000;
 /** « Xibo injoignable » n'est envoyé que si la panne dure depuis plus que ceci. */
@@ -204,12 +206,15 @@ export function createAlertNotifier(options: {
       const entry: InFlightSend = {
         state: "sending",
         done: Promise.resolve(),
+        released: Promise.resolve(),
         abandon() {
           entry.state = "abandoned";
           clearTimeout(hardTimer);
           abort.abort();
+          // Levée de la réservation lancée AVANT de régler l'envoi : `done` l'attend.
+          entry.released = releaseClaim(deps, ids, claimedAt);
           abandon();
-          return releaseClaim(deps, ids, claimedAt);
+          return entry.released;
         },
       };
       const tracked = Promise.race([
@@ -231,10 +236,13 @@ export function createAlertNotifier(options: {
           throw error;
         },
       );
-      entry.done = tracked.then(
-        () => {},
-        () => {},
-      );
+      // Terminé = envoi réglé ET écriture finie (y compris la levée faite par `abandon()`).
+      entry.done = tracked
+        .then(
+          () => {},
+          () => {},
+        )
+        .then(() => entry.released);
       inFlight.add(entry);
       void entry.done.then(() => inFlight.delete(entry));
 
@@ -290,12 +298,19 @@ export function createAlertNotifier(options: {
       if (finished) return;
       const pending = [...inFlight];
       // Envoi encore en cours : abandonné (connexion fermée), notre réservation levée.
-      // Écriture en base déjà commencée (envoi abouti juste avant) : on la laisse finir.
-      await Promise.all(pending.map((e) => (e.state === "sending" ? e.abandon() : e.done)));
+      // Écriture en base déjà commencée (envoi abouti ou échoué juste avant) : on la laisse finir.
+      // Course rare, acceptée : si le SMTP confirme dans le même tour que
+      // l'échéance (avant que notre suite ne passe l'envoi en « écriture »),
+      // l'envoi est abandonné quand même : réservation levée sans `notified_at`,
+      // l'e-mail repartira une fois (doublon possible, voir docs/decisions.md).
+      const toAbandon = pending.filter((e) => e.state === "sending");
+      await Promise.all(toAbandon.map((e) => e.abandon()));
       await Promise.all(pending.map((e) => e.done));
-      deps.logger.warn(
-        `Arrêt : l'e-mail d'alerte n'est pas parti en ${Math.round(timeoutMs / 1000)} s : envoi abandonné, il repartira au prochain démarrage du worker.`,
-      );
+      if (toAbandon.length > 0) {
+        deps.logger.warn(
+          `Arrêt : l'e-mail d'alerte n'est pas parti en ${Math.round(timeoutMs / 1000)} s : envoi abandonné, il repartira au prochain démarrage du worker.`,
+        );
+      }
     },
   };
 
@@ -337,8 +352,10 @@ class SendAbandonedError extends Error {
 interface InFlightSend {
   /** `sending` : SMTP en cours ; `writing` : issue connue, écriture en base en cours ; `abandoned` : abandonné à l'arrêt. */
   state: "sending" | "writing" | "abandoned";
-  /** Résolue quand l'envoi et son écriture en base sont terminés (jamais rejetée). */
+  /** Résolue quand l'envoi et son écriture en base (levée par `abandon()` comprise) sont terminés (jamais rejetée). */
   done: Promise<void>;
+  /** Levée de la réservation lancée par `abandon()` (résolue sinon). */
+  released: Promise<void>;
   /** Abandonne l'envoi (signal + fermeture SMTP) et lève notre réservation. */
   abandon(): Promise<void>;
 }

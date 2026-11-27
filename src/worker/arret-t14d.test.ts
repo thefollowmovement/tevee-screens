@@ -103,6 +103,7 @@ function startLoop(notifier: AlertNotifier, guard: ReturnType<typeof guardedDb>,
 }
 
 const logText = () => b.logs.map((l) => l.message).join("\n");
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 describe("arrêt du worker avec un e-mail en cours (T14d)", () => {
   it("attente maximale : 20 s par défaut", () => {
@@ -186,6 +187,34 @@ describe("arrêt du worker avec un e-mail en cours (T14d)", () => {
     const [row] = await alertRows(ids);
     expect(row!.notifyClaimedAt?.getTime()).toBe(theirs.getTime());
     expect(row!.notifiedAt).toBeNull();
+  });
+
+  it("échéance pendant l'écriture de notified_at (e-mail déjà parti) : pas de message « envoi abandonné », notified_at écrit", async () => {
+    const ids = await insertAlerts(1);
+    const smtp = controllableMailer();
+    const notifier = createAlertNotifier({ config: readAlertEmailConfig(ENV), mailer: smtp.mailer });
+    // Écritures `update().set().where()` ralenties de 300 ms.
+    const slowDb = new Proxy(b.handle.db, {
+      get(target, prop, receiver) {
+        if (prop !== "update") return Reflect.get(target, prop, receiver) as unknown;
+        return (table: Parameters<Database["update"]>[0]) => ({
+          set: (values: Parameters<ReturnType<Database["update"]>["set"]>[0]) => ({
+            where: (cond: Parameters<ReturnType<ReturnType<Database["update"]>["set"]>["where"]>[0]) => {
+              const query = target.update(table).set(values).where(cond);
+              return { then: (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => sleep(300).then(() => query).then(ok, ko) };
+            },
+          }),
+        });
+      },
+    });
+    const run = notifier.run({ ...b.deps, db: slowDb });
+    await smtp.started;
+    setTimeout(() => smtp.finish(), 20);
+    await notifier.drain!({ db: slowDb, logger: b.deps.logger }, 100);
+    await run;
+    expect(smtp.state.signal?.aborted).toBe(false);
+    expect((await alertRows(ids))[0]!.notifiedAt).toBeInstanceOf(Date);
+    expect(logText()).not.toMatch(/abandonné/);
   });
 
   it("(c) arrêt sans envoi en cours : pas d'attente", async () => {
