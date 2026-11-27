@@ -6,7 +6,7 @@
 // plus chez lui), le franchisé si ; l'événement de Montmartre n'est jamais
 // supprimé ; la nouvelle diffusion du gérant est bien lancée.
 import { eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextId } from "../../mock-xibo/state";
 import { createDataAccess, type AccessContext, type DataAccess } from "@/server/auth";
 import { expressBroadcasts, jobs, media, restaurants, screens, userRestaurants, users } from "@/server/db/schema";
@@ -144,30 +144,35 @@ describe("QA T15c2 — remplacement express partiel d'un gérant, Xibo simulé e
   });
 
   it("parcours « Jusqu'à la fermeture » du gérant : seulement sa Vitrine, l'ancienne du franchisé continue à Montmartre dans Xibo", async () => {
-    const promo = await makeMedia("Promo");
-    const menu = await makeMedia("Menu");
-    await b.handle.db.update(restaurants).set({ closingTime: "23:59" }).where(eq(restaurants.id, b.ids.restaurantA));
-    const t0 = new Date();
-    const old = await createExpressBroadcast(
-      b.ctx.a,
-      { mediaId: promo.id, screenIds: [vitrine.id, salle.id], endsAt: new Date(t0.getTime() + 2 * HOUR) },
-      { data, now: t0 },
-    );
-    await runAll();
-    const t1 = new Date(t0.getTime() + 60_000);
-    b.shift(t1.getTime() - Date.now());
-    let created: Awaited<ReturnType<typeof createExpressUntilClosing>>;
+    // Heure figée en pleine journée (12:00 à Paris), T14a : sinon, entre 23:54
+    // et 06:00, Bastille (fermeture 23:59) serait vue « déjà fermée » et le
+    // parcours ne vérifierait plus rien. Seule la date est simulée.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-26T11:00:00Z"));
     try {
-      created = await createExpressUntilClosing(gerant, { mediaId: menu.id, screenIds: [vitrine.id] }, { data, now: t1 });
-    } catch (error) {
-      // Bastille déjà fermée (moins de 5 min avant 23:59 ou après la journée de 06:00) : cas d'horloge, pas du ticket.
-      expect(String(error)).not.toMatch(/Montmartre/);
-      return;
+      const promo = await makeMedia("Promo");
+      const menu = await makeMedia("Menu");
+      await b.handle.db.update(restaurants).set({ closingTime: "23:59" }).where(eq(restaurants.id, b.ids.restaurantA));
+      const t0 = new Date();
+      const old = await createExpressBroadcast(
+        b.ctx.a,
+        { mediaId: promo.id, screenIds: [vitrine.id, salle.id], endsAt: new Date(t0.getTime() + 2 * HOUR) },
+        { data, now: t0 },
+      );
+      await runAll();
+      const t1 = new Date(t0.getTime() + 60_000);
+      b.shift(t1.getTime() - Date.now());
+      // À 12:01, Bastille est ouverte : la création doit réussir (plus d'échappatoire « déjà fermée »).
+      const created = await createExpressUntilClosing(gerant, { mediaId: menu.id, screenIds: [vitrine.id] }, { data, now: t1 });
+      expect(created).toHaveLength(1);
+      // Fin à la fermeture de Bastille : 23:59 heure de Paris le jour même.
+      expect(created[0]!.broadcast.endsAt).toEqual(new Date("2026-11-26T22:59:00Z"));
+      await runAll();
+      expect((await eventOf(created[0]!.broadcast.id))?.displayGroupIds).toEqual([vitrine.xiboDisplayGroupId]);
+      expect((await row(old.broadcast.id)).status).toBe("active");
+      expect((await eventOf(old.broadcast.id))?.displayGroupIds).toEqual([salle.xiboDisplayGroupId]);
+    } finally {
+      vi.useRealTimers();
     }
-    expect(created).toHaveLength(1);
-    await runAll();
-    expect((await eventOf(created[0]!.broadcast.id))?.displayGroupIds).toEqual([vitrine.xiboDisplayGroupId]);
-    expect((await row(old.broadcast.id)).status).toBe("active");
-    expect((await eventOf(old.broadcast.id))?.displayGroupIds).toEqual([salle.xiboDisplayGroupId]);
   });
 });
