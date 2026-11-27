@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-27 08:20 — Session automatique
+- Tickets fusionnés :
+  - **T14b** — **le dernier trou du « verrou » de l'attribution des écrans est fermé** (commit de fusion f37229e, 2 tours). En novembre, vous aviez accepté de fusionner T06f avec deux petits trous connus dans le contrôle automatique qui empêche le code des pages d'atteindre un module protégé par un détour. Ces deux trous sont bouchés : le contrôle n'accepte plus le détour « fonction maison », ni une fausse fonction qui porte le nom d'une fonction autorisée. Les 4 tests marqués « échec attendu » à cause de ces trous sont redevenus des tests normaux, et verts. Au tour 1, la QA a encore trouvé 6 variantes théoriques ; elles sont refusées au tour 2. Il reste quelques variantes encore plus tordues qui ne marchent pas en vrai (l'outil de construction de Next ne les suit pas) : notées au backlog, non bloquantes. Rien ne change pour les commerçants ni pour vous à l'écran.
+- Tickets bloqués :
+  - **T14c — démarrage et configuration** (branche `feat/T14c-demarrage-config`, poussée) : bloqué après 3 tours, mais **sa suite T14c2 est déjà relue et validée** (voir ci-dessous). Raison du blocage : au tour 3, la QA a trouvé que trois écritures très rares de l'adresse de base (`pglite:idb://` et deux autres) donnaient encore une base « en mémoire » en production. Corrigé dans T14c2.
+- Ticket presque prêt : **T14c2** (branche `feat/T14c2-pglite-navigateur`, poussée, contient tout T14c) — relecteur APPROUVÉ, QA VALIDÉ. **Pas fusionné faute de temps** : le contrôle complet prend ~45 min sur cette machine. La prochaine session intègre `develop`, lance le contrôle complet et la construction, et fusionne. Ce que ça apportera :
+  - le serveur et le worker **refusent de démarrer en production sans adresse de base de données**, ou avec une base « en mémoire » (qui perdrait tout au redémarrage) ; seules les adresses `postgres://`, `postgresql://` (ou `pglite:` vers un dossier) sont acceptées ; le message d'erreur n'affiche jamais le mot de passe ;
+  - le secret de l'application Xibo (`XIBO_CLIENT_SECRET`) doit faire au moins 16 caractères ;
+  - si l'adresse IP des visiteurs est inconnue (`TRUSTED_PROXY_HOPS=0`), un attaquant ne peut plus bloquer la connexion de tout le monde avec 30 mauvais mots de passe ; la limite par compte (5 essais) reste ;
+  - la construction de l'app (`npm run build`) est ajoutée à la vérification automatique GitHub ;
+  - un test de bout en bout cassé depuis l'arrivée des restaurants est réparé.
+  - **Attention pour votre `.env.local`** : la valeur factice du secret Xibo passe de `exemple` à `secret-factice-01` (l'ancienne est trop courte et sera refusée).
+- Décisions prises (détail dans `docs/decisions.md`, sections T14b et T14c) : T14b — `import.meta.url` n'est permis que dans `new URL("chemin fixe", import.meta.url)` avec le vrai `URL`, ou dans `fileURLToPath(import.meta.url)` importé de `node:url` ; T14c — seuil de 16 caractères pour le secret Xibo ; base « en mémoire » interdite en production ; pas de limite par IP quand l'IP est inconnue (prix : la table des tentatives peut être remplie, connexions refusées 15 min — l'avertissement de démarrage le dit). Pas de nouvelle dépendance.
+- Petits soucis : un test du planning a échoué une fois **par pur hasard** (l'identifiant aléatoire d'un écran contenait « 1e3 », le texte que le test cherche) ; le contrôle complet relancé est vert (5 784 tests) ; correction notée au backlog. Le faux `ffmpeg` de `/usr/local/bin` est toujours là ; les contrôles ont été faits avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo / le vrai serveur (pour T14c2, **après sa fusion** ; rien pour T14b, qui ne touche que des contrôles du code) :
+  1. Dans Xibo 4, menu Applications : le secret de l'application « client credentials » utilisée par Tevee fait-il au moins 16 caractères ? (Sinon, dites-le-nous avant la fusion.)
+  2. Sur le serveur, lancez l'app (`next start`) **sans** `DATABASE_URL`, puis avec `DATABASE_URL=pglite:memory` : elle doit refuser de démarrer avec un message clair. Relancez avec la vraie adresse `postgres://…` (en minuscules) : elle démarre. Si un message d'erreur sur la base apparaît, vérifiez qu'il ne contient pas le mot de passe.
+  3. Même chose pour le worker, lancé avec `NODE_ENV=production` (la commande du README a été mise à jour).
+  4. Avec `TRUSTED_PROXY_HOPS=1` derrière votre vrai proxy : depuis un poste extérieur, envoyez l'en-tête `X-Forwarded-For: inconnue` et 30 mauvais mots de passe : votre adresse doit être bloquée. Vérifiez aussi que le port de l'app n'est pas joignable sans passer par le proxy.
+- Prochain ticket : **T14c2** (contrôle complet + construction, puis fusion de T14c/T14c2), puis la suite de **T14** (prochain morceau à découper : reprises T12 — arrêt propre du worker et verrou « un seul worker »).
+
 ## 2026-11-27 06:10 — Session automatique
 - Tickets fusionnés :
   - **T13b** — **la page « Écarts avec Xibo » et le bouton « Revérifier »** (commit de fusion 395219c, 2 tours). Dans l'espace admin, nouveau menu « Écarts avec Xibo » :
