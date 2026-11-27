@@ -18,12 +18,13 @@ const PGLITE_PREFIX = "pglite:";
 
 /**
  * Dossier d'une valeur `pglite:…` (déjà nettoyée), ou `null` pour une base en
- * mémoire (`pglite:`, `pglite:memory`, `pglite:memory://`). Règle unique,
+ * mémoire : `pglite:`, `pglite:memory`, et tout `pglite:memory://…` (PGlite
+ * ouvre en mémoire tout dossier qui commence par `memory://`). Règle unique,
  * utilisée par `checkDatabaseUrl` et `resolveDatabaseTarget`.
  */
 export function pgliteDataDir(value: string): string | null {
   const rest = value.slice(PGLITE_PREFIX.length).trim();
-  return rest === "" || rest === "memory" || rest === "memory://" ? null : rest;
+  return rest === "" || rest === "memory" || rest.startsWith("memory://") ? null : rest;
 }
 
 /**
@@ -33,7 +34,8 @@ export function pgliteDataDir(value: string): string | null {
  *   (comportement de dev et de test inchangé) ;
  * - sinon, doit commencer (en minuscules) par `postgres://`, `postgresql://`
  *   ou `pglite:` ;
- * - en production, une PGlite EN MÉMOIRE (`pglite:`, `pglite:memory`…) est
+ * - en production, une PGlite EN MÉMOIRE (`pglite:`, `pglite:memory`,
+ *   `pglite:memory://<nom>`) est
  *   refusée ; `pglite:<dossier>` reste accepté (tests de bout en bout).
  */
 export function checkDatabaseUrl(

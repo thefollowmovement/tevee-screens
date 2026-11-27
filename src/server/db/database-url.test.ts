@@ -93,6 +93,13 @@ describe("checkDatabaseUrl", () => {
     },
   );
 
+  it("`pglite:memory://<nom>` = base en mémoire (règle de PGlite) : refusée en production, en mémoire ailleurs", () => {
+    for (const v of ["pglite:memory://qa", "pglite: memory://prod ", "pglite:memory://./.pglite/prod"]) {
+      expect(() => checkDatabaseUrl(v, "production")).toThrow(/base en mémoire refusée en production/);
+      expect(resolveDatabaseTarget(v, "development")).toEqual({ kind: "pglite", dataDir: null });
+    }
+  });
+
   it("production, PGlite sur disque : acceptée (tests de bout en bout)", () => {
     expect(resolveDatabaseTarget("pglite:./.pglite/e2e", "production")).toEqual({ kind: "pglite", dataDir: "./.pglite/e2e" });
     expect(resolveDatabaseTarget("pglite:./memory", "production")).toEqual({ kind: "pglite", dataDir: "./memory" });
