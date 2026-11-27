@@ -60,7 +60,7 @@ const TECH = /xibo|\/api\/|\bHTTP\b|ffmpeg|ffprobe|stack|Error:/i;
 
 describe("QA T16b1 — POST /api/medias en anglais", () => {
   const CASES: [string, () => Request, keyof typeof en, number][] = [
-    ["autre origine", () => upload(MAGIC.png(), { origin: "https://evil.example" }), "mediaError.notSameOrigin", 403],
+    ["autre origine", () => upload(MAGIC.png(), { origin: "https://evil.example.com" }), "mediaError.notSameOrigin", 403],
     ["sans en-tête Origin", () => upload(MAGIC.png(), { origin: null }), "mediaError.notSameOrigin", 403],
     ["espace changé dans un autre onglet", () => upload(MAGIC.png(), { space: "autre" }), "error.otherTab", 409],
     ["sans en-tête d'espace", () => upload(MAGIC.png(), { space: null }), "error.otherTab", 409],
