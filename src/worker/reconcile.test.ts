@@ -253,6 +253,8 @@ describe("réconciliation : écarts signalés, dédoublonnés, fermés", () => {
       screenIds: [s1.id],
     };
     const now = new Date("2026-10-01T10:00:00Z");
+    // Horloge du worker dans la période de la campagne (sinon, après le 31/12/2026, elle serait terminée).
+    b.shift(Date.parse("2026-12-10T12:00:00Z") - Date.now());
     const { campaign, job: j } = await createCampaign(b.ctx.a, form, { data, now });
     await runAll();
     expect((await job(j.id)).status).toBe("succeeded");

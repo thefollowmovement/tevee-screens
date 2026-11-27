@@ -128,6 +128,12 @@ function addManualEvent(groupId: number, eventId = nextId(b.mock.state, "event")
   return eventId;
 }
 
+/**
+ * Horloge du worker fixée dans la période de `campaignForm` (décembre 2026),
+ * à appeler avant de créer la campagne : sinon, passé le 31/12/2026, la
+ * campagne serait « terminée » et le test dépendrait de la date réelle.
+ */
+const inCampaignPeriod = () => b.shift(Date.parse("2026-12-10T12:00:00Z") - Date.now());
 const campaignForm = (mediaId: string, screenIds: string[]): CampaignFormInput => ({
   name: "Happy hour",
   frequency: "daily",
@@ -206,6 +212,7 @@ describe("QA T13a — campagnes", () => {
     const s3 = await prepare(b.ids.screen3, b.ids.A, "Caisse");
     const promo = await makeMedia("Promo");
     const now = new Date("2026-10-01T10:00:00Z");
+    inCampaignPeriod();
     const { campaign } = await createCampaign(b.ctx.a, campaignForm(promo.id, [s1.id, s3.id]), { data, now });
     await runAll();
     expect((await reconcileScreens(b.deps)).drifts).toBe(0);
@@ -224,6 +231,7 @@ describe("QA T13a — campagnes", () => {
     const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     const promo = await makeMedia("Promo");
     const now = new Date("2026-10-01T10:00:00Z");
+    inCampaignPeriod();
     const { campaign } = await createCampaign(b.ctx.a, campaignForm(promo.id, [s1.id]), { data, now });
     await runAll();
     await pauseCampaign(b.ctx.a, campaign.id, { data });
@@ -244,6 +252,7 @@ describe("QA T13a — campagnes", () => {
     const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     const promo = await makeMedia("Promo");
     const now = new Date("2026-10-01T10:00:00Z");
+    inCampaignPeriod();
     const { campaign } = await createCampaign(b.ctx.a, campaignForm(promo.id, [s1.id]), { data, now });
     await runAll();
     for (const e of eventsOfGroup(s1.xiboDisplayGroupId!).filter((e) => e.eventTypeId === 5)) b.mock.state.events.delete(e.eventId);
@@ -261,6 +270,7 @@ describe("QA T13a — campagnes", () => {
     const s2 = await prepare(b.ids.screen2, b.ids.B, "Comptoir");
     const promo = await makeMedia("Promo");
     const now = new Date("2026-10-01T10:00:00Z");
+    inCampaignPeriod();
     await createCampaign(b.ctx.a, campaignForm(promo.id, [s1.id]), { data, now });
     await runAll();
     const [aEvent] = eventsOfGroup(s1.xiboDisplayGroupId!).filter((e) => e.eventTypeId === 5);
@@ -573,6 +583,7 @@ describe("QA T13a — client à plusieurs écrans", () => {
     const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     const s3 = await prepare(b.ids.screen3, b.ids.A, "Caisse");
     const promo = await makeMedia("Promo");
+    inCampaignPeriod();
     const { campaign } = await createCampaign(b.ctx.a, campaignForm(promo.id, [s1.id, s3.id]), {
       data,
       now: new Date("2026-10-01T10:00:00Z"),
