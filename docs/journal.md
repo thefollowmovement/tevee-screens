@@ -2,6 +2,19 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-27 18:45 — Session automatique
+- Tickets fusionnés : aucun cette fois — **T16b1 est prêt mais pas encore fusionné** (voir ci-dessous).
+- Ticket en cours : **T16b1 — l'anglais pour « Mes écrans », « Modifier un écran / Publier », la médiathèque et les alertes** (branche `feat/T16b1-anglais-ecrans-medias`, poussée). Le ticket T16b était trop gros pour une session : il est découpé en T16b1, T16b2 (campagnes) et T16b3 (diffusion express, planning, parcours complet en anglais).
+  - Après 2 tours : **relecteur APPROUVÉ, QA VALIDÉ**. Au tour 1, la relecture a trouvé qu'en anglais, « Publish » sur un écran pas encore prêt affichait « Could not save. Check what you entered… » (faux : le commerçant n'avait rien saisi), et qu'une erreur de la médiathèque pouvait dire à tort que le serveur des écrans ne répondait pas. Corrigé au tour 2.
+  - Pourquoi pas fusionné : la vérification complète a trouvé une seule erreur, dans un test (une adresse web d'exemple interdite par notre règle d'hygiène). Corrigée tout de suite, la construction de l'app est verte, mais la vérification complète relancée (environ 35 minutes sur cette machine) n'a pas eu le temps de finir avant la fin de session. La règle est de ne jamais fusionner sans elle : la prochaine session la relance puis fusionne.
+  - Ce que ça changera pour un compte réglé en anglais (commerçant **et** gérant) : « My screens », la page d'un écran avec « Publish to screen » et ses étapes, l'envoi d'un fichier, la médiathèque et les alertes entièrement en anglais, messages d'erreur compris ; dates à l'heure de Paris (« Oct 25, 2026, 2:30 AM (summer time) ») ; noms saisis jamais traduits. Pour un compte en français, rien ne change (sauf « 1 234 écrans » avec une espace au-delà de 999).
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, section T16b1, sur la branche) : mots anglais ajoutés (snapshot = capture, Publish to screen, Discard, Display dates, Last seen) ; les messages déjà enregistrés par l'ancienne version sont reconnus et traduits ; un message inconnu s'affiche en anglais par une phrase générique, jamais en français.
+- Petits soucis de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; les vérifications sont faites avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo : rien pour cette session (rien n'est fusionné). Après la fusion de T16b1, avec un compte réglé en **English** : publier un écran et suivre les 3 étapes jusqu'à « Published… » ; importer une vidéo MOV d'iPhone (refus en anglais) ; supprimer un visuel encore utilisé (« Deletion failed: … ») ; débrancher un écran puis ouvrir « Alerts » (heure de Paris) ; relire les mots « 2 hr », « Last seen », « Display dates », « Discard ».
+- Rappel : **ne passez pas `develop` sur `main` pour l'anglais avant la fin de T16b3 et T16c**.
+- Prochain ticket : **finir T16b1** (vérification complète puis fusion), puis T16b2 (campagnes).
+
 ## 2026-11-27 15:40 — Session automatique
 - Tickets fusionnés :
   - **T16a — l'anglais : la mécanique et le choix de la langue** (commit de fusion d881d3b, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 170 tests ajoutés, aucun échec). Ce que ça change :
