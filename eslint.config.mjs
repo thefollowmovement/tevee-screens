@@ -155,7 +155,32 @@ function sourceSelectors(regex, message) {
 
 const IMPORT_ATTRIBUTE_MESSAGE = "attribut d'import interdit (chargeur Turbopack possible)";
 const IMPORT_META_URL_MESSAGE =
-  "import.meta.url hors liste blanche : seulement new URL(\"chemin fixe\", import.meta.url) (2e argument direct) ou fileURLToPath(import.meta.url).";
+  "import.meta.url hors liste blanche : seulement new URL(\"chemin fixe\", import.meta.url) / URL.parse(\"chemin fixe\", import.meta.url) avec le URL global, ou fileURLToPath(import.meta.url) importé de node:url.";
+
+// Sélecteurs d'une déclaration ou d'une réaffectation du nom `name` (T14b) :
+// variable, paramètre, fonction, classe, enum, namespace, motif de
+// déstructuration, `catch (name)`, `name = …`, `x.name = …`, `name++`.
+// Les imports sont traités à part (selon le nom et la provenance).
+const IMPORT_META_URL_NODE = "MemberExpression[object.type='MetaProperty'][object.meta.name='import'][property.name='url']";
+function declaresOrWrites(name) {
+  const n = `[name='${name}']`;
+  return [
+    `VariableDeclarator > Identifier.id${n}`,
+    `:matches(FunctionDeclaration, FunctionExpression, ClassDeclaration, ClassExpression, TSEnumDeclaration, TSModuleDeclaration) > Identifier.id${n}`,
+    `:function > Identifier.params${n}`,
+    `TSParameterProperty > Identifier.parameter${n}`,
+    `ObjectPattern > Property > Identifier.value${n}`,
+    `ArrayPattern > Identifier.elements${n}`,
+    `AssignmentPattern > Identifier.left${n}`,
+    `RestElement > Identifier.argument${n}`,
+    `CatchClause > Identifier.param${n}`,
+    `AssignmentExpression > Identifier.left${n}`,
+    `AssignmentExpression > MemberExpression.left[property.name='${name}']`,
+    `UpdateExpression > Identifier.argument${n}`,
+    `TSImportEqualsDeclaration > Identifier.id${n}`,
+  ].join(", ");
+}
+const NODE_URL_SOURCE = "[source.value=/^(node:)?url$/]";
 const IMPORT_META_MESSAGE =
   "import.meta autre que .url, .dirname, .filename : interdit hors des tests (import.meta.glob, webpackContext… chargent des modules sans import visible).";
 
@@ -176,15 +201,58 @@ const GENERAL_SYNTAX = [
       "MetaProperty[meta.name='import'][property.name='meta']:not(MemberExpression[computed=false]:matches([property.name='url'], [property.name='dirname'], [property.name='filename']) > MetaProperty.object)",
     message: IMPORT_META_MESSAGE,
   },
-  // import.meta.url en liste blanche (T06f, tour 3) : seulement en 2e argument
-  // direct d'un appel ou d'un new (new URL("chemin fixe", import.meta.url)), ou
-  // seul argument de fileURLToPath(…). Variable, fonction, gabarit,
-  // concaténation, ternaire, `?.`, `as` : refusés (Turbopack suit ces détours).
+  // import.meta.url en liste blanche (T06f tour 3, resserrée par T14b) :
+  // seulement en 2e argument direct de `new URL(…, import.meta.url)` ou de
+  // `URL.parse(…, import.meta.url)` (appel sur l'identifiant nu `URL`, 2
+  // arguments), ou seul argument de `fileURLToPath(…)` / `x.fileURLToPath(…)`.
+  // Fonction maison, méthode d'objet, autre `new`, `globalThis.URL`, variable,
+  // gabarit, concaténation, ternaire, `?.`, `as` : refusés (Turbopack suit ces
+  // détours).
   {
     selector: [
-      "MemberExpression[object.type='MetaProperty'][object.meta.name='import'][property.name='url']",
-      ":not(:matches(CallExpression, NewExpression) > MemberExpression.arguments:nth-child(2)[optional=false])",
-      ":not(CallExpression:matches([callee.name='fileURLToPath'], [callee.property.name='fileURLToPath'])[arguments.length=1] > MemberExpression.arguments[optional=false])",
+      IMPORT_META_URL_NODE,
+      ":not(NewExpression[callee.type='Identifier'][callee.name='URL'][arguments.length=2] > MemberExpression.arguments:nth-child(2)[optional=false])",
+      ":not(CallExpression[optional=false][arguments.length=2][callee.type='MemberExpression'][callee.computed=false][callee.optional=false][callee.object.type='Identifier'][callee.object.name='URL'][callee.property.name='parse'] > MemberExpression.arguments:nth-child(2)[optional=false])",
+      ":not(CallExpression[optional=false][arguments.length=1]:matches([callee.type='Identifier'][callee.name='fileURLToPath'], [callee.type='MemberExpression'][callee.computed=false][callee.optional=false][callee.object.type='Identifier'][callee.property.name='fileURLToPath']) > MemberExpression.arguments[optional=false])",
+    ].join(""),
+    message: IMPORT_META_URL_MESSAGE,
+  },
+  // … et `URL` doit être le URL global : refusé si le fichier déclare ou
+  // réaffecte `URL` (y compris `import { URL } from "node:url"`, `globalThis.URL = …`).
+  {
+    selector: `Program:has(${declaresOrWrites("URL")}, :matches(ImportSpecifier, ImportDefaultSpecifier, ImportNamespaceSpecifier) > Identifier.local[name='URL']) :matches(NewExpression[callee.name='URL'], CallExpression[callee.object.name='URL']) > ${IMPORT_META_URL_NODE}.arguments`,
+    message: IMPORT_META_URL_MESSAGE,
+  },
+  // … et `fileURLToPath` doit être l'import nommé `{ fileURLToPath }` de
+  // node:url (valeur, pas `import type`), ni redéclaré ni réaffecté.
+  {
+    selector: [
+      ":matches(",
+      `Program:not(:has(ImportDeclaration${NODE_URL_SOURCE}[importKind='value'] > ImportSpecifier[importKind='value'][imported.name='fileURLToPath'] > Identifier.local[name='fileURLToPath'])), `,
+      `Program:has(${declaresOrWrites("fileURLToPath")}, `,
+      `ImportDeclaration:not(${NODE_URL_SOURCE}) > ImportSpecifier > Identifier.local[name='fileURLToPath'], `,
+      "ImportDeclaration[importKind='type'] > ImportSpecifier > Identifier.local[name='fileURLToPath'], ",
+      "ImportSpecifier[importKind='type'] > Identifier.local[name='fileURLToPath'], ",
+      "ImportSpecifier:not([imported.name='fileURLToPath']) > Identifier.local[name='fileURLToPath'], ",
+      ":matches(ImportDefaultSpecifier, ImportNamespaceSpecifier) > Identifier.local[name='fileURLToPath'])",
+      `) CallExpression[callee.type='Identifier'][callee.name='fileURLToPath'] > ${IMPORT_META_URL_NODE}.arguments`,
+    ].join(""),
+    message: IMPORT_META_URL_MESSAGE,
+  },
+  // … et `x.fileURLToPath(…)` exige un import par défaut ou espace de noms de
+  // node:url dans le fichier, sans `x.fileURLToPath = …`.
+  // LIMITES d'ESLint (sans analyse de portée), couvertes par le test
+  // d'architecture (src/architecture/import-boundaries.ts) : ESLint ne relie
+  // pas `x` à cet import ni ne voit un `x` masqué ; un import renommé
+  // `{ fileURLToPath as f }` puis `f(import.meta.url)` est accepté par le test
+  // d'architecture mais signalé ici (écrire `fileURLToPath`) ; un `with (…)`
+  // n'est pas vu.
+  {
+    selector: [
+      ":matches(",
+      `Program:not(:has(ImportDeclaration${NODE_URL_SOURCE}[importKind='value'] > :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier))), `,
+      "Program:has(AssignmentExpression > MemberExpression.left[property.name='fileURLToPath'])",
+      `) CallExpression[callee.type='MemberExpression'][callee.property.name='fileURLToPath'] > ${IMPORT_META_URL_NODE}.arguments`,
     ].join(""),
     message: IMPORT_META_URL_MESSAGE,
   },
