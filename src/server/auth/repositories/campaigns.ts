@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import type { Database } from "@/server/db";
 import {
   campaignMedia,
@@ -28,7 +29,7 @@ import {
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
-import { isScreenPrepared, SCREEN_NOT_READY } from "./publications";
+import { isScreenPrepared } from "./publications";
 import { screenScopeCondition } from "./screen-scope";
 import {
   assertCampaignEditable,
@@ -84,8 +85,11 @@ function campaignVisible(tx: Executor, scope: Scope, id: string) {
   return and(eq(campaigns.id, id), scopeCondition(scope, campaigns.clientId), campaignVisibleCondition(tx, scope));
 }
 
-/** Message (client) : la campagne est en cours de suppression, plus rien n'y est modifiable. */
-export const CAMPAIGN_BEING_DELETED = "Cette campagne est en cours de suppression.";
+/**
+ * Message (client) : la campagne est en cours de suppression, plus rien n'y
+ * est modifiable. Refus rendus par code (T16b2) : texte français identique.
+ */
+export const CAMPAIGN_BEING_DELETED = translate("fr", "campaignError.beingDeleted");
 
 /**
  * Clé du compteur de demandes dans le payload d'une tâche `sync_campaign` :
@@ -141,7 +145,7 @@ async function lockEditableCampaign(tx: Executor, ctx: AccessContext, id: string
 
 async function lockModifiableCampaign(tx: Executor, ctx: AccessContext, id: string): Promise<Campaign> {
   const row = await lockEditableCampaign(tx, ctx, id);
-  if (row.deletingAt !== null) throw new ValidationError(CAMPAIGN_BEING_DELETED);
+  if (row.deletingAt !== null) throw new ValidationError({ key: "campaignError.beingDeleted" });
   return row;
 }
 
@@ -159,7 +163,7 @@ async function assertNewScreens(
   await assertScreensOwnedBy(tx, ctx, clientId, screenIds);
   const scope = resolveScope(ctx);
   if (!isRestricted(scope)) return;
-  if (screenIds.length === 0) throw new ValidationError("Choisissez au moins un écran.");
+  if (screenIds.length === 0) throw new ValidationError({ key: "campaignError.screensMissing" });
   await lockScreensInScope(tx, scope, screenIds, screenNotFound);
 }
 
@@ -176,12 +180,10 @@ async function assertReadyForXibo(
       .where(inArray(media.id, [...mediaIds]));
     for (const row of rows) {
       if (row.deletingAt !== null) {
-        throw new ValidationError(`« ${row.name} » est en cours de suppression : retirez-le de la campagne.`);
+        throw new ValidationError({ key: "campaignError.mediaBeingDeleted", params: { name: row.name } });
       }
       if (row.xiboMediaId === null) {
-        throw new ValidationError(
-          `« ${row.name} » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou retirez-le de la campagne.`,
-        );
+        throw new ValidationError({ key: "campaignError.mediaNotReady", params: { name: row.name } });
       }
     }
   }
@@ -189,7 +191,7 @@ async function assertReadyForXibo(
     const rows = await tx.select().from(screens).where(inArray(screens.id, [...screenIds]));
     for (const row of rows) {
       if (!(await isScreenPrepared(tx, row))) {
-        throw new ValidationError(`« ${row.name} » : ${SCREEN_NOT_READY}`);
+        throw new ValidationError({ key: "campaignError.screenNotReady", params: { name: row.name } });
       }
     }
   }
@@ -450,8 +452,8 @@ export function campaignsRepository(db: Database) {
               .from(campaignScreens)
               .where(eq(campaignScreens.campaignId, id))
           ).map((r) => r.id);
-          if (mediaIds.length === 0) throw new ValidationError("Choisissez au moins un design avant de reprendre.");
-          if (screenIds.length === 0) throw new ValidationError("Choisissez au moins un écran avant de reprendre.");
+          if (mediaIds.length === 0) throw new ValidationError({ key: "campaignError.mediaMissingResume" });
+          if (screenIds.length === 0) throw new ValidationError({ key: "campaignError.screensMissingResume" });
           await assertReadyForXibo(tx, mediaIds, screenIds);
         }
         const campaign =
@@ -470,11 +472,12 @@ export function campaignsRepository(db: Database) {
      * Copie « Copie de … », créée en pause : aucun effet dans Xibo. Gérant
      * (T15c2) : la copie ne garde que les écrans de ses restaurants (jamais
      * un écran d'autrui), même si la campagne d'origine passe aussi ailleurs.
+     * `locale` (T16b2) : langue du nom de la copie (« Copy of … » en anglais).
      */
-    async duplicate(ctx: AccessContext, id: string): Promise<Campaign> {
+    async duplicate(ctx: AccessContext, id: string, options: { locale?: Locale } = {}): Promise<Campaign> {
       return db.transaction(async (tx) => {
         const source = await lockCampaign(tx, ctx, id);
-        if (source.deletingAt !== null) throw new ValidationError(CAMPAIGN_BEING_DELETED);
+        if (source.deletingAt !== null) throw new ValidationError({ key: "campaignError.beingDeleted" });
         const mediaIds = (
           await tx
             .select({ id: campaignMedia.mediaId })
@@ -491,7 +494,8 @@ export function campaignsRepository(db: Database) {
           if (screenIds.length === 0) throw new NotFoundError("campagne");
           await lockScreensInScope(tx, scope, screenIds, () => new NotFoundError("campagne"));
         }
-        const name = [...`Copie de ${source.name}`].slice(0, NAME_MAX).join("");
+        const copyName = translate(options.locale ?? DEFAULT_LOCALE, "campaigns.copyName", { name: source.name });
+        const name = [...copyName].slice(0, NAME_MAX).join("");
         const [row] = await tx
           .insert(campaigns)
           .values({ ...pickRule({ ...source, name }), clientId: source.clientId, status: "paused" })

@@ -7,6 +7,7 @@
 // le worker (src/worker/jobs/campaign.ts) fait ensuite converger Xibo vers la
 // base. Une copie est créée en pause : aucun effet dans Xibo.
 import "server-only";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n";
 import {
   getDataAccess,
   ValidationError,
@@ -15,7 +16,14 @@ import {
   type DataAccess,
   type Job,
 } from "@/server/auth";
-import { validateCampaignRule, type CampaignRuleErrors, type CampaignRuleInput } from "./validate";
+import {
+  campaignErrorText,
+  campaignErrorTexts,
+  checkCampaignRule,
+  type CampaignRuleErrorRefs,
+  type CampaignRuleErrors,
+  type CampaignRuleInput,
+} from "./validate";
 
 export interface CampaignFormInput extends CampaignRuleInput {
   mediaIds: readonly string[];
@@ -24,11 +32,22 @@ export interface CampaignFormInput extends CampaignRuleInput {
   clientId?: string;
 }
 
-/** Saisie refusée : un message par champ, à afficher sous chaque champ du formulaire. */
+/**
+ * Saisie refusée : un refus par champ, à afficher sous chaque champ du
+ * formulaire. `refs` = codes (T16b2) ; `errors` = textes français (inchangés) ;
+ * `localizedErrors(langue)` = textes dans la langue de la personne.
+ */
 export class CampaignFormError extends ValidationError {
   override name = "CampaignFormError";
-  constructor(readonly errors: CampaignRuleErrors) {
-    super(Object.values(errors)[0] ?? "La campagne n'est pas valide.");
+  readonly errors: CampaignRuleErrors;
+  constructor(readonly refs: CampaignRuleErrorRefs) {
+    const first = Object.values(refs)[0];
+    super(first ? campaignErrorText("fr", first) : { key: "campaignError.invalid" });
+    this.errors = campaignErrorTexts("fr", refs);
+  }
+
+  localizedErrors(locale: Locale = DEFAULT_LOCALE): CampaignRuleErrors {
+    return campaignErrorTexts(locale, this.refs);
   }
 }
 
@@ -39,10 +58,10 @@ export interface ServiceOptions {
 
 function validated(input: CampaignFormInput, now: Date, creating: boolean) {
   if (!Array.isArray(input.mediaIds) || !Array.isArray(input.screenIds)) {
-    throw new ValidationError("La campagne n'est pas valide.");
+    throw new ValidationError({ key: "campaignError.invalid" });
   }
-  const result = validateCampaignRule(input, now, { creating });
-  if (!result.ok) throw new CampaignFormError(result.errors);
+  const result = checkCampaignRule(input, now, { creating });
+  if (!result.ok) throw new CampaignFormError(result.refs);
   return { rule: { ...result.rule, weekdays: [...result.rule.weekdays] }, mediaIds: input.mediaIds, screenIds: input.screenIds };
 }
 
@@ -95,9 +114,13 @@ export function resumeCampaign(
   return (options.data ?? getDataAccess()).campaigns.setStatusWithSyncJob(ctx, id, "active");
 }
 
-/** Copie « Copie de … », en pause. */
-export function duplicateCampaign(ctx: AccessContext, id: string, options: ServiceOptions = {}): Promise<Campaign> {
-  return (options.data ?? getDataAccess()).campaigns.duplicate(ctx, id);
+/** Copie « Copie de … » (« Copy of … » en anglais : langue de la personne), en pause. */
+export function duplicateCampaign(
+  ctx: AccessContext,
+  id: string,
+  options: ServiceOptions & { locale?: Locale } = {},
+): Promise<Campaign> {
+  return (options.data ?? getDataAccess()).campaigns.duplicate(ctx, id, { locale: options.locale });
 }
 
 /** Suppression : marquée « en cours de suppression », la tâche retire tout de Xibo puis efface la ligne. */

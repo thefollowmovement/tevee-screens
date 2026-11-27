@@ -3,6 +3,7 @@
 // Les créneaux sont calculés en heure de Paris : « 18:00 » reste 18:00 à Paris
 // avant et après un changement d'heure (l'instant UTC change). Une journée
 // entière du dernier dimanche de mars dure 23 h, celle d'octobre 25 h.
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import { MIN_ITEM_DATE } from "@/server/auth/period-limits";
 import { BUSINESS_TIME_ZONE } from "@/server/screens/format";
 import { addDays, isoWeekday, parisDayOf, parisInstant } from "./calendar";
@@ -145,23 +146,41 @@ const nextFormat = new Intl.DateTimeFormat("fr-FR", {
   hourCycle: "h23",
 });
 
+const nextFormatEn = new Intl.DateTimeFormat("en-US", {
+  timeZone: BUSINESS_TIME_ZONE,
+  year: "numeric",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "numeric",
+  minute: "2-digit",
+  hourCycle: "h12",
+});
+
 /**
  * « En pause », « En diffusion maintenant », « Prochaine : dim. 22 nov. 10:00 »
  * (heure de Paris), « Terminée ». Avec `now` : l'année est ajoutée quand elle
  * n'est pas l'année en cours à Paris (« Prochaine : jeu. 7 janv. 2027 10:00 »).
+ * Anglais (T16b2) : « Paused », « Playing now », « Next: Sun, Nov 22, 10:00 AM »
+ * (heure de Paris), « Next: Thu, Jan 7, 2027, 10:00 AM », « Finished ».
  */
-export function formatCampaignState(state: CampaignState, now?: Date): string {
+export function formatCampaignState(state: CampaignState, now?: Date, locale: Locale = DEFAULT_LOCALE): string {
   switch (state.kind) {
     case "paused":
-      return "En pause";
+      return translate(locale, "campaignState.paused");
     case "live":
-      return "En diffusion maintenant";
+      return translate(locale, "campaignState.live");
     case "ended":
-      return "Terminée";
+      return translate(locale, "campaignState.ended");
     case "next": {
-      const p = Object.fromEntries(nextFormat.formatToParts(state.at).map((x) => [x.type, x.value]));
+      const format = locale === "en" ? nextFormatEn : nextFormat;
+      const p = Object.fromEntries(format.formatToParts(state.at).map((x) => [x.type, x.value]));
       const showYear = now !== undefined && !Number.isNaN(now.getTime()) && parisDayOf(now).slice(0, 4) !== p.year;
-      return `Prochaine : ${p.weekday} ${p.day} ${p.month}${showYear ? ` ${p.year}` : ""} ${p.hour}:${p.minute}`;
+      const when =
+        locale === "en"
+          ? `${p.weekday}, ${p.month} ${p.day}${showYear ? `, ${p.year}` : ""}, ${p.hour}:${p.minute}\u00a0${p.dayPeriod}`
+          : `${p.weekday} ${p.day} ${p.month}${showYear ? ` ${p.year}` : ""} ${p.hour}:${p.minute}`;
+      return translate(locale, "campaignState.next", { when });
     }
   }
 }

@@ -38,7 +38,8 @@ function failure(error: unknown, locale: Locale): MediaActionState {
     return {
       status: "error",
       message: translate(locale, "mediaActions.inUse"),
-      places: error.places.map((p) => p.charAt(0).toUpperCase() + p.slice(1)),
+      // Endroits structurés traduits ici, dans la langue de la personne (T16b2).
+      places: error.placesIn(locale).map((p) => p.charAt(0).toUpperCase() + p.slice(1)),
     };
   }
   if (error instanceof NotFoundError) return { status: "error", message: translate(locale, "mediaActions.notFound") };

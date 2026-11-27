@@ -2,13 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EspaceClient } from "@/components/espace-shell";
+import { DEFAULT_LOCALE, translate, translator } from "@/i18n";
 import { NotFoundError } from "@/server/auth";
 import { requireClientSpace } from "@/server/auth/next";
 import { loadCampaignFormValues, loadFormChoices } from "@/server/campaigns/overview";
-import { CAMPAIGN_SHARED_NOTE } from "@/server/restaurants/shared-labels";
+import { getRequestLocale } from "@/server/i18n/request";
 import { CampaignForm } from "../../campaign-form";
 
-export const metadata: Metadata = { title: "Modifier une campagne — Tevee Screens" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translate(await getRequestLocale(), "meta.editCampaign") };
+}
 
 /**
  * Page « Modifier une campagne » (T09c). Garde : campagne d'un autre client
@@ -17,6 +20,9 @@ export const metadata: Metadata = { title: "Modifier une campagne — Tevee Scre
  */
 export default async function ModifierCampagnePage(props: PageProps<"/campagnes/[id]/modifier">) {
   const session = await requireClientSpace();
+  // Langue de la personne connectée (T16b2).
+  const locale = session.user.locale ?? DEFAULT_LOCALE;
+  const t = translator(locale);
   const { id } = await props.params;
   let loaded: Awaited<ReturnType<typeof loadCampaignFormValues>>;
   try {
@@ -34,27 +40,28 @@ export default async function ModifierCampagnePage(props: PageProps<"/campagnes/
         href="/campagnes"
         className="inline-flex min-h-11 items-center self-start text-sm font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
       >
-        ← Campagnes
+        {t("campaignPage.back")}
       </Link>
       <h1 className="min-w-0 text-3xl font-bold tracking-tight break-words text-prune-noir md:text-4xl">
-        {`Modifier la campagne « ${campaign.name} »`}
+        {t("campaignPage.editTitle", { name: campaign.name })}
       </h1>
       {!editable ? (
         <div role="status" data-testid="campagne-partagee" className="flex flex-col gap-3 rounded-2xl bg-creme p-6 text-prune">
-          <p className="font-semibold">{CAMPAIGN_SHARED_NOTE}</p>
+          <p className="font-semibold">{t("campaigns.sharedNote")}</p>
           <Link
             href="/campagnes"
             className="inline-flex min-h-11 items-center self-start font-semibold text-prune-noir underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
           >
-            Retour aux campagnes
+            {t("campaignPage.backToList")}
           </Link>
         </div>
       ) : campaign.deletingAt !== null ? (
         <p role="status" className="rounded-2xl bg-creme p-6 font-semibold text-prune">
-          Cette campagne est en cours de suppression : elle ne peut plus être modifiée.
+          {t("campaignPage.deleting")}
         </p>
       ) : (
         <CampaignForm
+          locale={locale}
           espaceClientId={session.client.id}
           campaignId={campaign.id}
           choices={choices}

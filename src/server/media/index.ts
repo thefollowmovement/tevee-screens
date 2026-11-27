@@ -3,7 +3,7 @@
 // (src/worker/jobs/media.ts).
 import "server-only";
 
-export { deleteMedia, describeUsage, MediaInUseError, UPLOAD_IN_PROGRESS } from "./delete";
+export { deleteMedia, describeUsage, describeUsageIn, MediaInUseError, UPLOAD_IN_PROGRESS } from "./delete";
 export { openMediaFile, type MediaFileStream } from "./files";
 export {
   ANIMATED_IMAGE,

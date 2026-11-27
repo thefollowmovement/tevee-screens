@@ -1,9 +1,11 @@
 "use client";
 // Boutons d'une ligne de la page « Campagnes » : Modifier · Pause/Reprendre ·
 // Dupliquer · Supprimer (avec une vraie boîte de dialogue <dialog>). Le
-// résultat (ou le refus) est affiché sous les boutons.
+// résultat (ou le refus) est affiché sous les boutons. Textes dans la langue
+// de la personne (`locale`, français par défaut, T16b2).
 import Link from "next/link";
 import { useActionState, useId, useRef, useState } from "react";
+import { DEFAULT_LOCALE, translator, type Locale } from "@/i18n";
 import { dupliquer, mettreEnPause, reprendre, supprimer } from "./actions";
 import { ACTION_IDLE } from "./campaign-state";
 
@@ -19,6 +21,7 @@ export function CampaignRowActions({
   paused,
   retry,
   editable = true,
+  locale = DEFAULT_LOCALE,
 }: {
   campaignId: string;
   name: string;
@@ -32,7 +35,10 @@ export function CampaignRowActions({
    * restaurants (T15c2) : seul « Dupliquer » est proposé.
    */
   editable?: boolean;
+  /** Langue de la personne connectée (T16b2) ; français par défaut. */
+  locale?: Locale;
 }) {
+  const t = translator(locale);
   const [pauseOnlyState, pauseOnlyAction, pausingOnly] = useActionState(mettreEnPause, ACTION_IDLE);
   const [resumeState, resumeAction, resuming] = useActionState(reprendre, ACTION_IDLE);
   // Bouton affiché : l'inverse du statut. « Réessayer » : le même statut
@@ -66,8 +72,8 @@ export function CampaignRowActions({
         {editable && retry && (
           <form action={retryAction} onSubmit={() => setLast(retryKind)}>
             {hidden}
-            <button type="submit" disabled={retrying} aria-label={`Réessayer la mise à jour de « ${name} »`} className={primaryButton}>
-              Réessayer la mise à jour
+            <button type="submit" disabled={retrying} aria-label={t("campaignActions.retryLabel", { name })} className={primaryButton}>
+              {t("campaignActions.retry")}
             </button>
           </form>
         )}
@@ -75,39 +81,39 @@ export function CampaignRowActions({
           <>
             <Link
               href={`/campagnes/${encodeURIComponent(campaignId)}/modifier`}
-              aria-label={`Modifier « ${name} »`}
+              aria-label={t("campaignActions.editLabel", { name })}
               className={secondaryButton}
             >
-              Modifier
+              {t("campaignActions.edit")}
             </Link>
             <form action={pauseAction} onSubmit={() => setLast(pauseKind)}>
               {hidden}
               <button
                 type="submit"
                 disabled={pausing}
-                aria-label={`${paused ? "Reprendre" : "Pause"} « ${name} »`}
+                aria-label={t(paused ? "campaignActions.resumeLabel" : "campaignActions.pauseLabel", { name })}
                 className={secondaryButton}
               >
-                {paused ? "Reprendre" : "Pause"}
+                {t(paused ? "campaignActions.resume" : "campaignActions.pause")}
               </button>
             </form>
           </>
         )}
         <form action={copyAction} onSubmit={() => setLast("copy")}>
           {hidden}
-          <button type="submit" disabled={copying} aria-label={`Dupliquer « ${name} »`} className={secondaryButton}>
-            Dupliquer
+          <button type="submit" disabled={copying} aria-label={t("campaignActions.duplicateLabel", { name })} className={secondaryButton}>
+            {t("campaignActions.duplicate")}
           </button>
         </form>
         {editable && (
           <button
             type="button"
             disabled={deleting}
-            aria-label={`Supprimer « ${name} »`}
+            aria-label={t("campaignActions.deleteLabel", { name })}
             className={secondaryButton}
             onClick={() => dialogRef.current?.showModal()}
           >
-            Supprimer
+            {t("campaignActions.delete")}
           </button>
         )}
       </div>
@@ -129,21 +135,19 @@ export function CampaignRowActions({
         className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-white p-6 text-prune-noir shadow-xl backdrop:bg-prune-noir/60"
       >
         <h2 id={titleId} className="text-xl font-bold break-words">
-          Supprimer la campagne « {name} » ?
+          {t("campaignActions.confirmTitle", { name })}
         </h2>
-        <p className="mt-2 text-prune/80">
-          Elle sera retirée de vos écrans puis supprimée définitivement. Les designs restent dans votre médiathèque.
-        </p>
+        <p className="mt-2 text-prune/80">{t("campaignActions.confirmText")}</p>
         <form action={deleteAction} onSubmit={() => {
             setLast("delete");
             dialogRef.current?.close();
           }} className="mt-5 flex flex-wrap justify-end gap-2">
           {hidden}
           <button type="button" className={secondaryButton} onClick={() => dialogRef.current?.close()}>
-            Annuler
+            {t("campaignActions.cancel")}
           </button>
           <button type="submit" className={primaryButton}>
-            Oui, supprimer
+            {t("campaignActions.confirm")}
           </button>
         </form>
       </dialog>
@@ -152,14 +156,30 @@ export function CampaignRowActions({
 }
 
 /** Relancer une suppression qui a échoué (même action, sans nouvelle confirmation). */
-export function RetryDeletion({ campaignId, name, espaceClientId }: { campaignId: string; name: string; espaceClientId: string }) {
+export function RetryDeletion({
+  campaignId,
+  name,
+  espaceClientId,
+  locale = DEFAULT_LOCALE,
+}: {
+  campaignId: string;
+  name: string;
+  espaceClientId: string;
+  locale?: Locale;
+}) {
+  const t = translator(locale);
   const [state, action, pending] = useActionState(supprimer, ACTION_IDLE);
   return (
     <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="campaignId" value={campaignId} />
       <input type="hidden" name="espaceClientId" value={espaceClientId} />
-      <button type="submit" disabled={pending} aria-label={`Réessayer la suppression de « ${name} »`} className={`${primaryButton} self-start`}>
-        Réessayer la suppression
+      <button
+        type="submit"
+        disabled={pending}
+        aria-label={t("campaignActions.retryDeleteLabel", { name })}
+        className={`${primaryButton} self-start`}
+      >
+        {t("campaignActions.retryDelete")}
       </button>
       {state.status !== "idle" && (
         <p role={state.status === "error" ? "alert" : "status"} className="text-sm font-medium">

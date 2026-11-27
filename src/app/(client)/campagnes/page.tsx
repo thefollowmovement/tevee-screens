@@ -2,33 +2,40 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EspaceClient } from "@/components/espace-shell";
 import { FILTER_PILL, FILTER_PILL_ACTIVE, FILTER_PILL_IDLE, hrefWith, RestaurantFilter } from "@/components/restaurant-filter";
+import { DEFAULT_LOCALE, translate, translator, type Locale, type MessageKey } from "@/i18n";
 import { requireClientSpace } from "@/server/auth/next";
+import { getRequestLocale } from "@/server/i18n/request";
 import { loadRestaurantChoices, ofRestaurant, pickRestaurant, showRestaurantFilter } from "@/server/restaurants/filter";
 import { campaignTab, listCampaignRows, type CampaignRow, type CampaignTab } from "@/server/campaigns/overview";
-import { CAMPAIGN_SHARED_NOTE, screensLine } from "@/server/restaurants/shared-labels";
+import { screensLine } from "@/server/restaurants/shared-labels";
 import { AutoRefresh } from "../ecrans/auto-refresh";
-import { SAVED_NOTICE } from "./campaign-state";
+import { SAVED_NOTICE_KEYS } from "./campaign-state";
 import { CampaignRowActions, primaryButton, RetryDeletion } from "./row-actions";
 
-export const metadata: Metadata = { title: "Campagnes — Tevee Screens" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translate(await getRequestLocale(), "meta.campaigns") };
+}
 
 /** Rafraîchissement pendant une mise à jour des écrans en cours. */
 const REFRESH_RUNNING_MS = 5_000;
 const REFRESH_MAX_MS = 20 * 60_000;
 
-const TABS: readonly { key: CampaignTab; label: string }[] = [
-  { key: "toutes", label: "Toutes" },
-  { key: "en-diffusion", label: "En diffusion" },
-  { key: "programmees", label: "Programmées" },
-  { key: "terminees", label: "Terminées" },
-];
+type TabKey = Extract<MessageKey, `campaigns.tab.${string}`>;
+type EmptyKey = Extract<MessageKey, `campaigns.empty.${string}`>;
+type EmptyAtKey = Extract<MessageKey, `campaigns.emptyAt.${string}`>;
 
-const EMPTY_TAB: Record<CampaignTab, string> = {
-  toutes: "Aucune campagne.",
-  "en-diffusion": "Aucune campagne ne passe en ce moment.",
-  programmees: "Aucune campagne programmée.",
-  terminees: "Aucune campagne terminée.",
-};
+/** Onglets (clé dans l'adresse, jamais traduite) et leur libellé. */
+const TABS: readonly { key: CampaignTab; label: TabKey; empty: EmptyKey; emptyAt: EmptyAtKey }[] = [
+  { key: "toutes", label: "campaigns.tab.all", empty: "campaigns.empty.all", emptyAt: "campaigns.emptyAt.all" },
+  { key: "en-diffusion", label: "campaigns.tab.live", empty: "campaigns.empty.live", emptyAt: "campaigns.emptyAt.live" },
+  {
+    key: "programmees",
+    label: "campaigns.tab.scheduled",
+    empty: "campaigns.empty.scheduled",
+    emptyAt: "campaigns.emptyAt.scheduled",
+  },
+  { key: "terminees", label: "campaigns.tab.ended", empty: "campaigns.empty.ended", emptyAt: "campaigns.emptyAt.ended" },
+];
 
 const STATE_STYLE: Record<CampaignRow["stateKind"], string> = {
   live: "bg-[#E2F3E6] text-[#17613A]",
@@ -38,13 +45,16 @@ const STATE_STYLE: Record<CampaignRow["stateKind"], string> = {
   deleting: "bg-[#FDE7E4] text-[#A11A10]",
 };
 
-/** Message vide quand un restaurant est choisi (« … sur les écrans de Bastille. »). */
-const EMPTY_TAB_RESTAURANT: Record<CampaignTab, (of: string) => string> = {
-  toutes: (of) => `Aucune campagne sur les écrans ${of}.`,
-  "en-diffusion": (of) => `Aucune campagne ne passe en ce moment sur les écrans ${of}.`,
-  programmees: (of) => `Aucune campagne programmée sur les écrans ${of}.`,
-  terminees: (of) => `Aucune campagne terminée sur les écrans ${of}.`,
-};
+/**
+ * Message vide quand un restaurant est choisi : « … sur les écrans de Bastille. »
+ * (élision française « de / d' » portée par le paramètre) ; « … on the Bastille screens. ».
+ */
+function emptyTabText(locale: Locale, tab: CampaignTab, restaurantName: string | null): string {
+  const t = TABS.find((x) => x.key === tab)!;
+  if (restaurantName === null) return translate(locale, t.empty);
+  const ofRestaurantText = locale === "fr" ? ofRestaurant(restaurantName) : restaurantName;
+  return translate(locale, t.emptyAt, { ofRestaurant: ofRestaurantText });
+}
 
 function readTab(value: string | string[] | undefined): CampaignTab {
   return TABS.find((t) => t.key === value)?.key ?? "toutes";
@@ -57,11 +67,17 @@ function readTab(value: string | string[] | undefined): CampaignTab {
  */
 export default async function CampagnesPage(props: Partial<PageProps<"/campagnes">> = {}) {
   const session = await requireClientSpace();
+  // Langue de la personne connectée (T16b2), celle de l'admin dans l'espace d'un client.
+  const locale = session.user.locale ?? DEFAULT_LOCALE;
+  const t = translator(locale);
   const searchParams = (await props.searchParams) ?? {};
   const tab = readTab(searchParams.onglet);
   const savedKey: unknown = searchParams.enregistree;
-  const saved = savedKey === "creee" || savedKey === "modifiee" ? SAVED_NOTICE[savedKey] : null;
-  const [rows, choices] = await Promise.all([listCampaignRows(session.ctx, new Date()), loadRestaurantChoices(session.ctx)]);
+  const saved = savedKey === "creee" || savedKey === "modifiee" ? t(SAVED_NOTICE_KEYS[savedKey]) : null;
+  const [rows, choices] = await Promise.all([
+    listCampaignRows(session.ctx, new Date(), { locale }),
+    loadRestaurantChoices(session.ctx),
+  ]);
   // Filtre par restaurant (T15b2) : client à plusieurs restaurants seulement. Le restaurant
   // actif est cherché dans ceux du contexte (garde) : inconnu ou d'un autre client → « Tous ».
   const withFilter = choices.restaurantCount > 1 && showRestaurantFilter(choices.restaurants);
@@ -77,9 +93,9 @@ export default async function CampagnesPage(props: Partial<PageProps<"/campagnes
   return (
     <EspaceClient session={session}>
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold tracking-tight text-prune-noir md:text-4xl">Campagnes</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-prune-noir md:text-4xl">{t("campaigns.title")}</h1>
         <Link href="/campagnes/nouvelle" className={primaryButton}>
-          Nouvelle campagne
+          {t("campaigns.new")}
         </Link>
       </header>
 
@@ -91,26 +107,23 @@ export default async function CampagnesPage(props: Partial<PageProps<"/campagnes
 
       {rows.length === 0 ? (
         <section data-testid="campagnes-vide" className="flex flex-col items-start gap-3 rounded-2xl bg-creme p-6 text-prune">
-          <h2 className="text-xl font-bold">Pas encore de campagne</h2>
-          <p className="text-prune/80">
-            Une campagne fait passer vos designs à certains moments : une promotion le week-end, le menu du midi en
-            semaine, une soirée spéciale… Choisissez les designs, les écrans et les horaires : on s&apos;occupe du reste.
-          </p>
+          <h2 className="text-xl font-bold">{t("campaigns.noneTitle")}</h2>
+          <p className="text-prune/80">{t("campaigns.noneHelp")}</p>
           <Link href="/campagnes/nouvelle" className={primaryButton}>
-            Créer ma première campagne
+            {t("campaigns.createFirst")}
           </Link>
         </section>
       ) : (
         <>
-          <nav aria-label="Filtrer les campagnes" className="flex flex-wrap gap-2">
-            {TABS.map((t) => (
+          <nav aria-label={t("campaigns.tabsLabel")} className="flex flex-wrap gap-2">
+            {TABS.map((x) => (
               <Link
-                key={t.key}
-                href={tabHref(t.key)}
-                aria-current={t.key === tab ? "page" : undefined}
-                className={`${FILTER_PILL} ${t.key === tab ? FILTER_PILL_ACTIVE : FILTER_PILL_IDLE}`}
+                key={x.key}
+                href={tabHref(x.key)}
+                aria-current={x.key === tab ? "page" : undefined}
+                className={`${FILTER_PILL} ${x.key === tab ? FILTER_PILL_ACTIVE : FILTER_PILL_IDLE}`}
               >
-                {t.label}
+                {t(x.label)}
               </Link>
             ))}
           </nav>
@@ -119,16 +132,17 @@ export default async function CampagnesPage(props: Partial<PageProps<"/campagnes
               restaurants={choices.restaurants}
               activeId={restaurant?.id ?? null}
               hrefFor={(id) => hrefWith("/campagnes", { onglet: tab === "toutes" ? null : tab, restaurant: id })}
+              locale={locale}
             />
           )}
           {shown.length === 0 ? (
             <p data-testid="campagnes-filtre-vide" className="rounded-2xl bg-white p-6 break-words text-prune">
-              {restaurant ? EMPTY_TAB_RESTAURANT[tab](ofRestaurant(restaurant.name)) : EMPTY_TAB[tab]}
+              {emptyTabText(locale, tab, restaurant?.name ?? null)}
             </p>
           ) : (
-            <ul aria-label="Campagnes" className="flex flex-col gap-4">
+            <ul aria-label={t("campaigns.listLabel")} className="flex flex-col gap-4">
               {shown.map((row) => (
-                <CampaignLine key={row.id} row={row} espaceClientId={espaceClientId} />
+                <CampaignLine key={row.id} row={row} espaceClientId={espaceClientId} locale={locale} />
               ))}
             </ul>
           )}
@@ -139,7 +153,8 @@ export default async function CampagnesPage(props: Partial<PageProps<"/campagnes
   );
 }
 
-function CampaignLine({ row, espaceClientId }: { row: CampaignRow; espaceClientId: string }) {
+function CampaignLine({ row, espaceClientId, locale }: { row: CampaignRow; espaceClientId: string; locale: Locale }) {
+  const t = translator(locale);
   return (
     <li data-testid="campagne" data-etat={row.stateKind} className="flex flex-col gap-4 rounded-2xl border border-[#ECE1E6] bg-white p-4 sm:flex-row">
       {row.thumbnailUrl ? (
@@ -147,7 +162,7 @@ function CampaignLine({ row, espaceClientId }: { row: CampaignRow; espaceClientI
         <img src={row.thumbnailUrl} alt="" className="aspect-video w-full shrink-0 rounded-lg bg-prune-noir object-cover sm:w-40" />
       ) : (
         <div aria-hidden="true" className="flex aspect-video w-full shrink-0 items-center justify-center rounded-lg bg-[#EFE6EA] text-sm text-[#6E5F69] sm:w-40">
-          Pas d&apos;aperçu
+          {t("campaigns.noPreview")}
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -159,24 +174,26 @@ function CampaignLine({ row, espaceClientId }: { row: CampaignRow; espaceClientI
           <span className="rounded-full bg-creme px-3 py-0.5 text-[13px] font-semibold text-prune">{row.modeLabel}</span>
         </div>
         <p className="text-prune">
-          <span className="font-semibold">En clair : </span>
+          <span className="font-semibold">{`${t("campaigns.plainWords")} `}</span>
           {row.sentence}
         </p>
         <dl className="grid gap-x-4 gap-y-1 text-sm text-[#5E4F59] sm:grid-cols-[auto_1fr]">
-          <dt className="font-semibold">Écrans</dt>
-          <dd className="break-words">{screensLine(row.screenNames, row.otherScreenCount)}</dd>
-          <dt className="font-semibold">Période</dt>
+          <dt className="font-semibold">{t("campaigns.screens")}</dt>
+          <dd className="break-words">{screensLine(row.screenNames, row.otherScreenCount, locale)}</dd>
+          <dt className="font-semibold">{t("campaigns.period")}</dt>
           <dd>{row.periodLabel}</dd>
         </dl>
-        <SyncNote row={row} />
+        <SyncNote row={row} locale={locale} />
         {!row.editable && !row.deleting && (
           <p data-testid="campagne-partagee" className="text-sm break-words text-[#5E4F59]">
-            {CAMPAIGN_SHARED_NOTE}
+            {t("campaigns.sharedNote")}
           </p>
         )}
         {row.deleting ? (
           row.editable &&
-          row.sync?.kind === "failed" && <RetryDeletion campaignId={row.id} name={row.name} espaceClientId={espaceClientId} />
+          row.sync?.kind === "failed" && (
+            <RetryDeletion campaignId={row.id} name={row.name} espaceClientId={espaceClientId} locale={locale} />
+          )
         ) : (
           <CampaignRowActions
             campaignId={row.id}
@@ -185,6 +202,7 @@ function CampaignLine({ row, espaceClientId }: { row: CampaignRow; espaceClientI
             paused={row.paused}
             retry={row.sync?.kind === "failed"}
             editable={row.editable}
+            locale={locale}
           />
         )}
       </div>
@@ -193,11 +211,11 @@ function CampaignLine({ row, espaceClientId }: { row: CampaignRow; espaceClientI
 }
 
 /** État de la mise à jour des écrans (tâche en cours ou en échec). */
-function SyncNote({ row }: { row: CampaignRow }) {
+function SyncNote({ row, locale }: { row: CampaignRow; locale: Locale }) {
   if (row.sync?.kind === "running") {
     return (
       <p data-testid="maj-ecrans" data-etat="running" className="text-sm font-semibold text-[#7A4300]">
-        {row.deleting ? "Retrait de vos écrans en cours…" : "Mise à jour des écrans en cours…"}
+        {translate(locale, row.deleting ? "campaigns.syncRemoving" : "campaigns.syncRunning")}
       </p>
     );
   }

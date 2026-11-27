@@ -10,6 +10,7 @@ import {
   screens,
 } from "@/server/db/schema";
 import { isRestricted, type Executor, type Scope } from "../context";
+import { translate } from "@/i18n";
 import { AccessDeniedError, NotFoundError } from "../errors";
 import { screenScopeCondition } from "./screen-scope";
 
@@ -28,8 +29,7 @@ import { screenScopeCondition } from "./screen-scope";
 // non limité (franchisé, commerce seul, admin) : aucun changement pour eux.
 
 /** Refus (gérant) : campagne qui passe aussi sur les écrans d'autres restaurants. */
-export const CAMPAIGN_SHARED_DENIED =
-  "Cette campagne passe aussi sur les écrans d'autres restaurants : seul le responsable du compte peut la modifier.";
+export const CAMPAIGN_SHARED_DENIED = translate("fr", "campaignError.sharedDenied");
 
 /** Refus (gérant) : diffusion express qui passe aussi sur les écrans d'autres restaurants. */
 export const EXPRESS_SHARED_DENIED =
@@ -220,7 +220,7 @@ export async function assertCampaignEditable(tx: Executor, scope: Scope, campaig
     tx,
     scope,
     rows.map((r) => r.id),
-    () => new AccessDeniedError(CAMPAIGN_SHARED_DENIED),
+    () => new AccessDeniedError({ key: "campaignError.sharedDenied" }),
   );
 }
 
