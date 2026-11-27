@@ -14,6 +14,11 @@ export const SCREEN_MISSING_ALERT = "screen_missing";
 export const JOB_FAILED_ALERT = "job_failed";
 /** Xibo injoignable pendant la synchro (T05a) : équipe Tevee seulement. */
 export const XIBO_UNREACHABLE_ALERT = "xibo_unreachable";
+/**
+ * Écart entre notre base et Xibo trouvé par la réconciliation (T13a) :
+ * équipe Tevee seulement (`admin_only`), une alerte par écart.
+ */
+export const RECONCILE_DRIFT_ALERT = "reconcile_drift";
 
 /** Alertes qui déclenchent un e-mail à l'équipe Tevee à leur ouverture. */
 export const EMAILED_ALERT_TYPES = [SCREEN_OFFLINE_ALERT, JOB_FAILED_ALERT] as const;
@@ -24,6 +29,7 @@ export const ALERT_TYPE_LABELS: Record<string, string> = {
   [JOB_FAILED_ALERT]: "Tâche en échec",
   [SCREEN_MISSING_ALERT]: "Écran introuvable dans Xibo",
   [XIBO_UNREACHABLE_ALERT]: "Xibo injoignable",
+  [RECONCILE_DRIFT_ALERT]: "Écart avec Xibo",
   // Type des alertes d'erreur interne créées avant T12 (remplacé par job_failed).
   job_internal_error: "Erreur interne d'une tâche",
 };

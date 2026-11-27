@@ -33,6 +33,11 @@ export interface WorkerConfig {
   publishDownloadTimeoutMs: number;
   /** Intervalle de vérification pendant cette attente. */
   publishPollMs: number;
+  /**
+   * Réconciliation base ↔ Xibo (T13a) : intervalle entre deux vérifications
+   * (RECONCILE_INTERVAL_MS, défaut 15 min). Lecture seule côté Xibo.
+   */
+  reconcileIntervalMs: number;
 }
 
 export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
@@ -48,6 +53,7 @@ export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
   screenshotGiveUpAfterMs: 24 * 3_600_000,
   publishDownloadTimeoutMs: 15 * 60_000,
   publishPollMs: 5_000,
+  reconcileIntervalMs: 15 * 60_000,
 };
 
 function positiveInt(env: Record<string, string | undefined>, name: string, fallback: number): number {
@@ -71,6 +77,7 @@ export function readWorkerConfig(env: Record<string, string | undefined> = proce
       "PUBLISH_DOWNLOAD_TIMEOUT_MS",
       DEFAULT_WORKER_CONFIG.publishDownloadTimeoutMs,
     ),
+    reconcileIntervalMs: positiveInt(env, "RECONCILE_INTERVAL_MS", DEFAULT_WORKER_CONFIG.reconcileIntervalMs),
     storageDir: getStorageDir(env),
   };
 }

@@ -6,12 +6,20 @@
 // nouvelles alertes (T12) — l'envoi tourne en arrière-plan et ne retient
 // jamais la boucle (un seul envoi à la fois). Avant l'envoi : tâches de fin
 // des diffusions express dont l'heure de fin est passée (T10a).
+// Réconciliation base ↔ Xibo (T13a) : toutes les `reconcileIntervalMs`
+// (première fois une minute au plus après le démarrage), en arrière-plan comme
+// l'e-mail : elle ne retient jamais les tâches, une seule à la fois, et
+// s'arrête entre deux écrans quand le worker s'arrête.
 import { maintainScreenshotJobs } from "./alerts";
 import { errorMessage, type WorkerDeps } from "./deps";
 import { scheduleExpressCleanups } from "./jobs/express";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
 import { disabledNotifier, type AlertNotifier } from "./notify";
+import { reconcileScreens } from "./reconcile";
 import { syncScreens } from "./sync";
+
+/** Première réconciliation au plus tard une minute après le démarrage. */
+export const RECONCILE_FIRST_DELAY_MS = 60_000;
 
 export interface WorkerLoop {
   /** Tourne jusqu'à `stop()`. */
@@ -26,6 +34,8 @@ export interface WorkerSteps {
   maintain?: typeof maintainScreenshotJobs;
   /** Fin des diffusions express (T10a) : tâche de retrait quand la fin est passée. */
   expressCleanups?: typeof scheduleExpressCleanups;
+  /** Réconciliation base ↔ Xibo (T13a), en arrière-plan. */
+  reconcile?: typeof reconcileScreens;
 }
 
 export function createWorkerLoop(
@@ -36,6 +46,7 @@ export function createWorkerLoop(
     runJob: runNextJob,
     maintain: maintainScreenshotJobs,
     expressCleanups: scheduleExpressCleanups,
+    reconcile: reconcileScreens,
   },
   notifier: AlertNotifier = disabledNotifier,
 ): WorkerLoop {
@@ -50,6 +61,19 @@ export function createWorkerLoop(
       .catch((error: unknown) => deps.logger.error(`E-mail d'alerte : erreur inattendue (${errorMessage(error)}).`))
       .finally(() => {
         sending = null;
+      });
+  };
+  let reconciling: Promise<unknown> | null = null;
+  const reconcileAbort = new AbortController();
+
+  /** Lance la réconciliation en arrière-plan (sauf si une est déjà en cours). */
+  const reconcileInBackground = () => {
+    const reconcile = steps.reconcile;
+    if (reconciling || !reconcile) return;
+    reconciling = reconcile(deps, { signal: reconcileAbort.signal })
+      .catch((error: unknown) => deps.logger.error(`Réconciliation : erreur inattendue (${errorMessage(error)}).`))
+      .finally(() => {
+        reconciling = null;
       });
   };
   let wake: (() => void) | undefined;
@@ -69,15 +93,17 @@ export function createWorkerLoop(
   return {
     stop() {
       stopped = true;
+      reconcileAbort.abort();
       wake?.();
     },
 
     async run() {
       const { config, logger } = deps;
       logger.info(
-        `Démarrage : synchro toutes les ${Math.round(config.syncIntervalMs / 1000)} s, hors ligne après ${config.offlineAfterMinutes} min.`,
+        `Démarrage : synchro toutes les ${Math.round(config.syncIntervalMs / 1000)} s, hors ligne après ${config.offlineAfterMinutes} min${steps.reconcile ? `, réconciliation avec Xibo toutes les ${Math.round(config.reconcileIntervalMs / 60_000)} min` : ""}.`,
       );
       let nextSync = 0;
+      let nextReconcile = Date.now() + Math.min(config.reconcileIntervalMs, RECONCILE_FIRST_DELAY_MS);
       while (!stopped) {
         if (Date.now() >= nextSync) {
           nextSync = Date.now() + config.syncIntervalMs;
@@ -97,6 +123,10 @@ export function createWorkerLoop(
             logger.error(`Fin des diffusions express interrompue : ${errorMessage(error)}`);
           }
           notifyInBackground();
+          if (Date.now() >= nextReconcile) {
+            nextReconcile = Date.now() + config.reconcileIntervalMs;
+            reconcileInBackground();
+          }
         }
         try {
           // Au moins une tâche par tour, même si la synchro et ses étapes ont
@@ -113,6 +143,8 @@ export function createWorkerLoop(
       }
       // Un e-mail en cours d'envoi se termine (délais SMTP courts).
       if (sending) await sending;
+      // Une réconciliation en cours s'arrête au prochain écran.
+      if (reconciling) await reconciling;
       logger.info("Arrêt propre du worker.");
     },
   };

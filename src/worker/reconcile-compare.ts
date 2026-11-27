@@ -1,0 +1,329 @@
+// Réconciliation base ↔ Xibo (T13a) : comparaison PURE, sans base ni réseau.
+//
+// Entrée : ce que notre base attend pour UN écran attribué et préparé
+// (`ExpectedScreen`) et ce que Xibo contient (`ObservedScreen`, lu en GET
+// seulement). Sortie : la liste des écarts typés, chacun avec une clé stable
+// (dédoublonnage des alertes) et une « portée » (scope).
+//
+// Portées : un écart n'est cherché que si l'état attendu est stable. Pendant
+// une publication, une préparation ou une synchro de campagne / diffusion
+// express en cours ou à faire, la portée concernée est SAUTÉE (`skipped`) :
+// aucun écart n'y est signalé, et les alertes déjà ouvertes sur cette portée
+// ne sont ni ouvertes ni fermées. Portées (hiérarchiques, sautées par préfixe) :
+//   objects                       objets dédiés de l'écran
+//   widgets                       contenu publié de la playlist dédiée
+//   events                        tout le planning du groupe dédié
+//   events:always                 événement « toujours » de l'écran
+//   events:campaign:<id>          passage d'une campagne sur l'écran
+//   events:express:<id>           diffusion express sur l'écran
+//   events:orphans                événements inconnus de notre base
+//
+// Ce qui n'est PAS attendu : campagne en pause ou en cours de suppression,
+// diffusion express terminée, annulée, en échec ou dont l'écran a été repris
+// par une diffusion plus récente. Leurs événements encore présents (retrait
+// pas encore fait) ne sont pas non plus des orphelins : ils sont connus.
+
+/** Type d'événement Xibo (même valeur que XIBO_EVENT_TYPE.layout du client Xibo). */
+const LAYOUT_EVENT_TYPE = 1;
+
+export type DriftKind =
+  | "display_group_missing"
+  | "display_not_in_group"
+  | "playlist_missing"
+  | "layout_missing"
+  | "always_event_missing"
+  | "widget_missing"
+  | "widget_extra"
+  | "campaign_event_missing"
+  | "express_event_missing"
+  | "orphan_event";
+
+export interface Drift {
+  kind: DriftKind;
+  /** Clé stable dans l'écran (`<kind>:<référence>`) : même écart = même clé. */
+  key: string;
+  /** Portée de l'écart (voir l'en-tête). */
+  scope: string;
+  /** Texte en français pour l'équipe Tevee (jamais montré à un client). */
+  message: string;
+  /** Références techniques (numéros Xibo, identifiants de notre base). */
+  details: Record<string, string | number>;
+}
+
+export interface ExpectedPublishedItem {
+  xiboMediaId: number;
+  mediaName: string;
+}
+
+export interface ExpectedCampaign {
+  campaignId: string;
+  name: string;
+  /** Active, pas en cours de suppression, et vise cet écran. */
+  expected: boolean;
+  /** Tâche `sync_campaign` en cours ou à faire pour cette campagne. */
+  syncInProgress: boolean;
+  /** La dernière tâche `sync_campaign` de cette campagne a réussi. */
+  lastSyncSucceeded: boolean;
+  /** Événements Xibo enregistrés pour cette campagne sur le groupe dédié de l'écran. */
+  recordedEventIds: number[];
+}
+
+export interface ExpectedExpress {
+  broadcastId: string;
+  mediaName: string;
+  /** En attente ou en cours, fin pas passée, écran pas repris, événement enregistré. */
+  expected: boolean;
+  /** Tâche `sync_express` en cours ou à faire pour cette diffusion. */
+  syncInProgress: boolean;
+  xiboEventId: number | null;
+}
+
+export interface ExpectedScreen {
+  screenId: string;
+  /** Client actuel de l'écran (les alertes lui sont rattachées, réservées à l'équipe Tevee). */
+  clientId: string;
+  screenName: string;
+  clientName: string;
+  xiboDisplayId: number;
+  displayGroupId: number;
+  playlistId: number;
+  layoutId: number;
+  /** Campagne propre au layout de l'écran (visée par l'événement « toujours »). */
+  layoutCampaignId: number;
+  /**
+   * Contenu publié (dans l'ordre) ; `null` = inconnu (publication en cours ou
+   * en échec après le dernier envoi, média introuvable) : portée `widgets` sautée.
+   */
+  publishedItems: ExpectedPublishedItem[] | null;
+  campaigns: ExpectedCampaign[];
+  express: ExpectedExpress[];
+  /** Tous les événements Xibo enregistrés pour le client de l'écran (campagnes et diffusions). */
+  knownEventIds: number[];
+  /** Une tâche `sync_campaign` ou `sync_express` du client est en cours ou à faire. */
+  eventsSyncInProgress: boolean;
+}
+
+export interface ObservedWidget {
+  widgetId: number;
+  mediaIds: number[];
+}
+
+export interface ObservedEvent {
+  eventId: number;
+  eventTypeId: number;
+  campaignId: number | null;
+  dayPartId: number;
+  isAlways: number | null;
+  isPriority: number;
+  /** Groupes visés d'après Xibo ; `null` = non renvoyés. */
+  displayGroupIds: number[] | null;
+}
+
+export interface ObservedScreen {
+  displayGroupFound: boolean;
+  /** L'écran fait partie du groupe dédié ; `null` = non lu (groupe absent). */
+  displayInGroup: boolean | null;
+  /** Widgets de la playlist dédiée ; `null` = playlist absente. */
+  playlistWidgets: ObservedWidget[] | null;
+  layoutFound: boolean;
+  /** Événements qui visent le groupe dédié ; `null` = non lus (groupe absent). */
+  events: ObservedEvent[] | null;
+  /** Créneau « Always » de Xibo ; `null` = introuvable. */
+  alwaysDayPartId: number | null;
+}
+
+export interface ScreenComparison {
+  drifts: Drift[];
+  /** Portées non vérifiées cette fois (préfixes). */
+  skipped: string[];
+}
+
+/** Vrai si la portée est sautée (égale à un préfixe sauté, ou en dessous). */
+export function isScopeSkipped(scope: string, skipped: readonly string[]): boolean {
+  return skipped.some((s) => scope === s || scope.startsWith(`${s}:`));
+}
+
+const num = (value: unknown): number => Number(value);
+
+/** Événement « toujours » de l'écran (même règle que la préparation T06a). */
+function isAlwaysEvent(e: ObservedEvent, expected: ExpectedScreen, alwaysDayPartId: number | null): boolean {
+  return (
+    num(e.eventTypeId) === LAYOUT_EVENT_TYPE &&
+    num(e.campaignId) === expected.layoutCampaignId &&
+    ((alwaysDayPartId !== null && num(e.dayPartId) === alwaysDayPartId) || num(e.isAlways) === 1) &&
+    num(e.isPriority) === 0 &&
+    (e.displayGroupIds === null || e.displayGroupIds.every((g) => g === expected.displayGroupId))
+  );
+}
+
+/**
+ * Compare l'attendu et l'observé pour un écran. Fonction pure : même entrée,
+ * même sortie (écarts dans un ordre stable).
+ */
+export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen): ScreenComparison {
+  const drifts: Drift[] = [];
+  const skipped: string[] = [];
+  const head = `Écran « ${expected.screenName} » (client « ${expected.clientName} », écran Xibo n° ${expected.xiboDisplayId})`;
+  const add = (kind: DriftKind, ref: string, scope: string, message: string, details: Drift["details"] = {}) =>
+    drifts.push({ kind, key: ref ? `${kind}:${ref}` : kind, scope, message: `${head} : ${message}`, details });
+
+  // 1. Objets dédiés de l'écran.
+  if (!observed.displayGroupFound) {
+    add(
+      "display_group_missing",
+      "",
+      "objects",
+      `le groupe d'écrans dédié n° ${expected.displayGroupId} est introuvable dans Xibo : l'écran ne reçoit plus son planning. Relancer la préparation de l'écran.`,
+      { displayGroupId: expected.displayGroupId },
+    );
+  } else if (observed.displayInGroup === false) {
+    add(
+      "display_not_in_group",
+      "",
+      "objects",
+      `l'écran ne fait plus partie de son groupe d'écrans dédié n° ${expected.displayGroupId} : il ne reçoit plus son planning. Relancer la préparation de l'écran.`,
+      { displayGroupId: expected.displayGroupId },
+    );
+  }
+  if (observed.playlistWidgets === null) {
+    add(
+      "playlist_missing",
+      "",
+      "objects",
+      `la playlist dédiée n° ${expected.playlistId} est introuvable dans Xibo. Relancer la préparation de l'écran, puis republier son contenu.`,
+      { playlistId: expected.playlistId },
+    );
+  }
+  if (!observed.layoutFound) {
+    add(
+      "layout_missing",
+      "",
+      "objects",
+      `la mise en page plein écran (layout n° ${expected.layoutId}) est introuvable dans Xibo. Relancer la préparation de l'écran.`,
+      { layoutId: expected.layoutId },
+    );
+  }
+
+  // 2. Contenu publié de la playlist dédiée (comparé par média, nombre d'occurrences compris).
+  if (expected.publishedItems === null || observed.playlistWidgets === null) {
+    // Contenu attendu inconnu, ou playlist absente (déjà signalée) : rien à comparer.
+    skipped.push("widgets");
+  } else {
+    const wanted = new Map<number, { name: string; count: number }>();
+    for (const item of expected.publishedItems) {
+      const entry = wanted.get(item.xiboMediaId) ?? { name: item.mediaName, count: 0 };
+      entry.count++;
+      wanted.set(item.xiboMediaId, entry);
+    }
+    const remaining = new Map([...wanted].map(([id, w]) => [id, w.count]));
+    const widgets = [...observed.playlistWidgets].sort((a, b) => a.widgetId - b.widgetId);
+    for (const widget of widgets) {
+      const mediaIds = widget.mediaIds.map(num);
+      const match = mediaIds.find((id) => (remaining.get(id) ?? 0) > 0);
+      if (match !== undefined) {
+        remaining.set(match, remaining.get(match)! - 1);
+        continue;
+      }
+      add(
+        "widget_extra",
+        String(widget.widgetId),
+        "widgets",
+        `la playlist dédiée n° ${expected.playlistId} contient un élément que Tevee Screens n'a pas publié (widget n° ${widget.widgetId}${mediaIds.length > 0 ? `, média Xibo n° ${mediaIds.join(", ")}` : ", sans média"}). Le retirer dans Xibo, ou republier l'écran.`,
+        { playlistId: expected.playlistId, widgetId: widget.widgetId, ...(mediaIds.length > 0 ? { xiboMediaId: mediaIds[0]! } : {}) },
+      );
+    }
+    for (const [xiboMediaId, left] of [...remaining].sort((a, b) => a[0] - b[0])) {
+      if (left <= 0) continue;
+      const w = wanted.get(xiboMediaId)!;
+      add(
+        "widget_missing",
+        String(xiboMediaId),
+        "widgets",
+        `le média « ${w.name} » (média Xibo n° ${xiboMediaId}), publié sur cet écran, manque dans la playlist dédiée n° ${expected.playlistId}${w.count > 1 ? ` (${left} sur ${w.count})` : ""}. Republier l'écran.`,
+        { playlistId: expected.playlistId, xiboMediaId, missing: left },
+      );
+    }
+  }
+
+  // 3. Planning du groupe dédié.
+  if (observed.events === null) {
+    // Groupe absent : déjà signalé ; le planning n'a pas pu être lu.
+    skipped.push("events");
+    return { drifts, skipped };
+  }
+  const events = observed.events.filter(
+    (e) => e.displayGroupIds === null || e.displayGroupIds.includes(expected.displayGroupId),
+  );
+  const present = new Set(events.map((e) => num(e.eventId)));
+
+  const alwaysEvents = events
+    .filter((e) => isAlwaysEvent(e, expected, observed.alwaysDayPartId))
+    .sort((a, b) => a.eventId - b.eventId);
+  if (alwaysEvents.length === 0) {
+    add(
+      "always_event_missing",
+      "",
+      "events:always",
+      `la diffusion permanente (événement « toujours » du layout n° ${expected.layoutId}) est absente du planning du groupe d'écrans n° ${expected.displayGroupId} : l'écran n'affiche plus sa liste. Relancer la préparation de l'écran.`,
+      { displayGroupId: expected.displayGroupId, layoutId: expected.layoutId },
+    );
+  }
+  const ownAlways = alwaysEvents[0]?.eventId;
+
+  for (const c of expected.campaigns) {
+    const scope = `events:campaign:${c.campaignId}`;
+    if (c.syncInProgress) {
+      skipped.push(scope);
+      continue;
+    }
+    if (!c.expected) continue;
+    const missing =
+      c.recordedEventIds.length > 0 ? !c.recordedEventIds.some((id) => present.has(id)) : c.lastSyncSucceeded;
+    if (missing) {
+      add(
+        "campaign_event_missing",
+        c.campaignId,
+        scope,
+        `la campagne « ${c.name} » est active mais son passage sur cet écran est absent du planning Xibo${c.recordedEventIds.length > 0 ? ` (événement n° ${c.recordedEventIds.join(", ")})` : ""}. Relancer la mise à jour de la campagne (pause puis reprise).`,
+        { campaignId: c.campaignId, ...(c.recordedEventIds.length > 0 ? { eventId: c.recordedEventIds[0]! } : {}) },
+      );
+    }
+  }
+
+  for (const x of expected.express) {
+    const scope = `events:express:${x.broadcastId}`;
+    if (x.syncInProgress) {
+      skipped.push(scope);
+      continue;
+    }
+    if (!x.expected || x.xiboEventId === null) continue;
+    if (!present.has(x.xiboEventId)) {
+      add(
+        "express_event_missing",
+        x.broadcastId,
+        scope,
+        `la diffusion express « ${x.mediaName} » est en cours chez nous mais son événement n° ${x.xiboEventId} est absent du planning Xibo de cet écran. Vérifier dans Xibo ; la relancer si besoin.`,
+        { broadcastId: x.broadcastId, eventId: x.xiboEventId },
+      );
+    }
+  }
+
+  if (expected.eventsSyncInProgress) {
+    skipped.push("events:orphans");
+  } else {
+    const known = new Set(expected.knownEventIds);
+    for (const e of [...events].sort((a, b) => a.eventId - b.eventId)) {
+      const eventId = num(e.eventId);
+      if (eventId === ownAlways || known.has(eventId)) continue;
+      add(
+        "orphan_event",
+        String(eventId),
+        "events:orphans",
+        `le planning Xibo du groupe d'écrans n° ${expected.displayGroupId} contient l'événement n° ${eventId} que Tevee Screens ne connaît pas (type ${num(e.eventTypeId)}, campagne Xibo n° ${e.campaignId ?? "aucune"}${num(e.isPriority) > 0 ? `, prioritaire ${num(e.isPriority)}` : ""}). Le retirer dans Xibo s'il n'a rien à faire sur cet écran.`,
+        { displayGroupId: expected.displayGroupId, eventId, ...(e.campaignId !== null ? { xiboCampaignId: num(e.campaignId) } : {}) },
+      );
+    }
+  }
+
+  return { drifts, skipped };
+}
