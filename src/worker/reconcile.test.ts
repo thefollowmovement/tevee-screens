@@ -113,7 +113,7 @@ describe("réconciliation : écrans conformes", () => {
     const from = b.mock.requests().length;
     const ro = readOnlyXibo(b.xibo);
     await expect(ro.deleteWidget(1)).rejects.toThrow(/écriture Xibo refusée/);
-    await expect(ro.createScheduleEvent({ eventTypeId: 1, campaignId: 1, displayGroupIds: [1] })).rejects.toThrow(/refusée/);
+    await expect(ro.createScheduleEvent({ eventTypeId: 1, campaignId: 1, displayGroupIds: [1], isPriority: 0 })).rejects.toThrow(/refusée/);
     expect(apiRequests(from)).toEqual([]);
     await expect(ro.listDayParts()).resolves.toBeInstanceOf(Array);
   });
@@ -369,7 +369,7 @@ describe("réconciliation : isolation des clients", () => {
     b.mock.state.layouts.delete(s2.xiboLayoutId!);
     await reconcileScreens(b.deps);
     const [alert] = await openDrifts();
-    expect(alert).toMatchObject({ clientId: b.ids.B, adminOnly: true });
+    expect(alert).toMatchObject({ clientId: b.ids.B, adminOnly: true, level: "critical" });
     expect(alert!.details.screenId).toBe(s2.id);
 
     const drifts = async (ctx: AccessContext) =>

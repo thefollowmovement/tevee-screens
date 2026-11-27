@@ -218,7 +218,7 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
     const remaining = new Map([...wanted].map(([id, w]) => [id, w.count]));
     const widgets = [...observed.playlistWidgets].sort((a, b) => a.widgetId - b.widgetId);
     for (const widget of widgets) {
-      const mediaIds = (widget.mediaIds ?? []).map(num);
+      const mediaIds = widget.mediaIds.map(num);
       const match = mediaIds.find((id) => (remaining.get(id) ?? 0) > 0);
       if (match !== undefined) {
         remaining.set(match, remaining.get(match)! - 1);

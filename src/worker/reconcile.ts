@@ -377,7 +377,8 @@ async function applyAlerts(
       .values({
         clientId: expected.clientId,
         type: RECONCILE_DRIFT_ALERT,
-        level: "warning",
+        // Objet dédié ou diffusion permanente absents : l'écran n'affiche plus son contenu.
+        level: drift.scope === "objects" || drift.scope === "events:always" ? "critical" : "warning",
         adminOnly: true,
         targetType: RECONCILE_TARGET_TYPE,
         targetId: driftTargetId(expected.screenId, drift.key),
