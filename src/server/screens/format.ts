@@ -31,7 +31,10 @@ export function formatDuration(ms: number, locale: Locale = "fr"): string {
           minutes: locale === "fr" ? String(minutes).padStart(2, "0") : minutes,
         });
   }
-  return translatePlural(locale, "duration.days", Math.floor(ms / DAY));
+  const days = Math.floor(ms / DAY);
+  // Français : comme avant T16b1, sans séparateur de milliers (« 1500 jours »).
+  if (locale === "fr") return days === 1 ? "1 jour" : `${days} jours`;
+  return translatePlural(locale, "duration.days", days);
 }
 
 /** Dernier contact en relatif : « à l'instant », « il y a 3 min », « jamais ». */

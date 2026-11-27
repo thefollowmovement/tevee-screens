@@ -18,20 +18,18 @@ import { fr } from "@/i18n/fr";
 import { LOCALE_COOKIE, type MessageKey } from "@/i18n";
 import {
   createAuthFixture,
-  EMAILS,
-  PASSWORDS,
   type AuthFixture,
 } from "@/server/auth/auth-test-helpers";
 import {
   alerts,
   auditLog,
-  jobs,
   media,
   restaurants,
   screenItems,
   screens,
   sessions,
   users,
+  userRestaurants,
 } from "@/server/db/schema";
 
 const state = vi.hoisted(() => ({
@@ -143,20 +141,8 @@ async function as(who: "anonyme" | "admin" | "a" | "b", langCookie?: string) {
   state.headers =
     langCookie === undefined ? base : withLangCookie(base, langCookie);
 }
-async function asAdminIn(clientId: string) {
-  await as("admin");
-  const { getAuthService } = await import("@/server/auth/next");
-  const session = (await getAuthService().getSession(state.headers))!;
-  await getAuthService().openClientSpace(session, clientId);
-}
 async function setLocale(userId: string, locale: "fr" | "en") {
   await f.handle.db.update(users).set({ locale }).where(eq(users.id, userId));
-}
-async function allLocales(): Promise<Record<string, string>> {
-  const rows = await f.handle.db
-    .select({ id: users.id, locale: users.locale })
-    .from(users);
-  return Object.fromEntries(rows.map((r) => [r.id, r.locale]));
 }
 
 async function attempt<T>(run: () => Promise<T> | T): Promise<T | string> {
@@ -469,8 +455,8 @@ describe("T16b1 : commerçant réglé en anglais", () => {
   });
 });
 
-describe("T16b1 : gérant (plusieurs restaurants) réglé en anglais", () => {
-  it("sections et filtre par restaurant en anglais, noms saisis non traduits", async () => {
+describe("T16b1 : gérant (compte limité à un restaurant) réglé en anglais", () => {
+  it("4 pages en anglais, rien d'un autre restaurant, refus « utilisé ailleurs » en anglais", async () => {
     const { db } = f.handle;
     const [salle] = await db
       .insert(restaurants)
@@ -489,6 +475,90 @@ describe("T16b1 : gérant (plusieurs restaurants) réglé en anglais", () => {
       .update(screens)
       .set({ restaurantId: comptoir!.id })
       .where(eq(screens.id, ids.vitrine));
+    // Vrai gérant (T15c1) : limité au restaurant « Salle » ; Vitrine (Le Comptoir) n'est pas à lui.
+    await db
+      .update(users)
+      .set({ limitedToRestaurants: true })
+      .where(eq(users.id, f.ids.userA));
+    await db
+      .insert(userRestaurants)
+      .values({
+        userId: f.ids.userA,
+        restaurantId: salle!.id,
+        clientId: f.ids.A,
+      });
+    try {
+      await setLocale(f.ids.userA, "en");
+      await as("a");
+      const pages = {
+        ecrans: await render(ecransPage),
+        ecran: await render(() => ecranPage(ids.terrasse)),
+        mediatheque: await render(mediathequePage),
+        alertes: await render(alertesPage),
+      };
+      expectEnglish(pages);
+      expect(pages.ecrans).toContain("My screens</h1>");
+      expect(visible(pages.ecrans)).toContain(
+        "1 screen · 0 up to date · 1 offline",
+      );
+      expect(visible(pages.ecran)).toContain("Edit screen “Terrasse”");
+      // Rien d'un autre restaurant : ni l'écran Vitrine, ni sa page.
+      for (const html of [pages.ecrans, pages.alertes])
+        expect(html).not.toContain("Vitrine");
+      expect(await render(() => ecranPage(ids.vitrine))).toBe("404");
+      // Le média est aussi utilisé sur Vitrine (autre restaurant) : refus en anglais.
+      const mediatheque = await import("./(client)/mediatheque/actions");
+      const refus = await mediatheque.supprimerMedia(
+        { status: "idle" },
+        form({ mediaId: ids.mediaA, espaceClientId: f.ids.A }),
+      );
+      expect(refus).toEqual({
+        status: "error",
+        message: en["mediaError.usedElsewhere"],
+      });
+    } finally {
+      await db
+        .delete(userRestaurants)
+        .where(eq(userRestaurants.userId, f.ids.userA));
+      await db
+        .update(users)
+        .set({ limitedToRestaurants: false })
+        .where(eq(users.id, f.ids.userA));
+      await db
+        .update(screens)
+        .set({ restaurantId: comptoir!.id })
+        .where(eq(screens.id, ids.terrasse));
+      await db.delete(restaurants).where(eq(restaurants.id, salle!.id));
+    }
+  });
+
+  it("gérant de plusieurs restaurants : sections et filtre par restaurant en anglais", async () => {
+    const { db } = f.handle;
+    const [salle] = await db
+      .insert(restaurants)
+      .values({ clientId: f.ids.A, name: "Salle" })
+      .returning();
+    const [comptoir] = await db
+      .select()
+      .from(restaurants)
+      .where(eq(restaurants.clientId, f.ids.A))
+      .limit(1);
+    await db
+      .update(screens)
+      .set({ restaurantId: salle!.id })
+      .where(eq(screens.id, ids.terrasse));
+    await db
+      .update(screens)
+      .set({ restaurantId: comptoir!.id })
+      .where(eq(screens.id, ids.vitrine));
+    await db
+      .update(users)
+      .set({ limitedToRestaurants: true })
+      .where(eq(users.id, f.ids.userA));
+    await db.insert(userRestaurants).values([
+      { userId: f.ids.userA, restaurantId: salle!.id, clientId: f.ids.A },
+      { userId: f.ids.userA, restaurantId: comptoir!.id, clientId: f.ids.A },
+    ]);
     try {
       await setLocale(f.ids.userA, "en");
       await as("a");
@@ -500,6 +570,13 @@ describe("T16b1 : gérant (plusieurs restaurants) réglé en anglais", () => {
       expect(text).toContain("My restaurants and closing times");
       expect(pages.ecrans).toContain('aria-label="Filter by restaurant"');
     } finally {
+      await db
+        .delete(userRestaurants)
+        .where(eq(userRestaurants.userId, f.ids.userA));
+      await db
+        .update(users)
+        .set({ limitedToRestaurants: false })
+        .where(eq(users.id, f.ids.userA));
       await db
         .update(screens)
         .set({ restaurantId: comptoir!.id })

@@ -16,7 +16,9 @@ const enSizeFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }
 /** Taille lisible : « 420 Ko », « 18,5 Mo » (anglais : « 420 KB », « 18.5 MB »). */
 export function formatSize(bytes: number, locale: Locale = "fr"): string {
   if (bytes < 1024 * 1024) {
-    return translate(locale, "media.sizeKb", { size: formatNumber(locale, Math.max(1, Math.round(bytes / 1024))) });
+    const kb = Math.max(1, Math.round(bytes / 1024));
+    // Français : comme avant T16b1, sans séparateur de milliers (« 1023 Ko »).
+    return translate(locale, "media.sizeKb", { size: locale === "fr" ? String(kb) : formatNumber(locale, kb) });
   }
   const size = (locale === "fr" ? sizeFormat : enSizeFormat).format(bytes / (1024 * 1024));
   return translate(locale, "media.sizeMb", { size });
@@ -50,6 +52,8 @@ export function stateLabel(state: MediaState, locale: Locale = "fr"): string {
     case "deleting":
       return translate(locale, "mediaState.deleting");
     case "delete_failed":
-      return translate(locale, "mediaState.deleteFailed", { message: localizeMediaMessage(locale, state.message) });
+      return translate(locale, "mediaState.deleteFailed", {
+        message: localizeMediaMessage(locale, state.message, "mediaError.deleteFailedGeneric"),
+      });
   }
 }

@@ -441,7 +441,7 @@ describe("QA T16b1 — durées et tailles en anglais", () => {
   // T16b1 : « 1023 Ko » et « 1500 jours ». Attendu par le critère : inchangé.
   // Sans conséquence pratique (tailles entre 1000 et 1023 Ko, écran hors ligne
   // depuis plus de 2 ans) ; signalé, non bloquant.
-  it.fails("français inchangé pour les nombres à 4 chiffres (« 1023 Ko », « 1500 jours »)", () => {
+  it("français inchangé pour les nombres à 4 chiffres (« 1023 Ko », « 1500 jours »)", () => {
     expect(formatSize(1_048_000, "fr")).toBe("1023 Ko");
     expect(formatDuration(1500 * DAY, "fr")).toBe("1500 jours");
   });

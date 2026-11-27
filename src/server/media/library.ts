@@ -80,19 +80,30 @@ const MEDIA_MESSAGE_KEYS = [
   "mediaError.videoBroken",
   "mediaError.beingDeleted",
   "mediaError.stillUploading",
+  "mediaError.usedElsewhere",
   "error.otherTab",
 ] as const satisfies readonly MessageKey[];
 const MEDIA_MESSAGE_BY_FRENCH = new Map<string, MessageKey>(MEDIA_MESSAGE_KEYS.map((key) => [translate("fr", key), key]));
 
+/** Clé d'un message média français connu, ou undefined. */
+export function knownMediaMessageKey(frenchText: string): MessageKey | undefined {
+  return MEDIA_MESSAGE_BY_FRENCH.get(frenchText);
+}
+
 /**
  * Texte d'un message média dans la langue demandée. Français : inchangé.
  * Autre langue : message connu → traduit ; message inconnu (ex. avec une
- * durée ou une liste d'endroits) → message générique, jamais une phrase française.
+ * durée ou une liste d'endroits) → message générique du contexte (`fallback` :
+ * échec d'envoi par défaut, échec de suppression pour une suppression),
+ * jamais une phrase française.
  */
-export function localizeMediaMessage(locale: Locale, frenchText: string): string {
+export function localizeMediaMessage(
+  locale: Locale,
+  frenchText: string,
+  fallback: "mediaError.uploadFailedGeneric" | "mediaError.deleteFailedGeneric" = "mediaError.uploadFailedGeneric",
+): string {
   if (locale === "fr") return frenchText;
-  const key = MEDIA_MESSAGE_BY_FRENCH.get(frenchText);
-  return translateRef(locale, { key: key ?? "mediaError.uploadFailedGeneric" });
+  return translateRef(locale, { key: knownMediaMessageKey(frenchText) ?? fallback });
 }
 
 /**
@@ -245,7 +256,7 @@ export async function retryUpload(
 ): Promise<Job | null> {
   assertMediaId(mediaId);
   const media = await deps.data.media.get(ctx, mediaId);
-  if (media.deletingAt !== null) throw new ValidationError("Ce média est en cours de suppression.");
+  if (media.deletingAt !== null) throw new ValidationError({ key: "mediaError.beingDeleted" });
   if (media.xiboMediaId !== null) return null;
   const findActive = async () =>
     (await deps.data.jobs.list(ctx, { activeOnly: true })).find(
@@ -253,7 +264,7 @@ export async function retryUpload(
     );
   const reuse = (job: Job) => {
     if (job.type === "upload_media") return job;
-    throw new ValidationError("Ce média est en cours de suppression.");
+    throw new ValidationError({ key: "mediaError.beingDeleted" });
   };
   const existing = await findActive();
   if (existing) return reuse(existing);

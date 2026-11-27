@@ -12,7 +12,7 @@
 //   « (heure d'hiver) ».
 import { MAX_ITEM_YEAR, MIN_ITEM_YEAR, PERIOD_TOO_LATE } from "@/server/auth/period-limits";
 import { translate, type Locale } from "@/i18n";
-import { formatDateTime } from "@/i18n/format";
+import { formatDateTime, formatWallTime } from "@/i18n/format";
 import { formatParisDateTime } from "@/server/screens/format";
 
 const TIME_ZONE = "Europe/Paris";
@@ -87,7 +87,8 @@ export function parseParisInput(raw: string, label: "début" | "fin", locale: Lo
   const m = INPUT_PATTERN.exec(value);
   if (!m) return { ok: false, message: translate(locale, side === "start" ? "period.invalid.start" : "period.invalid.end") };
   const [y, mo, d] = [m[1]!, m[2]!, m[3]!];
-  const time = `${m[4]}:${m[5]}`;
+  // Heure saisie : « 02:30 » en français (inchangé), « 2:30 AM » en anglais.
+  const time = locale === "fr" ? `${m[4]}:${m[5]}` : formatWallTime(locale, `${m[4]}:${m[5]}`);
   // Date telle que saisie, écrite à la manière de la langue (jour/mois/année ou mois/jour/année).
   const date = locale === "fr" ? `${d}/${mo}/${y}` : `${mo}/${d}/${y}`;
   // L'an 2000 ou 2037 n'est cité que si c'est la vraie raison du refus.

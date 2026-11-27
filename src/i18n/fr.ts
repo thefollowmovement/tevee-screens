@@ -219,6 +219,15 @@ export const fr = {
   "period.until": "Jusqu'au {to}",
   "period.summerTime": "{date} (heure d'été)",
   "period.winterTime": "{date} (heure d'hiver)",
+  "publication.itemBeingDeleted": "« {name} » est en cours de suppression : retirez-le de l'écran avant de publier.",
+  "publication.itemNotReady":
+    "« {name} » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou retirez-le de l'écran.",
+  "editor.durationOutOfRange": "La durée doit être un nombre entier de secondes, entre 1 seconde et 24 heures.",
+  "period.invalidDate": "Date de la période d'affichage invalide.",
+  "period.endBeforeStart": "La fin de la période d'affichage doit être après son début.",
+  "period.tooEarlyLimit": "Les dates de la période d'affichage doivent être au plus tôt le 1er janvier 2000.",
+  "mediaError.usedElsewhere":
+    "Ce visuel est aussi utilisé ailleurs (autres restaurants, campagnes ou diffusions) : il ne peut pas être supprimé depuis votre compte.",
   "period.tooLate": "Les dates de la période d'affichage doivent être au plus tard le 31 décembre 2037.",
   "period.invalid.start": "La date de début de la période n'est pas valide : choisissez une date et une heure.",
   "period.invalid.end": "La date de fin de la période n'est pas valide : choisissez une date et une heure.",

@@ -464,7 +464,7 @@ describe("QA T16b1 — erreurs des actions en anglais", () => {
   // `localizedErrorMessage`, qui ne connaît pas ce message français sans code →
   // « Could not save. Check what you entered and try again. », trompeur (le
   // commerçant n'a rien saisi). Attendu : le message dédié, comme en français.
-  it.fails("publier sur un écran pas encore prêt : message dédié en anglais (pas « Could not save… »)", async () => {
+  it("publier sur un écran pas encore prêt : message dédié en anglais (pas « Could not save… »)", async () => {
     await as("a", "en");
     const editeur = await import("@/app/(client)/ecrans/[id]/actions");
     const r = await editeur.publierEcran(idle, form({ screenId: ids.vitrine, espaceClientId: f.ids.A }));

@@ -210,6 +210,15 @@ export const en: Dictionary = {
   "period.until": "Until {to}",
   "period.summerTime": "{date} (summer time)",
   "period.winterTime": "{date} (winter time)",
+  "publication.itemBeingDeleted": "“{name}” is being deleted: remove it from the screen before publishing.",
+  "publication.itemNotReady":
+    "“{name}” isn't ready yet (still uploading or the upload failed): wait for the upload to finish or remove it from the screen.",
+  "editor.durationOutOfRange": "The duration must be a whole number of seconds, between 1 second and 24 hours.",
+  "period.invalidDate": "Invalid display date.",
+  "period.endBeforeStart": "The end of the display dates must be after the start.",
+  "period.tooEarlyLimit": "Display dates must be no earlier than January 1, 2000.",
+  "mediaError.usedElsewhere":
+    "This file is also used elsewhere (other restaurants, campaigns or broadcasts): it can't be deleted from your account.",
   "period.tooLate": "Display dates must be no later than December 31, 2037.",
   "period.invalid.start": "The start date isn't valid: choose a date and a time.",
   "period.invalid.end": "The end date isn't valid: choose a date and a time.",

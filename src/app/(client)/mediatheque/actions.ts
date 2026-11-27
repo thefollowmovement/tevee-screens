@@ -7,10 +7,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
-import { AccessDeniedError, NotFoundError, ValidationError } from "@/server/auth";
+import { AccessDeniedError, localizedErrorMessage, NotFoundError, ValidationError } from "@/server/auth";
 import { getCurrentSession, isSameSpace } from "@/server/auth/next";
 import { deleteMedia, MediaInUseError } from "@/server/media";
-import { localizeMediaMessage, retryUpload } from "@/server/media/library";
+import { knownMediaMessageKey, localizeMediaMessage, retryUpload } from "@/server/media/library";
 
 export type MediaActionState =
   | { status: "idle" }
@@ -43,8 +43,12 @@ function failure(error: unknown, locale: Locale): MediaActionState {
   }
   if (error instanceof NotFoundError) return { status: "error", message: translate(locale, "mediaActions.notFound") };
   if (error instanceof ValidationError || error instanceof AccessDeniedError) {
-    // Messages français connus des médias retrouvés par leur clé ; inconnu en anglais → générique.
-    return { status: "error", message: localizeMediaMessage(locale, error.message) };
+    // Erreur avec code, ou message média connu → traduit ; sinon le message
+    // de la garde dans la langue de la personne (jamais un faux « serveur des écrans »).
+    if (!error.messageRef && knownMediaMessageKey(error.message)) {
+      return { status: "error", message: localizeMediaMessage(locale, error.message) };
+    }
+    return { status: "error", message: localizedErrorMessage(locale, error) };
   }
   throw error;
 }

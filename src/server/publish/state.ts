@@ -51,12 +51,8 @@ export function refusalRef(error: string | null | undefined): MessageRef | null 
  * technique et n'est jamais montrée).
  */
 export function readableRefusal(error: string | null | undefined): string | null {
-  if (!error) return null;
-  if (error === SCREEN_NOT_READY) return error;
-  for (const { before, after } of NAMED_REFUSALS) {
-    if (error.length > before.length + after.length && error.startsWith(before) && error.endsWith(after)) return error;
-  }
-  return null;
+  // Même reconnaissance que `refusalRef` : refus connu → le texte enregistré, tel quel.
+  return refusalRef(error) ? error! : null;
 }
 
 /** Clés et libellés des 3 étapes, partagés avec le worker. */

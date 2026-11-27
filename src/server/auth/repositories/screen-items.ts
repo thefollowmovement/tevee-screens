@@ -13,7 +13,7 @@ import {
   type Executor,
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
-import { periodDateRefusal } from "../period-limits";
+import { periodDateRefusalRef } from "../period-limits";
 import { findMediaForUse } from "./media";
 import { screenScopeCondition } from "./screen-scope";
 import { findVisibleScreen, lockVisibleScreen, type Screen } from "./screens";
@@ -51,20 +51,20 @@ function assertItemValues(values: { durationSeconds?: number | null; fromAt?: Da
     durationSeconds !== null &&
     (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > MAX_ITEM_DURATION_SECONDS)
   ) {
-    throw new ValidationError("La durée doit être un nombre entier de secondes, entre 1 seconde et 24 heures.");
+    throw new ValidationError({ key: "editor.durationOutOfRange" });
   }
   for (const date of [fromAt, toAt]) {
     if (date !== undefined && date !== null && (!(date instanceof Date) || Number.isNaN(date.getTime()))) {
-      throw new ValidationError("Date de la période d'affichage invalide.");
+      throw new ValidationError({ key: "period.invalidDate" });
     }
   }
   // Entre le 01/01/2000 00:00 et le 31/12/2037 23:59 (heure de Paris), voir period-limits.ts.
   for (const date of [fromAt, toAt]) {
-    const refusal = date ? periodDateRefusal(date) : null;
+    const refusal = date ? periodDateRefusalRef(date) : null;
     if (refusal) throw new ValidationError(refusal);
   }
   if (fromAt && toAt && toAt.getTime() <= fromAt.getTime()) {
-    throw new ValidationError("La fin de la période d'affichage doit être après son début.");
+    throw new ValidationError({ key: "period.endBeforeStart" });
   }
 }
 
