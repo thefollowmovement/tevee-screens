@@ -390,8 +390,7 @@ export async function GET() {
   return new Response(\`QA-PREUVE:\${r}\`);
 }
 `;
-  // Exception Mehdi 2026-11-23 : trou connu, fusion acceptée ; à corriger (backlog T14, 1er point : n'accepter import.meta.url qu'en 2e argument de `new URL` global, et `fileURLToPath` importé de node:url). Repasser en `it` une fois corrigé.
-  it.fails.each([
+  it.each([
     ["fonction fléchée à 2 paramètres", 'const pick = (_a: string, b: string) => b;\nconst base = pick("../favicon.ico", import.meta.url);'],
     ["expression de fonction", 'const pick2 = function (_a: string, x: string) { return x; };\nconst base = pick2("./", import.meta.url);'],
   ])("%s : le verrou doit refuser", (_label, decl) => {
@@ -405,13 +404,31 @@ describe("QA T06f — backlog (non bloquant selon la règle)", () => {
   it.todo(
     "tour 3, non exploitables (prouvé par build) : `fileURLToPath(import.meta.url)` puis `new W(new URL(p, pathToFileURL(chemin)))`, `import.meta.dirname` + pathToFileURL, `URL.parse(\"./\", import.meta.url)` réutilisé comme base — Turbopack ne les suit pas, Node exécute le fichier source d'origine dans src/ et échoue sur l'alias @/ ; `new W(path.join(import.meta.dirname, …))` et `new W(import.meta.dirname + …)` — build en échec (« Can't resolve <dynamic> »)",
   );
-  it.todo(
-    "import.meta.env (documenté par Turbopack : import.meta.env.DEV, MODE…) est refusé hors des tests : utiliser process.env.NODE_ENV ; à rappeler dans la doc si un ticket en a besoin",
-  );
-  it.todo(
-    "LIMITE DOCUMENTÉE MAIS EXPLOITABLE (prouvé par build, tour 2) : `const base = () => import.meta.url;` puis `new W(new URL(\"../../server/auth/repositories/screens.ts\", base()))` — Turbopack suit la fonction, compile le dépôt de la garde en fil d'exécution et la route renvoie « exit 0 » ; verrou vert. Piste : n'autoriser import.meta.url qu'en 2e argument direct de new URL(\"littéral\", …) ou dans fileURLToPath(import.meta.url)",
-  );
-  it.todo(
-    "limite documentée (prouvé par build, tour 2) : base par propriété `{ u: import.meta.url }.u` ou variable réaffectée — Turbopack ne la suit pas ; Node exécute alors le fichier source d'origine dans src/ (échoue ici sur l'alias @/ : « Cannot find package '@/server' »)",
-  );
+  it("import.meta.env (documenté par Turbopack : import.meta.env.DEV, MODE…) est refusé hors des tests : utiliser process.env.NODE_ENV (T14b, ancien it.todo)", () => {
+    const file = "src/app/env/route.ts";
+    const v = check({ [file]: 'export const dev = import.meta.env.DEV;\nexport function GET() { return new Response(String(dev)); }\n' });
+    expectRefused(v, file, /import\.meta autre que \.url, \.dirname, \.filename/);
+  });
+  it("ancienne LIMITE EXPLOITABLE (prouvé par build, tour 2) : `const base = () => import.meta.url;` puis `new W(new URL(\"../../server/auth/repositories/screens.ts\", base()))` : refusé (T14b, ancien it.todo)", () => {
+    const file = "src/app/f5/route.ts";
+    const v = check({
+      [file]: `import { Worker as W } from "node:worker_threads";
+const base = () => import.meta.url;
+export function GET() { new W(new URL("../../server/auth/repositories/screens.ts", base())); return new Response("x"); }
+`,
+    });
+    expectRefused(v, file, /import\.meta\.url hors liste blanche/);
+  });
+  it.each([
+    ["propriété `{ u: import.meta.url }.u`", "{ u: import.meta.url }.u"],
+    ["variable réaffectée", "(() => { let b = \"\"; b = import.meta.url; return b; })()"],
+  ])("ancienne limite documentée (prouvé par build, tour 2) : base par %s : refusé (T14b, ancien it.todo)", (_label, base) => {
+    const file = "src/app/f6/route.ts";
+    const v = check({
+      [file]: `import { Worker as W } from "node:worker_threads";
+export function GET() { new W(new URL("../../server/auth/repositories/screens.ts", ${base})); return new Response("x"); }
+`,
+    });
+    expectRefused(v, file, /import\.meta\.url hors liste blanche/);
+  });
 });
