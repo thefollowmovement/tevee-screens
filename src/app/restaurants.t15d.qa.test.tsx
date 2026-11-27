@@ -296,11 +296,22 @@ describe("QA T15d — page diffusion express", () => {
   });
 
   it("plusieurs restaurants, un seul 24 h/24 : option proposée (l'autre restaurant ferme)", async () => {
-    await setAllDay(ids.bastille);
-    await as("a");
-    const Page = (await import("@/app/(client)/diffusion-express/page")).default;
-    const html = await render(() => Page());
-    expect(closingInput(html)).not.toBe("");
-    expect(closingInput(html)).not.toMatch(/disabled/);
+    // Heure figée en pleine journée (12:00 à Paris) : sinon, entre 01:30 et
+    // 06:00, Montmartre serait vu « déjà fermé » et l'option grisée (T14a).
+    // Seule la date est simulée : les minuteries réelles restent en place.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-26T11:00:00Z"));
+    try {
+      // Écrans « vus à l'instant », comme dans le jeu de données, mais à l'heure figée.
+      await f.handle.db.update(screens).set({ lastSeenAt: new Date() });
+      await setAllDay(ids.bastille);
+      await as("a");
+      const Page = (await import("@/app/(client)/diffusion-express/page")).default;
+      const html = await render(() => Page());
+      expect(closingInput(html)).not.toBe("");
+      expect(closingInput(html)).not.toMatch(/disabled/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
