@@ -77,6 +77,8 @@ vi.mock("@/server/db/unsafe-system", async (importOriginal) => ({
 /** Jeudi 26 novembre 2026, 11:30 à Paris. */
 const NOW = new Date("2026-11-26T10:30:00Z");
 const HOUR = 3_600_000;
+/** Identifiant valide (UUID v4) qui ne peut exister en base : élément introuvable, à coup sûr. */
+const MISSING_ID = "00000000-0000-4000-8000-000000000000";
 
 let f: AuthFixture;
 let storageDir: string;
@@ -556,6 +558,23 @@ describe("T16c1 : admin réglé en anglais — pages", () => {
     expect(running).toContain("Current step: Dedicated playlist.");
   });
 
+  it("écran retiré (nom neutre de l'application) : nom anglais au titre, dans la liste et pré-rempli ; base inchangée", async () => {
+    await adminIn("en");
+    const { unassignedScreenName } = await import("@/server/auth");
+    await f.handle.db.update(screens).set({ name: unassignedScreenName(7) }).where(eq(screens.id, ids.hall));
+    const overview = await overviewPage();
+    expectEnglish({ overview });
+    expect(overview).toContain("“Unassigned screen #7”");
+    expect(overview).toContain('value="Unassigned screen #7"');
+    expect(overview).toContain('aria-label="Assign and prepare the screen: Unassigned screen #7"');
+    const screenHtml = await screenPage(ids.hall);
+    expect(screenHtml).toContain(">Unassigned screen #7</h1>");
+    const [row] = await f.handle.db.select({ name: screens.name }).from(screens).where(eq(screens.id, ids.hall));
+    expect(row!.name).toBe("Écran non attribué n° 7");
+    await adminIn("fr");
+    expect(await overviewPage()).toContain('value="Écran non attribué n° 7"');
+  });
+
   it("écarts avec Xibo : phrase de l'écart, niveau, depuis, revérification", async () => {
     await adminIn("en");
     const html = await driftsPage();
@@ -752,7 +771,7 @@ describe("T16c1 : réponses des actions admin dans la langue de l'admin", () => 
     r = await both(() => actions.relancerPreparation(idle, form({ screenId: "inconnu" })));
     expect(r.en).toEqual(err(adminEn["admin.action.screenNotFound"]));
     expect(r.fr).toEqual(err(adminFr["admin.action.screenNotFound"]));
-    r = await both(() => actions.reverifierEcran(idle, form({ screenId: ids.fourB.replace(/.$/, "0") })));
+    r = await both(() => actions.reverifierEcran(idle, form({ screenId: MISSING_ID })));
     expect(r.en).toEqual(err(adminEn["admin.action.screenNotFound"]));
     // Changer de restaurant : écran non attribué ; succès.
     const move = (screenId: string, restaurantId: string) =>
@@ -788,7 +807,7 @@ describe("T16c1 : réponses des actions admin dans la langue de l'admin", () => 
       ),
     ).toEqual({ status: "ok", message: "Restaurant “Bastille” saved." });
     expect(
-      await actions.modifierRestaurant(idleRestaurant, form({ restaurantId: ids.nation.replace(/.$/, "0"), nom: "X" })),
+      await actions.modifierRestaurant(idleRestaurant, form({ restaurantId: MISSING_ID, nom: "X" })),
     ).toMatchObject(err("This restaurant can't be found. Reload the page."));
     const access = await actions.reglerRestaurantsUtilisateur(
       idleRestaurant,

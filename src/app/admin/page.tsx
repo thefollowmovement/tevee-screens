@@ -250,7 +250,15 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                     {clientName.get(m.clientId) ?? t("admin.unknownClient")} ·{" "}
                     {t("admin.overview.blocked.xiboName", { id: m.id })}
                   </p>
-                  {m.lastError && <p className="text-sm break-words text-prune/75">{m.lastError}</p>}
+                  {/* Texte brut écrit par le worker : dans le détail technique, comme ailleurs (T16c1). */}
+                  {m.lastError && (
+                    <details className="text-sm text-prune/75">
+                      <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
+                        {t("admin.technicalDetail")}
+                      </summary>
+                      <p className="break-words whitespace-pre-wrap">{m.lastError}</p>
+                    </details>
+                  )}
                 </div>
                 <form action={debloquerMedia}>
                   <input type="hidden" name="mediaId" value={m.id} />

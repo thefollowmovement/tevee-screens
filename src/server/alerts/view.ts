@@ -16,7 +16,7 @@ import {
   type ClientAlert,
   type DataAccess,
 } from "@/server/auth";
-import { adminDateTime } from "@/server/admin/format";
+import { adminDateTime, adminScreenName } from "@/server/admin/format";
 import { formatParisDateTime, offlineDuration } from "@/server/screens/format";
 import { offlineThresholdMinutes } from "@/server/screens/overview";
 import { computeScreenState } from "@/server/screens/status";
@@ -163,7 +163,7 @@ export async function loadAdminAlerts(
   const type = options.type && (ADMIN_ALERT_FILTERS as readonly string[]).includes(options.type) ? options.type : undefined;
   const rows = await data.alerts.listForTeam(ctx, { unresolvedOnly: true, type, limit: 300 });
   const clientNames = new Map((await data.clients.list(ctx)).map((c) => [c.id, c.name]));
-  const screenNames = new Map((await data.screens.list(ctx)).map((s) => [s.id, s.name]));
+  const screenNames = new Map((await data.screens.list(ctx)).map((s) => [s.id, adminScreenName(locale, s)]));
   const totalOpen = [...openByClient.values()].reduce((a, b) => a + b, 0);
   return {
     openByClient,

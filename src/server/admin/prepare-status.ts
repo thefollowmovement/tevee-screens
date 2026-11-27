@@ -94,7 +94,7 @@ function isStep(value: unknown): value is JobStep {
     typeof v.key === "string" &&
     typeof v.label === "string" &&
     typeof v.status === "string" &&
-    v.status in STEP_STATUS_LABELS
+    Object.hasOwn(STEP_STATUS_LABELS, v.status)
   );
 }
 

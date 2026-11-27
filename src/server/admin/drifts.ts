@@ -15,7 +15,7 @@ import {
   type Job,
 } from "@/server/auth";
 import { formatDuration } from "@/server/screens/format";
-import { adminDateTime } from "./format";
+import { adminDateTime, adminScreenName } from "./format";
 import { reconcileCheckView, type ReconcileCheckView } from "./reconcile-check";
 
 /** Nombre maximal d'écarts lus pour la page (les plus anciens). */
@@ -66,7 +66,8 @@ export interface DriftsPage {
 
 export interface DriftsInput {
   alerts: Alert[];
-  screens: { id: string; name: string; clientId: string | null; restaurantId: string | null }[];
+  /** `xiboDisplayId` (facultatif) : traduit le nom neutre d'un écran retiré (T16c1). */
+  screens: { id: string; name: string; clientId: string | null; restaurantId: string | null; xiboDisplayId?: number }[];
   clients: { id: string; name: string }[];
   restaurants: { id: string; clientId: string; name: string }[];
   /** Dernière tâche `reconcile` de chaque écran concerné. */
@@ -108,7 +109,11 @@ export function buildDriftGroups(input: DriftsInput, now: Date, locale: Locale =
       oldest: Number.POSITIVE_INFINITY,
       group: {
         screenId,
-        screenName: screen?.name ?? translateAdmin(locale, "admin.drifts.screenNotFound"),
+        screenName: screen
+          ? screen.xiboDisplayId === undefined
+            ? screen.name
+            : adminScreenName(locale, { ...screen, xiboDisplayId: screen.xiboDisplayId })
+          : translateAdmin(locale, "admin.drifts.screenNotFound"),
         clientName: clientId
           ? (clientNames.get(clientId) ?? translateAdmin(locale, "admin.unknownClient"))
           : translateAdmin(locale, "admin.drifts.noClient"),

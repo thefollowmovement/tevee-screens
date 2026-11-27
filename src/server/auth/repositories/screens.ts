@@ -104,9 +104,13 @@ function cleanScreenName(name: string): string {
   return cleaned;
 }
 
-/** Nom neutre d'un écran libéré (le nom donné par l'ancien client ne reste pas). */
+/**
+ * Nom neutre d'un écran libéré (le nom donné par l'ancien client ne reste pas).
+ * Toujours enregistré en français ; traduit à l'affichage pour l'équipe Tevee
+ * (`adminScreenName`, T16c1).
+ */
 export function unassignedScreenName(xiboDisplayId: number): string {
-  return `Écran non attribué n° ${xiboDisplayId}`;
+  return translateAdmin("fr", "admin.unassignedScreenName", { id: xiboDisplayId });
 }
 
 /** Résultat d'une attribution (ou libération) accompagnée de sa tâche Xibo. */

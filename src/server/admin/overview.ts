@@ -18,7 +18,7 @@ import {
 import { formatLastContact } from "@/server/screens/format";
 import { offlineThresholdMinutes } from "@/server/screens/overview";
 import { computeScreenState, type ScreenDisplayState } from "@/server/screens/status";
-import { adminDateTime } from "./format";
+import { adminDateTime, adminScreenName } from "./format";
 import { prepareJobView, type PrepareJobView } from "./prepare-status";
 
 export interface AdminScreenView {
@@ -103,7 +103,8 @@ function toView(
   const job = latest.get(screen.id);
   return {
     id: screen.id,
-    name: screen.name,
+    // Nom neutre d'un écran retiré traduit à l'affichage ; nom saisi jamais traduit.
+    name: adminScreenName(locale, screen),
     xiboDisplayId: screen.xiboDisplayId,
     clientId: screen.clientId,
     clientName: screen.clientId ? (clientNames.get(screen.clientId) ?? null) : null,

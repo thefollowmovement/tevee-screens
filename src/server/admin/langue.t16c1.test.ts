@@ -7,7 +7,8 @@ import { auditActionLabel } from "@/app/admin/journal/labels";
 import { restaurantAccessLabel, restaurantAccessSentence } from "@/app/admin/clients/acces";
 import type { Job } from "@/server/auth";
 import { alertTypeLabel, ALERT_TYPE_LABELS, reconcileDriftText } from "@/server/alerts/types";
-import { adminDateTime } from "./format";
+import { unassignedScreenName } from "@/server/auth";
+import { adminDateTime, adminScreenName } from "./format";
 import { prepareJobView, STEP_STATUS_LABELS } from "./prepare-status";
 import { RECONCILE_XIBO_FAILED, reconcileCheckView } from "./reconcile-check";
 
@@ -246,5 +247,35 @@ describe("écarts, alertes, journal, accès : libellés dans chaque langue", () 
     expect(restaurantAccessSentence(true, ["b"], names)).toBe("limité à Bastille");
     expect(restaurantAccessSentence(true, ["b"], names, { locale: "en" })).toBe("limited to Bastille");
     expect(restaurantAccessSentence(false, [], names, { locale: "en" })).toBe("all restaurants");
+  });
+});
+
+describe("tour 2 : nom neutre d'un écran retiré, étapes illisibles", () => {
+  it("nom neutre enregistré en français, traduit à l'affichage seulement s'il est exactement celui de l'application", () => {
+    expect(unassignedScreenName(3)).toBe("Écran non attribué n° 3");
+    const released = { name: unassignedScreenName(3), clientId: null, xiboDisplayId: 3 };
+    expect(adminScreenName("en", released)).toBe("Unassigned screen #3");
+    expect(adminScreenName("fr", released)).toBe("Écran non attribué n° 3");
+    // Nom saisi par une personne, autre numéro, ou écran attribué : jamais traduit.
+    expect(adminScreenName("en", { name: "Hall 7", clientId: null, xiboDisplayId: 7 })).toBe("Hall 7");
+    expect(adminScreenName("en", { name: unassignedScreenName(4), clientId: null, xiboDisplayId: 3 })).toBe(
+      "Écran non attribué n° 4",
+    );
+    expect(adminScreenName("en", { ...released, clientId: "client-a" })).toBe("Écran non attribué n° 3");
+  });
+
+  it("étape au statut hérité d'Object (« toString ») : ignorée, la page ne plante pas", () => {
+    const v = prepareJobView(
+      job({
+        status: "running",
+        steps: [
+          { key: "folder", label: "Dossier du client dans Xibo", status: "toString" },
+          { key: "playlist", label: "Playlist dédiée", status: "running" },
+        ] as unknown as Job["steps"],
+      }),
+      "en",
+    );
+    expect(v.steps.map((s) => s.key)).toEqual(["playlist"]);
+    expect(v.message).toBe("Current step: Dedicated playlist.");
   });
 });

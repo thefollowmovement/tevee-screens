@@ -6,7 +6,9 @@
 // répétée d'octobre est affichée deux fois ; garder l'instant exact dans un
 // attribut `dateTime`).
 import type { Locale } from "@/i18n";
+import { translateAdmin } from "@/i18n/admin";
 import { formatDateTime, PARIS_TIME_ZONE } from "@/i18n/format";
+import { unassignedScreenName } from "@/server/auth";
 import { formatParisDateTime } from "@/server/screens/format";
 
 const enWithSeconds = new Intl.DateTimeFormat("en-US", {
@@ -26,4 +28,18 @@ export function adminDateTime(locale: Locale, date: Date, options: { seconds?: b
   if (Number.isNaN(date.getTime())) return "";
   // Espace fine insécable de certaines versions d'ICU avant AM/PM → espace insécable (comme `formatDateTime`).
   return enWithSeconds.format(date).replace(/[  ](AM|PM)$/, " $1");
+}
+
+/**
+ * Nom d'un écran montré à l'équipe Tevee (T16c1). Le nom neutre d'un écran
+ * retiré (« Écran non attribué n° 3 », enregistré en français) est traduit à
+ * l'affichage (« Unassigned screen #3 ») ; un nom saisi par une personne, ou
+ * le nom d'un écran attribué, n'est jamais traduit.
+ */
+export function adminScreenName(
+  locale: Locale,
+  screen: { name: string; clientId: string | null; xiboDisplayId: number },
+): string {
+  if (screen.clientId !== null || screen.name !== unassignedScreenName(screen.xiboDisplayId)) return screen.name;
+  return translateAdmin(locale, "admin.unassignedScreenName", { id: screen.xiboDisplayId });
 }

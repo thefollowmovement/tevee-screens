@@ -36,6 +36,7 @@ export const adminFr = {
   "admin.creating": "Création…",
   "admin.screenLine": "Écran Xibo n° {id} · {state} · dernier contact {lastContact}",
   "admin.restaurantSuffix": " · restaurant « {name} »",
+  "admin.unassignedScreenName": "Écran non attribué n° {id}",
   "admin.screenState.online": "En ligne · à jour",
   "admin.screenState.downloading": "Téléchargement",
   "admin.screenState.offline": "Hors ligne",

@@ -30,6 +30,7 @@ export const adminEn: AdminDictionary = {
   "admin.creating": "Creating…",
   "admin.screenLine": "Xibo display #{id} · {state} · last seen {lastContact}",
   "admin.restaurantSuffix": " · restaurant “{name}”",
+  "admin.unassignedScreenName": "Unassigned screen #{id}",
   "admin.screenState.online": "Online · up to date",
   "admin.screenState.downloading": "Downloading",
   "admin.screenState.offline": "Offline",

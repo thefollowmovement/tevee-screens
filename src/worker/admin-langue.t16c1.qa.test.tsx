@@ -281,7 +281,7 @@ describe("T16c1 QA : parcours admin en anglais contre le Xibo simulé", () => {
     expectNoFrench(withoutNeutralName(page));
   });
 
-  // DÉFAUT (T16c1, critère 1 « jamais de phrase française côté anglais ») :
+  // DÉFAUT CORRIGÉ au tour 2 (T16c1, critère 1 « jamais de phrase française côté anglais ») :
   // au retrait, l'application renomme l'écran « Écran non attribué n° 3 »
   // (`unassignedScreenName`, src/server/auth/repositories/screens.ts), texte
   // français écrit en base puis affiché tel quel à l'admin réglé en English :
@@ -289,7 +289,7 @@ describe("T16c1 QA : parcours admin en anglais contre le Xibo simulé", () => {
   // d'ensemble, nom proposé dans « Name shown to the client » et étiquettes
   // lues (« Assign and prepare the screen: Écran non attribué n° 3 »).
   // Attendu en anglais : un nom neutre anglais (ex. « Unassigned screen #3 »).
-  it.fails("écran retiré par un admin en anglais : son nom neutre n'est pas une phrase française", async () => {
+  it("écran retiré par un admin en anglais : son nom neutre n'est pas une phrase française", async () => {
     const a = await import("@/app/admin/gestion-actions");
     const screenId = screenOf[3]!;
     await attempt(() =>
@@ -305,6 +305,9 @@ describe("T16c1 QA : parcours admin en anglais contre le Xibo simulé", () => {
       expect(html).not.toMatch(NEUTRAL_NAME);
       expectNoFrench(html);
     }
+    // Nom neutre anglais sur la page de l'écran et dans « New screens detected » (tour 2).
+    expect(page).toMatch(/Unassigned screen #\d+/);
+    expect(overview).toMatch(/Unassigned screen #\d+/);
   });
 
   it("revérification : aucun écart, puis un écart (mise en page supprimée dans Xibo), puis Xibo injoignable et jeton expiré", async () => {
