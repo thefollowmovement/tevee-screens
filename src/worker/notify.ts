@@ -9,6 +9,9 @@
 // - Envoi en échec : les alertes sont remises « à envoyer », nouvel essai
 //   plus tard (délai doublé à chaque échec, 1 h au plus). Jamais d'erreur
 //   remontée à la boucle, jamais d'identifiants SMTP dans les journaux.
+// - Arrêt du worker (T14d) : `drain` attend l'envoi en cours au plus
+//   `SHUTDOWN_EMAIL_WAIT_MS`, puis l'abandonne (connexion SMTP fermée) et lève
+//   notre réservation ; plus aucune écriture en base ensuite.
 import { and, asc, eq, gte, inArray, isNull, lt, lte, or } from "drizzle-orm";
 import { alerts, clients } from "@/server/db/schema";
 import { redactSmtpSecrets, type AlertEmailConfig } from "@/server/alerts/email-config";
@@ -35,6 +38,13 @@ export interface AlertMailer {
 export interface AlertNotifier {
   /** Envoie (au plus) un e-mail regroupant les alertes importantes ouvertes et pas encore envoyées. */
   run(deps: Pick<WorkerDeps, "db" | "logger" | "now">): Promise<{ sent: number }>;
+  /**
+   * Arrêt du worker : plus aucun nouvel envoi ; l'envoi en cours est attendu
+   * au plus `timeoutMs`, puis abandonné (sa connexion fermée, il ne peut plus
+   * aboutir ni écrire en base) et seule notre réservation est levée. Une fois
+   * la promesse résolue, le notificateur n'écrit plus jamais en base.
+   */
+  drain?(deps: Pick<WorkerDeps, "db" | "logger">, timeoutMs: number): Promise<void>;
 }
 
 /** Nombre maximal d'alertes par e-mail (les suivantes partent au passage suivant). */
@@ -51,6 +61,13 @@ export const CLAIM_STALE_MS = 5 * 60_000;
  * abandonné ne puisse jamais aboutir après qu'un autre passage a repris l'alerte.
  */
 export const SEND_HARD_LIMIT_MS = 4 * 60_000;
+/**
+ * Arrêt du worker : attente maximale de l'e-mail en cours avant de fermer la
+ * base (au-delà, envoi abandonné ; il repartira au prochain démarrage). Court
+ * pour ne pas retenir un arrêt (systemd, Docker tuent souvent après 30 s), plus
+ * long que les délais SMTP de connexion et d'accueil (10 s).
+ */
+export const SHUTDOWN_EMAIL_WAIT_MS = 20_000;
 /** « Xibo injoignable » n'est envoyé que si la panne dure depuis plus que ceci. */
 export const XIBO_UNREACHABLE_EMAIL_AFTER_MS = 10 * 60_000;
 const BACKOFF_START_MS = 60_000;
@@ -89,11 +106,15 @@ export function createAlertNotifier(options: {
   const hardLimitMs = Math.min(options.hardLimitMs ?? SEND_HARD_LIMIT_MS, Math.max(1, claimStaleMs - 1));
   let backoffMs = 0;
   let notBefore = 0;
+  /** Arrêt demandé (`drain`) : plus aucun nouvel envoi. */
+  let closing = false;
+  /** Envois partis et pas encore terminés (y compris au-delà du délai global). */
+  const inFlight = new Set<InFlightSend>();
 
   return {
     async run(deps) {
       const now = deps.now();
-      if (now.getTime() < notBefore) return { sent: 0 };
+      if (closing || now.getTime() < notBefore) return { sent: 0 };
       const { db, logger } = deps;
 
       let claimed: { id: string; type: string; message: string; level: string; createdAt: Date; clientName: string | null }[];
@@ -161,35 +182,70 @@ export function createAlertNotifier(options: {
       }
       const ids = claimed.map((a) => a.id);
       const claimedAt = now;
+      if (closing) {
+        // Arrêt demandé pendant la réservation : rien n'est envoyé, réservation levée.
+        await releaseClaim(deps, ids, claimedAt);
+        return { sent: 0 };
+      }
 
       // L'envoi d'origine est suivi jusqu'au bout, même au-delà du délai global :
       // - abouti (même tard) : `notified_at` est écrit ;
       // - en échec (même tard) : NOTRE réservation est levée (nouvel essai) ;
       // - au-delà de la limite dure (< délai de reprise) : abandonné, la
-      //   connexion SMTP est fermée, il ne peut plus aboutir après une reprise.
+      //   connexion SMTP est fermée, il ne peut plus aboutir après une reprise ;
+      // - abandonné à l'arrêt du worker (`drain`) : plus aucune écriture.
       const abort = new AbortController();
       const hardTimer = setTimeout(() => abort.abort(), hardLimitMs);
       hardTimer.unref?.();
-      const tracked = Promise.resolve()
-        .then(() => mailer.send(buildMail(config, claimed, options.appUrl), abort.signal))
-        .then(
-          async () => {
-            clearTimeout(hardTimer);
-            await markSent(deps, ids);
-          },
-          async (error: unknown) => {
-            clearTimeout(hardTimer);
+      let abandon!: () => void;
+      const abandoned = new Promise<never>((_, reject) => {
+        abandon = () => reject(new SendAbandonedError("envoi abandonné à l'arrêt du worker"));
+      });
+      const entry: InFlightSend = {
+        state: "sending",
+        done: Promise.resolve(),
+        abandon() {
+          entry.state = "abandoned";
+          clearTimeout(hardTimer);
+          abort.abort();
+          abandon();
+          return releaseClaim(deps, ids, claimedAt);
+        },
+      };
+      const tracked = Promise.race([
+        Promise.resolve().then(() => mailer.send(buildMail(config, claimed, options.appUrl), abort.signal)),
+        abandoned,
+      ]).then(
+        async () => {
+          clearTimeout(hardTimer);
+          if (entry.state === "abandoned") return;
+          entry.state = "writing";
+          await markSent(deps, ids);
+        },
+        async (error: unknown) => {
+          clearTimeout(hardTimer);
+          if (entry.state !== "abandoned") {
+            entry.state = "writing";
             await releaseClaim(deps, ids, claimedAt);
-            throw error;
-          },
-        );
+          }
+          throw error;
+        },
+      );
+      entry.done = tracked.then(
+        () => {},
+        () => {},
+      );
+      inFlight.add(entry);
+      void entry.done.then(() => inFlight.delete(entry));
 
       try {
         await withTimeout(tracked, sendTimeoutMs);
       } catch (error) {
         backoffMs = backoffMs === 0 ? BACKOFF_START_MS : Math.min(backoffMs * 2, BACKOFF_MAX_MS);
         notBefore = now.getTime() + backoffMs;
-        if (error instanceof SendTimeoutError) {
+        if (error instanceof SendAbandonedError) {
+          logger.warn(`E-mail d'alerte non envoyé : ${error.message} (${claimed.length} alerte(s), envoi au prochain démarrage).`);
+        } else if (error instanceof SendTimeoutError) {
           // Délai global dépassé : la réservation est GARDÉE (l'e-mail part peut-être
           // encore) ; l'issue de l'envoi d'origine décidera, sinon la reprise après
           // `claimStaleMs`.
@@ -197,7 +253,9 @@ export function createAlertNotifier(options: {
             `E-mail d'alerte : ${error.message}, envoi laissé en cours (abandonné après ${Math.round(hardLimitMs / 60_000)} min) ; nouvel essai dans ${Math.round(backoffMs / 60_000)} min s'il échoue.`,
           );
           tracked.then(
-            () => logger.info(`E-mail d'alerte finalement envoyé (${claimed.length} alerte(s)).`),
+            () => {
+              if (entry.state !== "abandoned") logger.info(`E-mail d'alerte finalement envoyé (${claimed.length} alerte(s)).`);
+            },
             (late: unknown) => logger.error(`E-mail d'alerte finalement non envoyé (${safeMessage(late, config)}).`),
           );
         } else {
@@ -212,6 +270,32 @@ export function createAlertNotifier(options: {
       notBefore = 0;
       logger.info(`E-mail d'alerte envoyé (${claimed.length} alerte(s)).`);
       return { sent: claimed.length };
+    },
+
+    async drain(deps, timeoutMs) {
+      closing = true;
+      if (inFlight.size === 0) return;
+      deps.logger.info(
+        `Arrêt : un e-mail d'alerte est en cours d'envoi, attente de ${Math.round(timeoutMs / 1000)} s au plus avant de fermer la base…`,
+      );
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finished = await Promise.race([
+        Promise.all([...inFlight].map((e) => e.done)).then(() => true),
+        new Promise<false>((resolve) => {
+          timer = setTimeout(() => resolve(false), timeoutMs);
+          timer.unref?.();
+        }),
+      ]);
+      clearTimeout(timer);
+      if (finished) return;
+      const pending = [...inFlight];
+      // Envoi encore en cours : abandonné (connexion fermée), notre réservation levée.
+      // Écriture en base déjà commencée (envoi abouti juste avant) : on la laisse finir.
+      await Promise.all(pending.map((e) => (e.state === "sending" ? e.abandon() : e.done)));
+      await Promise.all(pending.map((e) => e.done));
+      deps.logger.warn(
+        `Arrêt : l'e-mail d'alerte n'est pas parti en ${Math.round(timeoutMs / 1000)} s : envoi abandonné, il repartira au prochain démarrage du worker.`,
+      );
     },
   };
 
@@ -243,6 +327,20 @@ export function createAlertNotifier(options: {
 
 class SendTimeoutError extends Error {
   override name = "SendTimeoutError";
+}
+
+class SendAbandonedError extends Error {
+  override name = "SendAbandonedError";
+}
+
+/** Envoi suivi par le notificateur (pour l'arrêt du worker). */
+interface InFlightSend {
+  /** `sending` : SMTP en cours ; `writing` : issue connue, écriture en base en cours ; `abandoned` : abandonné à l'arrêt. */
+  state: "sending" | "writing" | "abandoned";
+  /** Résolue quand l'envoi et son écriture en base sont terminés (jamais rejetée). */
+  done: Promise<void>;
+  /** Abandonne l'envoi (signal + fermeture SMTP) et lève notre réservation. */
+  abandon(): Promise<void>;
 }
 
 /** Rejette si `promise` n'a pas abouti dans le délai (un SMTP très lent ne retient rien). */

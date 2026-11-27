@@ -70,7 +70,7 @@ npm run mock:xibo   # terminal 1 : Xibo simulé sur http://127.0.0.1:4010
 npm run worker      # terminal 2 : lit .env.local (copie de .env.example), puis tourne en boucle
 ```
 
-Ctrl+C arrête le worker proprement (la tâche en cours se termine d'abord ; un deuxième Ctrl+C force l'arrêt). Réglages dans `.env.example` : `WORKER_SYNC_INTERVAL_MS`, `WORKER_JOB_POLL_MS`, `SCREEN_OFFLINE_AFTER_MIN`, `STORAGE_DIR`.
+Ctrl+C arrête le worker proprement (la tâche en cours se termine d'abord, un e-mail d'alerte en cours d'envoi est attendu 20 s au plus ; un deuxième Ctrl+C force l'arrêt). **Un seul worker par base PostgreSQL** : un deuxième worker lancé sur la même base s'arrête tout de suite avec le message « Un autre worker tourne déjà sur cette base : arrêt. » Réglages dans `.env.example` : `WORKER_SYNC_INTERVAL_MS`, `WORKER_JOB_POLL_MS`, `SCREEN_OFFLINE_AFTER_MIN`, `STORAGE_DIR`.
 
 En service (systemd, Docker…), lancer directement `npx tsx --conditions=react-server src/worker/index.ts` (avec les variables d'environnement du service) plutôt que `npm run worker` : `npm run` ne transmet pas toujours SIGTERM au worker, qui ne pourrait alors pas s'arrêter proprement.
 
