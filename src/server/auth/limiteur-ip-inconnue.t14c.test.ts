@@ -3,6 +3,7 @@
 // compte (e-mail) s'applique toujours ; une IP connue garde sa limite.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuthFixture, EMAILS, PASSWORDS, type AuthFixture } from "./auth-test-helpers";
+import { authConfigWarnings } from "./config";
 import { LOGIN_LIMITS, LoginAttemptGuard, UNKNOWN_IP } from "./login-rate-limit";
 import { clientIp } from "./next";
 import { createAuthService } from "./session";
@@ -24,6 +25,16 @@ describe("clientIp : cas qui donnent l'adresse « inconnue »", () => {
 
   it("adresse connue avec un proxy de confiance", () => {
     expect(clientIp(new Headers({ "x-forwarded-for": "1.2.3.4, 203.0.113.5" }), 1)).toBe("203.0.113.5");
+  });
+});
+
+describe("avertissement de démarrage (production, TRUSTED_PROXY_HOPS=0)", () => {
+  it("dit que la limite par IP est désactivée et que la table des tentatives peut être remplie", () => {
+    const texte = authConfigWarnings({ NODE_ENV: "production", TRUSTED_PROXY_HOPS: "0" }).join(" ");
+    expect(texte).toMatch(/par adresse IP est alors désactivée/);
+    expect(texte).toMatch(/remplir la table des tentatives/);
+    expect(texte).toMatch(/refusées pendant 15 minutes/);
+    expect(texte).toMatch(/TRUSTED_PROXY_HOPS=1/);
   });
 });
 

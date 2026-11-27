@@ -14,12 +14,27 @@ export class DatabaseConfigError extends Error {
   }
 }
 
+const PGLITE_PREFIX = "pglite:";
+
+/**
+ * Dossier d'une valeur `pglite:…` (déjà nettoyée), ou `null` pour une base en
+ * mémoire (`pglite:`, `pglite:memory`, `pglite:memory://`). Règle unique,
+ * utilisée par `checkDatabaseUrl` et `resolveDatabaseTarget`.
+ */
+export function pgliteDataDir(value: string): string | null {
+  const rest = value.slice(PGLITE_PREFIX.length).trim();
+  return rest === "" || rest === "memory" || rest === "memory://" ? null : rest;
+}
+
 /**
  * Vérifie `DATABASE_URL` et renvoie la valeur nettoyée (espaces retirés).
  * - absente ou vide : refusée en production (la base serait en mémoire et
  *   perdue au redémarrage) ; ailleurs, chaîne vide = PGlite en mémoire
  *   (comportement de dev et de test inchangé) ;
- * - sinon, doit commencer par `postgres://`, `postgresql://` ou `pglite:`.
+ * - sinon, doit commencer (en minuscules) par `postgres://`, `postgresql://`
+ *   ou `pglite:` ;
+ * - en production, une PGlite EN MÉMOIRE (`pglite:`, `pglite:memory`…) est
+ *   refusée ; `pglite:<dossier>` reste accepté (tests de bout en bout).
  */
 export function checkDatabaseUrl(
   url: string | undefined,
@@ -36,11 +51,19 @@ export function checkDatabaseUrl(
     }
     return "";
   }
-  if (ACCEPTED_DATABASE_PREFIXES.some((prefix) => value.startsWith(prefix))) return value;
-  throw new DatabaseConfigError(
-    `DATABASE_URL n'est pas une adresse de base acceptée${describeScheme(value)} : elle doit commencer par ` +
-      "postgres://, postgresql:// ou pglite: (par exemple pglite:./.pglite/dev en local).",
-  );
+  if (!ACCEPTED_DATABASE_PREFIXES.some((prefix) => value.startsWith(prefix))) {
+    throw new DatabaseConfigError(
+      `DATABASE_URL n'est pas une adresse de base acceptée${describeScheme(value)} : elle doit commencer par ` +
+        "postgres://, postgresql:// ou pglite: (en minuscules ; par exemple pglite:./.pglite/dev en local).",
+    );
+  }
+  if (nodeEnv === "production" && value.startsWith(PGLITE_PREFIX) && pgliteDataDir(value) === null) {
+    throw new DatabaseConfigError(
+      "DATABASE_URL : base en mémoire refusée en production, les données seraient perdues au redémarrage. " +
+        "Indiquez l'adresse de la base PostgreSQL (postgres://utilisateur:motdepasse@hote:5432/base).",
+    );
+  }
+  return value;
 }
 
 /**

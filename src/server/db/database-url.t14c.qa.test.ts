@@ -33,7 +33,13 @@ describe("QA T14c — DATABASE_URL : espaces et caractères invisibles", () => {
   it.each(MODES)("mode %j : espaces, tabulations et retours à la ligne autour sont retirés", (mode) => {
     expect(checkDatabaseUrl("  postgres://u:p@h:5432/b  ", mode)).toBe("postgres://u:p@h:5432/b");
     expect(checkDatabaseUrl("\tpostgresql://u@h/b\n", mode)).toBe("postgresql://u@h/b");
-    expect(resolveDatabaseTarget("\r\n pglite:memory \t", mode)).toEqual({ kind: "pglite", dataDir: null });
+    // Tour 2 : PGlite en mémoire refusée en production (le nettoyage est vérifié quand même).
+    if (mode === "production") {
+      expect(() => resolveDatabaseTarget("\r\n pglite:memory \t", mode)).toThrow(DatabaseConfigError);
+    } else {
+      expect(resolveDatabaseTarget("\r\n pglite:memory \t", mode)).toEqual({ kind: "pglite", dataDir: null });
+    }
+    expect(resolveDatabaseTarget("\r\n pglite:./.pglite/qa \t", mode)).toEqual({ kind: "pglite", dataDir: "./.pglite/qa" });
     expect(resolveDatabaseTarget("  postgres://u@h/b  ", mode)).toEqual({ kind: "postgres", url: "postgres://u@h/b" });
   });
 
@@ -91,12 +97,15 @@ describe("QA T14c — DATABASE_URL : majuscules et préfixes incomplets", () => 
     }
   });
 
-  // Choix documenté (docs/decisions.md, T14c) : un `pglite:` explicite reste
-  // accepté en production. Ce test fige ce comportement pour qu'un changement
-  // soit délibéré (voir remarque QA : aucun avertissement n'est journalisé).
-  it("production + `pglite:` / `pglite:memory` : accepté (choix explicite documenté), base en mémoire", () => {
-    expect(resolveDatabaseTarget("pglite:", "production")).toEqual({ kind: "pglite", dataDir: null });
-    expect(resolveDatabaseTarget("pglite:memory", "production")).toEqual({ kind: "pglite", dataDir: null });
+  // Tour 2 (relecture) : durcissement voulu — une PGlite EN MÉMOIRE est
+  // refusée en production (données perdues au redémarrage) ; sur disque, acceptée.
+  it("production + `pglite:` / `pglite:memory` : refusé (base en mémoire), `pglite:<dossier>` accepté", () => {
+    for (const v of ["pglite:", "pglite:memory", "pglite:memory://"]) {
+      const e = erreurDe(() => resolveDatabaseTarget(v, "production"));
+      expect(e).toBeInstanceOf(DatabaseConfigError);
+      expect(e.message).toMatch(/base en mémoire refusée en production/);
+    }
+    expect(resolveDatabaseTarget("pglite:./.pglite/e2e", "production")).toEqual({ kind: "pglite", dataDir: "./.pglite/e2e" });
   });
 
   it("production : NODE_ENV absent ne vaut pas production (dev inchangé)", () => {

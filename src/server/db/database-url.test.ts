@@ -42,7 +42,6 @@ describe("checkDatabaseUrl", () => {
       `postgres://tevee:${MOT_DE_PASSE}@localhost:5432/tevee`,
     );
     expect(checkDatabaseUrl(" postgresql://tevee@db.local/tevee ", nodeEnv)).toBe("postgresql://tevee@db.local/tevee");
-    expect(checkDatabaseUrl("pglite:memory", nodeEnv)).toBe("pglite:memory");
     expect(checkDatabaseUrl("pglite:./.pglite/dev", nodeEnv)).toBe("pglite:./.pglite/dev");
     expect(resolveDatabaseTarget("pglite:./.pglite/e2e", nodeEnv)).toEqual({ kind: "pglite", dataDir: "./.pglite/e2e" });
     expect(resolveDatabaseTarget("postgresql://u@localhost/tevee", nodeEnv)).toEqual({
@@ -67,7 +66,7 @@ describe("checkDatabaseUrl", () => {
     for (const nodeEnv of ["production", "development", "test"]) {
       const erreur = erreurDe(() => checkDatabaseUrl(valeur, nodeEnv));
       expect(erreur).toBeInstanceOf(DatabaseConfigError);
-      expect(erreur.message).toMatch(/postgres:\/\/, postgresql:\/\/ ou pglite:/);
+      expect(erreur.message).toMatch(/commencer par postgres:\/\/, postgresql:\/\/ ou pglite: \(en minuscules/);
       expect(erreur.message).not.toContain(MOT_DE_PASSE);
       expect(erreur.message).not.toContain("tevee:");
       expect(erreur.message).not.toContain("localhost");
@@ -76,10 +75,34 @@ describe("checkDatabaseUrl", () => {
     }
   });
 
+  it.each(["development", "test"])("%s : PGlite en mémoire acceptée (pglite:, pglite:memory, pglite:memory://)", (nodeEnv) => {
+    for (const v of ["pglite:", "pglite:memory", " pglite:memory:// ", "pglite:   "]) {
+      expect(checkDatabaseUrl(v, nodeEnv)).toBe(v.trim());
+      expect(resolveDatabaseTarget(v, nodeEnv)).toEqual({ kind: "pglite", dataDir: null });
+    }
+  });
+
+  it.each(["pglite:", "pglite:memory", "pglite:memory://", "  pglite:   ", "\tpglite: memory \n"])(
+    "production, PGlite en mémoire %j : refus clair (données perdues au redémarrage)",
+    (valeur) => {
+      const erreur = erreurDe(() => checkDatabaseUrl(valeur, "production"));
+      expect(erreur).toBeInstanceOf(DatabaseConfigError);
+      expect(erreur.message).toMatch(/base en mémoire refusée en production/);
+      expect(erreur.message).toMatch(/perdues au redémarrage/);
+      expect(() => resolveDatabaseTarget(valeur, "production")).toThrow(DatabaseConfigError);
+    },
+  );
+
+  it("production, PGlite sur disque : acceptée (tests de bout en bout)", () => {
+    expect(resolveDatabaseTarget("pglite:./.pglite/e2e", "production")).toEqual({ kind: "pglite", dataDir: "./.pglite/e2e" });
+    expect(resolveDatabaseTarget("pglite:./memory", "production")).toEqual({ kind: "pglite", dataDir: "./memory" });
+  });
+
   it("lit NODE_ENV par défaut (production simulée)", () => {
     vi.stubEnv("NODE_ENV", "production");
     expect(() => checkDatabaseUrl(undefined)).toThrow(DatabaseConfigError);
     expect(() => resolveDatabaseTarget("")).toThrow(DatabaseConfigError);
+    expect(() => resolveDatabaseTarget("pglite:memory")).toThrow(/base en mémoire refusée/);
     expect(checkDatabaseUrl("pglite:./.pglite/e2e")).toBe("pglite:./.pglite/e2e");
   });
 });

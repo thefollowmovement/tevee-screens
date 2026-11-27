@@ -72,6 +72,6 @@ npm run worker      # terminal 2 : lit .env.local (copie de .env.example), puis 
 
 Ctrl+C arrête le worker proprement (la tâche en cours se termine d'abord ; un deuxième Ctrl+C force l'arrêt). Réglages dans `.env.example` : `WORKER_SYNC_INTERVAL_MS`, `WORKER_JOB_POLL_MS`, `SCREEN_OFFLINE_AFTER_MIN`, `STORAGE_DIR`.
 
-En service (systemd, Docker…), lancer directement `npx tsx --conditions=react-server src/worker/index.ts` (avec les variables d'environnement du service) plutôt que `npm run worker` : `npm run` ne transmet pas toujours SIGTERM au worker, qui ne pourrait alors pas s'arrêter proprement.
+En service (systemd, Docker…), lancer directement `NODE_ENV=production npx tsx --conditions=react-server src/worker/index.ts` (avec les variables d'environnement du service) plutôt que `npm run worker` : `npm run` ne transmet pas toujours SIGTERM au worker, qui ne pourrait alors pas s'arrêter proprement.
 
 Attention : une base PGlite n'est utilisable que par un seul processus. Avec `DATABASE_URL=pglite:…`, le worker a sa propre base, séparée de celle de `npm run dev`. Pour que l'app et le worker partagent les données, utiliser une base PostgreSQL (`DATABASE_URL=postgres://…`).

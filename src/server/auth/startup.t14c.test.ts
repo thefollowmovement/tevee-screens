@@ -48,6 +48,12 @@ describe("démarrage : DATABASE_URL", () => {
     expect(exit).not.toHaveBeenCalled();
   });
 
+  it.each(["pglite:", "pglite:memory"])("production avec une base PGlite en mémoire (%j) : arrêt avec un message clair", async (valeur) => {
+    const { exit, errors } = await demarrer("production", { DATABASE_URL: valeur });
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(errors).toMatch(/le serveur ne démarre pas : DATABASE_URL : base en mémoire refusée en production/);
+  });
+
   it("adresse d'un autre type : arrêt, sans recopier le mot de passe", async () => {
     const { exit, errors } = await demarrer("production", {
       DATABASE_URL: `mysql://tevee:${MOT_DE_PASSE}@localhost/tevee`,

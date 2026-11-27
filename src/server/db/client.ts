@@ -8,7 +8,7 @@ import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import { migrate as migratePostgres } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
-import { checkDatabaseUrl } from "./database-url";
+import { checkDatabaseUrl, pgliteDataDir } from "./database-url";
 import * as schema from "./schema";
 
 export type Schema = typeof schema;
@@ -41,10 +41,10 @@ export const MIGRATIONS_FOLDER =
 
 /**
  * Choisit la base à partir de `DATABASE_URL` (vérifiée par `checkDatabaseUrl`) :
- * - absente ou vide (hors production), `pglite:` ou `pglite:memory` → PGlite en mémoire ;
+ * - absente ou vide, `pglite:` ou `pglite:memory` (hors production) → PGlite en mémoire ;
  * - `pglite:<dossier>` → PGlite stocké dans ce dossier (ex. `pglite:./.pglite/dev`) ;
  * - `postgres://…` ou `postgresql://…` → PostgreSQL.
- * Toute autre valeur, ou une valeur absente en production, est refusée
+ * Toute autre valeur, ou une base en mémoire (absente comprise) en production, est refusée
  * (`DatabaseConfigError`, message sans le mot de passe).
  */
 export function resolveDatabaseTarget(
@@ -53,9 +53,7 @@ export function resolveDatabaseTarget(
 ): DatabaseTarget {
   const value = checkDatabaseUrl(url, nodeEnv);
   if (value === "" || value.startsWith(PGLITE_PREFIX)) {
-    const rest = value.slice(PGLITE_PREFIX.length).trim();
-    const inMemory = rest === "" || rest === "memory" || rest === "memory://";
-    return { kind: "pglite", dataDir: inMemory ? null : rest };
+    return { kind: "pglite", dataDir: pgliteDataDir(value) };
   }
   return { kind: "postgres", url: value };
 }
