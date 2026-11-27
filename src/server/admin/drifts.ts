@@ -1,0 +1,212 @@
+// Page « Écarts avec Xibo » de l'équipe Tevee (T13b) : écarts OUVERTS trouvés
+// par la réconciliation (alertes `reconcile_drift`, T13a), regroupés par
+// écran, et dernière revérification (tâche `reconcile`) de chaque écran.
+// Lu via la garde, réservé à l'admin global (hors de l'espace d'un client).
+import "server-only";
+import { RECONCILE_DRIFT_ALERT, reconcileDriftText, safeId } from "@/server/alerts/types";
+import {
+  getDataAccess,
+  requireGlobalAdmin,
+  type AccessContext,
+  type Alert,
+  type DataAccess,
+  type Job,
+} from "@/server/auth";
+import { formatDuration, formatParisDateTime } from "@/server/screens/format";
+import { reconcileCheckView, type ReconcileCheckView } from "./reconcile-check";
+
+/** Nombre maximal d'écarts lus pour la page (les plus anciens). */
+export const DRIFTS_PAGE_LIMIT = 500;
+
+/** Un écran dont la revérification est récente reste affiché ce temps-là, même sans écart ouvert. */
+export const RECENT_CHECK_WINDOW_MS = 24 * 3_600_000;
+
+export interface DriftItemView {
+  id: string;
+  /** Phrase lisible (« Le média « Promo.jpg » publié manque dans la playlist. »). */
+  text: string;
+  level: Alert["level"];
+  /** Niveau en toutes lettres (jamais seulement par la couleur). */
+  levelLabel: "Critique" | "Avertissement";
+  /** Ouverture en heure de Paris (« 27/11/2026 12:30 ») et instant exact. */
+  openedAt: string;
+  openedAtIso: string;
+  /** Durée depuis l'ouverture (« 2 h »). */
+  since: string;
+  /** Message technique complet (numéros Xibo, marche à suivre). */
+  technical: string;
+}
+
+export interface DriftScreenGroup {
+  screenId: string;
+  screenName: string;
+  clientName: string;
+  /** Restaurant de l'écran, seulement si son client en a plusieurs. */
+  restaurantName: string | null;
+  /** Fiche admin de l'écran (null : écran introuvable). */
+  href: string | null;
+  drifts: DriftItemView[];
+  hasCritical: boolean;
+  /** Dernière revérification demandée (null : aucune). */
+  check: ReconcileCheckView | null;
+}
+
+export interface DriftsPage {
+  groups: DriftScreenGroup[];
+  /** Nombre d'écarts ouverts (toutes les cartes). */
+  openCount: number;
+  /** Une revérification est à faire ou en cours (la page se rafraîchit seule). */
+  checking: boolean;
+  /** Limite atteinte : des écarts plus récents ne sont pas affichés. */
+  truncated: boolean;
+}
+
+export interface DriftsInput {
+  alerts: Alert[];
+  screens: { id: string; name: string; clientId: string | null; restaurantId: string | null }[];
+  clients: { id: string; name: string }[];
+  restaurants: { id: string; clientId: string; name: string }[];
+  /** Dernière tâche `reconcile` de chaque écran concerné. */
+  checks: Job[];
+}
+
+/**
+ * Regroupe les écarts par écran. Ordre : écrans avec un écart critique
+ * d'abord, puis l'écart le plus ancien d'abord ; les écrans sans écart ouvert
+ * (revérification récente) à la fin. Fonction pure.
+ */
+export function buildDriftGroups(input: DriftsInput, now: Date): DriftScreenGroup[] {
+  const screens = new Map(input.screens.map((s) => [s.id, s]));
+  const clientNames = new Map(input.clients.map((c) => [c.id, c.name]));
+  const restaurantsByClient = new Map<string, { id: string; name: string }[]>();
+  for (const r of input.restaurants) {
+    restaurantsByClient.set(r.clientId, [...(restaurantsByClient.get(r.clientId) ?? []), r]);
+  }
+  const checks = new Map<string, Job>();
+  for (const job of input.checks) {
+    const screenId = safeId(job.payload.screenId);
+    if (screenId && !checks.has(screenId)) checks.set(screenId, job);
+  }
+
+  type Acc = { group: DriftScreenGroup; oldest: number };
+  const groups = new Map<string, Acc>();
+  const groupOf = (screenId: string, alertClientId: string | null): Acc => {
+    const existing = groups.get(screenId);
+    if (existing) return existing;
+    const screen = screens.get(screenId);
+    const clientId = alertClientId ?? screen?.clientId ?? null;
+    const restaurants = clientId ? (restaurantsByClient.get(clientId) ?? []) : [];
+    const restaurant =
+      screen && screen.clientId === clientId && restaurants.length > 1
+        ? (restaurants.find((r) => r.id === screen.restaurantId)?.name ?? null)
+        : null;
+    const check = checks.get(screenId);
+    const acc: Acc = {
+      oldest: Number.POSITIVE_INFINITY,
+      group: {
+        screenId,
+        screenName: screen?.name ?? "Écran introuvable",
+        clientName: clientId ? (clientNames.get(clientId) ?? "Client inconnu") : "Aucun client",
+        restaurantName: restaurant,
+        href: screen ? `/admin/ecrans/${encodeURIComponent(screen.id)}` : null,
+        drifts: [],
+        hasCritical: false,
+        check: check ? reconcileCheckView(check, now) : null,
+      },
+    };
+    groups.set(screenId, acc);
+    return acc;
+  };
+
+  const sorted = [...input.alerts]
+    .filter((a) => a.type === RECONCILE_DRIFT_ALERT && !a.resolved)
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+  for (const alert of sorted) {
+    const screenId = safeId(alert.details.screenId);
+    if (!screenId) continue;
+    const acc = groupOf(screenId, alert.clientId);
+    const critical = alert.level === "critical";
+    acc.group.hasCritical ||= critical;
+    acc.oldest = Math.min(acc.oldest, alert.createdAt.getTime());
+    acc.group.drifts.push({
+      id: alert.id,
+      text: reconcileDriftText(alert.details),
+      level: alert.level,
+      levelLabel: critical ? "Critique" : "Avertissement",
+      openedAt: formatParisDateTime(alert.createdAt),
+      openedAtIso: alert.createdAt.toISOString(),
+      since: formatDuration(now.getTime() - alert.createdAt.getTime()),
+      technical: alert.message,
+    });
+  }
+  // Écrans revérifiés récemment sans écart ouvert : le résultat reste visible.
+  for (const [screenId, job] of checks) {
+    if (groups.has(screenId)) continue;
+    const recent = now.getTime() - job.createdAt.getTime() <= RECENT_CHECK_WINDOW_MS;
+    const active = job.status === "pending" || job.status === "running" || job.status === "waiting";
+    if (recent || active) groupOf(screenId, screens.get(screenId)?.clientId ?? job.clientId);
+  }
+
+  // Critiques d'abord (ordre stable sur les autres critères), puis le plus ancien.
+  for (const { group } of groups.values()) {
+    group.drifts.sort((a, b) => Number(b.level === "critical") - Number(a.level === "critical"));
+  }
+  return [...groups.values()]
+    .sort(
+      (a, b) =>
+        Number(b.group.hasCritical) - Number(a.group.hasCritical) ||
+        a.oldest - b.oldest ||
+        a.group.screenName.localeCompare(b.group.screenName, "fr"),
+    )
+    .map((a) => a.group);
+}
+
+/** Données de la page « Écarts avec Xibo » (équipe Tevee hors espace seulement). */
+export async function loadDriftsPage(
+  ctx: AccessContext,
+  now: Date,
+  options: { data?: DataAccess } = {},
+): Promise<DriftsPage> {
+  requireGlobalAdmin(ctx);
+  const data = options.data ?? getDataAccess();
+  // Les plus anciennes d'abord : au-delà de la limite, ce sont les plus récentes qui manquent (signalé sur la page).
+  const alerts = await data.alerts.listForTeam(ctx, {
+    unresolvedOnly: true,
+    type: RECONCILE_DRIFT_ALERT,
+    limit: DRIFTS_PAGE_LIMIT,
+    oldestFirst: true,
+  });
+  const screens = await data.screens.list(ctx);
+  const recentChecks = await data.jobs.list(ctx, {
+    type: "reconcile",
+    createdSince: new Date(now.getTime() - RECENT_CHECK_WINDOW_MS),
+  });
+  const active = await data.jobs.list(ctx, { type: "reconcile", activeOnly: true });
+  const known = new Set(screens.map((s) => s.id));
+  const screenIds = new Set<string>();
+  for (const a of alerts) {
+    const id = safeId(a.details.screenId);
+    if (id && known.has(id)) screenIds.add(id);
+  }
+  for (const j of [...recentChecks, ...active]) {
+    const id = safeId(j.payload.screenId);
+    if (id && known.has(id)) screenIds.add(id);
+  }
+  const checks = await data.jobs.latestPerScreen(ctx, "reconcile", [...screenIds]);
+  const groups = buildDriftGroups(
+    {
+      alerts,
+      screens,
+      clients: await data.clients.list(ctx),
+      restaurants: await data.restaurants.list(ctx),
+      checks,
+    },
+    now,
+  );
+  return {
+    groups,
+    openCount: groups.reduce((n, g) => n + g.drifts.length, 0),
+    checking: groups.some((g) => g.check?.active === true),
+    truncated: alerts.length >= DRIFTS_PAGE_LIMIT,
+  };
+}

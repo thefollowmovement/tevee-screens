@@ -240,7 +240,7 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
         String(xiboMediaId),
         "widgets",
         `le média « ${w.name} » (média Xibo n° ${xiboMediaId}), publié sur cet écran, manque dans la playlist dédiée n° ${expected.playlistId}${w.count > 1 ? ` (${left} sur ${w.count})` : ""}. Republier l'écran.`,
-        { playlistId: expected.playlistId, xiboMediaId, missing: left },
+        { playlistId: expected.playlistId, xiboMediaId, missing: left, expectedCount: w.count, mediaName: w.name },
       );
     }
   }
@@ -285,7 +285,11 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
         c.campaignId,
         scope,
         `la campagne « ${c.name} » est active mais son passage sur cet écran est absent du planning Xibo${c.recordedEventIds.length > 0 ? ` (événement n° ${c.recordedEventIds.join(", ")})` : ""}. Relancer la mise à jour de la campagne (pause puis reprise).`,
-        { campaignId: c.campaignId, ...(c.recordedEventIds.length > 0 ? { eventId: c.recordedEventIds[0]! } : {}) },
+        {
+          campaignId: c.campaignId,
+          campaignName: c.name,
+          ...(c.recordedEventIds.length > 0 ? { eventId: c.recordedEventIds[0]! } : {}),
+        },
       );
     }
   }
@@ -303,7 +307,7 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
         x.broadcastId,
         scope,
         `la diffusion express « ${x.mediaName} » est en cours chez nous mais son événement n° ${x.xiboEventId} est absent du planning Xibo de cet écran. Vérifier dans Xibo ; la relancer si besoin.`,
-        { broadcastId: x.broadcastId, eventId: x.xiboEventId },
+        { broadcastId: x.broadcastId, eventId: x.xiboEventId, mediaName: x.mediaName },
       );
     }
   }

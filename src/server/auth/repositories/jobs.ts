@@ -9,6 +9,7 @@ import {
   firstOrNotFound,
   ownerForCreate,
   requireAdmin,
+  requireGlobalAdmin,
   assertIdentifier,
   isRestricted,
   resolveScope,
@@ -225,6 +226,44 @@ export function jobsRepository(db: Database) {
           throw new AccessDeniedError("Cette tâche est créée automatiquement par l'application.");
         }
         return insertJob(tx, ctx, input);
+      });
+    },
+
+    /**
+     * « Revérifier » un écran (T13b) : tâche `reconcile` (payload : `screenId`)
+     * pour le client actuel de l'écran. Équipe Tevee hors de l'espace d'un
+     * client seulement. Anti-doublon : ligne de l'écran verrouillée, puis une
+     * tâche `reconcile` active (à faire / en cours) de cet écran, pour son
+     * client actuel, est rendue
+     * telle quelle (`created: false`). Audit : `job.create` (dans `insertJob`).
+     */
+    async requestReconcile(ctx: AccessContext, screenId: string): Promise<{ job: Job; created: boolean }> {
+      requireGlobalAdmin(ctx);
+      assertIdentifier(screenId, "écran");
+      return db.transaction(async (tx) => {
+        const [screen] = await tx
+          .select({ id: screens.id, clientId: screens.clientId })
+          .from(screens)
+          .where(and(eq(screens.id, screenId), screenScopeCondition(resolveScope(ctx))))
+          .for("update");
+        if (!screen) throw new NotFoundError("écran");
+        const [active] = await tx
+          .select()
+          .from(jobs)
+          .where(
+            and(
+              eq(jobs.type, "reconcile"),
+              inArray(jobs.status, [...ACTIVE_STATUSES]),
+              sql`${jobs.payload} ->> 'screenId' = ${screen.id}`,
+              // Tâche du client ACTUEL de l'écran : jamais celle d'un ancien client (réattribution).
+              screen.clientId === null ? isNull(jobs.clientId) : eq(jobs.clientId, screen.clientId),
+            ),
+          )
+          .orderBy(desc(jobs.createdAt))
+          .limit(1);
+        if (active) return { job: active, created: false };
+        const job = await insertJob(tx, ctx, { type: "reconcile", clientId: screen.clientId, payload: { screenId: screen.id } });
+        return { job, created: true };
       });
     },
 

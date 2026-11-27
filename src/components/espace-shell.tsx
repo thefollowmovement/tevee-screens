@@ -16,6 +16,7 @@ export const CLIENT_MENU: readonly NavItem[] = [
 export const ADMIN_MENU: readonly NavItem[] = [
   { href: "/admin", label: "Vue d'ensemble", exact: true },
   { href: "/admin/clients", label: "Clients" },
+  { href: "/admin/ecarts", label: "Écarts avec Xibo" },
   { href: "/admin/journal", label: "Journal" },
 ];
 

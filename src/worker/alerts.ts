@@ -155,6 +155,13 @@ export async function refreshScreenAlerts(
 
 /** Les tâches de capture n'ouvrent pas d'alerte : l'échec est déjà affiché sur la carte, et l'écran hors ligne a son alerte. */
 const JOB_TYPES_WITHOUT_ALERT = new Set<string>(["screenshot"]);
+/**
+ * « Revérifier » un écran (T13b) : l'échec (Xibo n'a pas répondu) est affiché
+ * à l'admin qui l'a demandé, sur la page des écarts ; seule une erreur interne
+ * du worker ouvre une alerte (le message de la tâche dit « l'équipe Tevee a
+ * été alertée » : il doit rester vrai).
+ */
+const JOB_TYPES_ALERT_ONLY_IF_INTERNAL = new Set<string>(["reconcile"]);
 
 /**
  * Ouvre l'alerte d'une tâche en échec définitif (une seule ouverte par tâche).
@@ -168,6 +175,7 @@ export async function openJobFailedAlert(
   options: { internal?: boolean } = {},
 ): Promise<void> {
   if (JOB_TYPES_WITHOUT_ALERT.has(job.type)) return;
+  if (JOB_TYPES_ALERT_ONLY_IF_INTERNAL.has(job.type) && !options.internal) return;
   try {
     const payload = job.payload && typeof job.payload === "object" ? job.payload : {};
     const details: Record<string, unknown> = { jobId: job.id, jobType: job.type };

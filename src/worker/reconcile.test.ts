@@ -552,7 +552,7 @@ describe("réconciliation dans la boucle du worker", () => {
           return new Promise((resolve) => {
             options.signal?.addEventListener("abort", () => {
               aborted = true;
-              resolve({ screens: 0, checked: 0, skipped: 0, failed: 0, drifts: 0, opened: 0, resolved: 0 });
+              resolve({ screens: 0, checked: 0, skipped: 0, failed: 0, drifts: 0, opened: 0, resolved: 0, outcomes: [] });
             });
           });
         },
