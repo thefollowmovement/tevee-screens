@@ -205,10 +205,13 @@ describe("sécurité des jobs (payload non fiable)", () => {
     expect(await job(j.id)).toMatchObject({ status: "succeeded" });
   });
 
-  // « publish » est pris en charge depuis T08a, « sync_express » depuis T10a : on prend un type encore sans handler.
+  // Depuis T13b (« reconcile »), tous les types ont un handler : on retire celui
+  // de « reconcile » de la liste passée au worker pour simuler un type sans handler.
   it("type pas encore pris en charge : en échec avec une raison", async () => {
     const j = await data.jobs.create(b.ctx.admin, { type: "reconcile", payload: {} });
-    await run();
+    const { reconcile: _ignored, ...withoutReconcile } = JOB_HANDLERS;
+    void _ignored;
+    await runNextJob(b.deps, withoutReconcile);
     expect((await job(j.id)).error).toMatch(/pas encore pris en charge/);
   });
 });

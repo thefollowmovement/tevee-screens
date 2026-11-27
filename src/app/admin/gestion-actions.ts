@@ -3,7 +3,8 @@
 // écran, retrait, changement de client, relance d'une préparation ; création,
 // désactivation et réactivation des clients et de leurs utilisateurs ;
 // restaurants d'un client (création, réglages, changement de restaurant d'un
-// écran — T15a2, rien dans Xibo) ; restaurants d'un compte gérant (T15c3).
+// écran — T15a2, rien dans Xibo) ; restaurants d'un compte gérant (T15c3) ;
+// « Revérifier » un écran (T13b, tâche de lecture seule exécutée par le worker).
 //
 // Accès (vérifié ici AVANT de lire le formulaire, puis par la garde) :
 // non connecté → /connexion ; client ou admin dans l'espace d'un client → 404.
@@ -145,6 +146,23 @@ export async function relancerPreparation(_prev: AdminFormState, formData: FormD
     return failure(error, SCREEN_NOT_FOUND);
   }
   redirect(`${screenPage(screenId)}?demande=relance`);
+}
+
+/**
+ * « Revérifier » un écran (T13b) : crée une tâche `reconcile` que le worker
+ * exécute (lecture seule dans Xibo). Une vérification déjà demandée ou en
+ * cours pour cet écran n'est pas dupliquée (double clic). Le résultat
+ * s'affiche sur la page « Écarts avec Xibo » quand la tâche est finie.
+ */
+export async function reverifierEcran(_prev: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  const session = await globalAdminSession();
+  try {
+    await getDataAccess().jobs.requestReconcile(session.ctx, text(formData, "screenId"));
+  } catch (error) {
+    return failure(error, SCREEN_NOT_FOUND);
+  }
+  revalidatePath("/admin/ecarts");
+  return { status: "idle" };
 }
 
 /** Créer un client (nom, ville facultative). */

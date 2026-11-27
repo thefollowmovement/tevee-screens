@@ -308,6 +308,32 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
   };
 }
 
+/**
+ * Une tâche en cours ou à faire touche l'écran (T13b, « Revérifier ») :
+ * préparation ou publication de l'écran, ou synchro d'une campagne ou d'une
+ * diffusion express de son client (son planning peut bouger). La
+ * revérification est alors reportée plutôt que faite en partie.
+ */
+export async function isScreenBusy(db: Db, screenId: string): Promise<boolean> {
+  const [screen] = await db.select({ clientId: screens.clientId }).from(screens).where(eq(screens.id, screenId)).limit(1);
+  const [active] = await db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(
+      and(
+        inArray(jobs.status, [...ACTIVE_JOB_STATUSES]),
+        or(
+          and(inArray(jobs.type, ["prepare_screen", "publish"]), sql`${payloadKey("screenId")} = ${screenId}`),
+          screen?.clientId
+            ? and(inArray(jobs.type, ["sync_campaign", "sync_express"]), eq(jobs.clientId, screen.clientId))
+            : undefined,
+        ),
+      ),
+    )
+    .limit(1);
+  return active !== undefined;
+}
+
 // --- Ce que Xibo contient (GET seulement) -----------------------------------------
 
 /** Valeur numérique lue dans une réponse Xibo (peut arriver en texte), `null` si absente. */
@@ -429,13 +455,27 @@ async function applyAlerts(
   return { opened, resolved: resolved.length };
 }
 
-/** Ferme les alertes d'écart d'un écran qui n'est plus attribué au même client (ou qui n'existe plus). */
-async function resolveAlertsOfReleasedScreens(deps: Pick<ReconcileDeps, "db" | "now">): Promise<number> {
+/**
+ * Ferme les alertes d'écart d'un écran qui n'est plus attribué au même client
+ * (ou qui n'existe plus). `screenIds` : seulement ces écrans (revérification
+ * d'un écran, T13b) ; absent : tous.
+ */
+export async function resolveAlertsOfReleasedScreens(
+  deps: Pick<ReconcileDeps, "db" | "now">,
+  screenIds?: readonly string[],
+): Promise<number> {
+  if (screenIds?.length === 0) return 0;
   const open = await deps.db
     .select({ id: alerts.id, clientId: alerts.clientId, screenClientId: screens.clientId, screenId: screens.id })
     .from(alerts)
     .leftJoin(screens, sql`${screens.id} = ${alerts.details} ->> 'screenId'`)
-    .where(and(eq(alerts.type, RECONCILE_DRIFT_ALERT), eq(alerts.resolved, false)));
+    .where(
+      and(
+        eq(alerts.type, RECONCILE_DRIFT_ALERT),
+        eq(alerts.resolved, false),
+        screenIds ? inArray(sql<string>`${alerts.details} ->> 'screenId'`, [...screenIds]) : undefined,
+      ),
+    );
   const gone = open.filter((a) => a.screenId === null || a.screenClientId !== a.clientId).map((a) => a.id);
   if (gone.length === 0) return 0;
   const rows = await deps.db
@@ -447,6 +487,19 @@ async function resolveAlertsOfReleasedScreens(deps: Pick<ReconcileDeps, "db" | "
 }
 
 // --- Vérification ---------------------------------------------------------------------
+
+/** Résultat de la vérification d'un écran candidat. */
+export type ScreenReconcileOutcome =
+  /** Comparé : `drifts` écarts trouvés (alertes ouvertes ou gardées ouvertes). */
+  | { screenId: string; status: "checked"; drifts: number }
+  /**
+   * Pas comparé : `not_ready` = pas attribué ou pas préparé (préparation en
+   * cours ou en échec) ; `changed` = l'attendu a changé pendant la lecture de
+   * Xibo (une tâche a fini entre-temps).
+   */
+  | { screenId: string; status: "skipped"; reason: "not_ready" | "changed" }
+  /** Lecture Xibo (ou écriture des alertes) en échec : ni ouverture ni fermeture d'alerte. */
+  | { screenId: string; status: "failed" };
 
 export interface ReconcileResult {
   /** Écrans attribués et préparés candidats. */
@@ -460,21 +513,36 @@ export interface ReconcileResult {
   drifts: number;
   opened: number;
   resolved: number;
+  /** Détail par écran candidat, dans l'ordre de vérification. */
+  outcomes: ScreenReconcileOutcome[];
 }
 
 /**
- * Une vérification complète. Ne lève jamais d'erreur. `signal` : arrêt
- * demandé (arrêt du worker) — la vérification s'arrête entre deux écrans.
+ * Une vérification. Ne lève jamais d'erreur. `signal` : arrêt demandé (arrêt
+ * du worker) — la vérification s'arrête entre deux écrans. `screenIds` :
+ * seulement ces écrans (bouton « Revérifier » de T13b, mêmes règles) ;
+ * absent : tous les écrans attribués et préparés (vérification périodique).
  */
 export async function reconcileScreens(
   deps: ReconcileDeps,
-  options: { signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal; screenIds?: readonly string[] } = {},
 ): Promise<ReconcileResult> {
   const { db, logger } = deps;
+  const { screenIds } = options;
   const xibo = readOnlyXibo(deps.xibo);
-  const result: ReconcileResult = { screens: 0, checked: 0, skipped: 0, failed: 0, drifts: 0, opened: 0, resolved: 0 };
+  const result: ReconcileResult = {
+    screens: 0,
+    checked: 0,
+    skipped: 0,
+    failed: 0,
+    drifts: 0,
+    opened: 0,
+    resolved: 0,
+    outcomes: [],
+  };
+  if (screenIds?.length === 0) return result;
   try {
-    result.resolved += await resolveAlertsOfReleasedScreens(deps);
+    result.resolved += await resolveAlertsOfReleasedScreens(deps, screenIds);
   } catch (error) {
     logger.error(`Réconciliation : alertes des écrans libérés non fermées (${errorMessage(error)}).`);
   }
@@ -492,6 +560,7 @@ export async function reconcileScreens(
           isNotNull(screens.xiboPlaylistId),
           isNotNull(screens.xiboLayoutId),
           isNotNull(screens.xiboCampaignId),
+          screenIds ? inArray(screens.id, [...screenIds]) : undefined,
         ),
       )
       .orderBy(screens.id);
@@ -510,6 +579,7 @@ export async function reconcileScreens(
       const before = await readExpected(db, id, now);
       if (!before) {
         result.skipped++;
+        result.outcomes.push({ screenId: id, status: "skipped", reason: "not_ready" });
         continue;
       }
       if (alwaysDayPartId === undefined) alwaysDayPartId = await readAlwaysDayPartId(xibo);
@@ -519,16 +589,19 @@ export async function reconcileScreens(
       const after = await readExpected(db, id, now);
       if (!after || JSON.stringify(after) !== JSON.stringify(before)) {
         result.skipped++;
+        result.outcomes.push({ screenId: id, status: "skipped", reason: "changed" });
         continue;
       }
       const { drifts, skipped } = compareScreen(before, observed);
       const applied = await applyAlerts(deps, before, drifts, skipped);
+      result.outcomes.push({ screenId: id, status: "checked", drifts: drifts.length });
       result.checked++;
       result.drifts += drifts.length;
       result.opened += applied.opened;
       result.resolved += applied.resolved;
     } catch (error) {
       result.failed++;
+      result.outcomes.push({ screenId: id, status: "failed" });
       logger.warn(
         `Réconciliation de l'écran ${id} impossible, aucun écart signalé ; nouvel essai à la prochaine vérification. ${errorMessage(error)}`,
       );

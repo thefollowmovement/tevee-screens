@@ -85,6 +85,52 @@ export function clientAlertText(alert: ClientAlertInput, names: ClientAlertNames
   return "Un problème a été détecté sur vos écrans. Si cela continue, contactez l'équipe Tevee.";
 }
 
+/** Nom lu dans les détails d'une alerte (donnée non fiable) : texte court sur une ligne, sinon ignoré. */
+function safeName(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value)
+    ? value.trim()
+    : undefined;
+}
+
+/**
+ * Écart avec Xibo (T13a) en une phrase pour la page « Écarts avec Xibo » de
+ * l'équipe Tevee (T13b), d'après `details.kind` (liste fermée) et les noms
+ * enregistrés dans `details`. Le message technique complet (numéros Xibo,
+ * marche à suivre) reste dans la colonne `message`, affiché à part.
+ */
+export function reconcileDriftText(details: Record<string, unknown>): string {
+  const name = (key: string) => quoted(safeName(details[key]));
+  switch (details.kind) {
+    case "display_group_missing":
+      return "Le groupe d'écrans dédié a disparu de Xibo : l'écran ne reçoit plus son planning.";
+    case "display_not_in_group":
+      return "L'écran n'est plus dans son groupe d'écrans dédié : il ne reçoit plus son planning.";
+    case "playlist_missing":
+      return "La playlist de l'écran a disparu de Xibo.";
+    case "layout_missing":
+      return "La mise en page plein écran de l'écran a disparu de Xibo.";
+    case "always_event_missing":
+      return "L'événement « toujours » de l'écran a disparu : l'écran n'affiche plus sa liste.";
+    case "widget_missing": {
+      const missing = details.missing;
+      const total = details.expectedCount;
+      const part =
+        typeof missing === "number" && typeof total === "number" && total > 1 ? ` (${missing} sur ${total})` : "";
+      return `Le média${name("mediaName")} publié manque dans la playlist${part}.`;
+    }
+    case "widget_extra":
+      return "La playlist contient un élément que Tevee n'a pas publié.";
+    case "campaign_event_missing":
+      return `La campagne${name("campaignName")} est active mais son passage sur l'écran manque dans le planning.`;
+    case "express_event_missing":
+      return `La diffusion express${name("mediaName")} est en cours mais manque dans le planning de l'écran.`;
+    case "orphan_event":
+      return "Un événement inconnu de Tevee est programmé sur l'écran.";
+    default:
+      return "Un écart avec Xibo a été trouvé sur l'écran.";
+  }
+}
+
 /** Identifiant lu dans un payload de tâche (donnée non fiable) : texte court, sinon ignoré. */
 export function safeId(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 && value.length <= 128 && !/[\u0000-\u001f\u007f]/.test(value)

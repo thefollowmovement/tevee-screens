@@ -4,6 +4,7 @@ import { prepareScreenHandler } from "./prepare-screen";
 import { JobRetryableError, type JobHandler, type JobHandlers } from "./runner";
 import { createDeleteMediaHandler, createUploadMediaHandler } from "./media";
 import { publishHandler } from "./publish";
+import { reconcileHandler } from "./reconcile";
 import { syncCampaignHandler } from "./campaign";
 import { syncExpressHandler } from "./express";
 import { screenshotHandler } from "./screenshot";
@@ -27,4 +28,5 @@ export const JOB_HANDLERS: JobHandlers = {
   publish: publishHandler,
   sync_campaign: syncCampaignHandler,
   sync_express: syncExpressHandler,
+  reconcile: reconcileHandler,
 };
