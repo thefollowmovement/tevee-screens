@@ -42,7 +42,7 @@ function formatter(locale: Locale, kind: Kind, timeZone: string): Intl.DateTimeF
  * pour un rendu identique quel que soit le serveur, sans retour à la ligne.
  */
 function tidy(text: string): string {
-  return text.replace(/[  ](AM|PM)$/, " $1");
+  return text.replace(/[\u202f ](AM|PM)$/, "\u00a0$1");
 }
 
 function valid(date: Date): boolean {

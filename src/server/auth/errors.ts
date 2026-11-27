@@ -13,15 +13,23 @@ function split(text: ErrorText): { message: string; ref?: MessageRef } {
   return typeof text === "string" ? { message: text } : { message: translateRef("fr", text), ref: text };
 }
 
+/**
+ * Code attaché à l'erreur, NON énumérable : deux erreurs de même classe et de
+ * même message restent égales pour les tests (`toThrow(new ValidationError(…))`).
+ */
+function attachRef(error: Error, ref: MessageRef | undefined): void {
+  if (ref) Object.defineProperty(error, "messageRef", { value: ref, enumerable: false, writable: false });
+}
+
 /** L'utilisateur n'a pas le droit de faire cette action (rôle insuffisant, mauvais client…). */
 export class AccessDeniedError extends Error {
   override name = "AccessDeniedError";
   /** Code du message (T16a), s'il en a un. */
-  readonly messageRef?: MessageRef;
+  declare readonly messageRef?: MessageRef;
   constructor(text: ErrorText = { key: "error.accessDenied" }) {
     const { message, ref } = split(text);
     super(message);
-    if (ref) this.messageRef = ref;
+    attachRef(this, ref);
   }
 }
 
@@ -54,11 +62,11 @@ export class NotFoundError extends Error {
 export class ValidationError extends Error {
   override name = "ValidationError";
   /** Code du message (T16a), s'il en a un. */
-  readonly messageRef?: MessageRef;
+  declare readonly messageRef?: MessageRef;
   constructor(text?: ErrorText) {
     const { message, ref } = text === undefined ? { message: "" } : split(text);
     super(message);
-    if (ref) this.messageRef = ref;
+    attachRef(this, ref);
   }
 }
 
