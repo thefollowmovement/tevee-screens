@@ -4,9 +4,10 @@
 // d'accès) ; une campagne d'un autre client est « introuvable ». Rien n'est
 // écrit ici : les modifications passent par `./service.ts`.
 import "server-only";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import { getDataAccess, type AccessContext, type Campaign, type DataAccess, type Job } from "@/server/auth";
 import { listLibrary, type LibraryItem } from "@/server/media/library";
-import { describeCampaign, formatCalendarDay } from "./describe";
+import { describeCampaign, formatCalendarDayIn } from "./describe";
 import { campaignState, formatCampaignState, type CampaignState } from "./occurrences";
 import { campaignSyncFailureMessage } from "./sync-messages";
 
@@ -36,7 +37,8 @@ export interface CampaignRow {
   /** Restaurants des écrans visés (filtre par restaurant, T15b2). */
   restaurantIds: string[];
   periodLabel: string;
-  modeLabel: "Remplace" | "Dans la rotation";
+  /** « Remplace » / « Dans la rotation » (dans la langue demandée). */
+  modeLabel: string;
   paused: boolean;
   deleting: boolean;
   thumbnailUrl: string | null;
@@ -67,14 +69,20 @@ export function thumbnailUrl(media: Pick<LibraryItem, "id" | "preview"> | undefi
   return null;
 }
 
-/** « Du mardi 1er décembre 2026 au jeudi 31 décembre 2026 », « À partir du … (sans date de fin) », « Le … ». */
-export function periodLabel(campaign: Pick<Campaign, "frequency" | "startDate" | "endDate">): string {
-  const start = formatCalendarDay(campaign.startDate);
+/**
+ * « Du mardi 1er décembre 2026 au jeudi 31 décembre 2026 », « À partir du … (sans date de fin) », « Le … » ;
+ * anglais « From Tuesday, December 1, 2026 to … », « Starting …, no end date », « On … ».
+ */
+export function periodLabel(
+  campaign: Pick<Campaign, "frequency" | "startDate" | "endDate">,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const start = formatCalendarDayIn(locale, campaign.startDate);
   if (campaign.endDate === null) {
-    return campaign.frequency === "once" ? `Le ${start}` : `À partir du ${start}, sans date de fin`;
+    return translate(locale, campaign.frequency === "once" ? "campaignPeriod.on" : "campaignPeriod.from", { start });
   }
-  if (campaign.endDate === campaign.startDate) return `Le ${start}`;
-  return `Du ${start} au ${formatCalendarDay(campaign.endDate)}`;
+  if (campaign.endDate === campaign.startDate) return translate(locale, "campaignPeriod.on", { start });
+  return translate(locale, "campaignPeriod.fromTo", { start, end: formatCalendarDayIn(locale, campaign.endDate) });
 }
 
 /** Ordre « plus récente d'abord » ; à `createdAt` égal, `id` départage (ordre stable). */
@@ -82,26 +90,29 @@ function newestFirst(a: Job, b: Job): number {
   return b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 }
 
-/** Dernière tâche `sync_campaign` de chaque campagne. */
-function syncByCampaign(jobs: readonly Job[]): Map<string, CampaignSync> {
+/** Dernière tâche `sync_campaign` de chaque campagne (message d'échec dans la langue demandée). */
+function syncByCampaign(jobs: readonly Job[], locale: Locale): Map<string, CampaignSync> {
   const result = new Map<string, CampaignSync>();
   for (const job of [...jobs].sort(newestFirst)) {
     const campaignId = job.payload.campaignId;
     if (typeof campaignId !== "string" || result.has(campaignId)) continue;
     if (ACTIVE_JOB.has(job.status)) result.set(campaignId, { kind: "running" });
-    else if (job.status === "failed") result.set(campaignId, { kind: "failed", message: campaignSyncFailureMessage(job.error) });
+    else if (job.status === "failed") {
+      result.set(campaignId, { kind: "failed", message: campaignSyncFailureMessage(job.error, locale) });
+    }
     else result.set(campaignId, null);
   }
   return result;
 }
 
-/** Lignes de la page « Campagnes » (plus récentes d'abord). */
+/** Lignes de la page « Campagnes » (plus récentes d'abord), textes dans la langue `deps.locale` (français par défaut). */
 export async function listCampaignRows(
   ctx: AccessContext,
   now: Date,
-  deps: { data?: DataAccess; library?: readonly LibraryItem[] } = {},
+  deps: { data?: DataAccess; library?: readonly LibraryItem[]; locale?: Locale } = {},
 ): Promise<CampaignRow[]> {
   const data = deps.data ?? getDataAccess();
+  const locale = deps.locale ?? DEFAULT_LOCALE;
   const [rows, screens, library, jobs] = await Promise.all([
     data.campaigns.list(ctx),
     data.screens.list(ctx),
@@ -111,7 +122,7 @@ export async function listCampaignRows(
   const screenNames = new Map(screens.map((s) => [s.id, s.name]));
   const screenRestaurant = new Map(screens.map((s) => [s.id, s.restaurantId]));
   const mediaById = new Map(library.map((m) => [m.id, m]));
-  const sync = syncByCampaign(jobs);
+  const sync = syncByCampaign(jobs, locale);
   const access = await data.campaigns.accessInfo(
     ctx,
     rows.map((c) => c.id),
@@ -136,14 +147,14 @@ export async function listCampaignRows(
         id: campaign.id,
         name: campaign.name,
         stateKind: deleting ? "deleting" : state.kind,
-        stateLabel: deleting ? "En cours de suppression" : formatCampaignState(state, now),
-        sentence: describeCampaign(campaign, { mediaCount: mediaIds.length }),
+        stateLabel: deleting ? translate(locale, "campaignState.deleting") : formatCampaignState(state, now, locale),
+        sentence: describeCampaign(campaign, { mediaCount: mediaIds.length, locale }),
         screenNames: names,
         otherScreenCount: access.get(campaign.id)?.otherScreenCount ?? 0,
         editable: access.get(campaign.id)?.editable ?? false,
         restaurantIds,
-        periodLabel: periodLabel(campaign),
-        modeLabel: campaign.mode === "replace" ? "Remplace" : "Dans la rotation",
+        periodLabel: periodLabel(campaign, locale),
+        modeLabel: translate(locale, campaign.mode === "replace" ? "campaigns.mode.replace" : "campaigns.mode.rotation"),
         paused: campaign.status === "paused",
         deleting,
         thumbnailUrl: thumbnailUrl(first),

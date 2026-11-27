@@ -128,7 +128,7 @@ describe("QA T07a tour 3 — utilisation du média pendant la demande de suppres
           order === "suppression d'abord"
             ? settle(
                 data.media.requestDeletion(b.ctx.a, media.id).then((r) => {
-                  if (!r.job) throw new MediaInUseError(r.usage.map(() => "usage"));
+                  if (!r.job) throw new MediaInUseError(r.usage);
                   return r.job;
                 }),
               )

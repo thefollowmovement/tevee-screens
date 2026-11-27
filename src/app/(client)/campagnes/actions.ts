@@ -11,10 +11,13 @@
 //   autre client est « introuvable ».
 // - Un admin « dans l'espace » d'un client agit pour ce client ; le journal
 //   d'audit (écrit par la garde) garde l'admin réel.
+// - Réponses dans la langue de la personne connectée (T16b2) : refus par code
+//   traduits ici, forme des résultats inchangée (texte).
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { AccessDeniedError, NotFoundError, ValidationError, type AccessContext } from "@/server/auth";
-import { getCurrentSession, isSameSpace, OTHER_TAB_ERROR } from "@/server/auth/next";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
+import { AccessDeniedError, localizedErrorMessage, NotFoundError, ValidationError, type AccessContext } from "@/server/auth";
+import { getCurrentSession, isSameSpace } from "@/server/auth/next";
 import {
   CampaignFormError,
   createCampaign,
@@ -26,17 +29,7 @@ import {
   updateCampaign,
   type CampaignFormInput,
 } from "@/server/campaigns/service";
-import {
-  CAMPAIGN_NOT_FOUND,
-  CHOICE_NOT_FOUND,
-  DELETION_REQUESTED,
-  DUPLICATED,
-  FORM_INVALID,
-  PAUSED,
-  RESUMED,
-  type CampaignActionState,
-  type CampaignFormState,
-} from "./campaign-state";
+import type { CampaignActionState, CampaignFormState } from "./campaign-state";
 
 /** Au-delà, la liste de designs ou d'écrans envoyée est refusée sans lecture. */
 const MAX_CHOICES = 200;
@@ -45,7 +38,8 @@ async function spaceSession(formData: FormData) {
   const session = await getCurrentSession();
   if (!session) redirect("/connexion");
   if (!session.client) redirect("/admin");
-  return { session, sameSpace: isSameSpace(session, formData) };
+  const locale: Locale = session.user.locale ?? DEFAULT_LOCALE;
+  return { session, locale, sameSpace: isSameSpace(session, formData) };
 }
 
 function text(formData: FormData, name: string): string {
@@ -62,10 +56,10 @@ function list(formData: FormData, name: string): string[] | null {
 const error = (message: string): CampaignActionState => ({ status: "error", message });
 const ok = (message: string): CampaignActionState => ({ status: "ok", message });
 
-/** Erreurs prévues → message lisible ; les autres remontent (page d'erreur). */
-function failure(cause: unknown): CampaignActionState {
-  if (cause instanceof NotFoundError) return error(CAMPAIGN_NOT_FOUND);
-  if (cause instanceof ValidationError || cause instanceof AccessDeniedError) return error(cause.message);
+/** Erreurs prévues → message lisible dans la langue de la personne ; les autres remontent (page d'erreur). */
+function failure(cause: unknown, locale: Locale): CampaignActionState {
+  if (cause instanceof NotFoundError) return error(translate(locale, "campaignActions.notFound"));
+  if (cause instanceof ValidationError || cause instanceof AccessDeniedError) return error(localizedErrorMessage(locale, cause));
   throw cause;
 }
 
@@ -73,42 +67,50 @@ function revalidateCampaigns(): void {
   revalidatePath("/campagnes");
 }
 
-type ListAction = (ctx: AccessContext, id: string) => Promise<unknown>;
+type ListAction = (ctx: AccessContext, id: string, locale: Locale) => Promise<unknown>;
 
-async function runListAction(formData: FormData, action: ListAction, message: (result: unknown) => string) {
-  const { session, sameSpace } = await spaceSession(formData);
-  if (!sameSpace) return error(OTHER_TAB_ERROR);
+async function runListAction(
+  formData: FormData,
+  action: ListAction,
+  message: (result: unknown, locale: Locale) => string,
+) {
+  const { session, locale, sameSpace } = await spaceSession(formData);
+  if (!sameSpace) return error(translate(locale, "error.otherTab"));
   try {
-    const result = await action(session.ctx, text(formData, "campaignId"));
+    const result = await action(session.ctx, text(formData, "campaignId"), locale);
     revalidateCampaigns();
-    return ok(message(result));
+    return ok(message(result, locale));
   } catch (cause) {
-    return failure(cause);
+    return failure(cause, locale);
   }
 }
 
 /** Pause : la campagne reste, ses passages sont retirés des écrans. Recliquer relance la mise à jour. */
 export async function mettreEnPause(_prev: CampaignActionState, formData: FormData): Promise<CampaignActionState> {
-  return runListAction(formData, (ctx, id) => pauseCampaign(ctx, id), () => PAUSED);
+  return runListAction(formData, (ctx, id) => pauseCampaign(ctx, id), (_, locale) => translate(locale, "campaignActions.paused"));
 }
 
 /** Reprise : les passages sont remis sur les écrans. Recliquer relance la mise à jour. */
 export async function reprendre(_prev: CampaignActionState, formData: FormData): Promise<CampaignActionState> {
-  return runListAction(formData, (ctx, id) => resumeCampaign(ctx, id), () => RESUMED);
+  return runListAction(formData, (ctx, id) => resumeCampaign(ctx, id), (_, locale) => translate(locale, "campaignActions.resumed"));
 }
 
 /** Copie « Copie de … », en pause (rien sur les écrans tant qu'elle n'est pas reprise). */
 export async function dupliquer(_prev: CampaignActionState, formData: FormData): Promise<CampaignActionState> {
   return runListAction(
     formData,
-    (ctx, id) => duplicateCampaign(ctx, id),
-    (copy) => DUPLICATED((copy as { name: string }).name),
+    (ctx, id, locale) => duplicateCampaign(ctx, id, { locale }),
+    (copy, locale) => translate(locale, "campaignActions.duplicated", { name: (copy as { name: string }).name }),
   );
 }
 
 /** Suppression (après confirmation) : retirée des écrans puis effacée. Recliquer relance. */
 export async function supprimer(_prev: CampaignActionState, formData: FormData): Promise<CampaignActionState> {
-  return runListAction(formData, (ctx, id) => deleteCampaign(ctx, id), () => DELETION_REQUESTED);
+  return runListAction(
+    formData,
+    (ctx, id) => deleteCampaign(ctx, id),
+    (_, locale) => translate(locale, "campaignActions.deletionRequested"),
+  );
 }
 
 function formInput(formData: FormData): CampaignFormInput | null {
@@ -144,10 +146,10 @@ const formError = (message: string, errors: CampaignFormState["errors"] = {}): C
  * qui montre la mise à jour des écrans.
  */
 export async function enregistrerCampagne(_prev: CampaignFormState, formData: FormData): Promise<CampaignFormState> {
-  const { session, sameSpace } = await spaceSession(formData);
-  if (!sameSpace) return formError(OTHER_TAB_ERROR);
+  const { session, locale, sameSpace } = await spaceSession(formData);
+  if (!sameSpace) return formError(translate(locale, "error.otherTab"));
   const input = formInput(formData);
-  if (!input) return formError("Le formulaire n'est pas valide : rechargez la page puis recommencez.");
+  if (!input) return formError(translate(locale, "campaignActions.formBroken"));
   const campaignId = text(formData, "campaignId");
   const editing = campaignId !== "";
   try {
@@ -159,12 +161,16 @@ export async function enregistrerCampagne(_prev: CampaignFormState, formData: Fo
       await createCampaign(session.ctx, input);
     }
   } catch (cause) {
-    if (cause instanceof CampaignFormError) return formError(FORM_INVALID, cause.errors);
+    if (cause instanceof CampaignFormError) {
+      return formError(translate(locale, "campaignActions.formInvalid"), cause.localizedErrors(locale));
+    }
     if (cause instanceof NotFoundError) {
       const campaignGone = editing && !(await getCampaign(session.ctx, campaignId).then(() => true, () => false));
-      return formError(campaignGone ? CAMPAIGN_NOT_FOUND : CHOICE_NOT_FOUND);
+      return formError(translate(locale, campaignGone ? "campaignActions.notFound" : "campaignActions.choiceNotFound"));
     }
-    if (cause instanceof ValidationError || cause instanceof AccessDeniedError) return formError(cause.message);
+    if (cause instanceof ValidationError || cause instanceof AccessDeniedError) {
+      return formError(localizedErrorMessage(locale, cause));
+    }
     throw cause;
   }
   revalidateCampaigns();

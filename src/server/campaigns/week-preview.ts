@@ -5,8 +5,14 @@
 // mêmes règles que ce qui part dans Xibo : aucune règle de récurrence n'est
 // recopiée ici. Chaque jour est décrit en texte (« lun. 30 nov. : 18:00 – 20:00 »,
 // « toute la journée », « rien ») en heure murale de Paris.
+// Textes par langue (T16b2) : le français de T09d inchangé ; l'anglais écrit
+// pour un lecteur anglais (« Mon, Nov 30: 6:00 PM – 8:00 PM », « all day »,
+// « nothing »), heures de Paris au format anglais (`formatWallTime`).
+import { formatWallTime } from "@/i18n/format";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n/locales";
 import { toParisInputValue } from "@/server/publish/period";
 import { addDays, isoWeekday, parisDayOf, parisInstant } from "./calendar";
+import { EN_MONTH_NAMES } from "./describe";
 import { campaignState, lastOccurrenceEnd, occurrences, type Occurrence } from "./occurrences";
 import type { CampaignTiming } from "./rule";
 
@@ -26,6 +32,8 @@ const LONG_MONTHS = [
   "novembre",
   "décembre",
 ] as const;
+const EN_SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+const EN_SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 /**
  * Lundis extrêmes affichables : une semaine entière doit tenir dans les
@@ -77,15 +85,51 @@ function dayNumber(day: string): string {
   return d === 1 ? "1er" : String(d);
 }
 
-/** « lun. 30 nov. », « mar. 1er déc. » (calendrier : ne dépend pas du fuseau de la machine). */
-export function formatShortDay(day: string): string {
-  return `${SHORT_DAYS[isoWeekday(day) - 1]} ${dayNumber(day)} ${SHORT_MONTHS[Number(day.slice(5, 7)) - 1]}`;
+/**
+ * « lun. 30 nov. », « mar. 1er déc. » ; anglais « Mon, Nov 30 » (calendrier :
+ * ne dépend pas du fuseau de la machine).
+ */
+export function formatShortDay(day: string, locale: Locale = DEFAULT_LOCALE): string {
+  const month = Number(day.slice(5, 7)) - 1;
+  if (locale === "en") return `${EN_SHORT_DAYS[isoWeekday(day) - 1]}, ${EN_SHORT_MONTHS[month]} ${Number(day.slice(8, 10))}`;
+  return `${SHORT_DAYS[isoWeekday(day) - 1]} ${dayNumber(day)} ${SHORT_MONTHS[month]}`;
 }
 
-/** « Semaine du 30 novembre 2026 » */
-export function formatWeekTitle(monday: string): string {
-  return `Semaine du ${dayNumber(monday)} ${LONG_MONTHS[Number(monday.slice(5, 7)) - 1]} ${monday.slice(0, 4)}`;
+/** « Semaine du 30 novembre 2026 » ; anglais « Week of November 30, 2026 ». */
+export function formatWeekTitle(monday: string, locale: Locale = DEFAULT_LOCALE): string {
+  const month = Number(monday.slice(5, 7)) - 1;
+  if (locale === "en") return `Week of ${EN_MONTH_NAMES[month]} ${Number(monday.slice(8, 10))}, ${monday.slice(0, 4)}`;
+  return `Semaine du ${dayNumber(monday)} ${LONG_MONTHS[month]} ${monday.slice(0, 4)}`;
 }
+
+/** Textes d'un créneau dans une journée, par langue (heures : « HH:MM » de Paris). */
+interface SlotWords {
+  allDay: string;
+  until: (time: string) => string;
+  from: (time: string) => string;
+  range: (from: string, to: string | null) => string;
+  nothing: string;
+  line: (label: string, slots: string) => string;
+}
+
+const SLOT_WORDS: Readonly<Record<Locale, SlotWords>> = {
+  fr: {
+    allDay: "toute la journée",
+    until: (time) => `jusqu'à ${time}`,
+    from: (time) => `à partir de ${time}`,
+    range: (from, to) => `${from} – ${to ?? "minuit"}`,
+    nothing: "rien",
+    line: (label, slots) => `${label} : ${slots}`,
+  },
+  en: {
+    allDay: "all day",
+    until: (time) => `until ${formatWallTime("en", time)}`,
+    from: (time) => `from ${formatWallTime("en", time)}`,
+    range: (from, to) => `${formatWallTime("en", from)} – ${to === null ? "midnight" : formatWallTime("en", to)}`,
+    nothing: "nothing",
+    line: (label, slots) => `${label}: ${slots}`,
+  },
+};
 
 /** « HH:MM » à Paris d'un instant. */
 function wallTime(instant: Date): string {
@@ -115,7 +159,8 @@ function anchorDay(rule: CampaignTiming, now: Date): { day: string; ended: boole
   return { day: lastEnd ? parisDayOf(new Date(lastEnd.getTime() - 1)) : rule.startDate, ended: true };
 }
 
-function describeDay(day: string, list: readonly Occurrence[]): PreviewDay {
+function describeDay(day: string, list: readonly Occurrence[], locale: Locale): PreviewDay {
+  const words = SLOT_WORDS[locale] ?? SLOT_WORDS.fr;
   const dayStart = parisInstant(day, "00:00");
   const dayEnd = parisInstant(day, "24:00");
   const slots: string[] = [];
@@ -127,13 +172,13 @@ function describeDay(day: string, list: readonly Occurrence[]): PreviewDay {
     const from = fromBefore ? 0 : minutesOf(wallTime(o.start));
     const to = untilAfter ? 1440 : minutesOf(wallTime(o.end));
     segments.push({ from, to: Math.max(from, to) });
-    if (fromBefore && untilAfter) slots.push("toute la journée");
-    else if (o.start < dayStart) slots.push(`jusqu'à ${wallTime(o.end)}`);
-    else if (o.end > dayEnd) slots.push(`à partir de ${wallTime(o.start)}`);
-    else slots.push(`${wallTime(o.start)} – ${o.end.getTime() === dayEnd.getTime() ? "minuit" : wallTime(o.end)}`);
+    if (fromBefore && untilAfter) slots.push(words.allDay);
+    else if (o.start < dayStart) slots.push(words.until(wallTime(o.end)));
+    else if (o.end > dayEnd) slots.push(words.from(wallTime(o.start)));
+    else slots.push(words.range(wallTime(o.start), o.end.getTime() === dayEnd.getTime() ? null : wallTime(o.end)));
   }
-  const label = formatShortDay(day);
-  return { day, label, slots, segments, text: `${label} : ${slots.length > 0 ? slots.join(", ") : "rien"}` };
+  const label = formatShortDay(day, locale);
+  return { day, label, slots, segments, text: words.line(label, slots.length > 0 ? slots.join(", ") : words.nothing) };
 }
 
 /**
@@ -145,18 +190,24 @@ function describeDay(day: string, list: readonly Occurrence[]): PreviewDay {
  * `weekOffset` décale de ± n semaines, borné entre 2000 et 2037.
  * Règle non calculable (non validée : jour ou heure impossible, avant 2000…)
  * ou `now` invalide → null, jamais d'erreur : l'aperçu suit une saisie en cours.
+ * `locale` : langue des textes (français par défaut).
  */
-export function weekPreview(rule: CampaignTiming, now: Date, weekOffset = 0): WeekPreview | null {
+export function weekPreview(
+  rule: CampaignTiming,
+  now: Date,
+  weekOffset = 0,
+  locale: Locale = DEFAULT_LOCALE,
+): WeekPreview | null {
   if (Number.isNaN(now.getTime())) return null;
   try {
-    return computeWeek(rule, now, weekOffset);
+    return computeWeek(rule, now, weekOffset, locale);
   } catch {
     // Seules les règles validées se calculent (`parisInstants` lève une erreur sinon).
     return null;
   }
 }
 
-function computeWeek(rule: CampaignTiming, now: Date, weekOffset: number): WeekPreview {
+function computeWeek(rule: CampaignTiming, now: Date, weekOffset: number, locale: Locale): WeekPreview {
   const anchor = anchorDay(rule, now);
   // 2 100 semaines couvrent déjà 2000 → 2037 : au-delà, inutile (et évite des dates hors calendrier).
   const offset = Number.isFinite(weekOffset) ? Math.max(-2100, Math.min(2100, Math.trunc(weekOffset))) : 0;
@@ -168,11 +219,11 @@ function computeWeek(rule: CampaignTiming, now: Date, weekOffset: number): WeekP
   const today = parisDayOf(now);
   return {
     monday,
-    title: formatWeekTitle(monday),
+    title: formatWeekTitle(monday, locale),
     current: today >= monday && today <= sunday,
     ended: anchor.ended,
     canGoBack: monday > FIRST_PREVIEW_MONDAY,
     canGoForward: monday < LAST_PREVIEW_MONDAY,
-    days: Array.from({ length: 7 }, (_, i) => describeDay(addDays(monday, i), list)),
+    days: Array.from({ length: 7 }, (_, i) => describeDay(addDays(monday, i), list, locale)),
   };
 }

@@ -11,8 +11,11 @@
 // Le composant n'a pas d'état : la page garde la sélection et la reçoit par
 // `onToggle`. Ce qui diffère entre les pages passe par chaque écran : grisé
 // (`disabled`), ligne d'explication (`note`), pastille d'état (`badge`).
+// Textes dans la langue `locale` (T16b2, français par défaut) ; les noms
+// d'écrans et de restaurants ne sont jamais traduits.
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { screensCountLabel } from "@/server/express/recap";
+import { DEFAULT_LOCALE, interpolate, translate, translatePlural, translator, type Locale } from "@/i18n";
+import { formatNumber } from "@/i18n/format";
 
 export interface PickerScreen {
   id: string;
@@ -72,18 +75,57 @@ export function fullyCheckedRestaurants(
     .map((g) => g.name);
 }
 
+/**
+ * « dans 2 restaurants » / « in 2 restaurants ». Écrit dans le code pour chaque
+ * langue (pas dans le dictionnaire : le morceau « restaurant », identique en
+ * anglais, y serait pris pour un reste de français). Pluriel : 0 et 1 au
+ * singulier en français, seulement 1 en anglais (comme `translatePlural`).
+ */
+function inRestaurantsText(restaurants: number, locale: Locale): string {
+  const count = formatNumber(locale === "en" ? "en" : "fr", restaurants);
+  if (locale === "en") return `in ${count} ${restaurants === 1 ? "restaurant" : "restaurants"}`;
+  return `dans ${count} ${restaurants <= 1 ? "restaurant" : "restaurants"}`;
+}
+
+/** « 3 écrans », « 3 écrans dans 2 restaurants » (client à plusieurs restaurants) ; « 3 screens in 2 restaurants ». */
+export function screensCountText(
+  screens: number,
+  restaurants: number,
+  multiRestaurant: boolean,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const base = translatePlural(locale, "count.screens", screens);
+  if (!multiRestaurant || screens <= 0) return base;
+  return `${base} ${inRestaurantsText(restaurants, locale)}`;
+}
+
+/** Compteur sous les cases : « 2 écrans dans 1 restaurant sélectionnés », « 1 screen selected ». */
+export function selectedScreensText(
+  screens: number,
+  restaurants: number,
+  multiRestaurant: boolean,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  if (!multiRestaurant || screens <= 0) return translatePlural(locale, "picker.selected", screens);
+  return interpolate(translatePlural(locale, "picker.selectedIn", screens), {
+    inRestaurants: inRestaurantsText(restaurants, locale),
+  });
+}
+
 /** Case « tout cocher » d'un groupe, avec l'état partiel visible (`indeterminate`). */
 function GroupCheckbox({
   ids,
   checked,
   onToggle,
   testId,
+  locale,
   children,
 }: {
   ids: readonly string[];
   checked: ReadonlySet<string>;
   onToggle: (ids: readonly string[], on: boolean) => void;
   testId: string;
+  locale: Locale;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -106,7 +148,7 @@ function GroupCheckbox({
       />
       <span className="min-w-0 flex-1 break-words">{children}</span>
       <span className="text-sm font-normal text-[#5E4F59]">
-        {count} sur {ids.length}
+        {translate(locale, "picker.partial", { count, total: ids.length })}
       </span>
     </label>
   );
@@ -168,6 +210,7 @@ export function ScreenPicker({
   selected,
   onToggle,
   describedBy,
+  locale = DEFAULT_LOCALE,
 }: {
   screens: readonly PickerScreen[];
   /** Restaurants du client, dans l'ordre d'affichage (ceux sans écran ne sont pas affichés). */
@@ -178,7 +221,10 @@ export function ScreenPicker({
   onToggle: (ids: readonly string[], on: boolean) => void;
   /** Identifiant du message d'erreur du champ, relié à chaque case d'écran. */
   describedBy?: string;
+  /** Langue de la personne connectée (T16b2) ; français par défaut. */
+  locale?: Locale;
 }) {
+  const t = translator(locale);
   const checked = checkedIds(screens, selected);
   const restaurantCount = checkedRestaurantCount(screens, selected);
   const ids = (list: readonly PickerScreen[]) => selectable(list).map((s) => s.id);
@@ -191,38 +237,38 @@ export function ScreenPicker({
     <>
       {multiRestaurant ? (
         <>
-          <GroupCheckbox ids={ids(screens)} checked={checked} onToggle={onToggle} testId="tous-restaurants">
-            Tous les restaurants
+          <GroupCheckbox ids={ids(screens)} checked={checked} onToggle={onToggle} testId="tous-restaurants" locale={locale}>
+            {t("picker.allRestaurants")}
           </GroupCheckbox>
           {groups.map((g) => (
             <div key={g.id} data-testid="restaurant" data-restaurant={g.name} className="flex flex-col gap-2 rounded-xl border border-prune/15 p-2">
-              <GroupCheckbox ids={ids(g.screens)} checked={checked} onToggle={onToggle} testId="tout-le-restaurant">
+              <GroupCheckbox ids={ids(g.screens)} checked={checked} onToggle={onToggle} testId="tout-le-restaurant" locale={locale}>
                 {g.name}{" "}
-                <span className="block text-sm font-normal text-[#5E4F59]">Tout le restaurant</span>
+                <span className="block text-sm font-normal text-[#5E4F59]">{t("picker.wholeRestaurant")}</span>
               </GroupCheckbox>
-              <ul aria-label={`Écrans de ${g.name}`} className="flex flex-col gap-2 pl-4">
+              <ul aria-label={t("picker.restaurantScreens", { name: g.name })} className="flex flex-col gap-2 pl-4">
                 {g.screens.map(option)}
               </ul>
             </div>
           ))}
           {orphans.length > 0 && (
-            <ul aria-label="Autres écrans" className="flex flex-col gap-2">
+            <ul aria-label={t("picker.otherScreens")} className="flex flex-col gap-2">
               {orphans.map(option)}
             </ul>
           )}
         </>
       ) : (
         <>
-          <GroupCheckbox ids={ids(screens)} checked={checked} onToggle={onToggle} testId="tous-ecrans">
-            Tous les écrans
+          <GroupCheckbox ids={ids(screens)} checked={checked} onToggle={onToggle} testId="tous-ecrans" locale={locale}>
+            {t("picker.allScreens")}
           </GroupCheckbox>
-          <ul aria-label="Écrans" className="flex flex-col gap-2 pl-4">
+          <ul aria-label={t("picker.screens")} className="flex flex-col gap-2 pl-4">
             {screens.map(option)}
           </ul>
         </>
       )}
       <p data-testid="compteur-ecrans" aria-live="polite" className="font-semibold text-prune-noir">
-        {screensCountLabel(checked.size, restaurantCount, multiRestaurant)} sélectionné{checked.size > 1 ? "s" : ""}
+        {selectedScreensText(checked.size, restaurantCount, multiRestaurant, locale)}
       </p>
     </>
   );

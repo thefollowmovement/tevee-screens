@@ -6,7 +6,8 @@
 // (média et vignette). Si Xibo échoue de façon certaine (ou si le média y est
 // confirmé présent), le worker lève cet état ; si l'on ne sait pas, il le garde.
 import "server-only";
-import { translate } from "@/i18n";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
+import { formatDateTime } from "@/i18n/format";
 import {
   ValidationError,
   type AccessContext,
@@ -17,11 +18,25 @@ import { assertMediaId, defaultMediaDeps, type MediaServiceDeps } from "./import
 
 export const UPLOAD_IN_PROGRESS = translate("fr", "mediaError.stillUploading");
 
-/** Média encore utilisé : `places` donne les endroits, lisibles par le client. */
+/**
+ * Média encore utilisé : `usage` donne les endroits, structurés (sorte + nom
+ * ou date, T16b2), traduits au moment de l'affichage par `describeUsage`.
+ * `places` : les mêmes endroits en français (texte identique à T07b).
+ */
 export class MediaInUseError extends ValidationError {
   override name = "MediaInUseError";
-  constructor(readonly places: string[]) {
-    super(`Ce média est encore utilisé : ${places.join(", ")}. Retirez-le d'abord de ces endroits.`);
+  constructor(readonly usage: readonly MediaUsage[]) {
+    super(`Ce média est encore utilisé : ${usage.map((u) => describeUsage(u)).join(", ")}. Retirez-le d'abord de ces endroits.`);
+  }
+
+  /** Endroits en français (compatibilité, journaux) ; pour l'interface : `placesIn(langue)`. */
+  get places(): string[] {
+    return this.placesIn("fr");
+  }
+
+  /** Endroits dans la langue de la personne. */
+  placesIn(locale: Locale): string[] {
+    return this.usage.map((u) => describeUsageIn(locale, u));
   }
 }
 
@@ -34,16 +49,25 @@ const parisDateTime = new Intl.DateTimeFormat("fr-FR", {
   minute: "2-digit",
 });
 
-/** Libellé d'un endroit d'utilisation (heures en heure de Paris). */
+/** Libellé français d'un endroit d'utilisation (heures en heure de Paris). */
 export function describeUsage(usage: MediaUsage): string {
+  return describeUsageIn(DEFAULT_LOCALE, usage);
+}
+
+/**
+ * Libellé d'un endroit d'utilisation, dans une langue : « l'écran « Vitrine » »,
+ * “screen “Vitrine””. Heures de Paris. Les noms saisis ne sont jamais traduits.
+ */
+export function describeUsageIn(locale: Locale, usage: MediaUsage): string {
   switch (usage.kind) {
     case "screen":
-      return `l'écran « ${usage.name} »`;
+      return translate(locale, "mediaPlace.screen", { name: usage.name });
     case "campaign":
-      return `la campagne « ${usage.name} »`;
+      return translate(locale, "mediaPlace.campaign", { name: usage.name });
     case "express": {
-      const finished = ["ended", "cancelled", "failed"].includes(usage.status) ? " (terminée)" : "";
-      return `la diffusion express du ${parisDateTime.format(usage.startsAt)}${finished}`;
+      const finished = ["ended", "cancelled", "failed"].includes(usage.status);
+      const date = locale === "fr" ? parisDateTime.format(usage.startsAt) : formatDateTime(locale, usage.startsAt);
+      return translate(locale, finished ? "mediaPlace.expressEnded" : "mediaPlace.express", { date });
     }
   }
 }
@@ -95,6 +119,6 @@ export async function deleteMedia(
     if (concurrent) return reuseOrRefuse(concurrent);
     throw error;
   }
-  if (request.usage.length > 0 || !request.job) throw new MediaInUseError(request.usage.map(describeUsage));
+  if (request.usage.length > 0 || !request.job) throw new MediaInUseError(request.usage);
   return request.job;
 }
