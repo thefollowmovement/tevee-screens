@@ -21,6 +21,7 @@
 // fermeture d'alerte) et la vérification continue avec les suivants.
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { RECONCILE_DRIFT_ALERT } from "@/server/alerts/types";
+import { campaignState } from "@/server/campaigns";
 import {
   alerts,
   campaignScreens,
@@ -35,6 +36,7 @@ import {
 } from "@/server/db/schema";
 import type { XiboClient, XiboScheduleEvent } from "@/server/xibo";
 import { errorMessage, type WorkerDeps } from "./deps";
+import { guardXiboWrites } from "./jobs/screen-guard";
 import {
   compareScreen,
   isScopeSkipped,
@@ -57,24 +59,14 @@ type Db = WorkerDeps["db"];
 
 const ACTIVE_JOB_STATUSES = ["pending", "running", "waiting"] as const;
 
-/** Méthodes du client Xibo qui ne modifient rien (même règle que screen-guard.ts). */
-const READ_ONLY_METHOD = /^(list|get|is)[A-Z]/;
-
 /**
- * Client Xibo en lecture seule : toute méthode qui n'est pas `list…`, `get…`
- * ou `is…` est refusée AVANT d'envoyer quoi que ce soit (une méthode
- * d'écriture ajoutée plus tard au client est donc refusée par défaut).
+ * Client Xibo en lecture seule : même règle que `guardXiboWrites`
+ * (screen-guard.ts) — toute méthode qui n'est pas `list…`, `get…` ou `is…`
+ * est refusée AVANT d'envoyer quoi que ce soit (une méthode d'écriture
+ * ajoutée plus tard au client est donc refusée par défaut).
  */
 export function readOnlyXibo(xibo: XiboClient): XiboClient {
-  return new Proxy(xibo, {
-    get(target, prop) {
-      const value = Reflect.get(target, prop, target) as unknown;
-      if (typeof value !== "function") return value;
-      const method = value as (...args: unknown[]) => unknown;
-      if (typeof prop === "string" && READ_ONLY_METHOD.test(prop)) return method.bind(target);
-      return () => Promise.reject(new Error(`Réconciliation : écriture Xibo refusée (${String(prop)}).`));
-    },
-  });
+  return guardXiboWrites(xibo, () => Promise.reject(new Error("Réconciliation : écriture Xibo refusée (lecture seule).")));
 }
 
 // --- Ce que notre base attend -----------------------------------------------------
@@ -207,7 +199,20 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
     campaignIds.length === 0
       ? []
       : await db
-          .select({ id: campaigns.id, name: campaigns.name, status: campaigns.status, deletingAt: campaigns.deletingAt })
+          .select({
+            id: campaigns.id,
+            name: campaigns.name,
+            status: campaigns.status,
+            deletingAt: campaigns.deletingAt,
+            frequency: campaigns.frequency,
+            weekdays: campaigns.weekdays,
+            allDay: campaigns.allDay,
+            startTime: campaigns.startTime,
+            endTime: campaigns.endTime,
+            startDate: campaigns.startDate,
+            endDate: campaigns.endDate,
+            mode: campaigns.mode,
+          })
           .from(campaigns)
           .where(and(inArray(campaigns.id, campaignIds), eq(campaigns.clientId, clientId)))
           .orderBy(campaigns.id);
@@ -228,7 +233,13 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
   const expectedCampaigns: ExpectedCampaign[] = campaignRows.map((c) => ({
     campaignId: c.id,
     name: c.name,
-    expected: c.status === "active" && c.deletingAt === null && targeted.has(c.id),
+    // Campagne terminée (même règle que l'état « Terminée » affiché, heure de
+    // Paris, même `now` que le reste de la vérification) : plus rien d'attendu.
+    expected:
+      c.status === "active" &&
+      c.deletingAt === null &&
+      targeted.has(c.id) &&
+      campaignState(c, c.status, now).kind !== "ended",
     syncInProgress: campaignSyncing.has(c.id),
     lastSyncSucceeded: campaignJobs.find((j) => j.campaignId === c.id)?.status === "succeeded",
     recordedEventIds: onGroup

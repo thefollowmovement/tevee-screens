@@ -15,7 +15,7 @@ import { JOB_HANDLERS } from "./jobs/handlers";
 import { runNextJob } from "./jobs/runner";
 import { readWorkerConfig } from "./config";
 import { createWorkerLoop } from "./loop";
-import { readOnlyXibo, RECONCILE_DRIFT_ALERT, reconcileScreens } from "./reconcile";
+import { readExpected, readOnlyXibo, RECONCILE_DRIFT_ALERT, reconcileScreens } from "./reconcile";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
 let b: Bench;
@@ -301,7 +301,96 @@ describe("réconciliation : écarts signalés, dédoublonnés, fermés", () => {
   });
 });
 
+describe("réconciliation : fin d'une campagne autour d'un changement d'heure", () => {
+  /** Campagne « une seule fois » sur l'écran 1, du `startDate` 22:00 au `endDate` `endTime` (heure de Paris). */
+  async function onceCampaign(startDate: string, endDate: string, endTime: string) {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const promo = await makeMedia("Promo");
+    const form: CampaignFormInput = {
+      name: "Nuit blanche",
+      frequency: "once",
+      allDay: false,
+      startTime: "22:00",
+      endTime,
+      startDate,
+      endDate,
+      mode: "replace",
+      mediaIds: [promo.id],
+      screenIds: [s1.id],
+    };
+    const { campaign, job: j } = await createCampaign(b.ctx.a, form, { data, now: new Date("2026-10-01T10:00:00Z") });
+    await runAll();
+    expect((await job(j.id)).status).toBe("succeeded");
+    const expectedAt = async (iso: string) =>
+      (await readExpected(b.handle.db, s1.id, new Date(iso)))!.campaigns.find((c) => c.campaignId === campaign.id)!.expected;
+    return { s1, campaign, expectedAt };
+  }
+
+  it("fin le 25/10/2026 à 03:30 (nuit du passage à l'heure d'hiver, = 02:30 UTC) : attendue juste avant, plus juste après", async () => {
+    const { s1, campaign, expectedAt } = await onceCampaign("2026-10-24", "2026-10-25", "03:30");
+    expect(await expectedAt("2026-10-25T02:29:00Z")).toBe(true);
+    expect(await expectedAt("2026-10-25T02:30:00Z")).toBe(false);
+    expect(await expectedAt("2026-10-25T02:31:00Z")).toBe(false);
+    // 03:30 de l'heure d'été (01:30 UTC) n'est pas encore la fin.
+    expect(await expectedAt("2026-10-25T01:31:00Z")).toBe(true);
+
+    // Vérification complète : événement supprimé dans Xibo → écart avant la fin, aucun après.
+    for (const e of eventsOfGroup(s1.xiboDisplayGroupId!).filter((e) => e.eventTypeId === 5)) b.mock.state.events.delete(e.eventId);
+    const clockAt = (iso: string) => b.shift(new Date(iso).getTime() - Date.now());
+    clockAt("2026-10-25T02:29:00Z");
+    await reconcileScreens(b.deps);
+    expect(keysOf(await openDrifts())).toEqual([`campaign_event_missing:${campaign.id}`]);
+    clockAt("2026-10-25T02:31:00Z");
+    await reconcileScreens(b.deps);
+    expect(await openDrifts()).toEqual([]);
+  });
+
+  it("fin le 28/03/2027 à 03:30 (nuit du passage à l'heure d'été, = 01:30 UTC) : attendue juste avant, plus juste après", async () => {
+    const { expectedAt } = await onceCampaign("2027-03-27", "2027-03-28", "03:30");
+    expect(await expectedAt("2027-03-28T01:29:00Z")).toBe(true);
+    expect(await expectedAt("2027-03-28T01:31:00Z")).toBe(false);
+  });
+
+  it("campagne terminée : son événement encore présent dans Xibo reste connu (jamais orphelin)", async () => {
+    const { s1 } = await onceCampaign("2026-10-24", "2026-10-25", "03:30");
+    expect(eventsOfGroup(s1.xiboDisplayGroupId!).some((e) => e.eventTypeId === 5)).toBe(true);
+    b.shift(new Date("2026-10-26T12:00:00Z").getTime() - Date.now());
+    const r = await reconcileScreens(b.deps);
+    expect(r).toMatchObject({ checked: 1, drifts: 0 });
+  });
+});
+
 describe("réconciliation : tâches en cours", () => {
+  it("tâche sync_express à faire : aucun écart sur cette diffusion tant qu'elle n'est pas finie", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const flash = await makeMedia("Flash");
+    const now = new Date();
+    const { broadcast } = await createExpressBroadcast(
+      b.ctx.a,
+      { mediaId: flash.id, screenIds: [s1.id], endsAt: new Date(now.getTime() + HOUR) },
+      { data, now },
+    );
+    await runAll();
+    for (const e of eventsOfGroup(s1.xiboDisplayGroupId!).filter((e) => e.isPriority > 0)) b.mock.state.events.delete(e.eventId);
+    // Une nouvelle synchro de la diffusion est à faire (pas encore exécutée).
+    const [pending] = await b.handle.db
+      .insert(jobs)
+      .values({
+        type: "sync_express",
+        clientId: b.ids.A,
+        createdByRole: "system",
+        payload: { broadcastId: broadcast.id, screenIds: [s1.id] },
+      })
+      .returning();
+    const during = await reconcileScreens(b.deps);
+    expect(during).toMatchObject({ checked: 1, drifts: 0 });
+    expect(await driftAlerts()).toEqual([]);
+    // La tâche se termine (ici : en échec, sans rien refaire) → l'écart est signalé.
+    await b.handle.db.update(jobs).set({ status: "failed" }).where(eq(jobs.id, pending!.id));
+    await reconcileScreens(b.deps);
+    expect(keysOf(await openDrifts())).toEqual([`express_event_missing:${broadcast.id}`]);
+  });
+
   it("publication à faire : aucun écart de widget, même si la playlist diffère", async () => {
     const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     const promo = await makeMedia("Promo");
