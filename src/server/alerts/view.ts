@@ -125,7 +125,13 @@ export interface AdminAlertView {
 }
 
 /** Types proposés dans le filtre de la page admin. */
-export const ADMIN_ALERT_FILTERS = ["screen_offline", "job_failed", "screen_missing", "xibo_unreachable"] as const;
+export const ADMIN_ALERT_FILTERS = [
+  "screen_offline",
+  "job_failed",
+  "screen_missing",
+  "xibo_unreachable",
+  "reconcile_drift",
+] as const;
 
 /**
  * Équipe Tevee hors espace : alertes ouvertes (filtrables par type) et nombre
@@ -183,6 +189,11 @@ function targetLabel(alert: Alert, screenNames: Map<string, string>): string | n
         ? ` · média ${mediaId}`
         : "";
     return `Tâche ${jobType} ${alert.targetId}${subject}`;
+  }
+  if (alert.targetType === "reconcile") {
+    // Écart trouvé par la réconciliation (T13a) : cible = « <écran>:<écart> ».
+    const screenId = safeId(alert.details.screenId);
+    return screenId ? `Écart · écran « ${screenNames.get(screenId) ?? screenId} »` : "Écart avec Xibo";
   }
   return `${alert.targetType} ${alert.targetId}`;
 }
