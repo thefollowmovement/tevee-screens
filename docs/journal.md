@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-27 15:40 — Session automatique
+- Tickets fusionnés :
+  - **T16a — l'anglais : la mécanique et le choix de la langue** (commit de fusion d881d3b, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 170 tests ajoutés, aucun échec). Ce que ça change :
+    - **chaque utilisateur a sa langue** (français ou anglais), enregistrée dans notre base. Tous les comptes existants restent en français (nouvelle migration `0015_langue_utilisateur`) ;
+    - **sur la page de connexion**, deux boutons « Français » / « English » : le choix est retenu par le navigateur (cookie) tant qu'on n'est pas connecté. Une fois connecté, c'est la langue du compte qui compte : se connecter ne la change jamais ;
+    - **dans « Réglages »**, les mêmes boutons changent la langue du compte, tout de suite. Ça ne change que votre propre compte : un admin qui « ouvre l'espace » d'un client change sa langue à lui, jamais celle du commerçant ;
+    - déjà traduits : la page de connexion, les menus (client, gérant et admin), le bandeau « ouvrir l'espace », la déconnexion et la page « Réglages » (y compris les réglages des restaurants) ;
+    - les dates et heures restent **à l'heure de Paris** dans les deux langues ; seul le format change : « 27 nov. 2026, 18:00 » en français, « Nov 27, 2026, 6:00 PM » en anglais ;
+    - les noms saisis (écrans, restaurants, campagnes, médias) ne sont jamais traduits.
+  - **Attention** : les autres pages (Mes écrans, médiathèque, campagnes, diffusion express, planning, pages admin) sont **encore en français**, même pour un compte réglé en anglais : ce sont les tickets T16b et T16c. Mieux vaut **ne pas passer `develop` sur `main` pour l'anglais avant T16b et T16c**, sinon un utilisateur qui choisit English verra un mélange des deux langues.
+- Tickets bloqués : aucun.
+- Décisions prises (détail dans `docs/decisions.md`, section T16a) : pas de nouvelle dépendance (de simples dictionnaires `src/i18n/fr.ts` et `en.ts`, le français fait référence ; oublier une phrase en anglais empêche la vérification automatique de passer) ; format anglais « Nov 27, 2026, 6:00 PM » ; cookie de langue avant connexion seulement, la langue du compte fait foi ensuite ; les messages d'erreur sont traduits par le serveur au moment de répondre, à partir d'un code (pour ne rien changer à la forme des réponses existantes).
+- Petits soucis de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; le contrôle complet a été fait avec le vrai.
+- À vérifier par Mehdi sur le vrai serveur (rien n'est envoyé à Xibo par T16a) :
+  1. **Avant d'appliquer la migration 0015 sur la vraie base : faites une sauvegarde.** Après, vérifiez que tous les comptes existants sont en français (rien ne doit changer pour eux).
+  2. En HTTPS, sur la page de connexion, cliquez « English » : la page passe en anglais tout de suite, et le reste après avoir fermé puis rouvert le navigateur.
+  3. Connectez-vous avec un compte en français après avoir choisi English : l'espace doit être en français. Allez dans « Réglages », choisissez English : le menu passe en anglais sans recharger. Sur un deuxième appareil connecté au même compte, il doit être en anglais au chargement suivant.
+  4. Admin : ouvrez l'espace d'un client, « Réglages », English. Le bandeau et le menu passent en anglais pour vous ; le commerçant de ce client, connecté de son côté, reste en français.
+  5. Sur un vrai téléphone : les boutons Français / English de la page de connexion se touchent facilement et ne chevauchent pas le logo.
+- Prochain ticket : **T16b** (anglais — pages du commerçant et du gérant), puis T16c, puis le reste de T14.
+
 ## 2026-11-27 12:45 — Session automatique
 - Tickets fusionnés :
   - **T14c + T14c2 — démarrage et configuration** (commit de fusion cebbcb8). Contrôle complet (6 025 tests) et construction de l'app verts. Merci pour votre réponse sur le secret Xibo (plus de 16 caractères) : c'est fusionné tel quel. Ce que ça change :
