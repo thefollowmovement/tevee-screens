@@ -8,6 +8,10 @@
 // `occurrences` (lu par `load.ts`) : aucune règle de récurrence ici.
 // Les choix (plage, couleurs, colonnes) sont écrits dans docs/decisions.md
 // (« T11a : planning de la semaine, moteur »).
+// T16b3 : langue en option (français par défaut, texte identique) ; heures
+// anglaises « 6:00 PM », jours « Mon, Nov 30 », toujours heure de Paris.
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
+import { formatWallTime } from "@/i18n/format";
 import { toParisInputValue } from "@/server/publish/period";
 import { addDays, daysBetween, isoWeekday, parisDayOf, parisInstant } from "@/server/campaigns/calendar";
 import type { Occurrence } from "@/server/campaigns/occurrences";
@@ -27,10 +31,11 @@ export const EXPRESS_COLOR_INDEX = CAMPAIGN_COLOR_COUNT;
 /** Plage affichée par défaut : 08:00 → 24:00 (en minutes depuis 00:00). */
 export const DEFAULT_RANGE = { from: 8 * 60, to: 24 * 60 } as const;
 
+/** Textes français de la légende (compatibilité). */
 export const LEGEND_TEXTS = {
-  replace: "Remplace le contenu habituel",
-  rotation: "Dans la rotation",
-  express: "Diffusion express — passe devant tout",
+  replace: translate("fr", "planning.kind.replace"),
+  rotation: translate("fr", "planning.kind.rotation"),
+  express: translate("fr", "planning.legend.express"),
 } as const;
 
 export type PlanningKind = "campaign" | "express";
@@ -60,9 +65,9 @@ export interface PlanningBlock {
   /** Minutes depuis 00:00 (heure murale de Paris), de 0 à 1440. */
   from: number;
   to: number;
-  /** « 18:00 » (« 00:00 » pour la suite d'un créneau commencé la veille). */
+  /** « 18:00 » (« 00:00 » pour la suite d'un créneau commencé la veille) ; anglais « 6:00 PM ». */
   startText: string;
-  /** « 20:00 », ou « minuit » quand le bloc va jusqu'à la fin du jour. */
+  /** « 20:00 », ou « minuit » quand le bloc va jusqu'à la fin du jour ; anglais « 8:00 PM », « midnight ». */
   endText: string;
   mode: CampaignMode | null;
   screenNames: string[];
@@ -151,7 +156,7 @@ function wallMinutes(instant: Date): number {
  * un nombre) vaut 0 ; un décalage décimal est tronqué. `now` invalide → erreur
  * (c'est l'horloge du serveur, jamais une saisie).
  */
-export function planningWeekFrame(now: Date, weekOffset: unknown = 0): PlanningWeekFrame {
+export function planningWeekFrame(now: Date, weekOffset: unknown = 0, locale: Locale = DEFAULT_LOCALE): PlanningWeekFrame {
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new TypeError("Horloge invalide.");
   const offset =
     typeof weekOffset === "number" && Number.isFinite(weekOffset)
@@ -164,7 +169,7 @@ export function planningWeekFrame(now: Date, weekOffset: unknown = 0): PlanningW
   return {
     monday,
     sunday,
-    title: formatWeekTitle(monday),
+    title: formatWeekTitle(monday, locale),
     current: today >= monday && today <= sunday,
     canGoBack: monday > FIRST_PREVIEW_MONDAY,
     canGoForward: monday < LAST_PREVIEW_MONDAY,
@@ -177,8 +182,13 @@ export function planningWeekFrame(now: Date, weekOffset: unknown = 0): PlanningW
 
 type RawBlock = Omit<PlanningBlock, "lane" | "laneCount">;
 
+/** « 18:00 » / « 6:00 PM » (heure murale de Paris). */
+function clockText(time: string, locale: Locale): string {
+  return locale === "fr" ? time : formatWallTime(locale, time);
+}
+
 /** Blocs d'une source dans un jour (un créneau qui passe minuit donne un bloc chaque jour). */
-function blocksOfDay(source: PlanningSource, day: string, dayStart: Date, dayEnd: Date): RawBlock[] {
+function blocksOfDay(source: PlanningSource, day: string, dayStart: Date, dayEnd: Date, locale: Locale): RawBlock[] {
   const result: RawBlock[] = [];
   source.intervals.forEach((o, index) => {
     if (!(o.end > dayStart && o.start < dayEnd)) return;
@@ -193,8 +203,8 @@ function blocksOfDay(source: PlanningSource, day: string, dayStart: Date, dayEnd
       name: source.name,
       from,
       to,
-      startText: from === 0 ? "00:00" : wallTime(o.start),
-      endText: untilEnd ? "minuit" : wallTime(o.end),
+      startText: clockText(from === 0 ? "00:00" : wallTime(o.start), locale),
+      endText: untilEnd ? translate(locale, "planning.midnight") : clockText(wallTime(o.end), locale),
       mode: source.mode,
       screenNames: [...source.screenNames],
       screenCount: source.screenNames.length,
@@ -252,9 +262,9 @@ export function displayRange(blocks: readonly { from: number }[]): { from: numbe
   return { from: Math.floor(earliest / 60) * 60, to: DEFAULT_RANGE.to };
 }
 
-function describe(source: PlanningSource): string {
-  if (source.kind === "express") return LEGEND_TEXTS.express;
-  return source.mode === "rotation" ? LEGEND_TEXTS.rotation : LEGEND_TEXTS.replace;
+function describe(source: PlanningSource, locale: Locale): string {
+  if (source.kind === "express") return translate(locale, "planning.legend.express");
+  return translate(locale, source.mode === "rotation" ? "planning.kind.rotation" : "planning.kind.replace");
 }
 
 /**
@@ -262,7 +272,12 @@ function describe(source: PlanningSource): string {
  * de la légende et départage les blocs qui commencent et finissent pareil.
  * Une source sans bloc dans la semaine n'est pas dans la légende.
  */
-export function buildPlanningCalendar(frame: PlanningWeekFrame, sources: readonly PlanningSource[], now: Date): PlanningCalendar {
+export function buildPlanningCalendar(
+  frame: PlanningWeekFrame,
+  sources: readonly PlanningSource[],
+  now: Date,
+  locale: Locale = DEFAULT_LOCALE,
+): PlanningCalendar {
   const today = parisDayOf(now);
   const days: PlanningDay[] = [];
   const shown = new Set<string>();
@@ -270,9 +285,9 @@ export function buildPlanningCalendar(frame: PlanningWeekFrame, sources: readonl
     const day = addDays(frame.monday, i);
     const dayStart = parisInstant(day, "00:00");
     const dayEnd = parisInstant(day, "24:00");
-    const raw = sources.flatMap((source) => blocksOfDay(source, day, dayStart, dayEnd));
+    const raw = sources.flatMap((source) => blocksOfDay(source, day, dayStart, dayEnd, locale));
     for (const b of raw) shown.add(`${b.kind}:${b.sourceId}`);
-    days.push({ day, label: formatShortDay(day), isToday: day === today, blocks: assignLanes(raw) });
+    days.push({ day, label: formatShortDay(day, locale), isToday: day === today, blocks: assignLanes(raw) });
   }
   const all = days.flatMap((d) => d.blocks);
   const legend = sources
@@ -284,7 +299,7 @@ export function buildPlanningCalendar(frame: PlanningWeekFrame, sources: readonl
       name: s.name,
       mode: s.mode,
       colorIndex: s.colorIndex,
-      description: describe(s),
+      description: describe(s, locale),
     }));
   return {
     days,
