@@ -2,6 +2,28 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-29 21:45 — Session automatique
+- Tickets fusionnés :
+  - **T16c1 — l'anglais pour les pages admin** (commit de fusion ad55e6e, 2 tours ; vérification complète 6 687 tests et construction de l'app vertes). Pour un admin réglé en **English** : vue d'ensemble (« Overview »), clients, fiche d'un client, préparation et attribution d'un écran, écarts avec Xibo (« Differences with Xibo »), journal (« Activity log »), messages d'erreur. Un choix de langue « Language » est maintenant en bas de chaque page admin. Restent en français, exprès : les e-mails d'alerte envoyés à l'équipe Tevee et les « détails techniques » bruts.
+  - **T16c2 — relecture finale de l'anglais** (commit de fusion 8a2fee5, 1 tour : relecteur APPROUVÉ, QA VALIDÉ ; vérification complète 6 725 tests et construction vertes). Un test rend maintenant **chaque page** de l'app en anglais (commerçant, gérant, admin, connexion) et échoue s'il reste un mot français, ou si une nouvelle page est oubliée. Un seul reste de français a été trouvé et corrigé (texte lu par les lecteurs d'écran sur le formulaire de restaurant). Un test sur téléphone (360 px de large) vérifie, en anglais et en français, que rien ne déborde : vert. Petites corrections de phrases : « No finished campaigns on screens at {restaurant} », plus de « from » en double dans « In plain words », « + 1 000 écrans d'autres restaurants » écrit avec l'espace en français.
+  - **L'anglais (T16) est terminé.**
+- Ticket en cours : **T14e — petits correctifs de fiabilité** (branche `feat/T14e-fiabilite`, poussée, `develop` déjà intégré). Relecteur **APPROUVÉ** et QA **VALIDÉ** dès le 1er tour (36 tests ajoutés). **Pas encore fusionné** : la vérification complète (environ 45 minutes sur cette machine) n'a pas fini avant la fin de la session ; la prochaine session la relance puis fusionne. Ce que ça change : un test qui échouait au hasard (1 fois sur 50, planning) est rendu fiable ; le Xibo simulé utilise le même faux mot de passe que `.env.example` ; le worker ferme toujours la base même si sa prise de verrou plante ; et on peut maintenant indiquer où se trouvent `ffmpeg` / `ffprobe` (variables `FFMPEG_PATH` et `FFPROBE_PATH`, facultatives). **Si vous les utilisez sur le serveur, mettez-les à la fois pour l'app et pour le worker.**
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - T14e a été découpé dans le gros ticket T14 « Durcissement » (petits correctifs de fiabilité des tests et du démarrage).
+  - Pour gagner du temps, T16c2 a été commencé sur la branche de T16c1 déjà approuvé ; rien n'a été fusionné sans sa propre vérification complète.
+  - Le nom des copies de campagne (« Copy of … » quand un admin anglophone duplique chez un client francophone) n'a **pas** été changé : **toujours en attente de votre choix** (voir l'entrée du 27/11).
+- Petits soucis de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; les vérifications sont faites avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo (avec un compte admin réglé en **English**) :
+  1. **T16c1** : ouvrir « Overview », « Clients », la fiche d'un client, puis préparer et attribuer un vrai écran : les étapes de préparation doivent être en anglais jusqu'à « Screen ready ». Retirer un écran d'un client : son nom doit s'afficher « Unassigned screen #N » pour vous, et « Écran non attribué n° N » pour un admin en français.
+  2. **T16c1** : provoquer un écart (supprimer à la main un événement dans Xibo), puis « Differences with Xibo » → « Check again » : le texte doit être en anglais, avec l'heure de Paris.
+  3. **T16c1** : en bas d'une page admin, passer « Language » sur Français puis English : toute la page change de langue, et rien ne change pour les autres comptes.
+  4. **T16c2** : sur un vrai téléphone, compte en anglais, avec un écran réellement préparé (donc des campagnes et diffusions express affichées) : les listes « Campaigns » et « Express broadcast » ne doivent pas déborder sur le côté. Nos tests n'ont pu vérifier à 360 px que des listes vides ou la campagne de démonstration.
+  5. **T16c2** : une publication qui échoue vraiment (écran débranché) : le commerçant anglophone doit lire un message en anglais (« We couldn't send the content… »), sans « Xibo » ni code d'erreur.
+  6. Formulations anglaises à relire : « Express broadcast of {date} », « Ends until 1:00 PM » (maladroit, noté pour plus tard), « from 12:00 AM to midnight » pour une journée entière.
+- Rappel : l'anglais est complet sur `develop` ; vous pouvez le tester puis le passer sur `main` quand vous voulez.
+- Prochain ticket : **finir T14e** (vérification complète puis fusion), puis découper la suite de T14 (revue sécurité, mobile, reprises).
+
 ## 2026-11-27 21:25 — Session automatique
 - Tickets fusionnés :
   - **T16b1 — l'anglais pour « Mes écrans », « Publier », la médiathèque et les alertes** (commit de fusion fde7105, 2 tours). La vérification complète qui manquait hier soir a été relancée : tout est vert (6 453 tests) et la construction de l'app aussi.
