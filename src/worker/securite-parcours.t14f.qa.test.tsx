@@ -223,7 +223,7 @@ describe("QA T14f — capture trop lourde demandée par le commerçant (Xibo sim
     const screenId = await assignTrappedScreenToA();
     mock.control({ type: "screenshotImage", displayId: 1, base64: pngOfSize(MAX_SCREENSHOT_BYTES + 1) });
     state.headers = await f.login("a");
-    const { rafraichirCapture } = await import("./(client)/ecrans/actions");
+    const { rafraichirCapture } = await import("@/app/(client)/ecrans/actions");
     const asked = await attempt(() =>
       rafraichirCapture({ status: "idle", message: null }, form({ screenId, espaceClientId: f.ids.A })),
     );
@@ -240,7 +240,7 @@ describe("QA T14f — capture trop lourde demandée par le commerçant (Xibo sim
     expect(files).toEqual([]);
     expect((await screenOfDisplay(1)).lastScreenshotPath).toBeNull();
 
-    const page = await markup(async () => (await import("./(client)/ecrans/[id]/page")).default(withId(screenId) as never));
+    const page = await markup(async () => (await import("@/app/(client)/ecrans/[id]/page")).default(withId(screenId) as never));
     const failure = /data-testid="capture-echec"[^>]*>([^<]*)</.exec(page)?.[1] ?? "";
     expect(failure.length).toBeGreaterThan(0);
     expect(failure).not.toMatch(TECHNICAL);
@@ -250,7 +250,7 @@ describe("QA T14f — capture trop lourde demandée par le commerçant (Xibo sim
     // En anglais aussi.
     await db().update(users).set({ locale: "en" }).where(eq(users.id, f.ids.userA));
     state.headers = await f.login("a");
-    const pageEn = await markup(async () => (await import("./(client)/ecrans/[id]/page")).default(withId(screenId) as never));
+    const pageEn = await markup(async () => (await import("@/app/(client)/ecrans/[id]/page")).default(withId(screenId) as never));
     const failureEn = /data-testid="capture-echec"[^>]*>([^<]*)</.exec(pageEn)?.[1] ?? "";
     expect(failureEn.length).toBeGreaterThan(0);
     expect(failureEn).not.toMatch(TECHNICAL);
@@ -258,7 +258,7 @@ describe("QA T14f — capture trop lourde demandée par le commerçant (Xibo sim
 
     // Isolation : B ne voit ni la page ni l'état de capture de l'écran de A.
     state.headers = await f.login("b");
-    expect(await markup(async () => (await import("./(client)/ecrans/[id]/page")).default(withId(screenId) as never))).toBe("404");
+    expect(await markup(async () => (await import("@/app/(client)/ecrans/[id]/page")).default(withId(screenId) as never))).toBe("404");
   });
 });
 
