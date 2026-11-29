@@ -281,7 +281,7 @@ describe("QA T16b2 : campagne créée en français puis relue en anglais", () =>
     expectEnglishPage("liste", after);
     expect(after).toContain(`>${TRICKY}</h2>`);
     expect(visible(after)).toContain(
-      "In plain words: Every Saturday and Sunday from 10:00 AM to 12:00 PM, from Thursday, January 1, 2037 through Saturday, January 31, 2037, 1 design, along with the rest of your content.",
+      "In plain words: Every Saturday and Sunday from 10:00 AM to 12:00 PM, Thursday, January 1, 2037 through Saturday, January 31, 2037, 1 design, along with the rest of your content.",
     );
     expect(visible(after)).toContain("Campaign created. Follow the update of your screens below.");
     expect(after).toContain(`aria-label="Edit “${TRICKY}”"`);

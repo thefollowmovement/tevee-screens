@@ -56,9 +56,12 @@ export class NotFoundError extends Error {
   override name = "NotFoundError";
   /** Ce qui manque (« client », « restaurant », « utilisateur »…) : à tester plutôt que le message. */
   readonly what: string;
-  constructor(what = "élément") {
+  /** Code du message (T16c2), s'il en a un : `message` reste « Écran introuvable. ». */
+  declare readonly messageRef?: ErrorMessageRef;
+  constructor(what = "élément", ref?: MessageRef) {
     super(`${what.charAt(0).toUpperCase()}${what.slice(1)} introuvable.`);
     this.what = what;
+    attachRef(this, ref);
   }
 }
 
@@ -80,7 +83,7 @@ export class ValidationError extends Error {
  * migrés) : le texte français en français ; en anglais, un message générique
  * plutôt qu'une phrase française.
  */
-export function localizedErrorMessage(locale: Locale, error: AccessDeniedError | ValidationError): string {
+export function localizedErrorMessage(locale: Locale, error: AccessDeniedError | ValidationError | NotFoundError): string {
   if (error.messageRef) return translateAnyRef(locale, error.messageRef);
   if (locale === "fr") return error.message;
   return translate(locale, error instanceof AccessDeniedError ? "error.accessDenied" : "error.generic");

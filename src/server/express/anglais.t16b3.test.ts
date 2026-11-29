@@ -128,7 +128,9 @@ describe("reprise T16b2 : un seul compteur d'écrans par langue", () => {
     expect(screensCountText(1000, 1000, true)).toBe(`${thousandFr} écrans dans ${thousandFr} restaurants`);
     expect(plain(screensCountText(1000, 2, true))).toBe("1 000 écrans dans 2 restaurants");
     expect(plain(otherScreensLabel(1000, "en"))).toBe("+ 1,000 screens at other restaurants");
-    expect(otherScreensLabel(1000)).toBe("+ 1000 écrans d'autres restaurants");
+    // T16c2 : nombre formaté en français aussi, comme le récapitulatif (« 1 000 écrans »).
+    expect(otherScreensLabel(1000)).toBe(`+ ${thousandFr} écrans d'autres restaurants`);
+    expect(plain(screensLine(["Vitrine"], 1000))).toBe("Vitrine + 1 000 écrans d'autres restaurants");
     expect(screensLine([], 1000, "en")).toBe("1,000 screens at other restaurants");
   });
 

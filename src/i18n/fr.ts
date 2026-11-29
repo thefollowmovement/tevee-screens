@@ -73,6 +73,7 @@ export const fr = {
   "error.accessDenied": "Vous n'avez pas accès à cette action.",
   "error.otherTab": "Vous avez changé d'espace dans un autre onglet. Rechargez la page.",
   "error.itemNotFound": "Élément introuvable. Rechargez la page.",
+  "error.screenNotFound": "Écran introuvable.",
   "error.login.invalid": "E-mail ou mot de passe incorrect.",
   "error.login.tooManyAttempts.one": "Trop de tentatives. Réessayez dans {count} minute.",
   "error.login.tooManyAttempts.other": "Trop de tentatives. Réessayez dans {count} minutes.",

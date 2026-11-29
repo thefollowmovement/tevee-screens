@@ -6,7 +6,7 @@
 // Fonctionne sans JavaScript (action serveur + état renvoyé dans la page).
 // Textes : dictionnaire de la langue reçue (T16a ; français par défaut).
 import { useActionState, useId, useState } from "react";
-import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
+import { DEFAULT_LOCALE, nameSuffix, translate, type Locale } from "@/i18n";
 import { RESTAURANT_FORM_IDLE, type RestaurantFormState } from "./restaurant-form-state";
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir";
@@ -164,16 +164,16 @@ function ClosingFields({
           className="min-h-11 w-5 shrink-0 accent-prune-noir"
         />
         {translate(locale, "restaurantForm.openAllDay")}
-        {showName && <span className="sr-only"> : {restaurant.name}</span>}
+        {showName && <span className="sr-only">{nameSuffix(locale, restaurant.name)}</span>}
       </label>
       <button type="submit" disabled={pending} className={darkButton}>
         {pending ? translate(locale, "restaurantForm.saving") : translate(locale, "restaurantForm.save")}
-        {showName && <span className="sr-only"> : {restaurant.name}</span>}
+        {showName && <span className="sr-only">{nameSuffix(locale, restaurant.name)}</span>}
       </button>
       {!openAllDay && restaurant.closingTime !== null && (
         <button type="submit" name="effacer" value="1" disabled={pending} className={outlineButton}>
           {translate(locale, "restaurantForm.clearTime")}
-          {showName && <span className="sr-only"> : {restaurant.name}</span>}
+          {showName && <span className="sr-only">{nameSuffix(locale, restaurant.name)}</span>}
         </button>
       )}
     </>

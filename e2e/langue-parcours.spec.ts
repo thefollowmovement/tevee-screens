@@ -7,6 +7,7 @@
 // Lancer : npm run build puis
 //   PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome E2E_PORT=3163 npx playwright test e2e/langue-parcours.spec.ts
 import { expect, test, type Page } from "@playwright/test";
+import { en } from "../src/i18n/en";
 
 const DEMO_PASSWORD = "demo-tevee-2026";
 const EMAIL = "gerant@lecomptoir.example.com";
@@ -67,6 +68,8 @@ test("parcours complet en anglais : connexion, Mes écrans, publier, campagne, d
     const publishing = page.getByRole("region", { name: "Publishing" });
     await expect(publishing.getByRole("status")).not.toBeEmpty();
     await expect(publishing.getByRole("status")).not.toContainText(/^Published|Publish requested/);
+    // Le refus attendu, en toutes lettres (écran des données de démonstration pas encore préparé).
+    await expect(publishing.getByRole("status")).toHaveText(en["publication.screenNotReady"]);
     await expectEnglish(page, "Publish");
 
     // Campagne : formulaire en anglais ; envoi vide → refus par champ en anglais.

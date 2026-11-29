@@ -10,6 +10,7 @@ import {
   firstOrNotFound,
   ownerForCreate,
   assertIdentifier,
+  isIdentifier,
   isRestricted,
   resolveScope,
   scopeCondition,
@@ -669,7 +670,8 @@ export function expressBroadcastsRepository(db: Database) {
       const scope = resolveScope(ctx);
       const owner = ownerForCreate(scope, clientId, { nullable: false })!;
       if (!Array.isArray(screenIds)) throw new ValidationError({ key: "expressError.invalidSelection" });
-      for (const id of screenIds) assertIdentifier(id, "écran");
+      // Identifiant d'écran mal formé : « introuvable » (convention de la garde), avec un code traduit (T16c2).
+      for (const id of screenIds) if (!isIdentifier(id)) throw new NotFoundError("écran", { key: "error.screenNotFound" });
       if (!isRestricted(scope)) return findReplacements(db, owner, [...new Set(screenIds)], now, false);
       // Gérant (T15c2) : seulement ses écrans demandés ; les écrans qui resteraient
       // ailleurs sont comptés, jamais renvoyés.
