@@ -5,6 +5,12 @@
 // Jamais de résultat annoncé avant la fin réelle de la tâche : tant qu'elle
 // est à faire ou en cours, seul « Vérification demandée… » / « … en cours… »
 // est affiché ; le résultat n'est lu que sur une tâche réussie.
+//
+// Langue (T16c1) : `reconcileCheckView(tâche, maintenant, langue)`, français
+// par défaut et identique à avant. Une raison d'échec écrite par le worker
+// (français) n'est montrée telle quelle qu'en français.
+import type { Locale } from "@/i18n";
+import { translateAdmin, translateAdminPlural } from "@/i18n/admin";
 import type { Job } from "@/server/auth";
 import { formatCaptureTime } from "@/server/screens/format";
 
@@ -26,7 +32,7 @@ export type ReconcileCheckResult =
   | { outcome: "not_ready" };
 
 /** Échec de la tâche quand la lecture de Xibo n'aboutit pas (aucune alerte ouverte ni fermée). */
-export const RECONCILE_XIBO_FAILED = "Vérification impossible : Xibo n'a pas répondu, réessayez dans quelques minutes.";
+export const RECONCILE_XIBO_FAILED = translateAdmin("fr", "admin.check.xiboFailed");
 
 /** Relit le résultat dans le payload (donnée non fiable) ; `null` si absent ou illisible. */
 export function parseReconcileResult(payload: unknown): ReconcileCheckResult | null {
@@ -49,39 +55,49 @@ export interface ReconcileCheckView {
   text: string;
 }
 
-/** « à 14:32 », « hier à 14:32 », « le 18 nov. à 14:32 » (heure de Paris). */
-function at(date: Date, now: Date): string {
-  const when = formatCaptureTime(date, now);
-  if (/^\d{2}:\d{2}$/.test(when)) return `à ${when}`;
-  return when.startsWith("hier") ? when : `le ${when}`;
+/**
+ * « à 14:32 », « hier à 14:32 », « le 18 nov. à 14:32 » / « at 2:32 PM »,
+ * « yesterday at 2:32 PM », « on Nov 18 at 2:32 PM » (heure de Paris).
+ */
+function at(date: Date, now: Date, locale: Locale): string {
+  const when = formatCaptureTime(date, now, locale);
+  if (/^\d{1,2}:\d{2}/.test(when)) return translateAdmin(locale, "admin.check.atTime", { time: when });
+  return /^(hier|yesterday)\b/.test(when) ? when : translateAdmin(locale, "admin.check.onDay", { date: when });
 }
 
 /** État lisible de la dernière revérification d'un écran. */
-export function reconcileCheckView(job: Pick<Job, "id" | "status" | "payload" | "error" | "finishedAt" | "updatedAt">, now: Date): ReconcileCheckView {
+export function reconcileCheckView(
+  job: Pick<Job, "id" | "status" | "payload" | "error" | "finishedAt" | "updatedAt">,
+  now: Date,
+  locale: Locale = "fr",
+): ReconcileCheckView {
   const base = { jobId: job.id };
   switch (job.status) {
     case "pending":
-      return { ...base, active: true, state: "requested", text: "Vérification demandée…" };
+      return { ...base, active: true, state: "requested", text: translateAdmin(locale, "admin.check.requested") };
     case "running":
     case "waiting":
-      return { ...base, active: true, state: "running", text: "Vérification en cours…" };
+      return { ...base, active: true, state: "running", text: translateAdmin(locale, "admin.check.running") };
     case "failed": {
       const reason = job.error?.trim();
+      // Raison écrite par le worker (français) : telle quelle en français seulement.
       const text =
         !reason || reason === RECONCILE_XIBO_FAILED
-          ? RECONCILE_XIBO_FAILED
-          : `Vérification impossible : ${reason.replace(/^Vérification impossible : /, "")}`;
+          ? translateAdmin(locale, "admin.check.xiboFailed")
+          : locale === "fr"
+            ? translateAdmin(locale, "admin.check.failed", { reason: reason.replace(/^Vérification impossible : /, "") })
+            : translateAdmin(locale, "admin.check.failedGeneric");
       return { ...base, active: false, state: "failed", text };
     }
     case "succeeded": {
-      const when = at(job.finishedAt ?? job.updatedAt, now);
+      const when = at(job.finishedAt ?? job.updatedAt, now, locale);
       const result = parseReconcileResult(job.payload);
       if (result?.outcome === "busy") {
         return {
           ...base,
           active: false,
           state: "postponed",
-          text: "Vérification reportée : une publication ou une mise à jour est en cours sur cet écran.",
+          text: translateAdmin(locale, "admin.check.postponed"),
         };
       }
       if (result?.outcome === "not_ready") {
@@ -89,24 +105,30 @@ export function reconcileCheckView(job: Pick<Job, "id" | "status" | "payload" | 
           ...base,
           active: false,
           state: "not_ready",
-          text: "Vérification non faite : l'écran n'est pas prêt dans Xibo ou n'est plus attribué à ce client.",
+          text: translateAdmin(locale, "admin.check.notReady"),
         };
       }
       if (result?.outcome === "checked") {
         const n = result.drifts;
-        const count = n === 0 ? null : `${n} ${n > 1 ? "écarts toujours présents" : "écart toujours présent"}`;
         if (result.partial) {
+          const rest =
+            n === 0
+              ? translateAdmin(locale, "admin.check.partialClean")
+              : translateAdminPlural(locale, "admin.check.partialDrifts", n);
           return {
             ...base,
             active: false,
             state: "partial",
-            text: `Revérifié ${when} : vérification partielle, une partie de l'écran n'a pas pu être comparée (dernière publication en échec ou élément manquant). ${count ? `${count[0]!.toUpperCase()}${count.slice(1)}.` : "Aucun écart sur la partie comparée."}`,
+            text: translateAdmin(locale, "admin.check.partial", { when, rest }),
           };
         }
-        if (count === null) return { ...base, active: false, state: "clean", text: `Revérifié ${when} : aucun écart.` };
-        return { ...base, active: false, state: "drifts", text: `Revérifié ${when} : ${count}.` };
+        if (n === 0) {
+          return { ...base, active: false, state: "clean", text: translateAdmin(locale, "admin.check.clean", { when }) };
+        }
+        const text = translateAdminPlural(locale, "admin.check.drifts", n).replace("{when}", () => when);
+        return { ...base, active: false, state: "drifts", text };
       }
-      return { ...base, active: false, state: "done", text: `Vérification terminée ${when}.` };
+      return { ...base, active: false, state: "done", text: translateAdmin(locale, "admin.check.done", { when }) };
     }
   }
 }

@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { isLocale, type Locale } from "@/i18n";
+import { translateAdmin } from "@/i18n/admin";
 import type { Database } from "@/server/db";
 import { accounts, clients, restaurants, userRestaurants, users } from "@/server/db/schema";
 import { writeAudit } from "../audit";
@@ -34,10 +35,10 @@ export type UserUpdate = Partial<Pick<UserCreate, "email" | "name" | "active">>;
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 /** Compte « limité à certains restaurants » sans aucun restaurant choisi (création, page de l'admin). */
-export const RESTAURANT_CHOICE_REQUIRED = "Cochez au moins un restaurant.";
+export const RESTAURANT_CHOICE_REQUIRED = translateAdmin("fr", "admin.error.checkRestaurant");
 
 /** Message quand l'adresse e-mail appartient déjà à un compte. */
-export const USER_EMAIL_TAKEN = "Cette adresse e-mail est déjà utilisée par un autre compte.";
+export const USER_EMAIL_TAKEN = translateAdmin("fr", "admin.error.emailTaken");
 
 /** Violation d'unicité PostgreSQL (code 23505), éventuellement enveloppée par Drizzle. */
 function isUniqueViolation(error: unknown): boolean {
@@ -210,7 +211,7 @@ export function usersRepository(db: Database) {
       // Entrée forgée (chaîne, nombre, objet) : refusée AVANT toute lecture (`new Set` découperait une chaîne).
       const forced = options.restaurantIds;
       if (forced !== undefined && (!Array.isArray(forced) || forced.length === 0)) {
-        throw new ValidationError(RESTAURANT_CHOICE_REQUIRED);
+        throw new ValidationError({ key: "admin.error.checkRestaurant" });
       }
       const limitedTo = forced === undefined ? null : [...new Set(forced)];
       if (limitedTo !== null) {
@@ -221,8 +222,8 @@ export function usersRepository(db: Database) {
       }
       const email = normalizeEmail(input.email);
       const name = input.name.trim();
-      if (hasControlCharacters(email)) throw new ValidationError("Adresse e-mail invalide.");
-      if (hasControlCharacters(name)) throw new ValidationError("Le nom contient des caractères invalides.");
+      if (hasControlCharacters(email)) throw new ValidationError({ key: "admin.error.emailInvalid" });
+      if (hasControlCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
       try {
         return await db.transaction(async (tx) => {
           const [client] = await tx
@@ -232,14 +233,14 @@ export function usersRepository(db: Database) {
             .for("share");
           if (!client) throw new NotFoundError("client");
           if (!client.active) {
-            throw new ValidationError("Ce client est désactivé : réactivez-le avant d'ajouter un utilisateur.");
+            throw new ValidationError({ key: "admin.error.clientInactiveUser" });
           }
           const [taken] = await tx
             .select({ id: users.id })
             .from(users)
             .where(eq(sql`lower(${users.email})`, email))
             .limit(1);
-          if (taken) throw new ValidationError(USER_EMAIL_TAKEN);
+          if (taken) throw new ValidationError({ key: "admin.error.emailTaken" });
           const [row] = await tx
             .insert(users)
             .values({ email, name, role: "client", clientId: input.clientId })
@@ -262,7 +263,7 @@ export function usersRepository(db: Database) {
         });
       } catch (error) {
         // Deux créations simultanées de la même adresse : l'index unique tranche.
-        if (isUniqueViolation(error)) throw new ValidationError(USER_EMAIL_TAKEN);
+        if (isUniqueViolation(error)) throw new ValidationError({ key: "admin.error.emailTaken" });
         throw error;
       }
     },
@@ -310,7 +311,7 @@ export function usersRepository(db: Database) {
       requireAdmin(ctx);
       assertIdentifier(id, "utilisateur");
       if (!access || typeof access.limited !== "boolean" || !Array.isArray(access.restaurantIds)) {
-        throw new ValidationError("Réglage des restaurants invalide.");
+        throw new ValidationError({ key: "admin.error.restaurantSettingInvalid" });
       }
       for (const rid of access.restaurantIds) assertIdentifier(rid, "restaurant");
       // Reprise T15c1 : une liste avec un compte non limité est une erreur de l'appelant (jamais ignorée).

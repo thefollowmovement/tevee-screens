@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { EspaceClient } from "@/components/espace-shell";
 import { DEFAULT_LOCALE, translate, translatePlural, translator, type Locale } from "@/i18n";
+import { translateAdmin } from "@/i18n/admin";
 import { requireClientSpace } from "@/server/auth/next";
 import type { LibraryItem, MediaState } from "@/server/media/library";
 import { listLibrary } from "@/server/media/library";
@@ -104,12 +105,9 @@ function MediaCard({
             <p className="break-words">{state.technical}</p>
           </details>
         )}
-        {/* Réservé à l'équipe Tevee (nomme Xibo) : reste en français, traduit avec les pages admin (T16c). */}
+        {/* Réservé à l'équipe Tevee (nomme Xibo) : dictionnaire de l'équipe Tevee (T16c1). */}
         {isAdmin && actingAs && state.kind === "delete_failed" && state.blocked && (
-          <p className="text-sm text-prune/80">
-            Équipe Tevee : si la suppression reste bloquée, vérifiez d&apos;abord ce média dans Xibo, puis quittez
-            l&apos;espace du client : la page Clients propose « Débloquer ».
-          </p>
+          <p className="text-sm text-prune/80">{translateAdmin(locale, "admin.media.blockedNote")}</p>
         )}
         <div className="mt-auto pt-1">
           <MediaActions

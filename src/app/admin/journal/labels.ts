@@ -1,51 +1,61 @@
 // Libellés lisibles des actions du journal d'audit (code technique affiché à
-// côté ; une action inconnue garde son code).
-export const AUDIT_ACTION_LABELS: Record<string, string> = {
-  "space.open": "Ouverture de l'espace d'un client",
-  "space.close": "Sortie de l'espace d'un client",
-  "client.create": "Client créé",
-  "client.update": "Client modifié",
-  "client.delete": "Client supprimé",
-  "user.create": "Utilisateur créé",
-  "user.update": "Utilisateur modifié",
-  "user.delete": "Utilisateur supprimé",
-  "user.password_reset": "Mot de passe changé",
-  "user.restaurants": "Restaurants d'un compte réglés",
-  "screen.create": "Écran créé",
-  "screen.update": "Écran modifié",
-  "screen.delete": "Écran supprimé",
-  "screen.assign": "Écran attribué",
-  "screen.unassign": "Écran retiré",
-  "screen.restaurant": "Écran changé de restaurant",
-  "restaurant.create": "Restaurant créé",
-  "restaurant.rename": "Restaurant renommé",
-  "restaurant.closing_time": "Heure de fermeture d'un restaurant modifiée",
-  "restaurant.open_all_day": "« Ouvert 24 h/24 » d'un restaurant modifié",
-  "screen_item.add": "Contenu ajouté à un écran",
-  "screen_item.update": "Contenu d'un écran modifié",
-  "screen_item.remove": "Contenu retiré d'un écran",
-  "screen_item.reorder": "Ordre du contenu d'un écran modifié",
-  "screen_item.discard": "Modifications d'un écran annulées",
-  "media.create": "Média importé",
-  "media.update": "Média modifié",
-  "media.delete": "Média supprimé",
-  "media.delete_requested": "Suppression d'un média demandée",
-  "media.delete_cancelled": "Média débloqué",
-  "campaign.create": "Campagne créée",
-  "campaign.update": "Campagne modifiée",
-  "campaign.delete": "Campagne supprimée",
-  "express.create": "Diffusion express créée",
-  "express.update": "Diffusion express modifiée",
-  "express.delete": "Diffusion express supprimée",
-  "job.create": "Tâche créée",
-  "job.update": "Tâche modifiée",
-  "job.delete": "Tâche supprimée",
-  "alert.create": "Alerte créée",
-  "alert.update": "Alerte modifiée",
-  "alert.delete": "Alerte supprimée",
-  "alert.handle": "Alerte marquée comme traitée",
-};
+// côté ; une action inconnue garde son code). Libellés dans le dictionnaire de
+// l'équipe Tevee (T16c1) ; français par défaut, identique à avant.
+import type { Locale } from "@/i18n";
+import { adminTemplate, isAdminKey } from "@/i18n/admin";
 
-export function auditActionLabel(action: string): string {
-  return Object.hasOwn(AUDIT_ACTION_LABELS, action) ? AUDIT_ACTION_LABELS[action]! : action;
+const AUDIT_ACTIONS = [
+  "space.open",
+  "space.close",
+  "client.create",
+  "client.update",
+  "client.delete",
+  "user.create",
+  "user.update",
+  "user.delete",
+  "user.password_reset",
+  "user.restaurants",
+  "screen.create",
+  "screen.update",
+  "screen.delete",
+  "screen.assign",
+  "screen.unassign",
+  "screen.restaurant",
+  "restaurant.create",
+  "restaurant.rename",
+  "restaurant.closing_time",
+  "restaurant.open_all_day",
+  "screen_item.add",
+  "screen_item.update",
+  "screen_item.remove",
+  "screen_item.reorder",
+  "screen_item.discard",
+  "media.create",
+  "media.update",
+  "media.delete",
+  "media.delete_requested",
+  "media.delete_cancelled",
+  "campaign.create",
+  "campaign.update",
+  "campaign.delete",
+  "express.create",
+  "express.update",
+  "express.delete",
+  "job.create",
+  "job.update",
+  "job.delete",
+  "alert.create",
+  "alert.update",
+  "alert.delete",
+  "alert.handle",
+] as const;
+
+export function auditActionLabel(action: string, locale: Locale = "fr"): string {
+  const key = `admin.audit.${action}`;
+  return (AUDIT_ACTIONS as readonly string[]).includes(action) && isAdminKey(key) ? adminTemplate(locale, key) : action;
 }
+
+/** Libellés français (référence). */
+export const AUDIT_ACTION_LABELS: Record<string, string> = Object.fromEntries(
+  AUDIT_ACTIONS.map((action) => [action, auditActionLabel(action)]),
+);

@@ -2,6 +2,8 @@
 // via la garde d'accès. Réservé à l'admin global (hors de l'espace d'un
 // client) : vérifié ici avant toute lecture, puis par chaque dépôt.
 import "server-only";
+import type { Locale } from "@/i18n";
+import { translateAdmin } from "@/i18n/admin";
 import {
   getDataAccess,
   requireGlobalAdmin,
@@ -13,9 +15,10 @@ import {
   type Screen,
   type User,
 } from "@/server/auth";
-import { formatLastContact, formatParisDateTime } from "@/server/screens/format";
+import { formatLastContact } from "@/server/screens/format";
 import { offlineThresholdMinutes } from "@/server/screens/overview";
-import { computeScreenState, SCREEN_STATE_LABELS, type ScreenDisplayState } from "@/server/screens/status";
+import { computeScreenState, type ScreenDisplayState } from "@/server/screens/status";
+import { adminDateTime, adminScreenName } from "./format";
 import { prepareJobView, type PrepareJobView } from "./prepare-status";
 
 export interface AdminScreenView {
@@ -79,6 +82,13 @@ export interface AssignableClient {
 interface LoadOptions {
   data?: DataAccess;
   offlineAfterMinutes?: number;
+  /** Langue des textes (état, dernier contact, préparation) ; français par défaut (T16c1). */
+  locale?: Locale;
+}
+
+/** État d'un écran pour l'équipe Tevee (« Introuvable dans Xibo » : elle peut lire le mot Xibo). */
+function stateLabel(state: ScreenDisplayState, locale: Locale): string {
+  return translateAdmin(locale, `admin.screenState.${state}`);
 }
 
 function toView(
@@ -87,22 +97,24 @@ function toView(
   latest: Map<string, Job>,
   now: Date,
   threshold: number,
+  locale: Locale,
 ): AdminScreenView {
   const state = computeScreenState(screen, now, threshold);
   const job = latest.get(screen.id);
   return {
     id: screen.id,
-    name: screen.name,
+    // Nom neutre d'un écran retiré traduit à l'affichage ; nom saisi jamais traduit.
+    name: adminScreenName(locale, screen),
     xiboDisplayId: screen.xiboDisplayId,
     clientId: screen.clientId,
     clientName: screen.clientId ? (clientNames.get(screen.clientId) ?? null) : null,
     restaurantId: screen.restaurantId,
     state,
-    stateLabel: SCREEN_STATE_LABELS[state],
-    lastContact: formatLastContact(screen.lastSeenAt, now),
-    lastSeenAt: screen.lastSeenAt ? formatParisDateTime(screen.lastSeenAt) : null,
+    stateLabel: stateLabel(state, locale),
+    lastContact: formatLastContact(screen.lastSeenAt, now, locale),
+    lastSeenAt: screen.lastSeenAt ? adminDateTime(locale, screen.lastSeenAt) : null,
     lastSeenAtIso: screen.lastSeenAt ? screen.lastSeenAt.toISOString() : null,
-    latestJob: job ? prepareJobView(job) : null,
+    latestJob: job ? prepareJobView(job, locale) : null,
     latestJobId: job?.id ?? null,
   };
 }
@@ -143,7 +155,7 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
   ]);
   const latest = await latestPrepareJobs(data, ctx, screens);
   const clientNames = new Map(allClients.map((c) => [c.id, c.name]));
-  const views = screens.map((s) => toView(s, clientNames, latest, now, threshold));
+  const views = screens.map((s) => toView(s, clientNames, latest, now, threshold, options.locale ?? "fr"));
   const active = allClients.filter((c) => c.active);
   const managed = views.filter((v) => v.clientId !== null);
 
@@ -216,7 +228,7 @@ export async function loadAdminClient(
   return {
     client,
     users: users.filter((u) => u.clientId === client.id && u.role === "client"),
-    screens: own.map((s) => toView(s, clientNames, latest, now, threshold)),
+    screens: own.map((s) => toView(s, clientNames, latest, now, threshold, options.locale ?? "fr")),
     restaurants,
     restaurantAccess,
     otherClients: allClients
@@ -247,7 +259,7 @@ export async function loadAdminScreen(
   const latest = await latestPrepareJobs(data, ctx, [screen]);
   const clientNames = new Map(allClients.map((c) => [c.id, c.name]));
   return {
-    screen: toView(screen, clientNames, latest, now, threshold),
+    screen: toView(screen, clientNames, latest, now, threshold, options.locale ?? "fr"),
     activeClients: assignable(allClients, allRestaurants),
   };
 }

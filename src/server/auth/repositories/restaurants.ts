@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, count, eq, ne, sql } from "drizzle-orm";
 import { translate } from "@/i18n";
+import { translateAdmin } from "@/i18n/admin";
 import { isWallTime } from "@/server/campaigns/calendar";
 import type { Database } from "@/server/db";
 import { clients, restaurants, screens } from "@/server/db/schema";
@@ -31,7 +32,7 @@ export const CLOSING_TIME_INVALID = translate("fr", "error.restaurant.closingTim
 /** Message quand la case « Ouvert 24 h/24 » reçoit autre chose qu'oui/non (T15d). */
 export const OPEN_ALL_DAY_INVALID = translate("fr", "error.restaurant.openAllDayInvalid");
 /** Message quand le client a plusieurs restaurants et qu'aucun n'est choisi. */
-export const RESTAURANT_REQUIRED = "Choisissez un restaurant.";
+export const RESTAURANT_REQUIRED = translateAdmin("fr", "admin.error.chooseRestaurant");
 
 /** Nom saisi : espaces retirés, 1 à 100 caractères, sans caractère de contrôle. */
 export function cleanRestaurantName(name: unknown): string {
@@ -150,8 +151,8 @@ export async function resolveScreenRestaurant(
     .limit(2)
     .for("share");
   if (rows.length === 1) return rows[0]!.id;
-  if (rows.length === 0) throw new ValidationError("Ce client n'a pas encore de restaurant : créez-en un d'abord.");
-  throw new ValidationError(RESTAURANT_REQUIRED);
+  if (rows.length === 0) throw new ValidationError({ key: "admin.error.noRestaurantYet" });
+  throw new ValidationError({ key: "admin.error.chooseRestaurant" });
 }
 
 export function restaurantsRepository(db: Database) {

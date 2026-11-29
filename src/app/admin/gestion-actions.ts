@@ -11,13 +11,19 @@
 // Les droits viennent toujours de la session, jamais du formulaire.
 // Aucune action n'appelle Xibo : l'attribution crée une tâche que le worker
 // exécute (préparation suivie sur la page de l'écran).
+//
+// Messages (T16c1) : rendus dans la langue de l'admin connecté au moment de
+// répondre (codes du dictionnaire de l'équipe Tevee ; refus de la garde par
+// `localizedErrorMessage`, générique en anglais pour un refus sans code).
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n";
+import { translateAdmin } from "@/i18n/admin";
 import {
   AccessDeniedError,
   getDataAccess,
+  localizedErrorMessage,
   NotFoundError,
-  RESTAURANT_CHOICE_REQUIRED,
   ValidationError,
   type AccessContext,
 } from "@/server/auth";
@@ -47,6 +53,11 @@ async function globalAdminSession() {
   return session;
 }
 
+/** Langue de l'admin connecté (celle de son compte). */
+function localeOf(session: { user: { locale?: Locale | null } }): Locale {
+  return session.user.locale ?? DEFAULT_LOCALE;
+}
+
 function text(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value : "";
@@ -62,20 +73,24 @@ function expectation(formData: FormData) {
   return { clientId: optional(formData, "attenduClientId"), latestJobId: optional(formData, "attenduTacheId") };
 }
 
-const SCREEN_NOT_FOUND = "Cet écran est introuvable. Rechargez la page.";
-const USER_NOT_FOUND = "Ce compte est introuvable. Rechargez la page.";
-const CLIENT_NOT_FOUND = "Ce client est introuvable ou désactivé. Rechargez la page.";
-const RESTAURANT_NOT_FOUND = "Ce restaurant est introuvable. Rechargez la page.";
+type NotFoundKey =
+  | "admin.action.screenNotFound"
+  | "admin.action.userNotFound"
+  | "admin.action.clientNotFound"
+  | "admin.action.restaurantNotFound";
+const SCREEN_NOT_FOUND: NotFoundKey = "admin.action.screenNotFound";
+const USER_NOT_FOUND: NotFoundKey = "admin.action.userNotFound";
+const CLIENT_NOT_FOUND: NotFoundKey = "admin.action.clientNotFound";
+const RESTAURANT_NOT_FOUND: NotFoundKey = "admin.action.restaurantNotFound";
 
-/** Erreurs prévues → message lisible ; les autres remontent (page d'erreur). */
-function failure(error: unknown, notFoundMessage: string): AdminFormState {
+/** Erreurs prévues → message lisible dans la langue de l'admin ; les autres remontent (page d'erreur). */
+function failure(error: unknown, notFound: NotFoundKey, locale: Locale): AdminFormState {
   if (error instanceof NotFoundError) {
-    const message =
-      error.what === "client" ? CLIENT_NOT_FOUND : error.what === "restaurant" ? RESTAURANT_NOT_FOUND : notFoundMessage;
-    return { status: "error", message };
+    const key = error.what === "client" ? CLIENT_NOT_FOUND : error.what === "restaurant" ? RESTAURANT_NOT_FOUND : notFound;
+    return { status: "error", message: translateAdmin(locale, key) };
   }
   if (error instanceof ValidationError || error instanceof AccessDeniedError) {
-    return { status: "error", message: error.message };
+    return { status: "error", message: localizedErrorMessage(locale, error) };
   }
   throw error;
 }
@@ -103,14 +118,14 @@ export async function attribuerEcran(_prev: AdminFormState, formData: FormData):
   const session = await globalAdminSession();
   const screenId = text(formData, "screenId");
   const { clientId, restaurantId } = assignmentTarget(text(formData, "clientId"));
-  if (clientId === "") return { status: "error", message: "Choisissez un client." };
+  if (clientId === "") return { status: "error", message: translateAdmin(localeOf(session), "admin.action.chooseClient") };
   try {
     await assignScreen(session.ctx, screenId, clientId, text(formData, "nom"), {
       expected: expectation(formData),
       ...(restaurantId !== undefined ? { restaurantId } : {}),
     });
   } catch (error) {
-    return failure(error, SCREEN_NOT_FOUND);
+    return failure(error, SCREEN_NOT_FOUND, localeOf(session));
   }
   redirect(`${screenPage(screenId)}?demande=attribution`);
 }
@@ -122,7 +137,7 @@ export async function retirerEcran(_prev: AdminFormState, formData: FormData): P
   try {
     await unassignScreen(session.ctx, screenId, { expected: expectation(formData) });
   } catch (error) {
-    return failure(error, SCREEN_NOT_FOUND);
+    return failure(error, SCREEN_NOT_FOUND, localeOf(session));
   }
   redirect(`${screenPage(screenId)}?demande=retrait`);
 }
@@ -143,7 +158,7 @@ export async function relancerPreparation(_prev: AdminFormState, formData: FormD
       await assignScreen(session.ctx, screen.id, screen.clientId, screen.name, { expected });
     }
   } catch (error) {
-    return failure(error, SCREEN_NOT_FOUND);
+    return failure(error, SCREEN_NOT_FOUND, localeOf(session));
   }
   redirect(`${screenPage(screenId)}?demande=relance`);
 }
@@ -159,7 +174,7 @@ export async function reverifierEcran(_prev: AdminFormState, formData: FormData)
   try {
     await getDataAccess().jobs.requestReconcile(session.ctx, text(formData, "screenId"));
   } catch (error) {
-    return failure(error, SCREEN_NOT_FOUND);
+    return failure(error, SCREEN_NOT_FOUND, localeOf(session));
   }
   revalidatePath("/admin/ecarts");
   return { status: "idle" };
@@ -172,7 +187,7 @@ export async function creerClient(_prev: AdminFormState, formData: FormData): Pr
   try {
     id = (await createClient(session.ctx, { name: formData.get("nom"), city: formData.get("ville") })).id;
   } catch (error) {
-    return failure(error, CLIENT_NOT_FOUND);
+    return failure(error, CLIENT_NOT_FOUND, localeOf(session));
   }
   redirect(`/admin/clients/${encodeURIComponent(id)}?client=cree`);
 }
@@ -205,18 +220,21 @@ export async function reactiverClient(formData: FormData): Promise<void> {
  */
 export async function creerUtilisateur(_prev: UserFormState, formData: FormData): Promise<UserFormState> {
   const session = await globalAdminSession();
+  const locale = localeOf(session);
   const clientId = text(formData, "clientId");
   // Gérant (T15c3) : « Seulement ces restaurants » → compte limité dès sa création
   // (même transaction). Sans choix (client à un seul restaurant) : accès à tout.
   const access = restaurantChoice(formData, { optional: true });
-  if (access === "invalid") return { status: "error", message: "Choisissez l'accès du compte." };
+  if (access === "invalid") return { status: "error", message: translateAdmin(locale, "admin.action.chooseAccess") };
   if (access.limited && access.restaurantIds.length === 0) {
-    return { status: "error", message: RESTAURANT_CHOICE_REQUIRED };
+    return { status: "error", message: translateAdmin(locale, "admin.error.checkRestaurant") };
   }
   try {
     // Noms des restaurants lus AVANT la création : une fois le compte créé, plus
     // rien ne peut échouer avant de rendre le mot de passe (affiché une seule fois).
-    const label = access.limited ? await accessLabelFor(session.ctx, clientId, true, access.restaurantIds) : undefined;
+    const label = access.limited
+      ? await accessLabelFor(session.ctx, clientId, true, access.restaurantIds, locale)
+      : undefined;
     const { user, initialPassword } = await getAuthService().createClientUser(session.ctx, {
       clientId,
       email: formData.get("email"),
@@ -227,7 +245,7 @@ export async function creerUtilisateur(_prev: UserFormState, formData: FormData)
     const created = { status: "created" as const, email: user.email, name: user.name, initialPassword };
     return label === undefined ? created : { ...created, access: label };
   } catch (error) {
-    return failure(error, CLIENT_NOT_FOUND);
+    return failure(error, CLIENT_NOT_FOUND, locale);
   }
 }
 
@@ -255,9 +273,10 @@ async function accessLabelFor(
   clientId: string,
   limited: boolean,
   restaurantIds: readonly string[],
+  locale: Locale,
 ): Promise<string> {
   const list = await getDataAccess().restaurants.list(ctx, { clientId });
-  return restaurantAccessLabel(limited, restaurantIds, new Map(list.map((r) => [r.id, r.name])));
+  return restaurantAccessLabel(limited, restaurantIds, new Map(list.map((r) => [r.id, r.name])), { locale });
 }
 
 /**
@@ -271,11 +290,12 @@ export async function reglerRestaurantsUtilisateur(
   formData: FormData,
 ): Promise<RestaurantFormState> {
   const session = await globalAdminSession();
+  const locale = localeOf(session);
   const clientId = text(formData, "clientId");
   const access = restaurantChoice(formData);
-  if (access === "invalid") return { status: "error", message: "Choisissez l'accès du compte." };
+  if (access === "invalid") return { status: "error", message: translateAdmin(locale, "admin.action.chooseAccess") };
   if (access.limited && access.restaurantIds.length === 0) {
-    return { status: "error", message: RESTAURANT_CHOICE_REQUIRED };
+    return { status: "error", message: translateAdmin(locale, "admin.error.checkRestaurant") };
   }
   const data = getDataAccess();
   try {
@@ -288,14 +308,15 @@ export async function reglerRestaurantsUtilisateur(
     // Client à un seul restaurant : le mot « restaurant » n'apparaît pas (T15b2).
     const label =
       list.length < 2 && !user.limitedToRestaurants
-        ? "accès complet"
+        ? translateAdmin(locale, "admin.access.sentence.full")
         : restaurantAccessSentence(user.limitedToRestaurants, restaurantIds, new Map(list.map((r) => [r.id, r.name])), {
             singleRestaurant: list.length < 2,
+            locale,
           });
-    return { status: "ok", message: `Accès de ${user.name} enregistré : ${label}.` };
+    return { status: "ok", message: translateAdmin(locale, "admin.action.accessSaved", { name: user.name, label }) };
   } catch (error) {
     // Compte introuvable → USER_NOT_FOUND ; restaurant d'un autre client → RESTAURANT_NOT_FOUND.
-    return failure(error, USER_NOT_FOUND);
+    return failure(error, USER_NOT_FOUND, locale);
   }
 }
 
@@ -328,9 +349,10 @@ const clientPage = (id: string) => `/admin/clients/${encodeURIComponent(id)}`;
 /** Erreur d'un formulaire de restaurant (avec la saisie à conserver), ou erreur inattendue relancée. */
 function restaurantFailure(
   error: unknown,
+  locale: Locale,
   values?: { nom?: string; fermeture?: string; ouvert24h?: boolean },
 ): RestaurantFormState {
-  const result = failure(error, RESTAURANT_NOT_FOUND);
+  const result = failure(error, RESTAURANT_NOT_FOUND, locale);
   return result.status === "error" ? { ...result, ...(values ? { values } : {}) } : result;
 }
 
@@ -342,9 +364,9 @@ export async function creerRestaurant(_prev: RestaurantFormState, formData: Form
   try {
     const restaurant = await getDataAccess().restaurants.create(session.ctx, clientId, nom);
     revalidatePath(clientPage(restaurant.clientId));
-    return { status: "ok", message: `Restaurant « ${restaurant.name} » ajouté.` };
+    return { status: "ok", message: translateAdmin(localeOf(session), "admin.action.restaurantAdded", { name: restaurant.name }) };
   } catch (error) {
-    return restaurantFailure(error, { nom });
+    return restaurantFailure(error, localeOf(session), { nom });
   }
 }
 
@@ -363,9 +385,9 @@ export async function modifierRestaurant(_prev: RestaurantFormState, formData: F
       openAllDay: ouvert24h,
     });
     revalidatePath(clientPage(restaurant.clientId));
-    return { status: "ok", message: `Restaurant « ${restaurant.name} » enregistré.` };
+    return { status: "ok", message: translateAdmin(localeOf(session), "admin.action.restaurantSaved", { name: restaurant.name }) };
   } catch (error) {
-    return restaurantFailure(error, { nom, fermeture, ouvert24h });
+    return restaurantFailure(error, localeOf(session), { nom, fermeture, ouvert24h });
   }
 }
 
@@ -381,11 +403,17 @@ export async function changerRestaurantEcran(_prev: RestaurantFormState, formDat
     const restaurant = await getDataAccess().restaurants.get(session.ctx, screen.restaurantId ?? restaurantId);
     revalidatePath(clientPage(restaurant.clientId));
     revalidatePath(screenPage(screen.id));
-    return { status: "ok", message: `Écran « ${screen.name} » rangé dans « ${restaurant.name} ».` };
+    return {
+      status: "ok",
+      message: translateAdmin(localeOf(session), "admin.action.screenMoved", {
+        screen: screen.name,
+        restaurant: restaurant.name,
+      }),
+    };
   } catch (error) {
     if (error instanceof NotFoundError && error.what !== "restaurant") {
-      return { status: "error", message: SCREEN_NOT_FOUND };
+      return { status: "error", message: translateAdmin(localeOf(session), SCREEN_NOT_FOUND) };
     }
-    return restaurantFailure(error);
+    return restaurantFailure(error, localeOf(session));
   }
 }

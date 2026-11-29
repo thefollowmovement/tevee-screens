@@ -70,10 +70,3 @@ export function closingTimeNoteKind(closingTime: string | null): "afterMidnight"
   if (closesAfterMidnight(closingTime)) return "afterMidnight";
   return closingTime === COMMERCIAL_DAY_START ? "nextMorning" : null;
 }
-
-/** Précision affichée après l'heure : « (dans la nuit, après minuit) », « (le lendemain matin) » pour 06:00 (T15d), sinon rien. */
-export function closingTimeNote(closingTime: string | null): string {
-  const kind = closingTimeNoteKind(closingTime);
-  if (kind === "afterMidnight") return " (dans la nuit, après minuit)";
-  return kind === "nextMorning" ? " (le lendemain matin)" : "";
-}

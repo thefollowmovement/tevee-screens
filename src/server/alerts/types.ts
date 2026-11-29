@@ -6,6 +6,7 @@
 // colonne `message`, qui contient le détail technique pour l'équipe Tevee
 // (Xibo, routes, codes HTTP, erreurs internes).
 import { translate, type Locale } from "@/i18n";
+import { adminTemplate, isAdminKey, translateAdmin } from "@/i18n/admin";
 
 /** Écran attribué sans contact depuis plus que le seuil « hors ligne ». */
 export const SCREEN_OFFLINE_ALERT = "screen_offline";
@@ -24,19 +25,31 @@ export const RECONCILE_DRIFT_ALERT = "reconcile_drift";
 /** Alertes qui déclenchent un e-mail à l'équipe Tevee à leur ouverture. */
 export const EMAILED_ALERT_TYPES = [SCREEN_OFFLINE_ALERT, JOB_FAILED_ALERT] as const;
 
-/** Libellés des types pour l'équipe Tevee (filtres de la page admin). */
-export const ALERT_TYPE_LABELS: Record<string, string> = {
-  [SCREEN_OFFLINE_ALERT]: "Écran hors ligne",
-  [JOB_FAILED_ALERT]: "Tâche en échec",
-  [SCREEN_MISSING_ALERT]: "Écran introuvable dans Xibo",
-  [XIBO_UNREACHABLE_ALERT]: "Xibo injoignable",
-  [RECONCILE_DRIFT_ALERT]: "Écart avec Xibo",
-  // Type des alertes d'erreur interne créées avant T12 (remplacé par job_failed).
-  job_internal_error: "Erreur interne d'une tâche",
-};
+/**
+ * Types qui ont un libellé pour l'équipe Tevee (filtres de la page admin) ;
+ * `job_internal_error` : alertes d'erreur interne créées avant T12 (remplacé
+ * par job_failed). Libellés dans le dictionnaire de l'équipe Tevee (T16c1).
+ */
+const LABELLED_ALERT_TYPES = [
+  SCREEN_OFFLINE_ALERT,
+  JOB_FAILED_ALERT,
+  SCREEN_MISSING_ALERT,
+  XIBO_UNREACHABLE_ALERT,
+  RECONCILE_DRIFT_ALERT,
+  "job_internal_error",
+] as const;
 
-export function alertTypeLabel(type: string): string {
-  return Object.hasOwn(ALERT_TYPE_LABELS, type) ? ALERT_TYPE_LABELS[type]! : "Autre alerte";
+/** Libellés français des types (e-mails à l'équipe Tevee : toujours en français). */
+export const ALERT_TYPE_LABELS: Record<string, string> = Object.fromEntries(
+  LABELLED_ALERT_TYPES.map((type) => [type, translateAdmin("fr", `admin.alertType.${type}`)]),
+);
+
+/** Libellé d'un type d'alerte, français par défaut (e-mails à l'équipe Tevee). */
+export function alertTypeLabel(type: string, locale: Locale = "fr"): string {
+  const key = `admin.alertType.${type}`;
+  return Object.hasOwn(ALERT_TYPE_LABELS, type) && isAdminKey(key)
+    ? adminTemplate(locale, key)
+    : translateAdmin(locale, "admin.alertType.unknown");
 }
 
 /** Ce que l'affichage côté commerçant sait d'une alerte (jamais `message`). */
@@ -52,8 +65,6 @@ export interface ClientAlertNames {
   /** Durée hors ligne lisible (« 2 h »), si connue. */
   offlineFor?: string | null;
 }
-
-const quoted = (name: string | null | undefined) => (name ? ` « ${name} »` : "");
 
 /**
  * Texte d'une alerte pour le commerçant, pris dans une liste fermée. Le type
@@ -100,36 +111,35 @@ function safeName(value: unknown): string | undefined {
  * enregistrés dans `details`. Le message technique complet (numéros Xibo,
  * marche à suivre) reste dans la colonne `message`, affiché à part.
  */
-export function reconcileDriftText(details: Record<string, unknown>): string {
-  const name = (key: string) => quoted(safeName(details[key]));
+export function reconcileDriftText(details: Record<string, unknown>, locale: Locale = "fr"): string {
+  const name = (key: string) => {
+    const value = safeName(details[key]);
+    return value ? translateAdmin(locale, "admin.drift.quotedName", { name: value }) : "";
+  };
   switch (details.kind) {
     case "display_group_missing":
-      return "Le groupe d'écrans dédié a disparu de Xibo : l'écran ne reçoit plus son planning.";
     case "display_not_in_group":
-      return "L'écran n'est plus dans son groupe d'écrans dédié : il ne reçoit plus son planning.";
     case "playlist_missing":
-      return "La playlist de l'écran a disparu de Xibo.";
     case "layout_missing":
-      return "La mise en page plein écran de l'écran a disparu de Xibo.";
     case "always_event_missing":
-      return "L'événement « toujours » de l'écran a disparu : l'écran n'affiche plus sa liste.";
+    case "widget_extra":
+    case "orphan_event":
+      return translateAdmin(locale, `admin.drift.${details.kind}`);
     case "widget_missing": {
       const missing = details.missing;
       const total = details.expectedCount;
       const part =
-        typeof missing === "number" && typeof total === "number" && total > 1 ? ` (${missing} sur ${total})` : "";
-      return `Le média${name("mediaName")} publié manque dans la playlist${part}.`;
+        typeof missing === "number" && typeof total === "number" && total > 1
+          ? translateAdmin(locale, "admin.drift.widget_missing_part", { missing, total })
+          : "";
+      return translateAdmin(locale, "admin.drift.widget_missing", { name: name("mediaName"), part });
     }
-    case "widget_extra":
-      return "La playlist contient un élément que Tevee n'a pas publié.";
     case "campaign_event_missing":
-      return `La campagne${name("campaignName")} est active mais son passage sur l'écran manque dans le planning.`;
+      return translateAdmin(locale, "admin.drift.campaign_event_missing", { name: name("campaignName") });
     case "express_event_missing":
-      return `La diffusion express${name("mediaName")} est en cours mais manque dans le planning de l'écran.`;
-    case "orphan_event":
-      return "Un événement inconnu de Tevee est programmé sur l'écran.";
+      return translateAdmin(locale, "admin.drift.express_event_missing", { name: name("mediaName") });
     default:
-      return "Un écart avec Xibo a été trouvé sur l'écran.";
+      return translateAdmin(locale, "admin.drift.unknown");
   }
 }
 

@@ -89,7 +89,7 @@ export type {
   ScreenCreate,
   ScreenUpdate,
 } from "./repositories/screens";
-export { SCREEN_CHANGED_MEANWHILE, SCREEN_NAME_MAX_LENGTH } from "./repositories/screens";
+export { SCREEN_CHANGED_MEANWHILE, SCREEN_NAME_MAX_LENGTH, unassignedScreenName } from "./repositories/screens";
 /** Équipe Tevee hors de l'espace d'un client (sinon AccessDeniedError). */
 export { hasControlCharacters, requireGlobalAdmin, RESTRICTED_ACCOUNT_DENIED } from "./context";
 export type { User, UserCreate, UserUpdate } from "./repositories/users";
