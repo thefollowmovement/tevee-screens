@@ -11,7 +11,7 @@
 // - `srName(langue, nom)` : suffixe lu par les lecteurs d'écran après un
 //   bouton (« ␣: Vitrine » en français, « : Vitrine » en anglais).
 import { formatNumber } from "../format";
-import { interpolate, translateRef, type MessageRef, type ParamValue } from "../index";
+import { interpolate, nameSuffix, translateRef, type MessageRef, type ParamValue } from "../index";
 import type { Locale } from "../locales";
 import { adminEn, type AdminDictionary } from "./en";
 import { adminFr } from "./fr";
@@ -95,5 +95,5 @@ export type AdminTranslator = ReturnType<typeof adminTranslator>;
 
 /** Suffixe lu par les lecteurs d'écran après un bouton : « : Vitrine » / « : Vitrine ». */
 export function srName(locale: Locale, name: string): string {
-  return locale === "en" ? `: ${name}` : ` : ${name}`;
+  return nameSuffix(locale, name);
 }

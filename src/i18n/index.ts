@@ -103,3 +103,12 @@ export function translator(locale: Locale) {
   return <K extends MessageKey>(key: K, ...args: ParamsArg<K>): string => translate(locale, key, ...args);
 }
 export type Translator = ReturnType<typeof translator>;
+
+/**
+ * Suffixe lu par les lecteurs d'écran après un libellé (« Enregistrer : Bastille »),
+ * avec la typographie de la langue : espace avant les deux-points en français
+ * seulement (« ␣: Bastille » / « : Bastille »). T16c2.
+ */
+export function nameSuffix(locale: Locale, name: string): string {
+  return locale === "en" ? `: ${name}` : ` : ${name}`;
+}
