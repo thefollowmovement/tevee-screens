@@ -34,6 +34,29 @@ export type SyncResult =
 
 type SyncDeps = Pick<WorkerDeps, "db" | "xibo" | "config" | "logger" | "now">;
 
+/** Caractères de contrôle C0, DEL et C1 : remplacés par une espace. */
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g;
+/** Marques et contrôles de direction du texte (LRM, RLM, LRE…RLO, LRI…PDI) : retirés. */
+const DIRECTION_CHARACTERS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const MAX_SCREEN_NAME_LENGTH = 200;
+
+/**
+ * Nom d'écran venu de Xibo, nettoyé avant d'être enregistré (T14f) : sans
+ * caractère de contrôle ni de direction (qui pourraient retourner ou masquer
+ * le texte affiché dans l'admin), espaces resserrées, 200 caractères au plus.
+ * Chaîne vide si rien d'utilisable (l'appelant met alors un nom de repli).
+ */
+export function cleanXiboScreenName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(DIRECTION_CHARACTERS, "")
+    .replace(CONTROL_CHARACTERS, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_SCREEN_NAME_LENGTH)
+    .trim();
+}
+
 /** Écran Xibo exploitable (identifiant entier positif, dans les limites de la colonne) ; les autres sont ignorés. */
 function validDisplay(d: unknown): d is XiboDisplay {
   try {
@@ -151,10 +174,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
       // Champ `licensed` dans la réponse (le filtre s'appelle `authorised`).
       const authorised = Number(display.licensed ?? (display as { authorised?: unknown }).authorised) === 1;
       if (!authorised) continue;
-      const name =
-        typeof display.display === "string" && display.display.trim()
-          ? display.display.trim().slice(0, 200)
-          : `Écran Xibo ${display.displayId}`;
+      const name = cleanXiboScreenName(display.display) || `Écran Xibo ${display.displayId}`;
       await isolated(display.displayId, async (sp) => {
         const inserted = await sp
           .insert(screens)

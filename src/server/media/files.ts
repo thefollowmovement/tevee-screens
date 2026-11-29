@@ -3,8 +3,8 @@
 // obtient « introuvable »), et le chemin est vérifié (format généré par le
 // serveur, à l'intérieur de STORAGE_DIR) avant toute ouverture.
 import "server-only";
-import { createReadStream } from "node:fs";
-import { lstat, realpath } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, open, realpath } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { NotFoundError, type AccessContext } from "@/server/auth";
@@ -58,6 +58,22 @@ export async function openMediaFile(
     realpath(full).catch(() => null),
   ]);
   if (!realRoot || !realFull || !realFull.startsWith(realRoot + path.sep)) throw new NotFoundError("fichier");
-  const stream = Readable.toWeb(createReadStream(realFull)) as ReadableStream<Uint8Array>;
-  return { stream, contentType, sizeBytes: info.size };
+  // Taille lue sur le fichier OUVERT (T14f) : si le fichier est remplacé entre
+  // les vérifications et l'ouverture (vidéo recompressée…), l'en-tête
+  // Content-Length correspond toujours aux octets envoyés. `O_NOFOLLOW` : un
+  // lien symbolique apparu entre-temps n'est pas suivi.
+  const handle = await open(realFull, constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => null);
+  if (!handle) throw new NotFoundError("fichier");
+  let size: number;
+  try {
+    const opened = await handle.stat();
+    if (!opened.isFile()) throw new NotFoundError("fichier");
+    size = opened.size;
+  } catch (error) {
+    await handle.close().catch(() => undefined);
+    throw error instanceof NotFoundError ? error : new NotFoundError("fichier");
+  }
+  // Le flux ferme le descripteur à la fin de la lecture ou à son abandon.
+  const stream = Readable.toWeb(handle.createReadStream()) as ReadableStream<Uint8Array>;
+  return { stream, contentType, sizeBytes: size };
 }
