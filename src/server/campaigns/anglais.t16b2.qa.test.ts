@@ -415,8 +415,8 @@ describe("QA T16b2 : noms saisis jamais traduits ni abîmés", () => {
       endsAt: new Date("2026-10-25T03:00:00Z"),
       status: "active",
     });
-    expect(plain(first)).toBe("the express broadcast of Oct 25, 2026, 2:30 AM (finished)");
-    expect(plain(second)).toBe("the express broadcast of Oct 25, 2026, 2:30 AM");
+    expect(plain(first)).toBe("express broadcast of Oct 25, 2026, 2:30 AM (finished)");
+    expect(plain(second)).toBe("express broadcast of Oct 25, 2026, 2:30 AM");
     for (const status of ["cancelled", "failed"]) {
       expect(
         describeUsageIn("en", { kind: "express", id: "e", startsAt: new Date("2026-03-29T01:00:00Z"), endsAt: new Date(), status }),
@@ -434,7 +434,7 @@ describe("QA T16b2 : noms saisis jamais traduits ni abîmés", () => {
     expect(error.placesIn("en").map(plain)).toEqual([
       "screen “Vitrine”",
       "campaign “L'apéro”",
-      "the express broadcast of Nov 27, 2026, 6:00 PM (finished)",
+      "express broadcast of Nov 27, 2026, 6:00 PM (finished)",
     ]);
     expect(error.places).toEqual(["l'écran « Vitrine »", "la campagne « L'apéro »", "la diffusion express du 27 novembre 2026 à 18:00 (terminée)"]);
     expect(error.message).toBe(

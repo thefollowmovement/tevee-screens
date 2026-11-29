@@ -44,7 +44,9 @@ test("375 px : pas de défilement horizontal, zones ≥ 44 px, rien d'un autre c
   const text = await page.locator("main").innerText();
   expect(text).not.toMatch(/Croissants du jour|Boulangerie Martin|Caisse/);
   expect(text).not.toMatch(JARGON);
-  expect(text).not.toMatch(/fermeture/i);
+  // T10b2b a ajouté l'option « Jusqu'à la fermeture » (avec l'heure entre parenthèses
+  // quand elle est connue) : seul ce libellé précis est accepté (T16c2), aucun autre « fermeture ».
+  expect(text.replace(/Jusqu'à la fermeture(?: \(\d{2}:\d{2}\))?/g, "")).not.toMatch(/fermeture/i);
 
   // « 1 heure » par défaut ; envoi sans visuel ni écran : erreurs sous les champs, rien de « diffusé ».
   await expect(page.getByRole("radio", { name: "1 heure" })).toBeChecked();
