@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-29 23:45 — Session automatique
+- Tickets fusionnés : **aucun cette fois.** Les deux tickets du soir sont approuvés et validés, mais la vérification complète a trouvé à chaque fois de petits défauts **dans les tests** (pas dans l'app). Ils sont corrigés ; il ne reste que la vérification complète finale (environ 50 minutes chacune sur cette machine), que la session n'avait plus le temps de faire.
+- Tickets en cours (prêts à fusionner après la vérification complète) :
+  - **T14e — petits correctifs de fiabilité** (branche `feat/T14e-fiabilite`, 2 tours). La vérification complète d'hier soir était rouge sur 2 tests : un test qui vérifiait que le Xibo simulé et `.env.example` utilisent le même faux mot de passe (il cherchait le texte exact, que T14e avait remplacé par une constante partagée) et une adresse de test écrite d'une façon que notre règle d'hygiène refuse. Les deux tests ont été corrigés en vérifiant **plus** qu'avant (le faux identifiant aussi, l'hôte et le port du simulé). Relecteur APPROUVÉ, QA VALIDÉ (10 essais de sabotage, tous détectés).
+  - **T14f — sécurité, petites reprises** (nouveau, découpé dans T14 ; branche `feat/T14f-securite-reprises`, 3 tours). Ce que ça change :
+    - **Envoi de médias** : la protection contre les envois venant d'un autre site ne fait plus confiance à l'en-tête `X-Forwarded-Host` sauf si `TRUSTED_PROXY_HOPS` vaut 1 ou plus (avant, n'importe qui pouvait l'envoyer).
+    - **« Ouvrir l'espace » d'un client** avec une adresse bricolée (caractère invisible, trop long…) : refus propre « client introuvable » au lieu d'une erreur de la base.
+    - **Capture d'écran** : une image trop lourde (plus de 10 Mo) est coupée **pendant** le téléchargement, au lieu d'être entièrement chargée en mémoire puis refusée.
+    - **Nom d'écran venu de Xibo** : les caractères invisibles ou qui inversent le sens du texte sont retirés (un nom piégé ne peut plus brouiller l'affichage).
+    - **Fichiers servis** : la taille est lue sur le fichier réellement ouvert (un fichier remplacé entre-temps ne peut plus tromper le serveur).
+    - Tour 1 : relecteur APPROUVÉ, QA VALIDÉ (68 tests ajoutés). La vérification complète a trouvé 3 échecs, tous dans les nouveaux tests QA (un test rangé dans un dossier où il n'a pas le droit d'utiliser le Xibo simulé, et 3 adresses de test refusées par la règle d'hygiène) → corrigés aux tours 2 et 3, chaque fois APPROUVÉ et VALIDÉ.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - T14f découpé dans le gros ticket T14 « Durcissement » (détail dans `docs/decisions.md`, section T14f, sur la branche).
+  - Leçon pour les prochaines sessions : la QA doit toujours lancer les tests de garde du dépôt (`src/repo-hygiene*`, `src/architecture`) en plus de ses tests ciblés ; c'est ce qui a manqué ce soir.
+- Petits soucis de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; les vérifications sont faites avec le vrai.
+- **Important pour la mise en production (T14f)** : si l'app est derrière un proxy (nginx…), il faut **soit** que le proxy transmette l'hôte d'origine (`proxy_set_header Host $host`), **soit** mettre `TRUSTED_PROXY_HOPS=1` et que le proxy **remplace** l'en-tête `X-Forwarded-Host` (pas qu'il l'ajoute à la suite). Sinon les envois de médias seront refusés avec un message d'« origine ».
+- À vérifier par Mehdi sur le vrai Xibo (une fois T14e et T14f fusionnés) :
+  1. **T14f** : depuis l'interface, en production derrière le proxy, envoyer une image et une vidéo dans la médiathèque : l'envoi doit être accepté.
+  2. **T14f** : demander une capture d'écran d'un vrai écran (« Rafraîchir la capture ») : elle doit s'afficher normalement. Note : la façon dont l'app récupère la capture n'existe pour l'instant que dans notre Xibo simulé ; à confirmer avec le vrai Xibo (et s'il annonce la taille de l'image).
+  3. **T14f** : renommer un écran dans Xibo avec des accents et un emoji (ex. « Vitrine été 🥐 »), attendre la synchro : le nom doit apparaître intact dans « Nouveaux écrans détectés » côté admin.
+  4. **T14e** : si vous réglez `FFMPEG_PATH` / `FFPROBE_PATH` sur le serveur, mettez-les pour l'app **et** pour le worker, puis importez une vidéo : elle doit être acceptée.
+- Prochain ticket : **vérification complète puis fusion de T14e, puis de T14f** (tout le reste est fait), ensuite découper la suite de T14 (revue mobile, reprises T07b restantes : limites d'envoi par client, nettoyage des fichiers `.part`).
+
 ## 2026-11-29 21:45 — Session automatique
 - Tickets fusionnés :
   - **T16c1 — l'anglais pour les pages admin** (commit de fusion ad55e6e, 2 tours ; vérification complète 6 687 tests et construction de l'app vertes). Pour un admin réglé en **English** : vue d'ensemble (« Overview »), clients, fiche d'un client, préparation et attribution d'un écran, écarts avec Xibo (« Differences with Xibo »), journal (« Activity log »), messages d'erreur. Un choix de langue « Language » est maintenant en bas de chaque page admin. Restent en français, exprès : les e-mails d'alerte envoyés à l'équipe Tevee et les « détails techniques » bruts.
