@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { MOCK_XIBO_CLIENT_ID, MOCK_XIBO_CLIENT_SECRET } from "../../../mock-xibo/defaults";
 import { readXiboConfigFromEnv } from "./config";
 import { XiboConfigError } from "./errors";
 import { assertXiboClientSecret, XIBO_SECRET_MIN_LENGTH } from "./secret";
@@ -52,10 +53,21 @@ describe("XIBO_CLIENT_SECRET : longueur minimale", () => {
   });
 
   it(".env.example et le Xibo simulé lancé seul utilisent la même valeur factice, assez longue", () => {
+    // Depuis T14e, les valeurs par défaut du Xibo simulé vivent dans
+    // mock-xibo/defaults.ts : on vérifie l'égalité avec .env.example, la
+    // longueur du secret, et que `npm run mock:xibo` se replie bien dessus.
     const exemple = readFileSync(path.join(racine, ".env.example"), "utf8");
     const valeur = /^XIBO_CLIENT_SECRET=(.*)$/m.exec(exemple)?.[1] ?? "";
+    const identifiant = /^XIBO_CLIENT_ID=(.*)$/m.exec(exemple)?.[1] ?? "";
     expect(() => assertXiboClientSecret(valeur)).not.toThrow();
+    expect(valeur).toBe(MOCK_XIBO_CLIENT_SECRET);
+    expect(identifiant).toBe(MOCK_XIBO_CLIENT_ID);
+    expect(() => assertXiboClientSecret(MOCK_XIBO_CLIENT_SECRET)).not.toThrow();
     const mock = readFileSync(path.join(racine, "mock-xibo/index.ts"), "utf8");
-    expect(mock).toContain(`process.env.XIBO_CLIENT_SECRET ?? ${JSON.stringify(valeur)}`);
+    expect(mock).toMatch(
+      /^import \{ MOCK_XIBO_CLIENT_ID, MOCK_XIBO_CLIENT_SECRET \} from "\.\/defaults";$/m,
+    );
+    expect(mock).toContain("process.env.XIBO_CLIENT_SECRET ?? MOCK_XIBO_CLIENT_SECRET");
+    expect(mock).toContain("process.env.XIBO_CLIENT_ID ?? MOCK_XIBO_CLIENT_ID");
   });
 });

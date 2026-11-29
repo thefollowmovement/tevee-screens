@@ -29,20 +29,26 @@ async function startScript(env: Record<string, string>): Promise<string> {
     stdio: ["ignore", "pipe", "pipe"],
   });
   let out = "";
-  await new Promise<void>((resolve, reject) => {
+  // Adresse annoncée par le script lui-même (`mock.url`), au lieu d'une URL
+  // reconstruite à la main : on vérifie en plus qu'elle utilise bien MOCK_XIBO_PORT.
+  const url = await new Promise<string>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`mock non démarré :\n${out}`)), 30_000);
     const onData = (d: Buffer) => {
       out += d.toString();
-      if (/Xibo simulé démarré/.test(out)) {
+      const annonce = /Xibo simulé démarré sur (\S+)/.exec(out);
+      if (annonce) {
         clearTimeout(timer);
-        resolve();
+        resolve(annonce[1]!);
       }
     };
     proc!.stdout!.on("data", onData);
     proc!.stderr!.on("data", onData);
     proc!.on("exit", (code) => reject(new Error(`mock arrêté (code ${code}) :\n${out}`)));
   });
-  return `http://127.0.0.1:${port}`;
+  const adresse = new URL(url);
+  expect(adresse.hostname).toBe("127.0.0.1");
+  expect(adresse.port).toBe(String(port));
+  return url;
 }
 
 async function token(url: string, clientId: string, clientSecret: string): Promise<number> {
