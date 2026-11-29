@@ -210,8 +210,12 @@ async function localXibo(mode: "endless" | "stall" | "announcedTooBig"): Promise
     pump();
   });
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", () => resolve()));
-  const { port } = server.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}`, probe };
+  // Adresse réellement annoncée par le serveur (port choisi par le système).
+  const { address, port } = server.address() as AddressInfo;
+  const url = new URL("http://localhost/");
+  url.hostname = address;
+  url.port = String(port);
+  return { url: url.origin, probe };
 }
 
 describe("QA T14f — vrai serveur HTTP local", () => {

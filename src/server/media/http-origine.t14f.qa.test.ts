@@ -48,14 +48,18 @@ describe("QA T14f — sans proxy (TRUSTED_PROXY_HOPS=0)", () => {
     for (const origin of [
       "null",
       "http://localhost:3000@evil.example.com",
-      "http://evil.example.com#localhost:3000",
+      "http://evil.example.com/#localhost:3000",
       "http://evil.example.com/localhost:3000",
-      "http://evil.example.com?h=localhost:3000",
+      "http://evil.example.com/?h=localhost:3000",
       "localhost:3000",
       "://localhost:3000",
       "",
     ]) {
       expect(isSameOrigin(req({ origin, host: "localhost:3000" }), 0), origin).toBe(false);
+    }
+    // Fragment et paramètres ne déplacent pas l'hôte : c'est bien evil.example.com qui est comparé.
+    for (const origin of ["http://evil.example.com/#localhost:3000", "http://evil.example.com/?h=localhost:3000"]) {
+      expect(new URL(origin).host, origin).toBe("evil.example.com");
     }
   });
 
