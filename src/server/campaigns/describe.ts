@@ -6,7 +6,7 @@
 // « Tous les jours de 18:00 à 20:00, du mardi 1er décembre 2026 au jeudi 31 décembre 2026, à la place du contenu habituel. »
 // « Le samedi et le dimanche, toute la journée, à partir du samedi 5 décembre 2026, sans date de fin, avec le reste du contenu. »
 // « Une seule fois, le vendredi 4 décembre 2026 de 10:00 à 12:00, sur Comptoir, à la place du contenu habituel. »
-// “Every day from 6:00 PM to 8:00 PM, from Tuesday, December 1, 2026 through Thursday, December 31, 2026, instead of your usual content.”
+// “Every day from 6:00 PM to 8:00 PM, Tuesday, December 1, 2026 through Thursday, December 31, 2026, instead of your usual content.”
 // Les jours et dates viennent du calendrier (pas d'instant) : le résultat ne
 // dépend pas du fuseau de la machine. Les heures sont des heures murales de
 // Paris (en anglais : « 6:00 PM », via `formatWallTime`).
@@ -191,7 +191,8 @@ function describeWhenEn(rule: CampaignTiming): string {
   const period =
     rule.endDate === null
       ? `starting ${start}, with no end date`
-      : `from ${start} through ${formatCalendarDayIn("en", rule.endDate)}`;
+      : // “from” only once in the sentence (T16c2): the hours already say “from … to …”.
+        `${rule.allDay ? "from " : ""}${start} through ${formatCalendarDayIn("en", rule.endDate)}`;
   return `${describeDaysEn(rule)}${rule.allDay ? ", " : " "}${hours}, ${period}`;
 }
 

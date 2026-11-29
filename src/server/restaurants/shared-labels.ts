@@ -2,7 +2,7 @@
 // restaurants, vues par un compte gérant (T15c2). Module pur : les écrans des
 // autres restaurants ne sont jamais nommés, seulement comptés.
 // T16b2 : langue en option (français par défaut, texte inchangé).
-// T16b3 : nombre formaté en anglais (« + 1,000 screens… ») ; français : nombre brut d'avant.
+// T16b3 : nombre formaté en anglais (« + 1,000 screens… ») ; T16c2 : formaté en français aussi (« + 1 000 écrans… »).
 import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import { formatNumber } from "@/i18n/format";
 
@@ -10,8 +10,10 @@ import { formatNumber } from "@/i18n/format";
 export function otherScreensLabel(count: number, locale: Locale = DEFAULT_LOCALE): string | null {
   if (!Number.isInteger(count) || count <= 0) return null;
   // Toujours au moins 1 : « 1 » au singulier, le reste au pluriel, dans les deux langues.
-  const shown = locale === "fr" ? count : formatNumber(locale, count);
-  return translate(locale, count === 1 ? "sharedScreens.others.one" : "sharedScreens.others.other", { count: shown });
+  // Nombre formaté dans les deux langues (T16c2) : « + 1 000 écrans… », comme le récapitulatif express.
+  return translate(locale, count === 1 ? "sharedScreens.others.one" : "sharedScreens.others.other", {
+    count: formatNumber(locale, count),
+  });
 }
 
 /** Liste d'écrans d'une ligne : « Vitrine, Comptoir + 2 écrans d'autres restaurants », ou « Aucun écran ». */

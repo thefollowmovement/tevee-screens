@@ -47,7 +47,7 @@ const STATE_STYLE: Record<CampaignRow["stateKind"], string> = {
 
 /**
  * Message vide quand un restaurant est choisi : « … sur les écrans de Bastille. »
- * (élision française « de / d' » portée par le paramètre) ; « … on the Bastille screens. ».
+ * (élision française « de / d' » portée par le paramètre) ; « … on screens at Bastille. » (T16c2).
  */
 function emptyTabText(locale: Locale, tab: CampaignTab, restaurantName: string | null): string {
   const t = TABS.find((x) => x.key === tab)!;

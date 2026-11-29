@@ -202,14 +202,12 @@ export const MAX_IDENTIFIER_LENGTH = 128;
  * Réponse : NotFoundError, comme une ressource d'un autre client.
  */
 export function assertIdentifier(id: unknown, what: string): asserts id is string {
-  if (
-    typeof id !== "string" ||
-    id.length === 0 ||
-    id.length > MAX_IDENTIFIER_LENGTH ||
-    hasControlCharacters(id)
-  ) {
-    throw new NotFoundError(what);
-  }
+  if (!isIdentifier(id)) throw new NotFoundError(what);
+}
+
+/** Même contrôle que `assertIdentifier`, sans lever (pour refuser par un code précis). */
+export function isIdentifier(id: unknown): id is string {
+  return typeof id === "string" && id.length > 0 && id.length <= MAX_IDENTIFIER_LENGTH && !hasControlCharacters(id);
 }
 
 /** Première ligne d'un résultat, sinon NotFoundError (ex. ligne modifiée entre-temps). */

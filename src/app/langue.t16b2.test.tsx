@@ -457,7 +457,7 @@ describe("T16b2 : commerçant réglé en anglais", () => {
     for (const place of places) expect(place).not.toMatch(/[«»éè]|campagne/);
   });
 
-  it("filtre par restaurant et message vide en anglais (« … on the Salle screens »)", async () => {
+  it("filtre par restaurant et message vide en anglais (« … on screens at Salle »)", async () => {
     const { db } = f.handle;
     const [salle] = await db.insert(restaurants).values({ clientId: f.ids.A, name: "Salle" }).returning();
     await db.update(screens).set({ restaurantId: salle!.id }).where(eq(screens.id, ids.terrasse));
@@ -468,7 +468,7 @@ describe("T16b2 : commerçant réglé en anglais", () => {
       expectEnglish({ filtre: html });
       expect(html).toContain('aria-label="Filter by restaurant"');
       expect(visible(html)).toContain("All restaurants");
-      expect(visible(html)).toContain("No finished campaigns on the Salle screens.");
+      expect(visible(html)).toContain("No finished campaigns on screens at Salle.");
       const nouvelle = visible(await newPage());
       expect(nouvelle).toContain("All restaurants");
       expect(nouvelle).toContain("The whole restaurant");

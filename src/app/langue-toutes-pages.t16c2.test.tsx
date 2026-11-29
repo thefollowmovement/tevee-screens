@@ -850,7 +850,7 @@ function shownText(html: string): string {
     .replace(/<[^>]+>/g, " ");
   return [body, ...attributes]
     .join(" \n ")
-    .replace(/[  ]/g, " ")
+    .replace(/[\u00a0\u202f]/g, " ")
     .replace(/\s+/g, " ");
 }
 /** Texte sans les noms saisis ni « Français » (nom de la langue dans le sélecteur, écrit dans sa langue). */
@@ -1025,6 +1025,9 @@ describe("T16c2 : personne réglée en anglais — aucune trace de français", (
     expect(rendered.find((r) => r.name === "mediatheque")!.page.html).toContain(
       NAMES.picture,
     );
+    // Reprise T16b2 : « … on screens at {restaurant} » (et non « on the X screens »).
+    const emptyAt = rendered.find((r) => r.name === "campagnes terminees restaurant 1")!.page.html;
+    expect(shownText(emptyAt)).toContain("No finished campaigns on screens at Restaurant 1.");
   });
 
   it("gérant limité au Restaurant 1 : toutes les pages de son espace, rien du Restaurant 2", async () => {

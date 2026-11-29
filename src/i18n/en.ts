@@ -75,6 +75,7 @@ export const en: Dictionary = {
   "error.accessDenied": "You don't have access to this action.",
   "error.otherTab": "You switched to another space in another tab. Reload the page.",
   "error.itemNotFound": "Item not found. Reload the page.",
+  "error.screenNotFound": "Screen not found.",
   "error.login.invalid": "Incorrect email or password.",
   "error.login.tooManyAttempts.one": "Too many attempts. Try again in {count} minute.",
   "error.login.tooManyAttempts.other": "Too many attempts. Try again in {count} minutes.",
@@ -460,10 +461,10 @@ export const en: Dictionary = {
   "campaigns.empty.live": "No campaign is playing right now.",
   "campaigns.empty.scheduled": "No upcoming campaigns.",
   "campaigns.empty.ended": "No finished campaigns.",
-  "campaigns.emptyAt.all": "No campaigns on the {ofRestaurant} screens.",
-  "campaigns.emptyAt.live": "No campaign is playing on the {ofRestaurant} screens right now.",
-  "campaigns.emptyAt.scheduled": "No upcoming campaigns on the {ofRestaurant} screens.",
-  "campaigns.emptyAt.ended": "No finished campaigns on the {ofRestaurant} screens.",
+  "campaigns.emptyAt.all": "No campaigns on screens at {ofRestaurant}.",
+  "campaigns.emptyAt.live": "No campaign is playing on screens at {ofRestaurant} right now.",
+  "campaigns.emptyAt.scheduled": "No upcoming campaigns on screens at {ofRestaurant}.",
+  "campaigns.emptyAt.ended": "No finished campaigns on screens at {ofRestaurant}.",
   "campaigns.noneTitle": "No campaigns yet",
   "campaigns.noneHelp":
     "A campaign plays your designs at the times you choose: a weekend deal, the lunch menu on weekdays, a special evening… Pick the designs, the screens and the times: we take care of the rest.",
@@ -655,8 +656,8 @@ export const en: Dictionary = {
   // --- Places where a file is still used --------------------------------------------------
   "mediaPlace.screen": "screen “{name}”",
   "mediaPlace.campaign": "campaign “{name}”",
-  "mediaPlace.express": "the express broadcast of {date}",
-  "mediaPlace.expressEnded": "the express broadcast of {date} (finished)",
+  "mediaPlace.express": "express broadcast of {date}",
+  "mediaPlace.expressEnded": "express broadcast of {date} (finished)",
 
   // --- Express broadcast (T16b3) ----------------------------------------------------------
   "meta.express": "Express broadcast — Tevee Screens",

@@ -42,7 +42,7 @@ function expectNoFrenchLetters(text: string) {
 describe("T16b2 : phrase « In plain words » en anglais", () => {
   it("tous les jours, heures au format anglais (heure de Paris), période fermée", () => {
     expect(english(rule())).toBe(
-      "Every day from 6:00 PM to 8:00 PM, from Tuesday, December 1, 2026 through Thursday, December 31, 2026, instead of your usual content.",
+      "Every day from 6:00 PM to 8:00 PM, Tuesday, December 1, 2026 through Thursday, December 31, 2026, instead of your usual content.",
     );
   });
 
@@ -51,7 +51,7 @@ describe("T16b2 : phrase « In plain words » en anglais", () => {
       english(rule({ frequency: "weekdays", weekdays: [7, 6], allDay: true, startTime: null, endTime: null, startDate: "2026-12-05", endDate: null, mode: "rotation" })),
     ).toBe("Every Saturday and Sunday, all day, starting Saturday, December 5, 2026, with no end date, along with the rest of your content.");
     expect(english(rule({ frequency: "weekdays", weekdays: [1, 2, 3, 4, 5], startTime: "11:30", endTime: "14:00" }))).toMatch(
-      /^Monday to Friday from 11:30 AM to 2:00 PM, from Tuesday, December 1, 2026/,
+      /^Monday to Friday from 11:30 AM to 2:00 PM, Tuesday, December 1, 2026/,
     );
     expect(english(rule({ frequency: "weekdays", weekdays: [2, 4, 6] }))).toMatch(
       /^Every Tuesday, Thursday, and Saturday from 6:00 PM to 8:00 PM,/,
@@ -95,7 +95,7 @@ describe("T16b2 : phrase « In plain words » en anglais", () => {
 
   it("changements d'heure : l'heure dite reste celle de Paris (29 mars et 25 octobre 2026)", () => {
     expect(english(rule({ startTime: "01:00", endTime: "04:00", startDate: "2026-03-28", endDate: "2026-03-30" }))).toBe(
-      "Every day from 1:00 AM to 4:00 AM, from Saturday, March 28, 2026 through Monday, March 30, 2026, instead of your usual content.",
+      "Every day from 1:00 AM to 4:00 AM, Saturday, March 28, 2026 through Monday, March 30, 2026, instead of your usual content.",
     );
     expect(
       english(rule({ frequency: "once", startDate: "2026-10-25", endDate: "2026-10-25", startTime: "01:00", endTime: "04:00", mode: "rotation" })),
