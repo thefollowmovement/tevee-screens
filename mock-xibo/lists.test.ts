@@ -3,6 +3,7 @@
 // de Xibo, widgets seulement avec embed=widgets, mode strict.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createXiboClient, XIBO_EVENT_TYPE, type XiboClient } from "@/server/xibo";
+import { MOCK_XIBO_CLIENT_SECRET } from "./defaults";
 import { startMockXibo, type MockXibo } from "./server";
 
 let mock: MockXibo;
@@ -10,7 +11,7 @@ let xibo: XiboClient;
 
 beforeAll(async () => {
   mock = await startMockXibo({ collectDelayMs: 20 });
-  xibo = createXiboClient({ url: mock.url, clientId: "exemple", clientSecret: "exemple", retries: 0 });
+  xibo = createXiboClient({ url: mock.url, clientId: "exemple", clientSecret: MOCK_XIBO_CLIENT_SECRET, retries: 0 });
 });
 afterAll(async () => {
   await mock.stop();
@@ -71,7 +72,7 @@ describe("lectures des objets Xibo (mock)", () => {
   it("mode strict : un filtre inconnu est refusé", async () => {
     const t = await fetch(`${mock.url}/api/authorize/access_token`, {
       method: "POST",
-      body: new URLSearchParams({ grant_type: "client_credentials", client_id: "exemple", client_secret: "exemple" }),
+      body: new URLSearchParams({ grant_type: "client_credentials", client_id: "exemple", client_secret: MOCK_XIBO_CLIENT_SECRET }),
     });
     const { access_token } = (await t.json()) as { access_token: string };
     for (const route of ["/playlist", "/displaygroup", "/layout", "/campaign", "/schedule"]) {

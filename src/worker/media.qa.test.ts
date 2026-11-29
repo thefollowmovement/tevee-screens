@@ -18,6 +18,7 @@ import { clientFolderName, createXiboClient } from "@/server/xibo";
 import { SERVER_PROCESSING_ERROR } from "@/server/media/formats";
 import { createDeleteMediaHandler, createUploadMediaHandler } from "./jobs/media";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
+import { MOCK_XIBO_CLIENT_SECRET } from "../../mock-xibo/defaults";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
 let b: Bench;
@@ -197,7 +198,7 @@ describe("QA T07a — deux workers sur le même job", () => {
     b.deps.xibo = createXiboClient({
       url: b.mock.url,
       clientId: "exemple",
-      clientSecret: "exemple",
+      clientSecret: MOCK_XIBO_CLIENT_SECRET,
       retries: 0,
       retryBaseDelayMs: 0,
       timeoutMs: 5000,

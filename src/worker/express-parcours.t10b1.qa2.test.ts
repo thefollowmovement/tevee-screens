@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { MOCK_XIBO_CLIENT_SECRET } from "../../mock-xibo/defaults";
 import { startMockXibo, type MockXibo } from "../../mock-xibo/server";
 import { nextId } from "../../mock-xibo/state";
 import {
@@ -109,7 +110,7 @@ beforeAll(async () => {
   const { db } = f.handle;
   deps = {
     db,
-    xibo: createXiboClient({ url: mock.url, clientId: "exemple", clientSecret: "exemple", retries: 0, retryBaseDelayMs: 0, timeoutMs: 800 }),
+    xibo: createXiboClient({ url: mock.url, clientId: "exemple", clientSecret: MOCK_XIBO_CLIENT_SECRET, retries: 0, retryBaseDelayMs: 0, timeoutMs: 800 }),
     config: { ...DEFAULT_WORKER_CONFIG, storageDir, jobRetryBaseMs: 0, screenshotWaitMs: 1000, screenshotPollMs: 20 },
     logger: { info: () => undefined, warn: () => undefined, error: () => undefined },
     now: () => new Date(Date.now() + clockShiftMs),

@@ -30,6 +30,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { MOCK_XIBO_CLIENT_ID, MOCK_XIBO_CLIENT_SECRET } from "./defaults";
 import {
   ALWAYS_DAYPART_ID,
   CUSTOM_DAYPART_ID,
@@ -51,11 +52,15 @@ import {
   type MockWidget,
 } from "./state";
 
+// Réexportés pour les tests de src/app, qui n'ont le droit d'importer que
+// mock-xibo/server.ts (exceptions exactes de src/architecture/import-boundaries.ts).
+export { MOCK_XIBO_CLIENT_ID, MOCK_XIBO_CLIENT_SECRET };
+
 export interface MockXiboOptions {
   /** Port d'écoute ; 0 = port libre choisi par le système (défaut). */
   port?: number;
   host?: string;
-  /** Identifiants acceptés (défaut : ceux de .env.example). */
+  /** Identifiants acceptés (défaut : ceux de .env.example, voir `./defaults`). */
   clientId?: string;
   clientSecret?: string;
   /** Durée de vie des tokens en secondes (défaut 3600). */
@@ -1326,8 +1331,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function startMockXibo(options: MockXiboOptions = {}): Promise<MockXibo> {
   const opts = {
-    clientId: options.clientId ?? "exemple",
-    clientSecret: options.clientSecret ?? "exemple",
+    clientId: options.clientId ?? MOCK_XIBO_CLIENT_ID,
+    clientSecret: options.clientSecret ?? MOCK_XIBO_CLIENT_SECRET,
     tokenTtlSeconds: options.tokenTtlSeconds ?? 3600,
     collectDelayMs: options.collectDelayMs ?? 1500,
     strictParams: options.strictParams ?? true,

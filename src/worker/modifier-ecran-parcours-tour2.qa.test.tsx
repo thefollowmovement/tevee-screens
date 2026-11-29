@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import { isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { MOCK_XIBO_CLIENT_SECRET } from "../../mock-xibo/defaults";
 import { startMockXibo, type MockXibo } from "../../mock-xibo/server";
 import { nextId } from "../../mock-xibo/state";
 import { createDataAccess, type AccessContext } from "@/server/auth";
@@ -111,7 +112,7 @@ beforeAll(async () => {
   const { db } = f.handle;
   deps = {
     db,
-    xibo: createXiboClient({ url: mock.url, clientId: "exemple", clientSecret: "exemple", retries: 0, retryBaseDelayMs: 0, timeoutMs: 1500 }),
+    xibo: createXiboClient({ url: mock.url, clientId: "exemple", clientSecret: MOCK_XIBO_CLIENT_SECRET, retries: 0, retryBaseDelayMs: 0, timeoutMs: 1500 }),
     config: {
       ...DEFAULT_WORKER_CONFIG,
       storageDir,
