@@ -12,7 +12,7 @@ import { createDataAccess, type DataAccess } from "@/server/auth";
 import { jobs, media as mediaTable } from "@/server/db/schema";
 import { importMedia, MediaRejectedError, type MediaServiceDeps } from "@/server/media";
 import { deleteMedia } from "@/server/media/delete";
-import { HAS_FFMPEG, MAGIC, makeSamples, type Samples } from "@/server/media/test-samples";
+import { HAS_FFMPEG, MAGIC, makeSamples, TEST_FFMPEG, shellQuote, type Samples } from "@/server/media/test-samples";
 import { detectMediaTools, NO_MEDIA_TOOLS, type MediaTools } from "@/server/media/tools";
 import { clientFolderName, createXiboClient } from "@/server/xibo";
 import { SERVER_PROCESSING_ERROR } from "@/server/media/formats";
@@ -38,7 +38,7 @@ beforeAll(async () => {
   // ffmpeg normal pour la vignette, bloqué pour la recompression (libx264) : processus unique (exec).
   await writeFile(
     path.join(scripts, "ffmpeg-hang"),
-    `#!/bin/sh\nfor a in "$@"; do if [ "$a" = "libx264" ]; then exec sleep 47.123; fi; done\nexec ffmpeg "$@"\n`,
+    `#!/bin/sh\nfor a in "$@"; do if [ "$a" = "libx264" ]; then exec sleep 47.123; fi; done\nexec ${shellQuote(TEST_FFMPEG)} "$@"\n`,
   );
   await chmod(path.join(scripts, "ffmpeg-crash"), 0o755);
   await chmod(path.join(scripts, "ffmpeg-hang"), 0o755);
@@ -322,7 +322,7 @@ describe.runIf(HAS_FFMPEG)("QA T07a — fichier tronqué : jamais « envoyé » 
     const dir = await mkdtemp(path.join(tmpdir(), "tevee-qa-fs-"));
     try {
       await writeFile(path.join(dir, "in.mp4"), samples!.mp4);
-      const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", path.join(dir, "in.mp4"), "-c", "copy", "-movflags", "+faststart", path.join(dir, "fs.mp4")]);
+      const r = spawnSync(TEST_FFMPEG, ["-v", "error", "-y", "-i", path.join(dir, "in.mp4"), "-c", "copy", "-movflags", "+faststart", path.join(dir, "fs.mp4")]);
       expect(r.status).toBe(0);
       const full = new Uint8Array(await import("node:fs/promises").then((fs) => fs.readFile(path.join(dir, "fs.mp4"))));
       await expectNeverPublished("coupé.mp4", full.subarray(0, Math.floor(full.length / 2)));

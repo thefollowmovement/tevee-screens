@@ -5,10 +5,22 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { readMediaToolPaths } from "./tool-paths";
+
+/**
+ * ffmpeg / ffprobe des tests : même réglage que l'application (FFMPEG_PATH /
+ * FFPROBE_PATH, sinon le PATH). Ex. `FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe npx vitest …`.
+ */
+export const { ffmpeg: TEST_FFMPEG, ffprobe: TEST_FFPROBE } = readMediaToolPaths(process.env);
+
+/** Chemin cité pour un petit script shell de test (`exec '…' "$@"`). */
+export function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
 
 export const HAS_FFMPEG =
-  spawnSync("ffmpeg", ["-hide_banner", "-version"], { stdio: "ignore" }).status === 0 &&
-  spawnSync("ffprobe", ["-hide_banner", "-version"], { stdio: "ignore" }).status === 0;
+  spawnSync(TEST_FFMPEG, ["-hide_banner", "-version"], { stdio: "ignore" }).status === 0 &&
+  spawnSync(TEST_FFPROBE, ["-hide_banner", "-version"], { stdio: "ignore" }).status === 0;
 
 /** En-têtes seuls (reconnus par leurs octets magiques, illisibles pour ffprobe). */
 export const MAGIC = {
@@ -43,7 +55,7 @@ export function padded(head: Uint8Array, size: number): Uint8Array {
 }
 
 function ffmpeg(args: string[]): void {
-  const result = spawnSync("ffmpeg", ["-v", "error", "-y", ...args], { stdio: ["ignore", "ignore", "pipe"] });
+  const result = spawnSync(TEST_FFMPEG, ["-v", "error", "-y", ...args], { stdio: ["ignore", "ignore", "pipe"] });
   if (result.status !== 0) throw new Error(`ffmpeg (échantillon) : ${result.stderr?.toString()}`);
 }
 

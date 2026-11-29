@@ -12,7 +12,7 @@ import { jobs, media as mediaTable } from "@/server/db/schema";
 import { importMedia, type MediaServiceDeps } from "@/server/media";
 import { deleteMedia } from "@/server/media/delete";
 import { MOV_NEEDS_CONVERSION } from "@/server/media/formats";
-import { HAS_FFMPEG, MAGIC, makeSamples, type Samples } from "@/server/media/test-samples";
+import { HAS_FFMPEG, MAGIC, makeSamples, TEST_FFMPEG, shellQuote, type Samples } from "@/server/media/test-samples";
 import { detectMediaTools, NO_MEDIA_TOOLS, probeMedia, type MediaTools } from "@/server/media/tools";
 import { createDeleteMediaHandler, createUploadMediaHandler, VIDEO_UNREADABLE } from "./jobs/media";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
@@ -33,7 +33,7 @@ beforeAll(async () => {
   // ffmpeg qui refuse la recompression (code 1), normal sinon.
   await writeFile(
     path.join(scratch, "ffmpeg-fail"),
-    `#!/bin/sh\nfor a in "$@"; do if [ "$a" = "libx264" ]; then echo "Conversion failed!" >&2; exit 1; fi; done\nexec ffmpeg "$@"\n`,
+    `#!/bin/sh\nfor a in "$@"; do if [ "$a" = "libx264" ]; then echo "Conversion failed!" >&2; exit 1; fi; done\nexec ${shellQuote(TEST_FFMPEG)} "$@"\n`,
   );
   await chmod(path.join(scratch, "ffmpeg-fail"), 0o755);
 }, 60_000);
@@ -76,7 +76,7 @@ async function importAs(fileName: string, buffer: Uint8Array) {
 
 async function generated(name: string, args: string[]): Promise<Uint8Array> {
   const out = path.join(scratch, name);
-  const r = spawnSync("ffmpeg", ["-v", "error", "-y", ...args, out], { stdio: ["ignore", "ignore", "pipe"] });
+  const r = spawnSync(TEST_FFMPEG, ["-v", "error", "-y", ...args, out], { stdio: ["ignore", "ignore", "pipe"] });
   if (r.status !== 0) throw new Error(`ffmpeg : ${r.stderr?.toString()}`);
   return new Uint8Array(await readFile(out));
 }
