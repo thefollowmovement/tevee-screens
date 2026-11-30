@@ -2,6 +2,23 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-30 05:00 — Session automatique
+- Tickets fusionnés :
+  - **T14h — médiathèque : dernières lectures allégées et « Débloquer » qui remet vraiment le média en état « Prêt »** (commit de fusion 78cc34f, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 18 tests ajoutés ; vérification complète **verte** (6 975 tests) et construction de l'app verte). Ce que ça change :
+    - **« Débloquer » (page admin, médias bloqués en suppression)** : avant, après votre clic, le commerçant voyait encore « Échec de la suppression » sur la carte du média (et ne pouvait pas le réutiliser normalement). Maintenant la carte repasse à **« Prêt »** (ou « Pas envoyé » si le média n'est plus sur aucun écran). L'ancien échec reste dans l'historique ; si une nouvelle suppression échoue ensuite, elle s'affiche de nouveau normalement. Rien ne change pour les autres clients.
+    - **Plus léger** : le dépôt d'un fichier sur « Modifier un écran » et la liste « Médias bloqués » de la page admin ne relisent plus tout l'historique des tâches (de plus en plus lent avec le temps). Ce qui s'affiche est identique.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14h** découpé dans T14. Règle du déblocage : les suppressions en échec de ce média sont marquées « débloquées » au moment du clic, dans la même opération ; elles ne comptent plus pour l'état affiché. Pas de changement de la base (pas de migration).
+  - Pas de second ticket cette session : il restait moins de temps qu'un cycle complet (la vérification complète prend environ 45 min sur cette machine).
+- Petits soucis de la machine (pas du code) : vérifications faites avec le vrai `ffmpeg` (`FFMPEG_PATH=/usr/bin/ffmpeg`), comme les fois précédentes.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Provoquer une suppression bloquée : supprimer un média chez un client pendant que Xibo est injoignable (ou couper le réseau vers Xibo pendant la suppression). Le média doit apparaître dans `/admin`, section des médias bloqués en suppression.
+  2. Dans Xibo, vérifier que ce média est toujours dans la médiathèque, puis cliquer « Débloquer » dans notre admin. Dans l'espace du client, la carte du média doit afficher **« Prêt »**, et déposer ce même fichier sur « Modifier un écran » doit l'ajouter à la liste.
+  3. Avec Xibo joignable, relancer « Supprimer » chez le commerçant : le média doit disparaître de notre médiathèque **et** de celle de Xibo.
+- Petites remarques notées pour plus tard (section T14 du backlog) : « Débloquer » ne ferme pas l'alerte de l'échec de suppression ; le bouton « Débloquer » apparaît aussi quand vous êtes dans l'espace d'un client alors qu'il ne marche que depuis `/admin`.
+- Prochain ticket : suite de T14 — petites reprises T14h (bouton « Débloquer » masqué dans l'espace d'un client, alerte fermée au déblocage, regroupement par client), puis revue sur téléphone. **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client (nombre d'envois en même temps, espace maximum par client) ; nom des copies de campagne (« Copy of … » quand un admin anglophone duplique chez un client francophone, voir l'entrée du 27/11).
+
 ## 2026-11-30 02:40 — Session automatique
 - Tickets fusionnés :
   - **T14e — petits correctifs de fiabilité** (commit de fusion 5890296, 2 tours). La vérification complète était déjà verte hier soir ; cette nuit, la construction de l'app (`npm run build`) l'est aussi. Rappel : si vous réglez `FFMPEG_PATH` / `FFPROBE_PATH` sur le serveur, mettez-les pour l'app **et** pour le worker.
