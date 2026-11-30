@@ -2,6 +2,24 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-01 00:15 — Session automatique
+- Tickets fusionnés :
+  - **T14n — messages techniques coupés proprement, sans jamais laisser passer un mot de passe** (commit de fusion 145f325, 2 tours : au 1er tour le relecteur a trouvé un trou de sécurité, corrigé au 2e ; relecteur APPROUVÉ, QA VALIDÉ avec 84 tests ajoutés en tout ; vérification complète **verte** (7 423 tests) et construction de l'app verte). Ce que ça change (rien de visible pour les commerçants) :
+    - **Journal technique et messages d'erreur venus de Xibo ou du serveur d'e-mails** : quand ils sont raccourcis (500 caractères), ils ne sont plus coupés au milieu d'un emoji, et les mots de passe / clés restent toujours masqués par « *** », même dans des cas tordus (un caractère abîmé glissé au milieu du mot de passe le faisait réapparaître en clair : c'est ce que le relecteur a trouvé, c'est corrigé et testé).
+    - **Erreurs très lourdes de Xibo** : si Xibo (ou une page de maintenance devant lui) renvoie une page d'erreur énorme, l'app n'en lit plus que 64 Ko au maximum ; c'est le code d'erreur qui compte (nouvel accès demandé, « introuvable », nouvel essai…), comme avant. Les réponses normales (listes d'écrans, de médias) sont toujours lues en entier.
+    - Quelques commentaires du code et une note de `docs/decisions.md` remis au propre.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14n** découpé dans T14 (reprises de T14m, T14k, T14l, T14b). Pas de changement de la base (pas de migration). La fonction « couper sans casser un emoji » est maintenant partagée entre le serveur et le worker (`src/server/text.ts`). Ordre fixé pour les messages : d'abord retirer les caractères abîmés, puis masquer les secrets, puis couper. Détails dans `docs/decisions.md`, section « 2026-11-30 — T14n ».
+  - Un seul ticket cette session : 2 tours plus la vérification complète (environ 45 min) ont pris tout le temps.
+- Petits soucis de la machine (pas du code) : vérifications faites avec le vrai `ffmpeg` (`FFMPEG_PATH=/usr/bin/ffmpeg`), comme les fois précédentes.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Provoquer une erreur ordinaire de Xibo (par exemple demander dans l'app une action sur un écran supprimé entre-temps dans Xibo) : le message d'erreur dans le journal du worker doit toujours contenir « Xibo indique : … ». S'il affiche « Détail de Xibo trop long : non lu. », la réponse d'erreur de votre Xibo dépasse 64 Ko : dites-le-nous.
+  2. Si votre Xibo est derrière un proxy (nginx, Apache) : pendant une coupure de Xibo, l'app doit afficher « Xibo indisponible » et reprendre seule quand Xibo revient.
+  3. Si votre Xibo compresse ses réponses (gzip) : vérifier que les listes d'écrans et de médias se chargent normalement.
+- Petites remarques notées pour plus tard (section T14 du backlog, notes T14n) : un cas très improbable de mot de passe d'e-mail à espaces multiples ; secret Xibo encodé non masqué (sans effet avec les secrets de Xibo) ; plafond pour la réponse d'accès de Xibo ; une coupe d'affichage du journal d'audit ; le message du bouton de capture (déjà noté).
+- Prochain ticket : suite de T14 — revue sur téléphone et autres reprises de la section T14. **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; sur la page des écarts, faut-il aussi cacher « Aucun écart » quand une revérification a été « reportée » ?
+
 ## 2026-11-30 19:30 — Session automatique
 - Tickets fusionnés :
   - **T14m — alertes sans emoji abîmé, synchro plus solide, page des écarts plus juste** (commit de fusion 381ef69, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 41 tests ajoutés ; vérification complète **verte** (7 315 tests) et construction de l'app verte). Ce que ça change :
