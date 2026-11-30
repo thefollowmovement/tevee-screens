@@ -2,6 +2,25 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-30 10:50 — Session automatique
+- Tickets fusionnés :
+  - **T14j — des alertes qui se ferment toutes seules, et une nouvelle alerte pour l'équipe** (commit de fusion 461ae51, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 22 tests ajoutés ; vérification complète **verte** (7 047 tests) et construction de l'app verte). Ce que ça change :
+    - **Campagnes et diffusions express** : quand la mise à jour d'une campagne (ou le lancement d'une diffusion express) échouait, l'alerte « tâche en échec » restait ouverte pour toujours, même après une mise à jour réussie ensuite. Maintenant, dès que la campagne (ou la diffusion) est de nouveau envoyée avec succès, son alerte se ferme toute seule. Les alertes d'un autre client, d'une autre campagne ou d'une autre diffusion ne sont jamais touchées. Les anciennes alertes déjà ouvertes en profitent aussi.
+    - **Exception voulue** : quand une diffusion express a échoué, le système la retire quand même des écrans par sécurité. Ce retrait réussi **ne ferme pas** l'alerte : la diffusion reste « en échec » et vous devez pouvoir le voir.
+    - **Nouvelle alerte « Écran non mis à jour par la synchro »** (réservée à l'équipe Tevee, jamais visible d'un commerçant ou d'un gérant) : si notre base n'arrive pas à enregistrer l'état d'un même écran 3 fois de suite (environ 3 minutes), une alerte s'ouvre sur la page des alertes admin. Elle se ferme dès que l'enregistrement remarche. Pas d'e-mail pour celle-ci (comme « écran introuvable »).
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14j** découpé dans T14 (reprises T12 et T05a sur les alertes). Pas de changement de la base (pas de migration). Le compteur des échecs d'un écran est gardé en mémoire du worker (un seul worker depuis T14d) ; après un redémarrage du worker, une alerte déjà ouverte se ferme quand même au premier enregistrement réussi. Détails dans `docs/decisions.md`, section « 2026-11-30 — T14j ».
+  - Un seul ticket cette session : la vérification complète a pris environ 47 min, il ne restait pas le temps d'un second cycle complet.
+- Petits soucis de la machine (pas du code) : vérifications faites avec le vrai `ffmpeg` (`FFMPEG_PATH=/usr/bin/ffmpeg`), comme les fois précédentes. Un test qui lance un vrai worker (`ffmpeg-path.t14e.qa`) a échoué une fois chez le développeur quand la machine était chargée, puis est passé seul et dans la vérification complète.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Chez un client de test, créer une campagne pendant que Xibo est injoignable (ou avec de faux identifiants Xibo) : attendre l'échec, puis vérifier dans `/admin` (alertes) qu'une alerte « tâche en échec » est apparue.
+  2. Rétablir l'accès à Xibo, puis modifier la campagne (changer le nom suffit) et attendre que la mise à jour réussisse : l'alerte doit disparaître toute seule des alertes ouvertes.
+  3. Même essai avec une diffusion express lancée pendant que Xibo est injoignable : elle doit passer « en échec », puis, quand Xibo revient, disparaître des écrans ; l'alerte doit **rester ouverte** (à fermer avec « Marquer comme traitée »).
+  4. Rien de nouveau à vérifier côté Xibo pour l'alerte « Écran non mis à jour » : elle ne dépend que de notre base.
+- Petites remarques notées pour plus tard (section T14 du backlog, notes T14j) : alerte d'un écran supprimé qui reste ouverte jusqu'à « Marquer comme traitée » ; deux précisions à écrire dans les décisions ; deux petits tests en plus.
+- Prochain ticket : suite de T14 — revue sur téléphone et autres reprises de la section T14. **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client (nombre d'envois en même temps, espace maximum par client) ; nom des copies de campagne (« Copy of … » quand un admin anglophone duplique chez un client francophone, voir l'entrée du 27/11) ; voulez-vous un e-mail pour la nouvelle alerte « Écran non mis à jour » ?
+
 ## 2026-11-30 08:05 — Session automatique
 - Tickets fusionnés :
   - **T14i — « Débloquer » ferme aussi l'alerte, et les tâches de deux clients ne se mélangent plus** (commit de fusion 82724cc, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 18 tests ajoutés ; vérification complète **verte** (7 010 tests) et construction de l'app verte). Ce que ça change :
