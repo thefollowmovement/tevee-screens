@@ -2,6 +2,26 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-30 14:15 — Session automatique
+- Tickets fusionnés :
+  - **T14k — noms d'écrans propres et bouton « Rafraîchir la capture » plus fiable** (commit de fusion ef56346, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 62 tests ajoutés ; vérification complète **verte** (7 165 tests) et construction de l'app verte). Ce que ça change :
+    - **Nom d'un écran venu de Xibo** : quand un nom trop long (plus de 200 caractères) est raccourci, il n'est plus coupé au milieu d'un emoji ou d'un drapeau (avant, il pouvait finir par un « � »). Quelques caractères invisibles (espaces sans largeur, marque arabe invisible) sont aussi retirés. Les emojis composés (familles, couleurs de peau) restent intacts.
+    - **Captures d'écran** : quand Xibo répond par une erreur très lourde, l'app ne la lit plus en entier et traite l'erreur normalement (par exemple, si l'accès a expiré, elle redemande un accès puis réessaie, au lieu d'abandonner).
+    - **Vieille demande de capture bloquée** : si le worker a été arrêté plus de 7 jours, une ancienne demande « en attente » empêchait toute nouvelle capture. Maintenant, un clic sur « Rafraîchir la capture » met l'ancienne demande de côté (« trop ancienne ») et en crée une nouvelle. Une demande vraiment en cours n'est jamais interrompue, et rien ne touche les écrans d'un autre client.
+    - **Message sous le bouton** : « Capture demandée… » s'efface maintenant aussi quand la capture a échoué (l'échec reste affiché sur la carte), au lieu de rester à côté de l'échec.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14k** découpé dans T14 (reprises T14f et T05b). Pas de changement de la base (pas de migration). Un ancien test de la QA (T05b) qui vérifiait l'ancien comportement « vieille demande = bouton bloqué » a été mis à jour pour le nouveau comportement voulu ; le relecteur a confirmé que ce n'est pas un affaiblissement (le test vérifie plus de choses qu'avant). Détails dans `docs/decisions.md`, section « 2026-11-30 — T14k ».
+  - Un seul ticket cette session : la vérification complète a pris environ 47 min, il ne restait pas le temps d'un second cycle.
+- Petits soucis de la machine (pas du code) : vérifications faites avec le vrai `ffmpeg` (`FFMPEG_PATH=/usr/bin/ffmpeg`), comme les fois précédentes.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Dans Xibo, renommer un écran de test avec un nom contenant un emoji et un drapeau (ex. « Terrasse 🇫🇷 ☕ »), puis l'attribuer à un client de test : vérifier dans `/admin` que le nom s'affiche correctement.
+  2. Chez ce client, cliquer « Rafraîchir la capture » : la capture doit apparaître en une minute environ.
+  3. Laisser l'app tourner plus d'une heure (le temps que l'accès à Xibo expire), puis recliquer « Rafraîchir la capture » : la capture doit encore arriver (l'app redemande l'accès toute seule).
+  4. Si possible, noter ce que Xibo renvoie quand la capture d'un écran n'existe pas (page d'erreur ou redirection vers la page de connexion) : la route utilisée pour récupérer l'image n'est pas dans la documentation de l'API, on ne l'a jamais vue sur le vrai Xibo.
+- Petites remarques notées pour plus tard (section T14 du backlog, notes T14k) : le message « Capture demandée » peut réapparaître dans un cas rare ; un nom déjà abîmé dans Xibo ; un test de plus pour les comptes gérant.
+- Prochain ticket : suite de T14 — revue sur téléphone et autres reprises de la section T14. **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour ».
+
 ## 2026-11-30 10:50 — Session automatique
 - Tickets fusionnés :
   - **T14j — des alertes qui se ferment toutes seules, et une nouvelle alerte pour l'équipe** (commit de fusion 461ae51, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 22 tests ajoutés ; vérification complète **verte** (7 047 tests) et construction de l'app verte). Ce que ça change :
