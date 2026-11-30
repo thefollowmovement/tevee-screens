@@ -195,12 +195,10 @@ export async function listLibrary(
   options: { search?: string } = {},
   deps: Pick<MediaServiceDeps, "data" | "storageDir"> = defaultMediaDeps(),
 ): Promise<LibraryItem[]> {
-  const [rows, uploads, deletions] = await Promise.all([
-    deps.data.media.list(ctx, { search: options.search }),
-    deps.data.jobs.list(ctx, { type: "upload_media" }),
-    deps.data.jobs.list(ctx, { type: "delete_media" }),
-  ]);
-  const jobs = [...uploads, ...deletions].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  const rows = await deps.data.media.list(ctx, { search: options.search });
+  // T14g : seulement la dernière tâche et la tâche active de chaque média
+  // listé (pas tout l'historique du client), via la garde.
+  const jobs = await deps.data.jobs.latestMediaJobs(ctx, rows.map((media) => media.id));
   const { latest, active } = jobsByMedia(jobs);
   return Promise.all(
     rows.map(async (media) => ({

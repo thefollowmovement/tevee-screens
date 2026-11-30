@@ -13,8 +13,11 @@
 // Arrêt (T14d) : après la tâche en cours, l'e-mail en cours d'envoi est
 // attendu au plus `SHUTDOWN_EMAIL_WAIT_MS` puis abandonné ; quand `run()` rend
 // la main, plus rien n'écrit en base (la base peut être fermée).
+// Fichiers d'envoi abandonnés (T14g) : nettoyés au premier tour, puis au plus
+// une fois par `INCOMING_CLEANUP_INTERVAL_MS` (horloge `deps.now`).
 import { maintainScreenshotJobs } from "./alerts";
 import { errorMessage, type WorkerDeps } from "./deps";
+import { cleanIncomingParts, INCOMING_CLEANUP_INTERVAL_MS } from "./incoming-cleanup";
 import { scheduleExpressCleanups } from "./jobs/express";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
 import { disabledNotifier, SHUTDOWN_EMAIL_WAIT_MS, type AlertNotifier } from "./notify";
@@ -39,6 +42,8 @@ export interface WorkerSteps {
   expressCleanups?: typeof scheduleExpressCleanups;
   /** Réconciliation base ↔ Xibo (T13a), en arrière-plan. */
   reconcile?: typeof reconcileScreens;
+  /** Nettoyage des fichiers d'envoi `.part` abandonnés (T14g). */
+  cleanIncoming?: typeof cleanIncomingParts;
 }
 
 export function createWorkerLoop(
@@ -50,6 +55,7 @@ export function createWorkerLoop(
     maintain: maintainScreenshotJobs,
     expressCleanups: scheduleExpressCleanups,
     reconcile: reconcileScreens,
+    cleanIncoming: cleanIncomingParts,
   },
   notifier: AlertNotifier = disabledNotifier,
   options: {
@@ -112,6 +118,7 @@ export function createWorkerLoop(
       );
       let nextSync = 0;
       let nextReconcile = Date.now() + Math.min(config.reconcileIntervalMs, RECONCILE_FIRST_DELAY_MS);
+      let nextIncomingCleanup = Number.NEGATIVE_INFINITY;
       while (!stopped) {
         if (Date.now() >= nextSync) {
           nextSync = Date.now() + config.syncIntervalMs;
@@ -129,6 +136,14 @@ export function createWorkerLoop(
             await steps.expressCleanups?.(deps);
           } catch (error) {
             logger.error(`Fin des diffusions express interrompue : ${errorMessage(error)}`);
+          }
+          if (steps.cleanIncoming && deps.now().getTime() >= nextIncomingCleanup) {
+            nextIncomingCleanup = deps.now().getTime() + INCOMING_CLEANUP_INTERVAL_MS;
+            try {
+              await steps.cleanIncoming(deps);
+            } catch (error) {
+              logger.error(`Nettoyage des fichiers d'envoi interrompu : ${errorMessage(error)}`);
+            }
           }
           notifyInBackground();
           if (Date.now() >= nextReconcile) {

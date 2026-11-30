@@ -217,6 +217,42 @@ export function jobsRepository(db: Database) {
         .orderBy(screenKey, desc(jobs.createdAt), desc(jobs.id));
     },
 
+    /**
+     * Médiathèque (T14g) : pour chacun des médias donnés (`payload.mediaId`),
+     * sa dernière tâche d'envoi ou de suppression, et sa dernière tâche
+     * active de ces types, dans le périmètre du contexte. Au plus deux lignes
+     * par média, quel que soit l'historique. Triées de la plus récente à la
+     * plus ancienne (date de création puis identifiant).
+     */
+    async latestMediaJobs(ctx: AccessContext, mediaIds: readonly string[]): Promise<Job[]> {
+      const scope = resolveScope(ctx);
+      if (mediaIds.length === 0) return [];
+      for (const id of mediaIds) assertIdentifier(id, "média");
+      const mediaKey = sql<string>`(${jobs.payload} ->> 'mediaId')`;
+      const base = and(
+        jobScopeCondition(db, scope),
+        inArray(jobs.type, ["upload_media", "delete_media"]),
+        // Comme la médiathèque : seul un identifiant écrit en texte compte.
+        sql`jsonb_typeof(${jobs.payload} -> 'mediaId') = 'string'`,
+        inArray(mediaKey, [...mediaIds]),
+      );
+      const latestOf = (condition: SQL | undefined) =>
+        db
+          .selectDistinctOn([mediaKey])
+          .from(jobs)
+          .where(condition)
+          .orderBy(mediaKey, desc(jobs.createdAt), desc(jobs.id));
+      const [latest, active] = await Promise.all([
+        latestOf(base),
+        latestOf(and(base, inArray(jobs.status, [...ACTIVE_STATUSES]))),
+      ]);
+      const byId = new Map<string, Job>();
+      for (const job of [...latest, ...active]) byId.set(job.id, job);
+      return [...byId.values()].sort(
+        (a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+      );
+    },
+
     create(ctx: AccessContext, input: JobCreate): Promise<Job> {
       // Synchronisation d'une campagne (T09b) ou d'une diffusion express (T10a) :
       // créée seulement par son service, dans la transaction de la modification.
