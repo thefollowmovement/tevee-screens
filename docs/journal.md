@@ -2,6 +2,24 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-30 16:50 — Session automatique
+- Tickets fusionnés :
+  - **T14l — petites finitions sur les écrans et les alertes** (commit de fusion fbf0395, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 56 tests ajoutés ; vérification complète **verte** (7 246 tests) et construction de l'app verte). Ce que ça change :
+    - **Bouton « Rafraîchir la capture »** : quand la capture échoue, le message « Capture demandée… » s'efface (depuis T14k). Maintenant il ne réapparaît plus tout seul si l'échec disparaît ensuite de la carte (par exemple quand quelqu'un d'autre redemande une capture) ; il ne revient qu'au prochain clic.
+    - **Nom d'un écran venu de Xibo** : si Xibo envoie un nom contenant un morceau d'emoji abîmé (une « moitié » d'emoji), ce morceau est retiré au lieu de s'afficher « � ». Les emojis entiers, les drapeaux et les emojis composés restent intacts.
+    - **Tests en plus** (rien ne change pour les utilisateurs) : un gérant ne peut pas débloquer la vieille demande de capture d'un écran d'un autre restaurant ; les anciennes alertes des diffusions express se ferment bien quand la diffusion est de nouveau envoyée avec succès.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14l** découpé dans T14 (reprises de T14k et T14j). Pas de changement de la base (pas de migration). Deux précisions ajoutées aux décisions T14j (ce qui compte ou non comme échec d'écriture d'un écran ; relance manuelle d'une diffusion en échec). Détails dans `docs/decisions.md`, section « 2026-11-30 — T14l ».
+  - Un seul ticket cette session : la vérification complète a pris environ 50 min, il ne restait pas le temps d'un second cycle.
+- Petits soucis de la machine (pas du code) : vérifications faites avec le vrai `ffmpeg` (`FFMPEG_PATH=/usr/bin/ffmpeg`), comme les fois précédentes.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Dans Xibo, nommer un écran de test avec un emoji (ex. « Vitrine 🥐 »), l'attribuer à un client de test, puis vérifier dans `/admin` que le nom s'affiche intact.
+  2. Chez ce client, sur « Mes écrans », cliquer « Rafraîchir la capture » sur un écran débranché : quand l'échec de capture apparaît sur la carte, le message « Capture demandée… » doit disparaître.
+  3. Depuis un autre onglet, recliquer « Rafraîchir la capture » sur ce même écran : dans le premier onglet (après rechargement automatique de la carte), le message ne doit pas revenir.
+- Petites remarques notées pour plus tard (section T14 du backlog, notes T14l) : messages d'alerte coupés à 1000 caractères sans tenir compte des emojis ; un cas marginal du compteur d'échecs de la synchro ; un titre de test et un commentaire à reformuler.
+- Prochain ticket : suite de T14 — revue sur téléphone et autres reprises de la section T14. **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour ».
+
 ## 2026-11-30 14:15 — Session automatique
 - Tickets fusionnés :
   - **T14k — noms d'écrans propres et bouton « Rafraîchir la capture » plus fiable** (commit de fusion ef56346, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 62 tests ajoutés ; vérification complète **verte** (7 165 tests) et construction de l'app verte). Ce que ça change :
