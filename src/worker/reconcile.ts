@@ -37,6 +37,7 @@ import {
 import type { XiboClient, XiboScheduleEvent } from "@/server/xibo";
 import { errorMessage, type WorkerDeps } from "./deps";
 import { guardXiboWrites } from "./jobs/screen-guard";
+import { ALERT_MESSAGE_MAX_LENGTH, truncateGraphemes } from "./text";
 import {
   compareScreen,
   isScopeSkipped,
@@ -420,7 +421,7 @@ async function applyAlerts(
         targetType: RECONCILE_TARGET_TYPE,
         targetId: driftTargetId(expected.screenId, drift.key),
         details: { ...drift.details, screenId: expected.screenId, kind: drift.kind, key: drift.key, scope: drift.scope },
-        message: drift.message.slice(0, 1000),
+        message: truncateGraphemes(drift.message, ALERT_MESSAGE_MAX_LENGTH),
       })
       .onConflictDoNothing()
       .returning({ id: alerts.id });

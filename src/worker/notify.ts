@@ -18,6 +18,7 @@ import { redactSmtpSecrets, type AlertEmailConfig } from "@/server/alerts/email-
 import { alertTypeLabel, EMAILED_ALERT_TYPES, XIBO_UNREACHABLE_ALERT } from "@/server/alerts/types";
 import { BUSINESS_TIME_ZONE } from "@/server/screens/format";
 import type { WorkerDeps } from "./deps";
+import { truncateGraphemes } from "./text";
 
 export interface AlertMail {
   from: string;
@@ -404,7 +405,8 @@ function buildMail(
   return {
     from: config.from,
     to: config.to,
-    subject: oneLine(subject).slice(0, 200),
+    // Nom du client coupé entre deux graphèmes : jamais un emoji cassé dans le sujet (T14m).
+    subject: truncateGraphemes(oneLine(subject), 200),
     text: `${list.length === 1 ? "Une nouvelle alerte" : `${list.length} nouvelles alertes`} sur Tevee Screens :\n\n${lines.join("\n\n")}${link}\n`,
   };
 }

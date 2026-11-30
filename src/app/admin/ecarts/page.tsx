@@ -34,7 +34,7 @@ export default async function AdminDriftsPage() {
   const locale = session.user.locale ?? DEFAULT_LOCALE;
   const t = adminTranslator(locale);
   const now = new Date();
-  const { groups, openCount, checking, truncated } = await loadDriftsPage(session.ctx, now, { locale });
+  const { groups, openCount, checking, truncated, incomplete } = await loadDriftsPage(session.ctx, now, { locale });
 
   return (
     <>
@@ -43,7 +43,8 @@ export default async function AdminDriftsPage() {
         <h1 className="text-3xl font-bold tracking-tight text-prune">{t("admin.drifts.title")}</h1>
         <p className="text-prune/80">{t("admin.drifts.intro")}</p>
       </header>
-      {openCount === 0 && (
+      {/* Jamais « Xibo correspond » au-dessus d'une carte « vérification partielle » ou « impossible ». */}
+      {openCount === 0 && !incomplete && (
         <p data-testid="aucun-ecart" className="rounded-xl bg-creme px-4 py-3 font-medium text-prune">
           {t("admin.drifts.none")}
         </p>

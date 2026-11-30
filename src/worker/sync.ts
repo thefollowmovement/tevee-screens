@@ -24,6 +24,7 @@ import {
 import type { XiboDisplay } from "@/server/xibo";
 import { refreshScreenAlerts } from "./alerts";
 import { errorMessage, type Logger, type WorkerDeps } from "./deps";
+import { ALERT_MESSAGE_MAX_LENGTH, removeLoneSurrogates, truncateGraphemes } from "./text";
 
 export const MISSING_READS_THRESHOLD = 3;
 /** Au 3e tour de suite où l'écriture d'un même écran échoue, l'équipe Tevee est alertée (T14j). */
@@ -62,55 +63,27 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g;
  * certaines écritures (persan…).
  */
 const INVISIBLE_CHARACTERS = /[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
-/**
- * Moitié d'emoji isolée (substitut UTF-16 haut ou bas sans sa paire) : retirée
- * avant le reste du nettoyage (T14l), sinon PostgreSQL l'écrit « � ». Avec le
- * drapeau `u`, une paire complète est un seul point de code et n'est pas visée.
- */
-const LONE_SURROGATES = /[\ud800-\udfff]/gu;
 /** Longueur maximale en unités UTF-16 (comme `String.length`). */
 const MAX_SCREEN_NAME_LENGTH = 200;
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/**
- * Coupe à `max` unités UTF-16 au plus, sur une frontière de graphème : jamais
- * un emoji (ni une paire de substitution) coupé en deux. Seul cas où aucun
- * graphème entier ne tient (le premier dépasse à lui seul la limite, ex. une
- * lettre suivie de centaines d'accents) : coupe sur un point de code.
- */
-function truncateOnGrapheme(text: string, max: number): string {
-  if (text.length <= max) return text;
-  let end = 0;
-  for (const { index, segment } of graphemes.segment(text)) {
-    if (index + segment.length > max) break;
-    end = index + segment.length;
-  }
-  if (end === 0) {
-    end = max;
-    const high = text.charCodeAt(end - 1);
-    const low = text.charCodeAt(end);
-    if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) end -= 1;
-  }
-  return text.slice(0, end);
-}
 
 /**
  * Nom d'écran venu de Xibo, nettoyé avant d'être enregistré (T14f, T14k,
- * T14l) : sans moitié d'emoji isolée, sans caractère de contrôle, de
- * direction ni invisible (qui pourraient
- * retourner ou masquer le texte affiché dans l'admin), espaces resserrées,
- * 200 unités UTF-16 au plus, coupé entre deux graphèmes.
+ * T14l) :
+ * - moitiés d'emoji isolées retirées d'abord (sinon PostgreSQL écrit « � ») ;
+ * - sans caractère de contrôle, de direction ni invisible (qui pourraient
+ *   retourner ou masquer le texte affiché dans l'admin) ;
+ * - espaces resserrées ;
+ * - 200 unités UTF-16 au plus, coupé entre deux graphèmes (`truncateGraphemes`).
  * Chaîne vide si rien d'utilisable (l'appelant met alors un nom de repli).
  */
 export function cleanXiboScreenName(raw: unknown): string {
   if (typeof raw !== "string") return "";
-  const cleaned = raw
-    .replace(LONE_SURROGATES, "")
+  const cleaned = removeLoneSurrogates(raw)
     .replace(INVISIBLE_CHARACTERS, "")
     .replace(CONTROL_CHARACTERS, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return truncateOnGrapheme(cleaned, MAX_SCREEN_NAME_LENGTH).trim();
+  return truncateGraphemes(cleaned, MAX_SCREEN_NAME_LENGTH).trim();
 }
 
 /** Écran Xibo exploitable (identifiant entier positif, dans les limites de la colonne) ; les autres sont ignorés. */
@@ -276,7 +249,12 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
     clockSkewWarned.delete(logger);
   }
 
-  await resolveXiboUnreachable(deps);
+  // Jamais bloquant : un échec ici n'empêche ni le compteur d'échecs d'écriture ni la suite du tour.
+  try {
+    await resolveXiboUnreachable(deps);
+  } catch (error) {
+    logger.error(`Alerte « Xibo injoignable » non fermée : ${writeErrorDetail(error)}`);
+  }
   await trackScreenWriteFailures(deps, result.written, result.writeFailures);
   // Alertes des écrans : jamais bloquantes pour la synchro.
   try {
@@ -358,9 +336,9 @@ async function trackScreenWriteFailures(
           targetType: "screen",
           targetId: f.id,
           details: { screenId: f.id, xiboDisplayId: f.xiboDisplayId, failures: state.count },
-          message: `Écran Xibo ${f.xiboDisplayId} (« ${f.name} ») : mise à jour en base impossible pendant la synchro depuis ${state.count} tours de suite, son état affiché n'est plus à jour. Dernière erreur : ${f.error}`.slice(
-            0,
-            1000,
+          message: truncateGraphemes(
+            `Écran Xibo ${f.xiboDisplayId} (« ${f.name} ») : mise à jour en base impossible pendant la synchro depuis ${state.count} tours de suite, son état affiché n'est plus à jour. Dernière erreur : ${f.error}`,
+            ALERT_MESSAGE_MAX_LENGTH,
           ),
         })
         .onConflictDoNothing();
@@ -383,7 +361,10 @@ async function raiseXiboUnreachable(deps: Pick<SyncDeps, "db" | "logger">, error
         type: XIBO_UNREACHABLE_ALERT,
         level: "critical",
         adminOnly: true,
-        message: `Xibo est injoignable : l'état des écrans n'est plus mis à jour. Détail : ${detail}`.slice(0, 1000),
+        message: truncateGraphemes(
+          `Xibo est injoignable : l'état des écrans n'est plus mis à jour. Détail : ${detail}`,
+          ALERT_MESSAGE_MAX_LENGTH,
+        ),
       })
       .onConflictDoNothing();
   } catch (dbError) {

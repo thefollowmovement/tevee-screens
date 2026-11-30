@@ -29,6 +29,7 @@ import {
 import { CAPTURE_ACTIVE_MAX_AGE_MS, CAPTURE_TOO_OLD } from "@/server/screens/capture-errors";
 import { isLastSeenInFuture, isScreenOnline } from "@/server/screens/status";
 import { errorMessage, type WorkerDeps } from "./deps";
+import { ALERT_MESSAGE_MAX_LENGTH, truncateGraphemes } from "./text";
 
 type AlertDeps = Pick<WorkerDeps, "db" | "logger" | "now" | "config">;
 type AlertInsert = typeof alerts.$inferInsert;
@@ -114,7 +115,10 @@ export async function refreshScreenAlerts(
           targetId: screen.id,
           episode: `${screen.clientId}:${screen.xiboMissingAt.toISOString()}`,
           details: { screenId: screen.id },
-          message: `L'écran « ${screen.name} » est introuvable dans Xibo depuis ${screen.xiboMissingAt.toISOString()} (3 lectures de la liste des écrans sans lui). Vérifier s'il a été supprimé ou renommé dans Xibo.`.slice(0, 1000),
+          message: truncateGraphemes(
+            `L'écran « ${screen.name} » est introuvable dans Xibo depuis ${screen.xiboMissingAt.toISOString()} (3 lectures de la liste des écrans sans lui). Vérifier s'il a été supprimé ou renommé dans Xibo.`,
+            ALERT_MESSAGE_MAX_LENGTH,
+          ),
         });
         if (created) opened++;
         continue;
@@ -145,7 +149,10 @@ export async function refreshScreenAlerts(
         targetId: screen.id,
         episode: `${screen.clientId}:${lastSeen.toISOString()}`,
         details: { screenId: screen.id, lastSeenAt: lastSeen.toISOString() },
-        message: `L'écran « ${screen.name} » (Xibo) ne répond plus depuis ${lastSeen.toISOString()}.`.slice(0, 1000),
+        message: truncateGraphemes(
+          `L'écran « ${screen.name} » (Xibo) ne répond plus depuis ${lastSeen.toISOString()}.`,
+          ALERT_MESSAGE_MAX_LENGTH,
+        ),
       });
       if (created) opened++;
     } catch (error) {
@@ -209,7 +216,10 @@ export async function openJobFailedAlert(
       targetType: "job",
       targetId: job.id,
       details,
-      message: `[tâche ${job.id}] Tâche « ${job.type} » en échec${options.internal ? " sur une erreur interne du worker" : ""} : ${technical}`.slice(0, 1000),
+      message: truncateGraphemes(
+        `[tâche ${job.id}] Tâche « ${job.type} » en échec${options.internal ? " sur une erreur interne du worker" : ""} : ${technical}`,
+        ALERT_MESSAGE_MAX_LENGTH,
+      ),
     });
   } catch (error) {
     deps.logger.error(`Impossible d'enregistrer l'alerte de la tâche ${job.id} : ${errorMessage(error)}`);

@@ -60,8 +60,13 @@ export interface DriftsPage {
   openCount: number;
   /** Une revérification est à faire ou en cours (la page se rafraîchit seule). */
   checking: boolean;
-  /** Limite atteinte : des écarts plus récents ne sont pas affichés. */
+  /** Plus de DRIFTS_PAGE_LIMIT écarts ouverts : les plus récents ne sont pas affichés. */
   truncated: boolean;
+  /**
+   * Une carte dit « vérification partielle » ou « vérification impossible » :
+   * la page n'annonce alors jamais « Aucun écart : Xibo correspond… » (T14m).
+   */
+  incomplete: boolean;
 }
 
 export interface DriftsInput {
@@ -180,12 +185,15 @@ export async function loadDriftsPage(
   requireGlobalAdmin(ctx);
   const data = options.data ?? getDataAccess();
   // Les plus anciennes d'abord : au-delà de la limite, ce sont les plus récentes qui manquent (signalé sur la page).
-  const alerts = await data.alerts.listForTeam(ctx, {
+  // Une ligne de plus que la limite est lue : elle dit seulement s'il y en a d'autres (500 exactement : pas de mention).
+  const read = await data.alerts.listForTeam(ctx, {
     unresolvedOnly: true,
     type: RECONCILE_DRIFT_ALERT,
-    limit: DRIFTS_PAGE_LIMIT,
+    limit: DRIFTS_PAGE_LIMIT + 1,
     oldestFirst: true,
   });
+  const truncated = read.length > DRIFTS_PAGE_LIMIT;
+  const alerts = truncated ? read.slice(0, DRIFTS_PAGE_LIMIT) : read;
   const screens = await data.screens.list(ctx);
   const recentChecks = await data.jobs.list(ctx, {
     type: "reconcile",
@@ -218,6 +226,7 @@ export async function loadDriftsPage(
     groups,
     openCount: groups.reduce((n, g) => n + g.drifts.length, 0),
     checking: groups.some((g) => g.check?.active === true),
-    truncated: alerts.length >= DRIFTS_PAGE_LIMIT,
+    truncated,
+    incomplete: groups.some((g) => g.check?.state === "partial" || g.check?.state === "failed"),
   };
 }
