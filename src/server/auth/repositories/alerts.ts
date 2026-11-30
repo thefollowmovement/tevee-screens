@@ -17,8 +17,10 @@ import {
   type Executor,
   type Scope,
 } from "../context";
+import { JOB_FAILED_ALERT } from "@/server/alerts/types";
 import { NotFoundError } from "../errors";
 import { isPlainFilter } from "./audit-log";
+import { failedDeleteMediaJobsCondition } from "./jobs";
 import { restrictedScreenCondition } from "./screen-scope";
 import { restrictedSyncJobCondition } from "./shared-scope";
 
@@ -88,6 +90,37 @@ function restrictedAlertCondition(tx: Executor, scope: Scope): SQL | undefined {
       inArray(alerts.targetId, visibleSyncJobs),
     ),
   );
+}
+
+/**
+ * « Débloquer » un média (T14i) : les alertes « tâche en échec » encore
+ * ouvertes des tâches de suppression en échec de ce média, pour ce client
+ * (cible = la tâche, voir `openJobFailedAlert` du worker), sont marquées
+ * résolues par l'équipe Tevee (`handledByUserId`), à la date du déblocage.
+ * À appeler dans la transaction du déblocage. Renvoie le nombre d'alertes fermées.
+ */
+export async function resolveUnblockedDeleteMediaAlerts(
+  tx: Executor,
+  clientId: string,
+  mediaId: string,
+  at: Date,
+  handledByUserId: string,
+): Promise<number> {
+  const failedJobs = tx.select({ id: jobs.id }).from(jobs).where(failedDeleteMediaJobsCondition(clientId, mediaId));
+  const rows = await tx
+    .update(alerts)
+    .set({ resolved: true, resolvedAt: at, handledByUserId })
+    .where(
+      and(
+        eq(alerts.resolved, false),
+        eq(alerts.type, JOB_FAILED_ALERT),
+        eq(alerts.clientId, clientId),
+        eq(alerts.targetType, "job"),
+        inArray(alerts.targetId, failedJobs),
+      ),
+    )
+    .returning({ id: alerts.id });
+  return rows.length;
 }
 
 /** Colonnes renvoyées à tout autre lecteur que la page de l'équipe Tevee. */

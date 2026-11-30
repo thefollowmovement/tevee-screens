@@ -133,7 +133,15 @@ export function clientMessageForJob(job: Pick<Job, "type" | "error">): string {
 const ACTIVE = new Set(["pending", "running", "waiting"]);
 const MEDIA_JOB_TYPES = new Set(["upload_media", "delete_media"]);
 
-/** Dernière tâche (envoi ou suppression) de chaque média, et tâche active éventuelle. */
+/** Clé (client, média) : une tâche n'est associée qu'au média de SON client (T14i). */
+const mediaJobKey = (clientId: string | null, mediaId: string) => JSON.stringify([clientId, mediaId]);
+
+/**
+ * Dernière tâche (envoi ou suppression) de chaque média, et tâche active
+ * éventuelle, lues avec `latestOf(média)` / `activeOf(média)`. Une tâche dont le client n'est pas
+ * celui du média (identifiant cité par un autre client, vu par l'équipe
+ * Tevee qui lit tous les clients) n'est jamais associée au média (T14i).
+ */
 function jobsByMedia(jobs: Job[]) {
   const latest = new Map<string, Job>();
   const active = new Map<string, Job>();
@@ -142,10 +150,15 @@ function jobsByMedia(jobs: Job[]) {
     if (!MEDIA_JOB_TYPES.has(job.type)) continue;
     const mediaId = job.payload.mediaId;
     if (typeof mediaId !== "string") continue;
-    if (!latest.has(mediaId)) latest.set(mediaId, job);
-    if (ACTIVE.has(job.status) && !active.has(mediaId)) active.set(mediaId, job);
+    const key = mediaJobKey(job.clientId, mediaId);
+    if (!latest.has(key)) latest.set(key, job);
+    if (ACTIVE.has(job.status) && !active.has(key)) active.set(key, job);
   }
-  return { latest, active };
+  const keyOf = (media: Pick<Media, "id" | "clientId">) => mediaJobKey(media.clientId, media.id);
+  return {
+    latestOf: (media: Pick<Media, "id" | "clientId">) => latest.get(keyOf(media)),
+    activeOf: (media: Pick<Media, "id" | "clientId">) => active.get(keyOf(media)),
+  };
 }
 
 /** Tâche de suppression en échec, puis débloquée par l'équipe Tevee (`unblockMedia`). */
@@ -206,7 +219,7 @@ export async function listLibrary(
   // T14g : seulement la dernière tâche et la tâche active de chaque média
   // listé (pas tout l'historique du client), via la garde.
   const jobs = await deps.data.jobs.latestMediaJobs(ctx, rows.map((media) => media.id));
-  const { latest, active } = jobsByMedia(jobs);
+  const { latestOf, activeOf } = jobsByMedia(jobs);
   return Promise.all(
     rows.map(async (media) => ({
       id: media.id,
@@ -216,7 +229,7 @@ export async function listLibrary(
       durationMs: media.durationMs,
       createdAt: media.createdAt,
       preview: await previewOf(media, deps.storageDir),
-      state: mediaState(media, latest.get(media.id), active.get(media.id)),
+      state: mediaState(media, latestOf(media), activeOf(media)),
     })),
   );
 }
@@ -234,8 +247,8 @@ export async function mediaStateById(
   assertMediaId(mediaId);
   const media = await deps.data.media.get(ctx, mediaId);
   // T14h : seulement la dernière tâche et la tâche active de ce média, via la garde.
-  const { latest, active } = jobsByMedia(await deps.data.jobs.latestMediaJobs(ctx, [media.id]));
-  return { media, state: mediaState(media, latest.get(media.id), active.get(media.id)) };
+  const { latestOf, activeOf } = jobsByMedia(await deps.data.jobs.latestMediaJobs(ctx, [media.id]));
+  return { media, state: mediaState(media, latestOf(media), activeOf(media)) };
 }
 
 /** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */
@@ -262,7 +275,8 @@ export async function retryUpload(
   if (media.xiboMediaId !== null) return null;
   const findActive = async () =>
     (await deps.data.jobs.list(ctx, { activeOnly: true })).find(
-      (job) => MEDIA_JOB_TYPES.has(job.type) && job.payload.mediaId === media.id,
+      // Tâche du client du média seulement (T14i : l'équipe Tevee lit tous les clients).
+      (job) => MEDIA_JOB_TYPES.has(job.type) && job.payload.mediaId === media.id && job.clientId === media.clientId,
     );
   const reuse = (job: Job) => {
     if (job.type === "upload_media") return job;
@@ -313,28 +327,31 @@ export async function listBlockedDeletions(
     rows.map((m) => m.id),
     { type: "delete_media" },
   );
-  const { latest, active } = jobsByMedia(deletions);
+  // T14i : seulement les tâches du client du média (jamais celles d'un autre client).
+  const { latestOf, activeOf } = jobsByMedia(deletions);
   return rows
-    .filter((m) => m.deletingAt !== null && !active.has(m.id))
+    .filter((m) => m.deletingAt !== null && activeOf(m) === undefined)
     .map((m) => ({
       id: m.id,
       name: m.name,
       clientId: m.clientId,
       deletingAt: m.deletingAt!,
-      lastError: latest.get(m.id)?.error ?? null,
+      lastError: latestOf(m)?.error ?? null,
     }));
 }
 
 /**
- * Lève l'état « en cours de suppression » (bouton « Débloquer »). Réservé à
- * l'admin global par la garde (`unmarkDeleting`) ; refusé tant qu'une tâche de
- * suppression est active.
+ * Lève l'état « en cours de suppression » (bouton « Débloquer ») et ferme les
+ * alertes de ses suppressions en échec (T14i). Réservé à l'admin global par la
+ * garde (`unmarkDeleting`) ; refusé tant qu'une tâche de suppression est
+ * active. `now` : date du déblocage (maintenant par défaut ; fixée dans les tests).
  */
 export async function unblockMedia(
   ctx: AccessContext,
   mediaId: string,
   deps: Pick<MediaServiceDeps, "data"> = defaultMediaDeps(),
+  options: { now?: Date } = {},
 ): Promise<void> {
   assertMediaId(mediaId);
-  await deps.data.media.unmarkDeleting(ctx, mediaId);
+  await deps.data.media.unmarkDeleting(ctx, mediaId, options.now ?? new Date());
 }
