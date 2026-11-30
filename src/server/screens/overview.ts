@@ -45,6 +45,12 @@ export interface ScreenCard {
   screenshot: { url: string; takenAt: string } | null;
   /** État de la dernière demande de capture (visible sur la carte : jamais de faux succès). */
   capture: CaptureRequestStatus;
+  /**
+   * Identifiant de la demande en échec affichée sur la carte (`capture.kind`
+   * « failed »), sinon null : le bouton efface son message « demandée… »
+   * quand un nouvel échec s'affiche (T14k).
+   */
+  captureFailureId: string | null;
 }
 
 export interface ScreensOverview {
@@ -129,15 +135,23 @@ export function captureRequestStatus(
       ? { kind: "waiting", note: translate(locale, "capture.noteWaiting") }
       : { kind: "running", note: translate(locale, "capture.noteRunning") };
   }
+  const failed = shownCaptureFailure(screen, mine);
+  // Jamais le texte brut de la tâche (jargon Xibo, routes techniques…).
+  return failed ? { kind: "failed", note: clientCaptureFailure(failed.error, locale) } : null;
+}
+
+/**
+ * Demande de capture en échec affichée sur la carte : la dernière tâche du
+ * client actuel de l'écran, s'il n'y en a pas d'active et si l'échec est plus
+ * récent que la dernière capture. Sinon null.
+ */
+function shownCaptureFailure(screen: Screen, screenJobs: readonly Job[]): Job | null {
+  const mine = screenJobs.filter((j) => j.payload.screenId === screen.id && j.clientId === screen.clientId);
+  if (mine.some((j) => ACTIVE.has(j.status))) return null;
   const last = mine[0];
-  if (last?.status === "failed") {
-    const failedAt = (last.finishedAt ?? last.updatedAt ?? last.createdAt).getTime();
-    if (!screen.lastScreenshotAt || failedAt > screen.lastScreenshotAt.getTime()) {
-      // Jamais le texte brut de la tâche (jargon Xibo, routes techniques…).
-      return { kind: "failed", note: clientCaptureFailure(last.error, locale) };
-    }
-  }
-  return null;
+  if (last?.status !== "failed") return null;
+  const failedAt = (last.finishedAt ?? last.updatedAt ?? last.createdAt).getTime();
+  return !screen.lastScreenshotAt || failedAt > screen.lastScreenshotAt.getTime() ? last : null;
 }
 
 function toCard(
@@ -168,6 +182,7 @@ function toCard(
         }
       : null,
     capture: captureRequestStatus(screen, screenJobs, state, locale),
+    captureFailureId: shownCaptureFailure(screen, screenJobs)?.id ?? null,
   };
 }
 

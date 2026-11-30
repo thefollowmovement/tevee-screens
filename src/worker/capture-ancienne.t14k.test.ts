@@ -5,14 +5,14 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDataAccess, NotFoundError, type DataAccess } from "@/server/auth";
-import { auditLog, jobs } from "@/server/db/schema";
+import { auditLog, jobs, screens } from "@/server/db/schema";
 import {
   CAPTURE_ACTIVE_MAX_AGE_MS,
   CAPTURE_TOO_OLD,
   CAPTURE_TOO_OLD_REPLACED,
   clientCaptureFailure,
 } from "@/server/screens/capture-errors";
-import { loadScreensOverview } from "@/server/screens/overview";
+import { loadScreenCard, loadScreensOverview } from "@/server/screens/overview";
 import { requestScreenshotOnce } from "@/server/screens/screenshot";
 import { SCREENSHOT_JOBS_MAX_AGE_MS } from "./alerts";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
@@ -176,5 +176,36 @@ describe("isolation des clients", () => {
     expect((await jobById(stale.id))?.status).toBe("pending");
     const inSpaceA = { ...b.ctx.admin, actingAsClientId: b.ids.A };
     expect(await data.jobs.abandonStaleScreenshot(inSpaceA, b.ids.screen1, now)).toBe(1);
+  });
+});
+
+describe("carte : identifiant de l'échec affiché (pour effacer le message du bouton)", () => {
+  const card = async () => (await loadScreensOverview(b.ctx.a, now, { data, offlineAfterMinutes: 10 })).screens.find((s) => s.id === b.ids.screen1)!;
+
+  it("échec récent affiché : identifiant de la tâche ; même valeur sur la page « Modifier un écran »", async () => {
+    const failed = await insertCapture({ status: "failed", finishedAt: now, error: "boum" });
+    expect(await card()).toMatchObject({ capture: { kind: "failed" }, captureFailureId: failed.id });
+    const single = await loadScreenCard(b.ctx.a, b.ids.screen1, now, { data, offlineAfterMinutes: 10 });
+    expect(single.captureFailureId).toBe(failed.id);
+  });
+
+  it("nouvelle demande en cours après l'échec : plus d'identifiant (l'échec n'est plus affiché)", async () => {
+    await insertCapture({ status: "failed", createdAt: new Date(now.getTime() - 60_000), finishedAt: now });
+    await requestScreenshotOnce(b.ctx.a, b.ids.screen1, data, now);
+    const c = await card();
+    expect(c.capture?.kind).not.toBe("failed");
+    expect(c.captureFailureId).toBeNull();
+  });
+
+  it("capture plus récente que l'échec, ou aucune demande : null", async () => {
+    expect((await card()).captureFailureId).toBeNull();
+    await insertCapture({ status: "failed", finishedAt: new Date(now.getTime() - 60_000) });
+    await b.handle.db.update(screens).set({ lastScreenshotAt: now }).where(eq(screens.id, b.ids.screen1));
+    expect((await card()).captureFailureId).toBeNull();
+  });
+
+  it("échec d'un autre client sur l'écran (ancien propriétaire) : jamais exposé", async () => {
+    await insertCapture({ status: "failed", clientId: b.ids.B, finishedAt: now });
+    expect((await card()).captureFailureId).toBeNull();
   });
 });
