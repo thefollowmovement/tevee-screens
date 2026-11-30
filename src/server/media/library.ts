@@ -148,6 +148,11 @@ function jobsByMedia(jobs: Job[]) {
   return { latest, active };
 }
 
+/** Tâche de suppression en échec, puis débloquée par l'équipe Tevee (`unblockMedia`). */
+function unblockedDeletion(job: Job): boolean {
+  return typeof job.payload?.unblockedAt === "string";
+}
+
 /** État d'un média d'après sa ligne et ses tâches. */
 export function mediaState(media: Media, latest: Job | undefined, active: Job | undefined): MediaState {
   if (active?.type === "delete_media") return { kind: "deleting" };
@@ -163,7 +168,9 @@ export function mediaState(media: Media, latest: Job | undefined, active: Job | 
     };
   }
   if (active?.type === "upload_media") return { kind: "uploading" };
-  if (latest?.type === "delete_media" && latest.status === "failed") {
+  // Suppression en échec, sauf si l'équipe Tevee a débloqué le média depuis
+  // (T14h : tâche marquée par `unblockMedia`) : il redevient « Prêt ».
+  if (latest?.type === "delete_media" && latest.status === "failed" && !unblockedDeletion(latest)) {
     return { kind: "delete_failed", message: clientMessageForJob(latest), technical: latest.error, blocked: false };
   }
   if (media.xiboMediaId !== null) return { kind: "ready" };
@@ -226,11 +233,8 @@ export async function mediaStateById(
 ): Promise<{ media: Media; state: MediaState }> {
   assertMediaId(mediaId);
   const media = await deps.data.media.get(ctx, mediaId);
-  // Les tâches d'un média sont toujours créées après lui.
-  const jobs = (await deps.data.jobs.list(ctx, { createdSince: media.createdAt })).filter(
-    (job) => job.payload.mediaId === media.id,
-  );
-  const { latest, active } = jobsByMedia(jobs);
+  // T14h : seulement la dernière tâche et la tâche active de ce média, via la garde.
+  const { latest, active } = jobsByMedia(await deps.data.jobs.latestMediaJobs(ctx, [media.id]));
   return { media, state: mediaState(media, latest.get(media.id), active.get(media.id)) };
 }
 
@@ -301,10 +305,14 @@ export async function listBlockedDeletions(
   if (ctx?.role !== "admin" || ctx.actingAsClientId !== undefined) {
     throw new AccessDeniedError("Quittez l'espace du client pour faire cette action.");
   }
-  const [rows, deletions] = await Promise.all([
-    deps.data.media.list(ctx),
-    deps.data.jobs.list(ctx, { type: "delete_media" }),
-  ]);
+  // T14h : seulement les médias « en cours de suppression » (filtre fait par la
+  // base) et, pour eux, la dernière tâche de suppression et celle qui est active.
+  const rows = await deps.data.media.list(ctx, { deletingOnly: true });
+  const deletions = await deps.data.jobs.latestMediaJobs(
+    ctx,
+    rows.map((m) => m.id),
+    { type: "delete_media" },
+  );
   const { latest, active } = jobsByMedia(deletions);
   return rows
     .filter((m) => m.deletingAt !== null && !active.has(m.id))

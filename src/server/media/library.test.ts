@@ -239,8 +239,9 @@ describe("suppression bloquée et « Débloquer » (admin global)", () => {
     await expect(unblockMedia(actingAs(b.ids.A), media.id, deps)).rejects.toThrow(AccessDeniedError);
     await unblockMedia(b.ctx.admin, media.id, deps);
     expect(await listBlockedDeletions(b.ctx.admin, deps)).toEqual([]);
-    // De nouveau utilisable ; la dernière suppression reste signalée en échec (avec « Réessayer la suppression »).
-    expect(await stateOf(b.ctx.a, media.id)).toMatchObject({ kind: "delete_failed", blocked: false });
+    // De nouveau utilisable : la carte repasse à « Prêt » (T14h ; avant, elle
+    // restait « Suppression en échec » à cause de l'ancienne tâche).
+    expect(await stateOf(b.ctx.a, media.id)).toEqual({ kind: "ready" });
   });
 
   it("« Réessayer la suppression » après un échec : le média est supprimé", async () => {

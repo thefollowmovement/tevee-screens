@@ -1,6 +1,6 @@
 import "server-only";
 import { translate } from "@/i18n";
-import { and, asc, desc, eq, ilike, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import {
   campaignMedia,
@@ -26,7 +26,7 @@ import {
   type WithOptionalClient,
 } from "../context";
 import { NotFoundError, ValidationError } from "../errors";
-import { hasActiveDeleteMediaJob, insertJob, type Job } from "./jobs";
+import { hasActiveDeleteMediaJob, insertJob, markDeleteMediaJobsUnblocked, type Job } from "./jobs";
 import { screenScopeCondition } from "./screen-scope";
 import {
   broadcastEditableCondition,
@@ -226,8 +226,13 @@ export function mediaRepository(db: Database) {
     /**
      * Médias du périmètre. `ids` : seulement ces médias (toujours dans le
      * périmètre : un identifiant d'un autre client est simplement ignoré).
+     * `deletingOnly` (T14h) : seulement les médias « en cours de suppression »
+     * (`deleting_at` non nul), filtrés par la base.
      */
-    async list(ctx: AccessContext, options: { search?: string; ids?: readonly string[] } = {}): Promise<Media[]> {
+    async list(
+      ctx: AccessContext,
+      options: { search?: string; ids?: readonly string[]; deletingOnly?: boolean } = {},
+    ): Promise<Media[]> {
       const scope = resolveScope(ctx);
       const search = cleanSearch(options.search);
       if (options.ids !== undefined && options.ids.length === 0) return [];
@@ -240,6 +245,7 @@ export function mediaRepository(db: Database) {
             scopeCondition(scope, media.clientId),
             search ? ilike(media.name, `%${escapeLike(search)}%`) : undefined,
             options.ids ? inArray(media.id, [...new Set(options.ids)]) : undefined,
+            options.deletingOnly === true ? isNotNull(media.deletingAt) : undefined,
           ),
         )
         .orderBy(desc(media.createdAt), asc(media.id));
@@ -347,6 +353,8 @@ export function mediaRepository(db: Database) {
           .update(media)
           .set({ deletingAt: null })
           .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)));
+        // La suppression échouée ne s'affiche plus chez le commerçant (T14h).
+        await markDeleteMediaJobsUnblocked(tx, existing.clientId, existing.id, new Date());
         await writeAudit(tx, ctx, {
           action: "media.delete_cancelled",
           targetType: "media",

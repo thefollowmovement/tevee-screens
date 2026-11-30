@@ -162,6 +162,31 @@ export async function hasActiveDeleteMediaJob(tx: Executor, clientId: string, me
 }
 
 /**
+ * « Débloquer » un média (T14h) : ses tâches de suppression en échec sont
+ * marquées `payload.unblockedAt` (date du déblocage, texte ISO). Une tâche
+ * ainsi marquée ne fait plus afficher « Suppression en échec » au commerçant :
+ * l'équipe Tevee a vérifié et rendu le média utilisable.
+ */
+export async function markDeleteMediaJobsUnblocked(
+  tx: Executor,
+  clientId: string,
+  mediaId: string,
+  at: Date,
+): Promise<void> {
+  await tx
+    .update(jobs)
+    .set({ payload: sql`${jobs.payload} || jsonb_build_object('unblockedAt', ${at.toISOString()}::text)` })
+    .where(
+      and(
+        eq(jobs.type, "delete_media"),
+        eq(jobs.clientId, clientId),
+        eq(jobs.status, "failed"),
+        sql`${jobs.payload} ->> 'mediaId' = ${mediaId}`,
+      ),
+    );
+}
+
+/**
  * Jobs (actions longues). Le client voit et crée les siens (ex. « Publier »),
  * avec un type pris dans `JOB_TYPES` ; il n'écrit jamais ni les étapes ni le
  * statut : l'avancement est écrit par le worker (accès système) ou l'équipe
@@ -223,15 +248,25 @@ export function jobsRepository(db: Database) {
      * active de ces types, dans le périmètre du contexte. Au plus deux lignes
      * par média, quel que soit l'historique. Triées de la plus récente à la
      * plus ancienne (date de création puis identifiant).
+     * `type` (T14h) : seulement les tâches de ce type (ex. la dernière tâche de
+     * suppression et la tâche de suppression active, pour l'équipe Tevee).
      */
-    async latestMediaJobs(ctx: AccessContext, mediaIds: readonly string[]): Promise<Job[]> {
+    async latestMediaJobs(
+      ctx: AccessContext,
+      mediaIds: readonly string[],
+      options: { type?: "upload_media" | "delete_media" } = {},
+    ): Promise<Job[]> {
       const scope = resolveScope(ctx);
       if (mediaIds.length === 0) return [];
       for (const id of mediaIds) assertIdentifier(id, "média");
+      const types = options.type === undefined ? ["upload_media", "delete_media"] : [options.type];
+      if (!types.every((type) => type === "upload_media" || type === "delete_media")) {
+        throw new ValidationError("Type de tâche inconnu.");
+      }
       const mediaKey = sql<string>`(${jobs.payload} ->> 'mediaId')`;
       const base = and(
         jobScopeCondition(db, scope),
-        inArray(jobs.type, ["upload_media", "delete_media"]),
+        inArray(jobs.type, types),
         // Comme la médiathèque : seul un identifiant écrit en texte compte.
         sql`jsonb_typeof(${jobs.payload} -> 'mediaId') = 'string'`,
         inArray(mediaKey, [...mediaIds]),
