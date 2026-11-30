@@ -21,6 +21,11 @@ export const XIBO_UNREACHABLE_ALERT = "xibo_unreachable";
  * équipe Tevee seulement (`admin_only`), une alerte par écart.
  */
 export const RECONCILE_DRIFT_ALERT = "reconcile_drift";
+/**
+ * Écriture en base d'un écran impossible pendant la synchro, plusieurs tours
+ * de suite (T14j) : équipe Tevee seulement (`admin_only`), cible = l'écran.
+ */
+export const SCREEN_WRITE_FAILED_ALERT = "screen_write_failed";
 
 /** Alertes qui déclenchent un e-mail à l'équipe Tevee à leur ouverture. */
 export const EMAILED_ALERT_TYPES = [SCREEN_OFFLINE_ALERT, JOB_FAILED_ALERT] as const;
@@ -36,6 +41,7 @@ const LABELLED_ALERT_TYPES = [
   SCREEN_MISSING_ALERT,
   XIBO_UNREACHABLE_ALERT,
   RECONCILE_DRIFT_ALERT,
+  SCREEN_WRITE_FAILED_ALERT,
   "job_internal_error",
 ] as const;
 

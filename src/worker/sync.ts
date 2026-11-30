@@ -8,9 +8,12 @@
 // - un écran absent de la liste n'est déclaré « introuvable dans Xibo »
 //   qu'après MISSING_READS_THRESHOLD lectures consécutives sans lui ;
 // - un écran Xibo autorisé inconnu de notre base y est ajouté sans client
-//   (« nouvel écran détecté », attribué plus tard par l'admin, T06).
-import { and, eq, isNull } from "drizzle-orm";
-import { XIBO_UNREACHABLE_ALERT } from "@/server/alerts/types";
+//   (« nouvel écran détecté », attribué plus tard par l'admin, T06) ;
+// - un écran dont l'écriture en base échoue WRITE_FAILURES_ALERT_THRESHOLD
+//   tours de suite ouvre une alerte réservée à l'équipe Tevee, fermée dès que
+//   son écriture réussit (T14j, compteur en mémoire du worker).
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { SCREEN_WRITE_FAILED_ALERT, XIBO_UNREACHABLE_ALERT } from "@/server/alerts/types";
 import { alerts, screens } from "@/server/db/schema";
 import {
   isLastSeenInFuture,
@@ -23,6 +26,21 @@ import { refreshScreenAlerts } from "./alerts";
 import { errorMessage, type Logger, type WorkerDeps } from "./deps";
 
 export const MISSING_READS_THRESHOLD = 3;
+/** Au 3e tour de suite où l'écriture d'un même écran échoue, l'équipe Tevee est alertée (T14j). */
+export const WRITE_FAILURES_ALERT_THRESHOLD = 3;
+
+/** Échecs d'écriture consécutifs d'un écran, et alerte déjà ouverte (ou trouvée ouverte) pour cette série. */
+interface WriteFailures {
+  count: number;
+  alerted: boolean;
+}
+/**
+ * Compteurs par écran, en mémoire du processus worker (un seul worker depuis
+ * T14d), rangés par base : perdus au redémarrage (il faut de nouveau 3 échecs
+ * pour alerter ; une alerte déjà ouverte se ferme quand même à la prochaine
+ * écriture réussie de l'écran).
+ */
+const writeFailuresByDb = new WeakMap<object, Map<string, WriteFailures>>();
 
 /** Avertissement « horloge du CMS déréglée » déjà journalisé (une fois, jusqu'au retour à la normale). */
 const clockSkewWarned = new WeakSet<Logger>();
@@ -109,6 +127,8 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
     const known = await tx
       .select({
         id: screens.id,
+        clientId: screens.clientId,
+        name: screens.name,
         xiboDisplayId: screens.xiboDisplayId,
         xiboMissingReads: screens.xiboMissingReads,
         xiboMissingAt: screens.xiboMissingAt,
@@ -120,27 +140,45 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
     /** Écrans dont l'état vient d'être écrit d'après cette lecture : leurs alertes sont mises à jour ensuite. */
     const evaluated: string[] = [];
     const knownIds = new Set<number>(known.map((s) => s.xiboDisplayId));
+    /** Écrans connus écrits avec succès / en échec à ce tour (compteur d'échecs consécutifs, T14j). */
+    const written: string[] = [];
+    const writeFailures: FailedWrite[] = [];
 
-    /** Écriture d'un écran isolée (point de sauvegarde) : son échec n'annule pas les autres. */
-    const isolated = async (displayId: number, write: (sp: typeof tx) => Promise<void>) => {
+    /**
+     * Écriture d'un écran isolée (point de sauvegarde) : son échec n'annule pas
+     * les autres. `screen` : écran connu, dont le résultat est compté.
+     */
+    const isolated = async (
+      displayId: number,
+      write: (sp: typeof tx) => Promise<void>,
+      screen?: Omit<FailedWrite, "error">,
+    ) => {
       try {
         await tx.transaction(async (sp) => write(sp as typeof tx));
+        if (screen) written.push(screen.id);
         return true;
       } catch (error) {
-        logger.warn(`Écran Xibo ${displayId} : mise à jour impossible (${errorMessage(error)}), les autres continuent.`);
+        const message = errorMessage(error);
+        logger.warn(`Écran Xibo ${displayId} : mise à jour impossible (${message}), les autres continuent.`);
+        if (screen) writeFailures.push({ ...screen, error: writeErrorDetail(error) });
         return false;
       }
     };
 
     for (const screen of known) {
       const display = seen.get(screen.xiboDisplayId);
+      const counted = { id: screen.id, clientId: screen.clientId, name: screen.name, xiboDisplayId: screen.xiboDisplayId };
       if (display) {
-        const ok = await isolated(screen.xiboDisplayId, async (sp) => {
-          await sp
-            .update(screens)
-            .set({ ...stateOf(display), xiboMissingReads: 0, xiboMissingCountedAt: null, xiboMissingAt: null })
-            .where(eq(screens.id, screen.id));
-        });
+        const ok = await isolated(
+          screen.xiboDisplayId,
+          async (sp) => {
+            await sp
+              .update(screens)
+              .set({ ...stateOf(display), xiboMissingReads: 0, xiboMissingCountedAt: null, xiboMissingAt: null })
+              .where(eq(screens.id, screen.id));
+          },
+          counted,
+        );
         if (ok) {
           updated++;
           evaluated.push(screen.id);
@@ -153,16 +191,20 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
       if (last !== undefined && now.getTime() - last < config.syncIntervalMs / 2) continue;
       const reads = screen.xiboMissingReads + 1;
       const nowMissing = reads >= MISSING_READS_THRESHOLD;
-      const ok = await isolated(screen.xiboDisplayId, async (sp) => {
-        await sp
-          .update(screens)
-          .set(
-            nowMissing
-              ? { xiboMissingReads: reads, xiboMissingCountedAt: now, xiboMissingAt: screen.xiboMissingAt ?? now, online: false }
-              : { xiboMissingReads: reads, xiboMissingCountedAt: now },
-          )
-          .where(eq(screens.id, screen.id));
-      });
+      const ok = await isolated(
+        screen.xiboDisplayId,
+        async (sp) => {
+          await sp
+            .update(screens)
+            .set(
+              nowMissing
+                ? { xiboMissingReads: reads, xiboMissingCountedAt: now, xiboMissingAt: screen.xiboMissingAt ?? now, online: false }
+                : { xiboMissingReads: reads, xiboMissingCountedAt: now },
+            )
+            .where(eq(screens.id, screen.id));
+        },
+        counted,
+      );
       if (ok && nowMissing && !screen.xiboMissingAt) newlyMissing++;
       // Seul « introuvable » (3 lectures) compte pour les alertes ; une lecture isolée sans l'écran ne change rien.
       if (ok && nowMissing) evaluated.push(screen.id);
@@ -184,7 +226,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
         created += inserted.length;
       });
     }
-    return { updated, created, newlyMissing, evaluated };
+    return { updated, created, newlyMissing, evaluated, written, writeFailures };
   });
 
   if (inFuture > 0 && !clockSkewWarned.has(logger)) {
@@ -197,6 +239,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
   }
 
   await resolveXiboUnreachable(deps);
+  await trackScreenWriteFailures(deps, result.written, result.writeFailures);
   // Alertes des écrans : jamais bloquantes pour la synchro.
   try {
     const { opened } = await refreshScreenAlerts(deps, result.evaluated);
@@ -209,6 +252,86 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
     logger.warn(`${result.newlyMissing} écran(s) introuvable(s) dans Xibo depuis ${MISSING_READS_THRESHOLD} lectures.`);
   }
   return { ok: true, updated: result.updated, created: result.created, newlyMissing: result.newlyMissing };
+}
+
+/** Erreur d'écriture pour l'équipe Tevee : la cause (erreur de PostgreSQL) d'abord, puis la requête. */
+function writeErrorDetail(error: unknown): string {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return cause instanceof Error ? `${errorMessage(cause)} — ${errorMessage(error)}` : errorMessage(error);
+}
+
+interface FailedWrite {
+  id: string;
+  clientId: string | null;
+  name: string;
+  xiboDisplayId: number;
+  error: string;
+}
+
+/**
+ * Compte les échecs d'écriture consécutifs de chaque écran (T14j) : au
+ * WRITE_FAILURES_ALERT_THRESHOLD-ième, une alerte réservée à l'équipe Tevee
+ * (une seule ouverte par écran : index unique partiel + ON CONFLICT DO
+ * NOTHING) ; une écriture réussie remet le compteur à zéro et ferme l'alerte.
+ * Ne lève jamais d'erreur.
+ */
+async function trackScreenWriteFailures(
+  deps: Pick<SyncDeps, "db" | "logger" | "now">,
+  written: readonly string[],
+  failed: readonly FailedWrite[],
+): Promise<void> {
+  let counters = writeFailuresByDb.get(deps.db);
+  if (!counters) {
+    counters = new Map();
+    writeFailuresByDb.set(deps.db, counters);
+  }
+  for (const id of written) counters.delete(id);
+  if (written.length > 0) {
+    try {
+      // Aussi après un redémarrage du worker (compteur perdu) : l'alerte encore ouverte se ferme.
+      await deps.db
+        .update(alerts)
+        .set({ resolved: true, resolvedAt: deps.now() })
+        .where(
+          and(
+            eq(alerts.type, SCREEN_WRITE_FAILED_ALERT),
+            eq(alerts.resolved, false),
+            eq(alerts.targetType, "screen"),
+            inArray(alerts.targetId, [...written]),
+          ),
+        );
+    } catch (error) {
+      deps.logger.error(`Alertes « écran non mis à jour » non fermées : ${errorMessage(error)}`);
+    }
+  }
+  for (const f of failed) {
+    const state = counters.get(f.id) ?? { count: 0, alerted: false };
+    state.count++;
+    counters.set(f.id, state);
+    if (state.count < WRITE_FAILURES_ALERT_THRESHOLD || state.alerted) continue;
+    try {
+      await deps.db
+        .insert(alerts)
+        .values({
+          clientId: f.clientId,
+          type: SCREEN_WRITE_FAILED_ALERT,
+          level: "warning",
+          adminOnly: true,
+          targetType: "screen",
+          targetId: f.id,
+          details: { screenId: f.id, xiboDisplayId: f.xiboDisplayId, failures: state.count },
+          message: `Écran Xibo ${f.xiboDisplayId} (« ${f.name} ») : mise à jour en base impossible pendant la synchro depuis ${state.count} tours de suite, son état affiché n'est plus à jour. Dernière erreur : ${f.error}`.slice(
+            0,
+            1000,
+          ),
+        })
+        .onConflictDoNothing();
+      // Créée, ou déjà ouverte (worker redémarré) : pas de nouvel essai pour cette série.
+      state.alerted = true;
+    } catch (error) {
+      deps.logger.error(`Impossible d'enregistrer l'alerte de l'écran Xibo ${f.xiboDisplayId} : ${errorMessage(error)}`);
+    }
+  }
 }
 
 /** Une seule alerte active (index unique partiel en base : pas de doublon, même avec deux workers). */
