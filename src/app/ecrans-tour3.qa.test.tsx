@@ -22,7 +22,13 @@ import { JOB_HANDLERS } from "@/worker/jobs/handlers";
 import { runNextJob } from "@/worker/jobs/runner";
 import { syncScreens } from "@/worker/sync";
 import { type CaptureState } from "./(client)/ecrans/capture-messages";
-import { CAPTURE_FAILED_GENERIC, CAPTURE_GAVE_UP_OFFLINE, CAPTURE_TIMEOUT, clientCaptureFailure } from "@/server/screens/capture-errors";
+import {
+  CAPTURE_FAILED_GENERIC,
+  CAPTURE_GAVE_UP_OFFLINE,
+  CAPTURE_TIMEOUT,
+  CAPTURE_TOO_OLD_REPLACED,
+  clientCaptureFailure,
+} from "@/server/screens/capture-errors";
 
 const state = vi.hoisted(() => ({
   headers: new Headers(),
@@ -329,8 +335,8 @@ describe("fenêtre de 7 jours (createdSince) : isolation et limites", () => {
     }
   });
 
-  it("tâche active vieille de plus de 7 jours (worker arrêté) : la carte l'affiche (T12), l'anti-rebond la voit", async () => {
-    await insertJob(f.ids.A, ids.vitrine, { status: "pending", createdAt: new Date(Date.now() - 8 * DAY) });
+  it("tâche active vieille de plus de 7 jours (worker arrêté) : la carte l'affiche (T12), un clic la remplace (T14k)", async () => {
+    const stale = await insertJob(f.ids.A, ids.vitrine, { status: "pending", createdAt: new Date(Date.now() - 8 * DAY) });
     const card = (await loadScreensOverview(ctxA(), new Date(), { data: createDataAccess(f.handle.db) })).screens.find(
       (s) => s.name === "Vitrine",
     )!;
@@ -339,9 +345,17 @@ describe("fenêtre de 7 jours (createdSince) : isolation et limites", () => {
     expect(card.capture?.kind === "running" || card.capture?.kind === "waiting").toBe(true);
     await as("a");
     const r = (await rafraichir(ids.vitrine, f.ids.A)) as CaptureState;
-    // L'anti-rebond voit encore la vieille tâche : « déjà demandée », aucune nouvelle tâche.
-    expect(r.status).toBe("already");
-    expect(await allJobs()).toHaveLength(1);
+    // T14k (reprise T05b, changement de comportement voulu) : avant, l'anti-rebond
+    // voyait encore la vieille tâche (« déjà demandée », aucune nouvelle tâche).
+    // Désormais la vieille demande est abandonnée et une nouvelle est créée.
+    expect(r.status).toBe("requested");
+    const all = await allJobs();
+    expect(all).toHaveLength(2);
+    expect(all.find((j) => j.id === stale.id)).toMatchObject({ status: "failed", error: CAPTURE_TOO_OLD_REPLACED });
+    expect(all.filter((j) => j.status === "pending").map((j) => j.payload.screenId)).toEqual([ids.vitrine]);
+    // Un second clic retrouve la nouvelle demande : « déjà demandée », rien de plus.
+    expect(((await rafraichir(ids.vitrine, f.ids.A)) as CaptureState).status).toBe("already");
+    expect(await allJobs()).toHaveLength(2);
   });
 });
 
