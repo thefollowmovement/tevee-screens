@@ -6,6 +6,7 @@ import { alerts, screens } from "@/server/db/schema";
 import { computeScreenState } from "@/server/screens/status";
 import { createXiboClient, type XiboClient, type XiboDisplay } from "@/server/xibo";
 import { syncScreens, XIBO_UNREACHABLE_ALERT } from "./sync";
+import { MOCK_XIBO_CLIENT_SECRET } from "../../mock-xibo/defaults";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
 let b: Bench;
@@ -232,7 +233,7 @@ describe("QA T05a — pannes", () => {
 
   it("une page en échec au milieu de la pagination : aucun écran modifié, aucun compteur « absent » incrémenté", async () => {
     // Pagination d'un écran par page ; on ajoute des écrans pour avoir plusieurs pages.
-    const xibo = createXiboClient({ url: b.mock.url, clientId: "exemple", clientSecret: "exemple", retries: 0, timeoutMs: 1000, pageSize: 1 });
+    const xibo = createXiboClient({ url: b.mock.url, clientId: "exemple", clientSecret: MOCK_XIBO_CLIENT_SECRET, retries: 0, timeoutMs: 1000, pageSize: 1 });
     const deps = { ...b.deps, xibo };
     expect(await syncScreens(deps)).toMatchObject({ ok: true, updated: 3 });
     b.mock.control({ type: "displayOffline", displayId: 1 });

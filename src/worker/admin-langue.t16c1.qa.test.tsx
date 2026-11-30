@@ -13,6 +13,7 @@ import { eq, sql } from "drizzle-orm";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { MOCK_XIBO_CLIENT_SECRET } from "../../mock-xibo/defaults";
 import { startMockXibo, type MockXibo } from "../../mock-xibo/server";
 import { adminEn } from "@/i18n/admin/en";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
@@ -78,7 +79,7 @@ beforeAll(async () => {
   const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
   deps = {
     db: f.handle.db,
-    xibo: createXiboClient({ url: mock.url, clientId: "exemple", clientSecret: "exemple", retries: 0, retryBaseDelayMs: 0, timeoutMs: 2000 }),
+    xibo: createXiboClient({ url: mock.url, clientId: "exemple", clientSecret: MOCK_XIBO_CLIENT_SECRET, retries: 0, retryBaseDelayMs: 0, timeoutMs: 2000 }),
     config: { ...DEFAULT_WORKER_CONFIG, storageDir, jobRetryBaseMs: 0 },
     logger: silent,
     now: () => new Date(),

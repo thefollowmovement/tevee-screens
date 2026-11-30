@@ -24,7 +24,7 @@ import { deleteMedia } from "./delete";
 import { openMediaFile } from "./files";
 import { VIDEO_TOO_LARGE_DIMENSIONS } from "./formats";
 import { importMedia, MediaRejectedError, TOO_MANY_PIXELS, UNREADABLE_FILE, type MediaServiceDeps } from "./import";
-import { HAS_FFMPEG, MAGIC } from "./test-samples";
+import { HAS_FFMPEG, MAGIC, TEST_FFMPEG } from "./test-samples";
 import { detectMediaTools, NO_MEDIA_TOOLS, type MediaTools } from "./tools";
 
 let b: Bench;
@@ -66,7 +66,7 @@ async function expectRejected(promise: Promise<unknown>, message: string) {
 /** Fichier produit par ffmpeg (sortie dans le dossier de travail). */
 async function generated(name: string, args: string[]): Promise<Uint8Array> {
   const out = path.join(scratch, name);
-  const r = spawnSync("ffmpeg", ["-v", "error", "-y", ...args, out], { stdio: ["ignore", "ignore", "pipe"] });
+  const r = spawnSync(TEST_FFMPEG, ["-v", "error", "-y", ...args, out], { stdio: ["ignore", "ignore", "pipe"] });
   if (r.status !== 0) throw new Error(`ffmpeg : ${r.stderr?.toString()}`);
   return new Uint8Array(await readFile(out));
 }

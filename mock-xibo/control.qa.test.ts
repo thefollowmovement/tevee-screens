@@ -1,6 +1,7 @@
 // Tests QA (T02) : options de panne ajoutées au Xibo simulé, pilotées par HTTP
 // (corps brut, réponse tronquée, panne appliquée après exécution).
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { MOCK_XIBO_CLIENT_SECRET } from "./defaults";
 import { startMockXibo, type MockXibo } from "./server";
 
 let mock: MockXibo;
@@ -22,7 +23,7 @@ beforeEach(async () => {
   const r = await fetch(`${mock.url}/api/authorize/access_token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: "grant_type=client_credentials&client_id=exemple&client_secret=exemple",
+    body: `grant_type=client_credentials&client_id=exemple&client_secret=${MOCK_XIBO_CLIENT_SECRET}`,
   });
   token = ((await r.json()) as { access_token: string }).access_token;
 });
@@ -89,7 +90,7 @@ describe("QA pilotage du mock : nouvelles pannes", () => {
     const r = await fetch(`${mock.url}/api/authorize/access_token`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: "grant_type=client_credentials&client_id=exemple&client_secret=exemple",
+      body: `grant_type=client_credentials&client_id=exemple&client_secret=${MOCK_XIBO_CLIENT_SECRET}`,
     });
     expect(r.status).toBe(500);
   });

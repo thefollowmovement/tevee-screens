@@ -192,6 +192,8 @@ function navLinks(html: string, label: string): { text: string; href: string; cu
 const weekNav = (html: string) => navLinks(html, "Changer de semaine");
 /** Toutes les adresses des liens de la page. */
 const allHrefs = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]*)"/g)].map((m) => m[1]!);
+/** Identifiant aléatoire de la base (`randomUUID`). */
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const grid = (html: string) => /data-testid="grille-planning".*?<\/section>/.exec(html)?.[0] ?? "";
 /** Blocs de la grille : style et texte pour lecteur d'écran. */
 const blocks = (html: string) =>
@@ -248,7 +250,20 @@ describe("T11b QA — ?semaine= dans l'adresse", () => {
     await as("a");
     const html = await planning({ semaine: value });
     expect(html).toContain("Semaine du 23 novembre 2026");
-    for (const href of allHrefs(html)) expect(href).not.toContain(encodeURIComponent(value));
+    // Témoin : les liens de semaine sont bien là (sinon la boucle ne vérifierait rien).
+    expect(weekNav(html).map((l) => l.href)).toEqual(["/planning?semaine=-1", "/planning?semaine=1"]);
+    for (const href of allHrefs(html)) {
+      // 1. Le paramètre `semaine` de chaque lien : absent ou entier canonique, jamais la valeur reçue.
+      for (const week of new URL(href, "http://localhost").searchParams.getAll("semaine")) {
+        expect(week).not.toBe(value);
+        expect(week).toMatch(/^-?[1-9]\d*$/);
+      }
+      // 2. Ailleurs dans l'adresse : jamais, une fois masqués les identifiants (UUID
+      //    aléatoires, qui peuvent contenir « 1e3 » par hasard).
+      const withoutIds = href.replace(UUID, "<id>");
+      expect(withoutIds).not.toContain(encodeURIComponent(value));
+      expect(withoutIds).not.toContain(value);
+    }
     expect(html).not.toContain("<script>");
   });
 

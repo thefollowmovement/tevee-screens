@@ -5,6 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { sql } from "drizzle-orm";
+import { MOCK_XIBO_CLIENT_SECRET } from "../../mock-xibo/defaults";
 import { startMockXibo, type MockXibo } from "../../mock-xibo/server";
 import type { AccessContext } from "@/server/auth";
 import { clients, restaurants, screens, users } from "@/server/db/schema";
@@ -55,7 +56,7 @@ export async function createBench(config: Partial<WorkerConfig> = {}): Promise<B
   const xibo = createXiboClient({
     url: mock.url,
     clientId: "exemple",
-    clientSecret: "exemple",
+    clientSecret: MOCK_XIBO_CLIENT_SECRET,
     retries: 0,
     retryBaseDelayMs: 0,
     timeoutMs: 1000,

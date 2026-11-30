@@ -8,6 +8,7 @@
 import { spawn } from "node:child_process";
 import { open } from "node:fs/promises";
 import type { MediaFormat, MediaKind } from "./formats";
+import { readMediaToolPaths } from "./tool-paths";
 
 /**
  * Ce que l'on sait du fichier à lire : son type (`video`, `image`) ou, mieux,
@@ -128,11 +129,11 @@ async function works(command: string, args: string[]): Promise<string | null> {
 
 /**
  * Cherche ffmpeg et ffprobe (variables FFMPEG_PATH / FFPROBE_PATH, sinon dans
- * le PATH) et vérifie que ffmpeg sait encoder en H.264/AAC.
+ * le PATH : voir `./tool-paths`) et vérifie que ffmpeg sait encoder en H.264/AAC.
+ * Variable invalide : `MediaToolPathError` (refusée dès le démarrage du serveur et du worker).
  */
 export async function detectMediaTools(env: Record<string, string | undefined> = process.env): Promise<MediaTools> {
-  const ffmpegCommand = env.FFMPEG_PATH?.trim() || "ffmpeg";
-  const ffprobeCommand = env.FFPROBE_PATH?.trim() || "ffprobe";
+  const { ffmpeg: ffmpegCommand, ffprobe: ffprobeCommand } = readMediaToolPaths(env);
   const [ffmpegVersion, ffprobeVersion] = await Promise.all([
     works(ffmpegCommand, ["-hide_banner", "-version"]),
     works(ffprobeCommand, ["-hide_banner", "-version"]),

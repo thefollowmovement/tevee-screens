@@ -6,6 +6,7 @@ import { alerts, screens } from "@/server/db/schema";
 import { computeScreenState } from "@/server/screens/status";
 import { createXiboClient } from "@/server/xibo";
 import { syncScreens, XIBO_UNREACHABLE_ALERT } from "./sync";
+import { MOCK_XIBO_CLIENT_SECRET } from "../../mock-xibo/defaults";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
 let b: Bench;
@@ -166,7 +167,8 @@ describe("Xibo en panne", () => {
       expect(active).toHaveLength(1);
       expect(active[0]).toMatchObject({ clientId: null, level: "critical" });
       expect(active[0]!.message).toMatch(/^Xibo est injoignable/);
-      expect(active[0]!.message).not.toContain("exemple"); // pas de secret
+      expect(active[0]!.message).not.toContain("exemple"); // pas d'identifiant
+      expect(active[0]!.message).not.toContain(MOCK_XIBO_CLIENT_SECRET); // pas de secret
       expect(b.logs.some((l) => l.level === "error" && /rien n'est modifié/.test(l.message))).toBe(true);
 
       b.mock.clearFaults();

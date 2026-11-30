@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { MOCK_XIBO_CLIENT_SECRET } from "./defaults";
 import { MOCK_ROUTES, startMockXibo, type MockXibo } from "./server";
 
 interface Swagger {
@@ -26,7 +27,7 @@ beforeEach(() => {
 async function token(): Promise<string> {
   const r = await fetch(`${mock.url}/api/authorize/access_token`, {
     method: "POST",
-    body: new URLSearchParams({ grant_type: "client_credentials", client_id: "exemple", client_secret: "exemple" }),
+    body: new URLSearchParams({ grant_type: "client_credentials", client_id: "exemple", client_secret: MOCK_XIBO_CLIENT_SECRET }),
   });
   return ((await r.json()) as { access_token: string }).access_token;
 }
@@ -80,7 +81,7 @@ describe("authentification", () => {
   it("refuse un autre grant_type et de mauvais identifiants", async () => {
     const demander = (corps: Record<string, string>) =>
       fetch(`${mock.url}/api/authorize/access_token`, { method: "POST", body: new URLSearchParams(corps) });
-    expect((await demander({ grant_type: "password", client_id: "exemple", client_secret: "exemple" })).status).toBe(400);
+    expect((await demander({ grant_type: "password", client_id: "exemple", client_secret: MOCK_XIBO_CLIENT_SECRET })).status).toBe(400);
     expect((await demander({ grant_type: "client_credentials", client_id: "exemple", client_secret: "faux" })).status).toBe(401);
   });
 
@@ -89,7 +90,7 @@ describe("authentification", () => {
     try {
       const r = await fetch(`${court.url}/api/authorize/access_token`, {
         method: "POST",
-        body: new URLSearchParams({ grant_type: "client_credentials", client_id: "exemple", client_secret: "exemple" }),
+        body: new URLSearchParams({ grant_type: "client_credentials", client_id: "exemple", client_secret: MOCK_XIBO_CLIENT_SECRET }),
       });
       const { access_token } = (await r.json()) as { access_token: string };
       const lire = () => fetch(`${court.url}/api/about`, { headers: { Authorization: `Bearer ${access_token}` } });
