@@ -171,15 +171,15 @@ describe("QA T13b tour 2 — seuil de 500 écarts", () => {
     expect(html.match(/<details/g)).toHaveLength(500);
   });
 
-  // Seuil exact : avec exactement 500 écarts ouverts, rien n'est caché, mais la
-  // mention « Trop d'écarts ouverts » s'affiche quand même (`>=` sur la
-  // limite, sans lire une 501e ligne). Phrase encore vraie (les 500 affichés
-  // sont bien les plus anciens), donc non bloquant ; constat consigné.
-  it("500 écarts exactement : tous affichés ; la mention apparaît (constat, non bloquant)", async () => {
+  // Seuil exact : avec exactement 500 écarts ouverts, rien n'est caché ; la
+  // page lit une 501e ligne pour le savoir et n'affiche pas la mention
+  // « Trop d'écarts ouverts » (T14m ; avant, `>=` sur la limite l'affichait).
+  it("500 écarts exactement : tous affichés, pas de mention (T14m)", async () => {
     const html = await seed(500);
     expect(html).toContain("QA2 le plus ancien");
     expect(html).toContain("QA2 le plus récent");
-    expect(html).toContain(MENTION);
+    expect(html).not.toContain("Trop d'écarts");
+    expect(html.match(/<details/g)).toHaveLength(500);
   });
 });
 
@@ -222,13 +222,12 @@ describe("QA T13b tour 2 — résultat « vérification partielle » sur la page
     expect(card).toContain("Aucun écart sur la partie comparée.");
   });
 
-  // DÉFAUT (non bloquant) : seule carte = une vérification PARTIELLE sans écart
-  // ouvert. La page affiche aussi en tête « Aucun écart : Xibo correspond à ce
-  // que Tevee a publié. » (openCount === 0), ce qui contredit la carte juste
-  // en dessous (« une partie de l'écran n'a pas pu être comparée »). Même chose
-  // avec une revérification « Vérification impossible : Xibo n'a pas répondu ».
-  // Attendu : pas de phrase « Xibo correspond » quand une carte dit le contraire.
-  it.fails("partielle sans écart : pas de bandeau « Xibo correspond à ce que Tevee a publié »", async () => {
+  // Seule carte = une vérification PARTIELLE sans écart ouvert : la page
+  // n'affiche pas en tête « Aucun écart : Xibo correspond à ce que Tevee a
+  // publié. », qui contredirait la carte juste en dessous (« une partie de
+  // l'écran n'a pas pu être comparée »). Corrigé en T14m (le cas
+  // « Vérification impossible » est testé dans ecarts-page.t14m.test.tsx).
+  it("partielle sans écart : pas de bandeau « Xibo correspond à ce que Tevee a publié »", async () => {
     await partialCheck(0);
     state.headers = await f.login("admin");
     const html = await render();

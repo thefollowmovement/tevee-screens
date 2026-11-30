@@ -165,14 +165,16 @@ function listCondition(tx: Executor, scope: Scope, options: AlertListOptions): S
   );
 }
 
-const clampAlertLimit = (limit: number) => Math.min(Math.max(Math.trunc(Number(limit)) || 1, 1), 500);
+/** Au plus 500 alertes affichées, plus une ligne lue pour savoir s'il y en a d'autres (page des écarts, T14m). */
+const MAX_ALERT_LIST_LIMIT = 501;
+const clampAlertLimit = (limit: number) => Math.min(Math.max(Math.trunc(Number(limit)) || 1, 1), MAX_ALERT_LIST_LIMIT);
 
 export interface AlertListOptions {
   unresolvedOnly?: boolean;
   /** Ouvertes, plus celles résolues depuis cette date (« récentes »). */
   openOrResolvedSince?: Date;
   type?: string;
-  /** Nombre maximal de lignes (1 à 500). */
+  /** Nombre maximal de lignes (1 à 501). */
   limit?: number;
   /** Les plus anciennes d'abord (par défaut : les plus récentes d'abord). */
   oldestFirst?: boolean;
