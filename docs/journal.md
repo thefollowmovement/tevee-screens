@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-30 08:05 — Session automatique
+- Tickets fusionnés :
+  - **T14i — « Débloquer » ferme aussi l'alerte, et les tâches de deux clients ne se mélangent plus** (commit de fusion 82724cc, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 18 tests ajoutés ; vérification complète **verte** (7 010 tests) et construction de l'app verte). Ce que ça change :
+    - **« Débloquer » (page `/admin`, médias bloqués en suppression)** : l'alerte « tâche en échec » de cette suppression se ferme en même temps (à votre nom, à l'heure du clic). Avant, elle restait ouverte et il fallait la « marquer comme traitée » à la main. Les autres alertes (envoi du même média, autres médias, autres clients) ne sont pas touchées. Si une nouvelle suppression échoue ensuite, une nouvelle alerte s'ouvre normalement.
+    - **Vue admin plus juste** : dans la liste « Médias bloqués » (et l'état des médias vu par l'équipe Tevee), une opération d'un client ne peut plus être prise pour celle du média d'un autre client. Rien ne change pour les commerçants, qui ne voyaient déjà que leurs propres médias.
+    - **Bouton « Débloquer » dans l'espace d'un client** : vérifié, il n'y apparaît pas (la page `/admin` vous renvoie vers « Mes écrans » quand vous êtes dans l'espace d'un client). La petite note de la médiathèque destinée à l'équipe Tevee indiquait la mauvaise page : elle dit maintenant « Vue d'ensemble ».
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14i** découpé dans T14 (reprises de T14h). Pas de changement de la base (pas de migration). Détails dans `docs/decisions.md`, section « 2026-11-30 — T14i ».
+  - Un seul ticket cette session : le cycle complet (développeur ~1 h, relecture + QA, vérification complète ~45 min) occupe presque toute la session.
+- Petits soucis de la machine (pas du code) : vérifications faites avec le vrai `ffmpeg` (`FFMPEG_PATH=/usr/bin/ffmpeg`), comme les fois précédentes.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Provoquer un échec de suppression : supprimer un média de test chez un client pendant que Xibo est injoignable.
+  2. Dans `/admin`, vérifier qu'une alerte « tâche en échec » apparaît et que le média est dans « Médias bloqués ».
+  3. Vérifier dans Xibo que le média y est toujours, puis cliquer « Débloquer » : l'alerte et le média disparaissent de `/admin`, et le commerçant voit sa carte « Prêt ».
+  4. Relancer la suppression avec Xibo toujours injoignable : une **nouvelle** alerte doit s'ouvrir.
+  5. Rétablir l'accès à Xibo et supprimer à nouveau : le média doit disparaître de notre médiathèque **et** de celle de Xibo.
+  6. Dans l'espace d'un client, aller dans la médiathèque : aucun bouton « Débloquer », et la note pour l'équipe Tevee renvoie vers « Vue d'ensemble ».
+- Petites remarques notées pour plus tard (backlog, ligne T14i) : le nombre d'alertes fermées n'est pas écrit dans le journal d'audit ; cas très improbable où « Débloquer » tombe dans les millisecondes entre l'échec et l'ouverture de l'alerte (l'alerte resterait ouverte, à fermer à la main).
+- Prochain ticket : suite de T14 — revue sur téléphone et autres reprises de la section T14. **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client (nombre d'envois en même temps, espace maximum par client) ; nom des copies de campagne (« Copy of … » quand un admin anglophone duplique chez un client francophone, voir l'entrée du 27/11).
+
 ## 2026-11-30 05:00 — Session automatique
 - Tickets fusionnés :
   - **T14h — médiathèque : dernières lectures allégées et « Débloquer » qui remet vraiment le média en état « Prêt »** (commit de fusion 78cc34f, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 18 tests ajoutés ; vérification complète **verte** (6 975 tests) et construction de l'app verte). Ce que ça change :
