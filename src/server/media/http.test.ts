@@ -4,7 +4,7 @@
 import { mkdir, readdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDataAccess, type AccessContext, type DataAccess } from "@/server/auth";
 import type { CurrentSession } from "@/server/auth/session";
 import { jobs, media as mediaTable } from "@/server/db/schema";
@@ -167,12 +167,25 @@ describe("POST /api/medias : envoi", () => {
       const r = await result(await handleUploadRequest(upload(MAGIC.png(), { origin }), session("a"), deps));
       expect(r).toEqual({ status: 403, body: { ok: false, error: NOT_SAME_ORIGIN } });
     }
-    // Derrière un proxy : X-Forwarded-Host fait foi.
-    const proxied = upload(MAGIC.png(), {
-      origin: "https://ecrans.example.com",
-      headers: { "x-forwarded-host": "ecrans.example.com" },
-    });
-    expect((await handleUploadRequest(proxied, session("a"), deps)).status).toBe(201);
+    // Derrière un proxy de confiance (TRUSTED_PROXY_HOPS > 0, T14f) : X-Forwarded-Host fait foi.
+    const proxied = () =>
+      upload(MAGIC.png(), {
+        origin: "https://ecrans.example.com",
+        headers: { "x-forwarded-host": "ecrans.example.com" },
+      });
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
+    try {
+      expect((await handleUploadRequest(proxied(), session("a"), deps)).status).toBe(201);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    // Sans proxy de confiance (défaut) : l'en-tête est ignoré, seul Host compte.
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "");
+    try {
+      expect((await handleUploadRequest(proxied(), session("a"), deps)).status).toBe(403);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

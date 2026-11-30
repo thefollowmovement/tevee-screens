@@ -62,3 +62,10 @@ export class XiboTimeoutError extends XiboUnavailableError {}
 
 /** Réponse inattendue (format illisible, code HTTP non prévu). */
 export class XiboUnexpectedResponseError extends XiboError {}
+
+/**
+ * Réponse plus lourde que la limite demandée par l'appelant (`maxBytes`) :
+ * refusée d'après `Content-Length`, ou coupée pendant la lecture dès que la
+ * limite est dépassée (le reste n'est pas téléchargé). Pas de nouvel essai.
+ */
+export class XiboResponseTooLargeError extends XiboUnexpectedResponseError {}

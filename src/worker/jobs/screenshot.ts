@@ -9,7 +9,7 @@ import { CAPTURE_GAVE_UP_OFFLINE, CAPTURE_TIMEOUT } from "@/server/screens/captu
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import { detectImageType, MAX_SCREENSHOT_BYTES, removeStoredFile, storeFile } from "@/server/storage";
 import type { Screen } from "@/server/auth";
-import type { XiboBinary, XiboClient, XiboDisplay } from "@/server/xibo";
+import { XiboResponseTooLargeError, type XiboBinary, type XiboClient, type XiboDisplay } from "@/server/xibo";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobRun } from "./runner";
 
 /**
@@ -19,8 +19,13 @@ import { JobRefusedError, JobRetryableError, type JobHandler, type JobRun } from
  * À VÉRIFIER PAR MEHDI, et à adapter ici seulement.
  */
 export function fetchScreenshotImage(xibo: XiboClient, displayId: number): Promise<XiboBinary> {
-  return xibo.getScreenshot(displayId);
+  // Limite appliquée PENDANT le téléchargement (T14f) : `Content-Length` trop
+  // grand refusé d'emblée, sinon lecture coupée dès 10 Mo dépassés.
+  return xibo.getScreenshot(displayId, { maxBytes: MAX_SCREENSHOT_BYTES });
 }
+
+/** Écrit par le worker : image plus lourde que `MAX_SCREENSHOT_BYTES` (jamais montré tel quel au commerçant). */
+export const CAPTURE_TOO_LARGE = "La capture reçue de Xibo est trop lourde (plus de 10 Mo) : elle n'a pas été enregistrée.";
 
 const STEP_LABELS = {
   request: "Demande de capture envoyée à l'écran",
@@ -69,10 +74,15 @@ export async function captureAndStore(
     }
   }
 
-  const image = await fetchScreenshotImage(xibo, screen.xiboDisplayId);
-  if (image.data.length > MAX_SCREENSHOT_BYTES) {
-    throw new JobRetryableError("La capture reçue de Xibo est trop lourde (plus de 10 Mo) : elle n'a pas été enregistrée.");
+  let image: XiboBinary;
+  try {
+    image = await fetchScreenshotImage(xibo, screen.xiboDisplayId);
+  } catch (error) {
+    if (error instanceof XiboResponseTooLargeError) throw new JobRetryableError(CAPTURE_TOO_LARGE);
+    throw error;
   }
+  // Seconde barrière (client Xibo de remplacement qui ignorerait la limite).
+  if (image.data.length > MAX_SCREENSHOT_BYTES) throw new JobRetryableError(CAPTURE_TOO_LARGE);
   const type = detectImageType(image.data);
   if (!type) throw new JobRetryableError("L'image reçue de Xibo n'est pas une capture lisible.");
   const path = await storeFile(config.storageDir, "screenshots", type.extension, image.data);

@@ -118,8 +118,8 @@ export class XiboClient {
     await this.#http.request<unknown>(method, route, options);
   }
 
-  async #binaire(route: string, path: Record<string, number>): Promise<XiboBinary> {
-    const binaire = (await this.#http.request<XiboBinary>("GET", route, { path, responseType: "binary" })).data;
+  async #binaire(route: string, path: Record<string, number>, maxBytes?: number): Promise<XiboBinary> {
+    const binaire = (await this.#http.request<XiboBinary>("GET", route, { path, responseType: "binary", maxBytes })).data;
     if (binaire.data.length === 0) throw reponseInattendue(`GET ${route}`, "image vide");
     return binaire;
   }
@@ -170,8 +170,8 @@ export class XiboClient {
    * ATTENTION : route propre au Xibo simulé (absente du swagger). Sur le vrai Xibo,
    * la récupération de l'image est à vérifier par Mehdi (voir docs/xibo-api.md).
    */
-  async getScreenshot(displayId: number): Promise<XiboBinary> {
-    return this.#binaire("/display/screenshot/{displayId}", { displayId });
+  async getScreenshot(displayId: number, options: { maxBytes?: number } = {}): Promise<XiboBinary> {
+    return this.#binaire("/display/screenshot/{displayId}", { displayId }, options.maxBytes);
   }
 
   // --- Groupes d'écrans --------------------------------------------------------

@@ -285,7 +285,8 @@ describe("actions serveur : ouvrir / quitter un espace, se déconnecter", () => 
     const { ouvrirEspace } = await import("./admin/actions");
     await f.handle.db.update(clients).set({ active: false }).where(eq(clients.id, f.ids.B));
     await as("admin");
-    for (const id of ["inexistant", f.ids.B, ""]) {
+    // T14f : identifiants mal formés (caractère nul, trop long) → même refus, jamais une erreur PostgreSQL.
+    for (const id of ["inexistant", f.ids.B, "", "\u0000", `${f.ids.A}\u0000`, "a".repeat(129)]) {
       expect(await outcome(() => ouvrirEspace(formWith(id)))).toBe("→ /admin?erreur=client-introuvable");
     }
     expect(await f.handle.db.select().from(auditLog)).toHaveLength(0);
