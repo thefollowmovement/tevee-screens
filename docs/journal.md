@@ -2,6 +2,28 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-30 02:40 — Session automatique
+- Tickets fusionnés :
+  - **T14e — petits correctifs de fiabilité** (commit de fusion 5890296, 2 tours). La vérification complète était déjà verte hier soir ; cette nuit, la construction de l'app (`npm run build`) l'est aussi. Rappel : si vous réglez `FFMPEG_PATH` / `FFPROBE_PATH` sur le serveur, mettez-les pour l'app **et** pour le worker.
+  - **T14f — sécurité, petites reprises** (commit de fusion ce61c1e). Après l'arrivée de T14e, un seul fichier de test T14f échouait : il se connectait au Xibo simulé avec l'ancien faux mot de passe, que T14e avait changé. T14f ayant déjà eu ses 3 tours, il a été marqué « Bloqué » puis repris par son unique ticket de suite **T14f2** (2 lignes du test changées, rien d'autre ; relecteur APPROUVÉ, QA VALIDÉ). Vérification complète **verte** (6 900 tests) et construction verte. Ce que T14f change est décrit dans l'entrée du 29/11 23:45 (envois de médias derrière un proxy, « ouvrir l'espace » avec une adresse bricolée, capture d'écran trop lourde coupée pendant le téléchargement, nom d'écran nettoyé, taille des fichiers servis).
+  - **T14g — médiathèque : fichiers d'envoi abandonnés et affichage plus léger** (commit de fusion 4594701, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 24 tests ajoutés ; vérification complète 6 943 tests et construction vertes). Ce que ça change :
+    - quand un envoi de média est interrompu brutalement (serveur arrêté, onglet fermé au mauvais moment), un fichier temporaire restait pour toujours sur le disque. Le worker le supprime maintenant **au bout de 24 h** (vérification une fois par heure). Il ne touche qu'à ces fichiers temporaires, jamais aux médias ni aux vignettes.
+    - la médiathèque relisait **tout l'historique** des envois et suppressions du client à chaque affichage (de plus en plus lent avec le temps). Elle ne lit plus que la dernière opération de chaque média. Ce qui s'affiche est identique ; un client ne voit toujours jamais rien d'un autre.
+    - Rien ne change à l'écran pour le commerçant.
+- Tickets bloqués : aucun (T14f a été « Bloqué » quelques minutes, puis fusionné via T14f2).
+- Décisions prises :
+  - **T14g** découpé dans T14 : nettoyage des fichiers d'envoi abandonnés + médiathèque qui ne relit plus tout l'historique. Les limites d'envoi et d'espace disque par client restent à faire (il faudra choisir des valeurs).
+  - Le nettoyage garde les fichiers d'envoi pendant **24 h** avant de les supprimer (bien plus long que n'importe quel envoi réel), et ne s'exécute qu'une fois par heure.
+- Petits soucis de la machine (pas du code) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; les vérifications sont faites avec le vrai (`FFMPEG_PATH=/usr/bin/ffmpeg`, possible depuis T14e).
+- **Important pour la mise en production (T14f, rappel)** : derrière un proxy (nginx…), il faut **soit** que le proxy transmette l'hôte d'origine (`proxy_set_header Host $host`), **soit** `TRUSTED_PROXY_HOPS=1` avec un proxy qui **remplace** l'en-tête `X-Forwarded-Host`. Sinon les envois de médias sont refusés.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **T14f** : en production derrière le proxy, envoyer une image puis une vidéo dans la médiathèque : l'envoi doit être accepté.
+  2. **T14f** : sur un vrai écran, « Rafraîchir la capture » : la capture doit s'afficher. (La façon de récupérer la capture n'existe pour l'instant que dans notre Xibo simulé : à confirmer avec le vrai Xibo.)
+  3. **T14f** : renommer un écran dans Xibo avec des accents et un emoji (ex. « Vitrine été 🥐 »), attendre la synchro : le nom doit apparaître intact dans « Nouveaux écrans détectés » côté admin.
+  4. **T14e** : avec `FFMPEG_PATH` / `FFPROBE_PATH` réglés (app et worker), importer une vidéo : elle doit être acceptée.
+  5. **T14g** (pas de Xibo, sur le serveur) : vérifier que l'app et le worker utilisent le même `STORAGE_DIR`. Fermer l'onglet en plein envoi d'une grosse vidéo : un fichier `media/incoming/<…>.part` reste ; environ 24 h plus tard il doit avoir disparu, avec la ligne « fichier(s) d'envoi abandonné(s) supprimé(s) » dans le journal du worker. Si la ligne dit « n'ont pas pu être supprimés », donner au worker le droit d'écrire dans ce dossier.
+- Prochain ticket : découper la suite de T14 : limites d'envoi et d'espace disque par client (**il faudra vos valeurs** : nombre d'envois en même temps, espace maximum par client), petites reprises T14g (lectures restantes à borner), revue sur téléphone. **Toujours en attente de votre choix** : le nom des copies de campagne (« Copy of … » quand un admin anglophone duplique chez un client francophone, voir l'entrée du 27/11).
+
 ## 2026-11-29 23:45 — Session automatique
 - Tickets fusionnés : **aucun cette fois.** Les deux tickets du soir sont approuvés et validés, mais la vérification complète a trouvé à chaque fois de petits défauts **dans les tests** (pas dans l'app). Ils sont corrigés ; il ne reste que la vérification complète finale (environ 50 minutes chacune sur cette machine), que la session n'avait plus le temps de faire.
 - Tickets en cours (prêts à fusionner après la vérification complète) :
