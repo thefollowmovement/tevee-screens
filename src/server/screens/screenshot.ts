@@ -4,6 +4,7 @@
 // faite par le worker (job « screenshot »).
 import "server-only";
 import { getDataAccess, type AccessContext, type DataAccess, type Job, type Screen } from "@/server/auth";
+import { CAPTURE_ACTIVE_MAX_AGE_MS } from "./capture-errors";
 
 /** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */
 function isUniqueViolation(error: unknown, depth = 0): boolean {
@@ -35,14 +36,24 @@ export async function requestScreenshot(
  * (`created`) ou si une demande était déjà en attente ou en cours pour cet
  * écran (anti-rebond du bouton « Rafraîchir la capture »). Renvoie aussi
  * l'écran lu via la garde.
+ *
+ * Demande active de plus de 7 jours (worker arrêté longtemps, T14k) : elle est
+ * d'abord abandonnée (passée en échec par la garde), puis une nouvelle demande
+ * est créée. `now` : horloge du serveur (injectée par les tests), jamais une
+ * valeur reçue du navigateur.
  */
 export async function requestScreenshotOnce(
   context: AccessContext,
   screenId: string,
   data: DataAccess = getDataAccess(),
+  now: Date = new Date(),
 ): Promise<{ job: Job; created: boolean; screen: Screen }> {
   const screen = await data.screens.get(context, screenId);
-  const existing = await findActive(context, data, screen.id, screen.clientId);
+  let existing = await findActive(context, data, screen.id, screen.clientId);
+  if (existing && existing.createdAt.getTime() < now.getTime() - CAPTURE_ACTIVE_MAX_AGE_MS) {
+    await data.jobs.abandonStaleScreenshot(context, screen.id, now);
+    existing = await findActive(context, data, screen.id, screen.clientId);
+  }
   if (existing) return { job: existing, created: false, screen };
   try {
     const job = await data.jobs.create(context, {

@@ -26,7 +26,7 @@ import {
   SCREEN_OFFLINE_ALERT,
   XIBO_UNREACHABLE_ALERT,
 } from "@/server/alerts/types";
-import { CAPTURE_TOO_OLD } from "@/server/screens/capture-errors";
+import { CAPTURE_ACTIVE_MAX_AGE_MS, CAPTURE_TOO_OLD } from "@/server/screens/capture-errors";
 import { isLastSeenInFuture, isScreenOnline } from "@/server/screens/status";
 import { errorMessage, type WorkerDeps } from "./deps";
 
@@ -291,7 +291,7 @@ function syncSubjectCondition(
 }
 
 /** Au-delà de ce délai, une demande de capture encore active est abandonnée et les tâches de capture terminées sont effacées. */
-export const SCREENSHOT_JOBS_MAX_AGE_MS = 7 * 24 * 3_600_000;
+export const SCREENSHOT_JOBS_MAX_AGE_MS = CAPTURE_ACTIVE_MAX_AGE_MS;
 
 /**
  * Entretien des tâches de capture (reprise T05b/T14) :

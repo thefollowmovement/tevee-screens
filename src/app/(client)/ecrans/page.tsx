@@ -309,6 +309,7 @@ function ScreenCardView({
             key={screen.screenshot?.url ?? "sans-capture"}
             screenId={screen.id}
             screenName={screen.name}
+            failureId={screen.captureFailureId}
             espaceClientId={espaceClientId}
             locale={locale}
           />

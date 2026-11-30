@@ -58,10 +58,9 @@ describe("QA T14f — cleanXiboScreenName", () => {
     expect(cleanXiboScreenName(`${"x".repeat(199)} y`)).toBe("x".repeat(199));
   });
 
-  // DÉFAUT (non bloquant) : `.slice(0, 200)` coupe en unités UTF-16 ; un emoji à
-  // cheval sur la 200e position laisse une moitié de surrogate, enregistrée
-  // ensuite par PostgreSQL comme « � » (U+FFFD) à la fin du nom.
-  it.fails("coupure à 200 au milieu d'un emoji : nom bien formé (pas de moitié d'emoji)", () => {
+  // Corrigé en T14k (coupure sur une frontière de graphème) ; avant, `.slice(0, 200)`
+  // laissait une moitié de surrogate, enregistrée par PostgreSQL comme « � ».
+  it("coupure à 200 au milieu d'un emoji : nom bien formé (pas de moitié d'emoji)", () => {
     const cleaned = cleanXiboScreenName(`${"x".repeat(199)}\u{1F950}`);
     expect(wellFormed(cleaned)).toBe(true);
   });

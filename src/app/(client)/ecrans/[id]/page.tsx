@@ -203,6 +203,7 @@ function ScreenNow({ card, espaceClientId, locale }: { card: ScreenCard; espaceC
         key={card.screenshot?.url ?? "sans-capture"}
         screenId={card.id}
         screenName={card.name}
+        failureId={card.captureFailureId}
         espaceClientId={espaceClientId}
         locale={locale}
       />

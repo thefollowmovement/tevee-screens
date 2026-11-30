@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { translator, type Locale } from "@/i18n";
 import { rafraichirCapture } from "./actions";
 import { CAPTURE_IDLE } from "./capture-messages";
@@ -9,21 +9,38 @@ import { CAPTURE_IDLE } from "./capture-messages";
  * Bouton « Rafraîchir la capture » d'une carte écran. Le retour (demandée,
  * déjà demandée, erreur) s'affiche sous le bouton et est annoncé aux lecteurs
  * d'écran.
+ *
+ * Le message s'efface quand une nouvelle capture s'affiche (la page change la
+ * `key` du bouton, T05b) et quand un nouvel échec de capture s'affiche sur la
+ * carte (`failureId` différent de celui affiché lors de la réponse, T14k) :
+ * jamais « Capture demandée » à côté d'un échec. Un nouveau clic le réaffiche.
  */
 export function CaptureButton({
   screenId,
   screenName,
   espaceClientId,
+  failureId = null,
   locale = "fr",
 }: {
   screenId: string;
   screenName: string;
   espaceClientId: string;
+  /** Demande en échec affichée par la carte (`ScreenCard.captureFailureId`), sinon null. */
+  failureId?: string | null;
   /** Langue de la personne connectée (T16b1). */
   locale?: Locale;
 }) {
   const t = translator(locale);
   const [state, formAction, pending] = useActionState(rafraichirCapture, CAPTURE_IDLE);
+  // Échec affiché par la carte au moment de la dernière réponse de l'action.
+  const [answer, setAnswer] = useState({ state, failureId });
+  let failureAtAnswer = answer.failureId;
+  if (answer.state !== state) {
+    // Nouvelle réponse (nouveau clic) : on note l'échec affiché à ce moment.
+    setAnswer({ state, failureId });
+    failureAtAnswer = failureId;
+  }
+  const message = failureId !== null && failureId !== failureAtAnswer ? null : state.message;
   return (
     <form action={formAction} className="flex flex-1 flex-col gap-2">
       <input type="hidden" name="screenId" value={screenId} />
@@ -46,7 +63,7 @@ export function CaptureButton({
         aria-live="polite"
         className={`text-sm ${state.status === "error" ? "font-semibold text-[#A11A10]" : "text-prune/80"}`}
       >
-        {state.message}
+        {message}
       </p>
     </form>
   );

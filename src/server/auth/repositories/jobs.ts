@@ -1,7 +1,8 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { JOB_TYPES, SYSTEM_JOB_TYPES, jobs, screens, type JobType } from "@/server/db/schema";
+import { CAPTURE_ACTIVE_MAX_AGE_MS, CAPTURE_TOO_OLD_REPLACED } from "@/server/screens/capture-errors";
 import { writeAudit } from "../audit";
 import {
   allowedFields,
@@ -343,6 +344,52 @@ export function jobsRepository(db: Database) {
         if (active) return { job: active, created: false };
         const job = await insertJob(tx, ctx, { type: "reconcile", clientId: screen.clientId, payload: { screenId: screen.id } });
         return { job, created: true };
+      });
+    },
+
+    /**
+     * « Rafraîchir la capture » (T14k) : la demande de capture encore active
+     * de cet écran (pour son client actuel), créée il y a plus de 7 jours
+     * (worker arrêté longtemps), passe en échec pour ne plus bloquer une
+     * nouvelle demande. Mêmes règles que l'entretien du worker : une tâche en
+     * cours dont le bail court encore n'est pas touchée. Écran hors périmètre
+     * → « introuvable ». `now` : horloge du serveur, jamais une valeur reçue
+     * du navigateur. Renvoie le nombre de demandes abandonnées.
+     */
+    async abandonStaleScreenshot(ctx: AccessContext, screenId: string, now: Date): Promise<number> {
+      const scope = resolveScope(ctx);
+      assertIdentifier(screenId, "écran");
+      return db.transaction(async (tx) => {
+        const [screen] = await tx
+          .select({ id: screens.id, clientId: screens.clientId })
+          .from(screens)
+          .where(and(eq(screens.id, screenId), screenScopeCondition(scope)));
+        if (!screen) throw new NotFoundError("écran");
+        const rows = await tx
+          .update(jobs)
+          .set({ status: "failed", error: CAPTURE_TOO_OLD_REPLACED, finishedAt: now, runAfter: null })
+          .where(
+            and(
+              jobScopeCondition(tx, scope),
+              eq(jobs.type, "screenshot"),
+              inArray(jobs.status, [...ACTIVE_STATUSES]),
+              sql`${jobs.payload} ->> 'screenId' = ${screen.id}`,
+              screen.clientId === null ? isNull(jobs.clientId) : eq(jobs.clientId, screen.clientId),
+              lt(jobs.createdAt, new Date(now.getTime() - CAPTURE_ACTIVE_MAX_AGE_MS)),
+              or(ne(jobs.status, "running"), isNull(jobs.runAfter), lt(jobs.runAfter, now)),
+            ),
+          )
+          .returning({ id: jobs.id });
+        for (const row of rows) {
+          await writeAudit(tx, ctx, {
+            action: "job.update",
+            targetType: "job",
+            targetId: row.id,
+            clientId: screen.clientId,
+            details: { status: "failed", reason: "capture_too_old" },
+          });
+        }
+        return rows.length;
       });
     },
 

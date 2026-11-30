@@ -54,25 +54,55 @@ type SyncDeps = Pick<WorkerDeps, "db" | "xibo" | "config" | "logger" | "now">;
 
 /** Caractères de contrôle C0, DEL et C1 : remplacés par une espace. */
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g;
-/** Marques et contrôles de direction du texte (LRM, RLM, LRE…RLO, LRI…PDI) : retirés. */
-const DIRECTION_CHARACTERS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+/**
+ * Retirés : marques et contrôles de direction du texte (U+061C marque de
+ * lettre arabe, LRM, RLM, LRE…RLO, LRI…PDI) et caractères invisibles sans
+ * usage dans un nom (U+200B espace sans chasse, U+2060 word joiner, U+FEFF
+ * BOM). U+200C et U+200D sont gardés : ils servent aux emojis composés et à
+ * certaines écritures (persan…).
+ */
+const INVISIBLE_CHARACTERS = /[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+/** Longueur maximale en unités UTF-16 (comme `String.length`). */
 const MAX_SCREEN_NAME_LENGTH = 200;
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
- * Nom d'écran venu de Xibo, nettoyé avant d'être enregistré (T14f) : sans
- * caractère de contrôle ni de direction (qui pourraient retourner ou masquer
- * le texte affiché dans l'admin), espaces resserrées, 200 caractères au plus.
+ * Coupe à `max` unités UTF-16 au plus, sur une frontière de graphème : jamais
+ * un emoji (ni une paire de substitution) coupé en deux. Seul cas où aucun
+ * graphème entier ne tient (le premier dépasse à lui seul la limite, ex. une
+ * lettre suivie de centaines d'accents) : coupe sur un point de code.
+ */
+function truncateOnGrapheme(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let end = 0;
+  for (const { index, segment } of graphemes.segment(text)) {
+    if (index + segment.length > max) break;
+    end = index + segment.length;
+  }
+  if (end === 0) {
+    end = max;
+    const high = text.charCodeAt(end - 1);
+    const low = text.charCodeAt(end);
+    if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) end -= 1;
+  }
+  return text.slice(0, end);
+}
+
+/**
+ * Nom d'écran venu de Xibo, nettoyé avant d'être enregistré (T14f, T14k) :
+ * sans caractère de contrôle, de direction ni invisible (qui pourraient
+ * retourner ou masquer le texte affiché dans l'admin), espaces resserrées,
+ * 200 unités UTF-16 au plus, coupé entre deux graphèmes.
  * Chaîne vide si rien d'utilisable (l'appelant met alors un nom de repli).
  */
 export function cleanXiboScreenName(raw: unknown): string {
   if (typeof raw !== "string") return "";
-  return raw
-    .replace(DIRECTION_CHARACTERS, "")
+  const cleaned = raw
+    .replace(INVISIBLE_CHARACTERS, "")
     .replace(CONTROL_CHARACTERS, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_SCREEN_NAME_LENGTH)
     .trim();
+  return truncateOnGrapheme(cleaned, MAX_SCREEN_NAME_LENGTH).trim();
 }
 
 /** Écran Xibo exploitable (identifiant entier positif, dans les limites de la colonne) ; les autres sont ignorés. */
