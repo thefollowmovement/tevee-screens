@@ -16,7 +16,7 @@ import { clients, sessions, userRestaurants, users } from "@/server/db/schema";
 import { writeAudit } from "./audit";
 import type { Auth } from "./better-auth";
 import { parseLocale, translate, translatePlural, type Locale } from "@/i18n";
-import { hasControlCharacters, requireGlobalAdmin, type AccessContext, type Tx } from "./context";
+import { assertIdentifier, hasControlCharacters, requireGlobalAdmin, type AccessContext, type Tx } from "./context";
 import { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "./errors";
 import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
 import { generateInitialPassword, hashPassword } from "./passwords";
@@ -392,7 +392,9 @@ export function createAuthService(deps: {
      */
     async openClientSpace(session: CurrentSession, clientId: unknown): Promise<{ id: string; name: string }> {
       await assertActiveAdmin(session);
-      if (typeof clientId !== "string" || clientId === "") throw new NotFoundError("client");
+      // Identifiant mal formé (vide, trop long, caractère nul ou de contrôle) :
+      // même refus qu'un client inconnu, sans interroger la base (T14f).
+      assertIdentifier(clientId, "client");
       const [target] = await db
         .select({ id: clients.id, name: clients.name, active: clients.active })
         .from(clients)

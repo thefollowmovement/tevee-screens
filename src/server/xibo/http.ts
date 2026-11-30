@@ -19,6 +19,7 @@ import {
   XiboError,
   XiboNotFoundError,
   XiboRedirectError,
+  XiboResponseTooLargeError,
   XiboTimeoutError,
   XiboUnavailableError,
   XiboUnexpectedResponseError,
@@ -47,6 +48,12 @@ export interface XiboRequestOptions {
   timeoutMs?: number;
   /** Rejouer l'appel sans risque ? Par défaut : oui pour GET et PUT, non pour POST et DELETE. */
   idempotent?: boolean;
+  /**
+   * Taille maximale du corps de la réponse, en octets : refus d'emblée si
+   * `Content-Length` annonce plus, sinon lecture coupée dès que la limite est
+   * dépassée (`XiboResponseTooLargeError`, sans nouvel essai).
+   */
+  maxBytes?: number;
 }
 
 export interface XiboResponse<T> {
@@ -79,6 +86,46 @@ const MAX_RELECTURES_LISTE = 2;
 /** Codes d'erreur où la connexion n'a pas pu s'établir : la requête n'est pas partie. */
 const ERREURS_AVANT_ENVOI = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]);
 const LISTE_MODIFIEE = Symbol("liste modifiée pendant la lecture");
+
+/**
+ * Lit le corps d'une réponse. Avec `maxBytes` : refus d'après `Content-Length`
+ * avant toute lecture, puis lecture par morceaux abandonnée (flux annulé) dès
+ * que le total dépasse la limite — jamais plus de `maxBytes` + un morceau en mémoire.
+ */
+async function lireCorps(reponse: Response, operation: string, maxBytes: number | undefined): Promise<Uint8Array> {
+  if (maxBytes === undefined) return new Uint8Array(await reponse.arrayBuffer());
+  const tropLourd = () =>
+    new XiboResponseTooLargeError(`La réponse de Xibo dépasse ${maxBytes} octets (${operation}) : lecture abandonnée.`, {
+      operation,
+      status: reponse.status,
+    });
+  const annonce = reponse.headers.get("Content-Length");
+  if (annonce !== null && /^\s*\d+\s*$/.test(annonce) && Number(annonce) > maxBytes) {
+    await reponse.body?.cancel().catch(() => undefined);
+    throw tropLourd();
+  }
+  if (!reponse.body) return new Uint8Array(0);
+  const lecteur = reponse.body.getReader();
+  const morceaux: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await lecteur.cancel().catch(() => undefined);
+      throw tropLourd();
+    }
+    morceaux.push(value);
+  }
+  const corps = new Uint8Array(total);
+  let position = 0;
+  for (const morceau of morceaux) {
+    corps.set(morceau, position);
+    position += morceau.byteLength;
+  }
+  return corps;
+}
 
 function sleep(ms: number): Promise<void> {
   return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
@@ -166,7 +213,7 @@ export class XiboHttp {
     for (;;) {
       const token = await this.#getToken();
       const envoi = this.#preparer(method, route, options, token);
-      const lue = await this.#envoyer(envoi, operation, idempotent, options.timeoutMs ?? this.#timeoutMs);
+      const lue = await this.#envoyer(envoi, operation, idempotent, options.timeoutMs ?? this.#timeoutMs, options.maxBytes);
       if (lue.status === 401 && !dejaRenouvele) {
         // Token expiré ou révoqué côté Xibo : la requête a été refusée, on en redemande un, une seule fois.
         if (this.#token?.value === token) this.#token = undefined;
@@ -335,7 +382,13 @@ export class XiboHttp {
    * Envoie la requête et lit tout le corps de la réponse, avec délai maximal
    * (couvrant aussi la lecture du corps) et nouvelles tentatives selon la règle.
    */
-  async #envoyer(envoi: Envoi, operation: string, idempotent: boolean, timeoutMs: number): Promise<ReponseLue> {
+  async #envoyer(
+    envoi: Envoi,
+    operation: string,
+    idempotent: boolean,
+    timeoutMs: number,
+    maxBytes?: number,
+  ): Promise<ReponseLue> {
     for (let tentative = 0; ; tentative++) {
       const peutReessayer = tentative < this.#retries;
       const attendre = () => sleep(this.#retryBaseDelayMs * 2 ** tentative);
@@ -360,9 +413,11 @@ export class XiboHttp {
         continue;
       }
       try {
-        const corps = new Uint8Array(await reponse.arrayBuffer());
+        const corps = await lireCorps(reponse, operation, maxBytes);
         return { status: reponse.status, headers: reponse.headers, corps, essais: tentative + 1 };
       } catch (erreur) {
+        // Réponse trop lourde : la relire donnerait le même résultat.
+        if (erreur instanceof XiboResponseTooLargeError) throw erreur;
         // Coupure ou délai pendant la lecture de la réponse : Xibo a reçu la requête.
         if (peutReessayer && idempotent) {
           await attendre();

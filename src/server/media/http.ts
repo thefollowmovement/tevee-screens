@@ -17,6 +17,7 @@ import {
   ValidationError,
   type AccessContext,
 } from "@/server/auth";
+import { resolveTrustedProxyHops } from "@/server/auth/config";
 import type { CurrentSession } from "@/server/auth/session";
 import { openMediaFile } from "./files";
 import {
@@ -59,10 +60,14 @@ const refuse = (status: number, error: string) => json(status, { ok: false, erro
  * La requête vient-elle d'une page de ce site ? (protection CSRF : les
  * actions serveur de Next le vérifient d'elles-mêmes, pas les routes.)
  * L'en-tête Origin est obligatoire et doit désigner le même hôte.
+ * `X-Forwarded-Host` n'est lu que derrière un proxy de confiance
+ * (`TRUSTED_PROXY_HOPS > 0`, même réglage que l'adresse IP des visiteurs) :
+ * sans proxy, n'importe qui peut l'envoyer, seul `Host` compte (T14f).
  */
-export function isSameOrigin(request: Request): boolean {
+export function isSameOrigin(request: Request, trustedProxyHops: number = resolveTrustedProxyHops()): boolean {
   const origin = request.headers.get("origin");
-  const host = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || request.headers.get("host");
+  const forwarded = trustedProxyHops > 0 ? request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() : undefined;
+  const host = forwarded || request.headers.get("host");
   if (!origin || !host) return false;
   try {
     return new URL(origin).host === host;
