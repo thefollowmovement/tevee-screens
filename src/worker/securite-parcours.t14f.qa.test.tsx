@@ -15,7 +15,7 @@ import { eq, sql } from "drizzle-orm";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { startMockXibo, type MockXibo } from "../../mock-xibo/server";
+import { MOCK_XIBO_CLIENT_ID, MOCK_XIBO_CLIENT_SECRET, startMockXibo, type MockXibo } from "../../mock-xibo/server";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import { alerts, auditLog, campaigns, clients, jobs, screens, sessions, users } from "@/server/db/schema";
 import { MAX_SCREENSHOT_BYTES } from "@/server/storage";
@@ -81,7 +81,7 @@ beforeAll(async () => {
   const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
   deps = {
     db: f.handle.db,
-    xibo: createXiboClient({ url: mock.url, clientId: "exemple", clientSecret: "exemple", retries: 0, retryBaseDelayMs: 0, timeoutMs: 5000 }),
+    xibo: createXiboClient({ url: mock.url, clientId: MOCK_XIBO_CLIENT_ID, clientSecret: MOCK_XIBO_CLIENT_SECRET, retries: 0, retryBaseDelayMs: 0, timeoutMs: 5000 }),
     config: { ...DEFAULT_WORKER_CONFIG, storageDir, jobRetryBaseMs: 0, screenshotWaitMs: 2000, screenshotPollMs: 20 },
     logger: silent,
     now: () => new Date(),
