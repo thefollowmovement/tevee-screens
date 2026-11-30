@@ -13,9 +13,23 @@ export function mediaFilePath(media: { id: string; mimeType: string }): string |
   return isMediaFilePath(relative) ? relative : null;
 }
 
+/** Dossier des fichiers temporaires d'envoi, relatif à STORAGE_DIR. */
+export const INCOMING_DIR = "media/incoming";
+
+/**
+ * Nom exact d'un fichier d'envoi (`<uuid>.part`, UUID en minuscules tel que
+ * généré par `newIncomingPath`). Seuls ces noms sont nettoyés par le worker (T14g).
+ */
+const INCOMING_PART_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.part$/;
+
+/** Le nom (sans dossier) est-il celui d'un fichier d'envoi généré par le serveur ? */
+export function isIncomingPartName(name: string): boolean {
+  return INCOMING_PART_NAME.test(name);
+}
+
 /** Fichier temporaire pendant la réception d'un envoi (hors des formats servis). */
 export function newIncomingPath(): string {
-  return `media/incoming/${randomUUID()}.part`;
+  return `${INCOMING_DIR}/${randomUUID()}.part`;
 }
 
 /** Nouveau chemin de vignette (`thumbnails/<uuid>.jpg`). */
