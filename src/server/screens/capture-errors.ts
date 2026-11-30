@@ -16,12 +16,25 @@ export const CAPTURE_TIMEOUT = "L'écran n'a pas envoyé sa capture à temps ; n
 
 /** Écrit par le worker : demande restée active plus de 7 jours (worker arrêté longtemps), abandonnée. */
 export const CAPTURE_TOO_OLD = "Demande de capture trop ancienne (plus de 7 jours) : abandonnée par l'entretien du worker.";
+/**
+ * Écrit par « Rafraîchir la capture » (T14k) : la demande encore active avait
+ * plus de 7 jours (worker arrêté longtemps), elle est remplacée par une nouvelle.
+ */
+export const CAPTURE_TOO_OLD_REPLACED =
+  "Demande de capture trop ancienne (plus de 7 jours) : remplacée par une nouvelle demande du commerçant.";
+
+/**
+ * Âge au-delà duquel une demande de capture encore active est abandonnée :
+ * par l'entretien du worker, ou par une nouvelle demande du commerçant (T14k).
+ */
+export const CAPTURE_ACTIVE_MAX_AGE_MS = 7 * 24 * 3_600_000;
 
 export const CAPTURE_FAILED_GENERIC = translate("fr", "capture.failed.generic");
 
 const CLIENT_MESSAGES: Record<string, MessageKey> = {
   [CAPTURE_GAVE_UP_OFFLINE]: "capture.failed.offline",
   [CAPTURE_TOO_OLD]: "capture.failed.tooOld",
+  [CAPTURE_TOO_OLD_REPLACED]: "capture.failed.tooOld",
   [CAPTURE_TIMEOUT]: "capture.failed.timeout",
 };
 
