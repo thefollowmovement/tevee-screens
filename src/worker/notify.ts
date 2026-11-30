@@ -376,11 +376,17 @@ function oneLine(text: string): string {
   return text.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
-/** Message d'erreur sans pile ni identifiants SMTP. */
+/** Longueur maximale d'un détail d'erreur dans les journaux de l'e-mail, en unités UTF-16. */
+const SAFE_MESSAGE_MAX_LENGTH = 500;
+
+/**
+ * Message d'erreur sans pile ni identifiants SMTP, coupé sans casser un emoji
+ * (T14n). Les identifiants sont retirés **avant** la coupe.
+ */
 function safeMessage(error: unknown, config: AlertEmailConfig): string {
   const raw = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
   const cleaned = config.enabled ? redactSmtpSecrets(raw, config.smtpUrl) : raw;
-  return cleaned.replace(/\s+/g, " ").slice(0, 500);
+  return truncateGraphemes(cleaned.replace(/\s+/g, " "), SAFE_MESSAGE_MAX_LENGTH);
 }
 
 function buildMail(

@@ -146,9 +146,10 @@ describe("QA T13b — échappement HTML sur la page", () => {
 });
 
 describe("QA T13b — beaucoup d'écarts ouverts", () => {
-  // Plus de 500 écarts ouverts (panne massive côté Xibo) : la page lit au plus
-  // 500 alertes, les plus RÉCENTES d'abord ; l'écart le plus ancien (en tête de
-  // l'ordre demandé) disparaît alors de la page. Cas extrême, non bloquant.
+  // Plus de 500 écarts ouverts (panne massive côté Xibo) : la page lit les
+  // écarts les plus ANCIENS d'abord (500 affichés + 1 ligne témoin pour la
+  // mention « Trop d'écarts ») ; l'écart le plus ancien reste donc affiché et
+  // ce sont les plus récents qui ne sont pas montrés.
   it("au-delà de 500 écarts ouverts, l'écart le plus ancien reste affiché", async () => {
     const [s1, s2] = screenIds;
     await attach(s1!, f.ids.A, "Vitrine");
