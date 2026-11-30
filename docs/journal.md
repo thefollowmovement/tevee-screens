@@ -2,7 +2,7 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
-## 2026-12-01 00:15 — Session automatique
+## 2026-11-30 23:10 — Session automatique
 - Tickets fusionnés :
   - **T14n — messages techniques coupés proprement, sans jamais laisser passer un mot de passe** (commit de fusion 145f325, 2 tours : au 1er tour le relecteur a trouvé un trou de sécurité, corrigé au 2e ; relecteur APPROUVÉ, QA VALIDÉ avec 84 tests ajoutés en tout ; vérification complète **verte** (7 423 tests) et construction de l'app verte). Ce que ça change (rien de visible pour les commerçants) :
     - **Journal technique et messages d'erreur venus de Xibo ou du serveur d'e-mails** : quand ils sont raccourcis (500 caractères), ils ne sont plus coupés au milieu d'un emoji, et les mots de passe / clés restent toujours masqués par « *** », même dans des cas tordus (un caractère abîmé glissé au milieu du mot de passe le faisait réapparaître en clair : c'est ce que le relecteur a trouvé, c'est corrigé et testé).
