@@ -44,7 +44,7 @@ describe("QA T14f — cleanXiboScreenName", () => {
     expect(cleanXiboScreenName("a‍b")).toBe("a‍b");
   });
 
-  it("moitié d'emoji isolée en entrée : pas d'exception, retirée avec les caractères de direction (T14l)", () => {
+  it("moitié d'emoji isolée et caractère de direction (U+202E) retirés : pas d'exception, reste « Vitrine » bien formé (T14l)", () => {
     expect(() => cleanXiboScreenName("Vitrine \ud800")).not.toThrow();
     expect(cleanXiboScreenName("Vitrine \ud800‮")).not.toMatch(FORBIDDEN);
     expect(cleanXiboScreenName("Vitrine \ud800‮")).toBe("Vitrine");

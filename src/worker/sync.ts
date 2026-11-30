@@ -67,14 +67,18 @@ const INVISIBLE_CHARACTERS = /[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066
 const MAX_SCREEN_NAME_LENGTH = 200;
 
 /**
- * Nom d'écran venu de Xibo, nettoyé avant d'être enregistré (T14f, T14k,
- * T14l) :
- * - moitiés d'emoji isolées retirées d'abord (sinon PostgreSQL écrit « � ») ;
- * - sans caractère de contrôle, de direction ni invisible (qui pourraient
- *   retourner ou masquer le texte affiché dans l'admin) ;
- * - espaces resserrées ;
- * - 200 unités UTF-16 au plus, coupé entre deux graphèmes (`truncateGraphemes`).
- * Chaîne vide si rien d'utilisable (l'appelant met alors un nom de repli).
+ * Nom d'écran venu de Xibo, nettoyé avant d'être enregistré (T14f, T14k, T14l).
+ * Dans l'ordre :
+ * 1. moitiés d'emoji isolées retirées (sinon PostgreSQL écrit « � ») ;
+ * 2. caractères de direction et invisibles (`INVISIBLE_CHARACTERS`) retirés,
+ *    sans laisser d'espace (ils pourraient retourner ou masquer le texte
+ *    affiché dans l'admin) ;
+ * 3. caractères de contrôle (`CONTROL_CHARACTERS`) remplacés par une espace ;
+ * 4. espaces resserrées, sans espace au début ni à la fin ;
+ * 5. 200 unités UTF-16 au plus, coupé entre deux graphèmes
+ *    (`truncateGraphemes` : jamais un emoji coupé en deux), sans espace finale.
+ * Chaîne vide si ce n'est pas un texte ou s'il ne reste rien : l'appelant met
+ * alors un nom de repli (« Écran Xibo N »).
  */
 export function cleanXiboScreenName(raw: unknown): string {
   if (typeof raw !== "string") return "";

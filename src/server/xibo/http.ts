@@ -27,6 +27,7 @@ import {
   type XiboErrorDetails,
 } from "./errors";
 import { paramNames, toSearchParams, type XiboParams } from "./form";
+import { removeLoneSurrogates, truncateGraphemes } from "../text";
 
 export type XiboMethod = "GET" | "POST" | "PUT" | "DELETE";
 
@@ -54,6 +55,8 @@ export interface XiboRequestOptions {
    * dépassée (`XiboResponseTooLargeError`, sans nouvel essai). S'applique aussi
    * aux réponses d'erreur (T14k) : lecture abandonnée de la même façon, et
    * l'erreur reste celle du code HTTP (introuvable, refusé…), sans le détail.
+   * Sans `maxBytes`, le corps d'une réponse d'erreur est quand même plafonné à
+   * `MAX_ERROR_BODY_BYTES` (T14n) ; une réponse réussie est lue en entier.
    */
   maxBytes?: number;
 }
@@ -79,7 +82,7 @@ interface ReponseLue {
   headers: Headers;
   corps: Uint8Array;
   essais: number;
-  /** Réponse d'erreur dont le corps dépassait `maxBytes` : lecture abandonnée, corps vide (T14k). */
+  /** Réponse d'erreur dont le corps dépassait sa limite (`maxBytes` ou `MAX_ERROR_BODY_BYTES`) : lecture abandonnée, corps vide (T14k, T14n). */
   corpsAbandonne?: boolean;
 }
 
@@ -90,6 +93,18 @@ const MAX_RELECTURES_LISTE = 2;
 /** Codes d'erreur où la connexion n'a pas pu s'établir : la requête n'est pas partie. */
 const ERREURS_AVANT_ENVOI = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]);
 const LISTE_MODIFIEE = Symbol("liste modifiée pendant la lecture");
+/**
+ * Plafond par défaut du corps d'une réponse d'**erreur** (code hors 2xx) quand
+ * l'appel ne fixe pas `maxBytes` (T14n) : 64 Kio. On n'en lit que le message
+ * de Xibo (JSON de quelques centaines d'octets, puis coupé à 500 caractères) ;
+ * une page d'erreur énorme (proxy, PHP en panne) ne doit pas être gardée en
+ * mémoire en entier. Au-delà : lecture abandonnée, l'erreur du code HTTP reste
+ * (401 → nouveau token, 404 → introuvable…), sans le détail de Xibo.
+ * Un `maxBytes` explicite reste prioritaire, qu'il soit plus petit ou plus grand.
+ */
+export const MAX_ERROR_BODY_BYTES = 64 * 1024;
+/** Longueur maximale d'un texte de Xibo repris dans nos messages, en unités UTF-16. */
+const MAX_XIBO_TEXT_LENGTH = 500;
 
 /**
  * Lit le corps d'une réponse. Avec `maxBytes` : refus d'après `Content-Length`
@@ -195,13 +210,20 @@ export class XiboHttp {
     this.#token = undefined;
   }
 
-  /** Retire le secret et le token d'un texte venu de l'extérieur (et le raccourcit). */
+  /**
+   * Retire le secret et le token d'un texte venu de l'extérieur, puis le
+   * raccourcit à 500 unités sans casser un emoji (T14n). Dans l'ordre :
+   * moitiés d'emoji isolées retirées (sinon une moitié glissée au milieu d'un
+   * secret le cacherait au masquage, puis son retrait le reconstituerait en
+   * clair), masquage, coupe. Un secret à cheval sur la limite n'en laisse
+   * aucun morceau en clair.
+   */
   redact(texte: string, token?: string): string {
-    let propre = texte;
+    let propre = removeLoneSurrogates(texte);
     for (const sensible of [this.#clientSecret, token, this.#token?.value]) {
       if (sensible) propre = propre.split(sensible).join("***");
     }
-    return propre.slice(0, 500);
+    return truncateGraphemes(propre, MAX_XIBO_TEXT_LENGTH);
   }
 
   /** Appel d'une route de l'API (route écrite comme dans le swagger, ex. « /display/status/{id} »). */
@@ -383,8 +405,10 @@ export class XiboHttp {
   }
 
   /**
-   * Envoie la requête et lit tout le corps de la réponse, avec délai maximal
-   * (couvrant aussi la lecture du corps) et nouvelles tentatives selon la règle.
+   * Envoie la requête et lit le corps de la réponse (en entier pour une
+   * réponse réussie sans `maxBytes`, plafonné pour une réponse d'erreur), avec
+   * délai maximal (couvrant aussi la lecture du corps) et nouvelles tentatives
+   * selon la règle.
    */
   async #envoyer(
     envoi: Envoi,
@@ -416,15 +440,18 @@ export class XiboHttp {
         await attendre();
         continue;
       }
+      // Réponse d'erreur sans `maxBytes` : plafond par défaut (T14n).
+      const enErreur = reponse.status < 200 || reponse.status >= 300;
+      const limite = maxBytes ?? (enErreur ? MAX_ERROR_BODY_BYTES : undefined);
       try {
-        const corps = await lireCorps(reponse, operation, maxBytes);
+        const corps = await lireCorps(reponse, operation, limite);
         return { status: reponse.status, headers: reponse.headers, corps, essais: tentative + 1 };
       } catch (erreur) {
         if (erreur instanceof XiboResponseTooLargeError) {
           // Réponse d'erreur trop lourde (T14k) : lecture abandonnée (flux déjà
           // annulé), mais c'est le code HTTP qui compte (401 → nouveau token,
           // 404 → introuvable…) : l'erreur est construite sans le détail de Xibo.
-          if (reponse.status < 200 || reponse.status >= 300) {
+          if (enErreur) {
             return {
               status: reponse.status,
               headers: reponse.headers,
