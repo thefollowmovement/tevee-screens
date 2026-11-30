@@ -106,16 +106,11 @@ describe("QA T14k — bouton de capture, en anglais", () => {
     expect(status()).toHaveTextContent(translate("en", "capture.requested"));
   });
 
-  // DÉFAUT (non bloquant) : une fois effacé par un échec, le vieux message
-  // « Snapshot requested — it will appear within a minute. » REVIENT tout seul
-  // si l'échec cesse d'être affiché sans nouveau clic (ex. un collègue, un autre
-  // onglet ou l'admin dans l'espace redemande une capture → la carte passe « en
-  // cours », `failureId` redevient null ; ou l'échec est purgé après 7 jours).
-  // Cause : `capture-button.tsx` ne cache le message que tant que
-  // `failureId !== null && failureId !== failureAtAnswer` ; l'effacement n'est
-  // pas mémorisé. Impact faible (une capture est alors bien en cours), mais le
-  // message affiché parle d'une demande qui a échoué.
-  it.fails("échec affiché puis retiré sans nouveau clic : le vieux message ne revient pas", async () => {
+  // Corrigé en T14l (était `it.fails`) : une fois effacé par un échec, le vieux
+  // message ne revient plus si l'échec cesse d'être affiché sans nouveau clic
+  // (un collègue redemande une capture, ou l'échec est purgé après 7 jours) :
+  // l'effacement est mémorisé jusqu'au prochain clic.
+  it("échec affiché puis retiré sans nouveau clic : le vieux message ne revient pas", async () => {
     actions.rafraichirCapture.mockImplementation(async () => msg("en", "capture.requested"));
     const view = render(button({ locale: "en" }));
     await click("en");

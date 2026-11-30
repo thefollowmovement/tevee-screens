@@ -13,7 +13,9 @@ import { CAPTURE_IDLE } from "./capture-messages";
  * Le message s'efface quand une nouvelle capture s'affiche (la page change la
  * `key` du bouton, T05b) et quand un nouvel échec de capture s'affiche sur la
  * carte (`failureId` différent de celui affiché lors de la réponse, T14k) :
- * jamais « Capture demandée » à côté d'un échec. Un nouveau clic le réaffiche.
+ * jamais « Capture demandée » à côté d'un échec. L'effacement est mémorisé
+ * (T14l) : le message ne revient pas si l'échec disparaît ensuite. Un nouveau
+ * clic le réaffiche.
  */
 export function CaptureButton({
   screenId,
@@ -32,15 +34,21 @@ export function CaptureButton({
 }) {
   const t = translator(locale);
   const [state, formAction, pending] = useActionState(rafraichirCapture, CAPTURE_IDLE);
-  // Échec affiché par la carte au moment de la dernière réponse de l'action.
-  const [answer, setAnswer] = useState({ state, failureId });
-  let failureAtAnswer = answer.failureId;
+  // Échec affiché par la carte au moment de la dernière réponse de l'action, et
+  // effacement du message mémorisé jusqu'au prochain clic (T14l) : si l'échec
+  // cesse ensuite d'être affiché, le vieux message ne revient pas.
+  const [answer, setAnswer] = useState({ state, failureId, cleared: false });
+  let current = answer;
   if (answer.state !== state) {
     // Nouvelle réponse (nouveau clic) : on note l'échec affiché à ce moment.
-    setAnswer({ state, failureId });
-    failureAtAnswer = failureId;
+    current = { state, failureId, cleared: false };
+    setAnswer(current);
+  } else if (!answer.cleared && failureId !== null && failureId !== answer.failureId) {
+    // Nouvel échec affiché par la carte : message effacé jusqu'au prochain clic.
+    current = { ...answer, cleared: true };
+    setAnswer(current);
   }
-  const message = failureId !== null && failureId !== failureAtAnswer ? null : state.message;
+  const message = current.cleared ? null : state.message;
   return (
     <form action={formAction} className="flex flex-1 flex-col gap-2">
       <input type="hidden" name="screenId" value={screenId} />

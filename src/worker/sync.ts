@@ -62,6 +62,12 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g;
  * certaines écritures (persan…).
  */
 const INVISIBLE_CHARACTERS = /[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+/**
+ * Moitié d'emoji isolée (substitut UTF-16 haut ou bas sans sa paire) : retirée
+ * avant le reste du nettoyage (T14l), sinon PostgreSQL l'écrit « � ». Avec le
+ * drapeau `u`, une paire complète est un seul point de code et n'est pas visée.
+ */
+const LONE_SURROGATES = /[\ud800-\udfff]/gu;
 /** Longueur maximale en unités UTF-16 (comme `String.length`). */
 const MAX_SCREEN_NAME_LENGTH = 200;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -89,8 +95,9 @@ function truncateOnGrapheme(text: string, max: number): string {
 }
 
 /**
- * Nom d'écran venu de Xibo, nettoyé avant d'être enregistré (T14f, T14k) :
- * sans caractère de contrôle, de direction ni invisible (qui pourraient
+ * Nom d'écran venu de Xibo, nettoyé avant d'être enregistré (T14f, T14k,
+ * T14l) : sans moitié d'emoji isolée, sans caractère de contrôle, de
+ * direction ni invisible (qui pourraient
  * retourner ou masquer le texte affiché dans l'admin), espaces resserrées,
  * 200 unités UTF-16 au plus, coupé entre deux graphèmes.
  * Chaîne vide si rien d'utilisable (l'appelant met alors un nom de repli).
@@ -98,6 +105,7 @@ function truncateOnGrapheme(text: string, max: number): string {
 export function cleanXiboScreenName(raw: unknown): string {
   if (typeof raw !== "string") return "";
   const cleaned = raw
+    .replace(LONE_SURROGATES, "")
     .replace(INVISIBLE_CHARACTERS, "")
     .replace(CONTROL_CHARACTERS, " ")
     .replace(/\s+/g, " ")
