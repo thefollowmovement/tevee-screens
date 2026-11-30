@@ -51,7 +51,9 @@ export interface XiboRequestOptions {
   /**
    * Taille maximale du corps de la réponse, en octets : refus d'emblée si
    * `Content-Length` annonce plus, sinon lecture coupée dès que la limite est
-   * dépassée (`XiboResponseTooLargeError`, sans nouvel essai).
+   * dépassée (`XiboResponseTooLargeError`, sans nouvel essai). S'applique aussi
+   * aux réponses d'erreur (T14k) : lecture abandonnée de la même façon, et
+   * l'erreur reste celle du code HTTP (introuvable, refusé…), sans le détail.
    */
   maxBytes?: number;
 }
@@ -77,6 +79,8 @@ interface ReponseLue {
   headers: Headers;
   corps: Uint8Array;
   essais: number;
+  /** Réponse d'erreur dont le corps dépassait `maxBytes` : lecture abandonnée, corps vide (T14k). */
+  corpsAbandonne?: boolean;
 }
 
 const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
@@ -416,8 +420,22 @@ export class XiboHttp {
         const corps = await lireCorps(reponse, operation, maxBytes);
         return { status: reponse.status, headers: reponse.headers, corps, essais: tentative + 1 };
       } catch (erreur) {
-        // Réponse trop lourde : la relire donnerait le même résultat.
-        if (erreur instanceof XiboResponseTooLargeError) throw erreur;
+        if (erreur instanceof XiboResponseTooLargeError) {
+          // Réponse d'erreur trop lourde (T14k) : lecture abandonnée (flux déjà
+          // annulé), mais c'est le code HTTP qui compte (401 → nouveau token,
+          // 404 → introuvable…) : l'erreur est construite sans le détail de Xibo.
+          if (reponse.status < 200 || reponse.status >= 300) {
+            return {
+              status: reponse.status,
+              headers: reponse.headers,
+              corps: new Uint8Array(0),
+              essais: tentative + 1,
+              corpsAbandonne: true,
+            };
+          }
+          // Réponse réussie trop lourde : la relire donnerait le même résultat.
+          throw erreur;
+        }
         // Coupure ou délai pendant la lecture de la réponse : Xibo a reçu la requête.
         if (peutReessayer && idempotent) {
           await attendre();
@@ -502,7 +520,11 @@ export class XiboHttp {
       // Corps absent ou non JSON (page HTML…) : on se contente du code HTTP.
     }
     const details: XiboErrorDetails = { operation, status, xiboMessage, property };
-    const precision = xiboMessage ? ` Xibo indique : « ${xiboMessage} ».` : "";
+    const precision = xiboMessage
+      ? ` Xibo indique : « ${xiboMessage} ».`
+      : lue.corpsAbandonne
+        ? " Détail de Xibo trop long : non lu."
+        : "";
 
     if (status === 401) {
       return new XiboAuthError(`Xibo a refusé l'accès pour ${operation}, même après renouvellement du token.${precision}`, details);
