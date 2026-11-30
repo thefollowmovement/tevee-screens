@@ -2,6 +2,7 @@
 // groupes d'écrans de l'événement (retirer un écran d'une diffusion express) ;
 // les champs obligatoires du swagger sont exigés (il faut tout renvoyer).
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { MOCK_XIBO_CLIENT_SECRET } from "./defaults";
 import { startMockXibo, type MockXibo } from "./server";
 
 let mock: MockXibo;
@@ -20,7 +21,7 @@ const FORM = { "Content-Type": "application/x-www-form-urlencoded" };
 async function appel(methode: string, chemin: string, body?: URLSearchParams) {
   const t = await fetch(`${mock.url}/api/authorize/access_token`, {
     method: "POST",
-    body: new URLSearchParams({ grant_type: "client_credentials", client_id: "exemple", client_secret: "exemple" }),
+    body: new URLSearchParams({ grant_type: "client_credentials", client_id: "exemple", client_secret: MOCK_XIBO_CLIENT_SECRET }),
   });
   const { access_token } = (await t.json()) as { access_token: string };
   return fetch(`${mock.url}/api${chemin}`, {

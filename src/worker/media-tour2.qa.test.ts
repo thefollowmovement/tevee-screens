@@ -16,7 +16,7 @@ import { campaigns, jobs, media as mediaTable, type JobStep } from "@/server/db/
 import { importMedia, type MediaServiceDeps } from "@/server/media";
 import { deleteMedia, UPLOAD_IN_PROGRESS } from "@/server/media/delete";
 import { detectMediaFormat, isQuickTimeMovie, MOV_NEEDS_CONVERSION } from "@/server/media/formats";
-import { HAS_FFMPEG, MAGIC } from "@/server/media/test-samples";
+import { HAS_FFMPEG, MAGIC, TEST_FFMPEG, shellQuote } from "@/server/media/test-samples";
 import { detectMediaTools, NO_MEDIA_TOOLS, probeMedia, type MediaTools } from "@/server/media/tools";
 import { requestScreenshot } from "@/server/screens/screenshot";
 import type { WorkerDeps } from "./deps";
@@ -48,18 +48,18 @@ beforeAll(async () => {
   // Recompression lente (compte ses lancements), le reste normal.
   await script(
     "ffmpeg-slow-x264",
-    `#!/bin/sh\nfor a in "$@"; do if [ "$a" = "libx264" ]; then echo x >> "${bin}/x264.count"; sleep ${SLEEP_MARK}; fi; done\nexec ffmpeg "$@"\n`,
+    `#!/bin/sh\nfor a in "$@"; do if [ "$a" = "libx264" ]; then echo x >> "${bin}/x264.count"; sleep ${SLEEP_MARK}; fi; done\nexec ${shellQuote(TEST_FFMPEG)} "$@"\n`,
   );
   // Contrôle du décodage (-f null) lent (compte ses lancements), le reste normal.
   await script(
     "ffmpeg-slow-decode",
-    `#!/bin/sh\nfor a in "$@"; do if [ "$a" = "null" ]; then echo x >> "${bin}/decode.count"; sleep ${SLEEP_MARK}; fi; done\nexec ffmpeg "$@"\n`,
+    `#!/bin/sh\nfor a in "$@"; do if [ "$a" = "null" ]; then echo x >> "${bin}/decode.count"; sleep ${SLEEP_MARK}; fi; done\nexec ${shellQuote(TEST_FFMPEG)} "$@"\n`,
   );
   // Recompression qui « réussit » mais coupe la vidéo à 9,6 s ou 9,4 s (sur 10 s).
   for (const [name, seconds] of [["ffmpeg-cut-4", "9.6"], ["ffmpeg-cut-6", "9.4"]] as const) {
     await script(
       name,
-      `#!/bin/bash\nfor a in "$@"; do if [ "$a" = "libx264" ]; then out="\${@: -1}"; set -- "\${@:1:$#-1}"; exec ffmpeg "$@" -t ${seconds} "$out"; fi; done\nexec ffmpeg "$@"\n`,
+      `#!/bin/bash\nfor a in "$@"; do if [ "$a" = "libx264" ]; then out="\${@: -1}"; set -- "\${@:1:$#-1}"; exec ${shellQuote(TEST_FFMPEG)} "$@" -t ${seconds} "$out"; fi; done\nexec ${shellQuote(TEST_FFMPEG)} "$@"\n`,
     );
   }
   if (!HAS_FFMPEG) return;
@@ -101,7 +101,7 @@ afterAll(async () => {
 
 async function gen(name: string, args: string[]): Promise<Uint8Array> {
   const out = path.join(scratch, name);
-  const r = spawnSync("ffmpeg", ["-v", "error", "-y", ...args, out], { stdio: ["ignore", "ignore", "pipe"] });
+  const r = spawnSync(TEST_FFMPEG, ["-v", "error", "-y", ...args, out], { stdio: ["ignore", "ignore", "pipe"] });
   if (r.status !== 0) throw new Error(`ffmpeg (${name}) : ${r.stderr?.toString()}`);
   return new Uint8Array(await readFile(out));
 }

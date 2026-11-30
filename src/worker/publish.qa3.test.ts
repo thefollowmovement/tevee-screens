@@ -15,6 +15,7 @@ import { formatXiboDate } from "@/server/xibo/dates";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { runNextJob } from "./jobs/runner";
 import { guardXiboWrites } from "./jobs/screen-guard";
+import { MOCK_XIBO_CLIENT_SECRET } from "../../mock-xibo/defaults";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
 const NY = "America/New_York";
@@ -106,7 +107,7 @@ function newYorkClient(): XiboClient {
   const client = createXiboClient({
     url: b.mock.url,
     clientId: "exemple",
-    clientSecret: "exemple",
+    clientSecret: MOCK_XIBO_CLIENT_SECRET,
     retries: 0,
     retryBaseDelayMs: 0,
     timeoutMs: 1000,
@@ -130,7 +131,7 @@ describe("QA tour 3 — fuseau du client Xibo à travers guardXiboWrites", () =>
       checks += 1;
     };
     expect(guardXiboWrites(b.xibo, check).timeZone).toBe("Europe/Paris");
-    const ny = createXiboClient({ url: b.mock.url, clientId: "exemple", clientSecret: "exemple", timeZone: NY });
+    const ny = createXiboClient({ url: b.mock.url, clientId: "exemple", clientSecret: MOCK_XIBO_CLIENT_SECRET, timeZone: NY });
     const guarded = guardXiboWrites(ny, check);
     expect(guarded.timeZone).toBe(NY);
     expect(typeof guarded.timeZone).toBe("string");

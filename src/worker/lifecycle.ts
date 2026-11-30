@@ -2,7 +2,8 @@
 // Séparé de index.ts pour être testé avec de faux composants.
 //
 // Ordre garanti :
-// 1. verrou (PostgreSQL) — refusé ou erreur : base fermée, code 1, rien n'est lancé ;
+// 1. verrou (PostgreSQL) — refusé : base fermée, code 1 ; exception : base fermée,
+//    l'erreur remonte ; dans les deux cas rien n'est lancé ;
 // 2. préparation (`createLoop` : migrations PGlite, notificateur, signaux) puis
 //    `loop.run()` (rend la main après la tâche en cours et l'e-mail en cours) ;
 // 3. base fermée, PUIS verrou relâché — même si la fermeture de la base
@@ -30,22 +31,23 @@ export async function runWorkerProcess(parts: WorkerProcessParts): Promise<numbe
   let lockLost = false;
   let lock: { release(): Promise<void> } | null = null;
 
-  if (parts.acquireLock) {
-    const result = await parts.acquireLock(() => {
-      logger.error(LOCK_LOST_MESSAGE);
-      lockLost = true;
-      loop?.stop();
-    });
-    if (!result.ok) {
-      logger.error(result.message);
-      await parts.closeDatabase();
-      return 1;
-    }
-    lock = result.lock;
-    logger.info("Verrou « un seul worker » pris sur la base.");
-  }
-
+  // Tout dans le même `try` (T14e) : la base est fermée même si la prise du
+  // verrou lève une exception (ou si le verrou est refusé : fermée une seule fois).
   try {
+    if (parts.acquireLock) {
+      const result = await parts.acquireLock(() => {
+        logger.error(LOCK_LOST_MESSAGE);
+        lockLost = true;
+        loop?.stop();
+      });
+      if (!result.ok) {
+        logger.error(result.message);
+        return 1;
+      }
+      lock = result.lock;
+      logger.info("Verrou « un seul worker » pris sur la base.");
+    }
+
     loop = await parts.createLoop();
     // Verrou perdu pendant la préparation : on ne démarre pas.
     if (!lockLost) await loop.run();

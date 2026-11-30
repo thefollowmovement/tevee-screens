@@ -1,4 +1,5 @@
 // Réglages du worker, lus depuis les variables d'environnement (voir .env.example).
+import { readMediaToolPaths } from "@/server/media/tool-paths";
 import { getStorageDir } from "@/server/storage";
 import { readOfflineAfterMinutes } from "@/server/screens/status";
 
@@ -67,6 +68,9 @@ function positiveInt(env: Record<string, string | undefined>, name: string, fall
 }
 
 export function readWorkerConfig(env: Record<string, string | undefined> = process.env): WorkerConfig {
+  // T14e : FFMPEG_PATH / FFPROBE_PATH invalides refusés dès le démarrage (lus
+  // ensuite par `detectMediaTools`, au premier média).
+  readMediaToolPaths(env);
   return {
     ...DEFAULT_WORKER_CONFIG,
     syncIntervalMs: positiveInt(env, "WORKER_SYNC_INTERVAL_MS", DEFAULT_WORKER_CONFIG.syncIntervalMs),

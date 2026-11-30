@@ -22,7 +22,7 @@ import {
   VIDEO_TOO_LARGE_DIMENSIONS,
 } from "./formats";
 import { importMedia, MediaProcessingError, MediaRejectedError, TOO_MANY_PIXELS, UNREADABLE_FILE, type MediaServiceDeps } from "./import";
-import { ascii, bytes, concat, HAS_FFMPEG, MAGIC, makeSamples, type Samples } from "./test-samples";
+import { ascii, bytes, concat, HAS_FFMPEG, MAGIC, makeSamples, TEST_FFMPEG, type Samples } from "./test-samples";
 import {
   detectMediaTools,
   durationsMatch,
@@ -79,7 +79,7 @@ async function expectRejected(promise: Promise<unknown>, message: string) {
 /** Fichier produit par ffmpeg (arguments fixes, sortie dans le dossier de travail). */
 async function generated(name: string, args: string[]): Promise<Uint8Array> {
   const out = path.join(scratch, name);
-  const r = spawnSync("ffmpeg", ["-v", "error", "-y", ...args, out], { stdio: ["ignore", "ignore", "pipe"] });
+  const r = spawnSync(TEST_FFMPEG, ["-v", "error", "-y", ...args, out], { stdio: ["ignore", "ignore", "pipe"] });
   if (r.status !== 0) throw new Error(`ffmpeg : ${r.stderr?.toString()}`);
   return new Uint8Array(await readFile(out));
 }
@@ -91,7 +91,7 @@ function animatedWebpHeader(): Uint8Array {
 
 describe("import : MOV (iPhone)", () => {
   it("refusé si le serveur a ffmpeg mais sans encodeur H.264", async () => {
-    deps.tools = async () => ({ ffmpeg: "ffmpeg", ffprobe: null, canEncodeH264: false });
+    deps.tools = async () => ({ ffmpeg: TEST_FFMPEG, ffprobe: null, canEncodeH264: false });
     await expectRejected(importMedia(b.ctx.a, { fileName: "IMG_0001.MOV", buffer: MAGIC.mov() }, deps), MOV_NEEDS_CONVERSION);
   });
 

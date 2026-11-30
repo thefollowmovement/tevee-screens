@@ -17,7 +17,7 @@ import { deleteMedia, MediaInUseError, UPLOAD_IN_PROGRESS } from "./delete";
 import { openMediaFile } from "./files";
 import { FORMAT_NOT_SUPPORTED, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MB, TOO_LARGE_IMAGE, TOO_LARGE_VIDEO } from "./formats";
 import { importMedia, MediaRejectedError, TOO_MANY_PIXELS, UNREADABLE_FILE, type MediaServiceDeps } from "./import";
-import { ascii, concat, HAS_FFMPEG, MAGIC, makeSamples, type Samples } from "./test-samples";
+import { ascii, concat, HAS_FFMPEG, MAGIC, makeSamples, TEST_FFMPEG, type Samples } from "./test-samples";
 import { detectMediaTools, makeThumbnail, NO_MEDIA_TOOLS, probeMedia, type MediaTools } from "./tools";
 
 let b: Bench;
@@ -100,7 +100,7 @@ function pngAnnouncing(w: number, h: number): Uint8Array {
 
 function ffmpegToBuffer(args: string[], name: string): Uint8Array | null {
   const out = path.join(scratch, name);
-  const r = spawnSync("ffmpeg", ["-v", "error", "-y", ...args, out], { stdio: "ignore" });
+  const r = spawnSync(TEST_FFMPEG, ["-v", "error", "-y", ...args, out], { stdio: "ignore" });
   if (r.status !== 0) return null;
   return new Uint8Array(readFileSync(out));
 }

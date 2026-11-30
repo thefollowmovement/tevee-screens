@@ -89,12 +89,10 @@ describe("QA T14d tour 2 — runWorkerProcess : erreur à chaque étape", () => 
     expect(h.events).not.toContain("run");
   });
 
-  // DÉFAUT (non bloquant) : si `acquireLock` lève une exception, la base n'est
-  // pas fermée (le `try/finally` ne commence qu'après la prise du verrou).
-  // Inatteignable aujourd'hui : `acquireWorkerLock` ne lève jamais (il renvoie
-  // `{ ok: false }`), et la base PostgreSQL de l'app n'a encore ouvert aucune
-  // connexion à ce moment-là ; `main().catch` met le code 1.
-  it.fails("prise du verrou qui lève une exception : la base est quand même fermée", async () => {
+  // Défaut corrigé en T14e (était `it.fails`) : la prise du verrou est dans le
+  // même `try/finally` que le reste, la base est donc fermée même si
+  // `acquireLock` lève une exception.
+  it("prise du verrou qui lève une exception : la base est quand même fermée", async () => {
     const h = fakes();
     h.parts.acquireLock = async () => {
       throw new Error("panne inattendue");

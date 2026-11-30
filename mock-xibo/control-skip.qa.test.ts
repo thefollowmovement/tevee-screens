@@ -1,5 +1,6 @@
 // Tests QA (T05a) : option `skip` des pannes du Xibo simulé (panne au milieu d'une pagination).
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { MOCK_XIBO_CLIENT_SECRET } from "./defaults";
 import { startMockXibo, type MockXibo } from "./server";
 
 let mock: MockXibo;
@@ -16,7 +17,7 @@ beforeEach(async () => {
   const r = await fetch(`${mock.url}/api/authorize/access_token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: "grant_type=client_credentials&client_id=exemple&client_secret=exemple",
+    body: `grant_type=client_credentials&client_id=exemple&client_secret=${MOCK_XIBO_CLIENT_SECRET}`,
   });
   token = ((await r.json()) as { access_token: string }).access_token;
 });

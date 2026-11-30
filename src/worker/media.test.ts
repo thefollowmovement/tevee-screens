@@ -13,6 +13,7 @@ import { detectMediaTools, NO_MEDIA_TOOLS, probeMedia, type MediaTools } from "@
 import { clientFolderName, createXiboClient, findOrCreateClientFolder } from "@/server/xibo";
 import { createDeleteMediaHandler, createUploadMediaHandler, NO_FFMPEG_NOTE } from "./jobs/media";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
+import { MOCK_XIBO_CLIENT_SECRET } from "../../mock-xibo/defaults";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
 let b: Bench;
@@ -111,7 +112,7 @@ describe("envoi d'un média vers Xibo", () => {
     b.deps.xibo = createXiboClient({
       url: b.mock.url,
       clientId: "exemple",
-      clientSecret: "exemple",
+      clientSecret: MOCK_XIBO_CLIENT_SECRET,
       retries: 0,
       retryBaseDelayMs: 0,
       timeoutMs: 2000,
