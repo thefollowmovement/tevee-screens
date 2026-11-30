@@ -141,6 +141,7 @@ export const ADMIN_ALERT_FILTERS = [
   "screen_missing",
   "xibo_unreachable",
   "reconcile_drift",
+  "screen_write_failed",
 ] as const;
 
 /**

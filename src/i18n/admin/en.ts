@@ -114,6 +114,7 @@ export const adminEn: AdminDictionary = {
   "admin.alertType.screen_missing": "Screen not found in Xibo",
   "admin.alertType.xibo_unreachable": "Xibo unreachable",
   "admin.alertType.reconcile_drift": "Difference with Xibo",
+  "admin.alertType.screen_write_failed": "Screen not updated by sync",
   "admin.alertType.job_internal_error": "Internal task error",
   "admin.alertType.unknown": "Other alert",
   "admin.alertTarget.screen": "Screen “{name}”",

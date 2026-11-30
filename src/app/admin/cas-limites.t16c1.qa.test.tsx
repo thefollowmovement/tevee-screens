@@ -796,6 +796,8 @@ describe("T16c1 QA : textes de l'équipe Tevee hors pages", () => {
       screen_missing: "Écran introuvable dans Xibo",
       xibo_unreachable: "Xibo injoignable",
       reconcile_drift: "Écart avec Xibo",
+      // T14j : nouveau type, réservé à l'équipe Tevee.
+      screen_write_failed: "Écran non mis à jour par la synchro",
       job_internal_error: "Erreur interne d'une tâche",
     });
     expect(alertTypeLabel("type_inconnu")).toBe("Autre alerte");

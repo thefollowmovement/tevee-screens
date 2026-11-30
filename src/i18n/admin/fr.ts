@@ -121,6 +121,7 @@ export const adminFr = {
   "admin.alertType.screen_missing": "Écran introuvable dans Xibo",
   "admin.alertType.xibo_unreachable": "Xibo injoignable",
   "admin.alertType.reconcile_drift": "Écart avec Xibo",
+  "admin.alertType.screen_write_failed": "Écran non mis à jour par la synchro",
   "admin.alertType.job_internal_error": "Erreur interne d'une tâche",
   "admin.alertType.unknown": "Autre alerte",
   "admin.alertTarget.screen": "Écran « {name} »",

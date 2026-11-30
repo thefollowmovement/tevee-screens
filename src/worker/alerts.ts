@@ -10,12 +10,14 @@
 // - Écran introuvable dans Xibo : alerte réservée à l'équipe Tevee.
 // - Tâche en échec définitif : une alerte par tâche (cible = la tâche,
 //   `details.jobId`), réservée à l'équipe Tevee pour ses propres tâches.
+//   Fermée quand une tâche du même type réussit pour le même sujet du même
+//   client (média, écran, campagne ou diffusion express, T14j).
 //
 // Pas de doublon, même avec deux workers : index uniques partiels en base
 // (`alerts_target_open_idx`, `alerts_episode_idx`) et `ON CONFLICT DO NOTHING`.
 // Une erreur ici n'interrompt jamais la synchro ni l'exécution des tâches.
 import { and, eq, inArray, isNull, lt, max, ne, or, sql, type SQL } from "drizzle-orm";
-import type { Job } from "@/server/auth";
+import { EXPRESS_AFTER_FAILURE_KEY, type Job } from "@/server/auth";
 import { alerts, jobs, screens, SYSTEM_JOB_TYPES } from "@/server/db/schema";
 import {
   JOB_FAILED_ALERT,
@@ -164,6 +166,16 @@ const JOB_TYPES_WITHOUT_ALERT = new Set<string>(["screenshot"]);
 const JOB_TYPES_ALERT_ONLY_IF_INTERNAL = new Set<string>(["reconcile"]);
 
 /**
+ * Tâches sans média ni écran (T14j) : clé du payload qui désigne leur sujet,
+ * recopiée dans `details` de l'alerte. Une `Map` : un type inattendu
+ * (« constructor »…) ne trouve rien.
+ */
+const SYNC_SUBJECT_KEYS = new Map<string, "campaignId" | "broadcastId">([
+  ["sync_campaign", "campaignId"],
+  ["sync_express", "broadcastId"],
+]);
+
+/**
  * Ouvre l'alerte d'une tâche en échec définitif (une seule ouverte par tâche).
  * `technical` : détail pour l'équipe Tevee (erreur de la tâche, erreur interne).
  * Ne lève jamais d'erreur.
@@ -183,6 +195,10 @@ export async function openJobFailedAlert(
     const screenId = safeId(payload.screenId);
     if (mediaId) details.mediaId = mediaId;
     if (screenId) details.screenId = screenId;
+    // Campagne ou diffusion express (T14j) : sert à fermer l'alerte quand une tâche suivante réussit.
+    const subjectKey = SYNC_SUBJECT_KEYS.get(job.type);
+    const subjectId = subjectKey ? safeId(payload[subjectKey]) : undefined;
+    if (subjectKey && subjectId) details[subjectKey] = subjectId;
     if (options.internal) details.internal = true;
     await openAlert(deps, {
       clientId: job.clientId,
@@ -204,7 +220,10 @@ export async function openJobFailedAlert(
  * Une tâche a réussi : les alertes « tâche en échec » ouvertes pour cette
  * tâche (relancée), ou pour une tâche du même type sur le même média ou le
  * même écran du même client, sont résolues. Une suppression de média réussie
- * résout aussi les alertes d'envoi de ce média. Ne lève jamais d'erreur.
+ * résout aussi les alertes d'envoi de ce média. Campagne et diffusion express
+ * (T14j) : même règle avec la même campagne / la même diffusion, sauf pour un
+ * retrait après échec (`afterFailure`) : la diffusion reste « en échec », il
+ * ne ferme que sa propre alerte. Ne lève jamais d'erreur.
  */
 export async function resolveJobAlerts(
   deps: Pick<AlertDeps, "db" | "logger" | "now">,
@@ -215,7 +234,10 @@ export async function resolveJobAlerts(
     const mediaId = safeId(payload.mediaId);
     const screenId = safeId(payload.screenId);
     const sameClient = job.clientId ? eq(alerts.clientId, job.clientId) : sql`${alerts.clientId} IS NULL`;
-    const sameSubject = mediaId
+    const subjectKey = SYNC_SUBJECT_KEYS.get(job.type);
+    const sameSubject = subjectKey
+      ? syncSubjectCondition(job, subjectKey, safeId(payload[subjectKey]), payload[EXPRESS_AFTER_FAILURE_KEY] === true)
+      : mediaId
       ? and(
           sql`${alerts.details} ->> 'mediaId' = ${mediaId}`,
           job.type === "delete_media"
@@ -238,6 +260,34 @@ export async function resolveJobAlerts(
   } catch (error) {
     deps.logger.error(`Alertes de la tâche ${job.id} non résolues : ${errorMessage(error)}`);
   }
+}
+
+/**
+ * Alertes d'une tâche de campagne ou de diffusion express pour le même sujet
+ * (même type de tâche, même campagne ou diffusion). Les alertes ouvertes avant
+ * T14j n'ont pas le sujet dans `details` : il est relu dans le payload de leur
+ * tâche (`details.jobId`). `undefined` (rien d'autre que la tâche elle-même)
+ * sans identifiant valide ou pour un retrait après échec.
+ */
+function syncSubjectCondition(
+  job: Pick<Job, "type">,
+  key: "campaignId" | "broadcastId",
+  subjectId: string | undefined,
+  afterFailure: boolean,
+): SQL | undefined {
+  if (!subjectId) return undefined;
+  if (job.type === "sync_express" && afterFailure) return undefined;
+  const legacy = sql`EXISTS (
+    SELECT 1 FROM ${jobs} j
+    WHERE j.id = ${alerts.details} ->> 'jobId' AND j.type = ${job.type} AND j.payload ->> ${key}::text = ${subjectId}
+      AND j.client_id IS NOT DISTINCT FROM ${alerts.clientId})`;
+  return and(
+    sql`${alerts.details} ->> 'jobType' = ${job.type}`,
+    or(
+      sql`${alerts.details} ->> ${key}::text = ${subjectId}`,
+      and(sql`${alerts.details} ->> ${key}::text IS NULL`, legacy),
+    ),
+  );
 }
 
 /** Au-delà de ce délai, une demande de capture encore active est abandonnée et les tâches de capture terminées sont effacées. */
