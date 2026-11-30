@@ -26,6 +26,7 @@ import {
   type WithOptionalClient,
 } from "../context";
 import { NotFoundError, ValidationError } from "../errors";
+import { resolveUnblockedDeleteMediaAlerts } from "./alerts";
 import { hasActiveDeleteMediaJob, insertJob, markDeleteMediaJobsUnblocked, type Job } from "./jobs";
 import { screenScopeCondition } from "./screen-scope";
 import {
@@ -331,8 +332,11 @@ export function mediaRepository(db: Database) {
      * l'espace d'un client (le worker, lui, écrit en accès système), et refusé
      * tant qu'une tâche de suppression est active pour ce média : seule la
      * tâche sait si Xibo a déjà effacé le média.
+     * Dans la même transaction : les tâches de suppression en échec sont
+     * marquées débloquées (T14h) et leurs alertes ouvertes sont fermées
+     * (T14i), datées de `now` (horloge injectable, maintenant par défaut).
      */
-    async unmarkDeleting(ctx: AccessContext, id: string): Promise<void> {
+    async unmarkDeleting(ctx: AccessContext, id: string, now: Date = new Date()): Promise<void> {
       await db.transaction(async (tx) => {
         const scope = resolveScope(ctx);
         assertIdentifier(id, "média");
@@ -354,7 +358,9 @@ export function mediaRepository(db: Database) {
           .set({ deletingAt: null })
           .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)));
         // La suppression échouée ne s'affiche plus chez le commerçant (T14h).
-        await markDeleteMediaJobsUnblocked(tx, existing.clientId, existing.id, new Date());
+        await markDeleteMediaJobsUnblocked(tx, existing.clientId, existing.id, now);
+        // Et l'alerte « tâche en échec » de ces suppressions est fermée (T14i).
+        await resolveUnblockedDeleteMediaAlerts(tx, existing.clientId, existing.id, now, ctx.userId);
         await writeAudit(tx, ctx, {
           action: "media.delete_cancelled",
           targetType: "media",

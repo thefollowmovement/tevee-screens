@@ -444,7 +444,7 @@ export const adminFr = {
 
   // --- Médiathèque (note réservée à l'équipe Tevee dans l'espace d'un client) --------
   "admin.media.blockedNote":
-    "Équipe Tevee : si la suppression reste bloquée, vérifiez d'abord ce média dans Xibo, puis quittez l'espace du client : la page Clients propose « Débloquer ».",
+    "Équipe Tevee : si la suppression reste bloquée, vérifiez d'abord ce média dans Xibo, puis quittez l'espace du client : la page « Vue d'ensemble » propose « Débloquer ».",
 
   // --- Réponses des actions de l'équipe Tevee ---------------------------------------
   "admin.action.screenNotFound": "Cet écran est introuvable. Rechargez la page.",

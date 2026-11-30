@@ -161,8 +161,12 @@ describe("tâche d'un client qui cite le média d'un autre client", () => {
     expect(rows.every((j) => j.clientId === b.ids.A)).toBe(true);
     const rowsB = await data.jobs.latestMediaJobs(b.ctx.b, [mediaB.id]);
     expect(rowsB.map((j) => j.clientId)).toEqual([b.ids.B]);
-    // Admin global : identique à l'ancien calcul (comportement inchangé).
-    expect(await newStates(b.ctx.admin)).toEqual(await oldStates(b.ctx.admin));
+    // Admin global : depuis T14i, une tâche n'est associée qu'au média de son
+    // client (regroupement par (client, média)) : l'admin voit le média de B
+    // « Prêt », comme B. Avant T14i, ce test attendait l'ancien calcul, où la
+    // tâche active forgée de A faisait afficher « en cours de suppression ».
+    expect(await newStates(b.ctx.admin)).toEqual(new Map([[mediaB.id, { kind: "ready" }], [mediaA.id, { kind: "not_sent" }]]));
+    expect((await oldStates(b.ctx.admin)).get(mediaB.id)?.kind).toBe("deleting");
   });
 });
 

@@ -176,11 +176,10 @@ describe("QA T14h — jobs.latestMediaJobs({ type }) : isolation et cas limites"
     expect(await errors(b.ctx.a)).toEqual(["A envoi"]);
     expect(await errors(b.ctx.b, "delete_media")).toEqual(["B forgée", "B suppr"]);
     expect(await errors(gerantOf(B, restaurantB), "delete_media")).toEqual(["B forgée", "B suppr"]);
-    // Admin global : regroupement par identifiant de média SEUL (comme T14g et
-    // comme l'ancien calcul) : la tâche forgée de B, plus récente, masque celle
-    // de A. Sans conséquence tant qu'aucune action n'expose un `mediaId` libre
-    // à un client (signalé, non bloquant).
-    expect(await errors(b.ctx.admin, "delete_media")).toEqual(["B forgée", "B suppr"]);
+    // Admin global : depuis T14i, regroupement par (client, média) : la tâche
+    // forgée de B, plus récente, ne masque plus celle de A (avant T14i, seul
+    // l'identifiant du média comptait et ce test attendait ["B forgée", "B suppr"]).
+    expect(await errors(b.ctx.admin, "delete_media")).toEqual(["A suppr", "B forgée", "B suppr"]);
     // Type inconnu : refusé, même pour l'admin.
     await expect(
       data.jobs.latestMediaJobs(b.ctx.admin, [mA.id], { type: "reconcile" as never }),

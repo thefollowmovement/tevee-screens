@@ -176,14 +176,17 @@ export async function markDeleteMediaJobsUnblocked(
   await tx
     .update(jobs)
     .set({ payload: sql`${jobs.payload} || jsonb_build_object('unblockedAt', ${at.toISOString()}::text)` })
-    .where(
-      and(
-        eq(jobs.type, "delete_media"),
-        eq(jobs.clientId, clientId),
-        eq(jobs.status, "failed"),
-        sql`${jobs.payload} ->> 'mediaId' = ${mediaId}`,
-      ),
-    );
+    .where(failedDeleteMediaJobsCondition(clientId, mediaId));
+}
+
+/** Tâches de suppression en échec de ce média, pour ce client (T14h, T14i). */
+export function failedDeleteMediaJobsCondition(clientId: string, mediaId: string): SQL | undefined {
+  return and(
+    eq(jobs.type, "delete_media"),
+    eq(jobs.clientId, clientId),
+    eq(jobs.status, "failed"),
+    sql`${jobs.payload} ->> 'mediaId' = ${mediaId}`,
+  );
 }
 
 /**
@@ -246,10 +249,15 @@ export function jobsRepository(db: Database) {
      * Médiathèque (T14g) : pour chacun des médias donnés (`payload.mediaId`),
      * sa dernière tâche d'envoi ou de suppression, et sa dernière tâche
      * active de ces types, dans le périmètre du contexte. Au plus deux lignes
-     * par média, quel que soit l'historique. Triées de la plus récente à la
-     * plus ancienne (date de création puis identifiant).
+     * par (client, média), quel que soit l'historique. Triées de la plus
+     * récente à la plus ancienne (date de création puis identifiant).
      * `type` (T14h) : seulement les tâches de ce type (ex. la dernière tâche de
      * suppression et la tâche de suppression active, pour l'équipe Tevee).
+     * Regroupement par (client de la tâche, média) (T14i) : pour l'équipe
+     * Tevee (tous les clients), une tâche d'un autre client qui citerait le
+     * même identifiant de média ne remplace jamais celle du propriétaire.
+     * L'appelant associe une tâche à un média seulement si `job.clientId` est
+     * le client du média.
      */
     async latestMediaJobs(
       ctx: AccessContext,
@@ -273,10 +281,10 @@ export function jobsRepository(db: Database) {
       );
       const latestOf = (condition: SQL | undefined) =>
         db
-          .selectDistinctOn([mediaKey])
+          .selectDistinctOn([jobs.clientId, mediaKey])
           .from(jobs)
           .where(condition)
-          .orderBy(mediaKey, desc(jobs.createdAt), desc(jobs.id));
+          .orderBy(jobs.clientId, mediaKey, desc(jobs.createdAt), desc(jobs.id));
       const [latest, active] = await Promise.all([
         latestOf(base),
         latestOf(and(base, inArray(jobs.status, [...ACTIVE_STATUSES]))),
