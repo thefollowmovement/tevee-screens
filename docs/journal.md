@@ -2,6 +2,24 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-11-30 19:30 — Session automatique
+- Tickets fusionnés :
+  - **T14m — alertes sans emoji abîmé, synchro plus solide, page des écarts plus juste** (commit de fusion 381ef69, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 41 tests ajoutés ; vérification complète **verte** (7 315 tests) et construction de l'app verte). Ce que ça change :
+    - **Messages d'alerte** (pour l'équipe Tevee) : quand un message trop long est raccourci à 1000 caractères (par exemple une alerte « écran ne répond plus » avec un nom d'écran plein d'emojis), il n'est plus coupé au milieu d'un emoji ou d'un drapeau, et aucun « � » n'apparaît plus, ni dans les alertes ni dans le sujet de l'e-mail d'alerte.
+    - **Synchro des écrans** : si la fermeture de l'alerte « Xibo injoignable » échoue un jour (souci de notre base), l'erreur est notée dans le journal du worker et le reste de la synchro continue normalement (états des écrans, alerte « écran non mis à jour »).
+    - **Page « Écarts avec Xibo »** (`/admin/ecarts`) : elle n'affiche plus « Aucun écart : Xibo correspond à ce que Tevee a publié » quand, juste en dessous, une vérification est « partielle » ou « impossible » (les deux phrases se contredisaient). Et avec exactement 500 écarts, elle n'annonce plus à tort « Trop d'écarts ».
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14m** découpé dans T14 (reprises de T14l et T13b). Pas de changement de la base (pas de migration). Une seule fonction de coupe « sans casser un emoji » sert maintenant partout dans le worker. Pour savoir s'il y a plus de 500 écarts, la page en lit 501 : la limite de lecture des alertes passe donc de 500 à 501 (vérifié : un client ne voit toujours que ses propres alertes). Détails dans `docs/decisions.md`, section « 2026-11-30 — T14m ».
+  - Un seul ticket cette session : la vérification complète a pris environ 46 min, il ne restait pas le temps d'un second cycle complet.
+- Petits soucis de la machine (pas du code) : vérifications faites avec le vrai `ffmpeg` (`FFMPEG_PATH=/usr/bin/ffmpeg`), comme les fois précédentes.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Dans Xibo, renommer un écran de test avec un nom très long plein d'emojis (drapeaux, familles 👨‍👩‍👧‍👦), l'attribuer à un client de test, puis le débrancher : quand l'alerte « ne répond plus » arrive (environ 10 min), vérifier dans `/admin` (alertes) et dans l'e-mail d'alerte qu'aucun emoji n'est coupé et qu'aucun « � » n'apparaît.
+  2. Sur `/admin/ecarts`, cliquer « Revérifier » sur un écran pendant que Xibo est injoignable (ou débrancher le réseau du serveur un instant) : la carte doit dire « Vérification impossible » et le haut de la page ne doit **pas** dire « Aucun écart : Xibo correspond… ».
+  3. Si un jour le vrai Xibo renvoie une erreur dont le message contient des emojis, vérifier que l'alerte « Xibo injoignable » s'affiche proprement.
+- Petites remarques notées pour plus tard (section T14 du backlog, notes T14m) : une question pour vous sur les vérifications « reportées » ; deux coupes du journal technique encore faites à 500 caractères ; deux commentaires à reformuler.
+- Prochain ticket : suite de T14 — revue sur téléphone et autres reprises de la section T14. **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; nouveau : sur la page des écarts, faut-il aussi cacher « Aucun écart » quand une revérification a été « reportée » ?
+
 ## 2026-11-30 16:50 — Session automatique
 - Tickets fusionnés :
   - **T14l — petites finitions sur les écrans et les alertes** (commit de fusion fbf0395, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 56 tests ajoutés ; vérification complète **verte** (7 246 tests) et construction de l'app verte). Ce que ça change :
