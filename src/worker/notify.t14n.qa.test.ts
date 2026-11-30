@@ -86,12 +86,9 @@ describe("QA T14n — safeMessage, identifiants SMTP piégeux", () => {
     expect(detail).toBe("s".repeat(499));
   });
 
-  // Même défaut non bloquant que `redact` (voir src/server/text.t14n.qa.test.ts) :
-  // une moitié d'emoji isolée glissée dans le mot de passe empêche le masquage,
-  // puis la coupe la retire et reconstitue le mot de passe exact. Très improbable
-  // (la source doit déjà connaître le mot de passe). Correction simple : retirer
-  // les moitiés isolées avant `redactSmtpSecrets`.
-  it.fails("moitié d'emoji isolée glissée dans le mot de passe : il ne réapparaît pas en clair", async () => {
+  // Même défaut que `redact` (voir src/server/text.t14n.qa.test.ts), corrigé au
+  // tour 2 : les moitiés d'emoji isolées sont retirées avant `redactSmtpSecrets`.
+  it("moitié d'emoji isolée glissée dans le mot de passe : il ne réapparaît pas en clair", async () => {
     const password = "Ls6-smtp-t14n-qa";
     const detail = await loggedDetail(new Error(`auth ${password.slice(0, 7)}\ud800${password.slice(7)}`), env(password));
     expect(detail).not.toContain(password);

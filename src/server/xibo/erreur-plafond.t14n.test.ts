@@ -344,6 +344,18 @@ describe("redact : coupe à 500 unités par graphèmes, secrets masqués avant",
     },
   );
 
+  it.each([3, 9, 15])("secret avec une moitié d'emoji isolée glissée à l'unité %i : aucun morceau en clair (tour 2)", (cut) => {
+    const token = "Tk7-jeton-t14n-Wv";
+    for (const sensible of [SECRET, token]) {
+      const piege = `${sensible.slice(0, cut)}\ud800${sensible.slice(cut)}`;
+      for (const texte of [`avant ${piege} après`, `${"a".repeat(490)}${piege}${"b".repeat(50)}`]) {
+        const out = r().redact(texte, token);
+        for (let k = 3; k <= sensible.length; k++) expect(out).not.toContain(sensible.slice(0, k));
+        expect(wellFormed(out)).toBe(true);
+      }
+    }
+  });
+
   it("message de Xibo dans une vraie erreur : coupé par graphèmes, sans secret", async () => {
     const message = `${"x".repeat(499)}\u{1F950} ${SECRET}`;
     const fake = fakeXibo([{ status: 404, body: JSON.stringify({ error: { message } }) }]);

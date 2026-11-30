@@ -164,13 +164,11 @@ describe("QA T14n — redact : secrets piégeux", () => {
     expect(wellFormed(out)).toBe(true);
   });
 
-  // Défaut non bloquant constaté (QA T14n) : `redact` masque les secrets PUIS
-  // retire les moitiés d'emoji isolées (dans `truncateGraphemes`). Un texte où
-  // une moitié isolée est glissée AU MILIEU du secret échappe au masquage, puis
-  // le retrait de la moitié reconstitue le secret exact en clair. Il faut que
-  // la source connaisse déjà le secret (Xibo qui le renverrait déformé) : cas
-  // très improbable. Correction simple : `removeLoneSurrogates` avant le masquage.
-  it.fails("moitié d'emoji isolée glissée dans le secret : le secret ne réapparaît pas en clair", () => {
+  // Défaut constaté par la QA T14n (tour 1), corrigé au tour 2 : `redact`
+  // masquait les secrets PUIS retirait les moitiés d'emoji isolées ; une moitié
+  // glissée au milieu du secret le cachait au masquage, puis son retrait le
+  // reconstituait en clair. Les moitiés isolées sont maintenant retirées avant.
+  it("moitié d'emoji isolée glissée dans le secret : le secret ne réapparaît pas en clair", () => {
     const secret = "Ls5-secret-t14n-qa";
     const piege = `${secret.slice(0, 9)}\ud800${secret.slice(9)}`;
     const out = make(secret).redact(`avant ${piege} après`);

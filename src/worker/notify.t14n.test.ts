@@ -68,6 +68,26 @@ describe("safeMessage : coupe à 500 unités par graphèmes", () => {
     expect(detail).toBe(`Error: ${"y".repeat(500 - HEAD)}`);
   });
 
+  it.each([3, 7, 12])("mot de passe SMTP avec une moitié d'emoji isolée glissée à l'unité %i : aucun morceau en clair (tour 2)", async (cut) => {
+    const piege = `${PASSWORD.slice(0, cut)}\ud800${PASSWORD.slice(cut)}`;
+    for (const message of [`auth ${piege} refusée`, `${"a".repeat(490 - HEAD)}${piege}${"b".repeat(50)}`]) {
+      const detail = await loggedDetail(new Error(message));
+      for (let k = 3; k <= PASSWORD.length; k++) expect(detail).not.toContain(PASSWORD.slice(0, k));
+      expect(wellFormed(detail)).toBe(true);
+    }
+  });
+
+  it("identifiant SMTP coupé par un retour à la ligne dans l'erreur : masqué après resserrage des espaces", async () => {
+    const env = { ...ENV, ALERT_SMTP_URL: "smtps://alertes%40example.com:Mot%20de%20passe-t14n@smtp.example.com:465" };
+    const errors: string[] = [];
+    const logger: Logger = { info: () => undefined, warn: () => undefined, error: (m) => errors.push(m) };
+    const db = { transaction: async () => { throw new Error("auth Mot de\n  passe-t14n refusée"); } } as unknown as Database;
+    await createAlertNotifier({ config: readAlertEmailConfig(env), mailer }).run({ db, logger, now: () => new Date("2026-11-30T09:00:00Z") });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).not.toContain("passe-t14n");
+    expect(errors[0]).toContain("auth *** refusée");
+  });
+
   it.each([480, 490, 495, 499, 500])("mot de passe SMTP placé à l'unité %i : aucun morceau en clair", async (start) => {
     const detail = await loggedDetail(new Error(`${"a".repeat(start - HEAD)}${PASSWORD}${"b".repeat(200)}`));
     expect(detail.length).toBeLessThanOrEqual(500);

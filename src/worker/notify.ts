@@ -18,7 +18,7 @@ import { redactSmtpSecrets, type AlertEmailConfig } from "@/server/alerts/email-
 import { alertTypeLabel, EMAILED_ALERT_TYPES, XIBO_UNREACHABLE_ALERT } from "@/server/alerts/types";
 import { BUSINESS_TIME_ZONE } from "@/server/screens/format";
 import type { WorkerDeps } from "./deps";
-import { truncateGraphemes } from "./text";
+import { removeLoneSurrogates, truncateGraphemes } from "./text";
 
 export interface AlertMail {
   from: string;
@@ -381,12 +381,17 @@ const SAFE_MESSAGE_MAX_LENGTH = 500;
 
 /**
  * Message d'erreur sans pile ni identifiants SMTP, coupé sans casser un emoji
- * (T14n). Les identifiants sont retirés **avant** la coupe.
+ * (T14n). Dans l'ordre : moitiés d'emoji isolées retirées (une moitié glissée
+ * au milieu d'un identifiant ne doit pas le cacher au masquage), identifiants
+ * masqués, espaces resserrées, identifiants masqués de nouveau (un identifiant
+ * coupé par un retour à la ligne dans le texte d'origine ; le premier masquage
+ * couvre ceux qui contiennent plusieurs espaces de suite), puis coupe.
  */
 function safeMessage(error: unknown, config: AlertEmailConfig): string {
-  const raw = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-  const cleaned = config.enabled ? redactSmtpSecrets(raw, config.smtpUrl) : raw;
-  return truncateGraphemes(cleaned.replace(/\s+/g, " "), SAFE_MESSAGE_MAX_LENGTH);
+  const raw = removeLoneSurrogates(error instanceof Error ? `${error.name}: ${error.message}` : String(error));
+  const mask = (text: string) => (config.enabled ? redactSmtpSecrets(text, config.smtpUrl) : text);
+  const cleaned = mask(mask(raw).replace(/\s+/g, " "));
+  return truncateGraphemes(cleaned, SAFE_MESSAGE_MAX_LENGTH);
 }
 
 function buildMail(

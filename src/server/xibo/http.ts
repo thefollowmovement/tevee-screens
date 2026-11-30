@@ -27,7 +27,7 @@ import {
   type XiboErrorDetails,
 } from "./errors";
 import { paramNames, toSearchParams, type XiboParams } from "./form";
-import { truncateGraphemes } from "../text";
+import { removeLoneSurrogates, truncateGraphemes } from "../text";
 
 export type XiboMethod = "GET" | "POST" | "PUT" | "DELETE";
 
@@ -212,12 +212,14 @@ export class XiboHttp {
 
   /**
    * Retire le secret et le token d'un texte venu de l'extérieur, puis le
-   * raccourcit à 500 unités sans casser un emoji (T14n). Le masquage se fait
-   * toujours **avant** la coupe : un secret à cheval sur la limite n'en laisse
+   * raccourcit à 500 unités sans casser un emoji (T14n). Dans l'ordre :
+   * moitiés d'emoji isolées retirées (sinon une moitié glissée au milieu d'un
+   * secret le cacherait au masquage, puis son retrait le reconstituerait en
+   * clair), masquage, coupe. Un secret à cheval sur la limite n'en laisse
    * aucun morceau en clair.
    */
   redact(texte: string, token?: string): string {
-    let propre = texte;
+    let propre = removeLoneSurrogates(texte);
     for (const sensible of [this.#clientSecret, token, this.#token?.value]) {
       if (sensible) propre = propre.split(sensible).join("***");
     }
