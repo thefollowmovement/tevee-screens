@@ -298,3 +298,55 @@ for (const other of OTHERS) {
     }
   });
 }
+
+test("QA T14o (tour 3) : noms faits d'emojis composés sans espace (ZWJ, drapeaux) à 360 px — pas de défilement horizontal", async ({ browser }, info) => {
+  test.skip(info.project.name !== "telephone", "Vérification téléphone seulement");
+  // Cas limite : un commerçant nomme un média, une campagne ou un restaurant
+  // uniquement avec des emojis (« 👩🏽‍🍳 » = 4 points de code joints par ZWJ,
+  // « 🇫🇷 » = 2 indicateurs régionaux). Pas d'espace, et chaque emoji est une
+  // seule grappe : la coupure doit se faire entre grappes (wrap-anywhere),
+  // jamais en élargissant la page. Les noms (≤ 120 unités UTF-16, limite du
+  // formulaire média) sont posés dans les pages du Petit Zinc, comme le test
+  // du nom de photo ci-dessus ; les données ne sont pas modifiées.
+  test.setTimeout(150_000);
+  const emoji = "👩🏽‍🍳".repeat(10) + "🇫🇷".repeat(12);
+  expect(emoji.length).toBeLessThanOrEqual(120);
+  const context = await longContext(browser, info, "198.51.171.7");
+  const page = await context.newPage();
+  try {
+    await login(page, "gerant@petitzinc.example.com", "fr");
+    for (const [path, names] of [
+      ["/ecrans", ["Menu du jour", "Le Petit Zinc Gare", "Le Petit Zinc Port", "Comptoir", "Salle"]],
+      ["/mediatheque", ["Menu du jour", "Plat signature", "Dessert maison"]],
+      ["/campagnes", ["Formule midi", "Soirées jazz"]],
+      ["/campagnes/e2e-campaign-petit-zinc-live/modifier", ["Menu du jour", "Plat signature", "Le Petit Zinc Gare", "Comptoir", "Salle"]],
+      ["/planning", ["Formule midi", "Soirées jazz", "Menu du jour"]],
+      ["/diffusion-express", ["Menu du jour", "Plat signature", "Le Petit Zinc Gare", "Le Petit Zinc Port", "Comptoir", "Salle"]],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.locator("main").first()).toBeVisible();
+      const replaced = await page.evaluate(
+        ({ names, emoji }) => {
+          let n = 0;
+          const walker = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+          const nodes: Text[] = [];
+          while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+          for (const t of nodes) {
+            for (const name of names) {
+              if (t.data.includes(name)) {
+                t.data = t.data.split(name).join(emoji);
+                n++;
+              }
+            }
+          }
+          return n;
+        },
+        { names: [...names], emoji },
+      );
+      expect(replaced, `${path} : aucun nom remplacé (données du Petit Zinc changées ?)`).toBeGreaterThan(0);
+      await softNoHorizontalScroll(page, `${path} (noms en emojis)`);
+    }
+  } finally {
+    await context.close();
+  }
+});
