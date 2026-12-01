@@ -14,16 +14,24 @@ describe("nameWrap (T14r) : coupure du nom d'un client dans le tableau", () => {
     expect(nameWrap(`Chez ${"é".repeat(16)} Paris`)).toBe("wrap-anywhere");
   });
 
-  it("espaces insécables (U+00A0, U+202F, U+2009) : pas des séparateurs", () => {
+  it("espaces insécables (U+00A0, U+202F) : pas des séparateurs", () => {
     expect(nameWrap("Boulangerie\u00a0Martin")).toBe("wrap-anywhere");
     expect(nameWrap("Le\u202fComptoir\u202fBastille")).toBe("wrap-anywhere");
-    expect(nameWrap("Le\u2009Comptoir\u2009Bastille")).toBe("wrap-anywhere");
   });
 
   it("tabulation, saut de ligne et traits d'union (-, ‐) séparent les mots", () => {
     expect(nameWrap("Boulangerie\tMartinDupont")).toBe("break-words");
     expect(nameWrap("Boulangerie\nMartinDupont")).toBe("break-words");
     expect(nameWrap("Boulangerie\u2010MartinDupont")).toBe("break-words");
+  });
+
+  it("points de coupure de Chrome (preuve navigateur de la QA T14r) : U+2009, U+200A, U+200B, U+00AD, U+2013 → break-words", () => {
+    // Attente corrigée : l'espace fine U+2009 avait d'abord été classée comme insécable (faux).
+    expect(nameWrap("Le\u2009Comptoir\u2009Bastille")).toBe("break-words");
+    expect(nameWrap("Boulangerie\u200aMartinDupont")).toBe("break-words");
+    expect(nameWrap("Boulangerie\u200bMartinDupont")).toBe("break-words");
+    expect(nameWrap("Boulangerie\u00adMartinDupont")).toBe("break-words");
+    expect(nameWrap("Boulangerie\u2013MartinDupont")).toBe("break-words");
   });
 
   it("nom du client « QA Noms longs » → wrap-anywhere", () => {
