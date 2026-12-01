@@ -22,6 +22,17 @@
 //
 // T20 : le média est vérifié (« en cours de conversion ») avant d'être ajouté à
 // la playlist, et toute action qui l'utilise passe par `usingMedia`.
+//
+// ISOLATION (T22 tour 2) : une ligne du rapport d'utilisation n'est jamais
+// prise sans vérification. On n'agit (réutiliser, renommer, déplacer,
+// supprimer, retirer des événements) que sur un layout « à nous » : nom
+// attendu (exact, ou suivi de « - » : variantes au même identifiant) ET
+// dossier du client s'il est indiqué — ou layout créé par cette même tâche
+// (identifiant gardé dans son payload, pour reprendre un layout dont le
+// renommage n'a pas abouti). Toute autre ligne est ignorée et notée dans le
+// journal du worker.
+import { eq, sql } from "drizzle-orm";
+import { jobs } from "@/server/db/schema";
 import {
   XiboNotFoundError,
   XiboUnexpectedResponseError,
@@ -33,6 +44,51 @@ import {
   type XiboWidget,
 } from "@/server/xibo";
 import { assertMediaReady, usingMedia, type MediaReadyMessages } from "./media-ready";
+import type { JobRun } from "./runner";
+
+/** Clé du payload : layouts créés par la tâche (`POST /layout/fullscreen`), même avant leur renommage. */
+export const CREATED_LAYOUTS_KEY = "createdLayoutIds";
+
+/** Identifiants des layouts créés par cette tâche lors d'un essai précédent. */
+export function createdLayoutIds(run: JobRun): Set<number> {
+  const stored = run.job.payload[CREATED_LAYOUTS_KEY];
+  return new Set(Array.isArray(stored) ? stored.filter((id): id is number => Number.isInteger(id) && (id as number) > 0) : []);
+}
+
+/** Garde l'identifiant d'un layout créé par la tâche (fusion JSON, comme les autres compteurs du payload). */
+export async function rememberCreatedLayout(run: JobRun, layoutId: number): Promise<void> {
+  const current = sql`(CASE WHEN jsonb_typeof(${jobs.payload} -> ${CREATED_LAYOUTS_KEY}::text) = 'array' THEN ${jobs.payload} -> ${CREATED_LAYOUTS_KEY}::text ELSE '[]'::jsonb END)`;
+  await run.deps.db
+    .update(jobs)
+    .set({
+      payload: sql`${jobs.payload} || jsonb_build_object(${CREATED_LAYOUTS_KEY}::text, ${current} || to_jsonb(${layoutId}::int))`,
+    })
+    .where(eq(jobs.id, run.job.id));
+}
+
+/** Ce qui fait qu'un layout est « à nous ». */
+export interface Ownership {
+  /** Dossier Xibo du client. */
+  folderId: number;
+  /** Nom attendu (voir `named` et `prefixed`). */
+  matches: (layoutName: string) => boolean;
+  /** Layouts créés par cette tâche (acceptés quel que soit leur nom). */
+  createdIds?: ReadonlySet<number>;
+  /** Journal du worker (ligne ignorée). */
+  warn: (message: string) => void;
+}
+
+/** Nom exact, ou nom suivi de « - » (ex. `-ancien-<id>`, nom de repli `-<layoutId>`). */
+export const named = (name: string) => (n: string) => n === name || n.startsWith(`${name}-`);
+/** Préfixe d'objets (ménage des campagnes : `tevee-campagne-<uuid>-`). */
+export const prefixed = (prefix: string) => (n: string) => n.startsWith(prefix);
+
+/** Le layout est-il à nous (voir l'en-tête) ? */
+export function isOurLayout(row: XiboLayoutUsage, o: Ownership): boolean {
+  if (o.createdIds?.has(row.layoutId)) return true;
+  if (typeof row.layout !== "string" || !o.matches(row.layout)) return false;
+  return row.folderId === undefined || Number(row.folderId) === o.folderId;
+}
 
 export async function ignoreNotFound(action: () => Promise<void>): Promise<void> {
   try {
@@ -80,14 +136,35 @@ export async function findDedicatedPlaylists(
   );
 }
 
-/** Layouts qui diffusent la playlist (rapport d'utilisation) ; playlist disparue → aucun. */
-export async function layoutsOfPlaylist(xibo: XiboClient, playlistId: number): Promise<XiboLayoutUsage[]> {
+/**
+ * Layouts À NOUS qui diffusent la playlist (rapport d'utilisation) ; playlist
+ * disparue → aucun. Une ligne sans nom est relue par GET /layout (sinon
+ * ignorée) ; toute ligne qui n'est pas à nous est ignorée et notée.
+ */
+export async function layoutsOfPlaylist(xibo: XiboClient, playlistId: number, o: Ownership): Promise<XiboLayoutUsage[]> {
+  let rows: XiboLayoutUsage[];
   try {
-    return byId(await xibo.listLayoutsUsingPlaylist(playlistId), (l) => l.layoutId);
+    rows = byId(await xibo.listLayoutsUsingPlaylist(playlistId), (l) => l.layoutId);
   } catch (error) {
     if (error instanceof XiboNotFoundError) return [];
     throw error;
   }
+  const ours: XiboLayoutUsage[] = [];
+  for (const row of rows) {
+    let candidate = row;
+    if (typeof row.layout !== "string" && !o.createdIds?.has(row.layoutId)) {
+      const [read] = (await xibo.listLayouts({ layoutId: row.layoutId })).filter((l) => l.layoutId === row.layoutId);
+      if (read) candidate = { ...row, layout: read.layout, ...(read.folderId !== undefined ? { folderId: Number(read.folderId) } : {}) };
+    }
+    if (isOurLayout(candidate, o)) {
+      ours.push(candidate);
+    } else {
+      o.warn(
+        `layout n° ${row.layoutId} (« ${String(candidate.layout ?? "?")} », dossier ${String(candidate.folderId ?? "?")}) listé par le rapport d'utilisation de la playlist n° ${playlistId} : pas à nous, ignoré.`,
+      );
+    }
+  }
+  return ours;
 }
 
 /**
@@ -128,9 +205,20 @@ export interface FullscreenContent {
  */
 export async function ensureFullscreenContent(
   xibo: XiboClient,
-  input: { folderId: number; name: string; xiboMediaId: number; messages: Pick<MediaReadyMessages, "tooLarge"> },
+  input: {
+    folderId: number;
+    name: string;
+    xiboMediaId: number;
+    messages: Pick<MediaReadyMessages, "tooLarge">;
+    /** Layouts créés par cette tâche lors d'un essai précédent. */
+    createdIds?: ReadonlySet<number>;
+    /** Appelé dès qu'un layout est créé (avant son renommage). */
+    onLayoutCreated?: (layoutId: number) => Promise<void>;
+    warn: (message: string) => void;
+  },
 ): Promise<FullscreenContent> {
   const { folderId, name, xiboMediaId, messages } = input;
+  const ownership: Ownership = { folderId, matches: named(name), createdIds: input.createdIds, warn: input.warn };
 
   // 1. Playlist dédiée (retrouvée par son nom exact si sa création a eu une réponse perdue).
   const [found] = await findDedicatedPlaylists(xibo, folderId, name, (n) => n === name);
@@ -149,18 +237,22 @@ export async function ensureFullscreenContent(
   }
 
   // 3. Layout plein écran de la playlist (retrouvé par le rapport d'utilisation).
-  const rows = await layoutsOfPlaylist(xibo, playlist.playlistId);
+  //    Seulement un layout à nous ; sinon un nouveau est créé (jamais celui d'un autre).
+  const rows = await layoutsOfPlaylist(xibo, playlist.playlistId, ownership);
   const row = rows.find((r) => r.publishedStatusId === 1) ?? rows[0];
-  let layout = row
-    ? await toLayout(xibo, row)
-    : await usingMedia(xibo, xiboMediaId, messages, () =>
-        xibo.createFullscreenLayout({ id: playlist.playlistId, type: "playlist", backgroundColor: "#000000" }),
-      );
+  let layout: XiboLayout;
+  if (row) {
+    layout = await toLayout(xibo, row);
+  } else {
+    layout = await usingMedia(xibo, xiboMediaId, messages, () =>
+      xibo.createFullscreenLayout({ id: playlist.playlistId, type: "playlist", backgroundColor: "#000000" }),
+    );
+    await input.onLayoutCreated?.(layout.layoutId);
+  }
   // Renommé et rangé dans le dossier du client : toujours après la création
-  // (nom et dossier choisis par Xibo), ensuite seulement s'ils ont changé.
-  if (!row || layout.layout !== name || (layout.folderId !== undefined && Number(layout.folderId) !== folderId)) {
-    await xibo.editLayout(layout.layoutId, { name, folderId });
-    layout = { ...layout, layout: name, folderId };
+  // (nom et dossier choisis par Xibo), ensuite seulement s'ils ne conviennent plus.
+  if (!row || !named(name)(layout.layout) || (layout.folderId !== undefined && Number(layout.folderId) !== folderId)) {
+    layout = await renameLayout(xibo, layout, name, folderId, input.warn);
   }
   const draft = layout;
   layout = await usingMedia(xibo, xiboMediaId, messages, () => publishIfDraft(xibo, draft));
@@ -168,22 +260,61 @@ export async function ensureFullscreenContent(
 }
 
 /**
- * Anciens layouts `type=media` (avant T22) nommés exactement `name` : par
- * `GET /layout` (si Xibo les montre) et par le rapport d'utilisation du média
- * (Xibo cache les layouts plein écran de `GET /layout`). `exclude` : layouts
- * de la nouvelle forme (qui portent le même nom). Le rapport du média est
+ * Donne au layout le nom `name` dans le dossier du client. Si Xibo refuse
+ * (nom déjà pris, ex. un ancien layout pas encore renommé), nom de repli
+ * `<name>-<layoutId>` (toujours reconnu comme à nous) : jamais d'échec en boucle.
+ */
+async function renameLayout(
+  xibo: XiboClient,
+  layout: XiboLayout,
+  name: string,
+  folderId: number,
+  warn: (message: string) => void,
+): Promise<XiboLayout> {
+  try {
+    await xibo.editLayout(layout.layoutId, { name, folderId });
+    return { ...layout, layout: name, folderId };
+  } catch (error) {
+    if (!(error instanceof XiboValidationError)) throw error;
+    const fallback = `${name}-${layout.layoutId}`;
+    warn(`layout n° ${layout.layoutId} : nom « ${name} » refusé par Xibo (${error.message}) ; nom de repli « ${fallback} ».`);
+    await xibo.editLayout(layout.layoutId, { name: fallback, folderId });
+    return { ...layout, layout: fallback, folderId };
+  }
+}
+
+/** Nom donné à un ancien layout avant de nommer le nouveau (Xibo refuse sans doute deux layouts du même nom). */
+export const legacyPrefix = (name: string) => `${name}-ancien-`;
+export const legacyName = (name: string, layoutId: number) => `${legacyPrefix(name)}${layoutId}`;
+
+/**
+ * Anciens layouts `type=media` (avant T22) nommés exactement `name` (ou déjà
+ * renommés `name-ancien-<id>`), dans le dossier du client s'il est indiqué :
+ * par `GET /layout` (si Xibo les montre) et par le rapport d'utilisation du
+ * média (Xibo cache les layouts plein écran de `GET /layout`). Jamais un
+ * layout de `exclude` (layouts de la nouvelle forme) ni un layout dont la
+ * campagne propre est dans `excludeCampaignIds` (layout courant). Le rapport du média est
  * une aide : s'il échoue (forme inattendue, média disparu), on continue sans
  * lui et on le note dans le journal du worker.
  */
 export async function findLegacyLayouts(
   xibo: XiboClient,
-  input: { name: string; folderId: number | null; xiboMediaId: number | null; exclude: Set<number>; warn: (message: string) => void },
+  input: {
+    name: string;
+    folderId: number | null;
+    xiboMediaId: number | null;
+    exclude: ReadonlySet<number>;
+    excludeCampaignIds?: ReadonlySet<number>;
+    warn: (message: string) => void;
+  },
 ): Promise<XiboLayoutUsage[]> {
   const { name, folderId, xiboMediaId, exclude } = input;
   const found = new Map<number, XiboLayoutUsage>();
   const keep = (l: XiboLayoutUsage) =>
-    l.layout === name &&
+    typeof l.layout === "string" &&
+    (l.layout === name || l.layout.startsWith(legacyPrefix(name))) &&
     !exclude.has(l.layoutId) &&
+    (l.campaignId === undefined || !input.excludeCampaignIds?.has(Number(l.campaignId))) &&
     (folderId === null || l.folderId === undefined || Number(l.folderId) === folderId);
   for (const l of await xibo.listLayouts({ layout: name })) {
     if (keep(l)) found.set(l.layoutId, l);

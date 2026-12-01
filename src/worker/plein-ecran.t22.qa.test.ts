@@ -583,11 +583,12 @@ describe("QA T22 — migration : express ET campagne « à l'ancienne » du mêm
     const name = expressLayoutName(express.broadcast.id);
     const expressEvent = (await broadcastRow(express.broadcast.id)).xiboEventId!;
     const legacyExpress = await b.xibo.createFullscreenLayout({ id: promo.xiboMediaId!, type: "media", backgroundColor: "#000000" });
-    await b.xibo.editLayout(legacyExpress.layoutId, { name, folderId: folderA });
-    await b.xibo.publishLayout(legacyExpress.layoutId);
     b.mock.state.events.get(expressEvent)!.campaignId = legacyExpress.campaignId;
     for (const l of layoutsNamed(name)) if (l.layoutId !== legacyExpress.layoutId) await b.xibo.deleteLayout(l.layoutId);
     for (const p of playlistsNamed(name)) await b.xibo.deletePlaylist(p.playlistId);
+    // T22 tour 2 : renommé APRÈS la suppression du nouveau layout (le simulé refuse deux layouts du même nom).
+    await b.xibo.editLayout(legacyExpress.layoutId, { name, folderId: folderA });
+    await b.xibo.publishLayout(legacyExpress.layoutId);
 
     const current = (await campaignRow(campaign.id))!;
     const campaignEvents = [...b.mock.state.events.values()].filter((e) => e.campaignId === current.xiboCampaignId).map((e) => e.eventId);
@@ -771,7 +772,12 @@ describe("QA T22 — rapport GET /playlist/usage/layouts dans des formes variée
   // DÉFAUT (non bloquant, dépend du vrai Xibo) : si le rapport dit « not in use »
   // alors que le layout existe (et qu'il est caché de GET /layout), le worker
   // ne peut pas le voir et en crée un second ; l'ancien reste orphelin.
-  it.fails("rapport « not in use » alors que le layout existe : jamais de second layout", async () => {
+  // T22 tour 2 : passe dans le Xibo simulé (`it`) : le layout invisible est
+  // retrouvé par le rapport d'utilisation du MÉDIA (même nom, même dossier),
+  // renommé « -ancien-<id> », puis retiré après la bascule de l'événement. Sur
+  // le vrai Xibo, cela dépend encore de la forme de GET /library/usage/layouts
+  // (à vérifier par Mehdi, docs/xibo-api.md).
+  it("rapport « not in use » alors que le layout existe : jamais de second layout", async () => {
     const { broadcast } = await launched();
     b.mock.control({
       type: "http",
@@ -788,9 +794,9 @@ describe("QA T22 — rapport GET /playlist/usage/layouts dans des formes variée
   });
 
   // DÉFAUT BLOQUANT (T22, régression : avant T22 le layout était retrouvé par
-  // son nom exact) : les lignes du rapport d'utilisation sont prises sans
-  // vérifier qu'elles sont à nous (nom / dossier). À repasser en `it` une fois corrigé.
-  it.fails("un layout d'un AUTRE client listé dans le rapport de notre playlist : à l'arrêt, ni ce layout ni ses passages ne sont supprimés", async () => {
+  // son nom exact) : les lignes du rapport d'utilisation étaient prises sans
+  // vérifier qu'elles sont à nous (nom / dossier). CORRIGÉ (T22 tour 2) : `it`.
+  it("un layout d'un AUTRE client listé dans le rapport de notre playlist : à l'arrêt, ni ce layout ni ses passages ne sont supprimés", async () => {
     const { broadcast, before } = await launched();
     // Layout de B (autre dossier, autre nom), planifié sur l'écran de B.
     const pain = await makeMedia("Pain", b.ids.B);
@@ -825,9 +831,9 @@ describe("QA T22 — rapport GET /playlist/usage/layouts dans des formes variée
   });
 
   // DÉFAUT BLOQUANT (T22, régression : avant T22 le layout était retrouvé par
-  // son nom exact) : les lignes du rapport d'utilisation sont prises sans
-  // vérifier qu'elles sont à nous (nom / dossier). À repasser en `it` une fois corrigé.
-  it.fails("rapport qui ne liste QUE le layout d'un autre client (le nôtre supprimé à la main) : ce layout n'est ni renommé, ni déplacé, ni planifié chez A", async () => {
+  // son nom exact) : les lignes du rapport d'utilisation étaient prises sans
+  // vérifier qu'elles sont à nous (nom / dossier). CORRIGÉ (T22 tour 2) : `it`.
+  it("rapport qui ne liste QUE le layout d'un autre client (le nôtre supprimé à la main) : ce layout n'est ni renommé, ni déplacé, ni planifié chez A", async () => {
     const { broadcast, before } = await launched();
     const pain = await makeMedia("Pain", b.ids.B);
     const folderB = folderOf(b.ids.B).id;
@@ -852,9 +858,9 @@ describe("QA T22 — rapport GET /playlist/usage/layouts dans des formes variée
 // ---------------------------------------------------------------------------
 describe("QA T22 — campagne : rapport d'utilisation qui liste le layout d'un autre client", () => {
   // DÉFAUT BLOQUANT (T22, régression : avant T22 le layout était retrouvé par
-  // son nom exact) : les lignes du rapport d'utilisation sont prises sans
-  // vérifier qu'elles sont à nous (nom / dossier). À repasser en `it` une fois corrigé.
-  it.fails("suppression de la campagne : le layout de B listé par le rapport d'une de nos playlists n'est ni supprimé ni dépouillé de ses passages", async () => {
+  // son nom exact) : les lignes du rapport d'utilisation étaient prises sans
+  // vérifier qu'elles sont à nous (nom / dossier). CORRIGÉ (T22 tour 2) : `it`.
+  it("suppression de la campagne : le layout de B listé par le rapport d'une de nos playlists n'est ni supprimé ni dépouillé de ses passages", async () => {
     const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     const s2 = await prepare(b.ids.screen2, b.ids.B, "Comptoir B");
     hideLayouts();

@@ -18,6 +18,7 @@
 import { maintainScreenshotJobs } from "./alerts";
 import { errorMessage, type WorkerDeps } from "./deps";
 import { cleanIncomingParts, INCOMING_CLEANUP_INTERVAL_MS } from "./incoming-cleanup";
+import { scheduleCampaignFormatMigrations } from "./jobs/campaign";
 import { scheduleExpressCleanups } from "./jobs/express";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
 import { disabledNotifier, SHUTDOWN_EMAIL_WAIT_MS, type AlertNotifier } from "./notify";
@@ -40,6 +41,8 @@ export interface WorkerSteps {
   maintain?: typeof maintainScreenshotJobs;
   /** Fin des diffusions express (T10a) : tâche de retrait quand la fin est passée. */
   expressCleanups?: typeof scheduleExpressCleanups;
+  /** Passage au plein écran des campagnes d'avant T22 (une tâche par campagne, une seule fois). */
+  campaignMigrations?: typeof scheduleCampaignFormatMigrations;
   /** Réconciliation base ↔ Xibo (T13a), en arrière-plan. */
   reconcile?: typeof reconcileScreens;
   /** Nettoyage des fichiers d'envoi `.part` abandonnés (T14g). */
@@ -54,6 +57,7 @@ export function createWorkerLoop(
     runJob: runNextJob,
     maintain: maintainScreenshotJobs,
     expressCleanups: scheduleExpressCleanups,
+    campaignMigrations: scheduleCampaignFormatMigrations,
     reconcile: reconcileScreens,
     cleanIncoming: cleanIncomingParts,
   },
@@ -139,6 +143,11 @@ export function createWorkerLoop(
             await steps.expressCleanups?.(deps);
           } catch (error) {
             logger.error(`Fin des diffusions express interrompue : ${errorMessage(error)}`);
+          }
+          try {
+            await steps.campaignMigrations?.(deps);
+          } catch (error) {
+            logger.error(`Passage des campagnes au plein écran interrompu : ${errorMessage(error)}`);
           }
           if (steps.cleanIncoming && deps.now().getTime() >= nextIncomingCleanup) {
             nextIncomingCleanup = deps.now().getTime() + INCOMING_CLEANUP_INTERVAL_MS;

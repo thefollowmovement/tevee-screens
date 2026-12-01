@@ -34,11 +34,11 @@
 // Écritures en base : accès système (comme prepare-screen), toujours limitées
 // au client de la tâche. Lectures : via la garde, avec le contexte du job.
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { CAMPAIGN_SYNC_REQUESTS_KEY, NotFoundError, type Campaign, type CampaignXiboEvent } from "@/server/auth";
 import { toXiboSchedule } from "@/server/campaigns";
 import { CAMPAIGN_MESSAGES } from "@/server/campaigns/sync-messages";
-import { campaignXiboEvents, campaigns, type JobStep } from "@/server/db/schema";
+import { campaignXiboEvents, campaigns, jobs, type JobStep } from "@/server/db/schema";
 import {
   findClientFolder,
   findOrCreateClientFolder,
@@ -48,7 +48,16 @@ import {
   type XiboClient,
   type XiboScheduleInput,
 } from "@/server/xibo";
-import { ensureFullscreenContent, findDedicatedPlaylists, ignoreNotFound, layoutsOfPlaylist } from "./fullscreen-content";
+import {
+  createdLayoutIds,
+  ensureFullscreenContent,
+  findDedicatedPlaylists,
+  ignoreNotFound,
+  layoutsOfPlaylist,
+  prefixed,
+  rememberCreatedLayout,
+} from "./fullscreen-content";
+import type { WorkerDeps } from "../deps";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 
@@ -117,6 +126,8 @@ interface Ctx {
   clientId: string;
 }
 
+const warnOf = (c: Ctx) => (message: string) => c.run.deps.logger.warn(`Tâche ${c.run.job.id} (sync_campaign) : ${message}`);
+
 // --- Écritures système en base (limitées au client de la tâche) -----------------
 
 const campaignOfJob = (c: Ctx) => and(eq(campaigns.id, c.campaign.id), eq(campaigns.clientId, c.clientId));
@@ -172,6 +183,9 @@ async function ensureContent(c: Ctx, xiboMediaIds: number[]): Promise<Content> {
       name: `${base}-${index + 1}`,
       xiboMediaId: mediaId,
       messages: MEDIA_READY_MESSAGES,
+      createdIds: createdLayoutIds(c.run),
+      onLayoutCreated: (layoutId) => rememberCreatedLayout(c.run, layoutId),
+      warn: warnOf(c),
     });
     layoutIds.push(layout.layoutId);
     playlistIds.push(playlist.playlistId);
@@ -223,11 +237,14 @@ async function cleanupContent(c: Ctx, keep: Content, recorded: number[]): Promis
         (p) => !keep.playlistIds.includes(p.playlistId),
       )
     : [];
+  // Seulement les layouts À NOUS (préfixe de la campagne, dossier du client, ou créés par cette tâche).
+  const ownership = { folderId: folder?.id ?? 0, matches: prefixed(prefix), createdIds: createdLayoutIds(c.run), warn: warnOf(c) };
   for (const p of stalePlaylists) {
-    for (const l of await layoutsOfPlaylist(c.xibo, p.playlistId)) if (!kept(l.layoutId)) staleLayouts.add(l.layoutId);
+    for (const l of await layoutsOfPlaylist(c.xibo, p.playlistId, ownership)) if (!kept(l.layoutId)) staleLayouts.add(l.layoutId);
   }
   for (const l of await c.xibo.listLayouts({ layout: prefix })) {
-    if (l.layout.startsWith(prefix) && !kept(l.layoutId)) staleLayouts.add(l.layoutId);
+    const inClientFolder = l.folderId === undefined || (folder !== undefined && Number(l.folderId) === folder.id);
+    if (l.layout.startsWith(prefix) && inClientFolder && !kept(l.layoutId)) staleLayouts.add(l.layoutId);
   }
   for (const id of staleLayouts) await ignoreNotFound(() => c.xibo.deleteLayout(id));
   for (const p of stalePlaylists) await ignoreNotFound(() => c.xibo.deletePlaylist(p.playlistId));
@@ -443,3 +460,47 @@ export const syncCampaignHandler: JobHandler = {
     }
   },
 };
+
+/** Marqueur du payload : tâche de passage au plein écran (T22), créée une seule fois par campagne. */
+export const FORMAT_MIGRATION_KEY = "formatMigration";
+
+/**
+ * T22 : appelée par la boucle du worker. Crée une tâche `sync_campaign`
+ * (rôle « system », client de la campagne) pour chaque campagne ACTIVE dont
+ * le contenu enregistré dans Xibo est encore à l'ancienne forme (clé sans
+ * `CONTENT_FORMAT`, layouts `type=media` affichés en petit) : la tâche
+ * construit le contenu plein écran, bascule les mêmes événements dessus puis
+ * retire l'ancien. Une seule fois par campagne (marqueur `formatMigration`
+ * du payload) ; jamais si une tâche est déjà active. Une campagne en pause
+ * passe au plein écran à sa reprise (qui la remet à jour). Renvoie le nombre
+ * de tâches créées.
+ */
+export async function scheduleCampaignFormatMigrations(deps: Pick<WorkerDeps, "db">): Promise<number> {
+  const due = await deps.db
+    .select({ id: campaigns.id, clientId: campaigns.clientId })
+    .from(campaigns)
+    .where(
+      sql`${campaigns.status} = 'active' AND ${campaigns.deletingAt} IS NULL
+        AND ${campaigns.xiboContentKey} IS NOT NULL AND ${campaigns.xiboContentKey} NOT LIKE ${`${CONTENT_FORMAT}:%`}
+        AND NOT EXISTS (
+          SELECT 1 FROM ${jobs} j
+          WHERE j.type = 'sync_campaign' AND j.client_id = ${campaigns.clientId} AND j.payload ->> 'campaignId' = ${campaigns.id}
+            AND (j.status IN ('pending', 'running', 'waiting') OR j.payload ->> ${FORMAT_MIGRATION_KEY} = 'true'))`,
+    )
+    .limit(100);
+  let created = 0;
+  for (const c of due) {
+    const rows = await deps.db
+      .insert(jobs)
+      .values({
+        type: "sync_campaign",
+        clientId: c.clientId,
+        createdByRole: "system",
+        payload: { campaignId: c.id, [CAMPAIGN_SYNC_REQUESTS_KEY]: 0, [FORMAT_MIGRATION_KEY]: true },
+      })
+      .onConflictDoNothing()
+      .returning({ id: jobs.id });
+    created += rows.length;
+  }
+  return created;
+}

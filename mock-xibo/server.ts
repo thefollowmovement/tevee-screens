@@ -1274,6 +1274,10 @@ export const ROUTES: RouteDef[] = [
       const name = q.requiredStr("name");
       const folderId = q.int("folderId") ?? l.folderId;
       getOr404(state.folders, folderId, "Folder");
+      // T22 : comme Xibo (supposé, à vérifier) : un même propriétaire ne peut pas avoir deux layouts du même nom.
+      if ([...state.layouts.values()].some((x) => x.layoutId !== l.layoutId && x.layout === name)) {
+        throw invalid(`You already own a Layout called '${name}'. Please choose another name.`, "name");
+      }
       // La campagne propre au layout prend son nom (campaignJson le dérive du layout).
       l.layout = name;
       l.folderId = folderId;

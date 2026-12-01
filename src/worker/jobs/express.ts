@@ -56,6 +56,7 @@ import {
   XiboNotFoundError,
   XiboUnavailableError,
   XiboUnexpectedResponseError,
+  XiboValidationError,
   type XiboClient,
   type XiboLayout,
   type XiboLayoutUsage,
@@ -63,11 +64,16 @@ import {
 } from "@/server/xibo";
 import type { WorkerDeps } from "../deps";
 import {
+  createdLayoutIds,
   ensureFullscreenContent,
   findDedicatedPlaylists,
   findLegacyLayouts,
   ignoreNotFound,
   layoutsOfPlaylist,
+  legacyName,
+  named,
+  rememberCreatedLayout,
+  type Ownership,
 } from "./fullscreen-content";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
@@ -138,43 +144,86 @@ const MEDIA_READY_MESSAGES = {
   timeout: EXPRESS_MESSAGES.mediaPreparingTimeout,
 } as const;
 
-/** T22 : playlist dédiée + layout plein écran `type=playlist` (voir fullscreen-content.ts). */
-async function ensureLayout(c: Ctx, xiboMediaId: number): Promise<{ layout: XiboLayout; folderId: number }> {
-  const folder = await findOrCreateClientFolder(c.xibo, c.clientId);
-  const { layout } = await ensureFullscreenContent(c.xibo, {
-    folderId: folder.id,
-    name: expressLayoutName(c.broadcast.id),
-    xiboMediaId,
-    messages: MEDIA_READY_MESSAGES,
-  });
-  return { layout, folderId: folder.id };
-}
+const warnOf = (c: Ctx) => (message: string) => c.run.deps.logger.warn(`Tâche ${c.run.job.id} (sync_express) : ${message}`);
+
+/** Ce qui fait qu'un layout est à cette diffusion (nom, dossier du client, ou créé par cette tâche). */
+const ownershipOf = (c: Ctx, folderId: number): Ownership => ({
+  folderId,
+  matches: named(expressLayoutName(c.broadcast.id)),
+  createdIds: createdLayoutIds(c.run),
+  warn: warnOf(c),
+});
 
 /**
  * Objets Xibo de la diffusion : ses playlists dédiées (nom exact, dossier du
- * client), les layouts qui les diffusent, et les anciens layouts `type=media`
- * du même nom (avant T22).
+ * client), les layouts À ELLE qui les diffusent, et les anciens layouts
+ * `type=media` du même nom (avant T22), jamais l'un des précédents.
  */
 async function xiboObjects(c: Ctx, folderId: number | null, xiboMediaId: number | null) {
   const name = expressLayoutName(c.broadcast.id);
   const playlists = folderId === null ? [] : await findDedicatedPlaylists(c.xibo, folderId, name, (n) => n === name);
   const layouts: XiboLayoutUsage[] = [];
-  for (const p of playlists) layouts.push(...(await layoutsOfPlaylist(c.xibo, p.playlistId)));
+  for (const p of playlists) layouts.push(...(await layoutsOfPlaylist(c.xibo, p.playlistId, ownershipOf(c, folderId!))));
   const legacy = await findLegacyLayouts(c.xibo, {
     name,
     folderId,
     xiboMediaId,
     exclude: new Set(layouts.map((l) => l.layoutId)),
-    warn: (message) => c.run.deps.logger.warn(`Tâche ${c.run.job.id} (sync_express) : ${message}`),
+    excludeCampaignIds: new Set(layouts.flatMap((l) => (l.campaignId === undefined ? [] : [l.campaignId]))),
+    warn: warnOf(c),
   });
   return { playlists, layouts, legacy };
 }
 
-/** Supprime les événements de la campagne propre d'un layout (si on la connaît). */
-async function removeEventsOfLayout(c: Ctx, layout: XiboLayoutUsage): Promise<boolean> {
+/**
+ * T22 : playlist dédiée + layout plein écran `type=playlist` (voir
+ * fullscreen-content.ts). Un ancien layout `type=media` qui porte encore le
+ * nom stable est d'abord renommé `…-ancien-<id>` (Xibo refuse sans doute deux
+ * layouts du même nom) ; il est retiré après la bascule de l'événement.
+ */
+async function ensureLayout(
+  c: Ctx,
+  xiboMediaId: number,
+): Promise<{ layout: XiboLayout; legacy: XiboLayoutUsage[] }> {
+  const folder = await findOrCreateClientFolder(c.xibo, c.clientId);
+  const name = expressLayoutName(c.broadcast.id);
+  const { legacy } = await xiboObjects(c, folder.id, xiboMediaId);
+  for (const old of legacy) {
+    if (old.layout !== name) continue;
+    try {
+      await c.xibo.editLayout(old.layoutId, { name: legacyName(name, old.layoutId), folderId: folder.id });
+    } catch (error) {
+      if (!(error instanceof XiboNotFoundError || error instanceof XiboValidationError)) throw error;
+      warnOf(c)(`ancien layout n° ${old.layoutId} non renommé (${error.message}).`);
+    }
+  }
+  const { layout } = await ensureFullscreenContent(c.xibo, {
+    folderId: folder.id,
+    name,
+    xiboMediaId,
+    messages: MEDIA_READY_MESSAGES,
+    createdIds: createdLayoutIds(c.run),
+    onLayoutCreated: (layoutId) => rememberCreatedLayout(c.run, layoutId),
+    warn: warnOf(c),
+  });
+  return { layout, legacy };
+}
+
+/**
+ * Supprime les événements de la campagne propre d'un layout (si on la
+ * connaît). `protect` : jamais l'événement enregistré de la diffusion ni un
+ * événement qui vise la campagne du layout courant.
+ */
+async function removeEventsOfLayout(
+  c: Ctx,
+  layout: XiboLayoutUsage,
+  protect?: { eventId: number | null; campaignId: number },
+): Promise<boolean> {
   if (layout.campaignId === undefined) return false;
+  if (protect && layout.campaignId === protect.campaignId) return false;
   let removed = false;
   for (const e of await eventsOfLayout(c, layout.campaignId)) {
+    if (protect && (e.eventId === protect.eventId || e.campaignId === protect.campaignId)) continue;
     await ignoreNotFound(() => c.xibo.deleteScheduleEvent(e.eventId));
     removed = true;
   }
@@ -182,14 +231,16 @@ async function removeEventsOfLayout(c: Ctx, layout: XiboLayoutUsage): Promise<bo
 }
 
 /**
- * T22 : anciens layouts `type=media` de la diffusion (et tout layout du même
- * nom qui ne diffuse pas sa playlist) : retirés une fois l'événement basculé
- * sur le nouveau layout plein écran (la diffusion en cours ne s'arrête pas).
+ * T22 : anciens layouts `type=media` de la diffusion : retirés une fois
+ * l'événement basculé sur le nouveau layout plein écran `current` (la
+ * diffusion en cours ne s'arrête pas). Jamais `current`, ni un layout de sa
+ * campagne, ni l'événement enregistré.
  */
-async function removeLegacyLayouts(c: Ctx, folderId: number, xiboMediaId: number): Promise<void> {
-  const { legacy } = await xiboObjects(c, folderId, xiboMediaId);
+async function removeLegacyLayouts(c: Ctx, legacy: XiboLayoutUsage[], current: XiboLayout): Promise<void> {
+  const protect = { eventId: c.broadcast.xiboEventId, campaignId: current.campaignId };
   for (const layout of legacy) {
-    await removeEventsOfLayout(c, layout);
+    if (layout.layoutId === current.layoutId || layout.campaignId === current.campaignId) continue;
+    await removeEventsOfLayout(c, layout, protect);
     await ignoreNotFound(() => c.xibo.deleteLayout(layout.layoutId));
   }
 }
@@ -330,14 +381,14 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       { key: "event", label: "Diffusion programmée sur les écrans", status: "pending" },
       { key: "collect", label: "Écrans prévenus", status: "pending" },
     ], "content");
-    const { layout, folderId } = await ensureLayout(c, xiboMediaId);
+    const { layout, legacy } = await ensureLayout(c, xiboMediaId);
     await run.setSteps([
       { key: "content", label: "Visuel préparé", status: "succeeded" },
       { key: "event", label: "Diffusion programmée sur les écrans", status: "running" },
       { key: "collect", label: "Écrans prévenus", status: "pending" },
     ], "event");
     await ensureEvent(c, layout, displayGroupIds);
-    await removeLegacyLayouts(c, folderId, xiboMediaId);
+    await removeLegacyLayouts(c, legacy, layout);
     await run.setSteps([
       { key: "content", label: "Visuel préparé", status: "succeeded" },
       { key: "event", label: "Diffusion programmée sur les écrans", status: "succeeded" },

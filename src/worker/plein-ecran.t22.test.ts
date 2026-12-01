@@ -275,12 +275,13 @@ describe("T22 — diffusion express en plein écran", () => {
     // État laissé par l'ancienne version : layout type=media (zone 640×360 au centre),
     // renommé et rangé chez le client, visé par l'événement ; pas de playlist dédiée.
     const legacy = await b.xibo.createFullscreenLayout({ id: m.xiboMediaId!, type: "media", backgroundColor: "#000000" });
-    await b.xibo.editLayout(legacy.layoutId, { name, folderId: folderOf(b.ids.A).id });
-    await b.xibo.publishLayout(legacy.layoutId);
     expect(b.mock.state.layouts.get(legacy.layoutId)!.regions[0]).toMatchObject({ width: 640, height: 360, top: 360, left: 640 });
     b.mock.state.events.get(eventId)!.campaignId = legacy.campaignId;
     for (const l of layoutsNamed(name)) if (l.layoutId !== legacy.layoutId) await b.xibo.deleteLayout(l.layoutId);
     for (const p of playlistsNamed(name)) await b.xibo.deletePlaylist(p.playlistId);
+    // Renommé après la suppression du nouveau (le simulé refuse deux layouts du même nom).
+    await b.xibo.editLayout(legacy.layoutId, { name, folderId: folderOf(b.ids.A).id });
+    await b.xibo.publishLayout(legacy.layoutId);
     expect(b.mock.state.events.has(eventId)).toBe(true);
 
     // Prochain passage (ex. écran repris par une autre diffusion, ou relance).
@@ -298,6 +299,12 @@ describe("T22 — diffusion express en plein écran", () => {
     expect(requests(from, "GET", new RegExp(`^/api/library/usage/layouts/${m.xiboMediaId}$`)).length).toBeGreaterThan(0);
     expect(b.mock.state.layouts.has(legacy.layoutId)).toBe(false);
     expect(expressEvents()).toHaveLength(1);
+    // T22 tour 2 : l'ancien est renommé « -ancien-<id> » AVANT la création du nouveau (noms uniques dans Xibo).
+    const sent = b.mock.requests().slice(from);
+    const renamed = sent.findIndex((r) => r.method === "PUT" && r.path === `/api/layout/${legacy.layoutId}`);
+    const created = sent.findIndex((r) => r.method === "POST" && r.path === "/api/layout/fullscreen");
+    expect(renamed).toBeGreaterThanOrEqual(0);
+    expect(renamed).toBeLessThan(created);
   });
 
   it("ancien layout type=media encore là au retrait (rapport du média en panne) : retrait quand même, l'ancien layout reste signalé au journal", async () => {
