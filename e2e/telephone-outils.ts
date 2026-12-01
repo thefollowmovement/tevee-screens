@@ -7,8 +7,11 @@ export const WIDTH = 360;
 /** Taille minimale d'une zone cliquable (CLAUDE.md : « Zones cliquables ≥ 44 px »). */
 export const MIN_TARGET = 44;
 
-/** Échoue s'il y a un défilement horizontal, en listant les éléments qui dépassent à droite. */
-export async function expectNoHorizontalScroll(page: Page, step: string) {
+/**
+ * Échoue s'il y a un défilement horizontal, en listant les éléments qui
+ * dépassent à droite. `soft` : l'échec est noté et le parcours continue.
+ */
+export async function expectNoHorizontalScroll(page: Page, step: string, { soft = false } = {}) {
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   if (scrollWidth <= WIDTH) return;
   const wide = await page.evaluate((width) => {
@@ -20,7 +23,7 @@ export async function expectNoHorizontalScroll(page: Page, step: string) {
     }
     return out.slice(0, 8);
   }, WIDTH);
-  expect(scrollWidth, `${step} : défilement horizontal (${wide.join(" | ")})`).toBeLessThanOrEqual(WIDTH);
+  (soft ? expect.soft : expect)(scrollWidth, `${step} : défilement horizontal (${wide.join(" | ")})`).toBeLessThanOrEqual(WIDTH);
 }
 
 /**

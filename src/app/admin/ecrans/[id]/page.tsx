@@ -84,7 +84,7 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
             </>
           )}
         </p>
-        <p className="text-prune/80">
+        <p className="wrap-anywhere text-prune/80">
           {assignedTo ? (
             <>
               {assignedTo.map((part, i) => (
@@ -144,7 +144,7 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
           {ownRestaurants.length > 1 && (
             <div className="flex flex-col gap-2">
               <h3 className="font-semibold text-prune-noir">{t("admin.screen.changeRestaurant")}</h3>
-              <p className="text-sm text-prune/80">
+              <p className="text-sm wrap-anywhere text-prune/80">
                 {t("admin.screen.staysWith", { client: screen.clientName ?? t("admin.screen.thisClient") })}
               </p>
               <MoveScreenForm
@@ -158,7 +158,7 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
           )}
           <div className="flex flex-col gap-2">
             <h3 className="font-semibold text-prune-noir">{t("admin.screen.changeClient")}</h3>
-            <p className="text-sm text-prune/80">
+            <p className="text-sm wrap-anywhere text-prune/80">
               {t("admin.screen.changeClientHelp", { client: screen.clientName ?? t("admin.screen.previousClient") })}
             </p>
             <AssignForm

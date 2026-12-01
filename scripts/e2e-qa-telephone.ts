@@ -9,6 +9,15 @@
 // Client à part (« QA Noms longs ») : les autres parcours ne le voient pas.
 // Deux comptes : qa-longs-fr@example.com (français) et
 // qa-longs-en@example.com (anglais). Refuse toute base qui n'est pas PGlite.
+//
+// T14r (pages de l'équipe Tevee à 360 px, e2e/admin-telephone.spec.ts) :
+// deux comptes admin dédiés (qa-longs-admin-fr@example.com en français,
+// qa-longs-admin-en@example.com en anglais, langue posée en base : le
+// parcours ne change jamais la langue de admin@example.com), un écran détecté
+// pas encore attribué au nom très long dont le retrait a échoué (suivi de
+// préparation, « Réessayer », formulaire d'attribution), deux écarts avec
+// Xibo sur l'écran A (réservés à l'équipe Tevee) et trois lignes du journal
+// d'audit. Chargé à chaque lancement e2e (plus de variable depuis T14r).
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createAuth } from "@/server/auth/better-auth";
@@ -17,12 +26,14 @@ import { addDays, parisDayOf } from "@/server/campaigns/calendar";
 import { DEMO_PASSWORD } from "@/server/db/seed";
 import {
   alerts,
+  auditLog,
   campaignMedia,
   campaignScreens,
   campaigns,
   clients,
   expressBroadcastScreens,
   expressBroadcasts,
+  jobs,
   media,
   restaurants,
   screenItems,
@@ -38,10 +49,14 @@ const ID = {
   client: "e2e-client-qa-longs",
   userFr: "e2e-user-qa-longs-fr",
   userEn: "e2e-user-qa-longs-en",
+  adminFr: "e2e-user-qa-longs-admin-fr",
+  adminEn: "e2e-user-qa-longs-admin-en",
   restaurantA: "e2e-restaurant-qa-longs-a",
   restaurantB: "e2e-restaurant-qa-longs-b",
   screenA: "e2e-screen-qa-longs-a",
   screenB: "e2e-screen-qa-longs-b",
+  /** Écran détecté par Xibo, pas encore attribué (T14r). */
+  screenNew: "e2e-screen-qa-longs-nouveau",
   mediaA: "0e2e0000-0000-4000-8000-0000000000b1",
   mediaB: "0e2e0000-0000-4000-8000-0000000000b2",
   mediaC: "0e2e0000-0000-4000-8000-0000000000b3",
@@ -77,6 +92,13 @@ async function main() {
       ]);
       await storePasswordHash(tx, ID.userFr, hash);
       await storePasswordHash(tx, ID.userEn, hash);
+      // T14r : équipe Tevee, un compte par langue (aucun ne change de langue pendant les parcours).
+      await tx.insert(users).values([
+        { id: ID.adminFr, email: "qa-longs-admin-fr@example.com", name: longWord("AdminQA", 100), role: "admin", locale: "fr" },
+        { id: ID.adminEn, email: "qa-longs-admin-en@example.com", name: longWord("AdminQAen", 100), role: "admin", locale: "en" },
+      ]);
+      await storePasswordHash(tx, ID.adminFr, hash);
+      await storePasswordHash(tx, ID.adminEn, hash);
       await tx.insert(media).values([
         { id: ID.mediaA, clientId: ID.client, name: QA_LONG.mediaA, type: "image", sizeBytes: 512_000, mimeType: "image/png", xiboMediaId: 9601, width: 1920, height: 1080 },
         { id: ID.mediaB, clientId: ID.client, name: QA_LONG.mediaB, type: "image", sizeBytes: 640_000, mimeType: "image/png", xiboMediaId: 9602, width: 1920, height: 1080 },
@@ -125,6 +147,35 @@ async function main() {
           publishedAt: new Date(now.getTime() - 2 * hour),
         },
       ]);
+      // T14r : écran détecté pas encore attribué, au nom (donné dans Xibo) très long ;
+      // son dernier retrait a échoué (suivi de préparation avec « Réessayer »).
+      await tx.insert(screens).values({
+        id: ID.screenNew,
+        clientId: null,
+        restaurantId: null,
+        name: QA_LONG.screenNew,
+        xiboDisplayId: 9703,
+        online: true,
+        lastSeenAt: now,
+      });
+      await tx.insert(jobs).values({
+        id: "e2e-job-qa-longs-retrait",
+        clientId: null,
+        type: "prepare_screen",
+        payload: { screenId: ID.screenNew },
+        status: "failed",
+        createdByRole: "admin",
+        attempts: 3,
+        currentStep: "schedule",
+        steps: [
+          { key: "playlist", label: "Playlist de l'écran vidée", status: "succeeded" },
+          { key: "schedule", label: "Événements de l'ancien client retirés", status: "failed" },
+          { key: "collect", label: "Synchronisation de l'écran", status: "pending" },
+        ],
+        error: `Retrait de l'écran « ${QA_LONG.screenNew} » impossible : ${longWord("ErreurTechnique", 200)}`,
+        createdAt: new Date(now.getTime() - 3 * hour),
+        finishedAt: new Date(now.getTime() - 2 * hour),
+      });
       await tx.insert(screenItems).values([
         ...itemsA.map((i, position) => ({ ...i, screenId: ID.screenA, position, xiboWidgetId: 9801 + position })),
         ...itemsB.map((i, position) => ({ ...i, screenId: ID.screenB, position, xiboWidgetId: 9811 + position })),
@@ -170,6 +221,38 @@ async function main() {
         targetId: ID.screenB,
         details: { screenId: ID.screenB },
       });
+      // T14r : écarts avec Xibo sur l'écran A (équipe Tevee seulement, comme le worker les écrit).
+      const head = `Écran « ${QA_LONG.screenA} » (client « ${QA_LONG.client} », écran Xibo n° 9701)`;
+      await tx.insert(alerts).values([
+        {
+          clientId: ID.client,
+          type: "reconcile_drift",
+          level: "critical",
+          adminOnly: true,
+          targetType: "reconcile",
+          targetId: `${ID.screenA}:layout_missing`,
+          details: { screenId: ID.screenA, kind: "layout_missing", key: "layout_missing", scope: "objects", layoutId: 9731 },
+          message: `${head} : la mise en page plein écran (layout n° 9731) est introuvable dans Xibo. Relancer la préparation de l'écran.`,
+          createdAt: new Date(now.getTime() - 5 * hour),
+        },
+        {
+          clientId: ID.client,
+          type: "reconcile_drift",
+          level: "warning",
+          adminOnly: true,
+          targetType: "reconcile",
+          targetId: `${ID.screenA}:widget_missing:9601`,
+          details: { screenId: ID.screenA, kind: "widget_missing", key: "widget_missing:9601", scope: "widgets", mediaName: QA_LONG.mediaA, missing: 1, expectedCount: 3 },
+          message: `${head} : le média « ${QA_LONG.mediaA} » (média Xibo n° 9601) manque dans la playlist dédiée n° 9721.`,
+          createdAt: new Date(now.getTime() - 4 * hour),
+        },
+      ]);
+      // T14r : lignes du journal d'audit (noms longs dans l'auteur, l'espace, la cible et les détails).
+      await tx.insert(auditLog).values([
+        { actorUserId: ID.adminFr, clientId: ID.client, action: "client.create", targetType: "client", targetId: ID.client, details: { name: QA_LONG.client }, createdAt: new Date(now.getTime() - 48 * hour) },
+        { actorUserId: ID.adminFr, actingAsClientId: ID.client, clientId: ID.client, action: "space.open", targetType: "client", targetId: ID.client, details: {}, createdAt: new Date(now.getTime() - 47 * hour) },
+        { actorUserId: ID.userFr, clientId: ID.client, action: "restaurant.rename", targetType: "restaurant", targetId: ID.restaurantA, details: { name: QA_LONG.restaurantA }, createdAt: new Date(now.getTime() - 46 * hour) },
+      ]);
     });
   } finally {
     await handle.close();

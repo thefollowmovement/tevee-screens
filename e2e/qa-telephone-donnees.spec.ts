@@ -13,9 +13,8 @@
 // 3. Isolation : les comptes du Comptoir et de la Boulangerie ne voient ni
 //    « Le Petit Zinc » ni « QA Noms longs », et leurs adresses directes
 //    (écran, campagne, média) sont refusées.
-// Lancer : npm run build puis (E2E_QA_NOMS_LONGS=1 : client « QA Noms longs »
-// rempli au lancement ; sans elle, les tests de ce client sont sautés)
-//   E2E_QA_NOMS_LONGS=1 PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome E2E_PORT=3183 npx playwright test e2e/qa-telephone-donnees.spec.ts
+// Lancer : npm run build puis (client « QA Noms longs » rempli à chaque lancement depuis T14r)
+//   PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome E2E_PORT=3183 npx playwright test e2e/qa-telephone-donnees.spec.ts
 import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
 import { en } from "../src/i18n/en";
 import { fr } from "../src/i18n/fr";
@@ -23,8 +22,6 @@ import { QA_LONG } from "./qa-noms-longs";
 import { DEMO_PASSWORD, expectTargetsBigEnough, MIN_TARGET, WIDTH } from "./telephone-outils";
 
 type Dict = Record<keyof typeof fr, string>;
-/** Client « QA Noms longs » rempli au lancement (voir playwright.config.ts). */
-const LONGS = Boolean(process.env.E2E_QA_NOMS_LONGS);
 
 async function login(page: Page, email: string, locale: "fr" | "en") {
   const d: Dict = locale === "en" ? en : fr;
@@ -108,7 +105,6 @@ async function longContext(browser: Browser, info: TestInfo, ip: string) {
 for (const account of LONG_ACCOUNTS) {
   test(`QA T14o : noms très longs sans espace, compte en ${account.locale} (360 px) — écrans, médiathèque, alertes, réglages`, async ({ browser }, info) => {
     test.skip(info.project.name !== "telephone", "Vérification téléphone seulement");
-    test.skip(!LONGS, "Client « QA Noms longs » absent (E2E_QA_NOMS_LONGS=1)");
     test.setTimeout(240_000);
     const context = await longContext(browser, info, account.ip);
     const page = await context.newPage();
@@ -159,7 +155,6 @@ for (const account of LONG_ACCOUNTS) {
     // liste, le bouton « Arrêter » de la diffusion en cours ne reçoit plus le
     // toucher (Playwright : « <label> … intercepts pointer events »).
     // Corrigé au tour 3 de T14o (grilles en minmax(0,1fr), min-w-0, wrap-anywhere).
-    test.skip(!LONGS, "Client « QA Noms longs » absent (E2E_QA_NOMS_LONGS=1)");
     test.setTimeout(180_000);
     const d: Dict = account.locale === "en" ? en : fr;
     const context = await longContext(browser, info, account.ip);

@@ -59,7 +59,7 @@ function RestaurantAccessFields({
   };
   return (
     <fieldset className="flex min-w-0 flex-col gap-1">
-      <legend className="mb-1 text-sm font-semibold text-prune-noir">{legend}</legend>
+      <legend className="mb-1 text-sm font-semibold wrap-anywhere text-prune-noir">{legend}</legend>
       <label className={choice}>
         <input
           type="radio"
@@ -261,7 +261,7 @@ export function NewUserForm({
             className={field}
           />
         </label>
-        <p className="text-sm text-prune/75">{t("admin.newUser.role", { client: clientName })}</p>
+        <p className="text-sm wrap-anywhere text-prune/75">{t("admin.newUser.role", { client: clientName })}</p>
         {restaurants.length >= 2 && (
           <RestaurantAccessFields
             key={round}
@@ -283,8 +283,8 @@ export function NewUserForm({
           data-testid="mot-de-passe-initial"
           className="flex flex-col gap-2 rounded-2xl border-2 border-prune-noir bg-creme p-4 text-prune-noir"
         >
-          <p className="font-bold">{t("admin.newUser.created", { name: state.name, email: state.email })}</p>
-          {state.access && <p data-testid="acces-nouveau-compte">{t("admin.newUser.access", { access: state.access })}</p>}
+          <p className="font-bold wrap-anywhere">{t("admin.newUser.created", { name: state.name, email: state.email })}</p>
+          {state.access && <p data-testid="acces-nouveau-compte" className="wrap-anywhere">{t("admin.newUser.access", { access: state.access })}</p>}
           <p>
             {t("admin.newUser.password")}{" "}
             <code className="rounded bg-white px-2 py-1 font-mono text-base break-all select-all">{state.initialPassword}</code>

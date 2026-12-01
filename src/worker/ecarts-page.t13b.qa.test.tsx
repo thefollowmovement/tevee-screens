@@ -190,7 +190,7 @@ describe("QA T13b — mobile (375 px) : contrôle statique du rendu", () => {
   // Playwright n'a pas été lancé (pas de build ni de données d'écart dans le
   // jeu e2e) : on vérifie au moins que chaque zone cliquable a une hauteur
   // minimale de 44 px (min-h-11) et que les textes longs peuvent se couper.
-  it("liens, boutons et « Détail technique » : min-h-11 ; noms longs : break-words", async () => {
+  it("liens, boutons et « Détail technique » : min-h-11 ; noms longs : break-words, titre en wrap-anywhere (T14r)", async () => {
     const [s1] = screenIds;
     await attach(s1!, f.ids.A, "É".repeat(120));
     await db()
@@ -202,7 +202,8 @@ describe("QA T13b — mobile (375 px) : contrôle statique du rendu", () => {
     const interactive = main.match(/<(a|button|summary)\b[^>]*>/g) ?? [];
     expect(interactive.length).toBeGreaterThanOrEqual(3);
     for (const tag of interactive) expect(tag).toMatch(/min-h-11/);
-    expect(main).toMatch(/<h2[^>]*break-words/);
+    // T14r : le nom de l'écran (lien inline-flex) va à la ligne n'importe où (wrap-anywhere, plus fort que break-words).
+    expect(main).toMatch(/<h2[^>]*wrap-anywhere/);
     expect(main).toMatch(/<p class="whitespace-pre-wrap break-words">x{2000}<\/p>/);
   });
 });

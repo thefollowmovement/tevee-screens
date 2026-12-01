@@ -67,12 +67,12 @@ export default async function JournalPage({ searchParams }: PageProps<"/admin/jo
       <p className="text-prune/80">{t("admin.log.intro")}</p>
 
       <form method="get" action="/admin/journal" className="flex flex-wrap items-end gap-3 rounded-2xl bg-white px-5 py-4 shadow-sm">
-        <label className="flex flex-col gap-1 text-sm font-semibold text-prune-noir">
+        <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm font-semibold text-prune-noir">
           {t("admin.log.client")}
           <select
             name="client"
             defaultValue={clientId ?? ""}
-            className="min-h-11 rounded-lg border-2 border-prune/30 bg-white px-3 font-normal"
+            className="min-h-11 max-w-full rounded-lg border-2 border-prune/30 bg-white px-3 font-normal"
           >
             <option value="">{t("admin.log.allClients")}</option>
             {allClients.map((c) => (
@@ -83,12 +83,12 @@ export default async function JournalPage({ searchParams }: PageProps<"/admin/jo
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm font-semibold text-prune-noir">
+        <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm font-semibold text-prune-noir">
           {t("admin.log.action")}
           <select
             name="action"
             defaultValue={action ?? ""}
-            className="min-h-11 rounded-lg border-2 border-prune/30 bg-white px-3 font-normal"
+            className="min-h-11 max-w-full rounded-lg border-2 border-prune/30 bg-white px-3 font-normal"
           >
             <option value="">{t("admin.log.allActions")}</option>
             {actions.map((a) => (

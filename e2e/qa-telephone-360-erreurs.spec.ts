@@ -78,7 +78,7 @@ test.describe("QA T16c2 : téléphone 360 px, états d'erreur en anglais", () =>
       await expect(page.getByTestId("erreur-formulaire")).toHaveText(en["campaignActions.formInvalid"]);
       await expectFits(page, "campagne refusée");
       await expectVisibleInside(page, "campagne refusée", "erreur-formulaire");
-      await expectNoFrench(page, "campagne refusée", [/Café \+ croissant 3 €/g, /Formule déjeuner[^\n]*/g, /Pâtisserie[^\n]*/g]);
+      await expectNoFrench(page, "campagne refusée", [/Formule déjeuner[^\n]*/g, /Pâtisserie[^\n]*/g]);
 
       await page.goto("/diffusion-express");
       await page.getByRole("button", { name: en["express.submit"] }).click();

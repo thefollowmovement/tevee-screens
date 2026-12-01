@@ -75,7 +75,7 @@ function ScreenCard({ group: g, locale }: { group: DriftScreenGroup; locale: Loc
     <li data-testid="ecart-ecran" data-ecran={g.screenId} className={`${card} flex min-w-0 flex-col gap-3`}>
       <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3">
         <header className="flex min-w-0 flex-col gap-1">
-          <h2 id={titleId} className="text-xl font-bold break-words text-prune-noir">
+          <h2 id={titleId} className="text-xl font-bold wrap-anywhere text-prune-noir">
             {g.href ? (
               <Link href={g.href} className="inline-flex min-h-11 items-center underline">
                 {g.screenName}

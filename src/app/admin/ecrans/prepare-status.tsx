@@ -69,7 +69,7 @@ export function PrepareStatus({
       {view.state === "failed" && canRetry && <RetryButton expected={expected} screenName={screenName} locale={locale} />}
       <details className="text-sm text-prune/90">
         <summary className="flex min-h-11 cursor-pointer items-center font-semibold">{t("admin.technicalDetail")}</summary>
-        <dl data-testid="detail-technique-tache" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 break-words">
+        <dl data-testid="detail-technique-tache" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 break-words">
           <dt>{t("admin.prepare.job")}</dt>
           <dd className="font-mono text-xs break-all">{view.jobId}</dd>
           <dt>{t("admin.prepare.createdAt")}</dt>
