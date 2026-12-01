@@ -95,6 +95,26 @@ export interface MockMedia {
   released?: number;
   /** T20 : instant (ms) où un média « en cours de conversion » devient prêt (absent = jamais tout seul). */
   releaseAt?: number;
+  /**
+   * T22 : taille propre du média en pixels (interne au mock, non renvoyée par
+   * GET /library). Absente = `MOCK_MEDIA_SIZE`. Sert à dimensionner la zone
+   * d'un layout plein écran créé avec `type=media`.
+   */
+  width?: number;
+  height?: number;
+}
+
+/** T22 : taille propre d'un média dont on ne connaît pas les dimensions (plus petite que la page 1080p). */
+export const MOCK_MEDIA_SIZE = { width: 1280, height: 720 } as const;
+
+/** T22 : zone (region) d'un layout, en pixels de la page du layout (noms du modèle Region du swagger). */
+export interface MockRegion {
+  regionId: number;
+  width: number;
+  height: number;
+  top: number;
+  left: number;
+  zIndex: number;
 }
 
 export interface MockLayout {
@@ -112,6 +132,13 @@ export interface MockLayout {
   sourceId: number;
   /** Simplification du mock : dossier de la playlist ou du média source (à vérifier sur le vrai Xibo). */
   folderId: number;
+  /**
+   * T22 : zones du layout (renvoyées par GET /layout avec embed=regions).
+   * `type=playlist` → une zone pleine page ; `type=media` → une zone à la
+   * taille propre du média, centrée (constat sur le vrai Xibo 4.5.6 : vidéo
+   * « en petit, au centre »).
+   */
+  regions: MockRegion[];
 }
 
 export interface MockCampaign {
@@ -175,7 +202,15 @@ export interface MockState {
   screenshotOverrides?: Map<number, Uint8Array>;
   /** T20 : durée (ms) pendant laquelle un média neuf reste « en cours de conversion » (absent = option du serveur). */
   mediaConversionMs?: number;
-  nextId: Record<"folder" | "displayGroup" | "playlist" | "widget" | "media" | "layout" | "campaign" | "event", number>;
+  /**
+   * T22/T23 : comme le vrai Xibo 4.5.6, GET /layout ne renvoie pas les layouts
+   * créés par POST /layout/fullscreen (tous ceux du mock). Désactivé par
+   * défaut (la préparation des écrans et la réconciliation s'en servent
+   * encore : T23) ; les tests T22 l'activent pour prouver que les diffusions
+   * express et les campagnes n'en dépendent pas.
+   */
+  hideFullscreenLayouts?: boolean;
+  nextId: Record<"folder" | "displayGroup" | "playlist" | "widget" | "media" | "layout" | "campaign" | "event" | "region", number>;
 }
 
 export const ALWAYS_DAYPART_ID = 2;
@@ -291,6 +326,7 @@ export function createInitialState(nowSeconds = Math.floor(Date.now() / 1000)): 
       layout: 600,
       campaign: 700,
       event: 800,
+      region: 900,
     },
   };
 }

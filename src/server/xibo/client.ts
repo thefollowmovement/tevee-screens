@@ -23,6 +23,7 @@ import type {
   XiboFolder,
   XiboLayout,
   XiboLayoutFilter,
+  XiboLayoutUsage,
   XiboMedia,
   XiboMediaFilter,
   XiboPlaylist,
@@ -332,16 +333,44 @@ export class XiboClient {
    *   liste ou `{ data: [...] }` avec un `layoutId` entier sur chaque ligne.
    * Toute autre forme : erreur (jamais « aucun layout » par défaut).
    */
-  async listLayoutsUsingPlaylist(playlistId: number): Promise<{ layoutId: number; layout?: string }[]> {
-    const operation = "GET /playlist/usage/layouts/{playlistId}";
-    const { data, headers } = await this.#http.request<unknown>("GET", "/playlist/usage/layouts/{playlistId}", {
-      path: { playlistId },
-    });
+  async listLayoutsUsingPlaylist(playlistId: number): Promise<XiboLayoutUsage[]> {
+    return this.#rapportLayouts("/playlist/usage/layouts/{playlistId}", { playlistId });
+  }
+
+  /** Supprime une playlist et ses widgets (supprimer d'abord les layouts qui la diffusent). */
+  async deletePlaylist(playlistId: number): Promise<void> {
+    await this.#action("DELETE", "/playlist/{playlistId}", { path: { playlistId } });
+  }
+
+  /**
+   * Rapport d'utilisation « layouts » (playlist ou média, même forme supposée).
+   * T22 : chaque ligne garde aussi `campaignId`, `publishedStatusId` et
+   * `folderId` quand Xibo les renvoie en entiers positifs (sinon absents :
+   * l'appelant les relit ou s'arrête) ; `layout` seulement si c'est un texte.
+   */
+  async #rapportLayouts(route: string, path: Record<string, number>): Promise<XiboLayoutUsage[]> {
+    const operation = `GET ${route}`;
+    const { data, headers } = await this.#http.request<unknown>("GET", route, { path });
     const contenu = data !== null && typeof data === "object" && !Array.isArray(data) ? (data as { data?: unknown }).data : undefined;
     if (typeof contenu === "string" && headers.get("X-Total-Count") === "0") return [];
     const lignes = Array.isArray(data) ? data : Array.isArray(contenu) ? contenu : null;
     if (lignes === null) throw reponseInattendue(operation, "une liste était attendue");
-    return lignes.map((ligne) => avecId<{ layoutId: number; layout?: string }>(ligne, "layoutId", operation));
+    return lignes.map((ligne) => {
+      const o = avecId<Record<string, unknown>>(ligne, "layoutId", operation);
+      const entier = (champ: string): number | undefined => {
+        const v = Number(o[champ]);
+        return typeof o[champ] !== "boolean" && o[champ] !== null && o[champ] !== "" && Number.isInteger(v) && v > 0 ? v : undefined;
+      };
+      const usage: XiboLayoutUsage = { layoutId: o.layoutId as number };
+      if (typeof o.layout === "string") usage.layout = o.layout;
+      const campaignId = entier("campaignId");
+      if (campaignId !== undefined) usage.campaignId = campaignId;
+      const publishedStatusId = entier("publishedStatusId");
+      if (publishedStatusId !== undefined) usage.publishedStatusId = publishedStatusId;
+      const folderId = entier("folderId");
+      if (folderId !== undefined) usage.folderId = folderId;
+      return usage;
+    });
   }
 
   /**
@@ -493,6 +522,15 @@ export class XiboClient {
       path: { mediaId },
       form: { forceDelete: options.forceDelete ?? false, purge: options.purge },
     });
+  }
+
+  /**
+   * T22 : layouts qui utilisent ce média (rapport d'utilisation de Xibo, même
+   * forme que celui des playlists : à vérifier sur le vrai Xibo). Sert à
+   * retrouver les anciens layouts `type=media` (cachés de GET /layout).
+   */
+  async listLayoutsUsingMedia(mediaId: number): Promise<XiboLayoutUsage[]> {
+    return this.#rapportLayouts("/library/usage/layouts/{mediaId}", { mediaId });
   }
 
   async isMediaUsed(mediaId: number): Promise<boolean> {

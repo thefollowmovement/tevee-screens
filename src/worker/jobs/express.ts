@@ -5,8 +5,11 @@
 // recommence avec l'état le plus récent (réussite conditionnelle du runner).
 //
 // Diffusion à lancer (en attente ou en cours, fin pas encore passée) :
-//   1. contenu : un layout plein écran du média (type « media »), publié,
-//      nommé `tevee-express-<id>`, rangé dans le dossier du client ;
+//   1. contenu PLEIN ÉCRAN (T22, fullscreen-content.ts) : une playlist dédiée
+//      `tevee-express-<id>` (le média seul) dans le dossier du client, et un
+//      layout `type=playlist` du même nom, publié. Un ancien layout `type=media`
+//      (avant T22, affiché en petit au centre) est retiré APRÈS que
+//      l'événement a été basculé sur le nouveau layout (pas de coupure) ;
 //   2. UN événement de type layout (campagne propre au layout), priorité 10,
 //      `fromDt` = début, `toDt` = fin (heures murales de Paris, comme T09a),
 //      sur les groupes d'écrans dédiés de tous les écrans ; enregistré dans
@@ -14,12 +17,15 @@
 //   3. collectNow sur chaque groupe (un échec ne fait pas échouer la
 //      diffusion : l'écran la prendra à sa prochaine connexion).
 // Diffusion annulée ou finie : événement(s) retiré(s) (404 = déjà parti),
-// collectNow, layout supprimé, `xibo_event_id` effacé, statut « terminée »
-// si la fin est passée (une annulation reste « annulée »).
+// collectNow, layout(s) puis playlist dédiée supprimés, `xibo_event_id`
+// effacé, statut « terminée » si la fin est passée (une annulation reste
+// « annulée »).
 //
-// IDEMPOTENT : le layout est retrouvé par son nom, l'événement par la campagne
-// propre du layout (un événement créé dont la réponse s'est perdue est repris,
-// pas recréé). Écritures en base : accès système, toujours limitées au client
+// IDEMPOTENT : la playlist est retrouvée par son nom exact dans le dossier du
+// client, le layout par le rapport d'utilisation de la playlist (Xibo cache
+// les layouts plein écran de GET /layout), l'événement par la campagne propre
+// du layout (un événement créé dont la réponse s'est perdue est repris, pas
+// recréé). Écritures en base : accès système, toujours limitées au client
 // de la tâche. Lectures : via la garde, avec le contexte du job.
 //
 // Remplacement (T10b1b) : une diffusion plus récente du même client qui
@@ -42,6 +48,7 @@ import { expressBroadcasts, jobs } from "@/server/db/schema";
 import { EXPRESS_MESSAGES, EXPRESS_PRIORITY } from "@/server/express/rules";
 import { parisWallCandidates, toParisInputValue } from "@/server/publish/period";
 import {
+  findClientFolder,
   findOrCreateClientFolder,
   formatXiboDate,
   XIBO_EVENT_TYPE,
@@ -51,16 +58,23 @@ import {
   XiboUnexpectedResponseError,
   type XiboClient,
   type XiboLayout,
+  type XiboLayoutUsage,
   type XiboScheduleInput,
 } from "@/server/xibo";
 import type { WorkerDeps } from "../deps";
-import { publishIfDraft } from "./campaign";
-import { assertMediaReady, MediaConvertingError, usingMedia, waitForMedia } from "./media-ready";
+import {
+  ensureFullscreenContent,
+  findDedicatedPlaylists,
+  findLegacyLayouts,
+  ignoreNotFound,
+  layoutsOfPlaylist,
+} from "./fullscreen-content";
+import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 
 export { EXPRESS_MESSAGES };
 
-/** Nom stable du layout d'une diffusion (retrouvé après une interruption). */
+/** Nom stable de la playlist et du layout d'une diffusion (retrouvés après une interruption). */
 export function expressLayoutName(broadcastId: string): string {
   return `tevee-express-${broadcastId}`;
 }
@@ -81,14 +95,6 @@ export function expressXiboWindow(startsAt: Date, endsAt: Date): { fromDt: strin
 }
 
 const lowest = <T>(items: T[], id: (item: T) => number): T | undefined => [...items].sort((a, b) => id(a) - id(b))[0];
-
-async function ignoreNotFound(action: () => Promise<void>): Promise<void> {
-  try {
-    await action();
-  } catch (error) {
-    if (!(error instanceof XiboNotFoundError)) throw error;
-  }
-}
 
 interface Ctx {
   run: JobRun;
@@ -125,14 +131,6 @@ async function recordRemoved(c: Ctx, now: Date): Promise<void> {
     .where(broadcastOfJob(c));
 }
 
-async function findLayout(c: Ctx): Promise<XiboLayout | undefined> {
-  const name = expressLayoutName(c.broadcast.id);
-  return lowest(
-    (await c.xibo.listLayouts({ layout: name })).filter((l) => l.layout === name),
-    (l) => l.layoutId,
-  );
-}
-
 /** T20 : messages du visuel en cours de préparation dans Xibo. */
 const MEDIA_READY_MESSAGES = {
   tooLarge: EXPRESS_MESSAGES.mediaTooLarge,
@@ -140,21 +138,60 @@ const MEDIA_READY_MESSAGES = {
   timeout: EXPRESS_MESSAGES.mediaPreparingTimeout,
 } as const;
 
-async function ensureLayout(c: Ctx, xiboMediaId: number): Promise<XiboLayout> {
-  let layout = await findLayout(c);
-  if (!layout) {
-    // T20 : Xibo refuse un média pas encore converti (attente, voir media-ready.ts).
-    await assertMediaReady(c.xibo, xiboMediaId, MEDIA_READY_MESSAGES);
-    const folder = await findOrCreateClientFolder(c.xibo, c.clientId);
-    // Durée du layout = durée du média (Xibo la prend du média).
-    layout = await usingMedia(c.xibo, xiboMediaId, MEDIA_READY_MESSAGES, () =>
-      c.xibo.createFullscreenLayout({ id: xiboMediaId, type: "media", backgroundColor: "#000000" }),
-    );
-    await c.xibo.editLayout(layout.layoutId, { name: expressLayoutName(c.broadcast.id), folderId: folder.id });
+/** T22 : playlist dédiée + layout plein écran `type=playlist` (voir fullscreen-content.ts). */
+async function ensureLayout(c: Ctx, xiboMediaId: number): Promise<{ layout: XiboLayout; folderId: number }> {
+  const folder = await findOrCreateClientFolder(c.xibo, c.clientId);
+  const { layout } = await ensureFullscreenContent(c.xibo, {
+    folderId: folder.id,
+    name: expressLayoutName(c.broadcast.id),
+    xiboMediaId,
+    messages: MEDIA_READY_MESSAGES,
+  });
+  return { layout, folderId: folder.id };
+}
+
+/**
+ * Objets Xibo de la diffusion : ses playlists dédiées (nom exact, dossier du
+ * client), les layouts qui les diffusent, et les anciens layouts `type=media`
+ * du même nom (avant T22).
+ */
+async function xiboObjects(c: Ctx, folderId: number | null, xiboMediaId: number | null) {
+  const name = expressLayoutName(c.broadcast.id);
+  const playlists = folderId === null ? [] : await findDedicatedPlaylists(c.xibo, folderId, name, (n) => n === name);
+  const layouts: XiboLayoutUsage[] = [];
+  for (const p of playlists) layouts.push(...(await layoutsOfPlaylist(c.xibo, p.playlistId)));
+  const legacy = await findLegacyLayouts(c.xibo, {
+    name,
+    folderId,
+    xiboMediaId,
+    exclude: new Set(layouts.map((l) => l.layoutId)),
+    warn: (message) => c.run.deps.logger.warn(`Tâche ${c.run.job.id} (sync_express) : ${message}`),
+  });
+  return { playlists, layouts, legacy };
+}
+
+/** Supprime les événements de la campagne propre d'un layout (si on la connaît). */
+async function removeEventsOfLayout(c: Ctx, layout: XiboLayoutUsage): Promise<boolean> {
+  if (layout.campaignId === undefined) return false;
+  let removed = false;
+  for (const e of await eventsOfLayout(c, layout.campaignId)) {
+    await ignoreNotFound(() => c.xibo.deleteScheduleEvent(e.eventId));
+    removed = true;
   }
-  const found = layout;
-  await usingMedia(c.xibo, xiboMediaId, MEDIA_READY_MESSAGES, () => publishIfDraft(c.xibo, found));
-  return layout;
+  return removed;
+}
+
+/**
+ * T22 : anciens layouts `type=media` de la diffusion (et tout layout du même
+ * nom qui ne diffuse pas sa playlist) : retirés une fois l'événement basculé
+ * sur le nouveau layout plein écran (la diffusion en cours ne s'arrête pas).
+ */
+async function removeLegacyLayouts(c: Ctx, folderId: number, xiboMediaId: number): Promise<void> {
+  const { legacy } = await xiboObjects(c, folderId, xiboMediaId);
+  for (const layout of legacy) {
+    await removeEventsOfLayout(c, layout);
+    await ignoreNotFound(() => c.xibo.deleteLayout(layout.layoutId));
+  }
 }
 
 /** Événements de type layout qui visent la campagne propre au layout de la diffusion. */
@@ -231,6 +268,17 @@ async function targets(c: Ctx, screenIds: string[]) {
   return { xiboMediaId: m.xiboMediaId, displayGroupIds };
 }
 
+/** Média Xibo de la diffusion (pour retrouver un ancien layout `type=media`), s'il existe encore. */
+async function mediaForCleanup(c: Ctx): Promise<number | null> {
+  try {
+    const m = await c.run.data.media.get(c.run.access, c.broadcast.mediaId);
+    return m.clientId === c.clientId ? m.xiboMediaId : null;
+  } catch (error) {
+    if (!(error instanceof NotFoundError)) throw error;
+    return null;
+  }
+}
+
 async function displayGroupsForCleanup(c: Ctx, screenIds: string[]): Promise<number[]> {
   const ids: number[] = [];
   for (const screenId of screenIds) {
@@ -282,13 +330,14 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       { key: "event", label: "Diffusion programmée sur les écrans", status: "pending" },
       { key: "collect", label: "Écrans prévenus", status: "pending" },
     ], "content");
-    const layout = await ensureLayout(c, xiboMediaId);
+    const { layout, folderId } = await ensureLayout(c, xiboMediaId);
     await run.setSteps([
       { key: "content", label: "Visuel préparé", status: "succeeded" },
       { key: "event", label: "Diffusion programmée sur les écrans", status: "running" },
       { key: "collect", label: "Écrans prévenus", status: "pending" },
     ], "event");
     await ensureEvent(c, layout, displayGroupIds);
+    await removeLegacyLayouts(c, folderId, xiboMediaId);
     await run.setSteps([
       { key: "content", label: "Visuel préparé", status: "succeeded" },
       { key: "event", label: "Diffusion programmée sur les écrans", status: "succeeded" },
@@ -316,15 +365,16 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     await ignoreNotFound(() => c.xibo.deleteScheduleEvent(broadcast.xiboEventId!));
     removed = true;
   }
-  const layout = await findLayout(c);
-  if (layout) {
-    for (const e of await eventsOfLayout(c, layout.campaignId)) {
-      await ignoreNotFound(() => c.xibo.deleteScheduleEvent(e.eventId));
-      removed = true;
-    }
+  const folder = await findClientFolder(c.xibo, c.clientId);
+  const objects = await xiboObjects(c, folder?.id ?? null, await mediaForCleanup(c));
+  const layouts = [...objects.layouts, ...objects.legacy];
+  for (const layout of layouts) {
+    if (await removeEventsOfLayout(c, layout)) removed = true;
   }
   if (removed) await collectNow(c, [...new Set(await displayGroupsForCleanup(c, allScreenIds))]);
-  if (layout) await ignoreNotFound(() => c.xibo.deleteLayout(layout.layoutId));
+  // Layouts d'abord, puis la playlist dédiée (plus rien ne la diffuse).
+  for (const layout of layouts) await ignoreNotFound(() => c.xibo.deleteLayout(layout.layoutId));
+  for (const playlist of objects.playlists) await ignoreNotFound(() => c.xibo.deletePlaylist(playlist.playlistId));
   await recordRemoved(c, now);
   await run.setSteps([{ key: "remove", label: "Diffusion retirée des écrans", status: "succeeded" }]);
   return succeeded;

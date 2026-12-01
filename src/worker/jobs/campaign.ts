@@ -4,24 +4,30 @@
 // recommence avec l'état le plus récent (réussite conditionnelle du runner).
 //
 // Campagne active :
-//   1. contenu : un layout plein écran par média (type « media », durée du
-//      média), publié, nommé `tevee-campagne-<id>-<signature>-<n>`, regroupés
-//      dans une campagne Xibo `tevee-campagne-<id>-<signature>` rangée dans le
-//      dossier du client. La signature dépend de la liste des médias : si elle
-//      change, un NOUVEAU contenu est construit (l'ancien reste en place tant
-//      que les événements le visent) ;
+//   1. contenu PLEIN ÉCRAN (T22, fullscreen-content.ts) : pour chaque design,
+//      une playlist dédiée `tevee-campagne-<id>-<signature>-<n>` (le média
+//      seul, durée du média) et un layout `type=playlist` du même nom, publié ;
+//      les layouts sont regroupés dans une campagne Xibo
+//      `tevee-campagne-<id>-<signature>` rangée dans le dossier du client. La
+//      signature dépend de la liste des médias (et de la forme du contenu,
+//      `CONTENT_FORMAT`) : si elle change, un NOUVEAU contenu est construit
+//      (l'ancien reste en place tant que les événements le visent ; un ancien
+//      contenu `type=media` d'avant T22 est ainsi remplacé sans coupure) ;
 //   2. événements : un par écran (display group dédié), type campagne, partie
 //      horaire de `toXiboSchedule`. Événement déjà enregistré → mis à jour
 //      (PUT, même eventId) ; écran ajouté → création ; écran retiré → suppression ;
 //   3. nettoyage : tout contenu `tevee-campagne-<id>-…` qui n'est plus le
-//      contenu actuel est supprimé (campagne Xibo puis layouts).
+//      contenu actuel est supprimé (campagne Xibo, puis layouts, puis
+//      playlists dédiées).
 // En pause : événements supprimés, contenu conservé.
 // Suppression demandée : événements, puis contenu, puis la ligne en base.
 // Dans les trois cas, les événements NON enregistrés en base qui visent l'un
 // des contenus de la campagne (actuel ou ancien) sont aussi supprimés.
 //
-// IDEMPOTENT : chaque objet est cherché (identifiant enregistré, puis nom
-// stable) avant d'être créé, et chaque identifiant est enregistré dès qu'il est
+// IDEMPOTENT : chaque objet est cherché (playlist par son nom exact dans le
+// dossier du client, layout par le rapport d'utilisation de sa playlist —
+// Xibo cache les layouts plein écran de GET /layout —, campagne Xibo par son
+// nom) avant d'être créé, et chaque identifiant est enregistré dès qu'il est
 // connu. Un événement créé dont la réponse s'est perdue est retrouvé par
 // (groupe d'écrans, campagne Xibo) et repris.
 //
@@ -34,16 +40,16 @@ import { toXiboSchedule } from "@/server/campaigns";
 import { CAMPAIGN_MESSAGES } from "@/server/campaigns/sync-messages";
 import { campaignXiboEvents, campaigns, type JobStep } from "@/server/db/schema";
 import {
+  findClientFolder,
   findOrCreateClientFolder,
   XIBO_EVENT_TYPE,
   XiboError,
   XiboNotFoundError,
-  XiboValidationError,
   type XiboClient,
-  type XiboLayout,
   type XiboScheduleInput,
 } from "@/server/xibo";
-import { assertMediaReady, MediaConvertingError, usingMedia, waitForMedia } from "./media-ready";
+import { ensureFullscreenContent, findDedicatedPlaylists, ignoreNotFound, layoutsOfPlaylist } from "./fullscreen-content";
+import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 
 /** Préfixe stable de tous les objets Xibo d'une campagne. */
@@ -51,9 +57,21 @@ export function campaignObjectPrefix(campaignId: string): string {
   return `tevee-campagne-${campaignId}-`;
 }
 
-/** Signature courte du contenu (médias Xibo dans l'ordre). */
+/**
+ * T22 : forme du contenu (playlist dédiée + layout `type=playlist`). Entre
+ * dans la signature et la clé : un contenu d'avant T22 (layouts `type=media`,
+ * affichés en petit) n'a jamais la même signature, il est donc remplacé.
+ */
+export const CONTENT_FORMAT = "playlist";
+
+/** Clé du contenu enregistrée en base (`xibo_content_key`). */
+export function contentKey(xiboMediaIds: readonly number[]): string {
+  return `${CONTENT_FORMAT}:${xiboMediaIds.join(",")}`;
+}
+
+/** Signature courte du contenu (forme + médias Xibo dans l'ordre). */
 export function contentSignature(xiboMediaIds: readonly number[]): string {
-  return createHash("sha256").update(xiboMediaIds.join(",")).digest("hex").slice(0, 10);
+  return createHash("sha256").update(contentKey(xiboMediaIds)).digest("hex").slice(0, 10);
 }
 
 /** Messages visibles du commerçant : sans jargon technique (partagés avec l'interface). */
@@ -88,14 +106,6 @@ class Steps<K extends string> {
   }
   start = (key: K) => this.#set(key, "running");
   done = (key: K) => this.#set(key, "succeeded");
-}
-
-async function ignoreNotFound(action: () => Promise<void>): Promise<void> {
-  try {
-    await action();
-  } catch (error) {
-    if (!(error instanceof XiboNotFoundError)) throw error;
-  }
 }
 
 const lowest = <T>(items: T[], id: (item: T) => number): T | undefined => [...items].sort((a, b) => id(a) - id(b))[0];
@@ -133,58 +143,38 @@ async function forgetEvent(c: Ctx, event: CampaignXiboEvent): Promise<void> {
     .where(and(eq(campaignXiboEvents.id, event.id), eq(campaignXiboEvents.campaignId, c.campaign.id)));
 }
 
-// --- Contenu (layouts + campagne Xibo) -------------------------------------------
+// --- Contenu (playlists + layouts + campagne Xibo) --------------------------------
 
-export async function publishIfDraft(xibo: XiboClient, layout: XiboLayout): Promise<void> {
-  if (Number(layout.publishedStatusId) === 1) return;
-  try {
-    await xibo.publishLayout(layout.layoutId);
-  } catch (error) {
-    // « Pas un brouillon » : déjà publié (publication faite, réponse perdue).
-    if (!(error instanceof XiboValidationError)) throw error;
-    const [current] = await xibo.listLayouts({ layoutId: layout.layoutId });
-    if (Number(current?.publishedStatusId) !== 1) throw error;
-  }
+/** Contenu Xibo actuel : la campagne Xibo, ses layouts et leurs playlists dédiées. */
+interface Content {
+  xiboCampaignId: number | null;
+  xiboLayoutIds: number[];
+  playlistIds: number[];
 }
 
-async function contentExists(c: Ctx): Promise<boolean> {
-  const { xiboCampaignId, xiboLayoutIds } = c.campaign;
-  if (xiboCampaignId === null || xiboLayoutIds.length === 0) return false;
-  const found = await c.xibo.listCampaigns({ campaignId: xiboCampaignId });
-  if (!found.some((x) => x.campaignId === xiboCampaignId)) return false;
-  for (const layoutId of xiboLayoutIds) {
-    if (!(await c.xibo.listLayouts({ layoutId })).some((l) => l.layoutId === layoutId)) return false;
-  }
-  return true;
-}
-
-/** Contenu Xibo de la liste de médias actuelle : réutilisé s'il existe, sinon construit. */
-async function ensureContent(c: Ctx, xiboMediaIds: number[]): Promise<number> {
-  const key = xiboMediaIds.join(",");
-  if (c.campaign.xiboContentKey === key && (await contentExists(c))) return c.campaign.xiboCampaignId!;
-
+/**
+ * Contenu Xibo de la liste de médias actuelle : chaque objet est retrouvé
+ * (playlist par son nom, layout par le rapport d'utilisation de la playlist,
+ * campagne Xibo par son nom) ou construit. Pas de raccourci par les
+ * identifiants enregistrés : Xibo cache les layouts plein écran de
+ * GET /layout, on ne peut pas y vérifier qu'ils existent encore (T22/T23).
+ */
+async function ensureContent(c: Ctx, xiboMediaIds: number[]): Promise<Content> {
+  const key = contentKey(xiboMediaIds);
   const { xibo } = c;
   const base = `${campaignObjectPrefix(c.campaign.id)}${contentSignature(xiboMediaIds)}`;
   const folder = await findOrCreateClientFolder(xibo, c.clientId);
   const layoutIds: number[] = [];
+  const playlistIds: number[] = [];
   for (const [index, mediaId] of xiboMediaIds.entries()) {
-    const name = `${base}-${index + 1}`;
-    let layout = lowest(
-      (await xibo.listLayouts({ layout: name })).filter((l) => l.layout === name),
-      (l) => l.layoutId,
-    );
-    if (!layout) {
-      // T20 : Xibo refuse un média pas encore converti (attente, voir media-ready.ts).
-      await assertMediaReady(xibo, mediaId, MEDIA_READY_MESSAGES);
-      // Durée du layout = durée du média (Xibo la prend du média).
-      layout = await usingMedia(xibo, mediaId, MEDIA_READY_MESSAGES, () =>
-        xibo.createFullscreenLayout({ id: mediaId, type: "media", backgroundColor: "#000000" }),
-      );
-      await xibo.editLayout(layout.layoutId, { name, folderId: folder.id });
-    }
-    const found = layout;
-    await usingMedia(xibo, mediaId, MEDIA_READY_MESSAGES, () => publishIfDraft(xibo, found));
+    const { playlist, layout } = await ensureFullscreenContent(xibo, {
+      folderId: folder.id,
+      name: `${base}-${index + 1}`,
+      xiboMediaId: mediaId,
+      messages: MEDIA_READY_MESSAGES,
+    });
     layoutIds.push(layout.layoutId);
+    playlistIds.push(playlist.playlistId);
   }
   const existing = lowest(
     (await xibo.listCampaigns({ name: base, isLayoutSpecific: 0 })).filter(
@@ -194,7 +184,7 @@ async function ensureContent(c: Ctx, xiboMediaIds: number[]): Promise<number> {
   );
   const xiboCampaign = existing ?? (await xibo.createCampaign({ name: base, folderId: folder.id, layoutIds }));
   await saveContent(c, { xiboCampaignId: xiboCampaign.campaignId, xiboLayoutIds: layoutIds, xiboContentKey: key });
-  return xiboCampaign.campaignId;
+  return { xiboCampaignId: xiboCampaign.campaignId, xiboLayoutIds: layoutIds, playlistIds };
 }
 
 /**
@@ -212,17 +202,35 @@ async function allXiboCampaignIds(c: Ctx): Promise<Set<number>> {
   return ids;
 }
 
-/** Supprime tout objet Xibo de la campagne qui n'est pas le contenu actuel (ou tout, si `keep` est vide). */
-async function cleanupContent(c: Ctx, keep: { xiboCampaignId: number | null; xiboLayoutIds: number[] }): Promise<void> {
+/**
+ * Supprime tout objet Xibo de la campagne qui n'est pas le contenu actuel (ou
+ * tout, si `keep` est vide) : campagnes Xibo, puis layouts, puis playlists
+ * dédiées. Layouts retrouvés : identifiants enregistrés en base (`recorded`,
+ * y compris ceux d'avant la mise à jour : un ancien contenu `type=media` d'avant
+ * T22 n'est connu que par là sur le vrai Xibo), rapport d'utilisation des
+ * playlists `tevee-campagne-<id>-…` du dossier du client, et GET /layout.
+ */
+async function cleanupContent(c: Ctx, keep: Content, recorded: number[]): Promise<void> {
   const prefix = campaignObjectPrefix(c.campaign.id);
   const stale = [...(await allXiboCampaignIds(c))].filter((id) => id !== keep.xiboCampaignId);
   for (const id of stale) await ignoreNotFound(() => c.xibo.deleteCampaign(id));
 
-  const staleLayouts = new Set<number>(c.campaign.xiboLayoutIds.filter((id) => !keep.xiboLayoutIds.includes(id)));
+  const kept = (id: number) => keep.xiboLayoutIds.includes(id);
+  const staleLayouts = new Set<number>([...recorded, ...c.campaign.xiboLayoutIds].filter((id) => !kept(id)));
+  const folder = await findClientFolder(c.xibo, c.clientId);
+  const stalePlaylists = folder
+    ? (await findDedicatedPlaylists(c.xibo, folder.id, prefix, (n) => n.startsWith(prefix))).filter(
+        (p) => !keep.playlistIds.includes(p.playlistId),
+      )
+    : [];
+  for (const p of stalePlaylists) {
+    for (const l of await layoutsOfPlaylist(c.xibo, p.playlistId)) if (!kept(l.layoutId)) staleLayouts.add(l.layoutId);
+  }
   for (const l of await c.xibo.listLayouts({ layout: prefix })) {
-    if (l.layout.startsWith(prefix) && !keep.xiboLayoutIds.includes(l.layoutId)) staleLayouts.add(l.layoutId);
+    if (l.layout.startsWith(prefix) && !kept(l.layoutId)) staleLayouts.add(l.layoutId);
   }
   for (const id of staleLayouts) await ignoreNotFound(() => c.xibo.deleteLayout(id));
+  for (const p of stalePlaylists) await ignoreNotFound(() => c.xibo.deletePlaylist(p.playlistId));
 }
 
 // --- Événements -------------------------------------------------------------------
@@ -367,7 +375,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     await removeUnrecordedEvents(c);
     await steps.done("events");
     await steps.start("cleanup");
-    await cleanupContent(c, { xiboCampaignId: null, xiboLayoutIds: [] });
+    await cleanupContent(c, { xiboCampaignId: null, xiboLayoutIds: [], playlistIds: [] }, state.campaign.xiboLayoutIds);
     await saveContent(c, { xiboCampaignId: null, xiboLayoutIds: [], xiboContentKey: null });
     await steps.done("cleanup");
     await steps.start("row");
@@ -388,14 +396,15 @@ async function sync(run: JobRun): Promise<JobOutcome> {
   const steps = new Steps(run, LABELS);
   const { xiboMediaIds, displayGroupIds } = await activeTargets(run, c.campaign);
   await steps.start("content");
-  const xiboCampaignId = await ensureContent(c, xiboMediaIds);
+  const content = await ensureContent(c, xiboMediaIds);
   await steps.done("content");
   await steps.start("events");
-  await syncEvents(c, xiboCampaignId, displayGroupIds, state.events);
+  await syncEvents(c, content.xiboCampaignId!, displayGroupIds, state.events);
   await removeUnrecordedEvents(c);
   await steps.done("events");
   await steps.start("cleanup");
-  await cleanupContent(c, { xiboCampaignId, xiboLayoutIds: c.campaign.xiboLayoutIds });
+  // `state.campaign.xiboLayoutIds` : layouts enregistrés AVANT cette mise à jour (ancien contenu).
+  await cleanupContent(c, content, state.campaign.xiboLayoutIds);
   await steps.done("cleanup");
   return succeeded;
 }

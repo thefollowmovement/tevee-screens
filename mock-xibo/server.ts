@@ -42,6 +42,7 @@ import {
   XIBO_DATE_PATTERN,
   createInitialState,
   formatParisDate,
+  MOCK_MEDIA_SIZE,
   nextId,
   parisDateToEpoch,
   type MockDisplay,
@@ -51,6 +52,7 @@ import {
   type MockLayout,
   type MockMedia,
   type MockPlaylist,
+  type MockRegion,
   type MockState,
   type MockWidget,
 } from "./state";
@@ -283,6 +285,8 @@ const ok = (json: unknown, status = 200): Reply => ({ status, json });
 
 /** Texte exact du vrai Xibo 4.5.6 quand aucun layout n'utilise une playlist (T17). */
 export const PLAYLIST_NOT_IN_USE = "Specified Playlist item is not in use.";
+/** T22 : même cas pour un média (texte supposé, non relevé sur le vrai Xibo ; le client ne lit pas le texte). */
+export const MEDIA_NOT_IN_USE = "Specified Media item is not in use.";
 const noContent = (): Reply => ({ status: 204 });
 
 function paginer<T>(liste: T[], q: Params): Reply {
@@ -372,10 +376,44 @@ function mediaJson(m: MockMedia) {
 
 function layoutJson(l: MockLayout) {
   return {
-    ...sans(l, "sourceType", "sourceId", "resolutionId"),
+    ...sans(l, "sourceType", "sourceId", "resolutionId", "regions"),
     publishedStatus: l.publishedStatusId === 1 ? "Published" : "Draft",
     retired: 0,
   };
+}
+
+/** T22 : layout avec ses zones (GET /layout avec embed=regions), champs du modèle Region du swagger. */
+function layoutJsonAvecZones(l: MockLayout) {
+  return { ...layoutJson(l), regions: l.regions.map((r) => ({ ...r, layoutId: l.layoutId, type: "playlist" })) };
+}
+
+/**
+ * T22 : zone d'un layout plein écran (`POST /layout/fullscreen`).
+ * - `type=playlist` : toute la page (constat sur le vrai Xibo 4.5.6 : la
+ *   liste de l'écran s'affiche en plein écran) ;
+ * - `type=media` : zone à la taille propre du média (bornée à la page),
+ *   centrée (constat : vidéo en diffusion express « en petit, au centre »).
+ */
+function zonePleinEcran(state: MockState, page: { width: number; height: number }, media?: MockMedia): MockRegion {
+  const width = Math.min(page.width, media ? (media.width ?? MOCK_MEDIA_SIZE.width) : page.width);
+  const height = Math.min(page.height, media ? (media.height ?? MOCK_MEDIA_SIZE.height) : page.height);
+  return {
+    regionId: nextId(state, "region"),
+    width,
+    height,
+    top: Math.floor((page.height - height) / 2),
+    left: Math.floor((page.width - width) / 2),
+    zIndex: 0,
+  };
+}
+
+/** T20/T22 : médias utilisés par un layout (le média source, ou ceux de la playlist source). */
+function mediasDuLayout(state: MockState, sourceType: MockLayout["sourceType"], sourceId: number): MockMedia[] {
+  if (sourceType === "media") return state.media.has(sourceId) ? [state.media.get(sourceId)!] : [];
+  return widgetsDe(state, sourceId)
+    .flatMap((w) => w.mediaIds)
+    .map((id) => state.media.get(id))
+    .filter((m): m is MockMedia => m !== undefined);
 }
 
 /** Campagne au format Xibo ; une campagne propre à un layout porte le nom de ce layout. */
@@ -843,6 +881,20 @@ export const ROUTES: RouteDef[] = [
     },
   },
   {
+    // T22 : suppression d'une playlist et de ses widgets. Un layout qui la
+    // diffusait reste en place, vide (comportement du vrai Xibo à vérifier) :
+    // le worker supprime toujours le layout AVANT sa playlist.
+    method: "DELETE",
+    path: "/playlist/{playlistId}",
+    params: [],
+    handler: ({ state }, p) => {
+      const pl = getOr404(state.playlists, pathInt(p, "playlistId"), "Playlist");
+      for (const w of widgetsDe(state, pl.playlistId)) state.widgets.delete(w.widgetId);
+      state.playlists.delete(pl.playlistId);
+      return noContent();
+    },
+  },
+  {
     // Rapport « layouts qui utilisent cette playlist ».
     // - Aucun layout : réponse EXACTE du vrai Xibo 4.5.6 (relevée par Mehdi, T17).
     // - Layouts trouvés : format du vrai Xibo encore à vérifier ; le mock
@@ -1083,14 +1135,36 @@ export const ROUTES: RouteDef[] = [
       return ok({ isUsed: mediaUtilise(state, m.mediaId) });
     },
   },
+  {
+    // T22 : layouts qui utilisent ce média (directement, ou par une playlist
+    // diffusée). Même forme que le rapport des playlists (T17) ; le texte du
+    // cas « non utilisé » et la forme exacte sont à vérifier sur le vrai Xibo.
+    method: "GET",
+    path: "/library/usage/layouts/{mediaId}",
+    params: [],
+    handler: ({ state }, p) => {
+      const m = getOr404(state.media, pathInt(p, "mediaId"), "Media");
+      const liste = [...state.layouts.values()].filter((l) =>
+        mediasDuLayout(state, l.sourceType, l.sourceId).some((x) => x.mediaId === m.mediaId),
+      );
+      if (liste.length === 0) {
+        return { status: 200, json: { data: MEDIA_NOT_IN_USE }, headers: { "X-Total-Count": "0" } };
+      }
+      return { status: 200, json: liste.map(layoutJson), headers: { "X-Total-Count": String(liste.length) } };
+    },
+  },
 
   // Layouts
   {
     method: "GET",
     path: "/layout",
-    params: ["layoutId", "layout", "campaignId", "publishedStatusId", "retired", "folderId", ...PAGINATION],
+    params: ["layoutId", "layout", "campaignId", "publishedStatusId", "retired", "folderId", "embed", ...PAGINATION],
     handler: ({ state }, _p, q) => {
       const campagne = q.int("campaignId");
+      // T22 : zones renvoyées seulement avec embed=regions (comme Xibo).
+      const avecZones = (q.str("embed") ?? "").split(",").includes("regions");
+      // T22/T23 : layouts plein écran cachés, comme sur le vrai Xibo 4.5.6 (si activé).
+      if (state.hideFullscreenLayouts) return paginer([], q);
       const liste = [...state.layouts.values()].filter(
         (l) =>
           (q.int("layoutId") === undefined || l.layoutId === q.int("layoutId")) &&
@@ -1100,7 +1174,7 @@ export const ROUTES: RouteDef[] = [
           (q.int("retired") === undefined || q.int("retired") === 0) &&
           (q.int("folderId") === undefined || l.folderId === q.int("folderId")),
       );
-      return paginer(liste.map(layoutJson), q);
+      return paginer(liste.map(avecZones ? layoutJsonAvecZones : layoutJson), q);
     },
   },
   {
@@ -1160,10 +1234,12 @@ export const ROUTES: RouteDef[] = [
       const type = q.requiredStr("type");
       if (type !== "media" && type !== "playlist") throw invalid("type must be media or playlist", "type");
       const source = type === "media" ? getOr404(state.media, id, "Media") : getOr404(state.playlists, id, "Playlist");
-      // T20 : rien n'est créé si le média n'est pas utilisable (Xibo annule tout).
-      if (type === "media") assertMediaUsable(state.media.get(id)!);
+      // T20 : rien n'est créé si un média n'est pas utilisable (Xibo annule tout) ;
+      // T22 : y compris un média de la playlist source.
+      for (const m of mediasDuLayout(state, type, id)) assertMediaUsable(m);
       const nomSource = source.name;
       const resolution = getOr404(state.resolutions, q.int("resolutionId") ?? 1, "Resolution");
+      const zone = zonePleinEcran(state, resolution, type === "media" ? state.media.get(id) : undefined);
       const backgroundColor = q.str("backgroundColor") || "#000";
       if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(backgroundColor)) throw invalid("Invalid backgroundColor", "backgroundColor");
       const layoutId = nextId(state, "layout");
@@ -1182,6 +1258,7 @@ export const ROUTES: RouteDef[] = [
         sourceType: type,
         sourceId: id,
         folderId: source.folderId,
+        regions: [zone],
       };
       state.layouts.set(layoutId, l);
       state.campaigns.set(campaignId, { campaignId, isLayoutSpecific: 1, layoutIds: [layoutId] });
@@ -1227,8 +1304,8 @@ export const ROUTES: RouteDef[] = [
     handler: ({ state }, p, q) => {
       const l = getOr404(state.layouts, pathInt(p, "layoutId"), "Layout");
       if (l.publishedStatusId === 1) throw invalid("This Layout is not a Draft, please checkout.", "layoutId");
-      // T20 : la publication valide aussi le média de la mise en page.
-      if (l.sourceType === "media" && state.media.has(l.sourceId)) assertMediaUsable(state.media.get(l.sourceId)!);
+      // T20 : la publication valide aussi les médias de la mise en page (T22 : ceux de la playlist source aussi).
+      for (const m of mediasDuLayout(state, l.sourceType, l.sourceId)) assertMediaUsable(m);
       const publishDate = q.date("publishDate");
       if (q.int("publishNow") === 1) {
         l.publishedStatusId = 1;
