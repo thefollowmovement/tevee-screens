@@ -562,7 +562,17 @@ describe("QA tour 2 — réponses de mauvaise forme sur chaque fonction de créa
     ["texte JSON", '"ok"'],
     ["HTML", "<html><body>ok</body></html>"],
   ];
-  const cas = fonctions.flatMap(([nom, methode, chemin, appel]) => corps.map(([quoi, body]) => [nom, quoi, methode, chemin, body, appel] as const));
+  // T21 : ces modifications (identifiant déjà connu) acceptent maintenant un
+  // corps vide, `[]` et un objet sans identifiant (le vrai Xibo 4.5.6 ne renvoie
+  // pas l'objet modifié). Ces trois corps sont testés comme acceptés dans
+  // src/server/xibo/modifications.t21.test.ts ; tous les autres restent refusés ici.
+  const modifications = new Set(["assignMediaToPlaylist", "orderPlaylist", "setWidgetExpiry", "updateScheduleEvent"]);
+  const acceptesT21 = new Set(["vide", "liste", "objet vide"]);
+  const cas = fonctions.flatMap(([nom, methode, chemin, appel]) =>
+    corps
+      .filter(([quoi]) => !(modifications.has(nom) && acceptesT21.has(quoi)))
+      .map(([quoi, body]) => [nom, quoi, methode, chemin, body, appel] as const),
+  );
 
   it.each(cas)("%s, réponse 200 « %s » : XiboUnexpectedResponseError, jamais un faux succès", async (_nom, _quoi, methode, chemin, body, appel) => {
     banc.mock.control({ type: "http", path: chemin, method: methode, body, contentType: "application/json", times: 1 });

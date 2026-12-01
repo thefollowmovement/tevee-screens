@@ -352,7 +352,14 @@ describe("planning", () => {
       toDt: new Date("2026-04-04T18:00:00Z"),
       isPriority: 0,
     });
-    expect(modifie.fromDt).toBe(new Date("2026-04-04T16:00:00Z").getTime() / 1000);
+    // T21 : comme le vrai Xibo 4.5.6, le simulé ne renvoie plus l'événement
+    // modifié (corps `[]`) : le client renvoie l'eventId envoyé, et l'heure
+    // enregistrée se vérifie en relisant l'événement dans Xibo.
+    expect(modifie.eventId).toBe(evenement.eventId);
+    const relu = (await c().listScheduleEvents({ displayGroupIds: [groupe.displayGroupId] })).find(
+      (e) => e.eventId === evenement.eventId,
+    );
+    expect(relu?.fromDt).toBe(new Date("2026-04-04T16:00:00Z").getTime() / 1000);
     expect(banc.mock.state.events.get(evenement.eventId)?.fromDt).toBe("2026-04-04 18:00:00");
 
     const lus = await c().getScheduleEvents({

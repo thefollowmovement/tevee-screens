@@ -1224,7 +1224,10 @@ export const ROUTES: RouteDef[] = [
     handler: (ctx, p, q) => {
       const existant = getOr404(ctx.state.events, pathInt(p, "eventId"), "Event");
       Object.assign(existant, validerEvenement(ctx, q, existant));
-      return ok(eventJson(ctx.state, existant));
+      // Comme le vrai Xibo 4.5.6 (T21) : la modification ne renvoie pas
+      // l'événement. Corps exact supposé `[]` (vu sur PUT /display/requestscreenshot,
+      // T18) ; à confirmer par Mehdi (docs/xibo-api.md).
+      return ok([]);
     },
   },
   {
