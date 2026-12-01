@@ -21,6 +21,7 @@ import {
   XiboRedirectError,
   XiboResponseTooLargeError,
   XiboTimeoutError,
+  XiboTokenResponseTooLargeError,
   XiboUnavailableError,
   XiboUnexpectedResponseError,
   XiboValidationError,
@@ -76,6 +77,21 @@ export interface XiboBinary {
 interface Envoi {
   url: string;
   init: RequestInit;
+}
+
+/** Options d'un envoi (T14s : objet nommé plutôt que des paramètres à la suite). */
+interface OptionsEnvoi {
+  /** Rejouer l'appel sans risque (voir la règle en tête de fichier) ? */
+  idempotent: boolean;
+  /** Délai maximal d'un essai, lecture du corps comprise, en millisecondes. */
+  timeoutMs: number;
+  /** Plafond du corps de TOUTE réponse, réussie ou non (`XiboRequestOptions.maxBytes`). Prioritaire. */
+  maxBytes?: number;
+  /**
+   * Plafond des seules réponses RÉUSSIES quand `maxBytes` est absent (demande
+   * de token, T14p) ; les réponses d'erreur gardent `MAX_ERROR_BODY_BYTES`.
+   */
+  maxBytesSucces?: number;
 }
 
 interface ReponseLue {
@@ -182,6 +198,24 @@ function echecAvantEnvoi(erreur: unknown): boolean {
   return codes.length > 0 && codes.every((c) => ERREURS_AVANT_ENVOI.has(c));
 }
 
+/**
+ * Formes sous lesquelles une valeur sensible peut réapparaître dans un texte
+ * venu de l'extérieur (T14s) : brute, `encodeURIComponent` et formulaire
+ * (`application/x-www-form-urlencoded`, espace → `+`, valeur après le `=`).
+ * Formes non vides seulement (le Set retire les doublons avec la forme brute).
+ */
+function formesSensibles(valeur: string): Set<string> {
+  const formes = new Set([valeur, new URLSearchParams({ v: valeur }).toString().slice("v=".length)]);
+  try {
+    formes.add(encodeURIComponent(valeur));
+  } catch {
+    // Moitié d'emoji isolée dans la valeur : `encodeURIComponent` la refuse
+    // (la forme formulaire, elle, la remplace par U+FFFD comme à l'envoi).
+  }
+  formes.delete("");
+  return formes;
+}
+
 const AVERTISSEMENT_INCERTAIN = "l'opération a peut-être été faite, vérifier avant de recommencer.";
 
 export class XiboHttp {
@@ -225,11 +259,22 @@ export class XiboHttp {
    * secret le cacherait au masquage, puis son retrait le reconstituerait en
    * clair), masquage, coupe. Un secret à cheval sur la limite n'en laisse
    * aucun morceau en clair.
+   *
+   * Chaque valeur sensible est masquée sous sa forme brute et, quand elles en
+   * diffèrent, sous ses formes encodées en URL (T14s) : `encodeURIComponent`
+   * (`%20` pour l'espace) et formulaire (`+` pour l'espace, celle que nous
+   * envoyons à la demande de token) — Xibo ou un proxy peuvent recopier la
+   * requête dans un message d'erreur. Les formes les plus longues d'abord : une
+   * forme qui en contient une autre est masquée entière.
    */
   redact(texte: string, token?: string): string {
     let propre = removeLoneSurrogates(texte);
+    const formes = new Set<string>();
     for (const sensible of [this.#clientSecret, token, this.#token?.value]) {
-      if (sensible) propre = propre.split(sensible).join("***");
+      if (sensible) for (const forme of formesSensibles(sensible)) formes.add(forme);
+    }
+    for (const forme of [...formes].sort((a, b) => b.length - a.length)) {
+      propre = propre.split(forme).join("***");
     }
     return truncateGraphemes(propre, MAX_XIBO_TEXT_LENGTH);
   }
@@ -247,7 +292,11 @@ export class XiboHttp {
     for (;;) {
       const token = await this.#getToken();
       const envoi = this.#preparer(method, route, options, token);
-      const lue = await this.#envoyer(envoi, operation, idempotent, options.timeoutMs ?? this.#timeoutMs, options.maxBytes);
+      const lue = await this.#envoyer(envoi, operation, {
+        idempotent,
+        timeoutMs: options.timeoutMs ?? this.#timeoutMs,
+        maxBytes: options.maxBytes,
+      });
       if (lue.status === 401 && !dejaRenouvele) {
         // Token expiré ou révoqué côté Xibo : la requête a été refusée, on en redemande un, une seule fois.
         if (this.#token?.value === token) this.#token = undefined;
@@ -345,14 +394,13 @@ export class XiboHttp {
           },
         },
         operation,
-        true,
-        this.#timeoutMs,
-        undefined,
-        MAX_TOKEN_BODY_BYTES,
+        { idempotent: true, timeoutMs: this.#timeoutMs, maxBytesSucces: MAX_TOKEN_BODY_BYTES },
       );
     } catch (erreur) {
       if (erreur instanceof XiboResponseTooLargeError) {
-        throw new XiboResponseTooLargeError(
+        // Sous-classe dédiée (T14s) : l'appelant ne la confond pas avec une
+        // réponse trop lourde de l'appel demandé (ex. « capture trop lourde »).
+        throw new XiboTokenResponseTooLargeError(
           `Réponse trop lourde de Xibo lors de la demande de token (plus de ${MAX_TOKEN_BODY_BYTES} octets) : lecture abandonnée (vérifier XIBO_URL).`,
           { operation, status: erreur.status },
         );
@@ -429,18 +477,14 @@ export class XiboHttp {
   /**
    * Envoie la requête et lit le corps de la réponse (en entier pour une
    * réponse réussie sans `maxBytes` ni `maxBytesSucces`, plafonné pour une
-   * réponse d'erreur), avec délai maximal (couvrant aussi la lecture du corps)
-   * et nouvelles tentatives selon la règle. `maxBytesSucces` ne plafonne que
-   * les réponses réussies (demande de token, T14p) ; les erreurs gardent
-   * `MAX_ERROR_BODY_BYTES`.
+   * réponse d'erreur), avec délai maximal `timeoutMs` (couvrant aussi la
+   * lecture du corps) et nouvelles tentatives selon la règle (`idempotent`).
+   * Voir `OptionsEnvoi` pour les deux plafonds.
    */
   async #envoyer(
     envoi: Envoi,
     operation: string,
-    idempotent: boolean,
-    timeoutMs: number,
-    maxBytes?: number,
-    maxBytesSucces?: number,
+    { idempotent, timeoutMs, maxBytes, maxBytesSucces }: OptionsEnvoi,
   ): Promise<ReponseLue> {
     for (let tentative = 0; ; tentative++) {
       const peutReessayer = tentative < this.#retries;

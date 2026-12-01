@@ -69,3 +69,11 @@ export class XiboUnexpectedResponseError extends XiboError {}
  * limite est dépassée (le reste n'est pas téléchargé). Pas de nouvel essai.
  */
 export class XiboResponseTooLargeError extends XiboUnexpectedResponseError {}
+
+/**
+ * Cas particulier (T14s) : c'est la réponse à la demande de token qui est trop
+ * lourde (`MAX_TOKEN_BODY_BYTES`), pas la réponse de l'appel demandé. Un
+ * appelant qui traduit `XiboResponseTooLargeError` en message métier (ex.
+ * « capture trop lourde ») doit laisser passer celle-ci telle quelle.
+ */
+export class XiboTokenResponseTooLargeError extends XiboResponseTooLargeError {}
