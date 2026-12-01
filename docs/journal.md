@@ -2,6 +2,31 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-01 20:25 — Session automatique
+- Tickets fusionnés : **aucun cette session**. T19a est fini et approuvé mais pas encore fusionné : il ne reste que la vérification complète (45 min), qui n'avait plus le temps de tourner avant la fin de session (voir plus bas).
+- Ticket du jour : **T19a — vidéo seule en boucle sans flash noir, sur la liste de base d'un écran** (branche `feat/T19a-video-boucle`, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ). Ce que ça change une fois fusionné :
+  - Quand la liste d'un écran ne contient **qu'une seule vidéo, sans durée choisie, et rien d'autre**, Tevee envoie à Xibo une **version longue** : la même vidéo répétée (sans réencodage) pour faire environ 10 min, sans dépasser 300 Mo. Le flash noir ne revient alors qu'environ toutes les 10 min au lieu de toutes les quelques secondes.
+  - Pas de version longue si la vidéo dure déjà 5 min ou plus, si sa durée est inconnue, ou si elle est trop lourde pour être répétée au moins 2 fois.
+  - Dès qu'une image ou une 2e vidéo est ajoutée, la publication suivante remet la vidéo d'origine (ordre et durées jamais changés). Si la vidéo redevient seule, la version longue revient (réutilisée, pas renvoyée).
+  - Le commerçant ne voit **rien** de différent : sa vidéo, sa durée et sa médiathèque restent les mêmes. La version longue s'appelle `tevee-media-<id>-boucle` dans Xibo, dans le dossier du client.
+  - **Jamais de publication bloquée par la version longue** : si ffmpeg échoue, si Xibo refuse le fichier (trop gros), si l'envoi échoue jusqu'au dernier essai, ou si Xibo ne finit pas de la préparer (au-delà de 15 min, ou « trop grande »), Tevee publie la vidéo d'origine et le note dans le journal du worker.
+  - Ménage : la version longue est retirée de Xibo quand plus aucun écran du client ne l'utilise (à la publication suivante d'un écran de ce client) et quand la vidéo d'origine est supprimée.
+  - La page « Écarts avec Xibo » ne signale pas la version longue comme un écart.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T19 découpé** : T19a (liste de l'écran, fait cette session) et **T19b** (campagnes à une seule vidéo et diffusion express vidéo), qui attend **votre réponse** (le voulez-vous aussi là ?) et la fin de T22, qui refait justement ces mises en page.
+  - Version longue seulement **sans durée choisie** : si le commerçant a choisi une durée pour sa vidéo, Xibo la coupe de toute façon à cette durée, on garde l'original.
+  - La version longue est fabriquée et envoyée pendant la publication elle-même (pas de tâche à part). Une nouvelle colonne en base garde son numéro Xibo (migration `0016_video_boucle`). Détails : `docs/decisions.md`, section « 2026-12-01 — T19a ».
+  - Vérification complète **verte** (7 913 tests) et construction de l'app verte sur la branche, avec le `develop` du début de session. Pendant la session, vous avez fusionné **T21** dans `develop` : il a été réintégré dans T19a sans conflit, et les tests qui touchent les mêmes fichiers (client Xibo, Xibo simulé, publication, T21) sont verts. La règle demande une vérification complète après cette intégration : **la prochaine session la lance en premier, puis fusionne T19a**.
+- À vérifier par Mehdi sur le vrai Xibo (après la fusion de T19a) :
+  1. Sur un écran, mettre **une seule vidéo courte** dans la liste et publier. Dans la médiathèque Xibo (dossier du client), le fichier `tevee-media-<id>-boucle` apparaît. Noter combien de temps il reste « en conversion ».
+  2. Sur le player Android : le flash noir ne doit plus revenir qu'environ toutes les 10 min, et le son doit rester continu à chaque reprise.
+  3. Pour une vidéo qui donne une version longue proche de 300 Mo : l'envoi passe-t-il (pas de refus « trop gros » du serveur web), et combien de temps met l'écran à la télécharger la première fois ? Tevee attend 15 min au plus, il faut donc une connexion d'au moins ~3 Mbit/s ; sinon on baissera la limite de 300 Mo.
+  4. Ajouter une image à cette liste et republier : la vidéo d'origine revient, et le fichier `-boucle` disparaît de la médiathèque.
+  5. Supprimer la vidéo de la médiathèque Tevee : le fichier `-boucle` disparaît aussi de Xibo.
+  6. Vérifier qu'il n'y a pas de fichiers `-boucle` en double dans la médiathèque Xibo (possible seulement si Xibo répond très lentement aux envois).
+- Prochain ticket : **finir T19a** (vérification complète + construction, puis fusion), ensuite T22 (chez vous), puis T23 et le reste de T14. **Question pour vous (T19b)** : la version longue doit-elle aussi servir pour une campagne qui ne contient qu'une seule vidéo, et pour une diffusion express vidéo ? **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
 ## 2026-12-01 20:10 — Session du Chef (tests de Mehdi, suite)
 - Ticket fusionné : **T21** (commit de fusion fe29578, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 99 tests ajoutés). Sur le vrai Xibo 4.5.6, une modification d'événement (`PUT /schedule`) répond sans renvoyer l'événement : les campagnes restaient « La mise à jour n'a pas pu se faire ». Corrigé, ainsi que 3 autres modifications qui auraient eu le même défaut (ajout de médias à une playlist, ordre, dates d'expiration).
 - En cours (Chef) : **T22** — plein écran pour la diffusion express et les campagnes (branche `feat/T22-plein-ecran`).
