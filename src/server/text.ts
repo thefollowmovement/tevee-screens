@@ -19,6 +19,33 @@ export function removeLoneSurrogates(text: string): string {
 }
 
 /**
+ * Copie d'une valeur JSON (objets simples, tableaux, textes, nombres, booléens,
+ * null) dont tous les textes sont bien formés, **clés comprises** (T14s) :
+ * PostgreSQL refuse une moitié d'emoji isolée dans un `jsonb` (`\ud800` →
+ * erreur, toute la transaction échoue). Deux clés qui ne diffèrent que par une
+ * moitié isolée se confondent : la dernière l'emporte, comme dans `JSON.parse`.
+ * À appliquer à une valeur déjà passée par `JSON.parse(JSON.stringify(…))`.
+ */
+export function removeLoneSurrogatesDeep<T>(value: T): T {
+  if (typeof value === "string") return removeLoneSurrogates(value) as T;
+  if (Array.isArray(value)) return value.map((item: unknown) => removeLoneSurrogatesDeep(item)) as T;
+  if (value !== null && typeof value === "object") {
+    const clean: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      // defineProperty : une clé « __proto__ » reste une clé ordinaire.
+      Object.defineProperty(clean, removeLoneSurrogates(key), {
+        value: removeLoneSurrogatesDeep(item),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return clean as T;
+  }
+  return value;
+}
+
+/**
  * Texte bien formé de `max` unités UTF-16 au plus (comme `String.length`) :
  * moitiés d'emoji isolées retirées, puis coupe sur une frontière de graphème,
  * jamais au milieu d'un emoji (drapeau, emoji composé, paire de substitution).
