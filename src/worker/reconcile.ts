@@ -37,6 +37,7 @@ import {
 import type { XiboClient, XiboScheduleEvent } from "@/server/xibo";
 import { errorMessage, type WorkerDeps } from "./deps";
 import { guardXiboWrites } from "./jobs/screen-guard";
+import { loneUntimedItem } from "./jobs/video-loop";
 import { ALERT_MESSAGE_MAX_LENGTH, truncateGraphemes } from "./text";
 import {
   compareScreen,
@@ -158,7 +159,7 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
         break;
       }
       // T19a : une vidéo seule, sans durée choisie, peut être publiée avec sa version longue.
-      const loop = items.length === 1 && item.durationSeconds === null ? m.loopXiboMediaId : null;
+      const loop = loneUntimedItem(items) === item ? m.loopXiboMediaId : null;
       publishedItems.push({ xiboMediaId: m.xiboMediaId, mediaName: m.name, loopXiboMediaId: loop });
     }
   }

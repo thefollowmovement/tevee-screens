@@ -37,6 +37,7 @@ import {
 import { resolveInStorage } from "@/server/storage";
 import {
   findOrCreateClientFolder,
+  mediaReleaseState,
   XiboError,
   XiboNotFoundError,
   XiboValidationError,
@@ -44,6 +45,7 @@ import {
 } from "@/server/xibo";
 import { errorMessage } from "../deps";
 import { findNamedInXibo, mediaFile, mediaRow } from "./media";
+import { conversionWaitActive } from "./media-ready";
 import { JobRefusedError, type JobRun } from "./runner";
 
 /** Durée visée pour la version longue (secondes) : environ 10 min. */
@@ -99,14 +101,24 @@ export interface LoopCandidate {
   durationSeconds: number | null;
 }
 
-/** La règle de Mehdi : une seule vidéo, rien d'autre, sans durée choisie. */
-export function wantsVideoLoop(list: readonly LoopCandidate[]): boolean {
-  return list.length === 1 && list[0]!.media.type === "video" && list[0]!.durationSeconds === null;
+/**
+ * LA règle de Mehdi, écrite une seule fois (publication, ménage,
+ * réconciliation) : la liste contient UN seul élément, sans durée choisie.
+ * Renvoie cet élément, ou null. (Seule une vidéo a une version longue :
+ * `wantsVideoLoop` vérifie en plus le type quand il est connu.)
+ */
+export function loneUntimedItem<T extends { durationSeconds: number | null }>(list: readonly T[]): T | null {
+  return list.length === 1 && list[0]!.durationSeconds === null ? list[0]! : null;
 }
 
-/** Le média Xibo `id` existe-t-il encore ? (lecture) */
-async function presentInXibo(xibo: XiboClient, id: number): Promise<boolean> {
-  return (await xibo.listMedia({ mediaId: id })).some((m) => Number(m.mediaId) === id);
+/** Une seule vidéo, rien d'autre, sans durée choisie. */
+export function wantsVideoLoop(list: readonly LoopCandidate[]): boolean {
+  return loneUntimedItem(list)?.media.type === "video";
+}
+
+/** Dernier essai de la tâche : une erreur de plus la ferait échouer. */
+function lastAttempt(run: JobRun): boolean {
+  return run.job.attempts + 1 >= run.deps.config.jobMaxAttempts;
 }
 
 /** Oublie la version longue en base (seulement si elle n'a pas changé entre-temps). */
@@ -124,15 +136,23 @@ async function forgetLoop(run: JobRun, media: Pick<Media, "id" | "clientId">, lo
  */
 async function saveLoop(run: JobRun, xibo: XiboClient, media: Media, id: number): Promise<number | null> {
   const { db, logger } = run.deps;
+  // Jamais sur un média en cours de suppression : `delete_media` a déjà lu
+  // la version longue à retirer, celle-ci resterait orpheline dans Xibo.
   const written = await db
     .update(mediaTable)
     .set({ loopXiboMediaId: id })
-    .where(and(mediaRow(media), isNull(mediaTable.loopXiboMediaId)))
+    .where(and(mediaRow(media), isNull(mediaTable.loopXiboMediaId), isNull(mediaTable.deletingAt)))
     .returning({ id: mediaTable.id });
   if (written.length > 0) return id;
-  const [row] = await db.select({ loop: mediaTable.loopXiboMediaId }).from(mediaTable).where(mediaRow(media));
+  const [row] = await db
+    .select({ loop: mediaTable.loopXiboMediaId, deletingAt: mediaTable.deletingAt })
+    .from(mediaTable)
+    .where(mediaRow(media));
   if (row?.loop === id) return id;
-  logger.warn(`Média ${media.id} : version longue ${id} en trop dans Xibo, retirée.`);
+  const deleting = !row || row.deletingAt !== null;
+  logger.warn(
+    `Média ${media.id} : version longue ${id} ${deleting ? "faite pendant la suppression du média" : "en trop dans Xibo"}, retirée.`,
+  );
   try {
     await xibo.deleteMedia(id, { forceDelete: false });
   } catch (error) {
@@ -141,7 +161,7 @@ async function saveLoop(run: JobRun, xibo: XiboClient, media: Media, id: number)
       logger.warn(`Média ${media.id} : version longue ${id} en trop non supprimée de Xibo (${errorMessage(error)}).`);
     }
   }
-  return row?.loop ?? null;
+  return deleting ? null : (row.loop ?? null);
 }
 
 /**
@@ -157,23 +177,23 @@ async function buildLoopFile(
   options: VideoLoopOptions,
 ): Promise<string | null> {
   const { config, logger } = run.deps;
-  const tools = await (options.tools ?? getMediaTools)();
-  const { ffmpeg, ffprobe } = tools;
-  if (!ffmpeg || !ffprobe) {
-    logger.warn(`Média ${media.id} : ffmpeg ou ffprobe absent, version longue impossible ; fichier d'origine publié.`);
-    return null;
-  }
-  const source = mediaFile(config.storageDir, media);
-  if (!(await stat(source).catch(() => null))?.isFile()) {
-    logger.warn(
-      `Média ${media.id} : fichier d'origine introuvable sur le serveur, version longue impossible ; fichier d'origine publié.`,
-    );
-    return null;
-  }
   const output = resolveInStorage(config.storageDir, newIncomingPath());
-  await mkdir(path.dirname(output), { recursive: true });
   const timeoutMs = options.toolTimeoutMs ?? Math.max(60_000, config.jobLeaseMs - 120_000);
+  // Toute erreur de fabrication (outils, fichier, dossier, ffmpeg, vérification) → original publié.
   try {
+    const { ffmpeg, ffprobe } = await (options.tools ?? getMediaTools)();
+    if (!ffmpeg || !ffprobe) {
+      logger.warn(`Média ${media.id} : ffmpeg ou ffprobe absent, version longue impossible ; fichier d'origine publié.`);
+      return null;
+    }
+    const source = mediaFile(config.storageDir, media);
+    if (!(await stat(source).catch(() => null))?.isFile()) {
+      logger.warn(
+        `Média ${media.id} : fichier d'origine introuvable sur le serveur, version longue impossible ; fichier d'origine publié.`,
+      );
+      return null;
+    }
+    await mkdir(path.dirname(output), { recursive: true });
     await run.withLeaseHeartbeat(() => makeVideoLoop(ffmpeg, source, output, repeats, timeoutMs));
     const probe = await probeMedia(ffprobe, output, "video", timeoutMs);
     const expected = media.durationMs! * repeats;
@@ -190,10 +210,8 @@ async function buildLoopFile(
     return output;
   } catch (error) {
     await rm(output, { force: true }).catch(() => undefined);
-    if (!(error instanceof MediaToolError)) throw error;
-    logger.warn(
-      `Média ${media.id} : version longue impossible (${errorMessage(error)} ${error.details}) ; fichier d'origine publié.`,
-    );
+    const details = error instanceof MediaToolError ? ` ${error.details}` : "";
+    logger.warn(`Média ${media.id} : version longue impossible (${errorMessage(error)}${details}) ; fichier d'origine publié.`);
     return null;
   }
 }
@@ -221,9 +239,21 @@ export async function ensureVideoLoop(
 
   // 1. Déjà enregistrée : encore dans Xibo ? (sinon oubliée, puis refaite)
   if (media.loopXiboMediaId !== null) {
-    if (await presentInXibo(xibo, media.loopXiboMediaId)) return media.loopXiboMediaId;
-    logger.warn(`Média ${media.id} : version longue ${media.loopXiboMediaId} absente de Xibo, elle est refaite.`);
-    await forgetLoop(run, media, media.loopXiboMediaId);
+    const loop = media.loopXiboMediaId;
+    const found = (await xibo.listMedia({ mediaId: loop })).find((m) => Number(m.mediaId) === loop);
+    if (found) {
+      // Pas prête dans Xibo (conversion jamais finie, ou refusée « trop grande ») : on ne
+      // l'attend que si CETTE tâche l'attend déjà et dans la limite de T20 (envoi tout neuf) ;
+      // sinon l'original est publié tout de suite, sans attente, et elle servira une fois prête.
+      const state = mediaReleaseState(found);
+      if (state === "ready" || (state === "converting" && conversionWaitActive(run, loop))) return loop;
+      logger.warn(
+        `Média ${media.id} : version longue ${loop} pas prête dans Xibo (${state === "converting" ? "conversion pas finie" : "refusée par Xibo"}) ; fichier d'origine publié.`,
+      );
+      return null;
+    }
+    logger.warn(`Média ${media.id} : version longue ${loop} absente de Xibo, elle est refaite.`);
+    await forgetLoop(run, media, loop);
   }
   // 2. Déjà envoyée (réponse perdue, ou enregistrement oublié) : retrouvée par son nom.
   const name = xiboLoopMediaName(media.id);
@@ -233,9 +263,9 @@ export async function ensureVideoLoop(
   // 3. Fabrication puis envoi dans le dossier Xibo du client.
   const file = await buildLoopFile(run, media, repeats, limits, options);
   if (file === null) return null;
+  let id: number;
   try {
     const folder = await findOrCreateClientFolder(xibo, media.clientId);
-    let id: number;
     try {
       const uploaded = await run.withLeaseHeartbeat(async () =>
         xibo.uploadMedia({
@@ -262,11 +292,21 @@ export async function ensureVideoLoop(
         throw error;
       }
     }
-    logger.info(`Média ${media.id} : version longue envoyée (${repeats} répétitions, média Xibo n° ${id}).`);
-    return await saveLoop(run, xibo, media, id);
+  } catch (error) {
+    // Panne durable de Xibo pendant l'envoi : au dernier essai, l'original est publié
+    // (une version longue ne bloque jamais la publication) ; avant, nouvel essai habituel.
+    if (error instanceof XiboError && lastAttempt(run)) {
+      logger.warn(
+        `Média ${media.id} : envoi de la version longue impossible après plusieurs essais (${errorMessage(error)}) ; fichier d'origine publié.`,
+      );
+      return null;
+    }
+    throw error;
   } finally {
     await rm(file, { force: true }).catch(() => undefined);
   }
+  logger.info(`Média ${media.id} : version longue envoyée (${repeats} répétitions, média Xibo n° ${id}).`);
+  return saveLoop(run, xibo, media, id);
 }
 
 /**
@@ -286,7 +326,8 @@ async function mediaNeedingLoop(
   const { db } = run.deps;
   const needed = new Set<string>();
   const single = (list: readonly { mediaId: string; durationSeconds: number | null }[]) => {
-    if (list.length === 1 && list[0]!.durationSeconds === null) needed.add(list[0]!.mediaId);
+    const lone = loneUntimedItem(list);
+    if (lone) needed.add(lone.mediaId);
   };
   single(current.list);
   const rows = await db

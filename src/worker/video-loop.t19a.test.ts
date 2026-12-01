@@ -23,7 +23,13 @@ import { spawnSync } from "node:child_process";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { createPublishHandler } from "./jobs/publish";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
-import { loopRepeats, wantsVideoLoop, type VideoLoopLimits, type VideoLoopOptions } from "./jobs/video-loop";
+import {
+  loneUntimedItem,
+  loopRepeats,
+  wantsVideoLoop,
+  type VideoLoopLimits,
+  type VideoLoopOptions,
+} from "./jobs/video-loop";
 import { compareScreen } from "./reconcile-compare";
 import { reconcileScreens } from "./reconcile";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
@@ -199,6 +205,11 @@ describe("T19a — règle et longueur (fonctions pures)", () => {
     expect(wantsVideoLoop([video, image])).toBe(false);
     expect(wantsVideoLoop([image])).toBe(false);
     expect(wantsVideoLoop([{ ...video, durationSeconds: 15 }])).toBe(false);
+    // La même règle sert au ménage et à la réconciliation (type inconnu : seul compte « un élément sans durée »).
+    expect(loneUntimedItem([{ durationSeconds: null }])).toEqual({ durationSeconds: null });
+    expect(loneUntimedItem([{ durationSeconds: 15 }])).toBeNull();
+    expect(loneUntimedItem([{ durationSeconds: null }, { durationSeconds: null }])).toBeNull();
+    expect(loneUntimedItem([])).toBeNull();
   });
 
   it("environ 10 min, 300 Mo au plus ; rien au-delà de 5 min, durée inconnue ou N < 2", () => {
@@ -585,5 +596,148 @@ describe("T19a — réconciliation (comparaison pure)", () => {
       "widget_extra",
       "widget_missing",
     ]);
+  });
+});
+
+describe.skipIf(!HAS_FFMPEG)("T19a — tour 2 : jamais de publication bloquée par la version longue", () => {
+  /** Fait tourner la tâche jusqu'au bout, en passant la limite d'attente de T20 à chaque tour. */
+  async function finish(id: string) {
+    for (let i = 0; i < 10; i++) {
+      const s = (await job(id)).status;
+      if (s === "succeeded" || s === "failed") break;
+      frozen = new Date(frozen!.getTime() + b.deps.config.mediaConversionWaitMs + 60_000);
+      await runNextJob(b.deps, handlers());
+    }
+    return job(id);
+  }
+
+  it("conversion jamais finie → original publié après la limite ; publication suivante sans attente ; prête → version longue", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const v = await makeVideo("promo");
+    await addScreenItem(b.ctx.a, s1.id, { mediaId: v.id }, data);
+    b.mock.control({ type: "mediaConversion", ms: 365 * 24 * 3_600_000 });
+    // Le temps figé avance de plusieurs heures ; le Xibo simulé date l'écran à l'heure réelle : il reste « en ligne ».
+    b.deps.config.offlineAfterMinutes = 3 * 24 * 60;
+    frozen = new Date();
+    const first = await publish(s1.id);
+    expect(first.status).toBe("waiting");
+    const done = await finish(first.id);
+    expect(done.status).toBe("succeeded");
+    expect(done.error ?? "").not.toMatch(/promo/);
+    expect(widgetMedia(s1.xiboPlaylistId)).toEqual([v.xiboMediaId]);
+    expect(warnings().some((m) => m.includes("pas prête"))).toBe(true);
+    const [loop] = loopsInXibo(v.id);
+    // Gardée (pas renvoyée à chaque publication) et toujours connue en base.
+    expect((await mediaRowOf(v.id))!.loopXiboMediaId).toBe(loop!.mediaId);
+
+    // Publication suivante : réussie au premier passage, sans attente ni nouvel envoi.
+    const before = b.mock.requests().length;
+    const { job: j } = await requestPublish(b.ctx.a, s1.id, data);
+    await runNextJob(b.deps, handlers());
+    expect((await job(j.id)).status).not.toBe("waiting");
+    expect((await finish(j.id)).status).toBe("succeeded");
+    expect(uploads(before)).toEqual([]);
+    expect(widgetMedia(s1.xiboPlaylistId)).toEqual([v.xiboMediaId]);
+
+    // Xibo finit enfin : la publication suivante utilise la version longue.
+    b.mock.control({ type: "mediaReleased", mediaId: loop!.mediaId, released: 1 });
+    expect((await finish((await publish(s1.id)).id)).status).toBe("succeeded");
+    expect(widgetMedia(s1.xiboPlaylistId)).toEqual([loop!.mediaId]);
+  });
+
+  it("version longue refusée « trop grande » par Xibo (released = 2) → original publié, aucun message qui accuse la vidéo", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const v = await makeVideo("promo");
+    await addScreenItem(b.ctx.a, s1.id, { mediaId: v.id }, data);
+    const xibo = b.deps.xibo;
+    const upload = xibo.uploadMedia.bind(xibo);
+    xibo.uploadMedia = async (input) => {
+      const r = await upload(input);
+      b.mock.state.media.get(r.mediaId)!.released = 2;
+      return r;
+    };
+    const done = await publish(s1.id);
+    expect(done.status).toBe("succeeded");
+    expect(done.error).toBeNull();
+    expect(widgetMedia(s1.xiboPlaylistId)).toEqual([v.xiboMediaId]);
+    expect(warnings().some((m) => m.includes("trop grande"))).toBe(true);
+    // Republication : pas de nouvel envoi, original tout de suite.
+    const before = b.mock.requests().length;
+    expect((await publish(s1.id)).status).toBe("succeeded");
+    expect(uploads(before)).toEqual([]);
+  });
+
+  it("erreur imprévue pendant la fabrication (outils introuvables) → original publié", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const v = await makeVideo("v");
+    await addScreenItem(b.ctx.a, s1.id, { mediaId: v.id }, data);
+    const done = await publish(
+      s1.id,
+      b.ctx.a,
+      handlers({
+        tools: async () => {
+          throw new Error("détection impossible");
+        },
+      }),
+    );
+    expect(done.status).toBe("succeeded");
+    expect(done.attempts).toBe(0);
+    expect(widgetMedia(s1.xiboPlaylistId)).toEqual([v.xiboMediaId]);
+    expect(warnings().some((m) => m.includes("version longue impossible") && m.includes("détection impossible"))).toBe(true);
+  });
+
+  it("suppression demandée pendant la fabrication → version longue retirée de Xibo, jamais enregistrée ; la suppression du média réussit", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const v = await makeVideo("v");
+    await addScreenItem(b.ctx.a, s1.id, { mediaId: v.id }, data);
+    const real = await detectMediaTools();
+    const done = await publish(
+      s1.id,
+      b.ctx.a,
+      handlers({
+        tools: async () => {
+          // Course : l'état « en cours de suppression » arrive pendant la publication.
+          await b.handle.db.update(media).set({ deletingAt: new Date() }).where(eq(media.id, v.id));
+          return real;
+        },
+      }),
+    );
+    expect(done.status).toBe("succeeded");
+    expect(uploads()).toHaveLength(1);
+    expect(loopsInXibo(v.id)).toEqual([]);
+    expect((await mediaRowOf(v.id))!.loopXiboMediaId).toBeNull();
+    expect(widgetMedia(s1.xiboPlaylistId)).toEqual([v.xiboMediaId]);
+    expect(warnings().some((m) => m.includes("pendant la suppression du média"))).toBe(true);
+  });
+
+  it("suppression de l'original : version longue enregistrée entre-temps par une publication → retirée de Xibo aussi", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const v = await makeVideo("v");
+    const item = await addScreenItem(b.ctx.a, s1.id, { mediaId: v.id }, data);
+    expect((await publish(s1.id)).status).toBe("succeeded");
+    const first = loopsInXibo(v.id)[0]!.mediaId;
+    await removeScreenItem(b.ctx.a, item.id, data);
+    // Ménage refusé : la version longue reste enregistrée.
+    b.mock.control({ type: "http", path: `/api/library/${first}`, method: "DELETE", status: 503, times: 1 });
+    expect((await publish(s1.id)).status).toBe("succeeded");
+    expect((await mediaRowOf(v.id))!.loopXiboMediaId).toBe(first);
+
+    // Course simulée : pendant la suppression de la 1re, une autre est enregistrée en base.
+    const s = b.mock.state;
+    const late = nextId(s, "media");
+    s.media.set(late, { ...s.media.get(first)!, mediaId: late, name: "autre-nom" });
+    const xibo = b.deps.xibo;
+    const del = xibo.deleteMedia.bind(xibo);
+    xibo.deleteMedia = async (id, options) => {
+      await del(id, options);
+      if (id === first) await b.handle.db.update(media).set({ loopXiboMediaId: late }).where(eq(media.id, v.id));
+    };
+    const deletion = await data.media.requestDeletion(b.ctx.a, v.id);
+    await runAll();
+    expect((await job(deletion.job!.id)).status).toBe("succeeded");
+    expect(s.media.has(first)).toBe(false);
+    expect(s.media.has(late)).toBe(false);
+    expect(s.media.has(v.xiboMediaId)).toBe(false);
+    expect(await mediaRowOf(v.id)).toBeUndefined();
   });
 });

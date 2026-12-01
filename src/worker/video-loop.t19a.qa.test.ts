@@ -302,16 +302,17 @@ describe.skipIf(!HAS_FFMPEG)("T19a QA — pannes de Xibo pendant l'envoi de la v
     expect(await incomingFiles()).toEqual([]);
   });
 
-  it("Xibo toujours en erreur 500 sur l'envoi : aucun fichier temporaire, rien d'écrit dans la liste, aucun mot interne dans le message", async () => {
+  it("Xibo toujours en erreur 500 sur l'envoi : au dernier essai, original publié ; aucun fichier temporaire, aucun mot interne dans le message", async () => {
     const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     const v = await makeVideo("promo");
     await addScreenItem(b.ctx.a, s1.id, { mediaId: v.id }, data);
     b.mock.control({ type: "http", path: "/api/library", method: "POST", status: 500 });
     const done = await publish(s1.id);
-    // Comportement documenté (docs/decisions.md T19a) : erreur Xibo = règle habituelle (nouvel essai, puis échec).
-    expect(done.status).toBe("failed");
+    // Règle changée au tour 2 (décision du Chef, docs/decisions.md T19a) : nouvel essai,
+    // puis, au dernier essai, l'original est publié (jamais de publication bloquée).
+    expect(done.status).toBe("succeeded");
     expect(loopsInXibo(v.id)).toEqual([]);
-    expect(widgetMedia(s1.xiboPlaylistId)).toEqual([]);
+    expect(widgetMedia(s1.xiboPlaylistId)).toEqual([v.xiboMediaId]);
     expect(await incomingFiles()).toEqual([]);
     expect(await visibleText(done.id)).not.toMatch(INTERNAL_WORDS);
   });
@@ -635,18 +636,22 @@ describe.skipIf(!HAS_FFMPEG)("T19a QA — conversion Xibo (T20)", () => {
     expect(widgetMedia(s1.xiboPlaylistId)).toEqual([loop!.mediaId]);
   });
 
-  // BUG (QA T19a, gardé en it.fails) : si Xibo ne termine jamais la conversion de la
+  // BUG corrigé au tour 2 (était en it.fails) : si Xibo ne termine jamais la conversion de la
   // version longue (tâche de fond du CMS arrêtée, fichier qu'il ne sait pas traiter…),
   // l'écran ne peut PLUS être publié tant que sa liste est cette vidéo seule : chaque
   // publication attend 15 min puis échoue avec « Le média « promo » n'a pas pu être
   // préparé à temps », alors que la vidéo d'origine est prête et que, sans T19a, la
   // publication réussirait. Contraire à « publication jamais bloquée » (critère 3) et
   // à « commerçant : rien ne change » (critère 4). Attendu : repli sur l'original.
-  it.fails("version longue jamais prête dans Xibo (conversion bloquée) → la publication ne doit pas rester bloquée : l'original est publié", async () => {
+  it("version longue jamais prête dans Xibo (conversion bloquée) → la publication ne doit pas rester bloquée : l'original est publié", async () => {
     const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     const v = await makeVideo("promo");
     await addScreenItem(b.ctx.a, s1.id, { mediaId: v.id }, data);
     b.mock.control({ type: "mediaConversion", ms: 365 * 24 * 3_600_000 });
+    // (Tour 2, réglage du banc, pas une assertion) Le temps figé avance d'un jour ; le Xibo
+    // simulé date l'écran à l'heure réelle : sans ce seuil, l'écran paraîtrait hors ligne
+    // et la publication resterait « en attente » de sa reconnexion.
+    b.deps.config.offlineAfterMinutes = 3 * 24 * 60;
     const t0 = new Date();
     frozen = t0;
     const first = await publish(s1.id);
@@ -665,7 +670,7 @@ describe.skipIf(!HAS_FFMPEG)("T19a QA — conversion Xibo (T20)", () => {
     // Nouvelle publication le lendemain : l'écran doit pouvoir être publié (au moins avec l'original).
     frozen = new Date(t0.getTime() + 24 * 3_600_000);
     const next = await finish((await publish(s1.id)).id);
-    // Obtenu aujourd'hui : « failed » (« Le média « promo » n'a pas pu être préparé à temps… ») et liste vide.
+    // Avant le tour 2 : « failed » (« Le média « promo » n'a pas pu être préparé à temps… ») et liste vide.
     expect(next.status).toBe("succeeded");
     expect(widgetMedia(s1.xiboPlaylistId)).toEqual([v.xiboMediaId]);
   });

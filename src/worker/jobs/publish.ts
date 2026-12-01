@@ -41,7 +41,7 @@ import {
 } from "@/server/publish/state";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import { formatXiboDate, XiboNotFoundError, type XiboClient, type XiboDisplay, type XiboPlaylist, type XiboWidget } from "@/server/xibo";
-import { assertMediaReady, MediaConvertingError, usingMedia, waitForMedia } from "./media-ready";
+import { assertMediaReady, MediaConvertingError, MediaTooLargeError, usingMedia, waitForMedia } from "./media-ready";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { assertScreenStillOwned, guardXiboWrites, ManualInterventionError, raiseAdminAlert } from "./screen-guard";
 import { captureAndStore } from "./screenshot";
@@ -152,6 +152,10 @@ interface Ctx {
   xibo: XiboClient;
   playlistId: number;
   options: VideoLoopOptions;
+  /** T19a : version longue choisie pour ce passage (identifiant Xibo), ou null. */
+  loopId: number | null;
+  /** T19a : version longue abandonnée pour cette tâche (pas prête à temps) → original. */
+  skipLoop: boolean;
 }
 
 /** Enregistre le widget d'un élément (écriture système, seulement si l'écran a toujours le même client). */
@@ -311,10 +315,45 @@ async function publishRequestsCounter(run: JobRun): Promise<unknown> {
  * envoyée si besoin) ; sinon, ou si elle ne peut pas être faite, l'original.
  */
 async function chooseVideoLoop(c: Ctx, entries: Entry[]): Promise<void> {
+  c.loopId = null;
+  if (c.skipLoop) return;
   if (!wantsVideoLoop(entries.map((e) => ({ media: e.media, durationSeconds: e.item.durationSeconds })))) return;
   const e = entries[0]!;
   const loop = await ensureVideoLoop(c.run, c.xibo, e.media, c.options);
-  if (loop !== null) e.xiboMediaId = loop;
+  if (loop !== null) {
+    e.xiboMediaId = loop;
+    c.loopId = loop;
+  }
+}
+
+/**
+ * T19a : la version longue n'est pas utilisable À TEMPS (conversion Xibo plus
+ * longue que la limite de T20, ou refusée « trop grande ») → true : le passage
+ * est refait avec l'original (jamais de publication bloquée, jamais de message
+ * qui accuse la vidéo du commerçant). Elle reste connue : une prochaine
+ * publication ne l'attend pas (original tout de suite) et s'en sert une fois prête.
+ * Conversion encore dans la limite → l'attente habituelle (outcome renvoyé).
+ */
+async function loopNotReady(c: Ctx, error: unknown): Promise<JobOutcome | true | null> {
+  const loop = c.loopId;
+  if (loop === null || c.skipLoop) return null;
+  const { logger } = c.run.deps;
+  if (error instanceof MediaTooLargeError && error.xiboMediaId === loop) {
+    logger.warn(`Écran ${c.screen.id} : version longue ${loop} refusée par Xibo (trop grande) ; fichier d'origine publié.`);
+    return true;
+  }
+  if (!(error instanceof MediaConvertingError) || error.xiboMediaId !== loop) return null;
+  try {
+    const outcome = await waitForMedia(c.run, error, { waiting: PUBLISH_WAITING_MEDIA, timeout: "" });
+    await c.run.setSteps(stepsOf({ sent: "waiting" }), "sent");
+    return outcome;
+  } catch (timeout) {
+    if (!(timeout instanceof JobRefusedError)) throw timeout;
+    logger.warn(
+      `Écran ${c.screen.id} : version longue ${loop} toujours pas prête dans Xibo après la limite d'attente ; fichier d'origine publié.`,
+    );
+    return true;
+  }
 }
 
 /** Étape 1 complète : diff minimal envoyé à Xibo, entrées publiées renvoyées. */
@@ -397,6 +436,28 @@ async function publishOnce(c: Ctx): Promise<JobOutcome> {
   return { status: "succeeded" };
 }
 
+/** Passages successifs tant qu'une republication est demandée pendant l'envoi. */
+async function publishRounds(c: Ctx): Promise<JobOutcome> {
+  const { run } = c;
+  for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    // Lu AVANT de lire la liste demandée : toute demande ultérieure le change.
+    const counter = await publishRequestsCounter(run);
+    const outcome = await publishOnce(c);
+    if (outcome.status !== "succeeded") return outcome;
+    // Republication demandée pendant l'envoi : on renvoie le contenu le plus récent.
+    if (!isDeepStrictEqual(await publishRequestsCounter(run), counter)) continue;
+    // Le moteur ne déclare la réussite que si le compteur n'a toujours pas
+    // bougé, dans la même écriture (une demande arrivée après cette
+    // relecture remet la tâche « à faire » : rien n'est perdu).
+    return {
+      status: "succeeded",
+      onlyIfPayload: { key: PUBLISH_REQUESTS_KEY, value: counter, requeueMessage: PUBLISH_REQUESTED_AGAIN },
+    };
+  }
+  // Toujours redemandée : la tâche est reprise tout de suite (rien n'est perdu).
+  return { status: "requeue", message: PUBLISH_REQUESTED_AGAIN };
+}
+
 export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler {
   return {
     // Chaque élément cherche son widget avant d'en créer un : refaire la tâche
@@ -417,26 +478,19 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
         throw new JobRefusedError(PUBLISH_SCREEN_NOT_READY);
       }
       const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
-      const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId, options };
+      const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId, options, loopId: null, skipLoop: false };
 
       try {
-        for (let round = 0; round < MAX_ROUNDS; round += 1) {
-          // Lu AVANT de lire la liste demandée : toute demande ultérieure le change.
-          const counter = await publishRequestsCounter(run);
-          const outcome = await publishOnce(c);
-          if (outcome.status !== "succeeded") return outcome;
-          // Republication demandée pendant l'envoi : on renvoie le contenu le plus récent.
-          if (!isDeepStrictEqual(await publishRequestsCounter(run), counter)) continue;
-          // Le moteur ne déclare la réussite que si le compteur n'a toujours pas
-          // bougé, dans la même écriture (une demande arrivée après cette
-          // relecture remet la tâche « à faire » : rien n'est perdu).
-          return {
-            status: "succeeded",
-            onlyIfPayload: { key: PUBLISH_REQUESTS_KEY, value: counter, requeueMessage: PUBLISH_REQUESTED_AGAIN },
-          };
+        try {
+          return await publishRounds(c);
+        } catch (error) {
+          // T19a : version longue pas prête à temps → nouveau passage avec l'original.
+          const notReady = await loopNotReady(c, error);
+          if (notReady === null) throw error;
+          if (notReady !== true) return notReady;
+          c.skipLoop = true;
+          return await publishRounds(c);
         }
-        // Toujours redemandée : la tâche est reprise tout de suite (rien n'est perdu).
-        return { status: "requeue", message: PUBLISH_REQUESTED_AGAIN };
       } catch (error) {
         if (error instanceof MediaConvertingError) {
           // T20 : un média à ajouter est en préparation dans Xibo : la publication attend. En général

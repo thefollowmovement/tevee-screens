@@ -443,6 +443,8 @@ export function createDeleteMediaHandler(): JobHandler {
       let linkedMaybeGone = run.job.resultUncertain;
       let linkedConfirmedPresent = false;
       let undecided = false;
+      // Identifiants Xibo supprimés (ou déjà absents) pendant cette étape.
+      const gone = new Set<number>();
       try {
         // Une seule lecture : le filtre `media` de Xibo est partiel, le nom du
         // média ramène aussi celui de sa version longue (`…-boucle`).
@@ -457,9 +459,11 @@ export function createDeleteMediaHandler(): JobHandler {
         for (const id of ids) {
           try {
             await xibo.deleteMedia(id, { forceDelete: false });
+            gone.add(id);
             if (id === loop) await clearLoop(db, media, loop);
           } catch (error) {
             if (error instanceof XiboNotFoundError) {
+              gone.add(id);
               if (id === loop) await clearLoop(db, media, loop);
               continue;
             }
@@ -477,6 +481,7 @@ export function createDeleteMediaHandler(): JobHandler {
             }
             if (!present) {
               // Xibo l'a bien supprimé : réponse perdue.
+              gone.add(id);
               if (id === loop) await clearLoop(db, media, loop);
               continue;
             }
@@ -499,8 +504,24 @@ export function createDeleteMediaHandler(): JobHandler {
           { resultatIncertain: true },
         );
       }
+      // T19a : version longue enregistrée par une publication entre la lecture du média et
+      // l'état « en cours de suppression » → retirée aussi (jamais oubliée sans l'être de Xibo).
+      const [late] = await db
+        .select({ loop: mediaTable.loopXiboMediaId })
+        .from(mediaTable)
+        .where(mediaRow(media));
+      if (late?.loop != null) {
+        if (!gone.has(late.loop)) {
+          try {
+            await xibo.deleteMedia(late.loop, { forceDelete: false });
+          } catch (error) {
+            if (!(error instanceof XiboNotFoundError)) throw error;
+          }
+        }
+        await clearLoop(db, media, late.loop);
+      }
       // La base reflète Xibo avant la suppression de la ligne.
-      await db.update(mediaTable).set({ xiboMediaId: null, loopXiboMediaId: null }).where(mediaRow(media));
+      await db.update(mediaTable).set({ xiboMediaId: null }).where(mediaRow(media));
 
       // 3. Sous verrou : dernier contrôle d'usage, puis suppression de la ligne.
       await run.setSteps(steps("succeeded", "running"), "local");
