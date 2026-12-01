@@ -264,6 +264,9 @@ interface Reply {
 }
 
 const ok = (json: unknown, status = 200): Reply => ({ status, json });
+
+/** Texte exact du vrai Xibo 4.5.6 quand aucun layout n'utilise une playlist (T17). */
+export const PLAYLIST_NOT_IN_USE = "Specified Playlist item is not in use.";
 const noContent = (): Reply => ({ status: 204 });
 
 function paginer<T>(liste: T[], q: Params): Reply {
@@ -796,15 +799,20 @@ export const ROUTES: RouteDef[] = [
     },
   },
   {
-    // Rapport « layouts qui utilisent cette playlist ». Format de réponse du
-    // vrai Xibo non documenté : le mock renvoie une liste d'objets layout.
+    // Rapport « layouts qui utilisent cette playlist ».
+    // - Aucun layout : réponse EXACTE du vrai Xibo 4.5.6 (relevée par Mehdi, T17).
+    // - Layouts trouvés : format du vrai Xibo encore à vérifier ; le mock
+    //   renvoie une liste d'objets layout avec X-Total-Count.
     method: "GET",
     path: "/playlist/usage/layouts/{playlistId}",
     params: [],
     handler: ({ state }, p) => {
       const pl = getOr404(state.playlists, pathInt(p, "playlistId"), "Playlist");
       const liste = [...state.layouts.values()].filter((l) => l.sourceType === "playlist" && l.sourceId === pl.playlistId);
-      return ok(liste.map(layoutJson));
+      if (liste.length === 0) {
+        return { status: 200, json: { data: PLAYLIST_NOT_IN_USE }, headers: { "X-Total-Count": "0" } };
+      }
+      return { status: 200, json: liste.map(layoutJson), headers: { "X-Total-Count": String(liste.length) } };
     },
   },
   {

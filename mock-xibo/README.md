@@ -19,7 +19,7 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
 - `PUT /api/displaygroup/{displayGroupId}` (`displayGroup`, `description`, `tags`, `isDynamic`, `folderId`) : 409 si le nom est pris par un autre groupe ; description et tags non envoyés remis à vide (comme Xibo, à notre connaissance).
 - `POST /api/displaygroup/{displayGroupId}/display/unassign` (`displayId[]`).
 - `PUT /api/playlist/{playlistId}` (`name`, `tags`, `isDynamic`, `folderId`).
-- `GET /api/playlist/usage/layouts/{playlistId}` : liste des layouts qui diffusent la playlist (layouts plein écran créés depuis elle). **Format de réponse choisi par le mock, à vérifier sur le vrai Xibo.**
+- `GET /api/playlist/usage/layouts/{playlistId}` : liste des layouts qui diffusent la playlist (layouts plein écran créés depuis elle), avec `X-Total-Count`. Aucun layout : réponse exacte du vrai Xibo 4.5.6 (`200`, `X-Total-Count: 0`, `{"data":"Specified Playlist item is not in use."}`, T17). **Format quand des layouts l'utilisent : choisi par le mock, à vérifier sur le vrai Xibo.**
 - `PUT /api/layout/{layoutId}` (`name`, `folderId`… ) : renomme le layout (et donc sa campagne propre).
 - `DELETE /api/layout/{layoutId}` : supprime le layout, sa campagne propre et les événements de cette campagne (à vérifier sur le vrai Xibo).
 
