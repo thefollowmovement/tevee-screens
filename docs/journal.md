@@ -2,6 +2,23 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-01 02:40 — Session automatique
+- Tickets fusionnés : aucun cette session.
+- Ticket presque fini, **pas encore fusionné** : **T14o — l'app sur téléphone, avec de vraies données** (branche `feat/T14o-telephone-donnees`, 3 tours ; au 3e tour : relecteur APPROUVÉ et QA VALIDÉ). Il ne reste que la vérification complète et la construction de l'app, puis la fusion : la vérification complète (environ 45 min) n'avait pas le temps de finir avant la fin de session. La prochaine session la relance et fusionne.
+  Ce que le ticket change, une fois fusionné :
+  - **Nouveau test sur téléphone (360 px de large), en français et en anglais**, avec un commerce de démonstration bien rempli (« Le Petit Zinc » : 2 restaurants, des campagnes en cours, programmées et terminées, une diffusion express en cours, un planning chargé, des médias, une alerte). Sur chaque page du commerçant, il vérifie qu'on n'a jamais à faire défiler la page sur le côté, et que **chaque bouton, lien, case ou liste fait au moins 44 × 44 px** (la taille d'un doigt). Les seules exceptions : un lien au milieu d'une phrase, et les éléments cachés.
+  - **Corrigé** : sur le planning, le petit lien « Modifier » / « Edit » de la légende était trop étroit en anglais (26 px) : il fait maintenant 44 px.
+  - **Corrigé** : la page « Diffusion express » débordait sur le côté quand un média portait le nom d'une photo de téléphone (« IMG_20261123_183045.jpg »). Même chose sur le planning et les campagnes avec des noms très longs sans espace : les noms vont maintenant à la ligne au lieu d'élargir la page. Rien ne change sur ordinateur.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14o** découpé dans T14 (point « revue mobile »). Les données du test sont un commerce à part (« Le Petit Zinc ») créé par un script de préparation, pour ne rien changer aux données des autres tests. Règles et exceptions de la mesure des zones cliquables : `docs/decisions.md`, section « 2026-12-01 — T14o ». Pas de changement de la base.
+  - La session a été coupée une fois (redémarrage de la machine) au milieu de la QA : son travail a été mis de côté puis repris par une nouvelle QA, rien n'a été perdu ni mélangé.
+- À vérifier par Mehdi sur le vrai Xibo : rien de lié à Xibo (ce ticket ne touche que l'affichage). Sur un vrai téléphone, quand T14o sera fusionné :
+  1. Envoyer depuis le téléphone une photo prise à l'appareil (nom du type `IMG_…jpg`) dans la médiathèque d'un client de test.
+  2. Ouvrir « Diffusion express », puis « Campagnes » et « Planning » : la page ne doit jamais glisser sur le côté, et tous les boutons doivent se toucher facilement du doigt.
+- Petites remarques notées pour plus tard (section T14 du backlog, notes T14o) : quelques noms encore coupés « à l'ancienne » (choix des écrans, médiathèque, réglages) ; le tableau de bord admin déborde sur téléphone avec des noms très longs ; 8 anciens tests de bout en bout échouent quand on lance tous les parcours d'un coup (pas l'app elle-même : des tests qui se gênent entre eux) → un ticket de remise en ordre est à prévoir.
+- Prochain ticket : finir T14o (vérification complète + construction + fusion), puis suite de T14. **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; sur la page des écarts, faut-il aussi cacher « Aucun écart » quand une revérification a été « reportée » ?
+
 ## 2026-11-30 23:10 — Session automatique
 - Tickets fusionnés :
   - **T14n — messages techniques coupés proprement, sans jamais laisser passer un mot de passe** (commit de fusion 145f325, 2 tours : au 1er tour le relecteur a trouvé un trou de sécurité, corrigé au 2e ; relecteur APPROUVÉ, QA VALIDÉ avec 84 tests ajoutés en tout ; vérification complète **verte** (7 423 tests) et construction de l'app verte). Ce que ça change (rien de visible pour les commerçants) :
