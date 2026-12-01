@@ -199,11 +199,11 @@ describe("arrêt demandé (stop) au mauvais moment", () => {
     expect(b.logs.some((l) => l.message.includes("Arrêt propre"))).toBe(true);
   });
 
-  // Problème NON corrigé (antérieur à T10a2, hors périmètre de la correction) :
-  // après un stop() reçu pendant la synchro, la boucle lance quand même
-  // l'entretien, la fin des diffusions express et un nouvel envoi d'e-mail
-  // (que run() attend avant de rendre la main, jusqu'au délai SMTP).
-  it.fails("pendant la synchro : ni entretien, ni fin des diffusions express, ni nouvel e-mail après stop", async () => {
+  // Problème antérieur à T10a2, corrigé en T14p : après un stop() reçu pendant
+  // la synchro, la boucle lançait quand même l'entretien, la fin des diffusions
+  // express et un nouvel envoi d'e-mail (que run() attendait avant de rendre la
+  // main, jusqu'au délai SMTP).
+  it("pendant la synchro : ni entretien, ni fin des diffusions express, ni nouvel e-mail après stop", async () => {
     const g = gate();
     let syncStarted = false;
     const after: string[] = [];

@@ -67,7 +67,7 @@ const screenOf: Record<number, string> = {};
 const NAME = "Vitrine « été » & $& {name}";
 /** Noms des écrans dans le Xibo simulé (données de Xibo, jamais traduites). */
 const XIBO_NAMES = ["Écran démo 1 (en ligne)", "Écran démo 2 (hors ligne)", "Écran démo 3 (téléchargement)"];
-/** Nom neutre donné par l'application à un écran retiré (voir le test `it.fails` plus bas). */
+/** Ancien nom neutre français d'un écran retiré (défaut corrigé au tour 2 de T16c1, voir le test « écran retiré par un admin en anglais… » plus bas). */
 const NEUTRAL_NAME = /Écran non attribué n° \d+/;
 const withoutNeutralName = (page: string) => page.replace(new RegExp(NEUTRAL_NAME.source, "g"), " ");
 
@@ -267,7 +267,8 @@ describe("T16c1 QA : parcours admin en anglais contre le Xibo simulé", () => {
     const removing = await screenPage(screenId, { demande: "retrait" });
     expect(removing).toContain("Removal in progress");
     expect(removing).toContain(adminEn["admin.screen.request.retrait"]);
-    // Nom neutre français mis à part ici : défaut décrit dans le test `it.fails` ci-dessous.
+    // Ancien nom neutre français mis à part ici : son absence côté anglais est
+    // vérifiée par le test « écran retiré par un admin en anglais… » ci-dessous.
     expectNoFrench(withoutNeutralName(removing));
     const release = await runUntilDone((await latestJob("prepare_screen", screenId)).id);
     expect(release.status).toBe("succeeded");

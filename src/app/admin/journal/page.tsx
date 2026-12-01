@@ -7,6 +7,7 @@ import { adminDateTime } from "@/server/admin/format";
 import { AccessDeniedError, clampPage, getDataAccess, NotFoundError } from "@/server/auth";
 import { requireAdminSpace } from "@/server/auth/next";
 import { getRequestLocale } from "@/server/i18n/request";
+import { truncateGraphemes } from "@/server/text";
 import { auditActionLabel } from "./labels";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,6 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const PAGE_SIZE = 50;
+/** Détails affichés : 300 unités au plus, coupés sans casser un emoji (T14p). */
+const DETAILS_MAX_LENGTH = 300;
 
 /** Premier paramètre d'URL sous forme de texte (ou undefined). */
 function param(value: string | string[] | undefined): string | undefined {
@@ -163,7 +166,7 @@ export default async function JournalPage({ searchParams }: PageProps<"/admin/jo
                     {row.targetType}
                     {row.targetId ? ` ${row.targetId}` : ""}
                     {Object.keys(row.details).length > 0 && (
-                      <span className="block font-mono text-xs text-prune/60">{JSON.stringify(row.details).slice(0, 300)}</span>
+                      <span className="block font-mono text-xs text-prune/60">{truncateGraphemes(JSON.stringify(row.details), DETAILS_MAX_LENGTH)}</span>
                     )}
                   </td>
                   <td className="px-4 py-3 break-words">{row.clientName ?? "—"}</td>

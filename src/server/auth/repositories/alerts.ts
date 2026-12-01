@@ -177,7 +177,7 @@ export interface AlertListOptions {
   /** Ouvertes, plus celles résolues depuis cette date (« récentes »). */
   openOrResolvedSince?: Date;
   type?: string;
-  /** Nombre maximal de lignes (1 à 501). */
+  /** Nombre maximal de lignes (1 à 501 : limite d'affichage + 1 ligne témoin). */
   limit?: number;
   /** Les plus anciennes d'abord (par défaut : les plus récentes d'abord). */
   oldestFirst?: boolean;
