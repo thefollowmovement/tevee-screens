@@ -65,7 +65,12 @@ for (const account of ACCOUNTS) {
       await expect(detected).toHaveCount(1);
       await expect(detected.locator("select option", { hasText: QA_LONG.client }).first()).toBeAttached();
       await expect(page.getByTestId("preparation").filter({ hasText: QA_LONG.screenNew })).toHaveAttribute("data-etat", "failed");
-      await checkPage(page, step("/admin"));
+      // Alertes du client : « Détail technique » ouvert (message technique avec les noms longs).
+      const alerts = page.getByTestId("alerte-admin").filter({ hasText: QA_LONG.client });
+      expect(await alerts.count(), step("/admin alertes du client")).toBeGreaterThan(0);
+      for (const summary of await alerts.locator("summary").all()) await summary.click({ timeout: 15_000 });
+      await expect(alerts.first().getByTestId("detail-technique")).toBeVisible();
+      await checkPage(page, step("/admin (détails des alertes ouverts)"));
 
       await page.goto("/admin/clients");
       await expect(page.locator("main")).toContainText(QA_LONG.client);

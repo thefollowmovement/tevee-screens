@@ -61,7 +61,8 @@ export function BandeauEspace({
       data-testid="bandeau-espace"
       className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-rose px-4 py-2 text-center text-base font-semibold text-prune-noir md:h-(--bandeau-h) md:flex-nowrap md:py-0"
     >
-      <p className="min-w-0 md:truncate">
+      {/* Téléphone : un nom sans espace va à la ligne (T14r) ; ordinateur : une ligne tronquée avec « … ». */}
+      <p className="min-w-0 wrap-anywhere md:truncate md:[overflow-wrap:normal]">
         {text.map((part, i) => (
           <Fragment key={i}>{part}</Fragment>
         ))}
