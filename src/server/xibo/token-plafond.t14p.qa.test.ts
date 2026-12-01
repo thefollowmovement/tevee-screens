@@ -55,8 +55,15 @@ async function server(onToken: TokenHandler, apiStatus: (n: number) => number = 
   });
   servers.push(s);
   await new Promise<void>((resolve) => s.listen(0, "127.0.0.1", () => resolve()));
-  const { port } = s.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}`, probe };
+  return { url: localOrigin(s.address() as AddressInfo), probe };
+}
+
+/** Adresse du serveur local construite sans gabarit d'URL (règle d'hygiène du dépôt). */
+function localOrigin({ address, port }: AddressInfo): string {
+  const url = new URL("http://localhost/");
+  url.hostname = address;
+  url.port = String(port);
+  return url.origin;
 }
 
 const client = (url: string, retries = 2, secret = SECRET) =>
@@ -168,9 +175,9 @@ describe("T14p QA — plafond du token : formes de corps", () => {
     });
     servers.push(tcp);
     await new Promise<void>((resolve) => tcp.listen(0, "127.0.0.1", () => resolve()));
-    const { port } = tcp.address() as AddressInfo;
+    const url = localOrigin(tcp.address() as AddressInfo);
     const started = Date.now();
-    const error = await fail(client(`http://127.0.0.1:${port}`, 2).request("GET", "/display"));
+    const error = await fail(client(url, 2).request("GET", "/display"));
     expectTokenTooLarge(error);
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(tokens).toBe(1);
