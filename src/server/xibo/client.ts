@@ -1,6 +1,8 @@
 // Fonctions métier du client Xibo. Chaque route et chaque nom de paramètre
 // vient de docs/xibo/swagger.json (vérifié par swagger-conformity.test.ts).
-// Chaque réponse est contrôlée : jamais de « succès » avec une réponse vide.
+// Chaque réponse est contrôlée : jamais de « succès » avec une réponse vide
+// quand Xibo doit renvoyer un identifiant (créations). Les modifications dont on
+// connaît déjà l'identifiant acceptent `[]` ou un corps vide (T21, `modification`).
 import "server-only";
 
 import type { XiboConfig } from "./config";
@@ -75,6 +77,34 @@ function avecId<T>(data: unknown, champ: string, operation: string): T {
     throw reponseInattendue(operation, `identifiant « ${champ} » absent ou invalide`);
   }
   return o as T;
+}
+
+/**
+ * Réponse d'une modification dont on connaît déjà l'identifiant (T21).
+ * Le vrai Xibo 4.5.6 répond à certaines modifications `200` avec le corps `[]`
+ * au lieu de l'objet modifié (vu sur `PUT /display/requestscreenshot`, T18, et
+ * très probablement `PUT /schedule/{eventId}`). Succès = statut 2xx (les
+ * autres statuts sont des erreurs levées par XiboHttp) avec :
+ * - un corps vide (204) ou `[]` → `{ [champ]: id }` ;
+ * - un objet sans `champ` → l'objet complété par `champ: id` ;
+ * - un objet dont `champ` vaut l'identifiant envoyé (nombre, ou texte de ce
+ *   nombre) → l'objet, `champ` remis en nombre.
+ * Un objet qui porte un AUTRE identifiant (ou un identifiant illisible : 0,
+ * négatif, décimal, `null`…) et tout autre corps (liste non vide, `null`,
+ * texte, nombre…) restent des erreurs : jamais de faux succès.
+ */
+function modification<T>(data: unknown, champ: string, id: number, operation: string): T {
+  if (data === undefined || (Array.isArray(data) && data.length === 0)) return { [champ]: id } as T;
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    throw reponseInattendue(operation, "corps vide, [] ou objet attendu");
+  }
+  const o = data as Record<string, unknown>;
+  if (champ in o) {
+    const recu = o[champ];
+    const meme = recu === id || (typeof recu === "string" && recu === String(id));
+    if (!meme) throw reponseInattendue(operation, `identifiant « ${champ} » différent de celui envoyé (${id})`);
+  }
+  return { ...o, [champ]: id } as T;
 }
 
 function texte(data: unknown, champ: string, operation: string): string {
@@ -314,12 +344,16 @@ export class XiboClient {
     return lignes.map((ligne) => avecId<{ layoutId: number; layout?: string }>(ligne, "layoutId", operation));
   }
 
-  /** Ajoute des médias à une playlist (Xibo crée un widget par média). */
+  /**
+   * Ajoute des médias à une playlist (Xibo crée un widget par média).
+   * Réponse tolérante (T21, voir `modification`) : sans corps ou avec `[]`,
+   * `widgets` est absent et l'appelant relit la playlist (publish.ts le fait).
+   */
   async assignMediaToPlaylist(
     playlistId: number,
     input: { mediaIds: number[]; duration?: number; useDuration?: boolean; displayOrder?: number },
   ): Promise<XiboPlaylist> {
-    return avecId<XiboPlaylist>(
+    return modification<XiboPlaylist>(
       await this.#data("POST", "/playlist/library/assign/{playlistId}", {
         path: { playlistId },
         form: {
@@ -330,6 +364,7 @@ export class XiboClient {
         },
       }),
       "playlistId",
+      playlistId,
       "POST /playlist/library/assign/{playlistId}",
     );
   }
@@ -337,15 +372,17 @@ export class XiboClient {
   /**
    * Réordonne TOUS les widgets d'une playlist. Envoyé en `widgets[<widgetId>]=<position>`
    * (positions à partir de 1) — format à vérifier sur le vrai Xibo.
+   * Réponse tolérante (T21, voir `modification`) ; valeur renvoyée non utilisée.
    */
   async orderPlaylist(playlistId: number, widgetIdsInOrder: number[]): Promise<XiboPlaylist> {
     const widgets: Record<number, number> = {};
     widgetIdsInOrder.forEach((widgetId, index) => {
       widgets[widgetId] = index + 1;
     });
-    return avecId<XiboPlaylist>(
+    return modification<XiboPlaylist>(
       await this.#data("POST", "/playlist/order/{playlistId}", { path: { playlistId }, form: { widgets } }),
       "playlistId",
+      playlistId,
       "POST /playlist/order/{playlistId}",
     );
   }
@@ -358,12 +395,15 @@ export class XiboClient {
     await this.#action("DELETE", "/playlist/widget/{widgetId}", { path: { widgetId } });
   }
 
-  /** Période d'affichage d'un élément de playlist (dates en heure de Paris). */
+  /**
+   * Période d'affichage d'un élément de playlist (dates en heure de Paris).
+   * Réponse tolérante (T21, voir `modification`) ; valeur renvoyée non utilisée.
+   */
   async setWidgetExpiry(
     widgetId: number,
     input: { fromDt?: XiboDateInput | null; toDt?: XiboDateInput | null; deleteOnExpiry?: boolean },
   ): Promise<XiboWidget> {
-    return avecId<XiboWidget>(
+    return modification<XiboWidget>(
       await this.#data("PUT", "/playlist/widget/{widgetId}/expiry", {
         path: { widgetId },
         form: {
@@ -373,6 +413,7 @@ export class XiboClient {
         },
       }),
       "widgetId",
+      widgetId,
       "PUT /playlist/widget/{widgetId}/expiry",
     );
   }
@@ -566,10 +607,18 @@ export class XiboClient {
     );
   }
 
+  /**
+   * Modifie un événement planifié. Le vrai Xibo 4.5.6 ne renvoie pas
+   * l'événement (T21, probablement `[]`) : on accepte un corps vide, `[]` ou un
+   * objet (voir `modification`) et on renvoie au moins `{ eventId }` (celui
+   * envoyé). Les autres champs ne sont présents que si Xibo les a renvoyés :
+   * relire par `listScheduleEvents` pour connaître l'état de l'événement.
+   */
   async updateScheduleEvent(eventId: number, input: XiboScheduleInput): Promise<XiboScheduleEvent> {
-    return avecId<XiboScheduleEvent>(
+    return modification<XiboScheduleEvent>(
       await this.#data("PUT", "/schedule/{eventId}", { path: { eventId }, form: this.#scheduleForm(input) }),
       "eventId",
+      eventId,
       "PUT /schedule/{eventId}",
     );
   }

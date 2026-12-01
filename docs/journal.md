@@ -2,6 +2,15 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-01 20:10 — Session du Chef (tests de Mehdi, suite)
+- Ticket fusionné : **T21** (commit de fusion fe29578, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 99 tests ajoutés). Sur le vrai Xibo 4.5.6, une modification d'événement (`PUT /schedule`) répond sans renvoyer l'événement : les campagnes restaient « La mise à jour n'a pas pu se faire ». Corrigé, ainsi que 3 autres modifications qui auraient eu le même défaut (ajout de médias à une playlist, ordre, dates d'expiration).
+- En cours (Chef) : **T22** — plein écran pour la diffusion express et les campagnes (branche `feat/T22-plein-ecran`).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. « Réessayer la mise à jour » sur les campagnes en erreur → « à jour ».
+  2. Changer l'horaire d'une campagne : dans le calendrier Xibo, le **même** événement doit porter les nouvelles heures (Tevee ne peut pas le relire : Xibo ne renvoie pas l'événement).
+  3. Changer le visuel d'une campagne : l'écran affiche le nouveau visuel à l'heure prévue.
+- Prochain ticket : T22 (Chef), T19a (session automatique), puis T23.
+
 ## 2026-12-01 18:20 — Session automatique
 - Tickets fusionnés :
   - **T20 — une image ou une vidéo tout juste envoyée ne fait plus échouer une diffusion express, une campagne ou une publication** (commit de fusion 0a470fd, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte** (7 856 tests) et construction de l'app verte). Ce que ça change :
