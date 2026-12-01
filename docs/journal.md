@@ -2,6 +2,26 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-01 11:40 — Session automatique
+- Tickets fusionnés :
+  - **T14r — les pages de l'équipe Tevee restent lisibles sur téléphone, même avec des noms très longs** (commit de fusion 053daad, 3 tours ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète : 7 562 tests verts et 1 échec attendu, corrigé au 3e tour et revérifié ; construction de l'app verte). Ce que ça change :
+    - Sur téléphone (360 px), en français et en anglais, les pages admin ne glissent plus sur le côté quand un client, un restaurant ou un écran a un nom très long : tableau de bord `/admin` (le titre d'une alerte élargissait la page à 855 px), fiche d'un client (886 px), fiche d'un écran attribué (835 px) ou détecté avec son « Détail technique » (1517 px), « Écarts avec Xibo » (1050 px) et « Journal » (797 px). Les noms vont maintenant à la ligne, et tous les boutons font au moins 44 × 44 px.
+    - Le bandeau rose « Vous êtes dans l'espace de … » (quand vous ouvrez l'espace d'un client) : avec un nom très long, il élargissait la page à 839 px sur téléphone. Sur téléphone le nom va maintenant à la ligne ; sur ordinateur, rien ne change (une seule ligne, finie par « … »).
+    - Sur ordinateur : un nom de client très long élargissait aussi le tableau des clients de `/admin` (1538 px pour un écran de 1280 px) : corrigé. Les noms ordinaires s'affichent exactement comme avant (mesuré au pixel près). Seul changement visible : le menu « Restaurant » de l'attribution d'un écran est limité à environ 20 caractères de large sur ordinateur ; un nom de restaurant très long y est coupé tant que le menu est fermé.
+    - Les tests de bout en bout chargent maintenant **à chaque fois** le commerce de démonstration aux noms très longs (avant, il fallait une option) : **150 tests réussis, 0 échec**.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14r** découpé dans T14 (notes T14o et T14q). Détails dans `docs/decisions.md`, section « 2026-12-01 — T14r » (dont la règle « nom long » : un nom avec un mot de 16 caractères ou plus sans endroit où couper). Pas de changement de la base.
+  - Le Chef a jugé le bandeau « espace de … » dans le périmètre du ticket (c'est le geste « entrer dans l'espace d'un client » sur téléphone).
+  - Pour tenir dans le temps, la vérification complète (40 min) a été lancée pendant le 3e tour, qui ne changeait qu'une petite règle de coupure des noms (espace fine) ; ce dernier changement a été vérifié à part (59 tests, construction de l'app). Vérifications faites avec le vrai `ffmpeg`, comme d'habitude.
+  - Vu pendant la session : votre note sur le passage de votre Xibo en 4.5.6 (API identique) a été gardée telle quelle dans `docs/decisions.md`.
+- À vérifier par Mehdi sur le vrai Xibo : rien qui dépende de Xibo (affichage seulement). Sur un vrai téléphone, avec un client de test au nom très long :
+  1. Ouvrir `/admin`, puis la fiche de ce client, puis la fiche d'un écran détecté et cliquer « Détail technique » : la page ne doit jamais glisser sur le côté.
+  2. Depuis la fiche du client, « Ouvrir son espace » : le bandeau rose doit montrer tout le nom sur plusieurs lignes, et « Quitter » doit rester entier et facile à toucher.
+  3. Sur ordinateur, le même bandeau doit tenir sur une ligne qui finit par « … ».
+- Petites remarques notées pour plus tard (section T14 du backlog, notes T14r) : menu « Restaurant » limité en largeur sur ordinateur ; deux cas de noms très artificiels ; un commit de test mal titré (« T07 » au lieu de « T14r »).
+- Prochain ticket : suite de T14 (autres reprises de la section T14, par exemple accélérer la suite de tests, qui prend maintenant 40 min). **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; sur la page des écarts, faut-il aussi cacher « Aucun écart » quand une revérification a été « reportée » ? ; faut-il aussi masquer « déjà demandée » quand un échec de capture apparaît pendant l'envoi ?
+
 ## 2026-12-01 08:10 — Session automatique
 - Tickets fusionnés :
   - **T14q — les tests de bout en bout passent tous d'un seul coup** (commit de fusion de5f7ef, 2 tours ; vérification complète **verte** (7 543 tests) et construction de l'app verte). Ce que ça change (rien de visible pour les commerçants, l'app elle-même n'a pas bougé) :
