@@ -196,11 +196,14 @@ test.describe("bandeau « Vous êtes dans l'espace de … »", () => {
 
 test.describe("escalade : un client qui appelle directement les actions serveur", () => {
   // Les identifiants d'action sont dans le HTML rendu par le serveur
-  // (champ caché « $ACTION_ID_… » des formulaires).
+  // (champ caché « $ACTION_ID_… » des formulaires). Depuis T16c1, le nom du
+  // client lu par les lecteurs d'écran est un seul texte (« : Le Comptoir »,
+  // `srName`), sans le séparateur `<!-- -->` que React met entre deux textes.
   async function ouvrirActionField(request: APIRequestContext, clientName: string) {
     const html = await (await request.get("/admin")).text();
+    const name = clientName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp(
-      `name="(\\$ACTION_ID_[0-9a-f]+)"/><input type="hidden" name="clientId" value="([^"]+)"/><button[^>]*>Ouvrir son espace<span class="sr-only"> : <!-- -->${clientName}`,
+      `name="(\\$ACTION_ID_[0-9a-f]+)"/><input type="hidden" name="clientId" value="([^"]+)"/><button[^>]*>Ouvrir son espace<span class="sr-only"> : ${name}</span>`,
     );
     const m = html.match(re);
     expect(m, "formulaire « Ouvrir son espace » introuvable").toBeTruthy();

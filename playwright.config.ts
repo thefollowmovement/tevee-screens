@@ -28,10 +28,17 @@ export default defineConfig({
     // et des alertes sont ouvertes (scripts/e2e-alertes.ts). Un client à part,
     // « Le Petit Zinc », est rempli pour la revue téléphone avec données
     // (scripts/e2e-telephone.ts, T14o) : les autres parcours ne le voient pas.
+    // Un autre client à part, « Bistrot Babel » (scripts/e2e-langue.ts, T14q),
+    // sert aux parcours en anglais qui refusent tout mot français sur la page :
+    // ils ne voient pas les médias ajoutés au Comptoir par d'autres parcours.
+    // « La Fabrique » (scripts/e2e-editeur.ts, T14q) sert à e2e/qa-modifier-ecran,
+    // qui vide la liste de son écran : Le Comptoir reste intact pour les autres.
+    // Règle (docs/decisions.md, T14q) : un parcours qui a besoin d'un état
+    // exact a ses propres données, préparées ici par un script scripts/e2e-*.ts.
     // QA T14o : client « QA Noms longs » (scripts/e2e-qa-telephone.ts), noms
     // très longs sans espace, seulement avec E2E_QA_NOMS_LONGS=1 : ses noms font
     // déborder le tableau de bord admin à 360 px et gênent e2e/alertes.spec.ts.
-    command: `rm -rf .pglite/e2e .storage/e2e && npm run db:seed && npx tsx --conditions=react-server scripts/e2e-capture.ts && npx tsx --conditions=react-server scripts/e2e-alertes.ts && npx tsx --conditions=react-server scripts/e2e-telephone.ts${process.env.E2E_QA_NOMS_LONGS ? " && npx tsx --conditions=react-server scripts/e2e-qa-telephone.ts" : ""} && npx next start -p ${PORT}`,
+    command: `rm -rf .pglite/e2e .storage/e2e && npm run db:seed && npx tsx --conditions=react-server scripts/e2e-capture.ts && npx tsx --conditions=react-server scripts/e2e-alertes.ts && npx tsx --conditions=react-server scripts/e2e-telephone.ts && npx tsx --conditions=react-server scripts/e2e-langue.ts && npx tsx --conditions=react-server scripts/e2e-editeur.ts${process.env.E2E_QA_NOMS_LONGS ? " && npx tsx --conditions=react-server scripts/e2e-qa-telephone.ts" : ""} && npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/connexion`,
     reuseExistingServer: false,
     timeout: 120_000,
