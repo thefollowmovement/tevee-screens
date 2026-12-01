@@ -9,12 +9,13 @@ import { getDataAccess, type AccessContext, type Campaign, type DataAccess, type
 import { listLibrary, type LibraryItem } from "@/server/media/library";
 import { describeCampaign, formatCalendarDayIn } from "./describe";
 import { campaignState, formatCampaignState, type CampaignState } from "./occurrences";
-import { campaignSyncFailureMessage } from "./sync-messages";
+import { campaignSyncFailureMessage, campaignSyncWaitingMessage } from "./sync-messages";
 
 export type CampaignTab = "toutes" | "en-diffusion" | "programmees" | "terminees";
 
 /** Mise à jour des écrans (dernière tâche `sync_campaign` de la campagne). */
-export type CampaignSync = { kind: "running" } | { kind: "failed"; message: string } | null;
+/** `note` (T20) : message d'attente lisible (design en cours de préparation), à la place de « mise à jour en cours ». */
+export type CampaignSync = { kind: "running"; note?: string } | { kind: "failed"; message: string } | null;
 
 export interface CampaignRow {
   id: string;
@@ -96,13 +97,26 @@ function syncByCampaign(jobs: readonly Job[], locale: Locale): Map<string, Campa
   for (const job of [...jobs].sort(newestFirst)) {
     const campaignId = job.payload.campaignId;
     if (typeof campaignId !== "string" || result.has(campaignId)) continue;
-    if (ACTIVE_JOB.has(job.status)) result.set(campaignId, { kind: "running" });
+    if (ACTIVE_JOB.has(job.status)) {
+      const note = campaignSyncWaitingMessage(job, locale);
+      result.set(campaignId, note === null ? { kind: "running" } : { kind: "running", note });
+    }
     else if (job.status === "failed") {
       result.set(campaignId, { kind: "failed", message: campaignSyncFailureMessage(job.error, locale) });
     }
     else result.set(campaignId, null);
   }
   return result;
+}
+
+/**
+ * T20 : la note « design en préparation » ne vaut que pour une campagne active.
+ * Campagne mise en pause ou en suppression pendant l'attente : la tâche
+ * reprendra la demande à son prochain passage ; d'ici là, la page affiche le
+ * texte habituel (« Retrait de vos écrans en cours… » / mise à jour en cours).
+ */
+function withoutStaleNote(sync: CampaignSync, inactive: boolean): CampaignSync {
+  return inactive && sync?.kind === "running" && sync.note !== undefined ? { kind: "running" } : sync;
 }
 
 /** Lignes de la page « Campagnes » (plus récentes d'abord), textes dans la langue `deps.locale` (français par défaut). */
@@ -159,7 +173,7 @@ export async function listCampaignRows(
         deleting,
         thumbnailUrl: thumbnailUrl(first),
         firstMediaName: first?.name ?? null,
-        sync: sync.get(campaign.id) ?? null,
+        sync: withoutStaleNote(sync.get(campaign.id) ?? null, campaign.status === "paused" || deleting),
       } satisfies CampaignRow;
     }),
   );

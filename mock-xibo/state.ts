@@ -88,6 +88,13 @@ export interface MockMedia {
   tags: string | null;
   contentType: string;
   bytes: Uint8Array;
+  /**
+   * T20 : 0 = en cours de conversion, 1 = prêt, 2 = image trop grande (valeurs
+   * supposées du vrai Xibo, à vérifier). Absent = prêt.
+   */
+  released?: number;
+  /** T20 : instant (ms) où un média « en cours de conversion » devient prêt (absent = jamais tout seul). */
+  releaseAt?: number;
 }
 
 export interface MockLayout {
@@ -166,6 +173,8 @@ export interface MockState {
   screenshots: Map<number, { png: Uint8Array; takenAt: number }>;
   /** Image renvoyée à la place de l'image par défaut lors de la prochaine capture (pilotage QA T05a). */
   screenshotOverrides?: Map<number, Uint8Array>;
+  /** T20 : durée (ms) pendant laquelle un média neuf reste « en cours de conversion » (absent = option du serveur). */
+  mediaConversionMs?: number;
   nextId: Record<"folder" | "displayGroup" | "playlist" | "widget" | "media" | "layout" | "campaign" | "event", number>;
 }
 

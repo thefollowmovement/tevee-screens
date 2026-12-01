@@ -55,6 +55,7 @@ import {
 } from "@/server/xibo";
 import type { WorkerDeps } from "../deps";
 import { publishIfDraft } from "./campaign";
+import { assertMediaReady, MediaConvertingError, usingMedia, waitForMedia } from "./media-ready";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 
 export { EXPRESS_MESSAGES };
@@ -132,15 +133,27 @@ async function findLayout(c: Ctx): Promise<XiboLayout | undefined> {
   );
 }
 
+/** T20 : messages du visuel en cours de préparation dans Xibo. */
+const MEDIA_READY_MESSAGES = {
+  tooLarge: EXPRESS_MESSAGES.mediaTooLarge,
+  waiting: EXPRESS_MESSAGES.mediaPreparing,
+  timeout: EXPRESS_MESSAGES.mediaPreparingTimeout,
+} as const;
+
 async function ensureLayout(c: Ctx, xiboMediaId: number): Promise<XiboLayout> {
   let layout = await findLayout(c);
   if (!layout) {
+    // T20 : Xibo refuse un média pas encore converti (attente, voir media-ready.ts).
+    await assertMediaReady(c.xibo, xiboMediaId, MEDIA_READY_MESSAGES);
     const folder = await findOrCreateClientFolder(c.xibo, c.clientId);
     // Durée du layout = durée du média (Xibo la prend du média).
-    layout = await c.xibo.createFullscreenLayout({ id: xiboMediaId, type: "media", backgroundColor: "#000000" });
+    layout = await usingMedia(c.xibo, xiboMediaId, MEDIA_READY_MESSAGES, () =>
+      c.xibo.createFullscreenLayout({ id: xiboMediaId, type: "media", backgroundColor: "#000000" }),
+    );
     await c.xibo.editLayout(layout.layoutId, { name: expressLayoutName(c.broadcast.id), folderId: folder.id });
   }
-  await publishIfDraft(c.xibo, layout);
+  const found = layout;
+  await usingMedia(c.xibo, xiboMediaId, MEDIA_READY_MESSAGES, () => publishIfDraft(c.xibo, found));
   return layout;
 }
 
@@ -362,7 +375,19 @@ export const syncExpressHandler: JobHandler = {
 
   async run(run: JobRun) {
     try {
-      return await sync(run);
+      try {
+        return await sync(run);
+      } catch (error) {
+        if (!(error instanceof MediaConvertingError)) throw error;
+        // T20 : visuel en cours de préparation dans Xibo : la diffusion reste « en préparation ».
+        const outcome = await waitForMedia(run, error, MEDIA_READY_MESSAGES);
+        await run.setSteps([
+          { key: "content", label: "Visuel préparé", status: "waiting" },
+          { key: "event", label: "Diffusion programmée sur les écrans", status: "pending" },
+          { key: "collect", label: "Écrans prévenus", status: "pending" },
+        ], "content");
+        return outcome;
+      }
     } catch (error) {
       if (isFinal(run, error)) await markFailed(run);
       if (!(error instanceof XiboError)) throw error;

@@ -34,7 +34,15 @@ export const EXPRESS_FORM_MESSAGES = {
 } as const satisfies Record<ExpressFormProblem, string>;
 
 /** Messages de la tâche `sync_express` visibles du commerçant (sans jargon technique). */
-export type ExpressSyncMessage = "failed" | "cancelFailed" | "mediaNotReady" | "screenNotReady" | "requestedAgain";
+export type ExpressSyncMessage =
+  | "failed"
+  | "cancelFailed"
+  | "mediaNotReady"
+  | "screenNotReady"
+  | "requestedAgain"
+  | "mediaPreparing"
+  | "mediaTooLarge"
+  | "mediaPreparingTimeout";
 
 /** Le worker écrit toujours ces textes français dans la tâche ; l'affichage les retraduit. */
 export const EXPRESS_MESSAGES = {
@@ -43,6 +51,10 @@ export const EXPRESS_MESSAGES = {
   mediaNotReady: translate("fr", "expressSync.mediaNotReady"),
   screenNotReady: translate("fr", "expressSync.screenNotReady"),
   requestedAgain: translate("fr", "expressSync.requestedAgain"),
+  // T20 : visuel en cours de préparation dans Xibo (attente, jamais un échec), trop grand, ou pas prêt à temps.
+  mediaPreparing: translate("fr", "expressSync.mediaPreparing"),
+  mediaTooLarge: translate("fr", "expressSync.mediaTooLarge"),
+  mediaPreparingTimeout: translate("fr", "expressSync.mediaPreparingTimeout"),
 } as const satisfies Record<ExpressSyncMessage, string>;
 
 const READABLE = new Map<string, ExpressSyncMessage>(
@@ -63,7 +75,8 @@ export function expressSyncFailureMessage(
   locale: Locale = DEFAULT_LOCALE,
 ): string {
   const code = READABLE.get(error?.trim() ?? "");
-  const chosen = code !== undefined && code !== "requestedAgain" ? code : (READABLE.get(fallback) ?? null);
+  const chosen =
+    code !== undefined && code !== "requestedAgain" && code !== "mediaPreparing" ? code : (READABLE.get(fallback) ?? null);
   if (chosen === null) return fallback;
   return translate(locale, `expressSync.${chosen}`);
 }
