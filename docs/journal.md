@@ -2,6 +2,37 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-01 18:20 — Session automatique
+- Tickets fusionnés :
+  - **T20 — une image ou une vidéo tout juste envoyée ne fait plus échouer une diffusion express, une campagne ou une publication** (commit de fusion 0a470fd, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte** (7 856 tests) et construction de l'app verte). Ce que ça change :
+    - Avant d'utiliser un visuel dans Xibo, le worker demande à Xibo s'il a fini de le préparer (champ `released` du média). Tant que ce n'est pas fini, la tâche **attend** et redemande toutes les 20 s. Ce n'est pas compté comme un échec. Au bout de 15 min, l'échec est définitif, avec un message clair.
+    - Si Xibo refuse quand même avec « is pending conversion », c'est aussi traité comme une attente, pas comme un échec.
+    - Image trop grande pour Xibo (`released` = 2) : échec tout de suite, avec un message clair (« image trop grande »).
+    - Côté commerçant (français et anglais) :
+      - Diffusion express : la diffusion reste « En préparation » avec « Votre visuel est en cours de préparation, la diffusion démarre dès qu'il est prêt. », et plus jamais « N'a pas pu être lancée ».
+      - Campagnes : une note « un design est en cours de préparation » s'affiche, seulement pour une campagne active.
+      - Publication d'un écran : « Un visuel est en cours de préparation… ».
+    - Le Xibo simulé reproduit maintenant ce comportement, pour que les tests l'attrapent.
+  - **T14s — petites reprises, rien de visible pour les commerçants** (commit de fusion f0ffbd0 ; relecteur APPROUVÉ et QA VALIDÉ la session d'avant). Les commits ont été repris seuls sur une branche neuve, sans le doublon de T17/T18. Ce que ça change :
+    - un « jeton trop lourd » pendant une capture n'est plus présenté comme « capture trop lourde » ;
+    - les mots de passe recopiés par Xibo sous forme encodée sont masqués ;
+    - un emoji abîmé n'empêche plus une action d'être enregistrée au journal d'audit.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - Règles de T20 dans `docs/decisions.md`, section « 2026-12-01 — T20 ». Pas de changement de la base : l'heure de début de l'attente est gardée dans la tâche.
+  - **Hors du périmètre de T20** (défaut plus ancien, déjà noté pour T09b, T10a et T13a) : si la réponse de Xibo à la création d'une mise en page plein écran se perd, un nouvel essai peut en créer une seconde. La première reste orpheline sous le nom du média. Un test le documente.
+  - La limite de 15 min se compte **par visuel** : une campagne qui contient plusieurs visuels en préparation peut attendre plus longtemps. À confirmer par vous.
+  - La première vérification complète de T14s a eu 1 échec sans lien avec T14s : un test tire un nom au hasard et échoue environ 2 fois sur 100 (cause trouvée, notée au backlog T14). Il a été revérifié par la vérification complète commune avec T20, qui est verte.
+  - Vu pendant la session : vous avez ajouté **T21** (pris par vous, en cours), **T22** et **T23**. T21 et T22 touchent les mêmes fichiers que T20 : T20 est maintenant fusionné dans `develop`, il faut l'intégrer dans `feat/T21-put-sans-objet` avant de la fusionner.
+- À vérifier par Mehdi sur le vrai Xibo (après mise à jour du serveur sur `develop`) :
+  1. Juste après l'envoi d'une image, puis 1 min plus tard : `GET /api/library?mediaId=<id>`. Le champ `released` est-il un nombre ou un texte, et vaut-il bien 0 puis 1 ? Combien de temps dure la préparation ? Le filtre `mediaId` est-il bien pris en compte ? S'il ne l'est pas, Tevee considère le média comme prêt et laisse Xibo décider.
+  2. Lancer une diffusion express **tout de suite** après l'envoi d'une image. Elle doit afficher « En préparation » avec le message d'attente, puis démarrer seule. Ensuite, vérifier dans Xibo qu'il n'y a **aucune** mise en page en trop (sans nom, ou au nom du média) dans la liste des mises en page.
+  3. Même chose avec une campagne de 2 ou 3 visuels dont un vient d'être envoyé : la note « design en préparation » s'affiche, puis la campagne passe sur l'écran.
+  4. Même chose avec « Publier » sur un écran. Xibo accepte-t-il d'ajouter à la liste un média encore en préparation ? Si oui, Tevee attend quand même.
+  5. Une image plus grande que la limite de redimensionnement de votre CMS : `released` vaut-il bien 2, avec le message « … is too large » ?
+  6. Le refus « pending conversion » : quel code (400 ou 422) ? Le texte reste-t-il en anglais sur un CMS en français ?
+- Prochain ticket : **T21** est entre vos mains. Ensuite **T22** (plein écran pour tous les médias), quand T21 sera fusionné, puis **T19** (vidéo seule en boucle), puis T23 et le reste de T14. Pour T19, la question reste ouverte : la version longue vaut-elle aussi pour une campagne qui ne contient qu'une vidéo, et pour une diffusion express vidéo ? **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
 ## 2026-12-01 16:30 — Session du Chef (pendant les tests de Mehdi sur le vrai Xibo 4.5.6)
 - Tickets fusionnés : **T17 + T18** (commit de fusion a1646ea, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 68 tests ajoutés ; `npm run check` 7 718 tests et `npm run build` verts). Deux réponses du vrai Xibo que Tevee refusait :
   - la préparation d'un écran bloquait à « Mise en page plein écran » : quand une playlist n'est pas encore utilisée, Xibo répond un message texte au lieu d'une liste vide. Corrigé : la préparation va jusqu'à « Écran prêt » (vérifié par Mehdi) ;
