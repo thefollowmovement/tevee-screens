@@ -1,5 +1,6 @@
 import "server-only";
 import { auditLog } from "@/server/db/schema";
+import { removeLoneSurrogatesDeep } from "@/server/text";
 import type { AccessContext, Executor } from "./context";
 
 export interface AuditEntry {
@@ -32,6 +33,11 @@ export async function writeAudit(
   });
 }
 
+/**
+ * Valeur JSON simple et bien formée (T14s) : une moitié d'emoji isolée, dans
+ * une valeur ou une clé, est retirée — PostgreSQL la refuserait dans le
+ * `jsonb` et toute l'action (même transaction) échouerait.
+ */
 function toJson(value: Record<string, unknown>): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+  return removeLoneSurrogatesDeep(JSON.parse(JSON.stringify(value)) as Record<string, unknown>);
 }

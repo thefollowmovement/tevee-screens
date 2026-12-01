@@ -37,6 +37,8 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
     - `{"type":"expireTokens"}` : tous les tokens deviennent invalides ;
     - `{"type":"displayOffline","displayId":1}` / `{"type":"displayOnline","displayId":1}` ;
     - `{"type":"mediaInventoryStatus","displayId":1,"status":2,"hold":true}` (T08a) : force l'état de téléchargement d'un écran (1 = à jour, 2 = téléchargement, 3 = pas à jour) ; `hold: true` le fige (un `collectNow` ne le fait plus passer à « à jour »), `hold: false` rend le comportement normal.
+    - `{"type":"mediaConversion","ms":2000}` (T20) : les médias envoyés ensuite restent « en cours de conversion » (`released: 0` dans `GET /library`) pendant ce délai, comme Xibo 4.5 qui les traite après l'envoi ; pendant ce temps `POST /layout/fullscreen` et `PUT /layout/publish/{layoutId}` répondent 422 « … is pending conversion ». Défaut 0 (prêts tout de suite) ; réglable aussi au démarrage (`mediaConversionMs`).
+    - `{"type":"mediaReleased","mediaId":5,"released":2}` (T20) : force l'état d'un média (0 = en cours de conversion, 1 = prêt, 2 = image trop grande : 422 « … is too large … ») ; `releaseAfterMs` (avec 0) : prêt tout seul après ce délai.
   - `DELETE /__control/fault` : retire les pannes.
   - `GET /__control/requests` : journal des requêtes reçues ; `GET /__control/state` : état courant.
 

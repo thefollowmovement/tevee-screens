@@ -20,6 +20,8 @@
 //                            {type:"expireTokens"}
 //                            {type:"displayOffline" | "displayOnline", displayId}
 //                            {type:"screenshotImage", displayId, base64}   (image des prochaines captures)
+//                            {type:"mediaConversion", ms}   (T20 : durée de conversion des médias envoyés ensuite)
+//                            {type:"mediaReleased", mediaId, released, releaseAfterMs?}   (T20 : 0/1/2)
 //                            option skip: N requêtes laissées passer avant la panne
 //   DELETE /__control/fault                  retire toutes les pannes
 //   GET  /__control/requests                 journal des requêtes reçues
@@ -70,6 +72,12 @@ export interface MockXiboOptions {
   collectDelayMs?: number;
   /** Rejette les paramètres inconnus (défaut true). */
   strictParams?: boolean;
+  /**
+   * T20 : durée (ms) pendant laquelle un média neuf reste « en cours de
+   * conversion » (`released: 0`), comme Xibo 4.5 qui le traite après l'envoi.
+   * Défaut 0 : prêt tout de suite.
+   */
+  mediaConversionMs?: number;
 }
 
 export interface MockFault {
@@ -117,7 +125,14 @@ export type MockControlCommand =
    * 3 = pas à jour). `hold: true` fige cet état (un collectNow ne le change plus) ;
    * `hold: false` (défaut) rend la main au comportement normal.
    */
-  | { type: "mediaInventoryStatus"; displayId: number; status: number; hold?: boolean };
+  | { type: "mediaInventoryStatus"; displayId: number; status: number; hold?: boolean }
+  /** T20 : durée (ms) de conversion des prochains médias envoyés (0 = prêts tout de suite). */
+  | { type: "mediaConversion"; ms: number }
+  /**
+   * T20 : force l'état d'un média (0 = en cours de conversion, 1 = prêt,
+   * 2 = image trop grande). `releaseAfterMs` (avec 0) : prêt tout seul après ce délai.
+   */
+  | { type: "mediaReleased"; mediaId: number; released: number; releaseAfterMs?: number };
 
 export interface RecordedRequest {
   method: string;
@@ -327,8 +342,32 @@ function playlistJson(state: MockState, p: MockPlaylist) {
   };
 }
 
+/** T20 : état `released` du média (un média en conversion devient prêt à `releaseAt`). */
+export function mediaReleased(m: MockMedia): number {
+  if (m.released === 0 && m.releaseAt !== undefined && Date.now() >= m.releaseAt) {
+    m.released = 1;
+    delete m.releaseAt;
+  }
+  return m.released ?? 1;
+}
+
+/**
+ * T20 : comme Xibo à la validation d'une mise en page (mêmes textes anglais
+ * que le CMS ; le vrai Xibo 4.5.6 en français préfixe « Il y a un problème
+ * avec cette mise en page : »).
+ */
+function assertMediaUsable(m: MockMedia): void {
+  const released = mediaReleased(m);
+  if (released === 0) throw invalid(`There is an error with this Layout: ${m.name} is pending conversion`);
+  if (released === 2) {
+    throw invalid(
+      `There is an error with this Layout: ${m.name} is too large. Please ensure that none of the images in your layout are larger than your Resize Limit on their longest edge.`,
+    );
+  }
+}
+
 function mediaJson(m: MockMedia) {
-  return { ...sans(m, "bytes", "contentType"), width: null, height: null };
+  return { ...sans(m, "bytes", "contentType", "releaseAt"), released: mediaReleased(m), width: null, height: null };
 }
 
 function layoutJson(l: MockLayout) {
@@ -942,7 +981,7 @@ export const ROUTES: RouteDef[] = [
     method: "POST",
     path: "/library",
     params: ["files", "name", "tags", "playlistId", "widgetFromDt", "widgetToDt", "deleteOnExpiry", "folderId"],
-    handler: async ({ state }, _p, q) => {
+    handler: async ({ state, options }, _p, q) => {
       const fichier = q.file("files");
       if (!fichier) throw invalid("No file uploaded", "files");
       const folderId = q.int("folderId") ?? ROOT_FOLDER_ID;
@@ -978,6 +1017,14 @@ export const ROUTES: RouteDef[] = [
         contentType: fichier.type || "application/octet-stream",
         bytes: new Uint8Array(await fichier.arrayBuffer()),
       };
+      // T20 : traitement après l'envoi (comme Xibo 4.5) : « en cours de conversion » un moment.
+      const conversionMs = state.mediaConversionMs ?? options.mediaConversionMs;
+      if (conversionMs > 0) {
+        m.released = 0;
+        m.releaseAt = Date.now() + conversionMs;
+      } else {
+        m.released = 1;
+      }
       state.media.set(mediaId, m);
       if (playlistId !== undefined) {
         const w: MockWidget = {
@@ -1113,6 +1160,8 @@ export const ROUTES: RouteDef[] = [
       const type = q.requiredStr("type");
       if (type !== "media" && type !== "playlist") throw invalid("type must be media or playlist", "type");
       const source = type === "media" ? getOr404(state.media, id, "Media") : getOr404(state.playlists, id, "Playlist");
+      // T20 : rien n'est créé si le média n'est pas utilisable (Xibo annule tout).
+      if (type === "media") assertMediaUsable(state.media.get(id)!);
       const nomSource = source.name;
       const resolution = getOr404(state.resolutions, q.int("resolutionId") ?? 1, "Resolution");
       const backgroundColor = q.str("backgroundColor") || "#000";
@@ -1178,6 +1227,8 @@ export const ROUTES: RouteDef[] = [
     handler: ({ state }, p, q) => {
       const l = getOr404(state.layouts, pathInt(p, "layoutId"), "Layout");
       if (l.publishedStatusId === 1) throw invalid("This Layout is not a Draft, please checkout.", "layoutId");
+      // T20 : la publication valide aussi le média de la mise en page.
+      if (l.sourceType === "media" && state.media.has(l.sourceId)) assertMediaUsable(state.media.get(l.sourceId)!);
       const publishDate = q.date("publishDate");
       if (q.int("publishNow") === 1) {
         l.publishedStatusId = 1;
@@ -1352,6 +1403,7 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
     tokenTtlSeconds: options.tokenTtlSeconds ?? 3600,
     collectDelayMs: options.collectDelayMs ?? 1500,
     strictParams: options.strictParams ?? true,
+    mediaConversionMs: options.mediaConversionMs ?? 0,
   };
   const timers = new Set<NodeJS.Timeout>();
   const ctx: Ctx = {
@@ -1394,6 +1446,21 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
         if (![1, 2, 3].includes(Number(cmd.status))) throw new Error("status : 1, 2 ou 3");
         d.mediaInventoryStatus = Number(cmd.status);
         d.inventoryHeld = cmd.hold === true;
+        return;
+      }
+      case "mediaConversion": {
+        const ms = Number(cmd.ms);
+        if (!Number.isFinite(ms) || ms < 0) throw new Error("ms : nombre positif ou nul");
+        ctx.state.mediaConversionMs = ms;
+        return;
+      }
+      case "mediaReleased": {
+        const m = ctx.state.media.get(Number(cmd.mediaId));
+        if (!m) throw new Error(`média ${cmd.mediaId} inconnu`);
+        if (![0, 1, 2].includes(Number(cmd.released))) throw new Error("released : 0, 1 ou 2");
+        m.released = Number(cmd.released);
+        delete m.releaseAt;
+        if (m.released === 0 && cmd.releaseAfterMs !== undefined) m.releaseAt = Date.now() + Number(cmd.releaseAfterMs);
         return;
       }
       case "screenshotImage": {

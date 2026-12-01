@@ -143,7 +143,10 @@ function BroadcastLine({
           <dd>{b.endLabel}</dd>
         </dl>
         {b.message && (
-          <p data-testid="message-diffusion" className="text-sm font-semibold wrap-anywhere text-[#A11A10]">
+          <p
+            data-testid="message-diffusion"
+            className={`text-sm font-semibold wrap-anywhere ${b.status === "preparing" ? "text-[#7A4300]" : "text-[#A11A10]"}`}
+          >
             {b.message}
           </p>
         )}

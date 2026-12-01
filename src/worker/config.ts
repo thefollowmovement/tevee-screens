@@ -39,6 +39,14 @@ export interface WorkerConfig {
    * (RECONCILE_INTERVAL_MS, défaut 15 min). Lecture seule côté Xibo.
    */
   reconcileIntervalMs: number;
+  /**
+   * T20 : attente maximale qu'un média soit prêt dans Xibo (conversion après
+   * l'envoi), comptée depuis la première fois où la tâche l'a trouvé « en cours
+   * de conversion ». Au-delà, échec définitif avec un message clair. 15 min.
+   */
+  mediaConversionWaitMs: number;
+  /** Délai entre deux vérifications pendant cette attente. */
+  mediaConversionRecheckMs: number;
 }
 
 export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
@@ -55,6 +63,8 @@ export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
   publishDownloadTimeoutMs: 15 * 60_000,
   publishPollMs: 5_000,
   reconcileIntervalMs: 15 * 60_000,
+  mediaConversionWaitMs: 15 * 60_000,
+  mediaConversionRecheckMs: 20_000,
 };
 
 function positiveInt(env: Record<string, string | undefined>, name: string, fallback: number): number {

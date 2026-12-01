@@ -9,7 +9,13 @@ import { CAPTURE_GAVE_UP_OFFLINE, CAPTURE_TIMEOUT } from "@/server/screens/captu
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import { detectImageType, MAX_SCREENSHOT_BYTES, removeStoredFile, storeFile } from "@/server/storage";
 import type { Screen } from "@/server/auth";
-import { XiboResponseTooLargeError, type XiboBinary, type XiboClient, type XiboDisplay } from "@/server/xibo";
+import {
+  XiboResponseTooLargeError,
+  XiboTokenResponseTooLargeError,
+  type XiboBinary,
+  type XiboClient,
+  type XiboDisplay,
+} from "@/server/xibo";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobRun } from "./runner";
 
 /**
@@ -78,7 +84,12 @@ export async function captureAndStore(
   try {
     image = await fetchScreenshotImage(xibo, screen.xiboDisplayId);
   } catch (error) {
-    if (error instanceof XiboResponseTooLargeError) throw new JobRetryableError(CAPTURE_TOO_LARGE);
+    // Seule l'image trop lourde devient « capture trop lourde » ; un token trop
+    // lourd reçu juste avant (T14s) garde son message et la règle habituelle
+    // des erreurs Xibo (réessayable).
+    if (error instanceof XiboResponseTooLargeError && !(error instanceof XiboTokenResponseTooLargeError)) {
+      throw new JobRetryableError(CAPTURE_TOO_LARGE);
+    }
     throw error;
   }
   // Seconde barrière (client Xibo de remplacement qui ignorerait la limite).

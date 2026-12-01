@@ -201,6 +201,7 @@ export const fr = {
   "publication.succeeded": "Publié : l'affichage est confirmé par une capture de l'écran.",
   "publication.waitingOffline": "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.",
   "publication.inProgress": "Publication en cours…",
+  "publication.waitingMedia": "Un visuel est en cours de préparation : la publication continue dès qu'il est prêt.",
   "publication.failed.sent": "Le contenu n'a pas pu être envoyé. Vous pouvez réessayer ; l'équipe Tevee est prévenue.",
   "publication.failed.downloaded":
     "Le contenu est envoyé, mais l'écran ne l'a pas téléchargé à temps. Vous pouvez réessayer ; l'équipe Tevee est prévenue.",
@@ -212,6 +213,10 @@ export const fr = {
     "Le média « {name} » est en cours de suppression : retirez-le de la liste puis publiez à nouveau.",
   "publication.mediaNotReady":
     "Le média « {name} » n'est pas encore prêt : attendez la fin de son envoi dans la médiathèque, puis publiez à nouveau.",
+  "publication.mediaTooLarge":
+    "Le média « {name} » est trop grand pour être affiché sur l'écran : remplacez-le par une image plus petite, puis publiez à nouveau.",
+  "publication.mediaPreparingTimeout":
+    "Le média « {name} » n'a pas pu être préparé à temps : publiez à nouveau dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.",
 
   // --- Période d'affichage -------------------------------------------------------
   "period.always": "Tout le temps",
@@ -678,6 +683,12 @@ export const fr = {
   "campaignSync.screenNotReady":
     "Un écran de la campagne n'est pas encore prêt : l'équipe Tevee termine sa mise en service.",
   "campaignSync.requestedAgain": "Nouvelle modification de la campagne : mise à jour en cours.",
+  "campaignSync.mediaPreparing":
+    "Un design de la campagne est en cours de préparation : vos écrans seront mis à jour dès qu'il est prêt.",
+  "campaignSync.mediaTooLarge":
+    "Un design de la campagne est trop grand pour être affiché sur les écrans : remplacez-le par une image plus petite.",
+  "campaignSync.mediaPreparingTimeout":
+    "Un design de la campagne n'a pas pu être préparé à temps : réessayez dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.",
 
   // --- Endroits où un média est encore utilisé ----------------------------------------
   "mediaPlace.screen": "l'écran « {name} »",
@@ -785,6 +796,11 @@ export const fr = {
   "expressSync.mediaNotReady": "Le visuel de cette diffusion n'est plus disponible : choisissez-en un autre.",
   "expressSync.screenNotReady": "Un écran de cette diffusion n'est plus prêt : l'équipe Tevee termine sa mise en service.",
   "expressSync.requestedAgain": "Nouvelle demande sur cette diffusion : mise à jour en cours.",
+  "expressSync.mediaPreparing": "Votre visuel est en cours de préparation, la diffusion démarre dès qu'il est prêt.",
+  "expressSync.mediaTooLarge":
+    "Votre visuel est trop grand pour être affiché sur les écrans : choisissez une image plus petite et lancez une nouvelle diffusion.",
+  "expressSync.mediaPreparingTimeout":
+    "Votre visuel n'a pas pu être préparé à temps : lancez une nouvelle diffusion dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.",
   "expressError.invalid": "La diffusion n'est pas valide.",
   "expressError.invalidSelection": "La sélection d'écrans n'est pas valide.",
   "expressError.alreadyOver": "Cette diffusion est déjà terminée.",

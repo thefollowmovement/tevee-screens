@@ -111,6 +111,14 @@ export interface XiboMedia {
   folderId?: number;
   width?: number | null;
   height?: number | null;
+  /**
+   * T20 : média « relâché » par Xibo (swagger : « A flag indicating whether this
+   * media has been released »). Supposé (à vérifier par Mehdi sur Xibo 4.5.6) :
+   * 0 = en cours de conversion, 1 = prêt, 2 = image trop grande. Nombre ou
+   * chaîne selon les versions ; absent (ancien Xibo) = prêt. Lire avec
+   * `mediaReleaseState`.
+   */
+  released?: number | string | null;
 }
 
 export interface XiboMediaFilter {

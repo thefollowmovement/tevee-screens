@@ -12,6 +12,10 @@ const KEYS = {
   mediaNotReady: "campaignSync.mediaNotReady",
   screenNotReady: "campaignSync.screenNotReady",
   requestedAgain: "campaignSync.requestedAgain",
+  // T20 : design en cours de préparation dans Xibo (attente), trop grand, ou pas prêt à temps.
+  mediaPreparing: "campaignSync.mediaPreparing",
+  mediaTooLarge: "campaignSync.mediaTooLarge",
+  mediaPreparingTimeout: "campaignSync.mediaPreparingTimeout",
 } as const satisfies Record<string, MessageKey>;
 
 export const CAMPAIGN_MESSAGES = {
@@ -19,13 +23,16 @@ export const CAMPAIGN_MESSAGES = {
   mediaNotReady: translate("fr", KEYS.mediaNotReady),
   screenNotReady: translate("fr", KEYS.screenNotReady),
   requestedAgain: translate("fr", KEYS.requestedAgain),
+  mediaPreparing: translate("fr", KEYS.mediaPreparing),
+  mediaTooLarge: translate("fr", KEYS.mediaTooLarge),
+  mediaPreparingTimeout: translate("fr", KEYS.mediaPreparingTimeout),
 } as const;
 
 type SyncKey = (typeof KEYS)[keyof typeof KEYS];
 
-/** Texte français connu → sa clé (sauf « nouvelle modification », jamais montré comme un échec). */
+/** Texte français connu → sa clé (sauf « nouvelle modification » et « en préparation », jamais montrés comme un échec). */
 const READABLE = new Map<string, SyncKey>(
-  (["failed", "mediaNotReady", "screenNotReady"] as const).map((name) => [CAMPAIGN_MESSAGES[name], KEYS[name]]),
+  (["failed", "mediaNotReady", "screenNotReady", "mediaTooLarge", "mediaPreparingTimeout"] as const).map((name) => [CAMPAIGN_MESSAGES[name], KEYS[name]]),
 );
 
 /** Clé du message d'échec d'une tâche `sync_campaign` (message générique si inconnu). */
@@ -39,4 +46,16 @@ export function campaignSyncFailureKey(error: string | null): SyncKey {
  */
 export function campaignSyncFailureMessage(error: string | null, locale: Locale = DEFAULT_LOCALE): string {
   return translate(locale, campaignSyncFailureKey(error));
+}
+
+/**
+ * T20 : message d'attente d'une tâche `sync_campaign` « en attente » parce
+ * qu'un design est encore en préparation dans Xibo (sinon null).
+ */
+export function campaignSyncWaitingMessage(
+  job: { status: string; error: string | null },
+  locale: Locale = DEFAULT_LOCALE,
+): string | null {
+  if (job.status !== "waiting" || job.error?.trim() !== CAMPAIGN_MESSAGES.mediaPreparing) return null;
+  return translate(locale, KEYS.mediaPreparing);
 }

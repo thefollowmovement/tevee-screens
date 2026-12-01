@@ -81,7 +81,9 @@ const ACTIVE_JOB = new Set(["pending", "running", "waiting"]);
  *   n'a jamais été affichée) ;
  * - en attente / en cours dont la fin est passée → « Terminée » (l'écran
  *   revient de lui-même au contenu habituel à l'heure de fin) ;
- * - « en cours » → « En cours » ; sinon « En préparation ».
+ * - « en cours » → « En cours » ; sinon « En préparation » (avec « Votre visuel
+ *   est en cours de préparation… » si la tâche attend que Xibo ait fini de
+ *   préparer le visuel, T20).
  */
 export function expressDisplayStatus(
   b: ExpressStatusInput,
@@ -118,6 +120,10 @@ export function expressDisplayStatus(
       if (b.status === "pending" && requestStatus === "failed") return result("failed", failure());
       if (b.endsAt.getTime() <= now.getTime()) return result("ended");
       if (b.status === "active") return result("live");
+      // T20 : visuel en cours de préparation dans Xibo (la tâche attend) : message d'attente, jamais un échec.
+      if (lastJob?.status === "waiting" && lastJob.error?.trim() === EXPRESS_MESSAGES.mediaPreparing) {
+        return result("preparing", translate(locale, "expressSync.mediaPreparing"));
+      }
       return result("preparing");
   }
 }
