@@ -13,6 +13,7 @@ import {
 import { writeAudit } from "../audit";
 import {
   allowedFields,
+  assertNoForbiddenCharacters,
   assertOnlyFields,
   firstOrNotFound,
   ownerForCreate,
@@ -37,6 +38,8 @@ import {
 } from "./shared-scope";
 
 export type Media = typeof media.$inferSelect;
+/** Nom d'un média → message si un caractère interdit s'y trouve (T14t). */
+const MEDIA_TEXT_ERRORS = { name: "mediaError.nameInvalid" } as const;
 type MediaInsert = typeof media.$inferInsert;
 export type MediaCreate = WithOptionalClient<Omit<MediaInsert, "id" | "createdAt" | "updatedAt">>;
 export type MediaUpdate = Partial<
@@ -262,6 +265,7 @@ export function mediaRepository(db: Database) {
         input,
         allowedFields(ctx, ["clientId", "name", "type", "sizeBytes", "mimeType"], SYSTEM_FIELDS),
       );
+      assertNoForbiddenCharacters(input, MEDIA_TEXT_ERRORS);
       const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
       if (!Object.hasOwn(MIME_KIND, input.mimeType) || MIME_KIND[input.mimeType] !== input.type) {
         throw new ValidationError("Format de média non pris en charge.");
@@ -283,6 +287,7 @@ export function mediaRepository(db: Database) {
       return db.transaction(async (tx) => {
         const existing = await findVisibleMedia(tx, ctx, id);
         assertOnlyFields(patch, allowedFields(ctx, ["name"], SYSTEM_FIELDS));
+        assertNoForbiddenCharacters(patch, MEDIA_TEXT_ERRORS);
         const row = firstOrNotFound(
           await tx
             .update(media)

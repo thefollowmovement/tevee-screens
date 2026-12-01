@@ -5,9 +5,10 @@
 // complets restent intacts. Sur PGlite (même moteur que la production).
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { auditLog, clients } from "@/server/db/schema";
+import { auditLog, clients, media } from "@/server/db/schema";
 import { removeLoneSurrogatesDeep } from "@/server/text";
 import { writeAudit } from "./audit";
+import { ValidationError } from "./errors";
 import { createFixture, type Fixture } from "./test-fixtures";
 
 let f: Fixture;
@@ -98,12 +99,19 @@ describe("journal d'audit : moitié d'emoji isolée dans les détails (T14s)", (
     expect(client!.city).toBe("Nantes");
   });
 
-  it("une action réelle de la garde (renommer un média) avec une moitié isolée n'échoue plus", async () => {
-    const renamed = await f.data.media.update(f.ctx.a, f.ids.mediaA, { name: "Menu\ud800 midi" });
-    expect(renamed.id).toBe(f.ids.mediaA);
-    const row = await relire("media.update");
-    expect(row).toMatchObject({ targetId: f.ids.mediaA, clientId: f.ids.A, actorUserId: f.ctx.a.userId });
-    expect(row.details).toEqual({ name: "Menu midi" });
+  // Règle changée par T14t : un nom saisi avec une moitié isolée est désormais
+  // refusé par la validation (avant d'écrire quoi que ce soit), au lieu d'être
+  // accepté puis nettoyé dans l'audit. Ce test vérifie le nouveau comportement :
+  // jamais d'erreur de la base, rien d'écrit. La robustesse de `writeAudit`
+  // reste prouvée par les tests ci-dessus (dont celui en transaction).
+  it("une action réelle de la garde (renommer un média) avec une moitié isolée : refus de validation propre, rien d'écrit (T14t)", async () => {
+    const avant = (await f.handle.db.select().from(auditLog).where(eq(auditLog.action, "media.update"))).length;
+    await expect(f.data.media.update(f.ctx.a, f.ids.mediaA, { name: "Menu\ud800 midi" })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    expect((await f.handle.db.select().from(auditLog).where(eq(auditLog.action, "media.update"))).length).toBe(avant);
+    const [m] = await f.handle.db.select().from(media).where(eq(media.id, f.ids.mediaA));
+    expect(m!.name).not.toContain("Menu");
   });
 });
 

@@ -427,6 +427,7 @@ export const fr = {
   "mediaError.videoBroken":
     "La vidéo n'a pas pu être convertie : le fichier semble abîmé. Importez-la de nouveau ou essayez un autre fichier.",
   "mediaError.beingDeleted": "Ce média est en cours de suppression.",
+  "mediaError.nameInvalid": "Le nom du média contient un caractère non autorisé.",
   "mediaError.stillUploading": "Ce média est en cours d'envoi vers vos écrans : réessayez quand l'envoi sera terminé.",
 
   // --- Alertes du commerçant ------------------------------------------------------------

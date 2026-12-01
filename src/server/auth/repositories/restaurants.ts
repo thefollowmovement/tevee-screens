@@ -9,7 +9,7 @@ import { writeAudit } from "../audit";
 import {
   assertIdentifier,
   firstOrNotFound,
-  hasControlCharacters,
+  hasForbiddenCharacters,
   requireGlobalAdmin,
   resolveScope,
   restaurantCondition,
@@ -40,7 +40,7 @@ export function cleanRestaurantName(name: unknown): string {
   if (cleaned === "" || cleaned.length > RESTAURANT_NAME_MAX_LENGTH) {
     throw new ValidationError({ key: "error.restaurant.nameLength", params: { max: RESTAURANT_NAME_MAX_LENGTH } });
   }
-  if (hasControlCharacters(cleaned)) {
+  if (hasForbiddenCharacters(cleaned)) {
     throw new ValidationError({ key: "error.restaurant.nameInvalidCharacters" });
   }
   return cleaned;

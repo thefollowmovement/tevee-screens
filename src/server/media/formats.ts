@@ -3,6 +3,7 @@
 // navigateur. Module pur (sans accès disque ni base) : testable seul.
 
 import { translate } from "@/i18n";
+import { removeLoneSurrogates } from "@/server/text";
 export type MediaKind = "image" | "video";
 
 export interface MediaFormat {
@@ -130,7 +131,8 @@ export function cleanDisplayName(fileName: unknown): string {
   let name = typeof fileName === "string" ? fileName : "";
   name = name.normalize("NFC");
   name = name.split(/[/\\]/).pop() ?? "";
-  name = name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "");
+  // Moitiés d'emoji isolées aussi (T14t) : le nom gardé passe le contrôle partagé `hasForbiddenCharacters`.
+  name = removeLoneSurrogates(name).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "");
   name = name.replace(/\s+/gu, " ").trim();
   // Pas de nom fait uniquement de points (« .. »).
   if (/^\.*$/.test(name)) name = "";
