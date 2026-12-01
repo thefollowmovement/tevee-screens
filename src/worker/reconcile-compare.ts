@@ -53,6 +53,11 @@ export interface Drift {
 export interface ExpectedPublishedItem {
   xiboMediaId: number;
   mediaName: string;
+  /**
+   * T19a : autre média Xibo accepté pour cet élément (version longue d'une
+   * vidéo seule dans la liste). Un widget de l'un ou de l'autre n'est pas un écart.
+   */
+  loopXiboMediaId?: number | null;
 }
 
 export interface ExpectedCampaign {
@@ -216,10 +221,15 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
       wanted.set(item.xiboMediaId, entry);
     }
     const remaining = new Map([...wanted].map(([id, w]) => [id, w.count]));
+    // T19a : la version longue compte comme le média d'origine.
+    const alias = new Map<number, number>();
+    for (const item of expected.publishedItems) {
+      if (item.loopXiboMediaId != null && !wanted.has(item.loopXiboMediaId)) alias.set(item.loopXiboMediaId, item.xiboMediaId);
+    }
     const widgets = [...observed.playlistWidgets].sort((a, b) => a.widgetId - b.widgetId);
     for (const widget of widgets) {
       const mediaIds = widget.mediaIds.map(num);
-      const match = mediaIds.find((id) => (remaining.get(id) ?? 0) > 0);
+      const match = mediaIds.map((id) => alias.get(id) ?? id).find((id) => (remaining.get(id) ?? 0) > 0);
       if (match !== undefined) {
         remaining.set(match, remaining.get(match)! - 1);
         continue;
