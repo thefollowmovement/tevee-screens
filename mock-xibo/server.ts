@@ -9,9 +9,10 @@
 // - Mode strict : un paramètre inconnu de la route renvoie 400 (le vrai Xibo
 //   l'ignorerait ; ici cela sert à attraper les fautes de frappe du client).
 //
-// Routes PROPRES AU MOCK (absentes du vrai Xibo) :
+// Routes ABSENTES DU SWAGGER :
 // - GET  /api/display/screenshot/{displayId} : dernière capture (PNG) générée
-//   après PUT /api/display/requestscreenshot/{displayId}.
+//   après PUT /api/display/requestscreenshot/{displayId}. Existe sur le vrai
+//   Xibo 4.5.6 (confirmé par Mehdi, T18 : 200, image/jpeg).
 // - API de contrôle (sans authentification) :
 //   POST /__control/reset                    remet le jeu de données de départ
 //   POST /__control/fault   {type:"http", path, method?, status?, delayMs?, times?, network?,
@@ -264,6 +265,9 @@ interface Reply {
 }
 
 const ok = (json: unknown, status = 200): Reply => ({ status, json });
+
+/** Texte exact du vrai Xibo 4.5.6 quand aucun layout n'utilise une playlist (T17). */
+export const PLAYLIST_NOT_IN_USE = "Specified Playlist item is not in use.";
 const noContent = (): Reply => ({ status: 204 });
 
 function paginer<T>(liste: T[], q: Params): Reply {
@@ -400,7 +404,7 @@ interface RouteDef {
   path: string;
   /** Paramètres (query / formulaire) lus par la route. */
   params: string[];
-  /** Route propre au mock, absente du vrai Xibo. */
+  /** Route absente du swagger (propre au mock, ou relevée sur le vrai Xibo sans figurer au swagger). */
   mockOnly?: boolean;
   /** Route d'authentification (non décrite en client_credentials dans le swagger). */
   auth?: boolean;
@@ -554,7 +558,8 @@ export const ROUTES: RouteDef[] = [
           d.screenShotRequested = 0;
         });
       }
-      return ok(displayJson(d));
+      // Réponse exacte du vrai Xibo 4.5.6 (relevée par Mehdi, T18) : 200, corps `[]`.
+      return ok([]);
     },
   },
   {
@@ -567,7 +572,10 @@ export const ROUTES: RouteDef[] = [
       getOr404(state.displays, id, "Display");
       const capture = state.screenshots.get(id);
       if (!capture) throw notFound("Screenshot");
-      return { status: 200, body: capture.png, contentType: "image/png" };
+      // Pilotage QA T18 : une image JPEG (pilotée par `screenshotImage`) est
+      // servie en `image/jpeg`, comme le vrai Xibo 4.5.6 ; sinon PNG.
+      const jpeg = capture.png[0] === 0xff && capture.png[1] === 0xd8 && capture.png[2] === 0xff;
+      return { status: 200, body: capture.png, contentType: jpeg ? "image/jpeg" : "image/png" };
     },
   },
 
@@ -796,15 +804,20 @@ export const ROUTES: RouteDef[] = [
     },
   },
   {
-    // Rapport « layouts qui utilisent cette playlist ». Format de réponse du
-    // vrai Xibo non documenté : le mock renvoie une liste d'objets layout.
+    // Rapport « layouts qui utilisent cette playlist ».
+    // - Aucun layout : réponse EXACTE du vrai Xibo 4.5.6 (relevée par Mehdi, T17).
+    // - Layouts trouvés : format du vrai Xibo encore à vérifier ; le mock
+    //   renvoie une liste d'objets layout avec X-Total-Count.
     method: "GET",
     path: "/playlist/usage/layouts/{playlistId}",
     params: [],
     handler: ({ state }, p) => {
       const pl = getOr404(state.playlists, pathInt(p, "playlistId"), "Playlist");
       const liste = [...state.layouts.values()].filter((l) => l.sourceType === "playlist" && l.sourceId === pl.playlistId);
-      return ok(liste.map(layoutJson));
+      if (liste.length === 0) {
+        return { status: 200, json: { data: PLAYLIST_NOT_IN_USE }, headers: { "X-Total-Count": "0" } };
+      }
+      return { status: 200, json: liste.map(layoutJson), headers: { "X-Total-Count": String(liste.length) } };
     },
   },
   {

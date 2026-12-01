@@ -71,8 +71,9 @@ describe("écrans", () => {
   });
 
   it("capture d'écran : demandée puis récupérable (écran en ligne)", async () => {
-    const ecran = await c().requestScreenshot(1);
-    expect(ecran.screenShotRequested).toBe(1);
+    // T18 : la demande ne renvoie plus l'écran (le vrai Xibo répond `[]`) ;
+    // l'image qui arrive ensuite prouve que la demande a été prise en compte.
+    await expect(c().requestScreenshot(1)).resolves.toBeUndefined();
     await expect(c().getScreenshot(1)).rejects.toBeInstanceOf(XiboNotFoundError);
     let image: Awaited<ReturnType<ReturnType<typeof c>["getScreenshot"]>> | undefined;
     await attendre(async () => {

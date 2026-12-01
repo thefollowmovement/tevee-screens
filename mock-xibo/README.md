@@ -19,20 +19,21 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
 - `PUT /api/displaygroup/{displayGroupId}` (`displayGroup`, `description`, `tags`, `isDynamic`, `folderId`) : 409 si le nom est pris par un autre groupe ; description et tags non envoyés remis à vide (comme Xibo, à notre connaissance).
 - `POST /api/displaygroup/{displayGroupId}/display/unassign` (`displayId[]`).
 - `PUT /api/playlist/{playlistId}` (`name`, `tags`, `isDynamic`, `folderId`).
-- `GET /api/playlist/usage/layouts/{playlistId}` : liste des layouts qui diffusent la playlist (layouts plein écran créés depuis elle). **Format de réponse choisi par le mock, à vérifier sur le vrai Xibo.**
+- `GET /api/playlist/usage/layouts/{playlistId}` : liste des layouts qui diffusent la playlist (layouts plein écran créés depuis elle), avec `X-Total-Count`. Aucun layout : réponse exacte du vrai Xibo 4.5.6 (`200`, `X-Total-Count: 0`, `{"data":"Specified Playlist item is not in use."}`, T17). **Format quand des layouts l'utilisent : choisi par le mock, à vérifier sur le vrai Xibo.**
 - `PUT /api/layout/{layoutId}` (`name`, `folderId`… ) : renomme le layout (et donc sa campagne propre).
 - `DELETE /api/layout/{layoutId}` : supprime le layout, sa campagne propre et les événements de cette campagne (à vérifier sur le vrai Xibo).
 
 ## Routes propres au mock (n'existent pas sur le vrai Xibo)
 
-- `GET /api/display/screenshot/{displayId}` : dernière capture (PNG).
+- `GET /api/display/screenshot/{displayId}` : dernière capture (PNG). Absente du swagger, mais existe sur le vrai Xibo 4.5.6 (qui renvoie un JPEG, T18).
+- `PUT /api/display/requestscreenshot/{displayId}` : répond `200` avec le corps `[]`, comme le vrai Xibo 4.5.6 (T18).
 - API de contrôle, sans authentification :
   - `POST /__control/reset` : remet les données de départ.
   - `POST /__control/fault` avec un JSON :
     - `{"type":"http","path":"/api/display","status":500,"times":2}` : erreur 500 sur une route (préfixe possible : `"/api/playlist*"`), `delayMs` pour un délai, `network: true` pour couper la connexion ;
     - options de la panne `http` (ajoutées par la QA) : `body` (+ `contentType`, défaut `text/html`, et `headers`, ex. `{"Location": "…"}` pour une redirection) pour renvoyer un corps brut (page HTML, JSON malformé, `""`) ; `truncateBody: true` pour couper la connexion au milieu de la réponse ; `afterHandler: true` pour exécuter d'abord la requête pour de vrai, puis appliquer la panne (« Xibo a fait l'action mais la réponse s'est perdue ») ;
     - option `skip` (ajoutée par la QA T05a) : laisse passer normalement les N premières requêtes correspondantes avant d'appliquer la panne (ex. `{"type":"http","path":"/api/display","status":500,"skip":1,"times":1}` = la 2e page d'une liste paginée échoue) ;
-    - `{"type":"screenshotImage","displayId":1,"base64":"…"}` (ajouté par la QA T05a) : image envoyée par l'écran à ses prochaines captures (taille ou format au choix) ;
+    - `{"type":"screenshotImage","displayId":1,"base64":"…"}` (ajouté par la QA T05a) : image envoyée par l'écran à ses prochaines captures (taille ou format au choix ; une image JPEG est servie en `image/jpeg`, ajouté par la QA T18) ;
     - `{"type":"expireTokens"}` : tous les tokens deviennent invalides ;
     - `{"type":"displayOffline","displayId":1}` / `{"type":"displayOnline","displayId":1}` ;
     - `{"type":"mediaInventoryStatus","displayId":1,"status":2,"hold":true}` (T08a) : force l'état de téléchargement d'un écran (1 = à jour, 2 = téléchargement, 3 = pas à jour) ; `hold: true` le fige (un `collectNow` ne le fait plus passer à « à jour »), `hold: false` rend le comportement normal.

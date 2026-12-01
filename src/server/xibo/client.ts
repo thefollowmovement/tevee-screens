@@ -156,19 +156,27 @@ export class XiboClient {
     return data;
   }
 
-  /** Demande une capture d'écran (l'image arrive plus tard, quand l'écran l'envoie). */
-  async requestScreenshot(displayId: number): Promise<XiboDisplay> {
-    return avecId<XiboDisplay>(
-      await this.#data("PUT", "/display/requestscreenshot/{displayId}", { path: { displayId } }),
-      "displayId",
-      "PUT /display/requestscreenshot/{displayId}",
-    );
+  /**
+   * Demande une capture d'écran (l'image arrive plus tard, quand l'écran l'envoie).
+   * Succès = statut 2xx (les autres statuts sont des erreurs levées par XiboHttp).
+   * Le vrai Xibo 4.5.6 répond `200` avec le corps `[]` (T18) : on accepte `[]`,
+   * un objet ou un corps vide, et on ne renvoie rien (relire l'écran par
+   * `listDisplays` pour suivre `screenShotRequested`). Tout autre corps
+   * (liste non vide, `null`, texte, nombre…) reste une erreur.
+   */
+  async requestScreenshot(displayId: number): Promise<void> {
+    const operation = "PUT /display/requestscreenshot/{displayId}";
+    const data = await this.#data("PUT", "/display/requestscreenshot/{displayId}", { path: { displayId } });
+    const vide = data === undefined;
+    const listeVide = Array.isArray(data) && data.length === 0;
+    const unObjet = data !== null && typeof data === "object" && !Array.isArray(data);
+    if (!vide && !listeVide && !unObjet) throw reponseInattendue(operation, "corps vide, [] ou objet attendu");
   }
 
   /**
    * Récupère la dernière capture d'un écran.
-   * ATTENTION : route propre au Xibo simulé (absente du swagger). Sur le vrai Xibo,
-   * la récupération de l'image est à vérifier par Mehdi (voir docs/xibo-api.md).
+   * Route absente du swagger, confirmée sur le vrai Xibo 4.5.6 (T18 : 200,
+   * image/jpeg ; le Xibo simulé renvoie un PNG). Voir docs/xibo-api.md.
    */
   async getScreenshot(displayId: number, options: { maxBytes?: number } = {}): Promise<XiboBinary> {
     return this.#binaire("/display/screenshot/{displayId}", { displayId }, options.maxBytes);
@@ -287,18 +295,21 @@ export class XiboClient {
 
   /**
    * Layouts qui diffusent cette playlist (rapport d'utilisation de Xibo).
-   * Format de la réponse À VÉRIFIER sur le vrai Xibo (docs/xibo-api.md) : on
-   * accepte une liste ou `{ data: [...] }` et on exige un `layoutId` entier
-   * sur chaque ligne, sinon erreur (jamais « aucun layout » par défaut).
+   * - Playlist non utilisée (observé sur le vrai Xibo 4.5.6, T17) : 200,
+   *   `X-Total-Count: 0` et `{"data":"Specified Playlist item is not in use."}`
+   *   → liste vide. Exige les deux : `data` chaîne ET en-tête exactement « 0 ».
+   * - Playlist utilisée : format À VÉRIFIER (docs/xibo-api.md) ; on accepte une
+   *   liste ou `{ data: [...] }` avec un `layoutId` entier sur chaque ligne.
+   * Toute autre forme : erreur (jamais « aucun layout » par défaut).
    */
   async listLayoutsUsingPlaylist(playlistId: number): Promise<{ layoutId: number; layout?: string }[]> {
     const operation = "GET /playlist/usage/layouts/{playlistId}";
-    const data = await this.#data("GET", "/playlist/usage/layouts/{playlistId}", { path: { playlistId } });
-    const lignes = Array.isArray(data)
-      ? data
-      : data !== null && typeof data === "object" && Array.isArray((data as { data?: unknown }).data)
-        ? (data as { data: unknown[] }).data
-        : null;
+    const { data, headers } = await this.#http.request<unknown>("GET", "/playlist/usage/layouts/{playlistId}", {
+      path: { playlistId },
+    });
+    const contenu = data !== null && typeof data === "object" && !Array.isArray(data) ? (data as { data?: unknown }).data : undefined;
+    if (typeof contenu === "string" && headers.get("X-Total-Count") === "0") return [];
+    const lignes = Array.isArray(data) ? data : Array.isArray(contenu) ? contenu : null;
     if (lignes === null) throw reponseInattendue(operation, "une liste était attendue");
     return lignes.map((ligne) => avecId<{ layoutId: number; layout?: string }>(ligne, "layoutId", operation));
   }
