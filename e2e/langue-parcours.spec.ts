@@ -1,7 +1,9 @@
 // T16b3 — parcours complet en anglais dans un vrai navigateur, contre
-// `next start` et les données de démonstration (Le Comptoir : 2 restaurants,
-// écrans pas encore préparés, visuels pas encore envoyés : chaque action est
-// refusée avec un message lisible, jamais « c'est publié »).
+// `next start` et un client à part, « Bistrot Babel » (scripts/e2e-langue.ts,
+// T14q : même forme que Le Comptoir — 2 restaurants, écrans pas encore
+// préparés, visuels pas encore envoyés : chaque action est refusée avec un
+// message lisible, jamais « c'est publié »). À part parce que d'autres
+// parcours ajoutent des médias au Comptoir pendant le même lancement.
 // Connexion → Réglages (English) → Mes écrans → publier → campagne →
 // diffusion express → planning ; puis retour au français.
 // Lancer : npm run build puis
@@ -10,8 +12,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { en } from "../src/i18n/en";
 
 const DEMO_PASSWORD = "demo-tevee-2026";
-const EMAIL = "gerant@lecomptoir.example.com";
-const VITRINE = "/ecrans/demo-screen-comptoir-vitrine";
+const EMAIL = "gerant@bistrot-babel.example.com";
+const ARDOISE = "/ecrans/e2e-screen-bistrot-babel-ardoise";
 /** Jargon technique ou code HTTP : jamais visible du commerçant. */
 const JARGON = /xibo|widget|playlist|layout|display ?group|\/api\/|\bhttp\b|\b[45]\d\d\b|\bjob\b|token/i;
 /** Mots français de l'interface (les noms saisis, eux, ne sont jamais traduits). */
@@ -62,8 +64,8 @@ test("parcours complet en anglais : connexion, Mes écrans, publier, campagne, d
     await expectEnglish(page, "My screens");
 
     // Publier : refus lisible en anglais (écran pas encore préparé), jamais « Published ».
-    await page.goto(VITRINE);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit screen “Vitrine”");
+    await page.goto(ARDOISE);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit screen “Ardoise”");
     await page.getByRole("button", { name: "Publish to screen" }).click();
     const publishing = page.getByRole("region", { name: "Publishing" });
     await expect(publishing.getByRole("status")).not.toBeEmpty();

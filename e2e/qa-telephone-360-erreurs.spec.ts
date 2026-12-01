@@ -3,8 +3,10 @@
 // formulaire de campagne et de diffusion express, refus « écran pas prêt » ;
 // puis un admin réglé en anglais dans l'espace d'un client francophone
 // (Boulangerie Martin) : bandeau en anglais, chaque page sans débordement.
-// Contre `next start` et les données de démonstration ; comptes remis en
-// français à la fin.
+// Contre `next start` et les données de démonstration ; le gérant est celui
+// du client à part « Bistrot Babel » (scripts/e2e-langue.ts, T14q : d'autres
+// parcours ajoutent des médias au Comptoir pendant le même lancement) ;
+// comptes remis en français à la fin.
 // Lancer : npm run build puis
 //   PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome E2E_PORT=3177 npx playwright test e2e/qa-telephone-360-erreurs.spec.ts --project=telephone
 import { expect, test, type Page } from "@playwright/test";
@@ -58,7 +60,7 @@ test.describe("QA T16c2 : téléphone 360 px, états d'erreur en anglais", () =>
     const page = await context.newPage();
     await page.goto("/connexion");
     await page.getByRole("button", { name: "English", exact: true }).click();
-    await page.getByLabel(en["login.email"]).fill("gerant@lecomptoir.example.com");
+    await page.getByLabel(en["login.email"]).fill("equipe@bistrot-babel.example.com");
     await page.getByLabel(en["login.password"]).fill("not-the-password");
     await page.getByRole("button", { name: en["login.submit"], exact: true }).click();
     await expect(page.getByText(en["error.login.invalid"])).toBeVisible();
@@ -84,7 +86,7 @@ test.describe("QA T16c2 : téléphone 360 px, états d'erreur en anglais", () =>
       await expectFits(page, "diffusion express refusée");
       await expectVisibleInside(page, "diffusion express refusée", "erreur-champ-mediaId");
 
-      await page.goto("/ecrans/demo-screen-comptoir-vitrine");
+      await page.goto("/ecrans/e2e-screen-bistrot-babel-ardoise");
       await page.getByRole("button", { name: en["editor.publish"] }).click();
       const status = page.getByRole("region", { name: "Publishing" }).getByRole("status");
       await expect(status).toHaveText(en["publication.screenNotReady"]);
