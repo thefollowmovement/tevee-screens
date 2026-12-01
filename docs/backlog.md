@@ -45,6 +45,7 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 | T11a | Planning semaine — moteur (sans page) : `loadPlanningWeek` lu par la garde (campagnes actives + diffusions express), blocs par jour en heure de Paris, plage 08:00–24:00 élargie si besoin, colonnes pour les chevauchements, légende, ligne « maintenant », filtres écran / restaurant, navigation semaines, tests changement d'heure et isolation | T09d, T15b2 | Fait (2026-11-26, 2 tours, fusion c96ca47) |
 | T11b | Planning semaine — la page `/planning` (grille 7 jours, filtres écran et restaurant, légende, ligne maintenant, semaine précédente / suivante, version téléphone en liste par jour) | T11a | Fait (2026-11-27, 2 tours, fusion 439d95d après T14a) |
 | T12 | Alertes + journal d'audit | T05 | Fait (2026-11-20, 3 tours) |
+| T17 | **PRIORITAIRE — bloque les tests de Mehdi sur le vrai Xibo 4.5.6** : préparation d'un écran en échec à l'étape « Mise en page plein écran publiée » — `GET /playlist/usage/layouts/{playlistId}` renvoie sur le vrai Xibo un format que le client refuse (« une liste était attendue »). Voir section T17 | — | À faire (à prendre avant tout autre ticket « À faire ») |
 | T16a | Anglais — mécanique et choix de la langue : dictionnaires français / anglais (clé manquante = erreur de typecheck + test qui vérifie que chaque clé existe dans les deux langues), langue enregistrée **par utilisateur** (défaut français, migration), sélecteur FR / EN sur la page de connexion et dans « Réglages », `<html lang>` juste, dates / heures / nombres formatés selon la langue (heure **toujours de Paris**), messages d'erreur du serveur rendus par code puis traduits ; traduire connexion, navigation, Réglages | T14c2, T14d | Fait (2026-11-27, 1 tour, fusion d881d3b ; `npm run check` 6 356 tests et `npm run build` verts, vrai ffmpeg) — la mécanique des codes d'erreur traduits est appliquée à la connexion et aux Réglages ; les autres actions serveur passent aux codes avec leurs pages en T16b / T16c |
 | T16b | Anglais — pages du commerçant et du gérant — découpé le 2026-11-27 en T16b1, T16b2, T16b3 (trop gros pour une session) | T16a | Découpé |
 | T16b1 | Anglais — Mes écrans (liste, rangement et filtre par restaurant), modifier un écran / Publier (éditeur, dépôt de fichier, capture, état de publication), médiathèque (import, actions), alertes du commerçant ; messages d'erreur de la garde de ces domaines par code ; reprise T16a : `translatePlural` avec repli et nombre formaté selon la langue | T16a | Fait (2026-11-27, 2 tours, fusion fde7105 ; `npm run check` 6 453 tests et `npm run build` verts sur la tête après intégration de `develop`, vrai ffmpeg) |
@@ -241,6 +242,23 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 - Reprises T11b (non bloquant) : avec 5 blocs ou plus en même temps, le nom se coupe lettre par lettre dans la grille (masquer le nom visible sous une largeur minimale) ; ligne « maintenant » enfant direct d'un `role="list"` (ARIA) ; sur téléphone toute la ligne est un lien « Modifier » sans indication visible ; `campaigns.accessInfo` lu deux fois (moteur et page) → renvoyer `editable` dans la légende ; `readWeekOffset` à ranger côté serveur ; filtre écran masqué quand un seul écran visible alors qu'un écran est choisi ; avant 08:00 sans bloc tôt, la ligne « maintenant » n'apparaît pas.
 - Vue semaine depuis notre base, filtre par écran, ligne maintenant, navigation semaines.
 - **Critères** : cohérent avec les campagnes (mêmes règles de récurrence), testé autour d'un changement d'heure.
+
+## T17 — Réponse réelle de Xibo 4.5.6 pour « layouts qui utilisent une playlist » (Mehdi, 2026-12-01)
+- **Constat** (test de Mehdi sur son vrai Xibo 4.5.6, écran « ECRAN TEST ANDROID TEVEE ») : la préparation passe dossier, groupe d'écrans et playlist, puis échoue à « Mise en page plein écran publiée » avec « Réponse inattendue de Xibo pour GET /playlist/usage/layouts/{playlistId} : une liste était attendue. » (`listLayoutsUsingPlaylist`, `src/server/xibo/client.ts`).
+- **Réponse exacte du vrai Xibo** quand aucun layout n'utilise la playlist (relevée par Mehdi avec curl, playlist 604) :
+  ```
+  HTTP/1.1 200 OK
+  X-Total-Count: 0
+  Content-Type: application/json
+
+  {"data":"Specified Playlist item is not in use."}
+  ```
+- **À faire** :
+  1. Client : traiter cette réponse comme « aucun layout » (liste vide). Critère strict, à écrire dans `docs/decisions.md` : `data` est une chaîne **et** `X-Total-Count` vaut `0` (lire l'en-tête si le client le permet ; sinon justifier le critère retenu). Toute autre forme inconnue reste une erreur (jamais « aucun layout » par défaut). Les formes déjà acceptées (liste, `{data: [...]}`) restent acceptées.
+  2. Xibo simulé : quand aucun layout n'utilise la playlist, renvoyer exactement cette réponse (200, en-tête `X-Total-Count: 0`, ce corps) au lieu de `[]` ; garder la liste quand des layouts l'utilisent.
+  3. Tests : le client avec le corps réel (vide → `[]`), une chaîne avec `X-Total-Count` différent de 0 → erreur, un objet inconnu → erreur ; parcours complet de préparation d'un écran contre le Xibo simulé qui va jusqu'à « Écran prêt ».
+  4. `docs/xibo-api.md` : noter le format observé sur le vrai Xibo 4.5.6 ; garder « à vérifier » le format quand la playlist **est** utilisée (Mehdi refera le curl une fois le layout créé).
+- **Journal** : dans « À vérifier par Mehdi », lui demander de relancer la préparation de l'écran (bouton de reprise ou attente du réessai) après mise à jour du serveur, puis de refaire le curl `GET /api/playlist/usage/layouts/604` pour relever le format « utilisée ».
 
 ## T16 — Langue anglaise (demande de Mehdi du 2026-11-27)
 - **Besoin** (Mehdi) : *« faudra ajouter la langue anglais en plus du français »*. Toute l'app en français **et** en anglais.
