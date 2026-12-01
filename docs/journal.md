@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-01 23:15 — Session automatique
+- Tickets fusionnés :
+  - **T19a — vidéo seule en boucle sans flash noir, sur la liste de base d'un écran** (commit de fusion c94a698, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ). La vérification complète qui manquait a été lancée en premier : **verte** (8 144 tests) et construction de l'app verte, avec T21 inclus. Ce que ça change est décrit dans l'entrée de 20:25 ci-dessous : quand la liste d'un écran ne contient qu'une seule vidéo sans durée choisie, Tevee envoie à Xibo une version longue (la vidéo répétée, environ 10 min) ; rien ne change pour le commerçant.
+  - **T14t — petites reprises de fiabilité et de validation** (commit de fusion 0e8f6ba, 1 tour ; relecteur APPROUVÉ, QA VALIDÉ avec 366 tests ajoutés ; vérification complète **verte** (8 701 tests) et construction verte). Ce que ça change :
+    - Un nom saisi avec un caractère invisible interdit (caractère « nul », caractère de contrôle, moitié d'emoji abîmée) est maintenant **refusé avec un message clair** (français et anglais), au lieu de provoquer une erreur interne. Ça vaut pour : renommer un média ou un écran, nom de campagne, de restaurant, de client, nom et e-mail d'un gérant. Les emojis normaux, les accents et les espaces restent acceptés.
+    - Le renommage d'un écran par ce chemin donnait une erreur de la base : trouvé et corrigé par les nouveaux tests.
+    - Le journal d'audit ne peut plus faire échouer une action à cause d'un caractère abîmé : le texte est nettoyé avant d'être enregistré.
+    - Le secret Xibo est masqué dans les messages d'erreur sous plus de formes (encodages utilisés par PHP, lettres minuscules).
+    - Un test qui échouait au hasard environ 2 fois sur 100 (nettoyage des fichiers d'envoi) est stabilisé, sans changer ce qu'il vérifie.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14t créé** à partir des reprises restantes de la section T14, en évitant tous les fichiers de T22 (que vous avez en cours) pour ne pas créer de conflits.
+  - Trois tests de T14s attendaient qu'un renommage avec une moitié d'emoji abîmée **réussisse** : ils vérifient maintenant qu'il est **refusé** proprement (c'est la nouvelle règle). Le relecteur a confirmé que ce n'est pas un affaiblissement : la solidité du journal d'audit reste prouvée par d'autres tests. Détails : `docs/decisions.md`, section « 2026-12-01 — T14t ».
+  - Tabulation et retour à la ligne restent refusés dans les noms (comme avant).
+  - Reprises non bloquantes notées au backlog (section T14, « Notes du 2026-12-01 (T14t) ») : le nom d'origine d'un fichier envoyé perd ses emojis « famille » et ses espaces insécables (déjà le cas avant) ; un cas d'encodage très improbable du secret n'est pas masqué.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **T19a** (maintenant dans `develop`) : la liste de 6 vérifications de l'entrée de 20:25 ci-dessous (fichier `tevee-media-<id>-boucle` dans la médiathèque Xibo, flash noir toutes les ~10 min seulement, son continu, retour à l'original quand on ajoute une image, disparition du fichier `-boucle` quand on supprime la vidéo, pas de doublons).
+  2. **T14t** : dans les réglages Xibo de Tevee, mettre volontairement un mauvais secret qui contient une étoile `*` ou une espace, attendre une erreur de connexion, puis regarder le journal du worker et la page admin : le secret ne doit apparaître **sous aucune forme** (ni en clair, ni avec `%2A`, `%2a` ou `+`). Remettre ensuite le bon secret.
+  3. **T14t** : sur Tevee, essayer de renommer un média en collant un texte copié depuis un tableur ou un PDF qui contient des caractères invisibles : soit le nom passe (texte propre), soit un message clair s'affiche, jamais une page d'erreur.
+- Prochain ticket : **T22** reste chez vous (plein écran des campagnes et diffusions express). Ensuite **T23**, puis **T19b** (après votre réponse). Il n'y a plus de ticket T14 prêt sans vous : les reprises restantes sont petites, ou attendent vos choix. **Toujours en attente de vos choix** : version longue aussi pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
 ## 2026-12-01 20:25 — Session automatique
 - Tickets fusionnés : **aucun cette session**. T19a est fini et approuvé mais pas encore fusionné : il ne reste que la vérification complète (45 min), qui n'avait plus le temps de tourner avant la fin de session (voir plus bas).
 - Ticket du jour : **T19a — vidéo seule en boucle sans flash noir, sur la liste de base d'un écran** (branche `feat/T19a-video-boucle`, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ). Ce que ça change une fois fusionné :
