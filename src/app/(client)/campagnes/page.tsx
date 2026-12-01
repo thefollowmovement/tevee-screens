@@ -136,7 +136,7 @@ export default async function CampagnesPage(props: Partial<PageProps<"/campagnes
             />
           )}
           {shown.length === 0 ? (
-            <p data-testid="campagnes-filtre-vide" className="rounded-2xl bg-white p-6 break-words text-prune">
+            <p data-testid="campagnes-filtre-vide" className="rounded-2xl bg-white p-6 wrap-anywhere text-prune">
               {emptyTabText(locale, tab, restaurant?.name ?? null)}
             </p>
           ) : (
@@ -167,7 +167,7 @@ function CampaignLine({ row, espaceClientId, locale }: { row: CampaignRow; espac
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="min-w-0 text-lg font-bold break-words text-prune-noir">{row.name}</h2>
+          <h2 className="min-w-0 text-lg font-bold wrap-anywhere text-prune-noir">{row.name}</h2>
           <span data-testid="etat-campagne" className={`rounded-full px-3 py-0.5 text-[13px] font-semibold ${STATE_STYLE[row.stateKind]}`}>
             {row.stateLabel}
           </span>
@@ -177,15 +177,15 @@ function CampaignLine({ row, espaceClientId, locale }: { row: CampaignRow; espac
           <span className="font-semibold">{`${t("campaigns.plainWords")} `}</span>
           {row.sentence}
         </p>
-        <dl className="grid gap-x-4 gap-y-1 text-sm text-[#5E4F59] sm:grid-cols-[auto_1fr]">
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm text-[#5E4F59] sm:grid-cols-[auto_minmax(0,1fr)]">
           <dt className="font-semibold">{t("campaigns.screens")}</dt>
-          <dd className="break-words">{screensLine(row.screenNames, row.otherScreenCount, locale)}</dd>
+          <dd className="wrap-anywhere">{screensLine(row.screenNames, row.otherScreenCount, locale)}</dd>
           <dt className="font-semibold">{t("campaigns.period")}</dt>
           <dd>{row.periodLabel}</dd>
         </dl>
         <SyncNote row={row} locale={locale} />
         {!row.editable && !row.deleting && (
-          <p data-testid="campagne-partagee" className="text-sm break-words text-[#5E4F59]">
+          <p data-testid="campagne-partagee" className="text-sm wrap-anywhere text-[#5E4F59]">
             {t("campaigns.sharedNote")}
           </p>
         )}
@@ -221,7 +221,7 @@ function SyncNote({ row, locale }: { row: CampaignRow; locale: Locale }) {
   }
   if (row.sync?.kind === "failed") {
     return (
-      <p data-testid="maj-ecrans" data-etat="failed" className="text-sm font-semibold break-words text-[#A11A10]">
+      <p data-testid="maj-ecrans" data-etat="failed" className="text-sm font-semibold wrap-anywhere text-[#A11A10]">
         {row.sync.message}
       </p>
     );

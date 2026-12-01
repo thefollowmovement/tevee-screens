@@ -9,9 +9,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { en } from "../src/i18n/en";
 import { fr } from "../src/i18n/fr";
-
-const DEMO_PASSWORD = "demo-tevee-2026";
-const WIDTH = 360;
+import { DEMO_PASSWORD, expectNoHorizontalScroll, WIDTH } from "./telephone-outils";
 
 type Dict = Record<keyof typeof fr, string>;
 /** Page → libellés des boutons / liens principaux (texte exact du dictionnaire de la langue). */
@@ -31,27 +29,7 @@ const PAGES = (
 
 async function expectFits(page: Page, step: string, labels: string[]) {
   await expect(page.locator("main").first(), step).toBeVisible();
-  const scrollWidth = await page.evaluate(
-    () => document.documentElement.scrollWidth,
-  );
-  if (scrollWidth > WIDTH) {
-    // Aide au diagnostic : les éléments qui dépassent à droite.
-    const wide = await page.evaluate((width) => {
-      const out: string[] = [];
-      for (const el of Array.from(document.querySelectorAll("body *"))) {
-        const r = el.getBoundingClientRect();
-        if (r.right > width + 0.5 && r.width > 0)
-          out.push(
-            `${el.tagName}.${el.className} → ${Math.round(r.right)} « ${(el.textContent ?? "").slice(0, 40)} »`,
-          );
-      }
-      return out.slice(0, 8);
-    }, WIDTH);
-    expect(
-      scrollWidth,
-      `${step} : défilement horizontal (${wide.join(" | ")})`,
-    ).toBeLessThanOrEqual(WIDTH);
-  }
+  await expectNoHorizontalScroll(page, step);
   for (const label of labels) {
     // Nom accessible qui commence par le libellé (certains boutons ajoutent « : nom du restaurant » pour les lecteurs d'écran).
     const name = new RegExp(

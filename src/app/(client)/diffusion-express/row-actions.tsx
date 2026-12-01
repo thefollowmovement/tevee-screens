@@ -59,7 +59,7 @@ export function ExpressRowActions({
       {state.status !== "idle" && (
         <p
           role={state.status === "error" ? "alert" : "status"}
-          className={`rounded-lg px-3 py-2 text-sm font-medium break-words ${
+          className={`rounded-lg px-3 py-2 text-sm font-medium wrap-anywhere ${
             state.status === "error" ? "bg-rose/15 text-prune-noir" : "bg-creme text-prune"
           }`}
         >
@@ -73,7 +73,7 @@ export function ExpressRowActions({
           aria-labelledby={titleId}
           className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-white p-6 text-prune-noir shadow-xl backdrop:bg-prune-noir/60"
         >
-          <h2 id={titleId} className="text-xl font-bold break-words">
+          <h2 id={titleId} className="text-xl font-bold wrap-anywhere">
             {t("express.stopConfirmTitle", { name: mediaName })}
           </h2>
           <p className="mt-2 text-prune/80">{t("express.stopConfirmHelp")}</p>

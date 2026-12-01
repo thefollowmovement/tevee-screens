@@ -129,31 +129,31 @@ function BroadcastLine({
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="min-w-0 text-lg font-bold break-words text-prune-noir">{b.mediaName}</h3>
+          <h3 className="min-w-0 text-lg font-bold wrap-anywhere text-prune-noir">{b.mediaName}</h3>
           <span data-testid="statut-diffusion" className={`rounded-full px-3 py-0.5 text-[13px] font-semibold ${STATUS_STYLE[b.status]}`}>
             {b.statusLabel}
           </span>
         </div>
-        <dl className="grid gap-x-4 gap-y-1 text-sm text-[#5E4F59] sm:grid-cols-[auto_1fr]">
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm text-[#5E4F59] sm:grid-cols-[auto_minmax(0,1fr)]">
           <dt className="font-semibold">{t("express.screens")}</dt>
-          <dd className="break-words">{screensLine(b.screenNames, b.otherScreenCount, locale)}</dd>
+          <dd className="wrap-anywhere">{screensLine(b.screenNames, b.otherScreenCount, locale)}</dd>
           <dt className="font-semibold">{t("express.start")}</dt>
           <dd>{b.startLabel}</dd>
           <dt className="font-semibold">{t("express.end")}</dt>
           <dd>{b.endLabel}</dd>
         </dl>
         {b.message && (
-          <p data-testid="message-diffusion" className="text-sm font-semibold break-words text-[#A11A10]">
+          <p data-testid="message-diffusion" className="text-sm font-semibold wrap-anywhere text-[#A11A10]">
             {b.message}
           </p>
         )}
         {b.warning && (
-          <p data-testid="avertissement-diffusion" role="note" className="rounded-lg bg-[#FFEFD4] px-3 py-2 text-sm font-semibold break-words text-[#7A4300]">
+          <p data-testid="avertissement-diffusion" role="note" className="rounded-lg bg-[#FFEFD4] px-3 py-2 text-sm font-semibold wrap-anywhere text-[#7A4300]">
             {b.warning}
           </p>
         )}
         {b.stopReservedToOwner && (
-          <p data-testid="diffusion-partagee" className="text-sm break-words text-[#5E4F59]">
+          <p data-testid="diffusion-partagee" className="text-sm wrap-anywhere text-[#5E4F59]">
             {t("express.sharedNote")}
           </p>
         )}

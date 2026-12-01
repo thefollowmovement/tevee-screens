@@ -42,7 +42,7 @@ export default async function ModifierCampagnePage(props: PageProps<"/campagnes/
       >
         {t("campaignPage.back")}
       </Link>
-      <h1 className="min-w-0 text-3xl font-bold tracking-tight break-words text-prune-noir md:text-4xl">
+      <h1 className="min-w-0 text-3xl font-bold tracking-tight wrap-anywhere text-prune-noir md:text-4xl">
         {t("campaignPage.editTitle", { name: campaign.name })}
       </h1>
       {!editable ? (
