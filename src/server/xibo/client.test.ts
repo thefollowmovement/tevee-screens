@@ -71,8 +71,13 @@ describe("écrans", () => {
   });
 
   it("capture d'écran : demandée puis récupérable (écran en ligne)", async () => {
-    const ecran = await c().requestScreenshot(1);
-    expect(ecran.screenShotRequested).toBe(1);
+    // T18 : le vrai Xibo 4.5.6 répond `[]` (plus l'écran) : la demande est prouvée
+    // par la requête reçue, puis par l'image qui arrive.
+    const demandes = () => banc.calls("/api/display/requestscreenshot/1", "PUT");
+    const avant = demandes();
+    await expect(c().requestScreenshot(1)).resolves.toBeUndefined();
+    // (+2 possible : le reset du simulé invalide le token, la demande est renvoyée après un 401.)
+    expect(demandes()).toBeGreaterThan(avant);
     await expect(c().getScreenshot(1)).rejects.toBeInstanceOf(XiboNotFoundError);
     let image: Awaited<ReturnType<ReturnType<typeof c>["getScreenshot"]>> | undefined;
     await attendre(async () => {

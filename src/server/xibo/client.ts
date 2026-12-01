@@ -83,6 +83,19 @@ function texte(data: unknown, champ: string, operation: string): string {
   return valeur;
 }
 
+/**
+ * Réponse « playlist utilisée par aucun layout » du vrai Xibo 4.5.6 :
+ * `{"data":"<message>"}` avec l'en-tête `X-Total-Count: 0`. Les deux
+ * conditions sont exigées : un texte seul (en-tête absent ou différent de 0)
+ * n'est pas compris comme « aucun layout ». Le texte du message n'est pas
+ * comparé (il peut être traduit selon la langue du compte Xibo).
+ */
+function playlistNonUtilisee(data: unknown, headers: Headers): boolean {
+  if (data === null || typeof data !== "object" || Array.isArray(data)) return false;
+  if (typeof (data as { data?: unknown }).data !== "string") return false;
+  return headers.get("X-Total-Count")?.trim() === "0";
+}
+
 export class XiboClient {
   readonly #http: XiboHttp;
   /**
@@ -156,19 +169,25 @@ export class XiboClient {
     return data;
   }
 
-  /** Demande une capture d'écran (l'image arrive plus tard, quand l'écran l'envoie). */
-  async requestScreenshot(displayId: number): Promise<XiboDisplay> {
-    return avecId<XiboDisplay>(
-      await this.#data("PUT", "/display/requestscreenshot/{displayId}", { path: { displayId } }),
-      "displayId",
-      "PUT /display/requestscreenshot/{displayId}",
-    );
+  /**
+   * Demande une capture d'écran (l'image arrive plus tard, quand l'écran l'envoie).
+   * Le vrai Xibo 4.5.6 répond `200` avec le corps `[]` (relevé par Mehdi) : le
+   * succès, c'est le statut 2xx (une erreur 4xx/5xx lève une erreur typée).
+   * Corps acceptés : `[]`, un objet (l'écran, comme le simulé avant T18) ou vide.
+   * Toute autre forme (texte, `null`, liste non vide…) reste une erreur.
+   */
+  async requestScreenshot(displayId: number): Promise<void> {
+    const operation = "PUT /display/requestscreenshot/{displayId}";
+    const data = await this.#data("PUT", "/display/requestscreenshot/{displayId}", { path: { displayId } });
+    if (data === undefined) return;
+    if (Array.isArray(data) ? data.length === 0 : data !== null && typeof data === "object") return;
+    throw reponseInattendue(operation, "une liste vide, un objet ou une réponse vide était attendu");
   }
 
   /**
-   * Récupère la dernière capture d'un écran.
-   * ATTENTION : route propre au Xibo simulé (absente du swagger). Sur le vrai Xibo,
-   * la récupération de l'image est à vérifier par Mehdi (voir docs/xibo-api.md).
+   * Récupère la dernière capture d'un écran. Route absente du swagger mais
+   * confirmée sur le vrai Xibo 4.5.6 par Mehdi (200, `image/jpeg`) ; le Xibo
+   * simulé l'implémente aussi (PNG).
    */
   async getScreenshot(displayId: number, options: { maxBytes?: number } = {}): Promise<XiboBinary> {
     return this.#binaire("/display/screenshot/{displayId}", { displayId }, options.maxBytes);
@@ -287,13 +306,20 @@ export class XiboClient {
 
   /**
    * Layouts qui diffusent cette playlist (rapport d'utilisation de Xibo).
-   * Format de la réponse À VÉRIFIER sur le vrai Xibo (docs/xibo-api.md) : on
-   * accepte une liste ou `{ data: [...] }` et on exige un `layoutId` entier
-   * sur chaque ligne, sinon erreur (jamais « aucun layout » par défaut).
+   * Playlist utilisée : format À VÉRIFIER sur le vrai Xibo (docs/xibo-api.md) ;
+   * on accepte une liste ou `{ data: [...] }` et on exige un `layoutId` entier
+   * sur chaque ligne. Playlist non utilisée : le vrai Xibo 4.5.6 répond
+   * `{"data":"Specified Playlist item is not in use."}` avec `X-Total-Count: 0`
+   * → liste vide, seulement si `data` est un texte ET l'en-tête vaut 0 (voir
+   * docs/decisions.md, T17). Toute autre forme : erreur (jamais « aucun layout »
+   * par défaut).
    */
   async listLayoutsUsingPlaylist(playlistId: number): Promise<{ layoutId: number; layout?: string }[]> {
     const operation = "GET /playlist/usage/layouts/{playlistId}";
-    const data = await this.#data("GET", "/playlist/usage/layouts/{playlistId}", { path: { playlistId } });
+    const { data, headers } = await this.#http.request<unknown>("GET", "/playlist/usage/layouts/{playlistId}", {
+      path: { playlistId },
+    });
+    if (playlistNonUtilisee(data, headers)) return [];
     const lignes = Array.isArray(data)
       ? data
       : data !== null && typeof data === "object" && Array.isArray((data as { data?: unknown }).data)

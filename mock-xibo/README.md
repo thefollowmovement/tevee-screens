@@ -19,13 +19,17 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
 - `PUT /api/displaygroup/{displayGroupId}` (`displayGroup`, `description`, `tags`, `isDynamic`, `folderId`) : 409 si le nom est pris par un autre groupe ; description et tags non envoyés remis à vide (comme Xibo, à notre connaissance).
 - `POST /api/displaygroup/{displayGroupId}/display/unassign` (`displayId[]`).
 - `PUT /api/playlist/{playlistId}` (`name`, `tags`, `isDynamic`, `folderId`).
-- `GET /api/playlist/usage/layouts/{playlistId}` : liste des layouts qui diffusent la playlist (layouts plein écran créés depuis elle). **Format de réponse choisi par le mock, à vérifier sur le vrai Xibo.**
+- `GET /api/playlist/usage/layouts/{playlistId}` : liste des layouts qui diffusent la playlist (layouts plein écran créés depuis elle), en-tête `X-Total-Count` = nombre de layouts. **Format choisi par le mock quand la playlist est utilisée, à vérifier sur le vrai Xibo.** Playlist utilisée par aucun layout (T17) : réponse exacte du vrai Xibo 4.5.6, `200`, en-tête `X-Total-Count: 0`, corps `{"data":"Specified Playlist item is not in use."}`.
 - `PUT /api/layout/{layoutId}` (`name`, `folderId`… ) : renomme le layout (et donc sa campagne propre).
 - `DELETE /api/layout/{layoutId}` : supprime le layout, sa campagne propre et les événements de cette campagne (à vérifier sur le vrai Xibo).
 
+## Captures d'écran
+
+- `PUT /api/display/requestscreenshot/{displayId}` : répond `200` avec le corps `[]`, comme le vrai Xibo 4.5.6 (T18).
+- `GET /api/display/screenshot/{displayId}` : dernière capture (PNG ; le vrai Xibo 4.5.6 renvoie un JPEG). Absente du swagger mais **confirmée sur le vrai Xibo 4.5.6** (T18).
+
 ## Routes propres au mock (n'existent pas sur le vrai Xibo)
 
-- `GET /api/display/screenshot/{displayId}` : dernière capture (PNG).
 - API de contrôle, sans authentification :
   - `POST /__control/reset` : remet les données de départ.
   - `POST /__control/fault` avec un JSON :

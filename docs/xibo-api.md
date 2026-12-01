@@ -15,7 +15,8 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 ### États des écrans
 - `GET /display` — filtres utiles : `displayId`, `displayGroupId`, `authorised`, `loggedIn`, `mediaInventoryStatus`, `folderId`, `embed`. Champs utiles dans la réponse : `displayId`, `display`, `loggedIn`, `lastAccessed`, `mediaInventoryStatus` (1 = à jour, 2 = en téléchargement, 3 = pas à jour), `clientType`, `clientVersion`, `displayGroupId`.
 - `GET /display/status/{id}` — statut détaillé d'un écran.
-- `PUT /display/requestscreenshot/{displayId}` — **déclenche** une capture ; ne renvoie pas l'image. Récupération de l'image : route web du CMS (pas dans le swagger) — **à vérifier par Mehdi sur le vrai Xibo** ; en attendant, le client du mock expose `GET /display/screenshot/{displayId}`.
+- `PUT /display/requestscreenshot/{displayId}` — **déclenche** une capture ; ne renvoie pas l'image. **Observé sur le vrai Xibo 4.5.6 (T18, Mehdi, 2026-12-01)** : `HTTP/1.1 200 OK`, `Content-Type: application/json`, `Content-Length: 2`, corps `[]` (pas l'écran). Le client prend le statut 2xx pour le succès et accepte un corps `[]`, un objet ou vide ; toute autre forme est une erreur.
+- `GET /display/screenshot/{displayId}` — image de la dernière capture. Absente du swagger, mais **confirmée sur le vrai Xibo 4.5.6** (T18 : `200`, `Content-Type: image/jpeg`). Le Xibo simulé renvoie un PNG ; le worker accepte PNG et JPEG.
 - `POST /displaygroup/{displayGroupId}/action/collectNow` — force l'écran à se synchroniser tout de suite (via XMR ; l'écran doit être en ligne).
 
 ### Préparer un écran attribué à un client (fait une seule fois)
@@ -27,7 +28,19 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 
 **Implémentation (T06a)** : job `prepare_screen` (`src/worker/jobs/prepare-screen.ts`). Noms stables : dossier `tevee-client-<clientId>`, display group et playlist `tevee-ecran-<screenId>`. À chaque étape, l'objet est d'abord **cherché** (identifiant enregistré en base, sinon nom exact) avec `GET /folders` (`gridView=1`, `folderName`), `GET /displaygroup` (`displayGroupId` / `displayGroup`), `GET /display` (`displayGroupId`, pour savoir si l'écran est déjà dans le groupe), `GET /playlist` (`playlistId` / `name`, `embed=widgets`), `GET /layout` (`layoutId` / `layout`), `GET /schedule` (`displayGroupIds[]`) ; il n'est créé que s'il manque. Réattribution / libération : `DELETE /playlist/widget/{widgetId}` pour chaque widget qui n'appartient pas au client actuel, `DELETE /schedule/{eventId}` pour chaque événement du groupe qui n'est ni l'événement « toujours » de l'écran ni un événement enregistré pour le client actuel. `GET /campaign` est disponible dans le client (non utilisé par le job).
 
-**Tour 2 (T06a)** : un objet retrouvé par son identifiant est gardé même renommé, et renommé au nom stable : `PUT /displaygroup/{displayGroupId}` (`displayGroup`, `description`, `folderId`, `isDynamic=0`), `PUT /playlist/{playlistId}` (`name`, `folderId`, `isDynamic=0`), `PUT /layout/{layoutId}` (`name`, `folderId`). Autres écrans retirés du groupe dédié : `POST /displaygroup/{displayGroupId}/display/unassign` (`displayId[]`). Le layout doit diffuser la playlist : `GET /playlist/usage/layouts/{playlistId}` ; sinon nouveau layout puis `DELETE /layout/{layoutId}` de l'ancien (après vérification par `GET /schedule?campaignId=` qu'il n'est plus planifié nulle part).
+**Tour 2 (T06a)** : un objet retrouvé par son identifiant est gardé même renommé, et renommé au nom stable : `PUT /displaygroup/{displayGroupId}` (`displayGroup`, `description`, `folderId`, `isDynamic=0`), `PUT /playlist/{playlistId}` (`name`, `folderId`, `isDynamic=0`), `PUT /layout/{layoutId}` (`name`, `folderId`). Autres écrans retirés du groupe dédié : `POST /displaygroup/{displayGroupId}/display/unassign` (`displayId[]`). Le layout doit diffuser la playlist : `GET /playlist/usage/layouts/{playlistId}` (formats de réponse : voir ci-dessous) ; sinon nouveau layout puis `DELETE /layout/{layoutId}` de l'ancien (après vérification par `GET /schedule?campaignId=` qu'il n'est plus planifié nulle part).
+
+**`GET /playlist/usage/layouts/{playlistId}` — réponses (T17)** :
+- Playlist utilisée par **aucun** layout, **observé sur le vrai Xibo 4.5.6** (Mehdi, curl, playlist 604) :
+  ```
+  HTTP/1.1 200 OK
+  X-Total-Count: 0
+  Content-Type: application/json
+
+  {"data":"Specified Playlist item is not in use."}
+  ```
+  Le client la comprend comme « aucun layout » seulement si `data` est un texte **et** `X-Total-Count` vaut `0` (le texte du message n'est pas comparé). Le Xibo simulé renvoie exactement cette réponse.
+- Playlist **utilisée** : format **encore à vérifier** sur le vrai Xibo. Le client accepte une liste d'objets ou `{ "data": [ … ] }`, avec un `layoutId` entier sur chaque ligne ; le Xibo simulé renvoie une liste avec `X-Total-Count` = nombre de layouts.
 
 ### Médiathèque
 - `POST /library` (multipart : `files`, `name`, `folderId`, `tags`, éventuellement `playlistId`, `widgetFromDt`, `widgetToDt`) — upload.
@@ -71,7 +84,7 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 - [ ] « Une seule fois » du samedi 22:00 au dimanche 06:00 sur un week-end de changement d'heure (T09a) : vérifier que Xibo le fait durer 7 h fin mars (27→28/03/2027) et 9 h fin octobre (24→25/10/2026), comme notre application
 - [ ] Récurrence et changement d'heure (T09a) : campagne « tous les jours 18:00–20:00 » avec `syncTimezone=0` créée en mars → vérifier dans le calendrier qu'elle passe toujours à 18:00 (heure de Paris) après le dernier dimanche de mars et d'octobre
 - [ ] Valeurs acceptées de `type` pour `POST /layout/fullscreen`
-- [ ] Récupération de l'image de capture d'écran
+- [x] Récupération de l'image de capture d'écran : `GET /display/screenshot/{displayId}` existe sur le vrai Xibo 4.5.6 (200, `image/jpeg`) — T18
 - [ ] `collectNow` fonctionne sur les players LG (webOS), Samsung (Tizen) et Android
 - [ ] Délai réel entre publication et `mediaInventoryStatus = 1`
 - [ ] Pagination : `start`/`length` acceptés sur `GET /display`, `/library`, `/folders` (avec `gridView=1`), `/daypart`, et présence de l'en-tête `X-Total-Count`
@@ -105,7 +118,7 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 - [ ] Réponse de Xibo à une date impossible (ex. « 2026-02-30 10:00:00 ») : le client la refuse avant l'envoi, vérifier que Xibo la refuserait aussi
 - [ ] Durée de vie réelle du token (`expires_in`) renvoyée par Xibo pour une application « client credentials »
 - [ ] Xibo renvoie-t-il parfois une réponse 200 **vide** ou une page **HTML** (page de connexion, maintenance, proxy) à la place du JSON ? (le client lève alors une erreur « réponse inattendue »)
-- [ ] `PUT /display/requestscreenshot/{displayId}` renvoie bien l'écran (objet avec `displayId`) et non une réponse vide (le client exige l'objet)
+- [x] `PUT /display/requestscreenshot/{displayId}` : le vrai Xibo 4.5.6 renvoie `200` avec le corps `[]` (pas l'écran) ; le client l'accepte depuis T18
 - [ ] (T05a) `GET /display` : `lastAccessed` est-il un horodatage Unix en secondes (swagger : entier « in CMS time ») ou un texte « AAAA-MM-JJ HH:MM:SS » ? (le worker accepte les deux, le texte étant lu en heure de Paris)
 - [ ] (T05a) `GET /display` : le drapeau « écran autorisé » s'appelle bien `licensed` dans la réponse (1 = autorisé) — sinon les nouveaux écrans ne seront jamais détectés
 - [ ] (T05a) Après une demande de capture, Xibo remet-il `screenShotRequested` à 0 quand le player a envoyé l'image ? (le worker attend ce passage à 0, 30 s au plus) ; délai réel sur LG, Samsung et Android
@@ -117,12 +130,12 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 - [ ] (T06a) `POST /folders` sans `parentId` crée-t-il bien le dossier sous la racine ? Le compte API a-t-il le droit de créer des dossiers ?
 - [ ] (T06a) Pas à pas sur le vrai Xibo, avec un écran de test : 1) l'attribuer à un client de test ; 2) dans Xibo, vérifier qu'il existe un dossier `tevee-client-…`, un groupe `tevee-ecran-…` contenant l'écran, une playlist `tevee-ecran-…`, un layout publié qui contient cette playlist et un événement « toujours » sur le groupe ; 3) ajouter à la main un média dans la playlist et un événement sur le groupe ; 4) réattribuer l'écran à un autre client : la playlist doit être vide, l'événement ajouté supprimé, l'événement « toujours » conservé, aucun doublon (groupe, playlist, layout) ; 5) libérer l'écran : même nettoyage.
 - [ ] (T06a) À la réattribution, les objets de l'écran (groupe, playlist, layout) **restent dans le dossier du premier client** (pas de déplacement : les routes `…/selectfolder` du swagger ont un nom de paramètre incohérent, `{id}` dans le chemin et `displayGroupId`/`playlistId` dans la description). Dire si c'est gênant dans l'interface Xibo.
-- [ ] (T06a tour 2) `GET /playlist/usage/layouts/{playlistId}` : format de la réponse (liste d'objets avec `layoutId` ? ou `{ data: [...] }` ?) et présence du layout plein écran créé par `POST /layout/fullscreen` (`type=playlist`) dans ce rapport. **Important** : si ce rapport ne liste pas ce layout, chaque préparation recréerait le layout de l'écran (le client accepte une liste ou `{ data }`, et échoue si une ligne n'a pas de `layoutId`).
+- [ ] (T06a tour 2, T17) `GET /playlist/usage/layouts/{playlistId}` : réponse « aucun layout » relevée sur le vrai Xibo 4.5.6 (voir plus haut, gérée depuis T17). **Reste à relever** le format quand la playlist **est** utilisée (liste d'objets avec `layoutId` ? ou `{ data: [...] }` ?) : refaire `curl` sur `GET /api/playlist/usage/layouts/<playlist de l'écran>` une fois le layout créé, et vérifier la présence du layout plein écran créé par `POST /layout/fullscreen` (`type=playlist`) dans ce rapport. **Important** : si ce rapport ne liste pas ce layout, chaque préparation recréerait le layout de l'écran (le client accepte une liste ou `{ data }`, et échoue si une ligne n'a pas de `layoutId`).
 - [ ] (T06a tour 2) `PUT /displaygroup/{id}`, `PUT /playlist/{id}`, `PUT /layout/{id}` : un champ non envoyé (description, tags, dossier) est-il remis à vide ? Le renommage d'un layout **publié** est-il accepté (sans checkout) ? Renommer le layout renomme-t-il sa campagne propre ? (un refus est sans gravité : journalisé, la préparation continue)
 - [ ] (T06a tour 2) `DELETE /layout/{layoutId}` : supprime-t-il aussi sa campagne propre et les événements de cette campagne ? (le mock le fait ; le job supprime de toute façon l'événement de l'écran avant)
 - [ ] (T06a tour 2) `POST /displaygroup/{id}/display/unassign` avec `displayId[]` : retire bien les écrans listés (et seulement eux) ?
 - [ ] (T06a tour 2) Pas à pas : 1) préparer un écran de test ; 2) dans Xibo, renommer sa playlist et son groupe, ajouter un second écran dans son groupe ; 3) relancer la préparation (réattribuer au même client) : mêmes objets (mêmes numéros), noms `tevee-ecran-…` remis, le second écran retiré du groupe, aucun nouveau layout ; 4) supprimer la playlist dans Xibo, relancer : nouvelle playlist, nouveau layout qui la contient, ancien layout supprimé, un seul événement « toujours » ; 5) créer un événement qui vise ce groupe ET un autre écran, réattribuer à un autre client : la tâche doit échouer avec « l'équipe Tevee doit intervenir », sans rien supprimer, et une alerte admin doit donner le numéro de l'événement.
-- [ ] (T05a) Comment récupérer l'image de la capture par l'API (à adapter dans `fetchScreenshotImage`, `src/worker/jobs/screenshot.ts`) et son format (PNG ou JPEG)
+- [x] (T05a) Comment récupérer l'image de la capture par l'API : `GET /display/screenshot/{displayId}` (route devinée, confirmée sur le vrai Xibo 4.5.6), format JPEG — T18
 - [ ] (T07a) `GET /library?media=<nom>` : recherche partielle par nom (le code ne garde que le nom exact `tevee-media-<id>`) ; vérifier qu'un média tout juste envoyé apparaît tout de suite dans la liste
 - [ ] (T07a) Xibo refuse-t-il deux médias du même nom (« Media you own already has this name ») ? Si oui, un renvoi après réponse perdue serait refusé au lieu de créer un doublon (le code cherche de toute façon le nom avant d'envoyer)
 - [ ] (T07a) Un envoi de grosse vidéo qui dépasse le délai : Xibo garde-t-il le fichier une fois reçu ? (le worker le recherche par son nom avant de renvoyer)

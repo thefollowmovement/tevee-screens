@@ -13,10 +13,10 @@ import { XiboResponseTooLargeError, type XiboBinary, type XiboClient, type XiboD
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobRun } from "./runner";
 
 /**
- * SEULE fonction qui récupère l'image d'une capture. Sur le Xibo simulé :
- * `GET /display/screenshot/{displayId}` (route propre au mock). Sur le vrai
- * Xibo, la récupération passe par une route web du CMS absente du swagger :
- * À VÉRIFIER PAR MEHDI, et à adapter ici seulement.
+ * SEULE fonction qui récupère l'image d'une capture :
+ * `GET /display/screenshot/{displayId}`. Absente du swagger, mais confirmée
+ * sur le vrai Xibo 4.5.6 par Mehdi (200, `image/jpeg`) ; le Xibo simulé
+ * renvoie un PNG. Les deux formats sont acceptés (`detectImageType`).
  */
 export function fetchScreenshotImage(xibo: XiboClient, displayId: number): Promise<XiboBinary> {
   // Limite appliquée PENDANT le téléchargement (T14f) : `Content-Length` trop

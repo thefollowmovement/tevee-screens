@@ -546,7 +546,8 @@ describe("QA tour 2 — réponses de mauvaise forme sur chaque fonction de créa
     ["publishLayout", "PUT", "/api/layout/publish/1", (cl) => cl.publishLayout(1)],
     ["createScheduleEvent", "POST", "/api/schedule", (cl) => cl.createScheduleEvent(evenement)],
     ["updateScheduleEvent", "PUT", "/api/schedule/1", (cl) => cl.updateScheduleEvent(1, evenement)],
-    ["requestScreenshot", "PUT", "/api/display/requestscreenshot/1", (cl) => cl.requestScreenshot(1)],
+    // requestScreenshot : sorti de ce tableau en T18 (le vrai Xibo 4.5.6 répond `[]`),
+    // ses corps acceptés / refusés sont testés juste après.
     ["uploadMedia", "POST", "/api/library", (cl) => cl.uploadMedia({ file: imageDeTest(), fileName: "a.png" })],
   ];
   const corps: [string, string][] = [
@@ -567,6 +568,29 @@ describe("QA tour 2 — réponses de mauvaise forme sur chaque fonction de créa
     banc.mock.control({ type: "http", path: chemin, method: methode, body, contentType: "application/json", times: 1 });
     const erreur = await erreurDe(appel(banc.client));
     expect(erreur).toBeInstanceOf(XiboUnexpectedResponseError);
+  });
+
+  // T18 : le vrai Xibo 4.5.6 répond `[]` à la demande de capture. Succès = 2xx avec
+  // un corps vide, `[]` ou un objet ; les autres formes restent une erreur typée.
+  it.each([
+    ["vide", ""],
+    ["liste vide (réponse réelle)", "[]"],
+    ["objet vide", "{}"],
+    ["objet écran", '{"displayId":1,"screenShotRequested":1}'],
+  ])("requestScreenshot, réponse 200 « %s » : succès", async (_quoi, body) => {
+    banc.mock.control({ type: "http", path: "/api/display/requestscreenshot/1", method: "PUT", body, contentType: "application/json", times: 1 });
+    await expect(c().requestScreenshot(1)).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ["null", "null"],
+    ["liste non vide", "[1]"],
+    ["texte JSON", '"ok"'],
+    ["nombre", "1"],
+    ["HTML", "<html><body>ok</body></html>"],
+  ])("requestScreenshot, réponse 200 « %s » : XiboUnexpectedResponseError, jamais un faux succès", async (_quoi, body) => {
+    banc.mock.control({ type: "http", path: "/api/display/requestscreenshot/1", method: "PUT", body, contentType: "application/json", times: 1 });
+    expect(await erreurDe(c().requestScreenshot(1))).toBeInstanceOf(XiboUnexpectedResponseError);
   });
 
   it("createFullscreenLayout avec layoutId mais sans campaignId : refusé (le planning en a besoin)", async () => {

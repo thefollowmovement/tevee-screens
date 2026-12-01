@@ -9,9 +9,11 @@
 // - Mode strict : un paramètre inconnu de la route renvoie 400 (le vrai Xibo
 //   l'ignorerait ; ici cela sert à attraper les fautes de frappe du client).
 //
-// Routes PROPRES AU MOCK (absentes du vrai Xibo) :
-// - GET  /api/display/screenshot/{displayId} : dernière capture (PNG) générée
+// Route ABSENTE DU SWAGGER mais présente sur le vrai Xibo 4.5.6 (confirmée par
+// Mehdi : 200, image/jpeg ; le mock renvoie un PNG) :
+// - GET  /api/display/screenshot/{displayId} : dernière capture, générée
 //   après PUT /api/display/requestscreenshot/{displayId}.
+// Routes PROPRES AU MOCK (absentes du vrai Xibo) :
 // - API de contrôle (sans authentification) :
 //   POST /__control/reset                    remet le jeu de données de départ
 //   POST /__control/fault   {type:"http", path, method?, status?, delayMs?, times?, network?,
@@ -264,6 +266,9 @@ interface Reply {
 }
 
 const ok = (json: unknown, status = 200): Reply => ({ status, json });
+
+/** Corps renvoyé par le vrai Xibo 4.5.6 quand aucun layout n'utilise une playlist. */
+export const PLAYLIST_NOT_IN_USE = "Specified Playlist item is not in use.";
 const noContent = (): Reply => ({ status: 204 });
 
 function paginer<T>(liste: T[], q: Params): Reply {
@@ -554,10 +559,12 @@ export const ROUTES: RouteDef[] = [
           d.screenShotRequested = 0;
         });
       }
-      return ok(displayJson(d));
+      // Réponse exacte du vrai Xibo 4.5.6 (T18) : 200, corps `[]`.
+      return ok([]);
     },
   },
   {
+    // Absente du swagger, mais confirmée sur le vrai Xibo 4.5.6 (200, image/jpeg).
     method: "GET",
     path: "/display/screenshot/{displayId}",
     params: [],
@@ -796,15 +803,20 @@ export const ROUTES: RouteDef[] = [
     },
   },
   {
-    // Rapport « layouts qui utilisent cette playlist ». Format de réponse du
-    // vrai Xibo non documenté : le mock renvoie une liste d'objets layout.
+    // Rapport « layouts qui utilisent cette playlist ». Playlist non utilisée :
+    // réponse exacte du vrai Xibo 4.5.6 (relevée par Mehdi, T17). Playlist
+    // utilisée : format du vrai Xibo encore à vérifier, le mock renvoie une
+    // liste d'objets layout.
     method: "GET",
     path: "/playlist/usage/layouts/{playlistId}",
     params: [],
     handler: ({ state }, p) => {
       const pl = getOr404(state.playlists, pathInt(p, "playlistId"), "Playlist");
       const liste = [...state.layouts.values()].filter((l) => l.sourceType === "playlist" && l.sourceId === pl.playlistId);
-      return ok(liste.map(layoutJson));
+      if (liste.length === 0) {
+        return { status: 200, json: { data: PLAYLIST_NOT_IN_USE }, headers: { "X-Total-Count": "0" } };
+      }
+      return { status: 200, json: liste.map(layoutJson), headers: { "X-Total-Count": String(liste.length) } };
     },
   },
   {
@@ -1316,8 +1328,11 @@ function envoyer(res: ServerResponse, reply: Reply): void {
     headers["Content-Type"] = reply.contentType ?? "application/octet-stream";
     res.writeHead(reply.status, headers).end(Buffer.from(reply.body));
   } else if (reply.json !== undefined && reply.json !== null) {
+    const corps = JSON.stringify(reply.json);
     headers["Content-Type"] = "application/json";
-    res.writeHead(reply.status, headers).end(JSON.stringify(reply.json));
+    // Longueur annoncée comme le vrai Xibo (ex. `Content-Length: 2` pour `[]`, T18).
+    headers["Content-Length"] = String(Buffer.byteLength(corps));
+    res.writeHead(reply.status, headers).end(corps);
   } else {
     res.writeHead(reply.status, headers).end();
   }
