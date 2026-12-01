@@ -372,7 +372,7 @@ function ClientsTable({
             className="border-b border-prune/5 max-sm:flex max-sm:flex-col max-sm:rounded-2xl max-sm:border max-sm:border-prune/10 max-sm:p-4"
           >
             <td className={cell}>
-              <strong className="text-base break-words text-prune-noir">{c.name}</strong>
+              <strong className={`text-base ${nameWrap(c.name)} text-prune-noir`}>{c.name}</strong>
               <br />
               <span className="text-prune/75">
                 {[c.city, translateAdminPlural(locale, "admin.overview.users", c.userCount)].filter(Boolean).join(" · ")}
@@ -423,6 +423,18 @@ function ClientsTable({
       </tbody>
     </table>
   );
+}
+
+/**
+ * Coupure du nom d'un client dans le tableau (T14r). Un nom avec un « mot »
+ * trop long pour la colonne (16 caractères ou plus sans espace ni trait
+ * d'union) est coupé n'importe où (`wrap-anywhere`) : sinon il élargit le
+ * tableau au-delà de la page. Un nom ordinaire garde `break-words`, qui ne
+ * change pas la largeur des colonnes : sa mise en page sur ordinateur reste
+ * exactement la même.
+ */
+function nameWrap(name: string): string {
+  return /[^\s\-\u2010]{16,}/u.test(name) ? "wrap-anywhere" : "break-words";
 }
 
 function alertCount(n: number, locale: Locale): string {

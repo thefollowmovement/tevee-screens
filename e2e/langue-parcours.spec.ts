@@ -34,8 +34,8 @@ async function expectEnglish(page: Page, step: string) {
   expect(text, step).not.toMatch(FRENCH);
   expect(text, step).not.toMatch(JARGON);
   expect(text.match(/[àâçéèêëîïôûùüÿœ«»]/gi) ?? [], `${step} : lettres françaises`).toEqual([]);
-  // Rien de la Boulangerie Martin (autre client).
-  expect(text, step).not.toMatch(/Boulangerie Martin|Croissants du jour|Caisse/);
+  // Rien des autres clients (Boulangerie Martin, Le Comptoir).
+  expect(text, step).not.toMatch(/Boulangerie Martin|Croissants du jour|Caisse|Le Comptoir|Vitrine|Terrasse/);
 }
 
 const ip = (project: string) => `198.51.${project === "telephone" ? 164 : 163}.7`;

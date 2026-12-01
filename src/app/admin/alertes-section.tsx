@@ -75,14 +75,14 @@ export function AlertesSection({
               className="flex flex-col gap-3 rounded-2xl bg-white px-5 py-4 shadow-sm"
             >
               <div className="flex flex-col gap-1">
-                <p className="font-semibold text-prune-noir">
+                <p className="font-semibold wrap-anywhere text-prune-noir">
                   {a.typeLabel}
                   {a.level === "critical" && t("admin.alerts.critical")}
                   {a.adminOnly && t("admin.alerts.teamOnly")}
                   {" — "}
                   {a.clientName ?? t("admin.alerts.noClient")}
                 </p>
-                {a.target && <p className="text-sm break-words text-prune/80">{a.target}</p>}
+                {a.target && <p className="text-sm wrap-anywhere text-prune/80">{a.target}</p>}
                 <p className="text-sm text-prune/80">
                   <ParisTime
                     locale={locale}

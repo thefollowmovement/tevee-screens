@@ -1,6 +1,7 @@
 // QA T14o — noms très longs sans espace du client « QA Noms longs »
 // (rempli par scripts/e2e-qa-telephone.ts, vérifié par
-// e2e/qa-telephone-donnees.spec.ts). Longueurs = maximum accepté par les
+// e2e/qa-telephone-donnees.spec.ts et, côté équipe Tevee,
+// e2e/admin-telephone.spec.ts). Longueurs = maximum accepté par les
 // formulaires (commerce/restaurant/écran 100, média 120, campagne 80).
 // Pas un fichier de test.
 
@@ -15,6 +16,8 @@ export const QA_LONG = {
   restaurantB: longWord("RestoB", 100),
   screenA: longWord("EcranA", 100),
   screenB: longWord("EcranB", 100),
+  /** Écran détecté pas encore attribué (pages de l'équipe Tevee, T14r). */
+  screenNew: longWord("EcranNouveau", 100),
   mediaA: longWord("MediaA", 120),
   mediaB: longWord("MediaB", 120),
   mediaC: longWord("MediaC", 120),

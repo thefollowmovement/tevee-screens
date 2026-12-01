@@ -169,7 +169,7 @@ export function RemoveButton({
         aria-labelledby={titleId}
         className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-2xl bg-white p-6 text-prune-noir shadow-xl backdrop:bg-prune-noir/60"
       >
-        <h2 id={titleId} className="text-xl font-bold">
+        <h2 id={titleId} className="text-xl font-bold wrap-anywhere">
           {t("admin.remove.title", { screen: screenName, client: clientName })}
         </h2>
         <p className="mt-2 text-prune/80">{t("admin.remove.text")}</p>
@@ -240,7 +240,7 @@ export function MoveScreenForm({
   const [state, action, pending] = useActionState(changerRestaurantEcran, RESTAURANT_FORM_IDLE);
   const id = useId();
   return (
-    <form action={action} className="flex flex-col gap-2" aria-label={t("admin.move.form", { name: screenName })}>
+    <form action={action} className="flex min-w-0 flex-col gap-2" aria-label={t("admin.move.form", { name: screenName })}>
       <input type="hidden" name="screenId" value={screenId} />
       <div className="flex flex-wrap items-end gap-2">
         <label htmlFor={`${id}-restaurant`} className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold text-prune-noir">
@@ -251,7 +251,7 @@ export function MoveScreenForm({
             name="restaurantId"
             required
             defaultValue={restaurantId ?? ""}
-            className={field}
+            className={`${field} max-w-full md:max-w-xs`}
           >
             {restaurantId === null && (
               <option value="" disabled>
