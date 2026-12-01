@@ -204,7 +204,7 @@ function DayColumn({
             }}
           >
             <span className="sr-only">{blockLabel(block, dayText, locale)}</span>
-            <span aria-hidden="true" className="block font-semibold break-words">
+            <span aria-hidden="true" className="block font-semibold wrap-anywhere">
               {block.name}
             </span>
             <span aria-hidden="true" className="block">
@@ -256,7 +256,7 @@ export function WeekList({
                 const content = (
                   <>
                     <span aria-hidden="true" className={`mt-1 h-3 w-3 shrink-0 rounded-full border-2 ${colorClass(block.colorIndex)}`} />
-                    <span className="min-w-0 break-words">
+                    <span className="min-w-0 wrap-anywhere">
                       <span className="font-semibold">{hoursText(block)}</span> · {block.name} · {kindText(block, locale)}
                       <span className="block text-sm text-[#5E4F59]">
                         {t("planning.screensLine", { screens: screensLine(block.screenNames, block.otherScreenCount, locale) })}
@@ -309,7 +309,7 @@ export function Legend({
           return (
             <li key={entry.key} data-testid="entree-legende" className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
               <span aria-hidden="true" className={`h-4 w-4 shrink-0 rounded border-l-4 ${colorClass(entry.colorIndex)}`} />
-              <span className="font-semibold break-words text-prune-noir">{entry.name}</span>
+              <span className="min-w-0 font-semibold wrap-anywhere text-prune-noir">{entry.name}</span>
               <span className="text-sm text-[#5E4F59]">{entry.description}</span>
               {href && (
                 <Link

@@ -158,9 +158,8 @@ for (const account of LONG_ACCOUNTS) {
     // Conséquence sur /diffusion-express : le formulaire déborde PAR-DESSUS la
     // liste, le bouton « Arrêter » de la diffusion en cours ne reçoit plus le
     // toucher (Playwright : « <label> … intercepts pointer events »).
-    // Retirer `test.fail` une fois corrigé.
+    // Corrigé au tour 3 de T14o (grilles en minmax(0,1fr), min-w-0, wrap-anywhere).
     test.skip(!LONGS, "Client « QA Noms longs » absent (E2E_QA_NOMS_LONGS=1)");
-    test.fail();
     test.setTimeout(180_000);
     const d: Dict = account.locale === "en" ? en : fr;
     const context = await longContext(browser, info, account.ip);
@@ -215,8 +214,7 @@ test("QA T14o : diffusion express à 360 px avec un nom de fichier de photo de t
   // explicite), le nom par défaut d'une photo Android (« IMG_20261123_183045.jpg »,
   // 23 caractères) suffit : page large de 383 px ; 434 px avec un nom Pixel (29). Le nom est posé
   // dans la page du Petit Zinc (même rendu qu'un média ainsi nommé ; les
-  // données du Petit Zinc ne sont pas modifiées). Retirer `test.fail` une fois corrigé.
-  test.fail();
+  // données du Petit Zinc ne sont pas modifiées). Corrigé au tour 3 de T14o.
   test.setTimeout(120_000);
   const context = await longContext(browser, info, "198.51.171.6");
   const page = await context.newPage();
