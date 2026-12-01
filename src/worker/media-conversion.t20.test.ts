@@ -3,7 +3,7 @@
 // attendent qu'un média neuf soit prêt (statut « en attente », jamais un
 // échec), échouent clairement après 15 min ou si l'image est trop grande,
 // traitent un refus « pending conversion » comme temporaire ; isolation.
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextId } from "../../mock-xibo/state";
 import { createDataAccess, type DataAccess } from "@/server/auth";
@@ -20,7 +20,8 @@ import { PUBLISH_MEDIA_PREPARING_TIMEOUT, PUBLISH_MEDIA_TOO_LARGE, PUBLISH_WAITI
 import { assignScreen } from "@/server/screens/assignment";
 import { expressLayoutName } from "./jobs/express";
 import { JOB_HANDLERS } from "./jobs/handlers";
-import { MEDIA_CONVERSION_KEY } from "./jobs/media-ready";
+import { XiboUnavailableError, XiboValidationError, type XiboClient } from "@/server/xibo";
+import { MEDIA_CONVERSION_KEY, MediaConvertingError, usingMedia } from "./jobs/media-ready";
 import { runNextJob } from "./jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
@@ -276,6 +277,63 @@ describe("T20 — diffusion express avec un visuel en cours de préparation", ()
     expect((await job(j.id)).status).toBe("failed");
     expect((await job(j.id)).error).toBe(EXPRESS_MESSAGES.failed);
     expect((await broadcastRow(broadcast.id)).status).toBe("failed");
+  });
+});
+
+describe("T20 — usingMedia : relecture du média après un refus (tour 2)", () => {
+  const refusal = (message: string) =>
+    new XiboValidationError(message, { operation: "POST /layout/fullscreen", status: 422, resultatIncertain: false });
+  const brokenLibrary = {
+    listMedia: async () => {
+      throw new XiboUnavailableError("Xibo injoignable", { operation: "GET /library" });
+    },
+  } as unknown as XiboClient;
+
+  it("relecture impossible après un refus sans rapport avec la conversion : l'erreur d'origine remonte", async () => {
+    const original = refusal("Invalid backgroundColor");
+    await expect(usingMedia(brokenLibrary, 5, { tooLarge: "trop grand" }, () => Promise.reject(original))).rejects.toBe(original);
+  });
+
+  it("relecture impossible après un refus « is pending conversion » : attente", async () => {
+    const error = await usingMedia(brokenLibrary, 5, { tooLarge: "trop grand" }, () =>
+      Promise.reject(refusal("x is pending conversion")),
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(MediaConvertingError);
+    expect((error as MediaConvertingError).xiboMediaId).toBe(5);
+  });
+});
+
+describe("T20 — heure de début d'attente dans le futur (tour 2)", () => {
+  it("ramenée à maintenant : la limite des 15 min se compte depuis maintenant", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const T0 = new Date("2026-12-02T09:00:00Z");
+    const m = await makeMedia("promo.jpg", 0);
+    clockAt(T0);
+    const { job: j } = await createExpressBroadcast(
+      b.ctx.a,
+      { mediaId: m.id, screenIds: [s1.id], endsAt: new Date(T0.getTime() + 2 * HOUR) },
+      { data, now: T0 },
+    );
+    await runAll();
+    expect((await job(j.id)).status).toBe("waiting");
+    // Valeur abîmée : début enregistré une heure dans le futur.
+    const future = new Date(T0.getTime() + HOUR).toISOString();
+    await b.handle.db
+      .update(jobs)
+      .set({ payload: sql`${jobs.payload} || jsonb_build_object(${MEDIA_CONVERSION_KEY}::text, jsonb_build_object(${String(m.xiboMediaId)}::text, ${future}::text))` })
+      .where(eq(jobs.id, j.id));
+
+    const t1 = new Date(T0.getTime() + 21_000);
+    clockAt(t1);
+    await runAll();
+    const w = await job(j.id);
+    expect(w.status).toBe("waiting");
+    expect(w.payload[MEDIA_CONVERSION_KEY]).toEqual({ [String(m.xiboMediaId)]: t1.toISOString() });
+
+    clockAt(new Date(t1.getTime() + 15 * MIN));
+    await runAll();
+    expect((await job(j.id)).status).toBe("failed");
+    expect((await job(j.id)).error).toBe(EXPRESS_MESSAGES.mediaPreparingTimeout);
   });
 });
 

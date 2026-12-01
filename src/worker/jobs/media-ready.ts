@@ -80,9 +80,9 @@ export async function assertMediaReady(
  * Exécute une action Xibo qui utilise le média. Un refus de données
  * (`XiboValidationError`) est relu : média en conversion → attente ; image
  * trop grande → échec clair ; sinon texte « is pending conversion » → attente ;
- * sinon l'erreur d'origine. Une action refusée n'a rien créé dans Xibo
- * (hypothèse à vérifier par Mehdi) ; de toute façon, les objets sont retrouvés
- * par leur nom au nouvel essai (pas de doublon).
+ * sinon l'erreur d'origine (y compris si la relecture elle-même échoue : le
+ * refus de Xibo reste la meilleure explication). Une action refusée n'a rien
+ * créé dans Xibo (hypothèse à vérifier par Mehdi).
  */
 export async function usingMedia<T>(
   xibo: XiboClient,
@@ -98,9 +98,10 @@ export async function usingMedia<T>(
     let state: XiboMediaReleaseState;
     try {
       state = await readMediaState(xibo, xiboMediaId);
-    } catch (readError) {
+    } catch {
       if (pendingText) throw new MediaConvertingError(xiboMediaId, error.message);
-      throw readError;
+      // Relecture impossible et refus sans rapport avec la conversion : l'erreur d'origine.
+      throw error;
     }
     raise(state, xiboMediaId, messages);
     if (pendingText) throw new MediaConvertingError(xiboMediaId, error.message);
@@ -128,7 +129,8 @@ export async function waitForMedia(
   const now = deps.now();
   const recorded = waitStarts(run)[key];
   let since = typeof recorded === "string" ? new Date(recorded) : null;
-  if (since === null || Number.isNaN(since.getTime())) {
+  // Absente, illisible ou dans le futur (horloge reculée, valeur abîmée) : l'attente commence maintenant.
+  if (since === null || Number.isNaN(since.getTime()) || since.getTime() > now.getTime()) {
     since = now;
     const current = sql`(CASE WHEN jsonb_typeof(${jobs.payload} -> ${MEDIA_CONVERSION_KEY}::text) = 'object' THEN ${jobs.payload} -> ${MEDIA_CONVERSION_KEY}::text ELSE '{}'::jsonb END)`;
     await deps.db

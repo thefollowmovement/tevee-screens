@@ -109,6 +109,16 @@ function syncByCampaign(jobs: readonly Job[], locale: Locale): Map<string, Campa
   return result;
 }
 
+/**
+ * T20 : la note « design en préparation » ne vaut que pour une campagne active.
+ * Campagne mise en pause ou en suppression pendant l'attente : la tâche
+ * reprendra la demande à son prochain passage ; d'ici là, la page affiche le
+ * texte habituel (« Retrait de vos écrans en cours… » / mise à jour en cours).
+ */
+function withoutStaleNote(sync: CampaignSync, inactive: boolean): CampaignSync {
+  return inactive && sync?.kind === "running" && sync.note !== undefined ? { kind: "running" } : sync;
+}
+
 /** Lignes de la page « Campagnes » (plus récentes d'abord), textes dans la langue `deps.locale` (français par défaut). */
 export async function listCampaignRows(
   ctx: AccessContext,
@@ -163,7 +173,7 @@ export async function listCampaignRows(
         deleting,
         thumbnailUrl: thumbnailUrl(first),
         firstMediaName: first?.name ?? null,
-        sync: sync.get(campaign.id) ?? null,
+        sync: withoutStaleNote(sync.get(campaign.id) ?? null, campaign.status === "paused" || deleting),
       } satisfies CampaignRow;
     }),
   );

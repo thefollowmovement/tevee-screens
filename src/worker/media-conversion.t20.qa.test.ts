@@ -156,6 +156,8 @@ describe("T20 QA — diffusion express : événements pendant l'attente", () => 
     const view = [...all.current, ...all.upcoming, ...all.recent].find((v) => v.id === broadcast.id)!;
     expect(view.status).toBe("cancelled");
     expect(view.message).toBeNull();
+    // Ajout du tour 2 (relecteur) : aucune tâche de retrait de plus.
+    expect(await scheduleExpressCleanups(b.deps)).toBe(0);
   });
 
   it("fin de la diffusion passée pendant l'attente : « Terminée » sans rien dans Xibo, jamais « N'a pas pu être lancée »", async () => {
@@ -179,6 +181,12 @@ describe("T20 QA — diffusion express : événements pendant l'attente", () => 
     const view = [...all.current, ...all.upcoming, ...all.recent].find((v) => v.id === broadcast.id)!;
     expect(view.status).toBe("ended");
     expect(view.message).toBeNull();
+    // Ajout du tour 2 (relecteur) : aucune tâche de retrait en double, ni maintenant ni ensuite.
+    expect(await scheduleExpressCleanups(b.deps)).toBe(0);
+    const syncJobs = (await b.handle.db.select().from(jobs).where(eq(jobs.type, "sync_express"))).filter(
+      (x) => x.payload.broadcastId === broadcast.id,
+    );
+    expect(syncJobs.map((x) => x.id)).toEqual([j.id]);
   });
 
   it("le média passe « trop grand » pendant l'attente : échec immédiat au passage suivant, message clair, rien laissé dans Xibo", async () => {
@@ -312,11 +320,10 @@ describe("T20 QA — diffusion express : événements pendant l'attente", () => 
     expect(w2.payload[MEDIA_CONVERSION_KEY]).toEqual({ [String(m.xiboMediaId)]: new Date(T0.getTime() + 30_000).toISOString() });
   });
 
-  // DÉFAUT CONNU, ANTÉRIEUR À T20 (docs/decisions.md T09b / T10a : « réponse perdue de
-  // POST /layout/fullscreen avant le renommage → layout orphelin au nom du média ») :
-  // la décision T20 affirme pourtant « pas de doublon, la mise en page est retrouvée par
-  // son nom stable » — faux pour ce cas précis. Critère 2 du brief : « jamais de mise en
-  // page en double après une réponse perdue ». Laissé en `it.fails` pour que le Chef arbitre.
+  // DÉFAUT CONNU, ANTÉRIEUR À T20 (docs/decisions.md T09b / T10a / T13a : « réponse perdue
+  // de POST /layout/fullscreen avant le renommage → layout orphelin au nom du média »).
+  // Décision du Chef (T20, tour 2) : hors du périmètre de T20, cas resté ouvert au backlog
+  // (voir docs/decisions.md, section T20, « Pas de doublon »). Garde `it.fails` jusqu'à sa correction.
   it.fails("réponse perdue de POST /layout/fullscreen juste après la fin de la conversion : une seule mise en page dans Xibo", async () => {
     const m = await makeMedia("promo.jpg", 0);
     const { broadcast, job: j } = await launch(m.id);
@@ -479,10 +486,9 @@ describe("T20 QA — campagne", () => {
     expect(await listCampaignRows(b.ctx.a, T0, { data, library: [] })).toEqual([]);
   });
 
-  // DÉFAUT (mineur, ≤ 20 s) : la note d'attente « vos écrans seront mis à jour dès qu'il est
-  // prêt » est prioritaire sur « suppression en cours » (page.tsx : `row.sync.note ?? …syncRemoving`)
-  // tant que la tâche en attente n'a pas repris la demande de suppression.
-  it.fails("campagne supprimée pendant l'attente, avant le passage suivant : jamais « vos écrans seront mis à jour dès qu'il est prêt »", async () => {
+  // Défaut corrigé au tour 2 : la note d'attente « vos écrans seront mis à jour dès qu'il est
+  // prêt » n'est plus montrée pour une campagne en suppression ou en pause.
+  it("campagne supprimée pendant l'attente, avant le passage suivant : jamais « vos écrans seront mis à jour dès qu'il est prêt »", async () => {
     const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     const fresh = await makeMedia("neuf.jpg", 0);
     clockAt(T0);
@@ -496,9 +502,8 @@ describe("T20 QA — campagne", () => {
     expect(row!.sync).toEqual({ kind: "running" });
   });
 
-  // Même défaut pour une mise en pause pendant l'attente (le commerçant vient de mettre en
-  // pause et lit « vos écrans seront mis à jour dès qu'il est prêt »).
-  it.fails("campagne mise en pause pendant l'attente, avant le passage suivant : pas de note « design en préparation »", async () => {
+  // Même correction pour une mise en pause pendant l'attente.
+  it("campagne mise en pause pendant l'attente, avant le passage suivant : pas de note « design en préparation »", async () => {
     const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     const fresh = await makeMedia("neuf.jpg", 0);
     clockAt(T0);

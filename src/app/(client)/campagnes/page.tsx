@@ -215,7 +215,9 @@ function SyncNote({ row, locale }: { row: CampaignRow; locale: Locale }) {
   if (row.sync?.kind === "running") {
     return (
       <p data-testid="maj-ecrans" data-etat="running" className="text-sm font-semibold text-[#7A4300]">
-        {row.sync.note ?? translate(locale, row.deleting ? "campaigns.syncRemoving" : "campaigns.syncRunning")}
+        {row.deleting
+          ? translate(locale, "campaigns.syncRemoving")
+          : (row.sync.note ?? translate(locale, "campaigns.syncRunning"))}
       </p>
     );
   }

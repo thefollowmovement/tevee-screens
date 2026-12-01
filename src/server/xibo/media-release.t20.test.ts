@@ -60,7 +60,8 @@ describe("T20 — Xibo simulé : média en cours de conversion", () => {
   });
 
   it("réglage de conversion : released = 0, mise en page refusée (422 « … is pending conversion »), puis prêt", async () => {
-    banc.mock.control({ type: "mediaConversion", ms: 150 });
+    // Conversion longue : aucune course contre l'horloge pendant les vérifications.
+    banc.mock.control({ type: "mediaConversion", ms: 60_000 });
     const id = await envoyer("tevee-media-b");
     const [m] = await banc.client.listMedia({ mediaId: id });
     expect(m?.released).toBe(0);
@@ -75,7 +76,10 @@ describe("T20 — Xibo simulé : média en cours de conversion", () => {
     // Rien n'a été créé.
     expect(banc.mock.state.layouts.size).toBe(avant);
 
-    await new Promise((r) => setTimeout(r, 200));
+    // Passage automatique à « prêt » : fin de conversion ramenée à 1 ms, puis courte attente.
+    expect(await etat(id)).toBe("converting");
+    banc.mock.control({ type: "mediaReleased", mediaId: id, released: 0, releaseAfterMs: 1 });
+    await new Promise((r) => setTimeout(r, 20));
     expect(await etat(id)).toBe("ready");
     const layout = await banc.client.createFullscreenLayout({ id, type: "media" });
     expect(layout.layoutId).toBeGreaterThan(0);

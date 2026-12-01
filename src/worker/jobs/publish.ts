@@ -412,7 +412,9 @@ export const publishHandler: JobHandler = {
       return { status: "requeue", message: PUBLISH_REQUESTED_AGAIN };
     } catch (error) {
       if (error instanceof MediaConvertingError) {
-        // T20 : un média à ajouter est en préparation dans Xibo : rien n'a été écrit, la publication attend.
+        // T20 : un média à ajouter est en préparation dans Xibo : la publication attend. En général
+        // rien n'a été écrit (vérification avant toute écriture) ; si Xibo refuse l'ajout lui-même
+        // (étape d), des retraits ont pu être faits : le nouvel essai repart du diff, sans doublon.
         const outcome = await waitForMedia(run, error, {
           waiting: PUBLISH_WAITING_MEDIA,
           timeout: PUBLISH_MEDIA_PREPARING_TIMEOUT(error.mediaName ?? "?"),
