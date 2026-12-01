@@ -5,16 +5,25 @@
 // refusent tout mot français : ils ne doivent pas voir les médias ou campagnes
 // que d'autres parcours ajoutent au Comptoir pendant le même lancement.
 //
-// Même forme que Le Comptoir des données de démonstration : deux restaurants,
-// écrans pas encore préparés par l'équipe Tevee (publier est refusé avec un
-// message lisible), médias pas encore envoyés, une campagne le week-end en
-// soirée. Un compte par parcours (chacun passe son compte en anglais puis le
-// remet en français). Refuse toute base qui n'est pas PGlite.
+// Contenu exact : deux restaurants (Gare, Quai qui ferme après minuit) ; deux
+// écrans vus par Xibo mais pas encore préparés par l'équipe Tevee (publier est
+// refusé avec un message lisible) : « Ardoise » en ligne, « Patio » hors ligne
+// depuis 2 h avec une capture d'il y a 3 jours (date écrite selon la langue,
+// comme scripts/e2e-capture.ts pour « Terrasse ») et une alerte ouverte
+// « écran hors ligne » (comme scripts/e2e-alertes.ts) ; deux médias pas encore
+// envoyés (une image dans la liste d'« Ardoise », une vidéo) ; une campagne le
+// week-end en soirée sur les deux écrans. Un compte par parcours (chacun passe
+// son compte en anglais puis le remet en français). Identifiants de médias :
+// plage `…d…` (docs/decisions.md, T14q). Refuse toute base qui n'est pas PGlite.
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { createAuth } from "@/server/auth/better-auth";
 import { hashPassword, storePasswordHash } from "@/server/auth/passwords";
 import { DEMO_PASSWORD } from "@/server/db/seed";
-import { campaignMedia, campaignScreens, campaigns, clients, media, restaurants, screenItems, screens, users } from "@/server/db/schema";
+import { alerts, campaignMedia, campaignScreens, campaigns, clients, media, restaurants, screenItems, screens, users } from "@/server/db/schema";
 import { createDatabase, resolveDatabaseTarget } from "@/server/db/unsafe-system";
+import { getStorageDir, resolveInStorage } from "@/server/storage";
+import { solidPng } from "./e2e-png";
 
 const BABEL = {
   client: "e2e-client-bistrot-babel",
@@ -25,10 +34,13 @@ const BABEL = {
   screenArdoise: "e2e-screen-bistrot-babel-ardoise",
   screenPatio: "e2e-screen-bistrot-babel-patio",
   // Identifiants au format UUID, comme ceux créés par l'application.
-  mediaFormule: "0e2e0000-0000-4000-8000-0000000000b1",
-  mediaHappy: "0e2e0000-0000-4000-8000-0000000000b2",
+  mediaFormule: "0e2e0000-0000-4000-8000-0000000000d1",
+  mediaHappy: "0e2e0000-0000-4000-8000-0000000000d2",
   campaignHappy: "e2e-campaign-bistrot-babel-happy-hour",
 } as const;
+
+/** Capture de « Patio » : chemin distinct de celle de « Terrasse » (scripts/e2e-capture.ts). */
+const CAPTURE = "screenshots/0e2e0e2e-0000-4000-8000-00000000babe.png";
 
 async function main() {
   const url = process.env.DATABASE_URL;
@@ -38,6 +50,9 @@ async function main() {
     const { db } = handle;
     const hash = await hashPassword(createAuth(db), DEMO_PASSWORD);
     const now = new Date();
+    const capture = resolveInStorage(getStorageDir(), CAPTURE);
+    await mkdir(path.dirname(capture), { recursive: true });
+    await writeFile(capture, solidPng(16, 9, [0x23, 0x13, 0x1e]));
     await db.transaction(async (tx) => {
       await tx.insert(clients).values({ id: BABEL.client, name: "Bistrot Babel", city: "Lyon" });
       await tx.insert(restaurants).values([
@@ -71,6 +86,9 @@ async function main() {
           xiboDisplayId: 9502,
           online: false,
           lastSeenAt: new Date(now.getTime() - 2 * 3_600_000),
+          // Plus de deux jours : la date (« Nov 28 ») est écrite selon la langue, pas seulement l'heure.
+          lastScreenshotPath: CAPTURE,
+          lastScreenshotAt: new Date(now.getTime() - 3 * 24 * 3_600_000),
         },
       ]);
       // Médias pas encore envoyés vers Xibo ; un nom saisi en français (jamais traduit).
@@ -101,6 +119,16 @@ async function main() {
         { campaignId: BABEL.campaignHappy, screenId: BABEL.screenArdoise },
         { campaignId: BABEL.campaignHappy, screenId: BABEL.screenPatio },
       ]);
+      // Alerte ouverte comme l'aurait fait le worker : « Patio » hors ligne.
+      await tx.insert(alerts).values({
+        clientId: BABEL.client,
+        type: "screen_offline",
+        message: "L'écran « Patio » (Xibo) ne répond plus.",
+        targetType: "screen",
+        targetId: BABEL.screenPatio,
+        episode: `${BABEL.client}:e2e`,
+        details: { screenId: BABEL.screenPatio },
+      });
     });
   } finally {
     await handle.close();

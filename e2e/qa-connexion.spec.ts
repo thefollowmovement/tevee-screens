@@ -201,8 +201,9 @@ test.describe("escalade : un client qui appelle directement les actions serveur"
   // `srName`), sans le séparateur `<!-- -->` que React met entre deux textes.
   async function ouvrirActionField(request: APIRequestContext, clientName: string) {
     const html = await (await request.get("/admin")).text();
+    const name = clientName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp(
-      `name="(\\$ACTION_ID_[0-9a-f]+)"/><input type="hidden" name="clientId" value="([^"]+)"/><button[^>]*>Ouvrir son espace<span class="sr-only"> : ${clientName}</span>`,
+      `name="(\\$ACTION_ID_[0-9a-f]+)"/><input type="hidden" name="clientId" value="([^"]+)"/><button[^>]*>Ouvrir son espace<span class="sr-only"> : ${name}</span>`,
     );
     const m = html.match(re);
     expect(m, "formulaire « Ouvrir son espace » introuvable").toBeTruthy();

@@ -1,7 +1,7 @@
 // QA T08b (tours 1 et 2) — « Modifier un écran » dans un vrai navigateur, contre
 // `next start` et un client à part, « La Fabrique » (scripts/e2e-editeur.ts,
 // T14q : Devanture avec un élément « Tartine du matin 4 € », jamais publié,
-// média pas encore envoyé ; écran pas encore préparé par l'équipe Tevee).
+// deux médias pas encore envoyés, dont une vidéo ; écran pas encore préparé par l'équipe Tevee).
 // À part parce que le second parcours vide la liste de l'écran : sur Le
 // Comptoir, il cassait les parcours lancés après lui.
 // Lancer : npm run build && PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome E2E_PORT=3197 npx playwright test e2e/qa-modifier-ecran.spec.ts
@@ -75,8 +75,11 @@ test("parcours au clavier : réglages (heure sautée refusée, heure répétée 
   await expect(page.getByTestId("compteur-modifications")).toHaveText("1 modification pas encore publiée");
 
   // Mini médiathèque : médias pas encore envoyés → pas de bouton « Ajouter ».
+  // Deux médias de La Fabrique (une image, une vidéo), aucun ajoutable.
+  await expect(page.getByTestId("mini-media")).toHaveCount(2);
   await expect(page.getByRole("button", { name: /^Ajouter « / })).toHaveCount(0);
   await expect(page.getByTestId("mini-media").first()).toContainText("Non disponible");
+  await expect(page.getByTestId("mini-media").filter({ hasText: "Atelier en vidéo" })).toContainText("Non disponible");
 
   // Ouvrir les réglages au clavier.
   await row.getByText("Modifier la durée et la période").focus();

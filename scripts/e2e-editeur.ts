@@ -6,8 +6,10 @@
 // (la médiathèque compte sur « Café + croissant 3 € » utilisé par « Vitrine »).
 //
 // Même forme que « Vitrine » des données de démonstration : écran vu par Xibo
-// mais pas encore préparé par l'équipe Tevee, un élément jamais publié, média
-// pas encore envoyé. Refuse toute base qui n'est pas PGlite.
+// mais pas encore préparé par l'équipe Tevee, un élément jamais publié ; deux
+// médias pas encore envoyés (l'image de l'élément et une vidéo), visibles dans
+// la mini-médiathèque. Identifiants de médias : plage `…c…` (docs/decisions.md,
+// T14q). Refuse toute base qui n'est pas PGlite.
 import { createAuth } from "@/server/auth/better-auth";
 import { hashPassword, storePasswordHash } from "@/server/auth/passwords";
 import { DEMO_PASSWORD } from "@/server/db/seed";
@@ -19,8 +21,9 @@ const FABRIQUE = {
   user: "e2e-user-la-fabrique",
   restaurant: "e2e-restaurant-la-fabrique-centre",
   screen: "e2e-screen-la-fabrique-devanture",
-  // Identifiant au format UUID, comme ceux créés par l'application.
+  // Identifiants au format UUID, comme ceux créés par l'application.
   media: "0e2e0000-0000-4000-8000-0000000000c1",
+  video: "0e2e0000-0000-4000-8000-0000000000c2",
 } as const;
 
 async function main() {
@@ -40,12 +43,15 @@ async function main() {
         clientId: FABRIQUE.client,
         restaurantId: FABRIQUE.restaurant,
         name: "Devanture",
-        xiboDisplayId: 9601,
+        xiboDisplayId: 9001,
         online: true,
         mediaStatus: "up_to_date",
         lastSeenAt: new Date(),
       });
-      await tx.insert(media).values({ id: FABRIQUE.media, clientId: FABRIQUE.client, name: "Tartine du matin 4 €", type: "image", sizeBytes: 420_000, mimeType: "image/jpeg" });
+      await tx.insert(media).values([
+        { id: FABRIQUE.media, clientId: FABRIQUE.client, name: "Tartine du matin 4 €", type: "image", sizeBytes: 420_000, mimeType: "image/jpeg" },
+        { id: FABRIQUE.video, clientId: FABRIQUE.client, name: "Atelier en vidéo", type: "video", sizeBytes: 18_000_000, mimeType: "video/mp4" },
+      ]);
       await tx.insert(screenItems).values({ id: "e2e-item-la-fabrique-1", screenId: FABRIQUE.screen, mediaId: FABRIQUE.media, position: 0, durationSeconds: 10 });
     });
   } finally {

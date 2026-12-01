@@ -1,9 +1,10 @@
 // T16b3 — parcours complet en anglais dans un vrai navigateur, contre
 // `next start` et un client à part, « Bistrot Babel » (scripts/e2e-langue.ts,
-// T14q : même forme que Le Comptoir — 2 restaurants, écrans pas encore
-// préparés, visuels pas encore envoyés : chaque action est refusée avec un
-// message lisible, jamais « c'est publié »). À part parce que d'autres
-// parcours ajoutent des médias au Comptoir pendant le même lancement.
+// T14q : 2 restaurants, écrans pas encore préparés, visuels pas encore
+// envoyés : chaque action est refusée avec un message lisible, jamais « c'est
+// publié » ; « Patio » hors ligne avec une capture datée et une alerte
+// ouverte). À part parce que d'autres parcours ajoutent des médias au
+// Comptoir pendant le même lancement.
 // Connexion → Réglages (English) → Mes écrans → publier → campagne →
 // diffusion express → planning ; puis retour au français.
 // Lancer : npm run build puis
@@ -19,7 +20,7 @@ const JARGON = /xibo|widget|playlist|layout|display ?group|\/api\/|\bhttp\b|\b[4
 /** Mots français de l'interface (les noms saisis, eux, ne sont jamais traduits). */
 const FRENCH = /\b(Écrans?|Mes écrans|Diffuser|Diffusion|Campagnes?|Semaine|Légende|Planning|Publier|Enregistrer|Choisissez|Aucune?|Réglages|Médiathèque|jusqu'à|Maintenant|Arrêter)\b/;
 /** Noms saisis des données de démonstration (retirés avant de chercher des lettres françaises). */
-const NAMES = [/Café \+ croissant 3 €/g, /Gérant[^\n]*/g, /Formule déjeuner[^\n]*/g, /Pâtisserie[^\n]*/g];
+const NAMES = [/Gérant[^\n]*/g, /Formule déjeuner[^\n]*/g, /Pâtisserie[^\n]*/g];
 
 async function mainText(page: Page): Promise<string> {
   let text = await page.locator("main").innerText();
@@ -61,6 +62,15 @@ test("parcours complet en anglais : connexion, Mes écrans, publier, campagne, d
     // Mes écrans.
     await page.goto("/ecrans");
     await expect(page.getByRole("heading", { level: 1, name: "My screens" })).toBeVisible();
+    // Capture de « Patio » (il y a 3 jours) : date et heure écrites en anglais.
+    const patio = page.getByTestId("carte-ecran").filter({ hasText: "Patio" });
+    await expect(patio.getByRole("img", { name: en["capture.imageAlt"].replace("{name}", "Patio") })).toBeVisible();
+    await expect(patio.locator("figcaption")).toHaveText(/^Snapshot from [A-Z][a-z]{2} \d{1,2} at \d{1,2}:\d{2}\s[AP]M$/);
+    // Résumé des alertes ouvertes (« Patio » hors ligne), en anglais.
+    const summary = page.getByTestId("resume-alertes");
+    await expect(summary).toBeVisible();
+    await expect(summary).toContainText(en["screens.openAlerts.one"].replace("{count}", "1"));
+    await expect(summary.getByRole("link", { name: en["screens.seeAlerts"] })).toBeVisible();
     await expectEnglish(page, "My screens");
 
     // Publier : refus lisible en anglais (écran pas encore préparé), jamais « Published ».

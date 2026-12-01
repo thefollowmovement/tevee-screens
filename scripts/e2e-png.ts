@@ -1,5 +1,5 @@
 // Tests de bout en bout uniquement : image PNG unie encodée ici (aucun fichier
-// binaire dans le dépôt). Utilisée par scripts/e2e-capture.ts et scripts/e2e-telephone.ts.
+// binaire dans le dépôt). Utilisée par scripts/e2e-capture.ts, scripts/e2e-telephone.ts et scripts/e2e-langue.ts.
 import { crc32, deflateSync } from "node:zlib";
 
 /** Image PNG unie de `width` × `height` pixels, couleur RVB donnée. */
