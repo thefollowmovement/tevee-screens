@@ -2,6 +2,19 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-01 16:30 — Session du Chef (pendant les tests de Mehdi sur le vrai Xibo 4.5.6)
+- Tickets fusionnés : **T17 + T18** (commit de fusion a1646ea, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 68 tests ajoutés ; `npm run check` 7 718 tests et `npm run build` verts). Deux réponses du vrai Xibo que Tevee refusait :
+  - la préparation d'un écran bloquait à « Mise en page plein écran » : quand une playlist n'est pas encore utilisée, Xibo répond un message texte au lieu d'une liste vide. Corrigé : la préparation va jusqu'à « Écran prêt » (vérifié par Mehdi) ;
+  - la capture d'écran échouait : à la demande de capture, Xibo répond une liste vide `[]`. Corrigé : la capture s'affiche (vérifié par Mehdi).
+- Tickets ajoutés : **T19** (vidéo seule en boucle sans flash noir, règle de Mehdi : seulement si la liste ne contient qu'une seule vidéo) ; **T20 prioritaire** (diffusion express refusée tant que Xibo n'a pas fini de traiter une image neuve, « pending conversion »).
+- Décisions prises : Xibo de Mehdi passé en 4.5.6 (swagger identique à celui de la 4.0.13) ; voir `docs/decisions.md` (T17, T18).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Revenir sur `develop` sur le serveur de test (`git checkout develop && git pull`, migrations + construction, redémarrage).
+  2. Relever la réponse de `GET /api/playlist/usage/layouts/604` maintenant que l'écran est prêt (format quand la playlist est utilisée), et vérifier dans Xibo qu'il n'y a **qu'une seule** mise en page `tevee-ecran-…` pour l'écran test, même après « Relancer la préparation ».
+  3. Capture : noter le temps réel que met l'écran Android à envoyer sa capture (Tevee attend 30 s au plus).
+  4. Pour T20 : le champ `released` du média dans `GET /api/library`, et le détail de l'échec des campagnes dans le journal du worker.
+- Prochain ticket : **T20** (prioritaire), puis T19, puis le reste de T14.
+
 ## 2026-12-01 11:40 — Session automatique
 - Tickets fusionnés :
   - **T14r — les pages de l'équipe Tevee restent lisibles sur téléphone, même avec des noms très longs** (commit de fusion 053daad, 3 tours ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète : 7 562 tests verts et 1 échec attendu, corrigé au 3e tour et revérifié ; construction de l'app verte). Ce que ça change :
