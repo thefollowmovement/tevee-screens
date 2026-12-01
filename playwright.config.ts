@@ -25,8 +25,10 @@ export default defineConfig({
   ],
   webServer: {
     // Une capture de démonstration est posée sur « Terrasse » (scripts/e2e-capture.ts)
-    // et des alertes sont ouvertes (scripts/e2e-alertes.ts).
-    command: `rm -rf .pglite/e2e .storage/e2e && npm run db:seed && npx tsx --conditions=react-server scripts/e2e-capture.ts && npx tsx --conditions=react-server scripts/e2e-alertes.ts && npx next start -p ${PORT}`,
+    // et des alertes sont ouvertes (scripts/e2e-alertes.ts). Un client à part,
+    // « Le Petit Zinc », est rempli pour la revue téléphone avec données
+    // (scripts/e2e-telephone.ts, T14o) : les autres parcours ne le voient pas.
+    command: `rm -rf .pglite/e2e .storage/e2e && npm run db:seed && npx tsx --conditions=react-server scripts/e2e-capture.ts && npx tsx --conditions=react-server scripts/e2e-alertes.ts && npx tsx --conditions=react-server scripts/e2e-telephone.ts && npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/connexion`,
     reuseExistingServer: false,
     timeout: 120_000,

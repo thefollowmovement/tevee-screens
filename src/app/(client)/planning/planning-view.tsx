@@ -314,7 +314,7 @@ export function Legend({
               {href && (
                 <Link
                   href={href}
-                  className="inline-flex min-h-11 items-center text-sm font-semibold text-prune-noir underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center text-sm font-semibold text-prune-noir underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
                 >
                   {t("planning.edit")}
                   <span className="sr-only"> {t("planning.editCampaignSr", { name: entry.name })}</span>
