@@ -572,7 +572,10 @@ export const ROUTES: RouteDef[] = [
       getOr404(state.displays, id, "Display");
       const capture = state.screenshots.get(id);
       if (!capture) throw notFound("Screenshot");
-      return { status: 200, body: capture.png, contentType: "image/png" };
+      // Pilotage QA T18 : une image JPEG (pilotée par `screenshotImage`) est
+      // servie en `image/jpeg`, comme le vrai Xibo 4.5.6 ; sinon PNG.
+      const jpeg = capture.png[0] === 0xff && capture.png[1] === 0xd8 && capture.png[2] === 0xff;
+      return { status: 200, body: capture.png, contentType: jpeg ? "image/jpeg" : "image/png" };
     },
   },
 
