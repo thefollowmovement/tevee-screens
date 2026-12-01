@@ -105,7 +105,8 @@ const PAGES: { path: string; data: (page: Page, d: Dict) => Promise<void> }[] = 
       const today = page.getByTestId("jour-planning").filter({ has: page.locator("[data-testid=ligne-planning]") });
       await expect(today.first()).toBeVisible();
       const lines = page.getByTestId("liste-planning").getByTestId("ligne-planning");
-      expect(await lines.count()).toBeGreaterThan(3);
+      // Une ligne par jour de la semaine pour la campagne « toute la journée » (attente avec nouvel essai).
+      await expect(lines.filter({ hasText: "Formule midi" })).toHaveCount(7);
       await expect(page.getByTestId("liste-planning")).toContainText("Formule midi");
       await expect(page.getByTestId("liste-planning")).toContainText("Menu du jour");
     },
@@ -113,7 +114,9 @@ const PAGES: { path: string; data: (page: Page, d: Dict) => Promise<void> }[] = 
   {
     path: "/alertes",
     data: async (page) => {
-      expect(await page.getByTestId("alerte-client").count()).toBeGreaterThan(0);
+      // L'alerte du Petit Zinc (envoi en échec de son média « Dessert maison »), et elle seule.
+      await expect(page.getByTestId("alerte-client")).toHaveCount(1);
+      await expect(page.getByTestId("alerte-client").filter({ hasText: "Dessert maison" })).toBeVisible();
     },
   },
   {

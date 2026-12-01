@@ -4,7 +4,13 @@
 // Vérifié aussi en vrai navigateur par e2e/telephone-donnees.spec.ts.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { buildPlanningCalendar, planningWeekFrame, type PlanningSource } from "@/server/planning/week";
+import {
+  buildPlanningCalendar,
+  planningWeekFrame,
+  type PlanningCalendar,
+  type PlanningSource,
+  type PlanningWeekFrame,
+} from "@/server/planning/week";
 import type { PlanningWeek } from "@/server/planning/load";
 import { Legend } from "./planning-view";
 
@@ -24,12 +30,24 @@ function week(locale: "en" | "fr"): PlanningWeek {
     otherScreenCount: 0,
   };
   const frame = planningWeekFrame(now, 0, locale);
-  const calendar = buildPlanningCalendar(frame, [source], now, locale);
-  const rest: Partial<typeof frame> = { ...frame };
-  delete rest.start;
-  delete rest.end;
-  delete rest.sunday;
-  return { ...(rest as Omit<typeof frame, "start" | "end" | "sunday">), ...calendar, screens: [], restaurants: [], activeScreenId: null, activeRestaurantId: null };
+  return planningWeekOf(frame, buildPlanningCalendar(frame, [source], now, locale));
+}
+
+/** Semaine telle que la page la reçoit : le cadre sans ses bornes internes, le calendrier, aucun filtre. */
+function planningWeekOf(frame: PlanningWeekFrame, calendar: PlanningCalendar): PlanningWeek {
+  return {
+    monday: frame.monday,
+    title: frame.title,
+    current: frame.current,
+    canGoBack: frame.canGoBack,
+    canGoForward: frame.canGoForward,
+    weekOffset: frame.weekOffset,
+    ...calendar,
+    screens: [],
+    restaurants: [],
+    activeScreenId: null,
+    activeRestaurantId: null,
+  };
 }
 
 describe("T14o — légende du planning : lien « Modifier » assez grand pour un doigt", () => {

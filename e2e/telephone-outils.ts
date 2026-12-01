@@ -31,7 +31,9 @@ export async function expectNoHorizontalScroll(page: Page, step: string) {
  *   (englobante ou `for=`), qui est la vraie zone de toucher ;
  * - un élément plus petit, enveloppé dans une `label` ≥ 44 × 44 : accepté ;
  * - exceptions : lien dans une phrase de texte courant (exception « en ligne »
- *   des règles d'accessibilité), élément caché ou invisible (`hidden`,
+ *   des règles d'accessibilité : lien affiché en ligne dont le parent a au
+ *   moins un nœud texte direct non vide ; le texte d'un élément frère, un
+ *   `<span>` ou un `sr-only` par exemple, ne compte pas), élément caché ou invisible (`hidden`,
  *   `display: none`, `<details>` fermé, élément réservé aux lecteurs d'écran
  *   d'un pixel). Rien d'autre.
  * Renvoie une ligne lisible par élément fautif (balise, texte, taille).
@@ -54,42 +56,47 @@ export async function smallTargets(page: Page): Promise<string[]> {
       const id = el.getAttribute("id");
       return id ? document.querySelector<HTMLLabelElement>(`label[for="${CSS.escape(id)}"]`) : null;
     };
-    /** Lien « en ligne » : affiché en ligne, entouré d'autre texte dans le même bloc. */
+    /**
+     * Lien « en ligne » : affiché en ligne, et son parent a au moins un nœud
+     * texte DIRECT non vide (la phrase qui l'entoure). Tous les nœuds texte du
+     * parent sont regardés (React peut couper une phrase en plusieurs nœuds) ;
+     * le texte d'un élément frère ne compte pas.
+     */
     const inlineInSentence = (el: Element) => {
       if (el.tagName !== "A" || getComputedStyle(el).display !== "inline") return false;
       const parent = el.parentElement;
       if (!parent) return false;
-      const own = (el.textContent ?? "").trim();
-      const around = (parent.textContent ?? "").replace(own, "").trim();
-      return around.length > 0;
+      return Array.from(parent.childNodes).some(
+        (n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim().length > 0,
+      );
     };
     const out: string[] = [];
-    const scopes = Array.from(document.querySelectorAll("main, aside"));
-    for (const scope of scopes) {
-      for (const el of Array.from(
-        scope.querySelectorAll("a[href], button, select, summary, input:not([type=hidden]), textarea"),
-      )) {
-        if (el.closest("[hidden]")) continue;
-        if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
-        const type = (el.getAttribute("type") ?? "").toLowerCase();
-        const isChoice = el.tagName === "INPUT" && ["checkbox", "radio", "file"].includes(type);
-        const label = labelOf(el);
-        if (isChoice) {
-          // La zone de toucher est la label ; sans label, on mesure l'élément lui-même.
-          const target = label ?? el;
-          const r = target.getBoundingClientRect();
-          if (r.width === 0 && r.height === 0) continue;
-          if (!big(r)) out.push(`${describe(el, r)}${label ? " (sa label)" : ""}`);
-          continue;
-        }
-        const r = el.getBoundingClientRect();
-        // Réservé aux lecteurs d'écran (sr-only) : un pixel, pas une zone à toucher.
-        if (r.width <= 1 || r.height <= 1) continue;
-        if (big(r)) continue;
-        if (label && big(label.getBoundingClientRect())) continue;
-        if (inlineInSentence(el)) continue;
-        out.push(describe(el, r));
+    // Une seule requête : un `<aside>` placé dans `main` n'est pas mesuré deux fois.
+    for (const el of Array.from(
+      document.querySelectorAll(
+        ":is(main, aside) :is(a[href], button, select, summary, input:not([type=hidden]), textarea)",
+      ),
+    )) {
+      if (el.closest("[hidden]")) continue;
+      if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      const type = (el.getAttribute("type") ?? "").toLowerCase();
+      const isChoice = el.tagName === "INPUT" && ["checkbox", "radio", "file"].includes(type);
+      const label = labelOf(el);
+      if (isChoice) {
+        // La zone de toucher est la label ; sans label, on mesure l'élément lui-même.
+        const target = label ?? el;
+        const r = target.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        if (!big(r)) out.push(`${describe(el, r)}${label ? " (sa label)" : ""}`);
+        continue;
       }
+      const r = el.getBoundingClientRect();
+      // Réservé aux lecteurs d'écran (sr-only) : un pixel, pas une zone à toucher.
+      if (r.width <= 1 && r.height <= 1) continue;
+      if (big(r)) continue;
+      if (label && big(label.getBoundingClientRect())) continue;
+      if (inlineInSentence(el)) continue;
+      out.push(describe(el, r));
     }
     return out;
   }, MIN_TARGET);
