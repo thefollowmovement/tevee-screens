@@ -196,7 +196,7 @@ const blockCount = (html: string) => (html.match(/data-testid="bloc-planning"/g)
 const listLines = (html: string) =>
   [...html.matchAll(/<li data-testid="ligne-planning">(.*?)<\/li>/g)].map((m) => visible(m[1]!).trim());
 const legendNames = (html: string) =>
-  [...html.matchAll(/data-testid="entree-legende".*?<span class="font-semibold[^"]*">([^<]*)<\/span>/g)].map((m) => m[1]!);
+  [...html.matchAll(/data-testid="entree-legende".*?<span class="[^"]*\bfont-semibold\b[^"]*">([^<]*)<\/span>/g)].map((m) => m[1]!);
 
 describe("T11b — page Planning (client A)", () => {
   it("semaine en cours : en-tête, 7 jours, aujourd'hui, blocs, ligne maintenant, légende, version téléphone", async () => {

@@ -330,7 +330,7 @@ export function CampaignForm({
   const available = choices.media.filter((m) => !values.mediaIds.includes(m.id));
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <input type="hidden" name="espaceClientId" value={espaceClientId} />
       {campaignId && <input type="hidden" name="campaignId" value={campaignId} />}
       {values.mediaIds.map((id) => (
@@ -340,7 +340,7 @@ export function CampaignForm({
 
       <div className="flex min-w-0 flex-col gap-6">
         {state.status === "error" && state.message && (
-          <p role="alert" data-testid="erreur-formulaire" className="rounded-lg bg-rose/15 px-4 py-3 font-semibold break-words text-prune-noir">
+          <p role="alert" data-testid="erreur-formulaire" className="rounded-lg bg-rose/15 px-4 py-3 font-semibold wrap-anywhere text-prune-noir">
             {state.message}
           </p>
         )}
@@ -382,7 +382,7 @@ export function CampaignForm({
                       // eslint-disable-next-line @next/next/no-img-element -- image privée servie par notre route (cookie de session)
                       <img src={media.thumbnailUrl} alt="" className="h-11 w-20 rounded bg-prune-noir object-cover" />
                     ) : null}
-                    <span className="min-w-0 flex-1 break-words font-semibold">
+                    <span className="min-w-0 flex-1 wrap-anywhere font-semibold">
                       {name}
                       {media && !media.ready && (
                         <span className="block text-sm font-normal text-[#7A4300]">{t("campaignForm.notReady")}</span>
@@ -447,7 +447,7 @@ export function CampaignForm({
                       // eslint-disable-next-line @next/next/no-img-element -- image privée servie par notre route (cookie de session)
                       <img src={m.thumbnailUrl} alt="" className="h-11 w-20 rounded bg-prune-noir object-cover" />
                     ) : null}
-                    <span className="min-w-0 flex-1 break-words">
+                    <span className="min-w-0 flex-1 wrap-anywhere">
                       {m.name}
                       <span className="block text-sm text-[#5E4F59]">
                         {t(m.type === "video" ? "campaignForm.video" : "campaignForm.image")}
@@ -559,7 +559,7 @@ export function CampaignForm({
             {t("campaignForm.allDay")}
           </label>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1">
               <label htmlFor="campagne-date-debut" className="font-semibold">
                 {t(once ? "campaignForm.startDayOnce" : "campaignForm.startDay")}
@@ -705,11 +705,11 @@ export function CampaignForm({
         <h2 id="titre-en-clair" className="text-lg font-bold">
           {t("campaignForm.plainWords")}
         </h2>
-        <p data-testid="en-clair" aria-live="polite" className={sentence ? "" : "text-prune/70"}>
+        <p data-testid="en-clair" aria-live="polite" className={`wrap-anywhere ${sentence ? "" : "text-prune/70"}`}>
           {sentence ?? t("campaignForm.plainWordsEmpty")}
         </p>
         {screensSummary && (
-          <p data-testid="en-clair-ecrans" className="break-words">
+          <p data-testid="en-clair-ecrans" className="wrap-anywhere">
             <span className="font-semibold">{t("campaignForm.screensTerm")}</span> {screensSummary}
           </p>
         )}

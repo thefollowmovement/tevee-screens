@@ -202,7 +202,7 @@ const blocks = (html: string) =>
   );
 const listLines = (html: string) => [...html.matchAll(/<li data-testid="ligne-planning">(.*?)<\/li>/g)].map((m) => visible(m[1]!).trim());
 const legendNames = (html: string) =>
-  [...html.matchAll(/data-testid="entree-legende".*?<span class="font-semibold[^"]*">([^<]*)<\/span>/g)].map((m) => m[1]!);
+  [...html.matchAll(/data-testid="entree-legende".*?<span class="[^"]*\bfont-semibold\b[^"]*">([^<]*)<\/span>/g)].map((m) => m[1]!);
 const graduations = (html: string) => [...grid(html).matchAll(/data-testid="graduation"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]!);
 
 describe("T11b QA — ?semaine= dans l'adresse", () => {
@@ -381,13 +381,13 @@ describe("T11b QA — noms spéciaux, beaucoup de blocs", () => {
     expect(dec).toContain(`${nasty}, lundi 23 novembre, de 12:00 à 14:00. Dans la rotation. Écrans : Bar.`);
   });
 
-  it("nom très long (300 caractères sans espace) : présent en entier, avec césure (break-words) dans la grille et la légende", async () => {
+  it("nom très long (300 caractères sans espace) : présent en entier, avec césure (wrap-anywhere) dans la grille et la légende", async () => {
     await as("a");
     const long = "A".repeat(300);
     await f.handle.db.update(campaigns).set({ name: long }).where(eq(campaigns.id, ids.midi));
     const html = await planning();
-    expect(html).toContain(`<span aria-hidden="true" class="block font-semibold break-words">${long}</span>`);
-    expect(html).toContain(`<span class="font-semibold break-words text-prune-noir">${long}</span>`);
+    expect(html).toContain(`<span aria-hidden="true" class="block font-semibold wrap-anywhere">${long}</span>`);
+    expect(html).toContain(`<span class="min-w-0 font-semibold wrap-anywhere text-prune-noir">${long}</span>`);
     expect(listLines(html).some((l) => l.includes(long))).toBe(true);
   });
 

@@ -76,7 +76,7 @@ const STATE_STYLE: Record<ExpressFormScreen["state"], string> = {
 function FieldError({ id, message }: { id: string; message: string | undefined }) {
   if (!message) return null;
   return (
-    <p id={id} data-testid={`erreur-${id}`} className="text-sm font-semibold break-words text-[#A11A10]">
+    <p id={id} data-testid={`erreur-${id}`} className="text-sm font-semibold wrap-anywhere text-[#A11A10]">
       {message}
     </p>
   );
@@ -233,7 +233,7 @@ export function ExpressForm(props: ExpressFormProps) {
   const describedBy = (field: ExpressFormField) => (errors[field] ? `champ-${field}` : undefined);
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <input type="hidden" name="espaceClientId" value={espaceClientId} />
       <div className="flex min-w-0 flex-col gap-6">
         <Step n={1} title={t("express.step.media")}>
@@ -248,7 +248,7 @@ export function ExpressForm(props: ExpressFormProps) {
             <>
               <fieldset aria-describedby={describedBy("mediaId")} aria-invalid={invalid("mediaId")} className="min-w-0">
                 <legend className="sr-only">{t("express.mediaLegend")}</legend>
-                <ul className="grid gap-2 sm:grid-cols-2">
+                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {media.map((m) => (
                     <li key={m.id}>
                       <label className={choiceClass} data-testid="visuel-choix">
@@ -268,7 +268,7 @@ export function ExpressForm(props: ExpressFormProps) {
                             {m.type === "video" ? t("express.video") : t("express.image")}
                           </span>
                         )}
-                        <span className="min-w-0 flex-1 font-semibold break-words">
+                        <span className="min-w-0 flex-1 font-semibold wrap-anywhere">
                           {m.name}
                           {m.type === "video" && <span className="block text-sm font-normal text-[#5E4F59]">{t("express.video")}</span>}
                         </span>
@@ -391,9 +391,9 @@ export function ExpressForm(props: ExpressFormProps) {
         <h2 id="titre-recap" className="text-lg font-bold text-prune-noir">
           {t("express.recap")}
         </h2>
-        <dl data-testid="recapitulatif" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <dl data-testid="recapitulatif" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
           <dt className="font-semibold">{t("express.recap.media")}</dt>
-          <dd data-testid="recap-visuel" className="break-words">
+          <dd data-testid="recap-visuel" className="wrap-anywhere">
             {chosenMedia ? chosenMedia.name : t("express.recap.toChoose")}
           </dd>
           <dt className="font-semibold">{t("express.screens")}</dt>
@@ -404,12 +404,12 @@ export function ExpressForm(props: ExpressFormProps) {
           <dd data-testid="recap-fin">{endText ?? t("express.recap.toSpecify")}</dd>
         </dl>
         {fin === CLOSING_END && !single && closingWarning && (
-          <p data-testid="recap-fermeture" className="rounded-lg bg-white/70 px-3 py-2 font-semibold break-words text-[#A11A10]">
+          <p data-testid="recap-fermeture" className="rounded-lg bg-white/70 px-3 py-2 font-semibold wrap-anywhere text-[#A11A10]">
             {closingWarning}
           </p>
         )}
         {replaced.length > 0 && (
-          <p data-testid="recap-remplacement" className="rounded-lg bg-white/70 px-3 py-2 font-semibold break-words text-prune-noir">
+          <p data-testid="recap-remplacement" className="rounded-lg bg-white/70 px-3 py-2 font-semibold wrap-anywhere text-prune-noir">
             {t("express.recap.replaces", { list: replaced.join(locale === "en" ? "; " : " ; ") })}
           </p>
         )}
@@ -421,7 +421,7 @@ export function ExpressForm(props: ExpressFormProps) {
           <p
             role={state.status === "error" ? "alert" : "status"}
             data-testid={state.status === "error" ? "erreur-formulaire" : "diffusion-demandee"}
-            className={`rounded-lg px-3 py-2 font-semibold break-words ${
+            className={`rounded-lg px-3 py-2 font-semibold wrap-anywhere ${
               state.status === "error" ? "bg-rose/15 text-prune-noir" : "bg-white text-prune"
             }`}
           >
