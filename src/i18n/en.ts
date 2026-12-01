@@ -194,6 +194,7 @@ export const en: Dictionary = {
   "publication.succeeded": "Published: a snapshot of the screen confirms it's showing.",
   "publication.waitingOffline": "The screen is offline: publishing will resume on its own as soon as it reconnects.",
   "publication.inProgress": "Publishing…",
+  "publication.waitingMedia": "A design is still being prepared: publishing will continue as soon as it's ready.",
   "publication.failed.sent": "We couldn't send the content. You can try again; the Tevee team has been notified.",
   "publication.failed.downloaded":
     "The content was sent, but the screen didn't download it in time. You can try again; the Tevee team has been notified.",
@@ -204,6 +205,10 @@ export const en: Dictionary = {
   "publication.mediaDeleting": "The file “{name}” is being deleted: remove it from the list, then publish again.",
   "publication.mediaNotReady":
     "The file “{name}” isn't ready yet: wait until it has finished uploading in the media library, then publish again.",
+  "publication.mediaTooLarge":
+    "The file “{name}” is too large to show on the screen: replace it with a smaller image, then publish again.",
+  "publication.mediaPreparingTimeout":
+    "The file “{name}” couldn't be prepared in time: publish again in a few minutes. The Tevee team is notified if the problem continues.",
 
   "period.always": "All the time",
   "period.fromTo": "From {from} to {to}",
@@ -652,6 +657,12 @@ export const en: Dictionary = {
     "A design in the campaign isn't ready (still uploading or the upload failed): remove it or wait for the upload to finish.",
   "campaignSync.screenNotReady": "A screen in the campaign isn't ready yet: the Tevee team is finishing setting it up.",
   "campaignSync.requestedAgain": "New change to the campaign: update in progress.",
+  "campaignSync.mediaPreparing":
+    "A design in the campaign is still being prepared: your screens will be updated as soon as it's ready.",
+  "campaignSync.mediaTooLarge":
+    "A design in the campaign is too large to show on the screens: replace it with a smaller image.",
+  "campaignSync.mediaPreparingTimeout":
+    "A design in the campaign couldn't be prepared in time: try again in a few minutes. The Tevee team is notified if the problem continues.",
 
   // --- Places where a file is still used --------------------------------------------------
   "mediaPlace.screen": "screen “{name}”",
@@ -759,6 +770,11 @@ export const en: Dictionary = {
   "expressSync.mediaNotReady": "This broadcast's design is no longer available: choose another one.",
   "expressSync.screenNotReady": "A screen in this broadcast is no longer ready: the Tevee team is finishing its setup.",
   "expressSync.requestedAgain": "New request on this broadcast: update in progress.",
+  "expressSync.mediaPreparing": "Your design is being prepared; the broadcast will start as soon as it's ready.",
+  "expressSync.mediaTooLarge":
+    "Your design is too large to show on the screens: choose a smaller image and start a new broadcast.",
+  "expressSync.mediaPreparingTimeout":
+    "Your design couldn't be prepared in time: start a new broadcast in a few minutes. The Tevee team is notified if the problem continues.",
   "expressError.invalid": "The broadcast isn't valid.",
   "expressError.invalidSelection": "The screen selection isn't valid.",
   "expressError.alreadyOver": "This broadcast has already ended.",

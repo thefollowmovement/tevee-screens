@@ -10,6 +10,7 @@ export { XiboClient, XIBO_EVENT_TYPE, type XiboScheduleInput } from "./client";
 export { clientFolderName, findClientFolder, findOrCreateClientFolder } from "./client-folder";
 export { normalizeXiboUrl, readXiboConfigFromEnv, type XiboConfig, type XiboRequestTrace } from "./config";
 export { formatXiboDate, type XiboDateInput } from "./dates";
+export { mediaReleaseState, XIBO_PENDING_CONVERSION_TEXT, type XiboMediaReleaseState } from "./media-release";
 export * from "./errors";
 export type { XiboBinary, XiboRequestOptions } from "./http";
 export type * from "./types";

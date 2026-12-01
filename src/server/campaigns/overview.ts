@@ -9,12 +9,13 @@ import { getDataAccess, type AccessContext, type Campaign, type DataAccess, type
 import { listLibrary, type LibraryItem } from "@/server/media/library";
 import { describeCampaign, formatCalendarDayIn } from "./describe";
 import { campaignState, formatCampaignState, type CampaignState } from "./occurrences";
-import { campaignSyncFailureMessage } from "./sync-messages";
+import { campaignSyncFailureMessage, campaignSyncWaitingMessage } from "./sync-messages";
 
 export type CampaignTab = "toutes" | "en-diffusion" | "programmees" | "terminees";
 
 /** Mise à jour des écrans (dernière tâche `sync_campaign` de la campagne). */
-export type CampaignSync = { kind: "running" } | { kind: "failed"; message: string } | null;
+/** `note` (T20) : message d'attente lisible (design en cours de préparation), à la place de « mise à jour en cours ». */
+export type CampaignSync = { kind: "running"; note?: string } | { kind: "failed"; message: string } | null;
 
 export interface CampaignRow {
   id: string;
@@ -96,7 +97,10 @@ function syncByCampaign(jobs: readonly Job[], locale: Locale): Map<string, Campa
   for (const job of [...jobs].sort(newestFirst)) {
     const campaignId = job.payload.campaignId;
     if (typeof campaignId !== "string" || result.has(campaignId)) continue;
-    if (ACTIVE_JOB.has(job.status)) result.set(campaignId, { kind: "running" });
+    if (ACTIVE_JOB.has(job.status)) {
+      const note = campaignSyncWaitingMessage(job, locale);
+      result.set(campaignId, note === null ? { kind: "running" } : { kind: "running", note });
+    }
     else if (job.status === "failed") {
       result.set(campaignId, { kind: "failed", message: campaignSyncFailureMessage(job.error, locale) });
     }

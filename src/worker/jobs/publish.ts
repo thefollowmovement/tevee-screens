@@ -26,13 +26,17 @@ import { jobs, screenItems, screens, type JobStep } from "@/server/db/schema";
 import {
   PUBLISH_MEDIA_DELETING,
   PUBLISH_MEDIA_NOT_READY,
+  PUBLISH_MEDIA_PREPARING_TIMEOUT,
+  PUBLISH_MEDIA_TOO_LARGE,
   PUBLISH_STEPS,
+  PUBLISH_WAITING_MEDIA,
   SCREEN_NOT_READY,
   toPublishedItem,
   type PublishStepKey,
 } from "@/server/publish/state";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import { formatXiboDate, XiboNotFoundError, type XiboClient, type XiboDisplay, type XiboPlaylist, type XiboWidget } from "@/server/xibo";
+import { assertMediaReady, MediaConvertingError, usingMedia, waitForMedia } from "./media-ready";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { assertScreenStillOwned, guardXiboWrites, ManualInterventionError, raiseAdminAlert } from "./screen-guard";
 import { captureAndStore } from "./screenshot";
@@ -166,6 +170,20 @@ async function readEntries(c: Ctx): Promise<Entry[]> {
   return entries;
 }
 
+const tooLarge = (e: Entry) => ({ tooLarge: PUBLISH_MEDIA_TOO_LARGE(e.media.name) });
+
+/** T20 : une attente de conversion porte le nom du média (message d'échec après la limite). */
+async function mediaReady<T>(e: Entry, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof MediaConvertingError && error.mediaName === null) {
+      throw new MediaConvertingError(error.xiboMediaId, error.message, e.media.name);
+    }
+    throw error;
+  }
+}
+
 /**
  * Étape 1 : diff minimal entre la playlist Xibo et la liste demandée.
  * Renvoie le nombre d'écritures envoyées (0 = rien à changer).
@@ -202,6 +220,11 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
     claimed.add(w.widgetId);
     await saveWidgetId(c, e.item.id, w.widgetId);
   }
+  // T20 : avant toute écriture, chaque média à AJOUTER doit être prêt dans
+  // Xibo (sinon attente) ; ceux déjà dans la liste ne sont pas relus.
+  for (const e of entries) {
+    if (!assigned.has(e.item.id)) await mediaReady(e, () => assertMediaReady(xibo, e.media.xiboMediaId!, tooLarge(e)));
+  }
   // c) Retraits : tout widget qui ne correspond à aucun élément demandé.
   for (const w of widgets) {
     if (claimed.has(w.widgetId)) continue;
@@ -218,11 +241,15 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
     if (assigned.has(e.item.id)) continue;
     const want = desiredDuration(e);
     const known = new Set([...claimed, ...widgets.map((w) => w.widgetId)]);
-    const after = await xibo.assignMediaToPlaylist(playlistId, {
-      mediaIds: [e.media.xiboMediaId!],
-      useDuration: want.useDuration,
-      duration: want.duration,
-    });
+    const after = await mediaReady(e, () =>
+      usingMedia(xibo, e.media.xiboMediaId!, tooLarge(e), () =>
+        xibo.assignMediaToPlaylist(playlistId, {
+          mediaIds: [e.media.xiboMediaId!],
+          useDuration: want.useDuration,
+          duration: want.duration,
+        }),
+      ),
+    );
     writes += 1;
     const list = after.widgets ?? (await readPlaylist(xibo, playlistId))?.widgets ?? [];
     const w = list.find((x) => !known.has(x.widgetId) && widgetHasMedia(x, e.media.xiboMediaId!));
@@ -384,6 +411,15 @@ export const publishHandler: JobHandler = {
       // Toujours redemandée : la tâche est reprise tout de suite (rien n'est perdu).
       return { status: "requeue", message: PUBLISH_REQUESTED_AGAIN };
     } catch (error) {
+      if (error instanceof MediaConvertingError) {
+        // T20 : un média à ajouter est en préparation dans Xibo : rien n'a été écrit, la publication attend.
+        const outcome = await waitForMedia(run, error, {
+          waiting: PUBLISH_WAITING_MEDIA,
+          timeout: PUBLISH_MEDIA_PREPARING_TIMEOUT(error.mediaName ?? "?"),
+        });
+        await run.setSteps(stepsOf({ sent: "waiting" }), "sent");
+        return outcome;
+      }
       if (error instanceof ManualInterventionError) {
         await raiseAdminAlert(
           run,

@@ -17,11 +17,23 @@ export const PUBLISH_MEDIA_DELETING = (name: string) => translate("fr", "publica
 /** Refus du worker : un média de la liste n'est pas (ou plus) envoyé au serveur des écrans. */
 export const PUBLISH_MEDIA_NOT_READY = (name: string) => translate("fr", "publication.mediaNotReady", { name });
 
+/** T20 : refus du worker : image trop grande pour Xibo (`released` = 2). */
+export const PUBLISH_MEDIA_TOO_LARGE = (name: string) => translate("fr", "publication.mediaTooLarge", { name });
+
+/** T20 : refus du worker : média toujours en préparation dans Xibo après l'attente maximale. */
+export const PUBLISH_MEDIA_PREPARING_TIMEOUT = (name: string) =>
+  translate("fr", "publication.mediaPreparingTimeout", { name });
+
+/** T20 : message d'une tâche en attente parce qu'un média est en préparation dans Xibo. */
+export const PUBLISH_WAITING_MEDIA = translate("fr", "publication.waitingMedia");
+
 /** Gabarits des refus métier du worker, montrés tels quels au commerçant (le reste ne l'est jamais). */
 const NAMED_REFUSALS = (
   [
     [PUBLISH_MEDIA_DELETING, "publication.mediaDeleting"],
     [PUBLISH_MEDIA_NOT_READY, "publication.mediaNotReady"],
+    [PUBLISH_MEDIA_TOO_LARGE, "publication.mediaTooLarge"],
+    [PUBLISH_MEDIA_PREPARING_TIMEOUT, "publication.mediaPreparingTimeout"],
   ] as const
 ).map(([build, key]) => {
   const [before, after] = build("\u0000").split("\u0000") as [string, string];
@@ -206,6 +218,10 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
       if (byKey.get("downloaded") === "waiting") {
         status = "waiting";
         messageRef = { key: "publication.waitingOffline" };
+      } else if (job.error?.trim() === PUBLISH_WAITING_MEDIA) {
+        // T20 : un média est encore en préparation dans Xibo : la publication continue ensuite.
+        status = "in_progress";
+        messageRef = { key: "publication.waitingMedia" };
       } else {
         status = "in_progress";
         messageRef = { key: "publication.inProgress" };

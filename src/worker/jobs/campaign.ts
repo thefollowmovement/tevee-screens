@@ -43,6 +43,7 @@ import {
   type XiboLayout,
   type XiboScheduleInput,
 } from "@/server/xibo";
+import { assertMediaReady, MediaConvertingError, usingMedia, waitForMedia } from "./media-ready";
 import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 
 /** Préfixe stable de tous les objets Xibo d'une campagne. */
@@ -57,6 +58,13 @@ export function contentSignature(xiboMediaIds: readonly number[]): string {
 
 /** Messages visibles du commerçant : sans jargon technique (partagés avec l'interface). */
 export { CAMPAIGN_MESSAGES };
+
+/** T20 : messages d'un design en cours de préparation dans Xibo. */
+const MEDIA_READY_MESSAGES = {
+  tooLarge: CAMPAIGN_MESSAGES.mediaTooLarge,
+  waiting: CAMPAIGN_MESSAGES.mediaPreparing,
+  timeout: CAMPAIGN_MESSAGES.mediaPreparingTimeout,
+} as const;
 
 const LABELS = {
   content: "Designs de la campagne préparés",
@@ -166,11 +174,16 @@ async function ensureContent(c: Ctx, xiboMediaIds: number[]): Promise<number> {
       (l) => l.layoutId,
     );
     if (!layout) {
+      // T20 : Xibo refuse un média pas encore converti (attente, voir media-ready.ts).
+      await assertMediaReady(xibo, mediaId, MEDIA_READY_MESSAGES);
       // Durée du layout = durée du média (Xibo la prend du média).
-      layout = await xibo.createFullscreenLayout({ id: mediaId, type: "media", backgroundColor: "#000000" });
+      layout = await usingMedia(xibo, mediaId, MEDIA_READY_MESSAGES, () =>
+        xibo.createFullscreenLayout({ id: mediaId, type: "media", backgroundColor: "#000000" }),
+      );
       await xibo.editLayout(layout.layoutId, { name, folderId: folder.id });
     }
-    await publishIfDraft(xibo, layout);
+    const found = layout;
+    await usingMedia(xibo, mediaId, MEDIA_READY_MESSAGES, () => publishIfDraft(xibo, found));
     layoutIds.push(layout.layoutId);
   }
   const existing = lowest(
@@ -395,6 +408,19 @@ export const syncCampaignHandler: JobHandler = {
     try {
       return await sync(run);
     } catch (error) {
+      if (error instanceof MediaConvertingError) {
+        // T20 : un design est en cours de préparation dans Xibo : la mise à jour attend.
+        const outcome = await waitForMedia(run, error, MEDIA_READY_MESSAGES);
+        await run.setSteps(
+          (Object.keys(LABELS) as (keyof typeof LABELS)[]).map((key) => ({
+            key,
+            label: LABELS[key],
+            status: key === "content" ? "waiting" : "pending",
+          })),
+          "content",
+        );
+        return outcome;
+      }
       if (!(error instanceof XiboError)) throw error;
       // Détail technique dans le journal du worker ; message clair pour le commerçant
       // (même type d'erreur : le runner décide toujours de réessayer ou non).
