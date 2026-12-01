@@ -5,7 +5,7 @@ import "server-only";
 import type { AdminKey } from "@/i18n/admin";
 import {
   getDataAccess,
-  hasControlCharacters,
+  hasForbiddenCharacters,
   NotFoundError,
   requireGlobalAdmin,
   ValidationError,
@@ -42,7 +42,7 @@ function cleanText(value: unknown, max: number, field: keyof typeof FIELD_ERRORS
     return null;
   }
   if (text.length > max) throw new ValidationError({ key: errors.length, params: { max } });
-  if (hasControlCharacters(text)) throw new ValidationError({ key: errors.invalid });
+  if (hasForbiddenCharacters(text)) throw new ValidationError({ key: errors.invalid });
   return text;
 }
 

@@ -11,6 +11,7 @@ import {
   type AccessContext,
 } from "../context";
 import { NotFoundError } from "../errors";
+import { hasForbiddenCharacters } from "@/server/text";
 import { closedToRestrictedAccounts } from "./restricted";
 
 export type AuditLogEntry = typeof auditLog.$inferSelect;
@@ -35,7 +36,7 @@ export interface AuditSearch {
 
 /** Texte de filtre utilisable tel quel : texte de 200 caractères au plus, sans caractère de contrôle. */
 export function isPlainFilter(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value);
+  return typeof value === "string" && value.length <= 200 && !hasForbiddenCharacters(value);
 }
 
 /** Numéro de page lu dans l'URL : entier ≥ 1 (1 par défaut), plafonné. */

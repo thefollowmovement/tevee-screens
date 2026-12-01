@@ -15,6 +15,7 @@ import { formatWallTime } from "@/i18n/format";
 import { MAX_ITEM_YEAR, MIN_ITEM_YEAR } from "@/server/auth/period-limits";
 import { isCalendarDay, isWallTime, parisInstants } from "./calendar";
 import { formatCalendarDayIn } from "./describe";
+import { hasForbiddenCharacters } from "@/server/text";
 import { lastOccurrenceDay, lastOccurrenceEnd } from "./occurrences";
 import {
   CAMPAIGN_FREQUENCIES,
@@ -203,7 +204,8 @@ export function checkCampaignRule(
   if (name.replace(HIDDEN_CHARACTERS_ALL, "").trim() === "") errors.name = REFS.nameMissing;
   // Avant les invisibles : une séquence ZWJ (👨‍👩‍👧) parle d'emoji, pas de caractère invisible.
   else if (containsEmoji(name)) errors.name = REFS.nameEmoji;
-  else if (HIDDEN_CHARACTERS.test(name)) errors.name = REFS.nameInvalid;
+  // Moitié d'emoji isolée et contrôles : même contrôle partagé que les autres noms (T14t).
+  else if (HIDDEN_CHARACTERS.test(name) || hasForbiddenCharacters(name)) errors.name = REFS.nameInvalid;
   else if ([...name].length > NAME_MAX_LENGTH) errors.name = REFS.nameTooLong;
 
   const frequency = (CAMPAIGN_FREQUENCIES as readonly string[]).includes(input.frequency)

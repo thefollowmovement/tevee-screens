@@ -200,20 +200,51 @@ function echecAvantEnvoi(erreur: unknown): boolean {
 
 /**
  * Formes sous lesquelles une valeur sensible peut réapparaître dans un texte
- * venu de l'extérieur (T14s) : brute, `encodeURIComponent` et formulaire
- * (`application/x-www-form-urlencoded`, espace → `+`, valeur après le `=`).
- * Formes non vides seulement (le Set retire les doublons avec la forme brute).
+ * venu de l'extérieur (T14s, T14t) : brute, `encodeURIComponent`, formulaire
+ * (`URLSearchParams`, espace → `+`, valeur après le `=`), et les deux
+ * encodages de PHP (le CMS Xibo est écrit en PHP) : `urlencode` (formulaire
+ * PHP : espace → `+`, `*` → `%2A`, `~` → `%7E`) et `rawurlencode` (espace →
+ * `%20`, `*` → `%2A`, `~` gardé). Chaque forme encodée l'est aussi avec des
+ * chiffres hexadécimaux en minuscules (`%2f` au lieu de `%2F`). Formes non
+ * vides seulement (le Set retire les doublons avec la forme brute).
+ * Non couvert : double encodage, mélange de majuscules et de minuscules.
  */
 function formesSensibles(valeur: string): Set<string> {
-  const formes = new Set([valeur, new URLSearchParams({ v: valeur }).toString().slice("v=".length)]);
+  const encodees = new Set([
+    new URLSearchParams({ v: valeur }).toString().slice("v=".length),
+    encoderPhp(valeur, "+"),
+    encoderPhp(valeur, "%20"),
+  ]);
   try {
-    formes.add(encodeURIComponent(valeur));
+    encodees.add(encodeURIComponent(valeur));
   } catch {
     // Moitié d'emoji isolée dans la valeur : `encodeURIComponent` la refuse
     // (la forme formulaire, elle, la remplace par U+FFFD comme à l'envoi).
   }
+  const formes = new Set([valeur]);
+  for (const forme of encodees) {
+    formes.add(forme);
+    formes.add(forme.replace(/%[0-9A-F]{2}/g, (octet) => octet.toLowerCase()));
+  }
   formes.delete("");
   return formes;
+}
+
+/**
+ * Encodage d'URL à la manière de PHP : chaque octet UTF-8 hors de
+ * `A-Z a-z 0-9 - _ .` devient `%XX` (majuscules) ; l'espace devient `espace`
+ * (`+` pour `urlencode`, `%20` pour `rawurlencode`, qui garde aussi `~`).
+ * Une moitié d'emoji isolée devient U+FFFD (comme `TextEncoder`).
+ */
+function encoderPhp(valeur: string, espace: "+" | "%20"): string {
+  let sortie = "";
+  for (const octet of new TextEncoder().encode(valeur)) {
+    const c = String.fromCharCode(octet);
+    if (/[A-Za-z0-9_.-]/.test(c) || (espace === "%20" && c === "~")) sortie += c;
+    else if (c === " ") sortie += espace;
+    else sortie += `%${octet.toString(16).toUpperCase().padStart(2, "0")}`;
+  }
+  return sortie;
 }
 
 const AVERTISSEMENT_INCERTAIN = "l'opération a peut-être été faite, vérifier avant de recommencer.";
@@ -263,7 +294,8 @@ export class XiboHttp {
    * Chaque valeur sensible est masquée sous sa forme brute et, quand elles en
    * diffèrent, sous ses formes encodées en URL (T14s) : `encodeURIComponent`
    * (`%20` pour l'espace) et formulaire (`+` pour l'espace, celle que nous
-   * envoyons à la demande de token) — Xibo ou un proxy peuvent recopier la
+   * envoyons à la demande de token), plus, depuis T14t, les encodages de PHP
+   * et l'hexadécimal en minuscules (voir `formesSensibles`) — Xibo ou un proxy peuvent recopier la
    * requête dans un message d'erreur. Les formes les plus longues d'abord : une
    * forme qui en contient une autre est masquée entière.
    */

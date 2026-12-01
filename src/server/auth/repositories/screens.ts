@@ -13,6 +13,7 @@ import {
 } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
+  assertNoForbiddenCharacters,
   allowedFields,
   assertOnlyFields,
   firstOrNotFound,
@@ -20,7 +21,7 @@ import {
   requireAdmin,
   requireGlobalAdmin,
   assertIdentifier,
-  hasControlCharacters,
+  hasForbiddenCharacters,
   resolveScope,
   type AccessContext,
   type Executor,
@@ -100,7 +101,7 @@ function cleanScreenName(name: string): string {
   if (cleaned === "" || cleaned.length > SCREEN_NAME_MAX_LENGTH) {
     throw new ValidationError({ key: "admin.error.screenNameLength", params: { max: SCREEN_NAME_MAX_LENGTH } });
   }
-  if (hasControlCharacters(cleaned)) throw new ValidationError({ key: "admin.error.screenNameInvalid" });
+  if (hasForbiddenCharacters(cleaned)) throw new ValidationError({ key: "admin.error.screenNameInvalid" });
   return cleaned;
 }
 
@@ -311,6 +312,8 @@ export function screensRepository(db: Database) {
         const existing = await findVisibleScreen(tx, ctx, id);
         assertOnlyFields(patch, allowedFields(ctx, ["name"], XIBO_AND_STATE_FIELDS));
         assertScreenshotPathReset(patch);
+        // Nom avec un caractère interdit (caractère nul…) : refus propre, pas une erreur de la base (T14t).
+        assertNoForbiddenCharacters(patch, { name: "admin.error.screenNameInvalid" });
         const row = firstOrNotFound(
           await tx
             .update(screens)

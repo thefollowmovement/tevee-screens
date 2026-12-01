@@ -6,13 +6,14 @@ import type { Database } from "@/server/db";
 import { accounts, clients, restaurants, userRestaurants, users } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
+  assertNoForbiddenCharacters,
   assertOnlyFields,
   firstOrNotFound,
   ownerForCreate,
   requireAdmin,
   requireGlobalAdmin,
   assertIdentifier,
-  hasControlCharacters,
+  hasForbiddenCharacters,
   resolveScope,
   scopeCondition,
   type AccessContext,
@@ -33,6 +34,8 @@ export interface UserCreate {
 export type UserUpdate = Partial<Pick<UserCreate, "email" | "name" | "active">>;
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
+/** Textes saisis d'un utilisateur → message si un caractère interdit s'y trouve (T14t). */
+const USER_TEXT_ERRORS = { email: "admin.error.emailInvalid", name: "admin.error.userNameInvalid" } as const;
 
 /** Compte « limité à certains restaurants » sans aucun restaurant choisi (création, page de l'admin). */
 export const RESTAURANT_CHOICE_REQUIRED = translateAdmin("fr", "admin.error.checkRestaurant");
@@ -165,6 +168,7 @@ export function usersRepository(db: Database) {
     async create(ctx: AccessContext, input: UserCreate): Promise<User> {
       const scope = requireAdmin(ctx);
       assertOnlyFields(input, ["id", "email", "name", "role", "clientId", "active"]);
+      assertNoForbiddenCharacters(input, USER_TEXT_ERRORS);
       let clientId: string | null;
       if (input.role === "admin") {
         requireGlobalAdmin(ctx);
@@ -222,8 +226,8 @@ export function usersRepository(db: Database) {
       }
       const email = normalizeEmail(input.email);
       const name = input.name.trim();
-      if (hasControlCharacters(email)) throw new ValidationError({ key: "admin.error.emailInvalid" });
-      if (hasControlCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
+      if (hasForbiddenCharacters(email)) throw new ValidationError({ key: "admin.error.emailInvalid" });
+      if (hasForbiddenCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
       try {
         return await db.transaction(async (tx) => {
           const [client] = await tx
@@ -274,6 +278,7 @@ export function usersRepository(db: Database) {
         const existing = await findVisible(tx, ctx, id);
         const scope = requireAdmin(ctx);
         assertOnlyFields(patch, ["email", "name", "active"]);
+        assertNoForbiddenCharacters(patch, USER_TEXT_ERRORS);
         const values = patch.email ? { ...patch, email: normalizeEmail(patch.email) } : patch;
         const row = firstOrNotFound(
           await tx

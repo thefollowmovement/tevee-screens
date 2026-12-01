@@ -16,7 +16,7 @@ import { clients, sessions, userRestaurants, users } from "@/server/db/schema";
 import { writeAudit } from "./audit";
 import type { Auth } from "./better-auth";
 import { parseLocale, translate, translatePlural, type Locale } from "@/i18n";
-import { assertIdentifier, hasControlCharacters, requireGlobalAdmin, type AccessContext, type Tx } from "./context";
+import { assertIdentifier, hasForbiddenCharacters, requireGlobalAdmin, type AccessContext, type Tx } from "./context";
 import { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "./errors";
 import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
 import { generateInitialPassword, hashPassword } from "./passwords";
@@ -279,7 +279,10 @@ export function createAuthService(deps: {
       // E-mail vide, sans « @ » ou démesuré, mot de passe vide : refusé avant
       // tout (ni limiteur, ni better-auth). Ces tentatives ne coûtent rien à
       // l'attaquant : elles ne doivent pas pouvoir remplir les tables du limiteur.
+      // Caractère interdit dans l'e-mail (caractère nul…, T14t) : aucun compte
+      // ne peut l'avoir, refusé de même avant toute requête en base.
       if (email === "" || !email.includes("@") || email.length > EMAIL_MAX_LENGTH || password === "") return invalid;
+      if (hasForbiddenCharacters(email)) return invalid;
 
       // Réservation AVANT toute attente : des tentatives simultanées ne peuvent
       // pas dépasser la limite.
@@ -356,13 +359,13 @@ export function createAuthService(deps: {
       }
       const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
       const name = typeof input.name === "string" ? input.name.trim() : "";
-      if (!USER_EMAIL_RE.test(email) || email.length > EMAIL_MAX_LENGTH || hasControlCharacters(email)) {
+      if (!USER_EMAIL_RE.test(email) || email.length > EMAIL_MAX_LENGTH || hasForbiddenCharacters(email)) {
         throw new ValidationError({ key: "admin.error.emailInvalid" });
       }
       if (name === "" || name.length > USER_NAME_MAX_LENGTH) {
         throw new ValidationError({ key: "admin.error.userNameLength", params: { max: USER_NAME_MAX_LENGTH } });
       }
-      if (hasControlCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
+      if (hasForbiddenCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
       const clientId = typeof input.clientId === "string" ? input.clientId : "";
       const initialPassword = generateInitialPassword();
       const hash = await hashPassword(auth, initialPassword);

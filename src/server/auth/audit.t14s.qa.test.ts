@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auditLog, media, restaurants, screens } from "@/server/db/schema";
 import { writeAudit } from "./audit";
+import { ValidationError } from "./errors";
 import { createFixture, type Fixture } from "./test-fixtures";
 
 let f: Fixture;
@@ -146,26 +147,32 @@ describe("QA T14s — writeAudit : moitiés d'emoji isolées, cas limites", () =
 });
 
 describe("QA T14s — actions réelles de la garde avec un détail mal formé", () => {
-  it("renommer un restaurant (client A) avec une moitié isolée : l'action réussit, l'audit est écrit", async () => {
-    const r = await f.data.restaurants.rename(f.ctx.a, f.ids.restaurantA, "Côté\ud800 Mer 🌊");
-    expect(r.id).toBe(f.ids.restaurantA);
+  // Règle changée par T14t : un nom saisi avec une moitié d'emoji isolée est
+  // désormais refusé par la validation (rien n'est écrit, ni la ligne ni
+  // l'audit) au lieu d'être accepté puis nettoyé. Les deux tests ci-dessous
+  // vérifient ce nouveau comportement, sans erreur de la base.
+  it("renommer un restaurant (client A) avec une moitié isolée : refus de validation propre, rien d'écrit (T14t)", async () => {
+    const avant = (await f.handle.db.select().from(auditLog).where(eq(auditLog.targetId, f.ids.restaurantA))).length;
+    await expect(f.data.restaurants.rename(f.ctx.a, f.ids.restaurantA, "Côté\ud800 Mer 🌊")).rejects.toBeInstanceOf(
+      ValidationError,
+    );
     const [row] = await f.handle.db.select().from(restaurants).where(eq(restaurants.id, f.ids.restaurantA));
+    expect(row!.name).not.toContain("Mer");
     expect(row!.name.isWellFormed()).toBe(true);
     const audits = await f.handle.db.select().from(auditLog).where(eq(auditLog.targetId, f.ids.restaurantA));
-    const ligne = audits.find((a) => JSON.stringify(a.details).includes("Mer"));
-    expect(ligne).toBeDefined();
-    for (const t of textes(ligne!.details)) expect(t.isWellFormed()).toBe(true);
+    expect(audits.length).toBe(avant);
   });
 
-  it("renommer un écran via l'admin dans l'espace de A : l'action réussit, acting_as noté", async () => {
-    const s = await f.data.screens.update(f.ctx.adminAsA, f.ids.screenA, { name: "Vitrine\udc00 🍕" });
-    expect(s.id).toBe(f.ids.screenA);
+  it("renommer un écran via l'admin dans l'espace de A avec une moitié isolée : refus de validation propre, rien d'écrit (T14t)", async () => {
+    const avant = (await f.handle.db.select().from(auditLog).where(eq(auditLog.targetId, f.ids.screenA))).length;
+    await expect(
+      f.data.screens.update(f.ctx.adminAsA, f.ids.screenA, { name: "Vitrine\udc00 🍕" }),
+    ).rejects.toBeInstanceOf(ValidationError);
     const [row] = await f.handle.db.select().from(screens).where(eq(screens.id, f.ids.screenA));
+    expect(row!.name).not.toContain("🍕");
     expect(row!.name.isWellFormed()).toBe(true);
     const audits = await f.handle.db.select().from(auditLog).where(eq(auditLog.targetId, f.ids.screenA));
-    const ligne = audits.find((a) => JSON.stringify(a.details).includes("Vitrine"));
-    expect(ligne).toMatchObject({ actingAsClientId: f.ids.A, actorUserId: f.ids.admin });
-    for (const t of textes(ligne!.details)) expect(t.isWellFormed()).toBe(true);
+    expect(audits.length).toBe(avant);
   });
 
   it("le client B ne peut toujours pas renommer le média de A (isolation inchangée), aucune ligne d'audit", async () => {
