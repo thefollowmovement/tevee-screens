@@ -3,8 +3,9 @@
 // clic « Rafraîchir la capture » (action serveur) → worker → image servie par
 // `/ecrans/[id]/capture` en image/jpeg au bon client seulement ; puis délai
 // dépassé (`screenShotRequested` reste à 1) → message clair sur la page.
-// Même montage que `ecrans-tour2.qa.test.tsx` (seuls next/headers et
-// next/navigation sont simulés).
+// Même montage que `src/app/ecrans-tour2.qa.test.tsx` (seuls next/headers et
+// next/navigation sont simulés). Placé dans src/worker : les tests de src/app
+// n'ont pas le droit d'importer le Xibo simulé (frontières d'import).
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -21,7 +22,9 @@ import type { WorkerDeps } from "@/worker/deps";
 import { JOB_HANDLERS } from "@/worker/jobs/handlers";
 import { runNextJob } from "@/worker/jobs/runner";
 import { syncScreens } from "@/worker/sync";
-import type { CaptureState } from "./(client)/ecrans/capture-messages";
+
+/** Réponse de l'action « Rafraîchir la capture » (forme de `CaptureState`). */
+type CaptureState = { status: string; message: string | null };
 
 const state = vi.hoisted(() => ({
   headers: new Headers(),
@@ -121,11 +124,11 @@ async function asAdminIn(clientId: string) {
   await getAuthService().openClientSpace(session, clientId);
 }
 async function capture(id: string) {
-  const { GET } = await import("./(client)/ecrans/[id]/capture/route");
+  const { GET } = await import("@/app/(client)/ecrans/[id]/capture/route");
   return GET(new Request(`http://localhost/ecrans/${id}/capture`), { params: Promise.resolve({ id }) });
 }
 async function rafraichir(screenId: string, espaceClientId: string): Promise<CaptureState | string> {
-  const { rafraichirCapture } = await import("./(client)/ecrans/actions");
+  const { rafraichirCapture } = await import("@/app/(client)/ecrans/actions");
   const form = new FormData();
   form.set("screenId", screenId);
   form.set("espaceClientId", espaceClientId);
@@ -137,7 +140,7 @@ async function rafraichir(screenId: string, espaceClientId: string): Promise<Cap
   }
 }
 async function pageEcrans(): Promise<string> {
-  const { default: Page } = await import("./(client)/ecrans/page");
+  const { default: Page } = await import("@/app/(client)/ecrans/page");
   try {
     const html = renderToStaticMarkup((await Page()) as ReactElement);
     return html.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
