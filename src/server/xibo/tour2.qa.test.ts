@@ -546,7 +546,8 @@ describe("QA tour 2 — réponses de mauvaise forme sur chaque fonction de créa
     ["publishLayout", "PUT", "/api/layout/publish/1", (cl) => cl.publishLayout(1)],
     ["createScheduleEvent", "POST", "/api/schedule", (cl) => cl.createScheduleEvent(evenement)],
     ["updateScheduleEvent", "PUT", "/api/schedule/1", (cl) => cl.updateScheduleEvent(1, evenement)],
-    ["requestScreenshot", "PUT", "/api/display/requestscreenshot/1", (cl) => cl.requestScreenshot(1)],
+    // requestScreenshot : retiré en T18 (le vrai Xibo 4.5.6 répond `[]` ; corps vide,
+    // `[]` et objet acceptés). Corps toujours refusés : src/server/xibo/requestscreenshot.t18.test.ts.
     ["uploadMedia", "POST", "/api/library", (cl) => cl.uploadMedia({ file: imageDeTest(), fileName: "a.png" })],
   ];
   const corps: [string, string][] = [

@@ -318,7 +318,7 @@ describe("décision 1 : nouvelles tentatives selon la méthode", () => {
   it("PUT : retenté sur 5xx ; publishLayout (idempotent: false) : jamais retenté", async () => {
     const client = banc.nouveauClient({ retries: 2 });
     banc.mock.control({ type: "http", path: "/api/display/requestscreenshot/1", status: 502, times: 1 });
-    await expect(client.requestScreenshot(1)).resolves.toMatchObject({ displayId: 1 });
+    await expect(client.requestScreenshot(1)).resolves.toBeUndefined(); // T18 : plus d'objet renvoyé
     expect(banc.calls("/api/display/requestscreenshot/1")).toBe(2);
 
     const playlist = await client.createPlaylist({ name: "P" });

@@ -15,7 +15,8 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 ### États des écrans
 - `GET /display` — filtres utiles : `displayId`, `displayGroupId`, `authorised`, `loggedIn`, `mediaInventoryStatus`, `folderId`, `embed`. Champs utiles dans la réponse : `displayId`, `display`, `loggedIn`, `lastAccessed`, `mediaInventoryStatus` (1 = à jour, 2 = en téléchargement, 3 = pas à jour), `clientType`, `clientVersion`, `displayGroupId`.
 - `GET /display/status/{id}` — statut détaillé d'un écran.
-- `PUT /display/requestscreenshot/{displayId}` — **déclenche** une capture ; ne renvoie pas l'image. Récupération de l'image : route web du CMS (pas dans le swagger) — **à vérifier par Mehdi sur le vrai Xibo** ; en attendant, le client du mock expose `GET /display/screenshot/{displayId}`.
+- `PUT /display/requestscreenshot/{displayId}` — **déclenche** une capture ; ne renvoie pas l'image. **Réponse observée sur le vrai Xibo 4.5.6 (T18, Mehdi)** : `200`, `Content-Type: application/json`, corps `[]` (pas l'écran). Le client accepte `[]`, un objet ou un corps vide et ne renvoie rien ; l'état de la demande se relit par `GET /display` (`screenShotRequested`).
+- `GET /display/screenshot/{displayId}` — image de la dernière capture. Absente du swagger, mais **confirmée sur le vrai Xibo 4.5.6 (T18, Mehdi)** : `200`, `image/jpeg`. Le Xibo simulé renvoie un PNG (le worker accepte PNG et JPEG).
 - `POST /displaygroup/{displayGroupId}/action/collectNow` — force l'écran à se synchroniser tout de suite (via XMR ; l'écran doit être en ligne).
 
 ### Préparer un écran attribué à un client (fait une seule fois)
@@ -105,7 +106,7 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 - [ ] Réponse de Xibo à une date impossible (ex. « 2026-02-30 10:00:00 ») : le client la refuse avant l'envoi, vérifier que Xibo la refuserait aussi
 - [ ] Durée de vie réelle du token (`expires_in`) renvoyée par Xibo pour une application « client credentials »
 - [ ] Xibo renvoie-t-il parfois une réponse 200 **vide** ou une page **HTML** (page de connexion, maintenance, proxy) à la place du JSON ? (le client lève alors une erreur « réponse inattendue »)
-- [ ] `PUT /display/requestscreenshot/{displayId}` renvoie bien l'écran (objet avec `displayId`) et non une réponse vide (le client exige l'objet)
+- [x] (T18, vrai Xibo 4.5.6) `PUT /display/requestscreenshot/{displayId}` ne renvoie **pas** l'écran : `200`, `application/json`, corps `[]`. Le client accepte maintenant `[]`, un objet ou un corps vide (toute erreur HTTP reste une erreur).
 - [ ] (T05a) `GET /display` : `lastAccessed` est-il un horodatage Unix en secondes (swagger : entier « in CMS time ») ou un texte « AAAA-MM-JJ HH:MM:SS » ? (le worker accepte les deux, le texte étant lu en heure de Paris)
 - [ ] (T05a) `GET /display` : le drapeau « écran autorisé » s'appelle bien `licensed` dans la réponse (1 = autorisé) — sinon les nouveaux écrans ne seront jamais détectés
 - [ ] (T05a) Après une demande de capture, Xibo remet-il `screenShotRequested` à 0 quand le player a envoyé l'image ? (le worker attend ce passage à 0, 30 s au plus) ; délai réel sur LG, Samsung et Android
@@ -123,7 +124,7 @@ Contrat exact : `docs/xibo/swagger.json` (Swagger 2.0, version API « 4.0 », `b
 - [ ] (T06a tour 2) `DELETE /layout/{layoutId}` : supprime-t-il aussi sa campagne propre et les événements de cette campagne ? (le mock le fait ; le job supprime de toute façon l'événement de l'écran avant)
 - [ ] (T06a tour 2) `POST /displaygroup/{id}/display/unassign` avec `displayId[]` : retire bien les écrans listés (et seulement eux) ?
 - [ ] (T06a tour 2) Pas à pas : 1) préparer un écran de test ; 2) dans Xibo, renommer sa playlist et son groupe, ajouter un second écran dans son groupe ; 3) relancer la préparation (réattribuer au même client) : mêmes objets (mêmes numéros), noms `tevee-ecran-…` remis, le second écran retiré du groupe, aucun nouveau layout ; 4) supprimer la playlist dans Xibo, relancer : nouvelle playlist, nouveau layout qui la contient, ancien layout supprimé, un seul événement « toujours » ; 5) créer un événement qui vise ce groupe ET un autre écran, réattribuer à un autre client : la tâche doit échouer avec « l'équipe Tevee doit intervenir », sans rien supprimer, et une alerte admin doit donner le numéro de l'événement.
-- [ ] (T05a) Comment récupérer l'image de la capture par l'API (à adapter dans `fetchScreenshotImage`, `src/worker/jobs/screenshot.ts`) et son format (PNG ou JPEG)
+- [x] (T05a, confirmé en T18 sur le vrai Xibo 4.5.6) Image de la capture : `GET /api/display/screenshot/{displayId}` → `200`, `image/jpeg` (route déjà utilisée par `fetchScreenshotImage`, `src/worker/jobs/screenshot.ts`).
 - [ ] (T07a) `GET /library?media=<nom>` : recherche partielle par nom (le code ne garde que le nom exact `tevee-media-<id>`) ; vérifier qu'un média tout juste envoyé apparaît tout de suite dans la liste
 - [ ] (T07a) Xibo refuse-t-il deux médias du même nom (« Media you own already has this name ») ? Si oui, un renvoi après réponse perdue serait refusé au lieu de créer un doublon (le code cherche de toute façon le nom avant d'envoyer)
 - [ ] (T07a) Un envoi de grosse vidéo qui dépasse le délai : Xibo garde-t-il le fichier une fois reçu ? (le worker le recherche par son nom avant de renvoyer)

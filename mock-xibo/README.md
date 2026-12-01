@@ -25,7 +25,8 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
 
 ## Routes propres au mock (n'existent pas sur le vrai Xibo)
 
-- `GET /api/display/screenshot/{displayId}` : dernière capture (PNG).
+- `GET /api/display/screenshot/{displayId}` : dernière capture (PNG). Absente du swagger, mais existe sur le vrai Xibo 4.5.6 (qui renvoie un JPEG, T18).
+- `PUT /api/display/requestscreenshot/{displayId}` : répond `200` avec le corps `[]`, comme le vrai Xibo 4.5.6 (T18).
 - API de contrôle, sans authentification :
   - `POST /__control/reset` : remet les données de départ.
   - `POST /__control/fault` avec un JSON :

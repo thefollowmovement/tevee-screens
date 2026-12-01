@@ -9,9 +9,10 @@
 // - Mode strict : un paramètre inconnu de la route renvoie 400 (le vrai Xibo
 //   l'ignorerait ; ici cela sert à attraper les fautes de frappe du client).
 //
-// Routes PROPRES AU MOCK (absentes du vrai Xibo) :
+// Routes ABSENTES DU SWAGGER :
 // - GET  /api/display/screenshot/{displayId} : dernière capture (PNG) générée
-//   après PUT /api/display/requestscreenshot/{displayId}.
+//   après PUT /api/display/requestscreenshot/{displayId}. Existe sur le vrai
+//   Xibo 4.5.6 (confirmé par Mehdi, T18 : 200, image/jpeg).
 // - API de contrôle (sans authentification) :
 //   POST /__control/reset                    remet le jeu de données de départ
 //   POST /__control/fault   {type:"http", path, method?, status?, delayMs?, times?, network?,
@@ -403,7 +404,7 @@ interface RouteDef {
   path: string;
   /** Paramètres (query / formulaire) lus par la route. */
   params: string[];
-  /** Route propre au mock, absente du vrai Xibo. */
+  /** Route absente du swagger (propre au mock, ou relevée sur le vrai Xibo sans figurer au swagger). */
   mockOnly?: boolean;
   /** Route d'authentification (non décrite en client_credentials dans le swagger). */
   auth?: boolean;
@@ -557,7 +558,8 @@ export const ROUTES: RouteDef[] = [
           d.screenShotRequested = 0;
         });
       }
-      return ok(displayJson(d));
+      // Réponse exacte du vrai Xibo 4.5.6 (relevée par Mehdi, T18) : 200, corps `[]`.
+      return ok([]);
     },
   },
   {
