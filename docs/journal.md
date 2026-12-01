@@ -2,6 +2,26 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-01 05:40 — Session automatique
+- Tickets fusionnés :
+  - **T14o — l'app sur téléphone, avec de vraies données** (commit de fusion a022f32, 3 tours ; vérification complète **verte** (7 452 tests) et construction de l'app verte). Ce que ça change : un nouveau test vérifie, sur un écran de téléphone (360 px), en français et en anglais, avec un commerce de démonstration bien rempli, qu'aucune page du commerçant ne glisse sur le côté et que chaque bouton, lien, case ou liste fait au moins 44 × 44 px (la taille d'un doigt). Corrigés au passage : le petit lien « Modifier » / « Edit » de la légende du planning, et les noms de photos de téléphone (« IMG_2026…jpg ») ou très longs qui élargissaient les pages « Diffusion express », « Planning » et « Campagnes ».
+  - **T14p — petites reprises, rien de visible pour les commerçants** (commit de fusion 1463f7d, 2 tours : au 1er tour relecteur APPROUVÉ et QA VALIDÉ avec 69 tests ajoutés ; la vérification complète a ensuite trouvé qu'un des nouveaux tests écrivait une adresse de serveur de test sous une forme refusée par notre contrôle « aucun vrai Xibo dans le code » → corrigé au 2e tour ; vérification complète **verte** (7 543 tests) et construction vertes). Ce que ça change :
+    - **Arrêt du worker** : si on arrête le worker pendant qu'il lit l'état des écrans, il s'arrête juste après, sans lancer d'autres travaux ni envoyer un nouvel e-mail d'alerte. Ce qui n'a pas été fait repart au redémarrage.
+    - **Connexion à Xibo** : si la réponse de Xibo à la demande d'accès (le « token ») est anormalement grosse (plus de 128 Ko, alors qu'un vrai token fait quelques centaines d'octets), l'app refuse proprement au lieu de tout lire en mémoire, avec un message clair qui invite à vérifier l'adresse de Xibo.
+    - **Journal d'audit (admin)** : les détails raccourcis à 300 caractères ne coupent plus un emoji en deux.
+    - **Bouton « Rafraîchir la capture »** : si un échec de capture apparaît pendant qu'on envoie la demande, l'app n'affiche plus en même temps « Capture demandée » et l'échec (messages contradictoires) : seul l'échec reste.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14p** découpé dans T14 (reprises des notes T10a2, T14l, T14m, T14n). Plafond de la réponse du token fixé à **128 Ko** (et pas 64 Ko) parce qu'un test existant exige qu'un token de 100 Ko soit accepté. Règle du bouton de capture écrite dans `docs/decisions.md`, section « 2026-12-01 — T14p ». Pas de changement de la base.
+  - Vérifications faites avec le vrai `ffmpeg` (`FFMPEG_PATH=/usr/bin/ffmpeg`), comme les fois précédentes.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Après la mise à jour, démarrer l'app et le worker : ils doivent se connecter à Xibo normalement. Il ne doit y avoir aucune ligne « Réponse trop lourde de Xibo lors de la demande de token » dans les journaux. Si votre Xibo est derrière un proxy qui compresse (gzip), vérifier que la connexion marche toujours.
+  2. Arrêter le worker (Ctrl+C) pendant qu'il tourne : le message « Arrêt propre du worker » doit apparaître, sans e-mail d'alerte envoyé après l'arrêt ; au redémarrage, les e-mails en attente partent.
+  3. Dans un vrai navigateur, page « Mes écrans » : cliquer sur « Rafraîchir la capture » d'un écran dont la capture précédente vient d'échouer. L'échec doit s'afficher seul (pas « Capture demandée » à côté), et le bouton doit redevenir cliquable.
+  4. Sur un vrai téléphone (T14o) : envoyer une photo prise à l'appareil (nom `IMG_…jpg`) dans la médiathèque d'un client de test, puis ouvrir « Diffusion express », « Campagnes » et « Planning » : la page ne doit jamais glisser sur le côté, et tous les boutons doivent se toucher facilement du doigt.
+- Petites remarques notées pour plus tard (section T14 du backlog, notes T14p) : message « capture trop lourde » possible à tort si le token trop gros arrive pendant une capture (très rare) ; un cas limite du bouton de capture (même échec avant et après le clic) imposé par un ancien test ; une limite de l'outil de test du bouton.
+- Prochain ticket : suite de T14 — remise en ordre des 8 tests de bout en bout qui se gênent entre eux (notés en T14o), puis les autres reprises de la section T14. **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; sur la page des écarts, faut-il aussi cacher « Aucun écart » quand une revérification a été « reportée » ? ; faut-il aussi masquer « déjà demandée » quand un échec de capture apparaît pendant l'envoi ?
+
 ## 2026-12-01 02:40 — Session automatique
 - Tickets fusionnés : aucun cette session.
 - Ticket presque fini, **pas encore fusionné** : **T14o — l'app sur téléphone, avec de vraies données** (branche `feat/T14o-telephone-donnees`, 3 tours ; au 3e tour : relecteur APPROUVÉ et QA VALIDÉ). Il ne reste que la vérification complète et la construction de l'app, puis la fusion : la vérification complète (environ 45 min) n'avait pas le temps de finir avant la fin de session. La prochaine session la relance et fusionne.
