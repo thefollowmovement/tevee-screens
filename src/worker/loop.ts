@@ -127,6 +127,9 @@ export function createWorkerLoop(
           } catch (error) {
             logger.error(`Synchro des écrans interrompue : ${errorMessage(error)}`);
           }
+          // `stop()` reçu pendant la synchro (T14p) : ni entretien, ni fin des
+          // diffusions express, ni nettoyage, ni nouvel e-mail, ni réconciliation.
+          if (stopped) break;
           try {
             await steps.maintain?.(deps);
           } catch (error) {

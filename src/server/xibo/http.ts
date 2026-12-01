@@ -56,7 +56,8 @@ export interface XiboRequestOptions {
    * aux réponses d'erreur (T14k) : lecture abandonnée de la même façon, et
    * l'erreur reste celle du code HTTP (introuvable, refusé…), sans le détail.
    * Sans `maxBytes`, le corps d'une réponse d'erreur est quand même plafonné à
-   * `MAX_ERROR_BODY_BYTES` (T14n) ; une réponse réussie est lue en entier.
+   * `MAX_ERROR_BODY_BYTES` (T14n) ; une réponse réussie est lue en entier
+   * (sauf celle de la demande de token : `MAX_TOKEN_BODY_BYTES`, T14p).
    */
   maxBytes?: number;
 }
@@ -103,6 +104,13 @@ const LISTE_MODIFIEE = Symbol("liste modifiée pendant la lecture");
  * Un `maxBytes` explicite reste prioritaire, qu'il soit plus petit ou plus grand.
  */
 export const MAX_ERROR_BODY_BYTES = 64 * 1024;
+/**
+ * Plafond du corps de la réponse RÉUSSIE à la demande de token (T14p) :
+ * 128 Kio. Un vrai token OAuth2 tient en quelques centaines d'octets ; le
+ * plafond reste large (deux fois celui des erreurs) pour tolérer des champs en
+ * plus. Au-delà : `XiboResponseTooLargeError`, lecture abandonnée, sans nouvel essai.
+ */
+export const MAX_TOKEN_BODY_BYTES = 128 * 1024;
 /** Longueur maximale d'un texte de Xibo repris dans nos messages, en unités UTF-16. */
 const MAX_XIBO_TEXT_LENGTH = 500;
 
@@ -324,19 +332,33 @@ export class XiboHttp {
       contentType: FORM_CONTENT_TYPE,
     });
     // Demander un token ne modifie rien dans Xibo : toujours réessayable.
-    const lue = await this.#envoyer(
-      {
-        url: `${this.#baseUrl}${TOKEN_ROUTE}`,
-        init: {
-          method: "POST",
-          headers: { "Content-Type": FORM_CONTENT_TYPE, Accept: "application/json" },
-          body: toSearchParams(form).toString(),
+    // Corps plafonné (T14p), y compris pour une réponse réussie.
+    let lue: ReponseLue;
+    try {
+      lue = await this.#envoyer(
+        {
+          url: `${this.#baseUrl}${TOKEN_ROUTE}`,
+          init: {
+            method: "POST",
+            headers: { "Content-Type": FORM_CONTENT_TYPE, Accept: "application/json" },
+            body: toSearchParams(form).toString(),
+          },
         },
-      },
-      operation,
-      true,
-      this.#timeoutMs,
-    );
+        operation,
+        true,
+        this.#timeoutMs,
+        undefined,
+        MAX_TOKEN_BODY_BYTES,
+      );
+    } catch (erreur) {
+      if (erreur instanceof XiboResponseTooLargeError) {
+        throw new XiboResponseTooLargeError(
+          `Réponse trop lourde de Xibo lors de la demande de token (plus de ${MAX_TOKEN_BODY_BYTES} octets) : lecture abandonnée (vérifier XIBO_URL).`,
+          { operation, status: erreur.status },
+        );
+      }
+      throw erreur;
+    }
     if (lue.status >= 300 && lue.status < 400) throw this.#erreurRedirection(lue.status, operation);
     if (lue.status === 400 || lue.status === 401 || lue.status === 403) {
       throw new XiboAuthError(
@@ -406,9 +428,11 @@ export class XiboHttp {
 
   /**
    * Envoie la requête et lit le corps de la réponse (en entier pour une
-   * réponse réussie sans `maxBytes`, plafonné pour une réponse d'erreur), avec
-   * délai maximal (couvrant aussi la lecture du corps) et nouvelles tentatives
-   * selon la règle.
+   * réponse réussie sans `maxBytes` ni `maxBytesSucces`, plafonné pour une
+   * réponse d'erreur), avec délai maximal (couvrant aussi la lecture du corps)
+   * et nouvelles tentatives selon la règle. `maxBytesSucces` ne plafonne que
+   * les réponses réussies (demande de token, T14p) ; les erreurs gardent
+   * `MAX_ERROR_BODY_BYTES`.
    */
   async #envoyer(
     envoi: Envoi,
@@ -416,6 +440,7 @@ export class XiboHttp {
     idempotent: boolean,
     timeoutMs: number,
     maxBytes?: number,
+    maxBytesSucces?: number,
   ): Promise<ReponseLue> {
     for (let tentative = 0; ; tentative++) {
       const peutReessayer = tentative < this.#retries;
@@ -442,7 +467,7 @@ export class XiboHttp {
       }
       // Réponse d'erreur sans `maxBytes` : plafond par défaut (T14n).
       const enErreur = reponse.status < 200 || reponse.status >= 300;
-      const limite = maxBytes ?? (enErreur ? MAX_ERROR_BODY_BYTES : undefined);
+      const limite = maxBytes ?? (enErreur ? MAX_ERROR_BODY_BYTES : maxBytesSucces);
       try {
         const corps = await lireCorps(reponse, operation, limite);
         return { status: reponse.status, headers: reponse.headers, corps, essais: tentative + 1 };

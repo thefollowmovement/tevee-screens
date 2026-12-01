@@ -16,6 +16,13 @@ import { CAPTURE_IDLE } from "./capture-messages";
  * jamais « Capture demandée » à côté d'un échec. L'effacement est mémorisé
  * (T14l) : le message ne revient pas si l'échec disparaît ensuite. Un nouveau
  * clic le réaffiche.
+ *
+ * Échec apparu PENDANT l'envoi (T14p) : on ne sait pas s'il concerne la
+ * nouvelle demande ou une précédente. Règle : si la réponse est « Capture
+ * demandée » et que l'échec affiché à son arrivée n'est pas celui qui était
+ * affiché au moment du clic, le message n'est pas affiché (effacé jusqu'au
+ * prochain clic, comme en T14l) : l'échec reste seul visible, jamais les deux
+ * ensemble. Les autres réponses (« déjà demandée », erreurs) restent affichées.
  */
 export function CaptureButton({
   screenId,
@@ -38,10 +45,15 @@ export function CaptureButton({
   // effacement du message mémorisé jusqu'au prochain clic (T14l) : si l'échec
   // cesse ensuite d'être affiché, le vieux message ne revient pas.
   const [answer, setAnswer] = useState({ state, failureId, cleared: false });
+  // Échec affiché par la carte au moment du dernier clic (T14p).
+  const [failureAtClick, setFailureAtClick] = useState(failureId);
   let current = answer;
   if (answer.state !== state) {
     // Nouvelle réponse (nouveau clic) : on note l'échec affiché à ce moment.
-    current = { state, failureId, cleared: false };
+    // « Capture demandée » alors qu'un échec est apparu pendant l'envoi : effacé
+    // d'emblée (règle T14p, voir plus haut).
+    const failedWhileSending = state.status === "requested" && failureId !== null && failureId !== failureAtClick;
+    current = { state, failureId, cleared: failedWhileSending };
     setAnswer(current);
   } else if (!answer.cleared && failureId !== null && failureId !== answer.failureId) {
     // Nouvel échec affiché par la carte : message effacé jusqu'au prochain clic.
@@ -50,7 +62,7 @@ export function CaptureButton({
   }
   const message = current.cleared ? null : state.message;
   return (
-    <form action={formAction} className="flex flex-1 flex-col gap-2">
+    <form action={formAction} onSubmit={() => setFailureAtClick(failureId)} className="flex flex-1 flex-col gap-2">
       <input type="hidden" name="screenId" value={screenId} />
       {/* Espace affiché par cette page : refusé s'il a changé dans un autre onglet. */}
       <input type="hidden" name="espaceClientId" value={espaceClientId} />
