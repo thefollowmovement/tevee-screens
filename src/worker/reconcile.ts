@@ -145,7 +145,7 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
       mediaIds.length === 0
         ? []
         : await db
-            .select({ id: media.id, name: media.name, xiboMediaId: media.xiboMediaId })
+            .select({ id: media.id, name: media.name, xiboMediaId: media.xiboMediaId, loopXiboMediaId: media.loopXiboMediaId })
             .from(media)
             .where(and(inArray(media.id, mediaIds), eq(media.clientId, clientId)));
     const byId = new Map(rows.map((r) => [r.id, r]));
@@ -157,7 +157,9 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
         publishedItems = null;
         break;
       }
-      publishedItems.push({ xiboMediaId: m.xiboMediaId, mediaName: m.name });
+      // T19a : une vidéo seule, sans durée choisie, peut être publiée avec sa version longue.
+      const loop = items.length === 1 && item.durationSeconds === null ? m.loopXiboMediaId : null;
+      publishedItems.push({ xiboMediaId: m.xiboMediaId, mediaName: m.name, loopXiboMediaId: loop });
     }
   }
 

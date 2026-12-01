@@ -376,6 +376,45 @@ export async function recompressVideo(
 }
 
 /**
+ * T19a : version longue d'une vidéo, la même répétée `repeats` fois, SANS
+ * réencodage (`-stream_loop`, copie des pistes) : rapide et sans perte.
+ * `-stream_loop` compte les répétitions EN PLUS de la première lecture.
+ */
+export function videoLoopArgs(input: string, output: string, repeats: number): string[] {
+  if (!Number.isInteger(repeats) || repeats < 2) throw new MediaToolError("Nombre de répétitions invalide.");
+  return [
+    ...BASE_ARGS,
+    "-stream_loop",
+    String(repeats - 1),
+    ...inputArgs("video", input),
+    "-map",
+    "0:v:0",
+    "-map",
+    "0:a:0?",
+    "-map_metadata",
+    "-1",
+    "-c",
+    "copy",
+    "-movflags",
+    "+faststart",
+    "-f",
+    "mp4",
+    output,
+  ];
+}
+
+export async function makeVideoLoop(
+  ffmpeg: string,
+  input: string,
+  output: string,
+  repeats: number,
+  timeoutMs: number,
+): Promise<void> {
+  const { stderr } = await runToolDetailed(ffmpeg, videoLoopArgs(input, output, repeats), { timeoutMs });
+  assertNoDecodeError(ffmpeg, stderr);
+}
+
+/**
  * Décode tout le fichier sans rien écrire (`-f null`) : erreur si ffmpeg
  * signale la moindre erreur de lecture (fichier coupé, données abîmées).
  */

@@ -19,6 +19,11 @@
 //
 // SÉCURITÉ (screen-guard.ts) : l'écran doit appartenir au client de la tâche
 // au démarrage et avant CHAQUE écriture dans Xibo.
+//
+// T19a (video-loop.ts) : une liste d'UNE seule vidéo, sans durée choisie,
+// est publiée avec la version longue de la vidéo (la même, répétée) ; dès
+// qu'un 2e élément apparaît, le fichier d'origine revient. L'instantané publié
+// reste celui de l'élément d'origine (le commerçant ne voit rien).
 import { isDeepStrictEqual } from "node:util";
 import { and, eq } from "drizzle-orm";
 import { PUBLISH_REQUESTS_KEY, type Media, type Screen, type ScreenItem } from "@/server/auth";
@@ -40,6 +45,7 @@ import { assertMediaReady, MediaConvertingError, usingMedia, waitForMedia } from
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { assertScreenStillOwned, guardXiboWrites, ManualInterventionError, raiseAdminAlert } from "./screen-guard";
 import { captureAndStore } from "./screenshot";
+import { cleanUnusedVideoLoops, ensureVideoLoop, wantsVideoLoop, type VideoLoopOptions } from "./video-loop";
 
 /** Durée d'affichage d'une image sans durée choisie (secondes). */
 export const DEFAULT_IMAGE_DURATION_SECONDS = 10;
@@ -67,6 +73,8 @@ function stepsOf(statuses: Statuses): JobStep[] {
 interface Entry {
   item: ScreenItem;
   media: Media;
+  /** Média Xibo publié pour cet élément : l'original, ou sa version longue (T19a). */
+  xiboMediaId: number;
 }
 
 /** Ce que Xibo doit avoir pour un élément : durée (useDuration) et période (secondes Unix). */
@@ -143,6 +151,7 @@ interface Ctx {
   screen: Screen;
   xibo: XiboClient;
   playlistId: number;
+  options: VideoLoopOptions;
 }
 
 /** Enregistre le widget d'un élément (écriture système, seulement si l'écran a toujours le même client). */
@@ -165,7 +174,7 @@ async function readEntries(c: Ctx): Promise<Entry[]> {
     // Refus métier montrés tels quels au commerçant (voir readableRefusal).
     if (media.deletingAt !== null) throw new JobRefusedError(PUBLISH_MEDIA_DELETING(media.name));
     if (media.xiboMediaId === null) throw new JobRefusedError(PUBLISH_MEDIA_NOT_READY(media.name));
-    entries.push({ item, media });
+    entries.push({ item, media, xiboMediaId: media.xiboMediaId });
   }
   return entries;
 }
@@ -206,7 +215,7 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
   // a) Widget enregistré, toujours présent et du bon média.
   for (const e of entries) {
     const w = e.item.xiboWidgetId !== null ? byId.get(e.item.xiboWidgetId) : undefined;
-    if (w && !claimed.has(w.widgetId) && widgetHasMedia(w, e.media.xiboMediaId!)) {
+    if (w && !claimed.has(w.widgetId) && widgetHasMedia(w, e.xiboMediaId)) {
       assigned.set(e.item.id, w);
       claimed.add(w.widgetId);
     }
@@ -214,7 +223,7 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
   // b) Sinon, un widget du même média pas encore attribué (création dont la réponse s'est perdue).
   for (const e of entries) {
     if (assigned.has(e.item.id)) continue;
-    const w = widgets.find((x) => !claimed.has(x.widgetId) && widgetHasMedia(x, e.media.xiboMediaId!));
+    const w = widgets.find((x) => !claimed.has(x.widgetId) && widgetHasMedia(x, e.xiboMediaId));
     if (!w) continue;
     assigned.set(e.item.id, w);
     claimed.add(w.widgetId);
@@ -223,7 +232,7 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
   // T20 : avant toute écriture, chaque média à AJOUTER doit être prêt dans
   // Xibo (sinon attente) ; ceux déjà dans la liste ne sont pas relus.
   for (const e of entries) {
-    if (!assigned.has(e.item.id)) await mediaReady(e, () => assertMediaReady(xibo, e.media.xiboMediaId!, tooLarge(e)));
+    if (!assigned.has(e.item.id)) await mediaReady(e, () => assertMediaReady(xibo, e.xiboMediaId, tooLarge(e)));
   }
   // c) Retraits : tout widget qui ne correspond à aucun élément demandé.
   for (const w of widgets) {
@@ -242,9 +251,9 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
     const want = desiredDuration(e);
     const known = new Set([...claimed, ...widgets.map((w) => w.widgetId)]);
     const after = await mediaReady(e, () =>
-      usingMedia(xibo, e.media.xiboMediaId!, tooLarge(e), () =>
+      usingMedia(xibo, e.xiboMediaId, tooLarge(e), () =>
         xibo.assignMediaToPlaylist(playlistId, {
-          mediaIds: [e.media.xiboMediaId!],
+          mediaIds: [e.xiboMediaId],
           useDuration: want.useDuration,
           duration: want.duration,
         }),
@@ -252,7 +261,7 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
     );
     writes += 1;
     const list = after.widgets ?? (await readPlaylist(xibo, playlistId))?.widgets ?? [];
-    const w = list.find((x) => !known.has(x.widgetId) && widgetHasMedia(x, e.media.xiboMediaId!));
+    const w = list.find((x) => !known.has(x.widgetId) && widgetHasMedia(x, e.xiboMediaId));
     if (!w) throw new JobRetryableError("Ajout envoyé mais introuvable dans la liste de l'écran : nouvel essai prévu.");
     assigned.set(e.item.id, w);
     claimed.add(w.widgetId);
@@ -297,10 +306,27 @@ async function publishRequestsCounter(run: JobRun): Promise<unknown> {
   return row?.payload[PUBLISH_REQUESTS_KEY] ?? null;
 }
 
+/**
+ * T19a : une seule vidéo sans durée choisie → sa version longue (créée et
+ * envoyée si besoin) ; sinon, ou si elle ne peut pas être faite, l'original.
+ */
+async function chooseVideoLoop(c: Ctx, entries: Entry[]): Promise<void> {
+  if (!wantsVideoLoop(entries.map((e) => ({ media: e.media, durationSeconds: e.item.durationSeconds })))) return;
+  const e = entries[0]!;
+  const loop = await ensureVideoLoop(c.run, c.xibo, e.media, c.options);
+  if (loop !== null) e.xiboMediaId = loop;
+}
+
 /** Étape 1 complète : diff minimal envoyé à Xibo, entrées publiées renvoyées. */
 async function sendContent(c: Ctx): Promise<Entry[]> {
   const entries = await readEntries(c);
+  await chooseVideoLoop(c, entries);
   await syncPlaylist(c, entries);
+  // T19a : versions longues du client devenues inutiles (n'échoue jamais la publication).
+  await cleanUnusedVideoLoops(c.run, c.xibo, c.run.job.clientId!, {
+    screenId: c.screen.id,
+    list: entries.map((e) => ({ mediaId: e.media.id, durationSeconds: e.item.durationSeconds })),
+  });
   return entries;
 }
 
@@ -371,65 +397,69 @@ async function publishOnce(c: Ctx): Promise<JobOutcome> {
   return { status: "succeeded" };
 }
 
-export const publishHandler: JobHandler = {
-  // Chaque élément cherche son widget avant d'en créer un : refaire la tâche
-  // après un résultat incertain ne crée pas de doublon.
-  verifyUncertain: async () => "retry",
+export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler {
+  return {
+    // Chaque élément cherche son widget avant d'en créer un : refaire la tâche
+    // après un résultat incertain ne crée pas de doublon.
+    verifyUncertain: async () => "retry",
 
-  async run(run: JobRun) {
-    const { job, access, data, deps } = run;
-    const screenId = job.payload.screenId;
-    if (typeof screenId !== "string" || screenId === "") {
-      throw new JobRefusedError("Publication invalide : écran non précisé.");
-    }
-    if (job.clientId === null) throw new JobRefusedError("Publication invalide : aucun client.");
-    // Relecture via la garde, limitée au client du job (payload non fiable).
-    const screen = await data.screens.get(access, screenId);
-    await assertScreenStillOwned(run, screen.id);
-    if (screen.xiboPlaylistId === null || screen.xiboDisplayGroupId === null) {
-      throw new JobRefusedError(PUBLISH_SCREEN_NOT_READY);
-    }
-    const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
-    const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId };
+    async run(run: JobRun) {
+      const { job, access, data, deps } = run;
+      const screenId = job.payload.screenId;
+      if (typeof screenId !== "string" || screenId === "") {
+        throw new JobRefusedError("Publication invalide : écran non précisé.");
+      }
+      if (job.clientId === null) throw new JobRefusedError("Publication invalide : aucun client.");
+      // Relecture via la garde, limitée au client du job (payload non fiable).
+      const screen = await data.screens.get(access, screenId);
+      await assertScreenStillOwned(run, screen.id);
+      if (screen.xiboPlaylistId === null || screen.xiboDisplayGroupId === null) {
+        throw new JobRefusedError(PUBLISH_SCREEN_NOT_READY);
+      }
+      const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
+      const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId, options };
 
-    try {
-      for (let round = 0; round < MAX_ROUNDS; round += 1) {
-        // Lu AVANT de lire la liste demandée : toute demande ultérieure le change.
-        const counter = await publishRequestsCounter(run);
-        const outcome = await publishOnce(c);
-        if (outcome.status !== "succeeded") return outcome;
-        // Republication demandée pendant l'envoi : on renvoie le contenu le plus récent.
-        if (!isDeepStrictEqual(await publishRequestsCounter(run), counter)) continue;
-        // Le moteur ne déclare la réussite que si le compteur n'a toujours pas
-        // bougé, dans la même écriture (une demande arrivée après cette
-        // relecture remet la tâche « à faire » : rien n'est perdu).
-        return {
-          status: "succeeded",
-          onlyIfPayload: { key: PUBLISH_REQUESTS_KEY, value: counter, requeueMessage: PUBLISH_REQUESTED_AGAIN },
-        };
+      try {
+        for (let round = 0; round < MAX_ROUNDS; round += 1) {
+          // Lu AVANT de lire la liste demandée : toute demande ultérieure le change.
+          const counter = await publishRequestsCounter(run);
+          const outcome = await publishOnce(c);
+          if (outcome.status !== "succeeded") return outcome;
+          // Republication demandée pendant l'envoi : on renvoie le contenu le plus récent.
+          if (!isDeepStrictEqual(await publishRequestsCounter(run), counter)) continue;
+          // Le moteur ne déclare la réussite que si le compteur n'a toujours pas
+          // bougé, dans la même écriture (une demande arrivée après cette
+          // relecture remet la tâche « à faire » : rien n'est perdu).
+          return {
+            status: "succeeded",
+            onlyIfPayload: { key: PUBLISH_REQUESTS_KEY, value: counter, requeueMessage: PUBLISH_REQUESTED_AGAIN },
+          };
+        }
+        // Toujours redemandée : la tâche est reprise tout de suite (rien n'est perdu).
+        return { status: "requeue", message: PUBLISH_REQUESTED_AGAIN };
+      } catch (error) {
+        if (error instanceof MediaConvertingError) {
+          // T20 : un média à ajouter est en préparation dans Xibo : la publication attend. En général
+          // rien n'a été écrit (vérification avant toute écriture) ; si Xibo refuse l'ajout lui-même
+          // (étape d), des retraits ont pu être faits : le nouvel essai repart du diff, sans doublon.
+          const outcome = await waitForMedia(run, error, {
+            waiting: PUBLISH_WAITING_MEDIA,
+            timeout: PUBLISH_MEDIA_PREPARING_TIMEOUT(error.mediaName ?? "?"),
+          });
+          await run.setSteps(stepsOf({ sent: "waiting" }), "sent");
+          return outcome;
+        }
+        if (error instanceof ManualInterventionError) {
+          await raiseAdminAlert(
+            run,
+            PUBLISH_ALERT,
+            `Écran « ${screen.name} » (écran Xibo n° ${screen.xiboDisplayId}) : ${error.adminDetail}`,
+          );
+        }
+        throw error;
       }
-      // Toujours redemandée : la tâche est reprise tout de suite (rien n'est perdu).
-      return { status: "requeue", message: PUBLISH_REQUESTED_AGAIN };
-    } catch (error) {
-      if (error instanceof MediaConvertingError) {
-        // T20 : un média à ajouter est en préparation dans Xibo : la publication attend. En général
-        // rien n'a été écrit (vérification avant toute écriture) ; si Xibo refuse l'ajout lui-même
-        // (étape d), des retraits ont pu être faits : le nouvel essai repart du diff, sans doublon.
-        const outcome = await waitForMedia(run, error, {
-          waiting: PUBLISH_WAITING_MEDIA,
-          timeout: PUBLISH_MEDIA_PREPARING_TIMEOUT(error.mediaName ?? "?"),
-        });
-        await run.setSteps(stepsOf({ sent: "waiting" }), "sent");
-        return outcome;
-      }
-      if (error instanceof ManualInterventionError) {
-        await raiseAdminAlert(
-          run,
-          PUBLISH_ALERT,
-          `Écran « ${screen.name} » (écran Xibo n° ${screen.xiboDisplayId}) : ${error.adminDetail}`,
-        );
-      }
-      throw error;
-    }
-  },
-};
+    },
+  };
+}
+
+export const publishHandler: JobHandler = createPublishHandler();
