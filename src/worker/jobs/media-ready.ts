@@ -44,6 +44,17 @@ export class MediaConvertingError extends Error {
   }
 }
 
+/** Média refusé par Xibo (released = 2, « trop grand ») : échec définitif, sauf repli prévu par l'appelant (T19a). */
+export class MediaTooLargeError extends JobRefusedError {
+  override name = "MediaTooLargeError";
+  constructor(
+    message: string,
+    readonly xiboMediaId: number,
+  ) {
+    super(message);
+  }
+}
+
 /** Messages (commerçant) propres à chaque type de tâche. */
 export interface MediaReadyMessages {
   /** Image trop grande (échec définitif immédiat). */
@@ -64,7 +75,7 @@ function raise(state: XiboMediaReleaseState, xiboMediaId: number, messages: Pick
   if (state === "converting") {
     throw new MediaConvertingError(xiboMediaId, `média Xibo n° ${xiboMediaId} en cours de conversion`);
   }
-  if (state === "tooLarge") throw new JobRefusedError(messages.tooLarge);
+  if (state === "tooLarge") throw new MediaTooLargeError(messages.tooLarge, xiboMediaId);
 }
 
 /** Vérifie que le média est prêt avant de l'utiliser (sinon attente ou échec définitif). */
@@ -112,6 +123,19 @@ export async function usingMedia<T>(
 function waitStarts(run: JobRun): Record<string, unknown> {
   const stored = run.job.payload[MEDIA_CONVERSION_KEY];
   return stored !== null && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
+}
+
+/**
+ * Cette tâche attend-elle déjà la conversion de ce média, et la limite
+ * d'attente n'est-elle pas encore dépassée ? (T19a : sinon la version longue
+ * n'est plus attendue et l'original est publié.)
+ */
+export function conversionWaitActive(run: JobRun, xiboMediaId: number): boolean {
+  const recorded = waitStarts(run)[String(xiboMediaId)];
+  if (typeof recorded !== "string") return false;
+  const since = new Date(recorded).getTime();
+  if (Number.isNaN(since)) return false;
+  return run.deps.now().getTime() - since < run.deps.config.mediaConversionWaitMs;
 }
 
 /**

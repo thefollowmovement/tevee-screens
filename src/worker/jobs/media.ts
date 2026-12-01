@@ -24,7 +24,7 @@ import {
   SERVER_PROCESSING_ERROR,
   SNIFF_BYTES,
 } from "@/server/media/formats";
-import { mediaFilePath, newIncomingPath, newThumbnailPath, xiboMediaName } from "@/server/media/paths";
+import { mediaFilePath, newIncomingPath, newThumbnailPath, xiboLoopMediaName, xiboMediaName } from "@/server/media/paths";
 import {
   checkDecodes,
   durationsMatch,
@@ -78,21 +78,25 @@ async function readMedia(run: JobRun): Promise<Media> {
   return media;
 }
 
-function mediaFile(storageDir: string, media: Media): string {
+export function mediaFile(storageDir: string, media: Media): string {
   const relative = mediaFilePath(media);
   if (!relative) throw new JobRefusedError("Média invalide : format inconnu.");
   return resolveInStorage(storageDir, relative);
 }
 
-/** Médias Xibo portant le nom stable de ce média (le filtre `media` de Xibo est partiel). */
-async function findInXibo(xibo: XiboClient, mediaId: string) {
-  const name = xiboMediaName(mediaId);
+/** Médias Xibo portant exactement ce nom (le filtre `media` de Xibo est partiel), le plus ancien d'abord. */
+export async function findNamedInXibo(xibo: XiboClient, name: string) {
   const found = await xibo.listMedia({ media: name });
   return found.filter((m) => m.name === name).sort((a, b) => a.mediaId - b.mediaId);
 }
 
+/** Médias Xibo portant le nom stable de ce média. */
+async function findInXibo(xibo: XiboClient, mediaId: string) {
+  return findNamedInXibo(xibo, xiboMediaName(mediaId));
+}
+
 /** Écriture système sur la ligne du média, limitée au client du job. */
-function mediaRow(media: Media) {
+export function mediaRow(media: Pick<Media, "id" | "clientId">) {
   return and(eq(mediaTable.id, media.id), eq(mediaTable.clientId, media.clientId));
 }
 
@@ -421,8 +425,10 @@ export function createDeleteMediaHandler(): JobHandler {
         };
       }
 
-      // 2. Suppression dans Xibo : les copies éventuelles (envoi à la réponse
-      //    perdue) d'abord, le média relié en dernier.
+      // 2. Suppression dans Xibo : la version longue (T19a, vidéo répétée)
+      //    et ses copies d'abord, puis les copies éventuelles du média (envoi
+      //    à la réponse perdue), le média relié en dernier. Une version longue
+      //    refusée par Xibo (encore utilisée) arrête tout : le média reste.
       //    Réponse incertaine (5xx, coupure, délai : Xibo a peut-être supprimé)
       //    → lecture rejouable : disparu = supprimé, on continue ; encore là =
       //    échec, l'état est levé et le média reste utilisable ; lecture
@@ -437,14 +443,30 @@ export function createDeleteMediaHandler(): JobHandler {
       let linkedMaybeGone = run.job.resultUncertain;
       let linkedConfirmedPresent = false;
       let undecided = false;
+      // Identifiants Xibo supprimés (ou déjà absents) pendant cette étape.
+      const gone = new Set<number>();
       try {
-        const copies = (await findInXibo(xibo, media.id)).map((m) => m.mediaId).filter((id) => id !== linked);
-        const ids = linked === null ? copies : [...copies, linked];
+        // Une seule lecture : le filtre `media` de Xibo est partiel, le nom du
+        // média ramène aussi celui de sa version longue (`…-boucle`).
+        const loop = media.loopXiboMediaId;
+        const named = await xibo.listMedia({ media: xiboMediaName(media.id) });
+        const byName = (name: string) =>
+          named.filter((m) => m.name === name).sort((a, b) => a.mediaId - b.mediaId).map((m) => m.mediaId);
+        const loopCopies = byName(xiboLoopMediaName(media.id)).filter((id) => id !== loop);
+        const loops = loop === null ? loopCopies : [...loopCopies, loop];
+        const copies = byName(xiboMediaName(media.id)).filter((id) => id !== linked);
+        const ids = [...loops, ...(linked === null ? copies : [...copies, linked])];
         for (const id of ids) {
           try {
             await xibo.deleteMedia(id, { forceDelete: false });
+            gone.add(id);
+            if (id === loop) await clearLoop(db, media, loop);
           } catch (error) {
-            if (error instanceof XiboNotFoundError) continue;
+            if (error instanceof XiboNotFoundError) {
+              gone.add(id);
+              if (id === loop) await clearLoop(db, media, loop);
+              continue;
+            }
             if (error instanceof XiboValidationError) {
               // Xibo refuse : le média est encore utilisé chez lui, donc présent.
               if (id === linked) linkedConfirmedPresent = true;
@@ -457,7 +479,12 @@ export function createDeleteMediaHandler(): JobHandler {
               undecided = true;
               throw error;
             }
-            if (!present) continue; // Xibo l'a bien supprimé : réponse perdue.
+            if (!present) {
+              // Xibo l'a bien supprimé : réponse perdue.
+              gone.add(id);
+              if (id === loop) await clearLoop(db, media, loop);
+              continue;
+            }
             if (id === linked) linkedConfirmedPresent = true;
             throw new JobRetryableError(
               `Xibo n'a pas supprimé le média : il est toujours dans la médiathèque des écrans (${error.status ? `Xibo en erreur, code ${error.status}` : "pas de réponse de Xibo"}).`,
@@ -476,6 +503,22 @@ export function createDeleteMediaHandler(): JobHandler {
           `${error instanceof Error ? error.message : String(error)} On ne sait pas encore si Xibo a déjà supprimé le média : il reste « en cours de suppression ».`,
           { resultatIncertain: true },
         );
+      }
+      // T19a : version longue enregistrée par une publication entre la lecture du média et
+      // l'état « en cours de suppression » → retirée aussi (jamais oubliée sans l'être de Xibo).
+      const [late] = await db
+        .select({ loop: mediaTable.loopXiboMediaId })
+        .from(mediaTable)
+        .where(mediaRow(media));
+      if (late?.loop != null) {
+        if (!gone.has(late.loop)) {
+          try {
+            await xibo.deleteMedia(late.loop, { forceDelete: false });
+          } catch (error) {
+            if (!(error instanceof XiboNotFoundError)) throw error;
+          }
+        }
+        await clearLoop(db, media, late.loop);
       }
       // La base reflète Xibo avant la suppression de la ligne.
       await db.update(mediaTable).set({ xiboMediaId: null }).where(mediaRow(media));
@@ -504,6 +547,14 @@ export function createDeleteMediaHandler(): JobHandler {
       return { status: "succeeded" };
     },
   };
+}
+
+/** T19a : la version longue n'est plus dans Xibo, la base l'oublie (seulement si elle n'a pas changé). */
+async function clearLoop(db: JobRun["deps"]["db"], media: Media, loop: number): Promise<void> {
+  await db
+    .update(mediaTable)
+    .set({ loopXiboMediaId: null })
+    .where(and(mediaRow(media), eq(mediaTable.loopXiboMediaId, loop)));
 }
 
 /** Utilisation apparue malgré l'état « en cours de suppression » (ne devrait pas arriver). */

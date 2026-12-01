@@ -41,3 +41,13 @@ export function newThumbnailPath(): string {
 export function xiboMediaName(mediaId: string): string {
   return `tevee-media-${mediaId}`;
 }
+
+/**
+ * T19a : nom stable, dans Xibo, de la version longue d'une vidéo (la vidéo
+ * répétée, envoyée quand elle est seule dans la liste d'un écran). Dérivé de
+ * l'identifiant du média : retrouvée après une réponse perdue, jamais partagée
+ * entre clients (l'identifiant est propre au média, donc au client).
+ */
+export function xiboLoopMediaName(mediaId: string): string {
+  return `${xiboMediaName(mediaId)}-boucle`;
+}

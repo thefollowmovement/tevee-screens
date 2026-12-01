@@ -37,6 +37,7 @@ import {
 import type { XiboClient, XiboScheduleEvent } from "@/server/xibo";
 import { errorMessage, type WorkerDeps } from "./deps";
 import { guardXiboWrites } from "./jobs/screen-guard";
+import { loneUntimedItem } from "./jobs/video-loop";
 import { ALERT_MESSAGE_MAX_LENGTH, truncateGraphemes } from "./text";
 import {
   compareScreen,
@@ -145,7 +146,7 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
       mediaIds.length === 0
         ? []
         : await db
-            .select({ id: media.id, name: media.name, xiboMediaId: media.xiboMediaId })
+            .select({ id: media.id, name: media.name, xiboMediaId: media.xiboMediaId, loopXiboMediaId: media.loopXiboMediaId })
             .from(media)
             .where(and(inArray(media.id, mediaIds), eq(media.clientId, clientId)));
     const byId = new Map(rows.map((r) => [r.id, r]));
@@ -157,7 +158,9 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
         publishedItems = null;
         break;
       }
-      publishedItems.push({ xiboMediaId: m.xiboMediaId, mediaName: m.name });
+      // T19a : une vidéo seule, sans durée choisie, peut être publiée avec sa version longue.
+      const loop = loneUntimedItem(items) === item ? m.loopXiboMediaId : null;
+      publishedItems.push({ xiboMediaId: m.xiboMediaId, mediaName: m.name, loopXiboMediaId: loop });
     }
   }
 

@@ -384,7 +384,8 @@ export function mediaRepository(db: Database) {
     async delete(ctx: AccessContext, id: string): Promise<void> {
       await db.transaction(async (tx) => {
         const existing = await findVisibleMedia(tx, ctx, id);
-        if (existing.xiboMediaId !== null) {
+        // T19a : sa version longue (vidéo répétée) aussi doit d'abord être retirée de Xibo.
+        if (existing.xiboMediaId !== null || existing.loopXiboMediaId !== null) {
           throw new ValidationError(
             "Ce média est encore dans Xibo : il doit d'abord y être supprimé.",
           );

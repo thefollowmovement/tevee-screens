@@ -409,6 +409,13 @@ export const media = pgTable(
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
     mimeType: text("mime_type").notNull(),
     xiboMediaId: integer("xibo_media_id").unique(),
+    /**
+     * T19a : version longue d'une vidéo dans Xibo (la vidéo répétée, envoyée
+     * quand elle est seule dans la liste d'un écran, pour éviter le flash noir
+     * à chaque boucle). Fichier dérivé, jamais montré au commerçant. Écrit
+     * seulement par le worker (publication, ménage, suppression du média).
+     */
+    loopXiboMediaId: integer("loop_xibo_media_id").unique(),
     thumbnailPath: text("thumbnail_path"),
     /** Durée d'une vidéo en millisecondes (ffprobe) ; nulle pour une image ou si inconnue. */
     durationMs: integer("duration_ms"),
