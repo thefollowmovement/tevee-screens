@@ -1,0 +1,361 @@
+import "server-only";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { isLocale, type Locale } from "@/i18n";
+import { translateAdmin } from "@/i18n/admin";
+import type { Database } from "@/server/db";
+import { accounts, clients, restaurants, userRestaurants, users } from "@/server/db/schema";
+import { writeAudit } from "../audit";
+import {
+  assertOnlyFields,
+  firstOrNotFound,
+  ownerForCreate,
+  requireAdmin,
+  requireGlobalAdmin,
+  assertIdentifier,
+  hasControlCharacters,
+  resolveScope,
+  scopeCondition,
+  type AccessContext,
+  type Executor,
+} from "../context";
+import { NotFoundError, ValidationError } from "../errors";
+
+export type User = typeof users.$inferSelect;
+export interface UserCreate {
+  /** Facultatif : better-auth (T04) peut fournir son propre identifiant. */
+  id?: string;
+  email: string;
+  name: string;
+  role: "admin" | "client";
+  clientId?: string | null;
+  active?: boolean;
+}
+export type UserUpdate = Partial<Pick<UserCreate, "email" | "name" | "active">>;
+
+const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+/** Compte « limité à certains restaurants » sans aucun restaurant choisi (création, page de l'admin). */
+export const RESTAURANT_CHOICE_REQUIRED = translateAdmin("fr", "admin.error.checkRestaurant");
+
+/** Message quand l'adresse e-mail appartient déjà à un compte. */
+export const USER_EMAIL_TAKEN = translateAdmin("fr", "admin.error.emailTaken");
+
+/** Violation d'unicité PostgreSQL (code 23505), éventuellement enveloppée par Drizzle. */
+function isUniqueViolation(error: unknown): boolean {
+  for (let e: unknown = error, depth = 0; e && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
+    if ((e as { code?: unknown }).code === "23505") return true;
+  }
+  return false;
+}
+
+async function findVisible(tx: Executor, ctx: AccessContext, id: string): Promise<User> {
+  const scope = resolveScope(ctx);
+  assertIdentifier(id, "utilisateur");
+  const [row] = await tx
+    .select()
+    .from(users)
+    .where(and(eq(users.id, id), scopeCondition(scope, users.clientId)));
+  if (!row) throw new NotFoundError("utilisateur");
+  return row;
+}
+
+/**
+ * Pose la restriction « restaurants » d'un compte client DANS la transaction
+ * de l'appelant (T15c1, T15c3) : chaque restaurant doit être du client du
+ * compte (sinon introuvable, rien n'est écrit), liste remplacée, une ligne de
+ * journal `user.restaurants`.
+ */
+async function applyRestaurantAccess(
+  tx: Executor,
+  ctx: AccessContext,
+  user: { id: string; email: string; clientId: string },
+  limited: boolean,
+  wanted: readonly string[],
+): Promise<User> {
+  if (wanted.length > 0) {
+    const found = await tx
+      .select({ id: restaurants.id })
+      .from(restaurants)
+      .where(and(eq(restaurants.clientId, user.clientId), inArray(restaurants.id, [...wanted])))
+      .for("share");
+    if (found.length !== wanted.length) throw new NotFoundError("restaurant");
+  }
+  const row = firstOrNotFound(
+    await tx.update(users).set({ limitedToRestaurants: limited }).where(eq(users.id, user.id)).returning(),
+    "utilisateur",
+  );
+  await tx.delete(userRestaurants).where(eq(userRestaurants.userId, user.id));
+  if (wanted.length > 0) {
+    await tx
+      .insert(userRestaurants)
+      .values(wanted.map((restaurantId) => ({ userId: user.id, restaurantId, clientId: user.clientId })));
+  }
+  await writeAudit(tx, ctx, {
+    action: "user.restaurants",
+    targetType: "user",
+    targetId: user.id,
+    clientId: user.clientId,
+    details: { email: user.email, limited, restaurantIds: [...wanted] },
+  });
+  return row;
+}
+
+export function usersRepository(db: Database) {
+  return {
+    /** Admin : tout le monde ; dans l'espace d'un client : les utilisateurs de ce client. */
+    async list(ctx: AccessContext): Promise<User[]> {
+      const scope = resolveScope(ctx);
+      return db
+        .select()
+        .from(users)
+        .where(scopeCondition(scope, users.clientId))
+        .orderBy(asc(users.email));
+    },
+
+    get(ctx: AccessContext, id: string): Promise<User> {
+      return findVisible(db, ctx, id);
+    },
+
+    /**
+     * Langue de l'interface de la personne CONNECTÉE (T16a), et d'elle seule :
+     * la ligne modifiée est celle de `ctx.userId`, jamais un identifiant venu
+     * du formulaire. Un admin dans l'espace d'un client change SA langue, pas
+     * celle des comptes du client. Pas de journal d'audit (préférence
+     * personnelle, sans effet sur les écrans).
+     */
+    async setOwnLocale(ctx: AccessContext, locale: unknown): Promise<Locale> {
+      resolveScope(ctx);
+      assertIdentifier(ctx.userId, "utilisateur");
+      if (!isLocale(locale)) throw new ValidationError({ key: "error.language.invalid" });
+      const owner =
+        ctx.role === "client" && ctx.clientId !== null
+          ? and(eq(users.role, "client"), eq(users.clientId, ctx.clientId))
+          : and(eq(users.role, "admin"), isNull(users.clientId));
+      firstOrNotFound(
+        await db
+          .update(users)
+          .set({ locale })
+          .where(and(eq(users.id, ctx.userId), owner))
+          .returning({ id: users.id }),
+        "utilisateur",
+      );
+      return locale;
+    },
+
+    /**
+     * Équipe Tevee (T15c3) : restaurants des comptes limités d'un client
+     * (identifiant du compte → restaurants, triés par nom). Un compte absent
+     * n'a aucune ligne (non limité, ou limité à aucun restaurant).
+     */
+    async restaurantAccessByUser(ctx: AccessContext, clientId: string): Promise<Map<string, string[]>> {
+      const scope = requireAdmin(ctx);
+      assertIdentifier(clientId, "client");
+      const rows = await db
+        .select({ userId: userRestaurants.userId, restaurantId: userRestaurants.restaurantId })
+        .from(userRestaurants)
+        .innerJoin(restaurants, eq(restaurants.id, userRestaurants.restaurantId))
+        .where(and(eq(userRestaurants.clientId, clientId), scopeCondition(scope, userRestaurants.clientId)))
+        .orderBy(asc(restaurants.name), asc(restaurants.id));
+      const byUser = new Map<string, string[]>();
+      for (const row of rows) byUser.set(row.userId, [...(byUser.get(row.userId) ?? []), row.restaurantId]);
+      return byUser;
+    },
+
+    /** Équipe Tevee seulement. Créer un admin : admin global seulement. */
+    async create(ctx: AccessContext, input: UserCreate): Promise<User> {
+      const scope = requireAdmin(ctx);
+      assertOnlyFields(input, ["id", "email", "name", "role", "clientId", "active"]);
+      let clientId: string | null;
+      if (input.role === "admin") {
+        requireGlobalAdmin(ctx);
+        if (input.clientId) {
+          throw new ValidationError("Un administrateur n'est rattaché à aucun client.");
+        }
+        clientId = null;
+      } else if (input.role === "client") {
+        clientId = ownerForCreate(scope, input.clientId, { nullable: false });
+      } else {
+        throw new ValidationError("Rôle inconnu.");
+      }
+      const values = { ...input, email: normalizeEmail(input.email), clientId };
+      return db.transaction(async (tx) => {
+        const [row] = await tx.insert(users).values(values).returning();
+        await writeAudit(tx, ctx, {
+          action: "user.create",
+          targetType: "user",
+          targetId: row!.id,
+          clientId,
+          details: { email: row!.email, role: row!.role },
+        });
+        return row!;
+      });
+    },
+
+    /**
+     * Équipe Tevee hors espace : crée un utilisateur CLIENT et son moyen de
+     * connexion (mot de passe DÉJÀ HACHÉ par better-auth), dans une seule
+     * transaction. Le client doit exister et être actif ; l'e-mail doit être
+     * libre (insensible à la casse). Le journal d'audit ne reçoit ni le mot de
+     * passe ni son empreinte.
+     */
+    async createClientUserWithPasswordHash(
+      ctx: AccessContext,
+      input: { email: string; name: string; clientId: string },
+      passwordHash: string,
+      options: { restaurantIds?: readonly string[] } = {},
+    ): Promise<User> {
+      requireGlobalAdmin(ctx);
+      assertOnlyFields(input, ["email", "name", "clientId"]);
+      assertIdentifier(input.clientId, "client");
+      // Gérant (T15c3) : compte limité à ces restaurants dès sa création.
+      // Entrée forgée (chaîne, nombre, objet) : refusée AVANT toute lecture (`new Set` découperait une chaîne).
+      const forced = options.restaurantIds;
+      if (forced !== undefined && (!Array.isArray(forced) || forced.length === 0)) {
+        throw new ValidationError({ key: "admin.error.checkRestaurant" });
+      }
+      const limitedTo = forced === undefined ? null : [...new Set(forced)];
+      if (limitedTo !== null) {
+        for (const rid of limitedTo) assertIdentifier(rid, "restaurant");
+      }
+      if (typeof passwordHash !== "string" || passwordHash === "") {
+        throw new ValidationError("Mot de passe manquant.");
+      }
+      const email = normalizeEmail(input.email);
+      const name = input.name.trim();
+      if (hasControlCharacters(email)) throw new ValidationError({ key: "admin.error.emailInvalid" });
+      if (hasControlCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
+      try {
+        return await db.transaction(async (tx) => {
+          const [client] = await tx
+            .select({ active: clients.active })
+            .from(clients)
+            .where(eq(clients.id, input.clientId))
+            .for("share");
+          if (!client) throw new NotFoundError("client");
+          if (!client.active) {
+            throw new ValidationError({ key: "admin.error.clientInactiveUser" });
+          }
+          const [taken] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(sql`lower(${users.email})`, email))
+            .limit(1);
+          if (taken) throw new ValidationError({ key: "admin.error.emailTaken" });
+          const [row] = await tx
+            .insert(users)
+            .values({ email, name, role: "client", clientId: input.clientId })
+            .returning();
+          await tx
+            .insert(accounts)
+            .values({ userId: row!.id, accountId: row!.id, providerId: "credential", password: passwordHash });
+          await writeAudit(tx, ctx, {
+            action: "user.create",
+            targetType: "user",
+            targetId: row!.id,
+            clientId: input.clientId,
+            details: { email: row!.email, role: "client", via: "admin" },
+          });
+          // Même transaction : jamais un compte créé avec accès à tout s'il devait être limité.
+          if (limitedTo !== null) {
+            return applyRestaurantAccess(tx, ctx, { id: row!.id, email: row!.email, clientId: input.clientId }, true, limitedTo);
+          }
+          return row!;
+        });
+      } catch (error) {
+        // Deux créations simultanées de la même adresse : l'index unique tranche.
+        if (isUniqueViolation(error)) throw new ValidationError({ key: "admin.error.emailTaken" });
+        throw error;
+      }
+    },
+
+    /** Le rôle et le client d'un utilisateur ne changent jamais ici. */
+    async update(ctx: AccessContext, id: string, patch: UserUpdate): Promise<User> {
+      return db.transaction(async (tx) => {
+        const existing = await findVisible(tx, ctx, id);
+        const scope = requireAdmin(ctx);
+        assertOnlyFields(patch, ["email", "name", "active"]);
+        const values = patch.email ? { ...patch, email: normalizeEmail(patch.email) } : patch;
+        const row = firstOrNotFound(
+          await tx
+            .update(users)
+            .set(values)
+            .where(and(eq(users.id, id), scopeCondition(scope, users.clientId)))
+            .returning(),
+          "utilisateur",
+        );
+        await writeAudit(tx, ctx, {
+          action: "user.update",
+          targetType: "user",
+          targetId: id,
+          clientId: existing.clientId,
+          details: { ...values },
+        });
+        return row;
+      });
+    },
+
+    /**
+     * Équipe Tevee (admin global ou dans l'espace du client) : règle les
+     * restaurants d'un compte client (T15c1). `limited: false` = franchisé,
+     * voit tout son client (la liste est vidée) ; `limited: true` = gérant,
+     * ne voit que `restaurantIds` (liste vide = aucun écran). Chaque
+     * restaurant doit être du client de l'utilisateur (sinon introuvable).
+     * Liste remplacée en une transaction, une ligne de journal. Effet au
+     * prochain chargement de page du compte (relu à chaque requête).
+     */
+    async setRestaurantAccess(
+      ctx: AccessContext,
+      id: string,
+      access: { limited: boolean; restaurantIds: readonly string[] },
+    ): Promise<{ user: User; restaurantIds: string[] }> {
+      requireAdmin(ctx);
+      assertIdentifier(id, "utilisateur");
+      if (!access || typeof access.limited !== "boolean" || !Array.isArray(access.restaurantIds)) {
+        throw new ValidationError({ key: "admin.error.restaurantSettingInvalid" });
+      }
+      for (const rid of access.restaurantIds) assertIdentifier(rid, "restaurant");
+      // Reprise T15c1 : une liste avec un compte non limité est une erreur de l'appelant (jamais ignorée).
+      if (!access.limited && access.restaurantIds.length > 0) {
+        throw new ValidationError("Un compte non limité ne peut pas avoir de liste de restaurants.");
+      }
+      const wanted = access.limited ? [...new Set(access.restaurantIds)] : [];
+      return db.transaction(async (tx) => {
+        const scope = resolveScope(ctx);
+        const [existing] = await tx
+          .select()
+          .from(users)
+          .where(and(eq(users.id, id), scopeCondition(scope, users.clientId)))
+          .for("update");
+        if (!existing) throw new NotFoundError("utilisateur");
+        if (existing.role !== "client" || existing.clientId === null) {
+          throw new ValidationError("Seul un compte client peut être limité à des restaurants.");
+        }
+        const user = { id, email: existing.email, clientId: existing.clientId };
+        const row = await applyRestaurantAccess(tx, ctx, user, access.limited, wanted);
+        return { user: row, restaurantIds: wanted };
+      });
+    },
+
+    /** On désactive plutôt que de supprimer ; la base refuse si l'utilisateur a un historique. */
+    async delete(ctx: AccessContext, id: string): Promise<void> {
+      await db.transaction(async (tx) => {
+        const existing = await findVisible(tx, ctx, id);
+        const scope = requireAdmin(ctx);
+        firstOrNotFound(
+          await tx
+            .delete(users)
+            .where(and(eq(users.id, id), scopeCondition(scope, users.clientId)))
+            .returning(),
+          "utilisateur",
+        );
+        await writeAudit(tx, ctx, {
+          action: "user.delete",
+          targetType: "user",
+          targetId: id,
+          clientId: existing.clientId,
+          details: { email: existing.email },
+        });
+      });
+    },
+  };
+}

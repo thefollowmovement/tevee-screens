@@ -11,3 +11,10 @@ coverage/
 .pglite/
 playwright-report/
 test-results/
+
+# Types générés par Next.js
+next-env.d.ts
+*.tsbuildinfo
+
+# Fichiers stockés par le serveur (captures…)
+.storage/

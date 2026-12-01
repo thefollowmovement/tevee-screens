@@ -1,0 +1,404 @@
+import "server-only";
+import { translate } from "@/i18n";
+import { and, asc, desc, eq, ilike, inArray, isNotNull } from "drizzle-orm";
+import type { Database } from "@/server/db";
+import {
+  campaignMedia,
+  campaigns,
+  expressBroadcasts,
+  media,
+  screenItems,
+  screens,
+} from "@/server/db/schema";
+import { writeAudit } from "../audit";
+import {
+  allowedFields,
+  assertOnlyFields,
+  firstOrNotFound,
+  ownerForCreate,
+  assertIdentifier,
+  isRestricted,
+  requireGlobalAdmin,
+  resolveScope,
+  scopeCondition,
+  type AccessContext,
+  type Executor,
+  type WithOptionalClient,
+} from "../context";
+import { NotFoundError, ValidationError } from "../errors";
+import { resolveUnblockedDeleteMediaAlerts } from "./alerts";
+import { hasActiveDeleteMediaJob, insertJob, markDeleteMediaJobsUnblocked, type Job } from "./jobs";
+import { screenScopeCondition } from "./screen-scope";
+import {
+  broadcastEditableCondition,
+  broadcastVisibleCondition,
+  campaignEditableCondition,
+  campaignVisibleCondition,
+} from "./shared-scope";
+
+export type Media = typeof media.$inferSelect;
+type MediaInsert = typeof media.$inferInsert;
+export type MediaCreate = WithOptionalClient<Omit<MediaInsert, "id" | "createdAt" | "updatedAt">>;
+export type MediaUpdate = Partial<
+  Pick<MediaInsert, "name" | "thumbnailPath" | "xiboMediaId" | "durationMs" | "width" | "height">
+>;
+
+/** Endroit où un média est utilisé (empêche sa suppression). */
+export type MediaUsage =
+  | { kind: "screen"; id: string; name: string }
+  | { kind: "campaign"; id: string; name: string }
+  | { kind: "express"; id: string; startsAt: Date; endsAt: Date; status: string };
+
+/** Champs écrits par le serveur (worker, envoi vers Xibo), jamais par un client. */
+const SYSTEM_FIELDS = ["xiboMediaId", "thumbnailPath", "durationMs", "width", "height"] as const;
+
+/** Types MIME acceptés, avec le type de média correspondant (voir src/server/media/formats.ts). */
+const MIME_KIND: Record<string, Media["type"]> = {
+  "image/jpeg": "image",
+  "image/png": "image",
+  "image/webp": "image",
+  "video/mp4": "video",
+};
+
+/** Média dont la suppression est en cours : plus aucune nouvelle utilisation. */
+export const MEDIA_BEING_DELETED = translate("fr", "mediaError.beingDeleted");
+
+/**
+ * Compte gérant (T15c1) : le visuel est aussi utilisé hors de ses restaurants
+ * (écran d'un autre restaurant, campagne ou diffusion express). Les écrans
+ * d'autrui ne sont jamais nommés.
+ */
+export const MEDIA_USED_ELSEWHERE = translate("fr", "mediaError.usedElsewhere");
+
+/** Longueur maximale d'une recherche par nom (au-delà, elle est coupée). */
+export const MAX_SEARCH_LENGTH = 100;
+
+/** Recherche nettoyée : sans caractères de contrôle (NUL…), espaces regroupés, longueur bornée. */
+export function cleanSearch(search: unknown): string {
+  if (typeof search !== "string") return "";
+  const cleaned = search.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/gu, " ").trim();
+  return Array.from(cleaned).slice(0, MAX_SEARCH_LENGTH).join("").trim();
+}
+
+/** Échappe `\`, `%` et `_` pour LIKE (caractère d'échappement par défaut : `\`). */
+function escapeLike(text: string): string {
+  return text.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/** Média visible dans le périmètre du contexte, sinon NotFoundError. */
+export async function findVisibleMedia(
+  tx: Executor,
+  ctx: AccessContext,
+  id: string,
+): Promise<Media> {
+  const scope = resolveScope(ctx);
+  assertIdentifier(id, "média");
+  const [row] = await tx
+    .select()
+    .from(media)
+    .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)));
+  if (!row) throw new NotFoundError("média");
+  return row;
+}
+
+/**
+ * Média que l'on s'apprête à UTILISER (élément d'écran, campagne, diffusion) :
+ * visible, et pas en cours de suppression. La ligne est verrouillée en
+ * partage (`FOR SHARE`) jusqu'à la fin de la transaction : une demande de
+ * suppression concurrente (qui la verrouille en écriture) attend, puis voit
+ * la nouvelle utilisation ; inversement, une utilisation qui arrive après la
+ * demande lit `deleting_at` déjà renseigné.
+ */
+export async function findMediaForUse(tx: Executor, ctx: AccessContext, id: string): Promise<Media> {
+  const scope = resolveScope(ctx);
+  assertIdentifier(id, "média");
+  const [row] = await tx
+    .select()
+    .from(media)
+    .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)))
+    .for("share");
+  if (!row) throw new NotFoundError("média");
+  if (row.deletingAt !== null) throw new ValidationError({ key: "mediaError.beingDeleted" });
+  return row;
+}
+
+/**
+ * Endroits où le média est utilisé : écrans (liste de diffusion), campagnes,
+ * diffusions express (y compris terminées : la base les garde et elles
+ * empêchent la suppression). Vide = supprimable. Utilisable dans une
+ * transaction (le worker l'appelle sous verrou).
+ * Compte gérant (T15c1, T15c2) : seulement les écrans de ses restaurants, et
+ * les campagnes et diffusions entièrement dans ses restaurants ; la demande
+ * de suppression vérifie à part qu'il n'y a pas d'autre utilisation.
+ */
+export async function findMediaUsage(tx: Executor, ctx: AccessContext, id: string): Promise<MediaUsage[]> {
+  const scope = resolveScope(ctx);
+  const existing = await findVisibleMedia(tx, ctx, id);
+  const screenRows = await tx
+    .selectDistinct({ id: screens.id, name: screens.name })
+    .from(screenItems)
+    .innerJoin(screens, eq(screens.id, screenItems.screenId))
+    .where(and(eq(screenItems.mediaId, existing.id), screenScopeCondition(scope)))
+    .orderBy(asc(screens.name), asc(screens.id));
+  const campaignRows = await tx
+    .selectDistinct({ id: campaigns.id, name: campaigns.name })
+    .from(campaignMedia)
+    .innerJoin(campaigns, eq(campaigns.id, campaignMedia.campaignId))
+    .where(
+      and(
+        eq(campaignMedia.mediaId, existing.id),
+        scopeCondition(scope, campaigns.clientId),
+        campaignVisibleCondition(tx, scope),
+        campaignEditableCondition(tx, scope),
+      ),
+    )
+    .orderBy(asc(campaigns.name), asc(campaigns.id));
+  const expressRows = await tx
+    .select({
+      id: expressBroadcasts.id,
+      startsAt: expressBroadcasts.startsAt,
+      endsAt: expressBroadcasts.endsAt,
+      status: expressBroadcasts.status,
+    })
+    .from(expressBroadcasts)
+    .where(
+      and(
+        eq(expressBroadcasts.mediaId, existing.id),
+        scopeCondition(scope, expressBroadcasts.clientId),
+        broadcastVisibleCondition(tx, scope),
+        broadcastEditableCondition(tx, scope),
+      ),
+    )
+    .orderBy(asc(expressBroadcasts.startsAt));
+  return [
+    ...screenRows.map((r) => ({ kind: "screen" as const, ...r })),
+    ...campaignRows.map((r) => ({ kind: "campaign" as const, ...r })),
+    ...expressRows.map((r) => ({ kind: "express" as const, ...r })),
+  ];
+}
+
+/**
+ * Sous verrou (`FOR UPDATE`) : contrôle d'usage puis, si le média n'est
+ * utilisé nulle part, état « en cours de suppression » (`deleting_at`).
+ */
+async function lockAndMarkDeleting(
+  tx: Executor,
+  ctx: AccessContext,
+  id: string,
+): Promise<{ row: Media; usage: MediaUsage[] }> {
+  const scope = resolveScope(ctx);
+  assertIdentifier(id, "média");
+  const [row] = await tx
+    .select()
+    .from(media)
+    .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)))
+    .for("update");
+  if (!row) throw new NotFoundError("média");
+  const usage = await findMediaUsage(tx, ctx, id);
+  if (isRestricted(scope)) {
+    // Toutes les utilisations chez ce client (mêmes données que pour le
+    // franchisé) : s'il y en a hors de ses restaurants, refus sans les nommer.
+    const wholeClient: AccessContext = { userId: ctx.userId, role: ctx.role, clientId: ctx.clientId };
+    const all = await findMediaUsage(tx, wholeClient, id);
+    if (all.length > usage.length) throw new ValidationError({ key: "mediaError.usedElsewhere" });
+  }
+  if (usage.length > 0 || row.deletingAt !== null) return { row, usage };
+  await tx
+    .update(media)
+    .set({ deletingAt: new Date() })
+    .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)));
+  await writeAudit(tx, ctx, {
+    action: "media.delete_requested",
+    targetType: "media",
+    targetId: id,
+    clientId: row.clientId,
+    details: { name: row.name },
+  });
+  return { row, usage };
+}
+
+export function mediaRepository(db: Database) {
+  return {
+    /**
+     * Médias du périmètre, les plus récents d'abord. `search` : partie du nom,
+     * sans tenir compte des majuscules (les caractères spéciaux de LIKE sont
+     * pris au pied de la lettre).
+     */
+    /**
+     * Médias du périmètre. `ids` : seulement ces médias (toujours dans le
+     * périmètre : un identifiant d'un autre client est simplement ignoré).
+     * `deletingOnly` (T14h) : seulement les médias « en cours de suppression »
+     * (`deleting_at` non nul), filtrés par la base.
+     */
+    async list(
+      ctx: AccessContext,
+      options: { search?: string; ids?: readonly string[]; deletingOnly?: boolean } = {},
+    ): Promise<Media[]> {
+      const scope = resolveScope(ctx);
+      const search = cleanSearch(options.search);
+      if (options.ids !== undefined && options.ids.length === 0) return [];
+      for (const id of options.ids ?? []) assertIdentifier(id, "média");
+      return db
+        .select()
+        .from(media)
+        .where(
+          and(
+            scopeCondition(scope, media.clientId),
+            search ? ilike(media.name, `%${escapeLike(search)}%`) : undefined,
+            options.ids ? inArray(media.id, [...new Set(options.ids)]) : undefined,
+            options.deletingOnly === true ? isNotNull(media.deletingAt) : undefined,
+          ),
+        )
+        .orderBy(desc(media.createdAt), asc(media.id));
+    },
+
+    get(ctx: AccessContext, id: string): Promise<Media> {
+      return findVisibleMedia(db, ctx, id);
+    },
+
+    async create(ctx: AccessContext, input: MediaCreate): Promise<Media> {
+      const scope = resolveScope(ctx);
+      assertOnlyFields(
+        input,
+        allowedFields(ctx, ["clientId", "name", "type", "sizeBytes", "mimeType"], SYSTEM_FIELDS),
+      );
+      const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
+      if (!Object.hasOwn(MIME_KIND, input.mimeType) || MIME_KIND[input.mimeType] !== input.type) {
+        throw new ValidationError("Format de média non pris en charge.");
+      }
+      return db.transaction(async (tx) => {
+        const [row] = await tx.insert(media).values({ ...input, clientId }).returning();
+        await writeAudit(tx, ctx, {
+          action: "media.create",
+          targetType: "media",
+          targetId: row!.id,
+          clientId,
+          details: { name: row!.name, type: row!.type },
+        });
+        return row!;
+      });
+    },
+
+    async update(ctx: AccessContext, id: string, patch: MediaUpdate): Promise<Media> {
+      return db.transaction(async (tx) => {
+        const existing = await findVisibleMedia(tx, ctx, id);
+        assertOnlyFields(patch, allowedFields(ctx, ["name"], SYSTEM_FIELDS));
+        const row = firstOrNotFound(
+          await tx
+            .update(media)
+            .set(patch)
+            .where(and(eq(media.id, id), scopeCondition(resolveScope(ctx), media.clientId)))
+            .returning(),
+          "média",
+        );
+        await writeAudit(tx, ctx, {
+          action: "media.update",
+          targetType: "media",
+          targetId: id,
+          clientId: existing.clientId,
+          details: { ...patch },
+        });
+        return row;
+      });
+    },
+
+    /** Endroits où le média est utilisé (voir `findMediaUsage`). Vide = supprimable. */
+    usage(ctx: AccessContext, id: string): Promise<MediaUsage[]> {
+      return findMediaUsage(db, ctx, id);
+    },
+
+    /**
+     * Demande de suppression complète, en UNE transaction : contrôle d'usage
+     * sous verrou, état « en cours de suppression » et création de la tâche
+     * `delete_media`. Si la tâche ne peut pas être créée (une autre tâche est
+     * active sur ce média : index unique), rien n'est écrit, donc rien à
+     * annuler. Renvoie les endroits d'utilisation (et pas de tâche) s'il y en a.
+     */
+    async requestDeletion(ctx: AccessContext, id: string): Promise<{ usage: MediaUsage[]; job: Job | null }> {
+      return db.transaction(async (tx) => {
+        const { row, usage } = await lockAndMarkDeleting(tx, ctx, id);
+        if (usage.length > 0) return { usage, job: null };
+        const job = await insertJob(tx, ctx, {
+          type: "delete_media",
+          clientId: row.clientId,
+          payload: { mediaId: row.id },
+        });
+        return { usage, job };
+      });
+    },
+
+    /**
+     * Lève l'état « en cours de suppression ». Réservé à l'équipe Tevee hors de
+     * l'espace d'un client (le worker, lui, écrit en accès système), et refusé
+     * tant qu'une tâche de suppression est active pour ce média : seule la
+     * tâche sait si Xibo a déjà effacé le média.
+     * Dans la même transaction : les tâches de suppression en échec sont
+     * marquées débloquées (T14h) et leurs alertes ouvertes sont fermées
+     * (T14i), datées de `now` (horloge injectable, maintenant par défaut).
+     */
+    async unmarkDeleting(ctx: AccessContext, id: string, now: Date = new Date()): Promise<void> {
+      await db.transaction(async (tx) => {
+        const scope = resolveScope(ctx);
+        assertIdentifier(id, "média");
+        const [existing] = await tx
+          .select()
+          .from(media)
+          .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)))
+          .for("update");
+        if (!existing) throw new NotFoundError("média");
+        requireGlobalAdmin(ctx);
+        if (await hasActiveDeleteMediaJob(tx, existing.clientId, existing.id)) {
+          throw new ValidationError(
+            "Une tâche de suppression de ce média est en cours : attendez qu'elle soit terminée.",
+          );
+        }
+        if (existing.deletingAt === null) return;
+        await tx
+          .update(media)
+          .set({ deletingAt: null })
+          .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)));
+        // La suppression échouée ne s'affiche plus chez le commerçant (T14h).
+        await markDeleteMediaJobsUnblocked(tx, existing.clientId, existing.id, now);
+        // Et l'alerte « tâche en échec » de ces suppressions est fermée (T14i).
+        await resolveUnblockedDeleteMediaAlerts(tx, existing.clientId, existing.id, now, ctx.userId);
+        await writeAudit(tx, ctx, {
+          action: "media.delete_cancelled",
+          targetType: "media",
+          targetId: id,
+          clientId: existing.clientId,
+          details: { name: existing.name },
+        });
+      });
+    },
+
+    /**
+     * Refusé tant que le média est dans la médiathèque Xibo (`xiboMediaId`
+     * renseigné : il faut d'abord l'y supprimer), et par la base s'il est encore
+     * utilisé (écran, campagne, diffusion).
+     */
+    async delete(ctx: AccessContext, id: string): Promise<void> {
+      await db.transaction(async (tx) => {
+        const existing = await findVisibleMedia(tx, ctx, id);
+        if (existing.xiboMediaId !== null) {
+          throw new ValidationError(
+            "Ce média est encore dans Xibo : il doit d'abord y être supprimé.",
+          );
+        }
+        firstOrNotFound(
+          await tx
+            .delete(media)
+            .where(and(eq(media.id, id), scopeCondition(resolveScope(ctx), media.clientId)))
+            .returning(),
+          "média",
+        );
+        await writeAudit(tx, ctx, {
+          action: "media.delete",
+          targetType: "media",
+          targetId: id,
+          clientId: existing.clientId,
+          details: { name: existing.name },
+        });
+      });
+    },
+  };
+}

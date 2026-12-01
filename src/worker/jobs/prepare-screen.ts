@@ -1,0 +1,661 @@
+// Job « prepare_screen » : prépare dans Xibo un écran attribué à un client, ou
+// le nettoie quand il est libéré (job sans client).
+//
+// Préparation (job.clientId = client de l'écran), une étape visible par
+// sous-tâche :
+//   1. dossier Xibo du client          `tevee-client-<clientId>` (fonction
+//      commune avec la médiathèque T07a : findOrCreateClientFolder)
+//   2. display group dédié à l'écran   `tevee-ecran-<screenId>`, qui contient
+//      CET écran et lui seul ; l'écran est retiré des anciens groupes dédiés
+//   3. playlist dédiée                 `tevee-ecran-<screenId>`, vidée de tout
+//      contenu qui n'est pas celui du client actuel (réattribution)
+//   4. layout plein écran qui diffuse CETTE playlist, publié
+//   5. événement « toujours » (daypart Always) sur le display group ; les
+//      événements d'un autre client sur ce groupe sont supprimés ; l'ancien
+//      layout dédié (s'il ne diffusait pas la bonne playlist) est supprimé
+//   6. identifiants Xibo enregistrés dans `screens` (accès système)
+//   7. collectNow (sauté si l'écran est hors ligne : la préparation dans le
+//      CMS est faite quand même, l'écran la récupère à sa reconnexion)
+//
+// Libération (job.clientId = null) : playlist vidée, événements de l'ancien
+// client retirés, collectNow. Les objets dédiés à l'écran sont conservés pour
+// sa prochaine attribution.
+//
+// IDENTIFIANT D'ABORD : un objet retrouvé par l'identifiant enregistré en base
+// est gardé même si quelqu'un l'a renommé dans Xibo (on lui remet son nom
+// stable si possible). On ne crée un nouvel objet que si l'identifiant
+// n'existe plus dans Xibo. Le nom stable ne sert qu'à retrouver un objet
+// créé dont l'identifiant n'a pas pu être enregistré (réponse perdue).
+//
+// IDEMPOTENT ET REPRENABLE : à chaque étape on CHERCHE d'abord l'objet et on
+// ne le crée que s'il est absent. Chaque identifiant est enregistré dès qu'il
+// est connu. Après une erreur au « résultat incertain », la tentative suivante
+// commence donc par chercher : jamais de doublon.
+//
+// SÉCURITÉ :
+// - l'écran doit appartenir au client de la tâche au démarrage et avant
+//   CHAQUE écriture dans Xibo (screen-guard.ts) ;
+// - tous les événements du groupe sont vérifiés AVANT la moindre suppression
+//   ou le vidage de la playlist : un événement à retirer qui vise aussi
+//   d'autres écrans bloque la tâche avant toute action (alerte admin) ;
+// - réponse Xibo sans la liste des groupes d'un événement : on ne supprime
+//   rien (alerte admin).
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import type { Screen } from "@/server/auth";
+import { campaigns, campaignXiboEvents, expressBroadcasts, screens, type JobStep } from "@/server/db/schema";
+import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
+import {
+  findOrCreateClientFolder,
+  XIBO_EVENT_TYPE,
+  XiboConflictError,
+  XiboError,
+  XiboNotFoundError,
+  XiboUnavailableError,
+  XiboValidationError,
+  type XiboClient,
+  type XiboDayPart,
+  type XiboDisplay,
+  type XiboDisplayGroup,
+  type XiboLayout,
+  type XiboPlaylist,
+  type XiboScheduleEvent,
+} from "@/server/xibo";
+import { errorMessage } from "../deps";
+import { JobRefusedError, type JobHandler, type JobRun } from "./runner";
+import {
+  assertScreenStillOwned,
+  guardXiboWrites,
+  ManualInterventionError,
+  raiseAdminAlert,
+} from "./screen-guard";
+
+/** Nom stable du display group et de la playlist dédiés à un écran. */
+export function screenObjectName(screenId: string): string {
+  return `tevee-ecran-${screenId}`;
+}
+
+/**
+ * Nom du layout plein écran créé à partir de la playlist. Le Xibo simulé lui
+ * donne le nom de la playlist ; À VÉRIFIER sur le vrai Xibo (docs/xibo-api.md).
+ * Sert seulement à retrouver un layout dont la création a eu une réponse
+ * perdue : en temps normal, l'identifiant enregistré en base suffit.
+ */
+export function fullscreenLayoutName(playlistName: string): string {
+  return playlistName;
+}
+
+/** Message de la tâche (visible du client) quand l'équipe Tevee doit intervenir. */
+export const PREPARATION_BLOCKED = "Préparation de l'écran bloquée : l'équipe Tevee doit intervenir.";
+/**
+ * Début du détail technique (alerte admin seulement) quand Xibo ne dit pas
+ * quels groupes vise un événement. Le client, lui, voit `PREPARATION_BLOCKED`.
+ */
+export const EVENTS_WITHOUT_GROUPS = "Réponse Xibo sans groupes d'écrans : nettoyage impossible, vérifier à la main.";
+/** Message de la tâche quand l'écran a été supprimé de Xibo. */
+export const DISPLAY_GONE = "L'écran n'existe plus dans Xibo : préparation impossible.";
+/** Type des alertes admin créées par cette tâche. */
+export const PREPARE_SCREEN_ALERT = "prepare_screen_blocked";
+
+const GROUP_DESCRIPTION = "Géré par Tevee Screens";
+
+const PREPARE_LABELS = {
+  folder: "Dossier du client dans Xibo",
+  displayGroup: "Groupe d'écrans dédié",
+  playlist: "Playlist dédiée",
+  layout: "Mise en page plein écran publiée",
+  schedule: "Diffusion permanente planifiée",
+  save: "Identifiants enregistrés",
+  collect: "Synchronisation de l'écran",
+} as const;
+
+const RELEASE_LABELS = {
+  playlist: "Playlist de l'écran vidée",
+  schedule: "Événements de l'ancien client retirés",
+  collect: "Synchronisation de l'écran",
+} as const;
+
+const COLLECT_SKIPPED_OFFLINE =
+  "Synchronisation de l'écran : sautée, écran hors ligne (il récupérera son contenu à sa reconnexion)";
+
+/** Étapes affichées dans l'interface, écrites au fil de l'eau. */
+class StepTracker<K extends string> {
+  #steps: JobStep[];
+
+  constructor(
+    private readonly run: JobRun,
+    labels: Record<K, string>,
+  ) {
+    this.#steps = (Object.keys(labels) as K[]).map((key) => ({ key, label: labels[key], status: "pending" }));
+  }
+
+  async #set(key: K, status: JobStep["status"], label?: string): Promise<void> {
+    this.#steps = this.#steps.map((s) => (s.key === key ? { ...s, status, label: label ?? s.label } : s));
+    await this.run.setSteps(this.#steps, status === "running" ? key : null);
+  }
+
+  start(key: K) {
+    return this.#set(key, "running");
+  }
+
+  done(key: K) {
+    return this.#set(key, "succeeded");
+  }
+
+  skip(key: K, label: string) {
+    return this.#set(key, "skipped", label);
+  }
+}
+
+/** Ce dont chaque étape a besoin. `xibo` vérifie l'appartenance de l'écran avant chaque écriture. */
+interface Ctx {
+  run: JobRun;
+  screen: Screen;
+  xibo: XiboClient;
+  /** Nom stable du groupe et de la playlist de l'écran. */
+  name: string;
+}
+
+/** Plus petit identifiant (choix déterministe si Xibo contient déjà des doublons). */
+function lowest<T>(items: T[], id: (item: T) => number): T | undefined {
+  return [...items].sort((a, b) => id(a) - id(b))[0];
+}
+
+/** Ignore « introuvable » : l'objet a déjà disparu (ex. suppression faite, réponse perdue). */
+async function ignoreNotFound(action: () => Promise<void>): Promise<void> {
+  try {
+    await action();
+  } catch (error) {
+    if (!(error instanceof XiboNotFoundError)) throw error;
+  }
+}
+
+/**
+ * Remet son nom stable à un objet renommé à la main. Sans gravité si Xibo
+ * refuse (nom déjà pris…) : l'objet est retrouvé par son identifiant. Xibo
+ * indisponible et arrêt de sécurité (écran réattribué) restent des erreurs.
+ */
+async function renameIfPossible(c: Ctx, what: string, action: () => Promise<void>): Promise<void> {
+  try {
+    await action();
+  } catch (error) {
+    if (!(error instanceof XiboError) || error instanceof XiboUnavailableError) throw error;
+    c.run.deps.logger.warn(`Tâche ${c.run.job.id} : ${what} non renommé (${errorMessage(error)}), on continue.`);
+  }
+}
+
+// --- Recherches (jamais de création ici) ---------------------------------------
+
+const isStaticGroup = (g: XiboDisplayGroup) => Number(g.isDisplaySpecific) !== 1;
+
+async function readDisplay(xibo: XiboClient, displayId: number): Promise<XiboDisplay | undefined> {
+  return (await xibo.listDisplays({ displayId })).find((d) => d.displayId === displayId);
+}
+
+/** Par identifiant enregistré (quel que soit son nom), sinon par nom stable exact. */
+async function findDisplayGroup(
+  xibo: XiboClient,
+  storedId: number | null,
+  name: string,
+): Promise<XiboDisplayGroup | undefined> {
+  if (storedId !== null) {
+    const byId = (await xibo.listDisplayGroups({ displayGroupId: storedId })).find(
+      (g) => g.displayGroupId === storedId && isStaticGroup(g),
+    );
+    if (byId) return byId;
+  }
+  const byName = (await xibo.listDisplayGroups({ displayGroup: name })).filter(
+    (g) => g.displayGroup === name && isStaticGroup(g),
+  );
+  return lowest(byName, (g) => g.displayGroupId);
+}
+
+/** Par identifiant enregistré (quel que soit son nom), sinon par nom stable exact. Widgets inclus. */
+async function findPlaylist(xibo: XiboClient, storedId: number | null, name: string): Promise<XiboPlaylist | undefined> {
+  if (storedId !== null) {
+    const byId = (await xibo.listPlaylists({ playlistId: storedId, withWidgets: true })).find(
+      (p) => p.playlistId === storedId,
+    );
+    if (byId) return byId;
+  }
+  const found = (await xibo.listPlaylists({ name, withWidgets: true })).filter((p) => p.name === name);
+  return lowest(found, (p) => p.playlistId);
+}
+
+async function readLayout(xibo: XiboClient, layoutId: number): Promise<XiboLayout | undefined> {
+  return (await xibo.listLayouts({ layoutId })).find((l) => l.layoutId === layoutId);
+}
+
+/**
+ * Layout plein écran qui diffuse la playlist de l'écran :
+ * - le layout enregistré, s'il existe ET diffuse bien cette playlist ;
+ * - sinon un layout au nom stable qui diffuse cette playlist (créé, réponse
+ *   perdue) ;
+ * - `stale` : le layout enregistré qui existe encore mais ne diffuse PAS cette
+ *   playlist (playlist recréée) ; à remplacer puis supprimer.
+ */
+async function findLayoutForPlaylist(
+  xibo: XiboClient,
+  storedId: number | null,
+  playlist: XiboPlaylist,
+  name: string,
+): Promise<{ layout?: XiboLayout; stale?: XiboLayout }> {
+  const using = new Set((await xibo.listLayoutsUsingPlaylist(playlist.playlistId)).map((l) => l.layoutId));
+  let stale: XiboLayout | undefined;
+  if (storedId !== null) {
+    const stored = await readLayout(xibo, storedId);
+    if (stored && using.has(stored.layoutId)) return { layout: stored };
+    stale = stored;
+  }
+  const names = new Set([fullscreenLayoutName(name), fullscreenLayoutName(playlist.name)]);
+  const candidates: XiboLayout[] = [];
+  for (const layoutId of using) {
+    if (layoutId === stale?.layoutId) continue;
+    const layout = await readLayout(xibo, layoutId);
+    if (layout && names.has(layout.layout)) candidates.push(layout);
+  }
+  return { layout: lowest(candidates, (l) => l.layoutId), stale };
+}
+
+async function readAlwaysDayPart(xibo: XiboClient): Promise<XiboDayPart> {
+  const always = (await xibo.listDayParts()).find((d) => Number(d.isAlways) === 1);
+  if (!always) throw new JobRefusedError("Le créneau « Always » est introuvable dans Xibo : préparation impossible.");
+  return always;
+}
+
+function isOnline(c: Ctx, display: XiboDisplay | undefined): boolean {
+  const { deps } = c.run;
+  return (
+    display !== undefined &&
+    isScreenOnline(
+      { loggedIn: Number(display.loggedIn) === 1, lastSeenAt: parseXiboLastAccessed(display.lastAccessed) },
+      deps.now(),
+      deps.config.offlineAfterMinutes,
+    )
+  );
+}
+
+/**
+ * Événements Xibo enregistrés en base pour ce client (campagnes et diffusions
+ * express) : ce sont les seuls, avec l'événement « toujours » de l'écran, qui
+ * ont le droit de rester sur son display group.
+ */
+async function clientEventIds(c: Ctx): Promise<Set<number>> {
+  const { deps, job } = c.run;
+  const clientId = job.clientId;
+  if (clientId === null) return new Set();
+  const fromCampaigns = await deps.db
+    .select({ id: campaignXiboEvents.xiboEventId })
+    .from(campaignXiboEvents)
+    .innerJoin(campaigns, eq(campaigns.id, campaignXiboEvents.campaignId))
+    .where(eq(campaigns.clientId, clientId));
+  const fromExpress = await deps.db
+    .select({ id: expressBroadcasts.xiboEventId })
+    .from(expressBroadcasts)
+    .where(and(eq(expressBroadcasts.clientId, clientId), isNotNull(expressBroadcasts.xiboEventId)));
+  return new Set([...fromCampaigns, ...fromExpress].map((r) => r.id).filter((id): id is number => id !== null));
+}
+
+// --- Événements ----------------------------------------------------------------
+
+interface GroupEvent {
+  event: XiboScheduleEvent;
+  /** Groupes d'écrans visés par l'événement, d'après Xibo. */
+  groups: number[];
+}
+
+/**
+ * Événements qui visent le groupe. Si Xibo ne dit pas quels groupes vise un
+ * événement, on ne peut pas savoir s'il touche d'autres écrans : rien n'est
+ * supprimé, la tâche échoue (message neutre pour le client, détail dans
+ * l'alerte admin). Les événements qui ne visent pas
+ * le groupe sont écartés (filtre `displayGroupIds[]` ignoré par le serveur).
+ */
+async function eventsOfGroup(xibo: XiboClient, displayGroupId: number): Promise<GroupEvent[]> {
+  const events = await xibo.listScheduleEvents({ displayGroupIds: [displayGroupId] });
+  const withoutGroups = events.filter((e) => !Array.isArray(e.displayGroups) || e.displayGroups.length === 0);
+  if (withoutGroups.length > 0) {
+    throw new ManualInterventionError(
+      PREPARATION_BLOCKED,
+      `${EVENTS_WITHOUT_GROUPS} Xibo a renvoyé ${withoutGroups.length} événement(s) sans la liste des groupes d'écrans visés (n° ${withoutGroups
+        .map((e) => e.eventId)
+        .join(", ")}) en lisant le groupe n° ${displayGroupId} : aucun événement supprimé. Vérifier le planning de cet écran dans Xibo.`,
+    );
+  }
+  return events
+    .map((event) => ({ event, groups: event.displayGroups!.map((g) => Number(g.displayGroupId)) }))
+    .filter((e) => e.groups.includes(displayGroupId));
+}
+
+interface EventPlan {
+  /** L'événement « toujours » de l'écran, s'il existe déjà (un seul est gardé). */
+  own?: XiboScheduleEvent;
+  /** Événements à supprimer : ni l'événement « toujours », ni un événement enregistré pour le client actuel. */
+  toDelete: XiboScheduleEvent[];
+}
+
+/**
+ * Décide quoi garder et quoi supprimer, SANS rien supprimer. Un événement à
+ * retirer qui vise aussi d'autres groupes d'écrans n'est jamais supprimé (on
+ * couperait la diffusion ailleurs) : la tâche échoue avant toute action, avec
+ * un message neutre pour le client et le détail dans une alerte admin.
+ */
+function planEvents(
+  events: GroupEvent[],
+  displayGroupId: number,
+  allowed: Set<number>,
+  always: { campaignId: number; dayPartId: number } | null,
+): EventPlan {
+  const isOwnAlways = ({ event: e, groups }: GroupEvent) =>
+    always !== null &&
+    Number(e.eventTypeId) === XIBO_EVENT_TYPE.layout &&
+    Number(e.campaignId) === always.campaignId &&
+    (Number(e.dayPartId) === always.dayPartId || Number(e.isAlways) === 1) &&
+    Number(e.isPriority) === 0 &&
+    groups.every((g) => g === displayGroupId);
+  const own = lowest(events.filter(isOwnAlways), (e) => e.event.eventId)?.event;
+  const toDelete = events.filter((e) => e.event.eventId !== own?.eventId && !allowed.has(e.event.eventId));
+  const shared = toDelete.filter((e) => e.groups.some((g) => g !== displayGroupId));
+  if (shared.length > 0) {
+    throw new ManualInterventionError(
+      PREPARATION_BLOCKED,
+      `Événement(s) Xibo n° ${shared.map((e) => e.event.eventId).join(", ")} : vise(nt) cet écran (groupe n° ${displayGroupId}) et d'autres écrans. Rien n'a été supprimé. Dans Xibo, retirez cet écran de ces événements, puis relancez la préparation.`,
+    );
+  }
+  return { own, toDelete: toDelete.map((e) => e.event) };
+}
+
+// --- Opérations communes -------------------------------------------------------
+
+/**
+ * Retire de la playlist tous les widgets qui ne correspondent pas à un élément
+ * enregistré en base pour le client actuel de l'écran. À la réattribution (ou
+ * à la libération) la liste de l'écran a été vidée : tout part. Le contenu
+ * d'un autre client ne doit plus jamais passer sur cet écran.
+ */
+async function emptyPlaylist(c: Ctx, playlist: XiboPlaylist): Promise<void> {
+  const { run, screen, xibo } = c;
+  const items = await run.data.screenItems.list(run.access, screen.id);
+  const kept = new Set(items.map((i) => i.xiboWidgetId).filter((id): id is number => id !== null));
+  for (const widget of playlist.widgets ?? []) {
+    if (kept.has(widget.widgetId)) continue;
+    await ignoreNotFound(() => xibo.deleteWidget(widget.widgetId));
+  }
+}
+
+/** Le groupe dédié ne contient que cet écran : les autres écrans en sont retirés. */
+async function keepOnlyThisDisplay(c: Ctx, displayGroupId: number): Promise<void> {
+  const { xibo, screen } = c;
+  const members = (await xibo.listDisplays({ displayGroupId })).map((d) => d.displayId);
+  if (!members.includes(screen.xiboDisplayId)) {
+    await xibo.assignDisplaysToGroup(displayGroupId, [screen.xiboDisplayId]);
+  }
+  const others = members.filter((id) => id !== screen.xiboDisplayId);
+  if (others.length > 0) await xibo.unassignDisplaysFromGroup(displayGroupId, others);
+}
+
+/**
+ * Retire l'écran des AUTRES groupes dédiés à lui (même nom stable, ou ancien
+ * identifiant enregistré) : leurs événements ne doivent plus l'atteindre.
+ */
+async function detachFromOldGroups(c: Ctx, displayGroupId: number): Promise<void> {
+  const { xibo, screen, name } = c;
+  const old = (await xibo.listDisplayGroups({ displayId: screen.xiboDisplayId })).filter(
+    (g) =>
+      isStaticGroup(g) &&
+      g.displayGroupId !== displayGroupId &&
+      (g.displayGroup === name || g.displayGroupId === screen.xiboDisplayGroupId),
+  );
+  for (const g of old) {
+    await ignoreNotFound(() => xibo.unassignDisplaysFromGroup(g.displayGroupId, [screen.xiboDisplayId]));
+  }
+}
+
+/**
+ * Supprime l'ancien layout dédié (il ne diffusait plus la playlist de
+ * l'écran). Son événement « toujours » sur le groupe a déjà été supprimé ;
+ * s'il est encore planifié ailleurs (ajout à la main), on le garde.
+ */
+async function removeStaleLayout(c: Ctx, stale: XiboLayout): Promise<void> {
+  const { xibo, run } = c;
+  const remaining = await xibo.listScheduleEvents({ campaignId: stale.campaignId });
+  if (remaining.length > 0) {
+    run.deps.logger.warn(
+      `Tâche ${run.job.id} : ancien layout n° ${stale.layoutId} conservé, encore planifié ailleurs (${remaining.length} événement(s)).`,
+    );
+    return;
+  }
+  await ignoreNotFound(() => xibo.deleteLayout(stale.layoutId));
+}
+
+// --- Préparation ---------------------------------------------------------------
+
+type SaveIds = (patch: Partial<typeof screens.$inferInsert>) => Promise<void>;
+
+async function prepare(c: Ctx, saveIds: SaveIds) {
+  const { run, screen, xibo, name } = c;
+  const clientId = run.job.clientId!;
+  const steps = new StepTracker(run, PREPARE_LABELS);
+  const allowed = await clientEventIds(c);
+
+  // 1. Dossier du client (c'est le dossier du client ACTUEL qui est enregistré).
+  await steps.start("folder");
+  const folderId = (await findOrCreateClientFolder(xibo, clientId)).id;
+  await saveIds({ xiboFolderId: folderId });
+  await steps.done("folder");
+
+  // 2. Display group dédié, avec cet écran et lui seul.
+  await steps.start("displayGroup");
+  if (!(await readDisplay(xibo, screen.xiboDisplayId))) throw new JobRefusedError(DISPLAY_GONE);
+  let group = await findDisplayGroup(xibo, screen.xiboDisplayGroupId, name);
+  // Tous les événements du groupe sont vérifiés AVANT la moindre écriture :
+  // un événement partagé avec d'autres écrans bloque tout de suite.
+  if (group) planEvents(await eventsOfGroup(xibo, group.displayGroupId), group.displayGroupId, allowed, null);
+  if (!group) {
+    try {
+      group = await xibo.createDisplayGroup({ displayGroup: name, description: GROUP_DESCRIPTION, folderId });
+    } catch (error) {
+      // Nom déjà pris : le groupe existe (créé juste avant, réponse perdue) ; on le reprend.
+      if (!(error instanceof XiboConflictError)) throw error;
+      group = await findDisplayGroup(xibo, null, name);
+      if (!group) throw error;
+      planEvents(await eventsOfGroup(xibo, group.displayGroupId), group.displayGroupId, allowed, null);
+    }
+  } else if (group.displayGroup !== name) {
+    const { displayGroupId, description, folderId: groupFolderId } = group;
+    await renameIfPossible(c, `groupe d'écrans n° ${displayGroupId}`, () =>
+      xibo.editDisplayGroup(displayGroupId, {
+        displayGroup: name,
+        description: description ?? GROUP_DESCRIPTION,
+        folderId: groupFolderId,
+      }),
+    );
+  }
+  const displayGroupId = group.displayGroupId;
+  await saveIds({ xiboDisplayGroupId: displayGroupId });
+  await keepOnlyThisDisplay(c, displayGroupId);
+  await detachFromOldGroups(c, displayGroupId);
+  await steps.done("displayGroup");
+
+  // 3. Playlist dédiée, vidée du contenu d'un autre client.
+  await steps.start("playlist");
+  let playlist = await findPlaylist(xibo, screen.xiboPlaylistId, name);
+  if (!playlist) {
+    playlist = await xibo.createPlaylist({ name, folderId });
+  } else if (playlist.name !== name) {
+    const { playlistId, folderId: playlistFolderId } = playlist;
+    await renameIfPossible(c, `playlist n° ${playlistId}`, () =>
+      xibo.editPlaylist(playlistId, { name, folderId: playlistFolderId }),
+    );
+  }
+  const playlistId = playlist.playlistId;
+  await saveIds({ xiboPlaylistId: playlistId });
+  await emptyPlaylist(c, playlist);
+  await steps.done("playlist");
+
+  // 4. Layout plein écran qui diffuse CETTE playlist, publié.
+  await steps.start("layout");
+  const found = await findLayoutForPlaylist(xibo, screen.xiboLayoutId, playlist, name);
+  const stale = found.stale;
+  let layout = found.layout;
+  if (!layout) {
+    layout = await xibo.createFullscreenLayout({ id: playlistId, type: "playlist", backgroundColor: "#000000" });
+  }
+  // Avec un ancien layout à supprimer, on garde son identifiant en base
+  // jusqu'à sa suppression (étape 5) : une reprise saura encore le retrouver.
+  if (!stale) await saveIds({ xiboLayoutId: layout.layoutId, xiboCampaignId: layout.campaignId });
+  if (Number(layout.publishedStatusId) !== 1) {
+    try {
+      layout = await xibo.publishLayout(layout.layoutId);
+    } catch (error) {
+      // « Pas un brouillon » : déjà publié (publication faite, réponse perdue).
+      if (!(error instanceof XiboValidationError)) throw error;
+      const current = await readLayout(xibo, layout.layoutId);
+      if (!current || Number(current.publishedStatusId) !== 1) throw error;
+      layout = current;
+    }
+  }
+  const layoutName = fullscreenLayoutName(name);
+  if (layout.layout !== layoutName) {
+    const { layoutId, folderId: layoutFolderId } = layout;
+    await renameIfPossible(c, `layout n° ${layoutId}`, () =>
+      xibo.editLayout(layoutId, { name: layoutName, folderId: layoutFolderId }),
+    );
+  }
+  await steps.done("layout");
+
+  // 5. Événement « toujours » ; événements d'un autre client supprimés
+  //    (vérifiés tous avant la première suppression) ; ancien layout supprimé.
+  await steps.start("schedule");
+  const always = await readAlwaysDayPart(xibo);
+  const plan = planEvents(await eventsOfGroup(xibo, displayGroupId), displayGroupId, allowed, {
+    campaignId: layout.campaignId,
+    dayPartId: always.dayPartId,
+  });
+  for (const event of plan.toDelete) await ignoreNotFound(() => xibo.deleteScheduleEvent(event.eventId));
+  if (!plan.own) {
+    await xibo.createScheduleEvent({
+      eventTypeId: XIBO_EVENT_TYPE.layout,
+      campaignId: layout.campaignId,
+      displayGroupIds: [displayGroupId],
+      isPriority: 0,
+      displayOrder: 0,
+      dayPartId: always.dayPartId,
+    });
+  }
+  if (stale) await removeStaleLayout(c, stale);
+  await steps.done("schedule");
+
+  // 6. Identifiants enregistrés (tous ensemble, pour confirmation).
+  await steps.start("save");
+  await saveIds({
+    xiboFolderId: folderId,
+    xiboDisplayGroupId: displayGroupId,
+    xiboPlaylistId: playlistId,
+    xiboLayoutId: layout.layoutId,
+    xiboCampaignId: layout.campaignId,
+  });
+  await steps.done("save");
+
+  // 7. collectNow, seulement si l'écran est en ligne. Écran supprimé de Xibo
+  //    entre-temps : échec (jamais « réussi » pour un écran qui n'existe plus).
+  await steps.start("collect");
+  const display = await readDisplay(xibo, screen.xiboDisplayId);
+  if (!display) throw new JobRefusedError(DISPLAY_GONE);
+  if (isOnline(c, display)) {
+    await xibo.collectNow(displayGroupId);
+    await steps.done("collect");
+  } else {
+    await steps.skip("collect", COLLECT_SKIPPED_OFFLINE);
+  }
+}
+
+// --- Libération ----------------------------------------------------------------
+
+async function release(c: Ctx) {
+  const { run, screen, xibo, name } = c;
+  const steps = new StepTracker(run, RELEASE_LABELS);
+
+  await steps.start("playlist");
+  // Analyse complète (lectures seules) AVANT la moindre suppression.
+  const playlist = await findPlaylist(xibo, screen.xiboPlaylistId, name);
+  const group = await findDisplayGroup(xibo, screen.xiboDisplayGroupId, name);
+  let plan: EventPlan | undefined;
+  if (group) {
+    const layout = screen.xiboLayoutId !== null ? await readLayout(xibo, screen.xiboLayoutId) : undefined;
+    const always = layout ? { campaignId: layout.campaignId, dayPartId: (await readAlwaysDayPart(xibo)).dayPartId } : null;
+    plan = planEvents(await eventsOfGroup(xibo, group.displayGroupId), group.displayGroupId, new Set(), always);
+  }
+  if (playlist) {
+    await emptyPlaylist(c, playlist);
+    await steps.done("playlist");
+  } else {
+    await steps.skip("playlist", "Playlist de l'écran : aucune dans Xibo, rien à vider");
+  }
+
+  await steps.start("schedule");
+  if (group && plan) {
+    for (const event of plan.toDelete) await ignoreNotFound(() => xibo.deleteScheduleEvent(event.eventId));
+    await steps.done("schedule");
+  } else {
+    await steps.skip("schedule", "Événements : aucun groupe d'écrans dans Xibo, rien à retirer");
+  }
+
+  await steps.start("collect");
+  if (group && isOnline(c, await readDisplay(xibo, screen.xiboDisplayId))) {
+    await xibo.collectNow(group.displayGroupId);
+    await steps.done("collect");
+  } else {
+    await steps.skip("collect", group ? COLLECT_SKIPPED_OFFLINE : "Synchronisation de l'écran : rien à synchroniser");
+  }
+}
+
+export const prepareScreenHandler: JobHandler = {
+  // Chaque étape commence par chercher l'objet dans Xibo avant de le créer :
+  // après un résultat incertain, refaire la tâche ne crée pas de doublon.
+  verifyUncertain: async () => "retry",
+
+  async run(run: JobRun) {
+    const { job, access, data, deps } = run;
+    const screenId = job.payload.screenId;
+    if (typeof screenId !== "string" || screenId === "") {
+      throw new JobRefusedError("Préparation invalide : écran non précisé.");
+    }
+    // Relecture via la garde, limitée au client du job (payload non fiable).
+    const screen = await data.screens.get(access, screenId);
+    // Règle commune : l'écran appartient au client de la tâche au démarrage…
+    await assertScreenStillOwned(run, screen.id);
+    // … et avant chaque écriture dans Xibo.
+    const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
+    const c: Ctx = { run, screen, xibo, name: screenObjectName(screen.id) };
+
+    // Écriture système, seulement si l'écran a toujours le même client.
+    const saveIds: SaveIds = async (patch) => {
+      const rows = await deps.db
+        .update(screens)
+        .set(patch)
+        .where(
+          and(
+            eq(screens.id, screen.id),
+            job.clientId === null ? isNull(screens.clientId) : eq(screens.clientId, job.clientId),
+          ),
+        )
+        .returning({ id: screens.id });
+      if (rows.length === 0) throw new JobRefusedError("L'écran a été réattribué pendant la préparation : arrêt.");
+    };
+
+    try {
+      if (job.clientId === null) await release(c);
+      else await prepare(c, saveIds);
+    } catch (error) {
+      if (error instanceof ManualInterventionError) {
+        await raiseAdminAlert(
+          run,
+          PREPARE_SCREEN_ALERT,
+          `Écran « ${screen.name} » (écran Xibo n° ${screen.xiboDisplayId}) : ${error.adminDetail}`,
+        );
+      }
+      throw error;
+    }
+    return { status: "succeeded" };
+  },
+};

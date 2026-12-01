@@ -1,0 +1,124 @@
+// Suppression d'un média (appelée par l'interface, T07b). Refusée tant que le
+// média est utilisé (écran, campagne, diffusion express), avec la liste
+// lisible des endroits. Sinon le média passe « en cours de suppression »
+// (`deleting_at` : la garde refuse alors toute nouvelle utilisation) et un job
+// `delete_media` le supprime dans Xibo, puis supprime la ligne et les fichiers
+// (média et vignette). Si Xibo échoue de façon certaine (ou si le média y est
+// confirmé présent), le worker lève cet état ; si l'on ne sait pas, il le garde.
+import "server-only";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
+import { formatDateTime } from "@/i18n/format";
+import {
+  ValidationError,
+  type AccessContext,
+  type Job,
+  type MediaUsage,
+} from "@/server/auth";
+import { assertMediaId, defaultMediaDeps, type MediaServiceDeps } from "./import";
+
+export const UPLOAD_IN_PROGRESS = translate("fr", "mediaError.stillUploading");
+
+/**
+ * Média encore utilisé : `usage` donne les endroits, structurés (sorte + nom
+ * ou date, T16b2), traduits au moment de l'affichage par `describeUsage`.
+ * `places` : les mêmes endroits en français (texte identique à T07b).
+ */
+export class MediaInUseError extends ValidationError {
+  override name = "MediaInUseError";
+  constructor(readonly usage: readonly MediaUsage[]) {
+    super(`Ce média est encore utilisé : ${usage.map((u) => describeUsage(u)).join(", ")}. Retirez-le d'abord de ces endroits.`);
+  }
+
+  /** Endroits en français (compatibilité, journaux) ; pour l'interface : `placesIn(langue)`. */
+  get places(): string[] {
+    return this.placesIn("fr");
+  }
+
+  /** Endroits dans la langue de la personne. */
+  placesIn(locale: Locale): string[] {
+    return this.usage.map((u) => describeUsageIn(locale, u));
+  }
+}
+
+const parisDateTime = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "Europe/Paris",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** Libellé français d'un endroit d'utilisation (heures en heure de Paris). */
+export function describeUsage(usage: MediaUsage): string {
+  return describeUsageIn(DEFAULT_LOCALE, usage);
+}
+
+/**
+ * Libellé d'un endroit d'utilisation, dans une langue : « l'écran « Vitrine » »,
+ * “screen “Vitrine””. Heures de Paris. Les noms saisis ne sont jamais traduits.
+ */
+export function describeUsageIn(locale: Locale, usage: MediaUsage): string {
+  switch (usage.kind) {
+    case "screen":
+      return translate(locale, "mediaPlace.screen", { name: usage.name });
+    case "campaign":
+      return translate(locale, "mediaPlace.campaign", { name: usage.name });
+    case "express": {
+      const finished = ["ended", "cancelled", "failed"].includes(usage.status);
+      const date = locale === "fr" ? parisDateTime.format(usage.startsAt) : formatDateTime(locale, usage.startsAt);
+      return translate(locale, finished ? "mediaPlace.expressEnded" : "mediaPlace.express", { date });
+    }
+  }
+}
+
+/** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */
+function isUniqueViolation(error: unknown, depth = 0): boolean {
+  if (!error || typeof error !== "object" || depth > 5) return false;
+  if ("code" in error && error.code === "23505") return true;
+  return "cause" in error && isUniqueViolation(error.cause, depth + 1);
+}
+
+const MEDIA_JOB_TYPES = ["upload_media", "delete_media"] as const;
+
+async function activeMediaJob(ctx: AccessContext, deps: MediaServiceDeps, mediaId: string) {
+  const active = await deps.data.jobs.list(ctx, { activeOnly: true });
+  return active.find(
+    (job) => (MEDIA_JOB_TYPES as readonly string[]).includes(job.type) && job.payload.mediaId === mediaId,
+  );
+}
+
+function reuseOrRefuse(job: Job): Job {
+  if (job.type === "delete_media") return job;
+  throw new ValidationError({ key: "mediaError.stillUploading" });
+}
+
+/**
+ * Demande la suppression d'un média. Renvoie le job (une demande déjà en
+ * cours est réutilisée). Un média d'un autre client : « introuvable ».
+ */
+export async function deleteMedia(
+  ctx: AccessContext,
+  mediaId: string,
+  deps: MediaServiceDeps = defaultMediaDeps(),
+): Promise<Job> {
+  assertMediaId(mediaId);
+  const media = await deps.data.media.get(ctx, mediaId);
+  const existing = await activeMediaJob(ctx, deps, media.id);
+  if (existing) return reuseOrRefuse(existing);
+
+  // Contrôle d'usage, passage « en cours de suppression » et création de la
+  // tâche dans une seule transaction : en cas d'échec, rien n'est écrit (pas
+  // d'état à lever, ce qu'un client n'a d'ailleurs pas le droit de faire).
+  let request: Awaited<ReturnType<typeof deps.data.media.requestDeletion>>;
+  try {
+    request = await deps.data.media.requestDeletion(ctx, media.id);
+  } catch (error) {
+    // Une autre tâche sur ce média vient d'être créée en même temps.
+    const concurrent = isUniqueViolation(error) ? await activeMediaJob(ctx, deps, media.id) : undefined;
+    if (concurrent) return reuseOrRefuse(concurrent);
+    throw error;
+  }
+  if (request.usage.length > 0 || !request.job) throw new MediaInUseError(request.usage);
+  return request.job;
+}

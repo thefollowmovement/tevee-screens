@@ -1,0 +1,397 @@
+// Tâche « publish » (T08a) : publie « ce qui passe sur cet écran » dans la
+// playlist Xibo dédiée de l'écran, puis suit le résultat en 3 étapes :
+//   1. « Envoyée au serveur » : la playlist est relue dans Xibo (widgets
+//      inclus), comparée à la liste demandée en base, et SEULS les appels
+//      nécessaires sont envoyés (retraits, ajouts, durées, périodes, ordre).
+//      Puis collectNow ; l'instantané publié n'est enregistré sur l'écran
+//      qu'après (ou tout de suite si l'écran est hors ligne).
+//   2. « Téléchargée par l'écran » : attente de `mediaInventoryStatus = 1`
+//      (délai maximal réglable). Écran hors ligne : tâche « en attente »,
+//      jamais en échec ; elle reprend (depuis l'étape 1, sans écriture si rien
+//      n'a changé) quand l'écran revient.
+//   3. « Affichage confirmé par capture » : capture demandée, attendue et
+//      enregistrée (même mécanisme que la tâche « screenshot »).
+//
+// IDEMPOTENTE : avant de créer un widget, on cherche celui de l'élément
+// (identifiant enregistré, sinon un widget du même média pas encore attribué :
+// création faite mais réponse perdue). Chaque identifiant est enregistré dès
+// qu'il est connu. Relancer la tâche après une panne ne crée aucun doublon.
+//
+// SÉCURITÉ (screen-guard.ts) : l'écran doit appartenir au client de la tâche
+// au démarrage et avant CHAQUE écriture dans Xibo.
+import { isDeepStrictEqual } from "node:util";
+import { and, eq } from "drizzle-orm";
+import { PUBLISH_REQUESTS_KEY, type Media, type Screen, type ScreenItem } from "@/server/auth";
+import { jobs, screenItems, screens, type JobStep } from "@/server/db/schema";
+import {
+  PUBLISH_MEDIA_DELETING,
+  PUBLISH_MEDIA_NOT_READY,
+  PUBLISH_STEPS,
+  SCREEN_NOT_READY,
+  toPublishedItem,
+  type PublishStepKey,
+} from "@/server/publish/state";
+import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
+import { formatXiboDate, XiboNotFoundError, type XiboClient, type XiboDisplay, type XiboPlaylist, type XiboWidget } from "@/server/xibo";
+import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
+import { assertScreenStillOwned, guardXiboWrites, ManualInterventionError, raiseAdminAlert } from "./screen-guard";
+import { captureAndStore } from "./screenshot";
+
+/** Durée d'affichage d'une image sans durée choisie (secondes). */
+export const DEFAULT_IMAGE_DURATION_SECONDS = 10;
+
+/** Même message que le refus de « Publier » côté dépôt (constante partagée). */
+export const PUBLISH_SCREEN_NOT_READY = SCREEN_NOT_READY;
+export const PUBLISH_OFFLINE =
+  "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.";
+export const PUBLISH_DOWNLOAD_TIMEOUT = "L'écran n'a pas fini de télécharger le contenu dans le délai prévu.";
+export const PUBLISH_ALERT = "publish_blocked";
+export const PUBLISH_REQUESTED_AGAIN = "Nouvelle publication demandée : reprise avec le contenu le plus récent.";
+
+/** Xibo : `toDt` « sans fin » (Widget::$DATE_MAX) et `fromDt` « sans début » (0). À vérifier sur le vrai Xibo. */
+const XIBO_DATE_MAX = 2147483647;
+
+/** Nombre maximal d'envois successifs dans une même exécution (republication pendant la tâche). */
+const MAX_ROUNDS = 3;
+
+type Statuses = Partial<Record<PublishStepKey, JobStep["status"]>>;
+
+function stepsOf(statuses: Statuses): JobStep[] {
+  return PUBLISH_STEPS.map((s) => ({ key: s.key, label: s.label, status: statuses[s.key] ?? "pending" }));
+}
+
+interface Entry {
+  item: ScreenItem;
+  media: Media;
+}
+
+/** Ce que Xibo doit avoir pour un élément : durée (useDuration) et période (secondes Unix). */
+function desiredDuration(entry: Entry): { useDuration: boolean; duration?: number } {
+  if (entry.item.durationSeconds !== null) return { useDuration: true, duration: entry.item.durationSeconds };
+  if (entry.media.type === "image") return { useDuration: true, duration: DEFAULT_IMAGE_DURATION_SECONDS };
+  // Vidéo sans durée choisie : sa durée naturelle.
+  return { useDuration: false };
+}
+
+function sameDuration(widget: XiboWidget, want: { useDuration: boolean; duration?: number }): boolean {
+  if (!want.useDuration) return Number(widget.useDuration) === 0;
+  return Number(widget.useDuration) === 1 && Number(widget.duration) === want.duration;
+}
+
+/** Date d'un widget lue dans Xibo, en secondes Unix ; null = pas de limite ; undefined = illisible. */
+function widgetEpoch(value: unknown): number | null | undefined {
+  if (value === null || value === undefined || value === "" || value === 0 || value === "0") return null;
+  const n = typeof value === "number" ? value : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!Number.isFinite(n)) return undefined;
+  if (n >= XIBO_DATE_MAX) return null;
+  return n;
+}
+
+/**
+ * Date telle qu'elle est échangée avec Xibo : heure de Paris « AAAA-MM-JJ
+ * HH:MM:SS » (c'est ce que le client envoie). Comparer sous cette forme, et
+ * non en secondes Unix : l'heure ambiguë du dernier dimanche d'octobre
+ * (02:30 existe deux fois) est relue par Xibo comme l'une des deux
+ * occurrences ; la même chaîne envoyée ne doit pas être renvoyée à chaque
+ * publication. Seule l'occurrence peut alors différer d'une heure (voir
+ * docs/xibo-api.md, « À vérifier »).
+ */
+function widgetDate(value: unknown, timeZone: string): string | null | undefined {
+  const epoch = widgetEpoch(value);
+  return epoch === null || epoch === undefined ? epoch : formatXiboDate(new Date(epoch * 1000), timeZone);
+}
+
+const wantedDate = (d: Date | null, timeZone: string) => (d === null ? null : formatXiboDate(d, timeZone));
+
+function samePeriod(widget: XiboWidget, entry: Entry, timeZone: string): boolean {
+  return (
+    widgetDate(widget.fromDt, timeZone) === wantedDate(entry.item.fromAt, timeZone) &&
+    widgetDate(widget.toDt, timeZone) === wantedDate(entry.item.toAt, timeZone)
+  );
+}
+
+const widgetHasMedia = (w: XiboWidget, xiboMediaId: number) =>
+  Array.isArray(w.mediaIds) && w.mediaIds.map(Number).includes(xiboMediaId);
+
+async function readPlaylist(xibo: XiboClient, playlistId: number): Promise<XiboPlaylist | undefined> {
+  return (await xibo.listPlaylists({ playlistId, withWidgets: true })).find((p) => p.playlistId === playlistId);
+}
+
+const ordered = (p: XiboPlaylist) => [...(p.widgets ?? [])].sort((a, b) => Number(a.displayOrder) - Number(b.displayOrder));
+
+async function readDisplay(xibo: XiboClient, displayId: number): Promise<XiboDisplay | undefined> {
+  return (await xibo.listDisplays({ displayId })).find((d) => d.displayId === displayId);
+}
+
+function online(run: JobRun, display: XiboDisplay | undefined): boolean {
+  return (
+    display !== undefined &&
+    isScreenOnline(
+      { loggedIn: Number(display.loggedIn) === 1, lastSeenAt: parseXiboLastAccessed(display.lastAccessed) },
+      run.deps.now(),
+      run.deps.config.offlineAfterMinutes,
+    )
+  );
+}
+
+interface Ctx {
+  run: JobRun;
+  screen: Screen;
+  xibo: XiboClient;
+  playlistId: number;
+}
+
+/** Enregistre le widget d'un élément (écriture système, seulement si l'écran a toujours le même client). */
+async function saveWidgetId(c: Ctx, itemId: string, widgetId: number): Promise<void> {
+  await assertScreenStillOwned(c.run, c.screen.id);
+  await c.run.deps.db
+    .update(screenItems)
+    .set({ xiboWidgetId: widgetId })
+    .where(and(eq(screenItems.id, itemId), eq(screenItems.screenId, c.screen.id)));
+}
+
+/** Liste demandée (relue via la garde) ; refus si un média n'est pas prêt. */
+async function readEntries(c: Ctx): Promise<Entry[]> {
+  const { run, screen } = c;
+  const items = await run.data.screenItems.list(run.access, screen.id);
+  const entries: Entry[] = [];
+  for (const item of items) {
+    const media = await run.data.media.get(run.access, item.mediaId);
+    if (media.clientId !== screen.clientId) throw new JobRefusedError("Un média de cet écran appartient à un autre client.");
+    // Refus métier montrés tels quels au commerçant (voir readableRefusal).
+    if (media.deletingAt !== null) throw new JobRefusedError(PUBLISH_MEDIA_DELETING(media.name));
+    if (media.xiboMediaId === null) throw new JobRefusedError(PUBLISH_MEDIA_NOT_READY(media.name));
+    entries.push({ item, media });
+  }
+  return entries;
+}
+
+/**
+ * Étape 1 : diff minimal entre la playlist Xibo et la liste demandée.
+ * Renvoie le nombre d'écritures envoyées (0 = rien à changer).
+ */
+async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
+  const { xibo, playlistId } = c;
+  const initial = await readPlaylist(xibo, playlistId);
+  if (!initial) {
+    throw new ManualInterventionError(
+      PUBLISH_SCREEN_NOT_READY,
+      `Playlist Xibo n° ${playlistId} introuvable : relancer la préparation de l'écran.`,
+    );
+  }
+  let writes = 0;
+  const widgets = ordered(initial);
+  const byId = new Map(widgets.map((w) => [w.widgetId, w]));
+  const claimed = new Set<number>();
+  const assigned = new Map<string, XiboWidget>();
+
+  // a) Widget enregistré, toujours présent et du bon média.
+  for (const e of entries) {
+    const w = e.item.xiboWidgetId !== null ? byId.get(e.item.xiboWidgetId) : undefined;
+    if (w && !claimed.has(w.widgetId) && widgetHasMedia(w, e.media.xiboMediaId!)) {
+      assigned.set(e.item.id, w);
+      claimed.add(w.widgetId);
+    }
+  }
+  // b) Sinon, un widget du même média pas encore attribué (création dont la réponse s'est perdue).
+  for (const e of entries) {
+    if (assigned.has(e.item.id)) continue;
+    const w = widgets.find((x) => !claimed.has(x.widgetId) && widgetHasMedia(x, e.media.xiboMediaId!));
+    if (!w) continue;
+    assigned.set(e.item.id, w);
+    claimed.add(w.widgetId);
+    await saveWidgetId(c, e.item.id, w.widgetId);
+  }
+  // c) Retraits : tout widget qui ne correspond à aucun élément demandé.
+  for (const w of widgets) {
+    if (claimed.has(w.widgetId)) continue;
+    try {
+      await xibo.deleteWidget(w.widgetId);
+    } catch (error) {
+      if (!(error instanceof XiboNotFoundError)) throw error;
+    }
+    writes += 1;
+  }
+  // d) Ajouts (durée et période posées ensuite si besoin).
+  const created = new Set<string>();
+  for (const e of entries) {
+    if (assigned.has(e.item.id)) continue;
+    const want = desiredDuration(e);
+    const known = new Set([...claimed, ...widgets.map((w) => w.widgetId)]);
+    const after = await xibo.assignMediaToPlaylist(playlistId, {
+      mediaIds: [e.media.xiboMediaId!],
+      useDuration: want.useDuration,
+      duration: want.duration,
+    });
+    writes += 1;
+    const list = after.widgets ?? (await readPlaylist(xibo, playlistId))?.widgets ?? [];
+    const w = list.find((x) => !known.has(x.widgetId) && widgetHasMedia(x, e.media.xiboMediaId!));
+    if (!w) throw new JobRetryableError("Ajout envoyé mais introuvable dans la liste de l'écran : nouvel essai prévu.");
+    assigned.set(e.item.id, w);
+    claimed.add(w.widgetId);
+    created.add(e.item.id);
+    await saveWidgetId(c, e.item.id, w.widgetId);
+  }
+  // e) Durées et périodes.
+  for (const e of entries) {
+    const w = assigned.get(e.item.id)!;
+    const want = desiredDuration(e);
+    if (!sameDuration(w, want)) {
+      await xibo.editWidget(w.widgetId, { useDuration: want.useDuration, duration: want.duration });
+      writes += 1;
+    }
+    if (!samePeriod(w, e, xibo.timeZone)) {
+      // Dates envoyées en heure de Paris par le client Xibo ; vide = sans limite.
+      await xibo.setWidgetExpiry(w.widgetId, { fromDt: e.item.fromAt, toDt: e.item.toAt, deleteOnExpiry: false });
+      writes += 1;
+    }
+  }
+  // f) Ordre (seulement s'il diffère de celui de Xibo).
+  const wanted = entries.map((e) => assigned.get(e.item.id)!.widgetId);
+  let current = widgets.filter((w) => claimed.has(w.widgetId)).map((w) => w.widgetId);
+  if (created.size > 0 || current.length !== widgets.length) {
+    const fresh = await readPlaylist(xibo, playlistId);
+    current = fresh ? ordered(fresh).map((w) => w.widgetId) : [];
+  }
+  if (wanted.length > 0 && wanted.join(",") !== current.join(",")) {
+    await xibo.orderPlaylist(playlistId, wanted);
+    writes += 1;
+  }
+  return writes;
+}
+
+/**
+ * Compteur « republication demandée » de la tâche (`payload.publishRequests`,
+ * incrémenté par `publications.request` à chaque demande sur une tâche
+ * active), relu en base.
+ */
+async function publishRequestsCounter(run: JobRun): Promise<unknown> {
+  const [row] = await run.deps.db.select({ payload: jobs.payload }).from(jobs).where(eq(jobs.id, run.job.id));
+  return row?.payload[PUBLISH_REQUESTS_KEY] ?? null;
+}
+
+/** Étape 1 complète : diff minimal envoyé à Xibo, entrées publiées renvoyées. */
+async function sendContent(c: Ctx): Promise<Entry[]> {
+  const entries = await readEntries(c);
+  await syncPlaylist(c, entries);
+  return entries;
+}
+
+/**
+ * Instantané « ce qui est publié » (pour « N modifications pas encore
+ * publiées ») : écrit seulement une fois le contenu réellement parti vers
+ * l'écran (collectNow réussi, ou écran hors ligne qui le récupérera à sa
+ * reconnexion). Si collectNow échoue, rien n'est écrit : les modifications
+ * restent « à publier ».
+ */
+async function savePublishedSnapshot(c: Ctx, entries: Entry[]): Promise<void> {
+  const { run, screen } = c;
+  await assertScreenStillOwned(run, screen.id);
+  await run.deps.db
+    .update(screens)
+    .set({ publishedItems: entries.map((e) => toPublishedItem(e.item)), publishedAt: run.deps.now() })
+    .where(and(eq(screens.id, screen.id), eq(screens.clientId, run.job.clientId!)));
+}
+
+async function publishOnce(c: Ctx): Promise<JobOutcome> {
+  const { run, screen, xibo } = c;
+  const { deps } = run;
+  const groupId = screen.xiboDisplayGroupId!;
+
+  await run.setSteps(stepsOf({ sent: "running" }), "sent");
+  const entries = await sendContent(c);
+
+  let display: XiboDisplay | undefined;
+  try {
+    display = await readDisplay(xibo, screen.xiboDisplayId);
+  } catch (error) {
+    // Le contenu est déjà dans Xibo (l'écran le récupérera à sa prochaine
+    // connexion) : c'est le suivi du téléchargement qui échoue.
+    await savePublishedSnapshot(c, entries);
+    await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "running" }), "downloaded");
+    throw error;
+  }
+  // collectNow seulement si l'écran est en ligne ; sinon il récupérera tout à sa reconnexion.
+  if (!online(run, display)) {
+    await savePublishedSnapshot(c, entries);
+    await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "waiting" }), "downloaded");
+    return { status: "waiting", message: PUBLISH_OFFLINE };
+  }
+  await xibo.collectNow(groupId);
+  await savePublishedSnapshot(c, entries);
+  await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "running" }), "downloaded");
+
+  // Étape 2 : attente bornée du téléchargement.
+  const deadline = deps.now().getTime() + deps.config.publishDownloadTimeoutMs;
+  for (;;) {
+    await deps.sleep(deps.config.publishPollMs);
+    const display = await readDisplay(xibo, screen.xiboDisplayId);
+    if (!online(run, display)) {
+      await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "waiting" }), "downloaded");
+      return { status: "waiting", message: PUBLISH_OFFLINE };
+    }
+    if (Number(display!.mediaInventoryStatus) === 1) break;
+    if (deps.now().getTime() >= deadline) {
+      await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "failed" }), null);
+      throw new JobRetryableError(PUBLISH_DOWNLOAD_TIMEOUT);
+    }
+    await run.extendLease();
+  }
+
+  // Étape 3 : capture plus récente que l'envoi.
+  await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "succeeded", confirmed: "running" }), "confirmed");
+  await run.withLeaseHeartbeat(() => captureAndStore(deps, xibo, screen));
+  return { status: "succeeded" };
+}
+
+export const publishHandler: JobHandler = {
+  // Chaque élément cherche son widget avant d'en créer un : refaire la tâche
+  // après un résultat incertain ne crée pas de doublon.
+  verifyUncertain: async () => "retry",
+
+  async run(run: JobRun) {
+    const { job, access, data, deps } = run;
+    const screenId = job.payload.screenId;
+    if (typeof screenId !== "string" || screenId === "") {
+      throw new JobRefusedError("Publication invalide : écran non précisé.");
+    }
+    if (job.clientId === null) throw new JobRefusedError("Publication invalide : aucun client.");
+    // Relecture via la garde, limitée au client du job (payload non fiable).
+    const screen = await data.screens.get(access, screenId);
+    await assertScreenStillOwned(run, screen.id);
+    if (screen.xiboPlaylistId === null || screen.xiboDisplayGroupId === null) {
+      throw new JobRefusedError(PUBLISH_SCREEN_NOT_READY);
+    }
+    const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
+    const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId };
+
+    try {
+      for (let round = 0; round < MAX_ROUNDS; round += 1) {
+        // Lu AVANT de lire la liste demandée : toute demande ultérieure le change.
+        const counter = await publishRequestsCounter(run);
+        const outcome = await publishOnce(c);
+        if (outcome.status !== "succeeded") return outcome;
+        // Republication demandée pendant l'envoi : on renvoie le contenu le plus récent.
+        if (!isDeepStrictEqual(await publishRequestsCounter(run), counter)) continue;
+        // Le moteur ne déclare la réussite que si le compteur n'a toujours pas
+        // bougé, dans la même écriture (une demande arrivée après cette
+        // relecture remet la tâche « à faire » : rien n'est perdu).
+        return {
+          status: "succeeded",
+          onlyIfPayload: { key: PUBLISH_REQUESTS_KEY, value: counter, requeueMessage: PUBLISH_REQUESTED_AGAIN },
+        };
+      }
+      // Toujours redemandée : la tâche est reprise tout de suite (rien n'est perdu).
+      return { status: "requeue", message: PUBLISH_REQUESTED_AGAIN };
+    } catch (error) {
+      if (error instanceof ManualInterventionError) {
+        await raiseAdminAlert(
+          run,
+          PUBLISH_ALERT,
+          `Écran « ${screen.name} » (écran Xibo n° ${screen.xiboDisplayId}) : ${error.adminDetail}`,
+        );
+      }
+      throw error;
+    }
+  },
+};

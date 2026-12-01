@@ -1,0 +1,410 @@
+// Tâche « sync_campaign » (T09b) : fait converger Xibo vers notre base, qui
+// fait foi. Une seule tâche active par campagne (index jobs_campaign_active_idx) ;
+// une demande arrivée pendant l'exécution incrémente `syncRequests` et la tâche
+// recommence avec l'état le plus récent (réussite conditionnelle du runner).
+//
+// Campagne active :
+//   1. contenu : un layout plein écran par média (type « media », durée du
+//      média), publié, nommé `tevee-campagne-<id>-<signature>-<n>`, regroupés
+//      dans une campagne Xibo `tevee-campagne-<id>-<signature>` rangée dans le
+//      dossier du client. La signature dépend de la liste des médias : si elle
+//      change, un NOUVEAU contenu est construit (l'ancien reste en place tant
+//      que les événements le visent) ;
+//   2. événements : un par écran (display group dédié), type campagne, partie
+//      horaire de `toXiboSchedule`. Événement déjà enregistré → mis à jour
+//      (PUT, même eventId) ; écran ajouté → création ; écran retiré → suppression ;
+//   3. nettoyage : tout contenu `tevee-campagne-<id>-…` qui n'est plus le
+//      contenu actuel est supprimé (campagne Xibo puis layouts).
+// En pause : événements supprimés, contenu conservé.
+// Suppression demandée : événements, puis contenu, puis la ligne en base.
+// Dans les trois cas, les événements NON enregistrés en base qui visent l'un
+// des contenus de la campagne (actuel ou ancien) sont aussi supprimés.
+//
+// IDEMPOTENT : chaque objet est cherché (identifiant enregistré, puis nom
+// stable) avant d'être créé, et chaque identifiant est enregistré dès qu'il est
+// connu. Un événement créé dont la réponse s'est perdue est retrouvé par
+// (groupe d'écrans, campagne Xibo) et repris.
+//
+// Écritures en base : accès système (comme prepare-screen), toujours limitées
+// au client de la tâche. Lectures : via la garde, avec le contexte du job.
+import { createHash } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { CAMPAIGN_SYNC_REQUESTS_KEY, NotFoundError, type Campaign, type CampaignXiboEvent } from "@/server/auth";
+import { toXiboSchedule } from "@/server/campaigns";
+import { CAMPAIGN_MESSAGES } from "@/server/campaigns/sync-messages";
+import { campaignXiboEvents, campaigns, type JobStep } from "@/server/db/schema";
+import {
+  findOrCreateClientFolder,
+  XIBO_EVENT_TYPE,
+  XiboError,
+  XiboNotFoundError,
+  XiboValidationError,
+  type XiboClient,
+  type XiboLayout,
+  type XiboScheduleInput,
+} from "@/server/xibo";
+import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
+
+/** Préfixe stable de tous les objets Xibo d'une campagne. */
+export function campaignObjectPrefix(campaignId: string): string {
+  return `tevee-campagne-${campaignId}-`;
+}
+
+/** Signature courte du contenu (médias Xibo dans l'ordre). */
+export function contentSignature(xiboMediaIds: readonly number[]): string {
+  return createHash("sha256").update(xiboMediaIds.join(",")).digest("hex").slice(0, 10);
+}
+
+/** Messages visibles du commerçant : sans jargon technique (partagés avec l'interface). */
+export { CAMPAIGN_MESSAGES };
+
+const LABELS = {
+  content: "Designs de la campagne préparés",
+  events: "Horaires envoyés aux écrans",
+  cleanup: "Ancien contenu retiré",
+} as const;
+const PAUSE_LABELS = { events: "Passages retirés des écrans" } as const;
+const DELETE_LABELS = { events: "Passages retirés des écrans", cleanup: "Contenu retiré", row: "Campagne supprimée" } as const;
+
+class Steps<K extends string> {
+  #steps: JobStep[];
+  constructor(
+    private readonly run: JobRun,
+    labels: Record<K, string>,
+  ) {
+    this.#steps = (Object.keys(labels) as K[]).map((key) => ({ key, label: labels[key], status: "pending" }));
+  }
+  async #set(key: K, status: JobStep["status"]) {
+    this.#steps = this.#steps.map((s) => (s.key === key ? { ...s, status } : s));
+    await this.run.setSteps(this.#steps, status === "running" ? key : null);
+  }
+  start = (key: K) => this.#set(key, "running");
+  done = (key: K) => this.#set(key, "succeeded");
+}
+
+async function ignoreNotFound(action: () => Promise<void>): Promise<void> {
+  try {
+    await action();
+  } catch (error) {
+    if (!(error instanceof XiboNotFoundError)) throw error;
+  }
+}
+
+const lowest = <T>(items: T[], id: (item: T) => number): T | undefined => [...items].sort((a, b) => id(a) - id(b))[0];
+
+interface Ctx {
+  run: JobRun;
+  xibo: XiboClient;
+  campaign: Campaign;
+  clientId: string;
+}
+
+// --- Écritures système en base (limitées au client de la tâche) -----------------
+
+const campaignOfJob = (c: Ctx) => and(eq(campaigns.id, c.campaign.id), eq(campaigns.clientId, c.clientId));
+
+async function saveContent(
+  c: Ctx,
+  content: { xiboCampaignId: number | null; xiboLayoutIds: number[]; xiboContentKey: string | null },
+): Promise<void> {
+  const rows = await c.run.deps.db.update(campaigns).set(content).where(campaignOfJob(c)).returning({ id: campaigns.id });
+  if (rows.length === 0) throw new JobRefusedError("La campagne n'existe plus.");
+  c.campaign = { ...c.campaign, ...content };
+}
+
+async function recordEvent(c: Ctx, xiboEventId: number, displayGroupId: number): Promise<void> {
+  await c.run.deps.db
+    .insert(campaignXiboEvents)
+    .values({ campaignId: c.campaign.id, xiboEventId, displayGroupId })
+    .onConflictDoNothing();
+}
+
+async function forgetEvent(c: Ctx, event: CampaignXiboEvent): Promise<void> {
+  await c.run.deps.db
+    .delete(campaignXiboEvents)
+    .where(and(eq(campaignXiboEvents.id, event.id), eq(campaignXiboEvents.campaignId, c.campaign.id)));
+}
+
+// --- Contenu (layouts + campagne Xibo) -------------------------------------------
+
+export async function publishIfDraft(xibo: XiboClient, layout: XiboLayout): Promise<void> {
+  if (Number(layout.publishedStatusId) === 1) return;
+  try {
+    await xibo.publishLayout(layout.layoutId);
+  } catch (error) {
+    // « Pas un brouillon » : déjà publié (publication faite, réponse perdue).
+    if (!(error instanceof XiboValidationError)) throw error;
+    const [current] = await xibo.listLayouts({ layoutId: layout.layoutId });
+    if (Number(current?.publishedStatusId) !== 1) throw error;
+  }
+}
+
+async function contentExists(c: Ctx): Promise<boolean> {
+  const { xiboCampaignId, xiboLayoutIds } = c.campaign;
+  if (xiboCampaignId === null || xiboLayoutIds.length === 0) return false;
+  const found = await c.xibo.listCampaigns({ campaignId: xiboCampaignId });
+  if (!found.some((x) => x.campaignId === xiboCampaignId)) return false;
+  for (const layoutId of xiboLayoutIds) {
+    if (!(await c.xibo.listLayouts({ layoutId })).some((l) => l.layoutId === layoutId)) return false;
+  }
+  return true;
+}
+
+/** Contenu Xibo de la liste de médias actuelle : réutilisé s'il existe, sinon construit. */
+async function ensureContent(c: Ctx, xiboMediaIds: number[]): Promise<number> {
+  const key = xiboMediaIds.join(",");
+  if (c.campaign.xiboContentKey === key && (await contentExists(c))) return c.campaign.xiboCampaignId!;
+
+  const { xibo } = c;
+  const base = `${campaignObjectPrefix(c.campaign.id)}${contentSignature(xiboMediaIds)}`;
+  const folder = await findOrCreateClientFolder(xibo, c.clientId);
+  const layoutIds: number[] = [];
+  for (const [index, mediaId] of xiboMediaIds.entries()) {
+    const name = `${base}-${index + 1}`;
+    let layout = lowest(
+      (await xibo.listLayouts({ layout: name })).filter((l) => l.layout === name),
+      (l) => l.layoutId,
+    );
+    if (!layout) {
+      // Durée du layout = durée du média (Xibo la prend du média).
+      layout = await xibo.createFullscreenLayout({ id: mediaId, type: "media", backgroundColor: "#000000" });
+      await xibo.editLayout(layout.layoutId, { name, folderId: folder.id });
+    }
+    await publishIfDraft(xibo, layout);
+    layoutIds.push(layout.layoutId);
+  }
+  const existing = lowest(
+    (await xibo.listCampaigns({ name: base, isLayoutSpecific: 0 })).filter(
+      (x) => x.campaign === base && Number(x.isLayoutSpecific) === 0,
+    ),
+    (x) => x.campaignId,
+  );
+  const xiboCampaign = existing ?? (await xibo.createCampaign({ name: base, folderId: folder.id, layoutIds }));
+  await saveContent(c, { xiboCampaignId: xiboCampaign.campaignId, xiboLayoutIds: layoutIds, xiboContentKey: key });
+  return xiboCampaign.campaignId;
+}
+
+/**
+ * Toutes les campagnes Xibo (contenus) de CETTE campagne : celle enregistrée en
+ * base et toute campagne Xibo (non propre à un layout) dont le nom commence par
+ * `tevee-campagne-<id>-` (anciens contenus pas encore nettoyés).
+ */
+async function allXiboCampaignIds(c: Ctx): Promise<Set<number>> {
+  const prefix = campaignObjectPrefix(c.campaign.id);
+  const ids = new Set<number>();
+  if (c.campaign.xiboCampaignId !== null) ids.add(c.campaign.xiboCampaignId);
+  for (const x of await c.xibo.listCampaigns({ name: prefix, isLayoutSpecific: 0 })) {
+    if (x.campaign.startsWith(prefix) && Number(x.isLayoutSpecific) === 0) ids.add(x.campaignId);
+  }
+  return ids;
+}
+
+/** Supprime tout objet Xibo de la campagne qui n'est pas le contenu actuel (ou tout, si `keep` est vide). */
+async function cleanupContent(c: Ctx, keep: { xiboCampaignId: number | null; xiboLayoutIds: number[] }): Promise<void> {
+  const prefix = campaignObjectPrefix(c.campaign.id);
+  const stale = [...(await allXiboCampaignIds(c))].filter((id) => id !== keep.xiboCampaignId);
+  for (const id of stale) await ignoreNotFound(() => c.xibo.deleteCampaign(id));
+
+  const staleLayouts = new Set<number>(c.campaign.xiboLayoutIds.filter((id) => !keep.xiboLayoutIds.includes(id)));
+  for (const l of await c.xibo.listLayouts({ layout: prefix })) {
+    if (l.layout.startsWith(prefix) && !keep.xiboLayoutIds.includes(l.layoutId)) staleLayouts.add(l.layoutId);
+  }
+  for (const id of staleLayouts) await ignoreNotFound(() => c.xibo.deleteLayout(id));
+}
+
+// --- Événements -------------------------------------------------------------------
+
+async function removeEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<void> {
+  for (const event of events) {
+    await ignoreNotFound(() => c.xibo.deleteScheduleEvent(event.xiboEventId));
+    await forgetEvent(c, event);
+  }
+}
+
+/**
+ * Supprime les événements Xibo non enregistrés en base (ex. création dont la
+ * réponse s'est perdue, puis écran retiré, pause ou suppression), sur TOUTES
+ * les campagnes Xibo de cette campagne, y compris un ancien contenu pas encore
+ * nettoyé. On ne compte pas sur Xibo pour effacer les événements avec la
+ * campagne. Seuls les événements de type campagne qui visent l'un de NOS
+ * contenus sont touchés : jamais ceux d'une autre campagne ni les événements
+ * « toujours » des écrans (qui visent la campagne propre au layout de l'écran).
+ */
+async function removeUnrecordedEvents(c: Ctx): Promise<void> {
+  const ours = await allXiboCampaignIds(c);
+  if (ours.size === 0) return;
+  const known = new Set(
+    (await c.run.data.campaigns.listXiboEvents(c.run.access, c.campaign.id)).map((e) => e.xiboEventId),
+  );
+  for (const xiboCampaignId of ours) {
+    const events = await c.xibo.listScheduleEvents({ campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign });
+    for (const e of events) {
+      if (e.campaignId !== xiboCampaignId || known.has(e.eventId)) continue;
+      await ignoreNotFound(() => c.xibo.deleteScheduleEvent(e.eventId));
+    }
+  }
+}
+
+async function syncEvents(c: Ctx, xiboCampaignId: number, displayGroupIds: number[], recorded: CampaignXiboEvent[]) {
+  const schedule = toXiboSchedule(c.campaign);
+  const input = (displayGroupId: number): XiboScheduleInput => ({
+    ...schedule,
+    eventTypeId: XIBO_EVENT_TYPE.campaign,
+    campaignId: xiboCampaignId,
+    displayGroupIds: [displayGroupId],
+    displayOrder: 0,
+  });
+  // Écrans retirés (ou groupe d'écrans changé) : événements supprimés.
+  await removeEvents(
+    c,
+    recorded.filter((e) => !displayGroupIds.includes(e.displayGroupId)),
+  );
+  for (const groupId of displayGroupIds) {
+    const mine = recorded.filter((e) => e.displayGroupId === groupId);
+    let kept = false;
+    for (const event of mine) {
+      if (kept) {
+        await removeEvents(c, [event]);
+        continue;
+      }
+      try {
+        await c.xibo.updateScheduleEvent(event.xiboEventId, input(groupId));
+        kept = true;
+      } catch (error) {
+        if (!(error instanceof XiboNotFoundError)) throw error;
+        // Supprimé à la main dans Xibo : on l'oublie et on le recrée.
+        await forgetEvent(c, event);
+      }
+    }
+    if (kept) continue;
+    // Événement créé dont la réponse s'est perdue : on le reprend.
+    const known = new Set(recorded.map((e) => e.xiboEventId));
+    const lost = lowest(
+      (await c.xibo.listScheduleEvents({ displayGroupIds: [groupId], campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign })).filter(
+        (e) => !known.has(e.eventId) && e.campaignId === xiboCampaignId,
+      ),
+      (e) => e.eventId,
+    );
+    if (lost) {
+      await recordEvent(c, lost.eventId, groupId);
+      await c.xibo.updateScheduleEvent(lost.eventId, input(groupId));
+    } else {
+      const created = await c.xibo.createScheduleEvent(input(groupId));
+      await recordEvent(c, created.eventId, groupId);
+    }
+  }
+}
+
+// --- Tâche ------------------------------------------------------------------------
+
+async function readState(run: JobRun, campaignId: string) {
+  const { data, access } = run;
+  const campaign = await data.campaigns.get(access, campaignId);
+  const events = await data.campaigns.listXiboEvents(access, campaignId);
+  return { campaign, events };
+}
+
+async function activeTargets(run: JobRun, campaign: Campaign) {
+  const { data, access } = run;
+  const mediaIds = await data.campaigns.listMedia(access, campaign.id);
+  const mediaRows = new Map((await data.media.list(access, { ids: mediaIds })).map((m) => [m.id, m]));
+  const xiboMediaIds = mediaIds.map((id) => {
+    const m = mediaRows.get(id);
+    if (!m || m.xiboMediaId === null || m.deletingAt !== null) throw new JobRefusedError(CAMPAIGN_MESSAGES.mediaNotReady);
+    return m.xiboMediaId;
+  });
+  const displayGroupIds: number[] = [];
+  for (const screenId of await data.campaigns.listScreens(access, campaign.id)) {
+    const screen = await data.screens.get(access, screenId);
+    if (screen.clientId !== campaign.clientId || screen.xiboDisplayGroupId === null) {
+      throw new JobRefusedError(CAMPAIGN_MESSAGES.screenNotReady);
+    }
+    displayGroupIds.push(screen.xiboDisplayGroupId);
+  }
+  if (xiboMediaIds.length === 0) throw new JobRefusedError(CAMPAIGN_MESSAGES.mediaNotReady);
+  return { xiboMediaIds, displayGroupIds };
+}
+
+async function sync(run: JobRun): Promise<JobOutcome> {
+  const { job, deps } = run;
+  const campaignId = job.payload.campaignId;
+  if (typeof campaignId !== "string" || campaignId === "" || !job.clientId) {
+    throw new JobRefusedError("Mise à jour invalide : campagne non précisée.");
+  }
+  const requests = job.payload[CAMPAIGN_SYNC_REQUESTS_KEY];
+  const succeeded: JobOutcome = {
+    status: "succeeded",
+    onlyIfPayload: { key: CAMPAIGN_SYNC_REQUESTS_KEY, value: requests, requeueMessage: CAMPAIGN_MESSAGES.requestedAgain },
+  };
+
+  let state;
+  try {
+    state = await readState(run, campaignId);
+  } catch (error) {
+    // Déjà supprimée (suppression terminée, tâche relancée) : rien à faire.
+    if (error instanceof NotFoundError) return { status: "succeeded" };
+    throw error;
+  }
+  const c: Ctx = { run, xibo: deps.xibo, campaign: state.campaign, clientId: job.clientId };
+
+  if (c.campaign.deletingAt !== null) {
+    const steps = new Steps(run, DELETE_LABELS);
+    await steps.start("events");
+    await removeEvents(c, state.events);
+    await removeUnrecordedEvents(c);
+    await steps.done("events");
+    await steps.start("cleanup");
+    await cleanupContent(c, { xiboCampaignId: null, xiboLayoutIds: [] });
+    await saveContent(c, { xiboCampaignId: null, xiboLayoutIds: [], xiboContentKey: null });
+    await steps.done("cleanup");
+    await steps.start("row");
+    await deps.db.delete(campaigns).where(campaignOfJob(c));
+    await steps.done("row");
+    return { status: "succeeded" };
+  }
+
+  if (c.campaign.status === "paused") {
+    const steps = new Steps(run, PAUSE_LABELS);
+    await steps.start("events");
+    await removeEvents(c, state.events);
+    await removeUnrecordedEvents(c);
+    await steps.done("events");
+    return succeeded;
+  }
+
+  const steps = new Steps(run, LABELS);
+  const { xiboMediaIds, displayGroupIds } = await activeTargets(run, c.campaign);
+  await steps.start("content");
+  const xiboCampaignId = await ensureContent(c, xiboMediaIds);
+  await steps.done("content");
+  await steps.start("events");
+  await syncEvents(c, xiboCampaignId, displayGroupIds, state.events);
+  await removeUnrecordedEvents(c);
+  await steps.done("events");
+  await steps.start("cleanup");
+  await cleanupContent(c, { xiboCampaignId, xiboLayoutIds: c.campaign.xiboLayoutIds });
+  await steps.done("cleanup");
+  return succeeded;
+}
+
+export const syncCampaignHandler: JobHandler = {
+  // Tout est cherché avant d'être créé : refaire la tâche ne crée pas de doublon.
+  verifyUncertain: async () => "retry",
+
+  async run(run: JobRun) {
+    try {
+      return await sync(run);
+    } catch (error) {
+      if (!(error instanceof XiboError)) throw error;
+      // Détail technique dans le journal du worker ; message clair pour le commerçant
+      // (même type d'erreur : le runner décide toujours de réessayer ou non).
+      run.deps.logger.warn(`Tâche ${run.job.id} (sync_campaign) : ${error.message}`);
+      const Kind = error.constructor as new (message: string, details: ConstructorParameters<typeof XiboError>[1]) => XiboError;
+      throw new Kind(CAMPAIGN_MESSAGES.failed, {
+        operation: error.operation,
+        status: error.status,
+        resultatIncertain: error.resultatIncertain,
+      });
+    }
+  },
+};

@@ -1,0 +1,85 @@
+import "server-only";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { PGlite } from "@electric-sql/pglite";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
+import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
+import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
+import { migrate as migratePostgres } from "drizzle-orm/postgres-js/migrator";
+import postgres from "postgres";
+import { checkDatabaseUrl, pgliteDataDir } from "./database-url";
+import * as schema from "./schema";
+
+export type Schema = typeof schema;
+
+/** Type commun aux deux pilotes (PGlite et PostgreSQL). */
+export type Database = PgDatabase<PgQueryResultHKT, Schema>;
+
+export type DatabaseTarget =
+  | { kind: "pglite"; dataDir: string | null }
+  | { kind: "postgres"; url: string };
+
+export interface DatabaseHandle {
+  db: Database;
+  target: DatabaseTarget;
+  /** Applique les migrations du dossier `drizzle/`. */
+  migrate: () => Promise<void>;
+  close: () => Promise<void>;
+}
+
+const PGLITE_PREFIX = "pglite:";
+/**
+ * Dossier `drizzle/` à la racine du dépôt, résolu à partir de l'emplacement de
+ * ce fichier (et non du dossier courant) : les migrations sont trouvées quel
+ * que soit l'endroit d'où le processus est lancé (tests, worker, scripts).
+ * Peut être forcé par `MIGRATIONS_DIR` (utile si l'app est empaquetée).
+ */
+export const MIGRATIONS_FOLDER =
+  process.env.MIGRATIONS_DIR?.trim() ||
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "drizzle");
+
+/**
+ * Choisit la base à partir de `DATABASE_URL` (vérifiée par `checkDatabaseUrl`) :
+ * - absente ou vide, `pglite:` ou `pglite:memory` (hors production) → PGlite en mémoire ;
+ * - `pglite:<dossier>` → PGlite stocké dans ce dossier (ex. `pglite:./.pglite/dev`) ;
+ * - `postgres://…` ou `postgresql://…` → PostgreSQL.
+ * Toute autre valeur, ou une base en mémoire (absente comprise) en production, est refusée
+ * (`DatabaseConfigError`, message sans le mot de passe).
+ */
+export function resolveDatabaseTarget(
+  url: string | undefined,
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): DatabaseTarget {
+  const value = checkDatabaseUrl(url, nodeEnv);
+  if (value === "" || value.startsWith(PGLITE_PREFIX)) {
+    return { kind: "pglite", dataDir: pgliteDataDir(value) };
+  }
+  return { kind: "postgres", url: value };
+}
+
+export function createDatabase(
+  url: string | undefined = process.env.DATABASE_URL,
+): DatabaseHandle {
+  const target = resolveDatabaseTarget(url);
+
+  if (target.kind === "pglite") {
+    const client = target.dataDir ? new PGlite(target.dataDir) : new PGlite();
+    const db = drizzlePglite({ client, schema });
+    return {
+      db,
+      target,
+      migrate: () => migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER }),
+      close: () => client.close(),
+    };
+  }
+
+  const client = postgres(target.url, { max: 10 });
+  const db = drizzlePostgres({ client, schema });
+  return {
+    db,
+    target,
+    migrate: () => migratePostgres(db, { migrationsFolder: MIGRATIONS_FOLDER }),
+    close: () => client.end(),
+  };
+}

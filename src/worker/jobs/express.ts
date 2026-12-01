@@ -1,0 +1,480 @@
+// Tâche « sync_express » (T10a) : fait converger Xibo vers notre base, qui
+// fait foi, pour UNE diffusion express. Une seule tâche active par diffusion
+// (index jobs_express_active_idx) ; une demande arrivée pendant l'exécution
+// (ex. annulation pendant le lancement) incrémente `syncRequests` et la tâche
+// recommence avec l'état le plus récent (réussite conditionnelle du runner).
+//
+// Diffusion à lancer (en attente ou en cours, fin pas encore passée) :
+//   1. contenu : un layout plein écran du média (type « media »), publié,
+//      nommé `tevee-express-<id>`, rangé dans le dossier du client ;
+//   2. UN événement de type layout (campagne propre au layout), priorité 10,
+//      `fromDt` = début, `toDt` = fin (heures murales de Paris, comme T09a),
+//      sur les groupes d'écrans dédiés de tous les écrans ; enregistré dans
+//      `xibo_event_id`, statut « en cours » ;
+//   3. collectNow sur chaque groupe (un échec ne fait pas échouer la
+//      diffusion : l'écran la prendra à sa prochaine connexion).
+// Diffusion annulée ou finie : événement(s) retiré(s) (404 = déjà parti),
+// collectNow, layout supprimé, `xibo_event_id` effacé, statut « terminée »
+// si la fin est passée (une annulation reste « annulée »).
+//
+// IDEMPOTENT : le layout est retrouvé par son nom, l'événement par la campagne
+// propre du layout (un événement créé dont la réponse s'est perdue est repris,
+// pas recréé). Écritures en base : accès système, toujours limitées au client
+// de la tâche. Lectures : via la garde, avec le contexte du job.
+//
+// Remplacement (T10b1b) : une diffusion plus récente du même client qui
+// reprend des écrans les marque « repris » ; la tâche de l'ancienne met alors
+// son événement à jour pour les écrans qui lui restent (ou le retire si elle
+// est annulée « remplacée »), puis prévient aussi les écrans repris.
+//
+// Fin naturelle : `scheduleExpressCleanups` (appelée par la boucle du worker
+// après chaque synchro) crée une tâche quand la fin d'une diffusion est passée.
+import { and, eq, inArray, sql } from "drizzle-orm";
+import {
+  AccessDeniedError,
+  EXPRESS_AFTER_FAILURE_KEY,
+  EXPRESS_SYNC_REQUESTS_KEY,
+  NotFoundError,
+  ValidationError,
+  type ExpressBroadcast,
+} from "@/server/auth";
+import { expressBroadcasts, jobs } from "@/server/db/schema";
+import { EXPRESS_MESSAGES, EXPRESS_PRIORITY } from "@/server/express/rules";
+import { parisWallCandidates, toParisInputValue } from "@/server/publish/period";
+import {
+  findOrCreateClientFolder,
+  formatXiboDate,
+  XIBO_EVENT_TYPE,
+  XiboError,
+  XiboNotFoundError,
+  XiboUnavailableError,
+  XiboUnexpectedResponseError,
+  type XiboClient,
+  type XiboLayout,
+  type XiboScheduleInput,
+} from "@/server/xibo";
+import type { WorkerDeps } from "../deps";
+import { publishIfDraft } from "./campaign";
+import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
+
+export { EXPRESS_MESSAGES };
+
+/** Nom stable du layout d'une diffusion (retrouvé après une interruption). */
+export function expressLayoutName(broadcastId: string): string {
+  return `tevee-express-${broadcastId}`;
+}
+
+/**
+ * Dates envoyées à Xibo (heure murale de Paris, `syncTimezone` = false comme
+ * T09a). Début : si son heure murale existe deux fois (dernier dimanche
+ * d'octobre, 02:00–02:59), on envoie deux heures plus tôt : Xibo pourrait
+ * choisir la seconde occurrence et retarder le début d'une heure ; un début
+ * dans le passé est sans effet. Fin : envoyée telle quelle (si Xibo choisit
+ * l'autre occurrence, le retrait par le worker à la fin réelle corrige un
+ * dépassement ; une fin plus tôt d'une heure reste possible — à vérifier).
+ */
+export function expressXiboWindow(startsAt: Date, endsAt: Date): { fromDt: string; toDt: string } {
+  const ambiguous = (parisWallCandidates(toParisInputValue(startsAt))?.length ?? 1) > 1;
+  const from = ambiguous ? new Date(startsAt.getTime() - 2 * 3_600_000) : startsAt;
+  return { fromDt: formatXiboDate(from), toDt: formatXiboDate(endsAt) };
+}
+
+const lowest = <T>(items: T[], id: (item: T) => number): T | undefined => [...items].sort((a, b) => id(a) - id(b))[0];
+
+async function ignoreNotFound(action: () => Promise<void>): Promise<void> {
+  try {
+    await action();
+  } catch (error) {
+    if (!(error instanceof XiboNotFoundError)) throw error;
+  }
+}
+
+interface Ctx {
+  run: JobRun;
+  xibo: XiboClient;
+  broadcast: ExpressBroadcast;
+  clientId: string;
+}
+
+const broadcastOfJob = (c: Ctx) =>
+  and(eq(expressBroadcasts.id, c.broadcast.id), eq(expressBroadcasts.clientId, c.clientId));
+
+/** Enregistre l'événement Xibo (et passe « en attente » → « en cours »). */
+async function recordEvent(c: Ctx, xiboEventId: number): Promise<void> {
+  const rows = await c.run.deps.db
+    .update(expressBroadcasts)
+    .set({
+      xiboEventId,
+      status: sql`CASE WHEN ${expressBroadcasts.status} = 'pending' THEN 'active'::express_status ELSE ${expressBroadcasts.status} END`,
+    })
+    .where(broadcastOfJob(c))
+    .returning();
+  if (rows.length === 0) throw new JobRefusedError("La diffusion n'existe plus.");
+  c.broadcast = rows[0]!;
+}
+
+/** Diffusion retirée de Xibo : événement oublié, « terminée » si la fin est passée. */
+async function recordRemoved(c: Ctx, now: Date): Promise<void> {
+  await c.run.deps.db
+    .update(expressBroadcasts)
+    .set({
+      xiboEventId: null,
+      status: sql`CASE WHEN ${expressBroadcasts.status} IN ('pending', 'active') AND ${expressBroadcasts.endsAt} <= ${now.toISOString()}::timestamptz THEN 'ended'::express_status ELSE ${expressBroadcasts.status} END`,
+    })
+    .where(broadcastOfJob(c));
+}
+
+async function findLayout(c: Ctx): Promise<XiboLayout | undefined> {
+  const name = expressLayoutName(c.broadcast.id);
+  return lowest(
+    (await c.xibo.listLayouts({ layout: name })).filter((l) => l.layout === name),
+    (l) => l.layoutId,
+  );
+}
+
+async function ensureLayout(c: Ctx, xiboMediaId: number): Promise<XiboLayout> {
+  let layout = await findLayout(c);
+  if (!layout) {
+    const folder = await findOrCreateClientFolder(c.xibo, c.clientId);
+    // Durée du layout = durée du média (Xibo la prend du média).
+    layout = await c.xibo.createFullscreenLayout({ id: xiboMediaId, type: "media", backgroundColor: "#000000" });
+    await c.xibo.editLayout(layout.layoutId, { name: expressLayoutName(c.broadcast.id), folderId: folder.id });
+  }
+  await publishIfDraft(c.xibo, layout);
+  return layout;
+}
+
+/** Événements de type layout qui visent la campagne propre au layout de la diffusion. */
+async function eventsOfLayout(c: Ctx, layoutCampaignId: number) {
+  return (await c.xibo.listScheduleEvents({ campaignId: layoutCampaignId, eventTypeId: XIBO_EVENT_TYPE.layout })).filter(
+    (e) => e.campaignId === layoutCampaignId,
+  );
+}
+
+async function ensureEvent(c: Ctx, layout: XiboLayout, displayGroupIds: number[]): Promise<number> {
+  const input: XiboScheduleInput = {
+    eventTypeId: XIBO_EVENT_TYPE.layout,
+    campaignId: layout.campaignId,
+    displayGroupIds,
+    isPriority: EXPRESS_PRIORITY,
+    displayOrder: 0,
+    syncTimezone: false,
+    ...expressXiboWindow(c.broadcast.startsAt, c.broadcast.endsAt),
+  };
+  const recorded = c.broadcast.xiboEventId;
+  if (recorded !== null) {
+    try {
+      await c.xibo.updateScheduleEvent(recorded, input);
+      return recorded;
+    } catch (error) {
+      // Supprimé à la main dans Xibo : recréé ci-dessous.
+      if (!(error instanceof XiboNotFoundError)) throw error;
+    }
+  }
+  // Événement créé dont la réponse s'est perdue : on le reprend (pas de doublon).
+  const existing = (await eventsOfLayout(c, layout.campaignId)).filter((e) => e.eventId !== recorded);
+  const lost = lowest(existing, (e) => e.eventId);
+  if (lost) {
+    await recordEvent(c, lost.eventId);
+    await c.xibo.updateScheduleEvent(lost.eventId, input);
+    for (const extra of existing) {
+      if (extra.eventId !== lost.eventId) await ignoreNotFound(() => c.xibo.deleteScheduleEvent(extra.eventId));
+    }
+    return lost.eventId;
+  }
+  const created = await c.xibo.createScheduleEvent(input);
+  await recordEvent(c, created.eventId);
+  return created.eventId;
+}
+
+/** collectNow sur chaque groupe : un échec est journalisé, jamais bloquant. */
+async function collectNow(c: Ctx, displayGroupIds: number[]): Promise<void> {
+  for (const id of displayGroupIds) {
+    try {
+      await c.xibo.collectNow(id);
+    } catch (error) {
+      c.run.deps.logger.warn(
+        `Tâche ${c.run.job.id} (sync_express) : collectNow impossible sur le groupe ${id} (${error instanceof Error ? error.message : String(error)}) ; l'écran prendra la diffusion à sa prochaine connexion.`,
+      );
+    }
+  }
+}
+
+async function targets(c: Ctx, screenIds: string[]) {
+  const { data, access } = c.run;
+  const m = await data.media.get(access, c.broadcast.mediaId);
+  if (m.clientId !== c.clientId || m.xiboMediaId === null || m.deletingAt !== null) {
+    throw new JobRefusedError(EXPRESS_MESSAGES.mediaNotReady);
+  }
+  const displayGroupIds: number[] = [];
+  for (const screenId of screenIds) {
+    const screen = await data.screens.get(access, screenId);
+    if (screen.clientId !== c.clientId || screen.xiboDisplayGroupId === null) {
+      throw new JobRefusedError(EXPRESS_MESSAGES.screenNotReady);
+    }
+    displayGroupIds.push(screen.xiboDisplayGroupId);
+  }
+  if (displayGroupIds.length === 0) throw new JobRefusedError(EXPRESS_MESSAGES.screenNotReady);
+  return { xiboMediaId: m.xiboMediaId, displayGroupIds };
+}
+
+async function displayGroupsForCleanup(c: Ctx, screenIds: string[]): Promise<number[]> {
+  const ids: number[] = [];
+  for (const screenId of screenIds) {
+    try {
+      const screen = await c.run.data.screens.get(c.run.access, screenId);
+      if (screen.clientId === c.clientId && screen.xiboDisplayGroupId !== null) ids.push(screen.xiboDisplayGroupId);
+    } catch (error) {
+      if (!(error instanceof NotFoundError)) throw error;
+    }
+  }
+  return ids;
+}
+
+const isLive = (b: ExpressBroadcast, now: Date) =>
+  (b.status === "pending" || b.status === "active") && b.endsAt.getTime() > now.getTime();
+
+async function sync(run: JobRun): Promise<JobOutcome> {
+  const { job, deps } = run;
+  const broadcastId = job.payload.broadcastId;
+  if (typeof broadcastId !== "string" || broadcastId === "" || !job.clientId) {
+    throw new JobRefusedError("Diffusion express invalide : diffusion non précisée.");
+  }
+  const requests = job.payload[EXPRESS_SYNC_REQUESTS_KEY];
+  const succeeded: JobOutcome = {
+    status: "succeeded",
+    onlyIfPayload: { key: EXPRESS_SYNC_REQUESTS_KEY, value: requests, requeueMessage: EXPRESS_MESSAGES.requestedAgain },
+  };
+
+  let broadcast: ExpressBroadcast;
+  let screenIds: string[];
+  let allScreenIds: string[];
+  try {
+    broadcast = await run.data.expressBroadcasts.get(run.access, broadcastId);
+    // Écrans encore visés, et tous les écrans (y compris repris par une diffusion plus récente).
+    screenIds = await run.data.expressBroadcasts.listScreens(run.access, broadcastId);
+    allScreenIds = await run.data.expressBroadcasts.listScreens(run.access, broadcastId, { includeReleased: true });
+  } catch (error) {
+    // Diffusion d'un autre client (payload non fiable) ou supprimée : rien à faire.
+    if (error instanceof NotFoundError) return { status: "succeeded" };
+    throw error;
+  }
+  const c: Ctx = { run, xibo: deps.xibo, broadcast, clientId: job.clientId };
+  const now = deps.now();
+
+  if (isLive(broadcast, now)) {
+    const { xiboMediaId, displayGroupIds } = await targets(c, screenIds);
+    await run.setSteps([
+      { key: "content", label: "Visuel préparé", status: "running" },
+      { key: "event", label: "Diffusion programmée sur les écrans", status: "pending" },
+      { key: "collect", label: "Écrans prévenus", status: "pending" },
+    ], "content");
+    const layout = await ensureLayout(c, xiboMediaId);
+    await run.setSteps([
+      { key: "content", label: "Visuel préparé", status: "succeeded" },
+      { key: "event", label: "Diffusion programmée sur les écrans", status: "running" },
+      { key: "collect", label: "Écrans prévenus", status: "pending" },
+    ], "event");
+    await ensureEvent(c, layout, displayGroupIds);
+    await run.setSteps([
+      { key: "content", label: "Visuel préparé", status: "succeeded" },
+      { key: "event", label: "Diffusion programmée sur les écrans", status: "succeeded" },
+      { key: "collect", label: "Écrans prévenus", status: "running" },
+    ], "collect");
+    // Écrans repris par une diffusion plus récente : prévenus aussi, pour
+    // qu'ils arrêtent tout de suite l'ancienne (ils ne sont plus dans l'événement).
+    const released = await displayGroupsForCleanup(
+      c,
+      allScreenIds.filter((id) => !screenIds.includes(id)),
+    );
+    await collectNow(c, [...new Set([...displayGroupIds, ...released])]);
+    await run.setSteps([
+      { key: "content", label: "Visuel préparé", status: "succeeded" },
+      { key: "event", label: "Diffusion programmée sur les écrans", status: "succeeded" },
+      { key: "collect", label: "Écrans prévenus", status: "succeeded" },
+    ]);
+    return succeeded;
+  }
+
+  // Annulée, terminée ou en échec : tout ce qui reste dans Xibo est retiré.
+  await run.setSteps([{ key: "remove", label: "Diffusion retirée des écrans", status: "running" }], "remove");
+  let removed = false;
+  if (broadcast.xiboEventId !== null) {
+    await ignoreNotFound(() => c.xibo.deleteScheduleEvent(broadcast.xiboEventId!));
+    removed = true;
+  }
+  const layout = await findLayout(c);
+  if (layout) {
+    for (const e of await eventsOfLayout(c, layout.campaignId)) {
+      await ignoreNotFound(() => c.xibo.deleteScheduleEvent(e.eventId));
+      removed = true;
+    }
+  }
+  if (removed) await collectNow(c, [...new Set(await displayGroupsForCleanup(c, allScreenIds))]);
+  if (layout) await ignoreNotFound(() => c.xibo.deleteLayout(layout.layoutId));
+  await recordRemoved(c, now);
+  await run.setSteps([{ key: "remove", label: "Diffusion retirée des écrans", status: "succeeded" }]);
+  return succeeded;
+}
+
+/** Même classement que le runner : l'erreur met-elle fin à la tâche ? */
+function isFinal(run: JobRun, error: unknown): boolean {
+  if (
+    error instanceof JobRefusedError ||
+    error instanceof NotFoundError ||
+    error instanceof AccessDeniedError ||
+    error instanceof ValidationError
+  ) {
+    return true;
+  }
+  const retryable =
+    !(error instanceof XiboError) ||
+    error instanceof JobRetryableError ||
+    error instanceof XiboUnavailableError ||
+    error instanceof XiboUnexpectedResponseError;
+  return !retryable || run.job.attempts + 1 >= run.deps.config.jobMaxAttempts;
+}
+
+/**
+ * Échec définitif d'un lancement : la diffusion encore « en attente » passe
+ * « en échec ». Ce qui a pu rester dans Xibo (layout, événement dont la
+ * réponse s'est perdue) est retiré par une tâche créée ensuite par
+ * `scheduleExpressCleanups` (la tâche en cours occupe encore la place unique).
+ */
+async function markFailed(run: JobRun): Promise<void> {
+  const broadcastId = run.job.payload.broadcastId;
+  if (typeof broadcastId !== "string" || !run.job.clientId) return;
+  await run.deps.db
+    .update(expressBroadcasts)
+    .set({ status: "failed" })
+    .where(
+      and(
+        eq(expressBroadcasts.id, broadcastId),
+        eq(expressBroadcasts.clientId, run.job.clientId),
+        eq(expressBroadcasts.status, "pending"),
+      ),
+    );
+}
+
+export const syncExpressHandler: JobHandler = {
+  // Tout est cherché avant d'être créé : refaire la tâche ne crée pas de doublon.
+  verifyUncertain: async () => "retry",
+
+  async run(run: JobRun) {
+    try {
+      return await sync(run);
+    } catch (error) {
+      if (isFinal(run, error)) await markFailed(run);
+      if (!(error instanceof XiboError)) throw error;
+      // Détail technique dans le journal du worker ; message clair pour le commerçant
+      // (même type d'erreur : le runner décide toujours de réessayer ou non).
+      run.deps.logger.warn(`Tâche ${run.job.id} (sync_express) : ${error.message}`);
+      const [row] = await run.deps.db
+        .select({ status: expressBroadcasts.status })
+        .from(expressBroadcasts)
+        .where(
+          and(
+            eq(expressBroadcasts.id, String(run.job.payload.broadcastId)),
+            eq(expressBroadcasts.clientId, run.job.clientId ?? ""),
+          ),
+        );
+      const message = row?.status === "cancelled" ? EXPRESS_MESSAGES.cancelFailed : EXPRESS_MESSAGES.failed;
+      const Kind = error.constructor as new (message: string, details: ConstructorParameters<typeof XiboError>[1]) => XiboError;
+      throw new Kind(message, {
+        operation: error.operation,
+        status: error.status,
+        resultatIncertain: error.resultatIncertain,
+      });
+    }
+  },
+};
+
+/** Marqueur du payload (défini avec la garde, qui l'ignore pour le message d'échec affiché). */
+export { EXPRESS_AFTER_FAILURE_KEY };
+
+/**
+ * Appelée par la boucle du worker. D'abord, une diffusion « en attente » dont
+ * la dernière tâche a échoué sans passer par le handler (interrompue trop
+ * souvent, erreur interne) passe « en échec », comme l'aurait fait
+ * `markFailed`. Puis crée une tâche `sync_express` (rôle « system », client
+ * de la diffusion) pour
+ *   - chaque diffusion en attente ou en cours dont la fin est passée (fin
+ *     naturelle : retrait du layout et de l'événement, statut « terminée ») ;
+ *   - chaque diffusion annulée encore enregistrée dans Xibo sans tâche depuis
+ *     sa dernière modification (annulation faite sans passer par le service) ;
+ *   - chaque diffusion « en échec » (une réponse perdue ou un refus a pu
+ *     laisser un layout ou un événement dans Xibo) : UNE seule tâche de retrait
+ *     par diffusion, repérée par le marqueur `afterFailure` du payload (pas par
+ *     une date : le retrait réécrit `updated_at`, un critère de date bouclerait).
+ *     Le statut reste « en échec » ;
+ *   - chaque diffusion « annulée » dont la DERNIÈRE tâche `sync_express` a
+ *     échoué (annulation pendant un lancement dont la réponse s'est perdue,
+ *     puis retrait impossible) : même règle, une seule tâche `afterFailure`,
+ *     le statut reste « annulée ». Une annulée dont le retrait a réussi n'est
+ *     jamais reprise (sa dernière tâche a réussi).
+ * Une seule tâche par diffusion et par fin : si elle échoue, elle n'est pas
+ * recréée en boucle (alerte `job_failed`, l'équipe Tevee relance). Renvoie le
+ * nombre de tâches créées.
+ */
+export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now">): Promise<number> {
+  const now = deps.now();
+  const ofBroadcast = sql`j.type = 'sync_express' AND j.client_id = ${expressBroadcasts.clientId}
+      AND j.payload ->> 'broadcastId' = ${expressBroadcasts.id}`;
+  const jobFor = (since: ReturnType<typeof sql>) => sql`NOT EXISTS (
+    SELECT 1 FROM ${jobs} j
+    WHERE ${ofBroadcast} AND (j.status IN ('pending', 'running', 'waiting') OR j.created_at >= ${since}))`;
+  // Pas de tâche active ni de tâche de retrait après échec déjà créée (une seule fois).
+  const noAfterFailureJob = sql`NOT EXISTS (
+    SELECT 1 FROM ${jobs} j
+    WHERE ${ofBroadcast}
+      AND (j.status IN ('pending', 'running', 'waiting') OR j.payload ->> ${EXPRESS_AFTER_FAILURE_KEY} = 'true'))`;
+  // Annulée dont la DERNIÈRE tâche a échoué (lancement dont la réponse s'est perdue,
+  // ou retrait impossible) : un événement a pu rester dans Xibo sans être enregistré.
+  const lastJobFailed = sql`(
+    SELECT j.status FROM ${jobs} j WHERE ${ofBroadcast}
+    ORDER BY j.created_at DESC, j.id DESC LIMIT 1) = 'failed'`;
+  // Lancement en échec définitif SANS passer par le handler (tâche interrompue
+  // trop souvent, erreur interne) : `markFailed` n'a pas tourné, la diffusion
+  // est restée « en attente ». On la passe « en échec » ici (même effet que
+  // `markFailed`), AVANT la sélection : elle reçoit alors la tâche de retrait
+  // après échec (une seule fois) au lieu d'une tâche de fin naturelle qui
+  // l'aurait passée « terminée ».
+  const noActiveJob = sql`NOT EXISTS (
+    SELECT 1 FROM ${jobs} j WHERE ${ofBroadcast} AND j.status IN ('pending', 'running', 'waiting'))`;
+  await deps.db
+    .update(expressBroadcasts)
+    .set({ status: "failed" })
+    .where(sql`${expressBroadcasts.status} = 'pending' AND ${lastJobFailed} AND ${noActiveJob}`);
+  const retryAfterFailure = sql`(${expressBroadcasts.status} = 'failed' OR (${expressBroadcasts.status} = 'cancelled' AND ${lastJobFailed}))`;
+  const afterFailure = sql<boolean>`(${retryAfterFailure} AND ${noAfterFailureJob})`;
+  const due = await deps.db
+    .select({ id: expressBroadcasts.id, clientId: expressBroadcasts.clientId, afterFailure })
+    .from(expressBroadcasts)
+    .where(
+      sql`(
+        (${inArray(expressBroadcasts.status, ["pending", "active"])} AND ${expressBroadcasts.endsAt} <= ${now.toISOString()}::timestamptz AND ${jobFor(sql`${expressBroadcasts.endsAt}`)})
+        OR (${expressBroadcasts.status} = 'cancelled' AND ${expressBroadcasts.xiboEventId} IS NOT NULL AND ${jobFor(sql`${expressBroadcasts.updatedAt}`)})
+        OR ${afterFailure}
+      )`,
+    )
+    .limit(100);
+  let created = 0;
+  for (const b of due) {
+    const rows = await deps.db
+      .insert(jobs)
+      .values({
+        type: "sync_express",
+        clientId: b.clientId,
+        createdByRole: "system",
+        payload: {
+          broadcastId: b.id,
+          [EXPRESS_SYNC_REQUESTS_KEY]: 0,
+          ...(b.afterFailure ? { [EXPRESS_AFTER_FAILURE_KEY]: true } : {}),
+        },
+      })
+      .onConflictDoNothing()
+      .returning({ id: jobs.id });
+    created += rows.length;
+  }
+  return created;
+}
