@@ -2,6 +2,17 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-02 14:40 — Session du Chef (tests sur le vrai Xibo)
+- Tickets fusionnés : **T22 — plein écran** (fusion 1b78c83, 3 tours ; relecteur APPROUVÉ, QA VALIDÉ, vérification complète verte : 460 fichiers, 9091 tests ; construction de l'app verte). Une vidéo ou une image envoyée en **diffusion express** ou dans une **campagne** s'affiche maintenant **en plein écran**, comme dans la liste de l'écran (Tevee la met dans une playlist dédiée puis dans un layout plein écran « playlist »). Les campagnes et diffusions déjà en cours sont converties **automatiquement une fois** au premier tour du worker (pas les campagnes terminées). Sécurité entre clients renforcée : Tevee ne touche jamais un objet Xibo rangé dans le dossier d'un autre client, et un objet sans dossier n'est pris que s'il porte exactement le nom attendu.
+- Tickets bloqués : aucun.
+- Décisions prises : T25 (refonte des campagnes) **gelé** — la campagne de 12:25 s'est finalement affichée avec ~14 min de retard : le problème semble être un retard, corrigé par T24 (signal immédiat). Nouveaux tickets : T26 (campagne en pause plus claire après « Dupliquer » + « Modifier »), T27 (campagne Xibo vidée si on supprime un layout à la main dans Xibo, défaut ancien trouvé par la QA).
+- À vérifier par Mehdi sur le vrai Xibo (après mise à jour du serveur Tevee) :
+  1. Attendre 1 à 2 minutes après le redémarrage : les diffusions express et campagnes en cours doivent passer **en plein écran** (photo de l'écran). Dans Xibo, de nouveaux layouts/playlists `tevee-…` apparaissent et les anciens layouts « média » disparaissent.
+  2. Lancer une **diffusion express** avec une vidéo : plein écran sur la télé.
+  3. Créer une **campagne** qui commence dans 10 min et dure au moins 1 h : noter l'heure de création, de début prévue, et d'apparition réelle à l'écran ; elle doit être en plein écran.
+  4. Dans les journaux du worker (`journalctl -u tevee-worker --since "10 min ago"`), chercher « pas à nous, ignoré » ou « nom de repli » et m'envoyer les lignes s'il y en a.
+- Prochain ticket : **T24** (signal immédiat aux écrans après chaque changement de campagne + conseils au commerçant), puis T26.
+
 ## 2026-12-02 12:40 — Session automatique
 - Tickets fusionnés : **aucun cette session**.
 - Ticket du jour : **T14w — petites reprises de la recherche de la médiathèque** (branche `feat/T14w-recherche-reprises`, 2 tours). Relecteur **APPROUVÉ**, QA **VALIDÉ**, construction de l'app **verte**. **Pas encore fusionné** : la vérification complète a eu un seul échec, un test de démarrage du worker sensible à la charge de la machine (la construction tournait en même temps) ; relancé seul, il passe (6/6). Le manuel demande alors de relancer toute la vérification avant de fusionner, et il ne restait plus le temps : ce sera le premier travail de la prochaine session. Ce que ça change une fois fusionné :
