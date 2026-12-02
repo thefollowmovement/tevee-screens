@@ -13,12 +13,12 @@ import {
   requireAdmin,
   requireGlobalAdmin,
   assertIdentifier,
-  hasForbiddenCharacters,
   resolveScope,
   scopeCondition,
   type AccessContext,
   type Executor,
 } from "../context";
+import { hasForbiddenCharacters } from "@/server/text";
 import { NotFoundError, ValidationError } from "../errors";
 
 export type User = typeof users.$inferSelect;

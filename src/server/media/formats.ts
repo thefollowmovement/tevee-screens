@@ -3,7 +3,7 @@
 // navigateur. Module pur (sans accès disque ni base) : testable seul.
 
 import { translate } from "@/i18n";
-import { removeLoneSurrogates } from "@/server/text";
+import { removeLoneSurrogates, truncateGraphemes } from "@/server/text";
 export type MediaKind = "image" | "video";
 
 export interface MediaFormat {
@@ -121,22 +121,50 @@ export function tooLargeMessage(kind: MediaKind): string {
   return kind === "image" ? TOO_LARGE_IMAGE : TOO_LARGE_VIDEO;
 }
 
+/** Liants des emojis composés et des écritures : sans chasse (U+200D) et anti-liant (U+200C). */
+const JOINERS = /[\u200c\u200d]+/gu;
+/** Contrôles, mise en forme invisible (sauf les deux liants) et séparateurs de ligne ou de paragraphe. */
+const INVISIBLE = /[\p{Cc}\p{Zl}\p{Zp}]|(?![\u200c\u200d])\p{Cf}/gu;
+/** Espace insécable (U+00A0) et espace fine insécable (U+202F) de la typographie française. */
+const NO_BREAK_SPACES_ONLY = /^[\u00a0\u202f]+$/u;
+
+/**
+ * Liants gardés seulement entre deux caractères visibles (👨‍👩‍👧) : en début,
+ * en fin ou à côté d'une espace, ils ne lient rien et sont retirés.
+ */
+function dropLooseJoiners(text: string): string {
+  return text.replace(JOINERS, (run: string, offset: number) => {
+    const before = text[offset - 1];
+    const after = text[offset + run.length];
+    return before !== undefined && after !== undefined && !/\s/u.test(before) && !/\s/u.test(after) ? run : "";
+  });
+}
+
 /**
  * Nom d'origine nettoyé, gardé pour l'affichage seulement (jamais utilisé
  * comme chemin) : sans dossier (`../`, `C:\…`), sans caractères de contrôle ni
  * de mise en forme invisibles (NUL, retours à la ligne, inversion du sens
- * d'écriture…), espaces regroupés, longueur bornée sans couper un caractère.
+ * d'écriture, U+200B, U+FEFF…), espaces regroupés, longueur bornée sans couper
+ * un emoji. Gardés (T14u) : liants U+200C et U+200D entre deux caractères
+ * visibles (emojis composés), espaces insécables U+00A0 et U+202F. Une suite
+ * d'espaces devient une seule espace : insécable (la première de la suite) si
+ * la suite n'est faite que d'insécables, ordinaire sinon. Règle écrite dans
+ * docs/decisions.md (2026-12-02 — T14u). Le nom rendu passe toujours le
+ * contrôle partagé `hasForbiddenCharacters` ; jamais vide ni invisible.
  */
 export function cleanDisplayName(fileName: unknown): string {
   let name = typeof fileName === "string" ? fileName : "";
   name = name.normalize("NFC");
   name = name.split(/[/\\]/).pop() ?? "";
   // Moitiés d'emoji isolées aussi (T14t) : le nom gardé passe le contrôle partagé `hasForbiddenCharacters`.
-  name = removeLoneSurrogates(name).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "");
-  name = name.replace(/\s+/gu, " ").trim();
-  // Pas de nom fait uniquement de points (« .. »).
-  if (/^\.*$/.test(name)) name = "";
-  const chars = Array.from(name);
-  if (chars.length > MAX_DISPLAY_NAME_LENGTH) name = chars.slice(0, MAX_DISPLAY_NAME_LENGTH).join("").trim();
+  name = removeLoneSurrogates(name).replace(INVISIBLE, "");
+  name = dropLooseJoiners(name);
+  name = name.replace(/\s+/gu, (run: string) => (NO_BREAK_SPACES_ONLY.test(run) ? run[0]! : " ")).trim();
+  // Coupe sur une frontière de graphème (un emoji composé n'est jamais coupé), en caractères.
+  name = truncateGraphemes(name, MAX_DISPLAY_NAME_LENGTH, "codePoint");
+  // Après la coupe : un liant resté en fin, une espace en fin.
+  name = dropLooseJoiners(name).trim();
+  // Pas de nom fait uniquement de points (« .. »), même liés par U+200D.
+  if (/^\.*$/.test(name.replace(JOINERS, ""))) name = "";
   return name || "Sans nom";
 }

@@ -1,6 +1,6 @@
 import "server-only";
-import { translate, type Locale, type MessageRef } from "@/i18n";
-import { translateAnyRef, type AdminMessageRef } from "@/i18n/admin";
+import { translate, type Locale, type MessageKey, type MessageParams, type MessageRef } from "@/i18n";
+import { isAdminKey, translateAnyRef, type AdminKey, type AdminMessageRef, type AdminParams } from "@/i18n/admin";
 
 /**
  * Message d'une erreur : texte français (historique, encore utilisé par les
@@ -12,6 +12,24 @@ type ErrorText = string | MessageRef | AdminMessageRef;
 
 /** Code d'un message : dictionnaire du commerçant, ou de l'équipe Tevee (refus réservés à l'équipe, T16c1). */
 export type ErrorMessageRef = MessageRef | AdminMessageRef;
+
+/**
+ * Clé d'un message SANS paramètre `{…}` (dictionnaire du commerçant ou de
+ * l'équipe Tevee) : un refus de caractère interdit n'a rien à compléter.
+ */
+export type ParamlessMessageKey =
+  | { [K in MessageKey]: [MessageParams<K>] extends [never] ? K : never }[MessageKey]
+  | { [K in AdminKey]: [AdminParams<K>] extends [never] ? K : never }[AdminKey];
+
+/**
+ * Code de message d'une clé sans paramètre. Les deux branches écrivent le
+ * même objet `{ key }`, mais pas avec le même type : `isAdminKey` dit à
+ * TypeScript de quel dictionnaire vient la clé (équipe Tevee → AdminMessageRef,
+ * sinon commerçant → MessageRef), ce qui évite toute conversion forcée.
+ */
+export function refFor(key: ParamlessMessageKey): ErrorMessageRef {
+  return isAdminKey(key) ? { key } : { key };
+}
 
 function split(text: ErrorText): { message: string; ref?: ErrorMessageRef } {
   return typeof text === "string" ? { message: text } : { message: translateAnyRef("fr", text), ref: text };

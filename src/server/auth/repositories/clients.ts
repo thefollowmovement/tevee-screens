@@ -7,7 +7,6 @@ import {
   assertNoForbiddenCharacters,
   assertOnlyFields,
   firstOrNotFound,
-  hasForbiddenCharacters,
   requireAdmin,
   requireGlobalAdmin,
   assertIdentifier,
@@ -16,7 +15,7 @@ import {
   type AccessContext,
   type Executor,
 } from "../context";
-import { truncateGraphemes } from "@/server/text";
+import { hasForbiddenCharacters, truncateGraphemes } from "@/server/text";
 import { NotFoundError } from "../errors";
 import { insertRestaurant, RESTAURANT_NAME_MAX_LENGTH } from "./restaurants";
 

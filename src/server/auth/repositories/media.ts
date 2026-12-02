@@ -1,6 +1,6 @@
 import "server-only";
 import { translate } from "@/i18n";
-import { and, asc, desc, eq, ilike, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import {
   campaignMedia,
@@ -76,11 +76,30 @@ export const MEDIA_USED_ELSEWHERE = translate("fr", "mediaError.usedElsewhere");
 /** Longueur maximale d'une recherche par nom (au-delà, elle est coupée). */
 export const MAX_SEARCH_LENGTH = 100;
 
-/** Recherche nettoyée : sans caractères de contrôle (NUL…), espaces regroupés, longueur bornée. */
+/**
+ * Recherche nettoyée : sans caractères de contrôle (NUL…) ni de mise en forme
+ * (liants U+200C/U+200D compris), sans moitié d'emoji isolée, espaces
+ * (insécables comprises) regroupées en une espace ordinaire, longueur bornée.
+ * Comparée au nom vu par `searchableName` (même forme), pas au nom brut.
+ */
 export function cleanSearch(search: unknown): string {
   if (typeof search !== "string") return "";
-  const cleaned = search.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/gu, " ").trim();
+  const cleaned = search.replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, "").replace(/\s+/gu, " ").trim();
   return Array.from(cleaned).slice(0, MAX_SEARCH_LENGTH).join("").trim();
+}
+
+/** Espaces insécables (U+00A0, U+202F) puis liants (U+200C, U+200D) gardés dans les noms (T14u). */
+const NAME_SEARCH_FROM = "\u00a0\u202f\u200c\u200d";
+
+/**
+ * Nom d'un média sous la forme de la recherche (T14u) : insécables → espace
+ * ordinaire, liants retirés (`translate` supprime les caractères sans
+ * remplaçant). « 10 € » tapé au clavier trouve « Prix 10 € » écrit avec une
+ * insécable ; un emoji composé copié-collé trouve le nom qui le porte, avec
+ * ou sans ses liants. `translate` existe dans PostgreSQL et PGlite.
+ */
+function searchableName() {
+  return sql`translate(${media.name}, ${NAME_SEARCH_FROM}, '  ')`;
 }
 
 /** Échappe `\`, `%` et `_` pour LIKE (caractère d'échappement par défaut : `\`). */
@@ -247,7 +266,7 @@ export function mediaRepository(db: Database) {
         .where(
           and(
             scopeCondition(scope, media.clientId),
-            search ? ilike(media.name, `%${escapeLike(search)}%`) : undefined,
+            search ? ilike(searchableName(), `%${escapeLike(search)}%`) : undefined,
             options.ids ? inArray(media.id, [...new Set(options.ids)]) : undefined,
             options.deletingOnly === true ? isNotNull(media.deletingAt) : undefined,
           ),
