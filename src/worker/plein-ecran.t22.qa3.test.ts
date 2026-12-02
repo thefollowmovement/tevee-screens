@@ -476,17 +476,14 @@ describe("QA T22 tour 3 — passage automatique : fin de campagne, minuit et cha
 // =====================================================================================
 
 describe("QA T22 tour 3 — layout de design supprimé à la main : la campagne Xibo réutilisée diffuse-t-elle le nouveau ?", () => {
-  // DÉFAUT NON BLOQUANT, ANTÉRIEUR À T22 (même logique sur `develop` :
-  // `ensureContent` de src/worker/jobs/campaign.ts réutilise la campagne Xibo
-  // au nom `base` sans vérifier qu'elle contient les layouts du contenu). Un
-  // layout de design supprimé à la main dans Xibo est reconstruit, mais Xibo a
-  // retiré l'ancien de la campagne Xibo et le nouveau n'y est jamais ajouté :
-  // la campagne Xibo est VIDE, la tâche dit « réussi », les écrans n'affichent
-  // pas la campagne. Le passage automatique T22 n'est pas touché (nouvelle
-  // signature → nouvelle campagne Xibo). À corriger dans un ticket dédié
-  // (ajouter les layouts manquants à la campagne Xibo réutilisée, ou en
-  // recréer une) ; ce test passera alors en `it`.
-  it.fails("après la reconstruction, la campagne Xibo enregistrée contient le NOUVEAU layout (sinon les écrans n'affichent rien)", async () => {
+  // DÉFAUT ANTÉRIEUR À T22, CORRIGÉ PAR T27 : `ensureContent` de
+  // src/worker/jobs/campaign.ts réutilisait la campagne Xibo au nom `base` sans
+  // vérifier qu'elle contenait les layouts du contenu. Un layout de design
+  // supprimé à la main dans Xibo était reconstruit, mais Xibo avait retiré
+  // l'ancien de la campagne Xibo et le nouveau n'y était jamais ajouté : la
+  // campagne Xibo restait VIDE. Depuis T27, la liste de la campagne Xibo
+  // réutilisée est relue et rétablie (voir aussi campagne-layouts.t27.test.ts).
+  it("après la reconstruction, la campagne Xibo enregistrée contient le NOUVEAU layout (sinon les écrans n'affichent rien)", async () => {
     const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     b.mock.state.hideFullscreenLayouts = true;
     const m1 = await makeMedia("Café", b.ids.A);

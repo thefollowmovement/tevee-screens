@@ -32,6 +32,10 @@
 // échec du signal est écrit au journal du worker et ne fait jamais échouer
 // la campagne.
 //
+// T27 : une campagne Xibo RÉUTILISÉE est relue (liste de ses layouts) et sa
+// liste rétablie si elle diffère du contenu (layout supprimé à la main puis
+// reconstruit, layout ajouté à la main, ordre) ; aucune écriture sinon.
+//
 // IDEMPOTENT : chaque objet est cherché (playlist par son nom exact dans le
 // dossier du client, layout par le rapport d'utilisation de sa playlist —
 // Xibo cache les layouts plein écran de GET /layout —, campagne Xibo par son
@@ -54,6 +58,9 @@ import {
   XIBO_EVENT_TYPE,
   XiboError,
   XiboNotFoundError,
+  XiboUnexpectedResponseError,
+  readXiboId,
+  type XiboCampaign,
   type XiboClient,
   type XiboScheduleInput,
 } from "@/server/xibo";
@@ -183,7 +190,7 @@ interface Content {
  * identifiants enregistrés : Xibo cache les layouts plein écran de
  * GET /layout, on ne peut pas y vérifier qu'ils existent encore (T22/T23).
  */
-async function ensureContent(c: Ctx, xiboMediaIds: number[]): Promise<Content> {
+async function ensureContent(c: Ctx, xiboMediaIds: number[], displayGroupIds: number[]): Promise<Content> {
   const key = contentKey(xiboMediaIds);
   const { xibo } = c;
   const base = `${campaignObjectPrefix(c.campaign.id)}${contentSignature(xiboMediaIds)}`;
@@ -205,17 +212,71 @@ async function ensureContent(c: Ctx, xiboMediaIds: number[]): Promise<Content> {
   }
   // Nom exact ET dossier du client (s'il est indiqué) : jamais la campagne Xibo d'un autre client.
   const existing = lowest(
-    (await xibo.listCampaigns({ name: base, isLayoutSpecific: 0 })).filter(
-      (x) =>
+    (await xibo.listCampaigns({ name: base, isLayoutSpecific: 0 })).flatMap((x) => {
+      const campaignId = readXiboId(x.campaignId);
+      const ours =
+        campaignId !== null &&
         x.campaign === base &&
-        Number(x.isLayoutSpecific) === 0 &&
-        (x.folderId === undefined || Number(x.folderId) === folder.id),
-    ),
+        isZero(x.isLayoutSpecific) &&
+        (x.folderId === undefined || readXiboId(x.folderId) === folder.id);
+      return ours ? [{ ...x, campaignId }] : [];
+    }),
     (x) => x.campaignId,
   );
-  const xiboCampaign = existing ?? (await xibo.createCampaign({ name: base, folderId: folder.id, layoutIds }));
-  await saveContent(c, { xiboCampaignId: xiboCampaign.campaignId, xiboLayoutIds: layoutIds, xiboContentKey: key });
-  return { xiboCampaignId: xiboCampaign.campaignId, xiboLayoutIds: layoutIds, playlistIds };
+  let xiboCampaignId: number;
+  if (existing) {
+    xiboCampaignId = existing.campaignId;
+    await ensureCampaignLayouts(c, existing, { name: base, folderId: folder.id, layoutIds }, displayGroupIds);
+  } else {
+    xiboCampaignId = (await xibo.createCampaign({ name: base, folderId: folder.id, layoutIds })).campaignId;
+  }
+  await saveContent(c, { xiboCampaignId, xiboLayoutIds: layoutIds, xiboContentKey: key });
+  return { xiboCampaignId, xiboLayoutIds: layoutIds, playlistIds };
+}
+
+/** 0 en nombre ou en texte (`isLayoutSpecific`) ; toute autre valeur (vide, `null`, booléen…) → non. */
+const isZero = (value: unknown) => value === 0 || value === "0";
+
+const sameList = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+
+/**
+ * T27 : la campagne Xibo RÉUTILISÉE (nom exact `base`, dossier du client)
+ * diffuse-t-elle exactement nos layouts, dans l'ordre ? Xibo retire de la
+ * campagne un layout supprimé à la main ; le layout reconstruit n'y est pas
+ * rattaché tout seul (campagne vide ou incomplète, rien à l'écran). Liste
+ * relue (`embed=layouts`) : identique → aucune écriture ; différente (manquant,
+ * en trop, doublon, ordre) → la liste entière est réécrite en un appel
+ * (`PUT /campaign/{id}`, `manageLayouts=1`), puis les groupes d'écrans de la
+ * campagne sont notés pour collectNow (T24). Réponse de lecture illisible :
+ * la liste complète est réécrite quand même (idempotent, jamais vide : il y a
+ * au moins un design) plutôt qu'une erreur qui bloquerait toutes les campagnes
+ * si la forme réelle de Xibo diffère ; le détail va au journal du worker.
+ */
+async function ensureCampaignLayouts(
+  c: Ctx,
+  xiboCampaign: XiboCampaign,
+  wanted: { name: string; folderId: number; layoutIds: number[] },
+  displayGroupIds: number[],
+): Promise<void> {
+  let current: number[] | null;
+  try {
+    current = await c.xibo.getCampaignLayoutIds(xiboCampaign.campaignId);
+  } catch (error) {
+    if (!(error instanceof XiboUnexpectedResponseError)) throw error;
+    warnOf(c)(
+      `layouts de la campagne Xibo n° ${xiboCampaign.campaignId} illisibles (${error.message}) ; la liste complète est réécrite.`,
+    );
+    current = null;
+  }
+  if (current !== null && sameList(current, wanted.layoutIds)) return;
+  if (current !== null) {
+    warnOf(c)(
+      `campagne Xibo n° ${xiboCampaign.campaignId} : layouts [${current.join(", ")}] au lieu de [${wanted.layoutIds.join(", ")}] ; liste rétablie.`,
+    );
+  }
+  await c.xibo.setCampaignLayouts(xiboCampaign.campaignId, wanted);
+  // Les écrans de la campagne doivent recharger la liste rétablie (filtrés au client dans notifyScreens).
+  for (const id of displayGroupIds) c.touched.add(id);
 }
 
 /**
@@ -229,10 +290,12 @@ async function allXiboCampaignIds(c: Ctx): Promise<Set<number>> {
   if (c.campaign.xiboCampaignId !== null) ids.add(c.campaign.xiboCampaignId);
   const folder = await findClientFolder(c.xibo, c.clientId);
   for (const x of await c.xibo.listCampaigns({ name: prefix, isLayoutSpecific: 0 })) {
-    if (!x.campaign.startsWith(prefix) || Number(x.isLayoutSpecific) !== 0 || ids.has(x.campaignId)) continue;
+    const id = readXiboId(x.campaignId);
+    if (typeof x.campaign !== "string" || !x.campaign.startsWith(prefix) || !isZero(x.isLayoutSpecific)) continue;
+    if (id !== null && ids.has(id)) continue;
     // Retrouvée par préfixe : seulement dans le dossier du client (jamais sans dossier, jamais chez un autre).
-    if (folder !== undefined && x.folderId !== undefined && Number(x.folderId) === folder.id) {
-      ids.add(x.campaignId);
+    if (id !== null && folder !== undefined && x.folderId !== undefined && readXiboId(x.folderId) === folder.id) {
+      ids.add(id);
     } else {
       warnOf(c)(`campagne Xibo n° ${x.campaignId} (« ${x.campaign} », dossier ${String(x.folderId ?? "?")}) : pas à nous, ignorée.`);
     }
@@ -274,10 +337,12 @@ async function cleanupContent(c: Ctx, keep: Content, recorded: number[]): Promis
     for (const l of await layoutsOfPlaylist(c.xibo, p.playlistId, ownership)) if (!kept(l.layoutId)) staleLayouts.add(l.layoutId);
   }
   for (const l of await c.xibo.listLayouts({ layout: prefix })) {
-    if (!l.layout.startsWith(prefix) || kept(l.layoutId) || staleLayouts.has(l.layoutId)) continue;
+    const id = readXiboId(l.layoutId);
+    if (typeof l.layout !== "string" || !l.layout.startsWith(prefix)) continue;
+    if (id !== null && (kept(id) || staleLayouts.has(id))) continue;
     // Retrouvé par préfixe : seulement dans le dossier du client (une ligne sans dossier est ignorée).
-    if (folder !== undefined && l.folderId !== undefined && Number(l.folderId) === folder.id) {
-      staleLayouts.add(l.layoutId);
+    if (id !== null && folder !== undefined && l.folderId !== undefined && readXiboId(l.folderId) === folder.id) {
+      staleLayouts.add(id);
     } else {
       warnOf(c)(`layout n° ${l.layoutId} (« ${l.layout} », dossier ${String(l.folderId ?? "?")}) : pas à nous, ignoré.`);
     }
@@ -314,10 +379,14 @@ async function removeUnrecordedEvents(c: Ctx): Promise<void> {
   for (const xiboCampaignId of ours) {
     const events = await c.xibo.listScheduleEvents({ campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign });
     for (const e of events) {
-      if (e.campaignId !== xiboCampaignId || known.has(e.eventId)) continue;
+      const eventId = readXiboId(e.eventId);
+      if (eventId === null || readXiboId(e.campaignId) !== xiboCampaignId || known.has(eventId)) continue;
       // Groupes notés pour collectNow (filtrés ensuite : seulement ceux du client).
-      for (const g of e.displayGroups ?? []) c.touched.add(Number(g.displayGroupId));
-      await ignoreNotFound(() => c.xibo.deleteScheduleEvent(e.eventId));
+      for (const g of e.displayGroups ?? []) {
+        const groupId = readXiboId(g.displayGroupId);
+        if (groupId !== null) c.touched.add(groupId);
+      }
+      await ignoreNotFound(() => c.xibo.deleteScheduleEvent(eventId));
     }
   }
 }
@@ -355,11 +424,25 @@ async function syncEvents(c: Ctx, xiboCampaignId: number, displayGroupIds: numbe
       }
     }
     if (kept) continue;
-    // Événement créé dont la réponse s'est perdue : on le reprend.
+    // Événement créé dont la réponse s'est perdue : on le reprend. Xibo peut
+    // ignorer les filtres de GET /schedule (T23) : refiltré ici par campagne,
+    // type « campagne » et groupe d'écrans (CE groupe seulement, comme nos
+    // événements : un événement qui vise aussi un autre groupe n'est pas à nous).
     const known = new Set(recorded.map((e) => e.xiboEventId));
     const lost = lowest(
-      (await c.xibo.listScheduleEvents({ displayGroupIds: [groupId], campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign })).filter(
-        (e) => !known.has(e.eventId) && e.campaignId === xiboCampaignId,
+      (await c.xibo.listScheduleEvents({ displayGroupIds: [groupId], campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign })).flatMap(
+        (e) => {
+          const eventId = readXiboId(e.eventId);
+          const groups = Array.isArray(e.displayGroups) ? e.displayGroups.map((g) => readXiboId(g.displayGroupId)) : [];
+          const ours =
+            eventId !== null &&
+            !known.has(eventId) &&
+            readXiboId(e.campaignId) === xiboCampaignId &&
+            readXiboId(e.eventTypeId) === XIBO_EVENT_TYPE.campaign &&
+            groups.length > 0 &&
+            groups.every((g) => g === groupId);
+          return ours ? [{ eventId }] : [];
+        },
       ),
       (e) => e.eventId,
     );
@@ -497,7 +580,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     const steps = new Steps(run, LABELS);
     const { xiboMediaIds, displayGroupIds } = await activeTargets(run, c.campaign);
     await steps.start("content");
-    const content = await ensureContent(c, xiboMediaIds);
+    const content = await ensureContent(c, xiboMediaIds, displayGroupIds);
     await steps.done("content");
     await steps.start("events");
     await syncEvents(c, content.xiboCampaignId!, displayGroupIds, state.events);

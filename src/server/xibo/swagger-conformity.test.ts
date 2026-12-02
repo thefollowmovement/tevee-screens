@@ -195,6 +195,13 @@ async function scenarioComplet(c: XiboClient): Promise<void> {
   await c.deleteScheduleEvent(ponctuel.eventId);
 
   const campagne = await c.createCampaign({ name: "Conformité campagne", folderId: dossier.id, layoutIds: [layout2.layoutId] });
+  expect(await c.getCampaignLayoutIds(campagne.campaignId)).toEqual([layout2.layoutId]);
+  await c.setCampaignLayouts(campagne.campaignId, {
+    name: "Conformité campagne",
+    folderId: dossier.id,
+    layoutIds: [layout2.layoutId, layout.layoutId],
+  });
+  expect(await c.getCampaignLayoutIds(campagne.campaignId)).toEqual([layout2.layoutId, layout.layoutId]);
   await c.deleteCampaign(campagne.campaignId);
   expect((await c.listLayoutsUsingMedia(media.mediaId)).map((l) => l.layoutId)).toContain(layout2.layoutId);
   await c.deleteLayout(layout2.layoutId);

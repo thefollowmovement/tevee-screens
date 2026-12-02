@@ -467,6 +467,16 @@ function campaignJson(state: MockState, c: MockCampaign) {
   };
 }
 
+/** T27 : layouts d'une campagne (embed=layouts), dans l'ordre de diffusion. */
+function layoutsDeCampagne(state: MockState, c: MockCampaign) {
+  return c.layoutIds.map((layoutId, index) => ({
+    layoutId,
+    campaignId: c.campaignId,
+    displayOrder: index + 1,
+    layout: state.layouts.get(layoutId)?.layout ?? null,
+  }));
+}
+
 /** Comme Xibo (LIKE) : filtre de nom partiel et insensible à la casse. */
 const nomContient = (valeur: string, filtre: string | undefined) => !filtre || valeur.toLowerCase().includes(filtre.toLowerCase());
 
@@ -1244,10 +1254,14 @@ export const ROUTES: RouteDef[] = [
   {
     method: "GET",
     path: "/campaign",
-    params: ["campaignId", "name", "isLayoutSpecific", "folderId", ...PAGINATION],
+    params: ["campaignId", "name", "isLayoutSpecific", "folderId", "embed", ...PAGINATION],
     handler: ({ state }, _p, q) => {
+      // T27 : avec embed=layouts, chaque campagne porte `layouts` (ses layouts dans
+      // l'ordre de diffusion, `displayOrder` à partir de 1). Forme supposée (Xibo 4 :
+      // objets « LayoutOnCampaign »), à vérifier sur le vrai Xibo (docs/xibo-api.md).
+      const avecLayouts = (q.str("embed") ?? "").split(",").includes("layouts");
       const liste = [...state.campaigns.values()]
-        .map((c) => campaignJson(state, c))
+        .map((c) => (avecLayouts ? { ...campaignJson(state, c), layouts: layoutsDeCampagne(state, c) } : campaignJson(state, c)))
         .filter(
           (c) =>
             (q.int("campaignId") === undefined || c.campaignId === q.int("campaignId")) &&
@@ -1274,6 +1288,31 @@ export const ROUTES: RouteDef[] = [
       const c: MockCampaign = { campaignId, isLayoutSpecific: 0, layoutIds, name, folderId };
       state.campaigns.set(campaignId, c);
       return ok(campaignJson(state, c), 201);
+    },
+  },
+  {
+    // T27 : modification d'une campagne-liste. Avec manageLayouts=1, la liste des
+    // layouts est REMPLACÉE par `layoutIds` (dans l'ordre, doublons gardés) ;
+    // sans, elle est conservée. Comme Xibo (supposé, à vérifier) : une campagne
+    // propre à un layout ne se modifie pas ici.
+    method: "PUT",
+    path: "/campaign/{campaignId}",
+    params: ["name", "folderId", "manageLayouts", "layoutIds", "cyclePlaybackEnabled", "playCount", "listPlayOrder"],
+    handler: ({ state }, p, q) => {
+      const c = getOr404(state.campaigns, pathInt(p, "campaignId"), "Campaign");
+      if (c.isLayoutSpecific) throw invalid("Cannot edit a Layout specific Campaign, edit the Layout instead.", "campaignId");
+      const name = q.requiredStr("name");
+      const folderId = q.int("folderId") ?? c.folderId ?? ROOT_FOLDER_ID;
+      getOr404(state.folders, folderId, "Folder");
+      let layoutIds = c.layoutIds;
+      if (q.int("manageLayouts") === 1) {
+        layoutIds = q.intArray("layoutIds") ?? [];
+        for (const id of layoutIds) getOr404(state.layouts, id, "Layout");
+      }
+      c.name = name;
+      c.folderId = folderId;
+      c.layoutIds = [...layoutIds];
+      return ok(campaignJson(state, c));
     },
   },
   {
