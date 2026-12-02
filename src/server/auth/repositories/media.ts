@@ -1,6 +1,6 @@
 import "server-only";
 import { translate } from "@/i18n";
-import { and, asc, desc, eq, ilike, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import {
   campaignMedia,
@@ -78,28 +78,68 @@ export const MAX_SEARCH_LENGTH = 100;
 
 /**
  * Recherche nettoyée : sans caractères de contrôle (NUL…) ni de mise en forme
- * (liants U+200C/U+200D compris), sans moitié d'emoji isolée, espaces
- * (insécables comprises) regroupées en une espace ordinaire, longueur bornée.
- * Comparée au nom vu par `searchableName` (même forme), pas au nom brut.
+ * (liants U+200C/U+200D compris), sans séparateurs de ligne ou de paragraphe
+ * (U+2028, U+2029, retirés comme dans le nom gardé d'un fichier), sans moitié
+ * d'emoji isolée, en forme composée NFC (« é » d'un seul caractère, même
+ * collé depuis un nom de fichier de Mac où l'accent est séparé), espaces
+ * (insécables et toute la catégorie Zs comprises) regroupées en une espace
+ * ordinaire, longueur bornée. Comparée au nom vu par `searchableName` (même
+ * forme, T14v), pas au nom brut.
  */
 export function cleanSearch(search: unknown): string {
   if (typeof search !== "string") return "";
-  const cleaned = search.replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, "").replace(/\s+/gu, " ").trim();
+  const cleaned = search
+    .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, "")
+    .normalize("NFC")
+    .replace(/\s+/gu, " ")
+    .trim();
   return Array.from(cleaned).slice(0, MAX_SEARCH_LENGTH).join("").trim();
 }
 
-/** Espaces insécables (U+00A0, U+202F) puis liants (U+200C, U+200D) gardés dans les noms (T14u). */
-const NAME_SEARCH_FROM = "\u00a0\u202f\u200c\u200d";
+/**
+ * Caractères du nom que `searchableName` remplace : `spaces` (toute la
+ * catégorie Zs sauf l'espace ordinaire : insécables U+00A0 et U+202F,
+ * cadratin U+2003, fine U+2009, idéographique U+3000…) → espace ordinaire ;
+ * `removed` (mise en forme invisible Cf, liants U+200C/U+200D compris, et
+ * séparateurs U+2028/U+2029) → retirés. Mêmes catégories que `cleanSearch`
+ * (les contrôles Cc et les moitiés d'emoji sont déjà refusés dans un nom).
+ * Calculé une fois, au premier usage, à partir des catégories Unicode du
+ * moteur JavaScript.
+ */
+let nameSearchChars: { spaces: string; removed: string } | undefined;
+export function nameSearchCharacters(): { spaces: string; removed: string } {
+  if (nameSearchChars) return nameSearchChars;
+  let spaces = "";
+  let removed = "";
+  for (let code = 0; code <= 0x10ffff; code += 1) {
+    if (code >= 0xd800 && code <= 0xdfff) continue;
+    const char = String.fromCodePoint(code);
+    if (code !== 0x20 && /\p{Zs}/u.test(char)) spaces += char;
+    else if (/[\p{Cf}\p{Zl}\p{Zp}]/u.test(char)) removed += char;
+  }
+  nameSearchChars = { spaces, removed };
+  return nameSearchChars;
+}
 
 /**
- * Nom d'un média sous la forme de la recherche (T14u) : insécables → espace
- * ordinaire, liants retirés (`translate` supprime les caractères sans
- * remplaçant). « 10 € » tapé au clavier trouve « Prix 10 € » écrit avec une
- * insécable ; un emoji composé copié-collé trouve le nom qui le porte, avec
- * ou sans ses liants. `translate` existe dans PostgreSQL et PGlite.
+ * Texte (nom d'un média) sous la forme de la recherche (T14u, T14v) : mêmes
+ * règles que `cleanSearch`, en SQL. Espaces de la catégorie Zs → espace
+ * ordinaire, invisibles Cf et séparateurs U+2028/U+2029 retirés (`translate`
+ * supprime les caractères sans remplaçant), suites d'espaces ramenées à une
+ * seule, puis forme composée NFC (`normalize`, PostgreSQL 13 et plus en base
+ * UTF8, et PGlite). Un nom enregistré en forme décomposée (renommage, ancien
+ * nom, accent séparé de sa lettre par un invisible retiré) est donc retrouvé
+ * par « é » tapé au clavier, et inversement. Pas de migration : le nom en
+ * base n'est pas modifié, seule la comparaison change.
  */
-function searchableName() {
-  return sql`translate(${media.name}, ${NAME_SEARCH_FROM}, '  ')`;
+export function searchableText(text: SQL): SQL {
+  const { spaces, removed } = nameSearchCharacters();
+  const translated = sql`translate(${text}, ${spaces + removed}, ${" ".repeat(Array.from(spaces).length)})`;
+  return sql`normalize(regexp_replace(${translated}, '  +', ' ', 'g'), NFC)`;
+}
+
+function searchableName(): SQL {
+  return searchableText(sql`${media.name}`);
 }
 
 /** Échappe `\`, `%` et `_` pour LIKE (caractère d'échappement par défaut : `\`). */

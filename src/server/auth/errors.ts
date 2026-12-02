@@ -26,6 +26,8 @@ export type ParamlessMessageKey =
  * même objet `{ key }`, mais pas avec le même type : `isAdminKey` dit à
  * TypeScript de quel dictionnaire vient la clé (équipe Tevee → AdminMessageRef,
  * sinon commerçant → MessageRef), ce qui évite toute conversion forcée.
+ * Vit ici et non dans `src/server/auth/context.ts` : ce dernier, partagé avec
+ * le code du commerçant, ne doit pas importer `@/i18n/admin`.
  */
 export function refFor(key: ParamlessMessageKey): ErrorMessageRef {
   return isAdminKey(key) ? { key } : { key };

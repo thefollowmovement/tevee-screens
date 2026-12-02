@@ -970,3 +970,14 @@ Ses mots, puis comment l'équipe les applique. Ces réponses remplacent les choi
   - rappel (section T14b) : modificateur appelé sous un autre nom, clé calculée, objet rendu par un appel de fonction, remplacement fait par un autre module à l'exécution.
 - **Tests du verrou « un seul worker » sur vrai PostgreSQL** (T14d) : `lock.t14d.test.ts`, `lock.t14d.qa.test.ts` et `arret-processus.t14d.qa2.test.ts` prennent le même verrou consultatif ; avec `TEST_POSTGRES_URL`, les lancer en série (`--no-file-parallelism`) ou chacun sur sa base (commentaire en tête de chaque fichier).
 - Pas de migration, pas de dépendance.
+
+## 2026-12-02 — T14v : recherche de la médiathèque, même forme que le nom
+
+- **Règle finale de comparaison** (`cleanSearch` et `searchableText`, `src/server/auth/repositories/media.ts`) : la recherche et le nom d'un média sont mis sous **la même forme** avant le « contient » (majuscules ignorées) :
+  - **retirés** : caractères de mise en forme invisibles (catégorie Cf, liants U+200C/U+200D compris, U+200B, U+FEFF, inversion du sens d'écriture, tags…) et séparateurs de ligne et de paragraphe U+2028/U+2029 (comme dans le nom gardé d'un fichier : « Menu⏎minuit » devient « Menuminuit » des deux côtés). Côté recherche, aussi les contrôles (NUL…) et les moitiés d'emoji ; côté nom, ils sont déjà refusés à l'écriture ;
+  - **espaces** : toute la catégorie Zs (insécables U+00A0 et U+202F, cadratin U+2003, fine U+2009, idéographique U+3000…) lue comme une espace ordinaire, et une suite d'espaces ramenée à une seule ;
+  - **forme composée NFC** : « e » + accent combinant (noms de fichiers venus d'un Mac, renommage collé) et « é » d'un seul caractère se retrouvent l'un l'autre, dans les deux sens.
+- **Côté base** : `normalize(regexp_replace(translate(nom, …), '  +', ' ', 'g'), NFC)`. Vérifié par un test sur PGlite et sur PostgreSQL 16 (`recherche-medias.t14v.test.ts`, partie lancée seulement avec `TEST_POSTGRES_URL`). `normalize` demande **PostgreSQL 13 ou plus et une base en UTF8** (le réglage par défaut) — à garder en tête pour la base de production. La liste des caractères remplacés est calculée une fois, au premier usage, à partir des catégories Unicode du moteur JavaScript.
+- **Pas de migration** : les noms en base ne sont pas modifiés, seule la comparaison change ; les anciens noms (et les noms renommés en forme décomposée) sont donc retrouvés sans reprise de données. Pas de nouvelle règle de validation des noms saisis.
+- **Limite connue restante** (`it.fails` de `src/server/media/nom-fichier.t14u.qa.test.ts`) : `cleanDisplayName` met le nom en NFC **avant** de retirer les invisibles ; un invisible entre une lettre et son accent laisse donc « e + accent » (deux caractères) dans le nom gardé. Affichage identique et, depuis T14v, sans effet sur la recherche (le nom est recomposé en NFC au moment de la comparaison).
+- Pas de dépendance.
