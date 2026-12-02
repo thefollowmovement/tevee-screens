@@ -146,7 +146,7 @@ describe("QA T14u — campaigns.create brut : chaque champ × chaque caractère 
   });
 
   it("insécables, liants, U+202E et emojis composés : acceptés par la garde (le formulaire filtre)", async () => {
-    const nom = "Prix : 10 € 👨‍👩‍👧 ‮";
+    const nom = "Prix\u202f: 10\u00a0€ 👨\u200d👩\u200d👧 \u202e";
     const c = await f.data.campaigns.create(f.ctx.a, { ...VALIDE, name: nom });
     const [row] = await f.handle.db.select().from(campaigns).where(eq(campaigns.id, c.id));
     expect(row!.name).toBe(nom);
@@ -233,7 +233,7 @@ describe("QA T14u — parcours réel de création de campagne (service) inchang�
   });
 
   it("nom avec insécables et accents : créé, tâche de synchronisation, journal", async () => {
-    const nom = "Apéro ! 2 € la bière";
+    const nom = "Apéro\u202f! 2\u00a0€ la bière";
     const { campaign, job } = await createCampaign(f.ctx.a, form({ name: nom }), { data: f.data, now: NOW });
     expect(campaign.name).toBe(nom);
     expect(job).toMatchObject({ type: "sync_campaign", status: "pending" });
@@ -255,7 +255,7 @@ describe("QA T14u — parcours réel de création de campagne (service) inchang�
 
   it("nom avec U+202E seul : refusé par le formulaire (nom invalide), rien écrit", async () => {
     const avant = await etat();
-    const e = await erreur(createCampaign(f.ctx.a, form({ name: "Promo‮gpj" }), { data: f.data, now: NOW }));
+    const e = await erreur(createCampaign(f.ctx.a, form({ name: "Promo\u202egpj" }), { data: f.data, now: NOW }));
     expect(e).toBeInstanceOf(CampaignFormError);
     expect((e as CampaignFormError).errors.name).toMatch(/caractère non autorisé/);
     expect(await etat()).toEqual(avant);

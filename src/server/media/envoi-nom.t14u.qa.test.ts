@@ -22,12 +22,12 @@ import { listLibrary } from "./library";
 import { MAGIC } from "./test-samples";
 import { NO_MEDIA_TOOLS } from "./tools";
 
-const ZWJ = "‍";
-const ZWNJ = "‌";
-const NBSP = " ";
-const FINE = " ";
+const ZWJ = "\u200d";
+const ZWNJ = "\u200c";
+const NBSP = "\u00a0";
+const FINE = "\u202f";
 const FAMILLE = `\u{1F468}${ZWJ}\u{1F469}${ZWJ}\u{1F467}`;
-const ARC_EN_CIEL = `\u{1F3F3}️${ZWJ}\u{1F308}`;
+const ARC_EN_CIEL = `\u{1F3F3}\ufe0f${ZWJ}\u{1F308}`;
 
 let b: Bench;
 let data: DataAccess;
@@ -119,12 +119,12 @@ describe("QA T14u — envoi réel : nom d'origine gardé", () => {
   });
 
   it("inversion du sens d'écriture (U+202E) et autres invisibles : retirés partout (réponse, base, journal)", async () => {
-    const { status, body } = await send(`facture‮⁦gnp​﻿.exe⁩.png`);
+    const { status, body } = await send(`facture\u202e\u2066gnp\u200b\ufeff.exe\u2069.png`);
     expect(status).toBe(201);
     expect(body.media!.name).toBe("facturegnp.exe.png");
     expect(await storedName(body.media!.id)).toBe("facturegnp.exe.png");
     const audits = await b.handle.db.select().from(auditLog);
-    expect(JSON.stringify(audits.map((a) => a.details))).not.toMatch(/\\u202e|‮|⁦|⁩|​|﻿/u);
+    expect(JSON.stringify(audits.map((a) => a.details))).not.toMatch(/\\u202e|\u202e|\u2066|\u2069|\u200b|\ufeff/u);
   });
 
   it("contrôles (NUL, tabulation, retour à la ligne, C1) : retirés, l'envoi passe (jamais refusé pour son nom)", async () => {
@@ -135,7 +135,7 @@ describe("QA T14u — envoi réel : nom d'origine gardé", () => {
   });
 
   it("nom invisible (liants, insécables, U+200B) : « Sans nom », envoi accepté", async () => {
-    const { status, body } = await send(`${ZWJ}${NBSP}​${FINE}${ZWNJ}`);
+    const { status, body } = await send(`${ZWJ}${NBSP}\u200b${FINE}${ZWNJ}`);
     expect(status).toBe(201);
     expect(await storedName(body.media!.id)).toBe("Sans nom");
   });
