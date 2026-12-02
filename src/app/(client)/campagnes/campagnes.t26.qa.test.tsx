@@ -447,7 +447,7 @@ describe("T26 QA — enregistrement refusé : aucune reprise", () => {
 describe("T26 QA — reprise refusée après l'enregistrement (panne injectée)", () => {
   it("panne imprévue du service (ex. serveur des écrans en erreur 500) : message honnête exact, sans détail technique ; modifications gardées", async () => {
     await as("a");
-    state.resumeFailure = () => new Error("Xibo 500 Internal Server Error at http://xibo.local/api/schedule token=abc");
+    state.resumeFailure = () => new Error("Xibo 500 Internal Server Error at http://xibo.example.com/api/schedule token=abc");
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const result = (await save(form(ids.paused, { diffuser: "1" }))) as CampaignFormState;
     spy.mockRestore();
