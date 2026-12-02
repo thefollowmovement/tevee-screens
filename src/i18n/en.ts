@@ -673,6 +673,7 @@ export const en: Dictionary = {
     "“{name}”: this screen isn't ready yet, the Tevee team is finishing setting it up. Try again a little later.",
   "campaignError.mediaMissingResume": "Choose at least one design before resuming.",
   "campaignError.screensMissingResume": "Choose at least one screen before resuming.",
+  "campaignError.endedResume": "This campaign is finished: change its dates to show it again.",
   "campaignError.sharedDenied":
     "This campaign also plays on screens at other restaurants: only the account owner can change it.",
 
