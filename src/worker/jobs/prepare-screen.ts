@@ -52,6 +52,7 @@ import {
   XiboNotFoundError,
   XiboUnavailableError,
   XiboValidationError,
+  readXiboId,
   type XiboClient,
   type XiboDayPart,
   type XiboDisplay,
@@ -154,16 +155,6 @@ interface Ctx {
   xibo: XiboClient;
   /** Nom stable du groupe et de la playlist de l'écran. */
   name: string;
-}
-
-/**
- * Identifiant Xibo lisible : entier positif, en nombre ou en texte fait
- * uniquement de chiffres (certaines réponses de Xibo les donnent en texte).
- * Toute autre valeur → `null` (illisible).
- */
-function readXiboId(value: unknown): number | null {
-  const n = typeof value === "number" ? value : typeof value === "string" && /^[0-9]+$/.test(value) ? Number(value) : NaN;
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
 /** Plus petit identifiant (choix déterministe si Xibo contient déjà des doublons). */

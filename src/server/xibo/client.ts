@@ -9,6 +9,7 @@ import type { XiboConfig } from "./config";
 import { formatXiboDate, type XiboDateInput } from "./dates";
 import { XiboNotFoundError, XiboUnexpectedResponseError, XiboValidationError } from "./errors";
 import { XiboHttp, type XiboBinary, type XiboMethod, type XiboRequestOptions } from "./http";
+import { readXiboId } from "./ids";
 import type {
   XiboAbout,
   XiboCampaign,
@@ -620,6 +621,68 @@ export class XiboClient {
       }),
       "campaignId",
       "POST /campaign",
+    );
+  }
+
+  /**
+   * T27 : layouts d'une campagne Xibo, dans l'ordre de diffusion
+   * (`GET /campaign` filtré par `campaignId`, avec `embed=layouts`).
+   * Forme supposée (Xibo 4, à vérifier sur le vrai Xibo, docs/xibo-api.md) :
+   * la ligne de la campagne porte `layouts`, une liste d'objets avec
+   * `layoutId` (nombre ou texte de chiffres) et, si présent, `displayOrder`
+   * (tri par ce champ quand chaque ligne l'a, sinon ordre de la liste).
+   * Le filtre `campaignId` n'est pas supposé respecté : la ligne est
+   * retrouvée localement. Toute réponse illisible (campagne absente ou en
+   * double, `layouts` absent, identifiant illisible, `numberLayouts` qui ne
+   * correspond pas au nombre de lignes) → `XiboUnexpectedResponseError`,
+   * jamais une liste vide par défaut.
+   */
+  async getCampaignLayoutIds(campaignId: number): Promise<number[]> {
+    const operation = "GET /campaign (embed=layouts)";
+    const lignes = await this.#http.paginate<unknown>("/campaign", { campaignId, embed: "layouts" });
+    const campagnes = lignes.map((l) => objet(l, operation)).filter((o) => readXiboId(o.campaignId) === campaignId);
+    if (campagnes.length !== 1) {
+      throw reponseInattendue(operation, campagnes.length === 0 ? `campagne n° ${campaignId} absente` : `campagne n° ${campaignId} en double`);
+    }
+    const campagne = campagnes[0]!;
+    const layouts = campagne.layouts;
+    if (!Array.isArray(layouts)) throw reponseInattendue(operation, "liste « layouts » absente");
+    const lus = layouts.map((ligne, index) => {
+      const o = objet(ligne, operation);
+      const layoutId = readXiboId(o.layoutId);
+      if (layoutId === null) throw reponseInattendue(operation, "identifiant « layoutId » absent ou invalide");
+      const ordre = readXiboId(o.displayOrder) ?? (o.displayOrder === 0 || o.displayOrder === "0" ? 0 : null);
+      return { layoutId, ordre, index };
+    });
+    const annonce = campagne.numberLayouts;
+    const nombre = annonce === 0 || annonce === "0" ? 0 : readXiboId(annonce);
+    if (annonce !== undefined && nombre !== lus.length) {
+      throw reponseInattendue(operation, `« numberLayouts » (${String(annonce)}) différent du nombre de layouts renvoyés (${lus.length})`);
+    }
+    const ordonnes = lus.every((l) => l.ordre !== null) ? [...lus].sort((a, b) => a.ordre! - b.ordre! || a.index - b.index) : lus;
+    return ordonnes.map((l) => l.layoutId);
+  }
+
+  /**
+   * T27 : remplace la liste des layouts d'une campagne Xibo (dans l'ordre)
+   * par `PUT /campaign/{campaignId}` avec `manageLayouts=1`. Une seule
+   * écriture, rejouable sans effet de bord (doublons et layouts en trop
+   * disparaissent, ordre rétabli). `name` est obligatoire pour Xibo : on
+   * renvoie le nom actuel ; `folderId` : le dossier actuel. Refuse une liste
+   * vide (jamais de campagne vidée). Réponse tolérante (T21, `modification`).
+   */
+  async setCampaignLayouts(campaignId: number, input: { name: string; folderId?: number; layoutIds: number[] }): Promise<void> {
+    if (input.layoutIds.length === 0) {
+      throw new XiboValidationError("Modification de campagne refusée : la liste des layouts serait vide.");
+    }
+    modification<XiboCampaign>(
+      await this.#data("PUT", "/campaign/{campaignId}", {
+        path: { campaignId },
+        form: { name: input.name, folderId: input.folderId, manageLayouts: 1, layoutIds: input.layoutIds },
+      }),
+      "campaignId",
+      campaignId,
+      "PUT /campaign/{campaignId}",
     );
   }
 
