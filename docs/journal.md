@@ -2,6 +2,23 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-02 02:30 — Session automatique
+- Tickets fusionnés : **aucun cette session**.
+- Ticket du jour : **T14u — petites reprises sur les noms et la validation** (branche `feat/T14u-noms-validation`, tour 2 en cours). Créé à partir des reprises restantes de la section T14, en évitant tous les fichiers de T22 (que vous avez en cours). Ce que ça change une fois fusionné :
+  - Le nom d'origine d'un fichier envoyé dans la médiathèque garde ses **emojis composés** (ex. « 👨‍👩‍👧 » au lieu de trois personnages séparés) et ses **espaces insécables** (typographie française, « 10 € »). Les caractères invisibles dangereux restent retirés.
+  - La **recherche** de la médiathèque retrouve ces noms : une espace insécable et une espace ordinaire sont traitées pareil, et un emoji copié-collé retrouve le fichier. Ce point avait été raté au tour 1 et attrapé par la QA (c'est pour ça qu'il y a un tour 2).
+  - Les campagnes refusent proprement un nom contenant un caractère interdit, même par un chemin interne qui ne passe pas par le formulaire (jamais une erreur de la base).
+  - Rangement interne (typage, imports) et documentation des choix dans `docs/decisions.md`, section « 2026-12-02 — T14u ».
+  - Tour 1 : relecteur APPROUVÉ, QA REFUSÉ (recherche). Tour 2 : correction faite, tests ciblés verts. **Il reste** la relecture et la QA du tour 2, puis la vérification complète et la fusion : la session s'est arrêtée à l'heure limite avant de lancer un nouveau tour.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - Les liants d'emoji ne sont gardés qu'entre deux caractères visibles ; une suite d'espaces devient une seule espace (insécable si elle n'était faite que d'insécables).
+  - Une recherche « 👨 » retrouve aussi un nom qui contient « 👨‍👩‍👧 » (la recherche reste un simple « contient »).
+  - Limites connues, non bloquantes : drapeaux d'Écosse et du Pays de Galles qui deviennent un drapeau noir dans le nom d'un fichier ; quelques caractères qui s'affichent vides (rares) ne sont pas remplacés par « Sans nom ».
+  - Incident sans conséquence : une ligne du backlog a été abîmée par une commande puis réparée dans le commit suivant (08922f0).
+- À vérifier par Mehdi sur le vrai Xibo : rien de spécifique à Xibo pour T14u (le nom affiché ne part jamais vers Xibo). Après la fusion, dans un vrai navigateur : envoyer une image nommée « Menu 👨‍👩‍👧 10 € » (avec une espace insécable, par exemple copiée depuis Word), vérifier que le nom s'affiche bien dans la médiathèque et que la recherche « 10 € » le retrouve.
+- Prochain ticket : **finir T14u** (relecture + QA du tour 2, vérification complète, fusion). Ensuite T22 (chez vous), T23, puis T19b (après votre réponse). **Toujours en attente de vos choix** : version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
 ## 2026-12-01 23:15 — Session automatique
 - Tickets fusionnés :
   - **T19a — vidéo seule en boucle sans flash noir, sur la liste de base d'un écran** (commit de fusion c94a698, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ). La vérification complète qui manquait a été lancée en premier : **verte** (8 144 tests) et construction de l'app verte, avec T21 inclus. Ce que ça change est décrit dans l'entrée de 20:25 ci-dessous : quand la liste d'un écran ne contient qu'une seule vidéo sans durée choisie, Tevee envoie à Xibo une version longue (la vidéo répétée, environ 10 min) ; rien ne change pour le commerçant.
