@@ -178,20 +178,20 @@ describe("QA T14u — recherche dans la médiathèque d'un nom gardé", () => {
   // nom gardé contient les liants et les insécables, mais pas la recherche :
   // copier-coller le nom (ou un morceau) d'un fichier dans la recherche ne le
   // retrouve plus.
-  it.fails("recherche « 10 € » (espace ordinaire tapée au clavier) : trouve « Prix 10 € » envoyé avec une insécable", async () => {
+  it("recherche « 10 € » (espace ordinaire tapée au clavier) : trouve « Prix 10 € » envoyé avec une insécable", async () => {
     const { body } = await send(`Prix 10${NBSP}€.png`);
     const found = await listLibrary(b.ctx.a, { search: "10 €" }, deps);
     expect(found.map((m) => m.id)).toEqual([body.media!.id]);
   });
 
-  it.fails("recherche du nom exact copié-collé (avec l'insécable) : le retrouve", async () => {
+  it("recherche du nom exact copié-collé (avec l'insécable) : le retrouve", async () => {
     const nom = `Prix 10${NBSP}€.png`;
     const { body } = await send(nom);
     const found = await listLibrary(b.ctx.a, { search: nom }, deps);
     expect(found.map((m) => m.id)).toEqual([body.media!.id]);
   });
 
-  it.fails("recherche d'un emoji composé copié-collé (famille) : retrouve le fichier qui le porte", async () => {
+  it("recherche d'un emoji composé copié-collé (famille) : retrouve le fichier qui le porte", async () => {
     const nom = `Menu ${FAMILLE}.png`;
     const { body } = await send(nom);
     const found = await listLibrary(b.ctx.a, { search: FAMILLE }, deps);
