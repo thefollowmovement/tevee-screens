@@ -3,6 +3,14 @@
 // est exécutée contre PGlite. Le cas « deux connexions → la 2e est refusée »
 // demande un vrai PostgreSQL : il ne tourne que si TEST_POSTGRES_URL est
 // renseigné (jamais dans `npm run check`).
+//
+// Avec TEST_POSTGRES_URL (T14u) : lock.t14d.test.ts, lock.t14d.qa.test.ts et
+// arret-processus.t14d.qa2.test.ts prennent tous le MÊME verrou consultatif
+// (WORKER_LOCK_KEY) sur la base visée. Lancés en parallèle sur la même base,
+// l'un peut trouver le verrou tenu par un autre fichier et échouer sans
+// raison. Les lancer en série (`npx vitest run --no-file-parallelism
+// src/worker/lock.t14d.test.ts src/worker/lock.t14d.qa.test.ts
+// src/worker/arret-processus.t14d.qa2.test.ts`) ou chacun sur sa propre base.
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import {

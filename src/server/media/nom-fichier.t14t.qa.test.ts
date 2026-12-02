@@ -27,14 +27,13 @@ describe("QA T14t — nom d'origine d'un fichier", () => {
     expect(hasForbiddenCharacters(nom)).toBe(false);
   });
 
-  // Non bloquant, antérieur à T14t (même expression déjà sur `develop`) :
-  // `cleanDisplayName` retire toute la catégorie Unicode « Cf » (pour les
-  // caractères d'inversion du sens d'écriture), donc aussi le liant sans
-  // chasse U+200D des emojis composés : « 👨‍👩‍👧 » devient « 👨👩👧 » (trois
-  // personnes séparées), et l'espace insécable est remplacée par une espace
-  // ordinaire. Le critère 2 de T14t vise les noms SAISIS ; ce test signale
-  // l'écart pour le nom d'origine d'un fichier.
-  it.fails("emoji composé (ZWJ) et espace insécable dans le nom d'un fichier : gardés tels quels", () => {
+  // Écart signalé par la QA de T14t (alors en `it.fails`), corrigé par T14u :
+  // `cleanDisplayName` retire la catégorie Unicode « Cf » (caractères
+  // d'inversion du sens d'écriture…) SAUF les liants U+200C et U+200D entre
+  // deux caractères visibles, donc « 👨‍👩‍👧 » reste une famille (et non trois
+  // personnes séparées) ; l'espace insécable (U+00A0, après l'emoji) reste
+  // insécable. Tests détaillés : nom-fichier.t14u.test.ts.
+  it("emoji composé (ZWJ) et espace insécable dans le nom d'un fichier : gardés tels quels", () => {
     expect(cleanDisplayName("Menu 👨‍👩‍👧 famille.png")).toBe("Menu 👨‍👩‍👧 famille.png");
   });
 });

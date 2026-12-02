@@ -2,8 +2,10 @@ import "server-only";
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "@/server/db";
+import type { MessageKey, MessageParams } from "@/i18n";
+import { isAdminKey, type AdminKey, type AdminParams } from "@/i18n/admin";
 import { hasForbiddenCharacters } from "@/server/text";
-import { AccessDeniedError, NotFoundError, ValidationError, type ErrorMessageRef } from "./errors";
+import { AccessDeniedError, NotFoundError, ValidationError } from "./errors";
 
 /**
  * Qui fait la requête. Construit côté serveur à partir de la session (T04),
@@ -184,21 +186,26 @@ export function allowedFields(
   return ctx.role === "admin" ? [...forEveryone, ...forAdmin] : forEveryone;
 }
 
-// Caractères interdits dans un texte saisi ou un identifiant : voir
-// `hasForbiddenCharacters` (`src/server/text.ts`, T14t), seule fonction de contrôle.
-export { hasForbiddenCharacters };
+/**
+ * Clé d'un message SANS paramètre `{…}` (dictionnaire du commerçant ou de
+ * l'équipe Tevee) : un refus de caractère interdit n'a rien à compléter.
+ */
+export type ParamlessMessageKey =
+  | { [K in MessageKey]: [MessageParams<K>] extends [never] ? K : never }[MessageKey]
+  | { [K in AdminKey]: [AdminParams<K>] extends [never] ? K : never }[AdminKey];
 
 /**
  * Refus propre (T14t) d'un texte saisi qui contient un caractère interdit
- * (`hasForbiddenCharacters`) : erreur de validation avec le code du message
- * du champ, jamais une erreur de la base. `fields` : champ → code du message.
- * Les champs absents ou non textuels ne sont pas regardés ici.
+ * (`hasForbiddenCharacters`, `src/server/text.ts`) : erreur de validation avec
+ * le code du message du champ, jamais une erreur de la base. `fields` : champ
+ * → code du message. Les champs absents ou non textuels ne sont pas regardés ici.
  */
-export function assertNoForbiddenCharacters(values: object, fields: Readonly<Record<string, ErrorMessageRef["key"]>>): void {
+export function assertNoForbiddenCharacters(values: object, fields: Readonly<Record<string, ParamlessMessageKey>>): void {
   for (const [field, key] of Object.entries(fields)) {
     const value: unknown = Object.hasOwn(values, field) ? (values as Record<string, unknown>)[field] : undefined;
     if (typeof value === "string" && hasForbiddenCharacters(value)) {
-      throw new ValidationError({ key } as ErrorMessageRef);
+      // Le dictionnaire de la clé choisit la forme du code (équipe Tevee ou commerçant).
+      throw new ValidationError(isAdminKey(key) ? { key } : { key });
     }
   }
 }

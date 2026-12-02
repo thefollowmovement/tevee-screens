@@ -13,6 +13,7 @@ import {
 } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
+  assertNoForbiddenCharacters,
   assertOnlyFields,
   firstOrNotFound,
   ownerForCreate,
@@ -61,6 +62,22 @@ const CAMPAIGN_FIELDS = [
   "status",
   "priority",
 ] as const;
+
+/**
+ * Champs texte saisis d'une campagne → code du refus d'un caractère interdit
+ * (T14u), les mêmes que le formulaire (`src/server/campaigns/validate.ts`) :
+ * écritures brutes `create` et `update` refusées proprement, jamais une
+ * erreur de la base.
+ */
+const CAMPAIGN_TEXT_ERRORS = {
+  name: "campaignError.nameInvalid",
+  frequency: "campaignError.frequency",
+  mode: "campaignError.mode",
+  startTime: "campaignError.startTimeInvalid",
+  endTime: "campaignError.endTimeInvalid",
+  startDate: "campaignError.startDateInvalid",
+  endDate: "campaignError.endDateInvalid",
+} as const;
 
 async function findVisibleCampaign(
   tx: Executor,
@@ -346,6 +363,7 @@ export function campaignsRepository(db: Database) {
       if (isRestricted(scope)) throw new AccessDeniedError();
       assertOnlyFields(input, ["clientId", ...CAMPAIGN_FIELDS]);
       const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
+      assertNoForbiddenCharacters(input, CAMPAIGN_TEXT_ERRORS);
       return db.transaction(async (tx) => {
         const [row] = await tx.insert(campaigns).values({ ...input, clientId }).returning();
         await audit(tx, ctx, row!, "create", { name: row!.name });
@@ -357,6 +375,7 @@ export function campaignsRepository(db: Database) {
       return db.transaction(async (tx) => {
         const existing = await lockModifiableCampaign(tx, ctx, id);
         assertOnlyFields(patch, CAMPAIGN_FIELDS);
+        assertNoForbiddenCharacters(patch, CAMPAIGN_TEXT_ERRORS);
         const row = firstOrNotFound(
           await tx.update(campaigns).set(patch).where(campaignInScope(tx, ctx, id)).returning(),
           "campagne",

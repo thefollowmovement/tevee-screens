@@ -21,11 +21,11 @@ import {
   requireAdmin,
   requireGlobalAdmin,
   assertIdentifier,
-  hasForbiddenCharacters,
   resolveScope,
   type AccessContext,
   type Executor,
 } from "../context";
+import { hasForbiddenCharacters } from "@/server/text";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { insertJob, type Job } from "./jobs";
 import { resolveScreenRestaurant } from "./restaurants";

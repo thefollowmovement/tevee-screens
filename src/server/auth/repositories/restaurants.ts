@@ -9,7 +9,6 @@ import { writeAudit } from "../audit";
 import {
   assertIdentifier,
   firstOrNotFound,
-  hasForbiddenCharacters,
   requireGlobalAdmin,
   resolveScope,
   restaurantCondition,
@@ -17,6 +16,7 @@ import {
   type AccessContext,
   type Executor,
 } from "../context";
+import { hasForbiddenCharacters } from "@/server/text";
 import { NotFoundError, ValidationError } from "../errors";
 
 export type Restaurant = typeof restaurants.$inferSelect;

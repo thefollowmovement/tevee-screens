@@ -5,7 +5,6 @@ import "server-only";
 import type { AdminKey } from "@/i18n/admin";
 import {
   getDataAccess,
-  hasForbiddenCharacters,
   NotFoundError,
   requireGlobalAdmin,
   ValidationError,
@@ -14,6 +13,7 @@ import {
   type DataAccess,
   type User,
 } from "@/server/auth";
+import { hasForbiddenCharacters } from "@/server/text";
 
 export const CLIENT_NAME_MAX_LENGTH = 100;
 export const CLIENT_CITY_MAX_LENGTH = 100;
