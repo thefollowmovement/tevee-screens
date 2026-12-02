@@ -231,7 +231,8 @@ describe("QA T14u — propriétés sur des noms tirés au hasard", () => {
   // entre une lettre et son accent (« e », U+200B, accent aigu) bloque la
   // composition, puis disparaît : le nom gardé contient « e + accent » (deux
   // points de code) et non « é ». Affichage identique ; un second nettoyage
-  // donnerait « é ». Effet possible : la recherche « é » ne trouve pas ce nom.
+  // donnerait « é ». Sans effet sur la recherche depuis T14v (le nom est
+  // recomposé en NFC au moment de la comparaison, voir docs/decisions.md).
   it.fails("nom gardé en forme NFC même après retrait d'un invisible entre une lettre et son accent", () => {
     const nom = cleanDisplayName("Cafe\u200b\u0301.png");
     expect(nom).toBe("Café.png");

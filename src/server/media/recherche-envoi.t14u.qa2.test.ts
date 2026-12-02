@@ -97,25 +97,22 @@ describe("QA T14u tour 2 — nom d'origine collé dans la recherche : retrouve l
     expect(await cherche(b.ctx.a, origine)).toContain(envoye.id);
   });
 
-  // DÉFAUT NON BLOQUANT (pré-existant, pas une régression de T14u) : le nom
-  // gardé est mis en forme NFC (`cleanDisplayName`), la recherche ne l'est
-  // pas (`cleanSearch`). Un nom accentué en forme décomposée (NFD, fréquent
-  // pour les noms de fichiers venus d'un Mac : « e » + accent combinant),
-  // collé tel quel dans la recherche, ne retrouve pas le fichier. Attendu :
-  // `cleanSearch` normalise aussi en NFC. Taper le nom au clavier marche.
-  it.fails("nom d'origine en forme décomposée (NFD, Mac) collé dans la recherche : retrouvé", async () => {
+  // Corrigé par T14v : la recherche est mise en forme NFC (`cleanSearch`) et
+  // comparée au nom en forme NFC (`normalize` en SQL). Un nom accentué en
+  // forme décomposée (NFD, fréquent pour les noms de fichiers venus d'un Mac :
+  // « e » + accent combinant), collé tel quel dans la recherche, retrouve le
+  // fichier.
+  it("nom d'origine en forme décomposée (NFD, Mac) collé dans la recherche : retrouvé", async () => {
     const origine = "Cafe\u0301 cre\u0300me.png";
     const envoye = await send(origine);
     expect(envoye.name).toBe("Café crème.png");
     expect(await cherche(b.ctx.a, origine)).toContain(envoye.id);
   });
 
-  // DÉFAUT NON BLOQUANT (très rare) : U+2028 / U+2029 (séparateurs de ligne
-  // et de paragraphe) sont RETIRÉS du nom gardé (« Menuminuit »), mais lus
-  // comme une ESPACE dans la recherche (`\s` de `cleanSearch`) : « Menu
-  // minuit » ne retrouve pas « Menuminuit ». Attendu : même traitement des
-  // deux côtés (retirés, ou espace des deux côtés).
-  it.fails("séparateur de ligne U+2028 dans le nom d'origine collé dans la recherche : retrouvé", async () => {
+  // Corrigé par T14v : U+2028 / U+2029 (séparateurs de ligne et de
+  // paragraphe) sont retirés des deux côtés, dans le nom gardé
+  // (« Menuminuit ») comme dans la recherche (`cleanSearch`).
+  it("séparateur de ligne U+2028 dans le nom d'origine collé dans la recherche : retrouvé", async () => {
     const origine = "Menu\u2028minuit.png";
     const envoye = await send(origine);
     expect(await cherche(b.ctx.a, origine)).toContain(envoye.id);
