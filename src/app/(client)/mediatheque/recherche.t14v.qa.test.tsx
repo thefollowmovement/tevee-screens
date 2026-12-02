@@ -144,17 +144,14 @@ describe("QA T14v page — nom collé en forme décomposée", () => {
     expect(html).not.toContain("Aucun média ne correspond");
   });
 
-  // DÉFAUT NON BLOQUANT (pré-existant : la coupe est dans page.tsx, hors du
-  // diff de T14v ; touche surtout le coréen, ou un nom très chargé en emojis
-  // composés, collé en NFD et plus long que 200 unités UTF-16). Attendu : la
-  // coupe de la page ne sépare jamais une lettre de ses accents ou jamos
-  // (couper après la mise en forme, ou laisser `cleanSearch` couper seul).
-  it.fails("nom hangûl de 70 syllabes collé en jamos (NFD, 214 caractères) : retrouvé", async () => {
+  // Corrigé par T14w : la page ne coupe plus `q` avant la mise en forme,
+  // `cleanSearch` coupe seul, après la forme NFC.
+  it("nom hangûl de 70 syllabes collé en jamos (NFD, 214 caractères) : retrouvé", async () => {
     // Le nom (74 points de code en NFC) est sous la longueur maximale de
-    // recherche : `cleanSearch` le garderait entier. Mais la page coupe `q` à
-    // 200 unités UTF-16 AVANT la mise en forme NFC : la coupe tombe au milieu
-    // de la 67e syllabe (deux jamos sur trois), recomposée en U+AC00 au lieu
-    // de U+AC01, et le nom n'est plus trouvé.
+    // recherche : `cleanSearch` le garde entier. Avant T14w, la page coupait
+    // `q` à 200 unités UTF-16 AVANT la mise en forme NFC : la coupe tombait au
+    // milieu de la 67e syllabe (deux jamos sur trois), recomposée en U+AC00
+    // au lieu de U+AC01, et le nom n'était plus trouvé.
     await as("a");
     const colle = NOMS.coreen.normalize("NFD");
     expect(colle).toBe(`${GAK_NFD.repeat(70)}.png`);
