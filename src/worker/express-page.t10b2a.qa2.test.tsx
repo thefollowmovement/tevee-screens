@@ -236,7 +236,8 @@ async function stuckWithoutEvent() {
   expect(await launch(defaultForm(pd, f.ids.A, ids.promo))).toMatchObject({ status: "ok" });
   const b = await lastOf(f.ids.A);
   expect(await cancel(b.id, f.ids.A)).toMatchObject({ status: "ok" });
-  mock.control({ type: "http", path: "/api/layout", method: "GET", status: 500 });
+  // T23 : la recherche des layouts passe par le rapport d'utilisation du média (GET /layout les cache).
+  mock.control({ type: "http", path: "/api/library/usage/layouts/*", method: "GET", status: 500 });
   await runAll();
   mock.clearFaults();
   expect(await row(b.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
@@ -354,7 +355,8 @@ describe("QA T10b2a tour 2 — parcours : réponse de création perdue, arrêt e
 
     // Le commerçant arrête ; le serveur des écrans tombe en panne pendant le retrait.
     expect(await cancel(b.id, f.ids.A)).toMatchObject({ status: "ok" });
-    mock.control({ type: "http", path: "/api/layout", method: "GET", status: 500 });
+    // T23 : la recherche des layouts passe par le rapport d'utilisation du média (GET /layout les cache).
+    mock.control({ type: "http", path: "/api/library/usage/layouts/*", method: "GET", status: 500 });
     await runAll();
     expect(await row(b.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
     expect(await activeJobsOf(b.id)).toHaveLength(0);

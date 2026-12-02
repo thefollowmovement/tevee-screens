@@ -360,6 +360,24 @@ export async function readAlwaysDayPartId(xibo: XiboClient): Promise<number | nu
   return (await xibo.listDayParts()).find((d) => Number(d.isAlways) === 1)?.dayPartId ?? null;
 }
 
+/**
+ * Le layout plein écran de l'écran existe-t-il ? (T23) Le vrai Xibo 4.5.6 le
+ * cache de `GET /layout`, même filtré par `layoutId` : on ne s'y fie jamais
+ * (faux écart « layout introuvable »).
+ *   1. Le rapport d'utilisation de la playlist dédiée (confirmé sur le vrai
+ *      Xibo) le liste : il existe.
+ *   2. Sinon (playlist absente, ou layout qui ne la diffuse plus) :
+ *      `GET /layout/status/{layoutId}` (404 → absent).
+ * Une réponse illisible lève une erreur : l'écran est sauté, aucun écart.
+ */
+async function isScreenLayoutPresent(xibo: XiboClient, layoutId: number, playlistId: number | null): Promise<boolean> {
+  if (playlistId !== null) {
+    const using = await xibo.listLayoutsUsingPlaylist(playlistId);
+    if (using.some((l) => Number(l.layoutId) === layoutId)) return true;
+  }
+  return xibo.isLayoutPresent(layoutId);
+}
+
 /** Lit dans Xibo les objets dédiés d'un écran. Lève une erreur si une lecture échoue (écran sauté). */
 export async function readObserved(
   xibo: XiboClient,
@@ -379,7 +397,7 @@ export async function readObserved(
   const playlist = (await xibo.listPlaylists({ playlistId, withWidgets: true })).find(
     (p) => Number(p.playlistId) === playlistId,
   );
-  const layoutFound = (await xibo.listLayouts({ layoutId })).some((l) => Number(l.layoutId) === layoutId);
+  const layoutFound = await isScreenLayoutPresent(xibo, layoutId, playlist ? playlistId : null);
   return {
     displayGroupFound: groupFound,
     displayInGroup,

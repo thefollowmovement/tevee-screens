@@ -142,6 +142,9 @@ describe("Xibo simulé : forme de la zone selon le type de layout plein écran",
     });
 
     // Exposé par l'API (noms du modèle Region du swagger), seulement avec embed=regions.
+    // T23 : le mock cache désormais les layouts plein écran par défaut ; ils
+    // sont rendus visibles ici le temps de vérifier les zones.
+    b.mock.state.hideFullscreenLayouts = false;
     const token = await (
       await fetch(`${b.mock.url}/api/authorize/access_token`, {
         method: "POST",

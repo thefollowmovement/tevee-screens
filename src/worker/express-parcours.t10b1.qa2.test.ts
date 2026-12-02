@@ -250,7 +250,8 @@ describe("QA T10b1 tour 2 — lancement refusé puis retrait après échec (work
     const first = await shownToA(b.id);
     expect(first).toMatchObject({ statusLabel: "N'a pas pu être lancée", message: EXPRESS_MESSAGES.mediaNotReady });
 
-    mock.control({ type: "http", path: "/api/layout", method: "GET", status: 500 });
+    // T23 : la recherche des layouts passe par le rapport d'utilisation du média (GET /layout les cache).
+    mock.control({ type: "http", path: "/api/library/usage/layouts/*", method: "GET", status: 500 });
     await scheduleExpressCleanups(deps);
     await runAll();
     const all = await jobsOf(b.id);
@@ -348,7 +349,8 @@ describe("QA T10b1 tour 2 — annulée dont le retrait échoue", () => {
     expect(await launch(form())).toMatchObject({ status: "ok" });
     const b = await lastOf(f.ids.A);
     expect(await cancel(b.id, f.ids.A)).toMatchObject({ status: "ok" });
-    mock.control({ type: "http", path: "/api/layout", method: "GET", status: 500 });
+    // T23 : la recherche des layouts passe par le rapport d'utilisation du média (GET /layout les cache).
+    mock.control({ type: "http", path: "/api/library/usage/layouts/*", method: "GET", status: 500 });
     await runAll();
     expect(await row(b.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
     expect(await shownToA(b.id)).toMatchObject({ statusLabel: "Arrêt en cours", message: EXPRESS_MESSAGES.cancelFailed });

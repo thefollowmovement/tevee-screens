@@ -150,6 +150,7 @@ async function scenarioComplet(c: XiboClient): Promise<void> {
   await c.listLayouts({ layoutId: layout.layoutId, layout: "Conformité", campaignId: layout.campaignId, publishedStatusId: 1, retired: 0, folderId: dossier.id });
   await c.listCampaigns({ campaignId: layout.campaignId, name: "Conformité", isLayoutSpecific: 1, folderId: dossier.id });
   expect((await c.listLayoutsUsingPlaylist(playlist.playlistId)).map((l) => l.layoutId)).toEqual([layout.layoutId]);
+  expect(await c.isLayoutPresent(layout.layoutId)).toBe(true);
   await c.editLayout(layout.layoutId, { name: "Conformité", folderId: dossier.id });
   const layout2 = await c.createFullscreenLayout({ id: media.mediaId, type: "media" });
   await c.publishLayout(layout2.layoutId, { publishDate: "2026-12-01 08:00:00" });
@@ -198,6 +199,7 @@ async function scenarioComplet(c: XiboClient): Promise<void> {
   expect((await c.listLayoutsUsingMedia(media.mediaId)).map((l) => l.layoutId)).toContain(layout2.layoutId);
   await c.deleteLayout(layout2.layoutId);
   await c.deleteLayout(layout.layoutId);
+  expect(await c.isLayoutPresent(layout.layoutId)).toBe(false);
   await c.deletePlaylist(playlist.playlistId);
   await c.isMediaUsed(media.mediaId);
   await c.deleteMedia(media.mediaId, { forceDelete: true, purge: true });

@@ -200,7 +200,8 @@ describe("diffusion express — QA tour 2", () => {
     });
 
     const lostSteps = [
-      { step: "recherche du layout (GET) en panne", fault: { path: "/api/layout", method: "GET", status: 503 } },
+      // T23 : la recherche des layouts passe par le rapport d'utilisation du média (GET /layout les cache).
+      { step: "recherche du layout (GET) en panne", fault: { path: "/api/library/usage/layouts/*", method: "GET", status: 503 } },
       { step: "recherche des événements (GET) en panne", fault: { path: "/api/schedule", method: "GET", status: 500 } },
       { step: "retrait de l'événement fait mais réponse perdue", fault: { path: "/api/schedule/*", method: "DELETE", status: 500, afterHandler: true } },
       { step: "retrait de l'événement, connexion coupée avant", fault: { path: "/api/schedule/*", method: "DELETE", network: true } },
@@ -448,7 +449,8 @@ describe("diffusion express — QA tour 2", () => {
       expect(eventsOfBroadcast(broadcast.id)).toHaveLength(1);
       expect((await row(broadcast.id)).xiboEventId).toBeNull();
       await cancelExpressBroadcast(b.ctx.a, broadcast.id, { data });
-      b.mock.control({ type: "http", path: "/api/layout", method: "GET", status: 503, times: 2 });
+      // T23 : la recherche des layouts passe par le rapport d'utilisation du média (GET /layout les cache).
+      b.mock.control({ type: "http", path: "/api/library/usage/layouts/*", method: "GET", status: 503, times: 2 });
       await runAll();
       expect((await job(j.id)).status).toBe("failed");
       expect(await row(broadcast.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
@@ -467,7 +469,8 @@ describe("diffusion express — QA tour 2", () => {
       const created = await launch();
       await runNextJob(b.deps, JOB_HANDLERS);
       await cancelExpressBroadcast(b.ctx.a, created.broadcast.id, { data });
-      b.mock.control({ type: "http", path: "/api/layout", method: "GET", status: 503, times: 2 });
+      // T23 : la recherche des layouts passe par le rapport d'utilisation du média (GET /layout les cache).
+      b.mock.control({ type: "http", path: "/api/library/usage/layouts/*", method: "GET", status: 503, times: 2 });
       await runAll();
       expect((await job(created.job.id)).status).toBe("failed");
       expect(await row(created.broadcast.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
@@ -492,7 +495,8 @@ describe("diffusion express — QA tour 2", () => {
 
     it("annulée après un lancement en échec, retrait après échec en échec lui aussi : pas de seconde tâche", async () => {
       const { broadcast } = await cancelledWithLostEvent();
-      b.mock.control({ type: "http", path: "/api/layout", method: "GET", status: 503, times: 3 });
+      // T23 : la recherche des layouts passe par le rapport d'utilisation du média (GET /layout les cache).
+      b.mock.control({ type: "http", path: "/api/library/usage/layouts/*", method: "GET", status: 503, times: 3 });
       expect(await workerCycles(5)).toBe(1);
       const cleanup = (await jobsOf(broadcast.id)).find((j) => j.createdByRole === "system")!;
       expect(cleanup.status).toBe("failed");

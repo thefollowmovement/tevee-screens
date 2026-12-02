@@ -43,6 +43,9 @@ describe("lectures des objets Xibo (mock)", () => {
     expect(avec!.widgets).toHaveLength(1);
 
     const layout = await xibo.createFullscreenLayout({ id: playlist.playlistId, type: "playlist" });
+    // T23 : un layout plein écran est caché de GET /layout (vrai Xibo 4.5.6) ;
+    // les filtres sont vérifiés ici sur un layout rendu visible par le test.
+    mock.state.hideFullscreenLayouts = false;
     expect((await xibo.listLayouts({ layout: "tevee-ecran" }))[0]).toMatchObject({
       layoutId: layout.layoutId,
       layout: "tevee-ecran-1",

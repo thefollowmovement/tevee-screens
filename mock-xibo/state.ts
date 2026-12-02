@@ -139,6 +139,12 @@ export interface MockLayout {
    * « en petit, au centre »).
    */
   regions: MockRegion[];
+  /**
+   * T23 : layout créé par POST /layout/fullscreen. Comme sur le vrai Xibo
+   * 4.5.6, il est caché de GET /layout (quel que soit le filtre) ; seuls les
+   * rapports d'utilisation (playlist, média) le listent.
+   */
+  fullscreen?: boolean;
 }
 
 export interface MockCampaign {
@@ -204,12 +210,18 @@ export interface MockState {
   mediaConversionMs?: number;
   /**
    * T22/T23 : comme le vrai Xibo 4.5.6, GET /layout ne renvoie pas les layouts
-   * créés par POST /layout/fullscreen (tous ceux du mock). Désactivé par
-   * défaut (la préparation des écrans et la réconciliation s'en servent
-   * encore : T23) ; les tests T22 l'activent pour prouver que les diffusions
-   * express et les campagnes n'en dépendent pas.
+   * créés par POST /layout/fullscreen (`fullscreen`, tous ceux du mock).
+   * Défaut (absent ou `true`) : cachés. `false` : seulement pour un test qui
+   * simule un layout visible par GET /layout (ex. layout d'un autre client
+   * créé à la main dans Xibo).
    */
   hideFullscreenLayouts?: boolean;
+  /**
+   * T23 (pilotage des tests) : GET /schedule ignore TOUS ses filtres et renvoie
+   * tous les événements du CMS (pire cas : le vrai Xibo 4.5.6 ignore déjà
+   * `eventId`). Sert à prouver que chaque usage refiltre localement.
+   */
+  scheduleFiltersIgnored?: boolean;
   nextId: Record<"folder" | "displayGroup" | "playlist" | "widget" | "media" | "layout" | "campaign" | "event" | "region", number>;
 }
 
