@@ -144,6 +144,13 @@ const formError = (message: string, errors: CampaignFormState["errors"] = {}): C
  * Nouvelle campagne (sans `campaignId`) ou modification. Refus : un message
  * par champ (la saisie reste dans le formulaire). Réussite : retour à la liste,
  * qui montre la mise à jour des écrans.
+ *
+ * T26 : l'état « en pause » est lu en base (campagne renvoyée par
+ * l'enregistrement), jamais cru depuis le formulaire. Campagne en pause →
+ * bandeau « toujours en pause ». Bouton « Enregistrer et diffuser »
+ * (`diffuser=1`) : après l'enregistrement réussi, reprise par le service
+ * existant (même garde, mêmes règles, même tâche). Reprise refusée : on le dit
+ * (modifications enregistrées, campagne toujours en pause) sans quitter le formulaire.
  */
 export async function enregistrerCampagne(_prev: CampaignFormState, formData: FormData): Promise<CampaignFormState> {
   const { session, locale, sameSpace } = await spaceSession(formData);
@@ -152,11 +159,13 @@ export async function enregistrerCampagne(_prev: CampaignFormState, formData: Fo
   if (!input) return formError(translate(locale, "campaignActions.formBroken"));
   const campaignId = text(formData, "campaignId");
   const editing = campaignId !== "";
+  let pausedAfterSave = false;
   try {
     if (editing) {
       // Campagne d'un autre client ou supprimée : « introuvable » avant tout le reste.
       await getCampaign(session.ctx, campaignId);
-      await updateCampaign(session.ctx, campaignId, input);
+      const { campaign } = await updateCampaign(session.ctx, campaignId, input);
+      pausedAfterSave = campaign.status === "paused";
     } else {
       await createCampaign(session.ctx, input);
     }
@@ -174,5 +183,22 @@ export async function enregistrerCampagne(_prev: CampaignFormState, formData: Fo
     throw cause;
   }
   revalidateCampaigns();
-  redirect(`/campagnes?enregistree=${editing ? "modifiee" : "creee"}`);
+  if (!editing) redirect("/campagnes?enregistree=creee");
+  if (!pausedAfterSave) redirect("/campagnes?enregistree=modifiee");
+  if (text(formData, "diffuser") !== "1") redirect("/campagnes?enregistree=modifiee-en-pause");
+  try {
+    await resumeCampaign(session.ctx, campaignId);
+  } catch (cause) {
+    const stillPaused = translate(locale, "campaignForm.savedButStillPaused");
+    if (cause instanceof NotFoundError) {
+      return formError(`${stillPaused} ${translate(locale, "campaignActions.notFound")}`);
+    }
+    if (cause instanceof ValidationError || cause instanceof AccessDeniedError) {
+      return formError(`${stillPaused} ${localizedErrorMessage(locale, cause)}`);
+    }
+    // Panne imprévue : les modifications sont bien en base, on ne montre pas une page d'erreur.
+    console.error("Reprise d'une campagne après enregistrement impossible :", cause instanceof Error ? cause.message : cause);
+    return formError(stillPaused);
+  }
+  redirect("/campagnes?enregistree=modifiee-diffusee");
 }

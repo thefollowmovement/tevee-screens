@@ -510,6 +510,8 @@ export const fr = {
     "Cette campagne passe aussi sur les écrans d'autres restaurants : seul le responsable du compte peut la modifier. Vous pouvez la dupliquer pour vos écrans.",
   "campaigns.saved.created": "Campagne créée. Suivez ci-dessous la mise à jour de vos écrans.",
   "campaigns.saved.updated": "Campagne enregistrée. Suivez ci-dessous la mise à jour de vos écrans.",
+  "campaigns.saved.updatedPaused": "Campagne enregistrée. Elle est toujours en pause : cliquez sur « Reprendre » pour la diffuser.",
+  "campaigns.saved.updatedResumed": "Campagne enregistrée et remise en diffusion. Suivez ci-dessous la mise à jour de vos écrans.",
   "campaigns.copyName": "Copie de {name}",
 
   // --- État et période d'une campagne ------------------------------------------------
@@ -619,6 +621,11 @@ export const fr = {
   "campaignForm.save": "Enregistrer la campagne",
   "campaignForm.create": "Créer la campagne",
   "campaignForm.cancel": "Annuler",
+  "campaignForm.saveAndResume": "Enregistrer et diffuser",
+  "campaignForm.pausedNote":
+    "Cette campagne est en pause : elle ne passera pas sur vos écrans tant que vous n'aurez pas cliqué sur « Reprendre ».",
+  "campaignForm.savedButStillPaused":
+    "Vos modifications sont enregistrées, mais la campagne n'a pas pu être remise en diffusion : elle est toujours en pause.",
   "campaignForm.plainWords": "En clair",
   "campaignForm.plainWordsEmpty": "Remplissez le formulaire : le résumé de votre campagne s'affichera ici.",
   "campaignForm.screensTerm": "Écrans :",

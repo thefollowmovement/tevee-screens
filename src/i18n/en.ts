@@ -488,6 +488,8 @@ export const en: Dictionary = {
     "This campaign also plays on screens at other restaurants: only the account owner can change it. You can duplicate it for your own screens.",
   "campaigns.saved.created": "Campaign created. Follow the update of your screens below.",
   "campaigns.saved.updated": "Campaign saved. Follow the update of your screens below.",
+  "campaigns.saved.updatedPaused": "Campaign saved. It is still paused: click “Resume campaign” to put it on your screens.",
+  "campaigns.saved.updatedResumed": "Campaign saved and resumed. Follow the update of your screens below.",
   "campaigns.copyName": "Copy of {name}",
 
   // --- Campaign status and dates -------------------------------------------------------
@@ -596,6 +598,9 @@ export const en: Dictionary = {
   "campaignForm.save": "Save the campaign",
   "campaignForm.create": "Create the campaign",
   "campaignForm.cancel": "Cancel",
+  "campaignForm.saveAndResume": "Save and resume",
+  "campaignForm.pausedNote": "This campaign is paused: it won't play on your screens until you click “Resume campaign”.",
+  "campaignForm.savedButStillPaused": "Your changes are saved, but the campaign couldn't be resumed: it is still paused.",
   "campaignForm.plainWords": "In plain words",
   "campaignForm.plainWordsEmpty": "Fill in the form: a summary of your campaign will show up here.",
   "campaignForm.screensTerm": "Screens:",

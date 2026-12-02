@@ -197,6 +197,7 @@ export function CampaignForm({
   initial,
   choices,
   missingMedia,
+  paused = false,
   locale = DEFAULT_LOCALE,
 }: {
   espaceClientId: string;
@@ -206,6 +207,11 @@ export function CampaignForm({
   choices: FormChoices;
   /** Designs de la campagne qui ne sont plus dans la médiathèque (nom inconnu). */
   missingMedia?: readonly string[];
+  /**
+   * Campagne en pause (T26, lu en base par la page) : encadré d'explication et
+   * bouton « Enregistrer et diffuser ». Le serveur relit l'état lui-même.
+   */
+  paused?: boolean;
   /** Langue de la personne connectée (T16b2) ; français par défaut. */
   locale?: Locale;
 }) {
@@ -215,6 +221,8 @@ export function CampaignForm({
   const [noEndDate, setNoEndDate] = useState(initial.frequency !== "once" && initial.endDate === "");
   const [announce, setAnnounce] = useState("");
   const [weekOffset, setWeekOffset] = useState(0);
+  // Bouton qui a lancé l'envoi en cours (libellé « Enregistrement… » sur celui-là).
+  const [submittedWith, setSubmittedWith] = useState<"save" | "resume">("save");
   const listRef = useRef<HTMLOListElement>(null);
   // Heure de fin saisie avant de cocher « Jusqu'à minuit », remise si on décoche.
   const endTimeBeforeMidnight = useRef(initial.endTime === MIDNIGHT ? "" : initial.endTime);
@@ -279,7 +287,15 @@ export function CampaignForm({
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Envoi déjà en cours (double clic) : rien de plus.
+    if (pending) return;
     const data = new FormData(event.currentTarget);
+    // « Enregistrer et diffuser » (T26) : demande transmise au serveur, qui ne
+    // reprend que si la campagne est vraiment en pause en base.
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const resume = paused && submitter instanceof HTMLButtonElement && submitter.name === "diffuser";
+    if (resume) data.set("diffuser", "1");
+    setSubmittedWith(resume ? "resume" : "save");
     startTransition(() => formAction(data));
   }
 
@@ -339,6 +355,11 @@ export function CampaignForm({
       <input type="hidden" name="endDate" value={endDate} />
 
       <div className="flex min-w-0 flex-col gap-6">
+        {paused && (
+          <p role="status" data-testid="campagne-en-pause" className="rounded-2xl bg-creme px-4 py-3 font-semibold text-prune">
+            {t("campaignForm.pausedNote")}
+          </p>
+        )}
         {state.status === "error" && state.message && (
           <p role="alert" data-testid="erreur-formulaire" className="rounded-lg bg-rose/15 px-4 py-3 font-semibold wrap-anywhere text-prune-noir">
             {state.message}
@@ -693,8 +714,13 @@ export function CampaignForm({
 
         <div className="flex flex-wrap gap-3">
           <button type="submit" disabled={pending} className={primaryButton}>
-            {t(pending ? "campaignForm.saving" : campaignId ? "campaignForm.save" : "campaignForm.create")}
+            {t(pending && submittedWith === "save" ? "campaignForm.saving" : campaignId ? "campaignForm.save" : "campaignForm.create")}
           </button>
+          {paused && campaignId && (
+            <button type="submit" name="diffuser" value="1" disabled={pending} className={secondaryButton}>
+              {t(pending && submittedWith === "resume" ? "campaignForm.saving" : "campaignForm.saveAndResume")}
+            </button>
+          )}
           <Link href="/campagnes" className={secondaryButton}>
             {t("campaignForm.cancel")}
           </Link>
