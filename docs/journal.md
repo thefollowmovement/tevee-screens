@@ -2,6 +2,19 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-02 05:45 — Session automatique
+- Tickets fusionnés : **T14u — petites reprises sur les noms et la validation** (commit de fusion 19dbd69, 3 tours ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte**, 8 941 tests, et construction de l'app verte). Ce que ça change :
+  - Le nom d'origine d'un fichier envoyé dans la médiathèque garde ses **emojis composés** (« 👨‍👩‍👧 ») et ses **espaces insécables** (« 10 € »). Les caractères invisibles dangereux restent retirés.
+  - La **recherche** de la médiathèque retrouve ces noms (espace insécable = espace ordinaire, emoji copié-collé retrouvé), toujours uniquement parmi les médias du client.
+  - Les campagnes refusent proprement un nom ou une date contenant un caractère interdit, même par un chemin interne (jamais une erreur de la base), avec un message clair en français et en anglais.
+  - Tour 3 : la vérification complète avait trouvé **un seul** problème, un test qui protège la séparation entre les textes de l'équipe Tevee et ceux du commerçant (un fichier partagé chargeait les textes de l'équipe). Corrigé en déplaçant ce morceau de code dans un fichier déjà autorisé, **sans toucher au test**.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14v créé** (à faire) : petites améliorations de la recherche de la médiathèque trouvées par la QA, toutes rares et déjà présentes avant T14u (nom de fichier venu d'un Mac avec accents « séparés », autres sortes d'espaces, séparateur de ligne).
+  - Pas d'autre ticket commencé : il ne restait pas assez de temps pour un tour complet avant la fin de session.
+- À vérifier par Mehdi sur le vrai Xibo : rien côté Xibo pour T14u (les noms et la recherche restent dans Tevee). Sur l'installation réelle (vraie base PostgreSQL) : envoyer une image nommée « Menu 👨‍👩‍👧 10 € » (avec une espace insécable, par exemple copiée depuis Word), vérifier que le nom s'affiche bien dans la médiathèque, puis chercher « 10 € » tapé au clavier et « 👨‍👩‍👧 » collé : le fichier doit être trouvé. Essayer aussi « é » en majuscule (« É ») dans la recherche.
+- Prochain ticket : **T14v** (recherche et formes Unicode). Ensuite T22 (chez vous), T23, puis T19b (après votre réponse). **Toujours en attente de vos choix** : version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
 ## 2026-12-02 02:30 — Session automatique
 - Tickets fusionnés : **aucun cette session**.
 - Ticket du jour : **T14u — petites reprises sur les noms et la validation** (branche `feat/T14u-noms-validation`, tour 2 en cours). Créé à partir des reprises restantes de la section T14, en évitant tous les fichiers de T22 (que vous avez en cours). Ce que ça change une fois fusionné :
