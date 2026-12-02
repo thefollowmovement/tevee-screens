@@ -77,14 +77,36 @@ export const MEDIA_USED_ELSEWHERE = translate("fr", "mediaError.usedElsewhere");
 export const MAX_SEARCH_LENGTH = 100;
 
 /**
- * Recherche nettoyée : sans caractères de contrôle (NUL…) ni de mise en forme
- * (liants U+200C/U+200D compris), sans séparateurs de ligne ou de paragraphe
- * (U+2028, U+2029, retirés comme dans le nom gardé d'un fichier), sans moitié
- * d'emoji isolée, en forme composée NFC (« é » d'un seul caractère, même
- * collé depuis un nom de fichier de Mac où l'accent est séparé), espaces
- * (insécables et toute la catégorie Zs comprises) regroupées en une espace
- * ordinaire, longueur bornée. Comparée au nom vu par `searchableName` (même
- * forme, T14v), pas au nom brut.
+ * Caractères de contrôle (Cc) qui sont des blancs (T14w) : tabulation, saut de
+ * ligne, tabulation verticale, saut de page, retour chariot (les seuls Cc que
+ * `\s` de JavaScript lit comme des blancs) et U+0085 (blanc pour Unicode).
+ * Lus comme une espace dans le NOM seulement (ancien nom d'avant T14t) ; la
+ * recherche, elle, retire tous les contrôles (voir `cleanSearch`).
+ */
+const BLANK_CONTROL = /[\t\n\v\f\r\u0085]/u;
+
+/**
+ * Recherche nettoyée : sans caractères de contrôle (NUL, tabulation, saut de
+ * ligne… tous retirés, comme dans le nom gardé à l'envoi d'un fichier) ni de
+ * mise en forme (liants U+200C/U+200D compris), sans séparateurs de ligne ou
+ * de paragraphe (U+2028, U+2029, retirés comme dans le nom gardé d'un
+ * fichier), sans moitié d'emoji isolée, en forme composée NFC (« é » d'un
+ * seul caractère, même collé depuis un nom de fichier de Mac où l'accent est
+ * séparé), espaces (insécables et toute la catégorie Zs comprises) regroupées
+ * en une espace ordinaire, longueur bornée. Comparée au nom vu par
+ * `searchableName` (même forme, T14v), pas au nom brut. Seul écart (T14w) :
+ * dans le nom, un contrôle blanc (tabulation…) est lu comme une espace ; une
+ * recherche collée depuis un ancien nom qui en contenait ne le retrouve donc
+ * pas (limite connue, voir docs/decisions.md).
+ *
+ * La coupe à `MAX_SEARCH_LENGTH` se fait en dernier, après la forme NFC, par
+ * points de code : une lettre et ses accents (ou une syllabe coréenne collée
+ * en jamos) sont déjà réunis en un seul caractère quand une forme composée
+ * existe. Si la coupe sépare encore deux points de code d'un même caractère
+ * affiché (accent sans forme composée, drapeau, teinte de peau d'un emoji),
+ * la recherche coupée reste un début de la recherche entière : tout nom qui
+ * contient la recherche entière contient aussi la recherche coupée, il est
+ * donc toujours trouvé.
  */
 export function cleanSearch(search: unknown): string {
   if (typeof search !== "string") return "";
@@ -96,45 +118,70 @@ export function cleanSearch(search: unknown): string {
   return Array.from(cleaned).slice(0, MAX_SEARCH_LENGTH).join("").trim();
 }
 
+/** Caractères du nom remplacés par `searchableText` (voir `nameSearchCharacters`). */
+export type NameSearchCharacters = {
+  spaces: string;
+  removed: string;
+  blankControls: string;
+  controls: string;
+};
+
 /**
  * Caractères du nom que `searchableName` remplace : `spaces` (toute la
  * catégorie Zs sauf l'espace ordinaire : insécables U+00A0 et U+202F,
- * cadratin U+2003, fine U+2009, idéographique U+3000…) → espace ordinaire ;
- * `removed` (mise en forme invisible Cf, liants U+200C/U+200D compris, et
- * séparateurs U+2028/U+2029) → retirés. Mêmes catégories que `cleanSearch`
- * (les contrôles Cc et les moitiés d'emoji sont déjà refusés dans un nom).
+ * cadratin U+2003, fine U+2009, idéographique U+3000…) et `blankControls`
+ * (contrôles qui sont des blancs, `BLANK_CONTROL` : tabulation, saut de
+ * ligne… d'un nom enregistré avant T14t) → espace ordinaire ; `removed` (mise
+ * en forme invisible Cf, liants U+200C/U+200D compris, et séparateurs
+ * U+2028/U+2029) et `controls` (autres contrôles Cc, sauf le caractère nul
+ * que PostgreSQL refuse dans un texte et qui ne peut donc pas être dans un
+ * nom) → retirés. Mêmes règles que `cleanSearch`, sauf les contrôles blancs
+ * que la recherche retire (règle asymétrique, T14w ; les moitiés d'emoji
+ * sont refusées dans un nom).
+ *
  * Calculé une fois, au premier usage, à partir des catégories Unicode du
- * moteur JavaScript.
+ * moteur JavaScript. Gardé paresseux (T14w) : la boucle sur les ~1,1 million
+ * de points de code prend 45 à 60 ms (Node 22, mesuré le 2026-12-02), trop
+ * pour la payer au chargement du module dans chaque page et dans le worker.
  */
-let nameSearchChars: { spaces: string; removed: string } | undefined;
-export function nameSearchCharacters(): { spaces: string; removed: string } {
+let nameSearchChars: NameSearchCharacters | undefined;
+export function nameSearchCharacters(): NameSearchCharacters {
   if (nameSearchChars) return nameSearchChars;
   let spaces = "";
   let removed = "";
+  let blankControls = "";
+  let controls = "";
   for (let code = 0; code <= 0x10ffff; code += 1) {
     if (code >= 0xd800 && code <= 0xdfff) continue;
     const char = String.fromCodePoint(code);
     if (code !== 0x20 && /\p{Zs}/u.test(char)) spaces += char;
     else if (/[\p{Cf}\p{Zl}\p{Zp}]/u.test(char)) removed += char;
+    else if (BLANK_CONTROL.test(char)) blankControls += char;
+    else if (code !== 0 && /\p{Cc}/u.test(char)) controls += char;
   }
-  nameSearchChars = { spaces, removed };
+  nameSearchChars = { spaces, removed, blankControls, controls };
   return nameSearchChars;
 }
 
 /**
- * Texte (nom d'un média) sous la forme de la recherche (T14u, T14v) : mêmes
- * règles que `cleanSearch`, en SQL. Espaces de la catégorie Zs → espace
- * ordinaire, invisibles Cf et séparateurs U+2028/U+2029 retirés (`translate`
- * supprime les caractères sans remplaçant), suites d'espaces ramenées à une
- * seule, puis forme composée NFC (`normalize`, PostgreSQL 13 et plus en base
- * UTF8, et PGlite). Un nom enregistré en forme décomposée (renommage, ancien
- * nom, accent séparé de sa lettre par un invisible retiré) est donc retrouvé
- * par « é » tapé au clavier, et inversement. Pas de migration : le nom en
- * base n'est pas modifié, seule la comparaison change.
+ * Texte (nom d'un média) sous la forme de la recherche (T14u, T14v, T14w) :
+ * mêmes règles que `cleanSearch`, en SQL (sauf les contrôles blancs, lus
+ * comme une espace ici et retirés dans la recherche). Espaces de la catégorie Zs et
+ * contrôles qui sont des blancs (tabulation, saut de ligne…) → espace
+ * ordinaire, invisibles Cf, séparateurs U+2028/U+2029 et autres contrôles
+ * retirés (`translate` supprime les caractères sans remplaçant), suites
+ * d'espaces ramenées à une seule, puis forme composée NFC (`normalize`,
+ * PostgreSQL 13 et plus en base UTF8, et PGlite). Un nom enregistré en forme
+ * décomposée (renommage, ancien nom, accent séparé de sa lettre par un
+ * invisible retiré) est donc retrouvé par « é » tapé au clavier, et
+ * inversement ; un ancien nom avec une tabulation (« Plat⇥du jour », d'avant
+ * T14t) par « Plat du jour ». Pas de migration : le nom en base n'est pas
+ * modifié, seule la comparaison change.
  */
 export function searchableText(text: SQL): SQL {
-  const { spaces, removed } = nameSearchCharacters();
-  const translated = sql`translate(${text}, ${spaces + removed}, ${" ".repeat(Array.from(spaces).length)})`;
+  const { spaces, removed, blankControls, controls } = nameSearchCharacters();
+  const toSpace = spaces + blankControls;
+  const translated = sql`translate(${text}, ${toSpace + removed + controls}, ${" ".repeat(Array.from(toSpace).length)})`;
   return sql`normalize(regexp_replace(${translated}, '  +', ' ', 'g'), NFC)`;
 }
 

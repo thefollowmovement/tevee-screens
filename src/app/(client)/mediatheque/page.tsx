@@ -131,7 +131,10 @@ export default async function MediathequePage(props: Partial<PageProps<"/mediath
   // Garde dans la page aussi (le layout ne suffit pas : ils s'exécutent en parallèle).
   const session = await requireClientSpace();
   const params = (await props.searchParams) ?? {};
-  const search = typeof params.q === "string" ? params.q.slice(0, 200) : "";
+  // Pas de coupe ici (T14w) : `cleanSearch` borne la longueur après la mise en
+  // forme NFC, sans séparer une lettre de ses accents ou jamos. La taille de
+  // `q` est déjà bornée par celle de l'adresse (en-têtes limités par Node).
+  const search = typeof params.q === "string" ? params.q : "";
   const items = await listLibrary(session.ctx, { search });
   const busy = items.some((i) => i.state.kind === "uploading" || i.state.kind === "deleting");
   const isAdmin = session.user.role === "admin";
