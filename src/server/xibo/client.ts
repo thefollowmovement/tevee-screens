@@ -329,8 +329,10 @@ export class XiboClient {
    * - Playlist non utilisée (observé sur le vrai Xibo 4.5.6, T17) : 200,
    *   `X-Total-Count: 0` et `{"data":"Specified Playlist item is not in use."}`
    *   → liste vide. Exige les deux : `data` chaîne ET en-tête exactement « 0 ».
-   * - Playlist utilisée : format À VÉRIFIER (docs/xibo-api.md) ; on accepte une
-   *   liste ou `{ data: [...] }` avec un `layoutId` entier sur chaque ligne.
+   * - Playlist utilisée (relevé sur le vrai Xibo 4.5.6, T22) : liste brute
+   *   d'objets layout complets, avec `X-Total-Count: 0` malgré les lignes
+   *   (l'en-tête n'est donc jamais lu pour une liste). On accepte aussi
+   *   `{ data: [...] }` ; un `layoutId` entier est exigé sur chaque ligne.
    * Toute autre forme : erreur (jamais « aucun layout » par défaut).
    */
   async listLayoutsUsingPlaylist(playlistId: number): Promise<XiboLayoutUsage[]> {

@@ -37,6 +37,7 @@ import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { CAMPAIGN_SYNC_REQUESTS_KEY, NotFoundError, type Campaign, type CampaignXiboEvent } from "@/server/auth";
 import { toXiboSchedule } from "@/server/campaigns";
+import { parisDayOf } from "@/server/campaigns/calendar";
 import { CAMPAIGN_MESSAGES } from "@/server/campaigns/sync-messages";
 import { campaignXiboEvents, campaigns, jobs, type JobStep } from "@/server/db/schema";
 import {
@@ -51,11 +52,13 @@ import {
 import {
   createdLayoutIds,
   ensureFullscreenContent,
+  exactly,
   findDedicatedPlaylists,
   ignoreNotFound,
   layoutsOfPlaylist,
   prefixed,
   rememberCreatedLayout,
+  type Ownership,
 } from "./fullscreen-content";
 import type { WorkerDeps } from "../deps";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
@@ -190,9 +193,13 @@ async function ensureContent(c: Ctx, xiboMediaIds: number[]): Promise<Content> {
     layoutIds.push(layout.layoutId);
     playlistIds.push(playlist.playlistId);
   }
+  // Nom exact ET dossier du client (s'il est indiqué) : jamais la campagne Xibo d'un autre client.
   const existing = lowest(
     (await xibo.listCampaigns({ name: base, isLayoutSpecific: 0 })).filter(
-      (x) => x.campaign === base && Number(x.isLayoutSpecific) === 0,
+      (x) =>
+        x.campaign === base &&
+        Number(x.isLayoutSpecific) === 0 &&
+        (x.folderId === undefined || Number(x.folderId) === folder.id),
     ),
     (x) => x.campaignId,
   );
@@ -210,8 +217,15 @@ async function allXiboCampaignIds(c: Ctx): Promise<Set<number>> {
   const prefix = campaignObjectPrefix(c.campaign.id);
   const ids = new Set<number>();
   if (c.campaign.xiboCampaignId !== null) ids.add(c.campaign.xiboCampaignId);
+  const folder = await findClientFolder(c.xibo, c.clientId);
   for (const x of await c.xibo.listCampaigns({ name: prefix, isLayoutSpecific: 0 })) {
-    if (x.campaign.startsWith(prefix) && Number(x.isLayoutSpecific) === 0) ids.add(x.campaignId);
+    if (!x.campaign.startsWith(prefix) || Number(x.isLayoutSpecific) !== 0 || ids.has(x.campaignId)) continue;
+    // Retrouvée par préfixe : seulement dans le dossier du client (jamais sans dossier, jamais chez un autre).
+    if (folder !== undefined && x.folderId !== undefined && Number(x.folderId) === folder.id) {
+      ids.add(x.campaignId);
+    } else {
+      warnOf(c)(`campagne Xibo n° ${x.campaignId} (« ${x.campaign} », dossier ${String(x.folderId ?? "?")}) : pas à nous, ignorée.`);
+    }
   }
   return ids;
 }
@@ -237,14 +251,26 @@ async function cleanupContent(c: Ctx, keep: Content, recorded: number[]): Promis
         (p) => !keep.playlistIds.includes(p.playlistId),
       )
     : [];
-  // Seulement les layouts À NOUS (préfixe de la campagne, dossier du client, ou créés par cette tâche).
-  const ownership = { folderId: folder?.id ?? 0, matches: prefixed(prefix), createdIds: createdLayoutIds(c.run), warn: warnOf(c) };
+  // Seulement les layouts À NOUS : dans le dossier du client avec le préfixe de la campagne ;
+  // sans dossier, le nom EXACT de la playlist périmée (ou son repli `<nom>-<layoutId>`) ; ou créés par cette tâche.
   for (const p of stalePlaylists) {
+    const ownership: Ownership = {
+      folderId: folder!.id,
+      matches: prefixed(prefix),
+      exact: exactly(p.name),
+      createdIds: createdLayoutIds(c.run),
+      warn: warnOf(c),
+    };
     for (const l of await layoutsOfPlaylist(c.xibo, p.playlistId, ownership)) if (!kept(l.layoutId)) staleLayouts.add(l.layoutId);
   }
   for (const l of await c.xibo.listLayouts({ layout: prefix })) {
-    const inClientFolder = l.folderId === undefined || (folder !== undefined && Number(l.folderId) === folder.id);
-    if (l.layout.startsWith(prefix) && inClientFolder && !kept(l.layoutId)) staleLayouts.add(l.layoutId);
+    if (!l.layout.startsWith(prefix) || kept(l.layoutId) || staleLayouts.has(l.layoutId)) continue;
+    // Retrouvé par préfixe : seulement dans le dossier du client (une ligne sans dossier est ignorée).
+    if (folder !== undefined && l.folderId !== undefined && Number(l.folderId) === folder.id) {
+      staleLayouts.add(l.layoutId);
+    } else {
+      warnOf(c)(`layout n° ${l.layoutId} (« ${l.layout} », dossier ${String(l.folderId ?? "?")}) : pas à nous, ignoré.`);
+    }
   }
   for (const id of staleLayouts) await ignoreNotFound(() => c.xibo.deleteLayout(id));
   for (const p of stalePlaylists) await ignoreNotFound(() => c.xibo.deletePlaylist(p.playlistId));
@@ -471,16 +497,20 @@ export const FORMAT_MIGRATION_KEY = "formatMigration";
  * `CONTENT_FORMAT`, layouts `type=media` affichés en petit) : la tâche
  * construit le contenu plein écran, bascule les mêmes événements dessus puis
  * retire l'ancien. Une seule fois par campagne (marqueur `formatMigration`
- * du payload) ; jamais si une tâche est déjà active. Une campagne en pause
+ * du payload) ; jamais si une tâche est déjà active ; jamais pour une
+ * campagne terminée (date de fin passée, jour de Paris). Une campagne en pause
  * passe au plein écran à sa reprise (qui la remet à jour). Renvoie le nombre
  * de tâches créées.
  */
-export async function scheduleCampaignFormatMigrations(deps: Pick<WorkerDeps, "db">): Promise<number> {
+export async function scheduleCampaignFormatMigrations(deps: Pick<WorkerDeps, "db" | "now">): Promise<number> {
+  // Campagne terminée (date de fin passée, jour de Paris) : plus rien à diffuser, pas de reconstruction.
+  const today = parisDayOf(deps.now());
   const due = await deps.db
     .select({ id: campaigns.id, clientId: campaigns.clientId })
     .from(campaigns)
     .where(
       sql`${campaigns.status} = 'active' AND ${campaigns.deletingAt} IS NULL
+        AND (${campaigns.endDate} IS NULL OR ${campaigns.endDate} >= ${today}::date)
         AND ${campaigns.xiboContentKey} IS NOT NULL AND ${campaigns.xiboContentKey} NOT LIKE ${`${CONTENT_FORMAT}:%`}
         AND NOT EXISTS (
           SELECT 1 FROM ${jobs} j

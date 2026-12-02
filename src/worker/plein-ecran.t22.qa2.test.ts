@@ -464,8 +464,9 @@ describe("QA T22 tour 2 — campagne : objets d'un autre client qui portent NOTR
   // vérifier le dossier du client. Une campagne Xibo rangée chez B qui porte le
   // préfixe `tevee-campagne-<uuid de A>-` est supprimée par la suppression de la
   // campagne de A. Risque faible (l'uuid n'est connu que de Tevee), même règle
-  // que les layouts à appliquer (T23). Repasser en `it` une fois corrigé.
-  it.fails("campagne Xibo rangée chez B au préfixe `tevee-campagne-<uuid de A>-` : la suppression de la campagne de A ne la supprime pas", async () => {
+  // que les layouts à appliquer (T23). CORRIGÉ (T22 tour 3) : dossier du client
+  // exigé pour une campagne Xibo retrouvée par préfixe → `it`.
+  it("campagne Xibo rangée chez B au préfixe `tevee-campagne-<uuid de A>-` : la suppression de la campagne de A ne la supprime pas", async () => {
     const m1 = await makeMedia("Café", b.ids.A);
     const { campaign } = await createCampaign(b.ctx.a, form([m1.id], [s1.id]), { data, now: CAMPAIGN_NOW });
     await runAll();

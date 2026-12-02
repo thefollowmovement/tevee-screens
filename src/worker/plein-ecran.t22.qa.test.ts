@@ -788,8 +788,9 @@ describe("QA T22 — rapport GET /playlist/usage/layouts dans des formes variée
       contentType: "application/json",
       headers: { "X-Total-Count": "0" },
     });
-    await resyncExpress(broadcast.id);
+    const j = await resyncExpress(broadcast.id);
     await runAll();
+    expect((await job(j.id)).status).toBe("succeeded");
     expect(layoutsNamed(expressLayoutName(broadcast.id))).toHaveLength(1);
   });
 

@@ -66,6 +66,7 @@ import type { WorkerDeps } from "../deps";
 import {
   createdLayoutIds,
   ensureFullscreenContent,
+  exactly,
   findDedicatedPlaylists,
   findLegacyLayouts,
   ignoreNotFound,
@@ -150,6 +151,7 @@ const warnOf = (c: Ctx) => (message: string) => c.run.deps.logger.warn(`Tâche $
 const ownershipOf = (c: Ctx, folderId: number): Ownership => ({
   folderId,
   matches: named(expressLayoutName(c.broadcast.id)),
+  exact: exactly(expressLayoutName(c.broadcast.id)),
   createdIds: createdLayoutIds(c.run),
   warn: warnOf(c),
 });

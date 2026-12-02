@@ -70,8 +70,13 @@ export async function rememberCreatedLayout(run: JobRun, layoutId: number): Prom
 export interface Ownership {
   /** Dossier Xibo du client. */
   folderId: number;
-  /** Nom attendu (voir `named` et `prefixed`). */
+  /** Nom attendu pour une ligne DANS le dossier du client (voir `named` et `prefixed`). */
   matches: (layoutName: string) => boolean;
+  /**
+   * Nom EXACT exigé pour une ligne SANS dossier (voir `exactly`) : sans preuve
+   * de dossier, un nom seulement approchant ne suffit jamais.
+   */
+  exact: (layoutName: string, layoutId: number) => boolean;
   /** Layouts créés par cette tâche (acceptés quel que soit leur nom). */
   createdIds?: ReadonlySet<number>;
   /** Journal du worker (ligne ignorée). */
@@ -82,12 +87,19 @@ export interface Ownership {
 export const named = (name: string) => (n: string) => n === name || n.startsWith(`${name}-`);
 /** Préfixe d'objets (ménage des campagnes : `tevee-campagne-<uuid>-`). */
 export const prefixed = (prefix: string) => (n: string) => n.startsWith(prefix);
+/** Nom exact : le nom stable, ou le nom de repli `<nom>-<layoutId>` de CETTE ligne (voir `renameLayout`). */
+export const exactly = (name: string) => (n: string, layoutId: number) => n === name || n === `${name}-${layoutId}`;
 
-/** Le layout est-il à nous (voir l'en-tête) ? */
+/**
+ * Le layout est-il à nous (voir l'en-tête) ? Créé par cette tâche ; sinon
+ * dans le dossier du client avec le nom attendu ; sinon, ligne SANS dossier,
+ * seulement avec le nom exact.
+ */
 export function isOurLayout(row: XiboLayoutUsage, o: Ownership): boolean {
   if (o.createdIds?.has(row.layoutId)) return true;
-  if (typeof row.layout !== "string" || !o.matches(row.layout)) return false;
-  return row.folderId === undefined || Number(row.folderId) === o.folderId;
+  if (typeof row.layout !== "string") return false;
+  if (row.folderId === undefined) return o.exact(row.layout, row.layoutId);
+  return Number(row.folderId) === o.folderId && o.matches(row.layout);
 }
 
 export async function ignoreNotFound(action: () => Promise<void>): Promise<void> {
@@ -218,7 +230,7 @@ export async function ensureFullscreenContent(
   },
 ): Promise<FullscreenContent> {
   const { folderId, name, xiboMediaId, messages } = input;
-  const ownership: Ownership = { folderId, matches: named(name), createdIds: input.createdIds, warn: input.warn };
+  const ownership: Ownership = { folderId, matches: named(name), exact: exactly(name), createdIds: input.createdIds, warn: input.warn };
 
   // 1. Playlist dédiée (retrouvée par son nom exact si sa création a eu une réponse perdue).
   const [found] = await findDedicatedPlaylists(xibo, folderId, name, (n) => n === name);
@@ -310,20 +322,31 @@ export async function findLegacyLayouts(
 ): Promise<XiboLayoutUsage[]> {
   const { name, folderId, xiboMediaId, exclude } = input;
   const found = new Map<number, XiboLayoutUsage>();
+  // Dans le dossier du client : `name` ou `name-ancien-…`. Sans dossier (ligne
+  // sans `folderId`, ou client sans dossier) : nom EXACT seulement, `name` ou
+  // `name-ancien-<layoutId de cette ligne>`. Une ligne d'un autre dossier : jamais.
+  const exactName = (l: XiboLayoutUsage) => l.layout === name || l.layout === legacyName(name, l.layoutId);
   const keep = (l: XiboLayoutUsage) =>
     typeof l.layout === "string" &&
-    (l.layout === name || l.layout.startsWith(legacyPrefix(name))) &&
     !exclude.has(l.layoutId) &&
     (l.campaignId === undefined || !input.excludeCampaignIds?.has(Number(l.campaignId))) &&
-    (folderId === null || l.folderId === undefined || Number(l.folderId) === folderId);
-  for (const l of await xibo.listLayouts({ layout: name })) {
-    if (keep(l)) found.set(l.layoutId, l);
-  }
+    (l.folderId === undefined
+      ? exactName(l)
+      : folderId !== null && Number(l.folderId) === folderId && (l.layout === name || l.layout.startsWith(legacyPrefix(name))));
+  const consider = (l: XiboLayoutUsage) => {
+    if (found.has(l.layoutId) || exclude.has(l.layoutId)) return;
+    if (keep(l)) {
+      found.set(l.layoutId, l);
+    } else if (typeof l.layout === "string" && l.layout.startsWith(name)) {
+      input.warn(
+        `layout n° ${l.layoutId} (« ${l.layout} », dossier ${String(l.folderId ?? "?")}) au nom proche d'un ancien layout « ${name} » : pas à nous, ignoré.`,
+      );
+    }
+  };
+  for (const l of await xibo.listLayouts({ layout: name })) consider(l);
   if (xiboMediaId !== null) {
     try {
-      for (const l of await xibo.listLayoutsUsingMedia(xiboMediaId)) {
-        if (keep(l) && !found.has(l.layoutId)) found.set(l.layoutId, l);
-      }
+      for (const l of await xibo.listLayoutsUsingMedia(xiboMediaId)) consider(l);
     } catch (error) {
       if (!(error instanceof XiboNotFoundError || error instanceof XiboUnexpectedResponseError)) throw error;
       input.warn(
