@@ -609,6 +609,26 @@ export const en: Dictionary = {
   "campaignForm.previewAlreadyEnded": "This campaign would already be over: choose upcoming dates to see the preview.",
   "campaignForm.previewIncomplete": "The preview will show up once the dates and times are complete.",
 
+  // --- Campaign form tips (T24, never blocking) -----------------------------------------
+  "campaignAdvice.title": "Tip",
+  "campaignAdvice.text":
+    "Your screens check for updates {every}. To make sure your campaign plays: set it up {atLeastBefore} before it starts, and plan {atLeastDuration} of airtime.",
+  "campaignAdvice.everyMinute": "every minute",
+  "campaignAdvice.everyHour": "every hour",
+  "campaignAdvice.everyMinutes": "every {count} minutes",
+  "campaignAdvice.everyHours": "every {count} hours",
+  "campaignAdvice.atLeastMinutes.one": "at least {count} minute",
+  "campaignAdvice.atLeastMinutes.other": "at least {count} minutes",
+  "campaignAdvice.atLeastHours.one": "at least {count} hour",
+  "campaignAdvice.atLeastHours.other": "at least {count} hours",
+  "campaignAdvice.soon": "Your campaign starts very soon: your screens may receive it a few minutes late.",
+  "campaignAdvice.short": "Short airtime: a campaign {lessThan} may go almost unnoticed.",
+  "campaignAdvice.lessThanMinutes.one": "shorter than {count} minute",
+  "campaignAdvice.lessThanMinutes.other": "shorter than {count} minutes",
+  "campaignAdvice.lessThanHours.one": "shorter than {count} hour",
+  "campaignAdvice.lessThanHours.other": "shorter than {count} hours",
+  "campaignAdvice.warningsLabel": "Things to check",
+
   // --- Campaign refusals (by code) -------------------------------------------------------
   "campaignError.nameMissing": "Give the campaign a name.",
   "campaignError.nameTooLong": "The name can be {max} characters at most.",

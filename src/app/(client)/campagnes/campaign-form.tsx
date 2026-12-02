@@ -9,9 +9,19 @@
 // (`validateCampaignRule`, `describeCampaign`, `weekPreview` qui s'appuie sur
 // `occurrences`) : rien n'est envoyé pour l'afficher.
 // Textes dans la langue de la personne (`locale`, T16b2 ; français par défaut).
+// Conseils (T24) aux étapes « Quand ? » et « En clair » : encadré permanent et
+// avertissements orange, jamais bloquants (l'envoi n'en tient pas compte).
 import Link from "next/link";
 import { startTransition, useActionState, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { DEFAULT_LOCALE, translate, translator, type Locale, type Translator } from "@/i18n";
+import {
+  adviceText,
+  campaignAdviceWarnings,
+  DEFAULT_CAMPAIGN_ADVICE,
+  shortSlotText,
+  type CampaignAdviceSettings,
+  type CampaignAdviceWarnings,
+} from "@/server/campaigns/advice";
 import { describeCampaign, joinList } from "@/server/campaigns/describe";
 import { isAlreadyEnded, validateCampaignRule, type CampaignRuleField } from "@/server/campaigns/validate";
 import { weekPreview, type WeekPreview } from "@/server/campaigns/week-preview";
@@ -170,6 +180,53 @@ function WeekPreviewPanel({
   );
 }
 
+/**
+ * Conseil permanent + avertissements (T24). `live` : annoncé aux lecteurs
+ * d'écran (une seule des deux copies, pour ne pas l'entendre deux fois).
+ */
+function CampaignAdvice({
+  where,
+  warnings,
+  settings,
+  live,
+  t,
+  locale,
+}: {
+  where: "quand" | "recap";
+  warnings: CampaignAdviceWarnings;
+  settings: CampaignAdviceSettings;
+  live: boolean;
+  t: Translator;
+  locale: Locale;
+}) {
+  const any = warnings.startsSoon || warnings.shortSlot;
+  return (
+    <div data-testid={`conseil-${where}`} className="flex flex-col gap-2 rounded-lg border border-prune/15 bg-fond px-3 py-2 text-sm text-prune">
+      <p>
+        <span className="font-semibold">{t("campaignAdvice.title")}</span>
+        {locale === "fr" ? " : " : ": "}
+        {adviceText(locale, settings)}
+      </p>
+      <div aria-live={live ? "polite" : undefined}>
+        {any && (
+          <ul aria-label={t("campaignAdvice.warningsLabel")} className="flex flex-col gap-1">
+            {warnings.startsSoon && (
+              <li data-testid={`avertissement-bientot-${where}`} className="font-semibold text-[#7A4300]">
+                {t("campaignAdvice.soon")}
+              </li>
+            )}
+            {warnings.shortSlot && (
+              <li data-testid={`avertissement-court-${where}`} className="font-semibold text-[#7A4300]">
+                {shortSlotText(locale, settings)}
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function FieldError({ id, message }: { id: string; message: string | undefined }) {
   if (!message) return null;
   return (
@@ -198,6 +255,7 @@ export function CampaignForm({
   choices,
   missingMedia,
   locale = DEFAULT_LOCALE,
+  advice = DEFAULT_CAMPAIGN_ADVICE,
 }: {
   espaceClientId: string;
   /** Absent : nouvelle campagne. */
@@ -208,6 +266,8 @@ export function CampaignForm({
   missingMedia?: readonly string[];
   /** Langue de la personne connectée (T16b2) ; français par défaut. */
   locale?: Locale;
+  /** Réglage des conseils (T24, lu côté serveur) ; valeurs par défaut sinon. */
+  advice?: CampaignAdviceSettings;
 }) {
   const t = translator(locale);
   const [state, formAction, pending] = useActionState(enregistrerCampagne, FORM_IDLE);
@@ -269,6 +329,10 @@ export function CampaignForm({
     : null;
   // Aperçu de la semaine : mêmes créneaux que ceux envoyés aux écrans (`occurrences`).
   const preview = check.ok ? weekPreview(check.rule, now, weekOffset, locale) : null;
+  // Conseils (T24) : calculés seulement sur une règle valide, jamais bloquants.
+  const warnings: CampaignAdviceWarnings = check.ok
+    ? campaignAdviceWarnings(check.rule, now, advice, { creating: campaignId === undefined })
+    : { startsSoon: false, shortSlot: false };
   const onlyAlreadyEnded = !check.ok && Object.keys(check.errors).length === 1 && isAlreadyEnded(check.errors.endDate, locale);
   const previewEmpty = t(onlyAlreadyEnded ? "campaignForm.previewAlreadyEnded" : "campaignForm.previewIncomplete");
 
@@ -661,6 +725,7 @@ export function CampaignForm({
             )}
           </div>
           <FieldError id="champ-quand" message={whenError} />
+          <CampaignAdvice where="quand" warnings={warnings} settings={advice} live t={t} locale={locale} />
         </Step>
 
         <Step n={5} title={t("campaignForm.stepHow")}>
@@ -721,6 +786,7 @@ export function CampaignForm({
           t={t}
           locale={locale}
         />
+        <CampaignAdvice where="recap" warnings={warnings} settings={advice} live={false} t={t} locale={locale} />
       </aside>
     </form>
   );
