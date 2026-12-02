@@ -2,6 +2,38 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-02 15:25 — Session automatique
+- Tickets fusionnés : **T14w — petites reprises de la recherche de la médiathèque** (commit de fusion 942230d, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte**, 9 036 tests, machine sans autre charge, et construction de l'app verte). Ce que ça change :
+  - Un **nom coréen (ou très chargé en accents) collé depuis un Mac** dans la recherche n'est plus coupé au mauvais endroit : il est retrouvé.
+  - Un **ancien nom de média** enregistré avant le 1er décembre avec une tabulation (ex. « Plat⇥du jour ») est retrouvé en tapant « Plat du jour ».
+  - Toujours uniquement parmi les médias du client (isolation retestée).
+- Ticket en cours : **T26 — campagne en pause plus claire** (votre demande de ce matin, branche `feat/T26-campagne-pause-claire`, tour 1). Relecteur **APPROUVÉ**, QA **VALIDÉ** (23 tests de cas limites en plus). **Pas encore fusionné** : la vérification complète n'a eu qu'**un seul** échec — un test de la QA contenait une fausse adresse de serveur que la règle « aucune adresse réelle dans le code » refuse. Corrigé tout de suite (adresse d'exemple), le test passe seul, mais refaire toute la vérification (~50 min) dépassait l'heure limite. La construction de l'app, elle, est verte. Ce que ça change une fois fusionné :
+  - En modifiant une campagne en pause (par exemple une copie faite avec « Dupliquer »), un **encadré** dit : « Cette campagne est en pause : elle ne passera pas sur vos écrans tant que vous n'aurez pas cliqué sur « Reprendre ». »
+  - Après « Enregistrer », le message dit : « Campagne enregistrée. Elle est toujours en pause : cliquez sur « Reprendre » pour la diffuser. »
+  - Nouveau bouton **« Enregistrer et diffuser »** (seulement pour une campagne en pause) : enregistre puis remet en diffusion, avec le même mécanisme que « Reprendre ». Si la remise en diffusion échoue (par exemple un design pas encore prêt), le message le dit honnêtement : modifications enregistrées, campagne toujours en pause.
+  - En français et en anglais ; un gérant ne peut pas l'utiliser sur une campagne qui passe hors de ses restaurants ; un client ne peut jamais toucher la campagne d'un autre.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T28 créé** (petit, à faire) : trouvé par la QA, défaut déjà présent avant T26 — « Reprendre » remet « en diffusion » une campagne dont la date de fin est passée, alors qu'elle ne passera plus. Proposition : refuser avec un message clair.
+  - J'ai vu votre fusion de T22 et votre prise de T24 : je n'y ai pas touché. T26 devra intégrer T22 avant sa fusion (les fichiers ne se recoupent pas : T26 ne touche que la page de modification d'une campagne et les textes).
+  - Le faux `ffmpeg` est toujours présent sur la machine des sessions : vérifications lancées avec le vrai, comme d'habitude.
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau côté Xibo pour T14w (la recherche reste dans Tevee). Pour T26, **une fois fusionné** :
+  1. Dupliquer une campagne, cliquer « Modifier » sur la copie : l'encadré « en pause » doit s'afficher.
+  2. Cliquer « Enregistrer » seul : message « toujours en pause », et **aucun** événement ne doit apparaître dans Xibo.
+  3. Rouvrir « Modifier », cliquer « Enregistrer et diffuser » : la campagne passe « en diffusion » dans la liste, l'événement réapparaît dans Xibo sur l'écran, et elle s'affiche à l'heure prévue.
+- Prochain ticket : **finir T26** (intégrer `develop`, vérification complète, fusion), puis **T14x**, **T28**. T23 et T27 ensuite (T24 est chez vous). **Toujours en attente de vos choix** : version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
+## 2026-12-02 14:40 — Session du Chef (tests sur le vrai Xibo)
+- Tickets fusionnés : **T22 — plein écran** (fusion 1b78c83, 3 tours ; relecteur APPROUVÉ, QA VALIDÉ, vérification complète verte : 460 fichiers, 9091 tests ; construction de l'app verte). Une vidéo ou une image envoyée en **diffusion express** ou dans une **campagne** s'affiche maintenant **en plein écran**, comme dans la liste de l'écran (Tevee la met dans une playlist dédiée puis dans un layout plein écran « playlist »). Les campagnes et diffusions déjà en cours sont converties **automatiquement une fois** au premier tour du worker (pas les campagnes terminées). Sécurité entre clients renforcée : Tevee ne touche jamais un objet Xibo rangé dans le dossier d'un autre client, et un objet sans dossier n'est pris que s'il porte exactement le nom attendu.
+- Tickets bloqués : aucun.
+- Décisions prises : T25 (refonte des campagnes) **gelé** — la campagne de 12:25 s'est finalement affichée avec ~14 min de retard : le problème semble être un retard, corrigé par T24 (signal immédiat). Nouveaux tickets : T26 (campagne en pause plus claire après « Dupliquer » + « Modifier »), T27 (campagne Xibo vidée si on supprime un layout à la main dans Xibo, défaut ancien trouvé par la QA).
+- À vérifier par Mehdi sur le vrai Xibo (après mise à jour du serveur Tevee) :
+  1. Attendre 1 à 2 minutes après le redémarrage : les diffusions express et campagnes en cours doivent passer **en plein écran** (photo de l'écran). Dans Xibo, de nouveaux layouts/playlists `tevee-…` apparaissent et les anciens layouts « média » disparaissent.
+  2. Lancer une **diffusion express** avec une vidéo : plein écran sur la télé.
+  3. Créer une **campagne** qui commence dans 10 min et dure au moins 1 h : noter l'heure de création, de début prévue, et d'apparition réelle à l'écran ; elle doit être en plein écran.
+  4. Dans les journaux du worker (`journalctl -u tevee-worker --since "10 min ago"`), chercher « pas à nous, ignoré » ou « nom de repli » et m'envoyer les lignes s'il y en a.
+- Prochain ticket : **T24** (signal immédiat aux écrans après chaque changement de campagne + conseils au commerçant), puis T26.
+
 ## 2026-12-02 12:40 — Session automatique
 - Tickets fusionnés : **aucun cette session**.
 - Ticket du jour : **T14w — petites reprises de la recherche de la médiathèque** (branche `feat/T14w-recherche-reprises`, 2 tours). Relecteur **APPROUVÉ**, QA **VALIDÉ**, construction de l'app **verte**. **Pas encore fusionné** : la vérification complète a eu un seul échec, un test de démarrage du worker sensible à la charge de la machine (la construction tournait en même temps) ; relancé seul, il passe (6/6). Le manuel demande alors de relancer toute la vérification avant de fusionner, et il ne restait plus le temps : ce sera le premier travail de la prochaine session. Ce que ça change une fois fusionné :
