@@ -30,10 +30,22 @@ export const DELETION_REQUESTED = translate("fr", "campaignActions.deletionReque
 export const SAVED_NOTICE = {
   creee: translate("fr", "campaigns.saved.created"),
   modifiee: translate("fr", "campaigns.saved.updated"),
+  "modifiee-en-pause": translate("fr", "campaigns.saved.updatedPaused"),
+  "modifiee-diffusee": translate("fr", "campaigns.saved.updatedResumed"),
 } as const;
 
 /** Clés du bandeau après un enregistrement (traduit par la page dans la langue de la personne). */
 export const SAVED_NOTICE_KEYS = {
   creee: "campaigns.saved.created",
   modifiee: "campaigns.saved.updated",
+  // T26 : campagne en pause (état lu en base après l'enregistrement), puis
+  // « Enregistrer et diffuser » réussi.
+  "modifiee-en-pause": "campaigns.saved.updatedPaused",
+  "modifiee-diffusee": "campaigns.saved.updatedResumed",
 } as const;
+
+export type SavedNotice = keyof typeof SAVED_NOTICE_KEYS;
+
+export function isSavedNotice(value: unknown): value is SavedNotice {
+  return typeof value === "string" && Object.hasOwn(SAVED_NOTICE_KEYS, value);
+}

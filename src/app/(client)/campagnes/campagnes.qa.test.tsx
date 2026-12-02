@@ -599,7 +599,8 @@ describe("QA — actions répétées et campagne en cours de suppression", () =>
     expect(html).toContain(`value="${copy.name}"`);
     expect(
       await save({ ...validForm(), campaignId: copy.id, name: copy.name, frequency: "daily", allDay: "1", startDate: "2037-01-01", endDate: "" }),
-    ).toBe("→ /campagnes?enregistree=modifiee");
+      // T26 : la copie est en pause, le bandeau le dit (« toujours en pause »).
+    ).toBe("→ /campagnes?enregistree=modifiee-en-pause");
   });
 
   it("Reprendre une campagne en pause dont un design n'est pas prêt → refus lisible, reste en pause", async () => {

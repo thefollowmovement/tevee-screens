@@ -17,6 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * Page « Modifier une campagne » (T09c). Garde : campagne d'un autre client
  * (ou, pour un gérant, d'aucun de ses restaurants) → 404 ; campagne qui passe
  * aussi dans d'autres restaurants (gérant, T15c2) → phrase sans formulaire.
+ * Campagne en pause (T26) : encadré + bouton « Enregistrer et diffuser ».
  */
 export default async function ModifierCampagnePage(props: PageProps<"/campagnes/[id]/modifier">) {
   const session = await requireClientSpace();
@@ -67,6 +68,7 @@ export default async function ModifierCampagnePage(props: PageProps<"/campagnes/
           choices={choices}
           initial={values}
           missingMedia={values.mediaIds.filter((m) => !known.has(m))}
+          paused={campaign.status === "paused"}
         />
       )}
     </EspaceClient>
