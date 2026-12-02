@@ -516,7 +516,7 @@ describe("QA T22 — campagnes : ordre, bascule sans trou, pause / reprise", () 
     expect(playlistsStarting(campaignObjectPrefix(campaign.id)).map((x) => x.playlistId).sort()).toEqual(playlists);
 
     const from = b.mock.requests().length;
-    const { job: r } = await resumeCampaign(b.ctx.a, campaign.id, { data });
+    const { job: r } = await resumeCampaign(b.ctx.a, campaign.id, { data, now: new Date("2026-12-15T12:00:00Z") });
     await runAll();
     expect((await job(r.id)).status).toBe("succeeded");
     const resumed = (await campaignRow(campaign.id))!;

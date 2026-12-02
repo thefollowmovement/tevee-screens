@@ -153,7 +153,7 @@ describe("T20 QA2 — campagne remise en route pendant l'attente", () => {
 
     await pauseCampaign(b.ctx.a, campaign.id, { data });
     expect((await rowOf())!.sync).toEqual({ kind: "running" });
-    const resumed = await resumeCampaign(b.ctx.a, campaign.id, { data });
+    const resumed = await resumeCampaign(b.ctx.a, campaign.id, { data, now: b.deps.now() });
     expect(resumed.job.id).toBe(j.id);
     for (const locale of ["fr", "en"] as const) {
       const row = await rowOf(b.ctx.a, locale);
@@ -192,7 +192,7 @@ describe("T20 QA2 — campagne remise en route pendant l'attente", () => {
     expect((await job(j.id)).status).toBe("succeeded");
 
     clockAt(T0.getTime() + 5 * MIN);
-    const { job: j2 } = await resumeCampaign(b.ctx.a, campaign.id, { data });
+    const { job: j2 } = await resumeCampaign(b.ctx.a, campaign.id, { data, now: b.deps.now() });
     expect(j2.id).not.toBe(j.id);
     await runAll();
     const w = await job(j2.id);
@@ -238,7 +238,7 @@ describe("T20 QA2 — campagne remise en route pendant l'attente", () => {
     const { campaign } = await createCampaign(b.ctx.a, { ...base, mediaIds: [fresh.id], screenIds: [s1.id] }, { data, now: T0 });
     await runAll();
     await pauseCampaign(b.ctx.a, campaign.id, { data });
-    await resumeCampaign(b.ctx.a, campaign.id, { data });
+    await resumeCampaign(b.ctx.a, campaign.id, { data, now: b.deps.now() });
     await deleteCampaign(b.ctx.a, campaign.id, { data });
     const row = await rowOf(b.ctx.a, "en");
     expect(row!.deleting).toBe(true);
@@ -414,7 +414,7 @@ describe("T20 QA2 — isolation entre clients (campagne et publication)", () => 
 
     expect(await listCampaignRows(b.ctx.b, T0, { data, library: [] })).toEqual([]);
     await expect(data.jobs.get(b.ctx.b, j.id)).rejects.toThrow();
-    await expect(resumeCampaign(b.ctx.b, campaign.id, { data })).rejects.toThrow();
+    await expect(resumeCampaign(b.ctx.b, campaign.id, { data, now: b.deps.now() })).rejects.toThrow();
     await expect(pauseCampaign(b.ctx.b, campaign.id, { data })).rejects.toThrow();
     await expect(deleteCampaign(b.ctx.b, campaign.id, { data })).rejects.toThrow();
     // Rien n'a été accroché à la tâche de A par B.
