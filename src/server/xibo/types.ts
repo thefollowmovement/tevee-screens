@@ -151,6 +151,18 @@ export interface XiboLayout {
   backgroundColor?: string;
 }
 
+/**
+ * Ligne d'un rapport d'utilisation « layouts » (playlist ou média). Seul
+ * `layoutId` est garanti ; les autres champs sont présents si Xibo les renvoie.
+ */
+export interface XiboLayoutUsage {
+  layoutId: number;
+  layout?: string;
+  campaignId?: number;
+  publishedStatusId?: number;
+  folderId?: number;
+}
+
 export interface XiboLayoutFilter {
   layoutId?: number;
   /** Filtre partiel sur le nom : comparer le nom exact ensuite. */

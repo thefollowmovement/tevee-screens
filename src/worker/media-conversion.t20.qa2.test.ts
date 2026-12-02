@@ -49,8 +49,17 @@ const clockAt = (at: Date | number) => {
   frozen = new Date(at);
 };
 const job = async (id: string) => (await b.handle.db.select().from(jobs).where(eq(jobs.id, id)))[0]!;
+/**
+ * Mises en page qui diffusent ce média. T22 : depuis le plein écran, une
+ * mise en page diffuse une playlist dédiée (`type=playlist`) qui contient le
+ * média et lui seul ; avant, le média directement (`type=media`).
+ */
 const layoutsOfMedia = (xiboMediaId: number | null) =>
-  [...b.mock.state.layouts.values()].filter((l) => l.sourceType === "media" && l.sourceId === xiboMediaId);
+  [...b.mock.state.layouts.values()].filter((l) => {
+    if (l.sourceType === "media") return l.sourceId === xiboMediaId;
+    const widgets = [...b.mock.state.widgets.values()].filter((w) => w.playlistId === l.sourceId);
+    return widgets.length === 1 && widgets[0]!.mediaIds.length === 1 && widgets[0]!.mediaIds[0] === xiboMediaId;
+  });
 const fullscreenCalls = () => b.mock.requests().filter((r) => r.method === "POST" && r.path === "/api/layout/fullscreen");
 const campaignLayouts = (campaignId: string) =>
   [...b.mock.state.layouts.values()].filter((l) => l.layout.startsWith(campaignObjectPrefix(campaignId)));

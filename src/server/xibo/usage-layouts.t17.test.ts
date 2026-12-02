@@ -73,12 +73,17 @@ describe("T17 — Xibo simulé : GET /playlist/usage/layouts/{playlistId}", () =
     expect(PLAYLIST_NOT_IN_USE).toBe("Specified Playlist item is not in use.");
   });
 
-  it("playlist utilisée par un layout : liste d'objets layout, X-Total-Count = nombre de lignes", async () => {
+  // T22 : forme relevée sur le vrai Xibo 4.5.6 (Mehdi, 2026-12-02) : liste brute
+  // d'objets layout complets ET `X-Total-Count: 0` malgré la ligne (avant : « = nombre de lignes »).
+  it("playlist utilisée par un layout : liste brute d'objets layout complets, X-Total-Count: 0 (comme le vrai Xibo)", async () => {
     const playlist = await playlistNeuve();
     const layout = await c().createFullscreenLayout({ id: playlist.playlistId, type: "playlist" });
     const brut = await lectureBrute(playlist.playlistId);
     expect(brut.status).toBe(200);
-    expect(brut.total).toBe("1");
+    expect(brut.total).toBe("0");
+    expect(JSON.parse(brut.corps)).toEqual([
+      expect.objectContaining({ layoutId: layout.layoutId, campaignId: layout.campaignId, publishedStatusId: 2, campaignType: "playlist", folderId: 1, regions: [] }),
+    ]);
     const lignes = JSON.parse(brut.corps) as { layoutId: number }[];
     expect(lignes.map((l) => l.layoutId)).toEqual([layout.layoutId]);
   });

@@ -61,8 +61,23 @@ const job = async (id: string) => (await b.handle.db.select().from(jobs).where(e
 const broadcastRow = async (id: string) =>
   (await b.handle.db.select().from(expressBroadcasts).where(eq(expressBroadcasts.id, id)))[0]!;
 const layoutsNamed = (name: string) => [...b.mock.state.layouts.values()].filter((l) => l.layout === name);
+/**
+ * Mises en page qui diffusent ce média. T22 : depuis le plein écran, une
+ * mise en page diffuse une playlist dédiée (`type=playlist`) qui contient le
+ * média et lui seul ; avant, le média directement (`type=media`).
+ */
+/** T22 : média diffusé par une mise en page (playlist dédiée qui ne contient que lui, ou média direct d'avant T22). */
+const mediaOfLayout = (l: { sourceType: string; sourceId: number }) => {
+  if (l.sourceType === "media") return l.sourceId;
+  const widgets = [...b.mock.state.widgets.values()].filter((w) => w.playlistId === l.sourceId);
+  return widgets.length === 1 && widgets[0]!.mediaIds.length === 1 ? widgets[0]!.mediaIds[0] : undefined;
+};
 const layoutsOfMedia = (xiboMediaId: number | null) =>
-  [...b.mock.state.layouts.values()].filter((l) => l.sourceType === "media" && l.sourceId === xiboMediaId);
+  [...b.mock.state.layouts.values()].filter((l) => {
+    if (l.sourceType === "media") return l.sourceId === xiboMediaId;
+    const widgets = [...b.mock.state.widgets.values()].filter((w) => w.playlistId === l.sourceId);
+    return widgets.length === 1 && widgets[0]!.mediaIds.length === 1 && widgets[0]!.mediaIds[0] === xiboMediaId;
+  });
 const fullscreenCalls = (from = 0) =>
   b.mock
     .requests()
@@ -322,9 +337,9 @@ describe("T20 QA — diffusion express : événements pendant l'attente", () => 
 
   // DÉFAUT CONNU, ANTÉRIEUR À T20 (docs/decisions.md T09b / T10a / T13a : « réponse perdue
   // de POST /layout/fullscreen avant le renommage → layout orphelin au nom du média »).
-  // Décision du Chef (T20, tour 2) : hors du périmètre de T20, cas resté ouvert au backlog
-  // (voir docs/decisions.md, section T20, « Pas de doublon »). Garde `it.fails` jusqu'à sa correction.
-  it.fails("réponse perdue de POST /layout/fullscreen juste après la fin de la conversion : une seule mise en page dans Xibo", async () => {
+  // CORRIGÉ PAR T22 : le layout est retrouvé par le rapport d'utilisation de la playlist
+  // dédiée, plus par son nom : `it.fails` devient `it` (docs/decisions.md, section T22).
+  it("réponse perdue de POST /layout/fullscreen juste après la fin de la conversion : une seule mise en page dans Xibo", async () => {
     const m = await makeMedia("promo.jpg", 0);
     const { broadcast, job: j } = await launch(m.id);
     await runAll();
@@ -463,7 +478,7 @@ describe("T20 QA — campagne", () => {
     expect((await job(j.id)).status).toBe("succeeded");
     const layouts = campaignLayouts(campaign.id);
     expect(layouts).toHaveLength(3);
-    expect(layouts.map((l) => l.sourceId).sort()).toEqual([ready.xiboMediaId, fresh.xiboMediaId, ready2.xiboMediaId].sort());
+    expect(layouts.map(mediaOfLayout).sort()).toEqual([ready.xiboMediaId, fresh.xiboMediaId, ready2.xiboMediaId].sort());
     for (const id of [ready, fresh, ready2]) expect(layoutsOfMedia(id.xiboMediaId)).toHaveLength(1);
     expect(b.mock.state.events.size).toBeGreaterThan(eventsBefore);
   });

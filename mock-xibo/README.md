@@ -22,6 +22,10 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
 - `GET /api/playlist/usage/layouts/{playlistId}` : liste des layouts qui diffusent la playlist (layouts plein écran créés depuis elle), avec `X-Total-Count`. Aucun layout : réponse exacte du vrai Xibo 4.5.6 (`200`, `X-Total-Count: 0`, `{"data":"Specified Playlist item is not in use."}`, T17). **Format quand des layouts l'utilisent : choisi par le mock, à vérifier sur le vrai Xibo.**
 - `PUT /api/layout/{layoutId}` (`name`, `folderId`… ) : renomme le layout (et donc sa campagne propre).
 - `DELETE /api/layout/{layoutId}` : supprime le layout, sa campagne propre et les événements de cette campagne (à vérifier sur le vrai Xibo).
+- `DELETE /api/playlist/{playlistId}` (T22) : supprime la playlist et ses widgets ; un layout qui la diffusait reste en place, vide (à vérifier sur le vrai Xibo ; le worker supprime toujours le layout avant).
+- `GET /api/library/usage/layouts/{mediaId}` (T22) : layouts qui utilisent le média (directement, ou par une playlist diffusée), même forme que le rapport des playlists ; non utilisé → `{"data":"Specified Media item is not in use."}` avec `X-Total-Count: 0` (texte supposé).
+- Zones des layouts (T22) : `GET /api/layout?embed=regions` renvoie `regions` (`regionId`, `width`, `height`, `top`, `left`, `zIndex`). `POST /layout/fullscreen` avec `type=playlist` crée une zone pleine page ; avec `type=media`, une zone à la taille propre du média (défaut 1280×720), centrée — reproduit le « en petit au centre » constaté sur le vrai Xibo 4.5.6.
+- `state.hideFullscreenLayouts` (T22/T23, défaut non) : `GET /api/layout` ne renvoie plus rien, comme le vrai Xibo 4.5.6 qui cache les layouts plein écran.
 
 ## Routes propres au mock (n'existent pas sur le vrai Xibo)
 

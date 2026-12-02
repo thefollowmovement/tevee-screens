@@ -88,6 +88,15 @@ const ourCampaigns = (campaignId: string) =>
   [...b.mock.state.campaigns.values()].filter((c) => (c.name ?? "").startsWith(campaignObjectPrefix(campaignId)));
 const ourLayouts = (campaignId: string) =>
   [...b.mock.state.layouts.values()].filter((l) => l.layout.startsWith(campaignObjectPrefix(campaignId)));
+/**
+ * T22 : média diffusé par un layout de campagne. Depuis T22 le layout diffuse
+ * une playlist dédiée (`type=playlist`) qui contient le média et lui seul.
+ */
+const mediaOfLayout = (l: { sourceType: string; sourceId: number }) => {
+  if (l.sourceType !== "playlist") return undefined;
+  const widgets = [...b.mock.state.widgets.values()].filter((w) => w.playlistId === l.sourceId);
+  return widgets.length === 1 && widgets[0]!.mediaIds.length === 1 ? widgets[0]!.mediaIds[0] : undefined;
+};
 const syncJobsOf = (campaignId: string) =>
   b.handle.db
     .select()
@@ -382,7 +391,7 @@ describe("QA T09b tour 2 — Xibo modifié à la main, contenu changé", () => {
     const after = (await row(c.id))!;
     expect(after.xiboCampaignId).not.toBe(c.xiboCampaignId);
     const layouts = after.xiboLayoutIds.map((id) => b.mock.state.layouts.get(id)!);
-    expect(layouts.map((l) => l.sourceId)).toEqual([setup.m2.xiboMediaId, setup.m1.xiboMediaId]);
+    expect(layouts.map(mediaOfLayout)).toEqual([setup.m2.xiboMediaId, setup.m1.xiboMediaId]);
     expect(b.mock.state.campaigns.get(after.xiboCampaignId!)?.layoutIds).toEqual(after.xiboLayoutIds);
     expect(eventsOfCampaign(after.xiboCampaignId).map((e) => e.eventId).sort()).toEqual(eventIds);
     expect(ourCampaigns(c.id)).toHaveLength(1);
@@ -398,7 +407,7 @@ describe("QA T09b tour 2 — Xibo modifié à la main, contenu changé", () => {
     expect((await job(j.id)).status).toBe("succeeded");
     const after = (await row(c.id))!;
     expect(ourCampaigns(c.id).map((x) => x.campaignId)).toEqual([after.xiboCampaignId]);
-    expect(ourLayouts(c.id).map((l) => l.sourceId)).toEqual([m3.xiboMediaId]);
+    expect(ourLayouts(c.id).map(mediaOfLayout)).toEqual([m3.xiboMediaId]);
     expect(eventsOfCampaign(after.xiboCampaignId)).toHaveLength(2);
     expect([...b.mock.state.events.values()].filter((e) => e.campaignId === c.xiboCampaignId)).toHaveLength(0);
   });

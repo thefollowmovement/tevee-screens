@@ -84,6 +84,15 @@ const ourCampaigns = (campaignId: string) =>
   [...b.mock.state.campaigns.values()].filter((c) => (c.name ?? "").startsWith(campaignObjectPrefix(campaignId)));
 const ourLayouts = (campaignId: string) =>
   [...b.mock.state.layouts.values()].filter((l) => l.layout.startsWith(campaignObjectPrefix(campaignId)));
+/**
+ * T22 : média diffusé par un layout de campagne. Depuis T22 le layout diffuse
+ * une playlist dédiée (`type=playlist`) qui contient le média et lui seul.
+ */
+const mediaOfLayout = (l: { sourceType: string; sourceId: number }) => {
+  if (l.sourceType !== "playlist") return undefined;
+  const widgets = [...b.mock.state.widgets.values()].filter((w) => w.playlistId === l.sourceId);
+  return widgets.length === 1 && widgets[0]!.mediaIds.length === 1 ? widgets[0]!.mediaIds[0] : undefined;
+};
 
 interface Setup {
   s1: typeof screens.$inferSelect;
@@ -124,7 +133,7 @@ describe("sync_campaign contre le Xibo simulé", () => {
     const c = await createAndSync();
     const layouts = ourLayouts(c.id);
     expect(layouts).toHaveLength(2);
-    expect(layouts.map((l) => l.sourceId).sort()).toEqual([setup.m1.xiboMediaId, setup.m2.xiboMediaId].sort());
+    expect(layouts.map(mediaOfLayout).sort()).toEqual([setup.m1.xiboMediaId, setup.m2.xiboMediaId].sort());
     expect(layouts.every((l) => l.publishedStatusId === 1)).toBe(true);
     const [xc] = ourCampaigns(c.id);
     expect(ourCampaigns(c.id)).toHaveLength(1);
@@ -186,7 +195,7 @@ describe("sync_campaign contre le Xibo simulé", () => {
     expect(b.mock.state.campaigns.has(c.xiboCampaignId!)).toBe(false);
     for (const id of c.xiboLayoutIds) expect(b.mock.state.layouts.has(id)).toBe(false);
     expect(ourCampaigns(c.id)).toHaveLength(1);
-    expect(ourLayouts(c.id).map((l) => l.sourceId)).toEqual([m3.xiboMediaId]);
+    expect(ourLayouts(c.id).map(mediaOfLayout)).toEqual([m3.xiboMediaId]);
     expect(eventsOfCampaign(after.xiboCampaignId).map((e) => e.eventId).sort()).toEqual(eventIds);
   });
 
