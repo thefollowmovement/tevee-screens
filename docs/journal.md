@@ -2,6 +2,24 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-02 12:40 — Session automatique
+- Tickets fusionnés : **aucun cette session**.
+- Ticket du jour : **T14w — petites reprises de la recherche de la médiathèque** (branche `feat/T14w-recherche-reprises`, 2 tours). Relecteur **APPROUVÉ**, QA **VALIDÉ**, construction de l'app **verte**. **Pas encore fusionné** : la vérification complète a eu un seul échec, un test de démarrage du worker sensible à la charge de la machine (la construction tournait en même temps) ; relancé seul, il passe (6/6). Le manuel demande alors de relancer toute la vérification avant de fusionner, et il ne restait plus le temps : ce sera le premier travail de la prochaine session. Ce que ça change une fois fusionné :
+  - Un **nom coréen (ou très chargé en accents) collé depuis un Mac** dans l'adresse de la recherche n'est plus coupé au mauvais endroit : il est retrouvé.
+  - Un **ancien nom de média** enregistré avant le 1er décembre avec une tabulation ou un saut de ligne (ex. « Plat⇥du jour ») est retrouvé en tapant « Plat du jour ».
+  - Toujours uniquement parmi les médias du client : l'isolation est retestée (A ne voit jamais B, l'admin dans l'espace de A ne voit que A).
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - Au tour 1, la règle « tabulation = espace » appliquée aussi à la recherche contredisait un test existant (le nom gardé à l'envoi d'un fichier retire les tabulations). J'ai tranché pour la règle la plus petite : la tabulation compte comme une espace **seulement dans les anciens noms**, la recherche ne change pas. Seule limite : coller dans la recherche un ancien nom qui contenait une tabulation ne le retrouve pas (le taper marche). Détails : `docs/decisions.md`, section « 2026-12-02 — T14w » (sur la branche).
+  - **T14x créé** (à faire) : deux toutes petites reprises d'affichage trouvées par la QA (message « aucun média » qui réaffiche une recherche très longue tapée à la main dans l'adresse ; le champ de recherche limité à 100 caractères peut couper un long nom collé depuis un Mac).
+  - Le faux `ffmpeg` est toujours présent sur la machine des sessions : vérification lancée avec le vrai, comme d'habitude.
+  - J'ai vu vos ajouts au backlog de ce matin (T24) : rien touché.
+- À vérifier par Mehdi sur le vrai Xibo : rien côté Xibo (la recherche reste dans Tevee). Sur la vraie base PostgreSQL (toujours valable depuis T14v) :
+  1. `SHOW server_version;` (13 ou plus) et `SHOW server_encoding;` (UTF8).
+  2. Dans la médiathèque, chercher « été » doit trouver un fichier nommé « ÉTÉ promo » (majuscules accentuées : dépend du réglage de langue de la base).
+  3. Depuis un Mac, copier un long nom de fichier accentué dans le Finder et le coller dans le champ de recherche : le fichier doit être trouvé (sinon c'est la limite notée en T14x).
+- Prochain ticket : **finir T14w** (vérification complète puis fusion), puis **T14x**. Ensuite T22 (chez vous), T23, T24, puis T19b (après votre réponse). **Toujours en attente de vos choix** : version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
 ## 2026-12-02 08:20 — Session automatique
 - Tickets fusionnés : **T14v — recherche de la médiathèque et formes Unicode** (commit de fusion beb3a8a, 1 tour ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte**, 9 001 tests, et construction de l'app verte). Ce que ça change pour le commerçant :
   - Un nom de fichier venu d'un **Mac** (où « é » est parfois enregistré comme « e » + accent séparé) est retrouvé quand on tape « é » au clavier, et inversement.
