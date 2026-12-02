@@ -16,6 +16,12 @@ export interface XiboErrorDetails {
    * l'état dans Xibo avant de recommencer.
    */
   resultatIncertain?: boolean;
+  /**
+   * T29 : la réponse d'erreur porte le corps JSON d'erreur de Xibo
+   * `{ "error": { "message": "…", … } }`. Faux pour une page HTML, un corps
+   * vide ou autre (proxy, route inconnue du serveur web…).
+   */
+  corpsErreurXibo?: boolean;
 }
 
 export class XiboError extends Error {
@@ -24,6 +30,7 @@ export class XiboError extends Error {
   readonly xiboMessage?: string;
   readonly property?: string;
   readonly resultatIncertain: boolean;
+  readonly corpsErreurXibo: boolean;
 
   constructor(message: string, details: XiboErrorDetails = {}) {
     super(message);
@@ -33,6 +40,7 @@ export class XiboError extends Error {
     this.xiboMessage = details.xiboMessage;
     this.property = details.property;
     this.resultatIncertain = details.resultatIncertain ?? false;
+    this.corpsErreurXibo = details.corpsErreurXibo ?? false;
   }
 }
 

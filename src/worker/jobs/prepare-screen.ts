@@ -156,6 +156,16 @@ interface Ctx {
   name: string;
 }
 
+/**
+ * Identifiant Xibo lisible : entier positif, en nombre ou en texte fait
+ * uniquement de chiffres (certaines réponses de Xibo les donnent en texte).
+ * Toute autre valeur → `null` (illisible).
+ */
+function readXiboId(value: unknown): number | null {
+  const n = typeof value === "number" ? value : typeof value === "string" && /^[0-9]+$/.test(value) ? Number(value) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
 /** Plus petit identifiant (choix déterministe si Xibo contient déjà des doublons). */
 function lowest<T>(items: T[], id: (item: T) => number): T | undefined {
   return [...items].sort((a, b) => id(a) - id(b))[0];
@@ -333,8 +343,8 @@ async function eventsOfGroup(xibo: XiboClient, displayGroupId: number): Promise<
 interface EventPlan {
   /** L'événement « toujours » de l'écran, s'il existe déjà (un seul est gardé). */
   own?: XiboScheduleEvent;
-  /** Événements à supprimer : ni l'événement « toujours », ni un événement enregistré pour le client actuel. */
-  toDelete: XiboScheduleEvent[];
+  /** Identifiants des événements à supprimer : ni l'événement « toujours », ni un événement enregistré pour le client actuel. */
+  toDelete: number[];
 }
 
 /**
@@ -342,6 +352,9 @@ interface EventPlan {
  * retirer qui vise aussi d'autres groupes d'écrans n'est jamais supprimé (on
  * couperait la diffusion ailleurs) : la tâche échoue avant toute action, avec
  * un message neutre pour le client et le détail dans une alerte admin.
+ * T29 : identifiants comparés en nombres (Xibo peut les renvoyer en texte) ;
+ * un événement du groupe dont l'identifiant est illisible n'est jamais
+ * supprimé ni gardé à l'aveugle : la tâche échoue avant toute action.
  */
 function planEvents(
   events: GroupEvent[],
@@ -349,6 +362,14 @@ function planEvents(
   allowed: Set<number>,
   always: { campaignId: number; dayPartId: number } | null,
 ): EventPlan {
+  const unreadable = events.filter((e) => readXiboId(e.event.eventId) === null);
+  if (unreadable.length > 0) {
+    throw new ManualInterventionError(
+      PREPARATION_BLOCKED,
+      `Xibo a renvoyé ${unreadable.length} événement(s) au numéro illisible sur le groupe n° ${displayGroupId} : aucun événement supprimé. Vérifier le planning de cet écran dans Xibo.`,
+    );
+  }
+  const read = events.map((e) => ({ ...e, id: readXiboId(e.event.eventId)! }));
   const isOwnAlways = ({ event: e, groups }: GroupEvent) =>
     always !== null &&
     Number(e.eventTypeId) === XIBO_EVENT_TYPE.layout &&
@@ -356,16 +377,16 @@ function planEvents(
     (Number(e.dayPartId) === always.dayPartId || Number(e.isAlways) === 1) &&
     Number(e.isPriority) === 0 &&
     groups.every((g) => g === displayGroupId);
-  const own = lowest(events.filter(isOwnAlways), (e) => e.event.eventId)?.event;
-  const toDelete = events.filter((e) => e.event.eventId !== own?.eventId && !allowed.has(e.event.eventId));
+  const own = lowest(read.filter(isOwnAlways), (e) => e.id);
+  const toDelete = read.filter((e) => e.id !== own?.id && !allowed.has(e.id));
   const shared = toDelete.filter((e) => e.groups.some((g) => g !== displayGroupId));
   if (shared.length > 0) {
     throw new ManualInterventionError(
       PREPARATION_BLOCKED,
-      `Événement(s) Xibo n° ${shared.map((e) => e.event.eventId).join(", ")} : vise(nt) cet écran (groupe n° ${displayGroupId}) et d'autres écrans. Rien n'a été supprimé. Dans Xibo, retirez cet écran de ces événements, puis relancez la préparation.`,
+      `Événement(s) Xibo n° ${shared.map((e) => e.id).join(", ")} : vise(nt) cet écran (groupe n° ${displayGroupId}) et d'autres écrans. Rien n'a été supprimé. Dans Xibo, retirez cet écran de ces événements, puis relancez la préparation.`,
     );
   }
-  return { own, toDelete: toDelete.map((e) => e.event) };
+  return { own: own?.event, toDelete: toDelete.map((e) => e.id) };
 }
 
 // --- Opérations communes -------------------------------------------------------
@@ -421,18 +442,24 @@ async function detachFromOldGroups(c: Ctx, displayGroupId: number): Promise<void
  * T23 : `GET /schedule` peut ignorer ses filtres et renvoyer les événements
  * de tout le CMS (autres clients) : seuls ceux qui visent la campagne propre
  * de CE layout comptent. Campagne inconnue : layout gardé (prudence).
+ * T29 : même campagne que le layout actuel → gardé (message dédié) ; un
+ * événement renvoyé sans campagne lisible pourrait le viser → gardé.
  */
 async function removeStaleLayout(c: Ctx, stale: StaleLayout, current: XiboLayout): Promise<void> {
   const { xibo, run } = c;
   if (stale.layoutId === current.layoutId) return;
-  if (stale.campaignId === null || stale.campaignId === current.campaignId) {
-    run.deps.logger.warn(
-      `Tâche ${run.job.id} : ancien layout n° ${stale.layoutId} conservé, sa campagne propre n'est pas connue.`,
-    );
-    return;
+  const kept = (why: string) => run.deps.logger.warn(`Tâche ${run.job.id} : ancien layout n° ${stale.layoutId} conservé, ${why}.`);
+  if (stale.campaignId === null) return kept("sa campagne propre n'est pas connue");
+  if (stale.campaignId === current.campaignId) {
+    return kept(`il a la même campagne (n° ${stale.campaignId}) que le layout actuel n° ${current.layoutId}`);
   }
   const campaignId = stale.campaignId;
-  const remaining = (await xibo.listScheduleEvents({ campaignId })).filter((e) => Number(e.campaignId) === campaignId);
+  const events = await xibo.listScheduleEvents({ campaignId });
+  const unknown = events.filter((e) => readXiboId(e.campaignId) === null);
+  if (unknown.length > 0) {
+    return kept(`Xibo a renvoyé ${unknown.length} événement(s) sans campagne lisible (peut-être encore planifié)`);
+  }
+  const remaining = events.filter((e) => readXiboId(e.campaignId) === campaignId);
   if (remaining.length > 0) {
     run.deps.logger.warn(
       `Tâche ${run.job.id} : ancien layout n° ${stale.layoutId} conservé, encore planifié ailleurs (${remaining.length} événement(s)).`,
@@ -553,7 +580,7 @@ async function prepare(c: Ctx, saveIds: SaveIds) {
     campaignId: layout.campaignId,
     dayPartId: always.dayPartId,
   });
-  for (const event of plan.toDelete) await ignoreNotFound(() => xibo.deleteScheduleEvent(event.eventId));
+  for (const eventId of plan.toDelete) await ignoreNotFound(() => xibo.deleteScheduleEvent(eventId));
   if (!plan.own) {
     await xibo.createScheduleEvent({
       eventTypeId: XIBO_EVENT_TYPE.layout,
@@ -620,7 +647,7 @@ async function release(c: Ctx) {
 
   await steps.start("schedule");
   if (group && plan) {
-    for (const event of plan.toDelete) await ignoreNotFound(() => xibo.deleteScheduleEvent(event.eventId));
+    for (const eventId of plan.toDelete) await ignoreNotFound(() => xibo.deleteScheduleEvent(eventId));
     await steps.done("schedule");
   } else {
     await steps.skip("schedule", "Événements : aucun groupe d'écrans dans Xibo, rien à retirer");

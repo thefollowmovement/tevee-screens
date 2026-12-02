@@ -261,8 +261,19 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
     skipped.push("events");
     return { drifts, skipped };
   }
-  const events = observed.events.filter(
-    (e) => e.displayGroupIds === null || e.displayGroupIds.includes(expected.displayGroupId),
+  // T29 : un événement sans groupes d'écrans lisibles n'est rattaché à cet
+  // écran que s'il porte un identifiant que notre base connaît pour lui
+  // (événement d'une campagne ou d'une diffusion express de l'écran, ou campagne
+  // propre de son layout). Sinon (GET /schedule qui ignorerait ses filtres :
+  // événement d'un autre client), il est ignoré : jamais d'« événement inconnu ».
+  const ownEventIds = new Set([
+    ...expected.campaigns.flatMap((c) => c.recordedEventIds),
+    ...expected.express.flatMap((x) => (x.xiboEventId === null ? [] : [x.xiboEventId])),
+  ]);
+  const events = observed.events.filter((e) =>
+    e.displayGroupIds === null
+      ? ownEventIds.has(num(e.eventId)) || (e.campaignId !== null && num(e.campaignId) === expected.layoutCampaignId)
+      : e.displayGroupIds.includes(expected.displayGroupId),
   );
   const present = new Set(events.map((e) => num(e.eventId)));
 

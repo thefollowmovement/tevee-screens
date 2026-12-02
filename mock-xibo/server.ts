@@ -1500,12 +1500,13 @@ export const ROUTES: RouteDef[] = [
 ];
 
 /** Description des routes (sans les fonctions), pour les tests de conformité. */
-export const MOCK_ROUTES = ROUTES.map(({ method, path, params, mockOnly, auth }) => ({
+export const MOCK_ROUTES = ROUTES.map(({ method, path, params, mockOnly, auth, ignoredParams }) => ({
   method,
   path,
   params,
   mockOnly: mockOnly ?? false,
   auth: auth ?? false,
+  ignoredParams: ignoredParams ?? [],
 }));
 
 const ROUTES_COMPILEES = ROUTES.map((r) => {

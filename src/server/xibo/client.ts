@@ -332,7 +332,8 @@ export class XiboClient {
    * - Playlist utilisée (relevé sur le vrai Xibo 4.5.6, T22) : liste brute
    *   d'objets layout complets, avec `X-Total-Count: 0` malgré les lignes
    *   (l'en-tête n'est donc jamais lu pour une liste). On accepte aussi
-   *   `{ data: [...] }` ; un `layoutId` entier est exigé sur chaque ligne.
+   *   `{ data: [...] }` ; un `layoutId` entier est exigé sur chaque ligne
+   *   (T29 : nombre, ou texte fait uniquement de chiffres, converti).
    * Toute autre forme : erreur (jamais « aucun layout » par défaut).
    */
   async listLayoutsUsingPlaylist(playlistId: number): Promise<XiboLayoutUsage[]> {
@@ -358,12 +359,20 @@ export class XiboClient {
     const lignes = Array.isArray(data) ? data : Array.isArray(contenu) ? contenu : null;
     if (lignes === null) throw reponseInattendue(operation, "une liste était attendue");
     return lignes.map((ligne) => {
-      const o = avecId<Record<string, unknown>>(ligne, "layoutId", operation);
+      const o = objet(ligne, operation);
+      // T29 : `layoutId` en nombre, ou en texte fait uniquement de chiffres (« "289" ») ;
+      // toute autre valeur (vide, signe, décimale, espaces, 0…) → erreur, comme avant.
+      const brut = o.layoutId;
+      const texte = typeof brut === "string" && /^[0-9]+$/.test(brut) && Number.isSafeInteger(Number(brut));
+      const layoutId = typeof brut === "number" ? brut : texte ? Number(brut) : NaN;
+      if (!Number.isInteger(layoutId) || layoutId <= 0) {
+        throw reponseInattendue(operation, "identifiant « layoutId » absent ou invalide");
+      }
       const entier = (champ: string): number | undefined => {
         const v = Number(o[champ]);
         return typeof o[champ] !== "boolean" && o[champ] !== null && o[champ] !== "" && Number.isInteger(v) && v > 0 ? v : undefined;
       };
-      const usage: XiboLayoutUsage = { layoutId: o.layoutId as number };
+      const usage: XiboLayoutUsage = { layoutId };
       if (typeof o.layout === "string") usage.layout = o.layout;
       const campaignId = entier("campaignId");
       if (campaignId !== undefined) usage.campaignId = campaignId;
@@ -568,17 +577,23 @@ export class XiboClient {
    * 4.5.6 cache les layouts plein écran de `GET /layout`, même filtré par
    * `layoutId`. Xibo relit ici le layout par son identifiant, comme pour le
    * publier (ce qui marche pour un layout plein écran) : supposé, À VÉRIFIER
-   * sur le vrai Xibo (docs/xibo-api.md). Seul le code HTTP compte : réponse
-   * 2xx → oui, 404 → non ; toute autre erreur est levée (jamais « absent » par
-   * défaut).
+   * sur le vrai Xibo (docs/xibo-api.md). Réponse 2xx → oui ; 404 AVEC le
+   * corps d'erreur JSON de Xibo (`{ "error": { "message": … } }`) → non.
+   * T29 : un 404 sans ce corps (page HTML, corps vide : proxy, route inconnue
+   * du serveur web) ne prouve pas que le layout a disparu → erreur « réponse
+   * inattendue ». Toute autre erreur est levée (jamais « absent » par défaut).
    */
   async isLayoutPresent(layoutId: number): Promise<boolean> {
     try {
       await this.#http.request<unknown>("GET", "/layout/status/{layoutId}", { path: { layoutId } });
       return true;
     } catch (error) {
-      if (error instanceof XiboNotFoundError) return false;
-      throw error;
+      if (!(error instanceof XiboNotFoundError)) throw error;
+      if (error.corpsErreurXibo) return false;
+      throw new XiboUnexpectedResponseError(
+        `Réponse inattendue de Xibo pour ${error.operation ?? "GET /layout/status/{layoutId}"} : code 404 sans message d'erreur de Xibo, on ne conclut pas que le layout a disparu.`,
+        { operation: error.operation, status: error.status },
+      );
     }
   }
 

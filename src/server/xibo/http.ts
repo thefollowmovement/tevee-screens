@@ -634,11 +634,18 @@ export class XiboHttp {
     if (status >= 300 && status < 400) return this.#erreurRedirection(status, operation);
     let xiboMessage: string | undefined;
     let property: string | undefined;
+    let corpsErreurXibo = false;
     try {
       const corps = JSON.parse(new TextDecoder().decode(lue.corps)) as {
         error?: { message?: unknown; data?: { property?: unknown } } | string;
         message?: unknown;
       };
+      // T29 : corps d'erreur de Xibo { "error": { "message": "…", "code": …, "data": … } }.
+      corpsErreurXibo =
+        typeof corps.error === "object" &&
+        corps.error !== null &&
+        typeof corps.error.message === "string" &&
+        corps.error.message.trim() !== "";
       const brut =
         typeof corps.error === "object" && corps.error !== null ? corps.error.message : (corps.message ?? corps.error);
       if (typeof brut === "string" && brut.trim()) xiboMessage = this.redact(brut.trim(), token);
@@ -647,7 +654,7 @@ export class XiboHttp {
     } catch {
       // Corps absent ou non JSON (page HTML…) : on se contente du code HTTP.
     }
-    const details: XiboErrorDetails = { operation, status, xiboMessage, property };
+    const details: XiboErrorDetails = { operation, status, xiboMessage, property, corpsErreurXibo };
     const precision = xiboMessage
       ? ` Xibo indique : « ${xiboMessage} ».`
       : lue.corpsAbandonne
