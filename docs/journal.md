@@ -2,6 +2,17 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-02 18:30 — Session du Chef (tests sur le vrai Xibo)
+- Tickets fusionnés : **T24 — signal immédiat aux écrans + conseils au commerçant** (1 tour ; relecteur APPROUVÉ, QA VALIDÉ avec 45 tests de cas limites ; vérification complète : 9246 tests verts, 1 seul échec sur le test de démarrage du worker sensible à la charge (`ffmpeg-path.t14e`, double SIGTERM), relancé seul 3 fois : vert ; après intégration de T26 dans develop, lint, typecheck, construction et 1299 tests campagnes / langues verts).
+  - Après chaque création, modification, pause, reprise ou suppression de campagne, Tevee envoie « va voir maintenant » aux écrans concernés (les anciens et les nouveaux), comme pour la diffusion express.
+  - Dans le formulaire de campagne : conseil permanent (« vos écrans vérifient les nouveautés toutes les 5 minutes… ») et avertissements orange si la campagne commence dans moins de 5 min ou dure moins d'1 h. Jamais bloquant. Les deux valeurs se règlent dans `/etc/tevee-screens.env` (`SCREEN_COLLECT_INTERVAL_MIN`, `CAMPAIGN_ADVISED_DURATION_MIN`).
+- Tickets bloqués : aucun.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Créer une campagne « une seule fois » qui commence 6-7 min plus tard et dure au moins 1 h : noter l'heure de création, de début et d'affichage. Attendu : affichage à l'heure de début, à ~1 min près, en plein écran.
+  2. Pendant qu'elle passe : la mettre en pause → l'écran revient à sa liste habituelle en ~1 min ; « Reprendre » → la campagne revient en ~1 min ; la supprimer → retour à la liste habituelle.
+  3. Si l'intervalle de vérification des profils d'écran Xibo n'est pas 5 min, mettre la bonne valeur dans `SCREEN_COLLECT_INTERVAL_MIN` (et redémarrer tevee-app) pour que le conseil reste juste.
+- Prochain ticket : selon l'essai chronométré, T25 (dégelé seulement si la campagne n'arrive toujours pas) ; sinon T27.
+
 ## 2026-12-02 15:25 — Session automatique
 - Tickets fusionnés : **T14w — petites reprises de la recherche de la médiathèque** (commit de fusion 942230d, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte**, 9 036 tests, machine sans autre charge, et construction de l'app verte). Ce que ça change :
   - Un **nom coréen (ou très chargé en accents) collé depuis un Mac** dans la recherche n'est plus coupé au mauvais endroit : il est retrouvé.
