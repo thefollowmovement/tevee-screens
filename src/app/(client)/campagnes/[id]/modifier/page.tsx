@@ -6,6 +6,7 @@ import { DEFAULT_LOCALE, translate, translator } from "@/i18n";
 import { NotFoundError } from "@/server/auth";
 import { requireClientSpace } from "@/server/auth/next";
 import { loadCampaignFormValues, loadFormChoices } from "@/server/campaigns/overview";
+import { readCampaignAdviceSettings } from "@/server/campaigns/advice-settings";
 import { getRequestLocale } from "@/server/i18n/request";
 import { CampaignForm } from "../../campaign-form";
 
@@ -63,6 +64,7 @@ export default async function ModifierCampagnePage(props: PageProps<"/campagnes/
       ) : (
         <CampaignForm
           locale={locale}
+          advice={readCampaignAdviceSettings()}
           espaceClientId={session.client.id}
           campaignId={campaign.id}
           choices={choices}

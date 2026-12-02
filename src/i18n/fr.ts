@@ -640,6 +640,27 @@ export const fr = {
     "Cette campagne serait déjà terminée : choisissez des dates à venir pour voir l'aperçu.",
   "campaignForm.previewIncomplete": "L'aperçu s'affichera quand les dates et heures seront complètes.",
 
+  // --- Conseils du formulaire de campagne (T24, jamais bloquants) ----------------
+  "campaignAdvice.title": "Conseil",
+  "campaignAdvice.text":
+    "Vos écrans vérifient les nouveautés {every}. Pour être sûr que votre campagne passe : programmez-la {atLeastBefore} avant son début, et prévoyez {atLeastDuration} de diffusion.",
+  "campaignAdvice.everyMinute": "chaque minute",
+  "campaignAdvice.everyHour": "chaque heure",
+  "campaignAdvice.everyMinutes": "toutes les {count} minutes",
+  "campaignAdvice.everyHours": "toutes les {count} heures",
+  "campaignAdvice.atLeastMinutes.one": "au moins {count} minute",
+  "campaignAdvice.atLeastMinutes.other": "au moins {count} minutes",
+  "campaignAdvice.atLeastHours.one": "au moins {count} heure",
+  "campaignAdvice.atLeastHours.other": "au moins {count} heures",
+  "campaignAdvice.soon":
+    "Votre campagne commence très bientôt : vos écrans risquent de la recevoir avec quelques minutes de retard.",
+  "campaignAdvice.short": "Diffusion courte : une campagne {lessThan} risque de passer presque inaperçue.",
+  "campaignAdvice.lessThanMinutes.one": "de moins d'{count} minute",
+  "campaignAdvice.lessThanMinutes.other": "de moins de {count} minutes",
+  "campaignAdvice.lessThanHours.one": "de moins d'{count} heure",
+  "campaignAdvice.lessThanHours.other": "de moins de {count} heures",
+  "campaignAdvice.warningsLabel": "Points d'attention",
+
   // --- Refus d'une campagne (par code) ---------------------------------------------
   "campaignError.nameMissing": "Donnez un nom à la campagne.",
   "campaignError.nameTooLong": "Le nom doit faire {max} caractères au plus.",

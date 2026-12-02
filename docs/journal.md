@@ -2,6 +2,41 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-02 18:45 — Session automatique
+- Tickets fusionnés : **T26 — campagne en pause plus claire** (commit de fusion 392a2d4, 1 tour ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte** avec T22 inclus, 9 171 tests, et construction de l'app verte). C'est votre demande de ce matin : encadré « en pause » dans la modification d'une campagne en pause, message « toujours en pause » après « Enregistrer », et nouveau bouton **« Enregistrer et diffuser »**.
+- Tickets en cours (pas encore fusionnés, tout est poussé) :
+  - **T23 — Xibo cache les layouts plein écran et ignore un filtre du planning** (branche `feat/T23-xibo-filtres-caches`). Relecteur **APPROUVÉ**, QA **VALIDÉ**, vérification complète **verte** (9 213 tests) et construction verte. **Mais** vous avez fusionné T24 pendant cette vérification : j'ai réintégré `develop` (un seul petit conflit dans `docs/decisions.md`, les deux textes gardés), et il faut refaire la vérification complète (~1 h) avant de fusionner : premier travail de la prochaine session. Ce que ça change une fois fusionné :
+    - Tevee ne demande plus à Xibo la liste des layouts pour savoir si le layout plein écran d'un écran existe (Xibo 4.5.6 les cache) : il passe par la liste « layouts qui utilisent cette playlist », et en dernier recours par la page d'état du layout. Fini le faux écart « mise en page introuvable » dans la page des écarts.
+    - Comme Xibo renvoie **tout le planning du CMS** même quand on demande un seul événement, chaque lecture du planning est refiltrée par Tevee avant d'agir : jamais un événement d'un autre client (ou d'un autre écran) supprimé ou modifié. La préparation d'un écran peut maintenant retirer un ancien layout même quand Xibo renvoie des événements étrangers.
+    - Le Xibo simulé reproduit ces deux comportements, pour que les tests attrapent une régression.
+  - **T28 — « Reprendre » une campagne déjà terminée** (branche `feat/T28-reprendre-campagne-terminee`, 2 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ**). Reste la vérification complète puis la fusion. Ce que ça change : « Reprendre » (et « Enregistrer et diffuser ») sur une campagne en pause dont la date de fin est passée affiche « Cette campagne est terminée : changez ses dates pour la diffuser à nouveau. » au lieu de faire semblant de la remettre en diffusion. Rien n'est envoyé à Xibo. Le tour 2 a corrigé 3 anciens tests qui seraient passés au rouge le 1er janvier 2027.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T27 non pris** : il modifie `src/worker/jobs/campaign.ts`, où vous travailliez (T24). Pris à la place : T28 (petit, sans conflit).
+  - **T29 créé** (petit, à faire) : reprises non bloquantes de T23, dont un vrai petit défaut ancien (depuis T06a) trouvé par la QA : si Xibo renvoyait les numéros d'événement en texte au lieu de nombres, repréparer un écran supprimerait la diffusion express en cours de ce même client (jamais d'un autre). Correctif d'une ligne, test déjà écrit.
+  - Remarques pour le worker des campagnes notées dans la section T24 du backlog (code mort qui cherche des layouts par nom, filtrage local incomplet du planning) : sans danger entre clients, à reprendre avec T27 ou T29.
+  - Le faux `ffmpeg` est toujours sur la machine des sessions : vérifications lancées avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **T26** (fusionné) : dupliquer une campagne, « Modifier » la copie → encadré « en pause » ; « Enregistrer » seul → message « toujours en pause » et **aucun** événement dans Xibo ; rouvrir, « Enregistrer et diffuser » → « en diffusion » dans la liste, événement présent dans Xibo, affichage à l'heure prévue.
+  2. **T23** (une fois fusionné) — dans un navigateur connecté à Xibo :
+     a. Ouvrir `/api/layout/status/<numéro du layout de l'écran test>` (ex. 289) : doit répondre normalement (pas « introuvable ») ; puis un numéro qui n'existe pas (ex. 999999) : doit répondre « introuvable » (404). Noter le temps de réponse.
+     b. Ouvrir `/api/schedule?campaignId=<numéro>` puis `/api/schedule?displayGroupIds[]=<numéro>` : dites-nous si Xibo applique ces filtres ou renvoie tout le planning (comme pour `eventId`), et si les numéros (`eventId`, `campaignId`) sont des nombres ou du texte entre guillemets.
+     c. Dans Tevee, page admin des écarts : lancer une vérification → **aucun** écart « mise en page introuvable » pour l'écran test.
+     d. Supprimer à la main dans Xibo le layout de l'écran test, relancer la vérification → écarts « mise en page introuvable » et « diffusion permanente absente » ; « repréparer » l'écran → plus d'écart, un seul nouveau layout. Pendant ce temps, aucun événement d'un autre client ne doit bouger.
+  3. **T28** (une fois fusionné) : une campagne en pause dont la date de fin est passée → « Reprendre » affiche le message « terminée » et rien n'est recréé dans le planning Xibo ; prolonger la date de fin puis « Enregistrer et diffuser » → les événements réapparaissent.
+- Prochain ticket : **finir T23** (vérification complète sur f970f74, puis fusion), puis **finir T28** (intégrer `develop`, vérification complète, fusion), puis **T29** et **T14x** ; T27 ensuite (maintenant que T24 est fusionné). **Toujours en attente de vos choix** : version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
+## 2026-12-02 18:30 — Session du Chef (tests sur le vrai Xibo)
+- Tickets fusionnés : **T24 — signal immédiat aux écrans + conseils au commerçant** (1 tour ; relecteur APPROUVÉ, QA VALIDÉ avec 45 tests de cas limites ; vérification complète : 9246 tests verts, 1 seul échec sur le test de démarrage du worker sensible à la charge (`ffmpeg-path.t14e`, double SIGTERM), relancé seul 3 fois : vert ; après intégration de T26 dans develop, lint, typecheck, construction et 1299 tests campagnes / langues verts).
+  - Après chaque création, modification, pause, reprise ou suppression de campagne, Tevee envoie « va voir maintenant » aux écrans concernés (les anciens et les nouveaux), comme pour la diffusion express.
+  - Dans le formulaire de campagne : conseil permanent (« vos écrans vérifient les nouveautés toutes les 5 minutes… ») et avertissements orange si la campagne commence dans moins de 5 min ou dure moins d'1 h. Jamais bloquant. Les deux valeurs se règlent dans `/etc/tevee-screens.env` (`SCREEN_COLLECT_INTERVAL_MIN`, `CAMPAIGN_ADVISED_DURATION_MIN`).
+- Tickets bloqués : aucun.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Créer une campagne « une seule fois » qui commence 6-7 min plus tard et dure au moins 1 h : noter l'heure de création, de début et d'affichage. Attendu : affichage à l'heure de début, à ~1 min près, en plein écran.
+  2. Pendant qu'elle passe : la mettre en pause → l'écran revient à sa liste habituelle en ~1 min ; « Reprendre » → la campagne revient en ~1 min ; la supprimer → retour à la liste habituelle.
+  3. Si l'intervalle de vérification des profils d'écran Xibo n'est pas 5 min, mettre la bonne valeur dans `SCREEN_COLLECT_INTERVAL_MIN` (et redémarrer tevee-app) pour que le conseil reste juste.
+- Prochain ticket : selon l'essai chronométré, T25 (dégelé seulement si la campagne n'arrive toujours pas) ; sinon T27.
+
 ## 2026-12-02 15:25 — Session automatique
 - Tickets fusionnés : **T14w — petites reprises de la recherche de la médiathèque** (commit de fusion 942230d, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte**, 9 036 tests, machine sans autre charge, et construction de l'app verte). Ce que ça change :
   - Un **nom coréen (ou très chargé en accents) collé depuis un Mac** dans la recherche n'est plus coupé au mauvais endroit : il est retrouvé.

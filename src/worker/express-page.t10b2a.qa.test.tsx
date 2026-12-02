@@ -429,7 +429,8 @@ describe("QA T10b2a — « Arrêt en cours » sans bouton", () => {
     // Le commerçant arrête pendant « En préparation », et le serveur des écrans
     // tombe en panne pendant le retrait (lecture des mises en page en échec).
     expect(await cancel(b.id, f.ids.A)).toMatchObject({ status: "ok" });
-    mock.control({ type: "http", path: "/api/layout", method: "GET", status: 500 });
+    // T23 : la recherche des layouts passe par le rapport d'utilisation du média (GET /layout les cache).
+    mock.control({ type: "http", path: "/api/library/usage/layouts/*", method: "GET", status: 500 });
     await runAll();
     mock.clearFaults();
     expect(await row(b.id)).toMatchObject({ status: "cancelled", xiboEventId: null });

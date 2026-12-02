@@ -13,12 +13,14 @@
 // média, hypothèse), alors que `type=playlist` couvre toute la page.
 //
 // RETROUVER SANS GET /layout : Xibo cache les layouts plein écran de
-// `GET /layout` (constat T23). La playlist est retrouvée par son nom exact
-// dans le dossier du client (`GET /playlist`), et son layout par le rapport
+// `GET /layout`, même filtré par `layoutId` (constat T23) : ce module ne
+// l'appelle JAMAIS. La playlist est retrouvée par son nom exact dans le
+// dossier du client (`GET /playlist`), et son layout par le rapport
 // d'utilisation de la playlist (`GET /playlist/usage/layouts/{playlistId}`,
-// comme la préparation d'un écran depuis T17). Une réponse perdue (création
-// de la playlist, ajout du média, création du layout) est donc reprise au
-// passage suivant, sans doublon.
+// comme la préparation d'un écran depuis T17) : nom, campagne, état de
+// publication et dossier sont lus sur la ligne du rapport. Une réponse perdue
+// (création de la playlist, ajout du média, création du layout, publication)
+// est donc reprise au passage suivant, sans doublon.
 //
 // T20 : le média est vérifié (« en cours de conversion ») avant d'être ajouté à
 // la playlist, et toute action qui l'utilise passe par `usingMedia`.
@@ -115,18 +117,22 @@ const byId = <T>(items: T[], id: (item: T) => number): T[] => [...items].sort((a
 const widgetHasMedia = (w: XiboWidget, xiboMediaId: number) =>
   Array.isArray(w.mediaIds) && w.mediaIds.map(Number).includes(xiboMediaId);
 
-/** Publie un layout encore brouillon ; renvoie le layout publié (Xibo peut changer son identifiant). */
-export async function publishIfDraft(xibo: XiboClient, layout: XiboLayout): Promise<XiboLayout> {
+/**
+ * Publie un layout encore brouillon ; renvoie le layout publié (Xibo peut
+ * changer son identifiant). « Pas un brouillon » (publication faite, réponse
+ * perdue) : l'état est relu sur le rapport d'utilisation de la playlist
+ * `playlistId` qu'il diffuse (T23 : jamais par `GET /layout`, qui le cache).
+ */
+export async function publishIfDraft(xibo: XiboClient, layout: XiboLayout, playlistId: number): Promise<XiboLayout> {
   if (Number(layout.publishedStatusId) === 1) return layout;
   try {
     const published = await xibo.publishLayout(layout.layoutId);
     return { ...layout, ...published, campaignId: published.campaignId ?? layout.campaignId };
   } catch (error) {
-    // « Pas un brouillon » : déjà publié (publication faite, réponse perdue).
     if (!(error instanceof XiboValidationError)) throw error;
-    const [current] = await xibo.listLayouts({ layoutId: layout.layoutId });
+    const current = (await xibo.listLayoutsUsingPlaylist(playlistId)).find((l) => Number(l.layoutId) === layout.layoutId);
     if (Number(current?.publishedStatusId) !== 1) throw error;
-    return { ...layout, ...current };
+    return { ...layout, publishedStatusId: 1 };
   }
 }
 
@@ -150,8 +156,9 @@ export async function findDedicatedPlaylists(
 
 /**
  * Layouts À NOUS qui diffusent la playlist (rapport d'utilisation) ; playlist
- * disparue → aucun. Une ligne sans nom est relue par GET /layout (sinon
- * ignorée) ; toute ligne qui n'est pas à nous est ignorée et notée.
+ * disparue → aucun. Toute ligne qui n'est pas à nous est ignorée et notée,
+ * y compris une ligne sans nom (sauf layout créé par cette tâche) : elle n'est
+ * pas relue par `GET /layout`, qui cache les layouts plein écran (T23).
  */
 export async function layoutsOfPlaylist(xibo: XiboClient, playlistId: number, o: Ownership): Promise<XiboLayoutUsage[]> {
   let rows: XiboLayoutUsage[];
@@ -163,16 +170,11 @@ export async function layoutsOfPlaylist(xibo: XiboClient, playlistId: number, o:
   }
   const ours: XiboLayoutUsage[] = [];
   for (const row of rows) {
-    let candidate = row;
-    if (typeof row.layout !== "string" && !o.createdIds?.has(row.layoutId)) {
-      const [read] = (await xibo.listLayouts({ layoutId: row.layoutId })).filter((l) => l.layoutId === row.layoutId);
-      if (read) candidate = { ...row, layout: read.layout, ...(read.folderId !== undefined ? { folderId: Number(read.folderId) } : {}) };
-    }
-    if (isOurLayout(candidate, o)) {
-      ours.push(candidate);
+    if (isOurLayout(row, o)) {
+      ours.push(row);
     } else {
       o.warn(
-        `layout n° ${row.layoutId} (« ${String(candidate.layout ?? "?")} », dossier ${String(candidate.folderId ?? "?")}) listé par le rapport d'utilisation de la playlist n° ${playlistId} : pas à nous, ignoré.`,
+        `layout n° ${row.layoutId} (« ${String(row.layout ?? "?")} », dossier ${String(row.folderId ?? "?")}) listé par le rapport d'utilisation de la playlist n° ${playlistId} : pas à nous, ignoré.`,
       );
     }
   }
@@ -181,11 +183,12 @@ export async function layoutsOfPlaylist(xibo: XiboClient, playlistId: number, o:
 
 /**
  * Ligne du rapport d'utilisation → layout complet (campagne propre et état de
- * publication). Si le rapport ne les donne pas, on relit le layout par
- * `GET /layout` ; s'il reste introuvable, erreur (réessayable) plutôt qu'une
- * mise en page dont on ne sait rien.
+ * publication). Si le rapport ne les donne pas : erreur (réessayable) plutôt
+ * qu'une mise en page dont on ne sait rien, et jamais de relecture par
+ * `GET /layout`, qui cache les layouts plein écran (T23). Aussi utilisé par la
+ * préparation des écrans.
  */
-async function toLayout(xibo: XiboClient, row: XiboLayoutUsage): Promise<XiboLayout> {
+export function layoutFromUsage(row: XiboLayoutUsage): XiboLayout {
   if (row.campaignId !== undefined && row.publishedStatusId !== undefined) {
     return {
       layoutId: row.layoutId,
@@ -195,8 +198,6 @@ async function toLayout(xibo: XiboClient, row: XiboLayoutUsage): Promise<XiboLay
       ...(row.folderId !== undefined ? { folderId: row.folderId } : {}),
     };
   }
-  const [read] = (await xibo.listLayouts({ layoutId: row.layoutId })).filter((l) => l.layoutId === row.layoutId);
-  if (read) return read;
   throw new XiboUnexpectedResponseError(
     `Réponse inattendue de Xibo pour GET /playlist/usage/layouts/{playlistId} : campagne ou état de publication du layout n° ${row.layoutId} absent.`,
     { operation: "GET /playlist/usage/layouts/{playlistId}" },
@@ -254,7 +255,7 @@ export async function ensureFullscreenContent(
   const row = rows.find((r) => r.publishedStatusId === 1) ?? rows[0];
   let layout: XiboLayout;
   if (row) {
-    layout = await toLayout(xibo, row);
+    layout = layoutFromUsage(row);
   } else {
     layout = await usingMedia(xibo, xiboMediaId, messages, () =>
       xibo.createFullscreenLayout({ id: playlist.playlistId, type: "playlist", backgroundColor: "#000000" }),
@@ -267,7 +268,7 @@ export async function ensureFullscreenContent(
     layout = await renameLayout(xibo, layout, name, folderId, input.warn);
   }
   const draft = layout;
-  layout = await usingMedia(xibo, xiboMediaId, messages, () => publishIfDraft(xibo, draft));
+  layout = await usingMedia(xibo, xiboMediaId, messages, () => publishIfDraft(xibo, draft, playlist.playlistId));
   return { playlist, layout };
 }
 
@@ -302,8 +303,8 @@ export const legacyName = (name: string, layoutId: number) => `${legacyPrefix(na
 /**
  * Anciens layouts `type=media` (avant T22) nommés exactement `name` (ou déjà
  * renommés `name-ancien-<id>`), dans le dossier du client s'il est indiqué :
- * par `GET /layout` (si Xibo les montre) et par le rapport d'utilisation du
- * média (Xibo cache les layouts plein écran de `GET /layout`). Jamais un
+ * par le rapport d'utilisation du média (T23 : jamais par `GET /layout`, qui
+ * cache les layouts plein écran, même filtré par nom). Jamais un
  * layout de `exclude` (layouts de la nouvelle forme) ni un layout dont la
  * campagne propre est dans `excludeCampaignIds` (layout courant). Le rapport du média est
  * une aide : s'il échoue (forme inattendue, média disparu), on continue sans
@@ -343,14 +344,13 @@ export async function findLegacyLayouts(
       );
     }
   };
-  for (const l of await xibo.listLayouts({ layout: name })) consider(l);
   if (xiboMediaId !== null) {
     try {
       for (const l of await xibo.listLayoutsUsingMedia(xiboMediaId)) consider(l);
     } catch (error) {
       if (!(error instanceof XiboNotFoundError || error instanceof XiboUnexpectedResponseError)) throw error;
       input.warn(
-        `anciens layouts « ${name} » non recherchés par le média Xibo n° ${xiboMediaId} (${error.message}) ; seuls ceux visibles par GET /layout sont retirés.`,
+        `anciens layouts « ${name} » non recherchés par le média Xibo n° ${xiboMediaId} (${error.message}) ; ils ne sont pas retirés.`,
       );
     }
   }

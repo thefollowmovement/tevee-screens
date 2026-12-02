@@ -61,6 +61,7 @@ import {
   type XiboScheduleEvent,
 } from "@/server/xibo";
 import { errorMessage } from "../deps";
+import { layoutFromUsage } from "./fullscreen-content";
 import { JobRefusedError, type JobHandler, type JobRun } from "./runner";
 import {
   assertScreenStillOwned,
@@ -221,39 +222,42 @@ async function findPlaylist(xibo: XiboClient, storedId: number | null, name: str
   return lowest(found, (p) => p.playlistId);
 }
 
-async function readLayout(xibo: XiboClient, layoutId: number): Promise<XiboLayout | undefined> {
-  return (await xibo.listLayouts({ layoutId })).find((l) => l.layoutId === layoutId);
+/** Ancien layout enregistré pour l'écran, à retirer après la bascule (identifiants enregistrés en base). */
+interface StaleLayout {
+  layoutId: number;
+  /** Sa campagne propre enregistrée ; `null` = inconnue (le layout n'est alors jamais supprimé). */
+  campaignId: number | null;
 }
 
 /**
- * Layout plein écran qui diffuse la playlist de l'écran :
- * - le layout enregistré, s'il existe ET diffuse bien cette playlist ;
- * - sinon un layout au nom stable qui diffuse cette playlist (créé, réponse
- *   perdue) ;
- * - `stale` : le layout enregistré qui existe encore mais ne diffuse PAS cette
- *   playlist (playlist recréée) ; à remplacer puis supprimer.
+ * Layout plein écran qui diffuse la playlist de l'écran, d'après le rapport
+ * d'utilisation de la playlist (T23 : jamais par `GET /layout`, qui cache les
+ * layouts plein écran sur le vrai Xibo 4.5.6, même filtré par `layoutId`) :
+ * - le layout enregistré, s'il figure dans le rapport ;
+ * - sinon un layout du rapport au nom stable (créé, réponse perdue) ;
+ * - `stale` : le layout enregistré absent du rapport (disparu, ou ne diffuse
+ *   plus cette playlist : playlist recréée) ; remplacé, puis retiré à
+ *   l'étape 5 s'il n'est plus planifié nulle part (introuvable → rien à faire).
+ * Campagne et état de publication sont lus sur la ligne du rapport (erreur
+ * réessayable s'ils manquent, jamais de création à l'aveugle).
  */
 async function findLayoutForPlaylist(
   xibo: XiboClient,
-  storedId: number | null,
+  stored: { layoutId: number | null; campaignId: number | null },
   playlist: XiboPlaylist,
   name: string,
-): Promise<{ layout?: XiboLayout; stale?: XiboLayout }> {
-  const using = new Set((await xibo.listLayoutsUsingPlaylist(playlist.playlistId)).map((l) => l.layoutId));
-  let stale: XiboLayout | undefined;
-  if (storedId !== null) {
-    const stored = await readLayout(xibo, storedId);
-    if (stored && using.has(stored.layoutId)) return { layout: stored };
-    stale = stored;
+): Promise<{ layout?: XiboLayout; stale?: StaleLayout }> {
+  const rows = await xibo.listLayoutsUsingPlaylist(playlist.playlistId);
+  let stale: StaleLayout | undefined;
+  if (stored.layoutId !== null) {
+    const row = rows.find((l) => Number(l.layoutId) === stored.layoutId);
+    if (row) return { layout: layoutFromUsage(row) };
+    stale = { layoutId: stored.layoutId, campaignId: stored.campaignId };
   }
   const names = new Set([fullscreenLayoutName(name), fullscreenLayoutName(playlist.name)]);
-  const candidates: XiboLayout[] = [];
-  for (const layoutId of using) {
-    if (layoutId === stale?.layoutId) continue;
-    const layout = await readLayout(xibo, layoutId);
-    if (layout && names.has(layout.layout)) candidates.push(layout);
-  }
-  return { layout: lowest(candidates, (l) => l.layoutId), stale };
+  const candidates = rows.filter((l) => typeof l.layout === "string" && names.has(l.layout));
+  const best = lowest(candidates, (l) => l.layoutId);
+  return { layout: best ? layoutFromUsage(best) : undefined, stale };
 }
 
 async function readAlwaysDayPart(xibo: XiboClient): Promise<XiboDayPart> {
@@ -414,10 +418,21 @@ async function detachFromOldGroups(c: Ctx, displayGroupId: number): Promise<void
  * Supprime l'ancien layout dédié (il ne diffusait plus la playlist de
  * l'écran). Son événement « toujours » sur le groupe a déjà été supprimé ;
  * s'il est encore planifié ailleurs (ajout à la main), on le garde.
+ * T23 : `GET /schedule` peut ignorer ses filtres et renvoyer les événements
+ * de tout le CMS (autres clients) : seuls ceux qui visent la campagne propre
+ * de CE layout comptent. Campagne inconnue : layout gardé (prudence).
  */
-async function removeStaleLayout(c: Ctx, stale: XiboLayout): Promise<void> {
+async function removeStaleLayout(c: Ctx, stale: StaleLayout, current: XiboLayout): Promise<void> {
   const { xibo, run } = c;
-  const remaining = await xibo.listScheduleEvents({ campaignId: stale.campaignId });
+  if (stale.layoutId === current.layoutId) return;
+  if (stale.campaignId === null || stale.campaignId === current.campaignId) {
+    run.deps.logger.warn(
+      `Tâche ${run.job.id} : ancien layout n° ${stale.layoutId} conservé, sa campagne propre n'est pas connue.`,
+    );
+    return;
+  }
+  const campaignId = stale.campaignId;
+  const remaining = (await xibo.listScheduleEvents({ campaignId })).filter((e) => Number(e.campaignId) === campaignId);
   if (remaining.length > 0) {
     run.deps.logger.warn(
       `Tâche ${run.job.id} : ancien layout n° ${stale.layoutId} conservé, encore planifié ailleurs (${remaining.length} événement(s)).`,
@@ -494,7 +509,12 @@ async function prepare(c: Ctx, saveIds: SaveIds) {
 
   // 4. Layout plein écran qui diffuse CETTE playlist, publié.
   await steps.start("layout");
-  const found = await findLayoutForPlaylist(xibo, screen.xiboLayoutId, playlist, name);
+  const found = await findLayoutForPlaylist(
+    xibo,
+    { layoutId: screen.xiboLayoutId, campaignId: screen.xiboCampaignId },
+    playlist,
+    name,
+  );
   const stale = found.stale;
   let layout = found.layout;
   if (!layout) {
@@ -508,10 +528,12 @@ async function prepare(c: Ctx, saveIds: SaveIds) {
       layout = await xibo.publishLayout(layout.layoutId);
     } catch (error) {
       // « Pas un brouillon » : déjà publié (publication faite, réponse perdue).
+      // Relu sur le rapport d'utilisation (T23 : caché de GET /layout).
       if (!(error instanceof XiboValidationError)) throw error;
-      const current = await readLayout(xibo, layout.layoutId);
-      if (!current || Number(current.publishedStatusId) !== 1) throw error;
-      layout = current;
+      const layoutId = layout.layoutId;
+      const current = (await xibo.listLayoutsUsingPlaylist(playlistId)).find((l) => Number(l.layoutId) === layoutId);
+      if (Number(current?.publishedStatusId) !== 1) throw error;
+      layout = { ...layout, publishedStatusId: 1 };
     }
   }
   const layoutName = fullscreenLayoutName(name);
@@ -542,7 +564,7 @@ async function prepare(c: Ctx, saveIds: SaveIds) {
       dayPartId: always.dayPartId,
     });
   }
-  if (stale) await removeStaleLayout(c, stale);
+  if (stale) await removeStaleLayout(c, stale, layout);
   await steps.done("schedule");
 
   // 6. Identifiants enregistrés (tous ensemble, pour confirmation).
@@ -581,8 +603,12 @@ async function release(c: Ctx) {
   const group = await findDisplayGroup(xibo, screen.xiboDisplayGroupId, name);
   let plan: EventPlan | undefined;
   if (group) {
-    const layout = screen.xiboLayoutId !== null ? await readLayout(xibo, screen.xiboLayoutId) : undefined;
-    const always = layout ? { campaignId: layout.campaignId, dayPartId: (await readAlwaysDayPart(xibo)).dayPartId } : null;
+    // Événement « toujours » de l'écran : il vise la campagne propre de son
+    // layout, enregistrée en base (T23 : le layout n'est pas relu, il est
+    // caché de GET /layout ; s'il a disparu, Xibo a retiré ses événements).
+    const layoutCampaignId = screen.xiboLayoutId !== null ? screen.xiboCampaignId : null;
+    const always =
+      layoutCampaignId !== null ? { campaignId: layoutCampaignId, dayPartId: (await readAlwaysDayPart(xibo)).dayPartId } : null;
     plan = planEvents(await eventsOfGroup(xibo, group.displayGroupId), group.displayGroupId, new Set(), always);
   }
   if (playlist) {

@@ -408,7 +408,8 @@ describe("QA T13a — alertes", () => {
   it("Xibo lent sur un écran (délai) : la vérification se termine, aucun faux écart", async () => {
     await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     await prepare(b.ids.screen2, b.ids.B, "Comptoir");
-    b.mock.control({ type: "http", path: "/api/layout*", method: "GET", delayMs: 200, times: 1 });
+    // T23 : le layout est lu par le rapport d'utilisation de la playlist (plus par GET /layout).
+    b.mock.control({ type: "http", path: "/api/playlist/usage/layouts/*", method: "GET", delayMs: 200, times: 1 });
     const r = await reconcileScreens(b.deps);
     expect(r.failed + r.checked).toBe(2);
     expect(r.drifts).toBe(0);
@@ -425,7 +426,8 @@ describe("QA T13a — alertes", () => {
         const value = Reflect.get(target, prop, target) as unknown;
         if (typeof value !== "function") return value;
         const method = (value as (...args: unknown[]) => unknown).bind(target);
-        if (prop !== "listLayouts") return method;
+        // T23 : le layout est lu par le rapport d'utilisation de la playlist (plus par GET /layout).
+        if (prop !== "listLayoutsUsingPlaylist") return method;
         return async (...args: unknown[]) => {
           ac.abort(); // arrêt du worker pendant la lecture du premier écran
           return method(...args);

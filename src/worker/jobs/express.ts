@@ -247,10 +247,15 @@ async function removeLegacyLayouts(c: Ctx, legacy: XiboLayoutUsage[], current: X
   }
 }
 
-/** Événements de type layout qui visent la campagne propre au layout de la diffusion. */
+/**
+ * Événements de type layout qui visent la campagne propre au layout de la
+ * diffusion. T23 : Xibo peut ignorer des filtres de `GET /schedule` (il ignore
+ * `eventId`) et renvoyer tous les événements du CMS : campagne ET type sont
+ * revérifiés ici, avant toute reprise, modification ou suppression.
+ */
 async function eventsOfLayout(c: Ctx, layoutCampaignId: number) {
   return (await c.xibo.listScheduleEvents({ campaignId: layoutCampaignId, eventTypeId: XIBO_EVENT_TYPE.layout })).filter(
-    (e) => e.campaignId === layoutCampaignId,
+    (e) => Number(e.campaignId) === layoutCampaignId && Number(e.eventTypeId) === XIBO_EVENT_TYPE.layout,
   );
 }
 

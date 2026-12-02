@@ -7,7 +7,7 @@ import "server-only";
 
 import type { XiboConfig } from "./config";
 import { formatXiboDate, type XiboDateInput } from "./dates";
-import { XiboUnexpectedResponseError, XiboValidationError } from "./errors";
+import { XiboNotFoundError, XiboUnexpectedResponseError, XiboValidationError } from "./errors";
 import { XiboHttp, type XiboBinary, type XiboMethod, type XiboRequestOptions } from "./http";
 import type {
   XiboAbout,
@@ -551,9 +551,35 @@ export class XiboClient {
 
   // --- Layouts ---------------------------------------------------------------
 
-  /** Layouts (nom filtré partiellement par Xibo : comparer le nom exact). */
+  /**
+   * Layouts (nom filtré partiellement par Xibo : comparer le nom exact).
+   * ATTENTION (T23, vrai Xibo 4.5.6) : les layouts créés par
+   * `POST /layout/fullscreen` n'y figurent JAMAIS, même filtré par `layoutId`.
+   * Pour retrouver un layout plein écran : `listLayoutsUsingPlaylist`,
+   * `listLayoutsUsingMedia` ou `isLayoutPresent`.
+   */
   async listLayouts(filter: XiboLayoutFilter = {}): Promise<XiboLayout[]> {
     return this.#http.paginate<XiboLayout>("/layout", { ...filter });
+  }
+
+  /**
+   * T23 : le layout existe-t-il ? `GET /layout/status/{layoutId}` (route du
+   * swagger). Sert quand le rapport d'utilisation ne suffit pas : le vrai Xibo
+   * 4.5.6 cache les layouts plein écran de `GET /layout`, même filtré par
+   * `layoutId`. Xibo relit ici le layout par son identifiant, comme pour le
+   * publier (ce qui marche pour un layout plein écran) : supposé, À VÉRIFIER
+   * sur le vrai Xibo (docs/xibo-api.md). Seul le code HTTP compte : réponse
+   * 2xx → oui, 404 → non ; toute autre erreur est levée (jamais « absent » par
+   * défaut).
+   */
+  async isLayoutPresent(layoutId: number): Promise<boolean> {
+    try {
+      await this.#http.request<unknown>("GET", "/layout/status/{layoutId}", { path: { layoutId } });
+      return true;
+    } catch (error) {
+      if (error instanceof XiboNotFoundError) return false;
+      throw error;
+    }
   }
 
   /** Renomme un layout (le dossier actuel est renvoyé pour le garder). */
@@ -666,6 +692,10 @@ export class XiboClient {
   /**
    * Événements planifiés (liste brute, récurrences non déroulées), ex. tous les
    * événements qui visent un groupe d'écrans.
+   * ATTENTION (T23) : le vrai Xibo 4.5.6 ignore au moins le filtre `eventId`
+   * (absent du swagger, donc absent d'ici) et renvoie alors tous les
+   * événements du CMS. L'appelant refiltre TOUJOURS localement (groupe,
+   * campagne, type, identifiant) avant d'agir.
    */
   async listScheduleEvents(filter: XiboScheduleFilter = {}): Promise<XiboScheduleEvent[]> {
     return this.#http.paginate<XiboScheduleEvent>("/schedule", { ...filter });
