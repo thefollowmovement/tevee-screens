@@ -238,7 +238,7 @@ describe("QA T13a — campagnes", () => {
     expect((await reconcileScreens(b.deps)).drifts).toBe(0);
     await runAll();
     expect((await reconcileScreens(b.deps)).drifts).toBe(0);
-    await resumeCampaign(b.ctx.a, campaign.id, { data });
+    await resumeCampaign(b.ctx.a, campaign.id, { data, now: b.deps.now() });
     expect((await reconcileScreens(b.deps)).drifts).toBe(0);
     await runAll();
     expect((await reconcileScreens(b.deps)).drifts).toBe(0);
