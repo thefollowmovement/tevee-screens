@@ -2,6 +2,23 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-02 08:20 — Session automatique
+- Tickets fusionnés : **T14v — recherche de la médiathèque et formes Unicode** (commit de fusion beb3a8a, 1 tour ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte**, 9 001 tests, et construction de l'app verte). Ce que ça change pour le commerçant :
+  - Un nom de fichier venu d'un **Mac** (où « é » est parfois enregistré comme « e » + accent séparé) est retrouvé quand on tape « é » au clavier, et inversement.
+  - Les **espaces spéciales** (espace fine, cadratin, espace japonaise…) dans un nom renommé sont lues comme une espace ordinaire par la recherche ; plusieurs espaces à la suite comptent comme une seule.
+  - Les **sauts de ligne invisibles** (copiés depuis un document) et les autres caractères invisibles sont ignorés des deux côtés : le nom et la recherche sont comparés sous exactement la même forme.
+  - Toujours uniquement parmi les médias du client (l'isolation est retestée : le client A ne voit jamais les médias du client B, l'admin dans l'espace de A ne voit que A).
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - La mise en forme se fait au moment de la recherche, dans la base (fonction `normalize` de PostgreSQL) : **pas de migration**, les noms déjà enregistrés ne sont pas modifiés. Détails : `docs/decisions.md`, section « 2026-12-02 — T14v ».
+  - **T14w créé** (à faire) : trois toutes petites reprises trouvées par la QA, très rares (nom coréen très long collé dans la recherche ; anciens noms enregistrés avec une tabulation avant le 1er décembre).
+  - Le faux `ffmpeg` est de nouveau présent sur la machine des sessions : la vérification complète a été lancée avec le vrai (comme d'habitude), elle est verte.
+- À vérifier par Mehdi sur le vrai Xibo : rien côté Xibo (la recherche reste dans Tevee). **Sur la vraie base PostgreSQL**, c'est important :
+  1. Lancer `SHOW server_version;` (il faut **13 ou plus**) et `SHOW server_encoding;` (il faut **UTF8**). Sinon la recherche de la médiathèque tomberait en erreur : prévenez-nous avant de mettre `develop` en production.
+  2. Depuis un Mac : envoyer un fichier nommé « Crème brûlée.png » depuis le Finder, puis copier son nom dans le Finder et le coller dans la recherche de la médiathèque : le fichier doit apparaître. Taper aussi « creme » sans accent (non trouvé, c'est normal) puis « CRÈME » en majuscules (doit le trouver).
+  3. Vérifier qu'un autre client ne voit jamais ce fichier dans sa recherche.
+- Prochain ticket : **T14w** (petites reprises de la recherche). Ensuite T22 (chez vous), T23, puis T19b (après votre réponse). **Toujours en attente de vos choix** : version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
 ## 2026-12-02 05:45 — Session automatique
 - Tickets fusionnés : **T14u — petites reprises sur les noms et la validation** (commit de fusion 19dbd69, 3 tours ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte**, 8 941 tests, et construction de l'app verte). Ce que ça change :
   - Le nom d'origine d'un fichier envoyé dans la médiathèque garde ses **emojis composés** (« 👨‍👩‍👧 ») et ses **espaces insécables** (« 10 € »). Les caractères invisibles dangereux restent retirés.
