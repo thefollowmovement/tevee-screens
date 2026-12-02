@@ -1,11 +1,11 @@
 // T14w : caractères de contrôle d'un ancien nom (enregistré avant T14t, qui
-// les refuse désormais à l'écriture) et de la recherche, traités à
-// l'identique des deux côtés (`cleanSearch` et `searchableText`,
-// src/server/auth/repositories/media.ts) :
-// - contrôles qui sont des blancs (tabulation, saut de ligne, tabulation
-//   verticale, saut de page, retour chariot, U+0085) → une espace, regroupée
-//   avec les autres ;
-// - autres contrôles Cc (U+0001…, DEL, C1) → retirés.
+// les refuse désormais à l'écriture), règle asymétrique
+// (src/server/auth/repositories/media.ts) :
+// - nom (`searchableText`) : contrôles qui sont des blancs (tabulation, saut
+//   de ligne, tabulation verticale, saut de page, retour chariot, U+0085) →
+//   une espace, regroupée avec les autres ; autres contrôles Cc retirés ;
+// - recherche (`cleanSearch`, inchangée depuis T14v) : tous les contrôles
+//   retirés, comme dans le nom gardé à l'envoi d'un fichier.
 // Les noms sont insérés directement en base (la garde refuserait ces
 // caractères), identiques chez les clients A et B : une fuite se verrait.
 // Coupe de la recherche longue : après la forme NFC, sans perdre un nom.
@@ -65,11 +65,13 @@ async function trouveSeulement(search: string, ...cles: Cle[]): Promise<void> {
   expect(await cherche(f.ctx.adminAsA, search), JSON.stringify(search)).toEqual(deA);
 }
 
-describe("T14w — cleanSearch : contrôles blancs lus comme une espace, autres retirés", () => {
-  it("tabulation, saut de ligne, retour chariot, tabulation verticale, saut de page, U+0085 → une espace", () => {
-    for (const blanc of ["\t", "\n", "\r", "\u000b", "\u000c", "\u0085", "\r\n", "\t  \n"]) {
-      expect(cleanSearch(`Plat${blanc}du jour`), JSON.stringify(blanc)).toBe("Plat du jour");
+describe("T14w — cleanSearch : tous les contrôles retirés (comme T14v) ; listes du nom", () => {
+  it("tabulation, saut de ligne, retour chariot, tabulation verticale, saut de page, U+0085 : retirés de la recherche", () => {
+    for (const blanc of ["\t", "\n", "\r", "\u000b", "\u000c", "\u0085", "\r\n"]) {
+      expect(cleanSearch(`Plat${blanc}du jour`), JSON.stringify(blanc)).toBe("Platdu jour");
     }
+    // Une vraie espace à côté reste une espace.
+    expect(cleanSearch("Plat\t \u00a0\ndu jour")).toBe("Plat du jour");
   });
 
   it("autres contrôles (NUL, U+0001, U+001F, DEL, C1 hors U+0085) : retirés, sans espace", () => {
@@ -107,22 +109,24 @@ describe("T14w — ancien nom avec des caractères de contrôle (garde, PGlite)"
     await trouveSeulement("plat du JOUR.png", "tabulation");
   });
 
-  it("recherche collée avec la tabulation : trouve l'ancien nom ET le nom ordinaire", async () => {
-    await trouveSeulement("Plat\tdu jour", "tabulation", "ordinaire");
-    await trouveSeulement(NOMS.tabulation, "tabulation");
+  // Limite connue, voir docs/decisions.md (T14w) : la recherche retire tous
+  // les contrôles (comme le nom gardé à l'envoi d'un fichier), le nom lit
+  // les contrôles blancs comme une espace. Coller dans la recherche un ancien
+  // nom qui contenait une tabulation donne « Platdu jour » : non retrouvé.
+  it("limite connue : la recherche collée « Plat⇥du jour » (lue « Platdu jour ») ne retrouve pas l'ancien nom", async () => {
+    expect(cleanSearch("Plat\tdu jour")).toBe("Platdu jour");
+    await trouveSeulement("Plat\tdu jour");
+    await trouveSeulement(NOMS.tabulation);
   });
 
   it("saut de ligne, retour chariot + saut de ligne : lus comme une seule espace", async () => {
     await trouveSeulement("Menu du soir", "ligne");
-    await trouveSeulement(NOMS.ligne, "ligne");
     await trouveSeulement("Happy hour", "retour");
-    await trouveSeulement("Happy\n\nhour", "retour");
     await trouveSeulement("Menudu");
   });
 
   it("tabulation verticale, saut de page et U+0085 à la suite : une seule espace", async () => {
     await trouveSeulement("Brunch dimanche", "divers");
-    await trouveSeulement(NOMS.divers, "divers");
   });
 
   it("autres contrôles (U+0001, DEL, U+009F) : retirés du nom, pas lus comme une espace", async () => {
@@ -137,13 +141,15 @@ describe("T14w — ancien nom avec des caractères de contrôle (garde, PGlite)"
     for (const id of Object.values(idsA)) expect(deB).not.toContain(id);
   });
 
-  it("même forme en SQL (`searchableText`) et en JavaScript (`cleanSearch`)", async () => {
-    for (const nom of [...Object.values(NOMS), "a\t \n b", "\u0001\t\u0085x​ y\u007f"]) {
+  it("même forme en SQL (`searchableText`) et en JavaScript (`cleanSearch`), contrôles blancs du nom lus comme une espace", async () => {
+    for (const nom of [...Object.values(NOMS), "a\t\u2003\n\u00a0b", "\u0001\t\u0085x\u200b\u2028y\u007f"]) {
       const result = (await f.handle.db.execute(sql`select ${searchableText(sql`${nom}::text`)} as v`)) as unknown as
         | { rows: { v: string }[] }
         | { v: string }[];
       const rows = Array.isArray(result) ? result : result.rows;
-      expect(rows[0]!.v.trim(), JSON.stringify(nom)).toBe(cleanSearch(nom));
+      // Seul écart (règle asymétrique T14w) : dans le nom, un contrôle blanc vaut une espace.
+      const attendu = cleanSearch(nom.replace(/[\t\n\v\f\r\u0085]/gu, " "));
+      expect(rows[0]!.v.trim(), JSON.stringify(nom)).toBe(attendu);
     }
   });
 });

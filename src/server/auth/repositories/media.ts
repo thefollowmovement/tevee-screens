@@ -80,23 +80,24 @@ export const MAX_SEARCH_LENGTH = 100;
  * Caractères de contrôle (Cc) qui sont des blancs (T14w) : tabulation, saut de
  * ligne, tabulation verticale, saut de page, retour chariot (les seuls Cc que
  * `\s` de JavaScript lit comme des blancs) et U+0085 (blanc pour Unicode).
- * Lus comme une espace, des deux côtés (recherche et nom) ; les autres
- * contrôles sont retirés.
+ * Lus comme une espace dans le NOM seulement (ancien nom d'avant T14t) ; la
+ * recherche, elle, retire tous les contrôles (voir `cleanSearch`).
  */
 const BLANK_CONTROL = /[\t\n\v\f\r\u0085]/u;
-const BLANK_CONTROLS = new RegExp(BLANK_CONTROL.source, "gu");
 
 /**
- * Recherche nettoyée : contrôles qui sont des blancs (tabulation, saut de
- * ligne…, `BLANK_CONTROL`) lus comme une espace, autres contrôles (NUL…)
- * retirés, sans caractères de mise en forme (liants U+200C/U+200D compris),
- * sans séparateurs de ligne ou de paragraphe (U+2028, U+2029, retirés comme
- * dans le nom gardé d'un fichier), sans moitié d'emoji isolée, en forme
- * composée NFC (« é » d'un seul caractère, même collé depuis un nom de
- * fichier de Mac où l'accent est séparé), espaces (insécables et toute la
- * catégorie Zs comprises) regroupées en une espace ordinaire, longueur bornée.
- * Comparée au nom vu par `searchableName` (même forme, T14v, T14w), pas au
- * nom brut.
+ * Recherche nettoyée : sans caractères de contrôle (NUL, tabulation, saut de
+ * ligne… tous retirés, comme dans le nom gardé à l'envoi d'un fichier) ni de
+ * mise en forme (liants U+200C/U+200D compris), sans séparateurs de ligne ou
+ * de paragraphe (U+2028, U+2029, retirés comme dans le nom gardé d'un
+ * fichier), sans moitié d'emoji isolée, en forme composée NFC (« é » d'un
+ * seul caractère, même collé depuis un nom de fichier de Mac où l'accent est
+ * séparé), espaces (insécables et toute la catégorie Zs comprises) regroupées
+ * en une espace ordinaire, longueur bornée. Comparée au nom vu par
+ * `searchableName` (même forme, T14v), pas au nom brut. Seul écart (T14w) :
+ * dans le nom, un contrôle blanc (tabulation…) est lu comme une espace ; une
+ * recherche collée depuis un ancien nom qui en contenait ne le retrouve donc
+ * pas (limite connue, voir docs/decisions.md).
  *
  * La coupe à `MAX_SEARCH_LENGTH` se fait en dernier, après la forme NFC, par
  * points de code : une lettre et ses accents (ou une syllabe coréenne collée
@@ -110,7 +111,6 @@ const BLANK_CONTROLS = new RegExp(BLANK_CONTROL.source, "gu");
 export function cleanSearch(search: unknown): string {
   if (typeof search !== "string") return "";
   const cleaned = search
-    .replace(BLANK_CONTROLS, " ")
     .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, "")
     .normalize("NFC")
     .replace(/\s+/gu, " ")
@@ -135,8 +135,9 @@ export type NameSearchCharacters = {
  * en forme invisible Cf, liants U+200C/U+200D compris, et séparateurs
  * U+2028/U+2029) et `controls` (autres contrôles Cc, sauf le caractère nul
  * que PostgreSQL refuse dans un texte et qui ne peut donc pas être dans un
- * nom) → retirés. Mêmes règles que `cleanSearch` (les moitiés d'emoji sont
- * refusées dans un nom).
+ * nom) → retirés. Mêmes règles que `cleanSearch`, sauf les contrôles blancs
+ * que la recherche retire (règle asymétrique, T14w ; les moitiés d'emoji
+ * sont refusées dans un nom).
  *
  * Calculé une fois, au premier usage, à partir des catégories Unicode du
  * moteur JavaScript. Gardé paresseux (T14w) : la boucle sur les ~1,1 million
@@ -164,7 +165,8 @@ export function nameSearchCharacters(): NameSearchCharacters {
 
 /**
  * Texte (nom d'un média) sous la forme de la recherche (T14u, T14v, T14w) :
- * mêmes règles que `cleanSearch`, en SQL. Espaces de la catégorie Zs et
+ * mêmes règles que `cleanSearch`, en SQL (sauf les contrôles blancs, lus
+ * comme une espace ici et retirés dans la recherche). Espaces de la catégorie Zs et
  * contrôles qui sont des blancs (tabulation, saut de ligne…) → espace
  * ordinaire, invisibles Cf, séparateurs U+2028/U+2029 et autres contrôles
  * retirés (`translate` supprime les caractères sans remplaçant), suites
