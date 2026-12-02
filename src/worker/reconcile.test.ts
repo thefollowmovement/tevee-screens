@@ -441,7 +441,8 @@ describe("réconciliation : attendu modifié pendant la lecture de Xibo", () => 
         const value = Reflect.get(target, prop, target) as unknown;
         if (typeof value !== "function") return value;
         const method = (value as (...args: unknown[]) => unknown).bind(target);
-        if (prop !== "listLayouts") return method;
+        // T23 : le layout est lu par le rapport d'utilisation de la playlist (plus par GET /layout).
+        if (prop !== "listLayoutsUsingPlaylist") return method;
         return async (...args: unknown[]) => {
           if (!changed) {
             changed = true;

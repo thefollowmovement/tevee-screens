@@ -524,6 +524,12 @@ interface RouteDef {
   mockOnly?: boolean;
   /** Route d'authentification (non décrite en client_credentials dans le swagger). */
   auth?: boolean;
+  /**
+   * T23 : paramètres ABSENTS du swagger, acceptés en mode strict mais jamais
+   * lus, parce que le vrai Xibo les ignore (constaté) : ex. `eventId` sur
+   * GET /schedule. Le gestionnaire ne peut pas les lire (Params ne les connaît pas).
+   */
+  ignoredParams?: string[];
   handler: (ctx: Ctx, path: Record<string, string>, q: Params) => Reply | Promise<Reply>;
 }
 
@@ -1205,10 +1211,14 @@ export const ROUTES: RouteDef[] = [
       const campagne = q.int("campaignId");
       // T22 : zones renvoyées seulement avec embed=regions (comme Xibo).
       const avecZones = (q.str("embed") ?? "").split(",").includes("regions");
-      // T22/T23 : layouts plein écran cachés, comme sur le vrai Xibo 4.5.6 (si activé).
-      if (state.hideFullscreenLayouts) return paginer([], q);
+      // T23 : comme le vrai Xibo 4.5.6, les layouts créés par POST /layout/fullscreen
+      // (tous ceux du mock) n'apparaissent JAMAIS, quel que soit le filtre
+      // (`layoutId`, nom…). Seule exception : un test qui met explicitement
+      // `hideFullscreenLayouts = false` pour simuler un layout visible.
+      const caches = state.hideFullscreenLayouts !== false;
       const liste = [...state.layouts.values()].filter(
         (l) =>
+          !(caches && l.fullscreen) &&
           (q.int("layoutId") === undefined || l.layoutId === q.int("layoutId")) &&
           nomContient(l.layout, q.str("layout")) &&
           (campagne === undefined || (state.campaigns.get(campagne)?.layoutIds ?? []).includes(l.layoutId)) &&
@@ -1217,6 +1227,18 @@ export const ROUTES: RouteDef[] = [
           (q.int("folderId") === undefined || l.folderId === q.int("folderId")),
       );
       return paginer(liste.map(avecZones ? layoutJsonAvecZones : layoutJson), q);
+    },
+  },
+  {
+    // T23 : relit le layout par son identifiant, y compris un layout plein
+    // écran (caché de GET /layout). Forme du corps sur le vrai Xibo non relevée
+    // (le client ne lit que le code HTTP) : ici le layout et son état. 404 si absent.
+    method: "GET",
+    path: "/layout/status/{layoutId}",
+    params: [],
+    handler: ({ state }, p) => {
+      const l = getOr404(state.layouts, pathInt(p, "layoutId"), "Layout");
+      return ok({ ...layoutJson(l), status: 1, statusMessage: null });
     },
   },
   {
@@ -1301,6 +1323,7 @@ export const ROUTES: RouteDef[] = [
         sourceId: id,
         folderId: source.folderId,
         regions: [zone],
+        fullscreen: true,
       };
       state.layouts.set(layoutId, l);
       state.campaigns.set(campaignId, { campaignId, isLayoutSpecific: 1, layoutIds: [layoutId] });
@@ -1370,8 +1393,13 @@ export const ROUTES: RouteDef[] = [
     method: "GET",
     path: "/schedule",
     params: ["displayGroupIds", "campaignId", "eventTypeId", ...PAGINATION],
+    // T23 : le vrai Xibo 4.5.6 ignore `eventId` (absent du swagger) et renvoie
+    // tous les événements du CMS, y compris ceux des autres clients.
+    ignoredParams: ["eventId"],
     handler: (ctx, _p, q) => {
       const groupes = q.intArray("displayGroupIds");
+      // T23 (pilotage des tests) : pire cas, tous les filtres ignorés.
+      if (ctx.state.scheduleFiltersIgnored) return paginer([...ctx.state.events.values()].map((e) => eventJson(ctx.state, e)), q);
       const liste = [...ctx.state.events.values()].filter(
         (e) =>
           (!groupes || groupes.length === 0 || e.displayGroupIds.some((g) => groupes.includes(g))) &&
@@ -1758,7 +1786,8 @@ export async function startMockXibo(options: MockXiboOptions = {}): Promise<Mock
 
     const declares = new Set([...r.params]);
     if (opts.strictParams) {
-      const inconnus = [...valeurs.keys()].filter((k) => !declares.has(k));
+      const ignores = new Set(r.ignoredParams ?? []);
+      const inconnus = [...valeurs.keys()].filter((k) => !declares.has(k) && !ignores.has(k));
       if (inconnus.length > 0) return envoyer(res, erreurXibo(400, `Unknown parameter(s) for ${methode} ${r.path} (mock strict mode): ${inconnus.join(", ")}`));
     }
     const path = Object.fromEntries(r.noms.map((nom, i) => [nom, decodeURIComponent(m[i + 1])]));

@@ -163,7 +163,8 @@ describe("diffusion express — QA tour 3 (annulée pendant un lancement en éch
     const created = await launch({ ctx, mediaId: opts.mediaId, screenIds: opts.screenIds });
     await runNextJob(b.deps, JOB_HANDLERS);
     await cancelExpressBroadcast(ctx, created.broadcast.id, { data });
-    b.mock.control({ type: "http", path: "/api/layout", method: "GET", status: 503, times: 2 });
+    // T23 : la recherche des layouts passe par le rapport d'utilisation du média (GET /layout les cache).
+    b.mock.control({ type: "http", path: "/api/library/usage/layouts/*", method: "GET", status: 503, times: 2 });
     await runAll();
     expect((await job(created.job.id)).status).toBe("failed");
     expect(await row(created.broadcast.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
@@ -259,7 +260,8 @@ describe("diffusion express — QA tour 3 (annulée pendant un lancement en éch
   describe("Xibo qui revient, pas de boucle ni de doublon", () => {
     it("Xibo indisponible pendant 2 essais du retrait après échec, cycles entre deux : aucune tâche en double, retiré au 3e essai", async () => {
       const { broadcast } = await cancelledWithLostEvent();
-      b.mock.control({ type: "http", path: "/api/layout", method: "GET", status: 503, times: 2 });
+      // T23 : la recherche des layouts passe par le rapport d'utilisation du média (GET /layout les cache).
+      b.mock.control({ type: "http", path: "/api/library/usage/layouts/*", method: "GET", status: 503, times: 2 });
       expect(await scheduleExpressCleanups(b.deps)).toBe(1);
       for (let attempt = 1; attempt <= 2; attempt++) {
         expect(await runNextJob(b.deps, JOB_HANDLERS)).toBeTruthy();
@@ -281,7 +283,8 @@ describe("diffusion express — QA tour 3 (annulée pendant un lancement en éch
       const { broadcast } = await cancelledWithLostEvent();
       // Xibo en panne longtemps : la tâche de retrait échoue définitivement.
       const alertsBefore = await jobFailedAlerts();
-      b.mock.control({ type: "http", path: "/api/layout", method: "GET", status: 503 });
+      // T23 : la recherche des layouts passe par le rapport d'utilisation du média (GET /layout les cache).
+      b.mock.control({ type: "http", path: "/api/library/usage/layouts/*", method: "GET", status: 503 });
       expect(await workerCycles(4)).toBe(1);
       const alertsAfter = await jobFailedAlerts();
       // L'équipe Tevee est alertée de l'échec du retrait.

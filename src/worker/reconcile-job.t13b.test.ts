@@ -145,8 +145,11 @@ describe("Revérifier : résultat de la tâche", () => {
     const from = b.mock.requests().length;
     await reverify(screen.id);
     expect((await openDrifts()).map((a) => a.clientId)).toEqual([b.ids.A]);
-    // Un seul écran lu : une seule lecture de layout.
-    expect(apiRequests(from).filter((r) => r.path.startsWith("/api/layout"))).toHaveLength(1);
+    // Un seul écran lu : une seule lecture de layout (T23 : par le rapport
+    // d'utilisation de la playlist, GET /layout cachant les layouts plein écran).
+    expect(
+      apiRequests(from).filter((r) => r.path.startsWith("/api/layout") || r.path.startsWith("/api/playlist/usage/layouts")),
+    ).toHaveLength(1);
   });
 
   it("publication en cours sur l'écran → « reportée », rien lu dans Xibo, alertes inchangées", async () => {
