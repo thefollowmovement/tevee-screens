@@ -65,6 +65,27 @@ describe("routes du mock conformes au swagger", () => {
     expect(fautes).toEqual([]);
   });
 
+  it("T29 : paramètres ignorés volontairement (comme le vrai Xibo) : liste figée, aucun déclaré dans le swagger", () => {
+    // Ajouter un paramètre ignoré oblige à modifier cette liste : on le voit.
+    const ignores = MOCK_ROUTES.flatMap((r) => r.ignoredParams.map((nom) => `${r.method} ${r.path} : ${nom}`));
+    expect(ignores).toEqual(["GET /schedule : eventId"]);
+    // Exceptions : paramètre ignoré par le Xibo simulé alors que le swagger le
+    // déclare. Chaque ligne doit dire d'où vient le constat, par exemple :
+    //   "GET /route : param", // ignoré par le vrai Xibo 4.5.6, constaté par Mehdi (date)
+    // Aucune aujourd'hui : `eventId` de GET /schedule est absent du swagger.
+    const exceptions = new Set<string>([]);
+    const fautes: string[] = [];
+    for (const r of MOCK_ROUTES) {
+      const declares = (swagger.paths[r.path]?.[r.method.toLowerCase()]?.parameters ?? []).map((p) => p.name);
+      for (const nom of r.ignoredParams) {
+        const cle = `${r.method} ${r.path} : ${nom}`;
+        if (r.params.includes(nom)) fautes.push(`${cle} : à la fois lu et ignoré`);
+        if (declares.includes(nom) && !exceptions.has(cle)) fautes.push(`${cle} : déclaré dans le swagger`);
+      }
+    }
+    expect(fautes).toEqual([]);
+  });
+
   it("les seules routes propres au mock sont documentées comme telles", () => {
     expect(MOCK_ROUTES.filter((r) => r.mockOnly).map((r) => `${r.method} ${r.path}`)).toEqual([
       "GET /display/screenshot/{displayId}",

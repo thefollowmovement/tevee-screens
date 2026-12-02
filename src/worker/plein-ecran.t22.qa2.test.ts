@@ -273,7 +273,9 @@ describe("QA T22 tour 2 — diffusion express : lignes du rapport qui ne sont PA
     });
   });
 
-  it("ligne SANS nom NI dossier, layout de B visible par GET /layout (dossier de B) : relu, puis ignoré", async () => {
+  // T29 : titre corrigé. Depuis T23, une ligne sans nom n'est plus relue par
+  // GET /layout : elle est ignorée d'office, même si le layout y est visible.
+  it("ligne SANS nom NI dossier, layout de B même visible par GET /layout (dossier de B) : ignorée sans relecture", async () => {
     b.mock.state.hideFullscreenLayouts = false;
     await attaque(async (ctx) => {
       // Même nom que le nôtre, mais dans le dossier de B : seule la relecture le trahit.

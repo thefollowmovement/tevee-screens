@@ -158,7 +158,10 @@ describe("T17 — client listLayoutsUsingPlaylist", () => {
     reponse('{"data":[{"layout":"sans id"}]}', { "X-Total-Count": "1" });
     expect(await erreurDe(c().listLayoutsUsingPlaylist(604))).toBeInstanceOf(XiboUnexpectedResponseError);
     banc.mock.clearFaults();
-    reponse('[{"layoutId":"5"}]');
+    // T29 : `"5"` (texte fait uniquement de chiffres) est maintenant accepté et
+    // converti (src/server/xibo/reprises.t29.test.ts) ; un texte qui n'est pas
+    // un entier reste une erreur.
+    reponse('[{"layoutId":"5a"}]');
     expect(await erreurDe(c().listLayoutsUsingPlaylist(604))).toBeInstanceOf(XiboUnexpectedResponseError);
   });
 });

@@ -341,14 +341,12 @@ describe("QA T23 — GET /schedule ignore TOUS ses filtres : parcours complet à
 });
 
 describe("QA T23 — identifiants renvoyés en texte par GET /schedule", () => {
-  // DÉFAUT NON CORRIGÉ (antérieur à T23, présent depuis T06a, non bloquant pour
-  // T23) : prepare-screen.ts `planEvents` compare `allowed.has(e.event.eventId)`
-  // sans `Number(...)`. Si Xibo renvoie `eventId` en texte, l'événement de
-  // l'express EN COURS du client lui-même est supprimé à la repréparation de son
-  // écran (aucun autre client touché). Correctif d'une ligne vérifié en local :
-  // `allowed.has(Number(e.event.eventId))`. Le vrai Xibo semble renvoyer des
-  // entiers (à confirmer par Mehdi) ; passer ce test en `it` une fois corrigé.
-  it.fails("repréparation : l'express en cours du client n'est pas supprimée, pas de second événement « toujours »", async () => {
+  // Défaut trouvé par la QA de T23 (présent depuis T06a), corrigé par T29 (était
+  // un `it.fails`) : prepare-screen.ts `planEvents` comparait
+  // `allowed.has(e.event.eventId)` sans conversion ; avec un `eventId` en texte,
+  // l'événement de l'express EN COURS du client était supprimé à la
+  // repréparation de son écran. Les identifiants sont maintenant lus en nombres.
+  it("repréparation : l'express en cours du client n'est pas supprimée, pas de second événement « toujours »", async () => {
     const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     const cafe = await makeMedia("Café", b.ids.A);
     const xa = await express(b.ctx.a, cafe.id, [s1.id], 3 * HOUR);
