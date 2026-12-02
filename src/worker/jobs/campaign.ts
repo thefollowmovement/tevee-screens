@@ -24,6 +24,14 @@
 // Dans les trois cas, les événements NON enregistrés en base qui visent l'un
 // des contenus de la campagne (actuel ou ancien) sont aussi supprimés.
 //
+// T24 : une fois les événements écrits (créés, mis à jour ou supprimés),
+// collectNow sur chaque groupe d'écrans touché — anciens ET nouveaux écrans —,
+// une seule fois par groupe et par passage, seulement sur les groupes des
+// écrans du client de la tâche. Sans ce signal, l'écran n'apprend le
+// changement qu'à sa prochaine vérification (intervalle de son profil). Un
+// échec du signal est écrit au journal du worker et ne fait jamais échouer
+// la campagne.
+//
 // IDEMPOTENT : chaque objet est cherché (playlist par son nom exact dans le
 // dossier du client, layout par le rapport d'utilisation de sa playlist —
 // Xibo cache les layouts plein écran de GET /layout —, campagne Xibo par son
@@ -127,6 +135,8 @@ interface Ctx {
   xibo: XiboClient;
   campaign: Campaign;
   clientId: string;
+  /** T24 : groupes d'écrans dont les événements ont été écrits pendant ce passage. */
+  touched: Set<number>;
 }
 
 const warnOf = (c: Ctx) => (message: string) => c.run.deps.logger.warn(`Tâche ${c.run.job.id} (sync_campaign) : ${message}`);
@@ -280,6 +290,7 @@ async function cleanupContent(c: Ctx, keep: Content, recorded: number[]): Promis
 
 async function removeEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<void> {
   for (const event of events) {
+    c.touched.add(event.displayGroupId);
     await ignoreNotFound(() => c.xibo.deleteScheduleEvent(event.xiboEventId));
     await forgetEvent(c, event);
   }
@@ -304,6 +315,8 @@ async function removeUnrecordedEvents(c: Ctx): Promise<void> {
     const events = await c.xibo.listScheduleEvents({ campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign });
     for (const e of events) {
       if (e.campaignId !== xiboCampaignId || known.has(e.eventId)) continue;
+      // Groupes notés pour collectNow (filtrés ensuite : seulement ceux du client).
+      for (const g of e.displayGroups ?? []) c.touched.add(Number(g.displayGroupId));
       await ignoreNotFound(() => c.xibo.deleteScheduleEvent(e.eventId));
     }
   }
@@ -324,6 +337,7 @@ async function syncEvents(c: Ctx, xiboCampaignId: number, displayGroupIds: numbe
     recorded.filter((e) => !displayGroupIds.includes(e.displayGroupId)),
   );
   for (const groupId of displayGroupIds) {
+    c.touched.add(groupId);
     const mine = recorded.filter((e) => e.displayGroupId === groupId);
     let kept = false;
     for (const event of mine) {
@@ -355,6 +369,47 @@ async function syncEvents(c: Ctx, xiboCampaignId: number, displayGroupIds: numbe
     } else {
       const created = await c.xibo.createScheduleEvent(input(groupId));
       await recordEvent(c, created.eventId, groupId);
+    }
+  }
+}
+
+// --- Signal aux écrans (T24) -----------------------------------------------------
+
+/**
+ * collectNow sur chaque groupe noté dans `c.touched`, une seule fois par
+ * groupe pendant ce passage. Seulement les groupes d'écrans du client de la
+ * tâche (relus via la garde) : jamais le groupe d'un autre client, même si
+ * un ancien événement le visait. Jamais bloquant : tout échec est journalisé.
+ */
+async function notifyScreens(c: Ctx, sent: Set<number>): Promise<void> {
+  const pending = [...c.touched].filter((id) => Number.isInteger(id) && id > 0 && !sent.has(id));
+  c.touched.clear();
+  if (pending.length === 0) return;
+  let ours: Set<number>;
+  try {
+    ours = new Set(
+      (await c.run.data.screens.list(c.run.access)).flatMap((s) =>
+        s.clientId === c.clientId && s.xiboDisplayGroupId !== null ? [s.xiboDisplayGroupId] : [],
+      ),
+    );
+  } catch (error) {
+    warnOf(c)(
+      `écrans non prévenus (liste des écrans illisible : ${error instanceof Error ? error.message : String(error)}) ; ils prendront la campagne à leur prochaine vérification.`,
+    );
+    return;
+  }
+  for (const id of pending) {
+    sent.add(id);
+    if (!ours.has(id)) {
+      warnOf(c)(`groupe d'écrans n° ${id} : pas à ce client, non prévenu.`);
+      continue;
+    }
+    try {
+      await c.xibo.collectNow(id);
+    } catch (error) {
+      warnOf(c)(
+        `collectNow impossible sur le groupe ${id} (${error instanceof Error ? error.message : String(error)}) ; l'écran prendra la campagne à sa prochaine vérification.`,
+      );
     }
   }
 }
@@ -409,47 +464,58 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     if (error instanceof NotFoundError) return { status: "succeeded" };
     throw error;
   }
-  const c: Ctx = { run, xibo: deps.xibo, campaign: state.campaign, clientId: job.clientId };
+  const c: Ctx = { run, xibo: deps.xibo, campaign: state.campaign, clientId: job.clientId, touched: new Set() };
+  const sent = new Set<number>();
+  try {
+    if (c.campaign.deletingAt !== null) {
+      const steps = new Steps(run, DELETE_LABELS);
+      await steps.start("events");
+      await removeEvents(c, state.events);
+      await removeUnrecordedEvents(c);
+      await notifyScreens(c, sent);
+      await steps.done("events");
+      await steps.start("cleanup");
+      await cleanupContent(c, { xiboCampaignId: null, xiboLayoutIds: [], playlistIds: [] }, state.campaign.xiboLayoutIds);
+      await saveContent(c, { xiboCampaignId: null, xiboLayoutIds: [], xiboContentKey: null });
+      await steps.done("cleanup");
+      await steps.start("row");
+      await deps.db.delete(campaigns).where(campaignOfJob(c));
+      await steps.done("row");
+      return { status: "succeeded" };
+    }
 
-  if (c.campaign.deletingAt !== null) {
-    const steps = new Steps(run, DELETE_LABELS);
+    if (c.campaign.status === "paused") {
+      const steps = new Steps(run, PAUSE_LABELS);
+      await steps.start("events");
+      await removeEvents(c, state.events);
+      await removeUnrecordedEvents(c);
+      await notifyScreens(c, sent);
+      await steps.done("events");
+      return succeeded;
+    }
+
+    const steps = new Steps(run, LABELS);
+    const { xiboMediaIds, displayGroupIds } = await activeTargets(run, c.campaign);
+    await steps.start("content");
+    const content = await ensureContent(c, xiboMediaIds);
+    await steps.done("content");
     await steps.start("events");
-    await removeEvents(c, state.events);
+    await syncEvents(c, content.xiboCampaignId!, displayGroupIds, state.events);
     await removeUnrecordedEvents(c);
+    // Après la bascule des événements (création, horaire, écrans, designs, migration T22).
+    await notifyScreens(c, sent);
     await steps.done("events");
     await steps.start("cleanup");
-    await cleanupContent(c, { xiboCampaignId: null, xiboLayoutIds: [], playlistIds: [] }, state.campaign.xiboLayoutIds);
-    await saveContent(c, { xiboCampaignId: null, xiboLayoutIds: [], xiboContentKey: null });
+    // `state.campaign.xiboLayoutIds` : layouts enregistrés AVANT cette mise à jour (ancien contenu).
+    await cleanupContent(c, content, state.campaign.xiboLayoutIds);
     await steps.done("cleanup");
-    await steps.start("row");
-    await deps.db.delete(campaigns).where(campaignOfJob(c));
-    await steps.done("row");
-    return { status: "succeeded" };
-  }
-
-  if (c.campaign.status === "paused") {
-    const steps = new Steps(run, PAUSE_LABELS);
-    await steps.start("events");
-    await removeEvents(c, state.events);
-    await removeUnrecordedEvents(c);
-    await steps.done("events");
     return succeeded;
+  } finally {
+    // Passage interrompu après une écriture d'événements (panne, refus) : les
+    // groupes déjà touchés sont quand même prévenus (le passage suivant ne
+    // les reverra peut-être plus, ex. événement d'un écran retiré déjà oublié).
+    if (c.touched.size > 0) await notifyScreens(c, sent);
   }
-
-  const steps = new Steps(run, LABELS);
-  const { xiboMediaIds, displayGroupIds } = await activeTargets(run, c.campaign);
-  await steps.start("content");
-  const content = await ensureContent(c, xiboMediaIds);
-  await steps.done("content");
-  await steps.start("events");
-  await syncEvents(c, content.xiboCampaignId!, displayGroupIds, state.events);
-  await removeUnrecordedEvents(c);
-  await steps.done("events");
-  await steps.start("cleanup");
-  // `state.campaign.xiboLayoutIds` : layouts enregistrés AVANT cette mise à jour (ancien contenu).
-  await cleanupContent(c, content, state.campaign.xiboLayoutIds);
-  await steps.done("cleanup");
-  return succeeded;
 }
 
 export const syncCampaignHandler: JobHandler = {

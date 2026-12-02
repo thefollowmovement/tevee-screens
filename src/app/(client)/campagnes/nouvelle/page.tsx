@@ -5,6 +5,7 @@ import { DEFAULT_LOCALE, translate, translator } from "@/i18n";
 import { requireClientSpace } from "@/server/auth/next";
 import { parisDayOf } from "@/server/campaigns/calendar";
 import { loadFormChoices } from "@/server/campaigns/overview";
+import { readCampaignAdviceSettings } from "@/server/campaigns/advice-settings";
 import { getRequestLocale } from "@/server/i18n/request";
 import { CampaignForm } from "../campaign-form";
 
@@ -30,6 +31,7 @@ export default async function NouvelleCampagnePage() {
       <h1 className="text-3xl font-bold tracking-tight text-prune-noir md:text-4xl">{t("campaignPage.newTitle")}</h1>
       <CampaignForm
         locale={locale}
+        advice={readCampaignAdviceSettings()}
         espaceClientId={session.client.id}
         choices={choices}
         initial={{
