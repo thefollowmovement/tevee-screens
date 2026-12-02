@@ -9,7 +9,7 @@ import { loadRestaurantChoices, ofRestaurant, pickRestaurant, showRestaurantFilt
 import { campaignTab, listCampaignRows, type CampaignRow, type CampaignTab } from "@/server/campaigns/overview";
 import { screensLine } from "@/server/restaurants/shared-labels";
 import { AutoRefresh } from "../ecrans/auto-refresh";
-import { SAVED_NOTICE_KEYS } from "./campaign-state";
+import { isSavedNotice, SAVED_NOTICE_KEYS } from "./campaign-state";
 import { CampaignRowActions, primaryButton, RetryDeletion } from "./row-actions";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -73,7 +73,7 @@ export default async function CampagnesPage(props: Partial<PageProps<"/campagnes
   const searchParams = (await props.searchParams) ?? {};
   const tab = readTab(searchParams.onglet);
   const savedKey: unknown = searchParams.enregistree;
-  const saved = savedKey === "creee" || savedKey === "modifiee" ? t(SAVED_NOTICE_KEYS[savedKey]) : null;
+  const saved = isSavedNotice(savedKey) ? t(SAVED_NOTICE_KEYS[savedKey]) : null;
   const [rows, choices] = await Promise.all([
     listCampaignRows(session.ctx, new Date(), { locale }),
     loadRestaurantChoices(session.ctx),
