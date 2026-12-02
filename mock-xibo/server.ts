@@ -382,6 +382,45 @@ function layoutJson(l: MockLayout) {
   };
 }
 
+/**
+ * Ligne d'un rapport d'utilisation « layouts » : objet layout COMPLET, comme
+ * le vrai Xibo 4.5.6 (relevé par Mehdi le 2026-12-02 sur GET
+ * /playlist/usage/layouts/604 : `campaignType`, `folderId`, `folderName`,
+ * `regions: []`…). Le `previewUrl` réel (adresse du Xibo + jeton) n'est pas
+ * reproduit.
+ */
+function layoutUsageJson(state: MockState, l: MockLayout) {
+  return {
+    ...layoutJson(l),
+    ownerId: 1,
+    parentId: null,
+    backgroundImageId: null,
+    schemaVersion: 4,
+    description: null,
+    status: 1,
+    orientation: l.width >= l.height ? "landscape" : "portrait",
+    regions: [],
+    tags: [],
+    drawers: [],
+    actions: [],
+    permissions: [],
+    campaigns: [],
+    owner: "xibo_admin",
+    folderName: state.folders.get(l.folderId)?.text ?? null,
+    permissionsFolderId: 1,
+    campaignType: l.sourceType,
+    backgroundzIndex: 0,
+    displayOrder: null,
+    statusMessage: null,
+    enableStat: 0,
+    autoApplyTransitions: 0,
+    code: null,
+    isLocked: null,
+    groupsWithPermissions: null,
+    groupsWithPermissionsList: [],
+  };
+}
+
 /** T22 : layout avec ses zones (GET /layout avec embed=regions), champs du modèle Region du swagger. */
 function layoutJsonAvecZones(l: MockLayout) {
   return { ...layoutJson(l), regions: l.regions.map((r) => ({ ...r, layoutId: l.layoutId, type: "playlist" })) };
@@ -897,8 +936,10 @@ export const ROUTES: RouteDef[] = [
   {
     // Rapport « layouts qui utilisent cette playlist ».
     // - Aucun layout : réponse EXACTE du vrai Xibo 4.5.6 (relevée par Mehdi, T17).
-    // - Layouts trouvés : format du vrai Xibo encore à vérifier ; le mock
-    //   renvoie une liste d'objets layout avec X-Total-Count.
+    // - Layouts trouvés : forme du vrai Xibo 4.5.6 (relevée par Mehdi le
+    //   2026-12-02, T22) : liste BRUTE d'objets layout complets, et en-tête
+    //   `X-Total-Count: 0` alors que la liste n'est pas vide (bizarrerie
+    //   reproduite : le client ne doit jamais se fier à l'en-tête pour une liste).
     method: "GET",
     path: "/playlist/usage/layouts/{playlistId}",
     params: [],
@@ -908,7 +949,7 @@ export const ROUTES: RouteDef[] = [
       if (liste.length === 0) {
         return { status: 200, json: { data: PLAYLIST_NOT_IN_USE }, headers: { "X-Total-Count": "0" } };
       }
-      return { status: 200, json: liste.map(layoutJson), headers: { "X-Total-Count": String(liste.length) } };
+      return { status: 200, json: liste.map((l) => layoutUsageJson(state, l)), headers: { "X-Total-Count": "0" } };
     },
   },
   {
@@ -1150,7 +1191,8 @@ export const ROUTES: RouteDef[] = [
       if (liste.length === 0) {
         return { status: 200, json: { data: MEDIA_NOT_IN_USE }, headers: { "X-Total-Count": "0" } };
       }
-      return { status: 200, json: liste.map(layoutJson), headers: { "X-Total-Count": String(liste.length) } };
+      // Forme supposée identique au rapport des playlists (relevé réel, T22).
+      return { status: 200, json: liste.map((l) => layoutUsageJson(state, l)), headers: { "X-Total-Count": "0" } };
     },
   },
 
