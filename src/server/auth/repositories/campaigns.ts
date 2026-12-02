@@ -451,14 +451,21 @@ export function campaignsRepository(db: Database) {
       });
     },
 
-    /** Pause (événements retirés de Xibo, campagne gardée) ou reprise (événements recréés). */
+    /**
+     * Pause (événements retirés de Xibo, campagne gardée) ou reprise (événements recréés).
+     * `assertResumable` (T28) : contrôle du service des campagnes, fait sous verrou
+     * sur la campagne en pause à reprendre, après les contrôles d'accès ; s'il
+     * refuse, rien n'est écrit (ni statut, ni tâche, ni audit).
+     */
     async setStatusWithSyncJob(
       ctx: AccessContext,
       id: string,
       status: "active" | "paused",
+      options: { assertResumable?: (campaign: Campaign) => void } = {},
     ): Promise<{ campaign: Campaign; job: Job }> {
       return db.transaction(async (tx) => {
         const existing = await lockModifiableCampaign(tx, ctx, id);
+        if (status === "active" && existing.status === "paused") options.assertResumable?.(existing);
         // Déjà dans ce statut (nouveau clic après un échec) : on relance quand même la
         // synchronisation (tâche idempotente ; la tâche active est réutilisée).
         if (status === "active") {

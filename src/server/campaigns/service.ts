@@ -16,6 +16,8 @@ import {
   type DataAccess,
   type Job,
 } from "@/server/auth";
+import { lastOccurrenceEnd } from "./occurrences";
+import type { CampaignTiming } from "./rule";
 import {
   campaignErrorText,
   campaignErrorTexts,
@@ -105,13 +107,34 @@ export function pauseCampaign(
   return (options.data ?? getDataAccess()).campaigns.setStatusWithSyncJob(ctx, id, "paused");
 }
 
-/** Reprise : les passages sont remis sur les écrans. */
+/**
+ * Vrai si la campagne ne passera plus jamais : la fin de son dernier créneau
+ * (heure de Paris) est atteinte. Même définition que l'état « Terminée » de la
+ * liste et que le refus à la création ; jamais vrai sans date de fin.
+ */
+export function isCampaignOver(rule: CampaignTiming, now: Date): boolean {
+  const lastEnd = lastOccurrenceEnd(rule);
+  return lastEnd !== null && lastEnd.getTime() <= now.getTime();
+}
+
+/**
+ * Reprise : les passages sont remis sur les écrans. Une campagne en pause déjà
+ * terminée (T28) est refusée : elle ne passerait plus jamais. Seul endroit de
+ * cette règle, pour la liste (« Reprendre ») comme pour « Enregistrer et
+ * diffuser » ; contrôlée sous verrou, après la garde d'accès.
+ */
 export function resumeCampaign(
   ctx: AccessContext,
   id: string,
   options: ServiceOptions = {},
 ): Promise<{ campaign: Campaign; job: Job }> {
-  return (options.data ?? getDataAccess()).campaigns.setStatusWithSyncJob(ctx, id, "active");
+  return (options.data ?? getDataAccess()).campaigns.setStatusWithSyncJob(ctx, id, "active", {
+    assertResumable: (campaign) => {
+      if (isCampaignOver(campaign, options.now ?? new Date())) {
+        throw new ValidationError({ key: "campaignError.endedResume" });
+      }
+    },
+  });
 }
 
 /** Copie « Copie de … » (« Copy of … » en anglais : langue de la personne), en pause. */

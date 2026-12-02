@@ -680,6 +680,7 @@ export const fr = {
     "« {name} » : Cet écran n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
   "campaignError.mediaMissingResume": "Choisissez au moins un design avant de reprendre.",
   "campaignError.screensMissingResume": "Choisissez au moins un écran avant de reprendre.",
+  "campaignError.endedResume": "Cette campagne est terminée : changez ses dates pour la diffuser à nouveau.",
   "campaignError.sharedDenied":
     "Cette campagne passe aussi sur les écrans d'autres restaurants : seul le responsable du compte peut la modifier.",
 
