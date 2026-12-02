@@ -170,14 +170,10 @@ describe("QA T14u — envoi réel : nom d'origine gardé", () => {
 });
 
 describe("QA T14u — recherche dans la médiathèque d'un nom gardé", () => {
-  // DÉFAUT (régression introduite par T14u) : la recherche de la médiathèque
-  // (`cleanSearch`, src/server/auth/repositories/media.ts) retire tous les
-  // caractères Cf — donc les liants U+200D/U+200C — et remplace chaque espace
-  // (insécables comprises) par une espace ordinaire. Avant T14u, le nom gardé
-  // subissait le même traitement et la recherche le trouvait. Depuis T14u, le
-  // nom gardé contient les liants et les insécables, mais pas la recherche :
-  // copier-coller le nom (ou un morceau) d'un fichier dans la recherche ne le
-  // retrouve plus.
+  // Défaut du tour 1 de T14u (le nom gardé contient liants et insécables, la
+  // recherche les retirait : un nom copié-collé n'était plus retrouvé), corrigé
+  // au tour 2 (`translate` en SQL + `cleanSearch`,
+  // src/server/auth/repositories/media.ts). Ces tests empêchent son retour.
   it("recherche « 10 € » (espace ordinaire tapée au clavier) : trouve « Prix 10 € » envoyé avec une insécable", async () => {
     const { body } = await send(`Prix 10${NBSP}€.png`);
     const found = await listLibrary(b.ctx.a, { search: "10 €" }, deps);

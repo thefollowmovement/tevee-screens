@@ -2,10 +2,8 @@ import "server-only";
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "@/server/db";
-import type { MessageKey, MessageParams } from "@/i18n";
-import { isAdminKey, type AdminKey, type AdminParams } from "@/i18n/admin";
 import { hasForbiddenCharacters } from "@/server/text";
-import { AccessDeniedError, NotFoundError, ValidationError, type ErrorMessageRef } from "./errors";
+import { AccessDeniedError, NotFoundError, ValidationError, refFor, type ParamlessMessageKey } from "./errors";
 
 /**
  * Qui fait la requête. Construit côté serveur à partir de la session (T04),
@@ -184,24 +182,6 @@ export function allowedFields(
   forAdmin: readonly string[],
 ): readonly string[] {
   return ctx.role === "admin" ? [...forEveryone, ...forAdmin] : forEveryone;
-}
-
-/**
- * Clé d'un message SANS paramètre `{…}` (dictionnaire du commerçant ou de
- * l'équipe Tevee) : un refus de caractère interdit n'a rien à compléter.
- */
-export type ParamlessMessageKey =
-  | { [K in MessageKey]: [MessageParams<K>] extends [never] ? K : never }[MessageKey]
-  | { [K in AdminKey]: [AdminParams<K>] extends [never] ? K : never }[AdminKey];
-
-/**
- * Code de message d'une clé sans paramètre. Les deux branches écrivent le
- * même objet `{ key }`, mais pas avec le même type : `isAdminKey` dit à
- * TypeScript de quel dictionnaire vient la clé (équipe Tevee → AdminMessageRef,
- * sinon commerçant → MessageRef), ce qui évite toute conversion forcée.
- */
-function refFor(key: ParamlessMessageKey): ErrorMessageRef {
-  return isAdminKey(key) ? { key } : { key };
 }
 
 /**
