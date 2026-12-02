@@ -2,7 +2,8 @@ import "server-only";
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "@/server/db";
-import { AccessDeniedError, NotFoundError, ValidationError } from "./errors";
+import { hasForbiddenCharacters } from "@/server/text";
+import { AccessDeniedError, NotFoundError, ValidationError, refFor, type ParamlessMessageKey } from "./errors";
 
 /**
  * Qui fait la requête. Construit côté serveur à partir de la session (T04),
@@ -77,7 +78,7 @@ export function resolveScope(ctx: AccessContext): Scope {
 function validRestaurantIds(value: unknown): readonly string[] {
   if (!Array.isArray(value)) throw new AccessDeniedError();
   for (const id of value) {
-    if (typeof id !== "string" || id.length === 0 || id.length > MAX_IDENTIFIER_LENGTH || hasControlCharacters(id)) {
+    if (typeof id !== "string" || id.length === 0 || id.length > MAX_IDENTIFIER_LENGTH || hasForbiddenCharacters(id)) {
       throw new AccessDeniedError();
     }
   }
@@ -184,11 +185,18 @@ export function allowedFields(
 }
 
 /**
- * Caractères de contrôle (dont le caractère NUL, refusé par PostgreSQL) : jamais
- * acceptés dans un texte saisi (nom, e-mail, ville…) ni dans un identifiant.
+ * Refus propre (T14t) d'un texte saisi qui contient un caractère interdit
+ * (`hasForbiddenCharacters`, `src/server/text.ts`) : erreur de validation avec
+ * le code du message du champ, jamais une erreur de la base. `fields` : champ
+ * → code du message. Les champs absents ou non textuels ne sont pas regardés ici.
  */
-export function hasControlCharacters(text: string): boolean {
-  return /[\u0000-\u001f\u007f]/.test(text);
+export function assertNoForbiddenCharacters(values: object, fields: Readonly<Record<string, ParamlessMessageKey>>): void {
+  for (const [field, key] of Object.entries(fields)) {
+    const value: unknown = Object.hasOwn(values, field) ? (values as Record<string, unknown>)[field] : undefined;
+    if (typeof value === "string" && hasForbiddenCharacters(value)) {
+      throw new ValidationError(refFor(key));
+    }
+  }
 }
 
 /** Longueur maximale d'un identifiant (UUID : 36 ; données de démonstration : ~40). */
@@ -207,7 +215,7 @@ export function assertIdentifier(id: unknown, what: string): asserts id is strin
 
 /** Même contrôle que `assertIdentifier`, sans lever (pour refuser par un code précis). */
 export function isIdentifier(id: unknown): id is string {
-  return typeof id === "string" && id.length > 0 && id.length <= MAX_IDENTIFIER_LENGTH && !hasControlCharacters(id);
+  return typeof id === "string" && id.length > 0 && id.length <= MAX_IDENTIFIER_LENGTH && !hasForbiddenCharacters(id);
 }
 
 /** Première ligne d'un résultat, sinon NotFoundError (ex. ligne modifiée entre-temps). */

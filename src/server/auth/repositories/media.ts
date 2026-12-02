@@ -1,6 +1,6 @@
 import "server-only";
 import { translate } from "@/i18n";
-import { and, asc, desc, eq, ilike, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import {
   campaignMedia,
@@ -13,6 +13,7 @@ import {
 import { writeAudit } from "../audit";
 import {
   allowedFields,
+  assertNoForbiddenCharacters,
   assertOnlyFields,
   firstOrNotFound,
   ownerForCreate,
@@ -37,6 +38,8 @@ import {
 } from "./shared-scope";
 
 export type Media = typeof media.$inferSelect;
+/** Nom d'un média → message si un caractère interdit s'y trouve (T14t). */
+const MEDIA_TEXT_ERRORS = { name: "mediaError.nameInvalid" } as const;
 type MediaInsert = typeof media.$inferInsert;
 export type MediaCreate = WithOptionalClient<Omit<MediaInsert, "id" | "createdAt" | "updatedAt">>;
 export type MediaUpdate = Partial<
@@ -73,11 +76,70 @@ export const MEDIA_USED_ELSEWHERE = translate("fr", "mediaError.usedElsewhere");
 /** Longueur maximale d'une recherche par nom (au-delà, elle est coupée). */
 export const MAX_SEARCH_LENGTH = 100;
 
-/** Recherche nettoyée : sans caractères de contrôle (NUL…), espaces regroupés, longueur bornée. */
+/**
+ * Recherche nettoyée : sans caractères de contrôle (NUL…) ni de mise en forme
+ * (liants U+200C/U+200D compris), sans séparateurs de ligne ou de paragraphe
+ * (U+2028, U+2029, retirés comme dans le nom gardé d'un fichier), sans moitié
+ * d'emoji isolée, en forme composée NFC (« é » d'un seul caractère, même
+ * collé depuis un nom de fichier de Mac où l'accent est séparé), espaces
+ * (insécables et toute la catégorie Zs comprises) regroupées en une espace
+ * ordinaire, longueur bornée. Comparée au nom vu par `searchableName` (même
+ * forme, T14v), pas au nom brut.
+ */
 export function cleanSearch(search: unknown): string {
   if (typeof search !== "string") return "";
-  const cleaned = search.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/gu, " ").trim();
+  const cleaned = search
+    .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, "")
+    .normalize("NFC")
+    .replace(/\s+/gu, " ")
+    .trim();
   return Array.from(cleaned).slice(0, MAX_SEARCH_LENGTH).join("").trim();
+}
+
+/**
+ * Caractères du nom que `searchableName` remplace : `spaces` (toute la
+ * catégorie Zs sauf l'espace ordinaire : insécables U+00A0 et U+202F,
+ * cadratin U+2003, fine U+2009, idéographique U+3000…) → espace ordinaire ;
+ * `removed` (mise en forme invisible Cf, liants U+200C/U+200D compris, et
+ * séparateurs U+2028/U+2029) → retirés. Mêmes catégories que `cleanSearch`
+ * (les contrôles Cc et les moitiés d'emoji sont déjà refusés dans un nom).
+ * Calculé une fois, au premier usage, à partir des catégories Unicode du
+ * moteur JavaScript.
+ */
+let nameSearchChars: { spaces: string; removed: string } | undefined;
+export function nameSearchCharacters(): { spaces: string; removed: string } {
+  if (nameSearchChars) return nameSearchChars;
+  let spaces = "";
+  let removed = "";
+  for (let code = 0; code <= 0x10ffff; code += 1) {
+    if (code >= 0xd800 && code <= 0xdfff) continue;
+    const char = String.fromCodePoint(code);
+    if (code !== 0x20 && /\p{Zs}/u.test(char)) spaces += char;
+    else if (/[\p{Cf}\p{Zl}\p{Zp}]/u.test(char)) removed += char;
+  }
+  nameSearchChars = { spaces, removed };
+  return nameSearchChars;
+}
+
+/**
+ * Texte (nom d'un média) sous la forme de la recherche (T14u, T14v) : mêmes
+ * règles que `cleanSearch`, en SQL. Espaces de la catégorie Zs → espace
+ * ordinaire, invisibles Cf et séparateurs U+2028/U+2029 retirés (`translate`
+ * supprime les caractères sans remplaçant), suites d'espaces ramenées à une
+ * seule, puis forme composée NFC (`normalize`, PostgreSQL 13 et plus en base
+ * UTF8, et PGlite). Un nom enregistré en forme décomposée (renommage, ancien
+ * nom, accent séparé de sa lettre par un invisible retiré) est donc retrouvé
+ * par « é » tapé au clavier, et inversement. Pas de migration : le nom en
+ * base n'est pas modifié, seule la comparaison change.
+ */
+export function searchableText(text: SQL): SQL {
+  const { spaces, removed } = nameSearchCharacters();
+  const translated = sql`translate(${text}, ${spaces + removed}, ${" ".repeat(Array.from(spaces).length)})`;
+  return sql`normalize(regexp_replace(${translated}, '  +', ' ', 'g'), NFC)`;
+}
+
+function searchableName(): SQL {
+  return searchableText(sql`${media.name}`);
 }
 
 /** Échappe `\`, `%` et `_` pour LIKE (caractère d'échappement par défaut : `\`). */
@@ -244,7 +306,7 @@ export function mediaRepository(db: Database) {
         .where(
           and(
             scopeCondition(scope, media.clientId),
-            search ? ilike(media.name, `%${escapeLike(search)}%`) : undefined,
+            search ? ilike(searchableName(), `%${escapeLike(search)}%`) : undefined,
             options.ids ? inArray(media.id, [...new Set(options.ids)]) : undefined,
             options.deletingOnly === true ? isNotNull(media.deletingAt) : undefined,
           ),
@@ -262,6 +324,7 @@ export function mediaRepository(db: Database) {
         input,
         allowedFields(ctx, ["clientId", "name", "type", "sizeBytes", "mimeType"], SYSTEM_FIELDS),
       );
+      assertNoForbiddenCharacters(input, MEDIA_TEXT_ERRORS);
       const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
       if (!Object.hasOwn(MIME_KIND, input.mimeType) || MIME_KIND[input.mimeType] !== input.type) {
         throw new ValidationError("Format de média non pris en charge.");
@@ -283,6 +346,7 @@ export function mediaRepository(db: Database) {
       return db.transaction(async (tx) => {
         const existing = await findVisibleMedia(tx, ctx, id);
         assertOnlyFields(patch, allowedFields(ctx, ["name"], SYSTEM_FIELDS));
+        assertNoForbiddenCharacters(patch, MEDIA_TEXT_ERRORS);
         const row = firstOrNotFound(
           await tx
             .update(media)
@@ -379,7 +443,8 @@ export function mediaRepository(db: Database) {
     async delete(ctx: AccessContext, id: string): Promise<void> {
       await db.transaction(async (tx) => {
         const existing = await findVisibleMedia(tx, ctx, id);
-        if (existing.xiboMediaId !== null) {
+        // T19a : sa version longue (vidéo répétée) aussi doit d'abord être retirée de Xibo.
+        if (existing.xiboMediaId !== null || existing.loopXiboMediaId !== null) {
           throw new ValidationError(
             "Ce média est encore dans Xibo : il doit d'abord y être supprimé.",
           );

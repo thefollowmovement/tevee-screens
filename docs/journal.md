@@ -2,6 +2,126 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-02 12:40 — Session automatique
+- Tickets fusionnés : **aucun cette session**.
+- Ticket du jour : **T14w — petites reprises de la recherche de la médiathèque** (branche `feat/T14w-recherche-reprises`, 2 tours). Relecteur **APPROUVÉ**, QA **VALIDÉ**, construction de l'app **verte**. **Pas encore fusionné** : la vérification complète a eu un seul échec, un test de démarrage du worker sensible à la charge de la machine (la construction tournait en même temps) ; relancé seul, il passe (6/6). Le manuel demande alors de relancer toute la vérification avant de fusionner, et il ne restait plus le temps : ce sera le premier travail de la prochaine session. Ce que ça change une fois fusionné :
+  - Un **nom coréen (ou très chargé en accents) collé depuis un Mac** dans l'adresse de la recherche n'est plus coupé au mauvais endroit : il est retrouvé.
+  - Un **ancien nom de média** enregistré avant le 1er décembre avec une tabulation ou un saut de ligne (ex. « Plat⇥du jour ») est retrouvé en tapant « Plat du jour ».
+  - Toujours uniquement parmi les médias du client : l'isolation est retestée (A ne voit jamais B, l'admin dans l'espace de A ne voit que A).
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - Au tour 1, la règle « tabulation = espace » appliquée aussi à la recherche contredisait un test existant (le nom gardé à l'envoi d'un fichier retire les tabulations). J'ai tranché pour la règle la plus petite : la tabulation compte comme une espace **seulement dans les anciens noms**, la recherche ne change pas. Seule limite : coller dans la recherche un ancien nom qui contenait une tabulation ne le retrouve pas (le taper marche). Détails : `docs/decisions.md`, section « 2026-12-02 — T14w » (sur la branche).
+  - **T14x créé** (à faire) : deux toutes petites reprises d'affichage trouvées par la QA (message « aucun média » qui réaffiche une recherche très longue tapée à la main dans l'adresse ; le champ de recherche limité à 100 caractères peut couper un long nom collé depuis un Mac).
+  - Le faux `ffmpeg` est toujours présent sur la machine des sessions : vérification lancée avec le vrai, comme d'habitude.
+  - J'ai vu vos ajouts au backlog de ce matin (T24) : rien touché.
+- À vérifier par Mehdi sur le vrai Xibo : rien côté Xibo (la recherche reste dans Tevee). Sur la vraie base PostgreSQL (toujours valable depuis T14v) :
+  1. `SHOW server_version;` (13 ou plus) et `SHOW server_encoding;` (UTF8).
+  2. Dans la médiathèque, chercher « été » doit trouver un fichier nommé « ÉTÉ promo » (majuscules accentuées : dépend du réglage de langue de la base).
+  3. Depuis un Mac, copier un long nom de fichier accentué dans le Finder et le coller dans le champ de recherche : le fichier doit être trouvé (sinon c'est la limite notée en T14x).
+- Prochain ticket : **finir T14w** (vérification complète puis fusion), puis **T14x**. Ensuite T22 (chez vous), T23, T24, puis T19b (après votre réponse). **Toujours en attente de vos choix** : version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
+## 2026-12-02 08:20 — Session automatique
+- Tickets fusionnés : **T14v — recherche de la médiathèque et formes Unicode** (commit de fusion beb3a8a, 1 tour ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte**, 9 001 tests, et construction de l'app verte). Ce que ça change pour le commerçant :
+  - Un nom de fichier venu d'un **Mac** (où « é » est parfois enregistré comme « e » + accent séparé) est retrouvé quand on tape « é » au clavier, et inversement.
+  - Les **espaces spéciales** (espace fine, cadratin, espace japonaise…) dans un nom renommé sont lues comme une espace ordinaire par la recherche ; plusieurs espaces à la suite comptent comme une seule.
+  - Les **sauts de ligne invisibles** (copiés depuis un document) et les autres caractères invisibles sont ignorés des deux côtés : le nom et la recherche sont comparés sous exactement la même forme.
+  - Toujours uniquement parmi les médias du client (l'isolation est retestée : le client A ne voit jamais les médias du client B, l'admin dans l'espace de A ne voit que A).
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - La mise en forme se fait au moment de la recherche, dans la base (fonction `normalize` de PostgreSQL) : **pas de migration**, les noms déjà enregistrés ne sont pas modifiés. Détails : `docs/decisions.md`, section « 2026-12-02 — T14v ».
+  - **T14w créé** (à faire) : trois toutes petites reprises trouvées par la QA, très rares (nom coréen très long collé dans la recherche ; anciens noms enregistrés avec une tabulation avant le 1er décembre).
+  - Le faux `ffmpeg` est de nouveau présent sur la machine des sessions : la vérification complète a été lancée avec le vrai (comme d'habitude), elle est verte.
+- À vérifier par Mehdi sur le vrai Xibo : rien côté Xibo (la recherche reste dans Tevee). **Sur la vraie base PostgreSQL**, c'est important :
+  1. Lancer `SHOW server_version;` (il faut **13 ou plus**) et `SHOW server_encoding;` (il faut **UTF8**). Sinon la recherche de la médiathèque tomberait en erreur : prévenez-nous avant de mettre `develop` en production.
+  2. Depuis un Mac : envoyer un fichier nommé « Crème brûlée.png » depuis le Finder, puis copier son nom dans le Finder et le coller dans la recherche de la médiathèque : le fichier doit apparaître. Taper aussi « creme » sans accent (non trouvé, c'est normal) puis « CRÈME » en majuscules (doit le trouver).
+  3. Vérifier qu'un autre client ne voit jamais ce fichier dans sa recherche.
+- Prochain ticket : **T14w** (petites reprises de la recherche). Ensuite T22 (chez vous), T23, puis T19b (après votre réponse). **Toujours en attente de vos choix** : version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
+## 2026-12-02 05:45 — Session automatique
+- Tickets fusionnés : **T14u — petites reprises sur les noms et la validation** (commit de fusion 19dbd69, 3 tours ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte**, 8 941 tests, et construction de l'app verte). Ce que ça change :
+  - Le nom d'origine d'un fichier envoyé dans la médiathèque garde ses **emojis composés** (« 👨‍👩‍👧 ») et ses **espaces insécables** (« 10 € »). Les caractères invisibles dangereux restent retirés.
+  - La **recherche** de la médiathèque retrouve ces noms (espace insécable = espace ordinaire, emoji copié-collé retrouvé), toujours uniquement parmi les médias du client.
+  - Les campagnes refusent proprement un nom ou une date contenant un caractère interdit, même par un chemin interne (jamais une erreur de la base), avec un message clair en français et en anglais.
+  - Tour 3 : la vérification complète avait trouvé **un seul** problème, un test qui protège la séparation entre les textes de l'équipe Tevee et ceux du commerçant (un fichier partagé chargeait les textes de l'équipe). Corrigé en déplaçant ce morceau de code dans un fichier déjà autorisé, **sans toucher au test**.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14v créé** (à faire) : petites améliorations de la recherche de la médiathèque trouvées par la QA, toutes rares et déjà présentes avant T14u (nom de fichier venu d'un Mac avec accents « séparés », autres sortes d'espaces, séparateur de ligne).
+  - Pas d'autre ticket commencé : il ne restait pas assez de temps pour un tour complet avant la fin de session.
+- À vérifier par Mehdi sur le vrai Xibo : rien côté Xibo pour T14u (les noms et la recherche restent dans Tevee). Sur l'installation réelle (vraie base PostgreSQL) : envoyer une image nommée « Menu 👨‍👩‍👧 10 € » (avec une espace insécable, par exemple copiée depuis Word), vérifier que le nom s'affiche bien dans la médiathèque, puis chercher « 10 € » tapé au clavier et « 👨‍👩‍👧 » collé : le fichier doit être trouvé. Essayer aussi « é » en majuscule (« É ») dans la recherche.
+- Prochain ticket : **T14v** (recherche et formes Unicode). Ensuite T22 (chez vous), T23, puis T19b (après votre réponse). **Toujours en attente de vos choix** : version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
+## 2026-12-02 02:30 — Session automatique
+- Tickets fusionnés : **aucun cette session**.
+- Ticket du jour : **T14u — petites reprises sur les noms et la validation** (branche `feat/T14u-noms-validation`, tour 2 en cours). Créé à partir des reprises restantes de la section T14, en évitant tous les fichiers de T22 (que vous avez en cours). Ce que ça change une fois fusionné :
+  - Le nom d'origine d'un fichier envoyé dans la médiathèque garde ses **emojis composés** (ex. « 👨‍👩‍👧 » au lieu de trois personnages séparés) et ses **espaces insécables** (typographie française, « 10 € »). Les caractères invisibles dangereux restent retirés.
+  - La **recherche** de la médiathèque retrouve ces noms : une espace insécable et une espace ordinaire sont traitées pareil, et un emoji copié-collé retrouve le fichier. Ce point avait été raté au tour 1 et attrapé par la QA (c'est pour ça qu'il y a un tour 2).
+  - Les campagnes refusent proprement un nom contenant un caractère interdit, même par un chemin interne qui ne passe pas par le formulaire (jamais une erreur de la base).
+  - Rangement interne (typage, imports) et documentation des choix dans `docs/decisions.md`, section « 2026-12-02 — T14u ».
+  - Tour 1 : relecteur APPROUVÉ, QA REFUSÉ (recherche). Tour 2 : correction faite, tests ciblés verts. **Il reste** la relecture et la QA du tour 2, puis la vérification complète et la fusion : la session s'est arrêtée à l'heure limite avant de lancer un nouveau tour.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - Les liants d'emoji ne sont gardés qu'entre deux caractères visibles ; une suite d'espaces devient une seule espace (insécable si elle n'était faite que d'insécables).
+  - Une recherche « 👨 » retrouve aussi un nom qui contient « 👨‍👩‍👧 » (la recherche reste un simple « contient »).
+  - Limites connues, non bloquantes : drapeaux d'Écosse et du Pays de Galles qui deviennent un drapeau noir dans le nom d'un fichier ; quelques caractères qui s'affichent vides (rares) ne sont pas remplacés par « Sans nom ».
+  - Incident sans conséquence : une ligne du backlog a été abîmée par une commande puis réparée dans le commit suivant (08922f0).
+- À vérifier par Mehdi sur le vrai Xibo : rien de spécifique à Xibo pour T14u (le nom affiché ne part jamais vers Xibo). Après la fusion, dans un vrai navigateur : envoyer une image nommée « Menu 👨‍👩‍👧 10 € » (avec une espace insécable, par exemple copiée depuis Word), vérifier que le nom s'affiche bien dans la médiathèque et que la recherche « 10 € » le retrouve.
+- Prochain ticket : **finir T14u** (relecture + QA du tour 2, vérification complète, fusion). Ensuite T22 (chez vous), T23, puis T19b (après votre réponse). **Toujours en attente de vos choix** : version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
+## 2026-12-01 23:15 — Session automatique
+- Tickets fusionnés :
+  - **T19a — vidéo seule en boucle sans flash noir, sur la liste de base d'un écran** (commit de fusion c94a698, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ). La vérification complète qui manquait a été lancée en premier : **verte** (8 144 tests) et construction de l'app verte, avec T21 inclus. Ce que ça change est décrit dans l'entrée de 20:25 ci-dessous : quand la liste d'un écran ne contient qu'une seule vidéo sans durée choisie, Tevee envoie à Xibo une version longue (la vidéo répétée, environ 10 min) ; rien ne change pour le commerçant.
+  - **T14t — petites reprises de fiabilité et de validation** (commit de fusion 0e8f6ba, 1 tour ; relecteur APPROUVÉ, QA VALIDÉ avec 366 tests ajoutés ; vérification complète **verte** (8 701 tests) et construction verte). Ce que ça change :
+    - Un nom saisi avec un caractère invisible interdit (caractère « nul », caractère de contrôle, moitié d'emoji abîmée) est maintenant **refusé avec un message clair** (français et anglais), au lieu de provoquer une erreur interne. Ça vaut pour : renommer un média ou un écran, nom de campagne, de restaurant, de client, nom et e-mail d'un gérant. Les emojis normaux, les accents et les espaces restent acceptés.
+    - Le renommage d'un écran par ce chemin donnait une erreur de la base : trouvé et corrigé par les nouveaux tests.
+    - Le journal d'audit ne peut plus faire échouer une action à cause d'un caractère abîmé : le texte est nettoyé avant d'être enregistré.
+    - Le secret Xibo est masqué dans les messages d'erreur sous plus de formes (encodages utilisés par PHP, lettres minuscules).
+    - Un test qui échouait au hasard environ 2 fois sur 100 (nettoyage des fichiers d'envoi) est stabilisé, sans changer ce qu'il vérifie.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T14t créé** à partir des reprises restantes de la section T14, en évitant tous les fichiers de T22 (que vous avez en cours) pour ne pas créer de conflits.
+  - Trois tests de T14s attendaient qu'un renommage avec une moitié d'emoji abîmée **réussisse** : ils vérifient maintenant qu'il est **refusé** proprement (c'est la nouvelle règle). Le relecteur a confirmé que ce n'est pas un affaiblissement : la solidité du journal d'audit reste prouvée par d'autres tests. Détails : `docs/decisions.md`, section « 2026-12-01 — T14t ».
+  - Tabulation et retour à la ligne restent refusés dans les noms (comme avant).
+  - Reprises non bloquantes notées au backlog (section T14, « Notes du 2026-12-01 (T14t) ») : le nom d'origine d'un fichier envoyé perd ses emojis « famille » et ses espaces insécables (déjà le cas avant) ; un cas d'encodage très improbable du secret n'est pas masqué.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **T19a** (maintenant dans `develop`) : la liste de 6 vérifications de l'entrée de 20:25 ci-dessous (fichier `tevee-media-<id>-boucle` dans la médiathèque Xibo, flash noir toutes les ~10 min seulement, son continu, retour à l'original quand on ajoute une image, disparition du fichier `-boucle` quand on supprime la vidéo, pas de doublons).
+  2. **T14t** : dans les réglages Xibo de Tevee, mettre volontairement un mauvais secret qui contient une étoile `*` ou une espace, attendre une erreur de connexion, puis regarder le journal du worker et la page admin : le secret ne doit apparaître **sous aucune forme** (ni en clair, ni avec `%2A`, `%2a` ou `+`). Remettre ensuite le bon secret.
+  3. **T14t** : sur Tevee, essayer de renommer un média en collant un texte copié depuis un tableur ou un PDF qui contient des caractères invisibles : soit le nom passe (texte propre), soit un message clair s'affiche, jamais une page d'erreur.
+- Prochain ticket : **T22** reste chez vous (plein écran des campagnes et diffusions express). Ensuite **T23**, puis **T19b** (après votre réponse). Il n'y a plus de ticket T14 prêt sans vous : les reprises restantes sont petites, ou attendent vos choix. **Toujours en attente de vos choix** : version longue aussi pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
+## 2026-12-01 20:25 — Session automatique
+- Tickets fusionnés : **aucun cette session**. T19a est fini et approuvé mais pas encore fusionné : il ne reste que la vérification complète (45 min), qui n'avait plus le temps de tourner avant la fin de session (voir plus bas).
+- Ticket du jour : **T19a — vidéo seule en boucle sans flash noir, sur la liste de base d'un écran** (branche `feat/T19a-video-boucle`, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ). Ce que ça change une fois fusionné :
+  - Quand la liste d'un écran ne contient **qu'une seule vidéo, sans durée choisie, et rien d'autre**, Tevee envoie à Xibo une **version longue** : la même vidéo répétée (sans réencodage) pour faire environ 10 min, sans dépasser 300 Mo. Le flash noir ne revient alors qu'environ toutes les 10 min au lieu de toutes les quelques secondes.
+  - Pas de version longue si la vidéo dure déjà 5 min ou plus, si sa durée est inconnue, ou si elle est trop lourde pour être répétée au moins 2 fois.
+  - Dès qu'une image ou une 2e vidéo est ajoutée, la publication suivante remet la vidéo d'origine (ordre et durées jamais changés). Si la vidéo redevient seule, la version longue revient (réutilisée, pas renvoyée).
+  - Le commerçant ne voit **rien** de différent : sa vidéo, sa durée et sa médiathèque restent les mêmes. La version longue s'appelle `tevee-media-<id>-boucle` dans Xibo, dans le dossier du client.
+  - **Jamais de publication bloquée par la version longue** : si ffmpeg échoue, si Xibo refuse le fichier (trop gros), si l'envoi échoue jusqu'au dernier essai, ou si Xibo ne finit pas de la préparer (au-delà de 15 min, ou « trop grande »), Tevee publie la vidéo d'origine et le note dans le journal du worker.
+  - Ménage : la version longue est retirée de Xibo quand plus aucun écran du client ne l'utilise (à la publication suivante d'un écran de ce client) et quand la vidéo d'origine est supprimée.
+  - La page « Écarts avec Xibo » ne signale pas la version longue comme un écart.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T19 découpé** : T19a (liste de l'écran, fait cette session) et **T19b** (campagnes à une seule vidéo et diffusion express vidéo), qui attend **votre réponse** (le voulez-vous aussi là ?) et la fin de T22, qui refait justement ces mises en page.
+  - Version longue seulement **sans durée choisie** : si le commerçant a choisi une durée pour sa vidéo, Xibo la coupe de toute façon à cette durée, on garde l'original.
+  - La version longue est fabriquée et envoyée pendant la publication elle-même (pas de tâche à part). Une nouvelle colonne en base garde son numéro Xibo (migration `0016_video_boucle`). Détails : `docs/decisions.md`, section « 2026-12-01 — T19a ».
+  - Vérification complète **verte** (7 913 tests) et construction de l'app verte sur la branche, avec le `develop` du début de session. Pendant la session, vous avez fusionné **T21** dans `develop` : il a été réintégré dans T19a sans conflit, et les tests qui touchent les mêmes fichiers (client Xibo, Xibo simulé, publication, T21) sont verts. La règle demande une vérification complète après cette intégration : **la prochaine session la lance en premier, puis fusionne T19a**.
+- À vérifier par Mehdi sur le vrai Xibo (après la fusion de T19a) :
+  1. Sur un écran, mettre **une seule vidéo courte** dans la liste et publier. Dans la médiathèque Xibo (dossier du client), le fichier `tevee-media-<id>-boucle` apparaît. Noter combien de temps il reste « en conversion ».
+  2. Sur le player Android : le flash noir ne doit plus revenir qu'environ toutes les 10 min, et le son doit rester continu à chaque reprise.
+  3. Pour une vidéo qui donne une version longue proche de 300 Mo : l'envoi passe-t-il (pas de refus « trop gros » du serveur web), et combien de temps met l'écran à la télécharger la première fois ? Tevee attend 15 min au plus, il faut donc une connexion d'au moins ~3 Mbit/s ; sinon on baissera la limite de 300 Mo.
+  4. Ajouter une image à cette liste et republier : la vidéo d'origine revient, et le fichier `-boucle` disparaît de la médiathèque.
+  5. Supprimer la vidéo de la médiathèque Tevee : le fichier `-boucle` disparaît aussi de Xibo.
+  6. Vérifier qu'il n'y a pas de fichiers `-boucle` en double dans la médiathèque Xibo (possible seulement si Xibo répond très lentement aux envois).
+- Prochain ticket : **finir T19a** (vérification complète + construction, puis fusion), ensuite T22 (chez vous), puis T23 et le reste de T14. **Question pour vous (T19b)** : la version longue doit-elle aussi servir pour une campagne qui ne contient qu'une seule vidéo, et pour une diffusion express vidéo ? **Toujours en attente de vos choix** : limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
+## 2026-12-01 20:10 — Session du Chef (tests de Mehdi, suite)
+- Ticket fusionné : **T21** (commit de fusion fe29578, 1 tour : relecteur APPROUVÉ, QA VALIDÉ avec 99 tests ajoutés). Sur le vrai Xibo 4.5.6, une modification d'événement (`PUT /schedule`) répond sans renvoyer l'événement : les campagnes restaient « La mise à jour n'a pas pu se faire ». Corrigé, ainsi que 3 autres modifications qui auraient eu le même défaut (ajout de médias à une playlist, ordre, dates d'expiration).
+- En cours (Chef) : **T22** — plein écran pour la diffusion express et les campagnes (branche `feat/T22-plein-ecran`).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. « Réessayer la mise à jour » sur les campagnes en erreur → « à jour ».
+  2. Changer l'horaire d'une campagne : dans le calendrier Xibo, le **même** événement doit porter les nouvelles heures (Tevee ne peut pas le relire : Xibo ne renvoie pas l'événement).
+  3. Changer le visuel d'une campagne : l'écran affiche le nouveau visuel à l'heure prévue.
+- Prochain ticket : T22 (Chef), T19a (session automatique), puis T23.
+
 ## 2026-12-01 18:20 — Session automatique
 - Tickets fusionnés :
   - **T20 — une image ou une vidéo tout juste envoyée ne fait plus échouer une diffusion express, une campagne ou une publication** (commit de fusion 0a470fd, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ ; vérification complète **verte** (7 856 tests) et construction de l'app verte). Ce que ça change :

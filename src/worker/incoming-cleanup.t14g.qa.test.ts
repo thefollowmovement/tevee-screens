@@ -93,7 +93,11 @@ describe("limite des 24 h (date de modification)", () => {
 
 describe("noms et types de fichiers", () => {
   it("noms proches du motif : gardés (UUID invalide, casse, nom très long, double extension)", async () => {
-    const id = randomUUID();
+    // UUID fixe (T14t) : ses 8 premiers caractères contiennent des lettres, donc
+    // la mise en majuscules partielle change toujours le nom (un UUID tiré au
+    // hasard commençant par 8 chiffres restait valide ≈ 2 % des fois).
+    const id = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
+    expect(id.slice(0, 8).toUpperCase()).not.toBe(id.slice(0, 8));
     const names = [
       `${id.slice(0, -1)}g.part`, // caractère non hexadécimal
       `${id.slice(0, -1)}.part`, // UUID trop court

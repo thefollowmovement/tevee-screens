@@ -407,6 +407,7 @@ export const en: Dictionary = {
   "mediaError.fileMissing": "This file can't be found on the server: upload it again.",
   "mediaError.videoBroken": "The video couldn't be converted: the file seems damaged. Upload it again or try another file.",
   "mediaError.beingDeleted": "This file is being deleted.",
+  "mediaError.nameInvalid": "The file name contains a character that isn't allowed.",
   "mediaError.stillUploading": "This file is still being sent to your screens: try again once it's done.",
 
   "alerts.title": "Alerts",

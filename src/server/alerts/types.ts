@@ -7,6 +7,7 @@
 // (Xibo, routes, codes HTTP, erreurs internes).
 import { translate, type Locale } from "@/i18n";
 import { adminTemplate, isAdminKey, translateAdmin } from "@/i18n/admin";
+import { hasForbiddenCharacters } from "@/server/text";
 
 /** Écran attribué sans contact depuis plus que le seuil « hors ligne ». */
 export const SCREEN_OFFLINE_ALERT = "screen_offline";
@@ -106,7 +107,7 @@ export function clientAlertText(alert: ClientAlertInput, names: ClientAlertNames
 
 /** Nom lu dans les détails d'une alerte (donnée non fiable) : texte court sur une ligne, sinon ignoré. */
 function safeName(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value)
+  return typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !hasForbiddenCharacters(value)
     ? value.trim()
     : undefined;
 }
@@ -151,7 +152,7 @@ export function reconcileDriftText(details: Record<string, unknown>, locale: Loc
 
 /** Identifiant lu dans un payload de tâche (donnée non fiable) : texte court, sinon ignoré. */
 export function safeId(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 && value.length <= 128 && !/[\u0000-\u001f\u007f]/.test(value)
+  return typeof value === "string" && value.length > 0 && value.length <= 128 && !hasForbiddenCharacters(value)
     ? value
     : undefined;
 }

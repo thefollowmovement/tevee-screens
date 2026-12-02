@@ -4,9 +4,9 @@ import type { Database } from "@/server/db";
 import { clients } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
+  assertNoForbiddenCharacters,
   assertOnlyFields,
   firstOrNotFound,
-  hasControlCharacters,
   requireAdmin,
   requireGlobalAdmin,
   assertIdentifier,
@@ -15,6 +15,7 @@ import {
   type AccessContext,
   type Executor,
 } from "../context";
+import { hasForbiddenCharacters, truncateGraphemes } from "@/server/text";
 import { NotFoundError } from "../errors";
 import { insertRestaurant, RESTAURANT_NAME_MAX_LENGTH } from "./restaurants";
 
@@ -27,11 +28,15 @@ export interface ClientCreate {
 export type ClientUpdate = Partial<ClientCreate>;
 
 const CLIENT_FIELDS = ["name", "city", "active"] as const;
+/** Textes saisis d'un client → message si un caractère interdit s'y trouve (T14t). */
+const CLIENT_TEXT_ERRORS = { name: "admin.error.clientNameInvalid", city: "admin.error.cityInvalid" } as const;
 
 /** Nom du restaurant par défaut d'un nouveau client : celui du client (nettoyé). */
 function defaultRestaurantName(clientName: unknown): string {
-  const name = typeof clientName === "string" ? clientName.trim().slice(0, RESTAURANT_NAME_MAX_LENGTH).trim() : "";
-  return name === "" || hasControlCharacters(name) ? "Restaurant" : name;
+  // Coupe par graphèmes (T14t) : jamais un emoji coupé en deux (sinon le nom
+  // serait refusé et le restaurant s'appellerait « Restaurant »).
+  const name = typeof clientName === "string" ? truncateGraphemes(clientName.trim(), RESTAURANT_NAME_MAX_LENGTH).trim() : "";
+  return name === "" || hasForbiddenCharacters(name) ? "Restaurant" : name;
 }
 
 async function findVisible(tx: Executor, ctx: AccessContext, id: string): Promise<Client> {
@@ -68,6 +73,7 @@ export function clientsRepository(db: Database) {
     async create(ctx: AccessContext, input: ClientCreate): Promise<Client> {
       requireGlobalAdmin(ctx);
       assertOnlyFields(input, CLIENT_FIELDS);
+      assertNoForbiddenCharacters(input, CLIENT_TEXT_ERRORS);
       return db.transaction(async (tx) => {
         const [row] = await tx.insert(clients).values(input).returning();
         const restaurant = await insertRestaurant(tx, ctx, row!.id, defaultRestaurantName(input.name), {
@@ -89,6 +95,7 @@ export function clientsRepository(db: Database) {
         await findVisible(tx, ctx, id);
         const scope = requireAdmin(ctx);
         assertOnlyFields(patch, CLIENT_FIELDS);
+        assertNoForbiddenCharacters(patch, CLIENT_TEXT_ERRORS);
         const row = firstOrNotFound(
           await tx
             .update(clients)

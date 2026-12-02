@@ -10,6 +10,14 @@
 //   la même base, connexion du verrou coupée pendant la vie du worker, verrou
 //   limité à la base.
 //   Exemple : TEST_POSTGRES_URL=postgres://… npx vitest run src/worker/lock.t14d.qa.test.ts
+//
+// Avec TEST_POSTGRES_URL (T14u) : lock.t14d.test.ts, lock.t14d.qa.test.ts et
+// arret-processus.t14d.qa2.test.ts prennent tous le MÊME verrou consultatif
+// (WORKER_LOCK_KEY) sur la base visée. Lancés en parallèle sur la même base,
+// l'un peut trouver le verrou tenu par un autre fichier et échouer sans
+// raison. Les lancer en série (`npx vitest run --no-file-parallelism
+// src/worker/lock.t14d.test.ts src/worker/lock.t14d.qa.test.ts
+// src/worker/arret-processus.t14d.qa2.test.ts`) ou chacun sur sa propre base.
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
