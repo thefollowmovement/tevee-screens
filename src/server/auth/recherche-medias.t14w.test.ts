@@ -142,13 +142,15 @@ describe("T14w — ancien nom avec des caractères de contrôle (garde, PGlite)"
   });
 
   it("même forme en SQL (`searchableText`) et en JavaScript (`cleanSearch`), contrôles blancs du nom lus comme une espace", async () => {
+    const { blankControls } = nameSearchCharacters();
     for (const nom of [...Object.values(NOMS), "a\t\u2003\n\u00a0b", "\u0001\t\u0085x\u200b\u2028y\u007f"]) {
       const result = (await f.handle.db.execute(sql`select ${searchableText(sql`${nom}::text`)} as v`)) as unknown as
         | { rows: { v: string }[] }
         | { v: string }[];
       const rows = Array.isArray(result) ? result : result.rows;
       // Seul écart (règle asymétrique T14w) : dans le nom, un contrôle blanc vaut une espace.
-      const attendu = cleanSearch(nom.replace(/[\t\n\v\f\r\u0085]/gu, " "));
+      // Liste des contrôles blancs lue à la source unique (`nameSearchCharacters`).
+      const attendu = cleanSearch(Array.from(nom, (c) => (blankControls.includes(c) ? " " : c)).join(""));
       expect(rows[0]!.v.trim(), JSON.stringify(nom)).toBe(attendu);
     }
   });
