@@ -35,6 +35,9 @@
 // T27 : une campagne Xibo RÉUTILISÉE est relue (liste de ses layouts) et sa
 // liste rétablie si elle diffère du contenu (layout supprimé à la main puis
 // reconstruit, layout ajouté à la main, ordre) ; aucune écriture sinon.
+// T30a : seulement une campagne Xibo dont la ligne porte le dossier du client
+// (sinon une neuve est créée) ; supprimée entre la lecture et la réécriture
+// (404 de Xibo) → recréée dans le même passage (au plus une fois).
 //
 // IDEMPOTENT : chaque objet est cherché (playlist par son nom exact dans le
 // dossier du client, layout par le rapport d'utilisation de sa playlist —
@@ -210,28 +213,67 @@ async function ensureContent(c: Ctx, xiboMediaIds: number[], displayGroupIds: nu
     layoutIds.push(layout.layoutId);
     playlistIds.push(playlist.playlistId);
   }
-  // Nom exact ET dossier du client (s'il est indiqué) : jamais la campagne Xibo d'un autre client.
-  const existing = lowest(
-    (await xibo.listCampaigns({ name: base, isLayoutSpecific: 0 })).flatMap((x) => {
+  const xiboCampaignId = await ensureXiboCampaign(c, { name: base, folderId: folder.id, layoutIds }, displayGroupIds);
+  await saveContent(c, { xiboCampaignId, xiboLayoutIds: layoutIds, xiboContentKey: key });
+  return { xiboCampaignId, xiboLayoutIds: layoutIds, playlistIds };
+}
+
+/**
+ * Campagne Xibo À NOUS au nom exact `name` : non propre à un layout, et dont
+ * la ligne porte le dossier du client (T30a : une ligne sans `folderId`, ou
+ * avec un autre dossier, n'est jamais à nous — elle n'est ni relue ni
+ * modifiée, une campagne neuve est créée dans le dossier du client).
+ */
+async function findOurXiboCampaign(c: Ctx, name: string, folderId: number): Promise<XiboCampaign | undefined> {
+  return lowest(
+    (await c.xibo.listCampaigns({ name, isLayoutSpecific: 0 })).flatMap((x) => {
       const campaignId = readXiboId(x.campaignId);
-      const ours =
-        campaignId !== null &&
-        x.campaign === base &&
-        isZero(x.isLayoutSpecific) &&
-        (x.folderId === undefined || readXiboId(x.folderId) === folder.id);
-      return ours ? [{ ...x, campaignId }] : [];
+      if (campaignId === null || x.campaign !== name || !isZero(x.isLayoutSpecific)) return [];
+      if (readXiboId(x.folderId) !== folderId) {
+        warnOf(c)(`campagne Xibo n° ${campaignId} (« ${name} », dossier ${String(x.folderId ?? "?")}) : pas dans le dossier du client, ignorée.`);
+        return [];
+      }
+      return [{ ...x, campaignId }];
     }),
     (x) => x.campaignId,
   );
-  let xiboCampaignId: number;
-  if (existing) {
-    xiboCampaignId = existing.campaignId;
-    await ensureCampaignLayouts(c, existing, { name: base, folderId: folder.id, layoutIds }, displayGroupIds);
-  } else {
-    xiboCampaignId = (await xibo.createCampaign({ name: base, folderId: folder.id, layoutIds })).campaignId;
+}
+
+/**
+ * Nombre maximal de recherches de la campagne Xibo par passage (T30a) : la
+ * première, puis une seule autre après un 404 de Xibo sur sa réécriture.
+ */
+const XIBO_CAMPAIGN_LOOKUPS = 2;
+
+/**
+ * Campagne Xibo du contenu : la nôtre retrouvée par son nom (liste de layouts
+ * vérifiée, T27) ou une neuve. T30a : si Xibo répond « introuvable » (404 avec
+ * son corps d'erreur) à la réécriture de la liste — campagne supprimée entre
+ * la recherche et l'écriture —, elle est cherchée une seconde fois : disparue
+ * → recréée (jamais de doublon : on ne crée que si aucune campagne à nous ne
+ * porte le nom) ; toujours là (le 404 visait autre chose, ex. un layout) →
+ * l'erreur est levée. Au plus deux recherches par passage.
+ */
+async function ensureXiboCampaign(
+  c: Ctx,
+  wanted: { name: string; folderId: number; layoutIds: number[] },
+  displayGroupIds: number[],
+): Promise<number> {
+  let failed: { campaignId: number; error: XiboNotFoundError } | null = null;
+  for (let lookup = 1; lookup <= XIBO_CAMPAIGN_LOOKUPS; lookup++) {
+    const existing = await findOurXiboCampaign(c, wanted.name, wanted.folderId);
+    if (!existing) return (await c.xibo.createCampaign(wanted)).campaignId;
+    if (failed && existing.campaignId === failed.campaignId) throw failed.error;
+    try {
+      await ensureCampaignLayouts(c, existing, wanted, displayGroupIds);
+      return existing.campaignId;
+    } catch (error) {
+      if (!(error instanceof XiboNotFoundError) || !error.corpsErreurXibo) throw error;
+      warnOf(c)(`campagne Xibo n° ${existing.campaignId} introuvable à sa réécriture (${error.message}) ; nouvelle recherche.`);
+      failed = { campaignId: existing.campaignId, error };
+    }
   }
-  await saveContent(c, { xiboCampaignId, xiboLayoutIds: layoutIds, xiboContentKey: key });
-  return { xiboCampaignId, xiboLayoutIds: layoutIds, playlistIds };
+  throw failed!.error;
 }
 
 /** 0 en nombre ou en texte (`isLayoutSpecific`) ; toute autre valeur (vide, `null`, booléen…) → non. */
@@ -369,6 +411,10 @@ async function removeEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<void> 
  * campagne. Seuls les événements de type campagne qui visent l'un de NOS
  * contenus sont touchés : jamais ceux d'une autre campagne ni les événements
  * « toujours » des écrans (qui visent la campagne propre au layout de l'écran).
+ * Xibo peut ignorer les filtres de GET /schedule (T23) : chaque événement
+ * renvoyé est refiltré par campagne ET par type (T30a : seulement le type
+ * « campagne », le seul que crée cette tâche ; jamais une commande planifiée,
+ * un layout ou tout autre type, même s'il vise l'une de nos campagnes Xibo).
  */
 async function removeUnrecordedEvents(c: Ctx): Promise<void> {
   const ours = await allXiboCampaignIds(c);
@@ -380,7 +426,8 @@ async function removeUnrecordedEvents(c: Ctx): Promise<void> {
     const events = await c.xibo.listScheduleEvents({ campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign });
     for (const e of events) {
       const eventId = readXiboId(e.eventId);
-      if (eventId === null || readXiboId(e.campaignId) !== xiboCampaignId || known.has(eventId)) continue;
+      if (eventId === null || known.has(eventId)) continue;
+      if (readXiboId(e.campaignId) !== xiboCampaignId || readXiboId(e.eventTypeId) !== XIBO_EVENT_TYPE.campaign) continue;
       // Groupes notés pour collectNow (filtrés ensuite : seulement ceux du client).
       for (const g of e.displayGroups ?? []) {
         const groupId = readXiboId(g.displayGroupId);

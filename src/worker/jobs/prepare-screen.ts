@@ -317,17 +317,26 @@ interface GroupEvent {
  */
 async function eventsOfGroup(xibo: XiboClient, displayGroupId: number): Promise<GroupEvent[]> {
   const events = await xibo.listScheduleEvents({ displayGroupIds: [displayGroupId] });
-  const withoutGroups = events.filter((e) => !Array.isArray(e.displayGroups) || e.displayGroups.length === 0);
+  // T30a : numéros de groupes lus avec `readXiboId` (nombre ou texte de
+  // chiffres). Un groupe au numéro illisible compte comme « groupes non
+  // indiqués » : on ne sait pas quels écrans vise l'événement (même règle
+  // qu'un numéro d'événement illisible, T29 : rien supprimé, tâche bloquée).
+  const withoutGroups = events.filter(
+    (e) =>
+      !Array.isArray(e.displayGroups) ||
+      e.displayGroups.length === 0 ||
+      e.displayGroups.some((g) => readXiboId(g.displayGroupId) === null),
+  );
   if (withoutGroups.length > 0) {
     throw new ManualInterventionError(
       PREPARATION_BLOCKED,
-      `${EVENTS_WITHOUT_GROUPS} Xibo a renvoyé ${withoutGroups.length} événement(s) sans la liste des groupes d'écrans visés (n° ${withoutGroups
+      `${EVENTS_WITHOUT_GROUPS} Xibo a renvoyé ${withoutGroups.length} événement(s) sans la liste (lisible) des groupes d'écrans visés (n° ${withoutGroups
         .map((e) => e.eventId)
         .join(", ")}) en lisant le groupe n° ${displayGroupId} : aucun événement supprimé. Vérifier le planning de cet écran dans Xibo.`,
     );
   }
   return events
-    .map((event) => ({ event, groups: event.displayGroups!.map((g) => Number(g.displayGroupId)) }))
+    .map((event) => ({ event, groups: event.displayGroups!.map((g) => readXiboId(g.displayGroupId)!) }))
     .filter((e) => e.groups.includes(displayGroupId));
 }
 
