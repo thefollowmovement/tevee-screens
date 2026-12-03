@@ -16,7 +16,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import type { MockEvent } from "../../mock-xibo/state";
 import { ALWAYS_DAYPART_ID, nextId } from "../../mock-xibo/state";
 import { createDataAccess, type DataAccess } from "@/server/auth";
-import { createCampaign, type CampaignFormInput } from "@/server/campaigns/service";
+import { createCampaign, updateCampaign, type CampaignFormInput } from "@/server/campaigns/service";
 import { alerts, campaignXiboEvents, campaigns, jobs, media, screens } from "@/server/db/schema";
 import { assignScreen } from "@/server/screens/assignment";
 import { clientFolderName, XIBO_EVENT_TYPE, type XiboCampaign, type XiboClient, type XiboScheduleEvent } from "@/server/xibo";
@@ -190,35 +190,91 @@ const g = (s: Screen) => s.xiboDisplayGroupId!;
 // =====================================================================================
 
 describe("T30a (2) — campagne Xibo retrouvée par son nom : écrite seulement si elle est dans le dossier du client", () => {
-  it("notre campagne Xibo renvoyée SANS dossier : ni relue ni réécrite ; une neuve est créée dans le dossier du client, l'ancienne intacte", async () => {
+  // Tour 2 : une ligne SANS `folderId` est à nous seulement si c'est la campagne
+  // Xibo enregistrée en base (même numéro, nom exact). Ce test disait avant
+  // « ni relue ni réécrite, une neuve est créée » (règle du tour 1).
+  it("notre campagne Xibo renvoyée SANS dossier (numéro enregistré, nom exact) : reconnue, liste rétablie, aucune campagne neuve", async () => {
     const m1 = await makeMedia("Café", b.ids.A);
     const campaign = await createAndSync([m1.id], [s1.id, s3.id]);
     const before = await campaignRow(campaign.id);
     const old = before.xiboCampaignId!;
-    // Layout supprimé à la main : la liste de l'ancienne campagne serait à rétablir.
     await b.xibo.deleteLayout(before.xiboLayoutIds[0]!);
-    const oldLayouts = [...b.mock.state.campaigns.get(old)!.layoutIds];
+    rewriteCampaigns((x) => without(x, "folderId"));
+    const from = mark();
+
+    expect((await resync(campaign.id)).status).toBe("succeeded");
+    expect(campaignWrites(from)).toEqual([`PUT /api/campaign/${old}`]);
+    const after = await campaignRow(campaign.id);
+    expect(after.xiboCampaignId).toBe(old);
+    expect(b.mock.state.campaigns.get(old)!.layoutIds).toEqual(after.xiboLayoutIds);
+    expect(b.logs.some((l) => l.level === "warn" && l.message.includes(`n° ${old} renvoyée sans dossier`))).toBe(true);
+  });
+
+  it("ligne SANS dossier au nom exact mais d'un AUTRE numéro que celui enregistré : ignorée (ni lue ni écrite), une neuve est créée", async () => {
+    const m1 = await makeMedia("Café", b.ids.A);
+    const campaign = await createAndSync([m1.id], [s1.id]);
+    const before = await campaignRow(campaign.id);
+    const name = b.mock.state.campaigns.get(before.xiboCampaignId!)!.name!;
+    await b.xibo.deleteCampaign(before.xiboCampaignId!);
+    // Homonyme sans dossier renvoyé (ici rangé chez A dans le simulé : on ne peut pas le savoir).
+    const s = b.mock.state;
+    const twin = nextId(s, "campaign");
+    s.campaigns.set(twin, { campaignId: twin, isLayoutSpecific: 0, layoutIds: [], name, folderId: folderOf(b.ids.A).id });
+    const twinBefore = structuredClone(s.campaigns.get(twin));
     rewriteCampaigns((x) => without(x, "folderId"));
     const read = vi.spyOn(b.xibo, "getCampaignLayoutIds");
-    const setLayouts = vi.spyOn(b.xibo, "setCampaignLayouts");
-    const del = vi.spyOn(b.xibo, "deleteCampaign");
     const from = mark();
 
     expect((await resync(campaign.id)).status).toBe("succeeded");
     expect(read).not.toHaveBeenCalled();
-    expect(setLayouts).not.toHaveBeenCalled();
-    expect(del).not.toHaveBeenCalled();
     expect(campaignWrites(from)).toEqual(["POST /api/campaign"]);
     const after = await campaignRow(campaign.id);
-    expect(after.xiboCampaignId).not.toBe(old);
-    const created = b.mock.state.campaigns.get(after.xiboCampaignId!)!;
-    expect(created.folderId).toBe(folderOf(b.ids.A).id);
-    expect(created.layoutIds).toEqual(after.xiboLayoutIds);
-    // L'ancienne n'est ni modifiée ni supprimée (on ne sait pas à qui elle est).
-    expect(b.mock.state.campaigns.get(old)!.layoutIds).toEqual(oldLayouts);
-    // Les passages visent la nouvelle campagne Xibo.
-    for (const e of await eventsOf(campaign.id)) expect(b.mock.state.events.get(e.xiboEventId)!.campaignId).toBe(after.xiboCampaignId);
-    expect(b.logs.some((l) => l.level === "warn" && l.message.includes(`campagne Xibo n° ${old}`) && l.message.includes("ignorée"))).toBe(true);
+    expect([before.xiboCampaignId, twin]).not.toContain(after.xiboCampaignId);
+    expect(s.campaigns.get(twin)).toEqual(twinBefore);
+  });
+
+  it("ligne SANS dossier avec NOTRE numéro mais un autre nom (renommée à la main) : ignorée (ni lue, ni écrite, ni supprimée)", async () => {
+    const m1 = await makeMedia("Café", b.ids.A);
+    const campaign = await createAndSync([m1.id], [s1.id]);
+    const before = await campaignRow(campaign.id);
+    const old = before.xiboCampaignId!;
+    const s = b.mock.state;
+    // Renommée en gardant le préfixe de la campagne (retrouvée par le ménage, pas par la recherche exacte).
+    s.campaigns.get(old)!.name = `${s.campaigns.get(old)!.name!}-renommee`;
+    const oldBefore = structuredClone(s.campaigns.get(old));
+    rewriteCampaigns((x) => without(x, "folderId"));
+    const read = vi.spyOn(b.xibo, "getCampaignLayoutIds");
+    const from = mark();
+
+    expect((await resync(campaign.id)).status).toBe("succeeded");
+    expect(read).not.toHaveBeenCalled();
+    expect(campaignWrites(from)).toEqual(["POST /api/campaign"]);
+    expect(s.campaigns.get(old)).toEqual(oldBefore);
+    expect(b.logs.some((l) => l.level === "warn" && l.message.includes(`campagne Xibo n° ${old}`) && l.message.includes("pas à nous"))).toBe(true);
+  });
+
+  it("synchros répétées sans dossier, avec un layout à rétablir puis un changement de designs : une seule campagne Xibo à la fin", async () => {
+    const m1 = await makeMedia("Café", b.ids.A);
+    const m2 = await makeMedia("Croissant", b.ids.A);
+    rewriteCampaigns((x) => without(x, "folderId"));
+    const campaign = await createAndSync([m1.id], [s1.id, s3.id]);
+    const first = await campaignRow(campaign.id);
+    await b.xibo.deleteLayout(first.xiboLayoutIds[0]!);
+    for (let i = 0; i < 3; i++) expect((await resync(campaign.id)).status).toBe("succeeded");
+    expect((await campaignRow(campaign.id)).xiboCampaignId).toBe(first.xiboCampaignId);
+    // Changement de designs : nouvelle campagne Xibo, l'ancienne (enregistrée, sans dossier) retirée par le ménage.
+    const { job: j } = await updateCampaign(b.ctx.a, campaign.id, form([m1.id, m2.id], [s1.id, s3.id]), { data, now: NOW });
+    await runAll();
+    expect((await job(j.id)).status).toBe("succeeded");
+    expect((await resync(campaign.id)).status).toBe("succeeded");
+    const last = await campaignRow(campaign.id);
+    const ours = [...b.mock.state.campaigns.values()].filter((c) => c.name?.startsWith(campaignObjectPrefix(campaign.id)));
+    expect(ours.map((c) => c.campaignId)).toEqual([last.xiboCampaignId]);
+    expect(ours[0]!.layoutIds).toEqual(last.xiboLayoutIds);
+    for (const s of [s1, s3]) {
+      const evs = [...b.mock.state.events.values()].filter((e) => e.displayGroupIds.includes(g(s)) && e.eventTypeId === XIBO_EVENT_TYPE.campaign);
+      expect(evs.map((e) => e.campaignId)).toEqual([last.xiboCampaignId]);
+    }
   });
 
   it.each<[string, (folderB: number) => unknown]>([

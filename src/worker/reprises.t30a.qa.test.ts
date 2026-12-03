@@ -12,8 +12,9 @@
 //   - événements d'autres types sur notre campagne Xibo pendant la suppression ;
 //   - préparation d'écran quand Xibo ignore les filtres du planning.
 //
-// Les défauts trouvés sont des `it.fails` documentés (ils passent tant que le
-// défaut existe).
+// Les deux défauts trouvés (ex-`it.fails`) sont corrigés au tour 2 de T30a :
+// sans `folderId`, la campagne Xibo enregistrée en base est reconnue par son
+// numéro et son nom exact (docs/decisions.md T30a).
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MockEvent } from "../../mock-xibo/state";
@@ -209,7 +210,9 @@ const g = (s: Screen) => s.xiboDisplayGroupId!;
 // =====================================================================================
 
 describe("QA T30a — synchros répétées quand Xibo ne renvoie jamais folderId sur GET /campaign", () => {
-  it("3 synchros de plus : une campagne Xibo NEUVE par synchro (4 au total), mais toujours UN seul passage par écran, sur la dernière", async () => {
+  // Tour 2 : ce test constatait le défaut 2 (une campagne Xibo neuve par synchro,
+  // 4 au total). Corrigé : la campagne enregistrée est reconnue par son numéro.
+  it("3 synchros de plus : la campagne Xibo enregistrée est reconnue (aucune neuve, 1 au total), UN seul passage par écran", async () => {
     campaignsWithoutFolder();
     const m1 = await makeMedia("Café", b.ids.A);
     const campaign = await createAndSync([m1.id], [s1.id, s3.id]);
@@ -219,11 +222,11 @@ describe("QA T30a — synchros répétées quand Xibo ne renvoie jamais folderId
       const from = mark();
       const j = await resync(campaign.id);
       expect(j.status, j.error ?? "").toBe("succeeded");
-      // Une création par synchro, jamais de PUT ni de DELETE sur une campagne Xibo.
-      expect(campaignWrites(from)).toEqual(["POST /api/campaign"]);
+      // Liste déjà correcte : aucune écriture sur une campagne Xibo (ni POST, ni PUT, ni DELETE).
+      expect(campaignWrites(from)).toEqual([]);
     }
     const all = xiboCampaignsOf(campaign.id);
-    expect(all).toHaveLength(4);
+    expect(all).toHaveLength(1);
     const current = (await campaignRow(campaign.id))!.xiboCampaignId!;
     for (const x of all) expect(x.folderId).toBe(folderOf(b.ids.A).id);
     // Pas de doublon à l'écran : un passage par écran, sur la campagne Xibo enregistrée.
@@ -258,14 +261,11 @@ describe("QA T30a — synchros répétées quand Xibo ne renvoie jamais folderId
     expect(b.mock.state.events.get(eventOfB.eventId)).toEqual(eventOfB);
   });
 
-  // DÉFAUT (non bloquant, conditionnel) : une campagne Xibo que NOUS avons créée et
-  // enregistrée en base (xiboCampaignId) est oubliée dès qu'une synchro en crée une
-  // neuve (ligne sans folderId) ; ni le ménage ni la suppression ne la retrouvent
-  // ensuite (allXiboCampaignIds ignore les lignes sans dossier). Observé : après
-  // création + 1 synchro + suppression, 1 campagne Xibo `tevee-campagne-<id>-…` reste
-  // dans Xibo (vide : ses layouts ont été supprimés). Seulement si le vrai Xibo ne
-  // renvoie pas folderId.
-  it.fails("après suppression de la campagne Tevee, aucune campagne Xibo `tevee-campagne-<id>-…` ne reste", async () => {
+  // DÉFAUT corrigé au tour 2 (était `it.fails`) : une campagne Xibo que NOUS avons
+  // créée et enregistrée en base (xiboCampaignId) était oubliée dès qu'une synchro en
+  // créait une neuve (ligne sans folderId) ; après création + 1 synchro + suppression,
+  // 1 campagne Xibo `tevee-campagne-<id>-…` restait dans Xibo.
+  it("après suppression de la campagne Tevee, aucune campagne Xibo `tevee-campagne-<id>-…` ne reste", async () => {
     campaignsWithoutFolder();
     const m1 = await makeMedia("Café", b.ids.A);
     const campaign = await createAndSync([m1.id], [s1.id]);
@@ -282,14 +282,12 @@ describe("QA T30a — synchros répétées quand Xibo ne renvoie jamais folderId
     expect(campaignEventsOn(campaign.id, g(s1))).toHaveLength(1);
   });
 
-  // DÉFAUT (non bloquant, conditionnel au vrai Xibo) : sans folderId sur GET /campaign,
-  // un nouvel essai de la tâche après une réponse perdue ne retrouve ni la campagne
-  // Xibo créée au 1er essai (ignorée : « pas dans le dossier du client ») ni son
-  // événement (le ménage ne regarde que la nouvelle campagne). Observé : 2 campagnes
-  // Xibo avec les MÊMES layouts et 2 événements de type campagne sur l'écran 1 aux
-  // mêmes horaires → la campagne passe en double sur l'écran, pour toujours (même
-  // la suppression de la campagne Tevee ne retire pas l'événement de la 1re).
-  it.fails("sans folderId, réponse de création d'événement perdue puis nouvel essai → un seul passage par écran", async () => {
+  // DÉFAUT corrigé au tour 2 (était `it.fails`) : sans folderId sur GET /campaign, un
+  // nouvel essai de la tâche après une réponse perdue ne retrouvait pas la campagne
+  // Xibo créée au 1er essai → 2 campagnes Xibo et 2 passages sur l'écran 1. Corrigé :
+  // le 1er essai enregistre xiboCampaignId en base avant d'écrire les événements, le
+  // nouvel essai la reconnaît par ce numéro et reprend l'événement perdu.
+  it("sans folderId, réponse de création d'événement perdue puis nouvel essai → un seul passage par écran", async () => {
     campaignsWithoutFolder();
     const m1 = await makeMedia("Café", b.ids.A);
     b.mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 500, afterHandler: true, times: 1 });
@@ -297,15 +295,18 @@ describe("QA T30a — synchros répétées quand Xibo ne renvoie jamais folderId
     expect(campaignEventsOn(campaign.id, g(s1))).toHaveLength(1);
   });
 
-  it("observation chiffrée du défaut ci-dessus : 2 campagnes Xibo, 2 passages sur l'écran 1, et le passage orphelin survit à la suppression", async () => {
+  // Tour 2 : ce test chiffrait le défaut ci-dessus (2 campagnes Xibo, 2 passages, un
+  // passage orphelin après suppression). Corrigé : chiffres attendus après correction.
+  it("même cas chiffré après correction : 1 campagne Xibo, 1 passage sur l'écran 1, plus rien après la suppression", async () => {
     campaignsWithoutFolder();
     const m1 = await makeMedia("Café", b.ids.A);
     b.mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 500, afterHandler: true, times: 1 });
     const campaign = await createAndSync([m1.id], [s1.id]);
-    expect(xiboCampaignsOf(campaign.id)).toHaveLength(2);
-    expect(campaignEventsOn(campaign.id, g(s1))).toHaveLength(2);
-    expect((await runService(deleteCampaign(b.ctx.a, campaign.id, { data }))).status).toBe("succeeded");
+    expect(xiboCampaignsOf(campaign.id)).toHaveLength(1);
     expect(campaignEventsOn(campaign.id, g(s1))).toHaveLength(1);
+    expect((await runService(deleteCampaign(b.ctx.a, campaign.id, { data }))).status).toBe("succeeded");
+    expect(campaignEventsOn(campaign.id, g(s1))).toHaveLength(0);
+    expect(xiboCampaignsOf(campaign.id)).toEqual([]);
   });
 });
 
