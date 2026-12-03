@@ -24,7 +24,7 @@ import {
   updateCampaign,
   type CampaignFormInput,
 } from "@/server/campaigns/service";
-import { alerts, campaigns, jobs, media, screens } from "@/server/db/schema";
+import { alerts, campaigns, jobs, media, screens, type XiboPreviousCampaign } from "@/server/db/schema";
 import { assignScreen } from "@/server/screens/assignment";
 import {
   clientFolderName,
@@ -35,7 +35,7 @@ import {
   type XiboClient,
   type XiboScheduleEvent,
 } from "@/server/xibo";
-import { campaignObjectPrefix, contentSignature } from "./jobs/campaign";
+import { campaignObjectPrefix, contentSignature, readPreviousCampaigns } from "./jobs/campaign";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { EVENTS_WITHOUT_GROUPS, PREPARATION_BLOCKED, PREPARE_SCREEN_ALERT } from "./jobs/prepare-screen";
 import { runNextJob } from "./jobs/runner";
@@ -71,6 +71,13 @@ const warned = (...parts: string[]) => b.logs.some((l) => l.level === "warn" && 
 const xiboCampaignsOf = (campaignId: string) =>
   [...b.mock.state.campaigns.values()].filter((c) => !c.isLayoutSpecific && (c.name ?? "").startsWith(campaignObjectPrefix(campaignId)));
 const eventsOnXiboCampaign = (xiboCampaignId: number) => [...b.mock.state.events.values()].filter((e) => e.campaignId === xiboCampaignId);
+/** Événements « campagne » sur un groupe d'écrans qui visent l'une des campagnes Xibo de cette campagne Tevee. */
+const campaignEventsOn = (campaignId: string, groupId: number) => {
+  const ids = new Set(xiboCampaignsOf(campaignId).map((x) => x.campaignId));
+  return [...b.mock.state.events.values()].filter(
+    (e) => e.eventTypeId === XIBO_EVENT_TYPE.campaign && e.campaignId !== null && ids.has(e.campaignId) && e.displayGroupIds.includes(groupId),
+  );
+};
 
 async function runAll(maxRuns = 80) {
   for (let i = 0; i < maxRuns; i++) if (!(await runNextJob(b.deps, JOB_HANDLERS))) return;
@@ -399,6 +406,148 @@ describe("T31 (2) — campagnes Xibo précédentes gardées en base jusqu'au mé
     expect((await runService(deleteCampaign(b.ctx.a, ca.id, { data }))).status).toBe("succeeded");
     expect(b.mock.state.campaigns.get(rb)).toEqual(bCampaign);
     expect(eventsOnXiboCampaign(rb)).toEqual(bEvents);
+  });
+});
+
+// =====================================================================================
+
+describe("T31 (2, tour 2) — lecture défensive de xibo_previous_campaigns (base restaurée ou retouchée à la main)", () => {
+  it("readPreviousCampaigns : seules les entrées objets au numéro lisible sont gardées, numéro normalisé, nom non texte → null", () => {
+    expect(readPreviousCampaigns({})).toEqual([]);
+    expect(readPreviousCampaigns("x")).toEqual([]);
+    expect(readPreviousCampaigns(null)).toEqual([]);
+    expect(readPreviousCampaigns(undefined)).toEqual([]);
+    expect(readPreviousCampaigns([null, "706", 706, [706], { xiboCampaignId: 1.5 }, { xiboCampaignId: "abc" }, { name: "x" }])).toEqual([]);
+    expect(readPreviousCampaigns([{ xiboCampaignId: 0 }, { xiboCampaignId: -3 }, { xiboCampaignId: true }, { xiboCampaignId: " 12" }])).toEqual([]);
+    expect(
+      readPreviousCampaigns([
+        { xiboCampaignId: "12", name: 3 },
+        { xiboCampaignId: 13, name: "tevee-campagne-a-b" },
+        { xiboCampaignId: 14 },
+        { xiboCampaignId: 15, name: null },
+      ]),
+    ).toEqual([
+      { xiboCampaignId: 12, name: null },
+      { xiboCampaignId: 13, name: "tevee-campagne-a-b" },
+      { xiboCampaignId: 14, name: null },
+      { xiboCampaignId: 15, name: null },
+    ]);
+  });
+
+  /** Campagnes A et B synchronisées ; le contenu de B est figé pour vérifier qu'il n'est jamais touché. */
+  async function twoClients() {
+    const mA = await makeMedia("Café", b.ids.A);
+    const mB = await makeMedia("Bière", b.ids.B);
+    const ca = await createAndSync([mA.id], [s1.id]);
+    const cb = await createAndSync([mB.id], [s2.id], b.ctx.b);
+    const rb = (await campaignRow(cb.id))!.xiboCampaignId!;
+    const bCampaign = structuredClone(b.mock.state.campaigns.get(rb)!);
+    const bEvents = structuredClone(eventsOnXiboCampaign(rb));
+    expect(bEvents).toHaveLength(1);
+    return { ca, cb, rb, bCampaign, bEvents };
+  }
+
+  /** Filtres de chaque GET /campaign du worker (jamais sans filtre, jamais de numéro illisible). */
+  function recordCampaignLookups() {
+    const filters: unknown[] = [];
+    const listCampaigns = b.xibo.listCampaigns.bind(b.xibo);
+    vi.spyOn(b.xibo, "listCampaigns").mockImplementation(async (f) => {
+      filters.push(f);
+      return listCampaigns(f);
+    });
+    return filters;
+  }
+  const isFilterSafe = (f: unknown) => {
+    const { name, campaignId } = (f ?? {}) as { name?: unknown; campaignId?: unknown };
+    return campaignId === undefined ? typeof name === "string" && name !== "" : Number.isSafeInteger(campaignId) && (campaignId as number) > 0;
+  };
+
+  const setRaw = (campaignId: string, value: unknown) =>
+    b.handle.db
+      .update(campaigns)
+      .set({ xiboPreviousCampaigns: value as XiboPreviousCampaign[] })
+      .where(eq(campaigns.id, campaignId));
+
+  // `discarded` : entrée écartée (ligne « illisible » au journal) ; sinon l'entrée est
+  // gardée (numéro normalisé, nom null) et relue par son numéro : « pas à nous ».
+  it.each<[string, (rb: number) => unknown, boolean]>([
+    ["objet {} au lieu d'une liste", () => ({}), true],
+    ["liste avec une entrée null", () => [null], true],
+    ["texte « x »", () => "x", true],
+    ["numéro décimal 1.5", () => [{ xiboCampaignId: 1.5, name: "x" }], true],
+    ["numéro texte non numérique", () => [{ xiboCampaignId: "abc", name: "x" }], true],
+    ["numéro de B en texte, nom non texte", (rb) => [{ xiboCampaignId: String(rb), name: 3 }], false],
+  ])("%s : synchro, pause et suppression réussies au 1er passage, B jamais touché, colonne remise à []", async (_t, value, discarded) => {
+    const { ca, cb, rb, bCampaign, bEvents } = await twoClients();
+    const filters = recordCampaignLookups();
+    const from = mark();
+
+    await setRaw(ca.id, value(rb));
+    const synced = await resync(ca.id);
+    expect(synced.status, synced.error ?? "").toBe("succeeded");
+    expect(synced.attempts).toBe(0);
+    expect((await campaignRow(ca.id))!.xiboPreviousCampaigns).toEqual([]);
+    expect(campaignEventsOn(ca.id, g(s1))).toHaveLength(1);
+    expect(warned("campagnes Xibo précédentes enregistrées en base")).toBe(discarded);
+    if (!discarded) expect(warned(`campagne Xibo n° ${rb} enregistrée en base`, "pas à nous")).toBe(true);
+
+    await setRaw(ca.id, value(rb));
+    const paused = await runService(pauseCampaign(b.ctx.a, ca.id, { data }));
+    expect(paused.status, paused.error ?? "").toBe("succeeded");
+    expect(paused.attempts).toBe(0);
+    expect(campaignEventsOn(ca.id, g(s1))).toEqual([]);
+
+    await setRaw(ca.id, value(rb));
+    const deleted = await runService(deleteCampaign(b.ctx.a, ca.id, { data }));
+    expect(deleted.status, deleted.error ?? "").toBe("succeeded");
+    expect(deleted.attempts).toBe(0);
+    expect(await campaignRow(ca.id)).toBeUndefined();
+    expect(xiboCampaignsOf(ca.id)).toEqual([]);
+
+    expect(b.mock.state.campaigns.get(rb)).toEqual(bCampaign);
+    expect(eventsOnXiboCampaign(rb)).toEqual(bEvents);
+    expect(since(from).filter((r) => r.method !== "GET" && r.path.endsWith(`/${rb}`))).toEqual([]);
+    expect((await campaignRow(cb.id))!.xiboCampaignId).toBe(rb);
+    expect(filters.filter((f) => !isFilterSafe(f))).toEqual([]);
+    expect(b.logs.some((l) => /TypeError|Cannot read|is not iterable|n° undefined/.test(l.message))).toBe(false);
+  });
+
+  it("sans dossier : numéro de B lisible mais nom non texte → jamais reconnu à nous, B jamais touché ; nos campagnes retirées", async () => {
+    campaignsWithoutFolder();
+    const { ca, rb, bCampaign, bEvents } = await twoClients();
+    const from = mark();
+    await setRaw(ca.id, [{ xiboCampaignId: rb, name: 3 }]);
+    const paused = await runService(pauseCampaign(b.ctx.a, ca.id, { data }));
+    expect(paused.status, paused.error ?? "").toBe("succeeded");
+    await setRaw(ca.id, [{ xiboCampaignId: rb, name: { toString: 1 } }]);
+    const deleted = await runService(deleteCampaign(b.ctx.a, ca.id, { data }));
+    expect(deleted.status, deleted.error ?? "").toBe("succeeded");
+    expect(deleted.attempts).toBe(0);
+    expect(xiboCampaignsOf(ca.id)).toEqual([]);
+    expect(b.mock.state.campaigns.get(rb)).toEqual(bCampaign);
+    expect(eventsOnXiboCampaign(rb)).toEqual(bEvents);
+    expect(since(from).filter((r) => r.method !== "GET" && r.path.endsWith(`/${rb}`))).toEqual([]);
+    expect(warned(`campagne Xibo n° ${rb} enregistrée en base`, "pas à nous")).toBe(true);
+  });
+
+  it("une entrée valide à côté d'entrées illisibles est gardée : l'ancienne campagne Xibo de A est retirée par le ménage", async () => {
+    const m1 = await makeMedia("Café", b.ids.A);
+    const m2 = await makeMedia("Thé", b.ids.A);
+    const campaign = await createAndSync([m1.id], [s1.id]);
+    const old = (await campaignRow(campaign.id))!.xiboCampaignId!;
+    b.mock.control({ type: "http", path: `/api/campaign/${old}`, method: "DELETE", status: 500, times: 1 });
+    const { job: j } = await updateCampaign(b.ctx.a, campaign.id, form([m2.id], [s1.id]), { data, now: NOW });
+    expect(await runNextJob(b.deps, JOB_HANDLERS)).toBe(true);
+    expect((await job(j.id)).status).toBe("pending");
+    const [kept] = (await campaignRow(campaign.id))!.xiboPreviousCampaigns;
+    expect(kept!.xiboCampaignId).toBe(old);
+    await setRaw(campaign.id, [null, { xiboCampaignId: 1.5 }, { ...kept, xiboCampaignId: String(old) }, "x"]);
+    await runAll();
+    const done = await job(j.id);
+    expect(done.status, done.error ?? "").toBe("succeeded");
+    expect(b.mock.state.campaigns.has(old)).toBe(false);
+    expect((await campaignRow(campaign.id))!.xiboPreviousCampaigns).toEqual([]);
+    expect(warned("campagnes Xibo précédentes enregistrées en base", "3 entrée(s) illisible(s)")).toBe(true);
   });
 });
 

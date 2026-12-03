@@ -435,16 +435,10 @@ describe("QA T31 — xibo_previous_campaigns : contenus inattendus en base", () 
     await invalidEntryCase(entry);
   });
 
-  // DÉFAUT (non bloquant : inatteignable par l'application). `xibo_previous_campaigns`
-  // n'est écrit que par le worker, avec des numéros déjà lus par `readXiboId` (colonne
-  // `xibo_campaign_id` entière) ; seule une modification à la main de la base peut y
-  // mettre une entrée `null` ou un numéro décimal. Les entrées ne sont pas relues
-  // défensivement : `null` → TypeError (« Cannot read properties of null ») à chaque
-  // passage, 1.5 → `GET /campaign?campaignId=1.5` refusé par Xibo (400) → tâche en
-  // échec définitif. Dans les deux cas la pause et la suppression de CETTE campagne
-  // échouent (rien chez B n'est touché). Piste : lire les entrées avec `readXiboId`
-  // et ignorer celles qui sont illisibles.
-  it.fails.each<[string, (rb: number, caId: string) => unknown]>([
+  // Défaut trouvé par la QA au tour 1 (entrée `null` → TypeError, 1.5 → `GET
+  // /campaign?campaignId=1.5` refusé) ; corrigé au tour 2 : les entrées sont lues par
+  // `readPreviousCampaigns` (numéro lu par `readXiboId`, entrées illisibles écartées).
+  it.each<[string, (rb: number, caId: string) => unknown]>([
     ["numéro décimal", () => ({ xiboCampaignId: 1.5, name: "x" })],
     ["entrée null", () => null],
   ])("entrée invalide (%s) : pause et suppression réussissent, rien d'autre n'est touché", async (_t, entry) => {
