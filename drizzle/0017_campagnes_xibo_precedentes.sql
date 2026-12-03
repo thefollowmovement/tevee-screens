@@ -1,0 +1,1 @@
+ALTER TABLE "campaigns" ADD COLUMN "xibo_previous_campaigns" jsonb DEFAULT '[]'::jsonb NOT NULL;

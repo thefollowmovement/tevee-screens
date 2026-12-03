@@ -52,6 +52,9 @@ import {
   XiboNotFoundError,
   XiboUnavailableError,
   XiboValidationError,
+  isXiboOne,
+  isXiboZero,
+  readDisplayGroupId,
   readXiboId,
   type XiboClient,
   type XiboDayPart,
@@ -262,7 +265,7 @@ async function findLayoutForPlaylist(
 }
 
 async function readAlwaysDayPart(xibo: XiboClient): Promise<XiboDayPart> {
-  const always = (await xibo.listDayParts()).find((d) => Number(d.isAlways) === 1);
+  const always = (await xibo.listDayParts()).find((d) => isXiboOne(d.isAlways));
   if (!always) throw new JobRefusedError("Le créneau « Always » est introuvable dans Xibo : préparation impossible.");
   return always;
 }
@@ -321,12 +324,13 @@ async function eventsOfGroup(xibo: XiboClient, displayGroupId: number): Promise<
   // chiffres). Un groupe au numéro illisible compte comme « groupes non
   // indiqués » : on ne sait pas quels écrans vise l'événement (même règle
   // qu'un numéro d'événement illisible, T29 : rien supprimé, tâche bloquée).
-  const withoutGroups = events.filter(
-    (e) =>
-      !Array.isArray(e.displayGroups) ||
-      e.displayGroups.length === 0 ||
-      e.displayGroups.some((g) => readXiboId(g.displayGroupId) === null),
-  );
+  // T31 : une entrée `null` (ou non-objet) dans `displayGroups` compte aussi
+  // comme « groupes non indiqués » (plus d'exception).
+  const groupsOf = (e: XiboScheduleEvent) => (Array.isArray(e.displayGroups) ? (e.displayGroups as unknown[]).map(readDisplayGroupId) : []);
+  const withoutGroups = events.filter((e) => {
+    const groups = groupsOf(e);
+    return groups.length === 0 || groups.some((g) => g === null);
+  });
   if (withoutGroups.length > 0) {
     throw new ManualInterventionError(
       PREPARATION_BLOCKED,
@@ -336,7 +340,7 @@ async function eventsOfGroup(xibo: XiboClient, displayGroupId: number): Promise<
     );
   }
   return events
-    .map((event) => ({ event, groups: event.displayGroups!.map((g) => readXiboId(g.displayGroupId)!) }))
+    .map((event) => ({ event, groups: groupsOf(event) as number[] }))
     .filter((e) => e.groups.includes(displayGroupId));
 }
 
@@ -370,12 +374,15 @@ function planEvents(
     );
   }
   const read = events.map((e) => ({ ...e, id: readXiboId(e.event.eventId)! }));
+  // T31 : valeurs lues strictement (`readXiboId`, 0 / 1 en nombre ou en texte) :
+  // plus de `Number("")` = 0, `Number(null)` = 0 ni `Number(true)` = 1.
+  const alwaysDayPartId = always === null ? null : readXiboId(always.dayPartId);
   const isOwnAlways = ({ event: e, groups }: GroupEvent) =>
     always !== null &&
-    Number(e.eventTypeId) === XIBO_EVENT_TYPE.layout &&
-    Number(e.campaignId) === always.campaignId &&
-    (Number(e.dayPartId) === always.dayPartId || Number(e.isAlways) === 1) &&
-    Number(e.isPriority) === 0 &&
+    readXiboId(e.eventTypeId) === XIBO_EVENT_TYPE.layout &&
+    readXiboId(e.campaignId) === always.campaignId &&
+    ((alwaysDayPartId !== null && readXiboId(e.dayPartId) === alwaysDayPartId) || isXiboOne(e.isAlways)) &&
+    isXiboZero(e.isPriority) &&
     groups.every((g) => g === displayGroupId);
   const own = lowest(read.filter(isOwnAlways), (e) => e.id);
   const toDelete = read.filter((e) => e.id !== own?.id && !allowed.has(e.id));

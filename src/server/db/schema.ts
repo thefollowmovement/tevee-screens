@@ -491,6 +491,12 @@ export const screenItems = pgTable(
 
 const HHMM = "^([01][0-9]|2[0-3]):[0-5][0-9]$";
 
+/** T31 : campagne Xibo précédente d'une campagne Tevee (numéro, nom exact attendu ou `null` s'il est inconnu). */
+export interface XiboPreviousCampaign {
+  xiboCampaignId: number;
+  name: string | null;
+}
+
 /**
  * Règle de diffusion saisie par le client. Dates (`start_date`, `end_date`) et
  * heures (`start_time`, `end_time`, « HH:MM ») sont des valeurs de calendrier en
@@ -531,6 +537,13 @@ export const campaigns = pgTable(
      * si elle change, le worker reconstruit le contenu.
      */
     xiboContentKey: text("xibo_content_key"),
+    /**
+     * T31 : campagnes Xibo PRÉCÉDENTES de cette campagne (remplacées par un
+     * nouveau contenu), gardées jusqu'à ce que le ménage du worker les ait
+     * retirées. Numéro et nom exact attendu : seul moyen de les reconnaître
+     * si Xibo ne renvoie pas le dossier des campagnes (écrit par le worker).
+     */
+    xiboPreviousCampaigns: jsonb("xibo_previous_campaigns").$type<XiboPreviousCampaign[]>().notNull().default([]),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
