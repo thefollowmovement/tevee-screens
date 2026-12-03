@@ -157,6 +157,21 @@ export const adminFr = {
   "admin.client.inactive": "Client désactivé",
   "admin.client.deactivate": "Désactiver le client",
   "admin.client.reactivate": "Réactiver le client",
+  "admin.client.deactivateHelp":
+    "Désactiver coupe tout sur les écrans du client : sa liste habituelle, ses campagnes et sa diffusion express. À la réactivation, sa liste et ses campagnes en diffusion reviennent (pas la diffusion express arrêtée).",
+  "admin.client.reactivateHelp":
+    "Réactiver remet sur ses écrans sa liste habituelle et ses campagnes en diffusion ; celles en pause restent en pause ; la diffusion express arrêtée ne revient pas.",
+  "admin.client.screensState.title": "Sur les écrans du client",
+  "admin.client.screensState.stopping": "Arrêt en cours sur les écrans (avancement : {done}/{total}).",
+  "admin.client.screensState.stopped": "Tout est arrêté sur les écrans du client : liste habituelle, campagnes et diffusion express.",
+  "admin.client.screensState.stopFailed":
+    "Arrêt incomplet (en échec : {failed}/{total}). Une alerte a été ouverte ; pour réessayer, réactiver puis désactiver le client.",
+  "admin.client.screensState.resuming": "Remise en route en cours sur les écrans (avancement : {done}/{total}).",
+  "admin.client.screensState.resumed": "Liste habituelle et campagnes en diffusion remises sur les écrans du client.",
+  "admin.client.screensState.resumeFailed":
+    "Remise en route incomplète (en échec : {failed}/{total}). Une alerte a été ouverte.",
+  "admin.client.screensState.suspended.one": "{count} campagne suspendue (client désactivé) : elle reviendra à la réactivation.",
+  "admin.client.screensState.suspended.other": "{count} campagnes suspendues (client désactivé) : elles reviendront à la réactivation.",
   "admin.client.users": "Utilisateurs ({count})",
   "admin.client.noUsers": "Aucun utilisateur pour ce client.",
   "admin.client.usersList": "Utilisateurs du client",
@@ -284,8 +299,10 @@ export const adminFr = {
   "admin.prepare.stepStatus.skipped": "sautée",
   "admin.prepare.inProgress.prepare": "Préparation en cours",
   "admin.prepare.inProgress.release": "Retrait en cours",
+  "admin.prepare.inProgress.suspend": "Arrêt en cours (client désactivé)",
   "admin.prepare.waiting.prepare": "Préparation en attente",
   "admin.prepare.waiting.release": "Retrait en attente",
+  "admin.prepare.waiting.suspend": "Arrêt en attente (client désactivé)",
   "admin.prepare.currentStep": "Étape en cours : {step}.",
   "admin.prepare.started": "La tâche a démarré.",
   "admin.prepare.waitingDefault": "La tâche attend avant de continuer.",
@@ -296,8 +313,12 @@ export const adminFr = {
   "admin.prepare.released": "Écran retiré et nettoyé",
   "admin.prepare.readyText": "Tout est en place : le client peut gérer ce qui passe sur cet écran.",
   "admin.prepare.releasedText": "Le contenu de l'ancien client a été retiré de l'écran.",
+  "admin.prepare.suspended": "Diffusion coupée (client désactivé)",
+  "admin.prepare.suspendedText":
+    "La liste habituelle n'est plus diffusée sur cet écran ; elle reviendra à la réactivation du client.",
   "admin.prepare.failed.prepare": "La préparation a échoué",
   "admin.prepare.failed.release": "Le retrait a échoué",
+  "admin.prepare.failed.suspend": "Arrêt en échec (client désactivé)",
   "admin.prepare.replaced": "Cette demande a été remplacée par une plus récente.",
   "admin.prepare.unknownReason": "Raison inconnue.",
   "admin.prepare.seeTechnical": "Voir le détail technique ci-dessous.",
@@ -311,11 +332,15 @@ export const adminFr = {
   "admin.prepare.releaseStep.playlist": "Playlist de l'écran vidée",
   "admin.prepare.releaseStep.schedule": "Événements de l'ancien client retirés",
   "admin.prepare.releaseStep.collect": "Synchronisation de l'écran",
+  "admin.prepare.suspendStep.unschedule": "Diffusion permanente retirée (client désactivé)",
+  "admin.prepare.suspendStep.collect": "Synchronisation de l'écran",
   "admin.prepare.skipped.collectOffline":
     "Synchronisation de l'écran : sautée, écran hors ligne (il récupérera son contenu à sa reconnexion)",
   "admin.prepare.skipped.noPlaylist": "Playlist de l'écran : aucune dans Xibo, rien à vider",
   "admin.prepare.skipped.noGroup": "Événements : aucun groupe d'écrans dans Xibo, rien à retirer",
   "admin.prepare.skipped.nothingToSync": "Synchronisation de l'écran : rien à synchroniser",
+  "admin.prepare.skipped.notConcerned": "Écran plus attribué à ce client : rien à retirer",
+  "admin.prepare.skipped.notPrepared": "Diffusion permanente : écran pas préparé dans Xibo, rien à retirer",
 
   // --- Écarts avec Xibo --------------------------------------------------------------
   "admin.drifts.title": "Écarts avec Xibo",
@@ -349,6 +374,8 @@ export const adminFr = {
   "admin.drift.express_event_missing":
     "La diffusion express{name} est en cours mais manque dans le planning de l'écran.",
   "admin.drift.orphan_event": "Un événement inconnu de Tevee est programmé sur l'écran.",
+  "admin.drift.inactive_client_still_showing":
+    "Client désactivé, diffusion encore présente : la liste, une campagne ou une diffusion express est encore programmée sur l'écran.",
   "admin.drift.unknown": "Un écart avec Xibo a été trouvé sur l'écran.",
   "admin.drift.quotedName": " « {name} »",
   "admin.check.requested": "Vérification demandée…",

@@ -93,12 +93,15 @@ function stateLabel(state: ScreenDisplayState, locale: Locale): string {
 
 function toView(
   screen: Screen,
-  clientNames: Map<string, string>,
+  clients: readonly Pick<Client, "id" | "name" | "active">[],
   latest: Map<string, Job>,
   now: Date,
   threshold: number,
   locale: Locale,
 ): AdminScreenView {
+  const clientNames = new Map(clients.map((c) => [c.id, c.name]));
+  // T32 : une tâche pas encore passée sur l'écran d'un client désactivé fera un arrêt.
+  const owner = screen.clientId ? clients.find((c) => c.id === screen.clientId) : undefined;
   const state = computeScreenState(screen, now, threshold);
   const job = latest.get(screen.id);
   return {
@@ -114,7 +117,7 @@ function toView(
     lastContact: formatLastContact(screen.lastSeenAt, now, locale),
     lastSeenAt: screen.lastSeenAt ? adminDateTime(locale, screen.lastSeenAt) : null,
     lastSeenAtIso: screen.lastSeenAt ? screen.lastSeenAt.toISOString() : null,
-    latestJob: job ? prepareJobView(job, locale) : null,
+    latestJob: job ? prepareJobView(job, locale, { clientActive: owner?.active }) : null,
     latestJobId: job?.id ?? null,
   };
 }
@@ -154,8 +157,7 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
     data.restaurants.list(ctx),
   ]);
   const latest = await latestPrepareJobs(data, ctx, screens);
-  const clientNames = new Map(allClients.map((c) => [c.id, c.name]));
-  const views = screens.map((s) => toView(s, clientNames, latest, now, threshold, options.locale ?? "fr"));
+  const views = screens.map((s) => toView(s, allClients, latest, now, threshold, options.locale ?? "fr"));
   const active = allClients.filter((c) => c.active);
   const managed = views.filter((v) => v.clientId !== null);
 
@@ -186,7 +188,10 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
     },
     clients,
     unassigned: views.filter((v) => v.clientId === null),
-    preparations: views.filter((v) => v.latestJob && (v.latestJob.active || v.latestJob.state === "failed")),
+    // T32 : un arrêt (client désactivé) n'est pas une préparation.
+    preparations: views.filter(
+      (v) => v.latestJob && v.latestJob.kind !== "suspend" && (v.latestJob.active || v.latestJob.state === "failed"),
+    ),
     assignableClients: assignable(allClients, allRestaurants),
   };
 }
@@ -224,11 +229,10 @@ export async function loadAdminClient(
   ]);
   const own = screens.filter((s) => s.clientId === client.id);
   const latest = await latestPrepareJobs(data, ctx, own);
-  const clientNames = new Map(allClients.map((c) => [c.id, c.name]));
   return {
     client,
     users: users.filter((u) => u.clientId === client.id && u.role === "client"),
-    screens: own.map((s) => toView(s, clientNames, latest, now, threshold, options.locale ?? "fr")),
+    screens: own.map((s) => toView(s, allClients, latest, now, threshold, options.locale ?? "fr")),
     restaurants,
     restaurantAccess,
     otherClients: allClients
@@ -257,9 +261,8 @@ export async function loadAdminScreen(
   const screen = await data.screens.get(ctx, screenId);
   const [allClients, allRestaurants] = await Promise.all([data.clients.list(ctx), data.restaurants.list(ctx)]);
   const latest = await latestPrepareJobs(data, ctx, [screen]);
-  const clientNames = new Map(allClients.map((c) => [c.id, c.name]));
   return {
-    screen: toView(screen, clientNames, latest, now, threshold, options.locale ?? "fr"),
+    screen: toView(screen, allClients, latest, now, threshold, options.locale ?? "fr"),
     activeClients: assignable(allClients, allRestaurants),
   };
 }
