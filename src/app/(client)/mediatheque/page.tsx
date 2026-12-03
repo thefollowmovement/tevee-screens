@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { EspaceClient } from "@/components/espace-shell";
 import { DEFAULT_LOCALE, translate, translatePlural, translator, type Locale } from "@/i18n";
 import { translateAdmin } from "@/i18n/admin";
+import { cleanSearch, MAX_SEARCH_LENGTH } from "@/server/auth";
 import { requireClientSpace } from "@/server/auth/next";
 import type { LibraryItem, MediaState } from "@/server/media/library";
 import { listLibrary } from "@/server/media/library";
@@ -127,14 +128,28 @@ function MediaCard({
   );
 }
 
+/**
+ * Borne du champ de recherche (T14x), en unités UTF-16 comme le compte le
+ * navigateur (qui coupe aussi au collage). Large : une recherche de
+ * `MAX_SEARCH_LENGTH` caractères collée en forme décomposée (jamos coréens,
+ * accents séparés d'un nom de fichier de Mac) fait jusqu'à 6 unités par
+ * caractère (3 pour une syllabe coréenne) et ne doit pas être coupée avant
+ * `cleanSearch`, seul à couper.
+ * Bornée quand même pour qu'un collage énorme ne donne pas une adresse trop
+ * longue, refusée par le serveur (au pire ~9 Ko une fois encodée).
+ */
+const SEARCH_FIELD_MAX_LENGTH = 10 * MAX_SEARCH_LENGTH;
+
 export default async function MediathequePage(props: Partial<PageProps<"/mediatheque">> = {}) {
   // Garde dans la page aussi (le layout ne suffit pas : ils s'exécutent en parallèle).
   const session = await requireClientSpace();
   const params = (await props.searchParams) ?? {};
-  // Pas de coupe ici (T14w) : `cleanSearch` borne la longueur après la mise en
-  // forme NFC, sans séparer une lettre de ses accents ou jamos. La taille de
-  // `q` est déjà bornée par celle de l'adresse (en-têtes limités par Node).
-  const search = typeof params.q === "string" ? params.q : "";
+  // Recherche nettoyée (T14x) : celle qui filtre réellement (`cleanSearch`
+  // borne la longueur après la mise en forme NFC, sans séparer une lettre de
+  // ses accents ou jamos), réaffichée telle quelle dans le message et le
+  // champ. `cleanSearch` appliqué de nouveau par la garde la laisse identique.
+  // `q` répété dans l'adresse (tableau) : ignoré.
+  const search = cleanSearch(params.q);
   const items = await listLibrary(session.ctx, { search });
   const busy = items.some((i) => i.state.kind === "uploading" || i.state.kind === "deleting");
   const isAdmin = session.user.role === "admin";
@@ -147,7 +162,7 @@ export default async function MediathequePage(props: Partial<PageProps<"/mediath
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight text-prune">{t("media.title")}</h1>
         <p className="text-prune/80">
-          {translatePlural(locale, search.trim() ? "media.found" : "media.count", items.length)}
+          {translatePlural(locale, search ? "media.found" : "media.count", items.length)}
         </p>
       </div>
 
@@ -163,7 +178,7 @@ export default async function MediathequePage(props: Partial<PageProps<"/mediath
             name="q"
             type="search"
             defaultValue={search}
-            maxLength={100}
+            maxLength={SEARCH_FIELD_MAX_LENGTH}
             placeholder={t("media.searchPlaceholder")}
             className="min-h-11 w-full rounded-lg border border-prune/25 bg-white px-3 text-base focus:border-prune focus:outline-2 focus:outline-offset-1 focus:outline-rose"
           />
@@ -174,7 +189,7 @@ export default async function MediathequePage(props: Partial<PageProps<"/mediath
         >
           {t("media.search")}
         </button>
-        {search.trim() && (
+        {search && (
           <a
             href="/mediatheque"
             className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-prune underline underline-offset-2 hover:bg-creme"
@@ -186,8 +201,8 @@ export default async function MediathequePage(props: Partial<PageProps<"/mediath
 
       {items.length === 0 ? (
         <div className="rounded-2xl bg-creme p-6 text-prune">
-          {search.trim() ? (
-            <p className="text-lg font-semibold">{t("media.noMatch", { search: search.trim() })}</p>
+          {search ? (
+            <p className="text-lg font-semibold">{t("media.noMatch", { search })}</p>
           ) : (
             <>
               <p className="text-lg font-semibold">{t("media.emptyTitle")}</p>
