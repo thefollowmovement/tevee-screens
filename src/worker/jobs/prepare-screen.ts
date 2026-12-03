@@ -357,24 +357,6 @@ async function eventsOfGroup(xibo: XiboClient, displayGroupId: number): Promise<
     .filter((e) => e.groups.includes(displayGroupId));
 }
 
-/**
- * L'événement « toujours » de l'écran : layout plein écran (sa campagne
- * propre), créneau Always, sans priorité, sur CE seul groupe d'écrans.
- */
-function isOwnAlways(
-  { event: e, groups }: GroupEvent,
-  displayGroupId: number,
-  always: { campaignId: number; dayPartId: number },
-): boolean {
-  return (
-    Number(e.eventTypeId) === XIBO_EVENT_TYPE.layout &&
-    Number(e.campaignId) === always.campaignId &&
-    (Number(e.dayPartId) === always.dayPartId || Number(e.isAlways) === 1) &&
-    Number(e.isPriority) === 0 &&
-    groups.every((g) => g === displayGroupId)
-  );
-}
-
 interface EventPlan {
   /** L'événement « toujours » de l'écran, s'il existe déjà (un seul est gardé). */
   own?: XiboScheduleEvent;
@@ -405,10 +387,14 @@ function planEvents(
     );
   }
   const read = events.map((e) => ({ ...e, id: readXiboId(e.event.eventId)! }));
-  const own = lowest(
-    read.filter((e) => always !== null && isOwnAlways(e, displayGroupId, always)),
-    (e) => e.id,
-  );
+  const isOwnAlways = ({ event: e, groups }: GroupEvent) =>
+    always !== null &&
+    Number(e.eventTypeId) === XIBO_EVENT_TYPE.layout &&
+    Number(e.campaignId) === always.campaignId &&
+    (Number(e.dayPartId) === always.dayPartId || Number(e.isAlways) === 1) &&
+    Number(e.isPriority) === 0 &&
+    groups.every((g) => g === displayGroupId);
+  const own = lowest(read.filter(isOwnAlways), (e) => e.id);
   const toDelete = read.filter((e) => e.id !== own?.id && !allowed.has(e.id));
   const shared = toDelete.filter((e) => e.groups.some((g) => g !== displayGroupId));
   if (shared.length > 0) {
@@ -696,6 +682,28 @@ async function release(c: Ctx) {
 // --- Client désactivé (T32) -------------------------------------------------
 
 /**
+ * T32 : l'événement « toujours » de l'écran (même règle que la préparation,
+ * valeurs lues strictement comme T31) : layout plein écran (sa campagne
+ * propre), créneau Always, sans priorité, sur CE seul groupe d'écrans. Un
+ * événement qui vise aussi d'autres groupes n'est jamais retiré.
+ */
+function isScreenAlwaysEvent(
+  { event: e, groups }: GroupEvent,
+  displayGroupId: number,
+  always: { campaignId: number; dayPartId: number },
+): boolean {
+  const isOne = (v: unknown) => v === 1 || v === "1";
+  const isZero = (v: unknown) => v === 0 || v === "0";
+  return (
+    readXiboId(e.eventTypeId) === XIBO_EVENT_TYPE.layout &&
+    readXiboId(e.campaignId) === always.campaignId &&
+    (readXiboId(e.dayPartId) === always.dayPartId || isOne(e.isAlways)) &&
+    isZero(e.isPriority) &&
+    groups.every((g) => g === displayGroupId)
+  );
+}
+
+/**
  * Retire l'événement « toujours » de l'écran (et ses doublons), rien d'autre :
  * ni le groupe, ni la playlist et son contenu, ni le layout. Les passages des
  * campagnes et de la diffusion express sont retirés par leurs propres tâches.
@@ -714,7 +722,7 @@ async function suspend(c: Ctx) {
   } else {
     const always = { campaignId: layoutCampaignId, dayPartId: (await readAlwaysDayPart(xibo)).dayPartId };
     const own = (await eventsOfGroup(xibo, group.displayGroupId)).filter((e) =>
-      isOwnAlways(e, group.displayGroupId, always),
+      isScreenAlwaysEvent(e, group.displayGroupId, always),
     );
     const unreadable = own.filter((e) => readXiboId(e.event.eventId) === null);
     if (unreadable.length > 0) {
