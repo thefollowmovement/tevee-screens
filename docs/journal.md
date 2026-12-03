@@ -2,6 +2,21 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-03 14:00 — Session du Chef (tests sur le vrai Xibo)
+- Tickets fusionnés : **T32 — client désactivé : tout s'arrête sur ses écrans** (2 tours ; relecteur APPROUVÉ, QA VALIDÉ avec 50 tests de cas limites et 31 mutations détectées ; vérification complète verte : 498 fichiers, 9755 tests ; construction verte).
+  - Désactiver un client (fiche admin) retire de ses écrans sa liste habituelle, ses campagnes et sa diffusion express, puis prévient les écrans. Rien n'est effacé dans Tevee. Tant qu'il est désactivé, rien ne remet ces contenus à l'écran.
+  - Réactiver remet sa liste et ses campagnes en diffusion ou programmées (pas celles en pause, pas les terminées) ; l'express arrêtée ne revient pas.
+  - La fiche admin montre l'avancement (« Arrêt en cours », « Tout est arrêté », « Arrêt incomplet ») et chaque écran affiche « Diffusion coupée (client désactivé) ».
+  - Cas rare : si la programmation de la liste d'un écran a été modifiée à la main dans Xibo pour viser plusieurs écrans, Tevee ne coupe rien et ouvre une alerte « intervention manuelle ».
+- Hors code, avec Mehdi : Xibo passé sur **https://nimda.tevee.fr** (Apache + certificat Let's Encrypt), Tevee sur **https://crm.tevee.fr** (Caddy). L'accès à Xibo par l'IP en http reste ouvert tant que les 5 télés LG de Bondy n'ont pas été reconfigurées à la main (le transfert à distance ne marche pas sur le player webOS).
+- Tickets bloqués : aucun.
+- Décisions prises : désactivation = tout couper, liste comprise (Mehdi). Nouveau ticket T33 (bouton « Relancer l'arrêt »).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Sur un client de test avec une campagne et une diffusion express en cours : « Désactiver » → en ~1 min l'écran n'affiche plus que la mise en page par défaut de Xibo ; dans Xibo, les objets `tevee-…` (groupe, playlist, mise en page) existent toujours ; la fiche affiche « Tout est arrêté ».
+  2. « Réactiver » → la liste et la campagne reviennent, pas l'express.
+  3. Si la fiche affiche « Tout est arrêté » alors que la liste est encore à l'écran : me le dire (forme de l'événement « toujours » dans Xibo 4.5.6 à vérifier).
+- Prochain ticket : T31 (session automatique, en cours), puis T33.
+
 ## 2026-12-03 02:20 — Session automatique
 - Tickets fusionnés :
   - **T14x — petites reprises d'affichage de la recherche de la médiathèque** (commit de fusion f1bd7b5, 1 tour ; relecteur APPROUVÉ, QA VALIDÉ avec 27 tests de cas limites ; vérification complète **verte**, 9 624 tests avec le vrai ffmpeg, construction de l'app verte). Ce que ça change pour le commerçant :
