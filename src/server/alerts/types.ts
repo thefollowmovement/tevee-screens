@@ -131,6 +131,7 @@ export function reconcileDriftText(details: Record<string, unknown>, locale: Loc
     case "always_event_missing":
     case "widget_extra":
     case "orphan_event":
+    case "inactive_client_still_showing":
       return translateAdmin(locale, `admin.drift.${details.kind}`);
     case "widget_missing": {
       const missing = details.missing;

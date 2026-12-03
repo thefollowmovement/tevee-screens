@@ -33,18 +33,22 @@
 // son événement à jour pour les écrans qui lui restent (ou le retire si elle
 // est annulée « remplacée »), puis prévient aussi les écrans repris.
 //
+// Client désactivé (T32) : une diffusion encore à l'antenne est arrêtée puis
+// retirée (jamais lancée), même si sa tâche était déjà en file.
+//
 // Fin naturelle : `scheduleExpressCleanups` (appelée par la boucle du worker
 // après chaque synchro) crée une tâche quand la fin d'une diffusion est passée.
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   AccessDeniedError,
   EXPRESS_AFTER_FAILURE_KEY,
+  EXPRESS_CANCEL_CLIENT_INACTIVE,
   EXPRESS_SYNC_REQUESTS_KEY,
   NotFoundError,
   ValidationError,
   type ExpressBroadcast,
 } from "@/server/auth";
-import { expressBroadcasts, jobs } from "@/server/db/schema";
+import { auditLog, expressBroadcasts, jobs } from "@/server/db/schema";
 import { EXPRESS_MESSAGES, EXPRESS_PRIORITY } from "@/server/express/rules";
 import { parisWallCandidates, toParisInputValue } from "@/server/publish/period";
 import {
@@ -76,6 +80,7 @@ import {
   rememberCreatedLayout,
   type Ownership,
 } from "./fullscreen-content";
+import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 
@@ -350,6 +355,52 @@ async function displayGroupsForCleanup(c: Ctx, screenIds: string[]): Promise<num
   return ids;
 }
 
+/**
+ * T32 : arrêt par le worker d'une diffusion d'un client désactivé (créée
+ * pendant la désactivation : la transaction ne l'a pas vue). Même trace au
+ * journal d'audit que l'arrêt fait dans la transaction (`express.cancel`,
+ * raison `client_inactive`), dans la même écriture que le statut. Le journal
+ * exige un auteur réel (clé étrangère vers `users`) : c'est l'admin qui a
+ * désactivé le client (dernière ligne `client.update` « désactivé »), avec
+ * `stoppedBy: "worker"`. Sans cette ligne (désactivation hors de l'interface),
+ * pas d'entrée d'audit : le journal du worker le note.
+ */
+async function stopForInactiveClient(c: Ctx, broadcast: ExpressBroadcast): Promise<ExpressBroadcast | undefined> {
+  return c.run.deps.db.transaction(async (tx) => {
+    const [stopped] = await tx
+      .update(expressBroadcasts)
+      .set({ status: "cancelled" })
+      .where(and(broadcastOfJob(c), inArray(expressBroadcasts.status, ["pending", "active"])))
+      .returning();
+    if (!stopped) return undefined;
+    const [deactivation] = await tx
+      .select({ actorUserId: auditLog.actorUserId })
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.clientId, c.clientId),
+          eq(auditLog.action, "client.update"),
+          sql`${auditLog.details} ->> 'active' = 'false'`,
+        ),
+      )
+      .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+      .limit(1);
+    if (!deactivation) {
+      warnOf(c)(`diffusion ${broadcast.id} arrêtée (client désactivé) : pas d'auteur de la désactivation, pas d'entrée d'audit.`);
+      return stopped;
+    }
+    await tx.insert(auditLog).values({
+      actorUserId: deactivation.actorUserId,
+      clientId: c.clientId,
+      action: "express.cancel",
+      targetType: "express_broadcast",
+      targetId: broadcast.id,
+      details: { previousStatus: broadcast.status, reason: EXPRESS_CANCEL_CLIENT_INACTIVE, stoppedBy: "worker" },
+    });
+    return stopped;
+  });
+}
+
 const isLive = (b: ExpressBroadcast, now: Date) =>
   (b.status === "pending" || b.status === "active") && b.endsAt.getTime() > now.getTime();
 
@@ -380,6 +431,15 @@ async function sync(run: JobRun): Promise<JobOutcome> {
   }
   const c: Ctx = { run, xibo: deps.xibo, broadcast, clientId: job.clientId };
   const now = deps.now();
+
+  // T32 : client désactivé → une diffusion encore à l'antenne est arrêtée
+  // (elle ne reviendra pas à la réactivation), puis retirée ci-dessous.
+  if (isLive(broadcast, now) && !(await isJobClientActive(run))) {
+    const stopped = await stopForInactiveClient(c, broadcast);
+    // Rien de modifié : son statut a déjà changé (plus à l'antenne) ; retirée quand même.
+    c.broadcast = broadcast = stopped ?? { ...broadcast, status: "cancelled" };
+    warnOf(c)(`client désactivé : diffusion ${broadcast.id} arrêtée et retirée des écrans.`);
+  }
 
   if (isLive(broadcast, now)) {
     const { xiboMediaId, displayGroupIds } = await targets(c, screenIds);

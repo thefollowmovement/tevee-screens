@@ -1,0 +1,15 @@
+// T32 : un client désactivé n'a plus rien sur ses écrans. Chaque tâche qui
+// pourrait remettre quelque chose à l'écran (préparation, campagne, diffusion
+// express) relit l'état du client AU DÉBUT de son passage, via la garde
+// (contexte limité au client de la tâche). Une désactivation arrivée pendant
+// le passage incrémente le compteur de la tâche active (campagne, express) :
+// la tâche recommence alors avec l'état à jour ; pour les écrans, la tâche de
+// retrait est créée après et passe après (un seul worker, tâches en série).
+import type { JobRun } from "./runner";
+
+/** Le client de la tâche est-il actif ? (tâche sans client : non concerné, vrai). */
+export async function isJobClientActive(run: JobRun): Promise<boolean> {
+  const clientId = run.job.clientId;
+  if (!clientId) return true;
+  return (await run.data.clients.get(run.access, clientId)).active;
+}

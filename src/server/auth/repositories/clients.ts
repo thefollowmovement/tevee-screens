@@ -17,6 +17,12 @@ import {
 } from "../context";
 import { hasForbiddenCharacters, truncateGraphemes } from "@/server/text";
 import { NotFoundError } from "../errors";
+import {
+  latestClientStateJobs,
+  setClientActiveWithJobs,
+  suspendedCampaignCount,
+  type ClientStateChange,
+} from "./client-state";
 import { insertRestaurant, RESTAURANT_NAME_MAX_LENGTH } from "./restaurants";
 
 export type Client = typeof clients.$inferSelect;
@@ -28,6 +34,12 @@ export interface ClientCreate {
 export type ClientUpdate = Partial<ClientCreate>;
 
 const CLIENT_FIELDS = ["name", "city", "active"] as const;
+/**
+ * Champs modifiables par `update` (T32) : PAS `active`. Désactiver ou
+ * réactiver un client passe toujours par `setActive`, qui demande dans la même
+ * transaction les tâches qui coupent (ou remettent) ce qui passe sur ses écrans.
+ */
+const CLIENT_UPDATE_FIELDS = ["name", "city"] as const;
 /** Textes saisis d'un client → message si un caractère interdit s'y trouve (T14t). */
 const CLIENT_TEXT_ERRORS = { name: "admin.error.clientNameInvalid", city: "admin.error.cityInvalid" } as const;
 
@@ -94,7 +106,7 @@ export function clientsRepository(db: Database) {
       return db.transaction(async (tx) => {
         await findVisible(tx, ctx, id);
         const scope = requireAdmin(ctx);
-        assertOnlyFields(patch, CLIENT_FIELDS);
+        assertOnlyFields(patch, CLIENT_UPDATE_FIELDS);
         assertNoForbiddenCharacters(patch, CLIENT_TEXT_ERRORS);
         const row = firstOrNotFound(
           await tx
@@ -113,6 +125,24 @@ export function clientsRepository(db: Database) {
         });
         return row;
       });
+    },
+
+    /**
+     * T32 : désactive ou réactive le client ET demande, dans la même
+     * transaction, les tâches qui coupent (ou remettent) sa liste habituelle,
+     * ses campagnes et sa diffusion express sur ses écrans. Admin global seulement.
+     */
+    async setActive(ctx: AccessContext, id: string, active: boolean, now: Date): Promise<ClientStateChange> {
+      return db.transaction((tx) => setClientActiveWithJobs(tx, ctx, id, active, now));
+    },
+
+    /** T32 : suivi du dernier changement d'état (tâches) et campagnes suspendues. Admin global seulement. */
+    async screensState(ctx: AccessContext, id: string, now: Date) {
+      const [latest, suspended] = await Promise.all([
+        latestClientStateJobs(db, ctx, id),
+        suspendedCampaignCount(db, ctx, id, now),
+      ]);
+      return { latest, suspendedCampaigns: suspended };
     },
 
     /**

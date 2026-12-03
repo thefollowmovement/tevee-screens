@@ -21,6 +21,14 @@
 // client retirés, collectNow. Les objets dédiés à l'écran sont conservés pour
 // sa prochaine attribution.
 //
+// Client désactivé (T32, « il faut tout couper ») : la tâche ne prépare rien
+// et ne recrée JAMAIS l'événement « toujours » ; elle le retire (lui seul :
+// display group, playlist, layout et contenu de la liste sont gardés), puis
+// collectNow. L'écran n'affiche plus que la mise en page par défaut de Xibo.
+// Écran retiré du client ou attribué à un autre client entre-temps : pas
+// concerné, rien n'est touché. À la réactivation, une préparation normale
+// recrée l'événement « toujours ».
+//
 // IDENTIFIANT D'ABORD : un objet retrouvé par l'identifiant enregistré en base
 // est gardé même si quelqu'un l'a renommé dans Xibo (on lui remet son nom
 // stable si possible). On ne crée un nouvel objet que si l'identifiant
@@ -41,7 +49,8 @@
 // - réponse Xibo sans la liste des groupes d'un événement : on ne supprime
 //   rien (alerte admin).
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import type { Screen } from "@/server/auth";
+import { SUSPEND_STEP_KEY, SUSPEND_WORKER_LABELS } from "@/server/admin/prepare-status";
+import { NotFoundError, type Screen } from "@/server/auth";
 import { campaigns, campaignXiboEvents, expressBroadcasts, screens, type JobStep } from "@/server/db/schema";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import {
@@ -62,6 +71,7 @@ import {
   type XiboScheduleEvent,
 } from "@/server/xibo";
 import { errorMessage } from "../deps";
+import { isJobClientActive } from "./client-active";
 import { layoutFromUsage } from "./fullscreen-content";
 import { JobRefusedError, type JobHandler, type JobRun } from "./runner";
 import {
@@ -115,6 +125,19 @@ const RELEASE_LABELS = {
   schedule: "Événements de l'ancien client retirés",
   collect: "Synchronisation de l'écran",
 } as const;
+
+// T32 : étapes de l'arrêt (client désactivé). Clé `unschedule` propre à
+// l'arrêt (`SUSPEND_STEP_KEY`) : la page admin reconnaît ainsi la tâche,
+// même sans marqueur. Libellés tirés du dictionnaire admin (français) : ce
+// sont ceux que la page traduit.
+const SUSPEND_LABELS = {
+  [SUSPEND_STEP_KEY]: SUSPEND_WORKER_LABELS.unschedule,
+  collect: SUSPEND_WORKER_LABELS.collect,
+} as const;
+
+/** Étape « sautée » quand l'écran n'est plus à ce client (T32). */
+export const SUSPEND_NOT_CONCERNED = SUSPEND_WORKER_LABELS.notConcerned;
+const SUSPEND_NOT_PREPARED = SUSPEND_WORKER_LABELS.notPrepared;
 
 const COLLECT_SKIPPED_OFFLINE =
   "Synchronisation de l'écran : sautée, écran hors ligne (il récupérera son contenu à sa reconnexion)";
@@ -662,6 +685,88 @@ async function release(c: Ctx) {
   }
 }
 
+// --- Client désactivé (T32) -------------------------------------------------
+
+/**
+ * T32 : l'événement « toujours » de l'écran (même règle que la préparation,
+ * valeurs lues strictement comme T31) : layout plein écran (sa campagne
+ * propre), créneau Always, sans priorité, qui vise ce groupe d'écrans (et
+ * peut-être d'autres : `suspend` refuse alors de le supprimer).
+ */
+function isScreenAlwaysEvent(
+  { event: e, groups }: GroupEvent,
+  displayGroupId: number,
+  always: { campaignId: number; dayPartId: number },
+): boolean {
+  const isOne = (v: unknown) => v === 1 || v === "1";
+  const isZero = (v: unknown) => v === 0 || v === "0";
+  return (
+    readXiboId(e.eventTypeId) === XIBO_EVENT_TYPE.layout &&
+    readXiboId(e.campaignId) === always.campaignId &&
+    (readXiboId(e.dayPartId) === always.dayPartId || isOne(e.isAlways)) &&
+    isZero(e.isPriority) &&
+    groups.includes(displayGroupId)
+  );
+}
+
+/** T32 : message de la tâche d'arrêt quand l'équipe Tevee doit intervenir (jamais « arrêté »). */
+export const SUSPEND_BLOCKED = "Arrêt de la diffusion de l'écran bloqué : l'équipe Tevee doit intervenir.";
+
+/**
+ * Retire l'événement « toujours » de l'écran (et ses doublons), rien d'autre :
+ * ni le groupe, ni la playlist et son contenu, ni le layout. Les passages des
+ * campagnes et de la diffusion express sont retirés par leurs propres tâches.
+ * Un événement « toujours » au numéro illisible n'est jamais supprimé à
+ * l'aveugle : la tâche échoue avec une alerte admin (comme la préparation).
+ */
+async function suspend(c: Ctx) {
+  const { run, screen, xibo, name } = c;
+  const steps = new StepTracker(run, SUSPEND_LABELS);
+  await steps.start(SUSPEND_STEP_KEY);
+  const group = await findDisplayGroup(xibo, screen.xiboDisplayGroupId, name);
+  // Campagne propre du layout de l'écran, enregistrée en base (T23 : le layout est caché de GET /layout).
+  const layoutCampaignId = screen.xiboLayoutId !== null ? screen.xiboCampaignId : null;
+  if (!group || layoutCampaignId === null) {
+    await steps.skip(SUSPEND_STEP_KEY, SUSPEND_NOT_PREPARED);
+  } else {
+    const always = { campaignId: layoutCampaignId, dayPartId: (await readAlwaysDayPart(xibo)).dayPartId };
+    const own = (await eventsOfGroup(xibo, group.displayGroupId)).filter((e) =>
+      isScreenAlwaysEvent(e, group.displayGroupId, always),
+    );
+    // Tout est vérifié AVANT la moindre suppression ; en cas de doute, rien
+    // n'est supprimé et la tâche échoue (alerte) : jamais un faux « arrêté ».
+    const unreadable = own.filter((e) => readXiboId(e.event.eventId) === null);
+    if (unreadable.length > 0) {
+      throw new ManualInterventionError(
+        SUSPEND_BLOCKED,
+        `Xibo a renvoyé ${unreadable.length} événement(s) « toujours » au numéro illisible sur le groupe n° ${group.displayGroupId} : rien supprimé. Retirer à la main la diffusion permanente de cet écran (client désactivé).`,
+      );
+    }
+    // Diffusion permanente qui vise aussi d'autres écrans : la supprimer les
+    // couperait ; la garder laisserait la liste à l'écran du client désactivé.
+    const shared = own.filter((e) => e.groups.some((g) => g !== group.displayGroupId));
+    if (shared.length > 0) {
+      throw new ManualInterventionError(
+        SUSPEND_BLOCKED,
+        `Client désactivé : l'événement « toujours » n° ${shared.map((e) => String(e.event.eventId)).join(", ")} de cet écran (groupe n° ${group.displayGroupId}) vise aussi d'autres écrans. Rien n'a été supprimé : la liste est encore diffusée. Dans Xibo, retirez cet écran de cet événement (ou l'événement s'il n'a rien à faire ailleurs), puis réactivez et désactivez le client.`,
+      );
+    }
+    for (const e of own) await ignoreNotFound(() => xibo.deleteScheduleEvent(readXiboId(e.event.eventId)!));
+    run.deps.logger.warn(
+      `Tâche ${run.job.id} : client désactivé, diffusion permanente de l'écran « ${screen.name} » retirée (${own.length} événement(s)).`,
+    );
+    await steps.done(SUSPEND_STEP_KEY);
+  }
+
+  await steps.start("collect");
+  if (group && isOnline(c, await readDisplay(xibo, screen.xiboDisplayId))) {
+    await xibo.collectNow(group.displayGroupId);
+    await steps.done("collect");
+  } else {
+    await steps.skip("collect", group ? COLLECT_SKIPPED_OFFLINE : "Synchronisation de l'écran : rien à synchroniser");
+  }
+}
+
 export const prepareScreenHandler: JobHandler = {
   // Chaque étape commence par chercher l'objet dans Xibo avant de le créer :
   // après un résultat incertain, refaire la tâche ne crée pas de doublon.
@@ -673,8 +778,19 @@ export const prepareScreenHandler: JobHandler = {
     if (typeof screenId !== "string" || screenId === "") {
       throw new JobRefusedError("Préparation invalide : écran non précisé.");
     }
+    // T32 : client désactivé → retrait de la liste habituelle seulement, jamais de préparation.
+    const suspended = job.clientId !== null && !(await isJobClientActive(run));
     // Relecture via la garde, limitée au client du job (payload non fiable).
-    const screen = await data.screens.get(access, screenId);
+    let screen: Screen;
+    try {
+      screen = await data.screens.get(access, screenId);
+    } catch (error) {
+      if (!suspended || !(error instanceof NotFoundError)) throw error;
+      // Écran retiré du client (ou attribué à un autre) pendant la désactivation : pas concerné.
+      deps.logger.warn(`Tâche ${job.id} : client désactivé, écran ${screenId} plus à ce client, rien retiré.`);
+      await run.setSteps([{ key: SUSPEND_STEP_KEY, label: SUSPEND_NOT_CONCERNED, status: "skipped" }]);
+      return { status: "succeeded" };
+    }
     // Règle commune : l'écran appartient au client de la tâche au démarrage…
     await assertScreenStillOwned(run, screen.id);
     // … et avant chaque écriture dans Xibo.
@@ -698,6 +814,7 @@ export const prepareScreenHandler: JobHandler = {
 
     try {
       if (job.clientId === null) await release(c);
+      else if (suspended) await suspend(c);
       else await prepare(c, saveIds);
     } catch (error) {
       if (error instanceof ManualInterventionError) {
