@@ -87,6 +87,7 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
       id: screens.id,
       clientId: screens.clientId,
       clientName: clients.name,
+      clientActive: clients.active,
       name: screens.name,
       xiboDisplayId: screens.xiboDisplayId,
       displayGroupId: screens.xiboDisplayGroupId,
@@ -239,7 +240,9 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
     name: c.name,
     // Campagne terminée (même règle que l'état « Terminée » affiché, heure de
     // Paris, même `now` que le reste de la vérification) : plus rien d'attendu.
+    // T32 : client désactivé → ses campagnes sont retirées des écrans.
     expected:
+      screen.clientActive &&
       c.status === "active" &&
       c.deletingAt === null &&
       targeted.has(c.id) &&
@@ -277,6 +280,7 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
     broadcastId: x.id,
     mediaName: x.mediaName,
     expected:
+      screen.clientActive &&
       (x.status === "pending" || x.status === "active") &&
       x.endsAt.getTime() > now.getTime() &&
       x.releasedAt === null &&
@@ -309,6 +313,7 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
     express: expectedExpress,
     knownEventIds,
     eventsSyncInProgress: activeSyncs.length > 0,
+    clientActive: screen.clientActive,
   };
 }
 
@@ -611,6 +616,11 @@ export async function reconcileScreens(
         result.skipped++;
         result.outcomes.push({ screenId: id, status: "skipped", reason: "not_ready" });
         continue;
+      }
+      if (before.clientActive === false) {
+        logger.info(
+          `Réconciliation de l'écran ${id} : client désactivé, diffusion permanente, campagnes et diffusion express non attendues.`,
+        );
       }
       if (alwaysDayPartId === undefined) alwaysDayPartId = await readAlwaysDayPartId(xibo);
       const observed = await readObserved(xibo, before, alwaysDayPartId);

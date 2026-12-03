@@ -14,6 +14,7 @@ import {
   translateAdminPlural,
   type AdminKey,
 } from "@/i18n/admin";
+import { loadClientScreensState } from "@/server/admin/client-state";
 import { loadAdminClient } from "@/server/admin/overview";
 import { NotFoundError } from "@/server/auth";
 import { requireAdminSpace } from "@/server/auth/next";
@@ -78,6 +79,8 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
     throw error;
   }
   const { client, users, screens, restaurants, restaurantAccess } = detail;
+  // T32 : ce qui se passe sur ses écrans après sa désactivation / réactivation.
+  const screensState = await loadClientScreensState(session.ctx, client, new Date(), { locale });
   const restaurantNames = new Map(restaurants.map((r) => [r.id, r.name]));
   const restaurantChoices = restaurants.map((r) => ({ id: r.id, name: r.name }));
   const severalRestaurants = restaurants.length > 1;
@@ -93,7 +96,7 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
       </Link>
     ),
   });
-  const preparing = screens.some((s) => s.latestJob?.active);
+  const preparing = screens.some((s) => s.latestJob?.active) || screensState.active;
 
   return (
     <>
@@ -122,11 +125,15 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
           )}
           <form action={client.active ? desactiverClient : reactiverClient}>
             <input type="hidden" name="clientId" value={client.id} />
-            <button type="submit" className={outlineButton}>
+            <button type="submit" className={outlineButton} aria-describedby="etat-client-aide">
               {client.active ? t("admin.client.deactivate") : t("admin.client.reactivate")}
             </button>
           </form>
         </div>
+        {/* T32 : ce que fait le bouton sur les écrans du client. */}
+        <p id="etat-client-aide" className="w-full text-sm text-prune/80" data-testid="aide-etat-client">
+          {client.active ? t("admin.client.deactivateHelp") : t("admin.client.reactivateHelp")}
+        </p>
       </header>
 
       {message && (
@@ -138,6 +145,20 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
         <p role="alert" className={notice}>
           {error}
         </p>
+      )}
+
+      {(screensState.text || screensState.suspendedText) && (
+        <section aria-labelledby="etat-ecrans-client" className={`${card} flex flex-col gap-2`} data-testid="etat-ecrans-client">
+          <h2 id="etat-ecrans-client" className="text-xl font-bold text-prune-noir">
+            {t("admin.client.screensState.title")}
+          </h2>
+          {screensState.text && (
+            <p role="status" className="font-semibold text-prune-noir" data-etat={screensState.kind ?? undefined}>
+              {screensState.text}
+            </p>
+          )}
+          {screensState.suspendedText && <p className="text-sm text-prune/80">{screensState.suspendedText}</p>}
+        </section>
       )}
 
       <div className="flex flex-wrap items-start gap-6">

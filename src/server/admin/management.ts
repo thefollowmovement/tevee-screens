@@ -63,17 +63,20 @@ export async function createClient(
  * Désactive ou réactive un client. Désactivé : ses utilisateurs ne peuvent
  * plus se connecter (sessions refusées à la requête suivante), il disparaît
  * de la liste d'attribution, et un admin dans son espace en est sorti.
+ * T32 : tout s'arrête aussi sur ses écrans (liste habituelle, campagnes,
+ * diffusion express), par des tâches demandées dans la même transaction ; à
+ * la réactivation, sa liste et ses campagnes actives non terminées reviennent.
  */
 export async function setClientActive(
   ctx: AccessContext,
   clientId: unknown,
   active: boolean,
-  options: { data?: DataAccess } = {},
+  options: { data?: DataAccess; now?: Date } = {},
 ): Promise<Client> {
   requireGlobalAdmin(ctx);
   const data = options.data ?? getDataAccess();
   if (typeof clientId !== "string") throw new NotFoundError("client");
-  return data.clients.update(ctx, clientId, { active });
+  return (await data.clients.setActive(ctx, clientId, active, options.now ?? new Date())).client;
 }
 
 /**

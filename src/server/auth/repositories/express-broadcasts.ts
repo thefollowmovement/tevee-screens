@@ -167,11 +167,13 @@ export async function findActiveExpressJob(
  * sinon une nouvelle tâche est créée. `screenIds` dans le payload : la
  * réattribution d'un écran voit la tâche (screens.assignWithXiboJob).
  */
-async function requestExpressSync(
+export async function requestExpressSync(
   tx: Executor,
   ctx: AccessContext,
   broadcast: ExpressBroadcast,
   screenIds: readonly string[],
+  /** T32 : marqueur de suivi de la désactivation d'un client (`clientState`, `clientStateAt`). */
+  extra: Record<string, string> = {},
 ): Promise<Job> {
   const active = await findActiveExpressJob(tx, broadcast);
   if (active) {
@@ -179,7 +181,7 @@ async function requestExpressSync(
     const [marked] = await tx
       .update(jobs)
       .set({
-        payload: sql`${jobs.payload} || jsonb_build_object(${EXPRESS_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1)`,
+        payload: sql`${jobs.payload} || jsonb_build_object(${EXPRESS_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1) || ${JSON.stringify(extra)}::jsonb`,
       })
       .where(and(eq(jobs.id, active.id), inArray(jobs.status, [...ACTIVE_JOB])))
       .returning();
@@ -188,7 +190,7 @@ async function requestExpressSync(
   return insertJob(tx, ctx, {
     type: "sync_express",
     clientId: broadcast.clientId,
-    payload: { broadcastId: broadcast.id, screenIds: [...screenIds], [EXPRESS_SYNC_REQUESTS_KEY]: 0 },
+    payload: { broadcastId: broadcast.id, screenIds: [...screenIds], [EXPRESS_SYNC_REQUESTS_KEY]: 0, ...extra },
   });
 }
 
@@ -349,7 +351,7 @@ async function replaceOnScreens(
   return replacements;
 }
 
-async function screenIdsOf(tx: Executor, id: string): Promise<string[]> {
+export async function screenIdsOf(tx: Executor, id: string): Promise<string[]> {
   const rows = await tx
     .select({ screenId: expressBroadcastScreens.screenId })
     .from(expressBroadcastScreens)

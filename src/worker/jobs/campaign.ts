@@ -20,6 +20,7 @@
 //      contenu actuel est supprimé (campagne Xibo, puis layouts, puis
 //      playlists dédiées).
 // En pause : événements supprimés, contenu conservé.
+// Client désactivé (T32) : comme une pause, quel que soit le statut en base.
 // Suppression demandée : événements, puis contenu, puis la ligne en base.
 // Dans les trois cas, les événements NON enregistrés en base qui visent l'un
 // des contenus de la campagne (actuel ou ancien) sont aussi supprimés.
@@ -54,7 +55,7 @@ import { CAMPAIGN_SYNC_REQUESTS_KEY, NotFoundError, type Campaign, type Campaign
 import { toXiboSchedule } from "@/server/campaigns";
 import { parisDayOf } from "@/server/campaigns/calendar";
 import { CAMPAIGN_MESSAGES } from "@/server/campaigns/sync-messages";
-import { campaignXiboEvents, campaigns, jobs, type JobStep } from "@/server/db/schema";
+import { campaignXiboEvents, campaigns, clients, jobs, type JobStep } from "@/server/db/schema";
 import {
   findClientFolder,
   findOrCreateClientFolder,
@@ -79,6 +80,7 @@ import {
   type Ownership,
 } from "./fullscreen-content";
 import type { WorkerDeps } from "../deps";
+import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 
@@ -123,6 +125,7 @@ const LABELS = {
   cleanup: "Ancien contenu retiré",
 } as const;
 const PAUSE_LABELS = { events: "Passages retirés des écrans" } as const;
+const SUSPEND_LABELS = { events: "Passages retirés des écrans (client désactivé)" } as const;
 const DELETE_LABELS = { events: "Passages retirés des écrans", cleanup: "Contenu retiré", row: "Campagne supprimée" } as const;
 
 class Steps<K extends string> {
@@ -657,8 +660,12 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       return { status: "succeeded" };
     }
 
-    if (c.campaign.status === "paused") {
-      const steps = new Steps(run, PAUSE_LABELS);
+    // T32 : client désactivé → comme une pause (passages retirés, collectNow),
+    // jamais reprogrammée, quel que soit le statut choisi par le commerçant.
+    const suspended = !(await isJobClientActive(run));
+    if (suspended) warnOf(c)(`client désactivé : campagne ${c.campaign.id} retirée des écrans, rien n'est reprogrammé.`);
+    if (c.campaign.status === "paused" || suspended) {
+      const steps = new Steps(run, suspended ? SUSPEND_LABELS : PAUSE_LABELS);
       await steps.start("events");
       await removeEvents(c, state.events);
       await removeUnrecordedEvents(c);
@@ -738,8 +745,9 @@ export const FORMAT_MIGRATION_KEY = "formatMigration";
  * retire l'ancien. Une seule fois par campagne (marqueur `formatMigration`
  * du payload) ; jamais si une tâche est déjà active ; jamais pour une
  * campagne terminée (date de fin passée, jour de Paris). Une campagne en pause
- * passe au plein écran à sa reprise (qui la remet à jour). Renvoie le nombre
- * de tâches créées.
+ * passe au plein écran à sa reprise (qui la remet à jour). T32 : jamais pour
+ * un client désactivé (sa campagne est hors des écrans ; la réactivation la
+ * reprogramme, au plein écran). Renvoie le nombre de tâches créées.
  */
 export async function scheduleCampaignFormatMigrations(deps: Pick<WorkerDeps, "db" | "now">): Promise<number> {
   // Campagne terminée (date de fin passée, jour de Paris) : plus rien à diffuser, pas de reconstruction.
@@ -751,6 +759,7 @@ export async function scheduleCampaignFormatMigrations(deps: Pick<WorkerDeps, "d
       sql`${campaigns.status} = 'active' AND ${campaigns.deletingAt} IS NULL
         AND (${campaigns.endDate} IS NULL OR ${campaigns.endDate} >= ${today}::date)
         AND ${campaigns.xiboContentKey} IS NOT NULL AND ${campaigns.xiboContentKey} NOT LIKE ${`${CONTENT_FORMAT}:%`}
+        AND EXISTS (SELECT 1 FROM ${clients} cl WHERE cl.id = ${campaigns.clientId} AND cl.active)
         AND NOT EXISTS (
           SELECT 1 FROM ${jobs} j
           WHERE j.type = 'sync_campaign' AND j.client_id = ${campaigns.clientId} AND j.payload ->> 'campaignId' = ${campaigns.id}

@@ -149,6 +149,20 @@ export const adminEn: AdminDictionary = {
   "admin.client.inactive": "Deactivated client",
   "admin.client.deactivate": "Deactivate client",
   "admin.client.reactivate": "Reactivate client",
+  "admin.client.deactivateHelp":
+    "Deactivating stops everything on the client's screens: their usual list, their campaigns and their express broadcast. When reactivated, their list and running campaigns come back (not the stopped express broadcast).",
+  "admin.client.reactivateHelp":
+    "Reactivating puts their usual list and running campaigns back on their screens; paused campaigns stay paused; the stopped express broadcast doesn't come back.",
+  "admin.client.screensState.title": "On the client's screens",
+  "admin.client.screensState.stopping": "Stopping on the screens (progress: {done}/{total}).",
+  "admin.client.screensState.stopped": "Everything is stopped on the client's screens: usual list, campaigns and express broadcast.",
+  "admin.client.screensState.stopFailed":
+    "Stop incomplete (failed: {failed}/{total}). An alert was opened; to try again, reactivate then deactivate the client.",
+  "admin.client.screensState.resuming": "Restarting on the screens (progress: {done}/{total}).",
+  "admin.client.screensState.resumed": "Usual list and running campaigns are back on the client's screens.",
+  "admin.client.screensState.resumeFailed": "Restart incomplete (failed: {failed}/{total}). An alert was opened.",
+  "admin.client.screensState.suspended.one": "{count} campaign suspended (client deactivated): it will come back when reactivated.",
+  "admin.client.screensState.suspended.other": "{count} campaigns suspended (client deactivated): they will come back when reactivated.",
   "admin.client.users": "Users ({count})",
   "admin.client.noUsers": "No users for this client.",
   "admin.client.usersList": "Client's users",

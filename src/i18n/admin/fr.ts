@@ -157,6 +157,21 @@ export const adminFr = {
   "admin.client.inactive": "Client désactivé",
   "admin.client.deactivate": "Désactiver le client",
   "admin.client.reactivate": "Réactiver le client",
+  "admin.client.deactivateHelp":
+    "Désactiver coupe tout sur les écrans du client : sa liste habituelle, ses campagnes et sa diffusion express. À la réactivation, sa liste et ses campagnes en diffusion reviennent (pas la diffusion express arrêtée).",
+  "admin.client.reactivateHelp":
+    "Réactiver remet sur ses écrans sa liste habituelle et ses campagnes en diffusion ; celles en pause restent en pause ; la diffusion express arrêtée ne revient pas.",
+  "admin.client.screensState.title": "Sur les écrans du client",
+  "admin.client.screensState.stopping": "Arrêt en cours sur les écrans (avancement : {done}/{total}).",
+  "admin.client.screensState.stopped": "Tout est arrêté sur les écrans du client : liste habituelle, campagnes et diffusion express.",
+  "admin.client.screensState.stopFailed":
+    "Arrêt incomplet (en échec : {failed}/{total}). Une alerte a été ouverte ; pour réessayer, réactiver puis désactiver le client.",
+  "admin.client.screensState.resuming": "Remise en route en cours sur les écrans (avancement : {done}/{total}).",
+  "admin.client.screensState.resumed": "Liste habituelle et campagnes en diffusion remises sur les écrans du client.",
+  "admin.client.screensState.resumeFailed":
+    "Remise en route incomplète (en échec : {failed}/{total}). Une alerte a été ouverte.",
+  "admin.client.screensState.suspended.one": "{count} campagne suspendue (client désactivé) : elle reviendra à la réactivation.",
+  "admin.client.screensState.suspended.other": "{count} campagnes suspendues (client désactivé) : elles reviendront à la réactivation.",
   "admin.client.users": "Utilisateurs ({count})",
   "admin.client.noUsers": "Aucun utilisateur pour ce client.",
   "admin.client.usersList": "Utilisateurs du client",

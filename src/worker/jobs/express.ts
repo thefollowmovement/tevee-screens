@@ -33,6 +33,9 @@
 // son événement à jour pour les écrans qui lui restent (ou le retire si elle
 // est annulée « remplacée »), puis prévient aussi les écrans repris.
 //
+// Client désactivé (T32) : une diffusion encore à l'antenne est arrêtée puis
+// retirée (jamais lancée), même si sa tâche était déjà en file.
+//
 // Fin naturelle : `scheduleExpressCleanups` (appelée par la boucle du worker
 // après chaque synchro) crée une tâche quand la fin d'une diffusion est passée.
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -76,6 +79,7 @@ import {
   rememberCreatedLayout,
   type Ownership,
 } from "./fullscreen-content";
+import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 
@@ -380,6 +384,19 @@ async function sync(run: JobRun): Promise<JobOutcome> {
   }
   const c: Ctx = { run, xibo: deps.xibo, broadcast, clientId: job.clientId };
   const now = deps.now();
+
+  // T32 : client désactivé → une diffusion encore à l'antenne est arrêtée
+  // (elle ne reviendra pas à la réactivation), puis retirée ci-dessous.
+  if (isLive(broadcast, now) && !(await isJobClientActive(run))) {
+    const [stopped] = await deps.db
+      .update(expressBroadcasts)
+      .set({ status: "cancelled" })
+      .where(and(broadcastOfJob(c), inArray(expressBroadcasts.status, ["pending", "active"])))
+      .returning();
+    // Rien de modifié : son statut a déjà changé (plus à l'antenne) ; retirée quand même.
+    c.broadcast = broadcast = stopped ?? { ...broadcast, status: "cancelled" };
+    warnOf(c)(`client désactivé : diffusion ${broadcast.id} arrêtée et retirée des écrans.`);
+  }
 
   if (isLive(broadcast, now)) {
     const { xiboMediaId, displayGroupIds } = await targets(c, screenIds);

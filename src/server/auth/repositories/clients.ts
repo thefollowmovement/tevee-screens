@@ -17,6 +17,12 @@ import {
 } from "../context";
 import { hasForbiddenCharacters, truncateGraphemes } from "@/server/text";
 import { NotFoundError } from "../errors";
+import {
+  latestClientStateJobs,
+  setClientActiveWithJobs,
+  suspendedCampaignCount,
+  type ClientStateChange,
+} from "./client-state";
 import { insertRestaurant, RESTAURANT_NAME_MAX_LENGTH } from "./restaurants";
 
 export type Client = typeof clients.$inferSelect;
@@ -113,6 +119,24 @@ export function clientsRepository(db: Database) {
         });
         return row;
       });
+    },
+
+    /**
+     * T32 : désactive ou réactive le client ET demande, dans la même
+     * transaction, les tâches qui coupent (ou remettent) sa liste habituelle,
+     * ses campagnes et sa diffusion express sur ses écrans. Admin global seulement.
+     */
+    async setActive(ctx: AccessContext, id: string, active: boolean, now: Date): Promise<ClientStateChange> {
+      return db.transaction((tx) => setClientActiveWithJobs(tx, ctx, id, active, now));
+    },
+
+    /** T32 : suivi du dernier changement d'état (tâches) et campagnes suspendues. Admin global seulement. */
+    async screensState(ctx: AccessContext, id: string, now: Date) {
+      const [latest, suspended] = await Promise.all([
+        latestClientStateJobs(db, ctx, id),
+        suspendedCampaignCount(db, ctx, id, now),
+      ]);
+      return { latest, suspendedCampaigns: suspended };
     },
 
     /**

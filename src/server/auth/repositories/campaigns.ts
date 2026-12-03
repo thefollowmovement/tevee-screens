@@ -259,14 +259,19 @@ export async function findActiveCampaignJob(tx: Executor, campaign: Pick<Campaig
  * active par campagne (index `jobs_campaign_active_idx`) : si elle existe, son
  * compteur est incrémenté (le worker recommencera avec l'état le plus récent).
  */
-async function requestSync(tx: Executor, ctx: AccessContext, campaign: Campaign): Promise<Job> {
+async function requestSync(
+  tx: Executor,
+  ctx: AccessContext,
+  campaign: Campaign,
+  extra: Record<string, string> = {},
+): Promise<Job> {
   const active = await findActiveCampaignJob(tx, campaign);
   if (active) {
     const counter = sql`(${jobs.payload} -> ${CAMPAIGN_SYNC_REQUESTS_KEY}::text)`;
     const [marked] = await tx
       .update(jobs)
       .set({
-        payload: sql`${jobs.payload} || jsonb_build_object(${CAMPAIGN_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1)`,
+        payload: sql`${jobs.payload} || jsonb_build_object(${CAMPAIGN_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1) || ${JSON.stringify(extra)}::jsonb`,
       })
       .where(and(eq(jobs.id, active.id), inArray(jobs.status, [...ACTIVE_JOB])))
       .returning();
@@ -275,8 +280,23 @@ async function requestSync(tx: Executor, ctx: AccessContext, campaign: Campaign)
   return insertJob(tx, ctx, {
     type: "sync_campaign",
     clientId: campaign.clientId,
-    payload: { campaignId: campaign.id, [CAMPAIGN_SYNC_REQUESTS_KEY]: 0 },
+    payload: { campaignId: campaign.id, [CAMPAIGN_SYNC_REQUESTS_KEY]: 0, ...extra },
   });
+}
+
+/**
+ * T32 : demande de synchronisation d'une campagne pour la désactivation ou la
+ * réactivation de son client (même mécanisme qu'une pause ou une reprise :
+ * tâche active réutilisée, compteur incrémenté). `marker` : marqueur de suivi
+ * écrit dans le payload (`clientState`, `clientStateAt`).
+ */
+export function requestCampaignSync(
+  tx: Executor,
+  ctx: AccessContext,
+  campaign: Campaign,
+  marker: Record<string, string>,
+): Promise<Job> {
+  return requestSync(tx, ctx, campaign, marker);
 }
 
 const campaignInScope = (tx: Executor, ctx: AccessContext, id: string) => campaignVisible(tx, resolveScope(ctx), id);

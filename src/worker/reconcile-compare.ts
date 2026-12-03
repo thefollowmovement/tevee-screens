@@ -106,6 +106,12 @@ export interface ExpectedScreen {
   knownEventIds: number[];
   /** Une tâche `sync_campaign` ou `sync_express` du client est en cours ou à faire. */
   eventsSyncInProgress: boolean;
+  /**
+   * T32 : faux si le client est désactivé (tout est coupé sur ses écrans) :
+   * l'événement « toujours », les campagnes et la diffusion express ne sont
+   * plus attendus. Absent = client actif.
+   */
+  clientActive?: boolean;
 }
 
 export interface ObservedWidget {
@@ -280,7 +286,8 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
   const alwaysEvents = events
     .filter((e) => isAlwaysEvent(e, expected, observed.alwaysDayPartId))
     .sort((a, b) => a.eventId - b.eventId);
-  if (alwaysEvents.length === 0) {
+  // T32 : client désactivé → la diffusion permanente est retirée exprès.
+  if (alwaysEvents.length === 0 && expected.clientActive !== false) {
     add(
       "always_event_missing",
       "",

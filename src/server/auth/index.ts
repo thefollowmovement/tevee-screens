@@ -39,6 +39,13 @@ export type {
   CampaignXiboEvent,
 } from "./repositories/campaigns";
 export { CAMPAIGN_BEING_DELETED, CAMPAIGN_SYNC_REQUESTS_KEY } from "./repositories/campaigns";
+export {
+  CLIENT_STATE_AT_KEY,
+  CLIENT_STATE_KEY,
+  EXPRESS_CANCEL_CLIENT_INACTIVE,
+  type ClientStateChange,
+  type ClientStateMarker,
+} from "./repositories/client-state";
 export { CAMPAIGN_SHARED_DENIED, EXPRESS_SHARED_DENIED, type SharedAccess } from "./repositories/shared-scope";
 export type { Client, ClientCreate, ClientUpdate } from "./repositories/clients";
 export type {

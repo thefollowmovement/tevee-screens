@@ -21,6 +21,14 @@
 // client retirés, collectNow. Les objets dédiés à l'écran sont conservés pour
 // sa prochaine attribution.
 //
+// Client désactivé (T32, « il faut tout couper ») : la tâche ne prépare rien
+// et ne recrée JAMAIS l'événement « toujours » ; elle le retire (lui seul :
+// display group, playlist, layout et contenu de la liste sont gardés), puis
+// collectNow. L'écran n'affiche plus que la mise en page par défaut de Xibo.
+// Écran retiré du client ou attribué à un autre client entre-temps : pas
+// concerné, rien n'est touché. À la réactivation, une préparation normale
+// recrée l'événement « toujours ».
+//
 // IDENTIFIANT D'ABORD : un objet retrouvé par l'identifiant enregistré en base
 // est gardé même si quelqu'un l'a renommé dans Xibo (on lui remet son nom
 // stable si possible). On ne crée un nouvel objet que si l'identifiant
@@ -41,7 +49,7 @@
 // - réponse Xibo sans la liste des groupes d'un événement : on ne supprime
 //   rien (alerte admin).
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import type { Screen } from "@/server/auth";
+import { NotFoundError, type Screen } from "@/server/auth";
 import { campaigns, campaignXiboEvents, expressBroadcasts, screens, type JobStep } from "@/server/db/schema";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import {
@@ -62,6 +70,7 @@ import {
   type XiboScheduleEvent,
 } from "@/server/xibo";
 import { errorMessage } from "../deps";
+import { isJobClientActive } from "./client-active";
 import { layoutFromUsage } from "./fullscreen-content";
 import { JobRefusedError, type JobHandler, type JobRun } from "./runner";
 import {
@@ -115,6 +124,14 @@ const RELEASE_LABELS = {
   schedule: "Événements de l'ancien client retirés",
   collect: "Synchronisation de l'écran",
 } as const;
+
+const SUSPEND_LABELS = {
+  schedule: "Diffusion permanente retirée (client désactivé)",
+  collect: "Synchronisation de l'écran",
+} as const;
+
+/** Étape « sautée » quand l'écran n'est plus à ce client (T32). */
+export const SUSPEND_NOT_CONCERNED = "Écran plus attribué à ce client : rien à retirer";
 
 const COLLECT_SKIPPED_OFFLINE =
   "Synchronisation de l'écran : sautée, écran hors ligne (il récupérera son contenu à sa reconnexion)";
@@ -340,6 +357,24 @@ async function eventsOfGroup(xibo: XiboClient, displayGroupId: number): Promise<
     .filter((e) => e.groups.includes(displayGroupId));
 }
 
+/**
+ * L'événement « toujours » de l'écran : layout plein écran (sa campagne
+ * propre), créneau Always, sans priorité, sur CE seul groupe d'écrans.
+ */
+function isOwnAlways(
+  { event: e, groups }: GroupEvent,
+  displayGroupId: number,
+  always: { campaignId: number; dayPartId: number },
+): boolean {
+  return (
+    Number(e.eventTypeId) === XIBO_EVENT_TYPE.layout &&
+    Number(e.campaignId) === always.campaignId &&
+    (Number(e.dayPartId) === always.dayPartId || Number(e.isAlways) === 1) &&
+    Number(e.isPriority) === 0 &&
+    groups.every((g) => g === displayGroupId)
+  );
+}
+
 interface EventPlan {
   /** L'événement « toujours » de l'écran, s'il existe déjà (un seul est gardé). */
   own?: XiboScheduleEvent;
@@ -370,14 +405,10 @@ function planEvents(
     );
   }
   const read = events.map((e) => ({ ...e, id: readXiboId(e.event.eventId)! }));
-  const isOwnAlways = ({ event: e, groups }: GroupEvent) =>
-    always !== null &&
-    Number(e.eventTypeId) === XIBO_EVENT_TYPE.layout &&
-    Number(e.campaignId) === always.campaignId &&
-    (Number(e.dayPartId) === always.dayPartId || Number(e.isAlways) === 1) &&
-    Number(e.isPriority) === 0 &&
-    groups.every((g) => g === displayGroupId);
-  const own = lowest(read.filter(isOwnAlways), (e) => e.id);
+  const own = lowest(
+    read.filter((e) => always !== null && isOwnAlways(e, displayGroupId, always)),
+    (e) => e.id,
+  );
   const toDelete = read.filter((e) => e.id !== own?.id && !allowed.has(e.id));
   const shared = toDelete.filter((e) => e.groups.some((g) => g !== displayGroupId));
   if (shared.length > 0) {
@@ -662,6 +693,52 @@ async function release(c: Ctx) {
   }
 }
 
+// --- Client désactivé (T32) -------------------------------------------------
+
+/**
+ * Retire l'événement « toujours » de l'écran (et ses doublons), rien d'autre :
+ * ni le groupe, ni la playlist et son contenu, ni le layout. Les passages des
+ * campagnes et de la diffusion express sont retirés par leurs propres tâches.
+ * Un événement « toujours » au numéro illisible n'est jamais supprimé à
+ * l'aveugle : la tâche échoue avec une alerte admin (comme la préparation).
+ */
+async function suspend(c: Ctx) {
+  const { run, screen, xibo, name } = c;
+  const steps = new StepTracker(run, SUSPEND_LABELS);
+  await steps.start("schedule");
+  const group = await findDisplayGroup(xibo, screen.xiboDisplayGroupId, name);
+  // Campagne propre du layout de l'écran, enregistrée en base (T23 : le layout est caché de GET /layout).
+  const layoutCampaignId = screen.xiboLayoutId !== null ? screen.xiboCampaignId : null;
+  if (!group || layoutCampaignId === null) {
+    await steps.skip("schedule", "Diffusion permanente : écran pas préparé dans Xibo, rien à retirer");
+  } else {
+    const always = { campaignId: layoutCampaignId, dayPartId: (await readAlwaysDayPart(xibo)).dayPartId };
+    const own = (await eventsOfGroup(xibo, group.displayGroupId)).filter((e) =>
+      isOwnAlways(e, group.displayGroupId, always),
+    );
+    const unreadable = own.filter((e) => readXiboId(e.event.eventId) === null);
+    if (unreadable.length > 0) {
+      throw new ManualInterventionError(
+        PREPARATION_BLOCKED,
+        `Xibo a renvoyé ${unreadable.length} événement(s) « toujours » au numéro illisible sur le groupe n° ${group.displayGroupId} : rien supprimé. Retirer à la main la diffusion permanente de cet écran (client désactivé).`,
+      );
+    }
+    for (const e of own) await ignoreNotFound(() => xibo.deleteScheduleEvent(readXiboId(e.event.eventId)!));
+    run.deps.logger.warn(
+      `Tâche ${run.job.id} : client désactivé, diffusion permanente de l'écran « ${screen.name} » retirée (${own.length} événement(s)).`,
+    );
+    await steps.done("schedule");
+  }
+
+  await steps.start("collect");
+  if (group && isOnline(c, await readDisplay(xibo, screen.xiboDisplayId))) {
+    await xibo.collectNow(group.displayGroupId);
+    await steps.done("collect");
+  } else {
+    await steps.skip("collect", group ? COLLECT_SKIPPED_OFFLINE : "Synchronisation de l'écran : rien à synchroniser");
+  }
+}
+
 export const prepareScreenHandler: JobHandler = {
   // Chaque étape commence par chercher l'objet dans Xibo avant de le créer :
   // après un résultat incertain, refaire la tâche ne crée pas de doublon.
@@ -673,8 +750,19 @@ export const prepareScreenHandler: JobHandler = {
     if (typeof screenId !== "string" || screenId === "") {
       throw new JobRefusedError("Préparation invalide : écran non précisé.");
     }
+    // T32 : client désactivé → retrait de la liste habituelle seulement, jamais de préparation.
+    const suspended = job.clientId !== null && !(await isJobClientActive(run));
     // Relecture via la garde, limitée au client du job (payload non fiable).
-    const screen = await data.screens.get(access, screenId);
+    let screen: Screen;
+    try {
+      screen = await data.screens.get(access, screenId);
+    } catch (error) {
+      if (!suspended || !(error instanceof NotFoundError)) throw error;
+      // Écran retiré du client (ou attribué à un autre) pendant la désactivation : pas concerné.
+      deps.logger.warn(`Tâche ${job.id} : client désactivé, écran ${screenId} plus à ce client, rien retiré.`);
+      await run.setSteps([{ key: "schedule", label: SUSPEND_NOT_CONCERNED, status: "skipped" }]);
+      return { status: "succeeded" };
+    }
     // Règle commune : l'écran appartient au client de la tâche au démarrage…
     await assertScreenStillOwned(run, screen.id);
     // … et avant chaque écriture dans Xibo.
@@ -698,6 +786,7 @@ export const prepareScreenHandler: JobHandler = {
 
     try {
       if (job.clientId === null) await release(c);
+      else if (suspended) await suspend(c);
       else await prepare(c, saveIds);
     } catch (error) {
       if (error instanceof ManualInterventionError) {
