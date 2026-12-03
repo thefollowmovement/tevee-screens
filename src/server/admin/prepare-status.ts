@@ -15,6 +15,9 @@ import type { Job } from "@/server/auth";
 import type { JobStep } from "@/server/db/schema";
 import { adminDateTime } from "./format";
 
+/** T32 : `suspend` = tâche `prepare_screen` qui coupe la liste d'un client désactivé. */
+export type PrepareKind = "prepare" | "release" | "suspend";
+
 export type PrepareState = "pending" | "retrying" | "running" | "waiting" | "succeeded" | "failed";
 
 export interface PrepareStepView {
@@ -26,8 +29,11 @@ export interface PrepareStepView {
 
 export interface PrepareJobView {
   jobId: string;
-  /** Préparation pour un client, ou nettoyage d'un écran retiré. */
-  kind: "prepare" | "release";
+  /**
+   * Préparation pour un client, nettoyage d'un écran retiré, ou (T32) arrêt
+   * de la diffusion d'un écran d'un client désactivé.
+   */
+  kind: PrepareKind;
   state: PrepareState;
   /** La tâche n'est pas terminée (la page se rafraîchit seule). */
   active: boolean;
@@ -76,15 +82,50 @@ const SKIPPED_KEYS = [
   "admin.prepare.skipped.noPlaylist",
   "admin.prepare.skipped.noGroup",
   "admin.prepare.skipped.nothingToSync",
+  "admin.prepare.skipped.notConcerned",
+  "admin.prepare.skipped.notPrepared",
 ] as const;
 
+const STEP_PREFIX: Record<PrepareKind, string> = {
+  prepare: "admin.prepare.step",
+  release: "admin.prepare.releaseStep",
+  suspend: "admin.prepare.suspendStep",
+};
+
 /** Libellé d'une étape dans la langue : français = texte du worker tel quel. */
-function stepLabel(kind: "prepare" | "release", step: JobStep, locale: Locale): string {
+function stepLabel(kind: PrepareKind, step: JobStep, locale: Locale): string {
   if (locale === "fr") return step.label;
   const skipped = SKIPPED_KEYS.find((key) => translateAdmin("fr", key) === step.label);
   if (skipped) return translateAdmin(locale, skipped);
-  const key = `admin.prepare.${kind === "prepare" ? "step" : "releaseStep"}.${step.key}`;
+  const key = `${STEP_PREFIX[kind]}.${step.key}`;
   return isAdminKey(key) ? adminTemplate(locale, key) : step.key;
+}
+
+/** T32 : clé d'étape propre à l'arrêt (le worker l'écrit dès son premier passage). */
+export const SUSPEND_STEP_KEY = "unschedule";
+
+/**
+ * T32 : libellés français écrits par le worker pour l'arrêt, tirés du
+ * dictionnaire admin (une seule source : la page les reconnaît et les traduit).
+ */
+export const SUSPEND_WORKER_LABELS = {
+  unschedule: translateAdmin("fr", "admin.prepare.suspendStep.unschedule"),
+  collect: translateAdmin("fr", "admin.prepare.suspendStep.collect"),
+  notConcerned: translateAdmin("fr", "admin.prepare.skipped.notConcerned"),
+  notPrepared: translateAdmin("fr", "admin.prepare.skipped.notPrepared"),
+} as const;
+
+/**
+ * Nature de la tâche. T32 : reconnue d'après ses ÉTAPES (une tâche déjà en
+ * file sans marqueur peut faire un arrêt) — étape `unschedule` = arrêt ;
+ * sans étape encore écrite, une tâche d'un écran d'un client désactivé
+ * (`clientActive === false`) fera un arrêt (le worker relit l'état du client).
+ */
+function kindOf(job: Job, steps: readonly JobStep[], clientActive: boolean | undefined): PrepareKind {
+  if (job.clientId === null) return "release";
+  if (steps.some((s) => s.key === SUSPEND_STEP_KEY)) return "suspend";
+  if (steps.length === 0 && clientActive === false) return "suspend";
+  return "prepare";
 }
 
 function isStep(value: unknown): value is JobStep {
@@ -99,9 +140,14 @@ function isStep(value: unknown): value is JobStep {
 }
 
 /** Vue d'une tâche « prepare_screen » (heures en heure de Paris). */
-export function prepareJobView(job: Job, locale: Locale = "fr"): PrepareJobView {
-  const kind = job.clientId === null ? "release" : "prepare";
-  const steps = (Array.isArray(job.steps) ? job.steps : []).filter(isStep).map((s) => ({
+export function prepareJobView(
+  job: Job,
+  locale: Locale = "fr",
+  options: { clientActive?: boolean } = {},
+): PrepareJobView {
+  const rawSteps = (Array.isArray(job.steps) ? job.steps : []).filter(isStep);
+  const kind = kindOf(job, rawSteps, options.clientActive);
+  const steps = rawSteps.map((s) => ({
     key: s.key,
     label: stepLabel(kind, s, locale),
     status: s.status,
@@ -177,14 +223,18 @@ export function prepareJobView(job: Job, locale: Locale = "fr"): PrepareJobView 
         ...base,
         state: "succeeded",
         active: false,
-        title:
+        title: translateAdmin(
+          locale,
+          kind === "prepare" ? "admin.prepare.ready" : kind === "release" ? "admin.prepare.released" : "admin.prepare.suspended",
+        ),
+        message: translateAdmin(
+          locale,
           kind === "prepare"
-            ? translateAdmin(locale, "admin.prepare.ready")
-            : translateAdmin(locale, "admin.prepare.released"),
-        message:
-          kind === "prepare"
-            ? translateAdmin(locale, "admin.prepare.readyText")
-            : translateAdmin(locale, "admin.prepare.releasedText"),
+            ? "admin.prepare.readyText"
+            : kind === "release"
+              ? "admin.prepare.releasedText"
+              : "admin.prepare.suspendedText",
+        ),
       };
     case "failed":
     default:

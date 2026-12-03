@@ -290,8 +290,10 @@ export const adminEn: AdminDictionary = {
   "admin.prepare.stepStatus.skipped": "skipped",
   "admin.prepare.inProgress.prepare": "Setup in progress",
   "admin.prepare.inProgress.release": "Removal in progress",
+  "admin.prepare.inProgress.suspend": "Stopping (client deactivated)",
   "admin.prepare.waiting.prepare": "Setup waiting",
   "admin.prepare.waiting.release": "Removal waiting",
+  "admin.prepare.waiting.suspend": "Stop waiting (client deactivated)",
   "admin.prepare.currentStep": "Current step: {step}.",
   "admin.prepare.started": "The task has started.",
   "admin.prepare.waitingDefault": "The task is waiting before it continues.",
@@ -302,8 +304,12 @@ export const adminEn: AdminDictionary = {
   "admin.prepare.released": "Screen removed and cleaned up",
   "admin.prepare.readyText": "Everything is in place: the client can manage what plays on this screen.",
   "admin.prepare.releasedText": "The previous client's content was removed from the screen.",
+  "admin.prepare.suspended": "Display stopped (client deactivated)",
+  "admin.prepare.suspendedText":
+    "The usual list no longer plays on this screen; it will come back when the client is reactivated.",
   "admin.prepare.failed.prepare": "Setup failed",
   "admin.prepare.failed.release": "Removal failed",
+  "admin.prepare.failed.suspend": "Stop failed (client deactivated)",
   "admin.prepare.replaced": "This request was replaced by a more recent one.",
   "admin.prepare.unknownReason": "Unknown reason.",
   "admin.prepare.seeTechnical": "See the technical details below.",
@@ -317,11 +323,15 @@ export const adminEn: AdminDictionary = {
   "admin.prepare.releaseStep.playlist": "Screen playlist cleared",
   "admin.prepare.releaseStep.schedule": "Previous client's events removed",
   "admin.prepare.releaseStep.collect": "Screen sync",
+  "admin.prepare.suspendStep.unschedule": "Always-on event removed (client deactivated)",
+  "admin.prepare.suspendStep.collect": "Screen sync",
   "admin.prepare.skipped.collectOffline":
     "Screen sync: skipped, screen offline (it will get its content when it reconnects)",
   "admin.prepare.skipped.noPlaylist": "Screen playlist: none in Xibo, nothing to clear",
   "admin.prepare.skipped.noGroup": "Events: no display group in Xibo, nothing to remove",
   "admin.prepare.skipped.nothingToSync": "Screen sync: nothing to sync",
+  "admin.prepare.skipped.notConcerned": "Screen no longer assigned to this client: nothing to remove",
+  "admin.prepare.skipped.notPrepared": "Always-on event: screen not set up in Xibo, nothing to remove",
 
   // --- Differences with Xibo -----------------------------------------------------------------
   "admin.drifts.title": "Differences with Xibo",
@@ -353,6 +363,8 @@ export const adminEn: AdminDictionary = {
     "The campaign{name} is active but its slot on the screen is missing from the schedule.",
   "admin.drift.express_event_missing": "The express broadcast{name} is live but missing from the screen's schedule.",
   "admin.drift.orphan_event": "An event unknown to Tevee is scheduled on the screen.",
+  "admin.drift.inactive_client_still_showing":
+    "Client deactivated, still showing: the list, a campaign or an express broadcast is still scheduled on the screen.",
   "admin.drift.unknown": "A difference with Xibo was found on the screen.",
   "admin.drift.quotedName": " “{name}”",
   "admin.check.requested": "Check requested…",

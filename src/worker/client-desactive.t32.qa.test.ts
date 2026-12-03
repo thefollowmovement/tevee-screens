@@ -877,7 +877,7 @@ describe("T32 QA — événement « toujours » de forme différente", () => {
   // NON BLOQUANT (QA T32) : l'événement partagé est gardé (voulu), mais la tâche réussit sans alerte et la fiche
   // annonce « Tout est arrêté » alors que la liste de A est encore à l'écran de A. La préparation, elle, s'arrête
   // avec une alerte « intervention manuelle » dans le même cas. Repasser en `it` quand c'est corrigé.
-  it.fails(
+  it(
     "événement « toujours » de A qui vise aussi l'écran de B : l'équipe Tevee n'est pas laissée sur « Tout est arrêté »",
     async () => {
       const [own] = alwaysOf(s1);

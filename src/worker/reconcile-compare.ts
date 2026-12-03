@@ -36,7 +36,9 @@ export type DriftKind =
   | "widget_extra"
   | "campaign_event_missing"
   | "express_event_missing"
-  | "orphan_event";
+  | "orphan_event"
+  /** T32 : client désactivé, mais une diffusion (liste, campagne, express) est encore au planning de l'écran. */
+  | "inactive_client_still_showing";
 
 export interface Drift {
   kind: DriftKind;
@@ -297,11 +299,37 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
     );
   }
   const ownAlways = alwaysEvents[0]?.eventId;
+  // T32 : client désactivé → rien ne doit rester au planning de ses écrans.
+  const inactive = expected.clientActive === false;
+  const stillShowing = (ref: string, scope: string, what: string, details: Drift["details"]) =>
+    add(
+      "inactive_client_still_showing",
+      ref,
+      scope,
+      `client désactivé, diffusion encore présente : ${what} est encore au planning du groupe d'écrans n° ${expected.displayGroupId}. Vérifier la tâche d'arrêt (alerte) ; sinon, retirer l'événement dans Xibo.`,
+      { displayGroupId: expected.displayGroupId, ...details },
+    );
+  if (inactive && ownAlways !== undefined) {
+    stillShowing("always", "events:always", `la diffusion permanente (événement « toujours » n° ${num(ownAlways)})`, {
+      eventId: num(ownAlways),
+    });
+  }
 
   for (const c of expected.campaigns) {
     const scope = `events:campaign:${c.campaignId}`;
     if (c.syncInProgress) {
       skipped.push(scope);
+      continue;
+    }
+    if (inactive) {
+      const left = c.recordedEventIds.filter((id) => present.has(id));
+      if (left.length > 0) {
+        stillShowing(`campaign:${c.campaignId}`, scope, `le passage de la campagne « ${c.name} » (événement n° ${left.join(", ")})`, {
+          campaignId: c.campaignId,
+          campaignName: c.name,
+          eventId: left[0]!,
+        });
+      }
       continue;
     }
     if (!c.expected) continue;
@@ -326,6 +354,16 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
     const scope = `events:express:${x.broadcastId}`;
     if (x.syncInProgress) {
       skipped.push(scope);
+      continue;
+    }
+    if (inactive) {
+      if (x.xiboEventId !== null && present.has(x.xiboEventId)) {
+        stillShowing(`express:${x.broadcastId}`, scope, `la diffusion express « ${x.mediaName} » (événement n° ${x.xiboEventId})`, {
+          broadcastId: x.broadcastId,
+          eventId: x.xiboEventId,
+          mediaName: x.mediaName,
+        });
+      }
       continue;
     }
     if (!x.expected || x.xiboEventId === null) continue;

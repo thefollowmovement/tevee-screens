@@ -34,6 +34,12 @@ export interface ClientCreate {
 export type ClientUpdate = Partial<ClientCreate>;
 
 const CLIENT_FIELDS = ["name", "city", "active"] as const;
+/**
+ * Champs modifiables par `update` (T32) : PAS `active`. Désactiver ou
+ * réactiver un client passe toujours par `setActive`, qui demande dans la même
+ * transaction les tâches qui coupent (ou remettent) ce qui passe sur ses écrans.
+ */
+const CLIENT_UPDATE_FIELDS = ["name", "city"] as const;
 /** Textes saisis d'un client → message si un caractère interdit s'y trouve (T14t). */
 const CLIENT_TEXT_ERRORS = { name: "admin.error.clientNameInvalid", city: "admin.error.cityInvalid" } as const;
 
@@ -100,7 +106,7 @@ export function clientsRepository(db: Database) {
       return db.transaction(async (tx) => {
         await findVisible(tx, ctx, id);
         const scope = requireAdmin(ctx);
-        assertOnlyFields(patch, CLIENT_FIELDS);
+        assertOnlyFields(patch, CLIENT_UPDATE_FIELDS);
         assertNoForbiddenCharacters(patch, CLIENT_TEXT_ERRORS);
         const row = firstOrNotFound(
           await tx

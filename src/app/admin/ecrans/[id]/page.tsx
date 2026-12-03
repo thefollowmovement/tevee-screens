@@ -47,7 +47,8 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
       ? adminTemplate(locale, REQUESTS[demande]!)
       : null;
   // « Réessayer » seulement pour une tâche qui correspond à l'état actuel de l'écran.
-  const jobMatchesScreen = job !== null && (job.kind === "release") === (screen.clientId === null);
+  // T32 : pas de « Réessayer » pour un arrêt (client désactivé : la préparation lui est refusée).
+  const jobMatchesScreen = job !== null && job.kind !== "suspend" && (job.kind === "release") === (screen.clientId === null);
   const others = activeClients.filter((c) => c.id !== screen.clientId);
   // Restaurants du client actuel : affichés (et changeables) seulement s'il en a plusieurs.
   const ownRestaurants = activeClients.find((c) => c.id === screen.clientId)?.restaurants ?? [];
