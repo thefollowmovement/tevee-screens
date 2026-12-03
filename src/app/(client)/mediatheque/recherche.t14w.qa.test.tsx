@@ -154,13 +154,10 @@ describe("QA T14w page — recherche très longue", () => {
     expect(shown(html)).toEqual([NOMS.coreen, NOMS.happy, NOMS.plat].map(vu).sort());
   });
 
-  // Non bloquant (régression d'affichage de T14w) : la page ne coupe plus `q`
-  // et le message « Aucun média ne correspond à « … » » reprend la recherche
-  // telle quelle (`search.trim()`), sans borne. Avant T14w elle était coupée
-  // à 200 ; la taille reste bornée par l'adresse (en-têtes de Node), mais le
-  // message peut afficher des milliers de caractères. Attendu : le message
-  // reprend au plus la recherche réellement utilisée (MAX_SEARCH_LENGTH = 100).
-  it.fails("message « aucun média » : la recherche affichée est bornée (au plus 100 caractères)", async () => {
+  // Régression d'affichage de T14w, corrigée par T14x : le message « Aucun
+  // média ne correspond à « … » » reprend la recherche réellement utilisée
+  // (nettoyée par `cleanSearch`, MAX_SEARCH_LENGTH = 100), plus `q` brut.
+  it("message « aucun média » : la recherche affichée est bornée (au plus 100 caractères)", async () => {
     await as("a");
     const html = await page("z".repeat(5_000));
     const message = /Aucun média ne correspond à « ([^»]*) »/.exec(html);
@@ -168,16 +165,16 @@ describe("QA T14w page — recherche très longue", () => {
     expect(Array.from(message![1]!).length).toBeLessThanOrEqual(100);
   });
 
-  // Non bloquant (antérieur à T14w, même parcours que le test T14v corrigé) :
-  // le champ de recherche a `maxLength={100}`, que le navigateur compte en
-  // unités UTF-16 et applique AU COLLAGE (Chrome coupe à 100 unités, sans
-  // séparer une paire de substitution, mais en séparant les jamos d'une
-  // syllabe ou une lettre de son accent). Le nom hangûl de 70 syllabes collé
-  // en jamos (214 unités) arrive donc coupé à 100 unités dans `q` :
-  // 33 syllabes + un jamo isolé, qui ne correspond plus au nom. `cleanSearch`
-  // ne peut pas réparer une coupe faite avant lui. Attendu : nom trouvé
-  // (par ex. un maxLength plus large, `cleanSearch` bornant déjà la recherche).
-  it.fails("nom hangûl collé en jamos dans le champ (coupé par maxLength comme le ferait le navigateur) : retrouvé", async () => {
+  // Antérieur à T14w (même parcours que le test T14v corrigé), corrigé par
+  // T14x : le navigateur compte `maxLength` en unités UTF-16 et l'applique AU
+  // COLLAGE (Chrome coupe sans séparer une paire de substitution, mais en
+  // séparant les jamos d'une syllabe ou une lettre de son accent). Avec
+  // l'ancien `maxLength={100}`, le nom hangûl de 70 syllabes collé en jamos
+  // (214 unités) arrivait coupé dans `q` : 33 syllabes + un jamo isolé, qui
+  // ne correspond plus au nom (`cleanSearch` ne peut pas réparer une coupe
+  // faite avant lui). La borne du champ, lue ici sur la page, est maintenant
+  // assez large ; `cleanSearch` reste seul à couper la recherche.
+  it("nom hangûl collé en jamos dans le champ (coupé par maxLength comme le ferait le navigateur) : retrouvé", async () => {
     await as("a");
     const vide = await page("");
     const maxLength = Number(/id="recherche-media"[^>]*maxLength="(\d+)"/i.exec(vide)?.[1] ?? Infinity);

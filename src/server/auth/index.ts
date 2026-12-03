@@ -64,6 +64,8 @@ export type { Job, JobCreate, JobUpdate } from "./repositories/jobs";
 export type { Media, MediaCreate, MediaUpdate, MediaUsage } from "./repositories/media";
 /** Lecture gardée utilisable dans une transaction (le worker l'appelle sous verrou). */
 export { findMediaUsage, MEDIA_BEING_DELETED, MEDIA_USED_ELSEWHERE } from "./repositories/media";
+/** Recherche par nom telle qu'elle filtre (T14x : la page la réaffiche telle quelle). */
+export { cleanSearch, MAX_SEARCH_LENGTH } from "./repositories/media";
 export { PUBLISH_REQUESTS_KEY, SCREEN_NOT_READY } from "./repositories/publications";
 export type { Restaurant, RestaurantWithScreenCount } from "./repositories/restaurants";
 export {
