@@ -334,3 +334,40 @@ describe("T33 — action « Relancer l'arrêt »", () => {
     expect((await db().select().from(auditLog)).filter((l) => l.action === "client.stop_retry")).toEqual([]);
   });
 });
+
+describe("T33 (tour 3) — écran libéré dont le nettoyage dans Xibo a échoué", () => {
+  it("fiche « Arrêt incomplet » qui renvoie vers la page de l'écran, sans bouton ; la relance refuse (« écran ailleurs »), rien écrit", async () => {
+    await deactivate(f.ids.A, "failed");
+    const [caisse] = await db().select().from(screens).where(eq(screens.name, "Caisse"));
+    // Libération de l'écran « Caisse » (tâche sans client), en échec : rien n'a été nettoyé dans Xibo.
+    await db().update(screens).set({ clientId: null }).where(eq(screens.id, caisse!.id));
+    await db().insert(jobs).values({
+      clientId: null,
+      type: "prepare_screen",
+      status: "failed",
+      error: "Service indisponible.",
+      payload: { screenId: caisse!.id },
+    });
+    await as("admin");
+    const html = await page(f.ids.A);
+    expect(visible(html)).toContain(
+      "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : refaites sa libération (ou sa préparation) depuis sa page, dans « Écrans ».",
+    );
+    expect(visible(html)).not.toContain("Tout est arrêté");
+    expect(html).not.toContain('data-testid="relancer-arret"');
+
+    const count = (await allJobs()).length;
+    expect(await relancer(f.ids.A)).toBe(`→ /admin/clients/${f.ids.A}?erreur=arret-ecran-ailleurs`);
+    expect((await allJobs()).length).toBe(count);
+    expect(
+      await db().select().from(auditLog).where(and(eq(auditLog.action, "client.stop_retry"), eq(auditLog.clientId, f.ids.A))),
+    ).toEqual([]);
+    expect(visible(await page(f.ids.A, { erreur: "arret-ecran-ailleurs" }))).toContain(
+      "Un écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : refaites d'abord sa libération (ou sa préparation) depuis sa page, dans « Écrans ». Rien n'a été relancé.",
+    );
+    await db().update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
+    const en = visible(await page(f.ids.A, { erreur: "arret-ecran-ailleurs" }));
+    expect(en).toContain("A screen that no longer belongs to this client wasn't cleaned up in Xibo");
+    expect(en).toContain("1 screen that no longer belongs to this client wasn't cleaned up in Xibo");
+  });
+});

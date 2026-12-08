@@ -53,6 +53,7 @@ const ERRORS: Record<string, AdminKey> = {
   "arret-en-cours": "admin.client.error.stopRetryRunning",
   "arret-inutile": "admin.client.error.stopRetryNotNeeded",
   "arret-rien-a-arreter": "admin.client.error.stopRetryNothingLeft",
+  "arret-ecran-ailleurs": "admin.client.error.stopRetryScreenElsewhere",
 };
 
 function pick(locale: Locale, table: Record<string, AdminKey>, key: string): string | null {

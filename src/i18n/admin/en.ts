@@ -151,6 +151,8 @@ export const adminEn: AdminDictionary = {
   "admin.client.error.stopRetryNotNeeded": "The stop hasn't failed: nothing was restarted.",
   "admin.client.error.stopRetryNothingLeft":
     "Nothing left to stop: this client no longer has any screen, campaign or express broadcast to cut. Nothing was restarted.",
+  "admin.client.error.stopRetryScreenElsewhere":
+    "A screen that no longer belongs to this client wasn't cleaned up in Xibo: first redo its release (or its preparation) from its page, under “Screens”. Nothing was restarted.",
   "admin.client.allClients": "← All clients",
   "admin.client.active": "Active client",
   "admin.client.inactive": "Deactivated client",
@@ -165,6 +167,12 @@ export const adminEn: AdminDictionary = {
   "admin.client.screensState.stopped": "Everything is stopped on the client's screens: usual list, campaigns and express broadcast.",
   "admin.client.screensState.stopFailed":
     "Stop incomplete (failed: {failed}/{total}). An alert was opened; to try again, use “Retry the stop”.",
+  "admin.client.screensState.stopFailedElsewhere":
+    "Stop incomplete (failed: {failed}/{total}). An alert was opened.",
+  "admin.client.screensState.elsewhere.one":
+    "{count} screen that no longer belongs to this client wasn't cleaned up in Xibo: redo its release (or its preparation) from its page, under “Screens”. “Retry the stop” can no longer reach it; it will be offered afterwards if needed.",
+  "admin.client.screensState.elsewhere.other":
+    "{count} screens that no longer belong to this client weren't cleaned up in Xibo: redo their release (or their preparation) from their page, under “Screens”. “Retry the stop” can no longer reach them; it will be offered afterwards if needed.",
   "admin.client.retryStop": "Retry the stop",
   "admin.client.retryStopHelp":
     "Starts removing the broadcast again (usual list, campaigns, express broadcast) from the client's screens, without reactivating the client.",

@@ -222,14 +222,16 @@ const STOP_RETRY_REDIRECT: Record<ClientStopRetry["status"], string> = {
   running: "erreur=arret-en-cours",
   notNeeded: "erreur=arret-inutile",
   nothingLeft: "erreur=arret-rien-a-arreter",
+  screenElsewhere: "erreur=arret-ecran-ailleurs",
 };
 
 /**
  * T33 : « Relancer l'arrêt » d'un client désactivé dont l'arrêt est incomplet.
  * Les tâches de retrait sont redemandées ; le client reste désactivé. Refus
  * clair (rien demandé) si le client a été réactivé entre-temps, si l'arrêt est
- * déjà en cours (double clic), s'il est complet, ou s'il ne reste plus rien à
- * arrêter (plus d'écran, de campagne ni de diffusion express).
+ * déjà en cours (double clic), s'il est complet, s'il ne reste plus rien à
+ * arrêter (plus d'écran, de campagne ni de diffusion express), ou si un écran
+ * qui n'est plus au client n'a pas été nettoyé dans Xibo (sa page d'abord).
  */
 export async function relancerArret(formData: FormData): Promise<void> {
   const session = await globalAdminSession();

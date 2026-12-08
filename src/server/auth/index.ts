@@ -44,6 +44,7 @@ export {
   CLIENT_STATE_KEY,
   EXPRESS_CANCEL_CLIENT_INACTIVE,
   summarizeClientStateJobs,
+  tallyClientStateJobs,
   type ClientStateChange,
   type ClientStateJobCounts,
   type ClientStopRetry,

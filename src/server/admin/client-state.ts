@@ -9,7 +9,7 @@ import { translateAdmin, translateAdminPlural } from "@/i18n/admin";
 import {
   getDataAccess,
   requireGlobalAdmin,
-  summarizeClientStateJobs,
+  tallyClientStateJobs,
   type AccessContext,
   type DataAccess,
 } from "@/server/auth";
@@ -26,7 +26,8 @@ export interface ClientScreensStateView {
   suspendedText: string | null;
   /**
    * T33 : bouton « Relancer l'arrêt » — client désactivé et arrêt incomplet
-   * (au moins une tâche en échec, aucune en cours). Même règle que l'action.
+   * (au moins une tâche en échec, aucune en cours), sans écran parti chez un
+   * autre (ou libéré) encore à nettoyer. Même règle que l'action.
    */
   canRetryStop: boolean;
 }
@@ -49,8 +50,13 @@ export async function loadClientScreensState(
   if (!latest || latest.marker !== (client.active ? "active" : "inactive") || latest.jobs.length === 0) {
     return { kind: null, text: null, active: false, suspendedText, canRetryStop: false };
   }
-  // Même décompte que « Relancer l'arrêt » (T33) : un écran qui n'est plus au client ne compte plus.
-  const { total, done, failed, running } = summarizeClientStateJobs(latest.jobs, latest.ownedScreenIds);
+  // Même décompte que « Relancer l'arrêt » (T33) : un écran qui n'est plus au
+  // client compte selon son nettoyage dans Xibo (libération ou préparation suivante).
+  const { total, done, failed, running, elsewhere } = tallyClientStateJobs(
+    latest.jobs,
+    latest.ownedScreenIds,
+    latest.screenCleanup,
+  );
   const stopping = latest.marker === "inactive";
   const params = { done: String(done), total: String(total), failed: String(failed) };
   let kind: ClientScreensStateKind;
@@ -65,12 +71,25 @@ export async function loadClientScreensState(
     kind = stopping ? "stopFailed" : "resumeFailed";
     text = translateAdmin(
       locale,
-      stopping ? "admin.client.screensState.stopFailed" : "admin.client.screensState.resumeFailed",
+      stopping
+        ? elsewhere > 0
+          ? "admin.client.screensState.stopFailedElsewhere"
+          : "admin.client.screensState.stopFailed"
+        : "admin.client.screensState.resumeFailed",
       { failed: params.failed, total: params.total },
     );
+    // T33 (tour 3) : écran qui n'est plus au client, pas nettoyé dans Xibo → sa page.
+    if (elsewhere > 0) text += ` ${translateAdminPlural(locale, "admin.client.screensState.elsewhere", elsewhere)}`;
   } else {
     kind = stopping ? "stopped" : "resumed";
     text = translateAdmin(locale, stopping ? "admin.client.screensState.stopped" : "admin.client.screensState.resumed");
   }
-  return { kind, text, active: running > 0, suspendedText, canRetryStop: !client.active && kind === "stopFailed" };
+  return {
+    kind,
+    text,
+    active: running > 0,
+    suspendedText,
+    // Même règle que l'action : pas de relance tant qu'un écran parti ailleurs n'est pas nettoyé.
+    canRetryStop: !client.active && kind === "stopFailed" && elsewhere === 0,
+  };
 }
