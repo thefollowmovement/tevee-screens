@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-08 11:10 — Session automatique
+- Tickets fusionnés :
+  - **T31c — petites reprises de T31b** (commit de fusion 6db9bb0, 2 tours ; relecteur APPROUVÉ et QA VALIDÉ à la session précédente ; vérification complète **verte** : 516 fichiers, 10 145 tests avec le vrai ffmpeg ; construction verte). Rien de visible pour le commerçant :
+    - Si Xibo renvoie un passage **sans type lisible**, Tevee le considère comme à nous seulement si c'est notre campagne Xibo **et** que tous ses écrans sont à ce client ; sinon il n'y touche jamais. Avant, un tel passage pouvait rester en double sur l'écran du client.
+    - Si Xibo renvoie le même passage en plusieurs lignes (une par écran), Tevee ne le supprime que si **toutes** les lignes sont à ce client.
+- Ticket prêt mais pas encore fusionné : **T33c — deux défauts anciens de la désactivation d'un client** (branche `feat/T33c-defauts-arret`, 2 tours, relecteur **APPROUVÉ** et QA **VALIDÉ** au 2e tour, 25 tests de cas limites ajoutés par la QA). Il ne manque que la vérification complète (~80 min sur la machine des sessions), qui ne tenait plus dans le temps ; la prochaine session la lance et fusionne, sans nouveau tour. Ce qu'il apportera, sur la fiche admin d'un client désactivé :
+    - Libération d'un écran ratée (panne Xibo), puis réactivation du client, puis nouvelle désactivation : la fiche disait « Tout est arrêté » alors que l'écran libéré passait encore la liste du client. Elle dit maintenant « Arrêt incomplet », avec le lien vers la page de l'écran, jusqu'à ce que « Réessayer » réussisse.
+    - Même chose si l'écran avait été rendu entre-temps au même client puis libéré sans succès.
+    - Renommer un écran ou cliquer « Réessayer » pendant qu'une diffusion express part ne fait plus oublier cette diffusion : elle arrive bien sur tous ses écrans.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T33c, règle (b)** : une nouvelle préparation d'écran n'annule plus les synchros de campagne et de diffusion express en attente (les autres tâches restent annulées comme avant). Trois anciens tests (T06a) qui vérifiaient l'ancienne règle ont été adaptés **sans retirer de cas** : chaque cas a un remplaçant qui vérifie la nouvelle règle (la synchro reste en attente, puis n'écrit rien sur un écran qui n'est plus au client). Le relecteur a vérifié que ce n'est pas un affaiblissement.
+  - Nouveau ticket **T33d** (limite connue de T33c) : si la libération ratée n'a pas été précédée d'un arrêt raté sur cet écran (cas courant : client actif, on libère un écran pendant une panne, puis on désactive le client pour la première fois), la fiche dit encore « Tout est arrêté » à tort. En attendant, l'alerte « libération ratée » reste le signal.
+  - Le faux `ffmpeg` est toujours sur la machine des sessions : vérifications lancées avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **T31c** : rien de nouveau à faire ; la demande T31b de la session précédente (réponse de `/api/schedule?displayGroupIds[]=<numéro du groupe d'un écran test>`) reste utile pour confirmer la forme des passages.
+  2. **T33c** (après fusion) : désactiver un client et faire échouer le retrait sur un écran (couper Xibo un instant). Libérer cet écran pendant que Xibo ne répond pas. Réactiver le client, puis le désactiver de nouveau. La fiche doit dire « Arrêt incomplet » avec le bouton « Ouvrir la page de l'écran à nettoyer ». Sur la page de l'écran, « Réessayer » → dans Xibo la playlist de l'écran est vide → la fiche passe à « Tout est arrêté ».
+  3. **T33c** : lancer une diffusion express sur deux écrans et renommer l'un d'eux tout de suite. Dans le planning Xibo, les **deux** écrans doivent recevoir l'événement prioritaire. Même essai avec « Arrêter » la diffusion puis « Réessayer » sur l'écran : l'événement doit disparaître des deux écrans.
+  4. **T33c** : vérifier qu'un « Réessayer » sur un écran ne supprime pas dans Xibo les événements de campagne ou de diffusion express déjà planifiés sur cet écran (le Xibo simulé ne le fait pas ; le vrai est à confirmer).
+- Prochain ticket : **terminer T33c** (vérification complète + fusion), puis T31d, puis T33d. **Toujours en attente de vos choix** : votre relevé T27 (débloque T30b) ; version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; T25 gelé en attendant votre essai chronométré ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
 ## 2026-12-08 08:30 — Session automatique
 - Tickets fusionnés :
   - **T31b — Tevee vérifie les passages Xibo enregistrés avant d'y toucher** (commit de fusion b55c656 ; relecteur APPROUVÉ et QA VALIDÉ à la session précédente ; vérification complète **verte** : 510 fichiers, 10 037 tests avec le vrai ffmpeg ; construction verte). Rien ne change à l'écran pour le commerçant : avant de supprimer ou de modifier un passage (événement du planning Xibo) dont le numéro vient de notre base, Tevee relit le planning et vérifie qu'il est bien à ce client ; sinon il n'y touche pas. Cela protège un client si la base a été restaurée ou Xibo réinstallé.
