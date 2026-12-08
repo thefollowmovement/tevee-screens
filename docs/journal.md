@@ -2,6 +2,33 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-08 02:40 — Session automatique
+- Tickets fusionnés :
+  - **T31 — isolation et ménage des campagnes Xibo** (commit de fusion 5e93603, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ avec 58 cas de plus au tour 2 ; vérification complète **verte**, 501 fichiers, 9 918 tests avec le vrai ffmpeg ; construction de l'app verte). Rien ne change à l'écran pour le commerçant ; Tevee est plus prudent avec Xibo :
+    - Un numéro de campagne Xibo enregistré dans notre base n'est plus utilisé les yeux fermés : avant de mettre en pause ou de supprimer, Tevee relit la campagne dans Xibo et vérifie qu'elle est bien à ce client (son dossier, ou à défaut le numéro + le nom exact). Sinon il n'y touche pas et l'écrit dans le journal du worker. Cela protège un client si la base a été restaurée ou Xibo réinstallé (la pause d'un client ne peut plus couper la campagne d'un autre).
+    - Quand les designs d'une campagne changent, Tevee garde en base les numéros des anciennes campagnes Xibo jusqu'à ce que le ménage les ait bien retirées (plus de passage en double après deux pannes de suite).
+    - Une valeur abîmée dans cette liste (base retouchée à la main) ne bloque plus rien : elle est ignorée, notée au journal du worker, puis nettoyée.
+    - La préparation d'un écran reconnaît l'événement « toujours » de façon stricte et ne plante plus sur une liste d'écrans mal formée renvoyée par Xibo.
+- Ticket prêt mais pas encore fusionné : **T33 — bouton « Relancer l'arrêt »** (branche `feat/T33-relancer-arret`, 3 tours, relecteur **APPROUVÉ** et QA **VALIDÉ** au 3e tour). Il ne manque que la vérification complète : lancée deux fois, elle a été coupée par un redémarrage de la machine des sessions puis par la fin de session (elle prend ~45 min). La prochaine session la relance et fusionne, sans nouveau tour. Ce que ça apportera :
+    - Sur la fiche d'un client désactivé dont l'arrêt est « incomplet » (panne de Xibo pendant l'arrêt), un bouton **« Relancer l'arrêt »** recommence le retrait sur ses écrans **sans le réactiver** (plus besoin de « Réactiver » puis « Désactiver », qui remettait brièvement sa diffusion à l'écran et lui rendait l'accès).
+    - Si un écran du client a été libéré ou donné à un autre client entre-temps, la fiche n'affiche « Tout est arrêté » qu'une fois cet écran réellement nettoyé ; tant que ce n'est pas fait, elle le dit et renvoie vers la page de l'écran (« Réessayer »).
+    - S'il n'y a plus rien à arrêter, le bouton le dit au lieu de faire semblant.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - Je n'ai pas commencé T31b (même famille que T31, pour les événements) : la vérification complète prend plus d'une heure sur la machine des sessions et il fallait la place pour fusionner T33.
+  - T33 : la QA a refusé deux fois (relance « réussie » sans rien faire quand l'écran avait été libéré ; puis « Tout est arrêté » affiché alors qu'un écran libéré n'était pas encore nettoyé). Les deux sont corrigés au 3e tour. Choix retenu : tant qu'un ancien écran du client n'est pas nettoyé, le bouton est masqué (sinon la relance repartirait sans cet écran et finirait par afficher « Tout est arrêté » à tort).
+  - Nouveau ticket **T33b** : petites reprises de T33 et deux cas rares hérités de T32 (détail dans le backlog).
+  - Le faux `ffmpeg` est toujours sur la machine des sessions : vérifications lancées avec le vrai.
+  - Le verrou de l'équipe était resté pris depuis le 3 décembre 13:36 (session interrompue, jamais libéré) : repris normalement après plus de 3 h 30.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **T31** : ouvrir `/api/campaign?campaignId=<numéro d'une campagne tevee-campagne-…>` : la réponse ne contient que cette campagne (le filtre est respecté) ; puis `/api/campaign?campaignId=9007199254740991` (numéro qui n'existe pas) : liste vide, pas d'erreur. Envoyez-nous les deux réponses.
+  2. **T31** : dans la même réponse, chaque ligne a-t-elle un `folderId` ? (même question que pour T30a, toujours en attente).
+  3. **T31** : `DELETE /api/campaign/<numéro déjà supprimé>` : notez le code de réponse (404 attendu) et le corps.
+  4. **T31**, sur l'écran test : créer une campagne à deux designs, changer ses designs deux fois de suite (« Enregistrer et diffuser »), puis la supprimer : dans Xibo il ne doit rester aucune campagne `tevee-campagne-…` de ce client, et l'écran ne doit jamais l'avoir passée deux fois par créneau.
+  5. **T33** (quand il sera fusionné) : désactiver un client de test pendant que Xibo est injoignable → la fiche affiche « Arrêt incomplet » et le bouton « Relancer l'arrêt » ; remettre Xibo, cliquer → dans le planning Xibo il ne reste ni l'événement « toujours », ni les passages de campagne, ni l'express de ce client ; le client est toujours désactivé et la fiche dit « Tout est arrêté ».
+  6. **T33** : après une **libération** d'écran réussie, l'événement « toujours » reste mais la playlist de l'écran est vidée : vérifier sur l'écran physique que plus rien du client ne s'affiche (pas d'ancien contenu en cache).
+- Prochain ticket : **terminer T33** (vérification complète + fusion), puis **T31b** (isolation des événements Xibo enregistrés, même famille que T31), puis T33b (petites reprises de T33). **Toujours en attente de vos choix** : votre relevé T27 (débloque T30b) ; version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; T25 gelé en attendant votre essai chronométré ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
 ## 2026-12-03 14:00 — Session du Chef (tests sur le vrai Xibo)
 - Tickets fusionnés : **T32 — client désactivé : tout s'arrête sur ses écrans** (2 tours ; relecteur APPROUVÉ, QA VALIDÉ avec 50 tests de cas limites et 31 mutations détectées ; vérification complète verte : 498 fichiers, 9755 tests ; construction verte).
   - Désactiver un client (fiche admin) retire de ses écrans sa liste habituelle, ses campagnes et sa diffusion express, puis prévient les écrans. Rien n'est effacé dans Tevee. Tant qu'il est désactivé, rien ne remet ces contenus à l'écran.
