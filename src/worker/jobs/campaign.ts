@@ -39,6 +39,11 @@
 // T30a : seulement une campagne Xibo dont la ligne porte le dossier du client
 // (sinon une neuve est créée) ; supprimée entre la lecture et la réécriture
 // (404 de Xibo) → recréée dans le même passage (au plus une fois).
+// T31 : la même règle (`isOurXiboCampaign`) vaut pour le ménage, pause et
+// suppression comprises : un numéro enregistré en base qui désigne la campagne
+// Xibo d'un autre (autre dossier, autre nom) n'est jamais touché. Les campagnes
+// Xibo précédentes de cette campagne restent en base (`xibo_previous_campaigns`)
+// jusqu'à ce que le ménage les ait retirées.
 //
 // IDEMPOTENT : chaque objet est cherché (playlist par son nom exact dans le
 // dossier du client, layout par le rapport d'utilisation de sa playlist —
@@ -55,7 +60,7 @@ import { CAMPAIGN_SYNC_REQUESTS_KEY, NotFoundError, type Campaign, type Campaign
 import { toXiboSchedule } from "@/server/campaigns";
 import { parisDayOf } from "@/server/campaigns/calendar";
 import { CAMPAIGN_MESSAGES } from "@/server/campaigns/sync-messages";
-import { campaignXiboEvents, campaigns, clients, jobs, type JobStep } from "@/server/db/schema";
+import { campaignXiboEvents, campaigns, clients, jobs, type JobStep, type XiboPreviousCampaign } from "@/server/db/schema";
 import {
   findClientFolder,
   findOrCreateClientFolder,
@@ -63,6 +68,7 @@ import {
   XiboError,
   XiboNotFoundError,
   XiboUnexpectedResponseError,
+  readDisplayGroupId,
   readXiboId,
   type XiboCampaign,
   type XiboClient,
@@ -155,18 +161,56 @@ interface Ctx {
   touched: Set<number>;
   /**
    * T30a : campagne Xibo enregistrée en base AVANT ce passage (numéro et nom
-   * attendu, dérivé de la clé de contenu enregistrée). Seul moyen de
-   * reconnaître notre campagne si Xibo ne renvoie pas `folderId`.
+   * attendu, dérivé de la clé de contenu enregistrée), et T31 : les campagnes
+   * Xibo précédentes pas encore retirées. Seul moyen de reconnaître nos
+   * campagnes si Xibo ne renvoie pas `folderId`.
    */
-  recorded: { xiboCampaignId: number | null; name: string | null };
+  recorded: XiboPreviousCampaign[];
+  /** T31 : campagnes Xibo créées ou reconnues à nous pendant ce passage (contenu actuel). */
+  confirmed: Set<number>;
 }
 
-/** T30a : campagne Xibo enregistrée pour cette campagne Tevee (numéro, nom attendu). */
-function recordedXiboCampaign(campaign: Campaign): Ctx["recorded"] {
-  return {
-    xiboCampaignId: campaign.xiboCampaignId,
-    name: campaign.xiboContentKey === null ? null : `${campaignObjectPrefix(campaign.id)}${signatureOfKey(campaign.xiboContentKey)}`,
-  };
+/** Nom exact de la campagne Xibo d'une clé de contenu (`null` : clé inconnue). */
+const xiboCampaignName = (campaignId: string, key: string | null) =>
+  key === null ? null : `${campaignObjectPrefix(campaignId)}${signatureOfKey(key)}`;
+
+/**
+ * T31 (tour 2) : lecture défensive de `campaigns.xibo_previous_campaigns`.
+ * La colonne n'est écrite que par le worker, mais une base restaurée ou
+ * retouchée à la main peut y mettre n'importe quoi : pas une liste → `[]` ;
+ * seules les entrées objets au numéro lisible (`readXiboId`, normalisé) sont
+ * gardées ; `name` seulement si c'est un texte, sinon `null` (alors, sans
+ * dossier, jamais reconnue à nous). Jamais d'exception.
+ */
+export function readPreviousCampaigns(value: unknown): XiboPreviousCampaign[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: unknown) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return [];
+    const { xiboCampaignId: rawId, name } = entry as { xiboCampaignId?: unknown; name?: unknown };
+    const xiboCampaignId = readXiboId(rawId);
+    return xiboCampaignId === null ? [] : [{ xiboCampaignId, name: typeof name === "string" ? name : null }];
+  });
+}
+
+/** La valeur brute de la colonne est-elle déjà une liste vide (rien à réparer ni à oublier) ? */
+const isEmptyList = (value: unknown) => Array.isArray(value) && value.length === 0;
+
+/** T30a / T31 : campagnes Xibo enregistrées pour cette campagne Tevee (actuelle puis précédentes). */
+function recordedXiboCampaigns(campaign: Campaign): XiboPreviousCampaign[] {
+  const current =
+    campaign.xiboCampaignId === null
+      ? []
+      : [{ xiboCampaignId: campaign.xiboCampaignId, name: xiboCampaignName(campaign.id, campaign.xiboContentKey) }];
+  return [...current, ...readPreviousCampaigns(campaign.xiboPreviousCampaigns)];
+}
+
+/** T31 (tour 2) : une ligne au journal du worker si des entrées illisibles de la colonne sont écartées. */
+function warnDiscardedPrevious(c: Ctx): void {
+  const raw: unknown = c.campaign.xiboPreviousCampaigns;
+  const kept = readPreviousCampaigns(raw).length;
+  if (Array.isArray(raw) && raw.length === kept) return;
+  const what = Array.isArray(raw) ? `${raw.length - kept} entrée(s) illisible(s) écartée(s)` : "valeur qui n'est pas une liste, ignorée";
+  warnOf(c)(`campagnes Xibo précédentes enregistrées en base : ${what} (jamais transmises à Xibo, la liste sera réparée au ménage).`);
 }
 
 /**
@@ -174,14 +218,19 @@ function recordedXiboCampaign(campaign: Campaign): Ctx["recorded"] {
  * propre à un layout, nom attendu) est-elle À NOUS ?
  * - `folderId` présent (même `null` ou illisible) : seulement s'il est égal
  *   au dossier du client ;
- * - `folderId` ABSENT : seulement si c'est la campagne Xibo enregistrée en
- *   base pour cette campagne Tevee (même numéro ET nom exact attendu). Jamais
- *   une autre ligne sans dossier : on ne sait pas à quel client elle est.
+ * - `folderId` ABSENT : seulement si c'est une campagne Xibo enregistrée en
+ *   base pour cette campagne Tevee (actuelle ou précédente, T31) : même numéro
+ *   ET nom exact attendu. Jamais une autre ligne sans dossier : on ne sait pas
+ *   à quel client elle est.
  */
 function isOurXiboCampaign(c: Ctx, x: XiboCampaign, campaignId: number, folderId: number | undefined): boolean {
   if (x.folderId !== undefined) return folderId !== undefined && readXiboId(x.folderId) === folderId;
-  return c.recorded.xiboCampaignId !== null && campaignId === c.recorded.xiboCampaignId && x.campaign === c.recorded.name;
+  return c.recorded.some((r) => r.xiboCampaignId === campaignId && r.name !== null && x.campaign === r.name);
 }
+
+/** Raison (journal du worker) pour laquelle une ligne n'est pas à nous. */
+const notOursReason = (x: XiboCampaign) =>
+  x.folderId !== undefined ? "pas dans le dossier du client" : "sans dossier et pas une campagne Xibo enregistrée pour cette campagne : pas à nous";
 
 const warnOf = (c: Ctx) => (message: string) => c.run.deps.logger.warn(`Tâche ${c.run.job.id} (sync_campaign) : ${message}`);
 
@@ -193,9 +242,33 @@ async function saveContent(
   c: Ctx,
   content: { xiboCampaignId: number | null; xiboLayoutIds: number[]; xiboContentKey: string | null },
 ): Promise<void> {
-  const rows = await c.run.deps.db.update(campaigns).set(content).where(campaignOfJob(c)).returning({ id: campaigns.id });
+  // T31 : la campagne Xibo remplacée par une autre reste en base (numéro et nom
+  // exact) jusqu'au ménage ; celle qui redevient l'actuelle en sort.
+  const old = c.campaign.xiboCampaignId;
+  const previous = readPreviousCampaigns(c.campaign.xiboPreviousCampaigns).filter((p) => p.xiboCampaignId !== content.xiboCampaignId);
+  if (old !== null && content.xiboCampaignId !== null && old !== content.xiboCampaignId && !previous.some((p) => p.xiboCampaignId === old)) {
+    previous.push({ xiboCampaignId: old, name: xiboCampaignName(c.campaign.id, c.campaign.xiboContentKey) });
+  }
+  const values = { ...content, xiboPreviousCampaigns: previous };
+  const rows = await c.run.deps.db.update(campaigns).set(values).where(campaignOfJob(c)).returning({ id: campaigns.id });
   if (rows.length === 0) throw new JobRefusedError("La campagne n'existe plus.");
-  c.campaign = { ...c.campaign, ...content };
+  c.campaign = { ...c.campaign, ...values };
+}
+
+/**
+ * T31 : campagnes Xibo précédentes oubliées, une fois retirées par le ménage.
+ * Tour 2 : une valeur brute mal formée (pas une liste, entrées illisibles) est
+ * aussi remise à `[]` (réparation).
+ */
+async function forgetPreviousCampaigns(c: Ctx): Promise<void> {
+  if (isEmptyList(c.campaign.xiboPreviousCampaigns)) return;
+  const rows = await c.run.deps.db
+    .update(campaigns)
+    .set({ xiboPreviousCampaigns: [] })
+    .where(campaignOfJob(c))
+    .returning({ id: campaigns.id });
+  if (rows.length === 0) throw new JobRefusedError("La campagne n'existe plus.");
+  c.campaign = { ...c.campaign, xiboPreviousCampaigns: [] };
 }
 
 async function recordEvent(c: Ctx, xiboEventId: number, displayGroupId: number): Promise<void> {
@@ -265,7 +338,7 @@ async function findOurXiboCampaign(c: Ctx, name: string, folderId: number): Prom
       const campaignId = readXiboId(x.campaignId);
       if (campaignId === null || x.campaign !== name || !isZero(x.isLayoutSpecific)) return [];
       if (!isOurXiboCampaign(c, x, campaignId, folderId)) {
-        warnOf(c)(`campagne Xibo n° ${campaignId} (« ${name} », dossier ${String(x.folderId ?? "?")}) : pas dans le dossier du client, ignorée.`);
+        warnOf(c)(`campagne Xibo n° ${campaignId} (« ${name} », dossier ${String(x.folderId ?? "?")}) : ${notOursReason(x)}, ignorée.`);
         return [];
       }
       if (x.folderId === undefined) {
@@ -287,24 +360,34 @@ const XIBO_CAMPAIGN_LOOKUPS = 2;
  * Campagne Xibo du contenu : la nôtre retrouvée par son nom (liste de layouts
  * vérifiée, T27) ou une neuve. T30a : si Xibo répond « introuvable » (404 avec
  * son corps d'erreur) à la réécriture de la liste — campagne supprimée entre
- * la recherche et l'écriture —, elle est cherchée une seconde fois : disparue
- * → recréée (jamais de doublon : on ne crée que si aucune campagne à nous ne
- * porte le nom) ; toujours là (le 404 visait autre chose, ex. un layout) →
- * l'erreur est levée. Au plus deux recherches par passage.
+ * la recherche et l'écriture —, elle est cherchée une seconde fois :
+ * - aucune campagne à nous ne porte plus le nom → une neuve est créée (jamais
+ *   de doublon) ;
+ * - la même campagne est toujours là (le 404 visait autre chose, ex. un
+ *   layout) → ce 404 est levé, sans nouvel essai ;
+ * - une AUTRE campagne à nous porte le nom → sa liste est vérifiée et
+ *   réécrite si besoin ; si cette réécriture répond aussi 404 (deux 404 de
+ *   suite), ce second 404 est levé : jamais de 3e recherche.
+ * Au plus deux recherches et une création par passage. T31 : la campagne
+ * retenue est notée « à nous » pour la suite du passage (`confirmed`).
  */
 async function ensureXiboCampaign(
   c: Ctx,
   wanted: { name: string; folderId: number; layoutIds: number[] },
   displayGroupIds: number[],
 ): Promise<number> {
+  const confirm = (id: number) => {
+    c.confirmed.add(id);
+    return id;
+  };
   let failed: { campaignId: number; error: XiboNotFoundError } | null = null;
   for (let lookup = 1; lookup <= XIBO_CAMPAIGN_LOOKUPS; lookup++) {
     const existing = await findOurXiboCampaign(c, wanted.name, wanted.folderId);
-    if (!existing) return (await c.xibo.createCampaign(wanted)).campaignId;
+    if (!existing) return confirm((await c.xibo.createCampaign(wanted)).campaignId);
     if (failed && existing.campaignId === failed.campaignId) throw failed.error;
     try {
       await ensureCampaignLayouts(c, existing, wanted, displayGroupIds);
-      return existing.campaignId;
+      return confirm(existing.campaignId);
     } catch (error) {
       if (!(error instanceof XiboNotFoundError) || !error.corpsErreurXibo) throw error;
       warnOf(c)(`campagne Xibo n° ${existing.campaignId} introuvable à sa réécriture (${error.message}) ; nouvelle recherche.`);
@@ -360,25 +443,56 @@ async function ensureCampaignLayouts(
 }
 
 /**
- * Toutes les campagnes Xibo (contenus) de CETTE campagne : celle enregistrée en
- * base et toute campagne Xibo (non propre à un layout) dont le nom commence par
- * `tevee-campagne-<id>-` (anciens contenus pas encore nettoyés).
+ * Toutes les campagnes Xibo (contenus) À NOUS de CETTE campagne : celle
+ * retenue pendant ce passage (`confirmed`) et toute campagne Xibo (non propre
+ * à un layout) dont le nom commence par `tevee-campagne-<id>-` et qui est à
+ * nous (`isOurXiboCampaign` : dossier du client, ou à défaut numéro enregistré
+ * + nom exact ; anciens contenus pas encore nettoyés compris).
+ * T31 : un numéro enregistré en base (actuel ou précédent) n'est JAMAIS pris
+ * tel quel : s'il n'est pas dans la liste par nom, sa ligne est relue
+ * (`campaignId`) et soumise à la même règle. Pas à nous (campagne Xibo d'un
+ * autre client ou d'une autre campagne : base restaurée, Xibo réinstallé…) ou
+ * introuvable → jamais touché, une ligne au journal du worker.
  */
 async function allXiboCampaignIds(c: Ctx): Promise<Set<number>> {
   const prefix = campaignObjectPrefix(c.campaign.id);
-  const ids = new Set<number>();
-  if (c.campaign.xiboCampaignId !== null) ids.add(c.campaign.xiboCampaignId);
+  const ids = new Set<number>(c.confirmed);
   const folder = await findClientFolder(c.xibo, c.clientId);
+  /** Ligne de GET /campaign : préfixe de CETTE campagne, non propre à un layout, et à nous. */
+  const isOurs = (x: XiboCampaign, id: number | null): id is number => {
+    if (typeof x.campaign !== "string" || !x.campaign.startsWith(prefix) || !isZero(x.isLayoutSpecific)) return false;
+    // Seulement dans le dossier du client (jamais chez un autre) ; sans dossier,
+    // seulement une campagne Xibo enregistrée avant ce passage, au nom exact (T30a, T31).
+    return id !== null && (ids.has(id) || isOurXiboCampaign(c, x, id, folder?.id));
+  };
+  const seen = new Set<number>();
+  /** Numéros déjà notés « pas à nous » au journal (une seule ligne par numéro). */
+  const warned = new Set<number>();
   for (const x of await c.xibo.listCampaigns({ name: prefix, isLayoutSpecific: 0 })) {
     const id = readXiboId(x.campaignId);
+    if (id !== null) seen.add(id);
     if (typeof x.campaign !== "string" || !x.campaign.startsWith(prefix) || !isZero(x.isLayoutSpecific)) continue;
-    if (id !== null && ids.has(id)) continue;
-    // Retrouvée par préfixe : seulement dans le dossier du client (jamais chez un autre) ;
-    // sans dossier, seulement la campagne Xibo enregistrée avant ce passage (T30a).
-    if (id !== null && isOurXiboCampaign(c, x, id, folder?.id)) {
-      ids.add(id);
-    } else {
-      warnOf(c)(`campagne Xibo n° ${x.campaignId} (« ${x.campaign} », dossier ${String(x.folderId ?? "?")}) : pas à nous, ignorée.`);
+    if (isOurs(x, id)) ids.add(id);
+    else {
+      if (id !== null) warned.add(id);
+      warnOf(c)(`campagne Xibo n° ${String(x.campaignId)} (« ${x.campaign} », dossier ${String(x.folderId ?? "?")}) : pas à nous, ignorée.`);
+    }
+  }
+  // T31 : numéros enregistrés (actuel, précédents) absents de cette liste : relus un par un, même règle.
+  const recorded = new Set([c.campaign.xiboCampaignId, ...c.recorded.map((r) => r.xiboCampaignId)]);
+  for (const id of recorded) {
+    if (id === null || ids.has(id)) continue;
+    let found = seen.has(id);
+    if (!found) {
+      const rows = (await c.xibo.listCampaigns({ campaignId: id })).filter((x) => readXiboId(x.campaignId) === id);
+      found = rows.length > 0;
+      if (found && rows.every((x) => isOurs(x, id))) {
+        ids.add(id);
+        continue;
+      }
+    }
+    if (!warned.has(id)) {
+      warnOf(c)(`campagne Xibo n° ${id} enregistrée en base : ${found ? "pas à nous" : "introuvable dans Xibo"}, jamais touchée.`);
     }
   }
   return ids;
@@ -396,6 +510,9 @@ async function cleanupContent(c: Ctx, keep: Content, recorded: number[]): Promis
   const prefix = campaignObjectPrefix(c.campaign.id);
   const stale = [...(await allXiboCampaignIds(c))].filter((id) => id !== keep.xiboCampaignId);
   for (const id of stale) await ignoreNotFound(() => c.xibo.deleteCampaign(id));
+  // T31 : toutes les campagnes Xibo précédentes à nous sont retirées ; les autres ne
+  // sont pas à nous (jamais touchées) : plus rien à garder en base.
+  await forgetPreviousCampaigns(c);
 
   const kept = (id: number) => keep.xiboLayoutIds.includes(id);
   const staleLayouts = new Set<number>([...recorded, ...c.campaign.xiboLayoutIds].filter((id) => !kept(id)));
@@ -468,8 +585,8 @@ async function removeUnrecordedEvents(c: Ctx): Promise<void> {
       if (eventId === null || known.has(eventId)) continue;
       if (readXiboId(e.campaignId) !== xiboCampaignId || readXiboId(e.eventTypeId) !== XIBO_EVENT_TYPE.campaign) continue;
       // Groupes notés pour collectNow (filtrés ensuite : seulement ceux du client).
-      for (const g of e.displayGroups ?? []) {
-        const groupId = readXiboId(g.displayGroupId);
+      for (const g of Array.isArray(e.displayGroups) ? (e.displayGroups as unknown[]) : []) {
+        const groupId = readDisplayGroupId(g);
         if (groupId !== null) c.touched.add(groupId);
       }
       await ignoreNotFound(() => c.xibo.deleteScheduleEvent(eventId));
@@ -519,7 +636,7 @@ async function syncEvents(c: Ctx, xiboCampaignId: number, displayGroupIds: numbe
       (await c.xibo.listScheduleEvents({ displayGroupIds: [groupId], campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign })).flatMap(
         (e) => {
           const eventId = readXiboId(e.eventId);
-          const groups = Array.isArray(e.displayGroups) ? e.displayGroups.map((g) => readXiboId(g.displayGroupId)) : [];
+          const groups = Array.isArray(e.displayGroups) ? (e.displayGroups as unknown[]).map(readDisplayGroupId) : [];
           const ours =
             eventId !== null &&
             !known.has(eventId) &&
@@ -639,8 +756,10 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     campaign: state.campaign,
     clientId: job.clientId,
     touched: new Set(),
-    recorded: recordedXiboCampaign(state.campaign),
+    recorded: recordedXiboCampaigns(state.campaign),
+    confirmed: new Set(),
   };
+  warnDiscardedPrevious(c);
   const sent = new Set<number>();
   try {
     if (c.campaign.deletingAt !== null) {

@@ -120,6 +120,13 @@
       "when": 1796148645066,
       "tag": "0016_video_boucle",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796267398838,
+      "tag": "0017_campagnes_xibo_precedentes",
+      "breakpoints": true
     }
   ]
 }

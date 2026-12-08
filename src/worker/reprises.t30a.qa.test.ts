@@ -235,7 +235,10 @@ describe("QA T30a — synchros répétées quand Xibo ne renvoie jamais folderId
       expect(evs).toHaveLength(1);
       expect(evs[0]!.campaignId).toBe(current);
     }
-    // Les anciennes campagnes Xibo restent, sans aucun passage (fuite, pas d'affichage).
+    // Depuis le tour 2 de T30a, aucune ancienne campagne Xibo (une seule au total,
+    // vérifié plus haut) : cette boucle ne parcourt plus rien. Gardée comme garde-fou :
+    // si une autre campagne de cette campagne Tevee réapparaissait, elle ne devrait
+    // porter aucun passage.
     for (const x of all.filter((x) => x.campaignId !== current)) {
       expect([...b.mock.state.events.values()].filter((e) => e.campaignId === x.campaignId)).toEqual([]);
     }

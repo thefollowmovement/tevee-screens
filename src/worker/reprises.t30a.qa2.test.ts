@@ -15,8 +15,8 @@
 //   - campagne enregistrée avant T22 (clé de contenu sans forme) : reconnue par
 //     son numéro et retirée au passage au plein écran.
 //
-// Les défauts trouvés sont des `it.fails` documentés (ils passent tant que le
-// défaut existe).
+// Les défauts trouvés étaient des `it.fails` documentés ; les trois ont été
+// corrigés en T31 et repassés en `it` (mêmes assertions).
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -247,9 +247,11 @@ describe("QA T30a tour 2 — réponses perdues, Xibo sans folderId", () => {
     expect(eventsOnXiboCampaign(leftovers[0]!.campaignId)).toEqual([]);
   });
 
-  // DÉFAUT (non bloquant, conditionnel : seulement si le vrai Xibo ne renvoie pas
+  // Corrigé en T31 (était un `it.fails`) : les campagnes Xibo précédentes restent
+  // en base (`xibo_previous_campaigns`, numéro + nom exact) jusqu'au ménage.
+  // DÉFAUT d'origine (conditionnel : seulement si le vrai Xibo ne renvoie pas
   // folderId, et il faut 2 pannes + une modification du commerçant pendant l'attente
-  // du nouvel essai). Le garde-fou ne connaît qu'UN numéro : celui enregistré au
+  // du nouvel essai) : le garde-fou ne connaissait qu'UN numéro, celui enregistré au
   // début du passage. Scénario : (1) écran 3 ajouté, réponse de création de son
   // événement perdue → événement non enregistré sur la campagne Xibo R ; (2) avant
   // le nouvel essai, le commerçant change les designs ; le nouvel essai crée la
@@ -259,7 +261,7 @@ describe("QA T30a tour 2 — réponses perdues, Xibo sans folderId", () => {
   // Observé : 2 événements « campagne » sur l'écran 3 (l'un sur R, vidée de ses
   // layouts par le ménage, l'autre sur N), et après suppression de la campagne
   // Tevee, l'événement sur R et R restent dans Xibo pour toujours.
-  it.fails("perte + modification pendant l'attente + 2e panne : un seul passage sur l'écran 3, et rien ne reste après suppression", async () => {
+  it("perte + modification pendant l'attente + 2e panne : un seul passage sur l'écran 3, et rien ne reste après suppression", async () => {
     campaignsWithoutFolder();
     const m1 = await makeMedia("Café", b.ids.A);
     const m2 = await makeMedia("Thé", b.ids.A);
@@ -366,22 +368,24 @@ describe("QA T30a tour 2 — numéros de campagnes Xibo croisés entre deux clie
     expect((await campaignRow(ca.id))!.xiboCampaignId).not.toBe(rb);
   });
 
-  // DÉFAUT (non bloquant ? à arbitrer : déjà présent depuis T09b, pas une régression
-  // de T30a, mais contredit la phrase de docs/decisions.md T30a « le nom exact
-  // protège d'un numéro réattribué »). `allXiboCampaignIds` ajoute le numéro
-  // enregistré en base SANS appliquer `isOurXiboCampaign` (ni dossier, ni nom).
-  // En pause, `removeUnrecordedEvents` liste alors les événements de la campagne
-  // Xibo de B et supprime ceux qui ne sont pas enregistrés pour A : le passage de
-  // B sur son écran disparaît. Même chose avec folderId renvoyé.
-  it.fails("pause de A : le passage de B (campagne Xibo de B, numéro enregistré par erreur chez A) reste sur l'écran de B", async () => {
+  // Corrigé en T31 (était un `it.fails`) : le numéro enregistré passe par la même
+  // règle (`isOurXiboCampaign`) que les autres lignes. DÉFAUT d'origine (depuis
+  // T09b) : `allXiboCampaignIds` ajoutait le numéro enregistré en base SANS
+  // appliquer `isOurXiboCampaign` (ni dossier, ni nom).
+  // En pause, `removeUnrecordedEvents` listait alors les événements de la campagne
+  // Xibo de B et supprimait ceux qui n'étaient pas enregistrés pour A : le passage
+  // de B sur son écran disparaissait. Même chose avec folderId renvoyé (testé dans
+  // `campagnes-isolation.t31.test.ts`).
+  it("pause de A : le passage de B (campagne Xibo de B, numéro enregistré par erreur chez A) reste sur l'écran de B", async () => {
     const { ca, rb, bEvents } = await crossed();
     expect((await runService(pauseCampaign(b.ctx.a, ca.id, { data }))).status).toBe("succeeded");
     expect(eventsOnXiboCampaign(rb)).toEqual(bEvents);
   });
 
-  // DÉFAUT (même cause) : à la suppression de la campagne Tevee de A, la campagne
-  // Xibo de B (numéro enregistré chez A) est supprimée par `cleanupContent`.
-  it.fails("suppression de A : la campagne Xibo de B et son passage restent", async () => {
+  // Corrigé en T31 (était un `it.fails`, même cause) : à la suppression de la
+  // campagne Tevee de A, la campagne Xibo de B (numéro enregistré chez A) était
+  // supprimée par `cleanupContent`.
+  it("suppression de A : la campagne Xibo de B et son passage restent", async () => {
     const { ca, rb, bCampaign, bEvents } = await crossed();
     expect((await runService(deleteCampaign(b.ctx.a, ca.id, { data }))).status).toBe("succeeded");
     expect(b.mock.state.campaigns.get(rb)).toEqual(bCampaign);
