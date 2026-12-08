@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-08 14:15 — Session automatique
+- Tickets fusionnés :
+  - **T33c — deux défauts anciens de la désactivation d'un client** (commit de fusion de33f1b, 2 tours ; relecteur APPROUVÉ et QA VALIDÉ à la session précédente ; vérification complète **verte** : 519 fichiers, 10 190 tests avec le vrai ffmpeg ; construction verte). Sur la fiche admin d'un client désactivé :
+    - Libération d'un écran ratée (panne Xibo), puis réactivation, puis nouvelle désactivation : la fiche dit maintenant « Arrêt incomplet », avec le lien vers la page de l'écran, au lieu de « Tout est arrêté ».
+    - Renommer un écran ou cliquer « Réessayer » pendant qu'une diffusion express part ne fait plus oublier cette diffusion.
+- Tickets prêts mais pas encore fusionnés (relecteur **APPROUVÉ** et QA **VALIDÉ**, il ne manque que la vérification complète, ~70-80 min sur la machine des sessions ; la prochaine session la lance et fusionne, sans nouveau tour) :
+  - **T31d — petites reprises de T31c** (branche `feat/T31d-reprises-evenements`, 2 tours, `develop` déjà intégré). Rien de visible pour le commerçant : le journal technique du worker n'écrit plus en entier des valeurs démesurées renvoyées par Xibo (coupées à 100 caractères, sur une seule ligne, sans caractère bizarre), et quand le worker laisse un passage Xibo sans y toucher, il écrit la vraie raison. Au tour 1, la QA a trouvé qu'une valeur très bizarre pouvait faire échouer la tâche : corrigé au tour 2.
+  - **T33d — libération ratée sans arrêt raté avant** (branche `feat/T33d-arret-liberation-ratee`, 1 tour). Cas courant : client actif, on libère un de ses écrans pendant une panne Xibo (la libération rate, la liste du client passe encore sur cet écran), puis on désactive le client. Avant : la fiche disait « Tout est arrêté ». Maintenant : « Arrêt incomplet » avec le lien « Ouvrir la page de l'écran à nettoyer », jusqu'à ce que « Réessayer » réussisse.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - **T31d, décision du Chef (réversible si vous préférez l'autre option)** : quand Xibo a sur son planning un passage de type « campagne » qui vise l'une de nos campagnes Xibo, mais que notre base ne connaît pas, Tevee le retire même s'il vise aussi l'écran d'un autre client. Raison : c'est le contenu de ce client ; le retirer ne coupe que son contenu (y compris là où il ne devrait pas passer) et évite qu'il passe en double sur son écran. L'autre option (n'y toucher que si tous ses écrans sont au client) laisserait parfois une double diffusion. Détail dans `docs/decisions.md`, section T31d.
+  - **T33d** : un écran quitté par le client compte « non nettoyé » tant qu'aucune préparation ou libération postérieure n'a réussi, sauf si le client avait déjà été arrêté avec succès sur cet écran avant son départ.
+  - Nouveau ticket **T33e** (dernier ticket de suite permis sur ce sujet) : client qui n'a plus **aucun** écran, campagne ni diffusion (tous ses écrans libérés, l'un sans succès) puis désactivé : la fiche n'affiche rien du tout (ni « Tout est arrêté », ni « Arrêt incomplet ») ; seule l'alerte de la libération ratée le signale. Plus deux petites reprises.
+  - Petits défauts d'affichage du journal technique (T31d) notés dans la section T14 du backlog.
+  - Le faux `ffmpeg` est toujours sur la machine des sessions : vérifications lancées avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **T33c** (fusionné) : désactiver un client et faire échouer le retrait sur un écran (couper Xibo un instant). Libérer cet écran pendant que Xibo ne répond pas. Réactiver le client, puis le désactiver de nouveau. La fiche doit dire « Arrêt incomplet » avec le bouton « Ouvrir la page de l'écran à nettoyer ». Sur la page de l'écran, « Réessayer » → dans Xibo la playlist de l'écran est vide → la fiche passe à « Tout est arrêté ».
+  2. **T33c** : lancer une diffusion express sur deux écrans et renommer l'un d'eux tout de suite. Dans le planning Xibo, les **deux** écrans doivent recevoir l'événement prioritaire.
+  3. **T33c** : vérifier qu'un « Réessayer » sur un écran ne supprime pas dans Xibo les événements de campagne ou de diffusion express déjà planifiés sur cet écran.
+  4. **T33d** (après fusion) : client actif avec deux écrans. Couper Xibo le temps de libérer un écran (la libération échoue, une alerte s'ouvre). Rétablir Xibo, puis désactiver le client. La fiche doit afficher « Arrêt incomplet » avec le lien vers l'écran libéré, sans bouton « Relancer l'arrêt » ; l'écran libéré passe encore la liste du client. Sur la page de l'écran, « Réessayer » : la playlist est vidée et l'événement « toujours » de l'ancien client disparaît ; la fiche passe à « Tout est arrêté ».
+  5. **T33d** : client désactivé avec un arrêt réussi (l'événement « toujours » a disparu dans Xibo), puis libération de l'écran pendant une panne : vérifier que l'écran ne montre plus rien du client (la playlist et le layout restent dans Xibo, mais sans programmation). C'est ce que suppose la règle.
+  6. **T31d** : rien à faire sur les écrans (journal technique seulement).
+- Prochain ticket : **terminer T31d puis T33d** (vérification complète + fusion de chacun, sans nouveau tour), puis T33e. **Toujours en attente de vos choix** : votre relevé T27 (débloque T30b) ; version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; T25 gelé en attendant votre essai chronométré ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée » ; et, si vous le souhaitez, l'autre option pour la décision T31d.
+
 ## 2026-12-08 11:10 — Session automatique
 - Tickets fusionnés :
   - **T31c — petites reprises de T31b** (commit de fusion 6db9bb0, 2 tours ; relecteur APPROUVÉ et QA VALIDÉ à la session précédente ; vérification complète **verte** : 516 fichiers, 10 145 tests avec le vrai ffmpeg ; construction verte). Rien de visible pour le commerçant :
