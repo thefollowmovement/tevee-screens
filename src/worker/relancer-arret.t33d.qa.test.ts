@@ -312,13 +312,11 @@ describe("T33d QA — client sans plus aucun écran", () => {
     expect(st.kind).not.toBe("stopped");
   });
 
-  // Défaut non bloquant (ticket de suite) : A n'a plus aucun écran ni campagne
-  // ni diffusion express au moment de la désactivation → aucune tâche de suivi,
-  // `latestClientStateJobs` rend null avant d'appeler `carriedOverScreenJobs` :
-  // la fiche n'affiche rien (kind null, aucun lien) alors que la liste de A
-  // passe encore sur l'écran 3. Pas de faux « Tout est arrêté », mais pas de
-  // signal non plus (seule l'alerte de la libération ratée reste).
-  it.fails("[défaut non bloquant] client sans plus aucun écran : « Arrêt incomplet » + lien vers l'écran à nettoyer", async () => {
+  // Ancien défaut non bloquant, corrigé en T33e : A n'a plus aucun écran ni
+  // campagne ni diffusion express au moment de la désactivation → aucune tâche
+  // de suivi ; le suivi est maintenant fait des seuls écrans quittés et pas
+  // encore nettoyés (la liste de A passe encore sur l'écran 3).
+  it("[défaut non bloquant] client sans plus aucun écran : « Arrêt incomplet » + lien vers l'écran à nettoyer", async () => {
     putAContentOn(s3);
     await releaseSucceeds(s1);
     await releaseFails(s3);
