@@ -1045,7 +1045,7 @@ describe("T32 QA — textes anglais du suivi", () => {
       .where(eq(jobs.type, "prepare_screen"));
     const failed = await en(false);
     expect(failed.text).toBe(
-      "Stop incomplete (failed: 2/3). An alert was opened; to try again, reactivate then deactivate the client.",
+      "Stop incomplete (failed: 2/3). An alert was opened; to try again, use “Retry the stop”.",
     );
     await setA(true, new Date(NOW.getTime() + 1000));
     const resuming = await en(true, new Date(NOW.getTime() + 1000));

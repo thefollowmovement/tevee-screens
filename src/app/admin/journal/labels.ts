@@ -9,6 +9,7 @@ const AUDIT_ACTIONS = [
   "space.close",
   "client.create",
   "client.update",
+  "client.stop_retry",
   "client.delete",
   "user.create",
   "user.update",

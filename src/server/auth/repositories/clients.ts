@@ -19,9 +19,11 @@ import { hasForbiddenCharacters, truncateGraphemes } from "@/server/text";
 import { NotFoundError } from "../errors";
 import {
   latestClientStateJobs,
+  retryClientStopWithJobs,
   setClientActiveWithJobs,
   suspendedCampaignCount,
   type ClientStateChange,
+  type ClientStopRetry,
 } from "./client-state";
 import { insertRestaurant, RESTAURANT_NAME_MAX_LENGTH } from "./restaurants";
 
@@ -134,6 +136,15 @@ export function clientsRepository(db: Database) {
      */
     async setActive(ctx: AccessContext, id: string, active: boolean, now: Date): Promise<ClientStateChange> {
       return db.transaction((tx) => setClientActiveWithJobs(tx, ctx, id, active, now));
+    },
+
+    /**
+     * T33 : « Relancer l'arrêt » d'un client désactivé dont l'arrêt est
+     * incomplet : redemande les tâches de retrait, sans changer son état.
+     * Admin global seulement.
+     */
+    async retryStop(ctx: AccessContext, id: string, now: Date): Promise<ClientStopRetry> {
+      return db.transaction((tx) => retryClientStopWithJobs(tx, ctx, id, now));
     },
 
     /** T32 : suivi du dernier changement d'état (tâches) et campagnes suspendues. Admin global seulement. */

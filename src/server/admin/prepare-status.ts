@@ -12,6 +12,7 @@
 import type { Locale } from "@/i18n";
 import { adminTemplate, isAdminKey, translateAdmin } from "@/i18n/admin";
 import type { Job } from "@/server/auth";
+import { JOB_REPLACED_BY_ASSIGNMENT } from "@/server/auth/job-replaced";
 import type { JobStep } from "@/server/db/schema";
 import { adminDateTime } from "./format";
 
@@ -72,9 +73,6 @@ function stepStatusLabel(status: JobStep["status"], locale: Locale): string {
 export const STEP_STATUS_LABELS: Record<JobStep["status"], string> = Object.fromEntries(
   STEP_STATUSES.map((status) => [status, stepStatusLabel(status, "fr")]),
 ) as Record<JobStep["status"], string>;
-
-/** Message écrit par l'attribution quand une tâche pas encore commencée est remplacée. */
-const REPLACED = "Remplacée par une nouvelle attribution de l'écran.";
 
 /** Libellés « sautée » écrits par le worker (texte français) → clé. */
 const SKIPPED_KEYS = [
@@ -170,7 +168,7 @@ export function prepareJobView(
     fallback: "admin.prepare.waitingDefault" | "admin.prepare.unknownReason",
   ) => {
     if (text === null) return translateAdmin(locale, fallback);
-    if (text === REPLACED && fallback === "admin.prepare.unknownReason")
+    if (text === JOB_REPLACED_BY_ASSIGNMENT && fallback === "admin.prepare.unknownReason")
       return translateAdmin(locale, "admin.prepare.replaced");
     return locale === "fr" ? text : translateAdmin(locale, "admin.prepare.seeTechnical");
   };

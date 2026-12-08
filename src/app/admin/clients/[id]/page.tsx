@@ -27,9 +27,10 @@ import {
   desactiverUtilisateur,
   modifierRestaurant,
   reactiverClient,
+  relancerArret,
   reactiverUtilisateur,
 } from "../../gestion-actions";
-import { card, darkButton, notice, outlineButton } from "../../styles";
+import { card, darkButton, notice, outlineButton, roseButton } from "../../styles";
 import { restaurantAccessLabel } from "../acces";
 import { NewRestaurantForm, NewUserForm, UserRestaurantsForm } from "../formulaires";
 
@@ -41,12 +42,18 @@ const MESSAGES: Record<string, AdminKey> = {
   "client=cree": "admin.client.msg.created",
   "client=desactive": "admin.client.msg.deactivated",
   "client=reactive": "admin.client.msg.reactivated",
+  "client=arret-relance": "admin.client.msg.stopRetried",
   "utilisateur=desactive": "admin.client.msg.userDeactivated",
   "utilisateur=reactive": "admin.client.msg.userReactivated",
 };
 const ERRORS: Record<string, AdminKey> = {
   "utilisateur-introuvable": "admin.client.error.userNotFound",
   refuse: "admin.clients.error.refused",
+  "arret-client-actif": "admin.client.error.stopRetryClientActive",
+  "arret-en-cours": "admin.client.error.stopRetryRunning",
+  "arret-inutile": "admin.client.error.stopRetryNotNeeded",
+  "arret-rien-a-arreter": "admin.client.error.stopRetryNothingLeft",
+  "arret-ecran-ailleurs": "admin.client.error.stopRetryScreenElsewhere",
 };
 
 function pick(locale: Locale, table: Record<string, AdminKey>, key: string): string | null {
@@ -158,6 +165,18 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
             </p>
           )}
           {screensState.suspendedText && <p className="text-sm text-prune/80">{screensState.suspendedText}</p>}
+          {/* T33 : client désactivé, arrêt incomplet → relancer le retrait sans le réactiver. */}
+          {screensState.canRetryStop && (
+            <form action={relancerArret} className="flex flex-col items-start gap-2" data-testid="relancer-arret">
+              <input type="hidden" name="clientId" value={client.id} />
+              <button type="submit" className={roseButton} aria-describedby="relancer-arret-aide">
+                {t("admin.client.retryStop")}
+              </button>
+              <p id="relancer-arret-aide" className="text-sm text-prune/80">
+                {t("admin.client.retryStopHelp")}
+              </p>
+            </form>
+          )}
         </section>
       )}
 

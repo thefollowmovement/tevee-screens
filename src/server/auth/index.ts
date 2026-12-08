@@ -43,7 +43,11 @@ export {
   CLIENT_STATE_AT_KEY,
   CLIENT_STATE_KEY,
   EXPRESS_CANCEL_CLIENT_INACTIVE,
+  summarizeClientStateJobs,
+  tallyClientStateJobs,
   type ClientStateChange,
+  type ClientStateJobCounts,
+  type ClientStopRetry,
   type ClientStateMarker,
 } from "./repositories/client-state";
 export { CAMPAIGN_SHARED_DENIED, EXPRESS_SHARED_DENIED, type SharedAccess } from "./repositories/shared-scope";

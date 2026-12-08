@@ -14,6 +14,8 @@
 //     (comme « Arrêter ») ; elle ne revient jamais.
 // Les tâches portent un marqueur de suivi (`clientState`, `clientStateAt`) :
 // la fiche du client chez l'équipe Tevee montre leur avancement groupé.
+// T33 : « Relancer l'arrêt » (client désactivé, arrêt incomplet) redemande les
+// mêmes tâches de retrait sans changer l'état du client.
 // Une tâche déjà en file au moment du changement n'a pas besoin d'être
 // annulée : le worker relit l'état du client au début de chaque tâche, et une
 // tâche active réutilisée (campagne, express) voit son compteur incrémenté,
@@ -32,9 +34,10 @@ import {
 import { writeAudit } from "../audit";
 import { assertIdentifier, requireGlobalAdmin, type AccessContext, type Executor } from "../context";
 import { NotFoundError } from "../errors";
-import { requestCampaignSync } from "./campaigns";
+import { requestCampaignSync, type Campaign } from "./campaigns";
 import type { Client } from "./clients";
-import { requestExpressSync, screenIdsOf } from "./express-broadcasts";
+import { requestExpressSync, screenIdsOf, type ExpressBroadcast } from "./express-broadcasts";
+import { JOB_REPLACED_BY_ASSIGNMENT } from "../job-replaced";
 import { insertJob, type Job } from "./jobs";
 
 /** Marqueur de suivi dans le payload des tâches demandées par un changement d'état du client. */
@@ -82,17 +85,42 @@ export async function setClientActiveWithJobs(
   });
   if (existing.active === active) return { client: client!, changed: false, screens: 0, campaigns: 0, express: 0 };
 
-  const marker = { [CLIENT_STATE_KEY]: active ? "active" : "inactive", [CLIENT_STATE_AT_KEY]: now.toISOString() };
+  const targets = await clientStateTargets(tx, clientId, active, now);
+  const counts = await requestClientStateJobs(tx, ctx, clientId, active, now, targets);
+  return { client: client!, changed: true, ...counts };
+}
 
+export interface ClientStateJobCounts {
+  screens: number;
+  campaigns: number;
+  express: number;
+}
+
+/** Ce qu'un changement d'état du client doit couper (ou remettre) : SES écrans, campagnes et diffusions express. */
+interface ClientStateTargets {
+  screenIds: string[];
+  campaigns: Campaign[];
+  broadcasts: ExpressBroadcast[];
+}
+
+/**
+ * Liste, sans rien écrire, ce que la désactivation (`active` faux) ou la
+ * réactivation (`active` vrai) du client doit toucher. Appelée sous le verrou
+ * de la ligne du client ; les diffusions express sont verrouillées à leur tour.
+ * `now` : heure métier (campagne terminée, express encore à l'antenne).
+ */
+async function clientStateTargets(
+  tx: Executor,
+  clientId: string,
+  active: boolean,
+  now: Date,
+): Promise<ClientStateTargets> {
   // Écrans du client : retrait (ou retour) de la liste habituelle.
   const own = await tx
     .select({ id: screens.id })
     .from(screens)
     .where(eq(screens.clientId, clientId))
     .orderBy(screens.id);
-  for (const s of own) {
-    await insertJob(tx, ctx, { type: "prepare_screen", clientId, payload: { screenId: s.id, ...marker } });
-  }
 
   // Campagnes : désactivation → toutes celles qui peuvent avoir des passages
   // dans Xibo (actives, ou avec un passage enregistré) ; réactivation → les
@@ -118,22 +146,19 @@ export async function setClientActiveWithJobs(
           ),
     )
     .orderBy(campaigns.id);
-  let campaignCount = 0;
-  for (const campaign of candidates) {
-    if (active && campaignState(campaign, "active", now).kind === "ended") continue;
-    await requestCampaignSync(tx, ctx, campaign, marker);
-    campaignCount++;
-  }
+  const campaignTargets = candidates.filter(
+    (campaign) => !active || campaignState(campaign, "active", now).kind !== "ended",
+  );
 
   // Diffusions express (désactivation seulement) : en cours ou à venir → arrêtées ;
   // déjà arrêtées mais encore enregistrées dans Xibo → nouveau retrait.
-  let expressCount = 0;
+  let broadcasts: ExpressBroadcast[] = [];
   if (!active) {
     const live = and(
       inArray(expressBroadcasts.status, ["pending", "active"]),
       sql`${expressBroadcasts.endsAt} > ${now.toISOString()}::timestamptz`,
     );
-    const broadcasts = await tx
+    broadcasts = await tx
       .select()
       .from(expressBroadcasts)
       .where(
@@ -144,36 +169,221 @@ export async function setClientActiveWithJobs(
       )
       .orderBy(expressBroadcasts.id)
       .for("update");
-    for (const b of broadcasts) {
-      let broadcast = b;
-      if (b.status === "pending" || b.status === "active") {
-        [broadcast] = await tx
-          .update(expressBroadcasts)
-          .set({ status: "cancelled" })
-          .where(and(eq(expressBroadcasts.id, b.id), eq(expressBroadcasts.clientId, clientId)))
-          .returning();
-        await writeAudit(tx, ctx, {
-          action: "express.cancel",
-          targetType: "express_broadcast",
-          targetId: b.id,
-          clientId,
-          details: { previousStatus: b.status, reason: EXPRESS_CANCEL_CLIENT_INACTIVE },
-        });
-      }
-      await requestExpressSync(tx, ctx, broadcast!, await screenIdsOf(tx, b.id), marker);
-      expressCount++;
-    }
   }
 
-  return { client: client!, changed: true, screens: own.length, campaigns: campaignCount, express: expressCount };
+  return { screenIds: own.map((s) => s.id), campaigns: campaignTargets, broadcasts };
 }
 
-/** Tâches demandées par le DERNIER changement d'état du client (vide si aucun). */
+/**
+ * Demande les tâches qui coupent (`active` faux) ou remettent (`active` vrai)
+ * ce qui passe sur les écrans du client (`targets`, lus par
+ * `clientStateTargets` dans la même transaction). Appelée sous le verrou de la
+ * ligne du client, dans la transaction de l'appelant (changement d'état, T32,
+ * ou « Relancer l'arrêt », T33). `at` : date du marqueur de suivi.
+ */
+async function requestClientStateJobs(
+  tx: Executor,
+  ctx: AccessContext,
+  clientId: string,
+  active: boolean,
+  at: Date,
+  targets: ClientStateTargets,
+): Promise<ClientStateJobCounts> {
+  const marker = { [CLIENT_STATE_KEY]: active ? "active" : "inactive", [CLIENT_STATE_AT_KEY]: at.toISOString() };
+
+  for (const screenId of targets.screenIds) {
+    await insertJob(tx, ctx, { type: "prepare_screen", clientId, payload: { screenId, ...marker } });
+  }
+  for (const campaign of targets.campaigns) {
+    await requestCampaignSync(tx, ctx, campaign, marker);
+  }
+  for (const b of targets.broadcasts) {
+    let broadcast = b;
+    if (b.status === "pending" || b.status === "active") {
+      [broadcast] = await tx
+        .update(expressBroadcasts)
+        .set({ status: "cancelled" })
+        .where(and(eq(expressBroadcasts.id, b.id), eq(expressBroadcasts.clientId, clientId)))
+        .returning();
+      await writeAudit(tx, ctx, {
+        action: "express.cancel",
+        targetType: "express_broadcast",
+        targetId: b.id,
+        clientId,
+        details: { previousStatus: b.status, reason: EXPRESS_CANCEL_CLIENT_INACTIVE },
+      });
+    }
+    await requestExpressSync(tx, ctx, broadcast!, await screenIdsOf(tx, b.id), marker);
+  }
+
+  return { screens: targets.screenIds.length, campaigns: targets.campaigns.length, express: targets.broadcasts.length };
+}
+
+/**
+ * Nettoyage dans Xibo d'un écran qui n'est plus au client, après une tâche
+ * `prepare_screen` ratée (ou remplacée) du suivi : d'après les `prepare_screen`
+ * PLUS RÉCENTES sur cet écran (libération, ou préparation pour un autre
+ * client), quel que soit leur client.
+ *   - `done` : au moins une a réussi (la liste du client a été retirée) ;
+ *   - `running` : aucune réussie, au moins une en attente ou en cours ;
+ *   - `failed` : toutes en échec (rien n'a nettoyé l'écran).
+ */
+export type ScreenCleanup = "done" | "running" | "failed";
+
+/**
+ * Une tâche du suivi est-elle terminée, en échec ou en cours ?
+ *   - réussie → terminée ;
+ *   - pas encore finie → en cours ;
+ *   - T33 : `prepare_screen` en échec (ou remplacée) d'un écran qui
+ *     n'appartient PLUS au client (libéré ou attribué à un autre client) :
+ *     l'état du nettoyage de cet écran (`cleanup`) ; jamais « terminée » tant
+ *     que la libération / la préparation suivante n'a pas réussi. Écran absent
+ *     de `cleanup` (aucune `prepare_screen` plus récente connue, voir
+ *     `cleanupOfScreensElsewhere`) → terminée, comme au tour 2 ;
+ *   - « Remplacée par une nouvelle attribution de l'écran » (autre tâche,
+ *     annulée avant de commencer) → terminée ;
+ *   - autre échec → en échec. Un écran ENCORE au client garde sa tâche en
+ *     échec : jamais « Tout est arrêté » alors qu'un de ses écrans peut encore
+ *     diffuser.
+ */
+function jobOutcome(
+  j: Pick<Job, "type" | "status" | "error" | "payload">,
+  ownedScreenIds: ReadonlySet<string>,
+  cleanup: ReadonlyMap<string, ScreenCleanup>,
+): { outcome: ScreenCleanup; elsewhere: boolean } {
+  if (j.status === "succeeded") return { outcome: "done", elsewhere: false };
+  if (j.status !== "failed") return { outcome: "running", elsewhere: false };
+  const screenId = j.payload.screenId;
+  if (j.type === "prepare_screen" && typeof screenId === "string" && !ownedScreenIds.has(screenId)) {
+    return { outcome: cleanup.get(screenId) ?? "done", elsewhere: true };
+  }
+  if (j.error === JOB_REPLACED_BY_ASSIGNMENT) return { outcome: "done", elsewhere: false };
+  return { outcome: "failed", elsewhere: false };
+}
+
+/**
+ * Compte les tâches d'un changement d'état : terminées, en échec, encore en
+ * cours. `ownedScreenIds` : écrans appartenant AUJOURD'HUI au client ;
+ * `cleanup` : nettoyage des écrans qui ne sont plus au client (voir
+ * `jobOutcome`). `elsewhere` : parmi les échecs, ceux d'un écran qui n'est
+ * plus au client — la relance ne peut plus rien pour lui, il faut refaire sa
+ * libération (ou sa préparation) depuis la page de l'écran.
+ */
+export function tallyClientStateJobs(
+  jobs: readonly Pick<Job, "type" | "status" | "error" | "payload">[],
+  ownedScreenIds: readonly string[],
+  cleanup: ReadonlyMap<string, ScreenCleanup> = new Map(),
+) {
+  const owned = new Set(ownedScreenIds);
+  let done = 0;
+  let failed = 0;
+  let elsewhere = 0;
+  for (const j of jobs) {
+    const r = jobOutcome(j, owned, cleanup);
+    if (r.outcome === "done") done++;
+    else if (r.outcome === "failed") {
+      failed++;
+      if (r.elsewhere) elsewhere++;
+    }
+  }
+  return { total: jobs.length, done, failed, running: jobs.length - done - failed, elsewhere };
+}
+
+/** Comme `tallyClientStateJobs`, sans le détail `elsewhere` : terminées, en échec, en cours. */
+export function summarizeClientStateJobs(
+  jobs: readonly Pick<Job, "type" | "status" | "error" | "payload">[],
+  ownedScreenIds: readonly string[],
+  cleanup: ReadonlyMap<string, ScreenCleanup> = new Map(),
+) {
+  const { total, done, failed, running } = tallyClientStateJobs(jobs, ownedScreenIds, cleanup);
+  return { total, done, failed, running };
+}
+
+/**
+ * Résultat de « Relancer l'arrêt » (T33) : `requested` (tâches demandées),
+ * ou refus sans rien demander — `clientActive` (réactivé entre-temps),
+ * `running` (arrêt déjà en cours, par exemple double clic), `notNeeded`
+ * (arrêt complet, ou aucun arrêt suivi), `nothingLeft` (des tâches sont en
+ * échec, mais le client n'a plus aucun écran, campagne ni diffusion express à
+ * arrêter : relancer ne demanderait aucune tâche), `screenElsewhere` (T33,
+ * tour 3 : un écran qui n'est plus au client n'a pas été nettoyé dans Xibo ;
+ * la relance ne peut rien pour lui et, en repartant sur un nouveau suivi sans
+ * lui, finirait par afficher « Tout est arrêté » alors que sa liste y passe
+ * encore : il faut d'abord refaire sa libération ou sa préparation depuis la
+ * page de l'écran).
+ */
+export type ClientStopRetry =
+  | ({ status: "requested" } & ClientStateJobCounts)
+  | { status: "clientActive" | "running" | "notNeeded" | "nothingLeft" | "screenElsewhere" };
+
+/**
+ * T33 : « Relancer l'arrêt » d'un client désactivé dont l'arrêt est incomplet
+ * (au moins une tâche d'arrêt en échec, aucune encore en cours). Redemande les
+ * MÊMES tâches de retrait que la désactivation, pour ce client seulement, sans
+ * changer son état. Admin global seulement. Sous le verrou de la ligne du
+ * client : une réactivation ou un second clic attend la fin de cette
+ * transaction, puis voit le nouvel état (client actif, ou arrêt en cours) et
+ * ne demande rien.
+ *
+ * Le marqueur `clientStateAt` est RENOUVELÉ (au moins 1 ms après celui du
+ * dernier suivi) : le suivi groupé de la fiche repart sur les nouvelles tâches
+ * (« Arrêt en cours », puis « Tout est arrêté ») au lieu de garder les
+ * anciennes tâches en échec. Une tâche active réutilisée (campagne, express)
+ * reçoit le nouveau marqueur et voit son compteur incrémenté, comme en T32.
+ */
+export async function retryClientStopWithJobs(
+  tx: Executor,
+  ctx: AccessContext,
+  clientId: string,
+  now: Date,
+): Promise<ClientStopRetry> {
+  requireGlobalAdmin(ctx);
+  assertIdentifier(clientId, "client");
+  const [existing] = await tx.select().from(clients).where(eq(clients.id, clientId)).for("update");
+  if (!existing) throw new NotFoundError("client");
+  if (existing.active) return { status: "clientActive" };
+  const latest = await latestClientStateJobs(tx, ctx, clientId);
+  if (!latest || latest.marker !== "inactive" || latest.jobs.length === 0) return { status: "notNeeded" };
+  const summary = tallyClientStateJobs(latest.jobs, latest.ownedScreenIds, latest.screenCleanup);
+  if (summary.running > 0) return { status: "running" };
+  if (summary.failed === 0) return { status: "notNeeded" };
+  if (summary.elsewhere > 0) return { status: "screenElsewhere" };
+
+  // Rien à redemander : aucune écriture (ni nouveau suivi, ni audit).
+  const targets = await clientStateTargets(tx, clientId, false, now);
+  if (targets.screenIds.length + targets.campaigns.length + targets.broadcasts.length === 0) {
+    return { status: "nothingLeft" };
+  }
+
+  const previous = Date.parse(latest.at);
+  const at = new Date(Number.isFinite(previous) ? Math.max(now.getTime(), previous + 1) : now.getTime());
+  const counts = await requestClientStateJobs(tx, ctx, clientId, false, at, targets);
+  await writeAudit(tx, ctx, {
+    action: "client.stop_retry",
+    targetType: "client",
+    targetId: clientId,
+    clientId,
+    details: { failed: summary.failed, total: summary.total, ...counts },
+  });
+  return { status: "requested", ...counts };
+}
+
+/**
+ * Tâches demandées par le DERNIER changement d'état du client (null si
+ * aucun), avec les écrans qui appartiennent AUJOURD'HUI au client et le
+ * nettoyage des écrans qui ne sont plus à lui (pour `tallyClientStateJobs`).
+ */
 export async function latestClientStateJobs(
   tx: Executor,
   ctx: AccessContext,
   clientId: string,
-): Promise<{ marker: ClientStateMarker; at: string; jobs: Job[] } | null> {
+): Promise<{
+  marker: ClientStateMarker;
+  at: string;
+  jobs: Job[];
+  ownedScreenIds: string[];
+  screenCleanup: Map<string, ScreenCleanup>;
+} | null> {
   requireGlobalAdmin(ctx);
   assertIdentifier(clientId, "client");
   const atKey = sql<string>`(${jobs.payload} ->> ${CLIENT_STATE_AT_KEY}::text)`;
@@ -191,7 +401,66 @@ export async function latestClientStateJobs(
     .from(jobs)
     .where(and(eq(jobs.clientId, clientId), eq(atKey, latest.at), eq(markerKey, latest.marker)))
     .orderBy(jobs.createdAt, jobs.id);
-  return { marker: latest.marker as ClientStateMarker, at: latest.at, jobs: rows };
+  const owned = await tx.select({ id: screens.id }).from(screens).where(eq(screens.clientId, clientId));
+  const ownedScreenIds = owned.map((s) => s.id);
+  return {
+    marker: latest.marker as ClientStateMarker,
+    at: latest.at,
+    jobs: rows,
+    ownedScreenIds,
+    screenCleanup: await cleanupOfScreensElsewhere(tx, rows, new Set(ownedScreenIds)),
+  };
+}
+
+/**
+ * T33 (tour 3) : pour chaque écran qui n'est plus au client et dont la tâche
+ * `prepare_screen` du suivi est en échec (ou remplacée), état de son
+ * nettoyage dans Xibo d'après les `prepare_screen` créées APRÈS elle sur cet
+ * écran (libération : tâche sans client ; préparation pour un autre client).
+ * Ces tâches peuvent appartenir à un autre client : seuls leur état et leur
+ * erreur sont lus, réduits à un état par écran (voir `ScreenCleanup`) ; rien
+ * d'autre n'en sort, et rien n'est écrit. Aucune tâche plus récente (écran
+ * supprimé de notre base, ce qui n'est permis qu'une fois ses éléments Xibo
+ * retirés ; ou écran changé hors des chemins habituels — une libération ou une
+ * attribution crée toujours sa `prepare_screen` dans la même transaction) :
+ * absent du résultat, compte comme nettoyé (voir `jobOutcome`).
+ */
+async function cleanupOfScreensElsewhere(
+  tx: Executor,
+  rows: readonly Job[],
+  owned: ReadonlySet<string>,
+): Promise<Map<string, ScreenCleanup>> {
+  // Écran → date de la tâche du suivi la plus récente sur lui.
+  const since = new Map<string, Date>();
+  for (const j of rows) {
+    const screenId = j.payload.screenId;
+    if (j.type !== "prepare_screen" || j.status !== "failed" || typeof screenId !== "string" || owned.has(screenId)) {
+      continue;
+    }
+    const at = since.get(screenId);
+    if (!at || j.createdAt > at) since.set(screenId, j.createdAt);
+  }
+  const cleanup = new Map<string, ScreenCleanup>();
+  if (since.size === 0) return cleanup;
+  const ids = [...since.keys()];
+  const screenIdKey = sql<string>`(${jobs.payload} ->> 'screenId')`;
+  const later = await tx
+    .select({ screenId: screenIdKey, status: jobs.status, error: jobs.error, createdAt: jobs.createdAt })
+    .from(jobs)
+    .where(and(eq(jobs.type, "prepare_screen"), inArray(screenIdKey, ids)));
+  for (const [id, at] of since) {
+    const after = later.filter((j) => j.screenId === id && j.createdAt > at && j.error !== JOB_REPLACED_BY_ASSIGNMENT);
+    if (after.length === 0) continue;
+    cleanup.set(
+      id,
+      after.some((j) => j.status === "succeeded")
+        ? "done"
+        : after.some((j) => j.status !== "failed")
+          ? "running"
+          : "failed",
+    );
+  }
+  return cleanup;
 }
 
 /**
