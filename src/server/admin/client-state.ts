@@ -2,13 +2,17 @@
 // ses écrans après sa désactivation ou sa réactivation : avancement groupé des
 // tâches demandées (écrans, campagnes, diffusion express) et nombre de
 // campagnes suspendues. Lecture par la garde, admin global seulement.
+// T33 : dit aussi si « Relancer l'arrêt » est proposé.
 import "server-only";
 import type { Locale } from "@/i18n";
 import { translateAdmin, translateAdminPlural } from "@/i18n/admin";
-import { getDataAccess, requireGlobalAdmin, type AccessContext, type DataAccess, type Job } from "@/server/auth";
-
-/** Tâche pas encore commencée annulée par une nouvelle attribution de l'écran : l'écran n'est plus concerné. */
-const REPLACED_BY_ASSIGNMENT = "Remplacée par une nouvelle attribution de l'écran.";
+import {
+  getDataAccess,
+  requireGlobalAdmin,
+  summarizeClientStateJobs,
+  type AccessContext,
+  type DataAccess,
+} from "@/server/auth";
 
 export type ClientScreensStateKind = "stopping" | "stopped" | "stopFailed" | "resuming" | "resumed" | "resumeFailed";
 
@@ -20,18 +24,15 @@ export interface ClientScreensStateView {
   active: boolean;
   /** « 2 campagnes suspendues (client désactivé)… » ; null si actif ou aucune. */
   suspendedText: string | null;
+  /**
+   * T33 : bouton « Relancer l'arrêt » — client désactivé et arrêt incomplet
+   * (au moins une tâche en échec, aucune en cours). Même règle que l'action.
+   */
+  canRetryStop: boolean;
 }
 
-/** Compte les tâches : terminées, en échec, encore en cours. */
-export function summarizeClientStateJobs(jobs: readonly Pick<Job, "status" | "error">[]) {
-  let done = 0;
-  let failed = 0;
-  for (const j of jobs) {
-    if (j.status === "succeeded" || (j.status === "failed" && j.error === REPLACED_BY_ASSIGNMENT)) done++;
-    else if (j.status === "failed") failed++;
-  }
-  return { total: jobs.length, done, failed, running: jobs.length - done - failed };
-}
+/** Compte les tâches : terminées, en échec, encore en cours (même règle que « Relancer l'arrêt », T33). */
+export { summarizeClientStateJobs };
 
 export async function loadClientScreensState(
   ctx: AccessContext,
@@ -49,7 +50,7 @@ export async function loadClientScreensState(
       : null;
   // Seulement le changement qui correspond à l'état actuel du client.
   if (!latest || latest.marker !== (client.active ? "active" : "inactive") || latest.jobs.length === 0) {
-    return { kind: null, text: null, active: false, suspendedText };
+    return { kind: null, text: null, active: false, suspendedText, canRetryStop: false };
   }
   const { total, done, failed, running } = summarizeClientStateJobs(latest.jobs);
   const stopping = latest.marker === "inactive";
@@ -73,5 +74,5 @@ export async function loadClientScreensState(
     kind = stopping ? "stopped" : "resumed";
     text = translateAdmin(locale, stopping ? "admin.client.screensState.stopped" : "admin.client.screensState.resumed");
   }
-  return { kind, text, active: running > 0, suspendedText };
+  return { kind, text, active: running > 0, suspendedText, canRetryStop: !client.active && kind === "stopFailed" };
 }

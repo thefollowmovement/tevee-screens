@@ -14,6 +14,8 @@
 //     (comme « Arrêter ») ; elle ne revient jamais.
 // Les tâches portent un marqueur de suivi (`clientState`, `clientStateAt`) :
 // la fiche du client chez l'équipe Tevee montre leur avancement groupé.
+// T33 : « Relancer l'arrêt » (client désactivé, arrêt incomplet) redemande les
+// mêmes tâches de retrait sans changer l'état du client.
 // Une tâche déjà en file au moment du changement n'a pas besoin d'être
 // annulée : le worker relit l'état du client au début de chaque tâche, et une
 // tâche active réutilisée (campagne, express) voit son compteur incrémenté,
@@ -82,7 +84,32 @@ export async function setClientActiveWithJobs(
   });
   if (existing.active === active) return { client: client!, changed: false, screens: 0, campaigns: 0, express: 0 };
 
-  const marker = { [CLIENT_STATE_KEY]: active ? "active" : "inactive", [CLIENT_STATE_AT_KEY]: now.toISOString() };
+  const counts = await requestClientStateJobs(tx, ctx, clientId, active, now, now);
+  return { client: client!, changed: true, ...counts };
+}
+
+export interface ClientStateJobCounts {
+  screens: number;
+  campaigns: number;
+  express: number;
+}
+
+/**
+ * Demande les tâches qui coupent (`active` faux) ou remettent (`active` vrai)
+ * ce qui passe sur les écrans du client. Appelée sous le verrou de la ligne
+ * du client, dans la transaction de l'appelant (changement d'état, T32, ou
+ * « Relancer l'arrêt », T33). `now` : heure métier (campagne terminée,
+ * express encore à l'antenne) ; `at` : date du marqueur de suivi.
+ */
+async function requestClientStateJobs(
+  tx: Executor,
+  ctx: AccessContext,
+  clientId: string,
+  active: boolean,
+  now: Date,
+  at: Date,
+): Promise<ClientStateJobCounts> {
+  const marker = { [CLIENT_STATE_KEY]: active ? "active" : "inactive", [CLIENT_STATE_AT_KEY]: at.toISOString() };
 
   // Écrans du client : retrait (ou retour) de la liste habituelle.
   const own = await tx
@@ -165,7 +192,76 @@ export async function setClientActiveWithJobs(
     }
   }
 
-  return { client: client!, changed: true, screens: own.length, campaigns: campaignCount, express: expressCount };
+  return { screens: own.length, campaigns: campaignCount, express: expressCount };
+}
+
+/** Tâche « Remplacée par une nouvelle attribution de l'écran » : l'écran n'est plus concerné (compte comme terminée). */
+const REPLACED_BY_ASSIGNMENT = "Remplacée par une nouvelle attribution de l'écran.";
+
+/** Compte les tâches d'un changement d'état : terminées, en échec, encore en cours. */
+export function summarizeClientStateJobs(jobs: readonly Pick<Job, "status" | "error">[]) {
+  let done = 0;
+  let failed = 0;
+  for (const j of jobs) {
+    if (j.status === "succeeded" || (j.status === "failed" && j.error === REPLACED_BY_ASSIGNMENT)) done++;
+    else if (j.status === "failed") failed++;
+  }
+  return { total: jobs.length, done, failed, running: jobs.length - done - failed };
+}
+
+/**
+ * Résultat de « Relancer l'arrêt » (T33) : `requested` (tâches demandées),
+ * ou refus sans rien demander — `clientActive` (réactivé entre-temps),
+ * `running` (arrêt déjà en cours, par exemple double clic), `notNeeded`
+ * (arrêt complet, ou aucun arrêt suivi).
+ */
+export type ClientStopRetry =
+  | ({ status: "requested" } & ClientStateJobCounts)
+  | { status: "clientActive" | "running" | "notNeeded" };
+
+/**
+ * T33 : « Relancer l'arrêt » d'un client désactivé dont l'arrêt est incomplet
+ * (au moins une tâche d'arrêt en échec, aucune encore en cours). Redemande les
+ * MÊMES tâches de retrait que la désactivation, pour ce client seulement, sans
+ * changer son état. Admin global seulement. Sous le verrou de la ligne du
+ * client : une réactivation ou un second clic attend la fin de cette
+ * transaction, puis voit le nouvel état (client actif, ou arrêt en cours) et
+ * ne demande rien.
+ *
+ * Le marqueur `clientStateAt` est RENOUVELÉ (au moins 1 ms après celui du
+ * dernier suivi) : le suivi groupé de la fiche repart sur les nouvelles tâches
+ * (« Arrêt en cours », puis « Tout est arrêté ») au lieu de garder les
+ * anciennes tâches en échec. Une tâche active réutilisée (campagne, express)
+ * reçoit le nouveau marqueur et voit son compteur incrémenté, comme en T32.
+ */
+export async function retryClientStopWithJobs(
+  tx: Executor,
+  ctx: AccessContext,
+  clientId: string,
+  now: Date,
+): Promise<ClientStopRetry> {
+  requireGlobalAdmin(ctx);
+  assertIdentifier(clientId, "client");
+  const [existing] = await tx.select().from(clients).where(eq(clients.id, clientId)).for("update");
+  if (!existing) throw new NotFoundError("client");
+  if (existing.active) return { status: "clientActive" };
+  const latest = await latestClientStateJobs(tx, ctx, clientId);
+  if (!latest || latest.marker !== "inactive" || latest.jobs.length === 0) return { status: "notNeeded" };
+  const summary = summarizeClientStateJobs(latest.jobs);
+  if (summary.running > 0) return { status: "running" };
+  if (summary.failed === 0) return { status: "notNeeded" };
+
+  const previous = Date.parse(latest.at);
+  const at = new Date(Number.isFinite(previous) ? Math.max(now.getTime(), previous + 1) : now.getTime());
+  const counts = await requestClientStateJobs(tx, ctx, clientId, false, now, at);
+  await writeAudit(tx, ctx, {
+    action: "client.stop_retry",
+    targetType: "client",
+    targetId: clientId,
+    clientId,
+    details: { failed: summary.failed, total: summary.total, ...counts },
+  });
+  return { status: "requested", ...counts };
 }
 
 /** Tâches demandées par le DERNIER changement d'état du client (vide si aucun). */

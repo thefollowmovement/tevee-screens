@@ -10,6 +10,7 @@ import {
   ValidationError,
   type AccessContext,
   type Client,
+  type ClientStopRetry,
   type DataAccess,
   type User,
 } from "@/server/auth";
@@ -77,6 +78,23 @@ export async function setClientActive(
   const data = options.data ?? getDataAccess();
   if (typeof clientId !== "string") throw new NotFoundError("client");
   return (await data.clients.setActive(ctx, clientId, active, options.now ?? new Date())).client;
+}
+
+/**
+ * T33 : « Relancer l'arrêt » — client désactivé dont l'arrêt est incomplet
+ * (panne de Xibo pendant le retrait) : les mêmes tâches de retrait sont
+ * redemandées, le client reste désactivé. Refus sans rien demander si le
+ * client est actif, si l'arrêt est en cours ou s'il est complet.
+ */
+export async function retryClientStop(
+  ctx: AccessContext,
+  clientId: unknown,
+  options: { data?: DataAccess; now?: Date } = {},
+): Promise<ClientStopRetry> {
+  requireGlobalAdmin(ctx);
+  const data = options.data ?? getDataAccess();
+  if (typeof clientId !== "string") throw new NotFoundError("client");
+  return data.clients.retryStop(ctx, clientId, options.now ?? new Date());
 }
 
 /**

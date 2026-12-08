@@ -4,7 +4,8 @@
 // désactivation et réactivation des clients et de leurs utilisateurs ;
 // restaurants d'un client (création, réglages, changement de restaurant d'un
 // écran — T15a2, rien dans Xibo) ; restaurants d'un compte gérant (T15c3) ;
-// « Revérifier » un écran (T13b, tâche de lecture seule exécutée par le worker).
+// « Revérifier » un écran (T13b, tâche de lecture seule exécutée par le worker) ;
+// « Relancer l'arrêt » d'un client désactivé (T33).
 //
 // Accès (vérifié ici AVANT de lire le formulaire, puis par la garde) :
 // non connecté → /connexion ; client ou admin dans l'espace d'un client → 404.
@@ -26,9 +27,10 @@ import {
   NotFoundError,
   ValidationError,
   type AccessContext,
+  type ClientStopRetry,
 } from "@/server/auth";
 import { getAuthService, getCurrentSession } from "@/server/auth/next";
-import { createClient, setClientActive, setClientUserActive } from "@/server/admin/management";
+import { createClient, retryClientStop, setClientActive, setClientUserActive } from "@/server/admin/management";
 import type { RestaurantFormState } from "@/components/restaurant-form-state";
 import { saveRestaurantSettings } from "@/server/restaurants/settings";
 import { assignScreen, moveScreenToRestaurant, unassignScreen } from "@/server/screens/assignment";
@@ -211,6 +213,34 @@ export async function desactiverClient(formData: FormData): Promise<void> {
 
 export async function reactiverClient(formData: FormData): Promise<void> {
   await changeClientState(formData, true);
+}
+
+/** Réponse de « Relancer l'arrêt » → paramètre de la fiche du client (message traduit par la page). */
+const STOP_RETRY_REDIRECT: Record<ClientStopRetry["status"], string> = {
+  requested: "client=arret-relance",
+  clientActive: "erreur=arret-client-actif",
+  running: "erreur=arret-en-cours",
+  notNeeded: "erreur=arret-inutile",
+};
+
+/**
+ * T33 : « Relancer l'arrêt » d'un client désactivé dont l'arrêt est incomplet.
+ * Les tâches de retrait sont redemandées ; le client reste désactivé. Refus
+ * clair (rien demandé) si le client a été réactivé entre-temps, si l'arrêt est
+ * déjà en cours (double clic) ou s'il est complet.
+ */
+export async function relancerArret(formData: FormData): Promise<void> {
+  const session = await globalAdminSession();
+  const clientId = text(formData, "clientId");
+  let result: ClientStopRetry;
+  try {
+    result = await retryClientStop(session.ctx, clientId);
+  } catch (error) {
+    if (error instanceof NotFoundError) redirect("/admin/clients?erreur=client-introuvable");
+    if (error instanceof ValidationError || error instanceof AccessDeniedError) redirect("/admin/clients?erreur=refuse");
+    throw error;
+  }
+  redirect(`/admin/clients/${encodeURIComponent(clientId)}?${STOP_RETRY_REDIRECT[result.status]}`);
 }
 
 /**
