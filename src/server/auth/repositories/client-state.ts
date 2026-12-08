@@ -21,7 +21,7 @@
 // tâche active réutilisée (campagne, express) voit son compteur incrémenté,
 // donc recommence avec l'état le plus récent.
 import "server-only";
-import { and, desc, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { campaignState } from "@/server/campaigns/occurrences";
 import {
@@ -39,6 +39,7 @@ import { requestCampaignSync, type Campaign } from "./campaigns";
 import type { Client } from "./clients";
 import { requestExpressSync, screenIdsOf, type ExpressBroadcast } from "./express-broadcasts";
 import { JOB_REPLACED_BY_ASSIGNMENT } from "../job-replaced";
+import { SUSPEND_STEP_KEY } from "../suspend-step";
 import { insertJob, type Job } from "./jobs";
 
 /** Marqueur de suivi dans le payload des tâches demandées par un changement d'état du client. */
@@ -397,6 +398,8 @@ export async function retryClientStopWithJobs(
  * Tâches demandées par le DERNIER changement d'état du client (null si
  * aucun), avec les écrans qui appartiennent AUJOURD'HUI au client et le
  * nettoyage des écrans qui ne sont plus à lui (pour `tallyClientStateJobs`).
+ * Dernier changement = désactivation : s'y ajoutent les écrans quittés par le
+ * client et pas encore nettoyés depuis (`carriedOverScreenJobs`, T33c / T33d).
  */
 export async function latestClientStateJobs(
   tx: Executor,
@@ -442,15 +445,36 @@ export async function latestClientStateJobs(
 }
 
 /**
- * T33c : arrêt suivi (client désactivé) — tâches `prepare_screen` en échec
- * d'un suivi PRÉCÉDENT (désactivation ou réactivation antérieure) sur un écran
- * qui n'est plus au client et qui n'apparaît pas dans le dernier suivi, quand
- * l'écran n'a jamais été nettoyé depuis (libération ou préparation suivante
- * ratée ou en cours). Sans elles, « libération ratée, réactivation, nouvelle
- * désactivation » afficherait « Tout est arrêté » alors que la liste du client
- * passe encore sur cet écran. Seulement les tâches de CE client (`clientId`).
- * Pour chaque écran, seule la tâche de suivi la plus récente compte : si elle
- * a réussi, rien n'est repris.
+ * Arrêt suivi (client désactivé) : écrans QUITTÉS par le client (libérés ou
+ * attribués à un autre client), absents du dernier suivi, dont le nettoyage
+ * depuis le départ (libération, ou préparation pour le nouveau client) n'a
+ * pas encore réussi. Sans eux, la fiche dirait « Tout est arrêté » alors que
+ * la liste du client passe encore sur un de ces écrans.
+ *
+ * T33c reprenait seulement la dernière tâche de SUIVI de ce client sur
+ * l'écran, si elle était en échec. T33d : on part de la DERNIÈRE tâche
+ * `prepare_screen` de ce client sur l'écran, quelle qu'elle soit (préparation
+ * d'attribution, remise en route, arrêt), sans compter celles « remplacées
+ * par une nouvelle attribution » (jamais exécutées) :
+ *   - arrêt RÉUSSI (étape `SUSPEND_STEP_KEY`) → rien n'est repris : la liste
+ *     du client a été retirée de l'écran avant son départ, et rien de ce
+ *     client ne l'y a remise depuis (sinon ce serait sa dernière tâche) ;
+ *   - sinon (préparation ou remise en route, réussie ou non ; arrêt raté) → la
+ *     liste du client a pu rester : l'écran est repris si les `prepare_screen`
+ *     créées APRÈS cette tâche (celles du départ et ses « Réessayer », quel que
+ *     soit leur client) n'ont pas réussi — en échec ou encore en cours. Une
+ *     libération ratée puis réussie compte donc comme nettoyée, même longtemps
+ *     après.
+ * Bornes : seulement les écrans encore dans notre base (un écran n'est
+ * supprimé qu'une fois ses éléments Xibo retirés) et qui ne sont pas au
+ * client aujourd'hui ; aucune tâche après la dernière de ce client (écran
+ * changé hors des chemins habituels) → nettoyé, comme `jobOutcome`.
+ *
+ * La tâche reprise est celle de CE client (`clientId`) et elle est rendue
+ * « en échec » pour le décompte : son issue réelle vient du nettoyage de
+ * l'écran (`cleanupOfScreensElsewhere`, `jobOutcome`), jamais de son statut.
+ * Une seule ligne par écran est lue (`DISTINCT ON`), quel que soit
+ * l'historique.
  */
 async function carriedOverScreenJobs(
   tx: Executor,
@@ -459,24 +483,37 @@ async function carriedOverScreenJobs(
   owned: ReadonlySet<string>,
 ): Promise<Job[]> {
   const inLatest = new Set(rows.map((j) => j.payload.screenId).filter((id): id is string => typeof id === "string"));
-  const atKey = sql<string>`(${jobs.payload} ->> ${CLIENT_STATE_AT_KEY}::text)`;
-  const previous = await tx
-    .select()
+  const screenIdKey = sql<string>`(${jobs.payload} ->> 'screenId')`;
+  const lastPerScreen = await tx
+    .selectDistinctOn([screenIdKey])
     .from(jobs)
-    .where(and(eq(jobs.clientId, clientId), eq(jobs.type, "prepare_screen"), isNotNull(atKey)))
-    .orderBy(desc(jobs.createdAt), desc(jobs.id));
-  const lastPerScreen = new Map<string, Job>();
-  for (const j of previous) {
-    const screenId = j.payload.screenId;
-    if (typeof screenId !== "string" || owned.has(screenId) || inLatest.has(screenId)) continue;
-    if (!lastPerScreen.has(screenId)) lastPerScreen.set(screenId, j);
-  }
-  const failed = [...lastPerScreen.values()].filter((j) => j.status === "failed");
-  if (failed.length === 0) return [];
+    .where(
+      and(
+        eq(jobs.clientId, clientId),
+        eq(jobs.type, "prepare_screen"),
+        or(isNull(jobs.error), ne(jobs.error, JOB_REPLACED_BY_ASSIGNMENT)),
+        // Écran encore dans notre base, qui n'est plus à ce client.
+        exists(
+          tx
+            .select({ one: sql`1` })
+            .from(screens)
+            .where(and(eq(screens.id, screenIdKey), sql`${screens.clientId} IS DISTINCT FROM ${clientId}`)),
+        ),
+      ),
+    )
+    .orderBy(screenIdKey, desc(jobs.createdAt), desc(jobs.id));
+  const candidates = lastPerScreen
+    .filter((j) => {
+      const screenId = j.payload.screenId;
+      return typeof screenId === "string" && !owned.has(screenId) && !inLatest.has(screenId) && !stoppedScreen(j);
+    })
+    // Rendue « en échec » : son issue vient du nettoyage de l'écran (voir plus haut).
+    .map((j): Job => ({ ...j, status: "failed" }));
+  if (candidates.length === 0) return [];
   // Seulement les écrans dont le nettoyage n'a pas réussi depuis (absents de
   // `cleanup` = aucune tâche plus récente connue → nettoyés, voir `jobOutcome`).
-  const cleanup = await cleanupOfScreensElsewhere(tx, failed, owned);
-  return failed
+  const cleanup = await cleanupOfScreensElsewhere(tx, candidates, owned);
+  return candidates
     .filter((j) => {
       const state = cleanup.get(j.payload.screenId as string);
       return state === "failed" || state === "running";
@@ -485,9 +522,20 @@ async function carriedOverScreenJobs(
 }
 
 /**
+ * T33d : tâche `prepare_screen` réussie qui a fait un ARRÊT (étape
+ * `SUSPEND_STEP_KEY`, écrite par le worker dès son premier passage, même
+ * quand la tâche n'a pas de marqueur de suivi) : la liste du client n'était
+ * plus programmée sur l'écran quand elle s'est terminée.
+ */
+function stoppedScreen(j: Pick<Job, "status" | "steps">): boolean {
+  return j.status === "succeeded" && j.steps.some((s) => s.key === SUSPEND_STEP_KEY);
+}
+
+/**
  * T33 (tour 3) : pour chaque écran qui n'est plus au client et dont la tâche
- * `prepare_screen` du suivi est en échec (ou remplacée), état de son
- * nettoyage dans Xibo d'après les `prepare_screen` créées APRÈS elle sur cet
+ * `prepare_screen` du suivi est en échec (ou remplacée) — ou, T33d, dont la
+ * dernière tâche de ce client est reprise par `carriedOverScreenJobs` —, état
+ * de son nettoyage dans Xibo d'après les `prepare_screen` créées APRÈS elle sur cet
  * écran (libération : tâche sans client ; préparation pour un autre client).
  * Ces tâches peuvent appartenir à un autre client : seuls leur état, leur
  * erreur, leur client et un indicateur (tâche de suivi ?) sont lus — le

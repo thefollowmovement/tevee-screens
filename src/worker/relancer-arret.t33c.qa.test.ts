@@ -6,7 +6,7 @@
 //   - tâche d'arrêt « remplacée » (libération avant que le worker passe) ;
 //   - Xibo en panne pendant la libération puis pendant « Réessayer » ;
 //   - client actif (remis en route) : fiche inchangée ;
-//   - limites connues (décision T33c) en `it.fails`.
+//   - anciennes limites connues de T33c, corrigées en T33d.
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nextId } from "../../mock-xibo/state";
@@ -377,13 +377,14 @@ describe("T33c QA — client actif (remis en route)", () => {
   });
 });
 
-describe("T33c QA — limites connues (décision T33c, non bloquant)", () => {
-  // Limite documentée dans docs/decisions.md (T33c) : aucune tâche de suivi de
-  // A en échec sur l'écran (A n'a jamais été désactivé quand la libération a
-  // raté) → rien n'est repris, la fiche dit « Tout est arrêté » alors que la
-  // liste de A passe encore sur l'écran libéré. L'alerte de la libération ratée
-  // reste le seul signal.
-  it.fails("[limite connue] libération ratée pendant que A est actif, puis désactivation : pas de « Tout est arrêté »", async () => {
+describe("T33c QA — limites connues de T33c (corrigées en T33d)", () => {
+  // Ancienne limite (i) de la décision T33c, corrigée en T33d : aucune tâche de
+  // suivi de A sur l'écran (A n'a jamais été désactivé quand la libération a
+  // raté). Depuis T33d, la dernière tâche de A sur l'écran (sa préparation
+  // d'attribution) est reprise tant que la libération n'a pas réussi : la
+  // fiche ne dit plus « Tout est arrêté » (cas détaillés dans
+  // `relancer-arret.t33d.test.ts`).
+  it("[corrigé T33d] libération ratée pendant que A est actif, puis désactivation : pas de « Tout est arrêté »", async () => {
     putAContentOn(s3);
     await releaseFails(s3);
     expect(aListOn(s3)).toBe(true);

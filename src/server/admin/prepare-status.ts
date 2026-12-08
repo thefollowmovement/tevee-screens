@@ -13,6 +13,7 @@ import type { Locale } from "@/i18n";
 import { adminTemplate, isAdminKey, translateAdmin } from "@/i18n/admin";
 import type { Job } from "@/server/auth";
 import { JOB_REPLACED_BY_ASSIGNMENT } from "@/server/auth/job-replaced";
+import { SUSPEND_STEP_KEY } from "@/server/auth/suspend-step";
 import type { JobStep } from "@/server/db/schema";
 import { adminDateTime } from "./format";
 
@@ -99,8 +100,8 @@ function stepLabel(kind: PrepareKind, step: JobStep, locale: Locale): string {
   return isAdminKey(key) ? adminTemplate(locale, key) : step.key;
 }
 
-/** T32 : clé d'étape propre à l'arrêt (le worker l'écrit dès son premier passage). */
-export const SUSPEND_STEP_KEY = "unschedule";
+/** T32 : clé d'étape propre à l'arrêt (le worker l'écrit dès son premier passage). Une seule source (T33d). */
+export { SUSPEND_STEP_KEY };
 
 /**
  * T32 : libellés français écrits par le worker pour l'arrêt, tirés du
