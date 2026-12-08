@@ -381,7 +381,7 @@ export async function retryClientStopWithJobs(
     return { status: "nothingLeft" };
   }
 
-  const previous = Date.parse(latest.at);
+  const previous = latest.at === null ? Number.NaN : Date.parse(latest.at);
   const at = new Date(Number.isFinite(previous) ? Math.max(now.getTime(), previous + 1) : now.getTime());
   const counts = await requestClientStateJobs(tx, ctx, clientId, false, at, targets);
   await writeAudit(tx, ctx, {
@@ -400,6 +400,13 @@ export async function retryClientStopWithJobs(
  * nettoyage des écrans qui ne sont plus à lui (pour `tallyClientStateJobs`).
  * Dernier changement = désactivation : s'y ajoutent les écrans quittés par le
  * client et pas encore nettoyés depuis (`carriedOverScreenJobs`, T33c / T33d).
+ *
+ * T33e : client désactivé dont la désactivation n'a demandé AUCUNE tâche (plus
+ * d'écran, de campagne ni de diffusion express) — aucun suivi, ou dernier
+ * suivi = une réactivation plus ancienne : le suivi est fait des seuls écrans
+ * quittés et pas encore nettoyés (`at` null : pas de tâche de suivi). Aucun
+ * écran de ce genre → comme avant (null, ou l'ancien suivi, que la fiche
+ * n'affiche pas et que la relance refuse).
  */
 export async function latestClientStateJobs(
   tx: Executor,
@@ -407,7 +414,8 @@ export async function latestClientStateJobs(
   clientId: string,
 ): Promise<{
   marker: ClientStateMarker;
-  at: string;
+  /** Date du marqueur de suivi ; null (T33e) : écrans quittés seulement, sans tâche de suivi. */
+  at: string | null;
   jobs: Job[];
   ownedScreenIds: string[];
   screenCleanup: Map<string, ScreenCleanup>;
@@ -423,18 +431,45 @@ export async function latestClientStateJobs(
     .where(and(eq(jobs.clientId, clientId), isNotNull(atKey), inArray(markerKey, ["inactive", "active"])))
     .orderBy(desc(atKey), desc(jobs.createdAt), desc(jobs.id))
     .limit(1);
-  if (!latest) return null;
+  const owned = await tx.select({ id: screens.id }).from(screens).where(eq(screens.clientId, clientId));
+  const ownedScreenIds = owned.map((s) => s.id);
+  const ownedSet = new Set(ownedScreenIds);
+
+  if (!latest || latest.marker !== "inactive") {
+    // T33e : client désactivé sans tâche de suivi pour cette désactivation.
+    const [client] = await tx.select({ active: clients.active }).from(clients).where(eq(clients.id, clientId));
+    const { carried } =
+      client && !client.active
+        ? await carriedOverScreenJobs(tx, clientId, [], ownedSet)
+        : { carried: [] as Job[] };
+    if (carried.length > 0) {
+      return {
+        marker: "inactive",
+        at: null,
+        jobs: carried,
+        ownedScreenIds,
+        screenCleanup: await cleanupOfScreensElsewhere(tx, carried, ownedSet),
+      };
+    }
+    if (!latest) return null;
+  }
+
   const rows = await tx
     .select()
     .from(jobs)
     .where(and(eq(jobs.clientId, clientId), eq(atKey, latest.at), eq(markerKey, latest.marker)))
     .orderBy(jobs.createdAt, jobs.id);
-  const owned = await tx.select({ id: screens.id }).from(screens).where(eq(screens.clientId, clientId));
-  const ownedScreenIds = owned.map((s) => s.id);
-  const ownedSet = new Set(ownedScreenIds);
-  const carried =
-    latest.marker === "inactive" ? await carriedOverScreenJobs(tx, clientId, rows, ownedSet) : [];
-  const all = [...carried, ...rows];
+  const { carried, superseded } =
+    latest.marker === "inactive"
+      ? await carriedOverScreenJobs(tx, clientId, rows, ownedSet)
+      : { carried: [] as Job[], superseded: new Set<string>() };
+  // T33e (tour 2) : tâches du suivi sur un écran quitté dont l'historique est
+  // plus récent que ce suivi (écran rendu au client puis reparti) : c'est cet
+  // historique qui compte (`carried`), pas l'ancienne tâche.
+  const all = [
+    ...carried,
+    ...rows.filter((j) => typeof j.payload.screenId !== "string" || !superseded.has(j.payload.screenId)),
+  ];
   return {
     marker: latest.marker as ClientStateMarker,
     at: latest.at,
@@ -475,14 +510,30 @@ export async function latestClientStateJobs(
  * l'écran (`cleanupOfScreensElsewhere`, `jobOutcome`), jamais de son statut.
  * Une seule ligne par écran est lue (`DISTINCT ON`), quel que soit
  * l'historique.
+ *
+ * T33e (tour 2) : un écran présent dans le suivi n'est écarté que si ce suivi
+ * est bien la fin de son histoire avec ce client. Si la dernière tâche de ce
+ * client sur l'écran est créée APRÈS les tâches du suivi sur cet écran (écran
+ * libéré, réactivation sans tâche — invisible pour le marqueur —, écran rendu
+ * au client et préparé, puis reparti), l'écran est `superseded` : l'appelant
+ * oublie les tâches du suivi sur cet écran et l'écran est traité comme
+ * n'importe quel écran quitté (repris s'il n'est pas nettoyé). Comparaison à
+ * la milliseconde : une égalité garde l'ancien comportement (écran écarté).
+ * Une tâche du suivi « remplacée » (plus récente que la dernière tâche non
+ * remplacée) garde aussi l'ancien comportement.
  */
 async function carriedOverScreenJobs(
   tx: Executor,
   clientId: string,
   rows: readonly Job[],
   owned: ReadonlySet<string>,
-): Promise<Job[]> {
-  const inLatest = new Set(rows.map((j) => j.payload.screenId).filter((id): id is string => typeof id === "string"));
+): Promise<{ carried: Job[]; superseded: Set<string> }> {
+  // Date de la tâche du suivi la plus récente, par écran.
+  const inLatest = new Map<string, number>();
+  for (const j of rows) {
+    const id = j.payload.screenId;
+    if (typeof id === "string") inLatest.set(id, Math.max(inLatest.get(id) ?? 0, j.createdAt.getTime()));
+  }
   const screenIdKey = sql<string>`(${jobs.payload} ->> 'screenId')`;
   const lastPerScreen = await tx
     .selectDistinctOn([screenIdKey])
@@ -502,23 +553,31 @@ async function carriedOverScreenJobs(
       ),
     )
     .orderBy(screenIdKey, desc(jobs.createdAt), desc(jobs.id));
+  const superseded = new Set<string>();
   const candidates = lastPerScreen
     .filter((j) => {
       const screenId = j.payload.screenId;
-      return typeof screenId === "string" && !owned.has(screenId) && !inLatest.has(screenId) && !stoppedScreen(j);
+      if (typeof screenId !== "string" || owned.has(screenId)) return false;
+      const tracked = inLatest.get(screenId);
+      if (tracked !== undefined) {
+        if (j.createdAt.getTime() <= tracked) return false;
+        superseded.add(screenId);
+      }
+      return !stoppedScreen(j);
     })
     // Rendue « en échec » : son issue vient du nettoyage de l'écran (voir plus haut).
     .map((j): Job => ({ ...j, status: "failed" }));
-  if (candidates.length === 0) return [];
+  if (candidates.length === 0) return { carried: [], superseded };
   // Seulement les écrans dont le nettoyage n'a pas réussi depuis (absents de
   // `cleanup` = aucune tâche plus récente connue → nettoyés, voir `jobOutcome`).
   const cleanup = await cleanupOfScreensElsewhere(tx, candidates, owned);
-  return candidates
+  const carried = candidates
     .filter((j) => {
       const state = cleanup.get(j.payload.screenId as string);
       return state === "failed" || state === "running";
     })
     .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime());
+  return { carried, superseded };
 }
 
 /**
@@ -526,9 +585,11 @@ async function carriedOverScreenJobs(
  * `SUSPEND_STEP_KEY`, écrite par le worker dès son premier passage, même
  * quand la tâche n'a pas de marqueur de suivi) : la liste du client n'était
  * plus programmée sur l'écran quand elle s'est terminée.
+ * T33e : seulement si l'étape a été FAITE (`succeeded`). Sautée (« écran
+ * plus à ce client », ou écran pas préparé), elle n'a rien retiré de l'écran.
  */
 function stoppedScreen(j: Pick<Job, "status" | "steps">): boolean {
-  return j.status === "succeeded" && j.steps.some((s) => s.key === SUSPEND_STEP_KEY);
+  return j.status === "succeeded" && j.steps.some((s) => s.key === SUSPEND_STEP_KEY && s.status === "succeeded");
 }
 
 /**
