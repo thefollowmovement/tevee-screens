@@ -29,6 +29,7 @@ import { SYSTEM_JOB_TYPES, jobs, type JobStep, type JobType } from "@/server/db/
 import { XiboError, XiboUnavailableError, XiboUnexpectedResponseError } from "@/server/xibo";
 import { openJobFailedAlert, resolveJobAlerts } from "../alerts";
 import { errorMessage, jobAccessContext, type WorkerDeps } from "../deps";
+import { logNamedError } from "../log-text";
 
 export type JobOutcome =
   | {
@@ -337,7 +338,7 @@ async function handleError(
   fail: (message: string, uncertain?: boolean, internalError?: string) => Promise<void>,
 ): Promise<void> {
   const { logger } = deps;
-  logger.warn(`Tâche ${job.id} (${job.type}) en erreur : ${errorMessage(error)}`);
+  logger.warn(`Tâche ${job.id} (${job.type}) en erreur : ${logNamedError(error)}`);
   const failedSteps = steps.map((s) => (s.status === "running" ? { ...s, status: "failed" as const } : s));
 
   // Données refusées par la garde ou par le handler : définitif.

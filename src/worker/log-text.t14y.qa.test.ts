@@ -462,12 +462,10 @@ describe("QA T14y — combinaisons et valeurs non textuelles", () => {
     expect(out.endsWith("…")).toBe(true);
   });
 
-  // NON BLOQUANT (même comportement qu'avant T14y : `error.message` était déjà
-  // lu tel quel) : une Error dont `message` est un accesseur qui lève fait
-  // lever `logError` lui-même. Dans un `catch` du worker (collectNow, liste
-  // illisible), l'avertissement deviendrait alors une erreur de la tâche.
-  // Les erreurs de Xibo sont nos propres classes : cas théorique.
-  it.fails("logError : Error dont `message` lève → jamais d'exception", () => {
+  // Corrigé par T14z (était un `it.fails`) : une Error dont `message` est un
+  // accesseur qui lève ne fait plus lever `logError` (sinon, dans un `catch`
+  // du worker, l'avertissement deviendrait une erreur de la tâche).
+  it("logError : Error dont `message` lève → jamais d'exception", () => {
     class Piege extends Error {
       override get message(): string {
         throw new Error("piège");
@@ -476,9 +474,9 @@ describe("QA T14y — combinaisons et valeurs non textuelles", () => {
     expect(() => logError(new Piege())).not.toThrow();
   });
 
-  // NON BLOQUANT (même comportement qu'avant T14y) : `instanceof` sur un
-  // proxy révoqué lève ; `logValue(proxy)` est protégé, `logError(proxy)` non.
-  it.fails("logError : proxy révoqué → jamais d'exception", () => {
+  // Corrigé par T14z (était un `it.fails`) : `instanceof` sur un proxy
+  // révoqué lève ; `logError(proxy)` est désormais protégé comme `logValue`.
+  it("logError : proxy révoqué → jamais d'exception", () => {
     const { proxy, revoke } = Proxy.revocable({}, {});
     revoke();
     expect(() => logError(proxy)).not.toThrow();

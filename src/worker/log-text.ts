@@ -29,7 +29,6 @@ const SHORT_ESCAPES: Record<string, string> = { "\n": "\\n", "\r": "\\r", "\t": 
 /** Séquence d'échappement déjà écrite par `JSON.stringify` (`\n`, `\"`, `\\`, `\u001b`…) : insécable. */
 const JSON_ESCAPE = /(\\u[0-9a-fA-F]{4}|\\[^])/u;
 
-
 /**
  * Forme du texte à écrire :
  * - `raw` : texte brut (la barre oblique inverse est doublée, pour qu'un `\n`
@@ -74,7 +73,8 @@ function* pieces(text: string, form: Form): Generator<string[], void, undefined>
  * emoji coupé, jamais une séquence d'échappement coupée (`\u0…`, `\` orphelin).
  * Seule exception : un premier graphème qui dépasse à lui seul la limite (une
  * lettre suivie de centaines d'accents) est coupé entre deux points de code
- * (échappés entiers).
+ * (échappés entiers). Texte vide : résultat vide, sans « … », même avec une
+ * limite négative (texte non vide et limite nulle ou négative : « … » seul).
  */
 function fit(parts: Iterable<string[]>, max: number): string {
   let out = "";
@@ -157,7 +157,38 @@ export function logJsonValue(value: unknown, max: number = LOG_VALUE_MAX_LENGTH)
   return logValue(value, max);
 }
 
-/** Message d'erreur (de Xibo, le plus souvent) pour le journal du worker, borné à `LOG_ERROR_MAX_LENGTH`. */
+/** Texte de repli d'une erreur dont le message (ou le nom) ne se lit pas. */
+export const UNREADABLE_ERROR = "(erreur illisible)";
+
+/**
+ * Texte brut d'une erreur, sans jamais lever : `message` (précédé de `name`
+ * si demandé) d'une `Error`, sinon la valeur elle-même. Accesseur `message` ou
+ * `name` qui lève, proxy révoqué (`instanceof` lève), `toString` qui lève… :
+ * texte de repli fixe.
+ */
+function errorText(error: unknown, withName: boolean): unknown {
+  try {
+    if (!(error instanceof Error)) return error;
+    const message: unknown = error.message;
+    return withName ? `${String(error.name)}: ${String(message)}` : message;
+  } catch {
+    return UNREADABLE_ERROR;
+  }
+}
+
+/**
+ * Message d'erreur (de Xibo, le plus souvent) pour le journal du worker, borné
+ * à `LOG_ERROR_MAX_LENGTH`. Ne lève jamais, quel que soit l'argument.
+ */
 export function logError(error: unknown): string {
-  return logValue(error instanceof Error ? error.message : error, LOG_ERROR_MAX_LENGTH);
+  return logValue(errorText(error, false), LOG_ERROR_MAX_LENGTH);
+}
+
+/**
+ * Comme `logError`, précédé du nom de l'erreur (« TypeError: … »,
+ * « XiboValidationError: … ») : même texte que `errorMessage` (`../deps`),
+ * échappé et borné à `LOG_ERROR_MAX_LENGTH` en tout. Ne lève jamais.
+ */
+export function logNamedError(error: unknown): string {
+  return logValue(errorText(error, true), LOG_ERROR_MAX_LENGTH);
 }

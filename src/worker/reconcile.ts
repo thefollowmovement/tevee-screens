@@ -36,6 +36,7 @@ import {
 } from "@/server/db/schema";
 import type { XiboClient, XiboScheduleEvent } from "@/server/xibo";
 import { errorMessage, type WorkerDeps } from "./deps";
+import { logNamedError } from "./log-text";
 import { guardXiboWrites } from "./jobs/screen-guard";
 import { loneUntimedItem } from "./jobs/video-loop";
 import { ALERT_MESSAGE_MAX_LENGTH, truncateGraphemes } from "./text";
@@ -643,7 +644,7 @@ export async function reconcileScreens(
       result.failed++;
       result.outcomes.push({ screenId: id, status: "failed" });
       logger.warn(
-        `Réconciliation de l'écran ${id} impossible, aucun écart signalé ; nouvel essai à la prochaine vérification. ${errorMessage(error)}`,
+        `Réconciliation de l'écran ${id} impossible, aucun écart signalé ; nouvel essai à la prochaine vérification. ${logNamedError(error)}`,
       );
     }
   }

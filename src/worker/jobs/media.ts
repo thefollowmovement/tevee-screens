@@ -50,6 +50,7 @@ import {
   type XiboClient,
 } from "@/server/xibo";
 import { errorMessage } from "../deps";
+import { LOG_ERROR_MAX_LENGTH, logNamedError, logValue } from "../log-text";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobRun } from "./runner";
 
 export interface MediaHandlerOptions {
@@ -164,10 +165,10 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         try {
           const left = await removeOtherCopies(xibo, media.id, media.xiboMediaId);
           if (left.length > 0) {
-            logger.warn(`Média ${media.id} : copie(s) en double encore dans Xibo (${left.join(", ")}), à supprimer à la main.`);
+            logger.warn(`Média ${media.id} : copie(s) en double encore dans Xibo (${logValue(left.join(", "))}), à supprimer à la main.`);
           }
         } catch (error) {
-          logger.warn(`Média ${media.id} : recherche des copies en double impossible (${errorMessage(error)}).`);
+          logger.warn(`Média ${media.id} : recherche des copies en double impossible (${logNamedError(error)}).`);
         }
         for (const k of Object.keys(state) as StepKey[]) state[k].status = "succeeded";
         await save(null);
@@ -188,7 +189,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         try {
           probe = await probeMedia(tools.ffprobe, file, inputTypeOf(media));
         } catch (error) {
-          logger.warn(`Média ${media.id} : lecture des métadonnées impossible (${errorMessage(error)}).`);
+          logger.warn(`Média ${media.id} : lecture des métadonnées impossible (${logNamedError(error)}).`);
         }
       }
 
@@ -219,7 +220,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         } catch (error) {
           await removeStoredFile(config.storageDir, relative);
           if (!(error instanceof MediaToolError)) throw error;
-          logger.warn(`Média ${media.id} : vignette impossible (${errorMessage(error)} ${error.details}).`);
+          logger.warn(`Média ${media.id} : vignette impossible (${logNamedError(error)} ${logValue(error.details, LOG_ERROR_MAX_LENGTH)}).`);
           state.thumbnail = step("thumbnail", `${labels.thumbnail} : non créée (fichier illisible)`, "skipped");
         }
       }
@@ -257,7 +258,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
           } catch (error) {
             await rm(output, { force: true }).catch(() => undefined);
             if (error instanceof MediaToolError) {
-              logger.warn(`Média ${media.id} : recompression en échec (${errorMessage(error)} ${error.details}).`);
+              logger.warn(`Média ${media.id} : recompression en échec (${logNamedError(error)} ${logValue(error.details, LOG_ERROR_MAX_LENGTH)}).`);
             }
             throw toolFailure(error, toolTimeoutMs);
           }
@@ -271,7 +272,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
             await run.withLeaseHeartbeat(() => checkDecodes(ffmpeg, file, "video", toolTimeoutMs));
           } catch (error) {
             if (error instanceof MediaToolError) {
-              logger.warn(`Média ${media.id} : vidéo illisible (${errorMessage(error)} ${error.details}).`);
+              logger.warn(`Média ${media.id} : vidéo illisible (${logNamedError(error)} ${logValue(error.details, LOG_ERROR_MAX_LENGTH)}).`);
             }
             throw toolFailure(error, toolTimeoutMs);
           }
@@ -303,7 +304,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         const existing = await findInXibo(xibo, media.id);
         if (existing.length > 0) {
           if (existing.length > 1) {
-            logger.warn(`Média ${media.id} : ${existing.length} copies dans Xibo (${existing.map((m) => m.mediaId).join(", ")}), la première est gardée.`);
+            logger.warn(`Média ${media.id} : ${existing.length} copies dans Xibo (${logValue(existing.map((m) => m.mediaId).join(", "))}), la première est gardée.`);
           }
           return { xiboMediaId: existing[0]!.mediaId, uploadedNow: false };
         }
@@ -333,7 +334,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         if (row.xiboMediaId !== null && row.xiboMediaId !== xiboMediaId) {
           // Un autre worker (bail expiré) a enregistré sa copie avant nous :
           // la nôtre est en trop, on la retire de Xibo.
-          logger.warn(`Média ${media.id} : déjà relié au média Xibo ${row.xiboMediaId}, copie ${xiboMediaId} supprimée.`);
+          logger.warn(`Média ${media.id} : déjà relié au média Xibo ${row.xiboMediaId}, copie ${logValue(xiboMediaId)} supprimée.`);
           try {
             await xibo.deleteMedia(xiboMediaId, { forceDelete: false });
           } catch (error) {
@@ -343,7 +344,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
               );
             }
           }
-          if (!uploadedNow) logger.warn(`Média ${media.id} : la copie ${xiboMediaId} existait déjà dans Xibo.`);
+          if (!uploadedNow) logger.warn(`Média ${media.id} : la copie ${logValue(xiboMediaId)} existait déjà dans Xibo.`);
         }
       }
       state.upload.status = "succeeded";

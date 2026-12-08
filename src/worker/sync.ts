@@ -24,6 +24,7 @@ import {
 import type { XiboDisplay } from "@/server/xibo";
 import { refreshScreenAlerts } from "./alerts";
 import { errorMessage, type Logger, type WorkerDeps } from "./deps";
+import { logNamedError } from "./log-text";
 import { ALERT_MESSAGE_MAX_LENGTH, removeLoneSurrogates, truncateGraphemes } from "./text";
 
 export const MISSING_READS_THRESHOLD = 3;
@@ -109,7 +110,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
     if (!Array.isArray(displays)) throw new Error("liste des écrans illisible");
   } catch (error) {
     const message = errorMessage(error);
-    logger.error(`Synchro des écrans impossible, rien n'est modifié ; nouvel essai au prochain tour. ${message}`);
+    logger.error(`Synchro des écrans impossible, rien n'est modifié ; nouvel essai au prochain tour. ${logNamedError(error)}`);
     await raiseXiboUnreachable(deps, error);
     return { ok: false, error: message };
   }
@@ -133,7 +134,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
         lastSeenAt,
       };
     } catch (error) {
-      logger.warn(`Écran Xibo ${display.displayId} : valeurs illisibles (${errorMessage(error)}), état inconnu.`);
+      logger.warn(`Écran Xibo ${display.displayId} : valeurs illisibles (${logNamedError(error)}), état inconnu.`);
       return { online: false, mediaStatus: null, lastSeenAt: null };
     }
   };
