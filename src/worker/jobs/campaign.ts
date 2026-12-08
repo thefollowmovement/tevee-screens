@@ -72,6 +72,7 @@ import {
   readXiboId,
   type XiboCampaign,
   type XiboClient,
+  type XiboScheduleEvent,
   type XiboScheduleInput,
 } from "@/server/xibo";
 import {
@@ -271,11 +272,14 @@ async function forgetPreviousCampaigns(c: Ctx): Promise<void> {
   c.campaign = { ...c.campaign, xiboPreviousCampaigns: [] };
 }
 
-async function recordEvent(c: Ctx, xiboEventId: number, displayGroupId: number): Promise<void> {
-  await c.run.deps.db
+/** Enregistre un événement ; `false` si son numéro est déjà enregistré (ici ou pour une autre campagne). */
+async function recordEvent(c: Ctx, xiboEventId: number, displayGroupId: number): Promise<boolean> {
+  const rows = await c.run.deps.db
     .insert(campaignXiboEvents)
     .values({ campaignId: c.campaign.id, xiboEventId, displayGroupId })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: campaignXiboEvents.id });
+  return rows.length > 0;
 }
 
 async function forgetEvent(c: Ctx, event: CampaignXiboEvent): Promise<void> {
@@ -453,8 +457,12 @@ async function ensureCampaignLayouts(
  * (`campaignId`) et soumise à la même règle. Pas à nous (campagne Xibo d'un
  * autre client ou d'une autre campagne : base restaurée, Xibo réinstallé…) ou
  * introuvable → jamais touché, une ligne au journal du worker.
+ * T31b : `named` reçoit en plus les numéros de TOUTES les campagnes Xibo (non
+ * propres à un layout) au nom de cette campagne, quel que soit leur dossier :
+ * elles ne sont jamais touchées pour autant, elles servent seulement à
+ * reconnaître les événements enregistrés de cette campagne (`ownRecordedEvents`).
  */
-async function allXiboCampaignIds(c: Ctx): Promise<Set<number>> {
+async function allXiboCampaignIds(c: Ctx, named?: Set<number>): Promise<Set<number>> {
   const prefix = campaignObjectPrefix(c.campaign.id);
   const ids = new Set<number>(c.confirmed);
   const folder = await findClientFolder(c.xibo, c.clientId);
@@ -472,6 +480,8 @@ async function allXiboCampaignIds(c: Ctx): Promise<Set<number>> {
     const id = readXiboId(x.campaignId);
     if (id !== null) seen.add(id);
     if (typeof x.campaign !== "string" || !x.campaign.startsWith(prefix) || !isZero(x.isLayoutSpecific)) continue;
+    // T31b : au nom de CETTE campagne, quel que soit le dossier (seulement pour reconnaître ses événements).
+    if (id !== null) named?.add(id);
     if (isOurs(x, id)) ids.add(id);
     else {
       if (id !== null) warned.add(id);
@@ -572,8 +582,7 @@ async function removeEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<void> 
  * « campagne », le seul que crée cette tâche ; jamais une commande planifiée,
  * un layout ou tout autre type, même s'il vise l'une de nos campagnes Xibo).
  */
-async function removeUnrecordedEvents(c: Ctx): Promise<void> {
-  const ours = await allXiboCampaignIds(c);
+async function removeUnrecordedEvents(c: Ctx, ours: Set<number>): Promise<void> {
   if (ours.size === 0) return;
   const known = new Set(
     (await c.run.data.campaigns.listXiboEvents(c.run.access, c.campaign.id)).map((e) => e.xiboEventId),
@@ -594,7 +603,123 @@ async function removeUnrecordedEvents(c: Ctx): Promise<void> {
   }
 }
 
-async function syncEvents(c: Ctx, xiboCampaignId: number, displayGroupIds: number[], recorded: CampaignXiboEvent[]) {
+/** Groupes d'écrans des écrans du client de la tâche (relus via la garde). */
+async function clientGroupIds(c: Ctx): Promise<Set<number>> {
+  return new Set(
+    (await c.run.data.screens.list(c.run.access)).flatMap((s) =>
+      s.clientId === c.clientId && s.xiboDisplayGroupId !== null ? [s.xiboDisplayGroupId] : [],
+    ),
+  );
+}
+
+/**
+ * T31b : raison pour laquelle une ligne de GET /schedule n'est PAS un
+ * événement de cette campagne (`null` : il est à nous).
+ * - type « campagne » (le seul que crée cette tâche, lu avec `readXiboId`) ;
+ * - campagne Xibo de cette campagne (`campaignsOfThis`) ;
+ * - groupes d'écrans : liste non vide, chaque entrée lisible et groupe d'un
+ *   écran du client de la tâche (absents, illisibles ou d'un autre → pas à nous).
+ */
+function foreignEventReason(e: XiboScheduleEvent, campaignsOfThis: Set<number>, clientGroups: Set<number>): string | null {
+  if (readXiboId(e.eventTypeId) !== XIBO_EVENT_TYPE.campaign) return `type ${String(e.eventTypeId)}, pas « campagne »`;
+  const xiboCampaignId = readXiboId(e.campaignId);
+  if (xiboCampaignId === null || !campaignsOfThis.has(xiboCampaignId)) {
+    return `campagne Xibo n° ${String(e.campaignId)}, pas une campagne Xibo de cette campagne`;
+  }
+  const groups = (Array.isArray(e.displayGroups) ? (e.displayGroups as unknown[]) : []).map(readDisplayGroupId);
+  if (groups.length === 0 || groups.some((g) => g === null || !clientGroups.has(g))) {
+    return "groupes d'écrans absents, illisibles ou pas à ce client";
+  }
+  return null;
+}
+
+/**
+ * T31b : planning de ces groupes d'écrans (une seule lecture `GET /schedule` ;
+ * aucune si aucun groupe). Tous types : un événement enregistré d'un autre
+ * type est ainsi vu (et signalé) plutôt que pris pour « supprimé ». Xibo peut
+ * ignorer ce filtre (T23) : chaque appelant refiltre la réponse.
+ */
+async function readPlanning(c: Ctx, groupIds: number[]): Promise<XiboScheduleEvent[]> {
+  if (groupIds.length === 0) return [];
+  return c.xibo.listScheduleEvents({ displayGroupIds: [...new Set(groupIds)] });
+}
+
+/**
+ * T31b : les événements enregistrés en base (`campaign_xibo_events`) sont
+ * vérifiés dans le planning relu (`planning`, lecture qui couvre leurs groupes
+ * d'écrans enregistrés) AVANT d'être supprimés (pause, suppression, client
+ * désactivé, écran retiré) ou réécrits (synchro) : un numéro enregistré peut
+ * désigner l'événement d'un autre client (base restaurée, Xibo réinstallé).
+ * Le planning est refiltré par numéro d'événement (`readXiboId`) ; toutes les
+ * lignes à ce numéro doivent être à nous (`foreignEventReason`).
+ * Renvoie les événements à nous. Les autres sont OUBLIÉS en base (ligne de
+ * cette campagne seulement), jamais supprimés ni réécrits dans Xibo :
+ * - pas à nous → une ligne au journal du worker (avec la raison) ;
+ * - introuvable sur son groupe d'écrans (supprimé dans Xibo, ou événement
+ *   d'un autre écran) → une ligne au journal ; comme avant, la synchro en
+ *   crée un neuf (avant T31b : DELETE/PUT, réponse 404, ligne oubliée).
+ * Une panne de lecture (planning ou écrans) lève l'erreur avant toute
+ * écriture : rien n'est supprimé ni oublié, la tâche réessaie.
+ */
+async function ownRecordedEvents(
+  c: Ctx,
+  events: CampaignXiboEvent[],
+  campaignsOfThis: Set<number>,
+  planning: XiboScheduleEvent[],
+): Promise<CampaignXiboEvent[]> {
+  if (events.length === 0) return [];
+  const clientGroups = await clientGroupIds(c);
+  const kept: CampaignXiboEvent[] = [];
+  for (const event of events) {
+    const found = planning.filter((e) => readXiboId(e.eventId) === event.xiboEventId);
+    const reason = found.map((e) => foreignEventReason(e, campaignsOfThis, clientGroups)).find((r) => r !== null);
+    if (found.length > 0 && reason === undefined) {
+      kept.push(event);
+      continue;
+    }
+    warnOf(c)(
+      `événement Xibo n° ${event.xiboEventId} enregistré en base (groupe d'écrans ${event.displayGroupId}) : ${reason === undefined ? "introuvable dans Xibo sur ce groupe d'écrans" : `pas à nous (${reason})`}, oublié sans y toucher.`,
+    );
+    await forgetEvent(c, event);
+  }
+  return kept;
+}
+
+/**
+ * T31b : campagnes Xibo À NOUS de cette campagne (`allXiboCampaignIds`), et
+ * celles qui servent à reconnaître ses événements enregistrés (en plus : toute
+ * campagne Xibo au nom de cette campagne, quel que soit son dossier).
+ */
+async function xiboCampaignsOfThis(c: Ctx): Promise<{ ours: Set<number>; forEvents: Set<number> }> {
+  const named = new Set<number>();
+  const ours = await allXiboCampaignIds(c, named);
+  return { ours, forEvents: new Set([...ours, ...named]) };
+}
+
+/**
+ * Pause, client désactivé, suppression : événements enregistrés à nous
+ * (T31b), puis événements non enregistrés de nos campagnes Xibo, supprimés.
+ */
+async function removeOwnEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<void> {
+  const { ours, forEvents } = await xiboCampaignsOfThis(c);
+  const planning = await readPlanning(c, events.map((e) => e.displayGroupId));
+  await removeEvents(c, await ownRecordedEvents(c, events, forEvents, planning));
+  await removeUnrecordedEvents(c, ours);
+}
+
+/**
+ * Événements de la campagne active : un par écran (groupe d'écrans). T31b :
+ * une seule lecture du planning (groupes enregistrés et groupes visés) sert à
+ * vérifier les événements enregistrés (`ownRecordedEvents`) puis à reprendre
+ * un événement créé dont la réponse s'est perdue.
+ */
+async function syncEvents(
+  c: Ctx,
+  xiboCampaignId: number,
+  displayGroupIds: number[],
+  recorded: CampaignXiboEvent[],
+  campaignsOfThis: Set<number>,
+) {
   const schedule = toXiboSchedule(c.campaign);
   const input = (displayGroupId: number): XiboScheduleInput => ({
     ...schedule,
@@ -603,14 +728,18 @@ async function syncEvents(c: Ctx, xiboCampaignId: number, displayGroupIds: numbe
     displayGroupIds: [displayGroupId],
     displayOrder: 0,
   });
+  const planning = await readPlanning(c, [...recorded.map((e) => e.displayGroupId), ...displayGroupIds]);
+  const own = await ownRecordedEvents(c, recorded, campaignsOfThis, planning);
   // Écrans retirés (ou groupe d'écrans changé) : événements supprimés.
   await removeEvents(
     c,
-    recorded.filter((e) => !displayGroupIds.includes(e.displayGroupId)),
+    own.filter((e) => !displayGroupIds.includes(e.displayGroupId)),
   );
+  // Numéros enregistrés avant ce passage (à nous ou non) : jamais repris comme « perdus ».
+  const known = new Set(recorded.map((e) => e.xiboEventId));
   for (const groupId of displayGroupIds) {
     c.touched.add(groupId);
-    const mine = recorded.filter((e) => e.displayGroupId === groupId);
+    const mine = own.filter((e) => e.displayGroupId === groupId);
     let kept = false;
     for (const event of mine) {
       if (kept) {
@@ -622,7 +751,7 @@ async function syncEvents(c: Ctx, xiboCampaignId: number, displayGroupIds: numbe
         kept = true;
       } catch (error) {
         if (!(error instanceof XiboNotFoundError)) throw error;
-        // Supprimé à la main dans Xibo : on l'oublie et on le recrée.
+        // Supprimé dans Xibo depuis la lecture : on l'oublie et on le recrée.
         await forgetEvent(c, event);
       }
     }
@@ -631,26 +760,24 @@ async function syncEvents(c: Ctx, xiboCampaignId: number, displayGroupIds: numbe
     // ignorer les filtres de GET /schedule (T23) : refiltré ici par campagne,
     // type « campagne » et groupe d'écrans (CE groupe seulement, comme nos
     // événements : un événement qui vise aussi un autre groupe n'est pas à nous).
-    const known = new Set(recorded.map((e) => e.xiboEventId));
     const lost = lowest(
-      (await c.xibo.listScheduleEvents({ displayGroupIds: [groupId], campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign })).flatMap(
-        (e) => {
-          const eventId = readXiboId(e.eventId);
-          const groups = Array.isArray(e.displayGroups) ? (e.displayGroups as unknown[]).map(readDisplayGroupId) : [];
-          const ours =
-            eventId !== null &&
-            !known.has(eventId) &&
-            readXiboId(e.campaignId) === xiboCampaignId &&
-            readXiboId(e.eventTypeId) === XIBO_EVENT_TYPE.campaign &&
-            groups.length > 0 &&
-            groups.every((g) => g === groupId);
-          return ours ? [{ eventId }] : [];
-        },
-      ),
+      planning.flatMap((e) => {
+        const eventId = readXiboId(e.eventId);
+        const groups = Array.isArray(e.displayGroups) ? (e.displayGroups as unknown[]).map(readDisplayGroupId) : [];
+        const ours =
+          eventId !== null &&
+          !known.has(eventId) &&
+          readXiboId(e.campaignId) === xiboCampaignId &&
+          readXiboId(e.eventTypeId) === XIBO_EVENT_TYPE.campaign &&
+          groups.length > 0 &&
+          groups.every((g) => g === groupId);
+        return ours ? [{ eventId }] : [];
+      }),
       (e) => e.eventId,
     );
-    if (lost) {
-      await recordEvent(c, lost.eventId, groupId);
+    if (lost) known.add(lost.eventId);
+    // T31b : numéro déjà enregistré pour une autre campagne (base restaurée) : jamais repris, un neuf est créé.
+    if (lost && (await recordEvent(c, lost.eventId, groupId))) {
       await c.xibo.updateScheduleEvent(lost.eventId, input(groupId));
     } else {
       const created = await c.xibo.createScheduleEvent(input(groupId));
@@ -673,11 +800,7 @@ async function notifyScreens(c: Ctx, sent: Set<number>): Promise<void> {
   if (pending.length === 0) return;
   let ours: Set<number>;
   try {
-    ours = new Set(
-      (await c.run.data.screens.list(c.run.access)).flatMap((s) =>
-        s.clientId === c.clientId && s.xiboDisplayGroupId !== null ? [s.xiboDisplayGroupId] : [],
-      ),
-    );
+    ours = await clientGroupIds(c);
   } catch (error) {
     warnOf(c)(
       `écrans non prévenus (liste des écrans illisible : ${error instanceof Error ? error.message : String(error)}) ; ils prendront la campagne à leur prochaine vérification.`,
@@ -765,8 +888,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     if (c.campaign.deletingAt !== null) {
       const steps = new Steps(run, DELETE_LABELS);
       await steps.start("events");
-      await removeEvents(c, state.events);
-      await removeUnrecordedEvents(c);
+      await removeOwnEvents(c, state.events);
       await notifyScreens(c, sent);
       await steps.done("events");
       await steps.start("cleanup");
@@ -786,8 +908,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     if (c.campaign.status === "paused" || suspended) {
       const steps = new Steps(run, suspended ? SUSPEND_LABELS : PAUSE_LABELS);
       await steps.start("events");
-      await removeEvents(c, state.events);
-      await removeUnrecordedEvents(c);
+      await removeOwnEvents(c, state.events);
       await notifyScreens(c, sent);
       await steps.done("events");
       return succeeded;
@@ -799,8 +920,9 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     const content = await ensureContent(c, xiboMediaIds, displayGroupIds);
     await steps.done("content");
     await steps.start("events");
-    await syncEvents(c, content.xiboCampaignId!, displayGroupIds, state.events);
-    await removeUnrecordedEvents(c);
+    const { ours, forEvents } = await xiboCampaignsOfThis(c);
+    await syncEvents(c, content.xiboCampaignId!, displayGroupIds, state.events, forEvents);
+    await removeUnrecordedEvents(c, ours);
     // Après la bascule des événements (création, horaire, écrans, designs, migration T22).
     await notifyScreens(c, sent);
     await steps.done("events");

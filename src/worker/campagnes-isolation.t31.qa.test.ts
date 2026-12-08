@@ -612,8 +612,8 @@ describe("QA T31 — parcours A/B de bout en bout, numéros croisés (actuel ET 
     for (const e of bEvents) expect(writesOn(from, e.eventId).filter((w) => w.includes("/schedule"))).toEqual([]);
   });
 
-  // DÉFAUT HORS PÉRIMÈTRE DE T31 (même famille : base restaurée, Xibo réinstallé),
-  // présent depuis T09b. T31 vérifie les NUMÉROS DE CAMPAGNES Xibo enregistrés,
+  // DÉFAUT corrigé en T31b (était `it.fails`) — hors périmètre de T31 (même
+  // famille : base restaurée, Xibo réinstallé), présent depuis T09b. T31 vérifie les NUMÉROS DE CAMPAGNES Xibo enregistrés,
   // mais pas les NUMÉROS D'ÉVÉNEMENTS enregistrés (`campaign_xibo_events`) :
   // `removeEvents` (pause, suppression, écran retiré) supprime chaque événement
   // enregistré sans vérifier qu'il vise l'une de nos campagnes Xibo, et `syncEvents`
@@ -622,7 +622,7 @@ describe("QA T31 — parcours A/B de bout en bout, numéros croisés (actuel ET 
   // Piste (nouveau ticket) : relire l'événement (`GET /schedule`, refiltré par
   // `eventId`, campagne et groupe d'écrans du client) avant de le supprimer ou de le
   // réécrire ; sinon l'oublier sans y toucher.
-  it.fails("numéros d'ÉVÉNEMENTS croisés : la pause de A ne supprime pas le passage de B", async () => {
+  it("numéros d'ÉVÉNEMENTS croisés : la pause de A ne supprime pas le passage de B", async () => {
     const mA = await makeMedia("Café", b.ids.A);
     const mB = await makeMedia("Bière", b.ids.B);
     const ca = await createAndSync([mA.id], [s1.id]);
