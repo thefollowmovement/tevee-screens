@@ -93,6 +93,7 @@ import {
   type Ownership,
 } from "./fullscreen-content";
 import type { WorkerDeps } from "../deps";
+import { truncateGraphemes } from "../text";
 import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
@@ -241,17 +242,53 @@ const notOursReason = (x: XiboCampaign) =>
 
 const warnOf = (c: Ctx) => (message: string) => c.run.deps.logger.warn(`Tâche ${c.run.job.id} (sync_campaign) : ${message}`);
 
+/** Caractères de contrôle, séparateurs de ligne Unicode et moitiés d'emoji isolées. */
+const UNSAFE_LOG_CHARACTER = /[\p{Cc}\u2028\u2029\uD800-\uDFFF]/gu;
+const SHORT_ESCAPES: Record<string, string> = { "\n": "\\n", "\r": "\\r", "\t": "\\t" };
+
 /**
- * T31d : texte pour le journal du worker, tronqué à 100 caractères (suivis de
+ * T31d : texte pour le journal du worker, tronqué à 100 unités (suivies de
  * « … »). Toute valeur venue de Xibo y passe : une réponse démesurée ne doit
- * pas produire une ligne de journal démesurée.
+ * pas produire une ligne de journal démesurée. Tour 2 : caractères de contrôle
+ * (saut de ligne…) échappés (`\n`, `\u001b`…) pour que la ligne reste d'un seul
+ * tenant et qu'une valeur de Xibo ne puisse pas imiter une ligne du worker ;
+ * coupe sans jamais casser un emoji (`truncateGraphemes`). Affichage seulement.
  */
 function clip(text: string): string {
-  return text.length > 100 ? `${text.slice(0, 100)}…` : text;
+  const flat = text.replace(
+    UNSAFE_LOG_CHARACTER,
+    (ch) => SHORT_ESCAPES[ch] ?? `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+  return flat.length > 100 ? `${truncateGraphemes(flat, 100)}…` : flat;
 }
 
-/** Valeur venue de Xibo pour le journal du worker (`String`, tronquée à 100 caractères). */
-const logValue = (value: unknown) => clip(String(value));
+/**
+ * T31d (tour 2) : texte d'une valeur venue de Xibo, sans jamais lever
+ * d'exception (objet sans prototype, `toString` qui n'est pas une fonction,
+ * objet circulaire, getter qui lève, symbole, BigInt…). Objet (hors tableau) :
+ * forme JSON, lisible, plutôt que « [object Object] » ; le reste : `String`.
+ */
+function logText(value: unknown): string {
+  try {
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+      const json = JSON.stringify(value);
+      if (typeof json === "string") return json;
+    }
+    return String(value);
+  } catch {
+    // Valeur que `String` (ou `JSON.stringify`) ne sait pas écrire : essai suivant.
+  }
+  try {
+    const json = JSON.stringify(value);
+    if (typeof json === "string") return json;
+  } catch {
+    // Objet circulaire, getter ou `toJSON` qui lève… : texte fixe ci-dessous.
+  }
+  return "(valeur illisible)";
+}
+
+/** Valeur venue de Xibo pour le journal du worker (`logText`, tronquée à 100 caractères). */
+const logValue = (value: unknown) => clip(logText(value));
 
 // --- Écritures système en base (limitées au client de la tâche) -----------------
 
@@ -614,7 +651,9 @@ function eventTypeOf(e: XiboScheduleEvent): "campaign" | "other" | "unreadable" 
 /** Valeur brute du type, pour le journal du worker (`undefined`, `null`, objet…), tronquée à 100 caractères. */
 function rawType(e: XiboScheduleEvent): string {
   const value: unknown = e.eventTypeId;
-  return clip(value === undefined ? "absent" : (JSON.stringify(value) ?? String(value)));
+  if (value === undefined) return "absent";
+  // Texte entre guillemets (JSON) pour le distinguer d'un nombre ; le reste sans exception (`logText`).
+  return clip(typeof value === "string" ? JSON.stringify(value) : logText(value));
 }
 
 async function removeEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<void> {

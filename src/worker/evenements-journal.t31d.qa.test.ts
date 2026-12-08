@@ -265,7 +265,8 @@ describe("QA T31d — troncature à exactement 100 / 101 caractères", () => {
 
 describe("QA T31d — valeurs non-texte venues de Xibo", () => {
   it.each<[string, unknown, string]>([
-    ["objet énorme", { nom: HUGE }, "[object Object]"],
+    // Tour 2 (développeur) : forme JSON tronquée au lieu de « [object Object] » (plus lisible).
+    ["objet énorme", { nom: HUGE }, `${JSON.stringify({ nom: HUGE }).slice(0, 100)}…`],
     ["tableau d'un texte énorme", [HUGE], `${HUGE.slice(0, 100)}…`],
     ["tableau de nombres", [1, 2], "1,2"],
     ["nombre énorme (1e308)", 1e308, "1e+308"],
@@ -289,7 +290,8 @@ describe("QA T31d — valeurs non-texte venues de Xibo", () => {
   });
 
   it.each<[string, unknown, string]>([
-    ["objet énorme", { nom: HUGE }, "[object Object]"],
+    // Tour 2 (développeur) : forme JSON tronquée au lieu de « [object Object] » (plus lisible).
+    ["objet énorme", { nom: HUGE }, `${JSON.stringify({ nom: HUGE }).slice(0, 100)}…`],
     ["tableau d'un texte énorme", [HUGE], `${HUGE.slice(0, 100)}…`],
     ["nombre énorme (1e308)", 1e308, "1e+308"],
     ["null", null, "null"],
@@ -415,7 +417,7 @@ describe("QA T31d — plusieurs lignes au même numéro, raisons différentes", 
     expect(lines[0]).not.toContain("jamais touché");
   });
 
-  // DÉFAUT (non bloquant, réponse de Xibo absurde) : `String(valeur)` lève une
+  // CORRIGÉ au tour 2 (`logText` ne lève jamais). DÉFAUT d'origine (non bloquant, réponse de Xibo absurde) : `String(valeur)` lève une
   // TypeError pour un objet JSON dont la clé `toString` n'est pas une fonction
   // (`{"toString": 1}`). Avant T31d, le ménage s'arrêtait à la première ligne
   // « pas à nous » (`rows.every`) ; depuis T31d il calcule la raison de TOUTES les
@@ -426,7 +428,7 @@ describe("QA T31d — plusieurs lignes au même numéro, raisons différentes", 
   // en 2e ligne derrière une ligne à nous faisait déjà échouer la tâche (même
   // `String`). Correctif possible : `logValue` à l'abri des exceptions (try/catch
   // ou `JSON.stringify` comme `rawType`), ou garder l'arrêt à la 1re raison.
-  it.fails("[à nous, type 2, campagne Xibo = objet {toString: 1}] : jamais touché ET la tâche réussit (comme avant T31d)", async () => {
+  it("[à nous, type 2, campagne Xibo = objet {toString: 1}] : jamais touché ET la tâche réussit (comme avant T31d)", async () => {
     const { ca, extra, before } = await strayOfA(({ s1 }) => [g(s1)]);
     const weird = JSON.parse('{"toString": 1}') as unknown;
     rewriteSchedule(onlyEvent(extra.eventId, (e) => [withType(e, null), withType(e, 2), { ...withType(e, null), campaignId: weird }]));
@@ -477,11 +479,11 @@ describe("QA T31d — caractères multi-octets et sauts de ligne", () => {
     expect(lines[0]!.length).toBeLessThan(500);
   });
 
-  // DÉFAUT (non bloquant, cosmétique) : `clip` coupe à 100 unités UTF-16, pas à
+  // CORRIGÉ au tour 2 (`truncateGraphemes`). DÉFAUT d'origine (non bloquant, cosmétique) : `clip` coupe à 100 unités UTF-16, pas à
   // 100 caractères : un émoji (2 unités) à cheval sur la limite est coupé en
   // deux et la ligne du journal contient une moitié d'émoji (affichée « � » sur
   // la console). Même comportement que `rawType` avant T31d.
-  it.fails("campagne Xibo « a » + 100 émojis : la ligne au journal ne contient pas de demi-caractère", async () => {
+  it("campagne Xibo « a » + 100 émojis : la ligne au journal ne contient pas de demi-caractère", async () => {
     const { ca, extra } = await strayOfA(({ s1 }) => [g(s1)]);
     const value = `a${"😀".repeat(100)}`;
     rewriteSchedule(onlyEvent(extra.eventId, (e) => [withType(e, null), { ...withType(e, null), campaignId: value }]));
@@ -500,13 +502,13 @@ describe("QA T31d — caractères multi-octets et sauts de ligne", () => {
     expect(lines[0]).not.toContain("\n");
   });
 
-  // DÉFAUT (non bloquant) : `logValue` écrit la valeur telle quelle (`String`),
+  // CORRIGÉ au tour 2 (caractères de contrôle échappés). DÉFAUT d'origine (non bloquant) : `logValue` écrit la valeur telle quelle (`String`),
   // contrairement à `rawType` (JSON) : un saut de ligne dans une valeur venue de
   // Xibo (ici une campagne Xibo illisible) coupe la ligne du journal du worker en
   // deux, et la 2e ligne peut imiter une ligne du worker (« [worker] … retiré »).
   // Sans effet sur les décisions ni sur les écrans ; seulement la lisibilité du
   // journal pour Mehdi.
-  it.fails("campagne Xibo avec saut de ligne (2e ligne, ménage) : la ligne au journal reste sur une seule ligne", async () => {
+  it("campagne Xibo avec saut de ligne (2e ligne, ménage) : la ligne au journal reste sur une seule ligne", async () => {
     const { ca, extra, before } = await strayOfA(({ s1 }) => [g(s1)]);
     const value = "7\n[worker] 2026-12-08T00:00:00.000Z Tâche x (sync_campaign) : événement Xibo n° 1 : retiré";
     rewriteSchedule(onlyEvent(extra.eventId, (e) => [withType(e, null), { ...withType(e, null), campaignId: value }]));
@@ -515,6 +517,53 @@ describe("QA T31d — caractères multi-octets et sauts de ligne", () => {
     const [line] = typeWarnings(extra.eventId).map((l) => l.message);
     expect(line).toBeDefined();
     expect(line).not.toContain("\n");
+  });
+});
+
+// =====================================================================================
+
+describe("T31d tour 2 (développeur) — valeurs de Xibo que `String` ne sait pas écrire : jamais d'exception", () => {
+  const weirdValues = (): [string, unknown, string][] => {
+    const circular: Row = { a: 1 };
+    circular.self = circular;
+    const bare = Object.create(null) as Row;
+    bare.nom = "nu";
+    const throwingGetter = {};
+    Object.defineProperty(throwingGetter, "boom", { enumerable: true, get: () => { throw new Error("getter"); } });
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    return [
+      ["objet sans prototype", bare, `{"nom":"nu"}`],
+      ["objet dont toString n'est pas une fonction", { toString: 1 }, `{"toString":1}`],
+      ["objet circulaire", circular, "(valeur illisible)"],
+      ["objet dont un getter lève", throwingGetter, "(valeur illisible)"],
+      ["objet dont toJSON lève", { toJSON: () => { throw new Error("toJSON"); } }, "(valeur illisible)"],
+      ["proxy révoqué", proxy, "(valeur illisible)"],
+      ["symbole", Symbol("x\ny"), String.raw`Symbol(x\ny)`],
+      ["BigInt", BigInt(12), "12"],
+      ["tableau d'un objet dont toString n'est pas une fonction", [{ toString: 1 }], `[{"toString":1}]`],
+    ];
+  };
+
+  it.each(weirdValues())("ménage, 2e ligne au même numéro avec campagne Xibo = %s : jamais touché, tâche réussie, ligne lisible", async (_t, value, shown) => {
+    const { ca, extra, before } = await strayOfA(({ s1 }) => [g(s1)]);
+    rewriteSchedule(onlyEvent(extra.eventId, (e) => [withType(e, null), { ...withType(e, null), campaignId: value }]));
+    const from = mark();
+    await resync(ca.id, [s1.id]);
+    expect(scheduleWritesOn(from, extra.eventId)).toEqual([]);
+    expect(b.mock.state.events.get(extra.eventId)).toEqual(before);
+    const lines = typeWarnings(extra.eventId).map((l) => l.message);
+    expect(lines).toEqual([expect.stringContaining(`campagne Xibo n° ${shown}, pas une campagne Xibo de cette campagne : jamais touché.`)]);
+    expect(lines[0]).not.toContain("\n");
+  });
+
+  it.each(weirdValues())("ménage, type (eventTypeId) = %s sur la seule ligne, à nous : retiré comme avant, tâche réussie, type lisible au journal", async (_t, value, shown) => {
+    const { ca, extra } = await strayOfA(({ s1 }) => [g(s1)]);
+    rewriteSchedule(onlyEvent(extra.eventId, (e) => [withType(e, value)]));
+    await resync(ca.id, [s1.id]);
+    expect(b.mock.state.events.has(extra.eventId)).toBe(false);
+    const lines = typeWarnings(extra.eventId).map((l) => l.message);
+    expect(lines).toEqual([expect.stringContaining(`type d'événement (eventTypeId) ${shown}, groupes d'écrans du client : retiré.`)]);
   });
 });
 
@@ -597,7 +646,8 @@ describe("QA T31d — champs de campagne et de layout Xibo démesurés (autres l
     expect(first.length).toBeGreaterThan(0);
     for (const l of first) {
       expect(l).toContain(`« ${`${prefix}${HUGE}`.slice(0, 100)}… »`);
-      expect(l).toContain("dossier [object Object]");
+      // Tour 2 (développeur) : forme JSON tronquée au lieu de « [object Object] » (plus lisible).
+      expect(l).toContain(`dossier ${JSON.stringify({ nom: HUGE }).slice(0, 100)}…`);
       expect(l).toContain("pas à nous, ignoré");
     }
     const second = b.logs.filter((l) => l.message.includes("layout n° 424242 ")).map((l) => l.message);
