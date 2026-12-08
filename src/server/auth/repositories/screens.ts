@@ -354,12 +354,17 @@ export function screensRepository(db: Database) {
      * - Même client : seul le nom change (s'il est donné) ; une nouvelle tâche
      *   est créée (relancer une préparation en échec, sans risque : elle est
      *   idempotente).
-     * - Règle commune à TOUTES les tâches qui touchent l'écran
-     *   (`payload.screenId = id` ou `payload.screenIds` contient id, quel que
-     *   soit leur type) : celles pas encore commencées sont annulées ; si
-     *   l'une est en cours d'exécution, l'attribution est refusée. T08 à T10 :
-     *   mettre l'écran visé dans `payload.screenId` ou `payload.screenIds`,
-     *   sinon cette règle ne s'applique pas à vos tâches.
+     * - Règle commune aux tâches qui touchent l'écran (`payload.screenId = id`
+     *   ou `payload.screenIds` contient id, quel que soit leur type) : si l'une
+     *   est en cours d'exécution, l'attribution est refusée ; celles pas encore
+     *   commencées sont annulées, SAUF `sync_campaign` / `sync_express`
+     *   (décision « 2026-12-08 — T33c ») : elles visent aussi les autres écrans
+     *   du client et le worker relit les écrans en base au départ, elles
+     *   restent donc en attente. Pour `sync_campaign`, l'exception est de
+     *   cohérence : son payload ne porte pas d'écrans, le filtre ne la
+     *   toucherait de toute façon pas. T08 à T10 : mettre l'écran visé dans
+     *   `payload.screenId` ou `payload.screenIds`, sinon cette règle ne
+     *   s'applique pas à vos tâches.
      */
     async assignWithXiboJob(
       ctx: AccessContext,

@@ -489,12 +489,15 @@ async function carriedOverScreenJobs(
  * `prepare_screen` du suivi est en échec (ou remplacée), état de son
  * nettoyage dans Xibo d'après les `prepare_screen` créées APRÈS elle sur cet
  * écran (libération : tâche sans client ; préparation pour un autre client).
- * Ces tâches peuvent appartenir à un autre client : seuls leur état et leur
- * erreur sont lus, réduits à un état par écran (voir `ScreenCleanup`) ; rien
- * d'autre n'en sort, et rien n'est écrit. Aucune tâche plus récente (écran
- * supprimé de notre base, ce qui n'est permis qu'une fois ses éléments Xibo
- * retirés ; ou écran changé hors des chemins habituels — une libération ou une
- * attribution crée toujours sa `prepare_screen` dans la même transaction) :
+ * Ces tâches peuvent appartenir à un autre client : seuls leur état, leur
+ * erreur, leur client et un indicateur (tâche de suivi ?) sont lus — le
+ * client et l'indicateur pour repérer un retour de l'écran chez CE client
+ * (T33c, `backOnScreen`) — puis réduits à un état par écran (voir
+ * `ScreenCleanup`) ; rien d'autre n'en sort, et rien n'est écrit. Aucune
+ * tâche plus récente (écran supprimé de notre base, ce qui n'est permis
+ * qu'une fois ses éléments Xibo retirés ; ou écran changé hors des chemins
+ * habituels — une libération ou une attribution crée toujours sa
+ * `prepare_screen` dans la même transaction) :
  * absent du résultat, compte comme nettoyé (voir `jobOutcome`).
  */
 async function cleanupOfScreensElsewhere(
@@ -532,11 +535,25 @@ async function cleanupOfScreensElsewhere(
       ),
     );
   const later = await tx
-    .select({ screenId: screenIdKey, status: jobs.status, error: jobs.error })
+    .select({
+      screenId: screenIdKey,
+      clientId: jobs.clientId,
+      tracked: sql<boolean>`((${jobs.payload} ->> ${CLIENT_STATE_AT_KEY}::text) IS NOT NULL)`,
+      status: jobs.status,
+      error: jobs.error,
+    })
     .from(jobs)
-    .where(and(eq(jobs.type, "prepare_screen"), inArray(screenIdKey, ids), sql`${jobs.createdAt} > (${since})`));
+    .where(and(eq(jobs.type, "prepare_screen"), inArray(screenIdKey, ids), sql`${jobs.createdAt} > (${since})`))
+    // Ordre de création en base (à la microseconde) : le DERNIER retour compte.
+    .orderBy(jobs.createdAt, jobs.id);
   for (const id of ids) {
-    const after = later.filter((j) => j.screenId === id && j.error !== JOB_REPLACED_BY_ASSIGNMENT);
+    const clientId = sources.find((j) => j.payload.screenId === id)!.clientId;
+    let after = later.filter((j) => j.screenId === id && j.error !== JOB_REPLACED_BY_ASSIGNMENT);
+    // T33c : écran rendu depuis à CE client (préparation qui a remis sa
+    // liste) : seul le nettoyage APRÈS ce retour compte. Sinon la préparation
+    // réussie pour lui passerait pour un nettoyage réussi.
+    const back = after.findLastIndex((j) => backOnScreen(j, clientId));
+    if (back >= 0) after = after.slice(back + 1);
     if (after.length === 0) continue;
     cleanup.set(
       id,
@@ -548,6 +565,28 @@ async function cleanupOfScreensElsewhere(
     );
   }
   return cleanup;
+}
+
+/**
+ * T33c : tâche `prepare_screen` d'attribution (pas de suivi : sans
+ * `CLIENT_STATE_AT_KEY`) pour `clientId` lui-même, terminée, créée après la
+ * tâche du suivi. Une attribution à un client désactivé est refusée, et une
+ * désactivation crée une tâche de suivi plus récente sur les écrans du
+ * client : elle a donc tourné en préparation et a pu, réussie ou non,
+ * remettre la liste du client sur l'écran ; le nettoyage d'avant ne compte
+ * plus. Une tâche de suivi du même client (« Relancer
+ * l'arrêt » quand l'écran était encore à lui) n'est pas un retour.
+ */
+function backOnScreen(
+  j: { clientId: string | null; tracked: boolean; status: Job["status"] },
+  clientId: string | null,
+): boolean {
+  return (
+    clientId !== null &&
+    j.clientId === clientId &&
+    (j.status === "succeeded" || j.status === "failed") &&
+    !j.tracked
+  );
 }
 
 /**

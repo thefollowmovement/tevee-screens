@@ -392,11 +392,11 @@ describe("T33c QA — limites connues (décision T33c, non bloquant)", () => {
     expect((await stateOf(b.ids.A)).kind).not.toBe("stopped");
   });
 
-  // Variante de la même limite : après le cycle, l'écran est rendu à A (A
-  // actif), sa préparation réussit, puis sa libération rate de nouveau. La
-  // préparation réussie POUR A compte comme « nettoyage réussi » de l'ancienne
-  // tâche d'arrêt ratée : rien n'est repris à la désactivation suivante.
-  it.fails("[limite connue] écran rendu à A puis libéré de nouveau sans succès, puis désactivation : pas de « Tout est arrêté »", async () => {
+  // Variante corrigée en T33c (tour 2) : après le cycle, l'écran est rendu à A
+  // (A actif), sa préparation réussit, puis sa libération rate de nouveau. La
+  // préparation réussie POUR A ne compte plus comme « nettoyage réussi » de
+  // l'ancienne tâche d'arrêt ratée (`backOnScreen`) : elle est reprise.
+  it("[corrigé T33c] écran rendu à A puis libéré de nouveau sans succès, puis désactivation : pas de « Tout est arrêté »", async () => {
     await cycle();
     await setA(true, later(150_000));
     await assignScreen(b.ctx.admin, s3.id, b.ids.A, "Caisse", storage());

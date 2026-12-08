@@ -9,6 +9,11 @@
 //    contenu d'un client poussé sur l'écran d'un autre.
 // 2. L'attribution d'un écran annule les tâches pas encore commencées qui le
 //    touchent, et refuse s'il y en a une en cours (screens.assignWithXiboJob).
+//    Exception (décision « 2026-12-08 — T33c ») : `sync_campaign` et
+//    `sync_express` pas commencées ne sont PAS annulées (elles visent aussi
+//    les autres écrans du client ; le worker relit les écrans en base au
+//    départ). Pour `sync_campaign`, par cohérence : son payload ne porte pas
+//    d'écrans, le filtre ne la toucherait pas de toute façon.
 import { and, eq, sql } from "drizzle-orm";
 import { alerts, screens } from "@/server/db/schema";
 import type { XiboClient } from "@/server/xibo";

@@ -365,16 +365,38 @@ describe("attribution : toutes les tâches qui touchent l'écran", () => {
   it("annule les tâches pas commencées de tout type (screenId ou screenIds), pas celles des autres écrans", async () => {
     const shot = (await data.jobs.create(b.ctx.a, { type: "screenshot", payload: { screenId: b.ids.screen1 } })).id;
     const publish = (await forgeJob("publish", { screenId: b.ids.screen1 }, "waiting")).id;
-    const campaign = (await forgeJob("sync_campaign", { screenIds: [b.ids.screen3, b.ids.screen1] })).id;
+    const publishList = (await forgeJob("publish", { screenIds: [b.ids.screen3, b.ids.screen1] })).id;
     const other = (await forgeJob("sync_campaign", { screenIds: [b.ids.screen3] })).id;
     const otherShot = (await forgeJob("screenshot", { screenId: b.ids.screen3 })).id;
     const odd = (await forgeJob("publish", { screenIds: b.ids.screen1 })).id; // pas une liste : ignoré
 
     await assignScreen(b.ctx.admin, b.ids.screen1, b.ids.B, "Comptoir", opts());
-    for (const id of [shot, publish, campaign]) {
+    for (const id of [shot, publish, publishList]) {
       expect(await job(id)).toMatchObject({ status: "failed", error: expect.stringMatching(/Remplacée/) });
     }
     for (const id of [other, otherShot, odd]) expect((await job(id)).status).not.toBe("failed");
+  });
+
+  // Exception de la décision « 2026-12-08 — T33c » (docs/decisions.md) : les
+  // synchros de campagne / express qui touchent l'écran ne sont pas annulées.
+  // Exécutées après le passage à B, le worker relit campagne / diffusion en
+  // base (ces tâches forgées n'en désignent aucune) : refus, aucune écriture Xibo.
+  it("n'annule pas les synchros de campagne / express qui touchent l'écran ; exécutées ensuite, refusées sans écrire dans Xibo", async () => {
+    const campaign = (await forgeJob("sync_campaign", { screenIds: [b.ids.screen3, b.ids.screen1] })).id;
+    const express = (await forgeJob("sync_express", { screenId: b.ids.screen1 }, "waiting")).id;
+
+    const { job: prep } = await assignScreen(b.ctx.admin, b.ids.screen1, b.ids.B, "Comptoir", opts());
+    expect(await job(campaign)).toMatchObject({ status: "pending", error: null });
+    expect(await job(express)).toMatchObject({ status: "waiting", error: null });
+
+    const writesBefore = xiboWrites().length;
+    expect((await runUntilDone(campaign)).error).toMatch(/campagne non précisée/);
+    expect((await runUntilDone(express)).error).toMatch(/diffusion non précisée/);
+    expect(await job(campaign)).toMatchObject({ status: "failed" });
+    expect(await job(express)).toMatchObject({ status: "failed" });
+    // La préparation pour B (plus récente) n'a pas encore tourné : aucune écriture.
+    expect((await job(prep.id)).status).toBe("pending");
+    expect(xiboWrites()).toHaveLength(writesBefore);
   });
 
   it("refuse si une tâche d'un autre type touche l'écran en ce moment (screenId ou screenIds)", async () => {

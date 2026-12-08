@@ -489,3 +489,23 @@ describe("T33c — écran libéré non nettoyé, repris d'un suivi précédent",
     expect(await stateOf(b.ids.A)).toMatchObject({ kind: "stopFailed" });
   });
 });
+
+describe("T33c (tour 2) — écran rendu au même client : seul le nettoyage d'après son retour compte", () => {
+  it("écran rendu à A pendant qu'il est actif (préparation réussie), libération ratée, désactivation : « Arrêt incomplet » tant que la libération n'a pas réussi", async () => {
+    await stopFailedOn(s3);
+    await releaseFails(s3);
+    await setClientActive(b.ctx.admin, b.ids.A, true, { data, now: later(30_000) });
+    await runAll();
+    await assignScreen(b.ctx.admin, s3.id, b.ids.A, "Caisse", storage());
+    await runAll();
+    putAContentOn(await screenRow(s3.id));
+    await releaseFails(s3);
+    await setClientActive(b.ctx.admin, b.ids.A, false, { data, now: later(90_000) });
+    await runAll();
+    expect(aListOn(s3)).toBe(true);
+    expect(await stateOf(b.ids.A)).toMatchObject({ kind: "stopFailed", canRetryStop: false });
+
+    await releaseSucceeds(s3);
+    expect(await stateOf(b.ids.A)).toMatchObject({ kind: "stopped", canRetryStop: false });
+  });
+});
