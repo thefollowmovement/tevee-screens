@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-08 05:45 — Session automatique
+- Tickets fusionnés :
+  - **T33 — bouton « Relancer l'arrêt »** (commit de fusion 27419d2, 3 tours ; relecteur APPROUVÉ et QA VALIDÉ au 3e tour ; vérification complète **verte** : 508 fichiers, 9 998 tests avec le vrai ffmpeg ; construction de l'app verte). Ce que ça change :
+    - Sur la fiche d'un client désactivé dont l'arrêt est « incomplet » (panne de Xibo pendant l'arrêt), un bouton **« Relancer l'arrêt »** recommence le retrait sur ses écrans **sans le réactiver** (plus besoin de « Réactiver » puis « Désactiver »).
+    - Si un écran du client a été libéré ou donné à un autre client entre-temps, la fiche n'affiche « Tout est arrêté » qu'une fois cet écran vraiment nettoyé ; sinon elle renvoie vers la page de l'écran (« Réessayer »).
+    - S'il n'y a plus rien à arrêter, le bouton le dit au lieu de faire semblant.
+- Ticket prêt mais pas encore fusionné : **T31b — Tevee vérifie les passages Xibo enregistrés avant d'y toucher** (branche `feat/T31b-evenements-isolation`, 1 tour, relecteur **APPROUVÉ**, QA **VALIDÉ** avec 19 tests de cas limites en plus des 19 du développeur). Il ne manque que la vérification complète (~1 h sur la machine des sessions) ; la prochaine session la relance et fusionne, sans nouveau tour. Ce que ça apportera (rien ne change à l'écran pour le commerçant) :
+    - Même protection que T31, mais pour les **passages** (événements du planning Xibo) : avant de supprimer ou de modifier un passage dont le numéro vient de notre base, Tevee relit le planning et vérifie qu'il est bien à ce client (type « campagne », une campagne Xibo de cette campagne, et seulement des écrans de ce client). Sinon il n'y touche pas, l'oublie dans notre base et l'écrit au journal du worker ; la synchro recrée alors un passage neuf pour le bon écran.
+    - Cela protège un client si la base a été restaurée ou Xibo réinstallé : la pause, la suppression ou la désactivation d'un client ne peut plus effacer le passage d'un autre client, et sa synchro ne peut plus le détourner vers son propre écran.
+    - Si Xibo ne répond pas pendant cette relecture, rien n'est supprimé et la tâche réessaie.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - T31b : pour reconnaître un passage « à nous », Tevee accepte aussi une campagne Xibo dont le nom commence par `tevee-campagne-<numéro de la campagne>-`, même rangée ailleurs que dans le dossier du client (sinon un ancien passage pouvait rester à l'écran). C'est sûr : ce nom n'est fabriqué que par Tevee (numéro aléatoire impossible à deviner), et le passage doit en plus ne viser que des écrans du client. Le relecteur l'a vérifié, la QA a essayé de le contourner sans y arriver.
+  - T31b : un test de T24 a été réécrit parce que l'ordre des échanges avec Xibo a changé (une relecture en plus). Le relecteur a vérifié qu'il protège toujours la même chose (il en vérifie même une de plus).
+  - Nouveau ticket **T31c** : petites reprises non bloquantes de T31b (détail dans le backlog).
+  - Le faux `ffmpeg` est toujours sur la machine des sessions : vérifications lancées avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. **T33** : désactiver un client de test pendant que Xibo est injoignable → la fiche affiche « Arrêt incomplet » et le bouton « Relancer l'arrêt » ; remettre Xibo, cliquer → dans le planning Xibo il ne reste ni l'événement « toujours », ni les passages de campagne, ni l'express de ce client ; le client est toujours désactivé et la fiche dit « Tout est arrêté ».
+  2. **T33** : après une **libération** d'écran réussie, vérifier sur l'écran physique que plus rien du client ne s'affiche.
+  3. **T31b** (quand il sera fusionné) : ouvrir `/api/schedule?displayGroupIds[]=<numéro du groupe d'écrans d'un écran test>` et nous envoyer la réponse. On veut savoir : (a) chaque ligne a-t-elle `displayGroups` sous forme de liste avec `displayGroupId` ? (b) `eventId`, `eventTypeId`, `campaignId` sont-ils des nombres ? (c) le filtre est-il respecté (seulement les passages de cet écran) ?
+  4. **T31b** : la même adresse, **sans dates**, renvoie-t-elle aussi les passages **à venir** ? Pas à pas : créer une campagne qui commence dans un mois → la mettre en pause → vérifier dans Xibo que son passage a disparu → la reprendre → un seul passage doit revenir.
+  5. **T31b** : changer l'horaire d'une campagne existante → dans Xibo, le **même** numéro de passage est modifié (pas de nouveau passage) ; changer ses designs → le même passage pointe vers la nouvelle campagne Xibo et l'ancienne disparaît. Dans les deux cas, le journal du worker ne doit contenir aucune ligne « oublié sans y toucher ».
+- Prochain ticket : **terminer T31b** (vérification complète + fusion), puis T33b (petites reprises de T33), puis T31c. **Toujours en attente de vos choix** : votre relevé T27 (débloque T30b) ; version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; T25 gelé en attendant votre essai chronométré ; limites d'envoi et d'espace disque par client ; nom des copies de campagne (« Copy of … ») ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
 ## 2026-12-08 02:40 — Session automatique
 - Tickets fusionnés :
   - **T31 — isolation et ménage des campagnes Xibo** (commit de fusion 5e93603, 2 tours ; relecteur APPROUVÉ, QA VALIDÉ avec 58 cas de plus au tour 2 ; vérification complète **verte**, 501 fichiers, 9 918 tests avec le vrai ffmpeg ; construction de l'app verte). Rien ne change à l'écran pour le commerçant ; Tevee est plus prudent avec Xibo :
