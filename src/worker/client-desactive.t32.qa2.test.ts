@@ -420,7 +420,7 @@ describe("T32 QA2 — « toujours » partagé avec un autre écran : interventio
     const st = await stateOfA(false);
     expect(st.kind).toBe("stopFailed");
     expect(st.text).toBe(
-      "Arrêt incomplet (en échec : 1/2). Une alerte a été ouverte ; pour réessayer, réactiver puis désactiver le client.",
+      "Arrêt incomplet (en échec : 1/2). Une alerte a été ouverte ; pour réessayer, utilisez « Relancer l'arrêt ».",
     );
     // Réconciliation : l'écran n'est pas vérifié (dernière préparation en échec) — signalé par l'alerte.
     const rec = await reconcileScreens(b.deps, { screenIds: [s1.id] });

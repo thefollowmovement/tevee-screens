@@ -149,9 +149,18 @@ export const adminFr = {
     "Client créé. Ajoutez-lui un utilisateur, puis attribuez-lui ses écrans depuis la vue d'ensemble.",
   "admin.client.msg.deactivated": "Client désactivé : ses utilisateurs ne peuvent plus se connecter.",
   "admin.client.msg.reactivated": "Client réactivé.",
+  "admin.client.msg.stopRetried":
+    "Arrêt relancé : le retrait de la diffusion recommence sur les écrans du client, qui reste désactivé.",
   "admin.client.msg.userDeactivated": "Utilisateur désactivé : il ne peut plus se connecter.",
   "admin.client.msg.userReactivated": "Utilisateur réactivé.",
   "admin.client.error.userNotFound": "Cet utilisateur est introuvable.",
+  "admin.client.error.stopRetryClientActive": "Ce client a été réactivé entre-temps : l'arrêt n'a pas été relancé.",
+  "admin.client.error.stopRetryRunning": "L'arrêt est déjà en cours sur les écrans : rien de plus n'a été demandé.",
+  "admin.client.error.stopRetryNotNeeded": "L'arrêt n'est pas en échec : rien n'a été relancé.",
+  "admin.client.error.stopRetryNothingLeft":
+    "Plus rien à arrêter : ce client n'a plus d'écran, de campagne ni de diffusion express à couper. Rien n'a été relancé.",
+  "admin.client.error.stopRetryScreenElsewhere":
+    "Un écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : refaites d'abord sa libération (ou sa préparation) depuis sa page, dans « Écrans ». Rien n'a été relancé.",
   "admin.client.allClients": "← Tous les clients",
   "admin.client.active": "Client actif",
   "admin.client.inactive": "Client désactivé",
@@ -165,7 +174,16 @@ export const adminFr = {
   "admin.client.screensState.stopping": "Arrêt en cours sur les écrans (avancement : {done}/{total}).",
   "admin.client.screensState.stopped": "Tout est arrêté sur les écrans du client : liste habituelle, campagnes et diffusion express.",
   "admin.client.screensState.stopFailed":
-    "Arrêt incomplet (en échec : {failed}/{total}). Une alerte a été ouverte ; pour réessayer, réactiver puis désactiver le client.",
+    "Arrêt incomplet (en échec : {failed}/{total}). Une alerte a été ouverte ; pour réessayer, utilisez « Relancer l'arrêt ».",
+  "admin.client.screensState.stopFailedElsewhere":
+    "Arrêt incomplet (en échec : {failed}/{total}). Une alerte a été ouverte.",
+  "admin.client.screensState.elsewhere.one":
+    "{count} écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : refaites sa libération (ou sa préparation) depuis sa page, dans « Écrans ». « Relancer l'arrêt » ne peut plus le toucher ; il sera proposé ensuite si besoin.",
+  "admin.client.screensState.elsewhere.other":
+    "{count} écrans qui ne sont plus à ce client n'ont pas été nettoyés dans Xibo : refaites leur libération (ou leur préparation) depuis leur page, dans « Écrans ». « Relancer l'arrêt » ne peut plus les toucher ; il sera proposé ensuite si besoin.",
+  "admin.client.retryStop": "Relancer l'arrêt",
+  "admin.client.retryStopHelp":
+    "Recommence le retrait de la diffusion (liste habituelle, campagnes, diffusion express) sur les écrans du client, sans le réactiver.",
   "admin.client.screensState.resuming": "Remise en route en cours sur les écrans (avancement : {done}/{total}).",
   "admin.client.screensState.resumed": "Liste habituelle et campagnes en diffusion remises sur les écrans du client.",
   "admin.client.screensState.resumeFailed":
@@ -430,6 +448,7 @@ export const adminFr = {
   "admin.audit.space.close": "Sortie de l'espace d'un client",
   "admin.audit.client.create": "Client créé",
   "admin.audit.client.update": "Client modifié",
+  "admin.audit.client.stop_retry": "Arrêt relancé (client désactivé)",
   "admin.audit.client.delete": "Client supprimé",
   "admin.audit.user.create": "Utilisateur créé",
   "admin.audit.user.update": "Utilisateur modifié",

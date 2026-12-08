@@ -2,13 +2,17 @@
 // ses écrans après sa désactivation ou sa réactivation : avancement groupé des
 // tâches demandées (écrans, campagnes, diffusion express) et nombre de
 // campagnes suspendues. Lecture par la garde, admin global seulement.
+// T33 : dit aussi si « Relancer l'arrêt » est proposé.
 import "server-only";
 import type { Locale } from "@/i18n";
 import { translateAdmin, translateAdminPlural } from "@/i18n/admin";
-import { getDataAccess, requireGlobalAdmin, type AccessContext, type DataAccess, type Job } from "@/server/auth";
-
-/** Tâche pas encore commencée annulée par une nouvelle attribution de l'écran : l'écran n'est plus concerné. */
-const REPLACED_BY_ASSIGNMENT = "Remplacée par une nouvelle attribution de l'écran.";
+import {
+  getDataAccess,
+  requireGlobalAdmin,
+  tallyClientStateJobs,
+  type AccessContext,
+  type DataAccess,
+} from "@/server/auth";
 
 export type ClientScreensStateKind = "stopping" | "stopped" | "stopFailed" | "resuming" | "resumed" | "resumeFailed";
 
@@ -20,17 +24,12 @@ export interface ClientScreensStateView {
   active: boolean;
   /** « 2 campagnes suspendues (client désactivé)… » ; null si actif ou aucune. */
   suspendedText: string | null;
-}
-
-/** Compte les tâches : terminées, en échec, encore en cours. */
-export function summarizeClientStateJobs(jobs: readonly Pick<Job, "status" | "error">[]) {
-  let done = 0;
-  let failed = 0;
-  for (const j of jobs) {
-    if (j.status === "succeeded" || (j.status === "failed" && j.error === REPLACED_BY_ASSIGNMENT)) done++;
-    else if (j.status === "failed") failed++;
-  }
-  return { total: jobs.length, done, failed, running: jobs.length - done - failed };
+  /**
+   * T33 : bouton « Relancer l'arrêt » — client désactivé et arrêt incomplet
+   * (au moins une tâche en échec, aucune en cours), sans écran parti chez un
+   * autre (ou libéré) encore à nettoyer. Même règle que l'action.
+   */
+  canRetryStop: boolean;
 }
 
 export async function loadClientScreensState(
@@ -49,9 +48,15 @@ export async function loadClientScreensState(
       : null;
   // Seulement le changement qui correspond à l'état actuel du client.
   if (!latest || latest.marker !== (client.active ? "active" : "inactive") || latest.jobs.length === 0) {
-    return { kind: null, text: null, active: false, suspendedText };
+    return { kind: null, text: null, active: false, suspendedText, canRetryStop: false };
   }
-  const { total, done, failed, running } = summarizeClientStateJobs(latest.jobs);
+  // Même décompte que « Relancer l'arrêt » (T33) : un écran qui n'est plus au
+  // client compte selon son nettoyage dans Xibo (libération ou préparation suivante).
+  const { total, done, failed, running, elsewhere } = tallyClientStateJobs(
+    latest.jobs,
+    latest.ownedScreenIds,
+    latest.screenCleanup,
+  );
   const stopping = latest.marker === "inactive";
   const params = { done: String(done), total: String(total), failed: String(failed) };
   let kind: ClientScreensStateKind;
@@ -66,12 +71,25 @@ export async function loadClientScreensState(
     kind = stopping ? "stopFailed" : "resumeFailed";
     text = translateAdmin(
       locale,
-      stopping ? "admin.client.screensState.stopFailed" : "admin.client.screensState.resumeFailed",
+      stopping
+        ? elsewhere > 0
+          ? "admin.client.screensState.stopFailedElsewhere"
+          : "admin.client.screensState.stopFailed"
+        : "admin.client.screensState.resumeFailed",
       { failed: params.failed, total: params.total },
     );
+    // T33 (tour 3) : écran qui n'est plus au client, pas nettoyé dans Xibo → sa page.
+    if (elsewhere > 0) text += ` ${translateAdminPlural(locale, "admin.client.screensState.elsewhere", elsewhere)}`;
   } else {
     kind = stopping ? "stopped" : "resumed";
     text = translateAdmin(locale, stopping ? "admin.client.screensState.stopped" : "admin.client.screensState.resumed");
   }
-  return { kind, text, active: running > 0, suspendedText };
+  return {
+    kind,
+    text,
+    active: running > 0,
+    suspendedText,
+    // Même règle que l'action : pas de relance tant qu'un écran parti ailleurs n'est pas nettoyé.
+    canRetryStop: !client.active && kind === "stopFailed" && elsewhere === 0,
+  };
 }

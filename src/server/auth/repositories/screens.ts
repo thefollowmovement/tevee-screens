@@ -27,6 +27,7 @@ import {
 } from "../context";
 import { hasForbiddenCharacters } from "@/server/text";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
+import { JOB_REPLACED_BY_ASSIGNMENT } from "../job-replaced";
 import { insertJob, type Job } from "./jobs";
 import { resolveScreenRestaurant } from "./restaurants";
 import { screenScopeCondition } from "./screen-scope";
@@ -414,7 +415,7 @@ export function screensRepository(db: Database) {
           .update(jobs)
           .set({
             status: "failed",
-            error: "Remplacée par une nouvelle attribution de l'écran.",
+            error: JOB_REPLACED_BY_ASSIGNMENT,
             finishedAt: new Date(),
             runAfter: null,
           })
