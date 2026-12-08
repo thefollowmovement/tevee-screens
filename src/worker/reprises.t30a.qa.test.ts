@@ -519,16 +519,20 @@ describe("QA T30a — événements d'autres types sur notre campagne Xibo", () =
     // donc l'événement « layout » et la commande partent avec la campagne Xibo, pas par notre ménage.
   });
 
-  it.each([
+  // T30a : prudence (orphelin au type absent ou illisible jamais supprimé par le ménage) ;
+  // T31c : retiré si tous ses écrans sont au client (décision T31c, docs/decisions.md),
+  // jamais s'il vise aussi, ou seulement, l'écran de B. Mêmes formes du type dans les trois cas.
+  const oddTypes: [string, unknown][] = [
     ["type absent", undefined],
     ["type null", null],
     ["type illisible", "abc"],
     ["type décimal en texte", "5.0"],
-  ])("orphelin de notre campagne au type %s : jamais supprimé par le ménage (prudence)", async (_t, type) => {
+  ];
+  const pauseWithOddOrphan = async (type: unknown, orphanScreens: Screen[]) => {
     const m1 = await makeMedia("Café", b.ids.A);
     const campaign = await createAndSync([m1.id], [s1.id]);
     const xc = (await campaignRow(campaign.id))!.xiboCampaignId!;
-    const odd = addMockEvent({ eventTypeId: XIBO_EVENT_TYPE.campaign, campaignId: xc, displayGroupIds: [g(s3)] });
+    const odd = addMockEvent({ eventTypeId: XIBO_EVENT_TYPE.campaign, campaignId: xc, displayGroupIds: orphanScreens.map((s) => g(s)) });
     rewriteSchedule((events) =>
       events.map((e) => {
         if (e.eventId !== odd.eventId) return e;
@@ -537,8 +541,30 @@ describe("QA T30a — événements d'autres types sur notre campagne Xibo", () =
     );
     const del = vi.spyOn(b.xibo, "deleteScheduleEvent");
     expect((await runService(pauseCampaign(b.ctx.a, campaign.id, { data }))).status).toBe("succeeded");
-    expect(del.mock.calls.map(([id]) => id)).not.toContain(odd.eventId);
+    return { odd, deleted: del.mock.calls.map(([id]) => id) };
+  };
+  const warnedType = (eventId: number) =>
+    b.logs.some((l) => l.level === "warn" && l.message.includes(`événement Xibo n° ${eventId}`) && l.message.includes("eventTypeId"));
+
+  it.each(oddTypes)("orphelin de notre campagne au type %s sur l'écran de A : T30a prudence ; T31c retiré par le ménage, ligne au journal", async (_t, type) => {
+    const { odd, deleted } = await pauseWithOddOrphan(type, [s3]);
+    expect(deleted).toContain(odd.eventId);
+    expect(b.mock.state.events.has(odd.eventId)).toBe(false);
+    expect(warnedType(odd.eventId)).toBe(true);
+  });
+
+  it.each(oddTypes)("orphelin de notre campagne au type %s sur l'écran de A ET l'écran de B : jamais supprimé par le ménage", async (_t, type) => {
+    const { odd, deleted } = await pauseWithOddOrphan(type, [s3, s2]);
+    expect(deleted).not.toContain(odd.eventId);
     expect(b.mock.state.events.has(odd.eventId)).toBe(true);
+    expect(warnedType(odd.eventId)).toBe(true);
+  });
+
+  it.each(oddTypes)("orphelin de notre campagne au type %s sur l'écran de B seulement : jamais supprimé par le ménage", async (_t, type) => {
+    const { odd, deleted } = await pauseWithOddOrphan(type, [s2]);
+    expect(deleted).not.toContain(odd.eventId);
+    expect(b.mock.state.events.has(odd.eventId)).toBe(true);
+    expect(warnedType(odd.eventId)).toBe(true);
   });
 });
 

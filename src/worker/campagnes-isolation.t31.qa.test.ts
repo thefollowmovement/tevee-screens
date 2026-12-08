@@ -613,15 +613,16 @@ describe("QA T31 — parcours A/B de bout en bout, numéros croisés (actuel ET 
   });
 
   // DÉFAUT corrigé en T31b (était `it.fails`) — hors périmètre de T31 (même
-  // famille : base restaurée, Xibo réinstallé), présent depuis T09b. T31 vérifie les NUMÉROS DE CAMPAGNES Xibo enregistrés,
-  // mais pas les NUMÉROS D'ÉVÉNEMENTS enregistrés (`campaign_xibo_events`) :
-  // `removeEvents` (pause, suppression, écran retiré) supprime chaque événement
-  // enregistré sans vérifier qu'il vise l'une de nos campagnes Xibo, et `syncEvents`
-  // le réécrit (`PUT /schedule/{id}`) vers notre campagne et notre écran. Si la base
-  // de A porte le numéro de l'événement de B, la pause de A supprime le passage de B.
-  // Piste (nouveau ticket) : relire l'événement (`GET /schedule`, refiltré par
-  // `eventId`, campagne et groupe d'écrans du client) avant de le supprimer ou de le
-  // réécrire ; sinon l'oublier sans y toucher.
+  // famille : base restaurée, Xibo réinstallé), présent depuis T09b. T31 vérifiait
+  // les NUMÉROS DE CAMPAGNES Xibo enregistrés, mais pas les NUMÉROS D'ÉVÉNEMENTS
+  // enregistrés (`campaign_xibo_events`) : `removeEvents` (pause, suppression, écran
+  // retiré) supprimait chaque événement enregistré sans vérifier qu'il visait l'une
+  // de nos campagnes Xibo, et `syncEvents` le réécrivait (`PUT /schedule/{id}`) vers
+  // notre campagne et notre écran. Si la base de A portait le numéro de l'événement
+  // de B, la pause de A supprimait le passage de B.
+  // Depuis T31b, `ownRecordedEvents` (`src/worker/jobs/campaign.ts`) relit le
+  // planning et n'y touche que s'il est à nous ; sinon la ligne est oubliée sans
+  // toucher à l'événement (tests détaillés : `evenements-isolation.t31b*.test.ts`).
   it("numéros d'ÉVÉNEMENTS croisés : la pause de A ne supprime pas le passage de B", async () => {
     const mA = await makeMedia("Café", b.ids.A);
     const mB = await makeMedia("Bière", b.ids.B);
