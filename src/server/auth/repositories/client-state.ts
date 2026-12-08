@@ -428,13 +428,60 @@ export async function latestClientStateJobs(
     .orderBy(jobs.createdAt, jobs.id);
   const owned = await tx.select({ id: screens.id }).from(screens).where(eq(screens.clientId, clientId));
   const ownedScreenIds = owned.map((s) => s.id);
+  const ownedSet = new Set(ownedScreenIds);
+  const carried =
+    latest.marker === "inactive" ? await carriedOverScreenJobs(tx, clientId, rows, ownedSet) : [];
+  const all = [...carried, ...rows];
   return {
     marker: latest.marker as ClientStateMarker,
     at: latest.at,
-    jobs: rows,
+    jobs: all,
     ownedScreenIds,
-    screenCleanup: await cleanupOfScreensElsewhere(tx, rows, new Set(ownedScreenIds)),
+    screenCleanup: await cleanupOfScreensElsewhere(tx, all, ownedSet),
   };
+}
+
+/**
+ * T33c : arrêt suivi (client désactivé) — tâches `prepare_screen` en échec
+ * d'un suivi PRÉCÉDENT (désactivation ou réactivation antérieure) sur un écran
+ * qui n'est plus au client et qui n'apparaît pas dans le dernier suivi, quand
+ * l'écran n'a jamais été nettoyé depuis (libération ou préparation suivante
+ * ratée ou en cours). Sans elles, « libération ratée, réactivation, nouvelle
+ * désactivation » afficherait « Tout est arrêté » alors que la liste du client
+ * passe encore sur cet écran. Seulement les tâches de CE client (`clientId`).
+ * Pour chaque écran, seule la tâche de suivi la plus récente compte : si elle
+ * a réussi, rien n'est repris.
+ */
+async function carriedOverScreenJobs(
+  tx: Executor,
+  clientId: string,
+  rows: readonly Job[],
+  owned: ReadonlySet<string>,
+): Promise<Job[]> {
+  const inLatest = new Set(rows.map((j) => j.payload.screenId).filter((id): id is string => typeof id === "string"));
+  const atKey = sql<string>`(${jobs.payload} ->> ${CLIENT_STATE_AT_KEY}::text)`;
+  const previous = await tx
+    .select()
+    .from(jobs)
+    .where(and(eq(jobs.clientId, clientId), eq(jobs.type, "prepare_screen"), isNotNull(atKey)))
+    .orderBy(desc(jobs.createdAt), desc(jobs.id));
+  const lastPerScreen = new Map<string, Job>();
+  for (const j of previous) {
+    const screenId = j.payload.screenId;
+    if (typeof screenId !== "string" || owned.has(screenId) || inLatest.has(screenId)) continue;
+    if (!lastPerScreen.has(screenId)) lastPerScreen.set(screenId, j);
+  }
+  const failed = [...lastPerScreen.values()].filter((j) => j.status === "failed");
+  if (failed.length === 0) return [];
+  // Seulement les écrans dont le nettoyage n'a pas réussi depuis (absents de
+  // `cleanup` = aucune tâche plus récente connue → nettoyés, voir `jobOutcome`).
+  const cleanup = await cleanupOfScreensElsewhere(tx, failed, owned);
+  return failed
+    .filter((j) => {
+      const state = cleanup.get(j.payload.screenId as string);
+      return state === "failed" || state === "running";
+    })
+    .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime());
 }
 
 /**

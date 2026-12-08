@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { translateAdmin } from "@/i18n/admin";
 import type { Database } from "@/server/db";
 import {
@@ -411,6 +411,12 @@ export function screensRepository(db: Database) {
         // Toute tâche qui touche cet écran, quel que soit son type (règle T06a).
         const touchesScreen = sql`(${jobs.payload} ->> 'screenId' = ${id} OR (jsonb_typeof(${jobs.payload} -> 'screenIds') = 'array' AND ${jobs.payload} -> 'screenIds' @> ${JSON.stringify([id])}::jsonb))`;
         // Tâches pas encore commencées : annulées (remplacées par la nouvelle attribution).
+        // T33c : sauf les synchronisations de campagne / diffusion express. Elles
+        // visent aussi les AUTRES écrans du client (les marquer « remplacées »
+        // les ferait compter comme faites alors que rien n'a été synchronisé) ;
+        // un écran encore dans une campagne ou une diffusion ne change jamais de
+        // client (`screenInUse` ci-dessous), et pour le même client le worker
+        // relit les écrans en base au début de la tâche.
         await tx
           .update(jobs)
           .set({
@@ -419,7 +425,13 @@ export function screensRepository(db: Database) {
             finishedAt: new Date(),
             runAfter: null,
           })
-          .where(and(touchesScreen, inArray(jobs.status, ["pending", "waiting"])));
+          .where(
+            and(
+              touchesScreen,
+              inArray(jobs.status, ["pending", "waiting"]),
+              notInArray(jobs.type, ["sync_campaign", "sync_express"]),
+            ),
+          );
         const [running] = await tx
           .select({ id: jobs.id })
           .from(jobs)
