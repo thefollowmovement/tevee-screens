@@ -14,6 +14,15 @@ const LONE_SURROGATES = /[\ud800-\udfff]/gu;
 const graphemes = new Intl.Segmenter("fr", { granularity: "grapheme" });
 
 /**
+ * Graphèmes d'un texte (emoji, drapeau, lettre et ses accents…), dans l'ordre,
+ * un à la fois : la découpe s'arrête dès que l'appelant cesse de lire (T14y,
+ * journal du worker). Texte tel quel, moitiés d'emoji isolées comprises.
+ */
+export function* splitGraphemes(text: string): Generator<string, void, undefined> {
+  for (const { segment } of graphemes.segment(text)) yield segment;
+}
+
+/**
  * Caractères refusés dans un texte saisi qui part en base (T14t) : caractères
  * de contrôle C0 (U+0000 à U+001F, dont le caractère nul que PostgreSQL
  * refuse), DEL (U+007F), contrôles C1 (U+0080 à U+009F) et moitiés d'emoji

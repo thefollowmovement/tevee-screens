@@ -362,13 +362,11 @@ describe("QA T31d tour 2 — ménage : textes de Xibo avec caractères de contr�
     expectSafeLine(lines[0]);
   });
 
-  // NON BLOQUANT (hors du périmètre annoncé « caractères de contrôle ») : les
-  // caractères de mise en forme bidirectionnelle (U+202E « RIGHT-TO-LEFT
-  // OVERRIDE », catégorie Cf) ne sont pas échappés : la fin de la ligne du
-  // journal s'affiche à l'envers dans un terminal ou un visualiseur de
-  // journaux, ce qui peut tromper la lecture (« jamais touché » affiché
-  // autrement). Aucun effet sur les décisions ni sur les écrans.
-  it.fails("campagne Xibo = texte avec U+202E (inversion d'affichage) : échappé comme un caractère de contrôle", async () => {
+  // CORRIGÉ en T14y. Défaut d'origine : les caractères de mise en forme
+  // bidirectionnelle (U+202E « RIGHT-TO-LEFT OVERRIDE », catégorie Cf) n'étaient
+  // pas échappés : la fin de la ligne du journal s'affichait à l'envers dans un
+  // terminal ou un visualiseur de journaux.
+  it("campagne Xibo = texte avec U+202E (inversion d'affichage) : échappé comme un caractère de contrôle", async () => {
     const line = await strayWithForeignCampaign("7\u202Eéhcuot siamaj");
     expect(line).not.toContain("\u202E");
   });
@@ -387,7 +385,8 @@ describe("QA T31d tour 2 — coupe à 100 : échappements et graphèmes", () => 
     ["99 « x » + 😀 (101 unités) : l'émoji est retiré entier", `${"x".repeat(99)}😀`, `${"x".repeat(99)}…`],
     ["un seul graphème démesuré (a + 300 accents) : coupé quand même à 100 unités", `a${"́".repeat(300)}`, `a${"́".repeat(99)}…`],
     ["100 caractères dont un saut de ligne : 101 après échappement → coupé", `${"x".repeat(50)}\n${"y".repeat(49)}`, `${"x".repeat(50)}\\n${"y".repeat(48)}…`],
-    ["150 NUL : échappés puis coupés", "\u0000".repeat(150), `${"\\u0000".repeat(16)}\\u00…`],
+    // T14y : coupe entre deux échappements entiers (avant T14y : « …\\u00… », échappement coupé).
+    ["150 NUL : échappés puis coupés", "\u0000".repeat(150), `${"\\u0000".repeat(16)}…`],
   ])("campagne Xibo (2e ligne) = %s", async (_t, value, shown) => {
     const line = await strayWithForeignCampaign(value);
     expect(shownIn(line)).toBe(shown);
@@ -403,11 +402,10 @@ describe("QA T31d tour 2 — coupe à 100 : échappements et graphèmes", () => 
     expect(shown.startsWith("a".repeat(97))).toBe(true);
   });
 
-  // NON BLOQUANT (cosmétique) : `clip` échappe d'abord, coupe ensuite à 100
-  // unités : un échappement à cheval sur la limite est coupé en plein milieu
-  // (« aaa…\u0… »), ce qui ressemble à un caractère U+0… qui n'existe pas.
-  // Aucun caractère de contrôle brut ne passe ; seulement la lisibilité.
-  it.fails("échappement à cheval sur la limite : jamais coupé au milieu (« \\u0… » n'apparaît pas)", async () => {
+  // CORRIGÉ en T14y. Défaut d'origine : un échappement à cheval sur la limite
+  // était coupé en plein milieu (« aaa…\u0… »), ce qui ressemblait à un
+  // caractère U+0… qui n'existe pas.
+  it("échappement à cheval sur la limite : jamais coupé au milieu (« \\u0… » n'apparaît pas)", async () => {
     const line = await strayWithForeignCampaign(`${"a".repeat(97)}\u001bb`);
     expect(shownIn(line)).toBe(`${"a".repeat(97)}…`);
   });
