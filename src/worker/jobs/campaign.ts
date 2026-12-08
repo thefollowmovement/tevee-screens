@@ -241,6 +241,18 @@ const notOursReason = (x: XiboCampaign) =>
 
 const warnOf = (c: Ctx) => (message: string) => c.run.deps.logger.warn(`Tâche ${c.run.job.id} (sync_campaign) : ${message}`);
 
+/**
+ * T31d : texte pour le journal du worker, tronqué à 100 caractères (suivis de
+ * « … »). Toute valeur venue de Xibo y passe : une réponse démesurée ne doit
+ * pas produire une ligne de journal démesurée.
+ */
+function clip(text: string): string {
+  return text.length > 100 ? `${text.slice(0, 100)}…` : text;
+}
+
+/** Valeur venue de Xibo pour le journal du worker (`String`, tronquée à 100 caractères). */
+const logValue = (value: unknown) => clip(String(value));
+
 // --- Écritures système en base (limitées au client de la tâche) -----------------
 
 const campaignOfJob = (c: Ctx) => and(eq(campaigns.id, c.campaign.id), eq(campaigns.clientId, c.clientId));
@@ -348,7 +360,7 @@ async function findOurXiboCampaign(c: Ctx, name: string, folderId: number): Prom
       const campaignId = readXiboId(x.campaignId);
       if (campaignId === null || x.campaign !== name || !isZero(x.isLayoutSpecific)) return [];
       if (!isOurXiboCampaign(c, x, campaignId, folderId)) {
-        warnOf(c)(`campagne Xibo n° ${campaignId} (« ${name} », dossier ${String(x.folderId ?? "?")}) : ${notOursReason(x)}, ignorée.`);
+        warnOf(c)(`campagne Xibo n° ${campaignId} (« ${name} », dossier ${logValue(x.folderId ?? "?")}) : ${notOursReason(x)}, ignorée.`);
         return [];
       }
       if (x.folderId === undefined) {
@@ -444,7 +456,7 @@ async function ensureCampaignLayouts(
   if (current !== null && sameList(current, wanted.layoutIds)) return;
   if (current !== null) {
     warnOf(c)(
-      `campagne Xibo n° ${xiboCampaign.campaignId} : layouts [${current.join(", ")}] au lieu de [${wanted.layoutIds.join(", ")}] ; liste rétablie.`,
+      `campagne Xibo n° ${xiboCampaign.campaignId} : layouts [${logValue(current.join(", "))}] au lieu de [${wanted.layoutIds.join(", ")}] ; liste rétablie.`,
     );
   }
   await c.xibo.setCampaignLayouts(xiboCampaign.campaignId, wanted);
@@ -493,7 +505,7 @@ async function allXiboCampaignIds(c: Ctx): Promise<{ ours: Set<number>; named: S
     if (isOurs(x, id)) ids.add(id);
     else {
       if (id !== null) warned.add(id);
-      warnOf(c)(`campagne Xibo n° ${String(x.campaignId)} (« ${x.campaign} », dossier ${String(x.folderId ?? "?")}) : pas à nous, ignorée.`);
+      warnOf(c)(`campagne Xibo n° ${logValue(x.campaignId)} (« ${logValue(x.campaign)} », dossier ${logValue(x.folderId ?? "?")}) : pas à nous, ignorée.`);
     }
   }
   // T31 : numéros enregistrés (actuel, précédents) absents de cette liste : relus un par un, même règle.
@@ -560,7 +572,7 @@ async function cleanupContent(c: Ctx, keep: Content, recorded: number[]): Promis
     if (id !== null && folder !== undefined && l.folderId !== undefined && readXiboId(l.folderId) === folder.id) {
       staleLayouts.add(id);
     } else {
-      warnOf(c)(`layout n° ${l.layoutId} (« ${l.layout} », dossier ${String(l.folderId ?? "?")}) : pas à nous, ignoré.`);
+      warnOf(c)(`layout n° ${logValue(l.layoutId)} (« ${logValue(l.layout)} », dossier ${logValue(l.folderId ?? "?")}) : pas à nous, ignoré.`);
     }
   }
   for (const id of staleLayouts) await ignoreNotFound(() => c.xibo.deleteLayout(id));
@@ -602,8 +614,7 @@ function eventTypeOf(e: XiboScheduleEvent): "campaign" | "other" | "unreadable" 
 /** Valeur brute du type, pour le journal du worker (`undefined`, `null`, objet…), tronquée à 100 caractères. */
 function rawType(e: XiboScheduleEvent): string {
   const value: unknown = e.eventTypeId;
-  const raw = value === undefined ? "absent" : (JSON.stringify(value) ?? String(value));
-  return raw.length > 100 ? `${raw.slice(0, 100)}…` : raw;
+  return clip(value === undefined ? "absent" : (JSON.stringify(value) ?? String(value)));
 }
 
 async function removeEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<void> {
@@ -658,11 +669,12 @@ async function removeUnrecordedEvents(c: Ctx, ours: Set<number>): Promise<void> 
     if (!candidates.some((e) => eventTypeOf(e) === "campaign")) {
       // T31c : type absent ou illisible → à nous seulement si toutes les lignes de ce numéro le sont.
       const groups = (clientGroups ??= await clientGroupIds(c));
-      const clientOnly = rows.every((e) => foreignEventReason(e, ours, groups) === null);
+      // T31d : la vraie raison (première ligne pas à nous) part au journal.
+      const reason = rows.map((e) => foreignEventReason(e, ours, groups)).find((r) => r !== null);
       warnOf(c)(
-        `événement Xibo n° ${eventId} (campagne Xibo n° ${String(candidates[0]!.campaignId)}) : type d'événement (eventTypeId) ${rawType(candidates[0]!)}, ${clientOnly ? "groupes d'écrans du client : retiré" : "groupes d'écrans absents, illisibles ou pas à ce client : jamais touché"}.`,
+        `événement Xibo n° ${eventId} (campagne Xibo n° ${logValue(candidates[0]!.campaignId)}) : type d'événement (eventTypeId) ${rawType(candidates[0]!)}, ${reason === undefined ? "groupes d'écrans du client : retiré" : `${reason} : jamais touché`}.`,
       );
-      if (!clientOnly) continue;
+      if (reason !== undefined) continue;
     }
     // Groupes notés pour collectNow (filtrés ensuite : seulement ceux du client).
     for (const e of rows) for (const groupId of eventGroupIds(e)) if (groupId !== null) c.touched.add(groupId);
@@ -690,10 +702,10 @@ async function clientGroupIds(c: Ctx): Promise<Set<number>> {
  *   écran du client de la tâche (absents, illisibles ou d'un autre → pas à nous).
  */
 function foreignEventReason(e: XiboScheduleEvent, campaignsOfThis: Set<number>, clientGroups: Set<number>): string | null {
-  if (eventTypeOf(e) === "other") return `type ${String(e.eventTypeId)}, pas « campagne »`;
+  if (eventTypeOf(e) === "other") return `type ${logValue(e.eventTypeId)}, pas « campagne »`;
   const xiboCampaignId = readXiboId(e.campaignId);
   if (xiboCampaignId === null || !campaignsOfThis.has(xiboCampaignId)) {
-    return `campagne Xibo n° ${String(e.campaignId)}, pas une campagne Xibo de cette campagne`;
+    return `campagne Xibo n° ${logValue(e.campaignId)}, pas une campagne Xibo de cette campagne`;
   }
   if (!onlyClientGroups(e, clientGroups)) return "groupes d'écrans absents, illisibles ou pas à ce client";
   return null;

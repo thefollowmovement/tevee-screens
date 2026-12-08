@@ -455,10 +455,14 @@ describe("QA T31c tour 2 — panne d'une 2e lecture du planning", () => {
 // =====================================================================================
 
 describe("QA T31c tour 2 — type « campagne » lisible : inchangé", () => {
+  // Décision T31d (docs/decisions.md, « 2026-12-08 — T31d ») : un passage de type
+  // « campagne » lisible sur NOTRE campagne Xibo est notre contenu ; le ménage le
+  // retire quels que soient ses écrans, y compris l'écran d'un autre client (où ce
+  // contenu ne devrait pas passer). Comportement voulu, couvert ici.
   it.each<[string, unknown]>([
     ["nombre 1", XIBO_EVENT_TYPE.campaign],
     ["texte « 1 »", String(XIBO_EVENT_TYPE.campaign)],
-  ])("orphelin de notre campagne Xibo, type %s : retiré sur l'écran de A ET sur l'écran de B (limite (a) de T31b), sans ligne « eventTypeId » au journal", async (_t, type) => {
+  ])("orphelin de notre campagne Xibo, type %s : retiré sur l'écran de A ET sur l'écran de B (décision T31d), sans ligne « eventTypeId » au journal", async (_t, type) => {
     const ca = await createAndSync([(await makeMedia("Café", b.ids.A)).id], [s1.id]);
     const xc = await xiboCampaignOf(ca.id);
     const onA = addMockEvent({ campaignId: xc, displayGroupIds: [g(s1)] });
@@ -538,15 +542,13 @@ describe("QA T31c tour 2 — valeur de type énorme (journal tronqué)", () => {
     for (const l of b.logs) expect(l.message.length).toBeLessThan(1000);
   });
 
-  // DÉFAUT (non bloquant) — point (c) du tour 2 « valeur brute du type tronquée à
-  // 100 caractères au journal » : seule `rawType` tronque. Un type LISIBLE d'un autre
+  // Défaut trouvé au tour 2 de T31c, corrigé par T31d : un type LISIBLE d'un autre
   // genre (`readXiboId` accepte un texte fait uniquement de chiffres, zéros en tête
-  // compris : « 000…0002 » vaut 2) est écrit en entier par `foreignEventReason`
-  // (`type ${String(e.eventTypeId)}, pas « campagne »`) dans la ligne « enregistré
-  // en base … pas à nous (…) » de `ownRecordedEvents`. Même chose pour la campagne
-  // Xibo (`String(e.campaignId)`). Sans danger pour les écrans (rien n'est touché),
-  // seulement une ligne de journal démesurée si Xibo renvoyait une telle valeur.
-  it.fails("passage ENREGISTRÉ, type lisible « 000…0002 » (20 000 caractères) : la raison au journal est tronquée", async () => {
+  // compris : « 000…0002 » vaut 2) était écrit en entier par `foreignEventReason`
+  // dans la ligne « enregistré en base … pas à nous (…) » de `ownRecordedEvents`.
+  // Depuis T31d, `foreignEventReason` tronque le type et la campagne Xibo à 100
+  // caractères avec la même fonction que `rawType` (`clip`).
+  it("passage ENREGISTRÉ, type lisible « 000…0002 » (20 000 caractères) : la raison au journal est tronquée", async () => {
     const ca = await createAndSync([(await makeMedia("Café", b.ids.A)).id], [s1.id]);
     const [row] = await rowsOf(ca.id);
     const padded = `${"0".repeat(19_999)}2`;
@@ -554,6 +556,82 @@ describe("QA T31c tour 2 — valeur de type énorme (journal tronqué)", () => {
     await resync(ca.id, [s1.id]);
     // Le type lisible « 2 » n'est pas « campagne » : oublié, jamais touché (comportement attendu).
     expect(b.logs.some((l) => l.level === "warn" && l.message.includes(`événement Xibo n° ${row!.xiboEventId} enregistré en base`))).toBe(true);
+    for (const l of b.logs) expect(l.message.length).toBeLessThan(1000);
+  });
+});
+
+// =====================================================================================
+// T31d — reprises de T31c : vraie raison au journal du ménage (type illisible,
+// passage jamais touché) et valeurs venues de Xibo tronquées à 100 caractères.
+
+describe("T31d — ménage, type illisible, jamais touché : la vraie raison au journal", () => {
+  it.each<[string, (ctx: { xb: number }) => (e: Row) => Row[], number[] | "B", string]>([
+    [
+      "passage sur l'écran de B",
+      () => (e) => [withType(e, null)],
+      "B",
+      "groupes d'écrans absents, illisibles ou pas à ce client : jamais touché",
+    ],
+    [
+      "même numéro, une ligne sur la campagne Xibo de B",
+      ({ xb }) =>
+        (e) => [withType(e, null), { ...withType(e, null), campaignId: xb }],
+      [],
+      "pas une campagne Xibo de cette campagne : jamais touché",
+    ],
+    [
+      "même numéro, une ligne de type lisible « commande » (2)",
+      () => (e) => [withType(e, null), withType(e, 2)],
+      [],
+      "type 2, pas « campagne » : jamais touché",
+    ],
+  ])("%s : la ligne au journal donne cette raison, rien n'est touché", async (_t, rows, onScreen, expected) => {
+    const ca = await createAndSync([(await makeMedia("Café", b.ids.A)).id], [s1.id]);
+    const cb = await createAndSync([(await makeMedia("Bière", b.ids.B)).id], [s2.id], b.ctx.b);
+    const xb = await xiboCampaignOf(cb.id);
+    const extra = addMockEvent({ campaignId: await xiboCampaignOf(ca.id), displayGroupIds: onScreen === "B" ? [g(s2)] : [g(s1)] });
+    const before = structuredClone(extra);
+    rewriteSchedule(onlyEvent(extra.eventId, rows({ xb })));
+    const from = mark();
+    await resync(ca.id, [s1.id]);
+    expect(scheduleWritesOn(from, extra.eventId)).toEqual([]);
+    expect(b.mock.state.events.get(extra.eventId)).toEqual(before);
+    const lines = typeWarnings(extra.eventId).map((l) => l.message);
+    expect(lines).toEqual([expect.stringContaining(expected)]);
+    if (expected.startsWith("pas une campagne")) expect(lines[0]).toContain(`campagne Xibo n° ${xb}, pas une campagne Xibo`);
+    // Une seule raison, la vraie : pas le texte fixe d'avant T31d quand la raison est autre.
+    if (!expected.startsWith("groupes")) expect(lines[0]).not.toContain("groupes d'écrans absents");
+  });
+});
+
+describe("T31d — valeurs venues de Xibo tronquées au journal du worker", () => {
+  it("ménage, type illisible, campagne Xibo « 000…0n » (20 000 caractères, lue comme la nôtre), écran de A : retiré, numéro de campagne tronqué au journal", async () => {
+    const ca = await createAndSync([(await makeMedia("Café", b.ids.A)).id], [s1.id]);
+    const xc = await xiboCampaignOf(ca.id);
+    const extra = addMockEvent({ campaignId: xc, displayGroupIds: [g(s1)] });
+    const padded = `${"0".repeat(20_000 - String(xc).length)}${xc}`;
+    rewriteSchedule(onlyEvent(extra.eventId, (e) => [{ ...withType(e, null), campaignId: padded }]));
+    await resync(ca.id, [s1.id]);
+    expect(b.mock.state.events.has(extra.eventId)).toBe(false);
+    const [line] = typeWarnings(extra.eventId);
+    expect(line).toBeDefined();
+    expect(line!.message).toContain(`campagne Xibo n° ${padded.slice(0, 100)}…`);
+    expect(line!.message).not.toContain(padded.slice(0, 101));
+    expect(line!.message.length).toBeLessThan(500);
+  });
+
+  it("passage ENREGISTRÉ, campagne Xibo texte de 20 000 caractères (pas à nous) : oublié sans y toucher, raison tronquée au journal", async () => {
+    const ca = await createAndSync([(await makeMedia("Café", b.ids.A)).id], [s1.id]);
+    const [row] = await rowsOf(ca.id);
+    const huge = "y".repeat(20_000);
+    rewriteSchedule(onlyEvent(row!.xiboEventId, (e) => [{ ...e, campaignId: huge }]));
+    const from = mark();
+    await resync(ca.id, [s1.id]);
+    expect(scheduleWritesOn(from, row!.xiboEventId)).toEqual([]);
+    const lines = b.logs.filter((l) => l.level === "warn" && l.message.includes(`événement Xibo n° ${row!.xiboEventId} enregistré en base`));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.message).toContain(`campagne Xibo n° ${huge.slice(0, 100)}…, pas une campagne Xibo de cette campagne`);
+    expect(lines[0]!.message).not.toContain(huge.slice(0, 101));
     for (const l of b.logs) expect(l.message.length).toBeLessThan(1000);
   });
 });
