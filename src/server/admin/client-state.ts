@@ -3,12 +3,14 @@
 // tâches demandées (écrans, campagnes, diffusion express) et nombre de
 // campagnes suspendues. Lecture par la garde, admin global seulement.
 // T33 : dit aussi si « Relancer l'arrêt » est proposé.
+// T33b : liens vers la page des écrans partis à nettoyer (`screensToCleanUp`).
 import "server-only";
 import type { Locale } from "@/i18n";
 import { translateAdmin, translateAdminPlural } from "@/i18n/admin";
 import {
   getDataAccess,
   requireGlobalAdmin,
+  screensToCleanUp,
   tallyClientStateJobs,
   type AccessContext,
   type DataAccess,
@@ -32,12 +34,37 @@ export interface ClientScreensStateView {
   canRetryStop: boolean;
 }
 
+/**
+ * T33b : écran qui n'est plus au client et n'a pas été nettoyé dans Xibo
+ * (compté dans le texte « … n'a pas été nettoyé dans Xibo »). Seulement un
+ * lien vers sa page côté équipe Tevee et un libellé neutre : rien de son
+ * nouveau client (nom, nom affiché, erreur) n'est lu ni montré.
+ */
+export interface ScreenToCleanUpLink {
+  href: string;
+  label: string;
+}
+
 export async function loadClientScreensState(
   ctx: AccessContext,
   client: { id: string; active: boolean },
   now: Date,
   options: { data?: DataAccess; locale?: Locale } = {},
 ): Promise<ClientScreensStateView> {
+  return (await loadClientScreensStateWithLinks(ctx, client, now, options)).view;
+}
+
+/**
+ * Comme `loadClientScreensState`, avec les liens vers la page des écrans
+ * partis à nettoyer (pour la fiche du client, équipe Tevee seulement). Vide
+ * si le suivi affiché ne compte aucun écran de ce genre en échec.
+ */
+export async function loadClientScreensStateWithLinks(
+  ctx: AccessContext,
+  client: { id: string; active: boolean },
+  now: Date,
+  options: { data?: DataAccess; locale?: Locale } = {},
+): Promise<{ view: ClientScreensStateView; screensToCleanUp: ScreenToCleanUpLink[] }> {
   requireGlobalAdmin(ctx);
   const data = options.data ?? getDataAccess();
   const locale = options.locale ?? "fr";
@@ -48,7 +75,7 @@ export async function loadClientScreensState(
       : null;
   // Seulement le changement qui correspond à l'état actuel du client.
   if (!latest || latest.marker !== (client.active ? "active" : "inactive") || latest.jobs.length === 0) {
-    return { kind: null, text: null, active: false, suspendedText, canRetryStop: false };
+    return { view: { kind: null, text: null, active: false, suspendedText, canRetryStop: false }, screensToCleanUp: [] };
   }
   // Même décompte que « Relancer l'arrêt » (T33) : un écran qui n'est plus au
   // client compte selon son nettoyage dans Xibo (libération ou préparation suivante).
@@ -78,18 +105,35 @@ export async function loadClientScreensState(
         : "admin.client.screensState.resumeFailed",
       { failed: params.failed, total: params.total },
     );
-    // T33 (tour 3) : écran qui n'est plus au client, pas nettoyé dans Xibo → sa page.
-    if (elsewhere > 0) text += ` ${translateAdminPlural(locale, "admin.client.screensState.elsewhere", elsewhere)}`;
+    // T33 (tour 3) : écran qui n'est plus au client, pas nettoyé dans Xibo → « Réessayer » sur sa page.
+    // T33b : client actif (remise en route ratée) → pas de mention de « Relancer l'arrêt », qui n'existe pas pour lui.
+    if (elsewhere > 0) {
+      text += ` ${translateAdminPlural(
+        locale,
+        stopping ? "admin.client.screensState.elsewhere" : "admin.client.screensState.elsewhereResume",
+        elsewhere,
+      )}`;
+    }
   } else {
     kind = stopping ? "stopped" : "resumed";
     text = translateAdmin(locale, stopping ? "admin.client.screensState.stopped" : "admin.client.screensState.resumed");
   }
+  const ids = elsewhere > 0 ? screensToCleanUp(latest.jobs, latest.ownedScreenIds, latest.screenCleanup) : [];
   return {
-    kind,
-    text,
-    active: running > 0,
-    suspendedText,
-    // Même règle que l'action : pas de relance tant qu'un écran parti ailleurs n'est pas nettoyé.
-    canRetryStop: !client.active && kind === "stopFailed" && elsewhere === 0,
+    view: {
+      kind,
+      text,
+      active: running > 0,
+      suspendedText,
+      // Même règle que l'action : pas de relance tant qu'un écran parti ailleurs n'est pas nettoyé.
+      canRetryStop: !client.active && kind === "stopFailed" && elsewhere === 0,
+    },
+    screensToCleanUp: ids.map((id, i) => ({
+      href: `/admin/ecrans/${encodeURIComponent(id)}`,
+      label:
+        ids.length === 1
+          ? translateAdmin(locale, "admin.client.screensState.cleanUpLink")
+          : translateAdmin(locale, "admin.client.screensState.cleanUpLinkNumbered", { n: String(i + 1) }),
+    })),
   };
 }
