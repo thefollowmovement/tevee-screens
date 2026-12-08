@@ -22,6 +22,7 @@
 // donc recommence avec l'état le plus récent.
 import "server-only";
 import { and, desc, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { campaignState } from "@/server/campaigns/occurrences";
 import {
   campaignXiboEvents,
@@ -265,14 +266,15 @@ function jobOutcome(
  * Compte les tâches d'un changement d'état : terminées, en échec, encore en
  * cours. `ownedScreenIds` : écrans appartenant AUJOURD'HUI au client ;
  * `cleanup` : nettoyage des écrans qui ne sont plus au client (voir
- * `jobOutcome`). `elsewhere` : parmi les échecs, ceux d'un écran qui n'est
- * plus au client — la relance ne peut plus rien pour lui, il faut refaire sa
- * libération (ou sa préparation) depuis la page de l'écran.
+ * `jobOutcome` ; obligatoire, T33b : l'oublier ferait compter un écran parti
+ * non nettoyé comme arrêté). `elsewhere` : parmi les échecs, ceux d'un écran
+ * qui n'est plus au client — la relance ne peut plus rien pour lui, il faut
+ * utiliser « Réessayer » sur la page de l'écran (`screensToCleanUp`).
  */
 export function tallyClientStateJobs(
   jobs: readonly Pick<Job, "type" | "status" | "error" | "payload">[],
   ownedScreenIds: readonly string[],
-  cleanup: ReadonlyMap<string, ScreenCleanup> = new Map(),
+  cleanup: ReadonlyMap<string, ScreenCleanup>,
 ) {
   const owned = new Set(ownedScreenIds);
   let done = 0;
@@ -293,10 +295,33 @@ export function tallyClientStateJobs(
 export function summarizeClientStateJobs(
   jobs: readonly Pick<Job, "type" | "status" | "error" | "payload">[],
   ownedScreenIds: readonly string[],
-  cleanup: ReadonlyMap<string, ScreenCleanup> = new Map(),
+  cleanup: ReadonlyMap<string, ScreenCleanup>,
 ) {
   const { total, done, failed, running } = tallyClientStateJobs(jobs, ownedScreenIds, cleanup);
   return { total, done, failed, running };
+}
+
+/**
+ * T33b : les écrans comptés dans `elsewhere` par `tallyClientStateJobs`
+ * (échec du suivi sur un écran qui n'est plus au client, pas nettoyé dans
+ * Xibo), sans doublon, dans l'ordre des tâches. Pour le lien vers la page de
+ * l'écran sur la fiche du client (équipe Tevee seulement).
+ */
+export function screensToCleanUp(
+  jobs: readonly Pick<Job, "type" | "status" | "error" | "payload">[],
+  ownedScreenIds: readonly string[],
+  cleanup: ReadonlyMap<string, ScreenCleanup>,
+): string[] {
+  const owned = new Set(ownedScreenIds);
+  const ids: string[] = [];
+  for (const j of jobs) {
+    const r = jobOutcome(j, owned, cleanup);
+    const screenId = j.payload.screenId;
+    if (r.outcome === "failed" && r.elsewhere && typeof screenId === "string" && !ids.includes(screenId)) {
+      ids.push(screenId);
+    }
+  }
+  return ids;
 }
 
 /**
@@ -430,26 +455,41 @@ async function cleanupOfScreensElsewhere(
   rows: readonly Job[],
   owned: ReadonlySet<string>,
 ): Promise<Map<string, ScreenCleanup>> {
-  // Écran → date de la tâche du suivi la plus récente sur lui.
-  const since = new Map<string, Date>();
-  for (const j of rows) {
-    const screenId = j.payload.screenId;
-    if (j.type !== "prepare_screen" || j.status !== "failed" || typeof screenId !== "string" || owned.has(screenId)) {
-      continue;
-    }
-    const at = since.get(screenId);
-    if (!at || j.createdAt > at) since.set(screenId, j.createdAt);
-  }
+  // Tâches du suivi en échec sur un écran qui n'est plus au client.
+  const sources = rows.filter(
+    (j) =>
+      j.type === "prepare_screen" &&
+      j.status === "failed" &&
+      typeof j.payload.screenId === "string" &&
+      !owned.has(j.payload.screenId),
+  );
   const cleanup = new Map<string, ScreenCleanup>();
-  if (since.size === 0) return cleanup;
-  const ids = [...since.keys()];
+  if (sources.length === 0) return cleanup;
+  const ids = [...new Set(sources.map((j) => j.payload.screenId as string))];
   const screenIdKey = sql<string>`(${jobs.payload} ->> 'screenId')`;
+  // T33b : « plus récente » se compare EN BASE (à la microseconde), pas en
+  // JavaScript (à la milliseconde) : une libération créée dans la même
+  // milliseconde que la tâche du suivi, mais après elle, compte bien.
+  // Référence : la tâche du suivi la plus récente sur le même écran.
+  const source = alias(jobs, "cleanup_source");
+  const since = tx
+    .select({ at: sql`max(${source.createdAt})` })
+    .from(source)
+    .where(
+      and(
+        inArray(
+          source.id,
+          sources.map((j) => j.id),
+        ),
+        eq(sql`(${source.payload} ->> 'screenId')`, screenIdKey),
+      ),
+    );
   const later = await tx
-    .select({ screenId: screenIdKey, status: jobs.status, error: jobs.error, createdAt: jobs.createdAt })
+    .select({ screenId: screenIdKey, status: jobs.status, error: jobs.error })
     .from(jobs)
-    .where(and(eq(jobs.type, "prepare_screen"), inArray(screenIdKey, ids)));
-  for (const [id, at] of since) {
-    const after = later.filter((j) => j.screenId === id && j.createdAt > at && j.error !== JOB_REPLACED_BY_ASSIGNMENT);
+    .where(and(eq(jobs.type, "prepare_screen"), inArray(screenIdKey, ids), sql`${jobs.createdAt} > (${since})`));
+  for (const id of ids) {
+    const after = later.filter((j) => j.screenId === id && j.error !== JOB_REPLACED_BY_ASSIGNMENT);
     if (after.length === 0) continue;
     cleanup.set(
       id,

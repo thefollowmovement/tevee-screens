@@ -14,7 +14,7 @@ import {
   translateAdminPlural,
   type AdminKey,
 } from "@/i18n/admin";
-import { loadClientScreensState } from "@/server/admin/client-state";
+import { loadClientScreensStateWithLinks } from "@/server/admin/client-state";
 import { loadAdminClient } from "@/server/admin/overview";
 import { NotFoundError } from "@/server/auth";
 import { requireAdminSpace } from "@/server/auth/next";
@@ -87,7 +87,10 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
   }
   const { client, users, screens, restaurants, restaurantAccess } = detail;
   // T32 : ce qui se passe sur ses écrans après sa désactivation / réactivation.
-  const screensState = await loadClientScreensState(session.ctx, client, new Date(), { locale });
+  // T33b : avec les liens vers la page des écrans partis à nettoyer.
+  const { view: screensState, screensToCleanUp } = await loadClientScreensStateWithLinks(session.ctx, client, new Date(), {
+    locale,
+  });
   const restaurantNames = new Map(restaurants.map((r) => [r.id, r.name]));
   const restaurantChoices = restaurants.map((r) => ({ id: r.id, name: r.name }));
   const severalRestaurants = restaurants.length > 1;
@@ -163,6 +166,18 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
             <p role="status" className="font-semibold text-prune-noir" data-etat={screensState.kind ?? undefined}>
               {screensState.text}
             </p>
+          )}
+          {/* T33b : écran qui n'est plus au client, pas nettoyé dans Xibo → sa page, où se trouve « Réessayer ». */}
+          {screensToCleanUp.length > 0 && (
+            <ul className="flex flex-wrap gap-2" aria-label={t("admin.client.screensState.cleanUpLinks")} data-testid="ecrans-a-nettoyer">
+              {screensToCleanUp.map((link) => (
+                <li key={link.href}>
+                  <Link href={link.href} className={outlineButton}>
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           )}
           {screensState.suspendedText && <p className="text-sm text-prune/80">{screensState.suspendedText}</p>}
           {/* T33 : client désactivé, arrêt incomplet → relancer le retrait sans le réactiver. */}
