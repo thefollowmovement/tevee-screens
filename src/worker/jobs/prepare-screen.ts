@@ -73,7 +73,7 @@ import {
   type XiboPlaylist,
   type XiboScheduleEvent,
 } from "@/server/xibo";
-import { errorMessage } from "../deps";
+import { logNamedError } from "../log-text";
 import { isJobClientActive } from "./client-active";
 import { layoutFromUsage } from "./fullscreen-content";
 import { JobRefusedError, type JobHandler, type JobRun } from "./runner";
@@ -207,7 +207,7 @@ async function renameIfPossible(c: Ctx, what: string, action: () => Promise<void
     await action();
   } catch (error) {
     if (!(error instanceof XiboError) || error instanceof XiboUnavailableError) throw error;
-    c.run.deps.logger.warn(`Tâche ${c.run.job.id} : ${what} non renommé (${errorMessage(error)}), on continue.`);
+    c.run.deps.logger.warn(`Tâche ${c.run.job.id} : ${what} non renommé (${logNamedError(error)}), on continue.`);
   }
 }
 

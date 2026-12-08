@@ -26,6 +26,7 @@ import {
   type XiboClient,
   type XiboMediaReleaseState,
 } from "@/server/xibo";
+import { logError, logValue } from "../log-text";
 import { JobRefusedError, type JobOutcome, type JobRun } from "./runner";
 
 /** Clé du payload : `{ "<id média Xibo>": "<début de l'attente, ISO>" }`. */
@@ -167,11 +168,11 @@ export async function waitForMedia(
   const waited = now.getTime() - since.getTime();
   if (waited >= deps.config.mediaConversionWaitMs) {
     deps.logger.warn(
-      `Tâche ${job.id} (${job.type}) : média Xibo n° ${key} toujours en cours de conversion après ${Math.round(waited / 60_000)} min ; abandon.`,
+      `Tâche ${job.id} (${job.type}) : média Xibo n° ${logValue(key)} toujours en cours de conversion après ${Math.round(waited / 60_000)} min ; abandon.`,
     );
     throw new JobRefusedError(messages.timeout);
   }
-  deps.logger.info(`Tâche ${job.id} (${job.type}) : média Xibo n° ${key} en cours de conversion (${error.message}) ; nouvel essai prévu.`);
+  deps.logger.info(`Tâche ${job.id} (${job.type}) : média Xibo n° ${logValue(key)} en cours de conversion (${logError(error)}) ; nouvel essai prévu.`);
   const remaining = deps.config.mediaConversionWaitMs - waited;
   return { status: "waiting", message: messages.waiting, retryInMs: Math.max(1, Math.min(deps.config.mediaConversionRecheckMs, remaining)) };
 }

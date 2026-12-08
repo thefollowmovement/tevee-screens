@@ -39,7 +39,7 @@ describe("T14y — coupe à 100 unités : jamais au milieu d'un échappement", (
   });
 
   it("comportements gardés : graphème démesuré coupé à 100, emoji jamais coupé, moitié d'emoji échappée", () => {
-    expect(logValue(`a${"́".repeat(300)}`)).toBe(`a${"́".repeat(99)}…`);
+    expect(logValue(`a${"\u0301".repeat(300)}`)).toBe(`a${"\u0301".repeat(99)}…`);
     expect(logValue(`${"x".repeat(99)}😀`)).toBe(`${"x".repeat(99)}…`);
     expect(logValue("🇫🇷".repeat(26))).toBe(`${"🇫🇷".repeat(25)}…`);
     expect(logValue("a\ud83db")).toBe("a\\ud83db");
@@ -67,7 +67,7 @@ describe("T14y — caractères de mise en forme bidirectionnelle échappés", ()
   });
 
   it("joints de graphème ordinaires (ZWJ d'une famille, ZWNJ) : jamais échappés", () => {
-    expect(logValue("👨‍👩‍👧")).toBe("👨‍👩‍👧");
+    expect(logValue("👨\u200d👩\u200d👧")).toBe("👨\u200d👩\u200d👧");
     expect(logValue("a\u200cb")).toBe("a\u200cb");
   });
 });
