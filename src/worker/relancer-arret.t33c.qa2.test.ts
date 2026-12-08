@@ -7,7 +7,7 @@
 //   - isolation A / B (fiches, tâches, textes) ;
 //   - « Réessayer » réussi → « Tout est arrêté » (pas de faux échec permanent) ;
 //   - client actif : fiche « remis en route » inchangée ;
-//   - limite connue (ii) de la décision T33c en `it.fails`.
+//   - ancienne limite (ii) de la décision T33c, corrigée en T33d.
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nextId } from "../../mock-xibo/state";
@@ -450,13 +450,13 @@ describe("T33c QA tour 2 — client actif", () => {
   });
 });
 
-describe("T33c QA tour 2 — limite connue (ii), décision T33c, non bloquant", () => {
-  // Limite (ii) écrite dans docs/decisions.md (T33c) : la dernière tâche de
-  // suivi de A sur l'écran a RÉUSSI (remise en route qui a remis le
-  // « toujours »), puis la libération rate, puis désactivation → rien n'est
-  // repris, la fiche dit « Tout est arrêté » alors que la liste de A passe
-  // encore sur l'écran libéré. Ticket de suite (T33d).
-  it.fails("[limite connue (ii)] remise en route réussie, libération ratée, désactivation : pas de « Tout est arrêté »", async () => {
+describe("T33c QA tour 2 — limite (ii) de T33c, corrigée en T33d", () => {
+  // Ancienne limite (ii) de la décision T33c, corrigée en T33d : la dernière
+  // tâche de suivi de A sur l'écran a RÉUSSI (remise en route qui a remis le
+  // « toujours »), puis la libération rate, puis désactivation. Depuis T33d,
+  // cette remise en route (dernière tâche de A sur l'écran, qui n'est pas un
+  // arrêt) est reprise tant que la libération n'a pas réussi.
+  it("[corrigé T33d (ii)] remise en route réussie, libération ratée, désactivation : pas de « Tout est arrêté »", async () => {
     await setA(false, NOW);
     await setA(true, later(30_000));
     s3 = await screenRow(s3.id);
