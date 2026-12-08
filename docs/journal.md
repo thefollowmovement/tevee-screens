@@ -2,6 +2,20 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-08 23:30 — Session automatique
+- Tickets fusionnés :
+  - **T14y — journal technique du worker** (commit de fusion 39d0d9e, 2 tours ; relecteur APPROUVÉ et QA VALIDÉ à la session précédente). Rien de visible pour le commerçant ni sur les écrans. La vérification complète sur sa branche a donné 10 533 tests verts et **1 échec** dû à la charge de la machine (un test qui démarre un vrai worker puis l'arrête : l'arrêt a été demandé deux fois de suite et le code de sortie était 1). Ce test passe seul ; la suite complète a ensuite été relancée sur T14z, qui contient tout T14y : **verte**. Construction verte.
+  - **T14z — suite de T14y** (commit de fusion 9200ad4, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** avec 33 tests de cas limites ; vérification complète **verte** : 537 fichiers, 10 584 tests avec le vrai ffmpeg ; construction verte). Toujours seulement le journal technique du worker :
+    - la fonction qui écrit une erreur dans le journal ne peut plus jamais planter, même sur une erreur bizarre ;
+    - les autres lignes du journal qui citent un message de Xibo ou de ffmpeg (envoi de médias, version longue des vidéos, préparation d'écran, synchro, réconciliation, échec d'une tâche) sont maintenant sur une seule ligne, échappées et coupées à 300 caractères, en gardant le nom de l'erreur au début ;
+    - ce qui est écrit en base (messages d'alerte de l'admin, erreur d'une tâche) **ne change pas** : vérifié par des tests.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) T14z découpé depuis les notes T14y de la section T14 ; le journal garde le nom de l'erreur (« XiboValidationError: … ») — écrit dans `docs/decisions.md` (section T14z). Pour gagner du temps, T14z a été développé à partir de la branche T14y pendant la vérification de T14y. Petites reprises non bloquantes notées dans la section T14 du backlog (quelques lignes du journal encore brutes, qui concernent surtout des erreurs de notre base). Le faux `ffmpeg` est toujours sur la machine des sessions : vérifications lancées avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Rien ne change sur les écrans ni dans l'interface : campagnes, diffusion express, publication, alertes de l'admin gardent les mêmes textes.
+  2. Facultatif : provoquer un refus réel de Xibo (par exemple couper Xibo pendant une synchro, ou renommer à la main dans Xibo le groupe d'un écran puis cliquer « Réessayer » sur sa page), puis lire le journal du worker. Chaque message doit tenir sur **une seule ligne**, commencer par le nom de l'erreur (« XiboValidationError: … » par exemple), être coupé par « … » s'il est long ; les sauts de ligne du message de Xibo y apparaissent sous la forme `\n`. Le texte de l'alerte dans l'admin doit rester celui d'avant.
+- Prochain ticket : les points restants de la section T14 (durcissement). **Toujours en attente de vos choix** : votre relevé T27 (débloque T30b) ; version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; T25 gelé en attendant votre essai chronométré ; limites d'envoi et d'espace disque par client ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
 ## 2026-12-08 20:15 — Session automatique
 - Tickets fusionnés : aucun cette fois (voir ci-dessous : T14y est prêt, il ne manque que la vérification complète).
 - Ticket prêt mais pas encore fusionné : **T14y — journal technique du worker** (branche `feat/T14y-journal-worker`, 2 tours ; relecteur **APPROUVÉ** et QA **VALIDÉ** aux deux tours ; construction verte). Rien de visible pour le commerçant ni sur les écrans : seulement les lignes d'avertissement que le worker écrit dans son journal quand il cite une valeur venue de Xibo (nom de layout, message d'erreur…). Ce qui change :
