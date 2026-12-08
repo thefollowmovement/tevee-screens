@@ -2,6 +2,23 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-08 17:35 — Session automatique
+- Tickets fusionnés :
+  - **T33d — libération d'écran ratée prise en compte dans l'arrêt d'un client** (commit de fusion 07b9240, 1 tour ; relecteur APPROUVÉ et QA VALIDÉ à la session précédente ; vérification complète **verte** : 523 fichiers, 10 358 tests avec le vrai ffmpeg ; construction verte). Cas courant corrigé : un client actif dont on libère un écran pendant que Xibo est injoignable, puis qu'on désactive pour la première fois. Sa fiche disait « Tout est arrêté » alors que sa liste passait encore sur cet écran ; elle dit maintenant « Arrêt incomplet », avec le lien vers la page de l'écran à nettoyer.
+  - **T33e — suite de T33d** (commit de fusion ae3ff50, 2 tours ; vérification complète **verte** : 526 fichiers, 10 393 tests avec le vrai ffmpeg ; construction verte). Sur la fiche admin d'un client désactivé :
+    - Un client qui n'a **plus aucun écran** (tous libérés, l'un sans succès) puis qu'on désactive : la fiche n'affichait rien du tout ; elle affiche maintenant « Arrêt incomplet » avec le lien vers l'écran à nettoyer. Une fois l'écran nettoyé (« Réessayer » sur la page de l'écran), plus rien n'est signalé.
+    - Un arrêt « sauté » par le worker (écran déjà parti chez quelqu'un d'autre) n'est plus compté comme un arrêt réussi.
+    - Au tour 1, la QA a trouvé un cas encore faux (client désactivé, réactivé sans écran, à qui on rend un ancien écran puis qu'on libère mal, puis redésactivé : « Tout est arrêté » à tort) : corrigé au tour 2.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) l'état d'arrêt d'un client sans plus aucun écran est **calculé** à partir de l'historique des écrans, sans créer de tâche vide (pas de nouveau type de tâche ni de changement de la base) ; écrit dans `docs/decisions.md` (section T33e).
+- Limite connue, **décision de Mehdi** si tu veux aller plus loin (T33e était la seule suite permise sur ce sujet) : après « désactivé → réactivé alors qu'il n'a plus rien → redésactivé », la fiche relit l'ancien suivi de désactivation pour les campagnes et les diffusions express (seule la partie « écrans » est recalculée). Cas rare, sans effet sur ce qui passe à l'écran.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Prendre un client de test avec un seul écran. Couper l'accès à Xibo (ou attendre une panne), libérer l'écran depuis l'admin : la libération échoue.
+  2. Remettre Xibo, puis désactiver le client. Ouvrir sa fiche : elle doit dire « Arrêt incomplet » avec le lien « Ouvrir la page de l'écran à nettoyer ». Dans Xibo, vérifier que la liste du client passe bien encore sur cet écran.
+  3. Cliquer le lien, puis « Réessayer » sur la page de l'écran. Dans Xibo, vérifier que la programmation et la liste du client ont disparu de l'écran ; la fiche du client ne doit plus rien signaler.
+  4. Même parcours avec un écran encore attribué au client au moment de la désactivation : vérifier dans Xibo que l'événement planifié est bien retiré, puis que la fiche dit « Tout est arrêté ».
+- Prochain ticket : il ne reste plus de ticket « À faire » prêt hors de la section T14 (durcissement) ; T30b, T19b et T25 attendent tes réponses. La prochaine session reprend les points restants de la section T14.
+
 ## 2026-12-08 14:20 — Session automatique
 - Tickets fusionnés :
   - **T33c — deux défauts anciens de la désactivation d'un client** (commit de fusion de33f1b, 2 tours ; relecteur APPROUVÉ et QA VALIDÉ à la session précédente ; vérification complète **verte** : 519 fichiers, 10 190 tests avec le vrai ffmpeg ; construction verte). Sur la fiche admin d'un client désactivé :
