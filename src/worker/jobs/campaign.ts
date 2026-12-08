@@ -44,6 +44,9 @@
 // Xibo d'un autre (autre dossier, autre nom) n'est jamais touché. Les campagnes
 // Xibo précédentes de cette campagne restent en base (`xibo_previous_campaigns`)
 // jusqu'à ce que le ménage les ait retirées.
+// T31b : de même, un ÉVÉNEMENT enregistré en base n'est supprimé ou réécrit
+// qu'après relecture du planning, s'il est à nous (`ownRecordedEvents`) ;
+// sinon sa ligne est oubliée et il n'est jamais touché.
 //
 // IDEMPOTENT : chaque objet est cherché (playlist par son nom exact dans le
 // dossier du client, layout par le rapport d'utilisation de sa playlist —
