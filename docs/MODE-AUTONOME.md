@@ -37,6 +37,7 @@ Le verrou est la branche distante `verrou/equipe` (jamais fusionnée, jamais sur
 - e2e : `PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome`, avec un port libre via `E2E_PORT`.
 - Si des tests média (`media*.test.ts`, ffmpeg/ffprobe) échouent alors que le ticket n'y touche pas : la machine peut avoir un faux `ffmpeg` dans `/usr/local/bin` (vu le 2026-11-25). Relance-les avec le vrai : depuis T14e, `FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe npx vitest run …` suffit (l'app, le worker et les tests média lisent ces deux variables au même endroit) ; l'ancienne méthode marche toujours : `PATH=$(echo $PATH | tr ':' '\n' | grep -v '^/usr/local/bin$' | paste -sd:) npx vitest run …`. S'ils passent, ce n'est pas le ticket. Note-le au journal.
 - N'arrête que tes propres processus (jamais de `pkill` large).
+- L'outil d'écriture de fichiers des sous-agents transforme parfois les séquences `\uXXXX` d'un test en caractères invisibles bruts (vu le 2026-12-08, T14y) : demander dans chaque brief de vérifier par script, après écriture, qu'aucun caractère invisible brut n'a été introduit (`grep -P` avec `\x{…}` échoue sur cette machine : utiliser Python).
 - Le test d'hygiène du dépôt n'accepte que des URL locales ou `example.com` dans le code et les tests.
 - N'écris **jamais** en toutes lettres, dans un fichier du dépôt, le nom de la variable interne de Next (deux soulignés, NEXT, PRIVATE) : le test d'architecture le refuse. Écris « variable interne de Next ».
 - Jamais de jargon Xibo, de chemin d'API ni de code HTTP dans ce que voit le commerçant.

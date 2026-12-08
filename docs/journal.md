@@ -2,6 +2,20 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-08 20:15 — Session automatique
+- Tickets fusionnés : aucun cette fois (voir ci-dessous : T14y est prêt, il ne manque que la vérification complète).
+- Ticket prêt mais pas encore fusionné : **T14y — journal technique du worker** (branche `feat/T14y-journal-worker`, 2 tours ; relecteur **APPROUVÉ** et QA **VALIDÉ** aux deux tours ; construction verte). Rien de visible pour le commerçant ni sur les écrans : seulement les lignes d'avertissement que le worker écrit dans son journal quand il cite une valeur venue de Xibo (nom de layout, message d'erreur…). Ce qui change :
+  - une valeur très longue est coupée proprement (« … »), sans jamais couper un emoji ni une séquence d'échappement au milieu ;
+  - les caractères qui peuvent faire afficher une ligne à l'envers dans un terminal, et les barres obliques, sont écrits de façon visible ;
+  - la même règle s'applique maintenant aux campagnes, à la diffusion express et à la préparation plein écran (avant : campagnes seulement), et aux messages d'erreur de Xibo (limités à 300 caractères).
+  - Au tour 1, ma vérification complète (10 556 tests) a trouvé **1 échec** : une règle du projet veut un seul endroit du code qui découpe les textes en caractères, et le nouveau module en avait un second. Corrigé au tour 2 (et la coupe est devenue beaucoup plus rapide sur une valeur énorme). La nouvelle vérification complète (~57 min sur la machine des sessions) ne tenait plus dans le temps : la prochaine session la lance et fusionne, sans nouveau tour.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) T14y découpé depuis la section T14 (notes T31d) ; messages d'erreur de Xibo dans le journal limités à 300 caractères (les noms et valeurs à 100). Petites reprises non bloquantes notées dans la section T14 du backlog (dont : d'autres lignes du journal du worker à faire passer par la même règle). Leçon ajoutée au manuel des sessions : l'outil d'écriture des sous-agents peut glisser des caractères invisibles dans les tests, à vérifier par script.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Rien ne change sur les écrans : ni campagnes, ni diffusion express, ni publication.
+  2. Facultatif : provoquer une erreur réelle de Xibo (par exemple supprimer un écran côté Xibo pendant une diffusion express), puis regarder le journal du worker : la ligne d'avertissement doit tenir sur **une seule ligne**, lisible, coupée par « … » si elle est longue ; les sauts de ligne du message de Xibo y apparaissent sous la forme `\n`.
+- Prochain ticket : **terminer T14y** (vérification complète + construction après intégration de `develop`, puis fusion, sans nouveau tour), puis les points restants de la section T14. **Toujours en attente de vos choix** : votre relevé T27 (débloque T30b) ; version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; T25 gelé en attendant votre essai chronométré ; limites d'envoi et d'espace disque par client ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée ».
+
 ## 2026-12-08 17:35 — Session automatique
 - Tickets fusionnés :
   - **T33d — libération d'écran ratée prise en compte dans l'arrêt d'un client** (commit de fusion 07b9240, 1 tour ; relecteur APPROUVÉ et QA VALIDÉ à la session précédente ; vérification complète **verte** : 523 fichiers, 10 358 tests avec le vrai ffmpeg ; construction verte). Cas courant corrigé : un client actif dont on libère un écran pendant que Xibo est injoignable, puis qu'on désactive pour la première fois. Sa fiche disait « Tout est arrêté » alors que sa liste passait encore sur cet écran ; elle dit maintenant « Arrêt incomplet », avec le lien vers la page de l'écran à nettoyer.
