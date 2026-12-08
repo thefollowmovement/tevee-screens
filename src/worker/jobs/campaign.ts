@@ -599,10 +599,11 @@ function eventTypeOf(e: XiboScheduleEvent): "campaign" | "other" | "unreadable" 
   return type === XIBO_EVENT_TYPE.campaign ? "campaign" : "other";
 }
 
-/** Valeur brute du type, pour le journal du worker (`undefined`, `null`, objet…). */
+/** Valeur brute du type, pour le journal du worker (`undefined`, `null`, objet…), tronquée à 100 caractères. */
 function rawType(e: XiboScheduleEvent): string {
   const value: unknown = e.eventTypeId;
-  return value === undefined ? "absent" : (JSON.stringify(value) ?? String(value));
+  const raw = value === undefined ? "absent" : (JSON.stringify(value) ?? String(value));
+  return raw.length > 100 ? `${raw.slice(0, 100)}…` : raw;
 }
 
 async function removeEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<void> {
@@ -625,36 +626,47 @@ async function removeEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<void> 
  * renvoyé est refiltré par campagne ET par type (T30a : seulement le type
  * « campagne », le seul que crée cette tâche ; jamais une commande planifiée,
  * un layout ou tout autre type lisible, même s'il vise l'une de nos campagnes
- * Xibo). T31c : type absent ou illisible → retiré seulement si tous ses
- * groupes d'écrans sont ceux du client (`eventTypeOf`), ligne au journal.
+ * Xibo). T31c : les lignes sont regroupées par numéro d'événement ; type absent
+ * ou illisible (`eventTypeOf`) → retiré seulement si TOUTES les lignes de ce
+ * numéro sont à nous (`foreignEventReason` : campagne Xibo à nous, groupes
+ * d'écrans du client), comme `ownRecordedEvents`, avec une ligne au journal.
  */
 async function removeUnrecordedEvents(c: Ctx, ours: Set<number>): Promise<void> {
   if (ours.size === 0) return;
   const known = new Set(
     (await c.run.data.campaigns.listXiboEvents(c.run.access, c.campaign.id)).map((e) => e.xiboEventId),
   );
-  /** Groupes du client, lus seulement si un événement au type illisible le demande. */
-  let clientGroups: Set<number> | undefined;
+  // T31c : un même événement peut revenir en plusieurs lignes (une par groupe
+  // d'écrans, doublon, filtre ignoré) : on juge toutes ses lignes ensemble.
+  const rowsById = new Map<number, XiboScheduleEvent[]>();
   for (const xiboCampaignId of ours) {
-    const events = await c.xibo.listScheduleEvents({ campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign });
-    for (const e of events) {
+    for (const e of await c.xibo.listScheduleEvents({ campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign })) {
       const eventId = readXiboId(e.eventId);
       if (eventId === null || known.has(eventId)) continue;
-      const type = eventTypeOf(e);
-      if (readXiboId(e.campaignId) !== xiboCampaignId || type === "other") continue;
-      if (type === "unreadable") {
-        // T31c : type absent ou illisible → à nous seulement si tous ses groupes sont ceux du client.
-        clientGroups ??= await clientGroupIds(c);
-        const ours = onlyClientGroups(e, clientGroups);
-        warnOf(c)(
-          `événement Xibo n° ${eventId} (campagne Xibo n° ${xiboCampaignId}) : type d'événement (eventTypeId) ${rawType(e)}, ${ours ? "groupes d'écrans du client : retiré" : "groupes d'écrans absents, illisibles ou pas à ce client : jamais touché"}.`,
-        );
-        if (!ours) continue;
-      }
-      // Groupes notés pour collectNow (filtrés ensuite : seulement ceux du client).
-      for (const groupId of eventGroupIds(e)) if (groupId !== null) c.touched.add(groupId);
-      await ignoreNotFound(() => c.xibo.deleteScheduleEvent(eventId));
+      rowsById.set(eventId, [...(rowsById.get(eventId) ?? []), e]);
     }
+  }
+  /** Groupes du client, lus seulement si un événement au type illisible le demande. */
+  let clientGroups: Set<number> | undefined;
+  for (const [eventId, rows] of rowsById) {
+    const candidates = rows.filter((e) => {
+      const xiboCampaignId = readXiboId(e.campaignId);
+      return xiboCampaignId !== null && ours.has(xiboCampaignId) && eventTypeOf(e) !== "other";
+    });
+    if (candidates.length === 0) continue;
+    // Type « campagne » lisible sur l'une de nos campagnes Xibo : retiré, comme avant T31c.
+    if (!candidates.some((e) => eventTypeOf(e) === "campaign")) {
+      // T31c : type absent ou illisible → à nous seulement si toutes les lignes de ce numéro le sont.
+      const groups = (clientGroups ??= await clientGroupIds(c));
+      const clientOnly = rows.every((e) => foreignEventReason(e, ours, groups) === null);
+      warnOf(c)(
+        `événement Xibo n° ${eventId} (campagne Xibo n° ${String(candidates[0]!.campaignId)}) : type d'événement (eventTypeId) ${rawType(candidates[0]!)}, ${clientOnly ? "groupes d'écrans du client : retiré" : "groupes d'écrans absents, illisibles ou pas à ce client : jamais touché"}.`,
+      );
+      if (!clientOnly) continue;
+    }
+    // Groupes notés pour collectNow (filtrés ensuite : seulement ceux du client).
+    for (const e of rows) for (const groupId of eventGroupIds(e)) if (groupId !== null) c.touched.add(groupId);
+    await ignoreNotFound(() => c.xibo.deleteScheduleEvent(eventId));
   }
 }
 

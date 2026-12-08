@@ -437,18 +437,15 @@ describe("QA T31c — isolation A/B avec la tolérance sur le type", () => {
     expect(collectedGroups(from)).not.toContain(g(s2));
   });
 
-  // DÉFAUT (non bloquant) — critère 4 « la même règle dans foreignEventReason et
-  // removeUnrecordedEvents » : pour un événement ENREGISTRÉ, toutes les lignes de
-  // GET /schedule qui portent son numéro doivent être à nous (T31b) ; le ménage,
-  // lui, juge chaque ligne SÉPARÉMENT. Si Xibo renvoie le même événement en deux
-  // lignes (une par groupe d'écrans, ou doublon de cache, T23), dont l'une vise
-  // l'écran de B, la ligne « écran de A » suffit au ménage pour le supprimer :
-  // un événement au type illisible qui vise l'écran de B est touché, contrairement
-  // à la décision T31c (« on ne touche jamais l'écran d'un autre »). Contenu
-  // concerné : toujours NOTRE campagne Xibo (rien de B n'est supprimé).
-  // Piste : dans le ménage, regrouper les lignes par numéro et n'agir que si
-  // toutes sont à nous (comme `ownRecordedEvents`).
-  it.fails("ménage : même numéro renvoyé en deux lignes (écran de A, écran de B), type illisible, NON enregistré : jamais touché", async () => {
+  // Ancien DÉFAUT (it.fails au tour 1, corrigé au tour 2) — critère 4 « la même
+  // règle dans foreignEventReason et removeUnrecordedEvents » : pour un événement
+  // ENREGISTRÉ, toutes les lignes de GET /schedule qui portent son numéro doivent
+  // être à nous (T31b) ; le ménage jugeait chaque ligne SÉPARÉMENT. Si Xibo renvoie
+  // le même événement en deux lignes (une par groupe d'écrans, ou doublon de cache,
+  // T23), dont l'une vise l'écran de B, la ligne « écran de A » suffisait au ménage
+  // pour le supprimer. Le ménage regroupe maintenant les lignes par numéro et, au
+  // type illisible, n'agit que si toutes sont à nous (comme `ownRecordedEvents`).
+  it("ménage : même numéro renvoyé en deux lignes (écran de A, écran de B), type illisible, NON enregistré : jamais touché", async () => {
     const ca = await createAndSync([(await makeMedia("Café", b.ids.A)).id], [s1.id]);
     const extra = addMockEvent({ campaignId: await xiboCampaignOf(ca.id), displayGroupIds: [g(s1), g(s2)] });
     const before = structuredClone(extra);
