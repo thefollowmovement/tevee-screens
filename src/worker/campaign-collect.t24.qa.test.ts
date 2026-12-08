@@ -196,9 +196,15 @@ describe("QA T24 — pannes Xibo", () => {
 
   it("Xibo entièrement coupé au premier essai de suppression, puis revenu : campagne supprimée, écrans prévenus", async () => {
     const c = await createAndSync();
-    b.mock.control({ type: "http", path: "/api/*", network: true, times: 3 });
+    // T31b : le premier essai commence par des lectures (le nombre de requêtes
+    // coupées ne dit plus combien d'essais échouent) : Xibo coupé pendant tout
+    // le premier essai, puis revenu.
+    b.mock.control({ type: "http", path: "/api/*", network: true });
     const before = mark();
     const { job: j } = await deleteCampaign(b.ctx.a, c.id, opts());
+    expect(await runNextJob(b.deps, JOB_HANDLERS)).toBe(true);
+    expect((await job(j.id)).status).toBe("pending");
+    b.mock.clearFaults();
     await runAll();
     expect((await job(j.id)).status).toBe("succeeded");
     expect(await campaignRow(c.id)).toBeUndefined();
