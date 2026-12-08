@@ -4,6 +4,9 @@
 // journal démesurée, coupée en plusieurs lignes ou trompeuse. Affichage
 // seulement : aucune décision ne dépend de ce texte.
 
+// Découpe en graphèmes partagée (T14n) : un seul endroit du code la construit.
+import { splitGraphemes } from "./text";
+
 /** Longueur affichée d'une valeur (unités UTF-16, hors « … » final). */
 export const LOG_VALUE_MAX_LENGTH = 100;
 /**
@@ -26,8 +29,6 @@ const SHORT_ESCAPES: Record<string, string> = { "\n": "\\n", "\r": "\\r", "\t": 
 /** Séquence d'échappement déjà écrite par `JSON.stringify` (`\n`, `\"`, `\\`, `\u001b`…) : insécable. */
 const JSON_ESCAPE = /(\\u[0-9a-fA-F]{4}|\\[^])/u;
 
-// Langue explicite (comme `src/server/text.ts`) : la découpe ne dépend pas de la machine.
-const graphemes = new Intl.Segmenter("fr", { granularity: "grapheme" });
 
 /**
  * Forme du texte à écrire :
@@ -51,21 +52,20 @@ function escapeCodePoint(ch: string, form: Form): string {
  * Morceaux insécables du texte affiché : un graphème (emoji, drapeau, lettre
  * et ses accents…) ou une séquence d'échappement, chacun donné point de code
  * par point de code (déjà échappés) pour le seul cas d'un graphème démesuré.
+ * Produits un à un : la découpe s'arrête dès que la limite est atteinte.
  */
-function pieces(text: string, form: Form): string[][] {
-  const out: string[][] = [];
+function* pieces(text: string, form: Form): Generator<string[], void, undefined> {
   const parts = form === "json" ? text.split(JSON_ESCAPE) : [text];
-  parts.forEach((part, index) => {
+  for (const [index, part] of parts.entries()) {
     // Avec `split` et un groupe capturant, les indices impairs sont les séquences d'échappement.
     if (form === "json" && index % 2 === 1) {
-      out.push([part]);
-      return;
+      yield [part];
+      continue;
     }
-    for (const { segment } of graphemes.segment(part)) {
-      out.push(Array.from(segment, (ch) => escapeCodePoint(ch, form)));
+    for (const segment of splitGraphemes(part)) {
+      yield Array.from(segment, (ch) => escapeCodePoint(ch, form));
     }
-  });
-  return out;
+  }
 }
 
 /**
@@ -76,25 +76,31 @@ function pieces(text: string, form: Form): string[][] {
  * lettre suivie de centaines d'accents) est coupé entre deux points de code
  * (échappés entiers).
  */
-function fit(parts: string[][], max: number): string {
-  const all = parts.map((p) => p.join(""));
-  const total = all.reduce((n, s) => n + s.length, 0);
-  if (total <= max) return all.join("");
+function fit(parts: Iterable<string[]>, max: number): string {
   let out = "";
-  for (const [index, piece] of all.entries()) {
+  for (const codePoints of parts) {
+    const piece = codePoints.join("");
     if (out.length + piece.length <= max) {
       out += piece;
       continue;
     }
+    // Premier morceau qui ne tient pas : la valeur est coupée, on s'arrête là.
     if (out === "") {
-      for (const ch of parts[index]!) {
+      for (const ch of codePoints) {
         if (out.length + ch.length > max) break;
         out += ch;
       }
     }
-    break;
+    return `${out}…`;
   }
-  return `${out}…`;
+  return out;
+}
+
+/** Morceaux d'un texte écrit entre guillemets. */
+function* quoted(text: string): Generator<string[], void, undefined> {
+  yield ['"'];
+  yield* pieces(text, "quoted");
+  yield ['"'];
 }
 
 /**
@@ -138,7 +144,7 @@ export function logValue(value: unknown, max: number = LOG_VALUE_MAX_LENGTH): st
  * distinct de 2). Pour une valeur dont le TYPE compte (ex. `eventTypeId`).
  */
 export function logJsonValue(value: unknown, max: number = LOG_VALUE_MAX_LENGTH): string {
-  if (typeof value === "string") return fit([['"'], ...pieces(value, "quoted"), ['"']], max);
+  if (typeof value === "string") return fit(quoted(value), max);
   try {
     // `Array.isArray` lève lui-même sur un proxy révoqué : dans le `try`.
     if (Array.isArray(value)) {
