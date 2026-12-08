@@ -510,26 +510,26 @@ describe("QA T31b — réponses de Xibo inattendues : jamais de double diffusion
     expect(await rowsOf(cb.id)).toHaveLength(1);
   });
 
-  // Comportement constaté et ASSUMÉ par la règle (même cas qu'un événement d'un
-  // autre type, T30a) : un type illisible n'est ni réécrit, ni supprimé, ni
-  // repris ; la synchro crée un passage neuf et l'ancien reste dans Xibo (le
-  // ménage T09b filtre aussi par type). Si Xibo renvoyait vraiment le type en
-  // texte, ce serait une double diffusion : à vérifier par Mehdi (forme de
-  // `eventTypeId` dans GET /schedule).
-  it("type renvoyé en texte non numérique (« campaign ») : jamais touché ni repris ; un passage neuf enregistré, l'ancien laissé tel quel", async () => {
+  // T31b constatait ici une DOUBLE DIFFUSION (type illisible → événement jugé
+  // « pas à nous », un passage neuf créé, l'ancien laissé : le ménage filtrait
+  // aussi par type). Décision T31c (`docs/decisions.md`) : un type absent ou
+  // illisible ne décide plus ; l'événement est à nous par sa campagne Xibo et
+  // ses groupes d'écrans → réécrit (PUT, type remis à « campagne »), un seul
+  // passage, ligne au journal du worker signalant le type.
+  it("type renvoyé en texte non numérique (« campaign ») : T31c, le même événement est réécrit, un seul passage, type signalé au journal", async () => {
     const ca = await createAndSync([(await makeMedia("Café", b.ids.A)).id], [s1.id]);
     const [row] = await rowsOf(ca.id);
-    const old = structuredClone(b.mock.state.events.get(row!.xiboEventId)!);
     rewriteSchedule((events) => events.map((e) => (Number(e.eventId) === row!.xiboEventId ? { ...e, eventTypeId: "campaign" } : e)));
     const from = mark();
     await resync(ca.id, [s1.id], b.ctx.a, { startTime: "18:00" });
-    expect(scheduleWritesOn(from, row!.xiboEventId)).toEqual([]);
-    expect(b.mock.state.events.get(row!.xiboEventId)).toEqual(old);
-    expect(warned(`événement Xibo n° ${row!.xiboEventId} enregistré en base`, "pas à nous", "type campaign")).toBe(true);
-    const rows = await rowsOf(ca.id);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.xiboEventId).not.toBe(row!.xiboEventId);
-    expect(campaignEventsOn(ca.id, g(s1)).map((e) => e.eventId).sort()).toEqual([row!.xiboEventId, rows[0]!.xiboEventId].sort());
+    expect(scheduleWritesOn(from, row!.xiboEventId)).toEqual([`PUT /api/schedule/${row!.xiboEventId}`]);
+    expect(since(from).filter((r) => r.method === "POST" && r.path === "/api/schedule")).toEqual([]);
+    expect(b.mock.state.events.get(row!.xiboEventId)!.eventTypeId).toBe(XIBO_EVENT_TYPE.campaign);
+    expect(warned(`événement Xibo n° ${row!.xiboEventId} enregistré en base`, "eventTypeId", '"campaign"')).toBe(true);
+    expect(warned("enregistré en base", "pas à nous")).toBe(false);
+    expect((await rowsOf(ca.id)).map((r) => r.xiboEventId)).toEqual([row!.xiboEventId]);
+    expect(campaignEventsOn(ca.id, g(s1)).map((e) => e.eventId)).toEqual([row!.xiboEventId]);
+    expect(anyCampaignEventsOn(g(s1))).toHaveLength(1);
   });
 });
 
