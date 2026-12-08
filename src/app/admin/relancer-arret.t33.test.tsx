@@ -351,7 +351,7 @@ describe("T33 (tour 3) — écran libéré dont le nettoyage dans Xibo a échou�
     await as("admin");
     const html = await page(f.ids.A);
     expect(visible(html)).toContain(
-      "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : refaites sa libération (ou sa préparation) depuis sa page, dans « Écrans ».",
+      "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».",
     );
     expect(visible(html)).not.toContain("Tout est arrêté");
     expect(html).not.toContain('data-testid="relancer-arret"');
@@ -363,7 +363,7 @@ describe("T33 (tour 3) — écran libéré dont le nettoyage dans Xibo a échou�
       await db().select().from(auditLog).where(and(eq(auditLog.action, "client.stop_retry"), eq(auditLog.clientId, f.ids.A))),
     ).toEqual([]);
     expect(visible(await page(f.ids.A, { erreur: "arret-ecran-ailleurs" }))).toContain(
-      "Un écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : refaites d'abord sa libération (ou sa préparation) depuis sa page, dans « Écrans ». Rien n'a été relancé.",
+      "Un écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : utilisez d'abord « Réessayer » sur sa page (lien ci-dessous, dans « Sur les écrans du client »). Rien n'a été relancé.",
     );
     await db().update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
     const en = visible(await page(f.ids.A, { erreur: "arret-ecran-ailleurs" }));

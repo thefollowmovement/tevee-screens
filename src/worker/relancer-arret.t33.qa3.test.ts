@@ -9,8 +9,7 @@
 //   - `screenElsewhere` : aucune écriture, aucun audit ; refus aux clients ;
 //   - isolation A / B (rien de B sur la fiche de A, suivi de B inchangé) ;
 //   - réactivation de A pendant qu'un écran parti n'est pas nettoyé ;
-//   - dates égales à la milliseconde (non bloquant : fenêtre de course déjà
-//     décrite dans docs/decisions.md, T33 tour 3, « Limite connue »).
+//   - dates égales à la milliseconde (corrigé en T33b : comparaison en base).
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nextId } from "../../mock-xibo/state";
@@ -152,7 +151,7 @@ const releaseJobsOn = async (s: ScreenRow) =>
   (await allJobs()).filter((j) => j.type === "prepare_screen" && j.clientId === null && j.payload.screenId === s.id);
 
 const ELSEWHERE_FR =
-  "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : refaites sa libération (ou sa préparation) depuis sa page, dans « Écrans ».";
+  "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».";
 
 /** Aucune écriture et aucun audit : la relance refuse « écran ailleurs ». */
 async function expectScreenElsewhereRefusal() {
@@ -386,14 +385,12 @@ describe("T33 QA tour 3 — réactivation pendant qu'un écran parti n'est pas n
 });
 
 describe("T33 QA tour 3 — dates égales à la milliseconde (non bloquant)", () => {
-  // Les dates des tâches sont comparées en JavaScript (précision : la
-  // milliseconde) alors que la base les garde à la microseconde : une
-  // libération créée dans la même milliseconde que la tâche de retrait, mais
-  // APRÈS elle, n'est pas vue comme « plus récente » ; l'écran retombe dans le
-  // cas « aucune tâche plus récente → fait ». Seulement si deux actions d'admin
-  // tombent dans la même milliseconde : variante de la « Limite connue »
-  // décrite dans docs/decisions.md (T33 tour 3). Signalé, non bloquant.
-  it.fails("[non bloquant] libération ratée créée dans la même milliseconde que la tâche de retrait (mais après elle) : pas de « Tout est arrêté »", async () => {
+  // Avant T33b, les dates des tâches étaient comparées en JavaScript
+  // (précision : la milliseconde) alors que la base les garde à la
+  // microseconde : une libération créée dans la même milliseconde que la
+  // tâche de retrait, mais APRÈS elle, n'était pas vue comme « plus récente ».
+  // T33b : la comparaison se fait en base (à la microseconde).
+  it("[non bloquant] libération ratée créée dans la même milliseconde que la tâche de retrait (mais après elle) : pas de « Tout est arrêté »", async () => {
     await stopFailedOn(s3);
     await releaseFails(s3);
     const stop = await stopJobOn(s3);

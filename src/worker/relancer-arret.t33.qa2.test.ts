@@ -474,6 +474,6 @@ describe("T33 QA2 — isolation A / B", () => {
       failed("sync_campaign", { campaignId: "c1", screenId: "s-gone" }),
       failed("prepare_screen", {}),
     ];
-    expect(summarizeClientStateJobs(jobsList, ["s-own"])).toEqual({ total: 4, done: 1, failed: 3, running: 0 });
+    expect(summarizeClientStateJobs(jobsList, ["s-own"], new Map())).toEqual({ total: 4, done: 1, failed: 3, running: 0 });
   });
 });

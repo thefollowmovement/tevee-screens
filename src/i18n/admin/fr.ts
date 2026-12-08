@@ -160,7 +160,7 @@ export const adminFr = {
   "admin.client.error.stopRetryNothingLeft":
     "Plus rien à arrêter : ce client n'a plus d'écran, de campagne ni de diffusion express à couper. Rien n'a été relancé.",
   "admin.client.error.stopRetryScreenElsewhere":
-    "Un écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : refaites d'abord sa libération (ou sa préparation) depuis sa page, dans « Écrans ». Rien n'a été relancé.",
+    "Un écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : utilisez d'abord « Réessayer » sur sa page (lien ci-dessous, dans « Sur les écrans du client »). Rien n'a été relancé.",
   "admin.client.allClients": "← Tous les clients",
   "admin.client.active": "Client actif",
   "admin.client.inactive": "Client désactivé",
@@ -178,9 +178,16 @@ export const adminFr = {
   "admin.client.screensState.stopFailedElsewhere":
     "Arrêt incomplet (en échec : {failed}/{total}). Une alerte a été ouverte.",
   "admin.client.screensState.elsewhere.one":
-    "{count} écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : refaites sa libération (ou sa préparation) depuis sa page, dans « Écrans ». « Relancer l'arrêt » ne peut plus le toucher ; il sera proposé ensuite si besoin.",
+    "{count} écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ». « Relancer l'arrêt » ne peut plus le toucher ; il sera proposé ensuite si besoin.",
   "admin.client.screensState.elsewhere.other":
-    "{count} écrans qui ne sont plus à ce client n'ont pas été nettoyés dans Xibo : refaites leur libération (ou leur préparation) depuis leur page, dans « Écrans ». « Relancer l'arrêt » ne peut plus les toucher ; il sera proposé ensuite si besoin.",
+    "{count} écrans qui ne sont plus à ce client n'ont pas été nettoyés dans Xibo : ouvrez leur page (liens ci-dessous) et utilisez « Réessayer ». « Relancer l'arrêt » ne peut plus les toucher ; il sera proposé ensuite si besoin.",
+  "admin.client.screensState.elsewhereResume.one":
+    "{count} écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».",
+  "admin.client.screensState.elsewhereResume.other":
+    "{count} écrans qui ne sont plus à ce client n'ont pas été nettoyés dans Xibo : ouvrez leur page (liens ci-dessous) et utilisez « Réessayer ».",
+  "admin.client.screensState.cleanUpLink": "Ouvrir la page de l'écran à nettoyer",
+  "admin.client.screensState.cleanUpLinkNumbered": "Ouvrir la page de l'écran à nettoyer n° {n}",
+  "admin.client.screensState.cleanUpLinks": "Écrans à nettoyer",
   "admin.client.retryStop": "Relancer l'arrêt",
   "admin.client.retryStopHelp":
     "Recommence le retrait de la diffusion (liste habituelle, campagnes, diffusion express) sur les écrans du client, sans le réactiver.",

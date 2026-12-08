@@ -150,7 +150,7 @@ describe("T33 tour 3 — écran libéré : le décompte suit son nettoyage dans 
     const st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", active: false, canRetryStop: false });
     expect(st.text).toBe(
-      "Arrêt incomplet (en échec : 1/2). Une alerte a été ouverte. 1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : refaites sa libération (ou sa préparation) depuis sa page, dans « Écrans ». « Relancer l'arrêt » ne peut plus le toucher ; il sera proposé ensuite si besoin.",
+      "Arrêt incomplet (en échec : 1/2). Une alerte a été ouverte. 1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ». « Relancer l'arrêt » ne peut plus le toucher ; il sera proposé ensuite si besoin.",
     );
     const en = await stateOf(b.ids.A, "en");
     expect(en.text).toMatch(/^Stop incomplete \(failed: 1\/2\)\. An alert was opened\. 1 screen that no longer belongs/);
