@@ -1064,3 +1064,81 @@ describe("T32 QA — textes anglais du suivi", () => {
     }
   });
 });
+
+describe("T33c — écran qui change de client pendant une synchro de campagne / express en attente", () => {
+  const syncJobs = async () =>
+    (await b.handle.db.select().from(jobs)).filter(
+      (j) => j.type === "sync_campaign" || j.type === "sync_express",
+    );
+
+  it("campagne de A sur 2 écrans, synchro en attente : l'écran 3 ne peut pas passer à B, la synchro n'est pas « remplacée » et la campagne reste diffusée sur ses écrans ; B ne la reçoit jamais", async () => {
+    const { a } = await campaignsAB();
+    const bBefore = JSON.stringify(eventsOn(g(s2)));
+    await pauseCampaign(b.ctx.a, a.id, { data, now: NOW });
+    await resumeCampaign(b.ctx.a, a.id, { data, now: NOW });
+    const pending = (await syncJobs()).filter((j) => j.status === "pending");
+    expect(pending.map((j) => j.payload.campaignId)).toEqual([a.id]);
+
+    await expect(
+      assignScreen(b.ctx.admin, s3.id, b.ids.B, "Comptoir 2", { data }),
+    ).rejects.toThrow();
+    expect((await screenRow(s3.id)).clientId).toBe(b.ids.A);
+    expect((await job(pending[0]!.id)).status).toBe("pending");
+    expect((await job(pending[0]!.id)).error).toBeNull();
+
+    await runAll();
+    expect((await job(pending[0]!.id)).status).toBe("succeeded");
+    expect(campaignEventsOn(s1)).toHaveLength(1);
+    expect(campaignEventsOn(s3)).toHaveLength(1);
+    expect(JSON.stringify(eventsOn(g(s2)))).toBe(bBefore);
+  });
+
+  it("express de A sur 2 écrans, synchro en attente : l'écran 3 ne peut pas passer à B, la synchro reste en attente puis diffuse sur les 2 écrans de A, rien chez B", async () => {
+    const bBefore = JSON.stringify(eventsOn(g(s2)));
+    const { broadcast } = await createExpressBroadcast(
+      b.ctx.a,
+      { mediaId: mA.id, screenIds: [s1.id, s3.id], endsAt: new Date(NOW.getTime() + HOUR) },
+      { data, now: NOW },
+    );
+    const [sync] = (await syncJobs()).filter((j) => j.status === "pending");
+    expect(sync!.payload.broadcastId).toBe(broadcast.id);
+
+    await expect(
+      assignScreen(b.ctx.admin, s3.id, b.ids.B, "Comptoir 2", { data }),
+    ).rejects.toThrow();
+    expect((await job(sync!.id)).status).toBe("pending");
+
+    await runAll();
+    expect((await job(sync!.id)).status).toBe("succeeded");
+    expect(expressEventsOn(s1)).toHaveLength(1);
+    expect(expressEventsOn(s3)).toHaveLength(1);
+    expect(JSON.stringify(eventsOn(g(s2)))).toBe(bBefore);
+  });
+
+  it("écran repréparé pour le MÊME client (nouveau nom) pendant qu'une synchro express est en attente : la synchro n'est pas « remplacée » (elle aurait compté comme faite sans rien diffuser)", async () => {
+    const { broadcast } = await createExpressBroadcast(
+      b.ctx.a,
+      { mediaId: mA.id, screenIds: [s1.id, s3.id], endsAt: new Date(NOW.getTime() + HOUR) },
+      { data, now: NOW },
+    );
+    const [sync] = (await syncJobs()).filter((j) => j.status === "pending");
+    expect(sync!.payload.broadcastId).toBe(broadcast.id);
+
+    await assignScreen(b.ctx.admin, s3.id, b.ids.A, "Caisse bis", {
+      data,
+      storageDir: b.deps.config.storageDir,
+    });
+    expect((await job(sync!.id)).status).toBe("pending");
+    expect((await job(sync!.id)).error).toBeNull();
+
+    await runAll();
+    expect((await job(sync!.id)).status).toBe("succeeded");
+    expect(expressEventsOn(s1)).toHaveLength(1);
+    expect(expressEventsOn(s3)).toHaveLength(1);
+    expect(
+      (await b.handle.db.select().from(jobs)).filter(
+        (j) => j.error === "Remplacée par une nouvelle attribution de l'écran.",
+      ).map((j) => j.type),
+    ).not.toContain("sync_express");
+  });
+});

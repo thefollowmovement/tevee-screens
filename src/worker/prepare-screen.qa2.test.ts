@@ -517,17 +517,46 @@ describe("QA2 — règle « l'écran appartient au client de la tâche », dans 
     return row!;
   }
 
+  // Règle T06a, sauf les synchros de campagne / diffusion express depuis la
+  // décision « 2026-12-08 — T33c » (docs/decisions.md) : voir le cas suivant.
   it.each([
     ["publish", { screenId: "S" }, "pending"],
     ["publish", { screenId: "S" }, "waiting"],
-    ["sync_campaign", { screenIds: ["X", "S"] }, "pending"],
-    ["sync_express", { screenIds: ["S"] }, "waiting"],
     ["screenshot", { screenId: "S" }, "pending"],
   ] as const)("tâche %s %j %s : annulée par la réattribution", async (type, payload, status) => {
     const p = JSON.parse(JSON.stringify(payload).replaceAll('"S"', JSON.stringify(b.ids.screen1)).replaceAll('"X"', JSON.stringify(b.ids.screen3))) as Record<string, unknown>;
     const forged = await forgeJob(type, b.ids.A, p, status);
     await assignScreen(b.ctx.admin, b.ids.screen1, b.ids.B, "Comptoir B", opts());
     expect(await job(forged.id)).toMatchObject({ status: "failed", error: expect.stringMatching(/Remplacée/) });
+  });
+
+  // T33c : les synchros de campagne / express ne sont plus « remplacées » (elles
+  // visent aussi les autres écrans du client). Elles restent en attente ; une
+  // fois exécutées, le worker ne se fie pas au payload (ces tâches forgées ne
+  // désignent ni campagne ni diffusion) : refus net, aucune écriture Xibo, rien
+  // sur le groupe de l'écran 1 passé à B, et jamais « réussie ».
+  it.each([
+    ["sync_campaign", { screenIds: ["X", "S"] }, "pending", /campagne non précisée/],
+    ["sync_express", { screenIds: ["S"] }, "waiting", /diffusion non précisée/],
+  ] as const)("tâche %s %j %s : pas annulée par la réattribution, puis refusée sans rien écrire sur l'écran de B", async (type, payload, status, refusal) => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const p = JSON.parse(JSON.stringify(payload).replaceAll('"S"', JSON.stringify(b.ids.screen1)).replaceAll('"X"', JSON.stringify(b.ids.screen3))) as Record<string, unknown>;
+    const forged = await forgeJob(type, b.ids.A, p, status);
+    const { job: prep } = await assignScreen(b.ctx.admin, b.ids.screen1, b.ids.B, "Comptoir B", opts());
+    expect(await job(forged.id)).toMatchObject({ status, error: null });
+
+    // Exécutée (la plus ancienne, donc la première), avant la préparation pour B.
+    await b.handle.db.update(jobs).set({ runAfter: null }).where(eq(jobs.id, forged.id));
+    const eventsOf1 = () => JSON.stringify([...b.mock.state.events.values()].filter((e) => e.displayGroupIds.includes(s1.xiboDisplayGroupId!)));
+    const before = eventsOf1();
+    const writesBefore = b.mock.requests().filter(isWrite).length;
+    expect(await runNextJob(b.deps, JOB_HANDLERS)).toBeTruthy();
+    expect(await job(forged.id)).toMatchObject({ status: "failed", error: expect.stringMatching(refusal) });
+    expect((await job(forged.id)).error).not.toMatch(/Remplacée/);
+    expect(b.mock.requests().filter(isWrite)).toHaveLength(writesBefore);
+    expect(eventsOf1()).toBe(before);
+    expect((await job(prep.id)).status).toBe("pending");
+    expect((await runUntilDone(prep.id)).status).toBe("succeeded");
   });
 
   it.each([

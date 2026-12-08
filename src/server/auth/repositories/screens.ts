@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { translateAdmin } from "@/i18n/admin";
 import type { Database } from "@/server/db";
 import {
@@ -354,12 +354,17 @@ export function screensRepository(db: Database) {
      * - Même client : seul le nom change (s'il est donné) ; une nouvelle tâche
      *   est créée (relancer une préparation en échec, sans risque : elle est
      *   idempotente).
-     * - Règle commune à TOUTES les tâches qui touchent l'écran
-     *   (`payload.screenId = id` ou `payload.screenIds` contient id, quel que
-     *   soit leur type) : celles pas encore commencées sont annulées ; si
-     *   l'une est en cours d'exécution, l'attribution est refusée. T08 à T10 :
-     *   mettre l'écran visé dans `payload.screenId` ou `payload.screenIds`,
-     *   sinon cette règle ne s'applique pas à vos tâches.
+     * - Règle commune aux tâches qui touchent l'écran (`payload.screenId = id`
+     *   ou `payload.screenIds` contient id, quel que soit leur type) : si l'une
+     *   est en cours d'exécution, l'attribution est refusée ; celles pas encore
+     *   commencées sont annulées, SAUF `sync_campaign` / `sync_express`
+     *   (décision « 2026-12-08 — T33c ») : elles visent aussi les autres écrans
+     *   du client et le worker relit les écrans en base au départ, elles
+     *   restent donc en attente. Pour `sync_campaign`, l'exception est de
+     *   cohérence : son payload ne porte pas d'écrans, le filtre ne la
+     *   toucherait de toute façon pas. T08 à T10 : mettre l'écran visé dans
+     *   `payload.screenId` ou `payload.screenIds`, sinon cette règle ne
+     *   s'applique pas à vos tâches.
      */
     async assignWithXiboJob(
       ctx: AccessContext,
@@ -411,6 +416,12 @@ export function screensRepository(db: Database) {
         // Toute tâche qui touche cet écran, quel que soit son type (règle T06a).
         const touchesScreen = sql`(${jobs.payload} ->> 'screenId' = ${id} OR (jsonb_typeof(${jobs.payload} -> 'screenIds') = 'array' AND ${jobs.payload} -> 'screenIds' @> ${JSON.stringify([id])}::jsonb))`;
         // Tâches pas encore commencées : annulées (remplacées par la nouvelle attribution).
+        // T33c : sauf les synchronisations de campagne / diffusion express. Elles
+        // visent aussi les AUTRES écrans du client (les marquer « remplacées »
+        // les ferait compter comme faites alors que rien n'a été synchronisé) ;
+        // un écran encore dans une campagne ou une diffusion ne change jamais de
+        // client (`screenInUse` ci-dessous), et pour le même client le worker
+        // relit les écrans en base au début de la tâche.
         await tx
           .update(jobs)
           .set({
@@ -419,7 +430,13 @@ export function screensRepository(db: Database) {
             finishedAt: new Date(),
             runAfter: null,
           })
-          .where(and(touchesScreen, inArray(jobs.status, ["pending", "waiting"])));
+          .where(
+            and(
+              touchesScreen,
+              inArray(jobs.status, ["pending", "waiting"]),
+              notInArray(jobs.type, ["sync_campaign", "sync_express"]),
+            ),
+          );
         const [running] = await tx
           .select({ id: jobs.id })
           .from(jobs)
