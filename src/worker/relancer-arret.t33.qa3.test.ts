@@ -367,11 +367,10 @@ describe("T33 QA tour 3 — réactivation pendant qu'un écran parti n'est pas n
     expect(await stopRetryAudit()).toEqual([]);
   });
 
-  // NON BLOQUANT pour T33 (comportement T32) : la nouvelle désactivation ne
-  // suit que les écrans de A à ce moment ; l'écran libéré dont le nettoyage a
-  // échoué n'y est plus, la fiche dit « Tout est arrêté » alors que la liste
-  // de A y passe encore (l'alerte de la libération ratée reste ouverte).
-  it.fails("[T32, non bloquant] réactivée puis désactivée de nouveau : pas de « Tout est arrêté » tant que l'écran libéré garde la liste de A", async () => {
+  // Défaut T32 corrigé en T33c : la nouvelle désactivation ne suit que les
+  // écrans de A à ce moment, mais l'écran libéré dont le nettoyage a échoué
+  // est repris du suivi précédent tant qu'il n'a pas été nettoyé.
+  it("[T32, non bloquant] réactivée puis désactivée de nouveau : pas de « Tout est arrêté » tant que l'écran libéré garde la liste de A", async () => {
     await stopFailedOn(s3);
     await releaseFails(s3);
     await setClientActive(b.ctx.admin, b.ids.A, true, { data, now: later(30_000) });
@@ -424,5 +423,89 @@ describe("T33 QA tour 3 — dates égales à la milliseconde (non bloquant)", ()
     const st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: false });
     expect(st.text).toContain(ELSEWHERE_FR);
+  });
+});
+
+describe("T33c — écran libéré non nettoyé, repris d'un suivi précédent", () => {
+  /** Arrêt raté sur l'écran 3, libération ratée, réactivation, nouvelle désactivation. */
+  async function cycle() {
+    await stopFailedOn(s3);
+    await releaseFails(s3);
+    await setClientActive(b.ctx.admin, b.ids.A, true, { data, now: later(30_000) });
+    await runAll();
+    await setClientActive(b.ctx.admin, b.ids.A, false, { data, now: later(90_000) });
+    await runAll();
+  }
+
+  it("« Arrêt incomplet » avec le lien vers l'écran, relance refusée sans écriture, puis « Tout est arrêté » une fois la libération réussie", async () => {
+    await cycle();
+    expect(aListOn(s3)).toBe(true);
+    const st = await stateOf(b.ids.A);
+    expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: false });
+    expect(st.text).toContain(ELSEWHERE_FR);
+    await expectScreenElsewhereRefusal();
+
+    await releaseSucceeds(s3);
+    expect(aListOn(s3)).toBe(false);
+    expect(await stateOf(b.ids.A)).toMatchObject({ kind: "stopped", canRetryStop: false });
+  });
+
+  it("libération refaite et encore en attente : « Arrêt en cours », relance « déjà en cours »", async () => {
+    await cycle();
+    await unassignScreen(b.ctx.admin, s3.id, storage());
+    expect(await stateOf(b.ids.A)).toMatchObject({ kind: "stopping", canRetryStop: false });
+    expect(await retry()).toEqual({ status: "running" });
+  });
+
+  it("contrôle : libération réussie avant la réactivation → la nouvelle désactivation dit bien « Tout est arrêté »", async () => {
+    await stopFailedOn(s3);
+    await releaseSucceeds(s3);
+    await setClientActive(b.ctx.admin, b.ids.A, true, { data, now: later(30_000) });
+    await runAll();
+    await setClientActive(b.ctx.admin, b.ids.A, false, { data, now: later(90_000) });
+    await runAll();
+    expect(await stateOf(b.ids.A)).toMatchObject({ kind: "stopped", canRetryStop: false });
+  });
+
+  it("client actif (réactivé) : pas de reprise des anciennes tâches d'arrêt sur sa fiche", async () => {
+    await stopFailedOn(s3);
+    await releaseFails(s3);
+    await setClientActive(b.ctx.admin, b.ids.A, true, { data, now: later(30_000) });
+    await runAll();
+    expect(await stateOf(b.ids.A, true)).toMatchObject({ kind: "resumed", canRetryStop: false });
+  });
+
+  it("isolation : la fiche de B (désactivé) ne montre rien de l'écran libéré de A, et sa relance ne le touche pas", async () => {
+    await cycle();
+    await setClientActive(b.ctx.admin, b.ids.B, false, { data, now: later(120_000) });
+    await runAll();
+    const stB = await stateOf(b.ids.B);
+    expect(stB).toMatchObject({ kind: "stopped", canRetryStop: false });
+    expect(stB.text).not.toContain("n'est plus à ce client");
+    const latestB = await data.clients.screensState(b.ctx.admin, b.ids.B, NOW);
+    expect(latestB.latest!.jobs.every((j) => j.clientId === b.ids.B)).toBe(true);
+    expect(latestB.latest!.jobs.some((j) => j.payload.screenId === s3.id)).toBe(false);
+    // L'écran libéré de A reste signalé sur la fiche de A seulement.
+    expect(await stateOf(b.ids.A)).toMatchObject({ kind: "stopFailed" });
+  });
+});
+
+describe("T33c (tour 2) — écran rendu au même client : seul le nettoyage d'après son retour compte", () => {
+  it("écran rendu à A pendant qu'il est actif (préparation réussie), libération ratée, désactivation : « Arrêt incomplet » tant que la libération n'a pas réussi", async () => {
+    await stopFailedOn(s3);
+    await releaseFails(s3);
+    await setClientActive(b.ctx.admin, b.ids.A, true, { data, now: later(30_000) });
+    await runAll();
+    await assignScreen(b.ctx.admin, s3.id, b.ids.A, "Caisse", storage());
+    await runAll();
+    putAContentOn(await screenRow(s3.id));
+    await releaseFails(s3);
+    await setClientActive(b.ctx.admin, b.ids.A, false, { data, now: later(90_000) });
+    await runAll();
+    expect(aListOn(s3)).toBe(true);
+    expect(await stateOf(b.ids.A)).toMatchObject({ kind: "stopFailed", canRetryStop: false });
+
+    await releaseSucceeds(s3);
+    expect(await stateOf(b.ids.A)).toMatchObject({ kind: "stopped", canRetryStop: false });
   });
 });
