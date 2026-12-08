@@ -316,7 +316,7 @@ describe("T33d QA — client sans plus aucun écran", () => {
   // campagne ni diffusion express au moment de la désactivation → aucune tâche
   // de suivi ; le suivi est maintenant fait des seuls écrans quittés et pas
   // encore nettoyés (la liste de A passe encore sur l'écran 3).
-  it("[défaut non bloquant] client sans plus aucun écran : « Arrêt incomplet » + lien vers l'écran à nettoyer", async () => {
+  it("[corrigé en T33e] client sans plus aucun écran : « Arrêt incomplet » + lien vers l'écran à nettoyer", async () => {
     putAContentOn(s3);
     await releaseSucceeds(s1);
     await releaseFails(s3);
