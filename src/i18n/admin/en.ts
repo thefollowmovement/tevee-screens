@@ -149,6 +149,8 @@ export const adminEn: AdminDictionary = {
   "admin.client.error.stopRetryClientActive": "This client was reactivated in the meantime: the stop was not restarted.",
   "admin.client.error.stopRetryRunning": "The stop is already in progress on the screens: nothing more was requested.",
   "admin.client.error.stopRetryNotNeeded": "The stop hasn't failed: nothing was restarted.",
+  "admin.client.error.stopRetryNothingLeft":
+    "Nothing left to stop: this client no longer has any screen, campaign or express broadcast to cut. Nothing was restarted.",
   "admin.client.allClients": "← All clients",
   "admin.client.active": "Active client",
   "admin.client.inactive": "Deactivated client",

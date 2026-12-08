@@ -261,6 +261,47 @@ describe("T33 — action « Relancer l'arrêt »", () => {
     );
   });
 
+  it("écrans libérés après l'arrêt raté : « Tout est arrêté », plus de bouton, refus « pas en échec »", async () => {
+    await deactivate(f.ids.A, "failed");
+    await db().update(screens).set({ clientId: null }).where(eq(screens.clientId, f.ids.A));
+    await as("admin");
+    const html = await page(f.ids.A);
+    expect(visible(html)).toContain("Tout est arrêté sur les écrans du client");
+    expect(html).not.toContain('data-testid="relancer-arret"');
+    const count = (await allJobs()).length;
+    expect(await relancer(f.ids.A)).toBe(`→ /admin/clients/${f.ids.A}?erreur=arret-inutile`);
+    expect((await allJobs()).length).toBe(count);
+  });
+
+  it("plus rien à arrêter (tâche ratée d'une campagne disparue, plus d'écran) : refus clair, aucune tâche, aucun audit", async () => {
+    await deactivate(f.ids.A, "failed");
+    const [first] = await stopJobs(f.ids.A);
+    await db().insert(jobs).values({
+      clientId: f.ids.A,
+      type: "sync_campaign",
+      status: "failed",
+      error: "Service indisponible.",
+      payload: { ...first!.payload, campaignId: "00000000-0000-4000-8000-000000000001" },
+    });
+    await db().update(screens).set({ clientId: null }).where(eq(screens.clientId, f.ids.A));
+    const count = (await allJobs()).length;
+    await as("admin");
+    expect(await relancer(f.ids.A)).toBe(`→ /admin/clients/${f.ids.A}?erreur=arret-rien-a-arreter`);
+    expect((await allJobs()).length).toBe(count);
+    expect(
+      await db().select().from(auditLog).where(and(eq(auditLog.action, "client.stop_retry"), eq(auditLog.clientId, f.ids.A))),
+    ).toEqual([]);
+    expect(visible(await page(f.ids.A, { erreur: "arret-rien-a-arreter" }))).toContain(
+      "Plus rien à arrêter : ce client n'a plus d'écran, de campagne ni de diffusion express à couper. Rien n'a été relancé.",
+    );
+    await db().update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
+    const en = visible(await page(f.ids.A, { erreur: "arret-rien-a-arreter" }));
+    expect(en).toContain(
+      "Nothing left to stop: this client no longer has any screen, campaign or express broadcast to cut. Nothing was restarted.",
+    );
+    expect(en).not.toMatch(/xibo|http|\b[45]\d\d\b/i);
+  });
+
   it("client inconnu : retour à la liste des clients, aucune tâche", async () => {
     await as("admin");
     const count = (await allJobs()).length;

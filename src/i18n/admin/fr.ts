@@ -157,6 +157,8 @@ export const adminFr = {
   "admin.client.error.stopRetryClientActive": "Ce client a été réactivé entre-temps : l'arrêt n'a pas été relancé.",
   "admin.client.error.stopRetryRunning": "L'arrêt est déjà en cours sur les écrans : rien de plus n'a été demandé.",
   "admin.client.error.stopRetryNotNeeded": "L'arrêt n'est pas en échec : rien n'a été relancé.",
+  "admin.client.error.stopRetryNothingLeft":
+    "Plus rien à arrêter : ce client n'a plus d'écran, de campagne ni de diffusion express à couper. Rien n'a été relancé.",
   "admin.client.allClients": "← Tous les clients",
   "admin.client.active": "Client actif",
   "admin.client.inactive": "Client désactivé",

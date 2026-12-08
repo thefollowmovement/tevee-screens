@@ -221,13 +221,15 @@ const STOP_RETRY_REDIRECT: Record<ClientStopRetry["status"], string> = {
   clientActive: "erreur=arret-client-actif",
   running: "erreur=arret-en-cours",
   notNeeded: "erreur=arret-inutile",
+  nothingLeft: "erreur=arret-rien-a-arreter",
 };
 
 /**
  * T33 : « Relancer l'arrêt » d'un client désactivé dont l'arrêt est incomplet.
  * Les tâches de retrait sont redemandées ; le client reste désactivé. Refus
  * clair (rien demandé) si le client a été réactivé entre-temps, si l'arrêt est
- * déjà en cours (double clic) ou s'il est complet.
+ * déjà en cours (double clic), s'il est complet, ou s'il ne reste plus rien à
+ * arrêter (plus d'écran, de campagne ni de diffusion express).
  */
 export async function relancerArret(formData: FormData): Promise<void> {
   const session = await globalAdminSession();

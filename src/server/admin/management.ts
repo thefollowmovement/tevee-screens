@@ -84,7 +84,8 @@ export async function setClientActive(
  * T33 : « Relancer l'arrêt » — client désactivé dont l'arrêt est incomplet
  * (panne de Xibo pendant le retrait) : les mêmes tâches de retrait sont
  * redemandées, le client reste désactivé. Refus sans rien demander si le
- * client est actif, si l'arrêt est en cours ou s'il est complet.
+ * client est actif, si l'arrêt est en cours, s'il est complet ou s'il ne
+ * reste plus rien à arrêter.
  */
 export async function retryClientStop(
   ctx: AccessContext,

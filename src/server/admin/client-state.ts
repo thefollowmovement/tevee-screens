@@ -31,9 +31,6 @@ export interface ClientScreensStateView {
   canRetryStop: boolean;
 }
 
-/** Compte les tâches : terminées, en échec, encore en cours (même règle que « Relancer l'arrêt », T33). */
-export { summarizeClientStateJobs };
-
 export async function loadClientScreensState(
   ctx: AccessContext,
   client: { id: string; active: boolean },
@@ -52,7 +49,8 @@ export async function loadClientScreensState(
   if (!latest || latest.marker !== (client.active ? "active" : "inactive") || latest.jobs.length === 0) {
     return { kind: null, text: null, active: false, suspendedText, canRetryStop: false };
   }
-  const { total, done, failed, running } = summarizeClientStateJobs(latest.jobs);
+  // Même décompte que « Relancer l'arrêt » (T33) : un écran qui n'est plus au client ne compte plus.
+  const { total, done, failed, running } = summarizeClientStateJobs(latest.jobs, latest.ownedScreenIds);
   const stopping = latest.marker === "inactive";
   const params = { done: String(done), total: String(total), failed: String(failed) };
   let kind: ClientScreensStateKind;
