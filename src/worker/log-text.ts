@@ -1,0 +1,157 @@
+// Valeurs venues de Xibo écrites dans le journal technique du worker (T31d,
+// T14y). Une réponse de Xibo démesurée ou piégée (saut de ligne, séquence de
+// terminal, inversion d'affichage…) ne doit jamais produire une ligne de
+// journal démesurée, coupée en plusieurs lignes ou trompeuse. Affichage
+// seulement : aucune décision ne dépend de ce texte.
+
+/** Longueur affichée d'une valeur (unités UTF-16, hors « … » final). */
+export const LOG_VALUE_MAX_LENGTH = 100;
+/**
+ * Longueur affichée d'un message d'erreur de Xibo : plus longue, le message
+ * commence par l'opération (« Réponse inattendue de Xibo pour GET … ») et
+ * c'est le seul indice pour comprendre le problème.
+ */
+export const LOG_ERROR_MAX_LENGTH = 300;
+
+/**
+ * Caractères échappés en `\uXXXX` : caractères de contrôle (C0, DEL, C1),
+ * séparateurs de ligne Unicode, moitiés d'emoji isolées et caractères de mise
+ * en forme bidirectionnelle (qui retourneraient l'affichage de la fin de la
+ * ligne dans un terminal : U+061C, U+200E, U+200F, U+202A à U+202E, U+2066 à
+ * U+2069). Testé sur UN point de code à la fois.
+ */
+const UNSAFE_LOG_CHARACTER = /^[\p{Cc}\u2028\u2029\uD800-\uDFFF\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]$/u;
+const SHORT_ESCAPES: Record<string, string> = { "\n": "\\n", "\r": "\\r", "\t": "\\t" };
+
+/** Séquence d'échappement déjà écrite par `JSON.stringify` (`\n`, `\"`, `\\`, `\u001b`…) : insécable. */
+const JSON_ESCAPE = /(\\u[0-9a-fA-F]{4}|\\[^])/u;
+
+// Langue explicite (comme `src/server/text.ts`) : la découpe ne dépend pas de la machine.
+const graphemes = new Intl.Segmenter("fr", { granularity: "grapheme" });
+
+/**
+ * Forme du texte à écrire :
+ * - `raw` : texte brut (la barre oblique inverse est doublée, pour qu'un `\n`
+ *   littéral venu de Xibo ne ressemble pas à un saut de ligne échappé) ;
+ * - `quoted` : texte brut écrit entre guillemets (guillemet intérieur → `\"`) ;
+ * - `json` : texte produit par `JSON.stringify`, dont les barres obliques
+ *   sont déjà des échappements (jamais doublées, jamais coupées).
+ */
+type Form = "raw" | "quoted" | "json";
+
+/** Un point de code, échappé si besoin. */
+function escapeCodePoint(ch: string, form: Form): string {
+  if (form !== "json" && ch === "\\") return "\\\\";
+  if (form === "quoted" && ch === '"') return '\\"';
+  if (!UNSAFE_LOG_CHARACTER.test(ch)) return ch;
+  return SHORT_ESCAPES[ch] ?? `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`;
+}
+
+/**
+ * Morceaux insécables du texte affiché : un graphème (emoji, drapeau, lettre
+ * et ses accents…) ou une séquence d'échappement, chacun donné point de code
+ * par point de code (déjà échappés) pour le seul cas d'un graphème démesuré.
+ */
+function pieces(text: string, form: Form): string[][] {
+  const out: string[][] = [];
+  const parts = form === "json" ? text.split(JSON_ESCAPE) : [text];
+  parts.forEach((part, index) => {
+    // Avec `split` et un groupe capturant, les indices impairs sont les séquences d'échappement.
+    if (form === "json" && index % 2 === 1) {
+      out.push([part]);
+      return;
+    }
+    for (const { segment } of graphemes.segment(part)) {
+      out.push(Array.from(segment, (ch) => escapeCodePoint(ch, form)));
+    }
+  });
+  return out;
+}
+
+/**
+ * Assemble les morceaux en `max` unités au plus, suivies de « … » si la valeur
+ * est coupée. La coupe se fait toujours entre deux morceaux entiers : jamais un
+ * emoji coupé, jamais une séquence d'échappement coupée (`\u0…`, `\` orphelin).
+ * Seule exception : un premier graphème qui dépasse à lui seul la limite (une
+ * lettre suivie de centaines d'accents) est coupé entre deux points de code
+ * (échappés entiers).
+ */
+function fit(parts: string[][], max: number): string {
+  const all = parts.map((p) => p.join(""));
+  const total = all.reduce((n, s) => n + s.length, 0);
+  if (total <= max) return all.join("");
+  let out = "";
+  for (const [index, piece] of all.entries()) {
+    if (out.length + piece.length <= max) {
+      out += piece;
+      continue;
+    }
+    if (out === "") {
+      for (const ch of parts[index]!) {
+        if (out.length + ch.length > max) break;
+        out += ch;
+      }
+    }
+    break;
+  }
+  return `${out}…`;
+}
+
+/**
+ * Texte d'une valeur, sans jamais lever d'exception (objet sans prototype,
+ * `toString` qui n'est pas une fonction, objet circulaire, getter qui lève,
+ * symbole, BigInt…). Objet (hors tableau) : forme JSON, lisible, plutôt que
+ * « [object Object] » ; le reste : `String`.
+ */
+function readable(value: unknown): { text: string; form: Form } {
+  try {
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+      const json = JSON.stringify(value);
+      if (typeof json === "string") return { text: json, form: "json" };
+    }
+    return { text: String(value), form: "raw" };
+  } catch {
+    // Valeur que `String` (ou `JSON.stringify`) ne sait pas écrire : essai suivant.
+  }
+  try {
+    const json = JSON.stringify(value);
+    if (typeof json === "string") return { text: json, form: "json" };
+  } catch {
+    // Objet circulaire, getter ou `toJSON` qui lève… : texte fixe ci-dessous.
+  }
+  return { text: "(valeur illisible)", form: "raw" };
+}
+
+/**
+ * Valeur venue de Xibo pour le journal du worker : d'un seul tenant (contrôles,
+ * séparateurs, moitiés d'emoji et caractères bidirectionnels échappés, barre
+ * oblique inverse doublée), au plus `max` unités suivies de « … ».
+ */
+export function logValue(value: unknown, max: number = LOG_VALUE_MAX_LENGTH): string {
+  const { text, form } = readable(value);
+  return fit(pieces(text, form), max);
+}
+
+/**
+ * Comme `logValue`, en gardant la forme JSON de la valeur brute : texte entre
+ * guillemets (« "2" », distinct du nombre 2), tableau en JSON (« ["2"] »,
+ * distinct de 2). Pour une valeur dont le TYPE compte (ex. `eventTypeId`).
+ */
+export function logJsonValue(value: unknown, max: number = LOG_VALUE_MAX_LENGTH): string {
+  if (typeof value === "string") return fit([['"'], ...pieces(value, "quoted"), ['"']], max);
+  try {
+    // `Array.isArray` lève lui-même sur un proxy révoqué : dans le `try`.
+    if (Array.isArray(value)) {
+      const json = JSON.stringify(value);
+      if (typeof json === "string") return fit(pieces(json, "json"), max);
+    }
+  } catch {
+    // Proxy révoqué, tableau circulaire, trop profond… : comme `logValue` ci-dessous.
+  }
+  return logValue(value, max);
+}
+
+/** Message d'erreur (de Xibo, le plus souvent) pour le journal du worker, borné à `LOG_ERROR_MAX_LENGTH`. */
+export function logError(error: unknown): string {
+  return logValue(error instanceof Error ? error.message : error, LOG_ERROR_MAX_LENGTH);
+}

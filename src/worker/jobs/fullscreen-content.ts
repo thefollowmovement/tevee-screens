@@ -45,6 +45,7 @@ import {
   type XiboPlaylist,
   type XiboWidget,
 } from "@/server/xibo";
+import { logError, logValue } from "../log-text";
 import { assertMediaReady, usingMedia, type MediaReadyMessages } from "./media-ready";
 import type { JobRun } from "./runner";
 
@@ -174,7 +175,7 @@ export async function layoutsOfPlaylist(xibo: XiboClient, playlistId: number, o:
       ours.push(row);
     } else {
       o.warn(
-        `layout n° ${row.layoutId} (« ${String(row.layout ?? "?")} », dossier ${String(row.folderId ?? "?")}) listé par le rapport d'utilisation de la playlist n° ${playlistId} : pas à nous, ignoré.`,
+        `layout n° ${row.layoutId} (« ${logValue(row.layout ?? "?")} », dossier ${logValue(row.folderId ?? "?")}) listé par le rapport d'utilisation de la playlist n° ${playlistId} : pas à nous, ignoré.`,
       );
     }
   }
@@ -290,7 +291,7 @@ async function renameLayout(
   } catch (error) {
     if (!(error instanceof XiboValidationError)) throw error;
     const fallback = `${name}-${layout.layoutId}`;
-    warn(`layout n° ${layout.layoutId} : nom « ${name} » refusé par Xibo (${error.message}) ; nom de repli « ${fallback} ».`);
+    warn(`layout n° ${layout.layoutId} : nom « ${name} » refusé par Xibo (${logError(error)}) ; nom de repli « ${fallback} ».`);
     await xibo.editLayout(layout.layoutId, { name: fallback, folderId });
     return { ...layout, layout: fallback, folderId };
   }
@@ -340,7 +341,7 @@ export async function findLegacyLayouts(
       found.set(l.layoutId, l);
     } else if (typeof l.layout === "string" && l.layout.startsWith(name)) {
       input.warn(
-        `layout n° ${l.layoutId} (« ${l.layout} », dossier ${String(l.folderId ?? "?")}) au nom proche d'un ancien layout « ${name} » : pas à nous, ignoré.`,
+        `layout n° ${l.layoutId} (« ${logValue(l.layout)} », dossier ${logValue(l.folderId ?? "?")}) au nom proche d'un ancien layout « ${name} » : pas à nous, ignoré.`,
       );
     }
   };
@@ -350,7 +351,7 @@ export async function findLegacyLayouts(
     } catch (error) {
       if (!(error instanceof XiboNotFoundError || error instanceof XiboUnexpectedResponseError)) throw error;
       input.warn(
-        `anciens layouts « ${name} » non recherchés par le média Xibo n° ${xiboMediaId} (${error.message}) ; ils ne sont pas retirés.`,
+        `anciens layouts « ${name} » non recherchés par le média Xibo n° ${xiboMediaId} (${logError(error)}) ; ils ne sont pas retirés.`,
       );
     }
   }

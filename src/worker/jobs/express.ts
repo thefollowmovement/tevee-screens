@@ -67,6 +67,7 @@ import {
   type XiboScheduleInput,
 } from "@/server/xibo";
 import type { WorkerDeps } from "../deps";
+import { logError } from "../log-text";
 import {
   createdLayoutIds,
   ensureFullscreenContent,
@@ -201,7 +202,7 @@ async function ensureLayout(
       await c.xibo.editLayout(old.layoutId, { name: legacyName(name, old.layoutId), folderId: folder.id });
     } catch (error) {
       if (!(error instanceof XiboNotFoundError || error instanceof XiboValidationError)) throw error;
-      warnOf(c)(`ancien layout n° ${old.layoutId} non renommé (${error.message}).`);
+      warnOf(c)(`ancien layout n° ${old.layoutId} non renommé (${logError(error)}).`);
     }
   }
   const { layout } = await ensureFullscreenContent(c.xibo, {
@@ -307,7 +308,7 @@ async function collectNow(c: Ctx, displayGroupIds: number[]): Promise<void> {
       await c.xibo.collectNow(id);
     } catch (error) {
       c.run.deps.logger.warn(
-        `Tâche ${c.run.job.id} (sync_express) : collectNow impossible sur le groupe ${id} (${error instanceof Error ? error.message : String(error)}) ; l'écran prendra la diffusion à sa prochaine connexion.`,
+        `Tâche ${c.run.job.id} (sync_express) : collectNow impossible sur le groupe ${id} (${logError(error)}) ; l'écran prendra la diffusion à sa prochaine connexion.`,
       );
     }
   }
@@ -561,7 +562,7 @@ export const syncExpressHandler: JobHandler = {
       if (!(error instanceof XiboError)) throw error;
       // Détail technique dans le journal du worker ; message clair pour le commerçant
       // (même type d'erreur : le runner décide toujours de réessayer ou non).
-      run.deps.logger.warn(`Tâche ${run.job.id} (sync_express) : ${error.message}`);
+      run.deps.logger.warn(`Tâche ${run.job.id} (sync_express) : ${logError(error)}`);
       const [row] = await run.deps.db
         .select({ status: expressBroadcasts.status })
         .from(expressBroadcasts)
