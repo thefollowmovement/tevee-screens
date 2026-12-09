@@ -67,14 +67,13 @@ describe("QA T14za — logTail : graphèmes composés à la coupe de fin", () =>
     expectWholeGraphemeTail(full, logTail(full));
   });
 
-  // DÉFAUT (non bloquant en pratique, mais contraire au critère 3) : `logTail`
-  // ne découpe qu'une partie de la fin du texte (`max` + 64 unités). Dans une
-  // longue suite d'indicateurs régionaux (drapeaux), l'appariement des paires
-  // dépend de la parité depuis le DÉBUT de la suite : si la partie lue commence
-  // au 2e indicateur d'un drapeau, toutes les paires sont décalées.
-  // Attendu : « …\u{1F1EB}\u{1F1F7}\u{1F1EB}\u{1F1F7}…\u{1F1EB}\u{1F1F7}ab ». Obtenu : « …\u{1F1F7}\u{1F1EB}\u{1F1F7}\u{1F1EB}…\u{1F1F7}ab » (drapeaux inversés
-  // et un indicateur seul à la fin).
-  it("suite de drapeaux suivie de 2 lettres : drapeaux décalés (\u{1F1F7}\u{1F1EB}…\u{1F1F7}) au lieu de \u{1F1EB}\u{1F1F7}", () => {
+  // Corrigé au tour 2 de T14za : `logTail` ne découpe qu'une partie de la fin
+  // du texte (`max` + 64 unités). Dans une longue suite d'indicateurs régionaux
+  // (drapeaux), l'appariement des paires dépend de la parité depuis le DÉBUT de
+  // la suite ; le début de la partie lue est désormais placé sur une frontière
+  // de drapeau. Vérifié ici : la fin est « …\u{1F1EB}\u{1F1F7}…\u{1F1EB}\u{1F1F7}ab »,
+  // drapeaux entiers et dans le bon ordre, aucun indicateur seul avant « ab ».
+  it("suite de drapeaux suivie de 2 lettres : drapeaux entiers dans le bon ordre (\u{1F1EB}\u{1F1F7}), corrigé au tour 2 de T14za", () => {
     const full = `${FLAG_FR.repeat(200)}ab`;
     const out = logTail(full);
     expect([...splitGraphemes(out)].slice(-3)).toEqual([FLAG_FR, "a", "b"]);
@@ -145,15 +144,14 @@ describe("QA T14za — logTail : séquences d'échappement à la coupe", () => {
     }
   });
 
-  // DÉFAUT (non bloquant : aucun appelant ne passe d'objet à `logTail`, la
-  // sortie de ffmpeg est un texte) : même cause que les drapeaux. En forme JSON,
-  // une suite de barres obliques inverses (`\\` = une barre échappée) est
-  // appariée depuis le début de la partie lue : si celle-ci commence au milieu
-  // d'une paire, la coupe garde une barre orpheline et la dernière barre se
-  // retrouve collée au `n` qui suit : le journal montre `\n` (saut de ligne
-  // échappé) alors que la valeur contient une barre puis la lettre n.
-  // Attendu : nombre PAIR de barres avant `n"}`. Obtenu : 297 (impair).
-  it("JSON : longue suite de barres obliques inverses puis « n » → paire coupée, `\\n` trompeur", () => {
+  // Corrigé au tour 2 de T14za (même cause que les drapeaux ; aucun appelant ne
+  // passe d'objet à `logTail`, la sortie de ffmpeg est un texte). En forme
+  // JSON, une suite de barres obliques inverses (`\\` = une barre échappée)
+  // s'apparie depuis son début : le début de la partie lue est désormais placé
+  // d'après la parité des barres qui précèdent, jamais au milieu d'une paire.
+  // Vérifié ici : nombre PAIR de barres avant `n"}`, donc jamais de `\n`
+  // trompeur (saut de ligne échappé) pour une barre suivie de la lettre n.
+  it("JSON : longue suite de barres obliques inverses puis « n » → paires entières, pas de `\\n` trompeur (corrigé au tour 2 de T14za)", () => {
     const out = logTail({ k: `${"\\".repeat(400)}n` });
     expect(out.endsWith('n"}')).toBe(true);
     const run = /(\\+)n"\}$/.exec(out)![1]!;

@@ -76,7 +76,7 @@ function* pieces(text: string, form: Form): Generator<string[], void, undefined>
  * (échappés entiers). Texte vide : résultat vide, sans « … », même avec une
  * limite négative (texte non vide et limite nulle ou négative : « … » seul).
  */
-function fit(parts: Iterable<string[]>, max: number): string {
+function fit(parts: Iterable<string[]>, max: number, ellipsis = "…"): string {
   let out = "";
   for (const codePoints of parts) {
     const piece = codePoints.join("");
@@ -91,9 +91,19 @@ function fit(parts: Iterable<string[]>, max: number): string {
         out += ch;
       }
     }
-    return `${out}…`;
+    return `${out}${ellipsis}`;
   }
   return out;
+}
+
+/**
+ * Limite demandée, ou `fallback` si elle n'est pas un nombre fini (T14zb) :
+ * `NaN`, `Infinity` ou `-Infinity` (calcul de longueur raté chez l'appelant)
+ * ne doivent ni tout couper ni tout garder. Limites finies (0 et négatives
+ * comprises) : inchangées.
+ */
+function finiteLimit(max: number, fallback: number): number {
+  return Number.isFinite(max) ? max : fallback;
 }
 
 /** Morceaux d'un texte écrit entre guillemets. */
@@ -135,7 +145,7 @@ function readable(value: unknown): { text: string; form: Form } {
  */
 export function logValue(value: unknown, max: number = LOG_VALUE_MAX_LENGTH): string {
   const { text, form } = readable(value);
-  return fit(pieces(text, form), max);
+  return fit(pieces(text, form), finiteLimit(max, LOG_VALUE_MAX_LENGTH));
 }
 
 /**
@@ -144,6 +154,7 @@ export function logValue(value: unknown, max: number = LOG_VALUE_MAX_LENGTH): st
  * distinct de 2). Pour une valeur dont le TYPE compte (ex. `eventTypeId`).
  */
 export function logJsonValue(value: unknown, max: number = LOG_VALUE_MAX_LENGTH): string {
+  max = finiteLimit(max, LOG_VALUE_MAX_LENGTH);
   if (typeof value === "string") return fit(quoted(value), max);
   try {
     // `Array.isArray` lève lui-même sur un proxy révoqué : dans le `try`.
@@ -249,6 +260,23 @@ export function namedErrorText(error: unknown): string {
 }
 
 /**
+ * Texte brut pour un journal qui fait lui-même son masquage (e-mail d'alerte,
+ * `notify.ts`, T14zb) : échappé comme `logValue` (contrôles, ESC, caractères
+ * bidirectionnels, moitiés d'emoji isolées, barre oblique doublée), puis passé
+ * ENTIER à `redact` une fois échappé (un identifiant que l'échappement aurait
+ * fait apparaître est masqué lui aussi), puis coupé à `max` unités au plus,
+ * SANS « … », entre deux morceaux entiers (jamais un emoji ni une séquence
+ * d'échappement coupés, même là où `redact` a remplacé du texte). Le masquage
+ * du texte brut, AVANT l'échappement, reste à la charge de l'appelant : une
+ * barre oblique doublée ne doit pas cacher un identifiant au masquage.
+ */
+export function logRedactedText(text: string, max: number, redact: (escaped: string) => string): string {
+  const escaped = redact(fit(pieces(text, "raw"), Number.POSITIVE_INFINITY));
+  // Texte déjà échappé : la forme JSON garde chaque séquence `\…` insécable sans la doubler.
+  return fit(pieces(escaped, "json"), max, "");
+}
+
+/**
  * Marge lue avant les `max` dernières unités d'un texte démesuré : un
  * caractère n'en donne jamais moins d'une à l'affichage, la coupe se fait donc
  * toujours dans les unités lues, sans jamais atteindre le début (peut-être
@@ -265,6 +293,7 @@ const TAIL_MARGIN = 64;
  * code). Texte vide : résultat vide. Ne lève jamais.
  */
 export function logTail(value: unknown, max: number = LOG_ERROR_MAX_LENGTH): string {
+  max = finiteLimit(max, LOG_ERROR_MAX_LENGTH);
   const { text, form } = readable(value);
   const start = alignTailStart(text, Math.max(0, text.length - Math.max(0, max) - TAIL_MARGIN), form);
   return fitEnd(Array.from(pieces(text.slice(start), form)), max, start > 0);
