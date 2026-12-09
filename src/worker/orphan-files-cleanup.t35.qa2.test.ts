@@ -29,7 +29,7 @@ const NOW = new Date("2026-12-09T10:00:00+01:00");
 const OLD = new Date(NOW.getTime() - ORPHAN_FILE_MAX_AGE_MS - HOUR);
 
 const EMPTY_WARNING =
-  "Nettoyage des fichiers orphelins ignoré : la base ne contient aucun média ni aucun écran alors que le stockage contient des fichiers ; vérifier DATABASE_URL et STORAGE_DIR.";
+  "Nettoyage des fichiers orphelins ignoré : la base ne contient aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve) ; sinon, vérifier DATABASE_URL et STORAGE_DIR.";
 
 afterAll(closeSharedDatabase);
 
@@ -223,16 +223,12 @@ describe("T35 QA2 — garde-fou base vide", () => {
     for (const f of files) expect(await exists(f)).toBe(true);
   });
 
-  // DÉFAUT BLOQUANT (QA T35 tour 2) : le garde-fou est inopérant dans la vraie
-  // boucle du worker. Au premier tour, la synchro (`syncScreens`) passe AVANT
-  // le nettoyage et crée une ligne `screens` (sans client) pour chaque écran
-  // autorisé de Xibo. Sur une base vide (DATABASE_URL vers une base migrée
-  // mais vide, base restaurée vide : les cas visés par docs/decisions.md), le
-  // contrôle « au moins un écran » est donc déjà vrai quand le nettoyage
-  // passe : tous les vieux fichiers du stockage (médias, vignettes, captures
-  // des commerçants) sont supprimés dès le démarrage du worker, sans retour
-  // possible. Piste : ne compter que les écrans attribués à un client
-  // (`client_id` renseigné) ou porteurs d'une capture, en plus des médias.
+  // Non-régression du défaut trouvé au tour 2 de la QA T35 : au premier tour
+  // de la boucle, la synchro (`syncScreens`) passait avant le nettoyage et
+  // créait une ligne `screens` sans client pour chaque écran autorisé de Xibo.
+  // Sur une base vide, l'ancien contrôle « au moins un écran » était donc déjà
+  // vrai et tous les vieux fichiers du stockage étaient supprimés. Corrigé au
+  // tour 3 : seuls les médias et les écrans attribués à un client comptent.
   it("base vide au démarrage + Xibo avec des écrans autorisés + vieux fichiers : la boucle réelle ne supprime rien et avertit", async () => {
     await db.delete(screens);
     expect(await db.$count(media)).toBe(0);

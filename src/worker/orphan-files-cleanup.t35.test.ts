@@ -582,9 +582,9 @@ describe("étapes du worker selon sa base", () => {
 // ---------------------------------------------------------------------------
 
 const EMPTY_DATABASE_WARNING =
-  "warn Nettoyage des fichiers orphelins ignoré : la base ne contient aucun média ni aucun écran alors que le stockage contient des fichiers ; vérifier DATABASE_URL et STORAGE_DIR.";
+  "warn Nettoyage des fichiers orphelins ignoré : la base ne contient aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve) ; sinon, vérifier DATABASE_URL et STORAGE_DIR.";
 
-describe("garde-fou : base sans aucun média ni aucun écran", () => {
+describe("garde-fou : base sans aucun média ni aucun écran attribué", () => {
   async function oldFiles() {
     return [
       await file(at(`media/${randomUUID()}.mp4`), VERY_OLD),
