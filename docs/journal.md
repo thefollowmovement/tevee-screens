@@ -2,6 +2,13 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-09 21:10 — Session automatique
+- Tickets fusionnés : aucun.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) **rien d'éligible, session terminée sans rien lancer.** Aucun ticket « En cours ». Les seuls tickets « À faire » restants attendent vos réponses (T30b, T19b ; T25 gelé). J'ai revérifié les notes de la section T14 : les tests qui échouaient au hasard sont corrigés, les coupures de textes tiennent compte des emojis, et les 23 tests marqués « échec attendu » qui restent décrivent des cas très artificiels déjà écrits comme limites dans `docs/decisions.md`. Aucun nouveau commit de votre part depuis la dernière session.
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau (voir les listes des sessions T36, T36b, T36c ci-dessous).
+- Prochain ticket : **aucun tant que vous n'avez pas répondu.** Les sessions toutes les 3 h ne feront rien d'utile d'ici là ; vous pouvez les mettre en pause. Vos choix attendus : retirer ou non l'en-tête « Next.js » (T36b) ; votre relevé T27 (débloque T30b) ; version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; votre essai chronométré (T25) ; limites d'envoi et d'espace disque par client ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée » ; façon de lancer le worker en production (`tsx`).
+
 ## 2026-12-09 20:05 — Session automatique
 - Tickets fusionnés :
   - **T36b — petites reprises des en-têtes de sécurité** (commit de fusion 22ec34a, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification complète **verte** : 571 fichiers, 11 393 tests avec le vrai ffmpeg ; construction verte). Rien ne change pour le commerçant ni l'admin. Ce qui change :
