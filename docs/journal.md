@@ -2,6 +2,24 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-09 17:05 — Session automatique
+- Tickets fusionnés :
+  - **T35b — petites reprises du nettoyage des fichiers orphelins** (commit de fusion ed9a5d2, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification complète **verte** : 564 fichiers, 11 118 tests avec le vrai ffmpeg ; construction verte). Rien ne change dans le fonctionnement : seul le message du journal du worker est plus précis. Quand le nettoyage ne fait rien parce que la base ne contient aucun média ni aucun écran attribué, il dit maintenant : « … aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve) ; sinon, vérifier DATABASE_URL et STORAGE_DIR. » Ce message revient une fois par heure tant que rien n'est attribué : c'est voulu (prudence), écrit dans `docs/decisions.md`.
+  - **T36 — en-têtes de sécurité et périmètre des restaurants** (commit de fusion 155f932, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification complète **verte** : 569 fichiers, 11 258 tests avec le vrai ffmpeg ; construction verte). Né de la « revue sécurité complète » de la section T14, faite en lecture seule pendant cette session : **aucune fuite ni modification possible entre clients** n'a été trouvée (pages, actions, fichiers servis, envois, connexion, « ouvrir l'espace », Xibo jamais appelé depuis le navigateur). Deux petits durcissements :
+    - toutes les pages de l'app refusent maintenant d'être affichées **dans un cadre** d'un autre site (protection contre le « clic piégé » : un site qui afficherait l'app en transparence pour vous faire cliquer sur « Supprimer »). Les fichiers (médias, vignettes, captures) gardent leurs propres règles ;
+    - le renommage d'un restaurant et le changement de ses horaires vérifient le client et le restaurant **deux fois** au lieu d'une (la première vérification suffisait déjà).
+    - Rien ne change pour le commerçant ni l'admin : même connexion, mêmes redirections (comparées chemin par chemin avec l'ancienne version par la QA).
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) T36 créé depuis la revue sécurité ; petites reprises notées en T36b (non bloquant). L'en-tête technique qui annonce « Next.js » à chaque page est toujours envoyé : le retirer demande de changer la configuration Next verrouillée depuis T06e, **décision de Mehdi nécessaire** (T36b). Les notes restantes de la section T14 que j'ai vérifiées étaient déjà traitées par des tickets précédents. Le faux `ffmpeg` est toujours sur la machine des sessions : vérifications lancées avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo (surtout l'app déployée, Xibo n'est pas concerné) :
+  1. Se connecter, ouvrir « Mes écrans », puis dans le navigateur (clic droit → Inspecter → onglet Réseau → cliquer la page → En-têtes de réponse) : on doit voir `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`. Pareil sur la page de connexion et une page admin.
+  2. Les vignettes de la médiathèque et la capture d'un écran s'affichent toujours normalement.
+  3. Se déconnecter puis ouvrir directement l'adresse `/ecrans` : on arrive sur la page de connexion.
+  4. Envoyer une vidéo de plus de 10 Mo dans la médiathèque : l'envoi arrive en entier.
+  5. Renommer un restaurant et changer son heure de fermeture (en gérant et en admin) : ça marche, une seule ligne dans le journal d'audit par changement.
+  6. S'il y a un proxy ou un CDN devant l'app : vérifier qu'il ne retire pas ces en-têtes.
+- Prochain ticket : T36b (petites reprises, rapide). **Toujours en attente de vos choix** : retirer ou non l'en-tête « Next.js » (T36b) ; votre relevé T27 (débloque T30b) ; version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; T25 gelé en attendant votre essai chronométré ; limites d'envoi et d'espace disque par client ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée » ; façon de lancer le worker en production (`tsx`).
+
 ## 2026-12-09 13:40 — Session automatique
 - Tickets fusionnés :
   - **T35 — nettoyage des fichiers orphelins du stockage** (commit de fusion 2a3640a, 3 tours ; relecteur **APPROUVÉ** et QA **VALIDÉ** au tour 3 ; vérification complète **verte** : 563 fichiers, 11 107 tests avec le vrai ffmpeg ; construction verte). Rien de visible pour le commerçant ni l'admin, rien ne change sur les écrans. Ce qui change :
