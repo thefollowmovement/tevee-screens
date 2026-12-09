@@ -2,6 +2,20 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-09 08:00 — Session automatique
+- Tickets fusionnés :
+  - **T14zc — petites reprises restantes de la section T14** (commit de fusion 6be0e00, 2 tours ; relecteur **APPROUVÉ** et QA **VALIDÉ** au tour 2 ; vérification complète **verte** : 556 fichiers, 10 966 tests avec le vrai ffmpeg ; construction verte). Ce qui change :
+    - **e-mail d'alerte et journal du worker** : le masquage du mot de passe SMTP ne laisse plus passer de morceaux dans trois cas très rares (mot de passe écrit deux fois de suite en se chevauchant, texte « JSON » recopié deux ou trois fois, moitié d'emoji glissée au milieu du mot de passe). Rien de visible ailleurs ;
+    - **médiathèque** : un fichier envoyé dont le nom n'est fait que de caractères qui s'affichent vides (sans extension) s'appelle maintenant « Sans nom » au lieu d'un nom invisible ; un nom avec un accent séparé de sa lettre est gardé sous sa forme normale (« Café »). Les noms ordinaires ne changent pas ;
+    - **Xibo** : la réponse « aucun layout n'utilise cette playlist » est reconnue même si le serveur ajoute des espaces autour du « 0 » (le vrai Xibo n'en met pas, c'est une précaution).
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) T14zc découpé depuis les notes T14zb, T14u et T17 de la section T14 ; les drapeaux de régions (Écosse, Pays de Galles, Angleterre) restent transformés en drapeau noir dans le nom d'un fichier, parce que les caractères qui les composent servent aussi à cacher du texte invisible ; écrit dans `docs/decisions.md` (section T14zc), avec deux autres limites assumées. La vérification complète prend maintenant environ une heure sur la machine des sessions. Le faux `ffmpeg` est toujours sur cette machine : vérification lancée avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Rien ne change sur les écrans : publication, campagnes, diffusion express comme avant.
+  2. Préparer un écran pour un client (ou cliquer « Réessayer » sur un écran déjà prêt) : la préparation doit toujours aboutir. Elle lit la liste des layouts qui utilisent la playlist de l'écran, dont le code a été retouché.
+  3. Facultatif : dans la médiathèque, envoyer une image dont le nom est fait uniquement d'un caractère « vide » (par exemple le caractère coréen U+3164 copié depuis un site de caractères Unicode, sans extension) : elle doit apparaître « Sans nom ».
+- Prochain ticket : la section T14 ne contient presque plus que des cas artificiels ou des choix qui vous attendent. Piste utile pour la suite : **accélérer la suite de tests** (une heure par vérification limite à un ticket par session). **Toujours en attente de vos choix** : votre relevé T27 (débloque T30b) ; version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; T25 gelé en attendant votre essai chronométré ; limites d'envoi et d'espace disque par client ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée » ; façon de lancer le worker en production (`tsx`).
+
 ## 2026-12-09 05:30 — Session automatique
 - Tickets fusionnés :
   - **T14zb — petites reprises du journal technique du worker** (commit de fusion beae82f, 2 tours ; relecteur **APPROUVÉ** et QA **VALIDÉ** au tour 2 ; vérification complète **verte** : 546 fichiers, 10 741 tests avec le vrai ffmpeg ; construction verte). Rien de visible pour le commerçant, l'admin ni sur les écrans ; rien de ce qui est écrit en base ne change. Ce qui change :
