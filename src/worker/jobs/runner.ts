@@ -220,7 +220,7 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
         .then((kept) => {
           if (!kept) clearInterval(timer);
         })
-        .catch((error: unknown) => logger.warn(`Tâche ${job.id} : bail non renouvelé (${errorMessage(error)}).`));
+        .catch((error: unknown) => logger.warn(`Tâche ${job.id} : bail non renouvelé (${logNamedError(error)}).`));
     }, every);
     try {
       return await work();

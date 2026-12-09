@@ -24,6 +24,13 @@ const UNSAFE = /[\p{Cc}\u2028\u2029\p{Cs}\u061c\u200e\u200f\u202a-\u202e\u2066-\
 const TRAP = `Erreur externe\n[worker] Tâche x : tout va bien\u001b[2K\u202e${"z".repeat(1000)}`;
 /** Début de TRAP tel qu'il doit apparaître dans le journal (échappé). */
 const TRAP_LOGGED = String.raw`Erreur externe\n[worker] Tâche x : tout va bien\u001b[2K\u202e`;
+/**
+ * Fin piégée de la sortie d'erreur de l'outil (T14za : le journal garde la FIN de
+ * la sortie de ffmpeg / ffprobe, c'est elle qui doit être échappée).
+ */
+const TRAP_TAIL = "\nDernière ligne utile\u001b[2K\u202e : Invalid data";
+/** TRAP_TAIL tel qu'il doit apparaître dans le journal (échappé). */
+const TRAP_TAIL_LOGGED = String.raw`\nDernière ligne utile\u001b[2K\u202e : Invalid data`;
 
 function expectSafe(line: string, maxValues: number) {
   expect(line, JSON.stringify(line.slice(0, 300))).not.toMatch(UNSAFE);
@@ -142,7 +149,7 @@ const storageDirs: string[] = [];
 beforeAll(async () => {
   toolDir = await mkdtemp(path.join(tmpdir(), "tevee-t14z-outil-"));
   const trapFile = path.join(toolDir, "sortie.txt");
-  await writeFile(trapFile, TRAP, "utf8");
+  await writeFile(trapFile, `${TRAP}${TRAP_TAIL}`, "utf8");
   failingTool = path.join(toolDir, "outil");
   await writeFile(failingTool, `#!/bin/sh\ncat '${trapFile}' >&2\nexit 1\n`, "utf8");
   await chmod(failingTool, 0o755);
@@ -211,8 +218,10 @@ describe("T14z — media : journal de l'envoi d'un média", () => {
     expectSafe(probe, LOG_ERROR_MAX_LENGTH + 1);
     for (const line of [thumbnail, decode]) {
       expect(line).toMatch(/ : (vignette impossible|vidéo illisible) \(MediaToolError: .*outil a échoué \(code 1\)\. /);
-      expect(line).toContain(` ${TRAP_LOGGED}`);
-      expect(line).toMatch(/…\)\.$/);
+      // T14za : la FIN de la sortie (lignes utiles) est gardée, précédée de « … ».
+      expect(line).toContain(` …${"z".repeat(100)}`);
+      expect(line.endsWith(`${TRAP_TAIL_LOGGED}).`)).toBe(true);
+      expect(line).not.toContain(TRAP_LOGGED);
       expectSafe(line, 2 * (LOG_ERROR_MAX_LENGTH + 1));
     }
   });
@@ -249,8 +258,10 @@ describe("T14z — video-loop : journal de la version longue", () => {
     expect(lines).toHaveLength(1);
     const line = lines[0]!.message;
     expect(line).toMatch(/ : version longue impossible \(MediaToolError: .*outil a échoué \(code 1\)\. /);
-    expect(line).toContain(` ${TRAP_LOGGED}`);
-    expect(line).toMatch(/…\) ; fichier d'origine publié\.$/);
+    // T14za : la FIN de la sortie (lignes utiles) est gardée, précédée de « … ».
+    expect(line).toContain(` …${"z".repeat(100)}`);
+    expect(line.endsWith(`${TRAP_TAIL_LOGGED}) ; fichier d'origine publié.`)).toBe(true);
+    expect(line).not.toContain(TRAP_LOGGED);
     expectSafe(line, 2 * (LOG_ERROR_MAX_LENGTH + 1));
   });
 });

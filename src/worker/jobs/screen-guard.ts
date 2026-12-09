@@ -17,7 +17,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { alerts, screens } from "@/server/db/schema";
 import type { XiboClient } from "@/server/xibo";
-import { errorMessage } from "../deps";
+import { logNamedError } from "../log-text";
 import { ALERT_MESSAGE_MAX_LENGTH, truncateGraphemes } from "../text";
 import { JobRefusedError, type JobRun } from "./runner";
 
@@ -107,6 +107,6 @@ export async function raiseAdminAlert(
       message: truncateGraphemes(`${marker} ${message}`, ALERT_MESSAGE_MAX_LENGTH),
     });
   } catch (error) {
-    deps.logger.error(`Impossible d'enregistrer l'alerte de la tâche ${job.id} : ${errorMessage(error)}`);
+    deps.logger.error(`Impossible d'enregistrer l'alerte de la tâche ${job.id} : ${logNamedError(error)}`);
   }
 }

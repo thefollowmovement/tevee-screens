@@ -18,7 +18,8 @@ import { readAlertEmailConfig } from "@/server/alerts/email-config";
 import { getSystemDatabase } from "@/server/db/unsafe-system";
 import { getXiboClient } from "@/server/xibo";
 import { readWorkerConfig } from "./config";
-import { consoleLogger, errorMessage } from "./deps";
+import { consoleLogger } from "./deps";
+import { logNamedError } from "./log-text";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { runWorkerProcess } from "./lifecycle";
 import { acquireWorkerLock, openPostgresLockConnection } from "./lock";
@@ -95,6 +96,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  consoleLogger.error(`Le worker n'a pas pu démarrer ou s'est arrêté sur une erreur : ${errorMessage(error)}`);
+  consoleLogger.error(`Le worker n'a pas pu démarrer ou s'est arrêté sur une erreur : ${logNamedError(error)}`);
   process.exitCode = 1;
 });

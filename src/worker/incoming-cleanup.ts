@@ -15,7 +15,8 @@ import { lstat, readdir, realpath, unlink } from "node:fs/promises";
 import path from "node:path";
 import { INCOMING_DIR, isIncomingPartName } from "@/server/media/paths";
 import { resolveInStorage } from "@/server/storage";
-import { errorMessage, type WorkerDeps } from "./deps";
+import type { WorkerDeps } from "./deps";
+import { logNamedError } from "./log-text";
 
 /**
  * Âge minimal (date de modification) d'un `.part` avant suppression : 24 h.
@@ -118,7 +119,7 @@ export async function cleanIncomingParts(
     }
     return result;
   } catch (error) {
-    deps.logger.error(`Nettoyage des fichiers d'envoi impossible : ${errorMessage(error)}`);
+    deps.logger.error(`Nettoyage des fichiers d'envoi impossible : ${logNamedError(error)}`);
     return { removed: 0, failed: 0 };
   }
 }

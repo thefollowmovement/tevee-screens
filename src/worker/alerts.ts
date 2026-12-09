@@ -28,7 +28,8 @@ import {
 } from "@/server/alerts/types";
 import { CAPTURE_ACTIVE_MAX_AGE_MS, CAPTURE_TOO_OLD } from "@/server/screens/capture-errors";
 import { isLastSeenInFuture, isScreenOnline } from "@/server/screens/status";
-import { errorMessage, type WorkerDeps } from "./deps";
+import type { WorkerDeps } from "./deps";
+import { logNamedError } from "./log-text";
 import { ALERT_MESSAGE_MAX_LENGTH, truncateGraphemes } from "./text";
 
 type AlertDeps = Pick<WorkerDeps, "db" | "logger" | "now" | "config">;
@@ -156,7 +157,7 @@ export async function refreshScreenAlerts(
       });
       if (created) opened++;
     } catch (error) {
-      deps.logger.error(`Alertes de l'écran ${screen.id} non mises à jour : ${errorMessage(error)}`);
+      deps.logger.error(`Alertes de l'écran ${screen.id} non mises à jour : ${logNamedError(error)}`);
     }
   }
   return { opened, resolved };
@@ -222,7 +223,7 @@ export async function openJobFailedAlert(
       ),
     });
   } catch (error) {
-    deps.logger.error(`Impossible d'enregistrer l'alerte de la tâche ${job.id} : ${errorMessage(error)}`);
+    deps.logger.error(`Impossible d'enregistrer l'alerte de la tâche ${job.id} : ${logNamedError(error)}`);
   }
 }
 
@@ -268,7 +269,7 @@ export async function resolveJobAlerts(
       ),
     );
   } catch (error) {
-    deps.logger.error(`Alertes de la tâche ${job.id} non résolues : ${errorMessage(error)}`);
+    deps.logger.error(`Alertes de la tâche ${job.id} non résolues : ${logNamedError(error)}`);
   }
 }
 
@@ -341,7 +342,7 @@ export async function maintainScreenshotJobs(deps: Pick<AlertDeps, "db" | "logge
     if (expired.length > 0) deps.logger.info(`${expired.length} demande(s) de capture trop ancienne(s) abandonnée(s).`);
     return { expired: expired.length, purged: purged.length };
   } catch (error) {
-    deps.logger.error(`Entretien des tâches de capture impossible : ${errorMessage(error)}`);
+    deps.logger.error(`Entretien des tâches de capture impossible : ${logNamedError(error)}`);
     return { expired: 0, purged: 0 };
   }
 }

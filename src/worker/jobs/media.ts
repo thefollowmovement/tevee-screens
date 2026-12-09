@@ -50,7 +50,7 @@ import {
   type XiboClient,
 } from "@/server/xibo";
 import { errorMessage } from "../deps";
-import { LOG_ERROR_MAX_LENGTH, logNamedError, logValue } from "../log-text";
+import { logNamedError, logTail, logValue } from "../log-text";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobRun } from "./runner";
 
 export interface MediaHandlerOptions {
@@ -220,7 +220,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         } catch (error) {
           await removeStoredFile(config.storageDir, relative);
           if (!(error instanceof MediaToolError)) throw error;
-          logger.warn(`Média ${media.id} : vignette impossible (${logNamedError(error)} ${logValue(error.details, LOG_ERROR_MAX_LENGTH)}).`);
+          logger.warn(`Média ${media.id} : vignette impossible (${logNamedError(error)} ${logTail(error.details)}).`);
           state.thumbnail = step("thumbnail", `${labels.thumbnail} : non créée (fichier illisible)`, "skipped");
         }
       }
@@ -258,7 +258,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
           } catch (error) {
             await rm(output, { force: true }).catch(() => undefined);
             if (error instanceof MediaToolError) {
-              logger.warn(`Média ${media.id} : recompression en échec (${logNamedError(error)} ${logValue(error.details, LOG_ERROR_MAX_LENGTH)}).`);
+              logger.warn(`Média ${media.id} : recompression en échec (${logNamedError(error)} ${logTail(error.details)}).`);
             }
             throw toolFailure(error, toolTimeoutMs);
           }
@@ -272,7 +272,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
             await run.withLeaseHeartbeat(() => checkDecodes(ffmpeg, file, "video", toolTimeoutMs));
           } catch (error) {
             if (error instanceof MediaToolError) {
-              logger.warn(`Média ${media.id} : vidéo illisible (${logNamedError(error)} ${logValue(error.details, LOG_ERROR_MAX_LENGTH)}).`);
+              logger.warn(`Média ${media.id} : vidéo illisible (${logNamedError(error)} ${logTail(error.details)}).`);
             }
             throw toolFailure(error, toolTimeoutMs);
           }
