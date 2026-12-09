@@ -16,7 +16,8 @@
 // Fichiers d'envoi abandonnés (T14g) : nettoyés au premier tour, puis au plus
 // une fois par `INCOMING_CLEANUP_INTERVAL_MS` (horloge `deps.now`).
 import { maintainScreenshotJobs } from "./alerts";
-import { errorMessage, type WorkerDeps } from "./deps";
+import type { WorkerDeps } from "./deps";
+import { logNamedError } from "./log-text";
 import { cleanIncomingParts, INCOMING_CLEANUP_INTERVAL_MS } from "./incoming-cleanup";
 import { scheduleCampaignFormatMigrations } from "./jobs/campaign";
 import { scheduleExpressCleanups } from "./jobs/express";
@@ -76,7 +77,7 @@ export function createWorkerLoop(
     if (sending) return;
     sending = notifier
       .run(deps)
-      .catch((error: unknown) => deps.logger.error(`E-mail d'alerte : erreur inattendue (${errorMessage(error)}).`))
+      .catch((error: unknown) => deps.logger.error(`E-mail d'alerte : erreur inattendue (${logNamedError(error)}).`))
       .finally(() => {
         sending = null;
       });
@@ -89,7 +90,7 @@ export function createWorkerLoop(
     const reconcile = steps.reconcile;
     if (reconciling || !reconcile) return;
     reconciling = reconcile(deps, { signal: reconcileAbort.signal })
-      .catch((error: unknown) => deps.logger.error(`Réconciliation : erreur inattendue (${errorMessage(error)}).`))
+      .catch((error: unknown) => deps.logger.error(`Réconciliation : erreur inattendue (${logNamedError(error)}).`))
       .finally(() => {
         reconciling = null;
       });
@@ -129,7 +130,7 @@ export function createWorkerLoop(
           try {
             await steps.sync(deps);
           } catch (error) {
-            logger.error(`Synchro des écrans interrompue : ${errorMessage(error)}`);
+            logger.error(`Synchro des écrans interrompue : ${logNamedError(error)}`);
           }
           // `stop()` reçu pendant la synchro (T14p) : ni entretien, ni fin des
           // diffusions express, ni nettoyage, ni nouvel e-mail, ni réconciliation.
@@ -137,24 +138,24 @@ export function createWorkerLoop(
           try {
             await steps.maintain?.(deps);
           } catch (error) {
-            logger.error(`Entretien des tâches interrompu : ${errorMessage(error)}`);
+            logger.error(`Entretien des tâches interrompu : ${logNamedError(error)}`);
           }
           try {
             await steps.expressCleanups?.(deps);
           } catch (error) {
-            logger.error(`Fin des diffusions express interrompue : ${errorMessage(error)}`);
+            logger.error(`Fin des diffusions express interrompue : ${logNamedError(error)}`);
           }
           try {
             await steps.campaignMigrations?.(deps);
           } catch (error) {
-            logger.error(`Passage des campagnes au plein écran interrompu : ${errorMessage(error)}`);
+            logger.error(`Passage des campagnes au plein écran interrompu : ${logNamedError(error)}`);
           }
           if (steps.cleanIncoming && deps.now().getTime() >= nextIncomingCleanup) {
             nextIncomingCleanup = deps.now().getTime() + INCOMING_CLEANUP_INTERVAL_MS;
             try {
               await steps.cleanIncoming(deps);
             } catch (error) {
-              logger.error(`Nettoyage des fichiers d'envoi interrompu : ${errorMessage(error)}`);
+              logger.error(`Nettoyage des fichiers d'envoi interrompu : ${logNamedError(error)}`);
             }
           }
           notifyInBackground();
@@ -172,7 +173,7 @@ export function createWorkerLoop(
             first = false;
           }
         } catch (error) {
-          logger.error(`Exécution des tâches interrompue : ${errorMessage(error)}`);
+          logger.error(`Exécution des tâches interrompue : ${logNamedError(error)}`);
         }
         if (!stopped) await pause(Math.max(0, Math.min(config.jobPollMs, nextSync - Date.now())));
       }

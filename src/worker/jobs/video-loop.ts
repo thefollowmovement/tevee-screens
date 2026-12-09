@@ -43,7 +43,7 @@ import {
   XiboValidationError,
   type XiboClient,
 } from "@/server/xibo";
-import { LOG_ERROR_MAX_LENGTH, logNamedError, logValue } from "../log-text";
+import { logNamedError, logTail, logValue } from "../log-text";
 import { findNamedInXibo, mediaFile, mediaRow } from "./media";
 import { conversionWaitActive } from "./media-ready";
 import { JobRefusedError, type JobRun } from "./runner";
@@ -210,7 +210,7 @@ async function buildLoopFile(
     return output;
   } catch (error) {
     await rm(output, { force: true }).catch(() => undefined);
-    const details = error instanceof MediaToolError ? ` ${logValue(error.details, LOG_ERROR_MAX_LENGTH)}` : "";
+    const details = error instanceof MediaToolError ? ` ${logTail(error.details)}` : "";
     logger.warn(`Média ${media.id} : version longue impossible (${logNamedError(error)}${details}) ; fichier d'origine publié.`);
     return null;
   }

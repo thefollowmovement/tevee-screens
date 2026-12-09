@@ -18,6 +18,7 @@ import { redactSmtpSecrets, type AlertEmailConfig } from "@/server/alerts/email-
 import { alertTypeLabel, EMAILED_ALERT_TYPES, XIBO_UNREACHABLE_ALERT } from "@/server/alerts/types";
 import { BUSINESS_TIME_ZONE } from "@/server/screens/format";
 import type { WorkerDeps } from "./deps";
+import { namedErrorText } from "./log-text";
 import { removeLoneSurrogates, truncateGraphemes } from "./text";
 
 export interface AlertMail {
@@ -385,10 +386,12 @@ const SAFE_MESSAGE_MAX_LENGTH = 500;
  * au milieu d'un identifiant ne doit pas le cacher au masquage), identifiants
  * masqués, espaces resserrées, identifiants masqués de nouveau (un identifiant
  * coupé par un retour à la ligne dans le texte d'origine ; le premier masquage
- * couvre ceux qui contiennent plusieurs espaces de suite), puis coupe.
+ * couvre ceux qui contiennent plusieurs espaces de suite), puis coupe. Texte
+ * de l'erreur lu par `namedErrorText` (T14za) : ne lève jamais, erreur d'un
+ * autre contexte JavaScript comprise (« TypeError: … »).
  */
 function safeMessage(error: unknown, config: AlertEmailConfig): string {
-  const raw = removeLoneSurrogates(error instanceof Error ? `${error.name}: ${error.message}` : String(error));
+  const raw = removeLoneSurrogates(namedErrorText(error));
   const mask = (text: string) => (config.enabled ? redactSmtpSecrets(text, config.smtpUrl) : text);
   const cleaned = mask(mask(raw).replace(/\s+/g, " "));
   return truncateGraphemes(cleaned, SAFE_MESSAGE_MAX_LENGTH);

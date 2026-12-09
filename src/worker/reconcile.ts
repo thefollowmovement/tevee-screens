@@ -35,7 +35,7 @@ import {
   screens,
 } from "@/server/db/schema";
 import type { XiboClient, XiboScheduleEvent } from "@/server/xibo";
-import { errorMessage, type WorkerDeps } from "./deps";
+import { type WorkerDeps } from "./deps";
 import { logNamedError } from "./log-text";
 import { guardXiboWrites } from "./jobs/screen-guard";
 import { loneUntimedItem } from "./jobs/video-loop";
@@ -579,7 +579,7 @@ export async function reconcileScreens(
   try {
     result.resolved += await resolveAlertsOfReleasedScreens(deps, screenIds);
   } catch (error) {
-    logger.error(`Réconciliation : alertes des écrans libérés non fermées (${errorMessage(error)}).`);
+    logger.error(`Réconciliation : alertes des écrans libérés non fermées (${logNamedError(error)}).`);
   }
 
   let candidates: { id: string }[];
@@ -600,7 +600,7 @@ export async function reconcileScreens(
       )
       .orderBy(screens.id);
   } catch (error) {
-    logger.error(`Réconciliation impossible : lecture des écrans en échec (${errorMessage(error)}).`);
+    logger.error(`Réconciliation impossible : lecture des écrans en échec (${logNamedError(error)}).`);
     result.readFailed = true;
     return result;
   }
