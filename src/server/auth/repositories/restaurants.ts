@@ -78,16 +78,23 @@ async function assertNameFree(tx: Executor, clientId: string, name: string, exce
   if (taken) throw new ValidationError({ key: "error.restaurant.nameTaken" });
 }
 
-/** Restaurant visible dans le périmètre du contexte (ligne verrouillée), sinon NotFoundError. */
-async function lockVisibleRestaurant(tx: Executor, ctx: AccessContext, id: string): Promise<Restaurant> {
+/**
+ * Condition « ce restaurant, dans le périmètre du contexte » (client + restaurants
+ * confiés au gérant). Utilisée par la relecture verrouillée ET par le WHERE des
+ * UPDATE (règle T03 ; T36) : un UPDATE hors périmètre ne touche aucune ligne.
+ */
+function visibleRestaurantWhere(ctx: AccessContext, id: string) {
   const scope = resolveScope(ctx);
   assertIdentifier(id, "restaurant");
+  return and(eq(restaurants.id, id), scopeCondition(scope, restaurants.clientId), restaurantCondition(scope, restaurants.id));
+}
+
+/** Restaurant visible dans le périmètre du contexte (ligne verrouillée), sinon NotFoundError. */
+async function lockVisibleRestaurant(tx: Executor, ctx: AccessContext, id: string): Promise<Restaurant> {
   const [row] = await tx
     .select()
     .from(restaurants)
-    .where(
-      and(eq(restaurants.id, id), scopeCondition(scope, restaurants.clientId), restaurantCondition(scope, restaurants.id)),
-    )
+    .where(visibleRestaurantWhere(ctx, id))
     .for("update");
   if (!row) throw new NotFoundError("restaurant");
   return row;
@@ -232,7 +239,7 @@ export function restaurantsRepository(db: Database) {
           if (existing.name === cleaned) return existing;
           await assertNameFree(tx, existing.clientId, cleaned, id);
           const row = firstOrNotFound(
-            await tx.update(restaurants).set({ name: cleaned }).where(eq(restaurants.id, id)).returning(),
+            await tx.update(restaurants).set({ name: cleaned }).where(visibleRestaurantWhere(ctx, id)).returning(),
             "restaurant",
           );
           await writeAudit(tx, ctx, {
@@ -257,7 +264,7 @@ export function restaurantsRepository(db: Database) {
         const existing = await lockVisibleRestaurant(tx, ctx, id);
         if (existing.closingTime === cleaned) return existing;
         const row = firstOrNotFound(
-          await tx.update(restaurants).set({ closingTime: cleaned }).where(eq(restaurants.id, id)).returning(),
+          await tx.update(restaurants).set({ closingTime: cleaned }).where(visibleRestaurantWhere(ctx, id)).returning(),
           "restaurant",
         );
         await writeAudit(tx, ctx, {
@@ -281,7 +288,7 @@ export function restaurantsRepository(db: Database) {
         const existing = await lockVisibleRestaurant(tx, ctx, id);
         if (existing.openAllDay === openAllDay) return existing;
         const row = firstOrNotFound(
-          await tx.update(restaurants).set({ openAllDay }).where(eq(restaurants.id, id)).returning(),
+          await tx.update(restaurants).set({ openAllDay }).where(visibleRestaurantWhere(ctx, id)).returning(),
           "restaurant",
         );
         await writeAudit(tx, ctx, {
