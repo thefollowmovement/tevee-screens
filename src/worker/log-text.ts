@@ -269,11 +269,13 @@ export function namedErrorText(error: unknown): string {
  * d'échappement coupés, même là où `redact` a remplacé du texte). Le masquage
  * du texte brut, AVANT l'échappement, reste à la charge de l'appelant : une
  * barre oblique doublée ne doit pas cacher un identifiant au masquage.
+ * Limite non finie (`NaN`, `Infinity`…) : `LOG_ERROR_MAX_LENGTH`, comme un
+ * message d'erreur ailleurs dans le journal ; limites finies inchangées.
  */
 export function logRedactedText(text: string, max: number, redact: (escaped: string) => string): string {
   const escaped = redact(fit(pieces(text, "raw"), Number.POSITIVE_INFINITY));
   // Texte déjà échappé : la forme JSON garde chaque séquence `\…` insécable sans la doubler.
-  return fit(pieces(escaped, "json"), max, "");
+  return fit(pieces(escaped, "json"), finiteLimit(max, LOG_ERROR_MAX_LENGTH), "");
 }
 
 /**

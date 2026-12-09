@@ -56,6 +56,15 @@ describe("T14zb — limite non finie → valeur par défaut", () => {
 describe("T14zb — logRedactedText", () => {
   const same = (text: string) => text;
 
+  it.each(NON_FINITE)("limite %s → LOG_ERROR_MAX_LENGTH (300 unités, sans « … ») ; limites finies inchangées", (max) => {
+    expect(logRedactedText(LONG, max, same)).toBe("a".repeat(LOG_ERROR_MAX_LENGTH));
+    expect(logRedactedText(LONG, max, same)).toBe(logRedactedText(LONG, LOG_ERROR_MAX_LENGTH, same));
+    expect(logRedactedText("court\u001b", max, same)).toBe("court\\u001b");
+    expect(logRedactedText("abc", 0, same)).toBe("");
+    expect(logRedactedText("abc", -3, same)).toBe("");
+    expect(logRedactedText(LONG, 1e9, same)).toBe(`${"a".repeat(600)}\\u001b${"b".repeat(600)}`);
+  });
+
   it("échappe comme logValue, sans « … » à la coupe", () => {
     const text = `a\u001b[2K\u202eb\u2066c\u061cd\u200ee\u200ff\u007fg\u0085h\ud800i\\j\u{1F950}`;
     expect(logRedactedText(text, 1000, same)).toBe(logValue(text, 1000));

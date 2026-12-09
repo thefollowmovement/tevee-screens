@@ -267,18 +267,14 @@ describe("QA T14zb \u2014 safeMessage : le secret SMTP ne réapparaît jamais", 
     expect(await loggedDetail(revoked.proxy)).toBe("(erreur illisible)");
   });
 
-  // DÉFAUT (non bloquant en pratique, antérieur à T14zb : déjà présent depuis
-  // T14za, `namedErrorText`) : une valeur levée qui n'est pas une `Error` et
-  // dont `String()` échoue (objet sans prototype) est écrite en JSON AVANT le
-  // masquage. Si le mot de passe SMTP contient un guillemet `"`, une barre
-  // oblique inverse ou un caractère de contrôle, JSON l'écrit autrement
-  // (`\"`, `\\`, `\t`) : le masquage ne le reconnaît plus et ses morceaux
-  // apparaissent en clair. Contraire au critère « le secret SMTP ne doit
-  // jamais réapparaître, même partiellement ». Attendu : aucun morceau du mot
-  // de passe. Obtenu : `{"msg":"auth Qa9\\"smtp-t14zb\\\\Wv-x"}` (morceaux
-  // « smtp-t14zb » et « Wv-x » en clair). Piste : masquer aussi les formes
-  // JSON des secrets (`JSON.stringify(secret).slice(1, -1)`).
-  it.fails("objet sans prototype levé, mot de passe avec guillemet et barre oblique : aucun morceau en clair", async () => {
+  // Corrigé au tour 2 de T14zb (défaut antérieur, présent depuis T14za,
+  // `namedErrorText`) : une valeur levée qui n'est pas une `Error` et dont
+  // `String()` échoue (objet sans prototype) est écrite en JSON AVANT le
+  // masquage. Un mot de passe SMTP avec un guillemet `"`, une barre oblique
+  // inverse ou un caractère de contrôle y est écrit autrement (`\"`, `\\`,
+  // `\t`) ; `redactSmtpSecrets` masque désormais aussi cette forme JSON.
+  // Vérifié ici : aucun morceau du mot de passe en clair.
+  it("objet sans prototype levé, mot de passe avec guillemet et barre oblique : aucun morceau en clair", async () => {
     const password = 'Qa9"smtp-t14zb\\Wv-x';
     const thrown = Object.assign(Object.create(null) as object, { msg: `auth ${password}` });
     const detail = await loggedDetail(thrown, envWith(password));

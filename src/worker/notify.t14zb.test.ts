@@ -103,6 +103,21 @@ describe("T14zb — safeMessage : caractères invisibles échappés comme le res
   });
 });
 
+describe("T14zb tour 2 — forme JSON des identifiants (valeur levée écrite en JSON)", () => {
+  it.each([
+    ["guillemet", 'Zb"7-smtp-quote'],
+    ["barre oblique", "Zb\\7-smtp-back"],
+    ["tabulation", "Zb\t7-smtp-tab"],
+    ["ESC", "Zb\u001b7-smtp-esc"],
+  ])("mot de passe avec %s, objet sans prototype levé : aucun morceau en clair", async (_name, password) => {
+    const thrown = Object.assign(Object.create(null) as object, { msg: `auth ${password} pour ${USER}` });
+    const detail = await loggedDetail(thrown, env(password));
+    expect(detail).toBe('{"msg":"auth *** pour ***"}');
+    expectNoPiece(detail, password);
+    expectNoPiece(detail, JSON.stringify(password).slice(1, -1));
+  });
+});
+
 describe("T14zb — safeMessage : coupe à 500 unités sans moitié d'échappement", () => {
   it.each([
     ["ESC", "\u001b", "\\u001b"],

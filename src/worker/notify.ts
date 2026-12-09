@@ -401,12 +401,13 @@ const SAFE_MESSAGE_MAX_LENGTH = 500;
  */
 function safeMessage(error: unknown, config: AlertEmailConfig): string {
   const mask = (text: string) => (config.enabled ? redactSmtpSecrets(text, config.smtpUrl) : text);
-  const clean = (text: string) => mask(mask(text).replace(/\s+/g, " "));
+  const collapseSpaces = (text: string) => text.replace(/\s+/g, " ");
+  const clean = (text: string) => mask(collapseSpaces(mask(text)));
   const raw = namedErrorText(error);
   const kept = clean(raw);
   const withoutHalves = clean(removeLoneSurrogates(raw));
   // Même texte une fois les moitiés retirées : elles ne cachaient aucun identifiant.
-  const harmless = removeLoneSurrogates(kept).replace(/\s+/g, " ") === withoutHalves;
+  const harmless = collapseSpaces(removeLoneSurrogates(kept)) === withoutHalves;
   return logRedactedText(harmless ? kept : withoutHalves, SAFE_MESSAGE_MAX_LENGTH, mask);
 }
 
