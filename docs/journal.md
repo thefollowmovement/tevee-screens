@@ -2,6 +2,19 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-09 05:30 — Session automatique
+- Tickets fusionnés :
+  - **T14zb — petites reprises du journal technique du worker** (commit de fusion beae82f, 2 tours ; relecteur **APPROUVÉ** et QA **VALIDÉ** au tour 2 ; vérification complète **verte** : 546 fichiers, 10 741 tests avec le vrai ffmpeg ; construction verte). Rien de visible pour le commerçant, l'admin ni sur les écrans ; rien de ce qui est écrit en base ne change. Ce qui change :
+    - quand l'envoi d'un e-mail d'alerte échoue, la ligne écrite dans le journal du worker (« E-mail d'alerte non envoyé (…) ») suit maintenant la même règle que les autres : une seule ligne, caractères bizarres rendus visibles, coupe propre à 500 caractères. Le mot de passe et l'identifiant SMTP restent masqués (« *** ») ;
+    - en plus, le mot de passe SMTP est maintenant masqué aussi quand il apparaît sous une forme « JSON » (par exemple s'il contient un guillemet ou une barre oblique) : la QA avait prouvé qu'il pouvait alors ressortir en partie dans le journal (cas très improbable) ;
+    - petites corrections de solidité et de tests (limites bizarres ignorées, nettoyage d'un banc de tests, un test qui ne vérifiait plus son cas réparé au tour 2).
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) T14zb découpé depuis les notes T14za de la section T14 ; écrit dans `docs/decisions.md` (section T14zb). La QA a laissé 3 cas très artificiels de masquage SMTP (texte encodé deux fois, morceaux qui se chevauchent) en tests « défaut connu » : notés dans la section T14 du backlog, non bloquants, aucun serveur SMTP ne les produit. Le faux `ffmpeg` est toujours sur la machine des sessions : vérification lancée avec le vrai.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Rien ne change sur les écrans ni dans l'interface (campagnes, diffusion express, publication, alertes de l'admin).
+  2. Facultatif (serveur d'e-mails, pas Xibo) : mettre volontairement un mauvais mot de passe dans le réglage SMTP des alertes (`ALERT_SMTP_URL`), provoquer une alerte, puis lire le journal du worker : la ligne « E-mail d'alerte non envoyé (…) » doit tenir sur une seule ligne et ne montrer **ni l'identifiant ni le mot de passe** (à la place : « *** »). Remettre ensuite le bon mot de passe.
+- Prochain ticket : les points restants de la section T14 sont maintenant presque tous de petits cas artificiels ou des choix qui t'attendent. **Toujours en attente de vos choix** : votre relevé T27 (débloque T30b) ; version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; T25 gelé en attendant votre essai chronométré ; limites d'envoi et d'espace disque par client ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée » ; façon de lancer le worker en production (`tsx`).
+
 ## 2026-12-09 02:20 — Session automatique
 - Tickets fusionnés :
   - **T14za — journal technique du worker, fin du nettoyage** (commit de fusion 49a44b7, 2 tours ; vérification complète **verte** : 542 fichiers, 10 658 tests avec le vrai ffmpeg ; construction verte). Rien de visible pour le commerçant, l'admin ni sur les écrans. Ce qui change, seulement dans le journal technique du worker :
