@@ -149,7 +149,9 @@ describe("T36 QA — redirection vers /connexion identique à avant T36", () => 
   // projet), mais la redirection n'est plus strictement identique. Non vérifié
   // (pas de serveur lancé en QA) : que Next serve réellement la page /ecrans
   // pour `/%65crans` ; sinon l'écart n'a aucun effet (simple 404).
-  it.fails("chemin encodé `/%65crans` sans cookie : redirigé comme avant (matcher décodé au runtime)", () => {
+  // Corrigé par T36b : le proxy teste aussi le chemin décodé (voir
+  // src/entetes-securite.t36b.test.ts).
+  it("chemin encodé `/%65crans` sans cookie : redirigé comme avant (matcher décodé au runtime)", () => {
     const response = proxy(new NextRequest(`${BASE}/%65crans`));
     expect(response.headers.get("location")).toBe(`${BASE}/connexion`);
   });
