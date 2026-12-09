@@ -35,7 +35,7 @@ import {
   screens,
 } from "@/server/db/schema";
 import type { XiboClient, XiboScheduleEvent } from "@/server/xibo";
-import { type WorkerDeps } from "./deps";
+import type { WorkerDeps } from "./deps";
 import { logNamedError } from "./log-text";
 import { guardXiboWrites } from "./jobs/screen-guard";
 import { loneUntimedItem } from "./jobs/video-loop";

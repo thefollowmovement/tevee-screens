@@ -205,6 +205,38 @@ describe("T14za — logTail : fin d'une sortie d'erreur de ffmpeg", () => {
     }
   });
 
+  it("tour 2 — drapeaux : même découpe que le texte entier, quelle que soit la parité de la suite avant la coupe", () => {
+    const fr = "\u{1F1EB}\u{1F1F7}";
+    for (let count = 150; count <= 260; count++) {
+      for (const end of ["", "a", "ab", "abc"]) {
+        const out = logTail(`${fr.repeat(count)}${end}`);
+        expect(out.endsWith(`${fr}${end}`)).toBe(true);
+        const kept = out.startsWith(ELLIPSIS) ? out.slice(1) : out;
+        expect(kept.slice(0, kept.length - end.length)).toBe(fr.repeat((kept.length - end.length) / fr.length));
+      }
+    }
+  });
+
+  it("tour 2 — JSON : suite de barres obliques de longueur quelconque → jamais une paire coupée", () => {
+    for (let count = 300; count <= 420; count++) {
+      for (const after of ["n", "u001b", "x"]) {
+        const out = logTail({ k: `${"\\".repeat(count)}${after}` });
+        const run = /(\\*)[^\\]*"\}$/.exec(out)![1]!;
+        // Chaque barre de la valeur devient deux barres en JSON : toujours un nombre pair en fin.
+        expect(run.length % 2).toBe(0);
+        expect(out.endsWith(`${after}"}`)).toBe(true);
+      }
+    }
+  });
+
+  it("tour 2 — JSON : coupe dans les chiffres d'un `\\u001b` ou juste après sa barre → séquence entière ou absente", () => {
+    for (let pad = 0; pad < 12; pad++) {
+      const out = logTail({ k: `${"\u001b".repeat(200)}${"y".repeat(pad)}` });
+      const kept = out.slice(1);
+      expect(kept).toMatch(/^(\\u001b)+y*"\}$/);
+    }
+  });
+
   it("forme JSON coupée → jamais une séquence `\\uXXXX` coupée en tête", () => {
     const value = { details: `${"\u001b".repeat(200)}fin` };
     const out = logTail(value);

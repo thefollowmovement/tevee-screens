@@ -74,7 +74,7 @@ describe("QA T14za — logTail : graphèmes composés à la coupe de fin", () =>
   // au 2e indicateur d'un drapeau, toutes les paires sont décalées.
   // Attendu : « …\u{1F1EB}\u{1F1F7}\u{1F1EB}\u{1F1F7}…\u{1F1EB}\u{1F1F7}ab ». Obtenu : « …\u{1F1F7}\u{1F1EB}\u{1F1F7}\u{1F1EB}…\u{1F1F7}ab » (drapeaux inversés
   // et un indicateur seul à la fin).
-  it.fails("DÉFAUT — suite de drapeaux suivie de 2 lettres : drapeaux décalés (\u{1F1F7}\u{1F1EB}…\u{1F1F7}) au lieu de \u{1F1EB}\u{1F1F7}", () => {
+  it("suite de drapeaux suivie de 2 lettres : drapeaux décalés (\u{1F1F7}\u{1F1EB}…\u{1F1F7}) au lieu de \u{1F1EB}\u{1F1F7}", () => {
     const full = `${FLAG_FR.repeat(200)}ab`;
     const out = logTail(full);
     expect([...splitGraphemes(out)].slice(-3)).toEqual([FLAG_FR, "a", "b"]);
@@ -153,7 +153,7 @@ describe("QA T14za — logTail : séquences d'échappement à la coupe", () => {
   // retrouve collée au `n` qui suit : le journal montre `\n` (saut de ligne
   // échappé) alors que la valeur contient une barre puis la lettre n.
   // Attendu : nombre PAIR de barres avant `n"}`. Obtenu : 297 (impair).
-  it.fails("DÉFAUT — JSON : longue suite de barres obliques inverses puis « n » → paire coupée, `\\n` trompeur", () => {
+  it("JSON : longue suite de barres obliques inverses puis « n » → paire coupée, `\\n` trompeur", () => {
     const out = logTail({ k: `${"\\".repeat(400)}n` });
     expect(out.endsWith('n"}')).toBe(true);
     const run = /(\\+)n"\}$/.exec(out)![1]!;
@@ -223,17 +223,33 @@ describe("QA T14za — erreurs hostiles : jamais d'exception, jamais `{}`", () =
     expect(performance.now() - t0).toBeLessThan(2000);
   });
 
-  it("erreur d'un autre contexte : nom/message symboles, objets, nombres → « Error: » sans rien exécuter", () => {
+  it("erreur d'un autre contexte : nom/message symboles, objets → « Error: » sans rien exécuter", () => {
     const cases = [
       `const e = new Error("m"); e.name = Symbol("n"); e.message = Symbol("m"); e`,
       `const e = new Error("m"); e.message = { toString() { throw new Error("piège"); } }; e`,
-      `const e = new Error("m"); e.message = 12; e.name = null; e`,
     ];
     for (const source of cases) {
       const error = foreign(source);
       expect(logNamedError(error)).toBe("Error: ");
       expect(logError(error)).toBe("");
       expect(namedErrorText(error)).toBe("Error: ");
+    }
+  });
+
+  // T14za tour 2 : un message de données nombre / booléen / BigInt / null est écrit
+  // avec `String` (avant : vide) ; un nom non textuel reste « Error ».
+  it("erreur d'un autre contexte : message nombre, booléen, BigInt ou null → écrit ; nom non textuel → « Error »", () => {
+    const cases: [string, string][] = [
+      [`const e = new Error("m"); e.message = 12; e.name = null; e`, "12"],
+      [`const e = new Error("m"); e.message = false; e.name = 7; e`, "false"],
+      [`const e = new Error("m"); e.message = 10n; e`, "10"],
+      [`const e = new Error("m"); e.message = null; e.name = { toString() { throw new Error("piège"); } }; e`, "null"],
+    ];
+    for (const [source, message] of cases) {
+      const error = foreign(source);
+      expect(logNamedError(error)).toBe(`Error: ${message}`);
+      expect(logError(error)).toBe(message);
+      expect(namedErrorText(error)).toBe(`Error: ${message}`);
     }
   });
 

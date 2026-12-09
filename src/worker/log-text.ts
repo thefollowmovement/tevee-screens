@@ -180,25 +180,36 @@ function errorText(error: unknown, withName: boolean): unknown {
  * Erreur venue d'un autre contexte JavaScript (module `vm`, autre « realm » :
  * `instanceof Error` faux) : « Nom: message » (ou le message seul) au lieu de
  * sa forme JSON `{}` (T14za). Reconnue à son étiquette interne
- * (`[object Error]`). `name` et `message` ne sont lus que s'ils sont des
- * textes ordinaires (propres à l'objet ou hérités), jamais par un accesseur :
- * rien n'est exécuté. Autre valeur : `undefined`. Peut lever (proxy) : à
- * appeler dans un `try`.
+ * (`Object.prototype.toString` : `[object Error]`), qui lit
+ * `Symbol.toStringTag` (peut être un accesseur ou un piège de proxy : une
+ * exception est rattrapée par l'appelant, `errorText`). `name` et `message`
+ * ne sont lus que comme propriétés de données (propres à l'objet ou héritées),
+ * jamais par un accesseur. Nom non textuel : « Error ». Message nombre,
+ * booléen, BigInt ou `null` : écrit avec `String` ; autre type : vide. Autre
+ * valeur qu'une erreur : `undefined`.
  */
 function foreignErrorText(error: unknown, withName: boolean): string | undefined {
   if (typeof error !== "object" || error === null) return undefined;
   if (Object.prototype.toString.call(error) !== "[object Error]") return undefined;
-  const message = plainStringProperty(error, "message") ?? "";
-  return withName ? `${plainStringProperty(error, "name") ?? "Error"}: ${message}` : message;
+  const raw = dataProperty(error, "message");
+  const message = typeof raw === "string" ? raw : isPrintablePrimitive(raw) ? String(raw) : "";
+  if (!withName) return message;
+  const name = dataProperty(error, "name");
+  return `${typeof name === "string" ? name : "Error"}: ${message}`;
 }
 
-/** Texte d'une propriété de données (propre ou héritée) ; accesseur ou autre type : `undefined`. */
-function plainStringProperty(object: object, key: "name" | "message"): string | undefined {
+/** Valeur que `String` écrit sans rien exécuter ni lever. */
+function isPrintablePrimitive(value: unknown): value is number | boolean | bigint | null {
+  return value === null || typeof value === "number" || typeof value === "boolean" || typeof value === "bigint";
+}
+
+/** Valeur d'une propriété de données (propre ou héritée) ; accesseur ou absente : `undefined`. */
+function dataProperty(object: object, key: "name" | "message"): unknown {
   let current: object | null = object;
   // Chaîne de prototypes bornée : un proxy peut en simuler une sans fin.
   for (let depth = 0; current !== null && depth < 32; depth++) {
     const descriptor = Object.getOwnPropertyDescriptor(current, key);
-    if (descriptor) return typeof descriptor.value === "string" ? descriptor.value : undefined;
+    if (descriptor) return "value" in descriptor ? (descriptor.value as unknown) : undefined;
     current = Object.getPrototypeOf(current) as object | null;
   }
   return undefined;
@@ -255,11 +266,63 @@ const TAIL_MARGIN = 64;
  */
 export function logTail(value: unknown, max: number = LOG_ERROR_MAX_LENGTH): string {
   const { text, form } = readable(value);
-  let start = Math.max(0, text.length - Math.max(0, max) - TAIL_MARGIN);
-  // Jamais une moitié basse d'emoji en tête de la partie lue.
-  const first = text.charCodeAt(start);
-  if (start > 0 && first >= 0xdc00 && first <= 0xdfff) start += 1;
+  const start = alignTailStart(text, Math.max(0, text.length - Math.max(0, max) - TAIL_MARGIN), form);
   return fitEnd(Array.from(pieces(text.slice(start), form)), max, start > 0);
+}
+
+const BACKSLASH = 0x5c;
+
+/** Indicateur régional (lettre d'un drapeau, U+1F1E6 à U+1F1FF) qui commence à `at`. */
+function isRegionalIndicatorAt(text: string, at: number): boolean {
+  if (text.charCodeAt(at) !== 0xd83c) return false;
+  const low = text.charCodeAt(at + 1);
+  return low >= 0xdde6 && low <= 0xddff;
+}
+
+/** Nombre de barres obliques inverses qui se suivent juste avant `at`. */
+function backslashesBefore(text: string, at: number): number {
+  let count = 0;
+  while (at - count - 1 >= 0 && text.charCodeAt(at - count - 1) === BACKSLASH) count++;
+  return count;
+}
+
+/**
+ * Début de la partie lue par `logTail`, placé pour que la découpe de cette
+ * partie donne les mêmes morceaux que la découpe du texte entier (T14za) :
+ * - jamais une moitié basse d'emoji en tête ;
+ * - forme JSON : jamais au milieu d'une séquence d'échappement (`\\`, `\n`,
+ *   `\u001b`…) ; la parité des barres obliques qui précèdent dit si l'une
+ *   d'elles commence une séquence ;
+ * - drapeaux : les indicateurs régionaux s'apparient deux à deux depuis le
+ *   début de leur suite ; la parité de ceux qui précèdent dit si la tête est
+ *   la seconde moitié d'un drapeau (alors sautée).
+ * Les remontées ne lisent que des codes de caractères (rapide, même sur une
+ * suite de plusieurs Mo).
+ */
+function alignTailStart(text: string, from: number, form: Form): number {
+  if (from <= 0) return 0;
+  let start = from;
+  const head = text.charCodeAt(start);
+  if (head >= 0xdc00 && head <= 0xdfff) start += 1;
+  if (form === "json") {
+    // Tête juste après une barre qui commence une séquence (nombre impair de barres avant).
+    if (backslashesBefore(text, start) % 2 === 1) start += text.charCodeAt(start) === 0x75 ? 5 : 1;
+    else {
+      // Tête dans les chiffres d'un `\uXXXX`.
+      for (let at = start - 2; at >= start - 5 && at >= 0; at--) {
+        if (text.charCodeAt(at) === BACKSLASH && text.charCodeAt(at + 1) === 0x75 && backslashesBefore(text, at) % 2 === 0) {
+          start = at + 6;
+          break;
+        }
+      }
+    }
+  }
+  if (isRegionalIndicatorAt(text, start)) {
+    let before = 0;
+    while (start - 2 * (before + 1) >= 0 && isRegionalIndicatorAt(text, start - 2 * (before + 1))) before++;
+    if (before % 2 === 1) start += 2;
+  }
+  return Math.min(start, text.length);
 }
 
 /** `fit` à rebours : les derniers morceaux entiers qui tiennent, « … » en tête si coupé. */
