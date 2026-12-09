@@ -54,6 +54,16 @@ describe("T36b — matcher et PROTECTED_PREFIXES restent alignés", () => {
     expect(new Set(PROTECTED_PREFIXES).size).toBe(PROTECTED_PREFIXES.length);
     expect(dedicated.length).toBe(PROTECTED_PREFIXES.length);
   });
+
+  // T36c : une entrée d'une autre forme (`/rapports`, `/rapports/:path+`) ne
+  // serait pas vue par `dedicatedMatcherPrefixes` ; on exige donc que toute
+  // entrée autre que l'entrée générale soit exactement `/<prefixe>/:path*`.
+  it("T36c — toute entrée du matcher hors entrée générale est exactement `/<prefixe>/:path*` avec un préfixe protégé", () => {
+    const expected = new Set<string>(PROTECTED_PREFIXES.map((prefix) => `${prefix}/:path*`));
+    const others = config.matcher.filter((entry) => !entry.startsWith("/((?!api"));
+    expect(config.matcher.length - others.length).toBe(1);
+    for (const entry of others) expect(expected.has(entry), entry).toBe(true);
+  });
 });
 
 describe("T36b — chemin décodé avant la redirection", () => {
