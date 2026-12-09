@@ -16,6 +16,7 @@ import path from "node:path";
 import { INCOMING_DIR, isIncomingPartName } from "@/server/media/paths";
 import { resolveInStorage } from "@/server/storage";
 import type { WorkerDeps } from "./deps";
+import { isNotFound, isRealDirectory } from "./fs-checks";
 import { logNamedError } from "./log-text";
 
 /**
@@ -41,19 +42,6 @@ export interface IncomingCleanupResult {
 /** Opérations disque remplaçables dans les tests (simuler une erreur sur un fichier). */
 export interface IncomingCleanupFs {
   unlink: (file: string) => Promise<void>;
-}
-
-const isNotFound = (error: unknown) =>
-  typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
-
-/** Le chemin est-il un vrai dossier (pas un lien symbolique) ? Absent → false. */
-async function isRealDirectory(full: string): Promise<boolean> {
-  try {
-    return (await lstat(full)).isDirectory();
-  } catch (error) {
-    if (isNotFound(error)) return false;
-    throw error;
-  }
 }
 
 /**
