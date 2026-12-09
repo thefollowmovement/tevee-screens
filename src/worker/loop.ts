@@ -15,10 +15,13 @@
 // la main, plus rien n'écrit en base (la base peut être fermée).
 // Fichiers d'envoi abandonnés (T14g) : nettoyés au premier tour, puis au plus
 // une fois par `INCOMING_CLEANUP_INTERVAL_MS` (horloge `deps.now`).
+// Fichiers orphelins du stockage (T35) : même rythme, juste après, au plus
+// une fois par `ORPHAN_CLEANUP_INTERVAL_MS`.
 import { maintainScreenshotJobs } from "./alerts";
 import type { WorkerDeps } from "./deps";
 import { logNamedError } from "./log-text";
 import { cleanIncomingParts, INCOMING_CLEANUP_INTERVAL_MS } from "./incoming-cleanup";
+import { cleanOrphanFiles, ORPHAN_CLEANUP_INTERVAL_MS } from "./orphan-files-cleanup";
 import { scheduleCampaignFormatMigrations } from "./jobs/campaign";
 import { scheduleExpressCleanups } from "./jobs/express";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
@@ -48,20 +51,36 @@ export interface WorkerSteps {
   reconcile?: typeof reconcileScreens;
   /** Nettoyage des fichiers d'envoi `.part` abandonnés (T14g). */
   cleanIncoming?: typeof cleanIncomingParts;
+  /** Nettoyage des fichiers orphelins du stockage (T35). */
+  cleanOrphans?: typeof cleanOrphanFiles;
+}
+
+/** Étapes de la boucle en service. */
+export const DEFAULT_WORKER_STEPS: Readonly<WorkerSteps> = {
+  sync: syncScreens,
+  runJob: runNextJob,
+  maintain: maintainScreenshotJobs,
+  expressCleanups: scheduleExpressCleanups,
+  campaignMigrations: scheduleCampaignFormatMigrations,
+  reconcile: reconcileScreens,
+  cleanIncoming: cleanIncomingParts,
+  cleanOrphans: cleanOrphanFiles,
+};
+
+/**
+ * Étapes selon la base du worker (T35). Base PGlite : elle n'est jamais
+ * partagée avec l'application (un seul processus par base PGlite), alors que
+ * le stockage l'est ; elle ne connaît donc pas les fichiers de l'application
+ * et le nettoyage des fichiers orphelins les effacerait : il est désactivé.
+ */
+export function workerStepsFor(databaseKind: "pglite" | "postgres"): WorkerSteps {
+  return databaseKind === "pglite" ? { ...DEFAULT_WORKER_STEPS, cleanOrphans: undefined } : { ...DEFAULT_WORKER_STEPS };
 }
 
 export function createWorkerLoop(
   deps: WorkerDeps,
   handlers: JobHandlers,
-  steps: WorkerSteps = {
-    sync: syncScreens,
-    runJob: runNextJob,
-    maintain: maintainScreenshotJobs,
-    expressCleanups: scheduleExpressCleanups,
-    campaignMigrations: scheduleCampaignFormatMigrations,
-    reconcile: reconcileScreens,
-    cleanIncoming: cleanIncomingParts,
-  },
+  steps: WorkerSteps = DEFAULT_WORKER_STEPS,
   notifier: AlertNotifier = disabledNotifier,
   options: {
     /** Attente maximale de l'e-mail en cours à l'arrêt (20 s par défaut). */
@@ -124,6 +143,7 @@ export function createWorkerLoop(
       let nextSync = 0;
       let nextReconcile = Date.now() + Math.min(config.reconcileIntervalMs, RECONCILE_FIRST_DELAY_MS);
       let nextIncomingCleanup = Number.NEGATIVE_INFINITY;
+      let nextOrphanCleanup = Number.NEGATIVE_INFINITY;
       while (!stopped) {
         if (Date.now() >= nextSync) {
           nextSync = Date.now() + config.syncIntervalMs;
@@ -156,6 +176,14 @@ export function createWorkerLoop(
               await steps.cleanIncoming(deps);
             } catch (error) {
               logger.error(`Nettoyage des fichiers d'envoi interrompu : ${logNamedError(error)}`);
+            }
+          }
+          if (steps.cleanOrphans && deps.now().getTime() >= nextOrphanCleanup) {
+            nextOrphanCleanup = deps.now().getTime() + ORPHAN_CLEANUP_INTERVAL_MS;
+            try {
+              await steps.cleanOrphans(deps);
+            } catch (error) {
+              logger.error(`Nettoyage des fichiers orphelins interrompu : ${logNamedError(error)}`);
             }
           }
           notifyInBackground();

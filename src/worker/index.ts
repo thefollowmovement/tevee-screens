@@ -23,7 +23,7 @@ import { logNamedError } from "./log-text";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { runWorkerProcess } from "./lifecycle";
 import { acquireWorkerLock, openPostgresLockConnection } from "./lock";
-import { createWorkerLoop } from "./loop";
+import { createWorkerLoop, workerStepsFor } from "./loop";
 import { createSmtpMailer } from "./mailer";
 import { createAlertNotifier } from "./notify";
 
@@ -46,6 +46,9 @@ async function main(): Promise<void> {
         await handle.migrate();
         consoleLogger.warn(
           "Base PGlite : elle n'est pas partagée avec l'application (un seul processus par base PGlite).",
+        );
+        consoleLogger.warn(
+          "Base PGlite : nettoyage des fichiers orphelins du stockage désactivé (cette base ne connaît pas les fichiers de l'application).",
         );
       }
       const emailConfig = readAlertEmailConfig();
@@ -74,7 +77,7 @@ async function main(): Promise<void> {
           sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
         },
         JOB_HANDLERS,
-        undefined,
+        workerStepsFor(target.kind),
         notifier,
       );
 
