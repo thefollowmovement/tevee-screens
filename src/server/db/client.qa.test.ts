@@ -128,7 +128,7 @@ describe("base PGlite — robustesse", () => {
   });
 
   it("migrate() est idempotent (deux fois de suite sans erreur ni perte)", async () => {
-    handle = createDatabase("pglite:memory");
+    handle = createDatabase("pglite:memory", { vierge: true });
     await handle.migrate();
     await handle.db.insert(appMeta).values({ key: "a", value: "1" });
     await handle.migrate();

@@ -195,9 +195,13 @@ async function insertFixture(handle: DatabaseHandle) {
   };
 }
 
-/** Base PGlite en mémoire, migrée, avec le jeu de données de test. */
-export async function createFixture(): Promise<Fixture> {
-  const handle = createDatabase("pglite:memory");
+/**
+ * Base PGlite en mémoire, migrée, avec le jeu de données de test.
+ * `vierge` : la base part de zéro et toutes les migrations sont appliquées
+ * (sans l'instantané des tests, T34).
+ */
+export async function createFixture(options: { vierge?: boolean } = {}): Promise<Fixture> {
+  const handle = createDatabase("pglite:memory", { vierge: options.vierge === true });
   await handle.migrate();
   const ids = await insertFixture(handle);
   return {

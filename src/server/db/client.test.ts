@@ -35,7 +35,7 @@ describe("base PGlite en mémoire", () => {
   });
 
   it("applique le schéma puis écrit et relit une ligne de app_meta", async () => {
-    handle = createDatabase("pglite:memory");
+    handle = createDatabase("pglite:memory", { vierge: true });
     await handle.migrate();
     const { db } = handle;
 
