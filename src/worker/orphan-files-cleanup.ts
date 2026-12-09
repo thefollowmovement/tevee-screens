@@ -23,15 +23,18 @@
 // échec → aucune suppression pour ce passage.
 //
 // Garde-fous supplémentaires :
-// - base vide (aucun média ET aucun écran) alors qu'il y a des candidats :
-//   le worker pointe sans doute vers une autre base (DATABASE_URL erroné, base
-//   restaurée vide) → rien n'est supprimé, avertissement au journal ;
+// - base vide (aucun média ET aucun écran attribué à un client) alors qu'il y
+//   a des candidats : le worker pointe sans doute vers une autre base
+//   (DATABASE_URL erroné, base restaurée vide) → rien n'est supprimé,
+//   avertissement au journal. Les écrans sans client ne comptent pas : la
+//   synchro (`sync.ts`) les crée depuis Xibo avant ce nettoyage, même dans une
+//   base vide ;
 // - juste avant chaque suppression, le dossier du fichier est revérifié (vrai
 //   dossier, même chemin réel qu'avant la liste) : s'il a été remplacé par un
 //   lien entre-temps, rien n'y est supprimé (compté en `failed`).
 import { lstat, readdir, realpath, unlink } from "node:fs/promises";
 import path from "node:path";
-import { inArray } from "drizzle-orm";
+import { inArray, isNotNull } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { media as mediaTable, screens } from "@/server/db/schema";
 import { isMediaFilePath, isScreenshotPath, isThumbnailPath, resolveInStorage } from "@/server/storage";
@@ -75,7 +78,8 @@ export interface OrphanCleanupResult {
   failed: number;
   /**
    * Présent (`true`) seulement si le passage a été ignoré parce que la base ne
-   * contient aucun média ni aucun écran alors qu'il y avait des candidats.
+   * contient aucun média ni aucun écran attribué à un client alors qu'il y
+   * avait des candidats.
    */
   skippedEmptyDatabase?: true;
 }
@@ -92,8 +96,8 @@ export interface OrphanReferences {
   /** Chemins référencés (vignette d'un média ou capture d'un écran) parmi `paths`. */
   referencedPaths: (db: Database, paths: string[]) => Promise<Set<string>>;
   /**
-   * La base contient-elle au moins un média ou au moins un écran ? Absent :
-   * lecture réelle (`databaseReferences.isDatabasePopulated`).
+   * La base contient-elle au moins un média ou au moins un écran attribué à
+   * un client ? Absent : lecture réelle (`databaseReferences.isDatabasePopulated`).
    */
   isDatabasePopulated?: (db: Database) => Promise<boolean>;
 }
@@ -104,12 +108,18 @@ function chunks<T>(values: T[], size: number): T[][] {
   return out;
 }
 
-/** Au moins un média ou au moins un écran en base (tous clients confondus) ? */
+/**
+ * Au moins un média (quel que soit son état) ou au moins un écran attribué à
+ * un client (`client_id` renseigné), tous clients confondus ? Les écrans sans
+ * client ne comptent pas : la synchro les crée depuis Xibo au premier tour de
+ * la boucle, avant ce nettoyage, même dans une base vide (voir
+ * docs/decisions.md, T35).
+ */
 async function databaseIsPopulated(db: Database): Promise<boolean> {
   // Comptage simple (tables de taille modeste) ; `$count` fonctionne avec les
   // deux pilotes (PGlite et PostgreSQL).
   if ((await db.$count(mediaTable)) > 0) return true;
-  return (await db.$count(screens)) > 0;
+  return (await db.$count(screens, isNotNull(screens.clientId))) > 0;
 }
 
 /** Lecture système (le worker n'a pas de contexte client) : tous clients confondus, par lots bornés. */
@@ -210,7 +220,7 @@ async function folderUnchanged(candidate: Candidate): Promise<boolean> {
  * `screenshots`. Dossier absent (ou remplacé par un lien symbolique) : rien.
  * Une erreur sur un fichier n'arrête pas les autres. Lecture de la base en
  * échec : l'erreur est levée AVANT toute suppression (rien n'est supprimé).
- * Base sans aucun média ni aucun écran : rien n'est supprimé
+ * Base sans aucun média ni aucun écran attribué : rien n'est supprimé
  * (`skippedEmptyDatabase`).
  */
 export async function removeOrphanStoredFiles(
@@ -248,8 +258,8 @@ export async function removeOrphanStoredFiles(
   const otherPaths = candidates.filter((c) => c.folder !== "media").map((c) => c.relative);
   const existingMedia = mediaIds.length > 0 ? await references.existingMediaIds(db, mediaIds) : new Set<string>();
   const referenced = otherPaths.length > 0 ? await references.referencedPaths(db, otherPaths) : new Set<string>();
-  // Garde-fou : une base sans aucun média ni aucun écran n'est sans doute pas
-  // celle de l'application (DATABASE_URL erroné, base restaurée vide) ; tout
+  // Garde-fou : une base sans aucun média ni aucun écran attribué n'est sans
+  // doute pas celle de l'application (DATABASE_URL erroné, base restaurée vide) ; tout
   // serait vu comme orphelin. Rien n'est supprimé. Même lecture « après la
   // liste » : une erreur ici est levée avant toute suppression.
   const isPopulated = references.isDatabasePopulated ?? databaseIsPopulated;
