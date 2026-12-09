@@ -63,6 +63,8 @@ export function resolveDatabaseTarget(
  * Tests seulement (T34) : chemin d'une archive PGlite déjà migrée, écrite une
  * fois par lancement de Vitest (`src/test-utils/pglite-instantane.global-setup.ts`).
  * Absente (dev, worker, build, e2e, production) : rien ne change.
+ * Attention : les sous-processus lancés par les tests héritent de la variable ;
+ * une base `pglite:memory` ouverte dans l'un d'eux partirait donc de l'archive.
  */
 export const PGLITE_TEST_SNAPSHOT_ENV = "TEVEE_TESTS_INSTANTANE_PGLITE";
 
@@ -103,6 +105,10 @@ function testSnapshot(): Blob | undefined {
   return archive;
 }
 
+/**
+ * Ouvre la base désignée par `url` (PGlite ou PostgreSQL). L'option `vierge`
+ * sert aux tests uniquement (base en mémoire sans l'instantané migré).
+ */
 export function createDatabase(
   url: string | undefined = process.env.DATABASE_URL,
   options: CreateDatabaseOptions = {},

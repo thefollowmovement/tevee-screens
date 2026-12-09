@@ -24,6 +24,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const client = new PGlite();
   try {
     await migrate(drizzle({ client }), { migrationsFolder: MIGRATIONS_FOLDER });
+    // Sans CHECKPOINT, PostgreSQL rejoue son journal au chargement de l'archive
+    // et les séquences repartent en avance (32 valeurs) : bases différentes
+    // d'une base vierge migrée.
+    await client.exec("CHECKPOINT");
     const archive = await client.dumpDataDir("none");
     await writeFile(file, new Uint8Array(await archive.arrayBuffer()));
   } catch (error) {

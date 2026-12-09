@@ -165,23 +165,18 @@ describe("T34 QA — instantané identique à une base vierge migrée", () => {
 
     // Les hachages et dates des migrations enregistrées sont identiques (pas seulement leur nombre).
     // Seule la position courante des séquences (`last_value`) est comparée à part :
-    // voir le test `it.fails` ci-dessous.
+    // voir le test des séquences ci-dessous.
     expect(sansPosition(avant)).toEqual(sansPosition(reference));
     expect(sansPosition(apres)).toEqual(sansPosition(reference));
   }, 60_000);
 
-  // DÉFAUT PROUVÉ (T34, tour 1) : l'archive est écrite par `dumpDataDir` sans
-  // CHECKPOINT préalable. Au chargement, PostgreSQL rejoue le journal (WAL), où une
-  // séquence est enregistrée 32 valeurs en avance : la séquence des migrations
-  // drizzle est à 33 au lieu de 18 dans chaque base de l'instantané (prochain id
-  // 34 au lieu de 19). Sans effet aujourd'hui (aucune séquence dans `public`, le
-  // migrateur drizzle se fie à `created_at`), mais une migration future qui
-  // insère des lignes dans une table à séquence donnerait aux tests des numéros
-  // différents de ceux d'une vraie base. Correctif vérifié : exécuter
-  // `CHECKPOINT` sur la base juste avant `dumpDataDir` dans
-  // src/test-utils/pglite-instantane.global-setup.ts. Une fois corrigé, ce test
-  // passe : remplacer `it.fails` par `it`.
-  it.fails("séquences de l'instantané au même point qu'une base vierge migrée (prochain numéro identique)", async () => {
+  // Défaut trouvé par la QA (T34, tour 1), corrigé au tour 2 : l'archive était
+  // écrite par `dumpDataDir` sans CHECKPOINT préalable. Au chargement, PostgreSQL
+  // rejouait le journal (WAL), où une séquence est enregistrée 32 valeurs en
+  // avance : la séquence des migrations drizzle était à 33 au lieu de 18 dans
+  // chaque base de l'instantané. Correctif : `CHECKPOINT` juste avant
+  // `dumpDataDir` dans src/test-utils/pglite-instantane.global-setup.ts.
+  it("séquences de l'instantané au même point qu'une base vierge migrée (prochain numéro identique)", async () => {
     const vierge = open("pglite:memory", { vierge: true });
     await vierge.migrate();
     const instantane = open("pglite:memory");

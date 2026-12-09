@@ -4,4 +4,8 @@
 // vérifié par src/server/db/pglite-instantane.t34.test.ts.
 import { inject } from "vitest";
 
-process.env.TEVEE_TESTS_INSTANTANE_PGLITE = inject("instantanePglite");
+const instantane: string | undefined = inject("instantanePglite");
+if (!instantane) {
+  throw new Error("Instantané PGlite des tests absent : globalSetup non lancé.");
+}
+process.env.TEVEE_TESTS_INSTANTANE_PGLITE = instantane;

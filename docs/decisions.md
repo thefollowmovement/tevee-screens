@@ -1235,4 +1235,6 @@ Constats de Mehdi sur le vrai Xibo 4.5.6 : (1) les layouts créés par `POST /la
 - **Tests** : `src/server/db/pglite-instantane.t34.test.ts` (archive fournie, base déjà migrée, base vierge, bases indépendantes, sans variable = comme avant, jamais sur disque, archive absente ou vide, migration ajoutée après l'instantané).
 - **Gains mesurés** (cette machine, 2 CPU, mêmes sous-ensembles, `vitest run`) : `src/server/auth` (57 fichiers, 1466 tests) **1151 s → 436 s** ; `src/worker/alerts*` (7 fichiers, 91 tests, une base partagée par fichier) **70 s → 59 s**. Création de l'instantané au début de chaque lancement : ~3 s.
 - Réglage du `pool` Vitest : non touché (pas mesuré, pas nécessaire).
+- **Mode surveillance** : une migration existante **modifiée** (et non ajoutée) pendant `vitest` en surveillance n'est pas réappliquée aux bases de l'instantané, déjà migrées avec l'ancienne version : relancer Vitest pour recréer l'instantané.
+- **Séquences** : `CHECKPOINT` est exécuté juste avant `dumpDataDir`, sinon PostgreSQL rejoue son journal au chargement et les séquences repartent en avance par rapport à une base vierge migrée (trouvé par la QA, tour 1).
 - Aucune dépendance ajoutée, aucun délai (`testTimeout`, `hookTimeout`) baissé, aucun test supprimé ou sauté.
