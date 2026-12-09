@@ -377,6 +377,26 @@ function oneLine(text: string): string {
   return text.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Séquences lues de gauche à droite : `\\` (barre oblique échappée, gardée),
+ * paire `\ud83d\ude00` (emoji complet écrit en JSON, gardée), moitié isolée
+ * `\ud800` ou `\udc00` (retirée). Lire les `\\` d'abord garde la parité : le
+ * texte `\\ud800` (barre oblique puis « ud800 ») n'est pas une moitié.
+ */
+const SURROGATE_ESCAPES =
+  /\\\\|\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|\\u[dD][89abAB][0-9a-fA-F]{2}|\\u[dD][c-fC-F][0-9a-fA-F]{2}/g;
+
+/**
+ * Retire les moitiés d'emoji isolées déjà écrites sous forme d'échappement
+ * (`\ud800`, 6 caractères), comme `JSON.stringify` les écrit pour une valeur
+ * levée qui n'est pas une `Error` (T14zc). Seulement pour le masquage de
+ * `safeMessage` : le texte n'est gardé sans elles que si cela fait apparaître
+ * un identifiant à masquer (même règle que les vraies moitiés, T14zb).
+ */
+function removeLoneSurrogateEscapes(text: string): string {
+  return text.replace(SURROGATE_ESCAPES, (match) => (match === "\\\\" || match.length === 12 ? match : ""));
+}
+
 /** Longueur maximale d'un détail d'erreur dans les journaux de l'e-mail, en unités UTF-16. */
 const SAFE_MESSAGE_MAX_LENGTH = 500;
 
@@ -403,11 +423,13 @@ function safeMessage(error: unknown, config: AlertEmailConfig): string {
   const mask = (text: string) => (config.enabled ? redactSmtpSecrets(text, config.smtpUrl) : text);
   const collapseSpaces = (text: string) => text.replace(/\s+/g, " ");
   const clean = (text: string) => mask(collapseSpaces(mask(text)));
+  // Moitiés d'emoji isolées, vraies ou déjà écrites `\ud800` par `JSON.stringify` (T14zc).
+  const removeHalves = (text: string) => removeLoneSurrogateEscapes(removeLoneSurrogates(text));
   const raw = namedErrorText(error);
   const kept = clean(raw);
-  const withoutHalves = clean(removeLoneSurrogates(raw));
+  const withoutHalves = clean(removeHalves(raw));
   // Même texte une fois les moitiés retirées : elles ne cachaient aucun identifiant.
-  const harmless = collapseSpaces(removeLoneSurrogates(kept)) === withoutHalves;
+  const harmless = collapseSpaces(removeHalves(kept)) === withoutHalves;
   return logRedactedText(harmless ? kept : withoutHalves, SAFE_MESSAGE_MAX_LENGTH, mask);
 }
 

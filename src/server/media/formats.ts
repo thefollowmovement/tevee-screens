@@ -125,6 +125,18 @@ export function tooLargeMessage(kind: MediaKind): string {
 const JOINERS = /[\u200c\u200d]+/gu;
 /** Contrôles, mise en forme invisible (sauf les deux liants) et séparateurs de ligne ou de paragraphe. */
 const INVISIBLE = /[\p{Cc}\p{Zl}\p{Zp}]|(?![\u200c\u200d])\p{Cf}/gu;
+/**
+ * Caractères visibles pour Unicode mais qui s'affichent vides (T14zc) :
+ * liant de graphèmes U+034F, remplissages hangeul U+115F, U+1160, U+3164,
+ * U+FFA0, voyelles inhérentes khmères U+17B4–U+17B5, sélecteurs de variante
+ * mongols U+180B–U+180D et U+180F, braille vide U+2800, sélecteurs de
+ * variante U+FE00–U+FE0F et U+E0100–U+E01EF, tête de note nulle U+1D159
+ * (U+180F et U+1D159 ajoutés au tour 2). Jamais retirés du nom (U+FE0F fait
+ * partie d'un emoji, U+2800 peut être voulu) : ils servent seulement à
+ * reconnaître un nom qui ne montrerait rien.
+ */
+const BLANK_FILLERS =
+  /[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\u{1d159}\u{e0100}-\u{e01ef}]/gu;
 /** Espace insécable (U+00A0) et espace fine insécable (U+202F) de la typographie française. */
 const NO_BREAK_SPACES_ONLY = /^[\u00a0\u202f]+$/u;
 
@@ -150,7 +162,9 @@ function dropLooseJoiners(text: string): string {
  * d'espaces devient une seule espace : insécable (la première de la suite) si
  * la suite n'est faite que d'insécables, ordinaire sinon. Règle écrite dans
  * docs/decisions.md (2026-12-02 — T14u). Le nom rendu passe toujours le
- * contrôle partagé `hasForbiddenCharacters` ; jamais vide ni invisible.
+ * contrôle partagé `hasForbiddenCharacters` ; jamais vide ni invisible. T14zc :
+ * gardé en NFC même après le retrait des invisibles ; un nom fait uniquement
+ * de remplissages qui s'affichent vides (`BLANK_FILLERS`) devient « Sans nom ».
  */
 export function cleanDisplayName(fileName: unknown): string {
   let name = typeof fileName === "string" ? fileName : "";
@@ -158,13 +172,18 @@ export function cleanDisplayName(fileName: unknown): string {
   name = name.split(/[/\\]/).pop() ?? "";
   // Moitiés d'emoji isolées aussi (T14t) : le nom gardé passe le contrôle partagé `hasForbiddenCharacters`.
   name = removeLoneSurrogates(name).replace(INVISIBLE, "");
+  // De nouveau en NFC (T14zc) : un invisible retiré entre une lettre et son accent les laisse séparés.
+  name = name.normalize("NFC");
   name = dropLooseJoiners(name);
   name = name.replace(/\s+/gu, (run: string) => (NO_BREAK_SPACES_ONLY.test(run) ? run[0]! : " ")).trim();
   // Coupe sur une frontière de graphème (un emoji composé n'est jamais coupé), en caractères.
   name = truncateGraphemes(name, MAX_DISPLAY_NAME_LENGTH, "codePoint");
   // Après la coupe : un liant resté en fin, une espace en fin.
   name = dropLooseJoiners(name).trim();
-  // Pas de nom fait uniquement de points (« .. »), même liés par U+200D.
-  if (/^\.*$/.test(name.replace(JOINERS, ""))) name = "";
+  // Pas de nom fait uniquement de points (« .. »), même liés par U+200D ; ni
+  // (T14zc) de nom fait uniquement de remplissages qui s'affichent vides, avec
+  // au plus des liants et des espaces, ou des liants et des points.
+  const shown = name.replace(JOINERS, "").replace(BLANK_FILLERS, "");
+  if (/^\.*$/.test(shown) || /^\s*$/u.test(shown)) name = "";
   return name || "Sans nom";
 }
