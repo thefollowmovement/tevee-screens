@@ -356,7 +356,9 @@ export class XiboClient {
     const operation = `GET ${route}`;
     const { data, headers } = await this.#http.request<unknown>("GET", route, { path });
     const contenu = data !== null && typeof data === "object" && !Array.isArray(data) ? (data as { data?: unknown }).data : undefined;
-    if (typeof contenu === "string" && headers.get("X-Total-Count") === "0") return [];
+    // Valeur sans les espaces et tabulations de début et de fin (T14zc, RFC 9110 : hors valeur).
+    const total = headers.get("X-Total-Count")?.replace(/^[ \t]+|[ \t]+$/g, "");
+    if (typeof contenu === "string" && total === "0") return [];
     const lignes = Array.isArray(data) ? data : Array.isArray(contenu) ? contenu : null;
     if (lignes === null) throw reponseInattendue(operation, "une liste était attendue");
     return lignes.map((ligne) => {

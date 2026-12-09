@@ -66,11 +66,27 @@ export function isAlertEmailConfigured(env: Record<string, string | undefined> =
 }
 
 /**
- * Retire d'un texte (message d'erreur SMTP…) l'adresse du serveur avec ses
- * identifiants, l'utilisateur et le mot de passe, en clair, encodés ou sous
- * leur forme JSON.
+ * Niveaux de forme JSON masqués (T14zc) : forme JSON du secret, forme JSON de
+ * cette forme (texte sérialisé deux fois), et ainsi de suite. Borné : chaque
+ * niveau double à peu près les `\` et les `"` du secret.
  */
-export function redactSmtpSecrets(text: string, smtpUrl: string): string {
+const SMTP_SECRET_JSON_LEVELS = 3;
+
+/** Formes JSON successives d'un secret (sans les guillemets), tant qu'elles diffèrent. */
+function jsonForms(secret: string): string[] {
+  const forms: string[] = [];
+  let current = secret;
+  for (let level = 0; level < SMTP_SECRET_JSON_LEVELS; level++) {
+    const next = JSON.stringify(current).slice(1, -1);
+    if (next === current) break;
+    forms.push(next);
+    current = next;
+  }
+  return forms;
+}
+
+/** Toutes les formes à masquer : adresse, utilisateur, mot de passe (bruts, décodés, JSON) et base64. */
+function smtpSecretForms(smtpUrl: string): string[] {
   const secrets = new Set<string>();
   secrets.add(smtpUrl);
   try {
@@ -89,23 +105,55 @@ export function redactSmtpSecrets(text: string, smtpUrl: string): string {
   }
   // Forme JSON de chaque secret (T14zb) : une valeur levée écrite en JSON pour
   // le journal (`namedErrorText`) écrit `"`, `\` et les caractères de contrôle
-  // autrement (`\"`, `\\`, `\t`…) ; elle doit être masquée elle aussi.
-  for (const secret of [...secrets]) secrets.add(JSON.stringify(secret).slice(1, -1));
-  let out = text;
-  // Les plus longs d'abord (l'adresse complète contient l'utilisateur et le mot de passe).
-  for (const secret of [...secrets].filter((s) => s.length >= 3).sort((a, b) => b.length - a.length)) {
-    out = out.split(secret).join("***");
-  }
-  // Base64 du couple « \0utilisateur\0motdepasse » (AUTH PLAIN), au cas où un serveur le renverrait.
+  // autrement (`\"`, `\\`, `\t`…) ; elle doit être masquée elle aussi. T14zc :
+  // aussi les formes JSON de la forme JSON (texte sérialisé deux ou trois fois).
+  for (const secret of [...secrets]) for (const form of jsonForms(secret)) secrets.add(form);
+  // Base64 du couple « \0utilisateur\0motdepasse » (AUTH PLAIN) et du mot de
+  // passe seul, au cas où un serveur le renverrait.
   try {
     const url = new URL(smtpUrl);
     if (url.password) {
-      const plain = Buffer.from(`\u0000${decodeURIComponent(url.username)}\u0000${decodeURIComponent(url.password)}`).toString("base64");
-      out = out.split(plain).join("***");
-      out = out.split(Buffer.from(decodeURIComponent(url.password)).toString("base64")).join("***");
+      const user = decodeURIComponent(url.username);
+      const password = decodeURIComponent(url.password);
+      secrets.add(Buffer.from(`\u0000${user}\u0000${password}`).toString("base64"));
+      secrets.add(Buffer.from(password).toString("base64"));
     }
   } catch {
     // rien de plus à retirer
   }
-  return out;
+  return [...secrets].filter((s) => s.length >= 3);
+}
+
+/**
+ * Retire d'un texte (message d'erreur SMTP…) l'adresse du serveur avec ses
+ * identifiants, l'utilisateur et le mot de passe, en clair, encodés, en base64
+ * ou sous leurs formes JSON successives (T14zb, T14zc).
+ *
+ * T14zc : toutes les occurrences de toutes les formes sont repérées dans le
+ * texte d'origine (y compris celles qui se chevauchent ou commencent à
+ * l'intérieur d'une autre), puis chaque groupe de plages qui se chevauchent ou
+ * se touchent est remplacé par un seul `***`. Un caractère commun à deux
+ * formes ne laisse donc jamais le reste de l'une en clair. Texte sans aucune
+ * forme : rendu tel quel.
+ */
+export function redactSmtpSecrets(text: string, smtpUrl: string): string {
+  const ranges: [number, number][] = [];
+  for (const form of smtpSecretForms(smtpUrl)) {
+    for (let at = text.indexOf(form); at !== -1; at = text.indexOf(form, at + 1)) ranges.push([at, at + form.length]);
+  }
+  if (ranges.length === 0) return text;
+  ranges.sort((a, b) => a[0] - b[0]);
+  let out = "";
+  let cursor = 0;
+  let [start, end] = ranges[0]!;
+  for (const [from, to] of ranges.slice(1)) {
+    if (from <= end) {
+      end = Math.max(end, to);
+      continue;
+    }
+    out += `${text.slice(cursor, start)}***`;
+    cursor = end;
+    [start, end] = [from, to];
+  }
+  return `${out}${text.slice(cursor, start)}***${text.slice(end)}`;
 }

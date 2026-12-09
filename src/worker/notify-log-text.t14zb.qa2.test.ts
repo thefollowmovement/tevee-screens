@@ -245,7 +245,8 @@ describe("QA T14zb tour 2 \u2014 masquage JSON : pas de sur-masquage, pas de fui
     }
   });
 
-  // DÉFAUT (non bloquant en pratique, cause antérieure à T14zb : présente depuis
+  // Corrigé en T14zc (toutes les plages repérées, leur union masquée par un seul
+  // `***`). Ancien défaut (cause antérieure à T14zb, présente depuis
   // T14n pour toute occurrence qui se chevauche) : `redactSmtpSecrets` remplace
   // chaque forme l'une après l'autre avec `split`/`join`, des plus longues aux
   // plus courtes. Quand la forme JSON (plus longue) et la forme brute du mot de
@@ -260,7 +261,7 @@ describe("QA T14zb tour 2 \u2014 masquage JSON : pas de sur-masquage, pas de fui
   // doit déjà contenir le mot de passe deux fois imbriqué : improbable dans un
   // message d'erreur SMTP. Piste : repérer toutes les plages couvertes par une
   // forme (chevauchements compris) puis remplacer leur union par `***`.
-  it.fails("forme JSON et forme brute qui se chevauchent d'un caractère : aucun morceau en clair", () => {
+  it("[corrigé en T14zc] forme JSON et forme brute qui se chevauchent d'un caractère : aucun morceau en clair", () => {
     const password = 'zb"secret-z';
     const url = smtpUrl(password);
     const text = `${json(password)}${password.slice(1)}`;
@@ -269,7 +270,8 @@ describe("QA T14zb tour 2 \u2014 masquage JSON : pas de sur-masquage, pas de fui
     expectNoPiece(redacted, password);
   });
 
-  // DÉFAUT (non bloquant en pratique) : le masquage couvre la forme JSON d'un
+  // Corrigé en T14zc (formes JSON successives masquées, 3 niveaux au plus).
+  // Ancien défaut : le masquage couvrait la forme JSON d'un
   // secret, pas la forme JSON de cette forme JSON. Un texte sérialisé DEUX fois
   // (réponse JSON recopiée dans un champ texte d'un objet levé, ou dans le
   // message d'une Error) écrit le guillemet du mot de passe `\\\"` et sa barre
@@ -281,7 +283,7 @@ describe("QA T14zb tour 2 \u2014 masquage JSON : pas de sur-masquage, pas de fui
   // contient `"`, `\` ou un caractère de contrôle (un mot de passe simple est
   // masqué à toute profondeur). Piste : masquer aussi les formes JSON
   // successives tant qu'elles diffèrent (2 ou 3 niveaux suffisent).
-  it.fails("texte sérialisé deux fois (JSON dans JSON) : aucun morceau du mot de passe en clair", async () => {
+  it("[corrigé en T14zc] texte sérialisé deux fois (JSON dans JSON) : aucun morceau du mot de passe en clair", async () => {
     const twice = JSON.stringify(JSON.stringify({ pass: PASSWORD }));
     const detail = await loggedDetail(new Error(`{"body":${twice}}`));
     expectNoPiece(detail, PASSWORD);
@@ -296,7 +298,8 @@ describe("QA T14zb tour 2 \u2014 masquage JSON : pas de sur-masquage, pas de fui
     expect(detail).toContain("***");
   });
 
-  // DÉFAUT (non bloquant en pratique) : T14n retire les moitiés d'emoji isolées
+  // Corrigé en T14zc (moitiés écrites `\ud800` en JSON traitées comme les
+  // vraies moitiés). Ancien défaut : T14n retire les moitiés d'emoji isolées
   // glissées AU MILIEU d'un identifiant pour qu'elles ne le cachent pas au
   // masquage (`Error: secretpass\ud800word42` → `Error: ***`). Pour un objet
   // sans prototype, `namedErrorText` écrit la moitié en JSON, sous la forme du
@@ -305,7 +308,7 @@ describe("QA T14zb tour 2 \u2014 masquage JSON : pas de sur-masquage, pas de fui
   // pour une Error) : `{"msg":"auth ***"}`. Obtenu :
   // `{"msg":"auth secretpass\\ud800word42"}`. Il faut un objet sans prototype
   // levé ET une moitié d'emoji glissée dans le mot de passe : très improbable.
-  it.fails("objet sans prototype, moitié d'emoji glissée au milieu du mot de passe : masqué comme pour une Error", async () => {
+  it("[corrigé en T14zc] objet sans prototype, moitié d'emoji glissée au milieu du mot de passe : masqué comme pour une Error", async () => {
     const password = "secretpassword42";
     const vars = envWith(password);
     expect(await loggedDetail(new Error(`auth secretpass\ud800word42`), vars)).toBe("Error: auth ***");

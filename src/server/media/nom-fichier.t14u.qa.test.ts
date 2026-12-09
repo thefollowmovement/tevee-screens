@@ -90,14 +90,15 @@ describe("QA T14u — liants : seuls, en tête, en fin, doublés", () => {
     expect(invariants(`${ZWJ}.png`)).toBe(".png");
   });
 
-  // Non bloquant, antérieur à T14u (même résultat sur `develop`) : des
+  // Corrigé en T14zc (nom qui ne montre rien → « Sans nom », caractères
+  // gardés dans un nom visible). Ancien défaut, antérieur à T14u : des
   // caractères qui ne sont ni Cc ni Cf mais s'affichent vides (remplissage
   // hangeul U+3164, braille vide U+2800, sélecteur de variante U+FE0F seul,
   // liant de graphèmes U+034F) ne sont pas retirés ; un fichier SANS
   // extension nommé uniquement ainsi garde un nom invisible au lieu de
   // « Sans nom ». Cas d'école (un vrai fichier a une extension visible).
-  it.fails("nom fait uniquement de caractères de remplissage invisibles → « Sans nom »", () => {
-    for (const brut of ["ㅤ", "⠀⠀", "️", "͏", "ᅟᅠ"]) {
+  it("[corrigé en T14zc] nom fait uniquement de caractères de remplissage invisibles → « Sans nom »", () => {
+    for (const brut of ["\u3164", "\u2800\u2800", "\ufe0f", "\u034f", "\u115f\u1160"]) {
       expect(cleanDisplayName(brut), JSON.stringify(brut)).toBe("Sans nom");
     }
   });
@@ -226,14 +227,15 @@ describe("QA T14u — propriétés sur des noms tirés au hasard", () => {
     }
   });
 
-  // Non bloquant, antérieur à T14u (même ordre sur `develop`) : la
-  // normalisation NFC est faite AVANT le retrait des invisibles. Un invisible
+  // Corrigé en T14zc (NFC refaite après le retrait des invisibles). Ancien
+  // défaut, antérieur à T14u : la
+  // normalisation NFC était faite AVANT le retrait des invisibles. Un invisible
   // entre une lettre et son accent (« e », U+200B, accent aigu) bloque la
   // composition, puis disparaît : le nom gardé contient « e + accent » (deux
   // points de code) et non « é ». Affichage identique ; un second nettoyage
   // donnerait « é ». Sans effet sur la recherche depuis T14v (le nom est
   // recomposé en NFC au moment de la comparaison, voir docs/decisions.md).
-  it.fails("nom gardé en forme NFC même après retrait d'un invisible entre une lettre et son accent", () => {
+  it("[corrigé en T14zc] nom gardé en forme NFC même après retrait d'un invisible entre une lettre et son accent", () => {
     const nom = cleanDisplayName("Cafe\u200b\u0301.png");
     expect(nom).toBe("Café.png");
   });

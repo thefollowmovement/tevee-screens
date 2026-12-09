@@ -75,13 +75,14 @@ describe("QA T17 — en-tête X-Total-Count : casse, espaces, valeurs multiples"
     expect(await banc.client.listLayoutsUsingPlaylist(604)).toEqual([]);
   });
 
-  // NON BLOQUANT (défaut mineur, sans danger) : `fetch` (undici) garde les
+  // Corrigé en T14zc (valeur comparée sans espaces ni tabulations de début et
+  // de fin). Ancien défaut mineur, sans danger : `fetch` (undici) garde les
   // espaces de FIN d'une valeur d'en-tête (« 0  »), alors qu'en HTTP (RFC 9110
   // § 5.5) ils ne font pas partie de la valeur. Le client compare la valeur
   // brute à « 0 » : il répond « réponse inattendue » au lieu de « aucun layout ».
   // Sens sûr (erreur, jamais un faux « aucun layout ») ; un vrai Xibo derrière
   // Apache/nginx n'envoie pas ces espaces. Correction possible : `.trim()`.
-  it.fails("valeur suivie d'espaces (« 0  ») → liste vide (RFC 9110 : espaces hors valeur)", async () => {
+  it("[corrigé en T14zc] valeur suivie d'espaces (« 0  ») → liste vide (RFC 9110 : espaces hors valeur)", async () => {
     reponse(CORPS_REEL, { "X-Total-Count": "0  " });
     expect(await banc.client.listLayoutsUsingPlaylist(604)).toEqual([]);
   });
