@@ -16,7 +16,8 @@
 // Fichiers d'envoi abandonnés (T14g) : nettoyés au premier tour, puis au plus
 // une fois par `INCOMING_CLEANUP_INTERVAL_MS` (horloge `deps.now`).
 // Fichiers orphelins du stockage (T35) : même rythme, juste après, au plus
-// une fois par `ORPHAN_CLEANUP_INTERVAL_MS`.
+// une fois par `ORPHAN_CLEANUP_INTERVAL_MS` ; pas démarré si `stop()` est
+// arrivé pendant le nettoyage des fichiers d'envoi.
 import { maintainScreenshotJobs } from "./alerts";
 import type { WorkerDeps } from "./deps";
 import { logNamedError } from "./log-text";
@@ -55,7 +56,13 @@ export interface WorkerSteps {
   cleanOrphans?: typeof cleanOrphanFiles;
 }
 
-/** Étapes de la boucle en service. */
+/**
+ * Étapes de la boucle en service, avec une base PostgreSQL partagée avec
+ * l'application : le nettoyage des fichiers orphelins (`cleanOrphans`, T35)
+ * en fait partie. Un appelant dont la base est PGlite doit passer
+ * `workerStepsFor("pglite")` (sinon les fichiers de l'application seraient
+ * vus comme orphelins).
+ */
 export const DEFAULT_WORKER_STEPS: Readonly<WorkerSteps> = {
   sync: syncScreens,
   runJob: runNextJob,
@@ -77,6 +84,11 @@ export function workerStepsFor(databaseKind: "pglite" | "postgres"): WorkerSteps
   return databaseKind === "pglite" ? { ...DEFAULT_WORKER_STEPS, cleanOrphans: undefined } : { ...DEFAULT_WORKER_STEPS };
 }
 
+/**
+ * Boucle du worker. `steps` vaut par défaut `DEFAULT_WORKER_STEPS`, qui
+ * inclut le nettoyage des fichiers orphelins (`cleanOrphans`) : un appelant
+ * sur PGlite doit passer `workerStepsFor(kind)` (voir `src/worker/index.ts`).
+ */
 export function createWorkerLoop(
   deps: WorkerDeps,
   handlers: JobHandlers,
@@ -178,7 +190,9 @@ export function createWorkerLoop(
               logger.error(`Nettoyage des fichiers d'envoi interrompu : ${logNamedError(error)}`);
             }
           }
-          if (steps.cleanOrphans && deps.now().getTime() >= nextOrphanCleanup) {
+          // `stop()` reçu pendant le nettoyage des fichiers d'envoi : pas de
+          // nettoyage des orphelins (même règle que T14p).
+          if (!stopped && steps.cleanOrphans && deps.now().getTime() >= nextOrphanCleanup) {
             nextOrphanCleanup = deps.now().getTime() + ORPHAN_CLEANUP_INTERVAL_MS;
             try {
               await steps.cleanOrphans(deps);

@@ -5,7 +5,7 @@
 // symboliques, base en échec, erreurs de suppression, ordre liste → base, et
 // fréquence dans la boucle du worker.
 import { randomUUID } from "node:crypto";
-import { lstat, lutimes, mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { lstat, lutimes, mkdir, mkdtemp, readFile, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
@@ -574,5 +574,211 @@ describe("étapes du worker selon sa base", () => {
     await running;
     expect(syncs).toBeGreaterThanOrEqual(3);
     expect(await exists(orphan)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tour 2 : garde-fou « base vide », dossier revérifié avant suppression, arrêt
+// ---------------------------------------------------------------------------
+
+const EMPTY_DATABASE_WARNING =
+  "warn Nettoyage des fichiers orphelins ignoré : la base ne contient aucun média ni aucun écran alors que le stockage contient des fichiers ; vérifier DATABASE_URL et STORAGE_DIR.";
+
+describe("garde-fou : base sans aucun média ni aucun écran", () => {
+  async function oldFiles() {
+    return [
+      await file(at(`media/${randomUUID()}.mp4`), VERY_OLD),
+      await file(at(`thumbnails/${randomUUID()}.jpg`), VERY_OLD),
+      await file(at(`screenshots/${randomUUID()}.png`), VERY_OLD),
+    ];
+  }
+
+  it("base vide + vieux fichiers : rien supprimé, un seul avertissement par passage", async () => {
+    await db.delete(screens);
+    const files = await oldFiles();
+    expect(await clean()).toEqual({ removed: 0, failed: 0, skippedEmptyDatabase: true });
+    for (const f of files) expect(await exists(f)).toBe(true);
+
+    const logger = recorder();
+    const deps = { db, config: { storageDir: storage } as WorkerConfig, logger, now: () => NOW };
+    expect(await cleanOrphanFiles(deps)).toEqual({ removed: 0, failed: 0, skippedEmptyDatabase: true });
+    expect(logger.lines).toEqual([EMPTY_DATABASE_WARNING]);
+    for (const f of files) expect(await exists(f)).toBe(true);
+    // Passage suivant : de nouveau un (seul) avertissement.
+    await cleanOrphanFiles(deps);
+    expect(logger.lines).toEqual([EMPTY_DATABASE_WARNING, EMPTY_DATABASE_WARNING]);
+  });
+
+  it("base vide sans aucun candidat (stockage vide ou fichiers récents) : aucun avertissement", async () => {
+    await db.delete(screens);
+    const logger = recorder();
+    const deps = { db, config: { storageDir: storage } as WorkerConfig, logger, now: () => NOW };
+    expect(await cleanOrphanFiles(deps)).toEqual({ removed: 0, failed: 0 });
+    const recent = await file(at(`media/${randomUUID()}.mp4`), RECENT);
+    expect(await cleanOrphanFiles(deps)).toEqual({ removed: 0, failed: 0 });
+    expect(logger.lines).toEqual([]);
+    expect(await exists(recent)).toBe(true);
+  });
+
+  it("base avec un seul média (aucun écran) : nettoyage normal", async () => {
+    await db.delete(screens);
+    const mediaId = await insertMedia(b.ids.A, { mimeType: "video/mp4" });
+    const kept = await file(at(`media/${mediaId}.mp4`), VERY_OLD);
+    const files = await oldFiles();
+    expect(await clean()).toEqual({ removed: 3, failed: 0 });
+    expect(await exists(kept)).toBe(true);
+    for (const f of files) expect(await exists(f)).toBe(false);
+  });
+
+  it("base avec un seul écran (aucun média) : nettoyage normal", async () => {
+    await db.delete(screens).where(eq(screens.id, b.ids.screen1));
+    await db.delete(screens).where(eq(screens.id, b.ids.screen2));
+    expect(await db.$count(screens)).toBe(1);
+    expect(await db.$count(media)).toBe(0);
+    const files = await oldFiles();
+    expect(await clean()).toEqual({ removed: 3, failed: 0 });
+    for (const f of files) expect(await exists(f)).toBe(false);
+  });
+
+  it("lecture du contrôle en échec : rien supprimé, erreur journalisée, jamais levée", async () => {
+    const files = await oldFiles();
+    // Contrôle remplacé qui échoue.
+    const failing: OrphanReferences = {
+      existingMediaIds: databaseReferences.existingMediaIds,
+      referencedPaths: databaseReferences.referencedPaths,
+      isDatabasePopulated: async () => {
+        throw new Error("comptage impossible");
+      },
+    };
+    await expect(clean({ references: failing })).rejects.toThrow("comptage impossible");
+    for (const f of files) expect(await exists(f)).toBe(true);
+
+    // Contrôle réel sur une base dont seul le comptage échoue.
+    const countFails = new Proxy(db, {
+      get(target, prop) {
+        if (prop === "$count") {
+          return () => Promise.reject(new Error("comptage perdu"));
+        }
+        const value = Reflect.get(target, prop, target) as unknown;
+        return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      },
+    }) as Database;
+    await expect(removeOrphanStoredFiles(storage, countFails, NOW)).rejects.toThrow("comptage perdu");
+    for (const f of files) expect(await exists(f)).toBe(true);
+
+    const logger = recorder();
+    const deps = { db: countFails, config: { storageDir: storage } as WorkerConfig, logger, now: () => NOW };
+    await expect(cleanOrphanFiles(deps)).resolves.toEqual({ removed: 0, failed: 0 });
+    expect(logger.lines).toEqual([
+      "error Nettoyage des fichiers orphelins impossible (aucun fichier supprimé) : Error: comptage perdu",
+    ]);
+    for (const f of files) expect(await exists(f)).toBe(true);
+  });
+
+  it("contrôle lu après la liste : un média enregistré pendant le parcours suffit à autoriser le nettoyage", async () => {
+    await db.delete(screens);
+    const orphan = await file(at(`media/${randomUUID()}.png`), OLD);
+    const registering: OrphanReferences = {
+      async existingMediaIds(database, ids) {
+        await insertMedia(b.ids.A);
+        return databaseReferences.existingMediaIds(database, ids);
+      },
+      referencedPaths: databaseReferences.referencedPaths,
+    };
+    expect(await clean({ references: registering })).toEqual({ removed: 1, failed: 0 });
+    expect(await exists(orphan)).toBe(false);
+  });
+});
+
+describe("dossier revérifié juste avant chaque suppression", () => {
+  it("`media` remplacé par un lien vers un autre dossier du stockage pendant la lecture de la base : rien n'y est supprimé (compté en échec), les autres dossiers sont traités", async () => {
+    const name = `${randomUUID()}.png`;
+    await file(at(`media/${name}`), OLD);
+    // Même nom dans un autre dossier du stockage : ne doit pas être supprimé via le lien.
+    const twin = await file(at(`archives/${name}`), OLD, "archive");
+    const shot = await file(at(`screenshots/${randomUUID()}.png`), OLD);
+    const swapping: OrphanReferences = {
+      async existingMediaIds(database, ids) {
+        await rename(at("media"), at("media-vrai"));
+        await symlink(at("archives"), at("media"));
+        return databaseReferences.existingMediaIds(database, ids);
+      },
+      referencedPaths: databaseReferences.referencedPaths,
+    };
+    expect(await clean({ references: swapping })).toEqual({ removed: 1, failed: 1 });
+    expect(await readFile(twin, "utf8")).toBe("archive");
+    expect(await exists(at(`media-vrai/${name}`))).toBe(true);
+    expect(await exists(shot)).toBe(false);
+  });
+
+  it("dossier supprimé pendant la lecture de la base : ni erreur ni échec", async () => {
+    await file(at(`thumbnails/${randomUUID()}.jpg`), OLD);
+    const removing: OrphanReferences = {
+      existingMediaIds: databaseReferences.existingMediaIds,
+      async referencedPaths(database, paths) {
+        await rm(at("thumbnails"), { recursive: true });
+        return databaseReferences.referencedPaths(database, paths);
+      },
+    };
+    expect(await clean({ references: removing })).toEqual({ removed: 0, failed: 0 });
+  });
+});
+
+describe("boucle du worker : arrêt demandé pendant le nettoyage des fichiers d'envoi", () => {
+  it("`stop()` reçu pendant `cleanIncoming` : `cleanOrphans` ne démarre pas", async () => {
+    const order: string[] = [];
+    const deps = {
+      config: { syncIntervalMs: 1, jobPollMs: 1, offlineAfterMinutes: 10, reconcileIntervalMs: HOUR, storageDir: storage },
+      logger: recorder(),
+      now: () => NOW,
+    } as unknown as WorkerDeps;
+    const loop = createWorkerLoop(deps, {}, {
+      sync: async () => {
+        order.push("sync");
+        return undefined as never;
+      },
+      runJob: async () => {
+        order.push("runJob");
+        return false;
+      },
+      cleanIncoming: async () => {
+        order.push("cleanIncoming");
+        loop.stop();
+        return { removed: 0, failed: 0 };
+      },
+      cleanOrphans: async () => {
+        order.push("cleanOrphans");
+        return { removed: 0, failed: 0 };
+      },
+    });
+    await loop.run();
+    expect(order).toEqual(["sync", "cleanIncoming"]);
+  });
+
+  it("sans arrêt : `cleanOrphans` suit bien `cleanIncoming` au premier tour", async () => {
+    const order: string[] = [];
+    const deps = {
+      config: { syncIntervalMs: 1, jobPollMs: 1, offlineAfterMinutes: 10, reconcileIntervalMs: HOUR, storageDir: storage },
+      logger: recorder(),
+      now: () => NOW,
+    } as unknown as WorkerDeps;
+    const loop = createWorkerLoop(deps, {}, {
+      sync: async () => {
+        order.push("sync");
+        return undefined as never;
+      },
+      runJob: async () => false,
+      cleanIncoming: async () => {
+        order.push("cleanIncoming");
+        return { removed: 0, failed: 0 };
+      },
+      cleanOrphans: async () => {
+        order.push("cleanOrphans");
+        loop.stop();
+        return { removed: 0, failed: 0 };
+      },
+    });
+    await loop.run();
+    expect(order.slice(0, 3)).toEqual(["sync", "cleanIncoming", "cleanOrphans"]);
   });
 });

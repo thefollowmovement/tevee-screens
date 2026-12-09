@@ -21,6 +21,14 @@
 // La base est lue APRÈS la liste des fichiers candidats : un fichier écrit
 // puis enregistré pendant le parcours est vu comme référencé. Lecture en
 // échec → aucune suppression pour ce passage.
+//
+// Garde-fous supplémentaires :
+// - base vide (aucun média ET aucun écran) alors qu'il y a des candidats :
+//   le worker pointe sans doute vers une autre base (DATABASE_URL erroné, base
+//   restaurée vide) → rien n'est supprimé, avertissement au journal ;
+// - juste avant chaque suppression, le dossier du fichier est revérifié (vrai
+//   dossier, même chemin réel qu'avant la liste) : s'il a été remplacé par un
+//   lien entre-temps, rien n'y est supprimé (compté en `failed`).
 import { lstat, readdir, realpath, unlink } from "node:fs/promises";
 import path from "node:path";
 import { inArray } from "drizzle-orm";
@@ -28,6 +36,7 @@ import type { Database } from "@/server/db";
 import { media as mediaTable, screens } from "@/server/db/schema";
 import { isMediaFilePath, isScreenshotPath, isThumbnailPath, resolveInStorage } from "@/server/storage";
 import type { WorkerDeps } from "./deps";
+import { isNotFound, isRealDirectory } from "./fs-checks";
 import { logNamedError } from "./log-text";
 
 /**
@@ -59,8 +68,16 @@ const MATCHES: Record<Folder, (relative: string) => boolean> = {
 export interface OrphanCleanupResult {
   /** Fichiers orphelins supprimés. */
   removed: number;
-  /** Fichiers qu'on n'a pas pu examiner ou supprimer (droits…) ; les autres sont traités. */
+  /**
+   * Fichiers qu'on n'a pas pu examiner ou supprimer (droits…, dossier remplacé
+   * par un lien pendant le passage) ; les autres sont traités.
+   */
   failed: number;
+  /**
+   * Présent (`true`) seulement si le passage a été ignoré parce que la base ne
+   * contient aucun média ni aucun écran alors qu'il y avait des candidats.
+   */
+  skippedEmptyDatabase?: true;
 }
 
 /** Opérations disque remplaçables dans les tests (simuler une erreur sur un fichier). */
@@ -74,25 +91,25 @@ export interface OrphanReferences {
   existingMediaIds: (db: Database, ids: string[]) => Promise<Set<string>>;
   /** Chemins référencés (vignette d'un média ou capture d'un écran) parmi `paths`. */
   referencedPaths: (db: Database, paths: string[]) => Promise<Set<string>>;
-}
-
-const isNotFound = (error: unknown) =>
-  typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
-
-/** Le chemin est-il un vrai dossier (pas un lien symbolique) ? Absent → false. */
-async function isRealDirectory(full: string): Promise<boolean> {
-  try {
-    return (await lstat(full)).isDirectory();
-  } catch (error) {
-    if (isNotFound(error)) return false;
-    throw error;
-  }
+  /**
+   * La base contient-elle au moins un média ou au moins un écran ? Absent :
+   * lecture réelle (`databaseReferences.isDatabasePopulated`).
+   */
+  isDatabasePopulated?: (db: Database) => Promise<boolean>;
 }
 
 function chunks<T>(values: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < values.length; i += size) out.push(values.slice(i, i + size));
   return out;
+}
+
+/** Au moins un média ou au moins un écran en base (tous clients confondus) ? */
+async function databaseIsPopulated(db: Database): Promise<boolean> {
+  // Comptage simple (tables de taille modeste) ; `$count` fonctionne avec les
+  // deux pilotes (PGlite et PostgreSQL).
+  if ((await db.$count(mediaTable)) > 0) return true;
+  return (await db.$count(screens)) > 0;
 }
 
 /** Lecture système (le worker n'a pas de contexte client) : tous clients confondus, par lots bornés. */
@@ -121,6 +138,7 @@ export const databaseReferences: OrphanReferences = {
     }
     return found;
   },
+  isDatabasePopulated: databaseIsPopulated,
 };
 
 interface Candidate {
@@ -128,6 +146,9 @@ interface Candidate {
   /** Chemin relatif à STORAGE_DIR (`media/<uuid>.mp4`…). */
   relative: string;
   full: string;
+  /** Dossier du fichier, et son chemin réel vérifié avant la liste (sous STORAGE_DIR). */
+  dir: string;
+  realDir: string;
 }
 
 /** Fichiers candidats d'un dossier : ordinaires, au nom généré par le serveur, assez vieux. */
@@ -162,7 +183,7 @@ async function listCandidates(
     try {
       const info = await lstat(full);
       if (!info.isFile() || info.mtimeMs >= limit) continue;
-      candidates.push({ folder, relative, full });
+      candidates.push({ folder, relative, full, dir, realDir });
     } catch (error) {
       if (isNotFound(error)) continue;
       result.failed += 1;
@@ -175,10 +196,22 @@ async function listCandidates(
 const mediaIdOf = (relative: string) => path.posix.basename(relative).split(".")[0]!;
 
 /**
+ * Le dossier du candidat est-il toujours le vrai dossier vérifié avant la
+ * liste ? (pas remplacé par un lien, même chemin réel). Dossier disparu :
+ * l'erreur `ENOENT` est levée (traitée comme un fichier disparu).
+ */
+async function folderUnchanged(candidate: Candidate): Promise<boolean> {
+  if (!(await lstat(candidate.dir)).isDirectory()) return false;
+  return (await realpath(candidate.dir)) === candidate.realDir;
+}
+
+/**
  * Supprime les fichiers orphelins de `<storageDir>/media`, `thumbnails` et
  * `screenshots`. Dossier absent (ou remplacé par un lien symbolique) : rien.
  * Une erreur sur un fichier n'arrête pas les autres. Lecture de la base en
  * échec : l'erreur est levée AVANT toute suppression (rien n'est supprimé).
+ * Base sans aucun média ni aucun écran : rien n'est supprimé
+ * (`skippedEmptyDatabase`).
  */
 export async function removeOrphanStoredFiles(
   storageDir: string,
@@ -215,6 +248,12 @@ export async function removeOrphanStoredFiles(
   const otherPaths = candidates.filter((c) => c.folder !== "media").map((c) => c.relative);
   const existingMedia = mediaIds.length > 0 ? await references.existingMediaIds(db, mediaIds) : new Set<string>();
   const referenced = otherPaths.length > 0 ? await references.referencedPaths(db, otherPaths) : new Set<string>();
+  // Garde-fou : une base sans aucun média ni aucun écran n'est sans doute pas
+  // celle de l'application (DATABASE_URL erroné, base restaurée vide) ; tout
+  // serait vu comme orphelin. Rien n'est supprimé. Même lecture « après la
+  // liste » : une erreur ici est levée avant toute suppression.
+  const isPopulated = references.isDatabasePopulated ?? databaseIsPopulated;
+  if (!(await isPopulated(db))) return { ...result, skippedEmptyDatabase: true };
 
   // 3. Suppression des seuls fichiers que rien ne référence.
   for (const candidate of candidates) {
@@ -222,6 +261,15 @@ export async function removeOrphanStoredFiles(
       candidate.folder === "media" ? existingMedia.has(mediaIdOf(candidate.relative)) : referenced.has(candidate.relative);
     if (isReferenced) continue;
     try {
+      // Dossier revérifié juste avant : s'il a été remplacé par un lien
+      // (vers l'extérieur ou ailleurs dans le stockage) depuis la liste, rien
+      // n'y est supprimé. Il reste une fenêtre de quelques microsecondes entre
+      // cette vérification et `unlink` (Node n'a pas d'`unlinkat` relatif à un
+      // dossier ouvert) : voir docs/decisions.md, T35.
+      if (!(await folderUnchanged(candidate))) {
+        result.failed += 1;
+        continue;
+      }
       // Relu juste avant : le fichier a pu changer (remplacé par un lien, réécrit).
       const info = await lstat(candidate.full);
       if (!info.isFile() || info.mtimeMs >= limit) continue;
@@ -244,6 +292,11 @@ export async function cleanOrphanFiles(
 ): Promise<OrphanCleanupResult> {
   try {
     const result = await removeOrphanStoredFiles(deps.config.storageDir, deps.db, deps.now(), options);
+    if (result.skippedEmptyDatabase) {
+      deps.logger.warn(
+        "Nettoyage des fichiers orphelins ignoré : la base ne contient aucun média ni aucun écran alors que le stockage contient des fichiers ; vérifier DATABASE_URL et STORAGE_DIR.",
+      );
+    }
     if (result.removed > 0) {
       deps.logger.info(`${result.removed} fichier(s) orphelin(s) du stockage supprimé(s).`);
     }

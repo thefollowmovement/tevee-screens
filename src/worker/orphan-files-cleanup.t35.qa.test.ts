@@ -616,6 +616,9 @@ describe("T35 QA — noms et types de fichiers", () => {
     expect(await readFile(rewritten, "utf8")).toBe("nouveau");
   });
 
+  // Corrigé au tour 2 de T35 : le dossier du fichier est revérifié (vrai
+  // dossier, même chemin réel) juste avant `unlink` ; `it.fails` → `it`.
+  // Constat d'origine :
   // DÉFAUT PROUVÉ, NON BLOQUANT (même schéma que T14g, `incoming-cleanup.ts`) :
   // le dossier est vérifié (vrai dossier sous STORAGE_DIR) avant la liste, mais
   // pas de nouveau juste avant `unlink`. Si `media` est remplacé par un lien
@@ -624,7 +627,7 @@ describe("T35 QA — noms et types de fichiers", () => {
   // extérieur de même nom est supprimé. Il faut déjà pouvoir écrire dans
   // STORAGE_DIR (et viser cette fenêtre) : hors du fonctionnement normal.
   // Correctif possible : revérifier `realpath(dirname)` du candidat avant `unlink`.
-  it.fails(
+  it(
     "dossier `media` remplacé par un lien vers l'extérieur pendant la lecture de la base : le fichier extérieur reste",
     async () => {
       const name = `${randomUUID()}.png`;
