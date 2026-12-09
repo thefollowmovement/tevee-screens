@@ -139,7 +139,12 @@ function smtpSecretForms(smtpUrl: string): string[] {
 export function redactSmtpSecrets(text: string, smtpUrl: string): string {
   const ranges: [number, number][] = [];
   for (const form of smtpSecretForms(smtpUrl)) {
-    for (let at = text.indexOf(form); at !== -1; at = text.indexOf(form, at + 1)) ranges.push([at, at + form.length]);
+    // Occurrences d'une même forme qui se chevauchent ou se touchent : une seule plage prolongée (mémoire bornée).
+    let last: [number, number] | undefined;
+    for (let at = text.indexOf(form); at !== -1; at = text.indexOf(form, at + 1)) {
+      if (last !== undefined && at <= last[1]) last[1] = at + form.length;
+      else ranges.push((last = [at, at + form.length]));
+    }
   }
   if (ranges.length === 0) return text;
   ranges.sort((a, b) => a[0] - b[0]);

@@ -25,6 +25,7 @@ describe("T14zc — nom qui ne montre rien → « Sans nom »", () => {
     ["remplissages hangeul de syllabe", "\u115f\u1160"],
     ["remplissage hangeul demi-chasse", "\uffa0"],
     ["sélecteur de variante supplémentaire", "\u{e0100}"],
+    ["sélecteur de variante mongol U+180F (tour 2)", "\u180f\u180f"],
     ["remplissages et espaces", ` ${HANGEUL} ${NBSP}${BRAILLE} `],
     ["remplissages et liants", `${HANGEUL}${ZWJ}${HANGEUL}`],
     ["remplissages et points", `.${HANGEUL}.`],

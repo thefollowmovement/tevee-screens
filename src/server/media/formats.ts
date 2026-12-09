@@ -129,12 +129,14 @@ const INVISIBLE = /[\p{Cc}\p{Zl}\p{Zp}]|(?![\u200c\u200d])\p{Cf}/gu;
  * Caractères visibles pour Unicode mais qui s'affichent vides (T14zc) :
  * liant de graphèmes U+034F, remplissages hangeul U+115F, U+1160, U+3164,
  * U+FFA0, voyelles inhérentes khmères U+17B4–U+17B5, sélecteurs de variante
- * mongols U+180B–U+180D, braille vide U+2800, sélecteurs de variante
- * U+FE00–U+FE0F et U+E0100–U+E01EF. Jamais retirés du nom (U+FE0F fait partie
- * d'un emoji, U+2800 peut être voulu) : ils servent seulement à reconnaître
- * un nom qui ne montrerait rien.
+ * mongols U+180B–U+180D et U+180F, braille vide U+2800, sélecteurs de
+ * variante U+FE00–U+FE0F et U+E0100–U+E01EF, tête de note nulle U+1D159
+ * (U+180F et U+1D159 ajoutés au tour 2). Jamais retirés du nom (U+FE0F fait
+ * partie d'un emoji, U+2800 peut être voulu) : ils servent seulement à
+ * reconnaître un nom qui ne montrerait rien.
  */
-const BLANK_FILLERS = /[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u2800\u3164\ufe00-\ufe0f\uffa0\u{e0100}-\u{e01ef}]/gu;
+const BLANK_FILLERS =
+  /[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\u{1d159}\u{e0100}-\u{e01ef}]/gu;
 /** Espace insécable (U+00A0) et espace fine insécable (U+202F) de la typographie française. */
 const NO_BREAK_SPACES_ONLY = /^[\u00a0\u202f]+$/u;
 

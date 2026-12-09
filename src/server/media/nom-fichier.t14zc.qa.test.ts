@@ -82,13 +82,12 @@ describe("QA T14zc — remplissages seuls ou avec liants, espaces, points", () =
     }
   });
 
-  // NON BLOQUANT (cas d'école, même catégorie que l'ancien défaut T14u) : le
-  // symbole musical « tête de note nulle » U+1D159 (catégorie So) s'affiche
-  // vide dans la plupart des polices et figure dans les listes usuelles de
-  // caractères invisibles, avec U+3164, U+2800, U+115F… Il n'est pas dans
-  // `BLANK_FILLERS`. Un fichier SANS extension nommé uniquement ainsi garde un
-  // nom qui ne montre rien. Attendu : « Sans nom ». Obtenu : « \u{1D159} ».
-  it.fails("U+1D159 seul (tête de note nulle, s'affiche vide) → « Sans nom »", () => {
+  // Corrigé au tour 2 de T14zc : le symbole musical « tête de note nulle »
+  // U+1D159 (catégorie So) s'affiche vide dans la plupart des polices et
+  // figure dans les listes usuelles de caractères invisibles, avec U+3164,
+  // U+2800, U+115F… Il a été ajouté à `BLANK_FILLERS` : un fichier SANS
+  // extension nommé uniquement ainsi devient « Sans nom ».
+  it("[corrigé en T14zc tour 2] U+1D159 seul (tête de note nulle, s'affiche vide) → « Sans nom »", () => {
     expect(cleanDisplayName("\u{1D159}\u{1D159}")).toBe("Sans nom");
   });
 });
