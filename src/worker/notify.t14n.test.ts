@@ -58,9 +58,18 @@ describe("safeMessage : coupe à 500 unités par graphèmes", () => {
   });
 
   it("drapeau à la frontière et moitié d'emoji isolée : résultat bien formé", async () => {
-    const detail = await loggedDetail(new Error(`\ud83e${"x".repeat(497 - HEAD)}\u{1F1EB}\u{1F1F7}`));
-    expect(detail).toBe(`Error: ${"x".repeat(497 - HEAD)}`);
+    // Changement voulu par T14zb : la moitié d'emoji isolée (qui ne cache aucun
+    // identifiant SMTP) n'est plus retirée mais échappée de façon visible
+    // (`\ud83e`, 6 unités), comme dans le reste du journal du worker. 6 « x »
+    // de moins pour que le drapeau (4 unités) reste à cheval sur la limite :
+    // 7 (« Error: ») + 6 + 484 = 497 unités, drapeau sur les unités 498 à 501.
+    const detail = await loggedDetail(new Error(`\ud83e${"x".repeat(491 - HEAD)}\u{1F1EB}\u{1F1F7}`));
+    expect(detail).toBe(`Error: \\ud83e${"x".repeat(491 - HEAD)}`);
     expect(wellFormed(detail)).toBe(true);
+    // Témoin : un « x » de moins, le drapeau finit pile à la 500e unité et reste entier.
+    const fits = await loggedDetail(new Error(`\ud83e${"x".repeat(490 - HEAD)}\u{1F1EB}\u{1F1F7}`));
+    expect(fits).toBe(`Error: \\ud83e${"x".repeat(490 - HEAD)}\u{1F1EB}\u{1F1F7}`);
+    expect(fits.length).toBe(500);
   });
 
   it("texte long sans emoji : 500 unités, comme avant", async () => {

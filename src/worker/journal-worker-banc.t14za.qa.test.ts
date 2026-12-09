@@ -50,14 +50,31 @@ let b: Bench;
 beforeEach(async () => {
   b = await createBench({ jobRetryBaseMs: 0 });
 });
+/** Déclencheurs de panne créés par les tests (et leur fonction, même nom). */
+const PANIC_TRIGGERS = [
+  ["qa14za_ecran", "screens"],
+  ["qa14za_alerte", "alerts"],
+  ["qa14za_insert", "alerts"],
+] as const;
+
 afterEach(async () => {
-  // Base partagée par le fichier (vidée, pas recréée) : les déclencheurs de panne doivent disparaître.
-  if (b) {
-    for (const [trigger, table] of [["qa14za_ecran", "screens"], ["qa14za_alerte", "alerts"], ["qa14za_insert", "alerts"]]) {
-      await b.handle.db.execute(sql.raw(`DROP TRIGGER IF EXISTS ${trigger} ON ${table}`));
+  // Base partagée par le fichier (vidée, pas recréée) : les déclencheurs de panne
+  // doivent disparaître, sinon les tests suivants les subissent (T14zb). Le banc
+  // est fermé même si la suppression échoue.
+  try {
+    if (b) {
+      for (const [trigger, table] of PANIC_TRIGGERS) {
+        await b.handle.db.execute(sql.raw(`DROP TRIGGER IF EXISTS ${trigger} ON ${table}`));
+        await b.handle.db.execute(sql.raw(`DROP FUNCTION IF EXISTS ${trigger}()`));
+      }
+      const left = (await b.handle.db.execute(sql`SELECT tgname FROM pg_trigger WHERE tgname LIKE 'qa14za%'`)) as unknown as {
+        rows: { tgname: string }[];
+      };
+      expect(left.rows, "déclencheur de panne resté en base").toEqual([]);
     }
+  } finally {
+    await b?.close();
   }
-  await b?.close();
 });
 afterAll(closeSharedDatabase);
 

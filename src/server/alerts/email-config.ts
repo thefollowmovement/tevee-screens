@@ -67,7 +67,8 @@ export function isAlertEmailConfigured(env: Record<string, string | undefined> =
 
 /**
  * Retire d'un texte (message d'erreur SMTP…) l'adresse du serveur avec ses
- * identifiants, l'utilisateur et le mot de passe, en clair ou encodés.
+ * identifiants, l'utilisateur et le mot de passe, en clair, encodés ou sous
+ * leur forme JSON.
  */
 export function redactSmtpSecrets(text: string, smtpUrl: string): string {
   const secrets = new Set<string>();
@@ -86,6 +87,10 @@ export function redactSmtpSecrets(text: string, smtpUrl: string): string {
   } catch {
     // adresse illisible : seule la valeur entière est retirée
   }
+  // Forme JSON de chaque secret (T14zb) : une valeur levée écrite en JSON pour
+  // le journal (`namedErrorText`) écrit `"`, `\` et les caractères de contrôle
+  // autrement (`\"`, `\\`, `\t`…) ; elle doit être masquée elle aussi.
+  for (const secret of [...secrets]) secrets.add(JSON.stringify(secret).slice(1, -1));
   let out = text;
   // Les plus longs d'abord (l'adresse complète contient l'utilisateur et le mot de passe).
   for (const secret of [...secrets].filter((s) => s.length >= 3).sort((a, b) => b.length - a.length)) {

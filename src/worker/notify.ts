@@ -18,7 +18,7 @@ import { redactSmtpSecrets, type AlertEmailConfig } from "@/server/alerts/email-
 import { alertTypeLabel, EMAILED_ALERT_TYPES, XIBO_UNREACHABLE_ALERT } from "@/server/alerts/types";
 import { BUSINESS_TIME_ZONE } from "@/server/screens/format";
 import type { WorkerDeps } from "./deps";
-import { namedErrorText } from "./log-text";
+import { logRedactedText, namedErrorText } from "./log-text";
 import { removeLoneSurrogates, truncateGraphemes } from "./text";
 
 export interface AlertMail {
@@ -381,20 +381,34 @@ function oneLine(text: string): string {
 const SAFE_MESSAGE_MAX_LENGTH = 500;
 
 /**
- * Message d'erreur sans pile ni identifiants SMTP, coupé sans casser un emoji
- * (T14n). Dans l'ordre : moitiés d'emoji isolées retirées (une moitié glissée
- * au milieu d'un identifiant ne doit pas le cacher au masquage), identifiants
- * masqués, espaces resserrées, identifiants masqués de nouveau (un identifiant
- * coupé par un retour à la ligne dans le texte d'origine ; le premier masquage
- * couvre ceux qui contiennent plusieurs espaces de suite), puis coupe. Texte
- * de l'erreur lu par `namedErrorText` (T14za) : ne lève jamais, erreur d'un
- * autre contexte JavaScript comprise (« TypeError: … »).
+ * Message d'erreur sans pile ni identifiants SMTP, sur une seule ligne, coupé
+ * sans casser un emoji ni une séquence d'échappement (T14n, T14zb). Dans
+ * l'ordre :
+ * 1. identifiants masqués, espaces resserrées, identifiants masqués de nouveau
+ *    (un identifiant coupé par un retour à la ligne dans le texte d'origine ;
+ *    le premier masquage couvre ceux qui contiennent plusieurs espaces de
+ *    suite) ; ce masquage est fait AVANT tout échappement ;
+ * 2. moitiés d'emoji isolées : gardées (puis échappées) si elles ne cachent
+ *    aucun identifiant ; si les retirer fait apparaître un identifiant au
+ *    masquage (moitié glissée au milieu), elles sont toutes retirées, comme en
+ *    T14n, et l'identifiant est masqué ;
+ * 3. échappement visible comme le reste du journal (`logRedactedText` : ESC
+ *    et autres caractères de contrôle, caractères bidirectionnels, moitiés
+ *    d'emoji isolées, barre oblique doublée), masquage du texte échappé, puis
+ *    coupe à 500 unités sans « … ».
+ * Texte de l'erreur lu par `namedErrorText` (T14za) : ne lève jamais, erreur
+ * d'un autre contexte JavaScript comprise (« TypeError: … »).
  */
 function safeMessage(error: unknown, config: AlertEmailConfig): string {
-  const raw = removeLoneSurrogates(namedErrorText(error));
   const mask = (text: string) => (config.enabled ? redactSmtpSecrets(text, config.smtpUrl) : text);
-  const cleaned = mask(mask(raw).replace(/\s+/g, " "));
-  return truncateGraphemes(cleaned, SAFE_MESSAGE_MAX_LENGTH);
+  const collapseSpaces = (text: string) => text.replace(/\s+/g, " ");
+  const clean = (text: string) => mask(collapseSpaces(mask(text)));
+  const raw = namedErrorText(error);
+  const kept = clean(raw);
+  const withoutHalves = clean(removeLoneSurrogates(raw));
+  // Même texte une fois les moitiés retirées : elles ne cachaient aucun identifiant.
+  const harmless = collapseSpaces(removeLoneSurrogates(kept)) === withoutHalves;
+  return logRedactedText(harmless ? kept : withoutHalves, SAFE_MESSAGE_MAX_LENGTH, mask);
 }
 
 function buildMail(
