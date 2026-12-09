@@ -2,6 +2,18 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-09 11:25 — Session automatique
+- Tickets fusionnés :
+  - **T34 — accélérer la suite de tests** (commit de fusion 06b12cb, 2 tours ; relecteur **APPROUVÉ** et QA **VALIDÉ** au tour 2 ; vérification complète **verte** : 558 fichiers, 11 001 tests avec le vrai ffmpeg ; construction verte). Rien ne change dans l'application, le worker, les écrans ni l'interface : seulement la façon dont les tests préparent leur base de données.
+    - Avant, chacun des ~600 bancs de test recréait une base vide puis la mettait au bon format (environ 2 s à chaque fois). Maintenant, la base est préparée **une seule fois** au début du lancement des tests, puis chaque test en reçoit une copie toute prête (0,4 s). Chaque copie reste indépendante des autres (vérifié par des tests).
+    - Les tests qui vérifient justement la mise à jour de la base (migrations) partent toujours d'une base vide.
+    - Gain mesuré : la partie « tests » de la vérification complète passe d'environ 57 min à 45 min sur la machine des sessions (et un groupe de tests de connexion de 19 min à 7 min). La vérification complète reste longue (~50 min) : l'essentiel du temps est maintenant dans les tests eux-mêmes.
+    - Au tour 1, la QA a trouvé que les compteurs automatiques de la base copiée étaient en avance de 32 sur une vraie base neuve (sans effet aujourd'hui) : corrigé au tour 2.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) T34 créé depuis la piste « accélérer la suite de tests » (reprises T02/T03 de la section T14), comme proposé à la session précédente ; principe écrit dans `docs/decisions.md` (section T34). Aucune nouvelle dépendance. Le faux `ffmpeg` est toujours sur la machine des sessions : vérification lancée avec le vrai. Pas de nouveau ticket lancé ensuite : la vérification complète (~50 min) ne tenait plus dans le temps restant.
+- À vérifier par Mehdi sur le vrai Xibo : **rien** pour ce ticket (il ne touche que les tests). Facultatif, sur ton ordinateur : `npm run check` doit rester vert et un peu plus rapide qu'avant.
+- Prochain ticket : il ne reste presque que des petits cas artificiels dans la section T14. **Toujours en attente de vos choix** : votre relevé T27 (débloque T30b) ; version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; T25 gelé en attendant votre essai chronométré ; limites d'envoi et d'espace disque par client ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée » ; façon de lancer le worker en production (`tsx`).
+
 ## 2026-12-09 08:00 — Session automatique
 - Tickets fusionnés :
   - **T14zc — petites reprises restantes de la section T14** (commit de fusion 6be0e00, 2 tours ; relecteur **APPROUVÉ** et QA **VALIDÉ** au tour 2 ; vérification complète **verte** : 556 fichiers, 10 966 tests avec le vrai ffmpeg ; construction verte). Ce qui change :
