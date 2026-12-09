@@ -280,7 +280,8 @@ describe("migration 0006 sur une base existante", () => {
       journal.entries = journal.entries.filter((e) => e.tag < "0006");
       await writeFile(journalPath, JSON.stringify(journal));
 
-      const handle = createDatabase("pglite:memory");
+      // Base vierge (T34) : la migration partielle doit partir de zéro.
+      const handle = createDatabase("pglite:memory", { vierge: true });
       try {
         await migratePglite(handle.db as never, { migrationsFolder: dir });
         // Données « d'avant » (colonnes de la 0005 seulement).

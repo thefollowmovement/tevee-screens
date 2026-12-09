@@ -1,4 +1,5 @@
 import "server-only";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
@@ -58,18 +59,80 @@ export function resolveDatabaseTarget(
   return { kind: "postgres", url: value };
 }
 
+/**
+ * Tests seulement (T34) : chemin d'une archive PGlite déjà migrée, écrite une
+ * fois par lancement de Vitest (`src/test-utils/pglite-instantane.global-setup.ts`).
+ * Absente (dev, worker, build, e2e, production) : rien ne change.
+ */
+export const PGLITE_TEST_SNAPSHOT_ENV = "TEVEE_TESTS_INSTANTANE_PGLITE";
+
+export interface CreateDatabaseOptions {
+  /**
+   * Tests : base PGlite en mémoire vierge (sans aucune migration appliquée),
+   * même quand l'instantané des tests est disponible. Indispensable pour les
+   * tests qui appliquent des migrations partielles ou depuis zéro.
+   */
+  vierge?: boolean;
+}
+
+const SNAPSHOT_CACHE = Symbol.for("tevee.instantanePgliteTests");
+type SnapshotCache = { file: string; archive: Blob };
+
+/**
+ * Archive de l'instantané des tests, lue une seule fois par processus
+ * (cache sur `globalThis`), ou `undefined` si la variable de test est absente.
+ * Archive illisible ou vide : erreur claire, jamais de repli silencieux.
+ */
+function testSnapshot(): Blob | undefined {
+  const file = process.env[PGLITE_TEST_SNAPSHOT_ENV]?.trim();
+  if (!file) return undefined;
+  const store = globalThis as { [SNAPSHOT_CACHE]?: SnapshotCache };
+  const cached = store[SNAPSHOT_CACHE];
+  if (cached?.file === file) return cached.archive;
+  let bytes: Uint8Array;
+  try {
+    bytes = readFileSync(file);
+  } catch (error) {
+    throw new Error(`Instantané PGlite des tests illisible (${file}).`, { cause: error });
+  }
+  if (bytes.byteLength === 0) {
+    throw new Error(`Instantané PGlite des tests vide (${file}).`);
+  }
+  const archive = new Blob([new Uint8Array(bytes)], { type: "application/x-tar" });
+  store[SNAPSHOT_CACHE] = { file, archive };
+  return archive;
+}
+
 export function createDatabase(
   url: string | undefined = process.env.DATABASE_URL,
+  options: CreateDatabaseOptions = {},
 ): DatabaseHandle {
   const target = resolveDatabaseTarget(url);
 
   if (target.kind === "pglite") {
-    const client = target.dataDir ? new PGlite(target.dataDir) : new PGlite();
+    // Instantané des tests : seulement pour une base EN MÉMOIRE, jamais pour
+    // `pglite:<dossier>` ni PostgreSQL, et seulement si la variable est posée.
+    const snapshot = target.dataDir === null && !options.vierge ? testSnapshot() : undefined;
+    const client = target.dataDir
+      ? new PGlite(target.dataDir)
+      : snapshot
+        ? new PGlite({ loadDataDir: snapshot })
+        : new PGlite();
     const db = drizzlePglite({ client, schema });
     return {
       db,
       target,
-      migrate: () => migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER }),
+      migrate: snapshot
+        ? async () => {
+            try {
+              await client.waitReady;
+            } catch (error) {
+              throw new Error("Chargement de l'instantané PGlite des tests impossible.", { cause: error });
+            }
+            // N'applique que les migrations ajoutées après l'instantané (mode surveillance).
+            await migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER });
+          }
+        : () => migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER }),
       close: () => client.close(),
     };
   }

@@ -20,7 +20,8 @@ import { makeExpressReady } from "@/test-utils/express-ready";
 let f: Fixture;
 
 beforeAll(async () => {
-  f = await createFixture();
+  // Base vierge : « crée toutes les tables du schéma » vérifie les migrations elles-mêmes.
+  f = await createFixture({ vierge: true });
 }, 30_000);
 
 afterAll(async () => {
