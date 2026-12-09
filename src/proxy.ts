@@ -37,11 +37,41 @@ export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Referrer-Policy": "same-origin",
 };
 
-function isProtected(pathname: string): boolean {
+function matchesProtectedPrefix(pathname: string): boolean {
   return PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
-/** Réponses de fichiers qui passent par le proxy : elles gardent leurs propres en-têtes. */
+/**
+ * Décodage unique du chemin (T36b) : Next teste son matcher sur le chemin brut
+ * ET sur le chemin décodé, mais `nextUrl.pathname` reste encodé (`/%65crans`).
+ * Les barres encodées (`%2F`) restent encodées : `/ecrans%2F123` est un seul
+ * segment, pas la page /ecrans (décision inchangée depuis T36, test QA T36).
+ * Chemin mal encodé (`/%E0%A4%A`) : on garde le chemin brut, sans exception.
+ */
+function decodeOnce(pathname: string): string {
+  try {
+    return pathname
+      .split(/%2f/i)
+      .map((part) => decodeURIComponent(part))
+      .join("%2F");
+  } catch {
+    return pathname;
+  }
+}
+
+/** Prudence : protégée si le chemin brut OU décodé (une seule fois) correspond ; rediriger est la direction sûre. */
+function isProtected(pathname: string): boolean {
+  return matchesProtectedPrefix(pathname) || matchesProtectedPrefix(decodeOnce(pathname));
+}
+
+/**
+ * Réponses de fichiers qui passent par le proxy : elles gardent leurs propres
+ * en-têtes. Toute nouvelle route de fichier placée sous une page qui passe par
+ * le proxy doit être ajoutée ici (sinon les en-têtes de page écrasent les
+ * siens). Testé sur le chemin brut seulement (T36b) : pour un chemin encodé de
+ * la capture, le pire cas est de recevoir aussi les en-têtes de page (plus
+ * stricts : image non affichable dans un cadre), jamais d'en perdre.
+ */
 function isFileRoute(pathname: string): boolean {
   return /^\/ecrans\/[^/]+\/capture\/?$/.test(pathname);
 }

@@ -11,6 +11,10 @@
 //   10 Mo au plus. Le fichier est ouvert sans suivre de lien (O_NOFOLLOW) et
 //   revérifié sur le descripteur ouvert (`fstat`).
 // - Le type renvoyé est celui des octets réels du fichier (PNG ou JPEG).
+// - Cette route passe par le proxy (`src/proxy.ts`) mais garde ses propres
+//   en-têtes grâce à `isFileRoute`. Rappel : toute nouvelle route de fichier
+//   placée sous une page qui passe par le proxy doit être ajoutée à
+//   `isFileRoute` de `src/proxy.ts` (sinon les en-têtes de page écrasent les siens).
 import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import path from "node:path";
