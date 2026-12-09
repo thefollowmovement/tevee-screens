@@ -2,6 +2,21 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-09 20:05 — Session automatique
+- Tickets fusionnés :
+  - **T36b — petites reprises des en-têtes de sécurité** (commit de fusion 22ec34a, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification complète **verte** : 571 fichiers, 11 393 tests avec le vrai ffmpeg ; construction verte). Rien ne change pour le commerçant ni l'admin. Ce qui change :
+    - une adresse de page protégée écrite avec des caractères « codés » (par exemple `/%65crans`, qui veut dire `/ecrans`) renvoie maintenant vers la page de connexion quand on n'est pas connecté, comme avant T36. Ce n'était pas une faille : chaque page revérifie de toute façon la connexion ;
+    - un test vérifie que la liste des pages protégées et la configuration du filtre de Next restent identiques (une page ajoutée d'un seul côté fait échouer les tests) ;
+    - un commentaire rappelle que toute nouvelle adresse qui sert un fichier (comme la capture d'écran) doit être exemptée des en-têtes de page.
+  - **T36c — test plus strict du filtre des pages** (commit de fusion 6583f69, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification complète **verte** : 571 fichiers, 11 394 tests ; construction verte). Seulement un test : toute entrée ajoutée au filtre de Next doit avoir la forme attendue et correspondre à une page protégée.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) T36c créé depuis les remarques de la QA de T36b. J'ai **retiré du périmètre** son premier point (décoder l'adresse morceau par morceau, pour un cas très artificiel comme `/%65crans/%E0%A4%A`) : il contredisait une règle d'un test existant, et changer ce test n'apportait aucune sécurité ; le cas reste noté comme limite connue dans les tests et dans `docs/decisions.md`. Le faux `ffmpeg` est toujours sur la machine des sessions : vérifications lancées avec le vrai. Pas de ticket lancé ensuite : la vérification complète (~40 min) ne tenait plus dans le temps restant.
+- À vérifier par Mehdi sur le vrai Xibo (Xibo n'est pas concerné, c'est l'app déployée) :
+  1. Sans être connecté, ouvrir l'adresse `/%65crans` : on doit arriver sur la page de connexion.
+  2. Sans être connecté, ouvrir `/ecrans%2F123` : on doit voir une page « introuvable » ou la page de connexion, jamais une page d'écrans.
+  3. Connecté, ouvrir la fiche d'un écran : la dernière capture s'affiche toujours.
+- Prochain ticket : **il ne reste plus de ticket « À faire » prêt** ; les notes de la section T14 que j'ai revérifiées sont déjà traitées. Tout le reste attend **vos choix** : retirer ou non l'en-tête « Next.js » (T36b) ; votre relevé T27 (débloque T30b) ; version longue pour une campagne à une seule vidéo et pour la diffusion express (T19b) ; T25 gelé en attendant votre essai chronométré ; limites d'envoi et d'espace disque par client ; e-mail ou non pour l'alerte « Écran non mis à jour » ; page des écarts et revérification « reportée » ; bouton de capture et « déjà demandée » ; façon de lancer le worker en production (`tsx`).
+
 ## 2026-12-09 17:05 — Session automatique
 - Tickets fusionnés :
   - **T35b — petites reprises du nettoyage des fichiers orphelins** (commit de fusion ed9a5d2, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification complète **verte** : 564 fichiers, 11 118 tests avec le vrai ffmpeg ; construction verte). Rien ne change dans le fonctionnement : seul le message du journal du worker est plus précis. Quand le nettoyage ne fait rien parce que la base ne contient aucun média ni aucun écran attribué, il dit maintenant : « … aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve) ; sinon, vérifier DATABASE_URL et STORAGE_DIR. » Ce message revient une fois par heure tant que rien n'est attribué : c'est voulu (prudence), écrit dans `docs/decisions.md`.
