@@ -2,6 +2,13 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-11 19:10 — Session automatique
+- Tickets fusionnés : aucun.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) **rien d'éligible, session terminée sans rien lancer** (16e session de suite dans ce cas). Aucun ticket « En cours », aucun nouveau commit ni commentaire de votre part (dépôt et demandes de fusion vérifiés) ; les tickets « À faire » restants (T30b, T19b ; T25 gelé) attendent toujours vos réponses.
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau (voir les listes des sessions T36, T36b, T36c plus bas).
+- Prochain ticket : **aucun tant que vous n'avez pas répondu** (liste des choix attendus dans l'entrée du 2026-12-09 21:10 ci-dessous). Les sessions toutes les 3 h n'ont rien à faire d'ici là : vous pouvez les mettre en pause.
+
 ## 2026-12-11 16:10 — Session automatique
 - Tickets fusionnés : aucun.
 - Tickets bloqués : aucun.
