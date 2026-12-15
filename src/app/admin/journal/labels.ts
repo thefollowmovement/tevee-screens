@@ -3,6 +3,7 @@
 // l'équipe Tevee (T16c1) ; français par défaut, identique à avant.
 import type { Locale } from "@/i18n";
 import { adminTemplate, isAdminKey } from "@/i18n/admin";
+import { isJobType, jobTypeLabel } from "@/server/alerts/types";
 
 const AUDIT_ACTIONS = [
   "space.open",
@@ -54,6 +55,22 @@ const AUDIT_ACTIONS = [
 export function auditActionLabel(action: string, locale: Locale = "fr"): string {
   const key = `admin.audit.${action}`;
   return (AUDIT_ACTIONS as readonly string[]).includes(action) && isAdminKey(key) ? adminTemplate(locale, key) : action;
+}
+
+/**
+ * Détails d'une ligne tels qu'affichés (T44) : sur une ligne « tâche »
+ * (`job.create`, `job.delete`…), `type` est un type de tâche, montré avec son
+ * nom lisible. Ailleurs, `type` désigne autre chose (média « image », type
+ * d'alerte) : laissé tel quel, comme une valeur inconnue. La base n'est pas
+ * modifiée.
+ */
+export function auditDetailsForDisplay(
+  action: string,
+  details: Record<string, unknown>,
+  locale: Locale = "fr",
+): Record<string, unknown> {
+  if (!action.startsWith("job.") || !isJobType(details.type)) return details;
+  return { ...details, type: jobTypeLabel(details.type, locale) };
 }
 
 /** Libellés français (référence). */

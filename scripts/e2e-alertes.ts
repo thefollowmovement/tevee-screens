@@ -29,6 +29,7 @@ async function main() {
       ...[1, 2].map((n) => ({
         clientId: COMPTOIR,
         type: "job_failed",
+        // Ancien format du message (avant T42, nom interne de tâche) gardé exprès : il exerce la réécriture à l'affichage.
         message: `[tâche e2e-${n}] Tâche « upload_media » en échec : Xibo a répondu 500 sur POST /api/library`,
         targetType: "job",
         targetId: `e2e-job-${n}`,

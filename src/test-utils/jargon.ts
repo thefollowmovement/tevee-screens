@@ -33,6 +33,11 @@ const PROGRAMMING_WORDS = [
 
 const XIBO_WORDS = /xibo|display ?group|groupes? d['’]écrans|layout|mise en page|playlist|widget|dataset|\bcms\b/i;
 
+/** Précision entre « URL » (ou « requête ») et « invalide » : « saisie », « que vous avez envoyée », « you entered »… */
+const FR_DETAIL =
+  "(?:\\s+(?:que\\s+vous\\s+avez\\s+)?(?:saisie|entrée|indiquée|fournie|donnée|envoyée|reçue|transmise|demandée)s?)?";
+const EN_DETAIL = "(?:\\s+(?:you(?:['’]ve)?\\s+)?(?:entered|typed|provided|given|gave|supplied|submitted|sent|received))?";
+
 /** Termes de programmation, tous sans ambiguïté avec le français ou l'anglais courant. */
 const PROGRAMMING: readonly RegExp[] = [
   /https?/i,
@@ -60,10 +65,27 @@ const PROGRAMMING: readonly RegExp[] = [
   // Codes du système : « ETIMEDOUT », « EACCES »…
   /\bE(?:CONN[A-Z]+|TIMEDOUT|ACCES|PERM|NOENT|PIPE|EXIST|MFILE|NOSPC|ISDIR|NOTDIR|NOTFOUND|AI_[A-Z]+|HOSTUNREACH|NETUNREACH|ADDRINUSE|BUSY|INVAL|ROFS)\b/,
   new RegExp(`(?<![\\p{L}\\p{N}.@/])(?:${KEY_ROOTS})\\.\\p{Ll}[\\p{L}\\p{N}_]*`, "u"),
-  // T42 : « requête invalide », « URL non valide », « invalid request »… et « type MIME » (pas le mime, l'artiste).
-  /(?<![\p{L}\p{N}_])(?:requ[êe]tes?|urls?)\s+(?:(?:(?:est|sont)\s+)?(?:invalides?|non\s+valides?)|(?:n['’]est|ne\s+sont)\s+pas\s+valides?)(?![\p{L}\p{N}_])/iu,
-  /(?<![\p{L}\p{N}_])(?:invalid\s+(?:requests?|urls?)|(?:requests?|urls?)\s+(?:is|are)(?:\s+invalid|(?:n['’]t|\s+not)\s+valid))(?![\p{L}\p{N}_])/iu,
-  /(?<![\p{L}\p{N}_])(?:MIME|[Tt]ypes? mime|mime[- ][Tt]ypes?)(?![\p{L}\p{N}_])/u,
+  // T42, T44 : « requête invalide », « URL non valide », « l'URL saisie est invalide », « pas une URL valide ».
+  new RegExp(
+    `(?<![\\p{L}\\p{N}_])(?:requ[êe]tes?|urls?)${FR_DETAIL}\\s+(?:(?:(?:est|sont|était|étaient|semble|semblent|paraît|paraissent)\\s+)?(?:invalides?|non\\s+valides?)` +
+      "|(?:n['’](?:est|était|étaient)|ne\\s+(?:sont|semble|semblent|paraît|paraissent))\\s+(?:pas|plus)\\s+valides?)(?![\\p{L}\\p{N}_])",
+    "iu",
+  ),
+  /(?<![\p{L}\p{N}_])(?:pas|plus)\s+(?:une\s+|des\s+|d['’])(?:requ[êe]tes?|urls?)\s+valides?(?![\p{L}\p{N}_])/iu,
+  // Mêmes formes en anglais : « invalid URL », « the request was invalid », « the URL you entered isn't valid », « not a valid URL ».
+  /(?<![\p{L}\p{N}_])invalid\s+(?:requests?|urls?)(?![\p{L}\p{N}_])/iu,
+  new RegExp(
+    `(?<![\\p{L}\\p{N}_])(?:requests?|urls?)${EN_DETAIL}\\s+(?:(?:is|are|was|were|seems?|looks?)\\s+)?(?:invalid|not\\s+valid)(?![\\p{L}\\p{N}_])`,
+    "iu",
+  ),
+  new RegExp(
+    `(?<![\\p{L}\\p{N}_])(?:requests?|urls?)${EN_DETAIL}\\s+(?:is|are|was|were)n['’]t\\s+valid(?![\\p{L}\\p{N}_])`,
+    "iu",
+  ),
+  /(?:(?<![\p{L}\p{N}_])not|n['’]t)\s+(?:an?\s+|the\s+)?valid\s+(?:requests?|urls?)(?![\p{L}\p{N}_])/iu,
+  // « MIME » seul en majuscules, « type MIME » / « MIME type » quelle que soit la casse (pas le mime, l'artiste).
+  /(?<![\p{L}\p{N}_])MIME(?![\p{L}\p{N}_])/u,
+  /(?<![\p{L}\p{N}_])(?:types?[\s-]+mime|mime[\s-]*types?)(?![\p{L}\p{N}_])/iu,
   // Date brute : « 2026-12-15T09:00 ».
   /\d{4}-\d{2}-\d{2}T\d{2}/,
 ];

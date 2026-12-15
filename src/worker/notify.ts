@@ -15,8 +15,13 @@
 import { and, asc, eq, gte, inArray, isNull, lt, lte, or } from "drizzle-orm";
 import { alerts, clients } from "@/server/db/schema";
 import { redactSmtpSecrets, type AlertEmailConfig } from "@/server/alerts/email-config";
-import { alertTypeLabel, EMAILED_ALERT_TYPES, teamAlertMessage, XIBO_UNREACHABLE_ALERT } from "@/server/alerts/types";
-import { BUSINESS_TIME_ZONE } from "@/server/screens/format";
+import {
+  alertOpenedAtText,
+  alertTypeLabel,
+  EMAILED_ALERT_TYPES,
+  teamAlertMessage,
+  XIBO_UNREACHABLE_ALERT,
+} from "@/server/alerts/types";
 import type { WorkerDeps } from "./deps";
 import { logRedactedText, namedErrorText } from "./log-text";
 import { removeLoneSurrogates, truncateGraphemes } from "./text";
@@ -76,16 +81,6 @@ export const SHUTDOWN_EMAIL_WAIT_MS = 20_000;
 export const XIBO_UNREACHABLE_EMAIL_AFTER_MS = 10 * 60_000;
 const BACKOFF_START_MS = 60_000;
 const BACKOFF_MAX_MS = 3_600_000;
-
-const dateTime = new Intl.DateTimeFormat("fr-FR", {
-  timeZone: BUSINESS_TIME_ZONE,
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
 
 /** Notificateur inactif (envoi non réglé). */
 export const disabledNotifier: AlertNotifier = { run: async () => ({ sent: 0 }) };
@@ -447,7 +442,7 @@ function buildMail(
   const lines = list.map((a) =>
     [
       `• ${alertTypeLabel(a.type)}${a.level === "critical" ? " (critique)" : ""} — ${a.clientName ? oneLine(a.clientName) : "Équipe Tevee"}`,
-      `  Ouverte le ${dateTime.format(a.createdAt)} (heure de Paris)`,
+      `  ${alertOpenedAtText(a.createdAt)}`,
       `  ${oneLine(teamAlertMessage(a.message))}`,
     ].join("\n"),
   );

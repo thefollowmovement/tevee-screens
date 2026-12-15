@@ -113,6 +113,8 @@ export const adminFr = {
   "admin.alerts.teamOnly": " · équipe Tevee seulement",
   "admin.alerts.noClient": "Sans client",
   "admin.alerts.openedAt": "Ouverte le {time} (heure de Paris)",
+  "admin.alerts.openedAtSummer": "Ouverte le {time} (heure d'été, heure de Paris)",
+  "admin.alerts.openedAtWinter": "Ouverte le {time} (heure d'hiver, heure de Paris)",
   "admin.alerts.emailed": " · e-mail envoyé",
   "admin.alerts.markHandled": "Marquer comme traitée",
   "admin.alerts.openSpace": "Ouvrir l'espace",

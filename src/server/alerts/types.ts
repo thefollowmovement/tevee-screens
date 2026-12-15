@@ -8,6 +8,8 @@
 import { translate, type Locale } from "@/i18n";
 import { adminTemplate, isAdminKey, translateAdmin, type AdminKey } from "@/i18n/admin";
 import type { JobType } from "@/server/db/schema";
+import { repeatedHourSeason } from "@/server/publish/period";
+import { formatParisDateTime } from "@/server/screens/format";
 import { hasForbiddenCharacters } from "@/server/text";
 
 /** Écran attribué sans contact depuis plus que le seuil « hors ligne ». */
@@ -73,7 +75,8 @@ const JOB_TYPE_KEYS: Record<JobType, AdminKey> = {
   screenshot: "admin.jobType.screenshot",
 };
 
-const isJobType = (type: unknown): type is JobType => typeof type === "string" && Object.hasOwn(JOB_TYPE_KEYS, type);
+/** Vrai si la valeur (lue dans `details`, donnée non fiable) est un type de tâche connu. */
+export const isJobType = (type: unknown): type is JobType => typeof type === "string" && Object.hasOwn(JOB_TYPE_KEYS, type);
 
 /** « Publication d'un écran » pour `publish` ; valeur inattendue (lue dans `details`) : « Type inconnu ». */
 export function jobTypeLabel(type: unknown, locale: Locale = "fr"): string {
@@ -95,6 +98,24 @@ export function teamAlertMessage(message: string): string {
       ? `${before}${jobTypeLabel(type)}${failed}${internal ? " sur une erreur interne de l'application" : ""}`
       : start,
   );
+}
+
+/** Textes « Ouverte le {time} (heure de Paris) » d'une alerte (page de l'équipe Tevee et e-mail). */
+export type AlertOpenedAtKey = "admin.alerts.openedAt" | "admin.alerts.openedAtSummer" | "admin.alerts.openedAtWinter";
+
+/**
+ * Texte de l'heure d'ouverture d'une alerte : précise l'heure d'été ou d'hiver
+ * seulement pendant l'heure d'octobre qui existe deux fois (T44).
+ */
+export function alertOpenedAtKey(openedAt: Date): AlertOpenedAtKey {
+  const season = repeatedHourSeason(openedAt);
+  if (!season) return "admin.alerts.openedAt";
+  return season === "summer" ? "admin.alerts.openedAtSummer" : "admin.alerts.openedAtWinter";
+}
+
+/** « Ouverte le 25/10/2026 02:30 (heure d'été, heure de Paris) » : ligne de l'e-mail, toujours en français. */
+export function alertOpenedAtText(openedAt: Date): string {
+  return translateAdmin("fr", alertOpenedAtKey(openedAt), { time: formatParisDateTime(openedAt) });
 }
 
 /** Ce que l'affichage côté commerçant sait d'une alerte (jamais `message`). */

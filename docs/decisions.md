@@ -1400,3 +1400,9 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 | `screenshot` | Capture d'un écran | Screen snapshot |
 
 **Laissé tel quel** : le détail technique (texte après « en échec… : » et données `details` repliées sur la page), choix de T39.
+
+## 2026-12-15 — T44 : alertes et journal de l'équipe Tevee, derniers textes
+- **Heure répétée d'octobre** : l'heure d'ouverture d'une alerte dit « (heure d'été, heure de Paris) » ou « (heure d'hiver, heure de Paris) » pendant l'heure qui existe deux fois, et seulement là : page des alertes de l'équipe (français et anglais) et e-mail. Page du commerçant : « (heure d'été) » ou « (heure d'hiver) » après l'heure d'ouverture et de résolution, car la page annonce déjà « Heures de Paris. ». Le choix vient toujours de `repeatedHourSeason`. L'instant exact (`dateTime`) ne change pas.
+- **Non concernés par ce ticket** : la page « Écarts avec Xibo », les étapes de préparation d'un écran et la colonne « date » du journal d'audit gardent l'heure seule.
+- **Journal d'audit** : sur une ligne de tâche (action `job.…`), `type` est affiché avec son nom lisible (`auditDetailsForDisplay`, `src/app/admin/journal/labels.ts`). C'est la seule clé du journal qui porte un type de tâche. Le `type` d'un média ou d'une alerte, et une valeur inconnue, restent tels quels. La base n'est pas modifiée ; la coupe à 300 est faite après.
+- **Détecteur de jargon** : refuse aussi « The request was invalid », « Not a valid URL », « L'URL saisie est invalide », « Type Mime » et leurs variantes. Aucun texte des dictionnaires n'était concerné.
