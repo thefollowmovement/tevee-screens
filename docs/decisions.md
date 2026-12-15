@@ -1376,13 +1376,14 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 
 ## 2026-12-15 — T42 : alertes de l'équipe Tevee sans nom technique
 - **Nom des tâches** : `jobTypeLabel` (`src/server/alerts/types.ts`) donne un nom lisible à chaque type de `JOB_TYPES`, dans les deux langues (`admin.jobType.*`). Un type ajouté sans nom fait échouer la compilation. Une valeur inconnue s'affiche « Type inconnu ». L'e-mail et le message de l'alerte restent en français, comme avant.
-- **Alertes déjà en base** : seul le début exact « [tâche …] Tâche « publish » en échec » est traduit, à l'affichage (`teamAlertMessage`, page et e-mail). La base n'est pas modifiée. Une ancienne alerte avec la double parenthèse d'heure reste telle quelle.
+- **Alertes déjà en base** : seul le début exact « [tâche …] Tâche « publish » en échec : » (ou « … en échec sur une erreur interne du worker : ») est réécrit, à l'affichage (`teamAlertMessage`, page et e-mail). La base n'est pas modifiée. Une ancienne alerte avec la double parenthèse d'heure reste telle quelle.
 - **Dédoublonnage et fermeture** des alertes « tâche en échec » : d'après la cible et `details` (`jobId`, `jobType`, sujet), jamais d'après le message. **Une exception, qui existait avant T42 et ne concerne pas ces alertes** : `raiseAdminAlert` (`src/worker/jobs/screen-guard.ts`, intervention à la main) cherche « [tâche <identifiant>] » dans le message. Ne pas changer ce début.
 - **Détecteur de jargon** : refuse aussi « requête invalide », « URL invalide » (avec « non valide », « n'est pas valide »), leurs équivalents anglais, et « MIME ». « mime » seul en minuscules reste permis (un spectacle de mime). Aucun texte existant n'était concerné.
 
 **Textes changés** (avant → après) :
 - Cible d'une alerte : « Tâche publish {id} » → « Tâche « Publication d'un écran » {id} » ; anglais : « Task publish {id} » → « Task “Publishing to a screen” {id} ».
 - Message : « [tâche {id}] Tâche « publish » en échec : … » → « [tâche {id}] Tâche « Publication d'un écran » en échec : … ».
+- Erreur interne : « … en échec sur une erreur interne du worker : … » → « … en échec sur une erreur interne de l'application : … ».
 - Dates : « 25/10/2026 02:30 (heure d'été) (heure de Paris) » → « 25/10/2026 02:30 (heure d'été, heure de Paris) », pareil pour l'hiver ; « (heure de Paris) » seul est inchangé.
 - Noms :
 
@@ -1398,4 +1399,4 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 | `reconcile` | Vérification d'un écran | Checking a screen |
 | `screenshot` | Capture d'un écran | Screen snapshot |
 
-**Laissé tel quel** : le détail technique (texte après « en échec : » et données `details` repliées sur la page), choix de T39.
+**Laissé tel quel** : le détail technique (texte après « en échec… : » et données `details` repliées sur la page), choix de T39.

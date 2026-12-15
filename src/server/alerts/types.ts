@@ -80,17 +80,20 @@ export function jobTypeLabel(type: unknown, locale: Locale = "fr"): string {
   return adminTemplate(locale, isJobType(type) ? JOB_TYPE_KEYS[type] : "admin.jobType.unknown");
 }
 
-/** Début du message d'une alerte « tâche en échec » ouverte avant T42 : « [tâche …] Tâche « publish » en échec ». */
-const FORMER_JOB_FAILED_START = /^(\[tâche [^\]]*\] Tâche « )([a-z_]+)(?= » en échec)/;
+/** Début du message d'une alerte « tâche en échec » ouverte avant T42 : « [tâche …] Tâche « publish » en échec[ sur une erreur interne du worker] : ». */
+const FORMER_JOB_FAILED_START = /^(\[tâche [^\]]*\] Tâche « )([a-z_]+)( » en échec)( sur une erreur interne du worker)?(?= : )/;
 
 /**
- * Message d'une alerte pour l'équipe Tevee (page et e-mail). Seul le nom
- * interne de tâche écrit au début avant T42 est remplacé, à l'affichage : la
- * base n'est pas modifiée et le détail technique qui suit reste tel quel.
+ * Message d'une alerte pour l'équipe Tevee (page et e-mail). Seul le début
+ * écrit avant T42 (nom interne de tâche, « du worker ») est remplacé, à
+ * l'affichage : la base n'est pas modifiée et le détail technique qui suit
+ * reste tel quel.
  */
 export function teamAlertMessage(message: string): string {
-  return message.replace(FORMER_JOB_FAILED_START, (start, before: string, type: string) =>
-    isJobType(type) ? `${before}${jobTypeLabel(type)}` : start,
+  return message.replace(FORMER_JOB_FAILED_START, (start, before: string, type: string, failed: string, internal?: string) =>
+    isJobType(type)
+      ? `${before}${jobTypeLabel(type)}${failed}${internal ? " sur une erreur interne de l'application" : ""}`
+      : start,
   );
 }
 

@@ -230,7 +230,7 @@ export async function openJobFailedAlert(
       targetId: job.id,
       details,
       message: truncateGraphemes(
-        `[tâche ${job.id}] Tâche « ${jobTypeLabel(job.type)} » en échec${options.internal ? " sur une erreur interne du worker" : ""} : ${technical}`,
+        `[tâche ${job.id}] Tâche « ${jobTypeLabel(job.type)} » en échec${options.internal ? " sur une erreur interne de l'application" : ""} : ${technical}`,
         ALERT_MESSAGE_MAX_LENGTH,
       ),
     });

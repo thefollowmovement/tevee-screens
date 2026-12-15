@@ -93,7 +93,7 @@ describe("T42 — alerte « tâche en échec »", () => {
       expect(rows).toEqual([]); // Une capture n'ouvre pas d'alerte (T12).
       return;
     }
-    const message = `[tâche job-${type}] Tâche « ${jobTypeLabel(type)} » en échec sur une erreur interne du worker : ${TECHNICAL}`;
+    const message = `[tâche job-${type}] Tâche « ${jobTypeLabel(type)} » en échec sur une erreur interne de l'application : ${TECHNICAL}`;
     expect(rows.map((r) => r.message)).toEqual([message]);
     for (const locale of ["fr", "en"] as const) {
       const [shown] = (await adminPage(locale)).alerts;
@@ -115,6 +115,16 @@ describe("T42 — alertes enregistrées avant, avec l'ancien texte", () => {
     expect((await adminPage()).alerts.map((a) => a.message)).toEqual([expected]);
     expect((await sendMail()).text).toContain(`  ${expected}\n`);
     expect((await b.handle.db.select().from(alerts))[0]!.message).toBe(former("upload_media", "job-upload_media"));
+  });
+
+  it("erreur interne : « du worker » remplacé au début, jamais dans le détail technique", () => {
+    const detail = "panne sur une erreur interne du worker : x";
+    expect(teamAlertMessage(`[tâche x] Tâche « publish » en échec sur une erreur interne du worker : ${detail}`)).toBe(
+      `[tâche x] Tâche « Publication d'un écran » en échec sur une erreur interne de l'application : ${detail}`,
+    );
+    expect(teamAlertMessage(`[tâche x] Tâche « publish » en échec : ${detail}`)).toBe(
+      `[tâche x] Tâche « Publication d'un écran » en échec : ${detail}`,
+    );
   });
 
   it("autres messages rendus tels quels", () => {
