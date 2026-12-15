@@ -496,8 +496,12 @@ type StepName = "sync" | "maintain" | "expressCleanups" | "campaignMigrations" |
 
 /** Bien plus que les deux tours utiles (1 ms entre deux tours). */
 const MAX_TEST_CLOCK_MS = 50;
-/** Une boucle sans pause figerait l'horloge de test : arrêtée après autant d'étapes, et test en échec. */
-const MAX_STEPS = 1000;
+/**
+ * Lectures de l'heure permises (quelques-unes par tour). Une boucle qui tourne
+ * sans pause fige l'horloge de test et toute la suite : elle est coupée par la
+ * seule chose qu'elle fait à chaque tour, lire l'heure.
+ */
+const MAX_CLOCK_READS = 5000;
 
 /**
  * `loop.run()` sur une horloge de test, avancée d'une milliseconde à la fois
@@ -509,6 +513,15 @@ const MAX_STEPS = 1000;
  */
 async function runOnTestClock(loop: WorkerLoop) {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  const testNow = Date.now.bind(Date);
+  let reads = 0;
+  // Lève à chaque lecture au-delà de la limite : si la boucle attrape une
+  // première erreur (autour des tâches), la lecture suivante fait sortir `run()`.
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => {
+    reads += 1;
+    if (reads > MAX_CLOCK_READS) throw new Error("La boucle tourne sans pause (horloge de test).");
+    return testNow();
+  });
   try {
     let ended = false;
     const running = loop.run();
@@ -523,6 +536,7 @@ async function runOnTestClock(loop: WorkerLoop) {
     }
     await running;
   } finally {
+    clock.mockRestore();
     vi.useRealTimers();
   }
 }
@@ -535,26 +549,22 @@ async function runStoppingDuring(stopIn: StepName | null, extra: Partial<WorkerS
     now: () => NOW,
   } as unknown as WorkerDeps;
   let turns = 0;
-  const note = (name: string) => {
-    order.push(name);
-    if (order.length >= MAX_STEPS) loop.stop();
-  };
   const step = (name: StepName) => async () => {
-    note(name);
+    order.push(name);
     if (name === stopIn) loop.stop();
     return { removed: 0, failed: 0 } as never;
   };
   const loop = createWorkerLoop(deps, {}, {
     sync: async () => {
       turns += 1;
-      note("sync");
+      order.push("sync");
       if (stopIn === "sync") loop.stop();
       // Sans arrêt demandé : on s'arrête au 2e tour, pendant la synchro.
       if (stopIn === null && turns >= 2) loop.stop();
       return undefined as never;
     },
     runJob: async () => {
-      note("runJob");
+      order.push("runJob");
       return false;
     },
     maintain: step("maintain"),
@@ -565,7 +575,6 @@ async function runStoppingDuring(stopIn: StepName | null, extra: Partial<WorkerS
     ...extra,
   });
   await runOnTestClock(loop);
-  if (order.length >= MAX_STEPS) throw new Error(`La boucle tourne sans pause (${MAX_STEPS} étapes).`);
   return order;
 }
 
@@ -627,7 +636,7 @@ describe("T35 QA2 — arrêt demandé pendant chaque étape", () => {
         return { removed: 0, failed: 0 };
       },
     });
-    await loop.run();
+    await runOnTestClock(loop);
     expect(order).toEqual([]);
     expect(logger.lines.some((l) => l.startsWith("error Nettoyage des fichiers d'envoi interrompu"))).toBe(true);
   });
@@ -674,7 +683,7 @@ describe("T35 QA2 — arrêt demandé pendant chaque étape", () => {
         return { removed: 0, failed: 0 };
       },
     });
-    await loop.run();
+    await runOnTestClock(loop);
     expect(order).toEqual(["cleanOrphans"]);
   });
 });
