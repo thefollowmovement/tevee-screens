@@ -1342,15 +1342,19 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 ## 2026-12-15 — T39 : messages d'erreur
 **Règles d'écriture** d'un message d'erreur, de refus ou d'échec :
 - Dire ce qui s'est passé, puis quoi faire s'il y a quelque chose à faire (« … : choisissez une autre date. »). Une limite annoncée (« 20 Mo au maximum ») suffit. Vouvoiement, phrases courtes, vocabulaire des boutons et des menus.
-- Ne promettre que ce qui existe : « réessayez » seulement si la personne peut réessayer et que cela peut marcher ; « l'équipe Tevee est prévenue » seulement si une alerte est créée (toute tâche en échec définitif en ouvre une, sauf une capture, ou une revérification d'écran à laquelle Xibo n'a pas répondu).
+- Ne promettre que ce qui existe : « réessayez » seulement si la personne peut réessayer et que cela peut marcher ; un gérant limité à ses restaurants n'a pas de bouton sur une campagne ou une diffusion partagée, donc l'alerte l'envoie seulement « voir son état » ; « l'équipe Tevee est prévenue » seulement si une alerte est créée (toute tâche en échec définitif en ouvre une, sauf une capture, ou une revérification d'écran à laquelle Xibo n'a pas répondu).
 - Commerçant : aucun mot de Xibo, code d'erreur, chemin ni terme de programmation. Équipe Tevee : Xibo permis, le reste interdit aussi.
 - Même sens en français et en anglais. Un refus écrit dans le serveur porte une clé (`new ValidationError({ key })`) : un texte français sans clé devient « Could not save… » en anglais.
 
-**Test** : `src/test-utils/jargon.ts` liste les mots interdits ; `src/i18n/dictionaries.test.ts` (commerçant) et `src/i18n/admin/dictionaries.t16c1.test.ts` (équipe Tevee) l'appliquent à tous les textes des deux langues ; `src/test-utils/jargon.t39.test.ts` prouve que chaque sorte de jargon est refusée et que les vrais nombres passent (« 300 Mo », « 4096 × 2304 »).
+**Test** : `src/test-utils/jargon.ts` liste les mots interdits ; `src/i18n/dictionaries.test.ts` (commerçant) et `src/i18n/admin/dictionaries.t16c1.test.ts` (équipe Tevee) l'appliquent à tous les textes des deux langues ; `src/test-utils/jargon.t39.test.ts` prouve que chaque sorte de jargon est refusée (codes, chemins, erreurs système, clé de dictionnaire brute…) et que les vrais nombres passent (« 300 Mo », « 4096 × 2304 », « 200 campagnes »). Un nombre suivi d'un nom nouveau (« 500 panneaux ») serait refusé à tort : ajouter ce nom à `UNITS`.
 
 **Textes enregistrés en base** : le worker écrit le texte français dans `job.error` ou dans le libellé d'une étape, et la page le reconnaît mot pour mot : `publication.*`, `campaignSync.*`, `expressSync.*`, plusieurs `mediaError.*`, `admin.check.xiboFailed`, `admin.prepare.*`. Changer un de ces textes oblige à garder l'ancien comme alias, avec un test. Seul cas en T39 : `mediaError.movNeedsConversion` (`FORMER_TEXTS`, `src/server/media/library.ts`).
 
 **Deux clés ajoutées** : `mediaError.videoTooLong` et `mediaError.stillUsed`. Le français montre le texte du worker (durée, liste des endroits) ; l'anglais disait « réessayez dans quelques minutes », ce qui était faux. Il a maintenant le même sens, sans la durée ni la liste.
+
+**Média utilisé par une diffusion express** : la base garde les diffusions, même terminées, et aucun bouton ne les supprime. Un tel média ne peut donc pas être supprimé : les textes le disent au lieu de conseiller de « le retirer ». Les tâches déjà en échec en base gardent l'ancienne fin de phrase ; elles restent reconnues par leur début.
+
+**Dates des alertes** (page admin, e-mail) : heure de Paris, avec « (heure d'été) » ou « (heure d'hiver) » pour l'heure répétée d'octobre (`formatPeriodDate`).
 
 **Laissés volontairement** :
 - les textes du worker affichés tels quels à l'équipe Tevee (« Détail technique », raison d'une préparation en échec en français, message des alertes) : ils nomment Xibo, parfois l'appel et son code, et servent au dépannage ;

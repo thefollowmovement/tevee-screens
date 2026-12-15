@@ -238,9 +238,9 @@ describe("QA T39 — panne de Xibo : textes montrés au commerçant", () => {
     const all = await checkPages();
     expect(all.fr + all.en).not.toContain("SQLSTATE");
     // L'alerte dit où agir, dans les deux langues.
-    expect(all.fr).toContain("Vous pouvez réessayer depuis la page « Campagnes ».");
-    expect(all.en).toContain("You can try again from the “Campaigns” page.");
-    expect(all.fr).toContain("Ouvrez la page « Diffusion express » pour voir son état et réessayer.");
+    expect(all.fr).toContain("Ouvrez la page « Campagnes » pour voir son état.");
+    expect(all.en).toContain("Open the “Campaigns” page to see its status.");
+    expect(all.fr).toContain("Ouvrez la page « Diffusion express » pour voir son état.");
     // … et le bouton annoncé existe sur la page « Campagnes ».
     expect(all.fr).toContain("Réessayer la mise à jour");
     expect(all.en).toContain("Retry the update");

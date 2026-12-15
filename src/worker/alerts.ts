@@ -26,8 +26,8 @@ import {
   SCREEN_OFFLINE_ALERT,
   XIBO_UNREACHABLE_ALERT,
 } from "@/server/alerts/types";
+import { formatPeriodDate } from "@/server/publish/period";
 import { CAPTURE_ACTIVE_MAX_AGE_MS, CAPTURE_TOO_OLD } from "@/server/screens/capture-errors";
-import { formatParisDateTime } from "@/server/screens/format";
 import { isLastSeenInFuture, isScreenOnline } from "@/server/screens/status";
 import type { WorkerDeps } from "./deps";
 import { logNamedError } from "./log-text";
@@ -36,8 +36,11 @@ import { ALERT_MESSAGE_MAX_LENGTH, truncateGraphemes } from "./text";
 type AlertDeps = Pick<WorkerDeps, "db" | "logger" | "now" | "config">;
 type AlertInsert = typeof alerts.$inferInsert;
 
-/** Instant dans le message d'une alerte (page admin et e-mail) : heure de Paris, pas une date brute (T39). */
-const parisTime = (date: Date) => `${formatParisDateTime(date)} (heure de Paris)`;
+/**
+ * Instant dans le message d'une alerte (page admin et e-mail) : heure de Paris,
+ * pas une date brute (T39) ; été ou hiver précisé quand l'heure existe deux fois.
+ */
+const parisTime = (date: Date) => `${formatPeriodDate(date)} (heure de Paris)`;
 
 /** Ouvre une alerte si aucune n'est déjà ouverte pour la même cible (ni pour le même épisode). Renvoie true si créée. */
 async function openAlert(deps: Pick<AlertDeps, "db">, values: AlertInsert): Promise<boolean> {

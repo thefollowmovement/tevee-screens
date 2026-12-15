@@ -244,8 +244,10 @@ export const fr = {
     "La date de début de la période n'est pas valide : choisissez une date à partir du 1er janvier {year}.",
   "period.tooEarly.end":
     "La date de fin de la période n'est pas valide : choisissez une date à partir du 1er janvier {year}.",
-  "period.impossible.start": "La date de début de la période n'est pas valide : le {date} à {time} n'existe pas.",
-  "period.impossible.end": "La date de fin de la période n'est pas valide : le {date} à {time} n'existe pas.",
+  "period.impossible.start":
+    "La date de début de la période n'est pas valide : le {date} à {time} n'existe pas. Choisissez une autre date ou une autre heure.",
+  "period.impossible.end":
+    "La date de fin de la période n'est pas valide : le {date} à {time} n'existe pas. Choisissez une autre date ou une autre heure.",
   "period.skipped.start":
     "Le {date} à {time} n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour le début de la période.",
   "period.skipped.end":
@@ -384,7 +386,8 @@ export const fr = {
     "Il sera retiré de votre médiathèque et de celle de vos écrans. S'il est encore utilisé sur un écran ou dans une campagne, la suppression sera refusée.",
   "mediaActions.cancel": "Annuler",
   "mediaActions.confirm": "Oui, supprimer",
-  "mediaActions.inUse": "Suppression impossible : ce média est encore utilisé. Retirez-le d'abord de ces endroits :",
+  "mediaActions.inUse":
+    "Suppression impossible : ce média est encore utilisé. Retirez-le d'abord des écrans et des campagnes. S'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé. Il est utilisé ici :",
   "mediaActions.notFound": "Ce média est introuvable : il a peut-être déjà été supprimé. Rechargez la page.",
   "mediaActions.deleteRequested": "Suppression demandée : le média disparaîtra dans quelques instants.",
   "mediaActions.retryRequested": "Nouvel envoi demandé.",
@@ -434,7 +437,7 @@ export const fr = {
   "mediaError.videoTooLong":
     "La vidéo est trop longue à préparer : raccourcissez-la ou réduisez sa qualité, puis importez-la de nouveau.",
   "mediaError.stillUsed":
-    "Ce média est encore utilisé sur un écran, dans une campagne ou dans une diffusion express : retirez-le d'abord de ces endroits, puis supprimez-le de nouveau.",
+    "Ce média est encore utilisé. Retirez-le d'abord des écrans et des campagnes, puis supprimez-le de nouveau. S'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
   "mediaError.beingDeleted": "Ce média est en cours de suppression.",
   "mediaError.nameInvalid":
     "Le nom du média contient un caractère invisible non accepté : renommez le fichier, puis importez-le de nouveau.",
@@ -459,9 +462,9 @@ export const fr = {
   "alert.deleteFailed": "La suppression du média{name} n'a pas abouti. Vous pouvez réessayer depuis la médiathèque.",
   "alert.publishFailed": "La publication sur l'écran{name} n'a pas abouti. Réessayez dans quelques minutes.",
   "alert.campaignFailed":
-    "Une campagne n'a pas pu être mise à jour sur vos écrans. Vous pouvez réessayer depuis la page « Campagnes ».",
+    "Une campagne n'a pas pu être mise à jour sur vos écrans. Ouvrez la page « Campagnes » pour voir son état.",
   "alert.expressFailed":
-    "Une diffusion express n'a pas pu être lancée ou arrêtée. Ouvrez la page « Diffusion express » pour voir son état et réessayer.",
+    "Une diffusion express n'a pas pu être lancée ou arrêtée. Ouvrez la page « Diffusion express » pour voir son état.",
   "alert.jobFailed": "Une opération sur vos écrans n'a pas abouti. Si cela continue, contactez l'équipe Tevee.",
   "alert.unknownProblem": "Un problème a été détecté sur vos écrans. Si cela continue, contactez l'équipe Tevee.",
   "alert.quotedName": "« {name} »",
@@ -702,7 +705,7 @@ export const fr = {
     "Choisissez une heure hors de 02:00–02:59 : lors des changements d'heure, cette heure n'existe pas ou existe deux fois.",
   "campaignError.skippedHour":
     "Le {date} à {time} n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard.",
-  "campaignError.alreadyEnded": "Cette campagne serait déjà terminée : choisissez des dates à venir.",
+  "campaignError.alreadyEnded": "Cette campagne serait déjà terminée : choisissez une date ou une heure à venir.",
   "campaignError.mediaMissing": "Choisissez au moins un design.",
   "campaignError.screensMissing": "Choisissez au moins un écran.",
   "campaignError.invalid": "La campagne n'est pas valide : rechargez la page, puis recommencez.",

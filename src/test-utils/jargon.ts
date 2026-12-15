@@ -5,17 +5,27 @@
 // commerçant, permis pour l'équipe Tevee). Règles d'écriture d'un message :
 // docs/decisions.md, section T39.
 
+import { fr } from "@/i18n/fr";
+import { adminFr } from "@/i18n/admin/fr";
+
 /** Codes de réponse d'un site web les plus courants (« erreur 404 », « 500 »…). */
 const WEB_CODES =
   "20[0146]|30[1-478]|40[0-9]|41[0-8]|42[1-9]|431|451|50[0-8]|511|52[0-6]";
 /** Un nombre suivi d'une de ces unités est une vraie quantité (« 500 Mo », « 200 caractères »). */
 const UNITS =
-  "%|×|x|[kmg][ob]|px|pixels?|millions?|caract[èe]res?|characters?|lignes?|entries|[ée]crans?|screens?|m[ée]dias?|files?|jours?|days?|ans?|years?|heures?|hours?|minutes?|min|secondes?|seconds?|sec|s|h|€";
+  "%|×|x|[kmg][ob]|px|pixels?|millions?|caract[èe]res?|characters?|lignes?|entries|[ée]crans?|screens?|m[ée]dias?|files?|jours?|days?|ans?|years?|heures?|hours?|minutes?|min|secondes?|seconds?|sec|s|h|€" +
+  "|campagnes?|campaigns?|images?|pictures?|photos?|vid[ée]os?|restaurants?|[ée]l[ée]ments?|items?|utilisateurs?|users?|comptes?|accounts?" +
+  "|clients?|designs?|visuels?|diffusions?|broadcasts?|alertes?|alerts?|t[âa]ches|tasks?|[ée]carts?|differences?|fichiers?|fois|times";
+const NOT_A_QUANTITY = `(?!\\s*(?:${UNITS})(?![\\p{L}\\p{N}]))`;
+
+/** Clés des dictionnaires : une clé brute (« error.generic ») ne doit jamais être affichée. */
+const KEY_ROOTS = [...new Set([...Object.keys(fr), ...Object.keys(adminFr)].map((key) => key.split(".")[0]))].join("|");
 
 const PROGRAMMING_WORDS = [
-  "apis?", "tokens?", "jsonb?", "sql", "postgres(?:ql)?", "workers?", "jobs?", "time-?outs?", "stack(?: ?trace)?s?",
+  "apis?", "tokens?", "jsonb?", "sql", "postgres(?:ql)?", "workers?", "jobs?", "time[- ]?outs?", "timed[- ]out", "stack(?: ?trace)?s?",
   "null", "undefined", "nan", "exceptions?", "payloads?", "backend", "front-?end", "endpoints?", "webhooks?", "callbacks?",
   "uuid", "xhr", "ajax", "fetch", "localhost", "smtp", "ffmpeg", "ffprobe", "runtime", "debug", "boolean", "booléen",
+  "gateway", "internal server error", "bad request", "forbidden", "unauthori[sz]ed", "oauth\\d?", "dayparts?", "jetons?",
   "bugs?", "crash\\w*", "cron", "cookies?", "servlet", "node\\.?js", "typescript", "javascript", "html", "css", "env",
   "parse", "parsing", "syntax", "syntaxe", "regex", "bases? de données", "databases?",
   "codes? d'erreur", "codes? erreur", "error codes?", "status codes?",
@@ -28,11 +38,17 @@ const PROGRAMMING: readonly RegExp[] = [
   /https?/i,
   // Code de réponse nu : ni morceau d'un nombre plus grand, d'une heure ou d'une date, ni quantité avec son unité.
   new RegExp(
-    `(?<![\\p{L}\\p{N}_:.,/×-])(?<!\\d\\s)(?:${WEB_CODES})(?![\\p{L}\\p{N}_:/-])(?!\\s*(?:${UNITS})(?![\\p{L}\\p{N}]))(?!\\s\\d)`,
+    `(?<![\\p{L}\\p{N}_:.,/×-])(?<!\\d\\s)(?:${WEB_CODES})(?![\\p{L}\\p{N}_:/-])${NOT_A_QUANTITY}(?!\\s\\d)`,
     "iu",
   ),
-  // « code 1234 », « erreur 12 », « status 7 ».
-  /(?<!\p{L})(?:codes?|erreurs?|errors?|status|statut)\s*(?:n°|no\.?|#|:)?\s*\d+/iu,
+  // « code 1234 », « erreur 12 », « status 7 », « erreur-404 » (pas « Erreurs : 2 écrans »).
+  new RegExp(
+    `(?<!\\p{L})(?:codes?|erreurs?|errors?|status|statut)[\\s-]*(?:n°|no\\.?|#|:)?\\s*\\d+(?!\\d)${NOT_A_QUANTITY}`,
+    "iu",
+  ),
+  // « 404/500 », « 502-504 », « 5xx ».
+  /(?<![\p{L}\p{N}/-])[45]\d\d\s*[/-]\s*[45]\d\d(?![\p{L}\p{N}/-])/u,
+  /(?<![\p{L}\p{N}])[1-5]xx(?![\p{L}\p{N}])/iu,
   // Chemin : « /api/medias », « GET /library » (« 24 h/24 » et « 24/7 » restent permis).
   /(?<![\p{L}\p{N}])\/[a-z][\w{}-]*/iu,
   // Sans distinguer majuscules et minuscules, mot entier.
@@ -40,7 +56,10 @@ const PROGRAMMING: readonly RegExp[] = [
   // Noms de code : `xibo_media_id`, `displayGroupId` (pas « iPhone » / « iPad »), `[object Object]`, `E_CONN`.
   /(?<![\p{L}\p{N}])[\p{L}\p{N}]+_[\p{L}\p{N}_]+/u,
   /(?<![\p{L}\p{N}])(?!iP(?:hone|ad)s?(?!\p{L}))\p{Ll}+\p{Lu}\p{L}*/u,
-  /(?<![\p{L}\p{N}])[A-Z]\w*(?:Error|Exception)(?!\p{L})|\bECONN\w+|\bENOENT\b|\[object /u,
+  /(?<![\p{L}\p{N}])[A-Z]\w*(?:Error|Exception)(?!\p{L})|\[object /u,
+  // Codes du système : « ETIMEDOUT », « EACCES »…
+  /\bE(?:CONN[A-Z]+|TIMEDOUT|ACCES|PERM|NOENT|PIPE|EXIST|MFILE|NOSPC|ISDIR|NOTDIR|NOTFOUND|AI_[A-Z]+|HOSTUNREACH|NETUNREACH|ADDRINUSE|BUSY|INVAL|ROFS)\b/,
+  new RegExp(`(?<![\\p{L}\\p{N}.@/])(?:${KEY_ROOTS})\\.\\p{Ll}[\\p{L}\\p{N}_]*`, "u"),
   // Date brute : « 2026-12-15T09:00 ».
   /\d{4}-\d{2}-\d{2}T\d{2}/,
 ];

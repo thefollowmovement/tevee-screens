@@ -66,7 +66,9 @@ describe("QA T39 — dates des alertes en heure de Paris", () => {
     }
     const rows = await b.handle.db.select().from(alerts);
     expect(rows.map((r) => r.details.lastSeenAt).sort()).toEqual(["2026-10-25T00:30:00.000Z", "2026-10-25T01:30:00.000Z"]);
-    for (const row of rows) expect(row.message).toContain("25/10/2026 02:30 (heure de Paris)");
+    const shown = new Map(rows.map((r) => [r.details.lastSeenAt, r.message]));
+    expect(shown.get("2026-10-25T00:30:00.000Z")).toContain("25/10/2026 02:30 (heure d'été) (heure de Paris)");
+    expect(shown.get("2026-10-25T01:30:00.000Z")).toContain("25/10/2026 02:30 (heure d'hiver) (heure de Paris)");
   });
 });
 
@@ -105,7 +107,7 @@ describe("QA T39 — conseil d'une alerte de campagne : suivable par la personne
     const seen = await failedCampaignSeenByManager("own");
     expect(seen.editable).toBe(true);
     expect(seen.fr).toHaveLength(1);
-    expect(seen.fr[0]).toContain("Vous pouvez réessayer depuis la page « Campagnes »");
+    expect(seen.fr[0]).toContain("Ouvrez la page « Campagnes » pour voir son état");
   });
 
   it("campagne partagée avec un autre restaurant (lecture seule) : ne promet pas « vous pouvez réessayer »", async () => {

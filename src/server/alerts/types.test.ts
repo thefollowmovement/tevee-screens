@@ -15,20 +15,20 @@ describe("texte d'une alerte pour le commerçant", () => {
     }
   });
 
-  it("tâche en échec : dit où réessayer, et seulement là où c'est possible (T39)", () => {
+  it("tâche en échec : dit où voir l'état, sans promettre un bouton qu'un gérant n'a pas toujours (T39)", () => {
     const text = (jobType: string, locale: "fr" | "en") => clientAlertText({ type: "job_failed", details: { jobType } }, {}, locale);
     expect(text("sync_campaign", "fr")).toBe(
-      "Une campagne n'a pas pu être mise à jour sur vos écrans. Vous pouvez réessayer depuis la page « Campagnes ».",
+      "Une campagne n'a pas pu être mise à jour sur vos écrans. Ouvrez la page « Campagnes » pour voir son état.",
     );
     expect(text("sync_campaign", "en")).toBe(
-      "A campaign couldn't be updated on your screens. You can try again from the “Campaigns” page.",
+      "A campaign couldn't be updated on your screens. Open the “Campaigns” page to see its status.",
     );
     // La même tâche lance ET arrête une diffusion : le texte ne dit pas « lancée » pour un arrêt raté.
     expect(text("sync_express", "fr")).toBe(
-      "Une diffusion express n'a pas pu être lancée ou arrêtée. Ouvrez la page « Diffusion express » pour voir son état et réessayer.",
+      "Une diffusion express n'a pas pu être lancée ou arrêtée. Ouvrez la page « Diffusion express » pour voir son état.",
     );
     expect(text("sync_express", "en")).toBe(
-      "An express broadcast couldn't be started or stopped. Open the “Express broadcast” page to see its status and try again.",
+      "An express broadcast couldn't be started or stopped. Open the “Express broadcast” page to see its status.",
     );
     // Autre tâche : rien à relancer pour le commerçant.
     expect(text("autre", "fr")).toBe("Une opération sur vos écrans n'a pas abouti. Si cela continue, contactez l'équipe Tevee.");

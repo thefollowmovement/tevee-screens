@@ -16,7 +16,7 @@ import path from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
 import { findMediaUsage, NotFoundError, type Media } from "@/server/auth";
 import { media as mediaTable, type JobStep } from "@/server/db/schema";
-import { describeUsage } from "@/server/media/delete";
+import { mediaInUseText } from "@/server/media/delete";
 import {
   formatForMime,
   isQuickTimeMovie,
@@ -422,7 +422,7 @@ export function createDeleteMediaHandler(): JobHandler {
       if (usage.length > 0) {
         return {
           status: "failed",
-          message: `Ce média est encore utilisé : ${usage.map(describeUsage).join(", ")}. Retirez-le d'abord de ces endroits.`,
+          message: mediaInUseText(usage),
         };
       }
 

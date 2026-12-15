@@ -231,8 +231,8 @@ export const en: Dictionary = {
   "period.invalid.end": "The end date isn't valid: choose a date and a time.",
   "period.tooEarly.start": "The start date isn't valid: choose a date from January 1, {year} onwards.",
   "period.tooEarly.end": "The end date isn't valid: choose a date from January 1, {year} onwards.",
-  "period.impossible.start": "The start date isn't valid: {date} at {time} doesn't exist.",
-  "period.impossible.end": "The end date isn't valid: {date} at {time} doesn't exist.",
+  "period.impossible.start": "The start date isn't valid: {date} at {time} doesn't exist. Choose another date or time.",
+  "period.impossible.end": "The end date isn't valid: {date} at {time} doesn't exist. Choose another date or time.",
   "period.skipped.start":
     "{date} at {time} doesn't exist in Paris (clocks go forward from 2:00 AM to 3:00 AM): choose 3:00 AM or later for the start.",
   "period.skipped.end":
@@ -364,7 +364,8 @@ export const en: Dictionary = {
     "It will be removed from your media library and from your screens' storage. If it's still used on a screen or in a campaign, the deletion will be refused.",
   "mediaActions.cancel": "Cancel",
   "mediaActions.confirm": "Yes, delete",
-  "mediaActions.inUse": "Can't delete: this file is still in use. Remove it from these places first:",
+  "mediaActions.inUse":
+    "Can't delete: this file is still in use. Remove it from the screens and campaigns first. If it was used in an express broadcast, even a finished one, it can't be deleted. It's used here:",
   "mediaActions.notFound": "This file can't be found: it may already have been deleted. Reload the page.",
   "mediaActions.deleteRequested": "Deletion requested: the file will disappear in a few moments.",
   "mediaActions.retryRequested": "Sending again.",
@@ -411,7 +412,7 @@ export const en: Dictionary = {
   "mediaError.videoTooLong":
     "The video takes too long to prepare: shorten it or lower its quality, then upload it again.",
   "mediaError.stillUsed":
-    "This file is still used on a screen, in a campaign or in an express broadcast: remove it from there first, then delete it again.",
+    "This file is still in use. Remove it from the screens and campaigns first, then delete it again. If it was used in an express broadcast, even a finished one, it can't be deleted.",
   "mediaError.beingDeleted": "This file is being deleted.",
   "mediaError.nameInvalid":
     "The file name contains a hidden character that isn't allowed: rename the file, then upload it again.",
@@ -434,9 +435,9 @@ export const en: Dictionary = {
   "alert.deleteFailed": "Deleting the file{name} didn't work. You can try again from the media library.",
   "alert.publishFailed": "Publishing to screen{name} didn't work. Try again in a few minutes.",
   "alert.campaignFailed":
-    "A campaign couldn't be updated on your screens. You can try again from the “Campaigns” page.",
+    "A campaign couldn't be updated on your screens. Open the “Campaigns” page to see its status.",
   "alert.expressFailed":
-    "An express broadcast couldn't be started or stopped. Open the “Express broadcast” page to see its status and try again.",
+    "An express broadcast couldn't be started or stopped. Open the “Express broadcast” page to see its status.",
   "alert.jobFailed": "Something on your screens didn't work. If it keeps happening, contact the Tevee team.",
   "alert.unknownProblem": "A problem was detected on your screens. If it keeps happening, contact the Tevee team.",
   "alert.quotedName": "“{name}”",
@@ -671,7 +672,7 @@ export const en: Dictionary = {
     "Choose a time outside 2:00–2:59 AM: when the clocks change, this hour doesn't exist or happens twice.",
   "campaignError.skippedHour":
     "{date} at {time} doesn't exist in Paris (the clocks go forward from 2:00 AM to 3:00 AM that night): choose 3:00 AM or later.",
-  "campaignError.alreadyEnded": "This campaign would already be over: choose upcoming dates.",
+  "campaignError.alreadyEnded": "This campaign would already be over: choose a later date or time.",
   "campaignError.mediaMissing": "Choose at least one design.",
   "campaignError.screensMissing": "Choose at least one screen.",
   "campaignError.invalid": "The campaign isn't valid: reload the page, then try again.",
