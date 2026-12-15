@@ -2,6 +2,55 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-15 15:30 — Session automatique
+- Tickets fusionnés :
+  - **T39 — tous les messages d'erreur ont été relus, en français et en anglais** (commit de fusion 999f2a8, 3 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 585 fichiers, 11 610 tests avec le vrai ffmpeg, aucun rouge ; construction verte ; médiathèque rejouée dans un vrai navigateur, 12 sur 12). Ce qui change :
+    - une quarantaine de textes ont été réécrits. La plupart étaient déjà clairs ; ceux-là disaient seulement « invalide » sans dire quoi faire, ou donnaient un conseil impossible à suivre ;
+    - les alertes ne disent plus « réessayez » à quelqu'un qui n'a pas le bouton pour le faire (gérant limité à un restaurant, campagne partagée) ;
+    - les alertes de l'équipe Tevee montrent une vraie date (« depuis le 29/03/2026 01:30 (heure de Paris) ») au lieu de « 2026-03-29T00:30:00.000Z » ;
+    - un test refuse maintenant tout mot technique dans les textes de l'app (« 404 », « token », « worker »…).
+  - **Textes changés pour le commerçant** (avant → après ; l'anglais dit la même chose) :
+    - « Le nom du restaurant / de la campagne contient des caractères invalides » → « … contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau. »
+    - « Réglage « Ouvert 24 h/24 » invalide. » → « Le réglage « Ouvert 24 h/24 » n'a pas pu être lu : rechargez la page, puis recommencez. »
+    - « Écran introuvable. » → « Écran introuvable. Rechargez la page. »
+    - « Date de la période d'affichage invalide. » → « Une date de la période d'affichage n'est pas valide : choisissez de nouveau la date et l'heure. »
+    - « … le 30/02 à 10:00 n'existe pas. » → même texte, suivi de « Choisissez une autre date ou une autre heure. »
+    - « Ordre invalide : … » → « La liste a changé entre-temps (élément ajouté ou retiré ailleurs) : rechargez la page puis recommencez. »
+    - « Le fichier est vide. » → « … : choisissez un autre fichier. »
+    - « Les images animées ne sont pas prises en charge. » → « … : utilisez une image fixe ou une vidéo MP4. »
+    - Vidéo MOV : « … exportez-la en MP4, puis réessayez. » → « … exportez votre vidéo en MP4, puis importez-la de nouveau. »
+    - « Fichier invalide. » → « Ce fichier n'a pas pu être lu : réessayez ou choisissez un autre fichier. »
+    - « Aucun fichier reçu. » → « Aucun fichier reçu : choisissez un fichier, puis réessayez. »
+    - « Envoi refusé : il doit venir de cette page. » → « Envoi refusé par sécurité : rechargez la page, puis réessayez. »
+    - « Le nom du média contient un caractère non autorisé. » → « … un caractère invisible non accepté : renommez le fichier, puis importez-le de nouveau. »
+    - Alerte campagne : « … Réessayez dans quelques minutes. » → « … Ouvrez la page « Campagnes » pour voir son état. »
+    - Alerte diffusion express : « … n'a pas pu être lancée. Réessayez dans quelques minutes. » → « … n'a pas pu être lancée ou arrêtée. Ouvrez la page « Diffusion express » pour voir son état. »
+    - Alerte générale : « … Réessayez dans quelques minutes. » → « … Si cela continue, contactez l'équipe Tevee. »
+    - Jours, dates et heures d'une campagne « pas valides » : même début, suivi de quoi faire (« cochez-les de nouveau », « choisissez une autre date », « choisissez une autre heure »).
+    - « … pour aller après minuit, choisissez 24:00 comme fin. » (impossible à faire) → « … choisissez une heure de fin après l'heure de début, ou cochez « Jusqu'à minuit ». »
+    - « Cette campagne serait déjà terminée. » → « … : choisissez une date ou une heure à venir. »
+    - « La campagne / La diffusion n'est pas valide. » → « … : rechargez la page, puis recommencez. »
+    - « La sélection d'écrans n'est pas valide. » → « … : rechargez la page, puis cochez vos écrans. »
+    - « « Vitrine » : Cet écran n'est pas encore prêt : … » → « « Vitrine » n'est pas encore prêt : … »
+    - Suppression refusée : « … Retirez-le d'abord de ces endroits : » → « … Retirez-le d'abord des écrans et des campagnes. S'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé. Il est utilisé ici : »
+    - En anglais seulement : deux messages (vidéo trop longue à préparer, média encore utilisé) disaient à tort « réessayez dans quelques minutes » ; ils disent maintenant la vraie raison.
+  - **Textes changés pour l'équipe Tevee** :
+    - « Vérification impossible : voir le journal du worker. » → « Vérification impossible pour le moment : réessayez dans quelques minutes. »
+    - « Réglage des restaurants invalide. » → « Le choix des restaurants n'a pas pu être lu : rechargez la page, puis recommencez. »
+    - « Adresse e-mail invalide. » → « Cette adresse e-mail n'est pas valide : vérifiez-la, puis réessayez. »
+    - Nom d'une personne, d'un client, d'une ville ou d'un écran : même changement que pour le restaurant (« caractère invisible non accepté… »).
+    - « Ce client est désactivé : impossible de lui attribuer un écran. » → « Ce client est désactivé : réactivez-le avant de lui attribuer un écran. »
+- Tickets bloqués : aucun. **T40 est en cours, pas fusionné** (branche `feat/T40-pages-erreur`, poussée) : quand un commerçant ouvre un écran ou une campagne qui n'existe plus, il voit aujourd'hui une page anglaise « 404 ». T40 ajoute une page « introuvable » et une page « erreur » aux couleurs Tevee, en français et en anglais. Elles marchent. Le relecteur a approuvé, mais la QA a trouvé un cas oublié (adresse mal recopiée, avec un « % » en trop). La correction demande un deuxième tour, qui ne tenait plus dans la session.
+- Décisions prises : (Chef)
+  - Les suppressions de médias déjà en échec avant cette version gardent leur ancien texte en français ; une nouvelle tentative affiche le bon.
+  - T40 : l'adresse mal recopiée sera corrigée au tour 2 (détail dans le backlog, section « T40 »).
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 14:25 UTC, même message de paiement ou de limite de dépense). Déjà signalé à Mehdi : pas de nouvelle notification tant que rien n'a changé.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Couper l'accès à Xibo quelques minutes, puis publier un écran, modifier une campagne et lancer une diffusion express : aucun message technique ne doit apparaître. Une fois Xibo revenu, « Réessayer la mise à jour » (page Campagnes) doit marcher.
+  2. Mettre un média envoyé par l'app dans une mise en page créée à la main dans Xibo, puis le supprimer dans l'app : on doit lire « Ce média est peut-être encore affiché sur un écran : l'équipe Tevee doit vérifier… ».
+  3. Débrancher un écran : l'heure de l'alerte (page admin et e-mail) doit être l'heure réelle à Paris.
+- Prochain ticket : **T40, tour 2**. Question nouvelle, sans urgence : un visuel utilisé une seule fois en diffusion express ne peut plus jamais être supprimé de la médiathèque, par personne. Voulez-vous pouvoir le supprimer une fois la diffusion terminée ? Vos autres choix attendus n'ont pas changé (entrées du 2026-12-09 21:10 et du 2026-12-15 09:20).
+
 ## 2026-12-15 12:30 — Session automatique
 - Tickets fusionnés :
   - **T38 — les tests ne se périment plus avec le temps** (commit de fusion 71e2949, 2 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 581 fichiers, 11 517 tests avec le vrai ffmpeg, aucun rouge ; construction verte). Rien ne change à l'écran. Ce qui change :
