@@ -138,7 +138,9 @@ describe("QA T14j — parcours réel campagne (runner + handlers + Xibo simulé)
     const s2 = await prepare(b.ids.screen2, b.ids.B, "Comptoir");
     const mA = await makeMedia(b.ids.A, "Promo café");
     const mB = await makeMedia(b.ids.B, "Pain chaud");
-    const now = new Date();
+    // T38 : avant la campagne (janvier 2027), pour le worker et la base aussi.
+    const now = new Date("2026-12-10T10:00:00Z");
+    b.shift(now.getTime() - Date.now());
 
     // Xibo refuse toute création d'événement : les deux créations échouent définitivement.
     b.mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 503 });

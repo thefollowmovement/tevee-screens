@@ -1325,3 +1325,15 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 - Les tâches terminées (envoi, publication, campagnes) ne sont jamais effacées, sauf les captures. Un ménage des vieilles tâches garderait ces durées stables : les requêtes lisent tout l'historique du type demandé.
 
 **Vignettes** : `loading="lazy"` dans les formulaires de campagne et de diffusion express, comme dans la médiathèque.
+
+## 2026-12-15 — T38 : tests à date fixe
+**Problème** : un test qui simule « on est le 10 décembre 2026 » utilisait deux horloges, la sienne et celle de la base (`now()` : `created_at`, `updated_at`), restée à la vraie date. Il devenait rouge tout seul dès que la vraie date dépassait la date simulée. En production, il n'y a qu'une horloge.
+
+- **Banc du worker** (`createBench`, `src/worker/test-utils.ts`) : `b.shift(…)` décale maintenant l'horloge du worker **et** celle de la base (`reglerHorlogeBase`, `src/test-utils/horloge-base.ts`). PGlite lit l'heure par `Date.now()` pendant un appel synchrone au moteur : `Date.now` n'est remplacé que le temps de cet appel, le code testé ne voit aucune différence. Les dates repoussées à fin 2031 par T37 sont revenues au 10 décembre 2026.
+- **Horloge avancée** : `TEST_AVANCE_JOURS=366 npx vitest run` lance les tests comme si on était 366 jours plus tard (`Date`, `now()` de la base, `vi.useFakeTimers`). Sans la variable, rien ne change ; valeur invalide → erreur au démarrage. `scripts/horloge-avancee.preload.mjs` est chargé par `node --import` et non comme fichier de setup Vitest : Vitest garde sa propre référence à `Date` dès son démarrage et la remet à chaque `vi.useRealTimers()`, ce qui annulerait l'avance.
+- **Limite de l'outil** : les dates des fichiers sur le disque et les sous-processus lancés sans l'option `--import` restent à la vraie date. L'instantané PGlite (globalSetup, processus principal) aussi, sans conséquence : il ne contient que les migrations, aucune ligne datée.
+- **Règle pour les futurs tests** : une seule horloge par test. Avec le banc du worker, `b.shift(NOW.getTime() - Date.now())` suffit. Sinon, soit toutes les dates viennent de la vraie (`Date.now() + …`), soit tout est figé (`now` passé en paramètre **et** `createdAt` explicite, croissant quand l'ordre compte). Ne jamais repousser une date fixe « à plus tard ».
+
+**Alternatives écartées** : `NOW` calculé depuis la vraie date (jours de semaine et changements d'heure différents à chaque lancement) ; `Date` figé par `vi.setSystemTime` (toutes les tâches créées à la même milliseconde, ordre au hasard).
+
+**`backOnScreen` (T33c) est gardée** : après une désactivation, T33d la rend inutile, mais après une **réactivation** elle compte seule (T33d ne s'applique qu'aux arrêts). Remise en route ratée sur un écran, écran libéré, rendu au même client, puis libéré sans succès : sans elle, la fiche dirait « remis en route » au lieu de « Remise en route incomplète ». Test ajouté dans `src/worker/relancer-arret.t33c.qa2.test.ts`.

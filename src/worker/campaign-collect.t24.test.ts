@@ -96,6 +96,8 @@ interface Setup {
 }
 let setup: Setup;
 beforeEach(async () => {
+  // T38 : worker et base au 1er octobre 2026, comme les formulaires (sinon la campagne est terminée en 2027).
+  b.shift(NOW.getTime() - Date.now());
   const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
   const s3 = await prepare(b.ids.screen3, b.ids.A, "Caisse");
   // Écran du client B : jamais prévenu par une campagne de A.

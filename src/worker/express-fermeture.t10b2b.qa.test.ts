@@ -76,8 +76,9 @@ async function formError(p: Promise<unknown>): Promise<ExpressFormError> {
 
 // QA T10b2b : parcours « Jusqu'à la fermeture » contre le Xibo simulé — le
 // worker exécute les tâches et les événements arrivent aux bonnes fins, sur
-// les bons groupes d'écrans. Date loin dans le futur : le worker compare à
-// l'horloge réelle.
+// les bons groupes d'écrans. T38 : le banc (worker et base) est à la même
+// heure que la demande, sinon la diffusion est déjà finie pour le worker.
+const clockAt = (at: Date) => b.shift(at.getTime() - Date.now());
 const priorityEvents = () => [...b.mock.state.events.values()].filter((e) => e.isPriority === EXPRESS_PRIORITY);
 const groupOf = async (screenId: string) =>
   (await b.handle.db.select().from(screens).where(eq(screens.id, screenId)))[0]!.xiboDisplayGroupId!;
@@ -90,6 +91,7 @@ describe("QA T10b2b — parcours contre le Xibo simulé", () => {
   const both = () => [b.ids.screen1, b.ids.screen3];
 
   beforeEach(async () => {
+    clockAt(now);
     await data.restaurants.rename(b.ctx.admin, b.ids.restaurantA, "Bastille");
     await prepare(b.ids.screen1, b.ids.A, "Vitrine", b.ids.restaurantA);
     montmartre = (await data.restaurants.create(b.ctx.admin, b.ids.A, "Montmartre")).id;
@@ -194,6 +196,7 @@ describe("QA T10b2b — parcours contre le Xibo simulé", () => {
     await data.restaurants.setClosingTime(b.ctx.a, b.ids.restaurantA, "02:30");
     await data.restaurants.setClosingTime(b.ctx.a, montmartre, "03:30");
     const saturday = new Date("2027-10-30T18:00:00Z"); // 20:00 heure d'été
+    clockAt(saturday);
     const created = await createExpressUntilClosing(b.ctx.a, { mediaId: promo.id, screenIds: both() }, { data, now: saturday });
     expect(created.map((c) => c.broadcast.endsAt.toISOString())).toEqual(["2027-10-31T00:30:00.000Z", "2027-10-31T02:30:00.000Z"]);
     await runAll();
