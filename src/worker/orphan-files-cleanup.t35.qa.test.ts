@@ -603,6 +603,8 @@ describe("T35 QA — noms et types de fichiers", () => {
         await rm(swapped);
         await symlink(outsideFile, swapped);
         await writeFile(rewritten, "nouveau");
+        // T38 : le disque garde la vraie date, même avec TEST_AVANCE_JOURS.
+        await utimes(rewritten, new Date(), new Date());
         return databaseReferences.existingMediaIds(d, ids);
       },
       referencedPaths: (d, paths) =>

@@ -1,9 +1,13 @@
 // T38 : horloge d'une base PGlite de test, choisie par le test.
 //
-// `created_at` et `updated_at` viennent de `now()` dans la base, donc de la
-// vraie date ; un test qui simule une autre heure (« on est le 10 décembre »)
+// `created_at`, et `updated_at` à l'insertion, viennent de `now()` dans la base,
+// donc de la vraie date ; un test qui simule une autre heure (« on est le 10 décembre »)
 // avait ainsi deux horloges, et devenait rouge quand la vraie date dépassait la
-// date simulée. En production, une seule horloge : ici aussi.
+// date simulée.
+//
+// Seul `now()` en base est réglé ici. Les dates posées par l'application avec
+// `new Date()` (`updated_at` après une modification, `deletingAt`…) restent à la
+// vraie date : un test qui en dépend les écrit explicitement ou fige `Date`.
 import type { PGlite } from "@electric-sql/pglite";
 import type { Database } from "@/server/db";
 

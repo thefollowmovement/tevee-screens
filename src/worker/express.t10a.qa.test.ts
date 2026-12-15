@@ -110,10 +110,9 @@ async function backdateJobs(broadcastId: string, at: Date) {
 }
 
 /**
- * Tâche de synchro « système » insérée à la main. Utile quand l'horloge du
- * worker est décalée : `scheduleExpressCleanups` compare `jobs.created_at`
- * (horloge de la base) à la fin de la diffusion (horloge du worker), ce qu'un
- * décalage de test fausse.
+ * Tâche de synchro « système » insérée à la main, sans passer par
+ * `scheduleExpressCleanups`. `jobs.created_at` suit l'horloge du banc
+ * (`b.shift`, T38), comme celle du worker.
  */
 async function systemResync(broadcastId: string, clientId = b.ids.A) {
   await b.handle.db

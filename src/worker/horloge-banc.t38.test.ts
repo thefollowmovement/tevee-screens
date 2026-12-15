@@ -1,6 +1,7 @@
-// T38 : le banc du worker n'a qu'une horloge. `created_at` / `updated_at`
-// (écrits par `now()` dans la base) suivent `b.shift`, comme `deps.now`, que
-// l'heure simulée soit avant ou après la vraie date.
+// T38 : `b.shift` règle ensemble `deps.now` et `now()` en base (`created_at`, et
+// `updated_at` à l'insertion), que l'heure simulée soit avant ou après la vraie
+// date. Les dates posées par l'application avec `new Date()` (`updated_at` après
+// une modification…) restent à la vraie date (liste : `Bench.shift`).
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, expect, it } from "vitest";
 import { jobs } from "@/server/db/schema";

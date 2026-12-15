@@ -23,7 +23,12 @@ export interface Bench {
   logs: { level: string; message: string }[];
   /**
    * Décalage (ms) appliqué à l'horloge du banc : celle du worker (`deps.now`)
-   * ET celle de la base (`now()` : `created_at`, `updated_at`…), T38.
+   * ET tout ce qui vient de `now()` en base (`created_at`, et `updated_at` à
+   * l'insertion), T38. Restent à la vraie date : les dates posées par
+   * l'application avec `new Date()` (`updated_at` après une modification,
+   * `settingsUpdatedAt`, `deletingAt`, `resolvedAt` d'une alerte traitée à la
+   * main, `finishedAt` posé par le dépôt des écrans). Un test à date fixe qui
+   * en dépend les écrit explicitement ou fige `Date`.
    */
   shift(ms: number): void;
   ids: { A: string; B: string; restaurantA: string; restaurantB: string; admin: string; userA: string; userB: string; screen1: string; screen2: string; screen3: string };

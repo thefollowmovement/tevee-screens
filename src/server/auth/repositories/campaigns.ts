@@ -641,13 +641,14 @@ export function campaignsRepository(db: Database) {
 
     // ── Écrans visés ──
 
-    /** Écrans visés. Gérant : seulement ceux de ses restaurants (les autres : `accessInfo`). */
+    /** Écrans visés, triés par identifiant. Gérant : seulement ceux de ses restaurants (les autres : `accessInfo`). */
     async listScreens(ctx: AccessContext, campaignId: string): Promise<string[]> {
       const campaign = await findVisibleCampaign(db, ctx, campaignId);
       const rows = await db
         .select({ screenId: campaignScreens.screenId })
         .from(campaignScreens)
-        .where(eq(campaignScreens.campaignId, campaign.id));
+        .where(eq(campaignScreens.campaignId, campaign.id))
+        .orderBy(asc(campaignScreens.screenId));
       return keepOwnScreens(
         db,
         resolveScope(ctx),
