@@ -1,7 +1,9 @@
 // QA T38 : cas limites de l'horloge du banc (`b.shift` + `reglerHorlogeBase`).
 import { sql, type SQL } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Database } from "@/server/db";
 import { jobs } from "@/server/db/schema";
+import { reglerHorlogeBase } from "@/test-utils/horloge-base";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
 const HOUR = 3_600_000;
@@ -45,6 +47,21 @@ describe("QA T38 — `Date.now` n'est jamais laissé remplacé", () => {
     expect(Date.now).toBe(original);
     expect(await db.select().from(jobs)).toEqual([]);
     near(await instant(), Date.now() + YEAR);
+  });
+
+  it("moteur de la base qui lève une erreur (une erreur SQL, elle, est une simple réponse) : `Date.now` est rendu", () => {
+    const original = Date.now;
+    let seen = 0;
+    const engine = {
+      execProtocolRawSync(): Uint8Array {
+        seen = Date.now();
+        throw new Error("moteur arrêté");
+      },
+    };
+    reglerHorlogeBase({ $client: engine } as unknown as Database, () => 42);
+    expect(() => engine.execProtocolRawSync()).toThrow("moteur arrêté");
+    expect(seen).toBe(42);
+    expect(Date.now).toBe(original);
   });
 
   it("40 écritures simultanées : toutes à l'heure du banc ; le code du test, lui, ne voit jamais l'heure décalée", async () => {
