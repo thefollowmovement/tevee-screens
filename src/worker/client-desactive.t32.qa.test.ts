@@ -43,14 +43,8 @@ import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
 let b: Bench;
 let data: DataAccess;
-/**
- * Mercredi 10 décembre 2031, 11:00 à Paris. Contrainte : APRÈS la date réelle.
- * `created_at` des tâches vient de la vraie horloge (`now()` de la base) ; si
- * elle dépasse `NOW`, une tâche paraît créée après la fin d'une diffusion
- * express et le nettoyage n'est plus programmé. En production, une seule
- * horloge. À repousser (avec les autres dates du fichier) avant fin 2031.
- */
-const NOW = new Date("2031-12-10T10:00:00Z");
+/** Jeudi 10 décembre 2026, 11:00 à Paris. */
+const NOW = new Date("2026-12-10T10:00:00Z");
 const HOUR = 3_600_000;
 
 beforeEach(async () => {
@@ -174,8 +168,8 @@ const form = (
   allDay: true,
   startTime: null,
   endTime: null,
-  startDate: "2031-12-01",
-  endDate: "2032-01-31",
+  startDate: "2026-12-01",
+  endDate: "2027-01-31",
   mode: "replace",
   mediaIds: [mediaId],
   screenIds,
@@ -325,7 +319,7 @@ describe("T32 QA — désactivation pendant une préparation d'écran en cours",
 
 describe("T32 QA — campagnes", () => {
   it("campagne « tous les jours » sur créneau (17:00-19:00), désactivée en plein créneau : retirée ; revient à la réactivation", async () => {
-    const live = new Date("2031-12-10T17:30:00Z"); // 18:30 à Paris
+    const live = new Date("2026-12-10T17:30:00Z"); // 18:30 à Paris
     at(live);
     const c = (
       await createCampaign(
@@ -356,7 +350,7 @@ describe("T32 QA — campagnes", () => {
     const ending = (
       await createCampaign(
         b.ctx.a,
-        form(mA.id, [s1.id], { name: "Fin le 12", endDate: "2031-12-12" }),
+        form(mA.id, [s1.id], { name: "Fin le 12", endDate: "2026-12-12" }),
         { data, now: NOW },
       )
     ).campaign;
@@ -373,7 +367,7 @@ describe("T32 QA — campagnes", () => {
       "2 campagnes suspendues (client désactivé) : elles reviendront à la réactivation.",
     );
     // Le 13 décembre : la campagne « Fin le 12 » est terminée.
-    const later = new Date("2031-12-13T09:00:00Z");
+    const later = new Date("2026-12-13T09:00:00Z");
     at(later);
     expect((await stateOfA(false, later)).suspendedText).toBe(
       "1 campagne suspendue (client désactivé) : elle reviendra à la réactivation.",
@@ -393,13 +387,13 @@ describe("T32 QA — campagnes", () => {
     expect((await campaignRow(ending.id)).status).toBe("active");
   });
 
-  it("changement d'heure de mars (28 mars 2032) : campagne qui finit ce jour-là, réactivation à 23:59 puis à minuit (heure de Paris)", async () => {
+  it("changement d'heure de mars (28 mars 2027) : campagne qui finit ce jour-là, réactivation à 23:59 puis à minuit (heure de Paris)", async () => {
     await createCampaign(
       b.ctx.a,
-      form(mA.id, [s1.id], { startDate: "2032-03-20", endDate: "2032-03-28" }),
+      form(mA.id, [s1.id], { startDate: "2027-03-20", endDate: "2027-03-28" }),
       {
         data,
-        now: new Date("2032-03-20T08:00:00Z"),
+        now: new Date("2027-03-20T08:00:00Z"),
       },
     );
     await b.handle.db
@@ -411,7 +405,7 @@ describe("T32 QA — campagnes", () => {
       b.ctx.admin,
       b.ids.A,
       true,
-      new Date("2032-03-28T21:59:00Z"),
+      new Date("2027-03-28T21:59:00Z"),
     );
     expect(lastMinute.campaigns).toBe(1);
     await b.handle.db
@@ -423,7 +417,7 @@ describe("T32 QA — campagnes", () => {
       b.ctx.admin,
       b.ids.A,
       true,
-      new Date("2032-03-28T22:00:00Z"),
+      new Date("2027-03-28T22:00:00Z"),
     );
     expect(midnight.campaigns).toBe(0);
   });
@@ -903,8 +897,8 @@ describe("T32 QA — événement « toujours » de forme différente", () => {
     const [own] = alwaysOf(s1);
     const other = addEvent(own!, {
       dayPartId: 1,
-      fromDt: "2031-12-10 12:00:00",
-      toDt: "2031-12-10 14:00:00",
+      fromDt: "2026-12-10 12:00:00",
+      toDt: "2026-12-10 14:00:00",
     });
     await setA(false);
     await runAll();

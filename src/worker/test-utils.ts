@@ -11,6 +11,7 @@ import type { AccessContext } from "@/server/auth";
 import { clients, restaurants, screens, users } from "@/server/db/schema";
 import { createDatabase, type DatabaseHandle } from "@/server/db/unsafe-system";
 import { createXiboClient, type XiboClient } from "@/server/xibo";
+import { reglerHorlogeBase } from "@/test-utils/horloge-base";
 import { DEFAULT_WORKER_CONFIG, type WorkerConfig } from "./config";
 import type { Logger, WorkerDeps } from "./deps";
 
@@ -20,7 +21,10 @@ export interface Bench {
   xibo: XiboClient;
   deps: WorkerDeps;
   logs: { level: string; message: string }[];
-  /** Décalage appliqué à l'horloge du worker (ms). */
+  /**
+   * Décalage (ms) appliqué à l'horloge du banc : celle du worker (`deps.now`)
+   * ET celle de la base (`now()` : `created_at`, `updated_at`…), T38.
+   */
   shift(ms: number): void;
   ids: { A: string; B: string; restaurantA: string; restaurantB: string; admin: string; userA: string; userB: string; screen1: string; screen2: string; screen3: string };
   ctx: { admin: AccessContext; a: AccessContext; b: AccessContext };
@@ -29,11 +33,14 @@ export interface Bench {
 
 // Une base migrée par fichier de test (la migration coûte ~1 s), vidée entre deux tests.
 let shared: Promise<DatabaseHandle> | undefined;
+/** Décalage du banc en cours (ms), partagé par le worker et la base. */
+let offset = 0;
 
 async function cleanDatabase(): Promise<DatabaseHandle> {
   shared ??= (async () => {
     const handle = createDatabase("pglite:memory");
     await handle.migrate();
+    reglerHorlogeBase(handle.db, () => Date.now() + offset);
     return handle;
   })();
   const handle = await shared;
@@ -50,6 +57,7 @@ export async function closeSharedDatabase(): Promise<void> {
 }
 
 export async function createBench(config: Partial<WorkerConfig> = {}): Promise<Bench> {
+  offset = 0;
   const mock = await startMockXibo({ port: 0, collectDelayMs: 30 });
   const handle = await cleanDatabase();
   const storageDir = await mkdtemp(path.join(tmpdir(), "tevee-worker-"));
@@ -67,7 +75,6 @@ export async function createBench(config: Partial<WorkerConfig> = {}): Promise<B
     warn: (message) => logs.push({ level: "warn", message }),
     error: (message) => logs.push({ level: "error", message }),
   };
-  let offset = 0;
 
   const { db } = handle;
   const [A] = await db.insert(clients).values({ name: "Le Comptoir" }).returning();

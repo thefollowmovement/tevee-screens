@@ -33,13 +33,8 @@ afterEach(async () => {
 });
 afterAll(closeSharedDatabase);
 
-/**
- * Mercredi 10 décembre 2031, 11:00 à Paris. Contrainte : APRÈS la date réelle,
- * car `created_at` des tâches vient de la vraie horloge (`now()` de la base) et
- * `squeeze` en replace certaines juste après `NOW` : elles doivent rester plus
- * récentes que les autres. À repousser avant fin 2031.
- */
-const NOW = new Date("2031-12-10T10:00:00Z");
+/** Jeudi 10 décembre 2026, 11:00 à Paris. */
+const NOW = new Date("2026-12-10T10:00:00Z");
 const later = (ms: number) => new Date(NOW.getTime() + ms);
 
 type ScreenRow = typeof screens.$inferSelect;
@@ -340,8 +335,7 @@ describe("T33c QA tour 2 — tâches créées dans la même milliseconde", () =>
    * milliseconde) : seul l'ordre en base peut les départager.
    */
   async function squeeze(ids: string[]) {
-    // NOW + 30 min + 100 µs (« .000Z » → « .000100Z »), donc après toutes les autres tâches.
-    const base = later(30 * 60_000).toISOString().replace("Z", "100Z");
+    const base = "2026-12-10 10:30:00.000100+00";
     for (const [i, id] of ids.entries()) {
       await b.handle.db.execute(
         sql`update jobs set created_at = ${base}::timestamptz + make_interval(secs => ${i} * 0.000001) where id = ${id}`,
