@@ -59,6 +59,18 @@ async function waitFor(cond: () => boolean | Promise<boolean>, maxMs = 5000) {
   return false;
 }
 
+/**
+ * Attend `cond` (T43 : ce que le test vérifie ensuite ; 5 s au plus, sinon
+ * `ok` est faux), sans arrêter d'observer avant `minMs`. `elapsedMs` : temps
+ * réellement écoulé, pour calculer un maximum.
+ */
+async function observe(cond: () => boolean, minMs: number) {
+  const start = performance.now();
+  const ok = await waitFor(cond);
+  await sleep(Math.max(0, minMs - (performance.now() - start)));
+  return { ok, elapsedMs: performance.now() - start };
+}
+
 /** Résultat de `run()` avec une limite : la boucle doit rendre la main. */
 async function finishes(running: Promise<void>, maxMs = 2000) {
   return Promise.race([running.then(() => true), sleep(maxMs).then(() => false)]);
@@ -162,13 +174,15 @@ describe("synchro toujours plus longue que l'intervalle (étapes factices)", () 
       5,
     );
     const running = loop.run();
-    await sleep(300);
+    const logged = () => b.logs.some((l) => l.message.includes("Exécution des tâches interrompue"));
+    const { ok } = await observe(() => calls >= 2 && logged(), 300);
     loop.stop();
     expect(await finishes(running)).toBe(true);
+    expect(ok, `au moins 2 tentatives et une erreur journalisée attendues en 5 s (vu : ${calls} tentative(s))`).toBe(true);
     expect(calls).toBeGreaterThanOrEqual(2);
     // Une tentative par tour au plus : jamais de rafale.
     expect(calls).toBeLessThanOrEqual(syncs + 1);
-    expect(b.logs.some((l) => l.message.includes("Exécution des tâches interrompue"))).toBe(true);
+    expect(logged()).toBe(true);
   });
 });
 
@@ -338,12 +352,14 @@ describe("aucune tâche en attente : pas de boucle serrée", () => {
       20,
     );
     const running = loop.run();
-    await sleep(300);
+    const { ok, elapsedMs } = await observe(() => q.calls >= 3, 300);
     loop.stop();
     expect(await finishes(running)).toBe(true);
+    expect(ok, `au moins 3 recherches de tâche attendues en 5 s (vu : ${q.calls})`).toBe(true);
     expect(syncs).toBe(1);
     expect(q.calls).toBeGreaterThanOrEqual(3);
-    expect(q.calls).toBeLessThanOrEqual(300 / 20 + 5);
+    // 300 ms observées d'habitude ; plus si la machine est lente : même rythme maximal.
+    expect(q.calls).toBeLessThanOrEqual(elapsedMs / 20 + 5);
   });
 
   it("synchro plus longue que l'intervalle : une recherche de tâche par synchro, pas de rafale", async () => {

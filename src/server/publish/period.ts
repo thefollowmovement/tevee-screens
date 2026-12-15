@@ -128,12 +128,16 @@ export function repeatedHourSeason(date: Date): "summer" | "winter" | null {
   return minute === candidates[0]!.getTime() ? "summer" : "winter";
 }
 
-/** Date et heure de Paris lisibles, précisant l'heure d'été ou d'hiver quand elle existe deux fois. */
-export function formatPeriodDate(date: Date, locale: Locale = "fr"): string {
-  const text = locale === "fr" ? formatParisDateTime(date) : formatDateTime(locale, date);
+/** Ajoute « (heure d'été) » ou « (heure d'hiver) » à une date déjà écrite, seulement quand l'heure existe deux fois. */
+export function withRepeatedHourSeason(text: string, date: Date, locale: Locale): string {
   const season = repeatedHourSeason(date);
   if (!season) return text;
   return translate(locale, season === "summer" ? "period.summerTime" : "period.winterTime", { date: text });
+}
+
+/** Date et heure de Paris lisibles, précisant l'heure d'été ou d'hiver quand elle existe deux fois. */
+export function formatPeriodDate(date: Date, locale: Locale = "fr"): string {
+  return withRepeatedHourSeason(locale === "fr" ? formatParisDateTime(date) : formatDateTime(locale, date), date, locale);
 }
 
 /** Période d'affichage en clair : « Tout le temps », « Du … au … », « À partir du … », « Jusqu'au … ». */

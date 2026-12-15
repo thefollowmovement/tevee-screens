@@ -33,10 +33,20 @@ const PROGRAMMING_WORDS = [
 
 const XIBO_WORDS = /xibo|display ?group|groupes? d['’]écrans|layout|mise en page|playlist|widget|dataset|\bcms\b/i;
 
+/** Complément après « URL » (ou « requête ») : « de l'image », « du fichier », « d'une vidéo du menu » (deux au plus). */
+const FR_COMPLEMENT =
+  "(?:\\s+(?:d['’]|de\\s+l['’]|(?:de\\s+la|du|des|de)\\s+)(?:(?:une?|votre|vos|notre|nos|cette|cet|ce|ces)\\s+)?[\\p{L}\\p{N}-]+){0,2}";
 /** Précision entre « URL » (ou « requête ») et « invalide » : « saisie », « que vous avez envoyée », « you entered »… */
 const FR_DETAIL =
-  "(?:\\s+(?:que\\s+vous\\s+avez\\s+)?(?:saisie|entrée|indiquée|fournie|donnée|envoyée|reçue|transmise|demandée)s?)?";
+  "(?:\\s+(?:que\\s+vous\\s+avez\\s+)?(?:saisi|entré|indiqué|fourni|donné|envoyé|reçu|transmis|demandé|choisi)e?s?)?";
 const EN_DETAIL = "(?:\\s+(?:you(?:['’]ve)?\\s+)?(?:entered|typed|provided|given|gave|supplied|submitted|sent|received))?";
+/** « of the image », « for this video » : après « URL » seulement (« your request for a photo » est une phrase normale). */
+const EN_COMPLEMENT =
+  "(?:\\s+(?:of|for)\\s+(?:(?:the|this|that|your|an?|these|those)\\s+)?[\\p{L}\\p{N}-]+(?:\\s+(?!(?:that|which|who)\\s)[\\p{L}\\p{N}-]+)?)?";
+/** « manquante ou » dans « URL manquante ou invalide », « missing or » dans « URL is missing or invalid ». */
+const FR_OTHER = "(?:(?:manquante|absente|vide|incomplète|inconnue|incorrecte|expirée)s?(?:\\s+(?:ou|et)\\s+|\\s*/\\s*))?";
+const EN_OTHER_WORDS = "(?:missing|empty|blank|incomplete|unknown|incorrect|malformed|unsupported|expired)";
+const EN_OTHER = `(?:(?:either\\s+)?${EN_OTHER_WORDS}(?:\\s+(?:or|and)\\s+|\\s*/\\s*)|either\\s+)?`;
 
 /** Termes de programmation, tous sans ambiguïté avec le français ou l'anglais courant. */
 const PROGRAMMING: readonly RegExp[] = [
@@ -65,24 +75,28 @@ const PROGRAMMING: readonly RegExp[] = [
   // Codes du système : « ETIMEDOUT », « EACCES »…
   /\bE(?:CONN[A-Z]+|TIMEDOUT|ACCES|PERM|NOENT|PIPE|EXIST|MFILE|NOSPC|ISDIR|NOTDIR|NOTFOUND|AI_[A-Z]+|HOSTUNREACH|NETUNREACH|ADDRINUSE|BUSY|INVAL|ROFS)\b/,
   new RegExp(`(?<![\\p{L}\\p{N}.@/])(?:${KEY_ROOTS})\\.\\p{Ll}[\\p{L}\\p{N}_]*`, "u"),
-  // T42, T44 : « requête invalide », « URL non valide », « l'URL saisie est invalide », « pas une URL valide ».
+  // T42, T44, T45 : « requête invalide », « URL non-valide », « l'URL de l'image est invalide », « pas une URL valide ».
   new RegExp(
-    `(?<![\\p{L}\\p{N}_])(?:requ[êe]tes?|urls?)${FR_DETAIL}\\s+(?:(?:(?:est|sont|était|étaient|semble|semblent|paraît|paraissent)\\s+)?(?:invalides?|non\\s+valides?)` +
+    `(?<![\\p{L}\\p{N}_])(?:requ[êe]tes?|urls?)${FR_COMPLEMENT}${FR_DETAIL}\\s+(?:(?:(?:est|sont|était|étaient|semble|semblent|paraît|paraissent)\\s+)?${FR_OTHER}(?:invalides?|non[\\s-]+valides?)` +
       "|(?:n['’](?:est|était|étaient)|ne\\s+(?:sont|semble|semblent|paraît|paraissent))\\s+(?:pas|plus)\\s+valides?)(?![\\p{L}\\p{N}_])",
     "iu",
   ),
-  /(?<![\p{L}\p{N}_])(?:pas|plus)\s+(?:une\s+|des\s+|d['’])(?:requ[êe]tes?|urls?)\s+valides?(?![\p{L}\p{N}_])/iu,
-  // Mêmes formes en anglais : « invalid URL », « the request was invalid », « the URL you entered isn't valid », « not a valid URL ».
-  /(?<![\p{L}\p{N}_])invalid\s+(?:requests?|urls?)(?![\p{L}\p{N}_])/iu,
   new RegExp(
-    `(?<![\\p{L}\\p{N}_])(?:requests?|urls?)${EN_DETAIL}\\s+(?:(?:is|are|was|were|seems?|looks?)\\s+)?(?:invalid|not\\s+valid)(?![\\p{L}\\p{N}_])`,
+    `(?<![\\p{L}\\p{N}_])(?:pas|plus)\\s+(?:une\\s+|des\\s+|d['’])(?:requ[êe]tes?|urls?)${FR_COMPLEMENT}\\s+valides?(?![\\p{L}\\p{N}_])`,
+    "iu",
+  ),
+  // Mêmes formes en anglais : « invalid or missing URL », « the request is no longer valid », « the URL of the image
+  // isn't valid », « not a valid image URL ».
+  new RegExp(
+    `(?<![\\p{L}\\p{N}_])invalid(?:(?:\\s+(?:or|and)\\s+|\\s*/\\s*)${EN_OTHER_WORDS})?\\s+(?:requests?|(?:[\\p{L}\\p{N}-]+\\s+)?urls?)(?![\\p{L}\\p{N}_])`,
     "iu",
   ),
   new RegExp(
-    `(?<![\\p{L}\\p{N}_])(?:requests?|urls?)${EN_DETAIL}\\s+(?:is|are|was|were)n['’]t\\s+valid(?![\\p{L}\\p{N}_])`,
+    `(?<![\\p{L}\\p{N}_])(?:requests?|urls?${EN_COMPLEMENT})${EN_DETAIL}\\s+(?:(?:(?:is|are|was|were|seems?|looks?)\\s+)?(?:${EN_OTHER}invalid|(?:not|no\\s+longer)\\s+valid)` +
+      "|(?:is|are|was|were)n['’]t\\s+valid)(?![\\p{L}\\p{N}_])",
     "iu",
   ),
-  /(?:(?<![\p{L}\p{N}_])not|n['’]t)\s+(?:an?\s+|the\s+)?valid\s+(?:requests?|urls?)(?![\p{L}\p{N}_])/iu,
+  /(?:(?<![\p{L}\p{N}_])(?:not|no\s+longer)|n['’]t)\s+(?:an?\s+|the\s+)?valid\s+(?:requests?|(?:[\p{L}\p{N}-]+\s+)?urls?)(?![\p{L}\p{N}_])/iu,
   // « MIME » seul en majuscules, « type MIME » / « MIME type » quelle que soit la casse (pas le mime, l'artiste).
   /(?<![\p{L}\p{N}_])MIME(?![\p{L}\p{N}_])/u,
   /(?<![\p{L}\p{N}_])(?:types?[\s-]+mime|mime[\s-]*types?)(?![\p{L}\p{N}_])/iu,

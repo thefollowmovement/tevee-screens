@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 afterAll(closeSharedDatabase);
 
-const plain = (text: string) => text.replaceAll(" ", " ");
+const plain = (text: string) => text.replaceAll("\u00a0", " ");
 
 async function insertAlert(createdAt: string, resolvedAt: string | null = null) {
   await b.handle.db.insert(alerts).values({

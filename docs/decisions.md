@@ -1409,6 +1409,16 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 
 ## 2026-12-15 — T44 : alertes et journal de l'équipe Tevee, derniers textes
 - **Heure répétée d'octobre** : l'heure d'ouverture d'une alerte dit « (heure d'été, heure de Paris) » ou « (heure d'hiver, heure de Paris) » pendant l'heure qui existe deux fois, et seulement là : page des alertes de l'équipe (français et anglais) et e-mail. Page du commerçant : « (heure d'été) » ou « (heure d'hiver) » après l'heure d'ouverture et de résolution, car la page annonce déjà « Heures de Paris. ». Le choix vient toujours de `repeatedHourSeason`. L'instant exact (`dateTime`) ne change pas.
-- **Non concernés par ce ticket** : la page « Écarts avec Xibo », les étapes de préparation d'un écran et la colonne « date » du journal d'audit gardent l'heure seule.
+- **Autres dates** (page « Écarts avec Xibo », préparation d'un écran, journal d'audit…) : fait en T45.
 - **Journal d'audit** : sur une ligne de tâche (action `job.…`), `type` est affiché avec son nom lisible (`auditDetailsForDisplay`, `src/app/admin/journal/labels.ts`). C'est la seule clé du journal qui porte un type de tâche. Le `type` d'un média ou d'une alerte, et une valeur inconnue, restent tels quels. La base n'est pas modifiée ; la coupe à 300 est faite après.
 - **Détecteur de jargon** : refuse aussi « The request was invalid », « Not a valid URL », « L'URL saisie est invalide », « Type Mime » et leurs variantes. Aucun texte des dictionnaires n'était concerné.
+
+## 2026-12-15 — T45 : heure répétée d'octobre, dernières pages
+- **Pages complétées** : écarts avec Xibo, préparation d'un écran (créée, terminée, prochain essai), dernier contact, dernière publication, colonne « date » du journal, et « Demandée le … » côté commerçant. « heure d'été » ou « heure d'hiver » n'apparaît que pendant l'heure qui existe deux fois ; le reste de l'année, les textes n'ont pas changé.
+- **Une seule règle** : `repeatedHourSeason` (`src/server/publish/period.ts`) décide partout. Deux façons de l'écrire :
+  - le texte dit « heure de Paris » : mettre `{season}` juste avant dans le dictionnaire et passer par `parisTimeTemplate` (ou `repeatedHourPrefix`), dans `src/server/admin/format.ts`. Résultat : « (heure d'été, heure de Paris) », jamais deux parenthèses ;
+  - la date est seule : `formatPeriodDate`, ou `withRepeatedHourSeason` si la date est déjà écrite (journal, avec les secondes). Résultat : « 25/10/2026 02:30:05 (heure d'été) ».
+- `adminDateTime` donne la date sans cette précision : ne pas l'afficher seule. La page des alertes garde ses trois textes de T44.
+- **Non concernées** : les heures de capture et le résultat « Revérifier » (`formatCaptureTime`).
+- **Détecteur de jargon** : refuse aussi « The request is no longer valid », « Invalid or missing URL », « L'URL de l'image est invalide », « URL non-valide » et leurs variantes. « Your request for … » reste permis. Aucun texte des dictionnaires n'était concerné.
+- **Tests de la boucle du worker** : trois tests attendaient un temps fixe puis exigeaient un minimum ; ils attendent maintenant ce minimum (règle T43). Le maximum est calculé sur le temps réellement écoulé.

@@ -3,13 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EspaceClient } from "@/components/espace-shell";
 import { DEFAULT_LOCALE, interpolateParts, translate, translateRef, translator, type Locale, type Translator } from "@/i18n";
-import { formatDateTime } from "@/i18n/format";
 import { NotFoundError } from "@/server/auth";
 import { requireClientSpace } from "@/server/auth/next";
 import { listLibrary, type LibraryItem } from "@/server/media/library";
 import { getScreenContent, type PublicationState, type ScreenContent, type ScreenContentItem } from "@/server/publish";
-import { formatPeriod, toParisInputValue } from "@/server/publish/period";
-import { formatParisDateTime } from "@/server/screens/format";
+import { formatPeriod, formatPeriodDate, toParisInputValue } from "@/server/publish/period";
 import { getRequestLocale } from "@/server/i18n/request";
 import { loadScreenCard, type ScreenCard } from "@/server/screens/overview";
 import { stateLabel } from "../../mediatheque/format";
@@ -247,7 +245,7 @@ function PublicationSteps({ publication, locale }: { publication: PublicationSta
           {interpolateParts(t("editScreen.requestedOn", { date: "{date}" }), {
             date: (
               <time key="demande" dateTime={requestedAt.toISOString()}>
-                {locale === "fr" ? formatParisDateTime(requestedAt) : formatDateTime(locale, requestedAt)}
+                {formatPeriodDate(requestedAt, locale)}
               </time>
             ),
           })}

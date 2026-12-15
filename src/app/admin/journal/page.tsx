@@ -7,6 +7,7 @@ import { adminDateTime } from "@/server/admin/format";
 import { AccessDeniedError, clampPage, getDataAccess, NotFoundError } from "@/server/auth";
 import { requireAdminSpace } from "@/server/auth/next";
 import { getRequestLocale } from "@/server/i18n/request";
+import { withRepeatedHourSeason } from "@/server/publish/period";
 import { truncateGraphemes } from "@/server/text";
 import { auditActionLabel, auditDetailsForDisplay } from "./labels";
 
@@ -140,7 +141,9 @@ export default async function JournalPage({ searchParams }: PageProps<"/admin/jo
               {result.rows.map((row) => (
                 <tr key={row.id} data-testid="ligne-journal" className="border-t border-[#ECE1E6] align-top">
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <time dateTime={row.createdAt.toISOString()}>{adminDateTime(locale, row.createdAt, { seconds: true })}</time>
+                    <time dateTime={row.createdAt.toISOString()}>
+                      {withRepeatedHourSeason(adminDateTime(locale, row.createdAt, { seconds: true }), row.createdAt, locale)}
+                    </time>
                   </td>
                   <td className="px-4 py-3 break-words">
                     <span className="font-semibold">{row.actorName ?? t("admin.log.unknownUser")}</span>

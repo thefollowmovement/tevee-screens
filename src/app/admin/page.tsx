@@ -4,13 +4,13 @@ import { Fragment, type ReactNode } from "react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { DEFAULT_LOCALE, interpolateParts, translate, type Locale } from "@/i18n";
 import { adminTemplate, adminTranslator, srName, translateAdmin, translateAdminPlural, type AdminKey } from "@/i18n/admin";
-import { adminDateTime } from "@/server/admin/format";
 import { loadAdminOverview, type AdminClientRow } from "@/server/admin/overview";
 import { requireAdminSpace } from "@/server/auth/next";
 import { loadAdminAlerts } from "@/server/alerts/view";
 import { listBlockedDeletions } from "@/server/media/library";
 import { getDataAccess } from "@/server/auth";
 import { getRequestLocale } from "@/server/i18n/request";
+import { formatPeriodDate } from "@/server/publish/period";
 import { debloquerMedia, ouvrirEspace } from "./actions";
 import { AlertesSection } from "./alertes-section";
 import { AssignForm } from "./ecrans/formulaires";
@@ -169,10 +169,10 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                       <p className="font-semibold break-words text-prune-noir">{t("admin.quoted", { name: s.name })}</p>
                       <p className="text-sm text-prune/75">
                         {t("admin.screenLine", { id: s.xiboDisplayId, state: s.stateLabel, lastContact: s.lastContact })}
-                        {s.lastSeenAt && (
+                        {s.lastSeenAt && s.lastSeenAtIso && (
                           <>
                             {" "}
-                            <ParisTime locale={locale} text={s.lastSeenAt} iso={s.lastSeenAtIso ?? undefined} />
+                            <ParisTime locale={locale} text={s.lastSeenAt} iso={s.lastSeenAtIso} />
                           </>
                         )}
                       </p>
@@ -395,7 +395,7 @@ function ClientsTable({
               <span className={mobileLabel}>{t("admin.overview.label.lastPublished")} </span>
               <span data-testid="derniere-publication">
                 {c.lastPublishedAt ? (
-                  <time dateTime={c.lastPublishedAt.toISOString()}>{adminDateTime(locale, c.lastPublishedAt)}</time>
+                  <time dateTime={c.lastPublishedAt.toISOString()}>{formatPeriodDate(c.lastPublishedAt, locale)}</time>
                 ) : (
                   t("admin.overview.never")
                 )}
