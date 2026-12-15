@@ -26,7 +26,7 @@ describe("Défaut 1 (bloquant) : nom invisible ou trompeur accepté", () => {
     ["séparateur de ligne (U+2028)", "Promo Noël"],
     ["séparateur de paragraphe (U+2029)", "Promo Noël"],
     ["espace sans chasse au milieu (U+200B)", "Pro​mo"],
-  ])("%s : refusé comme caractère non autorisé", (_, name) => {
+  ])("%s : refusé comme caractère invisible non accepté", (_, name) => {
     const r = validateCampaignRule(input(name), NOW);
     expect(r.ok ? null : r.errors.name).toBe(M.nameInvalid);
   });

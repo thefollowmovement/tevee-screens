@@ -90,8 +90,8 @@ describe("QA T14u tour 3 — refus traduits de bout en bout (garde réelle)", ()
     const e = await erreur(f.data.campaigns.create(f.ctx.a, { ...VALIDE, name: "Promo\u0007" }));
     expect(e).toBeInstanceOf(ValidationError);
     const v = e as ValidationError;
-    expect(localizedErrorMessage("fr", v)).toBe("Le nom contient un caractère non autorisé.");
-    expect(localizedErrorMessage("en", v)).toBe("The name contains a character that isn't allowed.");
+    expect(localizedErrorMessage("fr", v)).toBe("Le nom contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau.");
+    expect(localizedErrorMessage("en", v)).toBe("The name contains a hidden character that isn't allowed: clear the name, then type it again.");
   });
 
   it("campagne brute, admin dans l'espace de A : heure de fin piégée → même message que pour le client", async () => {

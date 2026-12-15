@@ -359,7 +359,7 @@ describe("QA2 T16b1 — éléments : durée, fin avant début, bornes 2000/2037"
     }
     expect(localizedErrorMessage("en", caught as InstanceType<typeof ValidationError>)).toBe(en["period.invalidDate"]);
     expect(localizedErrorMessage("fr", caught as InstanceType<typeof ValidationError>)).toBe(
-      "Date de la période d'affichage invalide.",
+      "Une date de la période d'affichage n'est pas valide : choisissez de nouveau la date et l'heure.",
     );
   });
 });
@@ -482,17 +482,25 @@ describe("QA2 T16b1 — suppression en échec en anglais : générique de suppre
       .replace(/&amp;/g, "&");
   const visible = (html: string) => decode(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
-  it("stateLabel : message inconnu / liste d'endroits → « Deletion failed: The deletion couldn't… », jamais l'envoi", async () => {
+  it("stateLabel : message inconnu → « Deletion failed: The deletion couldn't… », jamais l'envoi", async () => {
     const { stateLabel } = await import("@/app/(client)/mediatheque/format");
-    for (const message of [
-      "Xibo HTTP 500 /api/library/12",
-      "Ce média est encore utilisé : Écran Vitrine, Campagne Noël",
-      "",
-    ]) {
+    for (const message of ["Xibo HTTP 500 /api/library/12", ""]) {
       const label = stateLabel({ kind: "delete_failed", message, technical: null, blocked: false }, "en");
       expect(label).toBe(`Deletion failed: ${en["mediaError.deleteFailedGeneric"]}`);
       expect(label).not.toContain(en["mediaError.uploadFailedGeneric"]);
     }
+    // Encore utilisé (liste d'endroits en français) → même sens en anglais, sans la liste (T39).
+    expect(
+      stateLabel(
+        {
+          kind: "delete_failed",
+          message: "Ce média est encore utilisé : Écran Vitrine, Campagne Noël",
+          technical: null,
+          blocked: false,
+        },
+        "en",
+      ),
+    ).toBe(`Deletion failed: ${en["mediaError.stillUsed"]}`);
     // Message connu de suppression → sa traduction.
     expect(
       stateLabel(
@@ -510,7 +518,7 @@ describe("QA2 T16b1 — suppression en échec en anglais : générique de suppre
     ).toBe(fr["mediaState.deleteFailed"].replace("{message}", fr["mediaError.deleteFailedGeneric"]));
   });
 
-  it("page médiathèque en anglais : suppression en échec (Xibo 500, encore utilisé côté serveur) → générique de suppression", async () => {
+  it("page médiathèque en anglais : suppression en échec (Xibo 500, encore utilisé côté serveur) → « encore utilisé » en anglais, sans la liste", async () => {
     const { db } = f.handle;
     await db.insert(jobs).values({
       clientId: f.ids.A,
@@ -526,7 +534,7 @@ describe("QA2 T16b1 — suppression en échec en anglais : générique de suppre
       (await page({ params: Promise.resolve({}), searchParams: Promise.resolve({}) } as never)) as ReactElement,
     );
     const text = visible(html);
-    expect(text).toContain(`Deletion failed: ${en["mediaError.deleteFailedGeneric"]}`);
+    expect(text).toContain(`Deletion failed: ${en["mediaError.stillUsed"]}`);
     expect(text).not.toContain(en["mediaError.uploadFailedGeneric"]);
     expect(html).not.toMatch(/HTTP 409|xibo/i);
   });

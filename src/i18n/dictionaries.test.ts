@@ -4,6 +4,7 @@
 // (voir le `@ts-expect-error` plus bas : si l'erreur disparaissait, le
 // typecheck échouerait).
 import { describe, expect, it } from "vitest";
+import { findClientJargon, findProgrammingJargon } from "@/test-utils/jargon";
 import { en, type Dictionary } from "./en";
 import { fr } from "./fr";
 import {
@@ -54,15 +55,17 @@ describe("dictionnaires : parité français / anglais", () => {
     }
   });
 
-  it("aucun mot de Xibo dans ce que voit le commerçant (seul le menu admin peut le nommer)", () => {
+  it("aucun mot de Xibo ni terme technique (code d'erreur, chemin, programmation) dans ce que voit le commerçant", () => {
+    const found: string[] = [];
     for (const locale of LOCALES) {
       for (const key of keys) {
-        if (key.startsWith("nav.admin.")) continue;
-        expect(DICTIONARIES[locale][key].toLowerCase(), `${locale} ${key}`).not.toMatch(
-          /xibo|display group|layout|playlist|widget|api\b|http/,
-        );
+        const text = DICTIONARIES[locale][key];
+        // Seul le menu de l'équipe Tevee peut nommer Xibo (jamais un terme de programmation).
+        const jargon = key.startsWith("nav.admin.") ? findProgrammingJargon(text) : findClientJargon(text);
+        if (jargon !== null) found.push(`${locale} ${key} : « ${jargon} » dans « ${text} »`);
       }
     }
+    expect(found).toEqual([]);
   });
 
   it("une clé manquante en anglais est une erreur de typecheck", () => {

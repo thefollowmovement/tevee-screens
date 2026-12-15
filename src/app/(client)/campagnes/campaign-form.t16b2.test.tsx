@@ -142,7 +142,7 @@ describe("T16b2 : formulaire de campagne en anglais", () => {
     expect(await screen.findByTestId("erreur-formulaire")).toHaveTextContent("Check the fields marked below.");
     expect(screen.getByTestId("erreur-champ-name")).toHaveTextContent("Give the campaign a name.");
     // « Déjà terminée » reconnu en anglais : sous la section « When? », pas sous la date de fin.
-    expect(screen.getByTestId("erreur-champ-quand")).toHaveTextContent("This campaign would already be over.");
+    expect(screen.getByTestId("erreur-champ-quand")).toHaveTextContent("This campaign would already be over: choose upcoming dates.");
     expect(screen.queryByTestId("erreur-champ-endDate")).toBeNull();
   });
 

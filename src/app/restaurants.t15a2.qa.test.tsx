@@ -363,9 +363,9 @@ describe("QA noms de restaurant limites", () => {
       ["", "Le nom du restaurant doit faire entre 1 et 100 caractères."],
       ["    ", "Le nom du restaurant doit faire entre 1 et 100 caractères."],
       ["é".repeat(101), "Le nom du restaurant doit faire entre 1 et 100 caractères."],
-      ["Bar\u0007Tabac", "Le nom du restaurant contient des caractères invalides."],
-      ["Bar\nTabac", "Le nom du restaurant contient des caractères invalides."],
-      ["Bar\u0000", "Le nom du restaurant contient des caractères invalides."],
+      ["Bar\u0007Tabac", "Le nom du restaurant contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau."],
+      ["Bar\nTabac", "Le nom du restaurant contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau."],
+      ["Bar\u0000", "Le nom du restaurant contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau."],
     ] as const) {
       expect(
         await c.enregistrerRestaurant(idle, form({ restaurantId: ids.montmartre, nom, fermeture: "", espaceClientId: f.ids.A })),
@@ -404,7 +404,7 @@ describe("QA noms de restaurant limites", () => {
     const a = await admin();
     expect(await a.creerRestaurant(idle, form({ clientId: f.ids.A, nom: "Gare\u0007" }))).toMatchObject({
       status: "error",
-      message: "Le nom du restaurant contient des caractères invalides.",
+      message: "Le nom du restaurant contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau.",
     });
     for (const clientId of [UNKNOWN_UUID, "", "x".repeat(5000), "a\u0000b"]) {
       expect(await a.creerRestaurant(idle, form({ clientId, nom: "Gare" })), clientId.slice(0, 20)).toMatchObject({

@@ -125,8 +125,9 @@ async function uploadResponse(
 ): Promise<Response> {
   if (!isSameOrigin(request)) return refuse(403, NOT_SAME_ORIGIN);
   if (!session) return refuse(401, NOT_SIGNED_IN);
-  if (!session.client) return refuse(403, "Ouvrez l'espace d'un client pour importer un média.");
-  // Espace changé dans un autre onglet depuis l'affichage de la page.
+  // Espace quitté ou changé dans un autre onglet depuis l'affichage de la page
+  // (la médiathèque n'existe que dans un espace) : texte traduit (T39).
+  if (!session.client) return refuse(403, translate("fr", "error.otherTab"));
   if (request.headers.get(SPACE_HEADER) !== session.client.id) {
     return refuse(409, translate("fr", "error.otherTab"));
   }

@@ -228,7 +228,7 @@ export function screenItemsRepository(db: Database) {
     async reorder(ctx: AccessContext, screenId: string, itemIds: readonly string[]): Promise<ScreenItem[]> {
       return db.transaction(async (tx) => {
         const screen = await findVisibleScreen(tx, ctx, screenId);
-        if (!Array.isArray(itemIds)) throw new ValidationError("Ordre invalide.");
+        if (!Array.isArray(itemIds)) throw new ValidationError({ key: "editor.orderInvalid" });
         for (const id of itemIds) assertIdentifier(id, "élément");
         const current = await tx
           .select()
@@ -242,9 +242,7 @@ export function screenItemsRepository(db: Database) {
           itemIds.length !== current.length ||
           itemIds.some((id) => !known.has(id))
         ) {
-          throw new ValidationError(
-            "La liste a changé entre-temps (élément ajouté ou retiré ailleurs) : rechargez la page puis recommencez.",
-          );
+          throw new ValidationError({ key: "editor.orderInvalid" });
         }
         for (const [position, id] of itemIds.entries()) {
           await tx

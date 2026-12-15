@@ -417,7 +417,7 @@ describe("T16b1 : commerçant réglé en anglais", () => {
       ),
     ).toEqual({
       status: "error",
-      message: "Screen not found.",
+      message: "Screen not found. Reload the page.",
     });
     expect(
       await editeur.ajouterMedia(
@@ -452,6 +452,8 @@ describe("T16b1 : commerçant réglé en anglais", () => {
       form({ screenId: ids.vitrine, espaceClientId: f.ids.A, itemIds: "x" }),
     );
     expect(order.message).not.toMatch(/[àâçéèêëîïôûùü«»]/);
+    // T39 : liste périmée → « rechargez la page », pas « vérifiez votre saisie ».
+    expect(order.message).toBe(en["editor.orderInvalid"]);
   });
 });
 

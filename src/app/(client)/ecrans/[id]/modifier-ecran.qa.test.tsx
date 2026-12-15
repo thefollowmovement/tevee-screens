@@ -456,7 +456,7 @@ describe("QA T08b — réordonner", () => {
   it("liste énorme (1001 identifiants) : refus rapide sans lecture", async () => {
     await as("a");
     const r = await reorder(ids.vitrine, Array.from({ length: 1001 }, (_, i) => `id-${i}`));
-    expect(r).toEqual({ status: "error", message: "Ordre invalide : rechargez la page puis recommencez." });
+    expect(r).toEqual({ status: "error", message: "La liste a changé entre-temps (élément ajouté ou retiré ailleurs) : rechargez la page puis recommencez." });
   });
 
   it("écran vide, liste vide : accepté sans effet", async () => {

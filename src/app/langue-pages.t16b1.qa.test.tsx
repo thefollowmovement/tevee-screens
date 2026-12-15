@@ -358,7 +358,7 @@ describe("QA T16b1 — gérant limité à Bastille, en anglais", () => {
     fd.set("espaceClientId", f.ids.A);
     expect(await ecrans.rafraichirCapture({ status: "idle", message: null }, fd)).toEqual({
       status: "error",
-      message: "Screen not found.",
+      message: "Screen not found. Reload the page.",
     });
   });
 });

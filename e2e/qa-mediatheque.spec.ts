@@ -262,7 +262,7 @@ test("glisser-déposer : plusieurs fichiers d'un coup, un refusé n'empêche pas
   const list = page.getByRole("list", { name: "Fichiers envoyés" });
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(list.getByRole("alert").filter({ hasText: "Format non pris en charge" })).toHaveCount(1);
-  await expect(list.getByRole("alert").filter({ hasText: "Le fichier est vide." })).toHaveCount(1);
+  await expect(list.getByRole("alert").filter({ hasText: "Le fichier est vide : choisissez un autre fichier." })).toHaveCount(1);
   await expect(list.getByRole("listitem").filter({ hasText: good })).toContainText("Reçu : envoi vers les écrans en cours");
   await expect(page.getByRole("heading", { name: good })).toBeVisible();
   await page.context().close();

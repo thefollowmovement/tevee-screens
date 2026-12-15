@@ -96,7 +96,7 @@ const MIDNIGHT = "24:00";
 
 /** Champs du « quand » : changer l'un d'eux ramène l'aperçu sur sa semaine de départ. */
 const TIMING_KEYS: readonly (keyof FormValues)[] = ["frequency", "weekdays", "allDay", "startTime", "endTime", "startDate", "endDate"];
-/** Champs reliés au message global du « quand » (« Cette campagne serait déjà terminée. »). */
+/** Champs reliés au message global du « quand » (« Cette campagne serait déjà terminée… »). */
 const WHEN_FIELDS: readonly CampaignRuleField[] = ["startDate", "endDate", "startTime", "endTime"];
 
 /** « (tout le restaurant Bastille et tout le restaurant Nation) », “(all of Bastille and all of Nation)”, vide si aucun restaurant entier. */
@@ -397,7 +397,7 @@ export function CampaignForm({
     );
   }
 
-  // « Cette campagne serait déjà terminée. » concerne tout le « quand » (la date de
+  // « Cette campagne serait déjà terminée… » concerne tout le « quand » (la date de
   // fin peut être vide ou désactivée) : affiché sous la section « Quand ? » et
   // relié aux champs de dates et d'heures.
   const whenError = isAlreadyEnded(errors.endDate, locale) ? errors.endDate : undefined;

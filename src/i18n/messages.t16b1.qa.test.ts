@@ -211,8 +211,8 @@ describe("QA T16b1 — localizeMediaMessage", () => {
     [NOT_SENT_MESSAGE, "mediaError.notSent"],
     // Textes encore écrits en dur dans le moteur des médias : doivent rester
     // identiques au dictionnaire pour être retrouvés.
-    ["Fichier invalide.", "mediaError.invalidFile"],
-    ["Aucun fichier reçu.", "mediaError.noFile"],
+    ["Ce fichier n'a pas pu être lu : réessayez ou choisissez un autre fichier.", "mediaError.invalidFile"],
+    ["Aucun fichier reçu : choisissez un fichier, puis réessayez.", "mediaError.noFile"],
     ["Envoi interrompu.", "mediaError.interrupted"],
     ["Ce média est en cours de suppression.", "mediaError.beingDeleted"],
     [UPLOAD_IN_PROGRESS, "mediaError.stillUploading"],

@@ -257,7 +257,7 @@ describe("T16b2 : refus de validation par code", () => {
     // Textes français écrits en toutes lettres : identiques à T09a.
     expect(MESSAGES.nameTooLong).toBe("Le nom doit faire 80 caractères au plus.");
     expect(MESSAGES.dateOutOfRange).toBe("Choisissez une date entre le 1er janvier 2000 et le 31 décembre 2037.");
-    expect(MESSAGES.alreadyEnded).toBe("Cette campagne serait déjà terminée.");
+    expect(MESSAGES.alreadyEnded).toBe("Cette campagne serait déjà terminée : choisissez des dates à venir.");
     expect(validateCampaignRule(input({ startDate: "1999-01-01" }), NOW, { locale: "en" })).toEqual({
       ok: false,
       errors: { startDate: "Choose a date between January 1, 2000 and December 31, 2037." },
@@ -287,7 +287,7 @@ describe("T16b2 : refus de validation par code", () => {
     const cross = validateCampaignRule(input({ startTime: "22:00", endTime: "01:00" }), NOW, { locale: "en" });
     expect(cross.ok || cross.errors.endTime).toBe(en["campaignError.crossesMidnight"]);
     const ended = validateCampaignRule(input({ startDate: "2026-01-01", endDate: "2026-01-31" }), NOW, { creating: true, locale: "en" });
-    expect(ended.ok || ended.errors.endDate).toBe("This campaign would already be over.");
+    expect(ended.ok || ended.errors.endDate).toBe("This campaign would already be over: choose upcoming dates.");
     expect(ended.ok || ended.errors.endDate).not.toBe(fr["campaignError.alreadyEnded"]);
   });
 });

@@ -183,7 +183,7 @@ describe("dictionnaires : cas limites", () => {
   });
 });
 
-describe("français par défaut : textes identiques à ceux d'avant T16a", () => {
+describe("français par défaut : textes identiques à ceux d'avant T16a (deux refus réécrits en T39)", () => {
   // Textes écrits en dur dans le code de `develop` avant T16a (f108ac4).
   it.each<[MessageKey, string]>([
     ["meta.login", "Connexion — Tevee Screens"],
@@ -230,8 +230,8 @@ describe("français par défaut : textes identiques à ceux d'avant T16a", () =>
     ["error.login.tooManyAttemptsLater", "Trop de tentatives, réessayez plus tard."],
     ["error.restaurant.nameTaken", "Un restaurant de ce nom existe déjà."],
     ["error.restaurant.closingTimeInvalid", "Indiquez une heure au format HH:MM (ex. 22:30)."],
-    ["error.restaurant.openAllDayInvalid", "Réglage « Ouvert 24 h/24 » invalide."],
-    ["error.restaurant.nameInvalidCharacters", "Le nom du restaurant contient des caractères invalides."],
+    ["error.restaurant.openAllDayInvalid", "Le réglage « Ouvert 24 h/24 » n'a pas pu être lu : rechargez la page, puis recommencez."],
+    ["error.restaurant.nameInvalidCharacters", "Le nom du restaurant contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau."],
   ])("%s = « %s »", (key, previous) => {
     expect(fr[key]).toBe(previous);
   });

@@ -35,7 +35,7 @@ const CASES: [MessageRef, string][] = [
     { key: "editor.durationOutOfRange" },
     "La durée doit être un nombre entier de secondes, entre 1 seconde et 24 heures.",
   ],
-  [{ key: "period.invalidDate" }, "Date de la période d'affichage invalide."],
+  [{ key: "period.invalidDate" }, "Une date de la période d'affichage n'est pas valide : choisissez de nouveau la date et l'heure."],
   [
     { key: "period.endBeforeStart" },
     "La fin de la période d'affichage doit être après son début.",

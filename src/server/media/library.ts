@@ -85,17 +85,42 @@ const MEDIA_MESSAGE_KEYS = [
 ] as const satisfies readonly MessageKey[];
 const MEDIA_MESSAGE_BY_FRENCH = new Map<string, MessageKey>(MEDIA_MESSAGE_KEYS.map((key) => [translate("fr", key), key]));
 
+/**
+ * T39 : anciens textes français encore enregistrés dans des tâches en échec
+ * (`job.error`), gardés comme alias du texte actuel. Changer le texte d'une clé
+ * enregistrée en base = ajouter ici l'ancien texte, mot pour mot.
+ */
+const FORMER_TEXTS = new Map<string, MessageKey>([
+  [
+    "Les vidéos MOV (iPhone) ne peuvent pas être converties sur le serveur pour le moment : exportez-la en MP4, puis réessayez.",
+    "mediaError.movNeedsConversion",
+  ],
+]);
+
+/**
+ * Messages lisibles dont la suite varie (durée, liste d'endroits en français),
+ * reconnus par leur début → même sens sans le détail, pour une autre langue.
+ */
+const READABLE_PREFIXES = [
+  ["La vidéo est trop longue à préparer (", "mediaError.videoTooLong"],
+  ["Ce média est encore utilisé : ", "mediaError.stillUsed"],
+] as const satisfies readonly (readonly [string, MessageKey])[];
+
 /** Clé d'un message média français connu, ou undefined. */
 export function knownMediaMessageKey(frenchText: string): MessageKey | undefined {
-  return MEDIA_MESSAGE_BY_FRENCH.get(frenchText);
+  return (
+    MEDIA_MESSAGE_BY_FRENCH.get(frenchText) ??
+    FORMER_TEXTS.get(frenchText) ??
+    READABLE_PREFIXES.find(([prefix]) => frenchText.startsWith(prefix))?.[1]
+  );
 }
 
 /**
  * Texte d'un message média dans la langue demandée. Français : inchangé.
- * Autre langue : message connu → traduit ; message inconnu (ex. avec une
- * durée ou une liste d'endroits) → message générique du contexte (`fallback` :
- * échec d'envoi par défaut, échec de suppression pour une suppression),
- * jamais une phrase française.
+ * Autre langue : message connu (même avec une durée ou une liste d'endroits,
+ * T39) → traduit ; message inconnu → message générique du contexte
+ * (`fallback` : échec d'envoi par défaut, échec de suppression pour une
+ * suppression), jamais une phrase française.
  */
 export function localizeMediaMessage(
   locale: Locale,
@@ -116,12 +141,14 @@ const READABLE_EXACT = new Set([
   translate("fr", "mediaError.fileMissing"),
   translate("fr", "mediaError.videoBroken"),
 ]);
-const READABLE_PREFIXES = ["La vidéo est trop longue à préparer (", "Ce média est encore utilisé : "];
 
 /** Message d'une tâche en échec, lisible par le commerçant. */
 export function clientMessageForJob(job: Pick<Job, "type" | "error">): string {
   const error = job.error?.trim() ?? "";
-  if (READABLE_EXACT.has(error) || READABLE_PREFIXES.some((p) => error.startsWith(p))) return error;
+  if (READABLE_EXACT.has(error) || READABLE_PREFIXES.some(([prefix]) => error.startsWith(prefix))) return error;
+  // Tâche en échec avant T39 : texte actuel plutôt que l'ancien.
+  const former = FORMER_TEXTS.get(error);
+  if (former) return translateRef("fr", { key: former });
   if (job.type === "delete_media") {
     // Xibo refuse : le média est encore utilisé chez lui (voir IN_USE_IN_XIBO).
     if (error.startsWith("Xibo indique que ce média est encore utilisé")) return DELETE_NEEDS_TEVEE;

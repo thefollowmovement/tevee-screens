@@ -9,14 +9,17 @@ import { createDeleteMediaHandler, createUploadMediaHandler, IN_USE_IN_XIBO } fr
 import { runNextJob, type JobHandlers } from "@/worker/jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "@/worker/test-utils";
 import { deleteMedia } from "./delete";
+import { translate } from "@/i18n";
 import { MOV_NEEDS_CONVERSION } from "./formats";
 import { importMedia, type MediaServiceDeps } from "./import";
 import {
   clientMessageForJob,
   DELETE_FAILED_GENERIC,
   DELETE_NEEDS_TEVEE,
+  knownMediaMessageKey,
   listBlockedDeletions,
   listLibrary,
+  localizeMediaMessage,
   mediaState,
   mediaStateById,
   retryUpload,
@@ -85,6 +88,27 @@ describe("messages des tâches pour le commerçant", () => {
     expect(clientMessageForJob(job("upload_media", MOV_NEEDS_CONVERSION))).toBe(MOV_NEEDS_CONVERSION);
     const inUse = "Ce média est encore utilisé : l'écran « Vitrine ». Retirez-le d'abord de ces endroits.";
     expect(clientMessageForJob(job("delete_media", inUse))).toBe(inUse);
+  });
+
+  it("tâche en échec avant T39 (ancien texte MOV en base) : toujours reconnue, texte actuel dans chaque langue", () => {
+    // Écrit en toutes lettres : c'est le texte déjà enregistré dans des tâches.
+    const former =
+      "Les vidéos MOV (iPhone) ne peuvent pas être converties sur le serveur pour le moment : exportez-la en MP4, puis réessayez.";
+    expect(former).not.toBe(MOV_NEEDS_CONVERSION);
+    const shown = clientMessageForJob(job("upload_media", former));
+    expect(shown).toBe(MOV_NEEDS_CONVERSION);
+    expect(localizeMediaMessage("en", shown)).toBe(translate("en", "mediaError.movNeedsConversion"));
+    expect(knownMediaMessageKey(former)).toBe("mediaError.movNeedsConversion");
+    expect(localizeMediaMessage("en", former)).toBe(translate("en", "mediaError.movNeedsConversion"));
+  });
+
+  it("durée ou liste d'endroits (texte variable du worker) : même sens en anglais, pas « réessayez plus tard » (T39)", () => {
+    const tooLong =
+      "La vidéo est trop longue à préparer (plus de 20 min) : raccourcissez-la ou réduisez sa qualité, puis importez-la de nouveau.";
+    const inUse = "Ce média est encore utilisé : l'écran « Vitrine ». Retirez-le d'abord de ces endroits.";
+    expect(localizeMediaMessage("fr", tooLong)).toBe(tooLong);
+    expect(localizeMediaMessage("en", tooLong)).toBe(translate("en", "mediaError.videoTooLong"));
+    expect(localizeMediaMessage("en", inUse, "mediaError.deleteFailedGeneric")).toBe(translate("en", "mediaError.stillUsed"));
   });
 
   it("aucun message générique ne contient de jargon", () => {

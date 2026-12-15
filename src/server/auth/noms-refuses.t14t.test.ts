@@ -54,8 +54,8 @@ describe("média : renommer", () => {
     await refuse(
       f.data.media.update(f.ctx.a, f.ids.mediaA, { name: nom }),
       "mediaError.nameInvalid",
-      /nom du média contient un caractère non autorisé/,
-      /file name contains a character that isn't allowed/,
+      /nom du média contient un caractère invisible non accepté/,
+      /file name contains a hidden character that isn't allowed/,
     );
     const [m] = await f.handle.db.select().from(media).where(eq(media.id, f.ids.mediaA));
     expect(m!.name).not.toContain("Menu");
@@ -72,7 +72,7 @@ describe("média : renommer", () => {
     await refuse(
       f.data.media.create(f.ctx.a, { name: "Affiche\u0000", type: "image", sizeBytes: 10, mimeType: "image/png" }),
       "mediaError.nameInvalid",
-      /caractère non autorisé/,
+      /caractère invisible non accepté/,
       /isn't allowed/,
     );
   });
@@ -98,8 +98,8 @@ describe("restaurant : renommer", () => {
     await refuse(
       f.data.restaurants.rename(f.ctx.a, f.ids.restaurantA, nom),
       "error.restaurant.nameInvalidCharacters",
-      /nom du restaurant contient des caractères invalides/,
-      /restaurant name contains characters that are not allowed/,
+      /nom du restaurant contient un caractère invisible non accepté/,
+      /restaurant name contains a hidden character that isn't allowed/,
     );
     const [r] = await f.handle.db.select().from(restaurants).where(eq(restaurants.id, f.ids.restaurantA));
     expect(r!.name).toBe("Le Comptoir");
@@ -243,7 +243,7 @@ describe("campagne : nom", () => {
   });
   const NOW = new Date("2026-11-27T10:00:00Z");
 
-  it.each(PIEGES)("%s : refus « caractère non autorisé » sur le nom", (_nom, nom) => {
+  it.each(PIEGES)("%s : refus « caractère invisible non accepté » sur le nom", (_nom, nom) => {
     const r = checkCampaignRule(regle(nom), NOW, { creating: true });
     expect(r.ok).toBe(false);
     expect(!r.ok && r.refs.name).toEqual({ key: "campaignError.nameInvalid" });

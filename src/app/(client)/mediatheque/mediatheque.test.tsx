@@ -398,7 +398,7 @@ describe("mise en forme et contrôles côté navigateur", () => {
   });
 
   it("contrôle rapide avant envoi : mêmes messages que le serveur", () => {
-    expect(precheck({ name: "a.png", type: "image/png", size: 0 })).toBe("Le fichier est vide.");
+    expect(precheck({ name: "a.png", type: "image/png", size: 0 })).toBe("Le fichier est vide : choisissez un autre fichier.");
     expect(precheck({ name: "a.pdf", type: "application/pdf", size: 10 })).toMatch(/^Format non pris en charge/);
     expect(precheck({ name: "a.gif", type: "image/gif", size: 10 })).toMatch(/^Format non pris en charge/);
     expect(precheck({ name: "a.jpg", type: "image/jpeg", size: 21 * 1024 * 1024 })).toBe("Image trop lourde : 20 Mo au maximum.");

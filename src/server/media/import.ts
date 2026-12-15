@@ -100,13 +100,13 @@ export interface ImportMediaResult {
 
 async function* chunksOf(input: ImportMediaInput): AsyncGenerator<Uint8Array> {
   if (input.buffer !== undefined) {
-    if (!(input.buffer instanceof Uint8Array)) throw new ValidationError("Fichier invalide.");
+    if (!(input.buffer instanceof Uint8Array)) throw new ValidationError({ key: "mediaError.invalidFile" });
     yield input.buffer;
     return;
   }
-  if (!input.stream) throw new ValidationError("Aucun fichier reçu.");
+  if (!input.stream) throw new ValidationError({ key: "mediaError.noFile" });
   for await (const chunk of input.stream as AsyncIterable<unknown>) {
-    if (!(chunk instanceof Uint8Array)) throw new ValidationError("Fichier invalide.");
+    if (!(chunk instanceof Uint8Array)) throw new ValidationError({ key: "mediaError.invalidFile" });
     yield chunk;
   }
 }
