@@ -33,13 +33,8 @@ afterEach(async () => {
 });
 afterAll(closeSharedDatabase);
 
-/**
- * Mercredi 10 décembre 2031, 11:00 à Paris. Contrainte : APRÈS la date réelle,
- * car `created_at` des tâches vient de la vraie horloge (`now()` de la base) et
- * `squeeze` en replace certaines juste après `NOW` : elles doivent rester plus
- * récentes que les autres. À repousser avant fin 2031.
- */
-const NOW = new Date("2031-12-10T10:00:00Z");
+/** Jeudi 10 décembre 2026, 11:00 à Paris. */
+const NOW = new Date("2026-12-10T10:00:00Z");
 const later = (ms: number) => new Date(NOW.getTime() + ms);
 
 type ScreenRow = typeof screens.$inferSelect;
@@ -340,8 +335,7 @@ describe("T33c QA tour 2 — tâches créées dans la même milliseconde", () =>
    * milliseconde) : seul l'ordre en base peut les départager.
    */
   async function squeeze(ids: string[]) {
-    // NOW + 30 min + 100 µs (« .000Z » → « .000100Z »), donc après toutes les autres tâches.
-    const base = later(30 * 60_000).toISOString().replace("Z", "100Z");
+    const base = "2026-12-10 10:30:00.000100+00";
     for (const [i, id] of ids.entries()) {
       await b.handle.db.execute(
         sql`update jobs set created_at = ${base}::timestamptz + make_interval(secs => ${i} * 0.000001) where id = ${id}`,
@@ -453,6 +447,39 @@ describe("T33c QA tour 2 — client actif", () => {
     expect(st.text).toBe("Liste habituelle et campagnes en diffusion remises sur les écrans du client.");
     expect(await linksOf(b.ids.A, true)).toEqual([]);
     expect(await retry()).toEqual({ status: "clientActive" });
+  });
+});
+
+describe("T38 — `backOnScreen` compte seul quand le dernier suivi est une réactivation", () => {
+  // Désactivation : T33d repart de la dernière tâche du client sur l'écran, donc
+  // jamais d'un retour. Réactivation : seul le suivi compte (`carriedOverScreenJobs`
+  // n'est pas appelé), et la préparation du retour est APRÈS la tâche du suivi.
+  it("remise en route ratée sur l'écran 3, écran libéré, rendu à A (préparé), puis libéré sans succès : « Remise en route incomplète » avec le lien ; libération réussie → « remis en route »", async () => {
+    // A n'a plus que l'écran 3 : lui seul peut être en cause.
+    await releaseSucceeds(await screenRow(b.ids.screen1));
+    await setA(false, NOW);
+    xiboDown();
+    await setA(true, later(60_000));
+    b.mock.clearFaults();
+    const resume = (await prepJobsOn(s3.id)).at(-1)!;
+    expect(resume).toMatchObject({ clientId: b.ids.A, status: "failed", payload: { clientState: "active" } });
+    await releaseSucceeds(s3);
+    s3 = await assignTo(s3, b.ids.A, "Caisse");
+    putAContentOn(s3);
+    const link = [{ href: `/admin/ecrans/${s3.id}`, label: "Ouvrir la page de l'écran à nettoyer" }];
+
+    await releaseFails(s3);
+    expect(aListOn(s3)).toBe(true);
+    // La préparation réussie du retour ne passe pas pour un nettoyage réussi.
+    const st = await stateOf(b.ids.A, true);
+    expect(st).toMatchObject({ kind: "resumeFailed", canRetryStop: false });
+    expect(st.text).toContain(ELSEWHERE_ONE);
+    expect(await linksOf(b.ids.A, true)).toEqual(link);
+
+    await releaseSucceeds(s3);
+    expect(aListOn(s3)).toBe(false);
+    expect(await stateOf(b.ids.A, true)).toMatchObject({ kind: "resumed" });
+    expect(await linksOf(b.ids.A, true)).toEqual([]);
   });
 });
 

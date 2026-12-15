@@ -212,6 +212,9 @@ describe("T22 tour 2 — diffusion express : layout courant protégé, noms uniq
 });
 
 describe("T22 tour 2 — passage automatique des anciennes campagnes au plein écran", () => {
+  // T38 : worker et base à la date des campagnes (sinon elles sont terminées dès 2027, donc jamais migrées).
+  beforeEach(() => b.shift(CAMPAIGN_NOW.getTime() - Date.now()));
+
   const form = (mediaIds: string[], screenIds: string[]): CampaignFormInput => ({
     name: "Happy hour",
     frequency: "daily",

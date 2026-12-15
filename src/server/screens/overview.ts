@@ -240,8 +240,8 @@ export async function loadScreensOverview(
   // le worker l'abandonne après 7 jours et efface les tâches terminées).
   const screenJobs = rows.length > 0 ? await loadCaptureJobs(data, context, now) : [];
   const restaurantNames = await loadRestaurantNames(data, context);
-  // T37 : une seule requête pour tous les écrans.
-  const itemCounts = await data.screenItems.countByScreen(context);
+  // T37 : une seule requête pour tous les écrans (aucune s'il n'y en a pas, T38).
+  const itemCounts = rows.length > 0 ? await data.screenItems.countByScreen(context) : new Map<string, number>();
   const cards = rows.map((screen) =>
     toCard(screen, itemCounts.get(screen.id) ?? 0, screenJobs, now, threshold, restaurantNames, options.locale),
   );

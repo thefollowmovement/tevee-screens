@@ -246,8 +246,15 @@ describe("QA T37 — écrans préparés", () => {
       .insert(screens)
       .values([9001, 9011].map((n) => ({ clientId: f.ids.A, restaurantId, name: `Action ${n}`, xiboDisplayId: n, xiboDisplayGroupId: n + 1, xiboPlaylistId: n + 2 })))
       .returning();
+    // T38 : dates de création explicites et croissantes. Deux tâches créées dans
+    // la même milliseconde seraient départagées par leur identifiant (au hasard).
+    const start = Date.now();
+    let prepared = 0;
     const prepare = (screenId: string, clientId: string, status: "succeeded" | "failed") =>
-      db.insert(jobs).values({ clientId, type: "prepare_screen", status, createdByRole: "admin", payload: { screenId } });
+      db.insert(jobs).values({
+        clientId, type: "prepare_screen", status, createdByRole: "admin", payload: { screenId },
+        createdAt: new Date(start + 1_000 * prepared++),
+      });
     const rule = {
       name: "QA", frequency: "daily" as const, weekdays: [], allDay: true, startTime: null, endTime: null,
       startDate: "2026-12-01", endDate: null, mode: "replace" as const,

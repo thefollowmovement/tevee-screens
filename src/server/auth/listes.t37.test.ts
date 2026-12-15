@@ -3,7 +3,7 @@
 // 2. mêmes résultats que les lectures une par une ;
 // 3. l'index ajouté et la clé des tâches servent vraiment (plan de la base,
 //    jamais une durée).
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   alerts,
@@ -21,6 +21,7 @@ import {
 import { withQueryLog, type LoggedQuery } from "@/test-utils/query-log";
 import type { AccessContext } from "./context";
 import { createDataAccess, ValidationError } from "./index";
+import { preparedAmong } from "./repositories/publications";
 import { createFixture, type Fixture } from "./test-fixtures";
 
 let f: Fixture;
@@ -120,6 +121,26 @@ describe("campaigns.mediaByCampaign / screensByCampaign", () => {
     expect(sorted((await f.data.campaigns.screensByCampaign(f.ctx.a, all())).get(ids.mixte)!)).toEqual(sorted([f.ids.screenA, ids.salle]));
   });
 
+  it("écrans de chaque campagne toujours dans le même ordre (par identifiant), quel que soit l'ordre d'écriture (T38)", async () => {
+    const { db } = f.handle;
+    const made = await db
+      .insert(screens)
+      .values(["c", "a", "d", "b"].map((x, i) => ({ id: `ordre-${x}`, clientId: f.ids.A, restaurantId: f.ids.restaurantA, name: x, xiboDisplayId: 50 + i })))
+      .returning();
+    const [c] = await db
+      .insert(campaigns)
+      .values({ clientId: f.ids.A, name: "Ordre", frequency: "daily", allDay: true, startDate: "2026-11-01", mode: "replace" })
+      .returning();
+    await db.insert(campaignScreens).values(made.map(({ id }) => ({ campaignId: c!.id, screenId: id })));
+    try {
+      const order = (await f.data.campaigns.screensByCampaign(f.ctx.a, [ids.mixte, c!.id])).get(c!.id);
+      expect(order).toEqual(["ordre-a", "ordre-b", "ordre-c", "ordre-d"]);
+    } finally {
+      await db.delete(campaigns).where(eq(campaigns.id, c!.id));
+      await db.delete(screens).where(inArray(screens.id, made.map((s) => s.id)));
+    }
+  });
+
   it("même résultat et même ordre que les lectures campagne par campagne", async () => {
     for (const ctx of [f.ctx.a, f.ctx.b, gerant, f.ctx.adminAsA]) {
       const visible = (await f.data.campaigns.list(ctx)).map((c) => c.id);
@@ -172,6 +193,34 @@ describe("écrans préparés (lecture groupée)", () => {
     expect(await prepared(f.ctx.b)).toEqual([f.ids.screenB]);
     // Même règle pour un envoi : la publication est refusée tant que l'écran n'est pas prêt.
     await expect(f.data.publications.request(f.ctx.a, f.ids.screenA)).rejects.toBeInstanceOf(ValidationError);
+  });
+});
+
+describe("preparedAmong : écran sans playlist ou sans groupe (T38)", () => {
+  it("jamais prêt, même si sa dernière préparation a réussi ; prêt dès que les deux sont enregistrés", async () => {
+    const { db } = f.handle;
+    const base = { clientId: f.ids.A, xiboPlaylistId: 330, xiboDisplayGroupId: 230 };
+    const variants = [
+      { ...base, id: "sans-playlist", xiboPlaylistId: null },
+      { ...base, id: "sans-groupe", xiboDisplayGroupId: null },
+      { ...base, id: "complet" },
+    ];
+    const made = await db
+      .insert(jobs)
+      .values(
+        variants.map((v) => ({
+          clientId: f.ids.A, type: "prepare_screen" as const, status: "succeeded" as const, createdByRole: "admin" as const, payload: { screenId: v.id },
+        })),
+      )
+      .returning();
+    try {
+      expect([...(await preparedAmong(db, variants))]).toEqual(["complet"]);
+      // Seul : aucune requête à faire, même réponse.
+      expect((await preparedAmong(db, variants.slice(0, 1))).size).toBe(0);
+      expect((await preparedAmong(db, variants.map((v) => ({ ...v, ...base })))).size).toBe(3);
+    } finally {
+      await db.delete(jobs).where(inArray(jobs.id, made.map((j) => j.id)));
+    }
   });
 });
 

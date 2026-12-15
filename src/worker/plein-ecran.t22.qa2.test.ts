@@ -501,6 +501,9 @@ describe("QA T22 tour 2 — campagne : objets d'un autre client qui portent NOTR
 
 // =====================================================================================
 describe("QA T22 tour 2 — passage automatique des anciennes campagnes", () => {
+  // T38 : worker et base à la date des campagnes (sinon elles sont terminées dès 2027, donc jamais migrées).
+  beforeEach(() => b.shift(CAMPAIGN_NOW.getTime() - Date.now()));
+
   const form = (mediaIds: string[], screenIds: string[]): CampaignFormInput =>
     ({
       name: "Happy hour",
