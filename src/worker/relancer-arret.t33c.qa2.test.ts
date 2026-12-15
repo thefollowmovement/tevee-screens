@@ -456,6 +456,39 @@ describe("T33c QA tour 2 — client actif", () => {
   });
 });
 
+describe("T38 — `backOnScreen` compte seul quand le dernier suivi est une réactivation", () => {
+  // Désactivation : T33d repart de la dernière tâche du client sur l'écran, donc
+  // jamais d'un retour. Réactivation : seul le suivi compte (`carriedOverScreenJobs`
+  // n'est pas appelé), et la préparation du retour est APRÈS la tâche du suivi.
+  it("remise en route ratée sur l'écran 3, écran libéré, rendu à A (préparé), puis libéré sans succès : « Remise en route incomplète » avec le lien ; libération réussie → « remis en route »", async () => {
+    // A n'a plus que l'écran 3 : lui seul peut être en cause.
+    await releaseSucceeds(await screenRow(b.ids.screen1));
+    await setA(false, NOW);
+    xiboDown();
+    await setA(true, later(60_000));
+    b.mock.clearFaults();
+    const resume = (await prepJobsOn(s3.id)).at(-1)!;
+    expect(resume).toMatchObject({ clientId: b.ids.A, status: "failed", payload: { clientState: "active" } });
+    await releaseSucceeds(s3);
+    s3 = await assignTo(s3, b.ids.A, "Caisse");
+    putAContentOn(s3);
+    const link = [{ href: `/admin/ecrans/${s3.id}`, label: "Ouvrir la page de l'écran à nettoyer" }];
+
+    await releaseFails(s3);
+    expect(aListOn(s3)).toBe(true);
+    // La préparation réussie du retour ne passe pas pour un nettoyage réussi.
+    const st = await stateOf(b.ids.A, true);
+    expect(st).toMatchObject({ kind: "resumeFailed", canRetryStop: false });
+    expect(st.text).toContain(ELSEWHERE_ONE);
+    expect(await linksOf(b.ids.A, true)).toEqual(link);
+
+    await releaseSucceeds(s3);
+    expect(aListOn(s3)).toBe(false);
+    expect(await stateOf(b.ids.A, true)).toMatchObject({ kind: "resumed" });
+    expect(await linksOf(b.ids.A, true)).toEqual([]);
+  });
+});
+
 describe("T33c QA tour 2 — limite (ii) de T33c, corrigée en T33d", () => {
   // Ancienne limite (ii) de la décision T33c, corrigée en T33d : la dernière
   // tâche de suivi de A sur l'écran a RÉUSSI (remise en route qui a remis le

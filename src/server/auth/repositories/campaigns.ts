@@ -659,7 +659,7 @@ export function campaignsRepository(db: Database) {
      * Écrans visés par plusieurs campagnes (T37, pages « Campagnes » et
      * « Planning ») : nombre de requêtes fixe. Mêmes règles que `listScreens`
      * (gérant : seulement ses écrans) ; une campagne hors du périmètre est
-     * ignorée (absente du résultat).
+     * ignorée (absente du résultat). Écrans triés par identifiant (T38).
      */
     async screensByCampaign(ctx: AccessContext, campaignIds: readonly string[]): Promise<Map<string, string[]>> {
       const scope = resolveScope(ctx);
@@ -669,7 +669,8 @@ export function campaignsRepository(db: Database) {
         .select({ campaignId: campaignScreens.campaignId, value: campaignScreens.screenId })
         .from(campaignScreens)
         .innerJoin(campaigns, eq(campaigns.id, campaignScreens.campaignId))
-        .where(campaignsVisible(db, scope, campaignIds));
+        .where(campaignsVisible(db, scope, campaignIds))
+        .orderBy(asc(campaignScreens.campaignId), asc(campaignScreens.screenId));
       const own = new Set(
         await keepOwnScreens(
           db,
