@@ -160,13 +160,15 @@ function relativeDay(instant: Date, now: Date): "today" | "tomorrow" | "yesterda
 /**
  * « 18:30 » / « 6:30 PM », avec « (heure d'été) » / « (heure d'hiver) »
  * (« (summer time) » / « (winter time) ») quand l'heure existe deux fois (fin octobre).
+ * Comparé à la minute ronde : un début de diffusion a des secondes (T40).
  */
 function parisTime(instant: Date, locale: Locale): string {
   const wall = toParisInputValue(instant);
   const time = locale === "fr" ? wall.slice(11, 16) : formatWallTime(locale, wall.slice(11, 16));
   const candidates = parisWallCandidates(wall);
   if (candidates && candidates.length > 1) {
-    const summer = instant.getTime() === candidates[0]!.getTime();
+    const minute = Math.floor(instant.getTime() / 60_000) * 60_000;
+    const summer = minute === candidates[0]!.getTime();
     if (locale === "en") return `${time} (${summer ? "summer time" : "winter time"})`;
     return `${time} (${summer ? "heure d'été" : "heure d'hiver"})`;
   }
