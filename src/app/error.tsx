@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { MessagePage, primaryAction, secondaryAction } from "@/components/message-page";
+import { useRetry } from "@/components/use-retry";
 import { ERROR_PAGE_TEXTS } from "@/i18n/error-page";
 import { DEFAULT_LOCALE, parseLocale, type Locale } from "@/i18n/locales";
 
@@ -17,10 +18,11 @@ const documentLocale = (): Locale => parseLocale(document.documentElement.lang);
 export default function ErrorPage({ retry }: { error: unknown; retry: () => void }) {
   const locale = useSyncExternalStore(noSubscription, documentLocale, () => DEFAULT_LOCALE);
   const texts = ERROR_PAGE_TEXTS[locale];
+  const { trying, tryAgain } = useRetry(retry);
   return (
-    <MessagePage heading={texts.heading} text={texts.text}>
-      <button type="button" onClick={() => retry()} className={primaryAction}>
-        {texts.retry}
+    <MessagePage heading={texts.heading} text={texts.text} alert>
+      <button type="button" onClick={tryAgain} aria-disabled={trying} className={primaryAction}>
+        {trying ? texts.retrying : texts.retry}
       </button>
       {/* Vrai chargement, pas `<Link>` : si l'accueil est lui-même la page en erreur, une navigation interne y resterait bloquée. */}
       {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}

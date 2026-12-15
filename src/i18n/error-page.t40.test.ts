@@ -15,7 +15,7 @@ describe("textes de la page d'erreur", () => {
   });
 
   it("les deux langues sont bien différentes", () => {
-    for (const key of ["heading", "text", "retry", "home"] as const) {
+    for (const key of ["heading", "text", "retry", "retrying", "home"] as const) {
       expect(ERROR_PAGE_TEXTS.en[key]).not.toBe(ERROR_PAGE_TEXTS.fr[key]);
     }
   });

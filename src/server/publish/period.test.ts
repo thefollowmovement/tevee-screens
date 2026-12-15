@@ -2,7 +2,7 @@
 // y compris les nuits de changement d'heure (dernier dimanche de mars et
 // d'octobre).
 import { describe, expect, it } from "vitest";
-import { formatPeriod, formatPeriodDate, parisWallCandidates, parseParisInput, toParisInputValue } from "./period";
+import { formatPeriod, formatPeriodDate, parisWallCandidates, parseParisInput, repeatedHourSeason, toParisInputValue } from "./period";
 
 describe("période d'affichage en heure de Paris", () => {
   it("lit une heure murale de Paris, l'hiver (+01:00) comme l'été (+02:00), quel que soit le fuseau", () => {
@@ -105,6 +105,18 @@ describe("période d'affichage en heure de Paris", () => {
     expect(toParisInputValue(winter)).toBe("2026-10-25T02:30");
     expect(formatPeriodDate(summer)).toBe("25/10/2026 02:30 (heure d'été)");
     expect(formatPeriodDate(winter)).toBe("25/10/2026 02:30 (heure d'hiver)");
+    // Avec des secondes (alerte, début de diffusion express) : même réponse (T40).
+    for (const [iso, text, season] of [
+      ["2026-10-25T00:00:00.001Z", "02:00 (heure d'été)", "summer"],
+      ["2026-10-25T00:59:59.999Z", "02:59 (heure d'été)", "summer"],
+      ["2026-10-25T01:00:00.001Z", "02:00 (heure d'hiver)", "winter"],
+      ["2026-10-25T01:59:59.999Z", "02:59 (heure d'hiver)", "winter"],
+      ["2026-10-25T02:00:30Z", "03:00", null],
+    ] as const) {
+      expect(formatPeriodDate(new Date(iso)), iso).toBe(`25/10/2026 ${text}`);
+      expect(repeatedHourSeason(new Date(iso)), iso).toBe(season);
+    }
+    expect(repeatedHourSeason(new Date(Number.NaN))).toBeNull();
     // Hors de l'heure répétée : pas de précision.
     expect(formatPeriodDate(new Date("2026-03-29T01:00:00Z"))).toBe("29/03/2026 03:00");
     expect(toParisInputValue(new Date("2026-03-29T01:00:00Z"))).toBe("2026-03-29T03:00");

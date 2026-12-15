@@ -2,6 +2,7 @@
 
 import { primaryAction, secondaryAction } from "@/components/message-page";
 import { Logo } from "@/components/logo";
+import { useRetry } from "@/components/use-retry";
 import { ERROR_PAGE_TEXTS } from "@/i18n/error-page";
 import { LOCALES } from "@/i18n/locales";
 import "./globals.css";
@@ -12,6 +13,7 @@ import "./globals.css";
  * anglais. Police du système (celle de Tevee est chargée par la mise en page).
  */
 export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+  const { trying, tryAgain } = useRetry(retry);
   return (
     <html lang="fr" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
@@ -24,10 +26,12 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
               const Heading = index === 0 ? "h1" : "h2";
               return (
                 <section key={locale} lang={locale} className="flex flex-col gap-3">
-                  <Heading className="text-2xl font-bold tracking-tight text-prune">{texts.heading}</Heading>
-                  <p className="text-prune/80">{texts.text}</p>
-                  <button type="button" onClick={() => retry()} className={primaryAction}>
-                    {texts.retry}
+                  <div role="alert" className="flex flex-col gap-3">
+                    <Heading className="text-2xl font-bold tracking-tight text-prune">{texts.heading}</Heading>
+                    <p className="text-prune/80">{texts.text}</p>
+                  </div>
+                  <button type="button" onClick={tryAgain} aria-disabled={trying} className={primaryAction}>
+                    {trying ? texts.retrying : texts.retry}
                   </button>
                   {/* Vrai chargement : le routeur de Next n'est pas sûr ici. */}
                   {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}

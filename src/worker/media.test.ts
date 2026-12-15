@@ -344,7 +344,7 @@ describe("suppression d'un média", () => {
     await run();
     const failed = await jobRow(job.id);
     expect(failed.status).toBe("failed");
-    expect(failed.error).toBe("Ce média est encore utilisé : l'écran « Vitrine ». Retirez-le d'abord des écrans et des campagnes ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.");
+    expect(failed.error).toBe("Ce média est encore utilisé : l'écran « Vitrine ». Retirez-le d'abord des écrans et des campagnes, même terminées ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.");
     expect(xiboMedia()).toHaveLength(1);
     const row = (await mediaRow(media.id))!;
     expect(row.xiboMediaId).toBe(media.xiboMediaId);

@@ -8,7 +8,7 @@ import { jobs, media as mediaTable, screenItems } from "@/server/db/schema";
 import { createDeleteMediaHandler, createUploadMediaHandler, IN_USE_IN_XIBO } from "@/worker/jobs/media";
 import { runNextJob, type JobHandlers } from "@/worker/jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "@/worker/test-utils";
-import { deleteMedia } from "./delete";
+import { deleteMedia, mediaInUseText } from "./delete";
 import { translate } from "@/i18n";
 import { MOV_NEEDS_CONVERSION } from "./formats";
 import { importMedia, type MediaServiceDeps } from "./import";
@@ -109,6 +109,20 @@ describe("messages des tâches pour le commerçant", () => {
     expect(localizeMediaMessage("fr", tooLong)).toBe(tooLong);
     expect(localizeMediaMessage("en", tooLong)).toBe(translate("en", "mediaError.videoTooLong"));
     expect(localizeMediaMessage("en", inUse, "mediaError.deleteFailedGeneric")).toBe(translate("en", "mediaError.stillUsed"));
+  });
+
+  it("campagne même terminée : dite dans les trois textes du refus ; les refus déjà en base restent reconnus (T40)", () => {
+    for (const key of ["mediaActions.confirmText", "mediaActions.inUse", "mediaError.stillUsed"] as const) {
+      expect(translate("fr", key), key).toMatch(/campagnes?, même terminées?/);
+      expect(translate("en", key), key).toMatch(/in a campaign, even a finished one|campaigns first, even finished campaigns/);
+    }
+    // Écrit en toutes lettres : texte enregistré par le worker entre T39 et T40.
+    const t39 =
+      "Ce média est encore utilisé : l'écran « Vitrine ». Retirez-le d'abord des écrans et des campagnes ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.";
+    for (const text of [t39, mediaInUseText([{ kind: "screen", id: "e1", name: "Vitrine" }])]) {
+      expect(clientMessageForJob(job("delete_media", text))).toBe(text);
+      expect(localizeMediaMessage("en", text, "mediaError.deleteFailedGeneric")).toBe(translate("en", "mediaError.stillUsed"));
+    }
   });
 
   it("aucun message générique ne contient de jargon", () => {

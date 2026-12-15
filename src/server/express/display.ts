@@ -12,7 +12,7 @@ import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import { formatWallTime } from "@/i18n/format";
 import { addDays, parisDayOf } from "@/server/campaigns/calendar";
 import { formatCalendarDayIn } from "@/server/campaigns/describe";
-import { parisWallCandidates, toParisInputValue } from "@/server/publish/period";
+import { repeatedHourSeason, toParisInputValue } from "@/server/publish/period";
 import { EXPRESS_MESSAGES, expressSyncFailureMessage } from "./rules";
 
 export type ExpressDisplayStatus =
@@ -160,19 +160,14 @@ function relativeDay(instant: Date, now: Date): "today" | "tomorrow" | "yesterda
 /**
  * « 18:30 » / « 6:30 PM », avec « (heure d'été) » / « (heure d'hiver) »
  * (« (summer time) » / « (winter time) ») quand l'heure existe deux fois (fin octobre).
- * Comparé à la minute ronde : un début de diffusion a des secondes (T40).
  */
 function parisTime(instant: Date, locale: Locale): string {
   const wall = toParisInputValue(instant);
   const time = locale === "fr" ? wall.slice(11, 16) : formatWallTime(locale, wall.slice(11, 16));
-  const candidates = parisWallCandidates(wall);
-  if (candidates && candidates.length > 1) {
-    const minute = Math.floor(instant.getTime() / 60_000) * 60_000;
-    const summer = minute === candidates[0]!.getTime();
-    if (locale === "en") return `${time} (${summer ? "summer time" : "winter time"})`;
-    return `${time} (${summer ? "heure d'été" : "heure d'hiver"})`;
-  }
-  return time;
+  const season = repeatedHourSeason(instant);
+  if (!season) return time;
+  if (locale === "en") return `${time} (${season} time)`;
+  return `${time} (${season === "summer" ? "heure d'été" : "heure d'hiver"})`;
 }
 
 /** « jeudi 3 décembre » / « Thursday, December 3 » (année ajoutée si ce n'est pas l'année en cours à Paris). */

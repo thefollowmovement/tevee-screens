@@ -438,7 +438,7 @@ describe("QA T16b2 : noms saisis jamais traduits ni abîmés", () => {
     ]);
     expect(error.places).toEqual(["l'écran « Vitrine »", "la campagne « L'apéro »", "la diffusion express du 27 novembre 2026 à 18:00 (terminée)"]);
     expect(error.message).toBe(
-      "Ce média est encore utilisé : l'écran « Vitrine », la campagne « L'apéro », la diffusion express du 27 novembre 2026 à 18:00 (terminée). Retirez-le d'abord des écrans et des campagnes ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
+      "Ce média est encore utilisé : l'écran « Vitrine », la campagne « L'apéro », la diffusion express du 27 novembre 2026 à 18:00 (terminée). Retirez-le d'abord des écrans et des campagnes, même terminées ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
     );
     expect(new MediaInUseError([]).placesIn("en")).toEqual([]);
   });
