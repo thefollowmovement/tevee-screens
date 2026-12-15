@@ -573,8 +573,8 @@ describe("T16c1 QA : noms saisis avec caractères spéciaux (jamais traduits, ja
     expect(text).toContain("The published file “Seul” is missing from the playlist.");
     expect(text).toContain("The campaign “Soldes {when}” is active but its slot on the screen is missing from the schedule.");
     const overview = await overviewPage();
-    expect(visible(overview)).toContain(`Task publish job-1 · screen “${ODD}”`);
-    expect(visible(overview)).toContain("Task upload_media job-2 · file m-1");
+    expect(visible(overview)).toContain(`Task “Publishing to a screen” job-1 · screen “${ODD}”`);
+    expect(visible(overview)).toContain("Task “Sending a file” job-2 · file m-1");
     for (const html of [drifts, overview, await clientPage(f.ids.A), await screenPage(ids.oddScreen!)]) {
       expect(html).not.toContain("<b>x</b>");
       expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");

@@ -345,6 +345,6 @@ describe("T14j — écran dont l'écriture échoue plusieurs tours de suite", ()
     // Une tâche en échec ouvre une alerte envoyée par e-mail, comme avant.
     await runJob(b.ids.A, "sync_campaign", { campaignId: "camp-1" }, "failed");
     expect(await notifier.run(b.deps)).toEqual({ sent: 1 });
-    expect(sent.at(-1)!.text).toContain("sync_campaign");
+    expect(sent.at(-1)!.text).toContain("Tâche « Mise à jour d'une campagne » en échec");
   });
 });

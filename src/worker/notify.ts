@@ -15,7 +15,7 @@
 import { and, asc, eq, gte, inArray, isNull, lt, lte, or } from "drizzle-orm";
 import { alerts, clients } from "@/server/db/schema";
 import { redactSmtpSecrets, type AlertEmailConfig } from "@/server/alerts/email-config";
-import { alertTypeLabel, EMAILED_ALERT_TYPES, XIBO_UNREACHABLE_ALERT } from "@/server/alerts/types";
+import { alertTypeLabel, EMAILED_ALERT_TYPES, teamAlertMessage, XIBO_UNREACHABLE_ALERT } from "@/server/alerts/types";
 import { BUSINESS_TIME_ZONE } from "@/server/screens/format";
 import type { WorkerDeps } from "./deps";
 import { logRedactedText, namedErrorText } from "./log-text";
@@ -448,7 +448,7 @@ function buildMail(
     [
       `• ${alertTypeLabel(a.type)}${a.level === "critical" ? " (critique)" : ""} — ${a.clientName ? oneLine(a.clientName) : "Équipe Tevee"}`,
       `  Ouverte le ${dateTime.format(a.createdAt)} (heure de Paris)`,
-      `  ${oneLine(a.message)}`,
+      `  ${oneLine(teamAlertMessage(a.message))}`,
     ].join("\n"),
   );
   const link = appUrl ? `\n\nVoir les alertes : ${appUrl.replace(/\/+$/, "")}/admin` : "";

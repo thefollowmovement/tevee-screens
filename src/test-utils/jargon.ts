@@ -60,6 +60,10 @@ const PROGRAMMING: readonly RegExp[] = [
   // Codes du système : « ETIMEDOUT », « EACCES »…
   /\bE(?:CONN[A-Z]+|TIMEDOUT|ACCES|PERM|NOENT|PIPE|EXIST|MFILE|NOSPC|ISDIR|NOTDIR|NOTFOUND|AI_[A-Z]+|HOSTUNREACH|NETUNREACH|ADDRINUSE|BUSY|INVAL|ROFS)\b/,
   new RegExp(`(?<![\\p{L}\\p{N}.@/])(?:${KEY_ROOTS})\\.\\p{Ll}[\\p{L}\\p{N}_]*`, "u"),
+  // T42 : « requête invalide », « URL non valide », « invalid request »… et « type MIME » (pas le mime, l'artiste).
+  /(?<![\p{L}\p{N}_])(?:requ[êe]tes?|urls?)\s+(?:(?:(?:est|sont)\s+)?(?:invalides?|non\s+valides?)|(?:n['’]est|ne\s+sont)\s+pas\s+valides?)(?![\p{L}\p{N}_])/iu,
+  /(?<![\p{L}\p{N}_])(?:invalid\s+(?:requests?|urls?)|(?:requests?|urls?)\s+(?:is|are)(?:\s+invalid|(?:n['’]t|\s+not)\s+valid))(?![\p{L}\p{N}_])/iu,
+  /(?<![\p{L}\p{N}_])(?:MIME|[Tt]ypes? mime|mime[- ][Tt]ypes?)(?![\p{L}\p{N}_])/u,
   // Date brute : « 2026-12-15T09:00 ».
   /\d{4}-\d{2}-\d{2}T\d{2}/,
 ];
