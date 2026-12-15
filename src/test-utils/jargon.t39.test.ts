@@ -54,6 +54,16 @@ const PROGRAMMING: [string, string][] = [
   ["Réponse 5xx", "5xx"],
   ["error.generic", "error.generic"],
   ["Échec : admin.check.failed", "admin.check"],
+  ["Requête invalide : réessayez.", "Requête invalide"],
+  ["La requête n'est pas valide.", "requête n'est pas valide"],
+  ["Deux requêtes non valides", "requêtes non valides"],
+  ["Invalid request", "Invalid request"],
+  ["The request isn't valid.", "request isn't valid"],
+  ["URL invalide", "URL invalide"],
+  ["L'URL est invalide.", "URL est invalide"],
+  ["Invalid URL.", "Invalid URL"],
+  ["Type MIME non accepté", "MIME"],
+  ["Unknown mime type", "mime type"],
   ["Depuis 2026-12-15T09:00:00Z", "2026-12-15T09"],
 ];
 
@@ -103,6 +113,12 @@ describe("détection des mots interdits (T39)", () => {
     "400 campaigns, 500 pictures, 200 items",
     "Écrivez à nom@media.example ou voyez tevee.fr.",
     "Une erreur : 2 fichiers refusés.",
+    "La date de début n'est pas valide : choisissez une autre date.",
+    "Cette adresse e-mail n'est pas valide : vérifiez-la, puis réessayez.",
+    "The end date isn't valid: choose another date.",
+    "Votre demande est enregistrée.",
+    "Your request was sent.",
+    "Spectacle de mime ce soir à 20:00",
   ])("texte ordinaire accepté : « %s »", (text) => {
     expect(findClientJargon(text)).toBeNull();
   });

@@ -21,7 +21,7 @@ import { formatParisDateTime, offlineDuration } from "@/server/screens/format";
 import { offlineThresholdMinutes } from "@/server/screens/overview";
 import { computeScreenState } from "@/server/screens/status";
 import { isAlertEmailConfigured } from "./email-config";
-import { alertTypeLabel, clientAlertText, safeId, SCREEN_OFFLINE_ALERT } from "./types";
+import { alertTypeLabel, clientAlertText, jobTypeLabel, safeId, SCREEN_OFFLINE_ALERT, teamAlertMessage } from "./types";
 
 /** Les alertes résolues restent visibles par le commerçant pendant ce délai (« récentes »). */
 export const RECENT_ALERTS_WINDOW_MS = 7 * 24 * 3_600_000;
@@ -124,7 +124,7 @@ export interface AdminAlertView {
   adminOnly: boolean;
   clientId: string | null;
   clientName: string | null;
-  /** Cible lisible : « Écran Terrasse », « Tâche 1234… », « Média … ». */
+  /** Cible lisible : « Écran Terrasse », « Tâche « Publication d'un écran » 1234… », « Média … ». */
   target: string | null;
   /** Détail technique (texte brut : affiché échappé). */
   message: string;
@@ -179,7 +179,7 @@ export async function loadAdminAlerts(
       clientId: a.clientId,
       clientName: a.clientId ? (clientNames.get(a.clientId) ?? translateAdmin(locale, "admin.unknownClient")) : null,
       target: targetLabel(a, screenNames, locale),
-      message: a.message,
+      message: teamAlertMessage(a.message),
       details: JSON.stringify(a.details),
       openedAt: adminDateTime(locale, a.createdAt),
       openedAtIso: a.createdAt.toISOString(),
@@ -194,7 +194,6 @@ function targetLabel(alert: Alert, screenNames: Map<string, string>, locale: Loc
     return translateAdmin(locale, "admin.alertTarget.screen", { name: screenNames.get(alert.targetId) ?? alert.targetId });
   }
   if (alert.targetType === "job") {
-    const jobType = typeof alert.details.jobType === "string" ? alert.details.jobType : "?";
     const mediaId = safeId(alert.details.mediaId);
     const screenId = safeId(alert.details.screenId);
     const subject = screenId
@@ -202,7 +201,11 @@ function targetLabel(alert: Alert, screenNames: Map<string, string>, locale: Loc
       : mediaId
         ? translateAdmin(locale, "admin.alertTarget.jobMedia", { id: mediaId })
         : "";
-    return translateAdmin(locale, "admin.alertTarget.job", { type: jobType, id: alert.targetId, subject });
+    return translateAdmin(locale, "admin.alertTarget.job", {
+      type: jobTypeLabel(alert.details.jobType, locale),
+      id: alert.targetId,
+      subject,
+    });
   }
   if (alert.targetType === "reconcile") {
     // Écart trouvé par la réconciliation (T13a) : cible = « <écran>:<écart> ».

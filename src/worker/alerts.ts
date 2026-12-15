@@ -21,6 +21,7 @@ import { EXPRESS_AFTER_FAILURE_KEY, type Job } from "@/server/auth";
 import { alerts, jobs, screens, SYSTEM_JOB_TYPES } from "@/server/db/schema";
 import {
   JOB_FAILED_ALERT,
+  jobTypeLabel,
   safeId,
   SCREEN_MISSING_ALERT,
   SCREEN_OFFLINE_ALERT,
@@ -38,9 +39,13 @@ type AlertInsert = typeof alerts.$inferInsert;
 
 /**
  * Instant dans le message d'une alerte (page admin et e-mail) : heure de Paris,
- * pas une date brute (T39) ; été ou hiver précisé quand l'heure existe deux fois.
+ * pas une date brute (T39) ; été ou hiver précisé quand l'heure existe deux
+ * fois, dans la même parenthèse : « (heure d'été, heure de Paris) » (T42).
  */
-const parisTime = (date: Date) => `${formatPeriodDate(date)} (heure de Paris)`;
+function parisTime(date: Date): string {
+  const text = formatPeriodDate(date);
+  return text.endsWith(")") ? `${text.slice(0, -1)}, heure de Paris)` : `${text} (heure de Paris)`;
+}
 
 /** Ouvre une alerte si aucune n'est déjà ouverte pour la même cible (ni pour le même épisode). Renvoie true si créée. */
 async function openAlert(deps: Pick<AlertDeps, "db">, values: AlertInsert): Promise<boolean> {
@@ -225,7 +230,7 @@ export async function openJobFailedAlert(
       targetId: job.id,
       details,
       message: truncateGraphemes(
-        `[tâche ${job.id}] Tâche « ${job.type} » en échec${options.internal ? " sur une erreur interne du worker" : ""} : ${technical}`,
+        `[tâche ${job.id}] Tâche « ${jobTypeLabel(job.type)} » en échec${options.internal ? " sur une erreur interne de l'application" : ""} : ${technical}`,
         ALERT_MESSAGE_MAX_LENGTH,
       ),
     });

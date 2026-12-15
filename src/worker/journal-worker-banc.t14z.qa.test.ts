@@ -124,7 +124,7 @@ describe("QA T14z — préparation d'écran refusée par Xibo (422 piégé)", ()
     expect(row.error).not.toContain("\\u001b");
     const [alert] = await jobAlerts(job.id);
     expect(alert?.message).toBe(
-      truncateGraphemes(`[tâche ${job.id}] Tâche « prepare_screen » en échec : ${error.message}`, ALERT_MESSAGE_MAX_LENGTH),
+      truncateGraphemes(`[tâche ${job.id}] Tâche « Préparation ou retrait d'un écran » en échec : ${error.message}`, ALERT_MESSAGE_MAX_LENGTH),
     );
 
     // Journal : la ligne du runner contient la forme échappée et bornée, exactement.

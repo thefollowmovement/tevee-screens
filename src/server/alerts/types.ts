@@ -6,7 +6,8 @@
 // colonne `message`, qui contient le détail technique pour l'équipe Tevee
 // (Xibo, routes, codes HTTP, erreurs internes).
 import { translate, type Locale } from "@/i18n";
-import { adminTemplate, isAdminKey, translateAdmin } from "@/i18n/admin";
+import { adminTemplate, isAdminKey, translateAdmin, type AdminKey } from "@/i18n/admin";
+import type { JobType } from "@/server/db/schema";
 import { hasForbiddenCharacters } from "@/server/text";
 
 /** Écran attribué sans contact depuis plus que le seuil « hors ligne ». */
@@ -57,6 +58,43 @@ export function alertTypeLabel(type: string, locale: Locale = "fr"): string {
   return Object.hasOwn(ALERT_TYPE_LABELS, type) && isAdminKey(key)
     ? adminTemplate(locale, key)
     : translateAdmin(locale, "admin.alertType.unknown");
+}
+
+/** Nom lisible de chaque type de tâche (T42). Un type ajouté sans nom : la compilation échoue ici. */
+const JOB_TYPE_KEYS: Record<JobType, AdminKey> = {
+  prepare_screen: "admin.jobType.prepare_screen",
+  upload_media: "admin.jobType.upload_media",
+  delete_media: "admin.jobType.delete_media",
+  publish: "admin.jobType.publish",
+  sync_campaign: "admin.jobType.sync_campaign",
+  sync_express: "admin.jobType.sync_express",
+  sync: "admin.jobType.sync",
+  reconcile: "admin.jobType.reconcile",
+  screenshot: "admin.jobType.screenshot",
+};
+
+const isJobType = (type: unknown): type is JobType => typeof type === "string" && Object.hasOwn(JOB_TYPE_KEYS, type);
+
+/** « Publication d'un écran » pour `publish` ; valeur inattendue (lue dans `details`) : « Type inconnu ». */
+export function jobTypeLabel(type: unknown, locale: Locale = "fr"): string {
+  return adminTemplate(locale, isJobType(type) ? JOB_TYPE_KEYS[type] : "admin.jobType.unknown");
+}
+
+/** Début du message d'une alerte « tâche en échec » ouverte avant T42 : « [tâche …] Tâche « publish » en échec[ sur une erreur interne du worker] : ». */
+const FORMER_JOB_FAILED_START = /^(\[tâche [^\]]*\] Tâche « )([a-z_]+)( » en échec)( sur une erreur interne du worker)?(?= : )/;
+
+/**
+ * Message d'une alerte pour l'équipe Tevee (page et e-mail). Seul le début
+ * écrit avant T42 (nom interne de tâche, « du worker ») est remplacé, à
+ * l'affichage : la base n'est pas modifiée et le détail technique qui suit
+ * reste tel quel.
+ */
+export function teamAlertMessage(message: string): string {
+  return message.replace(FORMER_JOB_FAILED_START, (start, before: string, type: string, failed: string, internal?: string) =>
+    isJobType(type)
+      ? `${before}${jobTypeLabel(type)}${failed}${internal ? " sur une erreur interne de l'application" : ""}`
+      : start,
+  );
 }
 
 /** Ce que l'affichage côté commerçant sait d'une alerte (jamais `message`). */
