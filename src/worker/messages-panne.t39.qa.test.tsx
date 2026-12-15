@@ -436,7 +436,7 @@ describe("QA T39 tour 2 — supprimer un média encore utilisé : refus immédia
       const answer = await supprimerMedia({} as never, data);
       if (answer.status !== "error") throw new Error(`refus attendu, reçu : ${answer.status}`);
       for (const part of rules[locale]) expect(answer.message).toContain(part);
-      expect(answer.places?.map((p) => p.replace(/[  ]/g, " "))).toEqual([expected[locale]]);
+      expect(answer.places?.map((p) => p.replace(/[\u00a0\u202f]/g, " "))).toEqual([expected[locale]]);
     }
     expect(await db.select().from(jobs).where(eq(jobs.type, "delete_media"))).toEqual([]);
 
@@ -448,7 +448,7 @@ describe("QA T39 tour 2 — supprimer un média encore utilisé : refus immédia
     const all = await checkPages();
     for (const part of rules.fr) expect(all.fr).toContain(part);
     for (const part of rules.en) expect(all.en).toContain(part);
-    expect(all.fr.replace(/[  ]/g, " ").toLowerCase()).toContain(expected.fr.toLowerCase());
+    expect(all.fr.replace(/[\u00a0\u202f]/g, " ").toLowerCase()).toContain(expected.fr.toLowerCase());
     expect(all.fr).not.toContain(OLD_END);
 
     // Ligne d'avant T39 : toujours reconnue (jamais le message « réessayez dans quelques minutes »).
