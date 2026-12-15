@@ -14,6 +14,7 @@ import {
   type Job,
   type MediaUsage,
 } from "@/server/auth";
+import { withRepeatedHourSeason } from "@/server/publish/period";
 import { assertMediaId, defaultMediaDeps, type MediaServiceDeps } from "./import";
 
 export const UPLOAD_IN_PROGRESS = translate("fr", "mediaError.stillUploading");
@@ -56,7 +57,8 @@ export function describeUsage(usage: MediaUsage): string {
 
 /**
  * Libellé d'un endroit d'utilisation, dans une langue : « l'écran « Vitrine » »,
- * “screen “Vitrine””. Heures de Paris. Les noms saisis ne sont jamais traduits.
+ * “screen “Vitrine””. Heures de Paris, avec « (heure d'été) » ou « (heure
+ * d'hiver) » pendant l'heure répétée d'octobre seulement (T46). Les noms saisis ne sont jamais traduits.
  */
 export function describeUsageIn(locale: Locale, usage: MediaUsage): string {
   switch (usage.kind) {
@@ -66,7 +68,9 @@ export function describeUsageIn(locale: Locale, usage: MediaUsage): string {
       return translate(locale, "mediaPlace.campaign", { name: usage.name });
     case "express": {
       const finished = ["ended", "cancelled", "failed"].includes(usage.status);
-      const date = locale === "fr" ? parisDateTime.format(usage.startsAt) : formatDateTime(locale, usage.startsAt);
+      const start = usage.startsAt;
+      const text = locale === "fr" ? parisDateTime.format(start) : formatDateTime(locale, start);
+      const date = withRepeatedHourSeason(text, start, locale);
       return translate(locale, finished ? "mediaPlace.expressEnded" : "mediaPlace.express", { date });
     }
   }

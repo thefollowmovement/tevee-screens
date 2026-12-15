@@ -53,7 +53,6 @@ export interface PrepareJobView {
     createdAtIso: string;
     finishedAt: string | null;
     finishedAtIso: string | null;
-    nextTryAt: string | null;
   };
 }
 
@@ -161,7 +160,6 @@ export function prepareJobView(
     createdAtIso: job.createdAt.toISOString(),
     finishedAt: job.finishedAt ? adminDateTime(locale, job.finishedAt) : null,
     finishedAtIso: job.finishedAt ? job.finishedAt.toISOString() : null,
-    nextTryAt: job.status === "pending" && job.runAfter ? adminDateTime(locale, job.runAfter) : null,
   };
   // Message écrit par le worker (français) : tel quel en français ; en anglais, renvoi vers le détail technique.
   const workerText = (

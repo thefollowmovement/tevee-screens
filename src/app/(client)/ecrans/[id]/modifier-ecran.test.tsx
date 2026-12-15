@@ -317,10 +317,15 @@ describe("page « Modifier un écran »", () => {
 
     await f.handle.db.delete(jobs).where(eq(jobs.type, "publish"));
     await addPublishJob("failed", ["succeeded", "failed", "pending"]);
+    // Dates de demande fixées (T46) : le texte attendu ne dépend pas de l'heure où le test tourne.
+    const requestedAt = (iso: string) => f.handle.db.update(jobs).set({ createdAt: new Date(iso) }).where(eq(jobs.type, "publish"));
+    await requestedAt("2026-10-25T01:30:00.000Z");
+    expect(await page(ids.vitrine)).toContain('Demandée le <time dateTime="2026-10-25T01:30:00.000Z">25/10/2026 02:30 (heure d\'hiver)</time>');
+    await requestedAt("2026-11-27T17:05:00.000Z");
     html = await page(ids.vitrine);
     expect(html).toMatch(/data-etat="failed"[^>]*>[^]*?Téléchargée par l'écran[^]*?Échec/);
     expect(html).toContain("l'écran ne l'a pas téléchargé à temps");
-    expect(html).toMatch(/Demandée le <time dateTime="[^"]+">\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}<\/time>/);
+    expect(html).toContain('Demandée le <time dateTime="2026-11-27T17:05:00.000Z">27/11/2026 18:05</time>');
     // Le message technique de la tâche n'est jamais montré : ni code d'erreur
     // dans le texte visible (les attributs peuvent contenir « 500 » par hasard :
     // identifiant tiré au sort, heure en « .500Z »), ni « xibo » ni chemin
