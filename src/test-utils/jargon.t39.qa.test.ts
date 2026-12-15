@@ -5,7 +5,7 @@ import { findClientJargon, findProgrammingJargon } from "./jargon";
 
 describe("QA T39 — jargon reconnu sous d'autres formes", () => {
   it.each([
-    "Erreur 404",
+    "Erreur\u00a0404",
     "Échec (500)",
     "Échec « 503 »",
     "error:502",
@@ -34,7 +34,7 @@ describe("QA T39 — jargon reconnu sous d'autres formes", () => {
     "Capture du 25/10/2026 à 02:30",
     "Entre 02:00 et 05:00",
     "Photo MP4 et/ou JPG",
-    "500 Mo au maximum",
+    "500\u00a0Mo au maximum",
     "201 écrans en ligne",
     "Une tâche nulle part",
     "404 px de large",

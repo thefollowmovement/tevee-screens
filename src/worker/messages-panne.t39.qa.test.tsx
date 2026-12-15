@@ -341,7 +341,7 @@ describe("QA T39 — refus des formulaires : saisies vides, abîmées ou d'un au
       "tout vide": {},
       "élément d'un autre client": { ...campaign, ...ids(otherScreen!.id, otherMedia!.id) },
       "identifiants abîmés": { ...campaign, ...ids("\u0000", "'; DROP TABLE"), campaignId: "../x" },
-      "nom avec un caractère invisible": { ...campaign, ...ids(screenId, readyMediaId), name: "Promo​ete", nom: "Promo\u0007" },
+      "nom avec un caractère invisible": { ...campaign, ...ids(screenId, readyMediaId), name: "Promo\u200bete", nom: "Promo\u0007" },
       "dates et heures abîmées": { ...campaign, ...ids(screenId, readyMediaId), itemId: item!.id, startDate: "2036-02-31", endDate: "abc", startTime: "25:00", endTime: "zz", debut: "2036-02-31T10:00", fin: "hier", fermeture: "99:99", duree: "-1" },
       "heure sautée de mars": { ...campaign, ...ids(screenId, readyMediaId), itemId: item!.id, frequency: "once", startDate: "2036-03-30", endDate: "2036-03-30", startTime: "02:30", endTime: "04:00", debut: "2036-03-30T02:30", dateFin: "2036-03-30T02:30" },
       "jours hors semaine, durée énorme": { ...campaign, ...ids(screenId, readyMediaId), itemId: item!.id, frequency: "weekdays", weekdays: ["9"], duree: "999999999", dureeMinutes: "999999999" },
