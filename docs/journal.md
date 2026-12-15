@@ -2,6 +2,20 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-15 12:30 — Session automatique
+- Tickets fusionnés :
+  - **T38 — les tests ne se périment plus avec le temps** (commit de fusion 71e2949, 2 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 581 fichiers, 11 517 tests avec le vrai ffmpeg, aucun rouge ; construction verte). Rien ne change à l'écran. Ce qui change :
+    - certains tests font comme si on était à une date précise, et devenaient rouges tout seuls une fois cette date passée. On sait maintenant lancer les tests « dans le futur » pour les repérer à l'avance ;
+    - en les lançant un mois et un an plus tard, l'équipe a trouvé **5 fichiers de tests qui allaient tomber en panne en 2027, dont 3 dès le 1er janvier**. Ils sont réparés, sans alléger aucune vérification. Aucun défaut de l'application n'a été trouvé ;
+    - trois petits nettoyages : l'ordre des écrans d'une campagne est toujours le même, une question inutile à la base est évitée quand un client n'a aucun écran, et une règle d'arrêt d'un client désactivé a maintenant son propre test.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef)
+  - La suite de tests a été lancée en deux moitiés en même temps, sur le même commit, pour tenir dans la session : chaque fichier est passé au moins une fois. La machine avait manqué de mémoire pendant un premier essai, arrêté et recommencé.
+  - Limite : la suite **entière** n'a pas été relancée « dans le futur » sur la toute dernière version. Elle l'a été à un mois juste avant les dernières retouches (un seul rouge, réparé et revérifié depuis) ; après 2031, seuls les fichiers concernés ont été essayés.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 11:25 UTC : « des paiements récents ont échoué ou la limite de dépense doit être augmentée »). À régler dans GitHub → Settings → Billing & plans. Cette session envoie une notification à Mehdi à ce sujet ; **sessions suivantes : ne pas la renvoyer tant que rien n'a changé.**
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau pour T38. Restent les points de T37 (entrée de 09:20 ci-dessous).
+- Prochain ticket : **T39** (relecture de tous les messages d'erreur, en français et en anglais), prêt à démarrer. Vos choix attendus n'ont pas changé (liste dans l'entrée du 2026-12-09 21:10, plus la question sur les vieilles tâches dans l'entrée de 09:20).
+
 ## 2026-12-15 09:20 — Session automatique
 - Tickets fusionnés :
   - **T37 — les pages de liste sont plus rapides** (commit de fusion 6277c0a, 2 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification complète **verte** : 577 fichiers, 11 443 tests avec le vrai ffmpeg ; construction verte). Rien ne change à l'écran : la QA a comparé 24 pages avant et après, elles sont identiques. Ce qui change :
