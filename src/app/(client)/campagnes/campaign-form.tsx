@@ -465,7 +465,7 @@ export function CampaignForm({
                     <span className="w-6 text-center font-bold">{index + 1}</span>
                     {media?.thumbnailUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element -- image privée servie par notre route (cookie de session)
-                      <img src={media.thumbnailUrl} alt="" className="h-11 w-20 rounded bg-prune-noir object-cover" />
+                      <img src={media.thumbnailUrl} alt="" loading="lazy" className="h-11 w-20 rounded bg-prune-noir object-cover" />
                     ) : null}
                     <span className="min-w-0 flex-1 wrap-anywhere font-semibold">
                       {name}
@@ -530,7 +530,7 @@ export function CampaignForm({
                   <li key={m.id} className="flex flex-wrap items-center gap-2">
                     {m.thumbnailUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element -- image privée servie par notre route (cookie de session)
-                      <img src={m.thumbnailUrl} alt="" className="h-11 w-20 rounded bg-prune-noir object-cover" />
+                      <img src={m.thumbnailUrl} alt="" loading="lazy" className="h-11 w-20 rounded bg-prune-noir object-cover" />
                     ) : null}
                     <span className="min-w-0 flex-1 wrap-anywhere">
                       {m.name}

@@ -120,14 +120,15 @@ export async function loadPlanningWeek(
     .filter((c) => c.status === "active" && c.deletingAt === null)
     .map((c) => ({ campaign: c, intervals: weekOccurrences(c, frame) }))
     .filter((c) => c.intervals.length > 0);
-  const campaignScreens = await Promise.all(candidates.map((c) => data.campaigns.listScreens(ctx, c.campaign.id)));
-  const campaignAccess = await data.campaigns.accessInfo(
-    ctx,
-    candidates.map((c) => c.campaign.id),
-  );
+  const candidateIds = candidates.map((c) => c.campaign.id);
+  // T37 : écrans de toutes les campagnes lus en bloc (jamais une requête par campagne).
+  const [campaignScreens, campaignAccess] = await Promise.all([
+    data.campaigns.screensByCampaign(ctx, candidateIds),
+    data.campaigns.accessInfo(ctx, candidateIds),
+  ]);
   const campaignSources: { source: PlanningSource; rank: number }[] = [];
-  candidates.forEach(({ campaign, intervals }, i) => {
-    const visible = campaignScreens[i]!.filter((id) => screenName.has(id));
+  candidates.forEach(({ campaign, intervals }) => {
+    const visible = (campaignScreens.get(campaign.id) ?? []).filter((id) => screenName.has(id));
     // Aucun écran visible : la campagne ne passe nulle part pour ce compte.
     if (visible.length === 0) return;
     if (target && !visible.some((id) => target.has(id))) return;

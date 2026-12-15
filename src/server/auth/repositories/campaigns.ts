@@ -99,7 +99,27 @@ async function findVisibleCampaign(
  * gérant (T15c2), qui vise au moins un écran de ses restaurants.
  */
 function campaignVisible(tx: Executor, scope: Scope, id: string) {
-  return and(eq(campaigns.id, id), scopeCondition(scope, campaigns.clientId), campaignVisibleCondition(tx, scope));
+  return campaignsVisible(tx, scope, [id]);
+}
+
+/** Même condition pour plusieurs campagnes. */
+function campaignsVisible(tx: Executor, scope: Scope, ids: readonly string[]) {
+  return and(
+    inArray(campaigns.id, [...new Set(ids)]),
+    scopeCondition(scope, campaigns.clientId),
+    campaignVisibleCondition(tx, scope),
+  );
+}
+
+/** Regroupe des lignes (campagne, valeur) par campagne, ordre des lignes conservé. */
+function groupByCampaign(rows: readonly { campaignId: string; value: string }[]): Map<string, string[]> {
+  const result = new Map<string, string[]>();
+  for (const { campaignId, value } of rows) {
+    const list = result.get(campaignId);
+    if (list) list.push(value);
+    else result.set(campaignId, [value]);
+  }
+  return result;
 }
 
 /**
@@ -586,6 +606,24 @@ export function campaignsRepository(db: Database) {
       return rows.map((r) => r.mediaId);
     },
 
+    /**
+     * Médias (dans l'ordre) de plusieurs campagnes, en une seule requête (T37,
+     * page « Campagnes »). Mêmes règles que `listMedia` ; une campagne hors du
+     * périmètre est ignorée (absente du résultat).
+     */
+    async mediaByCampaign(ctx: AccessContext, campaignIds: readonly string[]): Promise<Map<string, string[]>> {
+      const scope = resolveScope(ctx);
+      if (campaignIds.length === 0) return new Map();
+      for (const id of campaignIds) assertIdentifier(id, "campagne");
+      const rows = await db
+        .select({ campaignId: campaignMedia.campaignId, value: campaignMedia.mediaId })
+        .from(campaignMedia)
+        .innerJoin(campaigns, eq(campaigns.id, campaignMedia.campaignId))
+        .where(campaignsVisible(db, scope, campaignIds))
+        .orderBy(asc(campaignMedia.campaignId), asc(campaignMedia.position));
+      return groupByCampaign(rows);
+    },
+
     /** Remplace la liste ordonnée des médias. Chaque média doit appartenir au client de la campagne. */
     async setMedia(ctx: AccessContext, campaignId: string, mediaIds: readonly string[]): Promise<void> {
       await db.transaction(async (tx) => {
@@ -615,6 +653,31 @@ export function campaignsRepository(db: Database) {
         resolveScope(ctx),
         rows.map((r) => r.screenId),
       );
+    },
+
+    /**
+     * Écrans visés par plusieurs campagnes (T37, pages « Campagnes » et
+     * « Planning ») : nombre de requêtes fixe. Mêmes règles que `listScreens`
+     * (gérant : seulement ses écrans) ; une campagne hors du périmètre est
+     * ignorée (absente du résultat).
+     */
+    async screensByCampaign(ctx: AccessContext, campaignIds: readonly string[]): Promise<Map<string, string[]>> {
+      const scope = resolveScope(ctx);
+      if (campaignIds.length === 0) return new Map();
+      for (const id of campaignIds) assertIdentifier(id, "campagne");
+      const rows = await db
+        .select({ campaignId: campaignScreens.campaignId, value: campaignScreens.screenId })
+        .from(campaignScreens)
+        .innerJoin(campaigns, eq(campaigns.id, campaignScreens.campaignId))
+        .where(campaignsVisible(db, scope, campaignIds));
+      const own = new Set(
+        await keepOwnScreens(
+          db,
+          scope,
+          rows.map((r) => r.value),
+        ),
+      );
+      return groupByCampaign(rows.filter((r) => own.has(r.value)));
     },
 
     /** Remplace la liste des écrans visés. Chaque écran doit appartenir au client de la campagne. */

@@ -745,6 +745,9 @@ export const jobs = pgTable(
   (t) => [
     index("jobs_client_id_idx").on(t.clientId),
     index("jobs_status_idx").on(t.status),
+    // Listes (T37) : tâches d'un type, pour un client ou pour toute l'équipe
+    // Tevee (mesures et index écartés : docs/decisions.md).
+    index("jobs_type_client_idx").on(t.type, t.clientId),
     // Une seule demande de capture active par écran et par client (double clic).
     uniqueIndex("jobs_screenshot_active_idx")
       .on(sql`coalesce(${t.clientId}, '')`, sql`(${t.payload} ->> 'screenId')`)

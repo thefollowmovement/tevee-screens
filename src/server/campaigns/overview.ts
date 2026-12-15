@@ -137,46 +137,45 @@ export async function listCampaignRows(
   const screenRestaurant = new Map(screens.map((s) => [s.id, s.restaurantId]));
   const mediaById = new Map(library.map((m) => [m.id, m]));
   const sync = syncByCampaign(jobs, locale);
-  const access = await data.campaigns.accessInfo(
-    ctx,
-    rows.map((c) => c.id),
-  );
-  return Promise.all(
-    rows.map(async (campaign) => {
-      const [mediaIds, screenIds] = await Promise.all([
-        data.campaigns.listMedia(ctx, campaign.id),
-        data.campaigns.listScreens(ctx, campaign.id),
-      ]);
-      const names = screenIds
-        .map((id) => screenNames.get(id))
-        .filter((n): n is string => n !== undefined)
-        .sort((a, b) => a.localeCompare(b, "fr"));
-      const restaurantIds = [
-        ...new Set(screenIds.map((id) => screenRestaurant.get(id)).filter((r): r is string => typeof r === "string")),
-      ];
-      const first = mediaById.get(mediaIds[0] ?? "");
-      const deleting = campaign.deletingAt !== null;
-      const state = campaignState(campaign, campaign.status, now);
-      return {
-        id: campaign.id,
-        name: campaign.name,
-        stateKind: deleting ? "deleting" : state.kind,
-        stateLabel: deleting ? translate(locale, "campaignState.deleting") : formatCampaignState(state, now, locale),
-        sentence: describeCampaign(campaign, { mediaCount: mediaIds.length, locale }),
-        screenNames: names,
-        otherScreenCount: access.get(campaign.id)?.otherScreenCount ?? 0,
-        editable: access.get(campaign.id)?.editable ?? false,
-        restaurantIds,
-        periodLabel: periodLabel(campaign, locale),
-        modeLabel: translate(locale, campaign.mode === "replace" ? "campaigns.mode.replace" : "campaigns.mode.rotation"),
-        paused: campaign.status === "paused",
-        deleting,
-        thumbnailUrl: thumbnailUrl(first),
-        firstMediaName: first?.name ?? null,
-        sync: withoutStaleNote(sync.get(campaign.id) ?? null, campaign.status === "paused" || deleting),
-      } satisfies CampaignRow;
-    }),
-  );
+  const ids = rows.map((c) => c.id);
+  // T37 : médias et écrans de toutes les campagnes lus en bloc (jamais une requête par campagne).
+  const [access, mediaByCampaign, screensByCampaign] = await Promise.all([
+    data.campaigns.accessInfo(ctx, ids),
+    data.campaigns.mediaByCampaign(ctx, ids),
+    data.campaigns.screensByCampaign(ctx, ids),
+  ]);
+  return rows.map((campaign) => {
+    const mediaIds = mediaByCampaign.get(campaign.id) ?? [];
+    const screenIds = screensByCampaign.get(campaign.id) ?? [];
+    const names = screenIds
+      .map((id) => screenNames.get(id))
+      .filter((n): n is string => n !== undefined)
+      .sort((a, b) => a.localeCompare(b, "fr"));
+    const restaurantIds = [
+      ...new Set(screenIds.map((id) => screenRestaurant.get(id)).filter((r): r is string => typeof r === "string")),
+    ];
+    const first = mediaById.get(mediaIds[0] ?? "");
+    const deleting = campaign.deletingAt !== null;
+    const state = campaignState(campaign, campaign.status, now);
+    return {
+      id: campaign.id,
+      name: campaign.name,
+      stateKind: deleting ? "deleting" : state.kind,
+      stateLabel: deleting ? translate(locale, "campaignState.deleting") : formatCampaignState(state, now, locale),
+      sentence: describeCampaign(campaign, { mediaCount: mediaIds.length, locale }),
+      screenNames: names,
+      otherScreenCount: access.get(campaign.id)?.otherScreenCount ?? 0,
+      editable: access.get(campaign.id)?.editable ?? false,
+      restaurantIds,
+      periodLabel: periodLabel(campaign, locale),
+      modeLabel: translate(locale, campaign.mode === "replace" ? "campaigns.mode.replace" : "campaigns.mode.rotation"),
+      paused: campaign.status === "paused",
+      deleting,
+      thumbnailUrl: thumbnailUrl(first),
+      firstMediaName: first?.name ?? null,
+      sync: withoutStaleNote(sync.get(campaign.id) ?? null, campaign.status === "paused" || deleting),
+    } satisfies CampaignRow;
+  });
 }
 
 /** Valeurs du formulaire (mêmes noms que la saisie du service). */

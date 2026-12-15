@@ -39,18 +39,46 @@ async function lockScreen(tx: Executor, ctx: AccessContext, screenId: string) {
  * enregistrés, et dernière tâche `prepare_screen` réussie pour ce client.
  * Utilisé par la publication et par les campagnes (T09b).
  */
-export async function isScreenPrepared(
-  tx: Executor,
-  screen: Pick<typeof screens.$inferSelect, "id" | "clientId" | "xiboPlaylistId" | "xiboDisplayGroupId">,
-): Promise<boolean> {
-  if (!screen.clientId || screen.xiboPlaylistId === null || screen.xiboDisplayGroupId === null) return false;
-  const [prepared] = await tx
-    .select({ status: jobs.status, clientId: jobs.clientId })
+export async function isScreenPrepared(tx: Executor, screen: PreparableScreen): Promise<boolean> {
+  return (await preparedAmong(tx, [screen])).has(screen.id);
+}
+
+type PreparableScreen = Pick<
+  typeof screens.$inferSelect,
+  "id" | "clientId" | "xiboPlaylistId" | "xiboDisplayGroupId"
+>;
+
+/**
+ * Identifiants des écrans préparés (règle de `isScreenPrepared`) parmi des
+ * écrans déjà lus dans le périmètre, en une seule requête (T37).
+ */
+export async function preparedAmong(tx: Executor, rows: readonly PreparableScreen[]): Promise<Set<string>> {
+  const candidates = rows.filter((s) => s.clientId && s.xiboPlaylistId !== null && s.xiboDisplayGroupId !== null);
+  if (candidates.length === 0) return new Set();
+  const screenKey = sql<string>`(${jobs.payload} ->> 'screenId')`;
+  // La dernière préparation compte quel que soit son client (écran réattribué : pas encore prêt).
+  const latest = await tx
+    .selectDistinctOn([screenKey], { screenId: screenKey, status: jobs.status, clientId: jobs.clientId })
     .from(jobs)
-    .where(and(eq(jobs.type, "prepare_screen"), sql`${jobs.payload} ->> 'screenId' = ${screen.id}`))
-    .orderBy(desc(jobs.createdAt), desc(jobs.id))
-    .limit(1);
-  return prepared?.status === "succeeded" && prepared.clientId === screen.clientId;
+    .where(
+      and(
+        eq(jobs.type, "prepare_screen"),
+        inArray(
+          screenKey,
+          candidates.map((s) => s.id),
+        ),
+      ),
+    )
+    .orderBy(screenKey, desc(jobs.createdAt), desc(jobs.id));
+  const byScreen = new Map(latest.map((j) => [j.screenId, j]));
+  return new Set(
+    candidates
+      .filter((s) => {
+        const prepared = byScreen.get(s.id);
+        return prepared?.status === "succeeded" && prepared.clientId === s.clientId;
+      })
+      .map((s) => s.id),
+  );
 }
 
 /** Tâche de publication active (en attente, en cours, ou en pause) de l'écran. */

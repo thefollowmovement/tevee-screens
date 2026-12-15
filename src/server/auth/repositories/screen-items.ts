@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { media, screenItems, screens } from "@/server/db/schema";
 import { writeAudit } from "../audit";
@@ -144,6 +144,22 @@ export function screenItemsRepository(db: Database) {
         .from(screenItems)
         .where(eq(screenItems.screenId, screenId))
         .orderBy(asc(screenItems.position), asc(screenItems.createdAt), asc(screenItems.id));
+    },
+
+    /**
+     * Nombre d'éléments de chaque écran du périmètre, en une seule requête
+     * (T37, page « Mes écrans »). Un écran vide est absent du résultat ; un
+     * écran hors périmètre n'y est jamais.
+     */
+    async countByScreen(ctx: AccessContext): Promise<Map<string, number>> {
+      const scope = resolveScope(ctx);
+      const rows = await db
+        .select({ screenId: screenItems.screenId, n: count() })
+        .from(screenItems)
+        .innerJoin(screens, eq(screens.id, screenItems.screenId))
+        .where(screenScopeCondition(scope))
+        .groupBy(screenItems.screenId);
+      return new Map(rows.map((r) => [r.screenId, Number(r.n)]));
     },
 
     async get(ctx: AccessContext, itemId: string): Promise<ScreenItem> {

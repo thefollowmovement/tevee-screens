@@ -22,7 +22,7 @@ import {
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
-import { isScreenPrepared } from "./publications";
+import { isScreenPrepared, preparedAmong } from "./publications";
 import { screenScopeCondition } from "./screen-scope";
 import {
   assertBroadcastEditable,
@@ -817,10 +817,7 @@ export function expressBroadcastsRepository(db: Database) {
      */
     async preparedScreenIds(ctx: AccessContext): Promise<Set<string>> {
       const scope = resolveScope(ctx);
-      const rows = await db.select().from(screens).where(screenScopeCondition(scope));
-      const result = new Set<string>();
-      for (const row of rows) if (await isScreenPrepared(db, row)) result.add(row.id);
-      return result;
+      return preparedAmong(db, await db.select().from(screens).where(screenScopeCondition(scope)));
     },
 
     /**
