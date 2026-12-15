@@ -422,7 +422,7 @@ describe("T16b3 : commerçant réglé en anglais", () => {
     // Écran pas encore préparé : refus de la garde, nom saisi jamais traduit.
     const notReady = await lancerDiffusion(idleForm, form({ ...base, screenIds: [ids.cuisine] }));
     expect(notReady.errors.screenIds).toBe(
-      "“Cuisine”: This screen isn't ready yet: the Tevee team is finishing its setup. Try again a little later.",
+      "“Cuisine” isn't ready yet: the Tevee team is finishing its setup. Try again a little later.",
     );
     const draft = await lancerDiffusion(idleForm, form({ ...base, mediaId: ids.brouillon }));
     expect(draft.errors.mediaId).toBe(

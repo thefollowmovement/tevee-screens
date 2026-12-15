@@ -68,7 +68,7 @@ describe("QA T09e — emojis refusés (création et modification)", () => {
     expect(nameError("   ")).toBe(M.nameMissing);
   });
 
-  it("caractère invisible sans emoji : toujours « caractère non autorisé »", () => {
+  it("caractère invisible sans emoji : toujours « caractère invisible non accepté »", () => {
     expect(nameError("Promo​du jour")).toBe(M.nameInvalid);
   });
 

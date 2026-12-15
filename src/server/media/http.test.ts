@@ -10,6 +10,7 @@ import type { CurrentSession } from "@/server/auth/session";
 import { jobs, media as mediaTable } from "@/server/db/schema";
 import { closeSharedDatabase, createBench, type Bench } from "@/worker/test-utils";
 import { EMPTY_FILE, FORMAT_NOT_SUPPORTED, MAX_IMAGE_BYTES, MB, TOO_LARGE_IMAGE } from "./formats";
+import { translate } from "@/i18n";
 import { handleFileRequest, handleUploadRequest, NOT_SAME_ORIGIN, SPACE_HEADER, TOO_LARGE_ANY } from "./http";
 import { importMedia, type MediaServiceDeps } from "./import";
 import { concat, MAGIC } from "./test-samples";
@@ -148,6 +149,12 @@ describe("POST /api/medias : envoi", () => {
     expect((await handleUploadRequest(upload(MAGIC.png()), null, deps)).status).toBe(401);
     const admin = await result(await handleUploadRequest(upload(MAGIC.png(), { space: null }), session("admin"), deps));
     expect(admin.status).toBe(403);
+    // Espace quitté dans un autre onglet : dit tel quel, dans la langue de la personne (T39).
+    expect(admin.body.error).toBe(translate("fr", "error.otherTab"));
+    const english = session("admin");
+    english.user.locale = "en";
+    const inEnglish = await result(await handleUploadRequest(upload(MAGIC.png(), { space: null }), english, deps));
+    expect(inEnglish).toEqual({ status: 403, body: { ok: false, error: translate("en", "error.otherTab") } });
     expect(await allMedia()).toHaveLength(0);
   });
 

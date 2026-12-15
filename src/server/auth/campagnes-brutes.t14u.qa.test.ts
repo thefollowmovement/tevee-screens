@@ -257,7 +257,7 @@ describe("QA T14u — parcours réel de création de campagne (service) inchang�
     const avant = await etat();
     const e = await erreur(createCampaign(f.ctx.a, form({ name: "Promo\u202egpj" }), { data: f.data, now: NOW }));
     expect(e).toBeInstanceOf(CampaignFormError);
-    expect((e as CampaignFormError).errors.name).toMatch(/caractère non autorisé/);
+    expect((e as CampaignFormError).errors.name).toMatch(/caractère invisible non accepté/);
     expect(await etat()).toEqual(avant);
   });
 

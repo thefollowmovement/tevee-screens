@@ -168,7 +168,7 @@ describe("QA T14t — gérant : réglages du restaurant", () => {
     const { enregistrerRestaurant } = await import("@/app/(client)/reglages/actions");
     const avant = await snapshot();
     const r = await run(() => enregistrerRestaurant({ status: "idle" } as never, form({ restaurantId: ids.restoA, nom: `Le${c}Comptoir`, fermeture: "" })));
-    refusClair(r, /nom du restaurant contient des caractères invalides/);
+    refusClair(r, /nom du restaurant contient un caractère invisible non accepté/);
     expect(await snapshot()).toBe(avant);
   });
 
@@ -176,7 +176,7 @@ describe("QA T14t — gérant : réglages du restaurant", () => {
     await as("a", "en");
     const { enregistrerRestaurant } = await import("@/app/(client)/reglages/actions");
     const r = await run(() => enregistrerRestaurant({ status: "idle" } as never, form({ restaurantId: ids.restoA, nom: "Le\u0000Comptoir", fermeture: "" })));
-    refusClair(r, /restaurant name contains characters that are not allowed/);
+    refusClair(r, /restaurant name contains a hidden character that isn't allowed/);
   });
 
   it("emoji composé, drapeau, insécables : enregistré tel quel", async () => {
@@ -239,8 +239,8 @@ describe("QA T14t — campagne (gérant, admin dans l'espace)", () => {
     const { enregistrerCampagne } = await import("@/app/(client)/campagnes/actions");
     const avant = await snapshot();
     const r = (await run(() => enregistrerCampagne(idle, champs(`Happy${c}hour`)))) as { errors?: { name?: string } };
-    refusClair(r, /caractère non autorisé/);
-    expect(r.errors?.name).toMatch(/caractère non autorisé/);
+    refusClair(r, /caractère invisible non accepté/);
+    expect(r.errors?.name).toMatch(/caractère invisible non accepté/);
     expect(await snapshot()).toBe(avant);
   });
 
@@ -251,12 +251,12 @@ describe("QA T14t — campagne (gérant, admin dans l'espace)", () => {
     const { enregistrerCampagne } = await import("@/app/(client)/campagnes/actions");
     const avant = await snapshot();
     const r = (await run(() => enregistrerCampagne(idle, champs("Happy\u0000hour")))) as { errors?: { name?: string } };
-    refusClair(r, /character that isn't allowed/);
+    refusClair(r, /hidden character that isn't allowed/);
     expect(await snapshot()).toBe(avant);
     // Réglages du restaurant de A, toujours dans l'espace : même refus propre.
     const { enregistrerRestaurant } = await import("@/app/(client)/reglages/actions");
     const r2 = await run(() => enregistrerRestaurant({ status: "idle" } as never, form({ restaurantId: ids.restoA, nom: "A\u0085B", fermeture: "" })));
-    refusClair(r2, /not allowed/);
+    refusClair(r2, /hidden character that isn't allowed/);
     expect(await snapshot()).toBe(avant);
   });
 });
@@ -266,8 +266,8 @@ describe("QA T14t — équipe Tevee : clients, gérants, restaurants, écrans", 
     await as("admin");
     const { creerClient } = await import("@/app/admin/gestion-actions");
     const avant = await snapshot();
-    refusClair(await run(() => creerClient({ status: "idle" } as never, form({ nom: `Bis${c}trot`, ville: "Lyon" }, null))), /nom du client contient des caractères invalides/);
-    refusClair(await run(() => creerClient({ status: "idle" } as never, form({ nom: "Bistrot", ville: `Ly${c}on` }, null))), /ville contient des caractères invalides/);
+    refusClair(await run(() => creerClient({ status: "idle" } as never, form({ nom: `Bis${c}trot`, ville: "Lyon" }, null))), /nom du client contient un caractère invisible non accepté/);
+    refusClair(await run(() => creerClient({ status: "idle" } as never, form({ nom: "Bistrot", ville: `Ly${c}on` }, null))), /ville contient un caractère invisible non accepté/);
     expect(await snapshot()).toBe(avant);
   });
 
@@ -290,11 +290,11 @@ describe("QA T14t — équipe Tevee : clients, gérants, restaurants, écrans", 
     const r1 = await run(() =>
       creerUtilisateur({ status: "idle" } as never, form({ clientId: f.ids.A, email: "qa.t14t@example.com", nom: `Chl${c}oé` }, null)),
     );
-    refusClair(r1, /nom contient des caractères invalides/);
+    refusClair(r1, /nom contient un caractère invisible non accepté/);
     const r2 = await run(() =>
       creerUtilisateur({ status: "idle" } as never, form({ clientId: f.ids.A, email: `qa${c}t14t@example.com`, nom: "Chloé" }, null)),
     );
-    refusClair(r2, /Adresse e-mail invalide/);
+    refusClair(r2, /adresse e-mail n'est pas valide/);
     for (const r of [r1, r2]) expect(JSON.stringify(r)).not.toMatch(/initialPassword/);
     expect(await snapshot()).toBe(avant);
   });
@@ -305,11 +305,11 @@ describe("QA T14t — équipe Tevee : clients, gérants, restaurants, écrans", 
     const avant = await snapshot();
     refusClair(
       await run(() => creerRestaurant({ status: "idle" } as never, form({ clientId: f.ids.A, nom: `An${c}nexe` }, null))),
-      /caractères invalides/,
+      /caractère invisible non accepté/,
     );
     refusClair(
       await run(() => modifierRestaurant({ status: "idle" } as never, form({ restaurantId: ids.restoB, nom: `Bou${c}lange`, fermeture: "" }, null))),
-      /caractères invalides/,
+      /caractère invisible non accepté/,
     );
     expect(await snapshot()).toBe(avant);
   });
@@ -321,7 +321,7 @@ describe("QA T14t — équipe Tevee : clients, gérants, restaurants, écrans", 
     const r = await run(() =>
       attribuerEcran({ status: "idle" } as never, form({ screenId: ids.libre, clientId: f.ids.A, nom: `Vi${c}trine`, expectedClientId: "", expectedJobId: "" }, null)),
     );
-    refusClair(r, /nom de l'écran contient des caractères invalides/);
+    refusClair(r, /nom de l'écran contient un caractère invisible non accepté/);
     expect(await snapshot()).toBe(avant);
   });
 

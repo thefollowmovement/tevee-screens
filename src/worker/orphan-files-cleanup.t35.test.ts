@@ -259,6 +259,29 @@ describe("removeOrphanStoredFiles", () => {
     expect(await exists(orphanTarget)).toBe(false);
   });
 
+  it("fichier remplacé par un lien à date ancienne pendant la lecture de la base : lien et cible intacts (T39)", async () => {
+    // Date ancienne : l'âge ne protège pas le lien, seul le contrôle « fichier ordinaire » d'avant suppression le garde.
+    const target = await file(path.join(tmp, "dehors", "cible.png"), VERY_OLD, "contenu");
+    const swapped = await file(at(`media/${randomUUID()}.png`), VERY_OLD);
+    const orphan = await file(at(`media/${randomUUID()}.png`), VERY_OLD);
+    const result = await clean({
+      references: {
+        ...databaseReferences,
+        existingMediaIds: async (database, ids) => {
+          await rm(swapped);
+          await symlink(target, swapped);
+          await lutimes(swapped, VERY_OLD, VERY_OLD);
+          return databaseReferences.existingMediaIds(database, ids);
+        },
+      },
+    });
+    expect(result).toEqual({ removed: 1, failed: 0 });
+    expect((await lstat(swapped)).isSymbolicLink()).toBe(true);
+    expect((await lstat(swapped)).mtimeMs).toBeLessThan(OLD.getTime());
+    expect(await readFile(target, "utf8")).toBe("contenu");
+    expect(await exists(orphan)).toBe(false);
+  });
+
   it("dossier parcouru remplacé par un lien symbolique (hors du stockage ou dans le stockage) : rien n'y est supprimé", async () => {
     const outsideMedia = path.join(tmp, "media-dehors");
     const m = await file(path.join(outsideMedia, `${randomUUID()}.mp4`), VERY_OLD);

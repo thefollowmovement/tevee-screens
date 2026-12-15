@@ -424,7 +424,7 @@ describe("entrées invalides : refus lisibles, jamais une page d'erreur", () => 
     });
     expect(
       await a.creerUtilisateur(idle, form({ clientId: f.ids.A, email: `${"a".repeat(250)}@example.com`, nom: "X" })),
-    ).toEqual({ status: "error", message: "Adresse e-mail invalide." });
+    ).toEqual({ status: "error", message: "Cette adresse e-mail n'est pas valide : vérifiez-la, puis réessayez." });
     const outcomes: Record<string, unknown> = {};
     for (const [label, email, nom] of [
       ["e-mail avec caractère nul", "x\u0000y@example.com", "X"],
@@ -616,7 +616,7 @@ describe("mot de passe initial et sessions", () => {
     const screenId = screenOf[1]!;
     expect(await a.attribuerEcran(idle, await shownForm(screenId, { clientId: f.ids.A, nom: "Vitrine" }))).toEqual({
       status: "error",
-      message: "Ce client est désactivé : impossible de lui attribuer un écran.",
+      message: "Ce client est désactivé : réactivez-le avant de lui attribuer un écran.",
     });
     // Nouvel utilisateur pour le client désactivé : refusé.
     expect(await a.creerUtilisateur(idle, form({ clientId: f.ids.A, email: "nouveau@comptoir.example.com", nom: "N" }))).toMatchObject({

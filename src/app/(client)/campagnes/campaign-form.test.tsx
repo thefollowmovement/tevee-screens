@@ -269,7 +269,7 @@ describe("aperçu de la semaine (T09d)", () => {
   });
 });
 
-describe("« Cette campagne serait déjà terminée. » (reprise T09a)", () => {
+describe("« Cette campagne serait déjà terminée… » (reprise T09a)", () => {
   it("affiché sous « Quand ? », relié aux dates et heures, même quand la date de fin est vide", async () => {
     const user = userEvent.setup();
     actions.enregistrerCampagne.mockResolvedValue({

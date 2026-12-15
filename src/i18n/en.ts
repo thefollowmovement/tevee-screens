@@ -82,10 +82,11 @@ export const en: Dictionary = {
   "error.login.tooManyAttemptsLater": "Too many attempts, please try again later.",
   "error.language.invalid": "Unknown language.",
   "error.restaurant.nameLength": "The restaurant name must be between 1 and {max} characters long.",
-  "error.restaurant.nameInvalidCharacters": "The restaurant name contains characters that are not allowed.",
+  "error.restaurant.nameInvalidCharacters":
+    "The restaurant name contains a hidden character that isn't allowed: clear the name, then type it again.",
   "error.restaurant.nameTaken": "A restaurant with this name already exists.",
   "error.restaurant.closingTimeInvalid": "Enter a time in the HH:MM format (e.g. 22:30).",
-  "error.restaurant.openAllDayInvalid": "Invalid “Open 24/7” setting.",
+  "error.restaurant.openAllDayInvalid": "We couldn't read the “Open 24/7” setting: reload the page, then try again.",
   // --- T16b1: tab titles -----------------------------------------------------
   "meta.screens": "My screens — Tevee Screens",
   "meta.editScreen": "Edit a screen — Tevee Screens",
@@ -131,7 +132,7 @@ export const en: Dictionary = {
   "capture.requestedOffline": "Snapshot requested — it will be taken as soon as the screen is back online.",
   "capture.already": "Snapshot already requested — it will appear within a minute.",
   "capture.alreadyOffline": "Snapshot already requested — it will be taken as soon as the screen is back online.",
-  "capture.notFound": "Screen not found.",
+  "capture.notFound": "Screen not found. Reload the page.",
   "capture.error": "We couldn't save your request. Try again in a moment.",
   "capture.button": "Refresh snapshot",
   "capture.buttonPending": "Requesting…",
@@ -220,7 +221,7 @@ export const en: Dictionary = {
   "publication.itemNotReady":
     "“{name}” isn't ready yet (still uploading or the upload failed): wait for the upload to finish or remove it from the screen.",
   "editor.durationOutOfRange": "The duration must be a whole number of seconds, between 1 second and 24 hours.",
-  "period.invalidDate": "Invalid display date.",
+  "period.invalidDate": "One of the display dates isn't valid: choose the date and time again.",
   "period.endBeforeStart": "The end of the display dates must be after the start.",
   "period.tooEarlyLimit": "Display dates must be no earlier than January 1, 2000.",
   "mediaError.usedElsewhere":
@@ -230,8 +231,8 @@ export const en: Dictionary = {
   "period.invalid.end": "The end date isn't valid: choose a date and a time.",
   "period.tooEarly.start": "The start date isn't valid: choose a date from January 1, {year} onwards.",
   "period.tooEarly.end": "The end date isn't valid: choose a date from January 1, {year} onwards.",
-  "period.impossible.start": "The start date isn't valid: {date} at {time} doesn't exist.",
-  "period.impossible.end": "The end date isn't valid: {date} at {time} doesn't exist.",
+  "period.impossible.start": "The start date isn't valid: {date} at {time} doesn't exist. Choose another date or time.",
+  "period.impossible.end": "The end date isn't valid: {date} at {time} doesn't exist. Choose another date or time.",
   "period.skipped.start":
     "{date} at {time} doesn't exist in Paris (clocks go forward from 2:00 AM to 3:00 AM): choose 3:00 AM or later for the start.",
   "period.skipped.end":
@@ -300,7 +301,8 @@ export const en: Dictionary = {
   "editor.moved": "“{name}” is now in position {position} of {total}.",
   "editor.discarded": "Changes discarded: the list is back to the last publish.",
   "editor.discardedNeverPublished": "Changes discarded: nothing had been published on this screen yet, so the list is empty.",
-  "editor.orderInvalid": "Invalid order: reload the page and try again.",
+  "editor.orderInvalid":
+    "The list has changed in the meantime (an item was added or removed elsewhere): reload the page and try again.",
   "editor.orderSaved": "Order saved.",
   "editor.unavailable.beingDeleted": "“{name}” is being deleted",
   "editor.unavailable.deletedSingle": "a file has been deleted from the media library",
@@ -362,7 +364,8 @@ export const en: Dictionary = {
     "It will be removed from your media library and from your screens' storage. If it's still used on a screen or in a campaign, the deletion will be refused.",
   "mediaActions.cancel": "Cancel",
   "mediaActions.confirm": "Yes, delete",
-  "mediaActions.inUse": "Can't delete: this file is still in use. Remove it from these places first:",
+  "mediaActions.inUse":
+    "Can't delete: this file is still in use. Remove it from the screens and campaigns first. If it was used in an express broadcast, even a finished one, it can't be deleted. It's used here:",
   "mediaActions.notFound": "This file can't be found: it may already have been deleted. Reload the page.",
   "mediaActions.deleteRequested": "Deletion requested: the file will disappear in a few moments.",
   "mediaActions.retryRequested": "Sending again.",
@@ -380,21 +383,21 @@ export const en: Dictionary = {
   "import.saveFailed": "The file couldn't be saved. Try again.",
 
   "mediaError.formatNotSupported": "Format not supported: use a JPG, PNG or WebP picture, or an MP4 video.",
-  "mediaError.emptyFile": "The file is empty.",
+  "mediaError.emptyFile": "The file is empty: choose another file.",
   "mediaError.imageTooLarge": "Picture too large: 20 MB maximum.",
   "mediaError.videoTooLarge": "Video too large: 300 MB maximum.",
-  "mediaError.animatedImage": "Animated pictures aren't supported.",
+  "mediaError.animatedImage": "Animated pictures aren't supported: use a still picture or an MP4 video.",
   "mediaError.videoDimensions": "Video too big: 4096 × 2304 pixels maximum.",
   "mediaError.movNeedsConversion":
-    "MOV videos (iPhone) can't be converted on the server for now: export it as MP4, then try again.",
+    "MOV videos (iPhone) can't be converted on the server for now: export your video as MP4, then upload it again.",
   "mediaError.processing": "Processing error on the server; try again later.",
   "mediaError.unreadable": "Unreadable file: it seems damaged or incomplete. Try again with another file.",
   "mediaError.tooManyPixels": "Picture too big (100 million pixels maximum).",
-  "mediaError.invalidFile": "Invalid file.",
-  "mediaError.noFile": "No file received.",
+  "mediaError.invalidFile": "This file couldn't be read: try again or choose another file.",
+  "mediaError.noFile": "No file received: choose a file, then try again.",
   "mediaError.tooLargeAny": "File too large: 20 MB maximum for a picture, 300 MB for a video.",
   "mediaError.serverError": "Server error: the file wasn't saved. Try again.",
-  "mediaError.notSameOrigin": "Upload refused: it must come from this page.",
+  "mediaError.notSameOrigin": "Upload refused for security reasons: reload the page, then try again.",
   "mediaError.interrupted": "Upload interrupted.",
   "mediaError.notSignedIn": "You're no longer signed in: sign in again, then try again.",
   "mediaError.uploadFailedGeneric":
@@ -406,8 +409,13 @@ export const en: Dictionary = {
   "mediaError.notSent": "This file hasn't been sent to your screens yet.",
   "mediaError.fileMissing": "This file can't be found on the server: upload it again.",
   "mediaError.videoBroken": "The video couldn't be converted: the file seems damaged. Upload it again or try another file.",
+  "mediaError.videoTooLong":
+    "The video takes too long to prepare: shorten it or lower its quality, then upload it again.",
+  "mediaError.stillUsed":
+    "This file is still in use. Remove it from the screens and campaigns first, then delete it again. If it was used in an express broadcast, even a finished one, it can't be deleted.",
   "mediaError.beingDeleted": "This file is being deleted.",
-  "mediaError.nameInvalid": "The file name contains a character that isn't allowed.",
+  "mediaError.nameInvalid":
+    "The file name contains a hidden character that isn't allowed: rename the file, then upload it again.",
   "mediaError.stillUploading": "This file is still being sent to your screens: try again once it's done.",
 
   "alerts.title": "Alerts",
@@ -426,9 +434,11 @@ export const en: Dictionary = {
   "alert.uploadFailed": "Sending the file{name} to your screens didn't work. You can try again from the media library.",
   "alert.deleteFailed": "Deleting the file{name} didn't work. You can try again from the media library.",
   "alert.publishFailed": "Publishing to screen{name} didn't work. Try again in a few minutes.",
-  "alert.campaignFailed": "A campaign couldn't be updated on your screens. Try again in a few minutes.",
-  "alert.expressFailed": "An express broadcast couldn't be started. Try again in a few minutes.",
-  "alert.jobFailed": "Something on your screens didn't work. Try again in a few minutes.",
+  "alert.campaignFailed":
+    "A campaign couldn't be updated on your screens. Open the “Campaigns” page to see its status.",
+  "alert.expressFailed":
+    "An express broadcast couldn't be started or stopped. Open the “Express broadcast” page to see its status.",
+  "alert.jobFailed": "Something on your screens didn't work. If it keeps happening, contact the Tevee team.",
   "alert.unknownProblem": "A problem was detected on your screens. If it keeps happening, contact the Tevee team.",
   "alert.quotedName": "“{name}”",
 
@@ -637,40 +647,41 @@ export const en: Dictionary = {
   // --- Campaign refusals (by code) -------------------------------------------------------
   "campaignError.nameMissing": "Give the campaign a name.",
   "campaignError.nameTooLong": "The name can be {max} characters at most.",
-  "campaignError.nameInvalid": "The name contains a character that isn't allowed.",
+  "campaignError.nameInvalid":
+    "The name contains a hidden character that isn't allowed: clear the name, then type it again.",
   "campaignError.nameEmoji": "Emojis aren't allowed in the name.",
   "campaignError.frequency": "Choose when the campaign plays: just once, every day or some days.",
   "campaignError.mode": "Choose whether the campaign replaces the usual content or plays along with it.",
   "campaignError.weekdaysMissing": "Tick at least one day.",
-  "campaignError.weekdaysInvalid": "The chosen days aren't valid.",
+  "campaignError.weekdaysInvalid": "The chosen days aren't valid: tick them again.",
   "campaignError.noDayInRange": "None of the chosen days falls between these two dates.",
   "campaignError.startDateMissing": "Choose the start date.",
-  "campaignError.startDateInvalid": "The start date isn't valid.",
-  "campaignError.endDateInvalid": "The end date isn't valid.",
+  "campaignError.startDateInvalid": "The start date isn't valid: choose another date.",
+  "campaignError.endDateInvalid": "The end date isn't valid: choose another date.",
   "campaignError.dateOutOfRange": "Choose a date between January 1, {min} and December 31, {max}.",
   "campaignError.endDateBeforeStart": "The end date must be the same day as the start date or later.",
   "campaignError.startTimeMissing": "Choose the start time.",
-  "campaignError.startTimeInvalid": "The start time isn't valid.",
+  "campaignError.startTimeInvalid": "The start time isn't valid: choose another time.",
   "campaignError.endTimeMissing": "Choose the end time.",
-  "campaignError.endTimeInvalid": "The end time isn't valid.",
+  "campaignError.endTimeInvalid": "The end time isn't valid: choose another time.",
   "campaignError.endNotAfterStart": "The end must be after the start.",
   "campaignError.endTimeNotAfterStart": "The end time must be after the start time.",
   "campaignError.crossesMidnight":
-    "The time slot must end on the same day: to go past midnight, choose “Until midnight” as the end.",
+    "The time slot must end on the same day: choose an end time after the start time, or tick “Until midnight”.",
   "campaignError.ambiguousHour":
     "Choose a time outside 2:00–2:59 AM: when the clocks change, this hour doesn't exist or happens twice.",
   "campaignError.skippedHour":
     "{date} at {time} doesn't exist in Paris (the clocks go forward from 2:00 AM to 3:00 AM that night): choose 3:00 AM or later.",
-  "campaignError.alreadyEnded": "This campaign would already be over.",
+  "campaignError.alreadyEnded": "This campaign would already be over: choose a later date or time.",
   "campaignError.mediaMissing": "Choose at least one design.",
   "campaignError.screensMissing": "Choose at least one screen.",
-  "campaignError.invalid": "The campaign isn't valid.",
+  "campaignError.invalid": "The campaign isn't valid: reload the page, then try again.",
   "campaignError.beingDeleted": "This campaign is being deleted.",
   "campaignError.mediaBeingDeleted": "“{name}” is being deleted: remove it from the campaign.",
   "campaignError.mediaNotReady":
     "“{name}” isn't ready yet (still uploading or the upload failed): wait for the upload to finish or remove it from the campaign.",
   "campaignError.screenNotReady":
-    "“{name}”: this screen isn't ready yet, the Tevee team is finishing setting it up. Try again a little later.",
+    "“{name}” isn't ready yet: the Tevee team is finishing setting it up. Try again a little later.",
   "campaignError.mediaMissingResume": "Choose at least one design before resuming.",
   "campaignError.screensMissingResume": "Choose at least one screen before resuming.",
   "campaignError.endedResume": "This campaign is finished: change its dates to show it again.",
@@ -802,13 +813,13 @@ export const en: Dictionary = {
     "Your design is too large to show on the screens: choose a smaller image and start a new broadcast.",
   "expressSync.mediaPreparingTimeout":
     "Your design couldn't be prepared in time: start a new broadcast in a few minutes. The Tevee team is notified if the problem continues.",
-  "expressError.invalid": "The broadcast isn't valid.",
-  "expressError.invalidSelection": "The screen selection isn't valid.",
+  "expressError.invalid": "The broadcast isn't valid: reload the page, then try again.",
+  "expressError.invalidSelection": "The screen selection isn't valid: reload the page, then tick your screens.",
   "expressError.alreadyOver": "This broadcast has already ended.",
   "expressError.mediaNotReady":
     "“{name}” isn't ready yet (still uploading or the upload failed): wait for the upload to finish or choose another design.",
   "expressError.screenNotReady":
-    "“{name}”: This screen isn't ready yet: the Tevee team is finishing its setup. Try again a little later.",
+    "“{name}” isn't ready yet: the Tevee team is finishing its setup. Try again a little later.",
   "expressError.sharedDenied":
     "This broadcast also plays on screens at other restaurants: only the account owner can stop it.",
   "expressAction.formInvalid": "Check the fields marked below.",

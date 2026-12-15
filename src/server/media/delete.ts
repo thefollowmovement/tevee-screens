@@ -26,7 +26,7 @@ export const UPLOAD_IN_PROGRESS = translate("fr", "mediaError.stillUploading");
 export class MediaInUseError extends ValidationError {
   override name = "MediaInUseError";
   constructor(readonly usage: readonly MediaUsage[]) {
-    super(`Ce média est encore utilisé : ${usage.map((u) => describeUsage(u)).join(", ")}. Retirez-le d'abord de ces endroits.`);
+    super(mediaInUseText(usage));
   }
 
   /** Endroits en français (compatibilité, journaux) ; pour l'interface : `placesIn(langue)`. */
@@ -70,6 +70,16 @@ export function describeUsageIn(locale: Locale, usage: MediaUsage): string {
       return translate(locale, finished ? "mediaPlace.expressEnded" : "mediaPlace.express", { date });
     }
   }
+}
+
+/**
+ * Refus français avec la liste des endroits (erreur et tâche `delete_media` en
+ * échec). Le début « Ce média est encore utilisé : » est reconnu par
+ * `library.ts` : ne pas le changer. Une diffusion express garde son média,
+ * même terminée (`findMediaUsage`) : on ne conseille pas de l'en retirer (T39).
+ */
+export function mediaInUseText(usage: readonly MediaUsage[]): string {
+  return `Ce média est encore utilisé : ${usage.map(describeUsage).join(", ")}. Retirez-le d'abord des écrans et des campagnes ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.`;
 }
 
 /** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */

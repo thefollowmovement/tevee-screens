@@ -1,5 +1,6 @@
 // T12 : textes des alertes côté commerçant (liste fermée) et dates en heure de Paris.
 import { describe, expect, it } from "vitest";
+import { translate } from "@/i18n";
 import { formatParisDateTime } from "@/server/screens/format";
 import { alertTypeLabel, clientAlertText, safeId } from "./types";
 
@@ -12,6 +13,31 @@ describe("texte d'une alerte pour le commerçant", () => {
       expect(text).not.toMatch(JARGON);
       expect(text.length).toBeGreaterThan(20);
     }
+  });
+
+  it("tâche en échec : dit où voir l'état, sans promettre un bouton qu'un gérant n'a pas toujours (T39)", () => {
+    const text = (jobType: string, locale: "fr" | "en") => clientAlertText({ type: "job_failed", details: { jobType } }, {}, locale);
+    expect(text("sync_campaign", "fr")).toBe(
+      "Une campagne n'a pas pu être mise à jour sur vos écrans. Ouvrez la page « Campagnes » pour voir son état.",
+    );
+    expect(text("sync_campaign", "en")).toBe(
+      "A campaign couldn't be updated on your screens. Open the “Campaigns” page to see its status.",
+    );
+    // La même tâche lance ET arrête une diffusion : le texte ne dit pas « lancée » pour un arrêt raté.
+    expect(text("sync_express", "fr")).toBe(
+      "Une diffusion express n'a pas pu être lancée ou arrêtée. Ouvrez la page « Diffusion express » pour voir son état.",
+    );
+    expect(text("sync_express", "en")).toBe(
+      "An express broadcast couldn't be started or stopped. Open the “Express broadcast” page to see its status.",
+    );
+    // Autre tâche : rien à relancer pour le commerçant.
+    expect(text("autre", "fr")).toBe("Une opération sur vos écrans n'a pas abouti. Si cela continue, contactez l'équipe Tevee.");
+    expect(text("autre", "en")).toBe("Something on your screens didn't work. If it keeps happening, contact the Tevee team.");
+    // Les pages citées portent bien ce nom dans le menu.
+    expect(text("sync_campaign", "fr")).toContain(translate("fr", "nav.client.campaigns"));
+    expect(text("sync_express", "fr")).toContain(translate("fr", "nav.client.express"));
+    expect(text("sync_campaign", "en")).toContain(translate("en", "nav.client.campaigns"));
+    expect(text("sync_express", "en")).toContain(translate("en", "nav.client.express"));
   });
 
   it("type inconnu ou piégé : texte générique", () => {

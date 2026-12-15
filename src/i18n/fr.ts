@@ -80,10 +80,12 @@ export const fr = {
   "error.login.tooManyAttemptsLater": "Trop de tentatives, réessayez plus tard.",
   "error.language.invalid": "Langue inconnue.",
   "error.restaurant.nameLength": "Le nom du restaurant doit faire entre 1 et {max} caractères.",
-  "error.restaurant.nameInvalidCharacters": "Le nom du restaurant contient des caractères invalides.",
+  "error.restaurant.nameInvalidCharacters":
+    "Le nom du restaurant contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau.",
   "error.restaurant.nameTaken": "Un restaurant de ce nom existe déjà.",
   "error.restaurant.closingTimeInvalid": "Indiquez une heure au format HH:MM (ex. 22:30).",
-  "error.restaurant.openAllDayInvalid": "Réglage « Ouvert 24 h/24 » invalide.",
+  "error.restaurant.openAllDayInvalid":
+    "Le réglage « Ouvert 24 h/24 » n'a pas pu être lu : rechargez la page, puis recommencez.",
   // --- T16b1 : titres d'onglet ----------------------------------------------
   "meta.screens": "Mes écrans — Tevee Screens",
   "meta.editScreen": "Modifier un écran — Tevee Screens",
@@ -135,7 +137,7 @@ export const fr = {
   "capture.requestedOffline": "Capture demandée — elle sera prise dès que l'écran sera de nouveau connecté.",
   "capture.already": "Capture déjà demandée — elle apparaîtra d'ici une minute.",
   "capture.alreadyOffline": "Capture déjà demandée — elle sera prise dès que l'écran sera de nouveau connecté.",
-  "capture.notFound": "Écran introuvable.",
+  "capture.notFound": "Écran introuvable. Rechargez la page.",
   "capture.error": "La demande n'a pas pu être enregistrée. Réessayez dans un instant.",
   "capture.button": "Rafraîchir la capture",
   "capture.buttonPending": "Demande…",
@@ -229,7 +231,8 @@ export const fr = {
   "publication.itemNotReady":
     "« {name} » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou retirez-le de l'écran.",
   "editor.durationOutOfRange": "La durée doit être un nombre entier de secondes, entre 1 seconde et 24 heures.",
-  "period.invalidDate": "Date de la période d'affichage invalide.",
+  "period.invalidDate":
+    "Une date de la période d'affichage n'est pas valide : choisissez de nouveau la date et l'heure.",
   "period.endBeforeStart": "La fin de la période d'affichage doit être après son début.",
   "period.tooEarlyLimit": "Les dates de la période d'affichage doivent être au plus tôt le 1er janvier 2000.",
   "mediaError.usedElsewhere":
@@ -241,8 +244,10 @@ export const fr = {
     "La date de début de la période n'est pas valide : choisissez une date à partir du 1er janvier {year}.",
   "period.tooEarly.end":
     "La date de fin de la période n'est pas valide : choisissez une date à partir du 1er janvier {year}.",
-  "period.impossible.start": "La date de début de la période n'est pas valide : le {date} à {time} n'existe pas.",
-  "period.impossible.end": "La date de fin de la période n'est pas valide : le {date} à {time} n'existe pas.",
+  "period.impossible.start":
+    "La date de début de la période n'est pas valide : le {date} à {time} n'existe pas. Choisissez une autre date ou une autre heure.",
+  "period.impossible.end":
+    "La date de fin de la période n'est pas valide : le {date} à {time} n'existe pas. Choisissez une autre date ou une autre heure.",
   "period.skipped.start":
     "Le {date} à {time} n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour le début de la période.",
   "period.skipped.end":
@@ -314,7 +319,8 @@ export const fr = {
   "editor.discarded": "Modifications annulées : la liste est revenue à la dernière publication.",
   "editor.discardedNeverPublished":
     "Modifications annulées : rien n'avait encore été publié sur cet écran, la liste est vide.",
-  "editor.orderInvalid": "Ordre invalide : rechargez la page puis recommencez.",
+  "editor.orderInvalid":
+    "La liste a changé entre-temps (élément ajouté ou retiré ailleurs) : rechargez la page puis recommencez.",
   "editor.orderSaved": "Ordre enregistré.",
   "editor.unavailable.beingDeleted": "« {name} » est en cours de suppression",
   "editor.unavailable.deletedSingle": "un média a été supprimé de la médiathèque",
@@ -380,7 +386,8 @@ export const fr = {
     "Il sera retiré de votre médiathèque et de celle de vos écrans. S'il est encore utilisé sur un écran ou dans une campagne, la suppression sera refusée.",
   "mediaActions.cancel": "Annuler",
   "mediaActions.confirm": "Oui, supprimer",
-  "mediaActions.inUse": "Suppression impossible : ce média est encore utilisé. Retirez-le d'abord de ces endroits :",
+  "mediaActions.inUse":
+    "Suppression impossible : ce média est encore utilisé. Retirez-le d'abord des écrans et des campagnes. S'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé. Il est utilisé ici :",
   "mediaActions.notFound": "Ce média est introuvable : il a peut-être déjà été supprimé. Rechargez la page.",
   "mediaActions.deleteRequested": "Suppression demandée : le média disparaîtra dans quelques instants.",
   "mediaActions.retryRequested": "Nouvel envoi demandé.",
@@ -399,21 +406,22 @@ export const fr = {
 
   // --- Messages du serveur sur les médias (par code) ----------------------------------
   "mediaError.formatNotSupported": "Format non pris en charge : utilisez une image JPG, PNG ou WebP, ou une vidéo MP4.",
-  "mediaError.emptyFile": "Le fichier est vide.",
+  "mediaError.emptyFile": "Le fichier est vide : choisissez un autre fichier.",
   "mediaError.imageTooLarge": "Image trop lourde : 20 Mo au maximum.",
   "mediaError.videoTooLarge": "Vidéo trop lourde : 300 Mo au maximum.",
-  "mediaError.animatedImage": "Les images animées ne sont pas prises en charge.",
+  "mediaError.animatedImage":
+    "Les images animées ne sont pas prises en charge : utilisez une image fixe ou une vidéo MP4.",
   "mediaError.videoDimensions": "Vidéo trop grande : 4096 × 2304 pixels au maximum.",
   "mediaError.movNeedsConversion":
-    "Les vidéos MOV (iPhone) ne peuvent pas être converties sur le serveur pour le moment : exportez-la en MP4, puis réessayez.",
+    "Les vidéos MOV (iPhone) ne peuvent pas être converties sur le serveur pour le moment : exportez votre vidéo en MP4, puis importez-la de nouveau.",
   "mediaError.processing": "Erreur de traitement sur le serveur ; réessayez plus tard.",
   "mediaError.unreadable": "Fichier illisible : il semble abîmé ou incomplet. Réessayez avec un autre fichier.",
   "mediaError.tooManyPixels": "Image trop grande (100 millions de pixels au maximum).",
-  "mediaError.invalidFile": "Fichier invalide.",
-  "mediaError.noFile": "Aucun fichier reçu.",
+  "mediaError.invalidFile": "Ce fichier n'a pas pu être lu : réessayez ou choisissez un autre fichier.",
+  "mediaError.noFile": "Aucun fichier reçu : choisissez un fichier, puis réessayez.",
   "mediaError.tooLargeAny": "Fichier trop lourd : 20 Mo au maximum pour une image, 300 Mo pour une vidéo.",
   "mediaError.serverError": "Erreur sur le serveur : le fichier n'a pas été enregistré. Réessayez.",
-  "mediaError.notSameOrigin": "Envoi refusé : il doit venir de cette page.",
+  "mediaError.notSameOrigin": "Envoi refusé par sécurité : rechargez la page, puis réessayez.",
   "mediaError.interrupted": "Envoi interrompu.",
   "mediaError.notSignedIn": "Vous n'êtes plus connecté : reconnectez-vous puis réessayez.",
   "mediaError.uploadFailedGeneric":
@@ -426,8 +434,13 @@ export const fr = {
   "mediaError.fileMissing": "Le fichier de ce média est introuvable sur le serveur : importez-le de nouveau.",
   "mediaError.videoBroken":
     "La vidéo n'a pas pu être convertie : le fichier semble abîmé. Importez-la de nouveau ou essayez un autre fichier.",
+  "mediaError.videoTooLong":
+    "La vidéo est trop longue à préparer : raccourcissez-la ou réduisez sa qualité, puis importez-la de nouveau.",
+  "mediaError.stillUsed":
+    "Ce média est encore utilisé. Retirez-le d'abord des écrans et des campagnes, puis supprimez-le de nouveau. S'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
   "mediaError.beingDeleted": "Ce média est en cours de suppression.",
-  "mediaError.nameInvalid": "Le nom du média contient un caractère non autorisé.",
+  "mediaError.nameInvalid":
+    "Le nom du média contient un caractère invisible non accepté : renommez le fichier, puis importez-le de nouveau.",
   "mediaError.stillUploading": "Ce média est en cours d'envoi vers vos écrans : réessayez quand l'envoi sera terminé.",
 
   // --- Alertes du commerçant ------------------------------------------------------------
@@ -448,9 +461,11 @@ export const fr = {
     "L'envoi du média{name} vers vos écrans n'a pas abouti. Vous pouvez réessayer depuis la médiathèque.",
   "alert.deleteFailed": "La suppression du média{name} n'a pas abouti. Vous pouvez réessayer depuis la médiathèque.",
   "alert.publishFailed": "La publication sur l'écran{name} n'a pas abouti. Réessayez dans quelques minutes.",
-  "alert.campaignFailed": "Une campagne n'a pas pu être mise à jour sur vos écrans. Réessayez dans quelques minutes.",
-  "alert.expressFailed": "Une diffusion express n'a pas pu être lancée. Réessayez dans quelques minutes.",
-  "alert.jobFailed": "Une opération sur vos écrans n'a pas abouti. Réessayez dans quelques minutes.",
+  "alert.campaignFailed":
+    "Une campagne n'a pas pu être mise à jour sur vos écrans. Ouvrez la page « Campagnes » pour voir son état.",
+  "alert.expressFailed":
+    "Une diffusion express n'a pas pu être lancée ou arrêtée. Ouvrez la page « Diffusion express » pour voir son état.",
+  "alert.jobFailed": "Une opération sur vos écrans n'a pas abouti. Si cela continue, contactez l'équipe Tevee.",
   "alert.unknownProblem": "Un problème a été détecté sur vos écrans. Si cela continue, contactez l'équipe Tevee.",
   "alert.quotedName": "« {name} »",
 
@@ -664,41 +679,42 @@ export const fr = {
   // --- Refus d'une campagne (par code) ---------------------------------------------
   "campaignError.nameMissing": "Donnez un nom à la campagne.",
   "campaignError.nameTooLong": "Le nom doit faire {max} caractères au plus.",
-  "campaignError.nameInvalid": "Le nom contient un caractère non autorisé.",
+  "campaignError.nameInvalid":
+    "Le nom contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau.",
   "campaignError.nameEmoji": "Les emojis ne sont pas acceptés dans le nom.",
   "campaignError.frequency": "Choisissez quand la campagne passe : une seule fois, tous les jours ou certains jours.",
   "campaignError.mode":
     "Choisissez si la campagne passe à la place du contenu habituel ou avec le reste du contenu.",
   "campaignError.weekdaysMissing": "Cochez au moins un jour.",
-  "campaignError.weekdaysInvalid": "Les jours choisis ne sont pas valides.",
+  "campaignError.weekdaysInvalid": "Les jours choisis ne sont pas valides : cochez-les de nouveau.",
   "campaignError.noDayInRange": "Aucun des jours choisis ne tombe entre ces deux dates.",
   "campaignError.startDateMissing": "Choisissez la date de début.",
-  "campaignError.startDateInvalid": "La date de début n'est pas valide.",
-  "campaignError.endDateInvalid": "La date de fin n'est pas valide.",
+  "campaignError.startDateInvalid": "La date de début n'est pas valide : choisissez une autre date.",
+  "campaignError.endDateInvalid": "La date de fin n'est pas valide : choisissez une autre date.",
   "campaignError.dateOutOfRange": "Choisissez une date entre le 1er janvier {min} et le 31 décembre {max}.",
   "campaignError.endDateBeforeStart": "La date de fin doit être le même jour que la date de début ou après.",
   "campaignError.startTimeMissing": "Choisissez l'heure de début.",
-  "campaignError.startTimeInvalid": "L'heure de début n'est pas valide.",
+  "campaignError.startTimeInvalid": "L'heure de début n'est pas valide : choisissez une autre heure.",
   "campaignError.endTimeMissing": "Choisissez l'heure de fin.",
-  "campaignError.endTimeInvalid": "L'heure de fin n'est pas valide.",
+  "campaignError.endTimeInvalid": "L'heure de fin n'est pas valide : choisissez une autre heure.",
   "campaignError.endNotAfterStart": "La fin doit être après le début.",
   "campaignError.endTimeNotAfterStart": "L'heure de fin doit être après l'heure de début.",
   "campaignError.crossesMidnight":
-    "La plage doit finir le même jour : pour aller après minuit, choisissez 24:00 comme fin.",
+    "La plage doit finir le même jour : choisissez une heure de fin après l'heure de début, ou cochez « Jusqu'à minuit ».",
   "campaignError.ambiguousHour":
     "Choisissez une heure hors de 02:00–02:59 : lors des changements d'heure, cette heure n'existe pas ou existe deux fois.",
   "campaignError.skippedHour":
     "Le {date} à {time} n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard.",
-  "campaignError.alreadyEnded": "Cette campagne serait déjà terminée.",
+  "campaignError.alreadyEnded": "Cette campagne serait déjà terminée : choisissez une date ou une heure à venir.",
   "campaignError.mediaMissing": "Choisissez au moins un design.",
   "campaignError.screensMissing": "Choisissez au moins un écran.",
-  "campaignError.invalid": "La campagne n'est pas valide.",
+  "campaignError.invalid": "La campagne n'est pas valide : rechargez la page, puis recommencez.",
   "campaignError.beingDeleted": "Cette campagne est en cours de suppression.",
   "campaignError.mediaBeingDeleted": "« {name} » est en cours de suppression : retirez-le de la campagne.",
   "campaignError.mediaNotReady":
     "« {name} » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou retirez-le de la campagne.",
   "campaignError.screenNotReady":
-    "« {name} » : Cet écran n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
+    "« {name} » n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
   "campaignError.mediaMissingResume": "Choisissez au moins un design avant de reprendre.",
   "campaignError.screensMissingResume": "Choisissez au moins un écran avant de reprendre.",
   "campaignError.endedResume": "Cette campagne est terminée : changez ses dates pour la diffuser à nouveau.",
@@ -831,13 +847,14 @@ export const fr = {
     "Votre visuel est trop grand pour être affiché sur les écrans : choisissez une image plus petite et lancez une nouvelle diffusion.",
   "expressSync.mediaPreparingTimeout":
     "Votre visuel n'a pas pu être préparé à temps : lancez une nouvelle diffusion dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.",
-  "expressError.invalid": "La diffusion n'est pas valide.",
-  "expressError.invalidSelection": "La sélection d'écrans n'est pas valide.",
+  "expressError.invalid": "La diffusion n'est pas valide : rechargez la page, puis recommencez.",
+  "expressError.invalidSelection":
+    "La sélection d'écrans n'est pas valide : rechargez la page, puis cochez vos écrans.",
   "expressError.alreadyOver": "Cette diffusion est déjà terminée.",
   "expressError.mediaNotReady":
     "« {name} » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou choisissez un autre visuel.",
   "expressError.screenNotReady":
-    "« {name} » : Cet écran n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
+    "« {name} » n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
   "expressError.sharedDenied":
     "Cette diffusion passe aussi sur les écrans d'autres restaurants : seul le responsable du compte peut l'arrêter.",
   "expressAction.formInvalid": "Vérifiez les champs signalés ci-dessous.",

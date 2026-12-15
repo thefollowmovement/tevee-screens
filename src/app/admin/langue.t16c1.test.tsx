@@ -680,7 +680,7 @@ describe("T16c1 : réponses des actions admin dans la langue de l'admin", () => 
   });
   const err = (message: string) => ({ status: "error", message });
 
-  it("créer un client : refus par code (nom obligatoire, trop long, caractères invalides)", async () => {
+  it("créer un client : refus par code (nom obligatoire, trop long, caractère invisible)", async () => {
     const { creerClient } = await import("./gestion-actions");
     for (const [values, key, params] of [
       [{ nom: "  " }, "admin.error.clientNameRequired", {}],

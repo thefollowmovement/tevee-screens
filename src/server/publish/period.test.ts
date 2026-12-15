@@ -74,7 +74,7 @@ describe("période d'affichage en heure de Paris", () => {
       ["2026-01-01T24:00", "01/01/2026 à 24:00"],
     ] as const) {
       const parsed = parseParisInput(value, "fin");
-      expect(parsed, value).toEqual({ ok: false, message: `La date de fin de la période n'est pas valide : le ${shown} n'existe pas.` });
+      expect(parsed, value).toEqual({ ok: false, message: `La date de fin de la période n'est pas valide : le ${shown} n'existe pas. Choisissez une autre date ou une autre heure.` });
     }
     // Saisie mal formée : message général, sans année.
     const garbled = parseParisInput("demain", "début");

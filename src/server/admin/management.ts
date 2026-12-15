@@ -19,7 +19,7 @@ import { hasForbiddenCharacters } from "@/server/text";
 export const CLIENT_NAME_MAX_LENGTH = 100;
 export const CLIENT_CITY_MAX_LENGTH = 100;
 
-/** Refus d'un champ, par code (T16c1) : obligatoire, trop long, caractères invalides. */
+/** Refus d'un champ, par code (T16c1) : obligatoire, trop long, caractère invisible. */
 interface FieldErrors {
   required: AdminKey | null;
   length: AdminKey;

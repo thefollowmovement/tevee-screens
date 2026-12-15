@@ -54,8 +54,8 @@ describe("média : renommer", () => {
     await refuse(
       f.data.media.update(f.ctx.a, f.ids.mediaA, { name: nom }),
       "mediaError.nameInvalid",
-      /nom du média contient un caractère non autorisé/,
-      /file name contains a character that isn't allowed/,
+      /nom du média contient un caractère invisible non accepté/,
+      /file name contains a hidden character that isn't allowed/,
     );
     const [m] = await f.handle.db.select().from(media).where(eq(media.id, f.ids.mediaA));
     expect(m!.name).not.toContain("Menu");
@@ -72,7 +72,7 @@ describe("média : renommer", () => {
     await refuse(
       f.data.media.create(f.ctx.a, { name: "Affiche\u0000", type: "image", sizeBytes: 10, mimeType: "image/png" }),
       "mediaError.nameInvalid",
-      /caractère non autorisé/,
+      /caractère invisible non accepté/,
       /isn't allowed/,
     );
   });
@@ -98,8 +98,8 @@ describe("restaurant : renommer", () => {
     await refuse(
       f.data.restaurants.rename(f.ctx.a, f.ids.restaurantA, nom),
       "error.restaurant.nameInvalidCharacters",
-      /nom du restaurant contient des caractères invalides/,
-      /restaurant name contains characters that are not allowed/,
+      /nom du restaurant contient un caractère invisible non accepté/,
+      /restaurant name contains a hidden character that isn't allowed/,
     );
     const [r] = await f.handle.db.select().from(restaurants).where(eq(restaurants.id, f.ids.restaurantA));
     expect(r!.name).toBe("Le Comptoir");
@@ -118,8 +118,8 @@ describe("écran : renommer", () => {
     await refuse(
       f.data.screens.update(f.ctx.a, f.ids.screenA, { name: nom }),
       "admin.error.screenNameInvalid",
-      /nom de l'écran contient des caractères invalides/,
-      /screen name contains invalid characters/,
+      /nom de l'écran contient un caractère invisible non accepté/,
+      /screen name contains a hidden character that isn't allowed/,
     );
     const [apres] = await f.handle.db.select().from(screens).where(eq(screens.id, f.ids.screenA));
     expect(apres!.name).toBe(avant!.name);
@@ -132,8 +132,8 @@ describe("client : créer et modifier (équipe Tevee)", () => {
     await refuse(
       createClient(f.ctx.admin, { name: nom, city: "Paris" }, { data: f.data }),
       "admin.error.clientNameInvalid",
-      /nom du client contient des caractères invalides/,
-      /client name contains invalid characters/,
+      /nom du client contient un caractère invisible non accepté/,
+      /client name contains a hidden character that isn't allowed/,
     );
     expect((await f.handle.db.select().from(clients)).length).toBe(avant);
   });
@@ -142,8 +142,8 @@ describe("client : créer et modifier (équipe Tevee)", () => {
     await refuse(
       createClient(f.ctx.admin, { name: "Bistrot", city: "Lyon\ud800" }, { data: f.data }),
       "admin.error.cityInvalid",
-      /ville contient des caractères invalides/,
-      /city contains invalid characters/,
+      /ville contient un caractère invisible non accepté/,
+      /city contains a hidden character that isn't allowed/,
     );
   });
 
@@ -151,14 +151,14 @@ describe("client : créer et modifier (équipe Tevee)", () => {
     await refuse(
       f.data.clients.create(f.ctx.admin, { name: "Bistrot\u0000", city: null }),
       "admin.error.clientNameInvalid",
-      /caractères invalides/,
-      /invalid characters/,
+      /caractère invisible non accepté/,
+      /hidden character that isn't allowed/,
     );
     await refuse(
       f.data.clients.update(f.ctx.admin, f.ids.A, { city: "Paris\u0000" }),
       "admin.error.cityInvalid",
-      /caractères invalides/,
-      /invalid characters/,
+      /caractère invisible non accepté/,
+      /hidden character that isn't allowed/,
     );
     const [a] = await f.handle.db.select().from(clients).where(eq(clients.id, f.ids.A));
     expect(a).toMatchObject({ name: "Le Comptoir", city: "Paris" });
@@ -186,8 +186,8 @@ describe("utilisateur (gérant) créé ou modifié par l'équipe Tevee", () => {
     await refuse(
       f.data.users.createClientUserWithPasswordHash(f.ctx.admin, input({ name: nom }), "empreinte"),
       "admin.error.userNameInvalid",
-      /nom contient des caractères invalides/,
-      /name contains invalid characters/,
+      /nom contient un caractère invisible non accepté/,
+      /name contains a hidden character that isn't allowed/,
     );
     expect((await f.handle.db.select().from(users)).length).toBe(avant);
   });
@@ -196,8 +196,8 @@ describe("utilisateur (gérant) créé ou modifié par l'équipe Tevee", () => {
     await refuse(
       f.data.users.createClientUserWithPasswordHash(f.ctx.admin, input({ email: "gerant\ud800@example.com" }), "empreinte"),
       "admin.error.emailInvalid",
-      /Adresse e-mail invalide/,
-      /Invalid email address/,
+      /adresse e-mail n'est pas valide/,
+      /email address isn't valid/,
     );
   });
 
@@ -205,14 +205,14 @@ describe("utilisateur (gérant) créé ou modifié par l'équipe Tevee", () => {
     await refuse(
       f.data.users.update(f.ctx.admin, f.ids.userA, { name: "Gérant\u0000A" }),
       "admin.error.userNameInvalid",
-      /caractères invalides/,
-      /invalid characters/,
+      /caractère invisible non accepté/,
+      /hidden character that isn't allowed/,
     );
     await refuse(
       f.data.users.update(f.ctx.admin, f.ids.userA, { email: "x\u0000@example.com" }),
       "admin.error.emailInvalid",
-      /invalide/,
-      /Invalid/,
+      /adresse e-mail n'est pas valide/,
+      /email address isn't valid/,
     );
     const [u] = await f.handle.db.select().from(users).where(eq(users.id, f.ids.userA));
     expect(u).toMatchObject({ name: "Gérant A", email: "gerant@comptoir.example.com" });
@@ -243,7 +243,7 @@ describe("campagne : nom", () => {
   });
   const NOW = new Date("2026-11-27T10:00:00Z");
 
-  it.each(PIEGES)("%s : refus « caractère non autorisé » sur le nom", (_nom, nom) => {
+  it.each(PIEGES)("%s : refus « caractère invisible non accepté » sur le nom", (_nom, nom) => {
     const r = checkCampaignRule(regle(nom), NOW, { creating: true });
     expect(r.ok).toBe(false);
     expect(!r.ok && r.refs.name).toEqual({ key: "campaignError.nameInvalid" });

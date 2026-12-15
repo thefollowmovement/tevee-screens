@@ -396,7 +396,7 @@ export const adminEn: AdminDictionary = {
   "admin.check.running": "Check in progress…",
   "admin.check.xiboFailed": "Check failed: Xibo didn't respond, try again in a few minutes.",
   "admin.check.failed": "Check failed: {reason}",
-  "admin.check.failedGeneric": "Check failed: see the worker log.",
+  "admin.check.failedGeneric": "Check failed: try again in a few minutes.",
   "admin.check.postponed": "Check postponed: a publish or an update is in progress on this screen.",
   "admin.check.notReady": "Check not done: the screen isn't ready in Xibo or is no longer assigned to this client.",
   "admin.check.partial":
@@ -503,23 +503,28 @@ export const adminEn: AdminDictionary = {
   // --- Guard refusals for the Tevee team (codes) -----------------------------------------------------
   "admin.error.chooseRestaurant": "Choose a restaurant.",
   "admin.error.checkRestaurant": "Tick at least one restaurant.",
-  "admin.error.restaurantSettingInvalid": "Invalid restaurant setting.",
-  "admin.error.emailInvalid": "Invalid email address.",
+  "admin.error.restaurantSettingInvalid":
+    "We couldn't read the choice of restaurants: reload the page, then try again.",
+  "admin.error.emailInvalid": "This email address isn't valid: check it, then try again.",
   "admin.error.emailTaken": "This email address is already used by another account.",
   "admin.error.userNameLength": "The name must be between 1 and {max} characters long.",
-  "admin.error.userNameInvalid": "The name contains invalid characters.",
+  "admin.error.userNameInvalid":
+    "The name contains a hidden character that isn't allowed: clear the name, then type it again.",
   "admin.error.clientInactiveUser": "This client is deactivated: reactivate it before adding a user.",
   "admin.error.clientNameRequired": "The client name is required.",
   "admin.error.clientNameLength": "Client name: {max} characters at most.",
-  "admin.error.clientNameInvalid": "The client name contains invalid characters.",
+  "admin.error.clientNameInvalid":
+    "The client name contains a hidden character that isn't allowed: clear the name, then type it again.",
   "admin.error.cityLength": "City: {max} characters at most.",
-  "admin.error.cityInvalid": "The city contains invalid characters.",
+  "admin.error.cityInvalid":
+    "The city contains a hidden character that isn't allowed: clear the city, then type it again.",
   "admin.error.screenNameLength": "The screen name must be between 1 and {max} characters long.",
-  "admin.error.screenNameInvalid": "The screen name contains invalid characters.",
+  "admin.error.screenNameInvalid":
+    "The screen name contains a hidden character that isn't allowed: clear the name, then type it again.",
   "admin.error.screenChanged":
     "This screen changed in the meantime (assigned, removed or retried elsewhere): reload the page.",
   "admin.error.screenNameRequired": "Give the screen a name for this client.",
-  "admin.error.clientInactiveScreen": "This client is deactivated: a screen can't be assigned to it.",
+  "admin.error.clientInactiveScreen": "This client is deactivated: reactivate it before assigning a screen to it.",
   "admin.error.screenJobRunning": "A task on this screen is running in Xibo: try again in a minute.",
   "admin.error.screenNotAssigned": "This screen isn't assigned to any client: assign it first.",
   "admin.error.screenInUse": "First remove this screen from its current client's campaigns and broadcasts.",

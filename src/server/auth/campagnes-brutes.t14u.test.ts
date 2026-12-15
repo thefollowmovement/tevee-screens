@@ -60,8 +60,8 @@ describe("campaigns.create (écriture brute) : caractère interdit", () => {
     await refuse(
       f.data.campaigns.create(f.ctx.a, { ...BASE, name: nom }),
       "campaignError.nameInvalid",
-      /Le nom contient un caractère non autorisé/,
-      /name contains a character that isn't allowed/,
+      /Le nom contient un caractère invisible non accepté/,
+      /name contains a hidden character that isn't allowed/,
     );
     expect(await campaignCount()).toBe(avant.campagnes);
     expect(await auditCount("campaign.create")).toBe(avant.audit);
@@ -72,7 +72,7 @@ describe("campaigns.create (écriture brute) : caractère interdit", () => {
     await refuse(
       f.data.campaigns.create(f.ctx.adminAsA, { ...BASE, name: "\u202eHappy\u0000" }),
       "campaignError.nameInvalid",
-      /caractère non autorisé/,
+      /caractère invisible non accepté/,
       /isn't allowed/,
     );
     expect(await campaignCount()).toBe(avant);
@@ -108,7 +108,7 @@ describe("inversion du sens d'écriture (U+202E)", () => {
     await refuse(
       f.data.campaigns.create(f.ctx.a, { ...BASE, name: "Promo\u202e\u0000gpj.exe" }),
       "campaignError.nameInvalid",
-      /caractère non autorisé/,
+      /caractère invisible non accepté/,
       /isn't allowed/,
     );
     expect(await campaignCount()).toBe(avant);
@@ -135,8 +135,8 @@ describe("campaigns.update (écriture brute) : caractère interdit", () => {
     await refuse(
       f.data.campaigns.update(f.ctx.a, f.ids.campaignA, { name: nom }),
       "campaignError.nameInvalid",
-      /Le nom contient un caractère non autorisé/,
-      /name contains a character that isn't allowed/,
+      /Le nom contient un caractère invisible non accepté/,
+      /name contains a hidden character that isn't allowed/,
     );
     const [row] = await f.handle.db.select().from(campaigns).where(eq(campaigns.id, f.ids.campaignA));
     expect(row!.name).toBe("Petit-déj");
