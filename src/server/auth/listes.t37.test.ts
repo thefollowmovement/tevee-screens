@@ -135,6 +135,9 @@ describe("campaigns.mediaByCampaign / screensByCampaign", () => {
     try {
       const order = (await f.data.campaigns.screensByCampaign(f.ctx.a, [ids.mixte, c!.id])).get(c!.id);
       expect(order).toEqual(["ordre-a", "ordre-b", "ordre-c", "ordre-d"]);
+      // Même ordre pour la lecture d'une seule campagne (`listScreens`, T39).
+      expect(await f.data.campaigns.listScreens(f.ctx.a, c!.id)).toEqual(["ordre-a", "ordre-b", "ordre-c", "ordre-d"]);
+      expect(await f.data.campaigns.listScreens(gerant, c!.id)).toEqual(["ordre-a", "ordre-b", "ordre-c", "ordre-d"]);
     } finally {
       await db.delete(campaigns).where(eq(campaigns.id, c!.id));
       await db.delete(screens).where(inArray(screens.id, made.map((s) => s.id)));
