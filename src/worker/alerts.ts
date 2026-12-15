@@ -40,7 +40,11 @@ type AlertInsert = typeof alerts.$inferInsert;
  * Instant dans le message d'une alerte (page admin et e-mail) : heure de Paris,
  * pas une date brute (T39) ; été ou hiver précisé quand l'heure existe deux fois.
  */
-const parisTime = (date: Date) => `${formatPeriodDate(date)} (heure de Paris)`;
+const parisTime = (date: Date) => {
+  // `formatPeriodDate` reconnaît été / hiver à la minute ronde ; les alertes ont des secondes.
+  const minute = new Date(Math.floor(date.getTime() / 60_000) * 60_000);
+  return `${formatPeriodDate(minute)} (heure de Paris)`;
+};
 
 /** Ouvre une alerte si aucune n'est déjà ouverte pour la même cible (ni pour le même épisode). Renvoie true si créée. */
 async function openAlert(deps: Pick<AlertDeps, "db">, values: AlertInsert): Promise<boolean> {

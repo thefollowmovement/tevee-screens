@@ -74,6 +74,20 @@ describe("QA T39 — dates des alertes en heure de Paris", () => {
     expect(shown.get("2026-10-25T00:30:00.000Z")).toContain("25/10/2026 02:30 (heure d'été) (heure de Paris)");
     expect(shown.get("2026-10-25T01:30:00.000Z")).toContain("25/10/2026 02:30 (heure d'hiver) (heure de Paris)");
   });
+
+  it.each([
+    ["2026-10-25T00:30:45.250Z", "heure d'été"],
+    ["2026-10-25T01:30:45.250Z", "heure d'hiver"],
+  ])("25 octobre, instant avec des secondes (%s) : « %s », pour « ne répond plus » et « introuvable »", async (instant, season) => {
+    const at = new Date(instant);
+    b.shift(at.getTime() + 3 * 3_600_000 - Date.now());
+    await b.handle.db.update(screens).set({ online: false, lastSeenAt: at }).where(eq(screens.id, b.ids.screen1));
+    await b.handle.db.update(screens).set({ xiboMissingAt: at }).where(eq(screens.id, b.ids.screen3));
+    await refreshScreenAlerts(b.deps, [b.ids.screen1, b.ids.screen3]);
+    const rows = await b.handle.db.select().from(alerts);
+    expect(rows.map((r) => r.type).sort()).toEqual(["screen_missing", "screen_offline"]);
+    for (const row of rows) expect(row.message, row.type).toContain(`depuis le 25/10/2026 02:30 (${season}) (heure de Paris)`);
+  });
 });
 
 describe("QA T39 — conseil d'une alerte de campagne : suivable par la personne qui le lit", () => {
