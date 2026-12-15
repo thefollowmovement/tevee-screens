@@ -89,7 +89,7 @@ async function signIn(who: "admin" | "a" | "b", locale: Locale) {
 async function render(page: { default: unknown }, params: Record<string, string> = {}): Promise<string> {
   const Page = page.default as (props: unknown) => Promise<ReactElement>;
   const html = renderToStaticMarkup(await Page({ params: Promise.resolve(params), searchParams: Promise.resolve({}) }));
-  return html.replace(/&#x27;/g, "'").replace(/[  ]/g, " ");
+  return html.replace(/&#x27;/g, "'").replace(/[\u00a0\u202f]/g, " ");
 }
 const count = (html: string, text: string) => html.split(text).length - 1;
 
