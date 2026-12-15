@@ -77,9 +77,10 @@ export function describeUsageIn(locale: Locale, usage: MediaUsage): string {
  * échec). Le début « Ce média est encore utilisé : » est reconnu par
  * `library.ts` : ne pas le changer. Une diffusion express garde son média,
  * même terminée (`findMediaUsage`) : on ne conseille pas de l'en retirer (T39).
+ * Une campagne terminée bloque aussi, mais on peut la modifier ou la supprimer (T40).
  */
 export function mediaInUseText(usage: readonly MediaUsage[]): string {
-  return `Ce média est encore utilisé : ${usage.map(describeUsage).join(", ")}. Retirez-le d'abord des écrans et des campagnes ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.`;
+  return `Ce média est encore utilisé : ${usage.map(describeUsage).join(", ")}. Retirez-le d'abord des écrans et des campagnes, même terminées ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.`;
 }
 
 /** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */

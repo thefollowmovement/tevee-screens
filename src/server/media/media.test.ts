@@ -352,6 +352,21 @@ describe("demande de suppression", () => {
     expect((await allJobs()).filter((j) => j.type === "delete_media")).toHaveLength(0);
   });
 
+  it("campagne terminée depuis longtemps : bloque aussi ; retirée de la campagne, le média se supprime (T40)", async () => {
+    const media = await imported();
+    const [campaign] = await b.handle.db
+      .insert(campaigns)
+      .values({ clientId: b.ids.A, name: "Été 2020", frequency: "once", allDay: true, startDate: "2020-07-01", endDate: "2020-07-02", mode: "replace" })
+      .returning();
+    await data.campaigns.setMedia(b.ctx.a, campaign!.id, [media.id]);
+    const error = await deleteMedia(b.ctx.a, media.id, deps).catch((e) => e);
+    expect(error).toBeInstanceOf(MediaInUseError);
+    expect(error.places).toEqual(["la campagne « Été 2020 »"]);
+    expect(error.message).toContain("des campagnes, même terminées");
+    await data.campaigns.setMedia(b.ctx.a, campaign!.id, []);
+    expect((await deleteMedia(b.ctx.a, media.id, deps)).type).toBe("delete_media");
+  });
+
   it("refusée pendant l'envoi ; ensuite une seule tâche de suppression (double clic)", async () => {
     const { media } = await importMedia(b.ctx.a, { fileName: "a.png", buffer: MAGIC.png() }, deps);
     await expect(deleteMedia(b.ctx.a, media.id, deps)).rejects.toThrow(UPLOAD_IN_PROGRESS);

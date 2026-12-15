@@ -116,16 +116,24 @@ export function parseParisInput(raw: string, label: "début" | "fin", locale: Lo
   return { ok: true, date: candidates[0]! };
 }
 
+/**
+ * Heure d'été ou d'hiver quand l'heure de Paris existe deux fois (fin octobre),
+ * sinon `null`. Seul endroit qui arrondit à la minute (T40) : une alerte ou un
+ * début de diffusion express a des secondes.
+ */
+export function repeatedHourSeason(date: Date): "summer" | "winter" | null {
+  const candidates = parisWallCandidates(toParisInputValue(date));
+  if (!candidates || candidates.length < 2) return null;
+  const minute = Math.floor(date.getTime() / 60_000) * 60_000;
+  return minute === candidates[0]!.getTime() ? "summer" : "winter";
+}
+
 /** Date et heure de Paris lisibles, précisant l'heure d'été ou d'hiver quand elle existe deux fois. */
 export function formatPeriodDate(date: Date, locale: Locale = "fr"): string {
   const text = locale === "fr" ? formatParisDateTime(date) : formatDateTime(locale, date);
-  const candidates = parisWallCandidates(toParisInputValue(date));
-  if (candidates && candidates.length > 1) {
-    return translate(locale, date.getTime() === candidates[0]!.getTime() ? "period.summerTime" : "period.winterTime", {
-      date: text,
-    });
-  }
-  return text;
+  const season = repeatedHourSeason(date);
+  if (!season) return text;
+  return translate(locale, season === "summer" ? "period.summerTime" : "period.winterTime", { date: text });
 }
 
 /** Période d'affichage en clair : « Tout le temps », « Du … au … », « À partir du … », « Jusqu'au … ». */
