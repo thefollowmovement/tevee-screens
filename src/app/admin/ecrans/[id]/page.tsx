@@ -78,10 +78,10 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
         <h1 className="text-3xl font-bold tracking-tight break-words text-prune">{screen.name}</h1>
         <p className="text-prune/80">
           {t("admin.screenLine", { id: screen.xiboDisplayId, state: screen.stateLabel, lastContact: screen.lastContact })}
-          {screen.lastSeenAt && (
+          {screen.lastSeenAt && screen.lastSeenAtIso && (
             <>
               {" "}
-              <ParisTime locale={locale} text={screen.lastSeenAt} iso={screen.lastSeenAtIso ?? undefined} />
+              <ParisTime locale={locale} text={screen.lastSeenAt} iso={screen.lastSeenAtIso} />
             </>
           )}
         </p>

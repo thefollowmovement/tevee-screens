@@ -461,12 +461,24 @@ describe("QA T05a — arrêt du worker", () => {
     const j = await requestScreenshot(b.ctx.a, b.ids.screen1, data);
     const loop = createWorkerLoop({ ...b.deps, config: { ...b.deps.config, syncIntervalMs: 30, jobPollMs: 10 } }, JOB_HANDLERS);
     const running = loop.run();
-    for (let i = 0; i < 200 && (await job(j.id)).status !== "failed"; i++) await new Promise((r) => setTimeout(r, 20));
-    const syncsBefore = b.mock.requests().filter((r) => r.path === "/api/display").length;
-    await new Promise((r) => setTimeout(r, 200));
+    const syncs = () => b.mock.requests().filter((r) => r.path === "/api/display").length;
+    /** Attend ce qui est vérifié après l'arrêt (T43), 8 s au plus : faux si la limite est atteinte. */
+    const within = async (cond: () => boolean | Promise<boolean>) => {
+      const deadline = performance.now() + 8000;
+      while (!(await cond())) {
+        if (performance.now() > deadline) return false;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      return true;
+    };
+    const failed = await within(async () => (await job(j.id)).status === "failed");
+    const syncsBefore = syncs();
+    const syncedAgain = failed && (await within(() => syncs() > syncsBefore));
     loop.stop();
     await running;
+    expect(failed, "la tâche devait passer en échec en moins de 8 s").toBe(true);
+    expect(syncedAgain, "aucune nouvelle synchro en 8 s après l'échec de la tâche : la boucle est arrêtée").toBe(true);
     expect((await job(j.id)).status).toBe("failed");
-    expect(b.mock.requests().filter((r) => r.path === "/api/display").length).toBeGreaterThan(syncsBefore);
+    expect(syncs()).toBeGreaterThan(syncsBefore);
   });
 });

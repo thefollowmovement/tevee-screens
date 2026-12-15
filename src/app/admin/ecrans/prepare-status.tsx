@@ -82,14 +82,14 @@ export function PrepareStatus({
               parentheses={false}
             />
           </dd>
-          {view.technical.finishedAt && (
+          {view.technical.finishedAt && view.technical.finishedAtIso && (
             <>
               <dt>{t("admin.prepare.finishedAt")}</dt>
               <dd>
                 <ParisTime
                   locale={locale}
                   text={view.technical.finishedAt}
-                  iso={view.technical.finishedAtIso ?? undefined}
+                  iso={view.technical.finishedAtIso}
                   template="admin.parisTimeAfter"
                   parentheses={false}
                 />

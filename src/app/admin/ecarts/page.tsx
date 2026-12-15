@@ -5,6 +5,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { DEFAULT_LOCALE, interpolateParts, type Locale } from "@/i18n";
 import { adminTemplate, adminTranslator, translateAdmin } from "@/i18n/admin";
 import { DRIFTS_PAGE_LIMIT, loadDriftsPage, type DriftScreenGroup } from "@/server/admin/drifts";
+import { parisTimeTemplate } from "@/server/admin/format";
 import { requireAdminSpace } from "@/server/auth/next";
 import { getRequestLocale } from "@/server/i18n/request";
 import { card } from "../styles";
@@ -105,7 +106,7 @@ function ScreenCard({ group: g, locale }: { group: DriftScreenGroup; locale: Loc
                 <p className="text-sm font-bold uppercase tracking-wide">{d.levelLabel}</p>
                 <p className="break-words font-medium">{d.text}</p>
                 <p className="text-sm text-prune/90">
-                  {interpolateParts<ReactNode>(adminTemplate(locale, "admin.drifts.since"), {
+                  {interpolateParts<ReactNode>(parisTimeTemplate(locale, "admin.drifts.since", new Date(d.openedAtIso)), {
                     time: <time dateTime={d.openedAtIso}>{d.openedAt}</time>,
                     since: d.since,
                   }).map((part, i) => (

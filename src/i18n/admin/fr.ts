@@ -23,8 +23,11 @@ export const adminFr = {
 
   // --- Morceaux communs -------------------------------------------------------
   "admin.quoted": "« {name} »",
-  "admin.parisTime": "{time}, heure de Paris",
-  "admin.parisTimeAfter": "{time} (heure de Paris)",
+  // `{season}` : vide, ou « heure d'été, » / « heure d'hiver, » pendant l'heure d'octobre répétée (T45).
+  "admin.parisTime": "{time}, {season}heure de Paris",
+  "admin.parisTimeAfter": "{time} ({season}heure de Paris)",
+  "admin.summerTime": "heure d'été",
+  "admin.winterTime": "heure d'hiver",
   "admin.breadcrumb": "Fil d'Ariane",
   "admin.technicalDetail": "Détail technique",
   "admin.unknownClient": "Client inconnu",
@@ -344,7 +347,7 @@ export const adminFr = {
   "admin.prepare.currentStep": "Étape en cours : {step}.",
   "admin.prepare.started": "La tâche a démarré.",
   "admin.prepare.waitingDefault": "La tâche attend avant de continuer.",
-  "admin.prepare.retryAt": "Un essai n'a pas abouti : nouvel essai prévu le {time} (heure de Paris).",
+  "admin.prepare.retryAt": "Un essai n'a pas abouti : nouvel essai prévu le {time} ({season}heure de Paris).",
   "admin.prepare.retrySoon": "Un essai n'a pas abouti : nouvel essai prévu.",
   "admin.prepare.pending": "En attente : la tâche va démarrer dans quelques instants.",
   "admin.prepare.ready": "Écran prêt",
@@ -390,7 +393,7 @@ export const adminFr = {
   "admin.drifts.client": "Client : {name}",
   "admin.drifts.noneOnScreen": "Aucun écart ouvert sur cet écran.",
   "admin.drifts.ofScreen": "Écarts de l'écran {name}",
-  "admin.drifts.since": "Depuis le {time} (heure de Paris) · depuis {since}",
+  "admin.drifts.since": "Depuis le {time} ({season}heure de Paris) · depuis {since}",
   "admin.drifts.recheck": "Revérifier",
   "admin.drifts.critical": "Critique",
   "admin.drifts.warning": "Avertissement",

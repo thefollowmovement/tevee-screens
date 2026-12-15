@@ -507,8 +507,8 @@ describe("T16c1 QA : admin en anglais, toutes les pages dans tous les états", (
     expect(enText).toContain("Opened Nov 25, 2026, 11:59 PM (Paris time)");
     // Préparation créée/terminée de part et d'autre du changement d'heure d'octobre.
     const terrasse = visible(await screenPage(ids.terrasse!));
-    expect(terrasse).toContain("Created Oct 25, 2026, 2:30 AM (Paris time)");
-    expect(terrasse).toContain("Finished Oct 25, 2026, 2:30 AM (Paris time)");
+    expect(terrasse).toContain("Created Oct 25, 2026, 2:30 AM (summer time, Paris time)");
+    expect(terrasse).toContain("Finished Oct 25, 2026, 2:30 AM (winter time, Paris time)");
     // Nouvel essai prévu à minuit.
     expect(visible(await screenPage(ids.retryScreen!))).toContain("next attempt planned for Nov 27, 2026, 12:00 AM (Paris time)");
     // Journal (secondes, plus récent d'abord) : la nuit du 25 octobre, 02:03 (heure d'hiver, 01:03 UTC)

@@ -111,7 +111,7 @@ describe("prepareJobView : suivi d'une préparation dans chaque langue", () => {
       "en",
     );
     expect(retrying.state).toBe("retrying");
-    expect(retrying.message).toBe(`An attempt didn't succeed: next attempt planned for Oct 25, 2026, 2:30${NBSP}AM (Paris time).`);
+    expect(retrying.message).toBe(`An attempt didn't succeed: next attempt planned for Oct 25, 2026, 2:30${NBSP}AM (winter time, Paris time).`);
     expect(prepareJobView(job({ status: "pending" }), "en").message).toBe("Waiting: the task will start in a few moments.");
     const waiting = prepareJobView(job({ status: "waiting", error: "Écran hors ligne." }), "en");
     expect(waiting.title).toBe("Setup waiting");

@@ -15,7 +15,7 @@ import type { Job } from "@/server/auth";
 import { JOB_REPLACED_BY_ASSIGNMENT } from "@/server/auth/job-replaced";
 import { SUSPEND_STEP_KEY } from "@/server/auth/suspend-step";
 import type { JobStep } from "@/server/db/schema";
-import { adminDateTime } from "./format";
+import { adminDateTime, repeatedHourPrefix } from "./format";
 
 /** T32 : `suspend` = tâche `prepare_screen` qui coupe la liste d'un client désactivé. */
 export type PrepareKind = "prepare" | "release" | "suspend";
@@ -203,9 +203,10 @@ export function prepareJobView(
           state: "retrying",
           active: true,
           title: translateAdmin(locale, `admin.prepare.inProgress.${kind}`),
-          message: technical.nextTryAt
+          message: job.runAfter
             ? translateAdmin(locale, "admin.prepare.retryAt", {
-                time: technical.nextTryAt,
+                time: adminDateTime(locale, job.runAfter),
+                season: repeatedHourPrefix(locale, job.runAfter),
               })
             : translateAdmin(locale, "admin.prepare.retrySoon"),
         };
