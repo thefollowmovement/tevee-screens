@@ -2,6 +2,24 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-15 09:20 — Session automatique
+- Tickets fusionnés :
+  - **T37 — les pages de liste sont plus rapides** (commit de fusion 6277c0a, 2 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification complète **verte** : 577 fichiers, 11 443 tests avec le vrai ffmpeg ; construction verte). Rien ne change à l'écran : la QA a comparé 24 pages avant et après, elles sont identiques. Ce qui change :
+    - quatre pages posaient une question à la base **pour chaque ligne affichée**. Elles la posent maintenant une seule fois pour toute la liste. Mesuré avec un très gros client inventé (1 000 médias, 40 écrans, 200 campagnes) : Campagnes passe de 807 à 9 questions, Planning de 408 à 9, « Mes écrans » de 87 à 8, Diffusion express de 53 à 14. La lecture des données va environ 2 à 9 fois plus vite. Avec vos clients actuels, plus petits, la différence se verra moins ;
+    - pour un gérant limité à un restaurant, l'affichage des alertes pouvait prendre plus d'une seconde avec beaucoup d'alertes de campagnes : c'est corrigé ;
+    - dans « Nouvelle campagne » et « Diffusion express », les vignettes se chargent au fur et à mesure du défilement.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef)
+  - **Les 43 sessions précédentes disaient qu'il n'y avait plus rien à faire : c'était inexact.** La section T14 contenait encore « performance des listes », jamais traité. T37 vient de là.
+  - **Deux tests étaient devenus rouges tout seuls** sur `develop` : ils utilisaient la date du 10 décembre 2026, maintenant dépassée. Les sessions précédentes ne l'avaient pas vu, car elles ne lançaient plus les tests. C'était un défaut des tests, pas de l'application ; seules les dates ont changé. T38 cherchera les autres tests du même genre.
+  - **La vérification automatique de GitHub ne démarre plus** : GitHub répond que « des paiements récents ont échoué ou la limite de dépense doit être augmentée ». Les sessions vérifient tout elles-mêmes, mais ce deuxième contrôle est perdu tant que ce n'est pas réglé.
+- À vérifier par Mehdi sur le vrai Xibo (Xibo n'est pas concerné, c'est l'app déployée) :
+  1. Au prochain déploiement, appliquer la mise à jour de la base `0018_index_taches_listes` (elle ajoute seulement un index, aucune donnée ne change).
+  2. Ouvrir « Mes écrans », « Campagnes », « Diffusion express » et « Planning » : mêmes informations qu'avant.
+  3. Ouvrir « Nouvelle campagne » avec beaucoup de visuels et faire défiler : les vignettes apparaissent.
+  4. Sur GitHub : Settings → Billing & plans, régler le paiement ou la limite de dépense.
+- Prochain ticket : **T38** (tests à date fixe), prêt à démarrer, puis une relecture d'ensemble des messages d'erreur. Question nouvelle, sans urgence : voulez-vous que les vieilles tâches terminées (envois, publications) soient effacées après un certain temps ? Elles s'accumulent pour l'instant. Vos autres choix attendus n'ont pas changé (liste dans l'entrée du 2026-12-09 21:10).
+
 ## 2026-12-15 04:06 — Session automatique
 - Tickets fusionnés : aucun.
 - Tickets bloqués : aucun.
