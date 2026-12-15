@@ -71,8 +71,8 @@ describe("QA T39 — dates des alertes en heure de Paris", () => {
     const rows = await b.handle.db.select().from(alerts);
     expect(rows.map((r) => r.details.lastSeenAt).sort()).toEqual(["2026-10-25T00:30:00.000Z", "2026-10-25T01:30:00.000Z"]);
     const shown = new Map(rows.map((r) => [r.details.lastSeenAt, r.message]));
-    expect(shown.get("2026-10-25T00:30:00.000Z")).toContain("25/10/2026 02:30 (heure d'été) (heure de Paris)");
-    expect(shown.get("2026-10-25T01:30:00.000Z")).toContain("25/10/2026 02:30 (heure d'hiver) (heure de Paris)");
+    expect(shown.get("2026-10-25T00:30:00.000Z")).toContain("25/10/2026 02:30 (heure d'été, heure de Paris)");
+    expect(shown.get("2026-10-25T01:30:00.000Z")).toContain("25/10/2026 02:30 (heure d'hiver, heure de Paris)");
   });
 
   it.each([
@@ -86,7 +86,7 @@ describe("QA T39 — dates des alertes en heure de Paris", () => {
     await refreshScreenAlerts(b.deps, [b.ids.screen1, b.ids.screen3]);
     const rows = await b.handle.db.select().from(alerts);
     expect(rows.map((r) => r.type).sort()).toEqual(["screen_missing", "screen_offline"]);
-    for (const row of rows) expect(row.message, row.type).toContain(`depuis le 25/10/2026 02:30 (${season}) (heure de Paris)`);
+    for (const row of rows) expect(row.message, row.type).toContain(`depuis le 25/10/2026 02:30 (${season}, heure de Paris)`);
   });
 });
 
