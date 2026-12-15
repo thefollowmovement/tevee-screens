@@ -924,7 +924,8 @@ describe("T35 QA — étapes de la boucle", () => {
     );
     const running = loop.run();
     const deadline = Date.now() + 10_000;
-    while (syncs < turns && Date.now() < deadline)
+    // Attendre aussi les tâches : `stop()` peut tomber entre la synchro et la tâche du même tour (T43).
+    while ((syncs < turns || jobRuns < turns) && Date.now() < deadline)
       await new Promise((r) => setTimeout(r, 10));
     loop.stop();
     await running;

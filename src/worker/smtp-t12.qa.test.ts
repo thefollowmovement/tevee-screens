@@ -107,15 +107,20 @@ describe("SMTP réel (nodemailer) contre un faux serveur local", () => {
   }, 30_000);
 
   it("serveur SMTP qui accepte la connexion et ne répond jamais : la synchro et les tâches continuent ; l'envoi échoue proprement", async () => {
+    let syncs = 0;
+    let jobs = 0;
+    let connected = false;
     const port = await listen(() => {
-      /* silence total */
+      // Silence total. Seul ce qui tourne PENDANT l'envoi compte.
+      connected = true;
+      syncs = 0;
+      jobs = 0;
     });
     const config = readAlertEmailConfig(envFor(port));
     if (!config.enabled) throw new Error("config attendue");
     const notifier = createAlertNotifier({ config, mailer: createSmtpMailer(config) });
     cut(1);
-    let syncs = 0;
-    let jobs = 0;
+    const sendFailed = () => b.logs.some((l) => /E-mail d'alerte non envoyé/.test(l.message));
     const loop = createWorkerLoop(
       { ...b.deps, config: { ...b.deps.config, syncIntervalMs: 50, jobPollMs: 10 } },
       {},
@@ -133,11 +138,18 @@ describe("SMTP réel (nodemailer) contre un faux serveur local", () => {
     );
     const started = Date.now();
     const running = loop.run();
-    await new Promise((r) => setTimeout(r, 1500));
-    expect(syncs).toBeGreaterThan(5);
-    expect(jobs).toBeGreaterThan(10);
-    loop.stop();
-    await running;
+    try {
+      // Au plus jusqu'à l'échec de l'envoi (délai d'accueil SMTP, 10 s) : après, il ne bloque plus rien.
+      while (!(connected && syncs > 5 && jobs > 10) && !sendFailed() && Date.now() - started < 15_000)
+        await new Promise((r) => setTimeout(r, 10));
+      expect(connected).toBe(true);
+      expect(sendFailed(), "envoi encore en cours quand la boucle a assez avancé").toBe(false);
+      expect(syncs).toBeGreaterThan(5);
+      expect(jobs).toBeGreaterThan(10);
+    } finally {
+      loop.stop();
+      await running;
+    }
     // L'arrêt attend la fin de l'envoi, borné par le délai d'accueil SMTP (10 s).
     expect(Date.now() - started).toBeLessThan(25_000);
     const logs = b.logs.map((l) => l.message).join("\n");

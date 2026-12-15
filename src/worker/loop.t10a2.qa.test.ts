@@ -577,7 +577,11 @@ describe("parcours réel : deux boucles en parallèle, synchro plus longue que l
           for (const j of created) if ((await jobRow(j.id)).status !== "failed") return false;
           return true;
         }, 10_000);
-        // Laisse partir les e-mails.
+        // Attend le départ des 3 e-mails d'échec, puis quelques tours : rien ne doit repartir.
+        await waitFor(async () => {
+          const failed = (await b.handle.db.select().from(alerts)).filter((a) => a.type === JOB_FAILED_ALERT);
+          return failed.length >= created.length && failed.every((a) => a.notifiedAt !== null);
+        }, 10_000);
         await sleep(500);
       } finally {
         loops.forEach((l) => l.stop());

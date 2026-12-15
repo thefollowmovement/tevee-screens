@@ -1401,6 +1401,12 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 
 **Laissé tel quel** : le détail technique (texte après « en échec… : » et données `details` repliées sur la page), choix de T39.
 
+## 2026-12-15 — T43 : écrire un test de la boucle du worker
+- Entre deux synchros, la boucle peut chercher une tâche (`runJob`) autant de fois que le temps le permet : c'est voulu. En temps réel, une pause de 1 ms peut finir avant que l'heure ait changé de milliseconde, donc un `runJob` de plus est possible.
+- **Règle** : un test qui exige l'ordre exact ou le nombre d'étapes de **plusieurs tours** utilise une horloge de test, posée seulement autour de `loop.run()` et toujours retirée (modèle : `runOnTestClock` dans `src/worker/orphan-files-cleanup.t35.qa2.test.ts`). Il faut des étapes factices, sans base ni fichiers. Sinon, n'exiger que l'ordre du premier tour ou un minimum (« au moins 3 »).
+- **Avant `stop()`, attendre exactement ce que le test vérifie ensuite.** Attendre 3 synchros puis exiger 3 tâches échoue au hasard : l'arrêt peut tomber entre la synchro et la tâche du même tour. Même chose après une pause fixe (« 400 ms, puis au moins 3 synchros ») : attendre le minimum, avec une limite de temps. Une pause fixe ne sert qu'à prouver qu'il ne se passe **rien** (pas de double envoi), après avoir attendu ce qui doit arriver.
+- Une boucle qui ne s'arrête pas doit faire échouer le test avec un message, jamais être arrêtée en silence. Avec une horloge de test, prévoir aussi un garde-fou **qui ne dépend pas des étapes** (nombre de lectures de l'heure) : une boucle sans pause fige l'horloge, et le délai de Vitest ne peut plus se déclencher.
+
 ## 2026-12-15 — T44 : alertes et journal de l'équipe Tevee, derniers textes
 - **Heure répétée d'octobre** : l'heure d'ouverture d'une alerte dit « (heure d'été, heure de Paris) » ou « (heure d'hiver, heure de Paris) » pendant l'heure qui existe deux fois, et seulement là : page des alertes de l'équipe (français et anglais) et e-mail. Page du commerçant : « (heure d'été) » ou « (heure d'hiver) » après l'heure d'ouverture et de résolution, car la page annonce déjà « Heures de Paris. ». Le choix vient toujours de `repeatedHourSeason`. L'instant exact (`dateTime`) ne change pas.
 - **Non concernés par ce ticket** : la page « Écarts avec Xibo », les étapes de préparation d'un écran et la colonne « date » du journal d'audit gardent l'heure seule.
