@@ -37,6 +37,24 @@ describe("heures d'une diffusion express (heure de Paris)", () => {
     expect(formatExpressUntil(at("2027-03-28T01:30:00Z"), at("2027-03-28T00:30:00Z"))).toBe("jusqu'à 03:30");
   });
 
+  // T40 : un début de diffusion garde ses secondes (heure de la demande).
+  it.each([
+    ["2026-10-25T00:30:45Z", "02:30 (heure d'été)", "2:30 AM (summer time)"],
+    ["2026-10-25T00:59:59.999Z", "02:59 (heure d'été)", "2:59 AM (summer time)"],
+    ["2026-10-25T00:00:00.001Z", "02:00 (heure d'été)", "2:00 AM (summer time)"],
+    ["2026-10-25T01:00:00.001Z", "02:00 (heure d'hiver)", "2:00 AM (winter time)"],
+    ["2026-10-25T01:30:45.678Z", "02:30 (heure d'hiver)", "2:30 AM (winter time)"],
+    ["2026-10-25T02:00:30Z", "03:00", "3:00 AM"],
+  ])("heure répétée d'octobre avec des secondes : %s → « %s »", (iso, french, english) => {
+    const instant = at(iso);
+    const later = at("2026-10-25T04:00:00Z");
+    expect(formatExpressMoment(instant, later)).toBe(french);
+    expect(formatExpressMoment(instant, later, "en").replace(/\s/g, " ")).toBe(english);
+    expect(formatExpressUntil(instant, later)).toBe(`jusqu'à ${french}`);
+    // Affichage seulement : l'instant reçu n'est pas modifié.
+    expect(instant.getTime()).toBe(at(iso).getTime());
+  });
+
   it("changement d'heure d'octobre 2026 et 2027 : l'heure répétée précise été / hiver", () => {
     for (const day of ["2026-10-25", "2027-10-31"]) {
       const now = at(`${day}T00:10:00Z`);

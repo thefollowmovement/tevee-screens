@@ -1361,3 +1361,10 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 - les refus sans clé qu'un formulaire normal ne peut pas provoquer (« Un média de cet écran appartient à un autre client. »…) ;
 - `error.language.invalid`, `error.screenNotFound`, `mediaError.interrupted` : jamais affichés ;
 - la page « introuvable » et la page d'erreur imprévue de Next (en anglais, « 404 ») : les remplacer, c'est créer des pages, pas corriger un texte.
+
+## 2026-12-15 — T40 : pages « introuvable » et « erreur »
+- **Un seul `src/app/not-found.tsx`**, à la racine, pour les adresses inconnues et tous les appels à `notFound()`. Il ne reçoit rien sur l'élément demandé : la réponse est la même qu'il n'existe pas ou qu'il soit à un autre client. Ne pas ajouter de `not-found.tsx` dans une section (un test le refuse). Code de réponse inchangé (404). Sans être connecté, les pages protégées renvoient toujours à la connexion ; les autres adresses affichent la page.
+- **`src/app/error.tsx`** (erreur imprévue) n'affiche jamais l'erreur : elle est dans le journal du serveur. Next charge ce fichier avec chaque page : ses textes sont donc dans `src/i18n/error-page.ts`, pas dans les dictionnaires, et la langue est lue sur `<html lang>`. « Réessayer » est le `retry` de Next 16 (redemande la page au serveur ; `reset` ne le fait pas). Le lien vers l'accueil est un vrai chargement : avec une navigation interne, l'accueil en erreur resterait bloqué.
+- **`src/app/global-error.tsx`** (panne de la mise en page racine) : français puis anglais, police du système, styles par `globals.css` (aucun style en ligne).
+- **Titre de l'onglet** : quand `notFound()` vient d'une page existante, Next garde le titre de cette page (« Modifier un écran »). Il est le même pour un élément inexistant et pour celui d'un autre client.
+- **Heure d'été ou d'hiver** : `formatExpressMoment` compare à la minute ronde, car un début de diffusion express a des secondes. Autres appels de `formatPeriodDate` vérifiés : les alertes arrondissent déjà (T39), les périodes d'un écran sont saisies à la minute.
