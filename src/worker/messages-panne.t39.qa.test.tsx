@@ -390,3 +390,94 @@ describe("QA T39 — refus des formulaires : saisies vides, abîmées ou d'un au
     expect(seen.en.size).toBeGreaterThan(15);
   }, 120_000);
 });
+
+describe("QA T39 tour 2 — supprimer un média encore utilisé : refus immédiat et tâche en échec", () => {
+  const OLD_END = "Retirez-le d'abord de ces endroits.";
+  type Place = "screen" | "campaign" | "express";
+  /** Place le média sur un écran, dans une campagne ou dans une diffusion express déjà terminée. */
+  async function use(place: Place) {
+    const { db } = f.handle;
+    if (place === "screen") await db.insert(screenItems).values({ screenId, mediaId: readyMediaId, position: 0 });
+    else if (place === "campaign") {
+      await createCampaign(
+        ctx,
+        { name: "Promo 1", frequency: "daily", allDay: true, startDate: "2036-01-01", endDate: null, mode: "replace", mediaIds: [readyMediaId], screenIds: [screenId] },
+        { data: createDataAccess(db) },
+      );
+    } else {
+      await db.insert(expressBroadcasts).values({
+        clientId: f.ids.A, mediaId: readyMediaId, status: "ended",
+        startsAt: new Date("2026-11-27T17:00:00Z"), endsAt: new Date("2026-11-27T18:00:00Z"),
+      });
+    }
+  }
+  const CASES: [string, Place, { fr: string; en: string }][] = [
+    ["sur un écran", "screen", { fr: "L'écran « Screen 1 »", en: "Screen “Screen 1”" }],
+    ["dans une campagne", "campaign", { fr: "La campagne « Promo 1 »", en: "Campaign “Promo 1”" }],
+    ["dans une diffusion express terminée", "express", { fr: "La diffusion express du 27 novembre 2026 à 18:00 (terminée)", en: "Express broadcast of Nov 27, 2026, 6:00 PM (finished)" }],
+  ];
+
+  it.each(CASES)("%s : même règle partout, endroit nommé, aucun conseil impossible, média intact", async (_name, place, expected) => {
+    const { db } = f.handle;
+    await use(place);
+    const { supprimerMedia } = await import("@/app/(client)/mediatheque/actions");
+    const rules = {
+      fr: ["Retirez-le d'abord des écrans et des campagnes", "même terminée, il ne peut pas être supprimé"],
+      en: ["Remove it from the screens and campaigns first", "even a finished one, it can't be deleted"],
+    };
+
+    // Refus immédiat, dans les deux langues.
+    for (const locale of ["fr", "en"] as const) {
+      await db.update(users).set({ locale }).where(eq(users.id, f.ids.userA));
+      state.headers = await f.login("a");
+      const data = new FormData();
+      data.set("espaceClientId", f.ids.A);
+      data.set("mediaId", readyMediaId);
+      const answer = await supprimerMedia({} as never, data);
+      if (answer.status !== "error") throw new Error(`refus attendu, reçu : ${answer.status}`);
+      for (const part of rules[locale]) expect(answer.message).toContain(part);
+      expect(answer.places?.map((p) => p.replace(/[  ]/g, " "))).toEqual([expected[locale]]);
+    }
+    expect(await db.select().from(jobs).where(eq(jobs.type, "delete_media"))).toEqual([]);
+
+    // Utilisé entre la demande et la tâche : le worker refuse à son tour.
+    await createDataAccess(db).jobs.create(ctx, { type: "delete_media", clientId: f.ids.A, payload: { mediaId: readyMediaId } });
+    await runAll();
+    const [job] = await db.select().from(jobs).where(eq(jobs.type, "delete_media"));
+    expect(job!.status).toBe("failed");
+    const all = await checkPages();
+    for (const part of rules.fr) expect(all.fr).toContain(part);
+    for (const part of rules.en) expect(all.en).toContain(part);
+    expect(all.fr.replace(/[  ]/g, " ").toLowerCase()).toContain(expected.fr.toLowerCase());
+    expect(all.fr).not.toContain(OLD_END);
+
+    // Ligne d'avant T39 : toujours reconnue (jamais le message « réessayez dans quelques minutes »).
+    const place0 = job!.error!.slice(0, job!.error!.indexOf(". Retirez-le"));
+    await db.update(jobs).set({ error: `${place0}. ${OLD_END}` }).where(eq(jobs.id, job!.id));
+    const old = await checkPages();
+    expect(old.fr).toContain(`${place0}.`);
+    expect(old.fr).not.toContain("La suppression n'a pas pu se faire pour le moment");
+    for (const part of rules.en) expect(old.en).toContain(part);
+
+    // Rien n'a été supprimé, ni en base ni dans Xibo.
+    const [row] = await db.select().from(media).where(eq(media.id, readyMediaId));
+    expect(row!.deletingAt).toBeNull();
+    expect(mock.state.media.has(row!.xiboMediaId!)).toBe(true);
+  }, 60_000);
+
+  it("le conseil marche : retiré de l'écran, le média se supprime vraiment", async () => {
+    const { db } = f.handle;
+    await use("screen");
+    const { supprimerMedia } = await import("@/app/(client)/mediatheque/actions");
+    await db.update(users).set({ locale: "fr" }).where(eq(users.id, f.ids.userA));
+    state.headers = await f.login("a");
+    const data = new FormData();
+    data.set("espaceClientId", f.ids.A);
+    data.set("mediaId", readyMediaId);
+    expect((await supprimerMedia({} as never, data)).status).toBe("error");
+    await db.delete(screenItems);
+    expect((await supprimerMedia({} as never, data)).status).toBe("ok");
+    await runAll();
+    expect(await db.select().from(media).where(eq(media.id, readyMediaId))).toEqual([]);
+  }, 60_000);
+});

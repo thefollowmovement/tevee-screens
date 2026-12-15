@@ -8,11 +8,15 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDataAccess, type AccessContext } from "@/server/auth";
 import { loadClientAlerts } from "@/server/alerts/view";
 import { listCampaignRows } from "@/server/campaigns/overview";
+import { expressOverview } from "@/server/express/overview";
 import {
   alerts,
   campaigns,
   campaignScreens,
+  expressBroadcasts,
+  expressBroadcastScreens,
   jobs,
+  media,
   restaurants,
   screens,
   userRestaurants,
@@ -115,5 +119,49 @@ describe("QA T39 — conseil d'une alerte de campagne : suivable par la personne
     expect(seen.editable).toBe(false);
     for (const text of seen.fr) expect(text).not.toContain("Vous pouvez réessayer");
     for (const text of seen.en) expect(text).not.toContain("You can try again");
+  });
+});
+
+describe("QA T39 tour 2 — arrêt d'une diffusion express partagée en échec, lu par un gérant limité", () => {
+  it.each(["own", "shared"] as const)("%s : bouton réservé au responsable si partagée ; l'alerte ne promet jamais de réessayer", async (where) => {
+    const { db } = b.handle;
+    const data = createDataAccess(db);
+    const [other] = await db.insert(restaurants).values({ clientId: b.ids.A, name: "SECRET-RESTO" }).returning();
+    await db.update(screens).set({ restaurantId: b.ids.restaurantA }).where(eq(screens.id, b.ids.screen1));
+    await db.update(screens).set({ restaurantId: other!.id, name: "SECRET-ECRAN" }).where(eq(screens.id, b.ids.screen3));
+    const [m] = await db
+      .insert(media)
+      .values({ clientId: b.ids.A, name: "Promo", type: "image", sizeBytes: 1, mimeType: "image/png", xiboMediaId: 900 })
+      .returning();
+    const now = new Date();
+    const [e] = await db
+      .insert(expressBroadcasts)
+      .values({
+        clientId: b.ids.A, mediaId: m!.id, status: "cancelled", xiboEventId: 77,
+        startsAt: new Date(now.getTime() - 3_600_000), endsAt: new Date(now.getTime() + 3_600_000),
+      })
+      .returning();
+    const screenIds = where === "own" ? [b.ids.screen1] : [b.ids.screen1, b.ids.screen3];
+    await db.insert(expressBroadcastScreens).values(screenIds.map((screenId) => ({ broadcastId: e!.id, screenId })));
+    const [job] = await db
+      .insert(jobs)
+      .values({ clientId: b.ids.A, type: "sync_express", status: "failed", error: "POST /api/schedule 500", createdByRole: "client", payload: { broadcastId: e!.id } })
+      .returning();
+    await openJobFailedAlert(b.deps, job!, "POST /api/schedule 500");
+    const ctx: AccessContext = { userId: b.ids.userA, role: "client", clientId: b.ids.A, restaurantIds: [b.ids.restaurantA] };
+    for (const locale of ["fr", "en"] as const) {
+      const overview = await expressOverview(ctx, { data, now, locale });
+      const [view] = [...overview.current, ...overview.upcoming, ...overview.recent];
+      expect(view).toMatchObject({
+        status: "stopping", canCancel: where === "own", stopReservedToOwner: where === "shared", otherScreenCount: where === "own" ? 0 : 1,
+      });
+      const texts = (await loadClientAlerts(ctx, now, { data, emailConfigured: false, offlineAfterMinutes: 1_000_000, locale })).open.map((a) => a.text);
+      expect(texts).toEqual([
+        locale === "fr"
+          ? "Une diffusion express n'a pas pu être lancée ou arrêtée. Ouvrez la page « Diffusion express » pour voir son état."
+          : "An express broadcast couldn't be started or stopped. Open the “Express broadcast” page to see its status.",
+      ]);
+      expect(JSON.stringify([overview, texts])).not.toMatch(/SECRET|\/api|500/);
+    }
   });
 });
