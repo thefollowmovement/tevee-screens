@@ -6,13 +6,13 @@ import { randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, unlink, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/server/db";
 import { clients, media, restaurants, screens, users } from "@/server/db/schema";
 import { eq } from "drizzle-orm";
 import type { Logger, WorkerDeps } from "./deps";
 import { isNotFound, isRealDirectory } from "./fs-checks";
-import { createWorkerLoop, DEFAULT_WORKER_STEPS, type WorkerSteps } from "./loop";
+import { createWorkerLoop, DEFAULT_WORKER_STEPS, type WorkerLoop, type WorkerSteps } from "./loop";
 import {
   cleanOrphanFiles,
   databaseReferences,
@@ -494,6 +494,39 @@ describe("T35 QA2 — dossier revérifié avant chaque suppression", () => {
 
 type StepName = "sync" | "maintain" | "expressCleanups" | "campaignMigrations" | "cleanIncoming" | "cleanOrphans";
 
+/** Bien plus que les deux tours utiles (1 ms entre deux tours). */
+const MAX_TEST_CLOCK_MS = 50;
+/** Une boucle sans pause figerait l'horloge de test : arrêtée après autant d'étapes, et test en échec. */
+const MAX_STEPS = 1000;
+
+/**
+ * `loop.run()` sur une horloge de test, avancée d'une milliseconde à la fois
+ * (T43). En temps réel, la pause de 1 ms peut finir avant que `Date.now()` ait
+ * changé de milliseconde : la boucle refait alors un `runJob` avant la synchro
+ * suivante, ce qui est permis mais rend l'ordre exact imprévisible.
+ * Seulement pour des étapes sans base ni fichiers. Une boucle qui ne s'arrête
+ * pas d'elle-même fait échouer le test.
+ */
+async function runOnTestClock(loop: WorkerLoop) {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  try {
+    let ended = false;
+    const running = loop.run();
+    const end = () => {
+      ended = true;
+    };
+    running.then(end, end);
+    for (let ms = 0; !ended && ms < MAX_TEST_CLOCK_MS; ms++) await vi.advanceTimersByTimeAsync(1);
+    if (!ended) {
+      loop.stop();
+      throw new Error(`La boucle ne s'est pas arrêtée en ${MAX_TEST_CLOCK_MS} ms (horloge de test).`);
+    }
+    await running;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 async function runStoppingDuring(stopIn: StepName | null, extra: Partial<WorkerSteps> = {}) {
   const order: string[] = [];
   const deps = {
@@ -502,22 +535,26 @@ async function runStoppingDuring(stopIn: StepName | null, extra: Partial<WorkerS
     now: () => NOW,
   } as unknown as WorkerDeps;
   let turns = 0;
-  const step = (name: StepName) => async () => {
+  const note = (name: string) => {
     order.push(name);
+    if (order.length >= MAX_STEPS) loop.stop();
+  };
+  const step = (name: StepName) => async () => {
+    note(name);
     if (name === stopIn) loop.stop();
     return { removed: 0, failed: 0 } as never;
   };
   const loop = createWorkerLoop(deps, {}, {
     sync: async () => {
       turns += 1;
-      order.push("sync");
+      note("sync");
       if (stopIn === "sync") loop.stop();
       // Sans arrêt demandé : on s'arrête au 2e tour, pendant la synchro.
       if (stopIn === null && turns >= 2) loop.stop();
       return undefined as never;
     },
     runJob: async () => {
-      order.push("runJob");
+      note("runJob");
       return false;
     },
     maintain: step("maintain"),
@@ -527,9 +564,8 @@ async function runStoppingDuring(stopIn: StepName | null, extra: Partial<WorkerS
     cleanOrphans: step("cleanOrphans"),
     ...extra,
   });
-  const timeout = setTimeout(() => loop.stop(), 5000);
-  await loop.run();
-  clearTimeout(timeout);
+  await runOnTestClock(loop);
+  if (order.length >= MAX_STEPS) throw new Error(`La boucle tourne sans pause (${MAX_STEPS} étapes).`);
   return order;
 }
 
