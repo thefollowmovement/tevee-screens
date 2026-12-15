@@ -127,6 +127,13 @@
       "when": 1796267398838,
       "tag": "0017_campagnes_xibo_precedentes",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797315351874,
+      "tag": "0018_index_taches_listes",
+      "breakpoints": true
     }
   ]
 }

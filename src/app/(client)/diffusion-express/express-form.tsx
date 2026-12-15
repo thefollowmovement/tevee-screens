@@ -262,7 +262,7 @@ export function ExpressForm(props: ExpressFormProps) {
                         />
                         {m.thumbnailUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element -- image privée servie par notre route (cookie de session)
-                          <img src={m.thumbnailUrl} alt="" className="h-11 w-20 shrink-0 rounded bg-prune-noir object-cover" />
+                          <img src={m.thumbnailUrl} alt="" loading="lazy" className="h-11 w-20 shrink-0 rounded bg-prune-noir object-cover" />
                         ) : (
                           <span aria-hidden="true" className="flex h-11 w-20 shrink-0 items-center justify-center rounded bg-[#EFE6EA] text-xs text-[#6E5F69]">
                             {m.type === "video" ? t("express.video") : t("express.image")}

@@ -32,7 +32,7 @@ const job = (id: string, status: string): Job =>
 
 function fakeData(jobs: Job[]): DataAccess {
   return {
-    campaigns: { list: async () => [campaign], listMedia: async () => [], listScreens: async () => [], accessInfo: async () => new Map() },
+    campaigns: { list: async () => [campaign], mediaByCampaign: async () => new Map(), screensByCampaign: async () => new Map(), accessInfo: async () => new Map() },
     screens: { list: async () => [] },
     jobs: { list: async () => jobs },
   } as unknown as DataAccess;

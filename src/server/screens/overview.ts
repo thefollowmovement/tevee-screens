@@ -240,18 +240,10 @@ export async function loadScreensOverview(
   // le worker l'abandonne après 7 jours et efface les tâches terminées).
   const screenJobs = rows.length > 0 ? await loadCaptureJobs(data, context, now) : [];
   const restaurantNames = await loadRestaurantNames(data, context);
-  const cards = await Promise.all(
-    rows.map(async (screen) =>
-      toCard(
-        screen,
-        (await data.screenItems.list(context, screen.id)).length,
-        screenJobs,
-        now,
-        threshold,
-        restaurantNames,
-        options.locale,
-      ),
-    ),
+  // T37 : une seule requête pour tous les écrans.
+  const itemCounts = await data.screenItems.countByScreen(context);
+  const cards = rows.map((screen) =>
+    toCard(screen, itemCounts.get(screen.id) ?? 0, screenJobs, now, threshold, restaurantNames, options.locale),
   );
   return {
     screens: cards,

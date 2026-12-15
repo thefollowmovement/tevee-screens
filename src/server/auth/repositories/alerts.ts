@@ -69,6 +69,9 @@ function restrictedAlertCondition(tx: Executor, scope: Scope): SQL | undefined {
     .from(jobs)
     .where(
       and(
+        // La tâche visée par l'alerte, lue par sa clé (T37) : sans cette ligne, la base
+        // relit toutes les tâches du client pour chaque alerte. Même résultat.
+        eq(jobs.id, alerts.targetId),
         eq(jobs.clientId, scope.clientId),
         restrictedSyncJobCondition(tx, scope),
         // Le type annoncé par l'alerte est bien celui de la tâche visée.

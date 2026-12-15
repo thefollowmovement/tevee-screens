@@ -1283,3 +1283,45 @@ Constats de Mehdi sur le vrai Xibo 4.5.6 : (1) les layouts créés par `POST /la
 - **UPDATE de restaurants** (`rename`, `setClosingTime`, `setOpenAllDay`) : le `WHERE` porte maintenant la même condition que la relecture verrouillée (`visibleRestaurantWhere` : id + client + restaurants confiés au gérant), règle T03. Aucun changement visible (la relecture `FOR UPDATE` refusait déjà) ; si l'UPDATE ne touche aucune ligne, `firstOrNotFound` lève « introuvable » et la transaction est annulée (rien au journal). Test `restaurants-perimetre.t36.test.ts` : via la garde, et avec une relecture volontairement défaillante (simulée) pour prouver que l'UPDATE seul refuse.
 - **T36b — chemin décodé** : le proxy décide la redirection sur le chemin brut **OU** décodé une seule fois (`decodeURIComponent` dans un try/catch ; chemin mal encodé → chemin brut gardé, aucune exception ; les barres encodées `%2F` restent encodées, comme dans T36). `/%65crans` sans cookie redirige de nouveau vers /connexion ; `/%2565crans` (double encodage) ne redirige pas, comme Next qui ne décode qu'une fois. `isFileRoute` (capture) reste testé sur le chemin **brut** : au pire, une capture demandée par un chemin encodé reçoit les en-têtes de page en plus (plus stricts), jamais moins. Un test compare dans les deux sens les entrées `/<prefixe>/:path*` du matcher et `PROTECTED_PREFIXES`.
 - **T36c — matcher strict** : un test exige que toute entrée de `config.matcher` autre que l'entrée générale (`/((?!api…`) soit exactement `/<prefixe>/:path*` avec `<prefixe>` dans `PROTECTED_PREFIXES` (une entrée `/rapports` ou `/rapports/:path+` le fait échouer). Le décodage morceau par morceau (préfixe encodé suivi d'un morceau mal encodé, `/%65crans/%E0%A4%A`) n'est **pas** appliqué : il contredit une règle de l'exploration pseudo-aléatoire de la QA T36b (« redirection seulement si le chemin entier se décode »), qu'on ne modifie pas sans décision ; le cas reste couvert par la vérification de session de chaque layout.
+
+## 2026-12-15 — T37 : performance des listes
+**Mesure** (ponctuelle, hors de la suite de tests) : PostgreSQL 16 local jetable, 40 clients, 440 écrans, 4 900 médias, 59 000 tâches, 100 000 lignes d'audit, dont un gros client avec 1 000 médias, 20 000 tâches, 40 écrans, 200 campagnes et 300 diffusions express. Données en mémoire, médiane de 9 chargements par page (lecture des données seulement, sans le rendu) et de 5 `EXPLAIN (ANALYZE)` par requête ; d'un lancement à l'autre, une page varie d'environ 10 %.
+
+**1. Une requête par ligne (« N+1 »)** : quatre pages étaient touchées. Elles lisent maintenant tout en bloc, par la garde : `screenItems.countByScreen`, `campaigns.mediaByCampaign`, `campaigns.screensByCampaign`, et `preparedAmong` (même règle que `isScreenPrepared`, qui l'utilise désormais : une seule définition d'« écran prêt »).
+
+| Page (gros client) | Requêtes avant → après | Durée avant → après |
+|---|---|---|
+| Mes écrans | 87 → 8 | 60 → 22 ms |
+| Campagnes | 807 → 9 | 315 → 141 ms |
+| Diffusion express | 53 → 14 | 438 → 49 ms |
+| Planning | 408 → 9 | 177 → 98 ms |
+| Campagnes (gérant d'un restaurant) | 1 009 → 12 | 544 → 160 ms |
+| Planning (gérant d'un restaurant) | 613 → 15 | 284 → 108 ms |
+
+La base de mesure est sur la même machine : avec une base distante, chaque requête évitée économise en plus un aller-retour. Les autres pages avaient déjà un nombre de requêtes fixe. Test : `src/server/requetes-listes.t37.test.tsx` rend les vraies pages avec 2 puis 9 lignes et compare les requêtes envoyées.
+
+**2. Index ajouté : `jobs_type_client_idx` sur `jobs (type, client_id)`** (migration 0018, 464 ko pour une table de 29 Mo). Avant, la base relisait toutes les tâches du client, ou toute la table pour l'équipe Tevee.
+
+| Requête | Avant → après |
+|---|---|
+| Captures récentes (Mes écrans) | 12,7 → 1,0 ms |
+| Dernière publication (Modifier un écran) | 8,0 → 3,0 ms |
+| Synchronisations des campagnes (Campagnes) | 9,8 → 2,5 ms |
+| Écrans prêts (Diffusion express, version en bloc) | 9,2 → 2,4 ms |
+| Dernière préparation par écran (tableau de bord) | 11,9 → 4,5 ms |
+| Dernière préparation (fiche d'un écran) | 8,6 → 1,0 ms |
+| Page « Écarts avec Xibo » entière | 35 → 13 ms |
+
+**3. Alertes d'un gérant limité** (« Mes écrans », « Alertes ») : pour chaque alerte de campagne ou de diffusion, la base relisait toutes les tâches du client. Avec 100 alertes de ce genre : 1 289 ms. La condition dit maintenant aussi « la tâche visée par l'alerte » (`jobs.id = alerts.target_id`), lue par sa clé : 1,5 ms, même résultat, sans index en plus.
+
+**Pistes mesurées et écartées** :
+- Index sur `payload ->> 'mediaId'` (la piste du backlog, `latestMediaJobs`) : pour les 1 000 médias de la médiathèque, PostgreSQL ne l'utilise pas (13,9 ms sans, 15,5 ms avec ; 12,8 ms en le forçant), car il faut de toute façon lire environ 2 000 tâches. Il n'aide que pour 20 médias ou moins (10 → 0,1 ms : suivi d'un envoi, recherche précise), pour 6 Mo et une écriture de plus par tâche. À reconsidérer si le suivi des envois devient lent.
+- Index `(type, payload ->> 'screenId', date)` : bon pour la dernière tâche par écran (11,4 → 4,1 ms), mais rien pour les captures ni les campagnes ; l'index retenu fait aussi bien sur les mêmes requêtes.
+- Troisième colonne `created_at` dans l'index retenu : environ 2 ms de mieux sur une seule requête, pour un index 10 fois plus gros (4,9 Mo).
+- Suivi « désactiver / réactiver » de la fiche d'un client (9 ms) et, au journal, nombre de lignes et liste des actions (11 ms chacun pour 100 000 lignes, déjà lus dans un index) : laissés tels quels.
+
+**Propositions, non faites** (elles changeraient l'écran ou les données, à décider par Mehdi) :
+- Pas besoin de pagination aujourd'hui : la médiathèque de 1 000 médias se lit en 32 ms. Au-delà de quelques milliers de médias, ou de 200 campagnes, une pagination deviendrait utile.
+- Les tâches terminées (envoi, publication, campagnes) ne sont jamais effacées, sauf les captures. Un ménage des vieilles tâches garderait ces durées stables : les requêtes lisent tout l'historique du type demandé.
+
+**Vignettes** : `loading="lazy"` dans les formulaires de campagne et de diffusion express, comme dans la médiathèque.
