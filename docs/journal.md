@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-15 18:20 — Session automatique
+- Tickets fusionnés :
+  - **T40 — pages « introuvable » et « erreur » aux couleurs Tevee** (commit de fusion 035e9bb, 2 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 594 fichiers, 11 710 tests ; construction verte). Ce qui change :
+    - un commerçant qui ouvre un écran ou une campagne qui n'existe plus voit « Page introuvable », en français ou en anglais, avec un bouton vers l'accueil. Avant : une page anglaise « 404 ». Le message est le même si l'écran appartient à un autre client ;
+    - si une page tombe en panne, il voit « Cette page n'a pas pu s'afficher », avec « Réessayer ». Le bouton montre « Nouvel essai… » et ne reste jamais bloqué ;
+    - supprimer un visuel : les textes disent maintenant qu'une campagne ou une diffusion express, **même terminée**, empêche la suppression ;
+    - la nuit du changement d'heure d'octobre, l'heure de début d'une diffusion express n'indique plus « heure d'hiver » à tort.
+  - **Reste un cas non corrigé** : une fois connecté, une adresse mal recopiée avec un « % » en trop (`/ecrans/demo%`) affiche encore « Internal Server Error ». C'était déjà le cas avant, et aucune donnée n'est montrée. Un test dans le navigateur reste **rouge** à cause de cela ; la vérification verte ci-dessus ne lance pas les tests dans le navigateur. Voir T41.
+- Tickets bloqués : **T41 — décision de Mehdi nécessaire.** La correction est connue et a marché à l'essai dans Chrome, mais elle oblige à changer une ligne d'un test de sécurité, ce que les équipes n'ont pas le droit de faire seules. Question : **acceptez-vous que ce test demande « montrer la page introuvable » au lieu de « laisser passer l'adresse telle quelle » ?** Les autres protections vérifiées par ce test ne changent pas. Répondre « oui pour T41 » suffit.
+- En cours, **pas fusionné : T42 — alertes de l'équipe Tevee plus lisibles** (branche `feat/T42-alertes-lisibles`, poussée ; relecteur **APPROUVÉ**, QA **VALIDÉ**, 1 tour). « Tâche « publish » en échec » devient « Tâche « Publication d'un écran » en échec », sur la page et dans les e-mails.
+  - La vérification complète a donné **1 test rouge** sur 11 797. Il concerne le ménage des fichiers, que T42 ne touche pas. Relancé seul, il passe 3 fois sur 3 : il dépend d'un délai d'un millième de seconde. La règle demande de relancer toute la suite (environ 48 minutes) avant de fusionner, et il ne restait pas assez de temps.
+- Décisions prises : (Chef)
+  - T40 fusionné sans le cas du « % » en trop, sorti dans T41 avec l'accord du relecteur et de la QA.
+  - T43 créé : rendre fiable le test rouge ci-dessus, sans changer ce qu'il vérifie.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 16:30 UTC, même message de paiement ou de limite de dépense). Déjà signalé : ne pas renvoyer de notification tant que rien n'a changé. Une notification est envoyée aujourd'hui pour la question T41 seulement : **sessions suivantes, ne pas la renvoyer.**
+- À vérifier par Mehdi sur le vrai Xibo : rien ne demande Xibo pour T40. Sur l'app déployée, après la prochaine mise à jour :
+  1. Connecté comme commerçant, ouvrir `/ecrans/nexiste-pas` : « Page introuvable », puis le bouton ramène à « Mes écrans ».
+  2. Passer le compte en anglais et recommencer : la page est en anglais.
+  3. Essayer de supprimer un visuel utilisé dans une campagne terminée : le refus dit « même terminées » et nomme la campagne.
+- Prochain ticket : **T42** (relancer la vérification complète puis fusionner), puis **T43**. Vos autres choix attendus n'ont pas changé (entrées du 2026-12-09 21:10, du 2026-12-15 09:20 et du 2026-12-15 15:30).
+
 ## 2026-12-15 15:30 — Session automatique
 - Tickets fusionnés :
   - **T39 — tous les messages d'erreur ont été relus, en français et en anglais** (commit de fusion 999f2a8, 3 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 585 fichiers, 11 610 tests avec le vrai ffmpeg, aucun rouge ; construction verte ; médiathèque rejouée dans un vrai navigateur, 12 sur 12). Ce qui change :
