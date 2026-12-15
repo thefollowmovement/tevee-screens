@@ -11,6 +11,12 @@ export const en: Dictionary = {
   // --- Tab titles ------------------------------------------------------------
   "meta.login": "Sign in — Tevee Screens",
   "meta.settings": "Settings — Tevee Screens",
+  "meta.notFound": "Page not found — Tevee Screens",
+
+  // --- Page not found (T40) --------------------------------------------------
+  "notFoundPage.heading": "Page not found",
+  "notFoundPage.text": "This page doesn't exist or is no longer available. Check the address, or go back to the home page.",
+  "notFoundPage.home": "Back to the home page",
 
   // --- Language choice -------------------------------------------------------
   "language.legend": "Language",
@@ -361,7 +367,7 @@ export const en: Dictionary = {
   "mediaActions.retrySr": "(“{name}”)",
   "mediaActions.confirmTitle": "Delete “{name}”?",
   "mediaActions.confirmText":
-    "It will be removed from your media library and from your screens' storage. If it's still used on a screen or in a campaign, the deletion will be refused.",
+    "It will be removed from your media library and from your screens' storage. It can't be deleted if it's still used on a screen or in a campaign, or if it was used in an express broadcast, even a finished one.",
   "mediaActions.cancel": "Cancel",
   "mediaActions.confirm": "Yes, delete",
   "mediaActions.inUse":

@@ -9,6 +9,13 @@ export const fr = {
   // --- Titres d'onglet -------------------------------------------------------
   "meta.login": "Connexion — Tevee Screens",
   "meta.settings": "Réglages — Tevee Screens",
+  "meta.notFound": "Page introuvable — Tevee Screens",
+
+  // --- Page introuvable (T40) ------------------------------------------------
+  // Même texte pour « n'existe pas » et « appartient à un autre client ».
+  "notFoundPage.heading": "Page introuvable",
+  "notFoundPage.text": "Cette page n'existe pas ou n'est plus disponible. Vérifiez l'adresse, ou revenez à l'accueil.",
+  "notFoundPage.home": "Revenir à l'accueil",
 
   // --- Choix de la langue ----------------------------------------------------
   "language.legend": "Langue",
@@ -383,7 +390,7 @@ export const fr = {
   "mediaActions.retrySr": ": « {name} »",
   "mediaActions.confirmTitle": "Supprimer « {name} » ?",
   "mediaActions.confirmText":
-    "Il sera retiré de votre médiathèque et de celle de vos écrans. S'il est encore utilisé sur un écran ou dans une campagne, la suppression sera refusée.",
+    "Il sera retiré de votre médiathèque et de celle de vos écrans. Suppression refusée s'il est encore utilisé sur un écran ou dans une campagne, ou s'il a servi à une diffusion express, même terminée.",
   "mediaActions.cancel": "Annuler",
   "mediaActions.confirm": "Oui, supprimer",
   "mediaActions.inUse":
