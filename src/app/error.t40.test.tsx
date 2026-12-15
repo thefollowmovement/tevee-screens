@@ -25,7 +25,7 @@ it.each([
   render(<ErrorPage error={error} retry={retry} />);
   const t = ERROR_PAGE_TEXTS[locale];
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(t.heading);
-  // Texte exact de toute la page : ni message, ni code (jargon vérifié dans pages-erreur.t40.test.tsx).
+  // Texte exact de toute la page : ni message, ni code (jargon : src/i18n/error-page.t40.test.ts).
   expect(document.body.textContent).toBe(`tevee${t.heading}${t.text}${t.retry}${t.home}`);
   expect(screen.getByRole("link", { name: t.home }).getAttribute("href")).toBe("/");
   const button = screen.getByRole("button", { name: t.retry });

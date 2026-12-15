@@ -1,7 +1,7 @@
 // Textes de la page d'erreur imprévue (T40), à part des dictionnaires : Next
 // charge `src/app/error.tsx` dans le navigateur avec CHAQUE page ; l'importer
 // depuis `@/i18n` y ajouterait les deux dictionnaires complets.
-// Parité des langues et jargon vérifiés par `src/app/pages-erreur.t40.test.tsx`.
+// Parité des langues et jargon vérifiés par `src/i18n/error-page.t40.test.ts`.
 import type { Locale } from "./locales";
 
 export interface ErrorPageTexts {

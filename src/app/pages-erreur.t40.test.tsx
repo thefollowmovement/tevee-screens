@@ -2,7 +2,8 @@
 // garde → session better-auth → base PGlite ; seuls `next/headers` et
 // `next/navigation` sont simulés. Le code de réponse (404) et la page servie
 // pour une adresse inconnue sont vérifiés dans un navigateur :
-// e2e/pages-erreur.spec.ts.
+// e2e/pages-erreur.spec.ts. Absence de jargon : `src/i18n/dictionaries.test.ts`
+// (page introuvable) et `src/i18n/error-page.t40.test.ts` (page d'erreur).
 import { readdir } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import type { ReactElement } from "react";
@@ -12,7 +13,6 @@ import { ERROR_PAGE_TEXTS } from "@/i18n/error-page";
 import { LOCALES, type Locale } from "@/i18n/locales";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import { campaigns, screens, users } from "@/server/db/schema";
-import { findClientJargon } from "@/test-utils/jargon";
 import GlobalError from "./global-error";
 
 const state = vi.hoisted(() => ({
@@ -106,7 +106,6 @@ function expectNotFoundPage(page: { html: string; title: unknown }, locale: Loca
   const t = TEXTS[locale];
   expect(page.title).toBe(t.title);
   expect(visible(page.html)).toBe(`tevee ${t.heading} ${t.text} ${t.home}`);
-  expect(findClientJargon(visible(page.html))).toBeNull();
   // Un seul lien, vers l'accueil, haut de 48 px (min-h-12).
   expect(page.html.match(/<a /g)).toHaveLength(1);
   expect(page.html).toMatch(/<a [^>]*class="[^"]*\bmin-h-12\b[^"]*"[^>]*href="\/"|<a [^>]*href="\/"[^>]*class="[^"]*\bmin-h-12\b/);
@@ -165,16 +164,8 @@ describe("page introuvable", () => {
   });
 });
 
-describe("textes de la page d'erreur", () => {
-  it.each(LOCALES)("%s : remplis, sans jargon", (locale) => {
-    expect(Object.keys(ERROR_PAGE_TEXTS[locale])).toEqual(Object.keys(ERROR_PAGE_TEXTS.fr));
-    for (const text of Object.values(ERROR_PAGE_TEXTS[locale])) {
-      expect(text.trim()).not.toBe("");
-      expect(findClientJargon(text)).toBeNull();
-    }
-  });
-
-  it("panne de la mise en page racine : les deux langues, sans l'erreur, sans style en ligne", () => {
+describe("panne de la mise en page racine", () => {
+  it("les deux langues, sans l'erreur, sans style en ligne", () => {
     const html = renderToStaticMarkup(<GlobalError error={new Error("secret ECONNREFUSED")} retry={() => undefined} />);
     for (const locale of LOCALES) {
       const section = new RegExp(`<section lang="${locale}".*?</section>`).exec(html)![0];
