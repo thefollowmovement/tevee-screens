@@ -358,7 +358,7 @@ describe("vue d'ensemble", () => {
     expect(html).toMatch(/Clients actifs<\/span><strong[^>]*>1</);
     // Et l'attribution à ce client est refusée par le moteur.
     const result = await (await actions()).attribuerEcran(idle, await assignForm(screenOf[1]!, f.ids.B, "Four"));
-    expect(result).toEqual({ status: "error", message: "Ce client est désactivé : impossible de lui attribuer un écran." });
+    expect(result).toEqual({ status: "error", message: "Ce client est désactivé : réactivez-le avant de lui attribuer un écran." });
     expect(await prepareJobs(screenOf[1]!)).toEqual([]);
   });
 
@@ -692,7 +692,7 @@ describe("gestion des utilisateurs", () => {
     });
     expect(await a.creerUtilisateur(idle, form({ clientId: f.ids.B, email: "pas-un-email", nom: "X" }))).toEqual({
       status: "error",
-      message: "Adresse e-mail invalide.",
+      message: "Cette adresse e-mail n'est pas valide : vérifiez-la, puis réessayez.",
     });
     await db().update(clients).set({ active: false }).where(eq(clients.id, f.ids.B));
     expect(await a.creerUtilisateur(idle, form({ clientId: f.ids.B, email: "nouveau@example.com", nom: "X" }))).toEqual({

@@ -266,8 +266,8 @@ describe("QA T14t — équipe Tevee : clients, gérants, restaurants, écrans", 
     await as("admin");
     const { creerClient } = await import("@/app/admin/gestion-actions");
     const avant = await snapshot();
-    refusClair(await run(() => creerClient({ status: "idle" } as never, form({ nom: `Bis${c}trot`, ville: "Lyon" }, null))), /nom du client contient des caractères invalides/);
-    refusClair(await run(() => creerClient({ status: "idle" } as never, form({ nom: "Bistrot", ville: `Ly${c}on` }, null))), /ville contient des caractères invalides/);
+    refusClair(await run(() => creerClient({ status: "idle" } as never, form({ nom: `Bis${c}trot`, ville: "Lyon" }, null))), /nom du client contient un caractère invisible non accepté/);
+    refusClair(await run(() => creerClient({ status: "idle" } as never, form({ nom: "Bistrot", ville: `Ly${c}on` }, null))), /ville contient un caractère invisible non accepté/);
     expect(await snapshot()).toBe(avant);
   });
 
@@ -290,11 +290,11 @@ describe("QA T14t — équipe Tevee : clients, gérants, restaurants, écrans", 
     const r1 = await run(() =>
       creerUtilisateur({ status: "idle" } as never, form({ clientId: f.ids.A, email: "qa.t14t@example.com", nom: `Chl${c}oé` }, null)),
     );
-    refusClair(r1, /nom contient des caractères invalides/);
+    refusClair(r1, /nom contient un caractère invisible non accepté/);
     const r2 = await run(() =>
       creerUtilisateur({ status: "idle" } as never, form({ clientId: f.ids.A, email: `qa${c}t14t@example.com`, nom: "Chloé" }, null)),
     );
-    refusClair(r2, /Adresse e-mail invalide/);
+    refusClair(r2, /adresse e-mail n'est pas valide/);
     for (const r of [r1, r2]) expect(JSON.stringify(r)).not.toMatch(/initialPassword/);
     expect(await snapshot()).toBe(avant);
   });
@@ -321,7 +321,7 @@ describe("QA T14t — équipe Tevee : clients, gérants, restaurants, écrans", 
     const r = await run(() =>
       attribuerEcran({ status: "idle" } as never, form({ screenId: ids.libre, clientId: f.ids.A, nom: `Vi${c}trine`, expectedClientId: "", expectedJobId: "" }, null)),
     );
-    refusClair(r, /nom de l'écran contient des caractères invalides/);
+    refusClair(r, /nom de l'écran contient un caractère invisible non accepté/);
     expect(await snapshot()).toBe(avant);
   });
 

@@ -89,7 +89,7 @@ describe("T14m — alertes d'écran (src/worker/alerts.ts)", () => {
       .where(eq(screens.id, b.ids.screen1));
     await refreshScreenAlerts(b.deps, [b.ids.screen1]);
     const [alert] = await alertsOf(SCREEN_OFFLINE_ALERT);
-    expect(alert!.message).toBe(`L'écran « Vitrine ${FLAG} » (Xibo) ne répond plus depuis 2026-11-30T08:00:00.000Z.`);
+    expect(alert!.message).toBe(`L'écran « Vitrine ${FLAG} » (Xibo) ne répond plus depuis le 30/11/2026 09:00 (heure de Paris).`);
   });
 
   it("« tâche en échec » (openJobFailedAlert) : détail technique coupé sans casser l'emoji", async () => {

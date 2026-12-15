@@ -10,8 +10,8 @@
 // création d'un client ou d'un compte). Le dictionnaire du commerçant, lui,
 // ne nomme jamais Xibo (testé).
 //
-// Textes identiques à ceux d'avant T16c1 : un admin en français ne voit
-// aucune différence.
+// Textes identiques à ceux d'avant T16c1, sauf les refus réécrits en T39
+// (règles d'écriture : docs/decisions.md, T39).
 export const adminFr = {
   // --- Titres d'onglet -------------------------------------------------------
   "admin.meta.overview": "Vue d'ensemble — Tevee Screens",
@@ -407,7 +407,7 @@ export const adminFr = {
   "admin.check.running": "Vérification en cours…",
   "admin.check.xiboFailed": "Vérification impossible : Xibo n'a pas répondu, réessayez dans quelques minutes.",
   "admin.check.failed": "Vérification impossible : {reason}",
-  "admin.check.failedGeneric": "Vérification impossible : voir le journal du worker.",
+  "admin.check.failedGeneric": "Vérification impossible pour le moment : réessayez dans quelques minutes.",
   "admin.check.postponed": "Vérification reportée : une publication ou une mise à jour est en cours sur cet écran.",
   "admin.check.notReady":
     "Vérification non faite : l'écran n'est pas prêt dans Xibo ou n'est plus attribué à ce client.",
@@ -515,23 +515,28 @@ export const adminFr = {
   // --- Refus de la garde réservés à l'équipe Tevee (codes) ---------------------------
   "admin.error.chooseRestaurant": "Choisissez un restaurant.",
   "admin.error.checkRestaurant": "Cochez au moins un restaurant.",
-  "admin.error.restaurantSettingInvalid": "Réglage des restaurants invalide.",
-  "admin.error.emailInvalid": "Adresse e-mail invalide.",
+  "admin.error.restaurantSettingInvalid":
+    "Le choix des restaurants n'a pas pu être lu : rechargez la page, puis recommencez.",
+  "admin.error.emailInvalid": "Cette adresse e-mail n'est pas valide : vérifiez-la, puis réessayez.",
   "admin.error.emailTaken": "Cette adresse e-mail est déjà utilisée par un autre compte.",
   "admin.error.userNameLength": "Le nom doit faire entre 1 et {max} caractères.",
-  "admin.error.userNameInvalid": "Le nom contient des caractères invalides.",
+  "admin.error.userNameInvalid":
+    "Le nom contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau.",
   "admin.error.clientInactiveUser": "Ce client est désactivé : réactivez-le avant d'ajouter un utilisateur.",
   "admin.error.clientNameRequired": "Le nom du client est obligatoire.",
   "admin.error.clientNameLength": "Le nom du client : {max} caractères au plus.",
-  "admin.error.clientNameInvalid": "Le nom du client contient des caractères invalides.",
+  "admin.error.clientNameInvalid":
+    "Le nom du client contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau.",
   "admin.error.cityLength": "La ville : {max} caractères au plus.",
-  "admin.error.cityInvalid": "La ville contient des caractères invalides.",
+  "admin.error.cityInvalid":
+    "La ville contient un caractère invisible non accepté : effacez la ville, puis tapez-la à nouveau.",
   "admin.error.screenNameLength": "Le nom de l'écran doit faire entre 1 et {max} caractères.",
-  "admin.error.screenNameInvalid": "Le nom de l'écran contient des caractères invalides.",
+  "admin.error.screenNameInvalid":
+    "Le nom de l'écran contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau.",
   "admin.error.screenChanged":
     "Cet écran a changé entre-temps (attribué, retiré ou relancé par ailleurs) : rechargez la page.",
   "admin.error.screenNameRequired": "Donnez un nom à l'écran pour ce client.",
-  "admin.error.clientInactiveScreen": "Ce client est désactivé : impossible de lui attribuer un écran.",
+  "admin.error.clientInactiveScreen": "Ce client est désactivé : réactivez-le avant de lui attribuer un écran.",
   "admin.error.screenJobRunning": "Une tâche sur cet écran est en cours dans Xibo : réessayez dans une minute.",
   "admin.error.screenNotAssigned": "Cet écran n'est attribué à aucun client : attribuez-le d'abord.",
   "admin.error.screenInUse": "Retirez d'abord cet écran des campagnes et diffusions de son client actuel.",

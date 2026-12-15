@@ -7,6 +7,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { findProgrammingJargon } from "@/test-utils/jargon";
 import { fr } from "../fr";
 import { adminEn } from "./en";
 import { adminFr } from "./fr";
@@ -86,6 +87,17 @@ describe("dictionnaire de l'équipe Tevee : parité français / anglais", () => 
         "admin.newUser.access",
       ].sort(),
     );
+  });
+
+  it("aucun terme technique (code d'erreur, chemin, programmation) ; Xibo peut être nommé (T39)", () => {
+    const found: string[] = [];
+    for (const [locale, dictionary] of Object.entries(ADMIN_DICTIONARIES)) {
+      for (const key of keys) {
+        const jargon = findProgrammingJargon(dictionary[key]);
+        if (jargon !== null) found.push(`${locale} ${key} : « ${jargon} » dans « ${dictionary[key]} »`);
+      }
+    }
+    expect(found).toEqual([]);
   });
 
   it("le dictionnaire du commerçant ne contient toujours aucun mot de Xibo (hors menu admin)", () => {

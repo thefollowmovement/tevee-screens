@@ -27,6 +27,7 @@ import {
   XIBO_UNREACHABLE_ALERT,
 } from "@/server/alerts/types";
 import { CAPTURE_ACTIVE_MAX_AGE_MS, CAPTURE_TOO_OLD } from "@/server/screens/capture-errors";
+import { formatParisDateTime } from "@/server/screens/format";
 import { isLastSeenInFuture, isScreenOnline } from "@/server/screens/status";
 import type { WorkerDeps } from "./deps";
 import { logNamedError } from "./log-text";
@@ -34,6 +35,9 @@ import { ALERT_MESSAGE_MAX_LENGTH, truncateGraphemes } from "./text";
 
 type AlertDeps = Pick<WorkerDeps, "db" | "logger" | "now" | "config">;
 type AlertInsert = typeof alerts.$inferInsert;
+
+/** Instant dans le message d'une alerte (page admin et e-mail) : heure de Paris, pas une date brute (T39). */
+const parisTime = (date: Date) => `${formatParisDateTime(date)} (heure de Paris)`;
 
 /** Ouvre une alerte si aucune n'est déjà ouverte pour la même cible (ni pour le même épisode). Renvoie true si créée. */
 async function openAlert(deps: Pick<AlertDeps, "db">, values: AlertInsert): Promise<boolean> {
@@ -117,7 +121,7 @@ export async function refreshScreenAlerts(
           episode: `${screen.clientId}:${screen.xiboMissingAt.toISOString()}`,
           details: { screenId: screen.id },
           message: truncateGraphemes(
-            `L'écran « ${screen.name} » est introuvable dans Xibo depuis ${screen.xiboMissingAt.toISOString()} (3 lectures de la liste des écrans sans lui). Vérifier s'il a été supprimé ou renommé dans Xibo.`,
+            `L'écran « ${screen.name} » est introuvable dans Xibo depuis le ${parisTime(screen.xiboMissingAt)} (3 lectures de la liste des écrans sans lui). Vérifier s'il a été supprimé ou renommé dans Xibo.`,
             ALERT_MESSAGE_MAX_LENGTH,
           ),
         });
@@ -151,7 +155,7 @@ export async function refreshScreenAlerts(
         episode: `${screen.clientId}:${lastSeen.toISOString()}`,
         details: { screenId: screen.id, lastSeenAt: lastSeen.toISOString() },
         message: truncateGraphemes(
-          `L'écran « ${screen.name} » (Xibo) ne répond plus depuis ${lastSeen.toISOString()}.`,
+          `L'écran « ${screen.name} » (Xibo) ne répond plus depuis le ${parisTime(lastSeen)}.`,
           ALERT_MESSAGE_MAX_LENGTH,
         ),
       });

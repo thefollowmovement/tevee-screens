@@ -117,8 +117,8 @@ describe("QA T14u tour 3 — refus traduits de bout en bout (garde réelle)", ()
     expect(e).toBeInstanceOf(ValidationError);
     const v = e as ValidationError;
     expect(v.messageRef).toEqual({ key: "admin.error.screenNameInvalid" });
-    expect(localizedErrorMessage("fr", v)).toBe("Le nom de l'écran contient des caractères invalides.");
-    expect(localizedErrorMessage("en", v)).toBe("The screen name contains invalid characters.");
+    expect(localizedErrorMessage("fr", v)).toBe("Le nom de l'écran contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau.");
+    expect(localizedErrorMessage("en", v)).toBe("The screen name contains a hidden character that isn't allowed: clear the name, then type it again.");
   });
 
   it("utilisateur créé par l'admin avec un nom piégé : clé de l'équipe Tevee, fr et en", async () => {

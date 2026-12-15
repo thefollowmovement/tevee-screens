@@ -177,7 +177,7 @@ describe("reconcileCheckView : résultat d'une revérification dans chaque langu
       "Check failed: Xibo didn't respond, try again in a few minutes.",
     );
     expect(en(job({ status: "failed", error: "Vérification impossible : écran absent." }))).toBe(
-      "Check failed: see the worker log.",
+      "Check failed: try again in a few minutes.",
     );
     expect(en(done({ outcome: "busy" }))).toBe("Check postponed: a publish or an update is in progress on this screen.");
     expect(en(done({ outcome: "not_ready" }))).toBe(

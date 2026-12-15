@@ -83,7 +83,7 @@ describe("QA T14m — noms d'écran géants faits d'emojis (alerts.ts)", () => {
       .where(eq(screens.id, b.ids.screen1));
     await refreshScreenAlerts(b.deps, [b.ids.screen1]);
     expect(await storedMessages(SCREEN_OFFLINE_ALERT)).toEqual([
-      `L'écran « Vitrine ${FAMILY} ${FLAG} » (Xibo) ne répond plus depuis 2026-03-29T00:30:00.000Z.`,
+      `L'écran « Vitrine ${FAMILY} ${FLAG} » (Xibo) ne répond plus depuis le 29/03/2026 01:30 (heure de Paris).`,
     ]);
   });
 });

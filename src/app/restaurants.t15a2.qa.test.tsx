@@ -545,7 +545,7 @@ describe("QA attribution d'un écran : valeurs « idClient:idRestaurant » forg�
     }
     expect(
       (await a.attribuerEcran(idle, form({ ...base(), clientId: `${f.ids.A}:${ids.bastille}` }))) as { message: string },
-    ).toMatchObject({ message: "Ce client est désactivé : impossible de lui attribuer un écran." });
+    ).toMatchObject({ message: "Ce client est désactivé : réactivez-le avant de lui attribuer un écran." });
     expect(await screenRow(ids.libre)).toMatchObject({ clientId: null, restaurantId: null });
     expect(await db().select().from(jobs)).toEqual([]);
     const Page = (await import("@/app/admin/ecrans/[id]/page")).default;
