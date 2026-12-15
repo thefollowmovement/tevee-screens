@@ -184,6 +184,7 @@ async function main() {
       await tx.insert(alerts).values({
         clientId: TEL.client,
         type: "job_failed",
+        // Ancien format du message (avant T42, nom interne de tâche) gardé exprès : il exerce la réécriture à l'affichage.
         message: "[tâche e2e-tel] Tâche « upload_media » en échec : Xibo a répondu 500 sur POST /api/library",
         targetType: "job",
         targetId: "e2e-job-tel",

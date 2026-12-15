@@ -88,7 +88,7 @@ export function AlertesSection({
                     locale={locale}
                     text={a.openedAt}
                     iso={a.openedAtIso}
-                    template="admin.alerts.openedAt"
+                    template={a.openedAtKey}
                     parentheses={false}
                   />
                   {a.emailed ? t("admin.alerts.emailed") : ""}

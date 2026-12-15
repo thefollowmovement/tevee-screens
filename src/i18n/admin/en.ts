@@ -106,6 +106,8 @@ export const adminEn: AdminDictionary = {
   "admin.alerts.teamOnly": " · Tevee team only",
   "admin.alerts.noClient": "No client",
   "admin.alerts.openedAt": "Opened {time} (Paris time)",
+  "admin.alerts.openedAtSummer": "Opened {time} (summer time, Paris time)",
+  "admin.alerts.openedAtWinter": "Opened {time} (winter time, Paris time)",
   "admin.alerts.emailed": " · email sent",
   "admin.alerts.markHandled": "Mark as handled",
   "admin.alerts.openSpace": "Open space",

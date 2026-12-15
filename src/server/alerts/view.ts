@@ -8,7 +8,6 @@
 import "server-only";
 import type { Locale } from "@/i18n";
 import { translateAdmin } from "@/i18n/admin";
-import { formatDateTime } from "@/i18n/format";
 import {
   getDataAccess,
   type AccessContext,
@@ -17,11 +16,21 @@ import {
   type DataAccess,
 } from "@/server/auth";
 import { adminDateTime, adminScreenName } from "@/server/admin/format";
-import { formatParisDateTime, offlineDuration } from "@/server/screens/format";
+import { formatPeriodDate } from "@/server/publish/period";
+import { offlineDuration } from "@/server/screens/format";
 import { offlineThresholdMinutes } from "@/server/screens/overview";
 import { computeScreenState } from "@/server/screens/status";
 import { isAlertEmailConfigured } from "./email-config";
-import { alertTypeLabel, clientAlertText, jobTypeLabel, safeId, SCREEN_OFFLINE_ALERT, teamAlertMessage } from "./types";
+import {
+  alertOpenedAtKey,
+  alertTypeLabel,
+  clientAlertText,
+  jobTypeLabel,
+  safeId,
+  SCREEN_OFFLINE_ALERT,
+  teamAlertMessage,
+  type AlertOpenedAtKey,
+} from "./types";
 
 /** Les alertes résolues restent visibles par le commerçant pendant ce délai (« récentes »). */
 export const RECENT_ALERTS_WINDOW_MS = 7 * 24 * 3_600_000;
@@ -31,7 +40,7 @@ export interface ClientAlertView {
   type: string;
   level: ClientAlert["level"];
   text: string;
-  /** Ouverture, en heure de Paris (« 25/10/2026 02:30 »), et l'instant exact (ISO). */
+  /** Ouverture, en heure de Paris (« 25/10/2026 02:30 (heure d'été) » : précisé si l'heure existe deux fois), et l'instant exact (ISO). */
   openedAt: string;
   openedAtIso: string;
   resolvedAt: string | null;
@@ -92,14 +101,11 @@ export async function loadClientAlerts(
       type: alert.type,
       level: alert.level,
       text: clientAlertText(alert, { screenName: screen?.name ?? null, mediaName: m?.name ?? null, offlineFor }, locale),
-      // Français : format historique « 25/10/2026 02:30 » ; anglais : « Oct 25, 2026, 2:30 AM » (heure de Paris).
-      openedAt: locale === "fr" ? formatParisDateTime(alert.createdAt) : formatDateTime(locale, alert.createdAt),
+      // Français : format historique « 25/10/2026 02:30 » ; anglais : « Oct 25, 2026, 2:30 AM » (heure de Paris) ;
+      // été ou hiver précisé pendant l'heure répétée d'octobre (T44).
+      openedAt: formatPeriodDate(alert.createdAt, locale),
       openedAtIso: alert.createdAt.toISOString(),
-      resolvedAt: alert.resolvedAt
-        ? locale === "fr"
-          ? formatParisDateTime(alert.resolvedAt)
-          : formatDateTime(locale, alert.resolvedAt)
-        : null,
+      resolvedAt: alert.resolvedAt ? formatPeriodDate(alert.resolvedAt, locale) : null,
       resolvedAtIso: alert.resolvedAt ? alert.resolvedAt.toISOString() : null,
       href: mediaId && m ? "/mediatheque" : screen ? `/ecrans/${encodeURIComponent(screen.id)}` : null,
       screenId: screen?.id ?? null,
@@ -131,6 +137,8 @@ export interface AdminAlertView {
   details: string;
   openedAt: string;
   openedAtIso: string;
+  /** Texte autour de `openedAt` : précise l'heure d'été ou d'hiver quand elle existe deux fois (T44). */
+  openedAtKey: AlertOpenedAtKey;
   emailed: boolean;
 }
 
@@ -183,6 +191,7 @@ export async function loadAdminAlerts(
       details: JSON.stringify(a.details),
       openedAt: adminDateTime(locale, a.createdAt),
       openedAtIso: a.createdAt.toISOString(),
+      openedAtKey: alertOpenedAtKey(a.createdAt),
       emailed: a.notifiedAt !== null,
     })),
   };

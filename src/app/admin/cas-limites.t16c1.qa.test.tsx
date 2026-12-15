@@ -496,7 +496,10 @@ describe("T16c1 QA : admin en anglais, toutes les pages dans tous les états", (
     expect(enText).toContain("Opened Mar 29, 2026, 3:00 AM (Paris time)");
     expect(enText).not.toMatch(/Mar 29, 2026, 2:\d\d AM/);
     // 25 octobre : 02:30 deux fois (été puis hiver : deux alertes de chaque côté), instants exacts distincts.
-    expect(enText.match(/Opened Oct 25, 2026, 2:30 AM \(Paris time\)/g)).toHaveLength(4);
+    // T44 : été ou hiver précisé pendant l'heure qui existe deux fois.
+    expect(enText.match(/Opened Oct 25, 2026, 2:30 AM \(summer time, Paris time\)/g)).toHaveLength(2);
+    expect(enText.match(/Opened Oct 25, 2026, 2:30 AM \(winter time, Paris time\)/g)).toHaveLength(2);
+    expect(enText.match(/Opened Oct 25, 2026, 2:30 AM/g)).toHaveLength(4);
     expect(en.match(/dateTime="2026-10-25T00:30:00\.\d{3}Z"/g)).toHaveLength(2);
     expect(en.match(/dateTime="2026-10-25T01:30:00\.\d{3}Z"/g)).toHaveLength(2);
     // Minuit : 12:00 AM le 26, 11:59 PM la veille.
@@ -519,7 +522,9 @@ describe("T16c1 QA : admin en anglais, toutes les pages dans tous les états", (
     const frText = visible(await overviewPage());
     expect(frText).toContain("Ouverte le 29/03/2026 01:59 (heure de Paris)");
     expect(frText).toContain("Ouverte le 29/03/2026 03:00 (heure de Paris)");
-    expect(frText.match(/Ouverte le 25\/10\/2026 02:30 \(heure de Paris\)/g)).toHaveLength(4);
+    expect(frText.match(/Ouverte le 25\/10\/2026 02:30 \(heure d'été, heure de Paris\)/g)).toHaveLength(2);
+    expect(frText.match(/Ouverte le 25\/10\/2026 02:30 \(heure d'hiver, heure de Paris\)/g)).toHaveLength(2);
+    expect(frText.match(/Ouverte le 25\/10\/2026 02:30/g)).toHaveLength(4);
     expect(frText).toContain("Ouverte le 26/11/2026 00:00 (heure de Paris)");
     expect(frText).toContain("Ouverte le 25/11/2026 23:59 (heure de Paris)");
     const journalFr = visible(await journalPage({ page: "25" }));
