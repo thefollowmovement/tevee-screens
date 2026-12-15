@@ -2,6 +2,26 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-15 21:35 — Session automatique
+- Tickets fusionnés (3) :
+  - **T42 — alertes de l'équipe Tevee sans nom technique** (commit de fusion 6a06990, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 597 fichiers, 11 797 tests ; construction verte). Ce qui change :
+    - « Tâche « publish » en échec » devient « Tâche « Publication d'un écran » en échec », sur la page des alertes et dans les e-mails. Les anciennes alertes sont aussi réécrites à l'affichage ;
+    - « erreur interne du worker » devient « erreur interne de l'application ».
+  - **T43 — des tests qui échouaient au hasard sont fiables** (commit de fusion b0fb25d, 3 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 597 fichiers, 11 797 tests ; construction verte). Rien ne change dans l'app. C'est un de ces tests qui avait retardé T42. En cherchant, l'équipe a trouvé que deux autres tests échouaient aussi sur une machine chargée : ils sont corrigés, sans vérifier moins qu'avant. L'application n'avait pas de défaut.
+  - **T44 — derniers textes des alertes et du journal de l'équipe** (commit de fusion 3c43e92, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 602 fichiers, 11 911 tests ; construction verte). Ce qui change :
+    - la nuit du changement d'heure d'octobre, 02:30 existe deux fois : l'heure d'une alerte dit maintenant « heure d'été » ou « heure d'hiver », dans l'e-mail, sur la page de l'équipe et chez le commerçant. Le reste de l'année, rien ne change ;
+    - le journal de l'équipe montre « Publication d'un écran » au lieu de « publish ».
+- Tickets bloqués : **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Question, explications et réponse possible (« oui pour T41 ») : entrée du 2026-12-15 18:20. Le test dans le navigateur lié à T41 reste **rouge** ; les vérifications vertes ci-dessus ne lancent pas les tests dans le navigateur.
+- Décisions prises : (Chef)
+  - T44 créé avec les petites reprises de T42, puis T45 avec celles de T43 et T44.
+  - La vérification complète de T44 a tourné sur sa branche avec T43 déjà intégré ; T43 a été fusionné d'abord, après sa propre vérification.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 20:24 UTC, même message de paiement ou de limite de dépense). Déjà signalé : pas de nouvelle notification tant que rien n'a changé.
+- À vérifier par Mehdi sur le vrai Xibo : rien ne demande Xibo pour ces trois tickets. Sur l'app déployée, après la prochaine mise à jour, connecté comme équipe Tevee :
+  1. Ouvrir la page des alertes : une tâche en échec porte un nom en français, même pour une ancienne alerte.
+  2. Ouvrir le journal et choisir une action de tâche : les détails montrent un nom lisible.
+  3. Passer le compte en anglais et recommencer.
+- Prochain ticket : **T45** (même précision d'heure sur la page « Écarts avec Xibo » et dans le journal, petites reprises). Vos autres choix attendus n'ont pas changé (entrées du 2026-12-09 21:10, du 2026-12-15 09:20, 15:30 et 18:20).
+
 ## 2026-12-15 18:20 — Session automatique
 - Tickets fusionnés :
   - **T40 — pages « introuvable » et « erreur » aux couleurs Tevee** (commit de fusion 035e9bb, 2 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 594 fichiers, 11 710 tests ; construction verte). Ce qui change :
