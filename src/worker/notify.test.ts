@@ -362,17 +362,25 @@ describe("envoi de l'e-mail d'alerte", () => {
   });
 
   it("boucle du worker : un envoi lent ne retient ni la synchro ni les tâches", async () => {
-    let release!: () => void;
+    let syncs = 0;
+    let jobsTried = 0;
+    let sending = false;
+    let release: () => void = () => {};
     const slow: AlertMailer = {
       send: () =>
         new Promise<void>((resolve) => {
-          release = resolve;
+          // Seul ce qui tourne PENDANT l'envoi compte.
+          syncs = 0;
+          jobsTried = 0;
+          sending = true;
+          release = () => {
+            sending = false;
+            resolve();
+          };
         }),
     };
     const notifier = createAlertNotifier({ config: readAlertEmailConfig(ENV), mailer: slow });
     cut(1);
-    let syncs = 0;
-    let jobsTried = 0;
     const loop = createWorkerLoop(
       { ...b.deps, config: { ...b.deps.config, syncIntervalMs: 40, jobPollMs: 10 } },
       {},
@@ -389,13 +397,20 @@ describe("envoi de l'e-mail d'alerte", () => {
       notifier,
     );
     const running = loop.run();
-    await new Promise((r) => setTimeout(r, 400));
-    expect(syncs).toBeGreaterThan(2);
-    expect(jobsTried).toBeGreaterThan(5);
-    loop.stop();
-    // L'arrêt attend la fin de l'envoi en cours.
-    release();
-    await running;
+    try {
+      const deadline = Date.now() + 10_000;
+      while (!(sending && syncs > 2 && jobsTried > 5) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
+      // L'envoi est toujours bloqué : ni parti, ni en échec, ni abandonné.
+      expect(sending).toBe(true);
+      expect(allLogs()).not.toMatch(/E-mail d'alerte/);
+      expect(syncs).toBeGreaterThan(2);
+      expect(jobsTried).toBeGreaterThan(5);
+    } finally {
+      loop.stop();
+      // L'arrêt attend la fin de l'envoi en cours.
+      release();
+      await running;
+    }
     expect((await b.handle.db.select().from(alerts).where(eq(alerts.type, "screen_offline"))).length).toBeGreaterThan(0);
   });
 });

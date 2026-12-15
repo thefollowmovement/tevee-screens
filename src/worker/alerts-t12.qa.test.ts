@@ -302,6 +302,10 @@ describe("50 écrans hors ligne en même temps, deux workers", () => {
       ),
     );
     const running = loops.map((l) => l.run());
+    const mailedAlerts = () => mailers.flatMap((m) => m.sent).flatMap((m) => m.text.match(/^• /gm) ?? []).length;
+    const deadline = Date.now() + 10_000;
+    while (mailedAlerts() < 3 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
+    // Les 3 alertes sont parties : les boucles tournent encore, rien ne doit repartir.
     await new Promise((r) => setTimeout(r, 1200));
     loops.forEach((l) => l.stop());
     await Promise.all(running);
