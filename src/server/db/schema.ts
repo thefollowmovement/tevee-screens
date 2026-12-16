@@ -774,6 +774,11 @@ export const jobs = pgTable(
     uniqueIndex("jobs_express_active_idx")
       .on(sql`coalesce(${t.clientId}, '')`, sql`(${t.payload} ->> 'broadcastId')`)
       .where(sql`${t.type} = 'sync_express' AND ${t.status} IN ('pending', 'running', 'waiting')`),
+    // Toutes les tâches d'une diffusion express, terminées comprises (T56) : sans
+    // lui, la base relit toutes les tâches du client pour chaque diffusion.
+    // Volontairement sans WHERE et avec le type en dernier : les autres formes
+    // font choisir de mauvais plans à PostgreSQL (mesures : docs/decisions.md).
+    index("jobs_client_broadcast_type_idx").on(t.clientId, sql`(${t.payload} ->> 'broadcastId')`, t.type),
     check("jobs_attempts_check", sql`${t.attempts} >= 0`),
     check(
       "jobs_type_check",
