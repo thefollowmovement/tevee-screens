@@ -17,6 +17,10 @@
 //   - ménage : retirée de Xibo quand plus aucun écran du même client n'a cette
 //     vidéo seule dans sa liste (demandée ou publiée).
 //
+// T54 (deux files, ./queues.ts) : `findVideoLoop` (retrouver) est rapide et sert
+// dans la file générale ; `ensureVideoLoop` (retrouver, sinon fabriquer) peut
+// durer des minutes : file vidéo seulement (ou boucle sans files, dans les tests).
+//
 // Toutes les écritures Xibo passent par le client protégé de la tâche de
 // publication (`guardXiboWrites` : l'écran doit toujours appartenir au client).
 import { openAsBlob } from "node:fs";
@@ -45,6 +49,7 @@ import {
 } from "@/server/xibo";
 import { logNamedError, logTail, logValue } from "../log-text";
 import { findNamedInXibo, mediaFile, mediaRow } from "./media";
+import { isJobClientActive } from "./client-active";
 import { conversionWaitActive } from "./media-ready";
 import { JobRefusedError, type JobRun } from "./runner";
 
@@ -216,6 +221,54 @@ async function buildLoopFile(
   }
 }
 
+/** Faut-il encore envoyer la version longue ? Non si la vidéo a été supprimée, ou le client désactivé, pendant la fabrication. */
+async function stillUseful(run: JobRun, media: Media): Promise<boolean> {
+  const [row] = await run.deps.db
+    .select({ deletingAt: mediaTable.deletingAt })
+    .from(mediaTable)
+    .where(mediaRow(media));
+  return row !== undefined && row.deletingAt === null && (await isJobClientActive(run));
+}
+
+/**
+ * Version longue de cette vidéo, SANS rien fabriquer (T54) : `{ loop }` (son
+ * identifiant Xibo, ou null : l'original est publié), ou `{ repeats }` : il
+ * faudrait la fabriquer (nombre de répétitions).
+ */
+export async function findVideoLoop(
+  run: JobRun,
+  xibo: XiboClient,
+  media: Media,
+  options: VideoLoopOptions = {},
+): Promise<{ loop: number | null } | { repeats: number }> {
+  const { logger } = run.deps;
+  const repeats = loopRepeats(media, { ...DEFAULT_VIDEO_LOOP_LIMITS, ...options.limits });
+  if (repeats === null) return { loop: null };
+
+  // 1. Déjà enregistrée : encore dans Xibo ? (sinon oubliée, puis refaite)
+  if (media.loopXiboMediaId !== null) {
+    const loop = media.loopXiboMediaId;
+    const found = (await xibo.listMedia({ mediaId: loop })).find((m) => Number(m.mediaId) === loop);
+    if (found) {
+      // Pas prête dans Xibo (conversion jamais finie, ou refusée « trop grande ») : on ne
+      // l'attend que si CETTE tâche l'attend déjà et dans la limite de T20 (envoi tout neuf) ;
+      // sinon l'original est publié tout de suite, sans attente, et elle servira une fois prête.
+      const state = mediaReleaseState(found);
+      if (state === "ready" || (state === "converting" && conversionWaitActive(run, loop))) return { loop };
+      logger.warn(
+        `Média ${media.id} : version longue ${loop} pas prête dans Xibo (${state === "converting" ? "conversion pas finie" : "refusée par Xibo"}) ; fichier d'origine publié.`,
+      );
+      return { loop: null };
+    }
+    logger.warn(`Média ${media.id} : version longue ${loop} absente de Xibo, elle est refaite.`);
+    await forgetLoop(run, media, loop);
+  }
+  // 2. Déjà envoyée (réponse perdue, ou enregistrement oublié) : retrouvée par son nom.
+  const existing = await findNamedInXibo(xibo, xiboLoopMediaName(media.id));
+  if (existing.length > 0) return { loop: await saveLoop(run, xibo, media, existing[0]!.mediaId) };
+  return { repeats };
+}
+
 /**
  * Identifiant Xibo de la version longue de cette vidéo (créée et envoyée si
  * besoin), ou null : pas de version longue (règle de longueur, ffmpeg en échec,
@@ -233,38 +286,22 @@ export async function ensureVideoLoop(
   options: VideoLoopOptions = {},
 ): Promise<number | null> {
   const { logger } = run.deps;
+  const found = await findVideoLoop(run, xibo, media, options);
+  if ("loop" in found) return found.loop;
+  const { repeats } = found;
   const limits = { ...DEFAULT_VIDEO_LOOP_LIMITS, ...options.limits };
-  const repeats = loopRepeats(media, limits);
-  if (repeats === null) return null;
-
-  // 1. Déjà enregistrée : encore dans Xibo ? (sinon oubliée, puis refaite)
-  if (media.loopXiboMediaId !== null) {
-    const loop = media.loopXiboMediaId;
-    const found = (await xibo.listMedia({ mediaId: loop })).find((m) => Number(m.mediaId) === loop);
-    if (found) {
-      // Pas prête dans Xibo (conversion jamais finie, ou refusée « trop grande ») : on ne
-      // l'attend que si CETTE tâche l'attend déjà et dans la limite de T20 (envoi tout neuf) ;
-      // sinon l'original est publié tout de suite, sans attente, et elle servira une fois prête.
-      const state = mediaReleaseState(found);
-      if (state === "ready" || (state === "converting" && conversionWaitActive(run, loop))) return loop;
-      logger.warn(
-        `Média ${media.id} : version longue ${loop} pas prête dans Xibo (${state === "converting" ? "conversion pas finie" : "refusée par Xibo"}) ; fichier d'origine publié.`,
-      );
-      return null;
-    }
-    logger.warn(`Média ${media.id} : version longue ${loop} absente de Xibo, elle est refaite.`);
-    await forgetLoop(run, media, loop);
-  }
-  // 2. Déjà envoyée (réponse perdue, ou enregistrement oublié) : retrouvée par son nom.
   const name = xiboLoopMediaName(media.id);
-  const existing = await findNamedInXibo(xibo, name);
-  if (existing.length > 0) return saveLoop(run, xibo, media, existing[0]!.mediaId);
 
   // 3. Fabrication puis envoi dans le dossier Xibo du client.
   const file = await buildLoopFile(run, media, repeats, limits, options);
   if (file === null) return null;
   let id: number;
   try {
+    // File vidéo : d'autres tâches ont pu passer pendant ces minutes.
+    if (run.queue === "video" && !(await stillUseful(run, media))) {
+      logger.info(`Média ${media.id} : vidéo supprimée ou client désactivé pendant la fabrication, version longue non envoyée.`);
+      return null;
+    }
     const folder = await findOrCreateClientFolder(xibo, media.clientId);
     try {
       const uploaded = await run.withLeaseHeartbeat(async () =>

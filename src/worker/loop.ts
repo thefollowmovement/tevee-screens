@@ -2,6 +2,11 @@
 // deux synchros, exécution des jobs disponibles. `stop()` termine le job en
 // cours puis rend la main (arrêt propre sur SIGINT/SIGTERM). Une tâche au
 // moins est tentée à chaque tour, même si la synchro a dépassé l'intervalle.
+// Deux files (T54, jobs/queues.ts) : la boucle principale (synchro et file
+// générale) et, si l'étape `runVideoJob` est fournie, une seconde boucle qui ne
+// prend que la file vidéo (ffmpeg, plusieurs minutes), une tâche à la fois.
+// `stop()` arrête les deux ; `run()` attend la tâche en cours de chacune. Une
+// erreur dans l'une est journalisée et n'arrête ni l'une ni l'autre.
 // Après chaque synchro : entretien des tâches de capture, puis e-mail des
 // nouvelles alertes (T12) — l'envoi tourne en arrière-plan et ne retient
 // jamais la boucle (un seul envoi à la fois). Avant l'envoi : tâches de fin
@@ -42,7 +47,10 @@ export interface WorkerLoop {
 /** Fonctions appelées par la boucle (remplaçables dans les tests). */
 export interface WorkerSteps {
   sync: typeof syncScreens;
+  /** Tâche suivante : de la file générale si `runVideoJob` est fournie, sinon de toutes. */
   runJob: typeof runNextJob;
+  /** Tâche suivante de la file vidéo (T54), dans une seconde boucle en parallèle. */
+  runVideoJob?: typeof runNextVideoJob;
   maintain?: typeof maintainScreenshotJobs;
   /** Fin des diffusions express (T10a) : tâche de retrait quand la fin est passée. */
   expressCleanups?: typeof scheduleExpressCleanups;
@@ -56,6 +64,11 @@ export interface WorkerSteps {
   cleanOrphans?: typeof cleanOrphanFiles;
 }
 
+/** Prend et exécute la prochaine tâche de la file vidéo (T54). */
+export function runNextVideoJob(deps: WorkerDeps, handlers: JobHandlers): Promise<boolean> {
+  return runNextJob(deps, handlers, { queue: "video" });
+}
+
 /**
  * Étapes de la boucle en service, avec une base PostgreSQL partagée avec
  * l'application : le nettoyage des fichiers orphelins (`cleanOrphans`, T35)
@@ -66,6 +79,7 @@ export interface WorkerSteps {
 export const DEFAULT_WORKER_STEPS: Readonly<WorkerSteps> = {
   sync: syncScreens,
   runJob: runNextJob,
+  runVideoJob: runNextVideoJob,
   maintain: maintainScreenshotJobs,
   expressCleanups: scheduleExpressCleanups,
   campaignMigrations: scheduleCampaignFormatMigrations,
@@ -126,7 +140,8 @@ export function createWorkerLoop(
         reconciling = null;
       });
   };
-  let wake: (() => void) | undefined;
+  /** Pauses en cours (une par boucle au plus). */
+  const wakes = new Set<() => void>();
 
   /** Pause interrompue immédiatement par `stop()`. */
   const pause = (ms: number) =>
@@ -134,17 +149,34 @@ export function createWorkerLoop(
       const timer = setTimeout(done, ms);
       function done() {
         clearTimeout(timer);
-        wake = undefined;
+        wakes.delete(done);
         resolve();
       }
-      wake = done;
+      wakes.add(done);
     });
+
+  /** Seconde boucle (T54) : la file vidéo, jusqu'à `stop()`. Ne lève jamais d'erreur. */
+  const runVideoQueue = async (runVideoJob: NonNullable<WorkerSteps["runVideoJob"]>) => {
+    while (!stopped) {
+      try {
+        while (!stopped && (await runVideoJob(deps, handlers))) {
+          // On enchaîne les tâches disponibles.
+        }
+      } catch (error) {
+        deps.logger.error(`Exécution des tâches vidéo interrompue : ${logNamedError(error)}`);
+      }
+      if (!stopped) await pause(deps.config.jobPollMs);
+    }
+  };
+  /** Tâche suivante de la boucle principale : sans la file vidéo si elle a sa propre boucle. */
+  const runJob = () =>
+    steps.runVideoJob ? steps.runJob(deps, handlers, { queue: "general" }) : steps.runJob(deps, handlers);
 
   return {
     stop() {
       stopped = true;
       reconcileAbort.abort();
-      wake?.();
+      for (const wake of [...wakes]) wake();
     },
 
     async run() {
@@ -152,6 +184,7 @@ export function createWorkerLoop(
       logger.info(
         `Démarrage : synchro toutes les ${Math.round(config.syncIntervalMs / 1000)} s, hors ligne après ${config.offlineAfterMinutes} min${steps.reconcile ? `, réconciliation avec Xibo toutes les ${Math.round(config.reconcileIntervalMs / 60_000)} min` : ""}.`,
       );
+      const videoQueue = steps.runVideoJob ? runVideoQueue(steps.runVideoJob) : Promise.resolve();
       let nextSync = 0;
       let nextReconcile = Date.now() + Math.min(config.reconcileIntervalMs, RECONCILE_FIRST_DELAY_MS);
       let nextIncomingCleanup = Number.NEGATIVE_INFINITY;
@@ -210,7 +243,7 @@ export function createWorkerLoop(
           // Au moins une tâche par tour, même si la synchro et ses étapes ont
           // dépassé l'intervalle (Xibo lent) : sinon les tâches n'avancent plus.
           let first = true;
-          while (!stopped && (first || Date.now() < nextSync) && (await steps.runJob(deps, handlers))) {
+          while (!stopped && (first || Date.now() < nextSync) && (await runJob())) {
             // On enchaîne les jobs disponibles.
             first = false;
           }
@@ -219,12 +252,17 @@ export function createWorkerLoop(
         }
         if (!stopped) await pause(Math.max(0, Math.min(config.jobPollMs, nextSync - Date.now())));
       }
-      // E-mail en cours d'envoi : attendu au plus `shutdownEmailWaitMs`, puis
-      // abandonné (réservation levée) ; aucun nouvel envoi ensuite.
-      await notifier.drain?.(deps, shutdownEmailWaitMs);
-      if (sending) await sending;
-      // Une réconciliation en cours s'arrête au prochain écran.
-      if (reconciling) await reconciling;
+      try {
+        // E-mail en cours d'envoi : attendu au plus `shutdownEmailWaitMs`, puis
+        // abandonné (réservation levée) ; aucun nouvel envoi ensuite.
+        await notifier.drain?.(deps, shutdownEmailWaitMs);
+        if (sending) await sending;
+        // Une réconciliation en cours s'arrête au prochain écran.
+        if (reconciling) await reconciling;
+      } finally {
+        // Tâche vidéo en cours (T54) : attendue jusqu'au bout, comme toute tâche.
+        await videoQueue;
+      }
       logger.info("Arrêt propre du worker.");
     },
   };

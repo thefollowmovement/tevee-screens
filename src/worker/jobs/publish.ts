@@ -28,6 +28,12 @@
 // est publiée avec la version longue de la vidéo (la même, répétée) ; dès
 // qu'un 2e élément apparaît, le fichier d'origine revient. L'instantané publié
 // reste celui de l'élément d'origine (le commerçant ne voit rien).
+//
+// T54 (queues.ts) : FABRIQUER cette version longue peut durer des minutes. Dans
+// la file générale, la tâche se marque alors pour la file vidéo et rend la main.
+// Là, `videoPass` fabrique, envoie et enregistre la version longue, sans rien
+// écrire sur l'écran, puis rend la tâche à la file générale, qui publie. Un seul
+// passage par vidéo et par demande : s'il n'a rien donné, l'original est publié.
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, sql } from "drizzle-orm";
 import { PUBLISH_REQUESTS_KEY, type Media, type Screen, type ScreenItem } from "@/server/auth";
@@ -46,11 +52,19 @@ import {
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import { formatXiboDate, XiboNotFoundError, type XiboClient, type XiboDisplay, type XiboPlaylist, type XiboWidget } from "@/server/xibo";
 import { isJobClientActive } from "./client-active";
-import { assertMediaReady, MediaConvertingError, MediaTooLargeError, usingMedia, waitForMedia } from "./media-ready";
+import {
+  assertMediaReady,
+  MediaConvertingError,
+  MediaTooLargeError,
+  startConversionWait,
+  usingMedia,
+  waitForMedia,
+} from "./media-ready";
+import { PUBLISH_VIDEO_KEY } from "./queues";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { assertScreenStillOwned, guardXiboWrites, ManualInterventionError, raiseAdminAlert } from "./screen-guard";
 import { captureAndStore } from "./screenshot";
-import { cleanUnusedVideoLoops, ensureVideoLoop, wantsVideoLoop, type VideoLoopOptions } from "./video-loop";
+import { cleanUnusedVideoLoops, ensureVideoLoop, findVideoLoop, wantsVideoLoop, type VideoLoopOptions } from "./video-loop";
 
 /** Durée d'affichage d'une image sans durée choisie (secondes). */
 export const DEFAULT_IMAGE_DURATION_SECONDS = 10;
@@ -62,6 +76,8 @@ export const PUBLISH_OFFLINE =
 export const PUBLISH_DOWNLOAD_TIMEOUT = "L'écran n'a pas fini de télécharger le contenu dans le délai prévu.";
 /** T50 : message de la tâche pendant qu'elle attend le téléchargement (jamais montré : voir `publicationState`). */
 export const PUBLISH_DOWNLOADING = "L'écran télécharge le contenu : la publication continue.";
+/** T54 : message de la tâche entre les deux files (jamais montré : voir `publicationState`). */
+export const PUBLISH_PREPARING_VIDEO = "La vidéo de l'écran est en préparation : la publication continue.";
 /** T50 : client désactivé par l'équipe Tevee pendant l'attente. */
 export const PUBLISH_CLIENT_INACTIVE = "Le client a été désactivé pendant la publication : elle a été arrêtée.";
 export const PUBLISH_ALERT = "publish_blocked";
@@ -319,20 +335,89 @@ async function publishRequestsCounter(run: JobRun): Promise<unknown> {
   return row?.payload[PUBLISH_REQUESTS_KEY] ?? null;
 }
 
+/** T54 : la version longue est à fabriquer → la tâche passe dans la file vidéo. */
+class VideoPassNeededError extends Error {
+  override name = "VideoPassNeededError";
+}
+
+/** T54 : résultat du passage par la file vidéo, gardé dans le payload (`PUBLISH_VIDEO_KEY`). */
+interface VideoPassDone {
+  step: "done";
+  /** Vidéo traitée ; null : la liste ne demandait plus de version longue. */
+  mediaId: string | null;
+  /** Compteur de demandes à la fin du passage. */
+  requests: unknown;
+}
+
+/** Passage par la file vidéo déjà terminé pour cette tâche, ou null. */
+function videoPassDone(run: JobRun): VideoPassDone | null {
+  const raw = run.job.payload[PUBLISH_VIDEO_KEY];
+  if (raw === null || typeof raw !== "object" || (raw as { step?: unknown }).step !== "done") return null;
+  return raw as VideoPassDone;
+}
+
+const loneVideo = (entries: Entry[]): Entry | null =>
+  wantsVideoLoop(entries.map((e) => ({ media: e.media, durationSeconds: e.item.durationSeconds }))) ? entries[0]! : null;
+
 /**
  * T19a : une seule vidéo sans durée choisie → sa version longue (créée et
  * envoyée si besoin) ; sinon, ou si elle ne peut pas être faite, l'original.
+ * T54 : dans la file générale, rien n'est fabriqué : `VideoPassNeededError`,
+ * sauf si la file vidéo a déjà traité cette vidéo pour ces demandes (échec,
+ * refus de Xibo…) → l'original, sans nouvel aller-retour.
  */
-async function chooseVideoLoop(c: Ctx, entries: Entry[]): Promise<void> {
+async function chooseVideoLoop(c: Ctx, entries: Entry[], counter: unknown): Promise<void> {
   c.loopId = null;
   if (c.skipLoop) return;
-  if (!wantsVideoLoop(entries.map((e) => ({ media: e.media, durationSeconds: e.item.durationSeconds })))) return;
-  const e = entries[0]!;
-  const loop = await ensureVideoLoop(c.run, c.xibo, e.media, c.options);
+  const e = loneVideo(entries);
+  if (!e) return;
+  let loop: number | null;
+  if (c.run.queue === "general") {
+    const found = await findVideoLoop(c.run, c.xibo, e.media, c.options);
+    if ("repeats" in found) {
+      const done = videoPassDone(c.run);
+      if (done?.mediaId !== e.media.id || !isDeepStrictEqual(done.requests, counter)) throw new VideoPassNeededError();
+      loop = null;
+    } else {
+      loop = found.loop;
+    }
+  } else {
+    loop = await ensureVideoLoop(c.run, c.xibo, e.media, c.options);
+  }
   if (loop !== null) {
     e.xiboMediaId = loop;
     c.loopId = loop;
   }
+}
+
+/**
+ * T54 : passage dans la file vidéo. Fabrique, envoie et enregistre la version
+ * longue demandée par la liste ACTUELLE de l'écran (relue : elle a pu changer),
+ * puis rend la tâche à la file générale. N'écrit rien sur l'écran. Xibo en
+ * panne : l'erreur remonte, nouvel essai dans cette même file (règle T19a).
+ */
+async function videoPass(c: Ctx): Promise<JobOutcome> {
+  const { run } = c;
+  await run.setSteps(stepsOf({ sent: "running" }), "sent");
+  const media = loneVideo(await readEntries(c))?.media;
+  if (media) {
+    const loop = await ensureVideoLoop(run, c.xibo, media, c.options);
+    // Toute neuve : peut-être encore en conversion dans Xibo, la suite l'attendra (T20).
+    if (loop !== null && loop !== media.loopXiboMediaId) await startConversionWait(run, loop);
+  }
+  // Lu à la fin : le résultat vaut aussi pour les demandes arrivées pendant ce passage.
+  const done: VideoPassDone = { step: "done", mediaId: media?.id ?? null, requests: await publishRequestsCounter(run) };
+  return toQueue(done);
+}
+
+/** Change la tâche de file (T54) : reprise immédiate, aucun essai compté. */
+function toQueue(value: { step: "build" } | VideoPassDone): JobOutcome {
+  return {
+    status: "waiting",
+    message: PUBLISH_PREPARING_VIDEO,
+    retryInMs: 0,
+    payloadKey: { key: PUBLISH_VIDEO_KEY, value },
+  };
 }
 
 /**
@@ -366,9 +451,9 @@ async function loopNotReady(c: Ctx, error: unknown): Promise<JobOutcome | true |
 }
 
 /** Étape 1 complète : diff minimal envoyé à Xibo, entrées publiées renvoyées. */
-async function sendContent(c: Ctx): Promise<Entry[]> {
+async function sendContent(c: Ctx, counter: unknown): Promise<Entry[]> {
   const entries = await readEntries(c);
-  await chooseVideoLoop(c, entries);
+  await chooseVideoLoop(c, entries, counter);
   await syncPlaylist(c, entries);
   // T19a : versions longues du client devenues inutiles (n'échoue jamais la publication).
   await cleanUnusedVideoLoops(c.run, c.xibo, c.run.job.clientId!, {
@@ -447,7 +532,7 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
   // Une attente précédente ne vaut plus rien dès qu'un nouvel envoi commence.
   await clearWait(run);
   await run.setSteps(stepsOf({ sent: "running" }), "sent");
-  const entries = await sendContent(c);
+  const entries = await sendContent(c, counter);
 
   let display: XiboDisplay | undefined;
   try {
@@ -572,8 +657,14 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
         await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "failed" }), null);
         return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
       }
+      // T54 : même règle pour une publication passée par la file vidéo (l'arrêt des écrans a pu être fait pendant ce temps).
+      if (job.payload[PUBLISH_VIDEO_KEY] !== undefined && !(await isJobClientActive(run))) {
+        await run.setSteps(stepsOf({ sent: "failed" }), null);
+        return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
+      }
       const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
       const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId, options, loopId: null, skipLoop: false };
+      if (run.queue === "video") return videoPass(c);
 
       try {
         try {
@@ -587,6 +678,7 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
           return await publishRounds(c, null);
         }
       } catch (error) {
+        if (error instanceof VideoPassNeededError) return toQueue({ step: "build" });
         if (error instanceof MediaConvertingError) {
           // T20 : un média à ajouter est en préparation dans Xibo : la publication attend. En général
           // rien n'a été écrit (vérification avant toute écriture) ; si Xibo refuse l'ajout lui-même

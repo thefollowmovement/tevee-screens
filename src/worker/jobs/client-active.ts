@@ -4,9 +4,12 @@
 // (contexte limité au client de la tâche). Une désactivation arrivée pendant
 // le passage incrémente le compteur de la tâche active (campagne, express) :
 // la tâche recommence alors avec l'état à jour ; pour les écrans, la tâche de
-// retrait est créée après et passe après (un seul worker, tâches en série).
+// retrait est créée après et passe après (un seul worker ; toutes les tâches
+// qui écrivent sur un écran sont dans la même file, en série).
 // Publication (T50) : relu à la reprise d'une attente de téléchargement ; client
-// désactivé entre-temps → ni nouvel envoi, ni capture.
+// désactivé entre-temps → ni nouvel envoi, ni capture. T54 : relu aussi pendant
+// et après un passage par la file vidéo (l'arrêt des écrans a pu se faire pendant
+// ce temps dans la file générale).
 import type { JobRun } from "./runner";
 
 /** Le client de la tâche est-il actif ? (tâche sans client : non concerné, vrai). */
