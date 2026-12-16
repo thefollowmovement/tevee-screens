@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-16 00:30 — Session automatique
+- Tickets fusionnés :
+  - **T45 — la nuit du changement d'heure d'octobre, les dernières pages sont claires** (commit de fusion 3a8b4a9, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 606 fichiers, 12 036 tests ; construction verte). Cette nuit-là, 02:30 existe deux fois. L'app précise maintenant « heure d'été » ou « heure d'hiver », en français et en anglais :
+    - pour l'équipe Tevee : page « Écarts avec Xibo », préparation d'un écran, journal, dernier contact d'un écran, dernière publication d'un client ;
+    - pour le commerçant : « Demandée le … » sur la page « Modifier un écran ».
+    - Le reste de l'année, aucun texte ne change. Trois tests qui pouvaient échouer au hasard sur une machine lente sont aussi devenus fiables.
+- En cours, **pas fusionné : T46 — petites reprises** (branche `feat/T46-petites-reprises`, poussée ; relecteur **APPROUVÉ**, QA **VALIDÉ**). Ce qui changera :
+    - quand un visuel ne peut pas être supprimé à cause d'une diffusion express, la date affichée précisera aussi « heure d'été » ou « heure d'hiver » cette nuit-là ;
+    - sur la page d'erreur, « Réessayer » repartira bien de zéro après un essai resté longtemps sans réponse.
+  - **Pourquoi ce n'est pas fusionné** : la vérification complète a donné **1 test rouge** sur 12 183. Ce test attend l'ancien texte de la date ; l'équipe avait oublié de le mettre à jour. L'application fait ce qui est voulu. Il faut corriger ce test, puis relancer toute la vérification (environ 50 minutes) : il ne restait pas assez de temps.
+- Tickets bloqués : **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Question et explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T45 élargi à toutes les pages de l'équipe et à « Demandée le … », pour ne pas rouvrir un ticket sur le même sujet.
+  - T47 créé : relancer tous les parcours dans un vrai navigateur. La vérification habituelle ne les lance pas, et le journal ne montre plus de passage complet depuis le 1er décembre.
+  - Un endroit garde l'heure seule : « Prochaine : dim. 25 oct. 02:30 » d'une campagne. Il ne concerne qu'une campagne qui commence entre 2 h et 3 h cette nuit-là. À reprendre seulement si vous le souhaitez.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 22:35 UTC, même message de paiement ou de limite de dépense). Déjà signalé : pas de nouvelle notification tant que rien n'a changé.
+- À vérifier par Mehdi sur le vrai Xibo : rien ne demande Xibo pour T45. Sur l'app déployée, après la prochaine mise à jour, connecté comme équipe Tevee :
+  1. Ouvrir le tableau de bord, la fiche d'un écran, « Écarts avec Xibo » et le journal : les dates s'affichent comme avant.
+  2. Si un écran a un écart ou une tâche datés du 25/10/2026 entre 02:00 et 02:59, la date précise « heure d'été » ou « heure d'hiver ».
+- Prochain ticket : **T46** (corriger le test, vérifier, fusionner), puis **T47**. Vos autres choix attendus n'ont pas changé (entrées du 2026-12-09 21:10, du 2026-12-15 09:20, 15:30 et 18:20).
+
 ## 2026-12-15 21:35 — Session automatique
 - Tickets fusionnés (3) :
   - **T42 — alertes de l'équipe Tevee sans nom technique** (commit de fusion 6a06990, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 597 fichiers, 11 797 tests ; construction verte). Ce qui change :
