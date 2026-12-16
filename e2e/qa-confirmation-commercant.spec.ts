@@ -355,3 +355,133 @@ for (const width of [390, 768]) {
     await page.context().close();
   });
 }
+
+// Tour 2 : après un double appui ignoré, rien ne doit rester bloqué.
+test("QA T55 modifier l'écran : après un double appui ignoré, « Descendre », « Monter », « Retirer », le clavier et le glisser-déposer marchent du premier coup", async ({ browser }, info) => {
+  const page = await open(browser, info, "tout", `/ecrans/e2e-screen-1-trois-appuis-${info.project.name}`, 63);
+  const bar = page.getByRole("region", { name: "Publication", exact: true });
+  const button = (name: string) => bar.getByRole("button", { name, exact: true });
+  const [yes, no] = ["Oui, annuler les modifications", "Non, garder mes modifications"];
+  const items = page.getByTestId("element-ecran");
+  const inList = (n: number, name: RegExp) => items.nth(n).getByRole("button", { name });
+  await inList(0, /^Descendre/).click();
+  await expect(button("Annuler")).toBeEnabled();
+  await page.waitForLoadState("networkidle");
+  const sent = countActions(page);
+  let expected = 0;
+  /** Question ouverte, puis double appui sur « Non » : rien ne part. */
+  const doubleNo = async () => {
+    await page.waitForTimeout(700);
+    await button("Annuler").click();
+    const at = await center(button(no));
+    await page.waitForTimeout(700);
+    await tap(page, info, at, 1);
+    await tap(page, info, at, 2);
+  };
+  // Appui tout de suite après, ailleurs : c'est une nouvelle série, elle compte.
+  for (const [n, name] of [[1, /^Descendre/], [1, /^Monter/], [3, /^Retirer/]] as const) {
+    await inList(n, name).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await doubleNo();
+    await tap(page, info, await center(inList(n, name)), 1);
+    await expect.poll(sent, { message: `${name} du premier coup` }).toBe(++expected);
+    await page.waitForLoadState("networkidle");
+  }
+  await expect(items).toHaveCount(3);
+
+  // Clavier juste après la souris : Entrée ouvre la question, Espace sur « Non » la referme, Entrée déplace.
+  // (à la souris, le second clic tombe à côté des boutons : le navigateur retire le focus)
+  await doubleNo();
+  await button("Annuler").focus();
+  await page.keyboard.press("Enter");
+  await expect(button(yes)).toBeEnabled();
+  await button(no).focus();
+  await page.keyboard.press("Space");
+  await expect(button("Annuler")).toBeFocused();
+  expect(sent()).toBe(expected);
+  await inList(0, /^Descendre/).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(sent).toBe(++expected);
+  await page.waitForLoadState("networkidle");
+
+  if (!onPhone(info)) {
+    const handle = (n: number) => items.nth(n).locator("[draggable=true]");
+    // En haut de la page : la place d'arrivée ne doit pas être cachée par la barre.
+    await handle(0).evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await doubleNo();
+    await handle(0).dragTo(handle(2));
+    await expect.poll(sent, { message: "glisser-déposer du premier coup" }).toBe(++expected);
+    await expect(page.getByText(/position 3 sur 3/)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+  }
+
+  // Remise en état : un seul appui suffit.
+  await page.waitForTimeout(700);
+  await button("Annuler").click();
+  await button(yes).click();
+  await expect(items).toHaveCount(4);
+  await expect(bar.getByTestId("compteur-modifications")).toHaveText("Aucune modification à publier");
+  expect(sent()).toBe(expected + 1);
+  await page.context().close();
+});
+
+test("QA T55 modifier l'écran : double appui sur « Publier » — une seule demande ; l'appui suivant en envoie une autre", async ({ browser }, info) => {
+  const page = await open(browser, info, "tout", `/ecrans/e2e-screen-0-trois-appuis-${info.project.name}`, 64);
+  const bar = page.getByRole("region", { name: "Publication", exact: true });
+  const publish = bar.getByRole("button", { name: "Publier sur l'écran", exact: true });
+  await page.getByRole("button", { name: /^Ajouter/ }).first().click();
+  await expect(bar.getByRole("button", { name: "Annuler", exact: true })).toBeEnabled();
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(700);
+  const sent = countActions(page);
+  for (const round of [1, 2]) {
+    const at = await center(publish);
+    await tap(page, info, at, 1);
+    // À la souris : la réponse est déjà arrivée quand vient le second clic.
+    if (!onPhone(info)) {
+      await expect(bar.getByRole("status")).not.toBeEmpty();
+      await expect(publish).toBeEnabled();
+    }
+    await tap(page, info, at, 2);
+    await page.waitForTimeout(700);
+    await page.waitForLoadState("networkidle");
+    await expect(publish).toBeEnabled();
+    expect(sent(), `double appui n° ${round}`).toBe(round);
+  }
+  await page.context().close();
+});
+
+// À 390 px, la première modification fait grandir la barre (« Annuler » apparaît,
+// le compteur passe sur plus de lignes) : « Publier » vient recouvrir le bas du
+// bouton de la liste que la personne est en train de toucher. Rien n'est déplacé ici.
+for (const [n, name] of [/^Retirer/, /^Ajouter/].entries()) {
+  test(`QA T55 modifier l'écran (390 px) : double appui sur « ${name.source.slice(1)} » — « Publier », arrivé dessous, n'envoie rien à l'écran`, async ({ browser }, info) => {
+    const page = await open(browser, info, "tout", `/ecrans/e2e-screen-1-trois-appuis-${info.project.name}`, 65 + n, 390);
+    await page.setViewportSize({ width: 390, height: 760 });
+    const bar = page.getByRole("region", { name: "Publication", exact: true });
+    const publish = bar.getByRole("button", { name: "Publier sur l'écran", exact: true });
+    // Dernier élément de la liste : il est assez bas pour toucher la barre.
+    const all = page.getByRole("button", { name });
+    const target = n === 0 ? all.last() : all.first();
+    await expect(bar.getByTestId("compteur-modifications")).toHaveText("Aucune modification à publier");
+    await page.waitForLoadState("networkidle");
+    const top = (await bar.boundingBox())!.y;
+    const at = { x: (await center(target)).x, y: top - 5 };
+    await page.evaluate((dy) => window.scrollBy(0, dy), (await center(target)).y + 8 - at.y);
+    const under = (await target.boundingBox())!;
+    expect(at.y > under.y && at.y < under.y + under.height, "le bouton de la liste est sous le doigt").toBe(true);
+    const sent = countActions(page);
+    await tap(page, info, at, 1);
+    await page.waitForTimeout(200);
+    await tap(page, info, at, 2);
+    await page.waitForTimeout(700);
+    await page.waitForLoadState("networkidle");
+    const box = (await publish.boundingBox())!;
+    expect(at.y > box.y && at.x > box.x && at.x < box.x + box.width, "« Publier » n'est plus sous le doigt").toBe(true);
+    await expect(bar.getByRole("status")).toBeEmpty();
+    expect(sent(), "une seule demande : la modification de la liste").toBe(1);
+    await bar.getByRole("button", { name: "Annuler", exact: true }).click();
+    await bar.getByRole("button", { name: "Oui, annuler les modifications", exact: true }).click();
+    await expect(bar.getByTestId("compteur-modifications")).toHaveText("Aucune modification à publier");
+    await page.context().close();
+  });
+}
