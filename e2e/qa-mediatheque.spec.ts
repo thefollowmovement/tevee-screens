@@ -4,7 +4,7 @@
 // téléphone (zones ≥ 44 px, pas de défilement horizontal), « Débloquer » absent
 // côté client.
 // Lancer : npm run build puis PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome npx playwright test e2e/qa-mediatheque.spec.ts
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
@@ -226,7 +226,7 @@ test("fichiers servis : en-têtes de sécurité ; Martin n'atteint pas le média
   expect(upload.status()).toBe(201);
   const mediaId = ((await upload.json()) as { media: { id: string } }).media.id;
   expect(mediaId).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
-  // (Sa vignette, elle, est fabriquée par le worker, absent ici.)
+  // (Sa vignette, elle, est fabriquée par le worker, absent ici : voir le test suivant.)
   const own = await comptoir.request.get(`/api/medias/${mediaId}/fichier`);
   expect(own.status()).toBe(200);
   expect((await own.body()).equals(TINY_PNG)).toBe(true);
@@ -241,6 +241,7 @@ test("fichiers servis : en-têtes de sécurité ; Martin n'atteint pas le média
 
   const martin = await login(browser, "contact@boulangerie-martin.example.com", ip(info.project.name, 6));
   // Même un fichier qui existe vraiment sur le disque : introuvable pour un autre client.
+  // (La vignette de ce média n'existe pas : le test suivant en vise une qui existe.)
   for (const id of [mediaId, "00000000-0000-4000-8000-000000000003"]) {
     for (const kind of ["fichier", "vignette"]) {
       const r = await martin.request.get(`/api/medias/${id}/${kind}`);
@@ -255,6 +256,39 @@ test("fichiers servis : en-têtes de sécurité ; Martin n'atteint pas le média
   });
   expect(forged.status()).toBe(409);
   await martin.context().close();
+});
+
+// T49 : vignette posée avant le démarrage par scripts/e2e-parcours.ts (« Brunch
+// du dimanche », La Verrière) : le refus ne peut pas venir de son absence.
+test("vignette qui existe : servie à son propriétaire avec les en-têtes de sécurité, introuvable pour un autre client", async ({ browser }, info) => {
+  const url = "/api/medias/0e2e0000-0000-4000-8000-0000000000e1/vignette";
+  const onDisk = await readFile(path.join(STORAGE, "thumbnails", "0e2e0e2e-0000-4000-8000-00000000e0e1.jpg"));
+  const expectServed = async (page: Page) => {
+    const r = await page.request.get(url);
+    expect(r.status()).toBe(200);
+    expect((await r.body()).equals(onDisk)).toBe(true);
+    const headers = r.headers();
+    expect(headers["content-type"]).toBe("image/jpeg");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["content-security-policy"]).toBe("default-src 'none'; img-src 'self'; media-src 'self'; sandbox");
+    // Une vignette ne change jamais : gardée 5 minutes, par ce navigateur seulement.
+    expect(headers["cache-control"]).toBe("private, max-age=300");
+    expect(headers["content-disposition"]).toBe("inline");
+  };
+
+  const owner = await login(browser, "gerant@laverriere.example.com", ip(info.project.name, 8));
+  await expectServed(owner);
+
+  const martin = await login(browser, "contact@boulangerie-martin.example.com", ip(info.project.name, 9));
+  const refused = await martin.request.get(url);
+  expect(refused.status()).toBe(404);
+  expect((await refused.body()).includes(onDisk)).toBe(false);
+  expect(refused.headers()["content-type"]).not.toContain("image/");
+  await martin.context().close();
+
+  // Toujours là après le refus : c'est bien l'accès qui était refusé.
+  await expectServed(owner);
+  await owner.context().close();
 });
 
 test("glisser-déposer : plusieurs fichiers d'un coup, un refusé n'empêche pas l'autre, progression par fichier", async ({ browser }, info) => {
