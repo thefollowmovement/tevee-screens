@@ -52,7 +52,7 @@ afterAll(closeSharedDatabase);
 
 /**
  * Faux ffmpeg : écrit sa sortie, note son lancement, puis attend le fichier
- * `go` (vignette : finit tout de suite). Faux ffprobe : vidéo de `seconds` s,
+ * `go` (vignette : finit tout de suite). Fichier daté de l'horloge du test (T38). Faux ffprobe : vidéo de `seconds` s,
  * dans un codec qui demande une conversion.
  */
 async function fakeTools(seconds: number): Promise<MediaTools> {
@@ -66,9 +66,10 @@ async function fakeTools(seconds: number): Promise<MediaTools> {
     "ffmpeg",
     `for out; do :; done
 printf video > "$out"
+touch -d '@${Math.floor(Date.now() / 1000)}' "$out"
 case "$out" in *.jpg) exit 0;; esac
 echo "$out" >> '${dir}/lancements'
-while [ ! -f '${dir}/go' ]; do sleep 0.02; done
+while [ ! -f '${dir}/go' ] && [ -d '${dir}' ]; do sleep 0.02; done
 [ ! -f '${dir}/echec' ]`,
   );
   const ffprobe = await script(

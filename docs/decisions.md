@@ -1484,6 +1484,8 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 - **Le commerçant voit la même chose** : « Envoyée au serveur » reste en cours. Le message interne de la tâche n'est jamais affiché.
 - **Arrêt** : `stop()` arrête les deux files et attend la tâche en cours de chacune. Une erreur dans une file est notée au journal et n'arrête ni l'une ni l'autre.
 - **Test existant complété** (décision du Chef) : la liste fermée des étapes du worker (`orphan-files-cleanup.t35.qa.test.ts`) compte une étape de plus, `runVideoJob` ; l'égalité reste exacte.
+- **Liste relue après le passage vidéo** : une liste modifiée sans « Publier » pendant la fabrication part telle quelle, comme déjà pour un écran hors ligne ou une conversion Xibo (T20).
+- **Client désactivé pendant qu'une publication déjà passée par la file vidéo attend un écran hors ligne** : elle est close en échec, sans alerte. Après réactivation, le commerçant doit republier.
 
 **Ce qui peut maintenant se passer en même temps** (vérifié un par un) :
 1. **Dossier Xibo du client** demandé par les deux files : les demandes pour un même client passent l'une après l'autre dans `findOrCreateClientFolder`, donc jamais deux dossiers.
