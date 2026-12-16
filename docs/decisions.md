@@ -1604,3 +1604,10 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
 - **Liste des campagnes** : même règle que la médiathèque (T58b). Rien tant que la réponse n'est pas là, et la réponse est affichée même si le bouton a servi avant que la page soit prête. Aussi pour « Réessayer la suppression ».
 - **Diffusion express, « Les écrans hors ligne ne sont pas cochés… »** : seulement si un écran prêt est hors ligne et pas coché. Si la personne coche ces écrans, le texte est caché mais garde sa place : la liste ne bouge pas sous le doigt (règle T57).
 - **Diffusion express refusée** : « Vérifiez les champs signalés dans le formulaire. » (le message est à côté ou en dessous des champs). Le formulaire de campagne garde « ci-dessous » : son message est au-dessus des champs.
+
+## 2026-12-16 — T61 : dernières petites phrases inexactes
+- **Diffusion express, « Arrêter » et « Réessayer l'arrêt »** : même règle que les campagnes (T59), rien tant que la réponse à la nouvelle demande n'est pas là.
+- **Récapitulatif, « Remplacera la diffusion en cours sur… »** : chaque écran une seule fois, avec toutes ses diffusions (« Comptoir (« Café minute », « Cidre minute ») »). Les écrans qui ont les mêmes diffusions restent regroupés ; deux écrans différents du même nom restent deux écrans.
+- **Publication ratée ou interrompue** : « Vous pouvez réessayer avec « Publier sur l'écran » ». C'est le seul bouton qui relance une publication ; il est toujours là, même sans modification à publier.
+- **Aucun écran relié** : la raison est écrite une seule fois, sous « Écrans » ; après un envoi refusé, ce même texte passe en rouge. « Jusqu'à la fermeture » grisée y renvoie pour les lecteurs d'écran, sans la répéter : seule exception à la règle « la raison est écrite sous l'option » (T51).
+- **Arrêt de publication sans alerte** : un test (`src/server/publish/arrets-sans-alerte.t61.test.ts`) lit `src/worker/jobs/publish.ts` et échoue si un `alert: false` a une raison absente de `STOPPED_WITHOUT_ALERT`. La raison doit être une constante de `src/server/publish/state.ts`.

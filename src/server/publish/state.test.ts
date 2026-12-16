@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { translateRef } from "@/i18n";
+import { translate, translateRef } from "@/i18n";
 import { JOB_REPLACED_BY_ASSIGNMENT } from "@/server/auth/job-replaced";
 import {
   countPendingChanges,
@@ -137,9 +137,9 @@ describe("T08c : étapes et raison d'un refus", () => {
     ]) {
       const stopped = publicationState({ ...base, status: "failed", steps: s, error });
       expect(stopped.canRetry).toBe(true);
-      expect(stopped.message).toBe("La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer.");
+      expect(stopped.message).toBe("La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer avec « Publier sur l'écran ».");
       expect(translateRef("en", stopped.messageRef)).toBe(
-        "Publishing was interrupted by a change the Tevee team made. You can try again.",
+        "Publishing was interrupted by a change the Tevee team made. You can try again with “Publish to screen”.",
       );
       // Le même échec pour une autre raison a ouvert une alerte : il le dit.
       const alerted = publicationState({ ...base, status: "failed", steps: s, error: "Xibo a répondu 500" });
@@ -147,4 +147,13 @@ describe("T08c : étapes et raison d'un refus", () => {
       expect(translateRef("en", alerted.messageRef)).toContain("the Tevee team has been notified");
     }
   });
+
+  // T61 : pas de bouton « Réessayer » sur la page de l'écran, la phrase nomme le bouton qui existe.
+  it.each(["publication.failed.sent", "publication.failed.downloaded", "publication.failed.confirmed", "publication.interrupted"] as const)(
+    "%s : renvoie au bouton « Publier sur l'écran »",
+    (key) => {
+      expect(translate("fr", key)).toContain(`Vous pouvez réessayer avec « ${translate("fr", "editor.publish")} »`);
+      expect(translate("en", key)).toContain(`You can try again with “${translate("en", "editor.publish")}”`);
+    },
+  );
 });

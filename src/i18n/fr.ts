@@ -212,12 +212,12 @@ export const fr = {
   "publication.waitingOffline": "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.",
   "publication.inProgress": "Publication en cours…",
   "publication.waitingMedia": "Un visuel est en cours de préparation : la publication continue dès qu'il est prêt.",
-  "publication.failed.sent": "Le contenu n'a pas pu être envoyé. Vous pouvez réessayer ; l'équipe Tevee est prévenue.",
+  "publication.failed.sent": "Le contenu n'a pas pu être envoyé. Vous pouvez réessayer avec « Publier sur l'écran » ; l'équipe Tevee est prévenue.",
   "publication.failed.downloaded":
-    "Le contenu est envoyé, mais l'écran ne l'a pas téléchargé à temps. Vous pouvez réessayer ; l'équipe Tevee est prévenue.",
+    "Le contenu est envoyé, mais l'écran ne l'a pas téléchargé à temps. Vous pouvez réessayer avec « Publier sur l'écran » ; l'équipe Tevee est prévenue.",
   "publication.failed.confirmed":
-    "Le contenu est envoyé, mais l'affichage n'a pas pu être confirmé par une capture. Vous pouvez réessayer ; l'équipe Tevee est prévenue.",
-  "publication.interrupted": "La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer.",
+    "Le contenu est envoyé, mais l'affichage n'a pas pu être confirmé par une capture. Vous pouvez réessayer avec « Publier sur l'écran » ; l'équipe Tevee est prévenue.",
+  "publication.interrupted": "La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer avec « Publier sur l'écran ».",
   "publication.screenNotReady":
     "Cet écran n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
   "publication.mediaDeleting":

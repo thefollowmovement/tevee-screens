@@ -203,12 +203,12 @@ export const en: Dictionary = {
   "publication.waitingOffline": "The screen is offline: publishing will resume on its own as soon as it reconnects.",
   "publication.inProgress": "Publishing…",
   "publication.waitingMedia": "A design is still being prepared: publishing will continue as soon as it's ready.",
-  "publication.failed.sent": "We couldn't send the content. You can try again; the Tevee team has been notified.",
+  "publication.failed.sent": "We couldn't send the content. You can try again with “Publish to screen”; the Tevee team has been notified.",
   "publication.failed.downloaded":
-    "The content was sent, but the screen didn't download it in time. You can try again; the Tevee team has been notified.",
+    "The content was sent, but the screen didn't download it in time. You can try again with “Publish to screen”; the Tevee team has been notified.",
   "publication.failed.confirmed":
-    "The content was sent, but we couldn't confirm it's showing with a snapshot. You can try again; the Tevee team has been notified.",
-  "publication.interrupted": "Publishing was interrupted by a change the Tevee team made. You can try again.",
+    "The content was sent, but we couldn't confirm it's showing with a snapshot. You can try again with “Publish to screen”; the Tevee team has been notified.",
+  "publication.interrupted": "Publishing was interrupted by a change the Tevee team made. You can try again with “Publish to screen”.",
   "publication.screenNotReady":
     "This screen isn't ready yet: the Tevee team is finishing setting it up. Try again a little later.",
   "publication.mediaDeleting": "The file “{name}” is being deleted: remove it from the list, then publish again.",

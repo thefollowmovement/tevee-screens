@@ -113,13 +113,16 @@ function useNow(nowIso: string): Date {
  * Option « Jusqu'à la fermeture » (T10b2b). Un seul restaurant : « (23:30) ».
  * Plusieurs restaurants : active si au moins un restaurant coché ferme plus
  * tard. Grisée : la raison est toujours écrite dessous (T51), avec le lien vers
- * les réglages s'il manque une heure de fermeture.
+ * les réglages s'il manque une heure de fermeture. Seule exception (T61) :
+ * `reasonShownIn`, la raison est déjà écrite plus haut dans le formulaire.
  */
 function ClosingChoice(props: {
   checked: boolean;
   onChange: () => void;
   /** Pourquoi l'option est grisée ; `null` : proposée. */
   reason: string | null;
+  /** Identifiant du texte de la page qui donne déjà cette raison : l'option y renvoie, sans la répéter. */
+  reasonShownIn?: string;
   /** Heure de fermeture à indiquer : lien vers les réglages. */
   settingsLink: boolean;
   /** Un seul restaurant : heure affichée dans l'option. */
@@ -127,7 +130,7 @@ function ClosingChoice(props: {
   locale: Locale;
   t: Translator;
 }) {
-  const { checked, onChange, reason, settingsLink, endsAt, locale, t } = props;
+  const { checked, onChange, reason, reasonShownIn, settingsLink, endsAt, locale, t } = props;
   const reasonId = useId();
   const available = reason === null;
   const label = endsAt
@@ -142,13 +145,13 @@ function ClosingChoice(props: {
           value={CLOSING_END}
           checked={checked && available}
           disabled={!available}
-          aria-describedby={available ? undefined : reasonId}
+          aria-describedby={available ? undefined : (reasonShownIn ?? reasonId)}
           onChange={onChange}
           className="size-5 shrink-0 accent-prune-noir"
         />
         <span className="font-semibold">{label}</span>
       </label>
-      {!available && (
+      {!available && !reasonShownIn && (
         <p id={reasonId} data-testid="raison-fermeture" className="text-sm wrap-anywhere text-[#5E4F59]">
           {reason}
         </p>
@@ -222,6 +225,7 @@ export function ExpressForm(props: ExpressFormProps) {
     if (single && closing.closed.length > 0) return t("express.alreadyClosed");
     return closingWarning;
   }
+  const reason = closingReason();
   const endText =
     fin === CLOSING_END
       ? closingRecap(closing, now, single, locale)
@@ -303,7 +307,12 @@ export function ExpressForm(props: ExpressFormProps) {
 
         <Step n={2} title={t("express.step.screens")}>
           {screens.length === 0 ? (
-            <p data-testid="ecrans-vide" className="rounded-lg bg-creme p-4 text-prune">
+            // Après un envoi refusé, ce même texte devient l'erreur du champ (T61 : jamais deux fois).
+            <p
+              id="champ-screenIds"
+              data-testid={errors.screenIds ? "erreur-champ-screenIds" : "ecrans-vide"}
+              className={`rounded-lg bg-creme p-4 ${errors.screenIds ? "font-semibold text-[#A11A10]" : "text-prune"}`}
+            >
               {t("express.noScreens")}
             </p>
           ) : (
@@ -323,7 +332,9 @@ export function ExpressForm(props: ExpressFormProps) {
               />
             </fieldset>
           )}
-          <FieldError id="champ-screenIds" message={errors.screenIds && (nothingToCheck ?? errors.screenIds)} />
+          {screens.length > 0 && (
+            <FieldError id="champ-screenIds" message={errors.screenIds && (nothingToCheck ?? errors.screenIds)} />
+          )}
         </Step>
 
         <Step n={3} title={t("express.step.end")}>
@@ -345,7 +356,8 @@ export function ExpressForm(props: ExpressFormProps) {
             <ClosingChoice
               checked={fin === CLOSING_END}
               onChange={() => setFin(CLOSING_END)}
-              reason={closingReason()}
+              reason={reason}
+              reasonShownIn={screens.length === 0 && reason === nothingToCheck ? "champ-screenIds" : undefined}
               settingsLink={closing.notSet.length > 0}
               endsAt={single ? closing.ends[0]?.endsAt : undefined}
               locale={locale}

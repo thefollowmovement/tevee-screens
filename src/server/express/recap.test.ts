@@ -76,6 +76,38 @@ describe("récapitulatif", () => {
     // Un écran inconnu (pas dans la liste du client) n'est jamais nommé.
     expect(replacementParts([{ mediaName: "X", screenIds: ["zz"] }], new Set(["zz"]), names)).toEqual([]);
   });
+
+  it("T61 : plusieurs diffusions sur un écran → l'écran une seule fois, avec toutes ses diffusions", () => {
+    const names = new Map([
+      ["c", "Comptoir"],
+      ["t", "Terrasse"],
+      ["v", "Vitrine"],
+      ["c2", "Comptoir"],
+    ]);
+    const parts = (list: [string, string[]][], locale?: "en") =>
+      replacementParts(
+        list.map(([mediaName, screenIds]) => ({ mediaName, screenIds })),
+        new Set(list.flatMap(([, ids]) => ids)),
+        names,
+        locale,
+      );
+    const two: [string, string[]][] = [["Café minute", ["c"]], ["Cidre minute", ["c"]]];
+    expect(parts(two)).toEqual(["Comptoir (« Café minute », « Cidre minute »)"]);
+    expect(parts(two, "en")).toEqual(["Comptoir (“Café minute”, “Cidre minute”)"]);
+    // Écrans avec les mêmes diffusions : toujours regroupés ; les autres à part.
+    expect(parts([["Café minute", ["v", "t", "c"]], ["Cidre minute", ["c", "v"]]])).toEqual([
+      "Comptoir, Vitrine (« Café minute », « Cidre minute »)",
+      "Terrasse (« Café minute »)",
+    ]);
+    // Deux écrans différents du même nom restent deux écrans.
+    expect(parts([["Café minute", ["c", "c2"]]])).toEqual(["Comptoir, Comptoir (« Café minute »)"]);
+    expect(parts([["Café minute", ["c", "c2"]], ["Cidre minute", ["c2"]]])).toEqual([
+      "Comptoir (« Café minute »)",
+      "Comptoir (« Café minute », « Cidre minute »)",
+    ]);
+    // Deux diffusions du même visuel : son nom une seule fois.
+    expect(parts([["Café minute", ["c"]], ["Café minute", ["c"]]])).toEqual(["Comptoir (« Café minute »)"]);
+  });
 });
 
 describe("avertissement d'une diffusion en cours (reprise T10b1b)", () => {

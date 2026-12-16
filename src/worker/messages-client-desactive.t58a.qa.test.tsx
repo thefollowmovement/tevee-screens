@@ -72,7 +72,7 @@ const REPEATS = 5;
 const WAITING = "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.";
 const NOT_SENT = "Le contenu n'a pas pu être envoyé.";
 /** T59 : publication arrêtée par la désactivation, sans alerte (l'échec ne promet plus « l'équipe Tevee est prévenue »). */
-const INTERRUPTED = "La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer.";
+const INTERRUPTED = "La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer avec « Publier sur l'écran ».";
 const PUBLISHED = "Publié : l'affichage est confirmé par une capture de l'écran.";
 
 let b: Bench;

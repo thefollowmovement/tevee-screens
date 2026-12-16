@@ -50,8 +50,8 @@ vi.mock("@/server/auth/next", async (importOriginal) => {
 const MIN = 60_000;
 const RECHECK = 10_000;
 const INTERRUPTED = {
-  fr: "La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer.",
-  en: "Publishing was interrupted by a change the Tevee team made. You can try again.",
+  fr: "La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer avec « Publier sur l'écran ».",
+  en: "Publishing was interrupted by a change the Tevee team made. You can try again with “Publish to screen”.",
 };
 const NOTIFIED = { fr: /l'équipe Tevee est prévenue/i, en: /the Tevee team has been notified/i };
 const JARGON = /xibo|widget|playlist|layout|\/api\/|\bhttp\b|\b[45]\d\d\b|désactivé|deactivated|attribution/i;
