@@ -71,7 +71,10 @@ function formData(values: Record<string, string>, list?: { name: string; values:
   return fd;
 }
 
-/** Liste ordonnée de ce qui passe sur l'écran. */
+/**
+ * Liste ordonnée de ce qui passe sur l'écran. Ses boutons changent ce qui se
+ * trouve sous le doigt : seul le premier clic d'un double clic compte (T57).
+ */
 export function ItemsList({
   screenId,
   espaceClientId,
@@ -221,7 +224,7 @@ export function ItemsList({
                     else buttons.current.delete(`${item.id}:haut`);
                   }}
                   disabled={index === 0}
-                  onClick={() => move(index, -1)}
+                  onClick={(event) => acceptFirstClickOnly(event) && move(index, -1)}
                   aria-label={t("editor.moveUpLabel", { name: item.name })}
                   className={SMALL_BUTTON}
                 >
@@ -234,7 +237,7 @@ export function ItemsList({
                     else buttons.current.delete(`${item.id}:bas`);
                   }}
                   disabled={index === shown.length - 1}
-                  onClick={() => move(index, 1)}
+                  onClick={(event) => acceptFirstClickOnly(event) && move(index, 1)}
                   aria-label={t("editor.moveDownLabel", { name: item.name })}
                   className={SMALL_BUTTON}
                 >
@@ -242,7 +245,7 @@ export function ItemsList({
                 </button>
                 <button
                   type="button"
-                  onClick={() => remove(item)}
+                  onClick={(event) => acceptFirstClickOnly(event) && remove(item)}
                   aria-label={t("editor.removeLabel", { name: item.name })}
                   className={`${SMALL_BUTTON} sm:ml-auto`}
                 >
@@ -445,6 +448,7 @@ function MiniMediaRow({
             <button
               type="submit"
               disabled={pending}
+              onClick={acceptFirstClickOnly}
               aria-label={t("editor.addLabel", { name: media.name })}
               className={`${SMALL_BUTTON} border-prune-noir bg-rose hover:bg-rose/90`}
             >
