@@ -2,6 +2,32 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-16 15:45 — Session automatique
+- Tickets fusionnés (1) :
+  - **T53 — écran bloqué après une diffusion express** (commit de fusion 525d89b, 3 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 637 fichiers, 12 465 tests ; construction verte).
+    - **Avant** : un écran passé une seule fois en diffusion express ne pouvait plus jamais être retiré ni changer de client.
+    - **Maintenant** : l'écran peut partir dès que la diffusion est finie et bien retirée de Xibo. Sinon, un message clair dit quoi faire. L'ancien client ne voit plus cet écran dans son historique.
+    - Si Xibo est en panne au moment de retirer une diffusion, l'application réessaie toute seule toutes les 10 minutes.
+- Tickets bloqués :
+  - **T55 — double clic côté commerçant** (branche `feat/T55-double-clic-commercant`, 1265b8c ; 3 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ**). **Rien ne change encore dans l'app.**
+    - **Pourquoi ce n'est pas fusionné** : la vérification complète a donné **2 tests rouges**, puis a été arrêtée avant la fin, faute de temps. Ces deux rouges viennent d'un fichier de données utilisé seulement par les tests, pas de l'application. La suite est le ticket **T55b**, à prendre en premier.
+    - **Le défaut, vu dans Chrome** : un double clic sur « Supprimer » supprime la campagne ou le visuel sans laisser lire la question. Un double clic sur « Oui, supprimer » peut aussi mettre une campagne en pause ou renvoyer un visuel vers les écrans.
+    - **Plus gênant, trouvé par la QA** : sur un téléphone, dans « Modifier l'écran », deux appuis rapides sur « Ajouter » ou « Retirer », juste au-dessus de la barre du bas, peuvent **publier sur l'écran**. Rare (il faut un endroit précis).
+    - **Après la fusion** : la fenêtre reste ouverte jusqu'à la réponse et le second clic ne fait rien. Même protection pour arrêter une diffusion express. Textes et aspect inchangés.
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T55 : la barre « Annuler / Publier » n'était pas dans le ticket. Elle a été ajoutée, car c'est le même défaut et il pouvait publier sans le vouloir.
+  - Manuel des sessions complété : contrôler tout de suite les fichiers de données des tests, pour ne plus découvrir ce type de rouge à la fin.
+  - **T57** créé : deux cas voisins, lus dans le code et pas reproduits (double clic sur « Retirer » dans une liste, et sur « Pause » / « Reprendre »). Pas urgent : rien n'est perdu.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 14:08 UTC, même message de paiement ou de limite de dépense). Déjà signalé.
+- À vérifier par Mehdi sur le vrai Xibo, avec des clients et écrans de test :
+  1. Diffusion express sur deux écrans, l'arrêter, attendre une minute, puis donner un des deux à un autre client : il ne montre que le contenu du nouveau client, l'autre écran ne change pas.
+  2. Lancer une diffusion express, couper l'accès à Xibo, cliquer sur « Arrêter », attendre l'échec, puis rétablir : en 10 à 15 minutes, sans rien faire, la diffusion affiche « Annulée ».
+  3. Après ces essais, il ne doit rester dans Xibo ni mise en page ni liste `tevee-express-…`.
+  4. Une fois T55 fusionné (Xibo n'est pas concerné), sur un **vrai iPhone** (jamais testé, seulement simulé dans Chrome) : toucher deux fois très vite « Supprimer » (campagne, visuel) et « Arrêter » (diffusion express). La fenêtre s'ouvre, reste ouverte, et rien n'est supprimé ni arrêté.
+  5. Une fois T55 fusionné, sur le même iPhone, dans « Modifier l'écran », sans modification en attente : amener « Ajouter » juste au-dessus de la barre du bas et le toucher deux fois très vite. Rien ne doit être publié. Attendre une seconde, toucher une fois « Publier sur l'écran » : la publication part.
+- Prochain ticket : **T55b** (corriger le fichier de données, tout revérifier, fusionner), puis **T56** (requêtes lentes quand l'historique est très gros) et **T57**.
+
 ## 2026-12-16 12:45 — Session automatique
 - Tickets fusionnés (2) :
   - **T54 — préparer une vidéo n'arrête plus tout le monde** (commit de fusion 55711ba, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 626 fichiers, 12 298 tests ; construction verte).

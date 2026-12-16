@@ -39,6 +39,7 @@ Le verrou est la branche distante `verrou/equipe` (jamais fusionnée, jamais sur
 - Tests à date fixe (T38) : `TEST_AVANCE_JOURS=366 npx vitest run <fichiers>` lance les tests comme si on était 366 jours plus tard (avec `31`, un mois). Aucun rouge n'est attendu. Les dates des fichiers sur le disque ne sont pas avancées : un test qui en dépend les pose avec `utimes`. À faire sur tout nouveau fichier de test qui contient une date fixe ; règle d'écriture dans `docs/decisions.md` (T38).
 - N'arrête que tes propres processus (jamais de `pkill` large).
 - L'outil d'écriture de fichiers des sous-agents transforme parfois les séquences `\uXXXX` d'un test en caractères invisibles bruts (vu le 2026-12-08, T14y) : demander dans chaque brief de vérifier par script, après écriture, qu'aucun caractère invisible brut n'a été introduit (`grep -P` avec `\x{…}` échoue sur cette machine : utiliser Python).
+- Tout script de données e2e ajouté ou modifié (`scripts/e2e-*.ts`), y compris par la QA : lancer `npx vitest run src/e2e-scripts.t14q.qa.test.ts` avant de rendre la main (5 secondes). Oublié pour T55 : 2 rouges vus seulement à la vérification complète.
 - Le test d'hygiène du dépôt n'accepte que des URL locales ou `example.com` dans le code et les tests.
 - N'écris **jamais** en toutes lettres, dans un fichier du dépôt, le nom de la variable interne de Next (deux soulignés, NEXT, PRIVATE) : le test d'architecture le refuse. Écris « variable interne de Next ».
 - Jamais de jargon Xibo, de chemin d'API ni de code HTTP dans ce que voit le commerçant.
