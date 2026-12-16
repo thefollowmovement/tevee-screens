@@ -33,6 +33,7 @@ const daily = (startTime: string, endTime: string): CampaignTiming => ({
   endTime,
   startDate: "2026-01-01",
   endDate: null,
+  mode: "replace",
 });
 const campaign = (rule: CampaignTiming) => (frame: ReturnType<typeof planningWeekFrame>) =>
   source(occurrences(rule, frame.start, frame.end));

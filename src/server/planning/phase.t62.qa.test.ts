@@ -19,6 +19,7 @@ const rule = (over: Partial<CampaignTiming>): CampaignTiming => ({
   endTime: "20:00",
   startDate: "2026-01-01",
   endDate: null,
+  mode: "replace",
   ...over,
 });
 
