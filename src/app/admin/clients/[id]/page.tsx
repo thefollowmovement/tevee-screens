@@ -29,11 +29,13 @@ import {
   reactiverClient,
   relancerArret,
   reactiverUtilisateur,
+  renouvelerMotDePasse,
 } from "../../gestion-actions";
 import { card, darkButton, notice, outlineButton, roseButton } from "../../styles";
 import { restaurantAccessLabel } from "../acces";
 import { DeactivateButton } from "../desactivation";
 import { NewRestaurantForm, NewUserForm, UserRestaurantsForm } from "../formulaires";
+import { NewPasswordButton } from "../mot-de-passe";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translateAdmin(await getRequestLocale(), "admin.meta.client") };
@@ -261,6 +263,15 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                       </form>
                     )}
                   </div>
+                  {/* T52 : mot de passe perdu. Client désactivé : absent, comme « Nouvel utilisateur ». */}
+                  {client.active && u.active && (
+                    <NewPasswordButton
+                      action={renouvelerMotDePasse}
+                      clientId={client.id}
+                      user={{ id: u.id, name: u.name, email: u.email }}
+                      locale={locale}
+                    />
+                  )}
                   <UserRestaurantsForm
                     clientId={client.id}
                     user={{ id: u.id, name: u.name }}

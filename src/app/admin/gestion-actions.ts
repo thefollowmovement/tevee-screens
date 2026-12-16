@@ -2,6 +2,7 @@
 // Actions de l'équipe Tevee (hors de l'espace d'un client) : attribution d'un
 // écran, retrait, changement de client, relance d'une préparation ; création,
 // désactivation et réactivation des clients et de leurs utilisateurs ;
+// nouveau mot de passe initial d'un utilisateur (T52) ;
 // restaurants d'un client (création, réglages, changement de restaurant d'un
 // écran — T15a2, rien dans Xibo) ; restaurants d'un compte gérant (T15c3) ;
 // « Revérifier » un écran (T13b, tâche de lecture seule exécutée par le worker) ;
@@ -280,6 +281,24 @@ export async function creerUtilisateur(_prev: UserFormState, formData: FormData)
     return label === undefined ? created : { ...created, access: label };
   } catch (error) {
     return failure(error, CLIENT_NOT_FOUND, locale);
+  }
+}
+
+/**
+ * Mot de passe perdu (T52) : nouveau mot de passe initial pour un utilisateur
+ * actif du client de la page. Renvoyé UNE fois dans la réponse, comme à la
+ * création ; l'ancien ne marche plus, ses sessions sont fermées.
+ */
+export async function renouvelerMotDePasse(_prev: UserFormState, formData: FormData): Promise<UserFormState> {
+  const session = await globalAdminSession();
+  try {
+    const { user, initialPassword } = await getAuthService().resetClientUserPassword(session.ctx, {
+      clientId: text(formData, "clientId"),
+      userId: text(formData, "userId"),
+    });
+    return { status: "created", email: user.email, name: user.name, initialPassword };
+  } catch (error) {
+    return failure(error, USER_NOT_FOUND, localeOf(session));
   }
 }
 

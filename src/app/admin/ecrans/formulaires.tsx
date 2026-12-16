@@ -16,6 +16,7 @@ import {
   retirerEcran,
   type AdminFormState,
 } from "../gestion-actions";
+import { ConfirmDialog, openConfirmDialog } from "../confirmation";
 import { darkButton, field, outlineButton, roseButton } from "../styles";
 
 const idle: AdminFormState = { status: "idle" };
@@ -156,37 +157,25 @@ export function RemoveButton({
   const t = adminTranslator(locale);
   const [state, action, pending] = useActionState(retirerEcran, idle);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
   return (
     <div className="flex flex-col gap-2">
-      <button type="button" className={outlineButton} disabled={pending} onClick={() => dialogRef.current?.showModal()}>
+      <button type="button" className={outlineButton} disabled={pending} onClick={(event) => openConfirmDialog(dialogRef, event)}>
         {pending ? t("admin.remove.removing") : t("admin.screen.remove")}
         <span className="sr-only">{srName(locale, screenName)}</span>
       </button>
       <ErrorMessage state={state} />
-      <dialog
-        ref={dialogRef}
-        aria-labelledby={titleId}
-        className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-2xl bg-white p-6 text-prune-noir shadow-xl backdrop:bg-prune-noir/60"
+      <ConfirmDialog
+        dialogRef={dialogRef}
+        action={action}
+        pending={pending}
+        title={t("admin.remove.title", { screen: screenName, client: clientName })}
+        text={t("admin.remove.text")}
+        cancelLabel={t("admin.remove.cancel")}
+        confirmLabel={t("admin.remove.confirm")}
+        pendingLabel={t("admin.remove.removing")}
       >
-        <h2 id={titleId} className="text-xl font-bold wrap-anywhere">
-          {t("admin.remove.title", { screen: screenName, client: clientName })}
-        </h2>
-        <p className="mt-2 text-prune/80">{t("admin.remove.text")}</p>
-        <form
-          action={action}
-          onSubmit={() => dialogRef.current?.close()}
-          className="mt-5 flex flex-wrap justify-end gap-2"
-        >
-          <Hidden expected={expected} />
-          <button type="button" className={outlineButton} onClick={() => dialogRef.current?.close()}>
-            {t("admin.remove.cancel")}
-          </button>
-          <button type="submit" className={roseButton}>
-            {t("admin.remove.confirm")}
-          </button>
-        </form>
-      </dialog>
+        <Hidden expected={expected} />
+      </ConfirmDialog>
     </div>
   );
 }
