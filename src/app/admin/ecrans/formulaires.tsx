@@ -16,8 +16,8 @@ import {
   retirerEcran,
   type AdminFormState,
 } from "../gestion-actions";
-import { ConfirmDialog, openConfirmDialog } from "../confirmation";
-import { darkButton, field, outlineButton, roseButton } from "../styles";
+import { ConfirmDialog, openConfirmDialog } from "@/components/confirm-dialog";
+import { confirmLook, darkButton, field, outlineButton, roseButton } from "../styles";
 
 const idle: AdminFormState = { status: "idle" };
 
@@ -166,6 +166,7 @@ export function RemoveButton({
       <ErrorMessage state={state} />
       <ConfirmDialog
         dialogRef={dialogRef}
+        look={confirmLook}
         action={action}
         pending={pending}
         title={t("admin.remove.title", { screen: screenName, client: clientName })}

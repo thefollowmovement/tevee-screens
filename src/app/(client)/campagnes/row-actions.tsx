@@ -4,7 +4,8 @@
 // résultat (ou le refus) est affiché sous les boutons. Textes dans la langue
 // de la personne (`locale`, français par défaut, T16b2).
 import Link from "next/link";
-import { useActionState, useId, useRef, useState } from "react";
+import { useActionState, useRef, useState } from "react";
+import { ConfirmDialog, openConfirmDialog, type ConfirmDialogLook } from "@/components/confirm-dialog";
 import { DEFAULT_LOCALE, translator, type Locale } from "@/i18n";
 import { dupliquer, mettreEnPause, reprendre, supprimer } from "./actions";
 import { ACTION_IDLE } from "./campaign-state";
@@ -13,6 +14,11 @@ const buttonBase =
   "inline-flex min-h-11 items-center rounded-lg px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir disabled:opacity-60";
 export const primaryButton = `${buttonBase} bg-rose text-prune-noir hover:bg-rose/90`;
 export const secondaryButton = `${buttonBase} border border-prune/30 bg-white text-prune-noir hover:bg-creme`;
+const confirmLook: ConfirmDialogLook = {
+  width: "w-[min(28rem,calc(100vw-2rem))]",
+  cancelButton: secondaryButton,
+  confirmButton: primaryButton,
+};
 
 export function CampaignRowActions({
   campaignId,
@@ -52,7 +58,6 @@ export function CampaignRowActions({
   const [copyState, copyAction, copying] = useActionState(dupliquer, ACTION_IDLE);
   const [deleteState, deleteAction, deleting] = useActionState(supprimer, ACTION_IDLE);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
   // Le message affiché est celui de la DERNIÈRE action lancée : les états des
   // autres actions restent en mémoire et ne doivent jamais masquer un refus.
   const [last, setLast] = useState<"pause" | "resume" | "copy" | "delete" | null>(null);
@@ -111,7 +116,7 @@ export function CampaignRowActions({
             disabled={deleting}
             aria-label={t("campaignActions.deleteLabel", { name })}
             className={secondaryButton}
-            onClick={() => dialogRef.current?.showModal()}
+            onClick={(event) => openConfirmDialog(dialogRef, event)}
           >
             {t("campaignActions.delete")}
           </button>
@@ -129,28 +134,19 @@ export function CampaignRowActions({
         </p>
       )}
 
-      <dialog
-        ref={dialogRef}
-        aria-labelledby={titleId}
-        className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-white p-6 text-prune-noir shadow-xl backdrop:bg-prune-noir/60"
+      <ConfirmDialog
+        dialogRef={dialogRef}
+        look={confirmLook}
+        action={deleteAction}
+        onSubmit={() => setLast("delete")}
+        pending={deleting}
+        title={t("campaignActions.confirmTitle", { name })}
+        text={t("campaignActions.confirmText")}
+        cancelLabel={t("campaignActions.cancel")}
+        confirmLabel={t("campaignActions.confirm")}
       >
-        <h2 id={titleId} className="text-xl font-bold wrap-anywhere">
-          {t("campaignActions.confirmTitle", { name })}
-        </h2>
-        <p className="mt-2 text-prune/80">{t("campaignActions.confirmText")}</p>
-        <form action={deleteAction} onSubmit={() => {
-            setLast("delete");
-            dialogRef.current?.close();
-          }} className="mt-5 flex flex-wrap justify-end gap-2">
-          {hidden}
-          <button type="button" className={secondaryButton} onClick={() => dialogRef.current?.close()}>
-            {t("campaignActions.cancel")}
-          </button>
-          <button type="submit" className={primaryButton}>
-            {t("campaignActions.confirm")}
-          </button>
-        </form>
-      </dialog>
+        {hidden}
+      </ConfirmDialog>
     </div>
   );
 }
