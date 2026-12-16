@@ -725,6 +725,7 @@ export const en: Dictionary = {
   "express.historyTitle": "Recent broadcasts",
   "express.noPreview": "No preview",
   "express.screens": "Screens",
+  "express.screensRemoved": "Screen removed since then",
   "express.start": "Starts",
   "express.end": "Ends",
   "express.sharedNote":

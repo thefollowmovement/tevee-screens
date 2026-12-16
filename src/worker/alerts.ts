@@ -17,8 +17,8 @@
 // (`alerts_target_open_idx`, `alerts_episode_idx`) et `ON CONFLICT DO NOTHING`.
 // Une erreur ici n'interrompt jamais la synchro ni l'exécution des tâches.
 import { and, eq, inArray, isNull, lt, max, ne, or, sql, type SQL } from "drizzle-orm";
-import { EXPRESS_AFTER_FAILURE_KEY, type Job } from "@/server/auth";
-import { alerts, jobs, screens, SYSTEM_JOB_TYPES } from "@/server/db/schema";
+import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_AUTO_RETRY_KEY, type Job } from "@/server/auth";
+import { alerts, expressBroadcasts, jobs, screens, SYSTEM_JOB_TYPES } from "@/server/db/schema";
 import {
   JOB_FAILED_ALERT,
   jobTypeLabel,
@@ -210,6 +210,8 @@ export async function openJobFailedAlert(
   if (JOB_TYPES_ALERT_ONLY_IF_INTERNAL.has(job.type) && !options.internal) return;
   try {
     const payload = job.payload && typeof job.payload === "object" ? job.payload : {};
+    // T53 : nouvel essai automatique d'un retrait : l'alerte du premier échec suffit.
+    if (job.type === "sync_express" && payload[EXPRESS_AUTO_RETRY_KEY] === true) return;
     const details: Record<string, unknown> = { jobId: job.id, jobType: job.type };
     const mediaId = safeId(payload.mediaId);
     const screenId = safeId(payload.screenId);
@@ -246,7 +248,10 @@ export async function openJobFailedAlert(
  * résout aussi les alertes d'envoi de ce média. Campagne et diffusion express
  * (T14j) : même règle avec la même campagne / la même diffusion, sauf pour un
  * retrait après échec (`afterFailure`) : la diffusion reste « en échec », il
- * ne ferme que sa propre alerte. Ne lève jamais d'erreur.
+ * ne ferme que sa propre alerte. Nouvel essai automatique d'un retrait (T53) :
+ * il n'a pas d'alerte à lui, il ferme celles des retraits ratés avant lui (et,
+ * si la diffusion n'est pas « en échec », toutes celles de la diffusion). Ne
+ * lève jamais d'erreur.
  */
 export async function resolveJobAlerts(
   deps: Pick<AlertDeps, "db" | "logger" | "now">,
@@ -259,7 +264,7 @@ export async function resolveJobAlerts(
     const sameClient = job.clientId ? eq(alerts.clientId, job.clientId) : sql`${alerts.clientId} IS NULL`;
     const subjectKey = SYNC_SUBJECT_KEYS.get(job.type);
     const sameSubject = subjectKey
-      ? syncSubjectCondition(job, subjectKey, safeId(payload[subjectKey]), payload[EXPRESS_AFTER_FAILURE_KEY] === true)
+      ? syncSubjectCondition(job, subjectKey, safeId(payload[subjectKey]), payload)
       : mediaId
       ? and(
           sql`${alerts.details} ->> 'mediaId' = ${mediaId}`,
@@ -290,16 +295,24 @@ export async function resolveJobAlerts(
  * (même type de tâche, même campagne ou diffusion). Les alertes ouvertes avant
  * T14j n'ont pas le sujet dans `details` : il est relu dans le payload de leur
  * tâche (`details.jobId`). `undefined` (rien d'autre que la tâche elle-même)
- * sans identifiant valide ou pour un retrait après échec.
+ * sans identifiant valide ou pour un retrait après échec (sauf nouvel essai
+ * automatique, T53 : voir `resolveJobAlerts`).
  */
 function syncSubjectCondition(
   job: Pick<Job, "type">,
   key: "campaignId" | "broadcastId",
   subjectId: string | undefined,
-  afterFailure: boolean,
+  payload: Record<string, unknown>,
 ): SQL | undefined {
   if (!subjectId) return undefined;
-  if (job.type === "sync_express" && afterFailure) return undefined;
+  const express = job.type === "sync_express";
+  const autoRetry = express && payload[EXPRESS_AUTO_RETRY_KEY] === true;
+  if (express && payload[EXPRESS_AFTER_FAILURE_KEY] === true && !autoRetry) return undefined;
+  const removalAlert = or(
+    sql`EXISTS (SELECT 1 FROM ${jobs} j WHERE j.id = ${alerts.details} ->> 'jobId'
+      AND j.payload ->> ${EXPRESS_AFTER_FAILURE_KEY}::text = 'true')`,
+    sql`EXISTS (SELECT 1 FROM ${expressBroadcasts} b WHERE b.id = ${subjectId} AND b.status <> 'failed')`,
+  );
   const legacy = sql`EXISTS (
     SELECT 1 FROM ${jobs} j
     WHERE j.id = ${alerts.details} ->> 'jobId' AND j.type = ${job.type} AND j.payload ->> ${key}::text = ${subjectId}
@@ -310,6 +323,7 @@ function syncSubjectCondition(
       sql`${alerts.details} ->> ${key}::text = ${subjectId}`,
       and(sql`${alerts.details} ->> ${key}::text IS NULL`, legacy),
     ),
+    autoRetry ? removalAlert : undefined,
   );
 }
 

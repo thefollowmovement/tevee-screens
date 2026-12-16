@@ -5,7 +5,6 @@ import type { Database } from "@/server/db";
 import {
   campaignScreens,
   clients,
-  expressBroadcastScreens,
   jobs,
   restaurants,
   screenItems,
@@ -28,6 +27,7 @@ import {
 import { hasForbiddenCharacters } from "@/server/text";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { JOB_REPLACED_BY_ASSIGNMENT } from "../job-replaced";
+import { hasLiveExpress, removeFinishedExpressLinks } from "./express-release";
 import { insertJob, type Job } from "./jobs";
 import { resolveScreenRestaurant } from "./restaurants";
 import { screenScopeCondition } from "./screen-scope";
@@ -190,7 +190,9 @@ async function moveToRestaurantInTx(
  * Restaurant : `restaurantId` s'il est donné (il doit être à `clientId`), sinon
  * le restaurant actuel si l'écran est déjà à ce client, sinon le seul
  * restaurant du client (plusieurs : « Choisissez un restaurant. »). Libérer
- * l'écran vide son restaurant.
+ * l'écran vide son restaurant. Changement de client : refusé si l'écran est
+ * dans une campagne (tout lien compte) ou dans une diffusion express encore
+ * vivante ; les liens des diffusions finies sont supprimés (T53).
  */
 export async function assignInTx(
   tx: Executor,
@@ -215,14 +217,10 @@ export async function assignInTx(
     .from(campaignScreens)
     .where(eq(campaignScreens.screenId, id))
     .limit(1);
-  const [inExpress] = await tx
-    .select({ id: expressBroadcastScreens.broadcastId })
-    .from(expressBroadcastScreens)
-    .where(eq(expressBroadcastScreens.screenId, id))
-    .limit(1);
-  if (inCampaign || inExpress) {
-    throw new ValidationError({ key: "admin.error.screenInUse" });
-  }
+  if (inCampaign) throw new ValidationError({ key: "admin.error.screenInUse" });
+  // T53 : une diffusion express ne bloque que tant qu'elle est « vivante ».
+  if (await hasLiveExpress(tx, id)) throw new ValidationError({ key: "admin.error.screenInExpress" });
+  const removedBroadcasts = existing.clientId ? await removeFinishedExpressLinks(tx, id, existing.clientId) : 0;
 
   const removed = await tx
     .delete(screenItems)
@@ -243,7 +241,11 @@ export async function assignInTx(
       targetType: "screen",
       targetId: id,
       clientId: existing.clientId,
-      details: { name: existing.name, removedItems: removed.length },
+      details: {
+        name: existing.name,
+        removedItems: removed.length,
+        ...(removedBroadcasts > 0 ? { removedBroadcasts } : {}),
+      },
     });
   }
   if (clientId) {
@@ -339,10 +341,11 @@ export function screensRepository(db: Database) {
      * même transaction, la tâche « prepare_screen » qui le prépare (ou le
      * nettoie) dans Xibo. Admin global seulement. Pour qu'aucune donnée de
      * l'ancien client ne reste liée à l'écran : refusé si l'écran est encore
-     * visé par une campagne ou une diffusion express de son client actuel ;
-     * sinon, la liste de ce qui passe sur l'écran est vidée dans la même
-     * transaction. Le journal reçoit une ligne par client concerné, sans
-     * révéler l'autre.
+     * dans une campagne de son client actuel, ou dans une diffusion express pas
+     * encore finie et retirée (`hasLiveExpress`, T53) ; sinon, la liste de ce
+     * qui passe sur l'écran et ses liens vers les diffusions express finies
+     * sont supprimés dans la même transaction. Le journal reçoit une ligne par
+     * client concerné, sans révéler l'autre.
      *
      * C'est la SEULE attribution exposée par la garde : l'attribution sans
      * tâche Xibo n'existe que dans `src/test-utils/screens-assign.ts` (tests).
@@ -422,9 +425,10 @@ export function screensRepository(db: Database) {
         // T33c : sauf les synchronisations de campagne / diffusion express. Elles
         // visent aussi les AUTRES écrans du client (les marquer « remplacées »
         // les ferait compter comme faites alors que rien n'a été synchronisé) ;
-        // un écran encore dans une campagne ou une diffusion ne change jamais de
-        // client (`screenInUse` ci-dessous), et pour le même client le worker
-        // relit les écrans en base au début de la tâche.
+        // un écran encore dans une campagne, ou dans une diffusion express qui a
+        // une tâche active, ne change jamais de client (`assignInTx` ci-dessous,
+        // T53), et pour le même client le worker relit les écrans en base au
+        // début de la tâche.
         await tx
           .update(jobs)
           .set({
