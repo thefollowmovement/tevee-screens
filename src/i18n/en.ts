@@ -66,6 +66,7 @@ export const en: Dictionary = {
   "settings.closingTimeSection": "Closing time",
   "settings.saved.openAllDay": "Saved: open 24/7.",
   "settings.saved.cleared": "Saved: closing time cleared.",
+  "settings.saved.notSet": "Saved. Closing time not set yet.",
   "settings.saved.closesAt": "Saved: closes at {time}.",
 
   // --- Restaurant form (closing time) ----------------------------------------
@@ -756,6 +757,7 @@ export const en: Dictionary = {
   "express.untilClosingAt": "Until closing ({time})",
   "express.setClosingTime": "Set the closing time",
   "express.alreadyClosed": "The business is already closed",
+  "express.closingNeedsScreen": "Check at least one screen first.",
   "express.endTime": "End time",
   "express.endTimeHelp": "If that time has already passed today, the broadcast stops tomorrow at that time.",
   "express.endDate": "Ends (date and time)",

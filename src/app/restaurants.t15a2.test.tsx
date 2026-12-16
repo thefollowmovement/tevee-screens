@@ -6,6 +6,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { translate } from "@/i18n";
 import { createDataAccess } from "@/server/auth";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import { CLOSING_TIME_INVALID, RESTAURANT_NAME_TAKEN, RESTAURANT_REQUIRED } from "@/server/auth";
@@ -445,6 +446,36 @@ describe("enregistrerRestaurant (commerçant)", () => {
       ),
     ).toMatchObject({ status: "ok" });
     expect((await restaurantRow(ids.bastille)).closingTime).toBeNull();
+  });
+
+  it("T51 : aucune heure avant → jamais « effacée » ; 24 h/24 décoché avec une heure gardée puis vidée → « effacée »", async () => {
+    await as("a");
+    const c = await client();
+    const save = (extra: Record<string, string> = {}) =>
+      c.enregistrerRestaurant(
+        idle,
+        form({ espaceClientId: f.ids.A, restaurantId: ids.bastille, nom: "Bastille", fermeture: "", ...extra }),
+      );
+    const notSet = { status: "ok", message: "Enregistré. Heure de fermeture pas encore indiquée." };
+    await db().update(restaurants).set({ closingTime: null }).where(eq(restaurants.id, ids.bastille));
+    expect(await save()).toEqual(notSet);
+    expect(await save({ effacer: "1" })).toEqual(notSet);
+    await db().update(restaurants).set({ closingTime: "22:00", openAllDay: true }).where(eq(restaurants.id, ids.bastille));
+    expect(await save()).toEqual({ status: "ok", message: "Enregistré : heure de fermeture effacée." });
+    expect(await restaurantRow(ids.bastille)).toMatchObject({ closingTime: null, openAllDay: false });
+  });
+
+  it("T51 : restaurant d'un autre client, heure vidée → « introuvable », son heure n'est ni dite ni changée", async () => {
+    await as("a");
+    const c = await client();
+    await db().update(restaurants).set({ closingTime: "19:00" }).where(eq(restaurants.id, ids.martin));
+    const result = await c.enregistrerRestaurant(
+      idle,
+      form({ espaceClientId: f.ids.A, restaurantId: ids.martin, fermeture: "" }),
+    );
+    expect(result).toMatchObject({ status: "error", message: translate("fr", "error.itemNotFound") });
+    expect(JSON.stringify(result)).not.toContain("19:00");
+    expect((await restaurantRow(ids.martin)).closingTime).toBe("19:00");
   });
 
   it("format invalide ou nom déjà pris : message de la garde, saisie renvoyée, rien d'enregistré", async () => {

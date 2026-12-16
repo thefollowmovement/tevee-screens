@@ -110,28 +110,29 @@ function useNow(nowIso: string): Date {
 }
 
 /**
- * Option « Jusqu'à la fermeture » (T10b2b). Un seul restaurant : « (23:30) »,
- * ou grisée avec la raison (pas d'heure → lien vers les réglages ; déjà fermé ;
- * ouvert 24 h/24, T15d). Plusieurs restaurants : active si au moins un
- * restaurant coché ferme plus tard ; tous ouverts 24 h/24 : grisée, avec les noms.
+ * Option « Jusqu'à la fermeture » (T10b2b). Un seul restaurant : « (23:30) ».
+ * Plusieurs restaurants : active si au moins un restaurant coché ferme plus
+ * tard. Grisée : la raison est toujours écrite dessous (T51), avec le lien vers
+ * les réglages s'il manque une heure de fermeture.
  */
 function ClosingChoice(props: {
   checked: boolean;
   onChange: () => void;
-  available: boolean;
-  single: boolean;
+  /** Pourquoi l'option est grisée ; `null` : proposée. */
+  reason: string | null;
+  /** Heure de fermeture à indiquer : lien vers les réglages. */
+  settingsLink: boolean;
+  /** Un seul restaurant : heure affichée dans l'option. */
   endsAt: Date | undefined;
-  notSet: boolean;
-  /** Raison « ouvert 24 h/24 » (T15d), ou `null`. */
-  allDayReason: string | null;
   locale: Locale;
   t: Translator;
 }) {
-  const { checked, onChange, available, single, endsAt, notSet, allDayReason, locale, t } = props;
-  const label =
-    single && endsAt
-      ? t("express.untilClosingAt", { time: closingTimeLabel(endsAt, locale) })
-      : t("express.untilClosing");
+  const { checked, onChange, reason, settingsLink, endsAt, locale, t } = props;
+  const reasonId = useId();
+  const available = reason === null;
+  const label = endsAt
+    ? t("express.untilClosingAt", { time: closingTimeLabel(endsAt, locale) })
+    : t("express.untilClosing");
   return (
     <div className="flex flex-col gap-1">
       <label className={`${choiceClass} ${available ? "" : "opacity-60"}`}>
@@ -141,18 +142,22 @@ function ClosingChoice(props: {
           value={CLOSING_END}
           checked={checked && available}
           disabled={!available}
+          aria-describedby={available ? undefined : reasonId}
           onChange={onChange}
           className="size-5 shrink-0 accent-prune-noir"
         />
         <span className="font-semibold">{label}</span>
       </label>
-      {!available && allDayReason && <p className="text-sm text-[#5E4F59]">{allDayReason}</p>}
-      {!available && !allDayReason && single && notSet && (
-        <Link href="/reglages" className={linkClass}>
+      {!available && (
+        <p id={reasonId} data-testid="raison-fermeture" className="text-sm wrap-anywhere text-[#5E4F59]">
+          {reason}
+        </p>
+      )}
+      {!available && settingsLink && (
+        <Link href="/reglages" className={`${linkClass} self-start`}>
           {t("express.setClosingTime")}
         </Link>
       )}
-      {!available && !allDayReason && single && !notSet && <p className="text-sm text-[#5E4F59]">{t("express.alreadyClosed")}</p>}
     </div>
   );
 }
@@ -202,10 +207,14 @@ export function ExpressForm(props: ExpressFormProps) {
   );
   const closingWarning = closingRefusal(closing, single, locale);
   const closingAvailable = closing.ends.length > 0;
-  // Tous les restaurants cochés sont ouverts 24 h/24 (T15d) : la raison sous l'option.
-  const allDay =
-    closing.allDay.length > 0 && closing.ends.length === 0 && closing.notSet.length === 0 && closing.closed.length === 0;
-  const allDayReason = !allDay ? null : single ? openAllDayLabel(locale) : closingWarning;
+  // Option grisée : toujours une raison (T51). Le choix de la personne n'est jamais changé à sa place (T15d).
+  function closingReason(): string | null {
+    if (closingAvailable) return null;
+    if (closingWarning === null) return t(screens.length === 0 ? "express.noScreens" : "express.closingNeedsScreen");
+    if (single && closing.allDay.length > 0) return openAllDayLabel(locale);
+    if (single && closing.closed.length > 0) return t("express.alreadyClosed");
+    return closingWarning;
+  }
   const endText =
     fin === CLOSING_END
       ? closingRecap(closing, now, single, locale)
@@ -327,11 +336,9 @@ export function ExpressForm(props: ExpressFormProps) {
             <ClosingChoice
               checked={fin === CLOSING_END}
               onChange={() => setFin(CLOSING_END)}
-              available={closingAvailable}
-              single={single}
+              reason={closingReason()}
+              settingsLink={closing.notSet.length > 0}
               endsAt={single ? closing.ends[0]?.endsAt : undefined}
-              notSet={single && closing.notSet.length > 0}
-              allDayReason={allDayReason}
               locale={locale}
               t={t}
             />
