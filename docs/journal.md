@@ -2,6 +2,43 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-17 00:40 — Session automatique
+- Tickets fusionnés (5), tous relecteur **APPROUVÉ** et QA **VALIDÉ** :
+  - **T58c, avec T58a — plus d'écran noir après une réactivation** (commit de fusion 65785b6).
+    - **Avant** : si le commerçant avait remplacé un visuel sans cliquer « Publier », désactiver puis réactiver le client laissait l'écran vide, alors que la page disait « Publié ».
+    - **Maintenant** : l'écran remontre ce qui était publié. Corrigés aussi : un faux « échec d'envoi » sur un écran éteint, et « Arrêt incomplet » qui restait affiché alors que l'arrêt était fini.
+  - **T59 — messages justes** (commit de fusion 708ae1d, 1 tour).
+    - Publication coupée parce que vous avez désactivé le client : la page disait « l'équipe Tevee est prévenue », alors que personne ne l'était. Elle dit maintenant que la publication a été interrompue par l'équipe Tevee et qu'on peut réessayer.
+    - Corrigés aussi : la réponse de « Pause » / « Reprendre » qui pouvait ne pas s'afficher, et deux aides inexactes dans « Diffusion express ».
+  - **T60 — rien d'un ancien client ne reste dans Xibo** (commit de fusion c762802, 2 tours). Si un écran passe à un client aussitôt désactivé, sa liste Xibo est vidée tout de suite. Avant, l'ancien contenu y restait jusqu'à la réactivation (sans s'afficher).
+  - T58c, T59 et T60 ont été vérifiés **ensemble** : 666 fichiers, 12 833 tests, tous verts ; construction verte. Les derniers petits changements de T60 (tests et documentation seulement) ont été lancés à part, verts aussi.
+  - **T61 — dernières petites phrases** (commit de fusion 6c95dc2, 2 tours ; vérification **verte** : 674 fichiers, 12 915 tests ; construction verte). Le récapitulatif de « Diffusion express » cite chaque écran une seule fois. Après une publication ratée, la phrase nomme le bon bouton : « Publier sur l'écran ».
+- Prêt, **pas encore fusionné : T62 — « Aujourd'hui sur vos écrans »** (branche `feat/T62-aujourdhui`, 9455484 ; relecteur **APPROUVÉ**, QA **VALIDÉ**). Il manque la vérification complète (environ 45 minutes).
+  - **Le défaut, à corriger en priorité** : sur l'accueil du commerçant, ce bloc dit **toujours** « Rien de programmé aujourd'hui », même pendant une campagne. Il n'avait jamais été branché.
+  - **Après la fusion** : il montre les campagnes et diffusions express du jour, avec « Terminé », « En cours » ou « À venir ».
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - Le backlog était presque vide : l'application a été comparée à `docs/produit.md`, en lecture seule. Aucun défaut d'isolation entre clients trouvé. Plusieurs vrais manques, devenus **T62 à T69**. Les plus importants avant un vrai client :
+    - **T63** : aucun guide d'installation, et aucune commande pour mettre à jour la base ;
+    - **T64** : aucune sauvegarde prévue ;
+    - **T65** : si le programme de fond s'arrête, personne n'est prévenu, et chaque commerçant lit que son écran ne répond plus alors qu'il marche.
+  - Une vérification complète a été perdue ce soir (30 minutes) : un essai dans Chrome lancé en même temps a saturé la mémoire. La règle est ajoutée au manuel.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 22:30 UTC : paiement refusé ou limite de dépense atteinte). Déjà signalé.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant ; une réponse courte suffit) :
+  1. Sur votre serveur, l'application tourne-t-elle avec Docker ou directement (systemd) ? Le guide suivra ce choix.
+  2. Où garder les sauvegardes, hors du serveur, et combien de temps ?
+  3. Quel service extérieur doit vous prévenir si l'application ne répond plus ? Si vous n'en avez pas, dites-le.
+  4. Voulez-vous que l'application invite les commerçants par e-mail ? Aujourd'hui, vous transmettez le mot de passe vous-même.
+- À vérifier par Mehdi sur le vrai Xibo, avec des clients et écrans de test :
+  1. Publier une image. La remplacer par une vidéo **sans** cliquer « Publier ». Désactiver puis réactiver le client : l'écran doit remontrer l'image. Cliquer « Publier » : seule la vidéo doit rester.
+  2. Publier une vidéo seule sur un écran éteint, désactiver le client, rallumer l'écran : rien ne doit s'afficher. Réactiver : la vidéo revient et la page finit par dire « Publié ».
+  3. Publier chez un client A, donner l'écran à un client B et désactiver B aussitôt. Dans Xibo, la liste `tevee-ecran-…` doit se vider en quelques instants et l'écran montrer la mise en page par défaut. Réactiver B : rien de A ne doit revenir.
+  4. Publier une vidéo un peu lourde sur un écran allumé. Pendant « Téléchargée par l'écran », désactiver puis réactiver le client. La page doit dire que la publication a été interrompue, sans nouvelle alerte chez vous. « Publier sur l'écran » doit ensuite marcher.
+  5. Couper l'accès à Xibo, désactiver un client : la fiche dit « Arrêt incomplet ». Rétablir l'accès, cliquer « Relancer l'arrêt » : l'arrêt doit se terminer.
+  6. Toujours valables : les essais sur téléphone de l'entrée du 2026-12-16 18:45 (double appui).
+- Prochain ticket : **T62** (vérification complète, fusion), puis **T63**, **T64** et **T65**.
+
 ## 2026-12-16 21:45 — Session automatique
 - Tickets fusionnés (1) :
   - **T58b — messages justes côté commerçant** (commit de fusion f79eb41, 2 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 651 fichiers, 12 567 tests ; construction verte).
