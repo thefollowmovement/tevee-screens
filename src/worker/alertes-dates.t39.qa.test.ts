@@ -34,6 +34,15 @@ afterEach(async () => {
 });
 afterAll(closeSharedDatabase);
 
+/**
+ * JSON sans ses identifiants (UUID) ni ses dates ISO, complets seulement : tirés
+ * au hasard ou de l'heure, ils peuvent contenir « 500 » (ex. `…:47.500Z`).
+ */
+const jsonWithoutIds = (value: unknown) =>
+  JSON.stringify(value)
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, "<uuid>")
+    .replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g, "<date>");
+
 const CASES: [string, string, string][] = [
   ["juste avant le passage à l'heure d'été", "2026-03-29T00:59:59Z", "29/03/2026 01:59"],
   ["juste après le passage à l'heure d'été", "2026-03-29T01:00:00Z", "29/03/2026 03:00"],
@@ -175,7 +184,7 @@ describe("QA T39 tour 2 — arrêt d'une diffusion express partagée en échec, 
           ? "Une diffusion express n'a pas pu être lancée ou arrêtée. Ouvrez la page « Diffusion express » pour voir son état."
           : "An express broadcast couldn't be started or stopped. Open the “Express broadcast” page to see its status.",
       ]);
-      expect(JSON.stringify([overview, texts])).not.toMatch(/SECRET|\/api|500/);
+      expect(jsonWithoutIds([overview, texts])).not.toMatch(/SECRET|\/api|500/);
     }
   });
 });

@@ -15,7 +15,10 @@
 //   du payload via la garde avec un contexte limité à `job.clientId`.
 // - Résultat incertain (Xibo a peut-être fait l'action) : on ne rejoue que si
 //   le handler sait vérifier (`verifyUncertain`), sinon échec explicite.
+// - Deux files (T54, ./queues.ts) : la boucle prend les tâches longues de vidéo
+//   à part. Sans file précisée, toutes les tâches sont prises.
 import { and, asc, eq, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import {
   AccessDeniedError,
   createDataAccess,
@@ -30,6 +33,7 @@ import { XiboError, XiboUnavailableError, XiboUnexpectedResponseError } from "@/
 import { openJobFailedAlert, resolveJobAlerts } from "../alerts";
 import { errorMessage, jobAccessContext, type WorkerDeps } from "../deps";
 import { logNamedError } from "../log-text";
+import { queueCondition, type JobQueue } from "./queues";
 
 export type JobOutcome =
   | {
@@ -53,8 +57,12 @@ export type JobOutcome =
     }
   /** À refaire tout de suite (statut « à faire », sans compter un essai) : ex. nouvelle demande arrivée pendant la tâche. */
   | { status: "requeue"; message: string }
-  /** Rien n'est en échec, mais il faut attendre (ex. écran hors ligne) ; revérifié plus tard. */
-  | { status: "waiting"; message: string; retryInMs?: number }
+  /**
+   * Rien n'est en échec, mais il faut attendre (ex. écran hors ligne) ; revérifié plus tard.
+   * `payloadKey` (T54) : cette seule clé du payload est remplacée, dans la même
+   * écriture que le passage « en attente » (changement de file atomique).
+   */
+  | { status: "waiting"; message: string; retryInMs?: number; payloadKey?: { key: string; value: unknown } }
   /**
    * Échec définitif décidé par le handler, avec un message lisible. `alert: false` :
    * arrêt voulu par l'équipe Tevee (ex. client désactivé), donc sans alerte.
@@ -73,6 +81,8 @@ export class JobRetryableError extends Error {
 
 export interface JobRun {
   job: Job;
+  /** File d'où vient la tâche (T54) ; absent : toutes les tâches sont prises par la même boucle. */
+  queue?: JobQueue;
   /** Contexte d'accès limité au client du job : toute relecture passe par `data` avec lui. */
   access: AccessContext;
   data: DataAccess;
@@ -117,14 +127,20 @@ export const INTERNAL_ERROR_FINAL = "Erreur interne : l'équipe Tevee a été al
  * tâche « en attente » passe selon l'heure prévue de sa reprise (T50). Sinon,
  * des tâches anciennes qui rendent la main toutes les 10 s (écrans en
  * téléchargement) passeraient toujours devant une demande plus récente.
+ * `queue` (T54) : seulement les tâches de cette file ; absent : toutes.
  */
-export async function claimNextJob(deps: Pick<WorkerDeps, "db" | "now" | "config">): Promise<Job | null> {
+export async function claimNextJob(
+  deps: Pick<WorkerDeps, "db" | "now" | "config">,
+  queue?: JobQueue,
+): Promise<Job | null> {
   const now = deps.now();
   const leaseUntil = new Date(now.getTime() + deps.config.jobLeaseMs);
   const candidate = deps.db
     .select({ id: jobs.id })
     .from(jobs)
-    .where(and(inArray(jobs.status, [...ACTIVE]), or(isNull(jobs.runAfter), lte(jobs.runAfter, now))))
+    .where(
+      and(inArray(jobs.status, [...ACTIVE]), or(isNull(jobs.runAfter), lte(jobs.runAfter, now)), queueCondition(queue)),
+    )
     .orderBy(
       sql`(CASE WHEN ${jobs.status} = 'waiting' THEN coalesce(${jobs.runAfter}, ${jobs.createdAt}) ELSE ${jobs.createdAt} END)`,
       asc(jobs.createdAt),
@@ -164,9 +180,14 @@ function refusal(job: Job, handlers: JobHandlers): string | null {
 /**
  * Prend un job et l'exécute. Renvoie false s'il n'y avait rien à faire.
  * Ne lève pas d'erreur (sauf base de données indisponible).
+ * `options.queue` (T54) : file où prendre la tâche ; absent : toutes les tâches.
  */
-export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promise<boolean> {
-  const job = await claimNextJob(deps);
+export async function runNextJob(
+  deps: WorkerDeps,
+  handlers: JobHandlers,
+  options: { queue?: JobQueue } = {},
+): Promise<boolean> {
+  const job = await claimNextJob(deps, options.queue);
   if (!job) return false;
   let lease = job.runAfter!;
   let leaseLost = false;
@@ -185,7 +206,7 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
    * Écrit l'état du job, seulement si on détient toujours son bail (et si la
    * condition `extra` est vraie). Renvoie true si la ligne a été écrite.
    */
-  const writeIf = (patch: Partial<typeof jobs.$inferInsert>, extra?: SQL) =>
+  const writeIf = (patch: PgUpdateSetSource<typeof jobs>, extra?: SQL) =>
     serial(async () => {
       const rows = await deps.db
         .update(jobs)
@@ -200,7 +221,7 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
       }
       return false;
     });
-  const write = async (patch: Partial<typeof jobs.$inferInsert>) => {
+  const write = async (patch: PgUpdateSetSource<typeof jobs>) => {
     await writeIf(patch);
   };
 
@@ -292,6 +313,7 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
   let steps = job.steps;
   const run: JobRun = {
     job,
+    queue: options.queue,
     access: jobAccessContext(job),
     data: createDataAccess(deps.db),
     deps,
@@ -326,7 +348,11 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
     } else if (outcome.status === "requeue") {
       await write({ status: "pending", error: outcome.message, runAfter: now });
     } else if (outcome.status === "waiting") {
+      const { payloadKey } = outcome;
       await write({
+        ...(payloadKey && {
+          payload: sql`${jobs.payload} || jsonb_build_object(${payloadKey.key}::text, ${JSON.stringify(payloadKey.value)}::jsonb)`,
+        }),
         status: "waiting",
         error: outcome.message,
         runAfter: new Date(now.getTime() + (outcome.retryInMs ?? deps.config.waitingRecheckMs)),

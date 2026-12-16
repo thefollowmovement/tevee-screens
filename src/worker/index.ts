@@ -8,7 +8,7 @@
 // connexion dédiée gardée ouverte ; refusé → message, code de sortie 1, rien
 // n'est lancé. Connexion du verrou perdue en route → arrêt propre, code 1 (à
 // relancer). PGlite : pas de verrou (un seul processus par base PGlite).
-// S'arrête proprement sur Ctrl+C (SIGINT) ou SIGTERM : la tâche en cours se
+// S'arrête proprement sur Ctrl+C (SIGINT) ou SIGTERM : la tâche en cours de chaque file (T54) se
 // termine, l'e-mail d'alerte en cours est attendu 20 s au plus (puis
 // abandonné, réservation levée), la base est fermée, puis le verrou relâché.
 // Un deuxième signal arrête tout de suite.

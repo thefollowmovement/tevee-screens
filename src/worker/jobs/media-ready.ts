@@ -121,6 +121,26 @@ export async function usingMedia<T>(
   }
 }
 
+/** Écrit le début de l'attente de ce média dans le payload de la tâche (les autres clés et médias ne sont pas touchés). */
+async function recordWaitStart(run: JobRun, xiboMediaId: number, since: Date): Promise<void> {
+  const current = sql`(CASE WHEN jsonb_typeof(${jobs.payload} -> ${MEDIA_CONVERSION_KEY}::text) = 'object' THEN ${jobs.payload} -> ${MEDIA_CONVERSION_KEY}::text ELSE '{}'::jsonb END)`;
+  await run.deps.db
+    .update(jobs)
+    .set({
+      payload: sql`${jobs.payload} || jsonb_build_object(${MEDIA_CONVERSION_KEY}::text, ${current} || jsonb_build_object(${String(xiboMediaId)}::text, ${since.toISOString()}::text))`,
+    })
+    .where(eq(jobs.id, run.job.id));
+}
+
+/**
+ * T54 : cette tâche vient d'envoyer ce média à Xibo (version longue faite dans
+ * la file vidéo) : son attente de conversion commence, pour que la suite de la
+ * publication, dans la file générale, l'attende au lieu de prendre l'original.
+ */
+export async function startConversionWait(run: JobRun, xiboMediaId: number): Promise<void> {
+  await recordWaitStart(run, xiboMediaId, run.deps.now());
+}
+
 function waitStarts(run: JobRun): Record<string, unknown> {
   const stored = run.job.payload[MEDIA_CONVERSION_KEY];
   return stored !== null && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
@@ -157,13 +177,7 @@ export async function waitForMedia(
   // Absente, illisible ou dans le futur (horloge reculée, valeur abîmée) : l'attente commence maintenant.
   if (since === null || Number.isNaN(since.getTime()) || since.getTime() > now.getTime()) {
     since = now;
-    const current = sql`(CASE WHEN jsonb_typeof(${jobs.payload} -> ${MEDIA_CONVERSION_KEY}::text) = 'object' THEN ${jobs.payload} -> ${MEDIA_CONVERSION_KEY}::text ELSE '{}'::jsonb END)`;
-    await deps.db
-      .update(jobs)
-      .set({
-        payload: sql`${jobs.payload} || jsonb_build_object(${MEDIA_CONVERSION_KEY}::text, ${current} || jsonb_build_object(${key}::text, ${now.toISOString()}::text))`,
-      })
-      .where(eq(jobs.id, job.id));
+    await recordWaitStart(run, error.xiboMediaId, now);
   }
   const waited = now.getTime() - since.getTime();
   if (waited >= deps.config.mediaConversionWaitMs) {
