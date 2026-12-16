@@ -8,7 +8,8 @@
 //   2. display group dédié à l'écran   `tevee-ecran-<screenId>`, qui contient
 //      CET écran et lui seul ; l'écran est retiré des anciens groupes dédiés
 //   3. playlist dédiée                 `tevee-ecran-<screenId>`, vidée de tout
-//      contenu qui n'est pas celui du client actuel (réattribution)
+//      contenu qui n'est pas celui du client actuel (réattribution) ; sa liste
+//      publiée y reste, même modifiée depuis sans « Publier » (T58c)
 //   4. layout plein écran qui diffuse CETTE playlist, publié
 //   5. événement « toujours » (daypart Always) sur le display group ; les
 //      événements d'un autre client sur ce groupe sont supprimés ; l'ancien
@@ -48,10 +49,10 @@
 //   d'autres écrans bloque la tâche avant toute action (alerte admin) ;
 // - réponse Xibo sans la liste des groupes d'un événement : on ne supprime
 //   rien (alerte admin).
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { SUSPEND_STEP_KEY, SUSPEND_WORKER_LABELS } from "@/server/admin/prepare-status";
 import { NotFoundError, type Screen } from "@/server/auth";
-import { campaigns, campaignXiboEvents, expressBroadcasts, screens, type JobStep } from "@/server/db/schema";
+import { campaigns, campaignXiboEvents, expressBroadcasts, jobs, media, screens, type JobStep } from "@/server/db/schema";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import {
   findOrCreateClientFolder,
@@ -72,10 +73,13 @@ import {
   type XiboLayout,
   type XiboPlaylist,
   type XiboScheduleEvent,
+  type XiboWidget,
 } from "@/server/xibo";
 import { logNamedError } from "../log-text";
 import { isJobClientActive } from "./client-active";
 import { layoutFromUsage } from "./fullscreen-content";
+import { PUBLISH_WAIT_KEY } from "./publish";
+import { PUBLISH_SENT_KEY } from "./queues";
 import { JobRefusedError, type JobHandler, type JobRun } from "./runner";
 import {
   assertScreenStillOwned,
@@ -422,19 +426,72 @@ function planEvents(
 // --- Opérations communes -------------------------------------------------------
 
 /**
- * Retire de la playlist tous les widgets qui ne correspondent pas à un élément
- * enregistré en base pour le client actuel de l'écran. À la réattribution (ou
- * à la libération) la liste de l'écran a été vidée : tout part. Le contenu
- * d'un autre client ne doit plus jamais passer sur cet écran.
+ * T58c : médias Xibo de chaque élément de la liste PUBLIÉE (l'original et sa
+ * version longue). L'instantané ne garde pas le numéro du widget : on reconnaît
+ * un élément à son média. Le média est relu dans la médiathèque du client
+ * ACTUEL : celui d'un autre client n'est jamais reconnu, même si l'instantané
+ * n'avait pas été vidé. Média disparu : aucun numéro, rien ne lui correspond.
+ */
+async function publishedXiboMedia(c: Ctx): Promise<Set<number>[]> {
+  const { clientId, publishedItems } = c.screen;
+  if (clientId === null || clientId !== c.run.job.clientId || !publishedItems?.length) return [];
+  const rows = await c.run.deps.db
+    .select({ id: media.id, original: media.xiboMediaId, loop: media.loopXiboMediaId })
+    .from(media)
+    .where(and(inArray(media.id, publishedItems.map((p) => p.mediaId)), eq(media.clientId, clientId)));
+  return publishedItems.map((p) => {
+    const row = rows.find((r) => r.id === p.mediaId);
+    return new Set([row?.original, row?.loop].filter((id): id is number => typeof id === "number"));
+  });
+}
+
+/**
+ * T58c : la playlist n'est pas exactement la liste publiée. Une publication en
+ * attente ne peut plus compter sur son envoi : elle le refera en entier, ou
+ * dira son échec (client désactivé) ; jamais « Publié » à tort.
+ */
+async function forgetSentContent(c: Ctx): Promise<void> {
+  const { deps, job } = c.run;
+  if (job.clientId === null) return;
+  await deps.db
+    .update(jobs)
+    .set({ payload: sql`${jobs.payload} - ${PUBLISH_SENT_KEY}::text - ${PUBLISH_WAIT_KEY}::text` })
+    .where(
+      and(
+        eq(jobs.type, "publish"),
+        eq(jobs.clientId, job.clientId),
+        sql`${jobs.payload} ->> 'screenId' = ${c.screen.id}`,
+        inArray(jobs.status, ["pending", "running", "waiting"]),
+      ),
+    );
+}
+
+/**
+ * Retire de la playlist tous les widgets qui ne sont ni à un élément de la
+ * liste actuelle de l'écran, ni à un élément de sa liste publiée (T58c : une
+ * modification sans « Publier » ne change pas ce que l'écran affiche). À la
+ * réattribution (ou à la libération) les deux listes ont été vidées : tout
+ * part. Le contenu d'un autre client ne doit plus jamais passer sur cet écran.
+ * Dans le doute (widget sans média, avec un média inconnu, ou en trop) : retiré.
  */
 async function emptyPlaylist(c: Ctx, playlist: XiboPlaylist): Promise<void> {
   const { run, screen, xibo } = c;
   const items = await run.data.screenItems.list(run.access, screen.id);
-  const kept = new Set(items.map((i) => i.xiboWidgetId).filter((id): id is number => id !== null));
-  for (const widget of playlist.widgets ?? []) {
-    if (kept.has(widget.widgetId)) continue;
-    await ignoreNotFound(() => xibo.deleteWidget(widget.widgetId));
-  }
+  const listed = new Set(items.map((i) => i.xiboWidgetId).filter((id): id is number => id !== null));
+  const missing = await publishedXiboMedia(c);
+  /** Ce widget montre un élément publié pas encore retrouvé (un widget par élément). */
+  const isPublished = (widget: XiboWidget): boolean => {
+    const ids = Array.isArray(widget.mediaIds) ? widget.mediaIds.map(Number) : [];
+    const found = missing.findIndex((wanted) => ids.length > 0 && ids.every((id) => wanted.has(id)));
+    if (found >= 0) missing.splice(found, 1);
+    return found >= 0;
+  };
+  const widgets = playlist.widgets ?? [];
+  // Les widgets gardés d'office d'abord : ils comptent comme éléments publiés s'ils le sont.
+  const notPublished = widgets.filter((w) => listed.has(w.widgetId)).filter((w) => !isPublished(w));
+  const toDelete = widgets.filter((w) => !listed.has(w.widgetId)).filter((w) => !isPublished(w));
+  if (missing.length > 0 || notPublished.length > 0 || toDelete.length > 0) await forgetSentContent(c);
+  for (const widget of toDelete) await ignoreNotFound(() => xibo.deleteWidget(widget.widgetId));
 }
 
 /** Le groupe dédié ne contient que cet écran : les autres écrans en sont retirés. */

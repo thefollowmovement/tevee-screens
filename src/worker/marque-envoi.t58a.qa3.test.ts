@@ -385,7 +385,7 @@ describe("QA3 T58a : la remise en service d'un écran vide sa playlist des élé
 
   // Défaut ANCIEN (déjà sur develop, sans rapport avec la marque) : prepare_screen
   // retire les widgets des éléments absents du brouillon. À passer en `it` une fois corrigé.
-  it.fails("publication FINIE, image remplacée sans « Publier », client désactivé puis réactivé : l'écran retrouve ce qui était publié", async () => {
+  it("publication FINIE, image remplacée sans « Publier », client désactivé puis réactivé : l'écran retrouve ce qui était publié", async () => {
     const first = [await makeImage()];
     await waitingWith(first);
     online();
