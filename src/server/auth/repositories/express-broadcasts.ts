@@ -177,11 +177,16 @@ export async function requestExpressSync(
   const active = await findActiveExpressJob(tx, broadcast);
   if (active) {
     const counter = sql`(${jobs.payload} -> ${EXPRESS_SYNC_REQUESTS_KEY}::text)`;
+    // Demandée par quelqu'un pendant un nouvel essai automatique (T53) : elle
+    // redevient une demande normale. Son échec ouvre une alerte, sa réussite
+    // ferme celles de la diffusion, et elle a droit aux essais habituels si elle
+    // n'a pas commencé. Un simple retrait après échec garde son marqueur.
+    const isAutoRetry = sql`${jobs.payload} ->> ${EXPRESS_AUTO_RETRY_KEY}::text = 'true'`;
     const [marked] = await tx
       .update(jobs)
       .set({
-        // Demandée par quelqu'un : ce n'est plus un nouvel essai automatique (T53), son échec compte.
-        payload: sql`(${jobs.payload} - ${EXPRESS_AUTO_RETRY_KEY}::text) || jsonb_build_object(${EXPRESS_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1) || ${JSON.stringify(extra)}::jsonb`,
+        attempts: sql`(CASE WHEN ${isAutoRetry} AND ${jobs.status} = 'pending' THEN 0 ELSE ${jobs.attempts} END)`,
+        payload: sql`(CASE WHEN ${isAutoRetry} THEN ${jobs.payload} - ${EXPRESS_AUTO_RETRY_KEY}::text - ${EXPRESS_AFTER_FAILURE_KEY}::text ELSE ${jobs.payload} END) || jsonb_build_object(${EXPRESS_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1) || ${JSON.stringify(extra)}::jsonb`,
       })
       .where(and(eq(jobs.id, active.id), inArray(jobs.status, [...ACTIVE_JOB])))
       .returning();

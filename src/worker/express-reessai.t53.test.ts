@@ -197,17 +197,32 @@ describe("T53 : nouvel essai automatique du retrait", () => {
     expect(await openAlerts()).toEqual([]);
   });
 
-  it("« Réessayer l'arrêt » pendant un essai automatique : la même tâche devient une vraie demande (son échec ouvre une alerte)", async () => {
+  it("« Réessayer l'arrêt » pendant un essai automatique : la même tâche devient une vraie demande (essais habituels, alerte si elle échoue)", async () => {
     const id = await broadcast("cancelled", { event: 44 });
     await failedJob(id, { ago: 20 * MIN, afterFailure: true });
     expect(await scheduleExpressCleanups(b.deps)).toBeGreaterThan(0);
-    await db().update(jobs).set({ payload: { broadcastId: id, syncRequests: 0, afterFailure: true, autoRetry: true } }).where(and(eq(jobs.type, "sync_express"), inArray(jobs.status, ["pending"])));
+    await db().update(jobs).set({ attempts: 2, payload: { broadcastId: id, syncRequests: 0, afterFailure: true, autoRetry: true } }).where(and(eq(jobs.type, "sync_express"), inArray(jobs.status, ["pending"])));
     const { job } = await cancelExpressBroadcast(b.ctx.a, id, { data, now: b.deps.now() });
-    expect(job.payload).toMatchObject({ syncRequests: 1, afterFailure: true });
-    expect(job.payload).not.toHaveProperty("autoRetry");
+    expect(job.payload).toEqual({ broadcastId: id, syncRequests: 1 });
+    expect(job).toMatchObject({ status: "pending", attempts: 0 });
     xiboDown();
     await runAll();
     expect((await openAlerts()).map((a) => a.targetId)).toEqual([job.id]);
+  });
+
+  it("essai automatique déjà en cours : marqueurs retirés, essais inchangés ; simple retrait après échec : rien de retiré", async () => {
+    const pending = and(eq(jobs.type, "sync_express"), inArray(jobs.status, ["pending", "running"]));
+    for (const [status, markers, expected] of [
+      ["running", { afterFailure: true, autoRetry: true }, {}],
+      ["pending", { afterFailure: true }, { afterFailure: true }],
+    ] as const) {
+      const id = await broadcast("cancelled", { event: status === "running" ? 45 : 46 });
+      await db().insert(jobs).values({ type: "sync_express", clientId: b.ids.A, status, attempts: 2, createdByRole: "system", payload: { broadcastId: id, syncRequests: 0, ...markers } });
+      const { job } = await cancelExpressBroadcast(b.ctx.a, id, { data, now: b.deps.now() });
+      expect(job.payload).toEqual({ broadcastId: id, syncRequests: 1, ...expected });
+      expect(job).toMatchObject({ status, attempts: 2 });
+      await db().delete(jobs).where(pending);
+    }
   });
 
   it("plusieurs boucles en même temps : une seule tâche", async () => {

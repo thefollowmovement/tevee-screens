@@ -11,7 +11,9 @@ export const EXPRESS_AFTER_FAILURE_KEY = "afterFailure";
 /**
  * Marqueur du payload : nouvel essai automatique d'un retrait échoué (T53).
  * N'ouvre pas d'alerte (celle du premier échec reste ouverte) et laisse sa
- * place à l'essai suivant. Retiré si quelqu'un redemande le retrait entre-temps.
+ * place à l'essai suivant. Toujours avec `EXPRESS_AFTER_FAILURE_KEY` ; les deux
+ * sont retirés si quelqu'un redemande le retrait entre-temps (la tâche redevient
+ * une demande normale).
  */
 export const EXPRESS_AUTO_RETRY_KEY = "autoRetry";
 
