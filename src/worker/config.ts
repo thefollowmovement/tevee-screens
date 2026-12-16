@@ -32,8 +32,15 @@ export interface WorkerConfig {
    * défaut 15 min). Écran hors ligne : la tâche passe « en attente », sans limite.
    */
   publishDownloadTimeoutMs: number;
-  /** Intervalle de vérification pendant cette attente. */
+  /** Intervalle de vérification pendant l'attente faite sur place (T50). */
   publishPollMs: number;
+  /**
+   * T50 : durée d'attente sur place juste après l'envoi (un écran rapide finit
+   * d'un trait) ; au-delà, la tâche rend la main aux autres tâches.
+   */
+  publishInlineWaitMs: number;
+  /** T50 : délai avant la lecture suivante de l'écran, une fois la main rendue. */
+  publishRecheckMs: number;
   /**
    * Réconciliation base ↔ Xibo (T13a) : intervalle entre deux vérifications
    * (RECONCILE_INTERVAL_MS, défaut 15 min). Lecture seule côté Xibo.
@@ -62,6 +69,8 @@ export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
   screenshotGiveUpAfterMs: 24 * 3_600_000,
   publishDownloadTimeoutMs: 15 * 60_000,
   publishPollMs: 5_000,
+  publishInlineWaitMs: 10_000,
+  publishRecheckMs: 10_000,
   reconcileIntervalMs: 15 * 60_000,
   mediaConversionWaitMs: 15 * 60_000,
   mediaConversionRecheckMs: 20_000,

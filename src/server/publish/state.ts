@@ -202,6 +202,9 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
     // l'envoi…) : les étapes du précédent essai ne valent plus, tout est à
     // refaire. Le worker les réécrit dès qu'il reprend la tâche.
     if (job.status === "pending") state = "todo";
+    // T50 : tâche close pendant qu'elle attendait l'écran (ex. préparation
+    // relancée par l'équipe Tevee) : plus rien n'est « en cours ».
+    if (job.status === "failed" && state === "in_progress") state = "failed";
     return { key: s.key, label: s.label, state };
   });
   let status: PublicationStatus;
