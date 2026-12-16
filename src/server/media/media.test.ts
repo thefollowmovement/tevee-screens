@@ -346,7 +346,7 @@ describe("demande de suppression", () => {
       "l'écran « Caisse »",
       "l'écran « Vitrine »",
       "la campagne « Soldes d'hiver »",
-      "la diffusion express du 25 octobre 2026 à 02:30",
+      "la diffusion express du 25 octobre 2026 à 02:30 (heure d'hiver)",
     ]);
     expect(error.message).toContain("Retirez-le d'abord");
     expect((await allJobs()).filter((j) => j.type === "delete_media")).toHaveLength(0);
