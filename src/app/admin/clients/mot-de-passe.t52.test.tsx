@@ -54,11 +54,15 @@ describe("T52 — fenêtre « Nouveau mot de passe initial »", () => {
     await user.click(openButton());
     await user.click(screen.getByRole("button", { name: "Oui, changer le mot de passe" }));
     expect(await screen.findByRole("button", { name: /^Changement….*Léa/ })).toBeDisabled();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    // Pendant l'envoi : la fenêtre est encore là, ses deux boutons sont inactifs.
+    const dialog = screen.getByRole("dialog", { name: "Nouveau mot de passe pour Léa ?" });
+    expect(within(dialog).getByRole("button", { name: "Changement…" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Annuler" })).toBeDisabled();
     expect(Object.fromEntries(action.mock.calls[0]![1])).toEqual({ clientId: "client-a", userId: "u-lea" });
     release(created("abcde-fghjk-mnpqr-stuvw"));
     const notice = await screen.findByTestId("mot-de-passe-initial");
     expect(notice).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(notice).toHaveTextContent("Nouveau mot de passe pour Léa (lea@example.com). L'ancien ne marche plus.");
     expect(notice).toHaveTextContent("Mot de passe initial : abcde-fghjk-mnpqr-stuvw");
     expect(notice).toHaveTextContent("il ne sera plus affiché");
