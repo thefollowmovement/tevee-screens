@@ -7,25 +7,40 @@
 import { useEffect, useId, type ReactNode, type RefObject } from "react";
 import { outlineButton, roseButton } from "./styles";
 
+/** Second clic (ou suivant) d'une série, où qu'il tombe : sans effet. */
+function blockRepeatedClick(event: MouseEvent) {
+  if (event.detail <= 1) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}
+
+/** Premier appui d'une nouvelle série : un vrai clic, plus rien à ignorer. */
+function stopBlocking(event: MouseEvent) {
+  if (event.detail > 1) return;
+  window.removeEventListener("click", blockRepeatedClick, true);
+  window.removeEventListener("mousedown", stopBlocking, true);
+}
+
 /**
- * Ignore la fin d'un double clic commencé dans la fenêtre : si la réponse
- * arrive entre les deux clics, la fenêtre est déjà fermée (ou retirée de la
- * page) au second. `detail` = rang du clic dans la série, compté par le
- * navigateur (0 au clavier). S'arrête au premier appui d'une nouvelle série.
+ * Ignore la fin d'un double clic dont le premier clic ouvre ou ferme la
+ * fenêtre : le second tomberait sur un autre bouton, apparu au même endroit.
+ * `detail` = rang du clic dans la série, compté par le navigateur ; 0 au
+ * clavier, où il n'y a rien à ignorer.
  */
-function ignoreRestOfDoubleClick() {
-  const onClick = (event: MouseEvent) => {
-    if (event.detail <= 1) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  };
-  const onMouseDown = (event: MouseEvent) => {
-    if (event.detail > 1) return;
-    window.removeEventListener("click", onClick, true);
-    window.removeEventListener("mousedown", onMouseDown, true);
-  };
-  window.addEventListener("click", onClick, true);
-  window.addEventListener("mousedown", onMouseDown, true);
+function ignoreRestOfDoubleClick(event: { detail: number }) {
+  if (event.detail === 0) return;
+  window.addEventListener("click", blockRepeatedClick, true);
+  window.addEventListener("mousedown", stopBlocking, true);
+}
+
+/**
+ * Ouvre la fenêtre (clic sur le bouton d'ouverture). Le focus va sur
+ * « Annuler », premier bouton de la fenêtre : Entrée gardée enfoncée sur le
+ * bouton d'ouverture ne confirme donc jamais.
+ */
+export function openConfirmDialog(dialogRef: RefObject<HTMLDialogElement | null>, event: { detail: number }) {
+  ignoreRestOfDoubleClick(event);
+  dialogRef.current?.showModal();
 }
 
 export function ConfirmDialog({
@@ -39,7 +54,7 @@ export function ConfirmDialog({
   pendingLabel,
   children,
 }: {
-  /** Le bouton d'ouverture (désactivé pendant l'envoi) appelle `showModal()`. */
+  /** Le bouton d'ouverture (désactivé pendant l'envoi) appelle `openConfirmDialog`. */
   dialogRef: RefObject<HTMLDialogElement | null>;
   action: (formData: FormData) => void;
   /** Envoi en cours (`useActionState`) : la fenêtre se ferme quand il finit. */
@@ -78,14 +93,23 @@ export function ConfirmDialog({
           type="button"
           className={outlineButton}
           disabled={pending}
-          onClick={() => {
-            ignoreRestOfDoubleClick();
+          onClick={(event) => {
+            ignoreRestOfDoubleClick(event);
             dialogRef.current?.close();
           }}
         >
           {cancelLabel}
         </button>
-        <button type="submit" className={roseButton} disabled={pending} onClick={ignoreRestOfDoubleClick}>
+        <button
+          type="submit"
+          className={roseButton}
+          disabled={pending}
+          onClick={(event) => {
+            // Double sûreté : seul un premier clic (ou le clavier) confirme.
+            if (event.detail > 1) event.preventDefault();
+            else ignoreRestOfDoubleClick(event);
+          }}
+        >
           {pending ? pendingLabel : confirmLabel}
         </button>
         <span aria-live="polite" className="sr-only">

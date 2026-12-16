@@ -120,6 +120,59 @@ describe.each(CASES)("T52 — fenêtre de confirmation : $what", ({ what, elemen
     expect(action).toHaveBeenCalledTimes(1);
   });
 
+  /** Appui complet, au rang donné dans la série (2 = second clic d'un double clic). */
+  const press = (target: HTMLElement, detail: number) => {
+    fireEvent.mouseDown(target, { detail });
+    fireEvent.mouseUp(target, { detail });
+    fireEvent.click(target, { detail });
+  };
+
+  it("double et triple clic sur le bouton d'ouverture : « Oui » n'est pas confirmé ; un vrai clic ensuite envoie une fois", async () => {
+    show(element);
+    press(opener(), 1);
+    const dialog = screen.getByRole("dialog");
+    const yes = within(dialog).getByRole("button", { name: confirm });
+    press(yes, 2);
+    press(yes, 3);
+    expect(action).not.toHaveBeenCalled();
+    expect(dialog).toHaveAttribute("open");
+    expect(yes).toBeEnabled();
+    // Ouvrir → Annuler → ouvrir : toujours protégé.
+    press(within(dialog).getByRole("button", { name: "Annuler" }), 1);
+    expect(dialog).not.toHaveAttribute("open");
+    press(opener(), 1);
+    press(yes, 2);
+    expect(action).not.toHaveBeenCalled();
+    press(yes, 1);
+    await within(dialog).findByRole("button", { name: pending });
+    expect(action).toHaveBeenCalledTimes(1);
+    answer(result);
+    await waitFor(() => expect(dialog).not.toHaveAttribute("open"));
+  });
+
+  it("double sûreté : « Oui » refuse à lui seul un second clic (fenêtre ouverte au clavier, rien n'écoute)", () => {
+    show(element);
+    const listen = vi.spyOn(window, "addEventListener");
+    fireEvent.click(opener(), { detail: 0 });
+    expect(listen.mock.calls.filter(([type]) => type === "click" || type === "mousedown")).toEqual([]);
+    listen.mockRestore();
+    const dialog = screen.getByRole("dialog");
+    press(within(dialog).getByRole("button", { name: confirm }), 2);
+    expect(action).not.toHaveBeenCalled();
+    expect(dialog).toHaveAttribute("open");
+  });
+
+  it("clavier ou lecteur d'écran (clic sans appui de souris) : ouvrir puis confirmer marche du premier coup", async () => {
+    show(element);
+    fireEvent.click(opener(), { detail: 0 });
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: confirm }), { detail: 0 });
+    await within(dialog).findByRole("button", { name: pending });
+    expect(action).toHaveBeenCalledTimes(1);
+    answer(result);
+    await waitFor(() => expect(dialog).not.toHaveAttribute("open"));
+  });
+
   it.each([confirm, "Annuler"])("fenêtre fermée entre les deux clics sur « %s » : le second est ignoré, le clic suivant marche", async (name) => {
     const user = userEvent.setup();
     show(element);

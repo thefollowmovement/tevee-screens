@@ -5,7 +5,7 @@
 import { useActionState, useRef } from "react";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n";
 import { adminTranslator, srName } from "@/i18n/admin";
-import { ConfirmDialog } from "../confirmation";
+import { ConfirmDialog, openConfirmDialog } from "../confirmation";
 import { outlineButton } from "../styles";
 
 export function DeactivateButton({
@@ -44,7 +44,7 @@ export function DeactivateButton({
         className={outlineButton}
         disabled={pending}
         aria-describedby={describedBy}
-        onClick={() => dialogRef.current?.showModal()}
+        onClick={(event) => openConfirmDialog(dialogRef, event)}
       >
         {pending ? t("admin.deactivate.pending") : label}
         {srLabelName !== undefined && <span className="sr-only">{srName(locale, srLabelName)}</span>}

@@ -16,7 +16,7 @@ import {
   retirerEcran,
   type AdminFormState,
 } from "../gestion-actions";
-import { ConfirmDialog } from "../confirmation";
+import { ConfirmDialog, openConfirmDialog } from "../confirmation";
 import { darkButton, field, outlineButton, roseButton } from "../styles";
 
 const idle: AdminFormState = { status: "idle" };
@@ -159,7 +159,7 @@ export function RemoveButton({
   const dialogRef = useRef<HTMLDialogElement>(null);
   return (
     <div className="flex flex-col gap-2">
-      <button type="button" className={outlineButton} disabled={pending} onClick={() => dialogRef.current?.showModal()}>
+      <button type="button" className={outlineButton} disabled={pending} onClick={(event) => openConfirmDialog(dialogRef, event)}>
         {pending ? t("admin.remove.removing") : t("admin.screen.remove")}
         <span className="sr-only">{srName(locale, screenName)}</span>
       </button>

@@ -132,6 +132,36 @@ for (const { what, opener, confirm, pending } of [
   });
 }
 
+test("T52 : Entrée gardée enfoncée sur le bouton d'ouverture — jamais confirmé ; au clavier, « Oui » marche", async ({ browser }, info) => {
+  const { admin } = await open(browser, info, "entree", 6);
+  let sent = 0;
+  admin.on("request", (r) => {
+    if (r.method() === "POST" && r.headers()["next-action"] !== undefined) sent++;
+  });
+  const dialog = admin.getByRole("dialog");
+  const button = row(admin, "Alice").getByRole("button", { name: /^Nouveau mot de passe initial/ });
+  // Un nombre impair puis pair de répétitions : la fenêtre s'ouvre et se referme, « Oui » n'a jamais le focus.
+  for (const repeats of [5, 6]) {
+    await button.focus();
+    for (let i = 0; i < repeats; i++) {
+      await admin.keyboard.down("Enter");
+      expect(await admin.evaluate(() => document.activeElement?.getAttribute("type"))).toBe("button");
+    }
+    await admin.keyboard.up("Enter");
+    if ((await dialog.count()) > 0) await admin.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+  expect(sent).toBe(0);
+  await button.focus();
+  await admin.keyboard.press("Enter");
+  await expect(dialog.getByRole("button", { name: "Annuler", exact: true })).toBeFocused();
+  await admin.keyboard.press("Tab");
+  await admin.keyboard.press("Enter");
+  await expect(row(admin, "Alice").getByTestId("mot-de-passe-initial")).toBeVisible();
+  expect(sent).toBe(1);
+  await admin.context().close();
+});
+
 test("T52 : coupure du réseau pendant l'envoi — aucune fenêtre bloquée, la fiche resservira", async ({ browser }, info) => {
   const { admin, url } = await open(browser, info, "reseau", 5);
   await admin.route("**/admin/clients/**", (route) => (route.request().method() === "POST" ? route.abort() : route.fallback()));

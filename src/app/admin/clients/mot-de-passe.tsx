@@ -8,7 +8,7 @@ import { Fragment, useActionState, useRef, type ReactNode } from "react";
 import { DEFAULT_LOCALE, interpolateParts, type Locale } from "@/i18n";
 import { adminTemplate, adminTranslator, srName } from "@/i18n/admin";
 import type { UserFormState } from "../gestion-actions";
-import { ConfirmDialog } from "../confirmation";
+import { ConfirmDialog, openConfirmDialog } from "../confirmation";
 import { outlineButton } from "../styles";
 
 export function InitialPasswordNotice({
@@ -68,7 +68,7 @@ export function NewPasswordButton({
   const dialogRef = useRef<HTMLDialogElement>(null);
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
-      <button type="button" className={outlineButton} disabled={pending} onClick={() => dialogRef.current?.showModal()}>
+      <button type="button" className={outlineButton} disabled={pending} onClick={(event) => openConfirmDialog(dialogRef, event)}>
         {pending ? t("admin.newPassword.pending") : t("admin.newPassword.button")}
         <span className="sr-only">{srName(locale, user.name)}</span>
       </button>
