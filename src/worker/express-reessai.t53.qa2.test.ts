@@ -362,6 +362,64 @@ describe("T53 (QA 2) : boutons autour d'un essai automatique", () => {
     },
   );
 
+  it.each(["essai en attente", "essai en cours"] as const)(
+    "« Réessayer l'arrêt », %s, et Xibo retombe en panne : une alerte de plus au maximum, puis l'essai automatique reprend et ferme tout (tour 3)",
+    async (when) => {
+      const id = await stoppedDuringOutage();
+      b.deps.config.jobRetryBaseMs = 30_000;
+      const first = (await openAlerts()).map((a) => a.id);
+      advance(RETRY_WAIT);
+      expect(await scheduleExpressCleanups(b.deps)).toBe(1);
+      const jobId = (await jobsOf(id)).at(-1)!.id;
+      const thisJob = async () => (await jobsOf(id)).find((j) => j.id === jobId)!;
+      if (when === "essai en attente") {
+        await stop(id);
+        // Demande normale : trois passages espacés avant l'échec.
+        const tries: [string, number][] = [];
+        for (let i = 0; i < 3; i++) {
+          expect(await runAll()).toBe(1);
+          tries.push([(await thisJob()).status, (await thisJob()).attempts]);
+          expect(await scheduleExpressCleanups(b.deps)).toBe(0);
+          advance(2 * MIN);
+        }
+        expect(tries).toEqual([["pending", 1], ["pending", 2], ["failed", 3]]);
+      } else {
+        b.mock.clearFaults();
+        b.mock.control({ type: "http", path: "/api/*", delayMs: 400, status: 500, times: 1_000 });
+        const running = runNextJob(b.deps, JOB_HANDLERS);
+        while ((await thisJob()).status !== "running") await new Promise((r) => setTimeout(r, 5));
+        await stop(id);
+        await running;
+        expect((await thisJob()).status).toBe("failed");
+        b.mock.clearFaults();
+        xiboDown();
+      }
+      const added = (await openAlerts()).filter((a) => !first.includes(a.id));
+      expect(added.length).toBeLessThanOrEqual(1);
+      expect((await openAlerts()).length).toBeGreaterThan(0);
+      expect(await view(id)).toMatchObject({ status: "stopping", canCancel: true });
+      expect((await view(id)).message).toBeTruthy();
+      // La panne dure : l'essai automatique reprend seul, sans nouvelle alerte ni lignes en plus.
+      const opened = (await openAlerts()).map((a) => a.id).sort();
+      const rows = (await jobsOf(id)).length;
+      for (let i = 0; i < 4; i++) {
+        advance(RETRY_WAIT);
+        expect(await cycle()).toBe(1);
+        expect((await jobsOf(id)).at(-1)).toMatchObject({ status: "failed", payload: { autoRetry: true } });
+        expect((await openAlerts()).map((a) => a.id).sort()).toEqual(opened);
+        expect((await jobsOf(id)).length).toBeLessThanOrEqual(rows + 1);
+      }
+      expect(await leave(b.ids.screen1)).toBe("refusé");
+      b.mock.clearFaults();
+      advance(RETRY_WAIT);
+      expect(await cycle()).toBe(1);
+      expect(await row(id)).toMatchObject({ status: "cancelled", xiboEventId: null });
+      nothingLeftOf(id);
+      expect(await openAlerts()).toEqual([]);
+      expect(await leave(b.ids.screen1)).toBe("parti");
+    },
+  );
+
   it("double clic et clics répétés pendant la panne : jamais deux tâches actives, l'essai automatique reprend ensuite tout seul", async () => {
     const id = await stoppedDuringOutage();
     for (let i = 0; i < 3; i++) {
