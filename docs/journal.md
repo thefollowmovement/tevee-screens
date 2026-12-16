@@ -2,6 +2,35 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-16 18:45 — Session automatique
+- Tickets fusionnés (3), tous relecteur **APPROUVÉ** et QA **VALIDÉ** :
+  - **T55 + T55b — double clic dans les fenêtres de confirmation** (commit de fusion 223e22f ; vérification **verte** : 640 fichiers, 12 502 tests ; construction verte).
+    - **Avant** : un double clic sur « Supprimer » pouvait supprimer une campagne ou un visuel sans laisser lire la question. Sur téléphone, deux appuis rapides dans « Modifier l'écran » pouvaient publier sans le vouloir.
+    - **Maintenant** : la fenêtre reste ouverte jusqu'à la réponse et le second clic ne fait rien.
+    - Ce qui bloquait la dernière fois était un fichier de données des tests, corrigé. L'application n'a pas changé depuis.
+  - **T57 — même défaut sur d'autres boutons** (commit de fusion 35076ca, 1 tour). Vu dans Chrome avant d'être corrigé.
+    - **Avant** : un double clic sur « Retirer » retirait aussi l'élément suivant. Sur « Pause », il remettait la campagne en diffusion. Sur « Dupliquer », il faisait deux copies.
+    - **Maintenant** : un double clic compte pour un seul clic. Corrigé aussi pour « Ajouter », « Monter », « Descendre », « Reprendre » et « Réessayer la mise à jour ».
+    - Pour retirer deux éléments, il faut deux clics distincts (environ une demi-seconde entre les deux).
+  - **T56 — application rapide même avec un très gros historique** (commit de fusion 64c30e0, 1 tour). Rien ne change à l'écran.
+    - Essai avec 60 000 diffusions express : le travail de fond fait à chaque passage prend 0,4 seconde au lieu de 37.
+  - T56 et T57 ont été vérifiés **ensemble** : 644 fichiers, 12 523 tests, tous verts ; construction verte. Trois petits ajouts arrivés pendant cette longue vérification (un fichier de tests, un parcours Chrome, un commentaire) ont été lancés à part, verts aussi.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T57 étendu à quelques boutons voisins qui avaient le même défaut : une ligne de code chacun.
+  - T56 : l'index couvre toutes les tâches, pas seulement les diffusions express. C'est la forme la plus rapide dans les essais.
+  - **T58** créé : quatre petits messages trompeurs déjà notés (par exemple « échec d'envoi » alors que l'envoi a réussi).
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 17:37 UTC : paiement refusé ou limite de dépense atteinte). Déjà signalé.
+- À vérifier par Mehdi. Rien de nouveau sur le vrai Xibo pour ces tickets ; à faire **sur un vrai téléphone** (iPhone et Android), jamais testé, seulement simulé dans Chrome :
+  1. « Campagnes » et « Médiathèque » : toucher deux fois très vite « Supprimer ». La fenêtre s'ouvre, reste ouverte, rien n'est supprimé. Pareil avec « Arrêter » dans « Diffusion express ».
+  2. « Modifier l'écran », avec au moins 4 éléments : toucher deux fois très vite « Retirer » sur le premier. Un seul doit partir. Refaire avec « Ajouter », placé juste au-dessus de la barre du bas : rien ne doit être publié.
+  3. « Campagnes » : toucher deux fois très vite « Pause ». La campagne doit rester en pause. Puis « Reprendre » : elle doit rester en diffusion.
+  4. Usage normal : retirer 3 éléments, environ un par seconde. Les 3 doivent partir.
+  5. Si l'un des points 1 à 3 échoue, dites-le : il faudra une autre protection, basée sur le temps.
+  6. Toujours valables : les essais 1 à 3 de l'entrée précédente (diffusion express, T53), sur le vrai Xibo.
+- Prochain ticket : **T58**.
+
 ## 2026-12-16 15:45 — Session automatique
 - Tickets fusionnés (1) :
   - **T53 — écran bloqué après une diffusion express** (commit de fusion 525d89b, 3 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 637 fichiers, 12 465 tests ; construction verte).
