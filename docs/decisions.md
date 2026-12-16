@@ -1618,5 +1618,5 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
 - **« Rien de programmé aujourd'hui »** seulement si le planning a été lu en entier. Lecture impossible : le bloc le dit, le reste de la page s'affiche. Campagne impossible à calculer (donnée ancienne) : « Une partie du programme du jour n'a pas pu être affichée. »
 - **Longue liste** : 6 lignes (tout ce qui est en cours, puis les prochains, puis les derniers finis), le reste est compté. Plus de 6 lignes seulement si plus de 6 créneaux sont en cours.
 - **Filtre par restaurant** : le bloc garde tous les écrans, comme le résumé et les alertes (T15b2).
-- **Performance** : 9 requêtes de plus pour la page, quel que soit le nombre d'écrans et de campagnes (test T37), lues en même temps que le reste.
+- **Performance** : les lectures de la page Planning s'ajoutent, en nombre fixe quel que soit le nombre d'écrans et de campagnes (test T37), lues en même temps que le reste.
 - **Tests** : `src/app/aujourdhui.t62.test.tsx`, `src/server/planning/phase.t62.test.ts`.
