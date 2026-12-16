@@ -3,11 +3,11 @@
 // d'un compte à ses restaurants (T15c3). Le mot de passe initial d'un nouvel
 // utilisateur n'existe que dans la réponse de l'action : il est affiché ici
 // une seule fois (il disparaît au rechargement).
-import { Fragment, startTransition, useActionState, useId, useState, type FormEvent, type ReactNode } from "react";
+import { startTransition, useActionState, useId, useState, type FormEvent } from "react";
 import { RESTAURANT_FORM_IDLE } from "@/components/restaurant-form-state";
 import { FormMessage } from "@/components/restaurant-settings-form";
-import { DEFAULT_LOCALE, interpolateParts, type Locale } from "@/i18n";
-import { adminTemplate, adminTranslator, srName } from "@/i18n/admin";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n";
+import { adminTranslator, srName } from "@/i18n/admin";
 import {
   creerClient,
   creerRestaurant,
@@ -17,6 +17,7 @@ import {
   type UserFormState,
 } from "../gestion-actions";
 import { darkButton, field, outlineButton } from "../styles";
+import { InitialPasswordNotice } from "./mot-de-passe";
 
 export interface RestaurantOption {
   id: string;
@@ -298,25 +299,13 @@ export function NewUserForm({
         <ErrorMessage state={state} />
       </form>
       {state.status === "created" && (
-        <div
-          role="status"
-          data-testid="mot-de-passe-initial"
-          className="flex flex-col gap-2 rounded-2xl border-2 border-prune-noir bg-creme p-4 text-prune-noir"
+        <InitialPasswordNotice
+          title={t("admin.newUser.created", { name: state.name, email: state.email })}
+          password={state.initialPassword}
+          locale={locale}
         >
-          <p className="font-bold wrap-anywhere">{t("admin.newUser.created", { name: state.name, email: state.email })}</p>
           {state.access && <p data-testid="acces-nouveau-compte" className="wrap-anywhere">{t("admin.newUser.access", { access: state.access })}</p>}
-          <p>
-            {t("admin.newUser.password")}{" "}
-            <code className="rounded bg-white px-2 py-1 font-mono text-base break-all select-all">{state.initialPassword}</code>
-          </p>
-          <p className="text-sm">
-            {interpolateParts<ReactNode>(adminTemplate(locale, "admin.newUser.passwordNote"), {
-              strong: <strong>{t("admin.newUser.passwordNoteStrong")}</strong>,
-            }).map((part, i) => (
-              <Fragment key={i}>{part}</Fragment>
-            ))}
-          </p>
-        </div>
+        </InitialPasswordNotice>
       )}
     </div>
   );

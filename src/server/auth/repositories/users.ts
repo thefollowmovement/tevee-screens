@@ -20,6 +20,7 @@ import {
 } from "../context";
 import { hasForbiddenCharacters } from "@/server/text";
 import { NotFoundError, ValidationError } from "../errors";
+import { storePasswordHash } from "../password-storage";
 
 export type User = typeof users.$inferSelect;
 export interface UserCreate {
@@ -270,6 +271,51 @@ export function usersRepository(db: Database) {
         if (isUniqueViolation(error)) throw new ValidationError({ key: "admin.error.emailTaken" });
         throw error;
       }
+    },
+
+    /**
+     * Équipe Tevee hors espace (T52) : remplace le mot de passe d'un
+     * utilisateur ACTIF de CE client par un autre, DÉJÀ HACHÉ par better-auth,
+     * et ferme toutes ses sessions. Tout ou rien (une transaction, journal
+     * compris). Compte de l'équipe Tevee ou d'un autre client : introuvable.
+     * Le journal ne reçoit ni le mot de passe ni son empreinte.
+     */
+    async resetClientUserPasswordHash(
+      ctx: AccessContext,
+      target: { clientId: string; userId: string },
+      passwordHash: string,
+    ): Promise<User> {
+      requireGlobalAdmin(ctx);
+      assertIdentifier(target.clientId, "utilisateur");
+      assertIdentifier(target.userId, "utilisateur");
+      if (typeof passwordHash !== "string" || passwordHash === "") {
+        throw new ValidationError("Mot de passe manquant.");
+      }
+      return db.transaction(async (tx) => {
+        const [client] = await tx
+          .select({ active: clients.active })
+          .from(clients)
+          .where(eq(clients.id, target.clientId))
+          .for("share");
+        // Verrou : deux demandes simultanées, ou une désactivation, passent l'une après l'autre.
+        const [user] = await tx
+          .select()
+          .from(users)
+          .where(and(eq(users.id, target.userId), eq(users.clientId, target.clientId), eq(users.role, "client")))
+          .for("update");
+        if (!client || !user) throw new NotFoundError("utilisateur");
+        if (!client.active) throw new ValidationError({ key: "admin.error.clientInactivePassword" });
+        if (!user.active) throw new ValidationError({ key: "admin.error.userInactivePassword" });
+        await storePasswordHash(tx, user.id, passwordHash);
+        await writeAudit(tx, ctx, {
+          action: "user.password_reset",
+          targetType: "user",
+          targetId: user.id,
+          clientId: target.clientId,
+          details: { email: user.email, via: "admin" },
+        });
+        return user;
+      });
     },
 
     /** Le rôle et le client d'un utilisateur ne changent jamais ici. */
