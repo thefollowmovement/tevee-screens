@@ -216,21 +216,36 @@ test("téléphone / ordinateur : pas de défilement horizontal, zones cliquables
 
 test("fichiers servis : en-têtes de sécurité ; Martin n'atteint pas le média du Comptoir ; pas de « Débloquer » côté client", async ({ browser }, info) => {
   const comptoir = await login(browser, "gerant@lecomptoir.example.com", ip(info.project.name, 5));
-  const own = await comptoir.request.get("/api/medias/00000000-0000-4000-8000-000000000003/fichier");
-  // Média de démonstration : fichier peut-être absent (404) ; s'il est là, en-têtes vérifiés.
-  if (own.status() === 200) {
-    expect(own.headers()["x-content-type-options"]).toBe("nosniff");
-    expect(own.headers()["content-security-policy"]).toContain("sandbox");
-    expect(own.headers()["cache-control"]).toMatch(/^private/);
-  }
+  // Fichier réel (T48) : envoyé ici même, donc toujours servi et toujours vérifié
+  // (le média de démonstration, lui, n'a pas de fichier sur le disque).
+  const upload = await comptoir.request.fetch(`/api/medias?nom=${encodeURIComponent(`En-têtes ${info.project.name}.png`)}`, {
+    method: "POST",
+    headers: { origin: new URL(comptoir.url()).origin, "x-espace-client": COMPTOIR, "content-type": "application/octet-stream" },
+    data: TINY_PNG,
+  });
+  expect(upload.status()).toBe(201);
+  const mediaId = ((await upload.json()) as { media: { id: string } }).media.id;
+  expect(mediaId).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  // (Sa vignette, elle, est fabriquée par le worker, absent ici.)
+  const own = await comptoir.request.get(`/api/medias/${mediaId}/fichier`);
+  expect(own.status()).toBe(200);
+  expect((await own.body()).equals(TINY_PNG)).toBe(true);
+  expect(own.headers()["content-type"]).toBe("image/png");
+  expect(own.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(own.headers()["content-security-policy"]).toBe("default-src 'none'; img-src 'self'; media-src 'self'; sandbox");
+  expect(own.headers()["cache-control"]).toBe("private, no-cache");
+  expect(own.headers()["content-disposition"]).toBe("inline");
   await comptoir.goto("/mediatheque");
   await expect(comptoir.getByRole("button", { name: /Débloquer/ })).toHaveCount(0);
   await comptoir.context().close();
 
   const martin = await login(browser, "contact@boulangerie-martin.example.com", ip(info.project.name, 6));
-  for (const kind of ["fichier", "vignette"]) {
-    const r = await martin.request.get(`/api/medias/00000000-0000-4000-8000-000000000003/${kind}`);
-    expect(r.status()).toBe(404);
+  // Même un fichier qui existe vraiment sur le disque : introuvable pour un autre client.
+  for (const id of [mediaId, "00000000-0000-4000-8000-000000000003"]) {
+    for (const kind of ["fichier", "vignette"]) {
+      const r = await martin.request.get(`/api/medias/${id}/${kind}`);
+      expect(r.status(), `${id} ${kind}`).toBe(404);
+    }
   }
   // Martin envoie avec l'en-tête du Comptoir : refusé.
   const forged = await martin.request.fetch("/api/medias?nom=intrus.png", {
