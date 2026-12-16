@@ -1525,3 +1525,29 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 **Écarté** : laisser partir l'écran malgré un retrait échoué, en comptant sur la préparation de l'écran pour nettoyer. Elle ne supprime jamais un événement partagé avec d'autres écrans : la diffusion de l'ancien client pouvait continuer chez le nouveau.
 
 Remplace la phrase de T33c « même terminée, une diffusion empêche de changer de client ».
+
+## 2026-12-16 — T56 : un index pour l'historique des diffusions express
+**Problème** : pour chaque diffusion express, la base relisait toutes les tâches du client. Invisible aujourd'hui, mais avec un très gros historique chaque passage du worker durait plus de 30 secondes.
+
+**Décision** : un index `jobs_client_broadcast_type_idx` sur `jobs (client_id, payload ->> 'broadcastId', type)` (migration 0019). Il ne fait qu'ajouter l'index : aucune donnée, aucune requête et aucune règle ne change.
+
+**Mesure** (ponctuelle, hors de la suite de tests) : PostgreSQL 16 local jetable, 20 clients dont un avec un tiers des données, 60 000 diffusions, 120 000 tâches de diffusion et 40 000 autres. Médianes ; les durées varient beaucoup d'un lancement à l'autre (machine partagée).
+
+| Lecture | Avant → après |
+|---|---|
+| Worker, passage entier (`scheduleExpressCleanups`) | 37 à 39 s → 0,4 s |
+| dont nouveaux essais (`scheduleExpressRetries`) | 220 à 430 → 26 ms |
+| Changer un écran de client (`hasLiveExpress`, pire cas mesuré) | 1 240 à 1 970 → 6 ms |
+| Page « Diffusion express », dernières tâches de 20 diffusions | 27 à 64 → 1 à 3 ms |
+| Ajouter une tâche | environ 0,3 ms avant comme après ; par lot de 40 000, 4 à 10 millionièmes de seconde de plus par tâche |
+
+Les diffusions choisies par le worker et les réponses sont identiques avant et après. L'index pèse 5,9 Mo pour une table de 64 Mo ; sa création bloque les écritures sur les tâches environ 0,2 s à ce volume.
+
+**Autres formes essayées et écartées** :
+- **Limité aux tâches de diffusion** (la piste de départ) : PostgreSQL n'utilise pas les statistiques d'un index limité, et se trompe dans ses calculs. Le worker passait à 1,1 s au lieu de 0,4 s, et la page du plus gros client relisait encore toutes ses tâches (30 ms pour 60 diffusions). Gain de place : 1 Mo seulement.
+- **Sans le type** : ignoré tant que la base n'a pas de statistiques (juste après une restauration). Le passage durait alors 54 s.
+- **Le type en premier** : bon partout, mais il prend la place de l'index de T37 pour les listes.
+
+**Statistiques pas à jour** : l'index sert quand même. Base jamais analysée : 0,3 s par passage. Index ajouté sans nouvelle analyse : 1,1 s, et 60 diffusions d'un gros client restent à 39 ms. PostgreSQL refait l'analyse tout seul quand assez de tâches ont changé ; rien à faire au volume d'aujourd'hui.
+
+**Tests** : `src/worker/express-index.t56.test.ts` demande à la base comment elle lit les vraies requêtes (jamais une durée) et échoue si l'index est retiré ; `src/server/db/migration-0019.t56.test.ts` vérifie la migration sur une base déjà remplie.
