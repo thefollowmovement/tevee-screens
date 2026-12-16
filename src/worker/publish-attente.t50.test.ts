@@ -201,9 +201,10 @@ describe("rendre la main pendant le téléchargement", () => {
     }
     expect(calls(COLLECT, from)).toHaveLength(3);
     expect(calls(CAPTURE, from)).toEqual([]);
+    // T59 : « l'équipe Tevee est prévenue » est vrai, une alerte est ouverte.
     expect(await alertsOf(jobId)).toHaveLength(1);
     const state = await getPublicationState(b.ctx.a, s1.id, data);
-    expect(state).toMatchObject({ status: "failed", canRetry: true });
+    expect(state).toMatchObject({ status: "failed", canRetry: true, messageRef: { key: "publication.failed.downloaded" } });
     expect(state.steps.map((s) => s.state)).toEqual(["done", "failed", "todo"]);
   });
 
@@ -404,10 +405,12 @@ describe("écran hors ligne, retiré ou client désactivé pendant l'attente", (
   });
 
   it("préparation relancée pour le même client → publication close, plus aucune étape « en cours »", async () => {
-    const { s1 } = await publishHeld();
+    const { s1, jobId } = await publishHeld();
     await assignScreen(b.ctx.admin, s1.id, b.ids.A, "Vitrine", { data, storageDir: b.deps.config.storageDir });
     const state = await getPublicationState(b.ctx.a, s1.id, data);
-    expect(state).toMatchObject({ status: "failed", canRetry: true });
+    // T59 : aucune alerte, donc jamais « l'équipe Tevee est prévenue ».
+    expect(state).toMatchObject({ status: "failed", canRetry: true, messageRef: { key: "publication.interrupted" } });
+    expect(await alertsOf(jobId)).toEqual([]);
     expect(state.steps.map((s) => s.state)).toEqual(["done", "failed", "todo"]);
   });
 
@@ -425,6 +428,11 @@ describe("écran hors ligne, retiré ou client désactivé pendant l'attente", (
     expect(calls(/library\/assign/, from)).toEqual([]);
     expect(widgetsOf(s1.xiboPlaylistId!)).toHaveLength(1);
     expect(await alertsOf(jobId)).toEqual([]);
+    // T59 : ce que lit le commerçant une fois réactivé.
+    await setClientActive(b.ctx.admin, b.ids.A, true, { data, now: b.deps.now() });
+    const state = await getPublicationState(b.ctx.a, s1.id, data);
+    expect(state).toMatchObject({ status: "failed", canRetry: true, messageRef: { key: "publication.interrupted" } });
+    await expect(getPublicationState(b.ctx.b, s1.id, data)).rejects.toThrow(NotFoundError);
   });
 });
 

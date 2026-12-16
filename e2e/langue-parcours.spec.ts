@@ -103,7 +103,7 @@ test("parcours complet en anglais : connexion, Mes écrans, publier, campagne, d
     await expect(page.getByTestId("recap-fin")).toHaveText("for 1 hour");
     await expectEnglish(page, "Express broadcast");
     await page.getByRole("button", { name: "Broadcast now" }).click();
-    await expect(page.getByTestId("erreur-formulaire")).toHaveText("Check the fields marked below.");
+    await expect(page.getByTestId("erreur-formulaire")).toHaveText("Check the fields marked in the form.");
     await expect(page.getByTestId("erreur-champ-mediaId")).toHaveText("Choose the design to broadcast.");
     await expectEnglish(page, "Express broadcast (refused)");
 

@@ -71,6 +71,8 @@ const SOURCE_S = 2;
 const REPEATS = 5;
 const WAITING = "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.";
 const NOT_SENT = "Le contenu n'a pas pu être envoyé.";
+/** T59 : publication arrêtée par la désactivation, sans alerte (l'échec ne promet plus « l'équipe Tevee est prévenue »). */
+const INTERRUPTED = "La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer.";
 const PUBLISHED = "Publié : l'affichage est confirmé par une capture de l'écran.";
 
 let b: Bench;
@@ -309,6 +311,7 @@ describe("QA T58a : page de l'écran, client désactivé pendant l'attente de l'
       const page = await screenPage();
       expect(page).toContain(PUBLISHED);
       expect(page).not.toContain(NOT_SENT);
+      expect(page).not.toContain(INTERRUPTED);
       expect(await listInXibo()).toEqual([kind === "version longue" ? loopOf(video.id) : video.xiboMediaId]);
       expect((await readExpected(db(), b.ids.screen1, now()))?.publishedItems).toMatchObject([{ xiboMediaId: video.xiboMediaId }]);
     },
@@ -324,6 +327,7 @@ describe("QA T58a : page de l'écran, client désactivé pendant l'attente de l'
     await recheck();
     expect(await screenPage()).toContain(WAITING);
     expect(await screenPage()).not.toContain(NOT_SENT);
+    expect(await screenPage()).not.toContain(INTERRUPTED);
     expect(await screenPage("en")).toContain("The screen is offline: publishing will resume on its own");
   });
 
@@ -346,7 +350,7 @@ describe("QA T58a : page de l'écran, client désactivé pendant l'attente de l'
     await setActive(true);
     await drain();
     const page = await screenPage();
-    expect(page).toContain(NOT_SENT);
+    expect(page).toContain(INTERRUPTED);
     expect(page).toContain("2 modifications pas encore publiées");
     await requestPublish(b.ctx.a, b.ids.screen1, data);
     await drain();
@@ -431,7 +435,7 @@ describe("QA T58a : page de l'écran, client désactivé pendant l'attente de l'
     expect(await listInXibo()).toEqual([loop]);
     await setActive(true);
     await drain();
-    expect(await screenPage()).toContain(NOT_SENT);
+    expect(await screenPage()).toContain(INTERRUPTED);
   });
 
   it.each([
@@ -468,7 +472,7 @@ describe("QA T58a : page de l'écran, client désactivé pendant l'attente de l'
     await setActive(true);
     await recheck();
     const page = await screenPage();
-    expect({ status: (await job(jobId)).status, page: page.includes(NOT_SENT) ? NOT_SENT : page.includes(WAITING) ? WAITING : "autre" }).toEqual({
+    expect({ status: (await job(jobId)).status, page: page.includes(NOT_SENT) ? NOT_SENT : page.includes(INTERRUPTED) ? INTERRUPTED : page.includes(WAITING) ? WAITING : "autre" }).toEqual({
       status: "waiting",
       page: WAITING,
     });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { translateRef } from "@/i18n";
+import { JOB_REPLACED_BY_ASSIGNMENT } from "@/server/auth/job-replaced";
 import {
   countPendingChanges,
+  PUBLISH_CLIENT_INACTIVE,
   PUBLISH_MEDIA_DELETING,
   PUBLISH_MEDIA_NOT_READY,
   publicationState,
@@ -122,5 +125,26 @@ describe("T08c : étapes et raison d'un refus", () => {
       expect(failed(technical).message).toContain("n'a pas pu être envoyé");
     }
     expect(readableRefusal(PUBLISH_MEDIA_DELETING(""))).toBeNull();
+  });
+
+  // T59 : arrêts sans alerte (client désactivé, écran préparé de nouveau), à chaque étape.
+  it.each([PUBLISH_CLIENT_INACTIVE, JOB_REPLACED_BY_ASSIGNMENT])("« %s » : jamais « l'équipe Tevee est prévenue », ni le texte brut", (error) => {
+    for (const s of [
+      [],
+      steps("failed", "pending", "pending"),
+      steps("succeeded", "failed", "pending"),
+      steps("succeeded", "succeeded", "failed"),
+    ]) {
+      const stopped = publicationState({ ...base, status: "failed", steps: s, error });
+      expect(stopped.canRetry).toBe(true);
+      expect(stopped.message).toBe("La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer.");
+      expect(translateRef("en", stopped.messageRef)).toBe(
+        "Publishing was interrupted by a change the Tevee team made. You can try again.",
+      );
+      // Le même échec pour une autre raison a ouvert une alerte : il le dit.
+      const alerted = publicationState({ ...base, status: "failed", steps: s, error: "Xibo a répondu 500" });
+      expect(alerted.message).toContain("l'équipe Tevee est prévenue");
+      expect(translateRef("en", alerted.messageRef)).toContain("the Tevee team has been notified");
+    }
   });
 });

@@ -208,6 +208,7 @@ export const en: Dictionary = {
     "The content was sent, but the screen didn't download it in time. You can try again; the Tevee team has been notified.",
   "publication.failed.confirmed":
     "The content was sent, but we couldn't confirm it's showing with a snapshot. You can try again; the Tevee team has been notified.",
+  "publication.interrupted": "Publishing was interrupted by a change the Tevee team made. You can try again.",
   "publication.screenNotReady":
     "This screen isn't ready yet: the Tevee team is finishing setting it up. Try again a little later.",
   "publication.mediaDeleting": "The file “{name}” is being deleted: remove it from the list, then publish again.",
@@ -832,7 +833,7 @@ export const en: Dictionary = {
     "“{name}” isn't ready yet: the Tevee team is finishing its setup. Try again a little later.",
   "expressError.sharedDenied":
     "This broadcast also plays on screens at other restaurants: only the account owner can stop it.",
-  "expressAction.formInvalid": "Check the fields marked below.",
+  "expressAction.formInvalid": "Check the fields marked in the form.",
   "expressAction.formBroken": "The form isn't valid: reload the page and start again.",
   "expressAction.choiceNotFound":
     "A chosen design or screen can't be found: it may have been deleted in the meantime. Reload the page.",

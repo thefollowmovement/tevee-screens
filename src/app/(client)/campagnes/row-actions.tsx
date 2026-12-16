@@ -62,9 +62,19 @@ export function CampaignRowActions({
   const dialogRef = useRef<HTMLDialogElement>(null);
   // Le message affiché est celui de la DERNIÈRE action lancée : les états des
   // autres actions restent en mémoire et ne doivent jamais masquer un refus.
-  const [last, setLast] = useState<"pause" | "resume" | "copy" | "delete" | null>(null);
-  const states = { pause: pauseOnlyState, resume: resumeState, copy: copyState, delete: deleteState };
-  const state = last ? states[last] : ACTION_IDLE;
+  // Rien tant que sa réponse n'est pas là (T59, comme la médiathèque, T58b).
+  // Envoi sans JavaScript : la page arrive avec la réponse déjà dans l'état.
+  const states = {
+    pause: [pauseOnlyState, pausingOnly],
+    resume: [resumeState, resuming],
+    copy: [copyState, copying],
+    delete: [deleteState, deleting],
+  } as const;
+  const [last, setLast] = useState<keyof typeof states | null>(
+    () => (["pause", "resume", "copy", "delete"] as const).find((kind) => states[kind][0].status !== "idle") ?? null,
+  );
+  const [lastState, waiting] = last ? states[last] : [ACTION_IDLE, false];
+  const state = waiting ? ACTION_IDLE : lastState;
 
   const hidden = (
     <>
@@ -180,7 +190,7 @@ export function RetryDeletion({
       >
         {t("campaignActions.retryDelete")}
       </button>
-      {state.status !== "idle" && (
+      {!pending && state.status !== "idle" && (
         <p role={state.status === "error" ? "alert" : "status"} className="text-sm font-medium">
           {state.message}
         </p>

@@ -44,6 +44,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { PUBLISH_REQUESTS_KEY, type Media, type Screen, type ScreenItem } from "@/server/auth";
 import { jobs, screenItems, screens, type JobStep } from "@/server/db/schema";
 import {
+  PUBLISH_CLIENT_INACTIVE,
   PUBLISH_MEDIA_DELETING,
   PUBLISH_MEDIA_NOT_READY,
   PUBLISH_MEDIA_PREPARING_TIMEOUT,
@@ -84,8 +85,7 @@ export const PUBLISH_DOWNLOAD_TIMEOUT = "L'écran n'a pas fini de télécharger 
 export const PUBLISH_DOWNLOADING = "L'écran télécharge le contenu : la publication continue.";
 /** T54 : message de la tâche entre les deux files (jamais montré : voir `publicationState`). */
 export const PUBLISH_PREPARING_VIDEO = "La vidéo de l'écran est en préparation : la publication continue.";
-/** T50 : client désactivé par l'équipe Tevee pendant l'attente. */
-export const PUBLISH_CLIENT_INACTIVE = "Le client a été désactivé pendant la publication : elle a été arrêtée.";
+export { PUBLISH_CLIENT_INACTIVE };
 export const PUBLISH_ALERT = "publish_blocked";
 export const PUBLISH_REQUESTED_AGAIN = "Nouvelle publication demandée : reprise avec le contenu le plus récent.";
 
