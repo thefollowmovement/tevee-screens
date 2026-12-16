@@ -418,7 +418,10 @@ export function screensRepository(db: Database) {
         }
         // Toute tâche qui touche cet écran, quel que soit son type (règle T06a).
         const touchesScreen = sql`(${jobs.payload} ->> 'screenId' = ${id} OR (jsonb_typeof(${jobs.payload} -> 'screenIds') = 'array' AND ${jobs.payload} -> 'screenIds' @> ${JSON.stringify([id])}::jsonb))`;
-        // Tâches pas encore commencées : annulées (remplacées par la nouvelle attribution).
+        // Tâches qui ne sont pas en cours d'exécution (« à faire » ou « en attente »,
+        // donc aussi une publication déjà envoyée qui attend l'écran, T50, ou une
+        // vidéo en préparation qui attend son tour, T54) : annulées (remplacées par
+        // la nouvelle attribution).
         // T33c : sauf les synchronisations de campagne / diffusion express. Elles
         // visent aussi les AUTRES écrans du client (les marquer « remplacées »
         // les ferait compter comme faites alors que rien n'a été synchronisé) ;

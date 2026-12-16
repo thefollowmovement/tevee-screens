@@ -7,10 +7,12 @@
 //    branché automatiquement sur toutes les écritures par `guardXiboWrites`).
 //    Une réattribution faite entre-temps arrête la tâche net : jamais le
 //    contenu d'un client poussé sur l'écran d'un autre.
-// 2. L'attribution d'un écran annule les tâches pas encore commencées qui le
-//    touchent, et refuse s'il y en a une en cours (screens.assignWithXiboJob).
+// 2. L'attribution d'un écran annule les tâches qui le touchent et ne sont pas
+//    en cours d'exécution : « à faire » ou « en attente » (donc aussi une
+//    publication déjà envoyée qui attend l'écran, T50). Elle refuse s'il y en a
+//    une « en cours » (screens.assignWithXiboJob).
 //    Exception (décision « 2026-12-08 — T33c ») : `sync_campaign` et
-//    `sync_express` pas commencées ne sont PAS annulées (elles visent aussi
+//    `sync_express` « à faire » ou « en attente » ne sont PAS annulées (elles visent aussi
 //    les autres écrans du client ; le worker relit les écrans en base au
 //    départ). Pour `sync_campaign`, par cohérence : son payload ne porte pas
 //    d'écrans, le filtre ne la toucherait pas de toute façon.

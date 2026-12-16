@@ -64,7 +64,7 @@ import { JOB_HANDLERS } from "./jobs/handlers";
 import { createUploadMediaHandler } from "./jobs/media";
 import { createPublishHandler } from "./jobs/publish";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
-import { createWorkerLoop, DEFAULT_WORKER_STEPS, workerStepsFor } from "./loop";
+import { createWorkerLoop, DEFAULT_WORKER_STEPS, runNextVideoJob, workerStepsFor } from "./loop";
 import {
   cleanOrphanFiles,
   databaseReferences,
@@ -863,10 +863,11 @@ describe("T35 QA — étapes de la boucle", () => {
     cleanIncoming: cleanIncomingParts,
   };
 
-  it("étapes par défaut = celles d'avant T35 + le nettoyage des orphelins, rien de retiré", () => {
+  it("étapes par défaut = celles d'avant T35 + le nettoyage des orphelins + la file vidéo (T54), rien de retiré", () => {
     expect(DEFAULT_WORKER_STEPS).toEqual({
       ...before,
       cleanOrphans: cleanOrphanFiles,
+      runVideoJob: runNextVideoJob,
     });
     for (const [key, fn] of Object.entries(before)) {
       expect(DEFAULT_WORKER_STEPS[key as keyof typeof before], key).toBe(fn);
