@@ -31,10 +31,11 @@ export async function hashPassword(auth: Auth, password: string): Promise<string
 const INITIAL_PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 /**
- * Mot de passe initial d'un utilisateur (création, ou mot de passe perdu : T52) : 4 groupes de 5 caractères
- * tirés au hasard (générateur cryptographique), ex. « k7Pqa-3mXab-… ». Environ
- * 115 bits d'entropie. Affiché une seule fois à l'admin, jamais enregistré en
- * clair ni écrit dans un journal.
+ * Mot de passe initial d'un utilisateur (création, ou mot de passe perdu :
+ * T52) : 4 groupes de 5 caractères tirés au hasard (générateur
+ * cryptographique), ex. « k7Pqa-3mXab-… ». Environ 115 bits d'entropie.
+ * Affiché une seule fois à l'admin, jamais enregistré en clair ni écrit dans
+ * un journal.
  */
 export function generateInitialPassword(): string {
   for (;;) {
