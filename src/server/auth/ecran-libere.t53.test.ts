@@ -164,33 +164,28 @@ async function refused(run: () => Promise<unknown>, message: string) {
 }
 
 describe("diffusion finie : l'écran peut partir", () => {
-  const over: [string, () => Spec, number?][] = [
+  const over: [string, () => Spec][] = [
     ["terminée", () => ({ status: "ended", jobs: [{ status: "succeeded" }, { status: "succeeded", at: 1 }] })],
     ["annulée et retirée", () => ({ status: "cancelled", over: false, jobs: [{ status: "succeeded" }] })],
     ["annulée, retrait après échec réussi", () => ({ status: "cancelled", over: false, jobs: [{ status: "failed" }, { status: "succeeded", afterFailure: true }] })],
     ["en échec et nettoyée", () => ({ status: "failed", over: false, jobs: [{ status: "failed" }, { status: "succeeded", afterFailure: true }] })],
     ["remplacée partout", () => ({ status: "cancelled", replaced: true, over: false, released: [ids.vitrine, ids.salle], jobs: [{ status: "succeeded" }] })],
     ["terminée, écran repris avant la fin", () => ({ status: "ended", released: [ids.vitrine], jobs: [{ status: "succeeded", at: 1 }] })],
-    // Retrait après échec échoué lui aussi : plus rien ne s'en occupe, jamais de blocage à vie.
-    ["en échec, nettoyage échoué", () => ({ status: "failed", over: false, jobs: [{ status: "failed" }, { status: "failed", afterFailure: true }] }), 1],
-    ["fin passée, retrait échoué définitivement", () => ({ status: "active", event: true, jobs: [{ status: "succeeded" }, { status: "failed", at: 1 }] }), 1],
+    // Très anciennes, plus aucune tâche en base : jamais de blocage à vie.
+    ["terminée, sans aucune tâche", () => ({ status: "ended" })],
+    ["annulée, sans aucune tâche", () => ({ status: "cancelled" })],
+    ["en échec, sans aucune tâche", () => ({ status: "failed" })],
+    ["annulée, seul l'échec d'une tâche d'un autre client", () => ({ status: "cancelled", jobs: [{ status: "failed", clientId: f.ids.B }] })],
   ];
 
-  it.each(over)("%s : retrait accepté, lien supprimé, l'autre écran garde le sien", async (_name, spec, retries = 0) => {
+  it.each(over)("%s : retrait accepté, lien supprimé, l'autre écran garde le sien", async (_name, spec) => {
     const id = await broadcast({ screens: [ids.vitrine, ids.salle], ...spec() });
-    const before = (await syncJobsOf(id)).length;
-    const { job } = await release();
+    const before = await syncJobsOf(id);
+    await release();
     expect(await owner()).toBeNull();
     expect(await linksOf(id)).toEqual([ids.salle]);
     expect(await unassignAudit()).toEqual([{ name: "Vitrine", removedItems: 1, removedBroadcasts: 1 }]);
-    // Nouvel essai du retrait seulement si le dernier a échoué, daté avant la libération de l'écran.
-    const added = (await syncJobsOf(id)).filter((j) => j.status === "pending");
-    expect(added).toHaveLength(retries);
-    expect(await syncJobsOf(id)).toHaveLength(before + retries);
-    for (const j of added) {
-      expect(j).toMatchObject({ clientId: f.ids.A, createdByRole: "system", payload: { broadcastId: id, afterFailure: true } });
-      expect(j.createdAt.getTime()).toBeLessThan(job.createdAt.getTime());
-    }
+    expect(await syncJobsOf(id)).toEqual(before);
   });
 
   it.each(over)("%s : changement de client accepté, lien supprimé, l'autre écran garde le sien", async (_name, spec) => {
@@ -198,13 +193,6 @@ describe("diffusion finie : l'écran peut partir", () => {
     await giveToB();
     expect(await owner()).toBe(f.ids.B);
     expect(await linksOf(id)).toEqual([ids.salle]);
-  });
-
-  it("annulée, nettoyage échoué, sur ce seul écran : accepté (la préparation de l'écran retire ce qui reste)", async () => {
-    const id = await broadcast({ status: "cancelled", over: false, jobs: [{ status: "failed" }, { status: "failed", afterFailure: true }] });
-    await release();
-    expect(await linksOf(id)).toEqual([]);
-    expect((await syncJobsOf(id)).filter((j) => j.status === "pending")).toHaveLength(1);
   });
 
   it("plusieurs diffusions finies : tous les liens partent, le nombre est au journal", async () => {
@@ -257,7 +245,11 @@ describe("diffusion encore vivante : refus, rien de modifié", () => {
     ["terminée, tâche en pause", () => ({ status: "ended", jobs: [{ status: "waiting" }] })],
     ["annulée, dernière tâche en échec, nettoyage pas encore passé", () => ({ status: "cancelled", over: false, jobs: [{ status: "failed" }] })],
     ["en échec, nettoyage pas encore passé", () => ({ status: "failed", over: false, jobs: [{ status: "failed" }] })],
-    // Événement peut-être partagé avec l'autre écran : « Réessayer l'arrêt » d'abord.
+    // Dernier retrait échoué : le worker le refait tout seul, l'écran attend qu'il réussisse.
+    ["annulée sur ce seul écran, nettoyage échoué", () => ({ status: "cancelled", over: false, jobs: [{ status: "failed" }, { status: "failed", afterFailure: true }] })],
+    ["en échec, nettoyage échoué", () => ({ status: "failed", over: false, jobs: [{ status: "failed" }, { status: "failed", afterFailure: true }] })],
+    ["fin passée, retrait échoué", () => ({ status: "active", event: true, jobs: [{ status: "succeeded" }, { status: "failed", at: 1 }] })],
+    ["terminée, dernière tâche interrompue", () => ({ status: "ended", jobs: [{ status: "failed", at: 1 }] })],
     ["annulée sur plusieurs écrans, nettoyage échoué", () => ({ status: "cancelled", over: false, screens: [ids.vitrine, ids.salle], jobs: [{ status: "failed" }, { status: "failed", afterFailure: true }] })],
   ];
 
@@ -409,13 +401,15 @@ describe("lancement pendant un changement de client", () => {
     }
   });
 
-  it("« Réessayer l'arrêt » d'une diffusion dont l'écran est parti : toujours possible, ne touche que le retrait", async () => {
+  it("« Réessayer l'arrêt » et départ de l'écran ensemble : l'arrêt redemandé est vu, ou l'écran est resté", async () => {
     const id = await broadcast({ status: "cancelled", over: false, jobs: [{ status: "failed" }, { status: "failed", afterFailure: true }] });
+    const results = await Promise.allSettled([f.data.expressBroadcasts.requestCancel(f.ctx.a, id), giveToB()]);
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
+    expect(await owner()).toBe(f.ids.A);
+    // Retrait réussi : l'écran part, et il n'y a plus rien à réessayer.
+    await f.handle.db.update(jobs).set({ status: "succeeded" }).where(and(eq(jobs.type, "sync_express"), eq(jobs.status, "pending")));
     await giveToB();
-    await f.handle.db.update(jobs).set({ status: "failed" }).where(eq(jobs.type, "sync_express"));
-    const { broadcast: again, job } = await f.data.expressBroadcasts.requestCancel(f.ctx.a, id);
-    expect(again.status).toBe("cancelled");
-    expect(job.payload.screenIds).toEqual([]);
+    await expect(f.data.expressBroadcasts.requestCancel(f.ctx.a, id)).rejects.toBeInstanceOf(ValidationError);
     expect(await linksOf(id)).toEqual([]);
   });
 });

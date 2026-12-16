@@ -565,6 +565,6 @@ export const adminFr = {
   "admin.error.screenNotAssigned": "Cet écran n'est attribué à aucun client : attribuez-le d'abord.",
   "admin.error.screenInUse": "Retirez d'abord cet écran des campagnes et diffusions de son client actuel.",
   "admin.error.screenInExpress":
-    "Une diffusion express passe encore sur cet écran, ou vient d'être arrêtée. Dans l'espace du client, page « Diffusion express », arrêtez-la (ou « Réessayer l'arrêt »), ou attendez sa fin, puis réessayez dans une minute.",
+    "Une diffusion express passe encore sur cet écran, ou n'a pas encore pu en être retirée. Si elle est en cours, arrêtez-la (page « Diffusion express » du client). Sinon, l'application réessaie toute seule : revenez dans quelques minutes. Client désactivé : « Relancer l'arrêt » sur sa fiche.",
   "admin.error.noRestaurantYet": "Ce client n'a pas encore de restaurant : créez-en un d'abord.",
 } as const;

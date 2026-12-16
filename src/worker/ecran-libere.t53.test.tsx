@@ -19,11 +19,12 @@ import { createDataAccess, type AccessContext, type DataAccess } from "@/server/
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import { alerts, auditLog, expressBroadcasts, expressBroadcastScreens, jobs, media, screens, sessions, users } from "@/server/db/schema";
 import { cancelExpressBroadcast, createExpressBroadcast } from "@/server/express/service";
+import { setClientActive } from "@/server/admin/management";
 import { createXiboClient } from "@/server/xibo";
 import { reglerHorlogeBase } from "@/test-utils/horloge-base";
 import { DEFAULT_WORKER_CONFIG } from "./config";
 import type { WorkerDeps } from "./deps";
-import { expressLayoutName, scheduleExpressCleanups } from "./jobs/express";
+import { EXPRESS_RETRY_DELAY_MS, expressLayoutName, scheduleExpressCleanups } from "./jobs/express";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { runNextJob } from "./jobs/runner";
 
@@ -274,34 +275,54 @@ describe("T53 : retirer un écran après une diffusion express", () => {
     expect(english).not.toContain("Écran retiré");
   });
 
-  it("panne de Xibo à la fin, retrait abandonné par le worker : l'écran n'est pas bloqué à vie et tout est nettoyé", async () => {
+  it("panne de Xibo à la fin (deux écrans) : refusé pendant la panne, le worker refait le retrait tout seul au retour, puis l'écran part", async () => {
     const id = await launch([ids.vitrine, ids.caisse]);
     await worker();
     offset = 2 * HOUR;
     xiboDown();
     await worker();
+    expect(await row(id)).toMatchObject({ status: "active" });
+    expect(await remove(ids.vitrine)).toEqual(refusal(IN_EXPRESS));
+    // Toujours en panne 10 minutes plus tard : l'essai suivant échoue aussi.
+    offset += EXPRESS_RETRY_DELAY_MS + 1_000;
+    await worker();
+    expect(await assign(ids.vitrine, f.ids.B, "Four")).toEqual(refusal(IN_EXPRESS));
     mock.clearFaults();
     await worker();
-    // Plus aucune tâche, plus aucun bouton : la diffusion resterait « en cours » pour toujours.
-    expect(await row(id)).toMatchObject({ status: "active" });
-    expect((await row(id)).xiboEventId).not.toBeNull();
-    expect(await expressEventsOn(ids.vitrine)).toHaveLength(1);
-
-    const before = (await db().select().from(alerts)).length;
-    expect(await remove(ids.vitrine)).toBe(`→ /admin/ecrans/${ids.vitrine}?demande=retrait`);
+    expect(await remove(ids.vitrine)).toEqual(refusal(IN_EXPRESS));
+    offset += EXPRESS_RETRY_DELAY_MS + 1_000;
     await worker();
-    // Le nouvel essai du retrait passe avant la libération : l'événement partagé avec la Caisse ne la bloque pas.
     expect(await row(id)).toMatchObject({ status: "ended", xiboEventId: null });
-    expect(await eventsOn(ids.vitrine).then((e) => e.filter((x) => Number(x.isPriority) > 0))).toEqual([]);
-    expect(await expressEventsOn(ids.caisse)).toEqual([]);
     expectNothingOf(id);
+    expect(await assign(ids.vitrine, f.ids.B, "Four")).toBe(`→ /admin/ecrans/${ids.vitrine}?demande=attribution`);
+    await worker();
+    expect(await expressEventsOn(ids.vitrine)).toEqual([]);
     expect(await links(id)).toEqual([ids.caisse]);
-    expect(await db().select().from(alerts)).toHaveLength(before);
     const [last] = await db().select().from(jobs).where(eq(jobs.type, "prepare_screen")).orderBy(sql`${jobs.createdAt} DESC`).limit(1);
-    expect(last).toMatchObject({ clientId: null, status: "succeeded" });
+    expect(last).toMatchObject({ clientId: f.ids.B, status: "succeeded" });
+    expect((await db().select().from(alerts)).filter((x) => !x.resolved)).toEqual([]);
   });
 
-  it("arrêt impossible (panne) sur deux écrans : refusé, « Réessayer l'arrêt » débloque", async () => {
+  it("lancement « en échec » dont l'événement existe dans Xibo : l'écran reste à A tant que la diffusion peut passer, puis part", async () => {
+    const id = await launch([ids.vitrine, ids.caisse]);
+    mock.control({ type: "http", path: "/api/schedule", method: "POST", afterHandler: true, status: 500, times: 1 });
+    await runNextJob(deps, JOB_HANDLERS);
+    xiboDown();
+    await worker();
+    mock.clearFaults();
+    expect(await row(id)).toMatchObject({ status: "failed", xiboEventId: null });
+    expect(await expressEventsOn(ids.vitrine)).toHaveLength(1);
+    expect(await assign(ids.vitrine, f.ids.B, "Four")).toEqual(refusal(IN_EXPRESS));
+    offset = EXPRESS_RETRY_DELAY_MS + 1_000;
+    await worker();
+    expect(await expressEventsOn(ids.vitrine)).toEqual([]);
+    expect((await row(id)).status).toBe("failed");
+    expect(await assign(ids.vitrine, f.ids.B, "Four")).toBe(`→ /admin/ecrans/${ids.vitrine}?demande=attribution`);
+    await worker();
+    expectNothingOf(id);
+  });
+
+  it("arrêt impossible (panne) : refusé, « Réessayer l'arrêt » débloque sans attendre", async () => {
     const id = await launch([ids.vitrine, ids.caisse]);
     await worker();
     await cancelExpressBroadcast(ctxA, id, { data, now: now() });
@@ -319,21 +340,26 @@ describe("T53 : retirer un écran après une diffusion express", () => {
     expectNothingOf(id);
   });
 
-  it("événement resté sur l'écran sans être enregistré (réponse perdue, tout a échoué) : la préparation pour B le retire", async () => {
-    const id = await launch([ids.vitrine]);
+  it("client désactivé pendant une panne : l'écran se débloque tout seul au retour de Xibo, sans « Relancer l'arrêt »", async () => {
+    const admin: AccessContext = { userId: f.ids.admin, role: "admin", clientId: null };
+    const id = await launch([ids.vitrine, ids.caisse]);
     await worker();
-    const [event] = await expressEventsOn(ids.vitrine);
-    // Comme après une réponse perdue : annulée, numéro inconnu, retrait puis nettoyage en échec.
-    await db().update(expressBroadcasts).set({ status: "cancelled", xiboEventId: null }).where(eq(expressBroadcasts.id, id));
-    for (const afterFailure of [false, true]) {
-      await db().insert(jobs).values({ type: "sync_express", clientId: f.ids.A, status: "failed", createdByRole: "system", payload: { broadcastId: id, syncRequests: 0, ...(afterFailure ? { afterFailure } : {}) } });
+    await setClientActive(admin, f.ids.A, false, { data, now: now() });
+    try {
+      xiboDown();
+      await worker();
+      mock.clearFaults();
+      expect(await remove(ids.vitrine)).toEqual(refusal(IN_EXPRESS));
+      offset = EXPRESS_RETRY_DELAY_MS + 1_000;
+      await worker();
+      expect(await row(id)).toMatchObject({ status: "cancelled", xiboEventId: null });
+      expect(await remove(ids.vitrine)).toBe(`→ /admin/ecrans/${ids.vitrine}?demande=retrait`);
+      await worker();
+      expect(await expressEventsOn(ids.vitrine)).toEqual([]);
+      expectNothingOf(id);
+    } finally {
+      await setClientActive(admin, f.ids.A, true, { data, now: now() });
     }
-    expect(await assign(ids.vitrine, f.ids.B, "Four")).toBe(`→ /admin/ecrans/${ids.vitrine}?demande=attribution`);
-    // Le nouvel essai du retrait échoue encore : la préparation suffit.
-    await db().update(jobs).set({ status: "failed" }).where(sql`${jobs.type} = 'sync_express' AND ${jobs.status} = 'pending'`);
-    await worker();
-    expect(mock.state.events.has(event!.eventId)).toBe(false);
-    expect(await eventsOn(ids.vitrine)).toHaveLength(1);
   });
 
   it("le commerçant et B, connectés, ne peuvent pas retirer l'écran par l'action de l'équipe Tevee", async () => {
