@@ -379,6 +379,26 @@ export function createAuthService(deps: {
       return { user, initialPassword };
     },
 
+    /**
+     * Équipe Tevee hors espace (T52, mot de passe perdu) : nouveau mot de passe
+     * initial pour un utilisateur actif de ce client, généré et haché comme à
+     * la création. L'ancien ne marche plus et toutes les sessions de
+     * l'utilisateur sont fermées (`users.resetClientUserPasswordHash`). Le mot
+     * de passe en clair n'est renvoyé qu'ici, pour être affiché UNE fois.
+     */
+    async resetClientUserPassword(
+      ctx: AccessContext,
+      input: { clientId: unknown; userId: unknown },
+    ): Promise<{ user: User; initialPassword: string }> {
+      requireGlobalAdmin(ctx);
+      const clientId = typeof input.clientId === "string" ? input.clientId : "";
+      const userId = typeof input.userId === "string" ? input.userId : "";
+      const initialPassword = generateInitialPassword();
+      const hash = await hashPassword(auth, initialPassword);
+      const user = await usersRepository(db).resetClientUserPasswordHash(ctx, { clientId, userId }, hash);
+      return { user, initialPassword };
+    },
+
     /** Déconnecte l'appareil (ferme d'abord l'espace client ouvert, s'il y en a un). */
     async signOut(headers: Headers): Promise<void> {
       const session = await getSession(headers);

@@ -1471,3 +1471,12 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
   - Passage enregistré et retrouvé dans Xibo : sa présence est vérifiée, donc une alerte « passage absent » se ferme ; seule la portée `events:campaign:<id>:update` (contenu et horaires peut-être anciens) est sautée.
   - Passage enregistré mais absent : l'écart est signalé, comme avant.
   - Le texte affiché cite toujours « dernière publication en échec ou élément manquant », sans parler de la campagne : des tests l'exigent mot pour mot.
+
+## 2026-12-16 — T52 : mot de passe perdu
+- **« Nouveau mot de passe initial »** : un bouton par utilisateur actif, sur la fiche du client (équipe Tevee, hors de l'espace d'un client, comme pour créer un utilisateur). Une fenêtre de confirmation dit l'effet : l'ancien mot de passe ne marche plus, la personne est déconnectée partout.
+- **Même mot de passe qu'à la création** : même générateur, même hachage, même encadré. Il est montré une seule fois et n'est enregistré nulle part en clair. Au journal : « Mot de passe changé », avec l'e-mail du compte, sans le mot de passe ni son empreinte.
+- **Tout ou rien** : nouveau mot de passe, fermeture des sessions et ligne de journal sont dans la même transaction. Une session n'est jamais gardée dans un cookie (réglage de T04), donc la déconnexion est immédiate.
+- **Désactivé** : pour un utilisateur ou un client désactivé, pas de bouton, et le serveur refuse (« réactivez d'abord »). C'est la règle déjà en place pour créer un utilisateur chez un client désactivé.
+- **Trop de tentatives** : la limite de connexion (5 échecs en 15 minutes) est en mémoire et n'est pas remise à zéro. Un commerçant qui vient de se tromper 5 fois attend donc jusqu'à 15 minutes, même avec son nouveau mot de passe.
+- **Pas d'e-mail ni de lien « mot de passe oublié »** : l'équipe Tevee transmet elle-même le mot de passe.
+- `storePasswordHash` est maintenant dans `src/server/auth/password-storage.ts` : la garde s'en sert sans charger better-auth dans le worker.

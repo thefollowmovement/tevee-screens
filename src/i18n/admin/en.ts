@@ -215,6 +215,14 @@ export const adminEn: AdminDictionary = {
   "admin.deactivate.cancel": "Cancel",
   "admin.deactivate.confirm": "Yes, deactivate",
   "admin.deactivate.pending": "Deactivating…",
+  "admin.newPassword.button": "New initial password",
+  "admin.newPassword.title": "New password for {name}?",
+  "admin.newPassword.text":
+    "Account {email}: the old password will stop working and this person will be signed out everywhere. The new password will be shown here only once, and it's up to you to pass it on. Nothing changes on the screens.",
+  "admin.newPassword.cancel": "Cancel",
+  "admin.newPassword.confirm": "Yes, change the password",
+  "admin.newPassword.pending": "Changing…",
+  "admin.newPassword.done": "New password for {name} ({email}). The old one no longer works.",
   "admin.client.newUser": "New user",
   "admin.client.restaurants": "Restaurants ({count})",
   "admin.client.closingHelp":
@@ -533,6 +541,10 @@ export const adminEn: AdminDictionary = {
   "admin.error.userNameInvalid":
     "The name contains a hidden character that isn't allowed: clear the name, then type it again.",
   "admin.error.clientInactiveUser": "This client is deactivated: reactivate it before adding a user.",
+  "admin.error.clientInactivePassword":
+    "This client is deactivated: reactivate it first, then change the password.",
+  "admin.error.userInactivePassword":
+    "This user is deactivated. Reactivate the account first, then change the password.",
   "admin.error.clientNameRequired": "The client name is required.",
   "admin.error.clientNameLength": "Client name: {max} characters at most.",
   "admin.error.clientNameInvalid":

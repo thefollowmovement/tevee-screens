@@ -226,6 +226,14 @@ export const adminFr = {
   "admin.deactivate.cancel": "Annuler",
   "admin.deactivate.confirm": "Oui, désactiver",
   "admin.deactivate.pending": "Désactivation…",
+  "admin.newPassword.button": "Nouveau mot de passe initial",
+  "admin.newPassword.title": "Nouveau mot de passe pour {name} ?",
+  "admin.newPassword.text":
+    "Compte {email} : l'ancien mot de passe ne marchera plus et cette personne sera déconnectée partout. Le nouveau mot de passe s'affichera ici une seule fois, à vous de le lui transmettre. Rien ne change sur les écrans.",
+  "admin.newPassword.cancel": "Annuler",
+  "admin.newPassword.confirm": "Oui, changer le mot de passe",
+  "admin.newPassword.pending": "Changement…",
+  "admin.newPassword.done": "Nouveau mot de passe pour {name} ({email}). L'ancien ne marche plus.",
   "admin.client.newUser": "Nouvel utilisateur",
   "admin.client.restaurants": "Restaurants ({count})",
   "admin.client.closingHelp":
@@ -547,6 +555,10 @@ export const adminFr = {
   "admin.error.userNameInvalid":
     "Le nom contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau.",
   "admin.error.clientInactiveUser": "Ce client est désactivé : réactivez-le avant d'ajouter un utilisateur.",
+  "admin.error.clientInactivePassword":
+    "Ce client est désactivé : réactivez-le d'abord, puis changez le mot de passe.",
+  "admin.error.userInactivePassword":
+    "Cet utilisateur est désactivé. Réactivez d'abord son compte, puis changez le mot de passe.",
   "admin.error.clientNameRequired": "Le nom du client est obligatoire.",
   "admin.error.clientNameLength": "Le nom du client : {max} caractères au plus.",
   "admin.error.clientNameInvalid":
