@@ -344,8 +344,8 @@ export function screensRepository(db: Database) {
      * dans une campagne de son client actuel, ou dans une diffusion express pas
      * encore finie et retirée (`hasLiveExpress`, T53) ; sinon, la liste de ce
      * qui passe sur l'écran et ses liens vers les diffusions express finies
-     * sont supprimés dans la même transaction. Le journal reçoit une ligne par client concerné, sans
-     * révéler l'autre.
+     * sont supprimés dans la même transaction. Le journal reçoit une ligne par
+     * client concerné, sans révéler l'autre.
      *
      * C'est la SEULE attribution exposée par la garde : l'attribution sans
      * tâche Xibo n'existe que dans `src/test-utils/screens-assign.ts` (tests).

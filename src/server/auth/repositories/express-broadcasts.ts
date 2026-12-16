@@ -20,7 +20,7 @@ import {
   type WithOptionalClient,
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
-import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_SYNC_REQUESTS_KEY } from "../express-job-keys";
+import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_AUTO_RETRY_KEY, EXPRESS_SYNC_REQUESTS_KEY } from "../express-job-keys";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
 import { isScreenPrepared, preparedAmong } from "./publications";
@@ -180,7 +180,8 @@ export async function requestExpressSync(
     const [marked] = await tx
       .update(jobs)
       .set({
-        payload: sql`${jobs.payload} || jsonb_build_object(${EXPRESS_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1) || ${JSON.stringify(extra)}::jsonb`,
+        // Demandée par quelqu'un : ce n'est plus un nouvel essai automatique (T53), son échec compte.
+        payload: sql`(${jobs.payload} - ${EXPRESS_AUTO_RETRY_KEY}::text) || jsonb_build_object(${EXPRESS_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1) || ${JSON.stringify(extra)}::jsonb`,
       })
       .where(and(eq(jobs.id, active.id), inArray(jobs.status, [...ACTIVE_JOB])))
       .returning();

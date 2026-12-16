@@ -72,6 +72,12 @@ export {
   EXPRESS_CANCEL_REPLACED,
   ExpressFieldError,
 } from "./repositories/express-broadcasts";
+export {
+  EXPRESS_AUTO_RETRY_KEY,
+  expressJobOfBroadcast,
+  hasActiveExpressJob,
+  lastExpressJobFailed,
+} from "./express-job-keys";
 export type { Job, JobCreate, JobUpdate } from "./repositories/jobs";
 export type { Media, MediaCreate, MediaUpdate, MediaUsage } from "./repositories/media";
 /** Lecture gardée utilisable dans une transaction (le worker l'appelle sous verrou). */

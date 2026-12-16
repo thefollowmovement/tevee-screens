@@ -2,7 +2,13 @@ import "server-only";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { expressBroadcastScreens, expressBroadcasts, jobs } from "@/server/db/schema";
 import type { Executor } from "../context";
-import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_SYNC_REQUESTS_KEY } from "../express-job-keys";
+import {
+  EXPRESS_AFTER_FAILURE_KEY,
+  EXPRESS_SYNC_REQUESTS_KEY,
+  expressJobOfBroadcast,
+  hasActiveExpressJob,
+  lastExpressJobFailed,
+} from "../express-job-keys";
 
 // T53 : un écran qui quitte son client, et ses diffusions express (tous les
 // liens comptent, même « repris » par une diffusion plus récente).
@@ -13,11 +19,7 @@ import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_SYNC_REQUESTS_KEY } from "../express
 // d'interblocage) ; c'est sans danger, une diffusion finie ne redevient jamais
 // vivante (« Réessayer l'arrêt » ne fait que la retirer).
 
-const ofBroadcast = sql`j.type = 'sync_express' AND j.client_id = ${expressBroadcasts.clientId}
-  AND j.payload ->> 'broadcastId' = ${expressBroadcasts.id}`;
-const hasJob = (condition: SQL) => sql`EXISTS (SELECT 1 FROM ${jobs} j WHERE ${ofBroadcast} AND ${condition})`;
-const lastJobFailed = sql`coalesce((SELECT j.status FROM ${jobs} j WHERE ${ofBroadcast}
-  ORDER BY j.created_at DESC, j.id DESC LIMIT 1) = 'failed', false)`;
+const hasJob = (condition: SQL) => sql`EXISTS (SELECT 1 FROM ${jobs} j WHERE ${expressJobOfBroadcast} AND ${condition})`;
 
 /**
  * Une diffusion liée à l'écran est-elle encore « vivante » ? Chaque cas
@@ -48,13 +50,13 @@ export async function hasLiveExpress(tx: Executor, screenId: string): Promise<bo
       and(
         eq(expressBroadcastScreens.screenId, screenId),
         sql`(
-          ${hasJob(sql`j.status IN ('pending', 'running', 'waiting')`)}
+          ${hasActiveExpressJob}
           OR ${expressBroadcasts.status} = 'pending'
           OR (${expressBroadcasts.status} = 'active'
             AND NOT ${hasJob(sql`j.status = 'failed' AND j.created_at >= ${expressBroadcasts.endsAt}`)})
           OR (${expressBroadcasts.status} NOT IN ('pending', 'active') AND ${expressBroadcasts.xiboEventId} IS NOT NULL)
           OR (${expressBroadcasts.status} = 'failed' AND ${noCleanupYet})
-          OR (${expressBroadcasts.status} = 'cancelled' AND ${lastJobFailed} AND (${noCleanupYet} OR ${severalScreens}))
+          OR (${expressBroadcasts.status} = 'cancelled' AND ${lastExpressJobFailed} AND (${noCleanupYet} OR ${severalScreens}))
         )`,
       ),
     )
@@ -90,7 +92,7 @@ export async function removeFinishedExpressLinks(tx: Executor, screenId: string,
           expressBroadcasts.id,
           removed.map((r) => r.broadcastId),
         ),
-        lastJobFailed,
+        lastExpressJobFailed,
       ),
     );
   if (toRetry.length > 0) {
