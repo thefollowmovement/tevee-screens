@@ -32,6 +32,8 @@ let data: DataAccess;
 let dir: string;
 let handlers: JobHandlers;
 let offset = 0;
+/** Appelé au début de chaque fabrication (file vidéo). */
+let duringBuild: () => Promise<unknown>;
 
 beforeEach(async () => {
   offset = 0;
@@ -39,10 +41,14 @@ beforeEach(async () => {
   data = createDataAccess(b.handle.db);
   dir = await mkdtemp(path.join(tmpdir(), "tevee-t58a-"));
   const loop = await fakeTools();
+  duringBuild = async () => undefined;
   handlers = {
     ...JOB_HANDLERS,
     publish: createPublishHandler({
-      tools: async () => loop,
+      tools: async () => {
+        await duringBuild();
+        return loop;
+      },
       limits: { targetSeconds: SOURCE_S * REPEATS, maxBytes: 50_000_000, maxSourceSeconds: 300 },
     }),
   };
@@ -218,5 +224,101 @@ describe("T58a : liste PAS partie dans Xibo au moment de la désactivation", () 
     await setActive(true);
     await drain();
     expect(await state()).toMatchObject({ status: "failed", messageRef: { key: "publication.failed.sent" } });
+  });
+});
+
+describe("T58a, tour 2 : la liste DEMANDÉE est déjà dans Xibo, mais une version longue reste à fabriquer", () => {
+  type Change = "vidéo remplacée sans « Publier »" | "« Publier » recliqué, ffmpeg en échec";
+  type When = "avant la reprise" | "juste après le passage dans la file vidéo" | "pendant la fabrication";
+  const CHANGES: Change[] = ["vidéo remplacée sans « Publier »", "« Publier » recliqué, ffmpeg en échec"];
+  const WHEN: When[] = ["avant la reprise", "juste après le passage dans la file vidéo", "pendant la fabrication"];
+
+  async function queuesOf(id: string) {
+    const found: JobQueue[] = [];
+    for (const queue of ["general", "video"] as const) {
+      const rows = await b.handle.db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.id, id), queueCondition(queue)));
+      if (rows.length > 0) found.push(queue);
+    }
+    return found;
+  }
+
+  /** Liste partie, écran hors ligne, puis changement, puis désactivation au moment `when`. */
+  async function stopped(change: Change, when: When) {
+    const failing = change.includes("ffmpeg");
+    if (failing) await writeFile(path.join(dir, "echec"), "");
+    const { video, item, jobId } = await offlineScreen();
+    await drain();
+    const published = failing ? video.xiboMediaId : loopOf(video.id)!;
+    expect(await widgets()).toEqual([published]);
+    let wanted = video;
+    if (failing) await requestPublish(b.ctx.a, b.ids.screen1, data);
+    else {
+      wanted = await makeVideo();
+      await removeScreenItem(b.ctx.a, item.id, data);
+      await addScreenItem(b.ctx.a, b.ids.screen1, { mediaId: wanted.id }, data);
+    }
+    if (when === "avant la reprise") await setActive(false);
+    else {
+      b.shift((offset += b.deps.config.waitingRecheckMs + 1_000));
+      expect(await run("general")).toBe(true);
+      expect(await queuesOf(jobId)).toEqual(["video"]);
+      if (when === "pendant la fabrication") {
+        duringBuild = () => setActive(false);
+        expect(await run("video")).toBe(true);
+        duringBuild = async () => undefined;
+      } else await setActive(false);
+    }
+    return { video, wanted, jobId, published };
+  }
+  const cases = CHANGES.flatMap((change) => WHEN.map((when) => [change, when] as const));
+
+  it.each(cases)("%s, client désactivé %s : elle attend l'écran, rien n'est fabriqué ni envoyé ; réactivé, la fabrication reprend", async (change, when) => {
+    const { wanted, jobId, published } = await stopped(change, when);
+    const built = await launches();
+    const loop = loopOf(wanted.id);
+    for (let i = 0; i < 3; i++) {
+      await recheck();
+      expect(await state()).toMatchObject({ status: "waiting", messageRef: { key: "publication.waitingOffline" } });
+      expect(await queuesOf(jobId)).toEqual(["general"]);
+    }
+    expect(await launches()).toBe(built);
+    expect(loopOf(wanted.id)).toBe(loop);
+    expect(await widgets()).toEqual([published]);
+
+    await setActive(true);
+    await recheck();
+    expect(await launches()).toBe(built + 1);
+    expect(await state()).toMatchObject({ status: "waiting", messageRef: { key: "publication.waitingOffline" } });
+    const inXibo = change.includes("ffmpeg") ? wanted.xiboMediaId : loopOf(wanted.id);
+    expect(inXibo).toBeDefined();
+    expect(await widgets()).toEqual([inXibo]);
+    online();
+    await recheck();
+    expect(await job(jobId)).toMatchObject({ status: "succeeded" });
+    expect((await expected())?.publishedItems).toMatchObject([{ xiboMediaId: wanted.xiboMediaId }]);
+  });
+
+  it.each(cases)("%s, client désactivé %s, écran revenu pendant ce temps : publiée avec la liste demandée, jamais avec l'autre vidéo", async (change, when) => {
+    const { video, jobId, published } = await stopped(change, when);
+    const built = await launches();
+    online();
+    await recheck();
+    await recheck();
+    expect(await job(jobId)).toMatchObject({ status: "succeeded" });
+    expect(await launches()).toBe(built);
+    expect(await widgets()).toEqual([published]);
+    expect((await expected())?.publishedItems).toMatchObject([{ xiboMediaId: video.xiboMediaId }]);
+    expect(await b.handle.db.select().from(alerts).where(eq(alerts.targetId, jobId))).toEqual([]);
+  });
+
+  it.each(WHEN.slice(0, 2))("autre vidéo remplacée, client désactivé %s, PUIS « Publier » (équipe Tevee) : l'échec est dit", async (when) => {
+    const { jobId, published } = await stopped(CHANGES[0]!, when);
+    // « Publier » n'est accepté qu'une fois l'arrêt des écrans terminé.
+    await recheck();
+    await requestPublish(b.ctx.admin, b.ids.screen1, data);
+    await recheck();
+    expect(await job(jobId)).toMatchObject({ status: "failed", error: PUBLISH_CLIENT_INACTIVE });
+    expect(await state()).toMatchObject({ status: "failed", messageRef: { key: "publication.failed.sent" } });
+    expect(await widgets()).toEqual([published]);
   });
 });

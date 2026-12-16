@@ -519,6 +519,7 @@ async function withLaterRemovals(tx: Executor, clientId: string, rows: readonly 
     .where(
       and(
         eq(expressBroadcasts.clientId, clientId),
+        inArray(expressBroadcasts.id, ids),
         or(inArray(expressBroadcasts.status, ["pending", "active"]), isNotNull(expressBroadcasts.xiboEventId)),
       ),
     );
@@ -526,7 +527,7 @@ async function withLaterRemovals(tx: Executor, clientId: string, rows: readonly 
     .selectDistinct({ id: campaigns.id })
     .from(campaigns)
     .innerJoin(campaignXiboEvents, eq(campaignXiboEvents.campaignId, campaigns.id))
-    .where(eq(campaigns.clientId, clientId));
+    .where(and(eq(campaigns.clientId, clientId), inArray(campaigns.id, ids)));
   const stillInXibo = new Set([...liveBroadcasts, ...liveCampaigns].map((r) => r.id));
   const lastOf = new Map(last.map((l) => [l.objectId, l]));
   return rows.map((j): Job => {

@@ -9,7 +9,8 @@
 // Publication (T50) : relu à la reprise d'une attente de téléchargement ; client
 // désactivé entre-temps → ni nouvel envoi, ni capture. T54 : relu aussi pendant
 // et après un passage par la file vidéo (l'arrêt des écrans a pu se faire pendant
-// ce temps dans la file générale).
+// ce temps dans la file générale), sauf si la liste est déjà partie (T58a) : la
+// publication attend alors l'écran, sans rien fabriquer.
 import type { JobRun } from "./runner";
 
 /** Le client de la tâche est-il actif ? (tâche sans client : non concerné, vrai). */
