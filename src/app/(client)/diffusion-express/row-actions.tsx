@@ -56,7 +56,8 @@ export function ExpressRowActions({
         </button>
       )}
 
-      {state.status !== "idle" && (
+      {/* Rien tant que la réponse à la nouvelle demande n'est pas là (T61, même règle que les campagnes, T59). */}
+      {!pending && state.status !== "idle" && (
         <p
           role={state.status === "error" ? "alert" : "status"}
           className={`rounded-lg px-3 py-2 text-sm font-medium wrap-anywhere ${

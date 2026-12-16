@@ -325,6 +325,10 @@ describe("page « Modifier un écran »", () => {
     html = await page(ids.vitrine);
     expect(html).toMatch(/data-etat="failed"[^>]*>[^]*?Téléchargée par l'écran[^]*?Échec/);
     expect(html).toContain("l'écran ne l'a pas téléchargé à temps");
+    // T61 : le message nomme un bouton qui est vraiment dans la page.
+    const named = /Vous pouvez réessayer avec « ([^»]+) »/.exec(html)?.[1];
+    expect(named).toBeDefined();
+    expect(html).toContain(`>${named}</button>`);
     expect(html).toContain('Demandée le <time dateTime="2026-11-27T17:05:00.000Z">27/11/2026 18:05</time>');
     // Le message technique de la tâche n'est jamais montré : ni code d'erreur
     // dans le texte visible (les attributs peuvent contenir « 500 » par hasard :

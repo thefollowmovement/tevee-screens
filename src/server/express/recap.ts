@@ -68,9 +68,10 @@ export interface ReplacementInput {
 }
 
 /**
- * « Remplacera la diffusion en cours sur : … » : pour chaque diffusion à
- * l'antenne qui passe sur un écran coché, « Vitrine, Terrasse (« Promo ») ».
- * Vide si aucun écran coché n'a de diffusion en cours. Anglais : guillemets “…”.
+ * « Remplacera la diffusion en cours sur : … » : chaque écran coché une seule
+ * fois, avec toutes ses diffusions à l'antenne (T61) ; les écrans qui ont les
+ * mêmes sont regroupés : « Terrasse, Vitrine (« Promo », « Menu ») ». Vide si
+ * aucun écran coché n'a de diffusion en cours. Anglais : guillemets “…”.
  */
 export function replacementParts(
   replacements: readonly ReplacementInput[],
@@ -78,15 +79,24 @@ export function replacementParts(
   screenName: ReadonlyMap<string, string>,
   locale: Locale = DEFAULT_LOCALE,
 ): string[] {
-  const parts: string[] = [];
+  // Par identifiant d'écran : deux écrans du même nom restent deux écrans.
+  const mediaByScreen = new Map<string, Set<string>>();
   for (const r of replacements) {
-    const names = r.screenIds
-      .filter((id) => checked.has(id))
-      .map((id) => screenName.get(id))
-      .filter((n): n is string => n !== undefined)
-      .sort((a, b) => a.localeCompare(b, "fr"));
-    if (names.length === 0) continue;
-    parts.push(locale === "en" ? `${names.join(", ")} (“${r.mediaName}”)` : `${names.join(", ")} (« ${r.mediaName} »)`);
+    for (const id of r.screenIds) {
+      if (!checked.has(id) || !screenName.has(id)) continue;
+      mediaByScreen.set(id, (mediaByScreen.get(id) ?? new Set<string>()).add(r.mediaName));
+    }
   }
-  return parts;
+  const groups = new Map<string, { screens: string[]; media: string[] }>();
+  for (const [id, names] of mediaByScreen) {
+    const media = [...names];
+    const key = JSON.stringify(media);
+    const group = groups.get(key) ?? { screens: [], media };
+    group.screens.push(screenName.get(id)!);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ screens, media }) => {
+    const list = media.map((name) => (locale === "en" ? `“${name}”` : `« ${name} »`)).join(", ");
+    return `${screens.sort((a, b) => a.localeCompare(b, "fr")).join(", ")} (${list})`;
+  });
 }
