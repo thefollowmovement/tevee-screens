@@ -19,8 +19,10 @@ vi.mock("@/server/db/unsafe-system", async (importOriginal) => ({
 
 const NONE_READY = "Aucun de vos écrans n'est encore prêt : l'équipe Tevee termine leur mise en service.";
 let f: AuthFixture;
-/** Gérant limité à « Bastille » (écran pas encore prêt) ; « Montmartre » a un écran prêt. */
+/** Gérant limité à « Bastille » et « Nation » (écrans pas encore prêts) ; « Montmartre » a un écran prêt. */
 let gerant: AccessContext;
+/** Gérant limité à « Bastille » seul : pour lui, un seul restaurant. */
+let gerantBastille: AccessContext;
 /** Responsable du compte : voit tous les restaurants. */
 let responsable: AccessContext;
 
@@ -41,6 +43,7 @@ beforeAll(async () => {
   };
   const bastille = await place("Bastille", 11);
   const montmartre = await place("Montmartre", 12);
+  const nation = await place("Nation", 14);
   await prepared(clientId, montmartre.screenId);
   // Autre client, avec un écran prêt.
   const [fourB] = await db
@@ -48,12 +51,16 @@ beforeAll(async () => {
     .values({ clientId: f.ids.B, name: "Four à pain", xiboDisplayId: 13, xiboDisplayGroupId: 213, xiboPlaylistId: 313 })
     .returning();
   await prepared(f.ids.B, fourB!.id);
-  const [u] = await db
-    .insert(users)
-    .values({ email: "bastille@comptoir.example.com", name: "Gérant", role: "client", clientId, limitedToRestaurants: true })
-    .returning();
-  await db.insert(userRestaurants).values({ userId: u!.id, restaurantId: bastille.restaurantId, clientId });
-  gerant = { userId: u!.id, role: "client", clientId, restaurantIds: [bastille.restaurantId] };
+  const limited = async (name: string, restaurantIds: string[]): Promise<AccessContext> => {
+    const [u] = await db
+      .insert(users)
+      .values({ email: `${name}@comptoir.example.com`, name: "Gérant", role: "client", clientId, limitedToRestaurants: true })
+      .returning();
+    await db.insert(userRestaurants).values(restaurantIds.map((restaurantId) => ({ userId: u!.id, restaurantId, clientId })));
+    return { userId: u!.id, role: "client", clientId, restaurantIds };
+  };
+  gerant = await limited("deux", [bastille.restaurantId, nation.restaurantId]);
+  gerantBastille = await limited("bastille", [bastille.restaurantId]);
   responsable = { userId: f.ids.userA, role: "client", clientId };
 });
 afterAll(() => f.close());
@@ -64,12 +71,22 @@ async function formOf(ctx: AccessContext): Promise<string> {
   return renderToStaticMarkup(<ExpressForm espaceClientId={f.ids.A} nowIso={now.toISOString()} {...data} />).replaceAll("&#x27;", "'");
 }
 
-it("gérant dont aucun écran n'est prêt : la raison, et rien de l'autre restaurant ni de l'autre client", async () => {
+it("gérant de deux restaurants dont aucun écran n'est prêt : la raison, et rien du troisième ni de l'autre client", async () => {
   const html = await formOf(gerant);
   expect(html).toContain("Salle Bastille");
+  expect(html).toContain("Salle Nation");
   expect(html).toContain(NONE_READY);
   expect(html).not.toContain("Cochez");
   expect(html).not.toMatch(/Montmartre|Four à pain/);
+});
+
+it("gérant d'un seul restaurant, écran pas prêt : l'heure de fermeture à indiquer, comme avant, et rien des autres", async () => {
+  const html = await formOf(gerantBastille);
+  expect(html).toContain("Salle Bastille");
+  expect(html).toContain("Indiquez d'abord l'heure de fermeture de votre commerce.");
+  expect(html).toContain("Indiquer l'heure de fermeture");
+  expect(html).not.toContain("Cochez");
+  expect(html).not.toMatch(/Nation|Montmartre|Four à pain/);
 });
 
 it("responsable du compte (un écran prêt ailleurs, décoché) : « Cochez d'abord… », comme avant", async () => {

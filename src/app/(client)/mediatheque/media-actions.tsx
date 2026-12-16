@@ -46,7 +46,8 @@ export function MediaActions({
   const dialogRef = useRef<HTMLDialogElement>(null);
   // Message de la DERNIÈRE action lancée (T58b, comme les campagnes) ; rien
   // tant que sa réponse n'est pas là : un ancien refus ne doit pas réapparaître.
-  const [last, setLast] = useState<"delete" | "upload">("upload");
+  // Envoi sans JavaScript : la page arrive avec la réponse déjà dans l'état.
+  const [last, setLast] = useState<"delete" | "upload">(deleteState.status !== "idle" ? "delete" : "upload");
   const [lastState, waiting] = last === "delete" ? [deleteState, deleting] : [uploadState, uploading];
   const state = waiting ? idle : lastState;
 

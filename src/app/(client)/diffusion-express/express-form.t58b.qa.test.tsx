@@ -70,16 +70,17 @@ describe("QA T58b : un écran devient prêt (ou ne l'est plus) après un rafraî
     expect(screen.queryByTestId("raison-fermeture")).toBeNull();
   });
 
-  it("un seul commerce : le choix « Jusqu'à la fermeture » revient tout seul, sans heure fausse entre-temps", async () => {
+  it("un seul commerce : le choix « Jusqu'à la fermeture » et son heure ne bougent pas quand l'écran n'est plus prêt", async () => {
     const list = [bastille()];
     const { rerender } = render(form(list, ["b"], { on: true }));
     await userEvent.click(option());
     expect(screen.getByTestId("recap-fin")).toHaveTextContent("23:30");
 
     rerender(form(list, []));
-    expect(option()).toBeDisabled();
-    expect(option()).toHaveAccessibleDescription(NONE_READY);
-    expect(screen.getByTestId("recap-fin")).not.toHaveTextContent("23:30");
+    expect(option()).toBeEnabled();
+    expect(option()).toBeChecked();
+    expect(screen.queryByTestId("raison-fermeture")).toBeNull();
+    expect(screen.getByTestId("recap-fin")).toHaveTextContent("23:30");
     expect(screen.getByTestId("recap-ecrans")).toHaveTextContent("0 écran");
     // Les autres fins restent utilisables.
     for (const name of ["1 heure", "Jusqu'à une heure"]) expect(screen.getByRole("radio", { name })).toBeEnabled();
@@ -90,8 +91,11 @@ describe("QA T58b : un écran devient prêt (ou ne l'est plus) après un rafraî
     expect(screen.getByTestId("recap-fin")).toHaveTextContent("23:30");
   });
 
-  it("un seul commerce, écran prêt, sans heure de fermeture : raison et lien vers les réglages, comme avant", () => {
-    render(form([bastille({ closingTime: null })], ["b"]));
+  it.each([
+    ["prêt", ["b"]],
+    ["pas prêt", []],
+  ])("un seul commerce, écran %s, sans heure de fermeture : raison et lien vers les réglages, comme avant", (_case, ready) => {
+    render(form([bastille({ closingTime: null })], ready));
     expect(option()).toHaveAccessibleDescription("Indiquez d'abord l'heure de fermeture de votre commerce.");
     expect(screen.getByRole("link", { name: "Indiquer l'heure de fermeture" })).toHaveAttribute("href", "/reglages");
   });

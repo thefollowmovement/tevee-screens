@@ -197,7 +197,7 @@ export function ExpressForm(props: ExpressFormProps) {
   // « Jusqu'à la fermeture » (T10b2b) : fin de chaque restaurant coché (un seul restaurant : le sien).
   const single = !multiRestaurant;
   const closingRestaurants = single
-    ? restaurants.slice(0, nothingToCheck === null ? 1 : 0)
+    ? restaurants.slice(0, 1)
     : restaurants.filter((r) => ready.some((s) => checked.has(s.id) && s.restaurantId === r.id));
   const closing = closingPlan(
     closingRestaurants.map((r) => ({
