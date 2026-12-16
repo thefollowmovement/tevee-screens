@@ -5,6 +5,8 @@
 // le passage incrémente le compteur de la tâche active (campagne, express) :
 // la tâche recommence alors avec l'état à jour ; pour les écrans, la tâche de
 // retrait est créée après et passe après (un seul worker, tâches en série).
+// Publication (T50) : relu à la reprise d'une attente de téléchargement ; client
+// désactivé entre-temps → ni nouvel envoi, ni capture.
 import type { JobRun } from "./runner";
 
 /** Le client de la tâche est-il actif ? (tâche sans client : non concerné, vrai). */
