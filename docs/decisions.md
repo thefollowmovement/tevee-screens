@@ -1541,7 +1541,7 @@ Remplace la phrase de T33c « même terminée, une diffusion empêche de changer
 | Page « Diffusion express », dernières tâches de 20 diffusions | 27 à 64 → 1 à 3 ms |
 | Ajouter une tâche | environ 0,3 ms avant comme après ; par lot de 40 000, 4 à 10 millionièmes de seconde de plus par tâche |
 
-Les diffusions choisies par le worker et les réponses sont identiques avant et après. L'index pèse 5,9 Mo pour une table de 64 Mo ; sa création bloque les écritures sur les tâches environ 0,2 s à ce volume.
+Les diffusions choisies par le worker et les réponses sont identiques avant et après. (Au-delà de 100 retraits en attente, l'ordre n'a jamais été fixé : le worker peut en traiter 100 autres d'abord, le reste suit au passage suivant.) L'index pèse 5,9 Mo pour une table de 64 Mo ; sa création bloque les écritures sur les tâches environ 0,2 s à ce volume.
 
 **Autres formes essayées et écartées** :
 - **Limité aux tâches de diffusion** (la piste de départ) : PostgreSQL n'utilise pas les statistiques d'un index limité, et se trompe dans ses calculs. Le worker passait à 1,1 s au lieu de 0,4 s, et la page du plus gros client relisait encore toutes ses tâches (30 ms pour 60 diffusions). Gain de place : 1 Mo seulement.
