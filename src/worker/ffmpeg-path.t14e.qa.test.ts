@@ -58,9 +58,13 @@ function runWorker(env: Record<string, string>, until?: RegExp, ms = 90_000): Pr
       proc.kill("SIGKILL");
       reject(new Error(`délai dépassé :\n${out}`));
     }, ms);
+    // Un seul SIGTERM : un deuxième pendant la fermeture tuerait le processus (code `null` au lieu de 0).
+    let stopping = false;
     const onData = (d: Buffer) => {
       out += d.toString();
-      if (until && until.test(out)) proc.kill("SIGTERM");
+      if (stopping || !until?.test(out)) return;
+      stopping = true;
+      proc.kill("SIGTERM");
     };
     proc.stdout!.on("data", onData);
     proc.stderr!.on("data", onData);
