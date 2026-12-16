@@ -31,11 +31,11 @@ function stopBlocking(event: MouseEvent) {
 
 /**
  * Ignore la fin d'un double clic dont le premier clic ouvre ou ferme la
- * fenêtre (ou la question de « Modifier l'écran ») : le second tomberait sur un autre bouton, apparu au même endroit.
+ * fenêtre : le second tomberait sur un autre bouton, apparu au même endroit.
  * `detail` = rang du clic dans la série, compté par le navigateur ; 0 au
  * clavier, où il n'y a rien à ignorer.
  */
-export function ignoreRestOfDoubleClick(event: { detail: number }) {
+function ignoreRestOfDoubleClick(event: { detail: number }) {
   if (event.detail === 0) return;
   window.addEventListener("click", blockRepeatedClick, true);
   window.addEventListener("mousedown", stopBlocking, true);
@@ -88,7 +88,7 @@ export function ConfirmDialog({
   // Fin de l'envoi, réussi ou refusé. Échap peut la fermer avant : rien ne
   // peut repartir, le bouton d'ouverture est encore désactivé.
   useEffect(() => {
-    if (!pending) dialogRef.current?.close();
+    if (!pending && dialogRef.current?.open) dialogRef.current.close();
   }, [pending, dialogRef]);
   return (
     <dialog

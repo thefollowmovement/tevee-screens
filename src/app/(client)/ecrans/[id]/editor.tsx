@@ -4,8 +4,7 @@
 // souris en plus), durée et période d'un élément, mini médiathèque, barre
 // « Annuler / Publier ». Toutes les écritures passent par les actions
 // serveur de ./actions (jamais d'appel direct au serveur des écrans).
-import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition, type DragEvent } from "react";
-import { ignoreRestOfDoubleClick } from "@/components/confirm-dialog";
+import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition, type DragEvent, type MouseEvent } from "react";
 import { ajouterMedia, annulerModifications, modifierElement, publierEcran, reordonnerElements, retirerElement } from "./actions";
 import { EDITOR_IDLE, translate, translatePlural, translator, type EditorActionState, type Locale } from "./editor-state";
 
@@ -514,10 +513,15 @@ export function pendingLabel(count: number, locale: Locale = "fr"): string {
   return translatePlural(locale, "editor.pending", count);
 }
 
+/** Second clic (ou suivant) d'une série : n'envoie rien. `detail` = rang du clic, 0 au clavier. */
+function ignoreRepeatedClick(event: MouseEvent) {
+  if (event.detail > 1) event.preventDefault();
+}
+
 /**
  * Barre du bas : compteur, « Annuler » (avec confirmation) et « Publier sur
- * l'écran ». La question et la barre prennent la même place : la fin d'un double
- * clic est ignorée à chaque changement (T55).
+ * l'écran ». La question et la barre prennent la même place : leurs boutons
+ * ignorent la fin d'un double clic commencé sur le bouton précédent (T55).
  */
 export function PublishBar({
   screenId,
@@ -581,7 +585,7 @@ export function PublishBar({
                 name="intention"
                 value="annuler"
                 disabled={pending}
-                onClick={ignoreRestOfDoubleClick}
+                onClick={ignoreRepeatedClick}
                 className={`min-h-11 rounded-lg bg-prune-noir px-4 text-sm font-semibold text-creme hover:bg-prune disabled:opacity-70 ${FOCUS}`}
               >
                 {t("editor.discardYes")}
@@ -589,7 +593,7 @@ export function PublishBar({
               <button
                 type="button"
                 onClick={(event) => {
-                  ignoreRestOfDoubleClick(event);
+                  if (event.detail > 1) return;
                   backToCancel.current = true;
                   setConfirmFor(null);
                 }}
@@ -608,10 +612,7 @@ export function PublishBar({
               <button
                 type="button"
                 ref={cancelButton}
-                onClick={(event) => {
-                  ignoreRestOfDoubleClick(event);
-                  setConfirmFor(state);
-                }}
+                onClick={() => setConfirmFor(state)}
                 disabled={pending}
                 className={SMALL_BUTTON}
               >
@@ -623,6 +624,7 @@ export function PublishBar({
               name="intention"
               value="publier"
               disabled={pending}
+              onClick={ignoreRepeatedClick}
               className={`inline-flex min-h-12 items-center rounded-xl border-[1.5px] border-prune-noir bg-rose px-5 text-[15px] font-bold text-prune-noir hover:bg-rose/90 disabled:opacity-70 ${FOCUS}`}
             >
               {pending ? t("editor.publishing") : t("editor.publish")}
