@@ -6,7 +6,7 @@ import { translate, type Locale } from "@/i18n";
 // que ses actions et ce fichier de messages ; module pur, sans réseau).
 export { translate, translatePlural, translator, type Locale } from "@/i18n";
 // De même pour la protection contre les doubles clics (T55, module pur, sans réseau).
-export { ignoreRestOfDoubleClick } from "@/components/double-click";
+export { acceptFirstClickOnly } from "@/components/double-click";
 
 export interface EditorActionState {
   status: "idle" | "ok" | "error";

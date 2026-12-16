@@ -27,3 +27,18 @@ export function ignoreRestOfDoubleClick(event: { detail: number }) {
   window.addEventListener("click", blockRepeatedClick, true);
   window.addEventListener("mousedown", stopBlocking, true);
 }
+
+/**
+ * Double sûreté des boutons : seul un premier clic (ou le clavier) agit, même
+ * si la série a commencé ailleurs, sur un bouton qui n'ignore pas la suite
+ * (« Ajouter » dans la liste, puis « Publier » arrivé sous le doigt). Un clic
+ * de rang 2 ou plus n'envoie pas le formulaire ; renvoie `true` s'il faut agir.
+ */
+export function acceptFirstClickOnly(event: { detail: number; preventDefault: () => void }): boolean {
+  if (event.detail > 1) {
+    event.preventDefault();
+    return false;
+  }
+  ignoreRestOfDoubleClick(event);
+  return true;
+}

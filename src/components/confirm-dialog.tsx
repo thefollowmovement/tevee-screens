@@ -6,7 +6,7 @@
 // réponse du serveur, puis se ferme : avant, elle se fermait au premier clic et
 // le second clic d'un double clic tombait sur le bouton placé derrière.
 import { useEffect, useId, type ReactNode, type RefObject } from "react";
-import { ignoreRestOfDoubleClick } from "./double-click";
+import { acceptFirstClickOnly, ignoreRestOfDoubleClick } from "./double-click";
 
 /** Ce qui change d'un espace à l'autre (classes écrites en entier, pour Tailwind). */
 export interface ConfirmDialogLook {
@@ -95,11 +95,7 @@ export function ConfirmDialog({
           type="submit"
           className={look.confirmButton}
           disabled={pending}
-          onClick={(event) => {
-            // Double sûreté : seul un premier clic (ou le clavier) confirme.
-            if (event.detail > 1) event.preventDefault();
-            else ignoreRestOfDoubleClick(event);
-          }}
+          onClick={acceptFirstClickOnly}
         >
           {pending ? (pendingLabel ?? confirmLabel) : confirmLabel}
         </button>

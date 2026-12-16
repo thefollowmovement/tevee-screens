@@ -6,7 +6,7 @@
 // serveur de ./actions (jamais d'appel direct au serveur des écrans).
 import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition, type DragEvent } from "react";
 import { ajouterMedia, annulerModifications, modifierElement, publierEcran, reordonnerElements, retirerElement } from "./actions";
-import { EDITOR_IDLE, ignoreRestOfDoubleClick, translate, translatePlural, translator, type EditorActionState, type Locale } from "./editor-state";
+import { acceptFirstClickOnly, EDITOR_IDLE, translate, translatePlural, translator, type EditorActionState, type Locale } from "./editor-state";
 
 export interface EditorItem {
   id: string;
@@ -517,7 +517,8 @@ export function pendingLabel(count: number, locale: Locale = "fr"): string {
  * Barre du bas : compteur, « Annuler » (avec confirmation) et « Publier sur
  * l'écran ». La question et la barre prennent la même place, et la barre
  * découvre la liste en rétrécissant : après un premier clic sur l'un de ses
- * boutons, la fin du double clic est ignorée où qu'elle tombe (T55).
+ * boutons, la fin du double clic est ignorée où qu'elle tombe (T55). À
+ * l'inverse, la fin d'un double clic commencé dans la liste n'y fait rien.
  */
 export function PublishBar({
   screenId,
@@ -581,7 +582,7 @@ export function PublishBar({
                 name="intention"
                 value="annuler"
                 disabled={pending}
-                onClick={ignoreRestOfDoubleClick}
+                onClick={acceptFirstClickOnly}
                 className={`min-h-11 rounded-lg bg-prune-noir px-4 text-sm font-semibold text-creme hover:bg-prune disabled:opacity-70 ${FOCUS}`}
               >
                 {t("editor.discardYes")}
@@ -589,7 +590,7 @@ export function PublishBar({
               <button
                 type="button"
                 onClick={(event) => {
-                  ignoreRestOfDoubleClick(event);
+                  if (!acceptFirstClickOnly(event)) return;
                   backToCancel.current = true;
                   setConfirmFor(null);
                 }}
@@ -609,7 +610,7 @@ export function PublishBar({
                 type="button"
                 ref={cancelButton}
                 onClick={(event) => {
-                  ignoreRestOfDoubleClick(event);
+                  if (!acceptFirstClickOnly(event)) return;
                   setConfirmFor(state);
                 }}
                 disabled={pending}
@@ -623,7 +624,7 @@ export function PublishBar({
               name="intention"
               value="publier"
               disabled={pending}
-              onClick={ignoreRestOfDoubleClick}
+              onClick={acceptFirstClickOnly}
               className={`inline-flex min-h-12 items-center rounded-xl border-[1.5px] border-prune-noir bg-rose px-5 text-[15px] font-bold text-prune-noir hover:bg-rose/90 disabled:opacity-70 ${FOCUS}`}
             >
               {pending ? t("editor.publishing") : t("editor.publish")}

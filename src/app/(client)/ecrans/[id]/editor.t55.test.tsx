@@ -64,3 +64,19 @@ it("clavier (clic sans souris) : annuler puis confirmer marche du premier coup",
   fireEvent.click(button(YES), { detail: 0 });
   await waitFor(() => expect(actions.annulerModifications).toHaveBeenCalledTimes(1));
 });
+
+it("double clic commencé dans la liste : arrivé sur la barre, il ne publie pas, n'annule pas, n'ouvre ni ne ferme la question", async () => {
+  // Le premier clic est tombé ailleurs (« Ajouter ») : la barre n'ignore encore rien.
+  press(PUBLISH, 2);
+  press("Annuler", 2);
+  expect(button(PUBLISH)).toBeEnabled();
+  press("Annuler", 1);
+  fireEvent.mouseDown(document.body, { detail: 1 });
+  press(YES, 2);
+  press(NO, 2);
+  expect(button(YES)).toBeEnabled();
+  expect(actions.publierEcran).not.toHaveBeenCalled();
+  expect(actions.annulerModifications).not.toHaveBeenCalled();
+  press(YES, 1);
+  await waitFor(() => expect(actions.annulerModifications).toHaveBeenCalledTimes(1));
+});
