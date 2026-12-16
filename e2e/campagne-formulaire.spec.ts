@@ -100,7 +100,9 @@ async function expectWarnings(page: Page, t: Texts, expected: { soon: boolean; s
   const lines = [...(expected.soon ? [t.soon] : []), ...(expected.short ? [t.short] : [])];
   for (const where of ["quand", "recap"]) {
     const box = page.getByTestId(`conseil-${where}`);
-    await expect(box.getByRole("listitem")).toHaveText(lines);
+    const items = box.getByRole("listitem");
+    await expect(items).toHaveText(lines);
+    for (let i = 0; i < lines.length; i++) await expect(items.nth(i)).toBeVisible();
     // Le conseil permanent, lui, ne disparaît jamais.
     await expect(box.locator("p")).toHaveText(t.advice);
     await expect(box.locator("p")).toBeVisible();
@@ -189,6 +191,13 @@ for (const locale of ["fr", "en"] as const) {
     await expect(page).toHaveURL(/\/campagnes\?enregistree=modifiee$/);
     await expect(page.getByTestId("campagne-enregistree")).toHaveText(t.updated);
     await expect(row(page, name)).toHaveCount(1);
+
+    // Formulaire rouvert : la nouvelle heure de fin a bien été enregistrée, le reste n'a pas bougé.
+    await row(page, name).getByRole("link", { name: t.edit(name), exact: true }).click();
+    await expect(page).toHaveURL(/\/campagnes\/[^/]+\/modifier$/);
+    await expect(page.getByLabel(t.day, { exact: true })).toHaveValue(DAY);
+    await expect(start).toHaveValue("10:02");
+    await expect(end).toHaveValue("10:42");
     await page.context().close();
   });
 }
