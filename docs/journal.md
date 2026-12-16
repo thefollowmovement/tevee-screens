@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-16 03:35 — Session automatique
+- Tickets fusionnés (2) :
+  - **T46 — petites reprises** (commit de fusion e0e9f52, 2 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 612 fichiers, 12 138 tests ; construction verte). Ce qui change :
+    - quand un visuel ne peut pas être supprimé à cause d'une diffusion express, la date affichée précise « heure d'été » ou « heure d'hiver » la nuit du changement d'heure d'octobre. Le reste de l'année, rien ne change ;
+    - sur la page d'erreur, « Réessayer » repart de zéro après un essai resté longtemps sans réponse.
+  - **T48 — de nouveaux parcours testés dans un vrai navigateur** (commit de fusion 20aad03, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 612 fichiers, 12 138 tests ; construction verte). **Rien ne change dans l'app**, et aucun défaut n'a été trouvé. Sont maintenant testés dans Chrome, sur ordinateur et téléphone :
+    - les conseils du formulaire de campagne : ils s'affichent au bon moment et n'empêchent jamais d'enregistrer ;
+    - « Enregistrer et diffuser » pour une campagne en pause ;
+    - désactiver puis réactiver un client : il est déconnecté, ne peut plus se connecter, puis retrouve son accès. Les autres clients ne sont pas touchés.
+    - Pour vérifier ces tests, la QA a cassé l'app exprès à 12 endroits : les 12 ont été repérés.
+- Ticket terminé sans rien à fusionner : **T47 — tous les parcours relancés dans Chrome.** Deux passages complets, même résultat : 181 verts et 2 rouges. Les 2 rouges sont le même test, celui de T41, sur ordinateur et sur téléphone. Aucun texte attendu n'était périmé.
+- En cours, **pas fusionné : T49 — petites reprises de T48** (branche `feat/T49-reprises-parcours`, poussée ; relecteur **APPROUVÉ**, QA **VALIDÉ**). Il ne change que des tests. Il reste la vérification complète (environ 50 minutes) : il n'y avait plus assez de temps.
+- Tickets bloqués : **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Question et explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T48 créé parce que les parcours dans le navigateur ne passaient pas sur plusieurs nouveautés de décembre.
+  - Deux outils de développement mis à jour pour corriger des alertes de sécurité (`cross-spawn`, `minimatch`). Il reste 4 alertes « modérées » liées à l'outil `drizzle-kit`, déjà acceptées : elles ne visent qu'un serveur de développement.
+  - Ces parcours tournent sans Xibo, même simulé : ils vérifient l'interface, pas ce qui arrive sur les écrans.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 01:17 UTC, même message de paiement ou de limite de dépense). Déjà signalé : pas de nouvelle notification tant que rien n'a changé.
+- À vérifier par Mehdi sur le vrai Xibo, avec un client de test :
+  1. Désactiver le client pendant une campagne : ses écrans ne montrent plus rien de lui, et sa fiche passe de « Arrêt en cours » à « Tout est arrêté ».
+  2. Le réactiver : la liste habituelle et la campagne reviennent ; la diffusion express, elle, ne revient pas (c'est voulu).
+  3. Mettre une campagne en pause, la modifier, puis « Enregistrer et diffuser » : elle revient à l'écran avec la modification.
+- Prochain ticket : **T49** (vérifier, fusionner). Ensuite, il ne reste que les petits points de T14 et ce qui attend vos réponses (entrées du 2026-12-09 21:10, du 2026-12-15 09:20, 15:30 et 18:20).
+
 ## 2026-12-16 00:30 — Session automatique
 - Tickets fusionnés :
   - **T45 — la nuit du changement d'heure d'octobre, les dernières pages sont claires** (commit de fusion 3a8b4a9, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 606 fichiers, 12 036 tests ; construction verte). Cette nuit-là, 02:30 existe deux fois. L'app précise maintenant « heure d'été » ou « heure d'hiver », en français et en anglais :
