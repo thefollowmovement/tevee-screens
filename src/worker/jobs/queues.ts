@@ -21,6 +21,7 @@ export type JobQueue = "general" | "video";
  * - `{ step: "build" }` : dans la file vidéo, version longue à fabriquer ;
  * - `{ step: "done", mediaId, requests }` : passage par la file vidéo terminé
  *   (réussi ou non) pour ce média et ces demandes ; de retour dans la file générale.
+ *   `sent: true` s'y ajoute quand la liste est partie dans Xibo (T58a).
  */
 export const PUBLISH_VIDEO_KEY = "publishVideo";
 

@@ -347,6 +347,8 @@ interface VideoPassDone {
   mediaId: string | null;
   /** Compteur de demandes à la fin du passage. */
   requests: unknown;
+  /** T58a : la liste est partie dans Xibo depuis ce passage (écrit avec l'instantané publié). */
+  sent?: true;
 }
 
 /** Passage par la file vidéo déjà terminé pour cette tâche, ou null. */
@@ -469,14 +471,26 @@ async function sendContent(c: Ctx, counter: unknown): Promise<Entry[]> {
  * l'écran (collectNow réussi, ou écran hors ligne qui le récupérera à sa
  * reconnexion). Si collectNow échoue, rien n'est écrit : les modifications
  * restent « à publier ».
+ * T58a : une tâche passée par la file vidéo le note aussi (`sent`, même
+ * transaction). Le reste de `PUBLISH_VIDEO_KEY` est gardé : sans lui, une
+ * fabrication ratée serait relancée à chaque reprise (écran hors ligne).
  */
 async function savePublishedSnapshot(c: Ctx, entries: Entry[]): Promise<void> {
   const { run, screen } = c;
   await assertScreenStillOwned(run, screen.id);
-  await run.deps.db
-    .update(screens)
-    .set({ publishedItems: entries.map((e) => toPublishedItem(e.item)), publishedAt: run.deps.now() })
-    .where(and(eq(screens.id, screen.id), eq(screens.clientId, run.job.clientId!)));
+  await run.deps.db.transaction(async (tx) => {
+    await tx
+      .update(screens)
+      .set({ publishedItems: entries.map((e) => toPublishedItem(e.item)), publishedAt: run.deps.now() })
+      .where(and(eq(screens.id, screen.id), eq(screens.clientId, run.job.clientId!)));
+    const done = sql`(${jobs.payload} -> ${PUBLISH_VIDEO_KEY}::text)`;
+    await tx
+      .update(jobs)
+      .set({
+        payload: sql`${jobs.payload} || jsonb_build_object(${PUBLISH_VIDEO_KEY}::text, ${done} || '{"sent": true}'::jsonb)`,
+      })
+      .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running"), sql`${done} ->> 'step' = 'done'`));
+  });
 }
 
 /**
@@ -658,7 +672,8 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
         return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
       }
       // T54 : même règle pour une publication passée par la file vidéo (l'arrêt des écrans a pu être fait pendant ce temps).
-      if (job.payload[PUBLISH_VIDEO_KEY] !== undefined && !(await isJobClientActive(run))) {
+      // T58a : sauf si sa liste est déjà dans Xibo : elle attend l'écran comme toute autre publication.
+      if (job.payload[PUBLISH_VIDEO_KEY] !== undefined && !videoPassDone(run)?.sent && !(await isJobClientActive(run))) {
         await run.setSteps(stepsOf({ sent: "failed" }), null);
         return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
       }
