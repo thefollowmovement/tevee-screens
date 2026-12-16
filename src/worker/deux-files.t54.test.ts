@@ -307,26 +307,35 @@ describe("la vraie boucle : rien n'attend une vidéo", () => {
   });
 
   it("une erreur imprévue dans une file est journalisée et n'arrête ni cette file, ni l'autre ; `stop()` réveille les deux", async () => {
-    let general = 0;
-    let video = 0;
+    const events: string[] = [];
+    const count = (name: string) => events.filter((e) => e === name).length;
     const { loop, running } = start({
-      sync: DEFAULT_WORKER_STEPS.sync,
+      sync: async (d) => {
+        events.push("synchro");
+        return DEFAULT_WORKER_STEPS.sync(d);
+      },
       runJob: async () => {
-        general += 1;
+        events.push("générale");
         throw new Error("base indisponible (générale)");
       },
       runVideoJob: async () => {
-        video += 1;
+        events.push("vidéo");
         throw new Error("base indisponible (vidéo)");
       },
     });
     await until(() => {
-      expect(general).toBeGreaterThanOrEqual(3);
-      expect(video).toBeGreaterThanOrEqual(3);
+      expect(count("générale")).toBeGreaterThanOrEqual(3);
+      expect(count("vidéo")).toBeGreaterThanOrEqual(3);
     });
     // Pauses très longues : seul `stop()` peut les interrompre (sinon le test dépasse son délai).
     b.deps.config.jobPollMs = 10 * MIN;
     b.deps.config.syncIntervalMs = 10 * MIN;
+    events.length = 0;
+    await until(() => {
+      expect(events).toContain("vidéo");
+      expect(events.lastIndexOf("générale")).toBeGreaterThan(events.indexOf("synchro"));
+      expect(events).toContain("synchro");
+    });
     loop.stop();
     await running;
     const errors = b.logs.filter((l) => l.level === "error").map((l) => l.message);
