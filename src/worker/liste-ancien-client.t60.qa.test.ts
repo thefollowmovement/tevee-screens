@@ -126,6 +126,18 @@ async function setList(list: readonly Made[], clientId: string, screenId = b.ids
   for (const m of list) await addScreenItem(ctx, screenId, { mediaId: m.id }, data);
 }
 const publish = async (clientId: string, screenId = b.ids.screen1) => (await requestPublish(ctxOf(clientId), screenId, data)).job.id;
+/**
+ * Reprises jusqu'à la fin de la publication. Le Xibo simulé « télécharge » en
+ * temps réel : sur une machine lente, une seule reprise peut arriver trop tôt.
+ */
+async function publicationDone(clientId: string, screenId = b.ids.screen1) {
+  for (let i = 0; i < 10; i++) {
+    await recheck();
+    if ((await stateOf(clientId, screenId)).status === "succeeded") return;
+    await b.deps.sleep(50);
+  }
+  expect((await stateOf(clientId, screenId)).status).toBe("succeeded");
+}
 /** Écran (re)donné à ce client, préparé, liste publiée jusqu'au bout. */
 async function published(list: readonly Made[], clientId: string, screenId = b.ids.screen1) {
   await assignTo(clientId, screenId);
@@ -133,8 +145,7 @@ async function published(list: readonly Made[], clientId: string, screenId = b.i
   await setList(list, clientId, screenId);
   await publish(clientId, screenId);
   await drain();
-  await recheck();
-  expect((await stateOf(clientId, screenId)).status).toBe("succeeded");
+  await publicationDone(clientId, screenId);
   expect(await shown(screenId)).toHaveLength(list.length);
 }
 /** Écran d'abord libre : l'attribution crée bien une préparation complète. */
@@ -410,7 +421,7 @@ describe("QA T60 : écran qui change de main pendant l'arrêt", () => {
     await setList([await make("image", b.ids.B), await make("video", b.ids.B)], b.ids.B, b.ids.screen2);
     b.mock.control({ type: "displayOnline", displayId: 2 });
     await publish(b.ids.B, b.ids.screen2);
-    await recheck(2);
+    await publicationDone(b.ids.B, b.ids.screen2);
     const before = await widgetRows(b.ids.screen2);
     expect(before).toHaveLength(2);
     await givenToDisabledB();
@@ -518,9 +529,8 @@ describe("QA T60 : le client désactivé garde sa propre liste", () => {
     expect(PUBLISH_SENT_KEY in payload).toBe(!removed);
     expect(PUBLISH_WAIT_KEY in payload).toBe(!removed);
     downloaded();
-    await recheck(2);
+    await publicationDone(b.ids.B);
     expect(await job(id)).toMatchObject({ status: "succeeded" });
-    expect((await stateOf(b.ids.B)).status).toBe("succeeded");
     expect(await shown()).toEqual(list.map((m) => m.xiboMediaId));
   });
 

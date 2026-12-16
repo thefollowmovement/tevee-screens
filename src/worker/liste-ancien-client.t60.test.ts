@@ -85,6 +85,18 @@ const setActive = (active: boolean, clientId = b.ids.A) => setClientActive(b.ctx
 const online = () => b.mock.control({ type: "displayOnline", displayId: 1 });
 const offline = () => b.mock.control({ type: "displayOffline", displayId: 1 });
 const state = (ctx = b.ctx.a) => getPublicationState(ctx, b.ids.screen1, data);
+/**
+ * Reprises jusqu'à la fin de la publication. Le Xibo simulé « télécharge » en
+ * temps réel : sur une machine lente, une seule reprise peut arriver trop tôt.
+ */
+async function publicationDone(ctx = b.ctx.a) {
+  for (let i = 0; i < 10; i++) {
+    await recheck();
+    if ((await state(ctx)).status === "succeeded") return;
+    await b.deps.sleep(50);
+  }
+  expect(await state(ctx)).toMatchObject({ status: "succeeded" });
+}
 const job = async (id: string) => (await b.handle.db.select().from(jobs).where(eq(jobs.id, id)))[0]!;
 const screen = async () => (await b.handle.db.select().from(screens).where(eq(screens.id, b.ids.screen1)))[0]!;
 /** Préparations de l'écran demandées pour ce client, de la plus ancienne à la plus récente. */
@@ -141,8 +153,7 @@ async function published(list: readonly Made[], clientId = b.ids.A, ctx = b.ctx.
   await setList(list, ctx);
   await publish(ctx);
   await drain();
-  await recheck();
-  expect(await state(ctx)).toMatchObject({ status: "succeeded" });
+  await publicationDone(ctx);
   expect(await shown()).toHaveLength(list.length);
 }
 /** Ajoute à la main, dans Xibo, un élément à la playlist de l'écran. */
@@ -177,8 +188,7 @@ describe("T60 : écran donné à un client désactivé avant la préparation", (
     const own = await make("image", b.ids.B);
     await setList([own], b.ctx.b);
     await publish(b.ctx.b);
-    await recheck();
-    expect(await state(b.ctx.b)).toMatchObject({ status: "succeeded" });
+    await publicationDone(b.ctx.b);
     expect(await shown()).toEqual([own.xiboMediaId]);
   });
 
@@ -202,8 +212,7 @@ describe("T60 : écran donné à un client désactivé avant la préparation", (
     await drain();
     expect(await alwaysEvents()).toEqual([]);
     await setActive(true, b.ids.B);
-    await recheck();
-    expect(await state(b.ctx.b)).toMatchObject({ status: "succeeded" });
+    await publicationDone(b.ctx.b);
     expect(await shown()).toEqual([own.xiboMediaId]);
   });
 
@@ -381,7 +390,7 @@ describe("T58c : l'effacement des marques d'envoi ne touche que l'écran et le c
     await recheck();
     expect(builds).toBeGreaterThan(0);
     if (active) {
-      expect(await state()).toMatchObject({ status: "succeeded" });
+      await publicationDone();
       expect(await shown()).toEqual([loopOf(video.id)]);
     } else {
       expect(await job(id)).toMatchObject({ status: "failed", error: PUBLISH_CLIENT_INACTIVE });
