@@ -2,6 +2,33 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-16 21:45 — Session automatique
+- Tickets fusionnés (1) :
+  - **T58b — messages justes côté commerçant** (commit de fusion f79eb41, 2 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 651 fichiers, 12 567 tests ; construction verte).
+    - **Médiathèque** : après une suppression refusée puis un nouvel envoi, la carte affichait encore le refus. Elle affiche maintenant le résultat de la dernière action.
+    - **Diffusion express** : quand aucun écran n'est prêt, l'application demandait quand même de « cocher un écran ». Elle dit maintenant : « Aucun de vos écrans n'est encore prêt : l'équipe Tevee termine leur mise en service. »
+- Prêt, **pas encore fusionné : T58c, qui contient aussi T58a** (branche `feat/T58c-remise-en-service`, fc1f363 ; relecteur **APPROUVÉ**, QA **VALIDÉ**). Il manque seulement la vérification complète (environ une heure), qui ne tenait plus dans la session. **Rien ne change encore dans l'app.** Trois défauts corrigés, tous quand on désactive puis réactive un client :
+    - **Le plus gênant : écran noir.** Si le commerçant avait remplacé un visuel sans cliquer « Publier », l'écran revenait vide après la réactivation, alors que la page disait « Publié ». Après la fusion, il remontre ce qui était publié.
+    - **Faux « échec d'envoi »** pour une vidéo déjà partie dans Xibo, sur un écran éteint.
+    - **« Arrêt incomplet »** qui restait sur la fiche du client alors que l'application avait fini l'arrêt toute seule.
+    - Vérifié en partie : construction verte, contrôles du code verts, 895 tests ciblés verts. Les tests du travail de fond ont été arrêtés faute de temps : environ 2 300 passés, aucun rouge jusque-là. La prochaine session relance tout.
+- Tickets bloqués :
+  - **T58a — arrêté après 3 tours** (relecteur **APPROUVÉ**, QA **REFUSÉ**). La QA a trouvé un cas rare où la page disait « Publié » avec une liste vide dans Xibo. La cause était l'écran noir décrit plus haut : c'est corrigé dans T58c, la suite de ce ticket.
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T58 coupé en deux, pour ne pas retarder la partie simple.
+  - Diffusion express, client à un seul restaurant : le message « Indiquez d'abord l'heure de fermeture… » et son lien restent comme avant, même si aucun écran n'est prêt. Il mène à une action utile.
+  - T58c : à la réactivation, seul un visuel reconnu avec certitude comme appartenant au client est gardé. Au moindre doute, il est retiré : un écran vide vaut mieux que le contenu d'un autre client.
+  - **T59** créé : trois autres messages inexacts trouvés en route. Le plus gênant dit « l'équipe Tevee est prévenue » alors qu'aucune alerte n'est envoyée.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 18:27 UTC : paiement refusé ou limite de dépense atteinte). Déjà signalé.
+- À vérifier par Mehdi sur le vrai Xibo, **une fois T58c fusionné**, avec des clients et écrans de test (rien à tester dans Xibo pour T58b) :
+  1. Publier une image. La remplacer par une vidéo **sans** cliquer « Publier ». Désactiver puis réactiver le client : l'écran doit remontrer l'image. Cliquer « Publier » : seule la vidéo doit rester.
+  2. Publier une vidéo seule sur un écran éteint, désactiver le client, rallumer l'écran : rien ne doit s'afficher. Réactiver : la vidéo revient et la page finit par dire « Publié ».
+  3. Publier chez un client A, modifier sans publier, puis donner l'écran à un client B : dans Xibo, la liste `tevee-ecran-…` doit être vide et plus rien de A ne doit passer.
+  4. Lancer une diffusion express, couper l'accès à Xibo, désactiver le client : la fiche dit « Arrêt incomplet ». Rétablir et attendre 15 minutes. La diffusion a disparu de Xibo. Si la fiche dit encore « Arrêt incomplet », c'est que les écrans n'ont pas pu être coupés : cliquer « Relancer l'arrêt ».
+  5. Toujours valables : les essais sur téléphone de l'entrée précédente (double appui).
+- Prochain ticket : **T58c** (vérification complète, fusion, passer T58a et T58c à « Fait »), puis **T59**.
+
 ## 2026-12-16 18:45 — Session automatique
 - Tickets fusionnés (3), tous relecteur **APPROUVÉ** et QA **VALIDÉ** :
   - **T55 + T55b — double clic dans les fenêtres de confirmation** (commit de fusion 223e22f ; vérification **verte** : 640 fichiers, 12 502 tests ; construction verte).
