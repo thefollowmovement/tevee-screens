@@ -34,8 +34,12 @@ const PROGRAMMING_WORDS = [
 const XIBO_WORDS = /xibo|display ?group|groupes? d['’]écrans|layout|mise en page|playlist|widget|dataset|\bcms\b/i;
 
 /** Complément après « URL » (ou « requête ») : « de l'image », « du fichier », « d'une vidéo du menu » (deux au plus). */
-const FR_COMPLEMENT =
-  "(?:\\s+(?:d['’]|de\\s+l['’]|(?:de\\s+la|du|des|de)\\s+)(?:(?:une?|votre|vos|notre|nos|cette|cet|ce|ces)\\s+)?[\\p{L}\\p{N}-]+){0,2}";
+const frComplement = (links: string) =>
+  `(?:\\s+(?:${links})(?:(?:une?|votre|vos|notre|nos|cette|cet|ce|ces)\\s+)?[\\p{L}\\p{N}-]+){0,2}`;
+const FR_OF = "d['’]|de\\s+l['’]|(?:de\\s+la|du|des|de)\\s+";
+const FR_COMPLEMENT = frComplement(FR_OF);
+/** T46 : « pour l'image » aussi, après « URL » seulement (comme « for » en anglais). */
+const FR_URL_COMPLEMENT = frComplement(`${FR_OF}|pour\\s+(?:l['’]|(?:la|les?)\\s+)?`);
 /** Précision entre « URL » (ou « requête ») et « invalide » : « saisie », « que vous avez envoyée », « you entered »… */
 const FR_DETAIL =
   "(?:\\s+(?:que\\s+vous\\s+avez\\s+)?(?:saisi|entré|indiqué|fourni|donné|envoyé|reçu|transmis|demandé|choisi)e?s?)?";
@@ -43,6 +47,12 @@ const EN_DETAIL = "(?:\\s+(?:you(?:['’]ve)?\\s+)?(?:entered|typed|provided|giv
 /** « of the image », « for this video » : après « URL » seulement (« your request for a photo » est une phrase normale). */
 const EN_COMPLEMENT =
   "(?:\\s+(?:of|for)\\s+(?:(?:the|this|that|your|an?|these|those)\\s+)?[\\p{L}\\p{N}-]+(?:\\s+(?!(?:that|which|who)\\s)[\\p{L}\\p{N}-]+)?)?";
+/** « est », « est devenue », « semble être »… (T46) */
+const FR_VERB =
+  "(?:(?:est|sont|était|étaient)(?:\\s+devenue?s?)?|devient|deviennent|(?:semble|semblent|paraît|paraissent)(?:\\s+être)?)";
+/** « is », « was found to be », « seems to be », « has become »… (T46) */
+const EN_VERB =
+  "(?:(?:is|are|was|were)(?:\\s+found\\s+to\\s+be)?|(?:seem|appear)(?:s|ed)?(?:\\s+to\\s+be)?|looks?|(?:ha(?:s|ve)\\s+)?become|becomes|became)";
 /** « manquante ou » dans « URL manquante ou invalide », « missing or » dans « URL is missing or invalid ». */
 const FR_OTHER = "(?:(?:manquante|absente|vide|incomplète|inconnue|incorrecte|expirée)s?(?:\\s+(?:ou|et)\\s+|\\s*/\\s*))?";
 const EN_OTHER_WORDS = "(?:missing|empty|blank|incomplete|unknown|incorrect|malformed|unsupported|expired)";
@@ -75,9 +85,9 @@ const PROGRAMMING: readonly RegExp[] = [
   // Codes du système : « ETIMEDOUT », « EACCES »…
   /\bE(?:CONN[A-Z]+|TIMEDOUT|ACCES|PERM|NOENT|PIPE|EXIST|MFILE|NOSPC|ISDIR|NOTDIR|NOTFOUND|AI_[A-Z]+|HOSTUNREACH|NETUNREACH|ADDRINUSE|BUSY|INVAL|ROFS)\b/,
   new RegExp(`(?<![\\p{L}\\p{N}.@/])(?:${KEY_ROOTS})\\.\\p{Ll}[\\p{L}\\p{N}_]*`, "u"),
-  // T42, T44, T45 : « requête invalide », « URL non-valide », « l'URL de l'image est invalide », « pas une URL valide ».
+  // T42, T44, T45, T46 : « requête invalide », « URL non-valide », « l'URL de l'image est invalide », « pas une URL valide ».
   new RegExp(
-    `(?<![\\p{L}\\p{N}_])(?:requ[êe]tes?|urls?)${FR_COMPLEMENT}${FR_DETAIL}\\s+(?:(?:(?:est|sont|était|étaient|semble|semblent|paraît|paraissent)\\s+)?${FR_OTHER}(?:invalides?|non[\\s-]+valides?)` +
+    `(?<![\\p{L}\\p{N}_])(?:requ[êe]tes?${FR_COMPLEMENT}|urls?${FR_URL_COMPLEMENT})${FR_DETAIL}\\s+(?:(?:${FR_VERB}\\s+)?${FR_OTHER}(?:invalides?|non[\\s\\u2011-]+valides?)` +
       "|(?:n['’](?:est|était|étaient)|ne\\s+(?:sont|semble|semblent|paraît|paraissent))\\s+(?:pas|plus)\\s+valides?)(?![\\p{L}\\p{N}_])",
     "iu",
   ),
@@ -92,7 +102,7 @@ const PROGRAMMING: readonly RegExp[] = [
     "iu",
   ),
   new RegExp(
-    `(?<![\\p{L}\\p{N}_])(?:requests?|urls?${EN_COMPLEMENT})${EN_DETAIL}\\s+(?:(?:(?:is|are|was|were|seems?|looks?)\\s+)?(?:${EN_OTHER}invalid|(?:not|no\\s+longer)\\s+valid)` +
+    `(?<![\\p{L}\\p{N}_])(?:requests?|urls?${EN_COMPLEMENT})${EN_DETAIL}\\s+(?:(?:${EN_VERB}\\s+)?(?:${EN_OTHER}invalid|(?:not|no\\s+longer)\\s+valid)` +
       "|(?:is|are|was|were)n['’]t\\s+valid)(?![\\p{L}\\p{N}_])",
     "iu",
   ),

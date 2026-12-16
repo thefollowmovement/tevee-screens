@@ -1422,3 +1422,17 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 - **Non concernées** : les heures de capture et le résultat « Revérifier » (`formatCaptureTime`).
 - **Détecteur de jargon** : refuse aussi « The request is no longer valid », « Invalid or missing URL », « L'URL de l'image est invalide », « URL non-valide » et leurs variantes. « Your request for … » reste permis. Aucun texte des dictionnaires n'était concerné.
 - **Tests de la boucle du worker** : trois tests attendaient un temps fixe puis exigeaient un minimum ; ils attendent maintenant ce minimum (règle T43). Le maximum est calculé sur le temps réellement écoulé.
+
+## 2026-12-15 — T46 : petites reprises de T45 et T40
+- **Refus de suppression d'un média** : la date de la diffusion express précise « (heure d'été) » ou « (heure d'hiver) » pendant l'heure d'octobre qui existe deux fois, avec la règle partagée `withRepeatedHourSeason`. Si la diffusion est finie, les deux précisions se suivent : « … à 02:30 (heure d'été) (terminée) ». Le reste de l'année, le texte n'a pas changé. Le début de la phrase non plus : la page reconnaît toujours le refus enregistré.
+- **Heures encore affichées sans cette précision** (inventaire, rien n'est changé) :
+  - heure d'une capture et résultat « Revérifier » (`formatCaptureTime`) : moment récent, simple repère (choix de T45) ;
+  - « Prochaine : dim. 25 oct. 02:30 » d'une campagne (`formatCampaignState`) : c'est le cas le plus visible pour un commerçant, seulement si une campagne commence entre 2 h et 3 h cette nuit-là ; à reprendre si Mehdi le souhaite ;
+  - blocs du planning (`planning/week.ts`) et aperçu de la semaine d'une campagne (`week-preview.ts`) : heures de début et de fin courtes, peu de place ;
+  - « jusqu'à la fermeture (02:30) » d'une diffusion express (`closingTimeLabel`) : le récapitulatif, lui, donne la précision ;
+  - champs « date et heure » à remplir : leur format ne permet pas d'ajouter un texte ;
+  - horaires d'une règle (heure de fermeture, « tous les jours de 18:00 à 20:00 ») et messages qui répètent une heure saisie : ce ne sont pas des moments précis.
+- **`technical.nextTryAt`** (préparation d'un écran) est retiré : aucune page ni aucun test ne le lisait. L'heure du prochain essai reste dans le message principal.
+- **Détecteur de jargon** : refuse aussi « URL non-valide » écrit avec un tiret insécable, « was found to be invalid », « seems to be invalid », « est devenue invalide », « L'URL pour l'image est invalide » et leurs variantes proches. Aucun texte des dictionnaires n'était concerné.
+- **« Réessayer »** : si le serveur répond après un essai considéré comme perdu, l'essai suivant repart de zéro (texte « en cours », puis ses 15 secondes). Avant, le bouton restait sur « Réessayer » et un second appui rechargeait la page.
+- **Test « Modifier un écran »** : la date de la demande est fixée dans le test, et le texte attendu est écrit en entier ; il ne dépend plus de l'heure où le test tourne.

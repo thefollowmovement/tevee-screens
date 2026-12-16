@@ -111,7 +111,7 @@ describe("T16c2 : endroits d'un média encore utilisé — même forme en anglai
       "Screen “Screen 1”",
       "Campaign “Campaign 1”",
       // 25 octobre 2026, 02:30 heure d'hiver à Paris (heure répétée du changement d'heure).
-      "Express broadcast of Oct 25, 2026, 2:30 AM",
+      "Express broadcast of Oct 25, 2026, 2:30 AM (winter time)",
       "Express broadcast of Nov 27, 2026, 6:00 PM (finished)",
     ]);
     for (const place of places) expect(place).not.toMatch(/^(The|A|An) /);

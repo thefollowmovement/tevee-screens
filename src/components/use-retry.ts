@@ -20,7 +20,11 @@ export function useRetry(retry: () => void): { trying: boolean; tryAgain: () => 
   return {
     trying: pending && !lost,
     tryAgain: () => {
-      if (!pending) startTransition(() => retry());
+      if (!pending) {
+        // Essai précédent perdu puis répondu quand même : le nouvel essai repart de zéro (T46).
+        setLost(false);
+        startTransition(() => retry());
+      }
       // Essai perdu : `retry` attendrait derrière le précédent ; vrai rechargement.
       else if (lost) window.location.reload();
     },

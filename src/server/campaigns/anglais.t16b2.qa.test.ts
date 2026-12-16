@@ -415,8 +415,8 @@ describe("QA T16b2 : noms saisis jamais traduits ni abîmés", () => {
       endsAt: new Date("2026-10-25T03:00:00Z"),
       status: "active",
     });
-    expect(plain(first)).toBe("express broadcast of Oct 25, 2026, 2:30 AM (finished)");
-    expect(plain(second)).toBe("express broadcast of Oct 25, 2026, 2:30 AM");
+    expect(plain(first)).toBe("express broadcast of Oct 25, 2026, 2:30 AM (summer time) (finished)");
+    expect(plain(second)).toBe("express broadcast of Oct 25, 2026, 2:30 AM (winter time)");
     for (const status of ["cancelled", "failed"]) {
       expect(
         describeUsageIn("en", { kind: "express", id: "e", startsAt: new Date("2026-03-29T01:00:00Z"), endsAt: new Date(), status }),
