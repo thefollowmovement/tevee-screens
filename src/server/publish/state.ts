@@ -2,6 +2,7 @@
 // et état de la dernière publication en 3 étapes, en français simple (jamais
 // de jargon Xibo ni de code HTTP : le message de la tâche n'est pas montré).
 import { translate, translateRef, type MessageKey, type MessageRef } from "@/i18n";
+import { JOB_REPLACED_BY_ASSIGNMENT } from "@/server/auth/job-replaced";
 import type { JobStep, PublishedItem } from "@/server/db/schema";
 
 /**
@@ -26,6 +27,16 @@ export const PUBLISH_MEDIA_PREPARING_TIMEOUT = (name: string) =>
 
 /** T20 : message d'une tâche en attente parce qu'un média est en préparation dans Xibo. */
 export const PUBLISH_WAITING_MEDIA = translate("fr", "publication.waitingMedia");
+
+/** T50 : erreur d'une tâche arrêtée parce que l'équipe Tevee a désactivé le client (jamais montrée telle quelle). */
+export const PUBLISH_CLIENT_INACTIVE = "Le client a été désactivé pendant la publication : elle a été arrêtée.";
+
+/**
+ * T59 : publications arrêtées par une action de l'équipe Tevee (client
+ * désactivé, ou écran préparé de nouveau). Elles n'ouvrent aucune alerte : le
+ * message ne doit pas dire « l'équipe Tevee est prévenue ».
+ */
+const STOPPED_WITHOUT_ALERT: readonly (string | null | undefined)[] = [PUBLISH_CLIENT_INACTIVE, JOB_REPLACED_BY_ASSIGNMENT];
 
 /** Gabarits des refus métier du worker, montrés tels quels au commerçant (le reste ne l'est jamais). */
 const NAMED_REFUSALS = (
@@ -233,7 +244,9 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
     case "failed": {
       status = "failed";
       const failed = steps.find((s) => s.state === "failed") ?? steps.find((s) => s.state !== "done") ?? steps[0]!;
-      messageRef = refusalRef(job.error) ?? { key: FAILED_MESSAGES[failed.key] };
+      messageRef =
+        refusalRef(job.error) ??
+        { key: STOPPED_WITHOUT_ALERT.includes(job.error) ? "publication.interrupted" : FAILED_MESSAGES[failed.key] };
       break;
     }
     default:

@@ -217,6 +217,7 @@ export const fr = {
     "Le contenu est envoyé, mais l'écran ne l'a pas téléchargé à temps. Vous pouvez réessayer ; l'équipe Tevee est prévenue.",
   "publication.failed.confirmed":
     "Le contenu est envoyé, mais l'affichage n'a pas pu être confirmé par une capture. Vous pouvez réessayer ; l'équipe Tevee est prévenue.",
+  "publication.interrupted": "La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer.",
   "publication.screenNotReady":
     "Cet écran n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
   "publication.mediaDeleting":
@@ -868,7 +869,7 @@ export const fr = {
     "« {name} » n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
   "expressError.sharedDenied":
     "Cette diffusion passe aussi sur les écrans d'autres restaurants : seul le responsable du compte peut l'arrêter.",
-  "expressAction.formInvalid": "Vérifiez les champs signalés ci-dessous.",
+  "expressAction.formInvalid": "Vérifiez les champs signalés dans le formulaire.",
   "expressAction.formBroken": "Le formulaire n'est pas valide : rechargez la page puis recommencez.",
   "expressAction.choiceNotFound":
     "Un visuel ou un écran choisi est introuvable : il a peut-être été supprimé entre-temps. Rechargez la page.",

@@ -576,7 +576,7 @@ describe("T16b3 : compte en français inchangé", () => {
       idleForm,
       form({ espaceClientId: f.ids.A, mediaId: ids.brouillon, screenIds: [ids.cuisine], fin: "fermeture" }),
     );
-    expect(refused.message).toBe("Vérifiez les champs signalés ci-dessous.");
+    expect(refused.message).toBe("Vérifiez les champs signalés dans le formulaire.");
     const closing = await lancerDiffusion(
       idleForm,
       form({ espaceClientId: f.ids.A, mediaId: ids.promo, screenIds: [ids.vitrine, ids.terrasse], fin: "fermeture" }),

@@ -192,6 +192,10 @@ export function ExpressForm(props: ExpressFormProps) {
   // Rien à cocher (T58b) : dire pourquoi, jamais « cochez » ou « choisissez un écran ».
   const nothingToCheck =
     ready.length > 0 ? null : t(screens.length === 0 ? "express.noScreens" : "express.noScreenReady");
+  // Aide « hors ligne » (T59) : seulement si un écran prêt est hors ligne. Cochés
+  // ensuite par la personne : le texte est caché, sa place reste (la liste ne bouge pas sous le doigt).
+  const offlineReady = ready.filter((s) => s.state === "offline");
+  const offlineUnchecked = offlineReady.some((s) => !checked.has(s.id));
   const restaurantCount = checkedRestaurantCount(pickerScreens, checked);
   const chosenMedia = media.find((m) => m.id === mediaId);
   // « Jusqu'à la fermeture » (T10b2b) : fin de chaque restaurant coché (un seul restaurant : le sien).
@@ -305,7 +309,9 @@ export function ExpressForm(props: ExpressFormProps) {
           ) : (
             <fieldset aria-describedby={describedBy("screenIds")} aria-invalid={invalid("screenIds")} className="flex min-w-0 flex-col gap-3">
               <legend className="sr-only">{t("express.screensLegend")}</legend>
-              <p className="text-sm text-[#5E4F59]">{t("express.offlineHelp")}</p>
+              {offlineReady.length > 0 && (
+                <p className={`text-sm text-[#5E4F59] ${offlineUnchecked ? "" : "invisible"}`}>{t("express.offlineHelp")}</p>
+              )}
               <ScreenPicker
                 screens={pickerScreens}
                 restaurants={restaurants}

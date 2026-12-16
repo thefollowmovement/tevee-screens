@@ -140,6 +140,9 @@ async function offlineScreen(durationSeconds: number | null = null) {
   return { video, item, jobId: j.id };
 }
 
+/** Étapes d'une publication dont l'envoi n'a pas été fait. */
+const NOT_SENT = [{ state: "failed" }, { state: "todo" }, { state: "todo" }];
+
 type Kind = "version longue" | "original (ffmpeg en échec)" | "sans version longue";
 
 describe("T58a : publication déjà dans Xibo, écran hors ligne, client désactivé puis réactivé", () => {
@@ -201,7 +204,7 @@ describe("T58a : liste PAS partie dans Xibo au moment de la désactivation", () 
     expect(await job(jobId)).toMatchObject({ status: "failed", error: PUBLISH_CLIENT_INACTIVE });
     await setActive(true);
     await drain();
-    expect(await state()).toMatchObject({ status: "failed", messageRef: { key: "publication.failed.sent" }, canRetry: true });
+    expect(await state()).toMatchObject({ status: "failed", messageRef: { key: "publication.interrupted" }, steps: NOT_SENT, canRetry: true });
     expect(await widgets()).toEqual([]);
     expect((await expected())?.publishedItems).toBeNull();
   });
@@ -225,7 +228,7 @@ describe("T58a : liste PAS partie dans Xibo au moment de la désactivation", () 
     expect(await widgets()).toEqual([loop]);
     await setActive(true);
     await drain();
-    expect(await state()).toMatchObject({ status: "failed", messageRef: { key: "publication.failed.sent" } });
+    expect(await state()).toMatchObject({ status: "failed", messageRef: { key: "publication.interrupted" }, steps: NOT_SENT });
   });
 });
 
@@ -330,7 +333,7 @@ describe("T58a, tour 2 : la liste DEMANDÉE est déjà dans Xibo, mais une versi
     await requestPublish(b.ctx.admin, b.ids.screen1, data);
     await recheck();
     expect(await job(jobId)).toMatchObject({ status: "failed", error: PUBLISH_CLIENT_INACTIVE });
-    expect(await state()).toMatchObject({ status: "failed", messageRef: { key: "publication.failed.sent" } });
+    expect(await state()).toMatchObject({ status: "failed", messageRef: { key: "publication.interrupted" }, steps: NOT_SENT });
     expect(await widgets()).toEqual([published]);
   });
 });
