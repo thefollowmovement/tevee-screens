@@ -356,7 +356,7 @@ describe("T16b3 : commerçant réglé en anglais", () => {
     expect(text).toContain("Summary");
     expect(text).toContain("2 screens in 2 restaurants");
     expect(text).toContain("for 1 hour");
-    expect(text).toContain("Will replace the current broadcast on: Terrasse, Vitrine (“Promo midi”); Vitrine (“Promo midi”)");
+    expect(text).toContain("Will replace the current broadcast on: Terrasse, Vitrine (“Promo midi”) Afterwards, each screen automatically goes back");
     expect(text).toContain("Broadcast now");
     // Liste : en cours, partagée, échec relu par son code.
     expect(text).toContain("Right now");
@@ -558,7 +558,7 @@ describe("T16b3 : compte en français inchangé", () => {
     expect(express).toContain("Diffusion express");
     expect(express).toContain("2 écrans dans 2 restaurants");
     expect(express).toContain("pendant 1 heure");
-    expect(express).toContain("Remplacera la diffusion en cours sur : Terrasse, Vitrine (« Promo midi ») ; Vitrine (« Promo midi »)");
+    expect(express).toContain("Remplacera la diffusion en cours sur : Terrasse, Vitrine (« Promo midi ») Ensuite");
     expect(express).toContain("jusqu'à 13:00");
     expect(express).toContain("jusqu'à demain 02:00");
     expect(express).toContain("N'a pas pu être lancée");
