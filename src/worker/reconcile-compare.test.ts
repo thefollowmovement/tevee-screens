@@ -192,6 +192,23 @@ describe("compareScreen", () => {
     expect(compareScreen(failed, without).drifts).toEqual([]);
   });
 
+  it("T51 : dernière mise à jour en échec → partie sautée (jamais « aucun écart »)", () => {
+    const camp = { ...expected().campaigns[0]!, lastSyncSucceeded: false };
+    const without = observed({ events: observed().events!.filter((e) => e.eventId !== 41) });
+    // Passage jamais enregistré : toute la campagne est sautée.
+    const unknown = compareScreen(expected({ campaigns: [{ ...camp, recordedEventIds: [] }], knownEventIds: [42] }), without);
+    expect(unknown).toEqual({ drifts: [], skipped: ["events:campaign:camp1"] });
+    // Passage trouvé : présence vérifiée (une alerte « absent » peut se fermer), contenu et horaires non vérifiés.
+    const found = compareScreen(expected({ campaigns: [camp] }), observed());
+    expect(found).toEqual({ drifts: [], skipped: ["events:campaign:camp1:update"] });
+    expect(isScopeSkipped("events:campaign:camp1", found.skipped)).toBe(false);
+    // Passage enregistré absent : l'écart est toujours signalé.
+    expect(kinds(compareScreen(expected({ campaigns: [camp] }), without))).toEqual(["campaign_event_missing:camp1"]);
+    // En pause : rien d'attendu, rien de sauté. Mise à jour réussie : rien de sauté.
+    expect(compareScreen(expected({ campaigns: [{ ...camp, expected: false }] }), observed()).skipped).toEqual([]);
+    expect(compareScreen(expected(), observed()).skipped).toEqual([]);
+  });
+
   it("campagne en pause (ou en suppression) : rien d'attendu ; son événement encore présent n'est pas orphelin", () => {
     const camp = expected().campaigns[0]!;
     const paused = expected({ campaigns: [{ ...camp, expected: false }] });
