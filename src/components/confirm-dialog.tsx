@@ -6,6 +6,7 @@
 // réponse du serveur, puis se ferme : avant, elle se fermait au premier clic et
 // le second clic d'un double clic tombait sur le bouton placé derrière.
 import { useEffect, useId, type ReactNode, type RefObject } from "react";
+import { ignoreRestOfDoubleClick } from "./double-click";
 
 /** Ce qui change d'un espace à l'autre (classes écrites en entier, pour Tailwind). */
 export interface ConfirmDialogLook {
@@ -13,32 +14,6 @@ export interface ConfirmDialogLook {
   width: string;
   cancelButton: string;
   confirmButton: string;
-}
-
-/** Second clic (ou suivant) d'une série, où qu'il tombe : sans effet. */
-function blockRepeatedClick(event: MouseEvent) {
-  if (event.detail <= 1) return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-}
-
-/** Premier appui d'une nouvelle série : un vrai clic, plus rien à ignorer. */
-function stopBlocking(event: MouseEvent) {
-  if (event.detail > 1) return;
-  window.removeEventListener("click", blockRepeatedClick, true);
-  window.removeEventListener("mousedown", stopBlocking, true);
-}
-
-/**
- * Ignore la fin d'un double clic dont le premier clic ouvre ou ferme la
- * fenêtre : le second tomberait sur un autre bouton, apparu au même endroit.
- * `detail` = rang du clic dans la série, compté par le navigateur ; 0 au
- * clavier, où il n'y a rien à ignorer.
- */
-function ignoreRestOfDoubleClick(event: { detail: number }) {
-  if (event.detail === 0) return;
-  window.addEventListener("click", blockRepeatedClick, true);
-  window.addEventListener("mousedown", stopBlocking, true);
 }
 
 /**
