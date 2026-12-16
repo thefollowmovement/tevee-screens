@@ -748,6 +748,7 @@ export const en: Dictionary = {
   "express.video": "Video",
   "express.image": "Picture",
   "express.noScreens": "No screen is linked to your space yet: the Tevee team is taking care of it.",
+  "express.noScreenReady": "None of your screens is ready yet: the Tevee team is finishing the setup.",
   "express.screensLegend": "Broadcast screens",
   "express.offlineHelp": "Offline screens aren't checked: they wouldn't show anything while they're switched off.",
   "express.endLegend": "When the broadcast ends",
