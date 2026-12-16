@@ -134,6 +134,8 @@ describe.each(CASES)("T52 — fenêtre de confirmation : $what", ({ what, elemen
     const yes = within(dialog).getByRole("button", { name: confirm });
     press(yes, 2);
     press(yes, 3);
+    // Tombé sur « Annuler » : ignoré aussi, la fenêtre ne se referme pas aussitôt.
+    press(within(dialog).getByRole("button", { name: "Annuler" }), 2);
     expect(action).not.toHaveBeenCalled();
     expect(dialog).toHaveAttribute("open");
     expect(yes).toBeEnabled();
@@ -152,6 +154,8 @@ describe.each(CASES)("T52 — fenêtre de confirmation : $what", ({ what, elemen
 
   it("double sûreté : « Oui » refuse à lui seul un second clic (fenêtre ouverte au clavier, rien n'écoute)", () => {
     show(element);
+    // Retire ce que les clics du test précédent ont laissé : seul « Oui » protège ici.
+    fireEvent.mouseDown(document.body, { detail: 1 });
     const listen = vi.spyOn(window, "addEventListener");
     fireEvent.click(opener(), { detail: 0 });
     expect(listen.mock.calls.filter(([type]) => type === "click" || type === "mousedown")).toEqual([]);
