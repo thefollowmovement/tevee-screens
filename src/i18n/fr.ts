@@ -65,6 +65,7 @@ export const fr = {
   "settings.closingTimeSection": "Heure de fermeture",
   "settings.saved.openAllDay": "Enregistré : ouvert 24 h/24.",
   "settings.saved.cleared": "Enregistré : heure de fermeture effacée.",
+  "settings.saved.notSet": "Enregistré. Heure de fermeture pas encore indiquée.",
   "settings.saved.closesAt": "Enregistré : fermeture à {time}.",
 
   // --- Formulaire d'un restaurant (heure de fermeture) ----------------------
@@ -791,6 +792,7 @@ export const fr = {
   "express.untilClosingAt": "Jusqu'à la fermeture ({time})",
   "express.setClosingTime": "Indiquer l'heure de fermeture",
   "express.alreadyClosed": "Le commerce est déjà fermé",
+  "express.closingNeedsScreen": "Cochez d'abord au moins un écran.",
   "express.endTime": "Heure de fin",
   "express.endTimeHelp": "Si l'heure est déjà passée aujourd'hui, la diffusion s'arrête demain à cette heure.",
   "express.endDate": "Fin (date et heure)",

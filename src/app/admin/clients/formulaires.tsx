@@ -29,6 +29,19 @@ const choice =
 const box = "h-11 w-5 shrink-0 accent-prune-noir";
 
 /**
+ * Envoi sans la remise à zéro automatique de React : la saisie reste après un
+ * refus. À mettre en `onSubmit` ; `action` reste sur le formulaire pour un
+ * envoi avant le chargement du script.
+ */
+function submitKeepingInput(action: (formData: FormData) => void) {
+  return (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    startTransition(() => action(formData));
+  };
+}
+
+/**
  * « Accès à tous les restaurants » / « Seulement ces restaurants : » + une
  * case par restaurant (`acces` = `tous` | `limite`, cases `restaurantIds`).
  * Cocher une case choisit « Seulement ces restaurants » ; choisir « tous »
@@ -122,15 +135,10 @@ export function UserRestaurantsForm({
 }) {
   const t = adminTranslator(locale);
   const [state, action, pending] = useActionState(reglerRestaurantsUtilisateur, RESTAURANT_FORM_IDLE);
-  // Envoi sans la remise à zéro automatique de React (tour 2 du ticket) : elle
+  // Sans la remise à zéro automatique de React (tour 2 du ticket) : elle
   // remettait les cases dans l'état du PREMIER affichage alors que l'accès
   // enregistré était autre, et un second envoi élargissait l'accès du gérant.
-  // `action` reste sur le formulaire pour un envoi avant le chargement du script.
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    startTransition(() => action(formData));
-  };
+  const submit = submitKeepingInput(action);
   // Accès enregistré (relu par la page après chaque envoi) : s'il change, les cases repartent de lui.
   const savedKey = `${limited ? "limite" : "tous"}:${restaurantIds.join(",")}`;
   const hidden = (
@@ -199,7 +207,13 @@ export function NewClientForm({ locale = DEFAULT_LOCALE }: { locale?: Locale } =
   const [state, action, pending] = useActionState<AdminFormState, FormData>(creerClient, idle);
   const id = useId();
   return (
-    <form action={action} className="flex flex-col gap-3" aria-label={t("admin.newClient.form")}>
+    <form
+      action={action}
+      // Refus : la saisie reste (T51). Réussite : la page du nouveau client s'ouvre.
+      onSubmit={submitKeepingInput(action)}
+      className="flex flex-col gap-3"
+      aria-label={t("admin.newClient.form")}
+    >
       <label htmlFor={`${id}-nom`} className="flex flex-col gap-1.5 text-sm font-semibold text-prune-noir">
         {t("admin.newClient.name")}
         <input id={`${id}-nom`} name="nom" type="text" required maxLength={100} autoComplete="off" className={field} />
@@ -232,46 +246,52 @@ export function NewUserForm({
   const t = adminTranslator(locale);
   const [state, action, pending] = useActionState<UserFormState, FormData>(creerUtilisateur, idle);
   const id = useId();
-  // Après chaque envoi, React vide le formulaire : les choix d'accès repartent
-  // aussi de zéro (« Accès à tous les restaurants », rien de coché), sinon une
-  // case du compte précédent revenait toute seule (tour 2 du ticket).
+  // Compte créé : tous les champs repartent de zéro (vides, « Accès à tous les
+  // restaurants »), sinon une case du compte précédent revenait toute seule
+  // (T15c3). Refus : la saisie et les cases restent (T51).
   const [seen, setSeen] = useState(state);
   const [round, setRound] = useState(0);
   if (state !== seen) {
     setSeen(state);
-    setRound(round + 1);
+    if (state.status === "created") setRound(round + 1);
   }
   return (
     <div className="flex flex-col gap-3">
-      <form action={action} className="flex flex-col gap-3" aria-label={t("admin.newUser.form", { client: clientName })}>
+      <form
+        action={action}
+        onSubmit={submitKeepingInput(action)}
+        className="flex flex-col gap-3"
+        aria-label={t("admin.newUser.form", { client: clientName })}
+      >
         <input type="hidden" name="clientId" value={clientId} />
-        <label htmlFor={`${id}-nom`} className="flex flex-col gap-1.5 text-sm font-semibold text-prune-noir">
-          {t("admin.newUser.name")}
-          <input id={`${id}-nom`} name="nom" type="text" required maxLength={100} autoComplete="off" className={field} />
-        </label>
-        <label htmlFor={`${id}-email`} className="flex flex-col gap-1.5 text-sm font-semibold text-prune-noir">
-          {t("admin.newUser.email")}
-          <input
-            id={`${id}-email`}
-            name="email"
-            type="email"
-            required
-            maxLength={254}
-            autoComplete="off"
-            className={field}
-          />
-        </label>
-        <p className="text-sm wrap-anywhere text-prune/75">{t("admin.newUser.role", { client: clientName })}</p>
-        {restaurants.length >= 2 && (
-          <RestaurantAccessFields
-            key={round}
-            restaurants={restaurants}
-            initialLimited={false}
-            initialIds={[]}
-            legend={t("admin.access.account")}
-            locale={locale}
-          />
-        )}
+        <div key={round} className="flex min-w-0 flex-col gap-3">
+          <label htmlFor={`${id}-nom`} className="flex flex-col gap-1.5 text-sm font-semibold text-prune-noir">
+            {t("admin.newUser.name")}
+            <input id={`${id}-nom`} name="nom" type="text" required maxLength={100} autoComplete="off" className={field} />
+          </label>
+          <label htmlFor={`${id}-email`} className="flex flex-col gap-1.5 text-sm font-semibold text-prune-noir">
+            {t("admin.newUser.email")}
+            <input
+              id={`${id}-email`}
+              name="email"
+              type="email"
+              required
+              maxLength={254}
+              autoComplete="off"
+              className={field}
+            />
+          </label>
+          <p className="text-sm wrap-anywhere text-prune/75">{t("admin.newUser.role", { client: clientName })}</p>
+          {restaurants.length >= 2 && (
+            <RestaurantAccessFields
+              restaurants={restaurants}
+              initialLimited={false}
+              initialIds={[]}
+              legend={t("admin.access.account")}
+              locale={locale}
+            />
+          )}
+        </div>
         <button type="submit" disabled={pending} className={darkButton}>
           {pending ? t("admin.creating") : t("admin.newUser.submit")}
         </button>

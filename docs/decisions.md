@@ -1461,3 +1461,13 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 - **Client désactivé pendant l'attente** : la publication s'arrête sans envoi ni capture. Elle est en échec, mais **sans alerte**, car c'est l'équipe Tevee qui l'a voulu (`alert: false` dans l'issue « failed » du moteur). Une publication qui n'a pas commencé son attente garde la règle de T32.
 
 **Reste sur place, non traité ici** : la capture (30 s environ par essai), dans `publish` et `screenshot`, et la préparation des vidéos par ffmpeg (8 min au plus par opération avec les réglages par défaut), dans `upload_media` et dans la version longue d'une vidéo seule (T19a).
+
+## 2026-12-16 — T51 : petites reprises visibles
+- **Désactiver un client ou un utilisateur** : une fenêtre de confirmation (`DeactivateButton`, `src/app/admin/clients/desactivation.tsx`) dit l'effet réel avant d'envoyer quoi que ce soit. Réactiver reste en un clic. Sans JavaScript, la fenêtre ne s'ouvre pas et rien n'est désactivé (comme « Retirer du client »).
+- **Saisie gardée après un refus** (« Créer l'utilisateur », « Créer le client ») : elle reste dans le navigateur, le serveur ne la renvoie pas. Les réponses des actions ne changent pas (des tests les vérifient à l'identique). Le formulaire ne se vide qu'après une création réussie.
+- **« Jusqu'à la fermeture » grisé** : la raison est toujours écrite sous l'option, avec le lien vers les réglages seulement s'il manque une heure. Des fermetures différentes ne grisent pas l'option : chaque écran suit son restaurant.
+- **« Revérifier »** : une campagne active dont la dernière mise à jour a échoué donne « vérification partielle ».
+  - Aucun passage enregistré sur l'écran : toute la campagne est sautée, une alerte déjà ouverte reste ouverte.
+  - Passage enregistré et retrouvé dans Xibo : sa présence est vérifiée, donc une alerte « passage absent » se ferme ; seule la portée `events:campaign:<id>:update` (contenu et horaires peut-être anciens) est sautée.
+  - Passage enregistré mais absent : l'écart est signalé, comme avant.
+  - Le texte affiché cite toujours « dernière publication en échec ou élément manquant », sans parler de la campagne : des tests l'exigent mot pour mot.

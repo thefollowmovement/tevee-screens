@@ -43,8 +43,14 @@ export async function enregistrerRestaurant(
   const fermeture = text(formData, "effacer") === "1" ? "" : (text(formData, "fermeture") ?? "");
   // Case « Ouvert 24 h/24 » : cochée → l'heure est ignorée (gardée en base).
   const ouvert24h = text(formData, "ouvert24h") === "1";
+  const restaurantId = text(formData, "restaurantId") ?? "";
+  // Heure enregistrée avant : « effacée » seulement s'il y en avait une (T51).
+  let hadClosingTime = false;
   try {
-    await saveRestaurantSettings(session.ctx, text(formData, "restaurantId") ?? "", {
+    if (!ouvert24h && fermeture === "") {
+      hadClosingTime = (await getDataAccess().restaurants.get(session.ctx, restaurantId)).closingTime !== null;
+    }
+    await saveRestaurantSettings(session.ctx, restaurantId, {
       ...(nom !== undefined ? { name: nom } : {}),
       closingTime: fermeture,
       openAllDay: ouvert24h,
@@ -67,7 +73,7 @@ export async function enregistrerRestaurant(
     message: ouvert24h
       ? translate(locale, "settings.saved.openAllDay")
       : fermeture === ""
-        ? translate(locale, "settings.saved.cleared")
+        ? translate(locale, hadClosingTime ? "settings.saved.cleared" : "settings.saved.notSet")
         : translate(locale, "settings.saved.closesAt", { time: formatWallTime(locale, fermeture.trim()) }),
   };
 }

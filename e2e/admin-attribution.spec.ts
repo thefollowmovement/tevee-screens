@@ -86,6 +86,7 @@ test("admin : crée un client et un utilisateur, attribue l'écran détecté, pu
   await page.goto(clientUrl);
   const ligne = page.getByTestId("utilisateur").filter({ hasText: email });
   await ligne.getByRole("button", { name: /^Désactiver/ }).click();
+  await ligne.getByRole("dialog").getByRole("button", { name: "Oui, désactiver", exact: true }).click();
   await expect(page).toHaveURL(/\?utilisateur=desactive$/);
   await expect(page.getByTestId("utilisateur").filter({ hasText: email })).toContainText("désactivé");
   await userPage.goto("/ecrans");

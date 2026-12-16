@@ -9,12 +9,15 @@
 // une publication, une préparation ou une synchro de campagne / diffusion
 // express en cours ou à faire, la portée concernée est SAUTÉE (`skipped`) :
 // aucun écart n'y est signalé, et les alertes déjà ouvertes sur cette portée
-// ne sont ni ouvertes ni fermées. Portées (hiérarchiques, sautées par préfixe) :
+// ne sont ni ouvertes ni fermées. Même chose pour une campagne active dont la
+// dernière mise à jour a échoué (T51). Portées (hiérarchiques, sautées par préfixe) :
 //   objects                       objets dédiés de l'écran
 //   widgets                       contenu publié de la playlist dédiée
 //   events                        tout le planning du groupe dédié
 //   events:always                 événement « toujours » de l'écran
 //   events:campaign:<id>          passage d'une campagne sur l'écran
+//   events:campaign:<id>:update   ce passage est-il à jour ? (jamais d'écart : seulement
+//                                 sautée, quand la dernière mise à jour a échoué, T51)
 //   events:express:<id>           diffusion express sur l'écran
 //   events:orphans                événements inconnus de notre base
 //
@@ -347,6 +350,12 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
           ...(c.recordedEventIds.length > 0 ? { eventId: c.recordedEventIds[0]! } : {}),
         },
       );
+    } else if (!c.lastSyncSucceeded) {
+      // T51 : dernière mise à jour en échec → jamais « aucun écart ».
+      // Passage jamais enregistré : présence inconnue, toute la campagne est sautée.
+      // Passage trouvé : sa présence est vérifiée (une alerte « absent » se ferme),
+      // mais pas ce qu'il diffuse ni ses horaires : seule cette partie est sautée.
+      skipped.push(c.recordedEventIds.length > 0 ? `${scope}:update` : scope);
     }
   }
 

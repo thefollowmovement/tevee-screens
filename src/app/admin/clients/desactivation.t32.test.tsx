@@ -398,3 +398,27 @@ describe("T32 — état de l'écran d'un client désactivé : un arrêt, jamais 
     expect(visible(await clientPage(f.ids.A))).toContain("Écran prêt");
   });
 });
+
+describe("T51 — fiche du client : confirmation seulement pour désactiver", () => {
+  const dialogs = (html: string) =>
+    (html.match(/<dialog[\s\S]*?<\/dialog>/g) ?? []).map(visible).filter((d) => d.includes("désactiver"));
+
+  it("client et utilisateur actifs : une fenêtre chacun ; désactivés : « Réactiver » en un clic, sans fenêtre", async () => {
+    await adminIn("fr");
+    const active = await clientPage(f.ids.A);
+    const texts = dialogs(active);
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain("Ses écrans ne montreront plus rien de lui");
+    expect(texts[1]).toContain("Rien ne change sur les écrans.");
+    for (const text of texts) expect(text).toMatch(/Annuler Oui, désactiver/);
+    // Hors des fenêtres, aucun bouton n'envoie la désactivation directement.
+    expect(active).toMatch(/<button type="button"[^>]*aria-describedby="etat-client-aide"[^>]*>Désactiver le client/);
+
+    await f.handle.db.update(users).set({ active: false }).where(eq(users.id, f.ids.userA));
+    await f.handle.db.update(clients).set({ active: false }).where(eq(clients.id, f.ids.A));
+    const inactive = await clientPage(f.ids.A);
+    expect(dialogs(inactive)).toEqual([]);
+    expect(inactive).toMatch(/<button type="submit"[^>]*aria-describedby="etat-client-aide"[^>]*>Réactiver le client/);
+    expect(inactive).toMatch(/<button type="submit"[^>]*>Réactiver</);
+  });
+});

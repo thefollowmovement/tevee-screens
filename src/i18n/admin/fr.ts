@@ -218,6 +218,14 @@ export const adminFr = {
   "admin.client.usersList": "Utilisateurs du client",
   "admin.client.deactivateUser": "Désactiver",
   "admin.client.reactivateUser": "Réactiver",
+  "admin.deactivate.title": "Désactiver {name} ?",
+  "admin.deactivate.clientText":
+    "Ses écrans ne montreront plus rien de lui : sa liste habituelle, ses campagnes et sa diffusion express s'arrêtent (un écran hors ligne, quand il se reconnecte). Ses utilisateurs sont déconnectés et ne pourront plus se connecter. Vous pourrez le réactiver ; la diffusion express, elle, ne reviendra pas.",
+  "admin.deactivate.userText":
+    "Cette personne est déconnectée et ne pourra plus se connecter. Rien ne change sur les écrans. Vous pourrez la réactiver.",
+  "admin.deactivate.cancel": "Annuler",
+  "admin.deactivate.confirm": "Oui, désactiver",
+  "admin.deactivate.pending": "Désactivation…",
   "admin.client.newUser": "Nouvel utilisateur",
   "admin.client.restaurants": "Restaurants ({count})",
   "admin.client.closingHelp":

@@ -44,11 +44,16 @@ test("admin : crée un gérant limité à Bastille ; le gérant ne voit que Bast
   await expect(ligne.getByRole("checkbox", { name: "Le Comptoir Bastille" })).toBeChecked();
   await expect(ligne.getByRole("checkbox", { name: "Le Comptoir Montmartre" })).not.toBeChecked();
   // Cases, choix et boutons du compte : au moins 44 px de haut, sans débordement.
+  // T51 : la fenêtre de confirmation est dans la ligne ; on l'ouvre, sinon ses boutons mesurent 0.
+  await ligne.getByRole("button", { name: /^Désactiver/ }).click();
+  await expect(ligne.getByRole("dialog")).toBeVisible();
   const heights = await ligne.locator("summary, input:not([type=hidden]), button, label").evaluateAll((els) =>
     els.map((el) => ({ text: (el.textContent ?? "").trim().slice(0, 40), h: el.getBoundingClientRect().height })),
   );
   expect(heights.filter((x) => x.h < 44)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await ligne.getByRole("dialog").getByRole("button", { name: "Annuler", exact: true }).click();
+  await expect(ligne.getByRole("dialog")).toBeHidden();
   if (process.env.E2E_CAPTURE) await ligne.screenshot({ path: `${process.env.E2E_CAPTURE}/acces-${suffix}.png` });
 
   // Déconnexion de l'admin, connexion du gérant avec le mot de passe affiché.
