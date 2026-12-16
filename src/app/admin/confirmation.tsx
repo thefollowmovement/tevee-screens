@@ -88,7 +88,7 @@ export function ConfirmDialog({
         <button type="submit" className={roseButton} disabled={pending} onClick={ignoreRestOfDoubleClick}>
           {pending ? pendingLabel : confirmLabel}
         </button>
-        <span role="status" className="sr-only">
+        <span aria-live="polite" className="sr-only">
           {pending ? pendingLabel : ""}
         </span>
       </form>

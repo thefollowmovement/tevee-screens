@@ -79,7 +79,7 @@ for (const { what, opener, confirm, pending } of [
     const sending = dialog.getByRole("button", { name: pending, exact: true });
     await expect(sending).toBeDisabled();
     await expect(dialog.getByRole("button", { name: "Annuler" })).toBeDisabled();
-    await expect(dialog.getByRole("status")).toHaveText(pending);
+    await expect(dialog.locator("[aria-live=polite]")).toHaveText(pending);
     if (onPhone(info)) {
       await expectNoHorizontalScroll(admin, "envoi en cours");
       await expectTargetsBigEnough(admin, "envoi en cours");

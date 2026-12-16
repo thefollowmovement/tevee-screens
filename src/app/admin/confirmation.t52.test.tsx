@@ -89,13 +89,13 @@ describe.each(CASES)("T52 — fenêtre de confirmation : $what", ({ what, elemen
     const user = userEvent.setup();
     show(element);
     const dialog = await openIt(user);
-    expect(within(dialog).getByRole("status")).toBeEmptyDOMElement();
+    expect(dialog.querySelector("[aria-live=polite]")).toBeEmptyDOMElement();
     await user.dblClick(within(dialog).getByRole("button", { name: confirm }));
     const sending = await within(dialog).findByRole("button", { name: pending });
     expect(dialog).toHaveAttribute("open");
     expect(sending).toBeDisabled();
     expect(within(dialog).getByRole("button", { name: "Annuler" })).toBeDisabled();
-    expect(within(dialog).getByRole("status")).toHaveTextContent(pending);
+    expect(dialog.querySelector("[aria-live=polite]")).toHaveTextContent(pending);
     answer(result);
     await waitFor(() => expect(dialog).not.toHaveAttribute("open"));
     expect(action).toHaveBeenCalledTimes(1);
