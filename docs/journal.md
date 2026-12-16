@@ -2,6 +2,36 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-16 06:50 — Session automatique
+- Tickets fusionnés (3) :
+  - **T50 — une publication lente n'arrête plus tout le monde** (commit de fusion 1bdf7f6, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 614 fichiers, 12 206 tests ; construction verte). C'est le point important de cette session.
+    - **Le défaut** : quand un écran mettait longtemps à télécharger une publication, l'application attendait cet écran (15 minutes au plus, 3 essais) sans rien faire d'autre. Pendant ce temps, pour **tous les clients** : pas de diffusion express, pas de pause de campagne, pas d'autre publication. Au bout de 10 minutes, tous les écrans risquaient aussi d'être affichés « hors ligne ». Défaut trouvé en relisant le code ; nous ne savons pas s'il s'est déjà produit chez vous.
+    - **Maintenant** : l'application attend 10 secondes environ, puis s'occupe des autres et revient voir l'écran toutes les 10 secondes. Le commerçant voit la même chose qu'avant.
+    - **À savoir** : si l'équipe Tevee relance la préparation d'un écran, ou le donne à un autre client, pendant un téléchargement, ce n'est plus refusé. La publication en cours s'arrête ; si l'écran reste chez le même client, celui-ci voit « Réessayer ».
+  - **T51 — petites reprises visibles** (commit de fusion fe08c1a, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ**, parcours dans Chrome verts ; vérification **verte** : 623 fichiers, 12 252 tests ; construction verte). Ce qui change :
+    - « Désactiver » un client ou un utilisateur demande une confirmation. Avant, un seul clic coupait tous les écrans du client ;
+    - « Créer l'utilisateur » ou « Créer le client » refusé (e-mail déjà pris) garde ce qui a été saisi. Avant, tout était vidé et l'accès revenait à « tous les restaurants » ;
+    - « Jusqu'à la fermeture » grisé dit toujours pourquoi ;
+    - les réglages ne disent plus « heure de fermeture effacée » quand il n'y en avait pas ;
+    - « Revérifier » ne dit plus « aucun écart » quand la dernière mise à jour d'une campagne active a échoué.
+  - **T49 — petites reprises des tests** (commit de fusion ac18a4a, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 612 fichiers, 12 141 tests ; construction verte). Rien ne change dans l'app.
+- Tickets bloqués : **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - Relecture des anciennes notes du backlog pour trouver ce qui gêne encore vraiment : T50 à T54 viennent de là.
+  - **T54** créé : la préparation d'une vidéo (8 minutes au plus par opération) arrête encore toutes les autres tâches, comme T50. À traiter.
+  - **T52** créé : un commerçant qui perd son mot de passe ne peut plus entrer, et l'équipe n'a aucun bouton pour lui en donner un nouveau.
+  - **T53** créé : un écran passé une seule fois en diffusion express ne peut plus être retiré ni changer de client.
+  - T51 : un test dans le navigateur (`e2e/gerant.spec.ts`) ouvre maintenant la nouvelle fenêtre avant de mesurer les boutons. Il vérifie les mêmes choses qu'avant, plus les deux nouveaux boutons.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 05:09 UTC, même message de paiement ou de limite de dépense). Déjà signalé.
+- À vérifier par Mehdi sur le vrai Xibo, avec des écrans de test :
+  1. Publier une grosse vidéo sur un écran à connexion lente. Pendant « Téléchargée par l'écran », lancer une diffusion express sur un autre écran : elle doit partir sans attendre.
+  2. Pendant ce temps, « Mes écrans » ne doit pas montrer les autres écrans « hors ligne ».
+  3. La publication lente doit passer seule à « réussi », avec une capture du nouveau contenu.
+  4. Pendant l'attente, ajouter un visuel et republier : les deux visuels doivent être à l'écran à la fin.
+  5. Juste après l'envoi, l'étape « Téléchargée par l'écran » ne doit pas être cochée avant que l'écran ait vraiment téléchargé.
+  6. Désactiver un client de test : une confirmation s'affiche ; après « Oui, désactiver », ses écrans ne montrent plus rien de lui.
+- Prochain ticket : **T54**, puis **T52** et **T53**.
+
 ## 2026-12-16 03:35 — Session automatique
 - Tickets fusionnés (2) :
   - **T46 — petites reprises** (commit de fusion e0e9f52, 2 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 612 fichiers, 12 138 tests ; construction verte). Ce qui change :
