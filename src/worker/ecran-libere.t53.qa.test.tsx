@@ -28,7 +28,7 @@ import { createXiboClient } from "@/server/xibo";
 import { reglerHorlogeBase } from "@/test-utils/horloge-base";
 import { DEFAULT_WORKER_CONFIG } from "./config";
 import type { WorkerDeps } from "./deps";
-import { expressLayoutName, scheduleExpressCleanups } from "./jobs/express";
+import { EXPRESS_RETRY_DELAY_MS, expressLayoutName, scheduleExpressCleanups } from "./jobs/express";
 import { reconcileScreens } from "./reconcile";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { runNextJob } from "./jobs/runner";
@@ -257,6 +257,27 @@ async function planningPage(who: "a" | "b") {
   return renderToStaticMarkup(element).replace(/&#x27;/g, "'");
 }
 
+/** Tout ce qu'un départ refusé ne doit pas toucher. */
+const snapshot = async () => ({
+  screens: await db().select().from(screens).orderBy(screens.id),
+  broadcasts: await db().select().from(expressBroadcasts).orderBy(expressBroadcasts.id),
+  links: await db().select().from(expressBroadcastScreens).orderBy(expressBroadcastScreens.broadcastId, expressBroadcastScreens.screenId),
+  jobs: await db().select().from(jobs).orderBy(jobs.id),
+  audit: await db().select().from(auditLog).orderBy(auditLog.id),
+});
+/**
+ * Règle du tour 2 : après un retrait échoué, l'écran ne part pas (bon message,
+ * rien n'a changé en base) et rien n'est refait avant le délai du worker.
+ */
+async function expectRefusedUntilRetry(screenId: string, name?: string) {
+  const before = await snapshot();
+  expect(await assign(screenId, f.ids.B, "Four"), name).toEqual(refusal(IN_EXPRESS));
+  expect(await remove(screenId), name).toEqual(refusal(IN_EXPRESS));
+  await worker();
+  expect(await snapshot(), name).toEqual(before);
+}
+const RETRY_WAIT = EXPRESS_RETRY_DELAY_MS + 1_000;
+
 describe("T53 (QA) : Xibo en panne au moment du départ", () => {
   it("fin de diffusion ET changement de client pendant une longue panne (2 écrans) : au retour de Xibo, l'écran de B peut être préparé", async () => {
     const id = await launch([ids.vitrine, ids.caisse]);
@@ -316,7 +337,7 @@ describe("T53 (QA) : Xibo en panne au moment du départ", () => {
     await expectOnlyOwnContent(ids.vitrine);
   });
 
-  it("même lancement « en échec », Xibo revenu avant le départ : le nouvel essai du retrait passe avant la préparation pour B", async () => {
+  it("même lancement « en échec », Xibo revenu avant le départ : refusé jusqu'au nouvel essai automatique du retrait, puis accepté (tour 2)", async () => {
     const id = await launch([ids.vitrine, ids.caisse]);
     mock.control({ type: "http", path: "/api/schedule", method: "POST", afterHandler: true, status: 500, times: 1 });
     await runNextJob(deps, JOB_HANDLERS);
@@ -325,6 +346,12 @@ describe("T53 (QA) : Xibo en panne au moment du départ", () => {
     mock.clearFaults();
     expect(await row(id)).toMatchObject({ status: "failed", xiboEventId: null });
     expect(await expressEventsOn(ids.vitrine)).toHaveLength(1);
+    await expectRefusedUntilRetry(ids.vitrine);
+    expect(await expressEventsOn(ids.vitrine)).toHaveLength(1);
+    // Le worker refait le retrait tout seul : l'écran est débloqué sans aucun clic.
+    offset += RETRY_WAIT;
+    await worker();
+    expect(await expressEventsOn(ids.vitrine)).toEqual([]);
     expect(await assign(ids.vitrine, f.ids.B, "Four")).toBe(assigned(ids.vitrine));
     await worker();
     expect(await lastPrepare(ids.vitrine)).toMatchObject({ clientId: f.ids.B, status: "succeeded" });
@@ -359,21 +386,29 @@ describe("T53 (QA) : Xibo en panne au moment du départ", () => {
   });
 
   it("panne courte, jeton expiré, réponse lente ou perdue pendant le nouvel essai du retrait : tout est nettoyé, la Caisse garde son contenu", async () => {
-    const faults: [string, () => void][] = [
-      ["panne courte", () => mock.control({ type: "http", path: "/api/*", status: 500, times: 1 })],
-      ["jeton expiré", () => mock.control({ type: "expireTokens" })],
-      ["réponse lente", () => mock.control({ type: "http", path: "/api/schedule*", delayMs: 150, times: 3 })],
-      ["réponse perdue", () => mock.control({ type: "http", path: "/api/schedule/*", method: "DELETE", afterHandler: true, network: true, times: 1 })],
+    // Dernière colonne : nombre de nouveaux essais automatiques qu'il faut au plus.
+    const faults: [string, () => void, number][] = [
+      ["panne courte", () => mock.control({ type: "http", path: "/api/*", status: 500, times: 1 }), 2],
+      ["jeton expiré", () => mock.control({ type: "expireTokens" }), 1],
+      ["réponse lente", () => mock.control({ type: "http", path: "/api/schedule*", delayMs: 150, times: 3 }), 1],
+      ["réponse perdue", () => mock.control({ type: "http", path: "/api/schedule/*", method: "DELETE", afterHandler: true, network: true, times: 1 }), 2],
     ];
-    for (const [name, fault] of faults) {
-      offset = 0;
+    for (const [name, fault, tries] of faults) {
+      // L'horloge ne recule jamais d'un cas à l'autre (les tâches se lisent par date).
       const id = await launch([ids.vitrine, ids.caisse]);
       await worker();
-      offset = 2 * HOUR;
+      offset += 2 * HOUR;
       xiboDown();
       await worker();
       mock.clearFaults();
+      await expectRefusedUntilRetry(ids.vitrine, name);
+      // La panne tombe sur le nouvel essai automatique, qui finit par passer sans aucun clic.
       fault();
+      for (let i = 1; i <= tries; i++) {
+        offset += RETRY_WAIT;
+        await worker();
+        if (i < tries) await expectRefusedUntilRetry(ids.vitrine, name);
+      }
       expect(await assign(ids.vitrine, f.ids.B, "Four"), name).toBe(assigned(ids.vitrine));
       await worker();
       mock.clearFaults();
