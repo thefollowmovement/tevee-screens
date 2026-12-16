@@ -1508,3 +1508,20 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 - **Double clic sur le bouton d'ouverture** : le second clic est ignoré aussi, sinon il confirmait tout seul quand « Oui… » s'affichait au même endroit. La protection s'appuie sur le compteur de clics du navigateur : vérifiée dans Chrome, à la souris et au toucher simulé, **pas sur un vrai iPhone**.
 - **Pas d'e-mail ni de lien « mot de passe oublié »** : l'équipe Tevee transmet elle-même le mot de passe.
 - `storePasswordHash` est maintenant dans `src/server/auth/password-storage.ts` : la garde s'en sert sans charger better-auth dans le worker.
+
+## 2026-12-16 — T53 : un écran passé en diffusion express peut quitter son client
+**Problème** : tout lien avec une diffusion express, même finie depuis longtemps, empêchait de retirer un écran ou de le changer de client. Un commerçant ne peut pas supprimer une diffusion finie : l'écran était bloqué à vie.
+
+- **Une seule règle** (`hasLiveExpress`, `src/server/auth/repositories/express-release.ts`) : l'écran ne part que si chaque diffusion liée, même « reprise », est finie **et** si son dernier retrait a réussi. Bloquent donc : en attente ou en cours, événement encore enregistré, tâche active, dernière tâche échouée. Une diffusion finie sans événement ni aucune tâche (très ancienne) ne bloque pas. Les campagnes gardent la règle d'avant (tout lien bloque) et leur message.
+- **Jamais de blocage définitif : un retrait échoué est refait tout seul** (`scheduleExpressRetries`, `src/worker/jobs/express.ts`), au plus toutes les 10 minutes, jusqu'à ce qu'il réussisse, y compris pour un client désactivé. Avant, le worker abandonnait après une longue panne de Xibo.
+  - Pas de rafale : 5 essais automatiques actifs au plus, le plus ancien d'abord. Les retraits normaux ne sont pas limités par ceux-ci.
+  - Un seul passage par essai : la file reste libre si Xibo ne répond pas. L'essai suivant remplace la ligne du précédent, la table ne grossit pas.
+  - Pas d'alerte à chaque essai : celle du premier échec reste ouverte et se ferme quand un essai automatique réussit, ou une demande faite par quelqu'un (« Réessayer l'arrêt », « Relancer l'arrêt »), même cliquée pendant un essai automatique. Deux alertes restent à traiter à la main, comme avant : celle d'un lancement raté ; et, après une panne courte, celle de l'arrêt raté quand le retrait après échec réussit du premier coup (règle de T14j inchangée).
+  - Le commerçant voit la même chose. « Réessayer l'arrêt » reste possible entre deux essais.
+- **Au départ de l'écran**, dans la même transaction : les liens vers les diffusions finies de l'ancien client sont supprimés, sinon il verrait dans son historique le nom d'un écran devenu celui d'un autre. Le journal en donne le nombre (`removedBroadcasts`, seulement s'il y en a).
+- **Historique** : une diffusion qui n'a plus aucun écran affiche « Écran retiré depuis ». Un écran qui lui avait été repris avant sa fin ne réapparaît pas, et elle ne devient pas visible pour le gérant de cet écran : les écrans repris ne sont montrés que pour une diffusion vraiment remplacée partout (`showsReleasedScreens`).
+- **Lancement pendant un changement de client** : les écrans sont relus sous verrou au lancement ; un écran parti entre-temps est « introuvable ». Avant, le refus pouvait citer le nouveau nom de l'écran. Les diffusions ne sont pas verrouillées pendant le changement de client (risque d'interblocage avec « Arrêter ») ; c'est sans danger, car une diffusion finie ne redevient jamais vivante.
+
+**Écarté** : laisser partir l'écran malgré un retrait échoué, en comptant sur la préparation de l'écran pour nettoyer. Elle ne supprime jamais un événement partagé avec d'autres écrans : la diffusion de l'ancien client pouvait continuer chez le nouveau.
+
+Remplace la phrase de T33c « même terminée, une diffusion empêche de changer de client ».

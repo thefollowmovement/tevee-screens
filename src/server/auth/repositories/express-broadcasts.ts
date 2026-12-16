@@ -20,6 +20,7 @@ import {
   type WithOptionalClient,
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
+import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_AUTO_RETRY_KEY, EXPRESS_SYNC_REQUESTS_KEY } from "../express-job-keys";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
 import { isScreenPrepared, preparedAmong } from "./publications";
@@ -31,6 +32,7 @@ import {
   keepOwnScreens,
   lockScreensInScope,
   screenNotFound,
+  showsReleasedScreens,
   type SharedAccess,
 } from "./shared-scope";
 
@@ -92,10 +94,7 @@ function assertRawWriteAllowed(ctx: AccessContext): void {
   }
 }
 
-/** Compteur de demandes de la tâche `sync_express` (même principe que les campagnes, T09b). */
-export const EXPRESS_SYNC_REQUESTS_KEY = "syncRequests";
-/** Marqueur du payload : tâche de retrait créée par le worker après l'échec d'une diffusion (une seule fois). */
-export const EXPRESS_AFTER_FAILURE_KEY = "afterFailure";
+export { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_SYNC_REQUESTS_KEY };
 /** Suppression refusée tant que la diffusion peut encore s'afficher (sans jargon). */
 export const EXPRESS_DELETE_SCHEDULED =
   "Cette diffusion est peut-être encore affichée sur vos écrans : arrêtez-la d'abord.";
@@ -178,10 +177,16 @@ export async function requestExpressSync(
   const active = await findActiveExpressJob(tx, broadcast);
   if (active) {
     const counter = sql`(${jobs.payload} -> ${EXPRESS_SYNC_REQUESTS_KEY}::text)`;
+    // Demandée par quelqu'un pendant un nouvel essai automatique (T53) : elle
+    // redevient une demande normale. Son échec ouvre une alerte, sa réussite
+    // ferme celles de la diffusion, et elle a droit aux essais habituels si elle
+    // n'a pas commencé. Un simple retrait après échec garde son marqueur.
+    const isAutoRetry = sql`${jobs.payload} ->> ${EXPRESS_AUTO_RETRY_KEY}::text = 'true'`;
     const [marked] = await tx
       .update(jobs)
       .set({
-        payload: sql`${jobs.payload} || jsonb_build_object(${EXPRESS_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1) || ${JSON.stringify(extra)}::jsonb`,
+        attempts: sql`(CASE WHEN ${isAutoRetry} AND ${jobs.status} = 'pending' THEN 0 ELSE ${jobs.attempts} END)`,
+        payload: sql`(CASE WHEN ${isAutoRetry} THEN ${jobs.payload} - ${EXPRESS_AUTO_RETRY_KEY}::text - ${EXPRESS_AFTER_FAILURE_KEY}::text ELSE ${jobs.payload} END) || jsonb_build_object(${EXPRESS_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1) || ${JSON.stringify(extra)}::jsonb`,
       })
       .where(and(eq(jobs.id, active.id), inArray(jobs.status, [...ACTIVE_JOB])))
       .returning();
@@ -501,6 +506,9 @@ async function createGroups(
     // Gérant (T15c2) : écrans relus sous verrou (un écran déplacé entre-temps est « introuvable »).
     await lockScreensInScope(tx, scope, allScreenIds, screenNotFound);
     for (const row of screenRows) {
+      // Écran retiré ou donné à un autre client pendant l'attente du verrou
+      // (T53) : « introuvable », sans citer son nouveau nom.
+      if (row.clientId !== clientId) throw screenNotFound();
       if (!(await isScreenPrepared(tx, row))) {
         throw new ExpressFieldError("screenIds", { key: "expressError.screenNotReady", params: { name: row.name } });
       }
@@ -824,7 +832,8 @@ export function expressBroadcastsRepository(db: Database) {
      * Écrans de plusieurs diffusions du périmètre (une seule requête) : ceux
      * qu'elle vise encore ; les écrans repris par une diffusion plus récente
      * n'y sont plus, sauf pour une diffusion remplacée partout (elle garde la
-     * liste des écrans où elle passait).
+     * liste des écrans où elle passait). Diffusion finie dont les écrans ont
+     * quitté le client depuis (T53) : absente du résultat.
      */
     async screensByBroadcast(ctx: AccessContext, ids: readonly string[]): Promise<Map<string, string[]>> {
       const scope = resolveScope(ctx);
@@ -836,6 +845,8 @@ export function expressBroadcastsRepository(db: Database) {
           broadcastId: expressBroadcastScreens.broadcastId,
           screenId: expressBroadcastScreens.screenId,
           released: sql<boolean>`${expressBroadcastScreens.releasedAt} IS NOT NULL`,
+          // Même règle que la visibilité d'un gérant (`displayedLink`).
+          showsReleased: showsReleasedScreens(expressBroadcasts),
         })
         .from(expressBroadcastScreens)
         .innerJoin(expressBroadcasts, eq(expressBroadcasts.id, expressBroadcastScreens.broadcastId))
@@ -848,6 +859,7 @@ export function expressBroadcastsRepository(db: Database) {
         );
       const kept = new Map<string, string[]>();
       for (const r of rows) {
+        if (r.released && !r.showsReleased) continue;
         result.set(r.broadcastId, [...(result.get(r.broadcastId) ?? []), r.screenId]);
         if (!r.released) kept.set(r.broadcastId, [...(kept.get(r.broadcastId) ?? []), r.screenId]);
       }

@@ -1,6 +1,6 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull, notExists, notInArray, or, sql, type SQL } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { and, asc, eq, exists, inArray, isNull, notExists, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   campaignScreens,
   campaigns,
@@ -24,7 +24,10 @@ import { screenScopeCondition } from "./screen-scope";
 // - modifiable si TOUS ses écrans sont à lui.
 // Pour une diffusion express, les écrans comptés sont ceux qu'elle vise
 // encore ; une diffusion reprise partout garde les écrans où elle passait
-// (même règle que l'affichage, `screensByBroadcast`).
+// (même règle que l'affichage, `screensByBroadcast`). Une diffusion finie dont
+// les derniers écrans ont quitté le client (liens supprimés, T53) n'est pas
+// « reprise partout » : les écrans qu'on lui avait repris avant ne la rendent
+// pas de nouveau visible ou arrêtable par un gérant.
 // Toutes les fonctions renvoient `undefined` / ne font rien pour un compte
 // non limité (franchisé, commerce seul, admin) : aucun changement pour eux.
 
@@ -67,16 +70,34 @@ export function campaignEditableCondition(tx: Executor, scope: Scope): SQL | und
 }
 
 const keptLink = alias(expressBroadcastScreens, "kept_link");
+const linkOwner = alias(expressBroadcasts, "link_owner");
+
+/**
+ * La diffusion peut-elle encore afficher les écrans qu'on lui a repris (si plus
+ * aucun autre ne lui reste) ? Non si elle est finie sans avoir été remplacée
+ * partout : il lui restait alors au moins un écran, parti depuis (T53).
+ */
+export function showsReleasedScreens(b: { status: AnyPgColumn; cancelReason: AnyPgColumn }): SQL<boolean> {
+  return sql<boolean>`(${b.status} IN ('pending', 'active') OR ${b.cancelReason} IS NOT DISTINCT FROM 'replaced')`;
+}
 
 /** Lien diffusion-écran « affiché » : encore visé, ou diffusion reprise partout (elle garde tous ses écrans). */
 function displayedLink(tx: Executor): SQL {
   return or(
     isNull(expressBroadcastScreens.releasedAt),
-    notExists(
-      tx
-        .select({ one: sql`1` })
-        .from(keptLink)
-        .where(and(eq(keptLink.broadcastId, expressBroadcastScreens.broadcastId), isNull(keptLink.releasedAt))),
+    and(
+      notExists(
+        tx
+          .select({ one: sql`1` })
+          .from(keptLink)
+          .where(and(eq(keptLink.broadcastId, expressBroadcastScreens.broadcastId), isNull(keptLink.releasedAt))),
+      ),
+      exists(
+        tx
+          .select({ one: sql`1` })
+          .from(linkOwner)
+          .where(and(eq(linkOwner.id, expressBroadcastScreens.broadcastId), showsReleasedScreens(linkOwner))),
+      ),
     ),
   )!;
 }

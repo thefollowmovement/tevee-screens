@@ -760,6 +760,7 @@ export const fr = {
   "express.historyTitle": "Dernières diffusions",
   "express.noPreview": "Pas d'aperçu",
   "express.screens": "Écrans",
+  "express.screensRemoved": "Écran retiré depuis",
   "express.start": "Début",
   "express.end": "Fin",
   "express.sharedNote":

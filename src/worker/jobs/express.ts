@@ -38,12 +38,16 @@
 //
 // Fin naturelle : `scheduleExpressCleanups` (appelée par la boucle du worker
 // après chaque synchro) crée une tâche quand la fin d'une diffusion est passée.
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   AccessDeniedError,
   EXPRESS_AFTER_FAILURE_KEY,
+  EXPRESS_AUTO_RETRY_KEY,
   EXPRESS_CANCEL_CLIENT_INACTIVE,
   EXPRESS_SYNC_REQUESTS_KEY,
+  expressJobOfBroadcast,
+  hasActiveExpressJob,
+  lastExpressJobFailed,
   NotFoundError,
   ValidationError,
   type ExpressBroadcast,
@@ -606,40 +610,33 @@ export { EXPRESS_AFTER_FAILURE_KEY };
  *     puis retrait impossible) : même règle, une seule tâche `afterFailure`,
  *     le statut reste « annulée ». Une annulée dont le retrait a réussi n'est
  *     jamais reprise (sa dernière tâche a réussi).
- * Une seule tâche par diffusion et par fin : si elle échoue, elle n'est pas
- * recréée en boucle (alerte `job_failed`, l'équipe Tevee relance). Renvoie le
- * nombre de tâches créées.
+ * Une seule tâche de ce genre par diffusion et par fin ; si elle échoue, le
+ * retrait est refait tout seul, au plus toutes les 10 minutes
+ * (`scheduleExpressRetries`, T53). Renvoie le nombre de tâches créées.
  */
-export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now">): Promise<number> {
+export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now" | "config">): Promise<number> {
   const now = deps.now();
-  const ofBroadcast = sql`j.type = 'sync_express' AND j.client_id = ${expressBroadcasts.clientId}
-      AND j.payload ->> 'broadcastId' = ${expressBroadcasts.id}`;
   const jobFor = (since: ReturnType<typeof sql>) => sql`NOT EXISTS (
     SELECT 1 FROM ${jobs} j
-    WHERE ${ofBroadcast} AND (j.status IN ('pending', 'running', 'waiting') OR j.created_at >= ${since}))`;
+    WHERE ${expressJobOfBroadcast} AND (j.status IN ('pending', 'running', 'waiting') OR j.created_at >= ${since}))`;
   // Pas de tâche active ni de tâche de retrait après échec déjà créée (une seule fois).
   const noAfterFailureJob = sql`NOT EXISTS (
     SELECT 1 FROM ${jobs} j
-    WHERE ${ofBroadcast}
+    WHERE ${expressJobOfBroadcast}
       AND (j.status IN ('pending', 'running', 'waiting') OR j.payload ->> ${EXPRESS_AFTER_FAILURE_KEY} = 'true'))`;
-  // Annulée dont la DERNIÈRE tâche a échoué (lancement dont la réponse s'est perdue,
-  // ou retrait impossible) : un événement a pu rester dans Xibo sans être enregistré.
-  const lastJobFailed = sql`(
-    SELECT j.status FROM ${jobs} j WHERE ${ofBroadcast}
-    ORDER BY j.created_at DESC, j.id DESC LIMIT 1) = 'failed'`;
   // Lancement en échec définitif SANS passer par le handler (tâche interrompue
   // trop souvent, erreur interne) : `markFailed` n'a pas tourné, la diffusion
   // est restée « en attente ». On la passe « en échec » ici (même effet que
   // `markFailed`), AVANT la sélection : elle reçoit alors la tâche de retrait
   // après échec (une seule fois) au lieu d'une tâche de fin naturelle qui
   // l'aurait passée « terminée ».
-  const noActiveJob = sql`NOT EXISTS (
-    SELECT 1 FROM ${jobs} j WHERE ${ofBroadcast} AND j.status IN ('pending', 'running', 'waiting'))`;
   await deps.db
     .update(expressBroadcasts)
     .set({ status: "failed" })
-    .where(sql`${expressBroadcasts.status} = 'pending' AND ${lastJobFailed} AND ${noActiveJob}`);
-  const retryAfterFailure = sql`(${expressBroadcasts.status} = 'failed' OR (${expressBroadcasts.status} = 'cancelled' AND ${lastJobFailed}))`;
+    .where(sql`${expressBroadcasts.status} = 'pending' AND ${lastExpressJobFailed} AND NOT ${hasActiveExpressJob}`);
+  // Annulée dont la DERNIÈRE tâche a échoué (lancement dont la réponse s'est perdue,
+  // ou retrait impossible) : un événement a pu rester dans Xibo sans être enregistré.
+  const retryAfterFailure = sql`(${expressBroadcasts.status} = 'failed' OR (${expressBroadcasts.status} = 'cancelled' AND ${lastExpressJobFailed}))`;
   const afterFailure = sql<boolean>`(${retryAfterFailure} AND ${noAfterFailureJob})`;
   const due = await deps.db
     .select({ id: expressBroadcasts.id, clientId: expressBroadcasts.clientId, afterFailure })
@@ -669,6 +666,95 @@ export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now
       .onConflictDoNothing()
       .returning({ id: jobs.id });
     created += rows.length;
+  }
+  return created + (await scheduleExpressRetries(deps));
+}
+
+/** T53 : délai entre deux essais du retrait d'une diffusion, compté depuis la fin du précédent. */
+export const EXPRESS_RETRY_DELAY_MS = 10 * 60_000;
+/** T53 : nouveaux essais automatiques actifs en même temps, tous clients confondus (pas de rafale). */
+export const EXPRESS_RETRY_MAX_ACTIVE = 5;
+
+/**
+ * T53 : diffusion à retirer (annulée, en échec, terminée, ou fin passée) dont la
+ * DERNIÈRE tâche a échoué depuis plus de `EXPRESS_RETRY_DELAY_MS` : nouvel essai
+ * du retrait, jusqu'à ce qu'il réussisse. Sans lui, une longue panne de Xibo
+ * laisserait la diffusion sur les écrans et bloquerait leur changement de
+ * client (`hasLiveExpress`).
+ *   - marqué `afterFailure` : ne change rien à ce que voit le commerçant (une
+ *     diffusion « en échec » le reste, avec le message du lancement) ;
+ *   - marqué `autoRetry` : pas d'alerte à chaque échec ; l'essai suivant
+ *     remplace la ligne de celui-ci (la table ne grossit pas) ;
+ *   - un seul passage, sans essais rapprochés : la file reste libre si Xibo ne
+ *     répond pas ;
+ *   - quelques-uns à la fois, le plus ancien essai d'abord : chacun a son tour,
+ *     et les retraits normaux ci-dessus ne sont jamais limités par ceux-ci.
+ */
+async function scheduleExpressRetries(deps: Pick<WorkerDeps, "db" | "now" | "config">): Promise<number> {
+  const { db } = deps;
+  const now = deps.now();
+  const isAutoRetry = sql`${jobs.payload} ->> ${EXPRESS_AUTO_RETRY_KEY}::text = 'true'`;
+  const [busy] = await db
+    .select({ n: count() })
+    .from(jobs)
+    .where(and(eq(jobs.type, "sync_express"), inArray(jobs.status, ["pending", "running", "waiting"]), isAutoRetry));
+  const room = EXPRESS_RETRY_MAX_ACTIVE - busy!.n;
+  if (room <= 0) return 0;
+  const lastEnd = sql`coalesce(${jobs.finishedAt}, ${jobs.createdAt})`;
+  // Depuis les tâches en échec (peu nombreuses), pas depuis tout l'historique des diffusions.
+  const due = await db
+    .select({ id: expressBroadcasts.id, clientId: expressBroadcasts.clientId })
+    .from(jobs)
+    .innerJoin(
+      expressBroadcasts,
+      and(eq(expressBroadcasts.clientId, jobs.clientId), sql`${jobs.payload} ->> 'broadcastId' = ${expressBroadcasts.id}`),
+    )
+    .where(
+      and(
+        eq(jobs.type, "sync_express"),
+        eq(jobs.status, "failed"),
+        sql`${lastEnd} <= ${new Date(now.getTime() - EXPRESS_RETRY_DELAY_MS).toISOString()}::timestamptz`,
+        sql`(${expressBroadcasts.status} IN ('cancelled', 'failed', 'ended')
+          OR (${expressBroadcasts.status} = 'active' AND ${expressBroadcasts.endsAt} <= ${now.toISOString()}::timestamptz))`,
+        sql`NOT ${hasActiveExpressJob}`,
+        // C'est bien la dernière tâche de la diffusion.
+        sql`NOT EXISTS (SELECT 1 FROM ${jobs} j WHERE ${expressJobOfBroadcast}
+          AND (j.created_at, j.id) > (${jobs.createdAt}, ${jobs.id}))`,
+      ),
+    )
+    .orderBy(lastEnd, jobs.id)
+    .limit(room);
+  let created = 0;
+  for (const b of due) {
+    const [retry] = await db
+      .insert(jobs)
+      .values({
+        type: "sync_express",
+        clientId: b.clientId,
+        createdByRole: "system",
+        attempts: Math.max(0, deps.config.jobMaxAttempts - 1),
+        payload: {
+          broadcastId: b.id,
+          [EXPRESS_SYNC_REQUESTS_KEY]: 0,
+          [EXPRESS_AFTER_FAILURE_KEY]: true,
+          [EXPRESS_AUTO_RETRY_KEY]: true,
+        },
+      })
+      .onConflictDoNothing()
+      .returning({ id: jobs.id });
+    if (!retry) continue;
+    created++;
+    await db
+      .delete(jobs)
+      .where(
+        and(
+          eq(jobs.type, "sync_express"),
+          eq(jobs.clientId, b.clientId),
+          eq(jobs.status, "failed"),
+          sql`${jobs.payload} ->> 'broadcastId' = ${b.id}`,
+          isAutoRetry,
+        ),
+      );
   }
   return created;
 }

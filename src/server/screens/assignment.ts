@@ -4,8 +4,8 @@
 // est refusé).
 //
 // Dans UNE transaction (voir `screens.assignWithXiboJob`) : attribution (refus
-// si l'écran est encore dans une campagne ou une diffusion de son client
-// actuel, liste de l'écran vidée), nom affiché et capture remis à zéro, ligne
+// si l'écran est encore dans une campagne ou une diffusion express pas finie de
+// son client actuel, liste de l'écran vidée), nom affiché et capture remis à zéro, ligne
 // verrouillée, tâche « prepare_screen » créée. Le worker prépare ensuite
 // l'écran dans Xibo (src/worker/jobs/prepare-screen.ts) : dossier du client,
 // display group, playlist (vidée du contenu de l'ancien client), layout plein
