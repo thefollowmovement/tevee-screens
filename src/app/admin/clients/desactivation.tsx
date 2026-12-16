@@ -1,12 +1,12 @@
 "use client";
 // « Désactiver » un client ou un utilisateur (T51) : une vraie boîte <dialog>
 // dit l'effet réel avant d'envoyer quoi que ce soit (`ConfirmDialog`,
-// ../confirmation.tsx). Réactiver reste en un clic.
+// src/components/confirm-dialog.tsx). Réactiver reste en un clic.
 import { useActionState, useRef } from "react";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n";
 import { adminTranslator, srName } from "@/i18n/admin";
-import { ConfirmDialog, openConfirmDialog } from "../confirmation";
-import { outlineButton } from "../styles";
+import { ConfirmDialog, openConfirmDialog } from "@/components/confirm-dialog";
+import { confirmLook, outlineButton } from "../styles";
 
 export function DeactivateButton({
   action,
@@ -51,6 +51,7 @@ export function DeactivateButton({
       </button>
       <ConfirmDialog
         dialogRef={dialogRef}
+        look={confirmLook}
         action={submit}
         pending={pending}
         title={title}

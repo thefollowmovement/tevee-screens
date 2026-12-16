@@ -5,6 +5,7 @@
 // « Annuler / Publier ». Toutes les écritures passent par les actions
 // serveur de ./actions (jamais d'appel direct au serveur des écrans).
 import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition, type DragEvent } from "react";
+import { ignoreRestOfDoubleClick } from "@/components/confirm-dialog";
 import { ajouterMedia, annulerModifications, modifierElement, publierEcran, reordonnerElements, retirerElement } from "./actions";
 import { EDITOR_IDLE, translate, translatePlural, translator, type EditorActionState, type Locale } from "./editor-state";
 
@@ -513,7 +514,11 @@ export function pendingLabel(count: number, locale: Locale = "fr"): string {
   return translatePlural(locale, "editor.pending", count);
 }
 
-/** Barre du bas : compteur, « Annuler » (avec confirmation) et « Publier sur l'écran ». */
+/**
+ * Barre du bas : compteur, « Annuler » (avec confirmation) et « Publier sur
+ * l'écran ». La question et la barre prennent la même place : la fin d'un double
+ * clic est ignorée à chaque changement (T55).
+ */
 export function PublishBar({
   screenId,
   espaceClientId,
@@ -576,13 +581,15 @@ export function PublishBar({
                 name="intention"
                 value="annuler"
                 disabled={pending}
+                onClick={ignoreRestOfDoubleClick}
                 className={`min-h-11 rounded-lg bg-prune-noir px-4 text-sm font-semibold text-creme hover:bg-prune disabled:opacity-70 ${FOCUS}`}
               >
                 {t("editor.discardYes")}
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={(event) => {
+                  ignoreRestOfDoubleClick(event);
                   backToCancel.current = true;
                   setConfirmFor(null);
                 }}
@@ -601,7 +608,10 @@ export function PublishBar({
               <button
                 type="button"
                 ref={cancelButton}
-                onClick={() => setConfirmFor(state)}
+                onClick={(event) => {
+                  ignoreRestOfDoubleClick(event);
+                  setConfirmFor(state);
+                }}
                 disabled={pending}
                 className={SMALL_BUTTON}
               >
