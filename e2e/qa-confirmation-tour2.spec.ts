@@ -134,7 +134,11 @@ test("QA T52 : deux comptes l'un après l'autre sans recharger, puis refus du se
   await other.goto(url);
   const dialog = admin.getByRole("dialog");
   const change = async (name: string) => {
-    await row(admin, name).getByRole("button", { name: OPEN }).click();
+    // Ouverture au doigt elle aussi (sur téléphone) : mêler souris et doigt ferait
+    // compter deux appuis sur « Oui », pour deux comptes, comme un double appui.
+    const open = row(admin, name).getByRole("button", { name: OPEN });
+    await open.scrollIntoViewIfNeeded();
+    await press(admin, info, await center(open), 1);
     await expect(dialog).toHaveAccessibleName(`Nouveau mot de passe pour ${name} ?`);
     await press(admin, info, await center(dialog.getByRole("button", { name: YES, exact: true })), 1);
     await expect(dialog).toHaveCount(0);
