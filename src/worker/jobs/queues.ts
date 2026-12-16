@@ -21,11 +21,19 @@ export type JobQueue = "general" | "video";
  * - `{ step: "build" }` : dans la file vidéo, version longue à fabriquer ;
  * - `{ step: "done", mediaId, requests }` : passage par la file vidéo terminé
  *   (réussi ou non) pour ce média et ces demandes ; de retour dans la file générale.
- * T58a : `sent: true, sentRequests` s'ajoute quand la liste est partie dans Xibo
- * (demandes auxquelles elle répond) ; gardé pendant une fabrication tant que la
- * dernière liste demandée est celle-là.
  */
 export const PUBLISH_VIDEO_KEY = "publishVideo";
+
+/**
+ * T58a : clé du payload d'une tâche `publish`, sans effet sur le choix de la
+ * file : `{ requests }` = la liste envoyée par cette tâche est dans Xibo, et
+ * elle répond à ces demandes (compteur `publishRequests`, null si absent).
+ * Écrite à chaque envoi réussi, avec l'instantané publié ; effacée avant la
+ * première écriture de l'envoi suivant, ou quand une autre vidéo demandée part
+ * en fabrication. Elle reste donc pendant la fabrication d'une version longue
+ * que personne n'a demandé de publier.
+ */
+export const PUBLISH_SENT_KEY = "publishSent";
 
 /** La tâche est-elle dans la file vidéo ? Toujours vrai ou faux (`mediaId` : simple comparaison de textes, sans conversion). */
 const inVideoQueue = sql`coalesce(

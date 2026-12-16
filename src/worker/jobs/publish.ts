@@ -34,6 +34,11 @@
 // Là, `videoPass` fabrique, envoie et enregistre la version longue, sans rien
 // écrire sur l'écran, puis rend la tâche à la file générale, qui publie. Un seul
 // passage par vidéo et par demande : s'il n'a rien donné, l'original est publié.
+//
+// T58a (queues.ts, `PUBLISH_SENT_KEY`) : la tâche garde la marque « la liste est
+// dans Xibo », écrite avec l'instantané publié et effacée juste avant la première
+// écriture de l'envoi suivant. Client désactivé pendant l'attente : grâce à elle,
+// la page ne dit pas « échec d'envoi » pour une liste déjà partie.
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, sql } from "drizzle-orm";
 import { PUBLISH_REQUESTS_KEY, type Media, type Screen, type ScreenItem } from "@/server/auth";
@@ -61,7 +66,7 @@ import {
   usingMedia,
   waitForMedia,
 } from "./media-ready";
-import { PUBLISH_VIDEO_KEY } from "./queues";
+import { PUBLISH_SENT_KEY, PUBLISH_VIDEO_KEY } from "./queues";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { assertScreenStillOwned, guardXiboWrites, ManualInterventionError, raiseAdminAlert } from "./screen-guard";
 import { captureAndStore } from "./screenshot";
@@ -226,9 +231,16 @@ async function mediaReady<T>(e: Entry, work: () => Promise<T>): Promise<T> {
 /**
  * Étape 1 : diff minimal entre la playlist Xibo et la liste demandée.
  * Renvoie le nombre d'écritures envoyées (0 = rien à changer).
+ * T58a : la marque « liste dans Xibo » est effacée juste avant la première
+ * écriture, quelle qu'elle soit (rien à changer : elle reste).
  */
 async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
-  const { xibo, playlistId } = c;
+  const { playlistId } = c;
+  let markCleared = false;
+  const xibo = guardXiboWrites(c.xibo, async () => {
+    if (!markCleared) await clearSentMark(c.run);
+    markCleared = true;
+  });
   const initial = await readPlaylist(xibo, playlistId);
   if (!initial) {
     throw new ManualInterventionError(
@@ -346,22 +358,8 @@ class VideoPassNeededError extends Error {
   override name = "VideoPassNeededError";
 }
 
-/**
- * T58a : une liste de cette tâche est partie dans Xibo (écrit avec l'instantané
- * publié) ; `sentRequests` : compteur de demandes auquel cet envoi répond.
- */
-interface SentMark {
-  sent?: true;
-  sentRequests?: unknown;
-}
-
-/** T54 : version longue à fabriquer. T58a : avec `SentMark` si la dernière liste demandée est déjà dans Xibo. */
-interface VideoPassToDo extends SentMark {
-  step: "build";
-}
-
 /** T54 : résultat du passage par la file vidéo, gardé dans le payload (`PUBLISH_VIDEO_KEY`). */
-interface VideoPassDone extends SentMark {
+interface VideoPassDone {
   step: "done";
   /** Vidéo traitée ; null : la liste ne demandait plus de version longue. */
   mediaId: string | null;
@@ -376,26 +374,51 @@ function videoPassDone(run: JobRun): VideoPassDone | null {
   return raw as VideoPassDone;
 }
 
-/** T58a : la marque « envoyée » du payload, ou null. */
-function sentMark(payload: Record<string, unknown>): Required<SentMark> | null {
-  const raw = payload[PUBLISH_VIDEO_KEY] as SentMark | null | undefined;
-  return raw?.sent === true ? { sent: true, sentRequests: raw.sentRequests } : null;
+/**
+ * T58a : marque « la liste de cette tâche est dans Xibo » (`PUBLISH_SENT_KEY`) ;
+ * `requests` : compteur de demandes auquel cet envoi répond.
+ */
+interface SentMark {
+  requests: unknown;
+}
+
+function sentMark(payload: Record<string, unknown>): SentMark | null {
+  const raw = payload[PUBLISH_SENT_KEY];
+  return raw !== null && typeof raw === "object" && "requests" in raw ? (raw as SentMark) : null;
+}
+
+/** Écritures ciblées sur la seule clé de la marque, et seulement si la tâche est encore « en cours ». */
+async function saveSentMark(run: JobRun, counter: unknown, db: Pick<JobRun["deps"]["db"], "update"> = run.deps.db): Promise<void> {
+  const mark: SentMark = { requests: counter ?? null };
+  await db
+    .update(jobs)
+    .set({ payload: sql`${jobs.payload} || jsonb_build_object(${PUBLISH_SENT_KEY}::text, ${JSON.stringify(mark)}::jsonb)` })
+    .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running")));
+}
+
+async function clearSentMark(run: JobRun): Promise<void> {
+  await run.deps.db
+    .update(jobs)
+    .set({ payload: sql`${jobs.payload} - ${PUBLISH_SENT_KEY}::text` })
+    .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running")));
 }
 
 /**
  * T58a : la dernière liste DEMANDÉE est-elle déjà dans Xibo ? Oui si aucune
  * demande n'est arrivée depuis l'envoi (liste peut-être modifiée, mais sans
  * « Publier »), ou si la liste est encore exactement celle qui est publiée
- * (« Publier » recliqué sans rien changer). Renvoie alors la marque à garder.
- * `counter` : compteur de demandes lu avant la liste.
+ * (« Publier » recliqué sans rien changer).
+ * `counter` : compteur de demandes lu avant la liste. La marque est relue en
+ * base : elle a pu changer depuis la prise de la tâche.
  */
-async function requestedListSent(c: Ctx, counter: unknown): Promise<Required<SentMark> | null> {
+async function requestedListSent(c: Ctx, counter: unknown): Promise<boolean> {
   const { run, screen } = c;
   const mark = sentMark(await currentPayload(run));
-  if (!mark || isDeepStrictEqual(mark.sentRequests, counter)) return mark;
+  if (!mark) return false;
+  if (isDeepStrictEqual(mark.requests, counter)) return true;
   const { publishedItems } = await run.data.screens.get(run.access, screen.id);
   const items = await run.data.screenItems.list(run.access, screen.id);
-  return publishedItems !== null && countPendingChanges(items, publishedItems) === 0 ? { sent: true, sentRequests: counter } : null;
+  return publishedItems !== null && countPendingChanges(items, publishedItems) === 0;
 }
 
 const loneVideo = (entries: Entry[]): Entry | null =>
@@ -443,9 +466,9 @@ async function chooseVideoLoop(c: Ctx, entries: Entry[], counter: unknown): Prom
  */
 async function videoPass(c: Ctx): Promise<JobOutcome> {
   const { run } = c;
-  const mark = sentMark(run.job.payload);
-  const stopped = async () => mark !== null && !(await isJobClientActive(run));
-  const nothingBuilt: VideoPassDone = { step: "done", mediaId: null, requests: null, ...mark };
+  // Marque lue à la prise de la tâche : ce passage n'envoie rien, elle ne change pas.
+  const stopped = async () => sentMark(run.job.payload) !== null && !(await isJobClientActive(run));
+  const nothingBuilt: VideoPassDone = { step: "done", mediaId: null, requests: null };
   if (await stopped()) return toQueue(nothingBuilt);
   await run.setSteps(stepsOf({ sent: "running" }), "sent");
   const media = loneVideo(await readEntries(c))?.media;
@@ -455,12 +478,12 @@ async function videoPass(c: Ctx): Promise<JobOutcome> {
     if (loop !== null && loop !== media.loopXiboMediaId) await startConversionWait(run, loop);
   }
   // Lu à la fin : le résultat vaut aussi pour les demandes arrivées pendant ce passage.
-  const done: VideoPassDone = { step: "done", mediaId: media?.id ?? null, requests: await publishRequestsCounter(run), ...mark };
+  const done: VideoPassDone = { step: "done", mediaId: media?.id ?? null, requests: await publishRequestsCounter(run) };
   return toQueue((await stopped()) ? nothingBuilt : done);
 }
 
 /** Change la tâche de file (T54) : reprise immédiate, aucun essai compté. */
-function toQueue(value: VideoPassToDo | VideoPassDone): JobOutcome {
+function toQueue(value: { step: "build" } | VideoPassDone): JobOutcome {
   return {
     status: "waiting",
     message: PUBLISH_PREPARING_VIDEO,
@@ -518,29 +541,20 @@ async function sendContent(c: Ctx, counter: unknown): Promise<Entry[]> {
  * l'écran (collectNow réussi, ou écran hors ligne qui le récupérera à sa
  * reconnexion). Si collectNow échoue, rien n'est écrit : les modifications
  * restent « à publier ».
- * T58a : une tâche passée par la file vidéo le note aussi (`SentMark`, même
- * transaction). Le reste de `PUBLISH_VIDEO_KEY` est gardé : sans lui, une
- * fabrication ratée serait relancée à chaque reprise (écran hors ligne).
- * `entries` nul : rien n'a été envoyé cette fois, l'instantané ne change pas.
+ * T58a : la marque « liste dans Xibo » est écrite dans la même transaction
+ * (inutile sans les deux files : la version longue est faite sur place).
+ * `entries` nul : rien n'a été envoyé cette fois, rien ne change.
  */
 async function savePublishedSnapshot(c: Ctx, entries: Entry[] | null, counter: unknown): Promise<void> {
   const { run, screen } = c;
   await assertScreenStillOwned(run, screen.id);
+  if (!entries) return;
   await run.deps.db.transaction(async (tx) => {
-    if (entries) {
-      await tx
-        .update(screens)
-        .set({ publishedItems: entries.map((e) => toPublishedItem(e.item)), publishedAt: run.deps.now() })
-        .where(and(eq(screens.id, screen.id), eq(screens.clientId, run.job.clientId!)));
-    }
-    const mark = JSON.stringify({ sent: true, sentRequests: counter ?? null });
-    const done = sql`(${jobs.payload} -> ${PUBLISH_VIDEO_KEY}::text)`;
     await tx
-      .update(jobs)
-      .set({
-        payload: sql`${jobs.payload} || jsonb_build_object(${PUBLISH_VIDEO_KEY}::text, ${done} || ${mark}::jsonb)`,
-      })
-      .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running"), sql`${done} ->> 'step' = 'done'`));
+      .update(screens)
+      .set({ publishedItems: entries.map((e) => toPublishedItem(e.item)), publishedAt: run.deps.now() })
+      .where(and(eq(screens.id, screen.id), eq(screens.clientId, run.job.clientId!)));
+    if (run.queue !== undefined) await saveSentMark(run, counter, tx);
   });
 }
 
@@ -602,9 +616,12 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
     entries = await sendContent(c, counter);
   } catch (error) {
     if (!(error instanceof VideoPassNeededError)) throw error;
-    const mark = await requestedListSent(c, counter);
-    if (!mark || (await isJobClientActive(run))) return toQueue({ step: "build", ...mark });
-    // T58a : client désactivé, rien n'est fabriqué ni envoyé ; la liste demandée est déjà
+    // T58a : la marque suit la dernière liste DEMANDÉE ; une autre vidéo demandée l'efface,
+    // pour que son échec soit dit si le client est désactivé avant qu'elle parte.
+    const sent = await requestedListSent(c, counter);
+    await (sent ? saveSentMark(run, counter) : clearSentMark(run));
+    if (!sent || (await isJobClientActive(run))) return toQueue({ step: "build" });
+    // Client désactivé, rien n'est fabriqué ni envoyé ; la liste demandée est déjà
     // dans Xibo : on suit seulement l'écran. Réactivé, la fabrication reprend si besoin.
     entries = null;
   }

@@ -7,7 +7,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextId } from "../../mock-xibo/state";
 import { setClientActive } from "@/server/admin/management";
 import { createDataAccess, type DataAccess } from "@/server/auth";
@@ -17,9 +17,10 @@ import { MAGIC } from "@/server/media/test-samples";
 import type { MediaTools } from "@/server/media/tools";
 import { addScreenItem, getPublicationState, removeScreenItem, requestPublish } from "@/server/publish";
 import { assignScreen } from "@/server/screens/assignment";
+import { XiboUnavailableError } from "@/server/xibo";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { createPublishHandler, PUBLISH_CLIENT_INACTIVE } from "./jobs/publish";
-import { PUBLISH_VIDEO_KEY, queueCondition, type JobQueue } from "./jobs/queues";
+import { PUBLISH_SENT_KEY, PUBLISH_VIDEO_KEY, queueCondition, type JobQueue } from "./jobs/queues";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
 import { readExpected } from "./reconcile";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
@@ -216,8 +217,9 @@ describe("T58a : liste PAS partie dans Xibo au moment de la désactivation", () 
     b.shift((offset += b.deps.config.waitingRecheckMs + 1_000));
     expect(await run("general")).toBe(true);
     expect((await job(jobId)).payload[PUBLISH_VIDEO_KEY]).toEqual({ step: "build" });
+    expect((await job(jobId)).payload).not.toHaveProperty(PUBLISH_SENT_KEY);
     expect(await run("video")).toBe(true);
-    expect((await job(jobId)).payload[PUBLISH_VIDEO_KEY]).not.toHaveProperty("sent");
+    expect((await job(jobId)).payload).not.toHaveProperty(PUBLISH_SENT_KEY);
     await setActive(false);
     await drain();
     expect(await widgets()).toEqual([loop]);
@@ -228,9 +230,17 @@ describe("T58a : liste PAS partie dans Xibo au moment de la désactivation", () 
 });
 
 describe("T58a, tour 2 : la liste DEMANDÉE est déjà dans Xibo, mais une version longue reste à fabriquer", () => {
-  type Change = "vidéo remplacée sans « Publier »" | "« Publier » recliqué, ffmpeg en échec";
+  type Change =
+    | "vidéo remplacée sans « Publier »"
+    | "« Publier » recliqué, ffmpeg en échec"
+    // Tour 3 : la première publication n'est jamais passée par la file vidéo.
+    | "vidéo de 30 s remplacée sans « Publier »";
   type When = "avant la reprise" | "juste après le passage dans la file vidéo" | "pendant la fabrication";
-  const CHANGES: Change[] = ["vidéo remplacée sans « Publier »", "« Publier » recliqué, ffmpeg en échec"];
+  const CHANGES: Change[] = [
+    "vidéo remplacée sans « Publier »",
+    "« Publier » recliqué, ffmpeg en échec",
+    "vidéo de 30 s remplacée sans « Publier »",
+  ];
   const WHEN: When[] = ["avant la reprise", "juste après le passage dans la file vidéo", "pendant la fabrication"];
 
   async function queuesOf(id: string) {
@@ -246,9 +256,11 @@ describe("T58a, tour 2 : la liste DEMANDÉE est déjà dans Xibo, mais une versi
   async function stopped(change: Change, when: When) {
     const failing = change.includes("ffmpeg");
     if (failing) await writeFile(path.join(dir, "echec"), "");
-    const { video, item, jobId } = await offlineScreen();
+    const fixed = change.includes("30 s");
+    const { video, item, jobId } = await offlineScreen(fixed ? 30 : null);
     await drain();
-    const published = failing ? video.xiboMediaId : loopOf(video.id)!;
+    if (fixed) expect((await job(jobId)).payload).not.toHaveProperty(PUBLISH_VIDEO_KEY);
+    const published = failing || fixed ? video.xiboMediaId : loopOf(video.id)!;
     expect(await widgets()).toEqual([published]);
     let wanted = video;
     if (failing) await requestPublish(b.ctx.a, b.ids.screen1, data);
@@ -320,5 +332,71 @@ describe("T58a, tour 2 : la liste DEMANDÉE est déjà dans Xibo, mais une versi
     expect(await job(jobId)).toMatchObject({ status: "failed", error: PUBLISH_CLIENT_INACTIVE });
     expect(await state()).toMatchObject({ status: "failed", messageRef: { key: "publication.failed.sent" } });
     expect(await widgets()).toEqual([published]);
+  });
+});
+
+describe("T58a, tour 3 : la marque « liste dans Xibo » dit toujours vrai", () => {
+  const collectNowFailsOnce = async () => {
+    const spy = vi.spyOn(b.deps.xibo, "collectNow").mockRejectedValueOnce(new XiboUnavailableError("Xibo en panne"));
+    b.shift((offset += b.deps.config.waitingRecheckMs + 1_000));
+    expect(await run("general")).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  };
+
+  it("nouvel envoi sans rien à changer, puis Xibo en panne : la marque reste, la page attend l'écran", async () => {
+    const { jobId } = await offlineScreen();
+    await drain();
+    expect((await job(jobId)).payload[PUBLISH_SENT_KEY]).toEqual({ requests: null });
+    online();
+    await collectNowFailsOnce();
+    expect(await job(jobId)).toMatchObject({ status: "pending", payload: { [PUBLISH_SENT_KEY]: { requests: null } } });
+    offline();
+    await setActive(false);
+    await recheck();
+    await setActive(true);
+    await recheck();
+    expect(await state()).toMatchObject({ status: "waiting", messageRef: { key: "publication.waitingOffline" } });
+  });
+
+  it("liste changée : marque effacée en base AVANT la première écriture dans Xibo, remise seulement après un envoi complet", async () => {
+    const { video, item, jobId } = await offlineScreen(30);
+    await drain();
+    await removeScreenItem(b.ctx.a, item.id, data);
+    await addScreenItem(b.ctx.a, b.ids.screen1, { mediaId: video.id, durationSeconds: 45 }, data);
+    await requestPublish(b.ctx.a, b.ids.screen1, data);
+    online();
+    const edit = b.deps.xibo.editWidget.bind(b.deps.xibo);
+    let atWrite: Record<string, unknown> | undefined;
+    const spy = vi.spyOn(b.deps.xibo, "editWidget").mockImplementation(async (...args) => {
+      atWrite ??= (await job(jobId)).payload;
+      return edit(...args);
+    });
+    await collectNowFailsOnce();
+    spy.mockRestore();
+    expect(atWrite).toMatchObject({ publishRequests: 1 });
+    expect(atWrite).not.toHaveProperty(PUBLISH_SENT_KEY);
+    expect((await job(jobId)).payload).not.toHaveProperty(PUBLISH_SENT_KEY);
+    offline();
+    await recheck();
+    expect(await job(jobId)).toMatchObject({ status: "waiting", payload: { publishRequests: 1, [PUBLISH_SENT_KEY]: { requests: 1 } } });
+  });
+
+  it("tâche en base d'avant cette version (sans marque) : close en échec si le client est désactivé, marquée à la reprise sinon", async () => {
+    const { jobId } = await offlineScreen();
+    await drain();
+    const before = { ...(await job(jobId)).payload };
+    delete before[PUBLISH_SENT_KEY];
+    expect(before).toMatchObject({ [PUBLISH_VIDEO_KEY]: { step: "done" } });
+    const old = () => b.handle.db.update(jobs).set({ payload: before }).where(eq(jobs.id, jobId));
+    await old();
+    const built = await launches();
+    await recheck();
+    expect(await job(jobId)).toMatchObject({ status: "waiting", payload: { ...before, [PUBLISH_SENT_KEY]: { requests: null } } });
+    expect(await launches()).toBe(built);
+    await old();
+    await setActive(false);
+    await recheck();
+    expect(await job(jobId)).toMatchObject({ status: "failed", error: PUBLISH_CLIENT_INACTIVE });
   });
 });
