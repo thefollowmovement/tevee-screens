@@ -12,7 +12,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { nextId } from "../../mock-xibo/state";
 import { setClientActive } from "@/server/admin/management";
 import { createDataAccess, ValidationError, type DataAccess } from "@/server/auth";
-import { clients, jobs, media, screens } from "@/server/db/schema";
+import { jobs, media, screens } from "@/server/db/schema";
 import { mediaFilePath, xiboLoopMediaName, xiboMediaName } from "@/server/media/paths";
 import { MAGIC } from "@/server/media/test-samples";
 import { addScreenItem, discardScreenChanges, getPublicationState, getScreenContent, removeScreenItem, requestPublish } from "@/server/publish";
@@ -584,9 +584,8 @@ describe("QA T58c : changements de client, d'état et pannes au hasard (graines 
     afterRun = async () => {
       const who = await owner();
       const prepared = await lastJob("prepare_screen");
-      // Client désactivé : la tâche coupe l'écran, la playlist est vidée à la réactivation (test dédié plus haut).
-      const active = who === null || (await b.handle.db.select().from(clients).where(eq(clients.id, b.ids[who])))[0]!.active;
-      if (active && prepared?.status === "succeeded" && prepared.clientId === (await screen()).clientId) {
+      // Client désactivé aussi (T60) : sa tâche d'arrêt retire ce qui reste d'un ancien client.
+      if (prepared?.status === "succeeded" && prepared.clientId === (await screen()).clientId) {
         expect((await ownersInXibo()).filter((o) => o !== who), trace.join(" > ")).toEqual([]);
       }
       if (!who) return;

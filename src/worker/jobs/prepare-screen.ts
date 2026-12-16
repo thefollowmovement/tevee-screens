@@ -23,9 +23,11 @@
 // sa prochaine attribution.
 //
 // Client désactivé (T32, « il faut tout couper ») : la tâche ne prépare rien
-// et ne recrée JAMAIS l'événement « toujours » ; elle le retire (lui seul :
-// display group, playlist, layout et contenu de la liste sont gardés), puis
-// collectNow. L'écran n'affiche plus que la mise en page par défaut de Xibo.
+// et ne recrée JAMAIS l'événement « toujours » ; elle le retire (display group,
+// playlist et layout sont gardés), puis collectNow. L'écran n'affiche plus que
+// la mise en page par défaut de Xibo. Sa liste est ensuite nettoyée comme à
+// l'étape 3 (T60) : le contenu d'un ancien client n'attend pas la réactivation ;
+// la liste publiée du client désactivé, elle, reste (T58c).
 // Écran retiré du client ou attribué à un autre client entre-temps : pas
 // concerné, rien n'est touché. À la réactivation, une préparation normale
 // recrée l'événement « toujours ».
@@ -473,8 +475,11 @@ async function forgetSentContent(c: Ctx): Promise<void> {
  * réattribution (ou à la libération) les deux listes ont été vidées : tout
  * part. Le contenu d'un autre client ne doit plus jamais passer sur cet écran.
  * Dans le doute (widget sans média, avec un média inconnu, ou en trop) : retiré.
+ * `keepMarks` (arrêt d'un client désactivé, T60) : les marques d'envoi restent.
+ * Sans elles, une publication en attente renverrait tout au lieu de dire que le
+ * client est désactivé ; la préparation de la réactivation les vérifiera.
  */
-async function emptyPlaylist(c: Ctx, playlist: XiboPlaylist): Promise<void> {
+async function emptyPlaylist(c: Ctx, playlist: XiboPlaylist, { keepMarks = false } = {}): Promise<void> {
   const { run, screen, xibo } = c;
   const items = await run.data.screenItems.list(run.access, screen.id);
   const listed = new Set(items.map((i) => i.xiboWidgetId).filter((id): id is number => id !== null));
@@ -490,7 +495,8 @@ async function emptyPlaylist(c: Ctx, playlist: XiboPlaylist): Promise<void> {
   // Les widgets gardés d'office d'abord : ils comptent comme éléments publiés s'ils le sont.
   const notPublished = widgets.filter((w) => listed.has(w.widgetId)).filter((w) => !isPublished(w));
   const toDelete = widgets.filter((w) => !listed.has(w.widgetId)).filter((w) => !isPublished(w));
-  if (missing.length > 0 || notPublished.length > 0 || toDelete.length > 0) await forgetSentContent(c);
+  const differs = missing.length > 0 || notPublished.length > 0 || toDelete.length > 0;
+  if (differs && !keepMarks) await forgetSentContent(c);
   for (const widget of toDelete) await ignoreNotFound(() => xibo.deleteWidget(widget.widgetId));
 }
 
@@ -777,8 +783,9 @@ function isScreenAlwaysEvent(
 export const SUSPEND_BLOCKED = "Arrêt de la diffusion de l'écran bloqué : l'équipe Tevee doit intervenir.";
 
 /**
- * Retire l'événement « toujours » de l'écran (et ses doublons), rien d'autre :
- * ni le groupe, ni la playlist et son contenu, ni le layout. Les passages des
+ * Retire l'événement « toujours » de l'écran (et ses doublons), puis de sa
+ * liste ce qui n'est pas au client (T60 : écran reçu d'un autre client juste
+ * avant l'arrêt) ; le groupe, la playlist et le layout restent. Les passages des
  * campagnes et de la diffusion express sont retirés par leurs propres tâches.
  * Un événement « toujours » au numéro illisible n'est jamais supprimé à
  * l'aveugle : la tâche échoue avec une alerte admin (comme la préparation).
@@ -823,8 +830,12 @@ async function suspend(c: Ctx) {
   }
 
   await steps.start("collect");
-  if (group && isOnline(c, await readDisplay(xibo, screen.xiboDisplayId))) {
-    await xibo.collectNow(group.displayGroupId);
+  const collected = group !== undefined && isOnline(c, await readDisplay(xibo, screen.xiboDisplayId));
+  if (collected) await xibo.collectNow(group.displayGroupId);
+  // T60 : après la coupure, qu'un refus de Xibo ici ne doit ni empêcher ni retarder.
+  const playlist = await findPlaylist(xibo, screen.xiboPlaylistId, name);
+  if (playlist) await emptyPlaylist(c, playlist, { keepMarks: true });
+  if (collected) {
     await steps.done("collect");
   } else {
     await steps.skip("collect", group ? COLLECT_SKIPPED_OFFLINE : "Synchronisation de l'écran : rien à synchroniser");

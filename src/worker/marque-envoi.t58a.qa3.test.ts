@@ -383,8 +383,8 @@ describe("QA3 T58a : la remise en service d'un écran vide sa playlist des élé
     expect(lie ? `« Publié », playlist Xibo = [${(await widgets()).join(", ")}]` : "pas de mensonge").toBe("pas de mensonge");
   });
 
-  // Défaut ANCIEN (déjà sur develop, sans rapport avec la marque) : prepare_screen
-  // retire les widgets des éléments absents du brouillon. À passer en `it` une fois corrigé.
+  // Défaut ancien, corrigé en T58c : prepare_screen retirait les widgets des éléments
+  // absents du brouillon ; il garde maintenant ceux de la liste publiée.
   it("publication FINIE, image remplacée sans « Publier », client désactivé puis réactivé : l'écran retrouve ce qui était publié", async () => {
     const first = [await makeImage()];
     await waitingWith(first);
@@ -458,8 +458,8 @@ describe("QA3 T58a : suites d'actions au hasard (graines fixes)", () => {
       "reprise  ": recheck,
     };
     const names = Object.keys(ACTIONS);
-    // Vérifié juste après la tâche qui termine une publication : une remise en
-    // service de l'écran peut ensuite vider sa playlist (défaut ancien, voir plus bas).
+    // Vérifié juste après la tâche qui termine une publication, avant que les
+    // actions suivantes ne changent la liste de l'écran.
     const finished = new Set<string>();
     afterRun = async () => {
       const [latest] = await data.jobs.latestPerScreen(b.ctx.a, "publish", [b.ids.screen1]);
