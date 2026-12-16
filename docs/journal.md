@@ -2,6 +2,31 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-16 09:50 — Session automatique
+- Tickets fusionnés : **aucun.** Deux tickets sont terminés, relus et testés, mais la vérification complète (environ 50 minutes) n'a pas pu finir à temps. Rien ne change donc encore dans l'app.
+- Prêts, **pas encore fusionnés** (2) :
+  - **T54 — préparer une vidéo n'arrête plus tout le monde** (branche `feat/T54-file-videos`, e71692c ; 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ**).
+    - **Le défaut** : pendant la conversion d'une vidéo (8 minutes au plus par opération), rien d'autre ne passait, pour aucun client : ni diffusion express, ni pause de campagne, ni publication.
+    - **Après la fusion** : les vidéos se préparent à part, une à la fois. Le reste continue. Le commerçant voit les mêmes étapes qu'avant.
+    - **Pourquoi ce n'est pas fusionné** : la première vérification complète a donné **2 tests rouges** sur 12 343 (construction verte). Ces deux tests sont anciens et échouaient au hasard : l'un cherchait « 500 » dans des identifiants tirés au hasard, l'autre envoyait deux fois l'ordre d'arrêt. Ils ont été corrigés sans vérifier moins qu'avant. La règle demande de tout relancer : la deuxième vérification a été arrêtée avant la fin, faute de temps.
+  - **T52 — mot de passe perdu** (branche `feat/T52-mot-de-passe-perdu`, 5393ff1 ; 3 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ**, parcours dans Chrome verts). Reste la vérification complète, pas encore lancée. Ce qui changera :
+    - sur la fiche d'un client, un bouton « Nouveau mot de passe initial » pour chaque utilisateur actif. Après confirmation, le mot de passe s'affiche une seule fois, l'ancien ne marche plus et la personne est déconnectée partout. À vous de le lui transmettre ;
+    - si la personne vient de se tromper 5 fois, elle attend jusqu'à 15 minutes, même avec le nouveau mot de passe. L'écran le rappelle ;
+    - un double clic dans une fenêtre de confirmation ne touche plus le bouton placé derrière. La QA a vu un double clic sur « Oui, désactiver » réactiver un autre compte. C'est corrigé pour « Désactiver », « Retirer du client » et le nouveau bouton.
+- Tickets bloqués : **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - Vidéos : une seconde file dans le même programme, plutôt qu'un second programme à installer. Aucune tâche ne peut être dans les deux files.
+  - Un test ancien (liste des étapes du worker) compte une étape de plus, la file vidéo. Il reste aussi strict.
+  - **T55** créé : le même problème de double clic semble exister côté commerçant (arrêter une diffusion express, supprimer une campagne ou un visuel). Vu dans le code, pas reproduit.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 06:51 UTC, même message de paiement ou de limite de dépense). Déjà signalé.
+- À vérifier par Mehdi sur le vrai Xibo, **une fois T54 et T52 fusionnés** :
+  1. Importer une grosse vidéo. Pendant « Optimisation de la vidéo », lancer une diffusion express, mettre une campagne en pause et publier un autre écran : tout doit passer sans attendre, et les écrans rester « en ligne ».
+  2. Publier une seule vidéo courte sur un écran : elle doit finir par passer en boucle longue, sans écran noir à chaque tour.
+  3. Chez un client tout neuf, importer en même temps une image et une vidéo : un seul dossier `tevee-client-…` dans Xibo.
+  4. Sans Xibo : donner un nouveau mot de passe à un compte de test. L'ancien est refusé, le nouveau marche.
+  5. Sur un iPhone, toucher deux fois très vite « Nouveau mot de passe initial » : la fenêtre s'ouvre et rien n'est envoyé.
+- Prochain ticket : **T54** (relancer la vérification complète, fusionner), puis **T52** (intégrer `develop`, vérifier, fusionner). Ensuite **T53** et **T55**.
+
 ## 2026-12-16 06:50 — Session automatique
 - Tickets fusionnés (3) :
   - **T50 — une publication lente n'arrête plus tout le monde** (commit de fusion 1bdf7f6, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 614 fichiers, 12 206 tests ; construction verte). C'est le point important de cette session.
