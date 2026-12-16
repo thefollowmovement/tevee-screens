@@ -32,6 +32,7 @@ import {
 } from "../../gestion-actions";
 import { card, darkButton, notice, outlineButton, roseButton } from "../../styles";
 import { restaurantAccessLabel } from "../acces";
+import { DeactivateButton } from "../desactivation";
 import { NewRestaurantForm, NewUserForm, UserRestaurantsForm } from "../formulaires";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -133,12 +134,24 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
               </button>
             </form>
           )}
-          <form action={client.active ? desactiverClient : reactiverClient}>
-            <input type="hidden" name="clientId" value={client.id} />
-            <button type="submit" className={outlineButton} aria-describedby="etat-client-aide">
-              {client.active ? t("admin.client.deactivate") : t("admin.client.reactivate")}
-            </button>
-          </form>
+          {client.active ? (
+            <DeactivateButton
+              action={desactiverClient}
+              fields={{ clientId: client.id }}
+              label={t("admin.client.deactivate")}
+              title={t("admin.deactivate.title", { name: client.name })}
+              text={t("admin.deactivate.clientText")}
+              describedBy="etat-client-aide"
+              locale={locale}
+            />
+          ) : (
+            <form action={reactiverClient}>
+              <input type="hidden" name="clientId" value={client.id} />
+              <button type="submit" className={outlineButton} aria-describedby="etat-client-aide">
+                {t("admin.client.reactivate")}
+              </button>
+            </form>
+          )}
         </div>
         {/* T32 : ce que fait le bouton sur les écrans du client. */}
         <p id="etat-client-aide" className="w-full text-sm text-prune/80" data-testid="aide-etat-client">
@@ -227,14 +240,26 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                         </p>
                       )}
                     </div>
-                    <form action={u.active ? desactiverUtilisateur : reactiverUtilisateur}>
-                      <input type="hidden" name="clientId" value={client.id} />
-                      <input type="hidden" name="userId" value={u.id} />
-                      <button type="submit" className={outlineButton}>
-                        {u.active ? t("admin.client.deactivateUser") : t("admin.client.reactivateUser")}
-                        <span className="sr-only">{srName(locale, u.name)}</span>
-                      </button>
-                    </form>
+                    {u.active ? (
+                      <DeactivateButton
+                        action={desactiverUtilisateur}
+                        fields={{ clientId: client.id, userId: u.id }}
+                        label={t("admin.client.deactivateUser")}
+                        srLabelName={u.name}
+                        title={t("admin.deactivate.title", { name: u.name })}
+                        text={t("admin.deactivate.userText")}
+                        locale={locale}
+                      />
+                    ) : (
+                      <form action={reactiverUtilisateur}>
+                        <input type="hidden" name="clientId" value={client.id} />
+                        <input type="hidden" name="userId" value={u.id} />
+                        <button type="submit" className={outlineButton}>
+                          {t("admin.client.reactivateUser")}
+                          <span className="sr-only">{srName(locale, u.name)}</span>
+                        </button>
+                      </form>
+                    )}
                   </div>
                   <UserRestaurantsForm
                     clientId={client.id}

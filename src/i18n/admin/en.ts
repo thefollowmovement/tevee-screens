@@ -207,6 +207,14 @@ export const adminEn: AdminDictionary = {
   "admin.client.usersList": "Client's users",
   "admin.client.deactivateUser": "Deactivate",
   "admin.client.reactivateUser": "Reactivate",
+  "admin.deactivate.title": "Deactivate {name}?",
+  "admin.deactivate.clientText":
+    "Their screens will no longer show anything of theirs: their usual list, their campaigns and their express broadcast stop (an offline screen, when it reconnects). Their users are signed out and can no longer sign in. You can reactivate them, but the express broadcast won't come back.",
+  "admin.deactivate.userText":
+    "This person is signed out and can no longer sign in. Nothing changes on the screens. You can reactivate them.",
+  "admin.deactivate.cancel": "Cancel",
+  "admin.deactivate.confirm": "Yes, deactivate",
+  "admin.deactivate.pending": "Deactivating…",
   "admin.client.newUser": "New user",
   "admin.client.restaurants": "Restaurants ({count})",
   "admin.client.closingHelp":

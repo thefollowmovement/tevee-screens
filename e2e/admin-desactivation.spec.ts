@@ -70,7 +70,20 @@ test("désactiver un client coupe l'accès du commerçant, le réactiver le rét
   await checkPhone(admin, info, "fiche d'un client actif");
 
   // Désactivation : écran + campagne + diffusion express à retirer, rien n'est dit « arrêté » avant de l'être.
+  // T51 : rien n'est fait avant « Oui, désactiver » ; « Annuler » et Échap ferment la fenêtre.
+  const confirmation = admin.getByRole("dialog", { name: `Désactiver ${client.name} ?`, exact: true });
   await deactivate.click();
+  await expect(confirmation).toBeVisible();
+  await checkPhone(admin, info, "confirmation de la désactivation");
+  await confirmation.getByRole("button", { name: "Annuler", exact: true }).click();
+  await expect(confirmation).toBeHidden();
+  await deactivate.click();
+  await admin.keyboard.press("Escape");
+  await expect(confirmation).toBeHidden();
+  await expect(deactivate).toBeFocused();
+  await expect(header).toContainText("Nice · Client actif");
+  await deactivate.click();
+  await confirmation.getByRole("button", { name: "Oui, désactiver", exact: true }).click();
   await expect(admin).toHaveURL(new RegExp(`/admin/clients/${client.id}\\?client=desactive$`));
   await expect(notice("Client désactivé : ses utilisateurs ne peuvent plus se connecter.")).toBeVisible();
   await expect(header).toContainText("Nice · Client désactivé");
