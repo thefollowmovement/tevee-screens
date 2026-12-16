@@ -24,7 +24,7 @@ import { assignScreen, unassignScreen } from "@/server/screens/assignment";
 import { EXPRESS_RETRY_DELAY_MS, scheduleExpressCleanups } from "@/worker/jobs/express";
 import { JOB_HANDLERS } from "@/worker/jobs/handlers";
 import { createPublishHandler } from "@/worker/jobs/publish";
-import { PUBLISH_VIDEO_KEY, queueCondition, type JobQueue } from "@/worker/jobs/queues";
+import { PUBLISH_SENT_KEY, PUBLISH_VIDEO_KEY, queueCondition, type JobQueue } from "@/worker/jobs/queues";
 import { claimNextJob, runNextJob, type JobHandlers } from "@/worker/jobs/runner";
 import { readExpected, reconcileScreens } from "@/worker/reconcile";
 import { closeSharedDatabase, createBench, type Bench } from "@/worker/test-utils";
@@ -406,7 +406,7 @@ describe("QA T58a : page de l'écran, client désactivé pendant l'attente de l'
     expect(await queuesOf(jobId)).toEqual(["general"]);
     expect(await claimNextJob(b.deps, "video")).toBeNull();
     await drain();
-    expect(await job(jobId)).toMatchObject({ status: "waiting", payload: { [PUBLISH_VIDEO_KEY]: { step: "done", sent: true } } });
+    expect(await job(jobId)).toMatchObject({ status: "waiting", payload: { [PUBLISH_VIDEO_KEY]: { step: "done" }, [PUBLISH_SENT_KEY]: { requests: null } } });
     expect(await launches()).toBe(built);
     expect(await listInXibo()).toEqual([loopOf(video.id)]);
     await setActive(true);
