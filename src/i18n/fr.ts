@@ -783,6 +783,7 @@ export const fr = {
   "express.video": "Vidéo",
   "express.image": "Image",
   "express.noScreens": "Aucun écran n'est encore relié à votre espace : l'équipe Tevee s'en occupe.",
+  "express.noScreenReady": "Aucun de vos écrans n'est encore prêt : l'équipe Tevee termine leur mise en service.",
   "express.screensLegend": "Écrans de la diffusion",
   "express.offlineHelp": "Les écrans hors ligne ne sont pas cochés : ils n'afficheraient rien tant qu'ils sont éteints.",
   "express.endLegend": "Fin de la diffusion",

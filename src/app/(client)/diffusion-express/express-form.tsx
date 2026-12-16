@@ -189,12 +189,15 @@ export function ExpressForm(props: ExpressFormProps) {
     note: s.ready ? null : s.notReadyReason,
     badge: { label: s.stateLabel, className: STATE_STYLE[s.state] },
   }));
+  // Rien à cocher (T58b) : dire pourquoi, jamais « cochez » ou « choisissez un écran ».
+  const nothingToCheck =
+    ready.length > 0 ? null : t(screens.length === 0 ? "express.noScreens" : "express.noScreenReady");
   const restaurantCount = checkedRestaurantCount(pickerScreens, checked);
   const chosenMedia = media.find((m) => m.id === mediaId);
   // « Jusqu'à la fermeture » (T10b2b) : fin de chaque restaurant coché (un seul restaurant : le sien).
   const single = !multiRestaurant;
   const closingRestaurants = single
-    ? restaurants.slice(0, 1)
+    ? restaurants.slice(0, nothingToCheck === null ? 1 : 0)
     : restaurants.filter((r) => ready.some((s) => checked.has(s.id) && s.restaurantId === r.id));
   const closing = closingPlan(
     closingRestaurants.map((r) => ({
@@ -210,7 +213,7 @@ export function ExpressForm(props: ExpressFormProps) {
   // Option grisée : toujours une raison (T51). Le choix de la personne n'est jamais changé à sa place (T15d).
   function closingReason(): string | null {
     if (closingAvailable) return null;
-    if (closingWarning === null) return t(screens.length === 0 ? "express.noScreens" : "express.closingNeedsScreen");
+    if (closingWarning === null) return nothingToCheck ?? t("express.closingNeedsScreen");
     if (single && closing.allDay.length > 0) return openAllDayLabel(locale);
     if (single && closing.closed.length > 0) return t("express.alreadyClosed");
     return closingWarning;
@@ -314,7 +317,7 @@ export function ExpressForm(props: ExpressFormProps) {
               />
             </fieldset>
           )}
-          <FieldError id="champ-screenIds" message={errors.screenIds} />
+          <FieldError id="champ-screenIds" message={errors.screenIds && (nothingToCheck ?? errors.screenIds)} />
         </Step>
 
         <Step n={3} title={t("express.step.end")}>

@@ -3,7 +3,7 @@
 // dialogue <dialog>, pas window.confirm), Réessayer l'envoi, Réessayer la
 // suppression. Le résultat (refus avec la liste des endroits, erreur) est
 // affiché dans la carte.
-import { useActionState, useRef } from "react";
+import { useActionState, useRef, useState } from "react";
 import { ConfirmDialog, openConfirmDialog, type ConfirmDialogLook } from "@/components/confirm-dialog";
 import { translator, type Locale } from "@/i18n";
 import { reessayerEnvoi, supprimerMedia, type MediaActionState } from "./actions";
@@ -44,7 +44,11 @@ export function MediaActions({
   const [deleteState, deleteAction, deleting] = useActionState(supprimerMedia, idle);
   const [uploadState, uploadAction, uploading] = useActionState(reessayerEnvoi, idle);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const state = deleteState.status !== "idle" ? deleteState : uploadState;
+  // Message de la DERNIÈRE action lancée (T58b, comme les campagnes) ; rien
+  // tant que sa réponse n'est pas là : un ancien refus ne doit pas réapparaître.
+  const [last, setLast] = useState<"delete" | "upload">("upload");
+  const [lastState, waiting] = last === "delete" ? [deleteState, deleting] : [uploadState, uploading];
+  const state = waiting ? idle : lastState;
 
   const hidden = (
     <>
@@ -57,7 +61,7 @@ export function MediaActions({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
         {retryUpload && (
-          <form action={uploadAction}>
+          <form action={uploadAction} onSubmit={() => setLast("upload")}>
             {hidden}
             <button type="submit" disabled={uploading} className={primary}>
               {uploading ? t("mediaActions.sending") : retryUpload}
@@ -66,7 +70,7 @@ export function MediaActions({
           </form>
         )}
         {retryDelete && (
-          <form action={deleteAction}>
+          <form action={deleteAction} onSubmit={() => setLast("delete")}>
             {hidden}
             <button type="submit" disabled={deleting} className={primary}>
               {t("mediaActions.retryDelete")}
@@ -105,6 +109,7 @@ export function MediaActions({
           dialogRef={dialogRef}
           look={confirmLook}
           action={deleteAction}
+          onSubmit={() => setLast("delete")}
           pending={deleting}
           title={t("mediaActions.confirmTitle", { name })}
           text={t("mediaActions.confirmText")}
