@@ -6,9 +6,13 @@
 //      Puis collectNow ; l'instantané publié n'est enregistré sur l'écran
 //      qu'après (ou tout de suite si l'écran est hors ligne).
 //   2. « Téléchargée par l'écran » : attente de `mediaInventoryStatus = 1`
-//      (délai maximal réglable). Écran hors ligne : tâche « en attente »,
-//      jamais en échec ; elle reprend (depuis l'étape 1, sans écriture si rien
-//      n'a changé) quand l'écran revient.
+//      (délai maximal réglable). Attente brève sur place, puis la tâche REND LA
+//      MAIN (T50) : statut « en attente », étape toujours « en cours », reprise
+//      toutes les `publishRecheckMs` avec une seule lecture de l'écran et sans
+//      rien renvoyer. Le début de l'attente est dans le payload
+//      (`PUBLISH_WAIT_KEY`). Écran hors ligne : tâche « en attente », jamais
+//      en échec ; elle reprend (depuis l'étape 1, sans écriture si rien n'a
+//      changé) quand l'écran revient.
 //   3. « Affichage confirmé par capture » : capture demandée, attendue et
 //      enregistrée (même mécanisme que la tâche « screenshot »).
 //
@@ -25,7 +29,7 @@
 // qu'un 2e élément apparaît, le fichier d'origine revient. L'instantané publié
 // reste celui de l'élément d'origine (le commerçant ne voit rien).
 import { isDeepStrictEqual } from "node:util";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { PUBLISH_REQUESTS_KEY, type Media, type Screen, type ScreenItem } from "@/server/auth";
 import { jobs, screenItems, screens, type JobStep } from "@/server/db/schema";
 import {
@@ -41,6 +45,7 @@ import {
 } from "@/server/publish/state";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import { formatXiboDate, XiboNotFoundError, type XiboClient, type XiboDisplay, type XiboPlaylist, type XiboWidget } from "@/server/xibo";
+import { isJobClientActive } from "./client-active";
 import { assertMediaReady, MediaConvertingError, MediaTooLargeError, usingMedia, waitForMedia } from "./media-ready";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { assertScreenStillOwned, guardXiboWrites, ManualInterventionError, raiseAdminAlert } from "./screen-guard";
@@ -55,6 +60,10 @@ export const PUBLISH_SCREEN_NOT_READY = SCREEN_NOT_READY;
 export const PUBLISH_OFFLINE =
   "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.";
 export const PUBLISH_DOWNLOAD_TIMEOUT = "L'écran n'a pas fini de télécharger le contenu dans le délai prévu.";
+/** T50 : message de la tâche pendant qu'elle attend le téléchargement (jamais montré : voir `publicationState`). */
+export const PUBLISH_DOWNLOADING = "L'écran télécharge le contenu : la publication continue.";
+/** T50 : client désactivé par l'équipe Tevee pendant l'attente. */
+export const PUBLISH_CLIENT_INACTIVE = "Le client a été désactivé pendant la publication : elle a été arrêtée.";
 export const PUBLISH_ALERT = "publish_blocked";
 export const PUBLISH_REQUESTED_AGAIN = "Nouvelle publication demandée : reprise avec le contenu le plus récent.";
 
@@ -385,11 +394,58 @@ async function savePublishedSnapshot(c: Ctx, entries: Entry[]): Promise<void> {
     .where(and(eq(screens.id, screen.id), eq(screens.clientId, run.job.clientId!)));
 }
 
-async function publishOnce(c: Ctx): Promise<JobOutcome> {
+/**
+ * T50 : clé du payload, présente seulement quand l'envoi est FAIT (playlist,
+ * collectNow, instantané publié) et que l'écran n'a pas fini de télécharger :
+ * `{ since: "<début de l'attente, ISO>", requests: <compteur de demandes lu avant cet envoi, ou null> }`.
+ */
+export const PUBLISH_WAIT_KEY = "publishWait";
+
+interface DownloadWait {
+  since: Date;
+  requests: unknown;
+}
+
+/**
+ * Attente enregistrée par un passage précédent. Absente, illisible ou dans le
+ * futur (horloge reculée, valeur abîmée) → null : l'envoi est refait en entier
+ * et une attente neuve commence (ni attente sans fin, ni « publié » à tort).
+ */
+function storedWait(run: JobRun): DownloadWait | null {
+  const raw = run.job.payload[PUBLISH_WAIT_KEY];
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const { since, requests } = raw as Record<string, unknown>;
+  // `requests` seulement comparé : une valeur inattendue du compteur ne doit pas faire renvoyer sans fin.
+  if (typeof since !== "string" || requests === undefined) return null;
+  const date = new Date(since);
+  if (Number.isNaN(date.getTime()) || date.getTime() > run.deps.now().getTime()) return null;
+  return { since: date, requests };
+}
+
+/** Écritures ciblées sur la seule clé de l'attente : le compteur de demandes, incrémenté par l'application, n'est jamais écrasé. */
+async function startWait(run: JobRun, wait: DownloadWait): Promise<void> {
+  const value = JSON.stringify({ since: wait.since.toISOString(), requests: wait.requests });
+  await run.deps.db
+    .update(jobs)
+    .set({ payload: sql`${jobs.payload} || jsonb_build_object(${PUBLISH_WAIT_KEY}::text, ${value}::jsonb)` })
+    .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running")));
+}
+
+async function clearWait(run: JobRun): Promise<void> {
+  await run.deps.db
+    .update(jobs)
+    .set({ payload: sql`${jobs.payload} - ${PUBLISH_WAIT_KEY}::text` })
+    .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running")));
+}
+
+/** Envoi complet puis suivi. `counter` : compteur de demandes lu avant la liste. */
+async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
   const { run, screen, xibo } = c;
   const { deps } = run;
   const groupId = screen.xiboDisplayGroupId!;
 
+  // Une attente précédente ne vaut plus rien dès qu'un nouvel envoi commence.
+  await clearWait(run);
   await run.setSteps(stepsOf({ sent: "running" }), "sent");
   const entries = await sendContent(c);
 
@@ -411,21 +467,48 @@ async function publishOnce(c: Ctx): Promise<JobOutcome> {
   }
   await xibo.collectNow(groupId);
   await savePublishedSnapshot(c, entries);
-  await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "running" }), "downloaded");
+  const since = deps.now();
+  await startWait(run, { since, requests: counter });
+  return followDownload(c, since, true);
+}
 
-  // Étape 2 : attente bornée du téléchargement.
-  const deadline = deps.now().getTime() + deps.config.publishDownloadTimeoutMs;
-  for (;;) {
-    await deps.sleep(deps.config.publishPollMs);
+/**
+ * Étape 2 (téléchargement, au plus `publishDownloadTimeoutMs` depuis `since`)
+ * puis étape 3 (capture). `justSent` : juste après l'envoi, attente brève sur
+ * place ; sinon (reprise, T50), une seule lecture de l'écran sans attendre.
+ * Pas encore téléchargé → la tâche rend la main (aucun essai compté).
+ */
+async function followDownload(c: Ctx, since: Date, justSent: boolean): Promise<JobOutcome> {
+  const { run, screen, xibo } = c;
+  const { deps } = run;
+  const { publishPollMs, publishInlineWaitMs, publishRecheckMs, publishDownloadTimeoutMs } = deps.config;
+
+  await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "running" }), "downloaded");
+  const deadline = since.getTime() + publishDownloadTimeoutMs;
+  for (let reads = 1; ; reads += 1) {
+    if (justSent) await deps.sleep(publishPollMs);
     const display = await readDisplay(xibo, screen.xiboDisplayId);
     if (!online(run, display)) {
+      // À son retour, l'envoi est refait en entier.
+      await clearWait(run);
       await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "waiting" }), "downloaded");
       return { status: "waiting", message: PUBLISH_OFFLINE };
     }
     if (Number(display!.mediaInventoryStatus) === 1) break;
-    if (deps.now().getTime() >= deadline) {
+    const now = deps.now().getTime();
+    if (now >= deadline) {
+      // Le nouvel essai refait l'envoi et repart d'une attente neuve.
+      await clearWait(run);
       await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "failed" }), null);
       throw new JobRetryableError(PUBLISH_DOWNLOAD_TIMEOUT);
+    }
+    // Borné aussi en nombre de lectures (horloge reculée pendant l'attente).
+    if (!justSent || now - since.getTime() >= publishInlineWaitMs || reads * publishPollMs >= publishInlineWaitMs) {
+      return {
+        status: "waiting",
+        message: PUBLISH_DOWNLOADING,
+        retryInMs: Math.max(1, Math.min(publishRecheckMs, deadline - now)),
+      };
     }
     await run.extendLease();
   }
@@ -436,13 +519,18 @@ async function publishOnce(c: Ctx): Promise<JobOutcome> {
   return { status: "succeeded" };
 }
 
-/** Passages successifs tant qu'une republication est demandée pendant l'envoi. */
-async function publishRounds(c: Ctx): Promise<JobOutcome> {
+/**
+ * Passages successifs tant qu'une republication est demandée pendant l'envoi.
+ * `wait` (T50) : envoi déjà fait, en attente de l'écran ; suivi sans rien
+ * renvoyer, sauf si une nouvelle demande est arrivée depuis.
+ */
+async function publishRounds(c: Ctx, wait: DownloadWait | null): Promise<JobOutcome> {
   const { run } = c;
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
     // Lu AVANT de lire la liste demandée : toute demande ultérieure le change.
     const counter = await publishRequestsCounter(run);
-    const outcome = await publishOnce(c);
+    const alreadySent = round === 0 && wait !== null && isDeepStrictEqual(counter, wait.requests);
+    const outcome = alreadySent ? await followDownload(c, wait.since, false) : await publishOnce(c, counter);
     if (outcome.status !== "succeeded") return outcome;
     // Republication demandée pendant l'envoi : on renvoie le contenu le plus récent.
     if (!isDeepStrictEqual(await publishRequestsCounter(run), counter)) continue;
@@ -477,19 +565,26 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
       if (screen.xiboPlaylistId === null || screen.xiboDisplayGroupId === null) {
         throw new JobRefusedError(PUBLISH_SCREEN_NOT_READY);
       }
+      const wait = storedWait(run);
+      if (wait && !(await isJobClientActive(run))) {
+        // Ni nouvel envoi, ni capture ; ses écrans sont coupés par leurs propres tâches (T32).
+        await clearWait(run);
+        await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "failed" }), null);
+        return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
+      }
       const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
       const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId, options, loopId: null, skipLoop: false };
 
       try {
         try {
-          return await publishRounds(c);
+          return await publishRounds(c, wait);
         } catch (error) {
           // T19a : version longue pas prête à temps → nouveau passage avec l'original.
           const notReady = await loopNotReady(c, error);
           if (notReady === null) throw error;
           if (notReady !== true) return notReady;
           c.skipLoop = true;
-          return await publishRounds(c);
+          return await publishRounds(c, null);
         }
       } catch (error) {
         if (error instanceof MediaConvertingError) {

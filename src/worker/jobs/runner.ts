@@ -55,8 +55,11 @@ export type JobOutcome =
   | { status: "requeue"; message: string }
   /** Rien n'est en échec, mais il faut attendre (ex. écran hors ligne) ; revérifié plus tard. */
   | { status: "waiting"; message: string; retryInMs?: number }
-  /** Échec définitif décidé par le handler, avec un message lisible. */
-  | { status: "failed"; message: string };
+  /**
+   * Échec définitif décidé par le handler, avec un message lisible. `alert: false` :
+   * arrêt voulu par l'équipe Tevee (ex. client désactivé), donc sans alerte.
+   */
+  | { status: "failed"; message: string; alert?: false };
 
 /** Erreur définitive (pas de nouvelle tentative), message lisible par l'utilisateur. */
 export class JobRefusedError extends Error {
@@ -109,7 +112,12 @@ export const INTERRUPTED_TOO_OFTEN =
 export const INTERNAL_ERROR_RETRY = "Erreur interne ; nouvel essai prévu.";
 export const INTERNAL_ERROR_FINAL = "Erreur interne : l'équipe Tevee a été alertée.";
 
-/** Prend le prochain job disponible (ou null). */
+/**
+ * Prend le prochain job disponible (ou null). Ordre : date de création ; une
+ * tâche « en attente » passe selon l'heure prévue de sa reprise (T50). Sinon,
+ * des tâches anciennes qui rendent la main toutes les 10 s (écrans en
+ * téléchargement) passeraient toujours devant une demande plus récente.
+ */
 export async function claimNextJob(deps: Pick<WorkerDeps, "db" | "now" | "config">): Promise<Job | null> {
   const now = deps.now();
   const leaseUntil = new Date(now.getTime() + deps.config.jobLeaseMs);
@@ -117,7 +125,10 @@ export async function claimNextJob(deps: Pick<WorkerDeps, "db" | "now" | "config
     .select({ id: jobs.id })
     .from(jobs)
     .where(and(inArray(jobs.status, [...ACTIVE]), or(isNull(jobs.runAfter), lte(jobs.runAfter, now))))
-    .orderBy(asc(jobs.createdAt))
+    .orderBy(
+      sql`(CASE WHEN ${jobs.status} = 'waiting' THEN coalesce(${jobs.runAfter}, ${jobs.createdAt}) ELSE ${jobs.createdAt} END)`,
+      asc(jobs.createdAt),
+    )
     .limit(1)
     .for("update", { skipLocked: true });
   const [job] = await deps.db
@@ -232,7 +243,7 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
    * Échec définitif : écrit le job puis ouvre son alerte (une seule par tâche,
    * T12). `internalError` : détail d'une erreur imprévue, pour l'équipe Tevee.
    */
-  const fail = async (message: string, uncertain = false, internalError?: string) => {
+  const fail = async (message: string, uncertain = false, internalError?: string, alert = true) => {
     await write({
       status: "failed",
       error: message,
@@ -240,7 +251,7 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
       finishedAt: deps.now(),
       runAfter: null,
     });
-    if (leaseLost) return;
+    if (leaseLost || !alert) return;
     await openJobFailedAlert(
       deps,
       job,
@@ -321,7 +332,7 @@ export async function runNextJob(deps: WorkerDeps, handlers: JobHandlers): Promi
         runAfter: new Date(now.getTime() + (outcome.retryInMs ?? deps.config.waitingRecheckMs)),
       });
     } else {
-      await fail(outcome.message);
+      await fail(outcome.message, false, undefined, outcome.alert !== false);
     }
   } catch (error) {
     await handleError(deps, job, steps, error, write, fail);
