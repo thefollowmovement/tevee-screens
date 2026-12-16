@@ -1471,3 +1471,17 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
   - Passage enregistré et retrouvé dans Xibo : sa présence est vérifiée, donc une alerte « passage absent » se ferme ; seule la portée `events:campaign:<id>:update` (contenu et horaires peut-être anciens) est sautée.
   - Passage enregistré mais absent : l'écart est signalé, comme avant.
   - Le texte affiché cite toujours « dernière publication en échec ou élément manquant », sans parler de la campagne : des tests l'exigent mot pour mot.
+
+## 2026-12-16 — T53 : un écran passé en diffusion express peut quitter son client
+**Problème** : tout lien avec une diffusion express, même finie depuis longtemps, empêchait de retirer un écran ou de le changer de client. Un commerçant ne peut pas supprimer une diffusion finie : l'écran était bloqué à vie.
+
+- **Ce qui bloque encore** (`hasLiveExpress`, `src/server/auth/repositories/express-release.ts`, tous les liens comptent, même « repris ») : diffusion en attente ou en cours (même fin passée, tant que le worker ne l'a pas retirée) ; événement encore enregistré ; tâche active ; annulée ou en échec dont le retrait après échec n'est pas encore passé. Les campagnes gardent la règle d'avant (tout lien bloque) et leur message.
+- **Jamais de blocage définitif**. Chaque cas se débloque tout seul ou par un bouton du client. Deux cas n'ont ni l'un ni l'autre, ils ne bloquent donc pas :
+  - fin passée, mais retrait échoué pour de bon (Xibo en panne à ce moment-là) : la diffusion resterait « en cours » pour toujours en base, même si l'écran ne la montre plus ;
+  - « en échec », avec un nettoyage échoué lui aussi.
+- **Annulée, avec un nettoyage échoué lui aussi** : sur un seul écran, pas de blocage, car la libération ou la préparation retire tout événement resté sur le groupe de l'écran. Sur plusieurs écrans, blocage : cette préparation ne supprime jamais un événement partagé. « Réessayer l'arrêt » reste proposé au client et débloque.
+- **Au départ de l'écran**, dans la même transaction : les liens vers les diffusions finies de l'ancien client sont supprimés, sinon il verrait dans son historique le nom d'un écran devenu celui d'un autre. Le journal en donne le nombre (`removedBroadcasts`, seulement s'il y en a). Si le dernier retrait d'une de ces diffusions avait échoué, un nouvel essai est créé et passe avant la tâche de l'écran.
+- **Historique** : une diffusion qui n'a plus aucun écran affiche « Écran retiré depuis ». Un écran qui lui avait été repris avant sa fin ne réapparaît pas, et elle ne devient pas visible pour le gérant de cet écran : les écrans repris ne sont montrés que pour une diffusion vraiment remplacée partout (`showsReleasedScreens`).
+- **Lancement pendant un changement de client** : les écrans sont relus sous verrou au lancement ; un écran parti entre-temps est « introuvable ». Avant, le refus pouvait citer le nouveau nom de l'écran. Les diffusions ne sont pas verrouillées pendant le changement de client (risque d'interblocage avec « Arrêter ») ; c'est sans danger, car une diffusion finie ne redevient jamais vivante.
+
+Remplace la phrase de T33c « même terminée, une diffusion empêche de changer de client ».
