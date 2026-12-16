@@ -38,7 +38,10 @@ export default defineConfig({
     // QA T14o : client « QA Noms longs » (scripts/e2e-qa-telephone.ts), noms
     // très longs sans espace ; chargé à chaque lancement depuis T14r (pages de
     // l'équipe Tevee corrigées et vérifiées à 360 px : e2e/admin-telephone.spec.ts).
-    command: `rm -rf .pglite/e2e .storage/e2e && npm run db:seed && npx tsx --conditions=react-server scripts/e2e-capture.ts && npx tsx --conditions=react-server scripts/e2e-alertes.ts && npx tsx --conditions=react-server scripts/e2e-telephone.ts && npx tsx --conditions=react-server scripts/e2e-langue.ts && npx tsx --conditions=react-server scripts/e2e-editeur.ts && npx tsx --conditions=react-server scripts/e2e-qa-telephone.ts && npx next start -p ${PORT}`,
+    // T48 : « La Verrière », « Chez Nino … » et « Le Vieux Four … »
+    // (scripts/e2e-parcours.ts) pour e2e/campagne-formulaire et
+    // e2e/admin-desactivation (clients dont l'état change pendant le parcours).
+    command: `rm -rf .pglite/e2e .storage/e2e && npm run db:seed && npx tsx --conditions=react-server scripts/e2e-capture.ts && npx tsx --conditions=react-server scripts/e2e-alertes.ts && npx tsx --conditions=react-server scripts/e2e-telephone.ts && npx tsx --conditions=react-server scripts/e2e-langue.ts && npx tsx --conditions=react-server scripts/e2e-editeur.ts && npx tsx --conditions=react-server scripts/e2e-qa-telephone.ts && npx tsx --conditions=react-server scripts/e2e-parcours.ts && npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/connexion`,
     reuseExistingServer: false,
     timeout: 120_000,
