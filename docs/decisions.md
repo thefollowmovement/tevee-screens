@@ -1436,3 +1436,10 @@ La base de mesure est sur la même machine : avec une base distante, chaque requ
 - **Détecteur de jargon** : refuse aussi « URL non-valide » écrit avec un tiret insécable, « was found to be invalid », « seems to be invalid », « est devenue invalide », « L'URL pour l'image est invalide » et leurs variantes proches. Aucun texte des dictionnaires n'était concerné.
 - **« Réessayer »** : si le serveur répond après un essai considéré comme perdu, l'essai suivant repart de zéro (texte « en cours », puis ses 15 secondes). Avant, le bouton restait sur « Réessayer » et un second appui rechargeait la page.
 - **Test « Modifier un écran »** : la date de la demande est fixée dans le test, et le texte attendu est écrit en entier ; il ne dépend plus de l'heure où le test tourne.
+
+## 2026-12-16 — T48 : parcours navigateur des campagnes et de la désactivation
+- **Données à part** (règle T14q) : `scripts/e2e-parcours.ts`, médias plage `e` (e1-e5), identifiants Xibo factices 80100 à 80599. « La Verrière » sert au formulaire de campagne et à la campagne en pause. « Chez Nino … » et « Le Vieux Four … » existent en deux exemplaires, un par format d'écran, parce que le parcours change leur état. Un compte de l'équipe Tevee est réservé à ces parcours.
+- Un écran de ces données n'est « prêt » que s'il a aussi une tâche de préparation réussie : sans elle, créer ou reprendre une campagne est refusé.
+- **Heure** : l'horloge du navigateur est fixée au 15 juin de l'an prochain, 10:00 à Paris, donc les avertissements du formulaire ne dépendent pas de l'heure du lancement. Le serveur garde la vraie heure ; pour lui, ces dates sont à venir. Les campagnes « en diffusion » passent tous les jours, toute la journée.
+- **Fichier servi** (`e2e/qa-mediatheque.spec.ts`) : le test envoie lui-même l'image qu'il relit. Avant, il visait un média de démonstration sans fichier et ne vérifiait donc aucun en-tête.
+- **`npm audit fix`** (sans `--force`) : cross-spawn 7.1.2 et minimatch 11.0.13, outils de développement ; seul `package-lock.json` change. Restent 4 alertes modérées dans `drizzle-kit` (ancien esbuild) : leur correction demande `--force` et une version incompatible.
