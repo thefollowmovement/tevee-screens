@@ -3,7 +3,8 @@
 // d'écran, parce que les parcours changent leur état), pour les fenêtres de
 // confirmation du commerçant (T55, e2e/confirmation-commercant.spec.ts).
 //
-// Contenu, par client : un écran préparé ; quatre campagnes en diffusion ;
+// Contenu, par client : un écran préparé ; quatre campagnes en diffusion (la
+// mise à jour de la dernière, « Dîner », a échoué : e2e/double-clic-voisins, T57) ;
 // quatre visuels supprimables (dont un pas encore envoyé) et quatre visuels
 // utilisés ; trois diffusions express en cours et une dont l'arrêt a
 // échoué (« Réessayer l'arrêt »). Les parcours tournent sans worker.
@@ -35,6 +36,7 @@ const CLIENTS = [
     restaurant: "e2e-restaurant-double-zinc-ordinateur",
     screen: { id: "e2e-screen-double-zinc-ordinateur", xiboDisplayId: 81001, xiboDisplayGroupId: 81002, xiboPlaylistId: 81003, xiboLayoutId: 81004, xiboCampaignId: 81005 },
     job: "e2e-job-double-zinc-ordinateur",
+    campaignJob: "e2e-job-double-zinc-ordinateur-campagne",
     campaign: "e2e-campaign-double-zinc-ordinateur",
     express: "e2e-express-double-zinc-ordinateur",
     media: [
@@ -55,6 +57,7 @@ const CLIENTS = [
     restaurant: "e2e-restaurant-double-zinc-telephone",
     screen: { id: "e2e-screen-double-zinc-telephone", xiboDisplayId: 81101, xiboDisplayGroupId: 81102, xiboPlaylistId: 81103, xiboLayoutId: 81104, xiboCampaignId: 81105 },
     job: "e2e-job-double-zinc-telephone",
+    campaignJob: "e2e-job-double-zinc-telephone-campagne",
     campaign: "e2e-campaign-double-zinc-telephone",
     express: "e2e-express-double-zinc-telephone",
     media: [
@@ -135,6 +138,19 @@ async function main() {
           await tx.insert(campaignMedia).values({ campaignId: id, mediaId: c.media[0].id, position: 0 });
           await tx.insert(campaignScreens).values({ campaignId: id, screenId: c.screen.id });
         }
+        // « Dîner » : dernière mise à jour des écrans en échec (« Réessayer la mise à jour », T57).
+        await tx.insert(jobs).values({
+          id: c.campaignJob,
+          clientId: c.client,
+          type: "sync_campaign",
+          payload: { campaignId: `${c.campaign}-3` },
+          status: "failed",
+          createdByRole: "client",
+          attempts: 3,
+          error: "Le serveur d'affichage ne répond pas.",
+          createdAt: new Date(now - 300_000),
+          finishedAt: new Date(now - 240_000),
+        });
       }
     });
     // Diffusions express : trois en cours, une annulée dont le retrait a échoué.

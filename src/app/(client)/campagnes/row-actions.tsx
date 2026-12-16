@@ -2,10 +2,12 @@
 // Boutons d'une ligne de la page « Campagnes » : Modifier · Pause/Reprendre ·
 // Dupliquer · Supprimer (avec une vraie boîte de dialogue <dialog>). Le
 // résultat (ou le refus) est affiché sous les boutons. Textes dans la langue
-// de la personne (`locale`, français par défaut, T16b2).
+// de la personne (`locale`, français par défaut, T16b2). La réponse change ou
+// déplace ces boutons : seul le premier clic d'un double clic compte (T57).
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { ConfirmDialog, openConfirmDialog, type ConfirmDialogLook } from "@/components/confirm-dialog";
+import { acceptFirstClickOnly } from "@/components/double-click";
 import { DEFAULT_LOCALE, translator, type Locale } from "@/i18n";
 import { dupliquer, mettreEnPause, reprendre, supprimer } from "./actions";
 import { ACTION_IDLE } from "./campaign-state";
@@ -77,7 +79,7 @@ export function CampaignRowActions({
         {editable && retry && (
           <form action={retryAction} onSubmit={() => setLast(retryKind)}>
             {hidden}
-            <button type="submit" disabled={retrying} aria-label={t("campaignActions.retryLabel", { name })} className={primaryButton}>
+            <button type="submit" disabled={retrying} onClick={acceptFirstClickOnly} aria-label={t("campaignActions.retryLabel", { name })} className={primaryButton}>
               {t("campaignActions.retry")}
             </button>
           </form>
@@ -96,6 +98,7 @@ export function CampaignRowActions({
               <button
                 type="submit"
                 disabled={pausing}
+                onClick={acceptFirstClickOnly}
                 aria-label={t(paused ? "campaignActions.resumeLabel" : "campaignActions.pauseLabel", { name })}
                 className={secondaryButton}
               >
@@ -106,7 +109,7 @@ export function CampaignRowActions({
         )}
         <form action={copyAction} onSubmit={() => setLast("copy")}>
           {hidden}
-          <button type="submit" disabled={copying} aria-label={t("campaignActions.duplicateLabel", { name })} className={secondaryButton}>
+          <button type="submit" disabled={copying} onClick={acceptFirstClickOnly} aria-label={t("campaignActions.duplicateLabel", { name })} className={secondaryButton}>
             {t("campaignActions.duplicate")}
           </button>
         </form>

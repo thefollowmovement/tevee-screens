@@ -11,6 +11,8 @@
 // Textes dans la langue de la personne (`locale`, T16b2 ; français par défaut).
 // Conseils (T24) aux étapes « Quand ? » et « En clair » : encadré permanent et
 // avertissements orange, jamais bloquants (l'envoi n'en tient pas compte).
+// Les boutons des deux listes de designs changent ce qui se trouve sous le
+// doigt : seul le premier clic d'un double clic compte (T57).
 import Link from "next/link";
 import { startTransition, useActionState, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { DEFAULT_LOCALE, translate, translator, type Locale, type Translator } from "@/i18n";
@@ -33,6 +35,7 @@ import {
   screensCountText,
   type PickerScreen,
 } from "@/components/screen-picker";
+import { acceptFirstClickOnly } from "@/components/double-click";
 import { enregistrerCampagne } from "./actions";
 import { FORM_IDLE } from "./campaign-state";
 import { primaryButton, secondaryButton } from "./row-actions";
@@ -478,7 +481,7 @@ export function CampaignForm({
                       data-media={id}
                       data-move="monter"
                       disabled={index === 0}
-                      onClick={() => move(index, -1)}
+                      onClick={(event) => acceptFirstClickOnly(event) && move(index, -1)}
                       aria-label={t("campaignForm.moveUpLabel", { name })}
                       className={smallButton}
                     >
@@ -489,7 +492,7 @@ export function CampaignForm({
                       data-media={id}
                       data-move="descendre"
                       disabled={index === values.mediaIds.length - 1}
-                      onClick={() => move(index, 1)}
+                      onClick={(event) => acceptFirstClickOnly(event) && move(index, 1)}
                       aria-label={t("campaignForm.moveDownLabel", { name })}
                       className={smallButton}
                     >
@@ -497,7 +500,7 @@ export function CampaignForm({
                     </button>
                     <button
                       type="button"
-                      onClick={() => remove(id)}
+                      onClick={(event) => acceptFirstClickOnly(event) && remove(id)}
                       aria-label={t("campaignForm.removeLabel", { name })}
                       className={smallButton}
                     >
@@ -542,7 +545,7 @@ export function CampaignForm({
                     {m.ready ? (
                       <button
                         type="button"
-                        onClick={() => add(m.id)}
+                        onClick={(event) => acceptFirstClickOnly(event) && add(m.id)}
                         aria-label={t("campaignForm.addLabel", { name: m.name })}
                         className={smallButton}
                       >
