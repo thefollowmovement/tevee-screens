@@ -63,14 +63,14 @@ Le serveur de test démarre sur le port 3106 (`E2E_PORT=… npm run e2e` pour en
 
 ## Lancer le worker (synchro des écrans, captures, tâches)
 
-Le worker est un processus à part : toutes les minutes il lit l'état des écrans dans Xibo et met la base à jour, et entre deux synchros il exécute les tâches en attente (captures d'écran…). Avec le Xibo simulé, dans deux terminaux :
+Le worker est un processus à part : toutes les minutes il lit l'état des écrans dans Xibo et met la base à jour, et entre deux synchros il exécute les tâches en attente (captures d'écran…), une à la fois. Les vidéos sont préparées (ffmpeg) dans une deuxième file, en parallèle, une à la fois aussi : une longue conversion ne retient ni les autres tâches ni la synchro. Avec le Xibo simulé, dans deux terminaux :
 
 ```bash
 npm run mock:xibo   # terminal 1 : Xibo simulé sur http://127.0.0.1:4010
 npm run worker      # terminal 2 : lit .env.local (copie de .env.example), puis tourne en boucle
 ```
 
-Ctrl+C arrête le worker proprement (la tâche en cours se termine d'abord, un e-mail d'alerte en cours d'envoi est attendu 20 s au plus ; un deuxième Ctrl+C force l'arrêt). **Un seul worker par base PostgreSQL** : un deuxième worker lancé sur la même base s'arrête tout de suite avec le message « Un autre worker tourne déjà sur cette base : arrêt. » Réglages dans `.env.example` : `WORKER_SYNC_INTERVAL_MS`, `WORKER_JOB_POLL_MS`, `SCREEN_OFFLINE_AFTER_MIN`, `STORAGE_DIR`.
+Ctrl+C arrête le worker proprement (la tâche en cours de chaque file se termine d'abord, un e-mail d'alerte en cours d'envoi est attendu 20 s au plus ; un deuxième Ctrl+C force l'arrêt). **Un seul worker par base PostgreSQL** : un deuxième worker lancé sur la même base s'arrête tout de suite avec le message « Un autre worker tourne déjà sur cette base : arrêt. » Réglages dans `.env.example` : `WORKER_SYNC_INTERVAL_MS`, `WORKER_JOB_POLL_MS`, `SCREEN_OFFLINE_AFTER_MIN`, `STORAGE_DIR`.
 
 Stockage (`STORAGE_DIR`) : l'app et le worker doivent utiliser le **même** dossier. Le worker y fait le ménage au plus une fois par heure : fichiers d'envoi abandonnés (`media/incoming`, plus de 24 h) et, avec PostgreSQL, fichiers de médias, vignettes et captures que plus aucune ligne de la base ne référence depuis plus de 7 jours. **Un `STORAGE_DIR` pour une seule base** : deux installations (par exemple préproduction et production) qui partageraient le même dossier avec deux bases différentes s'effaceraient mutuellement leurs fichiers. Après la restauration d'une vieille sauvegarde de la base, restaurer aussi le stockage du même moment (voir `docs/decisions.md`, T35).
 
