@@ -136,7 +136,12 @@ function BroadcastLine({
         </div>
         <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm text-[#5E4F59] sm:grid-cols-[auto_minmax(0,1fr)]">
           <dt className="font-semibold">{t("express.screens")}</dt>
-          <dd className="wrap-anywhere">{screensLine(b.screenNames, b.otherScreenCount, locale)}</dd>
+          <dd className="wrap-anywhere">
+            {/* Une diffusion a toujours au moins un écran à son lancement : aucun = écran parti du client depuis (T53). */}
+            {b.screenNames.length === 0 && b.otherScreenCount === 0
+              ? t("express.screensRemoved")
+              : screensLine(b.screenNames, b.otherScreenCount, locale)}
+          </dd>
           <dt className="font-semibold">{t("express.start")}</dt>
           <dd>{b.startLabel}</dd>
           <dt className="font-semibold">{t("express.end")}</dt>

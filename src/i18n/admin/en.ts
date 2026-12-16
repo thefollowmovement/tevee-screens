@@ -550,5 +550,7 @@ export const adminEn: AdminDictionary = {
   "admin.error.screenJobRunning": "A task on this screen is running in Xibo: try again in a minute.",
   "admin.error.screenNotAssigned": "This screen isn't assigned to any client: assign it first.",
   "admin.error.screenInUse": "First remove this screen from its current client's campaigns and broadcasts.",
+  "admin.error.screenInExpress":
+    "An express broadcast is still running on this screen, or has just been stopped. In the client's space, on the “Express broadcast” page, stop it (or “Try stopping again”), or wait until it ends, then try again in a minute.",
   "admin.error.noRestaurantYet": "This client has no restaurant yet: create one first.",
 };
