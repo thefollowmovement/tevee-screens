@@ -3,7 +3,8 @@
 // dialogue <dialog>, pas window.confirm), Réessayer l'envoi, Réessayer la
 // suppression. Le résultat (refus avec la liste des endroits, erreur) est
 // affiché dans la carte.
-import { useActionState, useId, useRef } from "react";
+import { useActionState, useRef } from "react";
+import { ConfirmDialog, openConfirmDialog, type ConfirmDialogLook } from "@/components/confirm-dialog";
 import { translator, type Locale } from "@/i18n";
 import { reessayerEnvoi, supprimerMedia, type MediaActionState } from "./actions";
 
@@ -13,6 +14,11 @@ const buttonBase =
   "min-h-11 rounded-lg px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-prune-noir disabled:opacity-60";
 const primary = `${buttonBase} bg-rose text-prune-noir hover:bg-rose/90`;
 const secondary = `${buttonBase} border border-prune/30 bg-white text-prune-noir hover:bg-creme`;
+const confirmLook: ConfirmDialogLook = {
+  width: "w-[min(28rem,calc(100vw-2rem))]",
+  cancelButton: secondary,
+  confirmButton: primary,
+};
 
 export function MediaActions({
   mediaId,
@@ -38,7 +44,6 @@ export function MediaActions({
   const [deleteState, deleteAction, deleting] = useActionState(supprimerMedia, idle);
   const [uploadState, uploadAction, uploading] = useActionState(reessayerEnvoi, idle);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
   const state = deleteState.status !== "idle" ? deleteState : uploadState;
 
   const hidden = (
@@ -70,7 +75,7 @@ export function MediaActions({
           </form>
         )}
         {canDelete && (
-          <button type="button" className={secondary} onClick={() => dialogRef.current?.showModal()}>
+          <button type="button" className={secondary} disabled={deleting} onClick={(event) => openConfirmDialog(dialogRef, event)}>
             {t("mediaActions.delete")}
             <span className="sr-only"> {t("mediaActions.nameSr", { name })}</span>
           </button>
@@ -96,25 +101,18 @@ export function MediaActions({
       )}
 
       {canDelete && (
-        <dialog
-          ref={dialogRef}
-          aria-labelledby={titleId}
-          className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-white p-6 text-prune-noir shadow-xl backdrop:bg-prune-noir/60"
+        <ConfirmDialog
+          dialogRef={dialogRef}
+          look={confirmLook}
+          action={deleteAction}
+          pending={deleting}
+          title={t("mediaActions.confirmTitle", { name })}
+          text={t("mediaActions.confirmText")}
+          cancelLabel={t("mediaActions.cancel")}
+          confirmLabel={t("mediaActions.confirm")}
         >
-          <h2 id={titleId} className="text-xl font-bold">
-            {t("mediaActions.confirmTitle", { name })}
-          </h2>
-          <p className="mt-2 text-prune/80">{t("mediaActions.confirmText")}</p>
-          <form action={deleteAction} onSubmit={() => dialogRef.current?.close()} className="mt-5 flex flex-wrap justify-end gap-2">
-            {hidden}
-            <button type="button" className={secondary} onClick={() => dialogRef.current?.close()}>
-              {t("mediaActions.cancel")}
-            </button>
-            <button type="submit" className={primary}>
-              {t("mediaActions.confirm")}
-            </button>
-          </form>
-        </dialog>
+          {hidden}
+        </ConfirmDialog>
       )}
     </div>
   );

@@ -3,13 +3,13 @@
 // fois (création d'un compte, et T52), et « Nouveau mot de passe initial »
 // (T52, mot de passe perdu). Le mot de passe n'existe que dans la réponse de
 // l'action : il disparaît au rechargement. Rien n'est envoyé avant la
-// confirmation (`ConfirmDialog`, ../confirmation.tsx).
+// confirmation (`ConfirmDialog`, src/components/confirm-dialog.tsx).
 import { Fragment, useActionState, useRef, type ReactNode } from "react";
 import { DEFAULT_LOCALE, interpolateParts, type Locale } from "@/i18n";
 import { adminTemplate, adminTranslator, srName } from "@/i18n/admin";
 import type { UserFormState } from "../gestion-actions";
-import { ConfirmDialog, openConfirmDialog } from "../confirmation";
-import { outlineButton } from "../styles";
+import { ConfirmDialog, openConfirmDialog } from "@/components/confirm-dialog";
+import { confirmLook, outlineButton } from "../styles";
 
 export function InitialPasswordNotice({
   title,
@@ -74,6 +74,7 @@ export function NewPasswordButton({
       </button>
       <ConfirmDialog
         dialogRef={dialogRef}
+        look={confirmLook}
         action={submit}
         pending={pending}
         title={t("admin.newPassword.title", { name: user.name })}
