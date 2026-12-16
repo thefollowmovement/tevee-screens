@@ -399,7 +399,9 @@ export async function retryClientStopWithJobs(
  * aucun), avec les écrans qui appartiennent AUJOURD'HUI au client et le
  * nettoyage des écrans qui ne sont plus à lui (pour `tallyClientStateJobs`).
  * Dernier changement = désactivation : s'y ajoutent les écrans quittés par le
- * client et pas encore nettoyés depuis (`carriedOverScreenJobs`, T33c / T33d).
+ * client et pas encore nettoyés depuis (`carriedOverScreenJobs`, T33c / T33d) ;
+ * une tâche en échec compte comme réussie si un essai plus récent a retiré son
+ * objet de Xibo (`withLaterRemovals`, T58a).
  *
  * T33e : client désactivé dont la désactivation n'a demandé AUCUNE tâche (plus
  * d'écran, de campagne ni de diffusion express) — aucun suivi, ou dernier
@@ -466,9 +468,10 @@ export async function latestClientStateJobs(
   // T33e (tour 2) : tâches du suivi sur un écran quitté dont l'historique est
   // plus récent que ce suivi (écran rendu au client puis reparti) : c'est cet
   // historique qui compte (`carried`), pas l'ancienne tâche.
+  const tracked = rows.filter((j) => typeof j.payload.screenId !== "string" || !superseded.has(j.payload.screenId));
   const all = [
     ...carried,
-    ...rows.filter((j) => typeof j.payload.screenId !== "string" || !superseded.has(j.payload.screenId)),
+    ...(latest.marker === "inactive" ? await withLaterRemovals(tx, clientId, tracked) : tracked),
   ];
   return {
     marker: latest.marker as ClientStateMarker,
@@ -477,6 +480,63 @@ export async function latestClientStateJobs(
     ownedScreenIds,
     screenCleanup: await cleanupOfScreensElsewhere(tx, all, ownedSet),
   };
+}
+
+/**
+ * T58a : arrêt suivi (client désactivé), tâches de campagne ou de diffusion
+ * express en échec dont l'objet a été retiré de Xibo DEPUIS, hors du suivi :
+ * essai automatique d'une diffusion (T53), campagne supprimée ou modifiée par
+ * l'équipe Tevee. Elles sont rendues « réussies » pour le décompte. Deux
+ * preuves exigées :
+ *   - la DERNIÈRE tâche de ce client sur le même objet en est une autre, et
+ *     elle a réussi ;
+ *   - rien n'est encore enregistré dans Xibo pour cet objet (événement de la
+ *     diffusion, passages de la campagne).
+ * Sinon la tâche reste en échec, y compris pendant un nouvel essai. Les écrans
+ * ont leur propre règle : ceux du client n'ont que « Relancer l'arrêt » (un
+ * nouveau suivi), ceux qui sont partis `cleanupOfScreensElsewhere`.
+ */
+async function withLaterRemovals(tx: Executor, clientId: string, rows: readonly Job[]): Promise<Job[]> {
+  const objectOf = (j: Pick<Job, "type" | "payload">) => {
+    const id = j.type === "sync_campaign" ? j.payload.campaignId : j.type === "sync_express" ? j.payload.broadcastId : null;
+    return typeof id === "string" ? id : null;
+  };
+  const failed = rows.filter((j) => j.status === "failed" && objectOf(j) !== null);
+  if (failed.length === 0) return [...rows];
+  const ids = [...new Set(failed.map((j) => objectOf(j)!))];
+  const objectKey = sql<string>`(CASE ${jobs.type}
+    WHEN 'sync_campaign' THEN ${jobs.payload} ->> 'campaignId'
+    WHEN 'sync_express' THEN ${jobs.payload} ->> 'broadcastId' END)`;
+  // Dernière tâche de chaque objet (identifiants uniques, campagnes et diffusions confondues).
+  const last = await tx
+    .selectDistinctOn([objectKey], { id: jobs.id, status: jobs.status, objectId: objectKey })
+    .from(jobs)
+    .where(and(eq(jobs.clientId, clientId), inArray(objectKey, ids)))
+    .orderBy(objectKey, desc(jobs.createdAt), desc(jobs.id));
+  const liveBroadcasts = await tx
+    .select({ id: expressBroadcasts.id })
+    .from(expressBroadcasts)
+    .where(
+      and(
+        eq(expressBroadcasts.clientId, clientId),
+        inArray(expressBroadcasts.id, ids),
+        or(inArray(expressBroadcasts.status, ["pending", "active"]), isNotNull(expressBroadcasts.xiboEventId)),
+      ),
+    );
+  const liveCampaigns = await tx
+    .selectDistinct({ id: campaigns.id })
+    .from(campaigns)
+    .innerJoin(campaignXiboEvents, eq(campaignXiboEvents.campaignId, campaigns.id))
+    .where(and(eq(campaigns.clientId, clientId), inArray(campaigns.id, ids)));
+  const stillInXibo = new Set([...liveBroadcasts, ...liveCampaigns].map((r) => r.id));
+  const lastOf = new Map(last.map((l) => [l.objectId, l]));
+  return rows.map((j): Job => {
+    const id = objectOf(j);
+    const latest = id !== null ? lastOf.get(id) : undefined;
+    const removed =
+      j.status === "failed" && latest !== undefined && latest.id !== j.id && latest.status === "succeeded" && !stillInXibo.has(id!);
+    return removed ? { ...j, status: "succeeded" } : j;
+  });
 }
 
 /**

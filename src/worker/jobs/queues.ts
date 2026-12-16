@@ -24,6 +24,17 @@ export type JobQueue = "general" | "video";
  */
 export const PUBLISH_VIDEO_KEY = "publishVideo";
 
+/**
+ * T58a : clé du payload d'une tâche `publish`, sans effet sur le choix de la
+ * file : `{ requests }` = la liste envoyée par cette tâche est dans Xibo, et
+ * elle répond à ces demandes (compteur `publishRequests`, null si absent).
+ * Écrite à chaque envoi réussi, avec l'instantané publié ; effacée avant la
+ * première écriture de l'envoi suivant, ou quand une autre vidéo demandée part
+ * en fabrication. Elle reste donc pendant la fabrication d'une version longue
+ * que personne n'a demandé de publier.
+ */
+export const PUBLISH_SENT_KEY = "publishSent";
+
 /** La tâche est-elle dans la file vidéo ? Toujours vrai ou faux (`mediaId` : simple comparaison de textes, sans conversion). */
 const inVideoQueue = sql`coalesce(
   (${jobs.type} = 'upload_media' AND EXISTS (
