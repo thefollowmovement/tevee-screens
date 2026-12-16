@@ -54,7 +54,15 @@ export interface PlanningSource {
   screenNames: readonly string[];
   /** Gérant : écrans d'autres restaurants (comptés, jamais nommés). */
   otherScreenCount: number;
+  /** Diffusion express pas encore envoyée aux écrans : jamais dite « en cours » (T62). */
+  pending?: boolean;
 }
+
+/**
+ * Où en est un bloc à l'instant « maintenant » : fini, en cours, pas commencé.
+ * « preparing » : son heure est là, mais la diffusion express n'est pas encore partie.
+ */
+export type PlanningPhase = "past" | "live" | "preparing" | "upcoming";
 
 export interface PlanningBlock {
   /** Unique dans la semaine (clé d'affichage). */
@@ -74,6 +82,8 @@ export interface PlanningBlock {
   screenCount: number;
   otherScreenCount: number;
   colorIndex: number;
+  /** État à l'instant `now` reçu (T62). */
+  phase: PlanningPhase;
   /** Colonne du bloc (0 = la plus à gauche) parmi `laneCount` colonnes. */
   lane: number;
   laneCount: number;
@@ -187,8 +197,15 @@ function clockText(time: string, locale: Locale): string {
   return locale === "fr" ? time : formatWallTime(locale, time);
 }
 
+/** État du bloc `[start, end)` à `now`, sur les instants réels (juste aussi pendant l'heure répétée d'octobre). */
+function phaseOf(start: Date, end: Date, now: Date, pending: boolean): PlanningPhase {
+  if (end <= now) return "past";
+  if (start > now) return "upcoming";
+  return pending ? "preparing" : "live";
+}
+
 /** Blocs d'une source dans un jour (un créneau qui passe minuit donne un bloc chaque jour). */
-function blocksOfDay(source: PlanningSource, day: string, dayStart: Date, dayEnd: Date, locale: Locale): RawBlock[] {
+function blocksOfDay(source: PlanningSource, day: string, dayStart: Date, dayEnd: Date, now: Date, locale: Locale): RawBlock[] {
   const result: RawBlock[] = [];
   source.intervals.forEach((o, index) => {
     if (!(o.end > dayStart && o.start < dayEnd)) return;
@@ -210,6 +227,7 @@ function blocksOfDay(source: PlanningSource, day: string, dayStart: Date, dayEnd
       screenCount: source.screenNames.length,
       otherScreenCount: source.otherScreenCount,
       colorIndex: source.colorIndex,
+      phase: phaseOf(o.start <= dayStart ? dayStart : o.start, untilEnd ? dayEnd : o.end, now, source.pending === true),
     });
   });
   return result;
@@ -285,7 +303,7 @@ export function buildPlanningCalendar(
     const day = addDays(frame.monday, i);
     const dayStart = parisInstant(day, "00:00");
     const dayEnd = parisInstant(day, "24:00");
-    const raw = sources.flatMap((source) => blocksOfDay(source, day, dayStart, dayEnd, locale));
+    const raw = sources.flatMap((source) => blocksOfDay(source, day, dayStart, dayEnd, now, locale));
     for (const b of raw) shown.add(`${b.kind}:${b.sourceId}`);
     days.push({ day, label: formatShortDay(day, locale), isToday: day === today, blocks: assignLanes(raw) });
   }
