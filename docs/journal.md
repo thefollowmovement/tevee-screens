@@ -2,6 +2,35 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-16 12:45 — Session automatique
+- Tickets fusionnés (2) :
+  - **T54 — préparer une vidéo n'arrête plus tout le monde** (commit de fusion 55711ba, 1 tour ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 626 fichiers, 12 298 tests ; construction verte).
+    - **Avant** : pendant la conversion d'une vidéo (8 minutes au plus par opération), plus rien ne passait, pour aucun client.
+    - **Maintenant** : les vidéos se préparent à part, une à la fois. Diffusions express, pauses de campagne et publications continuent. Le commerçant voit les mêmes étapes qu'avant.
+  - **T52 — mot de passe perdu** (commit de fusion 9bcdc38, 3 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ** ; vérification **verte** : 632 fichiers, 12 359 tests ; construction verte).
+    - Sur la fiche d'un client, chaque utilisateur actif a un bouton « Nouveau mot de passe initial ». Après confirmation, le mot de passe s'affiche **une seule fois**, l'ancien ne marche plus et la personne est déconnectée partout. À vous de le lui transmettre.
+    - Si la personne vient de se tromper 5 fois, elle attend jusqu'à 15 minutes, même avec le nouveau mot de passe. L'écran le rappelle.
+    - Un double clic dans une fenêtre de confirmation de l'équipe Tevee ne touche plus le bouton placé derrière.
+- Prêt, **pas encore fusionné : T53 — écran bloqué après une diffusion express** (branche `feat/T53-ecran-libere`, 016963c ; 3 tours ; relecteur **APPROUVÉ**, QA **VALIDÉ**). La vérification complète n'a pas pu finir à temps.
+    - **Le défaut** : un écran passé une seule fois en diffusion express ne pouvait plus jamais être retiré ni changer de client.
+    - **Après la fusion** : l'écran peut partir dès que la diffusion est finie et bien retirée de Xibo. Sinon, un message clair dit quoi faire. L'ancien client ne voit plus cet écran dans son historique (« Écran retiré depuis » s'il n'en reste aucun).
+    - Si Xibo est en panne au moment de retirer une diffusion, l'application réessaie toute seule toutes les 10 minutes, sans répéter les alertes. Avant, elle abandonnait.
+- Tickets bloqués : **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T53 : un écran ne quitte son client que si la diffusion express a vraiment été retirée de Xibo. En échange, l'application réessaie toute seule. L'autre choix (laisser partir l'écran tout de suite) pouvait laisser la publicité de l'ancien client sur l'écran du nouveau : la QA l'a montré avec le Xibo simulé.
+  - T53 : la QA a adapté deux de ses propres tests, écrits le jour même pour ce ticket, à cette règle. Ils vérifient plus de choses qu'avant. Aucun test plus ancien n'a changé.
+  - **T56** créé : avec un très gros historique de diffusions express (60 000), une requête du worker prend 17 secondes. Pas urgent.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 11:15 UTC, même message de paiement ou de limite de dépense). Déjà signalé.
+- À vérifier par Mehdi sur le vrai Xibo, avec des clients et écrans de test :
+  1. Importer une grosse vidéo. Pendant « Optimisation de la vidéo », lancer une diffusion express, mettre une campagne en pause et publier un autre écran : tout doit passer sans attendre, et les écrans rester « en ligne ».
+  2. Publier une seule vidéo courte sur un écran : elle doit finir par passer en boucle longue, sans écran noir à chaque tour.
+  3. Chez un client tout neuf, importer en même temps une image et une vidéo : un seul dossier `tevee-client-…` dans Xibo.
+  4. Sans Xibo : donner un nouveau mot de passe à un compte de test. L'ancien est refusé, le nouveau marche. Sur un iPhone, toucher deux fois très vite le bouton : la fenêtre s'ouvre et rien n'est envoyé.
+  5. Diffusion express sur deux écrans, l'arrêter, attendre une minute, puis donner un des deux à un autre client (une fois T53 fusionné) : il ne montre que le contenu du nouveau client, l'autre écran ne change pas.
+  6. Lancer une diffusion express, couper l'accès à Xibo, cliquer sur « Arrêter », attendre l'échec, puis rétablir (une fois T53 fusionné) : en 10 à 15 minutes, sans rien faire, la diffusion affiche « Annulée ».
+  7. Après ces essais (une fois T53 fusionné), il ne doit rester dans Xibo ni mise en page ni liste `tevee-express-…`.
+- Prochain ticket : **T53** (relancer la vérification complète, fusionner), puis **T55** (double clic côté commerçant) et **T56**.
+
 ## 2026-12-16 09:50 — Session automatique
 - Tickets fusionnés : **aucun.** Deux tickets sont terminés, relus et testés, mais la vérification complète (environ 50 minutes) n'a pas pu finir à temps. Rien ne change donc encore dans l'app.
 - Prêts, **pas encore fusionnés** (2) :
