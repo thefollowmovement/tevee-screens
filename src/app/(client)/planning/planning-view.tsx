@@ -1,5 +1,6 @@
 // Affichage du planning de la semaine (T11b) : grille (écran large), liste par
-// jour (téléphone) et légende. Composants serveur sans état : tout vient de
+// jour (téléphone) et légende. Composants serveur sans état (sauf un créneau de
+// la grille, qu'on ouvre pour lire un nom coupé : planning-block.tsx) : tout vient de
 // `loadPlanningWeek` (T11a), rien n'est recalculé ici à part la mise en page.
 // T16b3 : textes dans la langue `locale` (français par défaut, identique).
 import Link from "next/link";
@@ -9,6 +10,7 @@ import { EN_DAY_NAMES, EN_MONTH_NAMES } from "@/server/campaigns/describe";
 import type { PlanningWeek } from "@/server/planning/load";
 import { EXPRESS_COLOR_INDEX, type PlanningBlock, type PlanningDay } from "@/server/planning/week";
 import { screensLine } from "@/server/restaurants/shared-labels";
+import { GridBlock } from "./planning-block";
 
 /** `?semaine=` : un entier écrit tel quel (« -1 », « 3 ») ; tout autre texte (ou plusieurs valeurs) → 0. */
 export function readWeekOffset(value: unknown): number {
@@ -18,8 +20,6 @@ export function readWeekOffset(value: unknown): number {
 
 /** Hauteur d'une heure dans la grille (rem). */
 const HOUR_REM = 3;
-/** Hauteur minimale d'un bloc (rem) : un bloc très court ou de durée nulle reste visible. */
-const MIN_BLOCK_REM = 1.25;
 
 /**
  * Couleurs des campagnes (`colorIndex` 0 à 5) : fonds clairs avec texte prune
@@ -186,33 +186,22 @@ function DayColumn({
       {hours.map((m) => (
         <div key={m} aria-hidden="true" className="absolute inset-x-0 border-t border-[#ECE1E6]" style={{ top: `${rem(m)}rem` }} />
       ))}
-      {day.blocks.map((block) => {
-        const width = 100 / block.laneCount;
-        return (
-          <div
-            key={block.key}
-            role="listitem"
-            data-testid="bloc-planning"
-            data-kind={block.kind}
-            data-color={block.colorIndex}
-            className={`absolute overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-xs leading-tight text-prune-noir ${colorClass(block.colorIndex)}`}
-            style={{
-              top: `${rem(block.from)}rem`,
-              height: `max(${((block.to - block.from) / 60) * HOUR_REM}rem, ${MIN_BLOCK_REM}rem)`,
-              left: `calc(${block.lane * width}% + 1px)`,
-              width: `calc(${width}% - 2px)`,
-            }}
-          >
-            <span className="sr-only">{blockLabel(block, dayText, locale)}</span>
-            <span aria-hidden="true" className="block font-semibold wrap-anywhere">
-              {block.name}
-            </span>
-            <span aria-hidden="true" className="block">
-              {hoursText(block)}
-            </span>
-          </div>
-        );
-      })}
+      {day.blocks.map((block) => (
+        <GridBlock
+          key={block.key}
+          label={blockLabel(block, dayText, locale)}
+          name={block.name}
+          hours={hoursText(block)}
+          kind={block.kind}
+          colorIndex={block.colorIndex}
+          colorClass={colorClass(block.colorIndex)}
+          top={rem(block.from)}
+          height={((block.to - block.from) / 60) * HOUR_REM}
+          lane={block.lane}
+          laneCount={block.laneCount}
+          columnHeight={heightRem}
+        />
+      ))}
       {now !== null && (
         <div
           data-testid="ligne-maintenant"
