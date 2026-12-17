@@ -3,7 +3,7 @@
 // connexions ; restauration interrompue puis relancée. Se passe si PostgreSQL
 // n'est pas installé.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -193,5 +193,35 @@ describe.skipIf(!POSTGRES_BIN)("QA T71 : vrai PostgreSQL", () => {
     } finally {
       await Promise.all(clients.map((client) => client.end()));
     }
+  }, DELAI);
+
+  it("pg_restore tué net (kill -9) : base vide, complète, écrite par un autre programme, ou muette ; le message dit vrai", async () => {
+    const vrai = `${POSTGRES_BIN}/pg_restore`;
+    const bilans: Record<string, { code: number | null; out: string }> = {};
+    for (const cas of ["vide", "complete", "autre", "muette"]) {
+      const bin = path.join(dossier, `bin-tue-${cas}`);
+      const marque = path.join(dossier, `marque-tue-${cas}`);
+      mkdirSync(bin);
+      mkdirSync(path.join(dossier, `tue-${cas}`));
+      const restaurer = cas === "complete" || cas === "muette" ? `${vrai} "$@" || exit 1\n` : "";
+      writeFileSync(path.join(bin, "pg_restore"), `#!/bin/sh\n[ "$1" = --version ] && exec ${vrai} --version\n${restaurer}touch ${marque}\nsleep 2\nkill -9 $$\n`, { mode: 0o755 });
+      const base = `tue_${cas}`;
+      await pg.creerBase(base);
+      const fini = executer("npm", ["run", "restore", "--", sauvegarde, "--force-postgres"], environnement(base, `tue-${cas}`, bin));
+      await expect.poll(() => existsSync(marque), { timeout: 60_000 }).toBe(true);
+      if (cas === "autre") await sql(base, "create table intruse (id int)");
+      if (cas === "muette") await pg.admin(`alter database ${base} with allow_connections false`);
+      bilans[cas] = await fini;
+    }
+    const fichiers = (cas: string) => readdirSync(path.join(dossier, `tue-${cas}`));
+    expect(bilans.vide!.out).toMatch(/la base est restée vide et les fichiers copiés ont été retirés/);
+    expect(bilans.complete!.out).toMatch(/Restauration terminée : la base et 1 fichier/);
+    expect(await tables("tue_complete")).toBeGreaterThan(10);
+    expect(bilans.autre!.out).toMatch(/ne correspond pas à la sauvegarde : un autre programme y a écrit/);
+    expect(bilans.muette!.out).toMatch(/on ne sait pas si elle est restaurée\. Les fichiers n'ont pas été mis en place/);
+    expect(["vide", "complete", "autre", "muette"].map(fichiers)).toEqual([[], ["media"], [], []]);
+    expect(["vide", "complete", "autre", "muette"].map((cas) => bilans[cas]!.code)).toEqual([1, 0, 1, 1]);
+    // Après « base vide », on peut vraiment recommencer.
+    expect((await lancer("restore", "tue_vide", "tue-vide", [sauvegarde, "--force-postgres"])).out).toMatch(/Restauration terminée/);
   }, DELAI);
 });
