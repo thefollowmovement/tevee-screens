@@ -137,7 +137,7 @@ export const fr = {
   "screenState.missingHelp":
     "Nous ne retrouvons plus cet écran dans notre service : vos changements risquent de ne pas y arriver. Contactez l'équipe Tevee.",
   "screenState.unknownHelp":
-    "Nous n'avons pas de nouvelles récentes de cet écran : cela vient de notre service. Vous n'avez rien à faire. Cela n'interrompt pas ce que l'écran affiche ; vos changements peuvent mettre plus de temps que d'habitude à arriver.",
+    "Nous n'avons pas de nouvelles récentes de cet écran ; cela peut venir de notre service. S'il affiche normalement, vous n'avez rien à faire. S'il est noir, rallumez-le. Vos changements peuvent mettre plus de temps que d'habitude à arriver.",
 
   // --- Durées et dates relatives ---------------------------------------------
   "duration.lessThanMinute": "moins d'une minute",

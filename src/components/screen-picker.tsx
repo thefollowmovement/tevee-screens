@@ -25,7 +25,7 @@ export interface PickerScreen {
   disabled?: boolean;
   /** Ligne sous le nom, reliée à la case (ex. raison « pas encore prêt »). */
   note?: string | null;
-  /** Pastille à droite du nom (ex. « En ligne »). */
+  /** Pastille à droite du nom, ou dessous si la place manque (ex. « En ligne »). */
   badge?: { label: string; className: string } | null;
 }
 
@@ -160,18 +160,21 @@ function ScreenOption({
           className="size-5 shrink-0 accent-prune-noir"
         />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="font-semibold break-words">{screen.name}</span>
+          {/* La pastille passe sous le nom quand la place manque (téléphone) : le nom n'est pas coupé. */}
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-0 flex-auto font-semibold break-words">{screen.name}</span>
+            {screen.badge && (
+              <span data-testid="etat-ecran" className={`shrink-0 rounded-full px-3 py-0.5 text-[13px] font-semibold ${screen.badge.className}`}>
+                {screen.badge.label}
+              </span>
+            )}
+          </span>
           {note !== null && (
             <span id={noteId} className="text-sm text-[#7A4300]">
               {note}
             </span>
           )}
         </span>
-        {screen.badge && (
-          <span data-testid="etat-ecran" className={`shrink-0 rounded-full px-3 py-0.5 text-[13px] font-semibold ${screen.badge.className}`}>
-            {screen.badge.label}
-          </span>
-        )}
       </label>
     </li>
   );

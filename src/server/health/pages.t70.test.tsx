@@ -135,8 +135,8 @@ describe("Mes écrans", () => {
 
 describe("page d'un écran : ce que l'état veut dire", () => {
   it.each([
-    ["fr", "Écran introuvable", /Contactez l'équipe Tevee/, "État inconnu pour l'instant", /Vous n'avez rien à faire/],
-    ["en", "Screen not found", /Contact the Tevee team/, "Status unknown for now", /nothing you need to do/],
+    ["fr", "Écran introuvable", /Contactez l'équipe Tevee/, "État inconnu pour l'instant", /cela peut venir de notre service\. S'il affiche normalement, vous n'avez rien à faire\. S'il est noir, rallumez-le\./],
+    ["en", "Screen not found", /Contact the Tevee team/, "Status unknown for now", /this may come from our service\. If it's displaying normally, there's nothing you need to do\. If it's dark, turn it back on\./],
   ] as const)("%s", async (locale, missing, contact, unknown, nothing) => {
     if (locale === "en") await english(f.ids.userA);
     await outage();
@@ -146,6 +146,8 @@ describe("page d'un écran : ce que l'état veut dire", () => {
     const vitrine = await render("a", ecran(ids.vitrine));
     expect(badge(vitrine)).toBe(unknown);
     expect(explanation(vitrine)).toMatch(nothing);
+    // La panne peut venir de nous ou de l'écran : ne jamais affirmer que c'est nous.
+    expect(explanation(vitrine)).not.toMatch(/cela vient de|this comes from/i);
     for (const html of [cave, vitrine]) expect(text(html)).not.toMatch(/Xibo|prévenue|notified/i);
   });
 

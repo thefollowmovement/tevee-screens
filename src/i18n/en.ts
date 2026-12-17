@@ -133,7 +133,7 @@ export const en: Dictionary = {
   "screenState.missingHelp":
     "We can no longer find this screen in our service: your changes may not reach it. Contact the Tevee team.",
   "screenState.unknownHelp":
-    "We haven't had recent news from this screen: this comes from our service. There's nothing you need to do. This doesn't interrupt what the screen is showing; your changes may take longer than usual to arrive.",
+    "We haven't had recent news from this screen; this may come from our service. If it's displaying normally, there's nothing you need to do. If it's dark, turn it back on. Your changes may take longer than usual to arrive.",
 
   "duration.lessThanMinute": "less than a minute",
   "duration.minutes.one": "{count} minute",
