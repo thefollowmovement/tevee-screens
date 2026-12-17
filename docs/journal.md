@@ -2,6 +2,44 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-17 06:46 — Session automatique
+- Tickets fusionnés (3), tous relecteur **APPROUVÉ** et QA **VALIDÉ**, 2 tours chacun :
+  - **T64 — sauvegarde et restauration** (commit de fusion 1c09330).
+    - **Avant** : aucune sauvegarde automatique, seulement des commandes à taper à la main.
+    - **Maintenant** : `npm run backup` copie la base **et** les fichiers, sans couper le site. Réglée comme dans le guide, elle tourne chaque nuit à 3 h 30 et garde 14 jours.
+    - `npm run restore` remet une sauvegarde en place. Elle refuse d'écrire par-dessus des données : le guide fait renommer l'ancienne base et l'ancien dossier, rien n'est supprimé.
+    - Essayé ici sur un vrai PostgreSQL, avec des arrêts brutaux et un disque plein : aucune donnée perdue. **Pas essayés : la programmation de nuit (systemd) et les commandes `sudo` du guide** (impossible ici).
+    - **Deux limites** : personne n'est prévenu si une sauvegarde échoue (T71) ; une copie sur le même disque ne protège pas si ce disque tombe en panne (question 2 plus bas).
+  - **T67 — « par qui » et mot de passe** (commit de fusion c622a5a).
+    - Sur `/admin`, la dernière publication d'un client dit maintenant qui l'a faite : « par Léa » ou « par l'équipe Tevee (Mehdi) ». Les publications déjà faites restent sans nom.
+    - Dans Réglages, le commerçant peut changer son mot de passe. Ses autres appareils sont déconnectés. Après 5 erreurs sur le mot de passe actuel, il doit attendre 15 minutes.
+  - **T69 — plus de faux « En cours »** (commit de fusion 9fc1bd5).
+    - **Avant** : sur l'accueil, une campagne s'affichait « En cours » même si son envoi aux écrans avait échoué. Et la carte d'un écran disait « Rien pour l'instant » alors qu'une campagne ou une diffusion express y passait.
+    - **Maintenant** : l'accueil dit « En préparation », « Mise à jour », « Pas à jour » ou « N'a pas pu être lancée ». La carte dit ce qui est au programme, ou « Peut-être en ce moment : … » quand ce n'est pas confirmé.
+  - Les trois ont été vérifiés **ensemble** : 709 fichiers de tests, plus de 13 300 tests verts ; construction verte. Trois rouges en route, aucun dans l'application : un ancien test lisait une liste sans la trier (corrigé sans rien lui retirer, relu), et deux tests avaient lu mon propre fichier de résultats, posé par erreur dans le dossier vérifié. Relancés à part sans ce fichier : verts.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - Un média déjà sauvegardé n'est pas recopié chaque nuit, sinon 14 jours de vidéos rempliraient le disque.
+  - L'équipe Tevee, dans l'espace d'un client, ne voit pas « Changer mon mot de passe » : elle changerait le sien en croyant changer celui du client.
+  - **T71** (être prévenu si la sauvegarde échoue) et **T72** (petites reprises) créés.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 05:05 UTC : paiement refusé ou limite de dépense atteinte). Déjà signalé.
+- **Questions pour Mehdi** (les mêmes ; rien n'est arrêté en attendant) :
+  1. Docker ou systemd sur votre serveur ?
+  2. Où copier les sauvegardes **hors du serveur** ? Et 14 jours, est-ce assez ?
+  3. Quel service extérieur pour surveiller `/api/sante` ?
+  4. Voulez-vous que l'application invite les commerçants par e-mail ?
+- À vérifier par Mehdi sur le vrai Xibo, avec des clients et écrans de test :
+  1. **D'abord** : arrêter l'application et le programme de fond, lancer `npm run db:migrate`, puis les relancer (il y a une nouvelle mise à jour de la base). Si l'application est déjà installée sur un serveur, suivre « Mettre à jour » dans `docs/installation.md`, qui commence maintenant par une sauvegarde.
+  2. Publier en tant que commerçant, puis depuis « Ouvrir son espace ». `/admin` doit dire « par … », puis « par l'équipe Tevee (…) ».
+  3. Déplacer à ce soir une campagne en cours. Noter en combien de temps elle quitte l'écran. Pendant ce temps, la carte doit dire « Peut-être en ce moment », puis ne plus la citer.
+  4. Lancer une diffusion express, puis une deuxième sur le même écran. La première doit disparaître : noter en combien de temps.
+  5. Couper l'accès à Xibo et modifier une campagne en cours. L'accueil doit finir par dire « Pas à jour », et l'écran continuer à passer l'ancienne version. Rétablir, cliquer « Réessayer la mise à jour » : « En cours » revient.
+  6. Changer un mot de passe avec un deuxième appareil connecté : le deuxième est déconnecté, le premier reste.
+  7. Sur un serveur : suivre l'étape 10 du guide (sauvegarde de nuit) et regarder le lendemain qu'un dossier `sauvegarde-…` est apparu. Puis jouer une fois « Revenir en arrière » **sur l'installation d'essai**, avant d'en avoir besoin pour de vrai.
+  8. Toujours valables : les essais 2 à 6 de l'entrée précédente, et les essais sur téléphone du 2026-12-16 18:45 (double appui).
+- Prochain ticket : **T66** (état des e-mails d'alerte, place sur le disque), puis **T71**, **T70** et **T72**.
+
 ## 2026-12-17 03:50 — Session automatique
 - Tickets fusionnés (3), tous relecteur **APPROUVÉ** et QA **VALIDÉ** :
   - **T62 — « Aujourd'hui sur vos écrans »** (commit de fusion 2ec57e5 ; vérification **verte** : 678 fichiers ; construction verte).
