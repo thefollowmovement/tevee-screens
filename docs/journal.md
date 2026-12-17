@@ -2,6 +2,49 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-17 12:47 — Session automatique
+- Tickets fusionnés (6), tous relecteur **APPROUVÉ** et QA **VALIDÉ** :
+  - **T66, T70 et T72** (commit de fusion 26c911e) : prêts depuis la session précédente, leur vérification est maintenant finie. Ce qu'ils changent est décrit dans l'entrée d'en dessous (e-mails d'alerte et place sur le disque, écrans après une coupure, « en ce moment » juste).
+  - **T71 — être prévenu si la sauvegarde échoue** (2 tours, commit de fusion 568259c).
+    - **Avant** : si la sauvegarde de nuit échouait, personne ne le savait.
+    - **Maintenant**, `/admin` affiche « Dernière sauvegarde : … ». Après 26 heures sans sauvegarde, vous recevez une alerte et un e-mail. Elle se ferme seule à la sauvegarde suivante.
+    - Une horloge déréglée ne peut plus faire supprimer les bonnes sauvegardes.
+    - Un Ctrl+C pendant une restauration dit maintenant dans quel état est la base. Avant, la commande pouvait s'arrêter sans un mot.
+    - Essayé avec un vrai PostgreSQL 16. **Pas essayé : la programmation de nuit (systemd).**
+  - **T73 — suite de T66** (2 tours, même commit).
+    - L'alerte « place faible » devient critique, avec un deuxième e-mail, quand les envois des commerçants commencent à être refusés.
+    - Le commerçant ne lit plus « L'équipe Tevee est prévenue » quand les e-mails ne partent pas. Les autres messages disent « Si cela continue, contactez l'équipe Tevee ».
+    - Un fichier refusé affiche son message tout de suite, au lieu d'une barre figée. **Derrière nginx, il faut ajouter une ligne** (essai 2 plus bas).
+    - L'e-mail d'essai dit si un des destinataires a été refusé.
+  - **T74 — suite de T70 et T72** (1 tour, même commit).
+    - Un écran qui s'éteint pendant une série de petites coupures de Xibo finit par être signalé : en 45 minutes au plus dans nos essais, au lieu de jamais. Si les coupures sont espacées de 6 minutes ou moins, il reste « État inconnu ».
+    - Une diffusion express qui en remplace une autre : l'ancienne est toujours retirée d'abord. L'écran peut montrer son contenu habituel quelques secondes entre les deux.
+    - Téléphone : la barre « modification pas encore publiée » est plus petite. Planning : toucher un créneau montre son nom en entier.
+  - **Vérification** : les trois derniers tickets ont passé ensemble la suite complète (738 fichiers : 735 verts, 3 rouges). Deux rouges venaient de la machine trop chargée, le troisième d'une liste de textes à compléter dans un test. Après les dernières corrections, j'ai relancé les 127 fichiers de tests concernés, pas toute la suite : 126 fichiers verts, un rouge (une vidéo lente à convertir, `media-tour2.qa`). Relancé 9 fois sous charge sur l'ancien code et sur le nouveau, ce test échoue autant dans les deux cas (5 fois sur 9), et il passe toujours quand la machine est calme : il ne vient pas de ces tickets, et il est noté dans T75. Construction verte.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - **Une règle de sécurité n'a pas été contournée** (T71) : pour qu'un Ctrl+C ne coupe jamais la restauration sans message, il faudrait changer la façon de lancer la commande, et un test réservé à votre décision l'interdit. Le reste de risque est très faible (30 essais sur 30 bons) ; le guide dit quoi faire si cela arrive. Voir la question 5.
+  - Quatre anciens tests de la diffusion express ont changé d'attente (T74) : après une réponse perdue de Xibo, la page dit « Peut-être en cours » et non plus « N'a pas pu être lancée ». Le relecteur a confirmé qu'aucun n'est affaibli.
+  - **T75** créé pour les petites reprises.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 11:33 UTC : paiement refusé ou limite de dépense atteinte). Déjà signalé.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) :
+  1. Docker ou systemd sur votre serveur ?
+  2. Où copier les sauvegardes **hors du serveur** ? Et 14 jours, est-ce assez ?
+  3. Quel service extérieur pour surveiller `/api/sante` ?
+  4. Voulez-vous que l'application invite les commerçants par e-mail ?
+  5. **Nouvelle** : autorisez-vous `npm run backup`, `npm run restore` et `npm run worker` à se lancer avec `node --import tsx` ? Cela supprime le dernier risque d'arrêt sans message. Répondre « oui pour import tsx » suffit.
+- À vérifier par Mehdi sur le vrai Xibo, avec des clients et écrans de test :
+  1. **D'abord** : arrêter l'application et le programme de fond, lancer `npm run db:migrate`, puis les relancer (quatre nouvelles mises à jour de la base). Sur un serveur, suivre « Mettre à jour » dans `docs/installation.md`.
+  2. Sur le serveur, ajouter `lingering_time 2s;` dans nginx (étape 8 du guide). Puis mettre un instant `STORAGE_RESERVE_MB=99999999`, relancer, et envoyer une grosse vidéo **depuis Chrome sur Windows**. « Plus assez de place » doit s'afficher en quelques secondes. Si c'est « Envoi interrompu », retirer la ligne de nginx. Remettre ensuite l'ancienne valeur et relancer.
+  3. **Dans Xibo, profils d'écran : le « Collect interval » doit être égal à `SCREEN_COLLECT_INTERVAL_MIN`** (5 minutes par défaut). S'il est plus long dans Xibo, un écran allumé pourrait être dit « hors ligne » à tort pendant une série de coupures.
+  4. Lancer `sudo systemctl start tevee-sauvegarde.service`. Au bout de 15 minutes environ, `/admin` doit montrer la date. Regarder le lendemain si elle a avancé.
+  5. Lancer une diffusion express, puis une deuxième sur le même écran : contenu habituel quelques secondes au plus, puis la nouvelle, jamais les deux en alternance.
+  6. Sur `/admin`, appuyer sur « Envoyer un e-mail d'essai » avec deux destinataires, dont une fausse adresse. Certains fournisseurs acceptent toutes les adresses : « parti » s'affichera alors pour tous.
+  7. Sur iPhone ou iPad : toucher un créneau du planning, puis un autre, puis ailleurs. Le premier doit se refermer.
+  8. Toujours valables : les essais 2, 3, 5 et 6 de l'entrée précédente (les tickets sont maintenant fusionnés).
+- Prochain ticket : **T68** (« Publié » avec une liste vide, cas rare), puis **T75**.
+
 ## 2026-12-17 09:48 — Session automatique
 - Tickets fusionnés : **aucun**. La vérification complète n'a pas pu finir dans le temps de la session (690 fichiers de tests sur 725 étaient verts, aucun rouge). La prochaine session la termine, puis fusionne.
 - Tickets **prêts, en attente de cette vérification** (3), tous relecteur **APPROUVÉ** et QA **VALIDÉ**. « Maintenant » décrit ce qui arrivera avec la fusion :
