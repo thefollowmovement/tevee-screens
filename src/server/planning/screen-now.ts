@@ -15,13 +15,17 @@ export interface ScreenNowEntry {
 export interface ScreenNow {
   names: string[];
   sure: boolean;
+  /** Diffusions express peut-être encore là, en plus des passages sûrs de `names` (T75b). */
+  maybe?: string[];
 }
 
 /**
  * Ce que la carte doit dire à la place du contenu habituel ; null : le contenu
  * habituel passe (éventuellement avec une campagne « dans la rotation »), ou
  * rien s'il est vide. Un passage incertain au-dessus d'un passage sûr rend le
- * tout incertain. Le mode d'avant d'une campagne pas à jour n'est pas connu :
+ * tout incertain. Deux diffusions express, la nouvelle sûre et l'ancienne dont
+ * le retrait n'a pas abouti : l'écran les montre peut-être toutes les deux
+ * (`maybe`, T75b). Le mode d'avant d'une campagne pas à jour n'est pas connu :
  * une rotation incertaine compte comme pouvant remplacer le contenu habituel.
  */
 export function screenNow(entries: readonly ScreenNowEntry[], hasUsualContent: boolean): ScreenNow | null {
@@ -30,8 +34,15 @@ export function screenNow(entries: readonly ScreenNowEntry[], hasUsualContent: b
     if (level === "rotation" && hasUsualContent) break;
     const here = entries.filter((e) => (e.level === "rotation" && !e.sure ? "replace" : e.level) === level);
     const sure = here.filter((e) => e.sure).map((e) => e.name);
-    if (sure.length > 0) return { names: [...doubtful, ...sure], sure: doubtful.length === 0 };
-    doubtful.push(...here.map((e) => e.name));
+    const unsure = here.filter((e) => !e.sure).map((e) => e.name);
+    if (sure.length > 0) {
+      return {
+        names: [...doubtful, ...sure],
+        sure: doubtful.length === 0,
+        ...(level === "express" && unsure.length > 0 && { maybe: unsure }),
+      };
+    }
+    doubtful.push(...unsure);
   }
   return doubtful.length > 0 ? { names: doubtful, sure: false } : null;
 }
