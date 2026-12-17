@@ -85,6 +85,13 @@ async function reset(lastSeen: number) {
         xiboCampaignId: 400 + n,
       })
       .returning();
+    await db.insert(jobs).values({
+      clientId: f.ids.A,
+      type: "prepare_screen",
+      status: "succeeded",
+      createdByRole: "admin",
+      payload: { screenId: row!.id },
+    });
     return row!.id;
   };
   ids.vitrine = await make("Vitrine", 1, true);
@@ -326,6 +333,6 @@ describe("équipe Tevee (/admin)", () => {
   it("en anglais aussi", async () => {
     await f.handle.db.update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
     await beat(12, 12);
-    expect(banner(await render("admin", admin))![0]).toContain("The background program hasn't responded for 12 min.");
+    expect(banner(await render("admin", admin))![0]).toContain("The background program hasn't responded for 12 minutes.");
   });
 });

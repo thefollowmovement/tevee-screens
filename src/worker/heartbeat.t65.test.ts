@@ -55,7 +55,7 @@ describe("signe de vie du worker", () => {
   it("Xibo en panne, puis de retour : le passage avance, pas la réussite ; puis reprise notée", async () => {
     await recordHeartbeat(b.deps, true);
     const [before] = await rows();
-    await b.mock.close();
+    b.mock.control({ type: "http", path: "/api/display", status: 503 });
     await runUntil({}, async () => {
       const [row] = await rows();
       expect(row!.lastRunAt.getTime()).toBeGreaterThan(before!.lastRunAt.getTime());
