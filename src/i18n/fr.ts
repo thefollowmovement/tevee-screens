@@ -182,6 +182,7 @@ export const fr = {
   // T69 : campagne à son heure, mais dont la dernière mise à jour des écrans n'a pas abouti.
   "screens.slot.updating": "Mise à jour",
   "screens.slot.outdated": "Pas à jour",
+  "screens.slot.stopping": "Arrêt en cours",
   "screens.slot.failed": "N'a pas pu être lancée",
   "screens.slot.upcoming": "À venir",
   "screens.slotNote.outdated": "La campagne passe peut-être encore, sans vos derniers changements.",

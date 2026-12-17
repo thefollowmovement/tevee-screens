@@ -14,7 +14,8 @@ describe("screenNow", () => {
     ["incertain sous un passage sûr", [entry("A", "replace", false), entry("X", "express")], true, { names: ["X"], sure: true }],
     ["incertain au-dessus d'un passage sûr", [entry("A", "replace"), entry("X", "express", false)], true, { names: ["X", "A"], sure: false }],
     ["incertain au-dessus du contenu habituel", [entry("A", "replace", false)], true, { names: ["A"], sure: false }],
-    ["rotation incertaine avec contenu habituel", [entry("R", "rotation", false)], true, null],
+    ["rotation incertaine avec contenu habituel : elle remplaçait peut-être", [entry("R", "rotation", false)], true, { names: ["R"], sure: false }],
+    ["rotation incertaine sous un remplacement sûr", [entry("R", "rotation", false), entry("A", "replace")], true, { names: ["A"], sure: true }],
   ] as const)("%s", (_cas, entries, hasContent, expected) => {
     expect(screenNow(entries, hasContent)).toEqual(expected);
   });

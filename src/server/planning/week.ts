@@ -60,6 +60,8 @@ export interface PlanningSource {
   sync?: SourceSync | null;
   /** Avertissement d'une diffusion en cours (dernière mise à jour en échec), montré avec le créneau (T69). */
   warning?: string | null;
+  /** Diffusion remplacée dont le passage n'est pas encore retiré des écrans (T69) : jamais dite « Terminé ». */
+  stopping?: { message: string | null } | null;
 }
 
 /** Mise à jour des écrans en cours ou en échec (T69). */
@@ -78,9 +80,10 @@ export interface SourceSync {
  * « preparing » : son heure est là, mais la diffusion express (ou la première mise en ligne) n'est pas encore partie.
  * T69, campagne à son heure dont la mise à jour n'a pas abouti : « updating » (en
  * cours) ou « outdated » (en échec), une version précédente passe peut-être ;
- * « failed » : en échec, rien n'est à l'antenne.
+ * « failed » : en échec, rien n'est à l'antenne. « stopping » : diffusion
+ * remplacée, pas encore retirée des écrans.
  */
-export type PlanningPhase = "past" | "live" | "preparing" | "updating" | "outdated" | "failed" | "upcoming";
+export type PlanningPhase = "past" | "stopping" | "live" | "preparing" | "updating" | "outdated" | "failed" | "upcoming";
 
 export interface PlanningBlock {
   /** Unique dans la semaine (clé d'affichage). */
@@ -219,7 +222,7 @@ function clockText(time: string, locale: Locale): string {
 
 /** État du bloc `[start, end)` à `now`, sur les instants réels (juste aussi pendant l'heure répétée d'octobre). */
 function phaseOf(start: Date, end: Date, now: Date, source: PlanningSource): PlanningPhase {
-  if (end <= now) return "past";
+  if (end <= now) return source.stopping ? "stopping" : "past";
   if (start > now) return "upcoming";
   if (source.pending) return "preparing";
   if (!source.sync) return "live";
@@ -231,11 +234,13 @@ function phaseOf(start: Date, end: Date, now: Date, source: PlanningSource): Pla
 function noteOf(phase: PlanningPhase, end: Date, source: PlanningSource, locale: Locale): string | null {
   const { sync, warning } = source;
   if (phase === "live") return warning ?? null;
+  if (phase === "stopping") return source.stopping?.message ?? null;
   if (!sync) return null;
   if (phase === "upcoming") return sync.kind === "failed" ? sync.message : null;
   if (phase === "past") {
-    // Demande faite après la fin : elle ne dit rien de ce créneau. Simple mise à jour en cours : la version d'avant a pu passer.
-    const doubtful = sync.since < end && (sync.kind === "failed" || !sync.mayPlay);
+    // Aucun passage enregistré : doute, même après « Réessayer ». Sinon la version d'avant a pu
+    // passer : doute seulement si l'échec date d'avant la fin du créneau.
+    const doubtful = !sync.mayPlay || (sync.kind === "failed" && sync.since < end);
     return doubtful ? translate(locale, "screens.slotNote.past") : null;
   }
   return phase === "outdated" ? `${sync.message} ${translate(locale, "screens.slotNote.outdated")}` : sync.message;

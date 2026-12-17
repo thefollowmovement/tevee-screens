@@ -57,9 +57,12 @@ export interface PlanningQuery {
 /** Statuts d'une diffusion express qui passe (ou a passé) de `startsAt` à `endsAt`. */
 const EXPRESS_SHOWN = new Set<ExpressBroadcast["status"]>(["pending", "active", "ended"]);
 
-/** Diffusion arrêtée ou ratée dont le passage n'est pas encore retiré (T69) : peut-être encore à l'antenne. */
+/** Diffusion arrêtée, remplacée ou ratée dont le passage n'est pas encore retiré (T69) : peut-être encore à l'antenne. */
 const isLingering = (b: ExpressBroadcast, now: Date) =>
   (b.status === "cancelled" || b.status === "failed") && b.xiboEventId !== null && b.startsAt <= now && now < b.endsAt;
+
+/** La dernière tâche de la diffusion n'a pas abouti (en cours ou en échec). */
+const isUnfinished = (job: { status: string } | undefined) => job !== undefined && job.status !== "succeeded";
 
 /** Créneaux d'une campagne dans la semaine ; règle non calculable (donnée ancienne invalide) → null. */
 function weekOccurrences(campaign: Campaign, frame: PlanningWeekFrame): Occurrence[] | null {
@@ -187,11 +190,10 @@ export async function loadPlanningWeek(
     });
   });
   campaignSources.sort((a, b) => a.rank - b.rank);
-  // Changement en échec, pause ou suppression pas encore faite : les anciens
-  // passages (heures et écrans d'avant, inconnus ici) sont peut-être encore là.
+  // Changement, pause ou suppression pas encore faits sur les écrans (en cours
+  // ou en échec) : les anciens passages (heures et écrans d'avant, inconnus
+  // ici) sont peut-être encore là.
   for (const campaign of unsynced) {
-    const removing = campaign.status !== "active" || campaign.deletingAt !== null;
-    if (!removing && campaignSync(lastJobs.get(campaign.id))?.kind !== "failed") continue;
     for (const id of scheduledScreens.get(campaign.id) ?? []) {
       const known = nowByScreen[id]?.some((e) => e.sourceId === campaign.id);
       if (!known) addNow(id, { sourceId: campaign.id, name: campaign.name, level: campaign.mode, sure: false });
@@ -218,9 +220,8 @@ export async function loadPlanningWeek(
   const expressName = (b: ExpressBroadcast) =>
     translate(locale, "planning.expressName", { name: mediaName.get(b.mediaId) ?? translate(locale, "express.mediaGone") });
   for (const b of lingering) {
-    for (const p of periods.get(b.id) ?? []) {
-      if (p.releasedAt === null) addNow(p.screenId, { sourceId: b.id, name: expressName(b), level: "express", sure: false });
-    }
+    // Écrans repris compris : le passage y est encore tant qu'il n'est pas retiré.
+    for (const p of periods.get(b.id) ?? []) addNow(p.screenId, { sourceId: b.id, name: expressName(b), level: "express", sure: false });
   }
   const expressSources: PlanningSource[] = [];
   for (const b of [...broadcasts].sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime() || (x.id < y.id ? -1 : 1))) {
@@ -233,10 +234,13 @@ export async function loadPlanningWeek(
       }))
       .filter((p) => p.end > b.startsAt);
     // Lancement en échec, pas encore enregistré comme tel : même règle que la page « Diffusion express » (T69).
-    if (expressDisplayStatus(b, expressJobs.get(b.id), now).status === "failed") continue;
-    if (b.status === "active" && b.startsAt <= now) {
+    const shown = expressDisplayStatus(b, expressJobs.get(b.id), now, locale);
+    if (shown.status === "failed") continue;
+    if (b.status === "active" && b.startsAt <= now && now < b.endsAt) {
       for (const p of passed) {
-        if (p.end > now) addNow(p.screenId, { sourceId: b.id, name: expressName(b), level: "express", sure: true });
+        const sure = p.end > now;
+        // Écran repris par une diffusion plus récente : libéré seulement quand la mise à jour a abouti.
+        if (sure || isUnfinished(expressJobs.get(b.id))) addNow(p.screenId, { sourceId: b.id, name: expressName(b), level: "express", sure });
       }
     }
     const considered = target ? passed.filter((p) => target.has(p.screenId)) : passed;
@@ -253,6 +257,7 @@ export async function loadPlanningWeek(
       otherScreenCount: broadcastAccess.get(b.id)?.otherScreenCount ?? 0,
       pending: b.status === "pending",
       warning: expressLiveWarning(b, expressJobs.get(b.id), now, locale),
+      stopping: isLingering(b, now) ? { message: shown.message } : null,
     });
   }
 

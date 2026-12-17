@@ -334,8 +334,7 @@ describe("campagne : pages comparées au Xibo simulé", () => {
     expect(failed.cards.Vitrine).toMatch(/^Peut-être en ce moment : Matinée/);
   });
 
-  // DÉFAUT CONNU. BLOQUANT (T69, tour 1) : `load.ts` ne signale les anciens passages que si la tâche est en échec, pas pendant les essais. Corrigé → retirer `.fails`.
-  it.fails("campagne déplacée à ce soir, en panne : la carte ne dit pas « Rien » tant que l'ancien passage est là", async () => {
+  it("campagne déplacée à ce soir, en panne : la carte ne dit pas « Rien » tant que l'ancien passage est là", async () => {
     const id = await create(rule("Matinée", "09:00", "12:00"));
     const n = { [id]: "Matinée" };
     await worker();
@@ -357,8 +356,7 @@ describe("campagne : pages comparées au Xibo simulé", () => {
     expect(said.lines[0]).toContain(`À venir ${F}`);
   });
 
-  // DÉFAUT CONNU. BLOQUANT (T69, tour 1) : même cause, et cette attente peut durer 15 min. Corrigé → retirer `.fails`.
-  it.fails("campagne déplacée à ce soir avec un design encore en préparation (attente jusqu'à 15 min) : pareil", async () => {
+  it("campagne déplacée à ce soir avec un design encore en préparation (attente jusqu'à 15 min) : pareil", async () => {
     const id = await create(rule("Matinée", "09:00", "12:00"));
     const n = { [id]: "Matinée" };
     await worker();
@@ -370,8 +368,7 @@ describe("campagne : pages comparées au Xibo simulé", () => {
     await check(n);
   });
 
-  // DÉFAUT CONNU. BLOQUANT (T69, tour 1) : même cause. Corrigé → retirer `.fails`.
-  it.fails("écran retiré de la campagne, en panne : pareil pour l'écran retiré", async () => {
+  it("écran retiré de la campagne, en panne : pareil pour l'écran retiré", async () => {
     const id = await create(rule("Matinée", "09:00", "12:00"));
     const n = { [id]: "Matinée" };
     await worker();
@@ -419,8 +416,7 @@ describe("campagne : pages comparées au Xibo simulé", () => {
     expect(gone.lines).toEqual([]);
   });
 
-  // DÉFAUT CONNU. Non bloquant : le mode d'avant (« remplace ») n'est pas connu de la base, la carte dit « Diffuse 1 élément ». Corrigé → retirer `.fails`.
-  it.fails("contenu habituel présent, « remplace » passé en « dans la rotation » en panne", async () => {
+  it("contenu habituel présent, « remplace » passé en « dans la rotation » en panne", async () => {
     await db().insert(screenItems).values([{ screenId: ids.vitrine, mediaId: ids.soupe, position: 0 }]);
     const id = await create(rule("Matinée", "09:00", "12:00"));
     const n = { [id]: "Matinée" };
@@ -470,8 +466,7 @@ describe("diffusion express : pages comparées au Xibo simulé", () => {
     await check(n);
   });
 
-  // DÉFAUT CONNU. BLOQUANT (T69, tour 1) : écran « repris » ignoré par `load.ts` alors que l'ancienne diffusion n'est pas encore retirée. Corrigé → retirer `.fails`.
-  it.fails("remplacée par une plus récente pendant une panne : l'ancienne passe encore", async () => {
+  it("remplacée par une plus récente pendant une panne : l'ancienne passe encore", async () => {
     const a = await launch([ids.vitrine]);
     await worker();
     expect((await check({ [a]: X })).cards.Vitrine).toBe(`Au programme en ce moment : ${X}`);
@@ -484,8 +479,7 @@ describe("diffusion express : pages comparées au Xibo simulé", () => {
     await check(n);
   });
 
-  // DÉFAUT CONNU. BLOQUANT (T69, tour 1) : même cause, l'ancienne diffusion restant « en cours » sur l'autre écran. Corrigé → retirer `.fails`.
-  it.fails("un de ses deux écrans repris pendant une panne : l'ancienne passe encore sur l'écran repris", async () => {
+  it("un de ses deux écrans repris pendant une panne : l'ancienne passe encore sur l'écran repris", async () => {
     const a = await launch([ids.vitrine, ids.terrasse]);
     await worker();
     advance(MIN);

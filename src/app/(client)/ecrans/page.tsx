@@ -7,12 +7,12 @@ import { loadClientAlerts } from "@/server/alerts/view";
 import { getDataAccess } from "@/server/auth";
 import { requireClientSpace } from "@/server/auth/next";
 import { getRequestLocale } from "@/server/i18n/request";
+import { screenNow } from "@/server/planning/screen-now";
 import { pickRestaurant, showRestaurantFilter } from "@/server/restaurants/filter";
 import { groupScreensByRestaurant, loadScreensOverview, type ScreenCard, type ScreenGroup } from "@/server/screens/overview";
 import type { ScreenDisplayState } from "@/server/screens/status";
 import { AutoRefresh } from "./auto-refresh";
 import { CaptureButton } from "./capture-button";
-import { screenNow } from "@/server/planning/screen-now";
 import { loadToday, TodaySlots, type Today } from "./today";
 
 export async function generateMetadata(): Promise<Metadata> {

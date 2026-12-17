@@ -254,16 +254,24 @@ describe("« Aujourd'hui sur vos écrans » : état d'une campagne", () => {
     ]);
   });
 
-  it("« Terminé » : un doute seulement si l'échec date d'avant la fin du créneau", async () => {
+  it("« Terminé » : un doute si rien n'a été mis en ligne (même après « Réessayer ») ou si l'échec date d'avant la fin du créneau", async () => {
     await sync(await campaign("Ratée", [ids.bar], "08:30", "09:30"), "failed");
-    await sync(await campaign("Modifiée après", [ids.bar], "08:30", "09:30"), "failed", { createdAt: new Date("2026-11-26T08:45:00Z") });
+    await sync(await campaign("Réessayée", [ids.bar], "08:30", "09:30"), "pending", { createdAt: new Date("2026-11-26T09:29:00Z") });
+    const after = await campaign("Modifiée après", [ids.bar], "08:30", "09:30");
+    await event(after, 2);
+    await sync(after, "failed", { createdAt: new Date("2026-11-26T08:45:00Z") });
+    const before = await campaign("Modifiée avant", [ids.bar], "08:30", "09:30");
+    await event(before, 2);
+    await sync(before, "failed");
     const running = await campaign("En cours de mise à jour", [ids.bar], "08:30", "09:30");
     await event(running, 2);
     await sync(running, "running");
     await as("a");
     expect(lines(await block())).toEqual([
       `08:30 – 09:30 · Ratée Écrans : Bar Terminé ${PAST}`,
+      `08:30 – 09:30 · Réessayée Écrans : Bar Terminé ${PAST}`,
       "08:30 – 09:30 · Modifiée après Écrans : Bar Terminé",
+      `08:30 – 09:30 · Modifiée avant Écrans : Bar Terminé ${PAST}`,
       "08:30 – 09:30 · En cours de mise à jour Écrans : Bar Terminé",
     ]);
   });
@@ -332,6 +340,42 @@ describe("carte d'un écran : ce qui est au programme en ce moment", () => {
       Terrasse: MAYBE("Diffusion express : Promo café"),
       Vitrine: MAYBE("Déplacée"),
     });
+  });
+
+  it("campagne déplacée, tâche en cours ; écran retiré, tâche en attente : l'ancien passage est encore là", async () => {
+    await content(ids.vitrine, 2); // « remplace » l'emporte sur le contenu habituel
+    const moved = await campaign("Déplacée", [ids.vitrine], "18:00", "20:00", { mode: "replace" });
+    await event(moved, 1);
+    await sync(moved, "running");
+    const removed = await campaign("Écran retiré", [ids.terrasse], "18:00", "20:00");
+    for (const n of [2, 3]) await event(removed, n);
+    await sync(removed, "waiting", { error: CAMPAIGN_MESSAGES.mediaPreparing });
+    await as("a");
+    expect(cards(await render("ecrans"))).toEqual({
+      Bar: MAYBE("Écran retiré"),
+      Terrasse: MAYBE("Écran retiré"),
+      Vitrine: MAYBE("Déplacée"),
+    });
+  });
+
+  it.each(["pending", "failed", "succeeded"] as const)("diffusion express remplacée, tout ou partie, retrait « %s »", async (status) => {
+    const done = status === "succeeded";
+    const at = new Date("2026-11-26T09:20:00Z");
+    const full = await express([ids.vitrine], "2026-11-26T09:00:00Z", "2026-11-26T10:00:00Z", { status: "cancelled", cancelReason: "replaced", xiboEventId: done ? null : 71 });
+    const part = await express([ids.bar, ids.terrasse], "2026-11-26T09:00:00Z", "2026-11-26T10:00:00Z", { xiboEventId: 72 });
+    for (const screenId of [ids.vitrine, ids.bar]) {
+      await f.handle.db.update(expressBroadcastScreens).set({ releasedAt: at }).where(eq(expressBroadcastScreens.screenId, screenId));
+    }
+    for (const broadcastId of [full, part]) {
+      await f.handle.db.insert(jobs).values({ clientId: f.ids.A, type: "sync_express", status, payload: { broadcastId } });
+    }
+    await as("a");
+    const html = await render("ecrans");
+    const x = "Diffusion express : Promo café";
+    const old = done ? EMPTY : MAYBE(x);
+    expect(cards(html)).toEqual({ Vitrine: old, Bar: old, Terrasse: ON(x) });
+    const replaced = lines(html).find((l) => l.startsWith("10:00 – 10:20"));
+    expect(replaced).toMatch(done ? /Vitrine Terminé$/ : status === "failed" ? /Vitrine Arrêt en cours \S/ : /Vitrine Arrêt en cours$/);
   });
 
   it("programme illisible ou incomplet : jamais « Rien pour l'instant »", async () => {

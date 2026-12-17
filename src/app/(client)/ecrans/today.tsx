@@ -51,6 +51,7 @@ const PHASE_STYLES: Record<PlanningPhase, string> = {
   live: "bg-[#E2F3E6] text-[#17613A]",
   preparing: "bg-[#FFEFD4] text-[#7A4300]",
   updating: "bg-[#FFEFD4] text-[#7A4300]",
+  stopping: "bg-[#FFEFD4] text-[#7A4300]",
   outdated: "bg-[#FDE7E4] text-[#A11A10]",
   failed: "bg-[#FDE7E4] text-[#A11A10]",
   upcoming: "border border-[#ECE1E6] bg-white text-prune",

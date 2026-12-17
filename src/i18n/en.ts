@@ -175,6 +175,7 @@ export const en: Dictionary = {
   // T69 : campagne à son heure, mais dont la dernière mise à jour des écrans n'a pas abouti.
   "screens.slot.updating": "Updating",
   "screens.slot.outdated": "Not up to date",
+  "screens.slot.stopping": "Stopping",
   "screens.slot.failed": "Couldn't start",
   "screens.slot.upcoming": "Upcoming",
   "screens.slotNote.outdated": "The campaign may still be playing, without your latest changes.",
