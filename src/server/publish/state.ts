@@ -196,7 +196,7 @@ const FAILED_MESSAGES: Record<PublishStepKey, MessageKey> = {
   confirmed: "publication.failed.confirmed",
 };
 
-/** E-mails d'alerte éteints ou en échec (T73) : sans « l'équipe Tevee est prévenue ». */
+/** E-mail de l'alerte pas parti (T73, T75b) : sans « l'équipe Tevee est prévenue ». */
 const FAILED_MESSAGES_NO_EMAIL: Record<PublishStepKey, MessageKey> = {
   sent: "publication.failedNoEmail.sent",
   downloaded: "publication.failedNoEmail.downloaded",
@@ -205,9 +205,10 @@ const FAILED_MESSAGES_NO_EMAIL: Record<PublishStepKey, MessageKey> = {
 
 /**
  * État affichable de la dernière publication (`job` nul : jamais publié).
- * `teamNotified` : les e-mails d'alerte partent (`serviceState.alertEmailsWork`).
+ * `teamNotified` : l'e-mail de l'alerte de cette tâche est parti (`alerts.jobAlertEmailed`).
+ * Sans cette information, rien n'est promis.
  */
-export function publicationState(job: JobLike | null | undefined, teamNotified = true): PublicationState {
+export function publicationState(job: JobLike | null | undefined, teamNotified = false): PublicationState {
   if (!job) {
     return {
       status: "none",

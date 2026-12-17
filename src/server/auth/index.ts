@@ -82,6 +82,7 @@ export {
   lastExpressJobFailed,
 } from "./express-job-keys";
 export type { Job, JobCreate, JobUpdate } from "./repositories/jobs";
+export { THUMBNAIL_RETRY_KEY } from "./repositories/jobs";
 export type { Media, MediaCreate, MediaUpdate, MediaUsage } from "./repositories/media";
 /** Lecture gardée utilisable dans une transaction (le worker l'appelle sous verrou). */
 export { findMediaUsage, MEDIA_BEING_DELETED, MEDIA_USED_ELSEWHERE } from "./repositories/media";

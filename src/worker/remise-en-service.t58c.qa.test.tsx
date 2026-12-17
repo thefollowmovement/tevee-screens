@@ -133,6 +133,13 @@ async function drain(maxRuns = 80) {
   throw new Error("Les deux files ne se vident pas.");
 }
 const later = () => b.shift((offset += b.deps.config.waitingRecheckMs + 61_000));
+/**
+ * L'écran simulé a fini de télécharger (T75b). Il met 30 ms de temps réel après la
+ * demande, quelle que soit la charge de la machine : sans l'attendre, l'unique
+ * contrôle qui suit peut arriver trop tôt, et la publication « attend » encore.
+ */
+const downloaded = () =>
+  vi.waitFor(() => expect(b.mock.state.displays.get(1)!.mediaInventoryStatus, "écran à jour").toBe(1), { timeout: 10_000, interval: 5 });
 async function recheck() {
   later();
   await drain();
@@ -164,6 +171,7 @@ async function published(list: readonly Made[], who: Owner = "A") {
   await setList(list, who);
   const id = await publish(who);
   await drain();
+  await downloaded();
   await recheck();
   expect(await state(who)).toMatchObject({ status: "succeeded" });
   expect(await shown()).toEqual(await expected(list));
@@ -447,6 +455,8 @@ describe("QA T58c : la liste publiée survit à la remise en service", () => {
     await discardScreenChanges(b.ctx.a, b.ids.screen1, data);
     expect(await pending()).toBe(0);
     await publish();
+    await drain();
+    await downloaded();
     await recheck();
     expect(await state()).toMatchObject({ status: "succeeded" });
     expect((await widgetRows()).map((w) => w.widgetId)).toEqual(before.map((w) => w.widgetId));

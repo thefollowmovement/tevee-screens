@@ -297,6 +297,34 @@ describe("une diffusion express en remplace une autre", () => {
     expect((await onAir(ids.vitrine)).map((r) => r.id)).toEqual([b]);
   });
 
+  it("T75b, le retrait échoue pour de bon : l'accueil annonce la nouvelle et dit que l'ancienne est peut-être encore là ; rien chez l'autre client", async () => {
+    const a = await launch([ids.vitrine, ids.terrasse]);
+    await worker();
+    advance(MIN);
+    const b = await launch([ids.vitrine, ids.terrasse], 60, ids.soupe);
+    mock.control({ type: "http", path: "/api/schedule/*", method: "DELETE", status: 500, times: 100_000 });
+    await workerToTheEnd();
+    expect((await onAir(ids.vitrine)).map((r) => r.id).sort()).toEqual([a, b].sort());
+    const both =
+      "Au programme en ce moment : Diffusion express : Soupe · Peut-être en ce moment : Diffusion express : Promo café (mise à jour de l'écran pas encore confirmée)";
+    expect(await cards()).toEqual({ Vitrine: both, Terrasse: both });
+    await db().update(users).set({ locale: "en" });
+    expect((await cards()).Vitrine).toMatch(/^Scheduled right now: .*Soupe · Maybe on right now: .*Promo café \(screen update not confirmed yet\)$/);
+    await db().update(users).set({ locale: "fr" });
+    await as("b");
+    expect(await render("ecrans")).not.toMatch(/Promo café|Soupe|Peut-être/);
+    await as("a");
+
+    // Le retrait finit par réussir : plus de doute.
+    mock.clearFaults();
+    for (let i = 0; i < 4 && (await onAir(ids.vitrine)).length > 1; i++) {
+      advance(11 * MIN);
+      await worker();
+    }
+    expect((await onAir(ids.vitrine)).map((r) => r.id)).toEqual([b]);
+    expect((await cards()).Vitrine).toBe("Au programme en ce moment : Diffusion express : Soupe");
+  });
+
   it("client désactivé : écrans, puis campagnes, puis diffusions, quels que soient les identifiants ; rien chez l'autre client", async () => {
     await createCampaign(
       ctxA,

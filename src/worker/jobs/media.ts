@@ -15,7 +15,7 @@ import { openAsBlob } from "node:fs";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { findMediaUsage, NotFoundError, type Media } from "@/server/auth";
+import { findMediaUsage, NotFoundError, THUMBNAIL_RETRY_KEY, type Media } from "@/server/auth";
 import { clients, jobs, media as mediaTable, type JobStep } from "@/server/db/schema";
 import { mediaInUseText } from "@/server/media/delete";
 import {
@@ -123,10 +123,11 @@ function toolFailure(error: unknown, timeoutMs: number): JobRefusedError | JobRe
 
 const THUMBNAIL_LABEL = "Vignette";
 const THUMBNAIL_NO_SPACE = `${THUMBNAIL_LABEL} : non créée (plus assez de place sur le serveur)`;
-/** Clé du payload d'une tâche `upload_media` qui ne fait que redonner une chance à la vignette (T73). */
-const THUMBNAIL_RETRY_KEY = "thumbnailRetry";
 
-/** Crée la vignette et l'enregistre. Fichier illisible ou disque plein : étape « non créée », sans erreur. */
+/**
+ * Crée la vignette et l'enregistre, sauf si le média est supprimé ou en cours de
+ * suppression (T75b : fichier retiré). Fichier illisible ou disque plein : étape « non créée », sans erreur.
+ */
 async function createThumbnail(
   { deps }: JobRun,
   media: Media,
@@ -143,7 +144,7 @@ async function createThumbnail(
     const updated = await db
       .update(mediaTable)
       .set({ thumbnailPath: relative })
-      .where(and(mediaRow(media), isNull(mediaTable.thumbnailPath)))
+      .where(and(mediaRow(media), isNull(mediaTable.thumbnailPath), isNull(mediaTable.deletingAt)))
       .returning({ id: mediaTable.id });
     if (updated.length === 0) await removeStoredFile(config.storageDir, relative);
     return step("thumbnail", THUMBNAIL_LABEL, "succeeded");
@@ -591,10 +592,13 @@ export function createDeleteMediaHandler(): JobHandler {
 
       // 3. Sous verrou : dernier contrôle d'usage, puis suppression de la ligne.
       await run.setSteps(steps("succeeded", "running"), "local");
+      // Relue sous verrou : une vignette a pu être enregistrée depuis la lecture du média (T75b).
+      let thumbnailPath = media.thumbnailPath;
       try {
         await db.transaction(async (tx) => {
-          const [row] = await tx.select({ id: mediaTable.id }).from(mediaTable).where(mediaRow(media)).for("update");
+          const [row] = await tx.select({ thumbnailPath: mediaTable.thumbnailPath }).from(mediaTable).where(mediaRow(media)).for("update");
           if (!row) return;
+          thumbnailPath = row.thumbnailPath;
           if ((await findMediaUsage(tx, run.access, media.id)).length > 0) throw new MediaUsedMeanwhileError();
           await tx.delete(mediaTable).where(mediaRow(media));
         });
@@ -608,7 +612,7 @@ export function createDeleteMediaHandler(): JobHandler {
       }
       const relative = mediaFilePath(media);
       if (relative) await removeStoredFile(config.storageDir, relative);
-      await removeStoredFile(config.storageDir, media.thumbnailPath);
+      await removeStoredFile(config.storageDir, thumbnailPath);
       await run.setSteps(steps("succeeded", "succeeded"), null);
       return { status: "succeeded" };
     },

@@ -9,9 +9,11 @@ import "server-only";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import { formatDateTime } from "@/i18n/format";
 import {
+  THUMBNAIL_RETRY_KEY,
   ValidationError,
   type AccessContext,
   type Job,
+  type Media,
   type MediaUsage,
 } from "@/server/auth";
 import { withRepeatedHourSeason } from "@/server/publish/period";
@@ -103,6 +105,10 @@ async function activeMediaJob(ctx: AccessContext, deps: MediaServiceDeps, mediaI
   );
 }
 
+/** Tâche qui ne refait que la vignette d'un média déjà envoyé : `requestDeletion` la retire (T75b). */
+const onlyThumbnail = (job: Job, media: Pick<Media, "xiboMediaId">) =>
+  job.type === "upload_media" && job.payload[THUMBNAIL_RETRY_KEY] === true && media.xiboMediaId !== null;
+
 function reuseOrRefuse(job: Job): Job {
   if (job.type === "delete_media") return job;
   throw new ValidationError({ key: "mediaError.stillUploading" });
@@ -120,7 +126,7 @@ export async function deleteMedia(
   assertMediaId(mediaId);
   const media = await deps.data.media.get(ctx, mediaId);
   const existing = await activeMediaJob(ctx, deps, media.id);
-  if (existing) return reuseOrRefuse(existing);
+  if (existing && !onlyThumbnail(existing, media)) return reuseOrRefuse(existing);
 
   // Contrôle d'usage, passage « en cours de suppression » et création de la
   // tâche dans une seule transaction : en cas d'échec, rien n'est écrit (pas
@@ -131,8 +137,10 @@ export async function deleteMedia(
   } catch (error) {
     // Une autre tâche sur ce média vient d'être créée en même temps.
     const concurrent = isUniqueViolation(error) ? await activeMediaJob(ctx, deps, media.id) : undefined;
-    if (concurrent) return reuseOrRefuse(concurrent);
-    throw error;
+    if (!concurrent) throw error;
+    if (!onlyThumbnail(concurrent, media)) return reuseOrRefuse(concurrent);
+    // Tâche de vignette créée juste à cet instant (une seule par média) : un second essai la retire.
+    request = await deps.data.media.requestDeletion(ctx, media.id);
   }
   if (request.usage.length > 0 || !request.job) throw new MediaInUseError(request.usage);
   return request.job;

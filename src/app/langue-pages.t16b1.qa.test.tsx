@@ -14,7 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { en } from "@/i18n/en";
 import { fr } from "@/i18n/fr";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
-import { alerts, auditLog, jobs, media, restaurants, screenItems, screens, serviceState, sessions, userRestaurants, users } from "@/server/db/schema";
+import { alerts, auditLog, jobs, media, restaurants, screenItems, screens, sessions, userRestaurants, users } from "@/server/db/schema";
 import { MOV_NEEDS_CONVERSION } from "@/server/media/formats";
 import { PUBLISH_MEDIA_DELETING, PUBLISH_MEDIA_NOT_READY, SCREEN_NOT_READY } from "@/server/publish/state";
 import { CAPTURE_GAVE_UP_OFFLINE } from "@/server/screens/capture-errors";
@@ -293,8 +293,11 @@ describe("QA T16b1 — commerçant en anglais, données difficiles", () => {
   it("chaque état de la publication, page « modifier un écran » en anglais", async () => {
     await as("a", "en");
     const { db } = f.handle;
-    // T73 : « the Tevee team has been notified » suppose que les e-mails d'alerte partent.
-    await db.insert(serviceState).values({ emailEnabled: true });
+    // T75b : « the Tevee team has been notified » suppose que l'e-mail de l'alerte de cette tâche est parti.
+    const [publication] = await db.select().from(jobs).where(eq(jobs.type, "publish"));
+    await db
+      .insert(alerts)
+      .values({ clientId: f.ids.A, type: "job_failed", message: "x", targetType: "job", targetId: publication!.id, details: { screenId: publication!.payload.screenId }, notifiedAt: new Date() });
     const set = async (values: Partial<typeof jobs.$inferInsert>) =>
       db.update(jobs).set(values).where(eq(jobs.type, "publish"));
     const step = (s: string, status: "pending" | "running" | "succeeded" | "failed" | "waiting") => ({ key: s, label: s, status });

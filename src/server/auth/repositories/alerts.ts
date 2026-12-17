@@ -224,6 +224,30 @@ export function alertsRepository(db: Database) {
     },
 
     /**
+     * L'e-mail de l'alerte ouverte par l'échec de cette tâche est-il vraiment
+     * parti (T75b) ? Un oui ou un non, pour ne dire « l'équipe Tevee est
+     * prévenue » que si c'est vrai. Tâche d'un autre client : non.
+     */
+    async jobAlertEmailed(ctx: AccessContext, jobId: string): Promise<boolean> {
+      const scope = resolveScope(ctx);
+      assertIdentifier(jobId, "tâche");
+      const [row] = await db
+        .select({ notifiedAt: alerts.notifiedAt })
+        .from(alerts)
+        .where(
+          and(
+            visibleCondition(db, scope),
+            eq(alerts.type, JOB_FAILED_ALERT),
+            eq(alerts.targetType, "job"),
+            eq(alerts.targetId, jobId),
+          ),
+        )
+        .orderBy(desc(alerts.createdAt), desc(alerts.id))
+        .limit(1);
+      return row !== undefined && row.notifiedAt !== null;
+    },
+
+    /**
      * Équipe Tevee (hors espace) : nombre d'alertes ouvertes par client
      * (clé `null` : alertes sans client, ex. « Xibo injoignable »).
      */

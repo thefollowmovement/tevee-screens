@@ -21,7 +21,8 @@ export function serviceStateRepository(db: Database) {
     /**
      * Les e-mails d'alerte partent-ils, d'après le worker (réglés, pas en
      * échec) ? Seule lecture ouverte aux commerçants (T73) : un oui ou un non,
-     * pour ne dire « L'équipe Tevee est prévenue » que si c'est vrai. Non si
+     * pour ne dire « L'équipe Tevee est prévenue » d'un écran hors ligne que si
+     * c'est vrai (publication ratée : `alerts.jobAlertEmailed`, T75b). Non si
      * le worker n'a encore rien écrit.
      */
     async alertEmailsWork(ctx: AccessContext): Promise<boolean> {

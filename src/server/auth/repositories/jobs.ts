@@ -156,6 +156,34 @@ export async function insertJob(tx: Executor, ctx: AccessContext, input: JobCrea
   return row!;
 }
 
+/**
+ * Clé du payload d'une tâche `upload_media` qui ne fait que redonner une chance
+ * à la vignette d'un média déjà envoyé (T73). Tâche interne : elle n'empêche pas
+ * de supprimer le média et ne compte pas dans son état (T75b).
+ */
+export const THUMBNAIL_RETRY_KEY = "thumbnailRetry";
+const isThumbnailRetry = sql`${jobs.payload} ->> ${THUMBNAIL_RETRY_KEY}::text = 'true'`;
+
+/**
+ * Demande de suppression d'un média déjà envoyé (T75b) : retire sa tâche de
+ * vignette encore active, même prise par le worker. Celui-ci n'écrit alors plus
+ * rien dans la tâche, et ne pose pas de vignette sur un média en suppression.
+ * Si la suppression échoue, la vignette pourra être redemandée.
+ */
+export async function dropActiveThumbnailRetry(tx: Executor, clientId: string, mediaId: string): Promise<void> {
+  await tx
+    .delete(jobs)
+    .where(
+      and(
+        eq(jobs.type, "upload_media"),
+        eq(jobs.clientId, clientId),
+        inArray(jobs.status, [...ACTIVE_STATUSES]),
+        sql`${jobs.payload} ->> 'mediaId' = ${mediaId}`,
+        isThumbnailRetry,
+      ),
+    );
+}
+
 /** Suppression de ce média en cours (tâche `delete_media` active) ? */
 export async function hasActiveDeleteMediaJob(tx: Executor, clientId: string, mediaId: string): Promise<boolean> {
   const [row] = await tx
@@ -265,6 +293,8 @@ export function jobsRepository(db: Database) {
      * récente à la plus ancienne (date de création puis identifiant).
      * `type` (T14h) : seulement les tâches de ce type (ex. la dernière tâche de
      * suppression et la tâche de suppression active, pour l'équipe Tevee).
+     * Sans les tâches qui ne refont que la vignette (T75b) : elles cacheraient
+     * l'échec d'une suppression.
      * Regroupement par (client de la tâche, média) (T14i) : pour l'équipe
      * Tevee (tous les clients), une tâche d'un autre client qui citerait le
      * même identifiant de média ne remplace jamais celle du propriétaire.
@@ -290,6 +320,7 @@ export function jobsRepository(db: Database) {
         // Comme la médiathèque : seul un identifiant écrit en texte compte.
         sql`jsonb_typeof(${jobs.payload} -> 'mediaId') = 'string'`,
         inArray(mediaKey, [...mediaIds]),
+        sql`(${isThumbnailRetry}) IS NOT TRUE`,
       );
       const latestOf = (condition: SQL | undefined) =>
         db

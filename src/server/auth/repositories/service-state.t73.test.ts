@@ -50,14 +50,14 @@ describe("serviceState.alertEmailsWork", () => {
 });
 
 describe("« l'équipe Tevee est prévenue »", () => {
-  it("publication en échec, et alerte d'écran déjà envoyée : seulement si les e-mails partent ; rien pour l'autre client", async () => {
-    await b.handle.db.insert(jobs).values({
+  it("publication en échec : seulement si l'e-mail de son alerte est parti (T75b) ; alerte d'écran déjà envoyée : seulement si les e-mails partent ; rien pour l'autre client", async () => {
+    const [failed] = await b.handle.db.insert(jobs).values({
       clientId: b.ids.A,
       type: "publish",
       status: "failed",
       payload: { screenId: b.ids.screen1 },
       error: "panne",
-    });
+    }).returning();
     await b.handle.db.insert(alerts).values({
       clientId: b.ids.A,
       type: "screen_offline",
@@ -77,9 +77,11 @@ describe("« l'équipe Tevee est prévenue »", () => {
     expect(await told()).toEqual([false, false, false]);
     expect((await getPublicationState(b.ctx.a, b.ids.screen1, data)).message).toContain("si cela continue, contactez l'équipe Tevee");
     await set({ emailEnabled: true });
+    expect(await told()).toEqual([false, false, true]);
+    await b.handle.db.insert(alerts).values({ clientId: b.ids.A, type: "job_failed", message: "x", targetType: "job", targetId: failed!.id, notifiedAt: new Date() });
     expect(await told()).toEqual([true, true, true]);
     await set({ emailFailingSince: new Date() });
-    expect(await told()).toEqual([false, false, false]);
+    expect(await told()).toEqual([true, true, false]);
     await set({ emailFailingSince: null });
     expect((await loadClientAlerts(b.ctx.b, new Date(), { data })).teamNotifiedScreenIds.size).toBe(0);
     await expect(getPublicationState(b.ctx.b, b.ids.screen1, data)).rejects.toThrow();
