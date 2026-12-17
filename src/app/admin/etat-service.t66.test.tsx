@@ -57,7 +57,7 @@ async function setup(patch: Partial<typeof serviceState.$inferInsert> | null, la
 async function section(): Promise<{ html: string; text: string; button: string | undefined }> {
   const Page = (await import("./page")).default;
   const all = renderToStaticMarkup((await Page({ searchParams: Promise.resolve({}) } as never)) as ReactElement);
-  const html = /<section[^>]*data-testid="etat-service".*?<\/section>/s.exec(all)![0];
+  const html = /<section[^>]*data-testid="etat-service"[\s\S]*?<\/section>/.exec(all)![0];
   const text = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
   return { html, text, button: /<button[^>]*>/.exec(html)?.[0] };
 }
@@ -98,7 +98,7 @@ describe("/admin : e-mails d'alerte", () => {
     await setup({ emailEnabled: false, emailDisabledReason: "ALERT_EMAIL_TO manquant(s)" });
     const s = await section();
     expect(s.text).toContain("E-mails d'alerte : éteints. Pour les recevoir");
-    expect(s.html).toMatch(/<details.*ALERT_EMAIL_TO manquant/s);
+    expect(s.html).toMatch(/<details[\s\S]*ALERT_EMAIL_TO manquant/);
     expect(s.button).toBeUndefined();
     expect((await press()).message).toMatch(/éteints/);
     expect((await f.handle.db.select().from(serviceState))[0]!.emailTestStatus).toBeNull();
@@ -109,7 +109,7 @@ describe("/admin : e-mails d'alerte", () => {
     const s = await section();
     expect(s.html).toMatch(/role="alert"[^>]*data-testid="etat-emails"/);
     expect(s.text).toMatch(/Attention : e-mails d'alerte en échec depuis le 17\/12\/2026 06:12 \( ?heure de Paris\)/);
-    expect(s.html).toMatch(/<details.*&lt;b&gt;refus/s);
+    expect(s.html).toMatch(/<details[\s\S]*&lt;b&gt;refus/);
     expect(s.html).not.toMatch(/<details[^>]*open/);
   });
 });
@@ -136,7 +136,7 @@ describe("/admin : e-mail d'essai", () => {
     await set({ emailTestStatus: "failed", emailTestError: "ECONNREFUSED" });
     s = await section();
     expect(s.text).toContain("L'e-mail d'essai n'est pas parti");
-    expect(s.html).toMatch(/<details.*ECONNREFUSED/s);
+    expect(s.html).toMatch(/<details[\s\S]*ECONNREFUSED/);
     await set({ emailTestStatus: "pending", emailTestRequestedAt: ago(11), emailTestFinishedAt: null });
     s = await section();
     expect(s.text).toContain("Il ne partira plus.");
