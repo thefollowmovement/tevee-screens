@@ -225,6 +225,12 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_request_buffering off;
         proxy_read_timeout 300s;
+
+        # Fichier refusé en plein envoi (serveur plein, mauvais format) : le
+        # message s'affiche en 2 secondes environ, au lieu de 30 au pire. Si
+        # « Envoi interrompu » s'affiche à la place du message (possible sous
+        # Windows, pas vérifié), retirez cette ligne.
+        lingering_time 2s;
     }
 }
 ```

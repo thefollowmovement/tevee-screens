@@ -112,7 +112,7 @@ function alertMessage(free: number, threshold: number, { reserveBytes }: Storage
   return (
     `Il restait ${formatDiskSize("fr", free)} de libre sur le disque du serveur (STORAGE_DIR) à l'ouverture de cette alerte, sous le seuil de ${formatDiskSize("fr", threshold)}. ` +
     refusal +
-    "Si le disque se remplit, la base de données peut aussi s'arrêter. À faire : supprimer les plus anciennes sauvegardes ou d'autres fichiers inutiles sur le serveur, ou agrandir le disque (docs/installation.md, « Pannes courantes »). L'alerte se ferme seule quand la place revient."
+    "Si le disque se remplit, la base de données peut aussi s'arrêter. À faire : agrandir le disque, ou supprimer d'autres gros fichiers inutiles sur le serveur (docs/installation.md, « Pannes courantes »). Supprimer d'anciennes sauvegardes libère peu de place : elles partagent leurs fichiers. L'alerte se ferme seule quand la place revient."
   );
 }
 
