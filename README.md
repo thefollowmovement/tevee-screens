@@ -3,6 +3,7 @@
 Interface simple et multi-clients pour piloter les écrans d'affichage dynamique Tevee, branchée sur Xibo.
 
 - Ce que fait l'app : `docs/produit.md`
+- **Installer sur un serveur et mettre à jour : `docs/installation.md`**
 - Où en est le projet : `docs/journal.md` (lire l'entrée du haut) et `docs/backlog.md`
 - Règles de l'équipe d'agents : `CLAUDE.md`
 
@@ -21,7 +22,7 @@ cp .env.example .env.local  # valeurs factices : base PGlite en mémoire, Xibo s
 npm run dev                 # ouvre l'app sur http://localhost:3000
 ```
 
-Autres commandes : `npm run check` (lint + types + tests), `npm run build`, `npm run mock:xibo` (Xibo simulé), `npm run db:generate` (génère une migration SQL après un changement de `src/server/db/schema.ts`), `npm run db:seed` (données de démonstration : 2 clients, 1 admin, écrans, médias, campagnes ; à lancer avec `DATABASE_URL=pglite:./.pglite/dev` pour les garder ; refuse une base PostgreSQL sauf avec `-- --force-postgres`).
+Autres commandes : `npm run check` (lint + types + tests), `npm run build`, `npm run mock:xibo` (Xibo simulé), `npm run db:generate` (génère une migration SQL après un changement de `src/server/db/schema.ts`), `npm run db:migrate` (met la base de `.env.local` à jour : indispensable avec PostgreSQL, à l'installation et à chaque nouvelle version), `npm run db:seed` (données de démonstration : 2 clients, 1 admin, écrans, médias, campagnes ; à lancer avec `DATABASE_URL=pglite:./.pglite/dev` pour les garder ; refuse une base PostgreSQL sauf avec `-- --force-postgres`).
 
 ## Connexion
 
@@ -49,7 +50,7 @@ npm run create-admin                    # demande l'e-mail et le mot de passe (1
 npm run create-admin -- --email mehdi@exemple.fr --name "Mehdi"
 ```
 
-Relancé avec le même e-mail, il remplace le mot de passe (et déconnecte les appareils de ce compte). Pour une base PostgreSQL, ajouter `-- --force-postgres`. En production (l'app refuse de démarrer sinon) : `BETTER_AUTH_SECRET` = valeur aléatoire d'au moins 32 caractères, `BETTER_AUTH_URL` = adresse publique en `https://`. Derrière un proxy (nginx, Caddy…), mettre `TRUSTED_PROXY_HOPS=1` pour que la limitation des tentatives voie la vraie adresse IP des visiteurs (voir `.env.example`).
+Il lit `DATABASE_URL` dans `.env.local` et refuse une base en mémoire (le compte serait perdu). Relancé avec le même e-mail, il remplace le mot de passe (et déconnecte les appareils de ce compte). Pour une base PostgreSQL, lancer d'abord `npm run db:migrate`, puis ajouter `-- --force-postgres`. En production (l'app refuse de démarrer sinon) : `BETTER_AUTH_SECRET` = valeur aléatoire d'au moins 32 caractères, `BETTER_AUTH_URL` = adresse publique en `https://`. Derrière un proxy (nginx, Caddy…), mettre `TRUSTED_PROXY_HOPS=1` pour que la limitation des tentatives voie la vraie adresse IP des visiteurs (voir `.env.example`).
 
 ### Parcours de bout en bout (Playwright)
 
@@ -76,6 +77,6 @@ Stockage (`STORAGE_DIR`) : l'app et le worker doivent utiliser le **même** doss
 
 **Dépendances du worker** : il a besoin de `tsx`, qui est une dépendance de développement. Sur la machine du worker, installer avec `npm ci`, jamais avec `npm ci --omit=dev` (ni avec `NODE_ENV=production` pendant l'installation, qui a le même effet) : sinon il ne démarre pas.
 
-En service (systemd, Docker…), lancer directement `node --conditions=react-server --import tsx src/worker/index.ts` avec `NODE_ENV=production` et les variables d'environnement du service plutôt que `npm run worker` ou l'exécutable `tsx` : `npm run` ne transmet pas toujours SIGTERM au worker, et `tsx` le fait tourner dans un processus enfant qu'il peut tuer net sur une machine chargée ; dans les deux cas l'arrêt propre serait coupé. Régler le délai d'arrêt du superviseur à **au moins 30 s + la durée d'une tâche longue** : Docker tue après 10 s par défaut (`stop_grace_period` dans compose, ou `docker stop -t`), systemd après 90 s (`TimeoutStopSec`). Si la connexion du verrou « un seul worker » est perdue (PostgreSQL redémarré), le worker s'arrête avec le code 1 : il doit être relancé par le superviseur (`Restart=always` pour systemd, `restart: always` pour Docker).
+Services systemd prêts à copier : `docs/installation.md`. En service (systemd, Docker…), lancer directement `node --conditions=react-server --import tsx src/worker/index.ts` avec `NODE_ENV=production` et les variables d'environnement du service plutôt que `npm run worker` ou l'exécutable `tsx` : `npm run` ne transmet pas toujours SIGTERM au worker, et `tsx` le fait tourner dans un processus enfant qu'il peut tuer net sur une machine chargée ; dans les deux cas l'arrêt propre serait coupé. Régler le délai d'arrêt du superviseur à **au moins 30 s + la durée d'une tâche longue** : Docker tue après 10 s par défaut (`stop_grace_period` dans compose, ou `docker stop -t`), systemd après 90 s (`TimeoutStopSec`). Si la connexion du verrou « un seul worker » est perdue (PostgreSQL redémarré), le worker s'arrête avec le code 1 : il doit être relancé par le superviseur (`Restart=always` pour systemd, `restart: always` pour Docker).
 
 Attention : une base PGlite n'est utilisable que par un seul processus. Avec `DATABASE_URL=pglite:…`, le worker a sa propre base, séparée de celle de `npm run dev`. Pour que l'app et le worker partagent les données, utiliser une base PostgreSQL (`DATABASE_URL=postgres://…`).

@@ -1,0 +1,330 @@
+# Installer et mettre à jour Tevee Screens
+
+Ce guide s'adresse à quelqu'un qui sait copier des commandes dans un terminal Linux, sans être développeur.
+
+**Ce qui a été essayé** : la création de la base, sa mise à jour, la création de l'admin, les refus de démarrer, le worker (avec le Xibo simulé), la sauvegarde et la restauration, sur PostgreSQL 16. **Les parties systemd et nginx n'ont pas pu être essayées** : avancez pas à pas et vérifiez chaque étape. systemd a été choisi faute de réponse sur ce point ; Docker reste possible plus tard.
+
+**Copiez les commandes une par une**, et lisez ce qui s'affiche avant de passer à la suivante.
+
+Les adresses et mots de passe de ce guide sont faux. Remplacez partout :
+
+| Dans le guide | Par |
+|---|---|
+| `ecrans.example.com` | l'adresse publique de votre application |
+| `xibo.example.com` | l'adresse de votre Xibo |
+| `MOT-DE-PASSE-BASE` | le mot de passe créé à l'étape 2 |
+| `ADRESSE-DU-DEPOT` | l'adresse du dépôt GitHub (bouton « Code » sur GitHub) |
+
+## Ce qui va tourner
+
+- **L'application** : le site que voient les commerçants et l'équipe Tevee.
+- **Le worker** : un deuxième programme, sans page web. Il parle à Xibo, publie, surveille les écrans. Sans lui, rien ne part sur les écrans.
+- **PostgreSQL** : la base de données, partagée par les deux.
+- **nginx** : reçoit les visiteurs en https et les envoie à l'application.
+
+## 1. Installer les programmes
+
+Il faut une machine Linux (les commandes ci-dessous sont pour Debian ou Ubuntu), un compte qui peut utiliser `sudo`, et un nom de domaine qui pointe déjà vers cette machine.
+
+```bash
+sudo apt update
+sudo apt install -y git curl postgresql ffmpeg nginx certbot python3-certbot-nginx
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+```
+
+Vérifiez :
+
+```bash
+node --version      # v22.9 ou plus récent dans la série 22
+command -v node     # /usr/bin/node (sinon, adaptez les fichiers de l'étape 7)
+ffmpeg -version     # sans ffmpeg, les vidéos partent telles quelles et sans vignette
+```
+
+Créez l'utilisateur dédié `tevee` et le dossier des fichiers envoyés (médias, captures), **en dehors** du dossier du code :
+
+```bash
+sudo useradd --system --create-home --home-dir /srv/tevee --shell /bin/bash tevee
+sudo install -d -o tevee -g tevee -m 750 /var/lib/tevee-screens
+```
+
+## 2. Créer la base
+
+Fabriquez un mot de passe fait seulement de lettres et de chiffres (d'autres caractères peuvent rendre l'adresse de la base illisible), et notez-le :
+
+```bash
+openssl rand -hex 24
+```
+
+Créez l'utilisateur de la base (le mot de passe est demandé deux fois), puis la base :
+
+```bash
+sudo -u postgres createuser --pwprompt tevee
+sudo -u postgres createdb --owner=tevee --encoding=UTF8 --template=template0 tevee
+```
+
+## 3. Récupérer le code
+
+```bash
+sudo -iu tevee
+git clone --branch main ADRESSE-DU-DEPOT app
+cd app
+```
+
+`main` est la version validée par Mehdi. Si le dépôt est privé, GitHub demande un nom d'utilisateur et un jeton d'accès (pas votre mot de passe).
+
+**Restez connecté en `tevee`, dans le dossier `/srv/tevee/app`, jusqu'à la fin de l'étape 6.** Pour y revenir plus tard : `sudo -iu tevee`, puis `cd app`.
+
+## 4. Régler le fichier d'environnement
+
+```bash
+cp .env.example .env.local
+chmod 600 .env.local        # lisible seulement par l'utilisateur tevee : il contient les mots de passe
+openssl rand -base64 32     # le secret à coller dans BETTER_AUTH_SECRET
+nano .env.local
+```
+
+Lignes à régler (les autres peuvent rester telles quelles ; elles sont expliquées dans `.env.example`) :
+
+```bash
+DATABASE_URL=postgres://tevee:MOT-DE-PASSE-BASE@127.0.0.1:5432/tevee
+XIBO_URL=https://xibo.example.com
+XIBO_CLIENT_ID=identifiant-factice
+XIBO_CLIENT_SECRET=secret-factice-a-remplacer
+BETTER_AUTH_SECRET=colle-ici-le-resultat-de-openssl
+BETTER_AUTH_URL=https://ecrans.example.com
+TRUSTED_PROXY_HOPS=1
+STORAGE_DIR=/var/lib/tevee-screens
+```
+
+- `XIBO_CLIENT_ID` et `XIBO_CLIENT_SECRET` viennent de Xibo : menu Applications, ajouter une application de type « client credentials ». Le secret fait 16 caractères au moins.
+- `BETTER_AUTH_SECRET` : 32 caractères au moins. Ne le changez plus ensuite.
+- `BETTER_AUTH_URL` : l'adresse publique, obligatoirement en `https://`.
+- `TRUSTED_PROXY_HOPS=1` : un seul proxy (nginx) devant l'application.
+- `STORAGE_DIR` : le même dossier pour l'application et le worker, et jamais partagé avec une autre installation.
+- E-mails d'alerte (facultatif) : `ALERT_SMTP_URL`, `ALERT_EMAIL_TO` et `ALERT_EMAIL_FROM`, les trois ensemble.
+- N'ajoutez pas `NODE_ENV` dans ce fichier : les services de l'étape 7 s'en chargent.
+- Évitez `$`, `#`, les guillemets et les espaces dans les valeurs.
+
+## 5. Installer, mettre la base à jour, construire
+
+```bash
+npm ci                # jamais « npm ci --omit=dev » : le worker ne démarrerait plus
+npm run db:migrate    # crée les tables
+npm run build
+```
+
+`npm run db:migrate` répond « Base mise à jour : … migrations appliquées. » Relancée, elle répond « La base est déjà à jour. » On peut la relancer sans risque.
+
+## 6. Créer le compte admin
+
+```bash
+npm run create-admin -- --force-postgres
+```
+
+La commande demande l'e-mail, puis le mot de passe (12 caractères au moins ; rien ne s'affiche pendant la frappe). `--force-postgres` confirme que c'est bien la vraie base. Relancée avec le même e-mail, elle remplace le mot de passe.
+
+Quittez ensuite l'utilisateur `tevee` :
+
+```bash
+exit
+```
+
+## 7. Créer les deux services
+
+Premier fichier : `sudo nano /etc/systemd/system/tevee-app.service`
+
+```ini
+[Unit]
+Description=Tevee Screens - application
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=tevee
+Group=tevee
+WorkingDirectory=/srv/tevee/app
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Restart=always
+RestartSec=10
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Deuxième fichier : `sudo nano /etc/systemd/system/tevee-worker.service`
+
+```ini
+[Unit]
+Description=Tevee Screens - worker
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=tevee
+Group=tevee
+WorkingDirectory=/srv/tevee/app
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node --env-file=.env.local --conditions=react-server --import tsx src/worker/index.ts
+Restart=always
+RestartSec=10
+KillMode=mixed
+TimeoutStopSec=20min
+
+[Install]
+WantedBy=multi-user.target
+```
+
+- L'application lit `.env.local` toute seule ; le worker le lit grâce à `--env-file`.
+- `-H 127.0.0.1` : l'application n'est joignable que par nginx, pas directement depuis internet.
+- `TimeoutStopSec=20min` : à l'arrêt, le worker finit la tâche en cours. Préparer puis envoyer une grosse vidéo peut prendre plus d'un quart d'heure. D'habitude, l'arrêt prend quelques secondes.
+- Un seul worker par base : un deuxième s'arrête tout de suite.
+
+Démarrez les deux :
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now tevee-app tevee-worker
+systemctl status tevee-app tevee-worker
+```
+
+## 8. Mettre nginx devant, en https
+
+Créez le fichier : `sudo nano /etc/nginx/sites-available/tevee-screens`
+
+```nginx
+server {
+    listen 80;
+    server_name ecrans.example.com;
+
+    # Une vidéo peut peser 300 Mo. Un peu plus ici, pour que ce soit
+    # l'application qui refuse un fichier trop lourd, avec un message clair.
+    client_max_body_size 310m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_request_buffering off;
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+Activez-le, puis demandez le certificat https (gratuit, renouvelé tout seul) :
+
+```bash
+sudo ln -s /etc/nginx/sites-available/tevee-screens /etc/nginx/sites-enabled/
+sudo nginx -t
+sudo systemctl reload nginx
+sudo certbot --nginx -d ecrans.example.com
+```
+
+Si certbot propose de rediriger http vers https, acceptez. Les lignes `Host`, `X-Forwarded-Host` et `X-Forwarded-For` sont nécessaires : sans elles, l'envoi de médias est refusé ou la protection contre les essais de mots de passe voit tous les visiteurs comme un seul.
+
+## 9. Vérifier que tout marche
+
+1. `systemctl status tevee-app tevee-worker` : les deux sont « active (running) ».
+2. `sudo journalctl -u tevee-worker -n 50` : on lit « Verrou « un seul worker » pris sur la base. », puis « Démarrage : synchro toutes les 60 s… », sans ligne d'erreur ensuite.
+3. `sudo journalctl -u tevee-app -n 50` : pas de ligne « Configuration invalide » ni « Le serveur ne démarre pas ».
+4. Ouvrez `https://ecrans.example.com` et connectez-vous avec le compte admin.
+5. Après une minute, les écrans déclarés dans Xibo apparaissent, à attribuer à un client.
+6. Dans l'espace d'un client de test, envoyez une image puis une vidéo : la vignette doit apparaître.
+7. Redémarrez la machine (`sudo reboot`) et vérifiez que le site revient tout seul.
+
+## Mettre à jour
+
+Faites les étapes **dans cet ordre**. Le site est coupé pendant l'opération.
+
+**1. Sauvegarder et arrêter.** On arrête avant de copier : rien ne change pendant la sauvegarde.
+
+```bash
+sudo systemctl stop tevee-app tevee-worker
+sudo install -d -m 700 /var/backups/tevee
+sudo -u postgres pg_dump --format=custom tevee | sudo tee /var/backups/tevee/base.dump > /dev/null
+sudo tar -C /var/lib -cf /var/backups/tevee/fichiers.tar tevee-screens
+sudo ls -lh /var/backups/tevee
+```
+
+Aucune commande ne doit afficher d'erreur, et les deux fichiers ne doivent pas être vides. La commande remplace la sauvegarde précédente : copiez d'abord l'ancienne ailleurs si vous voulez la garder. `.env.local` n'est pas dans cette sauvegarde : gardez-en une copie en lieu sûr.
+
+**2. Noter la version actuelle, puis prendre la nouvelle.**
+
+```bash
+sudo -iu tevee
+cd app
+git rev-parse --short HEAD    # NOTEZ ce code : il sert pour revenir en arrière
+git pull --ff-only
+npm ci
+npm run db:migrate
+npm run build
+exit
+```
+
+Si une commande affiche une erreur, arrêtez-vous là : ne lancez pas la suivante.
+
+**3. Redémarrer.**
+
+```bash
+sudo systemctl start tevee-app tevee-worker
+```
+
+Puis refaites les vérifications 1 à 4 de l'étape 9. Regardez aussi si `.env.example` contient de nouvelles lignes à ajouter dans `.env.local`.
+
+Si vous oubliez `npm run db:migrate`, l'application et le worker refusent de démarrer et l'écrivent dans leur journal.
+
+## Revenir en arrière
+
+À faire si la nouvelle version pose problème. **Ce qui a été fait dans l'application depuis la sauvegarde est perdu**, et les écrans peuvent garder dans Xibo des contenus que la base restaurée ne connaît plus : vérifiez ensuite la page admin « Écarts avec Xibo ».
+
+```bash
+sudo systemctl stop tevee-app tevee-worker
+
+# Base et fichiers : toujours les deux ensemble, de la même sauvegarde
+sudo -u postgres dropdb tevee
+sudo -u postgres createdb --owner=tevee --encoding=UTF8 --template=template0 tevee
+sudo cat /var/backups/tevee/base.dump | sudo -u postgres pg_restore --dbname=tevee --exit-on-error
+sudo mv /var/lib/tevee-screens /var/lib/tevee-screens.avant-retour
+sudo tar -C /var/lib -xf /var/backups/tevee/fichiers.tar
+
+# Code : remplacez CODE-NOTE par le code noté pendant la mise à jour
+sudo -iu tevee
+cd app
+git checkout CODE-NOTE
+npm ci
+npm run db:migrate            # doit répondre « La base est déjà à jour. »
+npm run build
+exit
+
+sudo systemctl start tevee-app tevee-worker
+```
+
+Quand tout va bien, supprimez `/var/lib/tevee-screens.avant-retour`. Pour la mise à jour suivante, faites `git checkout main` avant `git pull --ff-only`.
+
+## Pannes courantes
+
+Le premier réflexe est de lire le journal : `sudo journalctl -u tevee-app -n 50` ou `sudo journalctl -u tevee-worker -n 50`.
+
+| Ce que vous voyez | Ce qu'il faut faire |
+|---|---|
+| « La base de données est en retard… » | `sudo -iu tevee`, `cd app`, `npm run db:migrate`. Les services se relancent seuls en 10 secondes. |
+| « La base de données est plus récente… » | Le code est plus ancien que la base : reprenez la version récente, ou restaurez la sauvegarde (« Revenir en arrière »). |
+| « la base de données ne répond pas » | `systemctl status postgresql`, puis vérifiez l'hôte et le port dans `DATABASE_URL`. |
+| « PostgreSQL refuse la connexion » | Mauvais utilisateur ou mot de passe dans `DATABASE_URL`. Pour en changer : `sudo -u postgres psql -c '\password tevee'`. |
+| « droits insuffisants » | La base n'appartient pas à `tevee` : elle a été créée sans `--owner=tevee`. |
+| « DATABASE_URL manquant » ou « base en mémoire » | Vous n'êtes pas dans `/srv/tevee/app`, ou `.env.local` n'est pas réglé. |
+| « Configuration invalide, le serveur ne démarre pas » | La suite de la ligne dit quelle valeur de `.env.local` corriger. |
+| « Un autre worker tourne déjà sur cette base » | Un worker a été lancé à la main, ou l'ancien finit sa tâche. Arrêtez celui qui est en trop. |
+| Le worker ne trouve pas `tsx` | Les outils ont été installés avec `--omit=dev` : relancez `npm ci`. |
+| Page « 502 Bad Gateway » | nginx marche, mais pas l'application : lisez le journal de `tevee-app`. |
+| Erreur « 413 » pendant l'envoi d'un média | `client_max_body_size` manque ou est trop petit dans nginx. |
+| « Envoi refusé par sécurité » pendant l'envoi d'un média | Vérifiez les lignes `Host` et `X-Forwarded-Host` de nginx. |
+| Les pages s'affichent, mais rien n'arrive sur les écrans | Le worker est arrêté, ou Xibo ne répond pas : lisez le journal de `tevee-worker`. |
+| Vidéos sans vignette | `ffmpeg` manque : `sudo apt install ffmpeg`, puis redémarrez les deux services. |
+
+Après un changement dans `.env.local` : `sudo systemctl restart tevee-app tevee-worker`.
