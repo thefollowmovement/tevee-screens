@@ -2,7 +2,7 @@
 // adresses example.com uniquement).
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readAlertEmailConfig, redactSmtpSecrets, isAlertEmailConfigured } from "@/server/alerts/email-config";
+import { readAlertEmailConfig, redactSmtpSecrets } from "@/server/alerts/email-config";
 import { alerts } from "@/server/db/schema";
 import { createDataAccess } from "@/server/auth";
 import type { JobHandlers } from "./jobs/runner";
@@ -50,7 +50,7 @@ describe("configuration de l'e-mail d'alerte", () => {
   it("rien de renseigné : désactivé, avec une raison claire", () => {
     const c = readAlertEmailConfig({});
     expect(c.enabled).toBe(false);
-    expect(isAlertEmailConfigured({})).toBe(false);
+    expect(readAlertEmailConfig({}).enabled).toBe(false);
     if (!c.enabled) expect(c.reason).toMatch(/ALERT_SMTP_URL/);
   });
 

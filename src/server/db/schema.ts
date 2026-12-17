@@ -944,6 +944,7 @@ export const serviceState = pgTable(
     emailTestRequestedAt: timestamp("email_test_requested_at", { withTimezone: true }),
     emailTestStatus: text("email_test_status").$type<"pending" | "sending" | "sent" | "failed">(),
     emailTestFinishedAt: timestamp("email_test_finished_at", { withTimezone: true }),
+    /** Essai raté : l'erreur (identifiants masqués). Essai parti : adresses refusées, nul si aucune (T73). */
     emailTestError: text("email_test_error"),
     /** Place libre (octets) du disque de STORAGE_DIR, et date de la mesure. */
     diskFreeBytes: bigint("disk_free_bytes", { mode: "number" }),

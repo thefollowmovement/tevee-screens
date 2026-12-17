@@ -258,6 +258,12 @@ export const en: Dictionary = {
     "The content was sent, but the screen didn't download it in time. You can try again with “Publish to screen”; the Tevee team has been notified.",
   "publication.failed.confirmed":
     "The content was sent, but we couldn't confirm it's showing with a snapshot. You can try again with “Publish to screen”; the Tevee team has been notified.",
+  "publication.failedNoEmail.sent":
+    "We couldn't send the content. You can try again with “Publish to screen”; if this continues, contact the Tevee team.",
+  "publication.failedNoEmail.downloaded":
+    "The content was sent, but the screen didn't download it in time. You can try again with “Publish to screen”; if this continues, contact the Tevee team.",
+  "publication.failedNoEmail.confirmed":
+    "The content was sent, but we couldn't confirm it's showing with a snapshot. You can try again with “Publish to screen”; if this continues, contact the Tevee team.",
   "publication.interrupted": "Publishing was interrupted by a change the Tevee team made. You can try again with “Publish to screen”.",
   "publication.screenNotReady":
     "This screen isn't ready yet: the Tevee team is finishing setting it up. Try again a little later.",
@@ -454,9 +460,9 @@ export const en: Dictionary = {
   "mediaError.invalidFile": "This file couldn't be read: try again or choose another file.",
   "mediaError.noFile": "No file received: choose a file, then try again.",
   "mediaError.tooLargeAny": "File too large: 20 MB maximum for a picture, 300 MB for a video.",
-  "mediaError.serverError": "Server error: the file wasn't saved. Try again.",
+  "mediaError.serverError": "Server error: the upload didn't go through. Try again.",
   "mediaError.serverFull":
-    "There isn't enough space on the server right now: nothing was saved. Your file isn't the problem, try again later.",
+    "There isn't enough space on the server right now: the upload didn't go through. Your file isn't the problem, try again later.",
   "mediaError.serverFullVideo":
     "There isn't enough space on the server to prepare this video. Your file isn't the problem: try again later.",
   "mediaError.notSameOrigin": "Upload refused for security reasons: reload the page, then try again.",

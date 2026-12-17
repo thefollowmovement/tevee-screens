@@ -41,8 +41,15 @@ export interface AlertMailer {
   /**
    * Envoie l'e-mail. `signal` : abandon de l'envoi (limite dure dépassée) ; le
    * transport SMTP ferme alors sa connexion pour que l'envoi n'aboutisse jamais.
+   * Aboutit dès qu'une adresse au moins est acceptée ; `rejected` : adresses
+   * refusées par le serveur d'e-mail (T73).
    */
-  send(mail: AlertMail, signal?: AbortSignal): Promise<void>;
+  send(mail: AlertMail, signal?: AbortSignal): Promise<{ rejected: string[] } | void>;
+}
+
+/** Adresses refusées, pour le journal et /admin (réglage de l'équipe Tevee), ou nul si aucune. */
+export function rejectedAddresses(result: { rejected: string[] } | void): string | null {
+  return result && result.rejected.length > 0 ? logRedactedText(result.rejected.join(", "), SAFE_MESSAGE_MAX_LENGTH, (t) => t) : null;
 }
 
 export interface AlertNotifier {
@@ -221,10 +228,13 @@ export function createAlertNotifier(options: {
         Promise.resolve().then(() => mailer.send(buildMail(config, claimed, options.appUrl), abort.signal)),
         abandoned,
       ]).then(
-        async () => {
+        async (result) => {
           clearTimeout(hardTimer);
           if (entry.state === "abandoned") return;
           entry.state = "writing";
+          // Refus partiel : noté seulement ; renvoyer ferait des doublons chez ceux qui l'ont reçu.
+          const rejected = rejectedAddresses(result);
+          if (rejected) logger.warn(`E-mail d'alerte parti, sauf pour ces adresses, refusées par le serveur d'e-mail : ${rejected}`);
           await markSent(deps, ids);
           await recordEmailSuccess(deps, deps.now());
         },

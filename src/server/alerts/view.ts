@@ -20,7 +20,6 @@ import { formatPeriodDate } from "@/server/publish/period";
 import { offlineDuration } from "@/server/screens/format";
 import { offlineThresholdMinutes, resolveHeartbeat, type ScreenStateOptions } from "@/server/screens/overview";
 import { computeScreenState } from "@/server/screens/status";
-import { isAlertEmailConfigured } from "./email-config";
 import {
   alertOpenedAtKey,
   alertTypeLabel,
@@ -56,7 +55,8 @@ export interface ClientAlerts {
   recent: ClientAlertView[];
   /**
    * Écrans pour lesquels l'équipe Tevee a VRAIMENT été prévenue par e-mail
-   * (envoi réglé ET alerte « hors ligne » ouverte déjà envoyée). Sert à
+   * (alerte « hors ligne » ouverte déjà envoyée, ET e-mails qui partent
+   * toujours : ni éteints, ni en échec, T73). Sert à
    * n'afficher « L'équipe Tevee est prévenue. » que si c'est vrai.
    */
   teamNotifiedScreenIds: Set<string>;
@@ -70,7 +70,7 @@ export async function loadClientAlerts(
 ): Promise<ClientAlerts> {
   const locale = options.locale ?? "fr";
   const data = options.data ?? getDataAccess();
-  const emailConfigured = options.emailConfigured ?? isAlertEmailConfigured();
+  const emailConfigured = options.emailConfigured ?? (await data.serviceState.alertEmailsWork(ctx));
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
   const heartbeat = await resolveHeartbeat(data, ctx, options.heartbeat);
   const rows = await data.alerts.list(ctx, {

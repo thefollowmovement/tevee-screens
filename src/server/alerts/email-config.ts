@@ -6,8 +6,8 @@
 //   (ou smtp://…:587 avec STARTTLS). Contient un secret : jamais journalisé.
 // - ALERT_EMAIL_TO : destinataire(s), séparés par des virgules ;
 // - ALERT_EMAIL_FROM : expéditeur.
-// Lu par le worker (envoi) et par les pages (« L'équipe Tevee est prévenue. »
-// n'est affiché que si l'envoi est réglé).
+// Lu par le worker seulement ; il note en base si l'envoi est réglé et s'il
+// marche, et les pages lisent cet état (`service_state`, T66, T73).
 
 export type AlertEmailConfig =
   | {
@@ -60,11 +60,6 @@ export function readAlertEmailConfig(env: Record<string, string | undefined> = p
   return { enabled: true, smtpUrl, to, from, server: `${url.protocol}//${url.hostname}:${port}` };
 }
 
-/** L'e-mail d'alerte est-il réglé ? (pour ne jamais promettre « l'équipe Tevee est prévenue » à tort) */
-export function isAlertEmailConfigured(env: Record<string, string | undefined> = process.env): boolean {
-  return readAlertEmailConfig(env).enabled;
-}
-
 /**
  * Niveaux de forme JSON masqués (T14zc) : forme JSON du secret, forme JSON de
  * cette forme (texte sérialisé deux fois), et ainsi de suite. Borné : chaque
@@ -84,6 +79,9 @@ function jsonForms(secret: string): string[] {
   }
   return forms;
 }
+
+/** Plus court, un texte n'est pas masqué : il se trouve partout dans un message ordinaire. */
+const MIN_SECRET_LENGTH = 3;
 
 /** Toutes les formes à masquer : adresse, utilisateur, mot de passe (bruts, décodés, JSON) et base64. */
 function smtpSecretForms(smtpUrl: string): string[] {
@@ -108,12 +106,15 @@ function smtpSecretForms(smtpUrl: string): string[] {
   // autrement (`\"`, `\\`, `\t`…) ; elle doit être masquée elle aussi. T14zc :
   // aussi les formes JSON de la forme JSON (texte sérialisé deux ou trois fois).
   for (const secret of [...secrets]) for (const form of jsonForms(secret)) secrets.add(form);
-  // Base64 du couple « \0utilisateur\0motdepasse » (AUTH PLAIN) et du mot de
-  // passe seul, au cas où un serveur le renverrait.
+  // Base64 du couple « \0utilisateur\0motdepasse » (AUTH PLAIN), et de
+  // l'utilisateur (T73) ou du mot de passe seul (AUTH LOGIN), au cas où un
+  // serveur le renverrait.
   try {
     const url = new URL(smtpUrl);
+    const user = decodeURIComponent(url.username);
+    // Utilisateur de 1 ou 2 caractères : pas masqué, comme en clair (texte trop courant).
+    if (user.length >= MIN_SECRET_LENGTH) secrets.add(Buffer.from(user).toString("base64"));
     if (url.password) {
-      const user = decodeURIComponent(url.username);
       const password = decodeURIComponent(url.password);
       secrets.add(Buffer.from(`\u0000${user}\u0000${password}`).toString("base64"));
       secrets.add(Buffer.from(password).toString("base64"));
@@ -121,7 +122,7 @@ function smtpSecretForms(smtpUrl: string): string[] {
   } catch {
     // rien de plus à retirer
   }
-  return [...secrets].filter((s) => s.length >= 3);
+  return [...secrets].filter((s) => s.length >= MIN_SECRET_LENGTH);
 }
 
 /**

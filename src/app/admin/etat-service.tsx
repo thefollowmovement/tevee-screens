@@ -80,7 +80,10 @@ export function EtatService({
       <div role="status" data-testid="email-essai" data-etat={test?.kind ?? "aucun"}>
         {test && <TestResult test={test} locale={locale} />}
       </div>
-      {test?.kind === "failed" && <Detail text={test.error} locale={locale} />}
+      {/* Même erreur déjà dans l'avertissement ci-dessus : écrite une seule fois (T73). */}
+      {test?.kind === "failed" && !(email.kind === "failing" && email.error === test.error) && (
+        <Detail text={test.error} locale={locale} />
+      )}
       <p data-testid="place-libre" className={disk.low ? "font-semibold text-[#8F1A10]" : undefined}>
         {size === null ? t("admin.state.disk.unknown") : t(disk.low ? "admin.state.disk.low" : "admin.state.disk.free", { size })}
       </p>
@@ -90,17 +93,24 @@ export function EtatService({
 
 function TestResult({ test, locale }: { test: EmailTestState; locale: Locale }) {
   if (test.kind === "waiting") return <p>{adminTranslator(locale)("admin.state.test.waiting")}</p>;
-  const at = test.kind === "sent" || test.kind === "failed" ? test.at : test.requestedAt;
+  const at = "at" in test ? test.at : test.requestedAt;
   return (
-    <p className="font-medium text-prune-noir">
-      <ParisTime
-        locale={locale}
-        text={formatTime(locale, at)}
-        iso={at.toISOString()}
-        template={`admin.state.test.${test.kind}`}
-        parentheses={false}
-      />
-    </p>
+    <>
+      <p className="font-medium text-prune-noir">
+        <ParisTime
+          locale={locale}
+          text={formatTime(locale, at)}
+          iso={at.toISOString()}
+          template={`admin.state.test.${test.kind}`}
+          parentheses={false}
+        />
+      </p>
+      {test.kind === "partial" && (
+        <p className="font-medium break-words text-[#8F1A10]">
+          {adminTranslator(locale)("admin.state.test.rejected", { addresses: test.rejected })}
+        </p>
+      )}
+    </>
   );
 }
 
