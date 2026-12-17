@@ -19,6 +19,7 @@
 // Une erreur ici n'interrompt jamais la synchro ni l'exécution des tâches.
 import { and, eq, inArray, isNull, lt, max, ne, or, sql, type SQL } from "drizzle-orm";
 import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_AUTO_RETRY_KEY, type Job } from "@/server/auth";
+import { JOB_REPLACED_BY_ASSIGNMENT } from "@/server/auth/job-replaced";
 import { alerts, expressBroadcasts, jobs, screens, SYSTEM_JOB_TYPES } from "@/server/db/schema";
 import {
   JOB_FAILED_ALERT,
@@ -209,7 +210,9 @@ const SYNC_SUBJECT_KEYS = new Map<string, "campaignId" | "broadcastId">([
  * tâches font le même arrêt l'une après l'autre. Les deux sont gardées (la
  * deuxième finit le travail si la première échoue), mais seule la plus récente
  * alerte : c'est elle qui dit l'état final de l'écran. Comparé en base, à la
- * microseconde (T33b).
+ * microseconde (T33b). `created_at` est l'heure de début de la transaction, pas
+ * toujours l'ordre réel : une tâche qui n'alertera plus (déjà réussie, ou
+ * annulée par une attribution) ne fait donc jamais taire l'autre.
  */
 export async function hasNewerPrepareJob(
   deps: Pick<AlertDeps, "db">,
@@ -226,6 +229,8 @@ export async function hasNewerPrepareJob(
         eq(jobs.clientId, job.clientId),
         sql`${jobs.payload} ->> 'screenId' = ${screenId}`,
         sql`${jobs.createdAt} > (SELECT self.created_at FROM ${jobs} self WHERE self.id = ${job.id})`,
+        ne(jobs.status, "succeeded"),
+        sql`${jobs.error} IS DISTINCT FROM ${JOB_REPLACED_BY_ASSIGNMENT}`,
       ),
     )
     .limit(1);

@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nextId } from "../../mock-xibo/state";
 import { retryClientStop, setClientActive } from "@/server/admin/management";
 import { createDataAccess, type DataAccess } from "@/server/auth";
+import { JOB_REPLACED_BY_ASSIGNMENT } from "@/server/auth/job-replaced";
 import { alerts, jobs, media, screens } from "@/server/db/schema";
 import { mediaFilePath, xiboLoopMediaName, xiboMediaName } from "@/server/media/paths";
 import { MAGIC } from "@/server/media/test-samples";
@@ -377,12 +378,41 @@ describe("T68 : écran attribué puis client désactivé aussitôt, une seule al
     },
   );
 
+  it("une préparation « plus récente » en base a déjà réussi : l'arrêt bloqué alerte quand même", async () => {
+    await published([await make("image")]);
+    await assignTo(b.ids.B);
+    await drain();
+    await blockStop();
+    await setActive(false, b.ids.B);
+    const [prepared, stop] = await prepares(b.ids.B);
+    expect(prepared).toMatchObject({ status: "succeeded" });
+    // `created_at` = début de la transaction : l'ordre en base peut être l'inverse de l'ordre réel.
+    await b.handle.db.update(jobs).set({ createdAt: new Date(prepared!.createdAt.getTime() - 1_000) }).where(eq(jobs.id, stop!.id));
+    await drain();
+    expect(await job(stop!.id)).toMatchObject({ status: "failed", error: SUSPEND_BLOCKED });
+    expect((await openAlerts("job_failed")).map((a) => a.targetId)).toEqual([stop!.id]);
+    expect(await openAlerts(PREPARE_SCREEN_ALERT)).toHaveLength(1);
+  });
+
+  it("une tâche plus récente annulée par une attribution (échec sans alerte) ne fait pas taire l'arrêt bloqué", async () => {
+    await published([await make("image")]);
+    await blockStop();
+    await assignTo(b.ids.B);
+    await setActive(false, b.ids.B);
+    const [first, second] = await prepares(b.ids.B);
+    await b.handle.db.update(jobs).set({ status: "failed", error: JOB_REPLACED_BY_ASSIGNMENT, runAfter: null }).where(eq(jobs.id, second!.id));
+    await drain();
+    expect(await job(first!.id)).toMatchObject({ status: "failed", error: SUSPEND_BLOCKED });
+    expect((await openAlerts("job_failed")).map((a) => a.targetId)).toEqual([first!.id]);
+    expect(await openAlerts(PREPARE_SCREEN_ALERT)).toHaveLength(1);
+  });
+
   it("isolation : une tâche plus récente d'un autre client, ou d'un autre écran, ne fait pas taire l'alerte", async () => {
     await published([await make("image")]);
     await blockStop();
     await assignTo(b.ids.B);
     await setActive(false, b.ids.B);
-    const later = { type: "prepare_screen" as const, createdByRole: "admin" as const, status: "succeeded" as const, createdAt: new Date(b.deps.now().getTime() + 5_000) };
+    const later = { type: "prepare_screen" as const, createdByRole: "admin" as const, status: "failed" as const, createdAt: new Date(b.deps.now().getTime() + 5_000) };
     await b.handle.db.insert(jobs).values([
       { ...later, clientId: b.ids.A, payload: { screenId: b.ids.screen1 } },
       { ...later, clientId: b.ids.B, payload: { screenId: b.ids.screen2 } },
