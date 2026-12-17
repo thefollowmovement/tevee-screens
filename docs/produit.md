@@ -68,7 +68,7 @@ Menu : Mes écrans · Diffusion express · Campagnes · Planning · Médiathèqu
 - Vue d'ensemble : chiffres clés (clients actifs, écrans gérés, en ligne et à jour, hors ligne, non attribués), tableau des clients (écrans, état, dernière publication et par qui, « Ouvrir son espace »).
 - **Nouvel écran détecté dans Xibo** : un display autorisé qui n'est attribué à aucun client apparaît ; l'admin choisit le client et le nom affiché → l'app prépare tout dans Xibo (display group, playlist, layout plein écran, événement « toujours »).
 - Alertes : écrans hors ligne, publications en échec, écarts entre notre base et Xibo.
-- Gestion des clients et de leurs utilisateurs (inviter, désactiver).
+- Gestion des clients et de leurs utilisateurs (inviter, désactiver, nouveau mot de passe initial si l'ancien est perdu).
 - Journal d'audit : qui a publié quoi, quand.
 
 ## Exigences transverses

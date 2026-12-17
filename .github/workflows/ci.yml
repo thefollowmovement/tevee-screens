@@ -25,3 +25,6 @@ jobs:
       - name: Lint + typecheck + tests
         if: steps.init.outputs.ready == 'true'
         run: npm run check
+      - name: Construction de l'app (next build)
+        if: steps.init.outputs.ready == 'true'
+        run: npm run build

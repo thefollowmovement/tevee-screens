@@ -1,0 +1,427 @@
+// Exécution générique des jobs (base pour T06 à T10).
+//
+// - Prise d'un job avec verrouillage : `UPDATE … WHERE id IN (SELECT … FOR
+//   UPDATE SKIP LOCKED LIMIT 1)` en une seule requête ; deux workers ne
+//   prennent jamais le même job (PostgreSQL : SKIP LOCKED ; PGlite : les
+//   requêtes d'un même processus sont exécutées l'une après l'autre).
+// - Un job pris reçoit un bail (`run_after` = fin du bail). Passé ce délai,
+//   un job resté « running » est considéré comme abandonné (worker arrêté) :
+//   il est repris avec `result_uncertain = true`. Pendant une étape longue
+//   (recompression, envoi), le handler renouvelle le bail
+//   (`run.withLeaseHeartbeat`, ou `run.extendLease()` à la main).
+// - Statut, étapes, tentatives : écrits ici uniquement (accès système).
+// - Sécurité (docs/decisions.md) : un type réservé (`SYSTEM_JOB_TYPES`) créé
+//   par un client n'est jamais exécuté ; le handler relit chaque identifiant
+//   du payload via la garde avec un contexte limité à `job.clientId`.
+// - Résultat incertain (Xibo a peut-être fait l'action) : on ne rejoue que si
+//   le handler sait vérifier (`verifyUncertain`), sinon échec explicite.
+// - Deux files (T54, ./queues.ts) : la boucle prend les tâches longues de vidéo
+//   à part. Sans file précisée, toutes les tâches sont prises.
+import { and, asc, eq, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
+import {
+  AccessDeniedError,
+  createDataAccess,
+  NotFoundError,
+  ValidationError,
+  type AccessContext,
+  type DataAccess,
+  type Job,
+} from "@/server/auth";
+import { SYSTEM_JOB_TYPES, jobs, type JobStep, type JobType } from "@/server/db/schema";
+import { XiboError, XiboUnavailableError, XiboUnexpectedResponseError } from "@/server/xibo";
+import { openJobFailedAlert, resolveJobAlerts } from "../alerts";
+import { errorMessage, jobAccessContext, type WorkerDeps } from "../deps";
+import { logNamedError } from "../log-text";
+import { queueCondition, type JobQueue } from "./queues";
+
+export type JobOutcome =
+  | {
+      status: "succeeded";
+      /**
+       * Réussite conditionnelle : la tâche n'est déclarée réussie que si
+       * `payload[key]` vaut toujours `value` (comparaison faite dans la même
+       * écriture que le passage à « réussi », donc atomique). Sinon (une demande
+       * a modifié la tâche entre-temps), elle repasse aussitôt « à faire » avec
+       * le message `requeueMessage`.
+       *
+       * ATTENTION : `payload[key]` ne doit JAMAIS valoir un JSON `null`. La
+       * comparaison se fait en SQL : `value` nul (ou absent) attend une clé
+       * ABSENTE du payload ; une clé présente valant `null` en JSON n'est pas
+       * « la même chose » pour PostgreSQL, la condition serait toujours fausse
+       * et la tâche reprise sans fin. Utiliser un nombre ou une chaîne (ex. le
+       * compteur `publishRequests`, toujours un nombre). Voir
+       * src/worker/publish.t08c.test.ts.
+       */
+      onlyIfPayload?: { key: string; value: unknown; requeueMessage: string };
+    }
+  /** À refaire tout de suite (statut « à faire », sans compter un essai) : ex. nouvelle demande arrivée pendant la tâche. */
+  | { status: "requeue"; message: string }
+  /**
+   * Rien n'est en échec, mais il faut attendre (ex. écran hors ligne) ; revérifié plus tard.
+   * `payloadKey` (T54) : cette seule clé du payload est remplacée, dans la même
+   * écriture que le passage « en attente » (changement de file atomique).
+   */
+  | { status: "waiting"; message: string; retryInMs?: number; payloadKey?: { key: string; value: unknown } }
+  /**
+   * Échec définitif décidé par le handler, avec un message lisible. `alert: false` :
+   * arrêt voulu par l'équipe Tevee (ex. client désactivé), donc sans alerte.
+   */
+  | { status: "failed"; message: string; alert?: false };
+
+/** Erreur définitive (pas de nouvelle tentative), message lisible par l'utilisateur. */
+export class JobRefusedError extends Error {
+  override name = "JobRefusedError";
+}
+
+/** Erreur passagère : nouvelle tentative plus tard (dans la limite des essais). */
+export class JobRetryableError extends Error {
+  override name = "JobRetryableError";
+}
+
+export interface JobRun {
+  job: Job;
+  /** File d'où vient la tâche (T54) ; absent : toutes les tâches sont prises par la même boucle. */
+  queue?: JobQueue;
+  /** Contexte d'accès limité au client du job : toute relecture passe par `data` avec lui. */
+  access: AccessContext;
+  data: DataAccess;
+  deps: WorkerDeps;
+  /** Met à jour les étapes affichées (et l'étape en cours). */
+  setSteps(steps: JobStep[], currentStep?: string | null): Promise<void>;
+  /**
+   * Renouvelle le bail du job (nouvelle fin = maintenant + `jobLeaseMs`).
+   * Renvoie false si le bail est perdu (job repris par un autre worker) :
+   * plus rien de ce worker ne sera écrit dans le job.
+   */
+  extendLease(): Promise<boolean>;
+  /**
+   * Exécute une étape longue en renouvelant le bail à intervalles réguliers
+   * (un tiers du bail), pour qu'aucun autre worker ne reprenne le job pendant
+   * ce temps.
+   */
+  withLeaseHeartbeat<T>(work: () => Promise<T>): Promise<T>;
+}
+
+export interface JobHandler {
+  run(run: JobRun): Promise<JobOutcome>;
+  /**
+   * Appelé avant de relancer un job dont la tentative précédente a un
+   * résultat incertain. « done » : l'action a déjà eu lieu (job réussi) ;
+   * « retry » : on peut la refaire. Sans cette fonction, le job échoue.
+   */
+  verifyUncertain?(run: JobRun): Promise<"done" | "retry">;
+}
+
+export type JobHandlers = Partial<Record<JobType, JobHandler>>;
+
+const ACTIVE = ["pending", "waiting", "running"] as const;
+
+export const INTERRUPTED_TOO_OFTEN =
+  "La tâche a été interrompue plusieurs fois ; vérifier dans Xibo avant de la relancer.";
+export const INTERNAL_ERROR_RETRY = "Erreur interne ; nouvel essai prévu.";
+export const INTERNAL_ERROR_FINAL = "Erreur interne : l'équipe Tevee a été alertée.";
+
+/**
+ * Prend le prochain job disponible (ou null). Ordre : date de création ; une
+ * tâche « en attente » passe selon l'heure prévue de sa reprise (T50). Sinon,
+ * des tâches anciennes qui rendent la main toutes les 10 s (écrans en
+ * téléchargement) passeraient toujours devant une demande plus récente.
+ * `queue` (T54) : seulement les tâches de cette file ; absent : toutes.
+ */
+export async function claimNextJob(
+  deps: Pick<WorkerDeps, "db" | "now" | "config">,
+  queue?: JobQueue,
+): Promise<Job | null> {
+  const now = deps.now();
+  const leaseUntil = new Date(now.getTime() + deps.config.jobLeaseMs);
+  const candidate = deps.db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(
+      and(inArray(jobs.status, [...ACTIVE]), or(isNull(jobs.runAfter), lte(jobs.runAfter, now)), queueCondition(queue)),
+    )
+    .orderBy(
+      sql`date_trunc('milliseconds', CASE WHEN ${jobs.status} = 'waiting' THEN coalesce(${jobs.runAfter}, ${jobs.createdAt}) ELSE ${jobs.createdAt} END)`,
+      // Créées dans la même transaction (même date, à quelques microsecondes près) : la moins
+      // essayée d'abord (T72 : une panne courte ne tombe pas toujours sur la même), puis dans
+      // l'ordre de leur création (T74, `insertJob`), jamais selon leur identifiant.
+      sql`date_trunc('milliseconds', ${jobs.createdAt})`,
+      asc(jobs.attempts),
+      asc(jobs.createdAt),
+      asc(jobs.id),
+    )
+    .limit(1)
+    .for("update", { skipLocked: true });
+  const [job] = await deps.db
+    .update(jobs)
+    .set({
+      status: "running",
+      runAfter: leaseUntil,
+      startedAt: sql`coalesce(${jobs.startedAt}, ${now.toISOString()}::timestamptz)`,
+      // Un job « running » dont le bail a expiré : son worker s'est arrêté en cours de route.
+      resultUncertain: sql`(${jobs.resultUncertain} OR ${jobs.status} = 'running')`,
+      // Plafonné : un job qui fait tomber le worker à chaque prise n'est pas compté sans fin.
+      attempts: sql`least(${jobs.attempts} + (CASE WHEN ${jobs.status} = 'running' THEN 1 ELSE 0 END), ${deps.config.jobMaxAttempts}::integer)`,
+    })
+    .where(inArray(jobs.id, candidate))
+    .returning();
+  return job ?? null;
+}
+
+/** Raison pour laquelle un job ne doit pas être exécuté du tout (sinon null). */
+function refusal(job: Job, handlers: JobHandlers): string | null {
+  if ((SYSTEM_JOB_TYPES as readonly string[]).includes(job.type) && job.createdByRole === "client") {
+    return "Tâche réservée à l'équipe Tevee, créée depuis un compte client : elle n'a pas été exécutée.";
+  }
+  if (job.createdByRole === "client" && !job.clientId) {
+    return "Tâche incohérente (créée par un client sans commerce) : elle n'a pas été exécutée.";
+  }
+  if (!handlers[job.type]) {
+    return "Ce type de tâche n'est pas encore pris en charge par le worker.";
+  }
+  return null;
+}
+
+/**
+ * Prend un job et l'exécute. Renvoie false s'il n'y avait rien à faire.
+ * Ne lève pas d'erreur (sauf base de données indisponible).
+ * `options.queue` (T54) : file où prendre la tâche ; absent : toutes les tâches.
+ */
+export async function runNextJob(
+  deps: WorkerDeps,
+  handlers: JobHandlers,
+  options: { queue?: JobQueue } = {},
+): Promise<boolean> {
+  const job = await claimNextJob(deps, options.queue);
+  if (!job) return false;
+  let lease = job.runAfter!;
+  let leaseLost = false;
+  const { logger } = deps;
+
+  // Écritures du job l'une après l'autre : un renouvellement du bail (qui
+  // change `run_after`) ne croise jamais une écriture qui vérifie l'ancien.
+  let queue: Promise<unknown> = Promise.resolve();
+  const serial = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.then(work);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+
+  /**
+   * Écrit l'état du job, seulement si on détient toujours son bail (et si la
+   * condition `extra` est vraie). Renvoie true si la ligne a été écrite.
+   */
+  const writeIf = (patch: PgUpdateSetSource<typeof jobs>, extra?: SQL) =>
+    serial(async () => {
+      const rows = await deps.db
+        .update(jobs)
+        .set(patch)
+        .where(and(eq(jobs.id, job.id), eq(jobs.status, "running"), eq(jobs.runAfter, lease), extra))
+        .returning({ id: jobs.id });
+      if (rows.length > 0) return true;
+      // Avec une condition supplémentaire, 0 ligne ne prouve pas la perte du bail : à l'appelant de voir.
+      if (!extra) {
+        leaseLost = true;
+        logger.warn(`Tâche ${job.id} : reprise par un autre worker, résultat non écrit.`);
+      }
+      return false;
+    });
+  const write = async (patch: PgUpdateSetSource<typeof jobs>) => {
+    await writeIf(patch);
+  };
+
+  const extendLease = () =>
+    serial(async () => {
+      if (leaseLost) return false;
+      const next = new Date(deps.now().getTime() + deps.config.jobLeaseMs);
+      // Horloge figée (tests) : rien à renouveler.
+      if (next.getTime() <= lease.getTime()) return true;
+      const rows = await deps.db
+        .update(jobs)
+        .set({ runAfter: next })
+        .where(and(eq(jobs.id, job.id), eq(jobs.status, "running"), eq(jobs.runAfter, lease)))
+        .returning({ id: jobs.id });
+      if (rows.length === 0) {
+        leaseLost = true;
+        logger.warn(`Tâche ${job.id} : bail perdu (reprise par un autre worker).`);
+        return false;
+      }
+      lease = next;
+      return true;
+    });
+
+  const withLeaseHeartbeat = async <T>(work: () => Promise<T>): Promise<T> => {
+    const every = Math.max(10, Math.floor(deps.config.jobLeaseMs / 3));
+    const timer = setInterval(() => {
+      extendLease()
+        .then((kept) => {
+          if (!kept) clearInterval(timer);
+        })
+        .catch((error: unknown) => logger.warn(`Tâche ${job.id} : bail non renouvelé (${logNamedError(error)}).`));
+    }, every);
+    try {
+      return await work();
+    } finally {
+      clearInterval(timer);
+    }
+  };
+  /**
+   * Échec définitif : écrit le job puis ouvre son alerte (une seule par tâche,
+   * T12). `internalError` : détail d'une erreur imprévue, pour l'équipe Tevee.
+   */
+  const fail = async (message: string, uncertain = false, internalError?: string, alert = true) => {
+    await write({
+      status: "failed",
+      error: message,
+      resultUncertain: uncertain,
+      finishedAt: deps.now(),
+      runAfter: null,
+    });
+    if (leaseLost || !alert) return;
+    await openJobFailedAlert(
+      deps,
+      job,
+      internalError ? `${internalError}${uncertain ? " (résultat incertain : vérifier dans Xibo)" : ""}` : message,
+      { internal: internalError !== undefined },
+    );
+  };
+  const succeed = async (onlyIf?: Extract<JobOutcome, { status: "succeeded" }>["onlyIfPayload"]) => {
+    const patch = { status: "succeeded" as const, error: null, resultUncertain: false, finishedAt: deps.now(), runAfter: null };
+    if (onlyIf) {
+      const expected = onlyIf.value === undefined || onlyIf.value === null ? null : JSON.stringify(onlyIf.value);
+      const unchanged = sql`(${jobs.payload} -> ${onlyIf.key}::text) IS NOT DISTINCT FROM ${expected}::jsonb`;
+      if (!(await writeIf(patch, unchanged))) {
+        // Condition fausse (ou bail perdu : `write` le détecte) : la tâche est reprise tout de suite.
+        await write({ status: "pending", error: onlyIf.requeueMessage, runAfter: deps.now() });
+        return;
+      }
+    } else {
+      await write(patch);
+    }
+    if (!leaseLost) await resolveJobAlerts(deps, job);
+  };
+
+  const refused = refusal(job, handlers);
+  if (refused) {
+    logger.warn(`Tâche ${job.id} (${job.type}) refusée : ${refused}`);
+    await fail(refused);
+    return true;
+  }
+
+  if (job.attempts >= deps.config.jobMaxAttempts) {
+    logger.warn(`Tâche ${job.id} (${job.type}) : nombre maximal de tentatives atteint, non relancée.`);
+    await fail(INTERRUPTED_TOO_OFTEN, true);
+    return true;
+  }
+
+  const handler = handlers[job.type]!;
+  let steps = job.steps;
+  const run: JobRun = {
+    job,
+    queue: options.queue,
+    access: jobAccessContext(job),
+    data: createDataAccess(deps.db),
+    deps,
+    async setSteps(next, currentStep = null) {
+      steps = next;
+      await write({ steps: next, currentStep });
+    },
+    extendLease,
+    withLeaseHeartbeat,
+  };
+
+  try {
+    if (job.resultUncertain) {
+      if (!handler.verifyUncertain) {
+        await fail(
+          "La tâche s'est arrêtée sans savoir si Xibo a fait l'action : vérifier dans Xibo avant de la relancer.",
+          true,
+        );
+        return true;
+      }
+      if ((await handler.verifyUncertain(run)) === "done") {
+        await succeed();
+        return true;
+      }
+      await write({ resultUncertain: false });
+    }
+
+    const outcome = await handler.run(run);
+    const now = deps.now();
+    if (outcome.status === "succeeded") {
+      await succeed(outcome.onlyIfPayload);
+    } else if (outcome.status === "requeue") {
+      await write({ status: "pending", error: outcome.message, runAfter: now });
+    } else if (outcome.status === "waiting") {
+      const { payloadKey } = outcome;
+      await write({
+        ...(payloadKey && {
+          payload: sql`${jobs.payload} || jsonb_build_object(${payloadKey.key}::text, ${JSON.stringify(payloadKey.value)}::jsonb)`,
+        }),
+        status: "waiting",
+        error: outcome.message,
+        runAfter: new Date(now.getTime() + (outcome.retryInMs ?? deps.config.waitingRecheckMs)),
+      });
+    } else {
+      await fail(outcome.message, false, undefined, outcome.alert !== false);
+    }
+  } catch (error) {
+    await handleError(deps, job, steps, error, write, fail);
+  }
+  return true;
+}
+
+async function handleError(
+  deps: WorkerDeps,
+  job: Job,
+  steps: JobStep[],
+  error: unknown,
+  write: (patch: Partial<typeof jobs.$inferInsert>) => Promise<void>,
+  fail: (message: string, uncertain?: boolean, internalError?: string) => Promise<void>,
+): Promise<void> {
+  const { logger } = deps;
+  logger.warn(`Tâche ${job.id} (${job.type}) en erreur : ${logNamedError(error)}`);
+  const failedSteps = steps.map((s) => (s.status === "running" ? { ...s, status: "failed" as const } : s));
+
+  // Données refusées par la garde ou par le handler : définitif.
+  if (
+    error instanceof JobRefusedError ||
+    error instanceof NotFoundError ||
+    error instanceof AccessDeniedError ||
+    error instanceof ValidationError
+  ) {
+    await write({ steps: failedSteps });
+    await fail(error.message);
+    return;
+  }
+
+  const uncertain = error instanceof XiboError && error.resultatIncertain;
+  // Erreur imprévue (bug, base…) : ni une erreur Xibo, ni une erreur prévue par le handler.
+  const unexpected = !(error instanceof XiboError) && !(error instanceof JobRetryableError);
+  const retryable =
+    unexpected ||
+    error instanceof JobRetryableError ||
+    error instanceof XiboUnavailableError ||
+    error instanceof XiboUnexpectedResponseError;
+
+  const attempts = job.attempts + 1;
+  if (!retryable || attempts >= deps.config.jobMaxAttempts) {
+    await write({ steps: failedSteps, attempts });
+    if (unexpected) {
+      // Le détail de l'erreur interne va dans l'alerte (équipe Tevee), pas dans la tâche.
+      await fail(INTERNAL_ERROR_FINAL, uncertain, errorMessage(error));
+    } else {
+      await fail((error as Error).message, uncertain);
+    }
+    return;
+  }
+  await write({
+    status: "pending",
+    steps: failedSteps,
+    attempts,
+    error: unexpected ? INTERNAL_ERROR_RETRY : (error as Error).message,
+    resultUncertain: uncertain,
+    runAfter: new Date(deps.now().getTime() + deps.config.jobRetryBaseMs * 2 ** (attempts - 1)),
+  });
+}
