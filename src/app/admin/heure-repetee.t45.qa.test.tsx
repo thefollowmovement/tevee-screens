@@ -151,7 +151,9 @@ describe("T45 QA : règle partagée, toutes les heures de 2024 à 2037", () => {
       "admin.drifts.since", "admin.parisTime", "admin.parisTimeAfter", "admin.prepare.retryAt",
       // T66 : état des e-mails d'alerte et e-mail d'essai.
       "admin.state.email.activeLast", "admin.state.email.failing",
-      "admin.state.test.expired", "admin.state.test.failed", "admin.state.test.interrupted", "admin.state.test.sent"]);
+      "admin.state.test.expired", "admin.state.test.failed", "admin.state.test.interrupted",
+      // T73 : essai parti, mais pas à tous les destinataires.
+      "admin.state.test.partial", "admin.state.test.sent"]);
     expect((Object.keys(adminEn) as (keyof typeof adminEn)[]).filter((k) => adminEn[k].includes("{season}")).sort()).toEqual(keys);
     for (const key of keys) {
       for (const locale of ["fr", "en"] as const) {
