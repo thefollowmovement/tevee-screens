@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { nextId } from "../../mock-xibo/state";
 import { setClientActive } from "@/server/admin/management";
 import { createDataAccess, NotFoundError, type AccessContext, type DataAccess } from "@/server/auth";
-import { alerts, jobs, media, screens } from "@/server/db/schema";
+import { alerts, jobs, media, screens, serviceState } from "@/server/db/schema";
 import { addScreenItem, getPublicationState, requestPublish } from "@/server/publish";
 import { assignScreen, unassignScreen } from "@/server/screens/assignment";
 import { JOB_HANDLERS } from "@/worker/jobs/handlers";
@@ -76,6 +76,8 @@ beforeEach(async () => {
   });
   state.handle = b.handle;
   data = createDataAccess(db());
+  // T73 : « prévenue » suppose aussi que les e-mails d'alerte partent.
+  await db().insert(serviceState).values({ emailEnabled: true });
   await db().update(screens).set({ clientId: null }).where(eq(screens.id, b.ids.screen1));
   await assignScreen(b.ctx.admin, b.ids.screen1, b.ids.A, "Vitrine", storage());
   await runDue();

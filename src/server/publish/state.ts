@@ -189,8 +189,18 @@ const FAILED_MESSAGES: Record<PublishStepKey, MessageKey> = {
   confirmed: "publication.failed.confirmed",
 };
 
-/** État affichable de la dernière publication (`job` nul : jamais publié). */
-export function publicationState(job: JobLike | null | undefined): PublicationState {
+/** E-mails d'alerte éteints ou en échec (T73) : sans « l'équipe Tevee est prévenue ». */
+const FAILED_MESSAGES_NO_EMAIL: Record<PublishStepKey, MessageKey> = {
+  sent: "publication.failedNoEmail.sent",
+  downloaded: "publication.failedNoEmail.downloaded",
+  confirmed: "publication.failedNoEmail.confirmed",
+};
+
+/**
+ * État affichable de la dernière publication (`job` nul : jamais publié).
+ * `teamNotified` : les e-mails d'alerte partent (`serviceState.alertEmailsWork`).
+ */
+export function publicationState(job: JobLike | null | undefined, teamNotified = true): PublicationState {
   if (!job) {
     return {
       status: "none",
@@ -246,7 +256,11 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
       const failed = steps.find((s) => s.state === "failed") ?? steps.find((s) => s.state !== "done") ?? steps[0]!;
       messageRef =
         refusalRef(job.error) ??
-        { key: STOPPED_WITHOUT_ALERT.includes(job.error) ? "publication.interrupted" : FAILED_MESSAGES[failed.key] };
+        {
+          key: STOPPED_WITHOUT_ALERT.includes(job.error)
+            ? "publication.interrupted"
+            : (teamNotified ? FAILED_MESSAGES : FAILED_MESSAGES_NO_EMAIL)[failed.key],
+        };
       break;
     }
     default:

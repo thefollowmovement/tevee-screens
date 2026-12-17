@@ -6,7 +6,7 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
-import { alerts, auditLog, media, screens, sessions } from "@/server/db/schema";
+import { alerts, auditLog, media, screens, serviceState, sessions } from "@/server/db/schema";
 import { formatParisDateTime } from "@/server/screens/format";
 
 const state = vi.hoisted(() => ({
@@ -207,7 +207,8 @@ describe("« Mes écrans » : résumé des alertes", () => {
   });
 
   it("présent si l'e-mail est réglé ET déjà parti pour cet écran, et seulement pour lui", async () => {
-    Object.assign(process.env, EMAIL_ENV);
+    // T73 : l'état des e-mails vient du worker (base), plus du réglage de l'application.
+    await f.handle.db.insert(serviceState).values({ emailEnabled: true });
     await as("a");
     const t = text(await ecrans());
     expect(t).toContain("vérifiez qu'il est allumé et connecté. L'équipe Tevee est prévenue.");
@@ -215,6 +216,24 @@ describe("« Mes écrans » : résumé des alertes", () => {
     // Écran de B : alerte pas encore envoyée → pas de promesse.
     await as("b");
     expect(text(await ecrans())).not.toContain("prévenue");
+  });
+
+  it("T73 : e-mails en échec, puis éteints → plus dit, rien d'autre n'est montré ; de nouveau en marche → dit", async () => {
+    const { db } = f.handle;
+    await as("a");
+    const page = async () => text(await ecrans()).replace(/Dernier contact : .*? Modifier/g, "");
+    const good = await page();
+    expect(good).toContain("L'équipe Tevee est prévenue.");
+    for (const broken of [
+      { emailEnabled: true, emailFailingSince: new Date(), emailLastError: "535 refus factice" },
+      { emailEnabled: false, emailFailingSince: null, emailDisabledReason: "ALERT_SMTP_URL manquant(s)" },
+      { emailEnabled: null },
+    ]) {
+      await db.update(serviceState).set(broken);
+      expect(await page()).toBe(good.replace(" L'équipe Tevee est prévenue.", ""));
+    }
+    await db.update(serviceState).set({ emailEnabled: true, emailFailingSince: null });
+    expect(await page()).toBe(good);
   });
 });
 

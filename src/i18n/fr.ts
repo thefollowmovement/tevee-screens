@@ -268,6 +268,13 @@ export const fr = {
     "Le contenu est envoyé, mais l'écran ne l'a pas téléchargé à temps. Vous pouvez réessayer avec « Publier sur l'écran » ; l'équipe Tevee est prévenue.",
   "publication.failed.confirmed":
     "Le contenu est envoyé, mais l'affichage n'a pas pu être confirmé par une capture. Vous pouvez réessayer avec « Publier sur l'écran » ; l'équipe Tevee est prévenue.",
+  // T73 : e-mails d'alerte éteints ou en échec, l'équipe n'a pas été prévenue.
+  "publication.failedNoEmail.sent":
+    "Le contenu n'a pas pu être envoyé. Vous pouvez réessayer avec « Publier sur l'écran » ; si cela continue, contactez l'équipe Tevee.",
+  "publication.failedNoEmail.downloaded":
+    "Le contenu est envoyé, mais l'écran ne l'a pas téléchargé à temps. Vous pouvez réessayer avec « Publier sur l'écran » ; si cela continue, contactez l'équipe Tevee.",
+  "publication.failedNoEmail.confirmed":
+    "Le contenu est envoyé, mais l'affichage n'a pas pu être confirmé par une capture. Vous pouvez réessayer avec « Publier sur l'écran » ; si cela continue, contactez l'équipe Tevee.",
   "publication.interrupted": "La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer avec « Publier sur l'écran ».",
   "publication.screenNotReady":
     "Cet écran n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
@@ -480,10 +487,11 @@ export const fr = {
   "mediaError.invalidFile": "Ce fichier n'a pas pu être lu : réessayez ou choisissez un autre fichier.",
   "mediaError.noFile": "Aucun fichier reçu : choisissez un fichier, puis réessayez.",
   "mediaError.tooLargeAny": "Fichier trop lourd : 20 Mo au maximum pour une image, 300 Mo pour une vidéo.",
-  "mediaError.serverError": "Erreur sur le serveur : le fichier n'a pas été enregistré. Réessayez.",
+  "mediaError.serverError": "Erreur sur le serveur : l'envoi n'a pas abouti. Réessayez.",
   // T66 : disque du serveur plein (à l'envoi ; pendant la préparation d'une vidéo).
+  // Jamais « rien n'a été enregistré » (T73) : la base, pleine elle aussi, peut garder une ligne.
   "mediaError.serverFull":
-    "Il n'y a plus assez de place sur le serveur pour l'instant : rien n'a été enregistré. Votre fichier n'est pas en cause, réessayez plus tard.",
+    "Il n'y a plus assez de place sur le serveur pour l'instant : l'envoi n'a pas abouti. Votre fichier n'est pas en cause, réessayez plus tard.",
   "mediaError.serverFullVideo":
     "Il n'y a plus assez de place sur le serveur pour préparer cette vidéo. Votre fichier n'est pas en cause : réessayez plus tard.",
   "mediaError.notSameOrigin": "Envoi refusé par sécurité : rechargez la page, puis réessayez.",

@@ -4,6 +4,7 @@
 //   du décodage), puis envoi dans le dossier Xibo du client ;
 // - `delete_media` : suppression dans Xibo, puis en base, puis des fichiers,
 //   sous l'état « en cours de suppression » (`media.deleting_at`).
+// Vignette ratée faute de place (T73) : refaite une fois, quand la place revient.
 //
 // Idempotence : le média porte dans Xibo un nom stable (`tevee-media-<id>`).
 // Avant tout envoi, on cherche ce nom dans Xibo : une réponse perdue
@@ -13,9 +14,9 @@
 import { openAsBlob } from "node:fs";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { findMediaUsage, NotFoundError, type Media } from "@/server/auth";
-import { media as mediaTable, type JobStep } from "@/server/db/schema";
+import { clients, jobs, media as mediaTable, type JobStep } from "@/server/db/schema";
 import { mediaInUseText } from "@/server/media/delete";
 import {
   formatForMime,
@@ -51,7 +52,7 @@ import {
   XiboValidationError,
   type XiboClient,
 } from "@/server/xibo";
-import { errorMessage } from "../deps";
+import { errorMessage, type WorkerDeps } from "../deps";
 import { logNamedError, logTail, logValue } from "../log-text";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobRun } from "./runner";
 
@@ -120,6 +121,76 @@ function toolFailure(error: unknown, timeoutMs: number): JobRefusedError | JobRe
   return new JobRefusedError(error.crashed ? SERVER_PROCESSING_ERROR : VIDEO_UNREADABLE);
 }
 
+const THUMBNAIL_LABEL = "Vignette";
+const THUMBNAIL_NO_SPACE = `${THUMBNAIL_LABEL} : non créée (plus assez de place sur le serveur)`;
+/** Clé du payload d'une tâche `upload_media` qui ne fait que redonner une chance à la vignette (T73). */
+const THUMBNAIL_RETRY_KEY = "thumbnailRetry";
+
+/** Crée la vignette et l'enregistre. Fichier illisible ou disque plein : étape « non créée », sans erreur. */
+async function createThumbnail(
+  { deps }: JobRun,
+  media: Media,
+  file: string,
+  ffmpeg: string,
+  durationMs: number | null | undefined,
+): Promise<JobStep> {
+  const { db, config, logger } = deps;
+  const relative = newThumbnailPath();
+  const output = resolveInStorage(config.storageDir, relative);
+  try {
+    await mkdir(path.dirname(output), { recursive: true });
+    await makeThumbnail(ffmpeg, { file, kind: media.type, mimeType: media.mimeType, durationMs }, output);
+    const updated = await db
+      .update(mediaTable)
+      .set({ thumbnailPath: relative })
+      .where(and(mediaRow(media), isNull(mediaTable.thumbnailPath)))
+      .returning({ id: mediaTable.id });
+    if (updated.length === 0) await removeStoredFile(config.storageDir, relative);
+    return step("thumbnail", THUMBNAIL_LABEL, "succeeded");
+  } catch (error) {
+    await removeStoredFile(config.storageDir, relative);
+    const full = isDiskFull(error);
+    if (!full && !(error instanceof MediaToolError)) throw error;
+    const details = error instanceof MediaToolError ? ` ${logTail(error.details)}` : "";
+    logger.warn(`Média ${media.id} : vignette impossible (${logNamedError(error)}${details}).`);
+    return step("thumbnail", full ? THUMBNAIL_NO_SPACE : `${THUMBNAIL_LABEL} : non créée (fichier illisible)`, "skipped");
+  }
+}
+
+/**
+ * Médias partis sans vignette parce que le disque était plein (T73) : une tâche
+ * refait la vignette, une seule fois par média (pas de boucle si le disque se
+ * remplit de nouveau). Appelée quand la place est revenue (../storage-space.ts).
+ */
+export async function scheduleThumbnailRetries({ db }: Pick<WorkerDeps, "db">): Promise<void> {
+  const tasks = sql`SELECT 1 FROM ${jobs} j
+    WHERE j.type = 'upload_media' AND j.client_id = ${mediaTable.clientId} AND j.payload ->> 'mediaId' = ${mediaTable.id}`;
+  const noSpace = JSON.stringify([{ key: "thumbnail", label: THUMBNAIL_NO_SPACE }]);
+  const due = await db
+    .select({ id: mediaTable.id, clientId: mediaTable.clientId })
+    .from(mediaTable)
+    .where(
+      sql`${mediaTable.thumbnailPath} IS NULL AND ${mediaTable.xiboMediaId} IS NOT NULL AND ${mediaTable.deletingAt} IS NULL
+        AND EXISTS (SELECT 1 FROM ${clients} cl WHERE cl.id = ${mediaTable.clientId} AND cl.active)
+        AND EXISTS (${tasks} AND j.steps @> ${noSpace}::jsonb)
+        AND NOT EXISTS (${tasks} AND j.payload ->> ${THUMBNAIL_RETRY_KEY} = 'true')`,
+    )
+    .limit(100);
+  if (due.length === 0) return;
+  // Tâche déjà active sur ce média (suppression…) : refusée par l'index unique, revue au passage suivant.
+  await db
+    .insert(jobs)
+    .values(
+      due.map((m) => ({
+        type: "upload_media" as const,
+        clientId: m.clientId,
+        createdByRole: "system" as const,
+        payload: { mediaId: m.id, [THUMBNAIL_RETRY_KEY]: true },
+      })),
+    )
+    .onConflictDoNothing();
+}
+
 /**
  * Supprime de Xibo les copies portant le nom de ce média, sauf `keep`.
  * Renvoie les identifiants qui n'ont pas pu être supprimés.
@@ -152,7 +223,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
       const file = mediaFile(config.storageDir, media);
       const isVideo = media.type === "video";
       const labels = {
-        thumbnail: "Vignette",
+        thumbnail: THUMBNAIL_LABEL,
         optimize: "Optimisation de la vidéo (H.264, 1080p au plus)",
         upload: "Envoi vers la médiathèque des écrans",
       };
@@ -179,6 +250,13 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
           logger.warn(`Média ${media.id} : recherche des copies en double impossible (${logNamedError(error)}).`);
         }
         for (const k of Object.keys(state) as StepKey[]) state[k].status = "succeeded";
+        if (job.payload[THUMBNAIL_RETRY_KEY] === true && !isThumbnailPath(media.thumbnailPath)) {
+          // Seconde chance d'une vignette (T73) : le média est déjà en service, un raté n'est pas un échec.
+          const { ffmpeg } = await getTools();
+          state.thumbnail = ffmpeg
+            ? await createThumbnail(run, media, file, ffmpeg, media.durationMs)
+            : step("thumbnail", `${labels.thumbnail} : non créée (${NO_FFMPEG_NOTE})`, "skipped");
+        }
         await save(null);
         return { status: "succeeded" };
       }
@@ -209,31 +287,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
       } else {
         state.thumbnail.status = "running";
         await save("thumbnail");
-        const relative = newThumbnailPath();
-        const output = resolveInStorage(config.storageDir, relative);
-        try {
-          await mkdir(path.dirname(output), { recursive: true });
-          await makeThumbnail(
-            tools.ffmpeg,
-            { file, kind: media.type, mimeType: media.mimeType, durationMs: probe?.durationMs },
-            output,
-          );
-          const updated = await db
-            .update(mediaTable)
-            .set({ thumbnailPath: relative })
-            .where(and(mediaRow(media), isNull(mediaTable.thumbnailPath)))
-            .returning({ id: mediaTable.id });
-          if (updated.length === 0) await removeStoredFile(config.storageDir, relative);
-          state.thumbnail.status = "succeeded";
-        } catch (error) {
-          await removeStoredFile(config.storageDir, relative);
-          const full = isDiskFull(error);
-          if (!full && !(error instanceof MediaToolError)) throw error;
-          const details = error instanceof MediaToolError ? ` ${logTail(error.details)}` : "";
-          logger.warn(`Média ${media.id} : vignette impossible (${logNamedError(error)}${details}).`);
-          const reason = full ? "plus assez de place sur le serveur" : "fichier illisible";
-          state.thumbnail = step("thumbnail", `${labels.thumbnail} : non créée (${reason})`, "skipped");
-        }
+        state.thumbnail = await createThumbnail(run, media, file, tools.ffmpeg, probe?.durationMs);
       }
 
       // 2. Vidéos : recompression si nécessaire (une seule fois : l'étape

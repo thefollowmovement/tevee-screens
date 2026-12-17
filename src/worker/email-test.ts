@@ -15,7 +15,7 @@ import { EMAIL_TEST_EXPIRES_MS } from "@/server/health/service-state";
 import type { WorkerDeps } from "./deps";
 import { recordEmailConfig, recordEmailFailure, recordEmailSuccess } from "./email-state";
 import { logNamedError } from "./log-text";
-import { safeEmailError, type AlertMail, type AlertMailer } from "./notify";
+import { rejectedAddresses, safeEmailError, type AlertMail, type AlertMailer } from "./notify";
 
 /** Au-delà, l'envoi de l'essai est abandonné et compté en échec. */
 export const EMAIL_TEST_TIMEOUT_MS = 60_000;
@@ -71,10 +71,12 @@ export function createEmailTester(options: {
       return finish(deps, testId, { emailTestStatus: "pending" });
     }
     const at = deps.now();
-    if (outcome === "sent") {
-      deps.logger.info("E-mail d'essai envoyé.");
+    if ("rejected" in outcome) {
+      const { rejected } = outcome;
+      if (rejected) deps.logger.warn(`E-mail d'essai parti, sauf pour ces adresses, refusées par le serveur d'e-mail : ${rejected}`);
+      else deps.logger.info("E-mail d'essai envoyé.");
       await recordEmailSuccess(deps, at);
-      return finish(deps, testId, { emailTestStatus: "sent", emailTestFinishedAt: at });
+      return finish(deps, testId, { emailTestStatus: "sent", emailTestFinishedAt: at, emailTestError: rejected });
     }
     const error = safeEmailError(outcome.error, config);
     deps.logger.error(`E-mail d'essai non envoyé (${error}).`);
@@ -82,7 +84,7 @@ export function createEmailTester(options: {
     return finish(deps, testId, { emailTestStatus: "failed", emailTestFinishedAt: at, emailTestError: error });
   }
 
-  async function send(via: AlertMailer, mail: AlertMail): Promise<"sent" | "abandoned" | { error: unknown }> {
+  async function send(via: AlertMailer, mail: AlertMail): Promise<"abandoned" | { rejected: string | null } | { error: unknown }> {
     const abort = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stopped = new Promise<never>((_, reject) => {
@@ -93,8 +95,7 @@ export function createEmailTester(options: {
       abandon = () => reject(new AbandonedError());
     });
     try {
-      await Promise.race([Promise.resolve().then(() => via.send(mail, abort.signal)), stopped]);
-      return "sent";
+      return { rejected: rejectedAddresses(await Promise.race([Promise.resolve().then(() => via.send(mail, abort.signal)), stopped])) };
     } catch (error) {
       // Ferme la connexion : un envoi abandonné ne peut plus aboutir.
       abort.abort();

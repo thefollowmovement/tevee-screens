@@ -41,6 +41,8 @@ export function emailState(state: ServiceState | null, service: ServiceStatus): 
 export type EmailTestState =
   | { kind: "waiting" }
   | { kind: "sent"; at: Date }
+  /** Accepté pour une partie des destinataires ; `rejected` : adresses refusées (T73). */
+  | { kind: "partial"; at: Date; rejected: string }
   | { kind: "failed"; at: Date; error: string | null }
   /** Jamais pris par le worker : ne partira plus. */
   | { kind: "expired"; requestedAt: Date }
@@ -54,7 +56,7 @@ export function emailTestState(state: ServiceState | null, now: Date): EmailTest
   const doneAt = state.emailTestFinishedAt ?? requestedAt;
   switch (state.emailTestStatus) {
     case "sent":
-      return { kind: "sent", at: doneAt };
+      return state.emailTestError ? { kind: "partial", at: doneAt, rejected: state.emailTestError } : { kind: "sent", at: doneAt };
     case "failed":
       return { kind: "failed", at: doneAt, error: state.emailTestError };
     case "sending":

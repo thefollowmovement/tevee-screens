@@ -16,7 +16,7 @@ const smtpUrl = (user: string, password: string) =>
 const json = (text: string) => JSON.stringify(text).slice(1, -1);
 const b64 = (text: string) => Buffer.from(text).toString("base64");
 
-/** Formes attendues (spécification T14n/T14zb/T14zc), écrites indépendamment du code. */
+/** Formes attendues (spécification T14n/T14zb/T14zc/T73), écrites indépendamment du code. */
 function expectedForms(user: string, password: string): string[] {
   const url = smtpUrl(user, password);
   const base = new Set<string>([url, user, password, encodeURIComponent(user), encodeURIComponent(password)]);
@@ -28,6 +28,8 @@ function expectedForms(user: string, password: string): string[] {
       all.add(cur);
     }
   }
+  // T73 : l'utilisateur seul en base64, sauf s'il fait moins de 3 caractères.
+  if (user.length >= 3) all.add(b64(user));
   if (password) {
     all.add(b64(`\u0000${user}\u0000${password}`));
     all.add(b64(password));

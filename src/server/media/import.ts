@@ -66,7 +66,7 @@ export class MediaProcessingError extends Error {
   }
 }
 
-/** Plus assez de place sur le disque du serveur (T66) : le fichier n'est pas en cause, rien n'est enregistré. */
+/** Plus assez de place sur le disque du serveur (T66) : le fichier n'est pas en cause, l'envoi n'aboutit pas. */
 export class StorageFullError extends Error {
   override name = "StorageFullError";
   constructor(cause?: unknown) {
@@ -272,7 +272,8 @@ async function checkContent(tools: MediaTools, file: string, format: MediaFormat
  * Importe un fichier pour le client du contexte. Refus (format, taille,
  * fichier abîmé) : `MediaRejectedError` avec un message clair en français.
  * Panne de ffmpeg/ffprobe : `MediaProcessingError` (« réessayez plus tard »).
- * Disque plein ou réserve entamée : `StorageFullError`, rien n'est gardé.
+ * Disque plein ou réserve entamée : `StorageFullError` ; tout est retiré, sauf
+ * si la base, pleine elle aussi, refuse d'effacer la ligne (T73).
  */
 export async function importMedia(
   ctx: AccessContext,
