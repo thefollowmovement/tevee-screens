@@ -18,6 +18,13 @@ export const EXPRESS_AFTER_FAILURE_KEY = "afterFailure";
 export const EXPRESS_AUTO_RETRY_KEY = "autoRetry";
 
 /**
+ * Marqueur du payload (T72) : le worker a demandé la création du passage sans
+ * en avoir reçu la confirmation ; la diffusion est peut-être à l'antenne. Pour
+ * l'affichage seulement.
+ */
+export const EXPRESS_EVENT_MAYBE_KEY = "eventMaybe";
+
+/**
  * Tâche `j` (alias de `jobs`) de la diffusion de la requête extérieure, du
  * client de la diffusion seulement.
  */

@@ -307,8 +307,7 @@ describe("campagne : pages comparées au Xibo simulé", () => {
     expect(text(await render("campagnes"))).not.toContain(F);
   });
 
-  // DÉFAUT CONNU. Non bloquant (rare) : réponse de Xibo perdue puis panne totale ; `resultUncertain` ne garde que le dernier essai. Corrigé → retirer `.fails`.
-  it.fails("création à moitié faite (un écran sur deux, réponse perdue comprise) : jamais d'affirmation fausse", async () => {
+  it("création à moitié faite (un écran sur deux, réponse perdue comprise) : jamais d'affirmation fausse", async () => {
     // Premier événement créé, réponse perdue ; puis panne totale.
     mock.control({ type: "http", path: "/api/schedule", method: "POST", afterHandler: true, status: 500, times: 1 });
     const id = await create(rule("Matinée", "09:00", "12:00"));
@@ -454,8 +453,7 @@ describe("diffusion express : pages comparées au Xibo simulé", () => {
     expect(said.cards.Vitrine).toBe("Rien pour l'instant");
   });
 
-  // DÉFAUT CONNU. Non bloquant (rare) : `resultUncertain` n'est pas lu pour une diffusion express. Corrigé → retirer `.fails`.
-  it.fails("événement créé mais réponse perdue, puis panne : la carte ne dit pas « Rien » alors que la diffusion passe", async () => {
+  it("événement créé mais réponse perdue, puis panne : la carte ne dit pas « Rien » alors que la diffusion passe", async () => {
     mock.control({ type: "http", path: "/api/schedule", method: "POST", afterHandler: true, status: 500, times: 1 });
     const id = await launch([ids.vitrine], 120);
     const n = { [id]: X };

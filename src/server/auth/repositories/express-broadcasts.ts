@@ -20,7 +20,7 @@ import {
   type WithOptionalClient,
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
-import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_AUTO_RETRY_KEY, EXPRESS_SYNC_REQUESTS_KEY } from "../express-job-keys";
+import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_AUTO_RETRY_KEY, EXPRESS_EVENT_MAYBE_KEY, EXPRESS_SYNC_REQUESTS_KEY } from "../express-job-keys";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
 import { isScreenPrepared, preparedAmong } from "./publications";
@@ -424,6 +424,8 @@ export interface ExpressLatestJob {
    * réussi ne l'efface pas). `null` s'il n'y en a pas.
    */
   failureError: string | null;
+  /** Présent (T72) : passage peut-être créé sans confirmation, et aucune tâche réussie depuis. */
+  eventMaybe?: true;
 }
 
 /**
@@ -777,6 +779,7 @@ export function expressBroadcastsRepository(db: Database) {
           status: jobs.status,
           error: jobs.error,
           afterFailure: sql<boolean>`coalesce(${jobs.payload} ->> ${EXPRESS_AFTER_FAILURE_KEY}::text = 'true', false)`,
+          eventMaybe: sql<boolean>`coalesce(${jobs.payload} ->> ${EXPRESS_EVENT_MAYBE_KEY}::text = 'true', false)`,
         })
         .from(jobs)
         .innerJoin(
@@ -798,12 +801,15 @@ export function expressBroadcastsRepository(db: Database) {
       // Lignes de la plus récente à la plus ancienne.
       const seenRequest = new Set<string>();
       const seenFailure = new Set<string>();
+      const seenSuccess = new Set<string>();
       for (const r of rows) {
         let entry = result.get(r.broadcastId);
         if (!entry) {
           entry = { status: r.status, error: r.error, requestStatus: null, failureError: null };
           result.set(r.broadcastId, entry);
         }
+        if (r.status === "succeeded") seenSuccess.add(r.broadcastId);
+        if (r.eventMaybe && !seenSuccess.has(r.broadcastId)) entry.eventMaybe = true;
         if (r.afterFailure) continue;
         if (!seenRequest.has(r.broadcastId)) {
           seenRequest.add(r.broadcastId);

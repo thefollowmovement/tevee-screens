@@ -18,14 +18,22 @@ function newestFirst(a: Job, b: Job): number {
   return b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 }
 
-/** Dernière tâche `sync_campaign` de chaque campagne (tâches lues en une fois). */
-export function latestCampaignJobs(jobs: readonly Job[]): Map<string, Job> {
-  const result = new Map<string, Job>();
+/** Tâches `sync_campaign` de chaque campagne, de la plus récente à la plus ancienne (tâches lues en une fois). */
+export function campaignJobHistory(jobs: readonly Job[]): Map<string, Job[]> {
+  const result = new Map<string, Job[]>();
   for (const job of [...jobs].sort(newestFirst)) {
     const campaignId = job.payload.campaignId;
-    if (typeof campaignId === "string" && !result.has(campaignId)) result.set(campaignId, job);
+    if (typeof campaignId !== "string") continue;
+    const list = result.get(campaignId);
+    if (list) list.push(job);
+    else result.set(campaignId, [job]);
   }
   return result;
+}
+
+/** Dernière tâche `sync_campaign` de chaque campagne (tâches lues en une fois). */
+export function latestCampaignJobs(jobs: readonly Job[]): Map<string, Job> {
+  return new Map([...campaignJobHistory(jobs)].map(([id, list]) => [id, list[0]!]));
 }
 
 /**

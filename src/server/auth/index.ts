@@ -75,6 +75,7 @@ export {
 } from "./repositories/express-broadcasts";
 export {
   EXPRESS_AUTO_RETRY_KEY,
+  EXPRESS_EVENT_MAYBE_KEY,
   expressJobOfBroadcast,
   hasActiveExpressJob,
   lastExpressJobFailed,
