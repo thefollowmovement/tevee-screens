@@ -5,10 +5,13 @@
 // XIBO_CLIENT_SECRET trop court) au lieu de le découvrir à la première
 // connexion. Next se contente sinon de journaliser
 // l'erreur et continue de tourner : le processus est donc arrêté.
+// T63 : refuse aussi de démarrer sur une base PostgreSQL en retard (migrations
+// pas appliquées).
 export async function register(exit?: (code: number) => void) {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   // Pendant `next build`, l'environnement de production n'est pas encore là.
   if (process.env.NEXT_PHASE === "phase-production-build") return;
-  const { exitOnInvalidConfig } = await import("./server/auth/startup");
-  exitOnInvalidConfig(exit);
+  const { exitOnInvalidConfig, exitOnOutdatedDatabase } = await import("./server/auth/startup");
+  if (!exitOnInvalidConfig(exit)) return;
+  await exitOnOutdatedDatabase(exit);
 }
