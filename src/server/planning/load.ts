@@ -37,6 +37,8 @@ export interface PlanningWeek extends Omit<PlanningWeekFrame, "start" | "end" | 
   activeScreenId: string | null;
   /** Restaurant filtré, pris dans `restaurants`, sinon null. */
   activeRestaurantId: string | null;
+  /** Au moins une campagne active n'a pas pu être calculée (donnée invalide) : « rien de programmé » n'est pas sûr (T62). */
+  incomplete: boolean;
 }
 
 export interface PlanningQuery {
@@ -50,14 +52,14 @@ export interface PlanningQuery {
 /** Statuts d'une diffusion express qui passe (ou a passé) de `startsAt` à `endsAt`. */
 const EXPRESS_SHOWN = new Set<ExpressBroadcast["status"]>(["pending", "active", "ended"]);
 
-/** Créneaux d'une campagne dans la semaine ; règle non calculable (donnée ancienne invalide) → aucun. */
-function weekOccurrences(campaign: Campaign, frame: PlanningWeekFrame): Occurrence[] {
+/** Créneaux d'une campagne dans la semaine ; règle non calculable (donnée ancienne invalide) → null. */
+function weekOccurrences(campaign: Campaign, frame: PlanningWeekFrame): Occurrence[] | null {
   try {
     return occurrences(campaign, frame.start, frame.end);
   } catch {
     // Seul l'identifiant (jamais le nom ni les heures) : de quoi retrouver la ligne.
     console.warn(`Planning : règle de la campagne ${campaign.id} non calculable, campagne ignorée.`);
-    return [];
+    return null;
   }
 }
 
@@ -116,10 +118,10 @@ export async function loadPlanningWeek(
 
   // Campagnes actives (ni en pause, ni en suppression) qui ont un créneau dans la semaine.
   const ranks = colorRanks(campaignRows);
-  const candidates = campaignRows
+  const computed = campaignRows
     .filter((c) => c.status === "active" && c.deletingAt === null)
-    .map((c) => ({ campaign: c, intervals: weekOccurrences(c, frame) }))
-    .filter((c) => c.intervals.length > 0);
+    .map((c) => ({ campaign: c, intervals: weekOccurrences(c, frame) }));
+  const candidates = computed.flatMap(({ campaign, intervals }) => (intervals?.length ? [{ campaign, intervals }] : []));
   const candidateIds = candidates.map((c) => c.campaign.id);
   // T37 : écrans de toutes les campagnes lus en bloc (jamais une requête par campagne).
   const [campaignScreens, campaignAccess] = await Promise.all([
@@ -187,6 +189,7 @@ export async function loadPlanningWeek(
       intervals: [{ start: b.startsAt, end }],
       screenNames: namesOf(passed.map((p) => p.screenId)),
       otherScreenCount: broadcastAccess.get(b.id)?.otherScreenCount ?? 0,
+      pending: b.status === "pending",
     });
   }
 
@@ -203,5 +206,6 @@ export async function loadPlanningWeek(
     restaurants,
     activeScreenId: activeScreen?.id ?? null,
     activeRestaurantId: activeRestaurant?.id ?? null,
+    incomplete: computed.some((c) => c.intervals === null),
   };
 }

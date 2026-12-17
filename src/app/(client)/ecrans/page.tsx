@@ -11,6 +11,7 @@ import { groupScreensByRestaurant, loadScreensOverview, type ScreenCard, type Sc
 import type { ScreenDisplayState } from "@/server/screens/status";
 import { AutoRefresh } from "./auto-refresh";
 import { CaptureButton } from "./capture-button";
+import { loadToday, TodaySlots } from "./today";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translate(await getRequestLocale(), "meta.screens") };
@@ -24,8 +25,11 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
   const t = translator(locale);
   const { erreur, restaurant } = (await props.searchParams) ?? {};
   const now = new Date();
-  const overview = await loadScreensOverview(session.ctx, now, { locale });
-  const alerts = await loadClientAlerts(session.ctx, now, { locale });
+  const [overview, alerts, today] = await Promise.all([
+    loadScreensOverview(session.ctx, now, { locale }),
+    loadClientAlerts(session.ctx, now, { locale }),
+    loadToday(session.ctx, now, locale),
+  ]);
   const offlineScreens = overview.screens.filter((s) => s.state === "offline");
   const openAlerts = alerts.open.length;
   // Plusieurs restaurants : écrans rangés par restaurant (T15b2) ; un seul : rendu inchangé.
@@ -151,8 +155,7 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
             {t("screens.seeSchedule")}
           </Link>
         </div>
-        {/* Les créneaux du jour arriveront avec les campagnes (T09). */}
-        <p className="rounded-xl bg-fond px-3.5 py-3 text-sm text-[#5E4F59]">{t("screens.nothingToday")}</p>
+        <TodaySlots today={today} locale={locale} />
       </section>
     </EspaceClient>
   );
