@@ -12,7 +12,7 @@ import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-hel
 import { alerts, jobs, screens, serviceHeartbeat, users } from "@/server/db/schema";
 import { CAPTURE_GAVE_UP_OFFLINE } from "@/server/screens/capture-errors";
 import { withQueryLog } from "@/test-utils/query-log";
-import type { CaptureState } from "./(client)/ecrans/capture-messages";
+import type { CaptureState } from "@/app/(client)/ecrans/capture-messages";
 
 const state = vi.hoisted(() => ({ headers: new Headers(), handle: undefined as unknown, queries: [] as { query: string; params: unknown[] }[] }));
 
@@ -122,11 +122,11 @@ async function render(who: "a" | "b" | "admin", page: () => Promise<ReactElement
   state.queries.length = 0;
   return renderToStaticMarkup(await page()).replaceAll("&#x27;", "'");
 }
-const ecrans = async () => (await import("./(client)/ecrans/page")).default(none);
-const ecran = async (id: string) => (await import("./(client)/ecrans/[id]/page")).default({ ...none, params: Promise.resolve({ id }) });
-const alertes = async () => (await import("./(client)/alertes/page")).default();
-const express = async () => (await import("./(client)/diffusion-express/page")).default();
-const admin = async () => (await import("./admin/page")).default(none);
+const ecrans = async () => (await import("@/app/(client)/ecrans/page")).default(none);
+const ecran = async (id: string) => (await import("@/app/(client)/ecrans/[id]/page")).default({ ...none, params: Promise.resolve({ id }) });
+const alertes = async () => (await import("@/app/(client)/alertes/page")).default();
+const express = async () => (await import("@/app/(client)/diffusion-express/page")).default();
+const admin = async () => (await import("@/app/admin/page")).default(none);
 const badges = (html: string) => [...html.matchAll(/data-testid="voyant" data-etat="(\w+)"/g)].map((m) => m[1]);
 const block = (html: string, testId: string) => new RegExp(`<(\\w+)[^>]*data-testid="${testId}"[^>]*>(.*?)</\\1>`, "s").exec(html)?.[2];
 const heartbeatReads = () => state.queries.filter((q) => q.query.includes("service_heartbeat")).length;
@@ -247,7 +247,7 @@ describe("commerçant", () => {
   it("« Rafraîchir la capture » : ni délai promis, ni « de nouveau connecté » ; note de la carte neutre", async () => {
     await beat(6, 6);
     state.headers = sessionHeaders.a;
-    const { rafraichirCapture } = await import("./(client)/ecrans/actions");
+    const { rafraichirCapture } = await import("@/app/(client)/ecrans/actions");
     const form = new FormData();
     form.set("screenId", ids.bar);
     form.set("espaceClientId", f.ids.A);
@@ -272,7 +272,7 @@ describe("commerçant", () => {
 });
 
 describe("équipe Tevee (/admin)", () => {
-  const banner = (html: string) => /<div role="alert" data-testid="service-en-panne" data-etat="(\w+)".*?<\/div>/s.exec(html);
+  const banner = (html: string) => /<div role="alert" data-testid="service-en-panne" data-etat="(\w+)"[\s\S]*?<\/div>/.exec(html);
 
   it("worker silencieux depuis plus de 10 min : bandeau, états inconnus, pas de compteur faux", async () => {
     await beat(12, 12);
@@ -320,8 +320,8 @@ describe("équipe Tevee (/admin)", () => {
     await beat(12, 12);
     const at = (id: string) => ({ ...none, params: Promise.resolve({ id }) });
     for (const page of [
-      async () => (await import("./admin/clients/[id]/page")).default(at(f.ids.A)),
-      async () => (await import("./admin/ecrans/[id]/page")).default(at(ids.bar)),
+      async () => (await import("@/app/admin/clients/[id]/page")).default(at(f.ids.A)),
+      async () => (await import("@/app/admin/ecrans/[id]/page")).default(at(ids.bar)),
     ]) {
       const html = await render("admin", page);
       expect(html).toContain("État inconnu");

@@ -36,8 +36,8 @@ const beat = (runAgo: number, okAgo: number | null) =>
     lastSyncOkAt: okAgo === null ? null : new Date(Date.now() - okAgo * MIN),
   });
 
-async function call() {
-  const { GET } = await import("./route");
+async function call(): Promise<{ status: number; body: string; headers: Headers }> {
+  const { GET } = await import("@/app/api/sante/route");
   const response = await GET();
   return { status: response.status, body: await response.text(), headers: response.headers };
 }
@@ -52,14 +52,14 @@ describe("GET /api/sante", () => {
   });
 
   it.each([
-    ["worker jamais démarré", async () => undefined],
+    ["worker jamais démarré", async (): Promise<void> => {}],
     ["worker silencieux", () => beat(11, 11)],
     ["Xibo injoignable", () => beat(0, 11)],
     ["Xibo jamais joint", () => beat(0, null)],
     [
       "base en panne",
       async () => {
-        state.handle = { db: { select: () => { throw new Error("connexion refusée à postgres://secret@interne"); } } };
+        state.handle = { db: { select: (): never => { throw new Error("connexion refusée : mot de passe secret"); } } };
       },
     ],
     [
@@ -79,7 +79,7 @@ describe("GET /api/sante", () => {
 
   it("martelée : une seule lecture de la base", async () => {
     await beat(0, 0);
-    const { GET } = await import("./route");
+    const { GET } = await import("@/app/api/sante/route");
     const answers = await Promise.all(Array.from({ length: 50 }, () => GET()));
     expect(answers.every((r) => r.status === 200)).toBe(true);
     expect((await GET()).status).toBe(200);

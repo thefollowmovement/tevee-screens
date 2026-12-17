@@ -4,7 +4,7 @@
 // écrit ici ; aucune lecture du serveur des écrans (tout vient de notre base).
 import "server-only";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
-import { getDataAccess, type AccessContext, type DataAccess } from "@/server/auth";
+import { getDataAccess, type AccessContext } from "@/server/auth";
 import { thumbnailUrl } from "@/server/campaigns/overview";
 import { listLibrary } from "@/server/media/library";
 import { toParisInputValue } from "@/server/publish/period";
