@@ -954,10 +954,13 @@ export const serviceState = pgTable(
     diskCheckedAt: timestamp("disk_checked_at", { withTimezone: true }),
     /** Début de la période « place faible » en cours (une alerte par période). */
     diskLowSince: timestamp("disk_low_since", { withTimezone: true }),
-    /** Sauvegardes (T71) : ce que le worker a vu dans BACKUP_DIR, et quand. */
+    /**
+     * Sauvegardes (T71) : ce que le worker a vu dans BACKUP_DIR, et quand. `none`
+     * avec une `backupLastAt` : la sauvegarde connue n'y est plus (T75a).
+     */
     backupStatus: text("backup_status").$type<"off" | "unreadable" | "none" | "found">(),
     backupCheckedAt: timestamp("backup_checked_at", { withTimezone: true }),
-    /** Début de la dernière sauvegarde complète connue (gardé si le dossier devient illisible). */
+    /** Début de la dernière sauvegarde complète connue (gardé si le dossier devient illisible ou vide). */
     backupLastAt: timestamp("backup_last_at", { withTimezone: true }),
     /** Premier constat « aucune sauvegarde connue ». */
     backupMissingSince: timestamp("backup_missing_since", { withTimezone: true }),
