@@ -23,9 +23,14 @@
 // Fichiers orphelins du stockage (T35) : même rythme, juste après, au plus
 // une fois par `ORPHAN_CLEANUP_INTERVAL_MS` ; pas démarré si `stop()` est
 // arrivé pendant le nettoyage des fichiers d'envoi.
+// Place libre du disque (T66) : au premier tour, puis toutes les
+// `STORAGE_CHECK_INTERVAL_MS`, avant l'e-mail des nouvelles alertes.
+// E-mail d'essai demandé sur /admin (T66) : cherché à chaque tour, en
+// arrière-plan ; à l'arrêt, attendu en même temps que l'e-mail d'alerte.
 // Signe de vie (T65) : écrit juste après chaque synchro, réussie ou non.
 import { maintainScreenshotJobs } from "./alerts";
 import type { WorkerDeps } from "./deps";
+import type { EmailTester } from "./email-test";
 import { logNamedError } from "./log-text";
 import { recordHeartbeat } from "./heartbeat";
 import { cleanIncomingParts, INCOMING_CLEANUP_INTERVAL_MS } from "./incoming-cleanup";
@@ -35,6 +40,7 @@ import { scheduleExpressCleanups } from "./jobs/express";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
 import { disabledNotifier, SHUTDOWN_EMAIL_WAIT_MS, type AlertNotifier } from "./notify";
 import { reconcileScreens } from "./reconcile";
+import { checkStorageSpace, STORAGE_CHECK_INTERVAL_MS } from "./storage-space";
 import { syncScreens } from "./sync";
 
 /** Première réconciliation au plus tard une minute après le démarrage. */
@@ -66,6 +72,8 @@ export interface WorkerSteps {
   cleanIncoming?: typeof cleanIncomingParts;
   /** Nettoyage des fichiers orphelins du stockage (T35). */
   cleanOrphans?: typeof cleanOrphanFiles;
+  /** Place libre sur le disque des fichiers (T66). */
+  checkStorage?: (deps: WorkerDeps) => Promise<void>;
 }
 
 /** Prend et exécute la prochaine tâche de la file vidéo (T54). */
@@ -91,6 +99,7 @@ export const DEFAULT_WORKER_STEPS: Readonly<WorkerSteps> = {
   reconcile: reconcileScreens,
   cleanIncoming: cleanIncomingParts,
   cleanOrphans: cleanOrphanFiles,
+  checkStorage: checkStorageSpace,
 };
 
 /**
@@ -116,9 +125,12 @@ export function createWorkerLoop(
   options: {
     /** Attente maximale de l'e-mail en cours à l'arrêt (20 s par défaut). */
     shutdownEmailWaitMs?: number;
+    /** Réglage des e-mails noté en base, et e-mail d'essai demandé sur /admin (T66). */
+    emailTester?: EmailTester;
   } = {},
 ): WorkerLoop {
   const shutdownEmailWaitMs = options.shutdownEmailWaitMs ?? SHUTDOWN_EMAIL_WAIT_MS;
+  const { emailTester } = options;
   let stopped = false;
   let sending: Promise<unknown> | null = null;
 
@@ -194,7 +206,9 @@ export function createWorkerLoop(
       let nextReconcile = Date.now() + Math.min(config.reconcileIntervalMs, RECONCILE_FIRST_DELAY_MS);
       let nextIncomingCleanup = Number.NEGATIVE_INFINITY;
       let nextOrphanCleanup = Number.NEGATIVE_INFINITY;
+      let nextStorageCheck = Number.NEGATIVE_INFINITY;
       while (!stopped) {
+        void emailTester?.run(deps);
         if (Date.now() >= nextSync) {
           nextSync = Date.now() + config.syncIntervalMs;
           let syncOk = false;
@@ -240,6 +254,14 @@ export function createWorkerLoop(
               logger.error(`Nettoyage des fichiers orphelins interrompu : ${logNamedError(error)}`);
             }
           }
+          if (!stopped && steps.checkStorage && deps.now().getTime() >= nextStorageCheck) {
+            nextStorageCheck = deps.now().getTime() + STORAGE_CHECK_INTERVAL_MS;
+            try {
+              await steps.checkStorage(deps);
+            } catch (error) {
+              logger.error(`Contrôle de la place sur le disque interrompu : ${logNamedError(error)}`);
+            }
+          }
           notifyInBackground();
           if (Date.now() >= nextReconcile) {
             nextReconcile = Date.now() + config.reconcileIntervalMs;
@@ -262,7 +284,10 @@ export function createWorkerLoop(
       try {
         // E-mail en cours d'envoi : attendu au plus `shutdownEmailWaitMs`, puis
         // abandonné (réservation levée) ; aucun nouvel envoi ensuite.
-        await notifier.drain?.(deps, shutdownEmailWaitMs);
+        await Promise.all([
+          notifier.drain?.(deps, shutdownEmailWaitMs),
+          emailTester?.drain(deps, shutdownEmailWaitMs),
+        ]);
         if (sending) await sending;
         // Une réconciliation en cours s'arrête au prochain écran.
         if (reconciling) await reconciling;

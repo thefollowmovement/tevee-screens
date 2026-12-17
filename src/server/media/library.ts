@@ -10,7 +10,7 @@
 import "server-only";
 import { translate, translateRef, type Locale, type MessageKey } from "@/i18n";
 import { AccessDeniedError, ValidationError, type AccessContext, type Job, type Media } from "@/server/auth";
-import { MOV_NEEDS_CONVERSION, SERVER_PROCESSING_ERROR } from "./formats";
+import { MOV_NEEDS_CONVERSION, SERVER_FULL_VIDEO, SERVER_PROCESSING_ERROR } from "./formats";
 import { assertMediaId, defaultMediaDeps, type MediaServiceDeps } from "./import";
 import { lstat } from "node:fs/promises";
 import { isThumbnailPath, resolveInStorage } from "@/server/storage";
@@ -69,6 +69,8 @@ const MEDIA_MESSAGE_KEYS = [
   "mediaError.noFile",
   "mediaError.tooLargeAny",
   "mediaError.serverError",
+  "mediaError.serverFull",
+  "mediaError.serverFullVideo",
   "mediaError.notSameOrigin",
   "mediaError.interrupted",
   "mediaError.notSignedIn",
@@ -138,6 +140,7 @@ export function localizeMediaMessage(
 const READABLE_EXACT = new Set([
   MOV_NEEDS_CONVERSION,
   SERVER_PROCESSING_ERROR,
+  SERVER_FULL_VIDEO,
   translate("fr", "mediaError.fileMissing"),
   translate("fr", "mediaError.videoBroken"),
 ]);

@@ -240,15 +240,15 @@ describe("page « Mes écrans » : états remplis par le worker", () => {
     expect((await at(0)).get("Caisse")).toMatchObject({ state: "downloading", stateLabel: "Téléchargement" });
   });
 
-  it("écran introuvable dans Xibo : « Indisponible », pas de jargon Xibo", async () => {
+  it("écran introuvable dans Xibo : « Écran introuvable », pas de jargon Xibo", async () => {
     const { db } = f.handle;
     await db.update(screens).set({ xiboMissingAt: new Date() }).where(eq(screens.id, ids.reserve));
     try {
       await as("a");
       const html = await ecrans();
-      expect(voyants(html)).toContainEqual(["missing", "Indisponible"]);
+      expect(voyants(html)).toContainEqual(["missing", "Écran introuvable"]);
       // Compté à part dans l'en-tête (ni à jour, ni hors ligne).
-      expect(html).toContain("4 écrans · 1 à jour · 1 hors ligne · 1 indisponible");
+      expect(html).toContain("4 écrans · 1 à jour · 1 hors ligne · 1 introuvable");
       expect(html).not.toContain("Xibo");
     } finally {
       await db.update(screens).set({ xiboMissingAt: null }).where(eq(screens.id, ids.reserve));

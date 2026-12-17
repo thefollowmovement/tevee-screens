@@ -912,6 +912,44 @@ export const serviceHeartbeat = pgTable(
     lastSyncOkAt: timestamp("last_sync_ok_at", { withTimezone: true }),
     /** Première synchro réussie après la dernière interruption. Nul : aucune interruption connue. */
     resumedAt: timestamp("resumed_at", { withTimezone: true }),
+    /** Dernière synchro réussie avant cette interruption, hors reprise en cours (T70). Nul : inconnu. */
+    okBeforeInterruptionAt: timestamp("ok_before_interruption_at", { withTimezone: true }),
   },
   (t) => [check("service_heartbeat_single_row", sql`${t.id} = 1`)],
+);
+
+/**
+ * État du service (T66) : une seule ligne, rien d'un client. E-mails d'alerte
+ * (réglage vu par le worker, dernier envoi réussi, échec en cours), dernière
+ * demande d'e-mail d'essai, place libre sur le disque des fichiers. Écrite par
+ * le worker, sauf la demande d'essai (équipe Tevee, via la garde). Règles de
+ * lecture dans `src/server/health/service-state.ts`.
+ */
+export const serviceState = pgTable(
+  "service_state",
+  {
+    id: integer("id").primaryKey().default(1),
+    /** Envoi réglé, d'après le worker. Nul : aucun worker ne l'a encore dit. */
+    emailEnabled: boolean("email_enabled"),
+    /** Pourquoi l'envoi est éteint (noms des réglages, jamais leur valeur). */
+    emailDisabledReason: text("email_disabled_reason"),
+    /** Dernier e-mail (alerte ou essai) accepté par le serveur d'e-mail. */
+    emailLastOkAt: timestamp("email_last_ok_at", { withTimezone: true }),
+    /** Premier échec depuis le dernier envoi réussi. Nul : pas d'échec en cours. */
+    emailFailingSince: timestamp("email_failing_since", { withTimezone: true }),
+    /** Dernière erreur d'envoi, identifiants SMTP masqués. */
+    emailLastError: text("email_last_error"),
+    /** Dernière demande d'e-mail d'essai. */
+    emailTestId: text("email_test_id"),
+    emailTestRequestedAt: timestamp("email_test_requested_at", { withTimezone: true }),
+    emailTestStatus: text("email_test_status").$type<"pending" | "sending" | "sent" | "failed">(),
+    emailTestFinishedAt: timestamp("email_test_finished_at", { withTimezone: true }),
+    emailTestError: text("email_test_error"),
+    /** Place libre (octets) du disque de STORAGE_DIR, et date de la mesure. */
+    diskFreeBytes: bigint("disk_free_bytes", { mode: "number" }),
+    diskCheckedAt: timestamp("disk_checked_at", { withTimezone: true }),
+    /** Début de la période « place faible » en cours (une alerte par période). */
+    diskLowSince: timestamp("disk_low_since", { withTimezone: true }),
+  },
+  (t) => [check("service_state_single_row", sql`${t.id} = 1`)],
 );

@@ -155,6 +155,20 @@
       "when": 1797477056661,
       "tag": "0021_auteur_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797488005825,
+      "tag": "0022_etat_service",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797492965335,
+      "tag": "0023_reference_avant_coupure",
+      "breakpoints": true
     }
   ]
 }

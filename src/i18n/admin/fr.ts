@@ -59,6 +59,32 @@ export const adminFr = {
     "L'état des écrans n'est plus mis à jour et les changements des clients n'arrivent plus sur leurs écrans, qui gardent le contenu déjà reçu. Vérifiez que Xibo s'ouvre dans votre navigateur ; s'il s'ouvre, regardez le journal du programme de fond.",
   "admin.service.neverStarted":
     "Le programme de fond n'a pas encore donné signe de vie : tant qu'il ne tourne pas, l'état des écrans n'est pas mis à jour et rien n'est envoyé à Xibo. Lancez-le sur le serveur.",
+  // T66 : e-mails d'alerte et place sur le disque.
+  "admin.state.region": "État du service",
+  "admin.state.email.neverStarted": "E-mails d'alerte : état inconnu, le programme de fond n'a pas encore tourné.",
+  "admin.state.email.silent": "E-mails d'alerte : état inconnu, le programme de fond ne répond plus.",
+  "admin.state.email.activeNone": "E-mails d'alerte : actifs, aucun envoyé pour l'instant.",
+  "admin.state.email.activeLast": "E-mails d'alerte : actifs, dernier envoi réussi le {time} ({season}heure de Paris).",
+  "admin.state.email.off":
+    "E-mails d'alerte : éteints. Pour les recevoir, réglez l'envoi sur le serveur (guide d'installation, « Régler les e-mails d'alerte »), puis relancez le programme de fond.",
+  "admin.state.email.failing": "Attention : e-mails d'alerte en échec depuis le {time} ({season}heure de Paris).",
+  "admin.state.email.failingHelp":
+    "Les alertes restent visibles sur cette page, mais ne partent plus par e-mail. Vérifiez les réglages sur le serveur (guide d'installation, « Régler les e-mails d'alerte »), relancez le programme de fond, puis envoyez un e-mail d'essai.",
+  "admin.state.test.button": "Envoyer un e-mail d'essai",
+  "admin.state.test.waiting": "E-mail d'essai en attente d'envoi…",
+  "admin.state.test.sent":
+    "E-mail d'essai parti à {time} ({season}heure de Paris) : regardez votre boîte, et les indésirables.",
+  "admin.state.test.failed": "L'e-mail d'essai n'est pas parti ({time}, {season}heure de Paris).",
+  "admin.state.test.expired":
+    "L'e-mail d'essai demandé à {time} ({season}heure de Paris) n'est pas parti : le programme de fond ne l'a pas pris en charge en 10 minutes. Il ne partira plus. Vérifiez que le programme de fond tourne, puis réessayez.",
+  "admin.state.test.interrupted":
+    "L'envoi de l'e-mail d'essai demandé à {time} ({season}heure de Paris) a été interrompu : on ne sait pas s'il est parti. Regardez votre boîte, puis réessayez.",
+  "admin.state.test.refused.off": "Les e-mails d'alerte sont éteints : aucun e-mail d'essai ne peut partir.",
+  "admin.state.test.refused.unknown": "Le programme de fond ne répond pas : aucun e-mail d'essai ne peut partir.",
+  "admin.state.test.refused.tooSoon": "Un essai par minute au plus : attendez un peu, puis réessayez.",
+  "admin.state.disk.free": "Place libre sur le disque : {size}.",
+  "admin.state.disk.low": "Place libre sur le disque : {size}, c'est peu.",
+  "admin.state.disk.unknown": "Place libre sur le disque : inconnue.",
   "admin.overview.newClient": "+ Nouveau client",
   "admin.overview.error.clientNotFound": "Ce client n'existe pas ou a été désactivé.",
   "admin.overview.error.mediaNotFound": "Ce média n'existe plus.",
@@ -142,6 +168,7 @@ export const adminFr = {
   "admin.alertType.xibo_unreachable": "Xibo injoignable",
   "admin.alertType.reconcile_drift": "Écart avec Xibo",
   "admin.alertType.screen_write_failed": "Écran non mis à jour par la synchro",
+  "admin.alertType.storage_low": "Place faible sur le disque",
   "admin.alertType.job_internal_error": "Erreur interne d'une tâche",
   "admin.alertType.unknown": "Autre alerte",
   // Nom d'un type de tâche (T42), une clé par type de `JOB_TYPES` : jamais le nom interne.
@@ -161,6 +188,7 @@ export const adminFr = {
   "admin.alertTarget.jobMedia": " · média {id}",
   "admin.alertTarget.driftScreen": "Écart · écran « {name} »",
   "admin.alertTarget.drift": "Écart avec Xibo",
+  "admin.alertTarget.storage": "Disque du serveur",
 
   // --- Clients ------------------------------------------------------------------
   "admin.clients.title": "Clients",
@@ -545,6 +573,7 @@ export const adminFr = {
   "admin.audit.alert.update": "Alerte modifiée",
   "admin.audit.alert.delete": "Alerte supprimée",
   "admin.audit.alert.handle": "Alerte marquée comme traitée",
+  "admin.audit.email.test": "E-mail d'essai demandé",
 
   // --- Médiathèque (note réservée à l'équipe Tevee dans l'espace d'un client) --------
   "admin.media.blockedNote":

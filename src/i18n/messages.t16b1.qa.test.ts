@@ -299,7 +299,7 @@ describe("QA T16b1 — captures et états des écrans en anglais", () => {
     expect(clientStateLabel("online", "en")).toBe("Online · up to date");
     expect(clientStateLabel("downloading", "en")).toBe("Downloading");
     expect(clientStateLabel("offline", "en")).toBe("Offline");
-    expect(clientStateLabel("missing", "en")).toBe("Unavailable");
+    expect(clientStateLabel("missing", "en")).toBe("Screen not found");
   });
 });
 

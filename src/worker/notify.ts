@@ -12,6 +12,8 @@
 // - Arrêt du worker (T14d) : `drain` attend l'envoi en cours au plus
 //   `SHUTDOWN_EMAIL_WAIT_MS`, puis l'abandonne (connexion SMTP fermée) et lève
 //   notre réservation ; plus aucune écriture en base ensuite.
+// - Chaque envoi terminé (réussi ou raté) est noté pour /admin (T66,
+//   ./email-state.ts). L'e-mail d'essai est à part : ./email-test.ts.
 import { and, asc, eq, gte, inArray, isNull, lt, lte, or } from "drizzle-orm";
 import { alerts, clients } from "@/server/db/schema";
 import { redactSmtpSecrets, type AlertEmailConfig } from "@/server/alerts/email-config";
@@ -23,6 +25,7 @@ import {
   XIBO_UNREACHABLE_ALERT,
 } from "@/server/alerts/types";
 import type { WorkerDeps } from "./deps";
+import { recordEmailFailure, recordEmailSuccess } from "./email-state";
 import { logRedactedText, namedErrorText } from "./log-text";
 import { removeLoneSurrogates, truncateGraphemes } from "./text";
 
@@ -176,7 +179,7 @@ export function createAlertNotifier(options: {
           .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
           .map((r) => ({ ...r, clientName: r.clientId ? (names.get(r.clientId) ?? null) : null }));
       } catch (error) {
-        logger.error(`E-mail d'alerte : lecture des alertes impossible (${safeMessage(error, config)}).`);
+        logger.error(`E-mail d'alerte : lecture des alertes impossible (${safeEmailError(error, config)}).`);
         return { sent: 0 };
       }
       const ids = claimed.map((a) => a.id);
@@ -223,12 +226,14 @@ export function createAlertNotifier(options: {
           if (entry.state === "abandoned") return;
           entry.state = "writing";
           await markSent(deps, ids);
+          await recordEmailSuccess(deps, deps.now());
         },
         async (error: unknown) => {
           clearTimeout(hardTimer);
           if (entry.state !== "abandoned") {
             entry.state = "writing";
             await releaseClaim(deps, ids, claimedAt);
+            await recordEmailFailure(deps, deps.now(), safeEmailError(error, config));
           }
           throw error;
         },
@@ -261,11 +266,11 @@ export function createAlertNotifier(options: {
             () => {
               if (entry.state !== "abandoned") logger.info(`E-mail d'alerte finalement envoyé (${claimed.length} alerte(s)).`);
             },
-            (late: unknown) => logger.error(`E-mail d'alerte finalement non envoyé (${safeMessage(late, config)}).`),
+            (late: unknown) => logger.error(`E-mail d'alerte finalement non envoyé (${safeEmailError(late, config)}).`),
           );
         } else {
           logger.error(
-            `E-mail d'alerte non envoyé (${safeMessage(error, config)}) ; nouvel essai dans ${Math.round(backoffMs / 60_000)} min.`,
+            `E-mail d'alerte non envoyé (${safeEmailError(error, config)}) ; nouvel essai dans ${Math.round(backoffMs / 60_000)} min.`,
           );
         }
         return { sent: 0 };
@@ -320,7 +325,7 @@ export function createAlertNotifier(options: {
         .where(and(inArray(alerts.id, ids), isNull(alerts.notifiedAt)));
     } catch (dbError) {
       // L'e-mail est parti : au pire il repartira une fois après le délai de reprise.
-      deps.logger.error(`E-mail d'alerte envoyé mais non noté en base (${safeMessage(dbError, config)}).`);
+      deps.logger.error(`E-mail d'alerte envoyé mais non noté en base (${safeEmailError(dbError, config)}).`);
     }
   }
 
@@ -332,7 +337,7 @@ export function createAlertNotifier(options: {
         .set({ notifyClaimedAt: null })
         .where(and(inArray(alerts.id, ids), eq(alerts.notifyClaimedAt, claimedAt), isNull(alerts.notifiedAt)));
     } catch (dbError) {
-      deps.logger.error(`E-mail d'alerte : remise « à envoyer » impossible (${safeMessage(dbError, config)}).`);
+      deps.logger.error(`E-mail d'alerte : remise « à envoyer » impossible (${safeEmailError(dbError, config)}).`);
     }
   }
 }
@@ -385,7 +390,7 @@ const SURROGATE_ESCAPES =
  * Retire les moitiés d'emoji isolées déjà écrites sous forme d'échappement
  * (`\ud800`, 6 caractères), comme `JSON.stringify` les écrit pour une valeur
  * levée qui n'est pas une `Error` (T14zc). Seulement pour le masquage de
- * `safeMessage` : le texte n'est gardé sans elles que si cela fait apparaître
+ * `safeEmailError` : le texte n'est gardé sans elles que si cela fait apparaître
  * un identifiant à masquer (même règle que les vraies moitiés, T14zb).
  */
 function removeLoneSurrogateEscapes(text: string): string {
@@ -414,7 +419,7 @@ const SAFE_MESSAGE_MAX_LENGTH = 500;
  * Texte de l'erreur lu par `namedErrorText` (T14za) : ne lève jamais, erreur
  * d'un autre contexte JavaScript comprise (« TypeError: … »).
  */
-function safeMessage(error: unknown, config: AlertEmailConfig): string {
+export function safeEmailError(error: unknown, config: AlertEmailConfig): string {
   const mask = (text: string) => (config.enabled ? redactSmtpSecrets(text, config.smtpUrl) : text);
   const collapseSpaces = (text: string) => text.replace(/\s+/g, " ");
   const clean = (text: string) => mask(collapseSpaces(mask(text)));

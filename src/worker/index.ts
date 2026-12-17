@@ -25,6 +25,7 @@ import { getSystemDatabase } from "@/server/db/unsafe-system";
 import { getXiboClient } from "@/server/xibo";
 import { readWorkerConfig } from "./config";
 import { consoleLogger } from "./deps";
+import { createEmailTester } from "./email-test";
 import { logNamedError } from "./log-text";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { runWorkerProcess } from "./lifecycle";
@@ -81,11 +82,12 @@ async function main(): Promise<void> {
           `E-mail d'alerte DÉSACTIVÉ (${emailConfig.reason}) : les alertes restent visibles dans l'app, aucun e-mail n'est envoyé.`,
         );
       }
-      const notifier = createAlertNotifier({
+      const emailOptions = {
         config: emailConfig,
         mailer: emailConfig.enabled ? createSmtpMailer(emailConfig) : null,
         appUrl: process.env.BETTER_AUTH_URL,
-      });
+      };
+      const notifier = createAlertNotifier(emailOptions);
       const loop = createWorkerLoop(
         {
           db: handle.db,
@@ -98,6 +100,7 @@ async function main(): Promise<void> {
         JOB_HANDLERS,
         workerStepsFor(target.kind),
         notifier,
+        { emailTester: createEmailTester(emailOptions) },
       );
 
       let signals = 0;

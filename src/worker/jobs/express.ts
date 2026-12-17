@@ -44,6 +44,7 @@ import {
   EXPRESS_AFTER_FAILURE_KEY,
   EXPRESS_AUTO_RETRY_KEY,
   EXPRESS_CANCEL_CLIENT_INACTIVE,
+  EXPRESS_EVENT_MAYBE_KEY,
   EXPRESS_SYNC_REQUESTS_KEY,
   expressJobOfBroadcast,
   hasActiveExpressJob,
@@ -59,6 +60,7 @@ import {
   findClientFolder,
   findOrCreateClientFolder,
   formatXiboDate,
+  isXiboRefusal,
   XIBO_EVENT_TYPE,
   XiboError,
   XiboNotFoundError,
@@ -269,6 +271,21 @@ async function eventsOfLayout(c: Ctx, layoutCampaignId: number) {
   );
 }
 
+/** T72 : note (avant la demande) que le passage existe peut-être ; pour l'affichage seulement. */
+async function noteEventMaybe(c: Ctx): Promise<void> {
+  await c.run.deps.db
+    .update(jobs)
+    .set({ payload: sql`${jobs.payload} || jsonb_build_object(${EXPRESS_EVENT_MAYBE_KEY}::text, true)` })
+    .where(eq(jobs.id, c.run.job.id));
+}
+
+async function forgetEventMaybe(c: Ctx): Promise<void> {
+  await c.run.deps.db
+    .update(jobs)
+    .set({ payload: sql`${jobs.payload} - ${EXPRESS_EVENT_MAYBE_KEY}::text` })
+    .where(eq(jobs.id, c.run.job.id));
+}
+
 async function ensureEvent(c: Ctx, layout: XiboLayout, displayGroupIds: number[]): Promise<number> {
   const input: XiboScheduleInput = {
     eventTypeId: XIBO_EVENT_TYPE.layout,
@@ -300,7 +317,15 @@ async function ensureEvent(c: Ctx, layout: XiboLayout, displayGroupIds: number[]
     }
     return lost.eventId;
   }
-  const created = await c.xibo.createScheduleEvent(input);
+  await noteEventMaybe(c);
+  let created;
+  try {
+    created = await c.xibo.createScheduleEvent(input);
+  } catch (error) {
+    // Refusé par Xibo : rien n'a été créé. Panne ou réponse perdue : la note reste.
+    if (isXiboRefusal(error)) await forgetEventMaybe(c);
+    throw error;
+  }
   await recordEvent(c, created.eventId);
   return created.eventId;
 }

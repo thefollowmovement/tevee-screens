@@ -10,8 +10,9 @@
 import "server-only";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import { getDataAccess, type AccessContext, type Campaign, type DataAccess, type ExpressBroadcast } from "@/server/auth";
+import { hasAired, mayAirNow } from "@/server/campaigns/airing";
 import { occurrences, type Occurrence } from "@/server/campaigns/occurrences";
-import { campaignSync, campaignSyncText, latestCampaignJobs } from "@/server/campaigns/sync-state";
+import { campaignJobHistory, campaignSync, campaignSyncText } from "@/server/campaigns/sync-state";
 import { expressDisplayStatus, expressLiveWarning } from "@/server/express/display";
 import { pickRestaurant, restaurantsWithScreens, showRestaurantFilter, type RestaurantChoice } from "@/server/restaurants/filter";
 import type { ScreenNowEntry } from "./screen-now";
@@ -57,9 +58,9 @@ export interface PlanningQuery {
 /** Statuts d'une diffusion express qui passe (ou a passé) de `startsAt` à `endsAt`. */
 const EXPRESS_SHOWN = new Set<ExpressBroadcast["status"]>(["pending", "active", "ended"]);
 
-/** Diffusion arrêtée, remplacée ou ratée dont le passage n'est pas encore retiré (T69) : peut-être encore à l'antenne. */
-const isLingering = (b: ExpressBroadcast, now: Date) =>
-  (b.status === "cancelled" || b.status === "failed") && b.xiboEventId !== null && b.startsAt <= now && now < b.endsAt;
+/** Diffusion arrêtée, remplacée ou ratée à ses heures : peut-être encore à l'antenne (voir `lingering`). */
+const isStoppedNow = (b: ExpressBroadcast, now: Date) =>
+  (b.status === "cancelled" || b.status === "failed") && b.startsAt <= now && now < b.endsAt;
 
 /** La dernière tâche de la diffusion n'a pas abouti (en cours ou en échec). */
 const isUnfinished = (job: { status: string } | undefined) => job !== undefined && job.status !== "succeeded";
@@ -138,8 +139,8 @@ export async function loadPlanningWeek(
   const candidateIds = candidates.map((c) => c.campaign.id);
   // T37 : écrans de toutes les campagnes lus en bloc (jamais une requête par campagne).
   // T69 : de même pour les écrans où une campagne pas à jour a déjà un passage.
-  const lastJobs = latestCampaignJobs(syncJobs);
-  const unsynced = campaignRows.filter((c) => campaignSync(lastJobs.get(c.id)) !== null);
+  const history = campaignJobHistory(syncJobs);
+  const unsynced = campaignRows.filter((c) => campaignSync(history.get(c.id)?.[0]) !== null);
   const [campaignScreens, campaignAccess, scheduledScreens] = await Promise.all([
     data.campaigns.screensByCampaign(ctx, candidateIds),
     data.campaigns.accessInfo(ctx, candidateIds),
@@ -152,18 +153,27 @@ export async function loadPlanningWeek(
   const addNow = (screenId: string, entry: ScreenNowEntry) => {
     if (screenName.has(screenId)) (nowByScreen[screenId] ??= []).push(entry);
   };
+  // T72 : une campagne pas à jour peut-elle passer sur cet écran en ce moment ? Selon les horaires vraiment envoyés.
+  const groupOf = new Map(screenRows.map((s) => [s.id, s.xiboDisplayGroupId]));
+  const mayAir = (campaignId: string, screenId: string) => {
+    const group = groupOf.get(screenId) ?? null;
+    const recorded = scheduledScreens.get(campaignId)?.includes(screenId) ?? false;
+    return group !== null && mayAirNow(history.get(campaignId) ?? [], group, recorded, now);
+  };
   const isNow = (o: Occurrence) => o.start <= now && now < o.end;
   const campaignSources: { source: PlanningSource; rank: number }[] = [];
   candidates.forEach(({ campaign, intervals }) => {
     const visible = (campaignScreens.get(campaign.id) ?? []).filter((id) => screenName.has(id));
     // Aucun écran visible : la campagne ne passe nulle part pour ce compte.
     if (visible.length === 0) return;
-    const job = lastJobs.get(campaign.id);
+    const jobs = history.get(campaign.id) ?? [];
+    const job = jobs[0];
     const otherScreenCount = campaignAccess.get(campaign.id)?.otherScreenCount ?? 0;
     const sync = campaignSync(job, { elsewhere: otherScreenCount > 0 }, locale);
     const scheduled = scheduledScreens.get(campaign.id) ?? [];
     // Résultat de la dernière tentative inconnu : un passage existe peut-être sans être enregistré.
-    const mayPlayOn = (id: string) => scheduled.includes(id) || job?.resultUncertain === true;
+    const uncertain = job?.resultUncertain === true;
+    const mayPlayOn = (id: string) => uncertain || mayAir(campaign.id, id);
     if (intervals.some(isNow)) {
       for (const id of visible) {
         if (sync === null || mayPlayOn(id)) addNow(id, { sourceId: campaign.id, name: campaign.name, level: campaign.mode, sure: sync === null });
@@ -185,18 +195,25 @@ export async function loadPlanningWeek(
         sync:
           sync === null
             ? null
-            : { kind: sync.kind, message: campaignSyncText(sync, locale), mayPlay: visible.some(mayPlayOn), since: job!.createdAt },
+            : {
+                kind: sync.kind,
+                message: campaignSyncText(sync, locale),
+                mayPlay: visible.some(mayPlayOn),
+                scheduled: uncertain || visible.some((id) => scheduled.includes(id)),
+                aired: (slot) => hasAired(jobs, visible.map((id) => groupOf.get(id) ?? null), slot),
+                since: job!.createdAt,
+              },
       },
     });
   });
   campaignSources.sort((a, b) => a.rank - b.rank);
   // Changement, pause ou suppression pas encore faits sur les écrans (en cours
-  // ou en échec) : les anciens passages (heures et écrans d'avant, inconnus
-  // ici) sont peut-être encore là.
+  // ou en échec) : les anciens passages (heures et écrans d'avant) sont
+  // peut-être encore là, aux horaires déjà envoyés (T72).
   for (const campaign of unsynced) {
-    for (const id of scheduledScreens.get(campaign.id) ?? []) {
+    for (const { id } of screens) {
       const known = nowByScreen[id]?.some((e) => e.sourceId === campaign.id);
-      if (!known) addNow(id, { sourceId: campaign.id, name: campaign.name, level: campaign.mode, sure: false });
+      if (!known && mayAir(campaign.id, id)) addNow(id, { sourceId: campaign.id, name: campaign.name, level: campaign.mode, sure: false });
     }
   }
 
@@ -207,8 +224,8 @@ export async function loadPlanningWeek(
       b.endsAt > frame.start &&
       b.startsAt < frame.end,
   );
-  const lingering = broadcastRows.filter((b) => isLingering(b, now));
-  const read = [...new Map([...broadcasts, ...lingering].map((b) => [b.id, b])).values()];
+  const stoppedNow = broadcastRows.filter((b) => isStoppedNow(b, now));
+  const read = [...new Map([...broadcasts, ...stoppedNow].map((b) => [b.id, b])).values()];
   const ids = read.map((b) => b.id);
   const [periods, broadcastAccess, media, expressJobs] = await Promise.all([
     data.expressBroadcasts.screenPeriods(ctx, ids),
@@ -216,6 +233,9 @@ export async function loadPlanningWeek(
     data.media.list(ctx, { ids: [...new Set(read.map((b) => b.mediaId))] }),
     data.expressBroadcasts.latestSyncJobs(ctx, ids),
   ]);
+  // Passage peut-être créé sans confirmation (réponse perdue, T72).
+  const isUnconfirmed = (b: ExpressBroadcast) => b.xiboEventId === null && expressJobs.get(b.id)?.eventMaybe === true;
+  const lingering = stoppedNow.filter((b) => b.xiboEventId !== null || isUnconfirmed(b));
   const mediaName = new Map(media.map((m) => [m.id, m.name]));
   const expressName = (b: ExpressBroadcast) =>
     translate(locale, "planning.expressName", { name: mediaName.get(b.mediaId) ?? translate(locale, "express.mediaGone") });
@@ -233,6 +253,10 @@ export async function loadPlanningWeek(
         end: p.releasedAt !== null && p.releasedAt < b.endsAt ? p.releasedAt : b.endsAt,
       }))
       .filter((p) => p.end > b.startsAt);
+    const unconfirmed = b.status === "pending" && isUnconfirmed(b);
+    if (unconfirmed && b.startsAt <= now && now < b.endsAt) {
+      for (const p of passed) addNow(p.screenId, { sourceId: b.id, name: expressName(b), level: "express", sure: false });
+    }
     // Lancement en échec, pas encore enregistré comme tel : même règle que la page « Diffusion express » (T69).
     const shown = expressDisplayStatus(b, expressJobs.get(b.id), now, locale);
     if (shown.status === "failed") continue;
@@ -255,9 +279,12 @@ export async function loadPlanningWeek(
       intervals: [{ start: b.startsAt, end }],
       screenNames: namesOf(passed.map((p) => p.screenId)),
       otherScreenCount: broadcastAccess.get(b.id)?.otherScreenCount ?? 0,
-      pending: b.status === "pending",
+      pending: b.status === "pending" && !unconfirmed,
+      sync: unconfirmed
+        ? { kind: "running", message: translate(locale, "campaigns.syncRunning"), mayPlay: true, scheduled: true, since: b.createdAt }
+        : null,
       warning: expressLiveWarning(b, expressJobs.get(b.id), now, locale),
-      stopping: isLingering(b, now) ? { message: shown.message } : null,
+      stopping: lingering.includes(b) ? { message: shown.message } : null,
     });
   }
 

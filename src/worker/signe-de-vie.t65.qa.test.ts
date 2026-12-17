@@ -163,13 +163,13 @@ describe.each([
     expect(await seen()).toMatchObject({ on: "online", off: "offline" });
   });
 
-  it("worker arrêté 5 h puis relancé, Xibo marchait : l'écran allumé est en ligne dès la première synchro, l'éteint est signalé ensuite", async () => {
+  it("worker arrêté 5 h puis relancé, Xibo marchait : l'écran allumé est en ligne dès la première synchro, l'éteint reste signalé", async () => {
     await ticks(2);
     await ticks(300, undefined, false);
     await nobodyWronglyAccused();
     expect(await seen()).toMatchObject({ on: "unknown", off: "unknown", service: "worker_silent" });
     await tick();
-    expect(await seen()).toMatchObject({ on: "online", off: "unknown", service: "ok" });
+    expect(await seen()).toMatchObject({ on: "online", off: "offline", service: "ok" });
     await ticks(grace + 1, nobodyWronglyAccused);
     expect(await seen()).toMatchObject({ on: "online", off: "offline" });
   });

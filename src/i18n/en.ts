@@ -128,8 +128,12 @@ export const en: Dictionary = {
   "screenState.online": "Online · up to date",
   "screenState.downloading": "Downloading",
   "screenState.offline": "Offline",
-  "screenState.missing": "Unavailable",
-  "screenState.unknown": "Status unavailable",
+  "screenState.missing": "Screen not found",
+  "screenState.unknown": "Status unknown for now",
+  "screenState.missingHelp":
+    "We can no longer find this screen in our service: your changes may not reach it. Contact the Tevee team.",
+  "screenState.unknownHelp":
+    "We haven't had recent news from this screen; this may come from our service. If it's displaying normally, there's nothing you need to do. If it's dark, turn it back on. Your changes may take longer than usual to arrive.",
 
   "duration.lessThanMinute": "less than a minute",
   "duration.minutes.one": "{count} minute",
@@ -172,8 +176,8 @@ export const en: Dictionary = {
   "screens.title": "My screens",
   "screens.upToDate": "{count} up to date",
   "screens.offline": "{count} offline",
-  "screens.unavailable.one": "{count} unavailable",
-  "screens.unavailable.other": "{count} unavailable",
+  "screens.unavailable.one": "{count} not found",
+  "screens.unavailable.other": "{count} not found",
   "screens.settingsLinkSeveral": "My restaurants and closing times",
   "screens.settingsLinkSingle": "Closing time",
   "screens.expressCta": "Run a promo now",
@@ -451,6 +455,10 @@ export const en: Dictionary = {
   "mediaError.noFile": "No file received: choose a file, then try again.",
   "mediaError.tooLargeAny": "File too large: 20 MB maximum for a picture, 300 MB for a video.",
   "mediaError.serverError": "Server error: the file wasn't saved. Try again.",
+  "mediaError.serverFull":
+    "There isn't enough space on the server right now: nothing was saved. Your file isn't the problem, try again later.",
+  "mediaError.serverFullVideo":
+    "There isn't enough space on the server to prepare this video. Your file isn't the problem: try again later.",
   "mediaError.notSameOrigin": "Upload refused for security reasons: reload the page, then try again.",
   "mediaError.interrupted": "Upload interrupted.",
   "mediaError.notSignedIn": "You're no longer signed in: sign in again, then try again.",
@@ -826,8 +834,8 @@ export const en: Dictionary = {
   "express.screenState.online": "Online",
   "express.screenState.downloading": "Online (updating)",
   "express.screenState.offline": "Offline",
-  "express.screenState.missing": "Unavailable",
-  "express.screenState.unknown": "Status unavailable",
+  "express.screenState.missing": "Screen not found",
+  "express.screenState.unknown": "Status unknown for now",
   "expressStatus.live": "Live",
   "expressStatus.preparing": "Getting ready",
   "expressStatus.ended": "Finished",
@@ -914,6 +922,7 @@ export const en: Dictionary = {
   "planning.now": "Now: {time}",
   "planning.daysLabel": "Days of the week",
   "planning.nothing": "Nothing planned",
+  "planning.nothingSure": "This day's schedule may be incomplete",
   "planning.screensLine": "Screens: {screens}",
   "planning.legendTitle": "Key",
   "planning.edit": "Edit",
@@ -928,4 +937,7 @@ export const en: Dictionary = {
   "planning.blockAt": "at {time}",
   "planning.blockRange": "from {from} to {to}",
   "planning.blockLabel": "{name}, {day}, {hours}. {kind}. Screens: {screens}.",
+
+  "unit.megabytes": "{value} MB",
+  "unit.gigabytes": "{value} GB",
 };

@@ -514,11 +514,11 @@ describe("voyants et textes : cas limites", () => {
     }
   });
 
-  it("introuvable dans Xibo : « Indisponible », compté ni à jour ni hors ligne, pas de bandeau « hors ligne »", async () => {
+  it("introuvable dans Xibo : « Écran introuvable », compté ni à jour ni hors ligne, pas de bandeau « hors ligne »", async () => {
     await setScreen(ids.vitrine, { xiboMissingAt: new Date() });
     try {
       const { o, byName } = await at(new Date());
-      expect(byName.get("Vitrine")).toMatchObject({ state: "missing", stateLabel: "Indisponible", offlineFor: null });
+      expect(byName.get("Vitrine")).toMatchObject({ state: "missing", stateLabel: "Écran introuvable", offlineFor: null });
       expect(o.upToDate).toBe(0);
       await as("a");
       const html = await ecrans();

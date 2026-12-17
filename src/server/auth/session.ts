@@ -123,6 +123,25 @@ export function createAuthService(deps: {
 
   const passwordLimiter = deps.passwordLimiter ?? new LoginRateLimiter();
 
+  /** Changements de mot de passe en cours, par utilisateur (T72). */
+  const passwordTurns = new Map<string, Promise<unknown>>();
+  /**
+   * Un changement de mot de passe à la fois par utilisateur : la demande
+   * suivante est comptée une fois la précédente jugée. Sinon, après 4 erreurs,
+   * un double appui avec le bon mot de passe verrait l'essai réservé par le
+   * premier et répondrait « Trop de tentatives ».
+   */
+  function inPasswordTurn<T>(userId: string, work: () => Promise<T>): Promise<T> {
+    const turn = (passwordTurns.get(userId) ?? Promise.resolve()).then(work);
+    const settled = turn
+      .catch(() => undefined)
+      .then(() => {
+        if (passwordTurns.get(userId) === settled) passwordTurns.delete(userId);
+      });
+    passwordTurns.set(userId, settled);
+    return turn;
+  }
+
   async function revokeAllSessions(userId: string): Promise<void> {
     await db.delete(sessions).where(eq(sessions.userId, userId));
   }
@@ -459,38 +478,40 @@ export function createAuthService(deps: {
       }
       if (confirm !== next) return refuse("confirm", translate(locale, "error.password.confirmMismatch"));
 
-      // Essai réservé AVANT toute attente (comme la connexion) : des envois simultanés ne dépassent pas la limite.
-      const allowed = passwordLimiter.check(ctx.userId);
-      if (!allowed.allowed) return refuse(null, tooManyAttemptsText(locale, allowed.retryAfterMs));
-      if (passwordLimiter.recordFailure(ctx.userId) === null) {
-        return refuse(null, translate(locale, "error.login.tooManyAttemptsLater"));
-      }
+      return inPasswordTurn(ctx.userId, async () => {
+        // Essai noté avant la vérification : jamais plus d'essais que la limite, même envoyés ensemble.
+        const allowed = passwordLimiter.check(ctx.userId);
+        if (!allowed.allowed) return refuse(null, tooManyAttemptsText(locale, allowed.retryAfterMs));
+        if (passwordLimiter.recordFailure(ctx.userId) === null) {
+          return refuse(null, translate(locale, "error.login.tooManyAttemptsLater"));
+        }
 
-      const repository = usersRepository(db);
-      // Second tour : seulement si le mot de passe a changé pendant la vérification.
-      for (let round = 0; round < 2; round += 1) {
-        const hash = await readPasswordHash(db, ctx.userId);
-        const matches = (password: string) =>
-          hash !== null && password.length <= PASSWORD_MAX_LENGTH ? verifyPassword(auth, hash, password) : false;
-        if (!(await matches(current))) {
-          // Double appui : la première demande vient de réussir, l'actuel est
-          // déjà le nouveau. Rien à refaire, et surtout pas « mot de passe faux ».
-          if (!(await repository.hasJustChangedOwnPassword(ctx, REPEATED_CHANGE_MS)) || !(await matches(next))) {
-            return refuse("current", translate(locale, "error.password.currentWrong"));
+        const repository = usersRepository(db);
+        // Second tour : seulement si le mot de passe a changé pendant la vérification.
+        for (let round = 0; round < 2; round += 1) {
+          const hash = await readPasswordHash(db, ctx.userId);
+          const matches = (password: string) =>
+            hash !== null && password.length <= PASSWORD_MAX_LENGTH ? verifyPassword(auth, hash, password) : false;
+          if (!(await matches(current))) {
+            // Double appui : la première demande vient de réussir, l'actuel est
+            // déjà le nouveau. Rien à refaire, et surtout pas « mot de passe faux ».
+            if (!(await repository.hasJustChangedOwnPassword(ctx, REPEATED_CHANGE_MS)) || !(await matches(next))) {
+              return refuse("current", translate(locale, "error.password.currentWrong"));
+            }
+            passwordLimiter.reset(ctx.userId);
+            return { ok: true };
           }
           passwordLimiter.reset(ctx.userId);
-          return { ok: true };
+          const outcome = await repository.changeOwnPasswordHash(ctx, {
+            sessionId: session.sessionId,
+            expectedHash: hash!,
+            newHash: await hashPassword(auth, next),
+          });
+          if (outcome === "signedOut") return { ok: false, reason: "signed_out" };
+          if (outcome === "changed") return { ok: true };
         }
-        passwordLimiter.reset(ctx.userId);
-        const outcome = await repository.changeOwnPasswordHash(ctx, {
-          sessionId: session.sessionId,
-          expectedHash: hash!,
-          newHash: await hashPassword(auth, next),
-        });
-        if (outcome === "signedOut") return { ok: false, reason: "signed_out" };
-        if (outcome === "changed") return { ok: true };
-      }
-      return refuse("current", translate(locale, "error.password.currentWrong"));
+        return refuse("current", translate(locale, "error.password.currentWrong"));
+      });
     },
 
     /** Déconnecte l'appareil (ferme d'abord l'espace client ouvert, s'il y en a un). */

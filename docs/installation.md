@@ -114,7 +114,8 @@ BACKUP_KEEP_DAYS=14
 - `TRUSTED_PROXY_HOPS=1` : un seul proxy (nginx) devant l'application.
 - `STORAGE_DIR` : le même dossier pour l'application et le worker, et jamais partagé avec une autre installation.
 - `BACKUP_DIR` : le dossier des sauvegardes, réservé à cette installation (étape 10). `BACKUP_KEEP_DAYS` : combien de jours on les garde.
-- E-mails d'alerte (facultatif) : `ALERT_SMTP_URL`, `ALERT_EMAIL_TO` et `ALERT_EMAIL_FROM`, les trois ensemble.
+- E-mails d'alerte (conseillé) : voir « Régler les e-mails d'alerte » à l'étape 9.
+- `STORAGE_LOW_FREE_MB` et `STORAGE_RESERVE_MB` (facultatif, en Mo) : place libre sous laquelle l'équipe est alertée (5120, soit 5 Go), et place toujours gardée libre, les envois de fichiers étant refusés en dessous (1024, soit 1 Go). 0 éteint le contrôle. Gardez le premier plus grand que le second, pour être prévenu avant les clients. Les deux services lisent ces valeurs.
 - N'ajoutez pas `NODE_ENV` dans ce fichier : les services de l'étape 7 s'en chargent.
 - Évitez `$`, `#`, les guillemets et les espaces dans les valeurs.
 
@@ -249,6 +250,23 @@ Si certbot propose de rediriger http vers https, acceptez. Les lignes `Host`, `X
 6. Dans l'espace d'un client de test, envoyez une image puis une vidéo : la vignette doit apparaître.
 7. Redémarrez la machine (`sudo reboot`) et vérifiez que le site revient tout seul.
 
+### Régler les e-mails d'alerte
+
+1. Dans `.env.local`, renseignez les trois lignes ensemble, avec les valeurs données par votre fournisseur d'e-mail :
+
+   ```bash
+   ALERT_SMTP_URL=smtps://utilisateur:motdepasse-factice@smtp.example.com:465
+   ALERT_EMAIL_TO=equipe@example.com
+   ALERT_EMAIL_FROM=tevee-screens@example.com
+   ```
+
+   Dans l'adresse, un `@` de l'utilisateur ou du mot de passe s'écrit `%40`.
+2. `sudo systemctl restart tevee-app tevee-worker`.
+3. Ouvrez la vue d'ensemble de l'espace d'administration : elle doit dire « E-mails d'alerte : actifs ». Appuyez sur « Envoyer un e-mail d'essai ».
+4. « Parti » veut dire accepté par le serveur d'e-mail : vérifiez que le message est bien arrivé, et regardez aussi dans les indésirables. En cas d'échec, ouvrez « Détail technique ».
+
+La même page montre la place libre sur le disque.
+
 ## 10. Sauvegarde automatique
 
 Chaque nuit à 3 h 30, la base **et** les fichiers sont copiés dans `/var/backups/tevee`, sans couper le site. Les sauvegardes de plus de 14 jours sont supprimées (`BACKUP_KEEP_DAYS`), seulement après une sauvegarde réussie. Un fichier déjà sauvegardé n'est pas recopié : seule la première sauvegarde prend autant de place que tous vos médias.
@@ -314,6 +332,22 @@ Personne n'est prévenu si une sauvegarde échoue : il faut regarder. Un dossier
 **Une copie sur le même disque ne protège pas d'une panne de ce disque**, ni de la perte de la machine. Il faut aussi copier `/var/backups/tevee` ailleurs. Où la copier reste à décider par Mehdi ; ce doit être un endroit privé, car elle contient les comptes et les fichiers des clients.
 
 Pour faire une sauvegarde à la main à tout moment : `sudo -iu tevee`, `cd app`, `npm run backup`. Jamais avec `sudo npm run backup`.
+
+## 11. Surveiller `/api/sante`
+
+Toutes les alertes viennent du worker : s'il s'arrête, personne n'est prévenu. Un service de surveillance **extérieur** (pas sur cette machine) comble ce trou. Lequel prendre reste à décider par Mehdi.
+
+L'adresse `/api/sante` s'ouvre sans connexion et ne montre rien d'un client. Elle répond avec le code **200** quand l'application, la base, le worker et Xibo vont bien, **503** quand l'un d'eux ne répond plus (depuis plus de 10 minutes pour le worker et Xibo).
+
+À régler dans le service de surveillance :
+
+- **Adresse** : `https://ecrans.example.com/api/sante` (avec votre nom de domaine).
+- **Fréquence** : une vérification par minute.
+- **Alerte** : si le code n'est pas 200, ou sans réponse en 10 secondes, 3 fois de suite ; et un message quand tout revient.
+
+Pour vérifier : `curl -i https://ecrans.example.com/api/sante` affiche `200` et `{"ok":true}`. Ensuite, arrêtez le worker (`sudo systemctl stop tevee-worker`) un quart d'heure : l'alerte doit arriver. Relancez-le (`sudo systemctl start tevee-worker`).
+
+L'adresse ne dit pas ce qui est en panne : la page `/admin` le dit. Pendant une mise à jour, le site est coupé : une alerte est normale.
 
 ## Mettre à jour
 
@@ -495,6 +529,8 @@ Le premier réflexe est de lire le journal : `sudo journalctl -u tevee-app -n 50
 | Les pages s'affichent, mais rien n'arrive sur les écrans | Le worker est arrêté, ou Xibo ne répond pas : lisez le journal de `tevee-worker`. |
 | « BACKUP_DIR manquant » ou « le dossier des sauvegardes (BACKUP_DIR) n'existe pas » | Ajoutez `BACKUP_DIR=/var/backups/tevee` dans `.env.local` (étape 4), et créez le dossier avec la commande de l'étape 1. |
 | « pas assez de place pour la sauvegarde » | `sudo ls /var/backups/tevee`, puis supprimez la plus ancienne : `sudo rm -r /var/backups/tevee/sauvegarde-DATE`. Gardez toujours la plus récente. |
+| Alerte « Place faible sur le disque », ou un client lit « plus assez de place sur le serveur » | `df -h /var/lib/tevee-screens` montre la place. Supprimez les plus anciennes sauvegardes (ligne du dessus) ou d'autres gros fichiers inutiles, ou agrandissez le disque. Ne supprimez rien à la main dans `/var/lib/tevee-screens`. L'alerte se ferme seule en 5 minutes environ. |
+| « E-mails d'alerte en échec » | Étape 9, « Régler les e-mails d'alerte ». |
 | Vidéos sans vignette | `ffmpeg` manque : `sudo apt install ffmpeg`, puis redémarrez les deux services. |
 
 Après un changement dans `.env.local` : `sudo systemctl restart tevee-app tevee-worker`.

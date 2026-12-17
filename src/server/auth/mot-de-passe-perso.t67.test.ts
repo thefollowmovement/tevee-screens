@@ -215,6 +215,31 @@ describe("T67 — changer son mot de passe", () => {
     expect(await signIn(EMAILS.a, NEW)).toMatchObject({ ok: true });
   });
 
+  it("T72 : après 4 erreurs, double appui avec le bon mot de passe : deux succès, jamais « Trop de tentatives »", async () => {
+    const session = await open(await f.login("a"));
+    for (let i = 0; i < 4; i++) expect(await change(session, `essai-numero-${i}`)).toEqual(WRONG);
+    expect(await Promise.all([change(session, PASSWORDS.a), change(session, PASSWORDS.a)])).toEqual([CHANGED, CHANGED]);
+    expect((await snapshot()).audit).toBe(1);
+  });
+
+  it("T72 : 20 essais faux en même temps (deux appareils) : 5 vérifiés, pas un de plus ; le bon ensuite est refusé", async () => {
+    const before = await snapshot();
+    const devices = [await open(await f.login("a")), await open(await f.login("a", "203.0.113.21"))];
+    const results = await Promise.all(Array.from({ length: 20 }, (_, i) => change(devices[i % 2]!, `essai-numero-${i}`)));
+    expect(results.filter((r) => !r.ok && r.reason === "refused" && r.field === "current")).toHaveLength(5);
+    expect(results.filter((r) => !r.ok && r.reason === "refused" && r.message.startsWith("Trop de tentatives"))).toHaveLength(15);
+    expect(await change(devices[0]!, PASSWORDS.a)).toMatchObject({ ok: false, message: "Trop de tentatives. Réessayez dans 15 minutes." });
+    expect((await snapshot()).accounts).toEqual(before.accounts);
+  });
+
+  it("T72 : une erreur interne sur un envoi ne bloque pas le suivant", async () => {
+    const session = await open(await f.login("a"));
+    const failed = { ...session, ctx: { ...session.ctx, clientId: undefined as unknown as string } };
+    const [first, second] = await Promise.allSettled([change(failed, PASSWORDS.a), change(session, PASSWORDS.a)]);
+    expect(first.status === "rejected" || !first.value.ok).toBe(true);
+    expect(second).toEqual({ status: "fulfilled", value: CHANGED });
+  });
+
   it("deux nouveaux mots de passe différents en même temps : un seul gagne, l'autre le dit", async () => {
     const session = await open(await f.login("a"));
     const autre = "encore-un-autre-mdp";

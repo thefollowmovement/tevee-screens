@@ -131,8 +131,13 @@ export const fr = {
   "screenState.online": "En ligne · à jour",
   "screenState.downloading": "Téléchargement",
   "screenState.offline": "Hors ligne",
-  "screenState.missing": "Indisponible",
-  "screenState.unknown": "État indisponible",
+  "screenState.missing": "Écran introuvable",
+  "screenState.unknown": "État inconnu pour l'instant",
+  // Phrase d'explication sur la page de l'écran (T70).
+  "screenState.missingHelp":
+    "Nous ne retrouvons plus cet écran dans notre service : vos changements risquent de ne pas y arriver. Contactez l'équipe Tevee.",
+  "screenState.unknownHelp":
+    "Nous n'avons pas de nouvelles récentes de cet écran ; cela peut venir de notre service. S'il affiche normalement, vous n'avez rien à faire. S'il est noir, rallumez-le. Vos changements peuvent mettre plus de temps que d'habitude à arriver.",
 
   // --- Durées et dates relatives ---------------------------------------------
   "duration.lessThanMinute": "moins d'une minute",
@@ -179,8 +184,8 @@ export const fr = {
   "screens.title": "Mes écrans",
   "screens.upToDate": "{count} à jour",
   "screens.offline": "{count} hors ligne",
-  "screens.unavailable.one": "{count} indisponible",
-  "screens.unavailable.other": "{count} indisponibles",
+  "screens.unavailable.one": "{count} introuvable",
+  "screens.unavailable.other": "{count} introuvables",
   "screens.settingsLinkSeveral": "Mes restaurants et heures de fermeture",
   "screens.settingsLinkSingle": "Heure de fermeture",
   "screens.expressCta": "Diffuser une promo maintenant",
@@ -476,6 +481,11 @@ export const fr = {
   "mediaError.noFile": "Aucun fichier reçu : choisissez un fichier, puis réessayez.",
   "mediaError.tooLargeAny": "Fichier trop lourd : 20 Mo au maximum pour une image, 300 Mo pour une vidéo.",
   "mediaError.serverError": "Erreur sur le serveur : le fichier n'a pas été enregistré. Réessayez.",
+  // T66 : disque du serveur plein (à l'envoi ; pendant la préparation d'une vidéo).
+  "mediaError.serverFull":
+    "Il n'y a plus assez de place sur le serveur pour l'instant : rien n'a été enregistré. Votre fichier n'est pas en cause, réessayez plus tard.",
+  "mediaError.serverFullVideo":
+    "Il n'y a plus assez de place sur le serveur pour préparer cette vidéo. Votre fichier n'est pas en cause : réessayez plus tard.",
   "mediaError.notSameOrigin": "Envoi refusé par sécurité : rechargez la page, puis réessayez.",
   "mediaError.interrupted": "Envoi interrompu.",
   "mediaError.notSignedIn": "Vous n'êtes plus connecté : reconnectez-vous puis réessayez.",
@@ -861,8 +871,8 @@ export const fr = {
   "express.screenState.online": "En ligne",
   "express.screenState.downloading": "En ligne (mise à jour en cours)",
   "express.screenState.offline": "Hors ligne",
-  "express.screenState.missing": "Indisponible",
-  "express.screenState.unknown": "État indisponible",
+  "express.screenState.missing": "Écran introuvable",
+  "express.screenState.unknown": "État inconnu pour l'instant",
   "expressStatus.live": "En cours",
   "expressStatus.preparing": "En préparation",
   "expressStatus.ended": "Terminée",
@@ -950,6 +960,7 @@ export const fr = {
   "planning.now": "Maintenant : {time}",
   "planning.daysLabel": "Jours de la semaine",
   "planning.nothing": "Rien de programmé",
+  "planning.nothingSure": "Programme de ce jour peut-être incomplet",
   "planning.screensLine": "Écrans : {screens}",
   "planning.legendTitle": "Légende",
   "planning.edit": "Modifier",
@@ -964,4 +975,8 @@ export const fr = {
   "planning.blockAt": "à {time}",
   "planning.blockRange": "de {from} à {to}",
   "planning.blockLabel": "{name}, {day}, {hours}. {kind}. Écrans : {screens}.",
+
+  // Tailles sur le disque (T66)
+  "unit.megabytes": "{value} Mo",
+  "unit.gigabytes": "{value} Go",
 } as const;
