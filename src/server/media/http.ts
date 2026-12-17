@@ -33,6 +33,19 @@ import { translate } from "@/i18n";
 import { localizeMediaMessage } from "./library";
 import { defaultMediaDeps, importMedia, MediaProcessingError, MediaRejectedError, StorageFullError, type MediaServiceDeps } from "./import";
 
+/**
+ * Refus pendant que le navigateur envoie encore (T73). Il ne lit la réponse
+ * qu'une fois son envoi fini ou la connexion fermée ; or, après un refus, plus
+ * personne ne lit la suite du fichier et Node ne fermait la connexion qu'au
+ * bout de 6 s (barre figée).
+ * - Reste petit : reçu et jeté, la réponse est lue normalement.
+ * - Sinon : réponse envoyée tout de suite, connexion fermée juste après ; le
+ *   court délai laisse à un proxy (nginx) le temps de lire la réponse avant.
+ */
+const DISCARD_MAX_BYTES = 1024 * 1024;
+const DISCARD_MAX_MS = 1000;
+const CLOSE_DELAY_MS = 500;
+
 /** En-tête qui porte le client de l'espace affiché par la page (règle « même espace »). */
 export const SPACE_HEADER = "x-espace-client";
 
@@ -99,6 +112,71 @@ function errorResponse(error: unknown): Response {
   return refuse(500, UPLOAD_SERVER_ERROR);
 }
 
+/** Corps d'un envoi, lu en flux ; retient ce qui a déjà été lu. */
+class UploadBody {
+  received = 0;
+  /** Lu jusqu'au bout. */
+  done = false;
+  private stopped = false;
+  private readonly reader: ReadableStreamDefaultReader<Uint8Array>;
+
+  constructor(stream: ReadableStream<Uint8Array>) {
+    this.reader = stream.getReader();
+  }
+
+  async *chunks(): AsyncGenerator<Uint8Array> {
+    for (;;) {
+      const { done, value } = await this.reader.read();
+      if (done) {
+        this.done = !this.stopped;
+        return;
+      }
+      this.received += value.length;
+      yield value;
+    }
+  }
+
+  /** Lit et jette la suite, pendant `DISCARD_MAX_MS` au plus. */
+  async discard(): Promise<void> {
+    const timer = setTimeout(() => this.stop(), DISCARD_MAX_MS);
+    try {
+      const rest = this.chunks();
+      while (!(await rest.next()).done);
+    } catch {
+      // Envoi coupé par le navigateur : plus rien à lire.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Plus rien ne sera lu. */
+  stop(): void {
+    this.stopped = true;
+    void this.reader.cancel().catch(() => undefined);
+  }
+}
+
+/** Réponse d'un refus, que le navigateur puisse la lire vite même s'il n'a pas fini d'envoyer (voir `DISCARD_MAX_BYTES`). */
+async function refusalDuringUpload(response: Response, body: UploadBody, announced: number): Promise<Response> {
+  if (!body.done && announced > 0 && announced - body.received <= DISCARD_MAX_BYTES) await body.discard();
+  if (body.done) return response;
+  if (body.received > 0) body.stop();
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes);
+      timer = setTimeout(() => controller.close(), CLOSE_DELAY_MS);
+    },
+    cancel() {
+      clearTimeout(timer);
+    },
+  });
+  const headers = new Headers(response.headers);
+  headers.set("Connection", "close");
+  return new Response(stream, { status: response.status, headers });
+}
+
 /**
  * `POST /api/medias` : importe un fichier dans la médiathèque du client de
  * l'espace. Réponse JSON `{ ok: true, media: { id, name } }` (201) ou
@@ -109,7 +187,19 @@ export async function handleUploadRequest(
   session: CurrentSession | null,
   deps: MediaServiceDeps = defaultMediaDeps(),
 ): Promise<Response> {
-  const response = await uploadResponse(request, session, deps);
+  const body = request.body ? new UploadBody(request.body) : null;
+  const response = await localizedUploadResponse(request, body, session, deps);
+  if (response.ok || !body) return response;
+  return refusalDuringUpload(response, body, Number(request.headers.get("content-length") ?? ""));
+}
+
+async function localizedUploadResponse(
+  request: Request,
+  upload: UploadBody | null,
+  session: CurrentSession | null,
+  deps: MediaServiceDeps,
+): Promise<Response> {
+  const response = await uploadResponse(request, upload, session, deps);
   // Refus dans la langue de la personne connectée (T16b1) : le message
   // français est retrouvé par sa clé ; inconnu → message générique.
   const locale = session?.user.locale ?? "fr";
@@ -124,6 +214,7 @@ export async function handleUploadRequest(
 
 async function uploadResponse(
   request: Request,
+  upload: UploadBody | null,
   session: CurrentSession | null,
   deps: MediaServiceDeps,
 ): Promise<Response> {
@@ -137,12 +228,12 @@ async function uploadResponse(
   }
   const declared = Number(request.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > MAX_VIDEO_BYTES) return refuse(413, TOO_LARGE_ANY);
-  if (!request.body) return refuse(400, EMPTY_FILE);
+  if (!upload) return refuse(400, EMPTY_FILE);
   const fileName = new URL(request.url).searchParams.get("nom") ?? "";
   try {
     const { media } = await importMedia(
       session.ctx,
-      { fileName, stream: request.body, announcedBytes: declared > 0 ? declared : undefined },
+      { fileName, stream: upload.chunks(), announcedBytes: declared > 0 ? declared : undefined },
       deps,
     );
     return json(201, { ok: true, media: { id: media.id, name: media.name } });

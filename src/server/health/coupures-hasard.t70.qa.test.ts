@@ -36,7 +36,7 @@ interface View {
   minute: number;
   name: string;
   state: string;
-  /** Même écran, même instant, sans la référence de T70 (règle de T65). */
+  /** Même écran, même instant, sans la référence de T70 ni les fenêtres de T74 (règle de T65). */
   t65: string;
   known: boolean;
   synced: boolean;
@@ -78,7 +78,7 @@ function simulate(sim: Sim, look: (view: View) => void) {
         minute,
         name: n,
         state: computeScreenState(screen, now, sim.threshold, heartbeat),
-        t65: computeScreenState(screen, now, sim.threshold, { ...heartbeat, okBeforeInterruptionAt: null }),
+        t65: computeScreenState(screen, now, sim.threshold, { ...heartbeat, okBeforeInterruptionAt: null, contactWindows: null }),
         known: screenStatesKnown(heartbeat, now),
         synced: synced && mode === "sain",
         lastSeen: r.lastSeen,
@@ -183,11 +183,9 @@ describe("pannes régulières", () => {
     if (first !== null) expect(first).toBeGreaterThan(diesAt + 10);
   });
 
-  // Défaut connu, NON BLOQUANT (limite écrite dans docs/decisions.md, déjà là en T65) :
-  // Xibo rate UNE synchro toutes les 8 min, l'écran s'éteint pendant la série :
-  // « inconnu » et sans alerte tant que la série dure, ici 24 h. Un raté d'une
-  // minute relance les 10 min entières ; il suffirait d'ajouter la durée du raté.
-  it.fails("une synchro ratée toutes les 8 min pendant 24 h : un écran éteint depuis plus de 2 h est signalé", () => {
+  // Corrigé en T74 (défaut connu de T65 et T70) : Xibo rate UNE synchro toutes les
+  // 8 min, l'écran s'éteint pendant la série. Voir coupures-rapprochees.t74.test.ts.
+  it("une synchro ratée toutes les 8 min pendant 24 h : un écran éteint depuis plus de 2 h est signalé", () => {
     let state = "";
     simulate(
       { mode: (m) => (m > 30 && m % 8 === 0 ? "api" : "sain"), power: { meurt: (m) => m < 100 }, contactEvery: 1, syncEvery: 1, threshold: 10, minutes: 1440 },

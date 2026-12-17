@@ -141,6 +141,8 @@ describe("statut lisible d'une diffusion express", () => {
       "Remplacée", // T10b1b
       "Arrêt en cours",
       "N'a pas pu être lancée",
+      "Mise à jour", // T74
+      "Peut-être en cours", // T74
     ]);
     for (const text of [...Object.values(EXPRESS_STATUS_LABELS), ...Object.values(EXPRESS_MESSAGES)]) {
       expect(text).not.toMatch(JARGON);

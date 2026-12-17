@@ -224,7 +224,8 @@ test("T55 campagnes : coupure du réseau pendant l'envoi — aucune fenêtre blo
 // Même défaut, sans fenêtre : dans la barre du bas de « Modifier l'écran »,
 // « Annuler » et sa question prennent la même place. Sur un téléphone de 360 px,
 // le second appui tombait sur « Oui, annuler les modifications » (liste perdue)
-// ou, après « Non », sur « Publier sur l'écran ».
+// ou, après « Non », sur « Publier sur l'écran ». Depuis T74 (barre compacte), c'est
+// « Non » qui arrive sous « Annuler » : la question doit rester ouverte.
 test("T55 modifier l'écran : double appui sur « Annuler » puis sur « Non » — rien n'est annulé ni publié", async ({ browser }, info) => {
   const page = await open(browser, info, `/ecrans/e2e-screen-double-zinc-${info.project.name}`, 42, WIDTH);
   const bar = page.getByRole("region", { name: "Publication", exact: true });
@@ -244,12 +245,12 @@ test("T55 modifier l'écran : double appui sur « Annuler » puis sur « Non » 
   };
   const [cancel, publish] = [await box("Annuler"), await box("Publier sur l'écran")];
   await button("Annuler").click();
-  const [yes, no] = [await box("Oui, annuler les modifications"), await box("Non, garder mes modifications")];
+  const no = await box("Non, garder mes modifications");
   await button("Non, garder mes modifications").click();
   await expect(button("Annuler")).toBeFocused();
 
   const sent = countActions(page);
-  await pressTwice(page, info, common(cancel, yes));
+  await pressTwice(page, info, common(cancel, no));
   await page.waitForLoadState("networkidle");
   expect(sent()).toBe(0);
   await expect(button("Oui, annuler les modifications")).toBeEnabled();

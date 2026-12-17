@@ -5,10 +5,10 @@ import { serviceState } from "@/server/db/schema";
 import { SERVICE_DOWN_AFTER_MS, serviceStatus } from "@/server/health/rules";
 import { emailTestRefusal, type EmailTestRefusal, type ServiceState } from "@/server/health/service-state";
 import { writeAudit } from "../audit";
-import { requireGlobalAdmin, type AccessContext } from "../context";
+import { requireGlobalAdmin, resolveScope, type AccessContext } from "../context";
 import { readServiceHeartbeat } from "./service-heartbeat";
 
-/** État du service (T66) : équipe Tevee hors de l'espace d'un client seulement. */
+/** État du service (T66) : équipe Tevee hors de l'espace d'un client seulement, sauf `alertEmailsWork` (oui ou non). */
 export function serviceStateRepository(db: Database) {
   return {
     /** Nul si le worker n'a encore rien écrit. */
@@ -16,6 +16,21 @@ export function serviceStateRepository(db: Database) {
       requireGlobalAdmin(ctx);
       const [row] = await db.select().from(serviceState).limit(1);
       return row ?? null;
+    },
+
+    /**
+     * Les e-mails d'alerte partent-ils, d'après le worker (réglés, pas en
+     * échec) ? Seule lecture ouverte aux commerçants (T73) : un oui ou un non,
+     * pour ne dire « L'équipe Tevee est prévenue » que si c'est vrai. Non si
+     * le worker n'a encore rien écrit.
+     */
+    async alertEmailsWork(ctx: AccessContext): Promise<boolean> {
+      resolveScope(ctx);
+      const [row] = await db
+        .select({ enabled: serviceState.emailEnabled, failingSince: serviceState.emailFailingSince })
+        .from(serviceState)
+        .limit(1);
+      return row?.enabled === true && row.failingSince === null;
     },
 
     /**

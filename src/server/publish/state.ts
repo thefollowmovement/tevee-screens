@@ -41,6 +41,12 @@ const STOPPED_WITHOUT_ALERT: readonly (string | null | undefined)[] = [PUBLISH_C
 /** Gabarits des refus métier du worker, montrés tels quels au commerçant (le reste ne l'est jamais). */
 const NAMED_REFUSALS = (
   [
+    // Texte d'avant T73, encore enregistré dans d'anciennes tâches : reconnu, montré avec le texte actuel.
+    [
+      (name: string) =>
+        `Le média « ${name} » n'a pas pu être préparé à temps : publiez à nouveau dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.`,
+      "publication.mediaPreparingTimeout",
+    ],
     [PUBLISH_MEDIA_DELETING, "publication.mediaDeleting"],
     [PUBLISH_MEDIA_NOT_READY, "publication.mediaNotReady"],
     [PUBLISH_MEDIA_TOO_LARGE, "publication.mediaTooLarge"],
@@ -74,8 +80,9 @@ export function refusalRef(error: string | null | undefined): MessageRef | null 
  * technique et n'est jamais montrée).
  */
 export function readableRefusal(error: string | null | undefined): string | null {
-  // Même reconnaissance que `refusalRef` : refus connu → le texte enregistré, tel quel.
-  return refusalRef(error) ? error! : null;
+  // Même reconnaissance que `refusalRef` : refus connu → son texte actuel (T73 : un ancien texte n'est plus montré).
+  const ref = refusalRef(error);
+  return ref && translateRef("fr", ref);
 }
 
 /** Clés et libellés des 3 étapes, partagés avec le worker. */
@@ -189,8 +196,18 @@ const FAILED_MESSAGES: Record<PublishStepKey, MessageKey> = {
   confirmed: "publication.failed.confirmed",
 };
 
-/** État affichable de la dernière publication (`job` nul : jamais publié). */
-export function publicationState(job: JobLike | null | undefined): PublicationState {
+/** E-mails d'alerte éteints ou en échec (T73) : sans « l'équipe Tevee est prévenue ». */
+const FAILED_MESSAGES_NO_EMAIL: Record<PublishStepKey, MessageKey> = {
+  sent: "publication.failedNoEmail.sent",
+  downloaded: "publication.failedNoEmail.downloaded",
+  confirmed: "publication.failedNoEmail.confirmed",
+};
+
+/**
+ * État affichable de la dernière publication (`job` nul : jamais publié).
+ * `teamNotified` : les e-mails d'alerte partent (`serviceState.alertEmailsWork`).
+ */
+export function publicationState(job: JobLike | null | undefined, teamNotified = true): PublicationState {
   if (!job) {
     return {
       status: "none",
@@ -246,7 +263,11 @@ export function publicationState(job: JobLike | null | undefined): PublicationSt
       const failed = steps.find((s) => s.state === "failed") ?? steps.find((s) => s.state !== "done") ?? steps[0]!;
       messageRef =
         refusalRef(job.error) ??
-        { key: STOPPED_WITHOUT_ALERT.includes(job.error) ? "publication.interrupted" : FAILED_MESSAGES[failed.key] };
+        {
+          key: STOPPED_WITHOUT_ALERT.includes(job.error)
+            ? "publication.interrupted"
+            : (teamNotified ? FAILED_MESSAGES : FAILED_MESSAGES_NO_EMAIL)[failed.key],
+        };
       break;
     }
     default:

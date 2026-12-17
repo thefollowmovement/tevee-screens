@@ -211,9 +211,9 @@ export const en: Dictionary = {
   "screens.offlineCheck": "— check that it's switched on and connected.",
   // T65 : le programme de fond ou Xibo ne répond plus, ou revient à peine (certains écrans seulement).
   "screens.statesUnknown":
-    "The status of your screens is temporarily unavailable. This doesn't interrupt what they're showing; your changes may take longer than usual to arrive.",
+    "The status of your screens is unknown for now. This doesn't interrupt what they're showing; your changes may take longer than usual to arrive.",
   "screens.someStatesUnknown":
-    "The status of some screens is temporarily unavailable. This doesn't interrupt what they're showing; your changes may take longer than usual to arrive.",
+    "The status of some screens is unknown for now. This doesn't interrupt what they're showing; your changes may take longer than usual to arrive.",
   "screens.teamNotified": "The Tevee team has been notified.",
   "screens.nothingYet": "Nothing yet",
   "screens.noUsualContent": "No usual content",
@@ -258,6 +258,12 @@ export const en: Dictionary = {
     "The content was sent, but the screen didn't download it in time. You can try again with “Publish to screen”; the Tevee team has been notified.",
   "publication.failed.confirmed":
     "The content was sent, but we couldn't confirm it's showing with a snapshot. You can try again with “Publish to screen”; the Tevee team has been notified.",
+  "publication.failedNoEmail.sent":
+    "We couldn't send the content. You can try again with “Publish to screen”; if this continues, contact the Tevee team.",
+  "publication.failedNoEmail.downloaded":
+    "The content was sent, but the screen didn't download it in time. You can try again with “Publish to screen”; if this continues, contact the Tevee team.",
+  "publication.failedNoEmail.confirmed":
+    "The content was sent, but we couldn't confirm it's showing with a snapshot. You can try again with “Publish to screen”; if this continues, contact the Tevee team.",
   "publication.interrupted": "Publishing was interrupted by a change the Tevee team made. You can try again with “Publish to screen”.",
   "publication.screenNotReady":
     "This screen isn't ready yet: the Tevee team is finishing setting it up. Try again a little later.",
@@ -267,7 +273,7 @@ export const en: Dictionary = {
   "publication.mediaTooLarge":
     "The file “{name}” is too large to show on the screen: replace it with a smaller image, then publish again.",
   "publication.mediaPreparingTimeout":
-    "The file “{name}” couldn't be prepared in time: publish again in a few minutes. The Tevee team is notified if the problem continues.",
+    "The file “{name}” couldn't be prepared in time: publish again in a few minutes. If this continues, contact the Tevee team.",
 
   "period.always": "All the time",
   "period.fromTo": "From {from} to {to}",
@@ -454,9 +460,9 @@ export const en: Dictionary = {
   "mediaError.invalidFile": "This file couldn't be read: try again or choose another file.",
   "mediaError.noFile": "No file received: choose a file, then try again.",
   "mediaError.tooLargeAny": "File too large: 20 MB maximum for a picture, 300 MB for a video.",
-  "mediaError.serverError": "Server error: the file wasn't saved. Try again.",
+  "mediaError.serverError": "Server error: the upload didn't go through. Try again.",
   "mediaError.serverFull":
-    "There isn't enough space on the server right now: nothing was saved. Your file isn't the problem, try again later.",
+    "There isn't enough space on the server right now: the upload didn't go through. Your file isn't the problem, try again later.",
   "mediaError.serverFullVideo":
     "There isn't enough space on the server to prepare this video. Your file isn't the problem: try again later.",
   "mediaError.notSameOrigin": "Upload refused for security reasons: reload the page, then try again.",
@@ -493,7 +499,7 @@ export const en: Dictionary = {
   "alerts.openScreen": "See the screen",
   "alert.offlineSince": "Screen{name} hasn't responded for {duration} — check that it's switched on and connected.",
   "alert.offline": "Screen{name} isn't responding — check that it's switched on and connected.",
-  "alert.offlineUnknown": "Screen{name} had stopped responding; its current status is temporarily unavailable.",
+  "alert.offlineUnknown": "Screen{name} had stopped responding; its status is unknown for now.",
   "alert.uploadFailed": "Sending the file{name} to your screens didn't work. You can try again from the media library.",
   "alert.deleteFailed": "Deleting the file{name} didn't work. You can try again from the media library.",
   "alert.publishFailed": "Publishing to screen{name} didn't work. Try again in a few minutes.",
@@ -753,7 +759,7 @@ export const en: Dictionary = {
 
   // --- Campaign update on the screens (worker messages) ---------------------------------
   "campaignSync.failed":
-    "We couldn't update the campaign on your screens. The Tevee team is notified if the problem continues.",
+    "We couldn't update the campaign on your screens. If this continues, contact the Tevee team.",
   "campaignSync.mediaNotReady":
     "A design in the campaign isn't ready (still uploading or the upload failed): remove it or wait for the upload to finish.",
   "campaignSync.screenNotReady": "A screen in the campaign isn't ready yet: the Tevee team is finishing setting it up.",
@@ -763,7 +769,7 @@ export const en: Dictionary = {
   "campaignSync.mediaTooLarge":
     "A design in the campaign is too large to show on the screens: replace it with a smaller image.",
   "campaignSync.mediaPreparingTimeout":
-    "A design in the campaign couldn't be prepared in time: try again in a few minutes. The Tevee team is notified if the problem continues.",
+    "A design in the campaign couldn't be prepared in time: try again in a few minutes. If this continues, contact the Tevee team.",
 
   // --- Places where a file is still used --------------------------------------------------
   "mediaPlace.screen": "screen “{name}”",
@@ -843,8 +849,13 @@ export const en: Dictionary = {
   "expressStatus.replaced": "Replaced",
   "expressStatus.stopping": "Stopping",
   "expressStatus.failed": "Couldn't start",
+  // T74 : lancement demandé, réponse perdue ; même règle que « Mes écrans ».
+  "expressStatus.updating": "Updating",
+  "expressStatus.uncertain": "May be live",
+  "express.unconfirmed": "Launch not confirmed yet: this broadcast may already be playing on your screens.",
+  "express.uncertain": "The launch couldn't be confirmed: this broadcast may be playing on your screens, until its end time at the latest.",
   "express.liveWarning":
-    "The latest update to this broadcast couldn't reach your screens: it may still show on a screen taken over by a newer broadcast. Stop it if needed; the Tevee team is notified if the problem continues.",
+    "The latest update to this broadcast couldn't reach your screens: it may still show on a screen taken over by a newer broadcast. Stop it if needed; if this continues, contact the Tevee team.",
 
   // --- Express broadcast: refusals and answers ---------------------------------------------
   "expressForm.mediaMissing": "Choose the design to broadcast.",
@@ -869,9 +880,9 @@ export const en: Dictionary = {
   "expressClosing.allDay.single": "{names} is open 24/7.",
   "expressClosing.allDay.several": "{names} are open 24/7.",
   "expressSync.failed":
-    "The express broadcast couldn't start on your screens. The Tevee team is notified if the problem continues.",
+    "The express broadcast couldn't start on your screens. If this continues, contact the Tevee team.",
   "expressSync.cancelFailed":
-    "The express broadcast couldn't be stopped on your screens. The Tevee team is notified if the problem continues.",
+    "The express broadcast couldn't be stopped on your screens. If this continues, contact the Tevee team.",
   "expressSync.mediaNotReady": "This broadcast's design is no longer available: choose another one.",
   "expressSync.screenNotReady": "A screen in this broadcast is no longer ready: the Tevee team is finishing its setup.",
   "expressSync.requestedAgain": "New request on this broadcast: update in progress.",
@@ -879,7 +890,7 @@ export const en: Dictionary = {
   "expressSync.mediaTooLarge":
     "Your design is too large to show on the screens: choose a smaller image and start a new broadcast.",
   "expressSync.mediaPreparingTimeout":
-    "Your design couldn't be prepared in time: start a new broadcast in a few minutes. The Tevee team is notified if the problem continues.",
+    "Your design couldn't be prepared in time: start a new broadcast in a few minutes. If this continues, contact the Tevee team.",
   "expressError.invalid": "The broadcast isn't valid: reload the page, then try again.",
   "expressError.invalidSelection": "The screen selection isn't valid: reload the page, then tick your screens.",
   "expressError.alreadyOver": "This broadcast has already ended.",

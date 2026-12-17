@@ -31,9 +31,17 @@ export const CAMPAIGN_MESSAGES = {
 type SyncKey = (typeof KEYS)[keyof typeof KEYS];
 
 /** Texte français connu → sa clé (sauf « nouvelle modification » et « en préparation », jamais montrés comme un échec). */
-const READABLE = new Map<string, SyncKey>(
-  (["failed", "mediaNotReady", "screenNotReady", "mediaTooLarge", "mediaPreparingTimeout"] as const).map((name) => [CAMPAIGN_MESSAGES[name], KEYS[name]]),
-);
+const READABLE = new Map<string, SyncKey>([
+  ...(["failed", "mediaNotReady", "screenNotReady", "mediaTooLarge", "mediaPreparingTimeout"] as const).map(
+    (name) => [CAMPAIGN_MESSAGES[name], KEYS[name]] as const,
+  ),
+  // Textes d'avant T73, encore enregistrés dans d'anciennes tâches : montrés avec le texte actuel.
+  ["La mise à jour de la campagne sur vos écrans n'a pas pu se faire. L'équipe Tevee est prévenue si le problème persiste.", KEYS.failed],
+  [
+    "Un design de la campagne n'a pas pu être préparé à temps : réessayez dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.",
+    KEYS.mediaPreparingTimeout,
+  ],
+]);
 
 /** Clé du message d'échec d'une tâche `sync_campaign` (message générique si inconnu). */
 export function campaignSyncFailureKey(error: string | null): SyncKey {

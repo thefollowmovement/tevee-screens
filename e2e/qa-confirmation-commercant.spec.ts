@@ -450,11 +450,13 @@ test("QA T55 modifier l'écran : double appui sur « Publier » — une seule de
   await page.context().close();
 });
 
-// À 390 px, la première modification fait grandir la barre (« Annuler » apparaît,
-// le compteur passe sur plus de lignes) : « Publier » vient recouvrir le bas du
-// bouton de la liste que la personne est en train de toucher. Rien n'est déplacé ici.
+// À 390 px, la première modification faisait grandir la barre (« Annuler » apparaît,
+// le compteur passait sur plus de lignes) : « Publier » venait recouvrir le bas du
+// bouton de la liste que la personne est en train de toucher. Depuis T74, la barre
+// garde sa hauteur : le bouton touché n'est plus recouvert. Le double appui, juste
+// au-dessus de la barre, ne doit toujours envoyer qu'une demande.
 for (const [n, name] of [/^Retirer/, /^Ajouter/].entries()) {
-  test(`QA T55 modifier l'écran (390 px) : double appui sur « ${name.source.slice(1)} » — « Publier », arrivé dessous, n'envoie rien à l'écran`, async ({ browser }, info) => {
+  test(`QA T55 modifier l'écran (390 px) : double appui sur « ${name.source.slice(1)} » — la barre ne vient pas dessous, rien n'est envoyé à l'écran`, async ({ browser }, info) => {
     const page = await open(browser, info, "tout", `/ecrans/e2e-screen-1-trois-appuis-${info.project.name}`, 65 + n, 390);
     await page.setViewportSize({ width: 390, height: 760 });
     const bar = page.getByRole("region", { name: "Publication", exact: true });
@@ -475,8 +477,8 @@ for (const [n, name] of [/^Retirer/, /^Ajouter/].entries()) {
     await tap(page, info, at, 2);
     await page.waitForTimeout(700);
     await page.waitForLoadState("networkidle");
-    const box = (await publish.boundingBox())!;
-    expect(at.y > box.y && at.x > box.x && at.x < box.x + box.width, "« Publier » n'est plus sous le doigt").toBe(true);
+    await expect(publish).toBeVisible();
+    expect((await bar.boundingBox())!.y, "la barre garde sa place (T74)").toBeGreaterThan(at.y);
     await expect(bar.getByRole("status")).toBeEmpty();
     expect(sent(), "une seule demande : la modification de la liste").toBe(1);
     await bar.getByRole("button", { name: "Annuler", exact: true }).click();

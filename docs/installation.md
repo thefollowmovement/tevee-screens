@@ -113,7 +113,7 @@ BACKUP_KEEP_DAYS=14
 - `BETTER_AUTH_URL` : l'adresse publique, obligatoirement en `https://`.
 - `TRUSTED_PROXY_HOPS=1` : un seul proxy (nginx) devant l'application.
 - `STORAGE_DIR` : le même dossier pour l'application et le worker, et jamais partagé avec une autre installation.
-- `BACKUP_DIR` : le dossier des sauvegardes, réservé à cette installation (étape 10). `BACKUP_KEEP_DAYS` : combien de jours on les garde.
+- `BACKUP_DIR` : le dossier des sauvegardes, réservé à cette installation (étape 10). `BACKUP_KEEP_DAYS` : combien de jours on les garde (et le nombre qu'on garde toujours, même plus vieilles).
 - E-mails d'alerte (conseillé) : voir « Régler les e-mails d'alerte » à l'étape 9.
 - `STORAGE_LOW_FREE_MB` et `STORAGE_RESERVE_MB` (facultatif, en Mo) : place libre sous laquelle l'équipe est alertée (5120, soit 5 Go), et place toujours gardée libre, les envois de fichiers étant refusés en dessous (1024, soit 1 Go). 0 éteint le contrôle. Gardez le premier plus grand que le second, pour être prévenu avant les clients. Les deux services lisent ces valeurs.
 - N'ajoutez pas `NODE_ENV` dans ce fichier : les services de l'étape 7 s'en chargent.
@@ -225,6 +225,12 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_request_buffering off;
         proxy_read_timeout 300s;
+
+        # Fichier refusé en plein envoi (serveur plein, mauvais format) : le
+        # message s'affiche en 2 secondes environ, au lieu de 30 au pire. Si
+        # « Envoi interrompu » s'affiche à la place du message (possible sous
+        # Windows, pas vérifié), retirez cette ligne.
+        lingering_time 2s;
     }
 }
 ```
@@ -265,11 +271,11 @@ Si certbot propose de rediriger http vers https, acceptez. Les lignes `Host`, `X
 3. Ouvrez la vue d'ensemble de l'espace d'administration : elle doit dire « E-mails d'alerte : actifs ». Appuyez sur « Envoyer un e-mail d'essai ».
 4. « Parti » veut dire accepté par le serveur d'e-mail : vérifiez que le message est bien arrivé, et regardez aussi dans les indésirables. En cas d'échec, ouvrez « Détail technique ».
 
-La même page montre la place libre sur le disque.
+La même page montre la place libre sur le disque et la dernière sauvegarde.
 
 ## 10. Sauvegarde automatique
 
-Chaque nuit à 3 h 30, la base **et** les fichiers sont copiés dans `/var/backups/tevee`, sans couper le site. Les sauvegardes de plus de 14 jours sont supprimées (`BACKUP_KEEP_DAYS`), seulement après une sauvegarde réussie. Un fichier déjà sauvegardé n'est pas recopié : seule la première sauvegarde prend autant de place que tous vos médias.
+Chaque nuit à 3 h 30, la base **et** les fichiers sont copiés dans `/var/backups/tevee`, sans couper le site. Les sauvegardes de plus de 14 jours sont supprimées (`BACKUP_KEEP_DAYS`), seulement après une sauvegarde réussie, et il en reste toujours au moins 14. Un fichier déjà sauvegardé n'est pas recopié : seule la première sauvegarde prend autant de place que tous vos médias.
 
 Premier fichier : `sudo nano /etc/systemd/system/tevee-sauvegarde.service`
 
@@ -313,7 +319,16 @@ sudo systemctl start tevee-sauvegarde.service
 sudo journalctl -u tevee-sauvegarde -n 20 --no-pager
 ```
 
-**Vérifier qu'elle a marché**, de temps en temps :
+Redémarrez enfin le worker, pour qu'il connaisse `BACKUP_DIR` si vous venez de l'ajouter : `sudo systemctl restart tevee-worker`.
+
+**Être prévenu.** Le worker regarde ce dossier au démarrage, puis toutes les 15 minutes :
+
+- la vue d'ensemble de l'espace d'administration (`/admin`) montre la date de la dernière sauvegarde complète ;
+- s'il n'y a pas eu de sauvegarde complète depuis plus de 26 heures, l'équipe Tevee reçoit une alerte « Pas de sauvegarde récente » sur cette page et par e-mail (si les e-mails d'alerte sont réglés, étape 9). Elle se ferme seule dès qu'une sauvegarde récente existe.
+
+Si toute la machine ou le worker est arrêté, cette alerte ne part pas : c'est le rôle de la surveillance extérieure (étape 11).
+
+Pour chercher la cause, ou vérifier vous-même :
 
 ```bash
 sudo journalctl -u tevee-sauvegarde -n 20 --no-pager    # « Sauvegarde terminée : … », jamais « Échec »
@@ -321,7 +336,9 @@ sudo ls /var/backups/tevee                              # un dossier « sauvegar
 systemctl list-timers tevee-sauvegarde.timer            # la prochaine
 ```
 
-Personne n'est prévenu si une sauvegarde échoue : il faut regarder. Un dossier qui s'appelle `sauvegarde-…` est toujours complet ; un dossier `.en-cours-…` est une sauvegarde pas finie, retiré tout seul par la suivante.
+« Attention : … médias de la base n'ont pas de fichier » dans ce journal : la sauvegarde est faite, mais ces fichiers manquent déjà sur le serveur. « Datée dans le futur » : l'heure du serveur était fausse (`timedatectl`) ; une telle sauvegarde ne compte pas et n'est jamais supprimée toute seule.
+
+Un dossier qui s'appelle `sauvegarde-…` est toujours complet ; un dossier `.en-cours-…` est une sauvegarde pas finie, retiré tout seul par la suivante.
 
 **Ce que la sauvegarde ne contient pas :**
 
@@ -382,7 +399,7 @@ npm run build
 exit
 ```
 
-Passez ensuite directement à « 3. Redémarrer », puis à l'étape 10 pour la sauvegarde de nuit. Si vous devez revenir à ce code-là, lancez `npm run restore` **avant** `git checkout CODE-NOTE` : l'ancien code ne connaît pas cette commande.
+Passez ensuite directement à « 3. Redémarrer », puis à l'étape 10 pour la sauvegarde de nuit. Si vous devez revenir à ce code-là, suivez « Revenir en arrière », partie « Code d'avant l'arrivée des sauvegardes » : les commandes n'y sont pas dans le même ordre.
 
 **2. Noter la version actuelle, puis prendre la nouvelle.**
 
@@ -453,6 +470,22 @@ Si `psql` répond que la base est utilisée (« is being accessed by other users
 
 **2. Remettre le code, puis la sauvegarde.** Remplacez `CODE-NOTE` par le code noté pendant la mise à jour, et `DATE-NOTEE` par la fin du nom de la sauvegarde choisie. Pour garder la version actuelle et retrouver seulement les données, sautez les lignes `git checkout`, `npm ci` et `npm run build`.
 
+**Code d'avant l'arrivée des sauvegardes ?** À vérifier d'abord, en `tevee` dans `app` : `git show CODE-NOTE:package.json | grep '"restore"'`. Si rien ne s'affiche, l'ancien code ne connaît pas `npm run restore` : la restauration se fait avant de changer de code. Utilisez **ce bloc à la place du suivant**, puis passez à l'étape 3 :
+
+```sh
+sudo -iu tevee
+cd app
+ls /var/backups/tevee
+npm run restore -- /var/backups/tevee/sauvegarde-DATE-NOTEE --force-postgres    # même s'il propose db:migrate, continuez à la ligne suivante
+git checkout CODE-NOTE
+npm ci
+npm run db:migrate    # doit répondre « La base est déjà à jour. » ; « Missing script » : continuez, c'est normal
+npm run build
+exit
+```
+
+Dans tous les autres cas :
+
 ```bash
 sudo -iu tevee
 cd app
@@ -465,7 +498,9 @@ npm run build
 exit
 ```
 
-`npm run restore` contrôle la sauvegarde avant d'écrire : la copie de la base en entier, mais seulement le **nombre** et la **taille** des médias, pas leur contenu. Après une restauration, ouvrez donc quelques images et vidéos dans la médiathèque. La commande refuse une base ou un dossier qui contient déjà quelque chose. Si elle affiche « Échec », ne redémarrez pas : lisez le message, corrigez, puis relancez-la.
+`npm run restore` contrôle la sauvegarde avant d'écrire : la copie de la base en entier, mais seulement le **nombre** et la **taille** des médias, pas leur contenu. Après une restauration, ouvrez donc quelques images et vidéos dans la médiathèque. La commande refuse une base ou un dossier qui contient déjà quelque chose. Si elle affiche « Échec », ne redémarrez pas : lisez le message, qui dit où en sont la base et les fichiers, corrigez, puis relancez-la s'il le demande. N'appuyez pas sur Ctrl+C pendant qu'elle travaille ; si elle s'arrête quand même sans aucun message, on ne sait pas où elle en était : refaites l'étape 1, puis relancez-la. Jamais avec `sudo npm run restore`. Le serveur PostgreSQL doit être de la même version que celui de la sauvegarde, ou plus récent.
+
+Si vous changez de code, ne lancez jamais `npm run db:migrate` avant `git checkout` et `npm ci` : lancé avec le nouveau code, il remettrait la base à la nouvelle version, et l'ancien code n'irait plus avec elle.
 
 **Pour abandonner et tout remettre comme avant ce retour**, sautez la suite de l'étape 2, tapez `exit`, puis (avec la date notée à la place de `DATE`) :
 
@@ -528,8 +563,10 @@ Le premier réflexe est de lire le journal : `sudo journalctl -u tevee-app -n 50
 | « Envoi refusé par sécurité » pendant l'envoi d'un média | Vérifiez les lignes `Host` et `X-Forwarded-Host` de nginx. |
 | Les pages s'affichent, mais rien n'arrive sur les écrans | Le worker est arrêté, ou Xibo ne répond pas : lisez le journal de `tevee-worker`. |
 | « BACKUP_DIR manquant » ou « le dossier des sauvegardes (BACKUP_DIR) n'existe pas » | Ajoutez `BACKUP_DIR=/var/backups/tevee` dans `.env.local` (étape 4), et créez le dossier avec la commande de l'étape 1. |
-| « pas assez de place pour la sauvegarde » | `sudo ls /var/backups/tevee`, puis supprimez la plus ancienne : `sudo rm -r /var/backups/tevee/sauvegarde-DATE`. Gardez toujours la plus récente. |
-| Alerte « Place faible sur le disque », ou un client lit « plus assez de place sur le serveur » | `df -h /var/lib/tevee-screens` montre la place. Supprimez les plus anciennes sauvegardes (ligne du dessus) ou d'autres gros fichiers inutiles, ou agrandissez le disque. Ne supprimez rien à la main dans `/var/lib/tevee-screens`. L'alerte se ferme seule en 5 minutes environ. |
+| « pas assez de place pour la sauvegarde » | Agrandissez le disque, ou supprimez de gros fichiers inutiles (par exemple l'ancien dossier `/var/lib/tevee-screens.avant-retour-…`, quand vous êtes sûr de ne plus en avoir besoin). Supprimer d'anciennes sauvegardes libère **peu de place** : leurs fichiers inchangés sont partagés entre elles, seuls la copie de la base et les médias supprimés depuis s'en vont. Pour le faire quand même : `sudo ls /var/backups/tevee`, puis `sudo rm -r /var/backups/tevee/sauvegarde-DATE` sur la plus ancienne. Gardez toujours les plus récentes. |
+| Alerte « Pas de sauvegarde récente », ou « le dossier des sauvegardes ne peut pas être lu » sur `/admin` | `sudo journalctl -u tevee-sauvegarde -n 50 --no-pager` dit pourquoi. Journal vide : l'horaire n'est pas activé (étape 10). Corrigez, puis `sudo systemctl start tevee-sauvegarde.service`. L'alerte se ferme seule en 15 minutes environ. |
+| « cette sauvegarde vient de PostgreSQL …, plus récent que ce serveur » | Installez sur ce serveur la version indiquée de PostgreSQL, ou une plus récente, puis recommencez. Rien n'a été modifié. |
+| Alerte « Place faible sur le disque », ou un client lit « plus assez de place sur le serveur » | `df -h /var/lib/tevee-screens` montre la place. Agrandissez le disque, ou supprimez de gros fichiers inutiles (supprimer d'anciennes sauvegardes libère peu de place, voir plus haut). Ne supprimez rien à la main dans `/var/lib/tevee-screens`. L'alerte se ferme seule en 5 minutes environ. |
 | « E-mails d'alerte en échec » | Étape 9, « Régler les e-mails d'alerte ». |
 | Vidéos sans vignette | `ffmpeg` manque : `sudo apt install ffmpeg`, puis redémarrez les deux services. |
 

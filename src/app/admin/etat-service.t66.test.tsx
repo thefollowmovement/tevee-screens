@@ -165,3 +165,35 @@ describe("/admin : e-mail d'essai", () => {
     expect((await f.handle.db.select().from(serviceState))[0]!.emailTestStatus).toBeNull();
   });
 });
+
+describe("T73 : résultat de l'essai", () => {
+  const test = { emailTestRequestedAt: ago(1), emailTestFinishedAt: ago(1) };
+
+  it("même erreur : écrite une seule fois ; erreur différente : les deux", async () => {
+    const failed = { ...test, emailFailingSince: ago(5), emailTestStatus: "failed" as const };
+    await setup({ ...failed, emailLastError: "Error: 535 refus", emailTestError: "Error: 535 refus" });
+    let s = await section();
+    expect(s.text).toContain("L'e-mail d'essai n'est pas parti");
+    expect(s.text.match(/535 refus/g)).toHaveLength(1);
+    expect(s.html.match(/<details/g)).toHaveLength(1);
+    await f.handle.db.update(serviceState).set({ emailLastError: "Error: connexion refusée" });
+    s = await section();
+    expect(s.text).toContain("connexion refusée");
+    expect(s.text.match(/535 refus/g)).toHaveLength(1);
+    // Depuis, une vraie alerte est partie : le détail de l'essai raté reste lisible.
+    await f.handle.db.update(serviceState).set({ emailFailingSince: null, emailLastError: null });
+    expect((await section()).text.match(/535 refus/g)).toHaveLength(1);
+  });
+
+  it("parti pour une partie seulement : dit avec l'adresse refusée, en français et en anglais", async () => {
+    await setup({ ...test, emailTestStatus: "sent", emailTestError: "partie@example.com" });
+    const s = await section();
+    expect(s.text).toContain("mais pas à tous les destinataires");
+    expect(s.text).toContain("Refusé par le serveur d'e-mail pour : partie@example.com.");
+    expect(s.text).toContain("E-mails d'alerte : actifs");
+    await f.handle.db.update(users).set({ locale: "en" });
+    expect((await section()).text).toContain("Refused by the email server for: partie@example.com.");
+    await f.handle.db.update(serviceState).set({ emailTestError: null });
+    expect((await section()).text).not.toMatch(/not to everyone|Refused/);
+  });
+});

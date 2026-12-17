@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { nextId } from "../../mock-xibo/state";
 import { createDataAccess, NotFoundError, PUBLISH_REQUESTS_KEY, type DataAccess } from "@/server/auth";
 import { setClientActive } from "@/server/admin/management";
-import { alerts, expressBroadcasts, jobs, media, screens } from "@/server/db/schema";
+import { alerts, expressBroadcasts, jobs, media, screens, serviceState } from "@/server/db/schema";
 import { createExpressBroadcast } from "@/server/express/service";
 import { addScreenItem, getPendingChanges, getPublicationState, requestPublish } from "@/server/publish";
 import { assignScreen } from "@/server/screens/assignment";
@@ -201,7 +201,8 @@ describe("rendre la main pendant le téléchargement", () => {
     }
     expect(calls(COLLECT, from)).toHaveLength(3);
     expect(calls(CAPTURE, from)).toEqual([]);
-    // T59 : « l'équipe Tevee est prévenue » est vrai, une alerte est ouverte.
+    // T59 : « l'équipe Tevee est prévenue » est vrai, une alerte est ouverte (et T73 : les e-mails partent).
+    await b.handle.db.insert(serviceState).values({ emailEnabled: true });
     expect(await alertsOf(jobId)).toHaveLength(1);
     const state = await getPublicationState(b.ctx.a, s1.id, data);
     expect(state).toMatchObject({ status: "failed", canRetry: true, messageRef: { key: "publication.failed.downloaded" } });

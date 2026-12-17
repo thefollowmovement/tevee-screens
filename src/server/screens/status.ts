@@ -13,6 +13,7 @@
 import {
   DEFAULT_OFFLINE_AFTER_MINUTES,
   isResuming,
+  missedContactWindows,
   screenStatesKnown,
   wasOfflineBeforeInterruption,
   type Heartbeat,
@@ -94,7 +95,8 @@ export function isScreenOnline(
 /**
  * Un écran qui ne paraît pas en ligne à `judgedAt` l'est-il peut-être quand
  * même ? Oui pendant une reprise, sauf s'il était déjà hors ligne avant
- * l'interruption (T70). Règle partagée avec les alertes du worker
+ * l'interruption (T70) ou s'il n'a pas profité de plusieurs périodes de calme
+ * entières entre des coupures rapprochées (T74). Règle partagée avec les alertes du worker
  * (`refreshScreenAlerts`), qui y ajoute sa propre trace du retour de Xibo
  * (`resuming`).
  */
@@ -105,7 +107,11 @@ export function isOfflineUncertain(
   offlineAfterMinutes: number,
   resuming = isResuming(heartbeat, judgedAt, offlineAfterMinutes),
 ): boolean {
-  return resuming && !wasOfflineBeforeInterruption(heartbeat, lastSeenAt, judgedAt, offlineAfterMinutes);
+  return (
+    resuming &&
+    !wasOfflineBeforeInterruption(heartbeat, lastSeenAt, judgedAt, offlineAfterMinutes) &&
+    !missedContactWindows(heartbeat, lastSeenAt, judgedAt)
+  );
 }
 
 /**

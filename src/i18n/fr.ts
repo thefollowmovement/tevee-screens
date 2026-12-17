@@ -219,9 +219,9 @@ export const fr = {
   "screens.offlineCheck": "— vérifiez qu'il est allumé et connecté.",
   // T65 : le programme de fond ou Xibo ne répond plus, ou revient à peine (certains écrans seulement).
   "screens.statesUnknown":
-    "L'état de vos écrans est momentanément indisponible. Cela n'interrompt pas ce qu'ils affichent ; vos changements peuvent mettre plus de temps que d'habitude à arriver.",
+    "L'état de vos écrans est inconnu pour l'instant. Cela n'interrompt pas ce qu'ils affichent ; vos changements peuvent mettre plus de temps que d'habitude à arriver.",
   "screens.someStatesUnknown":
-    "L'état de certains écrans est momentanément indisponible. Cela n'interrompt pas ce qu'ils affichent ; vos changements peuvent mettre plus de temps que d'habitude à arriver.",
+    "L'état de certains écrans est inconnu pour l'instant. Cela n'interrompt pas ce qu'ils affichent ; vos changements peuvent mettre plus de temps que d'habitude à arriver.",
   "screens.teamNotified": "L'équipe Tevee est prévenue.",
   "screens.nothingYet": "Rien pour l'instant",
   "screens.noUsualContent": "Pas de contenu habituel",
@@ -268,6 +268,13 @@ export const fr = {
     "Le contenu est envoyé, mais l'écran ne l'a pas téléchargé à temps. Vous pouvez réessayer avec « Publier sur l'écran » ; l'équipe Tevee est prévenue.",
   "publication.failed.confirmed":
     "Le contenu est envoyé, mais l'affichage n'a pas pu être confirmé par une capture. Vous pouvez réessayer avec « Publier sur l'écran » ; l'équipe Tevee est prévenue.",
+  // T73 : e-mails d'alerte éteints ou en échec, l'équipe n'a pas été prévenue.
+  "publication.failedNoEmail.sent":
+    "Le contenu n'a pas pu être envoyé. Vous pouvez réessayer avec « Publier sur l'écran » ; si cela continue, contactez l'équipe Tevee.",
+  "publication.failedNoEmail.downloaded":
+    "Le contenu est envoyé, mais l'écran ne l'a pas téléchargé à temps. Vous pouvez réessayer avec « Publier sur l'écran » ; si cela continue, contactez l'équipe Tevee.",
+  "publication.failedNoEmail.confirmed":
+    "Le contenu est envoyé, mais l'affichage n'a pas pu être confirmé par une capture. Vous pouvez réessayer avec « Publier sur l'écran » ; si cela continue, contactez l'équipe Tevee.",
   "publication.interrupted": "La publication a été interrompue par une intervention de l'équipe Tevee. Vous pouvez réessayer avec « Publier sur l'écran ».",
   "publication.screenNotReady":
     "Cet écran n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
@@ -278,7 +285,7 @@ export const fr = {
   "publication.mediaTooLarge":
     "Le média « {name} » est trop grand pour être affiché sur l'écran : remplacez-le par une image plus petite, puis publiez à nouveau.",
   "publication.mediaPreparingTimeout":
-    "Le média « {name} » n'a pas pu être préparé à temps : publiez à nouveau dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.",
+    "Le média « {name} » n'a pas pu être préparé à temps : publiez à nouveau dans quelques minutes. Si cela continue, contactez l'équipe Tevee.",
 
   // --- Période d'affichage -------------------------------------------------------
   "period.always": "Tout le temps",
@@ -480,10 +487,11 @@ export const fr = {
   "mediaError.invalidFile": "Ce fichier n'a pas pu être lu : réessayez ou choisissez un autre fichier.",
   "mediaError.noFile": "Aucun fichier reçu : choisissez un fichier, puis réessayez.",
   "mediaError.tooLargeAny": "Fichier trop lourd : 20 Mo au maximum pour une image, 300 Mo pour une vidéo.",
-  "mediaError.serverError": "Erreur sur le serveur : le fichier n'a pas été enregistré. Réessayez.",
+  "mediaError.serverError": "Erreur sur le serveur : l'envoi n'a pas abouti. Réessayez.",
   // T66 : disque du serveur plein (à l'envoi ; pendant la préparation d'une vidéo).
+  // Jamais « rien n'a été enregistré » (T73) : la base, pleine elle aussi, peut garder une ligne.
   "mediaError.serverFull":
-    "Il n'y a plus assez de place sur le serveur pour l'instant : rien n'a été enregistré. Votre fichier n'est pas en cause, réessayez plus tard.",
+    "Il n'y a plus assez de place sur le serveur pour l'instant : l'envoi n'a pas abouti. Votre fichier n'est pas en cause, réessayez plus tard.",
   "mediaError.serverFullVideo":
     "Il n'y a plus assez de place sur le serveur pour préparer cette vidéo. Votre fichier n'est pas en cause : réessayez plus tard.",
   "mediaError.notSameOrigin": "Envoi refusé par sécurité : rechargez la page, puis réessayez.",
@@ -522,7 +530,7 @@ export const fr = {
   "alerts.openScreen": "Voir l'écran",
   "alert.offlineSince": "L'écran{name} ne répond plus depuis {duration} — vérifiez qu'il est allumé et connecté.",
   "alert.offline": "L'écran{name} ne répond plus — vérifiez qu'il est allumé et connecté.",
-  "alert.offlineUnknown": "L'écran{name} ne répondait plus ; son état actuel est momentanément indisponible.",
+  "alert.offlineUnknown": "L'écran{name} ne répondait plus ; son état est inconnu pour l'instant.",
   "alert.uploadFailed":
     "L'envoi du média{name} vers vos écrans n'a pas abouti. Vous pouvez réessayer depuis la médiathèque.",
   "alert.deleteFailed": "La suppression du média{name} n'a pas abouti. Vous pouvez réessayer depuis la médiathèque.",
@@ -789,7 +797,7 @@ export const fr = {
 
   // --- Mise à jour d'une campagne sur les écrans (messages du worker) -------------
   "campaignSync.failed":
-    "La mise à jour de la campagne sur vos écrans n'a pas pu se faire. L'équipe Tevee est prévenue si le problème persiste.",
+    "La mise à jour de la campagne sur vos écrans n'a pas pu se faire. Si cela continue, contactez l'équipe Tevee.",
   "campaignSync.mediaNotReady":
     "Un design de la campagne n'est pas prêt (envoi en cours ou en échec) : retirez-le ou attendez la fin de l'envoi.",
   "campaignSync.screenNotReady":
@@ -800,7 +808,7 @@ export const fr = {
   "campaignSync.mediaTooLarge":
     "Un design de la campagne est trop grand pour être affiché sur les écrans : remplacez-le par une image plus petite.",
   "campaignSync.mediaPreparingTimeout":
-    "Un design de la campagne n'a pas pu être préparé à temps : réessayez dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.",
+    "Un design de la campagne n'a pas pu être préparé à temps : réessayez dans quelques minutes. Si cela continue, contactez l'équipe Tevee.",
 
   // --- Endroits où un média est encore utilisé ----------------------------------------
   "mediaPlace.screen": "l'écran « {name} »",
@@ -880,8 +888,13 @@ export const fr = {
   "expressStatus.replaced": "Remplacée",
   "expressStatus.stopping": "Arrêt en cours",
   "expressStatus.failed": "N'a pas pu être lancée",
+  // T74 : lancement demandé, réponse perdue ; même règle que « Mes écrans ».
+  "expressStatus.updating": "Mise à jour",
+  "expressStatus.uncertain": "Peut-être en cours",
+  "express.unconfirmed": "Lancement pas encore confirmé : cette diffusion passe peut-être déjà sur vos écrans.",
+  "express.uncertain": "Le lancement n'a pas pu être confirmé : cette diffusion passe peut-être sur vos écrans, au plus tard jusqu'à sa fin.",
   "express.liveWarning":
-    "La dernière mise à jour de cette diffusion n'a pas pu se faire sur vos écrans : elle peut encore s'afficher sur un écran repris par une diffusion plus récente. Arrêtez-la si besoin ; l'équipe Tevee est prévenue si le problème persiste.",
+    "La dernière mise à jour de cette diffusion n'a pas pu se faire sur vos écrans : elle peut encore s'afficher sur un écran repris par une diffusion plus récente. Arrêtez-la si besoin ; si cela continue, contactez l'équipe Tevee.",
 
   // --- Diffusion express : refus et réponses ------------------------------------------
   "expressForm.mediaMissing": "Choisissez le visuel à diffuser.",
@@ -906,9 +919,9 @@ export const fr = {
   "expressClosing.allDay.single": "{names} est ouvert 24 h/24.",
   "expressClosing.allDay.several": "{names} sont ouverts 24 h/24.",
   "expressSync.failed":
-    "La diffusion express n'a pas pu être lancée sur vos écrans. L'équipe Tevee est prévenue si le problème persiste.",
+    "La diffusion express n'a pas pu être lancée sur vos écrans. Si cela continue, contactez l'équipe Tevee.",
   "expressSync.cancelFailed":
-    "L'arrêt de la diffusion express n'a pas pu se faire sur vos écrans. L'équipe Tevee est prévenue si le problème persiste.",
+    "L'arrêt de la diffusion express n'a pas pu se faire sur vos écrans. Si cela continue, contactez l'équipe Tevee.",
   "expressSync.mediaNotReady": "Le visuel de cette diffusion n'est plus disponible : choisissez-en un autre.",
   "expressSync.screenNotReady": "Un écran de cette diffusion n'est plus prêt : l'équipe Tevee termine sa mise en service.",
   "expressSync.requestedAgain": "Nouvelle demande sur cette diffusion : mise à jour en cours.",
@@ -916,7 +929,7 @@ export const fr = {
   "expressSync.mediaTooLarge":
     "Votre visuel est trop grand pour être affiché sur les écrans : choisissez une image plus petite et lancez une nouvelle diffusion.",
   "expressSync.mediaPreparingTimeout":
-    "Votre visuel n'a pas pu être préparé à temps : lancez une nouvelle diffusion dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.",
+    "Votre visuel n'a pas pu être préparé à temps : lancez une nouvelle diffusion dans quelques minutes. Si cela continue, contactez l'équipe Tevee.",
   "expressError.invalid": "La diffusion n'est pas valide : rechargez la page, puis recommencez.",
   "expressError.invalidSelection":
     "La sélection d'écrans n'est pas valide : rechargez la page, puis cochez vos écrans.",

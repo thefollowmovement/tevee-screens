@@ -25,10 +25,13 @@
 // arrivé pendant le nettoyage des fichiers d'envoi.
 // Place libre du disque (T66) : au premier tour, puis toutes les
 // `STORAGE_CHECK_INTERVAL_MS`, avant l'e-mail des nouvelles alertes.
+// Sauvegardes (T71) : regardées au premier tour, puis toutes les
+// `BACKUP_CHECK_INTERVAL_MS`, avant l'e-mail elles aussi.
 // E-mail d'essai demandé sur /admin (T66) : cherché à chaque tour, en
 // arrière-plan ; à l'arrêt, attendu en même temps que l'e-mail d'alerte.
 // Signe de vie (T65) : écrit juste après chaque synchro, réussie ou non.
 import { maintainScreenshotJobs } from "./alerts";
+import { BACKUP_CHECK_INTERVAL_MS, checkBackups } from "./backup-check";
 import type { WorkerDeps } from "./deps";
 import type { EmailTester } from "./email-test";
 import { logNamedError } from "./log-text";
@@ -74,6 +77,8 @@ export interface WorkerSteps {
   cleanOrphans?: typeof cleanOrphanFiles;
   /** Place libre sur le disque des fichiers (T66). */
   checkStorage?: (deps: WorkerDeps) => Promise<void>;
+  /** Dernière sauvegarde (T71). */
+  checkBackups?: (deps: WorkerDeps) => Promise<void>;
 }
 
 /** Prend et exécute la prochaine tâche de la file vidéo (T54). */
@@ -100,6 +105,7 @@ export const DEFAULT_WORKER_STEPS: Readonly<WorkerSteps> = {
   cleanIncoming: cleanIncomingParts,
   cleanOrphans: cleanOrphanFiles,
   checkStorage: checkStorageSpace,
+  checkBackups,
 };
 
 /**
@@ -207,6 +213,7 @@ export function createWorkerLoop(
       let nextIncomingCleanup = Number.NEGATIVE_INFINITY;
       let nextOrphanCleanup = Number.NEGATIVE_INFINITY;
       let nextStorageCheck = Number.NEGATIVE_INFINITY;
+      let lastBackupCheck = Number.NEGATIVE_INFINITY;
       while (!stopped) {
         void emailTester?.run(deps);
         if (Date.now() >= nextSync) {
@@ -260,6 +267,15 @@ export function createWorkerLoop(
               await steps.checkStorage(deps);
             } catch (error) {
               logger.error(`Contrôle de la place sur le disque interrompu : ${logNamedError(error)}`);
+            }
+          }
+          // Écart en valeur absolue : une horloge en avance, puis remise à l'heure, n'arrête pas ce contrôle.
+          if (!stopped && steps.checkBackups && Math.abs(deps.now().getTime() - lastBackupCheck) >= BACKUP_CHECK_INTERVAL_MS) {
+            lastBackupCheck = deps.now().getTime();
+            try {
+              await steps.checkBackups(deps);
+            } catch (error) {
+              logger.error(`Contrôle des sauvegardes interrompu : ${logNamedError(error)}`);
             }
           }
           notifyInBackground();

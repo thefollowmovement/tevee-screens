@@ -8,6 +8,7 @@
 // fichiers prennent leur place (simple renommage). Un échec avant la fin de la
 // transaction laisse donc tout comme avant : on peut recommencer.
 import "server-only";
+import { setTimeout as pause } from "node:timers/promises";
 import { chmod, copyFile, lstat, mkdir, readdir, rename, rm, rmdir, utimes } from "node:fs/promises";
 import path from "node:path";
 import { getStorageDir } from "@/server/storage";
@@ -21,6 +22,7 @@ import {
   formatBytes,
   freeBytes,
   inspectDatabase,
+  isAbort,
   isInside,
   isSystemFolder,
   listFiles,
@@ -34,6 +36,7 @@ import {
   sha256File,
   toolMajor,
   tooOldMessage,
+  wasInterrupted,
 } from "./common";
 
 const STAGING = ".restauration-en-cours";
@@ -43,12 +46,25 @@ const INCOMPLETE =
   "la base est restaurée, mais les fichiers remis en place ne correspondent pas à la sauvegarde (l'application tournait-elle ?). " +
   "Ne démarrez pas l'application : arrêtez tout, puis recommencez avec une base et un dossier vides.";
 
+const NOTHING_DONE = "commande interrompue : la base est restée vide et les fichiers copiés ont été retirés. Vous pouvez recommencer.";
+const UNKNOWN_STATE =
+  "commande interrompue à la fin, et la base ne répond plus : on ne sait pas si elle est restaurée. Les fichiers n'ont pas été mis en place. " +
+  `Ne démarrez pas l'application : créez une nouvelle base vide, puis recommencez. ${GUIDE}.`;
+const OTHER_CONTENT =
+  "commande interrompue. La base n'est plus vide, mais ne correspond pas à la sauvegarde : un autre programme y a écrit. Les fichiers n'ont pas été mis en place. " +
+  `Arrêtez l'application, créez une nouvelle base vide, puis recommencez. ${GUIDE}.`;
+const IN_PLACE_UNCHECKED =
+  "la base est restaurée et les fichiers sont en place, mais la base ne répond plus : la dernière vérification n'a pas pu se faire. " +
+  "Ne recommencez pas. Vérifiez que PostgreSQL est démarré, puis lancez « npm run db:migrate » avant de démarrer l'application.";
+
 export interface RestoreResult {
   files: { count: number; bytes: number };
   /** Fichiers dont la base a besoin, mais absents de la sauvegarde. */
   missingMedia: number;
   missingOther: number;
   migrations: MigrationState;
+  /** Arrêt demandé une fois la base restaurée : tout a quand même été mené au bout (T71). */
+  stoppedTooLate?: true;
 }
 
 export interface RestoreOptions {
@@ -105,7 +121,7 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
   if (!parent) {
     throw new BackupError(`le dossier des fichiers (STORAGE_DIR) n'existe pas et ne peut pas être créé : ${configured}. ${GUIDE}.`);
   }
-  await refuseRoot(parent, "restauration");
+  await refuseRoot(existed ? parent : configured, "restauration", !existed);
   const storageDir = existed ? parent : path.join(parent, path.basename(configured));
   if (isInside(storageDir, source)) throw new BackupError("STORAGE_DIR ne peut pas être dans le dossier de la sauvegarde.");
   const staging = path.join(storageDir, STAGING);
@@ -128,7 +144,15 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
     if (toolVersion < manifest.versionPgDump) {
       throw new BackupError(tooOldMessage("pg_restore", toolVersion, manifest.versionPgDump));
     }
-    if ((await inspect(url)).objects > 0) {
+    const target = await inspect(url);
+    const { versionServeur } = manifest;
+    if (versionServeur !== undefined && versionServeur > target.serverMajor) {
+      throw new BackupError(
+        `cette sauvegarde vient de PostgreSQL ${versionServeur}, plus récent que ce serveur (PostgreSQL ${target.serverMajor}). Rien n'a été modifié. ` +
+          `Installez ici PostgreSQL ${versionServeur} ou plus récent, puis recommencez.`,
+      );
+    }
+    if (target.objects > 0) {
       throw new BackupError(
         `la base indiquée dans DATABASE_URL n'est pas vide. Rien n'a été modifié. Renommez-la et créez-en une vide, puis recommencez. ${GUIDE}.`,
       );
@@ -165,15 +189,38 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
       "pg_restore",
       ["--single-transaction", "--exit-on-error", "--no-owner", "--no-privileges", "--no-password", `--dbname=${database}`, dump],
       { env: toolEnv, signal },
-    );
-    if (result.code !== 0) {
+    ).catch((error: unknown) => {
+      if (isAbort(error)) return null;
+      throw error;
+    });
+    let interrupted = false;
+    if (result === null || wasInterrupted(result, signal)) {
+      // Arrêté : la transaction était peut-être déjà enregistrée. Seule la base
+      // le dit, après un instant laissé au serveur pour finir. Elle était vide et
+      // tout passe en une transaction : la dernière migration de la sauvegarde
+      // présente, tout y est.
+      interrupted = true;
+      await pause(1000);
+      const after = await inspect(url).catch(() => null);
+      if (!after) throw new BackupError(UNKNOWN_STATE);
+      if (after.objects === 0) throw new BackupError(NOTHING_DONE);
+      if (after.lastMigration !== manifest.derniereMigration) throw new BackupError(OTHER_CONTENT);
+    } else if (result.code !== 0) {
       const after = await inspect(url).catch(() => null);
       const state =
         after?.objects === 0
           ? "La base est restée vide : vous pouvez recommencer."
           : "Avant de recommencer, vérifiez que la base est vide (ou créez-en une nouvelle).";
-      throw new BackupError(`${describeToolFailure("pg_restore", result)} ${state}`);
+      // Sauvegarde d'avant T71 : la version de son serveur n'est pas connue, seulement celle de pg_dump.
+      const newest = Math.max(manifest.versionPgDump, toolVersion);
+      const version =
+        newest > target.serverMajor
+          ? ` La sauvegarde ou « pg_restore » vient de PostgreSQL ${newest}, plus récent que ce serveur (${target.serverMajor}) : c'est peut-être la cause.`
+          : "";
+      throw new BackupError(`${describeToolFailure("pg_restore", result)}${version} ${state}`);
     }
+    // À partir d'ici, plus d'arrêt possible : finir prend un instant, et une
+    // base sans ses fichiers serait pire.
     restored = true;
 
     // 3. Les fichiers prennent leur place.
@@ -188,7 +235,9 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
     if (present.files.length !== manifest.fichiers.nombre || present.bytes !== manifest.fichiers.octets) {
       throw new BackupError(INCOMPLETE);
     }
-    const info = await inspect(url);
+    const info = await inspect(url).catch(() => {
+      throw new BackupError(IN_PLACE_UNCHECKED);
+    });
     const names = new Set(present.files.map((file) => file.relative));
     const missing = (wanted: string[]) => wanted.filter((name) => !names.has(name)).length;
     return {
@@ -196,7 +245,10 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
       missingMedia: missing(info.mediaFiles),
       missingOther: missing(info.otherFiles),
       migrations: info.migrations,
+      ...((interrupted || signal?.aborted) && { stoppedTooLate: true as const }),
     };
+  } catch (error) {
+    throw isAbort(error) && !restored ? new BackupError(NOTHING_DONE) : error;
   } finally {
     // Échec avant la fin : on retire seulement ce que cette commande a créé.
     if (started && !restored) {

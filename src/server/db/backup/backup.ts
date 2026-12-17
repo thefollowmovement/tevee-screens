@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { access, chmod, copyFile, link, lstat, mkdir, readdir, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isFresh } from "@/server/health/rules";
 import { getStorageDir } from "@/server/storage";
 import {
   BackupError,
@@ -39,6 +40,7 @@ import {
   sha256File,
   toolMajor,
   tooOldMessage,
+  wasInterrupted,
   type Manifest,
   type StoredFile,
 } from "./common";
@@ -49,7 +51,7 @@ const DAY_MS = 24 * 3_600_000;
 /** Nom exact d'une sauvegarde terminée (voir `backupName`). */
 const BACKUP_NAME = /^sauvegarde-\d{4}-\d{2}-\d{2}-\d{2}h(bis)?\d{2}(-([2-9]|[1-9]\d+))?$/;
 /** Nom exact d'un dossier provisoire. */
-const PARTIAL_NAME = /^\.en-cours-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const PARTIAL_NAME = /^\.en-cours-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const PARIS = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Paris",
@@ -142,6 +144,13 @@ export async function listBackups(backupDir: string): Promise<FinishedBackup[]> 
   );
 }
 
+/**
+ * Datée dans le futur : l'horloge était fausse quand elle a été faite, ou elle
+ * l'est maintenant. Une telle sauvegarde ne compte pas comme récente et n'est
+ * jamais supprimée (T71).
+ */
+export const isFutureBackup = ({ manifest }: FinishedBackup, now: Date) => !isFresh(new Date(manifest.date), now, Number.POSITIVE_INFINITY);
+
 /** Restes d'une sauvegarde interrompue. À appeler sous le verrou : aucune autre n'est en cours. */
 async function removeLeftovers(backupDir: string): Promise<void> {
   for (const entry of await readdir(backupDir, { withFileTypes: true })) {
@@ -153,11 +162,17 @@ async function removeLeftovers(backupDir: string): Promise<void> {
 
 const partialFolder = (backupDir: string) => path.join(backupDir, `.en-cours-${randomUUID()}`);
 
-/** Supprime les sauvegardes plus vieilles que `keepDays`, jamais `keep` (celle qui vient d'être faite). */
+/**
+ * Supprime les sauvegardes plus vieilles que `keepDays`, jamais `keep` (celle
+ * qui vient d'être faite). Garde toujours les `keepDays` plus récentes, quel
+ * que soit leur âge : une horloge en avance les ferait toutes paraître trop
+ * vieilles (T71).
+ */
 async function removeOldBackups(backupDir: string, keep: string, keepDays: number, now: Date): Promise<number> {
   const limit = now.getTime() - keepDays * DAY_MS;
   let removed = 0;
-  for (const { folder, manifest } of await listBackups(backupDir)) {
+  const past = (await listBackups(backupDir)).filter((item) => !isFutureBackup(item, now));
+  for (const { folder, manifest } of past.slice(0, -keepDays)) {
     if (folder === keep || Date.parse(manifest.date) >= limit) continue;
     // Renommée d'abord : une suppression interrompue ne laisse pas une sauvegarde incomplète sous un nom définitif.
     const partial = partialFolder(backupDir);
@@ -217,6 +232,10 @@ export interface BackupResult {
   /** Liens symboliques et fichiers spéciaux de STORAGE_DIR, non sauvegardés. */
   ignored: number;
   removed: number;
+  /** Médias de la base sans fichier dans cette sauvegarde (T71). */
+  missingMedia: number;
+  /** Autres sauvegardes datées dans le futur : ni comptées, ni supprimées (T71). */
+  future: string[];
   /** La sauvegarde est faite, mais le ménage des anciennes a échoué. */
   cleanupError: string | null;
 }
@@ -257,7 +276,9 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
       );
     }
     if (pgDumpMajor < info.serverMajor) throw new BackupError(tooOldMessage("pg_dump", pgDumpMajor, info.serverMajor));
-    const previous = (await listBackups(backupDir)).at(-1)?.folder ?? null;
+    const existing = await listBackups(backupDir);
+    const checkedAt = now();
+    const previous = (existing.filter((item) => !isFutureBackup(item, checkedAt)).at(-1) ?? existing.at(-1))?.folder ?? null;
     const before = await listFiles(storageDir, isNotSaved);
     if (before.files.length === 0 && info.mediaFiles.length > 0) {
       throw new BackupError(
@@ -270,7 +291,7 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
     if (available < needed) {
       throw new BackupError(
         `pas assez de place pour la sauvegarde : il faut environ ${formatBytes(needed)}, il reste ${formatBytes(available)} dans ${backupDir}. ` +
-          "Supprimez les plus anciennes sauvegardes ou agrandissez le disque. Rien n'a été écrit.",
+          "Supprimez de gros fichiers inutiles ou agrandissez le disque (supprimer d'anciennes sauvegardes libère souvent peu de place : elles partagent leurs fichiers inchangés). Rien n'a été écrit.",
       );
     }
     signal?.throwIfAborted();
@@ -285,6 +306,7 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
     const dump = path.join(partial, DUMP_FILE);
     await writeFile(dump, "", { mode: 0o600 });
     const result = await run("pg_dump", ["--format=custom", "--no-password", `--file=${dump}`], { env: toolEnv, signal });
+    if (wasInterrupted(result, signal)) throw new BackupError("commande interrompue.");
     if (result.code !== 0) throw new BackupError(describeToolFailure("pg_dump", result));
     await flushToDisk(dump);
     await options.afterDump?.();
@@ -292,6 +314,7 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
     // 2. Les fichiers, listés APRÈS la base : ceux ajoutés entre-temps y sont aussi.
     const source = await listFiles(storageDir, isNotSaved);
     const saved = { nombre: 0, octets: 0 };
+    const names = new Set<string>();
     const copied = { count: 0, bytes: 0 };
     const folders = new Set<string>([filesDir]);
     for (const file of source.files) {
@@ -304,6 +327,7 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
       const done = await saveFile(path.join(storageDir, file.relative), target, file, await findPrevious(previous, file));
       if (!done) continue;
       saved.nombre += 1;
+      names.add(file.relative);
       saved.octets += done.size;
       if (done.copied) {
         copied.count += 1;
@@ -319,6 +343,7 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
       heureDeParis: `${day} ${hour}:${minute}`,
       derniereMigration: info.lastMigration,
       versionPgDump: pgDumpMajor,
+      versionServeur: info.serverMajor,
       base: { octets: (await stat(dump)).size, sha256: await sha256File(dump, signal) },
       fichiers: saved,
     };
@@ -344,7 +369,15 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
     } catch (error) {
       cleanupError = describeBackupError(error);
     }
-    return { folder, manifest, copied, ignored: source.ignored, removed, cleanupError };
+
+    // 5. Médias sans fichier. Supprimé par un commerçant pendant la sauvegarde : il n'est plus dans la base, on ne le compte pas.
+    let missing = info.mediaFiles.filter((name) => !names.has(name));
+    if (missing.length > 0) {
+      const still = await inspect(url).catch(() => null);
+      if (still) missing = missing.filter((name) => still.mediaFiles.includes(name));
+    }
+    const future = existing.filter((item) => isFutureBackup(item, startedAt)).map((item) => item.folder);
+    return { folder, manifest, copied, ignored: source.ignored, removed, missingMedia: missing.length, future, cleanupError };
   } finally {
     if (partial) await rm(partial, { recursive: true, force: true }).catch(() => {});
     await unlock();

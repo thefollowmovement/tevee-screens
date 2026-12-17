@@ -914,6 +914,8 @@ export const serviceHeartbeat = pgTable(
     resumedAt: timestamp("resumed_at", { withTimezone: true }),
     /** Dernière synchro réussie avant cette interruption, hors reprise en cours (T70). Nul : inconnu. */
     okBeforeInterruptionAt: timestamp("ok_before_interruption_at", { withTimezone: true }),
+    /** Coupures rapprochées (T74) : débuts des dernières périodes de calme entières, puis de celle en cours. Nul : aucune. */
+    contactWindows: timestamp("contact_windows", { withTimezone: true }).array(),
   },
   (t) => [check("service_heartbeat_single_row", sql`${t.id} = 1`)],
 );
@@ -921,7 +923,8 @@ export const serviceHeartbeat = pgTable(
 /**
  * État du service (T66) : une seule ligne, rien d'un client. E-mails d'alerte
  * (réglage vu par le worker, dernier envoi réussi, échec en cours), dernière
- * demande d'e-mail d'essai, place libre sur le disque des fichiers. Écrite par
+ * demande d'e-mail d'essai, place libre sur le disque des fichiers, dernière
+ * sauvegarde (T71). Écrite par
  * le worker, sauf la demande d'essai (équipe Tevee, via la garde). Règles de
  * lecture dans `src/server/health/service-state.ts`.
  */
@@ -944,12 +947,24 @@ export const serviceState = pgTable(
     emailTestRequestedAt: timestamp("email_test_requested_at", { withTimezone: true }),
     emailTestStatus: text("email_test_status").$type<"pending" | "sending" | "sent" | "failed">(),
     emailTestFinishedAt: timestamp("email_test_finished_at", { withTimezone: true }),
+    /** Essai raté : l'erreur (identifiants masqués). Essai parti : adresses refusées, nul si aucune (T73). */
     emailTestError: text("email_test_error"),
     /** Place libre (octets) du disque de STORAGE_DIR, et date de la mesure. */
     diskFreeBytes: bigint("disk_free_bytes", { mode: "number" }),
     diskCheckedAt: timestamp("disk_checked_at", { withTimezone: true }),
     /** Début de la période « place faible » en cours (une alerte par période). */
     diskLowSince: timestamp("disk_low_since", { withTimezone: true }),
+    /** Sauvegardes (T71) : ce que le worker a vu dans BACKUP_DIR, et quand. */
+    backupStatus: text("backup_status").$type<"off" | "unreadable" | "none" | "found">(),
+    backupCheckedAt: timestamp("backup_checked_at", { withTimezone: true }),
+    /** Début de la dernière sauvegarde complète connue (gardé si le dossier devient illisible). */
+    backupLastAt: timestamp("backup_last_at", { withTimezone: true }),
+    /** Premier constat « aucune sauvegarde connue ». */
+    backupMissingSince: timestamp("backup_missing_since", { withTimezone: true }),
+    /** Pourquoi le dossier n'a pas pu être lu (chemin du serveur : équipe Tevee seulement). */
+    backupError: text("backup_error"),
+    /** Début de la période « pas de sauvegarde récente » en cours (une alerte par période). */
+    backupLateSince: timestamp("backup_late_since", { withTimezone: true }),
   },
   (t) => [check("service_state_single_row", sql`${t.id} = 1`)],
 );

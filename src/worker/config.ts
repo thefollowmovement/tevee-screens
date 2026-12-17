@@ -1,4 +1,6 @@
 // Réglages du worker, lus depuis les variables d'environnement (voir .env.example).
+import { readCampaignAdviceSettings } from "@/server/campaigns/advice-settings";
+import { DEFAULT_COLLECT_INTERVAL_MINUTES } from "@/server/health/rules";
 import { readMediaToolPaths } from "@/server/media/tool-paths";
 import { getStorageDir } from "@/server/storage";
 import { DEFAULT_STORAGE_LIMITS, readStorageLimits, type StorageLimits } from "@/server/storage/limits";
@@ -11,6 +13,8 @@ export interface WorkerConfig {
   jobPollMs: number;
   /** Hors ligne après ce nombre de minutes sans contact (SCREEN_OFFLINE_AFTER_MIN, défaut 10). */
   offlineAfterMinutes: number;
+  /** Intervalle de contact des écrans, en minutes (SCREEN_COLLECT_INTERVAL_MIN, défaut 5) : voir `nextHeartbeat` (T74). */
+  collectIntervalMinutes: number;
   /** Dossier des fichiers stockés (STORAGE_DIR, défaut ./.storage). */
   storageDir: string;
   /** Nombre maximal de tentatives en erreur avant l'échec définitif d'un job. */
@@ -57,12 +61,15 @@ export interface WorkerConfig {
   mediaConversionRecheckMs: number;
   /** T66 : seuils de place libre du disque de `storageDir` (STORAGE_LOW_FREE_MB, STORAGE_RESERVE_MB). */
   storageLimits: StorageLimits;
+  /** T71 : dossier des sauvegardes à regarder (BACKUP_DIR), nul si la sauvegarde n'est pas réglée. */
+  backupDir: string | null;
 }
 
 export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
   syncIntervalMs: 60_000,
   jobPollMs: 2_000,
   offlineAfterMinutes: 10,
+  collectIntervalMinutes: DEFAULT_COLLECT_INTERVAL_MINUTES,
   jobMaxAttempts: 3,
   jobLeaseMs: 10 * 60_000,
   jobRetryBaseMs: 30_000,
@@ -78,6 +85,7 @@ export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
   mediaConversionWaitMs: 15 * 60_000,
   mediaConversionRecheckMs: 20_000,
   storageLimits: DEFAULT_STORAGE_LIMITS,
+  backupDir: null,
 };
 
 function positiveInt(env: Record<string, string | undefined>, name: string, fallback: number): number {
@@ -99,6 +107,7 @@ export function readWorkerConfig(env: Record<string, string | undefined> = proce
     syncIntervalMs: positiveInt(env, "WORKER_SYNC_INTERVAL_MS", DEFAULT_WORKER_CONFIG.syncIntervalMs),
     jobPollMs: positiveInt(env, "WORKER_JOB_POLL_MS", DEFAULT_WORKER_CONFIG.jobPollMs),
     offlineAfterMinutes: readOfflineAfterMinutes(env),
+    collectIntervalMinutes: readCampaignAdviceSettings(env).collectIntervalMinutes,
     publishDownloadTimeoutMs: positiveInt(
       env,
       "PUBLISH_DOWNLOAD_TIMEOUT_MS",
@@ -107,5 +116,6 @@ export function readWorkerConfig(env: Record<string, string | undefined> = proce
     reconcileIntervalMs: positiveInt(env, "RECONCILE_INTERVAL_MS", DEFAULT_WORKER_CONFIG.reconcileIntervalMs),
     storageDir: getStorageDir(env),
     storageLimits: readStorageLimits(env),
+    backupDir: env.BACKUP_DIR?.trim() || null,
   };
 }

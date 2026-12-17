@@ -47,6 +47,11 @@ function isUniqueViolation(error: unknown, depth = 0): boolean {
   return "cause" in error && isUniqueViolation(error.cause, depth + 1);
 }
 
+/** État d'une publication, sans promettre que l'équipe est prévenue si les e-mails d'alerte ne partent pas (T73). */
+async function publicationOf(ctx: AccessContext, job: Job | undefined, data: DataAccess): Promise<PublicationState> {
+  return publicationState(job, job?.status !== "failed" || (await data.serviceState.alertEmailsWork(ctx)));
+}
+
 /** Contenu d'un écran (liste ordonnée), modifications en attente et état de la dernière publication. */
 export async function getScreenContent(
   ctx: AccessContext,
@@ -77,7 +82,7 @@ export async function getScreenContent(
       };
     }),
     pendingChanges: countPendingChanges(items, screen.publishedItems),
-    publication: publicationState(latest),
+    publication: await publicationOf(ctx, latest, data),
   };
 }
 
@@ -99,7 +104,7 @@ export async function getPublicationState(
 ): Promise<PublicationState> {
   const screen = await data.screens.get(ctx, screenId);
   const [latest] = await data.jobs.latestPerScreen(ctx, "publish", [screen.id]);
-  return publicationState(latest);
+  return publicationOf(ctx, latest, data);
 }
 
 export interface ItemSettings {

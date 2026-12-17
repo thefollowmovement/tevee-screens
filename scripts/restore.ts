@@ -6,7 +6,8 @@ import { restore } from "@/server/db/backup/restore";
 import { NEWER_DATABASE_MESSAGE } from "@/server/db/migration-state";
 
 const stop = new AbortController();
-for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(name, () => stop.abort());
+// `on` et non `once` : npm, `tsx` ou une deuxième pression sur Ctrl+C renvoie le signal, qui tuerait la commande sans un mot (T71).
+for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(name, () => stop.abort());
 
 async function main() {
   const args = process.argv.slice(2);
@@ -14,13 +15,16 @@ async function main() {
   if (folders.length > 1 || args.some((arg) => arg.startsWith("--") && arg !== "--force-postgres")) {
     throw new BackupError("commande mal écrite. Tapez : npm run restore -- /chemin/de/la/sauvegarde --force-postgres");
   }
-  const { files, missingMedia, missingOther, migrations } = await restore({
+  const { files, missingMedia, missingOther, migrations, stoppedTooLate } = await restore({
     env: process.env,
     folder: folders[0],
     forcePostgres: args.includes("--force-postgres"),
     signal: stop.signal,
   });
   console.log(`Restauration terminée : la base et ${files.count} fichier${plural(files.count)} (${formatBytes(files.bytes)}) sont en place.`);
+  if (stoppedTooLate) {
+    console.warn("Arrêt demandé trop tard : la base était déjà restaurée, la restauration a donc été menée au bout. Il n'y a rien à refaire.");
+  }
   if (missingMedia > 0) {
     console.warn(`Attention : ${missingMedia} média${plural(missingMedia)} de la base n'${missingMedia > 1 ? "ont" : "a"} pas de fichier dans cette sauvegarde. Il faudra les envoyer de nouveau.`);
   }

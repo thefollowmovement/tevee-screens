@@ -82,7 +82,8 @@ describe("ménage nuit après nuit", () => {
     mkdirSync(proche);
     writeFileSync(path.join(proche, "controle.json"), readFileSync(path.join(folder, "controle.json")));
 
-    expect((await sauver(maintenant)).removed).toBe(1);
+    // T71 : il reste toujours au moins BACKUP_KEEP_DAYS sauvegardes, d'où 1 ici et non 14.
+    expect((await sauver(maintenant, { env: env({ BACKUP_KEEP_DAYS: "1" }) })).removed).toBe(1);
     expect(existsSync(folder)).toBe(false);
     expect(existsSync(reste)).toBe(false);
     expect(existsSync(proche)).toBe(true);

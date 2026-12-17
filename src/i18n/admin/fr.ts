@@ -74,6 +74,10 @@ export const adminFr = {
   "admin.state.test.waiting": "E-mail d'essai en attente d'envoi…",
   "admin.state.test.sent":
     "E-mail d'essai parti à {time} ({season}heure de Paris) : regardez votre boîte, et les indésirables.",
+  "admin.state.test.partial":
+    "E-mail d'essai parti à {time} ({season}heure de Paris), mais pas à tous les destinataires. Les autres peuvent regarder leur boîte, et les indésirables.",
+  "admin.state.test.rejected":
+    "Refusé par le serveur d'e-mail pour : {addresses}. Vérifiez cette partie des réglages sur le serveur (guide d'installation, « Régler les e-mails d'alerte »).",
   "admin.state.test.failed": "L'e-mail d'essai n'est pas parti ({time}, {season}heure de Paris).",
   "admin.state.test.expired":
     "L'e-mail d'essai demandé à {time} ({season}heure de Paris) n'est pas parti : le programme de fond ne l'a pas pris en charge en 10 minutes. Il ne partira plus. Vérifiez que le programme de fond tourne, puis réessayez.",
@@ -85,6 +89,17 @@ export const adminFr = {
   "admin.state.disk.free": "Place libre sur le disque : {size}.",
   "admin.state.disk.low": "Place libre sur le disque : {size}, c'est peu.",
   "admin.state.disk.unknown": "Place libre sur le disque : inconnue.",
+  // T71 : sauvegardes.
+  "admin.backup.region": "Sauvegarde",
+  "admin.backup.last": "Dernière sauvegarde : {time} ({season}heure de Paris).",
+  "admin.backup.lastKnown": "Dernière sauvegarde connue : {time} ({season}heure de Paris).",
+  "admin.backup.none": "Dernière sauvegarde : aucune pour l'instant (elle se fait la nuit).",
+  "admin.backup.unknown": "Dernière sauvegarde : on ne sait pas, le programme de fond n'a pas regardé récemment.",
+  "admin.backup.off": "Sauvegarde automatique non réglée (guide d'installation, « Sauvegarde automatique »).",
+  "admin.backup.lateTitle": "Attention : pas de sauvegarde depuis plus de 26 heures.",
+  "admin.backup.unreadableTitle": "Attention : le dossier des sauvegardes ne peut pas être lu. On ne sait pas si les sauvegardes se font.",
+  "admin.backup.help":
+    "À faire sur le serveur : lire le journal « tevee-sauvegarde », corriger, puis lancer une sauvegarde (guide d'installation, « Sauvegarde automatique »). Cette page se met à jour en 15 minutes environ.",
   "admin.overview.newClient": "+ Nouveau client",
   "admin.overview.error.clientNotFound": "Ce client n'existe pas ou a été désactivé.",
   "admin.overview.error.mediaNotFound": "Ce média n'existe plus.",
@@ -169,6 +184,7 @@ export const adminFr = {
   "admin.alertType.reconcile_drift": "Écart avec Xibo",
   "admin.alertType.screen_write_failed": "Écran non mis à jour par la synchro",
   "admin.alertType.storage_low": "Place faible sur le disque",
+  "admin.alertType.backup_late": "Pas de sauvegarde récente",
   "admin.alertType.job_internal_error": "Erreur interne d'une tâche",
   "admin.alertType.unknown": "Autre alerte",
   // Nom d'un type de tâche (T42), une clé par type de `JOB_TYPES` : jamais le nom interne.
@@ -189,6 +205,7 @@ export const adminFr = {
   "admin.alertTarget.driftScreen": "Écart · écran « {name} »",
   "admin.alertTarget.drift": "Écart avec Xibo",
   "admin.alertTarget.storage": "Disque du serveur",
+  "admin.alertTarget.backup": "Sauvegardes du serveur",
 
   // --- Clients ------------------------------------------------------------------
   "admin.clients.title": "Clients",
