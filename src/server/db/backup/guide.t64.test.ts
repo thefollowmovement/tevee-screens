@@ -54,3 +54,10 @@ it("T75a, revenir en arrière : chaque bloc qui ouvre une session tevee la refer
     expect(tevee, bloc.join("\n")).toBe(false);
   }
 });
+
+it("T75a, disque à part : vérifier avec df avant de lancer une sauvegarde", () => {
+  for (const titre of ["10. Sauvegarde automatique", "Pannes courantes"]) expect(partie(titre)).toContain("`df -h /var/backups/tevee`");
+  const panne = guide.split("\n").find((l) => l.startsWith("| « Le dossier ne contient plus cette sauvegarde"))!;
+  expect(panne.indexOf("df -h")).toBeLessThan(panne.indexOf("systemctl start tevee-sauvegarde"));
+  expect(panne).toContain("moins de 26 heures");
+});

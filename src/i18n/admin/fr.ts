@@ -101,7 +101,7 @@ export const adminFr = {
   "admin.backup.missingTitle": "Attention : il n'y a aucune sauvegarde dans le dossier des sauvegardes.",
   "admin.backup.missing": "Le dossier ne contient plus cette sauvegarde : disque débranché ?",
   "admin.backup.missingHelp":
-    "À faire sur le serveur : vérifier que le disque des sauvegardes est branché. S'il l'est, ou si vous avez changé de dossier, lancer une sauvegarde (guide d'installation, « Sauvegarde automatique »). Cette page se met à jour en 15 minutes environ.",
+    "À faire sur le serveur : vérifier que le disque des sauvegardes est bien branché et monté, comme indiqué dans le guide d'installation (« Sauvegarde automatique »). Seulement ensuite, lancer une sauvegarde : sans ce disque, elle irait au mauvais endroit. Cette page se met à jour en 15 minutes environ.",
   "admin.backup.help":
     "À faire sur le serveur : lire le journal « tevee-sauvegarde », corriger, puis lancer une sauvegarde (guide d'installation, « Sauvegarde automatique »). Cette page se met à jour en 15 minutes environ.",
   "admin.overview.newClient": "+ Nouveau client",
