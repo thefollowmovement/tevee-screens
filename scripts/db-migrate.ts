@@ -2,7 +2,7 @@
 // la base de DATABASE_URL (.env.local). À lancer à l'installation et à chaque
 // nouvelle version, app et worker arrêtés. Relançable sans risque (T63).
 import { DatabaseConfigError } from "@/server/db/database-url";
-import { migrateDatabase } from "@/server/db/migrate-database";
+import { migrateDatabase, NothingMigratedError } from "@/server/db/migrate-database";
 import { describeDatabaseError, NEWER_DATABASE_MESSAGE } from "@/server/db/migration-state";
 
 migrateDatabase(process.env.DATABASE_URL, () =>
@@ -21,5 +21,8 @@ migrateDatabase(process.env.DATABASE_URL, () =>
   .catch((error: unknown) => {
     // Jamais le message d'origine : il peut citer l'adresse ou l'utilisateur.
     console.error("Échec :", error instanceof DatabaseConfigError ? error.message : describeDatabaseError(error));
+    if (error instanceof NothingMigratedError) {
+      console.error("Rien n'a été enregistré : la base est restée comme avant cette commande.");
+    }
     process.exitCode = 1;
   });

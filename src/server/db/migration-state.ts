@@ -84,7 +84,6 @@ const UNREACHABLE_CODES = new Set([
   "ECONNREFUSED",
   "ECONNRESET",
   "ENOTFOUND",
-  "ENOENT", // socket locale absente
   "EAI_AGAIN",
   "ETIMEDOUT",
   "EHOSTUNREACH",
@@ -111,6 +110,8 @@ function errorCode(error: unknown): string | null {
 
 /** Vrai si PostgreSQL ne répond pas (encore) : réessayer peut suffire. */
 export function isDatabaseUnreachable(error: unknown): boolean {
+  // ENOENT à la connexion : socket locale absente. Ailleurs, c'est un fichier qui manque.
+  if (errorCode(error) === "ENOENT") return (error as { syscall?: unknown }).syscall === "connect";
   return UNREACHABLE_CODES.has(errorCode(error) ?? "");
 }
 
@@ -122,8 +123,14 @@ export function isDatabaseUnreachable(error: unknown): boolean {
 export function describeDatabaseError(error: unknown): string {
   const code = errorCode(error);
   const suffix = code ? ` (code ${code})` : "";
+  if (code === "ENOTFOUND") {
+    return `l'hôte indiqué dans DATABASE_URL est introuvable${suffix}. Vérifiez son nom. Si le mot de passe contient des caractères spéciaux (@ : / # % ?), l'adresse est mal lue : utilisez seulement des lettres et des chiffres.`;
+  }
   if (isDatabaseUnreachable(error)) {
     return `la base de données ne répond pas${suffix}. Vérifiez que PostgreSQL est démarré et que l'hôte et le port de DATABASE_URL sont justes.`;
+  }
+  if (code === "ENOENT") {
+    return `un fichier nécessaire est introuvable${suffix}. Vérifiez que le code de l'application est complet et que MIGRATIONS_DIR est vide.`;
   }
   if (code === "28P01" || code === "28000") {
     return `PostgreSQL refuse la connexion${suffix}. Vérifiez l'utilisateur et le mot de passe dans DATABASE_URL.`;

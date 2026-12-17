@@ -122,6 +122,8 @@ describe("messages d'erreur : jamais l'adresse, l'utilisateur ni le mot de passe
   it.each([
     ["ECONNREFUSED", /ne répond pas/],
     ["57P03", /ne répond pas/],
+    ["ENOTFOUND", /introuvable.*caractères spéciaux/],
+    ["ENOENT", /un fichier nécessaire est introuvable/],
     ["28P01", /mot de passe/],
     ["3D000", /n'existe pas/],
     ["42501", /droits insuffisants/],
@@ -140,6 +142,12 @@ describe("messages d'erreur : jamais l'adresse, l'utilisateur ni le mot de passe
     for (const valeur of [null, undefined, "Mdp-Factice", erreur("Mdp-Factice hote")]) {
       expect(describeDatabaseError(valeur)).not.toMatch(SECRETS);
     }
+  });
+
+  it("ENOENT : socket de PostgreSQL absente = injoignable ; fichier absent = non", () => {
+    expect(isDatabaseUnreachable(Object.assign(erreur("ENOENT"), { syscall: "connect" }))).toBe(true);
+    expect(isDatabaseUnreachable(Object.assign(erreur("ENOENT"), { syscall: "open" }))).toBe(false);
+    expect(isDatabaseUnreachable(erreur("ENOTFOUND"))).toBe(true);
   });
 
   it("base injoignable : erreur reconnue comme telle", async () => {

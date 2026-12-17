@@ -17,6 +17,17 @@ export const MIGRATION_LOCK_KEY = 1_953_327_463;
 
 export type MigrateResult = { status: "applied"; count: number } | { status: "current" } | { status: "newer" };
 
+/**
+ * Une migration a échoué et, vérification faite, RIEN n'a été enregistré (tout
+ * passe dans une seule transaction). L'erreur d'origine est dans `cause`.
+ */
+export class NothingMigratedError extends Error {
+  constructor(cause: unknown) {
+    super("La mise à jour de la base a échoué, rien n'a été enregistré.", { cause });
+    this.name = "NothingMigratedError";
+  }
+}
+
 /** Applique les migrations manquantes. Relançable ; deux lancements en même temps passent l'un après l'autre. */
 export async function migrateDatabase(
   url: string | undefined,
@@ -63,7 +74,14 @@ export async function migrateDatabase(
 async function applyMissing(query: QueryRows, migrateAll: () => Promise<void>): Promise<MigrateResult> {
   const before: MigrationState = await readMigrationState(query);
   if (before.status !== "late") return before;
-  await migrateAll();
+  try {
+    await migrateAll();
+  } catch (error) {
+    // Ne l'affirmer que si la base le confirme (connexion perdue : on ne sait pas).
+    const after = await readMigrationState(query).catch(() => null);
+    const unchanged = after?.status === "late" && after.missing === before.missing;
+    throw unchanged ? new NothingMigratedError(error) : error;
+  }
   if ((await readMigrationState(query)).status === "late") {
     // Dossier des migrations (MIGRATIONS_DIR) plus ancien que le code.
     throw new DatabaseConfigError(

@@ -15,7 +15,6 @@ vi.mock("@/server/db/migration-state", async (original) => ({
   readPostgresMigrationState: async () => ({ status: "current" }),
 }));
 
-
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();

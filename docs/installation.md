@@ -67,11 +67,19 @@ sudo -u postgres createdb --owner=tevee --encoding=UTF8 --template=template0 tev
 
 ```bash
 sudo -iu tevee
-git clone --branch main ADRESSE-DU-DEPOT app
+git clone --branch develop ADRESSE-DU-DEPOT app
 cd app
+ls package.json    # doit répondre « package.json »
 ```
 
-`main` est la version validée par Mehdi. Si le dépôt est privé, GitHub demande un nom d'utilisateur et un jeton d'accès (pas votre mot de passe).
+**Quelle version installer ?** Le dépôt a deux versions :
+
+- `develop` : le travail en cours. C'est la seule qui contient l'application tant que Mehdi n'a pas fusionné `develop` dans `main`. À utiliser pour une **installation d'essai**, avec des clients et des écrans de test.
+- `main` : la version validée par Mehdi sur le vrai Xibo. À utiliser pour de vrais clients, dès qu'elle contient l'application : remplacez alors `develop` par `main` dans la commande.
+
+Si `ls` répond « No such file or directory », vous avez pris `main` trop tôt : tapez `git checkout develop`, puis recommencez `ls package.json`.
+
+Si le dépôt est privé, GitHub demande un nom d'utilisateur et un jeton d'accès (pas votre mot de passe).
 
 **Restez connecté en `tevee`, dans le dossier `/srv/tevee/app`, jusqu'à la fin de l'étape 6.** Pour y revenir plus tard : `sudo -iu tevee`, puis `cd app`.
 
@@ -243,21 +251,26 @@ Faites les étapes **dans cet ordre**. Le site est coupé pendant l'opération.
 
 **1. Sauvegarder et arrêter.** On arrête avant de copier : rien ne change pendant la sauvegarde.
 
+La première commande peut durer **jusqu'à 20 minutes sans rien afficher** : le worker finit la tâche en cours. Laissez-la finir, n'appuyez pas sur Ctrl+C.
+
 ```bash
 sudo systemctl stop tevee-app tevee-worker
+JOUR=$(date +%Y-%m-%d-%Hh%M)
+echo "$JOUR"    # NOTEZ cette date : elle est dans le nom des deux fichiers
 sudo install -d -m 700 /var/backups/tevee
-sudo -u postgres pg_dump --format=custom tevee | sudo tee /var/backups/tevee/base.dump > /dev/null
-sudo tar -C /var/lib -cf /var/backups/tevee/fichiers.tar tevee-screens
+sudo -u postgres pg_dump --format=custom tevee | sudo tee "/var/backups/tevee/base-$JOUR.dump" > /dev/null
+sudo tar -C /var/lib -cf "/var/backups/tevee/fichiers-$JOUR.tar" tevee-screens
 sudo ls -lh /var/backups/tevee
 ```
 
-Aucune commande ne doit afficher d'erreur, et les deux fichiers ne doivent pas être vides. La commande remplace la sauvegarde précédente : copiez d'abord l'ancienne ailleurs si vous voulez la garder. `.env.local` n'est pas dans cette sauvegarde : gardez-en une copie en lieu sûr.
+Aucune commande ne doit afficher d'erreur, et les deux fichiers ne doivent pas être vides. Chaque sauvegarde a sa date et n'écrase pas les autres : supprimez les plus anciennes quand le disque se remplit. `.env.local` n'est pas dans cette sauvegarde : gardez-en une copie en lieu sûr.
 
 **2. Noter la version actuelle, puis prendre la nouvelle.**
 
 ```bash
 sudo -iu tevee
 cd app
+git branch --show-current     # « develop » ou « main » : la version suivie
 git rev-parse --short HEAD    # NOTEZ ce code : il sert pour revenir en arrière
 git pull --ff-only
 npm ci
@@ -266,7 +279,7 @@ npm run build
 exit
 ```
 
-Si une commande affiche une erreur, arrêtez-vous là : ne lancez pas la suivante.
+Si une commande affiche une erreur, arrêtez-vous là : ne lancez pas la suivante. Si `git branch --show-current` ne répond rien (après un retour en arrière), tapez `git checkout develop` ou `git checkout main` avant `git pull --ff-only`.
 
 **3. Redémarrer.**
 
@@ -275,6 +288,15 @@ sudo systemctl start tevee-app tevee-worker
 ```
 
 Puis refaites les vérifications 1 à 4 de l'étape 9. Regardez aussi si `.env.example` contient de nouvelles lignes à ajouter dans `.env.local`.
+
+**Passer de `develop` à `main`** (quand Mehdi a validé) : faites une mise à jour normale, avec deux lignes de plus juste avant `git pull --ff-only` :
+
+```bash
+git fetch
+git checkout main
+```
+
+Puis vérifiez avec `ls package.json` après le `git pull`. Si `npm run db:migrate` annonce une base « plus récente », `main` est en retard sur l'essai : revenez à `develop` avec `git checkout develop`, et attendez. Pour de vrais clients, le plus propre est de repartir d'une base et d'un dossier de fichiers vides.
 
 Si vous oubliez `npm run db:migrate`, l'application et le worker refusent de démarrer et l'écrivent dans leur journal.
 
@@ -285,12 +307,15 @@ Si vous oubliez `npm run db:migrate`, l'application et le worker refusent de dé
 ```bash
 sudo systemctl stop tevee-app tevee-worker
 
-# Base et fichiers : toujours les deux ensemble, de la même sauvegarde
+# Base et fichiers : toujours les deux ensemble, de la même sauvegarde.
+# Remplacez DATE-NOTEE par la date notée pendant la sauvegarde.
+JOUR=DATE-NOTEE
+sudo ls -lh "/var/backups/tevee/base-$JOUR.dump" "/var/backups/tevee/fichiers-$JOUR.tar"   # les deux doivent exister
 sudo -u postgres dropdb tevee
 sudo -u postgres createdb --owner=tevee --encoding=UTF8 --template=template0 tevee
-sudo cat /var/backups/tevee/base.dump | sudo -u postgres pg_restore --dbname=tevee --exit-on-error
+sudo cat "/var/backups/tevee/base-$JOUR.dump" | sudo -u postgres pg_restore --dbname=tevee --exit-on-error
 sudo mv /var/lib/tevee-screens /var/lib/tevee-screens.avant-retour
-sudo tar -C /var/lib -xf /var/backups/tevee/fichiers.tar
+sudo tar -C /var/lib -xf "/var/backups/tevee/fichiers-$JOUR.tar"
 
 # Code : remplacez CODE-NOTE par le code noté pendant la mise à jour
 sudo -iu tevee
@@ -304,7 +329,7 @@ exit
 sudo systemctl start tevee-app tevee-worker
 ```
 
-Quand tout va bien, supprimez `/var/lib/tevee-screens.avant-retour`. Pour la mise à jour suivante, faites `git checkout main` avant `git pull --ff-only`.
+Quand tout va bien, supprimez `/var/lib/tevee-screens.avant-retour`. Pour la mise à jour suivante, revenez d'abord sur la version suivie : `git checkout develop` (installation d'essai) ou `git checkout main` (version validée), avant `git pull --ff-only`.
 
 ## Pannes courantes
 
@@ -315,11 +340,14 @@ Le premier réflexe est de lire le journal : `sudo journalctl -u tevee-app -n 50
 | « La base de données est en retard… » | `sudo -iu tevee`, `cd app`, `npm run db:migrate`. Les services se relancent seuls en 10 secondes. |
 | « La base de données est plus récente… » | Le code est plus ancien que la base : reprenez la version récente, ou restaurez la sauvegarde (« Revenir en arrière »). |
 | « la base de données ne répond pas » | `systemctl status postgresql`, puis vérifiez l'hôte et le port dans `DATABASE_URL`. |
+| « l'hôte indiqué dans DATABASE_URL est introuvable » | Nom d'hôte faux, ou mot de passe avec des caractères spéciaux : utilisez seulement des lettres et des chiffres. |
 | « PostgreSQL refuse la connexion » | Mauvais utilisateur ou mot de passe dans `DATABASE_URL`. Pour en changer : `sudo -u postgres psql -c '\password tevee'`. |
 | « droits insuffisants » | La base n'appartient pas à `tevee` : elle a été créée sans `--owner=tevee`. |
+| « erreur inattendue de la base de données (code …) » pendant `npm run db:migrate` | Si la commande ajoute « Rien n'a été enregistré », la base est intacte. Ne redémarrez pas la nouvelle version : reprenez l'ancien code (« Revenir en arrière », partie « Code » seulement) et transmettez le message complet à la personne qui développe. Sans cette phrase, relancez la commande une fois. |
 | « DATABASE_URL manquant » ou « base en mémoire » | Vous n'êtes pas dans `/srv/tevee/app`, ou `.env.local` n'est pas réglé. |
 | « Configuration invalide, le serveur ne démarre pas » | La suite de la ligne dit quelle valeur de `.env.local` corriger. |
 | « Un autre worker tourne déjà sur cette base » | Un worker a été lancé à la main, ou l'ancien finit sa tâche. Arrêtez celui qui est en trop. |
+| « Impossible de vérifier qu'aucun autre worker ne tourne sur cette base » | Le worker n'arrive pas à joindre PostgreSQL : `systemctl status postgresql`, puis vérifiez `DATABASE_URL`. Il se relance seul toutes les 10 secondes. |
 | Le worker ne trouve pas `tsx` | Les outils ont été installés avec `--omit=dev` : relancez `npm ci`. |
 | Page « 502 Bad Gateway » | nginx marche, mais pas l'application : lisez le journal de `tevee-app`. |
 | Erreur « 413 » pendant l'envoi d'un média | `client_max_body_size` manque ou est trop petit dans nginx. |

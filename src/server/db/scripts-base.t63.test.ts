@@ -1,11 +1,14 @@
-// T63 : les vraies commandes `db:migrate`, `create-admin` et le worker, lancées
-// comme dans package.json, depuis un dossier qui contient un `.env.local`.
+// T63 : les vraies commandes `db:migrate` et `create-admin`, lancées comme dans
+// package.json, depuis un dossier qui contient un `.env.local`.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createDatabase } from "./client";
+import { migrateDatabase } from "./migrate-database";
 import { EXPECTED_MIGRATIONS } from "./migration-state";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -54,6 +57,19 @@ describe("npm run db:migrate", () => {
     const memoire = lancer("db:migrate", "pglite:memory");
     expect(memoire.code).toBe(1);
     expect(memoire.out).toMatch(/base en mémoire/);
+  }, TIMEOUT);
+
+  it("une migration échoue : code 1, la commande dit que rien n'a été enregistré", async () => {
+    const url = `pglite:${path.join(dossier, "base")}`;
+    await migrateDatabase(url);
+    // La dernière est en place mais plus enregistrée : la rejouer échoue.
+    const handle = createDatabase(url);
+    await handle.db.execute(sql.raw(`delete from drizzle.__drizzle_migrations where created_at = ${EXPECTED_MIGRATIONS.at(-1)}`));
+    await handle.close();
+    const { code, out } = lancer("db:migrate", url);
+    expect(code).toBe(1);
+    expect(out).toMatch(/Échec : erreur inattendue de la base de données \(code 42P07\)/);
+    expect(out).toContain("Rien n'a été enregistré");
   }, TIMEOUT);
 
   it("base injoignable : message clair sans l'adresse, code 1", () => {

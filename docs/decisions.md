@@ -1629,6 +1629,9 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
 - **Règle « base brute » inchangée** : le module de vérification vit dans `src/server/db` et n'exporte aucun accès à la base, seulement un état et des messages.
 - **Messages d'erreur** : jamais le texte d'origine de PostgreSQL (il peut citer l'adresse ou l'utilisateur), seulement une explication et le code.
 - **`create-admin`** lit `.env.local` et refuse, avant toute question, une base en mémoire, absente ou en retard.
+- **Une mise à jour qui échoue** : la commande relit la base et n'écrit « Rien n'a été enregistré » que si c'est vérifié.
+- **Version installée** : `develop` pour une installation d'essai tant que `main` ne contient pas l'application, `main` ensuite.
+- **Node 22.9 au moins** (`engines.node`) : `npm run worker`, `db:migrate` et `create-admin` utilisent `--env-file-if-exists`, arrivé avec cette version.
 - **Guide `docs/installation.md`** : systemd choisi faute de réponse, Docker possible plus tard. systemd et nginx n'ont pas pu être essayés.
 - **Limites** : si la base est injoignable plus de 10 s puis revient en retard, l'app tourne sans l'avoir vu (le worker, lui, refuse). Le contenu des mises à jour n'est pas comparé, seulement leur date (comme Drizzle). Pas de retour en arrière automatique : il faut restaurer la sauvegarde.
 - **Tests** : `migration-etat.t63`, `scripts-base.t63` (`src/server/db`), `demarrage-base.t63` (`src/server/auth`), `base-en-retard.t63` (`src/worker`).

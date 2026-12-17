@@ -10,7 +10,6 @@ vi.mock("@/server/db/migration-state", async (original) => ({
   readPostgresMigrationState: async () => ({ status: "current" }),
 }));
 
-
 const SECRET = "s".repeat(16) + "t".repeat(16);
 
 afterEach(() => {

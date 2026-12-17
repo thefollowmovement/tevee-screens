@@ -11,7 +11,6 @@ vi.mock("@/server/db/migration-state", async (original) => ({
   readPostgresMigrationState: async () => ({ status: "current" }),
 }));
 
-
 const SECRET = "s".repeat(32);
 const MOT_DE_PASSE = "MotDePasse-Factice-42";
 
