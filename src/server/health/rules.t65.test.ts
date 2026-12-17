@@ -79,9 +79,9 @@ describe("signe de vie à enregistrer", () => {
     expect(nextHeartbeat(beat(MIN, null), NOW, true).resumedAt).toEqual(NOW);
     expect(nextHeartbeat(beat(5 * MIN + 1, 5 * MIN + 1), NOW, true).resumedAt).toEqual(NOW);
     expect(nextHeartbeat(beat(5 * MIN, 5 * MIN), NOW, true).resumedAt).toBeNull();
-    // Synchros volontairement espacées (toutes les 6 min) : pas une interruption ; 3 tours manqués, si.
+    // Synchros volontairement espacées (toutes les 6 min) : pas une interruption ; un tour manqué, si.
     expect(nextHeartbeat(beat(6 * MIN, 6 * MIN), NOW, true, 6 * MIN).resumedAt).toBeNull();
-    expect(nextHeartbeat(beat(19 * MIN, 19 * MIN), NOW, true, 6 * MIN).resumedAt).toEqual(NOW);
+    expect(nextHeartbeat(beat(12 * MIN, 12 * MIN), NOW, true, 6 * MIN).resumedAt).toEqual(NOW);
     // Une reprise passée est gardée.
     expect(nextHeartbeat(beat(MIN, MIN, 3 * MIN), NOW, true).resumedAt).toEqual(ago(3 * MIN));
   });

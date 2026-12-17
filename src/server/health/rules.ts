@@ -55,7 +55,7 @@ export function screenStatesKnown(heartbeat: Heartbeat | null, now: Date): boole
 /**
  * Signe de vie à enregistrer après une synchro. Une synchro réussie après un
  * échec, ou après un long silence, marque une reprise. Long silence : plus de
- * 5 minutes, et plus de 3 intervalles de synchro (des synchros volontairement
+ * 5 minutes, et plus d'un intervalle de synchro et demi (des synchros volontairement
  * espacées ne sont pas des interruptions, sinon un écran éteint n'aurait
  * jamais d'alerte).
  */
@@ -68,6 +68,6 @@ export function nextHeartbeat(previous: Heartbeat | null, at: Date, syncOk: bool
     previous !== null &&
     (lastOk === null ||
       previous.lastRunAt.getTime() > lastOk.getTime() ||
-      at.getTime() - lastOk.getTime() > Math.max(STATES_UNKNOWN_AFTER_MS, 3 * syncIntervalMs));
+      at.getTime() - lastOk.getTime() > Math.max(STATES_UNKNOWN_AFTER_MS, 1.5 * syncIntervalMs));
   return { lastRunAt: at, lastSyncOkAt: at, resumedAt: interrupted ? at : (previous?.resumedAt ?? null) };
 }

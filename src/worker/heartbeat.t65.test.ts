@@ -1,6 +1,7 @@
 // T65 : la boucle du worker écrit son signe de vie après chaque synchro,
 // réussie ou non ; une écriture ratée n'arrête rien ; une boucle bloquée n'en
 // donne plus.
+import { sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDataAccess } from "@/server/auth";
 import { alerts, serviceHeartbeat } from "@/server/db/schema";
@@ -81,7 +82,7 @@ describe("signe de vie du worker", () => {
     let jobs = 0;
     const broken = new Proxy(b.deps.db, {
       get(target, key) {
-        if (key === "select") return () => { throw new Error("base coupée"); };
+        if (key === "insert") return () => { throw new Error("base coupée"); };
         return Reflect.get(target, key, target) as unknown;
       },
     });
@@ -173,6 +174,64 @@ describe("signe de vie du worker", () => {
         await turn(deps);
       }
       expect(await offline()).toHaveLength(1);
+    });
+  });
+
+  describe("table du signe de vie en panne : les alertes d'écran continuent", () => {
+    const MIN = 60_000;
+    const openAlerts = async () => (await b.handle.db.select().from(alerts)).filter((a) => !a.resolved).map((a) => a.type);
+    const offline1 = async () =>
+      (await b.handle.db.select().from(alerts)).filter((a) => a.type === "screen_offline" && a.targetId === b.ids.screen1);
+    const turn = async () => recordHeartbeat(b.deps, (await syncScreens(b.deps)).ok);
+    const screen1 = (loggedIn: 0 | 1) =>
+      Object.assign(b.mock.state.displays.get(1)!, { loggedIn, lastAccessed: Math.floor(Date.now() / 1000) });
+
+    it("écriture ratée après une première réussite : l'alerte « hors ligne » s'ouvre au seuil", async () => {
+      screen1(1);
+      await turn();
+      const [frozen] = await rows();
+      const { db } = b.deps;
+      b.deps.db = new Proxy(db, {
+        get(target, key) {
+          if (key === "insert") {
+            return (table: Parameters<typeof db.insert>[0]) => {
+              if (table === serviceHeartbeat) throw new Error("écriture refusée");
+              return target.insert(table);
+            };
+          }
+          const value = Reflect.get(target, key, target) as unknown;
+          return typeof value === "function" ? (value.bind(target) as unknown) : value;
+        },
+      });
+      screen1(0);
+      for (let at = 1; at <= 12; at++) {
+        b.shift(at * MIN);
+        await turn();
+        if (at === 9) expect(await offline1()).toEqual([]);
+      }
+      expect(await rows()).toEqual([frozen]);
+      expect(await offline1()).toMatchObject([{ resolved: false }]);
+    });
+
+    it("table absente : « introuvable » s'ouvre, « hors ligne » s'ouvre puis se ferme", async () => {
+      const { db } = b.handle;
+      await db.execute(sql`ALTER TABLE service_heartbeat RENAME TO service_heartbeat_absente`);
+      try {
+        Object.assign(b.mock.state.displays.get(1)!, { loggedIn: 0, lastAccessed: Math.floor(Date.now() / 1000) - 3600 });
+        b.mock.state.displays.delete(3);
+        for (const at of [0, 1, 2]) {
+          b.shift(at * MIN);
+          await turn();
+        }
+        expect(await openAlerts()).toEqual(expect.arrayContaining(["screen_missing", "screen_offline"]));
+        expect(b.logs.some((l) => l.message.startsWith("Signe de vie illisible"))).toBe(true);
+        expect(await offline1()).toMatchObject([{ resolved: false }]);
+        screen1(1);
+        await turn();
+        expect(await offline1()).toMatchObject([{ resolved: true }]);
+      } finally {
+        await db.execute(sql`ALTER TABLE service_heartbeat_absente RENAME TO service_heartbeat`);
+      }
     });
   });
 

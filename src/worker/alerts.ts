@@ -18,8 +18,7 @@
 // Une erreur ici n'interrompt jamais la synchro ni l'exécution des tâches.
 import { and, eq, inArray, isNull, lt, max, ne, or, sql, type SQL } from "drizzle-orm";
 import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_AUTO_RETRY_KEY, type Job } from "@/server/auth";
-import { alerts, expressBroadcasts, jobs, screens, serviceHeartbeat, SYSTEM_JOB_TYPES } from "@/server/db/schema";
-import { nextHeartbeat } from "@/server/health/rules";
+import { alerts, expressBroadcasts, jobs, screens, SYSTEM_JOB_TYPES } from "@/server/db/schema";
 import {
   JOB_FAILED_ALERT,
   jobTypeLabel,
@@ -32,6 +31,7 @@ import { formatPeriodDate } from "@/server/publish/period";
 import { CAPTURE_ACTIVE_MAX_AGE_MS, CAPTURE_TOO_OLD } from "@/server/screens/capture-errors";
 import { isLastSeenInFuture, isResuming, isScreenOnline } from "@/server/screens/status";
 import type { WorkerDeps } from "./deps";
+import { upcomingHeartbeat } from "./heartbeat";
 import { logNamedError } from "./log-text";
 import { ALERT_MESSAGE_MAX_LENGTH, truncateGraphemes } from "./text";
 
@@ -92,13 +92,10 @@ export async function refreshScreenAlerts(
     .where(and(eq(alerts.type, XIBO_UNREACHABLE_ALERT), isNull(alerts.handledByUserId)));
   const recoveredAt = recovery?.at ? new Date(recovery.at) : null;
   // T65 : de même quand le worker revient d'un long silence (Xibo a pu être
-  // arrêté avec lui, sans alerte « Xibo injoignable »). Le signe de vie de cette
-  // synchro, réussie, n'est écrit qu'après : on le calcule d'avance.
-  const [lastBeat] = await deps.db.select().from(serviceHeartbeat).limit(1);
-  const beat = nextHeartbeat(lastBeat ?? null, now, true, deps.config.syncIntervalMs);
+  // arrêté avec lui, sans alerte « Xibo injoignable »).
   const openingPaused =
     (recoveredAt !== null && now.getTime() - recoveredAt.getTime() < thresholdMs) ||
-    isResuming(beat, now, deps.config.offlineAfterMinutes);
+    isResuming(await upcomingHeartbeat(deps), now, deps.config.offlineAfterMinutes);
   const rows = await deps.db
     .select({
       id: screens.id,
