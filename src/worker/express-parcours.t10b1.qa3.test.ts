@@ -12,6 +12,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, eq, sql } from "drizzle-orm";
+import { fr } from "@/i18n/fr";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MOCK_XIBO_CLIENT_SECRET } from "../../mock-xibo/defaults";
 import { startMockXibo, type MockXibo } from "../../mock-xibo/server";
@@ -250,7 +251,7 @@ async function addSystemJob(broadcastId: string, clientId: string, over: Partial
 const afterFailureJobs = async (id: string) => (await jobsOf(id)).filter((j) => j.payload[EXPRESS_AFTER_FAILURE_KEY] === true);
 
 describe("QA T10b1 tour 3 — nouvel essai prévu ou tâche en cours : jamais « en échec »", () => {
-  it("lancement en panne avec nouvel essai prévu (tâche « à faire » datée) : reste « En préparation » sur plusieurs cycles, puis se lance", async () => {
+  it("lancement en panne avec nouvel essai prévu (tâche « à faire » datée) : reste « Mise à jour » sur plusieurs cycles, puis se lance", async () => {
     mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 500 });
     expect(await launch(form())).toMatchObject({ status: "ok" });
     const b = await lastOf(f.ids.A);
@@ -262,7 +263,8 @@ describe("QA T10b1 tour 3 — nouvel essai prévu ou tâche en cours : jamais «
     expect(retry!.runAfter!.getTime()).toBeGreaterThan(Date.now() + 30_000);
     for (let i = 0; i < 3; i++) expect(await scheduleExpressCleanups(deps)).toBe(0);
     expect((await row(b.id)).status).toBe("pending");
-    expect(await shownToA(b.id)).toMatchObject({ statusLabel: "En préparation", message: null, canCancel: true });
+    // T74 : panne pendant la création, on ne sait pas si elle a eu lieu (avant : « En préparation »).
+    expect(await shownToA(b.id)).toMatchObject({ statusLabel: "Mise à jour", message: fr["express.unconfirmed"], canCancel: true });
 
     mock.clearFaults();
     clockShiftMs = 61_000;
@@ -476,12 +478,13 @@ describe("QA T10b1 tour 3 — parcours complet : événement créé dont la rép
     expect(layoutsOf(b.id)).toHaveLength(1);
     await interruptActiveJob(b.id);
     expect(await row(b.id)).toMatchObject({ status: "pending", xiboEventId: null });
-    expect(await shownToA(b.id)).toMatchObject({ statusLabel: "N'a pas pu être lancée", message: EXPRESS_MESSAGES.failed, canCancel: true });
+    // T74 : elle est encore à l'écran (orphelin ci-dessus) ; avant, la page disait « N'a pas pu être lancée ».
+    expect(await shownToA(b.id)).toMatchObject({ statusLabel: "Peut-être en cours", message: fr["express.uncertain"], canCancel: true });
 
     await scheduleExpressCleanups(deps);
     expect((await row(b.id)).status).toBe("failed");
     // Une fois « en échec », l'arrêt n'est plus proposé ni accepté (le retrait est automatique).
-    expect(await shownToA(b.id)).toMatchObject({ statusLabel: "N'a pas pu être lancée", canCancel: false });
+    expect(await shownToA(b.id)).toMatchObject({ statusLabel: "Peut-être en cours", canCancel: false });
     expect(await cancel(b.id, f.ids.A)).toEqual({ status: "error", message: EXPRESS_ALREADY_OVER_MESSAGE });
     await runAll();
     expect(priorityEvents()).toHaveLength(before);
