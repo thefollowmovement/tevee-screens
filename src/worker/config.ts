@@ -57,6 +57,8 @@ export interface WorkerConfig {
   mediaConversionRecheckMs: number;
   /** T66 : seuils de place libre du disque de `storageDir` (STORAGE_LOW_FREE_MB, STORAGE_RESERVE_MB). */
   storageLimits: StorageLimits;
+  /** T71 : dossier des sauvegardes à regarder (BACKUP_DIR), nul si la sauvegarde n'est pas réglée. */
+  backupDir: string | null;
 }
 
 export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
@@ -78,6 +80,7 @@ export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
   mediaConversionWaitMs: 15 * 60_000,
   mediaConversionRecheckMs: 20_000,
   storageLimits: DEFAULT_STORAGE_LIMITS,
+  backupDir: null,
 };
 
 function positiveInt(env: Record<string, string | undefined>, name: string, fallback: number): number {
@@ -107,5 +110,6 @@ export function readWorkerConfig(env: Record<string, string | undefined> = proce
     reconcileIntervalMs: positiveInt(env, "RECONCILE_INTERVAL_MS", DEFAULT_WORKER_CONFIG.reconcileIntervalMs),
     storageDir: getStorageDir(env),
     storageLimits: readStorageLimits(env),
+    backupDir: env.BACKUP_DIR?.trim() || null,
   };
 }

@@ -169,6 +169,13 @@
       "when": 1797492965335,
       "tag": "0023_reference_avant_coupure",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797499603737,
+      "tag": "0024_sauvegardes",
+      "breakpoints": true
     }
   ]
 }

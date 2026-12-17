@@ -18,7 +18,7 @@ export const EMAIL_TEST_SHOWN_MS = 60 * 60_000;
 export const DISK_STALE_AFTER_MS = 15 * 60_000;
 
 /** Le worker tourne-t-il (même si Xibo ne répond pas) ? */
-const workerRuns = (service: ServiceStatus) => service.kind === "ok" || service.kind === "xibo_unreachable";
+export const workerRuns = (service: ServiceStatus) => service.kind === "ok" || service.kind === "xibo_unreachable";
 
 export type EmailState =
   /** On ne sait pas : worker jamais démarré, ou silencieux. */

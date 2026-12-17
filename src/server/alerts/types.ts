@@ -33,9 +33,11 @@ export const SCREEN_WRITE_FAILED_ALERT = "screen_write_failed";
 
 /** Place libre faible sur le disque des fichiers (T66) : équipe Tevee seulement (`admin_only`, sans client). */
 export const STORAGE_LOW_ALERT = "storage_low";
+/** Pas de sauvegarde complète récente (T71) : équipe Tevee seulement (`admin_only`, sans client). */
+export const BACKUP_LATE_ALERT = "backup_late";
 
 /** Alertes qui déclenchent un e-mail à l'équipe Tevee à leur ouverture. */
-export const EMAILED_ALERT_TYPES = [SCREEN_OFFLINE_ALERT, JOB_FAILED_ALERT, STORAGE_LOW_ALERT] as const;
+export const EMAILED_ALERT_TYPES = [SCREEN_OFFLINE_ALERT, JOB_FAILED_ALERT, STORAGE_LOW_ALERT, BACKUP_LATE_ALERT] as const;
 
 /**
  * Types qui ont un libellé pour l'équipe Tevee (filtres de la page admin) ;
@@ -50,6 +52,7 @@ const LABELLED_ALERT_TYPES = [
   RECONCILE_DRIFT_ALERT,
   SCREEN_WRITE_FAILED_ALERT,
   STORAGE_LOW_ALERT,
+  BACKUP_LATE_ALERT,
   "job_internal_error",
 ] as const;
 

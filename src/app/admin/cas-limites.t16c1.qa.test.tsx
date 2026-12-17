@@ -805,6 +805,8 @@ describe("T16c1 QA : textes de l'équipe Tevee hors pages", () => {
       screen_write_failed: "Écran non mis à jour par la synchro",
       // T66 : nouveau type, réservé à l'équipe Tevee.
       storage_low: "Place faible sur le disque",
+      // T71 : nouveau type, réservé à l'équipe Tevee.
+      backup_late: "Pas de sauvegarde récente",
       job_internal_error: "Erreur interne d'une tâche",
     });
     expect(alertTypeLabel("type_inconnu")).toBe("Autre alerte");
