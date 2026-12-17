@@ -79,6 +79,28 @@ export function checkDatabaseUrl(
 }
 
 /**
+ * Pour les commandes dont le résultat doit rester (`db:migrate`,
+ * `create-admin`, T63) : comme `checkDatabaseUrl`, mais une adresse absente ou
+ * une base en mémoire est TOUJOURS refusée, même hors production.
+ */
+export function checkPersistentDatabaseUrl(
+  url: string | undefined,
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): string {
+  const value = checkDatabaseUrl(url, nodeEnv);
+  const help =
+    "Dans le fichier .env.local, réglez DATABASE_URL sur l'adresse de la base PostgreSQL " +
+    "(postgres://utilisateur:motdepasse@hote:5432/base), ou en local sur un dossier (pglite:./.pglite/dev).";
+  if (value === "") throw new DatabaseConfigError(`DATABASE_URL manquant : aucune base n'est indiquée. ${help}`);
+  if (value.startsWith(PGLITE_PREFIX) && pgliteDataDir(value) === null) {
+    throw new DatabaseConfigError(
+      `DATABASE_URL désigne une base en mémoire : tout serait perdu à la fin de la commande. ${help}`,
+    );
+  }
+  return value;
+}
+
+/**
  * Indique le type d'adresse reçu (« mysql », « http »…) sans rien recopier
  * d'autre : ni l'utilisateur, ni le mot de passe, ni l'hôte.
  */

@@ -5,7 +5,9 @@ import { eq, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { users } from "@/server/db/schema";
 import { ensurePgliteParentDir } from "@/server/db/pglite-dir";
-import { createDatabase, resolveDatabaseTarget } from "@/server/db/unsafe-system";
+import { checkPersistentDatabaseUrl, DatabaseConfigError } from "@/server/db/database-url";
+import { lateDatabaseMessage, readPostgresMigrationState } from "@/server/db/migration-state";
+import { createDatabase, resolveDatabaseTarget, type DatabaseTarget } from "@/server/db/unsafe-system";
 import { writeAudit } from "./audit";
 import { createAuth } from "./better-auth";
 import { ValidationError } from "./errors";
@@ -39,21 +41,41 @@ export function validateAdminInput(input: CreateAdminInput): string {
   return email;
 }
 
+/** Base où le compte sera gardé ; refuse une base en mémoire, ou PostgreSQL sans `forcePostgres`. Sans connexion. */
+function adminDatabaseTarget(url: string | undefined, options: CreateAdminOptions): DatabaseTarget {
+  const target = resolveDatabaseTarget(checkPersistentDatabaseUrl(url));
+  if (target.kind === "postgres" && !options.forcePostgres) {
+    throw new DatabaseConfigError(
+      "Refusé : DATABASE_URL ne désigne pas une base PGlite. Pour créer un admin dans une vraie base, ajoutez le drapeau --force-postgres.",
+    );
+  }
+  return target;
+}
+
+/** Base PostgreSQL en retard : refusée (T63), jamais mise à jour en douce. */
+async function assertUpToDate(target: DatabaseTarget): Promise<void> {
+  if (target.kind !== "postgres") return;
+  const state = await readPostgresMigrationState(target.url);
+  if (state.status === "late") throw new DatabaseConfigError(lateDatabaseMessage(state.missing));
+}
+
+/** À appeler AVANT de demander le mot de passe : lève si l'admin ne pourrait pas être créé dans cette base. */
+export async function checkAdminDatabase(url: string | undefined, options: CreateAdminOptions = {}): Promise<void> {
+  await assertUpToDate(adminDatabaseTarget(url, options));
+}
+
 export async function createAdmin(
   url: string | undefined,
   input: CreateAdminInput,
   options: CreateAdminOptions = {},
 ): Promise<CreateAdminResult> {
-  if (resolveDatabaseTarget(url).kind !== "pglite" && !options.forcePostgres) {
-    throw new Error(
-      "Refusé : DATABASE_URL ne désigne pas une base PGlite. Pour créer un admin dans une vraie base, ajoutez le drapeau --force-postgres.",
-    );
-  }
+  const target = adminDatabaseTarget(url, options);
   validateAdminInput(input);
+  await assertUpToDate(target);
   ensurePgliteParentDir(url);
   const handle = createDatabase(url);
   try {
-    await handle.migrate();
+    if (target.kind === "pglite") await handle.migrate();
     return await upsertAdmin(handle.db, input);
   } finally {
     await handle.close();

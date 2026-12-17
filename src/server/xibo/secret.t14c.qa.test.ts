@@ -7,6 +7,15 @@ import { readXiboConfigFromEnv } from "./config";
 import { XiboConfigError } from "./errors";
 import { assertXiboClientSecret, XIBO_SECRET_MIN_LENGTH } from "./secret";
 
+// T63 : au démarrage, l'app vérifie aussi que la base PostgreSQL est à jour
+// (testé dans migration-etat.t63.test.ts). Ici aucune base n'écoute : réponse
+// « à jour », pour ne pas attendre les essais de connexion.
+vi.mock("@/server/db/migration-state", async (original) => ({
+  ...(await original<typeof import("@/server/db/migration-state")>()),
+  readPostgresMigrationState: async () => ({ status: "current" }),
+}));
+
+
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();

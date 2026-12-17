@@ -1,0 +1,141 @@
+// La base a-t-elle toutes les mises à jour (migrations) attendues par ce code ? (T63)
+//
+// Lecture seule. Utilisé au démarrage de l'app (instrumentation de Next), par
+// le worker, `npm run db:migrate` et `npm run create-admin`. Pas d'import
+// "server-only" : ce module est chargé par l'instrumentation, hors du rendu
+// React (comme ./database-url.ts). Il n'exporte aucun accès à la base :
+// seulement l'état des migrations et des messages sans adresse ni mot de passe.
+//
+// Le journal des migrations est IMPORTÉ dans le code (et non lu sur le
+// disque) : il est donc connu de l'app construite, où que soient ses fichiers.
+import postgres from "postgres";
+import journal from "../../../drizzle/meta/_journal.json";
+
+export type MigrationState =
+  /** Il manque `missing` migrations (toutes si la base est vide). */
+  | { status: "late"; missing: number }
+  | { status: "current" }
+  /** La base vient d'une version plus récente du code (retour en arrière). */
+  | { status: "newer" };
+
+/** Dates (`when`) des migrations connues de ce code. */
+export const EXPECTED_MIGRATIONS: readonly number[] = journal.entries.map((entry) => entry.when);
+
+/**
+ * Même règle que Drizzle : seule compte la date de la dernière migration
+ * enregistrée ; toute migration plus récente qu'elle reste à appliquer.
+ */
+export function compareMigrations(
+  last: number | null,
+  expected: readonly number[] = EXPECTED_MIGRATIONS,
+): MigrationState {
+  const missing = last === null ? expected.length : expected.filter((when) => last < when).length;
+  if (missing > 0) return { status: "late", missing };
+  return last !== null && last > Math.max(0, ...expected) ? { status: "newer" } : { status: "current" };
+}
+
+/** Exécute une requête fixe et renvoie ses lignes (PostgreSQL ou PGlite). */
+export type QueryRows = (text: string) => Promise<readonly Record<string, unknown>[]>;
+
+/** État des migrations d'une base déjà ouverte. N'écrit rien. */
+export async function readMigrationState(query: QueryRows): Promise<MigrationState> {
+  const [table] = await query("select to_regclass('drizzle.__drizzle_migrations') is not null as present");
+  if (table?.present !== true) return compareMigrations(null);
+  const [row] = await query("select created_at from drizzle.__drizzle_migrations order by created_at desc limit 1");
+  return compareMigrations(row ? Number(row.created_at) : null);
+}
+
+/**
+ * État des migrations d'une base PostgreSQL, sur une connexion à part fermée
+ * aussitôt. Jamais plus long que `timeoutMs` ; lève l'erreur de connexion.
+ */
+export async function readPostgresMigrationState(url: string, timeoutMs = 10_000): Promise<MigrationState> {
+  const client = postgres(url, {
+    max: 1,
+    connect_timeout: Math.max(1, Math.ceil(timeoutMs / 1000)),
+    fetch_types: false,
+    prepare: false,
+    onnotice: () => {},
+  });
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error("Délai dépassé."), { code: "ETIMEDOUT" })), timeoutMs);
+  });
+  try {
+    return await Promise.race([readMigrationState(async (text) => [...(await client.unsafe(text))]), timeout]);
+  } finally {
+    clearTimeout(timer);
+    await client.end({ timeout: 0 }).catch(() => {});
+  }
+}
+
+const MIGRATE_HINT = "Dans le dossier de l'application, lancez « npm run db:migrate », puis recommencez.";
+
+export function lateDatabaseMessage(missing: number): string {
+  const count = missing > 1 ? `${missing} mises à jour n'ont pas été appliquées` : "1 mise à jour n'a pas été appliquée";
+  return `La base de données est en retard sur cette version de l'application (${count}). ${MIGRATE_HINT}`;
+}
+
+export const NEWER_DATABASE_MESSAGE =
+  "La base de données est plus récente que cette version de l'application (retour à une ancienne version ?). " +
+  "Certaines pages peuvent mal fonctionner : réinstallez la version récente, ou restaurez la sauvegarde faite avant la mise à jour.";
+
+const UNREACHABLE_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "ENOENT", // socket locale absente
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EPIPE",
+  "CONNECT_TIMEOUT",
+  "CONNECTION_CLOSED",
+  "CONNECTION_ENDED",
+  "CONNECTION_DESTROYED",
+  "57P01", // arrêt du serveur
+  "57P03", // le serveur démarre
+  "53300", // trop de connexions
+]);
+
+/** Code de l'erreur, ou de sa cause (Drizzle enveloppe l'erreur de PostgreSQL). */
+function errorCode(error: unknown): string | null {
+  for (let current = error, depth = 0; typeof current === "object" && current !== null && depth < 5; depth++) {
+    const { code, cause } = current as { code?: unknown; cause?: unknown };
+    if (typeof code === "string" && /^[A-Z0-9_]{1,40}$/.test(code)) return code;
+    current = cause;
+  }
+  return null;
+}
+
+/** Vrai si PostgreSQL ne répond pas (encore) : réessayer peut suffire. */
+export function isDatabaseUnreachable(error: unknown): boolean {
+  return UNREACHABLE_CODES.has(errorCode(error) ?? "");
+}
+
+/**
+ * Explication en français d'une erreur de la base. Ne recopie JAMAIS le
+ * message d'origine : il peut citer l'hôte, l'utilisateur, l'adresse entière
+ * ou les valeurs d'une requête.
+ */
+export function describeDatabaseError(error: unknown): string {
+  const code = errorCode(error);
+  const suffix = code ? ` (code ${code})` : "";
+  if (isDatabaseUnreachable(error)) {
+    return `la base de données ne répond pas${suffix}. Vérifiez que PostgreSQL est démarré et que l'hôte et le port de DATABASE_URL sont justes.`;
+  }
+  if (code === "28P01" || code === "28000") {
+    return `PostgreSQL refuse la connexion${suffix}. Vérifiez l'utilisateur et le mot de passe dans DATABASE_URL.`;
+  }
+  if (code === "3D000") {
+    return `la base indiquée dans DATABASE_URL n'existe pas${suffix}. Créez-la, ou corrigez son nom.`;
+  }
+  if (code === "42501" || code === "EACCES" || code === "EPERM") {
+    return `droits insuffisants${suffix}. L'utilisateur de DATABASE_URL doit être propriétaire de la base (ou de son dossier).`;
+  }
+  if (code === "ERR_INVALID_URL" || error instanceof URIError) {
+    return "DATABASE_URL est mal écrite. Un mot de passe avec des caractères spéciaux (@ : / # % ?) la rend illisible : utilisez seulement des lettres et des chiffres.";
+  }
+  return `erreur inattendue de la base de données${suffix}.`;
+}
