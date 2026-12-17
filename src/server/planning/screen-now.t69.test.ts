@@ -17,6 +17,8 @@ describe("screenNow", () => {
     ["rotation incertaine avec contenu habituel : elle remplaçait peut-être", [entry("R", "rotation", false)], true, { names: ["R"], sure: false }],
     // T75b : le retrait de l'ancienne diffusion express n'a pas abouti, la nouvelle passe.
     ["deux express, une sûre", [entry("Nouvelle", "express"), entry("Ancienne", "express", false), entry("A", "replace", false)], true, { names: ["Nouvelle"], sure: true, maybe: ["Ancienne"] }],
+    ["deux express du même nom, une sûre", [entry("Promo", "express"), entry("Promo", "express", false)], true, { names: ["Promo"], sure: true }],
+    ["deux anciennes, dont une du même nom que la nouvelle", [entry("Promo", "express"), entry("Promo", "express", false), entry("Ancienne", "express", false)], true, { names: ["Promo"], sure: true, maybe: ["Ancienne"] }],
     ["deux express incertaines", [entry("X", "express", false), entry("Y", "express", false)], true, { names: ["X", "Y"], sure: false }],
     ["rotation incertaine sous un remplacement sûr", [entry("R", "rotation", false), entry("A", "replace")], true, { names: ["A"], sure: true }],
   ] as const)("%s", (_cas, entries, hasContent, expected) => {

@@ -76,8 +76,10 @@ export function GridBlock(b: GridBlockProps) {
         onPointerDown={() => {
           openAtPress.current = open;
         }}
-        onClick={() => {
-          setOpen(!(openAtPress.current ?? open));
+        onClick={(event) => {
+          // Clavier ou lecteur d'écran (`detail` 0) : aucun appui avant ce clic. Un appui resté
+          // sans clic (défilement, souris relâchée ailleurs) ne doit donc pas compter.
+          setOpen(!(event.detail === 0 ? open : (openAtPress.current ?? open)));
           openAtPress.current = null;
         }}
         onBlur={() => setOpen(false)}

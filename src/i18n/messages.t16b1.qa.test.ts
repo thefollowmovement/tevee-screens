@@ -118,7 +118,7 @@ describe("QA T16b1 — état de la publication en anglais", () => {
       [[step("sent", "succeeded")], "publication.failed.downloaded"],
       [[], "publication.failed.sent"],
     ] as const) {
-      const state = publicationState(job("failed", [...steps], tech));
+      const state = publicationState(job("failed", [...steps], tech), true);
       expect(state.status).toBe("failed");
       expect(state.canRetry).toBe(true);
       const text = translateRef("en", state.messageRef);
@@ -179,7 +179,7 @@ describe("QA T16b1 — état de la publication en anglais", () => {
       "Erreur inattendue",
       "Le média « Promo » n'est pas encore prêt",
     ]) {
-      const state = publicationState(job("failed", [step("sent", "failed")], stored));
+      const state = publicationState(job("failed", [step("sent", "failed")], stored), true);
       const text = translateRef("en", state.messageRef);
       expect(text).toBe(en["publication.failed.sent"]);
       expectEnglish(text);

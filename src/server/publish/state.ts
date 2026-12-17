@@ -206,8 +206,9 @@ const FAILED_MESSAGES_NO_EMAIL: Record<PublishStepKey, MessageKey> = {
 /**
  * État affichable de la dernière publication (`job` nul : jamais publié).
  * `teamNotified` : l'e-mail de l'alerte de cette tâche est parti (`alerts.jobAlertEmailed`).
+ * Sans cette information, rien n'est promis.
  */
-export function publicationState(job: JobLike | null | undefined, teamNotified = true): PublicationState {
+export function publicationState(job: JobLike | null | undefined, teamNotified = false): PublicationState {
   if (!job) {
     return {
       status: "none",

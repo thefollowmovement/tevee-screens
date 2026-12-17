@@ -25,7 +25,7 @@ export interface ScreenNow {
  * rien s'il est vide. Un passage incertain au-dessus d'un passage sûr rend le
  * tout incertain. Deux diffusions express, la nouvelle sûre et l'ancienne dont
  * le retrait n'a pas abouti : l'écran les montre peut-être toutes les deux
- * (`maybe`, T75b). Le mode d'avant d'une campagne pas à jour n'est pas connu :
+ * (`maybe`, T75b), sauf si elles portent le même nom : il n'est dit qu'une fois. Le mode d'avant d'une campagne pas à jour n'est pas connu :
  * une rotation incertaine compte comme pouvant remplacer le contenu habituel.
  */
 export function screenNow(entries: readonly ScreenNowEntry[], hasUsualContent: boolean): ScreenNow | null {
@@ -36,10 +36,11 @@ export function screenNow(entries: readonly ScreenNowEntry[], hasUsualContent: b
     const sure = here.filter((e) => e.sure).map((e) => e.name);
     const unsure = here.filter((e) => !e.sure).map((e) => e.name);
     if (sure.length > 0) {
+      const maybe = unsure.filter((name) => !sure.includes(name));
       return {
         names: [...doubtful, ...sure],
         sure: doubtful.length === 0,
-        ...(level === "express" && unsure.length > 0 && { maybe: unsure }),
+        ...(level === "express" && maybe.length > 0 && { maybe }),
       };
     }
     doubtful.push(...unsure);

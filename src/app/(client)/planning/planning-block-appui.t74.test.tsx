@@ -62,6 +62,12 @@ it("T75b, sans jamais compter sur le focus (Safari) : toucher ailleurs ou Échap
   fireEvent.click(midi);
   fireEvent.pointerDown(midi);
   fireEvent.blur(midi);
-  fireEvent.click(midi);
+  fireEvent.click(midi, { detail: 1 }); // un vrai toucher : `detail` vaut 1 (0 : clavier)
   expect(open()).toEqual([false, false]);
+  // Appui resté sans clic, puis Tab (perte du focus) : « Entrée » rouvre du premier coup.
+  fireEvent.click(midi);
+  fireEvent.pointerDown(midi);
+  fireEvent.blur(midi);
+  fireEvent.click(midi, { detail: 0 });
+  expect(open()).toEqual([true, false]);
 });
