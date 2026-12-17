@@ -628,6 +628,14 @@ describe("T72 : un doute seulement tant qu'un passage peut encore être à l'éc
     expect(said.cards.Vitrine).toBe(NOTHING);
   });
 
+  it.each([422, 403])("diffusion express refusée par Xibo (%i) : rien n'a été créé, aucun doute", async (status) => {
+    mock.control({ type: "http", path: "/api/schedule", method: "POST", status, times: 100 });
+    const n = { [await launch([ids.vitrine])]: "Diffusion express : Promo café" };
+    await workerToTheEnd();
+    expect((await check(n)).cards.Vitrine).toBe(NOTHING);
+    expect((await db().select().from(jobs)).filter((j) => "eventMaybe" in j.payload)).toEqual([]);
+  });
+
   it("reprise après le créneau : pas de doute s'il est passé, un doute s'il était en pause (français, anglais)", async () => {
     const DOUBT = /Terminé Ce créneau n'est peut-être pas passé comme prévu/;
     const id = await create(rule("Matinée", "09:00", "12:00"));

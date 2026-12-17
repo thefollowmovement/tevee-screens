@@ -292,8 +292,8 @@ const update = (id: string, input: CampaignFormInput) => updateCampaign(ctxA, id
 
 describe("modification refusée par Xibo (réponse claire, 422)", () => {
   // DÉFAUT (tour 1) : `writeNoted` remet `airing: []` (« tous les passages sont retirés ») alors que rien
-  // n'a été retiré ; `mayAirNow` oublie alors tout ce qui précède. Corrigé → retirer `.fails`.
-  it.fails("changement d'heures refusé, jamais relancé : le doute s'arrête avec l'ancien horaire", async () => {
+  // n'a été retiré ; `mayAirNow` oublie alors tout ce qui précède. Corrigé au tour 2.
+  it("changement d'heures refusé, jamais relancé : le doute s'arrête avec l'ancien horaire", async () => {
     const id = await create(rule("Matinée", "09:00", "12:00"));
     const n = { [id]: "Matinée" };
     await worker();
@@ -328,8 +328,8 @@ describe("modification refusée par Xibo (réponse claire, 422)", () => {
     expect(await card()).toBe(maybe("Matinée"));
   };
   it("écran ajouté à la réponse perdue, traité en premier, puis modification refusée : le passage perdu reste un doute", () => perdu("first"));
-  // DÉFAUT (tour 1), même cause : la carte dit « Rien pour l'instant » alors que la campagne passe. Corrigé → retirer `.fails`.
-  it.fails("écran ajouté à la réponse perdue, traité en second, puis modification refusée sur le premier : pareil", () => perdu("last"));
+  // DÉFAUT (tour 1), même cause : la carte dit « Rien pour l'instant » alors que la campagne passe. Corrigé au tour 2.
+  it("écran ajouté à la réponse perdue, traité en second, puis modification refusée sur le premier : pareil", () => perdu("last"));
 });
 
 describe("minuit et changements d'heure, modification en panne jamais relancée", () => {
@@ -446,8 +446,8 @@ describe("suites de modifications au hasard, panne à n'importe quelle étape", 
   const SEEDS = (process.env.T72_SEEDS ?? "2,3,4").split(",").map(Number);
 
   it.each(SEEDS)("graine %i, pannes et réponses perdues : rien de faux, et jamais un doute hors des horaires envoyés", (seed) => play(seed, false), 120_000);
-  // DÉFAUT (tour 1), même cause que plus haut. Corrigé → retirer `.fails`.
-  it.fails("graine 1, refus de Xibo en plus : pareil", () => play(1, true), 120_000);
+  // DÉFAUT (tour 1), même cause que plus haut. Corrigé au tour 2.
+  it("graine 1, refus de Xibo en plus : pareil", () => play(1, true), 120_000);
 
   async function play(seed: number, refusals: boolean) {
     let x = seed * 7919;

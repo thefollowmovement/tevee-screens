@@ -62,6 +62,11 @@ export class XiboValidationError extends XiboError {}
 /** Xibo signale un doublon (ex. un nom déjà utilisé). */
 export class XiboConflictError extends XiboValidationError {}
 
+/** Xibo a répondu non : l'écriture n'a pas eu lieu (à l'inverse d'une panne ou d'une réponse perdue). */
+export const isXiboRefusal = (error: unknown): boolean =>
+  // Un doublon (`XiboConflictError`) est une `XiboValidationError`.
+  error instanceof XiboValidationError || error instanceof XiboNotFoundError || error instanceof XiboAuthError;
+
 /** Xibo injoignable, en erreur (5xx) ou trop lent, après les nouvelles tentatives. */
 export class XiboUnavailableError extends XiboError {}
 

@@ -71,13 +71,11 @@ import { campaignXiboEvents, campaigns, clients, jobs, type JobStep, type XiboPr
 import {
   findClientFolder,
   findOrCreateClientFolder,
+  isXiboRefusal,
   XIBO_EVENT_TYPE,
-  XiboAuthError,
-  XiboConflictError,
   XiboError,
   XiboNotFoundError,
   XiboUnexpectedResponseError,
-  XiboValidationError,
   readDisplayGroupId,
   readXiboId,
   type XiboCampaign,
@@ -180,8 +178,8 @@ interface Ctx {
   recorded: XiboPreviousCampaign[];
   /** T31 : campagnes Xibo créées ou reconnues à nous pendant ce passage (contenu actuel). */
   confirmed: Set<number>;
-  /** T72 : passages écrits, ou peut-être écrits, par cette tâche (copie de `payload.airing`). */
-  airing: Airing[];
+  /** T72 : passages écrits, ou peut-être écrits, par cette tâche (copie de `payload.airing`) ; `null` : rien noté. */
+  airing: Airing[] | null;
 }
 
 /** Nom exact de la campagne Xibo d'une clé de contenu (`null` : clé inconnue). */
@@ -295,38 +293,35 @@ async function recordEvent(c: Ctx, xiboEventId: number, displayGroupId: number):
   return rows.length > 0;
 }
 
-/** T72 : garde dans la tâche la liste des passages écrits ou peut-être écrits (pour l'affichage seulement). */
-async function saveAiring(c: Ctx, airing: Airing[]): Promise<void> {
-  if (JSON.stringify(airing) === JSON.stringify(c.airing) && readAirings(c.run.job.payload) !== null) return;
-  await c.run.deps.db
-    .update(jobs)
-    .set({ payload: sql`${jobs.payload} || jsonb_build_object(${AIRING_KEY}::text, ${JSON.stringify(airing)}::jsonb)` })
-    .where(eq(jobs.id, c.run.job.id));
-  c.run.job.payload = { ...c.run.job.payload, [AIRING_KEY]: airing };
+/**
+ * T72 : garde dans la tâche la liste des passages écrits ou peut-être écrits
+ * (pour l'affichage seulement). `[]` : tous les passages sont retirés ;
+ * `null` : rien n'a été écrit (clé retirée), ce qui précède compte toujours.
+ */
+async function saveAiring(c: Ctx, airing: Airing[] | null): Promise<void> {
+  if (JSON.stringify(airing) === JSON.stringify(c.airing)) return;
+  const payload =
+    airing === null
+      ? sql`${jobs.payload} - ${AIRING_KEY}::text`
+      : sql`${jobs.payload} || jsonb_build_object(${AIRING_KEY}::text, ${JSON.stringify(airing)}::jsonb)`;
+  await c.run.deps.db.update(jobs).set({ payload }).where(eq(jobs.id, c.run.job.id));
   c.airing = airing;
 }
-
-/** Xibo a répondu non : l'écriture n'a pas eu lieu (à l'inverse d'une panne ou d'une réponse perdue). */
-const isRefusal = (error: unknown) =>
-  error instanceof XiboValidationError ||
-  error instanceof XiboNotFoundError ||
-  error instanceof XiboConflictError ||
-  error instanceof XiboAuthError;
 
 /**
  * T72 : écrit un événement en notant AVANT l'horaire envoyé : si la réponse se
  * perd, l'ancien et le nouvel horaire restent possibles. Refusé par Xibo : la
- * note est retirée. N'influence jamais ce qui est écrit dans Xibo.
+ * note redevient ce qu'elle était (absente si rien n'était noté). N'influence jamais ce qui est écrit dans Xibo.
  */
 async function writeNoted<T>(c: Ctx, group: number, write: () => Promise<T>): Promise<T> {
   const before = c.airing;
   const timing = timingOf(c.campaign);
-  const known = before.some((a) => a.group === group && JSON.stringify(a.timing) === JSON.stringify(timing));
-  if (!known) await saveAiring(c, [...before, { group, timing }]);
+  const known = before?.some((a) => a.group === group && JSON.stringify(a.timing) === JSON.stringify(timing));
+  if (!known) await saveAiring(c, [...(before ?? []), { group, timing }]);
   try {
     return await write();
   } catch (error) {
-    if (!known && isRefusal(error)) await saveAiring(c, before);
+    if (!known && isXiboRefusal(error)) await saveAiring(c, before);
     throw error;
   }
 }
@@ -1002,7 +997,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     touched: new Set(),
     recorded: recordedXiboCampaigns(state.campaign),
     confirmed: new Set(),
-    airing: readAirings(job.payload) ?? [],
+    airing: readAirings(job.payload),
   };
   warnDiscardedPrevious(c);
   const sent = new Set<number>();

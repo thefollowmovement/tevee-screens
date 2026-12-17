@@ -60,6 +60,7 @@ import {
   findClientFolder,
   findOrCreateClientFolder,
   formatXiboDate,
+  isXiboRefusal,
   XIBO_EVENT_TYPE,
   XiboError,
   XiboNotFoundError,
@@ -322,7 +323,7 @@ async function ensureEvent(c: Ctx, layout: XiboLayout, displayGroupIds: number[]
     created = await c.xibo.createScheduleEvent(input);
   } catch (error) {
     // Refusé par Xibo : rien n'a été créé. Panne ou réponse perdue : la note reste.
-    if (error instanceof XiboValidationError || error instanceof XiboNotFoundError) await forgetEventMaybe(c);
+    if (isXiboRefusal(error)) await forgetEventMaybe(c);
     throw error;
   }
   await recordEvent(c, created.eventId);
