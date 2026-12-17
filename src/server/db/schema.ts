@@ -912,6 +912,8 @@ export const serviceHeartbeat = pgTable(
     lastSyncOkAt: timestamp("last_sync_ok_at", { withTimezone: true }),
     /** Première synchro réussie après la dernière interruption. Nul : aucune interruption connue. */
     resumedAt: timestamp("resumed_at", { withTimezone: true }),
+    /** Dernière synchro réussie avant cette interruption, hors reprise en cours (T70). Nul : inconnu. */
+    okBeforeInterruptionAt: timestamp("ok_before_interruption_at", { withTimezone: true }),
   },
   (t) => [check("service_heartbeat_single_row", sql`${t.id} = 1`)],
 );

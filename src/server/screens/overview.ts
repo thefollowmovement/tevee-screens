@@ -59,9 +59,9 @@ export interface ScreensOverview {
   total: number;
   upToDate: number;
   offline: number;
-  /** Écrans « Indisponible » (introuvables dans Xibo). */
+  /** Écrans « Écran introuvable » (introuvables dans Xibo). */
   unavailable: number;
-  /** Écrans « État indisponible » (T65) : s'il y en a, les compteurs ci-dessus ne disent pas tout. */
+  /** Écrans « État inconnu pour l'instant » (T65) : s'il y en a, les compteurs ci-dessus ne disent pas tout. */
   unknown: number;
   /** Nombre de restaurants du client (au moins 2 : écrans rangés par restaurant). */
   restaurantCount: number;

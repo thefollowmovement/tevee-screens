@@ -14,10 +14,14 @@ export async function readServiceHeartbeat(db: Database): Promise<Heartbeat | nu
       lastRunAt: serviceHeartbeat.lastRunAt,
       lastSyncOkAt: serviceHeartbeat.lastSyncOkAt,
       resumedAt: serviceHeartbeat.resumedAt,
+      okBeforeInterruptionAt: serviceHeartbeat.okBeforeInterruptionAt,
     })
     .from(serviceHeartbeat)
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const { okBeforeInterruptionAt, ...heartbeat } = row;
+  // Champ facultatif : absent tant qu'aucune interruption n'a été vue (T70).
+  return okBeforeInterruptionAt ? { ...heartbeat, okBeforeInterruptionAt } : heartbeat;
 }
 
 /** Même lecture pour les pages : contexte valide exigé, comme tous les dépôts. */

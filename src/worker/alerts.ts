@@ -3,7 +3,8 @@
 // - Écran hors ligne : une alerte ouverte par écran attribué tant qu'il est
 //   hors ligne depuis plus que le seuil (même règle que `computeScreenState`),
 //   jamais pour un dernier contact inconnu, ni dans les minutes qui suivent
-//   le retour de Xibo après une panne, ou du worker après un long silence (T65) ;
+//   le retour de Xibo après une panne, ou du worker après un long silence (T65),
+//   sauf pour un écran déjà hors ligne avant l'interruption (T70) ;
 //   résolue quand l'écran revient. Une coupure (« épisode » = client + dernier
 //   contact connu) n'ouvre jamais deux alertes, même si l'équipe Tevee a marqué
 //   la première comme traitée ; une nouvelle coupure en ouvre une nouvelle.
@@ -29,7 +30,8 @@ import {
 } from "@/server/alerts/types";
 import { formatPeriodDate } from "@/server/publish/period";
 import { CAPTURE_ACTIVE_MAX_AGE_MS, CAPTURE_TOO_OLD } from "@/server/screens/capture-errors";
-import { isLastSeenInFuture, isResuming, isScreenOnline } from "@/server/screens/status";
+import { isResuming } from "@/server/health/rules";
+import { isLastSeenInFuture, isOfflineUncertain, isScreenOnline } from "@/server/screens/status";
 import type { WorkerDeps } from "./deps";
 import { upcomingHeartbeat } from "./heartbeat";
 import { logNamedError } from "./log-text";
@@ -93,9 +95,10 @@ export async function refreshScreenAlerts(
   const recoveredAt = recovery?.at ? new Date(recovery.at) : null;
   // T65 : de même quand le worker revient d'un long silence (Xibo a pu être
   // arrêté avec lui, sans alerte « Xibo injoignable »).
-  const openingPaused =
+  const heartbeat = await upcomingHeartbeat(deps);
+  const resuming =
     (recoveredAt !== null && now.getTime() - recoveredAt.getTime() < thresholdMs) ||
-    isResuming(await upcomingHeartbeat(deps), now, deps.config.offlineAfterMinutes);
+    isResuming(heartbeat, now, deps.config.offlineAfterMinutes);
   const rows = await deps.db
     .select({
       id: screens.id,
@@ -158,7 +161,7 @@ export async function refreshScreenAlerts(
       const lastSeen = screen.lastSeenAt;
       if (!lastSeen || Number.isNaN(lastSeen.getTime()) || isLastSeenInFuture(lastSeen, now)) continue;
       if (now.getTime() - lastSeen.getTime() <= thresholdMs) continue;
-      if (openingPaused) continue;
+      if (isOfflineUncertain(heartbeat, lastSeen, now, deps.config.offlineAfterMinutes, resuming)) continue;
       const created = await openAlert(deps, {
         clientId: screen.clientId,
         type: SCREEN_OFFLINE_ALERT,

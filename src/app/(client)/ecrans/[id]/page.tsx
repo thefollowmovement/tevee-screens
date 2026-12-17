@@ -126,6 +126,12 @@ export default async function EcranPage(props: PageProps<"/ecrans/[id]">) {
         <span data-testid="voyant" data-etat={card.state} className="rounded-full bg-white px-3 py-1 text-[13px] font-semibold text-prune">
           {card.stateLabel}
         </span>
+        {(card.state === "missing" || card.state === "unknown") && (
+          // T70 : écran introuvable (contacter l'équipe) ou état inconnu (rien à faire).
+          <p data-testid="explication-etat" className="w-full rounded-2xl border border-[#ECE1E6] bg-white px-5 py-4 text-[15px] text-prune">
+            {t(card.state === "missing" ? "screenState.missingHelp" : "screenState.unknownHelp")}
+          </p>
+        )}
       </header>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">

@@ -9,10 +9,16 @@
 // T65 : le silence du worker ou de Xibo ne dit rien d'un écran. Avec le signe
 // de vie du worker (`Heartbeat`), l'état est jugé à l'instant de la dernière
 // synchro réussie ; synchro trop vieille, ou tout juste reprise : « inconnu ».
-import { isFresh, screenStatesKnown, STATES_UNKNOWN_AFTER_MS, type Heartbeat } from "@/server/health/rules";
+// T70 : un écran déjà hors ligne avant l'interruption le reste.
+import {
+  DEFAULT_OFFLINE_AFTER_MINUTES,
+  isResuming,
+  screenStatesKnown,
+  wasOfflineBeforeInterruption,
+  type Heartbeat,
+} from "@/server/health/rules";
 
-/** Seuil par défaut : un écran sans contact depuis plus de 10 minutes est hors ligne. */
-export const DEFAULT_OFFLINE_AFTER_MINUTES = 10;
+export { DEFAULT_OFFLINE_AFTER_MINUTES };
 
 export type ScreenMediaStatus = "up_to_date" | "downloading" | "out_of_date";
 
@@ -86,15 +92,20 @@ export function isScreenOnline(
 }
 
 /**
- * Xibo (ou le worker) revient-il d'une interruption ? Les écrans n'ont pas pu
- * contacter Xibo pendant ce temps : on leur laisse le seuil « hors ligne »
- * (5 minutes au moins) pour le refaire. Règle partagée avec les alertes du
- * worker (`refreshScreenAlerts`).
+ * Un écran qui ne paraît pas en ligne à `judgedAt` l'est-il peut-être quand
+ * même ? Oui pendant une reprise, sauf s'il était déjà hors ligne avant
+ * l'interruption (T70). Règle partagée avec les alertes du worker
+ * (`refreshScreenAlerts`), qui y ajoute sa propre trace du retour de Xibo
+ * (`resuming`).
  */
-export function isResuming(heartbeat: Heartbeat, judgedAt: Date, offlineAfterMinutes: number): boolean {
-  if (!heartbeat.resumedAt) return false;
-  const graceMs = Math.max(offlineAfterMinutes * 60_000, STATES_UNKNOWN_AFTER_MS);
-  return isFresh(heartbeat.resumedAt, judgedAt, graceMs);
+export function isOfflineUncertain(
+  heartbeat: Heartbeat,
+  lastSeenAt: Date | null,
+  judgedAt: Date,
+  offlineAfterMinutes: number,
+  resuming = isResuming(heartbeat, judgedAt, offlineAfterMinutes),
+): boolean {
+  return resuming && !wasOfflineBeforeInterruption(heartbeat, lastSeenAt, judgedAt, offlineAfterMinutes);
 }
 
 /**
@@ -119,7 +130,7 @@ export function computeScreenState(
   if (!screenStatesKnown(heartbeat, now)) return "unknown";
   const judgedAt = heartbeat?.lastSyncOkAt && heartbeat.lastSyncOkAt < now ? heartbeat.lastSyncOkAt : now;
   if (!isScreenOnline({ loggedIn: screen.online, lastSeenAt: screen.lastSeenAt }, judgedAt, offlineAfterMinutes)) {
-    return heartbeat && isResuming(heartbeat, judgedAt, offlineAfterMinutes) ? "unknown" : "offline";
+    return heartbeat && isOfflineUncertain(heartbeat, screen.lastSeenAt, judgedAt, offlineAfterMinutes) ? "unknown" : "offline";
   }
   // On n'affiche « à jour » que si Xibo l'a confirmé (statut 1).
   return screen.mediaStatus === "up_to_date" ? "online" : "downloading";

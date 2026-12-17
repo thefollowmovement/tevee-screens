@@ -13,7 +13,17 @@ export interface Heartbeat {
   lastSyncOkAt: Date | null;
   /** Première synchro réussie après la dernière interruption, nul si aucune interruption connue. */
   resumedAt: Date | null;
+  /**
+   * Dernière synchro réussie AVANT cette interruption (T70), quand on savait
+   * vraiment où en étaient les écrans : jamais une synchro faite pendant une
+   * reprise encore en cours (elle ne prouve rien d'un écran pas encore revu).
+   * Absent ou nul : inconnu, aucun écran n'est dit « hors ligne » pendant la reprise.
+   */
+  okBeforeInterruptionAt?: Date | null;
 }
+
+/** Seuil par défaut : un écran sans contact depuis plus de 10 minutes est hors ligne. */
+export const DEFAULT_OFFLINE_AFTER_MINUTES = 10;
 
 /** Au-delà, l'état des écrans est dit « inconnu ». */
 export const STATES_UNKNOWN_AFTER_MS = 5 * 60_000;
@@ -53,15 +63,66 @@ export function screenStatesKnown(heartbeat: Heartbeat | null, now: Date): boole
 }
 
 /**
+ * Xibo (ou le worker) revient-il d'une interruption ? Les écrans n'ont pas pu
+ * contacter Xibo pendant ce temps : on leur laisse le seuil « hors ligne »
+ * (5 minutes au moins) pour le refaire.
+ */
+export function isResuming(
+  heartbeat: Pick<Heartbeat, "resumedAt">,
+  judgedAt: Date,
+  offlineAfterMinutes = DEFAULT_OFFLINE_AFTER_MINUTES,
+): boolean {
+  if (!heartbeat.resumedAt) return false;
+  const graceMs = Math.max(offlineAfterMinutes * 60_000, STATES_UNKNOWN_AFTER_MS);
+  return isFresh(heartbeat.resumedAt, judgedAt, graceMs);
+}
+
+/**
+ * L'écran était-il DÉJÀ hors ligne avant l'interruption, et pas revu depuis
+ * (T70) ? Son silence ne vient alors pas du nôtre : il reste « hors ligne »
+ * pendant la reprise. Un contact plus récent, ou trop proche de l'interruption
+ * pour conclure : non. Jamais vu du tout : oui.
+ */
+export function wasOfflineBeforeInterruption(
+  heartbeat: Heartbeat,
+  lastSeenAt: Date | null,
+  judgedAt: Date,
+  offlineAfterMinutes = DEFAULT_OFFLINE_AFTER_MINUTES,
+): boolean {
+  const before = heartbeat.okBeforeInterruptionAt;
+  // Dans le futur (horloge corrigée entre-temps) : ne prouve rien.
+  if (!before || before.getTime() > judgedAt.getTime()) return false;
+  if (!lastSeenAt) return true;
+  return before.getTime() - lastSeenAt.getTime() > offlineAfterMinutes * 60_000;
+}
+
+/**
  * Signe de vie à enregistrer après une synchro. Une synchro réussie après un
  * échec, ou après un long silence, marque une reprise. Long silence : plus de
  * 5 minutes, et plus d'un intervalle de synchro et demi (des synchros volontairement
  * espacées ne sont pas des interruptions, sinon un écran éteint n'aurait
  * jamais d'alerte).
+ *
+ * Coupures rapprochées (T70) : si la synchro d'avant la coupure était encore
+ * dans le délai de la reprise précédente, on garde la référence d'avant la
+ * PREMIÈRE coupure ; sinon un écran allumé, pas encore revu, passerait pour
+ * « déjà hors ligne ».
  */
-export function nextHeartbeat(previous: Heartbeat | null, at: Date, syncOk: boolean, syncIntervalMs = 0): Heartbeat {
+export function nextHeartbeat(
+  previous: Heartbeat | null,
+  at: Date,
+  syncOk: boolean,
+  syncIntervalMs = 0,
+  offlineAfterMinutes = DEFAULT_OFFLINE_AFTER_MINUTES,
+): Heartbeat {
+  const okBeforeInterruptionAt = previous?.okBeforeInterruptionAt ?? undefined;
   if (!syncOk) {
-    return { lastRunAt: at, lastSyncOkAt: previous?.lastSyncOkAt ?? null, resumedAt: previous?.resumedAt ?? null };
+    return {
+      lastRunAt: at,
+      lastSyncOkAt: previous?.lastSyncOkAt ?? null,
+      resumedAt: previous?.resumedAt ?? null,
+      okBeforeInterruptionAt,
+    };
   }
   const lastOk = previous?.lastSyncOkAt ?? null;
   const interrupted =
@@ -69,5 +130,14 @@ export function nextHeartbeat(previous: Heartbeat | null, at: Date, syncOk: bool
     (lastOk === null ||
       previous.lastRunAt.getTime() > lastOk.getTime() ||
       at.getTime() - lastOk.getTime() > Math.max(STATES_UNKNOWN_AFTER_MS, 1.5 * syncIntervalMs));
-  return { lastRunAt: at, lastSyncOkAt: at, resumedAt: interrupted ? at : (previous?.resumedAt ?? null) };
+  if (!interrupted) {
+    return { lastRunAt: at, lastSyncOkAt: at, resumedAt: previous?.resumedAt ?? null, okBeforeInterruptionAt };
+  }
+  const statesWereSure = lastOk !== null && lastOk <= at && !isResuming(previous, lastOk, offlineAfterMinutes);
+  return {
+    lastRunAt: at,
+    lastSyncOkAt: at,
+    resumedAt: at,
+    okBeforeInterruptionAt: statesWereSure ? lastOk : okBeforeInterruptionAt,
+  };
 }

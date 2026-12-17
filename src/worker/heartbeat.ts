@@ -32,12 +32,12 @@ async function lastHeartbeat(deps: HeartbeatDeps): Promise<Heartbeat | null> {
  * l'est qu'à la fin) : sert aux alertes à reconnaître une reprise. Ne lève jamais.
  */
 export async function upcomingHeartbeat(deps: HeartbeatDeps): Promise<Heartbeat> {
-  return nextHeartbeat(await lastHeartbeat(deps), deps.now(), true, deps.config.syncIntervalMs);
+  return nextHeartbeat(await lastHeartbeat(deps), deps.now(), true, deps.config.syncIntervalMs, deps.config.offlineAfterMinutes);
 }
 
 /** Enregistre la fin d'une synchro. Une écriture ratée est journalisée et n'arrête rien. */
 export async function recordHeartbeat(deps: HeartbeatDeps, syncOk: boolean): Promise<void> {
-  const next = nextHeartbeat(await lastHeartbeat(deps), deps.now(), syncOk, deps.config.syncIntervalMs);
+  const next = nextHeartbeat(await lastHeartbeat(deps), deps.now(), syncOk, deps.config.syncIntervalMs, deps.config.offlineAfterMinutes);
   remembered.set(deps, next);
   try {
     await deps.db
