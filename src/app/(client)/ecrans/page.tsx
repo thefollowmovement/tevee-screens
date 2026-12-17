@@ -265,7 +265,12 @@ function StateIcon({ state }: { state: ScreenDisplayState }) {
  */
 function contentLine(screen: ScreenCard, today: Today | null, locale: Locale): string {
   const now = screenNow(today?.nowByScreen[screen.id] ?? [], screen.itemCount > 0);
-  if (now) return translate(locale, now.sure ? "screens.onNow" : "screens.maybeOnNow", { names: now.names.join(", ") });
+  const say = (key: "screens.onNow" | "screens.maybeOnNow", names: string[]) => translate(locale, key, { names: names.join(", ") });
+  if (now) {
+    const main = say(now.sure ? "screens.onNow" : "screens.maybeOnNow", now.names);
+    // Ancienne diffusion express pas encore retirée (T75b).
+    return now.maybe ? `${main} · ${say("screens.maybeOnNow", now.maybe)}` : main;
+  }
   if (screen.itemCount > 0) return translatePlural(locale, "screens.plays", screen.itemCount);
   return translate(locale, today === null || today.incomplete ? "screens.noUsualContent" : "screens.nothingYet");
 }

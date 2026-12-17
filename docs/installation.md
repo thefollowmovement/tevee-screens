@@ -324,7 +324,10 @@ Redémarrez enfin le worker, pour qu'il connaisse `BACKUP_DIR` si vous venez de 
 **Être prévenu.** Le worker regarde ce dossier au démarrage, puis toutes les 15 minutes :
 
 - la vue d'ensemble de l'espace d'administration (`/admin`) montre la date de la dernière sauvegarde complète ;
-- s'il n'y a pas eu de sauvegarde complète depuis plus de 26 heures, l'équipe Tevee reçoit une alerte « Pas de sauvegarde récente » sur cette page et par e-mail (si les e-mails d'alerte sont réglés, étape 9). Elle se ferme seule dès qu'une sauvegarde récente existe.
+- s'il n'y a pas eu de sauvegarde complète depuis plus de 26 heures, l'équipe Tevee reçoit une alerte « Pas de sauvegarde récente » sur cette page et par e-mail (si les e-mails d'alerte sont réglés, étape 9). Elle se ferme seule dès qu'une sauvegarde récente existe. Après un démarrage, elle attend 15 minutes, le temps que la sauvegarde manquée commence ;
+- si le dossier ne contient plus la dernière sauvegarde connue (disque débranché, par exemple), `/admin` le dit et garde sa date. Les 26 heures continuent de compter. Même message après un changement de `BACKUP_DIR`, jusqu'à la première sauvegarde dans le nouveau dossier : faites-en une tout de suite.
+
+**Si les sauvegardes sont sur un disque à part**, tapez d'abord `df -h /var/backups/tevee` avant de lancer une sauvegarde. La colonne « Monté sur » (« Mounted on ») doit montrer ce disque, pas `/`. Si elle montre `/`, le disque n'est pas branché (ou pas monté) : la sauvegarde s'écrirait sur le disque du serveur, et `/admin` redeviendrait normal à tort. La sauvegarde de nuit peut faire disparaître l'avertissement de la même façon : après un avertissement, vérifiez toujours avec `df`, même s'il a disparu.
 
 Si toute la machine ou le worker est arrêté, cette alerte ne part pas : c'est le rôle de la surveillance extérieure (étape 11).
 
@@ -470,7 +473,16 @@ Si `psql` répond que la base est utilisée (« is being accessed by other users
 
 **2. Remettre le code, puis la sauvegarde.** Remplacez `CODE-NOTE` par le code noté pendant la mise à jour, et `DATE-NOTEE` par la fin du nom de la sauvegarde choisie. Pour garder la version actuelle et retrouver seulement les données, sautez les lignes `git checkout`, `npm ci` et `npm run build`.
 
-**Code d'avant l'arrivée des sauvegardes ?** À vérifier d'abord, en `tevee` dans `app` : `git show CODE-NOTE:package.json | grep '"restore"'`. Si rien ne s'affiche, l'ancien code ne connaît pas `npm run restore` : la restauration se fait avant de changer de code. Utilisez **ce bloc à la place du suivant**, puis passez à l'étape 3 :
+**Code d'avant l'arrivée des sauvegardes ?** À vérifier d'abord :
+
+```shell
+sudo -iu tevee
+cd app
+git show CODE-NOTE:package.json | grep '"restore"'
+exit
+```
+
+Tapez bien `exit` avant de continuer : les blocs suivants commencent par `sudo`, que `tevee` ne peut pas utiliser. Un message « fatal: … » : `CODE-NOTE` est mal recopié, corrigez et recommencez. Une ligne « "restore": … » : passez à « Dans tous les autres cas », plus bas. Si rien ne s'affiche, l'ancien code ne connaît pas `npm run restore` : la restauration se fait avant de changer de code. Utilisez **ce bloc à la place du suivant**, puis passez à l'étape 3 :
 
 ```sh
 sudo -iu tevee
@@ -483,6 +495,8 @@ npm run db:migrate    # doit répondre « La base est déjà à jour. » ; « Mi
 npm run build
 exit
 ```
+
+Cet ancien code ne sait pas non plus faire les sauvegardes de nuit ni prévenir : tant qu'il tourne, il n'y en a plus de nouvelles.
 
 Dans tous les autres cas :
 
@@ -564,7 +578,8 @@ Le premier réflexe est de lire le journal : `sudo journalctl -u tevee-app -n 50
 | Les pages s'affichent, mais rien n'arrive sur les écrans | Le worker est arrêté, ou Xibo ne répond pas : lisez le journal de `tevee-worker`. |
 | « BACKUP_DIR manquant » ou « le dossier des sauvegardes (BACKUP_DIR) n'existe pas » | Ajoutez `BACKUP_DIR=/var/backups/tevee` dans `.env.local` (étape 4), et créez le dossier avec la commande de l'étape 1. |
 | « pas assez de place pour la sauvegarde » | Agrandissez le disque, ou supprimez de gros fichiers inutiles (par exemple l'ancien dossier `/var/lib/tevee-screens.avant-retour-…`, quand vous êtes sûr de ne plus en avoir besoin). Supprimer d'anciennes sauvegardes libère **peu de place** : leurs fichiers inchangés sont partagés entre elles, seuls la copie de la base et les médias supprimés depuis s'en vont. Pour le faire quand même : `sudo ls /var/backups/tevee`, puis `sudo rm -r /var/backups/tevee/sauvegarde-DATE` sur la plus ancienne. Gardez toujours les plus récentes. |
-| Alerte « Pas de sauvegarde récente », ou « le dossier des sauvegardes ne peut pas être lu » sur `/admin` | `sudo journalctl -u tevee-sauvegarde -n 50 --no-pager` dit pourquoi. Journal vide : l'horaire n'est pas activé (étape 10). Corrigez, puis `sudo systemctl start tevee-sauvegarde.service`. L'alerte se ferme seule en 15 minutes environ. |
+| Alerte « Pas de sauvegarde récente », ou « le dossier des sauvegardes ne peut pas être lu » sur `/admin` | `sudo journalctl -u tevee-sauvegarde -n 50 --no-pager` dit pourquoi. Journal vide : l'horaire n'est pas activé (étape 10). Corrigez (disque à part : `df -h /var/backups/tevee` doit montrer ce disque, pas `/`), puis `sudo systemctl start tevee-sauvegarde.service`. L'alerte se ferme seule en 15 minutes environ. |
+| « Le dossier ne contient plus cette sauvegarde : disque débranché ? » sur `/admin` | Sauvegardes sur un disque à part : tapez d'abord `df -h /var/backups/tevee`. Si la réponse montre `/` et non ce disque, rebranchez-le et montez-le, **sans lancer de sauvegarde avant** (étape 10). Une fois le disque revenu, tout redevient normal en 15 minutes environ si sa dernière sauvegarde a moins de 26 heures ; sinon, lancez ensuite `sudo systemctl start tevee-sauvegarde.service`. Même commande si le disque est bien là mais vide, si vous n'avez pas de disque à part, ou si vous avez changé `BACKUP_DIR`. |
 | « cette sauvegarde vient de PostgreSQL …, plus récent que ce serveur » | Installez sur ce serveur la version indiquée de PostgreSQL, ou une plus récente, puis recommencez. Rien n'a été modifié. |
 | Alerte « Place faible sur le disque », ou un client lit « plus assez de place sur le serveur » | `df -h /var/lib/tevee-screens` montre la place. Agrandissez le disque, ou supprimez de gros fichiers inutiles (supprimer d'anciennes sauvegardes libère peu de place, voir plus haut). Ne supprimez rien à la main dans `/var/lib/tevee-screens`. L'alerte se ferme seule en 5 minutes environ. |
 | « E-mails d'alerte en échec » | Étape 9, « Régler les e-mails d'alerte ». |

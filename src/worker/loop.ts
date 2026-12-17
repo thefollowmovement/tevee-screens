@@ -26,7 +26,8 @@
 // Place libre du disque (T66) : au premier tour, puis toutes les
 // `STORAGE_CHECK_INTERVAL_MS`, avant l'e-mail des nouvelles alertes.
 // Sauvegardes (T71) : regardées au premier tour, puis toutes les
-// `BACKUP_CHECK_INTERVAL_MS`, avant l'e-mail elles aussi.
+// `BACKUP_CHECK_INTERVAL_MS`, avant l'e-mail elles aussi. Le premier contrôle
+// est signalé (T75a) : il n'ouvre pas d'alerte, une sauvegarde se rattrape peut-être.
 // E-mail d'essai demandé sur /admin (T66) : cherché à chaque tour, en
 // arrière-plan ; à l'arrêt, attendu en même temps que l'e-mail d'alerte.
 // Signe de vie (T65) : écrit juste après chaque synchro, réussie ou non.
@@ -78,7 +79,7 @@ export interface WorkerSteps {
   /** Place libre sur le disque des fichiers (T66). */
   checkStorage?: (deps: WorkerDeps) => Promise<void>;
   /** Dernière sauvegarde (T71). */
-  checkBackups?: (deps: WorkerDeps) => Promise<void>;
+  checkBackups?: typeof checkBackups;
 }
 
 /** Prend et exécute la prochaine tâche de la file vidéo (T54). */
@@ -271,9 +272,10 @@ export function createWorkerLoop(
           }
           // Écart en valeur absolue : une horloge en avance, puis remise à l'heure, n'arrête pas ce contrôle.
           if (!stopped && steps.checkBackups && Math.abs(deps.now().getTime() - lastBackupCheck) >= BACKUP_CHECK_INTERVAL_MS) {
+            const afterStart = lastBackupCheck === Number.NEGATIVE_INFINITY;
             lastBackupCheck = deps.now().getTime();
             try {
-              await steps.checkBackups(deps);
+              await steps.checkBackups(deps, undefined, undefined, afterStart);
             } catch (error) {
               logger.error(`Contrôle des sauvegardes interrompu : ${logNamedError(error)}`);
             }

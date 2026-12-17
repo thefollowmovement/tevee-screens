@@ -28,7 +28,7 @@ import {
 } from "../context";
 import { NotFoundError, ValidationError } from "../errors";
 import { resolveUnblockedDeleteMediaAlerts } from "./alerts";
-import { hasActiveDeleteMediaJob, insertJob, markDeleteMediaJobsUnblocked, type Job } from "./jobs";
+import { dropActiveThumbnailRetry, hasActiveDeleteMediaJob, insertJob, markDeleteMediaJobsUnblocked, type Job } from "./jobs";
 import { screenScopeCondition } from "./screen-scope";
 import {
   broadcastEditableCondition,
@@ -424,11 +424,13 @@ export function mediaRepository(db: Database) {
      * `delete_media`. Si la tâche ne peut pas être créée (une autre tâche est
      * active sur ce média : index unique), rien n'est écrit, donc rien à
      * annuler. Renvoie les endroits d'utilisation (et pas de tâche) s'il y en a.
+     * Média déjà envoyé : sa tâche de vignette éventuelle est retirée (T75b).
      */
     async requestDeletion(ctx: AccessContext, id: string): Promise<{ usage: MediaUsage[]; job: Job | null }> {
       return db.transaction(async (tx) => {
         const { row, usage } = await lockAndMarkDeleting(tx, ctx, id);
         if (usage.length > 0) return { usage, job: null };
+        if (row.xiboMediaId !== null) await dropActiveThumbnailRetry(tx, row.clientId, row.id);
         const job = await insertJob(tx, ctx, {
           type: "delete_media",
           clientId: row.clientId,

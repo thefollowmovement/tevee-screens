@@ -89,6 +89,10 @@ export const adminEn: AdminDictionary = {
   "admin.backup.off": "Automatic backup isn't set up (installation guide, “Sauvegarde automatique”).",
   "admin.backup.lateTitle": "Warning: no backup for more than 26 hours.",
   "admin.backup.unreadableTitle": "Warning: the backup folder can't be read. We don't know whether backups are running.",
+  "admin.backup.missingTitle": "Warning: there is no backup in the backup folder.",
+  "admin.backup.missing": "The folder no longer contains this backup: is the disk unplugged?",
+  "admin.backup.missingHelp":
+    "To do on the server: check that the backup disk is plugged in and mounted, as described in the installation guide (“Sauvegarde automatique”). Only then start a backup: without that disk, it would go to the wrong place. This page updates within about 15 minutes.",
   "admin.backup.help":
     "To do on the server: read the “tevee-sauvegarde” log, fix the problem, then start a backup (installation guide, “Sauvegarde automatique”). This page updates within about 15 minutes.",
   "admin.overview.newClient": "+ New client",

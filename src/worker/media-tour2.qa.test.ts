@@ -10,7 +10,7 @@ import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDataAccess, MEDIA_BEING_DELETED, type DataAccess } from "@/server/auth";
 import { campaigns, jobs, media as mediaTable, type JobStep } from "@/server/db/schema";
 import { importMedia, type MediaServiceDeps } from "@/server/media";
@@ -55,6 +55,13 @@ beforeAll(async () => {
     "ffmpeg-slow-decode",
     `#!/bin/sh\nfor a in "$@"; do if [ "$a" = "null" ]; then echo x >> "${bin}/decode.count"; sleep ${SLEEP_MARK}; fi; done\nexec ${shellQuote(TEST_FFMPEG)} "$@"\n`,
   );
+  // Les mêmes, mais retenus tant que le fichier « hold » existe (T75b) : le test décide de la durée.
+  for (const [name, word, counter] of [["ffmpeg-held-x264", "libx264", "x264.count"], ["ffmpeg-held-decode", "null", "decode.count"]] as const) {
+    await script(
+      name,
+      `#!/bin/sh\nfor a in "$@"; do if [ "$a" = "${word}" ]; then echo x >> "${bin}/${counter}"; while [ -e "${bin}/hold" ]; do sleep 0.02; done; fi; done\nexec ${shellQuote(TEST_FFMPEG)} "$@"\n`,
+    );
+  }
   // Recompression qui « réussit » mais coupe la vidéo à 9,6 s ou 9,4 s (sur 10 s).
   for (const [name, seconds] of [["ffmpeg-cut-4", "9.6"], ["ffmpeg-cut-6", "9.4"]] as const) {
     await script(
@@ -91,6 +98,7 @@ beforeEach(async () => {
   tools = NO_MEDIA_TOOLS;
 }, 60_000);
 afterEach(async () => {
+  await rm(path.join(bin, "hold"), { force: true });
   await b?.close();
 }, 60_000);
 afterAll(async () => {
@@ -314,17 +322,39 @@ describe("QA T07a tour 2 — en cours de suppression", () => {
 // ─── Bail ─────────────────────────────────────────────────────────────────
 
 describe.runIf(HAS_FFMPEG)("QA T07a tour 2 — bail pendant les étapes longues", () => {
-  it("recompression lente, bail court : renouvelé, aucun autre worker ne prend la tâche, une recompression, une copie", async () => {
-    b.deps.config = { ...b.deps.config, jobLeaseMs: 400 };
-    await resetCount("x264.count");
-    tools = fakeTools("ffmpeg-slow-x264");
-    const { media, job } = await importAs("grande.mp4", S.big444!);
+  const LEASE_MS = 400;
+  /**
+   * Premier worker tenu dans son étape longue pendant plusieurs fois le bail
+   * (T75b). L'horloge des workers n'avance que sur demande, et seulement une fois
+   * le bail renouvelé : une machine chargée rend le test plus lent, jamais rouge.
+   * Un bail qui ne serait plus renouvelé le fait toujours échouer.
+   */
+  async function holdFirstWorker(jobId: string, counter: string) {
+    let clock = Date.now();
+    b.deps.now = () => new Date(clock);
+    await writeFile(path.join(bin, "hold"), "");
+    const timers = vi.spyOn(globalThis, "setInterval");
     const first = run();
+    await vi.waitFor(async () => expect(await count(counter), "étape longue commencée").toBe(1), { timeout: 20_000 });
     for (let i = 0; i < 8; i++) {
-      await sleep(250);
+      clock += 250;
+      await vi.waitFor(async () => expect((await jobRow(jobId)).runAfter?.getTime(), "bail renouvelé").toBe(clock + LEASE_MS), { timeout: 20_000 });
       expect(await run(), `second worker à ${(i + 1) * 250} ms`).toBe(false);
     }
+    await rm(path.join(bin, "hold"));
     await first;
+    // Et il est demandé trois fois par bail, en temps réel.
+    const delays = timers.mock.calls.map(([, ms]) => ms);
+    timers.mockRestore();
+    expect(delays).toContain(Math.floor(LEASE_MS / 3));
+  }
+
+  it("recompression lente, bail court : renouvelé, aucun autre worker ne prend la tâche, une recompression, une copie", async () => {
+    b.deps.config = { ...b.deps.config, jobLeaseMs: LEASE_MS };
+    await resetCount("x264.count");
+    tools = fakeTools("ffmpeg-held-x264");
+    const { media, job } = await importAs("grande.mp4", S.big444!);
+    await holdFirstWorker(job.id, "x264.count");
     const done = await jobRow(job.id);
     expect(done).toMatchObject({ status: "succeeded", attempts: 0, resultUncertain: false });
     expect(await count("x264.count")).toBe(1);
@@ -333,16 +363,11 @@ describe.runIf(HAS_FFMPEG)("QA T07a tour 2 — bail pendant les étapes longues"
   }, 60_000);
 
   it("contrôle du décodage lent (vidéo déjà conforme), bail court : renouvelé, un seul contrôle, une copie", async () => {
-    b.deps.config = { ...b.deps.config, jobLeaseMs: 400 };
+    b.deps.config = { ...b.deps.config, jobLeaseMs: LEASE_MS };
     await resetCount("decode.count");
-    tools = fakeTools("ffmpeg-slow-decode");
+    tools = fakeTools("ffmpeg-held-decode");
     const { media, job } = await importAs("ok.mp4", S.conform!);
-    const first = run();
-    for (let i = 0; i < 8; i++) {
-      await sleep(250);
-      expect(await run(), `second worker à ${(i + 1) * 250} ms`).toBe(false);
-    }
-    await first;
+    await holdFirstWorker(job.id, "decode.count");
     expect((await jobRow(job.id)).status).toBe("succeeded");
     expect(await count("decode.count")).toBe(1);
     expect(xiboCopies(media.id)).toHaveLength(1);

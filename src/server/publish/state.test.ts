@@ -142,9 +142,11 @@ describe("T08c : étapes et raison d'un refus", () => {
         "Publishing was interrupted by a change the Tevee team made. You can try again with “Publish to screen”.",
       );
       // Le même échec pour une autre raison a ouvert une alerte : il le dit.
-      const alerted = publicationState({ ...base, status: "failed", steps: s, error: "Xibo a répondu 500" });
+      const alerted = publicationState({ ...base, status: "failed", steps: s, error: "Xibo a répondu 500" }, true);
       expect(alerted.message).toContain("l'équipe Tevee est prévenue");
       expect(translateRef("en", alerted.messageRef)).toContain("the Tevee team has been notified");
+      // T75b : sans savoir si l'e-mail est parti, rien n'est promis.
+      expect(publicationState({ ...base, status: "failed", steps: s, error: "Xibo a répondu 500" }).message).not.toContain("prévenue");
     }
   });
 

@@ -95,6 +95,19 @@ it("plus de 26 h : avertissement écrit, dès que la page le constate, sans atte
   expect((await section()).alert).toBe(false);
 });
 
+it("T75a, dossier qui ne contient plus la sauvegarde connue : averti avant 26 h, et en plus du retard après ; en anglais aussi", async () => {
+  await setup({ backupStatus: "none", backupLastAt: ago(60) });
+  let s = await section();
+  expect(s.alert).toBe(true);
+  expect(s.text).toMatch(/^Attention : il n'y a aucune sauvegarde dans le dossier.* Dernière sauvegarde connue : .*ne contient plus cette sauvegarde : disque débranché \?.*vérifier que le disque/);
+  await f.handle.db.update(users).set({ locale: "en" });
+  expect((await section()).text).toMatch(/^Warning: there is no backup in the backup folder\. Last known backup: .*is the disk unplugged\?/);
+  await f.handle.db.update(users).set({ locale: "fr" });
+  await setup({ backupStatus: "none", backupLastAt: ago(27 * 60) });
+  s = await section();
+  expect(s.text).toMatch(/^Attention : pas de sauvegarde depuis plus de 26 heures\. Dernière sauvegarde connue : .*disque débranché \?/);
+});
+
 it("dossier illisible : avertissement, cause repliée et échappée, dernière sauvegarde connue", async () => {
   await setup({ backupStatus: "unreadable", backupLastAt: ago(60), backupError: "droits insuffisants pour lire /x/<b>" });
   const s = await section();

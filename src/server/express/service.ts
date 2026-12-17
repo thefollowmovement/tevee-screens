@@ -217,7 +217,11 @@ export function cancelExpressBroadcast(
   return (options.data ?? getDataAccess()).expressBroadcasts.requestCancel(ctx, id, options.now ?? new Date());
 }
 
-/** Diffusions du périmètre : en cours, à venir, récentes (les 20 dernières, plus les « Arrêt en cours » plus anciennes). */
+/**
+ * Diffusions du périmètre : en cours, à venir, récentes (les 20 dernières, plus
+ * celles, plus anciennes, peut-être encore à l'écran : « Arrêt en cours » et
+ * « Peut-être en cours »).
+ */
 export async function listExpressBroadcasts(ctx: AccessContext, options: ServiceOptions = {}): Promise<ExpressList> {
   const data = options.data ?? getDataAccess();
   const now = options.now ?? new Date();
@@ -227,9 +231,13 @@ export async function listExpressBroadcasts(ctx: AccessContext, options: Service
   const recent = grouped.filter((g) => g.group === "recent");
   // Au-delà des 20 récentes, une diffusion « Arrêt en cours » reste listée
   // (reprise T10b1) : sinon son bouton « Réessayer l'arrêt » disparaîtrait.
+  // De même « Peut-être en cours » (T75b) : lancement en échec sans réponse
+  // claire, à ses heures seulement (7 jours au plus, donc peu de lignes).
   // Même règle que l'affichage (`expressDisplayStatus`), dernière tâche lue
-  // par la garde, seulement pour les annulées hors limite.
-  const older = recent.slice(RECENT_LIMIT).filter((g) => g.row.status === "cancelled");
+  // par la garde, seulement pour ces diffusions hors limite.
+  const older = recent
+    .slice(RECENT_LIMIT)
+    .filter(({ row }) => row.status === "cancelled" || (row.status === "failed" && row.startsAt <= now && now < row.endsAt));
   const olderJobs =
     older.length > 0
       ? await data.expressBroadcasts.latestSyncJobs(
@@ -240,7 +248,7 @@ export async function listExpressBroadcasts(ctx: AccessContext, options: Service
   const kept = [
     ...grouped.filter((g) => g.group !== "recent"),
     ...recent.slice(0, RECENT_LIMIT),
-    ...older.filter((g) => expressDisplayStatus(g.row, olderJobs.get(g.row.id), now).status === "stopping"),
+    ...older.filter((g) => ["stopping", "uncertain"].includes(expressDisplayStatus(g.row, olderJobs.get(g.row.id), now).status)),
   ];
   const screens = await data.expressBroadcasts.screensByBroadcast(
     ctx,

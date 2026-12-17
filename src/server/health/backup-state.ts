@@ -19,7 +19,10 @@ export type BackupState =
   | { kind: "off" }
   | { kind: "unreadable"; lastAt: Date | null; error: string | null }
   | { kind: "none" }
-  | { kind: "late"; lastAt: Date | null }
+  /** Sauvegarde connue encore récente, mais plus dans le dossier (T75a) : disque débranché, ou dossier changé. */
+  | { kind: "missing"; lastAt: Date }
+  /** `missing` : en plus, la sauvegarde connue n'est plus dans le dossier. */
+  | { kind: "late"; lastAt: Date | null; missing: boolean }
   | { kind: "ok"; lastAt: Date };
 
 export function backupState(state: ServiceState | null, service: ServiceStatus, now: Date): BackupState {
@@ -29,7 +32,9 @@ export function backupState(state: ServiceState | null, service: ServiceStatus, 
   const { backupLastAt: lastAt } = state;
   if (state.backupStatus === "off") return { kind: "off" };
   if (state.backupStatus === "unreadable") return { kind: "unreadable", lastAt, error: state.backupError };
+  const missing = state.backupStatus === "none" && lastAt !== null;
   const reference = lastAt ?? state.backupMissingSince;
-  if (state.backupLateSince || (reference && isBackupLate(reference, now))) return { kind: "late", lastAt };
-  return lastAt ? { kind: "ok", lastAt } : { kind: "none" };
+  if (state.backupLateSince || (reference && isBackupLate(reference, now))) return { kind: "late", lastAt, missing };
+  if (!lastAt) return { kind: "none" };
+  return { kind: missing ? "missing" : "ok", lastAt };
 }

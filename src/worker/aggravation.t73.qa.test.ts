@@ -298,15 +298,25 @@ describe("seconde chance des vignettes", () => {
     expect(await b.handle.db.select().from(jobs)).toHaveLength(2);
   });
 
-  it("suppression demandée avant : pas de seconde chance ; pendant l'attente : refus clair, puis possible", async () => {
+  it("suppression demandée pendant l'attente : acceptée, seule la tâche de vignette est retirée ; ensuite, pas de nouvelle seconde chance", async () => {
     const t = await bench();
     await t.mode('printf x > "$last"');
     await check(8 * GB);
-    await expect(deleteMedia(b.ctx.a, t.id, t.deps)).rejects.toThrow();
-    expect((await t.row()).deletingAt).toBeNull();
-    await t.run();
-    expect((await deleteMedia(b.ctx.a, t.id, t.deps)).type).toBe("delete_media");
-    await b.handle.db.update(media).set({ thumbnailPath: null });
+    const tasks = () => b.handle.db.select().from(jobs).orderBy(asc(jobs.createdAt), asc(jobs.id));
+    const [sent, retry, ...others] = await tasks();
+    expect(others).toEqual([]);
+    expect(retry).toMatchObject({ type: "upload_media", status: "pending", payload: { mediaId: t.id, thumbnailRetry: true } });
+    const before = await t.row();
+    // T75b : la vignette à refaire n'empêche plus de supprimer (un vrai envoi, si : vignette-suppression.t75b.qa).
+    const deletion = await deleteMedia(b.ctx.a, t.id, t.deps);
+    expect(deletion).toMatchObject({ type: "delete_media", status: "pending", payload: { mediaId: t.id } });
+    const after = await t.row();
+    expect(after.deletingAt).not.toBeNull();
+    expect(after).toEqual({ ...before, deletingAt: after.deletingAt, updatedAt: after.updatedAt });
+    expect(await tasks()).toEqual([sent, deletion]);
+    // L'envoi d'origine garde « plus de place » : seule la suppression demandée empêche une nouvelle seconde chance.
+    await check(8 * GB);
+    expect(await tasks()).toEqual([sent, deletion]);
     await b.handle.db.delete(jobs).where(eq(jobs.type, "upload_media"));
     await check(8 * GB);
     expect((await b.handle.db.select().from(jobs)).map((j) => j.type)).toEqual(["delete_media"]);

@@ -38,7 +38,8 @@
 // T58a (queues.ts, `PUBLISH_SENT_KEY`) : la tâche garde la marque « la liste est
 // dans Xibo », écrite avec l'instantané publié et effacée juste avant la première
 // écriture de l'envoi suivant. Client désactivé pendant l'attente : grâce à elle,
-// la page ne dit pas « échec d'envoi » pour une liste déjà partie.
+// la page ne dit pas « échec d'envoi » pour une liste déjà partie. T68 : la marque
+// ne suffit pas pour dire « Publié » sans rien renvoyer : la playlist est relue.
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, sql } from "drizzle-orm";
 import { PUBLISH_REQUESTS_KEY, type Media, type Screen, type ScreenItem } from "@/server/auth";
@@ -67,6 +68,7 @@ import {
   usingMedia,
   waitForMedia,
 } from "./media-ready";
+import { publishedXiboMedia, takePublished } from "./published-list";
 import { PUBLISH_SENT_KEY, PUBLISH_VIDEO_KEY } from "./queues";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { assertScreenStillOwned, guardXiboWrites, ManualInterventionError, raiseAdminAlert } from "./screen-guard";
@@ -432,6 +434,19 @@ async function requestedListSent(c: Ctx, counter: unknown): Promise<boolean> {
   return publishedItems !== null && countPendingChanges(items, publishedItems) === 0;
 }
 
+/**
+ * T68 : tous les éléments de la liste publiée sont-ils encore dans la playlist
+ * Xibo ? (Retirés à la main dans Xibo, playlist supprimée : non.) Lecture seule.
+ */
+async function publishedListInXibo(c: Ctx): Promise<boolean> {
+  const { run, screen } = c;
+  const playlist = await readPlaylist(c.xibo, c.playlistId);
+  if (!playlist) return false;
+  const missing = await publishedXiboMedia(run, await run.data.screens.get(run.access, screen.id));
+  for (const widget of playlist.widgets ?? []) takePublished(missing, widget);
+  return missing.length === 0;
+}
+
 const loneVideo = (entries: Entry[]): Entry | null =>
   wantsVideoLoop(entries.map((e) => ({ media: e.media, durationSeconds: e.item.durationSeconds }))) ? entries[0]! : null;
 
@@ -660,6 +675,13 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
     await savePublishedSnapshot(c, entries, counter);
     await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "waiting" }), "downloaded");
     return { status: "waiting", message: PUBLISH_OFFLINE };
+  }
+  // T68 : rien n'a été renvoyé (client désactivé) ; un élément publié a pu être retiré à la main
+  // depuis l'envoi. Jamais « Publié » pour une liste vide ou incomplète. Écran encore hors ligne :
+  // elle attend ; si le client est réactivé avant, la préparation fait refaire l'envoi (T58c).
+  if (entries === null && !(await publishedListInXibo(c))) {
+    await run.setSteps(stepsOf({ sent: "failed" }), null);
+    return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
   }
   await xibo.collectNow(groupId);
   await savePublishedSnapshot(c, entries, counter);

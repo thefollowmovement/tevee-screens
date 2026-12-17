@@ -19,6 +19,7 @@
 // Une erreur ici n'interrompt jamais la synchro ni l'exécution des tâches.
 import { and, eq, inArray, isNull, lt, max, ne, or, sql, type SQL } from "drizzle-orm";
 import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_AUTO_RETRY_KEY, type Job } from "@/server/auth";
+import { JOB_REPLACED_BY_ASSIGNMENT } from "@/server/auth/job-replaced";
 import { alerts, expressBroadcasts, jobs, screens, SYSTEM_JOB_TYPES } from "@/server/db/schema";
 import {
   JOB_FAILED_ALERT,
@@ -204,6 +205,39 @@ const SYNC_SUBJECT_KEYS = new Map<string, "campaignId" | "broadcastId">([
 ]);
 
 /**
+ * T68 : une préparation (ou un arrêt) plus récente existe-t-elle pour le même
+ * écran du même client ? Écran attribué puis client désactivé aussitôt : deux
+ * tâches font le même arrêt l'une après l'autre. Les deux sont gardées (la
+ * deuxième finit le travail si la première échoue), mais seule la plus récente
+ * alerte : c'est elle qui dit l'état final de l'écran. Comparé en base, à la
+ * microseconde (T33b). `created_at` est l'heure de début de la transaction, pas
+ * toujours l'ordre réel : une tâche qui n'alertera plus (déjà réussie, ou
+ * annulée par une attribution) ne fait donc jamais taire l'autre.
+ */
+export async function hasNewerPrepareJob(
+  deps: Pick<AlertDeps, "db">,
+  job: Pick<Job, "id" | "type" | "clientId" | "payload">,
+): Promise<boolean> {
+  const screenId = job.payload?.screenId;
+  if (job.type !== "prepare_screen" || job.clientId === null || typeof screenId !== "string") return false;
+  const rows = await deps.db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.type, "prepare_screen"),
+        eq(jobs.clientId, job.clientId),
+        sql`${jobs.payload} ->> 'screenId' = ${screenId}`,
+        sql`${jobs.createdAt} > (SELECT self.created_at FROM ${jobs} self WHERE self.id = ${job.id})`,
+        ne(jobs.status, "succeeded"),
+        sql`${jobs.error} IS DISTINCT FROM ${JOB_REPLACED_BY_ASSIGNMENT}`,
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+/**
  * Ouvre l'alerte d'une tâche en échec définitif (une seule ouverte par tâche).
  * `technical` : détail pour l'équipe Tevee (erreur de la tâche, erreur interne).
  * Ne lève jamais d'erreur.
@@ -217,6 +251,7 @@ export async function openJobFailedAlert(
   if (JOB_TYPES_WITHOUT_ALERT.has(job.type)) return;
   if (JOB_TYPES_ALERT_ONLY_IF_INTERNAL.has(job.type) && !options.internal) return;
   try {
+    if (!options.internal && (await hasNewerPrepareJob(deps, job))) return;
     const payload = job.payload && typeof job.payload === "object" ? job.payload : {};
     // T53 : nouvel essai automatique d'un retrait : l'alerte du premier échec suffit.
     if (job.type === "sync_express" && payload[EXPRESS_AUTO_RETRY_KEY] === true) return;

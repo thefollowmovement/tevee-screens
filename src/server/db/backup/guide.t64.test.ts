@@ -39,3 +39,25 @@ it("revenir en arrière : on renomme, on ne supprime jamais ; tout est prêt ava
   expect(places).not.toContain(-1);
   expect(places).toEqual([...places].sort((a, b) => a - b));
 });
+
+it("T75a, revenir en arrière : chaque bloc qui ouvre une session tevee la referme, et n'utilise sudo qu'en dehors", () => {
+  const blocs = [...partie("Revenir en arrière").matchAll(/```(?:bash|sh|shell)\n([\s\S]*?)```/g)].map((m) => m[1]!.trim().split("\n"));
+  expect(blocs.filter((bloc) => bloc.some((l) => l.includes("git show CODE-NOTE")))).toHaveLength(1);
+  for (const bloc of blocs) {
+    let tevee = false;
+    for (const ligne of bloc) {
+      if (ligne.startsWith("sudo")) expect(tevee, ligne).toBe(false);
+      if (ligne === "sudo -iu tevee") tevee = true;
+      if (ligne === "exit") tevee = false;
+      if (/^(git|npm|cd) /.test(ligne)) expect(tevee, ligne).toBe(true);
+    }
+    expect(tevee, bloc.join("\n")).toBe(false);
+  }
+});
+
+it("T75a, disque à part : vérifier avec df avant de lancer une sauvegarde", () => {
+  for (const titre of ["10. Sauvegarde automatique", "Pannes courantes"]) expect(partie(titre)).toContain("`df -h /var/backups/tevee`");
+  const panne = guide.split("\n").find((l) => l.startsWith("| « Le dossier ne contient plus cette sauvegarde"))!;
+  expect(panne.indexOf("df -h")).toBeLessThan(panne.indexOf("systemctl start tevee-sauvegarde"));
+  expect(panne).toContain("moins de 26 heures");
+});

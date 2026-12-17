@@ -28,9 +28,15 @@
 // la mise en page par défaut de Xibo. Sa liste est ensuite nettoyée comme à
 // l'étape 3 (T60) : le contenu d'un ancien client n'attend pas la réactivation ;
 // la liste publiée du client désactivé, elle, reste (T58c).
-// Écran retiré du client ou attribué à un autre client entre-temps : pas
-// concerné, rien n'est touché. À la réactivation, une préparation normale
-// recrée l'événement « toujours ».
+// Écran retiré du client, ou attribué à un autre client, AVANT le début de la
+// tâche : pas concerné, rien n'est touché. Changement de client PENDANT la
+// tâche : elle s'arrête en échec avant l'écriture suivante (voir « SÉCURITÉ ») ;
+// ce qui était déjà fait (événement « toujours » retiré, éléments retirés)
+// reste fait. À la réactivation, une préparation normale recrée l'événement
+// « toujours ». Écran attribué puis client désactivé aussitôt : deux tâches
+// d'arrêt à la suite ; seule la plus récente alerte (T68, `hasNewerPrepareJob`).
+// Mise en page recréée par une préparation interrompue, donc pas encore
+// enregistrée : l'arrêt la retrouve par la liste de l'écran (T76, `unsavedAlwaysEvents`).
 //
 // IDENTIFIANT D'ABORD : un objet retrouvé par l'identifiant enregistré en base
 // est gardé même si quelqu'un l'a renommé dans Xibo (on lui remet son nom
@@ -54,7 +60,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { SUSPEND_STEP_KEY, SUSPEND_WORKER_LABELS } from "@/server/admin/prepare-status";
 import { NotFoundError, type Screen } from "@/server/auth";
-import { campaigns, campaignXiboEvents, expressBroadcasts, jobs, media, screens, type JobStep } from "@/server/db/schema";
+import { campaigns, campaignXiboEvents, expressBroadcasts, jobs, screens, type JobStep } from "@/server/db/schema";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import {
   findOrCreateClientFolder,
@@ -63,6 +69,7 @@ import {
   XiboError,
   XiboNotFoundError,
   XiboUnavailableError,
+  XiboUnexpectedResponseError,
   XiboValidationError,
   isXiboOne,
   isXiboZero,
@@ -77,10 +84,12 @@ import {
   type XiboScheduleEvent,
   type XiboWidget,
 } from "@/server/xibo";
+import { hasNewerPrepareJob } from "../alerts";
 import { logNamedError } from "../log-text";
 import { isJobClientActive } from "./client-active";
 import { layoutFromUsage } from "./fullscreen-content";
 import { PUBLISH_WAIT_KEY } from "./publish";
+import { publishedXiboMedia, takePublished } from "./published-list";
 import { PUBLISH_SENT_KEY } from "./queues";
 import { JobRefusedError, type JobHandler, type JobRun } from "./runner";
 import {
@@ -428,26 +437,6 @@ function planEvents(
 // --- Opérations communes -------------------------------------------------------
 
 /**
- * T58c : médias Xibo de chaque élément de la liste PUBLIÉE (l'original et sa
- * version longue). L'instantané ne garde pas le numéro du widget : on reconnaît
- * un élément à son média. Le média est relu dans la médiathèque du client
- * ACTUEL : celui d'un autre client n'est jamais reconnu, même si l'instantané
- * n'avait pas été vidé. Média disparu : aucun numéro, rien ne lui correspond.
- */
-async function publishedXiboMedia(c: Ctx): Promise<Set<number>[]> {
-  const { clientId, publishedItems } = c.screen;
-  if (clientId === null || clientId !== c.run.job.clientId || !publishedItems?.length) return [];
-  const rows = await c.run.deps.db
-    .select({ id: media.id, original: media.xiboMediaId, loop: media.loopXiboMediaId })
-    .from(media)
-    .where(and(inArray(media.id, publishedItems.map((p) => p.mediaId)), eq(media.clientId, clientId)));
-  return publishedItems.map((p) => {
-    const row = rows.find((r) => r.id === p.mediaId);
-    return new Set([row?.original, row?.loop].filter((id): id is number => typeof id === "number"));
-  });
-}
-
-/**
  * T58c : la playlist n'est pas exactement la liste publiée. Une publication en
  * attente ne peut plus compter sur son envoi : elle le refera en entier, ou
  * dira son échec (client désactivé) ; jamais « Publié » à tort.
@@ -483,14 +472,8 @@ async function emptyPlaylist(c: Ctx, playlist: XiboPlaylist, { keepMarks = false
   const { run, screen, xibo } = c;
   const items = await run.data.screenItems.list(run.access, screen.id);
   const listed = new Set(items.map((i) => i.xiboWidgetId).filter((id): id is number => id !== null));
-  const missing = await publishedXiboMedia(c);
-  /** Ce widget montre un élément publié pas encore retrouvé (un widget par élément). */
-  const isPublished = (widget: XiboWidget): boolean => {
-    const ids = Array.isArray(widget.mediaIds) ? widget.mediaIds.map(Number) : [];
-    const found = missing.findIndex((wanted) => ids.length > 0 && ids.every((id) => wanted.has(id)));
-    if (found >= 0) missing.splice(found, 1);
-    return found >= 0;
-  };
+  const missing = await publishedXiboMedia(run, screen);
+  const isPublished = (widget: XiboWidget) => takePublished(missing, widget);
   const widgets = playlist.widgets ?? [];
   // Les widgets gardés d'office d'abord : ils comptent comme éléments publiés s'ils le sont.
   const notPublished = widgets.filter((w) => listed.has(w.widgetId)).filter((w) => !isPublished(w));
@@ -758,22 +741,18 @@ async function release(c: Ctx) {
 // --- Client désactivé (T32) -------------------------------------------------
 
 /**
- * T32 : l'événement « toujours » de l'écran (même règle que la préparation,
- * valeurs lues strictement comme T31) : layout plein écran (sa campagne
- * propre), créneau Always, sans priorité, qui vise ce groupe d'écrans (et
- * peut-être d'autres : `suspend` refuse alors de le supprimer).
+ * T32 : forme de l'événement « toujours » d'un écran (même règle que la
+ * préparation, valeurs lues strictement comme T31) : mise en page, créneau
+ * Always, sans priorité, qui vise ce groupe d'écrans (et peut-être d'autres :
+ * l'arrêt refuse alors de le supprimer). La campagne reste à vérifier : c'est
+ * elle qui dit si l'événement est bien celui de l'écran.
  */
-function isScreenAlwaysEvent(
-  { event: e, groups }: GroupEvent,
-  displayGroupId: number,
-  always: { campaignId: number; dayPartId: number },
-): boolean {
+function isAlwaysLayoutEvent({ event: e, groups }: GroupEvent, displayGroupId: number, alwaysDayPartId: number): boolean {
   const isOne = (v: unknown) => v === 1 || v === "1";
   const isZero = (v: unknown) => v === 0 || v === "0";
   return (
     readXiboId(e.eventTypeId) === XIBO_EVENT_TYPE.layout &&
-    readXiboId(e.campaignId) === always.campaignId &&
-    (readXiboId(e.dayPartId) === always.dayPartId || isOne(e.isAlways)) &&
+    (readXiboId(e.dayPartId) === alwaysDayPartId || isOne(e.isAlways)) &&
     isZero(e.isPriority) &&
     groups.includes(displayGroupId)
   );
@@ -781,6 +760,72 @@ function isScreenAlwaysEvent(
 
 /** T32 : message de la tâche d'arrêt quand l'équipe Tevee doit intervenir (jamais « arrêté »). */
 export const SUSPEND_BLOCKED = "Arrêt de la diffusion de l'écran bloqué : l'équipe Tevee doit intervenir.";
+
+/**
+ * Retire ces événements « toujours » de l'écran. Tout est vérifié AVANT la
+ * moindre suppression ; en cas de doute, rien n'est supprimé et la tâche
+ * échoue (alerte) : jamais un faux « arrêté ».
+ */
+async function removeAlwaysEvents(c: Ctx, displayGroupId: number, own: GroupEvent[]): Promise<void> {
+  const unreadable = own.filter((e) => readXiboId(e.event.eventId) === null);
+  if (unreadable.length > 0) {
+    throw new ManualInterventionError(
+      SUSPEND_BLOCKED,
+      `Xibo a renvoyé ${unreadable.length} événement(s) « toujours » au numéro illisible sur le groupe n° ${displayGroupId} : rien supprimé. Retirer à la main la diffusion permanente de cet écran (client désactivé).`,
+    );
+  }
+  // Diffusion permanente qui vise aussi d'autres écrans : la supprimer les
+  // couperait ; la garder laisserait la liste à l'écran du client désactivé.
+  const shared = own.filter((e) => e.groups.some((g) => g !== displayGroupId));
+  if (shared.length > 0) {
+    throw new ManualInterventionError(
+      SUSPEND_BLOCKED,
+      `Client désactivé : l'événement « toujours » n° ${shared.map((e) => String(e.event.eventId)).join(", ")} de cet écran (groupe n° ${displayGroupId}) vise aussi d'autres écrans. Rien n'a été supprimé : la liste est encore diffusée. Dans Xibo, retirez cet écran de cet événement (ou l'événement s'il n'a rien à faire ailleurs), puis réactivez et désactivez le client.`,
+    );
+  }
+  for (const e of own) await ignoreNotFound(() => c.xibo.deleteScheduleEvent(readXiboId(e.event.eventId)!));
+}
+
+/**
+ * T76 : parmi les événements « toujours » du groupe qui ne visent PAS la
+ * campagne enregistrée (`others`), ceux de l'écran quand même : leur mise en
+ * page diffuse sa playlist dédiée, d'après le rapport d'utilisation de Xibo
+ * (mise en page recréée par une préparation interrompue avant d'enregistrer
+ * ses identifiants ; même règle que `findLayoutForPlaylist`). Les autres,
+ * posés à la main, ne sont pas à nous : pas renvoyés, jamais touchés. Aucun
+ * appel à Xibo s'il n'y a rien à vérifier (cas normal).
+ * Sans certitude, jamais « arrêté » : réponse inattendue de Xibo → erreur
+ * réessayable ; mise en page inconnue qui diffuse la liste → alerte admin.
+ */
+async function unsavedAlwaysEvents(c: Ctx, others: GroupEvent[]): Promise<GroupEvent[]> {
+  if (others.length === 0) return [];
+  const { screen, xibo, name } = c;
+  const playlist = await findPlaylist(xibo, screen.xiboPlaylistId, name);
+  if (!playlist) return []; // Plus de liste dans Xibo : aucune mise en page ne la diffuse.
+  const rows = await xibo.listLayoutsUsingPlaylist(playlist.playlistId);
+  if (rows.length === 0) return [];
+  // Campagne absente d'une ligne : `layoutFromUsage` lève une erreur réessayable.
+  const layouts = rows.map(layoutFromUsage);
+  if (others.some((e) => readXiboId(e.event.campaignId) === null)) {
+    throw new XiboUnexpectedResponseError(
+      "Réponse inattendue de Xibo pour GET /schedule : événement « toujours » sans campagne lisible.",
+      { operation: "GET /schedule" },
+    );
+  }
+  const names = new Set([fullscreenLayoutName(name), fullscreenLayoutName(playlist.name)]);
+  const found = others.flatMap((e) => {
+    const layout = layouts.find((l) => l.campaignId === readXiboId(e.event.campaignId));
+    return layout ? [{ e, layout }] : [];
+  });
+  const foreign = found.filter(({ layout: l }) => l.layoutId !== screen.xiboLayoutId && !names.has(l.layout));
+  if (foreign.length > 0) {
+    throw new ManualInterventionError(
+      SUSPEND_BLOCKED,
+      `Client désactivé : l'événement « toujours » n° ${foreign.map(({ e }) => String(e.event.eventId)).join(", ")} diffuse encore la liste de cet écran avec une mise en page que l'application ne reconnaît pas (n° ${foreign.map(({ layout: l }) => l.layoutId).join(", ")}). Il n'a pas été supprimé. Dans Xibo, retirez-le s'il ne doit plus passer, puis relancez l'arrêt.`,
+    );
+  }
+  return found.map(({ e }) => e);
+}
 
 /**
  * Retire l'événement « toujours » de l'écran (et ses doublons), puis de sa
@@ -797,34 +842,24 @@ async function suspend(c: Ctx) {
   const group = await findDisplayGroup(xibo, screen.xiboDisplayGroupId, name);
   // Campagne propre du layout de l'écran, enregistrée en base (T23 : le layout est caché de GET /layout).
   const layoutCampaignId = screen.xiboLayoutId !== null ? screen.xiboCampaignId : null;
-  if (!group || layoutCampaignId === null) {
+  let removed = 0;
+  if (group) {
+    const { displayGroupId } = group;
+    const { dayPartId } = await readAlwaysDayPart(xibo);
+    const always = (await eventsOfGroup(xibo, displayGroupId)).filter((e) => isAlwaysLayoutEvent(e, displayGroupId, dayPartId));
+    const isSaved = (e: GroupEvent) => layoutCampaignId !== null && readXiboId(e.event.campaignId) === layoutCampaignId;
+    const own = always.filter(isSaved);
+    // La coupure certaine d'abord : une panne pendant la recherche ne la retarde pas.
+    await removeAlwaysEvents(c, displayGroupId, own);
+    const unsaved = await unsavedAlwaysEvents(c, always.filter((e) => !isSaved(e)));
+    await removeAlwaysEvents(c, displayGroupId, unsaved);
+    removed = own.length + unsaved.length;
+  }
+  if (!group || (layoutCampaignId === null && removed === 0)) {
     await steps.skip(SUSPEND_STEP_KEY, SUSPEND_NOT_PREPARED);
   } else {
-    const always = { campaignId: layoutCampaignId, dayPartId: (await readAlwaysDayPart(xibo)).dayPartId };
-    const own = (await eventsOfGroup(xibo, group.displayGroupId)).filter((e) =>
-      isScreenAlwaysEvent(e, group.displayGroupId, always),
-    );
-    // Tout est vérifié AVANT la moindre suppression ; en cas de doute, rien
-    // n'est supprimé et la tâche échoue (alerte) : jamais un faux « arrêté ».
-    const unreadable = own.filter((e) => readXiboId(e.event.eventId) === null);
-    if (unreadable.length > 0) {
-      throw new ManualInterventionError(
-        SUSPEND_BLOCKED,
-        `Xibo a renvoyé ${unreadable.length} événement(s) « toujours » au numéro illisible sur le groupe n° ${group.displayGroupId} : rien supprimé. Retirer à la main la diffusion permanente de cet écran (client désactivé).`,
-      );
-    }
-    // Diffusion permanente qui vise aussi d'autres écrans : la supprimer les
-    // couperait ; la garder laisserait la liste à l'écran du client désactivé.
-    const shared = own.filter((e) => e.groups.some((g) => g !== group.displayGroupId));
-    if (shared.length > 0) {
-      throw new ManualInterventionError(
-        SUSPEND_BLOCKED,
-        `Client désactivé : l'événement « toujours » n° ${shared.map((e) => String(e.event.eventId)).join(", ")} de cet écran (groupe n° ${group.displayGroupId}) vise aussi d'autres écrans. Rien n'a été supprimé : la liste est encore diffusée. Dans Xibo, retirez cet écran de cet événement (ou l'événement s'il n'a rien à faire ailleurs), puis réactivez et désactivez le client.`,
-      );
-    }
-    for (const e of own) await ignoreNotFound(() => xibo.deleteScheduleEvent(readXiboId(e.event.eventId)!));
     run.deps.logger.warn(
-      `Tâche ${run.job.id} : client désactivé, diffusion permanente de l'écran « ${screen.name} » retirée (${own.length} événement(s)).`,
+      `Tâche ${run.job.id} : client désactivé, diffusion permanente de l'écran « ${screen.name} » retirée (${removed} événement(s)).`,
     );
     await steps.done(SUSPEND_STEP_KEY);
   }
@@ -892,7 +927,7 @@ export const prepareScreenHandler: JobHandler = {
       else if (suspended) await suspend(c);
       else await prepare(c, saveIds);
     } catch (error) {
-      if (error instanceof ManualInterventionError) {
+      if (error instanceof ManualInterventionError && !(await hasNewerPrepareJob(deps, job))) {
         await raiseAdminAlert(
           run,
           PREPARE_SCREEN_ALERT,
