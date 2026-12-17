@@ -39,3 +39,18 @@ it("revenir en arrière : on renomme, on ne supprime jamais ; tout est prêt ava
   expect(places).not.toContain(-1);
   expect(places).toEqual([...places].sort((a, b) => a - b));
 });
+
+it("T75a, revenir en arrière : chaque bloc qui ouvre une session tevee la referme, et n'utilise sudo qu'en dehors", () => {
+  const blocs = [...partie("Revenir en arrière").matchAll(/```(?:bash|sh|shell)\n([\s\S]*?)```/g)].map((m) => m[1]!.trim().split("\n"));
+  expect(blocs.filter((bloc) => bloc.some((l) => l.includes("git show CODE-NOTE")))).toHaveLength(1);
+  for (const bloc of blocs) {
+    let tevee = false;
+    for (const ligne of bloc) {
+      if (ligne.startsWith("sudo")) expect(tevee, ligne).toBe(false);
+      if (ligne === "sudo -iu tevee") tevee = true;
+      if (ligne === "exit") tevee = false;
+      if (/^(git|npm|cd) /.test(ligne)) expect(tevee, ligne).toBe(true);
+    }
+    expect(tevee, bloc.join("\n")).toBe(false);
+  }
+});

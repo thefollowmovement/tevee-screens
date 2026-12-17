@@ -98,6 +98,10 @@ export const adminFr = {
   "admin.backup.off": "Sauvegarde automatique non réglée (guide d'installation, « Sauvegarde automatique »).",
   "admin.backup.lateTitle": "Attention : pas de sauvegarde depuis plus de 26 heures.",
   "admin.backup.unreadableTitle": "Attention : le dossier des sauvegardes ne peut pas être lu. On ne sait pas si les sauvegardes se font.",
+  "admin.backup.missingTitle": "Attention : il n'y a aucune sauvegarde dans le dossier des sauvegardes.",
+  "admin.backup.missing": "Le dossier ne contient plus cette sauvegarde : disque débranché ?",
+  "admin.backup.missingHelp":
+    "À faire sur le serveur : vérifier que le disque des sauvegardes est branché. S'il l'est, ou si vous avez changé de dossier, lancer une sauvegarde (guide d'installation, « Sauvegarde automatique »). Cette page se met à jour en 15 minutes environ.",
   "admin.backup.help":
     "À faire sur le serveur : lire le journal « tevee-sauvegarde », corriger, puis lancer une sauvegarde (guide d'installation, « Sauvegarde automatique »). Cette page se met à jour en 15 minutes environ.",
   "admin.overview.newClient": "+ Nouveau client",
