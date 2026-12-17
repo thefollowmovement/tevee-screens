@@ -16,6 +16,7 @@ import { formatDuration } from "@/server/screens/format";
 import { debloquerMedia, ouvrirEspace } from "./actions";
 import { AlertesSection } from "./alertes-section";
 import { AssignForm } from "./ecrans/formulaires";
+import { EtatSauvegarde } from "./etat-sauvegarde";
 import { EtatService } from "./etat-service";
 import { nameWrap } from "./name-wrap";
 import { ParisTime } from "./paris-time";
@@ -86,6 +87,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
 
       <ServiceNotice service={overview.service} now={now} locale={locale} />
       <EtatService state={serviceState} service={overview.service} now={now} locale={locale} />
+      <EtatSauvegarde state={serviceState} service={overview.service} now={now} locale={locale} />
 
       {error && (
         <p role="alert" className={notice}>

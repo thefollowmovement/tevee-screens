@@ -101,6 +101,13 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
     });
   }
 
+  /** Depuis T71, root ne crée jamais STORAGE_DIR : tests lancés en root, on le crée d'avance, vide. */
+  function cibleVide(nom: string): string {
+    const cible = path.join(dossier, nom);
+    if (process.getuid?.() === 0) mkdirSync(cible);
+    return cible;
+  }
+
   async function installation() {
     dossier = mkdtempSync(path.join(os.tmpdir(), "tevee-t64-reel-"));
     const url = await nouvelleBase();
@@ -155,7 +162,7 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
     expect(lstatSync(faite!.folder).mode & 0o777).toBe(0o700);
 
     const cible = await nouvelleBase();
-    const nouveauStockage = path.join(dossier, "nouveau-stockage");
+    const nouveauStockage = cibleVide("nouveau-stockage");
     const restauration = await lancer("restore", { DATABASE_URL: cible, STORAGE_DIR: nouveauStockage }, [faite!.folder, "--force-postgres"]);
     expect(restauration.out).toMatch(/Restauration terminée/);
     expect(restauration.out).toMatch(/pas besoin de « npm run db:migrate »/);
@@ -185,10 +192,11 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
     const encore = await lancer("restore", { DATABASE_URL: cible, STORAGE_DIR: nouveauStockage }, [faite!.folder, "--force-postgres"]);
     expect(encore.code).toBe(1);
     expect(encore.out).toMatch(/n'est pas vide/);
-    const baseOccupee = await lancer("restore", { DATABASE_URL: cible, STORAGE_DIR: path.join(dossier, "vide") }, [faite!.folder, "--force-postgres"]);
+    const vide = cibleVide("vide");
+    const baseOccupee = await lancer("restore", { DATABASE_URL: cible, STORAGE_DIR: vide }, [faite!.folder, "--force-postgres"]);
     expect(baseOccupee.code).toBe(1);
     expect(baseOccupee.out).toMatch(/DATABASE_URL n'est pas vide/);
-    expect(existsSync(path.join(dossier, "vide"))).toBe(false);
+    expect(existsSync(vide) ? readdirSync(vide) : []).toEqual([]);
     expect(fichiers(nouveauStockage)).toEqual(attendus);
     expect((await lignes(cible))["public.clients"]).toEqual(clientsApres);
   }, DELAI);
@@ -199,7 +207,7 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
     await executer(url, `delete from drizzle.__drizzle_migrations where created_at = ${EXPECTED_MIGRATIONS.at(-1)}`);
     expect((await lancer("backup", { DATABASE_URL: url, STORAGE_DIR: stockage, BACKUP_DIR: sauvegardes })).code).toBe(0);
     const [faite] = await listBackups(sauvegardes);
-    const { code, out } = await lancer("restore", { DATABASE_URL: await nouvelleBase(), STORAGE_DIR: path.join(dossier, "s2") }, [faite!.folder, "--force-postgres"]);
+    const { code, out } = await lancer("restore", { DATABASE_URL: await nouvelleBase(), STORAGE_DIR: cibleVide("s2") }, [faite!.folder, "--force-postgres"]);
     expect(out).toMatch(/Attention : 1 média de la base n'a pas de fichier/);
     expect(out).toMatch(/avant de démarrer : npm run db:migrate/);
     expect(code).toBe(0);

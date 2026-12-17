@@ -155,6 +155,7 @@ export const ADMIN_ALERT_FILTERS = [
   "reconcile_drift",
   "screen_write_failed",
   "storage_low",
+  "backup_late",
 ] as const;
 
 /**
@@ -229,5 +230,6 @@ function targetLabel(alert: Alert, screenNames: Map<string, string>, locale: Loc
       : translateAdmin(locale, "admin.alertTarget.drift");
   }
   if (alert.targetType === "storage") return translateAdmin(locale, "admin.alertTarget.storage");
+  if (alert.targetType === "backup") return translateAdmin(locale, "admin.alertTarget.backup");
   return `${alert.targetType} ${alert.targetId}`;
 }

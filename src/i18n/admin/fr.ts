@@ -85,6 +85,17 @@ export const adminFr = {
   "admin.state.disk.free": "Place libre sur le disque : {size}.",
   "admin.state.disk.low": "Place libre sur le disque : {size}, c'est peu.",
   "admin.state.disk.unknown": "Place libre sur le disque : inconnue.",
+  // T71 : sauvegardes.
+  "admin.backup.region": "Sauvegarde",
+  "admin.backup.last": "Dernière sauvegarde : {time} ({season}heure de Paris).",
+  "admin.backup.lastKnown": "Dernière sauvegarde connue : {time} ({season}heure de Paris).",
+  "admin.backup.none": "Dernière sauvegarde : aucune pour l'instant (elle se fait la nuit).",
+  "admin.backup.unknown": "Dernière sauvegarde : on ne sait pas, le programme de fond n'a pas regardé récemment.",
+  "admin.backup.off": "Sauvegarde automatique non réglée (guide d'installation, « Sauvegarde automatique »).",
+  "admin.backup.lateTitle": "Attention : pas de sauvegarde depuis plus de 26 heures.",
+  "admin.backup.unreadableTitle": "Attention : le dossier des sauvegardes ne peut pas être lu. On ne sait pas si les sauvegardes se font.",
+  "admin.backup.help":
+    "À faire sur le serveur : lire le journal « tevee-sauvegarde », corriger, puis lancer une sauvegarde (guide d'installation, « Sauvegarde automatique »). Cette page se met à jour en 15 minutes environ.",
   "admin.overview.newClient": "+ Nouveau client",
   "admin.overview.error.clientNotFound": "Ce client n'existe pas ou a été désactivé.",
   "admin.overview.error.mediaNotFound": "Ce média n'existe plus.",
@@ -169,6 +180,7 @@ export const adminFr = {
   "admin.alertType.reconcile_drift": "Écart avec Xibo",
   "admin.alertType.screen_write_failed": "Écran non mis à jour par la synchro",
   "admin.alertType.storage_low": "Place faible sur le disque",
+  "admin.alertType.backup_late": "Pas de sauvegarde récente",
   "admin.alertType.job_internal_error": "Erreur interne d'une tâche",
   "admin.alertType.unknown": "Autre alerte",
   // Nom d'un type de tâche (T42), une clé par type de `JOB_TYPES` : jamais le nom interne.
@@ -189,6 +201,7 @@ export const adminFr = {
   "admin.alertTarget.driftScreen": "Écart · écran « {name} »",
   "admin.alertTarget.drift": "Écart avec Xibo",
   "admin.alertTarget.storage": "Disque du serveur",
+  "admin.alertTarget.backup": "Sauvegardes du serveur",
 
   // --- Clients ------------------------------------------------------------------
   "admin.clients.title": "Clients",

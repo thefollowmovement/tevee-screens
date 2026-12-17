@@ -10,7 +10,7 @@ const stop = new AbortController();
 for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(name, () => stop.abort());
 
 backup({ env: process.env, signal: stop.signal })
-  .then(({ folder, manifest, copied, ignored, removed, cleanupError }) => {
+  .then(({ folder, manifest, copied, ignored, removed, missingMedia, future, cleanupError }) => {
     const { nombre, octets } = manifest.fichiers;
     console.log(`Sauvegarde terminée : ${folder}`);
     const linked = nombre - copied.count;
@@ -19,6 +19,12 @@ backup({ env: process.env, signal: stop.signal })
     if (removed > 0) console.log(`${removed} ancienne${plural(removed)} sauvegarde${plural(removed)} supprimée${plural(removed)}.`);
     if (ignored > 0) {
       console.warn(`Attention : ${ignored} lien${plural(ignored)} ou fichier${plural(ignored)} spécia${ignored > 1 ? "ux" : "l"} de STORAGE_DIR non sauvegardé${plural(ignored)}.`);
+    }
+    if (missingMedia > 0) {
+      console.warn(`Attention : ${missingMedia} média${plural(missingMedia)} de la base n'${missingMedia > 1 ? "ont" : "a"} pas de fichier dans STORAGE_DIR, donc pas dans cette sauvegarde.`);
+    }
+    if (future.length > 0) {
+      console.warn(`Attention : sauvegarde${plural(future.length)} datée${plural(future.length)} dans le futur, ni comptée${plural(future.length)} ni supprimée${plural(future.length)} : ${future.join(", ")}. Vérifiez l'heure du serveur (« timedatectl »).`);
     }
     if (cleanupError) {
       console.error(`Échec : la sauvegarde est faite, mais les anciennes n'ont pas pu être supprimées : ${cleanupError}`);

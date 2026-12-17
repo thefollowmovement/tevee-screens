@@ -921,7 +921,8 @@ export const serviceHeartbeat = pgTable(
 /**
  * État du service (T66) : une seule ligne, rien d'un client. E-mails d'alerte
  * (réglage vu par le worker, dernier envoi réussi, échec en cours), dernière
- * demande d'e-mail d'essai, place libre sur le disque des fichiers. Écrite par
+ * demande d'e-mail d'essai, place libre sur le disque des fichiers, dernière
+ * sauvegarde (T71). Écrite par
  * le worker, sauf la demande d'essai (équipe Tevee, via la garde). Règles de
  * lecture dans `src/server/health/service-state.ts`.
  */
@@ -950,6 +951,17 @@ export const serviceState = pgTable(
     diskCheckedAt: timestamp("disk_checked_at", { withTimezone: true }),
     /** Début de la période « place faible » en cours (une alerte par période). */
     diskLowSince: timestamp("disk_low_since", { withTimezone: true }),
+    /** Sauvegardes (T71) : ce que le worker a vu dans BACKUP_DIR, et quand. */
+    backupStatus: text("backup_status").$type<"off" | "unreadable" | "none" | "found">(),
+    backupCheckedAt: timestamp("backup_checked_at", { withTimezone: true }),
+    /** Début de la dernière sauvegarde complète connue (gardé si le dossier devient illisible). */
+    backupLastAt: timestamp("backup_last_at", { withTimezone: true }),
+    /** Premier constat « aucune sauvegarde connue ». */
+    backupMissingSince: timestamp("backup_missing_since", { withTimezone: true }),
+    /** Pourquoi le dossier n'a pas pu être lu (chemin du serveur : équipe Tevee seulement). */
+    backupError: text("backup_error"),
+    /** Début de la période « pas de sauvegarde récente » en cours (une alerte par période). */
+    backupLateSince: timestamp("backup_late_since", { withTimezone: true }),
   },
   (t) => [check("service_state_single_row", sql`${t.id} = 1`)],
 );

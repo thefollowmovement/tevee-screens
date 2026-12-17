@@ -76,6 +76,17 @@ export const adminEn: AdminDictionary = {
   "admin.state.disk.free": "Free disk space: {size}.",
   "admin.state.disk.low": "Free disk space: {size}, which is low.",
   "admin.state.disk.unknown": "Free disk space: unknown.",
+  // T71
+  "admin.backup.region": "Backup",
+  "admin.backup.last": "Last backup: {time} ({season}Paris time).",
+  "admin.backup.lastKnown": "Last known backup: {time} ({season}Paris time).",
+  "admin.backup.none": "Last backup: none yet (it runs at night).",
+  "admin.backup.unknown": "Last backup: unknown, the background program hasn't checked recently.",
+  "admin.backup.off": "Automatic backup isn't set up (installation guide, “Sauvegarde automatique”).",
+  "admin.backup.lateTitle": "Warning: no backup for more than 26 hours.",
+  "admin.backup.unreadableTitle": "Warning: the backup folder can't be read. We don't know whether backups are running.",
+  "admin.backup.help":
+    "To do on the server: read the “tevee-sauvegarde” log, fix the problem, then start a backup (installation guide, “Sauvegarde automatique”). This page updates within about 15 minutes.",
   "admin.overview.newClient": "+ New client",
   "admin.overview.error.clientNotFound": "This client doesn't exist or has been deactivated.",
   "admin.overview.error.mediaNotFound": "This file no longer exists.",
@@ -159,6 +170,7 @@ export const adminEn: AdminDictionary = {
   "admin.alertType.reconcile_drift": "Difference with Xibo",
   "admin.alertType.screen_write_failed": "Screen not updated by sync",
   "admin.alertType.storage_low": "Low disk space",
+  "admin.alertType.backup_late": "No recent backup",
   "admin.alertType.job_internal_error": "Internal task error",
   "admin.alertType.unknown": "Other alert",
   "admin.jobType.prepare_screen": "Screen setup or removal",
@@ -178,6 +190,7 @@ export const adminEn: AdminDictionary = {
   "admin.alertTarget.driftScreen": "Difference · screen “{name}”",
   "admin.alertTarget.drift": "Difference with Xibo",
   "admin.alertTarget.storage": "Server disk",
+  "admin.alertTarget.backup": "Server backups",
 
   // --- Clients -------------------------------------------------------------------------
   "admin.clients.title": "Clients",

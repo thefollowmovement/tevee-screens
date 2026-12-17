@@ -34,6 +34,12 @@ const row = (patch: Partial<ServiceState> = {}): ServiceState => ({
   diskFreeBytes: null,
   diskCheckedAt: null,
   diskLowSince: null,
+  backupStatus: null,
+  backupCheckedAt: null,
+  backupLastAt: null,
+  backupMissingSince: null,
+  backupError: null,
+  backupLateSince: null,
   ...patch,
 });
 

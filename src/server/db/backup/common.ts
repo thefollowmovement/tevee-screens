@@ -40,12 +40,14 @@ function codeOf(error: unknown): string | null {
 export const isMissing = (error: unknown) => codeOf(error) === "ENOENT";
 
 const NO_SPACE =
-  "il n'y a plus assez de place sur le disque. Libérez de la place (par exemple en supprimant les plus anciennes sauvegardes), puis recommencez.";
+  "il n'y a plus assez de place sur le disque. Supprimez de gros fichiers inutiles ou agrandissez le disque, puis recommencez. Supprimer d'anciennes sauvegardes libère souvent peu de place : elles partagent leurs fichiers inchangés.";
+
+export const isAbort = (error: unknown) => (error as { name?: unknown } | null)?.name === "AbortError";
 
 /** Explication affichable de n'importe quelle erreur de ces deux commandes. */
 export function describeBackupError(error: unknown): string {
   if (error instanceof BackupError || error instanceof DatabaseConfigError) return error.message;
-  if ((error as { name?: unknown } | null)?.name === "AbortError") return "commande interrompue.";
+  if (isAbort(error)) return "commande interrompue.";
   const code = codeOf(error);
   if (code === "ENOSPC" || code === "EDQUOT") return NO_SPACE;
   // Seulement les chemins de nos dossiers : aucun secret.
@@ -186,10 +188,11 @@ export const runTool: RunTool = (command, args, { env, signal }) =>
     }
     child.on("error", (error) => {
       // Interruption : attendre la vraie fin du programme (« close ») avant le ménage.
-      if (error.name !== "AbortError") reject(error);
+      if (!isAbort(error)) reject(error);
     });
     child.on("close", (code) => {
-      if (signal?.aborted) reject(Object.assign(new Error("Interrompu."), { name: "AbortError" }));
+      // Fini normalement malgré l'arrêt demandé : c'est une réussite, l'appelant doit le savoir (T71).
+      if (signal?.aborted && code !== 0) reject(Object.assign(new Error("Interrompu."), { name: "AbortError" }));
       else resolve({ code, ...output });
     });
   });
@@ -216,6 +219,10 @@ export function describeToolFailure(command: "pg_dump" | "pg_restore", result: T
   if (/No space left on device|Disk quota exceeded/i.test(text)) return NO_SPACE;
   if (/server version mismatch|unsupported version/i.test(text)) {
     return `« ${command} » est trop ancien pour cette base ou cette sauvegarde. Installez une version plus récente de « postgresql-client ».`;
+  }
+  // Commande inconnue de ce serveur : écrite par un PostgreSQL plus récent que lui.
+  if (command === "pg_restore" && /unrecognized configuration parameter/i.test(text)) {
+    return "la sauvegarde (ou « pg_restore ») vient d'un PostgreSQL plus récent que ce serveur. Installez sur ce serveur la même version, ou une plus récente.";
   }
   if (/authentication failed|no password supplied|no pg_hba\.conf entry/i.test(text)) {
     return "PostgreSQL refuse la connexion. Vérifiez l'utilisateur et le mot de passe dans DATABASE_URL.";
@@ -310,11 +317,17 @@ export async function realDirectory(folder: string): Promise<string | null> {
   }
 }
 
-/** Lancée avec sudo, la commande laisserait des fichiers que « tevee » ne pourrait plus ni lire ni supprimer. */
-export async function refuseRoot(folder: string, command: "sauvegarde" | "restauration"): Promise<void> {
-  if (process.getuid?.() === 0 && (await stat(folder)).uid !== 0) {
-    throw new BackupError(`ne lancez pas la ${command} avec sudo : utilisez l'utilisateur de l'application (« sudo -iu tevee »).`);
+/**
+ * Lancée avec sudo, la commande laisserait des fichiers que « tevee » ne pourrait plus ni lire ni supprimer.
+ * `missing` : dossier à créer (T71). Rien ne dit à qui il doit appartenir : root ne le crée jamais.
+ */
+export async function refuseRoot(folder: string, command: "sauvegarde" | "restauration", missing = false): Promise<void> {
+  if (process.getuid?.() !== 0) return;
+  const wrongUser = `ne lancez pas la ${command} avec sudo : utilisez l'utilisateur de l'application (« sudo -iu tevee »).`;
+  if (missing) {
+    throw new BackupError(`${wrongUser} Le dossier des fichiers (STORAGE_DIR) n'existe pas : ${folder}. Rien n'a été créé.`);
   }
+  if ((await stat(folder)).uid !== 0) throw new BackupError(wrongUser);
 }
 
 /** `child` est-il `parent` ou quelque part dedans ? (chemins réels) */
@@ -372,6 +385,8 @@ export interface Manifest {
   derniereMigration: number;
   /** Version de PostgreSQL du programme qui a écrit la base. */
   versionPgDump: number;
+  /** Version de PostgreSQL du serveur sauvegardé ; absente des sauvegardes d'avant T71. */
+  versionServeur?: number;
   base: { octets: number; sha256: string };
   fichiers: { nombre: number; octets: number };
 }
@@ -403,6 +418,7 @@ export async function readManifest(folder: string): Promise<Manifest | null> {
     Number.isFinite(Date.parse(value.date)) &&
     isCount(value.derniereMigration) &&
     isCount(value.versionPgDump) &&
+    (value.versionServeur === undefined || isCount(value.versionServeur)) &&
     isCount(value.base?.octets) &&
     /^[0-9a-f]{64}$/.test(String(value.base?.sha256)) &&
     isCount(value.fichiers?.nombre) &&

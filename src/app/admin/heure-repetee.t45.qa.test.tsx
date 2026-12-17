@@ -145,7 +145,10 @@ describe("T45 QA : règle partagée, toutes les heures de 2024 à 2037", () => {
 
   it("chaque texte des dictionnaires avec {season} : en français et en anglais, rempli sans reste, sans double parenthèse", () => {
     const keys = (Object.keys(adminFr) as (keyof typeof adminFr)[]).filter((k) => adminFr[k].includes("{season}"));
-    expect(keys.sort()).toEqual(["admin.drifts.since", "admin.parisTime", "admin.parisTimeAfter", "admin.prepare.retryAt",
+    expect(keys.sort()).toEqual([
+      // T71 : dernière sauvegarde.
+      "admin.backup.last", "admin.backup.lastKnown",
+      "admin.drifts.since", "admin.parisTime", "admin.parisTimeAfter", "admin.prepare.retryAt",
       // T66 : état des e-mails d'alerte et e-mail d'essai.
       "admin.state.email.activeLast", "admin.state.email.failing",
       "admin.state.test.expired", "admin.state.test.failed", "admin.state.test.interrupted", "admin.state.test.sent"]);

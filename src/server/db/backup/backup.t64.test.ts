@@ -220,7 +220,8 @@ describe("ménage", () => {
     await message(sauver({ run: faux({ code: 1 }).run }));
     expect(contenu()).toEqual(avant);
 
-    const { removed, cleanupError, folder } = await sauver();
+    // T71 : il reste toujours au moins BACKUP_KEEP_DAYS sauvegardes, d'où 2 ici et non 14.
+    const { removed, cleanupError, folder } = await sauver({ env: env({ BACKUP_KEEP_DAYS: "2" }) });
     expect({ removed, cleanupError }).toEqual({ removed: 1, cleanupError: null });
     expect(existsSync(vieille)).toBe(false);
     expect(existsSync(recente)).toBe(true);
@@ -297,7 +298,10 @@ describe("restauration", () => {
   beforeEach(async () => {
     cible = path.join(dossier, "cible");
     source = (await sauver()).folder;
+    // Comme « tevee » : depuis T71, root ne crée jamais STORAGE_DIR (voir prevenir.t71).
+    vi.spyOn(process, "getuid").mockReturnValue(1000);
   });
+  afterEach(() => vi.restoreAllMocks());
   const restaurer = (options: Partial<RestoreOptions> = {}) =>
     restore({
       env: env({ STORAGE_DIR: cible }),
