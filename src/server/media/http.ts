@@ -31,7 +31,7 @@ import {
 } from "./formats";
 import { translate } from "@/i18n";
 import { localizeMediaMessage } from "./library";
-import { defaultMediaDeps, importMedia, MediaProcessingError, MediaRejectedError, type MediaServiceDeps } from "./import";
+import { defaultMediaDeps, importMedia, MediaProcessingError, MediaRejectedError, StorageFullError, type MediaServiceDeps } from "./import";
 
 /** En-tête qui porte le client de l'espace affiché par la page (règle « même espace »). */
 export const SPACE_HEADER = "x-espace-client";
@@ -88,6 +88,10 @@ function statusForRejection(message: string): number {
 function errorResponse(error: unknown): Response {
   if (error instanceof MediaRejectedError) return refuse(statusForRejection(error.message), error.message);
   if (error instanceof MediaProcessingError) return refuse(503, error.message);
+  if (error instanceof StorageFullError) {
+    console.error("Médiathèque : envoi refusé, plus assez de place sur le disque (STORAGE_DIR).");
+    return refuse(507, error.message);
+  }
   if (error instanceof NotFoundError) return refuse(404, error.message);
   if (error instanceof AccessDeniedError) return refuse(403, error.message);
   if (error instanceof ValidationError) return refuse(400, error.message);
@@ -136,7 +140,11 @@ async function uploadResponse(
   if (!request.body) return refuse(400, EMPTY_FILE);
   const fileName = new URL(request.url).searchParams.get("nom") ?? "";
   try {
-    const { media } = await importMedia(session.ctx, { fileName, stream: request.body }, deps);
+    const { media } = await importMedia(
+      session.ctx,
+      { fileName, stream: request.body, announcedBytes: declared > 0 ? declared : undefined },
+      deps,
+    );
     return json(201, { ok: true, media: { id: media.id, name: media.name } });
   } catch (error) {
     // Envoi abandonné par le navigateur (page fermée, connexion perdue) : le

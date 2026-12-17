@@ -43,6 +43,11 @@ export class MediaToolError extends Error {
   ) {
     super(message);
   }
+
+  /** ffmpeg n'a pas pu écrire sa sortie, faute de place (T66) : le fichier n'est pas en cause. */
+  get diskFull(): boolean {
+    return /No space left on device|Disk quota exceeded/i.test(this.details);
+  }
 }
 
 /**

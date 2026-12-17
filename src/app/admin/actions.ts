@@ -1,8 +1,12 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
+import { DEFAULT_LOCALE } from "@/i18n";
+import { translateAdmin } from "@/i18n/admin";
 import { AccessDeniedError, getDataAccess, NotFoundError, OtherTabError, ValidationError } from "@/server/auth";
 import { getAuthService, getCurrentSession } from "@/server/auth/next";
 import { unblockMedia } from "@/server/media/library";
+import type { EmailEssaiState } from "./email-essai";
 
 /**
  * Admin : ouvre l'espace d'un client. Le rôle vient de la session (jamais du
@@ -69,4 +73,29 @@ export async function marquerAlerteTraitee(formData: FormData): Promise<void> {
     throw error;
   }
   redirect(`/admin?alerte=traitee${back}#alertes`);
+}
+
+/**
+ * Équipe Tevee (hors de l'espace d'un client) : « Envoyer un e-mail d'essai »
+ * (T66). Écrit seulement la demande ; le worker l'envoie aux destinataires
+ * réglés. Rien n'est lu du formulaire. Refus traduit ; la garde revérifie le
+ * droit et trace la demande dans l'audit.
+ */
+export async function envoyerEmailEssai(): Promise<EmailEssaiState> {
+  const session = await getCurrentSession();
+  if (!session) redirect("/connexion");
+  if (session.user.role !== "admin") notFound();
+  if (session.actingAs) redirect("/ecrans");
+  let refusal;
+  try {
+    refusal = await getDataAccess().serviceState.requestEmailTest(session.ctx);
+  } catch (error) {
+    if (error instanceof AccessDeniedError) redirect("/admin");
+    throw error;
+  }
+  revalidatePath("/admin");
+  // « busy » : un essai attend déjà (autre onglet, double envoi), la page le montre.
+  if (refusal === null || refusal === "busy") return { message: null };
+  const key = refusal === "too_soon" ? "tooSoon" : refusal;
+  return { message: translateAdmin(session.user.locale ?? DEFAULT_LOCALE, `admin.state.test.refused.${key}`) };
 }

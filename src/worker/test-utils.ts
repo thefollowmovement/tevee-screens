@@ -50,7 +50,7 @@ async function cleanDatabase(): Promise<DatabaseHandle> {
   })();
   const handle = await shared;
   await handle.db.execute(
-    sql`TRUNCATE service_heartbeat, audit_log, alerts, jobs, screen_items, campaign_media, campaign_screens, campaign_xibo_events, campaigns, express_broadcast_screens, express_broadcasts, media, screens, restaurants, users, clients CASCADE`,
+    sql`TRUNCATE service_heartbeat, service_state, audit_log, alerts, jobs, screen_items, campaign_media, campaign_screens, campaign_xibo_events, campaigns, express_broadcast_screens, express_broadcasts, media, screens, restaurants, users, clients CASCADE`,
   );
   return handle;
 }
@@ -111,6 +111,8 @@ export async function createBench(config: Partial<WorkerConfig> = {}): Promise<B
       syncIntervalMs: 1,
       screenshotWaitMs: 1000,
       screenshotPollMs: 20,
+      // Éteints : les tests ne dépendent pas de la place libre de la machine (T66).
+      storageLimits: { lowFreeBytes: 0, reserveBytes: 0 },
       ...config,
     },
     logger,

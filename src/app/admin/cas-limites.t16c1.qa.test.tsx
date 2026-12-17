@@ -803,6 +803,8 @@ describe("T16c1 QA : textes de l'équipe Tevee hors pages", () => {
       reconcile_drift: "Écart avec Xibo",
       // T14j : nouveau type, réservé à l'équipe Tevee.
       screen_write_failed: "Écran non mis à jour par la synchro",
+      // T66 : nouveau type, réservé à l'équipe Tevee.
+      storage_low: "Place faible sur le disque",
       job_internal_error: "Erreur interne d'une tâche",
     });
     expect(alertTypeLabel("type_inconnu")).toBe("Autre alerte");
