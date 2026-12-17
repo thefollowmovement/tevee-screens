@@ -540,6 +540,174 @@ describe("client désactivé", () => {
   });
 });
 
+describe("T72 : un doute seulement tant qu'un passage peut encore être à l'écran", () => {
+  const at = (hour: string, day = "2026-11-26") => vi.setSystemTime(new Date(`${day}T${hour}:00Z`));
+  const LOST = (method: "POST" | "PUT", p = "/api/schedule") => mock.control({ type: "http", path: p, method, afterHandler: true, status: 500, times: 1 });
+  const maybe = (name: string) => `Peut-être en ce moment : ${name} (mise à jour de l'écran pas encore confirmée)`;
+  const NOTHING = "Rien pour l'instant";
+
+  it.each(["déplacée à ce soir", "en pause", "supprimée", "un écran retiré"])("échec jamais relancé, campagne %s : « Peut-être » pendant les anciennes heures seulement", async (what) => {
+    const id = await create(rule("Matinée", "09:00", "12:00"));
+    const n = { [id]: "Matinée" };
+    await worker();
+    xiboDown();
+    if (what === "en pause") await pauseCampaign(ctxA, id, { data });
+    else if (what === "supprimée") await deleteCampaign(ctxA, id, { data });
+    else await updateCampaign(ctxA, id, what === "un écran retiré" ? rule("Matinée", "09:00", "12:00", { screenIds: [ids.terrasse] }) : rule("Matinée", "18:00", "20:00"), { data, now: new Date() });
+    await workerToTheEnd();
+    expect((await check(n)).cards.Vitrine).toBe(maybe("Matinée"));
+    at("11:01"); // 12:01 à Paris
+    expect((await check(n)).cards.Vitrine).toBe(NOTHING);
+    at("17:30"); // 18:30 : rien n'a été envoyé pour ce soir
+    const evening = await check(n);
+    expect(evening.cards.Vitrine).toBe(NOTHING);
+    if (what === "déplacée à ce soir") expect(evening.lines[0]).toContain(`N'a pas pu être lancée ${F}`);
+    at("07:59", "2026-11-27");
+    expect((await check(n)).cards.Vitrine).toBe(NOTHING);
+    at("08:00", "2026-11-27"); // 9:00 le lendemain : l'ancienne version revient
+    expect((await check(n)).cards.Vitrine).toBe(maybe("Matinée"));
+  });
+
+  it("changement d'heures fait mais réponse perdue, puis panne : les deux horaires restent possibles, rien entre les deux", async () => {
+    const id = await create(rule("Matinée", "09:00", "12:00"));
+    const n = { [id]: "Matinée" };
+    await worker();
+    LOST("PUT", "/api/schedule/*");
+    await updateCampaign(ctxA, id, rule("Matinée", "18:00", "20:00"), { data, now: new Date() });
+    await worker();
+    xiboDown();
+    await workerToTheEnd();
+    expect((await check(n)).cards.Vitrine).toBe(maybe("Matinée"));
+    at("13:00");
+    expect((await check(n)).cards.Vitrine).toBe(NOTHING);
+    at("17:30");
+    const said = await check(n);
+    expect(Object.values(said.cards)).toContain(maybe("Matinée"));
+    expect(said.lines[0]).toContain("Pas à jour");
+    // Une fois la mise à jour réussie, seul le nouvel horaire compte.
+    mock.clearFaults();
+    await updateCampaign(ctxA, id, rule("Matinée", "18:00", "20:00"), { data, now: new Date() });
+    await worker();
+    xiboDown();
+    await pauseCampaign(ctxA, id, { data });
+    await workerToTheEnd();
+    at("08:30", "2026-11-27");
+    expect((await check(n)).cards.Vitrine).toBe(NOTHING);
+    at("17:30", "2026-11-27");
+    expect((await check(n)).cards.Vitrine).toBe(maybe("Matinée"));
+  });
+
+  it("création à la réponse perdue puis échec, campagne déplacée : le passage perdu reste un doute à ses heures", async () => {
+    LOST("POST");
+    const id = await create(rule("Matinée", "09:00", "12:00"));
+    const n = { [id]: "Matinée" };
+    await worker();
+    xiboDown();
+    await workerToTheEnd();
+    expect((await check(n)).lines[0]).toContain("Pas à jour");
+    await updateCampaign(ctxA, id, rule("Matinée", "18:00", "20:00"), { data, now: new Date() });
+    await workerToTheEnd();
+    expect(Object.values((await check(n)).cards)).toContain(maybe("Matinée"));
+    at("13:00");
+    expect((await check(n)).cards).toEqual({ Vitrine: NOTHING, Terrasse: NOTHING });
+    // Retour à la normale : le passage perdu est repris, un seul par écran.
+    mock.clearFaults();
+    await updateCampaign(ctxA, id, rule("Matinée", "14:00", "16:00"), { data, now: new Date() });
+    await worker();
+    at("13:30");
+    expect((await check(n)).lines[0]).toMatch(/En cours$/);
+    for (const screen of [ids.vitrine, ids.terrasse]) expect(await onAir(screen)).toHaveLength(1);
+  });
+
+  it("création refusée par Xibo : rien n'a été créé, « N'a pas pu être lancée » et « Rien »", async () => {
+    mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 422, times: 100 });
+    const n = { [await create(rule("Matinée", "09:00", "12:00"))]: "Matinée" };
+    await workerToTheEnd();
+    const said = await check(n);
+    expect(said.lines[0]).toContain("N'a pas pu être lancée");
+    expect(said.cards.Vitrine).toBe(NOTHING);
+  });
+
+  it("reprise après le créneau : pas de doute s'il est passé, un doute s'il était en pause (français, anglais)", async () => {
+    const DOUBT = /Terminé Ce créneau n'est peut-être pas passé comme prévu/;
+    const id = await create(rule("Matinée", "09:00", "12:00"));
+    const late = await create(rule("Midi", "11:00", "12:30"));
+    await worker();
+    await pauseCampaign(ctxA, late, { data });
+    await worker();
+    at("12:00"); // 13:00 : les deux créneaux sont finis
+    await pauseCampaign(ctxA, id, { data });
+    await worker();
+    xiboDown();
+    for (const c of [id, late]) await resumeCampaign(ctxA, c, { data, now: new Date() });
+    const line = (said: Said, name: string) => said.lines.find((l) => l.includes(name));
+    const step = async () => {
+      const said = await check({ [id]: "Matinée", [late]: "Midi" });
+      expect(line(said, "Matinée")).toMatch(/Terminé$/);
+      expect(line(said, "Midi")).toMatch(DOUBT);
+    };
+    await step(); // demandée
+    await workerToTheEnd();
+    await step(); // en échec
+    await db().update(users).set({ locale: "en" });
+    await as("a");
+    const english = await home();
+    expect(line(english, "Matinée")).toMatch(/Finished$/);
+    expect(line(english, "Midi")).toMatch(/Finished This time slot may not have played as planned/);
+  });
+
+  it("diffusion express à la réponse perdue : « Mise à jour », puis « Peut-être » jusqu'à sa fin, arrêt compris ; retirée ensuite", async () => {
+    const X = "Diffusion express : Promo café";
+    LOST("POST");
+    const id = await launch([ids.vitrine], 120);
+    const n = { [id]: X };
+    await runNextJob(deps, JOB_HANDLERS);
+    xiboDown();
+    const said = await check(n);
+    expect(said.lines[0]).toMatch(/Mise à jour Mise à jour des écrans en cours…$/);
+    expect(said.cards).toEqual({ Vitrine: maybe(X), Terrasse: NOTHING });
+    await db().update(users).set({ locale: "en" });
+    await as("a");
+    expect((await home()).lines[0]).toMatch(/Updating Updating your screens/);
+    expect((await home()).cards.Vitrine).toMatch(/^Maybe on right now: /);
+    await db().update(users).set({ locale: "fr" });
+    await as("a");
+    await cancelExpressBroadcast(ctxA, id, { data, now: new Date() });
+    await workerToTheEnd();
+    expect((await check(n)).cards.Vitrine).toBe(maybe(X));
+    at("11:31"); // fin passée
+    expect((await check(n)).cards.Vitrine).toBe(NOTHING);
+    at("10:00");
+    mock.clearFaults();
+    await workerToTheEnd();
+    advance(15 * MIN);
+    await worker();
+    expect(await onAir(ids.vitrine)).toEqual([]);
+    expect((await check(n)).cards.Vitrine).toBe(NOTHING);
+  });
+
+  it("qui voit quoi : réponse perdue chez A, rien chez B ; gérant de Bastille, rien de Montmartre", async () => {
+    const seul = await create(rule("Montée seule", "09:00", "12:00", { screenIds: [ids.terrasse] }));
+    LOST("POST");
+    const partagee = await create(rule("Partagée", "09:00", "12:00"));
+    await worker();
+    xiboDown();
+    for (const id of [seul, partagee]) await updateCampaign(ctxA, id, rule(id === seul ? "Montée seule" : "Partagée", "18:00", "20:00", id === seul ? { screenIds: [ids.terrasse] } : {}), { data, now: new Date() });
+    await workerToTheEnd();
+    expect((await home()).cards.Terrasse).toMatch(/Montée seule/);
+    await db().update(users).set({ limitedToRestaurants: true }).where(eq(users.id, f.ids.userA));
+    await db().insert(userRestaurants).values({ userId: f.ids.userA, restaurantId: ids.bastille, clientId: f.ids.A });
+    await as("a");
+    const manager = await check({ [partagee]: "Partagée" });
+    expect(Object.keys(manager.cards)).toEqual(["Vitrine"]);
+    expect(manager.html).not.toMatch(/Montée|Terrasse|Montmartre/);
+    await as("b");
+    const other = await home();
+    expect(other.cards).toEqual({ "Four secret": NOTHING });
+    expect(other.html).not.toMatch(/Partagée|Montée|Vitrine|Terrasse/);
+  });
+});
+
 describe("qui voit quoi, langue, nuit, changements d'heure", () => {
   it("client B : la page de A ne change pas quand tout échoue chez B, et inversement", async () => {
     const before = text((await home()).html);
