@@ -213,6 +213,22 @@ describe("restauration", () => {
       expect(readdirSync(cible)).toEqual(["media"]);
     });
 
+    it("pg_restore arrêté avant que la commande voie l'arrêt (terminal) : base vide, complète, ou à quelqu'un d'autre ; un vrai échec reste un échec", async () => {
+      const suite = (apres: DatabaseInfo) => vi.fn(async () => apres).mockResolvedValueOnce(VIDE);
+      for (const fin of [{ code: null }, { code: 1, stderr: "pg_restore: terminated by user" }]) {
+        const run: RunTool = async (commande, args, options) => (args[0] === "--version" ? faux()(commande, args, options) : { stdout: "", stderr: "", ...fin });
+        expect(await message(restaurer({ run, inspect: suite(VIDE) }))).toMatch(/commande interrompue : la base est restée vide/);
+        expect(await message(restaurer({ run, inspect: suite({ ...INFO, lastMigration: null }) }))).toMatch(/ne correspond pas à la sauvegarde : un autre programme/);
+        expect(existsSync(cible)).toBe(false);
+        expect(await restaurer({ run, inspect: suite(INFO) })).toMatchObject({ stoppedTooLate: true });
+        rmSync(cible, { recursive: true });
+      }
+      const echec = faux({ code: 1, stderr: "relation already exists" });
+      expect(await message(restaurer({ run: echec, inspect: suite(INFO) }))).toMatch(/a échoué \(code 1\)/);
+      const coupe: RunTool = async (commande, args, options) => (args[0] === "--version" ? faux()(commande, args, options) : { code: null, stdout: "", stderr: "" });
+      expect(await message(sauver(MAINTENANT, { run: coupe }))).toBe("commande interrompue.");
+    });
+
     it("un programme qui finit bien malgré l'arrêt est une réussite, pas une interruption", async () => {
       const bin = path.join(dossier, "bin");
       mkdirSync(bin);
@@ -252,4 +268,16 @@ describe("lecture du dossier par le worker", () => {
     await expect(readBackups(sauvegardes, MAINTENANT)).rejects.toThrow();
     chmodSync(sauvegardes, 0o700);
   });
+});
+
+it("guide : le bloc « code d'avant les sauvegardes » est complet, dans l'ordre, avant le bloc normal, sans rien supprimer", () => {
+  const guide = readFileSync(path.resolve(import.meta.dirname, "../../../../docs/installation.md"), "utf8");
+  const partie = guide.slice(guide.indexOf("\n## Revenir en arrière"), guide.indexOf("\n## Pannes courantes"));
+  const debut = partie.indexOf("```sh\n");
+  const bloc = partie.slice(debut, partie.indexOf("\n```", debut));
+  const places = ["npm run restore -- ", "git checkout CODE-NOTE", "npm ci", "npm run db:migrate    #", "npm run build", "exit"].map((c) => bloc.indexOf(`\n${c}`));
+  expect(places).not.toContain(-1);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
+  expect(bloc).not.toMatch(/dropdb|\brm\b/);
+  expect(partie.indexOf("```bash\nsudo -iu tevee")).toBeGreaterThan(debut);
 });
