@@ -1,8 +1,9 @@
 // QA T57 — usage normal après la protection contre le double appui : deux
 // lignes différentes touchées coup sur coup, éléments retirés à la suite au
 // rythme d'une personne (650 ms) alors que le serveur est lent, triple appui,
-// coupure du réseau. Compte en anglais de l'« Atelier Trois Appuis » (écran de
-// Sud et campagne « Promo partagée », remis en état à la fin).
+// coupure du réseau. Compte en anglais du « Comptoir des Voisins », un client à
+// part par format d'écran (scripts/e2e-voisins.ts, T75b) : aucun autre parcours
+// ne touche à son écran ni à sa campagne.
 // Lancer : npm run build puis
 //   PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome npx playwright test e2e/qa-double-clic-voisins.spec.ts
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test";
@@ -18,7 +19,7 @@ async function open(browser: Browser, info: TestInfo, path: string, n: number): 
   });
   const page = await context.newPage();
   await page.goto("/connexion");
-  await page.getByLabel("E-mail").fill(`english.${info.project.name}@trois-appuis.example.com`);
+  await page.getByLabel("E-mail").fill(`english.${info.project.name}@voisins.example.com`);
   await page.getByLabel("Mot de passe").fill(DEMO_PASSWORD);
   await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page).toHaveURL(/\/ecrans$/);
@@ -54,7 +55,7 @@ async function slowActions(page: Page, delay: number | "cut") {
 }
 
 test("QA T57 modifier l'écran (anglais) : deux lignes coup sur coup, trois « Remove » à 650 ms avec un serveur lent, triple appui", async ({ browser }, info) => {
-  const page = await open(browser, info, `/ecrans/e2e-screen-1-trois-appuis-${info.project.name}`, 10);
+  const page = await open(browser, info, `/ecrans/e2e-screen-voisins-${info.project.name}`, 10);
   const items = page.getByTestId("element-ecran");
   const names = () => items.getByRole("heading").allTextContents();
   const remove = () => items.first().getByRole("button", { name: /^Remove “/ });
