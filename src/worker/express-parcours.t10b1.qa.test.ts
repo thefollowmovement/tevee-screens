@@ -302,20 +302,25 @@ describe("QA T10b1 — parcours complet lancer → worker → arrêter → retra
 });
 
 describe("QA T10b1 — parcours avec pannes du Xibo simulé", () => {
-  it("Xibo en panne (500) à chaque essai : « N'a pas pu être lancée », message clair, pas d'arrêt possible", async () => {
+  it("Xibo en panne (500) à chaque essai : « Peut-être en cours », puis « N'a pas pu être lancée », message clair, pas d'arrêt possible", async () => {
     mock.control({ type: "http", path: "/api/schedule", method: "POST", status: 500 });
     expect(await launch(form({ screenIds: [ids.vitrine] }))).toMatchObject({ status: "ok" });
     const b = await lastOf(f.ids.A);
     await runAll();
     mock.clearFaults();
     expect((await row(b.id)).status).toBe("failed");
-    const view = (await viewOf(ctx.a, b.id))!;
-    expect(view).toMatchObject({ statusLabel: "N'a pas pu être lancée", canCancel: false, message: EXPRESS_MESSAGES.failed });
-    expect(`${view.statusLabel} ${view.message} ${view.endLabel}`).not.toMatch(JARGON);
+    // T74 : panne à la création, on ne sait pas si elle a eu lieu ; certain seulement après le retrait.
+    const doubt = (await viewOf(ctx.a, b.id))!;
+    expect(doubt).toMatchObject({ statusLabel: "Peut-être en cours", canCancel: false });
+    expect(`${doubt.statusLabel} ${doubt.message}`).not.toMatch(JARGON);
     const refused = await cancel(b.id, f.ids.A);
     expect(refused).toEqual({ status: "error", message: EXPRESS_ALREADY_OVER_MESSAGE });
     // Ménage de ce qui a pu rester (layout publié avant l'échec).
+    await scheduleExpressCleanups(deps);
     await runAll();
+    const view = (await viewOf(ctx.a, b.id))!;
+    expect(view).toMatchObject({ statusLabel: "N'a pas pu être lancée", canCancel: false, message: EXPRESS_MESSAGES.failed });
+    expect(`${view.statusLabel} ${view.message} ${view.endLabel}`).not.toMatch(JARGON);
   });
 
   it("jeton expiré : renouvelé, la diffusion passe « En cours »", async () => {
