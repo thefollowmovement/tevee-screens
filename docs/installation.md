@@ -265,6 +265,8 @@ sudo ls -lh /var/backups/tevee
 
 Aucune commande ne doit afficher d'erreur, et les deux fichiers ne doivent pas être vides. Chaque sauvegarde a sa date et n'écrase pas les autres : supprimez les plus anciennes quand le disque se remplit. `.env.local` n'est pas dans cette sauvegarde : gardez-en une copie en lieu sûr.
 
+Si la connexion à la machine (SSH) coupe pendant la sauvegarde, reconnectez-vous et reprenez à la ligne `JOUR=` : la date est oubliée à chaque coupure.
+
 **2. Noter la version actuelle, puis prendre la nouvelle.**
 
 ```bash
@@ -296,7 +298,19 @@ git fetch
 git checkout main
 ```
 
-Puis vérifiez avec `ls package.json` après le `git pull`. Si `npm run db:migrate` annonce une base « plus récente », `main` est en retard sur l'essai : revenez à `develop` avec `git checkout develop`, et attendez. Pour de vrais clients, le plus propre est de repartir d'une base et d'un dossier de fichiers vides.
+Après le `git pull`, tapez `ls package.json`. Si ce fichier est introuvable, ou si `npm run db:migrate` annonce une base « plus récente », `main` est encore vide ou en retard sur l'essai. Revenez alors à `develop` jusqu'au bout, sinon le site reste coupé :
+
+```bash
+git checkout develop
+git pull --ff-only
+npm ci
+npm run db:migrate
+npm run build
+exit
+sudo systemctl start tevee-app tevee-worker
+```
+
+Pour de vrais clients, le plus propre est de repartir d'une base et d'un dossier de fichiers vides.
 
 Si vous oubliez `npm run db:migrate`, l'application et le worker refusent de démarrer et l'écrivent dans leur journal.
 
@@ -314,7 +328,7 @@ sudo ls -lh "/var/backups/tevee/base-$JOUR.dump" "/var/backups/tevee/fichiers-$J
 sudo -u postgres dropdb tevee
 sudo -u postgres createdb --owner=tevee --encoding=UTF8 --template=template0 tevee
 sudo cat "/var/backups/tevee/base-$JOUR.dump" | sudo -u postgres pg_restore --dbname=tevee --exit-on-error
-sudo mv /var/lib/tevee-screens /var/lib/tevee-screens.avant-retour
+sudo mv /var/lib/tevee-screens "/var/lib/tevee-screens.avant-retour-$(date +%Y-%m-%d-%Hh%M)"
 sudo tar -C /var/lib -xf "/var/backups/tevee/fichiers-$JOUR.tar"
 
 # Code : remplacez CODE-NOTE par le code noté pendant la mise à jour
@@ -329,7 +343,7 @@ exit
 sudo systemctl start tevee-app tevee-worker
 ```
 
-Quand tout va bien, supprimez `/var/lib/tevee-screens.avant-retour`. Pour la mise à jour suivante, revenez d'abord sur la version suivie : `git checkout develop` (installation d'essai) ou `git checkout main` (version validée), avant `git pull --ff-only`.
+Quand tout va bien, supprimez le dossier `/var/lib/tevee-screens.avant-retour-…` (son nom finit par la date du retour ; `ls /var/lib` le montre). Pour la mise à jour suivante, revenez d'abord sur la version suivie : `git checkout develop` (installation d'essai) ou `git checkout main` (version validée), avant `git pull --ff-only`.
 
 ## Pannes courantes
 
