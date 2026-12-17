@@ -220,7 +220,8 @@ const lines = (html: string) => html.split('<li data-testid="diffusion"').slice(
 
 const ACTIVE = ["pending", "running", "waiting"];
 async function jobsOf(id: string) {
-  return (await f.handle.db.select().from(jobs)).filter((j) => j.type === "sync_express" && j.payload.broadcastId === id);
+  // Trié : sans cela, la base peut rendre les lignes dans n'importe quel ordre et `.at(-1)` n'est pas la plus récente.
+  return (await f.handle.db.select().from(jobs).orderBy(jobs.createdAt, jobs.id)).filter((j) => j.type === "sync_express" && j.payload.broadcastId === id);
 }
 const activeJobsOf = async (id: string) => (await jobsOf(id)).filter((j) => ACTIVE.includes(j.status));
 const lineFor = (html: string, id: string) => lines(html).find((l) => l.includes(`value="${id}"`));
