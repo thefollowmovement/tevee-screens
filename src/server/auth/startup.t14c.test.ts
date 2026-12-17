@@ -3,6 +3,14 @@
 // long s'il est renseigné. Messages clairs, sans mot de passe ni secret.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// T63 : au démarrage, l'app vérifie aussi que la base PostgreSQL est à jour
+// (testé dans migration-etat.t63.test.ts). Ici aucune base n'écoute : réponse
+// « à jour », pour ne pas attendre les essais de connexion.
+vi.mock("@/server/db/migration-state", async (original) => ({
+  ...(await original<typeof import("@/server/db/migration-state")>()),
+  readPostgresMigrationState: async () => ({ status: "current" }),
+}));
+
 const SECRET = "s".repeat(32);
 const MOT_DE_PASSE = "MotDePasse-Factice-42";
 

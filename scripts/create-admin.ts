@@ -6,10 +6,16 @@
 //   npm run create-admin -- --email a@b.fr --password '…' [--name "Mehdi"]
 //   … --force-postgres                            → obligatoire pour une base PostgreSQL
 //
+// Lit .env.local (comme le worker). Refuse, avant de demander quoi que ce soit,
+// une base en mémoire ou absente, et une base PostgreSQL en retard (T63).
+//
 // Préférer l'invite : un mot de passe passé en argument reste dans
 // l'historique du terminal. Le mot de passe n'est jamais affiché.
 import { createInterface, type Interface } from "node:readline";
-import { createAdmin } from "@/server/auth/bootstrap";
+import { checkAdminDatabase, createAdmin } from "@/server/auth/bootstrap";
+import { ValidationError } from "@/server/auth/errors";
+import { DatabaseConfigError } from "@/server/db/database-url";
+import { describeDatabaseError } from "@/server/db/migration-state";
 
 function argValue(name: string): string | undefined {
   const args = process.argv.slice(2);
@@ -41,23 +47,25 @@ async function ask(question: string, hidden = false): Promise<string> {
   const next = await lines!.next();
   hideInput = false;
   if (hidden) process.stdout.write("\n");
-  if (next.done) throw new Error("Entrée terminée avant la fin des questions.");
+  if (next.done) throw new ValidationError("Entrée terminée avant la fin des questions.");
   // Le mot de passe est gardé tel quel (espaces compris), comme avec --password.
   return hidden ? next.value : next.value.trim();
 }
 
 async function main() {
+  const options = { forcePostgres: process.argv.includes("--force-postgres") };
+  await checkAdminDatabase(process.env.DATABASE_URL, options);
   const email = argValue("--email") ?? (await ask("E-mail de l'admin : "));
   let password = argValue("--password");
   if (password === undefined) {
     password = await ask("Mot de passe (12 caractères minimum) : ", true);
     const confirm = await ask("Confirmez le mot de passe : ", true);
-    if (confirm !== password) throw new Error("Les deux mots de passe ne correspondent pas.");
+    if (confirm !== password) throw new ValidationError("Les deux mots de passe ne correspondent pas.");
   }
   const result = await createAdmin(
     process.env.DATABASE_URL,
     { email, password, name: argValue("--name") },
-    { forcePostgres: process.argv.includes("--force-postgres") },
+    options,
   );
   if (result.created) {
     console.log(`Compte admin créé pour ${email.trim().toLowerCase()}.`);
@@ -69,7 +77,10 @@ async function main() {
 
 main()
   .catch((error: unknown) => {
-    console.error("Échec :", error instanceof Error ? error.message : "erreur inconnue");
+    // Seuls nos propres messages sont recopiés : ceux de la base peuvent citer
+    // l'adresse, l'utilisateur ou les valeurs d'une requête.
+    const known = error instanceof DatabaseConfigError || error instanceof ValidationError;
+    console.error("Échec :", known ? error.message : describeDatabaseError(error));
     process.exitCode = 1;
   })
   .finally(() => rl?.close());

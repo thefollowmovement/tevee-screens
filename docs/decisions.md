@@ -1620,3 +1620,18 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
 - **Filtre par restaurant** : le bloc garde tous les écrans, comme le résumé et les alertes (T15b2).
 - **Performance** : les lectures de la page Planning s'ajoutent, en nombre fixe quel que soit le nombre d'écrans et de campagnes (test T37), lues en même temps que le reste.
 - **Tests** : `src/app/aujourdhui.t62.test.tsx`, `src/server/planning/phase.t62.test.ts`.
+
+## 2026-12-17 — T63 : installer et mettre à jour
+- **`npm run db:migrate`** est la seule façon de mettre à jour une vraie base PostgreSQL. Ni l'app, ni le worker, ni `create-admin` ne le font en douce (`db:seed -- --force-postgres`, réservé aux essais, n'a pas changé). Toutes les mises à jour passent ensemble ou pas du tout (une seule transaction). Deux lancements en même temps passent l'un après l'autre : verrou consultatif PostgreSQL `1953327463` (« tmig »), différent de celui du worker.
+- **Base en retard = refus de démarrer** (PostgreSQL) : l'app et le worker s'arrêtent avec le code 1 et un message qui renvoie vers `npm run db:migrate`. Base plus récente que le code : avertissement seulement.
+- **Comparaison** (`src/server/db/migration-state.ts`) : même règle que Drizzle, seule compte la date de la dernière mise à jour enregistrée. Le journal `drizzle/meta/_journal.json` est importé dans le code, donc connu de l'app construite. La vérification ne fait que lire.
+- **Base injoignable au démarrage de l'app** : essais pendant 10 s au plus, puis avertissement et démarrage (PostgreSQL peut démarrer après l'app). Le worker, lui, s'arrête, et systemd le relance.
+- **Règle « base brute » inchangée** : le module de vérification vit dans `src/server/db` et n'exporte aucun accès à la base, seulement un état et des messages.
+- **Messages d'erreur** : jamais le texte d'origine de PostgreSQL (il peut citer l'adresse ou l'utilisateur), seulement une explication et le code.
+- **`create-admin`** lit `.env.local` et refuse, avant toute question, une base en mémoire, absente ou en retard.
+- **Une mise à jour qui échoue** : la commande relit la base et n'écrit « Rien n'a été enregistré » que si c'est vérifié.
+- **Version installée** : `develop` pour une installation d'essai tant que `main` ne contient pas l'application, `main` ensuite.
+- **Node 22.9 au moins** (`engines.node`) : `npm run worker`, `db:migrate` et `create-admin` utilisent `--env-file-if-exists`, arrivé avec cette version.
+- **Guide `docs/installation.md`** : systemd choisi faute de réponse, Docker possible plus tard. systemd et nginx n'ont pas pu être essayés.
+- **Limites** : si la base est injoignable plus de 10 s puis revient en retard, l'app tourne sans l'avoir vu (le worker, lui, refuse). Le contenu des mises à jour n'est pas comparé, seulement leur date (comme Drizzle). Pas de retour en arrière automatique : il faut restaurer la sauvegarde.
+- **Tests** : `migration-etat.t63`, `scripts-base.t63` (`src/server/db`), `demarrage-base.t63` (`src/server/auth`), `base-en-retard.t63` (`src/worker`).

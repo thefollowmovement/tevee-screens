@@ -1,4 +1,4 @@
-// Réservé aux scripts (db:seed, create-admin) : jamais importé par l'app.
+// Réservé aux scripts (db:seed, db:migrate, create-admin) : jamais importé par l'app.
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { resolveDatabaseTarget } from "./client";
