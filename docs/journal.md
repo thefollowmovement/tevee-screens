@@ -2,7 +2,7 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
-## 2026-12-17 15:30 — Session automatique
+## 2026-12-17 15:20 — Session automatique
 - Tickets fusionnés (4), tous relecteur **APPROUVÉ** et QA **VALIDÉ** (commit de fusion 21ce111) :
   - **T76 — un écran dit « arrêté » qui diffusait encore** (1 tour). Défaut ancien, trouvé pendant la relecture de T68.
     - **Avant** : dans un cas rare (mise en page supprimée dans Xibo, puis panne au mauvais moment, puis client désactivé), l'écran continuait à diffuser alors que la fiche disait « arrêté », sans alerte.
