@@ -2,7 +2,7 @@
 
 Ce guide s'adresse à quelqu'un qui sait copier des commandes dans un terminal Linux, sans être développeur.
 
-**Ce qui a été essayé** : la création de la base, sa mise à jour, la création de l'admin, les refus de démarrer, le worker (avec le Xibo simulé), la sauvegarde et la restauration, sur PostgreSQL 16. **Les parties systemd et nginx n'ont pas pu être essayées** : avancez pas à pas et vérifiez chaque étape. systemd a été choisi faute de réponse sur ce point ; Docker reste possible plus tard.
+**Ce qui a été essayé** : la création de la base, sa mise à jour, la création de l'admin, les refus de démarrer, le worker (avec le Xibo simulé), le démarrage de l'application construite, la sauvegarde et la restauration, sur PostgreSQL 16. **Les parties systemd et nginx n'ont pas pu être essayées** : avancez pas à pas et vérifiez chaque étape. systemd a été choisi faute de réponse sur ce point ; Docker reste possible plus tard.
 
 **Copiez les commandes une par une**, et lisez ce qui s'affiche avant de passer à la suivante.
 

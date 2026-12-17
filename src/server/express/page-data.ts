@@ -4,11 +4,11 @@
 // écrit ici ; aucune lecture du serveur des écrans (tout vient de notre base).
 import "server-only";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
-import { getDataAccess, type AccessContext, type DataAccess } from "@/server/auth";
+import { getDataAccess, type AccessContext } from "@/server/auth";
 import { thumbnailUrl } from "@/server/campaigns/overview";
 import { listLibrary } from "@/server/media/library";
 import { toParisInputValue } from "@/server/publish/period";
-import { offlineThresholdMinutes } from "@/server/screens/overview";
+import { offlineThresholdMinutes, resolveHeartbeat, type ScreenStateOptions } from "@/server/screens/overview";
 import { computeScreenState, type ScreenDisplayState } from "@/server/screens/status";
 import { parseExpressEnd } from "./end-input";
 import { expressOverview, expressReplacementPreview, type ExpressOverview, type ExpressReplacementView } from "./overview";
@@ -25,6 +25,7 @@ export const EXPRESS_SCREEN_STATE_LABELS: Record<ScreenDisplayState, string> = {
   downloading: expressScreenStateLabel("downloading"),
   offline: expressScreenStateLabel("offline"),
   missing: expressScreenStateLabel("missing"),
+  unknown: expressScreenStateLabel("unknown"),
 };
 
 /** Raison affichée sous un écran qu'une diffusion n'accepterait pas encore. */
@@ -46,7 +47,7 @@ export interface ExpressScreenChoice {
   /** Accepté par le service (écran préparé) : sinon grisé, avec `notReadyReason`. */
   ready: boolean;
   notReadyReason: string | null;
-  /** Coché à l'ouverture : prêt ET en ligne (un écran hors ligne est décoché). */
+  /** Coché à l'ouverture : prêt ET en ligne, ou d'état inconnu (T65) ; un écran hors ligne est décoché. */
   checkedByDefault: boolean;
 }
 
@@ -101,12 +102,13 @@ export function suggestedEnd(now: Date): Date {
 export async function loadExpressPage(
   ctx: AccessContext,
   now: Date,
-  options: { data?: DataAccess; offlineAfterMinutes?: number; locale?: Locale } = {},
+  options: ScreenStateOptions = {},
 ): Promise<ExpressPageData> {
   const data = options.data ?? getDataAccess();
   const locale = options.locale ?? DEFAULT_LOCALE;
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
-  const [library, screenRows, restaurantRows, prepared, overview] = await Promise.all([
+  const [heartbeat, library, screenRows, restaurantRows, prepared, overview] = await Promise.all([
+    resolveHeartbeat(data, ctx, options.heartbeat),
     listLibrary(ctx),
     data.screens.list(ctx),
     data.restaurants.list(ctx),
@@ -115,7 +117,7 @@ export async function loadExpressPage(
   ]);
   const screens = screenRows
     .map((s): ExpressScreenChoice => {
-      const state = computeScreenState(s, now, threshold);
+      const state = computeScreenState(s, now, threshold, heartbeat);
       const ready = prepared.has(s.id);
       return {
         id: s.id,
@@ -125,7 +127,7 @@ export async function loadExpressPage(
         stateLabel: expressScreenStateLabel(state, locale),
         ready,
         notReadyReason: ready ? null : translate(locale, "express.screenNotReadyNote"),
-        checkedByDefault: ready && (state === "online" || state === "downloading"),
+        checkedByDefault: ready && state !== "offline" && state !== "missing",
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, "fr"));

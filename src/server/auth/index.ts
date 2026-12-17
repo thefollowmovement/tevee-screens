@@ -23,6 +23,7 @@ import { publicationsRepository } from "./repositories/publications";
 import { restaurantsRepository } from "./repositories/restaurants";
 import { screenItemsRepository } from "./repositories/screen-items";
 import { screensRepository } from "./repositories/screens";
+import { readServiceHeartbeat, serviceHeartbeatRepository } from "./repositories/service-heartbeat";
 import { usersRepository } from "./repositories/users";
 
 export type { AccessContext } from "./context";
@@ -130,6 +131,7 @@ export function createDataAccess(db: Database) {
     restaurants: restaurantsRepository(db),
     alerts: alertsRepository(db),
     auditLog: auditLogRepository(db),
+    serviceHeartbeat: serviceHeartbeatRepository(db),
   };
 }
 
@@ -145,4 +147,13 @@ let shared: DataAccess | undefined;
 export function getDataAccess(): DataAccess {
   shared ??= createDataAccess(getSystemDatabase().db);
   return shared;
+}
+
+/**
+ * Signe de vie du worker pour la route de santé (T65), appelée sans session :
+ * seule lecture ouverte sans contexte, d'une table qui ne contient rien d'un
+ * client.
+ */
+export async function readHeartbeatWithoutSession() {
+  return readServiceHeartbeat(getSystemDatabase().db);
 }

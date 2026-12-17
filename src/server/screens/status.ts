@@ -5,13 +5,19 @@
 // Les durées sont calculées en instants (millisecondes depuis 1970), jamais en
 // heure de l'horloge murale : un changement d'heure (fin mars, fin octobre)
 // ne fausse donc pas le seuil « hors ligne après 10 minutes ».
+//
+// T65 : le silence du worker ou de Xibo ne dit rien d'un écran. Avec le signe
+// de vie du worker (`Heartbeat`), l'état est jugé à l'instant de la dernière
+// synchro réussie ; synchro trop vieille, ou tout juste reprise : « inconnu ».
+import { isFresh, screenStatesKnown, STATES_UNKNOWN_AFTER_MS, type Heartbeat } from "@/server/health/rules";
 
 /** Seuil par défaut : un écran sans contact depuis plus de 10 minutes est hors ligne. */
 export const DEFAULT_OFFLINE_AFTER_MINUTES = 10;
 
 export type ScreenMediaStatus = "up_to_date" | "downloading" | "out_of_date";
 
-export type ScreenDisplayState = "online" | "downloading" | "offline" | "missing";
+/** `unknown` : le worker ou Xibo ne répond plus (ou revient à peine), on ne sait pas. */
+export type ScreenDisplayState = "online" | "downloading" | "offline" | "missing" | "unknown";
 
 /** Libellés en français affichés à l'utilisateur. */
 export const SCREEN_STATE_LABELS: Record<ScreenDisplayState, string> = {
@@ -19,6 +25,7 @@ export const SCREEN_STATE_LABELS: Record<ScreenDisplayState, string> = {
   downloading: "Téléchargement",
   offline: "Hors ligne",
   missing: "Introuvable dans Xibo",
+  unknown: "État inconnu",
 };
 
 /**
@@ -79,9 +86,23 @@ export function isScreenOnline(
 }
 
 /**
+ * Xibo (ou le worker) revient-il d'une interruption ? Les écrans n'ont pas pu
+ * contacter Xibo pendant ce temps : on leur laisse le seuil « hors ligne »
+ * (5 minutes au moins) pour le refaire. Règle partagée avec les alertes du
+ * worker (`refreshScreenAlerts`).
+ */
+export function isResuming(heartbeat: Heartbeat, judgedAt: Date, offlineAfterMinutes: number): boolean {
+  if (!heartbeat.resumedAt) return false;
+  const graceMs = Math.max(offlineAfterMinutes * 60_000, STATES_UNKNOWN_AFTER_MS);
+  return isFresh(heartbeat.resumedAt, judgedAt, graceMs);
+}
+
+/**
  * État à afficher pour un écran enregistré en base. Le seuil est revérifié à
- * l'affichage : si le worker s'arrête, les écrans passent quand même « hors
- * ligne » au bout de `offlineAfterMinutes`.
+ * l'affichage, à l'instant de la dernière synchro réussie (`heartbeat`, T65) :
+ * le temps passé sans nouvelles du worker ou de Xibo ne compte jamais contre
+ * l'écran. Sans signe de vie du tout (`null`) : à l'instant `now`. « Introuvable »
+ * ne dépend pas du temps : gardé même quand les autres états sont inconnus.
  */
 export function computeScreenState(
   screen: {
@@ -92,10 +113,13 @@ export function computeScreenState(
   },
   now: Date,
   offlineAfterMinutes = DEFAULT_OFFLINE_AFTER_MINUTES,
+  heartbeat: Heartbeat | null = null,
 ): ScreenDisplayState {
   if (screen.xiboMissingAt) return "missing";
-  if (!isScreenOnline({ loggedIn: screen.online, lastSeenAt: screen.lastSeenAt }, now, offlineAfterMinutes)) {
-    return "offline";
+  if (!screenStatesKnown(heartbeat, now)) return "unknown";
+  const judgedAt = heartbeat?.lastSyncOkAt && heartbeat.lastSyncOkAt < now ? heartbeat.lastSyncOkAt : now;
+  if (!isScreenOnline({ loggedIn: screen.online, lastSeenAt: screen.lastSeenAt }, judgedAt, offlineAfterMinutes)) {
+    return heartbeat && isResuming(heartbeat, judgedAt, offlineAfterMinutes) ? "unknown" : "offline";
   }
   // On n'affiche « à jour » que si Xibo l'a confirmé (statut 1).
   return screen.mediaStatus === "up_to_date" ? "online" : "downloading";

@@ -44,10 +44,21 @@ export const adminFr = {
   "admin.screenState.downloading": "Téléchargement",
   "admin.screenState.offline": "Hors ligne",
   "admin.screenState.missing": "Introuvable dans Xibo",
+  "admin.screenState.unknown": "État inconnu",
 
   // --- Vue d'ensemble ---------------------------------------------------------
   "admin.overview.title": "Vue d'ensemble",
   "admin.overview.intro": "États des écrans tels que relevés par la dernière synchronisation avec Xibo.",
+  // T65 : signe de vie du programme de fond (worker) et de Xibo.
+  "admin.service.workerSilent": "Le programme de fond ne répond plus depuis {duration}.",
+  "admin.service.workerSilentHelp":
+    "Il est arrêté, bloqué, ou occupé par un très gros envoi : l'état des écrans n'est plus mis à jour, les publications attendent et aucune alerte ne part. Vérifiez sur le serveur qu'il tourne ; relancez-le s'il est arrêté ou si rien n'a bougé au bout d'une demi-heure.",
+  "admin.service.xiboUnreachable": "Xibo ne répond plus depuis {duration}.",
+  "admin.service.xiboNeverReached": "Xibo n'a encore jamais répondu au programme de fond.",
+  "admin.service.xiboUnreachableHelp":
+    "L'état des écrans n'est plus mis à jour et les changements des clients n'arrivent plus sur leurs écrans, qui gardent le contenu déjà reçu. Vérifiez que Xibo s'ouvre dans votre navigateur ; s'il s'ouvre, regardez le journal du programme de fond.",
+  "admin.service.neverStarted":
+    "Le programme de fond n'a pas encore donné signe de vie : tant qu'il ne tourne pas, l'état des écrans n'est pas mis à jour et rien n'est envoyé à Xibo. Lancez-le sur le serveur.",
   "admin.overview.newClient": "+ Nouveau client",
   "admin.overview.error.clientNotFound": "Ce client n'existe pas ou a été désactivé.",
   "admin.overview.error.mediaNotFound": "Ce média n'existe plus.",
@@ -89,6 +100,8 @@ export const adminFr = {
   "admin.overview.badge.offline.other": "{count} hors ligne",
   "admin.overview.badge.missing.one": "{count} introuvable",
   "admin.overview.badge.missing.other": "{count} introuvables",
+  "admin.overview.badge.unknown.one": "{count} état inconnu",
+  "admin.overview.badge.unknown.other": "{count} états inconnus",
   "admin.overview.col.client": "Client",
   "admin.overview.col.screens": "Écrans",
   "admin.overview.col.state": "État",

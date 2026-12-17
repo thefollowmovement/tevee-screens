@@ -3,7 +3,7 @@
 // - Écran hors ligne : une alerte ouverte par écran attribué tant qu'il est
 //   hors ligne depuis plus que le seuil (même règle que `computeScreenState`),
 //   jamais pour un dernier contact inconnu, ni dans les minutes qui suivent
-//   le retour de Xibo après une panne ;
+//   le retour de Xibo après une panne, ou du worker après un long silence (T65) ;
 //   résolue quand l'écran revient. Une coupure (« épisode » = client + dernier
 //   contact connu) n'ouvre jamais deux alertes, même si l'équipe Tevee a marqué
 //   la première comme traitée ; une nouvelle coupure en ouvre une nouvelle.
@@ -29,8 +29,9 @@ import {
 } from "@/server/alerts/types";
 import { formatPeriodDate } from "@/server/publish/period";
 import { CAPTURE_ACTIVE_MAX_AGE_MS, CAPTURE_TOO_OLD } from "@/server/screens/capture-errors";
-import { isLastSeenInFuture, isScreenOnline } from "@/server/screens/status";
+import { isLastSeenInFuture, isResuming, isScreenOnline } from "@/server/screens/status";
 import type { WorkerDeps } from "./deps";
+import { upcomingHeartbeat } from "./heartbeat";
 import { logNamedError } from "./log-text";
 import { ALERT_MESSAGE_MAX_LENGTH, truncateGraphemes } from "./text";
 
@@ -90,7 +91,11 @@ export async function refreshScreenAlerts(
     // Seules les résolutions automatiques (retour réel de Xibo) comptent, pas « Marquer comme traitée ».
     .where(and(eq(alerts.type, XIBO_UNREACHABLE_ALERT), isNull(alerts.handledByUserId)));
   const recoveredAt = recovery?.at ? new Date(recovery.at) : null;
-  const openingPaused = recoveredAt !== null && now.getTime() - recoveredAt.getTime() < thresholdMs;
+  // T65 : de même quand le worker revient d'un long silence (Xibo a pu être
+  // arrêté avec lui, sans alerte « Xibo injoignable »).
+  const openingPaused =
+    (recoveredAt !== null && now.getTime() - recoveredAt.getTime() < thresholdMs) ||
+    isResuming(await upcomingHeartbeat(deps), now, deps.config.offlineAfterMinutes);
   const rows = await deps.db
     .select({
       id: screens.id,

@@ -18,7 +18,7 @@ import {
 import { adminDateTime, adminScreenName } from "@/server/admin/format";
 import { formatPeriodDate } from "@/server/publish/period";
 import { offlineDuration } from "@/server/screens/format";
-import { offlineThresholdMinutes } from "@/server/screens/overview";
+import { offlineThresholdMinutes, resolveHeartbeat, type ScreenStateOptions } from "@/server/screens/overview";
 import { computeScreenState } from "@/server/screens/status";
 import { isAlertEmailConfigured } from "./email-config";
 import {
@@ -66,12 +66,13 @@ export interface ClientAlerts {
 export async function loadClientAlerts(
   ctx: AccessContext,
   now: Date,
-  options: { data?: DataAccess; emailConfigured?: boolean; offlineAfterMinutes?: number; locale?: Locale } = {},
+  options: ScreenStateOptions & { emailConfigured?: boolean } = {},
 ): Promise<ClientAlerts> {
   const locale = options.locale ?? "fr";
   const data = options.data ?? getDataAccess();
   const emailConfigured = options.emailConfigured ?? isAlertEmailConfigured();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
+  const heartbeat = await resolveHeartbeat(data, ctx, options.heartbeat);
   const rows = await data.alerts.list(ctx, {
     openOrResolvedSince: new Date(now.getTime() - RECENT_ALERTS_WINDOW_MS),
     limit: 200,
@@ -92,15 +93,18 @@ export async function loadClientAlerts(
     // Alerte d'un écran qui n'est plus à ce commerce : on ne l'affiche pas.
     if (alert.type === SCREEN_OFFLINE_ALERT && !screen) continue;
     const m = mediaId ? media.get(mediaId) : undefined;
+    const state = alert.type === SCREEN_OFFLINE_ALERT && screen ? computeScreenState(screen, now, threshold, heartbeat) : null;
     const offlineFor =
-      alert.type === SCREEN_OFFLINE_ALERT && screen && !alert.resolved && computeScreenState(screen, now, threshold) === "offline"
-        ? offlineDuration(screen.lastSeenAt, now, locale)
-        : null;
+      state === "offline" && screen && !alert.resolved ? offlineDuration(screen.lastSeenAt, now, locale) : null;
     const view: ClientAlertView = {
       id: alert.id,
       type: alert.type,
       level: alert.level,
-      text: clientAlertText(alert, { screenName: screen?.name ?? null, mediaName: m?.name ?? null, offlineFor }, locale),
+      text: clientAlertText(
+        alert,
+        { screenName: screen?.name ?? null, mediaName: m?.name ?? null, offlineFor, stateUnknown: state === "unknown" },
+        locale,
+      ),
       // Français : format historique « 25/10/2026 02:30 » ; anglais : « Oct 25, 2026, 2:30 AM » (heure de Paris) ;
       // été ou hiver précisé pendant l'heure répétée d'octobre (T44).
       openedAt: formatPeriodDate(alert.createdAt, locale),

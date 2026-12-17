@@ -137,7 +137,7 @@ export default async function EcranPage(props: PageProps<"/ecrans/[id]">) {
         />
         <div className="flex flex-col gap-6">
           <ScreenNow card={card} espaceClientId={espaceClientId} locale={locale} />
-          <PublicationSteps publication={publication} locale={locale} />
+          <PublicationSteps publication={publication} stateUnknown={card.state === "unknown"} locale={locale} />
           <DepotFichier screenId={content.screen.id} espaceClientId={espaceClientId} locale={locale} />
           <MiniLibrary
             screenId={content.screen.id}
@@ -231,8 +231,19 @@ const STEP_STYLE: Record<PublicationState["steps"][number]["state"], string> = {
   failed: "bg-[#FDE7E4] text-[#A11A10]",
 };
 
-/** Suivi de la dernière publication en 3 étapes (état réel de la publication en base). */
-function PublicationSteps({ publication, locale }: { publication: PublicationState; locale: Locale }) {
+/**
+ * Suivi de la dernière publication en 3 étapes (état réel de la publication en
+ * base). État de l'écran inconnu (T65) : elle attend, sans dire « hors ligne ».
+ */
+function PublicationSteps({
+  publication,
+  stateUnknown,
+  locale,
+}: {
+  publication: PublicationState;
+  stateUnknown: boolean;
+  locale: Locale;
+}) {
   const t = translator(locale);
   const requestedAt = publication.requestedAt;
   return (
@@ -258,7 +269,7 @@ function PublicationSteps({ publication, locale }: { publication: PublicationSta
               {index + 1}. {t(STEP_LABEL[step.key])}
             </span>
             <span className={`self-start rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${STEP_STYLE[step.state]}`}>
-              {t(STEP_TEXT[step.state])}
+              {t(stateUnknown && step.state === "waiting" ? "step.waitingUnknown" : STEP_TEXT[step.state])}
             </span>
           </li>
         ))}
@@ -267,7 +278,9 @@ function PublicationSteps({ publication, locale }: { publication: PublicationSta
         data-testid="message-publication"
         className={`text-sm ${publication.status === "failed" ? "font-semibold text-[#A11A10]" : "text-[#5E4F59]"}`}
       >
-        {translateRef(locale, publication.messageRef)}
+        {stateUnknown && publication.status === "waiting"
+          ? t("publication.waitingUnknown")
+          : translateRef(locale, publication.messageRef)}
       </p>
     </section>
   );
