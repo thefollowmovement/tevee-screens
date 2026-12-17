@@ -70,8 +70,8 @@ describe.skipIf(!POSTGRES_BIN)("T71 : vrai PostgreSQL", () => {
     expect(out).toMatch(/Sauvegarde terminée/);
     expect(code).toBe(0);
     const [faite] = await listBackups(sauvegardes);
-    const [{ v }] = (await sql("source", "select current_setting('server_version_num')::int / 10000 as v")) as [{ v: number }];
-    expect(faite!.manifest.versionServeur).toBe(v);
+    const [serveur] = await sql("source", "select current_setting('server_version_num')::int / 10000 as v");
+    expect(faite!.manifest.versionServeur).toBe(serveur!.v);
     sauvegarde = faite!.folder;
   }, DELAI);
 
