@@ -230,7 +230,7 @@ export async function assignInTx(
     // Rien de l'ancien client n'est « publié » pour le nouveau : instantané remis à zéro.
     await tx
       .update(screens)
-      .set({ clientId, restaurantId: targetRestaurant, publishedItems: null, publishedAt: null })
+      .set({ clientId, restaurantId: targetRestaurant, publishedItems: null, publishedAt: null, publishedByUserId: null })
       .where(eq(screens.id, id))
       .returning(),
     "écran",

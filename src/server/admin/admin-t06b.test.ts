@@ -23,6 +23,7 @@ function job(patch: Partial<Job>): Job {
     attempts: 0,
     error: null,
     createdByRole: "admin",
+    requestedByUserId: null,
     runAfter: null,
     resultUncertain: false,
     createdAt: new Date("2026-11-24T08:00:00Z"),
