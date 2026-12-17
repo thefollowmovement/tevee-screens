@@ -66,10 +66,10 @@ export const adminFr = {
   "admin.state.email.activeNone": "E-mails d'alerte : actifs, aucun envoyé pour l'instant.",
   "admin.state.email.activeLast": "E-mails d'alerte : actifs, dernier envoi réussi le {time} ({season}heure de Paris).",
   "admin.state.email.off":
-    "E-mails d'alerte : éteints. Pour les recevoir, renseignez ALERT_SMTP_URL, ALERT_EMAIL_TO et ALERT_EMAIL_FROM sur le serveur, puis relancez le programme de fond.",
+    "E-mails d'alerte : éteints. Pour les recevoir, réglez l'envoi sur le serveur (guide d'installation, « Régler les e-mails d'alerte »), puis relancez le programme de fond.",
   "admin.state.email.failing": "Attention : e-mails d'alerte en échec depuis le {time} ({season}heure de Paris).",
   "admin.state.email.failingHelp":
-    "Les alertes restent visibles sur cette page, mais ne partent plus par e-mail. Vérifiez sur le serveur les réglages ALERT_SMTP_URL, ALERT_EMAIL_TO et ALERT_EMAIL_FROM, relancez le programme de fond, puis envoyez un e-mail d'essai.",
+    "Les alertes restent visibles sur cette page, mais ne partent plus par e-mail. Vérifiez les réglages sur le serveur (guide d'installation, « Régler les e-mails d'alerte »), relancez le programme de fond, puis envoyez un e-mail d'essai.",
   "admin.state.test.button": "Envoyer un e-mail d'essai",
   "admin.state.test.waiting": "E-mail d'essai en attente d'envoi…",
   "admin.state.test.sent":

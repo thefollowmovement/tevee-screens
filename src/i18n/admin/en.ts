@@ -58,10 +58,10 @@ export const adminEn: AdminDictionary = {
   "admin.state.email.activeNone": "Alert emails: on, none sent yet.",
   "admin.state.email.activeLast": "Alert emails: on, last successful sending on {time} ({season}Paris time).",
   "admin.state.email.off":
-    "Alert emails: off. To receive them, set ALERT_SMTP_URL, ALERT_EMAIL_TO and ALERT_EMAIL_FROM on the server, then restart the background program.",
+    "Alert emails: off. To receive them, set up sending on the server (installation guide, alert emails section), then restart the background program.",
   "admin.state.email.failing": "Warning: alert emails have been failing since {time} ({season}Paris time).",
   "admin.state.email.failingHelp":
-    "Alerts still show on this page but no longer go out by email. On the server, check the ALERT_SMTP_URL, ALERT_EMAIL_TO and ALERT_EMAIL_FROM settings, restart the background program, then send a test email.",
+    "Alerts still show on this page but no longer go out by email. Check the settings on the server (installation guide, alert emails section), restart the background program, then send a test email.",
   "admin.state.test.button": "Send a test email",
   "admin.state.test.waiting": "Test email waiting to be sent…",
   "admin.state.test.sent": "Test email sent at {time} ({season}Paris time): check your inbox, and your spam folder.",
