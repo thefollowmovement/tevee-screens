@@ -34,8 +34,11 @@ export interface PostgresReel {
   port: number;
   utilisateur: string;
   motDePasse: string;
+  /** Adresse pour `utilisateur`, un compte ordinaire propriétaire des bases créées (comme dans le guide). */
   url: (base: string) => string;
   creerBase: (nom: string) => Promise<void>;
+  /** Requête du super-utilisateur, sur la base `postgres`. */
+  admin: (requete: string) => Promise<void>;
   arreter: () => Promise<void>;
 }
 
@@ -53,7 +56,7 @@ export async function demarrerPostgres(motDePasse: string): Promise<PostgresReel
     const utilisateur = "gerant_base";
     execFileSync(
       path.join(POSTGRES_BIN, "initdb"),
-      ["-D", `${dossier}/donnees`, "-U", utilisateur, `--pwfile=${secret}`, "--auth=scram-sha-256", "-E", "UTF8", "--no-sync"],
+      ["-D", `${dossier}/donnees`, "-U", "postgres", `--pwfile=${secret}`, "--auth=scram-sha-256", "-E", "UTF8", "--no-sync"],
       { ...options, stdio: "pipe" },
     );
     const port = await portLibre();
@@ -68,7 +71,7 @@ export async function demarrerPostgres(motDePasse: string): Promise<PostgresReel
     process.once("exit", tuer);
     const url = (base: string) => `postgres://${utilisateur}:${motDePasse}@127.0.0.1:${port}/${base}`;
     const admin = async (requete: string) => {
-      const client = postgres(url("postgres"), { max: 1, connect_timeout: 5 });
+      const client = postgres(`postgres://postgres:${motDePasse}@127.0.0.1:${port}/postgres`, { max: 1, connect_timeout: 5 });
       try {
         await client.unsafe(requete);
       } finally {
@@ -84,12 +87,14 @@ export async function demarrerPostgres(motDePasse: string): Promise<PostgresReel
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
     }
+    await admin(`create role ${utilisateur} login password '${motDePasse}'`);
     return {
       port,
       utilisateur,
       motDePasse,
       url,
-      creerBase: (nom) => admin(`create database "${nom}" template template0`),
+      creerBase: (nom) => admin(`create database "${nom}" owner ${utilisateur} template template0`),
+      admin,
       arreter: async () => {
         process.off("exit", tuer);
         tuer();

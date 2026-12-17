@@ -175,8 +175,8 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
     const base = createDatabase(cible);
     try {
       const session = createAuthService({ db: base.db, auth: createAuth(base.db), limiter: new LoginRateLimiter() });
-      expect((await session.signIn(ADMIN)).ok).toBe(true);
-      expect((await session.signIn({ ...ADMIN, password: "mauvais-mot-de-passe" })).ok).toBe(false);
+      expect((await session.signIn({ ...ADMIN, ip: null })).ok).toBe(true);
+      expect((await session.signIn({ ...ADMIN, password: "mauvais-mot-de-passe", ip: null })).ok).toBe(false);
     } finally {
       await base.close();
     }
@@ -211,8 +211,7 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
     const [faite] = await listBackups(sauvegardes);
     // Utilisateur sans droit de créer dans la base.
     const cible = await nouvelleBase();
-    await executer(url, "drop role if exists sans_droits");
-    await executer(url, "create role sans_droits login password 'Mdp-Factice-64'");
+    await pg.admin("create role sans_droits login password 'Mdp-Factice-64'");
     const adresse = cible.replace(pg.utilisateur, "sans_droits");
     const vide = path.join(dossier, "vide");
     mkdirSync(vide);
@@ -269,8 +268,7 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
   it("les programmes de PostgreSQL visent la base de DATABASE_URL, mot de passe spécial compris", async () => {
     dossier = mkdtempSync(path.join(os.tmpdir(), "tevee-t64-reel-"));
     const url = await nouvelleBase();
-    await executer(url, "drop role if exists special");
-    await executer(url, "create role special login superuser password 'Mdp@:/#% é'");
+    await pg.admin("create role special login superuser password 'Mdp@:/#% é'");
     const adresse = url.replace(`${pg.utilisateur}:${MOT_DE_PASSE}`, `special:${encodeURIComponent("Mdp@:/#% é")}`);
     const env = postgresToolEnv(adresse, { PATH: process.env.PATH, PGDATABASE: "autre", PGPASSWORD: "autre" });
     const r = await runTool("pg_dump", ["--no-password", "--schema-only"], { env });

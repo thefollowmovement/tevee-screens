@@ -196,14 +196,14 @@ describe("docs/installation.md suit le code", () => {
   it("mise à jour dans l'ordre : arrêt, sauvegarde, code, npm ci, migration, construction, redémarrage", () => {
     const partie = guide.slice(guide.indexOf("## Mettre à jour"), guide.indexOf("## Revenir en arrière"));
     const commandes = [...partie.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1]).join("\n");
-    const ordre = ["systemctl stop tevee-app tevee-worker", "pg_dump", "git pull", "npm ci", "npm run db:migrate", "npm run build", "systemctl start tevee-app tevee-worker"];
+    const ordre = ["systemctl stop tevee-app tevee-worker", "npm run backup", "git pull", "npm ci", "npm run db:migrate", "npm run build", "systemctl start tevee-app tevee-worker"];
     const places = ordre.map((c) => commandes.indexOf(c));
     expect(places).not.toContain(-1);
     expect(places).toEqual([...places].sort((a, b) => a - b));
   });
 
   it("les messages cités dans « Pannes courantes » sont ceux du code", () => {
-    const sources = ["src/server/db/migration-state.ts", "src/server/db/database-url.ts", "src/server/auth/startup.ts", "src/worker/lock.ts", "src/i18n/fr.ts"]
+    const sources = ["src/server/db/migration-state.ts", "src/server/db/database-url.ts", "src/server/auth/startup.ts", "src/worker/lock.ts", "src/i18n/fr.ts", "src/server/db/backup/backup.ts"]
       .map((f) => readFileSync(path.join(ROOT, f), "utf8"))
       .join("\n");
     const pannes = guide.slice(guide.indexOf("## Pannes courantes"));
@@ -217,6 +217,9 @@ describe("docs/installation.md suit le code", () => {
       "Configuration invalide, le serveur ne démarre pas",
       "Un autre worker tourne déjà sur cette base",
       "Envoi refusé par sécurité",
+      "BACKUP_DIR manquant",
+      "le dossier des sauvegardes (BACKUP_DIR) n'existe pas",
+      "pas assez de place pour la sauvegarde",
     ]) {
       expect(pannes).toContain(message);
       expect(sources).toContain(message);

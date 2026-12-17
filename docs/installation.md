@@ -2,7 +2,7 @@
 
 Ce guide s'adresse à quelqu'un qui sait copier des commandes dans un terminal Linux, sans être développeur.
 
-**Ce qui a été essayé** : la création de la base, sa mise à jour, la création de l'admin, les refus de démarrer, le worker (avec le Xibo simulé), le démarrage de l'application construite, la sauvegarde et la restauration, sur PostgreSQL 16. **Les parties systemd et nginx n'ont pas pu être essayées** : avancez pas à pas et vérifiez chaque étape. systemd a été choisi faute de réponse sur ce point ; Docker reste possible plus tard.
+**Ce qui a été essayé** : la création de la base, sa mise à jour, la création de l'admin, les refus de démarrer, le worker (avec le Xibo simulé), le démarrage de l'application construite, la sauvegarde et la restauration, sur PostgreSQL 16. **Les parties systemd (services et sauvegarde de nuit) et nginx n'ont pas pu être essayées** : avancez pas à pas et vérifiez chaque étape. systemd a été choisi faute de réponse sur ce point ; Docker reste possible plus tard.
 
 **Copiez les commandes une par une**, et lisez ce qui s'affiche avant de passer à la suivante.
 
@@ -41,11 +41,12 @@ command -v node     # /usr/bin/node (sinon, adaptez les fichiers de l'étape 7)
 ffmpeg -version     # sans ffmpeg, les vidéos partent telles quelles et sans vignette
 ```
 
-Créez l'utilisateur dédié `tevee` et le dossier des fichiers envoyés (médias, captures), **en dehors** du dossier du code :
+Créez l'utilisateur dédié `tevee`, le dossier des fichiers envoyés (médias, captures) et celui des sauvegardes, **en dehors** du dossier du code :
 
 ```bash
 sudo useradd --system --create-home --home-dir /srv/tevee --shell /bin/bash tevee
 sudo install -d -o tevee -g tevee -m 750 /var/lib/tevee-screens
+sudo install -d -o tevee -g tevee -m 700 /var/backups/tevee
 ```
 
 ## 2. Créer la base
@@ -103,6 +104,8 @@ BETTER_AUTH_SECRET=colle-ici-le-resultat-de-openssl
 BETTER_AUTH_URL=https://ecrans.example.com
 TRUSTED_PROXY_HOPS=1
 STORAGE_DIR=/var/lib/tevee-screens
+BACKUP_DIR=/var/backups/tevee
+BACKUP_KEEP_DAYS=14
 ```
 
 - `XIBO_CLIENT_ID` et `XIBO_CLIENT_SECRET` viennent de Xibo : menu Applications, ajouter une application de type « client credentials ». Le secret fait 16 caractères au moins.
@@ -110,6 +113,7 @@ STORAGE_DIR=/var/lib/tevee-screens
 - `BETTER_AUTH_URL` : l'adresse publique, obligatoirement en `https://`.
 - `TRUSTED_PROXY_HOPS=1` : un seul proxy (nginx) devant l'application.
 - `STORAGE_DIR` : le même dossier pour l'application et le worker, et jamais partagé avec une autre installation.
+- `BACKUP_DIR` : le dossier des sauvegardes, réservé à cette installation (étape 10). `BACKUP_KEEP_DAYS` : combien de jours on les garde.
 - E-mails d'alerte (facultatif) : `ALERT_SMTP_URL`, `ALERT_EMAIL_TO` et `ALERT_EMAIL_FROM`, les trois ensemble.
 - N'ajoutez pas `NODE_ENV` dans ce fichier : les services de l'étape 7 s'en chargent.
 - Évitez `$`, `#`, les guillemets et les espaces dans les valeurs.
@@ -245,33 +249,94 @@ Si certbot propose de rediriger http vers https, acceptez. Les lignes `Host`, `X
 6. Dans l'espace d'un client de test, envoyez une image puis une vidéo : la vignette doit apparaître.
 7. Redémarrez la machine (`sudo reboot`) et vérifiez que le site revient tout seul.
 
+## 10. Sauvegarde automatique
+
+Chaque nuit à 3 h 30, la base **et** les fichiers sont copiés dans `/var/backups/tevee`, sans couper le site. Les sauvegardes de plus de 14 jours sont supprimées (`BACKUP_KEEP_DAYS`), seulement après une sauvegarde réussie. Un fichier déjà sauvegardé n'est pas recopié : seule la première sauvegarde prend autant de place que tous vos médias.
+
+Premier fichier : `sudo nano /etc/systemd/system/tevee-sauvegarde.service`
+
+```ini
+[Unit]
+Description=Tevee Screens - sauvegarde
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=tevee
+Group=tevee
+WorkingDirectory=/srv/tevee/app
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node --env-file=.env.local --conditions=react-server --import tsx scripts/backup.ts
+Nice=10
+```
+
+Deuxième fichier : `sudo nano /etc/systemd/system/tevee-sauvegarde.timer`
+
+```ini
+[Unit]
+Description=Tevee Screens - sauvegarde chaque nuit
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Europe/Paris
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+`Persistent=true` : si la machine était éteinte à 3 h 30, la sauvegarde se fait au démarrage suivant.
+
+Activez la sauvegarde de nuit, puis faites-en une tout de suite pour vérifier (la deuxième commande attend la fin, sans rien afficher) :
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now tevee-sauvegarde.timer
+sudo systemctl start tevee-sauvegarde.service
+sudo journalctl -u tevee-sauvegarde -n 20 --no-pager
+```
+
+**Vérifier qu'elle a marché**, de temps en temps :
+
+```bash
+sudo journalctl -u tevee-sauvegarde -n 20 --no-pager    # « Sauvegarde terminée : … », jamais « Échec »
+sudo ls /var/backups/tevee                              # un dossier « sauvegarde-DATE » par nuit
+systemctl list-timers tevee-sauvegarde.timer            # la prochaine
+```
+
+Personne n'est prévenu si une sauvegarde échoue : il faut regarder. Un dossier qui s'appelle `sauvegarde-…` est toujours complet ; un dossier `.en-cours-…` est une sauvegarde pas finie, retiré tout seul par la suivante.
+
+**Ce que la sauvegarde ne contient pas :**
+
+- `.env.local` (mots de passe et secrets) : gardez-en une copie en lieu sûr, à refaire après chaque changement. Sans elle, il faut tout régler de nouveau.
+- Les envois de médias en cours au moment de la copie.
+- Ce qui est dans Xibo.
+
+**Une copie sur le même disque ne protège pas d'une panne de ce disque**, ni de la perte de la machine. Il faut aussi copier `/var/backups/tevee` ailleurs. Où la copier reste à décider par Mehdi ; ce doit être un endroit privé, car elle contient les comptes et les fichiers des clients.
+
+Pour faire une sauvegarde à la main à tout moment : `sudo -iu tevee`, `cd app`, `npm run backup`. Jamais avec `sudo npm run backup`.
+
 ## Mettre à jour
 
 Faites les étapes **dans cet ordre**. Le site est coupé pendant l'opération.
 
-**1. Sauvegarder et arrêter.** On arrête avant de copier : rien ne change pendant la sauvegarde.
+**1. Arrêter et sauvegarder.** On arrête d'abord : rien de ce que font les commerçants n'est perdu si vous devez revenir en arrière.
 
 La première commande peut durer **jusqu'à 20 minutes sans rien afficher** : le worker finit la tâche en cours. Laissez-la finir, n'appuyez pas sur Ctrl+C.
 
 ```bash
 sudo systemctl stop tevee-app tevee-worker
-JOUR=$(date +%Y-%m-%d-%Hh%M)
-echo "$JOUR"    # NOTEZ cette date : elle est dans le nom des deux fichiers
-sudo install -d -m 700 /var/backups/tevee
-sudo -u postgres pg_dump --format=custom tevee | sudo tee "/var/backups/tevee/base-$JOUR.dump" > /dev/null
-sudo tar -C /var/lib -cf "/var/backups/tevee/fichiers-$JOUR.tar" tevee-screens
-sudo ls -lh /var/backups/tevee
+sudo -iu tevee
+cd app
+npm run backup    # NOTEZ le dossier affiché : « Sauvegarde terminée : /var/backups/tevee/sauvegarde-… »
 ```
 
-Aucune commande ne doit afficher d'erreur, et les deux fichiers ne doivent pas être vides. Chaque sauvegarde a sa date et n'écrase pas les autres : supprimez les plus anciennes quand le disque se remplit. `.env.local` n'est pas dans cette sauvegarde : gardez-en une copie en lieu sûr.
-
-Si la connexion à la machine (SSH) coupe pendant la sauvegarde, reconnectez-vous et reprenez à la ligne `JOUR=` : la date est oubliée à chaque coupure.
+Si la commande répond « Échec de la sauvegarde », n'allez pas plus loin : corrigez ce qu'elle indique et relancez-la. Pour rouvrir le site en attendant : `exit`, puis `sudo systemctl start tevee-app tevee-worker`.
 
 **2. Noter la version actuelle, puis prendre la nouvelle.**
 
+Toujours en `tevee`, dans `/srv/tevee/app` :
+
 ```bash
-sudo -iu tevee
-cd app
 git branch --show-current     # « develop » ou « main » : la version suivie
 git rev-parse --short HEAD    # NOTEZ ce code : il sert pour revenir en arrière
 git pull --ff-only
@@ -316,34 +381,60 @@ Si vous oubliez `npm run db:migrate`, l'application et le worker refusent de dé
 
 ## Revenir en arrière
 
-À faire si la nouvelle version pose problème. **Ce qui a été fait dans l'application depuis la sauvegarde est perdu**, et les écrans peuvent garder dans Xibo des contenus que la base restaurée ne connaît plus : vérifiez ensuite la page admin « Écarts avec Xibo ».
+À faire si la nouvelle version pose problème, ou pour retrouver les données d'une sauvegarde. **Ce qui a été fait dans l'application depuis la sauvegarde disparaît du site**, et les écrans peuvent garder dans Xibo des contenus que la base restaurée ne connaît plus : vérifiez ensuite la page admin « Écarts avec Xibo ».
+
+Rien n'est supprimé : l'ancienne base et l'ancien dossier des fichiers sont **renommés**. Il faut donc de la place pour les deux. Base et fichiers viennent toujours ensemble, de la même sauvegarde.
+
+**1. Arrêter, puis mettre l'ancienne base et l'ancien dossier de côté.**
 
 ```bash
 sudo systemctl stop tevee-app tevee-worker
-
-# Base et fichiers : toujours les deux ensemble, de la même sauvegarde.
-# Remplacez DATE-NOTEE par la date notée pendant la sauvegarde.
-JOUR=DATE-NOTEE
-sudo ls -lh "/var/backups/tevee/base-$JOUR.dump" "/var/backups/tevee/fichiers-$JOUR.tar"   # les deux doivent exister
-sudo -u postgres dropdb tevee
+JOUR=$(date +%Y%m%d_%H%M)
+echo "$JOUR"    # NOTEZ cette date : elle est dans le nom de l'ancienne base et de l'ancien dossier
+sudo -u postgres psql -c "ALTER DATABASE tevee RENAME TO tevee_avant_retour_$JOUR"
 sudo -u postgres createdb --owner=tevee --encoding=UTF8 --template=template0 tevee
-sudo cat "/var/backups/tevee/base-$JOUR.dump" | sudo -u postgres pg_restore --dbname=tevee --exit-on-error
-sudo mv /var/lib/tevee-screens "/var/lib/tevee-screens.avant-retour-$(date +%Y-%m-%d-%Hh%M)"
-sudo tar -C /var/lib -xf "/var/backups/tevee/fichiers-$JOUR.tar"
+sudo mv /var/lib/tevee-screens "/var/lib/tevee-screens.avant-retour-$JOUR"
+sudo install -d -o tevee -g tevee -m 750 /var/lib/tevee-screens
+```
 
-# Code : remplacez CODE-NOTE par le code noté pendant la mise à jour
+Si `psql` répond que la base est utilisée (« is being accessed by other users »), une sauvegarde ou une autre commande tourne encore : attendez une minute et relancez cette ligne avant de continuer. Si la connexion à la machine (SSH) coupe, retapez d'abord `JOUR=` suivi de la date notée, puis reprenez à la ligne où vous étiez.
+
+**2. Remettre le code, puis la sauvegarde.** Remplacez `CODE-NOTE` par le code noté pendant la mise à jour, et `DATE-NOTEE` par la fin du nom de la sauvegarde choisie. Pour garder la version actuelle et retrouver seulement les données, sautez les lignes `git checkout`, `npm ci` et `npm run build`.
+
+```bash
 sudo -iu tevee
 cd app
 git checkout CODE-NOTE
 npm ci
-npm run db:migrate            # doit répondre « La base est déjà à jour. »
+ls /var/backups/tevee
+npm run restore -- /var/backups/tevee/sauvegarde-DATE-NOTEE --force-postgres
+npm run db:migrate            # après « git checkout » : doit répondre « La base est déjà à jour. »
 npm run build
 exit
+```
 
+`npm run restore` vérifie la sauvegarde avant d'écrire, et refuse une base ou un dossier qui contient déjà quelque chose. Si elle affiche « Échec », ne redémarrez pas : lisez le message, corrigez, puis relancez-la.
+
+**Pour abandonner et tout remettre comme avant ce retour**, sautez la suite de l'étape 2, tapez `exit`, puis (avec la date notée à la place de `DATE`) :
+
+```bash
+sudo -u postgres psql -c "ALTER DATABASE tevee RENAME TO tevee_essai_DATE"
+sudo -u postgres psql -c "ALTER DATABASE tevee_avant_retour_DATE RENAME TO tevee"
+sudo mv /var/lib/tevee-screens /var/lib/tevee-screens.essai-DATE
+sudo mv /var/lib/tevee-screens.avant-retour-DATE /var/lib/tevee-screens
+```
+
+Si vous aviez changé de code (`git checkout CODE-NOTE`), reprenez aussi la version d'avant, en `tevee` dans `app` : `git checkout develop` (ou `main`), `npm ci`, `npm run build`.
+
+**3. Redémarrer.**
+
+```bash
 sudo systemctl start tevee-app tevee-worker
 ```
 
-Quand tout va bien, supprimez le dossier `/var/lib/tevee-screens.avant-retour-…` (son nom finit par la date du retour ; `ls /var/lib` le montre). Pour la mise à jour suivante, revenez d'abord sur la version suivie : `git checkout develop` (installation d'essai) ou `git checkout main` (version validée), avant `git pull --ff-only`.
+Gardez l'ancienne base et l'ancien dossier plusieurs jours. Quand vous êtes sûr de ne plus en avoir besoin, libérez la place, avec la date notée : `sudo -u postgres dropdb tevee_avant_retour_DATE`, puis `sudo rm -r /var/lib/tevee-screens.avant-retour-DATE`.
+
+Pour la mise à jour suivante, revenez d'abord sur la version suivie : `git checkout develop` (installation d'essai) ou `git checkout main` (version validée), avant `git pull --ff-only`.
 
 ## Pannes courantes
 
@@ -367,6 +458,8 @@ Le premier réflexe est de lire le journal : `sudo journalctl -u tevee-app -n 50
 | Erreur « 413 » pendant l'envoi d'un média | `client_max_body_size` manque ou est trop petit dans nginx. |
 | « Envoi refusé par sécurité » pendant l'envoi d'un média | Vérifiez les lignes `Host` et `X-Forwarded-Host` de nginx. |
 | Les pages s'affichent, mais rien n'arrive sur les écrans | Le worker est arrêté, ou Xibo ne répond pas : lisez le journal de `tevee-worker`. |
+| « BACKUP_DIR manquant » ou « le dossier des sauvegardes (BACKUP_DIR) n'existe pas » | Ajoutez `BACKUP_DIR=/var/backups/tevee` dans `.env.local` (étape 4), et créez le dossier avec la commande de l'étape 1. |
+| « pas assez de place pour la sauvegarde » | `sudo ls /var/backups/tevee`, puis supprimez la plus ancienne : `sudo rm -r /var/backups/tevee/sauvegarde-DATE`. Gardez toujours la plus récente. |
 | Vidéos sans vignette | `ffmpeg` manque : `sudo apt install ffmpeg`, puis redémarrez les deux services. |
 
 Après un changement dans `.env.local` : `sudo systemctl restart tevee-app tevee-worker`.

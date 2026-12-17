@@ -1,0 +1,41 @@
+// T64 : docs/installation.md (sauvegarde, retour en arrière) suit le code.
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, it } from "vitest";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+const lire = (fichier: string) => readFileSync(path.join(ROOT, fichier), "utf8");
+const guide = lire("docs/installation.md");
+const partie = (titre: string) => {
+  const debut = guide.indexOf(`## ${titre}`);
+  expect(debut).toBeGreaterThan(-1);
+  return guide.slice(debut, guide.indexOf("\n## ", debut + 1));
+};
+const commandes = (texte: string) => [...texte.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1]).join("\n");
+
+it("service de nuit : mêmes options que npm run backup, utilisateur tevee, rattrapage après un arrêt", () => {
+  const section = partie("10. Sauvegarde automatique");
+  const script = /ExecStart=.* (\S+)$/m.exec(section)![1]!;
+  expect(existsSync(path.join(ROOT, script))).toBe(true);
+  expect((JSON.parse(lire("package.json")) as { scripts: Record<string, string> }).scripts.backup).toContain(`--conditions=react-server --env-file-if-exists=.env.local ${script}`);
+  for (const ligne of ["Type=oneshot", "User=tevee", "WorkingDirectory=/srv/tevee/app", "--env-file=.env.local --conditions=react-server --import tsx", "OnCalendar=*-*-* 03:30:00 Europe/Paris", "Persistent=true"]) {
+    expect(section).toContain(ligne);
+  }
+  expect(section).toMatch(/ne contient pas[\s\S]*\.env\.local/);
+});
+
+it("le dossier des sauvegardes est créé pour tevee, au chemin réglé dans .env.local", () => {
+  const dossier = /^BACKUP_DIR=(.+)$/m.exec(guide)![1]!;
+  expect(guide).toContain(`sudo install -d -o tevee -g tevee -m 700 ${dossier}\n`);
+  expect(lire(".env.example")).toMatch(/^BACKUP_KEEP_DAYS=14$/m);
+});
+
+it("revenir en arrière : on renomme, on ne supprime jamais ; tout est prêt avant la restauration", () => {
+  const texte = commandes(partie("Revenir en arrière"));
+  expect(texte).not.toMatch(/dropdb|DROP|\brm\b/i);
+  const ordre = ["systemctl stop", "RENAME TO tevee_avant_retour_", "createdb --owner=tevee", "sudo mv /var/lib/tevee-screens ", "install -d -o tevee", "git checkout CODE-NOTE", "npm ci", "npm run restore -- /var/backups/tevee/sauvegarde-DATE-NOTEE --force-postgres", "npm run db:migrate", "npm run build", "systemctl start"];
+  const places = ordre.map((c) => texte.indexOf(c));
+  expect(places).not.toContain(-1);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
+});

@@ -13,9 +13,9 @@ backup({ env: process.env, signal: stop.signal })
   .then(({ folder, manifest, copied, ignored, removed, cleanupError }) => {
     const { nombre, octets } = manifest.fichiers;
     console.log(`Sauvegarde terminée : ${folder}`);
-    console.log(
-      `Base : ${formatBytes(manifest.base.octets)}. Fichiers : ${nombre} (${formatBytes(octets)}), dont ${copied.count} copié${plural(copied.count)} (${formatBytes(copied.bytes)}) ; les autres étaient déjà dans la sauvegarde précédente.`,
-    );
+    const linked = nombre - copied.count;
+    console.log(`Base : ${formatBytes(manifest.base.octets)}. Fichiers : ${nombre} (${formatBytes(octets)}).`);
+    if (linked > 0) console.log(`${linked} fichier${plural(linked)} déjà dans la sauvegarde précédente : pas recopié${plural(linked)}.`);
     if (removed > 0) console.log(`${removed} ancienne${plural(removed)} sauvegarde${plural(removed)} supprimée${plural(removed)}.`);
     if (ignored > 0) {
       console.warn(`Attention : ${ignored} lien${plural(ignored)} ou fichier${plural(ignored)} spécia${ignored > 1 ? "ux" : "l"} de STORAGE_DIR non sauvegardé${plural(ignored)}.`);
