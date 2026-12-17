@@ -346,16 +346,16 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
  * active), relu en base.
  */
 async function publishRequestsCounter(run: JobRun): Promise<unknown> {
-  return (await currentRequest(run)).counter;
+  return (await currentPayload(run))[PUBLISH_REQUESTS_KEY] ?? null;
 }
 
-/** Compteur de demandes et auteur de la dernière (T67), lus ensemble : ils changent dans la même écriture. */
-async function currentRequest(run: JobRun): Promise<{ counter: unknown; requestedBy: string | null }> {
+/** T67 : auteur de la dernière demande, relu en base (nul : inconnu). */
+async function currentRequester(run: JobRun): Promise<string | null> {
   const [row] = await run.deps.db
-    .select({ payload: jobs.payload, requestedBy: jobs.requestedByUserId })
+    .select({ requestedBy: jobs.requestedByUserId })
     .from(jobs)
     .where(eq(jobs.id, run.job.id));
-  return { counter: row?.payload[PUBLISH_REQUESTS_KEY] ?? null, requestedBy: row?.requestedBy ?? null };
+  return row?.requestedBy ?? null;
 }
 
 /** Payload de la tâche relu en base (celui de `run.job` date de la prise de la tâche). */
@@ -625,6 +625,8 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
   const { deps } = run;
   const groupId = screen.xiboDisplayGroupId!;
 
+  // T67 : lu AVANT la liste. Une demande arrivée ensuite sera renvoyée, avec son propre auteur.
+  c.requestedBy = await currentRequester(run);
   // Une attente précédente ne vaut plus rien dès qu'un nouvel envoi commence.
   await clearWait(run);
   await run.setSteps(stepsOf({ sent: "running" }), "sent");
@@ -722,8 +724,7 @@ async function publishRounds(c: Ctx, wait: DownloadWait | null): Promise<JobOutc
   const { run } = c;
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
     // Lu AVANT de lire la liste demandée : toute demande ultérieure le change.
-    const { counter, requestedBy } = await currentRequest(run);
-    c.requestedBy = requestedBy;
+    const counter = await publishRequestsCounter(run);
     const alreadySent = round === 0 && wait !== null && isDeepStrictEqual(counter, wait.requests);
     const outcome = alreadySent ? await followDownload(c, wait.since, false) : await publishOnce(c, counter);
     if (outcome.status !== "succeeded") return outcome;

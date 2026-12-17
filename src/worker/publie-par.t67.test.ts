@@ -2,7 +2,7 @@
 // de la publication réellement partie (`screens.published_at`), jamais celui
 // d'une demande qui a échoué. Contre le Xibo simulé, avec les vraies tâches.
 import { eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextId } from "../../mock-xibo/state";
 import { loadAdminOverview } from "@/server/admin/overview";
 import { createDataAccess, type AccessContext, type DataAccess } from "@/server/auth";
@@ -137,6 +137,21 @@ describe("auteur de la publication arrivée", () => {
     await runDue();
     expect((await job(j.id)).status).toBe("succeeded");
     expect((await screen()).publishedByUserId).toBe(lea.userId);
+  });
+
+  it("demande d'un collègue pendant l'envoi, mais sa version ne part pas : l'auteur reste celui de la version partie", async () => {
+    const { job: j } = await requestPublish(b.ctx.a, screenId, data);
+    const collect = b.deps.xibo.collectNow;
+    vi.spyOn(b.deps.xibo, "collectNow").mockImplementationOnce(async (...args) => {
+      const result = await collect.apply(b.deps.xibo, args);
+      // Liste déjà envoyée : Léa redemande, puis son envoi est refusé.
+      await requestPublish(lea, screenId, data);
+      await b.handle.db.update(media).set({ deletingAt: new Date() }).where(eq(media.id, img.id));
+      return result;
+    });
+    await runDue();
+    expect((await job(j.id)).status).toBe("failed");
+    expect(await screen()).toMatchObject({ publishedByUserId: b.ids.userA, publishedAt: expect.any(Date) });
   });
 
   it("écran hors ligne puis de retour : renvoi automatique, l'auteur ne change pas", async () => {
