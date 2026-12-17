@@ -37,10 +37,21 @@ export const adminEn: AdminDictionary = {
   "admin.screenState.downloading": "Downloading",
   "admin.screenState.offline": "Offline",
   "admin.screenState.missing": "Not found in Xibo",
+  "admin.screenState.unknown": "Status unknown",
 
   // --- Overview ---------------------------------------------------------------------
   "admin.overview.title": "Overview",
   "admin.overview.intro": "Screen statuses as read by the last sync with Xibo.",
+  // T65 : signe de vie du programme de fond (worker) et de Xibo.
+  "admin.service.workerSilent": "The background program hasn't responded for {duration}.",
+  "admin.service.workerSilentHelp":
+    "It is stopped, stuck, or busy with a very large upload: screen statuses are no longer updated, publishing is on hold and no alerts are sent. Check on the server that it is running; restart it if it has stopped or if nothing has moved after half an hour.",
+  "admin.service.xiboUnreachable": "Xibo hasn't responded for {duration}.",
+  "admin.service.xiboNeverReached": "Xibo has never responded to the background program yet.",
+  "admin.service.xiboUnreachableHelp":
+    "Screen statuses are no longer updated and clients' changes no longer reach their screens, which keep the content they already have. Check that Xibo opens in your browser; if it does, look at the background program's log.",
+  "admin.service.neverStarted":
+    "The background program hasn't shown any sign of life yet: until it runs, screen statuses aren't updated and nothing is sent to Xibo. Start it on the server (“Lancer le worker” in the README).",
   "admin.overview.newClient": "+ New client",
   "admin.overview.error.clientNotFound": "This client doesn't exist or has been deactivated.",
   "admin.overview.error.mediaNotFound": "This file no longer exists.",
@@ -81,6 +92,8 @@ export const adminEn: AdminDictionary = {
   "admin.overview.badge.offline.other": "{count} offline",
   "admin.overview.badge.missing.one": "{count} missing",
   "admin.overview.badge.missing.other": "{count} missing",
+  "admin.overview.badge.unknown.one": "{count} status unknown",
+  "admin.overview.badge.unknown.other": "{count} statuses unknown",
   "admin.overview.col.client": "Client",
   "admin.overview.col.screens": "Screens",
   "admin.overview.col.state": "Status",

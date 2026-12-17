@@ -6,7 +6,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { DEFAULT_LOCALE, translate } from "@/i18n";
-import { NotFoundError } from "@/server/auth";
+import { getDataAccess, NotFoundError } from "@/server/auth";
 import { getCurrentSession, isSameSpace } from "@/server/auth/next";
 import { offlineThresholdMinutes } from "@/server/screens/overview";
 import { requestScreenshotOnce } from "@/server/screens/screenshot";
@@ -38,15 +38,22 @@ export async function rafraichirCapture(_previous: CaptureState, formData: FormD
   const raw = formData.get("screenId");
   const screenId = typeof raw === "string" ? raw : "";
   try {
+    const heartbeat = await getDataAccess().serviceHeartbeat.get(session.ctx);
     // La garde refuse un identifiant vide, mal formé ou hors périmètre (NotFoundError).
     const { created, job, screen } = await requestScreenshotOnce(session.ctx, screenId);
-    const state = computeScreenState(screen, new Date(), offlineThresholdMinutes());
+    const state = computeScreenState(screen, new Date(), offlineThresholdMinutes(), heartbeat);
     // Écran hors ligne ou indisponible, ou tâche déjà en attente de l'écran :
     // pas de promesse « d'ici une minute ».
     const waitsForScreen = state === "offline" || state === "missing" || job.status === "waiting";
     // La carte affiche désormais « mise à jour en cours » et la page se
     // rafraîchit seule jusqu'à l'arrivée de l'image.
     refreshPage();
+    // T65 : état inconnu, aucune promesse de délai et rien sur la connexion de l'écran.
+    if (state === "unknown") {
+      return created
+        ? { status: "requested", message: translate(locale, "capture.requestedUnknown") }
+        : { status: "already", message: translate(locale, "capture.alreadyUnknown") };
+    }
     if (!created) {
       return {
         status: "already",

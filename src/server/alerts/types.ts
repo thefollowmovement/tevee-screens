@@ -130,6 +130,8 @@ export interface ClientAlertNames {
   mediaName?: string | null;
   /** Durée hors ligne lisible (« 2 h »), si connue. */
   offlineFor?: string | null;
+  /** État actuel de l'écran inconnu (T65) : pas de « ne répond plus », pas de « vérifiez… ». */
+  stateUnknown?: boolean;
 }
 
 /**
@@ -141,6 +143,7 @@ export function clientAlertText(alert: ClientAlertInput, names: ClientAlertNames
   // Texte fabriqué à l'affichage par sorte + paramètres, dans la langue du commerçant (T16b1).
   const name = (value: string | null | undefined) => (value ? ` ${translate(locale, "alert.quotedName", { name: value })}` : "");
   if (alert.type === SCREEN_OFFLINE_ALERT) {
+    if (names.stateUnknown) return translate(locale, "alert.offlineUnknown", { name: name(names.screenName) });
     return names.offlineFor
       ? translate(locale, "alert.offlineSince", { name: name(names.screenName), duration: names.offlineFor })
       : translate(locale, "alert.offline", { name: name(names.screenName) });

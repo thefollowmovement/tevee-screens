@@ -4,6 +4,7 @@ import { EspaceClient } from "@/components/espace-shell";
 import { hrefWith, RestaurantFilter } from "@/components/restaurant-filter";
 import { DEFAULT_LOCALE, translate, translatePlural, translator, type Locale, type Translator } from "@/i18n";
 import { loadClientAlerts } from "@/server/alerts/view";
+import { getDataAccess } from "@/server/auth";
 import { requireClientSpace } from "@/server/auth/next";
 import { getRequestLocale } from "@/server/i18n/request";
 import { pickRestaurant, showRestaurantFilter } from "@/server/restaurants/filter";
@@ -25,9 +26,11 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
   const t = translator(locale);
   const { erreur, restaurant } = (await props.searchParams) ?? {};
   const now = new Date();
+  // Signe de vie du worker (T65) : lu une fois, partagé par les écrans et les alertes.
+  const heartbeat = await getDataAccess().serviceHeartbeat.get(session.ctx);
   const [overview, alerts, today] = await Promise.all([
-    loadScreensOverview(session.ctx, now, { locale }),
-    loadClientAlerts(session.ctx, now, { locale }),
+    loadScreensOverview(session.ctx, now, { locale, heartbeat }),
+    loadClientAlerts(session.ctx, now, { locale, heartbeat }),
     loadToday(session.ctx, now, locale),
   ]);
   const offlineScreens = overview.screens.filter((s) => s.state === "offline");
@@ -54,9 +57,15 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
         <div className="flex flex-col gap-1.5">
           <h1 className="text-3xl font-bold tracking-tight text-prune-noir md:text-4xl">{t("screens.title")}</h1>
           <p className="text-[15px] text-[#5E4F59]" data-testid="resume-ecrans">
-            {translatePlural(locale, "count.screens", overview.total)} ·{" "}
-            {t("screens.upToDate", { count: overview.upToDate })} · {t("screens.offline", { count: overview.offline })}
-            {overview.unavailable > 0 && ` · ${translatePlural(locale, "screens.unavailable", overview.unavailable)}`}
+            {translatePlural(locale, "count.screens", overview.total)}
+            {/* T65 : un état inconnu rendrait ces compteurs faux. */}
+            {overview.unknown === 0 && (
+              <>
+                {" "}
+                · {t("screens.upToDate", { count: overview.upToDate })} · {t("screens.offline", { count: overview.offline })}
+                {overview.unavailable > 0 && ` · ${translatePlural(locale, "screens.unavailable", overview.unavailable)}`}
+              </>
+            )}
           </p>
           {/* Lien discret vers les réglages (T15a2) : sans le mot « restaurant » pour un commerce seul. */}
           <Link
@@ -77,6 +86,12 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
           {t("screens.expressCta")}
         </Link>
       </header>
+
+      {overview.unknown > 0 && (
+        <p data-testid="etats-inconnus" className="rounded-2xl border border-[#ECE1E6] bg-white px-5 py-4 text-[15px] text-prune">
+          {t(overview.unknown === overview.total ? "screens.statesUnknown" : "screens.someStatesUnknown")}
+        </p>
+      )}
 
       {(offlineScreens.length > 0 || openAlerts > 0) && (
         // Une région nommée plutôt que plusieurs role="alert" : les lecteurs
@@ -213,6 +228,7 @@ const BADGE_STYLES: Record<ScreenDisplayState, string> = {
   downloading: "bg-[#FFEFD4] text-[#7A4300]",
   offline: "bg-[#FDE7E4] text-[#A11A10]",
   missing: "bg-[#EFE6EA] text-[#5E4F59]",
+  unknown: "bg-[#EFE6EA] text-[#5E4F59]",
 };
 
 function StateIcon({ state }: { state: ScreenDisplayState }) {

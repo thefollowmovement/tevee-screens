@@ -5,6 +5,7 @@
 import "server-only";
 import { translate, translateRef, type Locale, type MessageKey } from "@/i18n";
 import { getDataAccess, type AccessContext, type DataAccess, type Job, type Screen } from "@/server/auth";
+import type { Heartbeat } from "@/server/health/rules";
 import { restaurantsWithScreens, type RestaurantChoice } from "@/server/restaurants/filter";
 import { isScreenshotPath } from "@/server/storage";
 import { clientCaptureFailure } from "./capture-errors";
@@ -60,6 +61,8 @@ export interface ScreensOverview {
   offline: number;
   /** Écrans « Indisponible » (introuvables dans Xibo). */
   unavailable: number;
+  /** Écrans « État indisponible » (T65) : s'il y en a, les compteurs ci-dessus ne disent pas tout. */
+  unknown: number;
   /** Nombre de restaurants du client (au moins 2 : écrans rangés par restaurant). */
   restaurantCount: number;
   /** Restaurants qui ont au moins un écran, triés par nom (sections et filtre, T15b2). */
@@ -77,6 +80,7 @@ export const CLIENT_STATE_KEYS: Record<ScreenDisplayState, MessageKey> = {
   downloading: "screenState.downloading",
   offline: "screenState.offline",
   missing: "screenState.missing",
+  unknown: "screenState.unknown",
 };
 
 /** Libellé d'un état dans la langue demandée. */
@@ -90,6 +94,7 @@ export const CLIENT_STATE_LABELS: Record<ScreenDisplayState, string> = {
   downloading: clientStateLabel("downloading"),
   offline: clientStateLabel("offline"),
   missing: clientStateLabel("missing"),
+  unknown: clientStateLabel("unknown"),
 };
 
 export const CAPTURE_NOTE_RUNNING = translate("fr", "capture.noteRunning");
@@ -128,6 +133,8 @@ export function captureRequestStatus(
   const mine = screenJobs.filter((j) => j.payload.screenId === screen.id && j.clientId === screen.clientId);
   const active = mine.find((j) => ACTIVE.has(j.status));
   if (active) {
+    // T65 : on ne sait ni si l'écran est connecté, ni quand la demande sera prise.
+    if (state === "unknown") return { kind: "waiting", note: translate(locale, "capture.noteUnknown") };
     // Tâche « waiting », ou tâche pas encore prise mais écran hors ligne ou
     // indisponible : la capture attend l'écran.
     const waitsForScreen = active.status === "waiting" || state === "offline" || state === "missing";
@@ -137,7 +144,8 @@ export function captureRequestStatus(
   }
   const failed = shownCaptureFailure(screen, mine);
   // Jamais le texte brut de la tâche (jargon Xibo, routes techniques…).
-  return failed ? { kind: "failed", note: clientCaptureFailure(failed.error, locale) } : null;
+  // T65 : état inconnu, pas de « vérifiez qu'il est allumé » : texte général.
+  return failed ? { kind: "failed", note: clientCaptureFailure(state === "unknown" ? null : failed.error, locale) } : null;
 }
 
 /**
@@ -161,9 +169,10 @@ function toCard(
   now: Date,
   threshold: number,
   restaurantNames: ReadonlyMap<string, string>,
+  heartbeat: Heartbeat | null,
   locale: Locale = "fr",
 ): ScreenCard {
-  const state = computeScreenState(screen, now, threshold);
+  const state = computeScreenState(screen, now, threshold, heartbeat);
   const hasScreenshot = screen.lastScreenshotAt !== null && isScreenshotPath(screen.lastScreenshotPath);
   return {
     id: screen.id,
@@ -173,7 +182,8 @@ function toCard(
     state,
     stateLabel: clientStateLabel(state, locale),
     itemCount,
-    lastContact: formatLastContact(screen.lastSeenAt, now, locale),
+    // T65 : le dernier contact enregistré est dépassé quand l'état est inconnu.
+    lastContact: state === "unknown" ? translate(locale, "lastContact.unknown") : formatLastContact(screen.lastSeenAt, now, locale),
     offlineFor: state === "offline" ? offlineDuration(screen.lastSeenAt, now, locale) : null,
     screenshot: hasScreenshot
       ? {
@@ -226,13 +236,31 @@ async function loadCaptureJobs(data: DataAccess, context: AccessContext, now: Da
   return [...byId.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
 }
 
+/** Réglages communs des lectures d'état ; `heartbeat` : signe de vie déjà lu par la page (T65), sinon relu ici. */
+export interface ScreenStateOptions {
+  data?: DataAccess;
+  offlineAfterMinutes?: number;
+  locale?: Locale;
+  heartbeat?: Heartbeat | null;
+}
+
+/** Signe de vie du worker fourni par la page, sinon lu en base (une requête). */
+export async function resolveHeartbeat(
+  data: DataAccess,
+  context: AccessContext,
+  given: Heartbeat | null | undefined,
+): Promise<Heartbeat | null> {
+  return given === undefined ? data.serviceHeartbeat.get(context) : given;
+}
+
 export async function loadScreensOverview(
   context: AccessContext,
   now: Date,
-  options: { data?: DataAccess; offlineAfterMinutes?: number; locale?: Locale } = {},
+  options: ScreenStateOptions = {},
 ): Promise<ScreensOverview> {
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
+  const heartbeat = await resolveHeartbeat(data, context, options.heartbeat);
   const rows = await data.screens.list(context);
   // Tâches de capture du périmètre (via la garde), les plus récentes d'abord :
   // celles des 7 derniers jours, plus toute tâche encore active quel que soit
@@ -243,7 +271,7 @@ export async function loadScreensOverview(
   // T37 : une seule requête pour tous les écrans (aucune s'il n'y en a pas, T38).
   const itemCounts = rows.length > 0 ? await data.screenItems.countByScreen(context) : new Map<string, number>();
   const cards = rows.map((screen) =>
-    toCard(screen, itemCounts.get(screen.id) ?? 0, screenJobs, now, threshold, restaurantNames, options.locale),
+    toCard(screen, itemCounts.get(screen.id) ?? 0, screenJobs, now, threshold, restaurantNames, heartbeat, options.locale),
   );
   return {
     screens: cards,
@@ -251,6 +279,7 @@ export async function loadScreensOverview(
     upToDate: cards.filter((c) => c.state === "online").length,
     offline: cards.filter((c) => c.state === "offline").length,
     unavailable: cards.filter((c) => c.state === "missing").length,
+    unknown: cards.filter((c) => c.state === "unknown").length,
     restaurantCount: restaurantNames.size,
     restaurants: restaurantsWithScreens(
       [...restaurantNames].map(([id, name]) => ({ id, name })),
@@ -268,15 +297,16 @@ export async function loadScreenCard(
   context: AccessContext,
   screenId: string,
   now: Date,
-  options: { data?: DataAccess; offlineAfterMinutes?: number; locale?: Locale } = {},
+  options: ScreenStateOptions = {},
 ): Promise<ScreenCard> {
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
   const screen = await data.screens.get(context, screenId);
-  const [items, screenJobs, restaurantNames] = await Promise.all([
+  const [heartbeat, items, screenJobs, restaurantNames] = await Promise.all([
+    resolveHeartbeat(data, context, options.heartbeat),
     data.screenItems.list(context, screen.id),
     loadCaptureJobs(data, context, now),
     loadRestaurantNames(data, context),
   ]);
-  return toCard(screen, items.length, screenJobs, now, threshold, restaurantNames, options.locale);
+  return toCard(screen, items.length, screenJobs, now, threshold, restaurantNames, heartbeat, options.locale);
 }

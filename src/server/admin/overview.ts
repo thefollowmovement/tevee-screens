@@ -16,6 +16,7 @@ import {
   type User,
 } from "@/server/auth";
 import { formatLastContact } from "@/server/screens/format";
+import { screenStatesKnown, SERVICE_DOWN_AFTER_MS, serviceStatus, type Heartbeat, type ServiceStatus } from "@/server/health/rules";
 import { offlineThresholdMinutes } from "@/server/screens/overview";
 import { computeScreenState, type ScreenDisplayState } from "@/server/screens/status";
 import { adminDateTime, adminScreenName } from "./format";
@@ -50,11 +51,17 @@ export interface AdminClientRow {
   screenCount: number;
   offlineCount: number;
   missingCount: number;
+  /** Écrans d'état inconnu (T65 : worker ou Xibo muet, ou de retour à peine). */
+  unknownCount: number;
   /** Publication la plus récente parmi ses écrans (`screens.published_at`), ou null. */
   lastPublishedAt: Date | null;
 }
 
 export interface AdminOverview {
+  /** Le worker et Xibo vont-ils bien (seuil de 10 minutes, T65) ? */
+  service: ServiceStatus;
+  /** Faux : état des écrans inconnu, les compteurs « en ligne » et « hors ligne » ne veulent rien dire. */
+  statesKnown: boolean;
   kpis: {
     activeClients: number;
     managedScreens: number;
@@ -97,12 +104,13 @@ function toView(
   latest: Map<string, Job>,
   now: Date,
   threshold: number,
+  heartbeat: Heartbeat | null,
   locale: Locale,
 ): AdminScreenView {
   const clientNames = new Map(clients.map((c) => [c.id, c.name]));
   // T32 : une tâche pas encore passée sur l'écran d'un client désactivé fera un arrêt.
   const owner = screen.clientId ? clients.find((c) => c.id === screen.clientId) : undefined;
-  const state = computeScreenState(screen, now, threshold);
+  const state = computeScreenState(screen, now, threshold, heartbeat);
   const job = latest.get(screen.id);
   return {
     id: screen.id,
@@ -150,14 +158,15 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
   requireGlobalAdmin(ctx);
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
-  const [allClients, users, screens, allRestaurants] = await Promise.all([
+  const [heartbeat, allClients, users, screens, allRestaurants] = await Promise.all([
+    data.serviceHeartbeat.get(ctx),
     data.clients.list(ctx),
     data.users.list(ctx),
     data.screens.list(ctx),
     data.restaurants.list(ctx),
   ]);
   const latest = await latestPrepareJobs(data, ctx, screens);
-  const views = screens.map((s) => toView(s, allClients, latest, now, threshold, options.locale ?? "fr"));
+  const views = screens.map((s) => toView(s, allClients, latest, now, threshold, heartbeat, options.locale ?? "fr"));
   const active = allClients.filter((c) => c.active);
   const managed = views.filter((v) => v.clientId !== null);
 
@@ -174,11 +183,14 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
       screenCount: own.length,
       offlineCount: own.filter((v) => v.state === "offline").length,
       missingCount: own.filter((v) => v.state === "missing").length,
+      unknownCount: own.filter((v) => v.state === "unknown").length,
       lastPublishedAt: published.length > 0 ? new Date(Math.max(...published)) : null,
     };
   });
 
   return {
+    service: serviceStatus(heartbeat, now, SERVICE_DOWN_AFTER_MS),
+    statesKnown: screenStatesKnown(heartbeat, now),
     kpis: {
       activeClients: active.length,
       managedScreens: managed.length,
@@ -220,7 +232,8 @@ export async function loadAdminClient(
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
   const client = await data.clients.get(ctx, clientId);
-  const [allClients, users, screens, restaurants, restaurantAccess] = await Promise.all([
+  const [heartbeat, allClients, users, screens, restaurants, restaurantAccess] = await Promise.all([
+    data.serviceHeartbeat.get(ctx),
     data.clients.list(ctx),
     data.users.list(ctx),
     data.screens.list(ctx),
@@ -232,7 +245,7 @@ export async function loadAdminClient(
   return {
     client,
     users: users.filter((u) => u.clientId === client.id && u.role === "client"),
-    screens: own.map((s) => toView(s, allClients, latest, now, threshold, options.locale ?? "fr")),
+    screens: own.map((s) => toView(s, allClients, latest, now, threshold, heartbeat, options.locale ?? "fr")),
     restaurants,
     restaurantAccess,
     otherClients: allClients
@@ -259,10 +272,14 @@ export async function loadAdminScreen(
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
   const screen = await data.screens.get(ctx, screenId);
-  const [allClients, allRestaurants] = await Promise.all([data.clients.list(ctx), data.restaurants.list(ctx)]);
+  const [heartbeat, allClients, allRestaurants] = await Promise.all([
+    data.serviceHeartbeat.get(ctx),
+    data.clients.list(ctx),
+    data.restaurants.list(ctx),
+  ]);
   const latest = await latestPrepareJobs(data, ctx, [screen]);
   return {
-    screen: toView(screen, allClients, latest, now, threshold, options.locale ?? "fr"),
+    screen: toView(screen, allClients, latest, now, threshold, heartbeat, options.locale ?? "fr"),
     activeClients: assignable(allClients, allRestaurants),
   };
 }

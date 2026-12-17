@@ -35,7 +35,7 @@ export interface ExpressFormScreen {
   id: string;
   name: string;
   restaurantId: string | null;
-  state: "online" | "downloading" | "offline" | "missing";
+  state: "online" | "downloading" | "offline" | "missing" | "unknown";
   stateLabel: string;
   ready: boolean;
   notReadyReason: string | null;
@@ -71,6 +71,7 @@ const STATE_STYLE: Record<ExpressFormScreen["state"], string> = {
   downloading: "bg-[#E2F3E6] text-[#17613A]",
   offline: "bg-[#EFE6EA] text-[#5E4F59]",
   missing: "bg-[#FDE7E4] text-[#A11A10]",
+  unknown: "bg-[#EFE6EA] text-[#5E4F59]",
 };
 
 function FieldError({ id, message }: { id: string; message: string | undefined }) {

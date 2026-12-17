@@ -115,6 +115,7 @@ export const fr = {
   "screenState.downloading": "Téléchargement",
   "screenState.offline": "Hors ligne",
   "screenState.missing": "Indisponible",
+  "screenState.unknown": "État indisponible",
 
   // --- Durées et dates relatives ---------------------------------------------
   "duration.lessThanMinute": "moins d'une minute",
@@ -134,6 +135,7 @@ export const fr = {
   // --- Captures ---------------------------------------------------------------
   "capture.noteRunning": "mise à jour en cours",
   "capture.noteWaiting": "en attente de connexion de l'écran",
+  "capture.noteUnknown": "nouvelle capture en attente",
   "capture.failed.offline":
     "La dernière capture n'a pas pu être prise : l'écran est resté hors ligne trop longtemps. Vérifiez qu'il est allumé et connecté, puis réessayez.",
   "capture.failed.tooOld":
@@ -143,8 +145,10 @@ export const fr = {
   "capture.failed.generic": "La dernière capture n'a pas pu être prise. Réessayez dans quelques minutes.",
   "capture.requested": "Capture demandée — elle apparaîtra d'ici une minute.",
   "capture.requestedOffline": "Capture demandée — elle sera prise dès que l'écran sera de nouveau connecté.",
+  "capture.requestedUnknown": "Capture demandée — elle sera prise dès que possible.",
   "capture.already": "Capture déjà demandée — elle apparaîtra d'ici une minute.",
   "capture.alreadyOffline": "Capture déjà demandée — elle sera prise dès que l'écran sera de nouveau connecté.",
+  "capture.alreadyUnknown": "Capture déjà demandée — elle sera prise dès que possible.",
   "capture.notFound": "Écran introuvable. Rechargez la page.",
   "capture.error": "La demande n'a pas pu être enregistrée. Réessayez dans un instant.",
   "capture.button": "Rafraîchir la capture",
@@ -184,6 +188,11 @@ export const fr = {
   "screens.offlineSince": "L'écran « {name} » ne répond plus depuis {duration}",
   "screens.offlineNoDuration": "L'écran « {name} » ne répond pas",
   "screens.offlineCheck": "— vérifiez qu'il est allumé et connecté.",
+  // T65 : le programme de fond ou Xibo ne répond plus, ou revient à peine (certains écrans seulement).
+  "screens.statesUnknown":
+    "L'état de vos écrans est momentanément indisponible. Cela n'interrompt pas ce qu'ils affichent ; vos changements peuvent mettre plus de temps que d'habitude à arriver.",
+  "screens.someStatesUnknown":
+    "L'état de certains écrans est momentanément indisponible. Cela n'interrompt pas ce qu'ils affichent ; vos changements peuvent mettre plus de temps que d'habitude à arriver.",
   "screens.teamNotified": "L'équipe Tevee est prévenue.",
   "screens.nothingYet": "Rien pour l'instant",
   "screens.plays.one": "Diffuse {count} élément",
@@ -211,6 +220,7 @@ export const fr = {
   "step.inProgress": "En cours…",
   "step.done": "Fait",
   "step.waiting": "En attente : écran éteint ou hors ligne",
+  "step.waitingUnknown": "En attente",
   "step.failed": "Échec",
   "publishStep.sent": "Envoyée au serveur",
   "publishStep.downloaded": "Téléchargée par l'écran",
@@ -218,6 +228,7 @@ export const fr = {
   "publication.none": "Pas encore publié.",
   "publication.succeeded": "Publié : l'affichage est confirmé par une capture de l'écran.",
   "publication.waitingOffline": "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.",
+  "publication.waitingUnknown": "La publication n'est pas terminée : elle reprendra toute seule.",
   "publication.inProgress": "Publication en cours…",
   "publication.waitingMedia": "Un visuel est en cours de préparation : la publication continue dès qu'il est prêt.",
   "publication.failed.sent": "Le contenu n'a pas pu être envoyé. Vous pouvez réessayer avec « Publier sur l'écran » ; l'équipe Tevee est prévenue.",
@@ -474,6 +485,7 @@ export const fr = {
   "alerts.openScreen": "Voir l'écran",
   "alert.offlineSince": "L'écran{name} ne répond plus depuis {duration} — vérifiez qu'il est allumé et connecté.",
   "alert.offline": "L'écran{name} ne répond plus — vérifiez qu'il est allumé et connecté.",
+  "alert.offlineUnknown": "L'écran{name} ne répondait plus ; son état actuel est momentanément indisponible.",
   "alert.uploadFailed":
     "L'envoi du média{name} vers vos écrans n'a pas abouti. Vous pouvez réessayer depuis la médiathèque.",
   "alert.deleteFailed": "La suppression du média{name} n'a pas abouti. Vous pouvez réessayer depuis la médiathèque.",
@@ -823,6 +835,7 @@ export const fr = {
   "express.screenState.downloading": "En ligne (mise à jour en cours)",
   "express.screenState.offline": "Hors ligne",
   "express.screenState.missing": "Indisponible",
+  "express.screenState.unknown": "État indisponible",
   "expressStatus.live": "En cours",
   "expressStatus.preparing": "En préparation",
   "expressStatus.ended": "Terminée",

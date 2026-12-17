@@ -23,9 +23,11 @@
 // Fichiers orphelins du stockage (T35) : même rythme, juste après, au plus
 // une fois par `ORPHAN_CLEANUP_INTERVAL_MS` ; pas démarré si `stop()` est
 // arrivé pendant le nettoyage des fichiers d'envoi.
+// Signe de vie (T65) : écrit juste après chaque synchro, réussie ou non.
 import { maintainScreenshotJobs } from "./alerts";
 import type { WorkerDeps } from "./deps";
 import { logNamedError } from "./log-text";
+import { recordHeartbeat } from "./heartbeat";
 import { cleanIncomingParts, INCOMING_CLEANUP_INTERVAL_MS } from "./incoming-cleanup";
 import { cleanOrphanFiles, ORPHAN_CLEANUP_INTERVAL_MS } from "./orphan-files-cleanup";
 import { scheduleCampaignFormatMigrations } from "./jobs/campaign";
@@ -51,6 +53,8 @@ export interface WorkerSteps {
   runJob: typeof runNextJob;
   /** Tâche suivante de la file vidéo (T54), dans une seconde boucle en parallèle. */
   runVideoJob?: typeof runNextVideoJob;
+  /** Signe de vie en base (T65), après chaque synchro. */
+  heartbeat?: typeof recordHeartbeat;
   maintain?: typeof maintainScreenshotJobs;
   /** Fin des diffusions express (T10a) : tâche de retrait quand la fin est passée. */
   expressCleanups?: typeof scheduleExpressCleanups;
@@ -80,6 +84,7 @@ export const DEFAULT_WORKER_STEPS: Readonly<WorkerSteps> = {
   sync: syncScreens,
   runJob: runNextJob,
   runVideoJob: runNextVideoJob,
+  heartbeat: recordHeartbeat,
   maintain: maintainScreenshotJobs,
   expressCleanups: scheduleExpressCleanups,
   campaignMigrations: scheduleCampaignFormatMigrations,
@@ -192,11 +197,13 @@ export function createWorkerLoop(
       while (!stopped) {
         if (Date.now() >= nextSync) {
           nextSync = Date.now() + config.syncIntervalMs;
+          let syncOk = false;
           try {
-            await steps.sync(deps);
+            syncOk = (await steps.sync(deps)).ok;
           } catch (error) {
             logger.error(`Synchro des écrans interrompue : ${logNamedError(error)}`);
           }
+          await steps.heartbeat?.(deps, syncOk);
           // `stop()` reçu pendant la synchro (T14p) : ni entretien, ni fin des
           // diffusions express, ni nettoyage, ni nouvel e-mail, ni réconciliation.
           if (stopped) break;

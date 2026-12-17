@@ -883,3 +883,22 @@ export const auditLog = pgTable(
     index("audit_log_action_idx").on(t.action),
   ],
 );
+
+/**
+ * Signe de vie du worker (T65) : une seule ligne, rien d'un client. Écrite par
+ * la boucle principale du worker à la fin de chaque synchro ; règle de lecture
+ * dans `src/server/health/rules.ts`.
+ */
+export const serviceHeartbeat = pgTable(
+  "service_heartbeat",
+  {
+    id: integer("id").primaryKey().default(1),
+    /** Dernière synchro terminée, réussie ou non. */
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }).notNull(),
+    /** Dernière synchro RÉUSSIE (Xibo a répondu). Nul : jamais encore. */
+    lastSyncOkAt: timestamp("last_sync_ok_at", { withTimezone: true }),
+    /** Première synchro réussie après la dernière interruption. Nul : aucune interruption connue. */
+    resumedAt: timestamp("resumed_at", { withTimezone: true }),
+  },
+  (t) => [check("service_heartbeat_single_row", sql`${t.id} = 1`)],
+);

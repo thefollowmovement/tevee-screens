@@ -112,6 +112,7 @@ export const en: Dictionary = {
   "screenState.downloading": "Downloading",
   "screenState.offline": "Offline",
   "screenState.missing": "Unavailable",
+  "screenState.unknown": "Status unavailable",
 
   "duration.lessThanMinute": "less than a minute",
   "duration.minutes.one": "{count} minute",
@@ -129,6 +130,7 @@ export const en: Dictionary = {
 
   "capture.noteRunning": "updating",
   "capture.noteWaiting": "waiting for the screen to connect",
+  "capture.noteUnknown": "new snapshot pending",
   "capture.failed.offline":
     "We couldn't take the last snapshot: the screen was offline for too long. Check that it's switched on and connected, then try again.",
   "capture.failed.tooOld": "The last snapshot request was too old and has been dropped. Ask for a new snapshot.",
@@ -137,8 +139,10 @@ export const en: Dictionary = {
   "capture.failed.generic": "We couldn't take the last snapshot. Try again in a few minutes.",
   "capture.requested": "Snapshot requested — it will appear within a minute.",
   "capture.requestedOffline": "Snapshot requested — it will be taken as soon as the screen is back online.",
+  "capture.requestedUnknown": "Snapshot requested — it will be taken as soon as possible.",
   "capture.already": "Snapshot already requested — it will appear within a minute.",
   "capture.alreadyOffline": "Snapshot already requested — it will be taken as soon as the screen is back online.",
+  "capture.alreadyUnknown": "Snapshot already requested — it will be taken as soon as possible.",
   "capture.notFound": "Screen not found. Reload the page.",
   "capture.error": "We couldn't save your request. Try again in a moment.",
   "capture.button": "Refresh snapshot",
@@ -177,6 +181,11 @@ export const en: Dictionary = {
   "screens.offlineSince": "Screen “{name}” hasn't responded for {duration}",
   "screens.offlineNoDuration": "Screen “{name}” isn't responding",
   "screens.offlineCheck": "— check that it's switched on and connected.",
+  // T65 : le programme de fond ou Xibo ne répond plus, ou revient à peine (certains écrans seulement).
+  "screens.statesUnknown":
+    "The status of your screens is temporarily unavailable. This doesn't interrupt what they're showing; your changes may take longer than usual to arrive.",
+  "screens.someStatesUnknown":
+    "The status of some screens is temporarily unavailable. This doesn't interrupt what they're showing; your changes may take longer than usual to arrive.",
   "screens.teamNotified": "The Tevee team has been notified.",
   "screens.nothingYet": "Nothing yet",
   "screens.plays.one": "Playing {count} item",
@@ -202,6 +211,7 @@ export const en: Dictionary = {
   "step.inProgress": "In progress…",
   "step.done": "Done",
   "step.waiting": "Waiting: screen switched off or offline",
+  "step.waitingUnknown": "Waiting",
   "step.failed": "Failed",
   "publishStep.sent": "Sent to the server",
   "publishStep.downloaded": "Downloaded by the screen",
@@ -209,6 +219,7 @@ export const en: Dictionary = {
   "publication.none": "Not published yet.",
   "publication.succeeded": "Published: a snapshot of the screen confirms it's showing.",
   "publication.waitingOffline": "The screen is offline: publishing will resume on its own as soon as it reconnects.",
+  "publication.waitingUnknown": "Publishing isn't finished: it will resume on its own.",
   "publication.inProgress": "Publishing…",
   "publication.waitingMedia": "A design is still being prepared: publishing will continue as soon as it's ready.",
   "publication.failed.sent": "We couldn't send the content. You can try again with “Publish to screen”; the Tevee team has been notified.",
@@ -447,6 +458,7 @@ export const en: Dictionary = {
   "alerts.openScreen": "See the screen",
   "alert.offlineSince": "Screen{name} hasn't responded for {duration} — check that it's switched on and connected.",
   "alert.offline": "Screen{name} isn't responding — check that it's switched on and connected.",
+  "alert.offlineUnknown": "Screen{name} had stopped responding; its current status is temporarily unavailable.",
   "alert.uploadFailed": "Sending the file{name} to your screens didn't work. You can try again from the media library.",
   "alert.deleteFailed": "Deleting the file{name} didn't work. You can try again from the media library.",
   "alert.publishFailed": "Publishing to screen{name} didn't work. Try again in a few minutes.",
@@ -788,6 +800,7 @@ export const en: Dictionary = {
   "express.screenState.downloading": "Online (updating)",
   "express.screenState.offline": "Offline",
   "express.screenState.missing": "Unavailable",
+  "express.screenState.unknown": "Status unavailable",
   "expressStatus.live": "Live",
   "expressStatus.preparing": "Getting ready",
   "expressStatus.ended": "Finished",

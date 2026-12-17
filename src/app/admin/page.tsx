@@ -10,7 +10,9 @@ import { loadAdminAlerts } from "@/server/alerts/view";
 import { listBlockedDeletions } from "@/server/media/library";
 import { getDataAccess } from "@/server/auth";
 import { getRequestLocale } from "@/server/i18n/request";
+import type { ServiceStatus } from "@/server/health/rules";
 import { formatPeriodDate } from "@/server/publish/period";
+import { formatDuration } from "@/server/screens/format";
 import { debloquerMedia, ouvrirEspace } from "./actions";
 import { AlertesSection } from "./alertes-section";
 import { AssignForm } from "./ecrans/formulaires";
@@ -48,10 +50,11 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const locale = session.user.locale ?? DEFAULT_LOCALE;
   const t = adminTranslator(locale);
   const { erreur, media, alerte, type, q } = await searchParams;
+  const now = new Date();
   const alertType = typeof type === "string" ? type : undefined;
   const [alertsData, overview, blocked, allClients] = await Promise.all([
     loadAdminAlerts(session.ctx, { type: alertType, locale }),
-    loadAdminOverview(session.ctx, new Date(), { locale }),
+    loadAdminOverview(session.ctx, now, { locale }),
     listBlockedDeletions(session.ctx),
     getDataAccess().clients.list(session.ctx),
   ]);
@@ -79,6 +82,8 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
         </Link>
       </header>
 
+      <ServiceNotice service={overview.service} now={now} locale={locale} />
+
       {error && (
         <p role="alert" className={notice}>
           {error}
@@ -98,13 +103,13 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       <section aria-label={t("admin.overview.kpis")} className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <Kpi locale={locale} label="admin.overview.kpi.activeClients" value={kpis.activeClients} />
         <Kpi locale={locale} label="admin.overview.kpi.managedScreens" value={kpis.managedScreens} />
-        <Kpi locale={locale} label="admin.overview.kpi.onlineUpToDate" value={kpis.onlineUpToDate} tone="text-[#17613A]" />
+        <Kpi locale={locale} label="admin.overview.kpi.onlineUpToDate" value={overview.statesKnown ? kpis.onlineUpToDate : null} tone="text-[#17613A]" />
         <Kpi
           locale={locale}
           label="admin.overview.kpi.offline"
-          value={kpis.offline}
+          value={overview.statesKnown ? kpis.offline : null}
           tone="text-[#A11A10]"
-          border={kpis.offline > 0 ? "border-[#F2B8B1]" : undefined}
+          border={overview.statesKnown && kpis.offline > 0 ? "border-[#F2B8B1]" : undefined}
         />
         <Kpi locale={locale} label="admin.overview.kpi.unassigned" value={kpis.unassigned} tone="text-[#7A4300]" />
         <Kpi
@@ -280,6 +285,36 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   );
 }
 
+/** Le programme de fond ou Xibo ne répond plus (T65) ; rien si tout va bien. */
+function ServiceNotice({ service, now, locale }: { service: ServiceStatus; now: Date; locale: Locale }) {
+  const t = adminTranslator(locale);
+  if (service.kind === "ok") return null;
+  if (service.kind === "never_started") {
+    return (
+      <p data-testid="service-jamais-demarre" className="text-sm text-prune/75">
+        {t("admin.service.neverStarted")}
+      </p>
+    );
+  }
+  const duration = service.since ? formatDuration(now.getTime() - service.since.getTime(), locale) : null;
+  const silent = service.kind === "worker_silent";
+  return (
+    <div
+      role="alert"
+      data-testid="service-en-panne"
+      data-etat={service.kind}
+      className="flex flex-col gap-1 rounded-2xl border border-[#F6C4BE] bg-[#FDE7E4] px-5 py-4 text-[#8F1A10]"
+    >
+      <p className="font-bold">
+        {duration === null
+          ? t("admin.service.xiboNeverReached")
+          : t(silent ? "admin.service.workerSilent" : "admin.service.xiboUnreachable", { duration })}
+      </p>
+      <p>{t(silent ? "admin.service.workerSilentHelp" : "admin.service.xiboUnreachableHelp")}</p>
+    </div>
+  );
+}
+
 function Kpi({
   locale,
   label: labelKey,
@@ -289,7 +324,8 @@ function Kpi({
 }: {
   locale: Locale;
   label: AdminKey;
-  value: number;
+  /** Nul : inconnu (T65), affiché « — ». */
+  value: number | null;
   tone?: string;
   border?: string;
 }) {
@@ -299,7 +335,12 @@ function Kpi({
       <span className="text-sm text-prune/75">{label}</span>
       {/* Identifiant de test : libellé français, le même dans les deux langues. */}
       <strong className={`text-3xl font-bold ${tone ?? "text-prune-noir"}`} data-testid={`kpi-${adminTemplate("fr", labelKey)}`}>
-        {value}
+        {value ?? (
+          <>
+            <span aria-hidden="true">—</span>
+            <span className="sr-only">{translateAdmin(locale, "admin.screenState.unknown")}</span>
+          </>
+        )}
       </strong>
     </div>
   );
@@ -315,6 +356,13 @@ function StateBadge({ row, locale }: { row: AdminClientRow; locale: Locale }) {
       </span>
     );
   }
+  if (problems === 0 && row.unknownCount > 0) {
+    return (
+      <span className="rounded-full bg-prune/10 px-2.5 py-1 text-xs font-semibold text-prune">
+        {translateAdminPlural(locale, "admin.overview.badge.unknown", row.unknownCount)}
+      </span>
+    );
+  }
   if (problems === 0) {
     return (
       <span className="rounded-full bg-[#E2F3E6] px-2.5 py-1 text-xs font-semibold text-[#17613A]">
@@ -325,6 +373,7 @@ function StateBadge({ row, locale }: { row: AdminClientRow; locale: Locale }) {
   const parts = [
     row.offlineCount > 0 ? translateAdminPlural(locale, "admin.overview.badge.offline", row.offlineCount) : null,
     row.missingCount > 0 ? translateAdminPlural(locale, "admin.overview.badge.missing", row.missingCount) : null,
+    row.unknownCount > 0 ? translateAdminPlural(locale, "admin.overview.badge.unknown", row.unknownCount) : null,
   ].filter(Boolean);
   return (
     <span className="rounded-full bg-[#FDE7E4] px-2.5 py-1 text-xs font-semibold text-[#A11A10]">{parts.join(" · ")}</span>
