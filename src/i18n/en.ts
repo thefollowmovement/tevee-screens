@@ -273,7 +273,7 @@ export const en: Dictionary = {
   "publication.mediaTooLarge":
     "The file “{name}” is too large to show on the screen: replace it with a smaller image, then publish again.",
   "publication.mediaPreparingTimeout":
-    "The file “{name}” couldn't be prepared in time: publish again in a few minutes. The Tevee team is notified if the problem continues.",
+    "The file “{name}” couldn't be prepared in time: publish again in a few minutes. If this continues, contact the Tevee team.",
 
   "period.always": "All the time",
   "period.fromTo": "From {from} to {to}",
@@ -759,7 +759,7 @@ export const en: Dictionary = {
 
   // --- Campaign update on the screens (worker messages) ---------------------------------
   "campaignSync.failed":
-    "We couldn't update the campaign on your screens. The Tevee team is notified if the problem continues.",
+    "We couldn't update the campaign on your screens. If this continues, contact the Tevee team.",
   "campaignSync.mediaNotReady":
     "A design in the campaign isn't ready (still uploading or the upload failed): remove it or wait for the upload to finish.",
   "campaignSync.screenNotReady": "A screen in the campaign isn't ready yet: the Tevee team is finishing setting it up.",
@@ -769,7 +769,7 @@ export const en: Dictionary = {
   "campaignSync.mediaTooLarge":
     "A design in the campaign is too large to show on the screens: replace it with a smaller image.",
   "campaignSync.mediaPreparingTimeout":
-    "A design in the campaign couldn't be prepared in time: try again in a few minutes. The Tevee team is notified if the problem continues.",
+    "A design in the campaign couldn't be prepared in time: try again in a few minutes. If this continues, contact the Tevee team.",
 
   // --- Places where a file is still used --------------------------------------------------
   "mediaPlace.screen": "screen “{name}”",
@@ -850,7 +850,7 @@ export const en: Dictionary = {
   "expressStatus.stopping": "Stopping",
   "expressStatus.failed": "Couldn't start",
   "express.liveWarning":
-    "The latest update to this broadcast couldn't reach your screens: it may still show on a screen taken over by a newer broadcast. Stop it if needed; the Tevee team is notified if the problem continues.",
+    "The latest update to this broadcast couldn't reach your screens: it may still show on a screen taken over by a newer broadcast. Stop it if needed; if this continues, contact the Tevee team.",
 
   // --- Express broadcast: refusals and answers ---------------------------------------------
   "expressForm.mediaMissing": "Choose the design to broadcast.",
@@ -875,9 +875,9 @@ export const en: Dictionary = {
   "expressClosing.allDay.single": "{names} is open 24/7.",
   "expressClosing.allDay.several": "{names} are open 24/7.",
   "expressSync.failed":
-    "The express broadcast couldn't start on your screens. The Tevee team is notified if the problem continues.",
+    "The express broadcast couldn't start on your screens. If this continues, contact the Tevee team.",
   "expressSync.cancelFailed":
-    "The express broadcast couldn't be stopped on your screens. The Tevee team is notified if the problem continues.",
+    "The express broadcast couldn't be stopped on your screens. If this continues, contact the Tevee team.",
   "expressSync.mediaNotReady": "This broadcast's design is no longer available: choose another one.",
   "expressSync.screenNotReady": "A screen in this broadcast is no longer ready: the Tevee team is finishing its setup.",
   "expressSync.requestedAgain": "New request on this broadcast: update in progress.",
@@ -885,7 +885,7 @@ export const en: Dictionary = {
   "expressSync.mediaTooLarge":
     "Your design is too large to show on the screens: choose a smaller image and start a new broadcast.",
   "expressSync.mediaPreparingTimeout":
-    "Your design couldn't be prepared in time: start a new broadcast in a few minutes. The Tevee team is notified if the problem continues.",
+    "Your design couldn't be prepared in time: start a new broadcast in a few minutes. If this continues, contact the Tevee team.",
   "expressError.invalid": "The broadcast isn't valid: reload the page, then try again.",
   "expressError.invalidSelection": "The screen selection isn't valid: reload the page, then tick your screens.",
   "expressError.alreadyOver": "This broadcast has already ended.",

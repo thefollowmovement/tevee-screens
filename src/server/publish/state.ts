@@ -41,6 +41,12 @@ const STOPPED_WITHOUT_ALERT: readonly (string | null | undefined)[] = [PUBLISH_C
 /** Gabarits des refus métier du worker, montrés tels quels au commerçant (le reste ne l'est jamais). */
 const NAMED_REFUSALS = (
   [
+    // Texte d'avant T73, encore enregistré dans d'anciennes tâches : reconnu, montré avec le texte actuel.
+    [
+      (name: string) =>
+        `Le média « ${name} » n'a pas pu être préparé à temps : publiez à nouveau dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.`,
+      "publication.mediaPreparingTimeout",
+    ],
     [PUBLISH_MEDIA_DELETING, "publication.mediaDeleting"],
     [PUBLISH_MEDIA_NOT_READY, "publication.mediaNotReady"],
     [PUBLISH_MEDIA_TOO_LARGE, "publication.mediaTooLarge"],
@@ -74,8 +80,9 @@ export function refusalRef(error: string | null | undefined): MessageRef | null 
  * technique et n'est jamais montrée).
  */
 export function readableRefusal(error: string | null | undefined): string | null {
-  // Même reconnaissance que `refusalRef` : refus connu → le texte enregistré, tel quel.
-  return refusalRef(error) ? error! : null;
+  // Même reconnaissance que `refusalRef` : refus connu → son texte actuel (T73 : un ancien texte n'est plus montré).
+  const ref = refusalRef(error);
+  return ref && translateRef("fr", ref);
 }
 
 /** Clés et libellés des 3 étapes, partagés avec le worker. */

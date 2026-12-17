@@ -57,9 +57,16 @@ export const EXPRESS_MESSAGES = {
   mediaPreparingTimeout: translate("fr", "expressSync.mediaPreparingTimeout"),
 } as const satisfies Record<ExpressSyncMessage, string>;
 
-const READABLE = new Map<string, ExpressSyncMessage>(
-  (Object.entries(EXPRESS_MESSAGES) as [ExpressSyncMessage, string][]).map(([code, text]) => [text, code]),
-);
+const READABLE = new Map<string, ExpressSyncMessage>([
+  ...(Object.entries(EXPRESS_MESSAGES) as [ExpressSyncMessage, string][]).map(([code, text]) => [text, code] as const),
+  // Textes d'avant T73, encore enregistrés dans d'anciennes tâches : montrés avec le texte actuel.
+  ["La diffusion express n'a pas pu être lancée sur vos écrans. L'équipe Tevee est prévenue si le problème persiste.", "failed"],
+  ["L'arrêt de la diffusion express n'a pas pu se faire sur vos écrans. L'équipe Tevee est prévenue si le problème persiste.", "cancelFailed"],
+  [
+    "Votre visuel n'a pas pu être préparé à temps : lancez une nouvelle diffusion dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.",
+    "mediaPreparingTimeout",
+  ],
+]);
 
 /**
  * Message d'échec d'une tâche `sync_express` lisible par le commerçant ; sinon

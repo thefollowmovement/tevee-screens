@@ -285,7 +285,7 @@ export const fr = {
   "publication.mediaTooLarge":
     "Le média « {name} » est trop grand pour être affiché sur l'écran : remplacez-le par une image plus petite, puis publiez à nouveau.",
   "publication.mediaPreparingTimeout":
-    "Le média « {name} » n'a pas pu être préparé à temps : publiez à nouveau dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.",
+    "Le média « {name} » n'a pas pu être préparé à temps : publiez à nouveau dans quelques minutes. Si cela continue, contactez l'équipe Tevee.",
 
   // --- Période d'affichage -------------------------------------------------------
   "period.always": "Tout le temps",
@@ -797,7 +797,7 @@ export const fr = {
 
   // --- Mise à jour d'une campagne sur les écrans (messages du worker) -------------
   "campaignSync.failed":
-    "La mise à jour de la campagne sur vos écrans n'a pas pu se faire. L'équipe Tevee est prévenue si le problème persiste.",
+    "La mise à jour de la campagne sur vos écrans n'a pas pu se faire. Si cela continue, contactez l'équipe Tevee.",
   "campaignSync.mediaNotReady":
     "Un design de la campagne n'est pas prêt (envoi en cours ou en échec) : retirez-le ou attendez la fin de l'envoi.",
   "campaignSync.screenNotReady":
@@ -808,7 +808,7 @@ export const fr = {
   "campaignSync.mediaTooLarge":
     "Un design de la campagne est trop grand pour être affiché sur les écrans : remplacez-le par une image plus petite.",
   "campaignSync.mediaPreparingTimeout":
-    "Un design de la campagne n'a pas pu être préparé à temps : réessayez dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.",
+    "Un design de la campagne n'a pas pu être préparé à temps : réessayez dans quelques minutes. Si cela continue, contactez l'équipe Tevee.",
 
   // --- Endroits où un média est encore utilisé ----------------------------------------
   "mediaPlace.screen": "l'écran « {name} »",
@@ -889,7 +889,7 @@ export const fr = {
   "expressStatus.stopping": "Arrêt en cours",
   "expressStatus.failed": "N'a pas pu être lancée",
   "express.liveWarning":
-    "La dernière mise à jour de cette diffusion n'a pas pu se faire sur vos écrans : elle peut encore s'afficher sur un écran repris par une diffusion plus récente. Arrêtez-la si besoin ; l'équipe Tevee est prévenue si le problème persiste.",
+    "La dernière mise à jour de cette diffusion n'a pas pu se faire sur vos écrans : elle peut encore s'afficher sur un écran repris par une diffusion plus récente. Arrêtez-la si besoin ; si cela continue, contactez l'équipe Tevee.",
 
   // --- Diffusion express : refus et réponses ------------------------------------------
   "expressForm.mediaMissing": "Choisissez le visuel à diffuser.",
@@ -914,9 +914,9 @@ export const fr = {
   "expressClosing.allDay.single": "{names} est ouvert 24 h/24.",
   "expressClosing.allDay.several": "{names} sont ouverts 24 h/24.",
   "expressSync.failed":
-    "La diffusion express n'a pas pu être lancée sur vos écrans. L'équipe Tevee est prévenue si le problème persiste.",
+    "La diffusion express n'a pas pu être lancée sur vos écrans. Si cela continue, contactez l'équipe Tevee.",
   "expressSync.cancelFailed":
-    "L'arrêt de la diffusion express n'a pas pu se faire sur vos écrans. L'équipe Tevee est prévenue si le problème persiste.",
+    "L'arrêt de la diffusion express n'a pas pu se faire sur vos écrans. Si cela continue, contactez l'équipe Tevee.",
   "expressSync.mediaNotReady": "Le visuel de cette diffusion n'est plus disponible : choisissez-en un autre.",
   "expressSync.screenNotReady": "Un écran de cette diffusion n'est plus prêt : l'équipe Tevee termine sa mise en service.",
   "expressSync.requestedAgain": "Nouvelle demande sur cette diffusion : mise à jour en cours.",
@@ -924,7 +924,7 @@ export const fr = {
   "expressSync.mediaTooLarge":
     "Votre visuel est trop grand pour être affiché sur les écrans : choisissez une image plus petite et lancez une nouvelle diffusion.",
   "expressSync.mediaPreparingTimeout":
-    "Votre visuel n'a pas pu être préparé à temps : lancez une nouvelle diffusion dans quelques minutes. L'équipe Tevee est prévenue si le problème persiste.",
+    "Votre visuel n'a pas pu être préparé à temps : lancez une nouvelle diffusion dans quelques minutes. Si cela continue, contactez l'équipe Tevee.",
   "expressError.invalid": "La diffusion n'est pas valide : rechargez la page, puis recommencez.",
   "expressError.invalidSelection":
     "La sélection d'écrans n'est pas valide : rechargez la page, puis cochez vos écrans.",
