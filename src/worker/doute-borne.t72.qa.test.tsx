@@ -249,10 +249,11 @@ async function check(names: Record<string, string>): Promise<Said> {
     if (sure) expect(air[screen]!.some((n) => sure[1]!.includes(n)), context).toBe(true);
     else if (!card.startsWith("Peut-être")) expect(air[screen], context).toEqual([]);
   }
-  const everywhere = Object.values(air).flat();
   for (const line of said.lines) {
     const name = Object.values(names).find((n) => line.includes(n));
     if (!name) continue;
+    // Une ligne ne parle que des écrans qu'elle nomme (un écran retiré se lit sur sa carte).
+    const everywhere = Object.entries(air).flatMap(([screen, list]) => (line.includes(screen) ? list : []));
     const context = `« ${line} », Xibo simulé : ${JSON.stringify(air)}`;
     if (/ En cours( |$)/.test(line)) expect(everywhere, context).toContain(name);
     if (/N'a pas pu être lancée| En préparation/.test(line)) expect(everywhere, context).not.toContain(name);
@@ -304,7 +305,9 @@ describe("modification refusée par Xibo (réponse claire, 422)", () => {
     expect((await check(n)).cards.Vitrine).toBe(NOTHING);
   });
 
-  const perdu = async (added: "vitrine" | "terrasse") => {
+  /** Écrans traités par le worker dans l'ordre de leurs identifiants (au hasard) : l'écran ajouté est choisi par sa place. */
+  const perdu = async (place: "first" | "last") => {
+    const added = ids.vitrine < ids.terrasse === (place === "first") ? "vitrine" : "terrasse";
     const other = added === "vitrine" ? ids.terrasse : ids.vitrine;
     const id = await create(rule("Matinée", "09:00", "12:00", { screenIds: [other] }));
     const n = { [id]: "Matinée" };
@@ -324,9 +327,9 @@ describe("modification refusée par Xibo (réponse claire, 422)", () => {
     expect(await onAir(ids[added])).toHaveLength(1); // passe toujours
     expect(await card()).toBe(maybe("Matinée"));
   };
-  it("écran ajouté à la réponse perdue (Vitrine), puis modification refusée : le passage perdu reste un doute", () => perdu("vitrine"));
+  it("écran ajouté à la réponse perdue, traité en premier, puis modification refusée : le passage perdu reste un doute", () => perdu("first"));
   // DÉFAUT (tour 1), même cause : la carte dit « Rien pour l'instant » alors que la campagne passe. Corrigé → retirer `.fails`.
-  it.fails("écran ajouté à la réponse perdue (Terrasse), puis modification refusée sur l'autre : pareil", () => perdu("terrasse"));
+  it.fails("écran ajouté à la réponse perdue, traité en second, puis modification refusée sur le premier : pareil", () => perdu("last"));
 });
 
 describe("minuit et changements d'heure, modification en panne jamais relancée", () => {
