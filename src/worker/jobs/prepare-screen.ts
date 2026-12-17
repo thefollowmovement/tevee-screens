@@ -28,9 +28,13 @@
 // la mise en page par défaut de Xibo. Sa liste est ensuite nettoyée comme à
 // l'étape 3 (T60) : le contenu d'un ancien client n'attend pas la réactivation ;
 // la liste publiée du client désactivé, elle, reste (T58c).
-// Écran retiré du client ou attribué à un autre client entre-temps : pas
-// concerné, rien n'est touché. À la réactivation, une préparation normale
-// recrée l'événement « toujours ».
+// Écran retiré du client, ou attribué à un autre client, AVANT le début de la
+// tâche : pas concerné, rien n'est touché. Changement de client PENDANT la
+// tâche : elle s'arrête en échec avant l'écriture suivante (voir « SÉCURITÉ ») ;
+// ce qui était déjà fait (événement « toujours » retiré, éléments retirés)
+// reste fait. À la réactivation, une préparation normale recrée l'événement
+// « toujours ». Écran attribué puis client désactivé aussitôt : deux tâches
+// d'arrêt à la suite ; seule la plus récente alerte (T68, `hasNewerPrepareJob`).
 //
 // IDENTIFIANT D'ABORD : un objet retrouvé par l'identifiant enregistré en base
 // est gardé même si quelqu'un l'a renommé dans Xibo (on lui remet son nom
@@ -54,7 +58,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { SUSPEND_STEP_KEY, SUSPEND_WORKER_LABELS } from "@/server/admin/prepare-status";
 import { NotFoundError, type Screen } from "@/server/auth";
-import { campaigns, campaignXiboEvents, expressBroadcasts, jobs, media, screens, type JobStep } from "@/server/db/schema";
+import { campaigns, campaignXiboEvents, expressBroadcasts, jobs, screens, type JobStep } from "@/server/db/schema";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import {
   findOrCreateClientFolder,
@@ -77,10 +81,12 @@ import {
   type XiboScheduleEvent,
   type XiboWidget,
 } from "@/server/xibo";
+import { hasNewerPrepareJob } from "../alerts";
 import { logNamedError } from "../log-text";
 import { isJobClientActive } from "./client-active";
 import { layoutFromUsage } from "./fullscreen-content";
 import { PUBLISH_WAIT_KEY } from "./publish";
+import { publishedXiboMedia, takePublished } from "./published-list";
 import { PUBLISH_SENT_KEY } from "./queues";
 import { JobRefusedError, type JobHandler, type JobRun } from "./runner";
 import {
@@ -428,26 +434,6 @@ function planEvents(
 // --- Opérations communes -------------------------------------------------------
 
 /**
- * T58c : médias Xibo de chaque élément de la liste PUBLIÉE (l'original et sa
- * version longue). L'instantané ne garde pas le numéro du widget : on reconnaît
- * un élément à son média. Le média est relu dans la médiathèque du client
- * ACTUEL : celui d'un autre client n'est jamais reconnu, même si l'instantané
- * n'avait pas été vidé. Média disparu : aucun numéro, rien ne lui correspond.
- */
-async function publishedXiboMedia(c: Ctx): Promise<Set<number>[]> {
-  const { clientId, publishedItems } = c.screen;
-  if (clientId === null || clientId !== c.run.job.clientId || !publishedItems?.length) return [];
-  const rows = await c.run.deps.db
-    .select({ id: media.id, original: media.xiboMediaId, loop: media.loopXiboMediaId })
-    .from(media)
-    .where(and(inArray(media.id, publishedItems.map((p) => p.mediaId)), eq(media.clientId, clientId)));
-  return publishedItems.map((p) => {
-    const row = rows.find((r) => r.id === p.mediaId);
-    return new Set([row?.original, row?.loop].filter((id): id is number => typeof id === "number"));
-  });
-}
-
-/**
  * T58c : la playlist n'est pas exactement la liste publiée. Une publication en
  * attente ne peut plus compter sur son envoi : elle le refera en entier, ou
  * dira son échec (client désactivé) ; jamais « Publié » à tort.
@@ -483,14 +469,8 @@ async function emptyPlaylist(c: Ctx, playlist: XiboPlaylist, { keepMarks = false
   const { run, screen, xibo } = c;
   const items = await run.data.screenItems.list(run.access, screen.id);
   const listed = new Set(items.map((i) => i.xiboWidgetId).filter((id): id is number => id !== null));
-  const missing = await publishedXiboMedia(c);
-  /** Ce widget montre un élément publié pas encore retrouvé (un widget par élément). */
-  const isPublished = (widget: XiboWidget): boolean => {
-    const ids = Array.isArray(widget.mediaIds) ? widget.mediaIds.map(Number) : [];
-    const found = missing.findIndex((wanted) => ids.length > 0 && ids.every((id) => wanted.has(id)));
-    if (found >= 0) missing.splice(found, 1);
-    return found >= 0;
-  };
+  const missing = await publishedXiboMedia(run, screen);
+  const isPublished = (widget: XiboWidget) => takePublished(missing, widget);
   const widgets = playlist.widgets ?? [];
   // Les widgets gardés d'office d'abord : ils comptent comme éléments publiés s'ils le sont.
   const notPublished = widgets.filter((w) => listed.has(w.widgetId)).filter((w) => !isPublished(w));
@@ -892,7 +872,7 @@ export const prepareScreenHandler: JobHandler = {
       else if (suspended) await suspend(c);
       else await prepare(c, saveIds);
     } catch (error) {
-      if (error instanceof ManualInterventionError) {
+      if (error instanceof ManualInterventionError && !(await hasNewerPrepareJob(deps, job))) {
         await raiseAdminAlert(
           run,
           PREPARE_SCREEN_ALERT,
