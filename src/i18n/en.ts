@@ -922,6 +922,7 @@ export const en: Dictionary = {
   "planning.now": "Now: {time}",
   "planning.daysLabel": "Days of the week",
   "planning.nothing": "Nothing planned",
+  "planning.nothingSure": "This day's schedule may be incomplete",
   "planning.screensLine": "Screens: {screens}",
   "planning.legendTitle": "Key",
   "planning.edit": "Edit",

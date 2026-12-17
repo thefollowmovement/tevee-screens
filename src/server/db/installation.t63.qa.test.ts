@@ -140,11 +140,11 @@ describe("migration qui échoue, base plus récente (PGlite sur disque)", () => 
 
   it("une mise à jour échoue en route : rien n'est enregistré, erreur sans requête, nouvel essai possible", async () => {
     const { url, executer } = await base();
-    // La dernière est déjà en place mais plus enregistrée : elle échoue (index déjà là).
+    // La dernière est déjà en place mais plus enregistrée : elle échoue (table, index, colonne ou type déjà là).
     await executer(`delete from drizzle.__drizzle_migrations where created_at = ${DERNIERE}`);
     for (let essai = 0; essai < 2; essai++) {
       const erreur = await migrateDatabase(url).catch((e: unknown) => e);
-      expect(describeDatabaseError(erreur)).toMatch(/^erreur inattendue de la base de données \(code (42P07|42701)\)\.$/);
+      expect(describeDatabaseError(erreur)).toMatch(/^erreur inattendue de la base de données \(code (42P07|42701|42710)\)\.$/);
     }
     expect(await executer(COMPTE)).toEqual([{ n: EXPECTED_MIGRATIONS.length - 1 }]);
   }, 60_000);

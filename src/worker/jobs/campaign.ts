@@ -64,12 +64,14 @@ import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { CAMPAIGN_SYNC_REQUESTS_KEY, NotFoundError, type Campaign, type CampaignXiboEvent } from "@/server/auth";
 import { toXiboSchedule } from "@/server/campaigns";
+import { AIRING_KEY, readAirings, timingOf, type Airing } from "@/server/campaigns/airing";
 import { parisDayOf } from "@/server/campaigns/calendar";
 import { CAMPAIGN_MESSAGES } from "@/server/campaigns/sync-messages";
 import { campaignXiboEvents, campaigns, clients, jobs, type JobStep, type XiboPreviousCampaign } from "@/server/db/schema";
 import {
   findClientFolder,
   findOrCreateClientFolder,
+  isXiboRefusal,
   XIBO_EVENT_TYPE,
   XiboError,
   XiboNotFoundError,
@@ -176,6 +178,8 @@ interface Ctx {
   recorded: XiboPreviousCampaign[];
   /** T31 : campagnes Xibo créées ou reconnues à nous pendant ce passage (contenu actuel). */
   confirmed: Set<number>;
+  /** T72 : passages écrits, ou peut-être écrits, par cette tâche (copie de `payload.airing`) ; `null` : rien noté. */
+  airing: Airing[] | null;
 }
 
 /** Nom exact de la campagne Xibo d'une clé de contenu (`null` : clé inconnue). */
@@ -287,6 +291,39 @@ async function recordEvent(c: Ctx, xiboEventId: number, displayGroupId: number):
     .onConflictDoNothing()
     .returning({ id: campaignXiboEvents.id });
   return rows.length > 0;
+}
+
+/**
+ * T72 : garde dans la tâche la liste des passages écrits ou peut-être écrits
+ * (pour l'affichage seulement). `[]` : tous les passages sont retirés ;
+ * `null` : rien n'a été écrit (clé retirée), ce qui précède compte toujours.
+ */
+async function saveAiring(c: Ctx, airing: Airing[] | null): Promise<void> {
+  if (JSON.stringify(airing) === JSON.stringify(c.airing)) return;
+  const payload =
+    airing === null
+      ? sql`${jobs.payload} - ${AIRING_KEY}::text`
+      : sql`${jobs.payload} || jsonb_build_object(${AIRING_KEY}::text, ${JSON.stringify(airing)}::jsonb)`;
+  await c.run.deps.db.update(jobs).set({ payload }).where(eq(jobs.id, c.run.job.id));
+  c.airing = airing;
+}
+
+/**
+ * T72 : écrit un événement en notant AVANT l'horaire envoyé : si la réponse se
+ * perd, l'ancien et le nouvel horaire restent possibles. Refusé par Xibo : la
+ * note redevient ce qu'elle était (absente si rien n'était noté). N'influence jamais ce qui est écrit dans Xibo.
+ */
+async function writeNoted<T>(c: Ctx, group: number, write: () => Promise<T>): Promise<T> {
+  const before = c.airing;
+  const timing = timingOf(c.campaign);
+  const known = before?.some((a) => a.group === group && JSON.stringify(a.timing) === JSON.stringify(timing));
+  if (!known) await saveAiring(c, [...(before ?? []), { group, timing }]);
+  try {
+    return await write();
+  } catch (error) {
+    if (!known && isXiboRefusal(error)) await saveAiring(c, before);
+    throw error;
+  }
 }
 
 async function forgetEvent(c: Ctx, event: CampaignXiboEvent): Promise<void> {
@@ -783,6 +820,7 @@ async function removeOwnEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<voi
   const planning = await readPlanning(c, events.map((e) => e.displayGroupId));
   await removeEvents(c, await ownRecordedEvents(c, events, forEvents, planning));
   await removeUnrecordedEvents(c, ours);
+  await saveAiring(c, []);
 }
 
 /**
@@ -825,7 +863,7 @@ async function syncEvents(
         continue;
       }
       try {
-        await c.xibo.updateScheduleEvent(event.xiboEventId, input(groupId));
+        await writeNoted(c, groupId, () => c.xibo.updateScheduleEvent(event.xiboEventId, input(groupId)));
         kept = true;
       } catch (error) {
         if (!(error instanceof XiboNotFoundError)) throw error;
@@ -856,9 +894,9 @@ async function syncEvents(
     if (lost) known.add(lost.eventId);
     // T31b : numéro déjà enregistré pour une autre campagne (base restaurée) : jamais repris, un neuf est créé.
     if (lost && (await recordEvent(c, lost.eventId, groupId))) {
-      await c.xibo.updateScheduleEvent(lost.eventId, input(groupId));
+      await writeNoted(c, groupId, () => c.xibo.updateScheduleEvent(lost.eventId, input(groupId)));
     } else {
-      const created = await c.xibo.createScheduleEvent(input(groupId));
+      const created = await writeNoted(c, groupId, () => c.xibo.createScheduleEvent(input(groupId)));
       await recordEvent(c, created.eventId, groupId);
     }
   }
@@ -959,6 +997,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     touched: new Set(),
     recorded: recordedXiboCampaigns(state.campaign),
     confirmed: new Set(),
+    airing: readAirings(job.payload),
   };
   warnDiscardedPrevious(c);
   const sent = new Set<number>();
@@ -1001,6 +1040,8 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     const { ours, forEvents } = await xiboCampaignsOfThis(c);
     await syncEvents(c, content.xiboCampaignId!, displayGroupIds, state.events, forEvents);
     await removeUnrecordedEvents(c, ours);
+    // T72 : tous les événements sont à jour, plus aucun autre horaire possible.
+    await saveAiring(c, displayGroupIds.map((group) => ({ group, timing: timingOf(c.campaign) })));
     // Après la bascule des événements (création, horaire, écrans, designs, migration T22).
     await notifyScreens(c, sent);
     await steps.done("events");

@@ -144,6 +144,10 @@ export async function claimNextJob(
     .orderBy(
       sql`(CASE WHEN ${jobs.status} = 'waiting' THEN coalesce(${jobs.runAfter}, ${jobs.createdAt}) ELSE ${jobs.createdAt} END)`,
       asc(jobs.createdAt),
+      // Créées dans la même transaction (même date) : la moins essayée d'abord, jamais
+      // au hasard de leur place en base (T72). Une panne courte ne tombe pas toujours sur la même.
+      asc(jobs.attempts),
+      asc(jobs.id),
     )
     .limit(1)
     .for("update", { skipLocked: true });

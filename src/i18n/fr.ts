@@ -960,6 +960,7 @@ export const fr = {
   "planning.now": "Maintenant : {time}",
   "planning.daysLabel": "Jours de la semaine",
   "planning.nothing": "Rien de programmé",
+  "planning.nothingSure": "Programme de ce jour peut-être incomplet",
   "planning.screensLine": "Écrans : {screens}",
   "planning.legendTitle": "Légende",
   "planning.edit": "Modifier",

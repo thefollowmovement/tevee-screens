@@ -56,7 +56,7 @@ export interface PlanningSource {
   otherScreenCount: number;
   /** Diffusion express pas encore envoyée aux écrans : jamais dite « en cours » (T62). */
   pending?: boolean;
-  /** Campagne dont la dernière mise à jour des écrans n'a pas abouti (T69) : jamais dite « en cours » sans nuance. */
+  /** Dernière mise à jour des écrans pas aboutie (campagne, T69 ; lancement express à la réponse perdue, T72) : jamais dite « en cours » sans nuance. */
   sync?: SourceSync | null;
   /** Avertissement d'une diffusion en cours (dernière mise à jour en échec), montré avec le créneau (T69). */
   warning?: string | null;
@@ -69,8 +69,12 @@ export interface SourceSync {
   kind: "running" | "failed";
   /** Texte de la page « Campagnes », déjà traduit. */
   message: string;
-  /** Un passage est (ou peut être) déjà sur un écran de ce compte : une version précédente passe peut-être. */
+  /** Une version précédente peut passer en ce moment sur un écran de ce compte. */
   mayPlay: boolean;
+  /** Un passage, à n'importe quelle heure, est (ou peut être) sur un écran de ce compte. */
+  scheduled: boolean;
+  /** Vrai : ce créneau fini est bien passé, quoi qu'il soit arrivé depuis (T72). */
+  aired?: (slot: Occurrence) => boolean;
   /** Instant de la demande. */
   since: Date;
 }
@@ -231,7 +235,7 @@ function phaseOf(start: Date, end: Date, now: Date, source: PlanningSource): Pla
 }
 
 /** Explication d'un bloc (T69) : sobre avant et après le créneau, complète pendant. */
-function noteOf(phase: PlanningPhase, end: Date, source: PlanningSource, locale: Locale): string | null {
+function noteOf(phase: PlanningPhase, slot: Occurrence, source: PlanningSource, locale: Locale): string | null {
   const { sync, warning } = source;
   if (phase === "live") return warning ?? null;
   if (phase === "stopping") return source.stopping?.message ?? null;
@@ -240,8 +244,8 @@ function noteOf(phase: PlanningPhase, end: Date, source: PlanningSource, locale:
   if (phase === "past") {
     // Aucun passage enregistré : doute, même après « Réessayer ». Sinon la version d'avant a pu
     // passer : doute seulement si l'échec date d'avant la fin du créneau.
-    const doubtful = !sync.mayPlay || (sync.kind === "failed" && sync.since < end);
-    return doubtful ? translate(locale, "screens.slotNote.past") : null;
+    const doubtful = !sync.scheduled || (sync.kind === "failed" && sync.since < slot.end);
+    return doubtful && !sync.aired?.(slot) ? translate(locale, "screens.slotNote.past") : null;
   }
   return phase === "outdated" ? `${sync.message} ${translate(locale, "screens.slotNote.outdated")}` : sync.message;
 }
@@ -255,8 +259,8 @@ function blocksOfDay(source: PlanningSource, day: string, dayStart: Date, dayEnd
     const untilEnd = o.end >= dayEnd;
     // Heure répétée d'octobre : une fin « plus tôt » en heure murale que le début reste au début.
     const to = Math.max(from, untilEnd ? 1440 : wallMinutes(o.end));
-    const end = untilEnd ? dayEnd : o.end;
-    const phase = phaseOf(o.start <= dayStart ? dayStart : o.start, end, now, source);
+    const slot = { start: o.start <= dayStart ? dayStart : o.start, end: untilEnd ? dayEnd : o.end };
+    const phase = phaseOf(slot.start, slot.end, now, source);
     result.push({
       key: `${source.kind}:${source.sourceId}:${day}:${index}`,
       kind: source.kind,
@@ -272,7 +276,7 @@ function blocksOfDay(source: PlanningSource, day: string, dayStart: Date, dayEnd
       otherScreenCount: source.otherScreenCount,
       colorIndex: source.colorIndex,
       phase,
-      note: noteOf(phase, end, source, locale),
+      note: noteOf(phase, slot, source, locale),
     });
   });
   return result;

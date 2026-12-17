@@ -248,7 +248,8 @@ export function WeekList({
             {day.isToday && <span className="ml-2 rounded-full bg-prune-noir px-2 py-0.5 text-xs text-creme">{t("planning.today")}</span>}
           </h2>
           {day.blocks.length === 0 ? (
-            <p className="mt-1 text-sm text-[#5E4F59]">{t("planning.nothing")}</p>
+            // Campagne impossible à calculer (T72) : on ne sait pas si ce jour est vraiment vide.
+            <p className="mt-1 text-sm text-[#5E4F59]">{t(week.incomplete ? "planning.nothingSure" : "planning.nothing")}</p>
           ) : (
             <ul className="mt-2 flex flex-col gap-2">
               {day.blocks.map((block) => {
