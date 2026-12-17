@@ -719,6 +719,25 @@ export function campaignsRepository(db: Database) {
         );
     },
 
+    /**
+     * Écrans où chaque campagne a encore un passage enregistré (T69) : une
+     * version précédente peut y passer tant que la mise à jour n'a pas abouti.
+     * Une seule requête. Seulement les campagnes et les écrans du périmètre
+     * (gérant : ses écrans) ; une campagne invisible est absente du résultat.
+     */
+    async scheduledScreensByCampaign(ctx: AccessContext, campaignIds: readonly string[]): Promise<Map<string, string[]>> {
+      const scope = resolveScope(ctx);
+      if (campaignIds.length === 0) return new Map();
+      for (const id of campaignIds) assertIdentifier(id, "campagne");
+      const rows = await db
+        .selectDistinct({ campaignId: campaignXiboEvents.campaignId, value: screens.id })
+        .from(campaignXiboEvents)
+        .innerJoin(campaigns, eq(campaigns.id, campaignXiboEvents.campaignId))
+        .innerJoin(screens, and(eq(screens.xiboDisplayGroupId, campaignXiboEvents.displayGroupId), eq(screens.clientId, campaigns.clientId)))
+        .where(and(campaignsVisible(db, scope, campaignIds), screenScopeCondition(scope)));
+      return groupByCampaign(rows);
+    },
+
     async addXiboEvent(
       ctx: AccessContext,
       campaignId: string,

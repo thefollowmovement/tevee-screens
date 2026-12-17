@@ -12,7 +12,8 @@ import { groupScreensByRestaurant, loadScreensOverview, type ScreenCard, type Sc
 import type { ScreenDisplayState } from "@/server/screens/status";
 import { AutoRefresh } from "./auto-refresh";
 import { CaptureButton } from "./capture-button";
-import { loadToday, TodaySlots } from "./today";
+import { screenNow } from "@/server/planning/screen-now";
+import { loadToday, TodaySlots, type Today } from "./today";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translate(await getRequestLocale(), "meta.screens") };
@@ -141,6 +142,7 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
               key={group.restaurant?.id ?? "autres"}
               group={group}
               espaceClientId={session.client.id}
+              today={today}
               locale={locale}
             />
           ))}
@@ -148,7 +150,7 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
       ) : (
         <section aria-label={t("screens.listLabel")} className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {overview.screens.map((screen) => (
-            <ScreenCardView key={screen.id} screen={screen} espaceClientId={session.client.id} locale={locale} />
+            <ScreenCardView key={screen.id} screen={screen} espaceClientId={session.client.id} today={today} locale={locale} />
           ))}
         </section>
       )}
@@ -177,7 +179,17 @@ export default async function EcransPage(props: Partial<PageProps<"/ecrans">> = 
 }
 
 /** Section d'un restaurant (titre : nom + nombre d'écrans), cartes en grille. */
-function RestaurantSection({ group, espaceClientId, locale }: { group: ScreenGroup; espaceClientId: string; locale: Locale }) {
+function RestaurantSection({
+  group,
+  espaceClientId,
+  today,
+  locale,
+}: {
+  group: ScreenGroup;
+  espaceClientId: string;
+  today: Today | null;
+  locale: Locale;
+}) {
   const titleId = `restaurant-${group.restaurant?.id ?? "autres"}`;
   return (
     <section
@@ -192,7 +204,7 @@ function RestaurantSection({ group, espaceClientId, locale }: { group: ScreenGro
       </h2>
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {group.screens.map((screen) => (
-          <ScreenCardView key={screen.id} screen={screen} espaceClientId={espaceClientId} headingLevel={3} locale={locale} />
+          <ScreenCardView key={screen.id} screen={screen} espaceClientId={espaceClientId} today={today} headingLevel={3} locale={locale} />
         ))}
       </div>
     </section>
@@ -246,14 +258,29 @@ function StateIcon({ state }: { state: ScreenDisplayState }) {
   );
 }
 
+/**
+ * Ce que l'écran montre (T69) : la campagne ou la diffusion express à l'heure
+ * actuelle si elle remplace le contenu habituel (ou s'il est vide), sinon ce
+ * contenu. « Rien pour l'instant » seulement si le programme du jour a été lu en entier.
+ */
+function contentLine(screen: ScreenCard, today: Today | null, locale: Locale): string {
+  const now = screenNow(today?.nowByScreen[screen.id] ?? [], screen.itemCount > 0);
+  if (now) return translate(locale, now.sure ? "screens.onNow" : "screens.maybeOnNow", { names: now.names.join(", ") });
+  if (screen.itemCount > 0) return translatePlural(locale, "screens.plays", screen.itemCount);
+  return translate(locale, today === null || today.incomplete ? "screens.noUsualContent" : "screens.nothingYet");
+}
+
 function ScreenCardView({
   screen,
   espaceClientId,
+  today,
   headingLevel = 2,
   locale,
 }: {
   screen: ScreenCard;
   espaceClientId: string;
+  /** Programme du jour déjà lu par la page (null : illisible). */
+  today: Today | null;
   locale: Locale;
   /** 3 dans une section de restaurant (titre de section en h2). */
   headingLevel?: 2 | 3;
@@ -309,8 +336,8 @@ function ScreenCardView({
             {screen.capture.note}
           </p>
         )}
-        <p className="text-sm text-[#5E4F59]">
-          {screen.itemCount === 0 ? t("screens.nothingYet") : translatePlural(locale, "screens.plays", screen.itemCount)}
+        <p data-testid="contenu-ecran" className="text-sm wrap-anywhere text-[#5E4F59]">
+          {contentLine(screen, today, locale)}
         </p>
         <p className={`text-[13px] ${offline ? "text-[#A11A10]" : "text-[#6E5F69]"}`}>
           {t("screens.lastContact", { when: screen.lastContact })}

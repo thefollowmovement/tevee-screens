@@ -5,17 +5,13 @@
 // écrit ici : les modifications passent par `./service.ts`.
 import "server-only";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
-import { getDataAccess, type AccessContext, type Campaign, type DataAccess, type Job } from "@/server/auth";
+import { getDataAccess, type AccessContext, type Campaign, type DataAccess } from "@/server/auth";
 import { listLibrary, type LibraryItem } from "@/server/media/library";
 import { describeCampaign, formatCalendarDayIn } from "./describe";
 import { campaignState, formatCampaignState, type CampaignState } from "./occurrences";
-import { campaignSyncFailureMessage, campaignSyncWaitingMessage } from "./sync-messages";
+import { campaignSync, latestCampaignJobs, type CampaignSync } from "./sync-state";
 
 export type CampaignTab = "toutes" | "en-diffusion" | "programmees" | "terminees";
-
-/** Mise à jour des écrans (dernière tâche `sync_campaign` de la campagne). */
-/** `note` (T20) : message d'attente lisible (design en cours de préparation), à la place de « mise à jour en cours ». */
-export type CampaignSync = { kind: "running"; note?: string } | { kind: "failed"; message: string } | null;
 
 export interface CampaignRow {
   id: string;
@@ -46,8 +42,6 @@ export interface CampaignRow {
   firstMediaName: string | null;
   sync: CampaignSync;
 }
-
-const ACTIVE_JOB = new Set(["pending", "running", "waiting"]);
 
 /** Onglet où apparaît une campagne (en plus de « Toutes ») : en pause ou en suppression → aucun. */
 export function campaignTab(row: Pick<CampaignRow, "stateKind">): CampaignTab | null {
@@ -86,39 +80,6 @@ export function periodLabel(
   return translate(locale, "campaignPeriod.fromTo", { start, end: formatCalendarDayIn(locale, campaign.endDate) });
 }
 
-/** Ordre « plus récente d'abord » ; à `createdAt` égal, `id` départage (ordre stable). */
-function newestFirst(a: Job, b: Job): number {
-  return b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
-}
-
-/** Dernière tâche `sync_campaign` de chaque campagne (message d'échec dans la langue demandée). */
-function syncByCampaign(jobs: readonly Job[], locale: Locale): Map<string, CampaignSync> {
-  const result = new Map<string, CampaignSync>();
-  for (const job of [...jobs].sort(newestFirst)) {
-    const campaignId = job.payload.campaignId;
-    if (typeof campaignId !== "string" || result.has(campaignId)) continue;
-    if (ACTIVE_JOB.has(job.status)) {
-      const note = campaignSyncWaitingMessage(job, locale);
-      result.set(campaignId, note === null ? { kind: "running" } : { kind: "running", note });
-    }
-    else if (job.status === "failed") {
-      result.set(campaignId, { kind: "failed", message: campaignSyncFailureMessage(job.error, locale) });
-    }
-    else result.set(campaignId, null);
-  }
-  return result;
-}
-
-/**
- * T20 : la note « design en préparation » ne vaut que pour une campagne active.
- * Campagne mise en pause ou en suppression pendant l'attente : la tâche
- * reprendra la demande à son prochain passage ; d'ici là, la page affiche le
- * texte habituel (« Retrait de vos écrans en cours… » / mise à jour en cours).
- */
-function withoutStaleNote(sync: CampaignSync, inactive: boolean): CampaignSync {
-  return inactive && sync?.kind === "running" && sync.note !== undefined ? { kind: "running" } : sync;
-}
-
 /** Lignes de la page « Campagnes » (plus récentes d'abord), textes dans la langue `deps.locale` (français par défaut). */
 export async function listCampaignRows(
   ctx: AccessContext,
@@ -136,7 +97,7 @@ export async function listCampaignRows(
   const screenNames = new Map(screens.map((s) => [s.id, s.name]));
   const screenRestaurant = new Map(screens.map((s) => [s.id, s.restaurantId]));
   const mediaById = new Map(library.map((m) => [m.id, m]));
-  const sync = syncByCampaign(jobs, locale);
+  const lastJobs = latestCampaignJobs(jobs);
   const ids = rows.map((c) => c.id);
   // T37 : médias et écrans de toutes les campagnes lus en bloc (jamais une requête par campagne).
   const [access, mediaByCampaign, screensByCampaign] = await Promise.all([
@@ -156,6 +117,7 @@ export async function listCampaignRows(
     ];
     const first = mediaById.get(mediaIds[0] ?? "");
     const deleting = campaign.deletingAt !== null;
+    const otherScreenCount = access.get(campaign.id)?.otherScreenCount ?? 0;
     const state = campaignState(campaign, campaign.status, now);
     return {
       id: campaign.id,
@@ -164,7 +126,7 @@ export async function listCampaignRows(
       stateLabel: deleting ? translate(locale, "campaignState.deleting") : formatCampaignState(state, now, locale),
       sentence: describeCampaign(campaign, { mediaCount: mediaIds.length, locale }),
       screenNames: names,
-      otherScreenCount: access.get(campaign.id)?.otherScreenCount ?? 0,
+      otherScreenCount,
       editable: access.get(campaign.id)?.editable ?? false,
       restaurantIds,
       periodLabel: periodLabel(campaign, locale),
@@ -173,7 +135,11 @@ export async function listCampaignRows(
       deleting,
       thumbnailUrl: thumbnailUrl(first),
       firstMediaName: first?.name ?? null,
-      sync: withoutStaleNote(sync.get(campaign.id) ?? null, campaign.status === "paused" || deleting),
+      sync: campaignSync(
+        lastJobs.get(campaign.id),
+        { inactive: campaign.status === "paused" || deleting, elsewhere: otherScreenCount > 0 },
+        locale,
+      ),
     } satisfies CampaignRow;
   });
 }
