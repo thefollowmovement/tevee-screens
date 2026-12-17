@@ -8,6 +8,7 @@ import { createDataAccess } from "@/server/auth";
 import { hasLiveExpress } from "@/server/auth/repositories/express-release";
 import { createFixture, type Fixture } from "@/server/auth/test-fixtures";
 import { media } from "@/server/db/schema";
+import { listExpressBroadcasts } from "@/server/express/service";
 import { withQueryLog, type LoggedQuery } from "@/test-utils/query-log";
 import type { WorkerDeps } from "./deps";
 import { scheduleExpressCleanups } from "./jobs/express";
@@ -95,4 +96,23 @@ it("page « Diffusion express » : les dernières tâches des diffusions affich�
   // Un autre client n'obtient rien de ces diffusions.
   expect((await data.expressBroadcasts.latestSyncJobs(f.ctx.a, shown)).size).toBe(20);
   expect((await data.expressBroadcasts.latestSyncJobs(f.ctx.b, shown)).size).toBe(0);
+});
+
+it("T75b, liste des diffusions : une seule lecture de tâches pour les plus anciennes peut-être encore à l'écran, par l'index ; jamais celles des échecs finis", async () => {
+  const { db } = f.handle;
+  // Lancement en échec sans réponse claire, plus ancien que les 20 dernières, et pas fini.
+  await db.execute(sql`UPDATE express_broadcasts SET ends_at = now() + interval '1 hour' WHERE id = 't56-40'`);
+  await db.execute(sql`UPDATE jobs SET payload = payload || '{"eventMaybe":true}'::jsonb, status = 'failed' WHERE id = 't56-40-1'`);
+  // Trente diffusions annulées (leurs tâches étaient déjà lues avant T75b).
+  await db.execute(sql`DELETE FROM express_broadcasts WHERE status = 'cancelled' AND starts_at < now() - 301 * interval '2 hours'`);
+  await db.execute(sql`ANALYZE`);
+  const plans = await plansOf(async () => {
+    const list = await listExpressBroadcasts(f.ctx.a, { data: createDataAccess(pglite.db) });
+    expect(list.recent.map((b) => b.id)).toContain("t56-40");
+  });
+  expect(plans).toHaveLength(1);
+  plans.forEach(expectIndexed);
+  const asked = logged.find(({ query }) => query.includes("->> 'broadcastId' ="))!.params.map(String).filter((p) => p.startsWith("t56-"));
+  // Ajoutée par T75b : elle seule, pas les 299 autres échecs.
+  expect(asked.filter((id) => Number(id.slice(4)) % 10 !== 1)).toEqual(["t56-40"]);
 });
