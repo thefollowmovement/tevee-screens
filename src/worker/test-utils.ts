@@ -50,7 +50,7 @@ async function cleanDatabase(): Promise<DatabaseHandle> {
   })();
   const handle = await shared;
   await handle.db.execute(
-    sql`TRUNCATE audit_log, alerts, jobs, screen_items, campaign_media, campaign_screens, campaign_xibo_events, campaigns, express_broadcast_screens, express_broadcasts, media, screens, restaurants, users, clients CASCADE`,
+    sql`TRUNCATE service_heartbeat, audit_log, alerts, jobs, screen_items, campaign_media, campaign_screens, campaign_xibo_events, campaigns, express_broadcast_screens, express_broadcasts, media, screens, restaurants, users, clients CASCADE`,
   );
   return handle;
 }

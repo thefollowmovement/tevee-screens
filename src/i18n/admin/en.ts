@@ -51,7 +51,7 @@ export const adminEn: AdminDictionary = {
   "admin.service.xiboUnreachableHelp":
     "Screen statuses are no longer updated and clients' changes no longer reach their screens, which keep the content they already have. Check that Xibo opens in your browser; if it does, look at the background program's log.",
   "admin.service.neverStarted":
-    "The background program hasn't shown any sign of life yet: until it runs, screen statuses aren't updated and nothing is sent to Xibo. Start it on the server (“Lancer le worker” in the README).",
+    "The background program hasn't shown any sign of life yet: until it runs, screen statuses aren't updated and nothing is sent to Xibo. Start it on the server.",
   "admin.overview.newClient": "+ New client",
   "admin.overview.error.clientNotFound": "This client doesn't exist or has been deactivated.",
   "admin.overview.error.mediaNotFound": "This file no longer exists.",

@@ -58,7 +58,7 @@ export const adminFr = {
   "admin.service.xiboUnreachableHelp":
     "L'état des écrans n'est plus mis à jour et les changements des clients n'arrivent plus sur leurs écrans, qui gardent le contenu déjà reçu. Vérifiez que Xibo s'ouvre dans votre navigateur ; s'il s'ouvre, regardez le journal du programme de fond.",
   "admin.service.neverStarted":
-    "Le programme de fond n'a pas encore donné signe de vie : tant qu'il ne tourne pas, l'état des écrans n'est pas mis à jour et rien n'est envoyé à Xibo. Lancez-le sur le serveur (« Lancer le worker » dans le README).",
+    "Le programme de fond n'a pas encore donné signe de vie : tant qu'il ne tourne pas, l'état des écrans n'est pas mis à jour et rien n'est envoyé à Xibo. Lancez-le sur le serveur.",
   "admin.overview.newClient": "+ Nouveau client",
   "admin.overview.error.clientNotFound": "Ce client n'existe pas ou a été désactivé.",
   "admin.overview.error.mediaNotFound": "Ce média n'existe plus.",
