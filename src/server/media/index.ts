@@ -21,6 +21,7 @@ export {
   defaultMediaDeps,
   importMedia,
   MediaProcessingError,
+  StorageFullError,
   MediaRejectedError,
   TOO_MANY_PIXELS,
   UNREADABLE_FILE,

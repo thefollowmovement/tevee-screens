@@ -451,6 +451,10 @@ export const en: Dictionary = {
   "mediaError.noFile": "No file received: choose a file, then try again.",
   "mediaError.tooLargeAny": "File too large: 20 MB maximum for a picture, 300 MB for a video.",
   "mediaError.serverError": "Server error: the file wasn't saved. Try again.",
+  "mediaError.serverFull":
+    "There isn't enough space on the server right now: nothing was saved. Your file isn't the problem, try again later.",
+  "mediaError.serverFullVideo":
+    "There isn't enough space on the server to prepare this video. Your file isn't the problem: try again later.",
   "mediaError.notSameOrigin": "Upload refused for security reasons: reload the page, then try again.",
   "mediaError.interrupted": "Upload interrupted.",
   "mediaError.notSignedIn": "You're no longer signed in: sign in again, then try again.",
@@ -928,4 +932,7 @@ export const en: Dictionary = {
   "planning.blockAt": "at {time}",
   "planning.blockRange": "from {from} to {to}",
   "planning.blockLabel": "{name}, {day}, {hours}. {kind}. Screens: {screens}.",
+
+  "unit.megabytes": "{value} MB",
+  "unit.gigabytes": "{value} GB",
 };

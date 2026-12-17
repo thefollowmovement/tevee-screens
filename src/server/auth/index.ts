@@ -24,6 +24,7 @@ import { restaurantsRepository } from "./repositories/restaurants";
 import { screenItemsRepository } from "./repositories/screen-items";
 import { screensRepository } from "./repositories/screens";
 import { readServiceHeartbeat, serviceHeartbeatRepository } from "./repositories/service-heartbeat";
+import { serviceStateRepository } from "./repositories/service-state";
 import { usersRepository } from "./repositories/users";
 
 export type { AccessContext } from "./context";
@@ -132,6 +133,7 @@ export function createDataAccess(db: Database) {
     alerts: alertsRepository(db),
     auditLog: auditLogRepository(db),
     serviceHeartbeat: serviceHeartbeatRepository(db),
+    serviceState: serviceStateRepository(db),
   };
 }
 

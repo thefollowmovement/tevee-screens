@@ -35,6 +35,9 @@ export const VIDEO_TOO_LARGE_DIMENSIONS = translate("fr", "mediaError.videoDimen
 export const MOV_NEEDS_CONVERSION = translate("fr", "mediaError.movNeedsConversion");
 /** Programme de traitement (ffmpeg/ffprobe) en panne ou trop lent : ce n'est pas la faute du fichier. */
 export const SERVER_PROCESSING_ERROR = translate("fr", "mediaError.processing");
+/** Disque du serveur plein (T66) : à l'envoi d'un fichier ; pendant la préparation d'une vidéo par le worker. */
+export const SERVER_FULL = translate("fr", "mediaError.serverFull");
+export const SERVER_FULL_VIDEO = translate("fr", "mediaError.serverFullVideo");
 
 const FORMATS: Record<MediaFormat["mimeType"], MediaFormat> = {
   "image/jpeg": { kind: "image", mimeType: "image/jpeg", extension: "jpg" },

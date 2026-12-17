@@ -24,6 +24,8 @@ import {
   type Media,
 } from "@/server/auth";
 import { getStorageDir, isUuid, resolveInStorage } from "@/server/storage";
+import { isDiskFullError, measureFreeSpace, type MeasureFreeSpace } from "@/server/storage/free-space";
+import { readStorageLimits } from "@/server/storage/limits";
 import {
   ANIMATED_IMAGE,
   cleanDisplayName,
@@ -38,6 +40,7 @@ import {
   MAX_VIDEO_SHORT_SIDE,
   maxBytesFor,
   MOV_NEEDS_CONVERSION,
+  SERVER_FULL,
   SERVER_PROCESSING_ERROR,
   SNIFF_BYTES,
   tooLargeMessage,
@@ -63,6 +66,14 @@ export class MediaProcessingError extends Error {
   }
 }
 
+/** Plus assez de place sur le disque du serveur (T66) : le fichier n'est pas en cause, rien n'est enregistré. */
+export class StorageFullError extends Error {
+  override name = "StorageFullError";
+  constructor(cause?: unknown) {
+    super(SERVER_FULL, { cause });
+  }
+}
+
 /** Identifiant de média au format généré par le serveur, sinon « introuvable » (jamais une erreur SQL). */
 export function assertMediaId(mediaId: unknown): asserts mediaId is string {
   if (!isUuid(mediaId)) throw new NotFoundError("média");
@@ -78,10 +89,17 @@ export interface MediaServiceDeps {
   /** Dossier de stockage absolu (STORAGE_DIR). */
   storageDir: string;
   tools: () => Promise<MediaTools>;
+  /** Place toujours gardée libre sur le disque (T66). Absente : pas de contrôle avant l'écriture. */
+  diskReserve?: { bytes: number; measure: MeasureFreeSpace };
 }
 
 export function defaultMediaDeps(): MediaServiceDeps {
-  return { data: getDataAccess(), storageDir: getStorageDir(), tools: getMediaTools };
+  return {
+    data: getDataAccess(),
+    storageDir: getStorageDir(),
+    tools: getMediaTools,
+    diskReserve: { bytes: readStorageLimits().reserveBytes, measure: measureFreeSpace },
+  };
 }
 
 export interface ImportMediaInput {
@@ -91,6 +109,8 @@ export interface ImportMediaInput {
   buffer?: Uint8Array;
   /** Type annoncé par le navigateur : NON fiable, ignoré (le contenu décide). */
   declaredType?: string | null;
+  /** Taille annoncée (octets) : refuse d'avance un fichier qui ne tiendrait pas (T66). */
+  announcedBytes?: number;
 }
 
 export interface ImportMediaResult {
@@ -119,6 +139,17 @@ function assertClientSpace(ctx: AccessContext): void {
   }
 }
 
+/** Pendant la réception, la place libre est revérifiée à chaque fois que ceci a été écrit. */
+const SPACE_CHECK_EVERY_BYTES = 32 * 1024 * 1024;
+
+/** Refuse si écrire `bytes` de plus entamerait la réserve du disque. Mesure impossible : pas de refus. */
+async function assertEnoughSpace(deps: MediaServiceDeps, bytes: number): Promise<void> {
+  const reserve = deps.diskReserve;
+  if (!reserve || reserve.bytes === 0) return;
+  const free = await reserve.measure(deps.storageDir).catch(() => null);
+  if (free !== null && free - bytes < reserve.bytes) throw new StorageFullError();
+}
+
 /**
  * Reçoit le fichier dans `incoming` en contrôlant format et taille au fil de
  * la lecture. Renvoie le format reconnu et la taille. En cas de refus, le
@@ -128,6 +159,7 @@ async function receive(
   input: ImportMediaInput,
   file: string,
   canConvertQuickTime: boolean,
+  checkSpace: () => Promise<void>,
 ): Promise<{ format: MediaFormat; size: number }> {
   /** Format reconnu ; un MOV est rangé comme MP4 (le worker le convertira toujours). */
   const sniff = (head: Uint8Array): MediaFormat => {
@@ -147,6 +179,7 @@ async function receive(
     let format: MediaFormat | null = null;
     let limit = MAX_VIDEO_BYTES;
     let size = 0;
+    let nextSpaceCheck = SPACE_CHECK_EVERY_BYTES;
     for await (const chunk of chunksOf(input)) {
       if (chunk.length === 0) continue;
       size += chunk.length;
@@ -162,18 +195,24 @@ async function receive(
         format = sniff(head);
         limit = maxBytesFor(format.kind);
         if (size > limit) throw new MediaRejectedError(tooLargeMessage(format.kind));
-        for (const part of pending) await handle.write(part);
+        for (const part of pending) await handle.writeFile(part);
         pending = [];
         continue;
       }
       if (size > limit) throw new MediaRejectedError(tooLargeMessage(format.kind));
-      await handle.write(chunk);
+      // Taille non annoncée, ou plusieurs envois en même temps : la réserve reste gardée.
+      if (size >= nextSpaceCheck) {
+        nextSpaceCheck = size + SPACE_CHECK_EVERY_BYTES;
+        await checkSpace();
+      }
+      // `writeFile` écrit tout le morceau ; `write` peut s'arrêter au milieu sur un disque presque plein.
+      await handle.writeFile(chunk);
     }
     if (size === 0) throw new MediaRejectedError(EMPTY_FILE);
     if (!format) {
       // Fichier plus court que la zone d'identification.
       format = sniff(head);
-      for (const part of pending) await handle.write(part);
+      for (const part of pending) await handle.writeFile(part);
     }
     return { format, size };
   } finally {
@@ -233,6 +272,7 @@ async function checkContent(tools: MediaTools, file: string, format: MediaFormat
  * Importe un fichier pour le client du contexte. Refus (format, taille,
  * fichier abîmé) : `MediaRejectedError` avec un message clair en français.
  * Panne de ffmpeg/ffprobe : `MediaProcessingError` (« réessayez plus tard »).
+ * Disque plein ou réserve entamée : `StorageFullError`, rien n'est gardé.
  */
 export async function importMedia(
   ctx: AccessContext,
@@ -240,13 +280,16 @@ export async function importMedia(
   deps: MediaServiceDeps = defaultMediaDeps(),
 ): Promise<ImportMediaResult> {
   assertClientSpace(ctx);
+  await assertEnoughSpace(deps, input.announcedBytes ?? input.buffer?.length ?? 0);
   const name = cleanDisplayName(input.fileName);
   const incoming = resolveInStorage(deps.storageDir, newIncomingPath());
   let finalFile: string | undefined;
   let created: Media | undefined;
   try {
     const tools = await deps.tools();
-    const { format, size } = await receive(input, incoming, tools.ffmpeg !== null && tools.canEncodeH264);
+    const { format, size } = await receive(input, incoming, tools.ffmpeg !== null && tools.canEncodeH264, () =>
+      assertEnoughSpace(deps, 0),
+    );
     await checkContent(tools, incoming, format);
 
     created = await deps.data.media.create(ctx, {
@@ -271,6 +314,7 @@ export async function importMedia(
     await rm(incoming, { force: true }).catch(() => undefined);
     if (finalFile) await rm(finalFile, { force: true }).catch(() => undefined);
     if (created) await deps.data.media.delete(ctx, created.id).catch(() => undefined);
+    if (isDiskFullError(error)) throw new StorageFullError(error);
     throw error;
   }
 }

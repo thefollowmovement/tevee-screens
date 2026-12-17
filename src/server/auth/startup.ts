@@ -9,6 +9,7 @@ import {
   readPostgresMigrationState,
 } from "@/server/db/migration-state";
 import { readMediaToolPaths } from "@/server/media/tool-paths";
+import { readStorageLimits } from "@/server/storage/limits";
 import { assertXiboClientSecret } from "@/server/xibo/secret";
 import { assertAuthConfig, authConfigWarnings } from "./config";
 
@@ -17,7 +18,8 @@ import { assertAuthConfig, authConfigWarnings } from "./config";
  * dangereuse ; journalise un avertissement si elle est seulement risquée.
  * T14c : vérifie aussi DATABASE_URL (obligatoire en production) et, s'il est
  * renseigné, la longueur de XIBO_CLIENT_SECRET ; T14e : FFMPEG_PATH et
- * FFPROBE_PATH (que des espaces ou caractère de contrôle refusés).
+ * FFPROBE_PATH (que des espaces ou caractère de contrôle refusés) ; T66 :
+ * STORAGE_LOW_FREE_MB et STORAGE_RESERVE_MB.
  * Renvoie `false` si la configuration est refusée.
  */
 export function exitOnInvalidConfig(
@@ -30,6 +32,7 @@ export function exitOnInvalidConfig(
     const xiboSecret = process.env.XIBO_CLIENT_SECRET;
     if (xiboSecret?.trim()) assertXiboClientSecret(xiboSecret);
     readMediaToolPaths(process.env); // T14e : FFMPEG_PATH / FFPROBE_PATH invalides
+    readStorageLimits(process.env); // T66 : STORAGE_LOW_FREE_MB / STORAGE_RESERVE_MB invalides
   } catch (error) {
     console.error(`Configuration invalide, le serveur ne démarre pas : ${error instanceof Error ? error.message : error}`);
     exit(1);
