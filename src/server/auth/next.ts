@@ -12,7 +12,7 @@ import { processSingleton } from "@/server/db/process-singleton";
 import { createAuth } from "./better-auth";
 import { resolveTrustedProxyHops } from "./config";
 import type { AccessContext } from "./context";
-import { LoginAttemptGuard, UNKNOWN_IP } from "./login-rate-limit";
+import { LoginAttemptGuard, LoginRateLimiter, UNKNOWN_IP } from "./login-rate-limit";
 import { createAuthService, type AuthService, type CurrentSession } from "./session";
 
 let service: AuthService | undefined;
@@ -29,7 +29,8 @@ export function getAuthService(): AuthService {
   if (!service) {
     const { db } = getSystemDatabase();
     const limiter = processSingleton("loginLimiter", () => new LoginAttemptGuard());
-    service = createAuthService({ db, auth: createAuth(db), limiter });
+    const passwordLimiter = processSingleton("passwordChangeLimiter", () => new LoginRateLimiter());
+    service = createAuthService({ db, auth: createAuth(db), limiter, passwordLimiter });
   }
   return service;
 }

@@ -67,6 +67,16 @@ export const fr = {
   "settings.saved.cleared": "Enregistré : heure de fermeture effacée.",
   "settings.saved.notSet": "Enregistré. Heure de fermeture pas encore indiquée.",
   "settings.saved.closesAt": "Enregistré : fermeture à {time}.",
+  "settings.password.title": "Changer mon mot de passe",
+  "settings.password.help":
+    "Vos autres appareils seront déconnectés et devront utiliser le nouveau mot de passe. Celui-ci reste connecté.",
+  "settings.password.current": "Mot de passe actuel",
+  "settings.password.new": "Nouveau mot de passe",
+  "settings.password.newHelp": "{min} caractères au minimum.",
+  "settings.password.confirm": "Confirmez le nouveau mot de passe",
+  "settings.password.submit": "Changer le mot de passe",
+  "settings.password.submitting": "Changement…",
+  "settings.password.done": "Mot de passe changé. Vos autres appareils ont été déconnectés.",
 
   // --- Formulaire d'un restaurant (heure de fermeture) ----------------------
   "restaurantForm.name": "Nom",
@@ -86,6 +96,13 @@ export const fr = {
   "error.login.tooManyAttempts.one": "Trop de tentatives. Réessayez dans {count} minute.",
   "error.login.tooManyAttempts.other": "Trop de tentatives. Réessayez dans {count} minutes.",
   "error.login.tooManyAttemptsLater": "Trop de tentatives, réessayez plus tard.",
+  "error.password.currentMissing": "Indiquez votre mot de passe actuel.",
+  "error.password.currentWrong": "Ce n'est pas votre mot de passe actuel. Rien n'a été changé.",
+  "error.password.tooShort": "Nouveau mot de passe trop court : {min} caractères au minimum.",
+  "error.password.tooLong": "Nouveau mot de passe trop long : {max} caractères au maximum.",
+  "error.password.tooSimple": "Nouveau mot de passe trop simple : variez les caractères.",
+  "error.password.sameAsCurrent": "Choisissez un mot de passe différent de l'actuel.",
+  "error.password.confirmMismatch": "Les deux nouveaux mots de passe ne sont pas identiques.",
   "error.language.invalid": "Langue inconnue.",
   "error.restaurant.nameLength": "Le nom du restaurant doit faire entre 1 et {max} caractères.",
   "error.restaurant.nameInvalidCharacters":

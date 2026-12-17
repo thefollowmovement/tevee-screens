@@ -1,9 +1,9 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { isLocale, type Locale } from "@/i18n";
 import { translateAdmin } from "@/i18n/admin";
 import type { Database } from "@/server/db";
-import { accounts, clients, restaurants, userRestaurants, users } from "@/server/db/schema";
+import { accounts, auditLog, clients, restaurants, sessions, userRestaurants, users } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
   assertNoForbiddenCharacters,
@@ -19,8 +19,8 @@ import {
   type Executor,
 } from "../context";
 import { hasForbiddenCharacters } from "@/server/text";
-import { NotFoundError, ValidationError } from "../errors";
-import { storePasswordHash } from "../password-storage";
+import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
+import { readPasswordHash, storePasswordHash } from "../password-storage";
 
 export type User = typeof users.$inferSelect;
 export interface UserCreate {
@@ -102,6 +102,14 @@ async function applyRestaurantAccess(
     details: { email: user.email, limited, restaurantIds: [...wanted] },
   });
   return row;
+}
+
+/** Client d'un compte commerçant qui agit sur lui-même ; équipe Tevee (même dans un espace) : refusé. */
+function ownClientId(ctx: AccessContext): string {
+  resolveScope(ctx);
+  assertIdentifier(ctx.userId, "utilisateur");
+  if (ctx.role !== "client" || ctx.clientId === null) throw new AccessDeniedError();
+  return ctx.clientId;
 }
 
 export function usersRepository(db: Database) {
@@ -316,6 +324,72 @@ export function usersRepository(db: Database) {
         });
         return user;
       });
+    },
+
+    /**
+     * Commerçant CONNECTÉ (T67) : remplace SON mot de passe (la ligne de
+     * `ctx.userId`, jamais un identifiant reçu) par un autre, DÉJÀ HACHÉ, et
+     * ferme ses autres sessions ; `sessionId`, celle de la demande, reste.
+     * Tout ou rien (une transaction, journal compris). Équipe Tevee : refusé,
+     * même dans l'espace d'un client. `expectedHash` : empreinte avec laquelle
+     * le mot de passe actuel vient d'être vérifié.
+     * Renvoie « stale » si l'empreinte a changé depuis, « signedOut » si la
+     * session est fermée ou si le compte ou le client est désactivé : rien
+     * n'est alors changé.
+     */
+    async changeOwnPasswordHash(
+      ctx: AccessContext,
+      input: { sessionId: string; expectedHash: string; newHash: string },
+    ): Promise<"changed" | "stale" | "signedOut"> {
+      const clientId = ownClientId(ctx);
+      if (typeof input.newHash !== "string" || input.newHash === "") throw new ValidationError("Mot de passe manquant.");
+      return db.transaction(async (tx) => {
+        // Même ordre de verrous que `resetClientUserPasswordHash` : client, puis utilisateur.
+        const [client] = await tx
+          .select({ active: clients.active })
+          .from(clients)
+          .where(eq(clients.id, clientId))
+          .for("share");
+        const [user] = await tx
+          .select()
+          .from(users)
+          .where(and(eq(users.id, ctx.userId), eq(users.clientId, clientId), eq(users.role, "client")))
+          .for("update");
+        if (!client?.active || !user?.active) return "signedOut";
+        const [session] = await tx
+          .select({ id: sessions.id })
+          .from(sessions)
+          .where(and(eq(sessions.id, input.sessionId), eq(sessions.userId, user.id)));
+        if (!session) return "signedOut";
+        if ((await readPasswordHash(tx, user.id)) !== input.expectedHash) return "stale";
+        await storePasswordHash(tx, user.id, input.newHash, { keepSessionId: session.id });
+        await writeAudit(tx, ctx, {
+          action: "user.password_change",
+          targetType: "user",
+          targetId: user.id,
+          clientId,
+          details: { email: user.email, via: "self" },
+        });
+        return "changed";
+      });
+    },
+
+    /** La personne connectée a-t-elle changé SON mot de passe dans ce délai (T67, horloge de la base) ? */
+    async hasJustChangedOwnPassword(ctx: AccessContext, withinMs: number): Promise<boolean> {
+      ownClientId(ctx);
+      const [row] = await db
+        .select({ id: auditLog.id })
+        .from(auditLog)
+        .where(
+          and(
+            eq(auditLog.action, "user.password_change"),
+            eq(auditLog.targetId, ctx.userId),
+            eq(auditLog.actorUserId, ctx.userId),
+            gt(auditLog.createdAt, sql`now() - ${withinMs} * interval '1 millisecond'`),
+          ),
+        )
+        .limit(1);
+      return row !== undefined;
     },
 
     /** Le rôle et le client d'un utilisateur ne changent jamais ici. */

@@ -4,7 +4,7 @@ import "server-only";
 import { clients, restaurants, users } from "@/server/db/schema";
 import { createDatabase, type DatabaseHandle } from "@/server/db/unsafe-system";
 import { createAuth, type Auth } from "./better-auth";
-import { LoginAttemptGuard } from "./login-rate-limit";
+import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
 import { hashPassword, storePasswordHash } from "./passwords";
 import { createAuthService, type AuthService } from "./session";
 
@@ -69,7 +69,12 @@ export async function createAuthFixture(): Promise<AuthFixture> {
 
   const clock = { now: Date.UTC(2026, 10, 19, 9, 0, 0) };
   const limiter = new LoginAttemptGuard({ now: () => clock.now });
-  const service = createAuthService({ db, auth, limiter });
+  const service = createAuthService({
+    db,
+    auth,
+    limiter,
+    passwordLimiter: new LoginRateLimiter({ now: () => clock.now }),
+  });
 
   return {
     handle,

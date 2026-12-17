@@ -6,17 +6,26 @@ import { ValidationError } from "./errors";
 
 export { storePasswordHash } from "./password-storage";
 
+/** Défaut d'un mot de passe choisi, ou null s'il convient : règle unique de l'application. */
+export function passwordProblem(password: unknown): "tooShort" | "tooLong" | "tooSimple" | null {
+  if (typeof password !== "string" || password.length < PASSWORD_MIN_LENGTH) return "tooShort";
+  if (password.length > PASSWORD_MAX_LENGTH) return "tooLong";
+  if (password.trim().length < PASSWORD_MIN_LENGTH || new Set(password).size < 4) return "tooSimple";
+  return null;
+}
+
 /** Refuse un mot de passe trop court ou trop long (message lisible, sans le mot de passe). */
 export function assertStrongPassword(password: unknown): asserts password is string {
-  if (typeof password !== "string" || password.length < PASSWORD_MIN_LENGTH) {
+  const problem = passwordProblem(password);
+  if (problem === "tooShort") {
     throw new ValidationError(
       `Mot de passe trop faible : ${PASSWORD_MIN_LENGTH} caractères minimum.`,
     );
   }
-  if (password.length > PASSWORD_MAX_LENGTH) {
+  if (problem === "tooLong") {
     throw new ValidationError(`Mot de passe trop long : ${PASSWORD_MAX_LENGTH} caractères maximum.`);
   }
-  if (password.trim().length < PASSWORD_MIN_LENGTH || new Set(password).size < 4) {
+  if (problem === "tooSimple") {
     throw new ValidationError("Mot de passe trop faible : variez les caractères.");
   }
 }
@@ -25,6 +34,12 @@ export function assertStrongPassword(password: unknown): asserts password is str
 export async function hashPassword(auth: Auth, password: string): Promise<string> {
   const ctx = await auth.$context;
   return ctx.password.hash(password);
+}
+
+/** Ce mot de passe est-il celui de l'empreinte ? */
+export async function verifyPassword(auth: Auth, hash: string, password: string): Promise<boolean> {
+  const ctx = await auth.$context;
+  return ctx.password.verify({ hash, password });
 }
 
 /** Caractères du mot de passe initial (sans 0/O, 1/l/I : lisible à recopier). */

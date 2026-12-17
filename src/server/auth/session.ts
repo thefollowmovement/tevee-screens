@@ -14,13 +14,14 @@ import { and, eq, isNull } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { clients, sessions, userRestaurants, users } from "@/server/db/schema";
 import { writeAudit } from "./audit";
-import type { Auth } from "./better-auth";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type Auth } from "./better-auth";
 import { parseLocale, translate, translatePlural, type Locale } from "@/i18n";
 import { assertIdentifier, requireGlobalAdmin, type AccessContext, type Tx } from "./context";
 import { hasForbiddenCharacters } from "@/server/text";
 import { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "./errors";
 import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
-import { generateInitialPassword, hashPassword } from "./passwords";
+import { readPasswordHash } from "./password-storage";
+import { generateInitialPassword, hashPassword, passwordProblem, verifyPassword } from "./passwords";
 import { usersRepository, type User } from "./repositories/users";
 
 /** Message unique pour toute connexion refusée (on ne révèle pas si l'e-mail existe). */
@@ -77,6 +78,19 @@ export interface SignInInput {
   locale?: Locale;
 }
 
+/** Champ du formulaire « Changer mon mot de passe » auquel se rapporte un refus. */
+export type PasswordField = "current" | "new" | "confirm";
+
+export type ChangePasswordResult =
+  | { ok: true }
+  /** `field` nul : le refus ne vient d'aucun champ (trop d'essais). */
+  | { ok: false; reason: "refused"; field: PasswordField | null; message: string }
+  /** Session fermée, ou compte désactivé entre-temps. */
+  | { ok: false; reason: "signed_out" };
+
+/** Même demande reçue deux fois (double appui) : délai pendant lequel la seconde est reconnue. */
+const REPEATED_CHANGE_MS = 60_000;
+
 /** Page d'accueil selon le rôle. */
 export function homePathFor(session: CurrentSession | null): string {
   if (!session) return "/connexion";
@@ -95,12 +109,19 @@ export function createAuthService(deps: {
   auth: Auth;
   /** Limites de tentatives ; un simple `LoginRateLimiter` sert de limite (e-mail + IP). */
   limiter?: LoginAttemptGuard | LoginRateLimiter;
+  /**
+   * Essais du mot de passe ACTUEL dans les réglages (T67), par utilisateur :
+   * compteur à part, pour ne jamais bloquer la connexion.
+   */
+  passwordLimiter?: LoginRateLimiter;
 }) {
   const { db, auth } = deps;
   const limiter =
     deps.limiter instanceof LoginRateLimiter
       ? new LoginAttemptGuard({ byEmailAndIp: deps.limiter })
       : (deps.limiter ?? new LoginAttemptGuard());
+
+  const passwordLimiter = deps.passwordLimiter ?? new LoginRateLimiter();
 
   async function revokeAllSessions(userId: string): Promise<void> {
     await db.delete(sessions).where(eq(sessions.userId, userId));
@@ -397,6 +418,79 @@ export function createAuthService(deps: {
       const hash = await hashPassword(auth, initialPassword);
       const user = await usersRepository(db).resetClientUserPasswordHash(ctx, { clientId, userId }, hash);
       return { user, initialPassword };
+    },
+
+    /**
+     * Commerçant connecté (T67) : change SON mot de passe, après vérification
+     * de l'actuel. Ses autres sessions sont fermées, celle de la demande reste.
+     * 5 mots de passe actuels faux par utilisateur en 15 minutes, sans effet
+     * sur la limite de connexion. Équipe Tevee : refusé (AccessDeniedError).
+     * Aucun mot de passe n'est renvoyé ni journalisé.
+     */
+    async changeOwnPassword(
+      session: CurrentSession,
+      input: { current: unknown; next: unknown; confirm: unknown },
+    ): Promise<ChangePasswordResult> {
+      const { ctx } = session;
+      if (ctx.role !== "client" || session.actingAs) throw new AccessDeniedError();
+      const locale = parseLocale(session.user.locale);
+      const refuse = (field: PasswordField | null, message: string): ChangePasswordResult => ({
+        ok: false,
+        reason: "refused",
+        field,
+        message,
+      });
+      const { current, next, confirm } = input;
+      // Fautes de saisie d'abord : elles ne disent rien du mot de passe actuel et ne comptent pas comme un essai.
+      if (typeof current !== "string" || current === "") {
+        return refuse("current", translate(locale, "error.password.currentMissing"));
+      }
+      const problem = passwordProblem(next);
+      if (typeof next !== "string" || problem === "tooShort") {
+        return refuse("new", translate(locale, "error.password.tooShort", { min: PASSWORD_MIN_LENGTH }));
+      }
+      if (problem === "tooLong") {
+        return refuse("new", translate(locale, "error.password.tooLong", { max: PASSWORD_MAX_LENGTH }));
+      }
+      if (problem === "tooSimple") return refuse("new", translate(locale, "error.password.tooSimple"));
+      // Comparés comme better-auth les hache (forme Unicode NFKC).
+      if (next.normalize("NFKC") === current.normalize("NFKC")) {
+        return refuse("new", translate(locale, "error.password.sameAsCurrent"));
+      }
+      if (confirm !== next) return refuse("confirm", translate(locale, "error.password.confirmMismatch"));
+
+      // Essai réservé AVANT toute attente (comme la connexion) : des envois simultanés ne dépassent pas la limite.
+      const allowed = passwordLimiter.check(ctx.userId);
+      if (!allowed.allowed) return refuse(null, tooManyAttemptsText(locale, allowed.retryAfterMs));
+      if (passwordLimiter.recordFailure(ctx.userId) === null) {
+        return refuse(null, translate(locale, "error.login.tooManyAttemptsLater"));
+      }
+
+      const repository = usersRepository(db);
+      // Second tour : seulement si le mot de passe a changé pendant la vérification.
+      for (let round = 0; round < 2; round += 1) {
+        const hash = await readPasswordHash(db, ctx.userId);
+        const matches = (password: string) =>
+          hash !== null && password.length <= PASSWORD_MAX_LENGTH ? verifyPassword(auth, hash, password) : false;
+        if (!(await matches(current))) {
+          // Double appui : la première demande vient de réussir, l'actuel est
+          // déjà le nouveau. Rien à refaire, et surtout pas « mot de passe faux ».
+          if (!(await repository.hasJustChangedOwnPassword(ctx, REPEATED_CHANGE_MS)) || !(await matches(next))) {
+            return refuse("current", translate(locale, "error.password.currentWrong"));
+          }
+          passwordLimiter.reset(ctx.userId);
+          return { ok: true };
+        }
+        passwordLimiter.reset(ctx.userId);
+        const outcome = await repository.changeOwnPasswordHash(ctx, {
+          sessionId: session.sessionId,
+          expectedHash: hash!,
+          newHash: await hashPassword(auth, next),
+        });
+        if (outcome === "signedOut") return { ok: false, reason: "signed_out" };
+        if (outcome === "changed") return { ok: true };
+      }
+      return refuse("current", translate(locale, "error.password.currentWrong"));
     },
 
     /** Déconnecte l'appareil (ferme d'abord l'espace client ouvert, s'il y en a un). */
