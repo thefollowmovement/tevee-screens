@@ -2,6 +2,46 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-17 03:50 — Session automatique
+- Tickets fusionnés (3), tous relecteur **APPROUVÉ** et QA **VALIDÉ** :
+  - **T62 — « Aujourd'hui sur vos écrans »** (commit de fusion 2ec57e5 ; vérification **verte** : 678 fichiers ; construction verte).
+    - **Avant** : sur l'accueil du commerçant, ce bloc disait toujours « Rien de programmé aujourd'hui », même pendant une campagne.
+    - **Maintenant** : il montre les campagnes et diffusions express du jour, avec « Terminé », « En cours » ou « À venir ».
+  - **T63 — installer et mettre à jour l'application** (commit de fusion 12dca3c, 2 tours).
+    - Nouveau guide pas à pas : `docs/installation.md` (base de données, réglages, services, https, mise à jour, sauvegarde à la main, retour en arrière, pannes courantes).
+    - Nouvelle commande `npm run db:migrate` pour mettre la base à jour. Si on l'oublie, l'application et le programme de fond refusent de démarrer et disent quoi faire.
+    - La création du compte admin refuse maintenant une base temporaire. Avant, elle disait « Compte admin créé » et tout était perdu.
+    - Essayé ici sur un vrai PostgreSQL, application construite comprise. **Pas essayés : systemd et nginx** (impossible ici).
+  - **T65 — programme de fond arrêté ou Xibo en panne** (commit de fusion 08c1e2a, 3 tours).
+    - **Avant** : après 10 minutes, chaque commerçant lisait que son écran ne répondait plus, alors qu'il marchait, et vous n'étiez pas prévenu.
+    - **Maintenant** : le commerçant lit un message neutre (« État indisponible »), sans « vérifiez qu'il est allumé ». Vous avez un bandeau rouge sur `/admin` après 10 minutes.
+    - Nouvelle adresse `/api/sante` : elle répond « ok » ou « en panne », rien d'autre. Un service extérieur peut la surveiller et vous prévenir. **Sans ce service, vous ne voyez la panne qu'en ouvrant `/admin`.**
+  - T63 et T65 ont été vérifiés **ensemble** : 693 fichiers de tests, plus de 13 100 tests verts ; construction verte. Deux rouges en route, dans d'anciens tests qui ne connaissaient pas les nouveautés (pas dans l'application) : tests complétés, relancés à part, verts.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - Le guide fait installer `develop` pour un essai : la branche `main` ne contient encore que de la documentation, pas l'application. Elle servira quand vous aurez validé et fusionné.
+  - Le guide décrit systemd, faute de réponse sur Docker. Il pourra être adapté.
+  - Après une panne de Xibo, les écrans restent « État indisponible » jusqu'à 10 minutes, le temps qu'ils redonnent signe de vie. Conséquence : un écran vraiment éteint est signalé un peu plus tard.
+  - **T70** créé : signaler sans attendre un écran déjà éteint avant la panne, et mieux distinguer deux voyants gris.
+  - La machine de travail a redémarré toute seule pendant la vérification de T62. Les 293 fichiers déjà verts ont été gardés, les 385 autres relancés sur le même code.
+  - Un essai a été refusé par la sécurité automatique de la session : télécharger d'anciennes versions de Node pour confirmer la version minimale (22.9). Elle vient donc du journal officiel des versions, sans essai. Prenez la dernière version 22 et la question ne se pose pas.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 01:53 UTC : paiement refusé ou limite de dépense atteinte). Déjà signalé.
+- **Questions pour Mehdi** (les mêmes que l'entrée précédente ; rien n'est arrêté en attendant) :
+  1. Docker ou systemd sur votre serveur ?
+  2. Où garder les sauvegardes hors du serveur, et combien de temps ?
+  3. Quel service extérieur pour surveiller `/api/sante` ?
+  4. Voulez-vous que l'application invite les commerçants par e-mail ?
+- À vérifier par Mehdi sur le vrai Xibo, avec des clients et écrans de test :
+  1. **D'abord** : arrêter l'application et le programme de fond, lancer `npm run db:migrate`, puis les relancer. Sans cela, ils refusent de démarrer (c'est voulu).
+  2. Accueil d'un commerçant, un jour avec une campagne et une diffusion express : les deux doivent apparaître dans « Aujourd'hui sur vos écrans », au bon moment.
+  3. Arrêter le programme de fond plus de 10 minutes. « Mes écrans » doit montrer le message neutre, sans « hors ligne ». `/admin` doit montrer le bandeau rouge. Le relancer : tout revient en quelques minutes.
+  4. Couper Xibo 15 minutes, puis le relancer. Noter en combien de temps les écrans redeviennent « En ligne ». Si c'est plus de 10 minutes, dites-le : le réglage sera à changer.
+  5. Débrancher un vrai écran : il doit être dit « Hors ligne » environ 10 minutes après, avec une seule alerte.
+  6. Le jour de l'installation sur un serveur : suivre `docs/installation.md` et noter chaque étape qui ne marche pas telle quelle.
+  7. Toujours valables : les essais 1 à 5 de l'entrée précédente, et les essais sur téléphone du 2026-12-16 18:45 (double appui).
+- Prochain ticket : **T64** (sauvegarde et restauration), puis **T66**, **T67** et **T69**.
+
 ## 2026-12-17 00:40 — Session automatique
 - Tickets fusionnés (5), tous relecteur **APPROUVÉ** et QA **VALIDÉ** :
   - **T58c, avec T58a — plus d'écran noir après une réactivation** (commit de fusion 65785b6).
