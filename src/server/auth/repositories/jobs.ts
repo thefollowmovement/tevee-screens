@@ -113,6 +113,17 @@ async function assertRestrictedJobAllowed(tx: Executor, scope: Scope, input: Job
 }
 
 /**
+ * Date de création (T74) : `now()` est la même pour toute une transaction ; les
+ * tâches du même client créées ensemble reçoivent donc une microseconde d'écart,
+ * dans l'ordre de leur création (le worker les prend dans cet ordre). Exemple :
+ * diffusion express remplacée, le retrait de l'ancienne puis la nouvelle.
+ */
+const nextCreatedAt = (clientId: string | null) => sql`coalesce((
+  SELECT max(j.created_at) + interval '1 microsecond' FROM ${jobs} j
+  WHERE ${clientId === null ? sql`j.client_id IS NULL` : sql`j.client_id = ${clientId}`}
+    AND j.created_at >= now() AND j.created_at < now() + interval '1 millisecond'), now())`;
+
+/**
  * Crée un job dans une transaction en cours, avec les contrôles de la garde :
  * type connu, types réservés à l'équipe Tevee, client imposé par le périmètre,
  * `createdByRole` et `requestedByUserId` déduits du contexte, ligne d'audit. Utilisée par
@@ -133,7 +144,7 @@ export async function insertJob(tx: Executor, ctx: AccessContext, input: JobCrea
   const createdByRole = ctx.role === "admin" ? "admin" : "client";
   const [row] = await tx
     .insert(jobs)
-    .values({ ...input, clientId, createdByRole, requestedByUserId: ctx.userId })
+    .values({ ...input, clientId, createdByRole, requestedByUserId: ctx.userId, createdAt: nextCreatedAt(clientId) })
     .returning();
   await writeAudit(tx, ctx, {
     action: "job.create",

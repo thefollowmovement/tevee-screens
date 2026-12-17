@@ -219,9 +219,9 @@ export const fr = {
   "screens.offlineCheck": "— vérifiez qu'il est allumé et connecté.",
   // T65 : le programme de fond ou Xibo ne répond plus, ou revient à peine (certains écrans seulement).
   "screens.statesUnknown":
-    "L'état de vos écrans est momentanément indisponible. Cela n'interrompt pas ce qu'ils affichent ; vos changements peuvent mettre plus de temps que d'habitude à arriver.",
+    "L'état de vos écrans est inconnu pour l'instant. Cela n'interrompt pas ce qu'ils affichent ; vos changements peuvent mettre plus de temps que d'habitude à arriver.",
   "screens.someStatesUnknown":
-    "L'état de certains écrans est momentanément indisponible. Cela n'interrompt pas ce qu'ils affichent ; vos changements peuvent mettre plus de temps que d'habitude à arriver.",
+    "L'état de certains écrans est inconnu pour l'instant. Cela n'interrompt pas ce qu'ils affichent ; vos changements peuvent mettre plus de temps que d'habitude à arriver.",
   "screens.teamNotified": "L'équipe Tevee est prévenue.",
   "screens.nothingYet": "Rien pour l'instant",
   "screens.noUsualContent": "Pas de contenu habituel",
@@ -522,7 +522,7 @@ export const fr = {
   "alerts.openScreen": "Voir l'écran",
   "alert.offlineSince": "L'écran{name} ne répond plus depuis {duration} — vérifiez qu'il est allumé et connecté.",
   "alert.offline": "L'écran{name} ne répond plus — vérifiez qu'il est allumé et connecté.",
-  "alert.offlineUnknown": "L'écran{name} ne répondait plus ; son état actuel est momentanément indisponible.",
+  "alert.offlineUnknown": "L'écran{name} ne répondait plus ; son état est inconnu pour l'instant.",
   "alert.uploadFailed":
     "L'envoi du média{name} vers vos écrans n'a pas abouti. Vous pouvez réessayer depuis la médiathèque.",
   "alert.deleteFailed": "La suppression du média{name} n'a pas abouti. Vous pouvez réessayer depuis la médiathèque.",
@@ -880,6 +880,11 @@ export const fr = {
   "expressStatus.replaced": "Remplacée",
   "expressStatus.stopping": "Arrêt en cours",
   "expressStatus.failed": "N'a pas pu être lancée",
+  // T74 : lancement demandé, réponse perdue ; même règle que « Mes écrans ».
+  "expressStatus.updating": "Mise à jour",
+  "expressStatus.uncertain": "Peut-être en cours",
+  "express.unconfirmed": "Lancement pas encore confirmé : cette diffusion passe peut-être déjà sur vos écrans.",
+  "express.uncertain": "Le lancement n'a pas pu être confirmé : cette diffusion passe peut-être sur vos écrans, au plus tard jusqu'à sa fin.",
   "express.liveWarning":
     "La dernière mise à jour de cette diffusion n'a pas pu se faire sur vos écrans : elle peut encore s'afficher sur un écran repris par une diffusion plus récente. Arrêtez-la si besoin ; l'équipe Tevee est prévenue si le problème persiste.",
 

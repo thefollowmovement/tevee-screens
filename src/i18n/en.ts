@@ -211,9 +211,9 @@ export const en: Dictionary = {
   "screens.offlineCheck": "— check that it's switched on and connected.",
   // T65 : le programme de fond ou Xibo ne répond plus, ou revient à peine (certains écrans seulement).
   "screens.statesUnknown":
-    "The status of your screens is temporarily unavailable. This doesn't interrupt what they're showing; your changes may take longer than usual to arrive.",
+    "The status of your screens is unknown for now. This doesn't interrupt what they're showing; your changes may take longer than usual to arrive.",
   "screens.someStatesUnknown":
-    "The status of some screens is temporarily unavailable. This doesn't interrupt what they're showing; your changes may take longer than usual to arrive.",
+    "The status of some screens is unknown for now. This doesn't interrupt what they're showing; your changes may take longer than usual to arrive.",
   "screens.teamNotified": "The Tevee team has been notified.",
   "screens.nothingYet": "Nothing yet",
   "screens.noUsualContent": "No usual content",
@@ -493,7 +493,7 @@ export const en: Dictionary = {
   "alerts.openScreen": "See the screen",
   "alert.offlineSince": "Screen{name} hasn't responded for {duration} — check that it's switched on and connected.",
   "alert.offline": "Screen{name} isn't responding — check that it's switched on and connected.",
-  "alert.offlineUnknown": "Screen{name} had stopped responding; its current status is temporarily unavailable.",
+  "alert.offlineUnknown": "Screen{name} had stopped responding; its status is unknown for now.",
   "alert.uploadFailed": "Sending the file{name} to your screens didn't work. You can try again from the media library.",
   "alert.deleteFailed": "Deleting the file{name} didn't work. You can try again from the media library.",
   "alert.publishFailed": "Publishing to screen{name} didn't work. Try again in a few minutes.",
@@ -843,6 +843,11 @@ export const en: Dictionary = {
   "expressStatus.replaced": "Replaced",
   "expressStatus.stopping": "Stopping",
   "expressStatus.failed": "Couldn't start",
+  // T74 : lancement demandé, réponse perdue ; même règle que « Mes écrans ».
+  "expressStatus.updating": "Updating",
+  "expressStatus.uncertain": "May be live",
+  "express.unconfirmed": "Launch not confirmed yet: this broadcast may already be playing on your screens.",
+  "express.uncertain": "The launch couldn't be confirmed: this broadcast may be playing on your screens, until its end time at the latest.",
   "express.liveWarning":
     "The latest update to this broadcast couldn't reach your screens: it may still show on a screen taken over by a newer broadcast. Stop it if needed; the Tevee team is notified if the problem continues.",
 

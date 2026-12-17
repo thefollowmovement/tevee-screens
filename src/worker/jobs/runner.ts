@@ -142,11 +142,13 @@ export async function claimNextJob(
       and(inArray(jobs.status, [...ACTIVE]), or(isNull(jobs.runAfter), lte(jobs.runAfter, now)), queueCondition(queue)),
     )
     .orderBy(
-      sql`(CASE WHEN ${jobs.status} = 'waiting' THEN coalesce(${jobs.runAfter}, ${jobs.createdAt}) ELSE ${jobs.createdAt} END)`,
-      asc(jobs.createdAt),
-      // Créées dans la même transaction (même date) : la moins essayée d'abord, jamais
-      // au hasard de leur place en base (T72). Une panne courte ne tombe pas toujours sur la même.
+      sql`date_trunc('milliseconds', CASE WHEN ${jobs.status} = 'waiting' THEN coalesce(${jobs.runAfter}, ${jobs.createdAt}) ELSE ${jobs.createdAt} END)`,
+      // Créées dans la même transaction (même date, à quelques microsecondes près) : la moins
+      // essayée d'abord (T72 : une panne courte ne tombe pas toujours sur la même), puis dans
+      // l'ordre de leur création (T74, `insertJob`), jamais selon leur identifiant.
+      sql`date_trunc('milliseconds', ${jobs.createdAt})`,
       asc(jobs.attempts),
+      asc(jobs.createdAt),
       asc(jobs.id),
     )
     .limit(1)

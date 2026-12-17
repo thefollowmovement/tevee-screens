@@ -18,6 +18,8 @@ import { EXPRESS_MESSAGES, expressSyncFailureMessage } from "./rules";
 export type ExpressDisplayStatus =
   | "live"
   | "preparing"
+  | "updating"
+  | "uncertain"
   | "ended"
   | "cancelled"
   | "replaced"
@@ -38,10 +40,14 @@ export const EXPRESS_STATUS_LABELS: Record<ExpressDisplayStatus, string> = {
   replaced: expressStatusLabel("replaced"),
   stopping: expressStatusLabel("stopping"),
   failed: expressStatusLabel("failed"),
+  updating: expressStatusLabel("updating"),
+  uncertain: expressStatusLabel("uncertain"),
 };
 
 export interface ExpressStatusInput {
   status: "pending" | "active" | "ended" | "cancelled" | "failed";
+  /** Absent : déjà commencée (une diffusion express démarre toujours tout de suite). */
+  startsAt?: Date;
   endsAt: Date;
   xiboEventId: number | null;
   /** `replaced` : annulée parce qu'une diffusion plus récente a repris tous ses écrans (T10b1b). */
@@ -62,12 +68,27 @@ export interface ExpressJobInput {
    * « N'a pas pu être lancée ») ; absent = erreur de la plus récente si elle a échoué.
    */
   failureError?: string | null;
+  /** T72 : passage peut-être créé sans confirmation, et aucune tâche réussie depuis. */
+  eventMaybe?: boolean;
 }
 
 const ACTIVE_JOB = new Set(["pending", "running", "waiting"]);
 
 /**
+ * Passage peut-être créé sans confirmation (réponse perdue, T72) : la diffusion
+ * est peut-être à l'écran. Une seule règle pour l'accueil et la page « Diffusion
+ * express » (T74).
+ */
+export function isExpressUnconfirmed(b: Pick<ExpressStatusInput, "xiboEventId">, lastJob: ExpressJobInput | undefined): boolean {
+  return b.xiboEventId === null && lastJob?.eventMaybe === true;
+}
+
+/**
  * Statut affiché :
+ * - T74, entre son début et sa fin, lancement pas confirmé
+ *   (`isExpressUnconfirmed`) : « Mise à jour » tant que la tâche continue, puis
+ *   « Peut-être en cours », jamais « En préparation » ni « N'a pas pu être
+ *   lancée » ;
  * - « en échec » → « N'a pas pu être lancée » + message de la dernière tâche
  *   en échec hors retrait après échec (un retrait après échec réussi ne
  *   remplace pas « visuel plus disponible » par le message générique) ;
@@ -102,6 +123,12 @@ export function expressDisplayStatus(
     label: expressStatusLabel(status, locale),
     message,
   });
+  const airing = (!b.startsAt || b.startsAt.getTime() <= now.getTime()) && now.getTime() < b.endsAt.getTime();
+  if (airing && (b.status === "pending" || b.status === "failed") && isExpressUnconfirmed(b, lastJob)) {
+    return b.status === "failed" || requestStatus === "failed"
+      ? result("uncertain", translate(locale, "express.uncertain"))
+      : result("updating", translate(locale, "express.unconfirmed"));
+  }
   switch (b.status) {
     case "failed":
       return result("failed", failure());

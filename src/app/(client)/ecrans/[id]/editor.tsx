@@ -605,8 +605,9 @@ export function PublishBar({
             </div>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-3">
-            <p data-testid="compteur-modifications" className="min-w-0 flex-1 font-semibold">
+          // Téléphone (T74) : le compteur sur sa ligne, les deux boutons dessous ; une seule ligne dès 640 px.
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p data-testid="compteur-modifications" className="w-full font-semibold sm:w-auto sm:min-w-0 sm:flex-1">
               {pendingLabel(pendingChanges, locale)}
             </p>
             {pendingChanges > 0 && (
@@ -629,7 +630,7 @@ export function PublishBar({
               value="publier"
               disabled={pending}
               onClick={acceptFirstClickOnly}
-              className={`inline-flex min-h-12 items-center rounded-xl border-[1.5px] border-prune-noir bg-rose px-5 text-[15px] font-bold text-prune-noir hover:bg-rose/90 disabled:opacity-70 ${FOCUS}`}
+              className={`inline-flex min-h-12 flex-1 items-center justify-center rounded-xl border-[1.5px] border-prune-noir bg-rose px-5 text-[15px] font-bold text-prune-noir hover:bg-rose/90 disabled:opacity-70 sm:flex-none ${FOCUS}`}
             >
               {pending ? t("editor.publishing") : t("editor.publish")}
             </button>
