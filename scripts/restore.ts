@@ -6,7 +6,8 @@ import { restore } from "@/server/db/backup/restore";
 import { NEWER_DATABASE_MESSAGE } from "@/server/db/migration-state";
 
 const stop = new AbortController();
-for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(name, () => stop.abort());
+// `on` et non `once` : npm, `tsx` ou une deuxième pression sur Ctrl+C renvoie le signal, qui tuerait la commande sans un mot (T71).
+for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(name, () => stop.abort());
 
 async function main() {
   const args = process.argv.slice(2);

@@ -7,7 +7,8 @@ import { describeBackupError, formatBytes, plural } from "@/server/db/backup/com
 // Tout ce qui est écrit n'est lisible que par l'utilisateur qui lance la commande.
 process.umask(0o077);
 const stop = new AbortController();
-for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(name, () => stop.abort());
+// `on` et non `once` : npm, `tsx` ou une deuxième pression sur Ctrl+C renvoie le signal, qui tuerait la commande sans un mot (T71).
+for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(name, () => stop.abort());
 
 backup({ env: process.env, signal: stop.signal })
   .then(({ folder, manifest, copied, ignored, removed, missingMedia, future, cleanupError }) => {

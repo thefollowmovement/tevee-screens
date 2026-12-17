@@ -172,6 +172,14 @@ export type RunTool = (
 
 const MAX_OUTPUT = 64 * 1024;
 
+/**
+ * Le programme a-t-il été arrêté, et non en échec (T71) ? Ctrl+C dans un
+ * terminal le touche aussi : sa fin peut être vue avant notre propre arrêt.
+ * « terminated by user » : réponse de pg_dump et pg_restore à Ctrl+C (code 1).
+ */
+export const wasInterrupted = (result: ToolResult, signal?: AbortSignal) =>
+  result.code !== 0 && (signal?.aborted === true || result.code === null || /terminated by user/i.test(result.stderr));
+
 export const runTool: RunTool = (command, args, { env, signal }) =>
   new Promise((resolve, reject) => {
     const child = spawn(command, args, {

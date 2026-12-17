@@ -393,7 +393,7 @@ npm run build
 exit
 ```
 
-Passez ensuite directement à « 3. Redémarrer », puis à l'étape 10 pour la sauvegarde de nuit. Si vous devez revenir à ce code-là, lancez `npm run restore` **avant** `git checkout CODE-NOTE` (l'ancien code ne connaît pas cette commande), et `npm run db:migrate` seulement **après** `git checkout` et `npm ci`.
+Passez ensuite directement à « 3. Redémarrer », puis à l'étape 10 pour la sauvegarde de nuit. Si vous devez revenir à ce code-là, suivez « Revenir en arrière », partie « Code d'avant l'arrivée des sauvegardes » : les commandes n'y sont pas dans le même ordre.
 
 **2. Noter la version actuelle, puis prendre la nouvelle.**
 
@@ -464,6 +464,22 @@ Si `psql` répond que la base est utilisée (« is being accessed by other users
 
 **2. Remettre le code, puis la sauvegarde.** Remplacez `CODE-NOTE` par le code noté pendant la mise à jour, et `DATE-NOTEE` par la fin du nom de la sauvegarde choisie. Pour garder la version actuelle et retrouver seulement les données, sautez les lignes `git checkout`, `npm ci` et `npm run build`.
 
+**Code d'avant l'arrivée des sauvegardes ?** À vérifier d'abord, en `tevee` dans `app` : `git show CODE-NOTE:package.json | grep '"restore"'`. Si rien ne s'affiche, l'ancien code ne connaît pas `npm run restore` : la restauration se fait avant de changer de code. Utilisez **ce bloc à la place du suivant**, puis passez à l'étape 3 :
+
+```sh
+sudo -iu tevee
+cd app
+ls /var/backups/tevee
+npm run restore -- /var/backups/tevee/sauvegarde-DATE-NOTEE --force-postgres    # même s'il propose db:migrate, continuez à la ligne suivante
+git checkout CODE-NOTE
+npm ci
+npm run db:migrate    # doit répondre « La base est déjà à jour. » ; « Missing script » : continuez, c'est normal
+npm run build
+exit
+```
+
+Dans tous les autres cas :
+
 ```bash
 sudo -iu tevee
 cd app
@@ -476,9 +492,9 @@ npm run build
 exit
 ```
 
-`npm run restore` contrôle la sauvegarde avant d'écrire : la copie de la base en entier, mais seulement le **nombre** et la **taille** des médias, pas leur contenu. Après une restauration, ouvrez donc quelques images et vidéos dans la médiathèque. La commande refuse une base ou un dossier qui contient déjà quelque chose. Si elle affiche « Échec », ne redémarrez pas : lisez le message, qui dit où en sont la base et les fichiers, corrigez, puis relancez-la s'il le demande. Jamais avec `sudo npm run restore`. Le serveur PostgreSQL doit être de la même version que celui de la sauvegarde, ou plus récent.
+`npm run restore` contrôle la sauvegarde avant d'écrire : la copie de la base en entier, mais seulement le **nombre** et la **taille** des médias, pas leur contenu. Après une restauration, ouvrez donc quelques images et vidéos dans la médiathèque. La commande refuse une base ou un dossier qui contient déjà quelque chose. Si elle affiche « Échec », ne redémarrez pas : lisez le message, qui dit où en sont la base et les fichiers, corrigez, puis relancez-la s'il le demande. N'appuyez pas sur Ctrl+C pendant qu'elle travaille ; si elle s'arrête quand même sans aucun message, on ne sait pas où elle en était : refaites l'étape 1, puis relancez-la. Jamais avec `sudo npm run restore`. Le serveur PostgreSQL doit être de la même version que celui de la sauvegarde, ou plus récent.
 
-**Si vous changez de code, ne lancez `npm run db:migrate` qu'après `git checkout` et `npm ci`.** Lancé avec le nouveau code, il remettrait la base à la nouvelle version, et l'ancien code n'irait plus avec elle. Si le code noté date d'avant l'arrivée des sauvegardes, il ne connaît pas `npm run restore` : lancez d'abord `npm run restore` avec le code actuel, sans `db:migrate` même si la commande le propose, puis `git checkout CODE-NOTE`, `npm ci`, et seulement ensuite `npm run db:migrate`.
+Si vous changez de code, ne lancez jamais `npm run db:migrate` avant `git checkout` et `npm ci` : lancé avec le nouveau code, il remettrait la base à la nouvelle version, et l'ancien code n'irait plus avec elle.
 
 **Pour abandonner et tout remettre comme avant ce retour**, sautez la suite de l'étape 2, tapez `exit`, puis (avec la date notée à la place de `DATE`) :
 

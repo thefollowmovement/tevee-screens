@@ -40,6 +40,7 @@ import {
   sha256File,
   toolMajor,
   tooOldMessage,
+  wasInterrupted,
   type Manifest,
   type StoredFile,
 } from "./common";
@@ -305,6 +306,7 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
     const dump = path.join(partial, DUMP_FILE);
     await writeFile(dump, "", { mode: 0o600 });
     const result = await run("pg_dump", ["--format=custom", "--no-password", `--file=${dump}`], { env: toolEnv, signal });
+    if (wasInterrupted(result, signal)) throw new BackupError("commande interrompue.");
     if (result.code !== 0) throw new BackupError(describeToolFailure("pg_dump", result));
     await flushToDisk(dump);
     await options.afterDump?.();

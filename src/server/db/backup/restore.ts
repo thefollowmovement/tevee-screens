@@ -36,6 +36,7 @@ import {
   sha256File,
   toolMajor,
   tooOldMessage,
+  wasInterrupted,
 } from "./common";
 
 const STAGING = ".restauration-en-cours";
@@ -49,6 +50,9 @@ const NOTHING_DONE = "commande interrompue : la base est restée vide et les fic
 const UNKNOWN_STATE =
   "commande interrompue à la fin, et la base ne répond plus : on ne sait pas si elle est restaurée. Les fichiers n'ont pas été mis en place. " +
   `Ne démarrez pas l'application : créez une nouvelle base vide, puis recommencez. ${GUIDE}.`;
+const OTHER_CONTENT =
+  "commande interrompue. La base n'est plus vide, mais ne correspond pas à la sauvegarde : un autre programme y a écrit. Les fichiers n'ont pas été mis en place. " +
+  `Arrêtez l'application, créez une nouvelle base vide, puis recommencez. ${GUIDE}.`;
 const IN_PLACE_UNCHECKED =
   "la base est restaurée et les fichiers sont en place, mais la base ne répond plus : la dernière vérification n'a pas pu se faire. " +
   "Ne recommencez pas. Vérifiez que PostgreSQL est démarré, puis lancez « npm run db:migrate » avant de démarrer l'application.";
@@ -189,13 +193,18 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
       if (isAbort(error)) return null;
       throw error;
     });
-    if (result === null) {
+    let interrupted = false;
+    if (result === null || wasInterrupted(result, signal)) {
       // Arrêté : la transaction était peut-être déjà enregistrée. Seule la base
-      // le dit, après un instant laissé au serveur pour finir.
+      // le dit, après un instant laissé au serveur pour finir. Elle était vide et
+      // tout passe en une transaction : la dernière migration de la sauvegarde
+      // présente, tout y est.
+      interrupted = true;
       await pause(1000);
       const after = await inspect(url).catch(() => null);
       if (!after) throw new BackupError(UNKNOWN_STATE);
       if (after.objects === 0) throw new BackupError(NOTHING_DONE);
+      if (after.lastMigration !== manifest.derniereMigration) throw new BackupError(OTHER_CONTENT);
     } else if (result.code !== 0) {
       const after = await inspect(url).catch(() => null);
       const state =
@@ -236,7 +245,7 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
       missingMedia: missing(info.mediaFiles),
       missingOther: missing(info.otherFiles),
       migrations: info.migrations,
-      ...(signal?.aborted && { stoppedTooLate: true as const }),
+      ...((interrupted || signal?.aborted) && { stoppedTooLate: true as const }),
     };
   } catch (error) {
     throw isAbort(error) && !restored ? new BackupError(NOTHING_DONE) : error;
