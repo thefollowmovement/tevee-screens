@@ -4,6 +4,7 @@
 // du service ne sort.
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AccessDeniedError, createDataAccess, type AccessContext, type DataAccess } from "@/server/auth";
+import { translateRef } from "@/i18n";
 import { listCampaignRows } from "@/server/campaigns/overview";
 import { CAMPAIGN_MESSAGES } from "@/server/campaigns/sync-messages";
 import { campaigns, campaignScreens, expressBroadcasts, expressBroadcastScreens, jobs, media, serviceState } from "@/server/db/schema";
@@ -77,4 +78,45 @@ it("état du service : refusé au commerçant, au gérant limité et dans l'espa
     expect(await data.serviceState.alertEmailsWork(ctx)).toBe(true);
   }
   await expect(data.serviceState.alertEmailsWork(undefined as never)).rejects.toThrow(AccessDeniedError);
+});
+
+describe("tâches en échec enregistrées avant T73 (ancien texte français), lues par les vrais chargeurs", () => {
+  const OLD = "L'équipe Tevee est prévenue si le problème persiste.";
+
+  it("écran, campagne et diffusion express : texte actuel, bonne raison, en français et en anglais", async () => {
+    const { db } = b.handle;
+    await db.insert(serviceState).values({ emailEnabled: true });
+    const [m] = await db.insert(media).values({ clientId: b.ids.A, name: "promo.png", type: "image", sizeBytes: 1, mimeType: "image/png" }).returning();
+    const [c] = await db
+      .insert(campaigns)
+      .values({ clientId: b.ids.A, name: "Soldes", frequency: "daily", mode: "replace", allDay: true, startDate: "2026-01-01" })
+      .returning();
+    await db.insert(campaignScreens).values({ campaignId: c!.id, screenId: b.ids.screen1 });
+    const [e] = await db
+      .insert(expressBroadcasts)
+      .values({ clientId: b.ids.A, mediaId: m!.id, startsAt: new Date(Date.now() - 60_000), endsAt: new Date(Date.now() + 3_600_000) })
+      .returning();
+    await db.insert(expressBroadcastScreens).values({ broadcastId: e!.id, screenId: b.ids.screen1 });
+    const failed = { clientId: b.ids.A, status: "failed" as const };
+    await db.insert(jobs).values([
+      { ...failed, type: "publish", payload: { screenId: b.ids.screen1 }, error: `Le média « a.mp4 » n'a pas pu être préparé à temps : publiez à nouveau dans quelques minutes. ${OLD}` },
+      { ...failed, type: "sync_campaign", payload: { campaignId: c!.id }, error: `Un design de la campagne n'a pas pu être préparé à temps : réessayez dans quelques minutes. ${OLD}` },
+      { ...failed, type: "sync_express", payload: { broadcastId: e!.id }, error: `Votre visuel n'a pas pu être préparé à temps : lancez une nouvelle diffusion dans quelques minutes. ${OLD}` },
+    ]);
+    const publication = await getPublicationState(b.ctx.a, b.ids.screen1, data);
+    for (const [locale, reason, contact] of [
+      ["fr", /préparé à temps/, /contactez l'équipe Tevee/],
+      ["en", /in time/, /contact the Tevee team/],
+    ] as const) {
+      const [row] = await listCampaignRows(b.ctx.a, new Date(), { data, library: [], locale });
+      const view = (await expressOverview(b.ctx.a, { data, locale })).current[0];
+      const texts = [translateRef(locale, publication.messageRef), row!.sync?.kind === "failed" ? row!.sync.message : "", view?.message ?? ""];
+      for (const text of texts) {
+        expect(text).toMatch(reason);
+        expect(text).toMatch(contact);
+        expect(text).not.toMatch(PROMISE);
+      }
+      expect(texts[0]).toContain("a.mp4");
+    }
+  });
 });
