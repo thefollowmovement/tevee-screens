@@ -58,6 +58,7 @@ import { requestScreenshot } from "@/server/screens/screenshot";
 import { maintainScreenshotJobs } from "./alerts";
 import type { WorkerDeps } from "./deps";
 import { recordHeartbeat } from "./heartbeat";
+import { checkStorageSpace } from "./storage-space";
 import { cleanIncomingParts } from "./incoming-cleanup";
 import { scheduleCampaignFormatMigrations } from "./jobs/campaign";
 import { scheduleExpressCleanups } from "./jobs/express";
@@ -864,12 +865,13 @@ describe("T35 QA — étapes de la boucle", () => {
     cleanIncoming: cleanIncomingParts,
   };
 
-  it("étapes par défaut = celles d'avant T35 + le nettoyage des orphelins + la file vidéo (T54) + le signe de vie (T65), rien de retiré", () => {
+  it("étapes par défaut = celles d'avant T35 + le nettoyage des orphelins + la file vidéo (T54) + le signe de vie (T65) + la place libre (T66), rien de retiré", () => {
     expect(DEFAULT_WORKER_STEPS).toEqual({
       ...before,
       cleanOrphans: cleanOrphanFiles,
       runVideoJob: runNextVideoJob,
       heartbeat: recordHeartbeat,
+      checkStorage: checkStorageSpace,
     });
     for (const [key, fn] of Object.entries(before)) {
       expect(DEFAULT_WORKER_STEPS[key as keyof typeof before], key).toBe(fn);

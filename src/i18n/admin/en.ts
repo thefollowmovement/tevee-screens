@@ -52,6 +52,30 @@ export const adminEn: AdminDictionary = {
     "Screen statuses are no longer updated and clients' changes no longer reach their screens, which keep the content they already have. Check that Xibo opens in your browser; if it does, look at the background program's log.",
   "admin.service.neverStarted":
     "The background program hasn't shown any sign of life yet: until it runs, screen statuses aren't updated and nothing is sent to Xibo. Start it on the server.",
+  "admin.state.region": "Service status",
+  "admin.state.email.neverStarted": "Alert emails: status unknown, the background program hasn't run yet.",
+  "admin.state.email.silent": "Alert emails: status unknown, the background program is no longer responding.",
+  "admin.state.email.activeNone": "Alert emails: on, none sent yet.",
+  "admin.state.email.activeLast": "Alert emails: on, last successful sending on {time} ({season}Paris time).",
+  "admin.state.email.off":
+    "Alert emails: off. To receive them, set up sending on the server (installation guide, alert emails section), then restart the background program.",
+  "admin.state.email.failing": "Warning: alert emails have been failing since {time} ({season}Paris time).",
+  "admin.state.email.failingHelp":
+    "Alerts still show on this page but no longer go out by email. Check the settings on the server (installation guide, alert emails section), restart the background program, then send a test email.",
+  "admin.state.test.button": "Send a test email",
+  "admin.state.test.waiting": "Test email waiting to be sent…",
+  "admin.state.test.sent": "Test email sent at {time} ({season}Paris time): check your inbox, and your spam folder.",
+  "admin.state.test.failed": "The test email wasn't sent ({time}, {season}Paris time).",
+  "admin.state.test.expired":
+    "The test email requested at {time} ({season}Paris time) wasn't sent: the background program didn't pick it up within 10 minutes. It won't be sent any more. Check that the background program is running, then try again.",
+  "admin.state.test.interrupted":
+    "Sending the test email requested at {time} ({season}Paris time) was interrupted: we don't know whether it went out. Check your inbox, then try again.",
+  "admin.state.test.refused.off": "Alert emails are off: no test email can be sent.",
+  "admin.state.test.refused.unknown": "The background program isn't responding: no test email can be sent.",
+  "admin.state.test.refused.tooSoon": "One test per minute at most: wait a moment, then try again.",
+  "admin.state.disk.free": "Free disk space: {size}.",
+  "admin.state.disk.low": "Free disk space: {size}, which is low.",
+  "admin.state.disk.unknown": "Free disk space: unknown.",
   "admin.overview.newClient": "+ New client",
   "admin.overview.error.clientNotFound": "This client doesn't exist or has been deactivated.",
   "admin.overview.error.mediaNotFound": "This file no longer exists.",
@@ -134,6 +158,7 @@ export const adminEn: AdminDictionary = {
   "admin.alertType.xibo_unreachable": "Xibo unreachable",
   "admin.alertType.reconcile_drift": "Difference with Xibo",
   "admin.alertType.screen_write_failed": "Screen not updated by sync",
+  "admin.alertType.storage_low": "Low disk space",
   "admin.alertType.job_internal_error": "Internal task error",
   "admin.alertType.unknown": "Other alert",
   "admin.jobType.prepare_screen": "Screen setup or removal",
@@ -152,6 +177,7 @@ export const adminEn: AdminDictionary = {
   "admin.alertTarget.jobMedia": " · file {id}",
   "admin.alertTarget.driftScreen": "Difference · screen “{name}”",
   "admin.alertTarget.drift": "Difference with Xibo",
+  "admin.alertTarget.storage": "Server disk",
 
   // --- Clients -------------------------------------------------------------------------
   "admin.clients.title": "Clients",
@@ -531,6 +557,7 @@ export const adminEn: AdminDictionary = {
   "admin.audit.alert.update": "Alert updated",
   "admin.audit.alert.delete": "Alert deleted",
   "admin.audit.alert.handle": "Alert marked as handled",
+  "admin.audit.email.test": "Test email requested",
 
   // --- Media library (Tevee team note in a client's space) -----------------------------------
   "admin.media.blockedNote":

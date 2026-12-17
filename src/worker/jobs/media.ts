@@ -21,6 +21,7 @@ import {
   formatForMime,
   isQuickTimeMovie,
   MOV_NEEDS_CONVERSION,
+  SERVER_FULL_VIDEO,
   SERVER_PROCESSING_ERROR,
   SNIFF_BYTES,
 } from "@/server/media/formats";
@@ -40,6 +41,7 @@ import {
   type MediaProbe,
   type MediaTools,
 } from "@/server/media/tools";
+import { isDiskFullError } from "@/server/storage/free-space";
 import { isThumbnailPath, isUuid, removeStoredFile, resolveInStorage } from "@/server/storage";
 import {
   findOrCreateClientFolder,
@@ -101,8 +103,14 @@ export function mediaRow(media: Pick<Media, "id" | "clientId">) {
   return and(eq(mediaTable.id, media.id), eq(mediaTable.clientId, media.clientId));
 }
 
-/** Échec d'un outil pendant le traitement d'une vidéo → erreur définitive au message lisible. */
-function toolFailure(error: unknown, timeoutMs: number): JobRefusedError {
+const isDiskFull = (error: unknown) => (error instanceof MediaToolError ? error.diskFull : isDiskFullError(error));
+
+/**
+ * Échec d'un outil pendant le traitement d'une vidéo → erreur définitive au
+ * message lisible. Disque plein (T66) : la vidéo n'est pas en cause, nouvel essai.
+ */
+function toolFailure(error: unknown, timeoutMs: number): JobRefusedError | JobRetryableError {
+  if (isDiskFull(error)) return new JobRetryableError(SERVER_FULL_VIDEO);
   if (!(error instanceof MediaToolError)) throw error;
   if (error.timedOut) {
     return new JobRefusedError(
@@ -203,8 +211,8 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         await save("thumbnail");
         const relative = newThumbnailPath();
         const output = resolveInStorage(config.storageDir, relative);
-        await mkdir(path.dirname(output), { recursive: true });
         try {
+          await mkdir(path.dirname(output), { recursive: true });
           await makeThumbnail(
             tools.ffmpeg,
             { file, kind: media.type, mimeType: media.mimeType, durationMs: probe?.durationMs },
@@ -219,9 +227,12 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
           state.thumbnail.status = "succeeded";
         } catch (error) {
           await removeStoredFile(config.storageDir, relative);
-          if (!(error instanceof MediaToolError)) throw error;
-          logger.warn(`Média ${media.id} : vignette impossible (${logNamedError(error)} ${logTail(error.details)}).`);
-          state.thumbnail = step("thumbnail", `${labels.thumbnail} : non créée (fichier illisible)`, "skipped");
+          const full = isDiskFull(error);
+          if (!full && !(error instanceof MediaToolError)) throw error;
+          const details = error instanceof MediaToolError ? ` ${logTail(error.details)}` : "";
+          logger.warn(`Média ${media.id} : vignette impossible (${logNamedError(error)}${details}).`);
+          const reason = full ? "plus assez de place sur le serveur" : "fichier illisible";
+          state.thumbnail = step("thumbnail", `${labels.thumbnail} : non créée (${reason})`, "skipped");
         }
       }
 
@@ -240,8 +251,8 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         await save("optimize");
         if (needed && canEncode) {
           const output = resolveInStorage(config.storageDir, newIncomingPath());
-          await mkdir(path.dirname(output), { recursive: true });
           try {
+            await mkdir(path.dirname(output), { recursive: true });
             await run.withLeaseHeartbeat(() =>
               recompressVideo(ffmpeg, file, output, probe ?? { width: null, height: null }, toolTimeoutMs),
             );

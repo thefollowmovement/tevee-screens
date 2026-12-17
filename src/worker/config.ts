@@ -1,6 +1,7 @@
 // Réglages du worker, lus depuis les variables d'environnement (voir .env.example).
 import { readMediaToolPaths } from "@/server/media/tool-paths";
 import { getStorageDir } from "@/server/storage";
+import { DEFAULT_STORAGE_LIMITS, readStorageLimits, type StorageLimits } from "@/server/storage/limits";
 import { readOfflineAfterMinutes } from "@/server/screens/status";
 
 export interface WorkerConfig {
@@ -54,6 +55,8 @@ export interface WorkerConfig {
   mediaConversionWaitMs: number;
   /** Délai entre deux vérifications pendant cette attente. */
   mediaConversionRecheckMs: number;
+  /** T66 : seuils de place libre du disque de `storageDir` (STORAGE_LOW_FREE_MB, STORAGE_RESERVE_MB). */
+  storageLimits: StorageLimits;
 }
 
 export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
@@ -74,6 +77,7 @@ export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
   reconcileIntervalMs: 15 * 60_000,
   mediaConversionWaitMs: 15 * 60_000,
   mediaConversionRecheckMs: 20_000,
+  storageLimits: DEFAULT_STORAGE_LIMITS,
 };
 
 function positiveInt(env: Record<string, string | undefined>, name: string, fallback: number): number {
@@ -102,5 +106,6 @@ export function readWorkerConfig(env: Record<string, string | undefined> = proce
     ),
     reconcileIntervalMs: positiveInt(env, "RECONCILE_INTERVAL_MS", DEFAULT_WORKER_CONFIG.reconcileIntervalMs),
     storageDir: getStorageDir(env),
+    storageLimits: readStorageLimits(env),
   };
 }

@@ -1,5 +1,5 @@
 {
-  "id": "ac9c87cb-e827-4de3-b588-bfa15538f95f",
+  "id": "a4a554b5-db25-4207-b2be-995d8ec617bf",
   "prevId": "6f2d2fb2-bf5c-4378-b948-4b1684a3b592",
   "version": "7",
   "dialect": "postgresql",
@@ -2368,12 +2368,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "ok_before_interruption_at": {
-          "name": "ok_before_interruption_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -2385,6 +2379,109 @@
         "service_heartbeat_single_row": {
           "name": "service_heartbeat_single_row",
           "value": "\"service_heartbeat\".\"id\" = 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.service_state": {
+      "name": "service_state",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "email_enabled": {
+          "name": "email_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_disabled_reason": {
+          "name": "email_disabled_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_last_ok_at": {
+          "name": "email_last_ok_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_failing_since": {
+          "name": "email_failing_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_last_error": {
+          "name": "email_last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_test_id": {
+          "name": "email_test_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_test_requested_at": {
+          "name": "email_test_requested_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_test_status": {
+          "name": "email_test_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_test_finished_at": {
+          "name": "email_test_finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_test_error": {
+          "name": "email_test_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "disk_free_bytes": {
+          "name": "disk_free_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "disk_checked_at": {
+          "name": "disk_checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "disk_low_since": {
+          "name": "disk_low_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "service_state_single_row": {
+          "name": "service_state_single_row",
+          "value": "\"service_state\".\"id\" = 1"
         }
       },
       "isRLSEnabled": false

@@ -154,6 +154,7 @@ export const ADMIN_ALERT_FILTERS = [
   "xibo_unreachable",
   "reconcile_drift",
   "screen_write_failed",
+  "storage_low",
 ] as const;
 
 /**
@@ -227,5 +228,6 @@ function targetLabel(alert: Alert, screenNames: Map<string, string>, locale: Loc
       ? translateAdmin(locale, "admin.alertTarget.driftScreen", { name: screenNames.get(screenId) ?? screenId })
       : translateAdmin(locale, "admin.alertTarget.drift");
   }
+  if (alert.targetType === "storage") return translateAdmin(locale, "admin.alertTarget.storage");
   return `${alert.targetType} ${alert.targetId}`;
 }

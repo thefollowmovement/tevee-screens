@@ -2,13 +2,13 @@ import "server-only";
 import type { Database } from "@/server/db";
 import { serviceHeartbeat } from "@/server/db/schema";
 import type { Heartbeat } from "@/server/health/rules";
-import { resolveScope, type AccessContext } from "../context";
+import { resolveScope, type AccessContext, type Executor } from "../context";
 
 /**
  * Signe de vie du worker (T65), sans contexte d'accès : la table n'a qu'une
  * ligne et ne contient rien d'un client. Nul si le worker n'a jamais tourné.
  */
-export async function readServiceHeartbeat(db: Database): Promise<Heartbeat | null> {
+export async function readServiceHeartbeat(db: Executor): Promise<Heartbeat | null> {
   const [row] = await db
     .select({
       lastRunAt: serviceHeartbeat.lastRunAt,

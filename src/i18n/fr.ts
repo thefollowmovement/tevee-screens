@@ -481,6 +481,11 @@ export const fr = {
   "mediaError.noFile": "Aucun fichier reçu : choisissez un fichier, puis réessayez.",
   "mediaError.tooLargeAny": "Fichier trop lourd : 20 Mo au maximum pour une image, 300 Mo pour une vidéo.",
   "mediaError.serverError": "Erreur sur le serveur : le fichier n'a pas été enregistré. Réessayez.",
+  // T66 : disque du serveur plein (à l'envoi ; pendant la préparation d'une vidéo).
+  "mediaError.serverFull":
+    "Il n'y a plus assez de place sur le serveur pour l'instant : rien n'a été enregistré. Votre fichier n'est pas en cause, réessayez plus tard.",
+  "mediaError.serverFullVideo":
+    "Il n'y a plus assez de place sur le serveur pour préparer cette vidéo. Votre fichier n'est pas en cause : réessayez plus tard.",
   "mediaError.notSameOrigin": "Envoi refusé par sécurité : rechargez la page, puis réessayez.",
   "mediaError.interrupted": "Envoi interrompu.",
   "mediaError.notSignedIn": "Vous n'êtes plus connecté : reconnectez-vous puis réessayez.",
@@ -969,4 +974,8 @@ export const fr = {
   "planning.blockAt": "à {time}",
   "planning.blockRange": "de {from} à {to}",
   "planning.blockLabel": "{name}, {day}, {hours}. {kind}. Écrans : {screens}.",
+
+  // Tailles sur le disque (T66)
+  "unit.megabytes": "{value} Mo",
+  "unit.gigabytes": "{value} Go",
 } as const;
