@@ -2,6 +2,49 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-17 15:30 — Session automatique
+- Tickets fusionnés (4), tous relecteur **APPROUVÉ** et QA **VALIDÉ** (commit de fusion 21ce111) :
+  - **T76 — un écran dit « arrêté » qui diffusait encore** (1 tour). Défaut ancien, trouvé pendant la relecture de T68.
+    - **Avant** : dans un cas rare (mise en page supprimée dans Xibo, puis panne au mauvais moment, puis client désactivé), l'écran continuait à diffuser alors que la fiche disait « arrêté », sans alerte.
+    - **Maintenant** : l'arrêt retrouve et retire ce qui passe encore. S'il ne peut pas, il échoue et vous recevez une alerte.
+  - **T68 — « Publié » avec une liste vide** (2 tours). Cas rare : écran éteint, élément retiré à la main dans Xibo, client désactivé.
+    - La publication relit maintenant la liste dans Xibo avant de dire « Publié ». S'il manque quelque chose, elle dit l'échec.
+    - Un arrêt bloqué n'ouvre plus ses alertes en double.
+  - **T75a — sauvegardes** (2 tours).
+    - Disque des sauvegardes débranché : `/admin` garde la dernière date connue et demande « disque débranché ? ». Avant, il oubliait la date.
+    - Machine rallumée après une nuit éteinte : l'alerte attend 15 minutes, le temps que la sauvegarde manquée commence.
+    - Guide : comment vérifier que le disque est bien là **avant** de relancer une sauvegarde.
+  - **T75b — petites reprises** (3 tours).
+    - Un média peut être supprimé pendant que sa vignette est refaite.
+    - Après une publication ratée, « L'équipe Tevee est prévenue » s'affiche seulement quand l'e-mail est vraiment parti.
+    - Une diffusion express encore en cours reste dans la liste, même s'il y en a plus de 20 plus récentes.
+    - Accueil : si l'ancienne diffusion n'a pas pu être retirée, la carte le dit (« Peut-être en ce moment »).
+    - Planning : toucher ailleurs referme un créneau, aussi sur iPhone (**essayé seulement en simulation**).
+  - **Vérification** : les quatre ensemble, 764 fichiers de tests, près de 14 000 tests. Un seul rouge : un ancien test attendait le refus que T75b supprime (voir les décisions). Corrigé, puis relancé : vert. Construction verte. Dans Chrome, seuls les parcours concernés ont été rejoués (18 verts), pas toute la série.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - **Des anciens tests ont changé d'attente** (T75b), parce que le ticket change la règle : la suppression pendant la vignette est acceptée, et « prévenue » suit l'envoi réel de l'e-mail. Le relecteur a confirmé qu'aucun n'est affaibli.
+  - Écran attribué puis client désactivé aussitôt : les deux tâches d'arrêt sont gardées (la deuxième finit le travail si la première échoue), mais une seule alerte.
+  - Si vous changez le dossier des sauvegardes pour un dossier neuf, `/admin` avertit jusqu'à la première sauvegarde. C'est voulu.
+  - **T77** créé pour les petites reprises.
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 14:16 UTC : paiement refusé ou limite de dépense atteinte). Déjà signalé.
+- **Questions pour Mehdi** (les mêmes ; rien n'est arrêté en attendant) :
+  1. Docker ou systemd sur votre serveur ?
+  2. Où copier les sauvegardes **hors du serveur** ? Et 14 jours, est-ce assez ?
+  3. Quel service extérieur pour surveiller `/api/sante` ?
+  4. Voulez-vous que l'application invite les commerçants par e-mail ?
+  5. Autorisez-vous `npm run backup`, `npm run restore` et `npm run worker` à se lancer avec `node --import tsx` ? Répondre « oui pour import tsx » suffit.
+- À vérifier par Mehdi sur le vrai Xibo, avec des clients et écrans de test (pas de nouvelle mise à jour de la base cette fois) :
+  1. **Le plus important (T76)** : dans Xibo, supprimer la mise en page `tevee-ecran-…` d'un écran de test. Son événement « toujours » disparaît-il du planning ? Relancer la préparation de l'écran, puis désactiver le client : l'écran doit s'arrêter pour de vrai. Le réactiver : sa liste revient, avec un seul événement « toujours ». S'il diffuse encore alors que la fiche dit « arrêté », me le dire tout de suite.
+  2. (T68) Éteindre un écran, publier, désactiver le client, rallumer l'écran. Rien ne doit passer, et la publication doit finir « Publié ». Réactiver : la liste revient. Si la page dit « échec » alors que rien n'a été retiré dans Xibo, me le dire.
+  3. (T68) Refaire l'essai 2, mais avant de désactiver le client : remplacer la liste par une vidéo seule sans publier, et retirer l'ancien élément à la main dans Xibo. Après la réactivation, la page doit dire l'échec, et « Publier » doit tout remettre.
+  4. (T75b) Sur iPhone ou iPad, au planning : toucher un créneau, toucher ailleurs, le retoucher. Il s'ouvre, se ferme, se rouvre du premier coup.
+  5. (T75b) Après une publication ratée, attendre l'e-mail d'alerte, puis recharger la page de l'écran : « L'équipe Tevee est prévenue » doit apparaître.
+  6. (T75a) Sur le serveur : éteindre la machine le soir et la rallumer le lendemain après 3 h 30. La sauvegarde doit se rattraper seule, sans e-mail. Si les sauvegardes sont sur un disque à part, le démonter 15 minutes : `/admin` doit demander « disque débranché ? ».
+  7. Toujours valables : les essais 1 à 7 de l'entrée précédente.
+- Prochain ticket : **T77** (petites reprises), puis les derniers points de **T14**.
+
 ## 2026-12-17 12:47 — Session automatique
 - Tickets fusionnés (6), tous relecteur **APPROUVÉ** et QA **VALIDÉ** :
   - **T66, T70 et T72** (commit de fusion 26c911e) : prêts depuis la session précédente, leur vérification est maintenant finie. Ce qu'ils changent est décrit dans l'entrée d'en dessous (e-mails d'alerte et place sur le disque, écrans après une coupure, « en ce moment » juste).
