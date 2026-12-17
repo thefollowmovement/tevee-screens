@@ -160,15 +160,17 @@ function ScreenOption({
           className="size-5 shrink-0 accent-prune-noir"
         />
         <span className="flex min-w-0 flex-1 flex-col">
-          {/* La pastille passe sous le nom quand la place manque (téléphone) : le nom n'est pas coupé. */}
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="min-w-0 flex-auto font-semibold break-words">{screen.name}</span>
-            {screen.badge && (
+          {screen.badge ? (
+            // La pastille passe sous le nom quand la place manque (téléphone) : le nom n'est pas coupé.
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="min-w-0 flex-auto font-semibold break-words">{screen.name}</span>
               <span data-testid="etat-ecran" className={`shrink-0 rounded-full px-3 py-0.5 text-[13px] font-semibold ${screen.badge.className}`}>
                 {screen.badge.label}
               </span>
-            )}
-          </span>
+            </span>
+          ) : (
+            <span className="font-semibold break-words">{screen.name}</span>
+          )}
           {note !== null && (
             <span id={noteId} className="text-sm text-[#7A4300]">
               {note}
