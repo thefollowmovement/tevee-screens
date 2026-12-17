@@ -145,7 +145,7 @@ describe("commerçant", () => {
     expect(html.match(/data-testid="etats-inconnus"/g)).toHaveLength(1);
     expect(block(html, "etats-inconnus")).toContain("L'état de vos écrans est momentanément indisponible.");
     expect(badges(html)).toEqual(["unknown", "unknown"]);
-    expect(html).toContain("État indisponible");
+    expect(html).toContain("État inconnu pour l'instant");
     expect(html).not.toMatch(OFFLINE_WORDS);
     expect(html).not.toContain("il y a ");
     expect(block(html, "resume-ecrans")).toBe("2 écrans");
@@ -187,7 +187,7 @@ describe("commerçant", () => {
     await beat(6, 6);
     const html = await render("a", ecrans);
     expect(html).toContain("The status of your screens is temporarily unavailable.");
-    expect(html).toContain("Status unavailable");
+    expect(html).toContain("Status unknown for now");
     expect(html).not.toMatch(OFFLINE_WORDS_EN);
   });
 
@@ -239,7 +239,7 @@ describe("commerçant", () => {
       expect(checkbox(html, id)).toContain("checked");
       expect(checkbox(html, id)).not.toContain("disabled");
     }
-    expect(html).toContain("État indisponible");
+    expect(html).toContain("État inconnu pour l'instant");
     expect(html).not.toMatch(OFFLINE_WORDS);
     expect(heartbeatReads()).toBe(1);
   });

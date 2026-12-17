@@ -333,6 +333,22 @@ Personne n'est prévenu si une sauvegarde échoue : il faut regarder. Un dossier
 
 Pour faire une sauvegarde à la main à tout moment : `sudo -iu tevee`, `cd app`, `npm run backup`. Jamais avec `sudo npm run backup`.
 
+## 11. Surveiller `/api/sante`
+
+Toutes les alertes viennent du worker : s'il s'arrête, personne n'est prévenu. Un service de surveillance **extérieur** (pas sur cette machine) comble ce trou. Lequel prendre reste à décider par Mehdi.
+
+L'adresse `/api/sante` s'ouvre sans connexion et ne montre rien d'un client. Elle répond avec le code **200** quand l'application, la base, le worker et Xibo vont bien, **503** quand l'un d'eux ne répond plus (depuis plus de 10 minutes pour le worker et Xibo).
+
+À régler dans le service de surveillance :
+
+- **Adresse** : `https://ecrans.example.com/api/sante` (avec votre nom de domaine).
+- **Fréquence** : une vérification par minute.
+- **Alerte** : si le code n'est pas 200, ou sans réponse en 10 secondes, 3 fois de suite ; et un message quand tout revient.
+
+Pour vérifier : `curl -i https://ecrans.example.com/api/sante` affiche `200` et `{"ok":true}`. Ensuite, arrêtez le worker (`sudo systemctl stop tevee-worker`) un quart d'heure : l'alerte doit arriver. Relancez-le (`sudo systemctl start tevee-worker`).
+
+L'adresse ne dit pas ce qui est en panne : la page `/admin` le dit. Pendant une mise à jour, le site est coupé : une alerte est normale.
+
 ## Mettre à jour
 
 Faites les étapes **dans cet ordre**. Le site est coupé pendant l'opération.

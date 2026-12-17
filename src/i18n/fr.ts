@@ -131,8 +131,13 @@ export const fr = {
   "screenState.online": "En ligne · à jour",
   "screenState.downloading": "Téléchargement",
   "screenState.offline": "Hors ligne",
-  "screenState.missing": "Indisponible",
-  "screenState.unknown": "État indisponible",
+  "screenState.missing": "Écran introuvable",
+  "screenState.unknown": "État inconnu pour l'instant",
+  // Phrase d'explication sur la page de l'écran (T70).
+  "screenState.missingHelp":
+    "Nous ne retrouvons plus cet écran dans notre service : vos changements risquent de ne pas y arriver. Contactez l'équipe Tevee.",
+  "screenState.unknownHelp":
+    "Nous n'avons pas de nouvelles récentes de cet écran ; cela peut venir de notre service. S'il affiche normalement, vous n'avez rien à faire. S'il est noir, rallumez-le. Vos changements peuvent mettre plus de temps que d'habitude à arriver.",
 
   // --- Durées et dates relatives ---------------------------------------------
   "duration.lessThanMinute": "moins d'une minute",
@@ -179,8 +184,8 @@ export const fr = {
   "screens.title": "Mes écrans",
   "screens.upToDate": "{count} à jour",
   "screens.offline": "{count} hors ligne",
-  "screens.unavailable.one": "{count} indisponible",
-  "screens.unavailable.other": "{count} indisponibles",
+  "screens.unavailable.one": "{count} introuvable",
+  "screens.unavailable.other": "{count} introuvables",
   "screens.settingsLinkSeveral": "Mes restaurants et heures de fermeture",
   "screens.settingsLinkSingle": "Heure de fermeture",
   "screens.expressCta": "Diffuser une promo maintenant",
@@ -866,8 +871,8 @@ export const fr = {
   "express.screenState.online": "En ligne",
   "express.screenState.downloading": "En ligne (mise à jour en cours)",
   "express.screenState.offline": "Hors ligne",
-  "express.screenState.missing": "Indisponible",
-  "express.screenState.unknown": "État indisponible",
+  "express.screenState.missing": "Écran introuvable",
+  "express.screenState.unknown": "État inconnu pour l'instant",
   "expressStatus.live": "En cours",
   "expressStatus.preparing": "En préparation",
   "expressStatus.ended": "Terminée",
