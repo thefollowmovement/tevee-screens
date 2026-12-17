@@ -3,7 +3,7 @@
 // donne plus.
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDataAccess } from "@/server/auth";
-import { serviceHeartbeat } from "@/server/db/schema";
+import { alerts, serviceHeartbeat } from "@/server/db/schema";
 import { recordHeartbeat } from "./heartbeat";
 import { createWorkerLoop, DEFAULT_WORKER_STEPS, type WorkerSteps } from "./loop";
 import { syncScreens } from "./sync";
@@ -124,6 +124,56 @@ describe("signe de vie du worker", () => {
     await vi.waitFor(() => expect(beats).toBeGreaterThan(1));
     loop.stop();
     await running;
+  });
+
+  describe("alertes « hors ligne » après un long silence du worker", () => {
+    const MIN = 60_000;
+    const offline = async () => (await b.handle.db.select().from(alerts)).filter((a) => a.type === "screen_offline" && a.targetId === b.ids.screen1);
+    /** Un tour de boucle : synchro, puis signe de vie. */
+    const turn = async (deps = b.deps) => recordHeartbeat(deps, (await syncScreens(deps)).ok);
+    /** Dernier contact de l'écran 1 vu par Xibo, à l'heure du banc décalée de `at` minutes. */
+    const seen = (at: number, loggedIn: 0 | 1) =>
+      Object.assign(b.mock.state.displays.get(1)!, { loggedIn, lastAccessed: Math.floor((Date.now() + at * MIN) / 1000) });
+
+    it("worker et Xibo relancés ensemble après une heure : pas de fausse alerte ; écran vraiment éteint, alerte après le délai", async () => {
+      seen(0, 1);
+      await turn();
+      // Une heure plus tard, l'écran n'a pas pu recontacter Xibo, arrêté lui aussi.
+      seen(0, 0);
+      b.shift(60 * MIN);
+      await turn();
+      for (const at of [64, 68]) {
+        b.shift(at * MIN);
+        await turn();
+      }
+      expect(await offline()).toEqual([]);
+      b.shift(72 * MIN);
+      await turn();
+      expect(await offline()).toMatchObject([{ resolved: false }]);
+    });
+
+    it("écran revenu pendant le délai : jamais d'alerte", async () => {
+      // Le Xibo simulé date le contact d'un écran connecté à l'heure réelle : l'écran revient à « 0 ».
+      for (const at of [-70, -8, -4, 0, 4]) {
+        if (at < 0) seen(-70, 0);
+        else seen(0, 1);
+        b.shift(at * MIN);
+        await turn();
+      }
+      expect(await offline()).toEqual([]);
+    });
+
+    it("synchro réglée toutes les 6 min : un écran éteint a quand même son alerte", async () => {
+      const deps = { ...b.deps, config: { ...b.deps.config, syncIntervalMs: 6 * MIN } };
+      seen(0, 1);
+      await turn(deps);
+      seen(0, 0);
+      for (const at of [6, 12]) {
+        b.shift(at * MIN);
+        await turn(deps);
+      }
+      expect(await offline()).toHaveLength(1);
+    });
   });
 
   it("une seule ligne possible en base", async () => {

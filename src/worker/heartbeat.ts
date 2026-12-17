@@ -7,10 +7,10 @@ import type { WorkerDeps } from "./deps";
 import { logNamedError } from "./log-text";
 
 /** Enregistre la fin d'une synchro. Une écriture ratée est journalisée et n'arrête rien. */
-export async function recordHeartbeat(deps: Pick<WorkerDeps, "db" | "logger" | "now">, syncOk: boolean): Promise<void> {
+export async function recordHeartbeat(deps: Pick<WorkerDeps, "db" | "logger" | "now" | "config">, syncOk: boolean): Promise<void> {
   try {
     const [previous] = await deps.db.select().from(serviceHeartbeat).limit(1);
-    const next = nextHeartbeat(previous ?? null, deps.now(), syncOk);
+    const next = nextHeartbeat(previous ?? null, deps.now(), syncOk, deps.config.syncIntervalMs);
     await deps.db
       .insert(serviceHeartbeat)
       .values({ id: 1, ...next })

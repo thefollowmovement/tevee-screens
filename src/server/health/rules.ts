@@ -31,7 +31,8 @@ export type ServiceStatus =
   /** Le worker tourne, mais ses synchros échouent. `since` nul : aucune n'a jamais réussi. */
   | { kind: "xibo_unreachable"; since: Date | null };
 
-function isFresh(at: Date, now: Date, afterMs: number): boolean {
+/** `at` date-t-il de `afterMs` au plus (et pas trop loin dans le futur) ? */
+export function isFresh(at: Date, now: Date, afterMs: number): boolean {
   const elapsed = now.getTime() - at.getTime();
   return elapsed <= afterMs && elapsed >= -MAX_FUTURE_MS;
 }
@@ -53,9 +54,12 @@ export function screenStatesKnown(heartbeat: Heartbeat | null, now: Date): boole
 
 /**
  * Signe de vie à enregistrer après une synchro. Une synchro réussie après un
- * échec, ou après plus de 5 minutes sans réussite, marque une reprise.
+ * échec, ou après un long silence, marque une reprise. Long silence : plus de
+ * 5 minutes, et plus de 3 intervalles de synchro (des synchros volontairement
+ * espacées ne sont pas des interruptions, sinon un écran éteint n'aurait
+ * jamais d'alerte).
  */
-export function nextHeartbeat(previous: Heartbeat | null, at: Date, syncOk: boolean): Heartbeat {
+export function nextHeartbeat(previous: Heartbeat | null, at: Date, syncOk: boolean, syncIntervalMs = 0): Heartbeat {
   if (!syncOk) {
     return { lastRunAt: at, lastSyncOkAt: previous?.lastSyncOkAt ?? null, resumedAt: previous?.resumedAt ?? null };
   }
@@ -64,6 +68,6 @@ export function nextHeartbeat(previous: Heartbeat | null, at: Date, syncOk: bool
     previous !== null &&
     (lastOk === null ||
       previous.lastRunAt.getTime() > lastOk.getTime() ||
-      at.getTime() - lastOk.getTime() > STATES_UNKNOWN_AFTER_MS);
+      at.getTime() - lastOk.getTime() > Math.max(STATES_UNKNOWN_AFTER_MS, 3 * syncIntervalMs));
   return { lastRunAt: at, lastSyncOkAt: at, resumedAt: interrupted ? at : (previous?.resumedAt ?? null) };
 }

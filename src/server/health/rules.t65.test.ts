@@ -79,6 +79,9 @@ describe("signe de vie à enregistrer", () => {
     expect(nextHeartbeat(beat(MIN, null), NOW, true).resumedAt).toEqual(NOW);
     expect(nextHeartbeat(beat(5 * MIN + 1, 5 * MIN + 1), NOW, true).resumedAt).toEqual(NOW);
     expect(nextHeartbeat(beat(5 * MIN, 5 * MIN), NOW, true).resumedAt).toBeNull();
+    // Synchros volontairement espacées (toutes les 6 min) : pas une interruption ; 3 tours manqués, si.
+    expect(nextHeartbeat(beat(6 * MIN, 6 * MIN), NOW, true, 6 * MIN).resumedAt).toBeNull();
+    expect(nextHeartbeat(beat(19 * MIN, 19 * MIN), NOW, true, 6 * MIN).resumedAt).toEqual(NOW);
     // Une reprise passée est gardée.
     expect(nextHeartbeat(beat(MIN, MIN, 3 * MIN), NOW, true).resumedAt).toEqual(ago(3 * MIN));
   });
@@ -130,6 +133,9 @@ describe("état d'un écran", () => {
     expect(computeScreenState(off, NOW, 10, beat(0, 0, 10 * MIN + 1))).toBe("offline");
     // Seuil très court : 5 minutes au moins.
     expect(computeScreenState(off, NOW, 1, beat(0, 0, 4 * MIN))).toBe("unknown");
+    // Reprise datée loin dans le futur (horloge déréglée) : ignorée, sinon l'écran ne serait jamais signalé.
+    expect(computeScreenState(off, NOW, 10, beat(0, 0, -5 * MIN))).toBe("unknown");
+    expect(computeScreenState(off, NOW, 10, beat(0, 0, -60 * MIN))).toBe("offline");
     // Déjà revenu : en ligne tout de suite.
     expect(computeScreenState(screen(0), NOW, 10, beat(0, 0, 0))).toBe("online");
   });

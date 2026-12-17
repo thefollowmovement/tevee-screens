@@ -16,7 +16,7 @@ import {
   type User,
 } from "@/server/auth";
 import { formatLastContact } from "@/server/screens/format";
-import { screenStatesKnown, SERVICE_DOWN_AFTER_MS, serviceStatus, type Heartbeat, type ServiceStatus } from "@/server/health/rules";
+import { SERVICE_DOWN_AFTER_MS, serviceStatus, type Heartbeat, type ServiceStatus } from "@/server/health/rules";
 import { offlineThresholdMinutes } from "@/server/screens/overview";
 import { computeScreenState, type ScreenDisplayState } from "@/server/screens/status";
 import { adminDateTime, adminScreenName } from "./format";
@@ -60,7 +60,10 @@ export interface AdminClientRow {
 export interface AdminOverview {
   /** Le worker et Xibo vont-ils bien (seuil de 10 minutes, T65) ? */
   service: ServiceStatus;
-  /** Faux : état des écrans inconnu, les compteurs « en ligne » et « hors ligne » ne veulent rien dire. */
+  /**
+   * Faux dès qu'un écran géré est d'état inconnu (panne, ou reprise en cours) :
+   * les compteurs « en ligne » et « hors ligne » seraient incomplets.
+   */
   statesKnown: boolean;
   kpis: {
     activeClients: number;
@@ -190,7 +193,7 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
 
   return {
     service: serviceStatus(heartbeat, now, SERVICE_DOWN_AFTER_MS),
-    statesKnown: screenStatesKnown(heartbeat, now),
+    statesKnown: !managed.some((v) => v.state === "unknown"),
     kpis: {
       activeClients: active.length,
       managedScreens: managed.length,

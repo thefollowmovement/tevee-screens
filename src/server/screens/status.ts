@@ -9,7 +9,7 @@
 // T65 : le silence du worker ou de Xibo ne dit rien d'un écran. Avec le signe
 // de vie du worker (`Heartbeat`), l'état est jugé à l'instant de la dernière
 // synchro réussie ; synchro trop vieille, ou tout juste reprise : « inconnu ».
-import { screenStatesKnown, STATES_UNKNOWN_AFTER_MS, type Heartbeat } from "@/server/health/rules";
+import { isFresh, screenStatesKnown, STATES_UNKNOWN_AFTER_MS, type Heartbeat } from "@/server/health/rules";
 
 /** Seuil par défaut : un écran sans contact depuis plus de 10 minutes est hors ligne. */
 export const DEFAULT_OFFLINE_AFTER_MINUTES = 10;
@@ -88,12 +88,13 @@ export function isScreenOnline(
 /**
  * Xibo (ou le worker) revient-il d'une interruption ? Les écrans n'ont pas pu
  * contacter Xibo pendant ce temps : on leur laisse le seuil « hors ligne »
- * (5 minutes au moins) pour le refaire (même idée que `refreshScreenAlerts`).
+ * (5 minutes au moins) pour le refaire. Règle partagée avec les alertes du
+ * worker (`refreshScreenAlerts`).
  */
-function isResuming(heartbeat: Heartbeat, judgedAt: Date, offlineAfterMinutes: number): boolean {
+export function isResuming(heartbeat: Heartbeat, judgedAt: Date, offlineAfterMinutes: number): boolean {
   if (!heartbeat.resumedAt) return false;
   const graceMs = Math.max(offlineAfterMinutes * 60_000, STATES_UNKNOWN_AFTER_MS);
-  return judgedAt.getTime() - heartbeat.resumedAt.getTime() <= graceMs;
+  return isFresh(heartbeat.resumedAt, judgedAt, graceMs);
 }
 
 /**

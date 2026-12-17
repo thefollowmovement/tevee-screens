@@ -309,6 +309,16 @@ describe("équipe Tevee (/admin)", () => {
     expect(block(fine, "kpi-Hors ligne")).toBe("2");
   });
 
+  it("reprise : un écran revu, un écran éteint → compteurs inconnus (pas « Hors ligne : 0 »), sans bandeau", async () => {
+    await f.handle.db.update(screens).set({ lastSeenAt: ago(0) }).where(eq(screens.id, ids.vitrine));
+    await beat(0, 0, 1);
+    const html = await render("admin", admin);
+    expect(banner(html)).toBeNull();
+    expect(block(html, "kpi-Hors ligne")).toMatch(/—.*État inconnu/);
+    expect(block(html, "kpi-En ligne et à jour")).toMatch(/—.*État inconnu/);
+    expect(html).toContain("1 état inconnu");
+  });
+
   it("jamais démarré : texte discret, sans alerte ; états d'après la base", async () => {
     const html = await render("admin", admin);
     expect(banner(html)).toBeNull();
