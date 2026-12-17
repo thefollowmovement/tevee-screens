@@ -8,6 +8,27 @@ import { accounts, sessions } from "@/server/db/schema";
 import type { Executor } from "./context";
 
 /**
+ * Écriture d'une empreinte (T67). L'erreur de Drizzle contient les valeurs
+ * envoyées, et celle de PostgreSQL parfois la ligne refusée : elle est
+ * remplacée par une erreur neutre, qui ne garde que le code, pour que
+ * l'empreinte n'arrive jamais dans un journal technique.
+ */
+export async function hidingHash<T>(write: () => PromiseLike<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    let code: unknown;
+    for (let e: unknown = error, depth = 0; e && code === undefined && depth < 5; e = (e as { cause?: unknown }).cause, depth++) {
+      code = (e as { code?: unknown }).code;
+    }
+    throw Object.assign(
+      new Error("Enregistrement du mot de passe impossible : erreur de la base de données."),
+      typeof code === "string" ? { code } : {},
+    );
+  }
+}
+
+/**
  * Enregistre le mot de passe (déjà haché) de l'utilisateur et ferme ses
  * sessions ouvertes, sauf `keepSessionId` (T67 : la personne change le sien).
  * À appeler dans une transaction.
@@ -19,9 +40,13 @@ export async function storePasswordHash(
   options: { keepSessionId?: string } = {},
 ): Promise<void> {
   const where = and(eq(accounts.providerId, "credential"), eq(accounts.accountId, userId));
-  const updated = await tx.update(accounts).set({ password: hash }).where(where).returning({ id: accounts.id });
+  const updated = await hidingHash(() =>
+    tx.update(accounts).set({ password: hash }).where(where).returning({ id: accounts.id }),
+  );
   if (updated.length === 0) {
-    await tx.insert(accounts).values({ userId, accountId: userId, providerId: "credential", password: hash });
+    await hidingHash(() =>
+      tx.insert(accounts).values({ userId, accountId: userId, providerId: "credential", password: hash }),
+    );
   }
   await tx
     .delete(sessions)

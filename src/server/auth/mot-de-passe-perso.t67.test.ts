@@ -1,6 +1,7 @@
 // T67, partie B : un commerçant change SON mot de passe. Vérifié par la VRAIE
 // connexion better-auth : qui, quoi, tout ou rien, limite d'essais, double
 // appui, et personne d'autre n'est jamais touché.
+import { inspect } from "node:util";
 import { eq, is, sql } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -239,6 +240,41 @@ describe("T67 — changer son mot de passe", () => {
     await db.execute(sql.raw(`drop trigger t67_panne on ${table}`));
     expect(await snapshot()).toEqual(before);
     expect(await change(session, PASSWORDS.a)).toEqual(CHANGED);
+  });
+
+  it.each(["UPDATE", "INSERT"])("écriture refusée par la base (%s) : l'erreur ne contient ni empreinte ni mot de passe, seulement le code", async (event) => {
+    const { db } = f.handle;
+    const session = await open(await f.login("a"));
+    const empreinte = await hashPassword(f.auth, NEW);
+    await db.execute(sql.raw(`create function t67_refus() returns trigger language plpgsql as $$ begin raise exception 'refus %', new.password using errcode = '23514', detail = new.password; end $$`));
+    await db.execute(sql.raw(`create trigger t67_refus before ${event} on accounts for each row execute function t67_refus()`));
+    const failures = [
+      event === "UPDATE"
+        ? await storePasswordHash(db, f.ids.userA, empreinte).catch((e: unknown) => e)
+        : await createDataAccess(db)
+            .users.createClientUserWithPasswordHash(
+              { userId: f.ids.admin, role: "admin", clientId: null },
+              { email: "neuf.t67@example.com", name: "Neuf", clientId: f.ids.A },
+              empreinte,
+            )
+            .catch((e: unknown) => e),
+    ];
+    if (event === "INSERT") {
+      await db.delete(accounts).where(eq(accounts.userId, f.ids.userB));
+      failures.push(await storePasswordHash(db, f.ids.userB, empreinte).catch((e: unknown) => e));
+    } else {
+      failures.push(await change(session, PASSWORDS.a).catch((e: unknown) => e));
+    }
+    for (const error of failures) {
+      expect(error).toBeInstanceOf(Error);
+      expect(error).toMatchObject({ code: "23514" });
+      expect((error as Error).cause).toBeUndefined();
+      const printed = inspect(error, { depth: 10, showHidden: true });
+      expect(printed).toContain("Enregistrement du mot de passe impossible");
+      expect(printed).not.toContain(empreinte);
+      expect(printed).not.toMatch(/refus |[0-9a-f]{32}:/);
+      expect(printed).not.toContain(NEW);
+    }
   });
 
   it("messages en anglais pour un compte en anglais", async () => {

@@ -20,7 +20,7 @@ import {
 } from "../context";
 import { hasForbiddenCharacters } from "@/server/text";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
-import { readPasswordHash, storePasswordHash } from "../password-storage";
+import { hidingHash, readPasswordHash, storePasswordHash } from "../password-storage";
 
 export type User = typeof users.$inferSelect;
 export interface UserCreate {
@@ -258,9 +258,11 @@ export function usersRepository(db: Database) {
             .insert(users)
             .values({ email, name, role: "client", clientId: input.clientId })
             .returning();
-          await tx
-            .insert(accounts)
-            .values({ userId: row!.id, accountId: row!.id, providerId: "credential", password: passwordHash });
+          await hidingHash(() =>
+            tx
+              .insert(accounts)
+              .values({ userId: row!.id, accountId: row!.id, providerId: "credential", password: passwordHash }),
+          );
           await writeAudit(tx, ctx, {
             action: "user.create",
             targetType: "user",
