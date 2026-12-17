@@ -22,11 +22,13 @@ import {
   freeBytes,
   inspectDatabase,
   isInside,
+  isSystemFolder,
   listFiles,
   lockFolder,
   postgresToolEnv,
   readManifest,
   realDirectory,
+  refuseRoot,
   requirePostgresUrl,
   runTool,
   sha256File,
@@ -103,6 +105,7 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
   if (!parent) {
     throw new BackupError(`le dossier des fichiers (STORAGE_DIR) n'existe pas et ne peut pas être créé : ${configured}. ${GUIDE}.`);
   }
+  await refuseRoot(parent, "restauration");
   const storageDir = existed ? parent : path.join(parent, path.basename(configured));
   if (isInside(storageDir, source)) throw new BackupError("STORAGE_DIR ne peut pas être dans le dossier de la sauvegarde.");
   const staging = path.join(storageDir, STAGING);
@@ -113,7 +116,7 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
   try {
     const checkStorageEmpty = async () => {
       const names = existed ? await readdir(storageDir) : [];
-      if (names.some((name) => name !== STAGING)) {
+      if (names.some((name) => name !== STAGING && !isSystemFolder(name))) {
         throw new BackupError(
           `le dossier des fichiers (STORAGE_DIR) n'est pas vide : ${storageDir}. Rien n'a été modifié. ` +
             `Renommez-le et créez-en un vide, puis recommencez. ${GUIDE}.`,
@@ -181,7 +184,7 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
       throw new BackupError(INCOMPLETE, { cause: error });
     }
 
-    const present = await listFiles(storageDir);
+    const present = await listFiles(storageDir, isSystemFolder);
     if (present.files.length !== manifest.fichiers.nombre || present.bytes !== manifest.fichiers.octets) {
       throw new BackupError(INCOMPLETE);
     }

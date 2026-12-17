@@ -1,7 +1,7 @@
 // T64 : sauvegarde et restauration, cas par cas, sans PostgreSQL (programmes
 // et lecture de la base remplacés). L'aller-retour réel : backup-reel.t64.
 import {
-  chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync,
+  chmodSync, chownSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -367,6 +367,37 @@ describe("restauration", () => {
     const { missingMedia, missingOther } = await restaurer({ inspect: vi.fn(async () => info).mockResolvedValueOnce(VIDE) });
     expect({ missingMedia, missingOther }).toEqual({ missingMedia: 1, missingOther: 1 });
   });
+});
+
+it("lost+found à la racine du disque des fichiers : ni sauvegardé, ni compté, ni touché", async () => {
+  ecrire("lost+found/#12", "système");
+  ecrire("media/lost+found", "pas à la racine");
+  const { folder, manifest, ignored } = await sauver();
+  expect({ ignored, nombre: manifest.fichiers.nombre }).toEqual({ ignored: 0, nombre: 3 });
+  expect(readdirSync(path.join(folder, "fichiers")).sort()).toEqual(["media", "thumbnails"]);
+
+  const cible = path.join(dossier, "disque");
+  mkdirSync(path.join(cible, "lost+found"), { recursive: true });
+  writeFileSync(path.join(cible, "lost+found/#12"), "système");
+  const inspect = vi.fn(async () => INFO).mockResolvedValueOnce({ ...INFO, objects: 0 });
+  const { files } = await restore({ env: env({ STORAGE_DIR: cible }), folder, forcePostgres: true, run: faux().run, inspect });
+  expect(files.count).toBe(3);
+  expect(readdirSync(cible).sort()).toEqual(["lost+found", "media", "thumbnails"]);
+  expect(readFileSync(path.join(cible, "lost+found/#12"), "utf8")).toBe("système");
+});
+
+it.skipIf(process.getuid?.() !== 0)("lancées en root sur le dossier d'un autre utilisateur : refus, rien d'écrit", async () => {
+  const { folder } = await sauver();
+  const cible = path.join(dossier, "cible");
+  mkdirSync(cible);
+  chownSync(cible, 65534, 65534);
+  const { run, appels } = faux();
+  const inspect = async () => ({ ...INFO, objects: 0 });
+  expect(await message(restore({ env: env({ STORAGE_DIR: cible }), folder, forcePostgres: true, run, inspect }))).toMatch(/ne lancez pas la restauration avec sudo.*sudo -iu tevee/);
+  expect(readdirSync(cible)).toEqual([]);
+  expect(await message(sauver({ run, env: env({ BACKUP_DIR: cible }) }))).toMatch(/ne lancez pas la sauvegarde avec sudo/);
+  expect(readdirSync(cible)).toEqual([]);
+  expect(appels).toEqual([]);
 });
 
 it("verrou rendu par le système : un arrêt brutal ne bloque rien (aucun fichier de verrou)", async () => {

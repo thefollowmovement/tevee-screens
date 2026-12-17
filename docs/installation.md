@@ -332,6 +332,24 @@ npm run backup    # NOTEZ le dossier affiché : « Sauvegarde terminée : /var/b
 
 Si la commande répond « Échec de la sauvegarde », n'allez pas plus loin : corrigez ce qu'elle indique et relancez-la. Pour rouvrir le site en attendant : `exit`, puis `sudo systemctl start tevee-app tevee-worker`.
 
+**Si l'application a été installée avant l'arrivée des sauvegardes automatiques**, `npm run backup` répond « Missing script: "backup" ». Cette fois-là seulement, prenez le nouveau code avant de sauvegarder : il ne touche ni à la base ni aux fichiers tant que `npm run db:migrate` n'est pas lancé. Tapez `exit`, puis :
+
+```bash
+sudo install -d -o tevee -g tevee -m 700 /var/backups/tevee
+sudo -iu tevee
+cd app
+git rev-parse --short HEAD    # NOTEZ ce code : il sert pour revenir en arrière
+git pull --ff-only
+npm ci
+nano .env.local               # ajoutez la ligne BACKUP_DIR=/var/backups/tevee
+npm run backup                # NOTEZ le dossier affiché
+npm run db:migrate
+npm run build
+exit
+```
+
+Passez ensuite directement à « 3. Redémarrer », puis à l'étape 10 pour la sauvegarde de nuit. Si vous devez revenir à ce code-là, lancez `npm run restore` **avant** `git checkout CODE-NOTE` : l'ancien code ne connaît pas cette commande.
+
 **2. Noter la version actuelle, puis prendre la nouvelle.**
 
 Toujours en `tevee`, dans `/srv/tevee/app` :
@@ -413,7 +431,7 @@ npm run build
 exit
 ```
 
-`npm run restore` vérifie la sauvegarde avant d'écrire, et refuse une base ou un dossier qui contient déjà quelque chose. Si elle affiche « Échec », ne redémarrez pas : lisez le message, corrigez, puis relancez-la.
+`npm run restore` contrôle la sauvegarde avant d'écrire : la copie de la base en entier, mais seulement le **nombre** et la **taille** des médias, pas leur contenu. Après une restauration, ouvrez donc quelques images et vidéos dans la médiathèque. La commande refuse une base ou un dossier qui contient déjà quelque chose. Si elle affiche « Échec », ne redémarrez pas : lisez le message, corrigez, puis relancez-la.
 
 **Pour abandonner et tout remettre comme avant ce retour**, sautez la suite de l'étape 2, tapez `exit`, puis (avec la date notée à la place de `DATE`) :
 
@@ -434,7 +452,24 @@ sudo systemctl start tevee-app tevee-worker
 
 Gardez l'ancienne base et l'ancien dossier plusieurs jours. Quand vous êtes sûr de ne plus en avoir besoin, libérez la place, avec la date notée : `sudo -u postgres dropdb tevee_avant_retour_DATE`, puis `sudo rm -r /var/lib/tevee-screens.avant-retour-DATE`.
 
-Pour la mise à jour suivante, revenez d'abord sur la version suivie : `git checkout develop` (installation d'essai) ou `git checkout main` (version validée), avant `git pull --ff-only`.
+### Reprendre seulement l'ancien code
+
+À utiliser quand `npm run db:migrate` a échoué en ajoutant « Rien n'a été enregistré » : la base et les fichiers sont intacts, il n'y a rien à restaurer. Si vous êtes encore connecté en `tevee`, tapez d'abord `exit`. Remplacez `CODE-NOTE` par le code noté pendant la mise à jour.
+
+```bash
+sudo systemctl stop tevee-app tevee-worker
+sudo -iu tevee
+cd app
+git checkout CODE-NOTE
+npm ci
+npm run build
+exit
+sudo systemctl start tevee-app tevee-worker
+```
+
+### Avant la mise à jour suivante
+
+Revenez d'abord sur la version suivie : `git checkout develop` (installation d'essai) ou `git checkout main` (version validée), avant `git pull --ff-only`.
 
 ## Pannes courantes
 
@@ -448,7 +483,7 @@ Le premier réflexe est de lire le journal : `sudo journalctl -u tevee-app -n 50
 | « l'hôte indiqué dans DATABASE_URL est introuvable » | Nom d'hôte faux, ou mot de passe avec des caractères spéciaux : utilisez seulement des lettres et des chiffres. |
 | « PostgreSQL refuse la connexion » | Mauvais utilisateur ou mot de passe dans `DATABASE_URL`. Pour en changer : `sudo -u postgres psql -c '\password tevee'`. |
 | « droits insuffisants » | La base n'appartient pas à `tevee` : elle a été créée sans `--owner=tevee`. |
-| « erreur inattendue de la base de données (code …) » pendant `npm run db:migrate` | Si la commande ajoute « Rien n'a été enregistré », la base est intacte. Ne redémarrez pas la nouvelle version : reprenez l'ancien code (« Revenir en arrière », partie « Code » seulement) et transmettez le message complet à la personne qui développe. Sans cette phrase, relancez la commande une fois. |
+| « erreur inattendue de la base de données (code …) » pendant `npm run db:migrate` | Si la commande ajoute « Rien n'a été enregistré », la base est intacte. Ne redémarrez pas la nouvelle version : reprenez l'ancien code (« Revenir en arrière », partie « Reprendre seulement l'ancien code ») et transmettez le message complet à la personne qui développe. Sans cette phrase, relancez la commande une fois. |
 | « DATABASE_URL manquant » ou « base en mémoire » | Vous n'êtes pas dans `/srv/tevee/app`, ou `.env.local` n'est pas réglé. |
 | « Configuration invalide, le serveur ne démarre pas » | La suite de la ligne dit quelle valeur de `.env.local` corriger. |
 | « Un autre worker tourne déjà sur cette base » | Un worker a été lancé à la main, ou l'ancien finit sa tâche. Arrêtez celui qui est en trop. |

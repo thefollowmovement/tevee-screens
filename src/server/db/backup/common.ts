@@ -10,7 +10,7 @@ import "server-only";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, open, readdir, realpath, statfs } from "node:fs/promises";
+import { lstat, open, readdir, realpath, stat, statfs } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import postgres from "postgres";
@@ -238,9 +238,12 @@ export interface StoredFile {
   mtimeMs: number;
 }
 
-/** Fichiers provisoires de l'application (envoi en cours, écriture atomique de `storeFile`). */
-export function isTemporaryUpload(relative: string): boolean {
-  return relative === INCOMING_DIR || relative.startsWith(`${INCOMING_DIR}/`) || /\.\d+\.tmp$/.test(relative);
+/** Dossier du système à la racine d'un disque, réservé à root : pas à nous, jamais lu ni compté. */
+export const isSystemFolder = (relative: string) => relative === "lost+found";
+
+/** Non sauvegardés : fichiers provisoires de l'application (envoi en cours, écriture atomique de `storeFile`), dossier du système. */
+export function isNotSaved(relative: string): boolean {
+  return isSystemFolder(relative) || relative === INCOMING_DIR || relative.startsWith(`${INCOMING_DIR}/`) || /\.\d+\.tmp$/.test(relative);
 }
 
 /**
@@ -304,6 +307,13 @@ export async function realDirectory(folder: string): Promise<string | null> {
   } catch (error) {
     if (isMissing(error) || codeOf(error) === "ENOTDIR") return null;
     throw error;
+  }
+}
+
+/** Lancée avec sudo, la commande laisserait des fichiers que « tevee » ne pourrait plus ni lire ni supprimer. */
+export async function refuseRoot(folder: string, command: "sauvegarde" | "restauration"): Promise<void> {
+  if (process.getuid?.() === 0 && (await stat(folder)).uid !== 0) {
+    throw new BackupError(`ne lancez pas la ${command} avec sudo : utilisez l'utilisateur de l'application (« sudo -iu tevee »).`);
   }
 }
 

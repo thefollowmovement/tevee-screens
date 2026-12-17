@@ -135,10 +135,9 @@ describe("sauvegarde abîmée ou piégée : la restauration refuse sans rien éc
   });
 });
 
-// DÉFAUT trouvé par la QA : « Pannes courantes » envoie, après un db:migrate en
-// échec, à « Revenir en arrière », partie « Code » seulement. T64 a réécrit
-// cette section : il n'y a plus de partie « Code ». Enlever `.fails` une fois corrigé.
-it.fails("guide : une « partie » citée de « Revenir en arrière » existe vraiment", () => {
+// Défaut trouvé par la QA, corrigé au tour 2 : « Pannes courantes » envoyait,
+// après un db:migrate en échec, à une partie qui n'existait plus.
+it("guide : une « partie » citée de « Revenir en arrière » existe vraiment", () => {
   const racine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
   const guide = readFileSync(path.join(racine, "docs/installation.md"), "utf8");
   const section = guide.slice(guide.indexOf("\n## Revenir en arrière"), guide.indexOf("\n## Pannes courantes"));

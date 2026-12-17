@@ -26,13 +26,14 @@ import {
   inspectDatabase,
   isInside,
   isMissing,
-  isTemporaryUpload,
+  isNotSaved,
   listFiles,
   lockFolder,
   MANIFEST_FILE,
   postgresToolEnv,
   readManifest,
   realDirectory,
+  refuseRoot,
   requirePostgresUrl,
   runTool,
   sha256File,
@@ -116,10 +117,7 @@ async function readFolders(env: Record<string, string | undefined>) {
   if (isInside(backupDir, storageDir) || isInside(storageDir, backupDir)) {
     throw new BackupError("BACKUP_DIR et STORAGE_DIR doivent être deux dossiers séparés, jamais l'un dans l'autre.");
   }
-  // Lancée avec sudo, elle laisserait des dossiers que « tevee » ne pourrait plus ni lire ni supprimer.
-  if (process.getuid?.() === 0 && (await stat(backupDir)).uid !== 0) {
-    throw new BackupError("ne lancez pas la sauvegarde avec sudo : utilisez l'utilisateur de l'application (« sudo -iu tevee »).");
-  }
+  await refuseRoot(backupDir, "sauvegarde");
   await access(backupDir, constants.R_OK | constants.W_OK | constants.X_OK);
   return { backupDir, storageDir };
 }
@@ -260,7 +258,7 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
     }
     if (pgDumpMajor < info.serverMajor) throw new BackupError(tooOldMessage("pg_dump", pgDumpMajor, info.serverMajor));
     const previous = (await listBackups(backupDir)).at(-1)?.folder ?? null;
-    const before = await listFiles(storageDir, isTemporaryUpload);
+    const before = await listFiles(storageDir, isNotSaved);
     if (before.files.length === 0 && info.mediaFiles.length > 0) {
       throw new BackupError(
         `le dossier des fichiers (STORAGE_DIR) est vide alors que la base contient des médias : ${storageDir}. Mauvais dossier, ou disque débranché ?`,
@@ -292,7 +290,7 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
     await options.afterDump?.();
 
     // 2. Les fichiers, listés APRÈS la base : ceux ajoutés entre-temps y sont aussi.
-    const source = await listFiles(storageDir, isTemporaryUpload);
+    const source = await listFiles(storageDir, isNotSaved);
     const saved = { nombre: 0, octets: 0 };
     const copied = { count: 0, bytes: 0 };
     const folders = new Set<string>([filesDir]);
