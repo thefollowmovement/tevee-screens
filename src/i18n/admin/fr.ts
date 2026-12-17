@@ -77,7 +77,7 @@ export const adminFr = {
   "admin.state.test.partial":
     "E-mail d'essai parti à {time} ({season}heure de Paris), mais pas à tous les destinataires. Les autres peuvent regarder leur boîte, et les indésirables.",
   "admin.state.test.rejected":
-    "Refusé par le serveur d'e-mail pour : {addresses}. Vérifiez cette partie du réglage ALERT_EMAIL_TO sur le serveur.",
+    "Refusé par le serveur d'e-mail pour : {addresses}. Vérifiez cette partie des réglages sur le serveur (guide d'installation, « Régler les e-mails d'alerte »).",
   "admin.state.test.failed": "L'e-mail d'essai n'est pas parti ({time}, {season}heure de Paris).",
   "admin.state.test.expired":
     "L'e-mail d'essai demandé à {time} ({season}heure de Paris) n'est pas parti : le programme de fond ne l'a pas pris en charge en 10 minutes. Il ne partira plus. Vérifiez que le programme de fond tourne, puis réessayez.",

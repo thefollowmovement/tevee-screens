@@ -210,7 +210,8 @@ export function mediaState(media: Media, latest: Job | undefined, active: Job | 
       blocked: true,
     };
   }
-  if (active?.type === "upload_media") return { kind: "uploading" };
+  // Déjà envoyé : la tâche ne refait que sa vignette (T73), il reste utilisable.
+  if (active?.type === "upload_media" && media.xiboMediaId === null) return { kind: "uploading" };
   // Suppression en échec, sauf si l'équipe Tevee a débloqué le média depuis
   // (T14h : tâche marquée par `unblockMedia`) : il redevient « Prêt ».
   if (latest?.type === "delete_media" && latest.status === "failed" && !unblockedDeletion(latest)) {

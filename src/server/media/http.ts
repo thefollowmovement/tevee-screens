@@ -160,7 +160,7 @@ class UploadBody {
 async function refusalDuringUpload(response: Response, body: UploadBody, announced: number): Promise<Response> {
   if (!body.done && announced > 0 && announced - body.received <= DISCARD_MAX_BYTES) await body.discard();
   if (body.done) return response;
-  body.stop();
+  if (body.received > 0) body.stop();
   const bytes = new Uint8Array(await response.arrayBuffer());
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stream = new ReadableStream<Uint8Array>({

@@ -68,7 +68,7 @@ export const adminEn: AdminDictionary = {
   "admin.state.test.partial":
     "Test email sent at {time} ({season}Paris time), but not to everyone. The other recipients can check their inbox, and their spam folder.",
   "admin.state.test.rejected":
-    "Refused by the email server for: {addresses}. Check this part of the ALERT_EMAIL_TO setting on the server.",
+    "Refused by the email server for: {addresses}. Check this part of the settings on the server (installation guide, alert emails section).",
   "admin.state.test.failed": "The test email wasn't sent ({time}, {season}Paris time).",
   "admin.state.test.expired":
     "The test email requested at {time} ({season}Paris time) wasn't sent: the background program didn't pick it up within 10 minutes. It won't be sent any more. Check that the background program is running, then try again.",

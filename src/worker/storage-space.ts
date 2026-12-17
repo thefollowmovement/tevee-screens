@@ -12,6 +12,7 @@ import { alerts, serviceState } from "@/server/db/schema";
 import { measureFreeSpace, type MeasureFreeSpace } from "@/server/storage/free-space";
 import { formatDiskSize, storageAlertThreshold, storageRecoveredAbove, type StorageLimits } from "@/server/storage/limits";
 import type { WorkerDeps } from "./deps";
+import { scheduleThumbnailRetries } from "./jobs/media";
 import { logNamedError } from "./log-text";
 
 export const STORAGE_CHECK_INTERVAL_MS = 5 * 60_000;
@@ -46,6 +47,11 @@ export async function checkStorageSpace(deps: Deps, measure: MeasureFreeSpace = 
   if (threshold === 0 || free >= storageRecoveredAbove(threshold)) await closeAlert(deps, now);
   else if (free < threshold) await openAlert(deps, now, free, threshold);
   // Entre les deux : rien ne change, l'alerte ne clignote pas.
+
+  // Place revenue, même alerte éteinte : vignettes ratées faute de place (T73).
+  if (free >= storageRecoveredAbove(Math.max(threshold, config.storageLimits.reserveBytes))) {
+    await scheduleThumbnailRetries(deps);
+  }
 }
 
 /**
