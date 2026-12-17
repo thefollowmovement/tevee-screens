@@ -128,10 +128,10 @@ const CLIENT_PAGES: [string, () => Promise<ReactElement>][] = [
   ["Alertes", async () => (await import("@/app/(client)/alertes/page")).default()],
   ["Diffusion express", async () => (await import("@/app/(client)/diffusion-express/page")).default()],
   ["Campagnes", async () => (await import("@/app/(client)/campagnes/page")).default(none as never)],
-  ["Nouvelle campagne", async () => (await import("@/app/(client)/campagnes/nouvelle/page")).default(none as never)],
+  ["Nouvelle campagne", async () => (await import("@/app/(client)/campagnes/nouvelle/page")).default()],
   ["Planning", async () => (await import("@/app/(client)/planning/page")).default(none as never)],
   ["Médiathèque", async () => (await import("@/app/(client)/mediatheque/page")).default(none as never)],
-  ["Réglages", async () => (await import("@/app/(client)/reglages/page")).default(none as never)],
+  ["Réglages", async () => (await import("@/app/(client)/reglages/page")).default()],
 ];
 
 describe("toutes les pages du commerçant", () => {
@@ -193,7 +193,7 @@ describe("pages de l'équipe Tevee", () => {
     ["clients", async () => (await import("@/app/admin/clients/page")).default(none as never)],
     ["fiche client", async () => (await import("@/app/admin/clients/[id]/page")).default(withId(f.ids.A) as never)],
     ["fiche écran", async () => (await import("@/app/admin/ecrans/[id]/page")).default(withId(bar) as never)],
-    ["écarts", async () => (await import("@/app/admin/ecarts/page")).default(none as never)],
+    ["écarts", async () => (await import("@/app/admin/ecarts/page")).default()],
   ] as [string, () => Promise<ReactElement>][])("%s : pas d'état « Hors ligne » pendant le silence", async (_name, page) => {
     for (const [locale, word] of [["fr", />\s*(?:\d+ )?hors ligne/i], ["en", />\s*(?:\d+ )?offline/i]] as const) {
       await f.handle.db.update(users).set({ locale });
