@@ -15,13 +15,18 @@ export async function readServiceHeartbeat(db: Executor): Promise<Heartbeat | nu
       lastSyncOkAt: serviceHeartbeat.lastSyncOkAt,
       resumedAt: serviceHeartbeat.resumedAt,
       okBeforeInterruptionAt: serviceHeartbeat.okBeforeInterruptionAt,
+      contactWindows: serviceHeartbeat.contactWindows,
     })
     .from(serviceHeartbeat)
     .limit(1);
   if (!row) return null;
-  const { okBeforeInterruptionAt, ...heartbeat } = row;
-  // Champ facultatif : absent tant qu'aucune interruption n'a été vue (T70).
-  return okBeforeInterruptionAt ? { ...heartbeat, okBeforeInterruptionAt } : heartbeat;
+  const { okBeforeInterruptionAt, contactWindows, ...heartbeat } = row;
+  // Champs facultatifs : absents tant qu'aucune interruption n'a été vue (T70, T74).
+  return {
+    ...heartbeat,
+    ...(okBeforeInterruptionAt && { okBeforeInterruptionAt }),
+    ...(contactWindows && { contactWindows }),
+  };
 }
 
 /** Même lecture pour les pages : contexte valide exigé, comme tous les dépôts. */

@@ -197,7 +197,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const grid = (html: string) => /data-testid="grille-planning".*?<\/section>/.exec(html)?.[0] ?? "";
 /** Blocs de la grille : style et texte pour lecteur d'écran. */
 const blocks = (html: string) =>
-  [...grid(html).matchAll(/<div role="listitem" data-testid="bloc-planning" data-kind="([^"]*)" data-color="([^"]*)" class="[^"]*" style="([^"]*)"><span class="sr-only">([^<]*)<\/span>/g)].map(
+  [...grid(html).matchAll(/<div role="listitem" data-testid="bloc-planning" data-kind="([^"]*)" data-color="([^"]*)" class="[^"]*" style="([^"]*)"><button[^>]*><span class="sr-only">([^<]*)<\/span>/g)].map(
     (m) => ({ kind: m[1]!, color: Number(m[2]!), style: m[3]!, label: m[4]! }),
   );
 const listLines = (html: string) => [...html.matchAll(/<li data-testid="ligne-planning">(.*?)<\/li>/g)].map((m) => visible(m[1]!).trim());

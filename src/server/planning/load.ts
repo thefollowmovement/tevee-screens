@@ -13,7 +13,7 @@ import { getDataAccess, type AccessContext, type Campaign, type DataAccess, type
 import { hasAired, mayAirNow } from "@/server/campaigns/airing";
 import { occurrences, type Occurrence } from "@/server/campaigns/occurrences";
 import { campaignJobHistory, campaignSync, campaignSyncText } from "@/server/campaigns/sync-state";
-import { expressDisplayStatus, expressLiveWarning } from "@/server/express/display";
+import { expressDisplayStatus, expressLiveWarning, isExpressUnconfirmed } from "@/server/express/display";
 import { pickRestaurant, restaurantsWithScreens, showRestaurantFilter, type RestaurantChoice } from "@/server/restaurants/filter";
 import type { ScreenNowEntry } from "./screen-now";
 import {
@@ -234,7 +234,7 @@ export async function loadPlanningWeek(
     data.expressBroadcasts.latestSyncJobs(ctx, ids),
   ]);
   // Passage peut-être créé sans confirmation (réponse perdue, T72).
-  const isUnconfirmed = (b: ExpressBroadcast) => b.xiboEventId === null && expressJobs.get(b.id)?.eventMaybe === true;
+  const isUnconfirmed = (b: ExpressBroadcast) => isExpressUnconfirmed(b, expressJobs.get(b.id));
   const lingering = stoppedNow.filter((b) => b.xiboEventId !== null || isUnconfirmed(b));
   const mediaName = new Map(media.map((m) => [m.id, m.name]));
   const expressName = (b: ExpressBroadcast) =>
@@ -259,7 +259,8 @@ export async function loadPlanningWeek(
     }
     // Lancement en échec, pas encore enregistré comme tel : même règle que la page « Diffusion express » (T69).
     const shown = expressDisplayStatus(b, expressJobs.get(b.id), now, locale);
-    if (shown.status === "failed") continue;
+    // « Peut-être en cours » (T74) : déjà dit par `addNow` ci-dessus.
+    if (shown.status === "failed" || shown.status === "uncertain") continue;
     if (b.status === "active" && b.startsAt <= now && now < b.endsAt) {
       for (const p of passed) {
         const sure = p.end > now;

@@ -143,7 +143,7 @@ describe("commerçant", () => {
     await openOfflineAlert(ids.bar);
     const html = await render("a", ecrans);
     expect(html.match(/data-testid="etats-inconnus"/g)).toHaveLength(1);
-    expect(block(html, "etats-inconnus")).toContain("L'état de vos écrans est momentanément indisponible.");
+    expect(block(html, "etats-inconnus")).toContain("L'état de vos écrans est inconnu pour l'instant.");
     expect(badges(html)).toEqual(["unknown", "unknown"]);
     expect(html).toContain("État inconnu pour l'instant");
     expect(html).not.toMatch(OFFLINE_WORDS);
@@ -186,7 +186,7 @@ describe("commerçant", () => {
     await f.handle.db.update(users).set({ locale: "en" }).where(eq(users.id, f.ids.userA));
     await beat(6, 6);
     const html = await render("a", ecrans);
-    expect(html).toContain("The status of your screens is temporarily unavailable.");
+    expect(html).toContain("The status of your screens is unknown for now.");
     expect(html).toContain("Status unknown for now");
     expect(html).not.toMatch(OFFLINE_WORDS_EN);
   });
@@ -222,7 +222,7 @@ describe("commerçant", () => {
     const before = await f.handle.db.select().from(alerts);
     await beat(6, 6);
     const html = await render("a", alertes);
-    expect(html).toContain("L'écran « Bar » ne répondait plus ; son état actuel est momentanément indisponible.");
+    expect(html).toContain("L'écran « Bar » ne répondait plus ; son état est inconnu pour l'instant.");
     expect(html).not.toMatch(OFFLINE_WORDS);
     expect(heartbeatReads()).toBe(1);
     expect(await f.handle.db.select().from(alerts)).toEqual(before);

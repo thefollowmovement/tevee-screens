@@ -176,6 +176,13 @@
       "when": 1797499603737,
       "tag": "0024_sauvegardes",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797503509492,
+      "tag": "0025_fenetres_de_calme",
+      "breakpoints": true
     }
   ]
 }

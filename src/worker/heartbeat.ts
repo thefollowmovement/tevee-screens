@@ -27,23 +27,31 @@ async function lastHeartbeat(deps: HeartbeatDeps): Promise<Heartbeat | null> {
   }
 }
 
+/** Signe de vie qui suit `previous`, avec les réglages du worker. */
+function following(deps: HeartbeatDeps, previous: Heartbeat | null, syncOk: boolean): Heartbeat {
+  const { syncIntervalMs, offlineAfterMinutes, collectIntervalMinutes } = deps.config;
+  return nextHeartbeat(previous, deps.now(), syncOk, syncIntervalMs, offlineAfterMinutes, collectIntervalMinutes);
+}
+
 /**
  * Signe de vie de la synchro réussie en cours, calculé avant d'être écrit (il ne
  * l'est qu'à la fin) : sert aux alertes à reconnaître une reprise. Ne lève jamais.
  */
 export async function upcomingHeartbeat(deps: HeartbeatDeps): Promise<Heartbeat> {
-  return nextHeartbeat(await lastHeartbeat(deps), deps.now(), true, deps.config.syncIntervalMs, deps.config.offlineAfterMinutes);
+  return following(deps, await lastHeartbeat(deps), true);
 }
 
 /** Enregistre la fin d'une synchro. Une écriture ratée est journalisée et n'arrête rien. */
 export async function recordHeartbeat(deps: HeartbeatDeps, syncOk: boolean): Promise<void> {
-  const next = nextHeartbeat(await lastHeartbeat(deps), deps.now(), syncOk, deps.config.syncIntervalMs, deps.config.offlineAfterMinutes);
+  const next = following(deps, await lastHeartbeat(deps), syncOk);
   remembered.set(deps, next);
+  // Absent = effacé : sans ce `null`, la base garderait les anciennes fenêtres (T74).
+  const row = { ...next, contactWindows: next.contactWindows ?? null };
   try {
     await deps.db
       .insert(serviceHeartbeat)
-      .values({ id: 1, ...next })
-      .onConflictDoUpdate({ target: serviceHeartbeat.id, set: next });
+      .values({ id: 1, ...row })
+      .onConflictDoUpdate({ target: serviceHeartbeat.id, set: row });
   } catch (error) {
     deps.logger.error(`Signe de vie non enregistré : ${logNamedError(error)}`);
   }

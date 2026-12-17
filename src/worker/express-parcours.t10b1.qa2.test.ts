@@ -274,14 +274,14 @@ describe("QA T10b1 tour 2 — lancement refusé puis retrait après échec (work
     mock.clearFaults();
     const [launchJob] = await jobsOf(b.id);
     expect(launchJob).toMatchObject({ status: "failed", attempts: deps.config.jobMaxAttempts });
-    const first = await shownToA(b.id);
-    expect(first).toMatchObject({ statusLabel: "N'a pas pu être lancée", message: EXPRESS_MESSAGES.failed, canCancel: false });
+    // T74 : panne à la création, on ne sait pas si elle a eu lieu ; certain seulement après le retrait.
+    expect(await shownToA(b.id)).toMatchObject({ statusLabel: "Peut-être en cours", canCancel: false });
     expect(layoutsOf(b.id)).toHaveLength(1); // publié avant la panne
     await scheduleExpressCleanups(deps);
     await runAll();
     expect(layoutsOf(b.id)).toHaveLength(0);
     expect(priorityEvents()).toHaveLength(before);
-    expect(await shownToA(b.id)).toEqual(first);
+    expect(await shownToA(b.id)).toMatchObject({ statusLabel: "N'a pas pu être lancée", message: EXPRESS_MESSAGES.failed, canCancel: false });
   });
 });
 

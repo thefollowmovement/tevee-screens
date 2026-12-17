@@ -32,7 +32,7 @@ export interface ExpressView {
    */
   otherScreenCount: number;
   status: ExpressDisplayStatus;
-  /** « En cours », « En préparation », « Terminée », « Annulée », « Remplacée », « Arrêt en cours », « N'a pas pu être lancée ». */
+  /** « En cours », « En préparation », « Mise à jour », « Peut-être en cours », « Terminée », « Annulée », « Remplacée », « Arrêt en cours », « N'a pas pu être lancée ». */
   statusLabel: string;
   /** Explication d'un échec, sans jargon (sinon `null`). */
   message: string | null;

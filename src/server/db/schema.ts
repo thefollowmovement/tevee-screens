@@ -914,6 +914,8 @@ export const serviceHeartbeat = pgTable(
     resumedAt: timestamp("resumed_at", { withTimezone: true }),
     /** Dernière synchro réussie avant cette interruption, hors reprise en cours (T70). Nul : inconnu. */
     okBeforeInterruptionAt: timestamp("ok_before_interruption_at", { withTimezone: true }),
+    /** Coupures rapprochées (T74) : débuts des dernières périodes de calme entières, puis de celle en cours. Nul : aucune. */
+    contactWindows: timestamp("contact_windows", { withTimezone: true }).array(),
   },
   (t) => [check("service_heartbeat_single_row", sql`${t.id} = 1`)],
 );

@@ -14,18 +14,23 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: translate(await getRequestLocale(), "meta.express") };
 }
 
-/** Rafraîchissement tant qu'une diffusion est « En préparation » ou « Arrêt en cours ». */
+/** Rafraîchissement tant qu'une tâche tourne pour une diffusion pas encore « En cours » ou pas encore retirée. */
 const REFRESH_MS = 5_000;
 
 const STATUS_STYLE: Record<ExpressView["status"], string> = {
   live: "bg-[#E2F3E6] text-[#17613A]",
   preparing: "bg-[#FFEFD4] text-[#7A4300]",
+  updating: "bg-[#FFEFD4] text-[#7A4300]",
+  uncertain: "bg-[#FFEFD4] text-[#7A4300]",
   stopping: "bg-[#FFEFD4] text-[#7A4300]",
   ended: "bg-[#EFE6EA] text-[#5E4F59]",
   cancelled: "bg-[#EFE6EA] text-[#5E4F59]",
   replaced: "bg-[#EFE6EA] text-[#5E4F59]",
   failed: "bg-[#FDE7E4] text-[#A11A10]",
 };
+
+/** Statuts dont le message explique une attente ou un doute, pas un échec. */
+const NOT_AN_ERROR = new Set<ExpressView["status"]>(["preparing", "updating", "uncertain"]);
 
 /**
  * Page « Diffusion express » (T10b2a) : les trois étapes (visuel, écrans,
@@ -42,13 +47,15 @@ export default async function DiffusionExpressPage() {
   const data = await loadExpressPage(session.ctx, now, { locale });
   const espaceClientId = session.client.id;
   const { current, upcoming, recent } = data.overview;
-  const active = [...current, ...upcoming, ...recent.filter((b) => b.status === "stopping")];
-  const history = recent.filter((b) => b.status !== "stopping");
+  // « Arrêt en cours » et « Peut-être en cours » (T74) : peut-être encore à l'écran, jamais dans l'historique.
+  const maybeOnAir = (b: ExpressView) => b.status === "stopping" || b.status === "uncertain";
+  const active = [...current, ...upcoming, ...recent.filter(maybeOnAir)];
+  const history = recent.filter((b) => !maybeOnAir(b));
   const thumbnails = new Map(data.media.map((m) => [m.id, m.thumbnailUrl]));
   // Rechargement seulement tant qu'une tâche tourne encore (jamais sans fin
   // sur une diffusion dont la dernière tâche a échoué pour de bon).
   const refreshing = [...active, ...history].some(
-    (b) => (b.status === "preparing" || b.status === "stopping") && b.syncing,
+    (b) => (b.status === "preparing" || b.status === "updating" || maybeOnAir(b)) && b.syncing,
   );
 
   return (
@@ -150,7 +157,7 @@ function BroadcastLine({
         {b.message && (
           <p
             data-testid="message-diffusion"
-            className={`text-sm font-semibold wrap-anywhere ${b.status === "preparing" ? "text-[#7A4300]" : "text-[#A11A10]"}`}
+            className={`text-sm font-semibold wrap-anywhere ${NOT_AN_ERROR.has(b.status) ? "text-[#7A4300]" : "text-[#A11A10]"}`}
           >
             {b.message}
           </p>
