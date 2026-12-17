@@ -94,7 +94,7 @@ describe("QA : vraie connexion HTTP", () => {
   it("40 Mo refusés avant lecture : la réponse 507 arrive entière au client qui envoie encore", async () => {
     free = 0;
     server = createServer(async (req, res) => {
-      const request = new Request(`http://localhost:3000${req.url}`, {
+      const request = new Request(new URL(req.url ?? "/", "http://localhost:3000"), {
         method: "POST",
         headers: { ...(req.headers as Record<string, string>), host: "localhost:3000", origin: "http://localhost:3000", [SPACE_HEADER]: b.ids.A },
         body: Readable.toWeb(req) as ReadableStream,
@@ -105,7 +105,9 @@ describe("QA : vraie connexion HTTP", () => {
     });
     await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
     const { port } = server.address() as { port: number };
-    const response = await fetch(`http://127.0.0.1:${port}/api/medias?nom=promo.mp4`, { method: "POST", body: padded(MAGIC.mp4(), 40 * MB) as BodyInit });
+    const url = new URL("/api/medias?nom=promo.mp4", "http://127.0.0.1");
+    url.port = String(port);
+    const response = await fetch(url, { method: "POST", body: padded(MAGIC.mp4(), 40 * MB) as BodyInit });
     expect(response.status).toBe(507);
     expect(((await response.json()) as { error: string }).error).toContain("Votre fichier n'est pas en cause");
   }, 30_000);
