@@ -2,6 +2,48 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-17 09:48 — Session automatique
+- Tickets fusionnés : **aucun**. La vérification complète n'a pas pu finir dans le temps de la session (690 fichiers de tests sur 725 étaient verts, aucun rouge). La prochaine session la termine, puis fusionne.
+- Tickets **prêts, en attente de cette vérification** (3), tous relecteur **APPROUVÉ** et QA **VALIDÉ**. « Maintenant » décrit ce qui arrivera avec la fusion :
+  - **T66 — e-mails d'alerte et place sur le disque** (1 tour).
+    - **Avant** : si l'envoi d'e-mails était mal réglé ou en panne, vous ne le saviez pas. Un disque plein faisait échouer les envois sans explication.
+    - **Maintenant**, `/admin` dit si les e-mails d'alerte sont « actifs », « éteints » ou « en échec depuis… ». Un bouton **« Envoyer un e-mail d'essai »** vérifie le réglage.
+    - `/admin` affiche aussi la place libre. Sous 5 Go, vous recevez une alerte. Sous 1 Go, les nouveaux fichiers sont refusés avec un message clair : le commerçant lit que son fichier n'est pas en cause. Les deux limites se règlent.
+    - Essayé ici avec un vrai PostgreSQL, un faux serveur d'e-mail et Chrome. **Pas essayés : un vrai fournisseur d'e-mail et nginx.**
+  - **T70 — écrans après une coupure** (2 tours).
+    - **Avant** : après chaque coupure de Xibo, un écran éteint depuis longtemps redevenait « État indisponible » pendant 10 minutes.
+    - **Maintenant** : il reste « Hors ligne », sans nouvel e-mail. Un écran allumé n'est toujours jamais accusé à tort.
+    - Deux mots trop proches sont changés : « Écran introuvable » (contacter l'équipe) et « État inconnu pour l'instant » (attendre), avec une phrase d'explication sur la page de l'écran.
+    - Le guide d'installation explique comment faire surveiller `/api/sante`.
+  - **T72 — affichage « en ce moment » et mot de passe** (2 tours).
+    - « Peut-être en ce moment » ne reste plus affiché sans fin après un échec : seulement aux heures vraiment envoyées à l'écran.
+    - Si la réponse de Xibo se perd, l'accueil ne dit plus à tort « N'a pas pu être lancée ».
+    - Deux appuis rapides avec le bon mot de passe ne donnent plus « Trop de tentatives ».
+  - Déjà fait sur les trois réunis : tests ci-dessus, lint et types verts ; reste les derniers fichiers de tests et la construction. Un rouge trouvé en route (T70, une case d'écran affichée autrement qu'avant) a été corrigé dans l'application, sans toucher au test.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - **Un ancien test a changé d'attente** (T70, `src/worker/signe-de-vie.t65.qa.test.ts`) : il demandait « inconnu » pour un écran éteint avant l'arrêt, exactement ce que T70 remplace par « hors ligne ». Aucun cas retiré ; le relecteur a confirmé que le test n'est pas affaibli.
+  - T72 change l'ordre des tâches créées au même instant. Effet possible : quand une diffusion express en remplace une autre, les deux peuvent alterner un court moment. Le résultat final est le bon. Correction prévue dans T74.
+  - **T73** et **T74** créés pour les petites reprises.
+  - **Limite connue** : un écran qui s'éteint *pendant* une longue série de petites coupures de Xibo reste « État inconnu », sans alerte, tant que la série dure (T74).
+  - **La vérification automatique de GitHub est toujours arrêtée** (revérifié à 08:00 UTC : paiement refusé ou limite de dépense atteinte). Déjà signalé.
+- **Questions pour Mehdi** (les mêmes ; rien n'est arrêté en attendant) :
+  1. Docker ou systemd sur votre serveur ?
+  2. Où copier les sauvegardes **hors du serveur** ? Et 14 jours, est-ce assez ?
+  3. Quel service extérieur pour surveiller `/api/sante` ?
+  4. Voulez-vous que l'application invite les commerçants par e-mail ?
+- À vérifier par Mehdi sur le vrai Xibo, avec des clients et écrans de test (**les essais 1 à 7 : seulement après la fusion**) :
+  1. **D'abord** : arrêter l'application et le programme de fond, lancer `npm run db:migrate`, puis les relancer (deux nouvelles mises à jour de la base). Sur un serveur, suivre « Mettre à jour » dans `docs/installation.md`.
+  2. Sur le serveur, régler les trois lignes `ALERT_…`, redémarrer, puis appuyer sur « Envoyer un e-mail d'essai » sur `/admin`. Vérifier que l'e-mail arrive vraiment (regarder aussi les indésirables).
+  3. Comparer la place libre affichée sur `/admin` avec la commande `df -h`.
+  4. Derrière nginx : mettre un instant `STORAGE_RESERVE_MB=99999999`, relancer l'application, envoyer une vidéo. Le message « plus assez de place » doit s'afficher. Remettre ensuite l'ancienne valeur et relancer.
+  5. Éteindre un écran, attendre son alerte, arrêter Xibo 15 minutes, le relancer. L'écran éteint doit être « Hors ligne » tout de suite, sans deuxième e-mail. Les écrans allumés ne doivent jamais passer « Hors ligne » : noter en combien de temps ils recontactent Xibo (il faut moins de 10 minutes).
+  6. Couper l'accès à Xibo et changer les heures d'une campagne en cours. La carte de l'écran doit dire « Peut-être en ce moment » pendant l'ancien horaire seulement, puis « Rien pour l'instant ». Vérifier que l'écran s'arrête bien à l'ancienne heure de fin.
+  7. Lancer une diffusion express sur un écran qui en montre déjà une : seule la nouvelle doit rester. Noter la durée d'une éventuelle alternance.
+  8. Toujours valables : les essais 2 à 7 de l'entrée précédente.
+- Prochain ticket : finir la vérification de **T66, T70 et T72** et les fusionner, puis **T71** (être prévenu si la sauvegarde échoue), puis **T73**, **T74** et **T68**.
+
 ## 2026-12-17 06:46 — Session automatique
 - Tickets fusionnés (3), tous relecteur **APPROUVÉ** et QA **VALIDÉ**, 2 tours chacun :
   - **T64 — sauvegarde et restauration** (commit de fusion 1c09330).
