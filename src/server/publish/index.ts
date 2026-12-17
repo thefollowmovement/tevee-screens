@@ -47,9 +47,9 @@ function isUniqueViolation(error: unknown, depth = 0): boolean {
   return "cause" in error && isUniqueViolation(error.cause, depth + 1);
 }
 
-/** État d'une publication, sans promettre que l'équipe est prévenue si les e-mails d'alerte ne partent pas (T73). */
+/** État d'une publication ; « l'équipe Tevee est prévenue » seulement si l'e-mail de SON alerte est parti (T73, T75b). */
 async function publicationOf(ctx: AccessContext, job: Job | undefined, data: DataAccess): Promise<PublicationState> {
-  return publicationState(job, job?.status !== "failed" || (await data.serviceState.alertEmailsWork(ctx)));
+  return publicationState(job, job?.status !== "failed" || (await data.alerts.jobAlertEmailed(ctx, job.id)));
 }
 
 /** Contenu d'un écran (liste ordonnée), modifications en attente et état de la dernière publication. */
