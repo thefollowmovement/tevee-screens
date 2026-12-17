@@ -68,7 +68,8 @@ describe("npm run db:migrate", () => {
     await handle.close();
     const { code, out } = lancer("db:migrate", url);
     expect(code).toBe(1);
-    expect(out).toMatch(/Échec : erreur inattendue de la base de données \(code 42P07\)/);
+    // « Existe déjà » : 42P07 (table ou index) ou 42701 (colonne), selon ce qu'ajoute la dernière migration.
+    expect(out).toMatch(/Échec : erreur inattendue de la base de données \(code (42P07|42701)\)/);
     expect(out).toContain("Rien n'a été enregistré");
   }, TIMEOUT);
 

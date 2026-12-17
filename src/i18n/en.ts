@@ -68,6 +68,16 @@ export const en: Dictionary = {
   "settings.saved.cleared": "Saved: closing time cleared.",
   "settings.saved.notSet": "Saved. Closing time not set yet.",
   "settings.saved.closesAt": "Saved: closes at {time}.",
+  "settings.password.title": "Change my password",
+  "settings.password.help":
+    "Your other devices will be signed out and will need the new password. This one stays signed in.",
+  "settings.password.current": "Current password",
+  "settings.password.new": "New password",
+  "settings.password.newHelp": "At least {min} characters.",
+  "settings.password.confirm": "Confirm the new password",
+  "settings.password.submit": "Change password",
+  "settings.password.submitting": "Changing…",
+  "settings.password.done": "Password changed. Your other devices have been signed out.",
 
   // --- Restaurant form (closing time) ----------------------------------------
   "restaurantForm.name": "Name",
@@ -87,6 +97,13 @@ export const en: Dictionary = {
   "error.login.tooManyAttempts.one": "Too many attempts. Try again in {count} minute.",
   "error.login.tooManyAttempts.other": "Too many attempts. Try again in {count} minutes.",
   "error.login.tooManyAttemptsLater": "Too many attempts, please try again later.",
+  "error.password.currentMissing": "Enter your current password.",
+  "error.password.currentWrong": "That's not your current password. Nothing was changed.",
+  "error.password.tooShort": "New password too short: at least {min} characters.",
+  "error.password.tooLong": "New password too long: {max} characters at most.",
+  "error.password.tooSimple": "New password too simple: use more varied characters.",
+  "error.password.sameAsCurrent": "Choose a password different from the current one.",
+  "error.password.confirmMismatch": "The two new passwords don't match.",
   "error.language.invalid": "Unknown language.",
   "error.restaurant.nameLength": "The restaurant name must be between 1 and {max} characters long.",
   "error.restaurant.nameInvalidCharacters":

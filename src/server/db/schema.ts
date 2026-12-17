@@ -376,6 +376,12 @@ export const screens = pgTable(
     publishedItems: jsonb("published_items").$type<PublishedItem[]>(),
     /** Instant où ce contenu a été envoyé (nul si rien de publié). */
     publishedAt: timestamp("published_at", { withTimezone: true }),
+    /**
+     * Qui a demandé cette publication (T67), écrit en même temps que
+     * `published_at`. Montré à l'équipe Tevee seulement. Nul : compte supprimé,
+     * ou publication d'avant T67.
+     */
+    publishedByUserId: text("published_by_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -725,6 +731,13 @@ export const jobs = pgTable(
      * l'appelant). Par défaut « client » : le moins de droits possible.
      */
     createdByRole: jobCreatorRole("created_by_role").notNull().default("client"),
+    /**
+     * Dernière personne qui a demandé ce job (T67), écrite par la garde d'après
+     * la session (jamais fournie par l'appelant) : changée quand « Publier »
+     * est recliqué sur une publication active. Nul : job créé par le worker,
+     * compte supprimé, ou job d'avant T67.
+     */
+    requestedByUserId: text("requested_by_user_id").references(() => users.id, { onDelete: "set null" }),
     /**
      * Pas avant cet instant (nul = tout de suite) : nouvelle tentative
      * différée, job en attente, ou fin du bail d'un job en cours (passé ce

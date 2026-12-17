@@ -148,6 +148,13 @@
       "when": 1797466360943,
       "tag": "0020_signe_de_vie",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797477056661,
+      "tag": "0021_auteur_publication",
+      "breakpoints": true
     }
   ]
 }

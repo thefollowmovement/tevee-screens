@@ -55,6 +55,8 @@ export interface AdminClientRow {
   unknownCount: number;
   /** Publication la plus récente parmi ses écrans (`screens.published_at`), ou null. */
   lastPublishedAt: Date | null;
+  /** Qui l'a demandée (T67) ; null : compte supprimé, ou publication d'avant T67. */
+  lastPublishedBy: { name: string; team: boolean } | null;
 }
 
 export interface AdminOverview {
@@ -175,9 +177,10 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
 
   const clients = active.map((c): AdminClientRow => {
     const own = managed.filter((v) => v.clientId === c.id);
-    const published = screens
+    const last = screens
       .filter((s) => s.clientId === c.id && s.publishedAt !== null)
-      .map((s) => s.publishedAt!.getTime());
+      .reduce<Screen | null>((a, s) => (a === null || s.publishedAt! > a.publishedAt! ? s : a), null);
+    const author = last?.publishedByUserId ? users.find((u) => u.id === last.publishedByUserId) : undefined;
     return {
       id: c.id,
       name: c.name,
@@ -187,7 +190,8 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
       offlineCount: own.filter((v) => v.state === "offline").length,
       missingCount: own.filter((v) => v.state === "missing").length,
       unknownCount: own.filter((v) => v.state === "unknown").length,
-      lastPublishedAt: published.length > 0 ? new Date(Math.max(...published)) : null,
+      lastPublishedAt: last?.publishedAt ?? null,
+      lastPublishedBy: author ? { name: author.name, team: author.role === "admin" } : null,
     };
   });
 

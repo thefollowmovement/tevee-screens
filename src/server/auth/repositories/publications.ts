@@ -140,6 +140,8 @@ export function publicationsRepository(db: Database) {
           const [marked] = await tx
             .update(jobs)
             .set({
+              // T67 : la publication est désormais la sienne.
+              requestedByUserId: ctx.userId,
               payload: sql`${jobs.payload} || jsonb_build_object(${PUBLISH_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1)`,
             })
             .where(and(eq(jobs.id, active.id), inArray(jobs.status, [...ACTIVE])))

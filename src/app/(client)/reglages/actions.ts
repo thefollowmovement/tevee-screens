@@ -19,8 +19,9 @@ import type { RestaurantFormState } from "@/components/restaurant-form-state";
 import { DEFAULT_LOCALE, isLocale, translate } from "@/i18n";
 import { formatWallTime } from "@/i18n/format";
 import { AccessDeniedError, getDataAccess, localizedErrorMessage, NotFoundError, ValidationError } from "@/server/auth";
-import { getCurrentSession, isSameSpace } from "@/server/auth/next";
+import { getAuthService, getCurrentSession, isSameSpace } from "@/server/auth/next";
 import { saveRestaurantSettings } from "@/server/restaurants/settings";
+import type { PasswordFormState } from "./password-form-state";
 
 function text(formData: FormData, name: string): string | undefined {
   const value = formData.get(name);
@@ -76,6 +77,31 @@ export async function enregistrerRestaurant(
         ? translate(locale, hadClosingTime ? "settings.saved.cleared" : "settings.saved.notSet")
         : translate(locale, "settings.saved.closesAt", { time: formatWallTime(locale, fermeture.trim()) }),
   };
+}
+
+/**
+ * « Changer mon mot de passe » (T67) : celui de la personne connectée, et
+ * d'elle seule. Équipe Tevee dans l'espace d'un client : refusé (elle
+ * changerait le sien en croyant changer celui du client). Les mots de passe
+ * saisis ne sont jamais renvoyés dans la réponse.
+ */
+export async function changerMotDePasse(_previous: PasswordFormState, formData: FormData): Promise<PasswordFormState> {
+  const session = await getCurrentSession();
+  if (!session) redirect("/connexion");
+  if (!session.client) redirect("/admin");
+  const locale = session.user.locale ?? DEFAULT_LOCALE;
+  const refused = (message: string): PasswordFormState => ({ status: "error", field: null, message });
+  // Autre compte connecté dans un autre onglet : pas « mot de passe faux ».
+  if (!isSameSpace(session, formData)) return refused(translate(locale, "error.otherTab"));
+  if (session.actingAs) return refused(translate(locale, "error.accessDenied"));
+  const result = await getAuthService().changeOwnPassword(session, {
+    current: formData.get("motDePasseActuel"),
+    next: formData.get("nouveauMotDePasse"),
+    confirm: formData.get("confirmation"),
+  });
+  if (result.ok) return { status: "ok", message: translate(locale, "settings.password.done") };
+  if (result.reason === "signed_out") redirect("/connexion");
+  return { status: "error", field: result.field, message: result.message };
 }
 
 /**

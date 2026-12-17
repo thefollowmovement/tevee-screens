@@ -42,7 +42,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, sql } from "drizzle-orm";
 import { PUBLISH_REQUESTS_KEY, type Media, type Screen, type ScreenItem } from "@/server/auth";
-import { jobs, screenItems, screens, type JobStep } from "@/server/db/schema";
+import { jobs, screenItems, screens, users, type JobStep } from "@/server/db/schema";
 import {
   PUBLISH_CLIENT_INACTIVE,
   PUBLISH_MEDIA_DELETING,
@@ -187,6 +187,8 @@ interface Ctx {
   loopId: number | null;
   /** T19a : version longue abandonnée pour cette tâche (pas prête à temps) → original. */
   skipLoop: boolean;
+  /** T67 : auteur de la demande à laquelle répond ce passage (nul : inconnu). */
+  requestedBy: string | null;
 }
 
 /** Enregistre le widget d'un élément (écriture système, seulement si l'écran a toujours le même client). */
@@ -345,6 +347,15 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
  */
 async function publishRequestsCounter(run: JobRun): Promise<unknown> {
   return (await currentPayload(run))[PUBLISH_REQUESTS_KEY] ?? null;
+}
+
+/** T67 : auteur de la dernière demande, relu en base (nul : inconnu). */
+async function currentRequester(run: JobRun): Promise<string | null> {
+  const [row] = await run.deps.db
+    .select({ requestedBy: jobs.requestedByUserId })
+    .from(jobs)
+    .where(eq(jobs.id, run.job.id));
+  return row?.requestedBy ?? null;
 }
 
 /** Payload de la tâche relu en base (celui de `run.job` date de la prise de la tâche). */
@@ -544,6 +555,8 @@ async function sendContent(c: Ctx, counter: unknown): Promise<Entry[]> {
  * T58a : la marque « liste dans Xibo » est écrite dans la même transaction
  * (inutile sans les deux files : la version longue est faite sur place).
  * `entries` nul : rien n'a été envoyé cette fois, rien ne change.
+ * T67 : l'auteur est écrit avec la date, jamais gardé d'une publication
+ * précédente (compte supprimé entre-temps, ou inconnu : nul).
  */
 async function savePublishedSnapshot(c: Ctx, entries: Entry[] | null, counter: unknown): Promise<void> {
   const { run, screen } = c;
@@ -552,7 +565,11 @@ async function savePublishedSnapshot(c: Ctx, entries: Entry[] | null, counter: u
   await run.deps.db.transaction(async (tx) => {
     await tx
       .update(screens)
-      .set({ publishedItems: entries.map((e) => toPublishedItem(e.item)), publishedAt: run.deps.now() })
+      .set({
+        publishedItems: entries.map((e) => toPublishedItem(e.item)),
+        publishedAt: run.deps.now(),
+        publishedByUserId: sql`(SELECT ${users.id} FROM ${users} WHERE ${users.id} = ${c.requestedBy})`,
+      })
       .where(and(eq(screens.id, screen.id), eq(screens.clientId, run.job.clientId!)));
     if (run.queue !== undefined) await saveSentMark(run, counter, tx);
   });
@@ -608,6 +625,8 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
   const { deps } = run;
   const groupId = screen.xiboDisplayGroupId!;
 
+  // T67 : lu AVANT la liste. Une demande arrivée ensuite sera renvoyée, avec son propre auteur.
+  c.requestedBy = await currentRequester(run);
   // Une attente précédente ne vaut plus rien dès qu'un nouvel envoi commence.
   await clearWait(run);
   await run.setSteps(stepsOf({ sent: "running" }), "sent");
@@ -756,7 +775,7 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
         return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
       }
       const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
-      const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId, options, loopId: null, skipLoop: false };
+      const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId, options, loopId: null, skipLoop: false, requestedBy: null };
       if (run.queue === "video") return videoPass(c);
 
       try {

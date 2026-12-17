@@ -144,7 +144,7 @@ describe("migration qui échoue, base plus récente (PGlite sur disque)", () => 
     await executer(`delete from drizzle.__drizzle_migrations where created_at = ${DERNIERE}`);
     for (let essai = 0; essai < 2; essai++) {
       const erreur = await migrateDatabase(url).catch((e: unknown) => e);
-      expect(describeDatabaseError(erreur)).toMatch(/^erreur inattendue de la base de données \(code 42P07\)\.$/);
+      expect(describeDatabaseError(erreur)).toMatch(/^erreur inattendue de la base de données \(code (42P07|42701)\)\.$/);
     }
     expect(await executer(COMPTE)).toEqual([{ n: EXPECTED_MIGRATIONS.length - 1 }]);
   }, 60_000);

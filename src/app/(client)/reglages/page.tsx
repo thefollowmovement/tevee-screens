@@ -6,10 +6,12 @@ import { RestaurantSettingsForm } from "@/components/restaurant-settings-form";
 import { DEFAULT_LOCALE, translate, translatePlural, translator, type Locale } from "@/i18n";
 import { formatWallTime } from "@/i18n/format";
 import { getDataAccess } from "@/server/auth";
+import { PASSWORD_MIN_LENGTH } from "@/server/auth/better-auth";
 import { requireClientSpace } from "@/server/auth/next";
 import { getRequestLocale } from "@/server/i18n/request";
 import { closingTimeNoteKind } from "@/server/restaurants/settings";
-import { changerLangue, enregistrerRestaurant } from "./actions";
+import { changerLangue, changerMotDePasse, enregistrerRestaurant } from "./actions";
+import { PasswordForm } from "./password-form";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translate(await getRequestLocale(), "meta.settings") };
@@ -31,7 +33,7 @@ function closingSummary(locale: Locale, closingTime: string | null, openAllDay: 
  * Réglages (T15a2, T16a). Langue de l'interface de la personne connectée.
  * Plusieurs restaurants : « Mes restaurants », nom et heure de fermeture de
  * chacun. Un seul : uniquement l'heure de fermeture, sans jamais parler de
- * « restaurant » (rester ultra simple).
+ * « restaurant » (rester ultra simple). « Changer mon mot de passe » (T67).
  */
 export default async function ReglagesPage() {
   // Garde dans la page aussi (le layout ne suffit pas : ils s'exécutent en parallèle).
@@ -109,6 +111,23 @@ export default async function ReglagesPage() {
         <p className="text-sm text-[#5E4F59]">{t("language.settingsHelp")}</p>
         <LanguageSwitcher locale={locale} action={changerLangue} hideLegend />
       </section>
+
+      {/* Jamais pour l'équipe Tevee dans l'espace d'un client : ce serait SON mot de passe (T67). */}
+      {!session.actingAs && (
+        <section className={card} aria-labelledby="titre-mot-de-passe" data-testid="reglage-mot-de-passe">
+          <h2 id="titre-mot-de-passe" className="text-lg font-bold text-prune-noir">
+            {t("settings.password.title")}
+          </h2>
+          <p className="text-sm text-[#5E4F59]">{t("settings.password.help")}</p>
+          <PasswordForm
+            action={changerMotDePasse}
+            email={session.user.email}
+            espaceClientId={session.client.id}
+            minLength={PASSWORD_MIN_LENGTH}
+            locale={locale}
+          />
+        </section>
+      )}
     </EspaceClient>
   );
 }

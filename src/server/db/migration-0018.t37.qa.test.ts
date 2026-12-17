@@ -55,7 +55,10 @@ it("base déjà remplie : tâches intactes, un seul index en plus, double migrat
   const indexesBefore = await indexes(pg);
   await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
   await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
-  expect((await pg.query("SELECT * FROM jobs ORDER BY id")).rows).toEqual(before.rows);
+  // Toutes les migrations suivantes sont passées aussi : la 0021 (T67) ajoute une colonne, vide pour les tâches existantes.
+  expect((await pg.query("SELECT * FROM jobs ORDER BY id")).rows).toEqual(
+    before.rows.map((row) => ({ ...(row as object), requested_by_user_id: null })),
+  );
   expect(before.rows).toHaveLength(501);
   const after = await indexes(pg);
   // Les migrations suivantes pourront ajouter des index : celui de T37 est là, aucun n'a disparu.

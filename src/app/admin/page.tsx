@@ -448,6 +448,13 @@ function ClientsTable({
                 ) : (
                   t("admin.overview.never")
                 )}
+                {c.lastPublishedBy && (
+                  <span data-testid="publie-par" className={`block text-prune/75 ${nameWrap(c.lastPublishedBy.name)}`}>
+                    {t(c.lastPublishedBy.team ? "admin.overview.publishedByTeam" : "admin.overview.publishedBy", {
+                      name: c.lastPublishedBy.name,
+                    })}
+                  </span>
+                )}
               </span>
             </td>
             <td className={`${cell} sm:text-right`}>
