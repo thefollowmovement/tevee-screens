@@ -7,6 +7,7 @@ import { requireClientSpace } from "@/server/auth/next";
 import { getRequestLocale } from "@/server/i18n/request";
 import { loadRestaurantChoices, ofRestaurant, pickRestaurant, showRestaurantFilter } from "@/server/restaurants/filter";
 import { campaignTab, listCampaignRows, type CampaignRow, type CampaignTab } from "@/server/campaigns/overview";
+import { campaignSyncText } from "@/server/campaigns/sync-state";
 import { screensLine } from "@/server/restaurants/shared-labels";
 import { AutoRefresh } from "../ecrans/auto-refresh";
 import { isSavedNotice, SAVED_NOTICE_KEYS } from "./campaign-state";
@@ -217,7 +218,7 @@ function SyncNote({ row, locale }: { row: CampaignRow; locale: Locale }) {
       <p data-testid="maj-ecrans" data-etat="running" className="text-sm font-semibold text-[#7A4300]">
         {row.deleting
           ? translate(locale, "campaigns.syncRemoving")
-          : (row.sync.note ?? translate(locale, "campaigns.syncRunning"))}
+          : campaignSyncText(row.sync, locale)}
       </p>
     );
   }

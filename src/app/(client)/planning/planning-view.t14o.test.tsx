@@ -48,6 +48,7 @@ function planningWeekOf(frame: PlanningWeekFrame, calendar: PlanningCalendar): P
     activeScreenId: null,
     activeRestaurantId: null,
     incomplete: false,
+    nowByScreen: {},
   };
 }
 

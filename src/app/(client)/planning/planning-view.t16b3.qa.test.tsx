@@ -34,7 +34,7 @@ function week(now: Date, sources: PlanningSource[], locale: "en" | "fr"): Planni
   delete rest.start;
   delete rest.end;
   delete rest.sunday;
-  return { ...(rest as Omit<typeof frame, "start" | "end" | "sunday">), ...calendar, screens: [], restaurants: [], activeScreenId: null, activeRestaurantId: null, incomplete: false };
+  return { ...(rest as Omit<typeof frame, "start" | "end" | "sunday">), ...calendar, screens: [], restaurants: [], activeScreenId: null, activeRestaurantId: null, incomplete: false, nowByScreen: {} };
 }
 
 function html(w: PlanningWeek, locale: "en" | "fr"): string {

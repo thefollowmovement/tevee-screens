@@ -267,6 +267,9 @@ describe("gestes du commerçant pendant le créneau", () => {
     expect(lines(await block())).toEqual([]);
     await f.handle.db.insert(jobs).values({ type: "prepare_screen", clientId: f.ids.A, createdByRole: "system", status: "succeeded", payload: { screenId: ids.bar } });
     await resumeCampaign(ctx, id, { now: NOW });
+    // T69 : « En préparation » tant que les écrans ne sont pas à jour, « En cours » ensuite.
+    expect((await bothPages()).phases).toEqual(["preparing"]);
+    await f.handle.db.update(jobs).set({ status: "succeeded" }).where(eq(jobs.type, "sync_campaign"));
     const resumed = await bothPages();
     expect(resumed.phases).toEqual(["live"]);
     expect(resumed.today).toEqual(resumed.planning);

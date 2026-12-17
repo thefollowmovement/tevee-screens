@@ -4,6 +4,7 @@
 import { translate, translatePlural, translator, type Locale } from "@/i18n";
 import type { AccessContext } from "@/server/auth";
 import { loadPlanningWeek } from "@/server/planning/load";
+import type { ScreenNowEntry } from "@/server/planning/screen-now";
 import type { PlanningBlock, PlanningPhase } from "@/server/planning/week";
 import { screensLine } from "@/server/restaurants/shared-labels";
 import { hoursText } from "../planning/planning-view";
@@ -15,6 +16,8 @@ export interface Today {
   blocks: PlanningBlock[];
   /** Une campagne n'a pas pu être calculée : ne pas affirmer qu'il n'y a rien. */
   incomplete: boolean;
+  /** Passages de chaque écran à l'instant présent (T69, cartes des écrans). */
+  nowByScreen: Record<string, ScreenNowEntry[]>;
 }
 
 /** Créneaux du jour (jour de Paris) visibles par ce compte ; `null` si le planning n'a pas pu être lu. */
@@ -22,7 +25,7 @@ export async function loadToday(ctx: AccessContext, now: Date, locale: Locale): 
   try {
     const week = await loadPlanningWeek(ctx, {}, now, undefined, locale);
     const day = week.days.find((d) => d.isToday);
-    return day ? { blocks: day.blocks, incomplete: week.incomplete } : null;
+    return day ? { blocks: day.blocks, incomplete: week.incomplete, nowByScreen: week.nowByScreen } : null;
   } catch (cause) {
     // Le reste de la page (état des écrans, alertes) reste utile : seul ce bloc le dit.
     console.error("Programme du jour impossible à lire :", cause instanceof Error ? cause.message : cause);
@@ -32,12 +35,13 @@ export async function loadToday(ctx: AccessContext, now: Date, locale: Locale): 
 
 /**
  * Lignes à montrer, dans l'ordre reçu (chronologique). Au-delà de la limite :
- * tout ce qui est en cours, puis les prochains créneaux, puis les derniers finis.
+ * tout ce qui est à son heure (même pas à jour ou en échec, T69), puis les
+ * prochains créneaux, puis les derniers finis.
  */
 export function pickToday<T extends { phase: PlanningPhase }>(blocks: readonly T[], limit: number = TODAY_LIMIT): T[] {
   if (blocks.length <= limit) return [...blocks];
   const of = (...phases: PlanningPhase[]) => blocks.filter((b) => phases.includes(b.phase));
-  const live = of("live", "preparing");
+  const live = blocks.filter((b) => b.phase !== "upcoming" && b.phase !== "past");
   const others = [...of("upcoming"), ...of("past").reverse()].slice(0, Math.max(0, limit - live.length));
   const kept = new Set([...live, ...others]);
   return blocks.filter((b) => kept.has(b));
@@ -46,6 +50,10 @@ export function pickToday<T extends { phase: PlanningPhase }>(blocks: readonly T
 const PHASE_STYLES: Record<PlanningPhase, string> = {
   live: "bg-[#E2F3E6] text-[#17613A]",
   preparing: "bg-[#FFEFD4] text-[#7A4300]",
+  updating: "bg-[#FFEFD4] text-[#7A4300]",
+  stopping: "bg-[#FFEFD4] text-[#7A4300]",
+  outdated: "bg-[#FDE7E4] text-[#A11A10]",
+  failed: "bg-[#FDE7E4] text-[#A11A10]",
   upcoming: "border border-[#ECE1E6] bg-white text-prune",
   past: "bg-[#EFE6EA] text-[#5E4F59]",
 };
@@ -79,6 +87,11 @@ export function TodaySlots({ today, locale }: { today: Today | null; locale: Loc
             <span className={`shrink-0 rounded-full px-2.5 py-1 text-[13px] font-semibold ${PHASE_STYLES[block.phase]}`}>
               {t(`screens.slot.${block.phase}`)}
             </span>
+            {block.note && (
+              <p data-testid="note-creneau" className="basis-full text-sm wrap-anywhere text-prune">
+                {block.note}
+              </p>
+            )}
           </li>
         ))}
       </ul>

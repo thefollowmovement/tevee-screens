@@ -101,13 +101,18 @@ export default async function PlanningPage(props: Partial<PageProps<"/planning">
 
       {week.empty ? (
         <section data-testid="planning-vide" className="flex flex-col items-start gap-3 rounded-2xl bg-creme p-6 text-prune">
-          <p className="font-semibold">{t("planning.empty")}</p>
+          <p className="font-semibold">{t(week.incomplete ? "planning.incomplete" : "planning.empty")}</p>
           <Link href="/campagnes/nouvelle" className={primaryButton}>
             {t("planning.createCampaign")}
           </Link>
         </section>
       ) : (
         <>
+          {week.incomplete && (
+            <p data-testid="planning-incomplet" className="rounded-2xl bg-creme px-5 py-4 text-[15px] text-prune">
+              {t("planning.incomplete")}
+            </p>
+          )}
           <WeekGrid week={week} locale={locale} />
           <WeekList week={week} editHref={(block) => editHref(block.sourceId, block.kind)} locale={locale} />
           <Legend week={week} editHref={editHref} locale={locale} />

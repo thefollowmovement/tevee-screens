@@ -56,13 +56,34 @@ export interface PlanningSource {
   otherScreenCount: number;
   /** Diffusion express pas encore envoyée aux écrans : jamais dite « en cours » (T62). */
   pending?: boolean;
+  /** Campagne dont la dernière mise à jour des écrans n'a pas abouti (T69) : jamais dite « en cours » sans nuance. */
+  sync?: SourceSync | null;
+  /** Avertissement d'une diffusion en cours (dernière mise à jour en échec), montré avec le créneau (T69). */
+  warning?: string | null;
+  /** Diffusion remplacée dont le passage n'est pas encore retiré des écrans (T69) : jamais dite « Terminé ». */
+  stopping?: { message: string | null } | null;
+}
+
+/** Mise à jour des écrans en cours ou en échec (T69). */
+export interface SourceSync {
+  kind: "running" | "failed";
+  /** Texte de la page « Campagnes », déjà traduit. */
+  message: string;
+  /** Un passage est (ou peut être) déjà sur un écran de ce compte : une version précédente passe peut-être. */
+  mayPlay: boolean;
+  /** Instant de la demande. */
+  since: Date;
 }
 
 /**
  * Où en est un bloc à l'instant « maintenant » : fini, en cours, pas commencé.
- * « preparing » : son heure est là, mais la diffusion express n'est pas encore partie.
+ * « preparing » : son heure est là, mais la diffusion express (ou la première mise en ligne) n'est pas encore partie.
+ * T69, campagne à son heure dont la mise à jour n'a pas abouti : « updating » (en
+ * cours) ou « outdated » (en échec), une version précédente passe peut-être ;
+ * « failed » : en échec, rien n'est à l'antenne. « stopping » : diffusion
+ * remplacée, pas encore retirée des écrans.
  */
-export type PlanningPhase = "past" | "live" | "preparing" | "upcoming";
+export type PlanningPhase = "past" | "stopping" | "live" | "preparing" | "updating" | "outdated" | "failed" | "upcoming";
 
 export interface PlanningBlock {
   /** Unique dans la semaine (clé d'affichage). */
@@ -84,6 +105,8 @@ export interface PlanningBlock {
   colorIndex: number;
   /** État à l'instant `now` reçu (T62). */
   phase: PlanningPhase;
+  /** Explication à montrer sous le créneau (mise à jour des écrans en cours ou en échec, T69), sinon null. */
+  note: string | null;
   /** Colonne du bloc (0 = la plus à gauche) parmi `laneCount` colonnes. */
   lane: number;
   laneCount: number;
@@ -198,10 +221,29 @@ function clockText(time: string, locale: Locale): string {
 }
 
 /** État du bloc `[start, end)` à `now`, sur les instants réels (juste aussi pendant l'heure répétée d'octobre). */
-function phaseOf(start: Date, end: Date, now: Date, pending: boolean): PlanningPhase {
-  if (end <= now) return "past";
+function phaseOf(start: Date, end: Date, now: Date, source: PlanningSource): PlanningPhase {
+  if (end <= now) return source.stopping ? "stopping" : "past";
   if (start > now) return "upcoming";
-  return pending ? "preparing" : "live";
+  if (source.pending) return "preparing";
+  if (!source.sync) return "live";
+  if (source.sync.kind === "failed") return source.sync.mayPlay ? "outdated" : "failed";
+  return source.sync.mayPlay ? "updating" : "preparing";
+}
+
+/** Explication d'un bloc (T69) : sobre avant et après le créneau, complète pendant. */
+function noteOf(phase: PlanningPhase, end: Date, source: PlanningSource, locale: Locale): string | null {
+  const { sync, warning } = source;
+  if (phase === "live") return warning ?? null;
+  if (phase === "stopping") return source.stopping?.message ?? null;
+  if (!sync) return null;
+  if (phase === "upcoming") return sync.kind === "failed" ? sync.message : null;
+  if (phase === "past") {
+    // Aucun passage enregistré : doute, même après « Réessayer ». Sinon la version d'avant a pu
+    // passer : doute seulement si l'échec date d'avant la fin du créneau.
+    const doubtful = !sync.mayPlay || (sync.kind === "failed" && sync.since < end);
+    return doubtful ? translate(locale, "screens.slotNote.past") : null;
+  }
+  return phase === "outdated" ? `${sync.message} ${translate(locale, "screens.slotNote.outdated")}` : sync.message;
 }
 
 /** Blocs d'une source dans un jour (un créneau qui passe minuit donne un bloc chaque jour). */
@@ -213,6 +255,8 @@ function blocksOfDay(source: PlanningSource, day: string, dayStart: Date, dayEnd
     const untilEnd = o.end >= dayEnd;
     // Heure répétée d'octobre : une fin « plus tôt » en heure murale que le début reste au début.
     const to = Math.max(from, untilEnd ? 1440 : wallMinutes(o.end));
+    const end = untilEnd ? dayEnd : o.end;
+    const phase = phaseOf(o.start <= dayStart ? dayStart : o.start, end, now, source);
     result.push({
       key: `${source.kind}:${source.sourceId}:${day}:${index}`,
       kind: source.kind,
@@ -227,7 +271,8 @@ function blocksOfDay(source: PlanningSource, day: string, dayStart: Date, dayEnd
       screenCount: source.screenNames.length,
       otherScreenCount: source.otherScreenCount,
       colorIndex: source.colorIndex,
-      phase: phaseOf(o.start <= dayStart ? dayStart : o.start, untilEnd ? dayEnd : o.end, now, source.pending === true),
+      phase,
+      note: noteOf(phase, end, source, locale),
     });
   });
   return result;
