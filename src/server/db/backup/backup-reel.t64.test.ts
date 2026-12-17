@@ -84,15 +84,13 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
     const cwd = mkdtempSync(path.join(dossier, "cwd-"));
     writeFileSync(path.join(cwd, ".env.local"), Object.entries(reglages).map(([cle, valeur]) => `${cle}=${valeur}\n`).join(""));
     const [programme, ...options] = scripts[nom]!.split(" ");
-    // T71 : `node --import tsx`, et non plus `tsx`, qui tuait la commande sur Ctrl+C. Chemins absolus, car `cwd` est ailleurs.
-    expect(programme).toBe("node");
-    const absolu = (o: string) => (o === "tsx" ? import.meta.resolve("tsx") : o.startsWith("scripts/") ? path.join(ROOT, o) : o);
-    const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "production", TSX_TSCONFIG_PATH: path.join(ROOT, "tsconfig.json") };
+    expect(programme).toBe("tsx");
+    const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "production" };
     for (const cle of ["DATABASE_URL", "STORAGE_DIR", "BACKUP_DIR", "BACKUP_KEEP_DAYS"]) delete env[cle];
     return new Promise((resolve, reject) => {
       const enfant = spawn(
-        process.execPath,
-        [...options.map(absolu), ...args],
+        path.join(ROOT, "node_modules/.bin/tsx"),
+        ["--tsconfig", path.join(ROOT, "tsconfig.json"), ...options.map((o) => (o.startsWith("scripts/") ? path.join(ROOT, o) : o)), ...args],
         { cwd, env, stdio: ["ignore", "pipe", "pipe"], timeout: DELAI },
       );
       let out = "";

@@ -492,7 +492,7 @@ npm run build
 exit
 ```
 
-`npm run restore` contrôle la sauvegarde avant d'écrire : la copie de la base en entier, mais seulement le **nombre** et la **taille** des médias, pas leur contenu. Après une restauration, ouvrez donc quelques images et vidéos dans la médiathèque. La commande refuse une base ou un dossier qui contient déjà quelque chose. Si elle affiche « Échec », ne redémarrez pas : lisez le message, qui dit où en sont la base et les fichiers, corrigez, puis relancez-la s'il le demande. Jamais avec `sudo npm run restore`. Le serveur PostgreSQL doit être de la même version que celui de la sauvegarde, ou plus récent.
+`npm run restore` contrôle la sauvegarde avant d'écrire : la copie de la base en entier, mais seulement le **nombre** et la **taille** des médias, pas leur contenu. Après une restauration, ouvrez donc quelques images et vidéos dans la médiathèque. La commande refuse une base ou un dossier qui contient déjà quelque chose. Si elle affiche « Échec », ne redémarrez pas : lisez le message, qui dit où en sont la base et les fichiers, corrigez, puis relancez-la s'il le demande. N'appuyez pas sur Ctrl+C pendant qu'elle travaille ; si elle s'arrête quand même sans aucun message, on ne sait pas où elle en était : refaites l'étape 1, puis relancez-la. Jamais avec `sudo npm run restore`. Le serveur PostgreSQL doit être de la même version que celui de la sauvegarde, ou plus récent.
 
 Si vous changez de code, ne lancez jamais `npm run db:migrate` avant `git checkout` et `npm ci` : lancé avec le nouveau code, il remettrait la base à la nouvelle version, et l'ancien code n'irait plus avec elle.
 
