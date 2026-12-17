@@ -175,8 +175,8 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
     const base = createDatabase(cible);
     try {
       const session = createAuthService({ db: base.db, auth: createAuth(base.db), limiter: new LoginRateLimiter() });
-      expect((await session.signIn({ ...ADMIN, ip: null })).ok).toBe(true);
-      expect((await session.signIn({ ...ADMIN, password: "mauvais-mot-de-passe", ip: null })).ok).toBe(false);
+      expect((await session.signIn({ ...ADMIN, ip: "203.0.113.5" })).ok).toBe(true);
+      expect((await session.signIn({ ...ADMIN, password: "mauvais-mot-de-passe", ip: "203.0.113.5" })).ok).toBe(false);
     } finally {
       await base.close();
     }
