@@ -1645,3 +1645,14 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
 - **Guide `docs/installation.md`** : systemd choisi faute de réponse, Docker possible plus tard. systemd et nginx n'ont pas pu être essayés.
 - **Limites** : si la base est injoignable plus de 10 s puis revient en retard, l'app tourne sans l'avoir vu (le worker, lui, refuse). Le contenu des mises à jour n'est pas comparé, seulement leur date (comme Drizzle). Pas de retour en arrière automatique : il faut restaurer la sauvegarde.
 - **Tests** : `migration-etat.t63`, `scripts-base.t63` (`src/server/db`), `demarrage-base.t63` (`src/server/auth`), `base-en-retard.t63` (`src/worker`).
+
+## 2026-12-17 — T64 : sauvegarde et restauration
+- **`npm run backup`**, application en marche : la base d'abord (`pg_dump`, une image cohérente), les fichiers ensuite. Un fichier ajouté entre-temps est en trop, sans gravité. Écrite sous un nom provisoire, renommée à la fin : un dossier `sauvegarde-…` est toujours complet.
+- **Noms** à l'heure de Paris ; pendant l'heure répétée d'octobre, `02hbis30` : l'ordre alphabétique reste l'ordre du temps. Le tri et le ménage se fient à la date UTC du fichier de contrôle, pas au nom.
+- **Liens physiques** : un fichier inchangé (chemin, taille, date) est lié à la sauvegarde précédente. Revers : les sauvegardes d'un même dossier partagent le même exemplaire d'un média ; s'il s'abîme sur le disque, il est abîmé dans toutes. Une copie hors du serveur reste nécessaire (à décider par Mehdi).
+- **Une seule à la fois** : prise locale Linux au nom abstrait, propre au dossier, libérée par le système même si la commande est tuée. Aucun fichier de verrou à nettoyer. Linux seulement ; deux conteneurs au réseau séparé ne se verraient pas.
+- **Refus supplémentaires** : base sans aucune mise à jour enregistrée, ou `STORAGE_DIR` vide alors que la base a des médias (mauvaise adresse, disque débranché). Sinon des sauvegardes vides finiraient par chasser les bonnes. `BACKUP_DIR` n'est jamais créé par la commande, pour la même raison. Lancée en root sur un dossier qui n'est pas à root : refusée.
+- **`npm run restore`** exige une base et un dossier vides, et ne supprime rien. Fichiers copiés à part, base en une transaction, puis fichiers mis en place : un échec avant la fin laisse tout comme avant.
+- **Secrets** : mot de passe transmis par l'environnement de `pg_dump`/`pg_restore`, jamais en argument ; leur texte n'est jamais affiché, seulement une explication.
+- **Limites** : un média supprimé par un commerçant pendant la sauvegarde peut rester dans la base copiée sans son fichier (compté à la restauration). Le contrôle des fichiers compare leur nombre et leur taille, pas leur contenu. Personne n'est prévenu si une sauvegarde de nuit échoue. systemd n'a pas pu être essayé.
+- **Tests** : `src/server/db/backup/*.t64.test.ts`, dont un aller-retour sur un vrai PostgreSQL (passé si PostgreSQL n'est pas installé).

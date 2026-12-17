@@ -22,7 +22,7 @@ cp .env.example .env.local  # valeurs factices : base PGlite en mémoire, Xibo s
 npm run dev                 # ouvre l'app sur http://localhost:3000
 ```
 
-Autres commandes : `npm run check` (lint + types + tests), `npm run build`, `npm run mock:xibo` (Xibo simulé), `npm run db:generate` (génère une migration SQL après un changement de `src/server/db/schema.ts`), `npm run db:migrate` (met la base de `.env.local` à jour : indispensable avec PostgreSQL, à l'installation et à chaque nouvelle version), `npm run db:seed` (données de démonstration : 2 clients, 1 admin, écrans, médias, campagnes ; à lancer avec `DATABASE_URL=pglite:./.pglite/dev` pour les garder ; refuse une base PostgreSQL sauf avec `-- --force-postgres`).
+Autres commandes : `npm run check` (lint + types + tests), `npm run build`, `npm run mock:xibo` (Xibo simulé), `npm run db:generate` (génère une migration SQL après un changement de `src/server/db/schema.ts`), `npm run db:migrate` (met la base de `.env.local` à jour : indispensable avec PostgreSQL, à l'installation et à chaque nouvelle version), `npm run backup` et `npm run restore` (sauvegarde et restauration, PostgreSQL seulement : voir `docs/installation.md`), `npm run db:seed` (données de démonstration : 2 clients, 1 admin, écrans, médias, campagnes ; à lancer avec `DATABASE_URL=pglite:./.pglite/dev` pour les garder ; refuse une base PostgreSQL sauf avec `-- --force-postgres`).
 
 ## Connexion
 
