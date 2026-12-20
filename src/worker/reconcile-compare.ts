@@ -147,7 +147,7 @@ export interface ObservedScreen {
    * d'utilisation de Xibo). `own` : celle de l'écran (numéro enregistré ou nom
    * stable, règle T76) ; sinon, faite à la main. Absent = non lu.
    */
-  playlistLayouts?: { campaignId: number | null; own: boolean }[];
+  playlistLayouts?: { campaignId: number | null; own: boolean; layoutId?: number }[];
   /** Événements qui visent le groupe dédié ; `null` = non lus (groupe absent). */
   events: ObservedEvent[] | null;
   /** Créneau « Always » de Xibo ; `null` = introuvable. */
@@ -254,14 +254,50 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
       { playlistId: expected.playlistId },
     );
   }
+  // Événements de l'écran (null : planning non lu, groupe absent). T29 : un
+  // événement sans groupes d'écrans lisibles n'est rattaché à cet écran que
+  // s'il porte un identifiant que notre base connaît pour lui (événement d'une
+  // campagne ou d'une diffusion express de l'écran, ou campagne propre de son
+  // layout). Sinon (GET /schedule qui ignorerait ses filtres : événement d'un
+  // autre client), il est ignoré : jamais d'« événement inconnu ».
+  const ownEventIds = new Set([
+    ...expected.campaigns.flatMap((c) => c.recordedEventIds),
+    ...expected.express.flatMap((x) => (x.xiboEventId === null ? [] : [x.xiboEventId])),
+  ]);
+  const events =
+    observed.events?.filter((e) =>
+      e.displayGroupIds === null
+        ? ownEventIds.has(num(e.eventId)) || (e.campaignId !== null && num(e.campaignId) === expected.layoutCampaignId)
+        : e.displayGroupIds.includes(expected.displayGroupId),
+    ) ?? null;
+  const always = events === null ? null : findAlways(events, expected, observed);
+
   if (!observed.layoutFound) {
-    add(
-      "layout_missing",
-      "",
-      "objects",
-      `la mise en page plein écran (layout n° ${expected.layoutId}) est introuvable dans Xibo. Relancer la préparation de l'écran.`,
-      { layoutId: expected.layoutId },
-    );
+    // T79a : mise en page recréée (T76/T77a) qui diffuse la liste avec son
+    // événement « toujours » : l'écran diffuse quand même, mais les numéros
+    // enregistrés sont faux. Reste un écart à corriger.
+    const recreated =
+      expected.clientActive !== false && always?.own !== undefined && num(always.own.campaignId) !== expected.layoutCampaignId
+        ? (observed.playlistLayouts ?? []).find((l) => l.own && l.campaignId !== null && num(l.campaignId) === num(always.own!.campaignId))
+        : undefined;
+    if (recreated) {
+      const recreatedLayoutId = recreated.layoutId !== undefined && Number.isInteger(recreated.layoutId) ? recreated.layoutId : null;
+      add(
+        "layout_missing",
+        "",
+        "objects",
+        `la mise en page plein écran enregistrée (layout n° ${expected.layoutId}) est introuvable dans Xibo, mais l'écran diffuse quand même sa liste avec une mise en page recréée (${recreatedLayoutId !== null ? `layout n° ${recreatedLayoutId}, ` : ""}campagne Xibo n° ${num(always!.own!.campaignId)}). Relancer la préparation de l'écran pour réenregistrer ses numéros.`,
+        { layoutId: expected.layoutId, stillShowing: 1, ...(recreatedLayoutId !== null ? { recreatedLayoutId } : {}) },
+      );
+    } else {
+      add(
+        "layout_missing",
+        "",
+        "objects",
+        `la mise en page plein écran (layout n° ${expected.layoutId}) est introuvable dans Xibo. Relancer la préparation de l'écran.`,
+        { layoutId: expected.layoutId },
+      );
+    }
   }
 
   // 2. Contenu publié de la playlist dédiée (comparé par média, nombre d'occurrences compris).
@@ -310,29 +346,14 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
     }
   }
 
-  // 3. Planning du groupe dédié.
-  if (observed.events === null) {
+  // 3. Planning du groupe dédié (événements de l'écran : voir plus haut).
+  if (events === null || always === null) {
     // Groupe absent : déjà signalé ; le planning n'a pas pu être lu.
     skipped.push("events");
     return { drifts, skipped };
   }
-  // T29 : un événement sans groupes d'écrans lisibles n'est rattaché à cet
-  // écran que s'il porte un identifiant que notre base connaît pour lui
-  // (événement d'une campagne ou d'une diffusion express de l'écran, ou campagne
-  // propre de son layout). Sinon (GET /schedule qui ignorerait ses filtres :
-  // événement d'un autre client), il est ignoré : jamais d'« événement inconnu ».
-  const ownEventIds = new Set([
-    ...expected.campaigns.flatMap((c) => c.recordedEventIds),
-    ...expected.express.flatMap((x) => (x.xiboEventId === null ? [] : [x.xiboEventId])),
-  ]);
-  const events = observed.events.filter((e) =>
-    e.displayGroupIds === null
-      ? ownEventIds.has(num(e.eventId)) || (e.campaignId !== null && num(e.campaignId) === expected.layoutCampaignId)
-      : e.displayGroupIds.includes(expected.displayGroupId),
-  );
   const present = new Set(events.map((e) => num(e.eventId)));
 
-  const always = findAlways(events, expected, observed);
   if (always.unsure) skipped.push("events:always");
   // T32 : client désactivé → la diffusion permanente est retirée exprès.
   else if (!always.own && !always.byHand && expected.clientActive !== false) {

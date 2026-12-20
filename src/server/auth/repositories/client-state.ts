@@ -483,14 +483,17 @@ export async function latestClientStateJobs(
     .from(jobs)
     .where(and(eq(jobs.clientId, clientId), eq(stateAtKey, latest.at), eq(stateMarkerKey, latest.marker)))
     .orderBy(jobs.createdAt, jobs.id);
-  const { carried, superseded } =
+  const { carried, superseded, lastReal } =
     latest.marker === "inactive"
       ? await carriedOverScreenJobs(tx, clientId, rows, ownedSet)
-      : { carried: [] as Job[], superseded: new Set<string>() };
+      : { carried: [] as Job[], superseded: new Set<string>(), lastReal: new Map<string, Job>() };
   // T33e (tour 2) : tâches du suivi sur un écran quitté dont l'historique est
   // plus récent que ce suivi (écran rendu au client puis reparti) : c'est cet
   // historique qui compte (`carried`), pas l'ancienne tâche.
-  const tracked = rows.filter((j) => typeof j.payload.screenId !== "string" || !superseded.has(j.payload.screenId));
+  // T79a : arrêt « sauté » d'un écran quitté → issue du nettoyage de l'écran (`withSkippedStops`).
+  const tracked = (
+    latest.marker === "inactive" ? withSkippedStops(rows, lastReal, ownedSet) : rows
+  ).filter((j) => typeof j.payload.screenId !== "string" || !superseded.has(j.payload.screenId));
   const all = [
     ...carried,
     ...(latest.marker === "inactive" ? await withLaterRemovals(tx, clientId, tracked) : tracked),
@@ -609,7 +612,7 @@ async function carriedOverScreenJobs(
   clientId: string,
   rows: readonly Job[],
   owned: ReadonlySet<string>,
-): Promise<{ carried: Job[]; superseded: Set<string> }> {
+): Promise<{ carried: Job[]; superseded: Set<string>; lastReal: Map<string, Job> }> {
   // Date de la tâche du suivi la plus récente, par écran.
   const inLatest = new Map<string, number>();
   for (const j of rows) {
@@ -625,6 +628,8 @@ async function carriedOverScreenJobs(
         eq(jobs.clientId, clientId),
         eq(jobs.type, "prepare_screen"),
         or(isNull(jobs.error), ne(jobs.error, JOB_REPLACED_BY_ASSIGNMENT)),
+        // T79a : un arrêt « sauté » n'a rien fait sur l'écran : la tâche d'avant compte.
+        notSkippedStop,
         // Écran encore dans notre base, qui n'est plus à ce client.
         exists(
           tx
@@ -636,6 +641,7 @@ async function carriedOverScreenJobs(
     )
     .orderBy(screenIdKey, desc(jobs.createdAt), desc(jobs.id));
   const superseded = new Set<string>();
+  const lastReal = new Map(lastPerScreen.map((j) => [j.payload.screenId as string, j]));
   const candidates = lastPerScreen
     .filter((j) => {
       const screenId = j.payload.screenId;
@@ -649,7 +655,7 @@ async function carriedOverScreenJobs(
     })
     // Rendue « en échec » : son issue vient du nettoyage de l'écran (voir plus haut).
     .map((j): Job => ({ ...j, status: "failed" }));
-  if (candidates.length === 0) return { carried: [], superseded };
+  if (candidates.length === 0) return { carried: [], superseded, lastReal };
   // Seulement les écrans dont le nettoyage n'a pas réussi depuis (absents de
   // `cleanup` = aucune tâche plus récente connue → nettoyés, voir `jobOutcome`).
   const cleanup = await cleanupOfScreensElsewhere(tx, candidates, owned);
@@ -659,7 +665,7 @@ async function carriedOverScreenJobs(
       return state === "failed" || state === "running";
     })
     .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime());
-  return { carried, superseded };
+  return { carried, superseded, lastReal };
 }
 
 /**
@@ -672,6 +678,43 @@ async function carriedOverScreenJobs(
  */
 function stoppedScreen(j: Pick<Job, "status" | "steps">): boolean {
   return j.status === "succeeded" && j.steps.some((s) => s.key === SUSPEND_STEP_KEY && s.status === "succeeded");
+}
+
+/**
+ * T79a : tâche réussie dont l'arrêt a été SAUTÉ (étape `SUSPEND_STEP_KEY` pas
+ * faite : écran plus à ce client quand elle a tourné, ou pas préparé). Elle
+ * n'a rien changé sur l'écran.
+ */
+function skippedStop(j: Pick<Job, "status" | "steps">): boolean {
+  return j.status === "succeeded" && j.steps.some((s) => s.key === SUSPEND_STEP_KEY) && !stoppedScreen(j);
+}
+
+/** Même règle que `skippedStop`, en SQL : vrai pour toute tâche qui n'est pas un arrêt sauté. */
+const notSkippedStop = sql`NOT (${jobs.status} = 'succeeded'
+  AND jsonb_typeof(${jobs.steps}) = 'array'
+  AND EXISTS (SELECT 1 FROM jsonb_array_elements(${jobs.steps}) s WHERE s ->> 'key' = ${SUSPEND_STEP_KEY})
+  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(${jobs.steps}) s WHERE s ->> 'key' = ${SUSPEND_STEP_KEY} AND s ->> 'status' = 'succeeded'))`;
+
+/**
+ * T79a : écran libéré (ou attribué ailleurs) dans l'instant même où le client
+ * est désactivé. La désactivation a lu l'écran encore à lui : sa tâche d'arrêt
+ * tourne ensuite, voit l'écran parti et réussit sans rien retirer (arrêt
+ * « sauté »). Si la libération échoue, la liste du client reste sur l'écran :
+ * la fiche ne doit pas dire « Tout est arrêté ». Une telle tâche, sur un écran
+ * qui n'est plus au client, est remplacée pour le décompte par la dernière
+ * vraie tâche `prepare_screen` de ce client sur l'écran (`lastReal`, celle qui
+ * a pu y laisser sa liste), rendue « en échec » : son issue vient alors du
+ * nettoyage de l'écran depuis (`cleanupOfScreensElsewhere`, `jobOutcome`),
+ * quel que soit l'ordre de création de la libération et de l'arrêt. Aucune
+ * vraie tâche avant, ou dernier arrêt réussi : la tâche reste réussie.
+ */
+function withSkippedStops(rows: readonly Job[], lastReal: ReadonlyMap<string, Job>, owned: ReadonlySet<string>): Job[] {
+  return rows.map((j): Job => {
+    const screenId = j.payload.screenId;
+    if (j.type !== "prepare_screen" || typeof screenId !== "string" || owned.has(screenId) || !skippedStop(j)) return j;
+    const real = lastReal.get(screenId);
+    return real && real.createdAt.getTime() <= j.createdAt.getTime() && !stoppedScreen(real) ? { ...real, status: "failed" } : j;
+  });
 }
 
 /**
@@ -734,7 +777,8 @@ async function cleanupOfScreensElsewhere(
       error: jobs.error,
     })
     .from(jobs)
-    .where(and(eq(jobs.type, "prepare_screen"), inArray(screenIdKey, ids), sql`${jobs.createdAt} > (${since})`))
+    // T79a : un arrêt « sauté » (de n'importe quel client) n'a ni nettoyé ni remis de liste : ignoré.
+    .where(and(eq(jobs.type, "prepare_screen"), inArray(screenIdKey, ids), sql`${jobs.createdAt} > (${since})`, notSkippedStop))
     // Ordre de création en base (à la microseconde) : le DERNIER retour compte.
     .orderBy(jobs.createdAt, jobs.id);
   for (const id of ids) {

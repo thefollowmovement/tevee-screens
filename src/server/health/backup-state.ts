@@ -21,10 +21,14 @@ export type BackupState =
   | { kind: "none" }
   /** Sauvegarde connue encore récente, mais plus dans le dossier (T75a) : disque débranché, ou dossier changé. */
   | { kind: "missing"; lastAt: Date }
-  /** Le dossier ne contient que des sauvegardes datées dans le futur (T77a) : horloge de la machine fausse, maintenant ou avant. */
-  | { kind: "clock"; lastAt: Date | null }
+  /**
+   * Les sauvegardes lisibles du dossier sont toutes datées dans le futur (T77a) : horloge de la
+   * machine fausse, maintenant ou avant. `unreadableToo` (T79a) : le dossier contient aussi des
+   * sauvegardes illisibles.
+   */
+  | { kind: "clock"; lastAt: Date | null; unreadableToo?: true }
   /** `missing` : en plus, la sauvegarde connue n'est plus dans le dossier. `clock` : en plus, l'horloge (voir ci-dessus). */
-  | { kind: "late"; lastAt: Date | null; missing: boolean; clock?: true }
+  | { kind: "late"; lastAt: Date | null; missing: boolean; clock?: true; unreadableToo?: true }
   | { kind: "ok"; lastAt: Date };
 
 export function backupState(state: ServiceState | null, service: ServiceStatus, now: Date): BackupState {
@@ -35,10 +39,13 @@ export function backupState(state: ServiceState | null, service: ServiceStatus, 
   if (state.backupStatus === "off") return { kind: "off" };
   if (state.backupStatus === "unreadable") return { kind: "unreadable", lastAt, error: state.backupError };
   const missing = state.backupStatus === "none" && lastAt !== null;
-  const clock = state.backupStatus === "future";
+  const unreadableToo = state.backupStatus === "future_unreadable";
+  const clock = state.backupStatus === "future" || unreadableToo;
   const reference = lastAt ?? state.backupMissingSince;
-  if (state.backupLateSince || (reference && isBackupLate(reference, now))) return { kind: "late", lastAt, missing, ...(clock && { clock }) };
-  if (clock) return { kind: "clock", lastAt };
+  if (state.backupLateSince || (reference && isBackupLate(reference, now))) {
+    return { kind: "late", lastAt, missing, ...(clock && { clock }), ...(unreadableToo && { unreadableToo }) };
+  }
+  if (clock) return { kind: "clock", lastAt, ...(unreadableToo && { unreadableToo }) };
   if (!lastAt) return { kind: "none" };
   return { kind: missing ? "missing" : "ok", lastAt };
 }

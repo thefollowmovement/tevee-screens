@@ -26,6 +26,8 @@ export function EtatSauvegarde({
   const missing = backup.kind === "missing" || (backup.kind === "late" && backup.missing);
   // Que des sauvegardes datées dans le futur (T77a) : l'horloge, pas le disque.
   const clock = backup.kind === "clock" || (backup.kind === "late" && backup.clock === true);
+  // T79a : le dossier contient aussi des sauvegardes illisibles : pas « toutes ».
+  const unreadableToo = (backup.kind === "clock" || backup.kind === "late") && backup.unreadableToo === true;
   const dateTime = (template: AdminKey, date: Date) => (
     <ParisTime locale={locale} text={adminDateTime(locale, date)} iso={date.toISOString()} template={template} parentheses={false} />
   );
@@ -40,7 +42,7 @@ export function EtatSauvegarde({
           <p className="font-bold">{t(`admin.backup.${backup.kind}Title`)}</p>
           {backup.lastAt && <p>{dateTime("admin.backup.lastKnown", backup.lastAt)}</p>}
           {missing && <p>{t("admin.backup.missing")}</p>}
-          {clock && <p>{t("admin.backup.clock")}</p>}
+          {clock && <p>{t(unreadableToo ? "admin.backup.clockSome" : "admin.backup.clock")}</p>}
           <p>{t(clock ? "admin.backup.clockHelp" : missing ? "admin.backup.missingHelp" : "admin.backup.help")}</p>
           {backup.kind === "unreadable" && backup.error && (
             <details className="text-sm">
