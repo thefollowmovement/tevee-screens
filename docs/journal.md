@@ -2,6 +2,52 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-20 20:35 — Session automatique
+- Tickets fusionnés (3), tous relecteur **APPROUVÉ** et QA **VALIDÉ**, 1 tour chacun (commit de fusion 85ec3c5) :
+  - **T77a — reprises du programme de fond.**
+    - Alerte d'un écran qui ne s'arrête pas : elle ne dit plus à tort « Rien n'a été supprimé ». Elle dit ce qui a déjà été retiré.
+    - Client réactivé pendant qu'une publication attendait l'écran : avant, elle finissait « échec, client désactivé ». Maintenant elle repart et la liste arrive vraiment dans Xibo ; « Publié » seulement après.
+    - « Relancer l'arrêt » : un cas rare (deux changements d'état au même instant, ou horloge qui recule) faisait perdre le suivi de la fiche. Corrigé.
+    - Vérification des écarts avec Xibo : une mise en page recréée (cas de T76) n'est plus signalée « absente » à tort.
+    - Sauvegardes toutes datées dans le futur : `/admin` parle maintenant de l'horloge de la machine, plus d'un disque débranché.
+  - **T77b — accueil « Mes écrans ».**
+    - Un même nom n'est plus cité deux fois sur la carte d'un écran.
+    - Le gérant d'un seul restaurant est prévenu, comme le responsable, quand une ancienne diffusion express passe peut-être encore sur **son** écran. Il ne voit rien des autres restaurants (testé).
+    - « Aujourd'hui sur vos écrans » : une diffusion express dit « Passe devant tout, y compris : … » quand une campagne est aussi en cours sur le même écran.
+    - En anglais : un seul mot, « Playing now », au lieu de « In progress » et « Live ».
+  - **T78 — petites reprises des pages.**
+    - **Sécurité** : quelqu'un qui se connectait avec l'ancien mot de passe à l'instant exact où il était changé pouvait garder sa session. Ce n'est plus possible (essayé sur un vrai PostgreSQL 16).
+    - Pendant l'envoi d'une confirmation, un lecteur d'écran annonce « Envoi de la demande… ».
+    - Après « Oui, désactiver », le clavier reste sur le message de résultat (plus de retour en haut de page).
+    - Planning sur téléphone : une petite flèche montre que la ligne s'ouvre.
+    - Récapitulatif express : deux écrans au même contenu sont regroupés.
+    - Création d'un utilisateur : l'encadré ne montre plus un ancien mot de passe devenu faux.
+    - Deux points demandés étaient déjà faits depuis T58b (rien changé).
+  - **Vérification** : les trois ensemble, 773 fichiers de tests (13 600 tests), lint, types et construction verts. **Une erreur de ma part** pendant la vérification : j'ai changé de branche dans la copie vérifiée, ce qui l'a vidée 20 secondes. 18 fichiers de tests n'ont pas pu se lancer à ce moment-là ; je les ai relancés seuls avec les tests ajoutés par la QA : tous verts. La leçon est écrite dans `docs/MODE-AUTONOME.md`.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - **T77 découpé** en T77a (programme de fond) et T77b (accueil) ; **T78** créé à partir des petites reprises en attente ; **T79** créé pour les reprises de ces trois tickets.
+  - Anciens tests changés (T77b) : seulement le mot anglais, et un test de l'accueil qui voit maintenant la mention « Passe devant tout ». Le relecteur a confirmé qu'aucun n'est affaibli.
+  - Après « Oui, désactiver », le clavier va sur le message plutôt que sur « Réactiver » : un appui de trop sur Entrée ne réactive rien.
+  - **La vérification automatique de GitHub remarche** (elle était arrêtée depuis le 2026-12-17, paiement). Sur une branche, elle a trouvé 2 rouges dans d'anciens tests, verts ici : un test lent et un test qui peut échouer au hasard. Notés dans T79.
+- **Questions pour Mehdi** (les mêmes ; rien n'est arrêté en attendant) :
+  1. Docker ou systemd sur votre serveur ?
+  2. Où copier les sauvegardes **hors du serveur** ? Et 14 jours, est-ce assez ?
+  3. Quel service extérieur pour surveiller `/api/sante` ?
+  4. Voulez-vous que l'application invite les commerçants par e-mail ?
+  5. Autorisez-vous `npm run backup`, `npm run restore` et `npm run worker` à se lancer avec `node --import tsx` ? Répondre « oui pour import tsx » suffit.
+- À vérifier par Mehdi sur le vrai Xibo, avec des clients et écrans de test (pas de nouvelle mise à jour de la base cette fois) :
+  1. **Le plus important (T77a)** : comme pour T76, supprimer dans Xibo la mise en page `tevee-ecran-…` d'un écran de test, puis relancer sa préparation. Ensuite, sur `/admin`, lancer « Revérifier ». Il ne doit pas dire que la diffusion permanente est « absente du planning ». S'il le dit, me le signaler : Xibo donne alors des numéros différents de ceux attendus.
+  2. (T77a) Même écran : désactiver le client. L'écran doit s'arrêter, et « Revérifier » ne doit plus rien trouver qui passe encore.
+  3. (T77a) Éteindre un écran, publier, désactiver le client, le réactiver, puis rallumer l'écran. La liste doit arriver en entier, et la page dire « Publié » seulement à ce moment-là.
+  4. (T77a) Ajouter à la main, dans Xibo, un deuxième événement « toujours » à un écran de test, puis désactiver le client. Lire l'alerte : elle doit dire ce qui a été retiré et ce qui reste.
+  5. (T78) Se connecter normalement plusieurs fois sur le serveur : la connexion ne doit pas être plus lente qu'avant.
+  6. (T78) Au clavier dans Chrome : sur la fiche d'un client, « Désactiver » puis « Oui, désactiver ». Le clavier doit rester sur le message. Essayer aussi de désactiver un utilisateur quand c'est refusé.
+  7. (T77b) Sur l'accueil d'un écran qui a une campagne en cours, lancer une diffusion express : « Aujourd'hui » doit dire « Passe devant tout, y compris : … ».
+  8. Toujours valables : les essais 1 à 7 de l'entrée du 2026-12-17 15:20.
+- Prochain ticket : **T79** (petites reprises), puis les derniers points de **T14**.
+
 ## 2026-12-17 15:20 — Session automatique
 - Tickets fusionnés (4), tous relecteur **APPROUVÉ** et QA **VALIDÉ** (commit de fusion 21ce111) :
   - **T76 — un écran dit « arrêté » qui diffusait encore** (1 tour). Défaut ancien, trouvé pendant la relecture de T68.
