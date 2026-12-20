@@ -319,7 +319,7 @@ describe("qui voit quoi", () => {
     const b = await render("ecrans");
     expect(lines(b)).toEqual([
       "09:00 – 12:00 · Galette secrète Écrans : Four secret En cours",
-      "10:00 – 11:00 · Diffusion express : Pain secret Écrans : Four secret En cours",
+      "10:00 – 11:00 · Diffusion express : Pain secret Écrans : Four secret En cours Passe devant tout, y compris : Galette secrète.",
     ]);
     for (const secret of ["Soldes", "Montmartre", "Vitrine", "Terrasse"]) expect(b).not.toContain(secret);
   });
