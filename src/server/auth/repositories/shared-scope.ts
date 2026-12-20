@@ -43,7 +43,8 @@ export interface SharedAccess {
   otherScreenCount: number;
 }
 
-function ownScreenIds(tx: Executor, scope: Scope) {
+/** Sous-requête : écrans du périmètre (gérant : de ses restaurants seulement). */
+export function ownScreenIds(tx: Executor, scope: Scope) {
   return tx.select({ id: screens.id }).from(screens).where(screenScopeCondition(scope));
 }
 

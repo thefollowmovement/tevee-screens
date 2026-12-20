@@ -37,10 +37,10 @@ it("T75b, sans jamais compter sur le focus (Safari) : toucher ailleurs ou Échap
   );
   const [midi, gouter] = ["Midi, jeudi", "Goûter, jeudi"].map((name) => screen.getByRole("button", { name })) as [HTMLElement, HTMLElement];
   const open = () => [midi, gouter].map((b) => b.getAttribute("aria-expanded") === "true");
-  // Un appui comme Safari l'envoie : jamais de focus, donc jamais de perte de focus.
+  // Un appui comme Safari l'envoie : jamais de focus, donc jamais de perte de focus ; `detail` vaut 1 (doigt ou souris).
   const press = (target: Element) => {
     fireEvent.pointerDown(target);
-    fireEvent.click(target);
+    fireEvent.click(target, { detail: 1 });
   };
   press(midi);
   expect(document.activeElement).toBe(document.body);

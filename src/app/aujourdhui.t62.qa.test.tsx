@@ -371,7 +371,7 @@ describe("comptes", () => {
     await openSpace(f.ids.A);
     const a = await bothPages();
     expect(a.today).toEqual(a.planning);
-    expect(lines(a.html)[0]).toMatch(/^9:00.AM – 12:00.PM · Matinée Screens: Bar, Terrasse In progress$/);
+    expect(lines(a.html)[0]).toMatch(/^9:00.AM – 12:00.PM · Matinée Screens: Bar, Terrasse Playing now$/);
     await openSpace(f.ids.B);
     const b = await bothPages();
     expect(b.today).toEqual(b.planning);

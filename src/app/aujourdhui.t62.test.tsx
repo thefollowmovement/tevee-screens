@@ -371,7 +371,7 @@ describe("en anglais", () => {
     await as("a");
     const space = (l: string) => l.replace(/[\u00a0\u202f]/g, " ");
     expect(lines(await block()).map(space)).toEqual([
-      "All day · House Screens: Bar In progress",
+      "All day · House Screens: Bar Playing now",
       "7:00 AM – 9:00 AM · Breakfast Screens: Bar Finished",
       "10:00 AM – 11:00 AM · Express broadcast: Promo café Screens: Vitrine Getting ready",
       "6:00 PM – midnight · Sales Screens: Bar, Vitrine Upcoming",

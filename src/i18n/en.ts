@@ -191,7 +191,7 @@ export const en: Dictionary = {
   "screens.seeSchedule": "See the schedule",
   "screens.nothingToday": "Nothing scheduled today",
   "screens.slot.past": "Finished",
-  "screens.slot.live": "In progress",
+  "screens.slot.live": "Playing now",
   "screens.slot.preparing": "Getting ready",
   // T69 : campagne à son heure, mais dont la dernière mise à jour des écrans n'a pas abouti.
   "screens.slot.updating": "Updating",
@@ -201,6 +201,9 @@ export const en: Dictionary = {
   "screens.slot.upcoming": "Upcoming",
   "screens.slotNote.outdated": "The campaign may still be playing, without your latest changes.",
   "screens.slotNote.past": "This time slot may not have played as planned: your screens hadn't finished updating.",
+  // T77b : diffusion express en cours sur le même écran qu'une campagne, ou reprise à une diffusion plus ancienne.
+  "screens.slotNote.ahead": "Plays ahead of everything, including: {names}.",
+  "screens.slotNote.replaces": "Replaces an older express broadcast on: {names}.",
   "screens.moreToday.one": "And {count} more time slot today, shown in the schedule.",
   "screens.moreToday.other": "And {count} more time slots today, shown in the schedule.",
   "screens.todayUnavailable": "Today's schedule couldn't be displayed. Reload the page in a moment.",
@@ -842,7 +845,7 @@ export const en: Dictionary = {
   "express.screenState.offline": "Offline",
   "express.screenState.missing": "Screen not found",
   "express.screenState.unknown": "Status unknown for now",
-  "expressStatus.live": "Live",
+  "expressStatus.live": "Playing now",
   "expressStatus.preparing": "Getting ready",
   "expressStatus.ended": "Finished",
   "expressStatus.cancelled": "Stopped",
@@ -851,7 +854,7 @@ export const en: Dictionary = {
   "expressStatus.failed": "Couldn't start",
   // T74 : lancement demandé, réponse perdue ; même règle que « Mes écrans ».
   "expressStatus.updating": "Updating",
-  "expressStatus.uncertain": "May be live",
+  "expressStatus.uncertain": "May be playing",
   "express.unconfirmed": "Launch not confirmed yet: this broadcast may already be playing on your screens.",
   "express.uncertain": "The launch couldn't be confirmed: this broadcast may be playing on your screens, until its end time at the latest.",
   "express.liveWarning":
