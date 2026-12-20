@@ -108,6 +108,20 @@ it("T75a, dossier qui ne contient plus la sauvegarde connue : averti avant 26 h,
   expect(s.text).toMatch(/^Attention : pas de sauvegarde depuis plus de 26 heures\. Dernière sauvegarde connue : .*disque débranché \?/);
 });
 
+it("T77a, que des sauvegardes datées dans le futur : l'horloge de la machine, jamais le disque ; en anglais aussi", async () => {
+  for (const patch of [{ backupLastAt: ago(60) }, { backupMissingSince: ago(60) }, { backupLastAt: ago(27 * 60) }, { backupMissingSince: ago(27 * 60) }]) {
+    await setup({ backupStatus: "future", ...patch });
+    const s = await section();
+    expect(s.alert).toBe(true);
+    expect(s.text).toMatch(/^Attention : .*datées dans le futur : l'horloge du serveur est ou a été fausse\. À faire sur le serveur : vérifier la date et l'heure/);
+    expect(s.text).not.toMatch(/disque|aucune pour l'instant/);
+    expect(s.text.includes("depuis plus de 26 heures")).toBe(Object.values(patch)[0]! < ago(26 * 60));
+    expect(s.text.includes("Dernière sauvegarde connue")).toBe("backupLastAt" in patch);
+  }
+  await f.handle.db.update(users).set({ locale: "en" });
+  expect((await section()).text).toMatch(/^Warning: .*dated in the future: the server's clock is or was wrong\. To do on the server: check the date and time/);
+});
+
 it("dossier illisible : avertissement, cause repliée et échappée, dernière sauvegarde connue", async () => {
   await setup({ backupStatus: "unreadable", backupLastAt: ago(60), backupError: "droits insuffisants pour lire /x/<b>" });
   const s = await section();

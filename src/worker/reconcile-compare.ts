@@ -142,6 +142,12 @@ export interface ObservedScreen {
   /** Widgets de la playlist dédiée ; `null` = playlist absente. */
   playlistWidgets: ObservedWidget[] | null;
   layoutFound: boolean;
+  /**
+   * T77a : mises en page qui diffusent réellement la playlist dédiée (rapport
+   * d'utilisation de Xibo). `own` : celle de l'écran (numéro enregistré ou nom
+   * stable, règle T76) ; sinon, faite à la main. Absent = non lu.
+   */
+  playlistLayouts?: { campaignId: number | null; own: boolean }[];
   /** Événements qui visent le groupe dédié ; `null` = non lus (groupe absent). */
   events: ObservedEvent[] | null;
   /** Créneau « Always » de Xibo ; `null` = introuvable. */
@@ -161,15 +167,53 @@ export function isScopeSkipped(scope: string, skipped: readonly string[]): boole
 
 const num = (value: unknown): number => Number(value);
 
-/** Événement « toujours » de l'écran (même règle que la préparation T06a). */
+/**
+ * Événement de la forme « toujours », sur cet écran seulement (même règle que la
+ * préparation T06a). Sa campagne reste à vérifier : c'est elle qui dit s'il est à l'écran.
+ */
 function isAlwaysEvent(e: ObservedEvent, expected: ExpectedScreen, alwaysDayPartId: number | null): boolean {
   return (
     num(e.eventTypeId) === LAYOUT_EVENT_TYPE &&
-    num(e.campaignId) === expected.layoutCampaignId &&
     ((alwaysDayPartId !== null && num(e.dayPartId) === alwaysDayPartId) || num(e.isAlways) === 1) &&
     num(e.isPriority) === 0 &&
     (e.displayGroupIds === null || e.displayGroupIds.every((g) => g === expected.displayGroupId))
   );
+}
+
+interface AlwaysEvents {
+  /** L'événement « toujours » de l'écran. */
+  own?: ObservedEvent;
+  /** T77a : un événement posé à la main, inconnu de l'application, diffuse quand même la liste de l'écran. */
+  byHand?: ObservedEvent;
+  /** T77a : un événement de cette forme est peut-être celui de l'écran, Xibo ne dit pas lequel. */
+  unsure: boolean;
+}
+
+/**
+ * Cherche l'événement « toujours » de l'écran : campagne enregistrée d'abord ;
+ * s'il manque, celui d'une mise en page recréée qui diffuse réellement sa
+ * playlist (T77a, même idée que T76 dans la préparation). `events` : ceux qui
+ * visent le groupe de l'écran, jamais ceux d'un autre.
+ */
+function findAlways(events: ObservedEvent[], expected: ExpectedScreen, observed: ObservedScreen): AlwaysEvents {
+  const always = events.filter((e) => isAlwaysEvent(e, expected, observed.alwaysDayPartId)).sort((a, b) => a.eventId - b.eventId);
+  const saved = always.find((e) => num(e.campaignId) === expected.layoutCampaignId);
+  if (saved) return { own: saved, unsure: false };
+  const layouts = observed.playlistLayouts ?? [];
+  const shows = (own: boolean) => {
+    const campaignIds = new Set(layouts.filter((l) => l.own === own).map((l) => l.campaignId));
+    return always.find((e) => e.campaignId !== null && campaignIds.has(num(e.campaignId)));
+  };
+  const unreadable = (id: number | null) => id === null || !Number.isInteger(id);
+  const own = shows(true);
+  const byHand = own ? undefined : shows(false);
+  return {
+    own,
+    byHand,
+    unsure:
+      !own && !byHand && always.length > 0 && layouts.length > 0 &&
+      (always.some((e) => unreadable(e.campaignId)) || layouts.some((l) => unreadable(l.campaignId))),
+  };
 }
 
 /**
@@ -288,11 +332,10 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
   );
   const present = new Set(events.map((e) => num(e.eventId)));
 
-  const alwaysEvents = events
-    .filter((e) => isAlwaysEvent(e, expected, observed.alwaysDayPartId))
-    .sort((a, b) => a.eventId - b.eventId);
+  const always = findAlways(events, expected, observed);
+  if (always.unsure) skipped.push("events:always");
   // T32 : client désactivé → la diffusion permanente est retirée exprès.
-  if (alwaysEvents.length === 0 && expected.clientActive !== false) {
+  else if (!always.own && !always.byHand && expected.clientActive !== false) {
     add(
       "always_event_missing",
       "",
@@ -301,9 +344,10 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
       { displayGroupId: expected.displayGroupId, layoutId: expected.layoutId },
     );
   }
-  const ownAlways = alwaysEvents[0]?.eventId;
   // T32 : client désactivé → rien ne doit rester au planning de ses écrans.
   const inactive = expected.clientActive === false;
+  // Posé à la main : signalé comme inconnu (plus bas), ou comme encore présent si le client est désactivé.
+  const ownAlways = (always.own ?? (inactive ? always.byHand : undefined))?.eventId;
   const stillShowing = (ref: string, scope: string, what: string, details: Drift["details"]) =>
     add(
       "inactive_client_still_showing",

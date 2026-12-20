@@ -34,9 +34,10 @@ import {
   media,
   screens,
 } from "@/server/db/schema";
-import type { XiboClient, XiboScheduleEvent } from "@/server/xibo";
+import type { XiboClient, XiboLayoutUsage, XiboScheduleEvent } from "@/server/xibo";
 import type { WorkerDeps } from "./deps";
 import { logNamedError } from "./log-text";
+import { isScreenLayout, screenObjectName } from "./jobs/prepare-screen";
 import { guardXiboWrites } from "./jobs/screen-guard";
 import { loneUntimedItem } from "./jobs/video-loop";
 import { ALERT_MESSAGE_MAX_LENGTH, truncateGraphemes } from "./text";
@@ -375,22 +376,19 @@ export async function readAlwaysDayPartId(xibo: XiboClient): Promise<number | nu
  *   2. Sinon (playlist absente, ou layout qui ne la diffuse plus) :
  *      `GET /layout/status/{layoutId}` (404 → absent).
  * Une réponse illisible lève une erreur : l'écran est sauté, aucun écart.
+ * `using` : le rapport d'utilisation (vide si la playlist est absente).
  */
-async function isScreenLayoutPresent(xibo: XiboClient, layoutId: number, playlistId: number | null): Promise<boolean> {
-  if (playlistId !== null) {
-    const using = await xibo.listLayoutsUsingPlaylist(playlistId);
-    if (using.some((l) => Number(l.layoutId) === layoutId)) return true;
-  }
-  return xibo.isLayoutPresent(layoutId);
+async function isScreenLayoutPresent(xibo: XiboClient, layoutId: number, using: XiboLayoutUsage[]): Promise<boolean> {
+  return using.some((l) => l.layoutId === layoutId) || xibo.isLayoutPresent(layoutId);
 }
 
 /** Lit dans Xibo les objets dédiés d'un écran. Lève une erreur si une lecture échoue (écran sauté). */
 export async function readObserved(
   xibo: XiboClient,
-  expected: Pick<ExpectedScreen, "displayGroupId" | "playlistId" | "layoutId" | "xiboDisplayId">,
+  expected: Pick<ExpectedScreen, "screenId" | "displayGroupId" | "playlistId" | "layoutId" | "xiboDisplayId">,
   alwaysDayPartId: number | null,
 ): Promise<ObservedScreen> {
-  const { displayGroupId, playlistId, layoutId, xiboDisplayId } = expected;
+  const { screenId, displayGroupId, playlistId, layoutId, xiboDisplayId } = expected;
   const groupFound = (await xibo.listDisplayGroups({ displayGroupId })).some(
     (g) => Number(g.displayGroupId) === displayGroupId,
   );
@@ -403,7 +401,8 @@ export async function readObserved(
   const playlist = (await xibo.listPlaylists({ playlistId, withWidgets: true })).find(
     (p) => Number(p.playlistId) === playlistId,
   );
-  const layoutFound = await isScreenLayoutPresent(xibo, layoutId, playlist ? playlistId : null);
+  const using = playlist ? await xibo.listLayoutsUsingPlaylist(playlistId) : [];
+  const layoutFound = await isScreenLayoutPresent(xibo, layoutId, using);
   return {
     displayGroupFound: groupFound,
     displayInGroup,
@@ -414,6 +413,11 @@ export async function readObserved(
         }))
       : null,
     layoutFound,
+    // T77a : même lecture que ci-dessus, aucun appel de plus.
+    playlistLayouts: using.map((l) => ({
+      campaignId: l.campaignId ?? null,
+      own: isScreenLayout(l, layoutId, screenObjectName(screenId), playlist!.name),
+    })),
     events,
     alwaysDayPartId,
   };

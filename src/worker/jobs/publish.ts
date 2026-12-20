@@ -680,6 +680,12 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
   // depuis l'envoi. Jamais « Publié » pour une liste vide ou incomplète. Écran encore hors ligne :
   // elle attend ; si le client est réactivé avant, la préparation fait refaire l'envoi (T58c).
   if (entries === null && !(await publishedListInXibo(c))) {
+    if (await isJobClientActive(run)) {
+      // T77a : réactivé pendant ces lectures. La liste demandée n'est plus dans Xibo :
+      // la marque ne vaut plus rien, la fabrication reprend et la liste part en entier.
+      await clearSentMark(run);
+      return toQueue({ step: "build" });
+    }
     await run.setSteps(stepsOf({ sent: "failed" }), null);
     return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
   }
