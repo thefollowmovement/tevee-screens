@@ -194,6 +194,11 @@ const visible = (html: string) =>
     .replace(/[  ]/g, " ")
     .replace(/\s+/g, " ");
 
+/** Identifiants aléatoires (UUID) masqués : ils peuvent contenir n'importe quels chiffres (T79b). */
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const withoutIds = (html: string) => html.replace(UUID, "<id>");
+const ID_WITH_500 = "00000500-0000-4000-8000-000000000500";
+
 const listPage = async (searchParams: Record<string, string> = {}) => {
   const { default: Page } = await import("./(client)/campagnes/page");
   return render(() => Page({ params: Promise.resolve({}), searchParams: Promise.resolve(searchParams) } as never));
@@ -417,18 +422,28 @@ describe("QA T16b2 : messages techniques et campagne en cours de suppression", (
       payload: { campaignId: ids.happy },
       createdByRole: "client",
     });
+    // T79b : un identifiant tiré au hasard peut contenir « 500 » (vu sur GitHub) ;
+    // en voici un, écrit exprès, pour que ce cas soit vérifié à chaque fois.
+    await addCampaign(
+      { id: ID_WITH_500, clientId: f.ids.A, name: "Brunch", frequency: "daily", startTime: "10:00", endTime: "12:00", startDate: "2026-01-01" },
+      [ids.promo],
+      [ids.terrasse],
+    );
     await setLocale(f.ids.userA, "en");
     await as("a");
     const html = await listPage();
     expectEnglishPage("liste", html);
     expect(visible(html)).toContain(en["campaignSync.failed"]);
-    expect(html).not.toMatch(/500|token|introuvable|layout/i);
+    expect(html).toContain(ID_WITH_500);
+    // Ni dans le texte visible, ni dans un attribut (libellé lu, bulle) : seuls les identifiants sont masqués.
+    expect(visible(html)).not.toMatch(/500|token|introuvable|layout/i);
+    expect(withoutIds(html)).not.toMatch(/500|token|introuvable|layout/i);
     expect(html).toContain('aria-label="Retry the update of “Happy hour”"');
     // Français : générique français, jamais le texte brut non plus.
     await setLocale(f.ids.userA, "fr");
     const htmlFr = await listPage();
     expect(visible(htmlFr)).toContain(fr["campaignSync.failed"]);
-    expect(htmlFr).not.toMatch(/HTTP 500|token/i);
+    expect(withoutIds(htmlFr)).not.toMatch(/HTTP 500|token/i);
   });
 
   it("campagne en cours de suppression : état, note et page « modifier » en anglais ; actions refusées en anglais", async () => {

@@ -8,7 +8,7 @@
 // écrans : notre base est la source de vérité. Règles (contenu montré,
 // diffusions annulées, filtres) : docs/decisions.md, « T11a ».
 import "server-only";
-import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
+import { DEFAULT_LOCALE, translate, translatePlural, type Locale } from "@/i18n";
 import { getDataAccess, type AccessContext, type Campaign, type DataAccess, type ExpressBroadcast, type ExpressLatestJob } from "@/server/auth";
 import { hasAired, mayAirNow } from "@/server/campaigns/airing";
 import { occurrences, type Occurrence } from "@/server/campaigns/occurrences";
@@ -83,6 +83,16 @@ function weekOccurrences(campaign: Campaign, frame: PlanningWeekFrame): Occurren
     console.warn(`Planning : règle de la campagne ${campaign.id} non calculable, campagne ignorée.`);
     return null;
   }
+}
+
+/** Noms cités au plus dans une mention de l'accueil (T79b) : la carte reste lisible sur téléphone. */
+const NOTE_NAMES_MAX = 3;
+
+/** « A, B, C et 2 autres » : les premiers noms, puis le nombre des suivants (T79b). */
+export function nameList(locale: Locale, names: readonly string[]): string {
+  if (names.length <= NOTE_NAMES_MAX) return names.join(", ");
+  const more = translatePlural(locale, "screens.slotNote.more", names.length - NOTE_NAMES_MAX);
+  return `${names.slice(0, NOTE_NAMES_MAX).join(", ")} ${more}`;
 }
 
 /** Ordre de création (puis identifiant) : la couleur d'une campagne ne dépend pas de la semaine. */
@@ -257,8 +267,13 @@ export async function loadPlanningWeek(
     for (const id of b.screenIds) addNow(id, { sourceId: b.id, name: expressName(b), level: "express", sure: false });
   }
   const expressSources: PlanningSource[] = [];
-  /** Écrans repris, pour de bon, à une diffusion encore en cours ailleurs (T77b). */
-  const handedOver = new Set<string>();
+  /**
+   * Écrans repris, pour de bon, à une diffusion encore en cours ailleurs (T77b) :
+   * l'écran, et l'instant où l'ancienne a cessé d'y passer (celui où la plus
+   * récente l'a repris : `releasedAt` vaut son heure de début).
+   */
+  const handedOver: { screenId: string; from: Date; until: Date }[] = [];
+  const startOf = new Map(broadcasts.map((b) => [b.id, b.startsAt]));
   for (const b of [...broadcasts].sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime() || (x.id < y.id ? -1 : 1))) {
     // Sur chaque écran, la diffusion s'arrête à sa fin ou quand une plus récente le reprend.
     const passed = (periods.get(b.id) ?? [])
@@ -281,7 +296,7 @@ export async function loadPlanningWeek(
         const sure = p.end > now;
         // Écran repris par une diffusion plus récente : libéré seulement quand la mise à jour a abouti.
         if (sure || mayLinger(b, expressJobs.get(b.id))) addNow(p.screenId, { sourceId: b.id, name: expressName(b), level: "express", sure });
-        else if (passed.some((other) => other.end > now)) handedOver.add(p.screenId);
+        else if (passed.some((other) => other.end > now)) handedOver.push({ screenId: p.screenId, from: b.startsAt, until: p.end });
       }
     }
     const considered = target ? passed.filter((p) => target.has(p.screenId)) : passed;
@@ -309,9 +324,13 @@ export async function loadPlanningWeek(
   for (const source of expressSources) {
     const on = screens.filter((s) => nowByScreen[s.id]?.some((e) => e.sourceId === source.sourceId && e.sure));
     const campaigns = on.flatMap((s) => nowByScreen[s.id]!.filter((e) => e.level !== "express" && e.sure).map((e) => e.name));
-    const replaced = on.filter((s) => handedOver.has(s.id)).map((s) => s.name);
+    // T79b : seulement si l'ancienne passait encore sur cet écran quand celle-ci a commencé.
+    const startsAt = startOf.get(source.sourceId)!;
+    const replaced = on
+      .filter((s) => handedOver.some((h) => h.screenId === s.id && h.from <= startsAt && startsAt <= h.until))
+      .map((s) => s.name);
     const say = (key: "screens.slotNote.ahead" | "screens.slotNote.replaces", names: string[]) =>
-      names.length > 0 ? [translate(locale, key, { names: [...new Set(names)].join(", ") })] : [];
+      names.length > 0 ? [translate(locale, key, { names: nameList(locale, [...new Set(names)]) })] : [];
     source.overlap = [...say("screens.slotNote.ahead", campaigns), ...say("screens.slotNote.replaces", replaced)].join(" ") || null;
   }
 
