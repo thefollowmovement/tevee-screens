@@ -88,8 +88,33 @@ export async function setClientActiveWithJobs(
   if (existing.active === active) return { client: client!, changed: false, screens: 0, campaigns: 0, express: 0 };
 
   const targets = await clientStateTargets(tx, clientId, active, now);
-  const counts = await requestClientStateJobs(tx, ctx, clientId, active, now, targets);
+  const at = followingStateDate(now, await lastClientStateAt(tx, clientId));
+  const counts = await requestClientStateJobs(tx, ctx, clientId, active, at, targets);
   return { client: client!, changed: true, ...counts };
+}
+
+/** Les deux clés de suivi, lues en texte dans le payload (null : tâche sans suivi). */
+const stateAtKey = sql<string>`(${jobs.payload} ->> ${CLIENT_STATE_AT_KEY}::text)`;
+const stateMarkerKey = sql<string>`(${jobs.payload} ->> ${CLIENT_STATE_KEY}::text)`;
+const hasClientState = (clientId: string) =>
+  and(eq(jobs.clientId, clientId), isNotNull(stateAtKey), inArray(stateMarkerKey, ["inactive", "active"]));
+
+/** Date du dernier suivi du client, lue sous le verrou de sa ligne (null : aucun). */
+async function lastClientStateAt(tx: Executor, clientId: string): Promise<string | null> {
+  const [row] = await tx.select({ at: stateAtKey }).from(jobs).where(hasClientState(clientId)).orderBy(desc(stateAtKey)).limit(1);
+  return row?.at ?? null;
+}
+
+/**
+ * Date d'un nouveau suivi : `now`, mais toujours après le précédent (1 ms au
+ * moins). C'est elle, et non l'heure de création des tâches, qui dit quel suivi
+ * est le dernier. T77a : sans cela, une désactivation et une réactivation qui se
+ * croisent (`now` lu avant d'attendre le verrou), ou une horloge reculée, font
+ * passer le changement précédent pour le dernier : ni suivi ni relance.
+ */
+function followingStateDate(now: Date, last: string | null): Date {
+  const previous = last === null ? Number.NaN : Date.parse(last);
+  return new Date(Number.isFinite(previous) ? Math.max(now.getTime(), previous + 1) : now.getTime());
 }
 
 export interface ClientStateJobCounts {
@@ -381,8 +406,7 @@ export async function retryClientStopWithJobs(
     return { status: "nothingLeft" };
   }
 
-  const previous = latest.at === null ? Number.NaN : Date.parse(latest.at);
-  const at = new Date(Number.isFinite(previous) ? Math.max(now.getTime(), previous + 1) : now.getTime());
+  const at = followingStateDate(now, await lastClientStateAt(tx, clientId));
   const counts = await requestClientStateJobs(tx, ctx, clientId, false, at, targets);
   await writeAudit(tx, ctx, {
     action: "client.stop_retry",
@@ -424,14 +448,12 @@ export async function latestClientStateJobs(
 } | null> {
   requireGlobalAdmin(ctx);
   assertIdentifier(clientId, "client");
-  const atKey = sql<string>`(${jobs.payload} ->> ${CLIENT_STATE_AT_KEY}::text)`;
-  const markerKey = sql<string>`(${jobs.payload} ->> ${CLIENT_STATE_KEY}::text)`;
   // Dernier changement : date la plus récente, puis tâche créée la plus récemment.
   const [latest] = await tx
-    .select({ at: atKey, marker: markerKey })
+    .select({ at: stateAtKey, marker: stateMarkerKey })
     .from(jobs)
-    .where(and(eq(jobs.clientId, clientId), isNotNull(atKey), inArray(markerKey, ["inactive", "active"])))
-    .orderBy(desc(atKey), desc(jobs.createdAt), desc(jobs.id))
+    .where(hasClientState(clientId))
+    .orderBy(desc(stateAtKey), desc(jobs.createdAt), desc(jobs.id))
     .limit(1);
   const owned = await tx.select({ id: screens.id }).from(screens).where(eq(screens.clientId, clientId));
   const ownedScreenIds = owned.map((s) => s.id);
@@ -459,7 +481,7 @@ export async function latestClientStateJobs(
   const rows = await tx
     .select()
     .from(jobs)
-    .where(and(eq(jobs.clientId, clientId), eq(atKey, latest.at), eq(markerKey, latest.marker)))
+    .where(and(eq(jobs.clientId, clientId), eq(stateAtKey, latest.at), eq(stateMarkerKey, latest.marker)))
     .orderBy(jobs.createdAt, jobs.id);
   const { carried, superseded } =
     latest.marker === "inactive"

@@ -102,6 +102,10 @@ export const adminFr = {
   "admin.backup.missing": "Le dossier ne contient plus cette sauvegarde : disque débranché ?",
   "admin.backup.missingHelp":
     "À faire sur le serveur : vérifier que le disque des sauvegardes est bien branché et monté, comme indiqué dans le guide d'installation (« Sauvegarde automatique »). Seulement ensuite, lancer une sauvegarde : sans ce disque, elle irait au mauvais endroit. Cette page se met à jour en 15 minutes environ.",
+  "admin.backup.clockTitle": "Attention : il n'y a aucune sauvegarde utilisable dans le dossier des sauvegardes.",
+  "admin.backup.clock": "Toutes celles du dossier sont datées dans le futur : l'horloge du serveur est ou a été fausse.",
+  "admin.backup.clockHelp":
+    "À faire sur le serveur : vérifier la date et l'heure (« timedatectl ») et les corriger si besoin, puis lancer une sauvegarde (guide d'installation, « Sauvegarde automatique »). Cette page se met à jour en 15 minutes environ.",
   "admin.backup.help":
     "À faire sur le serveur : lire le journal « tevee-sauvegarde », corriger, puis lancer une sauvegarde (guide d'installation, « Sauvegarde automatique »). Cette page se met à jour en 15 minutes environ.",
   "admin.overview.newClient": "+ Nouveau client",

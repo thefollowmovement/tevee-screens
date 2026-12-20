@@ -108,7 +108,7 @@ async function record(deps: Deps, now: Date, afterStart: boolean, result: Result
     // Sauvegarde peut-être en cours (longue, ou rattrapée au démarrage) : on attend avant d'alerter.
     const lateSince = closed ? null : (row!.backupLateSince ?? (late && !waiting && !seen?.running ? now : null));
     await tx.update(serviceState).set({
-      backupStatus: seen ? (seen.lastAt ? "found" : "none") : on ? "unreadable" : "off",
+      backupStatus: seen ? (seen.lastAt ? "found" : seen.future > 0 ? "future" : "none") : on ? "unreadable" : "off",
       backupCheckedAt: waiting && lateSeenAt ? lateSeenAt : now,
       backupLastAt: lastAt,
       backupMissingSince: missingSince,
@@ -151,7 +151,8 @@ function alertMessage(result: Result, lastAt: Date | null): string {
   parts.push(lastAt ? `Dernière sauvegarde connue : ${formatPeriodDate(lastAt)}, heure de Paris.` : "Aucune sauvegarde connue.");
   if (result.status === "seen") {
     const { future, unreadable } = result.seen;
-    if (lastAt && !result.seen.lastAt) {
+    // Des sauvegardes datées dans le futur : le disque est là, c'est l'horloge (T77a).
+    if (lastAt && !result.seen.lastAt && future === 0) {
       parts.push("Le dossier des sauvegardes (BACKUP_DIR) ne contient plus cette sauvegarde : vérifiez d'abord que le disque des sauvegardes est branché, ou si ce dossier a été changé.");
     }
     if (unreadable > 0) parts.push(`Sauvegardes au fichier de contrôle absent ou illisible, ignorées : ${unreadable}.`);

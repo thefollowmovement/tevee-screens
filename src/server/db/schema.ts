@@ -957,8 +957,9 @@ export const serviceState = pgTable(
     /**
      * Sauvegardes (T71) : ce que le worker a vu dans BACKUP_DIR, et quand. `none`
      * avec une `backupLastAt` : la sauvegarde connue n'y est plus (T75a).
+     * `future` : il n'y a que des sauvegardes datées dans le futur (T77a).
      */
-    backupStatus: text("backup_status").$type<"off" | "unreadable" | "none" | "found">(),
+    backupStatus: text("backup_status").$type<"off" | "unreadable" | "none" | "future" | "found">(),
     backupCheckedAt: timestamp("backup_checked_at", { withTimezone: true }),
     /** Début de la dernière sauvegarde complète connue (gardé si le dossier devient illisible ou vide). */
     backupLastAt: timestamp("backup_last_at", { withTimezone: true }),
