@@ -2,7 +2,7 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
-## 2026-12-20 20:35 — Session automatique
+## 2026-12-20 21:27 — Session automatique
 - Tickets fusionnés (3), tous relecteur **APPROUVÉ** et QA **VALIDÉ**, 1 tour chacun (commit de fusion 85ec3c5) :
   - **T77a — reprises du programme de fond.**
     - Alerte d'un écran qui ne s'arrête pas : elle ne dit plus à tort « Rien n'a été supprimé ». Elle dit ce qui a déjà été retiré.
