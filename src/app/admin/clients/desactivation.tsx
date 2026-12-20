@@ -2,12 +2,23 @@
 // « Désactiver » un client ou un utilisateur (T51) : une vraie boîte <dialog>
 // dit l'effet réel avant d'envoyer quoi que ce soit (`ConfirmDialog`,
 // src/components/confirm-dialog.tsx). Réactiver reste en un clic.
+import { unstable_rethrow } from "next/navigation";
 import { useActionState, useRef } from "react";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n";
 import { adminTranslator, srName } from "@/i18n/admin";
 import { ConfirmDialog, openConfirmDialog } from "@/components/confirm-dialog";
 import { confirmLook, outlineButton } from "../styles";
-import { focusNextResult } from "./resultat";
+import { focusNextResult, forgetNextResult } from "./resultat";
+
+/** Erreur par laquelle Next annonce une navigation (redirection…), elle ou sa cause. */
+function isNavigation(error: unknown): boolean {
+  try {
+    unstable_rethrow(error);
+  } catch (thrown) {
+    for (let e: unknown = error; e !== undefined; e = e instanceof Error ? e.cause : undefined) if (thrown === e) return true;
+  }
+  return false;
+}
 
 export function DeactivateButton({
   action,
@@ -35,7 +46,16 @@ export function DeactivateButton({
   const t = adminTranslator(locale);
   const [, submit, pending] = useActionState(async (_previous: null, formData: FormData) => {
     focusNextResult();
-    await action(formData);
+    try {
+      await action(formData);
+    } catch (error) {
+      // Échec imprévu (T79b) : aucun message n'arrive ; un résultat affiché plus
+      // tard, pour une autre raison, ne doit pas attraper le focus. Une
+      // redirection vers la fiche (réussite ou refus), que Next signale aussi
+      // par une erreur, garde le drapeau : le message qui arrive prend le focus.
+      if (!isNavigation(error)) forgetNextResult();
+      throw error;
+    }
     return null;
   }, null);
   const dialogRef = useRef<HTMLDialogElement>(null);

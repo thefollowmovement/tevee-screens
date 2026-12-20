@@ -65,7 +65,7 @@ export interface CurrentSession {
 
 export type SignInResult =
   | { ok: true; userId: string; home: string; headers: Headers }
-  | { ok: false; reason: "invalid" | "rate_limited"; message: string };
+  | { ok: false; reason: "invalid" | "rate_limited" | "unavailable"; message: string };
 
 export interface SignInInput {
   email: unknown;
@@ -361,11 +361,19 @@ export function createAuthService(deps: {
         };
       }
       const requestHeaders = input.headers ?? new Headers();
-      let result;
+      // Base injoignable pendant nos propres lectures (T79b) : ce n'est pas le
+      // mot de passe, on le dit (l'essai reste compté, comme un échec).
+      const unavailable: SignInResult = { ok: false, reason: "unavailable", message: translate(locale, "error.login.unavailable") };
       let hashBefore: string | null;
       try {
         // Lue avant, pour savoir ensuite si le mot de passe a changé pendant la connexion (T78).
         hashBefore = await readPasswordHashByEmail(db, email);
+      } catch {
+        console.error("Connexion : base de données injoignable avant la vérification du mot de passe.");
+        return unavailable;
+      }
+      let result;
+      try {
         result = await auth.api.signInEmail({
           body: { email, password, rememberMe: true },
           headers: requestHeaders,
@@ -379,7 +387,17 @@ export function createAuthService(deps: {
       // Ancien mot de passe, remplacé pendant cette connexion (T78) : refus
       // ordinaire, compté comme les autres ; la session d'avant n'est pas touchée.
       const created = { token: result.response.token, userId: result.response.user.id };
-      if (!(await keepOnlyIfPasswordUnchanged(created, password, hashBefore))) return invalid;
+      let kept: boolean;
+      try {
+        kept = await keepOnlyIfPasswordUnchanged(created, password, hashBefore);
+      } catch {
+        // Relecture impossible : la session vient d'être supprimée (sauf si la
+        // base refuse aussi cela). Pas le détail de l'erreur : il peut contenir
+        // le jeton de la session.
+        console.error("Connexion : base de données injoignable pendant la relecture du mot de passe ; session supprimée.");
+        return unavailable;
+      }
+      if (!kept) return invalid;
       attempt.succeeded();
       // Session déjà présente sur cet appareil (autre compte ou même compte) :
       // elle est fermée, il n'en reste qu'une.

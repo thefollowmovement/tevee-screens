@@ -118,20 +118,49 @@ describe("T45 QA : règle partagée, toutes les heures de 2024 à 2037", () => {
   const wall = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "medium" });
   const HOUR = 3_600_000;
 
-  it("précisée exactement quand l'heure existe deux fois ; sinon texte identique à la date seule", () => {
+  // T79b : une année par test (même balayage, mêmes vérifications, et le
+  // compte vérifié pour chaque année), chaque instant écrit une seule fois par
+  // l'oracle au lieu de trois. D'un seul bloc, les quatorze années dépassaient
+  // parfois la limite de 20 s sur une machine chargée.
+  const YEARS = Array.from({ length: 14 }, (_, i) => 2024 + i);
+  const HALF = HOUR / 2;
+  /** Demi-heures balayées pour une année : `first`, `first + HALF`, … tant qu'on reste dans l'année. */
+  const sweep = (year: number) => {
+    const first = Date.UTC(year, 0, 1) + 1_799_999;
+    return { first, count: Math.ceil((Date.UTC(year + 1, 0, 1) - first) / HALF) };
+  };
+
+  it.each(YEARS)("%i : précisée exactement quand l'heure existe deux fois ; sinon texte identique à la date seule", (year) => {
+    const { first, count } = sweep(year);
+    // Texte de chaque demi-heure, plus une heure avant et après les bords (pour l'oracle).
+    const texts = Array.from({ length: count + 4 }, (_, k) => wall.format(new Date(first + (k - 2) * HALF)));
     let marked = 0;
-    for (let at = Date.UTC(2024, 0, 1) + 1_799_999; at < Date.UTC(2038, 0, 1); at += HOUR / 2) {
-      const date = new Date(at);
-      const text = wall.format(date);
-      const expected = wall.format(new Date(at + HOUR)) === text ? "été" : wall.format(new Date(at - HOUR)) === text ? "hiver" : null;
+    for (let k = 0; k < count; k++) {
+      const date = new Date(first + k * HALF);
+      const text = texts[k + 2]!;
+      const expected = texts[k + 4] === text ? "été" : texts[k] === text ? "hiver" : null;
       const prefix = repeatedHourPrefix("fr", date);
       if (prefix !== (expected ? `heure d'${expected}, ` : "")) expect.fail(`${date.toISOString()} : « ${prefix} », attendu ${expected}`);
       const shown = withRepeatedHourSeason(text, date, "fr");
       if (shown !== (expected ? `${text} (heure d'${expected})` : text)) expect.fail(`${date.toISOString()} : « ${shown} »`);
       if (expected) marked++;
     }
-    // Quatre demi-heures par an, quatorze années.
-    expect(marked).toBe(4 * 14);
+    // Quatre demi-heures par an : deux en heure d'été, deux en heure d'hiver.
+    expect(marked).toBe(4);
+  });
+
+  it("les années mises bout à bout balaient les mêmes demi-heures qu'avant (2024 à 2037), sans trou ni doublon", () => {
+    let next = Date.UTC(2024, 0, 1) + 1_799_999;
+    let total = 0;
+    for (const year of YEARS) {
+      const { first, count } = sweep(year);
+      expect(first).toBe(next);
+      next = first + count * HALF;
+      expect(next - HALF).toBeLessThan(Date.UTC(year + 1, 0, 1));
+      expect(next).toBeGreaterThanOrEqual(Date.UTC(year + 1, 0, 1));
+      total += count;
+    }
+    expect(total).toBe(Math.ceil((Date.UTC(2038, 0, 1) - (Date.UTC(2024, 0, 1) + 1_799_999)) / HALF));
   });
 
   it("date illisible ou trop ancienne : aucune précision, aucune erreur", () => {
