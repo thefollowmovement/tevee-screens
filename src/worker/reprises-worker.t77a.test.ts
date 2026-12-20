@@ -11,7 +11,7 @@ import { alerts, jobs, screens } from "@/server/db/schema";
 import { assignScreen } from "@/server/screens/assignment";
 import { XIBO_EVENT_TYPE } from "@/server/xibo";
 import { JOB_HANDLERS } from "./jobs/handlers";
-import { PREPARE_SCREEN_ALERT, SUSPEND_BLOCKED } from "./jobs/prepare-screen";
+import { PREPARE_SCREEN_ALERT } from "./jobs/prepare-screen";
 import { runNextJob } from "./jobs/runner";
 import { RECONCILE_DRIFT_ALERT, reconcileScreens } from "./reconcile";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
