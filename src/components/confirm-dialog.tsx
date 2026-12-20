@@ -37,6 +37,7 @@ export function ConfirmDialog({
   cancelLabel,
   confirmLabel,
   pendingLabel,
+  pendingAnnouncement = pendingLabel,
   children,
 }: {
   /** Le bouton d'ouverture (désactivé pendant l'envoi) appelle `openConfirmDialog`. */
@@ -56,6 +57,12 @@ export function ConfirmDialog({
    * lecteurs d'écran. Absent : le bouton garde son libellé.
    */
   pendingLabel?: string;
+  /**
+   * Annoncé aux lecteurs d'écran pendant l'envoi, sans changer le bouton
+   * (T78, côté commerçant). Par défaut : `pendingLabel`. Le résultat, lui, est
+   * annoncé par la page : cette zone se vide à la réponse.
+   */
+  pendingAnnouncement?: string;
   /** Champs cachés du formulaire. */
   children: ReactNode;
 }) {
@@ -100,7 +107,7 @@ export function ConfirmDialog({
           {pending ? (pendingLabel ?? confirmLabel) : confirmLabel}
         </button>
         <span aria-live="polite" className="sr-only">
-          {pending ? pendingLabel : ""}
+          {pending ? pendingAnnouncement : ""}
         </span>
       </form>
     </dialog>

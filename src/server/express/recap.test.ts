@@ -77,6 +77,19 @@ describe("récapitulatif", () => {
     expect(replacementParts([{ mediaName: "X", screenIds: ["zz"] }], new Set(["zz"]), names)).toEqual([]);
   });
 
+  it("T78 : mêmes diffusions dans un autre ordre → un seul groupe ; l'ordre affiché ne change pas", () => {
+    const names = new Map([["c", "Comptoir"], ["t", "Terrasse"], ["v", "Vitrine"]]);
+    const all = new Set(names.keys());
+    // « Promo » passe deux fois (Comptoir, puis Terrasse) : Comptoir a « Promo, Menu », Terrasse « Menu, Promo ».
+    const list = [
+      { mediaName: "Promo", screenIds: ["c"] },
+      { mediaName: "Menu", screenIds: ["c", "t"] },
+      { mediaName: "Promo", screenIds: ["t", "v"] },
+    ];
+    expect(replacementParts(list, all, names)).toEqual(["Comptoir, Terrasse (« Promo », « Menu »)", "Vitrine (« Promo »)"]);
+    expect(replacementParts(list, all, names, "en")).toEqual(["Comptoir, Terrasse (“Promo”, “Menu”)", "Vitrine (“Promo”)"]);
+  });
+
   it("T61 : plusieurs diffusions sur un écran → l'écran une seule fois, avec toutes ses diffusions", () => {
     const names = new Map([
       ["c", "Comptoir"],

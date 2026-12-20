@@ -443,6 +443,7 @@ export const fr = {
   "mediaState.deleting": "Suppression en cours…",
   "mediaState.deleteFailed": "Échec de la suppression : {message}",
   "mediaActions.sending": "Envoi…",
+  "confirmDialog.sending": "Envoi de la demande…",
   "mediaActions.retryDelete": "Réessayer la suppression",
   "mediaActions.retryDeleteSr": "de « {name} »",
   "mediaActions.delete": "Supprimer",

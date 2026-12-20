@@ -36,6 +36,7 @@ import { restaurantAccessLabel } from "../acces";
 import { DeactivateButton } from "../desactivation";
 import { NewRestaurantForm, NewUserForm, UserRestaurantsForm } from "../formulaires";
 import { NewPasswordButton } from "../mot-de-passe";
+import { ResultMessage } from "../resultat";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translateAdmin(await getRequestLocale(), "admin.meta.client") };
@@ -162,14 +163,14 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
       </header>
 
       {message && (
-        <p role="status" className={notice}>
+        <ResultMessage role="status" className={notice}>
           {message}
-        </p>
+        </ResultMessage>
       )}
       {error && (
-        <p role="alert" className={notice}>
+        <ResultMessage role="alert" className={notice}>
           {error}
-        </p>
+        </ResultMessage>
       )}
 
       {(screensState.text || screensState.suspendedText) && (

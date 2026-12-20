@@ -7,6 +7,7 @@ import { DEFAULT_LOCALE, type Locale } from "@/i18n";
 import { adminTranslator, srName } from "@/i18n/admin";
 import { ConfirmDialog, openConfirmDialog } from "@/components/confirm-dialog";
 import { confirmLook, outlineButton } from "../styles";
+import { focusNextResult } from "./resultat";
 
 export function DeactivateButton({
   action,
@@ -33,6 +34,7 @@ export function DeactivateButton({
 }) {
   const t = adminTranslator(locale);
   const [, submit, pending] = useActionState(async (_previous: null, formData: FormData) => {
+    focusNextResult();
     await action(formData);
     return null;
   }, null);
