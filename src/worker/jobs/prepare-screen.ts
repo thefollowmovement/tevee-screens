@@ -358,6 +358,9 @@ async function clientEventIds(c: Ctx): Promise<Set<number>> {
 
 // --- Événements ----------------------------------------------------------------
 
+/** T79a : singulier pour un seul élément cité, pluriel sinon. */
+const agree = (count: number, one: string, many: string) => (count > 1 ? many : one);
+
 interface GroupEvent {
   event: XiboScheduleEvent;
   /** Groupes d'écrans visés par l'événement, d'après Xibo. */
@@ -387,9 +390,9 @@ async function eventsOfGroup(xibo: XiboClient, displayGroupId: number): Promise<
   if (withoutGroups.length > 0) {
     throw new ManualInterventionError(
       PREPARATION_BLOCKED,
-      `${EVENTS_WITHOUT_GROUPS} Xibo a renvoyé ${withoutGroups.length} événement(s) sans la liste (lisible) des groupes d'écrans visés (n° ${withoutGroups
+      `${EVENTS_WITHOUT_GROUPS} Xibo a renvoyé ${withoutGroups.length} ${agree(withoutGroups.length, "événement", "événements")} sans la liste (lisible) des groupes d'écrans visés (n° ${withoutGroups
         .map((e) => e.eventId)
-        .join(", ")}) en lisant le groupe n° ${displayGroupId} : ils n'ont pas été supprimés. Vérifier le planning de cet écran dans Xibo.`,
+        .join(", ")}) en lisant le groupe n° ${displayGroupId} : ${agree(withoutGroups.length, "il n'a pas été supprimé", "ils n'ont pas été supprimés")}. Vérifier le planning de cet écran dans Xibo.`,
     );
   }
   return events
@@ -778,7 +781,9 @@ export const SUSPEND_BLOCKED = "Arrêt de la diffusion de l'écran bloqué : l'�
 
 /** T77a : phrase de l'alerte, vide si cette tentative n'a encore rien retiré. */
 const alreadyRemoved = (removed: GroupEvent[]) =>
-  removed.length === 0 ? "" : ` Déjà retiré de cet écran : événement « toujours » n° ${removed.map((e) => readXiboId(e.event.eventId)).join(", ")}.`;
+  removed.length === 0
+    ? ""
+    : ` ${agree(removed.length, "Déjà retiré de cet écran : événement", "Déjà retirés de cet écran : événements")} « toujours » n° ${removed.map((e) => readXiboId(e.event.eventId)).join(", ")}.`;
 
 /**
  * Retire ces événements « toujours » de l'écran. Tout est vérifié AVANT la
@@ -792,7 +797,7 @@ async function removeAlwaysEvents(c: Ctx, displayGroupId: number, own: GroupEven
   if (unreadable.length > 0) {
     throw new ManualInterventionError(
       SUSPEND_BLOCKED,
-      `Xibo a renvoyé ${unreadable.length} événement(s) « toujours » au numéro illisible sur le groupe n° ${displayGroupId} : ils n'ont pas été supprimés.${alreadyRemoved(removed)} Retirer à la main la diffusion permanente de cet écran (client désactivé).`,
+      `Xibo a renvoyé ${unreadable.length} ${agree(unreadable.length, "événement", "événements")} « toujours » au numéro illisible sur le groupe n° ${displayGroupId} : ${agree(unreadable.length, "il n'a pas été supprimé", "ils n'ont pas été supprimés")}.${alreadyRemoved(removed)} Retirer à la main la diffusion permanente de cet écran (client désactivé).`,
     );
   }
   // Diffusion permanente qui vise aussi d'autres écrans : la supprimer les
@@ -801,7 +806,11 @@ async function removeAlwaysEvents(c: Ctx, displayGroupId: number, own: GroupEven
   if (shared.length > 0) {
     throw new ManualInterventionError(
       SUSPEND_BLOCKED,
-      `Client désactivé : l'événement « toujours » n° ${shared.map((e) => String(e.event.eventId)).join(", ")} de cet écran (groupe n° ${displayGroupId}) vise aussi d'autres écrans. Il n'a pas été supprimé : la liste est encore diffusée.${alreadyRemoved(removed)} Dans Xibo, retirez cet écran de cet événement (ou l'événement s'il n'a rien à faire ailleurs), puis réactivez et désactivez le client.`,
+      agree(
+        shared.length,
+        `Client désactivé : l'événement « toujours » n° ${shared.map((e) => String(e.event.eventId)).join(", ")} de cet écran (groupe n° ${displayGroupId}) vise aussi d'autres écrans. Il n'a pas été supprimé : la liste est encore diffusée.${alreadyRemoved(removed)} Dans Xibo, retirez cet écran de cet événement (ou l'événement s'il n'a rien à faire ailleurs), puis réactivez et désactivez le client.`,
+        `Client désactivé : les événements « toujours » n° ${shared.map((e) => String(e.event.eventId)).join(", ")} de cet écran (groupe n° ${displayGroupId}) visent aussi d'autres écrans. Ils n'ont pas été supprimés : la liste est encore diffusée.${alreadyRemoved(removed)} Dans Xibo, retirez cet écran de ces événements (ou les événements qui n'ont rien à faire ailleurs), puis réactivez et désactivez le client.`,
+      ),
     );
   }
   for (const e of own) await ignoreNotFound(() => c.xibo.deleteScheduleEvent(readXiboId(e.event.eventId)!));
@@ -840,9 +849,16 @@ async function unsavedAlwaysEvents(c: Ctx, others: GroupEvent[], removed: GroupE
   });
   const foreign = found.filter(({ layout: l }) => !isScreenLayout(l, screen.xiboLayoutId, name, playlist.name));
   if (foreign.length > 0) {
+    const eventIds = foreign.map(({ e }) => String(e.event.eventId)).join(", ");
+    const layoutIds = [...new Set(foreign.map(({ layout: l }) => l.layoutId))];
+    const layouts = `${agree(layoutIds.length, "une mise en page", "des mises en page")} que l'application ne reconnaît pas (n° ${layoutIds.join(", ")})`;
     throw new ManualInterventionError(
       SUSPEND_BLOCKED,
-      `Client désactivé : l'événement « toujours » n° ${foreign.map(({ e }) => String(e.event.eventId)).join(", ")} diffuse encore la liste de cet écran avec une mise en page que l'application ne reconnaît pas (n° ${foreign.map(({ layout: l }) => l.layoutId).join(", ")}). Il n'a pas été supprimé.${alreadyRemoved(removed)} Dans Xibo, retirez-le s'il ne doit plus passer, puis relancez l'arrêt.`,
+      agree(
+        foreign.length,
+        `Client désactivé : l'événement « toujours » n° ${eventIds} diffuse encore la liste de cet écran avec ${layouts}. Il n'a pas été supprimé.${alreadyRemoved(removed)} Dans Xibo, retirez-le s'il ne doit plus passer, puis relancez l'arrêt.`,
+        `Client désactivé : les événements « toujours » n° ${eventIds} diffusent encore la liste de cet écran avec ${layouts}. Ils n'ont pas été supprimés.${alreadyRemoved(removed)} Dans Xibo, retirez ceux qui ne doivent plus passer, puis relancez l'arrêt.`,
+      ),
     );
   }
   return found.map(({ e }) => e);

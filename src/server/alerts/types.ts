@@ -193,10 +193,12 @@ export function reconcileDriftText(details: Record<string, unknown>, locale: Loc
     return value ? translateAdmin(locale, "admin.drift.quotedName", { name: value }) : "";
   };
   switch (details.kind) {
+    case "layout_missing":
+      // T79a : une mise en page recréée diffuse quand même la liste de l'écran.
+      return translateAdmin(locale, details.stillShowing === 1 ? "admin.drift.layout_missing_showing" : "admin.drift.layout_missing");
     case "display_group_missing":
     case "display_not_in_group":
     case "playlist_missing":
-    case "layout_missing":
     case "always_event_missing":
     case "widget_extra":
     case "orphan_event":

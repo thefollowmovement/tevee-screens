@@ -19,7 +19,7 @@
 // AUCUNE correction dans Xibo. Une erreur sur un écran (Xibo lent, 500,
 // réponse illisible) est journalisée : l'écran est sauté (ni ouverture ni
 // fermeture d'alerte) et la vérification continue avec les suivants.
-import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { RECONCILE_DRIFT_ALERT } from "@/server/alerts/types";
 import { campaignState } from "@/server/campaigns";
 import {
@@ -416,6 +416,7 @@ export async function readObserved(
     // T77a : même lecture que ci-dessus, aucun appel de plus.
     playlistLayouts: using.map((l) => ({
       campaignId: l.campaignId ?? null,
+      layoutId: l.layoutId,
       own: isScreenLayout(l, layoutId, screenObjectName(screenId), playlist!.name),
     })),
     events,
@@ -441,6 +442,9 @@ async function applyAlerts(
   const { db } = deps;
   let opened = 0;
   for (const drift of drifts) {
+    const targetId = driftTargetId(expected.screenId, drift.key);
+    const details = { ...drift.details, screenId: expected.screenId, kind: drift.kind, key: drift.key, scope: drift.scope };
+    const message = truncateGraphemes(drift.message, ALERT_MESSAGE_MAX_LENGTH);
     const rows = await db
       .insert(alerts)
       .values({
@@ -450,13 +454,30 @@ async function applyAlerts(
         level: drift.scope === "objects" || drift.scope === "events:always" ? "critical" : "warning",
         adminOnly: true,
         targetType: RECONCILE_TARGET_TYPE,
-        targetId: driftTargetId(expected.screenId, drift.key),
-        details: { ...drift.details, screenId: expected.screenId, kind: drift.kind, key: drift.key, scope: drift.scope },
-        message: truncateGraphemes(drift.message, ALERT_MESSAGE_MAX_LENGTH),
+        targetId,
+        details,
+        message,
       })
       .onConflictDoNothing()
       .returning({ id: alerts.id });
     opened += rows.length;
+    if (rows.length > 0) continue;
+    // T79a : même écart, mais ce qu'il faut en dire a changé (mise en page
+    // recréée qui diffuse, nombre de médias manquants…) : le texte de l'alerte
+    // ouverte est réécrit. Pas une nouvelle alerte : rien n'est renvoyé par e-mail.
+    await db
+      .update(alerts)
+      .set({ message, details })
+      .where(
+        and(
+          eq(alerts.type, RECONCILE_DRIFT_ALERT),
+          eq(alerts.resolved, false),
+          eq(alerts.clientId, expected.clientId),
+          eq(alerts.targetType, RECONCILE_TARGET_TYPE),
+          eq(alerts.targetId, targetId),
+          ne(alerts.message, message),
+        ),
+      );
   }
 
   const current = new Set(drifts.map((d) => driftTargetId(expected.screenId, d.key)));

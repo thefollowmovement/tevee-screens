@@ -95,6 +95,8 @@ export const adminEn: AdminDictionary = {
     "To do on the server: check that the backup disk is plugged in and mounted, as described in the installation guide (“Sauvegarde automatique”). Only then start a backup: without that disk, it would go to the wrong place. This page updates within about 15 minutes.",
   "admin.backup.clockTitle": "Warning: there is no usable backup in the backup folder.",
   "admin.backup.clock": "All backups in the folder are dated in the future: the server's clock is or was wrong.",
+  "admin.backup.clockSome":
+    "The readable backups in the folder are dated in the future: the server's clock is or was wrong. The folder also contains unreadable backups (control file missing or unreadable).",
   "admin.backup.clockHelp":
     "To do on the server: check the date and time (“timedatectl”) and correct them if needed, then start a backup (installation guide, “Sauvegarde automatique”). This page updates within about 15 minutes.",
   "admin.backup.help":
@@ -478,6 +480,9 @@ export const adminEn: AdminDictionary = {
     "The screen is no longer in its dedicated display group: it no longer gets its schedule.",
   "admin.drift.playlist_missing": "The screen's playlist is gone from Xibo.",
   "admin.drift.layout_missing": "The screen's full-screen layout is gone from Xibo.",
+  // T79a
+  "admin.drift.layout_missing_showing":
+    "The screen's saved full-screen layout is gone from Xibo, but the screen still plays its list with a recreated layout. Run the setup again to save its new numbers.",
   "admin.drift.always_event_missing": "The screen's “always” event is gone: the screen no longer shows its list.",
   "admin.drift.widget_missing": "The published file{name} is missing from the playlist{part}.",
   "admin.drift.widget_missing_part": " ({missing} of {total})",
