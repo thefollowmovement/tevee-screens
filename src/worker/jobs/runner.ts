@@ -208,6 +208,17 @@ export async function runNextJob(
     return next;
   };
 
+  /** Pour le journal (T77a) : la ligne n'est plus à nous. Retirée (vignette d'un média supprimé, T75b), ou reprise ? */
+  const whyLost = async (): Promise<string> => {
+    try {
+      const [row] = await deps.db.select({ status: jobs.status }).from(jobs).where(eq(jobs.id, job.id));
+      if (!row) return "retirée entre-temps";
+      return row.status === "succeeded" || row.status === "failed" ? "déjà close entre-temps" : "reprise par un autre worker";
+    } catch {
+      return "plus à ce worker"; // Le journal ne doit jamais faire échouer la tâche.
+    }
+  };
+
   /**
    * Écrit l'état du job, seulement si on détient toujours son bail (et si la
    * condition `extra` est vraie). Renvoie true si la ligne a été écrite.
@@ -223,7 +234,7 @@ export async function runNextJob(
       // Avec une condition supplémentaire, 0 ligne ne prouve pas la perte du bail : à l'appelant de voir.
       if (!extra) {
         leaseLost = true;
-        logger.warn(`Tâche ${job.id} : reprise par un autre worker, résultat non écrit.`);
+        logger.warn(`Tâche ${job.id} : ${await whyLost()}, résultat non écrit.`);
       }
       return false;
     });
@@ -244,7 +255,7 @@ export async function runNextJob(
         .returning({ id: jobs.id });
       if (rows.length === 0) {
         leaseLost = true;
-        logger.warn(`Tâche ${job.id} : bail perdu (reprise par un autre worker).`);
+        logger.warn(`Tâche ${job.id} : bail perdu (${await whyLost()}).`);
         return false;
       }
       lease = next;

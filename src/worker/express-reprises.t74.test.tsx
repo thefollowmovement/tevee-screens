@@ -373,7 +373,7 @@ describe("page « Diffusion express » après une réponse perdue : la même rè
 
     await db().update(users).set({ locale: "en" });
     await as("a");
-    expect(await expressLines()).toMatchObject([{ status: "May be live", message: expect.stringMatching(/^The launch couldn't be confirmed/) as string }]);
+    expect(await expressLines()).toMatchObject([{ status: "May be playing", message: expect.stringMatching(/^The launch couldn't be confirmed/) as string }]);
     await db().update(users).set({ locale: "fr" });
 
     // Isolation : l'autre client ne voit ni la diffusion, ni le doute.

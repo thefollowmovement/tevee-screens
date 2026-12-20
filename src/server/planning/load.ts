@@ -9,7 +9,7 @@
 // diffusions annulées, filtres) : docs/decisions.md, « T11a ».
 import "server-only";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
-import { getDataAccess, type AccessContext, type Campaign, type DataAccess, type ExpressBroadcast } from "@/server/auth";
+import { getDataAccess, type AccessContext, type Campaign, type DataAccess, type ExpressBroadcast, type ExpressLatestJob } from "@/server/auth";
 import { hasAired, mayAirNow } from "@/server/campaigns/airing";
 import { occurrences, type Occurrence } from "@/server/campaigns/occurrences";
 import { campaignJobHistory, campaignSync, campaignSyncText } from "@/server/campaigns/sync-state";
@@ -62,8 +62,17 @@ const EXPRESS_SHOWN = new Set<ExpressBroadcast["status"]>(["pending", "active", 
 const isStoppedNow = (b: ExpressBroadcast, now: Date) =>
   (b.status === "cancelled" || b.status === "failed") && b.startsAt <= now && now < b.endsAt;
 
-/** La dernière tâche de la diffusion n'a pas abouti (en cours ou en échec). */
-const isUnfinished = (job: { status: string } | undefined) => job !== undefined && job.status !== "succeeded";
+/**
+ * Un passage de la diffusion est-il peut-être encore sur un écran où elle ne
+ * devrait plus (ou pas encore) passer ? En cours, écran repris : tant que la
+ * dernière tâche n'a pas abouti. Sinon : passage encore enregistré d'une
+ * diffusion arrêtée, ou créé sans confirmation (réponse perdue, T72).
+ */
+function mayLinger(b: Pick<ExpressBroadcast, "status" | "xiboEventId">, job: Pick<ExpressLatestJob, "status" | "eventMaybe"> | undefined): boolean {
+  if (b.status === "active") return job !== undefined && job.status !== "succeeded";
+  if (b.status === "ended") return false;
+  return (b.status !== "pending" && b.xiboEventId !== null) || isExpressUnconfirmed(b, job);
+}
 
 /** Créneaux d'une campagne dans la semaine ; règle non calculable (donnée ancienne invalide) → null. */
 function weekOccurrences(campaign: Campaign, frame: PlanningWeekFrame): Occurrence[] | null {
@@ -100,11 +109,12 @@ export async function loadPlanningWeek(
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<PlanningWeek> {
   const frame = planningWeekFrame(now, query?.weekOffset, locale);
-  const [campaignRows, screenRows, restaurantRows, broadcastRows, syncJobs] = await Promise.all([
+  const [campaignRows, screenRows, restaurantRows, broadcastRows, takenBack, syncJobs] = await Promise.all([
     data.campaigns.list(ctx),
     data.screens.list(ctx),
     data.restaurants.list(ctx),
     data.expressBroadcasts.list(ctx),
+    data.expressBroadcasts.takenBackNow(ctx, now),
     data.jobs.list(ctx, { type: "sync_campaign" }),
   ]);
 
@@ -230,20 +240,25 @@ export async function loadPlanningWeek(
   const [periods, broadcastAccess, media, expressJobs] = await Promise.all([
     data.expressBroadcasts.screenPeriods(ctx, ids),
     data.expressBroadcasts.accessInfo(ctx, ids),
-    data.media.list(ctx, { ids: [...new Set(read.map((b) => b.mediaId))] }),
+    data.media.list(ctx, { ids: [...new Set([...read, ...takenBack].map((b) => b.mediaId))] }),
     data.expressBroadcasts.latestSyncJobs(ctx, ids),
   ]);
-  // Passage peut-être créé sans confirmation (réponse perdue, T72).
-  const isUnconfirmed = (b: ExpressBroadcast) => isExpressUnconfirmed(b, expressJobs.get(b.id));
-  const lingering = stoppedNow.filter((b) => b.xiboEventId !== null || isUnconfirmed(b));
+  const lingering = stoppedNow.filter((b) => mayLinger(b, expressJobs.get(b.id)));
   const mediaName = new Map(media.map((m) => [m.id, m.name]));
-  const expressName = (b: ExpressBroadcast) =>
+  const expressName = (b: Pick<ExpressBroadcast, "mediaId">) =>
     translate(locale, "planning.expressName", { name: mediaName.get(b.mediaId) ?? translate(locale, "express.mediaGone") });
   for (const b of lingering) {
     // Écrans repris compris : le passage y est encore tant qu'il n'est pas retiré.
     for (const p of periods.get(b.id) ?? []) addNow(p.screenId, { sourceId: b.id, name: expressName(b), level: "express", sure: false });
   }
+  // Gérant (T77b) : de même sur ses écrans repris à une diffusion qui ne passe plus que dans d'autres restaurants.
+  for (const b of takenBack) {
+    if (!mayLinger(b, b.job)) continue;
+    for (const id of b.screenIds) addNow(id, { sourceId: b.id, name: expressName(b), level: "express", sure: false });
+  }
   const expressSources: PlanningSource[] = [];
+  /** Écrans repris, pour de bon, à une diffusion encore en cours ailleurs (T77b). */
+  const handedOver = new Set<string>();
   for (const b of [...broadcasts].sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime() || (x.id < y.id ? -1 : 1))) {
     // Sur chaque écran, la diffusion s'arrête à sa fin ou quand une plus récente le reprend.
     const passed = (periods.get(b.id) ?? [])
@@ -253,7 +268,7 @@ export async function loadPlanningWeek(
         end: p.releasedAt !== null && p.releasedAt < b.endsAt ? p.releasedAt : b.endsAt,
       }))
       .filter((p) => p.end > b.startsAt);
-    const unconfirmed = b.status === "pending" && isUnconfirmed(b);
+    const unconfirmed = b.status === "pending" && mayLinger(b, expressJobs.get(b.id));
     if (unconfirmed && b.startsAt <= now && now < b.endsAt) {
       for (const p of passed) addNow(p.screenId, { sourceId: b.id, name: expressName(b), level: "express", sure: false });
     }
@@ -265,7 +280,8 @@ export async function loadPlanningWeek(
       for (const p of passed) {
         const sure = p.end > now;
         // Écran repris par une diffusion plus récente : libéré seulement quand la mise à jour a abouti.
-        if (sure || isUnfinished(expressJobs.get(b.id))) addNow(p.screenId, { sourceId: b.id, name: expressName(b), level: "express", sure });
+        if (sure || mayLinger(b, expressJobs.get(b.id))) addNow(p.screenId, { sourceId: b.id, name: expressName(b), level: "express", sure });
+        else if (passed.some((other) => other.end > now)) handedOver.add(p.screenId);
       }
     }
     const considered = target ? passed.filter((p) => target.has(p.screenId)) : passed;
@@ -287,6 +303,16 @@ export async function loadPlanningWeek(
       warning: expressLiveWarning(b, expressJobs.get(b.id), now, locale),
       stopping: lingering.includes(b) ? { message: shown.message } : null,
     });
+  }
+
+  // T77b : une diffusion « En cours » passe devant ce qui est aussi « En cours » sur le même écran.
+  for (const source of expressSources) {
+    const on = screens.filter((s) => nowByScreen[s.id]?.some((e) => e.sourceId === source.sourceId && e.sure));
+    const campaigns = on.flatMap((s) => nowByScreen[s.id]!.filter((e) => e.level !== "express" && e.sure).map((e) => e.name));
+    const replaced = on.filter((s) => handedOver.has(s.id)).map((s) => s.name);
+    const say = (key: "screens.slotNote.ahead" | "screens.slotNote.replaces", names: string[]) =>
+      names.length > 0 ? [translate(locale, key, { names: [...new Set(names)].join(", ") })] : [];
+    source.overlap = [...say("screens.slotNote.ahead", campaigns), ...say("screens.slotNote.replaces", replaced)].join(" ") || null;
   }
 
   const calendar = buildPlanningCalendar(frame, [...campaignSources.map((c) => c.source), ...expressSources], now, locale);

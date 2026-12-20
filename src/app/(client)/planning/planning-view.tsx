@@ -262,6 +262,15 @@ export function WeekList({
                         className="flex min-h-11 items-start gap-2 rounded-lg text-prune-noir underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose"
                       >
                         {content}
+                        {/* Décoratif (T78) : montre que la ligne s'ouvre. */}
+                        <svg
+                          aria-hidden="true"
+                          data-testid="chevron-ligne"
+                          viewBox="0 0 20 20"
+                          className="ml-auto h-5 w-5 shrink-0 self-center fill-none stroke-[#5E4F59] stroke-2"
+                        >
+                          <path d="m7.5 4.5 5.5 5.5-5.5 5.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
                       </Link>
                     ) : (
                       <div className="flex min-h-11 items-start gap-2 text-prune-noir">{content}</div>

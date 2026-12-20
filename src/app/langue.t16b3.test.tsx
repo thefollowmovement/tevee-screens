@@ -360,7 +360,7 @@ describe("T16b3 : commerçant réglé en anglais", () => {
     expect(text).toContain("Broadcast now");
     // Liste : en cours, partagée, échec relu par son code.
     expect(text).toContain("Right now");
-    expect(text).toContain("Live");
+    expect(text).toContain("Playing now");
     expect(text).toContain("until 1:00 PM");
     expect(text).toContain("until tomorrow at 2:00 AM");
     expect(text).toContain("Starts 10:00 AM");

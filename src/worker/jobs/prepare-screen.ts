@@ -114,6 +114,21 @@ export function fullscreenLayoutName(playlistName: string): string {
   return playlistName;
 }
 
+/**
+ * Parmi les mises en page qui diffusent la playlist dédiée d'un écran : celle
+ * de l'écran (numéro enregistré, ou nom stable : recréée sans que son numéro
+ * ait pu être enregistré), ou une autre, faite à la main ? (T76, et T77a pour
+ * la réconciliation). `name` : nom stable de l'écran (`screenObjectName`).
+ */
+export function isScreenLayout(
+  row: { layoutId: number; layout?: string },
+  storedLayoutId: number | null,
+  name: string,
+  playlistName: string,
+): boolean {
+  return row.layoutId === storedLayoutId || row.layout === fullscreenLayoutName(name) || row.layout === fullscreenLayoutName(playlistName);
+}
+
 /** Message de la tâche (visible du client) quand l'équipe Tevee doit intervenir. */
 export const PREPARATION_BLOCKED = "Préparation de l'écran bloquée : l'équipe Tevee doit intervenir.";
 /**
@@ -374,7 +389,7 @@ async function eventsOfGroup(xibo: XiboClient, displayGroupId: number): Promise<
       PREPARATION_BLOCKED,
       `${EVENTS_WITHOUT_GROUPS} Xibo a renvoyé ${withoutGroups.length} événement(s) sans la liste (lisible) des groupes d'écrans visés (n° ${withoutGroups
         .map((e) => e.eventId)
-        .join(", ")}) en lisant le groupe n° ${displayGroupId} : aucun événement supprimé. Vérifier le planning de cet écran dans Xibo.`,
+        .join(", ")}) en lisant le groupe n° ${displayGroupId} : ils n'ont pas été supprimés. Vérifier le planning de cet écran dans Xibo.`,
     );
   }
   return events
@@ -408,7 +423,7 @@ function planEvents(
   if (unreadable.length > 0) {
     throw new ManualInterventionError(
       PREPARATION_BLOCKED,
-      `Xibo a renvoyé ${unreadable.length} événement(s) au numéro illisible sur le groupe n° ${displayGroupId} : aucun événement supprimé. Vérifier le planning de cet écran dans Xibo.`,
+      `Xibo a renvoyé ${unreadable.length} événement(s) au numéro illisible sur le groupe n° ${displayGroupId} : ils n'ont pas été supprimés. Vérifier le planning de cet écran dans Xibo.`,
     );
   }
   const read = events.map((e) => ({ ...e, id: readXiboId(e.event.eventId)! }));
@@ -428,7 +443,7 @@ function planEvents(
   if (shared.length > 0) {
     throw new ManualInterventionError(
       PREPARATION_BLOCKED,
-      `Événement(s) Xibo n° ${shared.map((e) => e.id).join(", ")} : vise(nt) cet écran (groupe n° ${displayGroupId}) et d'autres écrans. Rien n'a été supprimé. Dans Xibo, retirez cet écran de ces événements, puis relancez la préparation.`,
+      `Événement(s) Xibo n° ${shared.map((e) => e.id).join(", ")} : vise(nt) cet écran (groupe n° ${displayGroupId}) et d'autres écrans. Aucun de ces événements n'a été supprimé. Dans Xibo, retirez cet écran de ces événements, puis relancez la préparation.`,
     );
   }
   return { own: own?.event, toDelete: toDelete.map((e) => e.id) };
@@ -761,17 +776,23 @@ function isAlwaysLayoutEvent({ event: e, groups }: GroupEvent, displayGroupId: n
 /** T32 : message de la tâche d'arrêt quand l'équipe Tevee doit intervenir (jamais « arrêté »). */
 export const SUSPEND_BLOCKED = "Arrêt de la diffusion de l'écran bloqué : l'équipe Tevee doit intervenir.";
 
+/** T77a : phrase de l'alerte, vide si cette tentative n'a encore rien retiré. */
+const alreadyRemoved = (removed: GroupEvent[]) =>
+  removed.length === 0 ? "" : ` Déjà retiré de cet écran : événement « toujours » n° ${removed.map((e) => readXiboId(e.event.eventId)).join(", ")}.`;
+
 /**
  * Retire ces événements « toujours » de l'écran. Tout est vérifié AVANT la
- * moindre suppression ; en cas de doute, rien n'est supprimé et la tâche
- * échoue (alerte) : jamais un faux « arrêté ».
+ * moindre suppression ; en cas de doute, aucun n'est supprimé et la tâche
+ * échoue (alerte) : jamais un faux « arrêté ». `removed` : ceux que cette même
+ * tentative a déjà retirés (T77a : l'alerte le dit, et ne parle sinon que des
+ * événements en cause, car une tentative précédente a pu en retirer aussi).
  */
-async function removeAlwaysEvents(c: Ctx, displayGroupId: number, own: GroupEvent[]): Promise<void> {
+async function removeAlwaysEvents(c: Ctx, displayGroupId: number, own: GroupEvent[], removed: GroupEvent[] = []): Promise<void> {
   const unreadable = own.filter((e) => readXiboId(e.event.eventId) === null);
   if (unreadable.length > 0) {
     throw new ManualInterventionError(
       SUSPEND_BLOCKED,
-      `Xibo a renvoyé ${unreadable.length} événement(s) « toujours » au numéro illisible sur le groupe n° ${displayGroupId} : rien supprimé. Retirer à la main la diffusion permanente de cet écran (client désactivé).`,
+      `Xibo a renvoyé ${unreadable.length} événement(s) « toujours » au numéro illisible sur le groupe n° ${displayGroupId} : ils n'ont pas été supprimés.${alreadyRemoved(removed)} Retirer à la main la diffusion permanente de cet écran (client désactivé).`,
     );
   }
   // Diffusion permanente qui vise aussi d'autres écrans : la supprimer les
@@ -780,7 +801,7 @@ async function removeAlwaysEvents(c: Ctx, displayGroupId: number, own: GroupEven
   if (shared.length > 0) {
     throw new ManualInterventionError(
       SUSPEND_BLOCKED,
-      `Client désactivé : l'événement « toujours » n° ${shared.map((e) => String(e.event.eventId)).join(", ")} de cet écran (groupe n° ${displayGroupId}) vise aussi d'autres écrans. Rien n'a été supprimé : la liste est encore diffusée. Dans Xibo, retirez cet écran de cet événement (ou l'événement s'il n'a rien à faire ailleurs), puis réactivez et désactivez le client.`,
+      `Client désactivé : l'événement « toujours » n° ${shared.map((e) => String(e.event.eventId)).join(", ")} de cet écran (groupe n° ${displayGroupId}) vise aussi d'autres écrans. Il n'a pas été supprimé : la liste est encore diffusée.${alreadyRemoved(removed)} Dans Xibo, retirez cet écran de cet événement (ou l'événement s'il n'a rien à faire ailleurs), puis réactivez et désactivez le client.`,
     );
   }
   for (const e of own) await ignoreNotFound(() => c.xibo.deleteScheduleEvent(readXiboId(e.event.eventId)!));
@@ -795,9 +816,10 @@ async function removeAlwaysEvents(c: Ctx, displayGroupId: number, own: GroupEven
  * posés à la main, ne sont pas à nous : pas renvoyés, jamais touchés. Aucun
  * appel à Xibo s'il n'y a rien à vérifier (cas normal).
  * Sans certitude, jamais « arrêté » : réponse inattendue de Xibo → erreur
- * réessayable ; mise en page inconnue qui diffuse la liste → alerte admin.
+ * réessayable ; mise en page inconnue qui diffuse la liste → alerte admin
+ * (`removed` : déjà retirés par cette tentative, pour le texte de l'alerte).
  */
-async function unsavedAlwaysEvents(c: Ctx, others: GroupEvent[]): Promise<GroupEvent[]> {
+async function unsavedAlwaysEvents(c: Ctx, others: GroupEvent[], removed: GroupEvent[]): Promise<GroupEvent[]> {
   if (others.length === 0) return [];
   const { screen, xibo, name } = c;
   const playlist = await findPlaylist(xibo, screen.xiboPlaylistId, name);
@@ -812,16 +834,15 @@ async function unsavedAlwaysEvents(c: Ctx, others: GroupEvent[]): Promise<GroupE
       { operation: "GET /schedule" },
     );
   }
-  const names = new Set([fullscreenLayoutName(name), fullscreenLayoutName(playlist.name)]);
   const found = others.flatMap((e) => {
     const layout = layouts.find((l) => l.campaignId === readXiboId(e.event.campaignId));
     return layout ? [{ e, layout }] : [];
   });
-  const foreign = found.filter(({ layout: l }) => l.layoutId !== screen.xiboLayoutId && !names.has(l.layout));
+  const foreign = found.filter(({ layout: l }) => !isScreenLayout(l, screen.xiboLayoutId, name, playlist.name));
   if (foreign.length > 0) {
     throw new ManualInterventionError(
       SUSPEND_BLOCKED,
-      `Client désactivé : l'événement « toujours » n° ${foreign.map(({ e }) => String(e.event.eventId)).join(", ")} diffuse encore la liste de cet écran avec une mise en page que l'application ne reconnaît pas (n° ${foreign.map(({ layout: l }) => l.layoutId).join(", ")}). Il n'a pas été supprimé. Dans Xibo, retirez-le s'il ne doit plus passer, puis relancez l'arrêt.`,
+      `Client désactivé : l'événement « toujours » n° ${foreign.map(({ e }) => String(e.event.eventId)).join(", ")} diffuse encore la liste de cet écran avec une mise en page que l'application ne reconnaît pas (n° ${foreign.map(({ layout: l }) => l.layoutId).join(", ")}). Il n'a pas été supprimé.${alreadyRemoved(removed)} Dans Xibo, retirez-le s'il ne doit plus passer, puis relancez l'arrêt.`,
     );
   }
   return found.map(({ e }) => e);
@@ -851,8 +872,8 @@ async function suspend(c: Ctx) {
     const own = always.filter(isSaved);
     // La coupure certaine d'abord : une panne pendant la recherche ne la retarde pas.
     await removeAlwaysEvents(c, displayGroupId, own);
-    const unsaved = await unsavedAlwaysEvents(c, always.filter((e) => !isSaved(e)));
-    await removeAlwaysEvents(c, displayGroupId, unsaved);
+    const unsaved = await unsavedAlwaysEvents(c, always.filter((e) => !isSaved(e)), own);
+    await removeAlwaysEvents(c, displayGroupId, unsaved, own);
     removed = own.length + unsaved.length;
   }
   if (!group || (layoutCampaignId === null && removed === 0)) {

@@ -319,7 +319,7 @@ describe("qui voit quoi", () => {
     const b = await render("ecrans");
     expect(lines(b)).toEqual([
       "09:00 – 12:00 · Galette secrète Écrans : Four secret En cours",
-      "10:00 – 11:00 · Diffusion express : Pain secret Écrans : Four secret En cours",
+      "10:00 – 11:00 · Diffusion express : Pain secret Écrans : Four secret En cours Passe devant tout, y compris : Galette secrète.",
     ]);
     for (const secret of ["Soldes", "Montmartre", "Vitrine", "Terrasse"]) expect(b).not.toContain(secret);
   });
@@ -371,7 +371,7 @@ describe("en anglais", () => {
     await as("a");
     const space = (l: string) => l.replace(/[\u00a0\u202f]/g, " ");
     expect(lines(await block()).map(space)).toEqual([
-      "All day · House Screens: Bar In progress",
+      "All day · House Screens: Bar Playing now",
       "7:00 AM – 9:00 AM · Breakfast Screens: Bar Finished",
       "10:00 AM – 11:00 AM · Express broadcast: Promo café Screens: Vitrine Getting ready",
       "6:00 PM – midnight · Sales Screens: Bar, Vitrine Upcoming",

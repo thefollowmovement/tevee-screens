@@ -21,8 +21,10 @@ export type BackupState =
   | { kind: "none" }
   /** Sauvegarde connue encore récente, mais plus dans le dossier (T75a) : disque débranché, ou dossier changé. */
   | { kind: "missing"; lastAt: Date }
-  /** `missing` : en plus, la sauvegarde connue n'est plus dans le dossier. */
-  | { kind: "late"; lastAt: Date | null; missing: boolean }
+  /** Le dossier ne contient que des sauvegardes datées dans le futur (T77a) : horloge de la machine fausse, maintenant ou avant. */
+  | { kind: "clock"; lastAt: Date | null }
+  /** `missing` : en plus, la sauvegarde connue n'est plus dans le dossier. `clock` : en plus, l'horloge (voir ci-dessus). */
+  | { kind: "late"; lastAt: Date | null; missing: boolean; clock?: true }
   | { kind: "ok"; lastAt: Date };
 
 export function backupState(state: ServiceState | null, service: ServiceStatus, now: Date): BackupState {
@@ -33,8 +35,10 @@ export function backupState(state: ServiceState | null, service: ServiceStatus, 
   if (state.backupStatus === "off") return { kind: "off" };
   if (state.backupStatus === "unreadable") return { kind: "unreadable", lastAt, error: state.backupError };
   const missing = state.backupStatus === "none" && lastAt !== null;
+  const clock = state.backupStatus === "future";
   const reference = lastAt ?? state.backupMissingSince;
-  if (state.backupLateSince || (reference && isBackupLate(reference, now))) return { kind: "late", lastAt, missing };
+  if (state.backupLateSince || (reference && isBackupLate(reference, now))) return { kind: "late", lastAt, missing, ...(clock && { clock }) };
+  if (clock) return { kind: "clock", lastAt };
   if (!lastAt) return { kind: "none" };
   return { kind: missing ? "missing" : "ok", lastAt };
 }

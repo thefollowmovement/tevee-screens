@@ -1,6 +1,6 @@
 import "server-only";
 import { translate, type MessageRef } from "@/i18n";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, not, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { expressBroadcastScreens, expressBroadcasts, jobs, media, screens } from "@/server/db/schema";
 import { writeAudit } from "../audit";
@@ -31,6 +31,7 @@ import {
   broadcastVisibleCondition,
   keepOwnScreens,
   lockScreensInScope,
+  ownScreenIds,
   screenNotFound,
   showsReleasedScreens,
   type SharedAccess,
@@ -429,6 +430,73 @@ export interface ExpressLatestJob {
 }
 
 /**
+ * Dernière tâche `sync_express` des diffusions `ids` que `allowed` laisse voir
+ * (tâches du client de la diffusion seulement).
+ */
+async function latestJobs(db: Database, ids: readonly string[], allowed: SQL | undefined): Promise<Map<string, ExpressLatestJob>> {
+  const result = new Map<string, ExpressLatestJob>();
+  if (ids.length === 0) return result;
+  for (const id of ids) assertIdentifier(id, "diffusion express");
+  const rows = await db
+    .select({
+      broadcastId: expressBroadcasts.id,
+      status: jobs.status,
+      error: jobs.error,
+      afterFailure: sql<boolean>`coalesce(${jobs.payload} ->> ${EXPRESS_AFTER_FAILURE_KEY}::text = 'true', false)`,
+      eventMaybe: sql<boolean>`coalesce(${jobs.payload} ->> ${EXPRESS_EVENT_MAYBE_KEY}::text = 'true', false)`,
+    })
+    .from(jobs)
+    .innerJoin(
+      expressBroadcasts,
+      and(
+        sql`${jobs.payload} ->> 'broadcastId' = ${expressBroadcasts.id}`,
+        eq(jobs.clientId, expressBroadcasts.clientId),
+      ),
+    )
+    .where(
+      and(
+        eq(jobs.type, "sync_express"),
+        inArray(expressBroadcasts.id, [...ids]),
+        allowed,
+      ),
+    )
+    .orderBy(desc(jobs.createdAt), desc(jobs.id));
+  // Lignes de la plus récente à la plus ancienne.
+  const seenRequest = new Set<string>();
+  const seenFailure = new Set<string>();
+  const seenSuccess = new Set<string>();
+  for (const r of rows) {
+    let entry = result.get(r.broadcastId);
+    if (!entry) {
+      entry = { status: r.status, error: r.error, requestStatus: null, failureError: null };
+      result.set(r.broadcastId, entry);
+    }
+    if (r.status === "succeeded") seenSuccess.add(r.broadcastId);
+    if (r.eventMaybe && !seenSuccess.has(r.broadcastId)) entry.eventMaybe = true;
+    if (r.afterFailure) continue;
+    if (!seenRequest.has(r.broadcastId)) {
+      seenRequest.add(r.broadcastId);
+      entry.requestStatus = r.status;
+    }
+    if (r.status === "failed" && !seenFailure.has(r.broadcastId)) {
+      seenFailure.add(r.broadcastId);
+      entry.failureError = r.error;
+    }
+  }
+  return result;
+}
+
+/**
+ * Diffusion à son heure qui ne vise plus aucun écran d'un gérant, vue
+ * seulement depuis SES écrans qu'elle visait (T77b, `takenBackNow`).
+ */
+export interface TakenBackExpress extends Pick<ExpressBroadcast, "id" | "status" | "mediaId" | "xiboEventId"> {
+  /** Écrans du gérant, jamais ceux d'un autre restaurant. */
+  screenIds: string[];
+  job: Pick<ExpressLatestJob, "status" | "eventMaybe"> | undefined;
+}
+
+/**
  * Annulation dans la transaction en cours : seulement une diffusion en attente
  * ou en cours (ou déjà annulée mais encore dans Xibo : nouvel essai du
  * retrait). Fin déjà passée (`ends_at <= now`) : refusée comme « déjà
@@ -770,57 +838,7 @@ export function expressBroadcastsRepository(db: Database) {
      */
     async latestSyncJobs(ctx: AccessContext, ids: readonly string[]): Promise<Map<string, ExpressLatestJob>> {
       const scope = resolveScope(ctx);
-      const result = new Map<string, ExpressLatestJob>();
-      if (ids.length === 0) return result;
-      for (const id of ids) assertIdentifier(id, "diffusion express");
-      const rows = await db
-        .select({
-          broadcastId: expressBroadcasts.id,
-          status: jobs.status,
-          error: jobs.error,
-          afterFailure: sql<boolean>`coalesce(${jobs.payload} ->> ${EXPRESS_AFTER_FAILURE_KEY}::text = 'true', false)`,
-          eventMaybe: sql<boolean>`coalesce(${jobs.payload} ->> ${EXPRESS_EVENT_MAYBE_KEY}::text = 'true', false)`,
-        })
-        .from(jobs)
-        .innerJoin(
-          expressBroadcasts,
-          and(
-            sql`${jobs.payload} ->> 'broadcastId' = ${expressBroadcasts.id}`,
-            eq(jobs.clientId, expressBroadcasts.clientId),
-          ),
-        )
-        .where(
-          and(
-            eq(jobs.type, "sync_express"),
-            inArray(expressBroadcasts.id, [...ids]),
-            scopeCondition(scope, expressBroadcasts.clientId),
-            broadcastVisibleCondition(db, scope),
-          ),
-        )
-        .orderBy(desc(jobs.createdAt), desc(jobs.id));
-      // Lignes de la plus récente à la plus ancienne.
-      const seenRequest = new Set<string>();
-      const seenFailure = new Set<string>();
-      const seenSuccess = new Set<string>();
-      for (const r of rows) {
-        let entry = result.get(r.broadcastId);
-        if (!entry) {
-          entry = { status: r.status, error: r.error, requestStatus: null, failureError: null };
-          result.set(r.broadcastId, entry);
-        }
-        if (r.status === "succeeded") seenSuccess.add(r.broadcastId);
-        if (r.eventMaybe && !seenSuccess.has(r.broadcastId)) entry.eventMaybe = true;
-        if (r.afterFailure) continue;
-        if (!seenRequest.has(r.broadcastId)) {
-          seenRequest.add(r.broadcastId);
-          entry.requestStatus = r.status;
-        }
-        if (r.status === "failed" && !seenFailure.has(r.broadcastId)) {
-          seenFailure.add(r.broadcastId);
-          entry.failureError = r.error;
-        }
-      }
-      return result;
+      return latestJobs(db, ids, and(scopeCondition(scope, expressBroadcasts.clientId), broadcastVisibleCondition(db, scope)));
     },
 
     /**
@@ -920,6 +938,50 @@ export function expressBroadcastsRepository(db: Database) {
         result.set(r.broadcastId, [...(result.get(r.broadcastId) ?? []), { screenId: r.screenId, releasedAt: r.releasedAt }]);
       }
       return result;
+    },
+
+    /**
+     * Carte d'un écran chez un gérant (T77b) : diffusions de son client, à leur
+     * heure à `now`, reprises sur un de ses écrans et qui n'en visent plus aucun.
+     * Elles lui restent invisibles partout ailleurs (liste, planning, arrêt),
+     * mais leur passage est peut-être encore sur son écran tant que le retrait
+     * n'a pas abouti. Seulement ses écrans ; rien sur les autres, même leur
+     * nombre. Vide, sans requête, pour un compte non limité : il les voit déjà.
+     */
+    async takenBackNow(ctx: AccessContext, now: Date): Promise<TakenBackExpress[]> {
+      const scope = resolveScope(ctx);
+      const visible = broadcastVisibleCondition(db, scope);
+      if (visible === undefined) return [];
+      const allowed = and(scopeCondition(scope, expressBroadcasts.clientId), not(visible));
+      const rows = await db
+        .select({
+          id: expressBroadcasts.id,
+          status: expressBroadcasts.status,
+          mediaId: expressBroadcasts.mediaId,
+          xiboEventId: expressBroadcasts.xiboEventId,
+          screenId: expressBroadcastScreens.screenId,
+        })
+        .from(expressBroadcastScreens)
+        .innerJoin(expressBroadcasts, eq(expressBroadcasts.id, expressBroadcastScreens.broadcastId))
+        .where(
+          and(
+            allowed,
+            isNotNull(expressBroadcastScreens.releasedAt),
+            inArray(expressBroadcastScreens.screenId, ownScreenIds(db, scope)),
+            lte(expressBroadcasts.startsAt, now),
+            gt(expressBroadcasts.endsAt, now),
+          ),
+        )
+        .orderBy(asc(expressBroadcasts.startsAt), asc(expressBroadcasts.id), asc(expressBroadcastScreens.screenId));
+      const found = new Map<string, TakenBackExpress>();
+      for (const { screenId, ...b } of rows) {
+        const entry = found.get(b.id) ?? { ...b, screenIds: [], job: undefined };
+        entry.screenIds.push(screenId);
+        found.set(b.id, entry);
+      }
+      const last = await latestJobs(db, [...found.keys()], allowed);
+      for (const [id, { status, eventMaybe }] of last) found.get(id)!.job = { status, ...(eventMaybe && { eventMaybe }) };
+      return [...found.values()];
     },
 
     /**

@@ -79,7 +79,7 @@ const ACTIVE_JOB = new Set(["pending", "running", "waiting"]);
  * est peut-être à l'écran. Une seule règle pour l'accueil et la page « Diffusion
  * express » (T74).
  */
-export function isExpressUnconfirmed(b: Pick<ExpressStatusInput, "xiboEventId">, lastJob: ExpressJobInput | undefined): boolean {
+export function isExpressUnconfirmed(b: Pick<ExpressStatusInput, "xiboEventId">, lastJob: Pick<ExpressJobInput, "eventMaybe"> | undefined): boolean {
   return b.xiboEventId === null && lastJob?.eventMaybe === true;
 }
 

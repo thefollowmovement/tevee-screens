@@ -90,7 +90,8 @@ export function replacementParts(
   const groups = new Map<string, { screens: string[]; media: string[] }>();
   for (const [id, names] of mediaByScreen) {
     const media = [...names];
-    const key = JSON.stringify(media);
+    // Même contenu dans un autre ordre : même groupe (T78).
+    const key = JSON.stringify([...media].sort());
     const group = groups.get(key) ?? { screens: [], media };
     group.screens.push(screenName.get(id)!);
     groups.set(key, group);
