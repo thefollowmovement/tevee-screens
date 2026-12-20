@@ -78,6 +78,7 @@ export function ExpressRowActions({
           text={t("express.stopConfirmHelp")}
           cancelLabel={t("express.stopCancel")}
           confirmLabel={t("express.stopConfirm")}
+          pendingAnnouncement={t("confirmDialog.sending")}
         >
           {hidden}
         </ConfirmDialog>

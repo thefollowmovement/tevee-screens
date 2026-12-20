@@ -421,6 +421,7 @@ export const en: Dictionary = {
   "mediaState.deleting": "Deleting…",
   "mediaState.deleteFailed": "Deletion failed: {message}",
   "mediaActions.sending": "Sending…",
+  "confirmDialog.sending": "Sending request…",
   "mediaActions.retryDelete": "Try deleting again",
   "mediaActions.retryDeleteSr": "for “{name}”",
   "mediaActions.delete": "Delete",

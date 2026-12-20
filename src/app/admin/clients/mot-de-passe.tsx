@@ -4,7 +4,7 @@
 // (T52, mot de passe perdu). Le mot de passe n'existe que dans la réponse de
 // l'action : il disparaît au rechargement. Rien n'est envoyé avant la
 // confirmation (`ConfirmDialog`, src/components/confirm-dialog.tsx).
-import { Fragment, useActionState, useRef, type ReactNode } from "react";
+import { Fragment, useActionState, useEffect, useRef, type ReactNode } from "react";
 import { DEFAULT_LOCALE, interpolateParts, type Locale } from "@/i18n";
 import { adminTemplate, adminTranslator, srName } from "@/i18n/admin";
 import type { UserFormState } from "../gestion-actions";
@@ -50,6 +50,21 @@ export function InitialPasswordNotice({
   );
 }
 
+/**
+ * Nouveau mot de passe obtenu pour cette adresse e-mail (unique par compte) :
+ * l'encadré de création du même utilisateur, encore affiché dans une autre
+ * partie de la page, montre un mot de passe qui ne marche plus (T78). Seule
+ * l'adresse e-mail circule, jamais le mot de passe.
+ */
+const PASSWORD_RENEWED = "tevee:mot-de-passe-renouvele";
+
+/** Appelle `listener` avec l'adresse e-mail à chaque nouveau mot de passe ; renvoie de quoi arrêter. */
+export function onPasswordRenewed(listener: (email: string) => void): () => void {
+  const handle = (event: Event) => listener((event as CustomEvent<string>).detail);
+  window.addEventListener(PASSWORD_RENEWED, handle);
+  return () => window.removeEventListener(PASSWORD_RENEWED, handle);
+}
+
 export function NewPasswordButton({
   action,
   clientId,
@@ -66,6 +81,9 @@ export function NewPasswordButton({
   const t = adminTranslator(locale);
   const [state, submit, pending] = useActionState<UserFormState, FormData>(action, { status: "idle" });
   const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (state.status === "created") window.dispatchEvent(new CustomEvent(PASSWORD_RENEWED, { detail: state.email }));
+  }, [state]);
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
       <button type="button" className={outlineButton} disabled={pending} onClick={(event) => openConfirmDialog(dialogRef, event)}>

@@ -116,6 +116,7 @@ export function MediaActions({
           text={t("mediaActions.confirmText")}
           cancelLabel={t("mediaActions.cancel")}
           confirmLabel={t("mediaActions.confirm")}
+          pendingAnnouncement={t("confirmDialog.sending")}
         >
           {hidden}
         </ConfirmDialog>

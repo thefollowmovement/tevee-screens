@@ -20,7 +20,7 @@ import { assertIdentifier, requireGlobalAdmin, type AccessContext, type Tx } fro
 import { hasForbiddenCharacters } from "@/server/text";
 import { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "./errors";
 import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
-import { readPasswordHash } from "./password-storage";
+import { readPasswordHash, readPasswordHashByEmail, readSettledPasswordHash } from "./password-storage";
 import { generateInitialPassword, hashPassword, passwordProblem, verifyPassword } from "./passwords";
 import { usersRepository, type User } from "./repositories/users";
 
@@ -144,6 +144,28 @@ export function createAuthService(deps: {
 
   async function revokeAllSessions(userId: string): Promise<void> {
     await db.delete(sessions).where(eq(sessions.userId, userId));
+  }
+
+  /**
+   * Session à peine créée par `signIn` (T78) : le mot de passe a pu changer
+   * entre sa vérification et la création de la session, après que le
+   * changement a fermé les sessions existantes. Vrai si le mot de passe donné
+   * est toujours le bon ; sinon (ou si on ne peut pas le savoir) la session est
+   * supprimée. Empreinte inchangée, donc rien à recalculer : cas normal.
+   */
+  async function keepOnlyIfPasswordUnchanged(
+    created: { token: string; userId: string },
+    password: string,
+    hashBefore: string | null,
+  ): Promise<boolean> {
+    let valid = false;
+    try {
+      const hash = await readSettledPasswordHash(db, created.userId);
+      valid = hash !== null && (hash === hashBefore || (await verifyPassword(auth, hash, password)));
+    } finally {
+      if (!valid) await db.delete(sessions).where(eq(sessions.token, created.token));
+    }
+    return valid;
   }
 
   async function getSession(headers: Headers): Promise<CurrentSession | null> {
@@ -340,7 +362,10 @@ export function createAuthService(deps: {
       }
       const requestHeaders = input.headers ?? new Headers();
       let result;
+      let hashBefore: string | null;
       try {
+        // Lue avant, pour savoir ensuite si le mot de passe a changé pendant la connexion (T78).
+        hashBefore = await readPasswordHashByEmail(db, email);
         result = await auth.api.signInEmail({
           body: { email, password, rememberMe: true },
           headers: requestHeaders,
@@ -351,6 +376,10 @@ export function createAuthService(deps: {
         // même réponse dans tous les cas (l'échec reste compté).
         return invalid;
       }
+      // Ancien mot de passe, remplacé pendant cette connexion (T78) : refus
+      // ordinaire, compté comme les autres ; la session d'avant n'est pas touchée.
+      const created = { token: result.response.token, userId: result.response.user.id };
+      if (!(await keepOnlyIfPasswordUnchanged(created, password, hashBefore))) return invalid;
       attempt.succeeded();
       // Session déjà présente sur cet appareil (autre compte ou même compte) :
       // elle est fermée, il n'en reste qu'une.

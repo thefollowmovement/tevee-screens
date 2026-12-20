@@ -3,7 +3,7 @@
 // d'un compte à ses restaurants (T15c3). Le mot de passe initial d'un nouvel
 // utilisateur n'existe que dans la réponse de l'action : il est affiché ici
 // une seule fois (il disparaît au rechargement).
-import { startTransition, useActionState, useId, useState, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useId, useState, type FormEvent } from "react";
 import { RESTAURANT_FORM_IDLE } from "@/components/restaurant-form-state";
 import { FormMessage } from "@/components/restaurant-settings-form";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n";
@@ -17,7 +17,7 @@ import {
   type UserFormState,
 } from "../gestion-actions";
 import { darkButton, field, outlineButton } from "../styles";
-import { InitialPasswordNotice } from "./mot-de-passe";
+import { InitialPasswordNotice, onPasswordRenewed } from "./mot-de-passe";
 
 export interface RestaurantOption {
   id: string;
@@ -256,6 +256,12 @@ export function NewUserForm({
     setSeen(state);
     if (state.status === "created") setRound(round + 1);
   }
+  // Un nouveau mot de passe a été donné à ce même utilisateur : celui de l'encadré ne marche plus (T78).
+  const [outdated, setOutdated] = useState<UserFormState | null>(null);
+  useEffect(
+    () => onPasswordRenewed((email) => state.status === "created" && state.email === email && setOutdated(state)),
+    [state],
+  );
   return (
     <div className="flex flex-col gap-3">
       <form
@@ -298,7 +304,7 @@ export function NewUserForm({
         </button>
         <ErrorMessage state={state} />
       </form>
-      {state.status === "created" && (
+      {state.status === "created" && state !== outdated && (
         <InitialPasswordNotice
           title={t("admin.newUser.created", { name: state.name, email: state.email })}
           password={state.initialPassword}

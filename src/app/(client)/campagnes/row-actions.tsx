@@ -157,6 +157,7 @@ export function CampaignRowActions({
         text={t("campaignActions.confirmText")}
         cancelLabel={t("campaignActions.cancel")}
         confirmLabel={t("campaignActions.confirm")}
+        pendingAnnouncement={t("confirmDialog.sending")}
       >
         {hidden}
       </ConfirmDialog>

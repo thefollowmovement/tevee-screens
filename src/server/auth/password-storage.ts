@@ -4,7 +4,7 @@
 import "server-only";
 import { and, eq, ne } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { accounts, sessions } from "@/server/db/schema";
+import { accounts, sessions, users } from "@/server/db/schema";
 import type { Executor } from "./context";
 
 /**
@@ -31,7 +31,8 @@ export async function hidingHash<T>(write: () => PromiseLike<T>): Promise<T> {
 /**
  * Enregistre le mot de passe (déjà haché) de l'utilisateur et ferme ses
  * sessions ouvertes, sauf `keepSessionId` (T67 : la personne change le sien).
- * À appeler dans une transaction.
+ * À appeler dans une transaction. L'ordre (empreinte, puis sessions) compte :
+ * voir `readSettledPasswordHash`.
  */
 export async function storePasswordHash(
   tx: Executor | Database,
@@ -59,5 +60,30 @@ export async function readPasswordHash(tx: Executor | Database, userId: string):
     .select({ password: accounts.password })
     .from(accounts)
     .where(and(eq(accounts.providerId, "credential"), eq(accounts.accountId, userId)));
+  return row?.password ?? null;
+}
+
+/** Même lecture à partir de l'adresse e-mail, avant une connexion (T78) ; null aussi si elle est inconnue. */
+export async function readPasswordHashByEmail(db: Database, email: string): Promise<string | null> {
+  const [row] = await db
+    .select({ password: accounts.password })
+    .from(users)
+    .innerJoin(accounts, and(eq(accounts.providerId, "credential"), eq(accounts.accountId, users.id)))
+    .where(eq(users.email, email));
+  return row?.password ?? null;
+}
+
+/**
+ * Empreinte relue APRÈS la création d'une session (T78). `FOR SHARE` attend la
+ * fin d'un changement de mot de passe en cours : `storePasswordHash` écrit
+ * l'empreinte AVANT de fermer les sessions. Donc soit on lit ici la nouvelle
+ * empreinte, soit le changement commence après et ferme lui-même la session.
+ */
+export async function readSettledPasswordHash(db: Database, userId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ password: accounts.password })
+    .from(accounts)
+    .where(and(eq(accounts.providerId, "credential"), eq(accounts.accountId, userId)))
+    .for("share");
   return row?.password ?? null;
 }
