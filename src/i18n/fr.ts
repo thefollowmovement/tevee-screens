@@ -209,6 +209,9 @@ export const fr = {
   "screens.slot.upcoming": "À venir",
   "screens.slotNote.outdated": "La campagne passe peut-être encore, sans vos derniers changements.",
   "screens.slotNote.past": "Ce créneau n'est peut-être pas passé comme prévu : la mise à jour de vos écrans n'était pas terminée.",
+  // T77b : diffusion express en cours sur le même écran qu'une campagne, ou reprise à une diffusion plus ancienne.
+  "screens.slotNote.ahead": "Passe devant tout, y compris : {names}.",
+  "screens.slotNote.replaces": "Remplace une diffusion express plus ancienne sur : {names}.",
   "screens.moreToday.one": "Et {count} autre créneau aujourd'hui, à voir dans le planning.",
   "screens.moreToday.other": "Et {count} autres créneaux aujourd'hui, à voir dans le planning.",
   "screens.todayUnavailable": "Le programme du jour n'a pas pu être affiché. Rechargez la page dans un instant.",

@@ -60,6 +60,8 @@ export interface PlanningSource {
   sync?: SourceSync | null;
   /** Avertissement d'une diffusion en cours (dernière mise à jour en échec), montré avec le créneau (T69). */
   warning?: string | null;
+  /** Diffusion en cours : devant quoi elle passe sur le même écran, déjà traduit (T77b). */
+  overlap?: string | null;
   /** Diffusion remplacée dont le passage n'est pas encore retiré des écrans (T69) : jamais dite « Terminé ». */
   stopping?: { message: string | null } | null;
 }
@@ -236,8 +238,8 @@ function phaseOf(start: Date, end: Date, now: Date, source: PlanningSource): Pla
 
 /** Explication d'un bloc (T69) : sobre avant et après le créneau, complète pendant. */
 function noteOf(phase: PlanningPhase, slot: Occurrence, source: PlanningSource, locale: Locale): string | null {
-  const { sync, warning } = source;
-  if (phase === "live") return warning ?? null;
+  const { sync, warning, overlap } = source;
+  if (phase === "live") return [overlap, warning].filter(Boolean).join(" ") || null;
   if (phase === "stopping") return source.stopping?.message ?? null;
   if (!sync) return null;
   if (phase === "upcoming") return sync.kind === "failed" ? sync.message : null;

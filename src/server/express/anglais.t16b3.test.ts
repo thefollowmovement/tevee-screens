@@ -191,7 +191,7 @@ describe("statuts et messages du worker en anglais", () => {
   const live = { status: "active" as const, endsAt: new Date("2026-11-26T12:00:00Z"), xiboEventId: 7 };
 
   it("libellés de statut", () => {
-    expect(expressDisplayStatus(live, undefined, NOW, "en").label).toBe("Live");
+    expect(expressDisplayStatus(live, undefined, NOW, "en").label).toBe("Playing now");
     expect(expressDisplayStatus({ ...live, status: "pending" }, undefined, NOW, "en").label).toBe("Getting ready");
     expect(expressDisplayStatus({ ...live, status: "ended" }, undefined, NOW, "en").label).toBe("Finished");
     expect(expressDisplayStatus({ ...live, status: "cancelled", xiboEventId: null }, undefined, NOW, "en").label).toBe("Stopped");
