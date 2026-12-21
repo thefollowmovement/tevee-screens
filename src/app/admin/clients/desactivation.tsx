@@ -2,35 +2,13 @@
 // « Désactiver » un client ou un utilisateur (T51) : une vraie boîte <dialog>
 // dit l'effet réel avant d'envoyer quoi que ce soit (`ConfirmDialog`,
 // src/components/confirm-dialog.tsx). Réactiver reste en un clic.
-import { unstable_rethrow } from "next/navigation";
 import { useActionState, useRef } from "react";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n";
 import { adminTranslator, srName } from "@/i18n/admin";
 import { ConfirmDialog, openConfirmDialog } from "@/components/confirm-dialog";
+import { isNavigation } from "../../navigation-error";
 import { confirmLook, outlineButton } from "../styles";
 import { focusNextResult, forgetNextResult } from "./resultat";
-
-/** Causes suivies au plus (T80) : au-delà, aucune erreur réelle n'en a autant. */
-const MAX_CAUSES = 100;
-
-/**
- * Erreur par laquelle Next annonce une navigation (redirection…), elle ou sa
- * cause. `unstable_rethrow` relance cette erreur ; mais si les causes forment
- * une boucle sans navigation, il finit par une erreur « pile pleine » : seule
- * compte une erreur de la chaîne, parcourue une fois au plus (T80).
- */
-export function isNavigation(error: unknown): boolean {
-  try {
-    unstable_rethrow(error);
-  } catch (thrown) {
-    const seen = new Set<unknown>();
-    for (let e: unknown = error; e !== undefined && !seen.has(e) && seen.size < MAX_CAUSES; e = e instanceof Error ? e.cause : undefined) {
-      if (thrown === e) return true;
-      seen.add(e);
-    }
-  }
-  return false;
-}
 
 export function DeactivateButton({
   action,

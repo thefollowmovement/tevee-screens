@@ -61,9 +61,21 @@ export async function closeSharedDatabase(): Promise<void> {
   shared = undefined;
 }
 
-export async function createBench(config: Partial<WorkerConfig> = {}): Promise<Bench> {
+/**
+ * `collectDelayMs` : durée (temps réel) du téléchargement et de la capture d'un
+ * écran du Xibo simulé. T83a : un banc qui rend la main très vite
+ * (`publishInlineWaitMs` de quelques dizaines de ms) doit donner 0 : l'écran a
+ * alors toujours fini avant la première lecture du worker (`publishPollMs`).
+ * Sinon, la fin du téléchargement et celle de l'attente tombent au même moment,
+ * et la publication finit d'un trait ou reste « en cours » au hasard. Pour un
+ * écran encore en train de télécharger : `mediaInventoryStatus` avec `hold`.
+ */
+export async function createBench(
+  config: Partial<WorkerConfig> = {},
+  { collectDelayMs = 30 }: { collectDelayMs?: number } = {},
+): Promise<Bench> {
   offset = 0;
-  const mock = await startMockXibo({ port: 0, collectDelayMs: 30 });
+  const mock = await startMockXibo({ port: 0, collectDelayMs });
   const handle = await cleanDatabase();
   const storageDir = await mkdtemp(path.join(tmpdir(), "tevee-worker-"));
   const xibo = createXiboClient({

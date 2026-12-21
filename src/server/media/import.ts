@@ -7,9 +7,10 @@
 //    image de 100 Mpx au plus, vidéo de 4096 × 2304 au plus ; un JPEG doit se
 //    décoder sans erreur (ffmpeg). WebP animé refusé ; MOV (iPhone) accepté
 //    seulement si le serveur sait le convertir en MP4 (il le sera toujours).
-// 3. Ligne `media` créée via la garde (client du contexte), fichier rangé sous
-//    `media/<id>.<ext>`, puis job `upload_media` (vignette, recompression,
-//    envoi à Xibo : faits par le worker).
+// 3. Ligne `media` et sa tâche `upload_media` créées ensemble via la garde
+//    (client du contexte, une seule transaction, T83b), fichier rangé sous
+//    `media/<id>.<ext>` juste avant la validation. Vignette, recompression et
+//    envoi à Xibo : faits par le worker.
 import "server-only";
 import { translate } from "@/i18n";
 import { mkdir, open, rename, rm } from "node:fs/promises";
@@ -269,11 +270,37 @@ async function checkContent(tools: MediaTools, file: string, format: MediaFormat
 }
 
 /**
+ * La base a-t-elle répondu « non » à la validation ? Il faut un code de
+ * PostgreSQL (cinq caractères dont un chiffre ; ceux de Node, « EPIPE » ou
+ * « E2BIG », commencent par E). Connexion perdue (classe 08), serveur qui
+ * s'arrête (57P0x, FATAL, PANIC), résultat inconnu (40003) ou silence : on ne
+ * sait pas. Délai dépassé : c'est la cause qui dit si la base a bien annulé (57014).
+ */
+function isRefusedByDatabase(error: unknown): boolean {
+  for (let current = error, depth = 0; typeof current === "object" && current !== null && depth < 5; depth++) {
+    const { code, severity, cause } = current as { code?: unknown; severity?: unknown; cause?: unknown };
+    if (code === undefined || code === "QUERY_TIMEOUT") {
+      current = cause;
+      continue;
+    }
+    return (
+      typeof code === "string" &&
+      /^(?=.*\d)[0-9A-DF-Z][0-9A-Z]{4}$/.test(code) &&
+      !/^(08|57P0|40003)/.test(code) &&
+      severity !== "FATAL" &&
+      severity !== "PANIC"
+    );
+  }
+  return false;
+}
+
+/**
  * Importe un fichier pour le client du contexte. Refus (format, taille,
  * fichier abîmé) : `MediaRejectedError` avec un message clair en français.
  * Panne de ffmpeg/ffprobe : `MediaProcessingError` (« réessayez plus tard »).
- * Disque plein ou réserve entamée : `StorageFullError` ; tout est retiré, sauf
- * si la base, pleine elle aussi, refuse d'effacer la ligne (T73).
+ * Disque plein ou réserve entamée : `StorageFullError`. En cas d'échec, ni
+ * ligne, ni tâche, ni fichier ne restent, sauf si la base se tait au moment
+ * de valider (voir plus bas).
  */
 export async function importMedia(
   ctx: AccessContext,
@@ -284,8 +311,8 @@ export async function importMedia(
   await assertEnoughSpace(deps, input.announcedBytes ?? input.buffer?.length ?? 0);
   const name = cleanDisplayName(input.fileName);
   const incoming = resolveInStorage(deps.storageDir, newIncomingPath());
-  let finalFile: string | undefined;
-  let created: Media | undefined;
+  /** Fichier rangé à sa place définitive : il ne reste plus qu'à valider la transaction. */
+  let placed: { file: string; result: ImportMediaResult } | undefined;
   try {
     const tools = await deps.tools();
     const { format, size } = await receive(input, incoming, tools.ffmpeg !== null && tools.canEncodeH264, () =>
@@ -293,28 +320,31 @@ export async function importMedia(
     );
     await checkContent(tools, incoming, format);
 
-    created = await deps.data.media.create(ctx, {
-      name,
-      type: format.kind,
-      sizeBytes: size,
-      mimeType: format.mimeType,
-    });
-    const relative = mediaFilePath(created);
-    if (!relative) throw new Error("Chemin de média invalide.");
-    finalFile = resolveInStorage(deps.storageDir, relative);
-    await mkdir(path.dirname(finalFile), { recursive: true });
-    await rename(incoming, finalFile);
-
-    const job = await deps.data.jobs.create(ctx, {
-      type: "upload_media",
-      clientId: created.clientId,
-      payload: { mediaId: created.id },
-    });
-    return { media: created, job };
+    return await deps.data.media.createWithUpload(
+      ctx,
+      { name, type: format.kind, sizeBytes: size, mimeType: format.mimeType },
+      async (result) => {
+        const relative = mediaFilePath(result.media);
+        if (!relative) throw new Error("Chemin de média invalide.");
+        const file = resolveInStorage(deps.storageDir, relative);
+        await mkdir(path.dirname(file), { recursive: true });
+        await rename(incoming, file);
+        placed = { file, result };
+      },
+    );
   } catch (error) {
     await rm(incoming, { force: true }).catch(() => undefined);
-    if (finalFile) await rm(finalFile, { force: true }).catch(() => undefined);
-    if (created) await deps.data.media.delete(ctx, created.id).catch(() => undefined);
+    if (placed) {
+      const { file, result } = placed;
+      if (isRefusedByDatabase(error)) {
+        await rm(file, { force: true }).catch(() => undefined);
+      } else if (await deps.data.media.get(ctx, result.media.id).then(() => true, () => false)) {
+        // Validé, seule la réponse s'était perdue.
+        return result;
+      }
+      // Sinon le doute reste : la base peut encore valider plus tard. Le fichier
+      // est gardé ; s'il ne sert à rien, le worker l'efface après 7 jours (T35).
+    }
     if (isDiskFullError(error)) throw new StorageFullError(error);
     throw error;
   }

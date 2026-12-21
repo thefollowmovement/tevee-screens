@@ -13,6 +13,7 @@ import { createAuth } from "./better-auth";
 import { resolveTrustedProxyHops } from "./config";
 import type { AccessContext } from "./context";
 import { LoginAttemptGuard, LoginRateLimiter, UNKNOWN_IP } from "./login-rate-limit";
+import { safeFailure } from "./safe-log";
 import { createAuthService, type AuthService, type CurrentSession } from "./session";
 
 let service: AuthService | undefined;
@@ -40,7 +41,12 @@ export const getCurrentSession = cache(async (): Promise<CurrentSession | null> 
   // Lire la requête AVANT de créer le service : pendant le build, `headers()`
   // interrompt le pré-rendu et la base n'est jamais ouverte.
   const requestHeaders = await headers();
-  return getAuthService().getSession(requestHeaders);
+  try {
+    return await getAuthService().getSession(requestHeaders);
+  } catch (error) {
+    // Écrite au journal par Next si la page ou l'action ne la rattrape pas (T83b).
+    throw safeFailure("Lecture de la session", error);
+  }
 });
 
 /** Contexte d'accès de la requête en cours (à passer à la garde), ou null si non connecté. */

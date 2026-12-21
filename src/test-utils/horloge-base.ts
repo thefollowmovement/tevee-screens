@@ -8,8 +8,20 @@
 // Seul `now()` en base est réglé ici. Les dates posées par l'application avec
 // `new Date()` (`updated_at` après une modification, `deletingAt`…) restent à la
 // vraie date : un test qui en dépend les écrit explicitement ou fige `Date`.
+//
+// T83a : PGlite ne connaît l'heure qu'à la milliseconde (`Date.now()`), alors
+// que le vrai PostgreSQL la donne à la microseconde. Deux tâches créées l'une
+// après l'autre dans la même milliseconde avaient donc la même date, et leur
+// ordre dépendait de leur identifiant, tiré au sort : tests rouges au hasard.
+// Chaque nouvelle requête reçue dans la même milliseconde avance ici d'une
+// microseconde, comme en production.
 import type { PGlite } from "@electric-sql/pglite";
 import type { Database } from "@/server/db";
+
+/** Messages du protocole de PostgreSQL qui commencent une requête : « Parse » et « Query ». */
+const DEBUT_DE_REQUETE = [0x50, 0x51];
+/** Au-delà (horloge figée par un test), la dernière microseconde est gardée. */
+const DERNIERE_MICROSECONDE = 999;
 
 /**
  * `now()` de la base = heure rendue par `maintenant`. PGlite lit l'heure par
@@ -19,9 +31,19 @@ import type { Database } from "@/server/db";
 export function reglerHorlogeBase(db: Database, maintenant: () => number): void {
   const { $client: client } = db as unknown as { $client: PGlite };
   const executer = client.execProtocolRawSync.bind(client);
+  let milliseconde = Number.NaN;
+  let microseconde = 0;
   client.execProtocolRawSync = (message) => {
     // Lue avant le remplacement : `maintenant` se sert en général de `Date.now`.
-    const instant = maintenant();
+    const lue = Math.floor(maintenant());
+    if (lue !== milliseconde) {
+      milliseconde = lue;
+      microseconde = 0;
+    } else if (DEBUT_DE_REQUETE.includes(message?.[0] ?? 0)) {
+      microseconde = Math.min(microseconde + 1, DERNIERE_MICROSECONDE);
+    }
+    // Une demi-microseconde de plus : la base tronque, l'arrondi du nombre ne doit pas en perdre une.
+    const instant = microseconde === 0 ? lue : lue + (microseconde + 0.5) / 1000;
     const DateDuTest = Date;
     const { now } = DateDuTest;
     DateDuTest.now = () => instant;

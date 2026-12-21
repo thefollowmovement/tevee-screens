@@ -168,11 +168,13 @@ describe("T81 — textes du journal", () => {
   it("cause : code le plus proche, sinon nom, sinon « inconnue » ; jamais une valeur libre", () => {
     const code = Object.assign(new Error("x"), { code: "ETIMEDOUT" });
     expect(safeErrorLabel(new Error("requête", { cause: new Error("y", { cause: code }) }))).toBe("ETIMEDOUT");
-    expect(safeErrorLabel(new TypeError("secret"))).toBe("TypeError");
+    // Sans code, l'endroit du bug est ajouté (T83b).
+    const place = String.raw`\(src/server/auth/journal-connexion\.t81\.test\.ts:\d+\)$`;
+    expect(safeErrorLabel(new TypeError("secret"))).toMatch(new RegExp(`^TypeError ${place}`));
     expect(safeErrorLabel(Object.assign(new Error("x"), { code: "jeton factice", name: "jeton factice" }))).toBe("inconnue");
     expect(safeErrorLabel("jeton factice")).toBe("inconnue");
     const loop = new Error("boucle");
     loop.cause = loop;
-    expect(safeErrorLabel(loop)).toBe("Error");
+    expect(safeErrorLabel(loop)).toMatch(new RegExp(`^Error ${place}`));
   });
 });

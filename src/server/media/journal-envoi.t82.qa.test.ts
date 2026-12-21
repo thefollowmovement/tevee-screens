@@ -68,9 +68,8 @@ it("panne à chaque requête de l'envoi : 500 et le code seul ; aucun fichier ne
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ ok: false, error: UPLOAD_SERVER_ERROR });
       expect(calls()).toEqual([["Médiathèque : envoi en erreur : ECONNREFUSED."]]);
-      // Panne durable : la ligne à peine créée ne peut pas être effacée non plus (inchangé par T82).
-      if (!lasting) expect(await b.handle.db.select().from(media)).toEqual([]);
-      await b.handle.db.delete(media);
+      // T83b : la ligne et sa tâche sont créées ensemble, rien ne reste même si la panne dure.
+      expect(await b.handle.db.select().from(media)).toEqual([]);
       expect(await files()).toBe(before);
     }
   }
@@ -89,7 +88,9 @@ it.each([
   });
   expect(response.status).toBe(500);
   expect(await response.json()).toEqual({ ok: false, error: UPLOAD_SERVER_ERROR });
-  expect(calls()).toEqual([[`Médiathèque : envoi en erreur : ${label}.`]]);
+  // T83b : une vraie erreur sans code dit aussi l'endroit (ici ce fichier).
+  const place = label === "Error" ? String.raw` \(src/server/media/journal-envoi\.t82\.qa\.test\.ts:\d+\)` : "";
+  expect(calls()).toEqual([[expect.stringMatching(new RegExp(`^Médiathèque : envoi en erreur : ${label}${place}\\.$`))]]);
   expect(everything(calls())).not.toContain(WITNESS);
 });
 

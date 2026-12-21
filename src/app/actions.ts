@@ -5,9 +5,15 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuthService, getCurrentSession, isSameSpace } from "@/server/auth/next";
+import { actionFailure } from "./action-failure";
 
 export async function seDeconnecter(): Promise<void> {
-  await getAuthService().signOut(await headers());
+  const h = await headers();
+  try {
+    await getAuthService().signOut(h);
+  } catch (error) {
+    throw actionFailure("Déconnexion", error);
+  }
   redirect("/connexion");
 }
 
@@ -22,6 +28,10 @@ export async function quitterEspace(formData: FormData = new FormData()): Promis
   if (session.user.role !== "admin") redirect("/ecrans");
   if (!session.actingAs) redirect("/admin");
   if (!isSameSpace(session, formData)) redirect("/ecrans?erreur=autre-onglet");
-  await getAuthService().leaveClientSpace(session);
+  try {
+    await getAuthService().leaveClientSpace(session);
+  } catch (error) {
+    throw actionFailure("Sortie d'un espace client", error);
+  }
   redirect("/admin");
 }
