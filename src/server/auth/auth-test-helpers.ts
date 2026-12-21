@@ -127,9 +127,9 @@ interface Client {
 /**
  * La base PGlite refuse les requêtes choisies, transactions comprises, jusqu'à
  * `repair` : Drizzle fabrique sa vraie erreur, qui contient les valeurs
- * envoyées, avec `code` pour cause. `hits` : requêtes refusées ; `values` : ce que toutes contenaient.
+ * envoyées, avec `failure` pour cause : son code, ou ses champs (T85a : code et cause). `hits` : requêtes refusées ; `values` : ce que toutes contenaient.
  */
-export function breakQueries(handle: Pick<DatabaseHandle, "db">, broken: (text: string, index: number) => boolean, code = "ECONNREFUSED") {
+export function breakQueries(handle: Pick<DatabaseHandle, "db">, broken: (text: string, index: number) => boolean, failure: string | object = "ECONNREFUSED") {
   const client = (handle.db as unknown as { $client: Client }).$client;
   const query = client.query;
   const transaction = client.transaction;
@@ -143,7 +143,7 @@ export function breakQueries(handle: Pick<DatabaseHandle, "db">, broken: (text: 
     down.values += `${everything(args[1])}\n`;
     if (!broken(String(args[0]), down.count++)) return run(...args);
     down.hits++;
-    throw Object.assign(new Error("connexion refusée"), { code });
+    throw Object.assign(new Error("connexion refusée"), typeof failure === "string" ? { code: failure } : failure);
   };
   client.query = through(query.bind(client));
   client.transaction = (work) =>

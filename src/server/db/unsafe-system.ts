@@ -27,6 +27,15 @@ export type { Database, DatabaseHandle, DatabaseTarget } from "./client";
  */
 export const WEB_QUERY_TIMEOUT_SECONDS = 15;
 
+export interface SystemDatabaseOptions {
+  /**
+   * Programme de fond (le worker), qui ne fait attendre personne et a son
+   * propre journal : AUCUN DÉLAI sur les requêtes, et l'ERREUR ENTIÈRE, avec la
+   * requête et ses valeurs. Jamais dans l'app web (T81, T84a, T85a).
+   */
+  backgroundProgram?: boolean;
+}
+
 /**
  * Base partagée du processus, créée une seule fois à partir de `DATABASE_URL`.
  * Rangée sur `globalThis` sous `Symbol.for("tevee.systemDb")` (voir
@@ -35,14 +44,14 @@ export const WEB_QUERY_TIMEOUT_SECONDS = 15;
  * instances sur un même dossier ne voient pas les écritures l'une de l'autre).
  * Ce n'est pas une porte d'entrée : seul ce module, réservé à la garde, au
  * worker et aux scripts, sait la créer ; la règle ESLint reste la protection.
- * `queryTimeoutSeconds` : pris en compte au premier appel du processus (le
- * worker, qui ne fait attendre personne, demande 0 : aucun délai, comme avant).
- * Sauf pour le worker, les erreurs de cette base ne contiennent aucune donnée
- * (T84a) : Next écrit au journal celles qui sortent d'une page ou d'une route.
+ * Sans option (app web) : délai de `WEB_QUERY_TIMEOUT_SECONDS`, et des erreurs
+ * sans aucune donnée (T84a), car Next écrit au journal celles qui sortent d'une
+ * page ou d'une route. L'option est prise en compte au premier appel du processus.
  */
-export function getSystemDatabase(queryTimeoutSeconds: number = WEB_QUERY_TIMEOUT_SECONDS): DatabaseHandle {
-  return processSingleton("systemDb", () => {
-    const handle = createDatabase(undefined, { queryTimeoutSeconds });
-    return queryTimeoutSeconds === 0 ? handle : hideQueryData(handle);
-  });
+export function getSystemDatabase({ backgroundProgram = false }: SystemDatabaseOptions = {}): DatabaseHandle {
+  return processSingleton("systemDb", () =>
+    backgroundProgram
+      ? createDatabase(undefined, { queryTimeoutSeconds: 0 })
+      : hideQueryData(createDatabase(undefined, { queryTimeoutSeconds: WEB_QUERY_TIMEOUT_SECONDS })),
+  );
 }
