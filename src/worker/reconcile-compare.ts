@@ -180,9 +180,16 @@ function isAlwaysEvent(e: ObservedEvent, expected: ExpectedScreen, alwaysDayPart
   );
 }
 
+type PlaylistLayout = NonNullable<ObservedScreen["playlistLayouts"]>[number];
+
 interface AlwaysEvents {
   /** L'événement « toujours » de l'écran. */
   own?: ObservedEvent;
+  /**
+   * T79a : mise en page recréée de l'écran dont la campagne porte `own`
+   * (absente quand `own` est celui de la campagne enregistrée).
+   */
+  recreated?: PlaylistLayout;
   /** T77a : un événement posé à la main, inconnu de l'application, diffuse quand même la liste de l'écran. */
   byHand?: ObservedEvent;
   /** T77a : un événement de cette forme est peut-être celui de l'écran, Xibo ne dit pas lequel. */
@@ -192,23 +199,32 @@ interface AlwaysEvents {
 /**
  * Cherche l'événement « toujours » de l'écran : campagne enregistrée d'abord ;
  * s'il manque, celui d'une mise en page recréée qui diffuse réellement sa
- * playlist (T77a, même idée que T76 dans la préparation). `events` : ceux qui
- * visent le groupe de l'écran, jamais ceux d'un autre.
+ * playlist (T77a, même idée que T76 dans la préparation), avec cette mise en
+ * page (T79a). `events` : ceux qui visent le groupe de l'écran, jamais ceux
+ * d'un autre.
  */
 function findAlways(events: ObservedEvent[], expected: ExpectedScreen, observed: ObservedScreen): AlwaysEvents {
   const always = events.filter((e) => isAlwaysEvent(e, expected, observed.alwaysDayPartId)).sort((a, b) => a.eventId - b.eventId);
   const saved = always.find((e) => num(e.campaignId) === expected.layoutCampaignId);
   if (saved) return { own: saved, unsure: false };
   const layouts = observed.playlistLayouts ?? [];
-  const shows = (own: boolean) => {
-    const campaignIds = new Set(layouts.filter((l) => l.own === own).map((l) => l.campaignId));
-    return always.find((e) => e.campaignId !== null && campaignIds.has(num(e.campaignId)));
+  /** Premier événement (par numéro) diffusé par une de ces mises en page, et la première mise en page qui le diffuse. */
+  const shows = (own: boolean): { event: ObservedEvent; layout: PlaylistLayout } | undefined => {
+    const byCampaign = new Map<number | null, PlaylistLayout>();
+    for (const l of layouts) if (l.own === own && !byCampaign.has(l.campaignId)) byCampaign.set(l.campaignId, l);
+    for (const event of always) {
+      const layout = event.campaignId === null ? undefined : byCampaign.get(num(event.campaignId));
+      if (layout) return { event, layout };
+    }
+    return undefined;
   };
   const unreadable = (id: number | null) => id === null || !Number.isInteger(id);
-  const own = shows(true);
-  const byHand = own ? undefined : shows(false);
+  const mine = shows(true);
+  const own = mine?.event;
+  const byHand = own ? undefined : shows(false)?.event;
   return {
     own,
+    ...(mine ? { recreated: mine.layout } : {}),
     byHand,
     unsure:
       !own && !byHand && always.length > 0 && layouts.length > 0 &&
@@ -276,10 +292,7 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
     // T79a : mise en page recréée (T76/T77a) qui diffuse la liste avec son
     // événement « toujours » : l'écran diffuse quand même, mais les numéros
     // enregistrés sont faux. Reste un écart à corriger.
-    const recreated =
-      expected.clientActive !== false && always?.own !== undefined && num(always.own.campaignId) !== expected.layoutCampaignId
-        ? (observed.playlistLayouts ?? []).find((l) => l.own && l.campaignId !== null && num(l.campaignId) === num(always.own!.campaignId))
-        : undefined;
+    const recreated = expected.clientActive !== false ? always?.recreated : undefined;
     if (recreated) {
       const recreatedLayoutId = recreated.layoutId !== undefined && Number.isInteger(recreated.layoutId) ? recreated.layoutId : null;
       add(

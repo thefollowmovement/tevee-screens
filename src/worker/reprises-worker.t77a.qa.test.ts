@@ -83,7 +83,12 @@ describe("alerte d'un arrêt bloqué", () => {
     await drain();
     const [alert] = await openAlerts(PREPARE_SCREEN_ALERT);
     const message = alert!.message;
-    const cited = /Déjà retirés? de cet écran : événements? « toujours » n° ([0-9, ]+)\./.exec(message)![1]!.split(", ").map(Number);
+    // Accord strict (T80) : « retiré … événement » pour un seul numéro, « retirés … événements » pour plusieurs.
+    const agreed =
+      /Déjà (?:retiré de cet écran : événement « toujours » n° ([0-9]+)|retirés de cet écran : événements « toujours » n° ([0-9]+(?:, [0-9]+)+))\./.exec(
+        message,
+      )!;
+    const cited = (agreed[1] ?? agreed[2])!.split(", ").map(Number);
     const left = await eventIds();
     // L'alerte dit exactement ce qui est parti : ni plus, ni moins.
     expect([...cited].sort()).toEqual(own.filter((id) => !left.includes(id)).sort());

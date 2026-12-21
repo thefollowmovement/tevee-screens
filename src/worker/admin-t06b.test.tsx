@@ -148,6 +148,16 @@ async function render(run: () => unknown): Promise<string> {
   return decode(renderToStaticMarkup(result as ReactElement));
 }
 
+/** Texte visible de la page (balises retirées, espaces insécables ramenés à des espaces). */
+const visible = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[\u00a0\u202f]/g, " ")
+    .replace(/\s+/g, " ");
+/** Identifiants aléatoires (UUID) masqués : ils peuvent contenir n'importe quels chiffres (T80, comme T79b). */
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const withoutIds = (html: string) => html.replace(UUID, "<id>");
+
 function form(values: Record<string, string>): FormData {
   const fd = new FormData();
   for (const [k, v] of Object.entries(values)) fd.set(k, v);
@@ -445,7 +455,11 @@ describe("attribution de bout en bout contre le Xibo simulé", () => {
 
     // Le commerçant ne voit rien de technique.
     await as("b");
-    expect(await render(() => p.mesEcrans(noParams as never))).not.toMatch(/xibo|playlist|500|tâche/i);
+    // Un identifiant tiré au hasard peut contenir « 500 » (T80) : texte visible,
+    // puis toute la page (attributs compris) sans ses identifiants.
+    const merchantPage = await render(() => p.mesEcrans(noParams as never));
+    expect(visible(merchantPage)).not.toMatch(/xibo|playlist|500|tâche/i);
+    expect(withoutIds(merchantPage)).not.toMatch(/xibo|playlist|500|tâche/i);
 
     // Panne levée, « Réessayer » : une nouvelle tâche, aucun doublon dans Xibo.
     await fetch(`${mock.url}/__control/fault`, { method: "DELETE" });

@@ -113,8 +113,12 @@ describe.skipIf(!POSTGRES_BIN)("T79b — vrai PostgreSQL : connexion coupée pen
 
   it("témoin, même course sans coupure : changement enregistré → refus ordinaire, aucune session", async () => {
     const end = await startChange();
-    const answer = login(OLD, "203.0.113.82");
-    while ((await waiting()).length === 0) await Promise.resolve();
+    let answered = false;
+    const answer = login(OLD, "203.0.113.82").finally(() => (answered = true));
+    // Réponse arrivée sans attendre le changement : échec tout de suite (T80), pas 120 s d'attente.
+    while ((await waiting()).length === 0) {
+      if (answered) throw new Error("la connexion n'a pas attendu le changement");
+    }
     await end("commit");
     expect(await answer).toEqual({ ok: false, reason: "invalid", message: LOGIN_ERROR });
     expect(await open()).toHaveLength(0);
