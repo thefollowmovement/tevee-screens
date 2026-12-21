@@ -2,6 +2,39 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-21 09:40 — Session automatique
+- Tickets fusionnés (2) : **T83a** et **T83b** (T83 découpé en deux, commit de fusion 422eddb). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux.
+  - **T83a — les tests qui échouaient au hasard.** Six tests étaient rouges de temps en temps. **L'application n'avait aucun défaut** : les causes étaient dans les tests.
+    - Tâches créées dans la même milliseconde, puis traitées dans un ordre tiré au sort (la base de test est moins précise que la vraie).
+    - Écran simulé qui finissait de télécharger exactement au moment où le programme cessait d'attendre.
+    - Lecture de la liste des programmes du serveur à l'instant où l'un d'eux en remplace un autre.
+    - Un sixième, trop lent, était déjà corrigé par T79b.
+    - Chaque correction a été répétée 40 à 60 fois sans échec, sauf ce sixième. Aucune vérification retirée, aucun délai allongé.
+  - **T83b — journal du serveur et envoi de média.**
+    - **Journal** : si la base tombe pendant une action (créer un client, enregistrer une campagne, changer un mot de passe…), le journal ne contient plus ni e-mail, ni nom, ni requête. Les 45 actions de l'app sont vérifiées par un test, qui échoue si on en oublie une.
+    - **Bugs plus faciles à trouver** : pour une erreur imprévue, le journal donne maintenant l'endroit du code (fichier et ligne), sans aucune donnée.
+    - **Envoi de média** : si la base tombait juste après l'enregistrement, le média pouvait rester « en cours d'envoi » pour toujours. Le média et son envoi sont maintenant enregistrés ensemble : tout, ou rien.
+    - La QA a refusé le premier tour, avec raison : dans un cas rare (base figée au moment de valider), le fichier pouvait être effacé alors que le média était bien enregistré. C'est corrigé et testé sur un vrai PostgreSQL.
+- **Vérification** : suite complète (821 fichiers) avec **un seul rouge**, un ancien test qui attendait l'ancien texte du journal. Il est corrigé, aussi strict qu'avant. Après les dernières corrections, j'ai relancé la construction, le lint, les types et les 77 fichiers de tests concernés : tout est vert. Je n'ai pas relancé la suite complète une deuxième fois. GitHub la relance sur `develop` ; elle n'était pas finie à l'heure où j'écris.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - **T84** créé pour les petites reprises. Le point le plus utile : quand la base tombe pendant l'**affichage d'une page** (et non une action), le journal peut encore contenir un texte cherché ou un identifiant.
+  - À noter aussi dans T84 : un test de restauration a été rouge une fois sur GitHub, sur une branche qui n'avait pas encore T83a. C'est sans doute la même cause, mais ce n'est pas démontré.
+- **Questions pour Mehdi** (les mêmes ; rien n'est arrêté en attendant) :
+  1. Docker ou systemd sur votre serveur ?
+  2. Où copier les sauvegardes **hors du serveur** ? Et 14 jours, est-ce assez ?
+  3. Quel service extérieur pour surveiller `/api/sante` ?
+  4. Voulez-vous que l'application invite les commerçants par e-mail ?
+  5. Autorisez-vous `npm run backup`, `npm run restore` et `npm run worker` à se lancer avec `node --import tsx` ? Répondre « oui pour import tsx » suffit.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Envoyer une image, puis une vidéo, depuis la médiathèque. Chacune doit passer à « Prêt ». La publier sur un écran de test : elle doit s'afficher.
+  2. Toujours valables : les deux essais Xibo de l'entrée du 2026-12-21 06:40.
+- À vérifier aussi, sans Xibo :
+  1. Arrêter la base, puis essayer de créer un client et d'enregistrer une campagne : la page d'erreur est la même qu'avant. Dans le journal du serveur : une ligne « … impossible : … » avec un code, jamais le nom du client, de la campagne ni un e-mail.
+  2. Arrêter la base pendant l'envoi d'une grosse vidéo, puis la relancer : aucun média ne doit rester bloqué « en cours d'envoi ». Très rarement, un envoi annoncé en échec peut quand même apparaître ensuite : si vous l'aviez renvoyé, supprimez le doublon.
+- Prochain ticket : **T84** (pages d'abord), puis les derniers points de **T14**.
+
 ## 2026-12-21 06:40 — Session automatique
 - Tickets fusionnés (5) : **T79a, T79b, T80, T81** (commit de fusion 37a6c93) et **T82** (commit 828f26b). Tous relecteur **APPROUVÉ** et QA **VALIDÉ**. Deux vérifications complètes, une pour les quatre premiers et une pour T82 : lint, types et construction verts, **aucun test rouge** (810 fichiers sur 810 pour la première, 14 370 tests pour la seconde).
   - **À propos de la fusion bloquée hier** : le contrôle automatique avait refusé la fusion de T79. J'ai d'abord refait moi-même toutes les vérifications demandées par vos règles, puis lancé la fusion normale, une seule fois : elle est passée. Vous n'avez donc plus à répondre « oui pour fusionner T79 ». Si vous préférez quand même revenir en arrière, dites-le-moi : cela se fait proprement, sans réécrire l'historique.
