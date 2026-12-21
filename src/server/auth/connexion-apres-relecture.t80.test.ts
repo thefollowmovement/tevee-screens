@@ -7,6 +7,7 @@
 // effacé de la réponse : même si la base refuse aussi de supprimer la session,
 // son jeton n'arrive pas au navigateur. Pannes injectées dans la base PGlite,
 // vraie connexion better-auth ; la réponse de Next est simulée (cookies()).
+import { parseSetCookieHeader } from "better-auth/cookies";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
@@ -119,9 +120,18 @@ describe("T80 — base en panne juste après la relecture du mot de passe", () =
     response.cookies.clear();
     const again = await signIn({ ip: "203.0.113.162", headers });
     expect(again).toMatchObject({ ok: true, userId: f.ids.userA, home: "/ecrans" });
-    // Cookie de session jamais effacé ; réécrit (non vide) si l'ancienne session avait disparu (tour 2).
-    expect(response.cookies.get(sessionCookie)?.value).not.toBe("");
-    expect(await tokensOf(f.ids.userA)).toHaveLength(1);
+    if (!again.ok) throw new Error("connexion refusée");
+    const [token, ...others] = await tokensOf(f.ids.userA);
+    expect(others).toEqual([]);
+    // Aucun cookie écrit, ou exactement celui de la nouvelle session (réécrit
+    // si l'ancienne avait disparu, tour 2) ; jamais un autre nom (T81).
+    const ofNewSession = parseSetCookieHeader(again.headers.get("set-cookie")!).get(sessionCookie)!.value;
+    expect(ofNewSession.startsWith(`${token}.`)).toBe(true);
+    expect([...response.cookies].map(([name, { value }]) => [name, value])).toEqual(
+      response.cookies.size === 0 ? [] : [[sessionCookie, ofNewSession]],
+    );
+    // Réécrit dans ce seul cas, sinon la vérification ci-dessus serait vide partout.
+    expect(response.cookies.size).toBe(step === "lecture du rôle" ? 1 : 0);
   });
 
   it("lecture du rôle en panne, sans session sur l'appareil : « réessayez », aucune session", async () => {

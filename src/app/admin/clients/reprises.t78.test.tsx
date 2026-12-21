@@ -141,9 +141,8 @@ describe("T78 — encadré de création après un nouveau mot de passe", () => {
     await createLea(user);
     await newPassword(user, "Léa");
     expect(await screen.findByText(SECOND)).toBeInTheDocument();
-    // L'ancien disparaît par un événement envoyé juste après l'affichage du
-    // nouveau (T80 : attendu, au lieu d'être vérifié dans le même instant).
-    await waitFor(() => expect(screen.queryByText(FIRST)).toBeNull());
+    // Dans le même instant (T81) : voir aussi mot-de-passe-jamais-deux.t81.
+    expect(screen.queryByText(FIRST)).toBeNull();
     expect(screen.getByText(SECOND)).toBeInTheDocument();
     expect(screen.getAllByTestId("mot-de-passe-initial")).toHaveLength(1);
 

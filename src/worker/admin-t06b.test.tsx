@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { MOCK_XIBO_CLIENT_SECRET } from "../../mock-xibo/defaults";
 import { startMockXibo, type MockXibo } from "../../mock-xibo/server";
 import { SCREEN_CHANGED_MEANWHILE } from "@/server/auth";
-import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
+import { createAuthFixture, visible, withoutIds, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import {
   accounts,
   auditLog,
@@ -147,16 +147,6 @@ async function render(run: () => unknown): Promise<string> {
   if (typeof result === "string") return result;
   return decode(renderToStaticMarkup(result as ReactElement));
 }
-
-/** Texte visible de la page (balises retirées, espaces insécables ramenés à des espaces). */
-const visible = (html: string) =>
-  html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/[\u00a0\u202f]/g, " ")
-    .replace(/\s+/g, " ");
-/** Identifiants aléatoires (UUID) masqués : ils peuvent contenir n'importe quels chiffres (T80, comme T79b). */
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-const withoutIds = (html: string) => html.replace(UUID, "<id>");
 
 function form(values: Record<string, string>): FormData {
   const fd = new FormData();

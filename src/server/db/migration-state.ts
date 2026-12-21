@@ -99,7 +99,7 @@ const UNREACHABLE_CODES = new Set([
 ]);
 
 /** Code de l'erreur, ou de sa cause (Drizzle enveloppe l'erreur de PostgreSQL). */
-function errorCode(error: unknown): string | null {
+export function errorCode(error: unknown): string | null {
   for (let current = error, depth = 0; typeof current === "object" && current !== null && depth < 5; depth++) {
     const { code, cause } = current as { code?: unknown; cause?: unknown };
     if (typeof code === "string" && /^[A-Z0-9_]{1,40}$/.test(code)) return code;

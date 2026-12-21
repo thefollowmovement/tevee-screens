@@ -21,6 +21,8 @@ import { createAuthFixture, EMAILS, PASSWORDS, requestHeadersFrom, type AuthFixt
 const response = vi.hoisted(() => ({
   headers: new Headers(),
   store: null as unknown as { set: (...args: unknown[]) => unknown },
+  /** Chaque cookie écrit, dans l'ordre (la réponse ne garde que le dernier de chaque nom). */
+  writes: [] as { name: string; value: string; maxAge: unknown }[],
 }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ set: (...args: unknown[]) => response.store.set(...args) }),
@@ -30,7 +32,15 @@ let f: AuthFixture;
 let cookieName: string;
 beforeEach(async () => {
   response.headers = new Headers();
-  response.store = new ResponseCookies(response.headers) as unknown as typeof response.store;
+  const store = new ResponseCookies(response.headers) as unknown as typeof response.store;
+  response.writes = [];
+  response.store = {
+    set: (...args) => {
+      const [name, value, options] = args as [string, string, { maxAge?: number } | undefined];
+      response.writes.push({ name, value, maxAge: options?.maxAge });
+      return store.set(...args);
+    },
+  };
   f = await createAuthFixture();
   cookieName = (await f.auth.$context).authCookies.sessionToken.name;
   vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -80,6 +90,10 @@ describe("T80 — le cookie de la nouvelle connexion reste le dernier écrit", (
     expect(result).toMatchObject({ ok: true, userId: f.ids.userA });
     // La relecture de l'ancienne session a bien écrit un cookie expiré (le défaut d'avant T80)…
     expect(api.getSession).toHaveBeenCalled();
+    const [created, expired, restored, ...others] = response.writes.filter((w) => w.name === cookieName);
+    expect(expired).toEqual({ name: cookieName, value: "", maxAge: 0 });
+    expect(restored).toEqual(created);
+    expect(others).toEqual([]);
     // … mais le dernier écrit est celui de la nouvelle session.
     const cookie = finalSessionCookie();
     expect(cookie).not.toMatch(/Max-Age=0/i);
@@ -99,8 +113,16 @@ describe("T80 — le cookie de la nouvelle connexion reste le dernier écrit", (
       .where(eq(sessions.userId, f.ids.userA));
     const [before] = await tokensOf(f.ids.userA);
     emulateNextCookies();
+    const client = (f.handle.db as unknown as { $client: { query: (...args: unknown[]) => Promise<unknown> } }).$client;
+    const queries = vi.spyOn(client, "query");
     const result = await f.service.signIn({ email: EMAILS.a, password: PASSWORDS.a, ip: "203.0.113.193", headers: previous });
     expect(result).toMatchObject({ ok: true });
+    // Pas prolongée (T81) : ni écrite en base, ni son cookie renvoyé, même un instant.
+    const texts = queries.mock.calls.map(([text]) => String(text));
+    expect(texts.some((t) => /^delete from "sessions"/.test(t))).toBe(true);
+    expect(texts.filter((t) => /^update "sessions"/.test(t))).toEqual([]);
+    expect(response.writes.filter((w) => w.value.includes(before!))).toEqual([]);
+    expect(response.writes.filter((w) => w.name === cookieName)).toHaveLength(1);
     const after = await tokensOf(f.ids.userA);
     expect(after).toHaveLength(1);
     expect(after[0]).not.toBe(before);

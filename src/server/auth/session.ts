@@ -23,6 +23,7 @@ import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
 import { readPasswordHash, readPasswordHashByEmail, readSettledPasswordHash } from "./password-storage";
 import { generateInitialPassword, hashPassword, passwordProblem, verifyPassword } from "./passwords";
 import { usersRepository, type User } from "./repositories/users";
+import { safeErrorLabel } from "./safe-log";
 import { expireResponseCookies, restoreResponseCookies } from "./session-cookie";
 
 /** Message unique pour toute connexion refusée (on ne révèle pas si l'e-mail existe). */
@@ -453,8 +454,7 @@ export function createAuthService(deps: {
             // connexion, mais il doit laisser une trace.
             await leaveClientSpace(previous, "nouvelle connexion").catch((error: unknown) => {
               console.error(
-                `Connexion : impossible de fermer l'espace client de la session précédente (${previous.sessionId}) :`,
-                error,
+                `Connexion : impossible de fermer l'espace client de la session précédente (${previous.sessionId}). Cause : ${safeErrorLabel(error)}.`,
               );
             });
           }

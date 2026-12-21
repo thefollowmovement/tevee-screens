@@ -18,7 +18,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
 import { fr } from "@/i18n/fr";
-import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
+import { createAuthFixture, visible, withoutIds, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import {
   auditLog,
   campaignMedia,
@@ -188,15 +188,6 @@ async function render(load: () => Promise<ReactElement>): Promise<string> {
     throw error;
   }
 }
-const visible = (html: string) =>
-  html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/[  ]/g, " ")
-    .replace(/\s+/g, " ");
-
-/** Identifiants aléatoires (UUID) masqués : ils peuvent contenir n'importe quels chiffres (T79b). */
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-const withoutIds = (html: string) => html.replace(UUID, "<id>");
 const ID_WITH_500 = "00000500-0000-4000-8000-000000000500";
 
 const listPage = async (searchParams: Record<string, string> = {}) => {
