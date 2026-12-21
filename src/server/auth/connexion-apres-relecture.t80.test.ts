@@ -119,7 +119,8 @@ describe("T80 — base en panne juste après la relecture du mot de passe", () =
     response.cookies.clear();
     const again = await signIn({ ip: "203.0.113.162", headers });
     expect(again).toMatchObject({ ok: true, userId: f.ids.userA, home: "/ecrans" });
-    expect(response.cookies.size).toBe(0);
+    // Cookie de session jamais effacé ; réécrit (non vide) si l'ancienne session avait disparu (tour 2).
+    expect(response.cookies.get(sessionCookie)?.value).not.toBe("");
     expect(await tokensOf(f.ids.userA)).toHaveLength(1);
   });
 
