@@ -9,6 +9,7 @@
 // arrondi…), l'écart est permanent et ne prouve rien. De même, une valeur relue
 // VIDE ne prouve jamais rien : Xibo pourrait la rendre toujours vide. Dans le
 // doute : pas ignorée.
+import { DAY_NAMES, joinFrench } from "@/server/campaigns/describe";
 import { parisWallCandidates, toParisInputValue } from "@/server/publish/period";
 import { readXiboId, type XiboScheduleEvent, type XiboScheduleInput } from "@/server/xibo";
 
@@ -103,34 +104,87 @@ function common(rows: readonly XiboScheduleEvent[], read: (row: XiboScheduleEven
   return values.size === 1 ? [...values][0] : undefined;
 }
 
+/** Nom du contenu visé (le visuel) parmi les valeurs gardées. */
+const CONTENT = "campagne Xibo n°";
+
+/** Ancienne valeur encore en place dans Xibo : nom du champ, et valeur relue. */
+export interface KeptValue {
+  name: string;
+  value: string;
+}
+
+/** Xibo vise-t-il encore l'ancien contenu (le visuel) ? */
+export const keepsOldContent = (kept: readonly KeptValue[]) => kept.some((k) => k.name === CONTENT);
+
+/** Pour le journal du worker : « début 2026-12-01T17:00 ». */
+export const keptForLog = (kept: readonly KeptValue[]) => kept.map((k) => `${k.name} ${k.value}`);
+
+/** Comme `keptValues`, en texte pour le journal. */
+export const ignoredChanges = (...args: Parameters<typeof keptValues>): string[] => keptForLog(keptValues(...args));
+
 /**
- * Anciennes valeurs encore en place, pour le journal (« début 2026-12-01T17:00 ») ;
- * `[]` : aucune preuve que la modification ait été ignorée.
+ * Anciennes valeurs encore en place ; `[]` : aucune preuve que la
+ * modification ait été ignorée.
  * `before`, `after` : lignes de CET événement, lues avant et après.
  * `sent` : horaires envoyés auparavant pour cet événement ; `null` : pas encore
  * cherchés, simple soupçon (valeurs vides comprises).
  */
-export function ignoredChanges(
+export function keptValues(
   before: readonly XiboScheduleEvent[],
   after: readonly XiboScheduleEvent[],
   wanted: ScheduleTiming & Pick<XiboScheduleInput, "campaignId">,
   sent: readonly ScheduleTiming[] | null,
-): string[] {
+): KeptValue[] {
   /** Valeur inchangée malgré la modification. */
   const unchanged = (read: Field["read"]) => {
     const value = common(after, read);
     return value !== undefined && value === common(before, read) ? value : undefined;
   };
-  const found: string[] = [];
+  const found: KeptValue[] = [];
   // Un numéro de campagne Xibo n'a qu'une lecture possible : pas besoin de `sent`.
   const content = unchanged((e) => readXiboId(e.campaignId)?.toString());
-  if (content !== undefined && content !== String(wanted.campaignId)) found.push(`campagne Xibo n° ${content}`);
+  if (content !== undefined && content !== String(wanted.campaignId)) found.push({ name: CONTENT, value: content });
   for (const field of TIMING_FIELDS) {
     const expected = field.wanted(wanted);
     const value = unchanged(field.read);
     if (expected === null || value === undefined || expected.includes(value)) continue;
     if (sent !== null && (value === NONE || !sent.some((s) => field.wanted(s)?.includes(value)))) continue;
-    found.push(`${field.name} ${value}`);
+    found.push({ name: field.name, value });
   }
   return found;
 }
+
+// --- T87a : texte de l'alerte de l'équipe Tevee (jamais montré au commerçant) ---
+
+export const KEPT_OLD_CONTENT = "l'ancien visuel";
+export const KEPT_OLD_SCREENS = "les anciens écrans";
+
+const RECURRENCE_NAMES = new Map([
+  ["Day", " (tous les jours)"],
+  ["Week", " (certains jours de la semaine)"],
+]);
+
+/** « 2026-12-01T17:00 » (déjà une heure murale de Paris) → « 01/12/2026 17:00 ». */
+const wallText = (wall: string) => `${wall.slice(8, 10)}/${wall.slice(5, 7)}/${wall.slice(0, 4)} ${wall.slice(11)}`;
+
+/** Ce que Xibo a gardé pour un événement, en français simple : « l'ancien horaire (…) », « l'ancien visuel »… */
+export function keptForTeam(kept: readonly KeptValue[]): string[] {
+  const value = (name: string) => kept.find((k) => k.name === name)?.value;
+  const [start, end] = [value("début"), value("fin")];
+  const hours = [...(start ? [`début le ${wallText(start)}`] : []), ...(end ? [`fin le ${wallText(end)}`] : [])];
+  const recurrence = value("répétition");
+  const lastDay = value("fin de répétition");
+  const days = value("jours");
+  return [
+    ...(hours.length > 0 ? [`l'ancien horaire (premier passage : ${hours.join(", ")}, heure de Paris)`] : []),
+    ...(recurrence ? [`l'ancienne répétition${RECURRENCE_NAMES.get(recurrence) ?? ""}`] : []),
+    ...(days ? [`les anciens jours (${joinFrench(days.split(",").map((d) => DAY_NAMES[Number(d) - 1] ?? "?"))})`] : []),
+    ...(lastDay ? [`l'ancienne date de fin (${wallText(lastDay).slice(0, 10)})`] : []),
+    ...(value("priorité") ? ["l'ancienne priorité"] : []),
+    ...(keepsOldContent(kept) ? [KEPT_OLD_CONTENT] : []),
+  ];
+}
+
+/** Phrase de l'alerte ; les répétitions (plusieurs écrans dans le même cas) sont retirées. */
+export const ignoredTeamText = (kept: readonly string[]) =>
+  `Xibo n'a pas pris en compte la modification, il a gardé : ${joinFrench([...new Set(kept)])}.`;

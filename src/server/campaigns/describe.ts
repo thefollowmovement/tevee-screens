@@ -15,7 +15,7 @@ import { formatWallTime } from "@/i18n/format";
 import { isoWeekday } from "./calendar";
 import type { CampaignTiming } from "./rule";
 
-const DAY_NAMES = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"] as const;
+export const DAY_NAMES = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"] as const;
 const MONTH_NAMES = [
   "janvier",
   "février",

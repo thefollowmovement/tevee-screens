@@ -80,6 +80,7 @@ import {
   XIBO_EVENT_TYPE,
   XiboError,
   XiboNotFoundError,
+  XiboUnavailableError,
   XiboUnexpectedResponseError,
   readDisplayGroupId,
   readXiboId,
@@ -104,7 +105,7 @@ import { logError, logJsonValue, logValue } from "../log-text";
 import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
-import { ignoredChanges, type ScheduleTiming } from "./schedule-check";
+import { ignoredTeamText, keepsOldContent, keptForLog, keptForTeam, keptValues, type ScheduleTiming } from "./schedule-check";
 
 /** Préfixe stable de tous les objets Xibo d'une campagne. */
 export function campaignObjectPrefix(campaignId: string): string {
@@ -866,18 +867,21 @@ async function sentTimings(c: Ctx): Promise<{ group: number; schedule: ScheduleT
  * T86 : Xibo a-t-il pris les modifications d'événements de ce passage ?
  * `read` : planning déjà relu après elles (`removeUnrecordedEvents`), donc
  * aucune lecture de plus quand tout va bien. Une ancienne valeur encore en
- * place (`ignoredChanges`) peut venir d'une réponse en cache : une seule autre
+ * place (`keptValues`) peut venir d'une réponse en cache : une seule autre
  * lecture, après une courte attente et avec d'autres filtres. Toujours là →
  * erreur : la tâche réessaie, puis finit en échec avec son alerte. Événement
- * absent, valeur illisible ou lecture en panne : on ne conclut pas.
+ * absent, valeur illisible ou lecture en panne : on ne conclut pas. T87a,
+ * seule exception : l'ancien VISUEL semblait encore visé et la seconde lecture
+ * est en panne → comme toute panne de Xibo, la tâche réessaie. Finir ici
+ * effacerait l'ancien contenu (`cleanupContent`), peut-être encore à l'écran.
  */
 async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboScheduleEvent[]): Promise<void> {
   const rowsOf = (rows: XiboScheduleEvent[], eventId: number) => rows.filter((e) => readXiboId(e.eventId) === eventId);
-  const unchanged = updated.filter((u) => ignoredChanges(u.before, rowsOf(read, u.eventId), u.wanted, null).length > 0);
+  const unchanged = updated.filter((u) => keptValues(u.before, rowsOf(read, u.eventId), u.wanted, null).length > 0);
   if (unchanged.length === 0) return;
   const sent = await sentTimings(c);
   const ignored = (u: UpdatedEvent, rows: XiboScheduleEvent[]) =>
-    ignoredChanges(
+    keptValues(
       u.before,
       rowsOf(rows, u.eventId),
       u.wanted,
@@ -898,16 +902,21 @@ async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboSchedule
       eventTypeId: XIBO_EVENT_TYPE.campaign,
     });
   } catch (error) {
+    if (suspects.some((u) => keepsOldContent(ignored(u, read)))) {
+      throw new XiboUnavailableError(
+        `Changement de visuel non vérifié, ancien contenu gardé (planning illisible : ${logError(error)}).`,
+        { operation: "GET /schedule" },
+      );
+    }
     warnOf(c)(`événements modifiés non vérifiés (planning illisible : ${logError(error)}).`);
     return;
   }
-  const proofs = suspects.flatMap((u) => {
-    const kept = ignored(u, again);
-    return kept.length === 0 ? [] : [`n° ${u.eventId} (groupe d'écrans ${u.groupId}) toujours à : ${kept.join(", ")}`];
-  });
+  const proofs = suspects.map((u) => ({ ...u, kept: ignored(u, again) })).filter((u) => u.kept.length > 0);
   if (proofs.length === 0) return;
-  throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification d'événements : ${proofs.join(" ; ")}.`, {
+  const detail = proofs.map((u) => `n° ${u.eventId} (groupe d'écrans ${u.groupId}) toujours à : ${keptForLog(u.kept).join(", ")}`);
+  throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification d'événements : ${detail.join(" ; ")}.`, {
     operation: "PUT /schedule/{eventId}",
+    teamDetail: ignoredTeamText(proofs.flatMap((u) => keptForTeam(u.kept))),
   });
 }
 
@@ -1184,6 +1193,7 @@ export const syncCampaignHandler: JobHandler = {
         operation: error.operation,
         status: error.status,
         resultatIncertain: error.resultatIncertain,
+        teamDetail: error.teamDetail,
       });
     }
   },

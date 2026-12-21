@@ -124,7 +124,7 @@ export function publicationsRepository(db: Database) {
           .from(screenItems)
           .innerJoin(media, eq(media.id, screenItems.mediaId))
           .where(eq(screenItems.screenId, screenId))
-          .orderBy(asc(screenItems.position));
+          .orderBy(asc(screenItems.position), asc(screenItems.createdAt), asc(screenItems.id));
         for (const row of rows) {
           if (row.clientId !== screen.clientId) throw new ValidationError("Un média de cet écran appartient à un autre client.");
           if (row.deletingAt !== null) {
