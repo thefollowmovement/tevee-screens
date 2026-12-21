@@ -1,4 +1,4 @@
-// QA T90b — `rows.filter(hasError)` et `Object.keys(errors)` permis : ce qui était refusé avant et écrit
+// QA T90b — `Object.keys(errors)` permis, `rows.filter(hasError)` toujours refusé (tour 3) : ce qui était refusé avant et écrit
 // une erreur ou une donnée doit le rester. Même lecture du contrôle que garde-fous-journaux.t87b.qa.test.ts.
 import fs from "node:fs";
 import path from "node:path";
@@ -47,15 +47,16 @@ describe("QA T90b — journal-sans-erreur", () => {
     "try {} catch (x) { console.error(Object.keys(x)); }",
     "console.error(Object.keys(errors, error));",
     "console.error(Object.getOwnPropertyDescriptors(errors));",
+    // Tour 3 (décision du Chef) : permis au tour 1, refusés comme avant T90b.
+    "for (const x of rows.filter(hasError)) console.error(x.id, x.name, x.screen?.name);",
+    "for (const [i, x] of rows.filter(hasError).entries()) console.error(i, x.name);",
+    "rows.filter(hasError).forEach((x, i) => console.error(i, x.name));",
+    "rows.filter(hasError).forEach((x) => console.error(`${x.name} : ${safeErrorLabel(x.error)}`));",
   ])("refusé : %s", (source) => {
     expect(refused(source)).toBe(true);
   });
 
   it.each([
-    "for (const x of rows.filter(hasError)) console.error(x.id, x.name, x.screen?.name);",
-    "for (const [i, x] of rows.filter(hasError).entries()) console.error(i, x.name);",
-    "rows.filter(hasError).forEach((x, i) => console.error(i, x.name));",
-    "rows.filter(hasError).forEach((x) => console.error(`${x.name} : ${safeErrorLabel(x.error)}`));",
     'console.error(Object.keys(errors).length, Object.keys(errors).join(", "));',
     "console.error(errors.map((x, i) => i));",
   ])("accepté : %s", (source) => {

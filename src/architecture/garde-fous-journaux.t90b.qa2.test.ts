@@ -1,5 +1,5 @@
-// QA T90b, tour 2 — la permission « nom ou identifiant de la ligne » (`rows.filter(hasError)`) vaut pour un
-// écran, un média ou une campagne, pas pour ce que la personne a tapé ni pour un autre objet nommé `x`.
+// QA T90b, tour 2 — une ligne de `rows.filter(hasError)` peut contenir ce que la personne a tapé : refusée
+// sans exception (la permission « nom ou identifiant de la ligne » a été retirée au tour 3).
 // Même lecture du contrôle que garde-fous-journaux.t90b.qa.test.ts. Tous les cas « refusé » l'étaient avant T90b.
 import fs from "node:fs";
 import path from "node:path";
@@ -43,7 +43,7 @@ describe("QA T90b tour 2 — journal-sans-erreur", () => {
   it.each([
     "for (const x of rows.filter(hasError)) console.error(x.id, x.name);",
     "rows.filter(hasError).forEach((x) => console.error(x.screen.name, x.media.name, x.campaign.name, x.campaign.id));",
-  ])("assouplissement voulu, accepté : %s", (source) => {
-    expect(refused(source)).toBe(false);
+  ])("permis au tour 2, refusé comme avant T90b (tour 3, décision du Chef) : %s", (source) => {
+    expect(refused(source)).toBe(true);
   });
 });
