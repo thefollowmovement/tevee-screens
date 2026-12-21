@@ -243,10 +243,10 @@ describe.skipIf(!url)("QA T81 — vrai PostgreSQL (TEST_POSTGRES_URL) : requête
 });
 
 describe("QA T81 — le worker demande une base sans délai", () => {
-  // Sans ce « 0 », une longue attente du worker serait coupée à 15 s, et aucun autre test ne le verrait.
+  // Sans cette option, une longue attente du worker serait coupée à 15 s, et aucun autre test ne le verrait.
   // Lu dans le code : importer ce fichier lancerait le worker.
-  it("src/worker/index.ts : getSystemDatabase(0), et rien d'autre", () => {
+  it("src/worker/index.ts : getSystemDatabase({ backgroundProgram: true }), et rien d'autre", () => {
     const code = readFileSync(path.join(process.cwd(), "src/worker/index.ts"), "utf8");
-    expect([...code.matchAll(/getSystemDatabase\([^)]*\)/g)].map((m) => m[0])).toEqual(["getSystemDatabase(0)"]);
+    expect([...code.matchAll(/getSystemDatabase\([^)]*\)/g)].map((m) => m[0])).toEqual(["getSystemDatabase({ backgroundProgram: true })"]);
   });
 });

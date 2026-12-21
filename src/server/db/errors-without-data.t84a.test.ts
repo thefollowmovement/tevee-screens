@@ -189,7 +189,7 @@ describe("T84a — base partagée du processus", () => {
 
   it.each([
     ["app web : aucune donnée", undefined, false],
-    ["worker : erreur entière, comme avant", 0, true],
+    ["worker : erreur entière, comme avant", { backgroundProgram: true }, true],
   ])("%s", async (_who, asked, whole) => {
     vi.stubEnv("DATABASE_URL", "pglite:memory");
     const { db } = getSystemDatabase(asked);
