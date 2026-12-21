@@ -98,12 +98,21 @@ const UNREACHABLE_CODES = new Set([
   "53300", // trop de connexions
 ]);
 
-/** Code de l'erreur, ou de sa cause (Drizzle enveloppe l'erreur de PostgreSQL). */
+/** Propriété d'une erreur, ou `undefined` si sa lecture lève (Proxy, accesseur piégé : T84a). */
+export function errorField(error: unknown, field: string): unknown {
+  try {
+    return (error as Record<string, unknown> | null | undefined)?.[field];
+  } catch {
+    return undefined;
+  }
+}
+
+/** Code de l'erreur, ou de sa cause (Drizzle enveloppe l'erreur de PostgreSQL). Ne lève jamais (T84a). */
 export function errorCode(error: unknown): string | null {
   for (let current = error, depth = 0; typeof current === "object" && current !== null && depth < 5; depth++) {
-    const { code, cause } = current as { code?: unknown; cause?: unknown };
+    const code = errorField(current, "code");
     if (typeof code === "string" && /^[A-Z0-9_]{1,40}$/.test(code)) return code;
-    current = cause;
+    current = errorField(current, "cause");
   }
   return null;
 }

@@ -1,5 +1,5 @@
-// T82, T83b — garde-fou : dans src/app et src/server, ni `console.*` ni
-// `process.stderr/stdout.write` ne reçoit une erreur ou son `message`. Celle de
+// T82, T83b, T84a — garde-fou : dans src/app et src/server, ni `console.*`, ni
+// `process.stderr/stdout.write`, ni `process.emitWarning` ne reçoit une erreur ou son `message`. Celle de
 // la base contient la requête et ses valeurs (jeton, e-mail…). Écrire
 // `safeErrorLabel(error)` (src/server/auth/safe-log.ts). `console` ne se range
 // pas non plus dans une variable. Contrôle simple, par les noms : ce qui lui
@@ -14,7 +14,14 @@ import { isTestFile, listSourceFiles } from "./import-boundaries";
 const ROOT = path.resolve(import.meta.dirname, "../..");
 /** Écrit l'erreur de configuration du démarrage, dont les messages sont les nôtres. */
 const EXEMPT = "src/server/auth/startup.ts";
-const ERROR_NAMES = /^(e|err|error|cause|reason|exception)$/i;
+/** `error`, `err2`, `erreur`… ; `errorDb`, `erreur_base` ; `dbError`, `db_error2`, `lastErr` (T84a). Pas `terreur`, ni un simple renseignement (`errorCode`). */
+const ERROR_NAMES = [
+  /^(e|err|error|erreur|cause|reason|exception)\d*$/i,
+  /^(err|error|erreur|exception)[\dA-Z_]/,
+  /([a-z\d](Err|Error|Erreur|Exception)|_(err|error|erreur|exception))\d*$/,
+];
+const NOT_ERROR = /(Id|Code|Count|Key|Label|Kind|Status)$/;
+const isErrorName = (name: string) => ERROR_NAMES.some((names) => names.test(name)) && !NOT_ERROR.test(name);
 const ERROR_FIELDS = /^(message|stack)$/;
 /** Seule propriété sans danger d'un objet nommé comme une erreur (`cause.id`, pas `f(error).id`) : un identifiant. */
 const SAFE_FIELD = "id";
@@ -52,7 +59,7 @@ function rawErrorsInConsole(file: string, source: string): string[] {
   const isWriter = (n: ts.Node): boolean => {
     if (ts.isElementAccessExpression(n) && isOutput(n.expression, /^console$/)) return true;
     const p = property(n);
-    return p !== null && (isOutput(p.object, /^console$/) || (/^(write|end)$/.test(p.name) && isOutput(p.object, /^(stderr|stdout)$/)));
+    return p !== null && (isOutput(p.object, /^console$/) || (/^(write|end)$/.test(p.name) && isOutput(p.object, /^(stderr|stdout)$/)) || (p.name === "emitWarning" && isOutput(p.object, /^process$/)));
   };
   /** `console` lui-même, rangé, déstructuré ou passé ailleurs : la suite ne serait plus contrôlée. */
   const isLooseConsole = (n: ts.Node): boolean => {
@@ -66,8 +73,8 @@ function rawErrorsInConsole(file: string, source: string): string[] {
     if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "safeErrorLabel") return false;
     const p = property(n);
     if (p?.name === SAFE_FIELD && ts.isIdentifier(p.object)) return false;
-    if (p) return ERROR_FIELDS.test(p.name) || ERROR_NAMES.test(p.name) || isRaw(p.object, caught);
-    if (ts.isIdentifier(n)) return ERROR_NAMES.test(n.text) || caught.includes(n.text);
+    if (p) return ERROR_FIELDS.test(p.name) || isErrorName(p.name) || isRaw(p.object, caught);
+    if (ts.isIdentifier(n)) return isErrorName(n.text) || caught.includes(n.text);
     return ts.forEachChild(n, (child) => isRaw(child, caught)) ?? false;
   };
   const report = (n: ts.Node) => found.push(`${file}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`);
@@ -140,6 +147,28 @@ describe("T82 — aucune erreur brute dans le journal de l'app web", () => {
     ["console.error(`Panne : ${safeErrorLabel(result.error)}.`);", 0],
     ["try {} catch ({ message }) { console.error(\"Panne\"); }", 0],
     ['process.stderr.write("Panne");', 0],
+    ["process.emitWarning(erreur);", 1],
+    ["process.emitWarning(error.message);", 1],
+    ['globalThis.process.emitWarning("Panne", { detail: String(err) });', 1],
+    ['process["emitWarning"](error);', 1],
+    ["work().catch(process.emitWarning);", 1],
+    ["try {} catch (x) { process.emitWarning(x); }", 1],
+    ["process.emitWarning(`Panne : ${safeErrorLabel(error)}.`);", 0],
+    ["process.exitCode = describe(error);", 0],
+    ["console.error(err2);", 1],
+    ["console.error(`Panne ${dbError}`);", 1],
+    ["console.error(erreurBase);", 1],
+    ["console.error(erreur_base);", 1],
+    ["console.error(db_error);", 1],
+    ["console.error(errorDb);", 1],
+    ["console.error(lastErr);", 1],
+    ["console.error(result.lastError);", 1],
+    ["console.error(derniereErreur);", 1],
+    ["console.error(dbException2);", 1],
+    ["console.error(cause2.detail);", 1],
+    ["console.error(errorCount, errorKey, dbErrorCode);", 0],
+    ["console.error(terreur, errant, causes, element, mirror);", 0],
+    ["console.error(`Panne : ${safeErrorLabel(dbError)}.`);", 0],
   ])("%s → %i", (source, count) => {
     expect(rawErrorsInConsole("exemple.ts", source)).toHaveLength(count);
   });
