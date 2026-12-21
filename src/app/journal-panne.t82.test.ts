@@ -49,15 +49,17 @@ beforeAll(async () => {
   state.handle = f.handle;
   const { db } = f.handle;
   const clientId = f.ids.A;
-  [{ id: screenId }] = (await db
+  const [screen] = await db
     .insert(screens)
     .values({ clientId, name: "Vitrine", xiboDisplayId: 1, xiboDisplayGroupId: 21, xiboPlaylistId: 31 })
-    .returning()) as [{ id: string }];
+    .returning();
+  screenId = screen!.id;
   await db.insert(jobs).values({ clientId, type: "prepare_screen", status: "succeeded", createdByRole: "admin", payload: { screenId } });
-  [{ id: mediaId }] = (await db
+  const [picture] = await db
     .insert(media)
     .values({ clientId, name: "Menu", type: "image", sizeBytes: 1000, mimeType: "image/png", xiboMediaId: 11 })
-    .returning()) as [{ id: string }];
+    .returning();
+  mediaId = picture!.id;
 });
 afterAll(() => f.close());
 beforeEach(async () => {
@@ -104,7 +106,7 @@ function expectOnlyTheCode(down: { hits: number; values: string }, line: string,
 describe("T82 — base en panne : seul le code de la cause va au journal", () => {
   it("lancement d'une diffusion express", async () => {
     const down = fallDuring(expressService, "createExpressBroadcast");
-    const result = await lancerDiffusion({ status: "idle", message: "", errors: {} }, form({ mediaId, screenIds: screenId, fin: "duree", dureeMinutes: "60" }));
+    const result = await lancerDiffusion({ status: "idle", message: null, errors: {} }, form({ mediaId, screenIds: screenId, fin: "duree", dureeMinutes: "60" }));
     expect(result).toMatchObject({ status: "error", message: fr["expressAction.unexpectedLaunch"] });
     expectOnlyTheCode(down, "Lancement d'une diffusion express impossible : ECONNREFUSED.", mediaId);
   });
@@ -117,7 +119,7 @@ describe("T82 — base en panne : seul le code de la cause va au journal", () =>
       .returning();
     await db.insert(expressBroadcastScreens).values({ broadcastId: row!.id, screenId });
     const down = fallDuring(expressService, "cancelExpressBroadcast");
-    const result = await annulerDiffusion({ status: "idle" }, form({ id: row!.id }));
+    const result = await annulerDiffusion({ status: "idle", message: null }, form({ id: row!.id }));
     expect(result).toEqual({ status: "error", message: fr["expressAction.unexpectedCancel"] });
     expectOnlyTheCode(down, "Arrêt d'une diffusion express impossible : ECONNREFUSED.", row!.id);
   });
@@ -132,7 +134,7 @@ describe("T82 — base en panne : seul le code de la cause va au journal", () =>
     await db.insert(campaignScreens).values({ campaignId: row!.id, screenId });
     const down = fallDuring(campaignService, "resumeCampaign");
     const result = await enregistrerCampagne(
-      { status: "idle", message: "", errors: {} },
+      { status: "idle", message: null, errors: {} },
       form({ campaignId: row!.id, name: "Promo", mediaIds: mediaId, screenIds: screenId, frequency: "daily", allDay: "1", startDate: "2037-01-01", mode: "replace", diffuser: "1" }),
     );
     expect(result).toMatchObject({ status: "error", message: fr["campaignForm.savedButStillPaused"] });
@@ -141,7 +143,7 @@ describe("T82 — base en panne : seul le code de la cause va au journal", () =>
 
   it("demande de capture d'un écran", async () => {
     const down = fallDuring(screenshot, "requestScreenshotOnce");
-    expect(await rafraichirCapture({ status: "idle" }, form({ screenId }))).toEqual({ status: "error", message: fr["capture.error"] });
+    expect(await rafraichirCapture({ status: "idle", message: null }, form({ screenId }))).toEqual({ status: "error", message: fr["capture.error"] });
     expectOnlyTheCode(down, "Demande de capture impossible : ECONNREFUSED.", screenId);
   });
 
