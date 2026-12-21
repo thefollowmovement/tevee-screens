@@ -36,7 +36,7 @@ let offset = 0;
 
 beforeEach(async () => {
   offset = 0;
-  b = await createBench({ publishPollMs: 10, publishInlineWaitMs: 30, publishRecheckMs: 60_000, offlineAfterMinutes: 7 * 24 * 60 });
+  b = await createBench({ publishPollMs: 10, publishInlineWaitMs: 30, publishRecheckMs: 60_000, offlineAfterMinutes: 7 * 24 * 60 }, { collectDelayMs: 0 });
   data = createDataAccess(b.handle.db);
   dir = await mkdtemp(path.join(tmpdir(), "tevee-t68-"));
   const script = async (name: string, body: string) => {
@@ -235,6 +235,34 @@ describe("T68 : publication envoyée, élément publié disparu de Xibo, client 
     expect(await job(id)).toMatchObject({ status: "succeeded" });
     expect(await shown()).toEqual([loopOf(video.id)]);
     expect(await alwaysEvents()).toHaveLength(1);
+  });
+
+  // T83a : avant, l'écran simulé finissait de télécharger (30 ms) au moment où le worker cessait d'attendre
+  // (30 ms). Lu juste avant, réponse traitée juste après : la publication restait en attente, au hasard.
+  it("réponse de l'écran traitée en retard juste après l'envoi : la publication finit quand même d'un trait", async () => {
+    await published([await make("image")]);
+    await setList([await make("image")]);
+    const { xibo, config } = b.deps;
+    const [collectNow, listDisplays] = [xibo.collectNow.bind(xibo), xibo.listDisplays.bind(xibo)];
+    let late = 0;
+    let sent = false;
+    xibo.collectNow = async (id) => {
+      await collectNow(id);
+      sent = true;
+    };
+    xibo.listDisplays = async (filter) => {
+      const list = await listDisplays(filter);
+      if (sent) {
+        sent = false;
+        late += 1;
+        await b.deps.sleep(config.publishInlineWaitMs + 5);
+      }
+      return list;
+    };
+    const id = await publish();
+    await drain();
+    expect(late).toBe(1);
+    expect(await job(id)).toMatchObject({ status: "succeeded" });
   });
 
   it("rien n'a disparu : la publication se termine comme avant, sans rien renvoyer ; tout revient à la réactivation", async () => {

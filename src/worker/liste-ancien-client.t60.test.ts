@@ -36,7 +36,7 @@ let duringBuild: () => Promise<unknown>;
 beforeEach(async () => {
   offset = 0;
   duringBuild = async () => undefined;
-  b = await createBench({ publishPollMs: 10, publishInlineWaitMs: 30, publishRecheckMs: 60_000, offlineAfterMinutes: 7 * 24 * 60 });
+  b = await createBench({ publishPollMs: 10, publishInlineWaitMs: 30, publishRecheckMs: 60_000, offlineAfterMinutes: 7 * 24 * 60 }, { collectDelayMs: 0 });
   data = createDataAccess(b.handle.db);
   dir = await mkdtemp(path.join(tmpdir(), "tevee-t60-"));
   const script = async (name: string, body: string) => {

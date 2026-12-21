@@ -104,6 +104,36 @@ describe.skipIf(!POSTGRES_BIN)("QA : vrai PostgreSQL", () => {
       .filter((c) => c.includes(dossier) && /pg_(dump|restore)/.test(c));
   }
 
+  /**
+   * Attend que pg_dump ou pg_restore soit arrêté par `bloquer` (vu dans la base
+   * elle-même), et rend toutes les lignes de commande vues dans `ps` entre-temps,
+   * une par une. T83a : la première apparition dans `ps` ne suffit pas.
+   * `/usr/bin/pg_dump` est un petit programme qui se remplace par le vrai ; à cet
+   * instant sa ligne de commande est vide. Une fois bloqué, le vrai ne bouge plus.
+   */
+  async function vuesJusquAuBlocage(base: string, programme: "pg_dump" | "pg_restore"): Promise<string[]> {
+    const vues = new Set<string>();
+    const client = postgres(adresse(base), { max: 1, onnotice: () => {} });
+    try {
+      await expect
+        .poll(
+          async () => {
+            for (const c of commandesVisibles()) vues.add(c);
+            const bloques = await client`select 1 from pg_stat_activity
+              where datname = current_database() and application_name = ${programme} and wait_event_type = 'Lock'`;
+            return bloques.length;
+          },
+          { timeout: 60_000, interval: 10 },
+        )
+        .toBe(1);
+    } finally {
+      await client.end();
+    }
+    const bloque = commandesVisibles();
+    expect(bloque, `${programme} bloqué, absent de ps`).not.toEqual([]);
+    return [...new Set([...vues, ...bloque])];
+  }
+
   /** Bloque pg_dump ou pg_restore tant que la transaction n'est pas rendue. */
   async function bloquer(base: string, requete: string) {
     const client = postgres(adresse(base), { max: 1, onnotice: () => {} });
@@ -131,10 +161,9 @@ describe.skipIf(!POSTGRES_BIN)("QA : vrai PostgreSQL", () => {
 
     const liberer = await bloquer("tevee", "lock table clients in access exclusive mode");
     const sauvegarde = lancer("backup", "tevee");
-    await expect.poll(() => commandesVisibles().length, { timeout: 60_000 }).toBeGreaterThan(0);
-    const vues = commandesVisibles().join("\n");
-    expect(vues).toMatch(/pg_dump --format=custom/);
-    expect(vues).not.toMatch(TRACE);
+    const vues = await vuesJusquAuBlocage("tevee", "pg_dump");
+    for (const vue of vues) expect(vue).toMatch(/pg_dump --format=custom/);
+    expect(vues.join("\n")).not.toMatch(TRACE);
     await liberer();
     const faite = await sauvegarde.fini;
     expect(faite.out).not.toMatch(TRACE);
@@ -228,8 +257,9 @@ describe.skipIf(!POSTGRES_BIN)("QA : vrai PostgreSQL", () => {
     for (const signal of ["SIGTERM", "SIGKILL"] as const) {
       const liberer = await bloquer("cible", "create schema drizzle"); // pg_restore attend ici
       const { enfant, fini } = lancer("restore", "cible", [folder, "--force-postgres"]);
-      await expect.poll(() => commandesVisibles().some((c) => /pg_restore --single/.test(c)), { timeout: 60_000 }).toBe(true);
-      expect(commandesVisibles().join("\n")).not.toMatch(TRACE);
+      const vues = await vuesJusquAuBlocage("cible", "pg_restore");
+      expect(vues.some((c) => /pg_restore --single/.test(c))).toBe(true);
+      expect(vues.join("\n")).not.toMatch(TRACE);
       if (signal === "SIGKILL") {
         // Arrêt de tout le service : pg_restore meurt aussi.
         for (const p of readdirSync("/proc").filter((n) => /^\d+$/.test(n))) {

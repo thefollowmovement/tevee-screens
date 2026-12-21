@@ -72,7 +72,7 @@ beforeEach(async () => {
   offset = 0;
   alterWidget = null;
   afterRun = async () => undefined;
-  b = await createBench({ publishPollMs: 10, publishInlineWaitMs: 30, publishRecheckMs: 60_000, offlineAfterMinutes: 7 * 24 * 60 });
+  b = await createBench({ publishPollMs: 10, publishInlineWaitMs: 30, publishRecheckMs: 60_000, offlineAfterMinutes: 7 * 24 * 60 }, { collectDelayMs: 0 });
   session.handle = b.handle;
   data = createDataAccess(b.handle.db);
   dir = await mkdtemp(path.join(tmpdir(), "tevee-t58c-qa-"));
