@@ -129,8 +129,23 @@ const nextCreatedAt = (clientId: string | null) => sql`coalesce((
  * `createdByRole` et `requestedByUserId` déduits du contexte, ligne d'audit. Utilisée par
  * `jobs.create`, par l'attribution d'un écran et par la demande de suppression
  * d'un média (la tâche est créée dans la même transaction que l'action).
+ * T92 : `skipIfTaken` : si un index unique refuse la ligne (tâche active déjà
+ * créée par le worker au même instant), rien n'est créé ni audité et la
+ * réponse est `undefined`, au lieu de faire échouer toute la transaction.
  */
-export async function insertJob(tx: Executor, ctx: AccessContext, input: JobCreate): Promise<Job> {
+export async function insertJob(tx: Executor, ctx: AccessContext, input: JobCreate): Promise<Job>;
+export async function insertJob(
+  tx: Executor,
+  ctx: AccessContext,
+  input: JobCreate,
+  options: { skipIfTaken: true },
+): Promise<Job | undefined>;
+export async function insertJob(
+  tx: Executor,
+  ctx: AccessContext,
+  input: JobCreate,
+  options: { skipIfTaken?: boolean } = {},
+): Promise<Job | undefined> {
   const scope = resolveScope(ctx);
   assertOnlyFields(input, allowedFields(ctx, ["clientId", "type", "payload"], ["steps"]));
   if (!(JOB_TYPES as readonly string[]).includes(input.type)) {
@@ -142,18 +157,22 @@ export async function insertJob(tx: Executor, ctx: AccessContext, input: JobCrea
   const clientId = ownerForCreate(scope, input.clientId, { nullable: true });
   await assertRestrictedJobAllowed(tx, scope, input);
   const createdByRole = ctx.role === "admin" ? "admin" : "client";
-  const [row] = await tx
+  const insert = tx
     .insert(jobs)
-    .values({ ...input, clientId, createdByRole, requestedByUserId: ctx.userId, createdAt: nextCreatedAt(clientId) })
-    .returning();
+    .values({ ...input, clientId, createdByRole, requestedByUserId: ctx.userId, createdAt: nextCreatedAt(clientId) });
+  const [row] = options.skipIfTaken ? await insert.onConflictDoNothing().returning() : await insert.returning();
+  if (!row) {
+    if (options.skipIfTaken) return undefined;
+    throw new Error("Tâche non créée.");
+  }
   await writeAudit(tx, ctx, {
     action: "job.create",
     targetType: "job",
-    targetId: row!.id,
+    targetId: row.id,
     clientId,
-    details: { type: row!.type },
+    details: { type: row.type },
   });
-  return row!;
+  return row;
 }
 
 /**

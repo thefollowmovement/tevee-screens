@@ -323,7 +323,14 @@ export async function openJobFailedAlert(
   if (JOB_TYPES_ALERT_ONLY_IF_INTERNAL.has(job.type) && !options.internal) return;
   try {
     if (!options.internal && (await hasNewerPrepareJob(deps, job))) return;
-    const payload = job.payload && typeof job.payload === "object" ? job.payload : {};
+    let payload = job.payload && typeof job.payload === "object" ? job.payload : {};
+    // T92 : un essai automatique devenu une demande de l'équipe pendant qu'il
+    // s'exécutait (« Relancer l'arrêt ») a perdu sa marque en base : relu, il
+    // a l'alerte d'une relance (T89), pas le silence d'un essai automatique.
+    if (job.type === "sync_express" && payload[EXPRESS_AUTO_RETRY_KEY] === true) {
+      const [current] = await deps.db.select({ payload: jobs.payload }).from(jobs).where(eq(jobs.id, job.id));
+      if (current?.payload && typeof current.payload === "object") payload = current.payload;
+    }
     // T53 : nouvel essai automatique d'un retrait : l'alerte du premier échec suffit (T88 : tant qu'elle n'est pas « traitée »).
     if (job.type === "sync_express" && payload[EXPRESS_AUTO_RETRY_KEY] === true) {
       return await reopenHandledExpressAlert(deps, job);
