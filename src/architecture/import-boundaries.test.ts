@@ -5,7 +5,7 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import vitestConfig from "../../vitest.config.mjs";
-import { checkImportBoundaries, formatViolations, isTestFile, listSourceFiles } from "./import-boundaries";
+import { checkImportBoundaries, formatViolations, isTestFile, listSourceFiles, type Violation } from "./import-boundaries";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -58,8 +58,18 @@ describe("frontières d'import du dépôt (résolution réelle)", () => {
     expect(definedIn).toContain("src/test-utils/screens-assign.ts");
   });
 
+  // T90b : l'analyse de tout le dépôt prend plusieurs secondes, bien plus sur une machine chargée.
+  // Faite une seule fois, par le premier des deux tests qui en a besoin.
+  let analysis: Violation[] | undefined;
+  const repoViolations = () => (analysis ??= checkImportBoundaries(ROOT, { testInclude, builtinModules }));
+
   it("aucun import ne franchit une frontière", () => {
-    const violations = checkImportBoundaries(ROOT, { testInclude, builtinModules });
+    const violations = repoViolations();
     expect(violations, `\n${formatViolations(violations)}\n`).toEqual([]);
+  }, 120_000);
+
+  it("aucun attribut d'import dans le dépôt (pas d'exception { type: \"json\" } à garder)", () => {
+    const attribute = /attribut d'import interdit \(chargeur Turbopack possible\)/;
+    expect(repoViolations().filter((x) => attribute.test(x.rule))).toEqual([]);
   }, 120_000);
 });

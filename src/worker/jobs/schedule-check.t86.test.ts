@@ -2,7 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { toXiboSchedule, type CampaignTiming } from "@/server/campaigns";
 import type { XiboScheduleEvent } from "@/server/xibo";
-import { ignoredChanges, readEventDate } from "./schedule-check";
+import { keptForLog, keptValues, readEventDate } from "./schedule-check";
+
+/** Anciennes valeurs encore en place, en texte. */
+const ignoredChanges = (...args: Parameters<typeof keptValues>) => keptForLog(keptValues(...args));
 
 const timing = (patch: Partial<CampaignTiming> = {}): CampaignTiming => ({
   frequency: "daily",

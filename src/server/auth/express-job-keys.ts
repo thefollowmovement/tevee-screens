@@ -6,14 +6,20 @@ import { expressBroadcasts, jobs } from "@/server/db/schema";
 
 /** Compteur de demandes de la tâche `sync_express` (même principe que les campagnes, T09b). */
 export const EXPRESS_SYNC_REQUESTS_KEY = "syncRequests";
-/** Marqueur du payload : tâche de retrait créée par le worker après l'échec d'une diffusion (une seule fois). */
+/**
+ * Marqueur du payload : retrait d'une diffusion dont le lancement a échoué. Son
+ * échec n'est jamais montré au commerçant à la place de celui du lancement.
+ * Créé une seule fois par le worker, ou (T89) par l'arrêt d'un client désactivé.
+ */
 export const EXPRESS_AFTER_FAILURE_KEY = "afterFailure";
 /**
  * Marqueur du payload : nouvel essai automatique d'un retrait échoué (T53).
- * N'ouvre pas d'alerte (celle du premier échec reste ouverte) et laisse sa
- * place à l'essai suivant. Toujours avec `EXPRESS_AFTER_FAILURE_KEY` ; les deux
- * sont retirés si quelqu'un redemande le retrait entre-temps (la tâche redevient
- * une demande normale).
+ * N'ouvre pas d'alerte tant que celle du premier échec est ouverte ; T88 : si
+ * l'équipe l'a marquée « traitée » il y a plus de 24 h, l'alerte revient. Laisse
+ * sa place à l'essai suivant. Toujours avec `EXPRESS_AFTER_FAILURE_KEY` ; les
+ * deux sont retirés si quelqu'un redemande le retrait entre-temps (la tâche
+ * redevient une demande normale). T89 : pour une diffusion « en échec », seul
+ * celui-ci est retiré.
  */
 export const EXPRESS_AUTO_RETRY_KEY = "autoRetry";
 

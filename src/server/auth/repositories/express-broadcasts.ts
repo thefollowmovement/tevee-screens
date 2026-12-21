@@ -166,6 +166,10 @@ export async function findActiveExpressJob(
  * voit son compteur incrémenté (elle recommencera avec l'état le plus récent),
  * sinon une nouvelle tâche est créée. `screenIds` dans le payload : la
  * réattribution d'un écran voit la tâche (screens.assignWithXiboJob).
+ * T89 : pour une diffusion « en échec » (arrêt d'un client désactivé), la tâche
+ * est un retrait après échec (`afterFailure`) : le commerçant garde le message
+ * du lancement. La tâche du lancement elle-même, si elle est encore active,
+ * n'est pas marquée.
  */
 export async function requestExpressSync(
   tx: Executor,
@@ -175,19 +179,24 @@ export async function requestExpressSync(
   /** T32 : marqueur de suivi de la désactivation d'un client (`clientState`, `clientStateAt`). */
   extra: Record<string, string> = {},
 ): Promise<Job> {
+  const failed = broadcast.status === "failed";
   const active = await findActiveExpressJob(tx, broadcast);
   if (active) {
     const counter = sql`(${jobs.payload} -> ${EXPRESS_SYNC_REQUESTS_KEY}::text)`;
     // Demandée par quelqu'un pendant un nouvel essai automatique (T53) : elle
     // redevient une demande normale. Son échec ouvre une alerte, sa réussite
     // ferme celles de la diffusion, et elle a droit aux essais habituels si elle
-    // n'a pas commencé. Un simple retrait après échec garde son marqueur.
+    // n'a pas commencé. Un simple retrait après échec garde son marqueur, et
+    // l'essai automatique d'une diffusion « en échec » en redevient un (T89).
     const isAutoRetry = sql`${jobs.payload} ->> ${EXPRESS_AUTO_RETRY_KEY}::text = 'true'`;
+    const withoutRetry = failed
+      ? sql`${jobs.payload} - ${EXPRESS_AUTO_RETRY_KEY}::text`
+      : sql`${jobs.payload} - ${EXPRESS_AUTO_RETRY_KEY}::text - ${EXPRESS_AFTER_FAILURE_KEY}::text`;
     const [marked] = await tx
       .update(jobs)
       .set({
         attempts: sql`(CASE WHEN ${isAutoRetry} AND ${jobs.status} = 'pending' THEN 0 ELSE ${jobs.attempts} END)`,
-        payload: sql`(CASE WHEN ${isAutoRetry} THEN ${jobs.payload} - ${EXPRESS_AUTO_RETRY_KEY}::text - ${EXPRESS_AFTER_FAILURE_KEY}::text ELSE ${jobs.payload} END) || jsonb_build_object(${EXPRESS_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1) || ${JSON.stringify(extra)}::jsonb`,
+        payload: sql`(CASE WHEN ${isAutoRetry} THEN ${withoutRetry} ELSE ${jobs.payload} END) || jsonb_build_object(${EXPRESS_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1) || ${JSON.stringify(extra)}::jsonb`,
       })
       .where(and(eq(jobs.id, active.id), inArray(jobs.status, [...ACTIVE_JOB])))
       .returning();
@@ -196,7 +205,13 @@ export async function requestExpressSync(
   return insertJob(tx, ctx, {
     type: "sync_express",
     clientId: broadcast.clientId,
-    payload: { broadcastId: broadcast.id, screenIds: [...screenIds], [EXPRESS_SYNC_REQUESTS_KEY]: 0, ...extra },
+    payload: {
+      broadcastId: broadcast.id,
+      screenIds: [...screenIds],
+      [EXPRESS_SYNC_REQUESTS_KEY]: 0,
+      ...(failed ? { [EXPRESS_AFTER_FAILURE_KEY]: true } : {}),
+      ...extra,
+    },
   });
 }
 
