@@ -506,7 +506,7 @@ describe("tour 2 : création d'un gérant et libellés", () => {
           idle,
           form({ clientId: f.ids.A, nom: "Ana", email: "ana@comptoir.example.com", acces: "limite", restaurantIds: [ids.bastille] }),
         ),
-      ).rejects.toThrow(/^Création d'un compte impossible : Error\.$/);
+      ).rejects.toThrow(/^Création d'un compte impossible : Error \(src\/app\/admin-gerant\.t15c3\.test\.tsx:\d+\)\.$/);
       expect(spy).toHaveBeenCalledOnce();
     } finally {
       spy.mockRestore();
