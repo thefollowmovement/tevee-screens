@@ -2,6 +2,33 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-21 23:25 — Session automatique
+- Tickets fusionnés (2) : **T91** et **T92** (commit de fusion b3f0819). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux.
+  - **T91 — changer le visuel d'une campagne sans effacer l'ancien trop tôt (suite de T90a).**
+    - Après un changement de visuel, Tevee relit le planning de Xibo pour vérifier. Avant, deux cas rares faisaient effacer l'ancien visuel alors qu'il était peut-être encore à l'écran : une première relecture qui ne disait rien, ou une seconde qui montrait un visuel encore plus ancien. Maintenant, seul le nouveau visuel, clairement relu, autorise le ménage.
+    - Si Xibo ne dit jamais rien dans ces relectures, la campagne finit quand même « à jour » (pas de faux échec), mais sans rien effacer. L'ancien contenu est retiré plus tard : à la mise à jour suivante, à la pause, à la désactivation du client ou à la suppression de la campagne.
+    - Il a fallu deux tours : au premier, la QA a vu que la pause et la désactivation ne faisaient pas ce ménage.
+  - **T92 — client réactivé pendant qu'une diffusion express ratée n'est pas encore retirée.**
+    - Cas rare : la réponse de Xibo se perd au lancement, la diffusion est « en échec » mais passe peut-être, et Xibo refuse aussi de la retirer. Si vous réactiviez le client à ce moment-là, la préparation de ses écrans échouait (« l'équipe Tevee doit intervenir ») et le commerçant ne pouvait plus lancer de diffusion.
+    - Maintenant, Tevee reconnaît ce passage comme le sien, le laisse au retrait automatique (toutes les 10 min), et la préparation réussit tout de suite. Un passage inconnu ou d'un autre client bloque toujours, comme avant.
+    - Deux petits défauts trouvés en relisant T89 sont aussi corrigés : une alerte qui pouvait manquer après « Relancer l'arrêt », et une désactivation qui pouvait échouer si le worker créait son retrait au même instant.
+- **Vérification** : suite complète lancée ici sur les deux tickets réunis : 874 fichiers, 15 624 tests réussis, aucun rouge. Lint, types et construction verts. T91 seul avait aussi été vérifié en entier avant (871 fichiers, 15 576 tests, tous verts).
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T92 : la préparation n'attend pas le retrait de l'ancien passage. Conséquence : si le commerçant relance une diffusion sur le même écran avant ce retrait, l'ancienne et la nouvelle peuvent passer à tour de rôle quelques minutes. Je l'ai accepté : c'est bien mieux que l'écran bloqué.
+  - Créé **T94** : petites reprises de T91 et T92 (non bloquant), dont la libération d'un écran qui peut encore être bloquée par ce même passage s'il vise plusieurs écrans.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : les six de l'entrée du 2026-12-21 18:23 restent ouvertes (« Revérifier » partiel, Docker ou systemd, sauvegardes hors du serveur, surveillance de `/api/sante`, invitations par e-mail, `node --import tsx`).
+- **À vérifier par Mehdi sur le vrai Xibo** :
+  1. Changer le visuel d'une campagne, puis la mettre en pause : dans Xibo, l'ancienne campagne `tevee-campagne-<numéro>-…` disparaît avec ses mises en page et sa playlist. La nouvelle reste, et la reprise la remet à l'écran sans en recréer une.
+  2. Pareil en désactivant le client, puis en le réactivant.
+  3. Dans le journal du worker, si « ancien contenu pas encore retiré » ou « Changement de visuel non vérifié » revient à chaque changement de visuel, nous l'envoyer : cela voudrait dire que votre Xibo ne répond rien aux relectures du planning.
+  4. Ouvrir le planning d'un écran avec une diffusion express en cours (Xibo, « Planning ») : l'événement doit montrer sa campagne et être marqué prioritaire. T92 s'appuie là-dessus.
+  5. Si vous pouvez provoquer le cas (rare) : deux diffusions express prioritaires en même temps sur un écran. Noter ce que l'écran montre (à tour de rôle ?).
+  6. Toujours valables : les points 1 à 3 de l'entrée du 2026-12-21 21:20, et ceux qu'elle rappelle.
+- À vérifier aussi, sans Xibo : rien de nouveau. Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T93** (restes d'un ancien visuel), puis **T94**.
+
 ## 2026-12-21 21:20 — Session automatique
 - Tickets fusionnés (3) : **T89**, **T90a** et **T90b** (commit de fusion 9e92f29). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les trois.
   - **T89 — « Tout est arrêté » plus juste quand une diffusion express a raté son lancement.**
