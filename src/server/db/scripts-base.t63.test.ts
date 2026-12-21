@@ -62,9 +62,9 @@ describe("npm run db:migrate", () => {
   it("une migration échoue : code 1, la commande dit que rien n'a été enregistré", async () => {
     const url = `pglite:${path.join(dossier, "base")}`;
     await migrateDatabase(url);
-    // La dernière est en place mais plus enregistrée : la rejouer échoue.
+    // Les deux dernières sont en place mais plus enregistrées : rejouer 0025 échoue (0026 seule se rejoue sans erreur, T84b).
     const handle = createDatabase(url);
-    await handle.db.execute(sql.raw(`delete from drizzle.__drizzle_migrations where created_at = ${EXPECTED_MIGRATIONS.at(-1)}`));
+    await handle.db.execute(sql.raw(`delete from drizzle.__drizzle_migrations where created_at >= ${EXPECTED_MIGRATIONS.at(-2)}`));
     await handle.close();
     const { code, out } = lancer("db:migrate", url);
     expect(code).toBe(1);

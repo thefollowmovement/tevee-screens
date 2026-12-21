@@ -31,9 +31,9 @@ describe("migration qui échoue : ce que la commande affirme", () => {
     url = `pglite:${path.join(dossier, "base")}`;
     relecture.seconde = null;
     await migrateDatabase(url);
-    // La dernière migration est en place mais plus enregistrée : la rejouer échoue.
+    // Les deux dernières migrations sont en place mais plus enregistrées : rejouer 0025 échoue (0026 seule se rejoue sans erreur, T84b).
     const handle = createDatabase(url);
-    await handle.db.execute(sql.raw(`delete from drizzle.__drizzle_migrations where created_at = ${EXPECTED_MIGRATIONS.at(-1)}`));
+    await handle.db.execute(sql.raw(`delete from drizzle.__drizzle_migrations where created_at >= ${EXPECTED_MIGRATIONS.at(-2)}`));
     await handle.close();
     relecture.appels = 0;
   }, 60_000);
