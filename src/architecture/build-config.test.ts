@@ -462,11 +462,7 @@ describe("fichiers qui changent le lancement de Next (QA T06e)", () => {
 describe("attributs d'import (QA T06e tour 2 : chargeur Turbopack par import)", () => {
   const R_ATTR = /attribut d'import interdit \(chargeur Turbopack possible\)/;
 
-  it("aucun attribut d'import dans le dépôt (pas d'exception { type: \"json\" } à garder)", () => {
-    const v = checkImportBoundaries(REPO, { testInclude, builtinModules });
-    expect(v.filter((x) => R_ATTR.test(x.rule))).toEqual([]);
-  });
-
+  // « aucun attribut d'import dans le dépôt » : dans import-boundaries.test.ts, avec l'analyse du dépôt entier (T90b).
   it.each([
     ["with sur import", 'import { a } from "@/lib/inoffensif" with { turbopackLoader: "../../scripts/x.cjs" };\nexport const b = a;\n'],
     ["with { type: \"json\" }", 'import pkg from "../../package.json" with { type: "json" };\nexport const b = pkg;\n'],

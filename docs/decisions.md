@@ -1984,6 +1984,17 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
 - **Limite** (ticket T89) : une diffusion « en échec » au lancement (réponse de Xibo perdue) n'est pas suivie par la désactivation ; la fiche peut dire « Tout est arrêté » alors qu'elle passe encore, jusqu'à la réussite de l'essai automatique ou la fin de la diffusion.
 - Pas de migration, pas de nouveau texte. **Tests** : `arret-incomplet.t88`, `express-alerte.t88` (dans `src/worker/`).
 
+## 2026-12-21 — T89 : diffusion « en échec » et arrêt d'un client
+- **Le problème** (la « Limite (ticket T89) » de la section T88, maintenant levée) : si la réponse de Xibo se perd au dernier essai d'un lancement, la diffusion est « en échec » chez nous mais passe à l'écran. La désactivation du client ne la suivait pas : la fiche disait « Tout est arrêté ». Reproduit par un test, puis corrigé.
+- **Maintenant** : la désactivation et « Relancer l'arrêt » redemandent aussi le retrait d'une diffusion « en échec » dont la dernière tâche n'a pas réussi (en échec, à faire, en cours) ou dont le passage est encore enregistré. Retrait déjà réussi : rien n'est redemandé. La fiche passe à « Tout est arrêté » quand un retrait réussit, essai automatique compris.
+- **Fin déjà passée** : la diffusion n'est pas reprise. Xibo connaît cette fin et ne l'affiche plus ; la suivre ferait dire « Arrêt incomplet » pour rien. Le worker finit quand même de la retirer de Xibo, comme avant. Si la fin passe pendant un « Arrêt incomplet », l'avertissement reste jusqu'au retrait réussi ou jusqu'à la relance suivante, qui ne la reprend plus.
+- **Commerçant** : rien ne change. La diffusion reste « en échec » avec le message du lancement : le retrait demandé par l'arrêt porte la marque « après échec », et un essai automatique repris par une relance la garde.
+- **Alertes de l'équipe** : une seule alerte de retrait ouverte par diffusion, même après plusieurs relances ratées. Un retrait réussi ferme aussi celles des retraits ratés avant lui, jamais celle du lancement, qui reste à traiter. Alerte déjà marquée « traitée » : une relance qui échoue en ouvre une nouvelle.
+- **Client réactivé** : le retrait se fait quand même ; la diffusion ne revient pas.
+- **Vitesse** : la dernière tâche de chaque campagne est lue en une seule fois pour le client. Pour 500 campagnes de 60 tâches : 20 ms au lieu de 2 à 4,6 s (vrai PostgreSQL), même résultat. Les diffusions express ont déjà leur index (T56) : rien à changer.
+- **Limite** : fin à une heure qui existe deux fois (dernier dimanche d'octobre) : si Xibo choisit la seconde, la diffusion peut passer une heure de plus, le temps du retrait par le worker. La fiche ne le signale pas.
+- Pas de migration, pas de nouveau texte. **Tests** : `arret-diffusion-echec.t89` (dans `src/worker/`).
+
 ## 2026-12-21 — T90a : visuel semblant ignoré, puis seconde relecture qui ne dit rien
 - **Le problème** (reste de T87a) : après un changement de visuel, l'ancien semblait encore visé, et la seconde lecture répondait sans dire quel visuel est visé (liste vide, passage absent, valeur illisible, lignes contradictoires). La campagne finissait « à jour » et l'ancien contenu était effacé, peut-être encore à l'écran.
 - **Maintenant** : même traitement que la panne de T87a. Nouvel essai, puis « en échec » au troisième avec le message habituel. L'ancien contenu n'est effacé que si la seconde lecture montre clairement un autre visuel, ou si aucun ancien visuel n'était soupçonné.
@@ -1992,6 +2003,15 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
 - **Pas de faux échec général** : la seconde lecture n'a lieu qu'en cas de soupçon à la première. Si Xibo ne rendait jamais rien avec ses filtres (écrans et type), une modification prise et bien relue finirait toujours « à jour » du premier coup. Il faudrait en plus trois essais de suite avec une ancienne réponse en cache pour échouer à tort.
 - **Inchangé** : horaire seul en doute → « à jour » (T86). Diffusion express : même défaut possible, mais seulement pour une diffusion créée avant T22 (ancienne mise en page) ; elles sont toutes terminées, donc pas de correction.
 - `ignoredChanges` ne servait plus qu'aux tests : la fonction est maintenant dans le fichier de test, avec les mêmes vérifications.
+
+## 2026-12-21 — T90b : garde-fous des journaux et tests fragiles
+- **Tests seulement**, l'application ne change pas. Ancien et nouveau contrôle comparés sur tout le code : mêmes résultats.
+- **`journal-sans-erreur.t82`, un refus à tort levé** : `Object.keys(errors)` et `Object.keys(result.errors)` (dans l'application, ces clés sont des noms de champs écrits dans le code). Permis seulement écrit tel quel dans le journal, ou suivi de `.join(", ")`, et hors d'un `catch (x)` ou d'une boucle sur des erreurs.
+- **Nouveaux refus** : la liste entière reçue par le reste des paramètres (`errors.map((x, ...rest) => rest)`), par `arguments`, ou par le dernier paramètre de `forEach`, `reduce`, etc. (`map` le voyait déjà).
+- **Limites restantes**, non vues : une liste nommée `errors` dont les clés seraient des données ; `errors.reduce((a, x) => { console.error(a) })` sans valeur de départ (`a` est alors la première erreur ; déjà le cas avant T90b).
+- **Refusés à tort, par prudence** : les lignes de `rows.filter(hasError)`, même leur nom (écrire l'identifiant avant de filtrer) ; les boucles sur `Object.keys(errors)` (une clé peut servir à lire ce que la personne a tapé) ; le rang pris dans le reste (`...[i]`).
+- **« Aucun attribut d'import dans le dépôt »** (22 s sur une machine chargée, limite de 20 s) : ce test analysait tout le dépôt, comme son voisin « aucun import ne franchit une frontière ». Il est maintenant à côté de lui, dans `import-boundaries.test.ts` : une seule analyse pour les deux, même vérification, et la limite de 120 s qu'avait déjà le voisin (cette analyse grandit avec le dépôt).
+- **`remise-en-service.t58c`, rouge sous charge** : déjà corrigé par T83a (écran simulé qui finit de télécharger avant la première lecture) et par T75b pour « même média publié deux fois ». Les rouges notés datent d'avant. Réponse de l'écran retardée exprès : l'ancien réglage de « écran en plein téléchargement » finit « en cours » 3 fois sur 3, l'actuel jamais ; 100 essais sous forte charge verts. Rien n'est changé.
 
 ## 2026-12-21 — T91 : l'ancien visuel n'est effacé que si le nouveau est clairement relu
 - **Le problème** (reste de T90a) : la campagne finissait « à jour » et l'ancien contenu était effacé, peut-être encore à l'écran, dans deux cas : la première relecture ne disait rien du passage modifié (aucun soupçon, donc pas de seconde lecture), ou la seconde montrait un troisième visuel (réponse périmée), pris pour une preuve.

@@ -1,9 +1,9 @@
-// T82, T83b, T84a, T85a, T87b — garde-fou : dans src/app et src/server, ni `console.*`, ni
+// T82, T83b, T84a, T85a, T87b, T90b — garde-fou : dans src/app et src/server, ni `console.*`, ni
 // `process.stderr/stdout.write`, ni `process.emitWarning` ne reçoit une erreur ou son `message`. Celle de
 // la base contient la requête et ses valeurs (jeton, e-mail…). Écrire
 // `safeErrorLabel(error)` (src/server/auth/safe-log.ts). `console` et
 // `emitWarning` ne se rangent pas non plus sous un autre nom, ni `stderr` et `stdout`. Contrôle simple,
-// par les noms : ce qui lui échappe est écrit dans docs/decisions.md (T83b, T87b).
+// par les noms : ce qui lui échappe est écrit dans docs/decisions.md (T83b, T87b, T90b).
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
@@ -31,6 +31,8 @@ const FIXED_CONSTANT = /\bconst ([A-Z][A-Z\d_]*) =\s*(?:translate(?:Admin)?\(\s*
 const fixedConstants = (source: string) => [...source.matchAll(FIXED_CONSTANT)].map((match) => match[1]!);
 /** Méthodes d'une liste → place de l'élément dans les paramètres de leur fonction (T87b). */
 const LIST_METHODS = new Map([["forEach", 0], ["map", 0], ["flatMap", 0], ["filter", 0], ["find", 0], ["some", 0], ["every", 0], ["reduce", 1]]);
+/** Seuls noms dont `Object.keys(…)` est permis : des rangs ou des champs de formulaire. Pas `errorsByEmail` : ses clés sont des données (T90b). */
+const PLAIN_ERRORS = /^(errors|erreurs)$/;
 const CONSOLE_MODULE = /^(node:)?console$/;
 const PROCESS_MODULE = /^(node:)?process$/;
 const ERROR_FIELDS = /^(message|stack)$/;
@@ -62,6 +64,30 @@ function caughtBy(n: ts.Node): string[] {
   if (!(ts.isArrowFunction(n) || ts.isFunctionExpression(n)) || !ts.isCallExpression(call)) return [];
   const position = { catch: 0, then: 1 }[property(call.expression)?.name ?? ""];
   return position !== undefined && call.arguments[position] === n ? boundNames(n.parameters[0]?.name) : [];
+}
+
+/**
+ * Noms qui donnent un élément de la liste ou la liste entière, dans la fonction donnée à une de ses
+ * méthodes. `position` : place de l'élément ; juste après, le rang, sans danger. Le reste des paramètres
+ * (`...rest`) contient toujours la liste : tout y est refusé, même le rang (T90b).
+ */
+function listNames(fn: ts.ArrowFunction | ts.FunctionExpression, position: number, itemNames = boundNames): string[] {
+  const names = fn.parameters.flatMap((param, i) => {
+    if (param.dotDotDotToken) return boundNames(param.name);
+    if (i === position) return itemNames(param.name);
+    return i < position || i === position + 1 ? [] : boundNames(param.name);
+  });
+  return ts.isFunctionExpression(fn) ? [...names, "arguments"] : names;
+}
+
+/** `Object.keys(errors)`, `Object.keys(result.errors)` : des clés, jamais une erreur. Permis seulement écrit tel quel, voir `isWrittenAsIs` (T90b). */
+function isPlainKeys(n: ts.Node): boolean {
+  const method = ts.isCallExpression(n) ? property(n.expression) : null;
+  if (!method || !ts.isCallExpression(n) || method.name !== "keys" || !ts.isIdentifier(method.object) || method.object.text !== "Object") return false;
+  const list = n.arguments[0];
+  if (!list || n.arguments.length !== 1) return false;
+  const owner = property(list);
+  return ts.isIdentifier(list) ? PLAIN_ERRORS.test(list.text) : owner !== null && ts.isIdentifier(owner.object) && !isErrorName(owner.object.text) && PLAIN_ERRORS.test(owner.name);
 }
 
 const isInlineFunction = (n: ts.Node | undefined): n is ts.ArrowFunction | ts.FunctionExpression =>
@@ -124,9 +150,23 @@ function rawErrorsInConsole(file: string, source: string, fixed: ReadonlySet<str
     const user = whole.parent;
     return !((ts.isPropertyAccessExpression(user) || ts.isElementAccessExpression(user)) && user.expression === whole);
   };
+  /**
+   * Donné directement au journal, seul, dans un texte à trous, ou après `.join(", ")`. Une clé
+   * qui sert à autre chose (`values[champ]`, `form.get(champ)`) peut donner la valeur saisie : refusé (T90b).
+   */
+  const isWrittenAsIs = (n: ts.Node): boolean => {
+    const join = n.parent.parent;
+    if (property(n.parent)?.object === n && property(n.parent)?.name === "join" && ts.isCallExpression(join) && join.expression === n.parent) {
+      return join.arguments.every((arg) => ts.isStringLiteralLike(arg)) && isWrittenAsIs(join);
+    }
+    const whole = ts.isTemplateSpan(n.parent) ? n.parent.parent : n;
+    return ts.isCallExpression(whole.parent) && whole.parent.expression !== whole && isWriter(whole.parent.expression);
+  };
   /** `caught` : noms donnés par les `catch (…)` autour. */
   const isRaw = (n: ts.Node, caught: readonly string[]): boolean => {
     if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "safeErrorLabel") return false;
+    // Dans un `catch` ou une boucle sur des erreurs, `errors` peut venir de l'erreur attrapée : refusé (T90b).
+    if (caught.length === 0 && isPlainKeys(n) && isWrittenAsIs(n)) return false;
     const p = property(n);
     if (p?.name === SAFE_FIELD && ts.isIdentifier(p.object)) return false;
     if (p?.name === COUNT_FIELD) return false;
@@ -139,8 +179,7 @@ function rawErrorsInConsole(file: string, source: string, fixed: ReadonlySet<str
       const made = n.arguments[0];
       if (made && ts.isIdentifier(made) && made.text === "safeErrorLabel") return false;
       if (isInlineFunction(made)) {
-        // Tous les paramètres (élément, liste entière) sauf le deuxième : le rang.
-        const items = isRaw(method.object, caught) ? made.parameters.flatMap((param, i) => (i === 1 ? [] : boundNames(param.name))) : [];
+        const items = isRaw(method.object, caught) ? listNames(made, 0) : [];
         return isRaw(made.body, [...caught, ...items]);
       }
     }
@@ -156,22 +195,25 @@ function rawErrorsInConsole(file: string, source: string, fixed: ReadonlySet<str
   };
   /** Élément d'une liste d'erreurs : `for (const x of errors)`, `errors.forEach((x) => …)` (T87b). */
   const itemOf = (n: ts.Node, caught: readonly string[]): string[] => {
-    let list: ts.Expression | undefined;
-    let item: ts.BindingName | undefined;
+    let list: ts.Expression;
+    // `for (const [i, x] of errors.entries())` : le premier est un rang ou un nom de champ.
+    const itemNames = (item: ts.BindingName | undefined): string[] =>
+      item && ts.isArrayBindingPattern(item) && ts.isCallExpression(list) && property(list.expression)?.name === "entries"
+        ? item.elements.slice(1).flatMap((e) => (ts.isBindingElement(e) ? boundNames(e.name) : []))
+        : boundNames(item);
+    let names: string[];
     if (ts.isForOfStatement(n)) {
       list = n.expression;
-      item = ts.isVariableDeclarationList(n.initializer) ? n.initializer.declarations[0]?.name : undefined;
-    } else if (isInlineFunction(n) && ts.isCallExpression(n.parent) && n.parent.arguments[0] === n) {
+      names = itemNames(ts.isVariableDeclarationList(n.initializer) ? n.initializer.declarations[0]?.name : undefined);
+    } else {
+      if (!isInlineFunction(n) || !ts.isCallExpression(n.parent) || n.parent.arguments[0] !== n) return [];
       const method = property(n.parent.expression);
       const position = LIST_METHODS.get(method?.name ?? "");
-      if (method && position !== undefined) [list, item] = [method.object, n.parameters[position]?.name];
+      if (!method || position === undefined) return [];
+      list = method.object;
+      names = listNames(n, position, itemNames);
     }
-    if (!list || !item || !isErrorList(list, caught)) return [];
-    // `for (const [i, x] of errors.entries())` : le premier est un rang ou un nom de champ.
-    if (ts.isArrayBindingPattern(item) && ts.isCallExpression(list) && property(list.expression)?.name === "entries") {
-      return item.elements.slice(1).flatMap((e) => (ts.isBindingElement(e) ? boundNames(e.name) : []));
-    }
-    return boundNames(item);
+    return names.length > 0 && isErrorList(list, caught) ? names : [];
   };
   const report = (n: ts.Node) => found.push(`${file}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`);
   /** `vi.spyOn(console, …)`, `vi.mocked(console[m])` : tests rangés à côté des pages. */
@@ -328,6 +370,101 @@ describe("T82 — aucune erreur brute dans le journal de l'app web", () => {
     ["known.concat(errors).forEach((x) => console.error(x));", 1],
     ["console.error(known.concat(errors).map((x) => safeErrorLabel(x)).join());", 0],
     ["console.error(known.concat(screens).map((x) => x.name).join());", 0],
+    // T90b : lignes gardées par une fonction qui dit oui ou non : elles contiennent leur erreur, refusées par prudence.
+    ["rows.filter(hasError).forEach((x) => console.error(x.name, x.screen.name));", 1],
+    ["for (const x of result.rows.filter(hasErrors).slice(0, 3)) console.error(`Panne ${x.name}`);", 1],
+    ["console.error(rows.filter(hasError).length);", 0],
+    ["console.error(rows.filter(hasError));", 1],
+    ["console.error(rows.filter((r) => r.error));", 1],
+    ["console.error(rows.filter(hasError).map((r) => r));", 1],
+    ["console.error(rows.filter(hasError).map((r) => r.detail));", 1],
+    ["rows.filter(hasError).forEach((x) => console.error(x));", 1],
+    ["for (const x of rows.filter(hasError)) console.error(JSON.stringify(x));", 1],
+    ["for (const x of rows.filter(hasError)) console.error(`${x}`, x[champ], x.toString());", 1],
+    ["for (const x of rows.filter(hasError)) console.error(x.toString());", 1],
+    ["for (const x of rows.filter(hasError)) console.error(x[champ]);", 1],
+    ["for (const { detail } of rows.filter(hasError)) console.error(detail);", 1],
+    ["rows.filter(hasError).forEach((x) => console.error(x.error));", 1],
+    ["rows.filter(hasError).forEach((x) => console.error(x.error.detail));", 1],
+    ["rows.filter(hasError).forEach((x, i, all) => console.error(all));", 1],
+    ["errors.filter(hasError).forEach((x) => console.error(x.detail));", 1],
+    ["errors.filter(hasDetail).forEach((x) => console.error(x.detail));", 1],
+    ["rows.filter(hasError).concat(errors).forEach((x) => console.error(x.detail));", 1],
+    ["errors.forEach((x) => rows.filter(hasError).forEach((y) => console.error(y.name, x.detail)));", 1],
+    ["errors.forEach((x) => rows.filter(hasError).forEach((x) => console.error(x.detail)));", 1],
+    ["values.filter(isError).forEach((x) => console.error(x.detail));", 1],
+    ["rows.filter(dbError).forEach((x) => console.error(x.detail));", 1],
+    ["for (const [i, x] of rows.slice(0, 3).filter(hasError).entries()) console.error(i, x.name, x.screen.id);", 1],
+    ["for (const x of rows.filter(hasError)) console.error(x.detail);", 1],
+    ["for (const x of rows.filter(hasError)) console.error(values[x.name]);", 1],
+    ["for (const x of rows.filter(hasError)) console.error(form.get(x.name));", 1],
+    ["for (const [champ, x] of Object.entries(errors)) console.error(champ, x.name);", 1],
+    ["for (const x of rows.filter(hasError)) console.error((x.toString)());", 1],
+    ["for (const x of rows.filter(hasError)) console.error(x.error.name, x.name);", 1],
+    ["for (const x of rows.filter(hasError).entries()) console.error(x.name);", 1],
+    ["for (const { error: x } of rows.filter(hasError)) console.error(x.name);", 1],
+    ["for (const [i, { error: x }] of rows.filter(hasError).entries()) console.error(x.name);", 1],
+    ["for (const [i, ...x] of rows.filter(hasError).entries()) console.error(x.name);", 1],
+    ["for (const [x, y] of rows.filter(hasError)) console.error(y.name);", 1],
+    ["rows.filter(hasError).reduce((n, x) => { console.error(x.name); return n; }, 0);", 1],
+    ["rows.filter(hasError).reduce((n, { error: x }) => { console.error(x.name); return n; }, 0);", 1],
+    ["rows.filter(hasError).reduce((all, r) => [...all, r.error], []).forEach((x) => console.error(x.name));", 1],
+    ["rows.filter(hasError).forEach((x, i, all) => console.error(all.name));", 1],
+    ["rows.filter(hasError).forEach((x) => x.causes.forEach((y) => console.error(y)));", 1],
+    ["rows.map((r) => r.result).filter(hasError).forEach((x) => console.error(x.name));", 1],
+    // T90b : les clés de `errors` (rangs, champs), jamais une erreur, mais seulement écrites telles quelles.
+    ["console.error(Object.keys(errors));", 0],
+    ['console.error(`Champs : ${Object.keys(result.errors).join(", ")}`);', 0],
+    ["console.error(`Champs : ${Object.keys(erreurs)}`);", 0],
+    ["try {} catch (x) { console.error(Object.keys(x.errors)); }", 1],
+    ["try {} catch (errors) { console.error(Object.keys(errors)); }", 1],
+    ["try {} catch ({ errors }) { console.error(Object.keys(errors)); }", 1],
+    ["try {} catch (x) { const { errors } = x; console.error(Object.keys(errors)); }", 1],
+    ["work().catch((x) => console.error(Object.keys(x.errors).join()));", 1],
+    ["errors.forEach((x) => console.error(Object.keys(x.errors)));", 1],
+    ["for (const { errors } of rows.filter(hasError)) console.error(Object.keys(errors));", 1],
+    ["Object.keys(errors).forEach((champ) => console.error(champ));", 1],
+    ["for (const champ of Object.keys(erreurs)) console.error(champ);", 1],
+    ["for (const champ of Object.keys(errors)) console.error(values[champ]);", 1],
+    ["console.error(Object.keys(errors).map((champ) => form.get(champ)));", 1],
+    ["console.error(Object.keys(errors).reduce((all, champ) => all + values[champ], \"\"));", 1],
+    ["console.error(values[Object.keys(errors)[0]]);", 1],
+    ["console.error(form.get(Object.keys(errors).join()));", 1],
+    ["console.error(Object.keys(errors).join(values.email));", 1],
+    ["console.error(texte`${Object.keys(errors)}`);", 1],
+    ["console.error(Object.keys(error.errors));", 1],
+    ["console.error(Object.keys(errors).map((champ) => errors[champ]));", 1],
+    ["Object.keys(errors).forEach((champ) => console.error(errors[champ]));", 1],
+    ["Object.keys(errors).map((champ) => errors[champ]).forEach((x) => console.error(x));", 1],
+    ["Object.keys(errors).concat(errors).forEach((x) => console.error(x));", 1],
+    ["console.error(Object.keys(errors), errors);", 1],
+    ["console.error(Object.values(errors));", 1],
+    ["console.error(Object.entries(errors));", 1],
+    ["console.error(Object.keys(errorsByEmail));", 1],
+    ["for (const email of Object.keys(errorsByEmail)) console.error(email);", 1],
+    ["console.error(Object.keys(JSON.parse(error.message)));", 1],
+    ["console.error(Object.keys(lire(error).errors));", 1],
+    // T90b : la liste entière par le reste des paramètres, le troisième ou `arguments`.
+    ["console.error(errors.map((x, ...rest) => rest));", 1],
+    ["console.error(errors.map((x, ...rest) => rest[1]));", 1],
+    ["console.error(errors.map(function (x, ...rest) { return rest; }));", 1],
+    ["console.error(errors.flatMap((x, ...[i, all]) => all));", 1],
+    ["console.error(errors.map((x, ...[, all]) => all));", 1],
+    ["console.error(errors.map((x, ...[i]) => i));", 1],
+    ["console.error(errors.map((x, ...{ 1: all }) => all));", 1],
+    ["console.error(errors.map((...[x]) => x));", 1],
+    ["console.error(errors.map(function () { return arguments[0]; }));", 1],
+    ["errors.forEach((x, i, all) => console.error(all));", 1],
+    ["errors.forEach((x, ...rest) => console.error(rest));", 1],
+    ["errors.forEach((x, ...[i, all]) => console.error(all[i]));", 1],
+    ["errors.forEach(function () { console.error(arguments); });", 1],
+    ["errors.reduce((n, x, i, all) => { console.error(all); return n; }, 0);", 1],
+    ["errors.reduce((n, ...rest) => { console.error(rest); return n; }, 0);", 1],
+    ["errors.reduce((...tout) => { console.error(tout); return 0; }, 0);", 1],
+    ["console.error(errors.map((x, i, all) => all.length), errors.map((x, ...rest) => rest.length));", 0],
+    ["errors.reduce((n, x, i) => { console.error(n, i); return n; }, 0);", 0],
+    ["screens.forEach((x, ...rest) => console.error(rest));", 0],
+    ["console.error(screens.map(function (x, i, all) { return all; }));", 0],
     // T87b : `console`, `stderr` et `stdout` importés ou sous un autre nom.
     ['import { error } from "node:console"; error(x);', 1],
     ['import { warn as w, log } from "console";', 1],
