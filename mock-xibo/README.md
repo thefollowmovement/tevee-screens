@@ -5,7 +5,7 @@ Imitation locale du CMS Xibo 4.0.x (état en mémoire) pour le développement et
 - Lancer : `npm run mock:xibo` → `http://127.0.0.1:4010` (port modifiable avec `MOCK_XIBO_PORT`). Identifiants acceptés : ceux de `.env.example` (`exemple` / `exemple`).
 - Dans les tests : `const mock = await startMockXibo({ port: 0 })` → `{ url, state, control, reset, requests, stop }`.
 - Données de départ : 3 écrans (1 en ligne et à jour, 2 hors ligne, 3 en téléchargement), dossier racine, dayparts « Custom » (id 1) et « Always » (id 2), résolution 1920×1080.
-- Comportements : `collectNow` fait passer un écran en ligne à « à jour » après un court délai ; une capture demandée sur un écran en ligne devient disponible après ce délai.
+- Comportements : `collectNow` fait passer un écran en ligne à « à jour » après un court délai (redemandé entre-temps : le délai repart de la dernière demande, T84b) ; une capture demandée sur un écran en ligne devient disponible après ce délai.
 
 ## Lectures ajoutées en T06a (préparation des écrans)
 

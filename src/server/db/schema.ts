@@ -887,7 +887,11 @@ export const auditLog = pgTable(
     targetType: text("target_type").notNull(),
     targetId: text("target_id"),
     details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
-    createdAt: createdAt(),
+    /**
+     * Heure de l'écriture de la ligne (T84b), et non du début de la transaction
+     * (`now()`) : les lignes d'une même transaction gardent leur ordre.
+     */
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
   },
   (t) => [
     index("audit_log_client_id_idx").on(t.clientId),

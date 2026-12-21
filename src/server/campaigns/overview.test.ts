@@ -1,5 +1,6 @@
 // T09c : « mise à jour des écrans » d'une ligne = dernière tâche sync_campaign.
-// Deux tâches créées au même instant : l'ordre ne dépend pas de celui de la base.
+// Deux tâches de la même milliseconde : l'ordre de la base est respecté (T84b, elle
+// connaît la microseconde). Même microseconde : `taches-meme-milliseconde.t84b`.
 import { describe, expect, it } from "vitest";
 import type { AccessContext, Campaign, DataAccess, Job } from "@/server/auth";
 import { listCampaignRows } from "./overview";
@@ -39,14 +40,13 @@ function fakeData(jobs: Job[]): DataAccess {
 }
 
 describe("listCampaignRows : tâches créées au même instant", () => {
-  it("départage par id, quel que soit l'ordre renvoyé", async () => {
+  it("ordre de la base respecté, quels que soient les identifiants", async () => {
     const ctx = {} as AccessContext;
     const now = new Date("2026-11-25T10:00:00Z");
     const a = job("job-a", "failed");
     const b = job("job-b", "running");
-    for (const order of [[a, b], [b, a]]) {
-      const [row] = await listCampaignRows(ctx, now, { data: fakeData(order), library: [] });
-      expect(row?.sync).toEqual({ kind: "running" });
-    }
+    const syncOf = async (order: Job[]) => (await listCampaignRows(ctx, now, { data: fakeData(order), library: [] }))[0]?.sync;
+    expect(await syncOf([b, a])).toEqual({ kind: "running" });
+    expect(await syncOf([a, b])).toMatchObject({ kind: "failed" });
   });
 });

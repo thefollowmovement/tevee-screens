@@ -31,6 +31,8 @@ export interface MockDisplay {
    * ne le fait plus passer à « à jour »). Jamais renvoyé par l'API.
    */
   inventoryHeld?: boolean;
+  /** Nombre de `collectNow` reçus : seule la fin du dernier compte (T84b). Jamais renvoyé par l'API. */
+  collectes?: number;
 }
 
 export interface MockDisplayGroup {

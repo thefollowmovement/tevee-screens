@@ -316,7 +316,7 @@ function sans<T extends object, K extends keyof T>(objet: T, ...cles: K[]): Omit
 
 /** Comme le vrai Xibo : le drapeau « autorisé » s'appelle `licensed` dans la réponse (filtre `authorised`). */
 function displayJson(d: MockDisplay) {
-  return { ...sans(d, "authorised", "inventoryHeld"), licensed: d.authorised };
+  return { ...sans(d, "authorised", "inventoryHeld", "collectes"), licensed: d.authorised };
 }
 
 function groupJson(g: MockDisplayGroup) {
@@ -815,8 +815,10 @@ export const ROUTES: RouteDef[] = [
         // Seul un écran en ligne reçoit l'ordre (XMR) ; il télécharge puis passe « à jour ».
         if (d.loggedIn !== 1 || d.inventoryHeld) continue;
         d.mediaInventoryStatus = 2;
+        // Chaque demande a sa propre durée : la fin d'une demande dépassée ne change plus rien (T84b).
+        const demande = (d.collectes = (d.collectes ?? 0) + 1);
         ctx.later(ctx.options.collectDelayMs, () => {
-          if (d.loggedIn === 1 && !d.inventoryHeld) d.mediaInventoryStatus = 1;
+          if (d.collectes === demande && d.loggedIn === 1 && !d.inventoryHeld) d.mediaInventoryStatus = 1;
         });
       }
       return noContent();

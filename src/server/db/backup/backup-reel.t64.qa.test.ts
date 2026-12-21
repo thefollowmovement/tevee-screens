@@ -261,15 +261,18 @@ describe.skipIf(!POSTGRES_BIN)("QA : vrai PostgreSQL", () => {
       expect(vues.some((c) => /pg_restore --single/.test(c))).toBe(true);
       expect(vues.join("\n")).not.toMatch(TRACE);
       if (signal === "SIGKILL") {
-        // Arrêt de tout le service : pg_restore meurt aussi.
+        // Arrêt de tout le service : pg_restore meurt aussi. T84b : s'il était
+        // manqué, il finirait seul la restauration, et la reprise trouverait une base pleine.
+        let arretes = 0;
         for (const p of readdirSync("/proc").filter((n) => /^\d+$/.test(n))) {
           try {
             const commande = readFileSync(`/proc/${p}/cmdline`, "utf8");
-            if (commande.includes(dossier) && commande.includes("pg_restore")) process.kill(Number(p), "SIGKILL");
+            if (commande.includes(dossier) && commande.includes("pg_restore") && process.kill(Number(p), "SIGKILL")) arretes++;
           } catch {
             // déjà fini
           }
         }
+        expect(arretes, "pg_restore en marche, à arrêter").toBe(1);
       }
       enfant.kill(signal);
       const { code, out } = await fini;
