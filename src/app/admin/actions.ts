@@ -6,6 +6,7 @@ import { translateAdmin } from "@/i18n/admin";
 import { AccessDeniedError, getDataAccess, NotFoundError, OtherTabError, ValidationError } from "@/server/auth";
 import { getAuthService, getCurrentSession } from "@/server/auth/next";
 import { unblockMedia } from "@/server/media/library";
+import { actionFailure } from "../action-failure";
 import type { EmailEssaiState } from "./email-essai";
 
 /**
@@ -24,7 +25,7 @@ export async function ouvrirEspace(formData: FormData): Promise<void> {
     if (error instanceof OtherTabError) redirect("/admin?erreur=autre-onglet");
     // Session fermée entre-temps (déconnexion dans un autre onglet…).
     if (error instanceof AccessDeniedError) redirect("/connexion");
-    throw error;
+    throw actionFailure("Ouverture d'un espace client", error);
   }
   redirect("/ecrans");
 }
@@ -47,7 +48,7 @@ export async function debloquerMedia(formData: FormData): Promise<void> {
     if (error instanceof NotFoundError) redirect("/admin?erreur=media-introuvable");
     if (error instanceof ValidationError) redirect("/admin?erreur=suppression-active");
     if (error instanceof AccessDeniedError) redirect("/admin");
-    throw error;
+    throw actionFailure("Déblocage d'un média", error);
   }
   redirect("/admin?media=debloque");
 }
@@ -70,7 +71,7 @@ export async function marquerAlerteTraitee(formData: FormData): Promise<void> {
   } catch (error) {
     if (error instanceof NotFoundError) redirect(`/admin?erreur=alerte-introuvable${back}#alertes`);
     if (error instanceof AccessDeniedError) redirect("/admin");
-    throw error;
+    throw actionFailure("Traitement d'une alerte", error);
   }
   redirect(`/admin?alerte=traitee${back}#alertes`);
 }
@@ -91,7 +92,7 @@ export async function envoyerEmailEssai(): Promise<EmailEssaiState> {
     refusal = await getDataAccess().serviceState.requestEmailTest(session.ctx);
   } catch (error) {
     if (error instanceof AccessDeniedError) redirect("/admin");
-    throw error;
+    throw actionFailure("Envoi d'un e-mail d'essai", error);
   }
   revalidatePath("/admin");
   // « busy » : un essai attend déjà (autre onglet, double envoi), la page le montre.

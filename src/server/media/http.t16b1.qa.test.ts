@@ -112,7 +112,7 @@ describe("QA T16b1 — POST /api/medias en anglais", () => {
         ...deps.data,
         media: {
           ...deps.data.media,
-          create: async () => {
+          createWithUpload: async () => {
             throw new Error("Error: connect ECONNREFUSED 10.0.0.1:5432 (Xibo HTTP 500)");
           },
         },

@@ -5,7 +5,7 @@
 // Next, elle-même ou en cause (même dans une boucle), reste une navigation.
 import { redirect } from "next/navigation";
 import { describe, expect, it } from "vitest";
-import { isNavigation } from "./desactivation";
+import { isNavigation } from "../../navigation-error";
 
 /** Erreur de redirection, telle que Next la lève. */
 function redirection(): unknown {

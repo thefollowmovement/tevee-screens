@@ -326,6 +326,26 @@ async function lockAndMarkDeleting(
   return { row, usage };
 }
 
+/** Crée la ligne d'un média dans une transaction en cours, avec les contrôles de la garde et l'audit. */
+async function insertMedia(tx: Executor, ctx: AccessContext, input: MediaCreate): Promise<Media> {
+  const scope = resolveScope(ctx);
+  assertOnlyFields(input, allowedFields(ctx, ["clientId", "name", "type", "sizeBytes", "mimeType"], SYSTEM_FIELDS));
+  assertNoForbiddenCharacters(input, MEDIA_TEXT_ERRORS);
+  const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
+  if (!Object.hasOwn(MIME_KIND, input.mimeType) || MIME_KIND[input.mimeType] !== input.type) {
+    throw new ValidationError("Format de média non pris en charge.");
+  }
+  const [row] = await tx.insert(media).values({ ...input, clientId }).returning();
+  await writeAudit(tx, ctx, {
+    action: "media.create",
+    targetType: "media",
+    targetId: row!.id,
+    clientId,
+    details: { name: row!.name, type: row!.type },
+  });
+  return row!;
+}
+
 export function mediaRepository(db: Database) {
   return {
     /**
@@ -365,27 +385,27 @@ export function mediaRepository(db: Database) {
       return findVisibleMedia(db, ctx, id);
     },
 
-    async create(ctx: AccessContext, input: MediaCreate): Promise<Media> {
-      const scope = resolveScope(ctx);
-      assertOnlyFields(
-        input,
-        allowedFields(ctx, ["clientId", "name", "type", "sizeBytes", "mimeType"], SYSTEM_FIELDS),
-      );
-      assertNoForbiddenCharacters(input, MEDIA_TEXT_ERRORS);
-      const clientId = ownerForCreate(scope, input.clientId, { nullable: false })!;
-      if (!Object.hasOwn(MIME_KIND, input.mimeType) || MIME_KIND[input.mimeType] !== input.type) {
-        throw new ValidationError("Format de média non pris en charge.");
-      }
+    create(ctx: AccessContext, input: MediaCreate): Promise<Media> {
+      return db.transaction((tx) => insertMedia(tx, ctx, input));
+    },
+
+    /**
+     * Envoi d'un fichier (T83b) : la ligne et sa tâche `upload_media`, ensemble
+     * ou pas du tout. `placeFile` range le fichier en dernier, juste avant la
+     * validation : la tâche n'est visible du worker qu'une fois le fichier en
+     * place, et s'il échoue rien n'est enregistré.
+     */
+    createWithUpload(
+      ctx: AccessContext,
+      input: MediaCreate,
+      placeFile: (created: { media: Media; job: Job }) => Promise<void>,
+    ): Promise<{ media: Media; job: Job }> {
       return db.transaction(async (tx) => {
-        const [row] = await tx.insert(media).values({ ...input, clientId }).returning();
-        await writeAudit(tx, ctx, {
-          action: "media.create",
-          targetType: "media",
-          targetId: row!.id,
-          clientId,
-          details: { name: row!.name, type: row!.type },
-        });
-        return row!;
+        const row = await insertMedia(tx, ctx, input);
+        const job = await insertJob(tx, ctx, { type: "upload_media", clientId: row.clientId, payload: { mediaId: row.id } });
+        const created = { media: row, job };
+        await placeFile(created);
+        return created;
       });
     },
 

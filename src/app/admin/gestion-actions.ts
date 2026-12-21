@@ -31,11 +31,11 @@ import {
   type ClientStopRetry,
 } from "@/server/auth";
 import { getAuthService, getCurrentSession } from "@/server/auth/next";
-import { safeErrorLabel } from "@/server/auth/safe-log";
 import { createClient, retryClientStop, setClientActive, setClientUserActive } from "@/server/admin/management";
 import type { RestaurantFormState } from "@/components/restaurant-form-state";
 import { saveRestaurantSettings } from "@/server/restaurants/settings";
 import { assignScreen, moveScreenToRestaurant, unassignScreen } from "@/server/screens/assignment";
+import { actionFailure } from "../action-failure";
 import { restaurantAccessLabel, restaurantAccessSentence } from "./clients/acces";
 
 export type AdminFormState = { status: "idle" } | { status: "error"; message: string };
@@ -87,8 +87,8 @@ const USER_NOT_FOUND: NotFoundKey = "admin.action.userNotFound";
 const CLIENT_NOT_FOUND: NotFoundKey = "admin.action.clientNotFound";
 const RESTAURANT_NOT_FOUND: NotFoundKey = "admin.action.restaurantNotFound";
 
-/** Erreurs prévues → message lisible dans la langue de l'admin ; les autres remontent (page d'erreur). */
-function failure(error: unknown, notFound: NotFoundKey, locale: Locale): AdminFormState {
+/** Erreurs prévues → message lisible dans la langue de l'admin ; les autres : page d'erreur, sans donnée au journal (T83b). */
+function failure(action: string, error: unknown, notFound: NotFoundKey, locale: Locale): AdminFormState {
   if (error instanceof NotFoundError) {
     const key = error.what === "client" ? CLIENT_NOT_FOUND : error.what === "restaurant" ? RESTAURANT_NOT_FOUND : notFound;
     return { status: "error", message: translateAdmin(locale, key) };
@@ -96,7 +96,7 @@ function failure(error: unknown, notFound: NotFoundKey, locale: Locale): AdminFo
   if (error instanceof ValidationError || error instanceof AccessDeniedError) {
     return { status: "error", message: localizedErrorMessage(locale, error) };
   }
-  throw error;
+  throw actionFailure(action, error);
 }
 
 const screenPage = (id: string) => `/admin/ecrans/${encodeURIComponent(id)}`;
@@ -129,7 +129,7 @@ export async function attribuerEcran(_prev: AdminFormState, formData: FormData):
       ...(restaurantId !== undefined ? { restaurantId } : {}),
     });
   } catch (error) {
-    return failure(error, SCREEN_NOT_FOUND, localeOf(session));
+    return failure("Attribution d'un écran", error, SCREEN_NOT_FOUND, localeOf(session));
   }
   redirect(`${screenPage(screenId)}?demande=attribution`);
 }
@@ -141,7 +141,7 @@ export async function retirerEcran(_prev: AdminFormState, formData: FormData): P
   try {
     await unassignScreen(session.ctx, screenId, { expected: expectation(formData) });
   } catch (error) {
-    return failure(error, SCREEN_NOT_FOUND, localeOf(session));
+    return failure("Retrait d'un écran", error, SCREEN_NOT_FOUND, localeOf(session));
   }
   redirect(`${screenPage(screenId)}?demande=retrait`);
 }
@@ -162,7 +162,7 @@ export async function relancerPreparation(_prev: AdminFormState, formData: FormD
       await assignScreen(session.ctx, screen.id, screen.clientId, screen.name, { expected });
     }
   } catch (error) {
-    return failure(error, SCREEN_NOT_FOUND, localeOf(session));
+    return failure("Relance d'une préparation", error, SCREEN_NOT_FOUND, localeOf(session));
   }
   redirect(`${screenPage(screenId)}?demande=relance`);
 }
@@ -178,7 +178,7 @@ export async function reverifierEcran(_prev: AdminFormState, formData: FormData)
   try {
     await getDataAccess().jobs.requestReconcile(session.ctx, text(formData, "screenId"));
   } catch (error) {
-    return failure(error, SCREEN_NOT_FOUND, localeOf(session));
+    return failure("Vérification d'un écran", error, SCREEN_NOT_FOUND, localeOf(session));
   }
   revalidatePath("/admin/ecarts");
   return { status: "idle" };
@@ -191,7 +191,7 @@ export async function creerClient(_prev: AdminFormState, formData: FormData): Pr
   try {
     id = (await createClient(session.ctx, { name: formData.get("nom"), city: formData.get("ville") })).id;
   } catch (error) {
-    return failure(error, CLIENT_NOT_FOUND, localeOf(session));
+    return failure("Création d'un client", error, CLIENT_NOT_FOUND, localeOf(session));
   }
   redirect(`/admin/clients/${encodeURIComponent(id)}?client=cree`);
 }
@@ -204,7 +204,7 @@ async function changeClientState(formData: FormData, active: boolean): Promise<v
   } catch (error) {
     if (error instanceof NotFoundError) redirect("/admin/clients?erreur=client-introuvable");
     if (error instanceof ValidationError || error instanceof AccessDeniedError) redirect("/admin/clients?erreur=refuse");
-    throw error;
+    throw actionFailure(active ? "Réactivation d'un client" : "Désactivation d'un client", error);
   }
   redirect(`/admin/clients/${encodeURIComponent(clientId)}?client=${active ? "reactive" : "desactive"}`);
 }
@@ -244,7 +244,7 @@ export async function relancerArret(formData: FormData): Promise<void> {
   } catch (error) {
     if (error instanceof NotFoundError) redirect("/admin/clients?erreur=client-introuvable");
     if (error instanceof ValidationError || error instanceof AccessDeniedError) redirect("/admin/clients?erreur=refuse");
-    throw error;
+    throw actionFailure("Relance de l'arrêt d'un client", error);
   }
   redirect(`/admin/clients/${encodeURIComponent(clientId)}?${STOP_RETRY_REDIRECT[result.status]}`);
 }
@@ -281,13 +281,7 @@ export async function creerUtilisateur(_prev: UserFormState, formData: FormData)
     const created = { status: "created" as const, email: user.email, name: user.name, initialPassword };
     return label === undefined ? created : { ...created, access: label };
   } catch (error) {
-    // Panne imprévue (T82) : page d'erreur comme avant, mais Next écrit l'erreur
-    // levée dans le journal, et celle de la base contient l'e-mail saisi. Seul
-    // le code de la cause est gardé. Aucune redirection ne part de ce bloc.
-    if (!(error instanceof NotFoundError || error instanceof ValidationError || error instanceof AccessDeniedError)) {
-      throw new Error(`Création d'un compte impossible : ${safeErrorLabel(error)}.`);
-    }
-    return failure(error, CLIENT_NOT_FOUND, locale);
+    return failure("Création d'un compte", error, CLIENT_NOT_FOUND, locale);
   }
 }
 
@@ -305,7 +299,7 @@ export async function renouvelerMotDePasse(_prev: UserFormState, formData: FormD
     });
     return { status: "created", email: user.email, name: user.name, initialPassword };
   } catch (error) {
-    return failure(error, USER_NOT_FOUND, localeOf(session));
+    return failure("Nouveau mot de passe d'un compte", error, USER_NOT_FOUND, localeOf(session));
   }
 }
 
@@ -376,7 +370,7 @@ export async function reglerRestaurantsUtilisateur(
     return { status: "ok", message: translateAdmin(locale, "admin.action.accessSaved", { name: user.name, label }) };
   } catch (error) {
     // Compte introuvable → USER_NOT_FOUND ; restaurant d'un autre client → RESTAURANT_NOT_FOUND.
-    return failure(error, USER_NOT_FOUND, locale);
+    return failure("Réglage des restaurants d'un compte", error, USER_NOT_FOUND, locale);
   }
 }
 
@@ -390,7 +384,7 @@ async function changeUserState(formData: FormData, active: boolean): Promise<voi
   } catch (error) {
     if (error instanceof NotFoundError) redirect(`${back}?erreur=utilisateur-introuvable`);
     if (error instanceof ValidationError || error instanceof AccessDeniedError) redirect(`${back}?erreur=refuse`);
-    throw error;
+    throw actionFailure(active ? "Réactivation d'un compte" : "Désactivation d'un compte", error);
   }
   // Retour sur la page du client de l'utilisateur (pas celle annoncée par le formulaire).
   redirect(`/admin/clients/${encodeURIComponent(ownerId ?? clientId)}?utilisateur=${active ? "reactive" : "desactive"}`);
@@ -408,11 +402,12 @@ const clientPage = (id: string) => `/admin/clients/${encodeURIComponent(id)}`;
 
 /** Erreur d'un formulaire de restaurant (avec la saisie à conserver), ou erreur inattendue relancée. */
 function restaurantFailure(
+  action: string,
   error: unknown,
   locale: Locale,
   values?: { nom?: string; fermeture?: string; ouvert24h?: boolean },
 ): RestaurantFormState {
-  const result = failure(error, RESTAURANT_NOT_FOUND, locale);
+  const result = failure(action, error, RESTAURANT_NOT_FOUND, locale);
   return result.status === "error" ? { ...result, ...(values ? { values } : {}) } : result;
 }
 
@@ -426,7 +421,7 @@ export async function creerRestaurant(_prev: RestaurantFormState, formData: Form
     revalidatePath(clientPage(restaurant.clientId));
     return { status: "ok", message: translateAdmin(localeOf(session), "admin.action.restaurantAdded", { name: restaurant.name }) };
   } catch (error) {
-    return restaurantFailure(error, localeOf(session), { nom });
+    return restaurantFailure("Création d'un restaurant", error, localeOf(session), { nom });
   }
 }
 
@@ -447,7 +442,7 @@ export async function modifierRestaurant(_prev: RestaurantFormState, formData: F
     revalidatePath(clientPage(restaurant.clientId));
     return { status: "ok", message: translateAdmin(localeOf(session), "admin.action.restaurantSaved", { name: restaurant.name }) };
   } catch (error) {
-    return restaurantFailure(error, localeOf(session), { nom, fermeture, ouvert24h });
+    return restaurantFailure("Réglage d'un restaurant", error, localeOf(session), { nom, fermeture, ouvert24h });
   }
 }
 
@@ -474,6 +469,6 @@ export async function changerRestaurantEcran(_prev: RestaurantFormState, formDat
     if (error instanceof NotFoundError && error.what !== "restaurant") {
       return { status: "error", message: translateAdmin(localeOf(session), SCREEN_NOT_FOUND) };
     }
-    return restaurantFailure(error, localeOf(session));
+    return restaurantFailure("Changement de restaurant d'un écran", error, localeOf(session));
   }
 }

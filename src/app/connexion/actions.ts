@@ -4,7 +4,9 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { LOCALE_COOKIE, parseLocale } from "@/i18n";
 import { clientIp, getAuthService } from "@/server/auth/next";
+import type { SignInResult } from "@/server/auth/session";
 import { getRequestLocale } from "@/server/i18n/request";
+import { actionFailure } from "../action-failure";
 
 export interface ConnexionState {
   /** Message déjà traduit dans la langue de la page (rendu par code côté serveur, T16a). */
@@ -25,13 +27,13 @@ const LOCALE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
 export async function seConnecter(_prev: ConnexionState, formData: FormData): Promise<ConnexionState> {
   const h = await headers();
   const email = formData.get("email");
-  const result = await getAuthService().signIn({
-    email,
-    password: formData.get("password"),
-    ip: clientIp(h),
-    headers: h,
-    locale: await getRequestLocale(),
-  });
+  const input = { email, password: formData.get("password"), ip: clientIp(h), headers: h, locale: await getRequestLocale() };
+  let result: SignInResult;
+  try {
+    result = await getAuthService().signIn(input);
+  } catch (error) {
+    throw actionFailure("Connexion", error);
+  }
   if (!result.ok) {
     return { error: result.message, email: typeof email === "string" ? email.slice(0, 254) : "" };
   }

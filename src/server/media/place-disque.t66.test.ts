@@ -147,7 +147,7 @@ describe("pendant l'écriture", () => {
       ...deps.data,
       media: {
         ...deps.data.media,
-        create: async () => {
+        createWithUpload: async () => {
           throw new Error("Failed query", { cause: Object.assign(new Error("disk full"), { code: "53100" }) });
         },
       },

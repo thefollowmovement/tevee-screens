@@ -30,6 +30,7 @@ import {
   updateCampaign,
   type CampaignFormInput,
 } from "@/server/campaigns/service";
+import { actionFailure } from "../../action-failure";
 import type { CampaignActionState, CampaignFormState } from "./campaign-state";
 
 /** Au-delà, la liste de designs ou d'écrans envoyée est refusée sans lecture. */
@@ -57,11 +58,11 @@ function list(formData: FormData, name: string): string[] | null {
 const error = (message: string): CampaignActionState => ({ status: "error", message });
 const ok = (message: string): CampaignActionState => ({ status: "ok", message });
 
-/** Erreurs prévues → message lisible dans la langue de la personne ; les autres remontent (page d'erreur). */
-function failure(cause: unknown, locale: Locale): CampaignActionState {
+/** Erreurs prévues → message lisible dans la langue de la personne ; les autres : page d'erreur, sans donnée au journal (T83b). */
+function failure(action: string, cause: unknown, locale: Locale): CampaignActionState {
   if (cause instanceof NotFoundError) return error(translate(locale, "campaignActions.notFound"));
   if (cause instanceof ValidationError || cause instanceof AccessDeniedError) return error(localizedErrorMessage(locale, cause));
-  throw cause;
+  throw actionFailure(action, cause);
 }
 
 function revalidateCampaigns(): void {
@@ -71,6 +72,7 @@ function revalidateCampaigns(): void {
 type ListAction = (ctx: AccessContext, id: string, locale: Locale) => Promise<unknown>;
 
 async function runListAction(
+  label: string,
   formData: FormData,
   action: ListAction,
   message: (result: unknown, locale: Locale) => string,
@@ -82,23 +84,24 @@ async function runListAction(
     revalidateCampaigns();
     return ok(message(result, locale));
   } catch (cause) {
-    return failure(cause, locale);
+    return failure(label, cause, locale);
   }
 }
 
 /** Pause : la campagne reste, ses passages sont retirés des écrans. Recliquer relance la mise à jour. */
 export async function mettreEnPause(_prev: CampaignActionState, formData: FormData): Promise<CampaignActionState> {
-  return runListAction(formData, (ctx, id) => pauseCampaign(ctx, id), (_, locale) => translate(locale, "campaignActions.paused"));
+  return runListAction("Mise en pause d'une campagne", formData, (ctx, id) => pauseCampaign(ctx, id), (_, locale) => translate(locale, "campaignActions.paused"));
 }
 
 /** Reprise : les passages sont remis sur les écrans. Recliquer relance la mise à jour. */
 export async function reprendre(_prev: CampaignActionState, formData: FormData): Promise<CampaignActionState> {
-  return runListAction(formData, (ctx, id) => resumeCampaign(ctx, id), (_, locale) => translate(locale, "campaignActions.resumed"));
+  return runListAction("Reprise d'une campagne", formData, (ctx, id) => resumeCampaign(ctx, id), (_, locale) => translate(locale, "campaignActions.resumed"));
 }
 
 /** Copie « Copie de … », en pause (rien sur les écrans tant qu'elle n'est pas reprise). */
 export async function dupliquer(_prev: CampaignActionState, formData: FormData): Promise<CampaignActionState> {
   return runListAction(
+    "Copie d'une campagne",
     formData,
     (ctx, id, locale) => duplicateCampaign(ctx, id, { locale }),
     (copy, locale) => translate(locale, "campaignActions.duplicated", { name: (copy as { name: string }).name }),
@@ -108,6 +111,7 @@ export async function dupliquer(_prev: CampaignActionState, formData: FormData):
 /** Suppression (après confirmation) : retirée des écrans puis effacée. Recliquer relance. */
 export async function supprimer(_prev: CampaignActionState, formData: FormData): Promise<CampaignActionState> {
   return runListAction(
+    "Suppression d'une campagne",
     formData,
     (ctx, id) => deleteCampaign(ctx, id),
     (_, locale) => translate(locale, "campaignActions.deletionRequested"),
@@ -181,7 +185,7 @@ export async function enregistrerCampagne(_prev: CampaignFormState, formData: Fo
     if (cause instanceof ValidationError || cause instanceof AccessDeniedError) {
       return formError(localizedErrorMessage(locale, cause));
     }
-    throw cause;
+    throw actionFailure("Enregistrement d'une campagne", cause);
   }
   revalidateCampaigns();
   if (!editing) redirect("/campagnes?enregistree=creee");

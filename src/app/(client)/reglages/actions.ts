@@ -20,7 +20,9 @@ import { DEFAULT_LOCALE, isLocale, translate } from "@/i18n";
 import { formatWallTime } from "@/i18n/format";
 import { AccessDeniedError, getDataAccess, localizedErrorMessage, NotFoundError, ValidationError } from "@/server/auth";
 import { getAuthService, getCurrentSession, isSameSpace } from "@/server/auth/next";
+import type { ChangePasswordResult } from "@/server/auth/session";
 import { saveRestaurantSettings } from "@/server/restaurants/settings";
+import { actionFailure } from "../../action-failure";
 import type { PasswordFormState } from "./password-form-state";
 
 function text(formData: FormData, name: string): string | undefined {
@@ -65,7 +67,7 @@ export async function enregistrerRestaurant(
     if (error instanceof ValidationError || error instanceof AccessDeniedError) {
       return { status: "error", message: localizedErrorMessage(locale, error), values };
     }
-    throw error;
+    throw actionFailure("Réglage d'un restaurant", error);
   }
   revalidatePath("/reglages");
   revalidatePath("/ecrans");
@@ -94,11 +96,16 @@ export async function changerMotDePasse(_previous: PasswordFormState, formData: 
   // Autre compte connecté dans un autre onglet : pas « mot de passe faux ».
   if (!isSameSpace(session, formData)) return refused(translate(locale, "error.otherTab"));
   if (session.actingAs) return refused(translate(locale, "error.accessDenied"));
-  const result = await getAuthService().changeOwnPassword(session, {
-    current: formData.get("motDePasseActuel"),
-    next: formData.get("nouveauMotDePasse"),
-    confirm: formData.get("confirmation"),
-  });
+  let result: ChangePasswordResult;
+  try {
+    result = await getAuthService().changeOwnPassword(session, {
+      current: formData.get("motDePasseActuel"),
+      next: formData.get("nouveauMotDePasse"),
+      confirm: formData.get("confirmation"),
+    });
+  } catch (error) {
+    throw actionFailure("Changement de mot de passe", error);
+  }
   if (result.ok) return { status: "ok", message: translate(locale, "settings.password.done") };
   if (result.reason === "signed_out") redirect("/connexion");
   return { status: "error", field: result.field, message: result.message };
@@ -116,6 +123,10 @@ export async function changerLangue(formData: FormData): Promise<void> {
   if (!session) redirect("/connexion");
   const locale = formData.get("langue");
   if (!isLocale(locale)) return;
-  await getDataAccess().users.setOwnLocale(session.ctx, locale);
+  try {
+    await getDataAccess().users.setOwnLocale(session.ctx, locale);
+  } catch (error) {
+    throw actionFailure("Changement de langue", error);
+  }
   revalidatePath("/", "layout");
 }

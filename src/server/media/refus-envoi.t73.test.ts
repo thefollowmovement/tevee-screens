@@ -1,12 +1,13 @@
 // T73 : refus pendant l'envoi d'un fichier. Vraie connexion HTTP et client qui,
 // comme un navigateur, ne lit la réponse qu'une fois son envoi fini ou coupé.
-// Puis : message juste quand la base, pleine elle aussi, garde la ligne.
+// Puis : message juste quand la base, pleine elle aussi, refuse la tâche d'envoi.
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { connect } from "node:net";
 import { Readable } from "node:stream";
 import type { ReadableStream as NodeWebStream } from "node:stream/web";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDataAccess } from "@/server/auth";
+import { breakQueries } from "@/server/auth/auth-test-helpers";
 import type { CurrentSession } from "@/server/auth/session";
 import { media } from "@/server/db/schema";
 import { closeSharedDatabase, createBench, type Bench } from "@/worker/test-utils";
@@ -124,26 +125,21 @@ it("refus : réponse complète tout de suite, fin 0,5 s plus tard (un proxy a le
 });
 
 describe("base pleine juste après la création de la ligne", () => {
-  const noSpace = () => Object.assign(new Error("could not extend file"), { code: "53100" });
-
+  // T83b : la ligne et sa tâche sont créées ensemble, la ligne ne peut plus rester seule.
   it.each([
-    ["la ligne est effacée", false, noSpace, 507],
-    ["la ligne ne peut pas être effacée", true, noSpace, 507],
-    ["la base s'arrête", true, () => Object.assign(new Error("connexion fermée"), { code: "ECONNRESET" }), 500],
-  ] as const)("%s : le message ne dit jamais que rien n'a été enregistré", async (_label, rowStays, failure, status) => {
-    const { data } = deps;
-    deps.data = {
-      ...data,
-      jobs: { ...data.jobs, create: async () => Promise.reject(failure()) },
-      media: rowStays ? { ...data.media, delete: async () => Promise.reject(failure()) } : data.media,
-    };
+    ["la base est pleine", "53100", 507],
+    ["la base s'arrête", "ECONNRESET", 500],
+  ] as const)("%s : le message ne dit jamais que rien n'a été enregistré, et rien ne reste", async (_label, code, status) => {
     for (const locale of ["fr", "en"]) {
+      const down = breakQueries(b.handle, (text) => /^insert into "jobs"/.test(text), code);
       const response = await handleUploadRequest(request(MAGIC.png()), session(locale), deps);
+      down.repair();
+      expect(down.hits).toBe(1);
       expect(response.status).toBe(status);
       const { error } = (await response.json()) as { error: string };
       expect(error).toContain(locale === "fr" ? "l'envoi n'a pas abouti" : "the upload didn't go through");
       expect(error).not.toMatch(/enregistré|saved|53100|base/i);
     }
-    expect(await b.handle.db.select().from(media)).toHaveLength(rowStays ? 2 : 0);
+    expect(await b.handle.db.select().from(media)).toEqual([]);
   });
 });
