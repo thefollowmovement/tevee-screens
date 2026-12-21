@@ -15,8 +15,16 @@
 // ordre dépendait de leur identifiant, tiré au sort : tests rouges au hasard.
 // Chaque nouvelle requête reçue dans la même milliseconde avance ici d'une
 // microseconde, comme en production.
+//
+// T84b : ici, et non dans src/test-utils/, car `createAuthFixture` s'en sert
+// aussi, et le lint lui interdit ce dossier (il sert aux tests de src/app).
+import "server-only";
 import type { PGlite } from "@electric-sql/pglite";
 import type { Database } from "@/server/db";
+
+type Executer = PGlite["execProtocolRawSync"];
+/** Appel d'origine au moteur, par base : une base réglée une deuxième fois ne garde que le dernier réglage (T84b). */
+const origines = new WeakMap<PGlite, Executer>();
 
 /** Messages du protocole de PostgreSQL qui commencent une requête : « Parse » et « Query ». */
 const DEBUT_DE_REQUETE = [0x50, 0x51];
@@ -30,7 +38,8 @@ const DERNIERE_MICROSECONDE = 999;
  */
 export function reglerHorlogeBase(db: Database, maintenant: () => number): void {
   const { $client: client } = db as unknown as { $client: PGlite };
-  const executer = client.execProtocolRawSync.bind(client);
+  const executer = origines.get(client) ?? client.execProtocolRawSync.bind(client);
+  origines.set(client, executer);
   let milliseconde = Number.NaN;
   let microseconde = 0;
   client.execProtocolRawSync = (message) => {

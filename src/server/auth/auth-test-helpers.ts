@@ -5,6 +5,7 @@ import { inspect } from "node:util";
 import { clients, restaurants, users } from "@/server/db/schema";
 import { createDatabase, type DatabaseHandle } from "@/server/db/unsafe-system";
 import { createAuth, type Auth } from "./better-auth";
+import { reglerHorlogeBase } from "./horloge-test-helpers";
 import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
 import { hashPassword, storePasswordHash } from "./passwords";
 import { createAuthService, type AuthService } from "./session";
@@ -47,6 +48,9 @@ export async function createAuthFixture(): Promise<AuthFixture> {
   const handle = createDatabase("pglite:memory");
   await handle.migrate();
   const { db } = handle;
+  // T84b : heure de la base à la microseconde, comme PostgreSQL et le banc du worker.
+  // `Date.now` relu à chaque fois : un test peut le figer.
+  reglerHorlogeBase(db, () => Date.now());
   const [clientA] = await db.insert(clients).values({ name: "Le Comptoir", city: "Paris" }).returning();
   const [clientB] = await db.insert(clients).values({ name: "Boulangerie Martin", city: "Lyon" }).returning();
   await db.insert(restaurants).values([
