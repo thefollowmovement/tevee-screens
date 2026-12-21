@@ -12,6 +12,7 @@
 import "server-only";
 import { processSingleton } from "@/server/db/process-singleton";
 import { createDatabase, type DatabaseHandle } from "./client";
+import { hideQueryData } from "./errors-without-data";
 
 export {
   createDatabase,
@@ -36,7 +37,12 @@ export const WEB_QUERY_TIMEOUT_SECONDS = 15;
  * worker et aux scripts, sait la créer ; la règle ESLint reste la protection.
  * `queryTimeoutSeconds` : pris en compte au premier appel du processus (le
  * worker, qui ne fait attendre personne, demande 0 : aucun délai, comme avant).
+ * Sauf pour le worker, les erreurs de cette base ne contiennent aucune donnée
+ * (T84a) : Next écrit au journal celles qui sortent d'une page ou d'une route.
  */
 export function getSystemDatabase(queryTimeoutSeconds: number = WEB_QUERY_TIMEOUT_SECONDS): DatabaseHandle {
-  return processSingleton("systemDb", () => createDatabase(undefined, { queryTimeoutSeconds }));
+  return processSingleton("systemDb", () => {
+    const handle = createDatabase(undefined, { queryTimeoutSeconds });
+    return queryTimeoutSeconds === 0 ? handle : hideQueryData(handle);
+  });
 }

@@ -71,7 +71,7 @@ function auditLogRepositoryForAllAccounts(db: Database) {
         .select()
         .from(auditLog)
         .where(scopeCondition(scope, auditLog.clientId))
-        .orderBy(desc(auditLog.createdAt))
+        .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
         .limit(clampLimit(options.limit));
     },
 
