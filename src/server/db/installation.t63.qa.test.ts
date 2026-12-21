@@ -12,6 +12,7 @@ import { assertAuthConfig } from "@/server/auth/config";
 import { exitOnOutdatedDatabase } from "@/server/auth/startup";
 import { MAX_VIDEO_BYTES } from "@/server/media/formats";
 import { assertXiboClientSecret } from "@/server/xibo/secret";
+import { MIGRATION_QUI_NE_SE_REJOUE_PAS } from "@/test-utils/migrations";
 import { createDatabase } from "./client";
 import { checkPersistentDatabaseUrl } from "./database-url";
 import { migrateDatabase } from "./migrate-database";
@@ -140,14 +141,13 @@ describe("migration qui échoue, base plus récente (PGlite sur disque)", () => 
 
   it("une mise à jour échoue en route : rien n'est enregistré, erreur sans requête, nouvel essai possible", async () => {
     const { url, executer } = await base();
-    // Les deux dernières sont déjà en place mais plus enregistrées : 0025 échoue (colonne déjà là).
-    // T84b : pas la dernière seule, car 0026 ne change qu'une valeur par défaut et se rejoue sans erreur.
-    await executer(`delete from drizzle.__drizzle_migrations where created_at >= ${EXPECTED_MIGRATIONS.at(-2)}`);
+    // 0025 et les suivantes sont déjà en place mais plus enregistrées : rejouer 0025 échoue (colonne déjà là).
+    await executer(`delete from drizzle.__drizzle_migrations where created_at >= ${MIGRATION_QUI_NE_SE_REJOUE_PAS.date}`);
     for (let essai = 0; essai < 2; essai++) {
       const erreur = await migrateDatabase(url).catch((e: unknown) => e);
       expect(describeDatabaseError(erreur)).toMatch(/^erreur inattendue de la base de données \(code (42P07|42701|42710)\)\.$/);
     }
-    expect(await executer(COMPTE)).toEqual([{ n: EXPECTED_MIGRATIONS.length - 2 }]);
+    expect(await executer(COMPTE)).toEqual([{ n: MIGRATION_QUI_NE_SE_REJOUE_PAS.rang }]);
   }, 60_000);
 
   it("base plus récente que le code : db:migrate n'écrit rien", async () => {

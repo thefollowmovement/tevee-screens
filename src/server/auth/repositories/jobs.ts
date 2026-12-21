@@ -381,7 +381,7 @@ export function jobsRepository(db: Database) {
               screen.clientId === null ? isNull(jobs.clientId) : eq(jobs.clientId, screen.clientId),
             ),
           )
-          .orderBy(desc(jobs.createdAt))
+          .orderBy(desc(jobs.createdAt), desc(jobs.id))
           .limit(1);
         if (active) return { job: active, created: false };
         const job = await insertJob(tx, ctx, { type: "reconcile", clientId: screen.clientId, payload: { screenId: screen.id } });

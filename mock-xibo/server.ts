@@ -316,7 +316,7 @@ function sans<T extends object, K extends keyof T>(objet: T, ...cles: K[]): Omit
 
 /** Comme le vrai Xibo : le drapeau « autorisé » s'appelle `licensed` dans la réponse (filtre `authorised`). */
 function displayJson(d: MockDisplay) {
-  return { ...sans(d, "authorised", "inventoryHeld", "collectes"), licensed: d.authorised };
+  return { ...sans(d, "authorised", "inventoryHeld", "collectes", "captures"), licensed: d.authorised };
 }
 
 function groupJson(g: MockDisplayGroup) {
@@ -683,11 +683,13 @@ export const ROUTES: RouteDef[] = [
     handler: (ctx, p) => {
       const d = getOr404(ctx.state.displays, pathInt(p, "displayId"), "Display");
       d.screenShotRequested = 1;
+      // Comme `collectNow` : la fin d'une demande dépassée envoie son image, mais ne termine pas la dernière (T85b).
+      const demande = (d.captures = (d.captures ?? 0) + 1);
       if (d.loggedIn === 1) {
         ctx.later(ctx.options.collectDelayMs, () => {
           if (d.loggedIn !== 1) return;
           ctx.state.screenshots.set(d.displayId, { png: ctx.state.screenshotOverrides?.get(d.displayId) ?? PLACEHOLDER_PNG, takenAt: Date.now() });
-          d.screenShotRequested = 0;
+          if (d.captures === demande) d.screenShotRequested = 0;
         });
       }
       // Réponse exacte du vrai Xibo 4.5.6 (relevée par Mehdi, T18) : 200, corps `[]`.

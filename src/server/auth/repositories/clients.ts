@@ -73,7 +73,7 @@ export function clientsRepository(db: Database) {
         .select()
         .from(clients)
         .where(scopeCondition(scope, clients.id))
-        .orderBy(asc(clients.name));
+        .orderBy(asc(clients.name), asc(clients.id));
     },
 
     get(ctx: AccessContext, id: string): Promise<Client> {
