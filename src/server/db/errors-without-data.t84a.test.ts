@@ -122,6 +122,44 @@ describe.skipIf(!POSTGRES_BIN)("T84a — erreurs de la base sans donnée : vrai 
   }, 30_000);
 });
 
+describe("T84a — erreur sans code : le nom d'origine et l'appelant", () => {
+  /** Comme le journal d'une action : l'étiquette est relue sur l'erreur déjà remplacée. */
+  const HERE = /^(\w+) \(src\/server\/db\/errors-without-data\.t84a\.test\.ts:\d+\)$/;
+  const broken = async (error: unknown) => {
+    const handle = hideQueryData(createDatabase("pglite:memory"));
+    await handle.migrate();
+    const fail = () => Promise.reject(error);
+    Object.assign((handle.db as unknown as { $client: object }).$client, { query: fail, transaction: fail });
+    return handle.db;
+  };
+
+  it.each<[string, unknown, string]>([
+    ["TypeError", new TypeError(WITNESS), "TypeError"],
+    ["erreur ordinaire", new Error(`${WITNESS}\n    at x (/app/src/server/temoin.ts:1:1)`), "Error"],
+    ["nom qui contient une donnée", Object.assign(new Error(WITNESS), { name: `${WITNESS} Error` }), "Error"],
+    ["pas une erreur", WITNESS, "Error"],
+  ])("%s", async (_what, error, name) => {
+    const db = await broken(error);
+    const search = async () => await db.select().from(users).where(eq(users.email, WITNESS));
+    const open = async () => await db.transaction(async () => undefined);
+    for (const [work, what] of [[search, "select users"], [open, "transaction"]] as const) {
+      const failure = await caught(work);
+      const label = safeErrorLabel(failure);
+      expect(HERE.exec(label)?.[1]).toBe(name);
+      expect(failure.message).toBe(`Requête à la base (${what}) impossible : ${label}.`);
+      expect(failure.stack).toMatch(new RegExp(`^${name}: Requête à la base`));
+      expect(everything(failure)).not.toMatch(/temoin|errors-without-data\.ts/);
+    }
+  });
+
+  it("erreur qui traverse la protection sans être remplacée : son fichier n'est pas donné", () => {
+    const crossed = Object.assign(new TypeError("x"), {
+      stack: "TypeError: x\n    at guard (/app/src/server/db/errors-without-data.ts:80:9)\n    at list (/app/src/server/media/library.ts:12:3)",
+    });
+    expect(safeErrorLabel(crossed)).toBe("TypeError (src/server/media/library.ts:12)");
+  });
+});
+
 describe("T84a — composant serveur imbriqué", () => {
   it("panne dans un composant asynchrone sous Suspense : erreur sans donnée", async () => {
     const handle = hideQueryData(createDatabase("pglite:memory"));

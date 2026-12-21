@@ -13,8 +13,8 @@ const PATH = String.raw`[\w.()[\]~%+ /-]{1,200}`;
 /** Code construit (`next build`) : tout y tient sur quelques lignes, la colonne est donc gardée. */
 const COMPILED_FRAME = new RegExp(String.raw`^.*/(\.next/${PATH}\.[cm]?js:\d{1,7}:\d{1,7})\)?$`);
 const SOURCE_FRAME = new RegExp(String.raw`^.*/(src/(?:app|components|i18n|server|worker)/${PATH}\.tsx?:\d{1,7}):\d{1,7}\)?$`);
-/** Appels qui ne disent rien de notre code (dossiers, et noms des fichiers construits par Next). */
-const FOREIGN_FRAME = /node_modules|\[externals\]|\[turbopack\]/;
+/** Appels qui ne disent rien de notre code (dossiers, noms des fichiers construits par Next, et la protection de T84a, traversée par toutes les requêtes). */
+const FOREIGN_FRAME = /node_modules|\[externals\]|\[turbopack\]|\/src\/server\/db\/errors-without-data\.ts:/;
 
 /**
  * « src/server/x.ts:12 » : premier appel dans notre code, sans le début du
@@ -50,6 +50,12 @@ function isError(value: unknown): boolean {
   }
 }
 
+/** Nom de l'erreur (« TypeError »), à défaut « inconnue ». */
+export function safeErrorName(error: unknown): string {
+  const name = isError(error) ? errorField(error, "name") : undefined;
+  return typeof name === "string" && /^[A-Za-z]{0,40}Error$/.test(name) ? name : "inconnue";
+}
+
 /**
  * Code de l'erreur ou de sa cause (« ECONNREFUSED », « 57P01 »), à défaut son
  * nom (« TypeError »), à défaut « inconnue ». Sans code, c'est plutôt un bug :
@@ -59,8 +65,7 @@ function isError(value: unknown): boolean {
 export function safeErrorLabel(error: unknown): string {
   const code = errorCode(error);
   if (code !== null) return code;
-  const name = isError(error) ? errorField(error, "name") : undefined;
-  const label = typeof name === "string" && /^[A-Za-z]{0,40}Error$/.test(name) ? name : "inconnue";
+  const label = safeErrorName(error);
   const frame = firstUsefulFrame(error);
   return frame === null ? label : `${label} (${frame})`;
 }

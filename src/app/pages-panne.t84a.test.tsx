@@ -65,6 +65,7 @@ interface Try {
   who: Who;
   params?: Values;
   search?: Values;
+  /** Présent : essai de POST ; absent : de GET. */
   body?: () => Uint8Array;
   /** Texte de la page, « → /adresse » d'une redirection, ou statut d'une route. */
   expected: string | number;
@@ -242,7 +243,7 @@ async function open(file: Module, { params = {}, search = {}, body }: Try): Prom
       else errors.push(error);
     }
   };
-  const handler = file.GET ?? file.POST;
+  const handler = body ? file.POST : file.GET;
   if (handler) {
     const url = `http://localhost:3000/?${new URLSearchParams(search)}`;
     const sent = body?.();
@@ -375,6 +376,11 @@ describe("T84a — base en panne pendant une page ou une route : aucune donnée 
   it.each(Object.keys(INVENTORY).filter((file) => INVENTORY[file] !== null))("%s", async (file) => {
     const { load, tries } = INVENTORY[file]!;
     const opened = await load();
+    // Une route qui a plusieurs méthodes : chacune a son essai.
+    const tried = new Set(tries().map(({ body }) => (body ? "POST" : "GET")));
+    for (const method of ["GET", "POST"] as const) {
+      if (opened[method]) expect(tried.has(method), `${file} : ajouter un essai pour ${method}`).toBe(true);
+    }
     for (const attempt of tries()) {
       await logIn(attempt.who);
       const secrets = [...Object.values(EMAILS), ...(state.headers.get("cookie")?.match(/[\w%-]{20,}/g) ?? [])];
