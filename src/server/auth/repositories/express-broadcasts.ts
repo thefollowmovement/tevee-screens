@@ -632,7 +632,7 @@ export function expressBroadcastsRepository(db: Database) {
         .select()
         .from(expressBroadcasts)
         .where(and(scopeCondition(scope, expressBroadcasts.clientId), broadcastVisibleCondition(db, scope)))
-        .orderBy(desc(expressBroadcasts.startsAt));
+        .orderBy(desc(expressBroadcasts.startsAt), asc(expressBroadcasts.id));
     },
 
     get(ctx: AccessContext, id: string): Promise<ExpressBroadcast> {

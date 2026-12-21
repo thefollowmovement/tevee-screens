@@ -33,6 +33,8 @@ export interface MockDisplay {
   inventoryHeld?: boolean;
   /** Nombre de `collectNow` reçus : seule la fin du dernier compte (T84b). Jamais renvoyé par l'API. */
   collectes?: number;
+  /** Nombre de captures demandées : seule la fin de la dernière remet `screenShotRequested` à 0 (T85b). Jamais renvoyé par l'API. */
+  captures?: number;
 }
 
 export interface MockDisplayGroup {

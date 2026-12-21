@@ -367,7 +367,7 @@ export function campaignsRepository(db: Database) {
         .select()
         .from(campaigns)
         .where(and(scopeCondition(scope, campaigns.clientId), campaignVisibleCondition(db, scope)))
-        .orderBy(desc(campaigns.createdAt));
+        .orderBy(desc(campaigns.createdAt), asc(campaigns.id));
     },
 
     get(ctx: AccessContext, id: string): Promise<Campaign> {

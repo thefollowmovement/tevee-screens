@@ -278,7 +278,7 @@ export async function findMediaUsage(tx: Executor, ctx: AccessContext, id: strin
         broadcastEditableCondition(tx, scope),
       ),
     )
-    .orderBy(asc(expressBroadcasts.startsAt));
+    .orderBy(asc(expressBroadcasts.startsAt), asc(expressBroadcasts.id));
   return [
     ...screenRows.map((r) => ({ kind: "screen" as const, ...r })),
     ...campaignRows.map((r) => ({ kind: "campaign" as const, ...r })),

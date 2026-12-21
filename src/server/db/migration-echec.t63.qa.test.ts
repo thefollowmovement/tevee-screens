@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MIGRATION_QUI_NE_SE_REJOUE_PAS } from "@/test-utils/migrations";
 import { createDatabase } from "./client";
 import { migrateDatabase, NothingMigratedError } from "./migrate-database";
 import { EXPECTED_MIGRATIONS, type MigrationState } from "./migration-state";
@@ -31,9 +32,9 @@ describe("migration qui échoue : ce que la commande affirme", () => {
     url = `pglite:${path.join(dossier, "base")}`;
     relecture.seconde = null;
     await migrateDatabase(url);
-    // Les deux dernières migrations sont en place mais plus enregistrées : rejouer 0025 échoue (0026 seule se rejoue sans erreur, T84b).
+    // 0025 et les suivantes sont en place mais plus enregistrées : rejouer 0025 échoue (colonne déjà là).
     const handle = createDatabase(url);
-    await handle.db.execute(sql.raw(`delete from drizzle.__drizzle_migrations where created_at >= ${EXPECTED_MIGRATIONS.at(-2)}`));
+    await handle.db.execute(sql.raw(`delete from drizzle.__drizzle_migrations where created_at >= ${MIGRATION_QUI_NE_SE_REJOUE_PAS.date}`));
     await handle.close();
     relecture.appels = 0;
   }, 60_000);
@@ -52,7 +53,7 @@ describe("migration qui échoue : ce que la commande affirme", () => {
   it.each<[string, () => Promise<MigrationState>]>([
     ["relecture impossible (connexion perdue)", () => Promise.reject(new Error("coupée"))],
     ["base à jour entre-temps", async () => ({ status: "current" })],
-    ["nombre de migrations manquantes différent", async () => ({ status: "late", missing: 7 })],
+    ["nombre de migrations manquantes différent", async () => ({ status: "late", missing: EXPECTED_MIGRATIONS.length })],
   ])("%s : rien n'est affirmé", async (_cas, seconde) => {
     relecture.seconde = seconde;
     const error = await echec();
