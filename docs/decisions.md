@@ -1946,3 +1946,18 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
 - **Limites** : si Xibo ignore seulement l'ajout d'une répétition (« une seule fois » vers « tous les jours ») ou d'une date de fin, ce n'est pas détecté : la campagne finit « à jour », avec une ligne « modification non vérifiée » au journal du worker. L'horaire n'est pas vérifié si Tevee ne connaît pas l'ancien (campagne mise à jour pour la dernière fois avant T72, heure changée à la main dans Xibo). Le contenu visé l'est toujours, sauf si l'ancienne campagne Xibo a été déplacée à la main dans un autre dossier.
 - **Faux échec encore possible**, seulement si le vrai Xibo rend mal ce qu'on lui envoie : heures arrondies (17:30 rendu 17:00), priorité toujours à 0, ou heures décalées, campagne avancée d'exactement ce décalage et panne juste après une modification acceptée. Rien ne distingue alors ces cas d'une modification ignorée. Étapes de contrôle dans `docs/xibo-api.md`.
 - **Design ignoré et seconde lecture en panne** : on ne conclut pas, la tâche finit « à jour » et l'ancien contenu est effacé, comme avant T86 (repris dans T87).
+
+## 2026-12-21 — T87b : garde-fous des journaux renforcés
+- **Aucun vrai problème trouvé** : les deux contrôles renforcés passent sur l'application, qui n'est pas modifiée.
+- **`journal-sans-erreur.t82`** refuse aussi :
+  - l'élément d'une liste d'erreurs : `errors.forEach((x) => console.error(x))`, `for (const x of errors)`, `Object.values(errors)`, `rows.map((r) => r.error)`. L'identifiant (`x.id`), le rang et `safeErrorLabel(x)` restent permis ;
+  - tout import de `node:console` (sauf un type), et `stderr` ou `stdout` du programme sous un autre nom : écrire `console.error(…)` ou `process.stderr.write(…)`. La sortie d'un autre programme (ffmpeg) n'est pas concernée ;
+  - les noms en majuscules (`DB_ERROR`, `DB_ERRORS`). Une constante dont le texte est écrit dans le code (`LOGIN_ERROR = translate("fr", "…")`) est reconnue et permise.
+- **`erreurs-avec-valeur.t85a`** voit aussi `Error(…)` sans `new` et `super(…)` dans une classe d'erreur. Trois endroits de plus, vérifiés sans danger : `NotFoundError` (sorte d'élément, jamais un nom), disque plein (attrapé par la route d'envoi), commande de mise à jour de la base.
+- **Inventaire par extrait de code**, et non plus par nombre : remplacer un endroit sûr par un autre dans le même fichier fait échouer le test. Prix : changer le texte d'une de ces erreurs demande de recopier la ligne dans l'inventaire.
+- **`URL.parse` n'est pas surveillé** : il rend `null` au lieu de lever, donc aucune erreur ne cite l'adresse (un test le vérifie).
+- **Limites restantes** :
+  - contrôle par les noms : une erreur recopiée dans une variable au nom quelconque, une liste au nom quelconque (`pannes.forEach(…)`), ou passée à une fonction rangée ailleurs (`errors.forEach(ecrire)`) ;
+  - une constante au texte fixe est reconnue par son nom dans tout `src` : une autre valeur du même nom, dans un autre fichier, passerait ;
+  - un texte donné tel quel ou fabriqué par une fonction (`new Error(texte)`, `super(phrase(noms))`). C'est le cas de `MediaInUseError`, qui cite les endroits où un média sert : actions seulement, affiché à son propriétaire ;
+  - un extrait identique dont la variable a changé de sens (`JSON.parse(text)`), ou un endroit déplacé tel quel dans le même fichier.
