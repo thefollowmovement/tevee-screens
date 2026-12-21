@@ -23,6 +23,8 @@ import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
 import { readPasswordHash, readPasswordHashByEmail, readSettledPasswordHash } from "./password-storage";
 import { generateInitialPassword, hashPassword, passwordProblem, verifyPassword } from "./passwords";
 import { usersRepository, type User } from "./repositories/users";
+import { safeErrorLabel } from "./safe-log";
+import { expireResponseCookies, restoreResponseCookies } from "./session-cookie";
 
 /** Message unique pour toute connexion refusée (on ne révèle pas si l'e-mail existe). */
 export const LOGIN_ERROR = translate("fr", "error.login.invalid");
@@ -65,7 +67,7 @@ export interface CurrentSession {
 
 export type SignInResult =
   | { ok: true; userId: string; home: string; headers: Headers }
-  | { ok: false; reason: "invalid" | "rate_limited"; message: string };
+  | { ok: false; reason: "invalid" | "rate_limited" | "unavailable"; message: string };
 
 export interface SignInInput {
   email: unknown;
@@ -102,6 +104,13 @@ export function homePathFor(session: CurrentSession | null): string {
 function tooManyAttemptsText(locale: Locale, ms: number): string {
   const minutes = Math.max(1, Math.ceil(ms / 60_000));
   return translatePlural(locale, "error.login.tooManyAttempts", minutes);
+}
+
+/** Session à peine créée par `signIn`, avec les cookies que better-auth a déjà posés dans la réponse. */
+interface CreatedSession {
+  token: string;
+  userId: string;
+  headers: Headers;
 }
 
 export function createAuthService(deps: {
@@ -147,23 +156,41 @@ export function createAuthService(deps: {
   }
 
   /**
+   * Session à peine créée, finalement refusée (T80) : son cookie est d'abord
+   * effacé de la réponse (sans la base, donc même en panne), puis la session
+   * est supprimée, en deux essais. Si les deux échouent, la ligne reste en
+   * base (c'est noté au journal, sans le jeton) et l'erreur est relancée ; son
+   * jeton n'est jamais arrivé au navigateur.
+   */
+  async function dropCreatedSession(created: CreatedSession): Promise<void> {
+    await expireResponseCookies(created.headers);
+    const remove = async () => {
+      await db.delete(sessions).where(eq(sessions.token, created.token));
+    };
+    try {
+      await remove().catch(remove);
+    } catch (error) {
+      console.error(
+        "Connexion : la session refusée n'a pas pu être supprimée ; elle reste en base jusqu'à son expiration, son cookie est effacé de la réponse.",
+      );
+      throw error;
+    }
+  }
+
+  /**
    * Session à peine créée par `signIn` (T78) : le mot de passe a pu changer
    * entre sa vérification et la création de la session, après que le
    * changement a fermé les sessions existantes. Vrai si le mot de passe donné
    * est toujours le bon ; sinon (ou si on ne peut pas le savoir) la session est
-   * supprimée. Empreinte inchangée, donc rien à recalculer : cas normal.
+   * retirée. Empreinte inchangée, donc rien à recalculer : cas normal.
    */
-  async function keepOnlyIfPasswordUnchanged(
-    created: { token: string; userId: string },
-    password: string,
-    hashBefore: string | null,
-  ): Promise<boolean> {
+  async function keepOnlyIfPasswordUnchanged(created: CreatedSession, password: string, hashBefore: string | null): Promise<boolean> {
     let valid = false;
     try {
       const hash = await readSettledPasswordHash(db, created.userId);
       valid = hash !== null && (hash === hashBefore || (await verifyPassword(auth, hash, password)));
     } finally {
-      if (!valid) await db.delete(sessions).where(eq(sessions.token, created.token));
+      if (!valid) await dropCreatedSession(created);
     }
     return valid;
   }
@@ -175,8 +202,25 @@ export function createAuthService(deps: {
     } catch {
       return null;
     }
-    if (!found) return null;
+    return found ? sessionFrom(found) : null;
+  }
 
+  /**
+   * `signIn` (T80) : session déjà présente sur l'appareil, lue APRÈS la
+   * création de la nouvelle. Contrairement à `getSession` : une panne de la
+   * base lève une erreur (pas « aucune session ») ; l'ancienne session n'est
+   * pas prolongée ; et si better-auth a écrit des cookies en la lisant (cookie
+   * expiré quand elle n'existe plus), ceux de la nouvelle session sont réécrits
+   * dans la réponse, sinon la personne devrait se connecter deux fois.
+   */
+  async function deviceSessionAtSignIn(headers: Headers, created: CreatedSession): Promise<CurrentSession | null> {
+    const read = await auth.api.getSession({ headers, query: { disableRefresh: true }, returnHeaders: true });
+    if (read.headers.get("set-cookie")) await restoreResponseCookies(created.headers);
+    return read.response ? sessionFrom(read.response) : null;
+  }
+
+  /** Contexte d'une session trouvée par better-auth, relu dans notre base. */
+  async function sessionFrom(found: { user: { id: string }; session: { id: string } }): Promise<CurrentSession | null> {
     const [row] = await db
       .select({
         id: users.id,
@@ -361,11 +405,19 @@ export function createAuthService(deps: {
         };
       }
       const requestHeaders = input.headers ?? new Headers();
-      let result;
+      // Base injoignable pendant nos propres lectures (T79b) : ce n'est pas le
+      // mot de passe, on le dit (l'essai reste compté, comme un échec).
+      const unavailable: SignInResult = { ok: false, reason: "unavailable", message: translate(locale, "error.login.unavailable") };
       let hashBefore: string | null;
       try {
         // Lue avant, pour savoir ensuite si le mot de passe a changé pendant la connexion (T78).
         hashBefore = await readPasswordHashByEmail(db, email);
+      } catch {
+        console.error("Connexion : base de données injoignable avant la vérification du mot de passe.");
+        return unavailable;
+      }
+      let result;
+      try {
         result = await auth.api.signInEmail({
           body: { email, password, rememberMe: true },
           headers: requestHeaders,
@@ -378,30 +430,53 @@ export function createAuthService(deps: {
       }
       // Ancien mot de passe, remplacé pendant cette connexion (T78) : refus
       // ordinaire, compté comme les autres ; la session d'avant n'est pas touchée.
-      const created = { token: result.response.token, userId: result.response.user.id };
-      if (!(await keepOnlyIfPasswordUnchanged(created, password, hashBefore))) return invalid;
-      attempt.succeeded();
-      // Session déjà présente sur cet appareil (autre compte ou même compte) :
-      // elle est fermée, il n'en reste qu'une.
-      const previous = await getSession(requestHeaders);
-      if (previous) {
-        if (previous.actingAs) {
-          // L'échec de la fermeture de l'espace (audit) ne doit pas empêcher la
-          // connexion, mais il doit laisser une trace.
-          await leaveClientSpace(previous, "nouvelle connexion").catch((error: unknown) => {
-            console.error(
-              `Connexion : impossible de fermer l'espace client de la session précédente (${previous.sessionId}) :`,
-              error,
-            );
-          });
-        }
-        await db.delete(sessions).where(eq(sessions.id, previous.sessionId));
+      const created = { token: result.response.token, userId: result.response.user.id, headers: result.headers };
+      let kept: boolean;
+      try {
+        kept = await keepOnlyIfPasswordUnchanged(created, password, hashBefore);
+      } catch {
+        // Relecture (ou suppression) impossible : le cookie de la session vient
+        // d'être effacé de la réponse ; si la session n'a pas pu être supprimée,
+        // `dropCreatedSession` l'a noté. Pas le détail de l'erreur : il peut
+        // contenir le jeton de la session.
+        console.error("Connexion : base de données injoignable pendant la relecture du mot de passe ; connexion refusée, cookie de la session effacé.");
+        return unavailable;
       }
-      const [row] = await db.select({ role: users.role }).from(users).where(eq(users.id, result.response.user.id));
+      if (!kept) return invalid;
+      let home: string;
+      try {
+        // Session déjà présente sur cet appareil (autre compte ou même compte) :
+        // elle est fermée, il n'en reste qu'une.
+        const previous = await deviceSessionAtSignIn(requestHeaders, created);
+        if (previous) {
+          if (previous.actingAs) {
+            // L'échec de la fermeture de l'espace (audit) ne doit pas empêcher la
+            // connexion, mais il doit laisser une trace.
+            await leaveClientSpace(previous, "nouvelle connexion").catch((error: unknown) => {
+              console.error(
+                `Connexion : impossible de fermer l'espace client de la session précédente (${previous.sessionId}). Cause : ${safeErrorLabel(error)}.`,
+              );
+            });
+          }
+          await db.delete(sessions).where(eq(sessions.id, previous.sessionId));
+        }
+        const [row] = await db.select({ role: users.role }).from(users).where(eq(users.id, result.response.user.id));
+        home = row?.role === "admin" ? "/admin" : "/ecrans";
+      } catch {
+        // Base injoignable juste après la relecture (T80), y compris quand
+        // better-auth relit la session de l'appareil : même réponse
+        // « réessayez », jamais une page d'erreur, et la nouvelle session est
+        // retirée (l'essai reste compté). Pas le détail de l'erreur (jeton).
+        console.error("Connexion : base de données injoignable après la relecture du mot de passe ; connexion refusée, cookie de la session effacé.");
+        // Suppression ratée deux fois : déjà notée par `dropCreatedSession`.
+        await dropCreatedSession(created).catch(() => undefined);
+        return unavailable;
+      }
+      attempt.succeeded();
       return {
         ok: true,
         userId: result.response.user.id,
-        home: row?.role === "admin" ? "/admin" : "/ecrans",
+        home,
         headers: result.headers,
       };
     },

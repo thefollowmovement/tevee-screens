@@ -8,7 +8,7 @@
 // date connue est gardée et le délai de 26 h continue. Au premier contrôle après
 // un démarrage, l'alerte attend le contrôle suivant : la sauvegarde manquée
 // machine éteinte est peut-être sur le point d'être rattrapée.
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { BACKUP_LATE_ALERT } from "@/server/alerts/types";
 import { BackupError } from "@/server/db/backup/common";
 import { readBackups, type BackupsSeen } from "@/server/db/backup/latest";
@@ -108,7 +108,7 @@ async function record(deps: Deps, now: Date, afterStart: boolean, result: Result
     // Sauvegarde peut-être en cours (longue, ou rattrapée au démarrage) : on attend avant d'alerter.
     const lateSince = closed ? null : (row!.backupLateSince ?? (late && !waiting && !seen?.running ? now : null));
     await tx.update(serviceState).set({
-      backupStatus: seen ? (seen.lastAt ? "found" : seen.future > 0 ? "future" : "none") : on ? "unreadable" : "off",
+      backupStatus: seen ? seenStatus(seen) : on ? "unreadable" : "off",
       backupCheckedAt: waiting && lateSeenAt ? lateSeenAt : now,
       backupLastAt: lastAt,
       backupMissingSince: missingSince,
@@ -124,6 +124,8 @@ async function record(deps: Deps, now: Date, afterStart: boolean, result: Result
       return rows.length > 0 ? "closed" : null;
     }
     if (!lateSince) return null;
+    const details = { lastBackupAt: lastAt?.toISOString() ?? null, ...(seen && { future: seen.future, unreadable: seen.unreadable }) };
+    const message = alertMessage(result, lastAt);
     const rows = await tx
       .insert(alerts)
       .values({
@@ -134,15 +136,39 @@ async function record(deps: Deps, now: Date, afterStart: boolean, result: Result
         targetType: "backup",
         targetId: "backup",
         episode: lateSince.toISOString(),
-        details: { lastBackupAt: lastAt?.toISOString() ?? null, ...(seen && { future: seen.future, unreadable: seen.unreadable }) },
-        message: alertMessage(result, lastAt),
+        details,
+        message,
       })
       .onConflictDoNothing()
       .returning({ id: alerts.id });
-    return rows.length > 0 ? "opened" : null;
+    if (rows.length > 0) return "opened";
+    // T79a : alerte déjà ouverte pour ce retard, mais la cause a changé (disque
+    // débranché, puis horloge…) : son texte est réécrit. Pas de nouvelle alerte,
+    // ni de nouvel e-mail (la date d'envoi n'est pas touchée).
+    const rewritten = await tx
+      .update(alerts)
+      .set({ message, details })
+      .where(
+        and(
+          eq(alerts.type, BACKUP_LATE_ALERT),
+          eq(alerts.resolved, false),
+          eq(alerts.episode, lateSince.toISOString()),
+          ne(alerts.message, message),
+        ),
+      )
+      .returning({ id: alerts.id });
+    return rewritten.length > 0 ? "rewritten" : null;
   });
   if (change === "opened") logger.warn("Pas de sauvegarde complète depuis plus de 26 h : alerte ouverte.");
+  if (change === "rewritten") logger.info("Sauvegardes toujours en retard, cause changée : texte de l'alerte mis à jour.");
   if (change === "closed") logger.info(result.status === "off" ? "Sauvegarde automatique non réglée : alerte fermée." : "Sauvegarde récente trouvée : alerte fermée.");
+}
+
+/** Ce que le dossier contient (T77a : que des sauvegardes datées dans le futur ; T79a : et aussi des illisibles). */
+function seenStatus(seen: BackupsSeen): "found" | "future" | "future_unreadable" | "none" {
+  if (seen.lastAt) return "found";
+  if (seen.future > 0) return seen.unreadable > 0 ? "future_unreadable" : "future";
+  return "none";
 }
 
 function alertMessage(result: Result, lastAt: Date | null): string {

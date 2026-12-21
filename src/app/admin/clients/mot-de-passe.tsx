@@ -4,7 +4,7 @@
 // (T52, mot de passe perdu). Le mot de passe n'existe que dans la réponse de
 // l'action : il disparaît au rechargement. Rien n'est envoyé avant la
 // confirmation (`ConfirmDialog`, src/components/confirm-dialog.tsx).
-import { Fragment, useActionState, useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useActionState, useLayoutEffect, useRef, type ReactNode } from "react";
 import { DEFAULT_LOCALE, interpolateParts, type Locale } from "@/i18n";
 import { adminTemplate, adminTranslator, srName } from "@/i18n/admin";
 import type { UserFormState } from "../gestion-actions";
@@ -81,7 +81,8 @@ export function NewPasswordButton({
   const t = adminTranslator(locale);
   const [state, submit, pending] = useActionState<UserFormState, FormData>(action, { status: "idle" });
   const dialogRef = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Avant que le navigateur dessine la page (T81) : l'ancien et le nouveau mot de passe ne sont jamais visibles ensemble.
+  useLayoutEffect(() => {
     if (state.status === "created") window.dispatchEvent(new CustomEvent(PASSWORD_RENEWED, { detail: state.email }));
   }, [state]);
   return (

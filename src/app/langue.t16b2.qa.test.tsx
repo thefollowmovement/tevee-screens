@@ -18,7 +18,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
 import { fr } from "@/i18n/fr";
-import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
+import { createAuthFixture, visible, withoutIds, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import {
   auditLog,
   campaignMedia,
@@ -188,11 +188,7 @@ async function render(load: () => Promise<ReactElement>): Promise<string> {
     throw error;
   }
 }
-const visible = (html: string) =>
-  html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/[  ]/g, " ")
-    .replace(/\s+/g, " ");
+const ID_WITH_500 = "00000500-0000-4000-8000-000000000500";
 
 const listPage = async (searchParams: Record<string, string> = {}) => {
   const { default: Page } = await import("./(client)/campagnes/page");
@@ -417,18 +413,28 @@ describe("QA T16b2 : messages techniques et campagne en cours de suppression", (
       payload: { campaignId: ids.happy },
       createdByRole: "client",
     });
+    // T79b : un identifiant tiré au hasard peut contenir « 500 » (vu sur GitHub) ;
+    // en voici un, écrit exprès, pour que ce cas soit vérifié à chaque fois.
+    await addCampaign(
+      { id: ID_WITH_500, clientId: f.ids.A, name: "Brunch", frequency: "daily", startTime: "10:00", endTime: "12:00", startDate: "2026-01-01" },
+      [ids.promo],
+      [ids.terrasse],
+    );
     await setLocale(f.ids.userA, "en");
     await as("a");
     const html = await listPage();
     expectEnglishPage("liste", html);
     expect(visible(html)).toContain(en["campaignSync.failed"]);
-    expect(html).not.toMatch(/500|token|introuvable|layout/i);
+    expect(html).toContain(ID_WITH_500);
+    // Ni dans le texte visible, ni dans un attribut (libellé lu, bulle) : seuls les identifiants sont masqués.
+    expect(visible(html)).not.toMatch(/500|token|introuvable|layout/i);
+    expect(withoutIds(html)).not.toMatch(/500|token|introuvable|layout/i);
     expect(html).toContain('aria-label="Retry the update of “Happy hour”"');
     // Français : générique français, jamais le texte brut non plus.
     await setLocale(f.ids.userA, "fr");
     const htmlFr = await listPage();
     expect(visible(htmlFr)).toContain(fr["campaignSync.failed"]);
-    expect(htmlFr).not.toMatch(/HTTP 500|token/i);
+    expect(withoutIds(htmlFr)).not.toMatch(/HTTP 500|token/i);
   });
 
   it("campagne en cours de suppression : état, note et page « modifier » en anglais ; actions refusées en anglais", async () => {

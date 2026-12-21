@@ -546,7 +546,11 @@ describe("QA2 — règle « l'écran appartient au client de la tâche », dans 
     expect(await job(forged.id)).toMatchObject({ status, error: null });
 
     // Exécutée (la plus ancienne, donc la première), avant la préparation pour B.
-    await b.handle.db.update(jobs).set({ runAfter: null }).where(eq(jobs.id, forged.id));
+    // Vieillie d'une seconde (T81) : créées dans la même milliseconde, l'ordre des deux tâches serait tiré au hasard.
+    await b.handle.db
+      .update(jobs)
+      .set({ runAfter: null, createdAt: new Date(forged.createdAt.getTime() - 1000) })
+      .where(eq(jobs.id, forged.id));
     const eventsOf1 = () => JSON.stringify([...b.mock.state.events.values()].filter((e) => e.displayGroupIds.includes(s1.xiboDisplayGroupId!)));
     const before = eventsOf1();
     const writesBefore = b.mock.requests().filter(isWrite).length;

@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { MOCK_XIBO_CLIENT_SECRET } from "../../mock-xibo/defaults";
 import { startMockXibo, type MockXibo } from "../../mock-xibo/server";
 import { SCREEN_CHANGED_MEANWHILE } from "@/server/auth";
-import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
+import { createAuthFixture, visible, withoutIds, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import {
   accounts,
   auditLog,
@@ -445,7 +445,11 @@ describe("attribution de bout en bout contre le Xibo simulé", () => {
 
     // Le commerçant ne voit rien de technique.
     await as("b");
-    expect(await render(() => p.mesEcrans(noParams as never))).not.toMatch(/xibo|playlist|500|tâche/i);
+    // Un identifiant tiré au hasard peut contenir « 500 » (T80) : texte visible,
+    // puis toute la page (attributs compris) sans ses identifiants.
+    const merchantPage = await render(() => p.mesEcrans(noParams as never));
+    expect(visible(merchantPage)).not.toMatch(/xibo|playlist|500|tâche/i);
+    expect(withoutIds(merchantPage)).not.toMatch(/xibo|playlist|500|tâche/i);
 
     // Panne levée, « Réessayer » : une nouvelle tâche, aucun doublon dans Xibo.
     await fetch(`${mock.url}/__control/fault`, { method: "DELETE" });

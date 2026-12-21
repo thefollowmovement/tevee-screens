@@ -20,6 +20,7 @@ import { eq } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { accounts, clients, sessions, users, verifications } from "@/server/db/schema";
 import { resolveBaseURL, resolveSecret } from "./config";
+import { logBetterAuth } from "./safe-log";
 
 export { resolveSecret } from "./config";
 
@@ -39,6 +40,8 @@ export interface AuthOptions {
   secret?: string;
   /** Adresse publique de l'app (BETTER_AUTH_URL), ex. https://ecrans.example.com */
   baseURL?: string;
+  /** Journal de better-auth : actif, sauf pendant les tests (un test peut l'activer, T81). */
+  log?: boolean;
 }
 
 export function createAuth(db: Database, options: AuthOptions = {}) {
@@ -88,9 +91,9 @@ export function createAuth(db: Database, options: AuthOptions = {}) {
     // HTTP, que nous ne montons pas.
     rateLimit: { enabled: false },
     telemetry: { enabled: false },
-    // Les avertissements de better-auth (« mot de passe invalide »…) ne
-    // contiennent ni e-mail ni mot de passe ; coupés pendant les tests.
-    logger: { disabled: process.env.NODE_ENV === "test" },
+    // Notre journal (T81) : celui de better-auth écrirait l'erreur entière de
+    // la base, donc le jeton de session.
+    logger: { disabled: !(options.log ?? process.env.NODE_ENV !== "test"), log: logBetterAuth },
     databaseHooks: {
       session: {
         create: {

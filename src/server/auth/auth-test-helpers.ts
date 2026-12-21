@@ -91,3 +91,18 @@ export async function createAuthFixture(): Promise<AuthFixture> {
     close: () => handle.close(),
   };
 }
+
+// Lecture d'une page rendue en HTML (T79b, T80 ; mis en commun par T81). Ici et
+// non dans src/test-utils/ : le lint interdit ce dossier aux tests de src/app.
+
+/** Texte visible de la page (balises retirées, espaces insécables ramenés à des espaces). */
+export const visible = (html: string): string =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[\u00a0\u202f]/g, " ")
+    .replace(/\s+/g, " ");
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/** Page sans ses identifiants aléatoires (UUID) : ils peuvent contenir n'importe quels chiffres. */
+export const withoutIds = (html: string): string => html.replace(UUID, "<id>");

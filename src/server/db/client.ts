@@ -75,6 +75,15 @@ export interface CreateDatabaseOptions {
    * tests qui appliquent des migrations partielles ou depuis zéro.
    */
   vierge?: boolean;
+  /**
+   * PostgreSQL seulement (T81) : délai maximum d'une requête, en secondes.
+   * Hors transaction, il comprend l'attente d'une connexion libre ; pour une
+   * transaction, il compte à partir de `begin` et pour chaque requête :
+   * l'attente d'une connexion libre avant `begin` n'est pas bornée. Au-delà, la
+   * requête est annulée et lève `QUERY_TIMEOUT` ; si la base ne répond pas à
+   * l'annulation en 5 s, la connexion est fermée. Absent : aucun délai.
+   */
+  queryTimeoutSeconds?: number;
 }
 
 const SNAPSHOT_CACHE = Symbol.for("tevee.instantanePgliteTests");
@@ -106,8 +115,7 @@ function testSnapshot(): Blob | undefined {
 }
 
 /**
- * Ouvre la base désignée par `url` (PGlite ou PostgreSQL). L'option `vierge`
- * sert aux tests uniquement (base en mémoire sans l'instantané migré).
+ * Ouvre la base désignée par `url` (PGlite ou PostgreSQL).
  */
 export function createDatabase(
   url: string | undefined = process.env.DATABASE_URL,
@@ -143,7 +151,7 @@ export function createDatabase(
     };
   }
 
-  const client = postgres(target.url, { max: 10 });
+  const client = postgres(target.url, { max: 10, query_timeout: options.queryTimeoutSeconds ?? 0 });
   const db = drizzlePostgres({ client, schema });
   return {
     db,

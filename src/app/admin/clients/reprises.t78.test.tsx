@@ -141,7 +141,9 @@ describe("T78 — encadré de création après un nouveau mot de passe", () => {
     await createLea(user);
     await newPassword(user, "Léa");
     expect(await screen.findByText(SECOND)).toBeInTheDocument();
+    // Dans le même instant (T81) : voir aussi mot-de-passe-jamais-deux.t81.
     expect(screen.queryByText(FIRST)).toBeNull();
+    expect(screen.getByText(SECOND)).toBeInTheDocument();
     expect(screen.getAllByTestId("mot-de-passe-initial")).toHaveLength(1);
 
     actions.creerUtilisateur.mockResolvedValue({ status: "created", name: "Zoé", email: "zoe@example.com", initialPassword: "celui-de-zoe" });

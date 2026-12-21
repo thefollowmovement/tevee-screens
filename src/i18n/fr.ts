@@ -96,6 +96,7 @@ export const fr = {
   "error.login.tooManyAttempts.one": "Trop de tentatives. Réessayez dans {count} minute.",
   "error.login.tooManyAttempts.other": "Trop de tentatives. Réessayez dans {count} minutes.",
   "error.login.tooManyAttemptsLater": "Trop de tentatives, réessayez plus tard.",
+  "error.login.unavailable": "La connexion n'a pas pu se faire pour le moment. Réessayez dans un instant.",
   "error.password.currentMissing": "Indiquez votre mot de passe actuel.",
   "error.password.currentWrong": "Ce n'est pas votre mot de passe actuel. Rien n'a été changé.",
   "error.password.tooShort": "Nouveau mot de passe trop court : {min} caractères au minimum.",
@@ -212,6 +213,8 @@ export const fr = {
   // T77b : diffusion express en cours sur le même écran qu'une campagne, ou reprise à une diffusion plus ancienne.
   "screens.slotNote.ahead": "Passe devant tout, y compris : {names}.",
   "screens.slotNote.replaces": "Remplace une diffusion express plus ancienne sur : {names}.",
+  "screens.slotNote.more.one": "et {count} autre",
+  "screens.slotNote.more.other": "et {count} autres",
   "screens.moreToday.one": "Et {count} autre créneau aujourd'hui, à voir dans le planning.",
   "screens.moreToday.other": "Et {count} autres créneaux aujourd'hui, à voir dans le planning.",
   "screens.todayUnavailable": "Le programme du jour n'a pas pu être affiché. Rechargez la page dans un instant.",

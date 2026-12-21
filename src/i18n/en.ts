@@ -97,6 +97,7 @@ export const en: Dictionary = {
   "error.login.tooManyAttempts.one": "Too many attempts. Try again in {count} minute.",
   "error.login.tooManyAttempts.other": "Too many attempts. Try again in {count} minutes.",
   "error.login.tooManyAttemptsLater": "Too many attempts, please try again later.",
+  "error.login.unavailable": "Sign-in didn't work just now. Please try again in a moment.",
   "error.password.currentMissing": "Enter your current password.",
   "error.password.currentWrong": "That's not your current password. Nothing was changed.",
   "error.password.tooShort": "New password too short: at least {min} characters.",
@@ -204,6 +205,8 @@ export const en: Dictionary = {
   // T77b : diffusion express en cours sur le même écran qu'une campagne, ou reprise à une diffusion plus ancienne.
   "screens.slotNote.ahead": "Plays ahead of everything, including: {names}.",
   "screens.slotNote.replaces": "Replaces an older express broadcast on: {names}.",
+  "screens.slotNote.more.one": "and {count} other",
+  "screens.slotNote.more.other": "and {count} others",
   "screens.moreToday.one": "And {count} more time slot today, shown in the schedule.",
   "screens.moreToday.other": "And {count} more time slots today, shown in the schedule.",
   "screens.todayUnavailable": "Today's schedule couldn't be displayed. Reload the page in a moment.",

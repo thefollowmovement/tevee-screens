@@ -48,7 +48,7 @@ async function checkPostgresDatabase(url: string): Promise<string | null> {
 
 async function main(): Promise<void> {
   const config = readWorkerConfig();
-  const handle = getSystemDatabase();
+  const handle = getSystemDatabase(0);
   const target = handle.target;
 
   process.exitCode = await runWorkerProcess({
