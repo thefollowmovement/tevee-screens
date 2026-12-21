@@ -19,7 +19,8 @@
 //   3. nettoyage : tout contenu `tevee-campagne-<id>-…` qui n'est plus le
 //      contenu actuel est supprimé (campagne Xibo, puis layouts, puis
 //      playlists dédiées).
-// En pause : événements supprimés, contenu conservé.
+// En pause : événements supprimés, contenu actuel conservé (T91 : un ancien
+// contenu encore noté en base est retiré, au mieux).
 // Client désactivé (T32) : comme une pause, quel que soit le statut en base.
 // Suppression demandée : événements, puis contenu, puis la ligne en base.
 // Dans les trois cas, les événements NON enregistrés en base qui visent l'un
@@ -575,9 +576,6 @@ async function cleanupContent(c: Ctx, keep: Content, recorded: number[]): Promis
   const prefix = campaignObjectPrefix(c.campaign.id);
   const stale = [...(await allXiboCampaignIds(c)).ours].filter((id) => id !== keep.xiboCampaignId);
   for (const id of stale) await ignoreNotFound(() => c.xibo.deleteCampaign(id));
-  // T31 : toutes les campagnes Xibo précédentes à nous sont retirées ; les autres ne
-  // sont pas à nous (jamais touchées) : plus rien à garder en base.
-  await forgetPreviousCampaigns(c);
 
   const kept = (id: number) => keep.xiboLayoutIds.includes(id);
   const staleLayouts = new Set<number>([...recorded, ...c.campaign.xiboLayoutIds].filter((id) => !kept(id)));
@@ -612,6 +610,36 @@ async function cleanupContent(c: Ctx, keep: Content, recorded: number[]): Promis
   }
   for (const id of staleLayouts) await ignoreNotFound(() => c.xibo.deleteLayout(id));
   for (const p of stalePlaylists) await ignoreNotFound(() => c.xibo.deletePlaylist(p.playlistId));
+  // T31 : toutes les campagnes Xibo précédentes à nous sont retirées ; les autres ne sont pas à
+  // nous (jamais touchées) : plus rien à garder en base. T91 : seulement une fois tout le ménage
+  // fini, sinon une panne au milieu ferait oublier qu'il reste des layouts et des playlists.
+  await forgetPreviousCampaigns(c);
+}
+
+/**
+ * T91 : pause ou client désactivé, une fois les passages retirés : retire
+ * l'ancien contenu encore noté en base (campagnes Xibo précédentes, ou layouts
+ * en plus de ceux du contenu actuel). Le contenu ACTUEL est gardé pour la
+ * reprise. Rien de noté → aucun appel à Xibo. Au mieux : les écrans sont déjà
+ * arrêtés, donc un échec n'est qu'une ligne au journal du worker ; les restes
+ * demeurent notés pour le ménage suivant.
+ */
+async function cleanupAfterStop(c: Ctx): Promise<void> {
+  const { xiboCampaignId, xiboContentKey: key, xiboLayoutIds: layoutIds } = c.campaign;
+  // Layouts du contenu actuel : les premiers de la liste, un par média de la clé (`ensureContent`, puis
+  // `sync` quand le visuel n'est pas vérifié). Contenu d'avant T22 : tous les layouts notés sont les siens.
+  const count = key?.startsWith(`${CONTENT_FORMAT}:`) ? key.split(",").length : layoutIds.length;
+  const current = layoutIds.slice(0, count);
+  if (current.length === layoutIds.length && readPreviousCampaigns(c.campaign.xiboPreviousCampaigns).length === 0) return;
+  try {
+    const name = xiboCampaignName(c.campaign.id, key);
+    const folder = await findClientFolder(c.xibo, c.clientId);
+    const playlists = name && folder ? await findDedicatedPlaylists(c.xibo, folder.id, name, prefixed(`${name}-`)) : [];
+    await cleanupContent(c, { xiboCampaignId, xiboLayoutIds: current, playlistIds: playlists.map((p) => p.playlistId) }, layoutIds);
+    await saveContent(c, { xiboCampaignId, xiboLayoutIds: current, xiboContentKey: key });
+  } catch (error) {
+    warnOf(c)(`passages retirés, mais ancien contenu pas encore retiré (${logError(error)}) ; il le sera au prochain ménage.`);
+  }
 }
 
 // --- Événements -------------------------------------------------------------------
@@ -1166,6 +1194,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       await removeOwnEvents(c, state.events);
       await notifyScreens(c, sent);
       await steps.done("events");
+      await cleanupAfterStop(c);
       return succeeded;
     }
 

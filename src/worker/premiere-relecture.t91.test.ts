@@ -6,6 +6,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextId } from "../../mock-xibo/state";
+import { setClientActive } from "@/server/admin/management";
 import { createDataAccess, type DataAccess } from "@/server/auth";
 import { createCampaign, deleteCampaign, pauseCampaign, resumeCampaign, updateCampaign, type CampaignFormInput } from "@/server/campaigns/service";
 import { CAMPAIGN_MESSAGES } from "@/server/campaigns/sync-messages";
@@ -286,6 +287,94 @@ describe("T91 — aucune des deux relectures ne dit rien : à jour, sans rien ef
     await resumeCampaign(b.ctx.a, id, { data, now: NOW });
     await runAll();
     await expectClean(id, old, [s1]);
+  });
+
+  const STOPS: [string, (id: string) => Promise<unknown>, () => Promise<unknown>][] = [
+    ["pause", (id) => pauseCampaign(b.ctx.a, id, { data }), async () => undefined],
+    [
+      "client désactivé",
+      () => setClientActive(b.ctx.admin, b.ids.A, false, { data, now: NOW }),
+      () => setClientActive(b.ctx.admin, b.ids.A, true, { data, now: NOW }),
+    ],
+  ];
+  const lastSync = async () =>
+    (await b.handle.db.select().from(jobs).where(eq(jobs.type, "sync_campaign"))).sort((x, y) => +y.createdAt - +x.createdAt)[0]!;
+  const leftLogs = () => b.logs.filter((l) => l.level === "warn" && l.message.includes("ancien contenu pas encore retiré"));
+
+  it.each(STOPS)("%s : l'ancien contenu part, l'actuel reste et sert à la reprise", async (_t, stop) => {
+    b.mock.state.hideFullscreenLayouts = true;
+    const { id, old } = await unverified();
+    const { xiboCampaignId: current, xiboLayoutIds } = await rowOf(id);
+    await stop(id);
+    await runAll();
+    expect(contentsOf(id)).toEqual({ campaigns: [current], layouts: 1, playlists: 1, events: [] });
+    expect(b.mock.state.campaigns.has(old)).toBe(false);
+    expect(b.mock.state.layouts.has(xiboLayoutIds[0]!)).toBe(true);
+    expect(await rowOf(id)).toMatchObject({ xiboCampaignId: current, xiboLayoutIds: [xiboLayoutIds[0]], xiboPreviousCampaigns: [] });
+    expect(await openAlerts()).toEqual([]);
+    expect(leftLogs()).toEqual([]);
+  });
+
+  it.each(
+    STOPS.flatMap(([title, stop, restart]) =>
+      (
+        [
+          ["effacement de la campagne", "/api/campaign/*", "DELETE"],
+          ["effacement de la mise en page", "/api/layout/*", "DELETE"],
+          ["effacement de la playlist", "/api/playlist/*", "DELETE"],
+          ["lecture des playlists", "/api/playlist", "GET"],
+        ] as const
+      )
+        // Client désactivé : ses écrans lisent aussi leurs playlists, cette panne ferait échouer LEUR tâche.
+        .filter(([, , method]) => title === "pause" || method === "DELETE")
+        .map(([what, path, method]) => [title, what, stop, restart, path, method] as const),
+    ),
+  )("%s, Xibo en panne pendant le ménage (%s) : réussi quand même, restes notés, retirés ensuite", async (_t, _w, stop, restart, path, method) => {
+    const { id, old } = await unverified();
+    b.mock.control({ type: "http", path, method, status: 500 });
+    await stop(id);
+    await runAll();
+    expect(await lastSync()).toMatchObject(UP_TO_DATE);
+    expect(contentsOf(id).events).toEqual([]);
+    expect(await openAlerts()).toEqual([]);
+    expect(leftLogs()).toHaveLength(1);
+    expect((await rowOf(id)).xiboPreviousCampaigns).toMatchObject([{ xiboCampaignId: old }]);
+    b.mock.clearFaults();
+    await restart();
+    // Une nouvelle pause suffit : les restes sont toujours notés.
+    await pauseCampaign(b.ctx.a, id, { data });
+    await runAll();
+    expect(contentsOf(id)).toEqual({ campaigns: [await xiboCampaignOf(id)], layouts: 1, playlists: 1, events: [] });
+    expect((await rowOf(id)).xiboPreviousCampaigns).toEqual([]);
+  });
+
+  it("reprise demandée pendant le ménage de la pause : la même tâche recommence, la campagne repasse", async () => {
+    const { id, old } = await unverified();
+    const remove = b.xibo.deleteCampaign.bind(b.xibo);
+    let asked = false;
+    vi.spyOn(b.xibo, "deleteCampaign").mockImplementation(async (n) => {
+      if (!asked) {
+        asked = true;
+        await resumeCampaign(b.ctx.a, id, { data, now: NOW });
+      }
+      return remove(n);
+    });
+    await pauseCampaign(b.ctx.a, id, { data });
+    await runAll();
+    expect(asked).toBe(true);
+    await expectClean(id, old, [s1]);
+  });
+
+  it.each(STOPS)("%s sans ancien contenu : aucun appel de ménage à Xibo", async (_t, stop) => {
+    const { id, old } = await created();
+    const spies = (["listLayouts", "listLayoutsUsingPlaylist", "deleteCampaign", "deleteLayout", "deletePlaylist"] as const).map((m) => vi.spyOn(b.xibo, m));
+    const playlists = vi.spyOn(b.xibo, "listPlaylists");
+    await stop(id);
+    await runAll();
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    // Seuls les écrans d'un client désactivé relisent leurs propres playlists.
+    expect(playlists.mock.calls.filter(([f]) => f?.name !== undefined)).toEqual([]);
+    expect(contentsOf(id)).toEqual({ campaigns: [old], layouts: 1, playlists: 1, events: [] });
   });
 
   it("suppression : plus rien dans Xibo", async () => {
