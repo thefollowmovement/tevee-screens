@@ -177,6 +177,13 @@ const SHAPES: [string, unknown, string][] = [
   ["faute de programmation", new TypeError(`Cannot read ${WITNESS}`), "TypeError"],
   ["délai du pilote", secret({ cause: secret({ code: "QUEUE_TIMEOUT" }) }), "QUEUE_TIMEOUT"],
 ];
+/**
+ * T83b : une vraie erreur sans code dit aussi l'endroit (ici ce fichier) ; le
+ * numéro de ligne n'est pas comparé. Nom douteux : la pile n'est pas lue.
+ */
+const withPlace = (error: unknown, label: string) =>
+  error instanceof Error && label.endsWith("Error") ? `${label} (src/app/journal-panne.t82.qa.test.ts:N)` : label;
+const anyLine = (text: unknown) => String(text).replace(/:\d+\)\.$/, ":N).");
 
 describe("QA T82 — erreurs aux formes étranges, à chaque endroit de l'app", () => {
   it.each(PLACES)("$place : une seule ligne fixe, le texte ordinaire en français et en anglais", async ({ line, key, prepare, run, module, name }) => {
@@ -192,7 +199,7 @@ describe("QA T82 — erreurs aux formes étranges, à chaque endroit de l'app", 
         const result = await run(id);
         if (key === null) expect(result, shape).toBeNull();
         else expect(result, shape).toMatchObject({ status: "error", message: texts[key] });
-        expect(calls(), shape).toEqual([[`${line} : ${label}.`]]);
+        expect(calls().map((args) => args.map(anyLine)), shape).toEqual([[`${line} : ${withPlace(error, label)}.`]]);
         expect(everything(result), shape).not.toContain(WITNESS);
       }
     }
@@ -282,11 +289,9 @@ describe("QA T82 — création d'un compte : l'e-mail ne sort jamais", () => {
           expect((error as Error).cause, where).toBeUndefined();
           expect(calls(), where).toEqual([]);
         } else if (message !== "redirect /connexion") {
-          // Session illisible, AVANT de lire le formulaire (inchangé par T82) : l'erreur ne
-          // contient que les identifiants techniques de l'admin connecté et de sa session.
-          const { params } = error as { params: unknown[] };
-          expect(params, where).toContain(f.ids.admin);
-          expect([f.ids.admin, session!.id], where).toEqual(expect.arrayContaining(params));
+          // Session illisible, AVANT de lire le formulaire : même traitement depuis T83b.
+          expect(message, where).toBe("Lecture de la session impossible : ECONNREFUSED.");
+          for (const id of [f.ids.admin, session!.id]) expect(text, where).not.toContain(id);
         }
         expect(await rows(), where).toEqual({ users: 0, audit: 0 });
       }
@@ -315,7 +320,7 @@ describe("QA T82 — création d'un compte : l'e-mail ne sort jamais", () => {
     });
     const { error } = await settle(create());
     expect(spy).toHaveBeenCalledOnce();
-    expect((error as Error).message).toBe(`Création d'un compte impossible : ${label}.`);
+    expect(anyLine((error as Error).message)).toBe(`Création d'un compte impossible : ${withPlace(thrown, label)}.`);
     expect(Object.getOwnPropertyNames(error).sort()).toEqual(["message", "stack"]);
     expect(`${everything(error)}\n${written()}`).not.toMatch(/temoin/i);
   });

@@ -28,6 +28,7 @@ import {
   type ItemSettings,
 } from "@/server/publish";
 import { parseParisInput, toParisInputValue } from "@/server/publish/period";
+import { actionFailure } from "../../../action-failure";
 import { unavailableNote, type DropState, type EditorActionState } from "./editor-state";
 
 /** Au-delà, la liste envoyée pour réordonner est refusée sans lecture. */
@@ -50,13 +51,13 @@ function text(formData: FormData, name: string): string {
 const error = (message: string): EditorActionState => ({ status: "error", message });
 const ok = (message: string): EditorActionState => ({ status: "ok", message });
 
-/** Erreurs prévues → message lisible dans la langue de la personne ; les autres remontent (page d'erreur). */
-function failure(cause: unknown, locale: Locale): EditorActionState {
+/** Erreurs prévues → message lisible dans la langue de la personne ; les autres : page d'erreur, sans donnée au journal (T83b). */
+function failure(action: string, cause: unknown, locale: Locale): EditorActionState {
   if (cause instanceof NotFoundError) return error(translate(locale, "editor.notFound"));
   if (cause instanceof ValidationError || cause instanceof AccessDeniedError) {
     return error(localizedErrorMessage(locale, cause));
   }
-  throw cause;
+  throw actionFailure(action, cause);
 }
 
 function revalidateScreen(screenId: string): void {
@@ -78,7 +79,7 @@ export async function ajouterMedia(_prev: EditorActionState, formData: FormData)
     revalidateScreen(screenId);
     return ok(translate(locale, "editor.added", { name: item.name }));
   } catch (cause) {
-    return failure(cause, locale);
+    return failure("Ajout d'un média à un écran", cause, locale);
   }
 }
 
@@ -121,7 +122,7 @@ export async function ajouterMediaDepose(_prev: DropState, formData: FormData): 
     revalidateScreen(screenId);
     return ok(translate(locale, "editor.added", { name: media.name }));
   } catch (cause) {
-    return failure(cause, locale);
+    return failure("Ajout d'un fichier déposé à un écran", cause, locale);
   }
 }
 
@@ -159,7 +160,7 @@ export async function modifierElement(_prev: EditorActionState, formData: FormDa
     revalidateScreen(item.screenId);
     return ok(translate(locale, "editor.saved"));
   } catch (cause) {
-    return failure(cause, locale);
+    return failure("Réglage d'un élément d'écran", cause, locale);
   }
 }
 
@@ -175,7 +176,7 @@ export async function retirerElement(_prev: EditorActionState, formData: FormDat
     revalidateScreen(item.screenId);
     return ok(translate(locale, "editor.removed", { name }));
   } catch (cause) {
-    return failure(cause, locale);
+    return failure("Retrait d'un élément d'écran", cause, locale);
   }
 }
 
@@ -193,7 +194,7 @@ export async function reordonnerElements(_prev: EditorActionState, formData: For
     revalidateScreen(screenId);
     return ok(translate(locale, "editor.orderSaved"));
   } catch (cause) {
-    return failure(cause, locale);
+    return failure("Changement d'ordre d'un écran", cause, locale);
   }
 }
 
@@ -208,7 +209,7 @@ export async function annulerModifications(_prev: EditorActionState, formData: F
     const base = translate(locale, result.neverPublished ? "editor.discardedNeverPublished" : "editor.discarded");
     return ok(result.unavailable.length === 0 ? base : `${base} ${unavailableNote(result.unavailable, locale)}`);
   } catch (cause) {
-    return failure(cause, locale);
+    return failure("Annulation des modifications d'un écran", cause, locale);
   }
 }
 
@@ -222,6 +223,6 @@ export async function publierEcran(_prev: EditorActionState, formData: FormData)
     revalidateScreen(screenId);
     return ok(translate(locale, created ? "editor.publishRequested" : "editor.publishAlready"));
   } catch (cause) {
-    return failure(cause, locale);
+    return failure("Demande de publication d'un écran", cause, locale);
   }
 }

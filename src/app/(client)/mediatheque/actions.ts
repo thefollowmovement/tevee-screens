@@ -11,6 +11,7 @@ import { AccessDeniedError, localizedErrorMessage, NotFoundError, ValidationErro
 import { getCurrentSession, isSameSpace } from "@/server/auth/next";
 import { deleteMedia, MediaInUseError } from "@/server/media";
 import { knownMediaMessageKey, localizeMediaMessage, retryUpload } from "@/server/media/library";
+import { actionFailure } from "../../action-failure";
 
 export type MediaActionState =
   | { status: "idle" }
@@ -32,8 +33,8 @@ function mediaIdOf(formData: FormData): string {
   return typeof id === "string" ? id : "";
 }
 
-/** Erreurs prévues → message lisible ; les autres remontent (page d'erreur). */
-function failure(error: unknown, locale: Locale): MediaActionState {
+/** Erreurs prévues → message lisible ; les autres : page d'erreur, sans donnée au journal (T83b). */
+function failure(action: string, error: unknown, locale: Locale): MediaActionState {
   if (error instanceof MediaInUseError) {
     return {
       status: "error",
@@ -51,7 +52,7 @@ function failure(error: unknown, locale: Locale): MediaActionState {
     }
     return { status: "error", message: localizedErrorMessage(locale, error) };
   }
-  throw error;
+  throw actionFailure(action, error);
 }
 
 /** Supprimer un média, ou réessayer après un échec de la suppression. */
@@ -61,7 +62,7 @@ export async function supprimerMedia(_prev: MediaActionState, formData: FormData
   try {
     await deleteMedia(session.ctx, mediaIdOf(formData));
   } catch (error) {
-    return failure(error, locale);
+    return failure("Suppression d'un média", error, locale);
   }
   revalidatePath("/mediatheque");
   return { status: "ok", message: translate(locale, "mediaActions.deleteRequested") };
@@ -74,7 +75,7 @@ export async function reessayerEnvoi(_prev: MediaActionState, formData: FormData
   try {
     await retryUpload(session.ctx, mediaIdOf(formData));
   } catch (error) {
-    return failure(error, locale);
+    return failure("Nouvel envoi d'un média", error, locale);
   }
   revalidatePath("/mediatheque");
   return { status: "ok", message: translate(locale, "mediaActions.retryRequested") };

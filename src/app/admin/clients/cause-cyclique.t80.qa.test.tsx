@@ -10,7 +10,8 @@ import userEvent from "@testing-library/user-event";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { Component, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DeactivateButton, isNavigation } from "./desactivation";
+import { isNavigation } from "../../navigation-error";
+import { DeactivateButton } from "./desactivation";
 import { forgetNextResult, ResultMessage } from "./resultat";
 
 function caught(fn: () => void): Error {
