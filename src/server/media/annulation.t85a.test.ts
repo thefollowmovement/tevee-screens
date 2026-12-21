@@ -88,7 +88,11 @@ describe.skipIf(!POSTGRES_BIN)("T85a — validation de l'envoi annulée par la b
     await duringCommit("perform pg_sleep(0.9 + random() * 0.2);");
     const results = await Promise.allSettled(Array.from({ length: 24 }, send));
     // Une validation encore en cours a le temps de finir.
-    await expect.poll(async () => (await direct.db.execute(sql`select 1 from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and state <> 'idle'`)).length, { timeout: 20_000 }).toBe(0);
+    const busy = async () => {
+      const others = await direct.db.execute(sql`select 1 from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and state <> 'idle'`);
+      return (others as unknown as unknown[]).length;
+    };
+    await expect.poll(busy, { timeout: 20_000 }).toBe(0);
     const saved = await rows();
     const kept = await files();
     for (const file of saved) expect(kept).toContain(file);
