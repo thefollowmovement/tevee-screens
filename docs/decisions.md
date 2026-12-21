@@ -1957,3 +1957,18 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
 - **Heure** : c'est l'heure de Paris relue dans Xibo. Pour l'heure qui existe deux fois fin octobre, on ne précise pas « été » ou « hiver » : le commerçant a saisi une heure, sans ce choix.
 - **Langue** : le message d'une alerte reste en français sur la page en anglais et dans l'e-mail (règle de T16c1 et T42).
 - **Publier un écran** : à position égale, les médias sont lus par date d'ajout puis identifiant, comme partout ailleurs. Le média cité dans un refus est donc toujours le même.
+
+## 2026-12-21 — T87b : garde-fous des journaux renforcés
+- **Aucun vrai problème trouvé** : les deux contrôles renforcés passent sur l'application, qui n'est pas modifiée.
+- **`journal-sans-erreur.t82`** refuse aussi :
+  - l'élément d'une liste d'erreurs : `errors.forEach((x) => console.error(x))`, `for (const x of errors)`, `Object.values(errors)`, `rows.map((r) => r.error)`. L'identifiant (`x.id`), le rang et `safeErrorLabel(x)` restent permis ;
+  - tout import de `node:console` (sauf un type), et `stderr` ou `stdout` du programme sous un autre nom : écrire `console.error(…)` ou `process.stderr.write(…)`. La sortie d'un autre programme (ffmpeg) n'est pas concernée ;
+  - les noms en majuscules (`DB_ERROR`, `DB_ERRORS`). Une constante dont le texte est écrit dans le code (`LOGIN_ERROR = translate("fr", "…")`) est reconnue et permise.
+- **`erreurs-avec-valeur.t85a`** voit aussi `Error(…)` sans `new` et `super(…)` dans une classe d'erreur. Trois endroits de plus, vérifiés sans danger : `NotFoundError` (sorte d'élément, jamais un nom), disque plein (attrapé par la route d'envoi), commande de mise à jour de la base.
+- **Inventaire par extrait de code**, et non plus par nombre : remplacer un endroit sûr par un autre dans le même fichier fait échouer le test. Prix : changer le texte d'une de ces erreurs demande de recopier la ligne dans l'inventaire.
+- **`URL.parse` n'est pas surveillé** : il rend `null` au lieu de lever, donc aucune erreur ne cite l'adresse (un test le vérifie).
+- **Limites restantes** :
+  - contrôle par les noms : une erreur recopiée dans une variable au nom quelconque, une liste au nom quelconque (`pannes.forEach(…)`), ou passée à une fonction rangée ailleurs (`errors.forEach(ecrire)`) ;
+  - une constante au texte fixe est reconnue par son nom dans tout `src` : une autre valeur du même nom, dans un autre fichier, passerait ;
+  - un texte donné tel quel ou fabriqué par une fonction (`new Error(texte)`, `super(phrase(noms))`). C'est le cas de `MediaInUseError`, qui cite les endroits où un média sert : actions seulement, affiché à son propriétaire ;
+  - un extrait identique dont la variable a changé de sens (`JSON.parse(text)`), ou un endroit déplacé tel quel dans le même fichier.
