@@ -232,6 +232,21 @@ describe("QA T85a — contenu inattendu de la base : aucune page ne met une donn
 });
 
 describe("QA T85a — en-têtes, adresse et flux piégés", () => {
+  const LOCAL = "http://localhost:3000";
+  /** Illisibles comme adresses : l'erreur de `new URL` recopie le texte, donc « temoin ». */
+  const BAD_PORT = "http://localhost:99999999/temoin";
+  const OPEN_BRACKET = `${LOCAL.replace("localhost", "[localhost")}/temoin`;
+
+  it.each([BAD_PORT, OPEN_BRACKET])("témoin : %s est bien illisible, et son erreur cite la donnée", (address) => {
+    let failure: unknown;
+    try {
+      new URL(address);
+    } catch (error) {
+      failure = error;
+    }
+    expect(everything(failure)).toMatch(/temoin/);
+  });
+
   const upload = async (headers: Record<string, string>, body: BodyInit, search = "") => {
     const { POST } = await import("./api/medias/route");
     const all = new Headers({ origin: "http://localhost:3000", host: "localhost:3000", "x-espace-client": f.ids.A });
@@ -242,8 +257,8 @@ describe("QA T85a — en-têtes, adresse et flux piégés", () => {
 
   it.each([
     [{ origin: "temoin" }, 403],
-    [{ origin: "http://temoin:99999999" }, 403],
-    [{ origin: "http://[temoin" }, 403],
+    [{ origin: BAD_PORT }, 403],
+    [{ origin: OPEN_BRACKET }, 403],
     [{ "x-forwarded-host": "temoin, \\temoin" }, 201],
     [{ "x-espace-client": "temoin' or 1=1" }, 409],
     [{ "content-length": "temoin" }, 201],
@@ -290,7 +305,7 @@ describe("QA T85a — en-têtes, adresse et flux piégés", () => {
   ])("cookie piégé : proxy, pages et routes sans erreur", async (cookie) => {
     state.headers = new Headers({ cookie, "x-forwarded-for": "temoin, temoin", "user-agent": "temoin", "accept-language": "temoin" });
     for (const target of ["/ecrans?q=temoin", "/%E0%A4%A?temoin", "/%65crans/temoin"]) {
-      expect(proxy(new NextRequest(`http://localhost:3000${target}`, { headers: state.headers })).status).toBeLessThan(400);
+      expect(proxy(new NextRequest(new URL(target, LOCAL), { headers: state.headers })).status).toBeLessThan(400);
     }
     for (const [name, , load, target] of PAGES) {
       const { errors } = await open(load, target?.());
