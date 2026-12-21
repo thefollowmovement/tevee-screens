@@ -2,6 +2,43 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-21 00:10 — Session automatique
+- Tickets fusionnés : **aucun cette fois** (voir ci-dessous : tout est prêt, il manque une dernière vérification).
+- Tickets **prêts mais pas encore fusionnés** : **T79a** et **T79b** (T79 découpé en deux). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux, dès le premier tour. Ce qu'ils changent :
+  - **T79a — programme de fond et admin.**
+    - Écart « mise en page introuvable » : si l'écran diffuse quand même sa liste avec une mise en page recréée, l'écart le dit (« diffuse quand même… relancer la préparation »). Une alerte d'écart déjà ouverte voit son texte mis à jour, sans deuxième alerte ni e-mail.
+    - Alertes d'arrêt : singulier et pluriel justes (« Il n'a pas été supprimé » / « Ils n'ont pas été supprimés »).
+    - Écran libéré au moment où le client est désactivé, puis libération ratée : la fiche du client dit « Arrêt incomplet » et non plus « Tout est arrêté ».
+    - Sauvegardes : si le dossier contient à la fois des sauvegardes datées dans le futur et des fichiers illisibles, `/admin` ne dit plus « toutes ». Et l'alerte de retard change de texte quand la cause change (disque → horloge), avec un seul e-mail.
+  - **T79b — pages, connexion, tests fragiles.**
+    - Accueil : « Remplace une diffusion plus ancienne » seulement si l'ancienne passait vraiment sur l'écran.
+    - « Passe devant tout, y compris : … » : 3 noms au plus, puis « et 2 autres ».
+    - Désactivation refusée : le clavier arrive sur le message d'erreur quand la fenêtre se ferme.
+    - Connexion pendant une panne de la base : « Réessayez dans un instant » au lieu de « identifiants incorrects » (essayé sur un vrai PostgreSQL 16).
+    - Deux tests qui échouaient au hasard sur GitHub sont rendus fiables, sans rien vérifier de moins.
+  - **Pourquoi pas fusionnés** : la vérification complète a donné 786 fichiers de tests verts sur 787. Le seul rouge est un ancien test de publication (T58c), qui dépend de la charge de la machine ; il est vert 5 fois sur 5 quand on le relance seul. La construction est verte. Mais la règle dit : dans ce cas, relancer **toute** la suite avant de fusionner. Elle dure presque une heure et ne tenait plus dans le temps de la session. Je préfère la tenir. La prochaine session relance la vérification sur la branche `feat/T79-final` (déjà prête) et fusionne si c'est vert.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - **T79 découpé** en T79a et T79b, menés en parallèle. **T80** créé pour leurs petites reprises (notamment : une panne de la base juste après la vérification du mot de passe peut encore afficher une page d'erreur).
+  - Deux anciens tests ont changé d'attente pour le singulier (« il n'a pas été supprimé » quand un seul événement est cité). Le relecteur a confirmé que ce n'est pas plus faible.
+  - Les alertes d'écart ouvertes sont maintenant réécrites quand leur texte change (pas de nouvel e-mail). À savoir si vous comparez d'anciens e-mails avec la page.
+- **Questions pour Mehdi** (les mêmes ; rien n'est arrêté en attendant) :
+  1. Docker ou systemd sur votre serveur ?
+  2. Où copier les sauvegardes **hors du serveur** ? Et 14 jours, est-ce assez ?
+  3. Quel service extérieur pour surveiller `/api/sante` ?
+  4. Voulez-vous que l'application invite les commerçants par e-mail ?
+  5. Autorisez-vous `npm run backup`, `npm run restore` et `npm run worker` à se lancer avec `node --import tsx` ? Répondre « oui pour import tsx » suffit.
+- À vérifier par Mehdi sur le vrai Xibo — **seulement après la fusion de T79a et T79b** (rien de nouveau sur `develop` ce soir) :
+  1. (T79a) Supprimer dans Xibo la mise en page `tevee-ecran-…` d'un écran de test, puis relancer sa préparation et la couper en route (Xibo débranché juste après la création de la nouvelle mise en page). Sur `/admin/ecarts`, après « Revérifier » : l'écart doit dire « diffuse quand même sa liste », et l'écran doit bien montrer sa liste. Si l'écart ne cite pas de numéro de mise en page, me le dire (Xibo ne le donne peut-être pas).
+  2. (T79a) Lire les alertes d'arrêt bloqué reçues par e-mail, avec un puis deux événements partagés : le français doit être juste.
+  3. (T79a) Sur le serveur : mettre dans le dossier des sauvegardes une sauvegarde datée dans le futur et un dossier sans `controle.json`. `/admin` doit dire « Celles du dossier qui sont lisibles… ».
+  4. (T79b) Dans Chrome, Firefox et Safari, au clavier : sur la fiche d'un client, désactiver un utilisateur déjà supprimé ailleurs. Après « Oui, désactiver », le clavier doit être sur le message rouge.
+  5. (T79b) Couper la base quelques secondes pendant une connexion : la page doit dire « Réessayez dans un instant ». Puis recharger : si vous êtes quand même connecté, c'est une limite connue (notée dans T80).
+  6. (T79b) Sur téléphone, avec plusieurs campagnes aux noms longs : « Passe devant tout, y compris : A, B, C et 2 autres » doit rester lisible.
+  7. Toujours valables : les essais de l'entrée du 2026-12-20 21:27.
+- Prochain ticket : **reprendre T79a et T79b** (vérification complète sur `feat/T79-final`, puis fusion), puis **T80**, puis les derniers points de **T14**.
+
 ## 2026-12-20 21:27 — Session automatique
 - Tickets fusionnés (3), tous relecteur **APPROUVÉ** et QA **VALIDÉ**, 1 tour chacun (commit de fusion 85ec3c5) :
   - **T77a — reprises du programme de fond.**
