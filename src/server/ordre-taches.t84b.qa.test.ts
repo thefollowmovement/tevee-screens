@@ -46,7 +46,7 @@ const IDS = [
 ] as const;
 
 /** Joue `verifier` pour les quatre cas : identifiants dans un sens ou l'autre, insertion dans un ordre ou l'autre. */
-async function danstousLesSens(payload: Record<string, unknown>, ancienne: Tache, recente: Tache, verifier: (ids: { ancienne: string; recente: string }) => Promise<void>) {
+async function dansTousLesSens(payload: Record<string, unknown>, ancienne: Tache, recente: Tache, verifier: (ids: { ancienne: string; recente: string }) => Promise<void>) {
   for (const [idAncienne, idRecente] of IDS) {
     for (const inverse of [false, true]) {
       await f.handle.db.delete(jobs);
@@ -72,7 +72,7 @@ describe("QA T84b : la tâche la plus récente, à la microseconde", () => {
       ["failed", "pending", "running"],
       ["failed", "succeeded", undefined],
     ] as const) {
-      await danstousLesSens({ campaignId: campagne!.id }, { type: "sync_campaign", status: avant }, { type: "sync_campaign", status: apres }, async (ids) => {
+      await dansTousLesSens({ campaignId: campagne!.id }, { type: "sync_campaign", status: avant }, { type: "sync_campaign", status: apres }, async (ids) => {
         for (const i of [0, 1, 2]) expect(await etat(i), `${avant} puis ${apres}`).toBe(attendu);
         const lues = await f.data.jobs.list(f.ctx.a, { type: "sync_campaign" });
         expect(campaignJobHistory(lues).get(campagne!.id)!.map((j) => j.id)).toEqual([ids.recente, ids.ancienne]);
@@ -92,7 +92,7 @@ describe("QA T84b : la tâche la plus récente, à la microseconde", () => {
       [{ type: "upload_media", status: "failed" }, { type: "delete_media", status: "failed" }, "delete_failed"],
       [{ type: "delete_media", status: "failed" }, { type: "upload_media", status: "failed" }, "upload_failed"],
     ] as const) {
-      await danstousLesSens({ mediaId: m!.id }, avant, apres, async () => {
+      await dansTousLesSens({ mediaId: m!.id }, avant, apres, async () => {
         for (const ctx of contextes()) {
           expect((await mediaStateById(ctx, m!.id, deps)).state.kind).toBe(attendu);
           expect((await listLibrary(ctx, {}, deps)).find((l) => l.id === m!.id)?.state.kind).toBe(attendu);
@@ -122,11 +122,11 @@ describe("QA T84b : la tâche la plus récente, à la microseconde", () => {
   it("captures : échec récent signalé, nouvelle demande récente qui l'efface", async () => {
     const screenId = f.ids.screenA;
     const payload = { screenId };
-    await danstousLesSens(payload, { type: "screenshot", status: "succeeded" }, { type: "screenshot", status: "failed" }, async ({ recente }) => {
+    await dansTousLesSens(payload, { type: "screenshot", status: "succeeded" }, { type: "screenshot", status: "failed" }, async ({ recente }) => {
       for (const ctx of contextes()) expect((await loadScreenCard(ctx, screenId, NOW, { data: f.data })).captureFailureId).toBe(recente);
       await expect(loadScreenCard(f.ctx.b, screenId, NOW, { data: f.data })).rejects.toThrow();
     });
-    await danstousLesSens(payload, { type: "screenshot", status: "failed" }, { type: "screenshot", status: "running" }, async () => {
+    await dansTousLesSens(payload, { type: "screenshot", status: "failed" }, { type: "screenshot", status: "running" }, async () => {
       expect((await loadScreenCard(f.ctx.a, screenId, NOW, { data: f.data })).captureFailureId).toBeNull();
     });
   });
@@ -134,7 +134,7 @@ describe("QA T84b : la tâche la plus récente, à la microseconde", () => {
   it("publication d'un écran : jamais l'état de la précédente", async () => {
     const screenId = f.ids.screenA;
     for (const [avant, apres] of [["running", "failed"], ["failed", "running"], ["succeeded", "failed"], ["failed", "succeeded"]] as const) {
-      await danstousLesSens({ screenId }, { type: "publish", status: avant }, { type: "publish", status: apres }, async ({ recente }) => {
+      await dansTousLesSens({ screenId }, { type: "publish", status: avant }, { type: "publish", status: apres }, async ({ recente }) => {
         for (const ctx of contextes()) {
           const p = await getPublicationState(ctx, screenId, f.data);
           expect(p.jobId).toBe(recente);

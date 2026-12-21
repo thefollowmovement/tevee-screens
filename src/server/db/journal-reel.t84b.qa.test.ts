@@ -68,7 +68,7 @@ describe.skipIf(!POSTGRES_BIN)("QA T84b : vrai PostgreSQL", () => {
   async function sql<T extends Record<string, unknown>>(base: string, requete: string): Promise<T[]> {
     const client = postgres(pg.url(base), { max: 1, onnotice: () => {} });
     try {
-      return (await client.unsafe(requete)).map((r) => ({ ...r })) as T[];
+      return (await client.unsafe(requete)).map((r) => ({ ...r })) as unknown as T[];
     } finally {
       await client.end();
     }
@@ -169,7 +169,7 @@ describe.skipIf(!POSTGRES_BIN)("QA T84b : vrai PostgreSQL", () => {
     const faite = await lancer("backup", "ancienne");
     expect(faite.out).toMatch(/Sauvegarde terminée/);
     expect(faite.code).toBe(0);
-    const [{ folder }] = (await listBackups(env().BACKUP_DIR)) as [{ folder: string }];
+    const { folder } = (await listBackups(env().BACKUP_DIR))[0]!;
 
     await pg.creerBase("neuve");
     const cible = path.join(dossier, "stockage-neuf");
