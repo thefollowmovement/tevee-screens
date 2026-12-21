@@ -76,10 +76,12 @@ export interface CreateDatabaseOptions {
    */
   vierge?: boolean;
   /**
-   * PostgreSQL seulement (T81) : délai maximum d'une requête, en secondes,
-   * attente d'une connexion comprise. Au-delà, elle est annulée et lève
-   * `QUERY_TIMEOUT` ; si la base ne répond pas à l'annulation en 5 s, la
-   * connexion est fermée. Absent : aucun délai.
+   * PostgreSQL seulement (T81) : délai maximum d'une requête, en secondes.
+   * Hors transaction, il comprend l'attente d'une connexion libre ; pour une
+   * transaction, il compte à partir de `begin` et pour chaque requête :
+   * l'attente d'une connexion libre avant `begin` n'est pas bornée. Au-delà, la
+   * requête est annulée et lève `QUERY_TIMEOUT` ; si la base ne répond pas à
+   * l'annulation en 5 s, la connexion est fermée. Absent : aucun délai.
    */
   queryTimeoutSeconds?: number;
 }
