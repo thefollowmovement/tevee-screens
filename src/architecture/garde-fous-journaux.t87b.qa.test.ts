@@ -27,6 +27,14 @@ describe("QA T87b — journal-sans-erreur", () => {
     "console.error(rows.concat(errors).map((x) => x.detail));",
     "console.error(z.flattenError(error).map((x) => x.text));",
     'try {} catch (x) { console.error(util.inspect(x).split("\\n").map((line) => line.trim())); }',
+    // Tour 2 : l'erreur citée plus loin dans la chaîne, ou l'élément rendu sous une autre forme.
+    "console.error([first, ...errors].map((x) => x.detail).filter(Boolean).join());",
+    "console.error(Object.entries(errors).map(([champ, x]) => `${champ} ${x}`));",
+    "console.error(rows.map((r) => r.id).concat(errors).flatMap((x) => [x]));",
+    "console.error((await lire(error)).map((x) => ({ ...x })));",
+    "console.error(errors.map((x) => { const y = x; return y; }).map((y) => y.detail));",
+    "console.error(rows.filter((r) => r.error).map((...tout) => tout[0]));",
+    "console.error(errors.map(String).join());",
   ])("déjà refusé avant T87b, toujours refusé : %s", (source) => {
     expect(refused(source)).toBe(true);
   });
@@ -55,6 +63,8 @@ describe("QA T87b — journal-sans-erreur", () => {
     'for (const x of errors) { lire(x); console.error("Panne"); }',
     "rows.filter((r) => r.errors.length > 0).forEach((r) => console.error(r.id));",
     "console.error(rows.filter((r) => r.error).map((r) => r.id).join());",
+    'console.error(errors.map((x, i) => i), errors.map(() => "panne"));',
+    'console.error(util.inspect(error).split("\\n").map((line) => line.length));',
     "const { stdout, stderr } = await runTool(); console.log(stderr.length);",
     'process.stderr.on("error", () => {});',
     "const largeur = process.stdout.columns;",
