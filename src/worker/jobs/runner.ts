@@ -280,8 +280,9 @@ export async function runNextJob(
   /**
    * Échec définitif : écrit le job puis ouvre son alerte (une seule par tâche,
    * T12). `internalError` : détail d'une erreur imprévue, pour l'équipe Tevee.
+   * `teamDetail` (T87a) : texte de l'alerte à la place de `message`, que voit le commerçant.
    */
-  const fail = async (message: string, uncertain = false, internalError?: string, alert = true) => {
+  const fail = async (message: string, uncertain = false, internalError?: string, alert = true, teamDetail = message) => {
     await write({
       status: "failed",
       error: message,
@@ -293,7 +294,7 @@ export async function runNextJob(
     await openJobFailedAlert(
       deps,
       job,
-      internalError ? `${internalError}${uncertain ? " (résultat incertain : vérifier dans Xibo)" : ""}` : message,
+      internalError ? `${internalError}${uncertain ? " (résultat incertain : vérifier dans Xibo)" : ""}` : teamDetail,
       { internal: internalError !== undefined },
     );
   };
@@ -389,7 +390,7 @@ async function handleError(
   steps: JobStep[],
   error: unknown,
   write: (patch: Partial<typeof jobs.$inferInsert>) => Promise<void>,
-  fail: (message: string, uncertain?: boolean, internalError?: string) => Promise<void>,
+  fail: (message: string, uncertain?: boolean, internalError?: string, alert?: boolean, teamDetail?: string) => Promise<void>,
 ): Promise<void> {
   const { logger } = deps;
   logger.warn(`Tâche ${job.id} (${job.type}) en erreur : ${logNamedError(error)}`);
@@ -423,7 +424,7 @@ async function handleError(
       // Le détail de l'erreur interne va dans l'alerte (équipe Tevee), pas dans la tâche.
       await fail(INTERNAL_ERROR_FINAL, uncertain, errorMessage(error));
     } else {
-      await fail((error as Error).message, uncertain);
+      await fail((error as Error).message, uncertain, undefined, true, error instanceof XiboError ? error.teamDetail : undefined);
     }
     return;
   }
