@@ -2,6 +2,38 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-21 11:35 — Session automatique
+- Tickets fusionnés (2) : **T84a** et **T84b** (T84 découpé en deux, commit de fusion 1c51129). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux, au premier tour.
+  - **T84a — journal du serveur : les pages aussi.**
+    - Quand la base tombait pendant l'affichage d'une page, le journal du serveur pouvait contenir le texte cherché dans la médiathèque, des identifiants ou un e-mail. Ce n'est plus possible. Il reste seulement une phrase comme « Requête à la base (select media, clients) impossible : ECONNREFUSED. » et l'endroit du code.
+    - La protection est posée à un seul endroit, là où l'application ouvre la base : une nouvelle page est protégée sans rien faire. Les messages vus par les commerçants ne changent pas.
+    - Limite : un bug sans rapport avec la base est encore écrit en entier dans le journal. C'est noté dans T85.
+  - **T84b — ordres au hasard.**
+    - **Page Journal de l'équipe** : quand une action écrivait plusieurs lignes, elles s'affichaient dans un ordre tiré au sort. Maintenant, la dernière écrite est en premier. Les anciennes lignes gardent un ordre fixe, mais pas forcément le vrai : il n'avait jamais été enregistré.
+    - **États affichés** : deux tâches créées presque au même instant pouvaient être confondues (par exemple « en cours » au lieu d'un échec) pour une campagne, un média ou une capture. C'est corrigé.
+    - **Tests** : la base de test et le Xibo simulé se comportent mieux comme les vrais.
+    - **Test de restauration rouge une fois sur GitHub** : la cause la plus probable est l'ancien test, déjà corrigé par T83a. Je ne l'ai pas revu échouer (40 essais avant la correction, 40 après, tous verts). Rien n'indique un défaut de l'application.
+- **Vérification** : sur la version finale, lint, types et construction verts. Tests : 628 fichiers relancés ici, aucun rouge. Les 212 autres étaient passés au vert ici sur la version juste avant la dernière petite correction. GitHub a aussi joué **toute** la suite et la construction sur la version finale : tout est vert.
+  - En route, 4 tests de vidéo ont été rouges dans mon premier passage, à cause du faux `ffmpeg` déjà connu de cette machine. Avec le vrai, ils sont verts.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - Protéger la base à la source plutôt que page par page : un oubli devient impossible.
+  - Dater une ligne du journal à l'instant où elle est écrite, plutôt que d'ajouter une colonne de numéros.
+  - **T85** créé pour les petites reprises, sans urgence.
+- **Questions pour Mehdi** (les mêmes ; rien n'est arrêté en attendant) :
+  1. Docker ou systemd sur votre serveur ?
+  2. Où copier les sauvegardes **hors du serveur** ? Et 14 jours, est-ce assez ?
+  3. Quel service extérieur pour surveiller `/api/sante` ?
+  4. Voulez-vous que l'application invite les commerçants par e-mail ?
+  5. Autorisez-vous `npm run backup`, `npm run restore` et `npm run worker` à se lancer avec `node --import tsx` ? Répondre « oui pour import tsx » suffit.
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau, aucun appel à Xibo n'a changé. Toujours valables : l'envoi d'une image et d'une vidéo (entrée du 2026-12-21 09:40) et les deux essais de l'entrée du 2026-12-21 06:40.
+- À vérifier aussi, sans Xibo :
+  1. Avant de tester : `npm run db:migrate`. Il y a une petite mise à jour de la base (n° 0026), immédiate et sans effet sur les données. L'application refuse de démarrer sans elle.
+  2. Arrêter la base, puis ouvrir `/mediatheque?q=bonjour` : la page d'erreur est la même qu'avant, et « bonjour » n'apparaît pas dans le journal du serveur.
+  3. Ouvrir l'espace d'un client, puis le quitter, et regarder `/admin/journal` : l'action la plus récente est en haut.
+- Prochain ticket : **T85**, puis les derniers points de **T14**.
+
 ## 2026-12-21 09:40 — Session automatique
 - Tickets fusionnés (2) : **T83a** et **T83b** (T83 découpé en deux, commit de fusion 422eddb). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux.
   - **T83a — les tests qui échouaient au hasard.** Six tests étaient rouges de temps en temps. **L'application n'avait aucun défaut** : les causes étaient dans les tests.
