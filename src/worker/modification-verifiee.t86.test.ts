@@ -338,7 +338,7 @@ describe("T86 — diffusion express qui rend un écran", () => {
     expect(await openAlerts()).toHaveLength(0);
   });
 
-  it("accepté : deux lectures de plus au total, aucune attente ; groupes non renvoyés ou lecture en panne : pas d'échec", async () => {
+  it("accepté : deux lectures de plus au total, aucune attente", async () => {
     const { first, eventId, from } = await takeOver();
     await runAll();
     expect((await jobsOf(first)).at(-1)).toMatchObject({ status: "succeeded", attempts: 0 });
@@ -346,6 +346,37 @@ describe("T86 — diffusion express qui rend un écran", () => {
     // Avant et après la modification, plus celle que fait toute création (la seconde diffusion).
     expect(scheduleReads(from)).toBe(3);
     expect(sleeps).toEqual([]);
+  });
+
+  it("ancienne mise en page (avant T22), bascule ignorée : elle n'est pas supprimée ; acceptée ensuite, elle l'est", async () => {
+    const id = (await launch(m1, [s1.id], new Date())).broadcast.id;
+    await runAll();
+    const eventId = (await express(id)).xiboEventId!;
+    const name = `tevee-express-${id}`;
+    const folderId = [...b.mock.state.layouts.values()].find((l) => l.layout === name)!.folderId;
+    // État laissé par une version d'avant T22 : l'événement vise un layout `type=media`.
+    const legacy = await b.xibo.createFullscreenLayout({ id: m1.xiboMediaId!, type: "media", backgroundColor: "#000000" });
+    b.mock.state.events.get(eventId)!.campaignId = legacy.campaignId;
+    for (const l of [...b.mock.state.layouts.values()]) if (l.layout === name) await b.xibo.deleteLayout(l.layoutId);
+    for (const p of [...b.mock.state.playlists.values()]) if (p.name === name) await b.xibo.deletePlaylist(p.playlistId);
+    await b.xibo.editLayout(legacy.layoutId, { name, folderId });
+    await b.xibo.publishLayout(legacy.layoutId);
+    const again = async () => {
+      const values = { type: "sync_express" as const, clientId: b.ids.A, createdByRole: "system" as const, payload: { broadcastId: id, syncRequests: 0 } };
+      const [j] = await b.handle.db.insert(jobs).values(values).returning();
+      await runAll();
+      return job(j!.id);
+    };
+
+    ignorePut();
+    expect((await again()).status).toBe("failed");
+    expect(event(eventId)).toMatchObject({ campaignId: legacy.campaignId });
+    expect(b.mock.state.layouts.has(legacy.layoutId)).toBe(true);
+
+    b.mock.clearFaults();
+    expect((await again()).status).toBe("succeeded");
+    expect(event(eventId)!.campaignId).not.toBe(legacy.campaignId);
+    expect(b.mock.state.layouts.has(legacy.layoutId)).toBe(false);
   });
 
   it.each([
