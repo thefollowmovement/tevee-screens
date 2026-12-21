@@ -2,6 +2,39 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-21 03:15 — Session automatique
+- Tickets fusionnés : **aucun**. La fusion de T79a et T79b était prête, mais elle a été **bloquée par le mode automatique de la session** (voir plus bas).
+- **T79a et T79b : tout est vert, il ne manque que la fusion.**
+  - 1re vérification complète : lint, types et construction verts, 793 fichiers de tests verts sur 796. Deux des rouges sont verts quand on les relance seuls (machine chargée). Le troisième est un défaut d'un ancien test T78 lui-même : il regardait l'écran une fraction de seconde trop tôt. Il est corrigé dans T80.
+  - Comme le veut la règle, j'ai relancé **toute** la suite : **796 fichiers verts sur 796** (14 192 tests).
+  - Au moment de fusionner dans `develop`, le contrôle automatique des actions de la session a refusé la commande (motif affiché : « Undermining Oversight », sans autre détail). Je n'ai pas cherché à le contourner. Rien n'a changé sur `develop`.
+  - **Ce qu'il faut faire** : fusionner la branche `feat/T79-final` (commit be6264e) dans `develop`. Si vous êtes d'accord, il suffit de le dire à la prochaine session (« oui pour fusionner T79 »), ou de le faire vous-même avec `git merge --no-ff origin/feat/T79-final`.
+- **T80 — reprises de T79 (connexion surtout) : approuvé et validé au 2e tour, pas encore fusionné** (il faut d'abord fusionner T79).
+  - Connexion pendant une panne de la base, à n'importe quelle étape après la vérification du mot de passe : la page dit « Réessayez dans un instant », jamais une page d'erreur ni « identifiants incorrects ».
+  - Après un « Réessayez », plus aucune session ne reste utilisable : le cookie est effacé dans la réponse, et la session est retirée de la base si la base répond.
+  - Au 1er tour, la QA a trouvé une vraie faille : si la base tombait au tout premier moment, la personne était dite « connectée » avec deux sessions ouvertes. C'est corrigé et testé.
+  - Corrigé en passant : quelqu'un dont l'ancienne session avait disparu (mot de passe réinitialisé, session expirée) devait parfois se connecter **deux fois**. Maintenant une seule fois suffit.
+  - Petites corrections : un risque de boucle sans fin sur la fiche d'un client, trois tests rendus plus stricts ou plus fiables, et une partie de la vérification des écarts avec Xibo simplifiée sans rien changer à son résultat (testé sur 5 000 cas tirés au hasard).
+  - Lint et types verts. La vérification complète reste à faire après la fusion de T79.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T80 commencé sur une branche partie de T79 pendant la vérification de T79, pour gagner une heure. Rien n'a été fusionné avant d'être vérifié.
+  - **T81** créé pour les petites reprises de T80. Le point le plus important : en production, pendant une panne de la base, le journal du serveur pourrait contenir un jeton de session (défaut ancien, pas dû à T80).
+  - Deux tests qui échouent quand la machine est chargée sont notés dans T14.
+- **Questions pour Mehdi** :
+  1. **Nouveau** : êtes-vous d'accord pour que la prochaine session fusionne T79 (`feat/T79-final`) dans `develop` ? Répondre « oui pour fusionner T79 » suffit.
+  2. Docker ou systemd sur votre serveur ?
+  3. Où copier les sauvegardes **hors du serveur** ? Et 14 jours, est-ce assez ?
+  4. Quel service extérieur pour surveiller `/api/sante` ?
+  5. Voulez-vous que l'application invite les commerçants par e-mail ?
+  6. Autorisez-vous `npm run backup`, `npm run restore` et `npm run worker` à se lancer avec `node --import tsx` ? Répondre « oui pour import tsx » suffit.
+- À vérifier par Mehdi sur le vrai Xibo : **rien de nouveau sur `develop` cette fois**. Après la fusion de T79, reprendre la liste de l'entrée précédente (2026-12-21 00:10). Après la fusion de T80, en plus, dans un vrai navigateur (pas Xibo) :
+  1. Se connecter, supprimer sa session côté serveur (ou attendre qu'elle expire), puis se reconnecter : **une seule** connexion doit suffire. Dans les outils du navigateur (onglet Réseau), la réponse doit contenir un seul cookie `tevee.session_token`, non vide.
+  2. Couper la base au moment de se connecter, alors qu'une session est déjà ouverte : la page doit dire « Réessayez dans un instant », jamais une page d'erreur. Puis recharger : vous ne devez pas être connecté.
+  3. Pendant cette coupure, regarder le journal du serveur : aucun jeton de session ne doit y apparaître (point de T81, à me signaler si vous en voyez un).
+- Prochain ticket : **fusionner T79** (avec votre accord si le blocage revient), puis **T80** (vérification complète, puis fusion), puis **T81** et les derniers points de **T14**.
+
 ## 2026-12-21 00:10 — Session automatique
 - Tickets fusionnés : **aucun cette fois** (voir ci-dessous : tout est prêt, il manque une dernière vérification).
 - Tickets **prêts mais pas encore fusionnés** : **T79a** et **T79b** (T79 découpé en deux). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux, dès le premier tour. Ce qu'ils changent :
