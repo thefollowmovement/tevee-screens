@@ -141,6 +141,9 @@ async function caisseLeftUncleaned(to: "libre" | "B") {
     status: "failed",
     error: "Détail secret de B.",
     payload: { screenId: caisse!.id },
+    // T83a : toujours après les tâches de `followUpFailed`, même créée dans la même milliseconde
+    // (la base de test ne date pas plus finement ; à égalité, l'ordre serait tiré au sort).
+    createdAt: new Date(Date.now() + 1),
   });
   return caisse!.id;
 }
