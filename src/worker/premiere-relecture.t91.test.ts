@@ -365,6 +365,23 @@ describe("T91 — aucune des deux relectures ne dit rien : à jour, sans rien ef
     await expectClean(id, old, [s1]);
   });
 
+  it.each(STOPS)("mise à jour ratée, puis %s : comme avant T91, l'ancien contenu reste noté et part à la mise à jour suivante", async (_t, stop, restart) => {
+    const { id, old } = await created();
+    b.mock.control({ type: "http", path: "/api/schedule/*", method: "PUT", status: 503 });
+    expect((await edit(id, { mediaIds: [m2.id] })).status).toBe("failed");
+    b.mock.clearFaults();
+    await stop(id);
+    await runAll();
+    expect(await lastSync()).toMatchObject({ status: "succeeded" });
+    expect(contentsOf(id).events).toEqual([]);
+    expect(b.mock.state.campaigns.has(old)).toBe(true);
+    expect((await rowOf(id)).xiboPreviousCampaigns).toMatchObject([{ xiboCampaignId: old }]);
+    await restart();
+    if ((await rowOf(id)).status === "paused") await resumeCampaign(b.ctx.a, id, { data, now: NOW });
+    await runAll();
+    await expectClean(id, old, [s1]);
+  });
+
   it.each(STOPS)("%s sans ancien contenu : aucun appel de ménage à Xibo", async (_t, stop) => {
     const { id, old } = await created();
     const spies = (["listLayouts", "listLayoutsUsingPlaylist", "deleteCampaign", "deleteLayout", "deletePlaylist"] as const).map((m) => vi.spyOn(b.xibo, m));

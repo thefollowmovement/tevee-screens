@@ -19,8 +19,8 @@
 //   3. nettoyage : tout contenu `tevee-campagne-<id>-…` qui n'est plus le
 //      contenu actuel est supprimé (campagne Xibo, puis layouts, puis
 //      playlists dédiées).
-// En pause : événements supprimés, contenu actuel conservé (T91 : un ancien
-// contenu encore noté en base est retiré, au mieux).
+// En pause : événements supprimés, contenu actuel conservé (T91 : l'ancien
+// contenu gardé faute de visuel vérifié est retiré, au mieux).
 // Client désactivé (T32) : comme une pause, quel que soit le statut en base.
 // Suppression demandée : événements, puis contenu, puis la ligne en base.
 // Dans les trois cas, les événements NON enregistrés en base qui visent l'un
@@ -618,11 +618,13 @@ async function cleanupContent(c: Ctx, keep: Content, recorded: number[]): Promis
 
 /**
  * T91 : pause ou client désactivé, une fois les passages retirés : retire
- * l'ancien contenu encore noté en base (campagnes Xibo précédentes, ou layouts
- * en plus de ceux du contenu actuel). Le contenu ACTUEL est gardé pour la
- * reprise. Rien de noté → aucun appel à Xibo. Au mieux : les écrans sont déjà
- * arrêtés, donc un échec n'est qu'une ligne au journal du worker ; les restes
- * demeurent notés pour le ménage suivant.
+ * l'ancien contenu gardé par une mise à jour « à jour » au visuel non vérifié,
+ * reconnu aux layouts notés en plus de ceux du contenu actuel. Le contenu
+ * ACTUEL est gardé pour la reprise. Aucun layout en trop → aucun appel à Xibo :
+ * après une mise à jour RATÉE, les restes (campagnes Xibo précédentes) partent,
+ * comme avant T91, à la reprise, à la mise à jour ou à la suppression. Au mieux :
+ * les écrans sont déjà arrêtés, donc un échec n'est qu'une ligne au journal du
+ * worker ; les restes demeurent notés pour le ménage suivant.
  */
 async function cleanupAfterStop(c: Ctx): Promise<void> {
   const { xiboCampaignId, xiboContentKey: key, xiboLayoutIds: layoutIds } = c.campaign;
@@ -630,7 +632,7 @@ async function cleanupAfterStop(c: Ctx): Promise<void> {
   // `sync` quand le visuel n'est pas vérifié). Contenu d'avant T22 : tous les layouts notés sont les siens.
   const count = key?.startsWith(`${CONTENT_FORMAT}:`) ? key.split(",").length : layoutIds.length;
   const current = layoutIds.slice(0, count);
-  if (current.length === layoutIds.length && readPreviousCampaigns(c.campaign.xiboPreviousCampaigns).length === 0) return;
+  if (current.length === layoutIds.length) return;
   try {
     const name = xiboCampaignName(c.campaign.id, key);
     const folder = await findClientFolder(c.xibo, c.clientId);
