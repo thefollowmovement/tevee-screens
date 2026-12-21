@@ -8,7 +8,7 @@
 // - réponses anormales vues par le worker (autre id, liste non vide, HTML) :
 //   échec visible, sans doublon ni suppression ; 401 → nouveau jeton ; délai et
 //   réponse perdue → reprise sans doublon ;
-// - PUT qui répond `[]` mais que Xibo a ignoré : risque documenté (`it.fails`) ;
+// - PUT qui répond `[]` mais que Xibo a ignoré : jamais « à jour » (corrigé par T86) ;
 // - diffusion express : reprise partielle par PUT avec chaque forme de réponse,
 //   puis « Arrêter ».
 import { eq } from "drizzle-orm";
@@ -511,7 +511,7 @@ describe("QA T21 — réponses anormales à PUT /schedule vues par le worker", (
 });
 
 // ---------------------------------------------------------------------------
-describe("QA T21 — PUT qui répond `[]` mais que Xibo a ignoré (risque : aucune relecture)", () => {
+describe("QA T21 — PUT qui répond `[]` mais que Xibo a ignoré (T86 : événement relu)", () => {
   let s1: typeof screens.$inferSelect;
   let m1: typeof media.$inferSelect;
   let m2: typeof media.$inferSelect;
@@ -545,24 +545,24 @@ describe("QA T21 — PUT qui répond `[]` mais que Xibo a ignoré (risque : aucu
     return { id: campaign.id, eventId, jobId: j.id };
   }
 
-  it("constat actuel : la campagne est déclarée « à jour » alors que Xibo a gardé l'ancien horaire", async () => {
+  it("T86 : Xibo a gardé l'ancien horaire → échec visible, événement ni supprimé ni doublé", async () => {
     const { id, eventId, jobId } = await ignoredPut({ startTime: "08:00", endTime: "09:00" });
     expect(b.mock.state.events.get(eventId)).toMatchObject({ fromDt: "2026-12-01 17:00:00", toDt: "2026-12-01 19:00:00" });
-    expect((await job(jobId)).status).toBe("succeeded");
-    expect(await syncState(b.ctx.a, id)).toBeNull();
+    expect((await job(jobId)).status).toBe("failed");
+    const sync = await syncState(b.ctx.a, id);
+    expect(sync?.kind).toBe("failed");
+    expect(JSON.stringify(sync)).not.toMatch(JARGON);
+    expect((await recorded(id)).map((r) => r.xiboEventId)).toEqual([eventId]);
   });
 
-  // Risque documenté (non bloquant, conforme au brief T21 : le code ne relit pas
-  // l'événement après un PUT). Si un jour la synchro relit l'événement, ce test
-  // passera et `it.fails` le signalera : le remplacer alors par `it`.
-  it.fails("souhaité : un PUT ignoré par Xibo (horaire inchangé) ne doit pas finir en « à jour »", async () => {
+  it("un PUT ignoré par Xibo (horaire inchangé) ne doit pas finir en « à jour »", async () => {
     const { id, jobId } = await ignoredPut({ startTime: "08:00", endTime: "09:00" });
     const fini = await job(jobId);
     const sync = await syncState(b.ctx.a, id);
     expect(fini.status === "succeeded" && sync === null).toBe(false);
   });
 
-  it.fails("souhaité : changement de design ignoré par Xibo → la campagne ne doit pas finir « à jour » sans événement", async () => {
+  it("changement de design ignoré par Xibo → la campagne ne doit pas finir « à jour » sans événement", async () => {
     const { id, jobId } = await ignoredPut({ mediaIds: [m2.id] });
     // L'événement visait l'ancien contenu, supprimé au nettoyage : l'écran n'a plus la campagne.
     const c = (await campaignRow(id))!;

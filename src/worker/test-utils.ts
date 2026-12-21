@@ -123,6 +123,7 @@ export async function createBench(
       syncIntervalMs: 1,
       screenshotWaitMs: 1000,
       screenshotPollMs: 20,
+      scheduleRecheckMs: 0,
       // Éteints : les tests ne dépendent pas de la place libre de la machine (T66).
       storageLimits: { lowFreeBytes: 0, reserveBytes: 0 },
       ...config,

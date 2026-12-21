@@ -46,6 +46,8 @@ export interface WorkerConfig {
   publishInlineWaitMs: number;
   /** T50 : délai avant la lecture suivante de l'écran, une fois la main rendue. */
   publishRecheckMs: number;
+  /** T86 : attente avant de relire un événement que Xibo semble ne pas avoir modifié (réponse en cache). */
+  scheduleRecheckMs: number;
   /**
    * Réconciliation base ↔ Xibo (T13a) : intervalle entre deux vérifications
    * (RECONCILE_INTERVAL_MS, défaut 15 min). Lecture seule côté Xibo.
@@ -81,6 +83,7 @@ export const DEFAULT_WORKER_CONFIG: Omit<WorkerConfig, "storageDir"> = {
   publishPollMs: 5_000,
   publishInlineWaitMs: 10_000,
   publishRecheckMs: 10_000,
+  scheduleRecheckMs: 2_000,
   reconcileIntervalMs: 15 * 60_000,
   mediaConversionWaitMs: 15 * 60_000,
   mediaConversionRecheckMs: 20_000,
