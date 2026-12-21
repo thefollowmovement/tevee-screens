@@ -237,6 +237,7 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
             ),
           )
           .orderBy(desc(jobs.createdAt), desc(jobs.id));
+  const lastSyncStatus = (campaignId: string) => campaignJobs.find((j) => j.campaignId === campaignId)?.status;
   const expectedCampaigns: ExpectedCampaign[] = campaignRows.map((c) => ({
     campaignId: c.id,
     name: c.name,
@@ -250,7 +251,8 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
       targeted.has(c.id) &&
       campaignState(c, c.status, now).kind !== "ended",
     syncInProgress: campaignSyncing.has(c.id),
-    lastSyncSucceeded: campaignJobs.find((j) => j.campaignId === c.id)?.status === "succeeded",
+    lastSyncSucceeded: lastSyncStatus(c.id) === "succeeded",
+    lastSyncFailed: lastSyncStatus(c.id) === "failed",
     recordedEventIds: onGroup
       .filter((r) => r.campaignId === c.id)
       .map((r) => r.eventId)
