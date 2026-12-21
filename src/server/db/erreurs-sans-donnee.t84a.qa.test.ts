@@ -59,12 +59,15 @@ function codes(error: unknown): unknown[] {
   return found;
 }
 function expectClean(error: unknown): asserts error is Error {
-  expect(error).toBeInstanceOf(Error);
+  if (!(error instanceof Error)) throw new Error("ce n'est pas une erreur");
   expect(everything(error)).not.toMatch(LEAK);
   expect(JSON.stringify(error)).not.toMatch(LEAK);
   expect(String(error)).toMatch(/Requête à la base \([^)]+\) impossible : /);
   // Toute propriété, cachée ou symbole, elle-même ou héritée d'une classe de Drizzle.
-  expect(Reflect.ownKeys(error as object).filter((key) => !["stack", "message", "code", "severity", "cause"].includes(String(key)))).toEqual([]);
+  const own = Reflect.ownKeys(error as object).filter((key) => !["stack", "message", "code", "severity", "cause"].includes(String(key)));
+  // Sans code, le nom d'origine est gardé (« RangeError ») : un nom de classe, jamais autre chose.
+  expect(own).toEqual(errorCode(error) === null && error.name !== "Error" ? ["name"] : []);
+  expect(error.name).toMatch(/^[A-Za-z]{0,40}Error$/);
   expect(Object.getPrototypeOf(error)).toBe(Error.prototype);
 }
 
