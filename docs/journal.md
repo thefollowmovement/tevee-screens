@@ -2,7 +2,7 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
-## 2026-12-21 11:35 — Session automatique
+## 2026-12-21 12:36 — Session automatique
 - Tickets fusionnés (2) : **T84a** et **T84b** (T84 découpé en deux, commit de fusion 1c51129). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux, au premier tour.
   - **T84a — journal du serveur : les pages aussi.**
     - Quand la base tombait pendant l'affichage d'une page, le journal du serveur pouvait contenir le texte cherché dans la médiathèque, des identifiants ou un e-mail. Ce n'est plus possible. Il reste seulement une phrase comme « Requête à la base (select media, clients) impossible : ECONNREFUSED. » et l'endroit du code.
