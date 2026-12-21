@@ -65,6 +65,24 @@ describe("T84b : tâches créées dans la même milliseconde", () => {
     expect(campaignSync(derniere)?.kind).toBe("failed");
   });
 
+  it("campagne, dates vraiment égales : l'identifiant départage, quel que soit l'ordre d'écriture", async () => {
+    const createdAt = new Date(INSTANT);
+    const lignes = (["a", "b"] as const).map((id) => ({
+      id,
+      clientId: f.ids.A,
+      type: "sync_campaign" as const,
+      status: id === "a" ? ("failed" as const) : ("running" as const),
+      payload: { campaignId: "c1" },
+      createdAt,
+    }));
+    for (const ordre of [lignes, lignes.toReversed()]) {
+      await f.handle.db.delete(jobs);
+      for (const l of ordre) await f.handle.db.insert(jobs).values(l);
+      const lues = await createDataAccess(f.handle.db).jobs.list(ctx.a, { type: "sync_campaign" });
+      expect(latestCampaignJobs(lues).get("c1")?.id).toBe("b");
+    }
+  });
+
   it("média : la dernière tâche avant la tâche active plus ancienne", async () => {
     await creer([
       { id: "z", type: "upload_media", status: "waiting", payload: { mediaId: "m1" } },
