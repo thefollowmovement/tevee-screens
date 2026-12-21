@@ -10,16 +10,14 @@
 // express en cours ou à faire, la portée concernée est SAUTÉE (`skipped`) :
 // aucun écart n'y est signalé, et les alertes déjà ouvertes sur cette portée
 // ne sont ni ouvertes ni fermées. Même chose pour une campagne active dont la
-// dernière mise à jour a échoué (T51), et pour le seul passage d'une campagne
-// plus attendue dont la dernière mise à jour a échoué (T88). Portées
-// (hiérarchiques, sautées par préfixe) :
+// dernière mise à jour a échoué (T51). Portées (hiérarchiques, sautées par préfixe) :
 //   objects                       objets dédiés de l'écran
 //   widgets                       contenu publié de la playlist dédiée
 //   events                        tout le planning du groupe dédié
 //   events:always                 événement « toujours » de l'écran
 //   events:campaign:<id>          passage d'une campagne sur l'écran
 //   events:campaign:<id>:update   ce passage est-il à jour ? (jamais d'écart : seulement
-//                                 sautée, quand la dernière mise à jour a échoué, T51, T88)
+//                                 sautée, quand la dernière mise à jour a échoué, T51)
 //   events:express:<id>           diffusion express sur l'écran
 //   events:orphans                événements inconnus de notre base
 //
@@ -76,8 +74,6 @@ export interface ExpectedCampaign {
   syncInProgress: boolean;
   /** La dernière tâche `sync_campaign` de cette campagne a réussi. */
   lastSyncSucceeded: boolean;
-  /** T88 : elle a échoué. Absent ou faux : réussie, en cours, ou aucune tâche connue. */
-  lastSyncFailed?: boolean;
   /** Événements Xibo enregistrés pour cette campagne sur le groupe dédié de l'écran. */
   recordedEventIds: number[];
 }
@@ -406,11 +402,6 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
       skipped.push(scope);
       continue;
     }
-    // T88 : plus attendue (en pause, terminée, en suppression, retirée de
-    // l'écran, client désactivé), mais sa dernière mise à jour a échoué : un
-    // passage a pu rester → jamais « aucun écart ». `:update` seulement : une
-    // alerte « passage absent » d'avant la pause se ferme quand même.
-    if (!c.expected && c.lastSyncFailed) skipped.push(`${scope}:update`);
     if (inactive) {
       const left = c.recordedEventIds.filter((id) => present.has(id));
       if (left.length > 0) {
