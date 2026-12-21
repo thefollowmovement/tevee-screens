@@ -13,15 +13,15 @@ export type CampaignSync = { kind: "running"; note?: string } | { kind: "failed"
 
 const ACTIVE_JOB = new Set(["pending", "running", "waiting"]);
 
-/** Ordre « plus récente d'abord » ; à `createdAt` égal, `id` départage (ordre stable). */
-function newestFirst(a: Job, b: Job): number {
-  return b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
-}
-
-/** Tâches `sync_campaign` de chaque campagne, de la plus récente à la plus ancienne (tâches lues en une fois). */
+/**
+ * Tâches `sync_campaign` de chaque campagne, de la plus récente à la plus ancienne.
+ * `jobs` : lues en une fois, dans l'ordre de `jobs.list` (la plus récente d'abord).
+ * T84b : cet ordre vient de la base, qui connaît la microseconde ; il n'est pas
+ * refait ici, où une `Date` s'arrête à la milliseconde.
+ */
 export function campaignJobHistory(jobs: readonly Job[]): Map<string, Job[]> {
   const result = new Map<string, Job[]>();
-  for (const job of [...jobs].sort(newestFirst)) {
+  for (const job of jobs) {
     const campaignId = job.payload.campaignId;
     if (typeof campaignId !== "string") continue;
     const list = result.get(campaignId);
@@ -31,7 +31,7 @@ export function campaignJobHistory(jobs: readonly Job[]): Map<string, Job[]> {
   return result;
 }
 
-/** Dernière tâche `sync_campaign` de chaque campagne (tâches lues en une fois). */
+/** Dernière tâche `sync_campaign` de chaque campagne (mêmes `jobs`, dans le même ordre). */
 export function latestCampaignJobs(jobs: readonly Job[]): Map<string, Job> {
   return new Map([...campaignJobHistory(jobs)].map(([id, list]) => [id, list[0]!]));
 }

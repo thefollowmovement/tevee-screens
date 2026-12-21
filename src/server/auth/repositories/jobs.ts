@@ -245,6 +245,7 @@ export function failedDeleteMediaJobsCondition(clientId: string, mediaId: string
  */
 export function jobsRepository(db: Database) {
   return {
+    /** De la plus récente à la plus ancienne, à la microseconde (T84b) : ne pas retrier avec `createdAt`, une `Date` s'arrête à la milliseconde. */
     async list(
       ctx: AccessContext,
       options: { type?: JobType; activeOnly?: boolean; createdSince?: Date } = {},
@@ -261,7 +262,7 @@ export function jobsRepository(db: Database) {
             options.createdSince ? gte(jobs.createdAt, options.createdSince) : undefined,
           ),
         )
-        .orderBy(desc(jobs.createdAt));
+        .orderBy(desc(jobs.createdAt), desc(jobs.id));
     },
 
     get(ctx: AccessContext, id: string): Promise<Job> {
@@ -334,9 +335,8 @@ export function jobsRepository(db: Database) {
       ]);
       const byId = new Map<string, Job>();
       for (const job of [...latest, ...active]) byId.set(job.id, job);
-      return [...byId.values()].sort(
-        (a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
-      );
+      // Même milliseconde : ordre d'arrivée gardé (tri stable), la dernière tâche avant la tâche active plus ancienne (T84b).
+      return [...byId.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     },
 
     create(ctx: AccessContext, input: JobCreate): Promise<Job> {

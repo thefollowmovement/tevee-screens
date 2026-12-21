@@ -233,7 +233,8 @@ async function loadCaptureJobs(data: DataAccess, context: AccessContext, now: Da
   ]);
   const byId = new Map<string, Job>();
   for (const job of [...recent, ...active]) byId.set(job.id, job);
-  return [...byId.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
+  // Même milliseconde : ordre de la base gardé (tri stable), elle connaît la microseconde (T84b).
+  return [...byId.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
 /** Réglages communs des lectures d'état ; `heartbeat` : signe de vie déjà lu par la page (T65), sinon relu ici. */
