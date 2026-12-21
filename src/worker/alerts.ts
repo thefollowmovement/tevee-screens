@@ -282,6 +282,33 @@ async function reopenHandledExpressAlert(
 }
 
 /**
+ * T89 : retrait d'une diffusion « en échec » redemandé par l'équipe (arrêt d'un
+ * client désactivé, ou sa relance) et encore raté : une alerte ouverte pour un
+ * retrait précédent de cette diffusion suffit.
+ */
+async function hasOpenRemovalAlert(
+  deps: Pick<AlertDeps, "db">,
+  job: Pick<Job, "type" | "clientId">,
+  payload: Record<string, unknown>,
+): Promise<boolean> {
+  const broadcastId = safeId(payload.broadcastId);
+  if (job.type !== "sync_express" || payload[EXPRESS_AFTER_FAILURE_KEY] !== true || !broadcastId || !job.clientId) return false;
+  const [open] = await deps.db
+    .select({ id: alerts.id })
+    .from(alerts)
+    .where(
+      and(
+        eq(alerts.type, JOB_FAILED_ALERT),
+        eq(alerts.clientId, job.clientId),
+        eq(alerts.resolved, false),
+        syncSubjectCondition(job, "broadcastId", broadcastId, payload),
+      ),
+    )
+    .limit(1);
+  return open !== undefined;
+}
+
+/**
  * Ouvre l'alerte d'une tâche en échec définitif (une seule ouverte par tâche).
  * `technical` : détail pour l'équipe Tevee (erreur de la tâche, erreur interne).
  * Ne lève jamais d'erreur.
@@ -301,6 +328,7 @@ export async function openJobFailedAlert(
     if (job.type === "sync_express" && payload[EXPRESS_AUTO_RETRY_KEY] === true) {
       return await reopenHandledExpressAlert(deps, job);
     }
+    if (!options.internal && (await hasOpenRemovalAlert(deps, job, payload))) return;
     const details: Record<string, unknown> = { jobId: job.id, jobType: job.type };
     const mediaId = safeId(payload.mediaId);
     const screenId = safeId(payload.screenId);
@@ -337,7 +365,8 @@ export async function openJobFailedAlert(
  * résout aussi les alertes d'envoi de ce média. Campagne et diffusion express
  * (T14j) : même règle avec la même campagne / la même diffusion, sauf pour un
  * retrait après échec (`afterFailure`) : la diffusion reste « en échec », il
- * ne ferme que sa propre alerte. Nouvel essai automatique d'un retrait (T53) :
+ * ne ferme que les alertes des retraits après échec (la sienne et, T89, celles
+ * d'avant), jamais celle du lancement. Nouvel essai automatique d'un retrait (T53) :
  * il n'a pas d'alerte à lui, il ferme celles des retraits ratés avant lui (et,
  * si la diffusion n'est pas « en échec », toutes celles de la diffusion). Ne
  * lève jamais d'erreur.
@@ -384,8 +413,9 @@ export async function resolveJobAlerts(
  * (même type de tâche, même campagne ou diffusion). Les alertes ouvertes avant
  * T14j n'ont pas le sujet dans `details` : il est relu dans le payload de leur
  * tâche (`details.jobId`). `undefined` (rien d'autre que la tâche elle-même)
- * sans identifiant valide ou pour un retrait après échec (sauf nouvel essai
- * automatique, T53 : voir `resolveJobAlerts`).
+ * sans identifiant valide. Retrait après échec : seulement les alertes d'autres
+ * retraits après échec (T89), ou, pour un nouvel essai automatique (T53), aussi
+ * toutes celles d'une diffusion qui n'est pas « en échec » (`resolveJobAlerts`).
  */
 function syncSubjectCondition(
   job: Pick<Job, "type">,
@@ -396,12 +426,14 @@ function syncSubjectCondition(
   if (!subjectId) return undefined;
   const express = job.type === "sync_express";
   const autoRetry = express && payload[EXPRESS_AUTO_RETRY_KEY] === true;
-  if (express && payload[EXPRESS_AFTER_FAILURE_KEY] === true && !autoRetry) return undefined;
-  const removalAlert = or(
-    sql`EXISTS (SELECT 1 FROM ${jobs} j WHERE j.id = ${alerts.details} ->> 'jobId'
-      AND j.payload ->> ${EXPRESS_AFTER_FAILURE_KEY}::text = 'true')`,
-    sql`EXISTS (SELECT 1 FROM ${expressBroadcasts} b WHERE b.id = ${subjectId} AND b.status <> 'failed')`,
-  );
+  const afterFailure = express && payload[EXPRESS_AFTER_FAILURE_KEY] === true;
+  const ofRemoval = sql`EXISTS (SELECT 1 FROM ${jobs} j WHERE j.id = ${alerts.details} ->> 'jobId'
+      AND j.payload ->> ${EXPRESS_AFTER_FAILURE_KEY}::text = 'true')`;
+  const removalAlert = autoRetry
+    ? or(ofRemoval, sql`EXISTS (SELECT 1 FROM ${expressBroadcasts} b WHERE b.id = ${subjectId} AND b.status <> 'failed')`)
+    : afterFailure
+      ? ofRemoval
+      : undefined;
   const legacy = sql`EXISTS (
     SELECT 1 FROM ${jobs} j
     WHERE j.id = ${alerts.details} ->> 'jobId' AND j.type = ${job.type} AND j.payload ->> ${key}::text = ${subjectId}
@@ -412,7 +444,7 @@ function syncSubjectCondition(
       sql`${alerts.details} ->> ${key}::text = ${subjectId}`,
       and(sql`${alerts.details} ->> ${key}::text IS NULL`, legacy),
     ),
-    autoRetry ? removalAlert : undefined,
+    removalAlert,
   );
 }
 
