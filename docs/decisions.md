@@ -1983,3 +1983,12 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
 - **Retraits à prévoir** : au-delà de 100 par passage, les plus anciennes fins d'abord, puis par identifiant (remplace la parenthèse de T56 « l'ordre n'a jamais été fixé »).
 - **Limite** (ticket T89) : une diffusion « en échec » au lancement (réponse de Xibo perdue) n'est pas suivie par la désactivation ; la fiche peut dire « Tout est arrêté » alors qu'elle passe encore, jusqu'à la réussite de l'essai automatique ou la fin de la diffusion.
 - Pas de migration, pas de nouveau texte. **Tests** : `arret-incomplet.t88`, `express-alerte.t88` (dans `src/worker/`).
+
+## 2026-12-21 — T90a : visuel semblant ignoré, puis seconde relecture qui ne dit rien
+- **Le problème** (reste de T87a) : après un changement de visuel, l'ancien semblait encore visé, et la seconde lecture répondait sans dire quel visuel est visé (liste vide, passage absent, valeur illisible, lignes contradictoires). La campagne finissait « à jour » et l'ancien contenu était effacé, peut-être encore à l'écran.
+- **Maintenant** : même traitement que la panne de T87a. Nouvel essai, puis « en échec » au troisième avec le message habituel. L'ancien contenu n'est effacé que si la seconde lecture montre clairement un autre visuel, ou si aucun ancien visuel n'était soupçonné.
+- **L'essai suivant relit tout** : modification prise → « à jour » et ménage fait ; passage disparu de Xibo → recréé avec le nouveau visuel, un seul par écran.
+- **Plusieurs écrans** : si l'un d'eux a gardé l'ancien visuel de façon prouvée, l'alerte précise de T87a est gardée, même si le passage d'un autre écran est absent.
+- **Pas de faux échec général** : la seconde lecture n'a lieu qu'en cas de soupçon à la première. Si Xibo ne rendait jamais rien avec ses filtres (écrans et type), une modification prise et bien relue finirait toujours « à jour » du premier coup. Il faudrait en plus trois essais de suite avec une ancienne réponse en cache pour échouer à tort.
+- **Inchangé** : horaire seul en doute → « à jour » (T86). Diffusion express : même défaut possible, mais seulement pour une diffusion créée avant T22 (ancienne mise en page) ; elles sont toutes terminées, donc pas de correction.
+- `ignoredChanges` ne servait plus qu'aux tests : la fonction est maintenant dans le fichier de test, avec les mêmes vérifications.

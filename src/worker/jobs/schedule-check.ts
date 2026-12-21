@@ -104,6 +104,11 @@ function common(rows: readonly XiboScheduleEvent[], read: (row: XiboScheduleEven
   return values.size === 1 ? [...values][0] : undefined;
 }
 
+const contentOfRow = (row: XiboScheduleEvent) => readXiboId(row.campaignId)?.toString();
+
+/** Contenu (le visuel) visé par un événement ; `undefined` : absent, illisible ou lignes contradictoires (T90a). */
+export const readContent = (rows: readonly XiboScheduleEvent[]) => common(rows, contentOfRow);
+
 /** Nom du contenu visé (le visuel) parmi les valeurs gardées. */
 const CONTENT = "campagne Xibo n°";
 
@@ -118,9 +123,6 @@ export const keepsOldContent = (kept: readonly KeptValue[]) => kept.some((k) => 
 
 /** Pour le journal du worker : « début 2026-12-01T17:00 ». */
 export const keptForLog = (kept: readonly KeptValue[]) => kept.map((k) => `${k.name} ${k.value}`);
-
-/** Comme `keptValues`, en texte pour le journal. */
-export const ignoredChanges = (...args: Parameters<typeof keptValues>): string[] => keptForLog(keptValues(...args));
 
 /**
  * Anciennes valeurs encore en place ; `[]` : aucune preuve que la
@@ -142,7 +144,7 @@ export function keptValues(
   };
   const found: KeptValue[] = [];
   // Un numéro de campagne Xibo n'a qu'une lecture possible : pas besoin de `sent`.
-  const content = unchanged((e) => readXiboId(e.campaignId)?.toString());
+  const content = unchanged(contentOfRow);
   if (content !== undefined && content !== String(wanted.campaignId)) found.push({ name: CONTENT, value: content });
   for (const field of TIMING_FIELDS) {
     const expected = field.wanted(wanted);

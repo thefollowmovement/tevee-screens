@@ -105,7 +105,7 @@ import { logError, logJsonValue, logValue } from "../log-text";
 import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
-import { ignoredTeamText, keepsOldContent, keptForLog, keptForTeam, keptValues, type ScheduleTiming } from "./schedule-check";
+import { ignoredTeamText, keepsOldContent, keptForLog, keptForTeam, keptValues, readContent, type ScheduleTiming } from "./schedule-check";
 
 /** Préfixe stable de tous les objets Xibo d'une campagne. */
 export function campaignObjectPrefix(campaignId: string): string {
@@ -870,10 +870,14 @@ async function sentTimings(c: Ctx): Promise<{ group: number; schedule: ScheduleT
  * place (`keptValues`) peut venir d'une réponse en cache : une seule autre
  * lecture, après une courte attente et avec d'autres filtres. Toujours là →
  * erreur : la tâche réessaie, puis finit en échec avec son alerte. Événement
- * absent, valeur illisible ou lecture en panne : on ne conclut pas. T87a,
- * seule exception : l'ancien VISUEL semblait encore visé et la seconde lecture
- * est en panne → comme toute panne de Xibo, la tâche réessaie. Finir ici
+ * absent, valeur illisible ou lecture en panne : on ne conclut pas, la tâche
+ * continue. Seule exception, l'ancien VISUEL semblait encore visé : finir ici
  * effacerait l'ancien contenu (`cleanupContent`), peut-être encore à l'écran.
+ * Il faut alors que la seconde lecture montre clairement un autre visuel. Si
+ * elle est en panne (T87a), ou ne le dit pas (T90a : événement absent, visuel
+ * illisible, lignes contradictoires), la tâche réessaie comme pour toute panne
+ * de Xibo. L'essai suivant relit tout : modification prise → à jour ;
+ * événement disparu → recréé (`syncEvents`).
  */
 async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboScheduleEvent[]): Promise<void> {
   const rowsOf = (rows: XiboScheduleEvent[], eventId: number) => rows.filter((e) => readXiboId(e.eventId) === eventId);
@@ -894,6 +898,10 @@ async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboSchedule
     );
     return;
   }
+  /** Événements dont l'ancien visuel semblait encore visé. */
+  const oldContent = suspects.filter((u) => keepsOldContent(ignored(u, read)));
+  const contentUnverified = (reason: string) =>
+    new XiboUnavailableError(`Changement de visuel non vérifié, ancien contenu gardé (${reason}).`, { operation: "GET /schedule" });
   await c.run.deps.sleep(c.run.deps.config.scheduleRecheckMs);
   let again: XiboScheduleEvent[];
   try {
@@ -902,17 +910,16 @@ async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboSchedule
       eventTypeId: XIBO_EVENT_TYPE.campaign,
     });
   } catch (error) {
-    if (suspects.some((u) => keepsOldContent(ignored(u, read)))) {
-      throw new XiboUnavailableError(
-        `Changement de visuel non vérifié, ancien contenu gardé (planning illisible : ${logError(error)}).`,
-        { operation: "GET /schedule" },
-      );
-    }
+    if (oldContent.length > 0) throw contentUnverified(`planning illisible : ${logError(error)}`);
     warnOf(c)(`événements modifiés non vérifiés (planning illisible : ${logError(error)}).`);
     return;
   }
   const proofs = suspects.map((u) => ({ ...u, kept: ignored(u, again) })).filter((u) => u.kept.length > 0);
-  if (proofs.length === 0) return;
+  if (proofs.length === 0) {
+    const unknown = oldContent.filter((u) => readContent(rowsOf(again, u.eventId)) === undefined);
+    if (unknown.length === 0) return;
+    throw contentUnverified(`événement(s) Xibo n° ${unknown.map((u) => u.eventId).join(", ")} absent(s) ou au visuel illisible à la seconde lecture`);
+  }
   const detail = proofs.map((u) => `n° ${u.eventId} (groupe d'écrans ${u.groupId}) toujours à : ${keptForLog(u.kept).join(", ")}`);
   throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification d'événements : ${detail.join(" ; ")}.`, {
     operation: "PUT /schedule/{eventId}",
