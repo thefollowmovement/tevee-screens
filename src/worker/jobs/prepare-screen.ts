@@ -13,7 +13,10 @@
 //   4. layout plein écran qui diffuse CETTE playlist, publié
 //   5. événement « toujours » (daypart Always) sur le display group ; les
 //      événements d'un autre client sur ce groupe sont supprimés ; l'ancien
-//      layout dédié (s'il ne diffusait pas la bonne playlist) est supprimé
+//      layout dédié (s'il ne diffusait pas la bonne playlist) est supprimé.
+//      T92 : un passage d'une diffusion express de ce client pas encore
+//      retirée (lancement « en échec », réponse perdue) est laissé au retrait
+//      automatique (`withPendingExpress`)
 //   6. identifiants Xibo enregistrés dans `screens` (accès système)
 //   7. collectNow (sauté si l'écran est hors ligne : la préparation dans le
 //      CMS est faite quand même, l'écran la récupère à sa reconnexion)
@@ -57,10 +60,10 @@
 //   d'autres écrans bloque la tâche avant toute action (alerte admin) ;
 // - réponse Xibo sans la liste des groupes d'un événement : on ne supprime
 //   rien (alerte admin).
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { SUSPEND_STEP_KEY, SUSPEND_WORKER_LABELS } from "@/server/admin/prepare-status";
-import { NotFoundError, type Screen } from "@/server/auth";
-import { campaigns, campaignXiboEvents, expressBroadcasts, jobs, screens, type JobStep } from "@/server/db/schema";
+import { hasActiveExpressJob, lastExpressJobFailed, NotFoundError, type Screen } from "@/server/auth";
+import { campaigns, campaignXiboEvents, expressBroadcasts, expressBroadcastScreens, jobs, screens, type JobStep } from "@/server/db/schema";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import {
   findOrCreateClientFolder,
@@ -87,6 +90,7 @@ import {
 import { hasNewerPrepareJob } from "../alerts";
 import { logNamedError } from "../log-text";
 import { isJobClientActive } from "./client-active";
+import { expressCampaignIds } from "./express";
 import { layoutFromUsage } from "./fullscreen-content";
 import { PUBLISH_WAIT_KEY } from "./publish";
 import { publishedXiboMedia, takePublished } from "./published-list";
@@ -356,6 +360,71 @@ async function clientEventIds(c: Ctx): Promise<Set<number>> {
   return new Set([...fromCampaigns, ...fromExpress].map((r) => r.id).filter((id): id is number => id !== null));
 }
 
+/** T92 : diffusions express de cet écran dont le retrait est lu au plus (les plus récentes). */
+const PENDING_EXPRESS_MAX = 20;
+
+/**
+ * T92 : campagnes Xibo des diffusions express de CE client sur CET écran dont
+ * le retrait n'a pas encore réussi (dernière tâche en échec, à faire ou en
+ * cours). Exemple : lancement « en échec » dont Xibo a créé le passage sans
+ * que la réponse arrive, puis retrait refusé. Lectures seules ; dossier et
+ * diffusions du client de la tâche, jamais d'un autre.
+ */
+async function pendingExpressCampaigns(c: Ctx, folderId: number): Promise<Set<number>> {
+  const { deps, job } = c.run;
+  if (job.clientId === null) return new Set();
+  const rows = await deps.db
+    .select({ id: expressBroadcasts.id })
+    .from(expressBroadcasts)
+    .innerJoin(expressBroadcastScreens, eq(expressBroadcastScreens.broadcastId, expressBroadcasts.id))
+    .where(
+      and(
+        eq(expressBroadcasts.clientId, job.clientId),
+        eq(expressBroadcastScreens.screenId, c.screen.id),
+        sql`(${lastExpressJobFailed} OR ${hasActiveExpressJob})`,
+      ),
+    )
+    .orderBy(desc(expressBroadcasts.createdAt), desc(expressBroadcasts.id))
+    .limit(PENDING_EXPRESS_MAX);
+  const warn = (message: string) => deps.logger.warn(`Tâche ${job.id} : ${message}`);
+  const ids = new Set<number>();
+  for (const { id } of rows) for (const campaignId of await expressCampaignIds(c.xibo, folderId, id, warn)) ids.add(campaignId);
+  return ids;
+}
+
+/**
+ * T92 : `allowed`, plus les passages prioritaires du groupe qui sont à une
+ * diffusion express de ce client pas encore retirée (`pendingExpressCampaigns`,
+ * lue seulement s'il en reste un inconnu). Ils sont à ce client : la
+ * préparation ne les supprime pas et ne bloque pas, même s'ils visent aussi
+ * ses autres écrans ; le retrait automatique de la diffusion s'en charge.
+ */
+async function withPendingExpress(
+  c: Ctx,
+  events: GroupEvent[],
+  allowed: Set<number>,
+  pending: () => Promise<Set<number>>,
+): Promise<Set<number>> {
+  const unknown = events.filter(({ event: e }) => {
+    const id = readXiboId(e.eventId);
+    return (
+      id !== null &&
+      !allowed.has(id) &&
+      readXiboId(e.eventTypeId) === XIBO_EVENT_TYPE.layout &&
+      !isXiboZero(e.isPriority) &&
+      readXiboId(e.campaignId) !== null
+    );
+  });
+  if (unknown.length === 0) return allowed;
+  const campaignIds = await pending();
+  const kept = unknown.filter((e) => campaignIds.has(readXiboId(e.event.campaignId)!)).map((e) => readXiboId(e.event.eventId)!);
+  if (kept.length === 0) return allowed;
+  c.run.deps.logger.warn(
+    `Tâche ${c.run.job.id} : ${agree(kept.length, "passage Xibo", "passages Xibo")} n° ${kept.join(", ")} d'une diffusion express du client pas encore ${agree(kept.length, "retiré", "retirés")}, laissé${kept.length > 1 ? "s" : ""} au retrait automatique.`,
+  );
+  return new Set([...allowed, ...kept]);
+}
+
 // --- Événements ----------------------------------------------------------------
 
 /** T79a : singulier pour un seul élément cité, pluriel sinon. */
@@ -579,13 +648,24 @@ async function prepare(c: Ctx, saveIds: SaveIds) {
   await saveIds({ xiboFolderId: folderId });
   await steps.done("folder");
 
+  // T92 : passages des diffusions express pas encore retirées, lus une fois au plus.
+  let pending: Promise<Set<number>> | undefined;
+  const pendingOnce = () => (pending ??= pendingExpressCampaigns(c, folderId));
+  const check = async (displayGroupId: number) => {
+    const events = await eventsOfGroup(xibo, displayGroupId);
+    return { events, allowed: await withPendingExpress(c, events, allowed, pendingOnce) };
+  };
+
   // 2. Display group dédié, avec cet écran et lui seul.
   await steps.start("displayGroup");
   if (!(await readDisplay(xibo, screen.xiboDisplayId))) throw new JobRefusedError(DISPLAY_GONE);
   let group = await findDisplayGroup(xibo, screen.xiboDisplayGroupId, name);
   // Tous les événements du groupe sont vérifiés AVANT la moindre écriture :
   // un événement partagé avec d'autres écrans bloque tout de suite.
-  if (group) planEvents(await eventsOfGroup(xibo, group.displayGroupId), group.displayGroupId, allowed, null);
+  if (group) {
+    const read = await check(group.displayGroupId);
+    planEvents(read.events, group.displayGroupId, read.allowed, null);
+  }
   if (!group) {
     try {
       group = await xibo.createDisplayGroup({ displayGroup: name, description: GROUP_DESCRIPTION, folderId });
@@ -594,7 +674,8 @@ async function prepare(c: Ctx, saveIds: SaveIds) {
       if (!(error instanceof XiboConflictError)) throw error;
       group = await findDisplayGroup(xibo, null, name);
       if (!group) throw error;
-      planEvents(await eventsOfGroup(xibo, group.displayGroupId), group.displayGroupId, allowed, null);
+      const read = await check(group.displayGroupId);
+      planEvents(read.events, group.displayGroupId, read.allowed, null);
     }
   } else if (group.displayGroup !== name) {
     const { displayGroupId, description, folderId: groupFolderId } = group;
@@ -670,7 +751,8 @@ async function prepare(c: Ctx, saveIds: SaveIds) {
   //    (vérifiés tous avant la première suppression) ; ancien layout supprimé.
   await steps.start("schedule");
   const always = await readAlwaysDayPart(xibo);
-  const plan = planEvents(await eventsOfGroup(xibo, displayGroupId), displayGroupId, allowed, {
+  const groupEvents = await check(displayGroupId);
+  const plan = planEvents(groupEvents.events, displayGroupId, groupEvents.allowed, {
     campaignId: layout.campaignId,
     dayPartId: always.dayPartId,
   });

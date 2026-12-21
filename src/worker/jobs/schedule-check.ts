@@ -119,7 +119,7 @@ export interface KeptValue {
 }
 
 /** Xibo vise-t-il encore l'ancien contenu (le visuel) ? */
-export const keepsOldContent = (kept: readonly KeptValue[]) => kept.some((k) => k.name === CONTENT);
+const keepsOldContent = (kept: readonly KeptValue[]) => kept.some((k) => k.name === CONTENT);
 
 /** Pour le journal du worker : « début 2026-12-01T17:00 ». */
 export const keptForLog = (kept: readonly KeptValue[]) => kept.map((k) => `${k.name} ${k.value}`);

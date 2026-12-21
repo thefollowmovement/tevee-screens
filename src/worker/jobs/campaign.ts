@@ -19,7 +19,8 @@
 //   3. nettoyage : tout contenu `tevee-campagne-<id>-…` qui n'est plus le
 //      contenu actuel est supprimé (campagne Xibo, puis layouts, puis
 //      playlists dédiées).
-// En pause : événements supprimés, contenu conservé.
+// En pause : événements supprimés, contenu actuel conservé (T91 : l'ancien
+// contenu gardé faute de visuel vérifié est retiré, au mieux).
 // Client désactivé (T32) : comme une pause, quel que soit le statut en base.
 // Suppression demandée : événements, puis contenu, puis la ligne en base.
 // Dans les trois cas, les événements NON enregistrés en base qui visent l'un
@@ -53,7 +54,8 @@
 // T86 : Xibo peut répondre à une modification d'événement sans dire s'il l'a
 // prise (`[]`). Les événements sont donc relus après ; s'il est prouvé que l'un
 // d'eux a gardé son ancienne valeur (`verifyUpdates`), la tâche échoue AVANT le
-// ménage : l'écran garde ce qu'il montrait.
+// ménage : l'écran garde ce qu'il montrait. T91 : après un changement de visuel,
+// l'ancien contenu n'est retiré que si le visuel demandé a été clairement relu.
 //
 // IDEMPOTENT : chaque objet est cherché (playlist par son nom exact dans le
 // dossier du client, layout par le rapport d'utilisation de sa playlist —
@@ -105,7 +107,7 @@ import { logError, logJsonValue, logValue } from "../log-text";
 import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
-import { ignoredTeamText, keepsOldContent, keptForLog, keptForTeam, keptValues, readContent, type ScheduleTiming } from "./schedule-check";
+import { ignoredTeamText, keptForLog, keptForTeam, keptValues, readContent, type ScheduleTiming } from "./schedule-check";
 
 /** Préfixe stable de tous les objets Xibo d'une campagne. */
 export function campaignObjectPrefix(campaignId: string): string {
@@ -165,6 +167,7 @@ class Steps<K extends string> {
   }
   start = (key: K) => this.#set(key, "running");
   done = (key: K) => this.#set(key, "succeeded");
+  skip = (key: K) => this.#set(key, "skipped");
 }
 
 const lowest = <T>(items: T[], id: (item: T) => number): T | undefined => [...items].sort((a, b) => id(a) - id(b))[0];
@@ -573,9 +576,6 @@ async function cleanupContent(c: Ctx, keep: Content, recorded: number[]): Promis
   const prefix = campaignObjectPrefix(c.campaign.id);
   const stale = [...(await allXiboCampaignIds(c)).ours].filter((id) => id !== keep.xiboCampaignId);
   for (const id of stale) await ignoreNotFound(() => c.xibo.deleteCampaign(id));
-  // T31 : toutes les campagnes Xibo précédentes à nous sont retirées ; les autres ne
-  // sont pas à nous (jamais touchées) : plus rien à garder en base.
-  await forgetPreviousCampaigns(c);
 
   const kept = (id: number) => keep.xiboLayoutIds.includes(id);
   const staleLayouts = new Set<number>([...recorded, ...c.campaign.xiboLayoutIds].filter((id) => !kept(id)));
@@ -610,6 +610,38 @@ async function cleanupContent(c: Ctx, keep: Content, recorded: number[]): Promis
   }
   for (const id of staleLayouts) await ignoreNotFound(() => c.xibo.deleteLayout(id));
   for (const p of stalePlaylists) await ignoreNotFound(() => c.xibo.deletePlaylist(p.playlistId));
+  // T31 : toutes les campagnes Xibo précédentes à nous sont retirées ; les autres ne sont pas à
+  // nous (jamais touchées) : plus rien à garder en base. T91 : seulement une fois tout le ménage
+  // fini, sinon une panne au milieu ferait oublier qu'il reste des layouts et des playlists.
+  await forgetPreviousCampaigns(c);
+}
+
+/**
+ * T91 : pause ou client désactivé, une fois les passages retirés : retire
+ * l'ancien contenu gardé par une mise à jour « à jour » au visuel non vérifié,
+ * reconnu aux layouts notés en plus de ceux du contenu actuel. Le contenu
+ * ACTUEL est gardé pour la reprise. Aucun layout en trop → aucun appel à Xibo :
+ * après une mise à jour RATÉE, les restes (campagnes Xibo précédentes) partent,
+ * comme avant T91, à la reprise, à la mise à jour ou à la suppression. Au mieux :
+ * les écrans sont déjà arrêtés, donc un échec n'est qu'une ligne au journal du
+ * worker ; les restes demeurent notés pour le ménage suivant.
+ */
+async function cleanupAfterStop(c: Ctx): Promise<void> {
+  const { xiboCampaignId, xiboContentKey: key, xiboLayoutIds: layoutIds } = c.campaign;
+  // Layouts du contenu actuel : les premiers de la liste, un par média de la clé (`ensureContent`, puis
+  // `sync` quand le visuel n'est pas vérifié). Contenu d'avant T22 : tous les layouts notés sont les siens.
+  const count = key?.startsWith(`${CONTENT_FORMAT}:`) ? key.split(",").length : layoutIds.length;
+  const current = layoutIds.slice(0, count);
+  if (current.length === layoutIds.length) return;
+  try {
+    const name = xiboCampaignName(c.campaign.id, key);
+    const folder = await findClientFolder(c.xibo, c.clientId);
+    const playlists = name && folder ? await findDedicatedPlaylists(c.xibo, folder.id, name, prefixed(`${name}-`)) : [];
+    await cleanupContent(c, { xiboCampaignId, xiboLayoutIds: current, playlistIds: playlists.map((p) => p.playlistId) }, layoutIds);
+    await saveContent(c, { xiboCampaignId, xiboLayoutIds: current, xiboContentKey: key });
+  } catch (error) {
+    warnOf(c)(`passages retirés, mais ancien contenu pas encore retiré (${logError(error)}) ; il le sera au prochain ménage.`);
+  }
 }
 
 // --- Événements -------------------------------------------------------------------
@@ -865,24 +897,40 @@ async function sentTimings(c: Ctx): Promise<{ group: number; schedule: ScheduleT
 
 /**
  * T86 : Xibo a-t-il pris les modifications d'événements de ce passage ?
+ * Renvoie `true` si l'ancien contenu peut être retiré (`cleanupContent`).
  * `read` : planning déjà relu après elles (`removeUnrecordedEvents`), donc
  * aucune lecture de plus quand tout va bien. Une ancienne valeur encore en
  * place (`keptValues`) peut venir d'une réponse en cache : une seule autre
  * lecture, après une courte attente et avec d'autres filtres. Toujours là →
- * erreur : la tâche réessaie, puis finit en échec avec son alerte. Événement
- * absent, valeur illisible ou lecture en panne : on ne conclut pas, la tâche
- * continue. Seule exception, l'ancien VISUEL semblait encore visé : finir ici
- * effacerait l'ancien contenu (`cleanupContent`), peut-être encore à l'écran.
- * Il faut alors que la seconde lecture montre clairement un autre visuel. Si
- * elle est en panne (T87a), ou ne le dit pas (T90a : événement absent, visuel
- * illisible, lignes contradictoires), la tâche réessaie comme pour toute panne
- * de Xibo. L'essai suivant relit tout : modification prise → à jour ;
- * événement disparu → recréé (`syncEvents`).
+ * erreur : la tâche réessaie, puis finit en échec avec son alerte. Horaire
+ * absent, illisible ou lecture en panne : on ne conclut pas, la tâche continue.
+ *
+ * VISUEL changé (l'ancien, lu avant, n'est pas celui demandé) : le retirer à
+ * tort viderait l'écran. T91 : seul le visuel DEMANDÉ, relu clairement, prouve
+ * que la modification est prise. Si la première lecture ne le montre pas
+ * (`doubtful`), la seconde est faite aussi, et c'est elle qui tranche :
+ * - visuel demandé → `true` ;
+ * - ancien visuel → erreur prouvée, même si la première ne disait rien ;
+ * - en panne (T87a), ou tout autre visuel → la tâche réessaie, comme pour toute
+ *   panne de Xibo. L'essai suivant relit tout : modification prise → à jour ;
+ *   événement disparu → recréé (`syncEvents`) ;
+ * - ne dit rien (événement absent, visuel illisible, lignes contradictoires) :
+ *   si la première montrait un autre visuel, la tâche réessaie (T90a). Si
+ *   aucune des deux n'a rien dit, Xibo ne sait peut-être jamais répondre à ces
+ *   filtres : pas d'échec, mais `false`, l'ancien contenu est gardé.
  */
-async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboScheduleEvent[]): Promise<void> {
+async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboScheduleEvent[]): Promise<boolean> {
   const rowsOf = (rows: XiboScheduleEvent[], eventId: number) => rows.filter((e) => readXiboId(e.eventId) === eventId);
+  const contentIn = (rows: XiboScheduleEvent[], u: UpdatedEvent) => readContent(rowsOf(rows, u.eventId));
+  /** Le visuel demandé est-il clairement relu ? */
+  const taken = (rows: XiboScheduleEvent[], u: UpdatedEvent) => contentIn(rows, u) === String(u.wanted.campaignId);
+  /** T91 : événements dont le visuel change, sans que la première lecture montre le visuel demandé. */
+  const doubtful = updated.filter((u) => {
+    const old = readContent(u.before);
+    return old !== undefined && old !== String(u.wanted.campaignId) && !taken(read, u);
+  });
   const unchanged = updated.filter((u) => keptValues(u.before, rowsOf(read, u.eventId), u.wanted, null).length > 0);
-  if (unchanged.length === 0) return;
+  if (unchanged.length === 0 && doubtful.length === 0) return true;
   const sent = await sentTimings(c);
   const ignored = (u: UpdatedEvent, rows: XiboScheduleEvent[]) =>
     keptValues(
@@ -892,39 +940,47 @@ async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboSchedule
       sent.flatMap((s) => (s.group === u.groupId ? [s.schedule] : [])),
     );
   const suspects = unchanged.filter((u) => ignored(u, read).length > 0);
-  if (suspects.length === 0) {
+  if (unchanged.length > 0 && suspects.length === 0) {
     warnOf(c)(
       `événement(s) Xibo n° ${unchanged.map((u) => u.eventId).join(", ")} : horaire relu différent de la demande, mais vide ou pas reconnu comme l'ancien ; modification non vérifiée.`,
     );
-    return;
   }
-  /** Événements dont l'ancien visuel semblait encore visé. */
-  const oldContent = suspects.filter((u) => keepsOldContent(ignored(u, read)));
+  const recheck = updated.filter((u) => suspects.includes(u) || doubtful.includes(u));
+  if (recheck.length === 0) return true;
   const contentUnverified = (reason: string) =>
     new XiboUnavailableError(`Changement de visuel non vérifié, ancien contenu gardé (${reason}).`, { operation: "GET /schedule" });
   await c.run.deps.sleep(c.run.deps.config.scheduleRecheckMs);
   let again: XiboScheduleEvent[];
   try {
     again = await c.xibo.listScheduleEvents({
-      displayGroupIds: suspects.map((u) => u.groupId),
+      displayGroupIds: recheck.map((u) => u.groupId),
       eventTypeId: XIBO_EVENT_TYPE.campaign,
     });
   } catch (error) {
-    if (oldContent.length > 0) throw contentUnverified(`planning illisible : ${logError(error)}`);
+    if (doubtful.length > 0) throw contentUnverified(`planning illisible : ${logError(error)}`);
     warnOf(c)(`événements modifiés non vérifiés (planning illisible : ${logError(error)}).`);
-    return;
+    return true;
   }
-  const proofs = suspects.map((u) => ({ ...u, kept: ignored(u, again) })).filter((u) => u.kept.length > 0);
-  if (proofs.length === 0) {
-    const unknown = oldContent.filter((u) => readContent(rowsOf(again, u.eventId)) === undefined);
-    if (unknown.length === 0) return;
-    throw contentUnverified(`événement(s) Xibo n° ${unknown.map((u) => u.eventId).join(", ")} absent(s) ou au visuel illisible à la seconde lecture`);
+  const proofs = recheck.map((u) => ({ ...u, kept: ignored(u, again) })).filter((u) => u.kept.length > 0);
+  if (proofs.length > 0) {
+    const detail = proofs.map((u) => `n° ${u.eventId} (groupe d'écrans ${u.groupId}) toujours à : ${keptForLog(u.kept).join(", ")}`);
+    throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification d'événements : ${detail.join(" ; ")}.`, {
+      operation: "PUT /schedule/{eventId}",
+      teamDetail: ignoredTeamText(proofs.flatMap((u) => keptForTeam(u.kept))),
+    });
   }
-  const detail = proofs.map((u) => `n° ${u.eventId} (groupe d'écrans ${u.groupId}) toujours à : ${keptForLog(u.kept).join(", ")}`);
-  throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification d'événements : ${detail.join(" ; ")}.`, {
-    operation: "PUT /schedule/{eventId}",
-    teamDetail: ignoredTeamText(proofs.flatMap((u) => keptForTeam(u.kept))),
-  });
+  const unproven = doubtful.filter((u) => !taken(again, u));
+  if (unproven.length === 0) return true;
+  /** Un visuel lisible qui n'est pas celui demandé, à l'une des deux lectures : pas un simple silence. */
+  const another = unproven.filter((u) => contentIn(read, u) !== undefined || contentIn(again, u) !== undefined);
+  if (another.length > 0) {
+    const list = another.map((u) => `${u.eventId} (campagne Xibo relue : ${contentIn(again, u) ?? "aucune"})`).join(", ");
+    throw contentUnverified(`événement(s) Xibo n° ${list} absent(s) ou au visuel illisible ou inattendu à la seconde lecture`);
+  }
+  warnOf(c)(
+    `événement(s) Xibo n° ${unproven.map((u) => u.eventId).join(", ")} : visuel absent ou illisible aux deux lectures ; modification non vérifiée, ancien contenu gardé jusqu'à la prochaine mise à jour vérifiée.`,
+  );
+  return false;
 }
 
 /**
@@ -1140,6 +1196,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       await removeOwnEvents(c, state.events);
       await notifyScreens(c, sent);
       await steps.done("events");
+      await cleanupAfterStop(c);
       return succeeded;
     }
 
@@ -1151,12 +1208,21 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     await steps.start("events");
     const { ours, forEvents } = await xiboCampaignsOfThis(c);
     const updated = await syncEvents(c, content.xiboCampaignId!, displayGroupIds, state.events, forEvents);
-    await verifyUpdates(c, updated, await removeUnrecordedEvents(c, ours));
+    const verified = await verifyUpdates(c, updated, await removeUnrecordedEvents(c, ours));
     // T72 : tous les événements sont à jour, plus aucun autre horaire possible.
     await saveAiring(c, displayGroupIds.map((group) => ({ group, timing: timingOf(c.campaign) })));
     // Après la bascule des événements (création, horaire, écrans, designs, migration T22).
     await notifyScreens(c, sent);
     await steps.done("events");
+    if (!verified) {
+      // T91 : visuel non vérifié → pas de ménage. Les anciennes campagnes Xibo restent notées en base
+      // (`xiboPreviousCampaigns`), les anciens layouts aussi : le prochain ménage retire tout.
+      const { xiboCampaignId, xiboContentKey } = c.campaign;
+      const xiboLayoutIds = [...new Set([...content.xiboLayoutIds, ...state.campaign.xiboLayoutIds])];
+      await saveContent(c, { xiboCampaignId, xiboLayoutIds, xiboContentKey });
+      await steps.skip("cleanup");
+      return succeeded;
+    }
     await steps.start("cleanup");
     // `state.campaign.xiboLayoutIds` : layouts enregistrés AVANT cette mise à jour (ancien contenu).
     await cleanupContent(c, content, state.campaign.xiboLayoutIds);
