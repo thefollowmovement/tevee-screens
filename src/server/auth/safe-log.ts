@@ -6,7 +6,7 @@
 // d'avance, le code (ou le nom) de l'erreur et, sans code, l'endroit du bug :
 // jamais son message, le reste de sa pile ni l'objet lui-même.
 import "server-only";
-import { errorCode } from "@/server/db/migration-state";
+import { errorCode, errorField } from "@/server/db/migration-state";
 
 /** Caractères admis dans un chemin recopié : ni « @ », ni guillemet, ni retour à la ligne. */
 const PATH = String.raw`[\w.()[\]~%+ /-]{1,200}`;
@@ -41,16 +41,26 @@ function firstUsefulFrame(error: unknown): string | null {
   return null;
 }
 
+/** `instanceof` peut lever lui aussi (Proxy). */
+function isError(value: unknown): boolean {
+  try {
+    return value instanceof Error;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Code de l'erreur ou de sa cause (« ECONNREFUSED », « 57P01 »), à défaut son
  * nom (« TypeError »), à défaut « inconnue ». Sans code, c'est plutôt un bug :
- * l'endroit est ajouté, « TypeError (src/server/x.ts:12) ».
+ * l'endroit est ajouté, « TypeError (src/server/x.ts:12) ». Ne lève jamais,
+ * même si l'erreur est piégée (T84a).
  */
 export function safeErrorLabel(error: unknown): string {
   const code = errorCode(error);
   if (code !== null) return code;
-  const name = error instanceof Error ? error.name : "";
-  const label = /^[A-Za-z]{0,40}Error$/.test(name) ? name : "inconnue";
+  const name = isError(error) ? errorField(error, "name") : undefined;
+  const label = typeof name === "string" && /^[A-Za-z]{0,40}Error$/.test(name) ? name : "inconnue";
   const frame = firstUsefulFrame(error);
   return frame === null ? label : `${label} (${frame})`;
 }
@@ -81,7 +91,7 @@ const KNOWN_TEXTS: ReadonlySet<unknown> = new Set([
 /** Journal donné à better-auth (option `logger.log`). `message` n'est pas toujours un texte : better-auth y met parfois l'erreur. */
 export function logBetterAuth(level: "debug" | "info" | "warn" | "error", message: unknown, ...args: unknown[]): void {
   const text = KNOWN_TEXTS.has(message) ? String(message) : "message masqué (texte non prévu, il peut contenir une donnée)";
-  const error = [message, ...args].find((value) => value instanceof Error);
+  const error = [message, ...args].find(isError);
   const line = `Connexion (better-auth, ${level}) : ${text}${error === undefined ? "" : ` — cause : ${safeErrorLabel(error)}`}`;
   if (level === "error") console.error(line);
   else if (level === "warn") console.warn(line);
