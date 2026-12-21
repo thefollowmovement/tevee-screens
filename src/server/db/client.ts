@@ -78,10 +78,11 @@ export interface CreateDatabaseOptions {
   /**
    * PostgreSQL seulement (T81) : délai maximum d'une requête, en secondes.
    * Hors transaction, il comprend l'attente d'une connexion libre ; pour une
-   * transaction, il compte à partir de `begin` et pour chaque requête :
-   * l'attente d'une connexion libre avant `begin` n'est pas bornée. Au-delà, la
+   * transaction, il compte pour chaque requête à partir de `begin`. Au-delà, la
    * requête est annulée et lève `QUERY_TIMEOUT` ; si la base ne répond pas à
-   * l'annulation en 5 s, la connexion est fermée. Absent : aucun délai.
+   * l'annulation en 5 s, la connexion est fermée. Sert aussi de délai pour
+   * l'attente d'une connexion libre, `begin` compris (T82, `QUEUE_TIMEOUT`).
+   * 0 : aucun délai. Absent : ceux de `DATABASE_URL` s'il y en a, sinon aucun.
    */
   queryTimeoutSeconds?: number;
 }
@@ -151,7 +152,12 @@ export function createDatabase(
     };
   }
 
-  const client = postgres(target.url, { max: 10, query_timeout: options.queryTimeoutSeconds ?? 0 });
+  // `undefined` : le pilote garde la valeur écrite dans l'adresse (`?query_timeout=…`).
+  const client = postgres(target.url, {
+    max: 10,
+    query_timeout: options.queryTimeoutSeconds,
+    queue_timeout: options.queryTimeoutSeconds,
+  });
   const db = drizzlePostgres({ client, schema });
   return {
     db,

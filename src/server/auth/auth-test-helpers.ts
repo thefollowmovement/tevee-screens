@@ -1,6 +1,7 @@
 // Outils de test pour la connexion : base PGlite en mémoire avec deux clients,
 // un admin et un utilisateur par client, tous avec un mot de passe connu.
 import "server-only";
+import { inspect } from "node:util";
 import { clients, restaurants, users } from "@/server/db/schema";
 import { createDatabase, type DatabaseHandle } from "@/server/db/unsafe-system";
 import { createAuth, type Auth } from "./better-auth";
@@ -106,3 +107,45 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 /** Page sans ses identifiants aléatoires (UUID) : ils peuvent contenir n'importe quels chiffres. */
 export const withoutIds = (html: string): string => html.replace(UUID, "<id>");
+
+// Panne de la base (T81 ; mis en commun par T82).
+
+/** Tout le contenu d'une valeur : propriétés cachées, causes et textes en entier. */
+export const everything = (value: unknown): string =>
+  inspect(value, { depth: null, showHidden: true, maxStringLength: null, maxArrayLength: null });
+
+type Query = (...args: unknown[]) => Promise<unknown>;
+interface Client {
+  query: Query;
+  transaction: (work: (tx: { query: Query }) => Promise<unknown>) => Promise<unknown>;
+}
+
+/**
+ * La base PGlite refuse les requêtes choisies, transactions comprises, jusqu'à
+ * `repair` : Drizzle fabrique sa vraie erreur, qui contient les valeurs
+ * envoyées. `hits` : requêtes refusées ; `values` : ce que toutes contenaient.
+ */
+export function breakQueries(handle: Pick<DatabaseHandle, "db">, broken: (text: string, index: number) => boolean) {
+  const client = (handle.db as unknown as { $client: Client }).$client;
+  const query = client.query;
+  const transaction = client.transaction;
+  const down = {
+    hits: 0,
+    count: 0,
+    values: "",
+    repair: () => void Object.assign(client, { query, transaction }),
+  };
+  const through = (run: Query): Query => async (...args) => {
+    down.values += `${everything(args[1])}\n`;
+    if (!broken(String(args[0]), down.count++)) return run(...args);
+    down.hits++;
+    throw Object.assign(new Error("connexion refusée"), { code: "ECONNREFUSED" });
+  };
+  client.query = through(query.bind(client));
+  client.transaction = (work) =>
+    transaction.call(client, (tx) => {
+      const inTransaction = through(tx.query.bind(tx));
+      return work(new Proxy(tx, { get: (target, key) => (key === "query" ? inTransaction : Reflect.get(target, key, target)) }));
+    });
+  return down;
+}

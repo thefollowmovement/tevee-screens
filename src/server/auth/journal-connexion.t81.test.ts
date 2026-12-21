@@ -3,11 +3,10 @@
 // console. Journal de better-auth actif, comme en production (il est coupé par
 // défaut en test). La panne est injectée requête par requête dans la base
 // PGlite : Drizzle fabrique sa vraie erreur, qui contient les valeurs envoyées.
-import { inspect } from "node:util";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { accounts, sessions } from "@/server/db/schema";
-import { createAuthFixture, EMAILS, PASSWORDS, type AuthFixture } from "./auth-test-helpers";
+import { breakQueries, createAuthFixture, EMAILS, everything, PASSWORDS, type AuthFixture } from "./auth-test-helpers";
 import { createAuth, type Auth } from "./better-auth";
 import { logBetterAuth, safeErrorLabel } from "./safe-log";
 import { createAuthService, type AuthService } from "./session";
@@ -29,39 +28,9 @@ afterEach(async () => {
   await f.close();
 });
 
-const everything = (value: unknown) => inspect(value, { depth: null, showHidden: true, maxStringLength: null, maxArrayLength: null });
 /** Tout ce qui est parti dans la console, objets dépliés en entier. */
 const written = () => METHODS.flatMap((m) => vi.mocked(console[m]).mock.calls.map((args) => args.map(everything).join(" "))).join("\n");
-type Query = (...args: unknown[]) => Promise<unknown>;
-interface Client {
-  query: Query;
-  transaction: (work: (tx: { query: Query }) => Promise<unknown>) => Promise<unknown>;
-}
-
-/** La base refuse les requêtes choisies, transactions comprises ; `values` : tout ce qu'elles contenaient. */
-function breakDown(broken: (text: string, index: number) => boolean) {
-  const client = (f.handle.db as unknown as { $client: Client }).$client;
-  const down = { hits: 0, count: 0, values: "", repair: () => undefined as void };
-  const through = (query: Query): Query => async (...args) => {
-    down.values += `${everything(args[1])}\n`;
-    if (!broken(String(args[0]), down.count++)) return query(...args);
-    down.hits++;
-    throw Object.assign(new Error("connexion refusée"), { code: "ECONNREFUSED" });
-  };
-  const query = client.query.bind(client);
-  const transaction = client.transaction.bind(client);
-  const spies = [
-    vi.spyOn(client, "query").mockImplementation(through(query)),
-    vi.spyOn(client, "transaction").mockImplementation((work) =>
-      transaction((tx) => {
-        const inTransaction = through(tx.query.bind(tx));
-        return work(new Proxy(tx, { get: (target, key) => (key === "query" ? inTransaction : Reflect.get(target, key, target)) }));
-      }),
-    ),
-  ];
-  down.repair = () => spies.forEach((spy) => spy.mockRestore());
-  return down;
-}
+const breakDown = (broken: (text: string, index: number) => boolean) => breakQueries(f.handle, broken);
 async function openSession(who: "a" | "admin" = "a") {
   const headers = await f.login(who, "203.0.113.200");
   const userId = who === "a" ? f.ids.userA : f.ids.admin;
