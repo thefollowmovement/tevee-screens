@@ -1960,4 +1960,6 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
   - contrôle par les noms : une erreur recopiée dans une variable au nom quelconque, une liste au nom quelconque (`pannes.forEach(…)`), ou passée à une fonction rangée ailleurs (`errors.forEach(ecrire)`) ;
   - une constante au texte fixe est reconnue par son nom dans tout `src` : une autre valeur du même nom, dans un autre fichier, passerait ;
   - un texte donné tel quel ou fabriqué par une fonction (`new Error(texte)`, `super(phrase(noms))`). C'est le cas de `MediaInUseError`, qui cite les endroits où un média sert : actions seulement, affiché à son propriétaire ;
-  - un extrait identique dont la variable a changé de sens (`JSON.parse(text)`), ou un endroit déplacé tel quel dans le même fichier.
+  - un extrait identique dont la variable a changé de sens (`JSON.parse(text)`), ou un endroit déplacé tel quel dans le même fichier ;
+  - `import { type Console } from "node:console"` est refusé à tort (écrire `import type { Console }`) ; un commentaire ou une virgule finale ajoutés dans un appel de l'inventaire le font échouer aussi ;
+  - ne sont pas vus : les noms `DB_ERROR_DETAIL`, `DB_ERROR_MESSAGE` et `DBError` au journal ; `"x".concat(nom)` et `[…].join()` dans un message d'erreur.

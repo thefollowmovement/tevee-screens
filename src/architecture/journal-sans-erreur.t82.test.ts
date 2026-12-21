@@ -132,11 +132,17 @@ function rawErrorsInConsole(file: string, source: string, fixed: ReadonlySet<str
     if (p?.name === COUNT_FIELD) return false;
     if (p) return ERROR_FIELDS.test(p.name) || (isErrorName(p.name) && !fixed.has(p.name)) || isRaw(p.object, caught);
     if (ts.isIdentifier(n)) return (isErrorName(n.text) && !fixed.has(n.text)) || caught.includes(n.text);
-    if (ts.isCallExpression(n) && /^(map|flatMap)$/.test(property(n.expression)?.name ?? "")) {
-      // `errors.map((x) => …)` : seul compte ce que rend la fonction (T87b).
+    const method = ts.isCallExpression(n) ? property(n.expression) : null;
+    if (method && ts.isCallExpression(n) && /^(map|flatMap)$/.test(method.name)) {
+      // `errors.map((x) => …)` : seul compte ce que rend la fonction (T87b). Dès qu'une erreur est citée
+      // avant `.map` (`inspect(error).split("\n")`, `rows.filter((r) => r.error)`), l'élément en est une.
       const made = n.arguments[0];
       if (made && ts.isIdentifier(made) && made.text === "safeErrorLabel") return false;
-      if (isInlineFunction(made)) return isRaw(made.body, [...caught, ...itemOf(made, caught)]);
+      if (isInlineFunction(made)) {
+        // Tous les paramètres (élément, liste entière) sauf le deuxième : le rang.
+        const items = isRaw(method.object, caught) ? made.parameters.flatMap((param, i) => (i === 1 ? [] : boundNames(param.name))) : [];
+        return isRaw(made.body, [...caught, ...items]);
+      }
     }
     return ts.forEachChild(n, (child) => isRaw(child, caught)) ?? false;
   };
@@ -145,7 +151,8 @@ function rawErrorsInConsole(file: string, source: string, fixed: ReadonlySet<str
     const p = ts.isCallExpression(n) ? property(n.expression) : null;
     if (!p || !ts.isCallExpression(n) || /^(map|flatMap)$/.test(p.name)) return isRaw(n, caught);
     if (ts.isIdentifier(p.object) && /^(Object|Array)$/.test(p.object.text)) return n.arguments.some((arg) => isErrorList(arg, caught));
-    return isErrorList(p.object, caught);
+    // `known.concat(errors)` : la liste vient aussi de ce qui est donné à la méthode.
+    return isErrorList(p.object, caught) || n.arguments.some((arg) => !isInlineFunction(arg) && isRaw(arg, caught));
   };
   /** Élément d'une liste d'erreurs : `for (const x of errors)`, `errors.forEach((x) => …)` (T87b). */
   const itemOf = (n: ts.Node, caught: readonly string[]): string[] => {
@@ -308,6 +315,19 @@ describe("T82 — aucune erreur brute dans le journal de l'app web", () => {
     ["rows.filter((r) => r.error).forEach((x) => console.error(x.name));", 0],
     ["console.error(errors.map((x) => safeErrorLabel(x)).join());", 0],
     ["console.error(errors.map(safeErrorLabel).join());", 0],
+    // T87b : l'erreur donnée à la méthode d'avant `.map(…)`.
+    ['console.error(util.inspect(error).split("\\n").map((l) => l.trim()).join());', 1],
+    ['console.error(JSON.stringify(error, null, 2).split("\\n").map((l) => l.trim()).join(" "));', 1],
+    ["console.error(util.format(error).map((l) => l));", 1],
+    ["console.error(rows.concat(errors).map((x) => x.detail));", 1],
+    ["console.error(known.concat(errors).map((x) => String(x)));", 1],
+    ["console.error(rows.filter((r) => r.error).map((r) => JSON.stringify(r)));", 1],
+    ["console.error(rows.filter((r) => r.error).map((r) => `n° ${r.id}`).join());", 0],
+    ["console.error(errors.map((x, i, all) => all[i]));", 1],
+    ["console.error(errors.map((x, i) => i));", 0],
+    ["known.concat(errors).forEach((x) => console.error(x));", 1],
+    ["console.error(known.concat(errors).map((x) => safeErrorLabel(x)).join());", 0],
+    ["console.error(known.concat(screens).map((x) => x.name).join());", 0],
     // T87b : `console`, `stderr` et `stdout` importés ou sous un autre nom.
     ['import { error } from "node:console"; error(x);', 1],
     ['import { warn as w, log } from "console";', 1],
