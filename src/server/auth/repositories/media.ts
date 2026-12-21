@@ -385,6 +385,7 @@ export function mediaRepository(db: Database) {
       return findVisibleMedia(db, ctx, id);
     },
 
+    /** Ligne seule, sans tâche d'envoi : pour un vrai envoi, `createWithUpload` (sinon le média reste bloqué, T83b). */
     create(ctx: AccessContext, input: MediaCreate): Promise<Media> {
       return db.transaction((tx) => insertMedia(tx, ctx, input));
     },

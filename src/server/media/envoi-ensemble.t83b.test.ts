@@ -76,8 +76,8 @@ describe("la ligne et sa tâche, ensemble ou pas du tout", () => {
 
 describe("réponse de la base perdue au moment de valider", () => {
   /** La validation est faite (ou non), puis la réponse se perd ; `silent` : la base ne répond plus du tout ensuite. */
-  function lostAnswer({ committed, silent, code = "ECONNRESET" }: { committed: boolean; silent: boolean; code?: string }): MediaServiceDeps {
-    const lost = () => Object.assign(new Error("connexion coupée"), { code });
+  function lostAnswer({ committed, silent, answer = { code: "ECONNRESET" } }: { committed: boolean; silent: boolean; answer?: object }): MediaServiceDeps {
+    const lost = () => Object.assign(new Error("connexion coupée"), answer);
     const createWithUpload: DataAccess["media"]["createWithUpload"] = async (ctx, input, placeFile) => {
       await data.media.createWithUpload(ctx, input, async (created) => {
         await placeFile(created);
@@ -96,11 +96,36 @@ describe("réponse de la base perdue au moment de valider", () => {
     expect(await files()).toEqual([`${row.id}.png`]);
   });
 
-  it("pas validée : tout est retiré ; base pleine : message « plus de place »", async () => {
-    await expect(send(b.ctx.a, lostAnswer({ committed: false, silent: false }))).rejects.toMatchObject({ code: "ECONNRESET" });
-    await expect(send(b.ctx.a, lostAnswer({ committed: false, silent: false, code: "53100" }))).rejects.toBeInstanceOf(StorageFullError);
+  it.each([
+    ["règle de la base", { code: "23514", severity: "ERROR" }],
+    ["annulée par la base", { code: "57014" }],
+    ["délai de l'app dépassé, annulation confirmée", { code: "QUERY_TIMEOUT", cause: { code: "57014" } }],
+    ["erreur enveloppée par Drizzle", { cause: { code: "P0001" } }],
+    ["base pleine", { code: "53100" }],
+  ])("refusée par la base (%s) : tout est retiré", async (_case, answer) => {
+    const error = await send(b.ctx.a, lostAnswer({ committed: false, silent: false, answer })).then(() => null, (e: unknown) => e);
+    if ("code" in answer && answer.code === "53100") expect(error).toBeInstanceOf(StorageFullError);
+    else expect(error).toMatchObject(answer);
     expect(await rows()).toMatchObject({ media: 0, jobs: 0 });
     expect(await files()).toEqual([]);
+  });
+
+  // La base dit « introuvable », mais elle peut valider juste après : le fichier ne doit pas être perdu.
+  it.each([
+    ["connexion coupée", { code: "ECONNRESET" }],
+    ["codes de Node à cinq caractères", { code: "EPIPE" }],
+    ["codes de Node à cinq caractères", { code: "E2BIG" }],
+    ["connexion fermée par le pilote", { code: "CONNECTION_CLOSED" }],
+    ["délai dépassé, annulation sans réponse", { code: "QUERY_TIMEOUT", cause: { code: "CANCEL_UNANSWERED" } }],
+    ["serveur qui s'arrête", { code: "57P01" }],
+    ["perte de connexion vue par la base", { code: "08006" }],
+    ["résultat inconnu", { code: "40003" }],
+    ["arrêt brutal du serveur", { code: "58030", severity: "PANIC" }],
+    ["erreur sans code", {}],
+  ])("doute (%s, %o) : échec annoncé, le fichier reste jusqu'au nettoyage du worker", async (_case, answer) => {
+    await expect(send(b.ctx.a, lostAnswer({ committed: false, silent: false, answer }))).rejects.toMatchObject(answer);
+    expect(await rows()).toMatchObject({ media: 0, jobs: 0 });
+    expect(await files()).toHaveLength(1);
   });
 
   it.each([true, false])("base muette ensuite (validée : %s) : le fichier reste, le nettoyage du worker (T35) ne garde que l'utile", async (committed) => {

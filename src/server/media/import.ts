@@ -270,12 +270,37 @@ async function checkContent(tools: MediaTools, file: string, format: MediaFormat
 }
 
 /**
+ * La base a-t-elle répondu « non » à la validation ? Il faut un code de
+ * PostgreSQL (cinq caractères dont un chiffre ; ceux de Node, « EPIPE » ou
+ * « E2BIG », commencent par E). Connexion perdue (classe 08), serveur qui
+ * s'arrête (57P0x, FATAL, PANIC), résultat inconnu (40003) ou silence : on ne
+ * sait pas. Délai dépassé : c'est la cause qui dit si la base a bien annulé (57014).
+ */
+function isRefusedByDatabase(error: unknown): boolean {
+  for (let current = error, depth = 0; typeof current === "object" && current !== null && depth < 5; depth++) {
+    const { code, severity, cause } = current as { code?: unknown; severity?: unknown; cause?: unknown };
+    if (code === undefined || code === "QUERY_TIMEOUT") {
+      current = cause;
+      continue;
+    }
+    return (
+      typeof code === "string" &&
+      /^(?=.*\d)[0-9A-DF-Z][0-9A-Z]{4}$/.test(code) &&
+      !/^(08|57P0|40003)/.test(code) &&
+      severity !== "FATAL" &&
+      severity !== "PANIC"
+    );
+  }
+  return false;
+}
+
+/**
  * Importe un fichier pour le client du contexte. Refus (format, taille,
  * fichier abîmé) : `MediaRejectedError` avec un message clair en français.
  * Panne de ffmpeg/ffprobe : `MediaProcessingError` (« réessayez plus tard »).
  * Disque plein ou réserve entamée : `StorageFullError`. En cas d'échec, ni
- * ligne, ni tâche, ni fichier ne restent (seul doute : la base se tait au
- * moment de valider, voir plus bas).
+ * ligne, ni tâche, ni fichier ne restent, sauf si la base se tait au moment
+ * de valider (voir plus bas).
  */
 export async function importMedia(
   ctx: AccessContext,
@@ -311,14 +336,14 @@ export async function importMedia(
     await rm(incoming, { force: true }).catch(() => undefined);
     if (placed) {
       const { file, result } = placed;
-      // La base a pu valider sans que sa réponse arrive : on lui redemande.
-      const recorded = await deps.data.media.get(ctx, result.media.id).then(
-        () => true,
-        (e: unknown) => (e instanceof NotFoundError ? false : null),
-      );
-      if (recorded) return result;
-      // Sans réponse (`null`), le fichier reste : s'il ne sert à rien, le worker l'efface après 7 jours (T35).
-      if (recorded === false) await rm(file, { force: true }).catch(() => undefined);
+      if (isRefusedByDatabase(error)) {
+        await rm(file, { force: true }).catch(() => undefined);
+      } else if (await deps.data.media.get(ctx, result.media.id).then(() => true, () => false)) {
+        // Validé, seule la réponse s'était perdue.
+        return result;
+      }
+      // Sinon le doute reste : la base peut encore valider plus tard. Le fichier
+      // est gardé ; s'il ne sert à rien, le worker l'efface après 7 jours (T35).
     }
     if (isDiskFullError(error)) throw new StorageFullError(error);
     throw error;

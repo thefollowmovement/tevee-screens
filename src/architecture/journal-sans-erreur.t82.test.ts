@@ -16,7 +16,7 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const EXEMPT = "src/server/auth/startup.ts";
 const ERROR_NAMES = /^(e|err|error|cause|reason|exception)$/i;
 const ERROR_FIELDS = /^(message|stack)$/;
-/** Seule propriété d'une erreur (ou d'un objet nommé comme elle) sans danger : un identifiant. */
+/** Seule propriété sans danger d'un objet nommé comme une erreur (`cause.id`, pas `f(error).id`) : un identifiant. */
 const SAFE_FIELD = "id";
 
 /** `objet.nom` ou `objet["nom"]` → l'objet et le nom. */
@@ -35,12 +35,13 @@ function boundNames(name: ts.BindingName | undefined): string[] {
   return name.elements.flatMap((e) => (ts.isBindingElement(e) ? boundNames(e.name) : []));
 }
 
-/** Erreur attrapée ici : `catch (…)`, ou la fonction donnée à `.catch(…)`. */
+/** Erreur attrapée ici : `catch (…)`, ou la fonction donnée à `.catch(…)` ou en second à `.then(…)`. */
 function caughtBy(n: ts.Node): string[] {
   if (ts.isCatchClause(n)) return boundNames(n.variableDeclaration?.name);
   const call = n.parent;
-  const handler = (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) && ts.isCallExpression(call) && call.arguments[0] === n;
-  return handler && property(call.expression)?.name === "catch" ? boundNames(n.parameters[0]?.name) : [];
+  if (!(ts.isArrowFunction(n) || ts.isFunctionExpression(n)) || !ts.isCallExpression(call)) return [];
+  const position = { catch: 0, then: 1 }[property(call.expression)?.name ?? ""];
+  return position !== undefined && call.arguments[position] === n ? boundNames(n.parameters[0]?.name) : [];
 }
 
 function rawErrorsInConsole(file: string, source: string): string[] {
@@ -51,7 +52,7 @@ function rawErrorsInConsole(file: string, source: string): string[] {
   const isWriter = (n: ts.Node): boolean => {
     if (ts.isElementAccessExpression(n) && isOutput(n.expression, /^console$/)) return true;
     const p = property(n);
-    return p !== null && (isOutput(p.object, /^console$/) || (p.name === "write" && isOutput(p.object, /^(stderr|stdout)$/)));
+    return p !== null && (isOutput(p.object, /^console$/) || (/^(write|end)$/.test(p.name) && isOutput(p.object, /^(stderr|stdout)$/)));
   };
   /** `console` lui-même, rangé, déstructuré ou passé ailleurs : la suite ne serait plus contrôlée. */
   const isLooseConsole = (n: ts.Node): boolean => {
@@ -64,7 +65,8 @@ function rawErrorsInConsole(file: string, source: string): string[] {
   const isRaw = (n: ts.Node, caught: readonly string[]): boolean => {
     if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "safeErrorLabel") return false;
     const p = property(n);
-    if (p) return p.name !== SAFE_FIELD && (ERROR_FIELDS.test(p.name) || ERROR_NAMES.test(p.name) || isRaw(p.object, caught));
+    if (p?.name === SAFE_FIELD && ts.isIdentifier(p.object)) return false;
+    if (p) return ERROR_FIELDS.test(p.name) || ERROR_NAMES.test(p.name) || isRaw(p.object, caught);
     if (ts.isIdentifier(n)) return ERROR_NAMES.test(n.text) || caught.includes(n.text);
     return ts.forEachChild(n, (child) => isRaw(child, caught)) ?? false;
   };
@@ -120,6 +122,10 @@ describe("T82 — aucune erreur brute dans le journal de l'app web", () => {
     ["try {} catch ({ cause: { detail } }) { console.error(detail); }", 1],
     ["work().catch((x) => console.error(x));", 1],
     ["work().catch(({ message: texte }) => console.error(texte));", 1],
+    ["work().then(ok, (x) => console.error(x));", 1],
+    ["work().then((x) => console.log(x));", 0],
+    ["console.error(parse(error).id);", 1],
+    ["process.stderr.end(String(error));", 1],
     ["process.stderr.write(error.message);", 1],
     ["process.stderr.write(String(error));", 1],
     ['process["stdout"].write(`${error}`);', 1],
