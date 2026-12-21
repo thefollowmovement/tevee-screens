@@ -185,7 +185,7 @@ describe("T81 — délai de la base partagée", () => {
 
   it.each([
     ["app web", undefined, WEB_QUERY_TIMEOUT_SECONDS],
-    ["worker", 0, 0],
+    ["worker", { backgroundProgram: true }, 0],
   ])("%s", (_who, asked, expected) => {
     // Aucune connexion n'est ouverte tant qu'aucune requête n'est envoyée.
     vi.stubEnv("DATABASE_URL", "postgres://utilisateur:factice@127.0.0.1:1/base");

@@ -33,6 +33,10 @@
 // son événement à jour pour les écrans qui lui restent (ou le retire si elle
 // est annulée « remplacée »), puis prévient aussi les écrans repris.
 //
+// T86 : après cette mise à jour, l'événement est relu ; s'il est prouvé que
+// Xibo l'a ignorée, la tâche échoue avant de retirer l'ancien layout
+// (`updateEvent`).
+//
 // Client désactivé (T32) : une diffusion encore à l'antenne est arrêtée puis
 // retirée (jamais lancée), même si sa tâche était déjà en file.
 //
@@ -61,6 +65,8 @@ import {
   findOrCreateClientFolder,
   formatXiboDate,
   isXiboRefusal,
+  readDisplayGroupId,
+  readXiboId,
   XIBO_EVENT_TYPE,
   XiboError,
   XiboNotFoundError,
@@ -70,6 +76,7 @@ import {
   type XiboClient,
   type XiboLayout,
   type XiboLayoutUsage,
+  type XiboScheduleEvent,
   type XiboScheduleInput,
 } from "@/server/xibo";
 import type { WorkerDeps } from "../deps";
@@ -286,7 +293,62 @@ async function forgetEventMaybe(c: Ctx): Promise<void> {
     .where(eq(jobs.id, c.run.job.id));
 }
 
-async function ensureEvent(c: Ctx, layout: XiboLayout, displayGroupIds: number[]): Promise<number> {
+/**
+ * T86 : ce que l'événement a pu viser avant et ne doit plus viser : groupes
+ * des écrans repris, campagnes propres des anciens layouts (T22). Rien d'autre
+ * ne change dans une diffusion lancée (début, fin et priorité sont fixes).
+ */
+interface OldTargets {
+  groupIds: number[];
+  campaignIds: number[];
+}
+
+/** Lignes de cet événement (T23 : refiltrées ici) ; `[]` si absent ou lecture en panne : on ne conclut pas. */
+async function rowsOfEvent(c: Ctx, eventId: number, groupIds: number[]): Promise<XiboScheduleEvent[]> {
+  try {
+    const rows = await c.xibo.listScheduleEvents({ displayGroupIds: groupIds, eventTypeId: XIBO_EVENT_TYPE.layout });
+    return rows.filter((e) => readXiboId(e.eventId) === eventId && readXiboId(e.eventTypeId) === XIBO_EVENT_TYPE.layout);
+  } catch (error) {
+    warnOf(c)(`événement Xibo n° ${eventId} : modification non vérifiée (planning illisible : ${logError(error)}).`);
+    return [];
+  }
+}
+
+/** Anciennes cibles encore visées d'après ces lignes, pour le journal. */
+function oldTargetsIn(rows: XiboScheduleEvent[], old: OldTargets): string[] {
+  const groups = new Set(rows.flatMap((e) => (Array.isArray(e.displayGroups) ? (e.displayGroups as unknown[]).map(readDisplayGroupId) : [])));
+  return [
+    ...old.groupIds.filter((id) => groups.has(id)).map((id) => `groupe d'écrans ${id}`),
+    ...old.campaignIds
+      .filter((id) => rows.length > 0 && rows.every((e) => readXiboId(e.campaignId) === id))
+      .map((id) => `campagne Xibo n° ${id}`),
+  ];
+}
+
+/**
+ * T86 : modifie l'événement et vérifie que Xibo ne l'a pas ignoré (il répond
+ * `[]` sans rien prouver). Preuve : une ancienne cible visée avant, encore
+ * visée après, et toujours après une courte attente (réponse en cache) →
+ * erreur, la tâche réessaie puis finit en échec avec son alerte. Rien à
+ * changer → aucune lecture. Absent, illisible ou en panne → on ne conclut pas.
+ */
+async function updateEvent(c: Ctx, eventId: number, input: XiboScheduleInput, old: OldTargets): Promise<void> {
+  const nothingOld = old.groupIds.length + old.campaignIds.length === 0;
+  const groupIds = [...new Set([...input.displayGroupIds, ...old.groupIds])];
+  const before = nothingOld ? [] : oldTargetsIn(await rowsOfEvent(c, eventId, groupIds), old);
+  await c.xibo.updateScheduleEvent(eventId, input);
+  if (before.length === 0) return;
+  const kept = async () => oldTargetsIn(await rowsOfEvent(c, eventId, groupIds), old).filter((target) => before.includes(target));
+  if ((await kept()).length === 0) return;
+  await c.run.deps.sleep(c.run.deps.config.scheduleRecheckMs);
+  const proof = await kept();
+  if (proof.length === 0) return;
+  throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification de l'événement n° ${eventId}, toujours sur : ${proof.join(", ")}.`, {
+    operation: "PUT /schedule/{eventId}",
+  });
+}
+
+async function ensureEvent(c: Ctx, layout: XiboLayout, displayGroupIds: number[], old: OldTargets): Promise<number> {
   const input: XiboScheduleInput = {
     eventTypeId: XIBO_EVENT_TYPE.layout,
     campaignId: layout.campaignId,
@@ -299,7 +361,7 @@ async function ensureEvent(c: Ctx, layout: XiboLayout, displayGroupIds: number[]
   const recorded = c.broadcast.xiboEventId;
   if (recorded !== null) {
     try {
-      await c.xibo.updateScheduleEvent(recorded, input);
+      await updateEvent(c, recorded, input, old);
       return recorded;
     } catch (error) {
       // Supprimé à la main dans Xibo : recréé ci-dessous.
@@ -311,7 +373,7 @@ async function ensureEvent(c: Ctx, layout: XiboLayout, displayGroupIds: number[]
   const lost = lowest(existing, (e) => e.eventId);
   if (lost) {
     await recordEvent(c, lost.eventId);
-    await c.xibo.updateScheduleEvent(lost.eventId, input);
+    await updateEvent(c, lost.eventId, input, old);
     for (const extra of existing) {
       if (extra.eventId !== lost.eventId) await ignoreNotFound(() => c.xibo.deleteScheduleEvent(extra.eventId));
     }
@@ -484,19 +546,22 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       { key: "event", label: "Diffusion programmée sur les écrans", status: "running" },
       { key: "collect", label: "Écrans prévenus", status: "pending" },
     ], "event");
-    await ensureEvent(c, layout, displayGroupIds);
+    // Écrans repris par une diffusion plus récente : ils sortent de l'événement.
+    const released = await displayGroupsForCleanup(
+      c,
+      allScreenIds.filter((id) => !screenIds.includes(id)),
+    );
+    await ensureEvent(c, layout, displayGroupIds, {
+      groupIds: released.filter((id) => !displayGroupIds.includes(id)),
+      campaignIds: legacy.flatMap((l) => (l.campaignId === undefined || l.campaignId === layout.campaignId ? [] : [l.campaignId])),
+    });
     await removeLegacyLayouts(c, legacy, layout);
     await run.setSteps([
       { key: "content", label: "Visuel préparé", status: "succeeded" },
       { key: "event", label: "Diffusion programmée sur les écrans", status: "succeeded" },
       { key: "collect", label: "Écrans prévenus", status: "running" },
     ], "collect");
-    // Écrans repris par une diffusion plus récente : prévenus aussi, pour
-    // qu'ils arrêtent tout de suite l'ancienne (ils ne sont plus dans l'événement).
-    const released = await displayGroupsForCleanup(
-      c,
-      allScreenIds.filter((id) => !screenIds.includes(id)),
-    );
+    // Écrans repris : prévenus aussi, pour qu'ils arrêtent tout de suite l'ancienne diffusion.
     await collectNow(c, [...new Set([...displayGroupIds, ...released])]);
     await run.setSteps([
       { key: "content", label: "Visuel préparé", status: "succeeded" },

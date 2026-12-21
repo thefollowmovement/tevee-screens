@@ -1,8 +1,8 @@
-// T82, T83b, T84a — garde-fou : dans src/app et src/server, ni `console.*`, ni
+// T82, T83b, T84a, T85a — garde-fou : dans src/app et src/server, ni `console.*`, ni
 // `process.stderr/stdout.write`, ni `process.emitWarning` ne reçoit une erreur ou son `message`. Celle de
 // la base contient la requête et ses valeurs (jeton, e-mail…). Écrire
-// `safeErrorLabel(error)` (src/server/auth/safe-log.ts). `console` ne se range
-// pas non plus dans une variable. Contrôle simple, par les noms : ce qui lui
+// `safeErrorLabel(error)` (src/server/auth/safe-log.ts). `console` et
+// `emitWarning` ne se rangent pas non plus sous un autre nom. Contrôle simple, par les noms : ce qui lui
 // échappe est écrit dans docs/decisions.md (T83b).
 import fs from "node:fs";
 import path from "node:path";
@@ -14,17 +14,19 @@ import { isTestFile, listSourceFiles } from "./import-boundaries";
 const ROOT = path.resolve(import.meta.dirname, "../..");
 /** Écrit l'erreur de configuration du démarrage, dont les messages sont les nôtres. */
 const EXEMPT = "src/server/auth/startup.ts";
-/** `error`, `err2`, `erreur`… ; `errorDb`, `erreur_base` ; `dbError`, `db_error2`, `lastErr` (T84a). Pas `terreur`, ni un simple renseignement (`errorCode`). */
+/** `error`, `err2`, `erreur`, `errors`… ; `errorDb`, `erreur_base` ; `dbError`, `db_error2`, `lastErr`, `dbErrors` (T84a, T85a). Pas `terreur`, ni un simple renseignement (`errorCode`, `errorIds`). */
 const ERROR_NAMES = [
-  /^(e|err|error|erreur|cause|reason|exception)\d*$/i,
-  /^(err|error|erreur|exception)[\dA-Z_]/,
-  /([a-z\d](Err|Error|Erreur|Exception)|_(err|error|erreur|exception))\d*$/,
+  /^(e|errs?|errors?|erreurs?|cause|reason|exceptions?)\d*$/i,
+  /^(err|error|erreur|exception)s?[\dA-Z_]/,
+  /([a-z\d](Err|Error|Erreur|Exception)|_(err|error|erreur|exception))s?\d*$/,
 ];
-const NOT_ERROR = /(Id|Code|Count|Key|Label|Kind|Status)$/;
+const NOT_ERROR = /(Ids?|Codes?|Count|Key|Label|Kind|Status)$/;
 const isErrorName = (name: string) => ERROR_NAMES.some((names) => names.test(name)) && !NOT_ERROR.test(name);
 const ERROR_FIELDS = /^(message|stack)$/;
 /** Seule propriété sans danger d'un objet nommé comme une erreur (`cause.id`, pas `f(error).id`) : un identifiant. */
 const SAFE_FIELD = "id";
+/** `errors.length` : un nombre (T85a). */
+const COUNT_FIELD = "length";
 
 /** `objet.nom` ou `objet["nom"]` → l'objet et le nom. */
 function property(n: ts.Node): { object: ts.Expression; name: string } | null {
@@ -59,7 +61,13 @@ function rawErrorsInConsole(file: string, source: string): string[] {
   const isWriter = (n: ts.Node): boolean => {
     if (ts.isElementAccessExpression(n) && isOutput(n.expression, /^console$/)) return true;
     const p = property(n);
-    return p !== null && (isOutput(p.object, /^console$/) || (/^(write|end)$/.test(p.name) && isOutput(p.object, /^(stderr|stdout)$/)) || (p.name === "emitWarning" && isOutput(p.object, /^process$/)));
+    return p !== null && (isOutput(p.object, /^console$/) || (/^(write|end)$/.test(p.name) && isOutput(p.object, /^(stderr|stdout)$/)) || p.name === "emitWarning");
+  };
+  /** `emitWarning` importé ou déstructuré, renommé ou non : la suite ne serait plus contrôlée, comme pour `console` (T85a). */
+  const isLooseWarning = (n: ts.Node): boolean => {
+    if (!ts.isImportSpecifier(n) && !ts.isBindingElement(n)) return false;
+    const original = n.propertyName ?? n.name;
+    return (ts.isIdentifier(original) || ts.isStringLiteralLike(original)) && original.text === "emitWarning";
   };
   /** `console` lui-même, rangé, déstructuré ou passé ailleurs : la suite ne serait plus contrôlée. */
   const isLooseConsole = (n: ts.Node): boolean => {
@@ -73,6 +81,7 @@ function rawErrorsInConsole(file: string, source: string): string[] {
     if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "safeErrorLabel") return false;
     const p = property(n);
     if (p?.name === SAFE_FIELD && ts.isIdentifier(p.object)) return false;
+    if (p?.name === COUNT_FIELD) return false;
     if (p) return ERROR_FIELDS.test(p.name) || isErrorName(p.name) || isRaw(p.object, caught);
     if (ts.isIdentifier(n)) return isErrorName(n.text) || caught.includes(n.text);
     return ts.forEachChild(n, (child) => isRaw(child, caught)) ?? false;
@@ -83,7 +92,7 @@ function rawErrorsInConsole(file: string, source: string): string[] {
     ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ts.isIdentifier(n.expression.expression) && n.expression.expression.text === "vi";
   const visit = (n: ts.Node, caught: readonly string[]): void => {
     if ((isLooseConsole(n) || isWriter(n)) && isTestSpy(n.parent)) return;
-    if (isLooseConsole(n)) report(n);
+    if (isLooseConsole(n) || isLooseWarning(n)) report(n);
     if (isWriter(n)) {
       const call = n.parent;
       // `promesse.catch(console.error)` : l'erreur entière, sans appel visible.
@@ -155,6 +164,18 @@ describe("T82 — aucune erreur brute dans le journal de l'app web", () => {
     ["try {} catch (x) { process.emitWarning(x); }", 1],
     ["process.emitWarning(`Panne : ${safeErrorLabel(error)}.`);", 0],
     ["process.exitCode = describe(error);", 0],
+    ['import { emitWarning as w } from "node:process"; w(error);', 1],
+    ['import { emitWarning } from "process"; emitWarning(error);', 1],
+    ['import * as p from "node:process"; p.emitWarning(error);', 1],
+    ["const w = process.emitWarning; w(error);", 1],
+    ["const w = process.emitWarning.bind(process); w(error);", 1],
+    ["let w; w = process.emitWarning; w(error);", 1],
+    ["const { emitWarning: w } = process; w(error);", 1],
+    ['const { "emitWarning": w } = process; w(error);', 1],
+    ["const { emitWarning } = process; emitWarning(error);", 1],
+    ['process.emitWarning("Panne");', 0],
+    ['import { cwd as w } from "node:process"; w();', 0],
+    ["const { cwd: emitWarning } = process;", 0],
     ["console.error(err2);", 1],
     ["console.error(`Panne ${dbError}`);", 1],
     ["console.error(erreurBase);", 1],
@@ -166,6 +187,15 @@ describe("T82 — aucune erreur brute dans le journal de l'app web", () => {
     ["console.error(derniereErreur);", 1],
     ["console.error(dbException2);", 1],
     ["console.error(cause2.detail);", 1],
+    ["console.error(errors);", 1],
+    ["console.error(erreurs);", 1],
+    ['console.error(erreurs.join(", "));', 1],
+    ["console.error(errors[0]);", 1],
+    ["console.error(result.errors);", 1],
+    ["console.error(dbErrors, 1);", 1],
+    ["console.error(erreursBase);", 1],
+    ["console.error(errorIds, errorCodes, dbErrorIds);", 0],
+    ["console.error(`${errors.length} pannes`);", 0],
     ["console.error(errorCount, errorKey, dbErrorCode);", 0],
     ["console.error(terreur, errant, causes, element, mirror);", 0],
     ["console.error(`Panne : ${safeErrorLabel(dbError)}.`);", 0],

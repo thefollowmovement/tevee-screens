@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MIGRATION_QUI_NE_SE_REJOUE_PAS } from "@/test-utils/migrations";
 import { createDatabase } from "./client";
 import { migrateDatabase } from "./migrate-database";
 import { EXPECTED_MIGRATIONS } from "./migration-state";
@@ -62,13 +63,13 @@ describe("npm run db:migrate", () => {
   it("une migration échoue : code 1, la commande dit que rien n'a été enregistré", async () => {
     const url = `pglite:${path.join(dossier, "base")}`;
     await migrateDatabase(url);
-    // Les deux dernières sont en place mais plus enregistrées : rejouer 0025 échoue (0026 seule se rejoue sans erreur, T84b).
+    // 0025 et les suivantes sont en place mais plus enregistrées : rejouer 0025 échoue (colonne déjà là).
     const handle = createDatabase(url);
-    await handle.db.execute(sql.raw(`delete from drizzle.__drizzle_migrations where created_at >= ${EXPECTED_MIGRATIONS.at(-2)}`));
+    await handle.db.execute(sql.raw(`delete from drizzle.__drizzle_migrations where created_at >= ${MIGRATION_QUI_NE_SE_REJOUE_PAS.date}`));
     await handle.close();
     const { code, out } = lancer("db:migrate", url);
     expect(code).toBe(1);
-    // « Existe déjà » : 42P07 (table ou index), 42701 (colonne) ou 42710 (autre objet, ex. type), selon ce qu'ajoute la dernière migration.
+    // « Existe déjà » : 42P07 (table ou index), 42701 (colonne) ou 42710 (autre objet, ex. type), selon ce qu'ajoute la migration rejouée.
     expect(out).toMatch(/Échec : erreur inattendue de la base de données \(code (42P07|42701|42710)\)/);
     expect(out).toContain("Rien n'a été enregistré");
   }, TIMEOUT);

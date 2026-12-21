@@ -277,7 +277,7 @@ export function screensRepository(db: Database) {
             options.unassignedOnly ? isNull(screens.clientId) : undefined,
           ),
         )
-        .orderBy(asc(screens.name));
+        .orderBy(asc(screens.name), asc(screens.id));
     },
 
     get(ctx: AccessContext, id: string): Promise<Screen> {

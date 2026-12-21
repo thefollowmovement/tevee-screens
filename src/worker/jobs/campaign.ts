@@ -50,6 +50,10 @@
 // T31c : un événement au type absent ou illisible n'est jugé que sur sa
 // campagne Xibo et ses groupes d'écrans, la même règle pour les événements
 // enregistrés et pour le ménage (`eventTypeOf`) : plus de double passage.
+// T86 : Xibo peut répondre à une modification d'événement sans dire s'il l'a
+// prise (`[]`). Les événements sont donc relus après ; s'il est prouvé que l'un
+// d'eux a gardé son ancienne valeur (`verifyUpdates`), la tâche échoue AVANT le
+// ménage : l'écran garde ce qu'il montrait.
 //
 // IDEMPOTENT : chaque objet est cherché (playlist par son nom exact dans le
 // dossier du client, layout par le rapport d'utilisation de sa playlist —
@@ -67,6 +71,7 @@ import { toXiboSchedule } from "@/server/campaigns";
 import { AIRING_KEY, readAirings, timingOf, type Airing } from "@/server/campaigns/airing";
 import { parisDayOf } from "@/server/campaigns/calendar";
 import { CAMPAIGN_MESSAGES } from "@/server/campaigns/sync-messages";
+import { campaignJobHistory } from "@/server/campaigns/sync-state";
 import { campaignXiboEvents, campaigns, clients, jobs, type JobStep, type XiboPreviousCampaign } from "@/server/db/schema";
 import {
   findClientFolder,
@@ -99,6 +104,7 @@ import { logError, logJsonValue, logValue } from "../log-text";
 import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
+import { ignoredChanges, type ScheduleTiming } from "./schedule-check";
 
 /** Préfixe stable de tous les objets Xibo d'une campagne. */
 export function campaignObjectPrefix(campaignId: string): string {
@@ -672,9 +678,11 @@ async function removeEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<void> 
  * ou illisible (`eventTypeOf`) → retiré seulement si TOUTES les lignes de ce
  * numéro sont à nous (`foreignEventReason` : campagne Xibo à nous, groupes
  * d'écrans du client), comme `ownRecordedEvents`, avec une ligne au journal.
+ * T86 : renvoie toutes les lignes lues (non filtrées), pour `verifyUpdates`.
  */
-async function removeUnrecordedEvents(c: Ctx, ours: Set<number>): Promise<void> {
-  if (ours.size === 0) return;
+async function removeUnrecordedEvents(c: Ctx, ours: Set<number>): Promise<XiboScheduleEvent[]> {
+  const read: XiboScheduleEvent[] = [];
+  if (ours.size === 0) return read;
   const known = new Set(
     (await c.run.data.campaigns.listXiboEvents(c.run.access, c.campaign.id)).map((e) => e.xiboEventId),
   );
@@ -683,6 +691,7 @@ async function removeUnrecordedEvents(c: Ctx, ours: Set<number>): Promise<void> 
   const rowsById = new Map<number, XiboScheduleEvent[]>();
   for (const xiboCampaignId of ours) {
     for (const e of await c.xibo.listScheduleEvents({ campaignId: xiboCampaignId, eventTypeId: XIBO_EVENT_TYPE.campaign })) {
+      read.push(e);
       const eventId = readXiboId(e.eventId);
       if (eventId === null || known.has(eventId)) continue;
       rowsById.set(eventId, [...(rowsById.get(eventId) ?? []), e]);
@@ -711,6 +720,7 @@ async function removeUnrecordedEvents(c: Ctx, ours: Set<number>): Promise<void> 
     for (const e of rows) for (const groupId of eventGroupIds(e)) if (groupId !== null) c.touched.add(groupId);
     await ignoreNotFound(() => c.xibo.deleteScheduleEvent(eventId));
   }
+  return read;
 }
 
 /** Groupes d'écrans des écrans du client de la tâche (relus via la garde). */
@@ -823,11 +833,90 @@ async function removeOwnEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<voi
   await saveAiring(c, []);
 }
 
+/** T86 : événement modifié (PUT accepté) pendant ce passage, et ses lignes lues avant. */
+interface UpdatedEvent {
+  eventId: number;
+  groupId: number;
+  before: XiboScheduleEvent[];
+  wanted: XiboScheduleInput;
+}
+
+/**
+ * T86 : horaires envoyés jusqu'ici par les tâches de la campagne, depuis (et
+ * avec) la dernière réussie : même règle que `mayAirNow` (T72).
+ */
+async function sentTimings(c: Ctx): Promise<{ group: number; schedule: ScheduleTiming }[]> {
+  const list = await c.run.data.jobs.list(c.run.access, { type: "sync_campaign" });
+  const sent: Airing[] = [];
+  for (const job of campaignJobHistory(list).get(c.campaign.id) ?? []) {
+    const airings = readAirings(job.payload);
+    sent.push(...(airings ?? []));
+    if (job.status === "succeeded" || airings?.length === 0) break;
+  }
+  return sent.flatMap(({ group, timing }) => {
+    try {
+      return [{ group, schedule: toXiboSchedule(timing) }];
+    } catch {
+      return []; // Horaire noté incalculable : ne prouve rien.
+    }
+  });
+}
+
+/**
+ * T86 : Xibo a-t-il pris les modifications d'événements de ce passage ?
+ * `read` : planning déjà relu après elles (`removeUnrecordedEvents`), donc
+ * aucune lecture de plus quand tout va bien. Une ancienne valeur encore en
+ * place (`ignoredChanges`) peut venir d'une réponse en cache : une seule autre
+ * lecture, après une courte attente et avec d'autres filtres. Toujours là →
+ * erreur : la tâche réessaie, puis finit en échec avec son alerte. Événement
+ * absent, valeur illisible ou lecture en panne : on ne conclut pas.
+ */
+async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboScheduleEvent[]): Promise<void> {
+  const rowsOf = (rows: XiboScheduleEvent[], eventId: number) => rows.filter((e) => readXiboId(e.eventId) === eventId);
+  const unchanged = updated.filter((u) => ignoredChanges(u.before, rowsOf(read, u.eventId), u.wanted, null).length > 0);
+  if (unchanged.length === 0) return;
+  const sent = await sentTimings(c);
+  const ignored = (u: UpdatedEvent, rows: XiboScheduleEvent[]) =>
+    ignoredChanges(
+      u.before,
+      rowsOf(rows, u.eventId),
+      u.wanted,
+      sent.flatMap((s) => (s.group === u.groupId ? [s.schedule] : [])),
+    );
+  const suspects = unchanged.filter((u) => ignored(u, read).length > 0);
+  if (suspects.length === 0) {
+    warnOf(c)(
+      `événement(s) Xibo n° ${unchanged.map((u) => u.eventId).join(", ")} : horaire relu différent de la demande, mais vide ou pas reconnu comme l'ancien ; modification non vérifiée.`,
+    );
+    return;
+  }
+  await c.run.deps.sleep(c.run.deps.config.scheduleRecheckMs);
+  let again: XiboScheduleEvent[];
+  try {
+    again = await c.xibo.listScheduleEvents({
+      displayGroupIds: suspects.map((u) => u.groupId),
+      eventTypeId: XIBO_EVENT_TYPE.campaign,
+    });
+  } catch (error) {
+    warnOf(c)(`événements modifiés non vérifiés (planning illisible : ${logError(error)}).`);
+    return;
+  }
+  const proofs = suspects.flatMap((u) => {
+    const kept = ignored(u, again);
+    return kept.length === 0 ? [] : [`n° ${u.eventId} (groupe d'écrans ${u.groupId}) toujours à : ${kept.join(", ")}`];
+  });
+  if (proofs.length === 0) return;
+  throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification d'événements : ${proofs.join(" ; ")}.`, {
+    operation: "PUT /schedule/{eventId}",
+  });
+}
+
 /**
  * Événements de la campagne active : un par écran (groupe d'écrans). T31b :
  * une seule lecture du planning (groupes enregistrés et groupes visés) sert à
  * vérifier les événements enregistrés (`ownRecordedEvents`) puis à reprendre
- * un événement créé dont la réponse s'est perdue.
+ * un événement créé dont la réponse s'est perdue. T86 : renvoie les événements
+ * modifiés, avec leurs lignes de cette lecture, pour `verifyUpdates`.
  */
 async function syncEvents(
   c: Ctx,
@@ -835,7 +924,8 @@ async function syncEvents(
   displayGroupIds: number[],
   recorded: CampaignXiboEvent[],
   campaignsOfThis: Set<number>,
-) {
+): Promise<UpdatedEvent[]> {
+  const updated: UpdatedEvent[] = [];
   const schedule = toXiboSchedule(c.campaign);
   const input = (displayGroupId: number): XiboScheduleInput => ({
     ...schedule,
@@ -846,6 +936,11 @@ async function syncEvents(
   });
   const planning = await readPlanning(c, [...recorded.map((e) => e.displayGroupId), ...displayGroupIds]);
   const own = await ownRecordedEvents(c, recorded, campaignsOfThis, planning);
+  const update = async (eventId: number, groupId: number) => {
+    const wanted = input(groupId);
+    await writeNoted(c, groupId, () => c.xibo.updateScheduleEvent(eventId, wanted));
+    updated.push({ eventId, groupId, wanted, before: planning.filter((e) => readXiboId(e.eventId) === eventId) });
+  };
   // Écrans retirés (ou groupe d'écrans changé) : événements supprimés.
   await removeEvents(
     c,
@@ -863,7 +958,7 @@ async function syncEvents(
         continue;
       }
       try {
-        await writeNoted(c, groupId, () => c.xibo.updateScheduleEvent(event.xiboEventId, input(groupId)));
+        await update(event.xiboEventId, groupId);
         kept = true;
       } catch (error) {
         if (!(error instanceof XiboNotFoundError)) throw error;
@@ -894,12 +989,13 @@ async function syncEvents(
     if (lost) known.add(lost.eventId);
     // T31b : numéro déjà enregistré pour une autre campagne (base restaurée) : jamais repris, un neuf est créé.
     if (lost && (await recordEvent(c, lost.eventId, groupId))) {
-      await writeNoted(c, groupId, () => c.xibo.updateScheduleEvent(lost.eventId, input(groupId)));
+      await update(lost.eventId, groupId);
     } else {
       const created = await writeNoted(c, groupId, () => c.xibo.createScheduleEvent(input(groupId)));
       await recordEvent(c, created.eventId, groupId);
     }
   }
+  return updated;
 }
 
 // --- Signal aux écrans (T24) -----------------------------------------------------
@@ -1038,8 +1134,8 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     await steps.done("content");
     await steps.start("events");
     const { ours, forEvents } = await xiboCampaignsOfThis(c);
-    await syncEvents(c, content.xiboCampaignId!, displayGroupIds, state.events, forEvents);
-    await removeUnrecordedEvents(c, ours);
+    const updated = await syncEvents(c, content.xiboCampaignId!, displayGroupIds, state.events, forEvents);
+    await verifyUpdates(c, updated, await removeUnrecordedEvents(c, ours));
     // T72 : tous les événements sont à jour, plus aucun autre horaire possible.
     await saveAiring(c, displayGroupIds.map((group) => ({ group, timing: timingOf(c.campaign) })));
     // Après la bascule des événements (création, horaire, écrans, designs, migration T22).

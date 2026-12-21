@@ -7,7 +7,7 @@
 // L'inventaire est complet par construction : un fichier de Next absent de la
 // liste, ou un export inconnu d'un de ces fichiers, fait échouer le premier test.
 import fs from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { sql } from "drizzle-orm";
@@ -421,4 +421,83 @@ describe("T84a — base en panne pendant une page ou une route : aucune donnée 
       if (/page\.tsx$|fichier|vignette|capture/.test(file) && file !== "connexion/page.tsx") expect(failures).toBeGreaterThan(0);
     }
   }, 120_000);
+});
+
+// T85a — inventaire dans docs/decisions.md : aucune erreur qui n'est pas de la
+// base ne sort d'une page ou d'une route avec une donnée de client.
+describe("T85a — sans panne de la base : ni une adresse piégée, ni un fichier illisible ne font sortir une donnée", () => {
+  /** Tous les paramètres d'adresse lus par une page. */
+  const NAMES = ["q", "semaine", "ecran", "restaurant", "erreur", "onglet", "enregistree", "client", "utilisateur", "action", "page", "demande", "media", "alerte", "type", "nom", "v"];
+  const lone = String.fromCharCode(0xd800);
+  const nul = String.fromCharCode(0);
+  const TRAPS: [string, unknown][] = [
+    ["répété dans l'adresse", ["temoin", "temoin"]],
+    ["mots spéciaux du code", "__proto__"],
+    ["ponctuation", '[{"temoin(%E0%A4%A'],
+    ["date impossible", "2026-13-45 temoin"],
+    ["nombre démesuré", "9".repeat(400)],
+    ["caractère nul", `temoin${nul}`],
+    ["moitié de caractère", `temoin${lone}`],
+    ["très long", "temoin".repeat(5_000)],
+  ];
+  const written = () => everything(METHODS.flatMap((method) => vi.mocked(console[method]).mock.calls));
+
+  it("la liste des paramètres est complète", () => {
+    const read = Object.keys(INVENTORY).flatMap((file) => {
+      const source = fs.readFileSync(path.join(import.meta.dirname, file), "utf8");
+      const destructured = [...source.matchAll(/const \{([^}]+)\} = \(?await (?:props\.)?searchParams/g)].flatMap((m) => m[1]!.split(",").map((name) => name.trim()));
+      return [...destructured, ...[...source.matchAll(/\b(?:searchParams|params|query|sp)\.([a-z]\w*)/g)].map((m) => m[1]!)];
+    });
+    expect(read.length).toBeGreaterThan(10);
+    expect(NAMES).toEqual(expect.arrayContaining(read.filter((name) => name !== "then")));
+  });
+
+  it.each(Object.keys(INVENTORY).filter((file) => INVENTORY[file] !== null))("adresse piégée : %s", async (file) => {
+    const { load, tries } = INVENTORY[file]!;
+    const opened = await load();
+    for (const attempt of tries()) {
+      await logIn(attempt.who);
+      for (const [what, value] of TRAPS) {
+        const search = Object.fromEntries(NAMES.map((name) => [name, value])) as Values;
+        // Dans le chemin, Next ne donne jamais un tableau pour `[id]`.
+        const paths = attempt.params && !Array.isArray(value) ? [attempt.params, { id: String(value) }] : [attempt.params];
+        for (const params of paths) {
+          const { errors, answer } = await open(opened, { ...attempt, params, search });
+          expect(errors, `${attempt.who}, ${what}`).toEqual([]);
+          expect(answer, `${attempt.who}, ${what}`).not.toBe("");
+          expect(written(), `${attempt.who}, ${what}`).not.toMatch(/temoin/i);
+        }
+      }
+    }
+  }, 120_000);
+
+  it.each([
+    ["api/medias/[id]/fichier/route.ts", () => `media/${id.media}.png`],
+    ["api/medias/[id]/vignette/route.ts", () => `thumbnails/${FILE_ID}.jpg`],
+    ["(client)/ecrans/[id]/capture/route.ts", () => `screenshots/${FILE_ID}.png`],
+  ])("fichier absent, remplacé par un dossier ou un lien, stockage débranché : %s", async (file, stored) => {
+    const { load, tries } = INVENTORY[file]!;
+    const [opened, attempt] = [await load(), tries()[0]!];
+    await logIn(attempt.who);
+    const full = path.join(storageDir, stored());
+    const outcomes: Record<string, Outcome> = {};
+    try {
+      await rm(full);
+      outcomes.absent = await open(opened, attempt);
+      await mkdir(full);
+      outcomes.dossier = await open(opened, attempt);
+      await rm(full, { recursive: true });
+      await symlink("/etc/hostname", full);
+      outcomes.lien = await open(opened, attempt);
+      vi.stubEnv("STORAGE_DIR", path.join(storageDir, "debranche"));
+      outcomes.stockage = await open(opened, attempt);
+    } finally {
+      vi.stubEnv("STORAGE_DIR", storageDir);
+      await rm(full, { recursive: true, force: true });
+      await writeFile(full, PNG);
+    }
+    for (const [what, { answer, errors }] of Object.entries(outcomes)) expect([what, answer, errors]).toEqual([what, 404, []]);
+    expect(written()).not.toMatch(/temoin/i);
+    expect((await open(opened, attempt)).answer).toBe(200);
+  });
 });
