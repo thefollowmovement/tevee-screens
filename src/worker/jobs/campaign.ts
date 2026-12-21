@@ -886,7 +886,7 @@ async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboSchedule
   const suspects = unchanged.filter((u) => ignored(u, read).length > 0);
   if (suspects.length === 0) {
     warnOf(c)(
-      `événement(s) Xibo n° ${unchanged.map((u) => u.eventId).join(", ")} : horaire relu différent de la demande, mais pas reconnu comme l'ancien ; modification non vérifiée.`,
+      `événement(s) Xibo n° ${unchanged.map((u) => u.eventId).join(", ")} : horaire relu différent de la demande, mais vide ou pas reconnu comme l'ancien ; modification non vérifiée.`,
     );
     return;
   }

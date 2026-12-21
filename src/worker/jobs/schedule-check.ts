@@ -6,11 +6,13 @@
 // avant et après, et qui n'est pas celle demandée. Pour l'horaire, il faut en
 // plus qu'elle soit bien l'une de celles que Tevee avait envoyées avant
 // (`sent`) : si Xibo rend une date autrement qu'on ne l'envoie (autre fuseau,
-// arrondi…), l'écart est permanent et ne prouve rien. Dans le doute : pas ignorée.
+// arrondi…), l'écart est permanent et ne prouve rien. De même, une valeur relue
+// VIDE ne prouve jamais rien : Xibo pourrait la rendre toujours vide. Dans le
+// doute : pas ignorée.
 import { parisWallCandidates, toParisInputValue } from "@/server/publish/period";
 import { readXiboId, type XiboScheduleEvent, type XiboScheduleInput } from "@/server/xibo";
 
-/** Valeur vide lisible : pas de répétition, pas de fin de répétition. */
+/** Valeur vide : pas de répétition, pas de fin de répétition. Au plus un soupçon, jamais une preuve. */
 const NONE = "aucune";
 const HOUR_MS = 3_600_000;
 
@@ -106,7 +108,7 @@ function common(rows: readonly XiboScheduleEvent[], read: (row: XiboScheduleEven
  * `[]` : aucune preuve que la modification ait été ignorée.
  * `before`, `after` : lignes de CET événement, lues avant et après.
  * `sent` : horaires envoyés auparavant pour cet événement ; `null` : pas encore
- * cherchés, simple soupçon.
+ * cherchés, simple soupçon (valeurs vides comprises).
  */
 export function ignoredChanges(
   before: readonly XiboScheduleEvent[],
@@ -127,7 +129,7 @@ export function ignoredChanges(
     const expected = field.wanted(wanted);
     const value = unchanged(field.read);
     if (expected === null || value === undefined || expected.includes(value)) continue;
-    if (sent !== null && !sent.some((s) => field.wanted(s)?.includes(value))) continue;
+    if (sent !== null && (value === NONE || !sent.some((s) => field.wanted(s)?.includes(value)))) continue;
     found.push(`${field.name} ${value}`);
   }
   return found;
