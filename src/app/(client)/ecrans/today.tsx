@@ -3,6 +3,7 @@
 // bloc ne peut pas contredire la page Planning. Composants serveur sans état.
 import { translate, translatePlural, translator, type Locale } from "@/i18n";
 import type { AccessContext } from "@/server/auth";
+import { safeErrorLabel } from "@/server/auth/safe-log";
 import { loadPlanningWeek } from "@/server/planning/load";
 import type { ScreenNowEntry } from "@/server/planning/screen-now";
 import type { PlanningBlock, PlanningPhase } from "@/server/planning/week";
@@ -28,7 +29,7 @@ export async function loadToday(ctx: AccessContext, now: Date, locale: Locale): 
     return day ? { blocks: day.blocks, incomplete: week.incomplete, nowByScreen: week.nowByScreen } : null;
   } catch (cause) {
     // Le reste de la page (état des écrans, alertes) reste utile : seul ce bloc le dit.
-    console.error("Programme du jour impossible à lire :", cause instanceof Error ? cause.message : cause);
+    console.error(`Programme du jour impossible à lire : ${safeErrorLabel(cause)}.`);
     return null;
   }
 }

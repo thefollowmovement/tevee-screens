@@ -18,6 +18,7 @@ import { redirect } from "next/navigation";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import { AccessDeniedError, localizedErrorMessage, NotFoundError, ValidationError, type AccessContext } from "@/server/auth";
 import { getCurrentSession, isSameSpace } from "@/server/auth/next";
+import { safeErrorLabel } from "@/server/auth/safe-log";
 import {
   CampaignFormError,
   createCampaign,
@@ -197,7 +198,7 @@ export async function enregistrerCampagne(_prev: CampaignFormState, formData: Fo
       return formError(`${stillPaused} ${localizedErrorMessage(locale, cause)}`);
     }
     // Panne imprévue : les modifications sont bien en base, on ne montre pas une page d'erreur.
-    console.error("Reprise d'une campagne après enregistrement impossible :", cause instanceof Error ? cause.message : cause);
+    console.error(`Reprise d'une campagne après enregistrement impossible : ${safeErrorLabel(cause)}.`);
     return formError(stillPaused);
   }
   redirect("/campagnes?enregistree=modifiee-diffusee");

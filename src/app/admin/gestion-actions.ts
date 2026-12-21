@@ -31,6 +31,7 @@ import {
   type ClientStopRetry,
 } from "@/server/auth";
 import { getAuthService, getCurrentSession } from "@/server/auth/next";
+import { safeErrorLabel } from "@/server/auth/safe-log";
 import { createClient, retryClientStop, setClientActive, setClientUserActive } from "@/server/admin/management";
 import type { RestaurantFormState } from "@/components/restaurant-form-state";
 import { saveRestaurantSettings } from "@/server/restaurants/settings";
@@ -280,6 +281,12 @@ export async function creerUtilisateur(_prev: UserFormState, formData: FormData)
     const created = { status: "created" as const, email: user.email, name: user.name, initialPassword };
     return label === undefined ? created : { ...created, access: label };
   } catch (error) {
+    // Panne imprévue (T82) : page d'erreur comme avant, mais Next écrit l'erreur
+    // levée dans le journal, et celle de la base contient l'e-mail saisi. Seul
+    // le code de la cause est gardé. Aucune redirection ne part de ce bloc.
+    if (!(error instanceof NotFoundError || error instanceof ValidationError || error instanceof AccessDeniedError)) {
+      throw new Error(`Création d'un compte impossible : ${safeErrorLabel(error)}.`);
+    }
     return failure(error, CLIENT_NOT_FOUND, locale);
   }
 }

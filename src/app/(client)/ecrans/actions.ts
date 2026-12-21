@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { DEFAULT_LOCALE, translate } from "@/i18n";
 import { getDataAccess, NotFoundError } from "@/server/auth";
 import { getCurrentSession, isSameSpace } from "@/server/auth/next";
+import { safeErrorLabel } from "@/server/auth/safe-log";
 import { offlineThresholdMinutes } from "@/server/screens/overview";
 import { requestScreenshotOnce } from "@/server/screens/screenshot";
 import { computeScreenState } from "@/server/screens/status";
@@ -66,7 +67,7 @@ export async function rafraichirCapture(_previous: CaptureState, formData: FormD
     };
   } catch (error) {
     if (error instanceof NotFoundError) return { status: "error", message: translate(locale, "capture.notFound") };
-    console.error("Demande de capture impossible :", error instanceof Error ? error.message : error);
+    console.error(`Demande de capture impossible : ${safeErrorLabel(error)}.`);
     return { status: "error", message: translate(locale, "capture.error") };
   }
 }

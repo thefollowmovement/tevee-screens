@@ -20,6 +20,7 @@ import { redirect } from "next/navigation";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
 import { AccessDeniedError, EXPRESS_ALREADY_OVER, localizedErrorMessage, NotFoundError, ValidationError } from "@/server/auth";
 import { getCurrentSession, isSameSpace } from "@/server/auth/next";
+import { safeErrorLabel } from "@/server/auth/safe-log";
 import { END_FIELD, isExpressEndMode, parseExpressEnd } from "@/server/express/end-input";
 import { expressFormMessage } from "@/server/express/rules";
 import { CLOSING_END } from "@/server/express/closing-end";
@@ -114,7 +115,7 @@ export async function lancerDiffusion(_prev: ExpressFormState, formData: FormDat
     if (cause instanceof ValidationError || cause instanceof AccessDeniedError) {
       return formError(localizedErrorMessage(locale, cause));
     }
-    console.error("Lancement d'une diffusion express impossible :", cause instanceof Error ? cause.message : cause);
+    console.error(`Lancement d'une diffusion express impossible : ${safeErrorLabel(cause)}.`);
     return formError(translate(locale, "expressAction.unexpectedLaunch"));
   }
   revalidateExpress();
@@ -137,7 +138,7 @@ export async function annulerDiffusion(_prev: ExpressActionState, formData: Form
     if (cause instanceof ValidationError || cause instanceof AccessDeniedError) {
       return { status: "error", message: localizedErrorMessage(locale, cause) };
     }
-    console.error("Arrêt d'une diffusion express impossible :", cause instanceof Error ? cause.message : cause);
+    console.error(`Arrêt d'une diffusion express impossible : ${safeErrorLabel(cause)}.`);
     return { status: "error", message: translate(locale, "expressAction.unexpectedCancel") };
   }
   revalidateExpress();

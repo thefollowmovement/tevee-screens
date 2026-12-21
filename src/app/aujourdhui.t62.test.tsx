@@ -265,7 +265,7 @@ describe("« Rien de programmé aujourd'hui » : seulement si c'est vrai", () =>
     expect(html).not.toContain(NOTHING);
     expect(html).not.toContain("base coupée");
     expect(html.match(/data-testid="carte-ecran"/g)).toHaveLength(3);
-    expect(error).toHaveBeenCalledWith("Programme du jour impossible à lire :", "base coupée");
+    expect(error).toHaveBeenCalledExactlyOnceWith("Programme du jour impossible à lire : Error.");
   });
 
   it("campagne impossible à calculer (donnée ancienne) : dit « une partie », avec ou sans autre créneau", async () => {

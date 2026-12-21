@@ -18,6 +18,7 @@ import {
   type AccessContext,
 } from "@/server/auth";
 import { resolveTrustedProxyHops } from "@/server/auth/config";
+import { safeErrorLabel } from "@/server/auth/safe-log";
 import type { CurrentSession } from "@/server/auth/session";
 import { openMediaFile } from "./files";
 import {
@@ -108,7 +109,8 @@ function errorResponse(error: unknown): Response {
   if (error instanceof NotFoundError) return refuse(404, error.message);
   if (error instanceof AccessDeniedError) return refuse(403, error.message);
   if (error instanceof ValidationError) return refuse(400, error.message);
-  console.error("Médiathèque : envoi en erreur", error);
+  // Le code seul (T82) : disque (EACCES, EIO…) ou base, dont le message contient les valeurs de la requête.
+  console.error(`Médiathèque : envoi en erreur : ${safeErrorLabel(error)}.`);
   return refuse(500, UPLOAD_SERVER_ERROR);
 }
 
