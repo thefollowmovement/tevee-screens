@@ -2,6 +2,38 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-21 21:20 — Session automatique
+- Tickets fusionnés (3) : **T89**, **T90a** et **T90b** (commit de fusion 9e92f29). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les trois.
+  - **T89 — « Tout est arrêté » plus juste quand une diffusion express a raté son lancement.**
+    - Cas rare : Xibo crée la diffusion, mais sa réponse se perd. Tevee la marque « en échec », alors qu'elle passe peut-être à l'écran jusqu'au retrait automatique (toutes les 10 min).
+    - Avant, si vous désactiviez le client à ce moment-là, la fiche pouvait dire « Tout est arrêté » trop tôt. Maintenant, la désactivation et « Relancer l'arrêt » retirent aussi cette diffusion. La fiche ne dit « Tout est arrêté » qu'une fois le retrait réussi.
+    - Le commerçant voit toujours la diffusion « en échec », avec le même message qu'avant. Vous ne recevez qu'une alerte par retrait raté, pas une à chaque essai.
+    - Une diffusion dont l'heure de fin est passée n'est pas reprise, car Xibo ne l'affiche plus (point 2 ci-dessous).
+    - En plus, la fiche d'un client avec beaucoup de campagnes se calcule bien plus vite (environ 20 ms au lieu de 2 à 4 s pour 500 campagnes).
+  - **T90a — changer le visuel d'une campagne sans risquer un écran vide (suite de T87a).**
+    - Cas rare : juste après le changement, Xibo semble montrer encore l'ancien visuel ; Tevee relit 2 s plus tard, et cette seconde lecture ne montre plus le passage. Avant, Tevee affichait « à jour » et effaçait l'ancien visuel. Maintenant, il le garde et réessaie, comme pour une panne.
+  - **T90b — contrôles du journal du serveur et tests plus fiables.** L'application n'a pas changé : seuls des tests de contrôle ont été revus.
+    - Il a fallu trois tours : deux fois, la QA a trouvé que l'assouplissement demandé laissait passer des écritures dangereuses. J'ai tranché pour la prudence : on garde l'ancien refus, sauf pour une écriture sans risque.
+    - Un test qui échouait parfois quand la machine était chargée est plus rapide. L'autre test signalé était déjà corrigé depuis le 21/12 au matin.
+- **Vérification** : suite complète lancée ici sur les trois tickets réunis : 864 fichiers, 15 367 tests réussis. Deux tests ont dépassé leur délai pendant que la machine était très chargée ; relancés seuls, ils sont verts. Ensuite, seuls des tests ont été ajoutés : lint, types, construction et tous les tests nouveaux ou modifiés sont verts sur la version finale.
+- Ticket en cours, **pas fusionné** :
+  - **T91** — deux autres cas rares où l'ancien visuel pouvait être effacé à tort. La branche `feat/T91-premiere-relecture` est poussée : corrigée au tour 2, mais sans relecture ni QA de ce tour, faute de temps. La prochaine session reprend là.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T90b : permission refusée pour les lignes filtrées par `filter(hasError)`, que l'application n'utilise pas. Seul `Object.keys(errors)` écrit directement au journal est permis.
+  - T91 : un ancien test voulait que la pause ne fasse pas de ménage. Je ne l'ai pas changé : la pause ne nettoie que les restes laissés par T91.
+  - Créés : **T92** (réactivation d'un client pendant qu'un retrait express est encore raté, trouvé par la QA) et **T93** (petits restes d'un ancien visuel, non bloquant).
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : les six de l'entrée du 2026-12-21 18:23 restent ouvertes (« Revérifier » partiel, Docker ou systemd, sauvegardes hors du serveur, surveillance de `/api/sante`, invitations par e-mail, `node --import tsx`).
+- **À vérifier par Mehdi sur le vrai Xibo** :
+  1. Avec un client de test : lancer une diffusion express, puis désactiver le client tout de suite. L'écran revient à son contenu habituel, puis la fiche dit « Tout est arrêté ».
+  2. Lancer une diffusion express courte (10 minutes) et ne rien faire : à l'heure de fin, elle doit disparaître de l'écran même si personne ne la retire. Le choix de T89 repose là-dessus.
+  3. Changer le visuel d'une campagne en cours sur deux écrans : les deux écrans passent au nouveau visuel sans noir, la campagne finit « à jour », et le planning de Xibo n'a qu'un passage par écran.
+  4. Ensuite, dans le journal du worker, chercher « Changement de visuel non vérifié ». Si cette ligne revient à chaque changement, nous l'envoyer : Xibo rendrait mal le planning relu.
+  5. Toujours valables : les points 1 à 3 de l'entrée du 2026-12-21 18:23, et ceux qu'elle rappelle.
+- À vérifier aussi, sans Xibo : rien de nouveau. Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T91** (relecture et QA du tour 2), puis **T92**.
+
 ## 2026-12-21 18:23 — Session automatique
 - Tickets fusionnés (3) : **T87a**, **T87b** et **T88** (commit de fusion b7c94f9). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les trois.
   - **T87a — changer le visuel d'une campagne sans risquer un écran vide.**
