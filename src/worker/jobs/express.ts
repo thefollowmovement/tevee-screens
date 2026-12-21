@@ -97,6 +97,7 @@ import {
 import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
+import { ignoredTeamText, KEPT_OLD_CONTENT, KEPT_OLD_SCREENS } from "./schedule-check";
 
 export { EXPRESS_MESSAGES };
 
@@ -314,14 +315,20 @@ async function rowsOfEvent(c: Ctx, eventId: number, groupIds: number[]): Promise
   }
 }
 
-/** Anciennes cibles encore visées d'après ces lignes, pour le journal. */
-function oldTargetsIn(rows: XiboScheduleEvent[], old: OldTargets): string[] {
+/** Ancienne cible encore visée : texte du journal, et texte de l'alerte de l'équipe Tevee (T87a). */
+interface KeptTarget {
+  log: string;
+  team: string;
+}
+
+/** Anciennes cibles encore visées d'après ces lignes. */
+function oldTargetsIn(rows: XiboScheduleEvent[], old: OldTargets): KeptTarget[] {
   const groups = new Set(rows.flatMap((e) => (Array.isArray(e.displayGroups) ? (e.displayGroups as unknown[]).map(readDisplayGroupId) : [])));
   return [
-    ...old.groupIds.filter((id) => groups.has(id)).map((id) => `groupe d'écrans ${id}`),
+    ...old.groupIds.filter((id) => groups.has(id)).map((id) => ({ log: `groupe d'écrans ${id}`, team: KEPT_OLD_SCREENS })),
     ...old.campaignIds
       .filter((id) => rows.length > 0 && rows.every((e) => readXiboId(e.campaignId) === id))
-      .map((id) => `campagne Xibo n° ${id}`),
+      .map((id) => ({ log: `campagne Xibo n° ${id}`, team: KEPT_OLD_CONTENT })),
   ];
 }
 
@@ -338,13 +345,15 @@ async function updateEvent(c: Ctx, eventId: number, input: XiboScheduleInput, ol
   const before = nothingOld ? [] : oldTargetsIn(await rowsOfEvent(c, eventId, groupIds), old);
   await c.xibo.updateScheduleEvent(eventId, input);
   if (before.length === 0) return;
-  const kept = async () => oldTargetsIn(await rowsOfEvent(c, eventId, groupIds), old).filter((target) => before.includes(target));
+  const kept = async () =>
+    oldTargetsIn(await rowsOfEvent(c, eventId, groupIds), old).filter((target) => before.some((b) => b.log === target.log));
   if ((await kept()).length === 0) return;
   await c.run.deps.sleep(c.run.deps.config.scheduleRecheckMs);
   const proof = await kept();
   if (proof.length === 0) return;
-  throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification de l'événement n° ${eventId}, toujours sur : ${proof.join(", ")}.`, {
+  throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification de l'événement n° ${eventId}, toujours sur : ${proof.map((p) => p.log).join(", ")}.`, {
     operation: "PUT /schedule/{eventId}",
+    teamDetail: ignoredTeamText(proof.map((p) => p.team)),
   });
 }
 
@@ -672,6 +681,7 @@ export const syncExpressHandler: JobHandler = {
         operation: error.operation,
         status: error.status,
         resultatIncertain: error.resultatIncertain,
+        teamDetail: error.teamDetail,
       });
     }
   },
@@ -738,6 +748,8 @@ export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now
         OR ${afterFailure}
       )`,
     )
+    // T88 : au-delà de 100, les plus anciennes d'abord ; le reste suit au passage suivant.
+    .orderBy(expressBroadcasts.endsAt, expressBroadcasts.id)
     .limit(100);
   let created = 0;
   for (const b of due) {
@@ -773,7 +785,8 @@ export const EXPRESS_RETRY_MAX_ACTIVE = 5;
  * client (`hasLiveExpress`).
  *   - marqué `afterFailure` : ne change rien à ce que voit le commerçant (une
  *     diffusion « en échec » le reste, avec le message du lancement) ;
- *   - marqué `autoRetry` : pas d'alerte à chaque échec ; l'essai suivant
+ *   - marqué `autoRetry` : pas d'alerte à chaque échec (T88 : elle revient si
+ *     l'équipe l'a marquée « traitée » il y a plus de 24 h) ; l'essai suivant
  *     remplace la ligne de celui-ci (la table ne grossit pas) ;
  *   - un seul passage, sans essais rapprochés : la file reste libre si Xibo ne
  *     répond pas ;

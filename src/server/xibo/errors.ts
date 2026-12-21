@@ -22,6 +22,11 @@ export interface XiboErrorDetails {
    * vide ou autre (proxy, route inconnue du serveur web…).
    */
   corpsErreurXibo?: boolean;
+  /**
+   * T87a : explication en français simple pour l'alerte de l'équipe Tevee, à
+   * la place du message de la tâche. Jamais montrée au commerçant.
+   */
+  teamDetail?: string;
 }
 
 export class XiboError extends Error {
@@ -31,6 +36,7 @@ export class XiboError extends Error {
   readonly property?: string;
   readonly resultatIncertain: boolean;
   readonly corpsErreurXibo: boolean;
+  readonly teamDetail?: string;
 
   constructor(message: string, details: XiboErrorDetails = {}) {
     super(message);
@@ -41,6 +47,7 @@ export class XiboError extends Error {
     this.property = details.property;
     this.resultatIncertain = details.resultatIncertain ?? false;
     this.corpsErreurXibo = details.corpsErreurXibo ?? false;
+    this.teamDetail = details.teamDetail;
   }
 }
 

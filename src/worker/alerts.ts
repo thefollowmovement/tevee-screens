@@ -17,7 +17,7 @@
 // Pas de doublon, même avec deux workers : index uniques partiels en base
 // (`alerts_target_open_idx`, `alerts_episode_idx`) et `ON CONFLICT DO NOTHING`.
 // Une erreur ici n'interrompt jamais la synchro ni l'exécution des tâches.
-import { and, eq, inArray, isNull, lt, max, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, max, ne, or, sql, type SQL } from "drizzle-orm";
 import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_AUTO_RETRY_KEY, type Job } from "@/server/auth";
 import { JOB_REPLACED_BY_ASSIGNMENT } from "@/server/auth/job-replaced";
 import { alerts, expressBroadcasts, jobs, screens, SYSTEM_JOB_TYPES } from "@/server/db/schema";
@@ -237,13 +237,57 @@ export async function hasNewerPrepareJob(
   return rows.length > 0;
 }
 
+/** T88 : délai après « Marquer comme traitée » avant que l'alerte d'un retrait toujours en échec revienne. */
+export const EXPRESS_ALERT_REOPEN_AFTER_MS = 24 * 3_600_000;
+
+/**
+ * T88 : un nouvel essai automatique du retrait d'une diffusion (T53) a encore
+ * échoué. Si l'équipe a marqué l'alerte « traitée » il y a plus de 24 h et
+ * qu'aucune alerte de cette diffusion n'est ouverte, elle revient (nouvelle
+ * alerte, donc nouvel e-mail) : sinon l'écran resterait bloqué en silence.
+ * C'est une copie de l'alerte traitée, avec la même cible : la tâche de l'essai
+ * automatique est effacée par l'essai suivant, et la cible commune interdit
+ * deux alertes ouvertes. Elle se ferme comme l'originale (`resolveJobAlerts`).
+ */
+async function reopenHandledExpressAlert(
+  deps: Pick<AlertDeps, "db" | "now">,
+  job: Pick<Job, "type" | "clientId" | "payload">,
+): Promise<void> {
+  const broadcastId = safeId(job.payload.broadcastId);
+  if (!broadcastId || !job.clientId) return;
+  const ofClient = and(eq(alerts.type, JOB_FAILED_ALERT), eq(alerts.clientId, job.clientId));
+  const [open] = await deps.db
+    .select({ id: alerts.id })
+    .from(alerts)
+    .where(and(ofClient, eq(alerts.resolved, false), syncSubjectCondition(job, "broadcastId", broadcastId, {})))
+    .limit(1);
+  if (open) return;
+  const [handled] = await deps.db
+    .select()
+    .from(alerts)
+    .where(
+      and(
+        ofClient,
+        isNotNull(alerts.handledByUserId),
+        isNotNull(alerts.resolvedAt),
+        // Seulement une alerte que la réussite de cet essai fermera (pas celle d'un lancement raté).
+        syncSubjectCondition(job, "broadcastId", broadcastId, job.payload),
+      ),
+    )
+    .orderBy(desc(alerts.resolvedAt), desc(alerts.id))
+    .limit(1);
+  if (!handled || deps.now().getTime() - handled.resolvedAt!.getTime() < EXPRESS_ALERT_REOPEN_AFTER_MS) return;
+  const { clientId, type, level, adminOnly, targetType, targetId, details, message } = handled;
+  await openAlert(deps, { clientId, type, level, adminOnly, targetType, targetId, details, message });
+}
+
 /**
  * Ouvre l'alerte d'une tâche en échec définitif (une seule ouverte par tâche).
  * `technical` : détail pour l'équipe Tevee (erreur de la tâche, erreur interne).
  * Ne lève jamais d'erreur.
  */
 export async function openJobFailedAlert(
-  deps: Pick<AlertDeps, "db" | "logger">,
+  deps: Pick<AlertDeps, "db" | "logger" | "now">,
   job: Pick<Job, "id" | "type" | "clientId" | "payload">,
   technical: string,
   options: { internal?: boolean } = {},
@@ -253,8 +297,10 @@ export async function openJobFailedAlert(
   try {
     if (!options.internal && (await hasNewerPrepareJob(deps, job))) return;
     const payload = job.payload && typeof job.payload === "object" ? job.payload : {};
-    // T53 : nouvel essai automatique d'un retrait : l'alerte du premier échec suffit.
-    if (job.type === "sync_express" && payload[EXPRESS_AUTO_RETRY_KEY] === true) return;
+    // T53 : nouvel essai automatique d'un retrait : l'alerte du premier échec suffit (T88 : tant qu'elle n'est pas « traitée »).
+    if (job.type === "sync_express" && payload[EXPRESS_AUTO_RETRY_KEY] === true) {
+      return await reopenHandledExpressAlert(deps, job);
+    }
     const details: Record<string, unknown> = { jobId: job.id, jobType: job.type };
     const mediaId = safeId(payload.mediaId);
     const screenId = safeId(payload.screenId);
