@@ -2,6 +2,41 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-21 15:27 — Session automatique
+- Tickets fusionnés (3) : **T85a**, **T85b** et **T86** (commit de fusion b4dcb0e). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les trois, au premier tour.
+  - **T86 — plus de faux « à jour » pour une campagne.**
+    - Quand on modifie une campagne, votre Xibo répond sans dire s'il a pris le changement. S'il l'avait ignoré, Tevee aurait quand même affiché « à jour », avec l'ancien horaire à l'écran.
+    - Maintenant, Tevee relit la programmation après la modification. Si Xibo montre encore clairement l'ancienne valeur, Tevee réessaie, puis affiche « en échec » et ouvre une alerte. L'écran garde ce qu'il montrait.
+    - **Dans le doute, Tevee ne signale pas d'échec** : une fausse alerte chez tous vos clients serait pire. Deux changements ne peuvent donc pas être vérifiés : ajouter une date de fin, et passer de « une seule fois » à « tous les jours ».
+    - Rien ne prouve que votre Xibo ignore des modifications : c'est une précaution.
+  - **T85a — journal du serveur.** Nous avons cherché si un bug sans rapport avec la base pouvait écrire une donnée de client dans le journal. Aucun cas trouvé, et des tests surveillent maintenant ces endroits. Nous avons aussi vérifié qu'un envoi de média annulé par la base ne fait jamais perdre un fichier enregistré.
+  - **T85b — ordre des listes.** Deux campagnes, diffusions ou écrans à égalité (même date ou même nom) gardent toujours le même ordre d'une page à l'autre.
+- **Vérification** : suite complète lancée ici sur les trois tickets réunis : 847 fichiers, 14 944 tests, aucun rouge. Ensuite, une condition de T86 a été rendue plus prudente et des tests ajoutés. Sur la version finale : lint, types, construction, et tous les tests liés aux campagnes et aux diffusions sont verts ici. GitHub a aussi joué **toute** la suite et la construction sur cette version finale : tout est vert.
+  - En route, un nouveau test de la QA écrivait des adresses que notre contrôle refuse. Le test a été corrigé, pas le contrôle.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T86 créé à partir d'un risque noté par la QA début décembre et jamais traité.
+  - Avant la relecture, j'ai fait retirer un cas où T86 aurait pu annoncer un faux échec.
+  - **T87** créé pour les petites reprises, sans urgence.
+- **Questions pour Mehdi** (les mêmes ; rien n'est arrêté en attendant) :
+  1. Docker ou systemd sur votre serveur ?
+  2. Où copier les sauvegardes **hors du serveur** ? Et 14 jours, est-ce assez ?
+  3. Quel service extérieur pour surveiller `/api/sante` ?
+  4. Voulez-vous que l'application invite les commerçants par e-mail ?
+  5. Autorisez-vous `npm run backup`, `npm run restore` et `npm run worker` à se lancer avec `node --import tsx` ? Répondre « oui pour import tsx » suffit.
+- **À vérifier par Mehdi sur le vrai Xibo (important cette fois, T86)**, avec une campagne de test déjà « à jour ». Après chaque étape, elle doit finir « à jour » et le calendrier de Xibo doit montrer le changement :
+  1. Changer l'heure, par exemple 17:30.
+  2. Changer le visuel : l'écran montre le nouveau.
+  3. Passer de « Ajouter à la rotation » à « Remplacer ».
+  4. Ajouter une date de fin, puis passer de « une seule fois » à « tous les jours ». Bien regarder le calendrier de Xibo : Tevee ne peut pas vérifier ces deux-là.
+  5. Retirer la date de fin, puis revenir à « une seule fois ».
+  6. Lancer une diffusion express sur deux écrans, puis une autre sur l'un des deux : la première doit rester seulement sur l'autre écran.
+  - Si une campagne finit « en échec » alors que Xibo montre le bon horaire, envoyez-moi la ligne « a ignoré la modification » du journal du worker. En attendant, mettre la campagne en pause puis la reprendre la remet en route.
+  - Détails : case T86 de `docs/xibo-api.md`. Toujours valables : l'envoi d'une image et d'une vidéo (entrée du 2026-12-21 09:40) et les deux essais de l'entrée du 2026-12-21 06:40.
+- À vérifier aussi, sans Xibo : rien de nouveau. Pas de mise à jour de la base cette fois ; celle de l'entrée précédente (n° 0026) reste nécessaire.
+- Prochain ticket : **T87**, puis les derniers points de **T14**.
+
 ## 2026-12-21 12:36 — Session automatique
 - Tickets fusionnés (2) : **T84a** et **T84b** (T84 découpé en deux, commit de fusion 1c51129). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux, au premier tour.
   - **T84a — journal du serveur : les pages aussi.**
