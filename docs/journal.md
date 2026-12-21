@@ -2,6 +2,38 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-21 18:23 — Session automatique
+- Tickets fusionnés (3) : **T87a**, **T87b** et **T88** (commit de fusion b7c94f9). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les trois.
+  - **T87a — changer le visuel d'une campagne sans risquer un écran vide.**
+    - Cas rare : Xibo semble ignorer le nouveau visuel, puis tombe en panne au moment où Tevee vérifie. Avant, Tevee affichait « à jour » et effaçait l'ancien visuel. Maintenant, il garde l'ancien et réessaie.
+    - Si la panne dure pendant les trois essais, la campagne passe « en échec » et une alerte s'ouvre. L'ancien visuel reste à l'écran.
+    - Si Xibo ignore vraiment une modification, votre alerte dit ce qu'il a gardé : ancien horaire (heure de Paris), anciens écrans, ancien visuel… Le commerçant ne voit pas ce détail.
+  - **T88 — « Tout est arrêté » plus fiable, et alertes qui reviennent.**
+    - Quand vous désactivez un client, la fiche pouvait dire « Tout est arrêté » alors qu'une campagne dont la suppression avait échoué passait encore. « Relancer l'arrêt » l'oubliait aussi. C'est corrigé.
+    - Si Xibo refuse toujours de retirer une diffusion express et que vous avez marqué l'alerte « traitée », elle revient au bout de 24 h, avec un e-mail. Avant, plus rien ne vous prévenait.
+  - **T87b — journal du serveur.** Les tests qui empêchent d'y écrire une donnée de client voient plus d'oublis possibles. Ils n'ont trouvé aucun problème dans l'application. Au premier tour, la relecture et la QA ont refusé : un ancien contrôle était devenu moins strict. C'est corrigé.
+- **Vérification** : suite complète lancée ici sur les trois tickets réunis : 857 fichiers, 15 174 tests réussis, aucun rouge. Ensuite, seuls des tests et la documentation ont changé. Sur la version finale : lint, types, construction et tous les tests nouveaux ou modifiés sont verts ici. GitHub a aussi joué **toute** la suite et la construction sur cette version finale : tout est vert.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - Un point de T88 a été retiré, car il contredisait un ancien test voulu. Je n'ai pas changé le test : c'est la question 1 ci-dessous.
+  - **T89** créé : un autre cas rare où la fiche peut dire « Tout est arrêté » trop tôt.
+  - **T90** créé pour les petites reprises.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) :
+  1. **Nouvelle.** Une campagne en pause ou terminée, dont la dernière mise à jour a échoué, peut encore passer à l'écran. Aujourd'hui « Revérifier » dit quand même « aucun écart » (l'échec a déjà sa propre alerte). Voulez-vous qu'il dise « vérification partielle » ? Inconvénient : ce message resterait tant que la campagne n'est pas mise à jour avec succès ou supprimée. Répondre « oui pour Revérifier » suffit.
+  2. Docker ou systemd sur votre serveur ?
+  3. Où copier les sauvegardes **hors du serveur** ? Et 14 jours, est-ce assez ?
+  4. Quel service extérieur pour surveiller `/api/sante` ?
+  5. Voulez-vous que l'application invite les commerçants par e-mail ?
+  6. Autorisez-vous `npm run backup`, `npm run restore` et `npm run worker` à se lancer avec `node --import tsx` ? Répondre « oui pour import tsx » suffit.
+- **À vérifier par Mehdi sur le vrai Xibo** :
+  1. Changer le visuel d'une campagne en cours : l'écran passe de l'ancien au nouveau sans noir, et la campagne finit « à jour ». Dans Xibo, il ne reste qu'une seule mise en page pour cette campagne.
+  2. Avec un client de test : couper l'accès de Tevee à Xibo, supprimer une campagne, puis désactiver le client. La fiche doit dire « Arrêt incomplet ». Rétablir l'accès et cliquer « Relancer l'arrêt » : la campagne disparaît du calendrier de Xibo, puis la fiche dit « Tout est arrêté ».
+  3. Si une alerte « il a gardé : l'ancien horaire… » apparaît un jour, comparer l'heure annoncée avec le calendrier de Xibo : elles doivent être les mêmes.
+  4. Toujours valables : les six étapes T86 de l'entrée du 2026-12-21 15:27 (les plus importantes), l'envoi d'une image et d'une vidéo (entrée du 2026-12-21 09:40) et les deux essais de l'entrée du 2026-12-21 06:40.
+- À vérifier aussi, sans Xibo : rien de nouveau. Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T89**, puis **T90**.
+
 ## 2026-12-21 15:27 — Session automatique
 - Tickets fusionnés (3) : **T85a**, **T85b** et **T86** (commit de fusion b4dcb0e). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les trois, au premier tour.
   - **T86 — plus de faux « à jour » pour une campagne.**
