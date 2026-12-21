@@ -76,9 +76,8 @@ describe("preuve qu'une modification a été ignorée", () => {
   it.each<[string, Partial<CampaignTiming>, Partial<CampaignTiming>, Record<string, unknown>, string]>([
     ["priorité", {}, { mode: "rotation" }, {}, "priorité 1"],
     ["répétition retirée", {}, { frequency: "once", endDate: null }, {}, "répétition Day"],
-    ["répétition ajoutée", { frequency: "once", endDate: null }, { endDate: null }, { recurrenceType: null, recurrenceRange: null }, "répétition aucune"],
     ["fin de répétition", {}, { endDate: "2027-01-31" }, {}, "fin de répétition 2026-12-31T23:59"],
-    ["fin de répétition ajoutée", { endDate: null }, {}, { recurrenceRange: null }, "fin de répétition aucune"],
+    ["fin de répétition retirée", {}, { endDate: null }, {}, "fin de répétition 2026-12-31T23:59"],
     [
       "jours",
       { frequency: "weekdays", weekdays: [2, 4] },
@@ -115,6 +114,15 @@ describe("aucune preuve", () => {
     none([row({ fromDt: {}, toDt: "?" })], [row({ fromDt: {}, toDt: "?" })]);
   });
   it("valeur différente des deux", () => none([row()], [row({ fromDt: at(12), toDt: at(13) })]));
+  it.each([null, "", 0, "None"])("répétition ou fin de répétition relue vide (%s) : un soupçon, jamais une preuve", (empty) => {
+    const once = [schedule({ frequency: "once", endDate: null })];
+    const single = row({ recurrenceType: empty === 0 ? null : empty, recurrenceRange: null });
+    none([single], [single], wanted({ endDate: null }), once);
+    expect(ignoredChanges([single], [single], wanted({ endDate: null }), null)).toEqual(["répétition aucune"]);
+    const endless = row({ recurrenceRange: empty === "None" ? null : empty });
+    none([endless], [endless], wanted(), [schedule({ endDate: null })]);
+    expect(ignoredChanges([endless], [endless], wanted(), null)).toEqual(["fin de répétition aucune"]);
+  });
   it("lignes contradictoires pour le même événement", () => {
     none([row()], [row(), row({ fromDt: at(8), toDt: at(9) })]);
   });

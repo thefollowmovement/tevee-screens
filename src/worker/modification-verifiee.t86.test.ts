@@ -272,6 +272,40 @@ describe("T86 — campagne", () => {
     expect(await openAlerts()).toHaveLength(0);
   });
 
+  it.each<[string, Partial<CampaignFormInput>, Partial<CampaignFormInput>]>([
+    ["« une seule fois » → « tous les jours »", { frequency: "once", endDate: "2026-12-01" }, { endDate: null }],
+    ["date de fin ajoutée", { endDate: null }, {}],
+  ])("Xibo rend toujours la répétition et sa fin vides (%s) : à jour du premier coup", async (_t, first, second) => {
+    const list = b.xibo.listScheduleEvents.bind(b.xibo);
+    vi.spyOn(b.xibo, "listScheduleEvents").mockImplementation(async (f: Filter) =>
+      (await list(f)).map((e) => ({ ...e, recurrenceType: null, recurrenceRange: null })),
+    );
+    const { id } = await created(first);
+    const from = b.mock.requests().length;
+    expect(await edit(id, second)).toMatchObject({ status: "succeeded", attempts: 0, error: null });
+    expect(await syncState(id)).toBeNull();
+    expect(scheduleWrites(from)).toHaveLength(1);
+    expect(scheduleReads(from)).toBe(2);
+    expect(sleeps).toEqual([]);
+    expect(await openAlerts()).toHaveLength(0);
+    expect(b.logs.filter((l) => l.message.includes("modification non vérifiée"))).toHaveLength(1);
+  });
+
+  it.each<[string, Partial<CampaignFormInput>, Partial<CampaignFormInput>, string]>([
+    [
+      "« certains jours » → « une seule fois »",
+      { frequency: "weekdays", weekdays: [2, 4] },
+      { frequency: "once", endDate: "2026-12-01" },
+      "répétition Week",
+    ],
+    ["date de fin retirée", {}, { endDate: null }, "fin de répétition 2026-12-31T23:59"],
+  ])("ancienne valeur non vide gardée (%s) : échec", async (_t, first, second, proof) => {
+    const { id } = await created(first);
+    ignorePut();
+    expect((await edit(id, second)).status).toBe("failed");
+    expect(b.logs.some((l) => l.message.includes(`toujours à : ${proof}`))).toBe(true);
+  });
+
   it("tous les filtres du planning ignorés : l'événement de B, au même ancien horaire, ne compte pas", async () => {
     const pain = await makeMedia("Pain", b.ids.B);
     await createCampaign(b.ctx.b, form({ mediaIds: [pain.id], screenIds: [s2.id] }), { data, now: NOW });
