@@ -198,6 +198,28 @@ async function xiboObjects(c: Ctx, folderId: number | null, xiboMediaId: number 
 }
 
 /**
+ * T92 : campagnes propres des layouts plein écran de la diffusion
+ * `broadcastId` (playlist dédiée au nom stable dans le dossier `folderId` du
+ * client, layouts à nous qui la diffusent : mêmes règles que `xiboObjects`).
+ * Pour la préparation d'un écran : un passage resté dans Xibo sur l'une
+ * d'elles est à cette diffusion. Lectures seules.
+ */
+export async function expressCampaignIds(
+  xibo: XiboClient,
+  folderId: number,
+  broadcastId: string,
+  warn: (message: string) => void,
+): Promise<number[]> {
+  const name = expressLayoutName(broadcastId);
+  const ownership: Ownership = { folderId, matches: named(name), exact: exactly(name), warn };
+  const ids: number[] = [];
+  for (const p of await findDedicatedPlaylists(xibo, folderId, name, (n) => n === name)) {
+    for (const l of await layoutsOfPlaylist(xibo, p.playlistId, ownership)) if (l.campaignId !== undefined) ids.push(l.campaignId);
+  }
+  return ids;
+}
+
+/**
  * T22 : playlist dédiée + layout plein écran `type=playlist` (voir
  * fullscreen-content.ts). Un ancien layout `type=media` qui porte encore le
  * nom stable est d'abord renommé `…-ancien-<id>` (Xibo refuse sans doute deux
