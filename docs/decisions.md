@@ -1972,3 +1972,12 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
   - une constante au texte fixe est reconnue par son nom dans tout `src` : une autre valeur du même nom, dans un autre fichier, passerait ;
   - un texte donné tel quel ou fabriqué par une fonction (`new Error(texte)`, `super(phrase(noms))`). C'est le cas de `MediaInUseError`, qui cite les endroits où un média sert : actions seulement, affiché à son propriétaire ;
   - un extrait identique dont la variable a changé de sens (`JSON.parse(text)`), ou un endroit déplacé tel quel dans le même fichier.
+
+## 2026-12-21 — T88 : états justes pour l'équipe Tevee
+- **« Revérifier »** : non changé. Dire « vérification partielle » pour une campagne en pause ou terminée dont la dernière mise à jour a échoué contredit la règle de T51 (« pas partielle pour toujours ») ; l'échec a déjà son alerte. Décision laissée à Mehdi.
+- **« Arrêt incomplet » après un essai automatique réussi** : déjà corrigé par T58a, y compris quand tous les écrans sont partis.
+- **« Relancer l'arrêt »** oubliait ce qui n'était plus « enregistré » : une campagne dont la suppression avait échoué, un passage créé sans que Xibo réponde. Avec des écrans, la fiche passait à « Tout est arrêté » à tort ; sans écran, elle répondait « Plus rien à arrêter ». Maintenant la désactivation et la relance redemandent aussi toute campagne pas encore supprimée ou dont la dernière tâche n'a pas réussi, et toute diffusion arrêtée dont le dernier retrait n'a pas réussi. « Plus rien à arrêter » ne reste que si l'objet n'existe plus chez nous : dans le doute, l'avertissement reste.
+- **Retrait d'une diffusion refusé sans fin** : si l'alerte a été marquée « traitée » et que le retrait échoue encore 24 h après, elle revient (nouvelle alerte, donc nouvel e-mail), une seule à la fois. C'est une copie de l'alerte traitée, sur la même tâche : elle se ferme seule quand le retrait réussit. Rien ne revient tant qu'une alerte de cette diffusion est ouverte.
+- **Retraits à prévoir** : au-delà de 100 par passage, les plus anciennes fins d'abord, puis par identifiant (remplace la parenthèse de T56 « l'ordre n'a jamais été fixé »).
+- **Limite** (ticket T89) : une diffusion « en échec » au lancement (réponse de Xibo perdue) n'est pas suivie par la désactivation ; la fiche peut dire « Tout est arrêté » alors qu'elle passe encore, jusqu'à la réussite de l'essai automatique ou la fin de la diffusion.
+- Pas de migration, pas de nouveau texte. **Tests** : `arret-incomplet.t88`, `express-alerte.t88` (dans `src/worker/`).

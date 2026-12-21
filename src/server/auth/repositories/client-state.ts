@@ -35,6 +35,7 @@ import {
 import { writeAudit } from "../audit";
 import { assertIdentifier, requireGlobalAdmin, type AccessContext, type Executor } from "../context";
 import { NotFoundError } from "../errors";
+import { hasActiveExpressJob, lastExpressJobFailed } from "../express-job-keys";
 import { requestCampaignSync, type Campaign } from "./campaigns";
 import type { Client } from "./clients";
 import { requestExpressSync, screenIdsOf, type ExpressBroadcast } from "./express-broadcasts";
@@ -130,6 +131,12 @@ interface ClientStateTargets {
   broadcasts: ExpressBroadcast[];
 }
 
+/** T88 : la DERNIÈRE tâche `sync_campaign` de la campagne n'a pas réussi (en échec, à faire ou en cours). Faux sans aucune tâche. */
+const lastCampaignJobNotDone = sql`coalesce((
+  SELECT j.status FROM ${jobs} j
+  WHERE j.type = 'sync_campaign' AND j.client_id = ${campaigns.clientId} AND j.payload ->> 'campaignId' = ${campaigns.id}
+  ORDER BY j.created_at DESC, j.id DESC LIMIT 1) <> 'succeeded', false)`;
+
 /**
  * Liste, sans rien écrire, ce que la désactivation (`active` faux) ou la
  * réactivation (`active` vrai) du client doit toucher. Appelée sous le verrou
@@ -152,15 +159,17 @@ async function clientStateTargets(
   // Campagnes : désactivation → toutes celles qui peuvent avoir des passages
   // dans Xibo (actives, ou avec un passage enregistré) ; réactivation → les
   // actives non terminées (celles en pause restent en pause).
-  const notDeleting = and(eq(campaigns.clientId, clientId), isNull(campaigns.deletingAt));
+  // T88 : à la désactivation, aussi celles dont la suppression n'est pas finie,
+  // et celles dont la dernière tâche n'a pas réussi (un passage pas enregistré
+  // a pu rester) : les oublier ferait dire « Tout est arrêté » à tort.
   const candidates = await tx
     .select()
     .from(campaigns)
     .where(
       active
-        ? and(notDeleting, eq(campaigns.status, "active"))
+        ? and(eq(campaigns.clientId, clientId), isNull(campaigns.deletingAt), eq(campaigns.status, "active"))
         : and(
-            notDeleting,
+            eq(campaigns.clientId, clientId),
             or(
               eq(campaigns.status, "active"),
               exists(
@@ -169,6 +178,7 @@ async function clientStateTargets(
                   .from(campaignXiboEvents)
                   .where(eq(campaignXiboEvents.campaignId, campaigns.id)),
               ),
+              lastCampaignJobNotDone,
             ),
           ),
     )
@@ -178,7 +188,8 @@ async function clientStateTargets(
   );
 
   // Diffusions express (désactivation seulement) : en cours ou à venir → arrêtées ;
-  // déjà arrêtées mais encore enregistrées dans Xibo → nouveau retrait.
+  // déjà arrêtées mais encore enregistrées dans Xibo, ou dont le dernier
+  // retrait n'a pas réussi (T88) → nouveau retrait.
   let broadcasts: ExpressBroadcast[] = [];
   if (!active) {
     const live = and(
@@ -191,7 +202,13 @@ async function clientStateTargets(
       .where(
         and(
           eq(expressBroadcasts.clientId, clientId),
-          or(live, and(eq(expressBroadcasts.status, "cancelled"), isNotNull(expressBroadcasts.xiboEventId))),
+          or(
+            live,
+            and(
+              eq(expressBroadcasts.status, "cancelled"),
+              or(isNotNull(expressBroadcasts.xiboEventId), lastExpressJobFailed, hasActiveExpressJob),
+            ),
+          ),
         ),
       )
       .orderBy(expressBroadcasts.id)

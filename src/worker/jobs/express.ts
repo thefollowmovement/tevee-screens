@@ -748,6 +748,8 @@ export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now
         OR ${afterFailure}
       )`,
     )
+    // T88 : au-delà de 100, les plus anciennes d'abord ; le reste suit au passage suivant.
+    .orderBy(expressBroadcasts.endsAt, expressBroadcasts.id)
     .limit(100);
   let created = 0;
   for (const b of due) {
@@ -783,7 +785,8 @@ export const EXPRESS_RETRY_MAX_ACTIVE = 5;
  * client (`hasLiveExpress`).
  *   - marqué `afterFailure` : ne change rien à ce que voit le commerçant (une
  *     diffusion « en échec » le reste, avec le message du lancement) ;
- *   - marqué `autoRetry` : pas d'alerte à chaque échec ; l'essai suivant
+ *   - marqué `autoRetry` : pas d'alerte à chaque échec (T88 : elle revient si
+ *     l'équipe l'a marquée « traitée » il y a plus de 24 h) ; l'essai suivant
  *     remplace la ligne de celui-ci (la table ne grossit pas) ;
  *   - un seul passage, sans essais rapprochés : la file reste libre si Xibo ne
  *     répond pas ;
