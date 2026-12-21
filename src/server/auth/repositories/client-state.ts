@@ -11,7 +11,11 @@
 //   - chaque campagne → `sync_campaign` (comme une pause : passages retirés ;
 //     à la réactivation, comme une reprise) ;
 //   - chaque diffusion express en cours ou à venir → « arrêtée » + `sync_express`
-//     (comme « Arrêter ») ; elle ne revient jamais.
+//     (comme « Arrêter ») ; elle ne revient jamais ;
+//   - T89 : chaque diffusion « en échec » au lancement dont le retrait n'a pas
+//     réussi et dont la fin n'est pas passée (Xibo a pu créer son passage sans
+//     que la réponse arrive) → `sync_express` marqué « après échec » : elle est
+//     retirée et reste « en échec », avec le message du lancement.
 // Les tâches portent un marqueur de suivi (`clientState`, `clientStateAt`) :
 // la fiche du client chez l'équipe Tevee montre leur avancement groupé.
 // T33 : « Relancer l'arrêt » (client désactivé, arrêt incomplet) redemande les
@@ -131,11 +135,19 @@ interface ClientStateTargets {
   broadcasts: ExpressBroadcast[];
 }
 
-/** T88 : la DERNIÈRE tâche `sync_campaign` de la campagne n'a pas réussi (en échec, à faire ou en cours). Faux sans aucune tâche. */
-const lastCampaignJobNotDone = sql`coalesce((
-  SELECT j.status FROM ${jobs} j
-  WHERE j.type = 'sync_campaign' AND j.client_id = ${campaigns.clientId} AND j.payload ->> 'campaignId' = ${campaigns.id}
-  ORDER BY j.created_at DESC, j.id DESC LIMIT 1) <> 'succeeded', false)`;
+/**
+ * T88 : la DERNIÈRE tâche `sync_campaign` de la campagne n'a pas réussi (en
+ * échec, à faire ou en cours). Faux sans aucune tâche. T89 : les tâches du
+ * client sont lues une seule fois pour toutes ses campagnes (la sous-requête ne
+ * dépend pas de la campagne). À utiliser avec un filtre sur ce même client.
+ */
+const lastCampaignJobNotDone = (clientId: string) => sql`${campaigns.id} IN (
+  SELECT last.campaign_id FROM (
+    SELECT DISTINCT ON (j.payload ->> 'campaignId') j.payload ->> 'campaignId' AS campaign_id, j.status
+    FROM ${jobs} j
+    WHERE j.type = 'sync_campaign' AND j.client_id = ${clientId}
+    ORDER BY j.payload ->> 'campaignId', j.created_at DESC, j.id DESC) last
+  WHERE last.status <> 'succeeded')`;
 
 /**
  * Liste, sans rien écrire, ce que la désactivation (`active` faux) ou la
@@ -178,7 +190,7 @@ async function clientStateTargets(
                   .from(campaignXiboEvents)
                   .where(eq(campaignXiboEvents.campaignId, campaigns.id)),
               ),
-              lastCampaignJobNotDone,
+              lastCampaignJobNotDone(clientId),
             ),
           ),
     )
@@ -189,13 +201,13 @@ async function clientStateTargets(
 
   // Diffusions express (désactivation seulement) : en cours ou à venir → arrêtées ;
   // déjà arrêtées mais encore enregistrées dans Xibo, ou dont le dernier
-  // retrait n'a pas réussi (T88) → nouveau retrait.
+  // retrait n'a pas réussi (T88) → nouveau retrait. T89 : même règle pour une
+  // diffusion « en échec » (son passage a pu être créé), sauf si sa fin est
+  // passée : Xibo ne l'affiche plus, et le worker finit de la retirer seul
+  // (`scheduleExpressCleanups`).
   let broadcasts: ExpressBroadcast[] = [];
   if (!active) {
-    const live = and(
-      inArray(expressBroadcasts.status, ["pending", "active"]),
-      sql`${expressBroadcasts.endsAt} > ${now.toISOString()}::timestamptz`,
-    );
+    const notOver = sql`${expressBroadcasts.endsAt} > ${now.toISOString()}::timestamptz`;
     broadcasts = await tx
       .select()
       .from(expressBroadcasts)
@@ -203,9 +215,9 @@ async function clientStateTargets(
         and(
           eq(expressBroadcasts.clientId, clientId),
           or(
-            live,
+            and(inArray(expressBroadcasts.status, ["pending", "active"]), notOver),
             and(
-              eq(expressBroadcasts.status, "cancelled"),
+              or(eq(expressBroadcasts.status, "cancelled"), and(eq(expressBroadcasts.status, "failed"), notOver)),
               or(isNotNull(expressBroadcasts.xiboEventId), lastExpressJobFailed, hasActiveExpressJob),
             ),
           ),
