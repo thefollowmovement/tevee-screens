@@ -11,16 +11,15 @@
 // - isolation : la diffusion de B, lancée normalement sur son écran, n'est ni
 //   vue ni touchée (passage intact, « En cours ») ; B ne peut pas arrêter celle
 //   de A ; aucune tâche de B sur la diffusion de A.
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nextId } from "../../mock-xibo/state";
 import { translate } from "@/i18n";
 import { createDataAccess, EXPRESS_AFTER_FAILURE_KEY, type DataAccess } from "@/server/auth";
-import { expressBroadcasts, jobs, media, screens } from "@/server/db/schema";
-import { expressOverview } from "@/server/express/overview";
+import { expressBroadcasts, jobs, screens } from "@/server/db/schema";
 import { cancelExpressBroadcast, createExpressBroadcast } from "@/server/express/service";
 import { loadPlanningWeek } from "@/server/planning/load";
 import { assignScreen } from "@/server/screens/assignment";
+import { expressWorkerHelpers } from "@/test-utils/express-worker";
 import { EXPRESS_RETRY_DELAY_MS, scheduleExpressCleanups } from "./jobs/express";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { runNextJob } from "./jobs/runner";
@@ -32,24 +31,8 @@ let visuelA = "";
 let visuelB = "";
 const db = () => b.handle.db;
 const now = () => b.deps.now();
-/** Aucun jargon technique dans un texte montré au commerçant. */
-const JARGON = /xibo|\bapi\b|\/api|\bhttp\b|\b[45]\d\d\b|layout|playlist|display ?group|schedule|event/i;
 const SCREENS_A = () => [b.ids.screen1, b.ids.screen3];
-
-async function runAll() {
-  let n = 0;
-  while (await runNextJob(b.deps, JOB_HANDLERS)) if (++n > 300) throw new Error("boucle ?");
-  return n;
-}
-async function makeMedia(clientId: string, name: string) {
-  const id = nextId(b.mock.state, "media");
-  b.mock.state.media.set(id, {
-    mediaId: id, name: `tevee-media-${name}`, mediaType: "image", storedAs: `${id}.bin`, fileName: `${name}.png`, fileSize: 10,
-    duration: 10, retired: 0, folderId: 1, tags: null, contentType: "image/png", bytes: new Uint8Array([1]),
-  });
-  const [row] = await db().insert(media).values({ clientId, name, type: "image", sizeBytes: 10, mimeType: "image/png", xiboMediaId: id }).returning();
-  return row!.id;
-}
+const { runAll, makeMedia, jobsOf, flashOn, seen, hideExpressEvents, expectNoJargon } = expressWorkerHelpers(() => b, () => data);
 
 beforeEach(async () => {
   b = await createBench({ jobRetryBaseMs: 0 }, { collectDelayMs: 0 });
@@ -76,16 +59,7 @@ const launchA = () =>
   createExpressBroadcast(b.ctx.a, { mediaId: visuelA, screenIds: SCREENS_A(), endsAt: new Date(now().getTime() + 6 * 3_600_000) }, { data, now: now() });
 const launchB = () =>
   createExpressBroadcast(b.ctx.b, { mediaId: visuelB, screenIds: [b.ids.screen2], endsAt: new Date(now().getTime() + 6 * 3_600_000) }, { data, now: now() });
-const jobsOf = async (broadcastId: string) =>
-  db().select().from(jobs).where(and(eq(jobs.type, "sync_express"), sql`${jobs.payload} ->> 'broadcastId' = ${broadcastId}`)).orderBy(jobs.createdAt, jobs.id);
-async function flashOn(ids: string[]) {
-  const groups = (await db().select().from(screens).where(inArray(screens.id, ids))).map((s) => s.xiboDisplayGroupId!);
-  return [...b.mock.state.events.values()].filter((e) => Number(e.isPriority) > 0 && e.displayGroupIds.some((g) => groups.includes(g)));
-}
-async function seen(ctx: Bench["ctx"]["a"], id: string) {
-  const all = await expressOverview(ctx, { data, now: now(), locale: "fr" });
-  return [...all.current, ...all.upcoming, ...all.recent].find((x) => x.id === id);
-}
+
 /** Écrans où le planning de `ctx` montre la diffusion `id` « maintenant », avec « sûr » ou « peut-être ». */
 async function planningNow(ctx: Bench["ctx"]["a"], id: string) {
   const week = await loadPlanningWeek(ctx, {}, now(), data, "fr");
@@ -94,17 +68,6 @@ async function planningNow(ctx: Bench["ctx"]["a"], id: string) {
     for (const e of entries) if (e.sourceId === id) out[screenId] = e.sure;
   }
   return out;
-}
-function expectNoJargon(v: { statusLabel: string; message: string | null; warning: string | null } | undefined) {
-  expect(v).toBeDefined();
-  for (const text of [v!.statusLabel, v!.message, v!.warning]) expect(text ?? "").not.toMatch(JARGON);
-}
-/** Xibo ne montre plus les passages express (relecture « passage perdu ? ») tant que `hidden.on`. */
-function hideExpressEvents() {
-  const hidden = { on: true };
-  const list = b.xibo.listScheduleEvents.bind(b.xibo);
-  vi.spyOn(b.xibo, "listScheduleEvents").mockImplementation(async (filter) => (hidden.on && filter?.campaignId !== undefined ? [] : list(filter)));
-  return hidden;
 }
 
 const SCENARIOS: [string, number, () => Promise<string>][] = [
