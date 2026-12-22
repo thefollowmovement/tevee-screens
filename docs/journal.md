@@ -2,6 +2,37 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-22 02:08 — Session automatique
+- Tickets fusionnés (2) : **T93** et **T94** (commit de fusion e468324). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux, du premier coup.
+  - **T93 — l'ancien visuel d'une campagne ne traîne plus dans Xibo après une mise à jour ratée.**
+    - Cas rare : le commerçant change la photo d'une campagne, Xibo tombe en panne pendant la mise à jour, puis la campagne est mise en pause (ou vous désactivez le client). Avant, l'ancien visuel restait dans Xibo jusqu'à la reprise, et le commerçant ne pouvait pas supprimer l'ancienne photo (« encore utilisée »).
+    - Maintenant, à la pause ou à la désactivation, Tevee efface tout ce qui n'est pas le visuel que la reprise remettra à l'écran. Rien n'est à l'écran à ce moment-là, donc aucun risque d'écran vide. L'ancienne photo peut alors être supprimée.
+    - Si Xibo tombe en panne pendant ce ménage, la pause réussit quand même ; le ménage est refait à l'étape suivante.
+    - Une mise en page à l’ancien format (d’avant le ticket T22) pouvait aussi être oubliée par Tevee et rester dans Xibo pour toujours si une mise à jour ratait. C'est corrigé.
+    - Deux anciens tests décrivaient justement l'ancien comportement ; ils ont été changés pour le nouveau, sans rien vérifier de moins (contrôlé par la relecture et la QA).
+  - **T94 — petites reprises de T91 et T92.**
+    - Libération d'un écran : la crainte notée hier (blocage par une diffusion express ratée qui vise deux écrans) ne peut pas arriver ; un test le prouve. Rien n'a changé.
+    - Préparation d'un écran : Tevee ne regarde plus que les diffusions express qui ont vraiment pu laisser quelque chose à l'écran. Avant, 20 vieilles diffusions sans rien dans Xibo suffisaient à bloquer la préparation (sans danger, mais il fallait intervenir).
+    - Une protection de la base contre les tâches en double était trop large et pouvait cacher une autre erreur en silence : elle est maintenant précise.
+    - Changement de visuel : un cas rare de plus où l'ancien visuel aurait pu être effacé trop tôt est corrigé (Xibo qui donne deux réponses contradictoires sur le même passage).
+- **Vérification** : suite complète lancée ici sur les deux tickets réunis : 880 fichiers, 15 662 tests réussis, aucun rouge, lint vert. Les 98 tests ajoutés ensuite par la QA sont verts ; types et construction verts sur la version finale. Un petit défaut de typage dans un test de la QA a été corrigé avant la fusion.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T93 : j'ai accepté le changement de deux anciens tests (ils vérifiaient l'ancien comportement que le ticket demandait justement de changer).
+  - T94 : j'ai accepté d'adapter un test de la QA de T92 : ses 20 diffusions portent maintenant la marque « passe peut-être », pour que la limite de 20 soit testée sur de vraies candidates.
+  - Créé **T95** : petites reprises de T93 et T94 (non bloquant : commentaires et documentation à préciser, un test de plus, deux protections de la base à préciser comme dans T94).
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : les six de l'entrée du 2026-12-21 18:23 restent ouvertes (« Revérifier » partiel, Docker ou systemd, sauvegardes hors du serveur, surveillance de `/api/sante`, invitations par e-mail, `node --import tsx`).
+- **À vérifier par Mehdi sur le vrai Xibo** :
+  1. Avec un client de test : changer la photo d'une campagne en cours, en coupant l'accès à Xibo pendant la mise à jour (ou en attendant qu'elle passe « en échec »), puis la mettre en pause. Dans Xibo, il ne doit rester pour cette campagne qu'une seule campagne, une mise en page et une playlist `tevee-campagne-…`. Ensuite, supprimer l'ancienne photo depuis la médiathèque du commerçant : ça doit marcher.
+  2. Reprendre la campagne : chaque écran montre la nouvelle photo, sans écran noir, avec un seul passage par écran dans le planning Xibo.
+  3. Même essai en désactivant puis en réactivant le client au lieu de la pause.
+  4. Si une panne tombe pile au moment où Xibo renomme une nouvelle mise en page, regarder s'il reste dans Xibo une mise en page au nom choisi par Xibo (pas `tevee-…`) : elle serait orpheline. C'était déjà possible avant ; dites-nous si vous en voyez.
+  5. Diffusion express ratée sur deux écrans pendant une panne : essayer de libérer un des deux écrans. Refus avec le message habituel ; une fois Xibo revenu (10 min au plus), la libération réussit et l'autre écran garde son contenu habituel.
+  6. Toujours valables : les points 1 à 5 de l'entrée du 2026-12-21 23:25, et ceux qu'elle rappelle.
+- À vérifier aussi, sans Xibo : rien de nouveau. Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T95** (reprises de T93 et T94), puis **T14**.
+
 ## 2026-12-21 23:25 — Session automatique
 - Tickets fusionnés (2) : **T91** et **T92** (commit de fusion b3f0819). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux.
   - **T91 — changer le visuel d'une campagne sans effacer l'ancien trop tôt (suite de T90a).**
