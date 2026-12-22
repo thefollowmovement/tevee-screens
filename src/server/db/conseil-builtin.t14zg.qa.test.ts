@@ -211,10 +211,7 @@ describe("worker : mêmes lignes builtin", () => {
     expect(lignes.error).toEqual([]);
     expect(lignes.warn).toHaveLength(3);
     expect(lignes.warn[2]).toBe(`Attention : ${builtinC("c")}`);
-    // T97a : le conseil d'encodage (ligne 2) reprend la commande libc `--lc-ctype`
-    // (il ne connaît pas le fournisseur) ; les autres lignes n'en parlent jamais.
-    expect(lignes.warn[1]).toBe(`Attention : ${databaseProblemMessage({ kind: "encoding", encoding: "SQL_ASCII" })}`);
-    expect([lignes.warn[0], lignes.warn[2]].join("\n")).not.toMatch(/LC_CTYPE|--lc-ctype/);
+    expect(lignes.warn.join("\n")).not.toMatch(/LC_CTYPE|--lc-ctype/);
   });
 
   it("locale illisible : une ligne datlocale ; base plus récente : l'avertissement en plus", async () => {

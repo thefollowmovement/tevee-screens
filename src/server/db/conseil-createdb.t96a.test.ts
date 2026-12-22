@@ -68,7 +68,26 @@ describe("conseils createdb complets", () => {
     expect(databaseProblems({ version: "160004", encoding: "UTF8", ctype: "fr_FR.UTF-8" })).toEqual([]);
   });
 
-  it.each<[string, DatabaseProblem]>([...RECREER, ["encodage LATIN1", { kind: "encoding", encoding: "LATIN1" }]])(
+  it("T97a : base builtin non UTF8 : conseil d'encodage builtin (jamais --lc-ctype) ; le suivre ne donne plus aucun problème", () => {
+    const problems = databaseProblems({ version: "170002", encoding: "SQL_ASCII", ctype: "C", provider: "b", locale: "C" });
+    const encodage = problems.find((p) => p.kind === "encoding")!;
+    expect(encodage).toEqual({ kind: "encoding", encoding: "SQL_ASCII", provider: "builtin" });
+    const ligne = databaseProblemMessage(encodage);
+    expect(ligne).not.toMatch(/--lc-ctype|LC_CTYPE/);
+    expect(ligne).toContain("--builtin-locale=C.UTF-8");
+    expect(commandes(ligne)).toEqual(commandes(databaseProblemMessage({ kind: "uppercase", setting: "C", provider: "builtin" })));
+    expect(ligne).toContain("remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer");
+    const [cmd] = commandes(ligne);
+    const locale = /--builtin-locale=(\S+)/.exec(cmd!)?.[1];
+    expect(locale).toBe("C.UTF-8");
+    expect(databaseProblems({ version: "170002", encoding: "UTF8", ctype: "C", provider: "b", locale })).toEqual([]);
+  });
+
+  it.each<[string, DatabaseProblem]>([
+    ...RECREER,
+    ["encodage LATIN1", { kind: "encoding", encoding: "LATIN1" }],
+    ["encodage LATIN1, builtin", { kind: "encoding", encoding: "LATIN1", provider: "builtin" }],
+  ])(
     "T97a, %s : chaque commande finit par le même nom de base à remplacer, et le message dit de le remplacer",
     (_, problem) => {
       const texte = databaseProblemMessage(problem);
