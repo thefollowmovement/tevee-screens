@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-22 19:35 — Session automatique
+- Toujours rien d'« À faire » sans vous. J'ai fait deux petits tickets de reprises, en parallèle, tirés des notes des sessions précédentes.
+- Tickets fusionnés (2) : **T98a** (commit de fusion 710ed96) et **T98b** (commit de fusion f2aca37). Les deux du premier coup : relecteur **APPROUVÉ** et QA **VALIDÉ**.
+  - **T98b — petites reprises visibles.** Sur six vieilles remarques (fiche client, diffusion express, médiathèque, planning sur téléphone, mot de passe), cinq étaient déjà réglées par d'anciens tickets : le relecteur et la QA l'ont vérifié dans le code, et la QA a ajouté des tests sur des cas voisins (25 tests) sans trouver de défaut.
+    - La seule correction : sur téléphone, dans la fenêtre « Désactiver le client », le « ; » de « Vous pourrez le réactiver ; » ne peut plus se retrouver seul en début de ligne (espace insécable).
+  - **T98a — tests, script et commentaires seulement, rien ne change dans l'application.**
+    - Des morceaux de tests recopiés dans 8 fichiers utilisent maintenant l'aide commune, seulement là où ils étaient identiques. Même nombre de tests et de vérifications qu'avant.
+    - Le script qui prépare les données des parcours de bout en bout ne « réussit » plus sans rien faire quand on le lance par un raccourci (lien symbolique).
+    - Commentaires et documentation T95 précisés (le nouvel essai d'une diffusion express part **au plus tôt** 10 minutes après ; au plus 5 essais à la fois, tous clients confondus).
+- **Vérification** : suite complète lancée ici sur les deux tickets réunis : 922 fichiers, 16 789 tests réussis, aucun rouge. Les 6 fichiers de la QA (arrivés pendant la suite complète) ont été relancés ensuite avec les tests d'architecture, d'hygiène et de traduction : verts. Lint, types et construction verts.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T98b : je n'ai pas élargi la correction aux autres « ; » et « : » des textes français (une trentaine) ; c'est noté comme ticket possible dans la section « T98a et T98b — reprises » du backlog.
+  - Un test (`arret-incomplet.t88.qa`) a rougi une fois sous charge pendant la relecture, puis est resté vert (dont la suite complète) ; noté au backlog pour vérification.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : inchangées — celle de 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul), les six de l'entrée du 2026-12-21 18:23, plus T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau (ces deux tickets ne parlent pas à Xibo). Toujours valables : les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle.
+- **À vérifier aussi, sans Xibo** : sur un téléphone (ou une fenêtre étroite, 360 px), fiche d'un client → « Désactiver le client » : le « ; » ne doit jamais commencer une ligne.
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : toujours rien d'« À faire » qui ne dépende pas de vous (T19b, T30b, T41). La prochaine session pourra faire le ticket « espaces insécables » de la section « T98a et T98b — reprises », ou d'autres petites reprises.
+
 ## 2026-12-22 17:10 — Session automatique
 - Toujours rien d'« À faire » sans vous. J'ai fait deux petits tickets de reprises, tirés des remarques de la session de 13:35 (section « T96a et T96b — reprises » du backlog), en parallèle.
 - Tickets fusionnés (2) : **T97a** (commit de fusion 1fad020) et **T97b** (commit de fusion 6516574). Les deux du premier coup : relecteur **APPROUVÉ** et QA **VALIDÉ**.
