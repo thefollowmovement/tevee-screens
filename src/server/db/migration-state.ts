@@ -9,6 +9,7 @@
 // Le journal des migrations est IMPORTÉ dans le code (et non lu sur le
 // disque) : il est donc connu de l'app construite, où que soient ses fichiers.
 import postgres from "postgres";
+import { checkDatabaseCompatibility, databaseProblemMessage, type CompatibilityCheck } from "./compatibility";
 import journal from "../../../drizzle/meta/_journal.json";
 
 export type MigrationState =
@@ -46,10 +47,36 @@ export async function readMigrationState(query: QueryRows): Promise<MigrationSta
 }
 
 /**
+ * État des migrations et, sur la même connexion, compatibilité de la base avec
+ * la recherche de la médiathèque (T14zd ; absente des états simulés par les
+ * tests : rien à signaler).
+ */
+export type PostgresDatabaseState = MigrationState & { compatibility?: CompatibilityCheck };
+
+/** `work`, ou l'erreur ETIMEDOUT s'il n'a pas répondu après `ms` (≤ 0 : tout de suite). */
+async function withinMs<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error("Délai dépassé."), { code: "ETIMEDOUT" })), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * État des migrations d'une base PostgreSQL, sur une connexion à part fermée
  * aussitôt. Jamais plus long que `timeoutMs` ; lève l'erreur de connexion.
+ *
+ * T14zd : lit aussi la compatibilité, sauf si la base est en retard (on
+ * s'arrête de toute façon). Seule la lecture des migrations peut faire lever ;
+ * celle des réglages a le temps qui RESTE du même budget (le pire cas ne
+ * s'allonge pas) et sa panne ou son délai dépassé donnent `ok: false`.
  */
-export async function readPostgresMigrationState(url: string, timeoutMs = 10_000): Promise<MigrationState> {
+export async function readPostgresMigrationState(url: string, timeoutMs = 10_000): Promise<PostgresDatabaseState> {
+  const deadline = Date.now() + timeoutMs;
   const client = postgres(url, {
     max: 1,
     connect_timeout: Math.max(1, Math.ceil(timeoutMs / 1000)),
@@ -57,16 +84,30 @@ export async function readPostgresMigrationState(url: string, timeoutMs = 10_000
     prepare: false,
     onnotice: () => {},
   });
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(Object.assign(new Error("Délai dépassé."), { code: "ETIMEDOUT" })), timeoutMs);
-  });
   try {
-    return await Promise.race([readMigrationState(async (text) => [...(await client.unsafe(text))]), timeout]);
+    const query: QueryRows = async (text) => [...(await client.unsafe(text))];
+    const state = await withinMs(readMigrationState(query), timeoutMs);
+    if (state.status === "late") return state;
+    const compatibility = await withinMs(checkDatabaseCompatibility(query), deadline - Date.now()).catch(
+      (error: unknown): CompatibilityCheck => ({ ok: false, error }),
+    );
+    return { ...state, compatibility };
   } finally {
-    clearTimeout(timer);
     await client.end({ timeout: 0 }).catch(() => {});
   }
+}
+
+/**
+ * T14zd : lignes du journal pour la compatibilité lue au démarrage, une par
+ * problème (sans « Attention : » devant). Panne de lecture : une seule ligne,
+ * sans le message d'origine. Rien si tout va bien ou si rien n'a été lu.
+ */
+export function compatibilityLogLines(check: CompatibilityCheck | undefined): string[] {
+  if (!check) return [];
+  if (!check.ok) {
+    return [`impossible de vérifier que la base convient à la recherche de la médiathèque : ${describeDatabaseError(check.error)}`];
+  }
+  return check.problems.map(databaseProblemMessage);
 }
 
 const MIGRATE_HINT = "Dans le dossier de l'application, lancez « npm run db:migrate », puis recommencez.";

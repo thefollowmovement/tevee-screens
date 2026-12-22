@@ -15,15 +15,10 @@
 // E-mail d'alerte à l'équipe Tevee : ALERT_SMTP_URL / ALERT_EMAIL_TO /
 // ALERT_EMAIL_FROM (désactivé, avec un message au démarrage, s'ils manquent).
 import { readAlertEmailConfig } from "@/server/alerts/email-config";
-import {
-  describeDatabaseError,
-  lateDatabaseMessage,
-  NEWER_DATABASE_MESSAGE,
-  readPostgresMigrationState,
-} from "@/server/db/migration-state";
 import { getSystemDatabase } from "@/server/db/unsafe-system";
 import { getXiboClient } from "@/server/xibo";
 import { readWorkerConfig } from "./config";
+import { checkPostgresDatabase } from "./database-check";
 import { consoleLogger } from "./deps";
 import { createEmailTester } from "./email-test";
 import { logNamedError } from "./log-text";
@@ -33,18 +28,6 @@ import { acquireWorkerLock, openPostgresLockConnection } from "./lock";
 import { createWorkerLoop, workerStepsFor } from "./loop";
 import { createSmtpMailer } from "./mailer";
 import { createAlertNotifier } from "./notify";
-
-/** Raison de ne pas démarrer sur cette base PostgreSQL, ou `null` (T63). */
-async function checkPostgresDatabase(url: string): Promise<string | null> {
-  try {
-    const state = await readPostgresMigrationState(url);
-    if (state.status === "late") return `Le worker ne démarre pas. ${lateDatabaseMessage(state.missing)}`;
-    if (state.status === "newer") consoleLogger.warn(NEWER_DATABASE_MESSAGE);
-    return null;
-  } catch (error) {
-    return `Le worker ne démarre pas : ${describeDatabaseError(error)}`;
-  }
-}
 
 async function main(): Promise<void> {
   const config = readWorkerConfig();
@@ -58,7 +41,8 @@ async function main(): Promise<void> {
       target.kind === "postgres"
         ? (onLost) => acquireWorkerLock(() => openPostgresLockConnection(target.url, onLost))
         : null,
-    checkDatabase: target.kind === "postgres" ? () => checkPostgresDatabase(target.url) : undefined,
+    // T63 ; T14zd : base peu compatible avec la recherche → avertissement, démarrage quand même.
+    checkDatabase: target.kind === "postgres" ? () => checkPostgresDatabase(target.url, consoleLogger) : undefined,
     closeDatabase: () => handle.close(),
     async createLoop() {
       if (target.kind === "pglite") {
