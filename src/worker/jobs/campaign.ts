@@ -680,7 +680,10 @@ const mediaOfKey = (key: string) => (key.startsWith(`${CONTENT_FORMAT}:`) ? key.
  * pas pu être vérifiés, pas qu'un ancien contenu reste à retirer.
  */
 async function cleanupAfterStop(c: Ctx, readWanted: () => Promise<string | null>): Promise<void> {
-  /** T95 : un reste à retirer est connu (noté en base, ou nouveau contenu trouvé dans Xibo). */
+  /**
+   * T95 : un reste à effacer est sûr (T96b, formulation exacte) : mêmes médias (ou pas prêts) et restes
+   * notés en base ; ou autres médias et playlists du nouveau contenu trouvées dans Xibo.
+   */
   let left = false;
   try {
     const wanted = await readWanted();
