@@ -131,6 +131,20 @@ export async function checkDatabaseCompatibility(query: QueryRows): Promise<Comp
   }
 }
 
+/**
+ * T96a : début de toute commande qui recrée la base avec une autre locale ou
+ * un autre fournisseur de langue. `createdb` refuse de changer de locale ou de
+ * fournisseur en partant de `template1` : il faut `template0`, et l'encodage
+ * UTF8 est redit pour ne pas reprendre celui du serveur.
+ */
+const CREATEDB = "createdb --template=template0 --encoding=UTF8";
+
+/**
+ * Locale proposée en second : `C.UTF-8` vient d'abord, car `fr_FR.UTF-8` peut
+ * ne pas être installée sur le serveur.
+ */
+const FR_LOCALE_HINT = "fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît";
+
 /** Ligne du journal (app et worker), en français, qui dit quoi faire. */
 export function databaseProblemMessage(problem: DatabaseProblem): string {
   const restore = "puis restaurez-y une sauvegarde (guide d'installation, « Revenir en arrière »)";
@@ -149,10 +163,10 @@ export function databaseProblemMessage(problem: DatabaseProblem): string {
       if (problem.provider === "builtin") {
         return problem.ctype === null
           ? "locale de la base illisible (fournisseur de langue « builtin ») : vérifiez qu'elle ne vaut pas C (« SELECT datlocale FROM pg_database WHERE datname = current_database(); »), sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées."
-          : `base au fournisseur de langue « builtin » avec la locale « ${problem.ctype} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). Créez une base avec « --locale-provider=builtin --builtin-locale=C.UTF-8 » (ou « --locale-provider=libc --locale=fr_FR.UTF-8 »), ${restore}.`;
+          : `base au fournisseur de langue « builtin » avec la locale « ${problem.ctype} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). Créez une base avec « ${CREATEDB} --locale-provider=builtin --builtin-locale=C.UTF-8 » (ou « ${CREATEDB} --locale-provider=libc --locale=C.UTF-8 » ; ${FR_LOCALE_HINT}), ${restore}.`;
       }
       return problem.ctype === null
         ? "réglage LC_CTYPE de la base illisible : vérifiez qu'il ne vaut ni C ni POSIX (« SELECT datctype FROM pg_database WHERE datname = current_database(); »), sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées."
-        : `base avec LC_CTYPE « ${problem.ctype} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). Créez une base avec « --lc-ctype=C.UTF-8 » (ou fr_FR.UTF-8), ${restore}.`;
+        : `base avec LC_CTYPE « ${problem.ctype} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). Créez une base avec « ${CREATEDB} --lc-ctype=C.UTF-8 » (${FR_LOCALE_HINT}), ${restore}.`;
   }
 }

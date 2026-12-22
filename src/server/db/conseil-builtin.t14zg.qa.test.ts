@@ -24,17 +24,19 @@ afterEach(() => {
 
 const URL_PG = "postgres://gerant_base:Mdp-Factice@hote.example.com:5432/tevee";
 const RESTORE = "puis restaurez-y une sauvegarde (guide d'installation, « Revenir en arrière »)";
+// T96a : conseil complété (createdb --template=template0 --encoding=UTF8, C.UTF-8 avant fr_FR.UTF-8).
 const builtinC = (locale: string) =>
   `base au fournisseur de langue « builtin » avec la locale « ${locale} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées ` +
-  "(« CRÈME » ne trouve pas « Crème »). Créez une base avec « --locale-provider=builtin --builtin-locale=C.UTF-8 » " +
-  `(ou « --locale-provider=libc --locale=fr_FR.UTF-8 »), ${RESTORE}.`;
+  "(« CRÈME » ne trouve pas « Crème »). Créez une base avec « createdb --template=template0 --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8 » " +
+  `(ou « createdb --template=template0 --encoding=UTF8 --locale-provider=libc --locale=C.UTF-8 » ; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), ${RESTORE}.`;
 const BUILTIN_ILLISIBLE =
   "locale de la base illisible (fournisseur de langue « builtin ») : vérifiez qu'elle ne vaut pas C " +
   "(« SELECT datlocale FROM pg_database WHERE datname = current_database(); »), " +
   "sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées.";
+// T96a : conseil complété (createdb --template=template0 --encoding=UTF8, C.UTF-8 avant fr_FR.UTF-8).
 const libcC = (ctype: string) =>
   `base avec LC_CTYPE « ${ctype} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). ` +
-  `Créez une base avec « --lc-ctype=C.UTF-8 » (ou fr_FR.UTF-8), ${RESTORE}.`;
+  `Créez une base avec « createdb --template=template0 --encoding=UTF8 --lc-ctype=C.UTF-8 » (fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), ${RESTORE}.`;
 const LIBC_ILLISIBLE =
   "réglage LC_CTYPE de la base illisible : vérifiez qu'il ne vaut ni C ni POSIX (« SELECT datctype FROM pg_database WHERE datname = current_database(); »), " +
   "sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées.";
