@@ -79,6 +79,7 @@ export {
   EXPRESS_EVENT_MAYBE_KEY,
   expressJobOfBroadcast,
   hasActiveExpressJob,
+  insertExpressJobUnlessActive,
   lastExpressJobFailed,
 } from "./express-job-keys";
 export type { Job, JobCreate, JobUpdate } from "./repositories/jobs";

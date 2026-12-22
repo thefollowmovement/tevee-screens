@@ -52,6 +52,7 @@ import {
   EXPRESS_SYNC_REQUESTS_KEY,
   expressJobOfBroadcast,
   hasActiveExpressJob,
+  insertExpressJobUnlessActive,
   lastExpressJobFailed,
   NotFoundError,
   ValidationError,
@@ -310,7 +311,12 @@ async function eventsOfLayout(c: Ctx, layoutCampaignId: number) {
   );
 }
 
-/** T72 : note (avant la demande) que le passage existe peut-être ; pour l'affichage seulement. */
+/**
+ * T72 : note (avant la demande) que le passage existe peut-être. Lue par
+ * l'affichage (« passe peut-être ») et, depuis T94, par la préparation d'écran
+ * (`prepare-screen.ts`, `expressEventMaybeLeft`) : seules les diffusions qui la
+ * portent sont reconnues comme ayant pu laisser un passage dans Xibo.
+ */
 async function noteEventMaybe(c: Ctx): Promise<void> {
   await c.run.deps.db
     .update(jobs)
@@ -318,6 +324,7 @@ async function noteEventMaybe(c: Ctx): Promise<void> {
     .where(eq(jobs.id, c.run.job.id));
 }
 
+/** T72 : retire la marque (Xibo a refusé la création : rien n'a été créé par cette demande). */
 async function forgetEventMaybe(c: Ctx): Promise<void> {
   await c.run.deps.db
     .update(jobs)
@@ -419,13 +426,17 @@ async function ensureEvent(c: Ctx, layout: XiboLayout, displayGroupIds: number[]
     }
     return lost.eventId;
   }
+  // T95 : marque déjà posée par un essai précédent de cette tâche (panne, réponse perdue) : le passage
+  // demandé alors existe peut-être, même si Xibo ne le montre pas ci-dessus. Un refus de CETTE demande
+  // ne prouve rien pour celui-là : la marque reste.
+  const notedBefore = c.run.job.payload[EXPRESS_EVENT_MAYBE_KEY] === true;
   await noteEventMaybe(c);
   let created;
   try {
     created = await c.xibo.createScheduleEvent(input);
   } catch (error) {
-    // Refusé par Xibo : rien n'a été créé. Panne ou réponse perdue : la note reste.
-    if (isXiboRefusal(error)) await forgetEventMaybe(c);
+    // Refusé par Xibo : rien n'a été créé par cette demande. Panne ou réponse perdue : la note reste.
+    if (isXiboRefusal(error) && !notedBefore) await forgetEventMaybe(c);
     throw error;
   }
   await recordEvent(c, created.eventId);
@@ -784,9 +795,10 @@ export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now
     .limit(100);
   let created = 0;
   for (const b of due) {
-    const rows = await deps.db
-      .insert(jobs)
-      .values({
+    // T95 : seul le refus de `jobs_express_active_idx` (tâche active déjà là) est toléré ; tout autre fait échouer.
+    const id = await insertExpressJobUnlessActive(
+      deps.db,
+      deps.db.insert(jobs).values({
         type: "sync_express",
         clientId: b.clientId,
         createdByRole: "system",
@@ -795,10 +807,9 @@ export async function scheduleExpressCleanups(deps: Pick<WorkerDeps, "db" | "now
           [EXPRESS_SYNC_REQUESTS_KEY]: 0,
           ...(b.afterFailure ? { [EXPRESS_AFTER_FAILURE_KEY]: true } : {}),
         },
-      })
-      .onConflictDoNothing()
-      .returning({ id: jobs.id });
-    created += rows.length;
+      }),
+    );
+    if (id !== undefined) created++;
   }
   return created + (await scheduleExpressRetries(deps));
 }
@@ -860,9 +871,10 @@ async function scheduleExpressRetries(deps: Pick<WorkerDeps, "db" | "now" | "con
     .limit(room);
   let created = 0;
   for (const b of due) {
-    const [retry] = await db
-      .insert(jobs)
-      .values({
+    // T95 : même règle que `scheduleExpressCleanups` (seule la tâche active déjà là est tolérée).
+    const retry = await insertExpressJobUnlessActive(
+      db,
+      db.insert(jobs).values({
         type: "sync_express",
         clientId: b.clientId,
         createdByRole: "system",
@@ -873,10 +885,9 @@ async function scheduleExpressRetries(deps: Pick<WorkerDeps, "db" | "now" | "con
           [EXPRESS_AFTER_FAILURE_KEY]: true,
           [EXPRESS_AUTO_RETRY_KEY]: true,
         },
-      })
-      .onConflictDoNothing()
-      .returning({ id: jobs.id });
-    if (!retry) continue;
+      }),
+    );
+    if (retry === undefined) continue;
     created++;
     await db
       .delete(jobs)

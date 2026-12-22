@@ -104,7 +104,8 @@ function common(rows: readonly XiboScheduleEvent[], read: (row: XiboScheduleEven
   return values.size === 1 ? [...values][0] : undefined;
 }
 
-const contentOfRow = (row: XiboScheduleEvent) => readXiboId(row.campaignId)?.toString();
+/** Contenu (le visuel) d'une ligne : numéro de campagne Xibo en texte ; `undefined` s'il est absent ou illisible. */
+export const contentOfRow = (row: XiboScheduleEvent) => readXiboId(row.campaignId)?.toString();
 
 /** Contenu (le visuel) visé par un événement ; `undefined` : absent, illisible ou lignes contradictoires (T90a). */
 export const readContent = (rows: readonly XiboScheduleEvent[]) => common(rows, contentOfRow);

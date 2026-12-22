@@ -1,7 +1,7 @@
 // Marqueurs du payload des tâches `sync_express` et conditions SQL sur ces
 // tâches, à part pour être lus par le dépôt des écrans (T53) et par le worker
 // sans dépendance circulaire avec le dépôt des diffusions.
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { expressBroadcasts, jobs } from "@/server/db/schema";
 
 /** Compteur de demandes de la tâche `sync_express` (même principe que les campagnes, T09b). */
@@ -25,8 +25,10 @@ export const EXPRESS_AUTO_RETRY_KEY = "autoRetry";
 
 /**
  * Marqueur du payload (T72) : le worker a demandé la création du passage sans
- * en avoir reçu la confirmation ; la diffusion est peut-être à l'antenne. Pour
- * l'affichage seulement.
+ * en avoir reçu la confirmation ; la diffusion est peut-être à l'antenne. Lu
+ * par l'affichage (« passe peut-être ») et, depuis T94, par la préparation
+ * d'écran : seules les diffusions dont une tâche le porte (sans tâche réussie
+ * depuis) sont reconnues comme ayant pu laisser un passage dans Xibo.
  */
 export const EXPRESS_EVENT_MAYBE_KEY = "eventMaybe";
 
@@ -45,3 +47,30 @@ export const hasActiveExpressJob = sql`EXISTS (
 export const lastExpressJobFailed = sql`coalesce((
   SELECT j.status FROM ${jobs} j WHERE ${expressJobOfBroadcast}
   ORDER BY j.created_at DESC, j.id DESC LIMIT 1) = 'failed', false)`;
+
+/**
+ * T94 : `ON CONFLICT` qui vise `jobs_express_active_idx` (tâche active d'une
+ * diffusion express) et lui seul : mêmes expressions et même condition que
+ * l'index du schéma (`src/server/db/schema.ts`). PostgreSQL retrouve l'index
+ * par sa définition ; s'il ne la reconnaît pas, il refuse la requête (aucun
+ * conflit avalé en silence). Drizzle n'accepte que des colonnes comme cible.
+ */
+const EXPRESS_ACTIVE_CONFLICT = sql.raw(
+  `on conflict ((coalesce(client_id, '')), ((payload ->> 'broadcastId'))) where type = 'sync_express' and status in ('pending', 'running', 'waiting') do nothing returning id`,
+);
+
+/**
+ * T94 / T95 : insère une tâche `sync_express` préparée par Drizzle
+ * (`db.insert(jobs).values(...)`), sauf si la diffusion a déjà une tâche active
+ * (`EXPRESS_ACTIVE_CONFLICT`) : renvoie alors `undefined`. Tout autre refus
+ * (autre index unique, clé) fait échouer l'insertion.
+ */
+export async function insertExpressJobUnlessActive(
+  db: { execute: (query: SQL) => PromiseLike<unknown> },
+  insert: { getSQL: () => SQL },
+): Promise<string | undefined> {
+  const result = await db.execute(sql`${insert.getSQL()} ${EXPRESS_ACTIVE_CONFLICT}`);
+  // PGlite rend `{ rows }`, postgres.js (production) un tableau.
+  const ids = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as { id: string }[];
+  return ids[0]?.id;
+}
