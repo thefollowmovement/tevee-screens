@@ -57,7 +57,7 @@ describe("démarrage de l'app et compatibilité de la base", () => {
   });
 
   it("base plus récente et un problème : les deux avertissements, démarrage", async () => {
-    lireEtat.mockResolvedValue({ status: "newer", compatibility: { ok: true, problems: [{ kind: "uppercase", ctype: "POSIX" }] } });
+    lireEtat.mockResolvedValue({ status: "newer", compatibility: { ok: true, problems: [{ kind: "uppercase", setting: "POSIX" }] } });
     expect(await verifier()).not.toHaveBeenCalled();
     expect(avertissements).toHaveLength(2);
     expect(avertissements[1]).toMatch(/LC_CTYPE « POSIX »/);

@@ -56,7 +56,7 @@ describe("worker et compatibilité de la base", () => {
 
   it("base en retard : refus comme avant (T63)", async () => {
     const { lignes, logger } = journal();
-    const read = lecture({ status: "late", missing: 2, compatibility: { ok: true, problems: [{ kind: "uppercase", ctype: "C" }] } });
+    const read = lecture({ status: "late", missing: 2, compatibility: { ok: true, problems: [{ kind: "uppercase", setting: "C" }] } });
     expect(await checkPostgresDatabase(URL_PG, logger, read)).toMatch(/^Le worker ne démarre pas\. .*2 mises à jour/);
     expect(lignes.warn).toEqual([]);
   });

@@ -88,7 +88,7 @@ describe("dépôt : garde avant toute lecture", () => {
     const { db, calls } = fakeDb(() => [{ version: "120000", encoding: "UTF8", ctype: "POSIX" }]);
     expect(await databaseCompatibilityRepository(db).problems(ADMIN)).toEqual([
       { kind: "version", version: "12" },
-      { kind: "uppercase", ctype: "POSIX" },
+      { kind: "uppercase", setting: "POSIX" },
     ]);
     expect(calls).toHaveLength(1);
   });
@@ -143,12 +143,12 @@ describe("dépôt : garde avant toute lecture", () => {
 const TOUS: DatabaseProblem[] = [
   { kind: "version", version: "9.6" },
   { kind: "encoding", encoding: "SQL_ASCII" },
-  { kind: "uppercase", ctype: "POSIX" },
+  { kind: "uppercase", setting: "POSIX" },
 ];
 const ILLISIBLES: DatabaseProblem[] = [
   { kind: "version", version: null },
   { kind: "encoding", encoding: null },
-  { kind: "uppercase", ctype: null },
+  { kind: "uppercase", setting: null },
 ];
 
 describe("composant : texte rendu", () => {

@@ -43,11 +43,11 @@ describe("règles (valeurs injectées)", () => {
   });
 
   it.each([
-    ["C", [{ kind: "uppercase", ctype: "C" }]],
-    ["POSIX", [{ kind: "uppercase", ctype: "POSIX" }]],
-    ["c", [{ kind: "uppercase", ctype: "c" }]],
-    ["posix", [{ kind: "uppercase", ctype: "posix" }]],
-    [" C ", [{ kind: "uppercase", ctype: "C" }]],
+    ["C", [{ kind: "uppercase", setting: "C" }]],
+    ["POSIX", [{ kind: "uppercase", setting: "POSIX" }]],
+    ["c", [{ kind: "uppercase", setting: "c" }]],
+    ["posix", [{ kind: "uppercase", setting: "posix" }]],
+    [" C ", [{ kind: "uppercase", setting: "C" }]],
     ["fr_FR.UTF-8", []],
     ["C.UTF-8", []],
     ["C.utf8", []],
@@ -70,7 +70,7 @@ describe("règles (valeurs injectées)", () => {
   });
 
   it.each([null, undefined, "", " ", 0, "fr_FR.UTF-8\u0000", "<b>C</b>"])("LC_CTYPE illisible %j → problème à vérifier", (ctype) => {
-    expect(databaseProblems({ ...OK, ctype })).toEqual([{ kind: "uppercase", ctype: null }]);
+    expect(databaseProblems({ ...OK, ctype })).toEqual([{ kind: "uppercase", setting: null }]);
   });
 
   // Tour 2 : fournisseur de langue (datlocprovider, PostgreSQL 15+).
@@ -78,18 +78,18 @@ describe("règles (valeurs injectées)", () => {
     ["i", "C", undefined, []],
     ["I", "POSIX", undefined, []],
     ["i", null, undefined, []],
-    ["c", "C", undefined, [{ kind: "uppercase", ctype: "C" }]],
+    ["c", "C", undefined, [{ kind: "uppercase", setting: "C" }]],
     ["c", "fr_FR.UTF-8", undefined, []],
-    [null, "C", undefined, [{ kind: "uppercase", ctype: "C" }]],
-    [undefined, "POSIX", undefined, [{ kind: "uppercase", ctype: "POSIX" }]],
-    ["x", "C", undefined, [{ kind: "uppercase", ctype: "C" }]],
-    ["i\u0000", "C", undefined, [{ kind: "uppercase", ctype: "C" }]],
-    ["b", "C", "C", [{ kind: "uppercase", ctype: "C", provider: "builtin" }]], // T14zg : champ provider ajouté, décision du Chef
-    ["b", "fr_FR.UTF-8", "c", [{ kind: "uppercase", ctype: "c", provider: "builtin" }]], // T14zg : champ provider ajouté, décision du Chef
+    [null, "C", undefined, [{ kind: "uppercase", setting: "C" }]],
+    [undefined, "POSIX", undefined, [{ kind: "uppercase", setting: "POSIX" }]],
+    ["x", "C", undefined, [{ kind: "uppercase", setting: "C" }]],
+    ["i\u0000", "C", undefined, [{ kind: "uppercase", setting: "C" }]],
+    ["b", "C", "C", [{ kind: "uppercase", setting: "C", provider: "builtin" }]], // T14zg : champ provider ajouté, décision du Chef
+    ["b", "fr_FR.UTF-8", "c", [{ kind: "uppercase", setting: "c", provider: "builtin" }]], // T14zg : champ provider ajouté, décision du Chef
     ["b", "C", "C.UTF-8", []],
     ["b", "C", "PG_UNICODE_FAST", []],
-    ["b", "C", null, [{ kind: "uppercase", ctype: null, provider: "builtin" }]], // T14zg : champ provider ajouté, décision du Chef
-    ["b", "C", "<C>", [{ kind: "uppercase", ctype: null, provider: "builtin" }]], // T14zg : champ provider ajouté, décision du Chef
+    ["b", "C", null, [{ kind: "uppercase", setting: null, provider: "builtin" }]], // T14zg : champ provider ajouté, décision du Chef
+    ["b", "C", "<C>", [{ kind: "uppercase", setting: null, provider: "builtin" }]], // T14zg : champ provider ajouté, décision du Chef
   ])("fournisseur %j, LC_CTYPE %j, locale %j → %j", (provider, ctype, locale, expected) => {
     expect(databaseProblems({ ...OK, ctype, provider, locale })).toEqual(expected);
   });
@@ -98,7 +98,7 @@ describe("règles (valeurs injectées)", () => {
     expect(databaseProblems({ version: "120000", encoding: "LATIN1", ctype: "POSIX" })).toEqual([
       { kind: "version", version: "12" },
       { kind: "encoding", encoding: "LATIN1" },
-      { kind: "uppercase", ctype: "POSIX" },
+      { kind: "uppercase", setting: "POSIX" },
     ]);
     expect(kinds({})).toEqual([]);
   });
@@ -110,8 +110,8 @@ describe("messages du journal", () => {
     [{ kind: "version", version: null }, /^version de PostgreSQL illisible : vérifiez .*13 ou plus/],
     [{ kind: "encoding", encoding: "LATIN1" }, /^base en LATIN1 et non en UTF8 : la recherche de la médiathèque ne marchera pas\. Créez une base en UTF8/],
     [{ kind: "encoding", encoding: null }, /^encodage de la base illisible : vérifiez .*UTF8/],
-    [{ kind: "uppercase", ctype: "C" }, /^base avec LC_CTYPE « C » : .*majuscules accentuées \(« CRÈME » ne trouve pas « Crème »\)\. Créez une base avec « createdb --template=template0 --encoding=UTF8 --lc-ctype=C\.UTF-8 » \(fr_FR\.UTF-8 convient aussi à la place de C\.UTF-8/], // T96a : commande complète
-    [{ kind: "uppercase", ctype: null }, /^réglage LC_CTYPE de la base illisible : vérifiez qu'il ne vaut ni C ni POSIX/],
+    [{ kind: "uppercase", setting: "C" }, /^base avec LC_CTYPE « C » : .*majuscules accentuées \(« CRÈME » ne trouve pas « Crème »\)\. Créez une base avec « createdb --template=template0 --encoding=UTF8 --lc-ctype=C\.UTF-8 <nom_de_la_nouvelle_base> » \(remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer ; fr_FR\.UTF-8 convient aussi à la place de C\.UTF-8/], // T96a : commande complète ; T97a : nom de base à remplacer
+    [{ kind: "uppercase", setting: null }, /^réglage LC_CTYPE de la base illisible : vérifiez qu'il ne vaut ni C ni POSIX/],
   ])("%j : dit quoi faire", (problem, expected) => {
     expect(databaseProblemMessage(problem)).toMatch(expected);
   });
@@ -138,7 +138,7 @@ describe("lecture (requête injectée)", () => {
     });
     expect(asked).toEqual([DATABASE_SETTINGS_QUERY]);
     expect(asked[0]).toMatch(/server_version_num.*server_encoding.*datctype/);
-    expect(check).toEqual({ ok: true, problems: [{ kind: "version", version: "12" }, { kind: "uppercase", ctype: "C" }] });
+    expect(check).toEqual({ ok: true, problems: [{ kind: "version", version: "12" }, { kind: "uppercase", setting: "C" }] });
   });
 
   it("aucune ligne rendue : tout est illisible, donc signalé à vérifier", async () => {
@@ -147,7 +147,7 @@ describe("lecture (requête injectée)", () => {
       problems: [
         { kind: "version", version: null },
         { kind: "encoding", encoding: null },
-        { kind: "uppercase", ctype: null },
+        { kind: "uppercase", setting: null },
       ],
     });
   });
@@ -203,7 +203,7 @@ describe.skipIf(!POSTGRES_BIN)("vrai PostgreSQL (grappe créée en LC_ALL=C)", (
   it("base en C : « majuscules accentuées » signalé, et c'est vrai (lower ne touche pas « È »)", async () => {
     expect(await lire("base_c", "select lower('CRÈME') as l")).toEqual([{ l: "crÈme" }]);
     const state = await readPostgresMigrationState(pg.url("base_c"));
-    expect(state.compatibility).toEqual({ ok: true, problems: [{ kind: "uppercase", ctype: "C" }] });
+    expect(state.compatibility).toEqual({ ok: true, problems: [{ kind: "uppercase", setting: "C" }] });
   });
 
   it("base en C.UTF-8 : rien à signaler, et lower passe bien « È » en « è »", async () => {
@@ -224,7 +224,7 @@ describe.skipIf(!POSTGRES_BIN)("vrai PostgreSQL (grappe créée en LC_ALL=C)", (
       ok: true,
       problems: [
         { kind: "encoding", encoding: "SQL_ASCII" },
-        { kind: "uppercase", ctype: "C" },
+        { kind: "uppercase", setting: "C" },
       ],
     });
   });
