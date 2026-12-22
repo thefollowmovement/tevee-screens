@@ -16,6 +16,8 @@ const base = (ctype: unknown, provider?: unknown, locale?: unknown): DatabaseSet
   locale,
 });
 const MAJ = (ctype: string | null) => [{ kind: "uppercase", ctype }];
+/** T14zg : fournisseur builtin, le problème le dit (conseil différent) ; champ provider ajouté, décision du Chef. */
+const MAJ_BUILTIN = (ctype: string | null) => [{ kind: "uppercase", ctype, provider: "builtin" }];
 
 describe("ICU (`i`) : jamais signalé, quel que soit LC_CTYPE", () => {
   it.each<unknown>(["i", "I", " i ", "\ti\n"])("fournisseur %j", (provider) => {
@@ -36,8 +38,8 @@ describe("ICU (`i`) : jamais signalé, quel que soit LC_CTYPE", () => {
 
 describe("builtin (`b`) : la locale builtin décide, pas LC_CTYPE", () => {
   it.each<[unknown, unknown, unknown]>([
-    ["C", "fr_FR.UTF-8", MAJ("C")],
-    [" c ", "fr_FR.UTF-8", MAJ("c")],
+    ["C", "fr_FR.UTF-8", MAJ_BUILTIN("C")], // T14zg : champ provider ajouté, décision du Chef
+    [" c ", "fr_FR.UTF-8", MAJ_BUILTIN("c")], // T14zg : champ provider ajouté, décision du Chef
     ["C.UTF-8", "C", []],
     ["c.utf-8", "POSIX", []],
     ["PG_UNICODE_FAST", "C", []],
@@ -49,7 +51,7 @@ describe("builtin (`b`) : la locale builtin décide, pas LC_CTYPE", () => {
   it.each<unknown>([undefined, null, "", "   ", "C\u0000", "\u200bC", "C\u202e", "x".repeat(65), 67, ["C"], { toString: () => "C" }])(
     "locale illisible %j → problème « à vérifier » (null), jamais la valeur brute",
     (locale) => {
-      expect(databaseProblems(base("fr_FR.UTF-8", "b", locale))).toEqual(MAJ(null));
+      expect(databaseProblems(base("fr_FR.UTF-8", "b", locale))).toEqual(MAJ_BUILTIN(null)); // T14zg : champ provider ajouté, décision du Chef
     },
   );
 });
@@ -92,7 +94,7 @@ describe("checkDatabaseCompatibility : colonnes provider / locale reprises de la
     expect(await ligne({ version: "160004", encoding: "UTF8", ctype: "C", provider: "i", locale: null })).toEqual({ ok: true, problems: [] });
     expect(await ligne({ version: "170002", encoding: "UTF8", ctype: "C.UTF-8", provider: "b", locale: "C" })).toEqual({
       ok: true,
-      problems: MAJ("C"),
+      problems: MAJ_BUILTIN("C"), // T14zg : champ provider ajouté, décision du Chef
     });
     expect(await ligne({ version: "140010", encoding: "UTF8", ctype: "C" })).toEqual({ ok: true, problems: MAJ("C") });
   });

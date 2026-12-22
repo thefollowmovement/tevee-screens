@@ -84,12 +84,12 @@ describe("règles (valeurs injectées)", () => {
     [undefined, "POSIX", undefined, [{ kind: "uppercase", ctype: "POSIX" }]],
     ["x", "C", undefined, [{ kind: "uppercase", ctype: "C" }]],
     ["i\u0000", "C", undefined, [{ kind: "uppercase", ctype: "C" }]],
-    ["b", "C", "C", [{ kind: "uppercase", ctype: "C" }]],
-    ["b", "fr_FR.UTF-8", "c", [{ kind: "uppercase", ctype: "c" }]],
+    ["b", "C", "C", [{ kind: "uppercase", ctype: "C", provider: "builtin" }]], // T14zg : champ provider ajouté, décision du Chef
+    ["b", "fr_FR.UTF-8", "c", [{ kind: "uppercase", ctype: "c", provider: "builtin" }]], // T14zg : champ provider ajouté, décision du Chef
     ["b", "C", "C.UTF-8", []],
     ["b", "C", "PG_UNICODE_FAST", []],
-    ["b", "C", null, [{ kind: "uppercase", ctype: null }]],
-    ["b", "C", "<C>", [{ kind: "uppercase", ctype: null }]],
+    ["b", "C", null, [{ kind: "uppercase", ctype: null, provider: "builtin" }]], // T14zg : champ provider ajouté, décision du Chef
+    ["b", "C", "<C>", [{ kind: "uppercase", ctype: null, provider: "builtin" }]], // T14zg : champ provider ajouté, décision du Chef
   ])("fournisseur %j, LC_CTYPE %j, locale %j → %j", (provider, ctype, locale, expected) => {
     expect(databaseProblems({ ...OK, ctype, provider, locale })).toEqual(expected);
   });

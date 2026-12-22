@@ -115,6 +115,8 @@ export const adminEn: AdminDictionary = {
     "The data language setting ({ctype}) doesn't handle accented capital letters: a search typed in accented capitals misses the same name in lowercase.",
   "admin.database.uppercaseUnknown":
     "The data language setting couldn't be read: if it is C or POSIX, a search typed in accented capitals misses the same name in lowercase.",
+  "admin.database.uppercaseUnknownBuiltin":
+    "The data language setting couldn't be read: if it is C, a search typed in accented capitals misses the same name in lowercase.",
   "admin.database.help":
     "To do on the server: read the “tevee-app” service log at startup, which says what to change (installation guide). The rest of the application works normally.",
   "admin.overview.newClient": "+ New client",
