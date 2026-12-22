@@ -16,7 +16,7 @@ import { campaigns, jobs, media as mediaTable, type JobStep } from "@/server/db/
 import { importMedia, type MediaServiceDeps } from "@/server/media";
 import { deleteMedia, UPLOAD_IN_PROGRESS } from "@/server/media/delete";
 import { detectMediaFormat, isQuickTimeMovie, MOV_NEEDS_CONVERSION } from "@/server/media/formats";
-import { HAS_FFMPEG, MAGIC, TEST_FFMPEG, shellQuote } from "@/server/media/test-samples";
+import { HAS_FFMPEG, MAGIC, NOT_FASTSTART_SAMPLE_WRONG, TEST_FFMPEG, shellQuote } from "@/server/media/test-samples";
 import { detectMediaTools, isFastStart, NO_MEDIA_TOOLS, probeMedia, type MediaTools } from "@/server/media/tools";
 import { requestScreenshot } from "@/server/screens/screenshot";
 import type { WorkerDeps } from "./deps";
@@ -36,10 +36,6 @@ const S: Record<string, Uint8Array> = {};
 
 /** Marqueur des `sleep` lancés par nos faux ffmpeg (pour vérifier qu'aucun ne reste). */
 const SLEEP_MARK = "1.537";
-/** Message si l'échantillon « non faststart » a quand même l'index en tête. */
-const NOT_FASTSTART_SAMPLE_WRONG =
-  "échantillon « non faststart » généré avec -movflags -faststart mais index en tête : le ffmpeg des tests ignore l'option " +
-  "(essayer FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe)";
 
 beforeAll(async () => {
   realTools = await detectMediaTools();
@@ -459,6 +455,8 @@ describe.runIf(HAS_FFMPEG)("QA T07a tour 2 — fichiers coupés ou abîmés : ja
   }, 60_000);
 
   it("MP4 non faststart coupé, importé sans ffprobe puis traité avec ffmpeg : échec", async () => {
+    // T14zg : garde-fou propre à ce test (même vérification que « non faststart : recompressée »).
+    expect(await isFastStart(path.join(scratch, "nofs.mp4")), NOT_FASTSTART_SAMPLE_WRONG).toBe(false);
     const { job } = await importAs("coupe.mp4", cut(S.notFaststart!, 0.8));
     tools = realTools;
     await runAll();

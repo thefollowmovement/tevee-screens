@@ -7,12 +7,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { HAS_FFMPEG, TEST_FFMPEG, makeSamples, type Samples } from "./test-samples";
+import { HAS_FFMPEG, NOT_FASTSTART_SAMPLE_WRONG, TEST_FFMPEG, makeSamples, type Samples } from "./test-samples";
 import { isFastStart } from "./tools";
-
-const WRONG_FFMPEG =
-  "échantillon généré avec -movflags -faststart mais index en tête : le ffmpeg des tests ignore l'option " +
-  "(essayer FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe)";
 
 describe.runIf(HAS_FFMPEG)("QA T14ze — place de l'index dans les échantillons", () => {
   let dir: string;
@@ -28,7 +24,7 @@ describe.runIf(HAS_FFMPEG)("QA T14ze — place de l'index dans les échantillons
   it("échantillon MP4 commun (makeSamples) : index après les données, comme le supposent les tests de recompression", async () => {
     const file = path.join(dir, "v.mp4");
     await writeFile(file, samples.mp4);
-    expect(await isFastStart(file), WRONG_FFMPEG).toBe(false);
+    expect(await isFastStart(file), NOT_FASTSTART_SAMPLE_WRONG).toBe(false);
   });
 
   it("même vidéo recopiée avec +faststart : index en tête (le contrôle sait faire la différence)", async () => {
