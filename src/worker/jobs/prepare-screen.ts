@@ -370,7 +370,9 @@ async function clientEventIds(c: Ctx): Promise<Set<number>> {
 /**
  * T92 : diffusions express de cet écran dont les objets Xibo sont lus au plus
  * (les plus récentes) : nombre de requêtes borné. Au-delà, un passage inconnu
- * bloque la préparation, sans rien supprimer.
+ * est traité comme avant T92 (`planEvents`) : s'il vise aussi d'autres écrans,
+ * il bloque la préparation sans rien supprimer ; s'il ne vise que cet écran, il
+ * est supprimé (T95 : précision).
  */
 const PENDING_EXPRESS_MAX = 20;
 
