@@ -126,6 +126,8 @@ export const adminFr = {
     "Le réglage de langue des données ({ctype}) ne connaît pas les majuscules accentuées : chercher « CRÈME » ne trouve pas « Crème ».",
   "admin.database.uppercaseUnknown":
     "Le réglage de langue des données n'a pas pu être lu : s'il vaut C ou POSIX, chercher « CRÈME » ne trouve pas « Crème ».",
+  "admin.database.uppercaseUnknownBuiltin":
+    "Le réglage de langue des données n'a pas pu être lu : s'il vaut C, chercher « CRÈME » ne trouve pas « Crème ».",
   "admin.database.help":
     "À faire sur le serveur : lire le journal du service « tevee-app » au démarrage, qui dit quoi changer (guide d'installation). Le reste de l'application marche normalement.",
   "admin.overview.newClient": "+ Nouveau client",

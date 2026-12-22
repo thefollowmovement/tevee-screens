@@ -17,7 +17,9 @@ function problemText(locale: Locale, problem: DatabaseProblem): string {
         ? t("admin.database.encodingUnknown")
         : t("admin.database.encoding", { encoding: problem.encoding });
     case "uppercase":
-      return problem.ctype === null ? t("admin.database.uppercaseUnknown") : t("admin.database.uppercase", { ctype: problem.ctype });
+      if (problem.ctype !== null) return t("admin.database.uppercase", { ctype: problem.ctype });
+      // T14zg : la locale builtin ne vaut jamais POSIX, seul C pose problème.
+      return t(problem.provider === "builtin" ? "admin.database.uppercaseUnknownBuiltin" : "admin.database.uppercaseUnknown");
   }
 }
 
