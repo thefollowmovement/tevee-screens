@@ -63,7 +63,7 @@ export interface Samples {
   png: Uint8Array;
   jpg: Uint8Array;
   webp: Uint8Array;
-  /** Vidéo 2 s, 320×240, avec son. */
+  /** Vidéo 2 s, 320×240, avec son, index (« moov ») après les données (non faststart). */
   mp4: Uint8Array;
   /** Vidéo 1 s, 2000×1200 (au-delà de 1080p), en H.264 4:4:4 (à recompresser). */
   bigMp4: Uint8Array;
@@ -80,7 +80,10 @@ export async function makeSamples(): Promise<Samples> {
     ffmpeg([
       "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25",
       "-f", "lavfi", "-i", "sine=frequency=440",
-      "-t", "2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", f("v.mp4"),
+      "-t", "2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+      // Index après les données, demandé explicitement (des tests le supposent) : certains ffmpeg
+      // (lanceur de /usr/local/bin) mettent +faststart par défaut.
+      "-movflags", "-faststart", f("v.mp4"),
     ]);
     ffmpeg([
       "-f", "lavfi", "-i", "testsrc=size=2000x1200:rate=10",

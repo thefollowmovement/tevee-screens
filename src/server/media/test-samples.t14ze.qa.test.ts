@@ -10,7 +10,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HAS_FFMPEG, TEST_FFMPEG, makeSamples, type Samples } from "./test-samples";
 import { isFastStart } from "./tools";
 
-const WRONG_FFMPEG = "ffmpeg des tests qui range l'index en tête par défaut : relancer avec le vrai (FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe)";
+const WRONG_FFMPEG =
+  "échantillon généré avec -movflags -faststart mais index en tête : le ffmpeg des tests ignore l'option " +
+  "(essayer FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe)";
 
 describe.runIf(HAS_FFMPEG)("QA T14ze — place de l'index dans les échantillons", () => {
   let dir: string;
