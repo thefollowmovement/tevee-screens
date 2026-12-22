@@ -101,6 +101,22 @@ export const adminEn: AdminDictionary = {
     "To do on the server: check the date and time (“timedatectl”) and correct them if needed, then start a backup (installation guide, “Sauvegarde automatique”). This page updates within about 15 minutes.",
   "admin.backup.help":
     "To do on the server: read the “tevee-sauvegarde” log, fix the problem, then start a backup (installation guide, “Sauvegarde automatique”). This page updates within about 15 minutes.",
+  // T14zd: data settings that break media library search.
+  "admin.database.region": "Media library search",
+  "admin.database.title": "Warning: media library search doesn't work properly on this server.",
+  "admin.database.version":
+    "The data server runs version {version}: searching for a file fails. Version 13 or later is needed.",
+  "admin.database.versionUnknown":
+    "The data server version couldn't be read: searching for a file fails if it is older than 13.",
+  "admin.database.encoding": "Data is stored as {encoding}, not UTF8: searching for a file fails.",
+  "admin.database.encodingUnknown":
+    "The data storage format couldn't be read: searching for a file fails unless it is UTF8.",
+  "admin.database.uppercase":
+    "The data language setting ({ctype}) doesn't handle accented capital letters: a search typed in accented capitals misses the same name in lowercase.",
+  "admin.database.uppercaseUnknown":
+    "The data language setting couldn't be read: if it is C or POSIX, a search typed in accented capitals misses the same name in lowercase.",
+  "admin.database.help":
+    "To do on the server: read the “tevee-app” service log at startup, which says what to change (installation guide). The rest of the application works normally.",
   "admin.overview.newClient": "+ New client",
   "admin.overview.error.clientNotFound": "This client doesn't exist or has been deactivated.",
   "admin.overview.error.mediaNotFound": "This file no longer exists.",

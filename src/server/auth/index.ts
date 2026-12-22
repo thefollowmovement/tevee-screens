@@ -16,6 +16,7 @@ import { alertsRepository } from "./repositories/alerts";
 import { auditLogRepository } from "./repositories/audit-log";
 import { campaignsRepository } from "./repositories/campaigns";
 import { clientsRepository } from "./repositories/clients";
+import { databaseCompatibilityRepository } from "./repositories/database-compatibility";
 import { expressBroadcastsRepository } from "./repositories/express-broadcasts";
 import { jobsRepository } from "./repositories/jobs";
 import { mediaRepository } from "./repositories/media";
@@ -55,6 +56,7 @@ export {
 } from "./repositories/client-state";
 export { CAMPAIGN_SHARED_DENIED, EXPRESS_SHARED_DENIED, type SharedAccess } from "./repositories/shared-scope";
 export type { Client, ClientCreate, ClientUpdate } from "./repositories/clients";
+export type { DatabaseProblem } from "@/server/db/compatibility";
 export type {
   ExpressBroadcast,
   ExpressBroadcastCreate,
@@ -137,6 +139,7 @@ export function createDataAccess(db: Database) {
     auditLog: auditLogRepository(db),
     serviceHeartbeat: serviceHeartbeatRepository(db),
     serviceState: serviceStateRepository(db),
+    databaseCompatibility: databaseCompatibilityRepository(db),
   };
 }
 

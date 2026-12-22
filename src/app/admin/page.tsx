@@ -15,6 +15,7 @@ import { formatPeriodDate } from "@/server/publish/period";
 import { formatDuration } from "@/server/screens/format";
 import { debloquerMedia, ouvrirEspace } from "./actions";
 import { AlertesSection } from "./alertes-section";
+import { BaseCompatible } from "./base-compatible";
 import { AssignForm } from "./ecrans/formulaires";
 import { EtatSauvegarde } from "./etat-sauvegarde";
 import { EtatService } from "./etat-service";
@@ -54,12 +55,14 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const { erreur, media, alerte, type, q } = await searchParams;
   const now = new Date();
   const alertType = typeof type === "string" ? type : undefined;
-  const [alertsData, overview, blocked, allClients, serviceState] = await Promise.all([
+  const [alertsData, overview, blocked, allClients, serviceState, databaseProblems] = await Promise.all([
     loadAdminAlerts(session.ctx, { type: alertType, locale }),
     loadAdminOverview(session.ctx, now, { locale }),
     listBlockedDeletions(session.ctx),
     getDataAccess().clients.list(session.ctx),
     getDataAccess().serviceState.get(session.ctx),
+    // T14zd : lue à chaque affichage ; panne → liste vide (rien d'affiché).
+    getDataAccess().databaseCompatibility.problems(session.ctx),
   ]);
   const clientName = new Map(allClients.map((c) => [c.id, c.name]));
   const term = searchTerm(q);
@@ -88,6 +91,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       <ServiceNotice service={overview.service} now={now} locale={locale} />
       <EtatService state={serviceState} service={overview.service} now={now} locale={locale} />
       <EtatSauvegarde state={serviceState} service={overview.service} now={now} locale={locale} />
+      <BaseCompatible problems={databaseProblems} locale={locale} />
 
       {error && (
         <p role="alert" className={notice}>

@@ -2,6 +2,7 @@
 // src/instrumentation.ts, uniquement sous Node.js).
 import { checkDatabaseUrl } from "@/server/db/database-url";
 import {
+  compatibilityLogLines,
   describeDatabaseError,
   isDatabaseUnreachable,
   lateDatabaseMessage,
@@ -51,6 +52,8 @@ export const DATABASE_STARTUP_RETRY = { totalMs: 10_000, attemptMs: 3_000, pause
  * injoignable : quelques essais courts, puis avertissement et démarrage quand
  * même (PostgreSQL peut démarrer après l'app). PGlite : rien à vérifier, l'app
  * applique elle-même ses migrations. N'écrit rien dans la base, ne lève jamais.
+ * T14zd : base en version, encodage ou LC_CTYPE qui gênent la recherche de la
+ * médiathèque → une ligne d'avertissement par problème, le serveur démarre.
  */
 export async function exitOnOutdatedDatabase(
   exit: (code: number) => void = (code) => process.exit(code),
@@ -66,9 +69,13 @@ export async function exitOnOutdatedDatabase(
       if (state.status === "late") {
         console.error(`Le serveur ne démarre pas. ${lateDatabaseMessage(state.missing)}`);
         exit(1);
-      } else if (state.status === "newer") {
-        warn(`Attention : ${NEWER_DATABASE_MESSAGE}`);
+        return;
       }
+      if (state.status === "newer") warn(`Attention : ${NEWER_DATABASE_MESSAGE}`);
+      // T14zd : base peu compatible avec la recherche de la médiathèque → une
+      // ligne par problème, jamais d'arrêt (une recherche cassée vaut mieux
+      // qu'une app arrêtée).
+      for (const line of compatibilityLogLines(state.compatibility)) warn(`Attention : ${line}`);
       return;
     } catch (error) {
       if (!isDatabaseUnreachable(error) || Date.now() + retry.pauseMs >= deadline) {

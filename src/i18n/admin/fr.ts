@@ -111,6 +111,23 @@ export const adminFr = {
     "À faire sur le serveur : vérifier la date et l'heure (« timedatectl ») et les corriger si besoin, puis lancer une sauvegarde (guide d'installation, « Sauvegarde automatique »). Cette page se met à jour en 15 minutes environ.",
   "admin.backup.help":
     "À faire sur le serveur : lire le journal « tevee-sauvegarde », corriger, puis lancer une sauvegarde (guide d'installation, « Sauvegarde automatique »). Cette page se met à jour en 15 minutes environ.",
+  // T14zd : base qui gêne la recherche de la médiathèque.
+  "admin.database.region": "Recherche de la médiathèque",
+  "admin.database.title": "Attention : la recherche de la médiathèque ne marche pas bien sur ce serveur.",
+  "admin.database.version":
+    "Le serveur de données est en version {version} : chercher un média tombe en panne. Il faut la version 13 ou plus.",
+  "admin.database.versionUnknown":
+    "La version du serveur de données n'a pas pu être lue : chercher un média tombe en panne si elle est plus ancienne que la 13.",
+  "admin.database.encoding":
+    "Les données sont enregistrées en {encoding} et non en UTF8 : chercher un média tombe en panne.",
+  "admin.database.encodingUnknown":
+    "Le format d'enregistrement des données n'a pas pu être lu : chercher un média tombe en panne s'il n'est pas UTF8.",
+  "admin.database.uppercase":
+    "Le réglage de langue des données ({ctype}) ne connaît pas les majuscules accentuées : chercher « CRÈME » ne trouve pas « Crème ».",
+  "admin.database.uppercaseUnknown":
+    "Le réglage de langue des données n'a pas pu être lu : s'il vaut C ou POSIX, chercher « CRÈME » ne trouve pas « Crème ».",
+  "admin.database.help":
+    "À faire sur le serveur : lire le journal du service « tevee-app » au démarrage, qui dit quoi changer (guide d'installation). Le reste de l'application marche normalement.",
   "admin.overview.newClient": "+ Nouveau client",
   "admin.overview.error.clientNotFound": "Ce client n'existe pas ou a été désactivé.",
   "admin.overview.error.mediaNotFound": "Ce média n'existe plus.",
