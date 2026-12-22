@@ -2,6 +2,36 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-22 08:15 — Session automatique
+- J'ai découpé le grand ticket T14 (durcissement) : beaucoup de ses vieilles notes étaient déjà traitées par d'autres tickets. J'en ai tiré deux petits tickets, faits en parallèle.
+- Tickets fusionnés (2) : **T14zd** (commit de fusion 80eee7d) et **T14ze** (commit de fusion 441a129). Chacun en 2 tours ; à la fin, relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux.
+  - **T14zd — Tevee vous prévient si la base de données de production gêne la recherche de la médiathèque.**
+    - La recherche de médias a besoin de PostgreSQL 13 ou plus, d'une base en UTF8, et d'un réglage de langue qui sait passer « CRÈME » en « crème ». Avant, rien ne vous prévenait : vous l'auriez découvert quand un commerçant se plaint.
+    - Maintenant, au démarrage, l'app et le worker vérifient ces trois points. S'il y a un problème : une ligne « Attention : … » dans leur journal, et un encadré sur votre vue d'ensemble `/admin` (jamais chez les commerçants).
+    - Ça ne bloque **jamais** le démarrage, et ça ne le rallonge pas : un démarrage complet arrêté pour une recherche cassée serait pire.
+    - Premier tour refusé : si la base répondait lentement à cette nouvelle question, le worker pouvait refuser de démarrer, et la protection « base pas à jour » (T63) pouvait sauter. Corrigé au tour 2 et vérifié.
+  - **T14ze — trois tests qui rougissaient « au hasard » pendant les grosses vérifications.**
+    - Deux étaient déjà réparés par d'anciens tickets (T83a et T54) : les rouges notés dataient d'avant.
+    - Le troisième ne venait pas de la charge de la machine : la machine des sessions a un faux programme vidéo (`ffmpeg`) qui range les vidéos autrement. Les vidéos d'essai disent maintenant exactement ce qu'elles veulent, et 6 tests vidéo marchent avec les deux programmes. Rien ne change dans l'application.
+- **Vérification** : suite complète lancée ici sur les deux tickets réunis : 894 fichiers, 15 885 tests réussis, aucun rouge. Après les corrections du tour 2 : 67 fichiers concernés relancés, tous verts ; lint, types et construction verts.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - Ne jamais bloquer le démarrage pour ce contrôle, seulement prévenir (écrit dans `docs/decisions.md`, « 2026-12-22 — T14zd »).
+  - Le réglage de langue se lit dans `pg_database` (`datctype`) : l'ancien moyen (`lc_ctype`) n'existe plus depuis PostgreSQL 16. Une base qui utilise ICU pour la langue n'est jamais signalée (la recherche y marche).
+  - J'ai accepté que le développeur adapte la mise en place de tests écrits pendant ce même ticket (bases d'essai rendues « à jour »), sans changer aucune attente.
+  - Les petites remarques restantes sont notées dans la section « T14zd et T14ze — reprises » du backlog, sans urgence.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : les six de l'entrée du 2026-12-21 18:23 restent ouvertes (« Revérifier » partiel, Docker ou systemd, sauvegardes hors du serveur, surveillance de `/api/sante`, invitations par e-mail, `node --import tsx`).
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau côté Xibo (ces deux tickets ne parlent pas à Xibo). Toujours valables : les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle.
+- **À vérifier aussi, sur le serveur de production (sans Xibo)** :
+  1. Dans PostgreSQL, sur la base de Tevee, lancer : `SELECT current_setting('server_version_num'), current_setting('server_encoding'), datctype, datlocprovider FROM pg_database WHERE datname = current_database();` et nous envoyer le résultat.
+  2. Après la mise à jour, redémarrer `tevee-app` et le worker, puis lire leur journal : aucune ligne « Attention : … médiathèque » si la version est 13 ou plus, l'encodage `UTF8` et le réglage autre que `C`/`POSIX` (ou fournisseur ICU). Le démarrage ne doit pas être plus lent qu'avant.
+  3. Ouvrir `/admin` : pas d'encadré sur la recherche de la médiathèque si tout va bien. Ouvrir l'espace d'un client : jamais d'encadré.
+  4. Si la production tourne en PostgreSQL 17 avec le fournisseur « builtin » : nous le dire (cas testé seulement en simulé).
+  5. Vérifier que `ffmpeg` sur le serveur est le vrai programme (`which ffmpeg` → `/usr/bin/ffmpeg`), ou régler `FFMPEG_PATH`.
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T14** (encore à découper : relire le code avant chaque note, beaucoup sont déjà traitées).
+
 ## 2026-12-22 05:05 — Session automatique
 - Ticket fusionné (1) : **T95** — petites reprises de T93 et T94 (commit de fusion 1c4f27f). Relecteur **APPROUVÉ** et QA **VALIDÉ** du premier coup.
   - **Pause d'une campagne plus solide.** Au moment de la pause (ou de la désactivation du client), Tevee fait le ménage des anciens visuels. Si notre base avait un souci pendant ce ménage, la pause elle-même échouait puis était relancée. Maintenant la pause réussit, une ligne est écrite au journal du worker, et le ménage est refait à l'étape suivante.
