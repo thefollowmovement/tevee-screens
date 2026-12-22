@@ -239,8 +239,10 @@ describe("QA T09b tour 2 — événements non enregistrés (réponse perdue)", (
     expect((await job(p.id)).status).toBe("succeeded");
     const ours = new Set(ourCampaigns(c.id).map((x) => x.campaignId));
     const stillOnScreen = [...b.mock.state.events.values()].filter((e) => e.campaignId !== null && ours.has(e.campaignId));
-    // L'ancien contenu existe toujours (le nettoyage n'a jamais tourné) : un événement qui le vise est diffusé.
-    expect(b.mock.state.campaigns.has(c.xiboCampaignId!)).toBe(true);
+    // T93 (avant : « l'ancien contenu existe toujours, le nettoyage n'a jamais tourné ») : une fois les
+    // passages retirés, la pause retire aussi l'ancien contenu. L'événement perdu a disparu de Xibo.
+    expect(b.mock.state.campaigns.has(c.xiboCampaignId!)).toBe(false);
+    expect(b.mock.state.events.has(lost.eventId)).toBe(false);
     // Attendu : aucun passage de la campagne en pause, y compris l'événement perdu
     // (n° lost.eventId) qui vise l'ancien contenu (removeUnrecordedEvents ne regarde que le contenu actuel).
     expect(stillOnScreen.map((e) => e.eventId)).not.toContain(lost.eventId);
