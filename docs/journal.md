@@ -2,6 +2,34 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-22 13:35 — Session automatique
+- Rien d'« À faire » ne restait sans vous. J'ai donc fait deux petits tickets de reprises, tirés des notes laissées par les sessions précédentes (sections « T95 », « T14zd et T14ze », « T14zf et T14zg » du backlog), en parallèle.
+- Tickets fusionnés (2) : **T96a** (commit de fusion e324170) et **T96b** (commit de fusion 364f31e). Les deux du premier coup : relecteur **APPROUVÉ** et QA **VALIDÉ**.
+  - **T96a — conseils pour la base de données plus justes, et `/admin` qui n'attend plus une base en panne.**
+    - Quand la base de production gêne la recherche de la médiathèque, le journal propose une commande `createdb` pour recréer la base. Ces commandes contiennent maintenant `--template=template0 --encoding=UTF8` (sans cela, `createdb` refuse de changer de langue), et proposent `C.UTF-8` d'abord, `fr_FR.UTF-8` ensuite (cette dernière peut manquer sur le serveur). L'encadré de `/admin` ne change pas : il ne montre aucune commande et renvoie au journal.
+    - Sur `/admin`, cette vérification attend au plus 3 secondes (le même délai qu'au démarrage). Si la base ne répond pas, la page s'affiche quand même, sans encadré.
+    - Pendant une panne de la base, `/admin` écrit **une seule** ligne au journal, plus une à chaque rechargement. Quand la base répond de nouveau, la panne suivante écrit de nouveau une ligne. Jamais le message d'origine de la base (il peut contenir un mot de passe).
+    - Ménage interne : l'adresse d'une base locale `pglite:` n'est plus vérifiée deux fois de suite. Rien ne change pour vous.
+  - **T96b — tests et documentation seulement, rien ne change dans l'application.**
+    - La documentation de T95 (diffusion express « passe peut-être ») dit maintenant exactement ce que fait le code. Un nouveau test vérifie qu'après le retrait automatique, le commerçant voit bien « N'a pas pu être lancée ». Si ce retrait tombe lui-même en panne, la diffusion reste « Peut-être en cours » et un nouvel essai part 10 minutes plus tard.
+    - Trois anciens tests sont plus exigeants ou plus solides (un test ne dépend plus du nom d'une fonction, un autre vérifie le message exact « encore utilisé », un autre exige le refus des adresses de base « navigateur »).
+- **Vérification** : suite complète lancée ici sur les deux tickets réunis : 912 fichiers, 16 393 tests réussis, aucun rouge. Les 4 fichiers de la QA (ajoutés pendant la suite complète) ont été relancés à part avec les tests d'architecture et d'hygiène : verts. Lint, types et construction verts. La QA a cassé exprès le code 17 fois ; les tests l'ont vu à chaque fois.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T96a : une ligne de journal par panne, pas de rappel régulier (règle la plus simple). Écrit dans `docs/decisions.md`, « 2026-12-22 — T96a ».
+  - T96a : j'ai accepté l'adaptation du texte attendu dans 3 anciens tests (T14zd, T14zg), car le conseil a changé ; mêmes cas, même nombre de vérifications (contrôlé par le relecteur).
+  - Les petites remarques restantes sont dans la section « T96a et T96b — reprises » du backlog.
+- **Question nouvelle pour Mehdi** (rien n'est arrêté en attendant) : pour une base dont la langue est mauvaise, préférez-vous qu'on conseille `--locale=C.UTF-8` (plus sûr, mais change aussi l'ordre alphabétique de la base) plutôt que `--lc-ctype=C.UTF-8` seul ? Le résultat du point 1 ci-dessous suffit à trancher. Les six questions de l'entrée du 2026-12-21 18:23 restent ouvertes, plus T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau (ces deux tickets ne parlent pas à Xibo). Toujours valables : les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle.
+- **À vérifier aussi, sur le serveur de production (sans Xibo)** :
+  1. Sur le PostgreSQL de production, créer une base d'essai avec la commande du conseil : `createdb --template=template0 --encoding=UTF8 --lc-ctype=C.UTF-8 tevee_essai`. Elle doit passer. Puis `psql -c "SELECT datctype FROM pg_database WHERE datname='tevee_essai';"` doit donner `C.UTF-8`. Si `createdb` refuse à cause de « LC_COLLATE », nous le dire (et essayer `--locale=C.UTF-8` à la place). Supprimer ensuite la base d'essai (`dropdb tevee_essai`).
+  2. Seulement si le serveur est en PostgreSQL 17 : même essai avec `createdb --template=template0 --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8 tevee_essai2`, puis `dropdb tevee_essai2`.
+  3. Si vous pouvez couper la base un instant : ouvrir `/admin` ; la page doit s'afficher en 3 secondes environ, sans encadré, avec **une seule** ligne « Vue d'ensemble admin : … » dans le journal de `tevee-app`, même après plusieurs rechargements. Relancer la base, recharger, couper de nouveau : une nouvelle ligne.
+  4. Toujours valable : la requête PostgreSQL de l'entrée du 2026-12-22 08:15.
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : toujours rien d'« À faire » qui ne dépende pas de vous (T19b, T30b, T41). La prochaine session pourra faire un ticket de petites reprises (section « T96a et T96b — reprises », sauf le point « à arbitrer »).
+
 ## 2026-12-22 11:20 — Session automatique
 - J'ai relu une par une les vieilles notes du grand ticket **T14** (durcissement) contre le code actuel : 20 sur 21 étaient déjà réglées par d'autres tickets. La dernière est traitée aujourd'hui (T14zf). **T14 est donc terminé** : ce qui reste dans sa section, ce sont des limites acceptées (écrites dans `docs/decisions.md`) ou des questions qui vous attendent.
 - Tickets fusionnés (2) : **T14zf** (commit de fusion 17e9307, 2 tours) et **T14zg** (commit de fusion 22a5bfe, 1 tour). À la fin, relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux.
