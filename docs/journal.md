@@ -2,6 +2,25 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-22 23:15 — Session automatique
+- Toujours rien d'« À faire » sans vous. J'ai lancé deux petits tickets de reprises en parallèle : un a été fusionné, l'autre est bloqué (mauvaise idée de départ, expliquée plus bas).
+- Tickets fusionnés (1) : **T99b** (commit de fusion 670220d), du premier coup : relecteur **APPROUVÉ**, QA **VALIDÉ**. Rien ne change pour le commerçant ni pour l'équipe : ce sont des tests et un script de préparation des données de test.
+  - Sur six vieilles remarques, trois étaient déjà réglées par d'anciens tickets (vérifié dans le code par le relecteur et la QA). Exemple : un nom qui contient un caractère invisible « nul » est bien refusé avec le message habituel, partout (médias, écrans, campagnes, restaurants, clients, utilisateurs).
+  - Corrigé : le script qui prépare les données des parcours de bout en bout ne « réussit » plus sans rien faire quand on le lance sans l'extension `.ts`.
+  - Corrigé : un contrôle de test sur la rapidité de la base voit maintenant un cas qu'il laissait passer.
+  - Un test qui avait rougi une fois sous charge : il passe 60 fois sur 60 seul et 30 fois sur 30 sur une machine chargée. La QA a trouvé comment la charge le fait rougir : dans les tests, le Xibo simulé a au plus 1 seconde pour répondre. Rien n'est changé pour l'instant (cela touche des réglages communs à d'autres tests) ; c'est noté au backlog.
+- **Vérification** : suite complète sur la branche à jour de `develop` : 931 fichiers, 16 877 tests réussis, aucun rouge. Lint, types et construction verts. Le fichier de la QA corrigé ensuite (types seulement) a été relancé : vert.
+- Tickets bloqués :
+  - **T99a — espaces insécables en français (pour qu'un « ; », « : », « ? » ou « ! » ne commence jamais une ligne sur téléphone)**. Le développeur a fait le changement des textes, mais il a découvert que l'application **reconnaît** certains textes français par leur contenu exact : les étapes de préparation d'un écran, certains messages de la médiathèque, déjà enregistrés en base avec l'ancienne espace. Changer seulement les textes aurait fait voir du français en anglais, ou un message vague à la place du vrai. J'ai arrêté là : branche poussée telle quelle (`feat/T99a-espaces-insecables`, rien n'est fusionné). Un seul ticket de suite, **T100**, fait d'abord la partie code (comparer ces textes sans tenir compte de la sorte d'espace, avec des tests sur d'anciens textes en base), puis reprend les textes.
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T99a arrêté au premier tour plutôt que de corriger le code dans la précipitation ; découpage proposé pour T100 (code d'abord, textes ensuite).
+  - T99b, test rouge sous charge : je ne change pas le délai commun des tests dans un ticket de « petites reprises » ; noté dans la section « T99a et T99b — reprises ».
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : inchangées — celle de 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul), les six de l'entrée du 2026-12-21 18:23, plus T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau (ces tickets ne parlent pas à Xibo). Toujours valables : les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle.
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T100** (espaces insécables, partie code d'abord), éligible sans vous.
+
 ## 2026-12-22 19:35 — Session automatique
 - Toujours rien d'« À faire » sans vous. J'ai fait deux petits tickets de reprises, en parallèle, tirés des notes des sessions précédentes.
 - Tickets fusionnés (2) : **T98a** (commit de fusion 710ed96) et **T98b** (commit de fusion f2aca37). Les deux du premier coup : relecteur **APPROUVÉ** et QA **VALIDÉ**.
