@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-22 17:10 — Session automatique
+- Toujours rien d'« À faire » sans vous. J'ai fait deux petits tickets de reprises, tirés des remarques de la session de 13:35 (section « T96a et T96b — reprises » du backlog), en parallèle.
+- Tickets fusionnés (2) : **T97a** (commit de fusion 1fad020) et **T97b** (commit de fusion 6516574). Les deux du premier coup : relecteur **APPROUVÉ** et QA **VALIDÉ**.
+  - **T97a — conseils pour recréer la base, plus faciles à suivre.** Cela ne concerne que le journal du serveur et l'encadré de `/admin` (équipe Tevee) ; le commerçant ne voit rien.
+    - Chaque commande `createdb` conseillée finit maintenant par `<nom_de_la_nouvelle_base>`, avec la phrase « remplacez … par le nom de la base à créer ». Avant, lancée telle quelle, elle essayait de créer la base `postgres`, qui existe déjà.
+    - Le conseil pour une base qui n'est pas en UTF8 donne maintenant aussi le bon réglage de langue. Avant, en le suivant, on obtenait une base qui déclenchait un second conseil au démarrage suivant. Sur un PostgreSQL 17 réglé en « builtin », il donne le conseil « builtin », jamais `--lc-ctype` (qui n'y sert à rien).
+    - `/admin` : une lecture lente de la base, commencée avant une lecture réussie et finie en échec après elle, n'écrit plus de fausse ligne « panne » au journal.
+    - Ménage interne : un champ renommé (`ctype` devient `setting`). Rien ne change pour vous.
+    - Au premier passage, le développeur avait assoupli un ancien test pour faire passer son changement. J'ai refusé et demandé de corriger le fond (le conseil d'encodage tient compte du fournisseur de langue) ; l'ancien test est revenu tel quel.
+  - **T97b — tests et documentation seulement, rien ne change dans l'application.** Des morceaux de tests recopiés dans 4 fichiers sont maintenant en commun. La documentation de T95 dit aussi qu'une diffusion express dont le retrait automatique tombe en panne reste « Peut-être en cours » jusqu'à son heure de fin prévue, avec un nouvel essai environ toutes les 10 minutes ; après l'heure de fin, elle s'affiche « N'a pas pu être lancée ». Un nouveau test le vérifie.
+- **Vérification** : suite complète lancée ici sur les deux tickets réunis : 918 fichiers, 16 740 tests réussis, aucun rouge. Les 2 fichiers de la QA de T97a (arrivés pendant la suite complète) ont été relancés à part avec les tests d'architecture et d'hygiène : verts. Lint, types et construction verts. La QA a cassé exprès le code 20 fois ; les tests l'ont vu à chaque fois.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T97a : refus de l'assouplissement d'un test QA de T14zg ; correction du fond à la place (voir plus haut). Écrit dans `docs/decisions.md`, « 2026-12-22 — T97a ».
+  - T97a : pas de `--owner=tevee` dans les conseils pour l'instant (hors ticket) ; noté au backlog avec les autres petites remarques, section « T97a et T97b — reprises ».
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : celle de 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul) décide maintenant aussi du conseil pour une base qui n'est pas en UTF8. Les six questions de l'entrée du 2026-12-21 18:23 restent ouvertes, plus T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau (ces deux tickets ne parlent pas à Xibo). Toujours valables : les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle.
+- **À vérifier aussi, sur le serveur de production (sans Xibo)** :
+  1. Les essais `createdb` de l'entrée de 13:35 restent valables ; ajoutez seulement le nom de la base d'essai à la fin, comme dans les nouveaux conseils.
+  2. Pour nous aider à trancher : `psql -c "SELECT datname, datlocprovider, datcollate, datctype FROM pg_database;"` et nous envoyer le résultat (ça montre comment `template0` est réglé).
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : toujours rien d'« À faire » qui ne dépende pas de vous (T19b, T30b, T41). La prochaine session pourra faire un ticket de petites reprises (section « T97a et T97b — reprises », sauf ce qui attend votre réponse).
+
 ## 2026-12-22 13:35 — Session automatique
 - Rien d'« À faire » ne restait sans vous. J'ai donc fait deux petits tickets de reprises, tirés des notes laissées par les sessions précédentes (sections « T95 », « T14zd et T14ze », « T14zf et T14zg » du backlog), en parallèle.
 - Tickets fusionnés (2) : **T96a** (commit de fusion e324170) et **T96b** (commit de fusion 364f31e). Les deux du premier coup : relecteur **APPROUVÉ** et QA **VALIDÉ**.
