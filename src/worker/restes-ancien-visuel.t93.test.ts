@@ -178,7 +178,7 @@ const FAILURES = [
 ] as const;
 /** Panne avant toute construction du nouveau contenu : rien de lui dans Xibo. */
 const NOTHING_BUILT = { where: "création de la playlist (rien du nouveau contenu)", path: "/api/playlist", method: "POST" } as const;
-type Failure = Pick<(typeof FAILURES)[number], "path" | "method">;
+type Failure = { path: string; method: "PUT" | "POST" };
 
 /** Mise à jour du visuel (m1 → m2) ratée : Xibo en panne à chaque essai. */
 async function failedUpdate(id: string, f: Failure) {
