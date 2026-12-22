@@ -2,6 +2,29 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-22 05:05 — Session automatique
+- Ticket fusionné (1) : **T95** — petites reprises de T93 et T94 (commit de fusion 1c4f27f). Relecteur **APPROUVÉ** et QA **VALIDÉ** du premier coup.
+  - **Pause d'une campagne plus solide.** Au moment de la pause (ou de la désactivation du client), Tevee fait le ménage des anciens visuels. Si notre base avait un souci pendant ce ménage, la pause elle-même échouait puis était relancée. Maintenant la pause réussit, une ligne est écrite au journal du worker, et le ménage est refait à l'étape suivante.
+  - **Journal du worker plus juste.** Après une panne de Xibo pendant ce ménage, le journal disait « ancien contenu pas encore retiré » même quand il n'y avait rien à retirer. Il dit maintenant « restes d'un ancien contenu non vérifiés ; ils le seront au prochain ménage » dans ce cas.
+  - **Enregistrement en une seule fois** de ce que Tevee garde après le ménage (avant : deux écritures, une coupure entre les deux pouvait laisser la base à moitié à jour).
+  - **Diffusion express, un changement visible pour le commerçant.** Cas rare : la réponse de Xibo se perd au lancement (la diffusion passe peut-être), puis Xibo refuse l'essai suivant. Avant, le commerçant voyait « en échec » et la préparation de l'écran pouvait bloquer. Maintenant il voit « passe peut-être » (le texte habituel de ce cas) jusqu'au retrait automatique, qui arrive en quelques minutes ; ensuite il voit « en échec ». La préparation de l'écran n'est plus bloquée.
+  - **Protection de la base contre les tâches en double** : les deux dernières créations de tâches qui avalaient n'importe quel refus en silence visent maintenant leur règle exacte (comme T94 l'avait fait pour la première).
+  - Le reste : commentaires et documentation corrigés, quelques tests en plus.
+- **Vérification** : suite complète lancée ici : 888 fichiers, 15 778 tests réussis, aucun rouge. Lint, types et construction verts. Les 19 tests ajoutés par la QA sont verts ; elle a cassé exprès le code de 8 façons, les tests ont vu les 8.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T95 : j'ai accepté le changement d'un test de la QA de T93 : il attendait l'ancien texte du journal du worker dans un cas où ce texte était faux. Il vérifie toujours qu'il y a exactement une ligne.
+  - J'ai accepté le changement visible « passe peut-être » au lieu de « en échec » (cas rare ci-dessus) : c'est plus honnête, puisque la diffusion passe peut-être vraiment, et ça ne dure que jusqu'au retrait automatique.
+  - Pas de nouveau ticket de reprises : les petites remarques restantes sont notées dans la section « T95 — reprises » du backlog, sans urgence.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : les six de l'entrée du 2026-12-21 18:23 restent ouvertes (« Revérifier » partiel, Docker ou systemd, sauvegardes hors du serveur, surveillance de `/api/sante`, invitations par e-mail, `node --import tsx`).
+- **À vérifier par Mehdi sur le vrai Xibo** :
+  1. Si vous pouvez provoquer le cas : lancer une diffusion express en coupant l'accès à Xibo juste après l'envoi (la diffusion passe « en échec » ou « passe peut-être »). Regarder l'écran : si la diffusion y passe, la page du commerçant doit dire « passe peut-être » ; puis, dans les 10 minutes, la diffusion doit disparaître de l'écran et du planning Xibo, et la page dire « en échec ».
+  2. Mettre en pause une campagne pendant que Xibo est coupé : la pause doit réussir côté Tevee ; une fois Xibo revenu, reprendre la campagne : chaque écran montre le bon visuel, sans écran noir, avec un seul passage par écran dans le planning Xibo.
+  3. Toujours valables : les points 1 à 6 de l'entrée du 2026-12-22 02:08, et ceux qu'elle rappelle.
+- À vérifier aussi, sans Xibo : rien de nouveau. Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T14** (durcissement, à découper au début de la prochaine session).
+
 ## 2026-12-22 02:08 — Session automatique
 - Tickets fusionnés (2) : **T93** et **T94** (commit de fusion e468324). Relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux, du premier coup.
   - **T93 — l'ancien visuel d'une campagne ne traîne plus dans Xibo après une mise à jour ratée.**
