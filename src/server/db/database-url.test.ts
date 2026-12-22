@@ -105,8 +105,9 @@ describe("checkDatabaseUrl", () => {
       expect(() => checkDatabaseUrl(v, "production")).toThrow(/base en mémoire refusée en production/);
       expect(resolveDatabaseTarget(v, "development")).toEqual({ kind: "pglite", dataDir: null });
     }
-    // Avec un nom ou en majuscules : pas en mémoire pour PGlite (dossier transmis tel quel).
-    expect(resolveDatabaseTarget("pglite:idb://tevee", "production")).toEqual({ kind: "pglite", dataDir: "idb://tevee" });
+    // Avec un nom : stockage de navigateur, refusé. En majuscules : dossier transmis tel quel.
+    // T14zf : attente changée (limite corrigée), décision du Chef.
+    expect(() => resolveDatabaseTarget("pglite:idb://tevee", "production")).toThrow(/stockage de navigateur/);
     expect(resolveDatabaseTarget("pglite:IDB://", "production")).toEqual({ kind: "pglite", dataDir: "IDB://" });
   });
 

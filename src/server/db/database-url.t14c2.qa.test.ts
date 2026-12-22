@@ -7,7 +7,6 @@
 // espaces Unicode, `idb://.`, `memory://`, `file://`…).
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import { resolveDatabaseTarget } from "./client";
 import { checkDatabaseUrl, DatabaseConfigError } from "./database-url";
@@ -213,17 +212,16 @@ describe("QA T14c2 — propriété sur une liste large de valeurs", () => {
   });
 });
 
-describe("QA T14c2 — confirmation avec la vraie PGlite (cas acceptés en production)", () => {
+describe("QA T14c2 — stockage de navigateur avec un nom : refusé clairement", () => {
+  // T14zf : attente changée (limite corrigée), décision du Chef. Avant, ces
+  // formes étaient acceptées puis PGlite échouait sous Node (« indexedDB ») ;
+  // elles sont maintenant refusées avant d'ouvrir la base. Aucune autre forme
+  // de cette liste ne reste acceptée : plus rien à confirmer avec la vraie PGlite.
   it.each(["pglite:idb://.", "pglite:idb:// x", "pglite:idb://memory://"])(
-    "%j : acceptée en production, mais PGlite échoue sous Node au lieu d'ouvrir une base en mémoire",
-    async (valeur) => {
-      const cible = resolveDatabaseTarget(valeur, "production");
-      expect(cible.kind).toBe("pglite");
-      const dataDir = cible.kind === "pglite" ? cible.dataDir : null;
-      expect(dataDir).not.toBeNull();
-      const db = new PGlite(dataDir as string);
-      await expect(db.waitReady).rejects.toThrow(/indexedDB/);
+    "%j : refusée en production avec un message clair",
+    (valeur) => {
+      expect(() => checkDatabaseUrl(valeur, "production")).toThrow(/stockage de navigateur/);
+      expect(() => resolveDatabaseTarget(valeur, "production")).toThrow(DatabaseConfigError);
     },
-    120_000,
   );
 });
