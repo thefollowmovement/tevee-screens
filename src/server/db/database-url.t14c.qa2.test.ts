@@ -97,16 +97,19 @@ describe("QA T14c tour 2 — propriété : jamais « acceptée en production ET 
     // T14zf : attente changée (limite corrigée), décision du Chef : seules les
     // trois formes « stockage de navigateur avec un nom » sont refusées, et
     // alors aussi par resolveDatabaseTarget ; toutes les autres restent acceptées.
-    let nettoyee: string;
-    try {
-      nettoyee = checkDatabaseUrl(valeur, "development");
-    } catch (error) {
-      expect(NAMED_BROWSER).toContain(valeur);
-      expect(error).toBeInstanceOf(DatabaseConfigError);
+    // T96b : le refus des trois formes est EXIGÉ (avant : seulement accepté).
+    if (NAMED_BROWSER.includes(valeur)) {
+      expect(() => checkDatabaseUrl(valeur, "development")).toThrow(DatabaseConfigError);
       expect(() => resolveDatabaseTarget(valeur, "development")).toThrow(DatabaseConfigError);
       return;
     }
+    const nettoyee = checkDatabaseUrl(valeur, "development");
     expect(resolveDatabaseTarget(valeur, "development")).toEqual({ kind: "pglite", dataDir: pgliteDataDir(nettoyee) });
+  });
+
+  it("garde-fou (T96b) : les trois formes « stockage de navigateur avec un nom » font partie des variantes", () => {
+    expect(NAMED_BROWSER).toHaveLength(3);
+    expect(VARIANTES).toEqual(expect.arrayContaining(NAMED_BROWSER));
   });
 
   it("écritures « en mémoire » de la règle pgliteDataDir : toutes refusées en production, avec le message clair", () => {
