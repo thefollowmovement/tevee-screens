@@ -3,6 +3,7 @@
 // du rendu React). Il ne contient aucun secret et n'en affiche jamais : le
 // message d'erreur ne recopie pas l'adresse reçue (elle contient le mot de
 // passe de la base).
+import { isProductionEnv } from "../node-env";
 
 /** Débuts d'adresse acceptés (`pglite:` = Postgres embarqué, dev et tests). */
 export const ACCEPTED_DATABASE_PREFIXES = ["postgres://", "postgresql://", "pglite:"] as const;
@@ -16,25 +17,50 @@ export class DatabaseConfigError extends Error {
 
 const PGLITE_PREFIX = "pglite:";
 
-/**
- * Préfixes de stockage de navigateur reconnus par PGlite 0.5.17 : PGlite les
- * retire, et si le nom qui reste est VIDE, il ouvre une base en mémoire.
- * (Avec un nom, ils sont acceptés ici mais échouent sous Node : limite connue.)
- */
+/** Stockages de NAVIGATEUR de PGlite 0.5.17 (absents sous Node). */
 const PGLITE_BROWSER_PREFIXES = ["idb://", "opfs-ahp://", "memfs2opfs://"] as const;
 
+type PgliteStorage =
+  | { kind: "memory" }
+  | { kind: "disk"; dataDir: string }
+  | { kind: "browser"; dataDir: string }
+  | { kind: "file-without-dir"; dataDir: string };
+
 /**
- * Dossier d'une valeur `pglite:…` (déjà nettoyée), ou `null` pour une base en
- * mémoire. Reproduit la règle de PGlite 0.5.17 (choix du système de fichiers,
- * sensible à la casse) : vide, `memory` (notre alias), tout `memory://…`, et
- * `idb://`, `opfs-ahp://`, `memfs2opfs://` sans nom → en mémoire. Règle unique,
- * utilisée par `checkDatabaseUrl` et `resolveDatabaseTarget`.
+ * Règle UNIQUE (T14zf) : ce que PGlite 0.5.17 ferait du reste d'une valeur
+ * `pglite:…` (déjà nettoyée). Recopie le choix du système de fichiers de PGlite
+ * (`dist/chunk-*.js`, sensible à la casse, dans cet ordre) :
+ * - `file://<dossier>` → dossier sur disque ; `file://` seul → PGlite échoue
+ *   (« Invalid dataDir ») ;
+ * - `idb://`, `opfs-ahp://`, `memfs2opfs://` + nom → stockage de navigateur
+ *   (échoue sous Node) ; SANS nom → PGlite ouvre une base en mémoire ;
+ * - vide ou `memory://…` → en mémoire ; sinon → dossier sur disque.
+ * En plus, `memory` seul est notre alias d'une base en mémoire.
+ */
+function pgliteStorage(value: string): PgliteStorage {
+  const rest = value.slice(PGLITE_PREFIX.length).trim();
+  if (rest === "memory") return { kind: "memory" };
+  if (rest.startsWith("file://")) {
+    return rest.length > "file://".length ? { kind: "disk", dataDir: rest } : { kind: "file-without-dir", dataDir: rest };
+  }
+  const browser = PGLITE_BROWSER_PREFIXES.find((prefix) => rest.startsWith(prefix));
+  if (browser) return rest.length > browser.length ? { kind: "browser", dataDir: rest } : { kind: "memory" };
+  if (rest === "" || rest.startsWith("memory://")) return { kind: "memory" };
+  return { kind: "disk", dataDir: rest };
+}
+
+/**
+ * Dossier transmis à PGlite pour une valeur `pglite:…` (déjà nettoyée), ou
+ * `null` pour une base en mémoire : vide, `memory` (notre alias), tout
+ * `memory://…`, et `idb://`, `opfs-ahp://`, `memfs2opfs://` sans nom. Même
+ * règle que `checkDatabaseUrl` et `resolveDatabaseTarget` (`pgliteStorage`).
+ * Les formes que `checkDatabaseUrl` refuse (stockage de navigateur avec un nom,
+ * `file://` sans dossier) ne sont jamais transmises à PGlite ; leur reste est
+ * renvoyé tel quel (pas en mémoire).
  */
 export function pgliteDataDir(value: string): string | null {
-  const rest = value.slice(PGLITE_PREFIX.length).trim();
-  if (rest === "" || rest === "memory" || rest.startsWith("memory://")) return null;
-  if (PGLITE_BROWSER_PREFIXES.some((prefix) => rest === prefix)) return null;
-  return rest;
+  const storage = pgliteStorage(value);
+  return storage.kind === "memory" ? null : storage.dataDir;
 }
 
 /**
@@ -44,17 +70,24 @@ export function pgliteDataDir(value: string): string | null {
  *   (comportement de dev et de test inchangé) ;
  * - sinon, doit commencer (en minuscules) par `postgres://`, `postgresql://`
  *   ou `pglite:` ;
+ * - dans tous les modes (T14zf), refusées car PGlite échouerait au démarrage
+ *   sous Node : un stockage de navigateur avec un nom (`pglite:idb://<nom>`,
+ *   `pglite:opfs-ahp://<nom>`, `pglite:memfs2opfs://<nom>`) et
+ *   `pglite:file://` sans dossier ;
  * - en production, une PGlite EN MÉMOIRE (`pglite:`, `pglite:memory`,
- *   `pglite:memory://<nom>`) est
- *   refusée ; `pglite:<dossier>` reste accepté (tests de bout en bout).
+ *   `pglite:memory://<nom>`, stockage de navigateur sans nom) est refusée ;
+ *   `pglite:<dossier>` reste accepté (tests de bout en bout).
+ * « Production » : `NODE_ENV` sans tenir compte de la casse ni des espaces
+ * (`isProductionEnv`, T14zf).
  */
 export function checkDatabaseUrl(
   url: string | undefined,
   nodeEnv: string | undefined = process.env.NODE_ENV,
 ): string {
   const value = url?.trim() ?? "";
+  const production = isProductionEnv(nodeEnv);
   if (value === "") {
-    if (nodeEnv === "production") {
+    if (production) {
       throw new DatabaseConfigError(
         "DATABASE_URL manquant : en production, indiquez l'adresse de la base PostgreSQL " +
           "(postgres://utilisateur:motdepasse@hote:5432/base). Sans elle, les données seraient " +
@@ -69,7 +102,24 @@ export function checkDatabaseUrl(
         "postgres://, postgresql:// ou pglite: (en minuscules ; par exemple pglite:./.pglite/dev en local).",
     );
   }
-  if (nodeEnv === "production" && value.startsWith(PGLITE_PREFIX) && pgliteDataDir(value) === null) {
+  if (!value.startsWith(PGLITE_PREFIX)) return value;
+  const storage = pgliteStorage(value);
+  if (storage.kind === "browser") {
+    throw new DatabaseConfigError(
+      "DATABASE_URL désigne un stockage de navigateur (idb://, opfs-ahp:// ou memfs2opfs://) : " +
+        "ce type de stockage ne marche que dans un navigateur, pas sur le serveur. Indiquez un dossier " +
+        "en local (pglite:./.pglite/dev) ou l'adresse de la base PostgreSQL " +
+        "(postgres://utilisateur:motdepasse@hote:5432/base).",
+    );
+  }
+  if (storage.kind === "file-without-dir") {
+    throw new DatabaseConfigError(
+      "DATABASE_URL : il manque le dossier après pglite:file://. Indiquez le dossier de la base " +
+        "(par exemple pglite:./.pglite/dev en local) ou l'adresse de la base PostgreSQL " +
+        "(postgres://utilisateur:motdepasse@hote:5432/base).",
+    );
+  }
+  if (production && storage.kind === "memory") {
     throw new DatabaseConfigError(
       "DATABASE_URL : base en mémoire refusée en production, les données seraient perdues au redémarrage. " +
         "Indiquez l'adresse de la base PostgreSQL (postgres://utilisateur:motdepasse@hote:5432/base).",
