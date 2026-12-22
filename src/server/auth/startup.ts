@@ -3,6 +3,7 @@
 import { checkDatabaseUrl } from "@/server/db/database-url";
 import {
   compatibilityLogLines,
+  DATABASE_ATTEMPT_MS,
   describeDatabaseError,
   isDatabaseUnreachable,
   lateDatabaseMessage,
@@ -44,7 +45,7 @@ export function exitOnInvalidConfig(
 }
 
 /** Essais au démarrage si PostgreSQL ne répond pas : 10 s au plus en tout. */
-export const DATABASE_STARTUP_RETRY = { totalMs: 10_000, attemptMs: 3_000, pauseMs: 2_000 };
+export const DATABASE_STARTUP_RETRY = { totalMs: 10_000, attemptMs: DATABASE_ATTEMPT_MS, pauseMs: 2_000 };
 
 /**
  * T63 : base PostgreSQL en retard sur le code (migrations pas appliquées) →

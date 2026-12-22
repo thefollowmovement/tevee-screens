@@ -53,8 +53,14 @@ export async function readMigrationState(query: QueryRows): Promise<MigrationSta
  */
 export type PostgresDatabaseState = MigrationState & { compatibility?: CompatibilityCheck };
 
+/**
+ * Délai d'UN essai de lecture de la base au démarrage de l'app (T63, dont la
+ * compatibilité T14zd), repris pour la lecture de compatibilité de /admin (T96a).
+ */
+export const DATABASE_ATTEMPT_MS = 3_000;
+
 /** `work`, ou l'erreur ETIMEDOUT s'il n'a pas répondu après `ms` (≤ 0 : tout de suite). */
-async function withinMs<T>(work: Promise<T>, ms: number): Promise<T> {
+export async function withinMs<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(Object.assign(new Error("Délai dépassé."), { code: "ETIMEDOUT" })), Math.max(0, ms));

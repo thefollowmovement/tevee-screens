@@ -110,7 +110,7 @@ describe("messages du journal", () => {
     [{ kind: "version", version: null }, /^version de PostgreSQL illisible : vérifiez .*13 ou plus/],
     [{ kind: "encoding", encoding: "LATIN1" }, /^base en LATIN1 et non en UTF8 : la recherche de la médiathèque ne marchera pas\. Créez une base en UTF8/],
     [{ kind: "encoding", encoding: null }, /^encodage de la base illisible : vérifiez .*UTF8/],
-    [{ kind: "uppercase", ctype: "C" }, /^base avec LC_CTYPE « C » : .*majuscules accentuées \(« CRÈME » ne trouve pas « Crème »\)\. Créez une base avec « --lc-ctype=C\.UTF-8 »/],
+    [{ kind: "uppercase", ctype: "C" }, /^base avec LC_CTYPE « C » : .*majuscules accentuées \(« CRÈME » ne trouve pas « Crème »\)\. Créez une base avec « createdb --template=template0 --encoding=UTF8 --lc-ctype=C\.UTF-8 » \(fr_FR\.UTF-8 convient aussi à la place de C\.UTF-8/], // T96a : commande complète
     [{ kind: "uppercase", ctype: null }, /^réglage LC_CTYPE de la base illisible : vérifiez qu'il ne vaut ni C ni POSIX/],
   ])("%j : dit quoi faire", (problem, expected) => {
     expect(databaseProblemMessage(problem)).toMatch(expected);
