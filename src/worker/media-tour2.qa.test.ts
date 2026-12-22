@@ -17,7 +17,7 @@ import { importMedia, type MediaServiceDeps } from "@/server/media";
 import { deleteMedia, UPLOAD_IN_PROGRESS } from "@/server/media/delete";
 import { detectMediaFormat, isQuickTimeMovie, MOV_NEEDS_CONVERSION } from "@/server/media/formats";
 import { HAS_FFMPEG, MAGIC, TEST_FFMPEG, shellQuote } from "@/server/media/test-samples";
-import { detectMediaTools, NO_MEDIA_TOOLS, probeMedia, type MediaTools } from "@/server/media/tools";
+import { detectMediaTools, isFastStart, NO_MEDIA_TOOLS, probeMedia, type MediaTools } from "@/server/media/tools";
 import { requestScreenshot } from "@/server/screens/screenshot";
 import type { WorkerDeps } from "./deps";
 import { screenshotHandler } from "./jobs/screenshot";
@@ -530,7 +530,12 @@ describe.runIf(HAS_FFMPEG)("QA T07a tour 2 — recompression seulement quand il 
     const probe = await recompressed("rot.mp4", S.rotated!);
     expect([probe.width, probe.height]).toEqual([240, 320]);
   }, 60_000);
-  it("non faststart : recompressée (index en tête)", () => recompressed("nofs.mp4", S.notFaststart!), 60_000);
+  it("non faststart : recompressée (index en tête)", async () => {
+    // T14ze : l'échantillon doit vraiment avoir l'index après les données. Un ffmpeg de test qui le range
+    // toujours en tête (faux ffmpeg de /usr/local/bin, 2026-12-22) rendait ce test rouge (« skipped »), sans charge.
+    expect(await isFastStart(path.join(scratch, "nofs.mp4")), "échantillon « non faststart » rangé index en tête par le ffmpeg des tests : relancer avec le vrai (FFMPEG_PATH)").toBe(false);
+    await recompressed("nofs.mp4", S.notFaststart!);
+  }, 60_000);
   it("4096×2304 : recompressée en 1920×1080", async () => {
     const probe = await recompressed("uhd.mp4", S.uhd!);
     expect([probe.width, probe.height]).toEqual([1920, 1080]);
