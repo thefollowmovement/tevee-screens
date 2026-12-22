@@ -17,7 +17,7 @@ import { importMedia, type MediaServiceDeps } from "@/server/media";
 import { deleteMedia, UPLOAD_IN_PROGRESS } from "@/server/media/delete";
 import { detectMediaFormat, isQuickTimeMovie, MOV_NEEDS_CONVERSION } from "@/server/media/formats";
 import { HAS_FFMPEG, MAGIC, TEST_FFMPEG, shellQuote } from "@/server/media/test-samples";
-import { detectMediaTools, NO_MEDIA_TOOLS, probeMedia, type MediaTools } from "@/server/media/tools";
+import { detectMediaTools, isFastStart, NO_MEDIA_TOOLS, probeMedia, type MediaTools } from "@/server/media/tools";
 import { requestScreenshot } from "@/server/screens/screenshot";
 import type { WorkerDeps } from "./deps";
 import { screenshotHandler } from "./jobs/screenshot";
@@ -36,6 +36,10 @@ const S: Record<string, Uint8Array> = {};
 
 /** Marqueur des `sleep` lancés par nos faux ffmpeg (pour vérifier qu'aucun ne reste). */
 const SLEEP_MARK = "1.537";
+/** Message si l'échantillon « non faststart » a quand même l'index en tête. */
+const NOT_FASTSTART_SAMPLE_WRONG =
+  "échantillon « non faststart » généré avec -movflags -faststart mais index en tête : le ffmpeg des tests ignore l'option " +
+  "(essayer FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe)";
 
 beforeAll(async () => {
   realTools = await detectMediaTools();
@@ -74,6 +78,8 @@ beforeAll(async () => {
   const tone = ["-f", "lavfi", "-i", "sine=frequency=440"];
   const src = (size: string, rate = 25) => ["-f", "lavfi", "-i", `testsrc=size=${size}:rate=${rate}`];
   const fs = ["-movflags", "+faststart"];
+  // Index après les données, demandé explicitement : certains ffmpeg (lanceur de /usr/local/bin) mettent +faststart par défaut.
+  const noFs = ["-movflags", "-faststart"];
   S.conform = await gen("conform.mp4", [...src("320x240"), ...tone, "-t", "2", ...h264, "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", ...fs]);
   S.mute = await gen("mute.mp4", [...src("320x240"), "-t", "2", ...h264, "-pix_fmt", "yuv420p", ...fs]);
   S.yuv422 = await gen("422.mp4", [...src("320x240"), "-t", "1", ...h264, "-pix_fmt", "yuv422p", ...fs]);
@@ -81,7 +87,7 @@ beforeAll(async () => {
     ...src("320x240"), "-t", "1", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error",
     "-pix_fmt", "yuv420p", "-tag:v", "hvc1", ...fs,
   ]);
-  S.notFaststart = await gen("nofs.mp4", [...src("320x240"), ...tone, "-t", "2", ...h264, "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"]);
+  S.notFaststart = await gen("nofs.mp4", [...src("320x240"), ...tone, "-t", "2", ...h264, "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", ...noFs]);
   S.mp3 = await gen("mp3.mp4", [...src("320x240"), ...tone, "-t", "2", ...h264, "-pix_fmt", "yuv420p", "-c:a", "libmp3lame", "-shortest", ...fs]);
   S.portrait = await gen("portrait.mp4", [...src("1080x1920", 10), "-t", "0.5", ...h264, "-pix_fmt", "yuv420p", ...fs]);
   await writeFile(path.join(scratch, "for-rotation.mp4"), S.mute);
@@ -530,7 +536,13 @@ describe.runIf(HAS_FFMPEG)("QA T07a tour 2 — recompression seulement quand il 
     const probe = await recompressed("rot.mp4", S.rotated!);
     expect([probe.width, probe.height]).toEqual([240, 320]);
   }, 60_000);
-  it("non faststart : recompressée (index en tête)", () => recompressed("nofs.mp4", S.notFaststart!), 60_000);
+  it("non faststart : recompressée (index en tête)", async () => {
+    // T14ze : l'échantillon est généré avec `-movflags -faststart` (index après les données), car le faux ffmpeg
+    // de /usr/local/bin (2026-12-22) range l'index en tête par défaut. Garde-fou : si un ffmpeg ignore l'option,
+    // ce test le dit au lieu de passer à tort.
+    expect(await isFastStart(path.join(scratch, "nofs.mp4")), NOT_FASTSTART_SAMPLE_WRONG).toBe(false);
+    await recompressed("nofs.mp4", S.notFaststart!);
+  }, 60_000);
   it("4096×2304 : recompressée en 1920×1080", async () => {
     const probe = await recompressed("uhd.mp4", S.uhd!);
     expect([probe.width, probe.height]).toEqual([1920, 1080]);
