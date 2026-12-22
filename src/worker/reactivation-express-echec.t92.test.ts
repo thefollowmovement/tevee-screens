@@ -20,10 +20,9 @@ import { expressOverview } from "@/server/express/overview";
 import { EXPRESS_MESSAGES } from "@/server/express/rules";
 import { createExpressBroadcast } from "@/server/express/service";
 import { assignScreen } from "@/server/screens/assignment";
-import { EXPRESS_RETRY_DELAY_MS, scheduleExpressCleanups } from "./jobs/express";
-import { JOB_HANDLERS } from "./jobs/handlers";
+import { expressWorkerHelpers } from "@/test-utils/express-worker";
+import { EXPRESS_RETRY_DELAY_MS } from "./jobs/express";
 import { PREPARATION_BLOCKED, PREPARE_SCREEN_ALERT } from "./jobs/prepare-screen";
-import { runNextJob } from "./jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
 const MIN = 60_000;
@@ -40,18 +39,7 @@ const db = () => b.handle.db;
 const now = () => b.deps.now();
 const advance = (ms: number) => b.shift((offset += ms));
 
-async function runAll() {
-  let n = 0;
-  while (await runNextJob(b.deps, JOB_HANDLERS)) if (++n > 300) throw new Error("boucle ?");
-  return n;
-}
-async function settle() {
-  for (let i = 0; i < 10; i++) {
-    const created = await scheduleExpressCleanups(b.deps);
-    if ((await runAll()) === 0 && created === 0) return;
-  }
-  throw new Error("boucle ?");
-}
+const { runAll, settle } = expressWorkerHelpers(() => b, () => data);
 
 beforeEach(async () => {
   offset = 0;

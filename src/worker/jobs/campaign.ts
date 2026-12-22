@@ -655,8 +655,8 @@ const mediaOfKey = (key: string) => (key.startsWith(`${CONTENT_FORMAT}:`) ? key.
  * remettra à l'écran : celui des médias de la campagne en base (`wanted`, lu
  * ici par `readWanted` ; la reprise le retrouve par son nom ou le construit,
  * `ensureContent`).
- * - Mêmes médias que le contenu enregistré (ou médias pas prêts, `wanted`
- *   nul) : le contenu enregistré est l'actuel, gardé. Restes : layouts notés
+ * - Mêmes médias que le contenu enregistré (ou médias pas prêts, ou aucun
+ *   média : `wanted` nul) : le contenu enregistré est l'actuel, gardé. Restes : layouts notés
  *   en plus des siens (visuel non vérifié T91, mise à jour ratée après
  *   l'enregistrement du nouveau contenu) et campagnes Xibo précédentes. Aucun
  *   reste noté → aucun appel à Xibo. Contenu d'avant T22 aux mêmes médias :
@@ -681,8 +681,8 @@ const mediaOfKey = (key: string) => (key.startsWith(`${CONTENT_FORMAT}:`) ? key.
  */
 async function cleanupAfterStop(c: Ctx, readWanted: () => Promise<string | null>): Promise<void> {
   /**
-   * T95 : un reste à effacer est sûr (T96b, formulation exacte) : mêmes médias (ou pas prêts) et restes
-   * notés en base ; ou autres médias et playlists du nouveau contenu trouvées dans Xibo.
+   * T95 : un reste à effacer est sûr (T96b, formulation exacte) : mêmes médias (ou pas prêts, ou aucun
+   * média) et restes notés en base ; ou autres médias et playlists du nouveau contenu trouvées dans Xibo.
    */
   let left = false;
   try {

@@ -17,6 +17,7 @@
 // importe `remplirParcours` et contrôle les valeurs réellement écrites en base
 // (T49). Importer ce fichier n'a donc aucun effet : `main()` ne part que si le
 // script est lancé. Refuse toute base qui n'est pas PGlite.
+import { realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -208,7 +209,23 @@ async function main() {
   console.log("Clients des parcours T48 remplis (campagne, désactivation, arrêt en échec).");
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+/**
+ * Script lancé directement (pas importé). T98a : chemins comparés après
+ * résolution des liens symboliques : Node charge le script par son vrai
+ * chemin, alors que `process.argv[1]` garde celui de la commande ; lancé par
+ * un chemin passant par un lien, le script ne faisait rien et sortait en 0.
+ */
+function launchedDirectly(): boolean {
+  const launched = process.argv[1];
+  if (!launched) return false;
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(launched);
+  } catch {
+    return false;
+  }
+}
+
+if (launchedDirectly()) {
   main().catch((error: unknown) => {
     console.error("Échec :", error instanceof Error ? error.message : error);
     process.exitCode = 1;

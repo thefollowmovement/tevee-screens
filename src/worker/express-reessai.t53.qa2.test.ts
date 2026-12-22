@@ -6,7 +6,7 @@
 // diffusion encore à l'antenne, nouvelle diffusion sur le même écran, worker
 // arrêté en plein essai, client désactivé puis réactivé, ce que voit le
 // commerçant. Règle T38 : dates calculées depuis l'horloge réelle.
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nextId } from "../../mock-xibo/state";
 import { createDataAccess, type AccessContext, type DataAccess } from "@/server/auth";
@@ -17,6 +17,7 @@ import { alerts, expressBroadcasts, jobs, media, screens } from "@/server/db/sch
 import { expressOverview } from "@/server/express/overview";
 import { cancelExpressBroadcast, createExpressBroadcast } from "@/server/express/service";
 import { assignScreen } from "@/server/screens/assignment";
+import { expressWorkerHelpers } from "@/test-utils/express-worker";
 import { EXPRESS_RETRY_DELAY_MS, EXPRESS_RETRY_MAX_ACTIVE, expressLayoutName, scheduleExpressCleanups } from "./jobs/express";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { claimNextJob, runNextJob } from "./jobs/runner";
@@ -38,8 +39,7 @@ const now = () => b.deps.now();
 const advance = (ms: number) => b.shift((offset += ms));
 const xiboDown = () => b.mock.control({ type: "http", path: "/api/*", status: 500, times: 1_000_000 });
 const row = async (id: string) => (await db().select().from(expressBroadcasts).where(eq(expressBroadcasts.id, id)))[0]!;
-const jobsOf = async (id: string) =>
-  db().select().from(jobs).where(and(eq(jobs.type, "sync_express"), sql`${jobs.payload} ->> 'broadcastId' = ${id}`)).orderBy(jobs.createdAt, jobs.id);
+const { jobsOf } = expressWorkerHelpers(() => b, () => data);
 const openAlerts = async () => db().select().from(alerts).where(eq(alerts.resolved, false));
 const groupOf = async (screenId: string) => (await db().select().from(screens).where(eq(screens.id, screenId)))[0]!.xiboDisplayGroupId!;
 /** Événements prioritaires (diffusions express) de l'écran dans le Xibo simulé. */

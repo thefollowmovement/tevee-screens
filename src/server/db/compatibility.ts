@@ -141,7 +141,9 @@ export async function checkDatabaseCompatibility(query: QueryRows): Promise<Comp
  * T96a : début de toute commande qui recrée la base avec une autre locale ou
  * un autre fournisseur de langue. `createdb` refuse de changer de locale ou de
  * fournisseur en partant de `template1` : il faut `template0`, et l'encodage
- * UTF8 est redit pour ne pas reprendre celui du serveur.
+ * UTF8 est redit pour ne pas reprendre celui du serveur. T97a : sert aussi au
+ * conseil d'encodage (base qui n'est pas en UTF8), par `LC_CTYPE_ADVICE` et
+ * `BUILTIN_ADVICE`.
  */
 const CREATEDB = "createdb --template=template0 --encoding=UTF8";
 
