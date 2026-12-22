@@ -1,6 +1,8 @@
 // Aides des tests du worker sur la diffusion express (T97b) : mises en commun
 // depuis les tests T95 et T96b (marque « passage peut-être créé », retrait
 // après échec), qui en avaient chacun une copie identique.
+// T98a : aussi par d'autres tests du worker (T53, T88, T89, T92, T94), là où
+// leur copie était strictement la même ; les copies qui diffèrent restent.
 //
 // RÉSERVÉ AUX TESTS. Les fonctions lisent le banc et la garde du fichier de
 // test au moment de l'appel (`bench()`, `access()`), car ils sont recréés
