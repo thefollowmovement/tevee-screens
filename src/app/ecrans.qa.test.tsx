@@ -570,7 +570,7 @@ describe("voyants et textes : cas limites", () => {
     try {
       await as("a");
       const html = await ecrans();
-      expect(html).toContain("Dernier contact : il y a 45 jours");
+      expect(html).toContain("Dernier contact\u00a0: il y a 45 jours");
       expect(html).toContain("ne répond plus depuis 45 jours");
     } finally {
       await setScreen(ids.terrasse, { lastSeenAt: prev.lastSeenAt });

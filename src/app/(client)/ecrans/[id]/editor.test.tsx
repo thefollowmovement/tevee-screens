@@ -5,7 +5,7 @@
 // Annuler (avec confirmation) et Publier. Les actions serveur sont simulées :
 // on vérifie ce que l'interface leur envoie et ce qu'elle affiche en retour.
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, getDefaultNormalizer, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemsList, MiniLibrary, pendingLabel, PublishBar, PUBLISHING_DISCARD_WARNING, type EditorItem, type MiniMedia } from "./editor";
@@ -293,7 +293,7 @@ describe("barre du bas : compteur, Annuler, Publier", () => {
     const { rerender } = render(<PublishBar screenId={SCREEN} espaceClientId={SPACE} pendingChanges={2} publishing />);
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     const question = screen.getByText(/^Annuler les 2 modifications \?/);
-    expect(question).toHaveTextContent(PUBLISHING_DISCARD_WARNING);
+    expect(question).toHaveTextContent(PUBLISHING_DISCARD_WARNING, { normalizeWhitespace: false });
     expect(question).not.toHaveTextContent("exactement");
     expect(PUBLISHING_DISCARD_WARNING).toContain("Publiez de nouveau");
     // Publication terminée entre-temps : texte habituel.
@@ -315,7 +315,7 @@ describe("barre du bas : compteur, Annuler, Publier", () => {
     await waitFor(() => expect(actions.publierEcran).toHaveBeenCalledTimes(1));
     expect(sent(actions.publierEcran).get("screenId")).toBe(SCREEN);
     expect(sent(actions.publierEcran).get("intention")).toBe("publier");
-    expect(await screen.findByText(PUBLISH_REQUESTED)).toBeInTheDocument();
+    expect(await screen.findByText(PUBLISH_REQUESTED, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) })).toBeInTheDocument();
     expect(actions.annulerModifications).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Publier sur l'écran" }));

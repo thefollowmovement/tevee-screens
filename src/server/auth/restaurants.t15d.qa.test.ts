@@ -179,7 +179,7 @@ describe("QA T15d — « Jusqu'à la fermeture » côté serveur", () => {
     const e = await errorOf(createExpressUntilClosing(gerant, { mediaId: ids.mediaA, screenIds: [ids.screenA] }, { data, now: evening }));
     expect(e).toBeInstanceOf(ExpressFormError);
     const message = (e as ExpressFormError).errors.endsAt!;
-    expect(message).toBe("Ouvert 24 h/24 : choisissez une autre fin.");
+    expect(message).toBe("Ouvert 24 h/24\u00a0: choisissez une autre fin.");
     expect(message).not.toMatch(/restaurant|Montmartre/i);
   });
 

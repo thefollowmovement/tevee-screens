@@ -114,10 +114,10 @@ describe("contenu de la semaine (client A)", () => {
     const { data, ctx, ids } = f;
     const week = await loadPlanningWeek(ctx.a, { weekOffset: -1 }, now, data);
     expect(week).toMatchObject({ monday: "2026-11-16", current: false, now: null, weekOffset: -1 });
-    expect(spans(week)[4]).toEqual([["Diffusion express : Promo café", 660, 720, "11:00", "12:00"]]);
+    expect(spans(week)[4]).toEqual([["Diffusion express\u00a0: Promo café", 660, 720, "11:00", "12:00"]]);
     expect(week.days[4]!.blocks[0]).toMatchObject({ kind: "express", sourceId: ids.expressA, mode: null, colorIndex: EXPRESS_COLOR_INDEX, screenNames: ["Vitrine"] });
     expect(week.legend).toEqual([
-      expect.objectContaining({ kind: "express", name: "Diffusion express : Promo café", description: "Diffusion express — passe devant tout" }),
+      expect.objectContaining({ kind: "express", name: "Diffusion express\u00a0: Promo café", description: "Diffusion express — passe devant tout" }),
     ]);
   });
 
@@ -291,11 +291,11 @@ describe("restaurants : filtres, gérant limité à Bastille", () => {
     const all = await loadPlanningWeek(ctx.a, {}, now, data);
     expect(all.restaurants.map((x) => x.name)).toEqual(["Bastille", "Montmartre"]);
     expect(all.screens.map((s) => s.name)).toEqual(["Comptoir", "Salle Montmartre", "Vitrine"]);
-    expect(names(all)).toEqual(["Petit-déj", "Campagne mixte", "Campagne Montmartre", "Campagne Bastille", "Diffusion express : Promo café"]);
+    expect(names(all)).toEqual(["Petit-déj", "Campagne mixte", "Campagne Montmartre", "Campagne Bastille", "Diffusion express\u00a0: Promo café"]);
     expect(all.range).toEqual({ from: 360, to: 1440 });
     const montmartre = await loadPlanningWeek(ctx.a, { restaurantId: r.montmartre }, now, data);
     expect(montmartre.activeRestaurantId).toBe(r.montmartre);
-    expect(names(montmartre)).toEqual(["Campagne mixte", "Campagne Montmartre", "Diffusion express : Promo café"]);
+    expect(names(montmartre)).toEqual(["Campagne mixte", "Campagne Montmartre", "Diffusion express\u00a0: Promo café"]);
     // Plage : plus de bloc avant 08:00 dans ce filtre.
     expect(montmartre.range).toEqual({ from: 480, to: 1440 });
     // Le bloc garde tous les écrans visés (information), pas seulement ceux du filtre.
@@ -304,7 +304,7 @@ describe("restaurants : filtres, gérant limité à Bastille", () => {
     // Mercredi : diffusion 15:00–17:00 et campagne mixte 18:00–20:00.
     expect(spans(montmartre)[2]).toEqual([
       ["Campagne Montmartre", 720, 840, "12:00", "14:00"],
-      ["Diffusion express : Promo café", 900, 1020, "15:00", "17:00"],
+      ["Diffusion express\u00a0: Promo café", 900, 1020, "15:00", "17:00"],
       ["Campagne mixte", 1080, 1200, "18:00", "20:00"],
     ]);
   });
@@ -331,7 +331,7 @@ describe("restaurants : filtres, gérant limité à Bastille", () => {
     expect(week.screens.map((s) => s.name)).toEqual(["Comptoir", "Vitrine"]);
     // Un seul restaurant pour lui : pas de filtre par restaurant.
     expect(week.restaurants).toEqual([]);
-    expect(names(week)).toEqual(["Petit-déj", "Campagne mixte", "Campagne Bastille", "Diffusion express : Promo café"]);
+    expect(names(week)).toEqual(["Petit-déj", "Campagne mixte", "Campagne Bastille", "Diffusion express\u00a0: Promo café"]);
     const mixte = week.days[0]!.blocks.find((b) => b.sourceId === r.mixte)!;
     expect(mixte).toMatchObject({ screenNames: ["Vitrine"], screenCount: 1, otherScreenCount: 1 });
     const express = week.days[2]!.blocks.find((b) => b.kind === "express")!;
@@ -348,7 +348,7 @@ describe("restaurants : filtres, gérant limité à Bastille", () => {
       expect(week).toEqual(plain);
     }
     const vitrine = await loadPlanningWeek(gerant, { screenId: f.ids.screenA }, now, data);
-    expect(names(vitrine)).toEqual(["Petit-déj", "Campagne mixte", "Diffusion express : Promo café"]);
+    expect(names(vitrine)).toEqual(["Petit-déj", "Campagne mixte", "Diffusion express\u00a0: Promo café"]);
   });
 
   it("gérant : écran repris à une diffusion partagée → la diffusion ne lui est plus visible (règle de la garde)", async () => {

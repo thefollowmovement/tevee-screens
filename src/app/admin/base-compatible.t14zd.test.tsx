@@ -96,7 +96,7 @@ describe("vue d'ensemble /admin", () => {
     expect(w?.text).toContain(TITLE);
     expect(w?.text).toContain("Le serveur de données est en version 12 : chercher un média tombe en panne. Il faut la version 13 ou plus.");
     expect(w?.text).toContain("Les données sont enregistrées en LATIN1 et non en UTF8");
-    expect(w?.text).toContain("Le réglage de langue des données (C) ne connaît pas les majuscules accentuées : chercher « CRÈME » ne trouve pas « Crème ».");
+    expect(w?.text).toContain("Le réglage de langue des données (C) ne connaît pas les majuscules accentuées\u00a0: chercher « CRÈME » ne trouve pas « Crème ».");
     expect(w?.text).toContain("lire le journal du service « tevee-app »");
     // Ni jargon de la base, ni Xibo, ni code HTTP.
     expect(w?.text).not.toMatch(/postgres|base de données|xibo|\b[45]\d\d\b/i);

@@ -159,9 +159,9 @@ describe("page d'un client (équipe Tevee) : section Restaurants", () => {
     expect(html).toContain('aria-label="Ajouter un restaurant à Le Comptoir"');
     expect(html).toContain('type="time"');
     // Plusieurs restaurants : celui de chaque écran est visible et changeable.
-    expect(html).toContain("Restaurant : Bastille");
-    expect(html).toContain("Restaurant : Montmartre");
-    expect(html).toContain('aria-label="Changer de restaurant : Vitrine"');
+    expect(html).toContain("Restaurant\u00a0: Bastille");
+    expect(html).toContain("Restaurant\u00a0: Montmartre");
+    expect(html).toContain('aria-label="Changer de restaurant\u00a0: Vitrine"');
   });
 
   it("client à un seul restaurant : pas de restaurant par écran ni de changement de restaurant", async () => {
@@ -325,7 +325,7 @@ describe("changerRestaurantEcran (équipe Tevee)", () => {
     });
     expect(await a.changerRestaurantEcran(idle, form({ screenId: ids.libre, restaurantId: ids.montmartre }))).toEqual({
       status: "error",
-      message: "Cet écran n'est attribué à aucun client : attribuez-le d'abord.",
+      message: "Cet écran n'est attribué à aucun client\u00a0: attribuez-le d'abord.",
     });
     expect(await a.changerRestaurantEcran(idle, form({ screenId: ids.vitrine, restaurantId: "" }))).toEqual({
       status: "error",
@@ -425,7 +425,7 @@ describe("enregistrerRestaurant (commerçant)", () => {
         idle,
         form({ espaceClientId: f.ids.A, restaurantId: ids.montmartre, nom: "Abbesses", fermeture: "01:30" }),
       ),
-    ).toEqual({ status: "ok", message: "Enregistré : fermeture à 01:30." });
+    ).toEqual({ status: "ok", message: "Enregistré\u00a0: fermeture à 01:30." });
     expect(await restaurantRow(ids.montmartre)).toMatchObject({ name: "Abbesses", closingTime: "01:30" });
     expect(state.revalidated).toEqual(expect.arrayContaining(["/reglages", "/ecrans"]));
     expect(await db().select().from(jobs)).toEqual([]);
@@ -436,7 +436,7 @@ describe("enregistrerRestaurant (commerçant)", () => {
     const c = await client();
     expect(
       await c.enregistrerRestaurant(idle, form({ espaceClientId: f.ids.A, restaurantId: ids.bastille, nom: "Bastille", fermeture: "" })),
-    ).toEqual({ status: "ok", message: "Enregistré : heure de fermeture effacée." });
+    ).toEqual({ status: "ok", message: "Enregistré\u00a0: heure de fermeture effacée." });
     expect((await restaurantRow(ids.bastille)).closingTime).toBeNull();
     await db().update(restaurants).set({ closingTime: "22:00" }).where(eq(restaurants.id, ids.bastille));
     expect(
@@ -461,7 +461,7 @@ describe("enregistrerRestaurant (commerçant)", () => {
     expect(await save()).toEqual(notSet);
     expect(await save({ effacer: "1" })).toEqual(notSet);
     await db().update(restaurants).set({ closingTime: "22:00", openAllDay: true }).where(eq(restaurants.id, ids.bastille));
-    expect(await save()).toEqual({ status: "ok", message: "Enregistré : heure de fermeture effacée." });
+    expect(await save()).toEqual({ status: "ok", message: "Enregistré\u00a0: heure de fermeture effacée." });
     expect(await restaurantRow(ids.bastille)).toMatchObject({ closingTime: null, openAllDay: false });
   });
 
@@ -666,11 +666,11 @@ describe("T15d — « Ouvert 24 h/24 » dans les réglages", () => {
         idle,
         form({ espaceClientId: f.ids.A, restaurantId: ids.bastille, nom: "Bastille", fermeture: "23:30", ouvert24h: "1" }),
       ),
-    ).toEqual({ status: "ok", message: "Enregistré : ouvert 24 h/24." });
+    ).toEqual({ status: "ok", message: "Enregistré\u00a0: ouvert 24 h/24." });
     expect(await restaurantRow(ids.bastille)).toMatchObject({ openAllDay: true, closingTime: "23:30" });
     expect(
       await c.enregistrerRestaurant(idle, form({ espaceClientId: f.ids.A, restaurantId: ids.bastille, nom: "Bastille", fermeture: "23:30" })),
-    ).toEqual({ status: "ok", message: "Enregistré : fermeture à 23:30." });
+    ).toEqual({ status: "ok", message: "Enregistré\u00a0: fermeture à 23:30." });
     expect(await restaurantRow(ids.bastille)).toMatchObject({ openAllDay: false, closingTime: "23:30" });
   });
 

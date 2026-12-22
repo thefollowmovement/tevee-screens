@@ -245,7 +245,7 @@ describe("jamais en désaccord avec la page Planning", () => {
     await as("a");
     expect(lines(await block())).toEqual(["20:00 – minuit · Diffusion express : Promo café Écrans : Bar En cours"]);
     at("2026-11-27T00:00:00Z");
-    expect(lines(await block())).toEqual(["00:00 – 01:00 · Diffusion express : Promo café Écrans : Bar Terminé"]);
+    expect(lines(await block())).toEqual(["00:00 – 01:00 · Diffusion express\u00a0: Promo café Écrans\u00a0: Bar Terminé"]);
   });
 });
 

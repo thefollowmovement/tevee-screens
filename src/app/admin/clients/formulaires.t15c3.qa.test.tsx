@@ -59,7 +59,7 @@ const MARC = { id: "u-marc", name: "Marc" };
 function boxes(form: HTMLElement) {
   return {
     tous: within(form).getByRole("radio", { name: "Accès à tous les restaurants" }),
-    limite: within(form).getByRole("radio", { name: "Seulement ces restaurants :" }),
+    limite: within(form).getByRole("radio", { name: "Seulement ces restaurants\u00a0:" }),
     bastille: within(form).getByRole("checkbox", { name: BASTILLE }),
     montmartre: within(form).getByRole("checkbox", { name: MONTMARTRE }),
     save: within(form).getByRole("button", { name: "Enregistrer l'accès" }),

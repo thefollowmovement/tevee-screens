@@ -544,15 +544,15 @@ describe("T16b2 : compte en français inchangé", () => {
     );
     expect(list).toContain("À partir du jeudi 1er janvier 2026, sans date de fin");
     expect(list).toContain("Dans la rotation");
-    expect(list).toContain(CAMPAIGN_MESSAGES.mediaNotReady);
+    expect(list).toContain(CAMPAIGN_MESSAGES.mediaNotReady.replace(/\s+/g, " "));
     const actions = await import("./(client)/campagnes/actions");
     expect(await actions.reprendre(idle, form({ campaignId: ids.essai, espaceClientId: f.ids.A }))).toEqual({
       status: "error",
       message:
-        "« Brouillon » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou retirez-le de la campagne.",
+        "« Brouillon » n'est pas encore prêt (envoi en cours ou en échec)\u00a0: attendez la fin de l'envoi ou retirez-le de la campagne.",
     });
     expect((await actions.dupliquer(idle, form({ campaignId: ids.happy, espaceClientId: f.ids.A }))).message).toBe(
-      "Copie créée en pause : « Copie de Happy hour ». Modifiez-la, puis cliquez sur « Reprendre » pour la diffuser.",
+      "Copie créée en pause\u00a0: « Copie de Happy hour ». Modifiez-la, puis cliquez sur « Reprendre » pour la diffuser.",
     );
     const { supprimerMedia } = await import("./(client)/mediatheque/actions");
     const refus = await supprimerMedia({ status: "idle" }, form({ mediaId: ids.promo, espaceClientId: f.ids.A }));

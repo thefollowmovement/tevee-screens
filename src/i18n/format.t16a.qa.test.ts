@@ -215,8 +215,8 @@ describe("français par défaut : textes identiques à ceux d'avant T16a (deux r
     ["settings.nothing", "Rien à régler pour l'instant."],
     ["settings.openAllDay", "Ouvert 24 h/24"],
     ["settings.closingNotSet", "Heure de fermeture pas encore indiquée"],
-    ["settings.saved.openAllDay", "Enregistré : ouvert 24 h/24."],
-    ["settings.saved.cleared", "Enregistré : heure de fermeture effacée."],
+    ["settings.saved.openAllDay", "Enregistré\u00a0: ouvert 24 h/24."],
+    ["settings.saved.cleared", "Enregistré\u00a0: heure de fermeture effacée."],
     ["restaurantForm.name", "Nom"],
     ["restaurantForm.closingTime", "Heure de fermeture"],
     ["restaurantForm.openAllDay", "Ouvert 24 h/24"],
@@ -230,8 +230,8 @@ describe("français par défaut : textes identiques à ceux d'avant T16a (deux r
     ["error.login.tooManyAttemptsLater", "Trop de tentatives, réessayez plus tard."],
     ["error.restaurant.nameTaken", "Un restaurant de ce nom existe déjà."],
     ["error.restaurant.closingTimeInvalid", "Indiquez une heure au format HH:MM (ex. 22:30)."],
-    ["error.restaurant.openAllDayInvalid", "Le réglage « Ouvert 24 h/24 » n'a pas pu être lu : rechargez la page, puis recommencez."],
-    ["error.restaurant.nameInvalidCharacters", "Le nom du restaurant contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau."],
+    ["error.restaurant.openAllDayInvalid", "Le réglage « Ouvert 24 h/24 » n'a pas pu être lu\u00a0: rechargez la page, puis recommencez."],
+    ["error.restaurant.nameInvalidCharacters", "Le nom du restaurant contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau."],
   ])("%s = « %s »", (key, previous) => {
     expect(fr[key]).toBe(previous);
   });
@@ -246,7 +246,7 @@ describe("français par défaut : textes identiques à ceux d'avant T16a (deux r
       "Ferme à 06:00 (le lendemain matin)",
     );
     expect(translate("fr", "settings.saved.closesAt", { time: formatWallTime("fr", "01:30") })).toBe(
-      "Enregistré : fermeture à 01:30.",
+      "Enregistré\u00a0: fermeture à 01:30.",
     );
     expect(translate("fr", "error.restaurant.nameLength", { max: 100 })).toBe(
       "Le nom du restaurant doit faire entre 1 et 100 caractères.",

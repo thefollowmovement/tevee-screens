@@ -57,7 +57,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const whenStep = () => screen.getByRole("heading", { name: "4. Quand ?" }).closest("section")!;
+const whenStep = () => screen.getByRole("heading", { name: "4. Quand\u00a0?" }).closest("section")!;
 const recap = () => screen.getByRole("complementary", { name: "En clair" });
 const soon = () => screen.queryAllByText(SOON_FR);
 const short = () => screen.queryAllByText(SHORT_FR);

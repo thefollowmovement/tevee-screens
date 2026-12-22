@@ -81,7 +81,7 @@ describe("/admin : e-mails d'alerte", () => {
     await setup({ diskFreeBytes: 42.5 * GB, diskCheckedAt: ago(4) });
     let s = await section();
     expect(s.text).toContain("E-mails d'alerte : actifs, aucun envoyé pour l'instant.");
-    expect(s.text).toContain("Place libre sur le disque : 42 Go.");
+    expect(s.text).toContain("Place libre sur le disque\u00a0: 42 Go.");
     expect(s.button).not.toContain(`disabled=""`);
     // Heure répétée d'octobre : été ou hiver précisé.
     await f.handle.db.update(serviceState).set({ emailLastOkAt: new Date("2026-10-25T00:30:00Z"), diskLowSince: ago(4) });

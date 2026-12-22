@@ -46,8 +46,8 @@ describe("démarrage de l'app et compatibilité de la base", () => {
     expect(avertissements[0]).toBe(
       "Attention : PostgreSQL 12 : la recherche de la médiathèque ne marchera pas, passez à PostgreSQL 13 ou plus.",
     );
-    expect(avertissements[1]).toMatch(/^Attention : base en LATIN1 et non en UTF8 : /);
-    expect(avertissements[2]).toMatch(/^Attention : base avec LC_CTYPE « C » : .*« CRÈME » ne trouve pas « Crème »/);
+    expect(avertissements[1]).toMatch(/^Attention\u00a0: base en LATIN1 et non en UTF8\u00a0: /);
+    expect(avertissements[2]).toMatch(/^Attention\u00a0: base avec LC_CTYPE « C » : .*« CRÈME » ne trouve pas « Crème »/);
   });
 
   it("tout va bien : rien d'écrit", async () => {

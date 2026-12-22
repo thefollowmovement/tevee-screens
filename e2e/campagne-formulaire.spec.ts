@@ -50,7 +50,7 @@ const TEXTS = {
     created: "Campagne créée. Suivez ci-dessous la mise à jour de vos écrans.",
     updated: "Campagne enregistrée. Suivez ci-dessous la mise à jour de vos écrans.",
     edit: (name: string) => `Modifier « ${name} »`,
-    next: /^Prochaine : /,
+    next: /^Prochaine\u00a0: /,
   },
   en: {
     email: "manager@laverriere.example.com",

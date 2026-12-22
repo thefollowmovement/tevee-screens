@@ -208,7 +208,7 @@ describe("T33 — écran qui n'appartient plus au client après un arrêt raté"
     // A : la tâche ratée de l'écran 3 ne compte plus ; tout le reste est arrêté.
     const done = await stateOf(b.ids.A);
     expect(done).toMatchObject({ kind: "stopped", canRetryStop: false, active: false });
-    expect(done.text).toBe("Tout est arrêté sur les écrans du client : liste habituelle, campagnes et diffusion express.");
+    expect(done.text).toBe("Tout est arrêté sur les écrans du client\u00a0: liste habituelle, campagnes et diffusion express.");
     const count = (await allJobs()).length;
     expect(await retry(b.ctx.admin, b.ids.A, later(HOUR))).toEqual({ status: "notNeeded" });
     expect((await allJobs()).length).toBe(count);

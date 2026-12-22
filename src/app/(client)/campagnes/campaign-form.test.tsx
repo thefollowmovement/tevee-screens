@@ -286,9 +286,9 @@ describe("« Cette campagne serait déjà terminée… » (reprise T09a)", () =>
     );
     await user.click(screen.getByRole("button", { name: "Créer la campagne" }));
     const message = await screen.findByTestId("erreur-champ-quand");
-    expect(message).toHaveTextContent(MESSAGES.alreadyEnded);
+    expect(message).toHaveTextContent(MESSAGES.alreadyEnded, { normalizeWhitespace: false });
     // Dans la section « Quand ? ».
-    expect(within(screen.getByRole("region", { name: "4. Quand ?" })).getByTestId("erreur-champ-quand")).toBe(message);
+    expect(within(screen.getByRole("region", { name: "4. Quand\u00a0?" })).getByTestId("erreur-champ-quand")).toBe(message);
     // Plus rattaché au seul champ de date de fin (vide ici).
     expect(screen.queryByTestId("erreur-champ-endDate")).toBeNull();
     const endDate = screen.getByLabelText("Jour de fin (vide : le même jour)");

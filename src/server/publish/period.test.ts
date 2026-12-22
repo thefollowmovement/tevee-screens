@@ -64,7 +64,7 @@ describe("période d'affichage en heure de Paris", () => {
       const parsed = parseParisInput(early, "début");
       expect(parsed, early).toEqual({
         ok: false,
-        message: "La date de début de la période n'est pas valide : choisissez une date à partir du 1er janvier 2000.",
+        message: "La date de début de la période n'est pas valide\u00a0: choisissez une date à partir du 1er janvier 2000.",
       });
     }
     // 30 février, 13e mois, 24:00 : « n'existe pas », sans parler de l'an 2000 ni de 2037.
@@ -74,7 +74,7 @@ describe("période d'affichage en heure de Paris", () => {
       ["2026-01-01T24:00", "01/01/2026 à 24:00"],
     ] as const) {
       const parsed = parseParisInput(value, "fin");
-      expect(parsed, value).toEqual({ ok: false, message: `La date de fin de la période n'est pas valide : le ${shown} n'existe pas. Choisissez une autre date ou une autre heure.` });
+      expect(parsed, value).toEqual({ ok: false, message: `La date de fin de la période n'est pas valide\u00a0: le ${shown} n'existe pas. Choisissez une autre date ou une autre heure.` });
     }
     // Saisie mal formée : message général, sans année.
     const garbled = parseParisInput("demain", "début");

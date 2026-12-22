@@ -56,11 +56,11 @@ for (const { zone, julyOffset } of ZONES) {
     it("formatCampaignState : « Prochaine : … » en heure de Paris", () => {
       const once = makeRule({ frequency: "once", startDate: "2026-11-22", endDate: "2026-11-22", startTime: "10:00", endTime: "12:00" });
       const state = campaignState(once, "active", new Date("2026-11-20T12:00:00Z"));
-      expect(formatCampaignState(state)).toBe("Prochaine : dim. 22 nov. 10:00");
+      expect(formatCampaignState(state)).toBe("Prochaine\u00a0: dim. 22 nov. 10:00");
       // 23:30 à Paris : déjà le lendemain à Kiritimati, encore la veille à New York.
       const late = makeRule({ startTime: "23:30", endTime: "24:00" });
       expect(formatCampaignState(campaignState(late, "active", new Date("2026-12-01T12:00:00Z")))).toBe(
-        "Prochaine : mar. 1 déc. 23:30",
+        "Prochaine\u00a0: mar. 1 déc. 23:30",
       );
     });
 

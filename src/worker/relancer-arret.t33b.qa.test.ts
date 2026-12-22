@@ -297,7 +297,7 @@ describe("T33b QA — client actif, deux écrans partis non nettoyés (fr + en)"
     const fr = await stateOf(b.ids.A, true);
     expect(fr.view.kind).toBe("resumeFailed");
     expect(fr.view.text).toContain(
-      "2 écrans qui ne sont plus à ce client n'ont pas été nettoyés dans Xibo : ouvrez leur page (liens ci-dessous) et utilisez « Réessayer ».",
+      "2 écrans qui ne sont plus à ce client n'ont pas été nettoyés dans Xibo\u00a0: ouvrez leur page (liens ci-dessous) et utilisez « Réessayer ».",
     );
     expect(fr.view.text).not.toContain("Relancer l'arrêt");
     expect(fr.screensToCleanUp.map((l) => l.label)).toEqual([

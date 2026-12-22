@@ -168,7 +168,7 @@ async function expectPublishedAfterRetry(failedJobId: string) {
   await runDue();
   expect((await job(next.id)).status).toBe("succeeded");
   const page = await screenPage();
-  expect(page).toContain("Publié : l'affichage est confirmé");
+  expect(page).toContain("Publié\u00a0: l'affichage est confirmé");
   expect(page).not.toMatch(NOTIFIED.fr);
   expect(page).not.toContain(INTERRUPTED.fr);
   expect(await openAlerts(failedJobId)).toEqual([]);

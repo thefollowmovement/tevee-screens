@@ -227,7 +227,7 @@ describe("caractères de contrôle dans les champs texte des actions admin : ref
       expect(
         await outcome(async () => a.attribuerEcran(idle, await shownForm(screenId, { clientId: f.ids.B, nom: `Four${c}2` }))),
         label,
-      ).toEqual({ status: "error", message: "Le nom de l'écran contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau." });
+      ).toEqual({ status: "error", message: "Le nom de l'écran contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau." });
     }
     const row = await screenRow(screenId);
     expect([row.clientId, row.name]).toEqual([f.ids.A, "Terrasse"]);
@@ -261,11 +261,11 @@ describe("caractères de contrôle dans les champs texte des actions admin : ref
     for (const [label, c] of CONTROLS) {
       expect(await outcome(() => a.creerClient(idle, form({ nom: `Bar${c}Tabac`, ville: "" }))), `nom ${label}`).toEqual({
         status: "error",
-        message: "Le nom du client contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau.",
+        message: "Le nom du client contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau.",
       });
       expect(await outcome(() => a.creerClient(idle, form({ nom: "Bar", ville: `Ly${c}on` }))), `ville ${label}`).toEqual({
         status: "error",
-        message: "La ville contient un caractère invisible non accepté : effacez la ville, puis tapez-la à nouveau.",
+        message: "La ville contient un caractère invisible non accepté\u00a0: effacez la ville, puis tapez-la à nouveau.",
       });
     }
     // Ville faite seulement d'un caractère nul : refusée (pas « ville vide → null »).
@@ -282,12 +282,12 @@ describe("caractères de contrôle dans les champs texte des actions admin : ref
       expect(
         await outcome(() => a.creerUtilisateur(idle, form({ clientId: f.ids.A, email: "sarah@example.com", nom: `Sa${c}rah` }))),
         `nom ${label}`,
-      ).toEqual({ status: "error", message: "Le nom contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau." });
+      ).toEqual({ status: "error", message: "Le nom contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau." });
       for (const email of [`sa${c}rah@example.com`, `sarah@exa${c}mple.com`, `sarah@example.com${c}x`]) {
         expect(
           await outcome(() => a.creerUtilisateur(idle, form({ clientId: f.ids.A, email, nom: "Sarah" }))),
           `e-mail ${label} ${JSON.stringify(email)}`,
-        ).toEqual({ status: "error", message: "Cette adresse e-mail n'est pas valide : vérifiez-la, puis réessayez." });
+        ).toEqual({ status: "error", message: "Cette adresse e-mail n'est pas valide\u00a0: vérifiez-la, puis réessayez." });
       }
     }
     const [after] = await db().select({ n: count() }).from(users);

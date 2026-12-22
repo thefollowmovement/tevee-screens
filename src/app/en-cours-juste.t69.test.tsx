@@ -229,8 +229,8 @@ describe("« Aujourd'hui sur vos écrans » : état d'une campagne", () => {
     const today = visible(await block());
     const page = visible(await render("campagnes"));
     for (const text of [CAMPAIGN_MESSAGES.mediaTooLarge, CAMPAIGN_MESSAGES.mediaPreparing, FAILED]) {
-      expect(today).toContain(text);
-      expect(page).toContain(text);
+      expect(today).toContain(text.replace(/\s+/g, " "));
+      expect(page).toContain(text.replace(/\s+/g, " "));
     }
     expect(today + page).not.toMatch(/HTTP|schedule/);
   });
@@ -286,7 +286,7 @@ describe("« Aujourd'hui sur vos écrans » : état d'une campagne", () => {
     const html = await render("ecrans");
     expect(lines(html)).toHaveLength(1);
     expect(lines(html)[0]).toMatch(/Écrans : Bar En cours La dernière mise à jour de cette diffusion n'a pas pu se faire/);
-    expect(cards(html)).toMatchObject({ Vitrine: EMPTY, Bar: ON("Diffusion express : Promo café") });
+    expect(cards(html)).toMatchObject({ Vitrine: EMPTY, Bar: ON("Diffusion express\u00a0: Promo café") });
   });
 });
 
@@ -444,7 +444,7 @@ describe("qui voit quoi", () => {
     // Une tâche de B qui citerait la campagne de A ne change rien pour A.
     await f.handle.db.delete(jobs);
     await sync(a, "failed", { clientId: f.ids.B });
-    expect(lines(await block())).toEqual(["09:00 – 12:00 · Matinée de A Écrans : Bar En cours"]);
+    expect(lines(await block())).toEqual(["09:00 – 12:00 · Matinée de A Écrans\u00a0: Bar En cours"]);
   });
 
   it("garde : écrans déjà servis, seulement ceux du périmètre", async () => {
@@ -479,7 +479,7 @@ describe("qui voit quoi", () => {
     expect(lines(html)).toEqual([`09:00 – 12:00 · Partagée Écrans : Bar + 1 écran d'un autre restaurant N'a pas pu être lancée ${FAILED}`]);
     expect(cards(html)).toEqual({ Bar: EMPTY, Vitrine: EMPTY });
     const all = visible(html) + visible(await render("campagnes"));
-    for (const hidden of ["Montmartre", "Terrasse", CAMPAIGN_MESSAGES.mediaTooLarge, CAMPAIGN_MESSAGES.screenNotReady]) expect(all).not.toContain(hidden);
+    for (const hidden of ["Montmartre", "Terrasse", CAMPAIGN_MESSAGES.mediaTooLarge, CAMPAIGN_MESSAGES.screenNotReady]) expect(all).not.toContain(hidden.replace(/\s+/g, " "));
     expect(all).toContain(FAILED);
     // Le responsable du compte, lui, a le message précis.
     await f.handle.db.update(users).set({ limitedToRestaurants: false });

@@ -78,7 +78,7 @@ describe("prepareJobView : suivi d'une préparation dans chaque langue", () => {
     });
     const v = prepareJobView(job({ status: "running", currentStep: "playlist", steps: [{ key: "playlist", label: "Playlist dédiée", status: "running" }] }));
     expect(v.title).toBe("Préparation en cours");
-    expect(v.message).toBe("Étape en cours : Playlist dédiée.");
+    expect(v.message).toBe("Étape en cours\u00a0: Playlist dédiée.");
     expect(v.steps[0]).toMatchObject({ label: "Playlist dédiée", statusLabel: "en cours" });
     expect(prepareJobView(job({ status: "failed", error: "Remplacée par une nouvelle attribution de l'écran." })).message).toBe(
       "Cette demande a été remplacée par une plus récente.",
@@ -153,19 +153,19 @@ describe("reconcileCheckView : résultat d'une revérification dans chaque langu
     job({ type: "reconcile", status: "succeeded", payload: { result }, finishedAt, updatedAt: finishedAt });
 
   it("français d'avant inchangé", () => {
-    expect(RECONCILE_XIBO_FAILED).toBe("Vérification impossible : Xibo n'a pas répondu, réessayez dans quelques minutes.");
-    expect(reconcileCheckView(done({ outcome: "checked", drifts: 2 }), NOW).text).toBe("Revérifié à 10:32 : 2 écarts toujours présents.");
+    expect(RECONCILE_XIBO_FAILED).toBe("Vérification impossible\u00a0: Xibo n'a pas répondu, réessayez dans quelques minutes.");
+    expect(reconcileCheckView(done({ outcome: "checked", drifts: 2 }), NOW).text).toBe("Revérifié à 10:32\u00a0: 2 écarts toujours présents.");
     expect(reconcileCheckView(done({ outcome: "checked", drifts: 1, partial: true }), NOW).text).toBe(
-      "Revérifié à 10:32 : vérification partielle, une partie de l'écran n'a pas pu être comparée (dernière publication en échec ou élément manquant). 1 écart toujours présent.",
+      "Revérifié à 10:32\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée (dernière publication en échec ou élément manquant). 1 écart toujours présent.",
     );
     expect(reconcileCheckView(done({ outcome: "checked", drifts: 0 }, new Date("2026-11-25T20:00:00Z")), NOW).text).toBe(
-      "Revérifié hier à 21:00 : aucun écart.",
+      "Revérifié hier à 21:00\u00a0: aucun écart.",
     );
     expect(reconcileCheckView(done(null, new Date("2026-11-18T13:32:00Z")), NOW).text).toBe(
       "Vérification terminée le 18 nov. à 14:32.",
     );
     expect(reconcileCheckView(job({ status: "failed", error: "Vérification impossible : écran absent." }), NOW).text).toBe(
-      "Vérification impossible : écran absent.",
+      "Vérification impossible\u00a0: écran absent.",
     );
   });
 

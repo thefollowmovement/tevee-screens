@@ -149,7 +149,7 @@ describe("QA T15c3 — reglerRestaurantsUtilisateur, formulaire forgé", () => {
         restaurantIds: [ids.bastille, ids.bastille, ids.montmartre, ids.bastille],
       }),
     );
-    expect(result).toEqual({ status: "ok", message: "Accès de Gérant A enregistré : limité à Bastille, Montmartre." });
+    expect(result).toEqual({ status: "ok", message: "Accès de Gérant A enregistré\u00a0: limité à Bastille, Montmartre." });
     expect(await accessOf(f.ids.userA)).toEqual({ limited: true, restaurantIds: [ids.bastille, ids.montmartre].sort() });
     const [line] = await audits("user.restaurants");
     expect((line!.details as { restaurantIds: string[] }).restaurantIds.sort()).toEqual([ids.bastille, ids.montmartre].sort());
@@ -260,7 +260,7 @@ describe("QA T15c3 — reglerRestaurantsUtilisateur, formulaire forgé", () => {
         idle,
         form({ clientId: f.ids.A, userId: f.ids.userA, acces: "tous", restaurantIds: [ids.martin, FAKE_UUID(1)] }),
       ),
-    ).toEqual({ status: "ok", message: "Accès de Gérant A enregistré : tous les restaurants." });
+    ).toEqual({ status: "ok", message: "Accès de Gérant A enregistré\u00a0: tous les restaurants." });
     expect(await accessOf(f.ids.userA)).toEqual({ limited: false, restaurantIds: [] });
     expect(await db().select().from(userRestaurants)).toEqual([]);
   });
@@ -307,7 +307,7 @@ describe("QA T15c3 — restaurant supprimé ou renommé entre l'affichage et l'e
         idle,
         form({ clientId: f.ids.A, userId: f.ids.userA, acces: "limite", restaurantIds: [ids.bastille] }),
       ),
-    ).toEqual({ status: "ok", message: "Accès de Gérant A enregistré : limité à Bastille Nord." });
+    ).toEqual({ status: "ok", message: "Accès de Gérant A enregistré\u00a0: limité à Bastille Nord." });
   });
 
   it("le seul restaurant d'un gérant est supprimé : la page dit « Limité à : aucun restaurant » (jamais « tous »)", async () => {
@@ -319,7 +319,7 @@ describe("QA T15c3 — restaurant supprimé ou renommé entre l'affichage et l'e
     await as("admin");
     const html = await rawClientPage(f.ids.A);
     const row = html.split('data-testid="utilisateur"').slice(1).find((r) => r.includes("gerant@comptoir.example.com")) ?? "";
-    expect(row.replace(/<[^>]+>/g, " ")).toContain("Limité à : aucun restaurant");
+    expect(row.replace(/<[^>]+>/g, " ")).toContain("Limité à\u00a0: aucun restaurant");
     expect(await accessOf(f.ids.userA)).toEqual({ limited: true, restaurantIds: [] });
   });
 });
@@ -455,7 +455,7 @@ describe("QA T15c3 — creerUtilisateur, refus sans compte, sans journal, sans m
           restaurantIds: [ids.bastille, ids.bastille],
         }),
       ),
-    ).toMatchObject({ status: "created", access: "Limité à : Bastille" });
+    ).toMatchObject({ status: "created", access: "Limité à\u00a0: Bastille" });
     const created = (await newUser("double@comptoir.example.com"))!;
     expect(await accessOf(created.id)).toEqual({ limited: true, restaurantIds: [ids.bastille] });
   });

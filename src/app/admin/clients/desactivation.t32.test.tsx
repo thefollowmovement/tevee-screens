@@ -186,7 +186,7 @@ describe("T32 — page admin d'un client : désactiver coupe tout sur ses écran
     const after = await clientPage(f.ids.A);
     const text = visible(after);
     expect(text).toContain("Sur les écrans du client");
-    expect(text).toContain("Arrêt en cours sur les écrans (avancement : 0/1).");
+    expect(text).toContain("Arrêt en cours sur les écrans (avancement\u00a0: 0/1).");
     expect(text).toContain(
       "Réactiver remet sur ses écrans sa liste habituelle et ses campagnes en diffusion",
     );
@@ -200,14 +200,14 @@ describe("T32 — page admin d'un client : désactiver coupe tout sur ses écran
     // Tâche terminée → « tout est arrêté ».
     await f.handle.db.update(jobs).set({ status: "succeeded" });
     expect(visible(await clientPage(f.ids.A))).toContain(
-      "Tout est arrêté sur les écrans du client : liste habituelle, campagnes et diffusion express.",
+      "Tout est arrêté sur les écrans du client\u00a0: liste habituelle, campagnes et diffusion express.",
     );
     // Échec → message et invitation à réessayer.
     await f.handle.db
       .update(jobs)
       .set({ status: "failed", error: "Xibo injoignable" });
     expect(visible(await clientPage(f.ids.A))).toContain(
-      "Arrêt incomplet (en échec : 1/1).",
+      "Arrêt incomplet (en échec\u00a0: 1/1).",
     );
 
     // Réactivation : une préparation par écran du client, suivi « remise en route ».
@@ -219,7 +219,7 @@ describe("T32 — page admin d'un client : désactiver coupe tout sur ses écran
     );
     expect(resumed.map((j) => j.payload.screenId)).toEqual([screenA]);
     expect(visible(await clientPage(f.ids.A))).toContain(
-      "Remise en route en cours sur les écrans (avancement : 0/1).",
+      "Remise en route en cours sur les écrans (avancement\u00a0: 0/1).",
     );
   });
 

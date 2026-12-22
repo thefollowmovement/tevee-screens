@@ -182,7 +182,7 @@ describe("QA T13b — beaucoup d'écarts ouverts", () => {
     const html = await renderRaw();
     expect(html).toContain('data-etat="failed"');
     expect(html).not.toContain("<script>alert");
-    expect(html).toContain("Vérification impossible : &lt;script&gt;");
+    expect(html).toContain("Vérification impossible\u00a0: &lt;script&gt;");
   });
 });
 

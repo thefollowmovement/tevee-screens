@@ -52,8 +52,8 @@ vi.mock("@/server/db/compatibility", async (importOriginal) => {
 });
 
 const FR_C = "Le réglage de langue des données (C) ne connaît pas les majuscules accentuées : chercher « CRÈME » ne trouve pas « Crème ».";
-const FR_ILLISIBLE_BUILTIN = "Le réglage de langue des données n'a pas pu être lu : s'il vaut C, chercher « CRÈME » ne trouve pas « Crème ».";
-const FR_ILLISIBLE_LIBC = "Le réglage de langue des données n'a pas pu être lu : s'il vaut C ou POSIX, chercher « CRÈME » ne trouve pas « Crème ».";
+const FR_ILLISIBLE_BUILTIN = "Le réglage de langue des données n'a pas pu être lu\u00a0: s'il vaut C, chercher « CRÈME » ne trouve pas « Crème ».";
+const FR_ILLISIBLE_LIBC = "Le réglage de langue des données n'a pas pu être lu\u00a0: s'il vaut C ou POSIX, chercher « CRÈME » ne trouve pas « Crème ».";
 const EN_ILLISIBLE_BUILTIN =
   "The data language setting couldn't be read: if it is C, a search typed in accented capitals misses the same name in lowercase.";
 const EN_ILLISIBLE_LIBC =

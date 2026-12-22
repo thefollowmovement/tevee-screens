@@ -176,7 +176,7 @@ describe("QA campaignState — instants exacts", () => {
 
   it("certains jours, début un jour non coché et sans fin : prochaine au premier jour coché", () => {
     const sat = makeRule({ frequency: "weekdays", weekdays: [6], startDate: "2026-12-01", endDate: null });
-    expect(formatCampaignState(campaignState(sat, "active", at("2026-11-25T10:00:00Z")))).toBe("Prochaine : sam. 5 déc. 18:00");
+    expect(formatCampaignState(campaignState(sat, "active", at("2026-11-25T10:00:00Z")))).toBe("Prochaine\u00a0: sam. 5 déc. 18:00");
   });
 
   it("toute la journée deux jours de suite (une seule fois) : en diffusion jusqu'à la fin du 2e jour", () => {
@@ -188,7 +188,7 @@ describe("QA campaignState — instants exacts", () => {
     const daily = makeRule({ startDate: "2027-03-01", endDate: null });
     const state = campaignState(daily, "active", at("2027-03-28T10:00:00Z"));
     expect(state).toEqual({ kind: "next", at: at("2027-03-28T16:00:00Z") });
-    expect(formatCampaignState(state)).toBe("Prochaine : dim. 28 mars 18:00");
+    expect(formatCampaignState(state)).toBe("Prochaine\u00a0: dim. 28 mars 18:00");
   });
 
   it("en pause même terminée ou jamais commencée", () => {
@@ -197,7 +197,7 @@ describe("QA campaignState — instants exacts", () => {
   });
 
   it("formatCampaignState : minuit écrit 00:00 (pas 24:00), mois de mai sans point", () => {
-    expect(formatCampaignState({ kind: "next", at: at("2027-05-02T22:00:00Z") })).toBe("Prochaine : lun. 3 mai 00:00");
+    expect(formatCampaignState({ kind: "next", at: at("2027-05-02T22:00:00Z") })).toBe("Prochaine\u00a0: lun. 3 mai 00:00");
   });
 });
 

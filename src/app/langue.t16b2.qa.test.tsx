@@ -397,7 +397,7 @@ describe("QA T16b2 : duplication « Copy of … »", () => {
     await setLocale(f.ids.userA, "fr");
     const [copy] = await f.handle.db.select().from(campaigns).where(eq(campaigns.name, `Copy of ${TRICKY}`));
     const r3 = await dupliquer(idle, form({ campaignId: copy!.id, espaceClientId: f.ids.A }));
-    expect(r3.message).toBe(`Copie créée en pause : « Copie de Copy of ${TRICKY} ». Modifiez-la, puis cliquez sur « Reprendre » pour la diffuser.`);
+    expect(r3.message).toBe(`Copie créée en pause\u00a0: « Copie de Copy of ${TRICKY} ». Modifiez-la, puis cliquez sur « Reprendre » pour la diffuser.`);
   });
 });
 

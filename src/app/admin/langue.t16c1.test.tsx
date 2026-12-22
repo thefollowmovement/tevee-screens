@@ -766,7 +766,7 @@ describe("T16c1 : réponses des actions admin dans la langue de l'admin", () => 
       ),
     );
     expect(r.en).toEqual(err("A task on this screen is running in Xibo: try again in a minute."));
-    expect(r.fr).toEqual(err("Une tâche sur cet écran est en cours dans Xibo : réessayez dans une minute."));
+    expect(r.fr).toEqual(err("Une tâche sur cet écran est en cours dans Xibo\u00a0: réessayez dans une minute."));
     // Écran introuvable.
     r = await both(() => actions.relancerPreparation(idle, form({ screenId: "inconnu" })));
     expect(r.en).toEqual(err(adminEn["admin.action.screenNotFound"]));
@@ -827,7 +827,7 @@ describe("T16c1 : réponses des actions admin dans la langue de l'admin", () => 
     await adminIn("fr");
     expect(
       await actions.reglerRestaurantsUtilisateur(idleRestaurant, form({ clientId: f.ids.A, userId: f.ids.userA, acces: "tous" })),
-    ).toEqual({ status: "ok", message: "Accès de Gérant A enregistré : tous les restaurants." });
+    ).toEqual({ status: "ok", message: "Accès de Gérant A enregistré\u00a0: tous les restaurants." });
     expect(await actions.creerRestaurant(idleRestaurant, form({ clientId: f.ids.A, nom: "Nord" }))).toEqual({
       status: "ok",
       message: "Restaurant « Nord » ajouté.",
@@ -841,7 +841,7 @@ describe("T16c1 : réponses des actions admin dans la langue de l'admin", () => 
     expect(localizedErrorMessage("fr", new ValidationError("Phrase française sans code."))).toBe("Phrase française sans code.");
     // Code de l'équipe Tevee : traduit ; le message français reste celui d'avant.
     const coded = new ValidationError({ key: "admin.error.screenJobRunning" });
-    expect(coded.message).toBe("Une tâche sur cet écran est en cours dans Xibo : réessayez dans une minute.");
+    expect(coded.message).toBe("Une tâche sur cet écran est en cours dans Xibo\u00a0: réessayez dans une minute.");
     expect(localizedErrorMessage("en", coded)).toBe("A task on this screen is running in Xibo: try again in a minute.");
   });
 });

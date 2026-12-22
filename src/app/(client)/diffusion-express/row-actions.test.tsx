@@ -36,7 +36,7 @@ describe("bouton d'une diffusion express", () => {
     expect(screen.queryByRole("button", { name: /Réessayer/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Arrêter « Promo café »" }));
     expect(actions.annulerDiffusion).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: "Arrêter la diffusion « Promo café » ?" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "Arrêter la diffusion « Promo café »\u00a0?" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     expect(actions.annulerDiffusion).not.toHaveBeenCalled();
 
@@ -45,7 +45,7 @@ describe("bouton d'une diffusion express", () => {
     await waitFor(() => expect(actions.annulerDiffusion).toHaveBeenCalledTimes(1));
     expect(sent().get("id")).toBe("d-1");
     expect(sent().get("espaceClientId")).toBe("espace-a");
-    expect(await screen.findByRole("status")).toHaveTextContent(EXPRESS_CANCEL_REQUESTED);
+    expect(await screen.findByRole("status")).toHaveTextContent(EXPRESS_CANCEL_REQUESTED, { normalizeWhitespace: false });
   });
 
   it("« Arrêt en cours » : « Réessayer l'arrêt » relance sans confirmation et affiche un refus", async () => {
@@ -56,6 +56,6 @@ describe("bouton d'une diffusion express", () => {
     await user.click(screen.getByRole("button", { name: "Réessayer l'arrêt de « Promo café »" }));
     await waitFor(() => expect(actions.annulerDiffusion).toHaveBeenCalledTimes(1));
     expect(sent().get("id")).toBe("d-2");
-    expect(await screen.findByRole("alert")).toHaveTextContent(EXPRESS_ALREADY_OVER_MESSAGE);
+    expect(await screen.findByRole("alert")).toHaveTextContent(EXPRESS_ALREADY_OVER_MESSAGE, { normalizeWhitespace: false });
   });
 });
