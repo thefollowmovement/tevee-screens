@@ -51,6 +51,7 @@ interface PlanNode {
   "Relation Name"?: string;
   "Index Name"?: string;
   Filter?: string;
+  "Join Filter"?: string;
   Plans?: PlanNode[];
 }
 const nodes = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(nodes)];
@@ -71,8 +72,40 @@ async function plansOf(run: () => Promise<unknown>): Promise<PlanNode[][]> {
 /** L'index sert, et jamais « lire plein de tâches puis trier celles de la diffusion ». */
 function expectIndexed(plan: PlanNode[]) {
   expect(plan.map((n) => n["Index Name"])).toContain(INDEX);
-  expect(plan.filter((n) => n["Relation Name"] === "jobs" && n.Filter?.includes("'broadcastId'"))).toEqual([]);
+  // T99b : aussi le tri fait après coup dans une jointure (« Join Filter », sur le nœud de jointure, sans table).
+  const sortedAfter = (n: PlanNode) =>
+    (n["Relation Name"] === "jobs" && n.Filter?.includes("'broadcastId'")) || n["Join Filter"]?.includes("'broadcastId'");
+  expect(plan.filter(sortedAfter)).toEqual([]);
 }
+
+it("T99b : un tri sur la diffusion caché dans le filtre d'une jointure (« Join Filter ») est vu, même si l'index sert ailleurs dans le plan", () => {
+  // Plan d'une jointure qui lit les tâches du client par l'index (sans la diffusion),
+  // puis compare la diffusion de chacune après coup, dans la jointure.
+  const plan = nodes({
+    "Node Type": "Nested Loop",
+    "Join Filter": "((j.payload ->> 'broadcastId'::text) = b.id)",
+    Plans: [
+      { "Node Type": "Seq Scan", "Relation Name": "express_broadcasts" },
+      { "Node Type": "Index Scan", "Relation Name": "jobs", "Index Name": INDEX },
+    ],
+  });
+  // Les deux critères d'avant T99b le laissaient passer : l'index sert, aucun « Filter » sur `jobs`.
+  expect(plan.map((n) => n["Index Name"])).toContain(INDEX);
+  expect(plan.filter((n) => n["Relation Name"] === "jobs" && n.Filter?.includes("'broadcastId'"))).toEqual([]);
+  expect(() => expectIndexed(plan)).toThrow();
+  // Témoin : le même plan avec la diffusion lue par l'index passe.
+  expect(() =>
+    expectIndexed(
+      nodes({
+        "Node Type": "Nested Loop",
+        Plans: [
+          { "Node Type": "Seq Scan", "Relation Name": "express_broadcasts" },
+          { "Node Type": "Index Scan", "Relation Name": "jobs", "Index Name": INDEX },
+        ],
+      }),
+    ),
+  ).not.toThrow();
+});
 
 it("passage du worker : lancements échoués, retraits à faire et nouveaux essais lisent l'index", async () => {
   const deps = { db: pglite.db, now: () => new Date(), config: { jobMaxAttempts: 3 } } as unknown as WorkerDeps;

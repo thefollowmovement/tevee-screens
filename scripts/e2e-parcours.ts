@@ -214,15 +214,24 @@ async function main() {
  * résolution des liens symboliques : Node charge le script par son vrai
  * chemin, alors que `process.argv[1]` garde celui de la commande ; lancé par
  * un chemin passant par un lien, le script ne faisait rien et sortait en 0.
+ * T99b : lancé sans l'extension (`tsx scripts/e2e-parcours`), `process.argv[1]`
+ * n'existe pas tel quel : essayé aussi avec l'extension de ce fichier.
  */
 function launchedDirectly(): boolean {
   const launched = process.argv[1];
   if (!launched) return false;
-  try {
-    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(launched);
-  } catch {
-    return false;
-  }
+  const real = (file: string) => {
+    try {
+      return realpathSync(file);
+    } catch {
+      return null;
+    }
+  };
+  const self = fileURLToPath(import.meta.url);
+  const me = real(self);
+  if (me === null) return false;
+  const given = real(launched) ?? (path.extname(launched) === "" ? real(launched + path.extname(self)) : null);
+  return given === me;
 }
 
 if (launchedDirectly()) {
