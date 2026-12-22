@@ -84,6 +84,8 @@ const lastSync = async () =>
 const recorded = async (id: string) =>
   (await b.handle.db.select().from(campaignXiboEvents).where(eq(campaignXiboEvents.campaignId, id))).map((r) => r.xiboEventId).sort((x, y) => x - y);
 const leftLogs = () => b.logs.filter((l) => l.level === "warn" && l.message.includes("ancien contenu pas encore retiré"));
+/** T95 : panne avant qu'un reste soit connu (lecture des playlists) : la ligne dit que les restes ne sont pas vérifiés. */
+const uncheckedLogs = () => b.logs.filter((l) => l.level === "warn" && l.message.includes("restes d'un ancien contenu non vérifiés"));
 const mediaDeps = () => ({ data, storageDir: b.deps.config.storageDir }) as Parameters<typeof deleteMedia>[2];
 
 /** Tout ce que Xibo a pour cette campagne (par nom). */
@@ -522,7 +524,10 @@ describe("QA T93 — panne pendant le ménage d'une construction partielle", () 
     await runAll();
     b.mock.clearFaults();
     expect(await lastSync()).toMatchObject({ status: "succeeded", error: null });
-    expect(leftLogs()).toHaveLength(1);
+    // T95 : une seule ligne ; « non vérifiés » si la panne tombe avant que le nouveau contenu soit trouvé.
+    const unchecked = f.path === "/api/playlist" && f.method === "GET" ? 1 : 0;
+    expect(leftLogs()).toHaveLength(1 - unchecked);
+    expect(uncheckedLogs()).toHaveLength(unchecked);
     expect(contentsOf(id).events).toEqual([]);
     const row = await rowOf(id);
     // Rien d'oublié : tant qu'il est dans Xibo, l'ancien contenu reste noté en base.
@@ -535,7 +540,8 @@ describe("QA T93 — panne pendant le ménage d'une construction partielle", () 
     await stop(id);
     await runAll();
     expect(await lastSync()).toMatchObject({ status: "succeeded", error: null });
-    expect(leftLogs()).toHaveLength(1);
+    expect(leftLogs()).toHaveLength(1 - unchecked);
+    expect(uncheckedLogs()).toHaveLength(unchecked);
     expect(b.mock.state.campaigns.has(old)).toBe(false);
     for (const l of oldLayouts) expect(b.mock.state.layouts.has(l)).toBe(false);
     expect(contentsOf(id)).toEqual({ campaigns: [], layouts: 1, playlists: 1, events: [] });
