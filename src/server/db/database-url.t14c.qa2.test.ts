@@ -24,9 +24,13 @@ afterEach(() => {
 
 /**
  * Comment PGlite (0.5.x, `@electric-sql/pglite`) interprète le dossier qu'on
- * lui passe : chaîne vide ou `memory://…` → en mémoire ; `idb://`,
- * `opfs-ahp://`, `memfs2opfs://` → stockages de navigateur (absents sous
- * Node) ; sinon → dossier sur disque.
+ * lui passe : chaîne vide ou `memory://…` → en mémoire ; `idb://<nom>`,
+ * `opfs-ahp://<nom>`, `memfs2opfs://<nom>` → stockages de navigateur (absents
+ * sous Node) ; sinon → dossier sur disque.
+ * T14zf : `idb://`, `opfs-ahp://`, `memfs2opfs://` SANS nom = base EN MÉMOIRE
+ * pour PGlite, pas « navigateur ». Cette aide simplifiée les classe
+ * « navigateur », mais ne les reçoit jamais : notre règle les transforme en
+ * `dataDir: null` (mémoire). Règle exacte : `database-url.t14c2.qa.test.ts`.
  */
 function pgliteFsType(dataDir: string | null): "memoire" | "navigateur" | "disque" {
   if (!dataDir || dataDir.startsWith("memory://")) return "memoire";
@@ -75,6 +79,9 @@ const VARIANTES = [
   "pglite:/var/lib/tevee/pglite",
 ];
 
+/** T14zf : stockages de navigateur avec un nom, refusés dans tous les modes. */
+const NAMED_BROWSER = ["pglite:idb://tevee", "pglite:opfs-ahp://tevee", "pglite:memfs2opfs://tevee"];
+
 describe("QA T14c tour 2 — propriété : jamais « acceptée en production ET en mémoire »", () => {
   it.each(VARIANTES)("%j : refusée en production, ou dossier non nul pour resolveDatabaseTarget", (valeur) => {
     if (!accepteeEnProduction(valeur)) {
@@ -87,7 +94,18 @@ describe("QA T14c tour 2 — propriété : jamais « acceptée en production ET 
   });
 
   it.each(VARIANTES)("%j : checkDatabaseUrl et resolveDatabaseTarget appliquent la même règle (hors production)", (valeur) => {
-    const nettoyee = checkDatabaseUrl(valeur, "development");
+    // T14zf : attente changée (limite corrigée), décision du Chef : seules les
+    // trois formes « stockage de navigateur avec un nom » sont refusées, et
+    // alors aussi par resolveDatabaseTarget ; toutes les autres restent acceptées.
+    let nettoyee: string;
+    try {
+      nettoyee = checkDatabaseUrl(valeur, "development");
+    } catch (error) {
+      expect(NAMED_BROWSER).toContain(valeur);
+      expect(error).toBeInstanceOf(DatabaseConfigError);
+      expect(() => resolveDatabaseTarget(valeur, "development")).toThrow(DatabaseConfigError);
+      return;
+    }
     expect(resolveDatabaseTarget(valeur, "development")).toEqual({ kind: "pglite", dataDir: pgliteDataDir(nettoyee) });
   });
 
