@@ -15,9 +15,9 @@ const base = (ctype: unknown, provider?: unknown, locale?: unknown): DatabaseSet
   provider,
   locale,
 });
-const MAJ = (ctype: string | null) => [{ kind: "uppercase", ctype }];
+const MAJ = (ctype: string | null) => [{ kind: "uppercase", setting: ctype }];
 /** T14zg : fournisseur builtin, le problème le dit (conseil différent) ; champ provider ajouté, décision du Chef. */
-const MAJ_BUILTIN = (ctype: string | null) => [{ kind: "uppercase", ctype, provider: "builtin" }];
+const MAJ_BUILTIN = (ctype: string | null) => [{ kind: "uppercase", setting: ctype, provider: "builtin" }];
 
 describe("ICU (`i`) : jamais signalé, quel que soit LC_CTYPE", () => {
   it.each<unknown>(["i", "I", " i ", "\ti\n"])("fournisseur %j", (provider) => {

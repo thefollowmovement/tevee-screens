@@ -58,10 +58,12 @@ export type DatabaseProblem =
   | { kind: "encoding"; encoding: string | null }
   /**
    * Majuscules accentuées pas reconnues (LC_CTYPE `C` ou `POSIX`, ou locale
-   * `builtin` `C`). `provider: "builtin"` (T14zg) : `ctype` est alors la locale
-   * builtin (`datlocale`), et le conseil n'est pas le même ; absent pour libc.
+   * `builtin` `C`). `setting` (T97a, ex-`ctype`) : le réglage en cause, LC_CTYPE
+   * (`datctype`) en libc, la locale builtin (`datlocale`) si `provider:
+   * "builtin"` (T14zg) ; le conseil n'est alors pas le même. `provider` absent
+   * pour libc.
    */
-  | { kind: "uppercase"; ctype: string | null; provider?: "builtin" };
+  | { kind: "uppercase"; setting: string | null; provider?: "builtin" };
 
 export type CompatibilityCheck = { ok: true; problems: DatabaseProblem[] } | { ok: false; error: unknown };
 
@@ -112,10 +114,10 @@ export function databaseProblems(settings: DatabaseSettings): DatabaseProblem[] 
   const provider = settingText(settings.provider)?.toLowerCase();
   if (provider === "b") {
     const locale = settingText(settings.locale);
-    if (locale === null || locale.toUpperCase() === "C") problems.push({ kind: "uppercase", ctype: locale, provider: "builtin" });
+    if (locale === null || locale.toUpperCase() === "C") problems.push({ kind: "uppercase", setting: locale, provider: "builtin" });
   } else if (provider !== "i") {
     const ctype = settingText(settings.ctype);
-    if (ctype === null || ["C", "POSIX"].includes(ctype.toUpperCase())) problems.push({ kind: "uppercase", ctype });
+    if (ctype === null || ["C", "POSIX"].includes(ctype.toUpperCase())) problems.push({ kind: "uppercase", setting: ctype });
   }
   return problems;
 }
@@ -140,10 +142,21 @@ export async function checkDatabaseCompatibility(query: QueryRows): Promise<Comp
 const CREATEDB = "createdb --template=template0 --encoding=UTF8";
 
 /**
+ * T97a : nom de base à la fin de chaque commande `createdb` conseillée. Sans
+ * nom, `createdb` lancé sous l'utilisateur `postgres` essaierait de créer la
+ * base `postgres` (qui existe déjà).
+ */
+const NEW_DB = "<nom_de_la_nouvelle_base>";
+const NEW_DB_HINT = `remplacez ${NEW_DB} par le nom de la base à créer`;
+
+/**
  * Locale proposée en second : `C.UTF-8` vient d'abord, car `fr_FR.UTF-8` peut
  * ne pas être installée sur le serveur.
  */
 const FR_LOCALE_HINT = "fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît";
+
+/** Commande libc (LC_CTYPE et, T97a, encodage), avec ses deux précisions. */
+const LC_CTYPE_ADVICE = `« ${CREATEDB} --lc-ctype=C.UTF-8 ${NEW_DB} » (${NEW_DB_HINT} ; ${FR_LOCALE_HINT})`;
 
 /** Ligne du journal (app et worker), en français, qui dit quoi faire. */
 export function databaseProblemMessage(problem: DatabaseProblem): string {
@@ -153,20 +166,22 @@ export function databaseProblemMessage(problem: DatabaseProblem): string {
       return problem.version === null
         ? "version de PostgreSQL illisible : vérifiez qu'il s'agit de PostgreSQL 13 ou plus (« SHOW server_version; »), sinon la recherche de la médiathèque ne marchera pas."
         : `PostgreSQL ${problem.version} : la recherche de la médiathèque ne marchera pas, passez à PostgreSQL 13 ou plus.`;
+    // T97a : même commande que pour LC_CTYPE, sinon la base recréée pourrait
+    // appeler le conseil « majuscules accentuées » au démarrage suivant.
     case "encoding":
       return problem.encoding === null
         ? "encodage de la base illisible : vérifiez qu'il s'agit d'UTF8 (« SHOW server_encoding; »), sinon la recherche de la médiathèque ne marchera pas."
-        : `base en ${problem.encoding} et non en UTF8 : la recherche de la médiathèque ne marchera pas. Créez une base en UTF8 (« createdb --encoding=UTF8 --template=template0 »), ${restore}.`;
+        : `base en ${problem.encoding} et non en UTF8 : la recherche de la médiathèque ne marchera pas. Créez une base en UTF8 avec ${LC_CTYPE_ADVICE}, ${restore}.`;
     case "uppercase":
       // T14zg : fournisseur builtin (PostgreSQL 17) : `--lc-ctype` n'y change
       // rien, c'est la locale builtin (`datlocale`) qui compte.
       if (problem.provider === "builtin") {
-        return problem.ctype === null
+        return problem.setting === null
           ? "locale de la base illisible (fournisseur de langue « builtin ») : vérifiez qu'elle ne vaut pas C (« SELECT datlocale FROM pg_database WHERE datname = current_database(); »), sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées."
-          : `base au fournisseur de langue « builtin » avec la locale « ${problem.ctype} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). Créez une base avec « ${CREATEDB} --locale-provider=builtin --builtin-locale=C.UTF-8 » (ou « ${CREATEDB} --locale-provider=libc --locale=C.UTF-8 » ; ${FR_LOCALE_HINT}), ${restore}.`;
+          : `base au fournisseur de langue « builtin » avec la locale « ${problem.setting} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). Créez une base avec « ${CREATEDB} --locale-provider=builtin --builtin-locale=C.UTF-8 ${NEW_DB} » (ou « ${CREATEDB} --locale-provider=libc --locale=C.UTF-8 ${NEW_DB} » ; ${NEW_DB_HINT} ; ${FR_LOCALE_HINT}), ${restore}.`;
       }
-      return problem.ctype === null
+      return problem.setting === null
         ? "réglage LC_CTYPE de la base illisible : vérifiez qu'il ne vaut ni C ni POSIX (« SELECT datctype FROM pg_database WHERE datname = current_database(); »), sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées."
-        : `base avec LC_CTYPE « ${problem.ctype} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). Créez une base avec « ${CREATEDB} --lc-ctype=C.UTF-8 » (${FR_LOCALE_HINT}), ${restore}.`;
+        : `base avec LC_CTYPE « ${problem.setting} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). Créez une base avec ${LC_CTYPE_ADVICE}, ${restore}.`;
   }
 }

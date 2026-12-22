@@ -27,8 +27,8 @@ const RESTORE = "puis restaurez-y une sauvegarde (guide d'installation, « Reven
 // T96a : conseil complété (createdb --template=template0 --encoding=UTF8, C.UTF-8 avant fr_FR.UTF-8).
 const builtinC = (locale: string) =>
   `base au fournisseur de langue « builtin » avec la locale « ${locale} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées ` +
-  "(« CRÈME » ne trouve pas « Crème »). Créez une base avec « createdb --template=template0 --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8 » " +
-  `(ou « createdb --template=template0 --encoding=UTF8 --locale-provider=libc --locale=C.UTF-8 » ; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), ${RESTORE}.`;
+  "(« CRÈME » ne trouve pas « Crème »). Créez une base avec « createdb --template=template0 --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8 <nom_de_la_nouvelle_base> » " +
+  `(ou « createdb --template=template0 --encoding=UTF8 --locale-provider=libc --locale=C.UTF-8 <nom_de_la_nouvelle_base> » ; remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer ; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), ${RESTORE}.`;
 const BUILTIN_ILLISIBLE =
   "locale de la base illisible (fournisseur de langue « builtin ») : vérifiez qu'elle ne vaut pas C " +
   "(« SELECT datlocale FROM pg_database WHERE datname = current_database(); »), " +
@@ -36,7 +36,7 @@ const BUILTIN_ILLISIBLE =
 // T96a : conseil complété (createdb --template=template0 --encoding=UTF8, C.UTF-8 avant fr_FR.UTF-8).
 const libcC = (ctype: string) =>
   `base avec LC_CTYPE « ${ctype} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). ` +
-  `Créez une base avec « createdb --template=template0 --encoding=UTF8 --lc-ctype=C.UTF-8 » (fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), ${RESTORE}.`;
+  `Créez une base avec « createdb --template=template0 --encoding=UTF8 --lc-ctype=C.UTF-8 <nom_de_la_nouvelle_base> » (remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer ; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), ${RESTORE}.`;
 const LIBC_ILLISIBLE =
   "réglage LC_CTYPE de la base illisible : vérifiez qu'il ne vaut ni C ni POSIX (« SELECT datctype FROM pg_database WHERE datname = current_database(); »), " +
   "sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées.";
@@ -55,13 +55,13 @@ describe("casse et valeur du fournisseur", () => {
     // LC_CTYPE C ignoré, locale builtin saine : rien.
     expect(uppercase({ provider, ctype: "C", locale: "C.UTF-8" })).toEqual([]);
     // LC_CTYPE sain, locale builtin C : problème builtin.
-    expect(uppercase({ provider, ctype: "fr_FR.UTF-8", locale: "C" })).toEqual([{ kind: "uppercase", ctype: "C", provider: "builtin" }]);
+    expect(uppercase({ provider, ctype: "fr_FR.UTF-8", locale: "C" })).toEqual([{ kind: "uppercase", setting: "C", provider: "builtin" }]);
     expect(await lignes({ provider, ctype: "POSIX", locale: "C" })).toEqual([builtinC("C")]);
   });
 
   it.each(["c", "C", " c "])("fournisseur libc %j : règle LC_CTYPE, pas de champ provider, conseil libc", async (provider) => {
     const problems = uppercase({ provider, ctype: "POSIX", locale: "C" });
-    expect(problems).toEqual([{ kind: "uppercase", ctype: "POSIX" }]);
+    expect(problems).toEqual([{ kind: "uppercase", setting: "POSIX" }]);
     expect(problems[0]).not.toHaveProperty("provider");
     expect(uppercase({ provider, ctype: "fr_FR.UTF-8", locale: "C" })).toEqual([]);
     expect(await lignes({ provider, ctype: "C", locale: "C.UTF-8" })).toEqual([libcC("C")]);
@@ -79,7 +79,7 @@ describe("casse et valeur du fournisseur", () => {
   it.each<unknown>(["BUILTIN", "builtin", "ICU", "libc", "bb", "x", "", "   ", null, undefined, 98, ["b"], { b: 1 }, "b\u0000", "<b>"])(
     "fournisseur inconnu ou illisible %j : règle libc (LC_CTYPE), jamais le conseil builtin",
     async (provider) => {
-      expect(uppercase({ provider, ctype: "C", locale: "C.UTF-8" })).toEqual([{ kind: "uppercase", ctype: "C" }]);
+      expect(uppercase({ provider, ctype: "C", locale: "C.UTF-8" })).toEqual([{ kind: "uppercase", setting: "C" }]);
       expect(uppercase({ provider, ctype: "fr_FR.UTF-8", locale: "C" })).toEqual([]);
       const lines = await lignes({ provider, ctype: null, locale: "C" });
       expect(lines).toEqual([LIBC_ILLISIBLE]);
@@ -95,7 +95,7 @@ describe("locale builtin", () => {
     [" C ", "C"],
     ["\tc\n", "c"],
   ])("locale %j : problème builtin, valeur montrée %j, conseil --builtin-locale", async (locale, shown) => {
-    expect(uppercase({ provider: "b", locale })).toEqual([{ kind: "uppercase", ctype: shown, provider: "builtin" }]);
+    expect(uppercase({ provider: "b", locale })).toEqual([{ kind: "uppercase", setting: shown, provider: "builtin" }]);
     const lines = await lignes({ provider: "b", locale });
     expect(lines).toEqual([builtinC(shown)]);
     expect(lines[0]).toContain("--builtin-locale=C.UTF-8");
@@ -130,7 +130,7 @@ describe("locale builtin", () => {
     ["65 caractères", "C".repeat(65)],
     ["très longue", `C.UTF-8${"x".repeat(10_000)}`],
   ])("locale %s : illisible, commande qui lit datlocale, valeur jamais recopiée", async (_, locale) => {
-    expect(uppercase({ provider: "b", locale })).toEqual([{ kind: "uppercase", ctype: null, provider: "builtin" }]);
+    expect(uppercase({ provider: "b", locale })).toEqual([{ kind: "uppercase", setting: null, provider: "builtin" }]);
     const lines = await lignes({ provider: "b", ctype: "C", locale });
     expect(lines).toEqual([BUILTIN_ILLISIBLE]);
     expect(lines[0]).not.toMatch(SANS_LIBC);
@@ -145,11 +145,11 @@ describe("locale builtin", () => {
 
   it("problème builtin construit à la main avec une valeur montrable : message builtin, jamais libc", () => {
     for (const ctype of ["C", "c", "valeur-quelconque"]) {
-      const message = databaseProblemMessage({ kind: "uppercase", ctype, provider: "builtin" });
+      const message = databaseProblemMessage({ kind: "uppercase", setting: ctype, provider: "builtin" });
       expect(message).toBe(builtinC(ctype));
       expect(message).not.toMatch(SANS_LIBC);
     }
-    expect(databaseProblemMessage({ kind: "uppercase", ctype: null, provider: "builtin" })).toBe(BUILTIN_ILLISIBLE);
+    expect(databaseProblemMessage({ kind: "uppercase", setting: null, provider: "builtin" })).toBe(BUILTIN_ILLISIBLE);
   });
 });
 
@@ -211,7 +211,10 @@ describe("worker : mêmes lignes builtin", () => {
     expect(lignes.error).toEqual([]);
     expect(lignes.warn).toHaveLength(3);
     expect(lignes.warn[2]).toBe(`Attention : ${builtinC("c")}`);
-    expect(lignes.warn.join("\n")).not.toMatch(/LC_CTYPE|--lc-ctype/);
+    // T97a : le conseil d'encodage (ligne 2) reprend la commande libc `--lc-ctype`
+    // (il ne connaît pas le fournisseur) ; les autres lignes n'en parlent jamais.
+    expect(lignes.warn[1]).toBe(`Attention : ${databaseProblemMessage({ kind: "encoding", encoding: "SQL_ASCII" })}`);
+    expect([lignes.warn[0], lignes.warn[2]].join("\n")).not.toMatch(/LC_CTYPE|--lc-ctype/);
   });
 
   it("locale illisible : une ligne datlocale ; base plus récente : l'avertissement en plus", async () => {
@@ -248,7 +251,7 @@ describe("démarrage de l'app : mêmes lignes builtin", () => {
     expect(warn[2]).toBe(`Attention : ${builtinC("c")}`);
   });
 
-  it("libc en locale C : ligne libc d'avant, mot pour mot", async () => {
+  it("libc en locale C : ligne libc exacte, mot pour mot", async () => {
     vi.stubEnv("DATABASE_URL", URL_PG);
     lireEtat.mockResolvedValue(etat(databaseProblems({ version: "160004", encoding: "UTF8", ctype: "C", provider: "c", locale: null })));
     const warn: string[] = [];
