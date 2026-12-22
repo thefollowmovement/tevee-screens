@@ -72,10 +72,6 @@ const form = (patch: Form = {}): CampaignFormInput => ({
   startDate: "2026-12-01", endDate: "2026-12-31", mode: "replace", mediaIds: [m1.id], screenIds: [s1.id, s3.id], ...patch,
 });
 const rowOf = async (id: string) => (await b.handle.db.select().from(campaigns).where(eq(campaigns.id, id)))[0]!;
-const eventOf = async (id: string) =>
-  (await b.handle.db.select().from(campaignXiboEvents).where(eq(campaignXiboEvents.campaignId, id))).find(
-    (e) => e.displayGroupId === s1.xiboDisplayGroupId,
-  )!.xiboEventId;
 const openAlerts = async () => (await b.handle.db.select().from(alerts)).filter((a) => !a.resolved && a.type === "job_failed");
 
 async function created() {
@@ -88,8 +84,6 @@ async function edit(id: string, patch: Form, afterEachRun?: () => unknown) {
   await runAll(afterEachRun);
   return (await b.handle.db.select().from(jobs).where(eq(jobs.id, job.id)))[0]!;
 }
-/** Xibo répond `[]` (200) sans appliquer la modification. */
-const ignorePut = () => b.mock.control({ type: "http", path: "/api/schedule/*", method: "PUT", body: "[]", contentType: "application/json" });
 const eventOn = async (id: string, screen: typeof screens.$inferSelect) =>
   (await b.handle.db.select().from(campaignXiboEvents).where(eq(campaignXiboEvents.campaignId, id))).find(
     (e) => e.displayGroupId === screen.xiboDisplayGroupId,
