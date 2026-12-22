@@ -283,7 +283,8 @@ describe("QA T92 : ce qui doit toujours bloquer", () => {
         error: LAUNCH_ERROR,
         finishedAt: at,
         createdAt: at,
-        payload: { broadcastId: x!.id, syncRequests: 0, afterFailure: true },
+        // T94 : seules comptent les diffusions dont un passage a pu rester (marque de T72, aucune tâche réussie depuis).
+        payload: { broadcastId: x!.id, syncRequests: 0, afterFailure: true, eventMaybe: true },
       });
     }
     advance(25_000);
