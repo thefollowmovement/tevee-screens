@@ -32,7 +32,7 @@ const REFUS = "Refusé : base PGlite uniquement.";
 const IMPORT_OK = "QA-T99B-IMPORT-OK function";
 
 let dir = "";
-const p = (...parts: string[]) => path.join(dir, ...parts);
+const p = (...parts: string[]): string => path.join(dir, ...parts);
 
 beforeAll(() => {
   dir = mkdtempSync(path.join(tmpdir(), "t99b-qa-lancement-"));
@@ -110,9 +110,9 @@ describe("QA T99b — importé, process.argv[1] choisi", () => {
     });
 
   it.each([
-    ["relatif « ./scripts/e2e-parcours » (sans .ts)", () => "./scripts/e2e-parcours"],
-    ["lien « parcours.ts » vers le script, donné « parcours »", () => p("parcours")],
-    ["lien SANS extension vers le script", () => p("parcours-nu")],
+    ["relatif « ./scripts/e2e-parcours » (sans .ts)", (): string => "./scripts/e2e-parcours"],
+    ["lien « parcours.ts » vers le script, donné « parcours »", (): string => p("parcours")],
+    ["lien SANS extension vers le script", (): string => p("parcours-nu")],
   ] as const)(
     "%s → main() part",
     (_nom, argv1) => {
@@ -125,14 +125,14 @@ describe("QA T99b — importé, process.argv[1] choisi", () => {
   );
 
   it.each([
-    ["extension .mts (fichier absent)", () => path.join(SCRIPTS, "e2e-parcours.mts")],
-    ["extension en majuscules .TS (fichier absent)", () => path.join(SCRIPTS, "e2e-parcours.TS")],
-    ["point final « e2e-parcours. »", () => path.join(SCRIPTS, "e2e-parcours.")],
-    ["le dossier scripts/", () => SCRIPTS],
-    ["barre finale « scripts/e2e-parcours/ »", () => `${path.join(SCRIPTS, "e2e-parcours")}/`],
-    ["un autre fichier e2e-parcours.ts ailleurs, donné sans .ts", () => p("ailleurs", "e2e-parcours")],
-    ["lien cassé sans extension", () => p("casse")],
-    ["texte vide", () => ""],
+    ["extension .mts (fichier absent)", (): string => path.join(SCRIPTS, "e2e-parcours.mts")],
+    ["extension en majuscules .TS (fichier absent)", (): string => path.join(SCRIPTS, "e2e-parcours.TS")],
+    ["point final « e2e-parcours. »", (): string => path.join(SCRIPTS, "e2e-parcours.")],
+    ["le dossier scripts/", (): string => SCRIPTS],
+    ["barre finale « scripts/e2e-parcours/ »", (): string => `${path.join(SCRIPTS, "e2e-parcours")}/`],
+    ["un autre fichier e2e-parcours.ts ailleurs, donné sans .ts", (): string => p("ailleurs", "e2e-parcours")],
+    ["lien cassé sans extension", (): string => p("casse")],
+    ["texte vide", (): string => ""],
   ] as const)(
     "%s → main() ne part pas",
     (_nom, argv1) => {
