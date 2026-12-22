@@ -9,17 +9,16 @@
 // doit intervenir »), alors que le passage était bien à ce client.
 // Limite gardée (docs/decisions.md, T95) : un refus de Xibo alors qu'il a créé
 // le passage dans la même demande n'est pas reconnu.
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextId } from "../../mock-xibo/state";
 import { translate } from "@/i18n";
 import { setClientActive } from "@/server/admin/management";
 import { createDataAccess, type DataAccess } from "@/server/auth";
 import { jobs, media, screens } from "@/server/db/schema";
-import { expressOverview } from "@/server/express/overview";
 import { createExpressBroadcast } from "@/server/express/service";
 import { assignScreen } from "@/server/screens/assignment";
-import { scheduleExpressCleanups } from "./jobs/express";
+import { expressWorkerHelpers } from "@/test-utils/express-worker";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { PREPARATION_BLOCKED } from "./jobs/prepare-screen";
 import { runNextJob } from "./jobs/runner";
@@ -31,18 +30,8 @@ let visuel = "";
 const db = () => b.handle.db;
 const now = () => b.deps.now();
 
-async function runAll() {
-  let n = 0;
-  while (await runNextJob(b.deps, JOB_HANDLERS)) if (++n > 300) throw new Error("boucle ?");
-  return n;
-}
-async function settle() {
-  for (let i = 0; i < 10; i++) {
-    const created = await scheduleExpressCleanups(b.deps);
-    if ((await runAll()) === 0 && created === 0) return;
-  }
-  throw new Error("boucle ?");
-}
+const helpers = expressWorkerHelpers(() => b, () => data);
+const { runAll, settle, flashOn, hideExpressEvents } = helpers;
 
 beforeEach(async () => {
   b = await createBench({ jobRetryBaseMs: 0 }, { collectDelayMs: 0 });
@@ -73,40 +62,19 @@ afterEach(async () => {
 afterAll(closeSharedDatabase);
 
 const SCREENS = () => [b.ids.screen1, b.ids.screen3];
-async function flashOfA() {
-  const rows = await db().select().from(screens).where(inArray(screens.id, SCREENS()));
-  const groups = rows.map((s) => s.xiboDisplayGroupId!);
-  return [...b.mock.state.events.values()].filter((e) => Number(e.isPriority) > 0 && e.displayGroupIds.some((g) => groups.includes(g)));
-}
+const flashOfA = () => flashOn(SCREENS());
 /** Xibo refuse de retirer les passages express présents. */
 async function flashDown() {
   for (const e of await flashOfA()) b.mock.control({ type: "http", method: "DELETE", path: `/api/schedule/${e.eventId}`, status: 500, times: 1_000_000 });
 }
-async function seen(id: string) {
-  const all = await expressOverview(b.ctx.a, { data, now: now(), locale: "fr" });
-  return [...all.current, ...all.upcoming, ...all.recent].find((x) => x.id === id);
-}
+/** La diffusion telle que A la voit. */
+const seen = (id: string) => helpers.seen(b.ctx.a, id);
+/** Tâche de lancement (tri sur la seule date de création, comme avant T97b : pas `jobsOf`, qui départage aussi par numéro). */
 const launchJob = async (broadcastId: string) =>
   (await db().select().from(jobs).where(and(eq(jobs.type, "sync_express"), sql`${jobs.payload} ->> 'broadcastId' = ${broadcastId}`)).orderBy(jobs.createdAt))[0]!;
-async function lastPrepare(screenId: string) {
-  const [j] = await db()
-    .select()
-    .from(jobs)
-    .where(and(eq(jobs.type, "prepare_screen"), sql`${jobs.payload} ->> 'screenId' = ${screenId}`))
-    .orderBy(desc(jobs.createdAt), desc(jobs.id))
-    .limit(1);
-  return j!;
-}
+const lastPrepare = async (screenId: string) => (await helpers.lastPrepare(screenId))!;
 const launch = () =>
   createExpressBroadcast(b.ctx.a, { mediaId: visuel, screenIds: SCREENS(), endsAt: new Date(now().getTime() + 6 * 3_600_000) }, { data, now: now() });
-
-/** Xibo ne montre plus les passages express (relecture « passage perdu ? ») tant que `hidden.on`. */
-function hideExpressEvents() {
-  const hidden = { on: true };
-  const list = b.xibo.listScheduleEvents.bind(b.xibo);
-  vi.spyOn(b.xibo, "listScheduleEvents").mockImplementation(async (filter) => (hidden.on && filter?.campaignId !== undefined ? [] : list(filter)));
-  return hidden;
-}
 
 describe("T95 : marque « passage peut-être créé », retirée seulement si l'on est sûr", () => {
   it("réponse perdue (passage créé), puis passage invisible et création refusée : la marque reste ; « passe peut-être » ; la préparation de deux écrans passe", async () => {
