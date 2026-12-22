@@ -127,7 +127,7 @@ test.describe("QA T16c2 : téléphone 360 px, états d'erreur en anglais", () =>
         await expect(page.locator("html"), path).toHaveAttribute("lang", "en");
         await expect(banner, path).toBeVisible();
         await expectFits(page, `admin espace ${path}`);
-        await expectNoFrench(page, `admin espace ${path}`, [/Boulangerie Martin/g, /Petit-déjeuner/g, /Français/g, /Croissants du jour[^\n]*/g, /Caisse/g, /Pâtisserie[^\n]*/g, /Café \+ croissant 3 €/g]);
+        await expectNoFrench(page, `admin espace ${path}`, [/Boulangerie Martin/g, /Petit-déjeuner/g, /Français/g, /Croissants du jour[^\n]*/g, /Caisse/g, /Pâtisserie[^\n]*/g]);
         if (path === "/campagnes") {
           // Reprise C : « from » une seule fois dans « In plain words » (campagne de démonstration « Petit-déjeuner »).
           const plain = (await page.locator("main").innerText()).match(/In plain words: [^\n]*/g) ?? [];

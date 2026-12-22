@@ -44,6 +44,7 @@ export const MIGRATIONS_FOLDER =
  * Choisit la base à partir de `DATABASE_URL` (vérifiée par `checkDatabaseUrl`) :
  * - absente ou vide, `pglite:` ou `pglite:memory` (hors production) → PGlite en mémoire ;
  * - `pglite:<dossier>` → PGlite stocké dans ce dossier (ex. `pglite:./.pglite/dev`) ;
+ *   règle détaillée dans `pgliteDataDir` (même règle que `checkDatabaseUrl`) ;
  * - `postgres://…` ou `postgresql://…` → PostgreSQL.
  * Toute autre valeur, ou une base en mémoire (absente comprise) en production, est refusée
  * (`DatabaseConfigError`, message sans le mot de passe).

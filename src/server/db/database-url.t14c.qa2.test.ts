@@ -87,7 +87,16 @@ describe("QA T14c tour 2 — propriété : jamais « acceptée en production ET 
   });
 
   it.each(VARIANTES)("%j : checkDatabaseUrl et resolveDatabaseTarget appliquent la même règle (hors production)", (valeur) => {
-    const nettoyee = checkDatabaseUrl(valeur, "development");
+    // T14zf : attente changée (limite corrigée), décision du Chef : une valeur
+    // refusée par checkDatabaseUrl l'est aussi par resolveDatabaseTarget.
+    let nettoyee: string;
+    try {
+      nettoyee = checkDatabaseUrl(valeur, "development");
+    } catch (error) {
+      expect(error).toBeInstanceOf(DatabaseConfigError);
+      expect(() => resolveDatabaseTarget(valeur, "development")).toThrow(DatabaseConfigError);
+      return;
+    }
     expect(resolveDatabaseTarget(valeur, "development")).toEqual({ kind: "pglite", dataDir: pgliteDataDir(nettoyee) });
   });
 

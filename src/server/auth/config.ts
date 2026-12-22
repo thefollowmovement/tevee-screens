@@ -2,6 +2,10 @@
 // serveur (src/instrumentation.ts) et à la création de better-auth.
 // Pas d'import "server-only" ici : ce module est aussi chargé par
 // l'instrumentation de Next, hors du rendu React. Il ne contient aucun secret.
+// T14zf : les refus de production lisent NODE_ENV sans tenir compte de la casse
+// ni des espaces (`isProductionEnv`) ; l'avertissement TRUSTED_PROXY_HOPS garde
+// la comparaison exacte (avertissement, pas refus).
+import { isProductionEnv } from "../node-env";
 
 const DEV_SECRET = "secret-de-dev-tevee-screens-jamais-en-production-0000";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -15,7 +19,7 @@ type Env = Record<string, string | undefined>;
  */
 export function resolveSecret(value: string | undefined, nodeEnv: string | undefined = process.env.NODE_ENV): string {
   const secret = value?.trim() ?? "";
-  if (nodeEnv === "production") {
+  if (isProductionEnv(nodeEnv)) {
     if (secret.length < 32 || secret === "change-moi") {
       throw new Error(
         "BETTER_AUTH_SECRET manquant ou trop court (32 caractères minimum) : générez une valeur aléatoire, par exemple avec « openssl rand -base64 32 ».",
@@ -37,14 +41,14 @@ export function resolveBaseURL(
   nodeEnv: string | undefined = process.env.NODE_ENV,
   allowHttpLocal = process.env.AUTORISER_HTTP_LOCAL === "1",
 ): string {
-  const raw = value?.trim() || (nodeEnv === "production" ? "" : "http://localhost:3000");
+  const raw = value?.trim() || (isProductionEnv(nodeEnv) ? "" : "http://localhost:3000");
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
     throw new Error("BETTER_AUTH_URL manquant ou invalide : indiquez l'adresse publique de l'app, par exemple « https://ecrans.example.com ».");
   }
-  if (nodeEnv === "production" && url.protocol !== "https:") {
+  if (isProductionEnv(nodeEnv) && url.protocol !== "https:") {
     const local = url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname) && allowHttpLocal;
     if (!local) {
       throw new Error(
