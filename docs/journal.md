@@ -2,6 +2,34 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-22 11:20 — Session automatique
+- J'ai relu une par une les vieilles notes du grand ticket **T14** (durcissement) contre le code actuel : 20 sur 21 étaient déjà réglées par d'autres tickets. La dernière est traitée aujourd'hui (T14zf). **T14 est donc terminé** : ce qui reste dans sa section, ce sont des limites acceptées (écrites dans `docs/decisions.md`) ou des questions qui vous attendent.
+- Tickets fusionnés (2) : **T14zf** (commit de fusion 17e9307, 2 tours) et **T14zg** (commit de fusion 22a5bfe, 1 tour). À la fin, relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux.
+  - **T14zf — une adresse de base de données mal choisie est refusée tout de suite, avec un message clair.**
+    - Certaines adresses `pglite:` ne marchent que dans un navigateur (`pglite:idb://…` et deux autres), et `pglite:file://` sans dossier ne marche nulle part. Avant, elles étaient acceptées, puis le démarrage plantait avec un message incompréhensible. Maintenant, refus immédiat : « ce type de stockage ne marche que dans un navigateur » ou « il manque le dossier », avec un exemple d'adresse correcte. Le message ne recopie jamais l'adresse (elle peut contenir un mot de passe).
+    - `NODE_ENV` écrit « Production » (majuscule) ou avec des espaces compte maintenant comme « production » pour les contrôles de démarrage (base, clé de signature, adresse en https). C'est plus strict qu'avant, jamais moins.
+    - Au passage : les commandes `db:migrate`, `db:seed` et `create-admin` savent maintenant créer le dossier d'une base `pglite:file://./dossier/base` (avant : un dossier parasite « file: » et une erreur). Cela ne sert qu'en local et pour les tests.
+    - Premier tour refusé par le relecteur : un ancien test avait été adapté trop largement (il aurait laissé passer d'autres refus à tort). Resserré au tour 2.
+  - **T14zg — petites reprises de T14zd et T14ze (vérification de la base pour la recherche de la médiathèque).**
+    - Si la base de production est en PostgreSQL 17 avec le fournisseur de langue « builtin » et la locale « C », le conseil affiché (journal et encadré de `/admin`) était faux. Il propose maintenant `--locale-provider=builtin --builtin-locale=C.UTF-8` (ou `--locale-provider=libc --locale=fr_FR.UTF-8`). Pour une base « libc » (le cas habituel), rien ne change d'un mot.
+    - Côté tests seulement : un message d'aide écrit deux fois l'est maintenant une seule fois, et un test vidéo vérifie lui-même son échantillon.
+- **Vérification** : suite complète lancée ici sur les deux tickets réunis : 904 fichiers, 16 187 tests réussis, aucun rouge ; lint, types et construction verts. Après le tour 2 de T14zf : 94 fichiers concernés relancés, tous verts ; lint, types et construction verts. La QA a cassé exprès le code 31 fois en tout ; les tests l'ont vu à chaque fois.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T14zf : j'ai autorisé l'adaptation de 3 anciens tests qui vérifiaient justement l'ancienne limite (« accepté puis plante ») : ils attendent maintenant le refus clair. Le reste de ces tests n'a pas changé (contrôlé par le relecteur au tour 2).
+  - T14zf : les cookies `Secure` et l'avertissement sur le proxy gardent la comparaison exacte de `NODE_ENV` (ils ne sont pas des refus de démarrage). Écrit dans `docs/decisions.md`.
+  - T14zg : j'ai autorisé l'ajout d'un champ (`provider: "builtin"`) dans 18 attentes des tests T14zd ; aucune attente n'est devenue moins exigeante.
+  - Petites remarques restantes : section « T14zf et T14zg — reprises » du backlog, sans urgence.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : les six de l'entrée du 2026-12-21 18:23 restent ouvertes (« Revérifier » partiel, Docker ou systemd, sauvegardes hors du serveur, surveillance de `/api/sante`, invitations par e-mail, `node --import tsx`), plus T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau (ces deux tickets ne parlent pas à Xibo). Toujours valables : les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle.
+- **À vérifier aussi, sur le serveur de production (sans Xibo)** :
+  1. Après la mise à jour, redémarrer `tevee-app` et le worker avec la `DATABASE_URL` habituelle (`postgres://…`) : ils doivent démarrer comme avant, sans message « DATABASE_URL ».
+  2. Regarder la valeur de `NODE_ENV` dans la configuration des services : si elle est écrite autrement que `production` en minuscules, les contrôles de production s'appliquent maintenant (clé de signature et adresse en https obligatoires). Le dire si ça bloque.
+  3. Toujours valable : la requête PostgreSQL de l'entrée du 2026-12-22 08:15 (version, encodage, `datctype`, `datlocprovider`). Si `datlocprovider` vaut `b` (PostgreSQL 17, « builtin ») : lancer aussi `SELECT datlocale FROM pg_database WHERE datname = current_database();` et `createdb --help | grep -i locale`, et nous envoyer le résultat (les nouvelles options n'ont pas pu être essayées ici, faute de PostgreSQL 17).
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : plus rien d'« À faire » qui ne dépende pas de vous (T19b, T30b, T41 attendent vos réponses). La prochaine session pourra faire un ticket de petites reprises (sections « T95 », « T14zd et T14ze », « T14zf et T14zg — reprises » du backlog).
+
 ## 2026-12-22 08:15 — Session automatique
 - J'ai découpé le grand ticket T14 (durcissement) : beaucoup de ses vieilles notes étaient déjà traitées par d'autres tickets. J'en ai tiré deux petits tickets, faits en parallèle.
 - Tickets fusionnés (2) : **T14zd** (commit de fusion 80eee7d) et **T14ze** (commit de fusion 441a129). Chacun en 2 tours ; à la fin, relecteur **APPROUVÉ** et QA **VALIDÉ** pour les deux.
