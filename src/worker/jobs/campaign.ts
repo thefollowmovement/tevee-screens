@@ -670,6 +670,8 @@ async function cleanupAfterStop(c: Ctx, wanted: string | null): Promise<void> {
   if (wanted === null || (key !== null && mediaOfKey(key) === mediaOfKey(wanted))) {
     // Layouts du contenu actuel : les premiers de la liste, un par média de la clé (`ensureContent`).
     // Contenu d'avant T22 : tous les layouts notés sont les siens.
+    // T94 : cet ordre (contenu actuel EN TÊTE, anciens layouts après) est posé par `ensureContent`
+    // (T93) ; le changer là-bas ferait effacer ici le contenu actuel.
     const count = key?.startsWith(`${CONTENT_FORMAT}:`) ? key.split(",").length : layoutIds.length;
     const current = layoutIds.slice(0, count);
     if (current.length === layoutIds.length && previous.length === 0) return;
@@ -1002,10 +1004,16 @@ async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboSchedule
   const contentIn = (rows: XiboScheduleEvent[], u: UpdatedEvent) => readContent(rowsOf(rows, u.eventId));
   /** Le visuel demandé est-il clairement relu ? */
   const taken = (rows: XiboScheduleEvent[], u: UpdatedEvent) => contentIn(rows, u) === String(u.wanted.campaignId);
-  /** T91 : événements dont le visuel change, sans que la première lecture montre le visuel demandé. */
+  /**
+   * T91 : événements dont le visuel change, sans que la première lecture montre le visuel demandé.
+   * T94 : une ligne lue avant qui ne montre pas clairement le visuel demandé suffit (avant : les
+   * lignes d'avant devaient s'accorder sur un même ancien visuel). Lignes contradictoires ou
+   * illisibles : l'ancien visuel est peut-être encore à l'écran, l'effacer sans preuve pourrait le
+   * vider. Horaire seul (toutes les lignes d'avant montrent déjà le visuel demandé) : inchangé.
+   */
   const doubtful = updated.filter((u) => {
-    const old = readContent(u.before);
-    return old !== undefined && old !== String(u.wanted.campaignId) && !taken(read, u);
+    const wanted = String(u.wanted.campaignId);
+    return u.before.some((row) => readXiboId(row.campaignId)?.toString() !== wanted) && !taken(read, u);
   });
   const unchanged = updated.filter((u) => keptValues(u.before, rowsOf(read, u.eventId), u.wanted, null).length > 0);
   if (unchanged.length === 0 && doubtful.length === 0) return true;
@@ -1304,6 +1312,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       // T91 : visuel non vérifié → pas de ménage. Les anciennes campagnes Xibo restent notées en base
       // (`xiboPreviousCampaigns`), les anciens layouts aussi, après ceux du contenu actuel
       // (`ensureContent`, T93) : le prochain ménage retire tout.
+      // T94 : `cleanupAfterStop` garde les premiers (un par média de la clé) et retire le reste.
       await steps.skip("cleanup");
       return succeeded;
     }

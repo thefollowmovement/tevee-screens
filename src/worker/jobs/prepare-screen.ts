@@ -62,7 +62,14 @@
 //   rien (alerte admin).
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { SUSPEND_STEP_KEY, SUSPEND_WORKER_LABELS } from "@/server/admin/prepare-status";
-import { hasActiveExpressJob, lastExpressJobFailed, NotFoundError, type Screen } from "@/server/auth";
+import {
+  EXPRESS_EVENT_MAYBE_KEY,
+  expressJobOfBroadcast,
+  hasActiveExpressJob,
+  lastExpressJobFailed,
+  NotFoundError,
+  type Screen,
+} from "@/server/auth";
 import { campaigns, campaignXiboEvents, expressBroadcasts, expressBroadcastScreens, jobs, screens, type JobStep } from "@/server/db/schema";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
 import {
@@ -360,8 +367,26 @@ async function clientEventIds(c: Ctx): Promise<Set<number>> {
   return new Set([...fromCampaigns, ...fromExpress].map((r) => r.id).filter((id): id is number => id !== null));
 }
 
-/** T92 : diffusions express de cet écran dont le retrait est lu au plus (les plus récentes). */
+/**
+ * T92 : diffusions express de cet écran dont les objets Xibo sont lus au plus
+ * (les plus récentes) : nombre de requêtes borné. Au-delà, un passage inconnu
+ * bloque la préparation, sans rien supprimer.
+ */
 const PENDING_EXPRESS_MAX = 20;
+
+/**
+ * T94 : une tâche de la diffusion a demandé la création de son passage sans en
+ * recevoir la confirmation (marque T72), et aucune tâche n'a réussi depuis
+ * (même règle que l'affichage « passe peut-être » : une tâche réussie a
+ * enregistré le passage, ou tout retiré). Sans elle, la diffusion n'a laissé
+ * aucun passage inconnu dans Xibo : elle ne compte pas dans la limite.
+ */
+const expressEventMaybeLeft = sql`EXISTS (
+  SELECT 1 FROM ${jobs} j WHERE ${expressJobOfBroadcast} AND j.payload ->> ${EXPRESS_EVENT_MAYBE_KEY}::text = 'true'
+    AND NOT EXISTS (
+      SELECT 1 FROM ${jobs} k WHERE k.type = 'sync_express' AND k.client_id = j.client_id
+        AND k.payload ->> 'broadcastId' = j.payload ->> 'broadcastId' AND k.status = 'succeeded'
+        AND (k.created_at, k.id) >= (j.created_at, j.id)))`;
 
 /**
  * T92 : campagnes Xibo des diffusions express de CE client sur CET écran dont
@@ -369,6 +394,9 @@ const PENDING_EXPRESS_MAX = 20;
  * cours). Exemple : lancement « en échec » dont Xibo a créé le passage sans
  * que la réponse arrive, puis retrait refusé. Lectures seules ; dossier et
  * diffusions du client de la tâche, jamais d'un autre.
+ * T94 : seulement celles qui ont pu laisser un passage inconnu
+ * (`expressEventMaybeLeft`) ; les autres (jamais créées, ou retirées) ne
+ * prennent plus de place dans la limite.
  */
 async function pendingExpressCampaigns(c: Ctx, folderId: number): Promise<Set<number>> {
   const { deps, job } = c.run;
@@ -382,6 +410,7 @@ async function pendingExpressCampaigns(c: Ctx, folderId: number): Promise<Set<nu
         eq(expressBroadcasts.clientId, job.clientId),
         eq(expressBroadcastScreens.screenId, c.screen.id),
         sql`(${lastExpressJobFailed} OR ${hasActiveExpressJob})`,
+        expressEventMaybeLeft,
       ),
     )
     .orderBy(desc(expressBroadcasts.createdAt), desc(expressBroadcasts.id))

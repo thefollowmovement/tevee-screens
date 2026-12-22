@@ -183,9 +183,8 @@ const ownershipOf = (c: Ctx, folderId: number): Ownership => ({
  */
 async function xiboObjects(c: Ctx, folderId: number | null, xiboMediaId: number | null) {
   const name = expressLayoutName(c.broadcast.id);
-  const playlists = folderId === null ? [] : await findDedicatedPlaylists(c.xibo, folderId, name, (n) => n === name);
-  const layouts: XiboLayoutUsage[] = [];
-  for (const p of playlists) layouts.push(...(await layoutsOfPlaylist(c.xibo, p.playlistId, ownershipOf(c, folderId!))));
+  const { playlists, layouts } =
+    folderId === null ? { playlists: [], layouts: [] } : await dedicatedObjects(c.xibo, folderId, name, ownershipOf(c, folderId));
   const legacy = await findLegacyLayouts(c.xibo, {
     name,
     folderId,
@@ -195,6 +194,19 @@ async function xiboObjects(c: Ctx, folderId: number | null, xiboMediaId: number 
     warn: warnOf(c),
   });
   return { playlists, layouts, legacy };
+}
+
+/**
+ * Playlists dédiées de la diffusion (nom stable `name`, dossier `folderId` du
+ * client) et layouts à nous qui les diffusent (`ownership`). Commun au retrait
+ * (`xiboObjects`) et à la préparation d'un écran (`expressCampaignIds`, T94).
+ * Lectures seules.
+ */
+async function dedicatedObjects(xibo: XiboClient, folderId: number, name: string, ownership: Ownership) {
+  const playlists = await findDedicatedPlaylists(xibo, folderId, name, (n) => n === name);
+  const layouts: XiboLayoutUsage[] = [];
+  for (const p of playlists) layouts.push(...(await layoutsOfPlaylist(xibo, p.playlistId, ownership)));
+  return { playlists, layouts };
 }
 
 /**
@@ -212,11 +224,8 @@ export async function expressCampaignIds(
 ): Promise<number[]> {
   const name = expressLayoutName(broadcastId);
   const ownership: Ownership = { folderId, matches: named(name), exact: exactly(name), warn };
-  const ids: number[] = [];
-  for (const p of await findDedicatedPlaylists(xibo, folderId, name, (n) => n === name)) {
-    for (const l of await layoutsOfPlaylist(xibo, p.playlistId, ownership)) if (l.campaignId !== undefined) ids.push(l.campaignId);
-  }
-  return ids;
+  const { layouts } = await dedicatedObjects(xibo, folderId, name, ownership);
+  return layouts.flatMap((l) => (l.campaignId === undefined ? [] : [l.campaignId]));
 }
 
 /**
