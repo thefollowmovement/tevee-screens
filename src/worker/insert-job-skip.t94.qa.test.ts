@@ -92,7 +92,7 @@ describe("QA T94 (3) : skipIfTaken, cible exacte de l'index (PGlite)", () => {
       attempts: j!.attempts,
       steps: j!.steps,
     });
-    expect(pick(skip)).toEqual(pick(plain));
+    expect(pick(skip!)).toEqual(pick(plain));
     expect(skip!.createdByRole).toBe("client");
     expect(skip!.createdAt.getTime()).toBeGreaterThanOrEqual(plain.createdAt.getTime());
     expect(skip!.id).not.toBe(plain.id);
