@@ -109,11 +109,9 @@ describe("worker", () => {
     expect(await checkPostgresDatabase(URL_PG, logger, workerLit(500))).toMatch(/^Le worker ne démarre pas\. La base de données est en retard/);
   });
 
-  // DÉFAUT : la lecture des réglages partage le délai de la lecture des
-  // migrations (Promise.race dans readPostgresMigrationState). Si elle ne
-  // répond pas, tout l'état est perdu et le worker REFUSE de démarrer, alors
-  // que les migrations ont été lues et sont à jour (critères 2 et 4).
-  it.fails("réglages qui ne répondent jamais : le worker démarre quand même (une ligne au journal)", async () => {
+  // Corrigé au tour 2 : les réglages ont leur propre limite (le temps restant
+  // du budget) ; leur silence ne fait plus perdre l'état des migrations.
+  it("réglages qui ne répondent jamais : le worker démarre quand même (une ligne au journal)", async () => {
     banc.reglages = jamais;
     const { lignes, logger } = journal();
     const raison = await checkPostgresDatabase(URL_PG, logger, workerLit(150));
@@ -151,11 +149,8 @@ describe("app (instrumentation)", () => {
     expect(avertissements).toEqual([]);
   });
 
-  // DÉFAUT (même cause) : la base est en retard, ce que la lecture des
-  // migrations a bien vu, mais les réglages ne répondent pas : le délai
-  // emporte tout, et l'app démarre sur une base en retard au lieu de s'arrêter
-  // (régression du comportement T63).
-  it.fails("base en retard ET réglages qui ne répondent jamais : arrêt comme avant (T63)", async () => {
+  // Corrigé au tour 2 : base en retard → les réglages ne sont pas lus.
+  it("base en retard ET réglages qui ne répondent jamais : arrêt comme avant (T63)", async () => {
     banc.late = true;
     banc.reglages = jamais;
     expect((await appDemarre()).mock.calls).toEqual([[1]]);

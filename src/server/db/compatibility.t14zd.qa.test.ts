@@ -246,11 +246,14 @@ describe.skipIf(!POSTGRES_BIN)("vrai PostgreSQL : cas limites", () => {
       `create database base_icu owner ${pg.utilisateur} template template0 encoding 'UTF8' locale_provider icu icu_locale 'fr' lc_ctype 'C' lc_collate 'C'`,
     );
     await pg.creerBase("base_a_jour");
-    await executer("base_a_jour", [
-      "create schema drizzle",
-      "create table drizzle.__drizzle_migrations (id serial primary key, hash text not null, created_at bigint)",
-      `insert into drizzle.__drizzle_migrations (hash, created_at) values ('x', ${Math.max(...EXPECTED_MIGRATIONS)})`,
-    ]);
+    // Toutes à jour (T63) : sur une base en retard, les réglages ne sont pas lus (tour 2).
+    for (const base of ["base_a_jour", "base_posix", "base_latin1", "base_icu"]) {
+      await executer(base, [
+        "create schema drizzle",
+        "create table drizzle.__drizzle_migrations (id serial primary key, hash text not null, created_at bigint)",
+        `insert into drizzle.__drizzle_migrations (hash, created_at) values ('x', ${Math.max(...EXPECTED_MIGRATIONS)})`,
+      ]);
+    }
   }, 90_000);
   afterAll(() => pg?.arreter());
 
@@ -291,14 +294,14 @@ describe.skipIf(!POSTGRES_BIN)("vrai PostgreSQL : cas limites", () => {
     expect(state.compatibility).toEqual({ ok: true, problems: [{ kind: "uppercase", ctype: "C" }] });
   });
 
-  // Non bloquant : base ICU (fournisseur de langue « icu ») avec un LC_CTYPE à
-  // C. lower() suit alors ICU et passe bien « È » en « è » : l'avertissement
-  // « majuscules accentuées » est un faux positif. Documenté, pas corrigé ici.
-  it("base ICU avec LC_CTYPE C : lower marche, et l'avertissement est un faux positif (constat)", async () => {
+  // Base ICU (fournisseur de langue « icu ») avec un LC_CTYPE à C : lower()
+  // suit ICU et passe bien « È » en « è ». Constat du tour 1 (faux
+  // avertissement) corrigé au tour 2 : le fournisseur est lu, rien à signaler.
+  it("base ICU avec LC_CTYPE C : lower marche, et rien n'est signalé (constat)", async () => {
     expect((await executer("base_icu", ["select lower('CRÈME') as l"]))[0]).toEqual([{ l: "crème" }]);
     expect((await readPostgresMigrationState(pg.url("base_icu"))).compatibility).toEqual({
       ok: true,
-      problems: [{ kind: "uppercase", ctype: "C" }],
+      problems: [],
     });
   });
 

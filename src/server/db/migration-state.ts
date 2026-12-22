@@ -53,12 +53,30 @@ export async function readMigrationState(query: QueryRows): Promise<MigrationSta
  */
 export type PostgresDatabaseState = MigrationState & { compatibility?: CompatibilityCheck };
 
+/** `work`, ou l'erreur ETIMEDOUT s'il n'a pas répondu après `ms` (≤ 0 : tout de suite). */
+async function withinMs<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error("Délai dépassé."), { code: "ETIMEDOUT" })), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * État des migrations d'une base PostgreSQL, sur une connexion à part fermée
  * aussitôt. Jamais plus long que `timeoutMs` ; lève l'erreur de connexion.
- * T14zd : lit aussi la compatibilité ; sa panne ne fait pas lever (`ok: false`).
+ *
+ * T14zd : lit aussi la compatibilité, sauf si la base est en retard (on
+ * s'arrête de toute façon). Seule la lecture des migrations peut faire lever ;
+ * celle des réglages a le temps qui RESTE du même budget (le pire cas ne
+ * s'allonge pas) et sa panne ou son délai dépassé donnent `ok: false`.
  */
 export async function readPostgresMigrationState(url: string, timeoutMs = 10_000): Promise<PostgresDatabaseState> {
+  const deadline = Date.now() + timeoutMs;
   const client = postgres(url, {
     max: 1,
     connect_timeout: Math.max(1, Math.ceil(timeoutMs / 1000)),
@@ -66,19 +84,15 @@ export async function readPostgresMigrationState(url: string, timeoutMs = 10_000
     prepare: false,
     onnotice: () => {},
   });
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(Object.assign(new Error("Délai dépassé."), { code: "ETIMEDOUT" })), timeoutMs);
-  });
   try {
     const query: QueryRows = async (text) => [...(await client.unsafe(text))];
-    const read = async (): Promise<PostgresDatabaseState> => {
-      const state = await readMigrationState(query);
-      return { ...state, compatibility: await checkDatabaseCompatibility(query) };
-    };
-    return await Promise.race([read(), timeout]);
+    const state = await withinMs(readMigrationState(query), timeoutMs);
+    if (state.status === "late") return state;
+    const compatibility = await withinMs(checkDatabaseCompatibility(query), deadline - Date.now()).catch(
+      (error: unknown): CompatibilityCheck => ({ ok: false, error }),
+    );
+    return { ...state, compatibility };
   } finally {
-    clearTimeout(timer);
     await client.end({ timeout: 0 }).catch(() => {});
   }
 }

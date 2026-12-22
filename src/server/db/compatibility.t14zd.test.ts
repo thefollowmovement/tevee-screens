@@ -13,7 +13,7 @@ import {
   type DatabaseProblem,
   type DatabaseSettings,
 } from "./compatibility";
-import { compatibilityLogLines, readPostgresMigrationState } from "./migration-state";
+import { compatibilityLogLines, EXPECTED_MIGRATIONS, readPostgresMigrationState } from "./migration-state";
 
 const OK: DatabaseSettings = { version: "160004", encoding: "UTF8", ctype: "fr_FR.UTF-8" };
 const kinds = (settings: Partial<DatabaseSettings>) => databaseProblems({ ...OK, ...settings }).map((p) => p.kind);
@@ -71,6 +71,27 @@ describe("règles (valeurs injectées)", () => {
 
   it.each([null, undefined, "", " ", 0, "fr_FR.UTF-8\u0000", "<b>C</b>"])("LC_CTYPE illisible %j → problème à vérifier", (ctype) => {
     expect(databaseProblems({ ...OK, ctype })).toEqual([{ kind: "uppercase", ctype: null }]);
+  });
+
+  // Tour 2 : fournisseur de langue (datlocprovider, PostgreSQL 15+).
+  it.each([
+    ["i", "C", undefined, []],
+    ["I", "POSIX", undefined, []],
+    ["i", null, undefined, []],
+    ["c", "C", undefined, [{ kind: "uppercase", ctype: "C" }]],
+    ["c", "fr_FR.UTF-8", undefined, []],
+    [null, "C", undefined, [{ kind: "uppercase", ctype: "C" }]],
+    [undefined, "POSIX", undefined, [{ kind: "uppercase", ctype: "POSIX" }]],
+    ["x", "C", undefined, [{ kind: "uppercase", ctype: "C" }]],
+    ["i\u0000", "C", undefined, [{ kind: "uppercase", ctype: "C" }]],
+    ["b", "C", "C", [{ kind: "uppercase", ctype: "C" }]],
+    ["b", "fr_FR.UTF-8", "c", [{ kind: "uppercase", ctype: "c" }]],
+    ["b", "C", "C.UTF-8", []],
+    ["b", "C", "PG_UNICODE_FAST", []],
+    ["b", "C", null, [{ kind: "uppercase", ctype: null }]],
+    ["b", "C", "<C>", [{ kind: "uppercase", ctype: null }]],
+  ])("fournisseur %j, LC_CTYPE %j, locale %j → %j", (provider, ctype, locale, expected) => {
+    expect(databaseProblems({ ...OK, ctype, provider, locale })).toEqual(expected);
   });
 
   it("tout faux : les trois problèmes, dans l'ordre version, encodage, majuscules", () => {
@@ -156,6 +177,12 @@ describe.skipIf(!POSTGRES_BIN)("vrai PostgreSQL (grappe créée en LC_ALL=C)", (
     await pg.creerBase("base_c");
     await pg.admin(`create database base_c_utf8 owner ${pg.utilisateur} template template0 encoding 'UTF8' lc_ctype 'C.UTF-8' lc_collate 'C'`);
     await pg.admin(`create database base_ascii owner ${pg.utilisateur} template template0 encoding 'SQL_ASCII' lc_ctype 'C' lc_collate 'C'`);
+    // Bases à jour (T63) : sur une base en retard, les réglages ne sont pas lus (tour 2).
+    for (const base of ["base_c", "base_c_utf8", "base_ascii"]) {
+      await lire(base, "create schema drizzle");
+      await lire(base, "create table drizzle.__drizzle_migrations (id serial primary key, hash text not null, created_at bigint)");
+      await lire(base, `insert into drizzle.__drizzle_migrations (hash, created_at) values ('x', ${Math.max(...EXPECTED_MIGRATIONS)})`);
+    }
   }, 60_000);
   afterAll(() => pg?.arreter());
 
@@ -182,6 +209,13 @@ describe.skipIf(!POSTGRES_BIN)("vrai PostgreSQL (grappe créée en LC_ALL=C)", (
   it("base en C.UTF-8 : rien à signaler, et lower passe bien « È » en « è »", async () => {
     expect(await lire("base_c_utf8", "select lower('CRÈME') as l")).toEqual([{ l: "crème" }]);
     expect((await readPostgresMigrationState(pg.url("base_c_utf8"))).compatibility).toEqual({ ok: true, problems: [] });
+  });
+
+  it("fournisseur et locale lus sans erreur quelle que soit la version (colonnes absentes avant 15 et 17)", async () => {
+    const [row] = await lire("base_c", DATABASE_SETTINGS_QUERY);
+    const [{ v }] = (await lire("base_c", "select current_setting('server_version_num')::int as v")) as [{ v: number }];
+    expect(row?.provider).toBe(v >= 150_000 ? "c" : null);
+    if (v < 170_000) expect(row?.locale).toBeNull();
   });
 
   it("base en SQL_ASCII : encodage signalé, et normalize y tombe bien en erreur", async () => {
