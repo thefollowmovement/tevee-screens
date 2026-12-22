@@ -339,22 +339,24 @@ describe("T14zf QA — démarrage réel avec une forme refusée : erreur claire,
     expect(existsSync(path.join(dossier, "neuf"))).toBe(true);
   });
 
+  // Corrigé au tour 2 (T14zf) : `ensurePgliteParentDir` retire `file://` comme PGlite.
   // DÉFAUT (antérieur au ticket, hors des fichiers du ticket) : pour
   // `pglite:file://<dossier>`, forme que le ticket garde « qui marche sous
   // Node », `ensurePgliteParentDir` (db:migrate, db:seed, create-admin) prend
   // le dataDir transmis à PGlite (« file://./neuf/base ») pour un chemin : il
   // crée un dossier parasite « file:/neuf » dans le dossier courant, et pas
   // « neuf », que PGlite (qui retire file://) attend.
-  it.fails("DÉFAUT : `pglite:file://./neuf/base` — le dossier parent préparé est le bon, aucun dossier « file: »", () => {
+  it("DÉFAUT corrigé : `pglite:file://./neuf/base` — le dossier parent préparé est le bon, aucun dossier « file: »", () => {
     ensurePgliteParentDir("pglite:file://./neuf/base");
     expect(readdirSync(dossier)).toEqual(["neuf"]);
   });
 
+  // Corrigé au tour 2 (T14zf).
   // DÉFAUT (suite) : conséquence visible, `npm run db:migrate` sur une
   // installation neuve avec `pglite:file://./neuf/base` échoue (ENOENT, message
   // obscur) alors que `pglite:./neuf/base` marche.
-  it.fails(
-    "DÉFAUT : db:migrate avec `pglite:file://./neuf/base` (dossier parent absent) marche comme `pglite:./neuf/base`",
+  it(
+    "DÉFAUT corrigé : db:migrate avec `pglite:file://./neuf/base` (dossier parent absent) marche comme `pglite:./neuf/base`",
     async () => {
       await expect(migrateDatabase("pglite:file://./neuf/base")).resolves.toMatchObject({ status: "applied" });
     },

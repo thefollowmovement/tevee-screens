@@ -22,7 +22,7 @@ const PGLITE_BROWSER_PREFIXES = ["idb://", "opfs-ahp://", "memfs2opfs://"] as co
 
 type PgliteStorage =
   | { kind: "memory" }
-  | { kind: "disk"; dataDir: string }
+  | { kind: "disk"; dataDir: string; path: string }
   | { kind: "browser"; dataDir: string }
   | { kind: "file-without-dir"; dataDir: string };
 
@@ -41,12 +41,13 @@ function pgliteStorage(value: string): PgliteStorage {
   const rest = value.slice(PGLITE_PREFIX.length).trim();
   if (rest === "memory") return { kind: "memory" };
   if (rest.startsWith("file://")) {
-    return rest.length > "file://".length ? { kind: "disk", dataDir: rest } : { kind: "file-without-dir", dataDir: rest };
+    const path = rest.slice("file://".length);
+    return path ? { kind: "disk", dataDir: rest, path } : { kind: "file-without-dir", dataDir: rest };
   }
   const browser = PGLITE_BROWSER_PREFIXES.find((prefix) => rest.startsWith(prefix));
   if (browser) return rest.length > browser.length ? { kind: "browser", dataDir: rest } : { kind: "memory" };
   if (rest === "" || rest.startsWith("memory://")) return { kind: "memory" };
-  return { kind: "disk", dataDir: rest };
+  return { kind: "disk", dataDir: rest, path: rest };
 }
 
 /**
@@ -61,6 +62,17 @@ function pgliteStorage(value: string): PgliteStorage {
 export function pgliteDataDir(value: string): string | null {
   const storage = pgliteStorage(value);
   return storage.kind === "memory" ? null : storage.dataDir;
+}
+
+/**
+ * Chemin sur le disque où PGlite range la base pour une valeur `pglite:…`
+ * (déjà nettoyée), ou `null` si elle n'est pas sur disque : comme PGlite,
+ * `file://` est retiré (`pglite:file://./x` → `./x`). Sert à préparer le
+ * dossier parent (`ensurePgliteParentDir`). Même règle (`pgliteStorage`).
+ */
+export function pgliteDiskPath(value: string): string | null {
+  const storage = pgliteStorage(value);
+  return storage.kind === "disk" ? storage.path : null;
 }
 
 /**
