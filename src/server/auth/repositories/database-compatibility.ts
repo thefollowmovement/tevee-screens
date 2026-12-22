@@ -17,9 +17,19 @@ import { requireGlobalAdmin, type AccessContext } from "../context";
  * les lectures échouent ; une lecture réussie clôt la panne, et la panne
  * suivante redonne une ligne. État gardé par jeu de dépôts (un par processus
  * en pratique, `getDataAccess`).
+ *
+ * T97a : chaque lecture reçoit un numéro au départ. Une lecture en échec qui a
+ * commencé avant la dernière réussite connue (lente, finie après elle) ne
+ * compte pas : ni ligne au journal, ni « panne » rouverte. Une lecture coupée
+ * par le délai continue côté base (la connexion reste occupée jusqu'au délai
+ * de requête de T81).
  */
 export function databaseCompatibilityRepository(db: Database, timeoutMs: number = DATABASE_ATTEMPT_MS) {
   let failing = false;
+  /** Numéro de la dernière lecture commencée. */
+  let attempts = 0;
+  /** Numéro de la lecture réussie la plus récente (0 : aucune). */
+  let lastSuccess = 0;
   return {
     /**
      * Problèmes trouvés (vide si tout va bien). Lecture en panne ou trop
@@ -29,6 +39,7 @@ export function databaseCompatibilityRepository(db: Database, timeoutMs: number 
      */
     async problems(ctx: AccessContext): Promise<DatabaseProblem[]> {
       requireGlobalAdmin(ctx);
+      const attempt = ++attempts;
       const check = await checkDatabaseCompatibility((text) =>
         withinMs(
           (async () => {
@@ -40,10 +51,11 @@ export function databaseCompatibilityRepository(db: Database, timeoutMs: number 
         ),
       );
       if (check.ok) {
+        lastSuccess = Math.max(lastSuccess, attempt);
         failing = false;
         return check.problems;
       }
-      if (!failing) {
+      if (attempt > lastSuccess && !failing) {
         failing = true;
         const [line] = compatibilityLogLines(check);
         console.warn(`Vue d'ensemble admin : ${line}`);

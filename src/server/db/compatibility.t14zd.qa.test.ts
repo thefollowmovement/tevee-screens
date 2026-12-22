@@ -125,13 +125,13 @@ describe("LC_CTYPE : valeurs limites", () => {
     ["C\u00a0", "C"],
     ["\u3000POSIX", "POSIX"],
   ])("%j → problème avec %j", (ctype, shown) => {
-    expect(avec({ ctype })).toEqual([{ kind: "uppercase", ctype: shown }]);
+    expect(avec({ ctype })).toEqual([{ kind: "uppercase", setting: shown }]);
   });
 
   it.each<unknown>([`C${CONTROLE}`, "C\u0000", "C\u200b", "\u202eXISOP", "<img src=x onerror=1>", "C'; --", "x".repeat(65), ["C"]])(
     "dangereux ou illisible %j → problème « à vérifier », sans la valeur",
     (ctype) => {
-      expect(avec({ ctype })).toEqual([{ kind: "uppercase", ctype: null }]);
+      expect(avec({ ctype })).toEqual([{ kind: "uppercase", setting: null }]);
     },
   );
 });
@@ -175,7 +175,7 @@ describe("plusieurs problèmes à la fois", () => {
         problems: [
           { kind: "version", version: null },
           { kind: "encoding", encoding: null },
-          { kind: "uppercase", ctype: null },
+          { kind: "uppercase", setting: null },
         ],
       });
     }
@@ -222,8 +222,8 @@ describe("lignes du journal", () => {
       { kind: "version", version: null },
       { kind: "encoding", encoding: "SQL_ASCII" },
       { kind: "encoding", encoding: null },
-      { kind: "uppercase", ctype: "POSIX" },
-      { kind: "uppercase", ctype: null },
+      { kind: "uppercase", setting: "POSIX" },
+      { kind: "uppercase", setting: null },
     ];
     for (const problem of problems) {
       const line = databaseProblemMessage(problem);
@@ -232,7 +232,7 @@ describe("lignes du journal", () => {
       expect(line).toMatch(/médiathèque/);
     }
     expect(databaseProblemMessage({ kind: "version", version: "9.6" })).toContain("PostgreSQL 9.6");
-    expect(databaseProblemMessage({ kind: "uppercase", ctype: "POSIX" })).toContain("« POSIX »");
+    expect(databaseProblemMessage({ kind: "uppercase", setting: "POSIX" })).toContain("« POSIX »");
   });
 });
 
@@ -273,7 +273,7 @@ describe.skipIf(!POSTGRES_BIN)("vrai PostgreSQL : cas limites", () => {
     expect((await executer("base_posix", ["select lower('CRÈME') as l"]))[0]).toEqual([{ l: "crÈme" }]);
     expect((await readPostgresMigrationState(pg.url("base_posix"))).compatibility).toEqual({
       ok: true,
-      problems: [{ kind: "uppercase", ctype: "C" }],
+      problems: [{ kind: "uppercase", setting: "C" }],
     });
   });
 
@@ -283,7 +283,7 @@ describe.skipIf(!POSTGRES_BIN)("vrai PostgreSQL : cas limites", () => {
       ok: true,
       problems: [
         { kind: "encoding", encoding: "LATIN1" },
-        { kind: "uppercase", ctype: "C" },
+        { kind: "uppercase", setting: "C" },
       ],
     });
   });
@@ -291,7 +291,7 @@ describe.skipIf(!POSTGRES_BIN)("vrai PostgreSQL : cas limites", () => {
   it("base à jour : état « current » et lecture des réglages sur la même connexion", async () => {
     const state = await readPostgresMigrationState(pg.url("base_a_jour"));
     expect(state.status).toBe("current");
-    expect(state.compatibility).toEqual({ ok: true, problems: [{ kind: "uppercase", ctype: "C" }] });
+    expect(state.compatibility).toEqual({ ok: true, problems: [{ kind: "uppercase", setting: "C" }] });
   });
 
   // Base ICU (fournisseur de langue « icu ») avec un LC_CTYPE à C : lower()

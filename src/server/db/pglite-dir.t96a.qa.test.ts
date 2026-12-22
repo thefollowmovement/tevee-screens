@@ -135,12 +135,12 @@ describe("dossier préparé pour db:migrate, db:seed, create-admin", () => {
 
 describe("conseils createdb du journal (cas limites)", () => {
   const RECREER: [string, DatabaseProblem][] = [
-    ["libc C", { kind: "uppercase", ctype: "C" }],
-    ["libc c (minuscule)", { kind: "uppercase", ctype: "c" }],
-    ["libc POSIX", { kind: "uppercase", ctype: "POSIX" }],
-    ["libc posix", { kind: "uppercase", ctype: "posix" }],
-    ["builtin C", { kind: "uppercase", ctype: "C", provider: "builtin" }],
-    ["builtin c", { kind: "uppercase", ctype: "c", provider: "builtin" }],
+    ["libc C", { kind: "uppercase", setting: "C" }],
+    ["libc c (minuscule)", { kind: "uppercase", setting: "c" }],
+    ["libc POSIX", { kind: "uppercase", setting: "POSIX" }],
+    ["libc posix", { kind: "uppercase", setting: "posix" }],
+    ["builtin C", { kind: "uppercase", setting: "C", provider: "builtin" }],
+    ["builtin c", { kind: "uppercase", setting: "c", provider: "builtin" }],
   ];
 
   it.each(RECREER)("%s : chaque option de locale est précédée de --template=template0 --encoding=UTF8, C.UTF-8 avant fr_FR.UTF-8", (_, problem) => {
@@ -163,13 +163,15 @@ describe("conseils createdb du journal (cas limites)", () => {
   });
 
   it("conseil libc : pas d'option builtin ; conseil builtin : pas d'option --lc-ctype", () => {
-    expect(databaseProblemMessage({ kind: "uppercase", ctype: "C" })).not.toMatch(/builtin/);
-    expect(databaseProblemMessage({ kind: "uppercase", ctype: "C", provider: "builtin" })).not.toMatch(/--lc-ctype|LC_CTYPE/);
+    expect(databaseProblemMessage({ kind: "uppercase", setting: "C" })).not.toMatch(/builtin/);
+    expect(databaseProblemMessage({ kind: "uppercase", setting: "C", provider: "builtin" })).not.toMatch(/--lc-ctype|LC_CTYPE/);
   });
 
-  it("encodage non UTF8 : conseil exactement identique à celui d'avant T96a", () => {
+  // T97a : le conseil d'encodage reprend la commande du conseil LC_CTYPE (nom de base à remplacer compris).
+  it("encodage non UTF8 : texte exact du conseil (même commande que pour LC_CTYPE) ; illisible : inchangé", () => {
     expect(databaseProblemMessage({ kind: "encoding", encoding: "LATIN1" })).toBe(
-      "base en LATIN1 et non en UTF8 : la recherche de la médiathèque ne marchera pas. Créez une base en UTF8 (« createdb --encoding=UTF8 --template=template0 »), puis restaurez-y une sauvegarde (guide d'installation, « Revenir en arrière »).",
+      "base en LATIN1 et non en UTF8 : la recherche de la médiathèque ne marchera pas. Créez une base en UTF8 avec « createdb --template=template0 --encoding=UTF8 --lc-ctype=C.UTF-8 <nom_de_la_nouvelle_base> » " +
+        "(remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer ; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), puis restaurez-y une sauvegarde (guide d'installation, « Revenir en arrière »).",
     );
     expect(databaseProblemMessage({ kind: "encoding", encoding: null })).toBe(
       "encodage de la base illisible : vérifiez qu'il s'agit d'UTF8 (« SHOW server_encoding; »), sinon la recherche de la médiathèque ne marchera pas.",
@@ -178,8 +180,8 @@ describe("conseils createdb du journal (cas limites)", () => {
 
   it("réglages illisibles et version : inchangés, sans createdb", () => {
     for (const p of [
-      { kind: "uppercase", ctype: null },
-      { kind: "uppercase", ctype: null, provider: "builtin" },
+      { kind: "uppercase", setting: null },
+      { kind: "uppercase", setting: null, provider: "builtin" },
       { kind: "version", version: "12" },
       { kind: "version", version: null },
     ] as DatabaseProblem[]) {
