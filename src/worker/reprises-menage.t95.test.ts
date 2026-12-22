@@ -20,6 +20,7 @@ import { campaignMedia, campaignXiboEvents, campaigns, jobs, media, screens } fr
 import { deleteMedia } from "@/server/media/delete";
 import { assignScreen } from "@/server/screens/assignment";
 import { JOB_HANDLERS } from "./jobs/handlers";
+import { IN_USE_IN_XIBO } from "./jobs/media";
 import { runNextJob } from "./jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
@@ -295,11 +296,30 @@ describe("T95 point 4 — panne de Xibo pendant les lectures du ménage d'une si
     await runAll();
     const xibo = contentsOf(id);
     expect([...leftLogs(), ...uncheckedLogs()]).toEqual([]);
+    const folderFault = { armed: false, hits: 0 };
     if (path === "/api/folders") {
       // Le dossier est aussi lu avant le ménage (retrait des passages) : seule la lecture du ménage tombe en panne.
+      // T96b : repère observable, sans nom de fonction : le ménage lit d'abord les médias de la campagne en base
+      // (`campaign_media`), et le dossier seulement après. La panne est armée à cette lecture et tombe sur la
+      // lecture du dossier qui suit (une seule fois : la reprise, plus loin, n'est pas touchée).
+      const db = b.handle.db;
+      const select = db.select.bind(db);
+      vi.spyOn(db, "select").mockImplementation(((...args: Parameters<typeof db.select>) => {
+        const query = select(...args);
+        const from = query.from.bind(query);
+        (query as { from: unknown }).from = (table: unknown) => {
+          if (table === campaignMedia && folderFault.hits === 0) folderFault.armed = true;
+          return from(table as never);
+        };
+        return query;
+      }) as typeof db.select);
       const list = b.xibo.listFolders.bind(b.xibo);
       vi.spyOn(b.xibo, "listFolders").mockImplementation(async (filter) => {
-        if (new Error().stack?.includes("cleanupAfterStop")) b.mock.control({ type: "http", path, method: "GET", status: 503, times: 1 });
+        if (folderFault.armed) {
+          folderFault.armed = false;
+          folderFault.hits++;
+          b.mock.control({ type: "http", path, method: "GET", status: 503, times: 1 });
+        }
         return list(filter);
       });
     } else {
@@ -308,6 +328,8 @@ describe("T95 point 4 — panne de Xibo pendant les lectures du ménage d'une si
     const { job } = await updateCampaign(b.ctx.a, id, formA({ mediaIds: [m2.id] }), { data, now: NOW });
     await runAll();
     b.mock.clearFaults();
+    // T96b : la panne du dossier a bien été posée, une seule fois (sinon le cas ne prouverait rien).
+    if (path === "/api/folders") expect(folderFault.hits).toBe(1);
     expect(await jobRow(job.id)).toMatchObject({ status: "succeeded", error: null });
     expect(leftLogs()).toEqual([]);
     expect(uncheckedLogs()).toHaveLength(1);
@@ -388,7 +410,8 @@ describe("T95 point 6 — mise à jour ratée après enregistrement, puis une au
     for (const m of [m1, m2]) {
       const removal = await deleteMedia(who, m.id, mediaDeps());
       await runAll();
-      expect((await jobRow(removal.id)).status, m.name).toBe("failed");
+      // T96b : refus de Xibo, message « encore utilisé » (`IN_USE_IN_XIBO`, texte exact du worker).
+      expect(await jobRow(removal.id), m.name).toMatchObject({ status: "failed", error: IN_USE_IN_XIBO });
       expect(b.mock.state.media.has(m.xiboMediaId!), m.name).toBe(true);
     }
     // Reprise : le visuel de m3 est construit, tout le reste part ; les photos peuvent alors être supprimées.
