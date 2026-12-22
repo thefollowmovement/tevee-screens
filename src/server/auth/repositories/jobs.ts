@@ -124,6 +124,17 @@ const nextCreatedAt = (clientId: string | null) => sql`coalesce((
     AND j.created_at >= now() AND j.created_at < now() + interval '1 millisecond'), now())`;
 
 /**
+ * T94 : `ON CONFLICT` qui vise `jobs_express_active_idx` (tâche active d'une
+ * diffusion express) et lui seul : mêmes expressions et même condition que
+ * l'index du schéma (`src/server/db/schema.ts`). PostgreSQL retrouve l'index
+ * par sa définition ; s'il ne la reconnaît pas, il refuse la requête (aucun
+ * conflit avalé en silence). Drizzle n'accepte que des colonnes comme cible.
+ */
+const EXPRESS_ACTIVE_CONFLICT = sql.raw(
+  `on conflict ((coalesce(client_id, '')), ((payload ->> 'broadcastId'))) where type = 'sync_express' and status in ('pending', 'running', 'waiting') do nothing returning id`,
+);
+
+/**
  * Crée un job dans une transaction en cours, avec les contrôles de la garde :
  * type connu, types réservés à l'équipe Tevee, client imposé par le périmètre,
  * `createdByRole` et `requestedByUserId` déduits du contexte, ligne d'audit. Utilisée par
@@ -132,6 +143,10 @@ const nextCreatedAt = (clientId: string | null) => sql`coalesce((
  * T92 : `skipIfTaken` : si un index unique refuse la ligne (tâche active déjà
  * créée par le worker au même instant), rien n'est créé ni audité et la
  * réponse est `undefined`, au lieu de faire échouer toute la transaction.
+ * T94 : seulement l'index de la tâche active d'une diffusion express
+ * (`jobs_express_active_idx`, `EXPRESS_ACTIVE_CONFLICT`). Tout autre refus
+ * (autre index unique, clé) fait échouer la création comme sans l'option :
+ * il n'est plus avalé.
  */
 export async function insertJob(tx: Executor, ctx: AccessContext, input: JobCreate): Promise<Job>;
 export async function insertJob(
@@ -156,15 +171,19 @@ export async function insertJob(
   }
   const clientId = ownerForCreate(scope, input.clientId, { nullable: true });
   await assertRestrictedJobAllowed(tx, scope, input);
-  const createdByRole = ctx.role === "admin" ? "admin" : "client";
-  const insert = tx
-    .insert(jobs)
-    .values({ ...input, clientId, createdByRole, requestedByUserId: ctx.userId, createdAt: nextCreatedAt(clientId) });
-  const [row] = options.skipIfTaken ? await insert.onConflictDoNothing().returning() : await insert.returning();
-  if (!row) {
-    if (options.skipIfTaken) return undefined;
-    throw new Error("Tâche non créée.");
+  const createdByRole: Job["createdByRole"] = ctx.role === "admin" ? "admin" : "client";
+  const values = { ...input, clientId, createdByRole, requestedByUserId: ctx.userId, createdAt: nextCreatedAt(clientId) };
+  let row: Job | undefined;
+  if (options.skipIfTaken) {
+    const result = await tx.execute(sql`${tx.insert(jobs).values(values).getSQL()} ${EXPRESS_ACTIVE_CONFLICT}`);
+    // PGlite rend `{ rows }`, postgres.js (production) un tableau.
+    const ids = (Array.isArray(result) ? result : (result as unknown as { rows: unknown[] }).rows) as { id: string }[];
+    if (ids.length === 0) return undefined;
+    [row] = await tx.select().from(jobs).where(eq(jobs.id, ids[0]!.id));
+  } else {
+    [row] = await tx.insert(jobs).values(values).returning();
   }
+  if (!row) throw new Error("Tâche non créée.");
   await writeAudit(tx, ctx, {
     action: "job.create",
     targetType: "job",
