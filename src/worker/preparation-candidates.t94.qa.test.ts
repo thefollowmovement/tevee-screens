@@ -135,7 +135,6 @@ interface JobSpec {
 }
 type BroadcastStatus = "pending" | "active" | "ended" | "cancelled" | "failed";
 
-let seq = 0;
 /** Diffusion ancienne sur l'écran, sans rien dans Xibo, avec ses tâches. */
 async function seed(
   owner: "A" | "B",
@@ -173,7 +172,6 @@ async function seed(
     finishedAt: s.status === "failed" || s.status === "succeeded" ? now() : null,
   }));
   await db().insert(jobs).values(rows);
-  seq++;
   return bc!.id;
 }
 
