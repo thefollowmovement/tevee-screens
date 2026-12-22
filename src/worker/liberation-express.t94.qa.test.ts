@@ -13,7 +13,6 @@ import { cancelExpressBroadcast, createExpressBroadcast } from "@/server/express
 import { assignScreen, unassignScreen } from "@/server/screens/assignment";
 import { EXPRESS_RETRY_DELAY_MS, scheduleExpressCleanups } from "./jobs/express";
 import { JOB_HANDLERS } from "./jobs/handlers";
-import { PREPARATION_BLOCKED } from "./jobs/prepare-screen";
 import { runNextJob } from "./jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
