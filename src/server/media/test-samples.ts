@@ -13,6 +13,14 @@ import { readMediaToolPaths } from "./tool-paths";
  */
 export const { ffmpeg: TEST_FFMPEG, ffprobe: TEST_FFPROBE } = readMediaToolPaths(process.env);
 
+/**
+ * Message d'échec des garde-fous « non faststart » (T14ze, T14zg) : l'échantillon
+ * a été demandé avec `-movflags -faststart` mais l'index est quand même en tête.
+ */
+export const NOT_FASTSTART_SAMPLE_WRONG =
+  "échantillon « non faststart » généré avec -movflags -faststart mais index en tête : le ffmpeg des tests ignore l'option " +
+  "(essayer FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe)";
+
 /** Chemin cité pour un petit script shell de test (`exec '…' "$@"`). */
 export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
