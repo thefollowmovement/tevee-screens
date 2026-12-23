@@ -2,6 +2,26 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-23 10:25 — Session automatique
+- Tickets fusionnés (1) :
+  - **T101b** (commit de fusion 5ca4883), en 1 tour : la seconde moitié des tests sur les espaces insécables. Rien ne change à l'écran : seuls des tests changent, pour qu'ils voient vraiment la différence entre l'espace ordinaire et l'espace insécable avant « ; », « : », « ? » ou « ! ».
+    - Une trentaine de vérifications dans 14 fichiers de tests (formulaire de campagne, diffusion express, liste d'un écran, envoi de fichier, page anglaise) comparent maintenant le texte exact. Avant, l'outil de test remplaçait l'insécable par une espace ordinaire et ne voyait rien.
+    - Preuve : on a cassé exprès l'insécable dans le code de l'application. Avec les nouveaux tests, chaque casse fait rougir la bonne ligne ; avec les anciens, 11 fichiers sur 14 restaient verts.
+    - Le relecteur a **approuvé** et la QA a **validé** ; elle a ajouté 4 tests, dont un qui parcourt les formulaires de campagne, de diffusion express et d'écran et refuse toute espace ordinaire avant ces signes, y compris dans les textes lus par les lecteurs d'écran.
+- **Vérification** : suite complète verte (953 fichiers de tests), puis le fichier ajouté par la QA, les tests d'architecture et d'hygiène du dépôt, lint, types et construction : tous verts.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises (Chef) :
+  - Il ne restait aucun ticket faisable sans vous après T101b (T30b, T19b et T41 attendent vos réponses). J'ai donc créé **T102** à partir d'une remarque déjà notée : mettre aussi l'espace insécable dans la centaine de textes que seule l'équipe Tevee voit (alertes, journaux du worker, e-mails, erreurs de démarrage). Il est à découper d'abord s'il est trop gros pour une session.
+  - Je ne l'ai pas commencé : il ne restait pas assez de temps pour un cycle complet avec la vérification de 45 minutes.
+  - Petites remarques du relecteur et de la QA notées au backlog (section « T101b — reprises »), aucune bloquante.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : inchangées. Ce sont celle du 2026-12-22 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul), les six de l'entrée du 2026-12-21 18:23, et T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau (ce ticket ne touche que des tests et ne parle pas à Xibo). Les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle restent valables, ainsi que le contrôle sur téléphone de l'entrée de 07:55. Un point de plus à regarder dans l'application, si vous voulez :
+  1. Ouvrir Campagnes, créer une campagne, choisir « une seule fois ».
+  2. Sur un téléphone (ou une fenêtre d'environ 360 px), l'étiquette « Jour de fin (vide : le même jour) » ne doit jamais couper la ligne juste avant « : ».
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T102** (espaces insécables dans les textes de l'équipe Tevee, à découper d'abord), éligible sans vous.
+
 ## 2026-12-23 07:55 — Session automatique
 - Tickets fusionnés (2) :
   - **T100b** (commit de fusion 425a3c1), en 3 tours : les espaces insécables dans les textes français que voit le commerçant. Un « ; », « : », « ? » ou « ! » ne se retrouve plus seul en début de ligne sur un téléphone. Il ne manquait que la fin de la vérification complète : les 541 fichiers de tests pas encore passés à la dernière session ont été lancés. Un seul était rouge : un test de la page admin « Écarts avec Xibo » qui recopiait le texte du bouton « Revérifier : <nom de l'écran> » (texte lu par les lecteurs d'écran) avec l'espace ordinaire. Corrigé au tour 3 (le test vérifie maintenant le texte exact). Le relecteur a **approuvé** et la QA a **validé** ; elle a ajouté 6 tests, dont un sur la page anglaise, qui ne doit avoir aucune espace avant « : ».
