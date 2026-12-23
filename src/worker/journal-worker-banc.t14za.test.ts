@@ -76,12 +76,12 @@ describe("T14za — boucle du worker : filets de sécurité", () => {
       },
     });
     await loop.run();
-    const sync = lines("error").find((m) => m.startsWith("Synchro des écrans interrompue : "));
-    expect(sync!.startsWith(`Synchro des écrans interrompue : TypeError: ${TRAP_LOGGED}zzz`)).toBe(true);
+    const sync = lines("error").find((m) => m.startsWith("Synchro des écrans interrompue\u00a0: "));
+    expect(sync!.startsWith(`Synchro des écrans interrompue\u00a0: TypeError: ${TRAP_LOGGED}zzz`)).toBe(true);
     expect(sync!.endsWith("z…")).toBe(true);
     expectSafe(sync!);
     // Erreur d'un autre contexte JavaScript : nom et message, plus « {} ».
-    expect(lines("error")).toContain("Entretien des tâches interrompu : RangeError: autre contexte\\nJS");
+    expect(lines("error")).toContain("Entretien des tâches interrompu\u00a0: RangeError: autre contexte\\nJS");
   });
 });
 
@@ -172,7 +172,7 @@ describe("T14za — réconciliation : lecture des écrans en échec", () => {
   it("base en échec (message piégé) → une ligne sûre et bornée ; lecture notée en échec", async () => {
     const result = await reconcileScreens({ ...b.deps, db: brokenDb(() => new Error(TRAP)) });
     expect(result.readFailed).toBe(true);
-    const line = lines("error").find((m) => m.startsWith("Réconciliation impossible : lecture des écrans en échec ("));
+    const line = lines("error").find((m) => m.startsWith("Réconciliation impossible\u00a0: lecture des écrans en échec ("));
     expect(line).toContain(`(Error: ${TRAP_LOGGED}`);
     expect(line!.endsWith("…).")).toBe(true);
     expectSafe(line!);

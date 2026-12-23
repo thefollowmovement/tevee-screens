@@ -14,7 +14,7 @@ import type { WorkerLockResult } from "./lock";
 import type { WorkerLoop } from "./loop";
 
 export const LOCK_LOST_MESSAGE =
-  "Connexion du verrou « un seul worker » perdue (base redémarrée ?) : arrêt après la tâche en cours, relancez le worker.";
+  "Connexion du verrou « un seul worker » perdue (base redémarrée\u00a0?)\u00a0: arrêt après la tâche en cours, relancez le worker.";
 
 export interface WorkerProcessParts {
   logger: Logger;

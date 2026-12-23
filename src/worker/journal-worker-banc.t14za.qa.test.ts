@@ -117,16 +117,16 @@ describe("QA T14za — loop.ts : chaque filet de la boucle", () => {
       { shutdownEmailWaitMs: 2000 },
     );
     await loop.run();
-    const express = find("Fin des diffusions express interrompue : ");
-    expect(express!.startsWith(`Fin des diffusions express interrompue : RangeError: ${TRAP_LOGGED}`)).toBe(true);
+    const express = find("Fin des diffusions express interrompue\u00a0: ");
+    expect(express!.startsWith(`Fin des diffusions express interrompue\u00a0: RangeError: ${TRAP_LOGGED}`)).toBe(true);
     expectOneSafeLine(express);
-    expect(all()).toContain(String.raw`Passage des campagnes au plein écran interrompu : TypeError: migration\u001b[2K\nfausse ligne`);
+    expect(all()).toContain("Passage des campagnes au plein écran interrompu\u00a0: " + String.raw`TypeError: migration\u001b[2K\nfausse ligne`);
     // Accesseur `message` d'une erreur d'un autre contexte : jamais exécuté, message vide.
-    expect(all()).toContain("Nettoyage des fichiers d'envoi interrompu : Error: ");
-    const jobsLine = find("Exécution des tâches interrompue : ");
+    expect(all()).toContain("Nettoyage des fichiers d'envoi interrompu\u00a0: Error: ");
+    const jobsLine = find("Exécution des tâches interrompue\u00a0: ");
     expect(jobsLine).toContain(`EvalError: ${TRAP_LOGGED}`);
     expectOneSafeLine(jobsLine);
-    const mail = find("E-mail d'alerte : erreur inattendue (");
+    const mail = find("E-mail d'alerte\u00a0: erreur inattendue (");
     expect(mail).toContain(`(SyntaxError: ${TRAP_LOGGED}`);
     expect(mail!.endsWith("…).")).toBe(true);
     expectOneSafeLine(mail);
@@ -221,7 +221,7 @@ describe("QA T14za — incoming-cleanup.ts, screen-guard.ts, reconcile.ts", () =
       },
     });
     expect(await cleanIncomingParts({ ...b.deps, config })).toEqual({ removed: 0, failed: 0 });
-    const line = find("Nettoyage des fichiers d'envoi impossible : ");
+    const line = find("Nettoyage des fichiers d'envoi impossible\u00a0: ");
     expect(line).toContain(`URIError: ${TRAP_LOGGED}`);
     expectOneSafeLine(line);
   });
@@ -236,7 +236,7 @@ describe("QA T14za — incoming-cleanup.ts, screen-guard.ts, reconcile.ts", () =
 
   it("réconciliation : fermeture des alertes des écrans libérés en échec → une ligne sûre", async () => {
     await reconcileScreens({ ...b.deps, db: brokenDb(() => new Error(TRAP)) });
-    const line = find("Réconciliation : alertes des écrans libérés non fermées (");
+    const line = find("Réconciliation\u00a0: alertes des écrans libérés non fermées (");
     expect(line).toContain(`(Error: ${TRAP_LOGGED}`);
     expect(line!.endsWith("…).")).toBe(true);
     expectOneSafeLine(line);

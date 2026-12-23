@@ -30,7 +30,7 @@ export async function checkStorageSpace(deps: Deps, measure: MeasureFreeSpace = 
     if (!Number.isFinite(free) || free < 0) throw new Error("valeur inattendue");
   } catch (error) {
     // Pas de mesure : ni alerte ouverte, ni alerte fermée ; /admin dira « inconnue ».
-    if (!measureFailed.has(deps)) logger.warn(`Place libre sur le disque impossible à mesurer : ${logNamedError(error)}`);
+    if (!measureFailed.has(deps)) logger.warn(`Place libre sur le disque impossible à mesurer\u00a0: ${logNamedError(error)}`);
     measureFailed.add(deps);
     return;
   }
@@ -96,7 +96,7 @@ async function openAlert(deps: Deps, now: Date, free: number, threshold: number)
   });
   if (opened.length > 0) {
     deps.logger.warn(
-      `Place faible sur le disque : ${formatDiskSize("fr", free)} libres, alerte ${critical ? "critique " : ""}ouverte.`,
+      `Place faible sur le disque\u00a0: ${formatDiskSize("fr", free)} libres, alerte ${critical ? "critique " : ""}ouverte.`,
     );
   }
 }
@@ -105,14 +105,14 @@ function alertMessage(free: number, threshold: number, { reserveBytes }: Storage
   const reserve = formatDiskSize("fr", reserveBytes);
   let refusal = "";
   if (free < reserveBytes) {
-    refusal = `C'est aussi moins que la réserve de ${reserve} : les envois de fichiers des commerçants sont refusés. `;
+    refusal = `C'est aussi moins que la réserve de ${reserve}\u00a0: les envois de fichiers des commerçants sont refusés. `;
   } else if (reserveBytes > 0) {
     refusal = `Sous ${reserve}, les envois de fichiers des commerçants sont refusés. `;
   }
   return (
     `Il restait ${formatDiskSize("fr", free)} de libre sur le disque du serveur (STORAGE_DIR) à l'ouverture de cette alerte, sous le seuil de ${formatDiskSize("fr", threshold)}. ` +
     refusal +
-    "Si le disque se remplit, la base de données peut aussi s'arrêter. À faire : agrandir le disque, ou supprimer d'autres gros fichiers inutiles sur le serveur (docs/installation.md, « Pannes courantes »). Supprimer d'anciennes sauvegardes libère peu de place : elles partagent leurs fichiers. L'alerte se ferme seule quand la place revient."
+    "Si le disque se remplit, la base de données peut aussi s'arrêter. À faire\u00a0: agrandir le disque, ou supprimer d'autres gros fichiers inutiles sur le serveur (docs/installation.md, « Pannes courantes »). Supprimer d'anciennes sauvegardes libère peu de place\u00a0: elles partagent leurs fichiers. L'alerte se ferme seule quand la place revient."
   );
 }
 
@@ -125,5 +125,5 @@ async function closeAlert(deps: Deps, now: Date): Promise<void> {
       .where(and(eq(alerts.type, STORAGE_LOW_ALERT), eq(alerts.resolved, false)))
       .returning({ id: alerts.id });
   });
-  if (closed.length > 0) deps.logger.info("La place est revenue sur le disque : alerte fermée.");
+  if (closed.length > 0) deps.logger.info("La place est revenue sur le disque\u00a0: alerte fermée.");
 }

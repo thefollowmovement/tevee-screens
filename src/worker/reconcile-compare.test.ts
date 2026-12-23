@@ -98,7 +98,7 @@ describe("compareScreen", () => {
     // Planning non lu (groupe absent) et playlist absente : ces portées ne sont pas vérifiées.
     expect(r.skipped).toEqual(["widgets", "events"]);
     for (const d of r.drifts) {
-      expect(d.message).toMatch(/^Écran « Vitrine » \(client « Le Comptoir », écran Xibo n° 1\) : /);
+      expect(d.message).toMatch(/^Écran « Vitrine » \(client « Le Comptoir », écran Xibo n° 1\)\u00a0: /);
       expect(d.scope).toBe("objects");
     }
     expect(r.drifts[0]!.message).toContain("groupe d'écrans dédié n° 10");

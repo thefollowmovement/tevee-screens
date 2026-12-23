@@ -89,7 +89,7 @@ describe("point 5 : cause du retard qui change, alerte réécrite", () => {
     return { sent, notifier };
   }
   const DISK = /vérifiez d'abord que le disque des sauvegardes est branché/;
-  const CLOCK = /Sauvegardes datées dans le futur, ignorées : 1\. Vérifiez l'heure du serveur/;
+  const CLOCK = /Sauvegardes datées dans le futur, ignorées\u00a0: 1\. Vérifiez l'heure du serveur/;
 
   it("disque débranché, puis horloge : une seule alerte, texte nouveau, pas de deuxième e-mail ; puis l'inverse", async () => {
     const { sent, notifier } = mails();
@@ -118,7 +118,7 @@ describe("point 5 : cause du retard qui change, alerte réécrite", () => {
     expect(after[0]!.episode).toBe(opened!.episode);
     expect(after[0]!.message).toMatch(CLOCK);
     expect(after[0]!.message).not.toMatch(DISK);
-    expect(after[0]!.message).toContain("Dernière sauvegarde connue :");
+    expect(after[0]!.message).toContain("Dernière sauvegarde connue\u00a0:");
     expect(after[0]!.details).toMatchObject({ future: 1, unreadable: 0 });
     expect(after[0]!.notifiedAt).toEqual(notifiedAt);
     await notifier.run(deps());

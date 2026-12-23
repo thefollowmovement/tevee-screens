@@ -452,7 +452,7 @@ describe("cleanOrphanFiles (étape du worker)", () => {
     await expect(cleanOrphanFiles(deps)).resolves.toEqual({ removed: 0, failed: 0 });
     expect(await exists(orphan)).toBe(true);
     expect(logger.lines).toEqual([
-      "error Nettoyage des fichiers orphelins impossible (aucun fichier supprimé) : TypeError: connexion perdue",
+      "error Nettoyage des fichiers orphelins impossible (aucun fichier supprimé)\u00a0: TypeError: connexion perdue",
     ]);
   });
 
@@ -525,7 +525,7 @@ describe("boucle du worker : nettoyage des orphelins au démarrage puis au plus 
       clock += 1;
       await waitSyncs(5);
       expect(calls).toHaveLength(2);
-      expect(logger.lines).toContain("error Nettoyage des fichiers orphelins interrompu : Error: disque indisponible");
+      expect(logger.lines).toContain("error Nettoyage des fichiers orphelins interrompu\u00a0: Error: disque indisponible");
       clock += ORPHAN_CLEANUP_INTERVAL_MS;
       await waitSyncs(5);
       expect(calls).toHaveLength(3);
@@ -605,7 +605,7 @@ describe("étapes du worker selon sa base", () => {
 // ---------------------------------------------------------------------------
 
 const EMPTY_DATABASE_WARNING =
-  "warn Nettoyage des fichiers orphelins ignoré : la base ne contient aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve) ; sinon, vérifier DATABASE_URL et STORAGE_DIR.";
+  "warn Nettoyage des fichiers orphelins ignoré\u00a0: la base ne contient aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve)\u00a0; sinon, vérifier DATABASE_URL et STORAGE_DIR.";
 
 describe("garde-fou : base sans aucun média ni aucun écran attribué", () => {
   async function oldFiles() {
@@ -693,7 +693,7 @@ describe("garde-fou : base sans aucun média ni aucun écran attribué", () => {
     const deps = { db: countFails, config: { storageDir: storage } as WorkerConfig, logger, now: () => NOW };
     await expect(cleanOrphanFiles(deps)).resolves.toEqual({ removed: 0, failed: 0 });
     expect(logger.lines).toEqual([
-      "error Nettoyage des fichiers orphelins impossible (aucun fichier supprimé) : Error: comptage perdu",
+      "error Nettoyage des fichiers orphelins impossible (aucun fichier supprimé)\u00a0: Error: comptage perdu",
     ]);
     for (const f of files) expect(await exists(f)).toBe(true);
   });

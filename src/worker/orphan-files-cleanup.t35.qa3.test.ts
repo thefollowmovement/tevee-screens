@@ -30,7 +30,7 @@ import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const EMPTY_WARNING =
-  "Nettoyage des fichiers orphelins ignoré : la base ne contient aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve) ; sinon, vérifier DATABASE_URL et STORAGE_DIR.";
+  "Nettoyage des fichiers orphelins ignoré\u00a0: la base ne contient aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve)\u00a0; sinon, vérifier DATABASE_URL et STORAGE_DIR.";
 
 afterAll(closeSharedDatabase);
 

@@ -306,7 +306,7 @@ describe("redémarrages", () => {
     await notifier.run(worker());
     await notifier.run(worker());
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.text).toMatch(/ne contient plus cette sauvegarde : vérifiez d'abord que le disque/);
+    expect(sent[0]!.text).toMatch(/ne contient plus cette sauvegarde\u00a0: vérifiez d'abord que le disque/);
 
     await reset(27);
     await save(now);

@@ -49,21 +49,21 @@ async function main(): Promise<void> {
         // Base embarquée propre à ce processus : on applique les migrations.
         await handle.migrate();
         consoleLogger.warn(
-          "Base PGlite : elle n'est pas partagée avec l'application (un seul processus par base PGlite).",
+          "Base PGlite\u00a0: elle n'est pas partagée avec l'application (un seul processus par base PGlite).",
         );
         consoleLogger.warn(
-          "Base PGlite : nettoyage des fichiers orphelins du stockage désactivé (cette base ne connaît pas les fichiers de l'application).",
+          "Base PGlite\u00a0: nettoyage des fichiers orphelins du stockage désactivé (cette base ne connaît pas les fichiers de l'application).",
         );
       }
       const emailConfig = readAlertEmailConfig();
       if (emailConfig.enabled) {
         // Serveur sans identifiants (jamais l'adresse complète, qui contient le mot de passe).
         consoleLogger.info(
-          `E-mail d'alerte activé : envoi à ${emailConfig.to.join(", ")} par ${emailConfig.server}.`,
+          `E-mail d'alerte activé\u00a0: envoi à ${emailConfig.to.join(", ")} par ${emailConfig.server}.`,
         );
       } else {
         consoleLogger.warn(
-          `E-mail d'alerte DÉSACTIVÉ (${emailConfig.reason}) : les alertes restent visibles dans l'app, aucun e-mail n'est envoyé.`,
+          `E-mail d'alerte DÉSACTIVÉ (${emailConfig.reason})\u00a0: les alertes restent visibles dans l'app, aucun e-mail n'est envoyé.`,
         );
       }
       const emailOptions = {
@@ -91,10 +91,10 @@ async function main(): Promise<void> {
       const onSignal = (signal: NodeJS.Signals) => {
         signals++;
         if (signals > 1) {
-          consoleLogger.warn(`${signal} reçu une deuxième fois : arrêt immédiat.`);
+          consoleLogger.warn(`${signal} reçu une deuxième fois\u00a0: arrêt immédiat.`);
           process.exit(1);
         }
-        consoleLogger.info(`${signal} reçu : arrêt après la tâche en cours…`);
+        consoleLogger.info(`${signal} reçu\u00a0: arrêt après la tâche en cours…`);
         loop.stop();
       };
       process.on("SIGINT", onSignal);
@@ -105,6 +105,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  consoleLogger.error(`Le worker n'a pas pu démarrer ou s'est arrêté sur une erreur : ${logNamedError(error)}`);
+  consoleLogger.error(`Le worker n'a pas pu démarrer ou s'est arrêté sur une erreur\u00a0: ${logNamedError(error)}`);
   process.exitCode = 1;
 });

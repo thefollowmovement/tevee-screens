@@ -8,7 +8,8 @@
 // date connue est gardée et le délai de 26 h continue. Au premier contrôle après
 // un démarrage, l'alerte attend le contrôle suivant : la sauvegarde manquée
 // machine éteinte est peut-être sur le point d'être rattrapée.
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
+import { spaceSpellings } from "@/i18n/spaces";
 import { BACKUP_LATE_ALERT } from "@/server/alerts/types";
 import { BackupError } from "@/server/db/backup/common";
 import { readBackups, type BackupsSeen } from "@/server/db/backup/latest";
@@ -38,7 +39,7 @@ async function read(deps: Deps, folder: string, now: Date, readFolder: ReadBacku
   }
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new BackupError(`ce dossier ne répond pas : ${folder}`)), timeoutMs);
+    timer = setTimeout(() => reject(new BackupError(`ce dossier ne répond pas\u00a0: ${folder}`)), timeoutMs);
   });
   return Promise.race([reading, timeout]).finally(() => clearTimeout(timer));
 }
@@ -70,7 +71,7 @@ export async function checkBackups(
     seen = await read(deps, folder, now, readFolder, timeoutMs);
   } catch (error) {
     const cause = readError(error, folder);
-    if (loggedError.get(deps) !== cause) logger.warn(`Dossier des sauvegardes illisible : ${cause}.`);
+    if (loggedError.get(deps) !== cause) logger.warn(`Dossier des sauvegardes illisible\u00a0: ${cause}.`);
     loggedError.set(deps, cause);
     return record(deps, now, afterStart, { status: "unreadable", cause });
   }
@@ -153,15 +154,17 @@ async function record(deps: Deps, now: Date, afterStart: boolean, result: Result
           eq(alerts.type, BACKUP_LATE_ALERT),
           eq(alerts.resolved, false),
           eq(alerts.episode, lateSince.toISOString()),
-          ne(alerts.message, message),
+          // T102c2 : même texte à la sorte d'espace près avant « ; : ? ! » (ancien texte
+          // en base à espace ordinaire) : rien à réécrire.
+          notInArray(alerts.message, [...new Set([message, ...spaceSpellings(message)])]),
         ),
       )
       .returning({ id: alerts.id });
     return rewritten.length > 0 ? "rewritten" : null;
   });
-  if (change === "opened") logger.warn("Pas de sauvegarde complète depuis plus de 26 h : alerte ouverte.");
-  if (change === "rewritten") logger.info("Sauvegardes toujours en retard, cause changée : texte de l'alerte mis à jour.");
-  if (change === "closed") logger.info(result.status === "off" ? "Sauvegarde automatique non réglée : alerte fermée." : "Sauvegarde récente trouvée : alerte fermée.");
+  if (change === "opened") logger.warn("Pas de sauvegarde complète depuis plus de 26 h\u00a0: alerte ouverte.");
+  if (change === "rewritten") logger.info("Sauvegardes toujours en retard, cause changée\u00a0: texte de l'alerte mis à jour.");
+  if (change === "closed") logger.info(result.status === "off" ? "Sauvegarde automatique non réglée\u00a0: alerte fermée." : "Sauvegarde récente trouvée\u00a0: alerte fermée.");
 }
 
 /** Ce que le dossier contient (T77a : que des sauvegardes datées dans le futur ; T79a : et aussi des illisibles). */
@@ -173,20 +176,20 @@ function seenStatus(seen: BackupsSeen): "found" | "future" | "future_unreadable"
 
 function alertMessage(result: Result, lastAt: Date | null): string {
   const parts = ["Pas de sauvegarde complète depuis plus de 26 heures."];
-  if (result.status === "unreadable") parts.push(`Le dossier des sauvegardes (BACKUP_DIR) ne peut pas être lu : ${result.cause}.`);
-  parts.push(lastAt ? `Dernière sauvegarde connue : ${formatPeriodDate(lastAt)}, heure de Paris.` : "Aucune sauvegarde connue.");
+  if (result.status === "unreadable") parts.push(`Le dossier des sauvegardes (BACKUP_DIR) ne peut pas être lu\u00a0: ${result.cause}.`);
+  parts.push(lastAt ? `Dernière sauvegarde connue\u00a0: ${formatPeriodDate(lastAt)}, heure de Paris.` : "Aucune sauvegarde connue.");
   if (result.status === "seen") {
     const { future, unreadable } = result.seen;
     // Des sauvegardes datées dans le futur : le disque est là, c'est l'horloge (T77a).
     if (lastAt && !result.seen.lastAt && future === 0) {
-      parts.push("Le dossier des sauvegardes (BACKUP_DIR) ne contient plus cette sauvegarde : vérifiez d'abord que le disque des sauvegardes est branché, ou si ce dossier a été changé.");
+      parts.push("Le dossier des sauvegardes (BACKUP_DIR) ne contient plus cette sauvegarde\u00a0: vérifiez d'abord que le disque des sauvegardes est branché, ou si ce dossier a été changé.");
     }
-    if (unreadable > 0) parts.push(`Sauvegardes au fichier de contrôle absent ou illisible, ignorées : ${unreadable}.`);
-    if (future > 0) parts.push(`Sauvegardes datées dans le futur, ignorées : ${future}. Vérifiez l'heure du serveur (« timedatectl »).`);
+    if (unreadable > 0) parts.push(`Sauvegardes au fichier de contrôle absent ou illisible, ignorées\u00a0: ${unreadable}.`);
+    if (future > 0) parts.push(`Sauvegardes datées dans le futur, ignorées\u00a0: ${future}. Vérifiez l'heure du serveur (« timedatectl »).`);
   }
   parts.push(
-    "À faire sur le serveur : lire le journal (« sudo journalctl -u tevee-sauvegarde -n 50 --no-pager ») et vérifier l'horaire (« systemctl list-timers tevee-sauvegarde.timer »), " +
-      "corriger, puis lancer une sauvegarde (« sudo systemctl start tevee-sauvegarde.service »). Guide : docs/installation.md, « Sauvegarde automatique ». " +
+    "À faire sur le serveur\u00a0: lire le journal (« sudo journalctl -u tevee-sauvegarde -n 50 --no-pager ») et vérifier l'horaire (« systemctl list-timers tevee-sauvegarde.timer »), " +
+      "corriger, puis lancer une sauvegarde (« sudo systemctl start tevee-sauvegarde.service »). Guide\u00a0: docs/installation.md, « Sauvegarde automatique ». " +
       "L'alerte se ferme seule en 15 minutes environ après une sauvegarde réussie.",
   );
   return parts.join(" ");

@@ -21,9 +21,9 @@ export async function checkPostgresDatabase(
     const state = await read(url);
     if (state.status === "late") return `Le worker ne démarre pas. ${lateDatabaseMessage(state.missing)}`;
     if (state.status === "newer") logger.warn(NEWER_DATABASE_MESSAGE);
-    for (const line of compatibilityLogLines(state.compatibility)) logger.warn(`Attention : ${line}`);
+    for (const line of compatibilityLogLines(state.compatibility)) logger.warn(`Attention\u00a0: ${line}`);
     return null;
   } catch (error) {
-    return `Le worker ne démarre pas : ${describeDatabaseError(error)}`;
+    return `Le worker ne démarre pas\u00a0: ${describeDatabaseError(error)}`;
   }
 }

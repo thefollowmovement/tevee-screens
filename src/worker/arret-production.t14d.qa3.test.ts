@@ -112,7 +112,7 @@ describe("QA T14d tour 3 — commande « en service » du README avec NODE_ENV=p
         await w.waitFor(/écran\(s\) détecté\(s\) dans Xibo/);
         w.kill("SIGTERM");
         expect(await exitWithin(w, 30_000), w.output()).toBe(0);
-        expect(w.output()).toContain("SIGTERM reçu : arrêt après la tâche en cours");
+        expect(w.output()).toContain("SIGTERM reçu\u00a0: arrêt après la tâche en cours");
         expect(w.output()).toContain("Arrêt propre du worker.");
         expect(w.output()).not.toContain("n'a pas pu démarrer");
         expect(w.output()).not.toContain("secret-factice-01");

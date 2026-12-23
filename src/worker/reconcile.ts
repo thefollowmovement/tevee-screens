@@ -19,7 +19,8 @@
 // AUCUNE correction dans Xibo. Une erreur sur un écran (Xibo lent, 500,
 // réponse illisible) est journalisée : l'écran est sauté (ni ouverture ni
 // fermeture d'alerte) et la vérification continue avec les suivants.
-import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
+import { spaceSpellings } from "@/i18n/spaces";
 import { RECONCILE_DRIFT_ALERT } from "@/server/alerts/types";
 import { campaignState } from "@/server/campaigns";
 import {
@@ -70,7 +71,7 @@ const ACTIVE_JOB_STATUSES = ["pending", "running", "waiting"] as const;
  * ajoutée plus tard au client est donc refusée par défaut).
  */
 export function readOnlyXibo(xibo: XiboClient): XiboClient {
-  return guardXiboWrites(xibo, () => Promise.reject(new Error("Réconciliation : écriture Xibo refusée (lecture seule).")));
+  return guardXiboWrites(xibo, () => Promise.reject(new Error("Réconciliation\u00a0: écriture Xibo refusée (lecture seule).")));
 }
 
 // --- Ce que notre base attend -----------------------------------------------------
@@ -475,7 +476,9 @@ async function applyAlerts(
           eq(alerts.clientId, expected.clientId),
           eq(alerts.targetType, RECONCILE_TARGET_TYPE),
           eq(alerts.targetId, targetId),
-          ne(alerts.message, message),
+          // T102c2 : même texte à la sorte d'espace près avant « ; : ? ! » (ancien texte
+          // en base à espace ordinaire) : rien à réécrire.
+          notInArray(alerts.message, [...new Set([message, ...spaceSpellings(message)])]),
         ),
       );
   }
@@ -604,7 +607,7 @@ export async function reconcileScreens(
   try {
     result.resolved += await resolveAlertsOfReleasedScreens(deps, screenIds);
   } catch (error) {
-    logger.error(`Réconciliation : alertes des écrans libérés non fermées (${logNamedError(error)}).`);
+    logger.error(`Réconciliation\u00a0: alertes des écrans libérés non fermées (${logNamedError(error)}).`);
   }
 
   let candidates: { id: string }[];
@@ -625,7 +628,7 @@ export async function reconcileScreens(
       )
       .orderBy(screens.id);
   } catch (error) {
-    logger.error(`Réconciliation impossible : lecture des écrans en échec (${logNamedError(error)}).`);
+    logger.error(`Réconciliation impossible\u00a0: lecture des écrans en échec (${logNamedError(error)}).`);
     result.readFailed = true;
     return result;
   }
@@ -645,7 +648,7 @@ export async function reconcileScreens(
       }
       if (before.clientActive === false) {
         logger.info(
-          `Réconciliation de l'écran ${id} : client désactivé, diffusion permanente, campagnes et diffusion express non attendues.`,
+          `Réconciliation de l'écran ${id}\u00a0: client désactivé, diffusion permanente, campagnes et diffusion express non attendues.`,
         );
       }
       if (alwaysDayPartId === undefined) alwaysDayPartId = await readAlwaysDayPartId(xibo);
@@ -669,13 +672,13 @@ export async function reconcileScreens(
       result.failed++;
       result.outcomes.push({ screenId: id, status: "failed" });
       logger.warn(
-        `Réconciliation de l'écran ${id} impossible, aucun écart signalé ; nouvel essai à la prochaine vérification. ${logNamedError(error)}`,
+        `Réconciliation de l'écran ${id} impossible, aucun écart signalé\u00a0; nouvel essai à la prochaine vérification. ${logNamedError(error)}`,
       );
     }
   }
   if (result.drifts > 0 || result.opened > 0 || result.resolved > 0 || result.failed > 0) {
     logger.info(
-      `Réconciliation : ${result.checked} écran(s) vérifié(s), ${result.drifts} écart(s), ${result.opened} alerte(s) ouverte(s), ${result.resolved} fermée(s), ${result.failed} en échec.`,
+      `Réconciliation\u00a0: ${result.checked} écran(s) vérifié(s), ${result.drifts} écart(s), ${result.opened} alerte(s) ouverte(s), ${result.resolved} fermée(s), ${result.failed} en échec.`,
     );
   }
   return result;

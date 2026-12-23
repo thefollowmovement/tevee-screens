@@ -50,7 +50,7 @@ describe("alerte « pas de sauvegarde récente »", () => {
     const [alert] = await rows();
     expect(await rows()).toHaveLength(1);
     expect(alert).toMatchObject({ type: "backup_late", adminOnly: true, clientId: null, level: "warning", resolved: false });
-    expect(alert!.message).toMatch(/plus de 26 heures.*Dernière sauvegarde connue : .*journalctl -u tevee-sauvegarde.*docs\/installation\.md/);
+    expect(alert!.message).toMatch(/plus de 26 heures.*Dernière sauvegarde connue\u00a0: .*journalctl -u tevee-sauvegarde.*docs\/installation\.md/);
     // Une sauvegarde plus récente mais déjà trop vieille ne ferme rien.
     await checkBackups(deps(), seen(new Date(now.getTime() - 27 * H)));
     expect(await resolved()).toEqual([false]);
@@ -81,7 +81,7 @@ describe("alerte « pas de sauvegarde récente »", () => {
     expect(await rows()).toHaveLength(0);
     later(0.5);
     await checkBackups(deps(), seen(null, { future: 2 }));
-    expect((await rows())[0]!.message).toMatch(/Aucune sauvegarde connue.*datées dans le futur, ignorées : 2/);
+    expect((await rows())[0]!.message).toMatch(/Aucune sauvegarde connue.*datées dans le futur, ignorées\u00a0: 2/);
 
     await b.handle.db.delete(alerts);
     await b.handle.db.update(serviceState).set({ backupLateSince: null, backupMissingSince: new Date(now.getTime() + 9000 * H) });
@@ -104,7 +104,7 @@ describe("alerte « pas de sauvegarde récente »", () => {
     expect(b.logs.filter((l) => /illisible/.test(l.message))).toHaveLength(1);
     later(25);
     await checkBackups(d, illisible);
-    expect((await rows())[0]!.message).toMatch(/ne peut pas être lu : ce dossier n'existe pas/);
+    expect((await rows())[0]!.message).toMatch(/ne peut pas être lu\u00a0: ce dossier n'existe pas/);
     await checkBackups(d, seen(null)); // disque remonté vide : toujours pas de sauvegarde récente
     await checkBackups(d, async () => Promise.reject(Object.assign(new Error("secret"), { code: "EACCES" })));
     expect((await state()).backupError).toBe(`droits insuffisants pour lire ${DIR}`);
@@ -176,7 +176,7 @@ describe("le worker n'est jamais arrêté ni bloqué", () => {
     await checkBackups(d, read, 20);
     await checkBackups(d, read, 20);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(await state()).toMatchObject({ backupStatus: "unreadable", backupError: `ce dossier ne répond pas : ${DIR}` });
+    expect(await state()).toMatchObject({ backupStatus: "unreadable", backupError: `ce dossier ne répond pas\u00a0: ${DIR}` });
     finish(await seen(now)());
     await new Promise((resolve) => setTimeout(resolve, 5));
     await checkBackups(d, seen(now), 20);

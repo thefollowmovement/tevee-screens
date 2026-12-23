@@ -55,7 +55,7 @@ it("aucune sauvegarde connue avant : l'horloge, pas « aucune pour l'instant » 
   now = at(27 * H);
   await look();
   expect(await shown()).toEqual({ kind: "late", lastAt: null, missing: false, clock: true });
-  expect(await messages()).toEqual([expect.stringMatching(/datées dans le futur, ignorées : 1\. Vérifiez l'heure du serveur/)]);
+  expect(await messages()).toEqual([expect.stringMatching(/datées dans le futur, ignorées\u00a0: 1\. Vérifiez l'heure du serveur/)]);
   await save(now);
   await look();
   expect(await shown()).toEqual({ kind: "ok", lastAt: now });
@@ -75,7 +75,7 @@ it("sauvegarde connue avant : ni /admin ni l'alerte ne parlent d'un disque débr
   await look();
   expect(await shown()).toEqual({ kind: "late", lastAt: last, missing: false, clock: true });
   const [message] = await messages();
-  expect(message).toMatch(/Dernière sauvegarde connue : .*datées dans le futur/);
+  expect(message).toMatch(/Dernière sauvegarde connue\u00a0: .*datées dans le futur/);
   expect(message).not.toContain("disque");
 });
 

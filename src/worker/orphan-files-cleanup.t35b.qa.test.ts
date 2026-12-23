@@ -25,7 +25,7 @@ const OLD = new Date(NOW.getTime() - ORPHAN_FILE_MAX_AGE_MS - HOUR);
 const YOUNG = new Date(NOW.getTime() - ORPHAN_FILE_MAX_AGE_MS + HOUR);
 
 const EMPTY_WARNING =
-  "Nettoyage des fichiers orphelins ignoré : la base ne contient aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve) ; sinon, vérifier DATABASE_URL et STORAGE_DIR.";
+  "Nettoyage des fichiers orphelins ignoré\u00a0: la base ne contient aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve)\u00a0; sinon, vérifier DATABASE_URL et STORAGE_DIR.";
 
 afterAll(closeSharedDatabase);
 
@@ -128,8 +128,10 @@ describe("T35b QA — texte exact de l'avertissement « base vide »", () => {
     expect(message).toBe(message.trim());
     expect(message).not.toMatch(/ {2}/);
     // Seuls des caractères imprimables « ordinaires » (ASCII + lettres accentuées) :
-    // ni espace insécable, ni caractère invisible.
-    for (const ch of message) {
+    // ni caractère invisible, ni espace insécable ailleurs que devant « ; : ? »
+    // et « ! » (T102c2 : seule place permise, comme dans le reste du français).
+    expect(message).not.toMatch(/\u00a0(?![;:?!])/);
+    for (const ch of message.replace(/\u00a0(?=[;:?!])/g, " ")) {
       const code = ch.codePointAt(0)!;
       const printableAscii = code >= 0x20 && code <= 0x7e;
       const latinLetter = /\p{L}/u.test(ch) && code <= 0x17f;

@@ -64,7 +64,7 @@ describe("comparaison pure", () => {
     ["client désactivé", {}, { clientActive: false }],
   ])("%s : message d'avant", (_titre, over, overExpected) => {
     const d = layoutDrift(compareScreen(expected(overExpected), observed(over)))!;
-    expect(d.message).toBe(`Écran « Vitrine » (client « Le Comptoir », écran Xibo n° 1) : ${OLD}`);
+    expect(d.message).toBe(`Écran « Vitrine » (client « Le Comptoir », écran Xibo n° 1)\u00a0: ${OLD}`);
     expect(d.details).toEqual({ layoutId: 30 });
   });
 

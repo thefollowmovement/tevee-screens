@@ -241,7 +241,7 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
   const skipped: string[] = [];
   const head = `Écran « ${expected.screenName} » (client « ${expected.clientName} », écran Xibo n° ${expected.xiboDisplayId})`;
   const add = (kind: DriftKind, ref: string, scope: string, message: string, details: Drift["details"] = {}) =>
-    drifts.push({ kind, key: ref ? `${kind}:${ref}` : kind, scope, message: `${head} : ${message}`, details });
+    drifts.push({ kind, key: ref ? `${kind}:${ref}` : kind, scope, message: `${head}\u00a0: ${message}`, details });
 
   // 1. Objets dédiés de l'écran.
   if (!observed.displayGroupFound) {
@@ -249,7 +249,7 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
       "display_group_missing",
       "",
       "objects",
-      `le groupe d'écrans dédié n° ${expected.displayGroupId} est introuvable dans Xibo : l'écran ne reçoit plus son planning. Relancer la préparation de l'écran.`,
+      `le groupe d'écrans dédié n° ${expected.displayGroupId} est introuvable dans Xibo\u00a0: l'écran ne reçoit plus son planning. Relancer la préparation de l'écran.`,
       { displayGroupId: expected.displayGroupId },
     );
   } else if (observed.displayInGroup === false) {
@@ -257,7 +257,7 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
       "display_not_in_group",
       "",
       "objects",
-      `l'écran ne fait plus partie de son groupe d'écrans dédié n° ${expected.displayGroupId} : il ne reçoit plus son planning. Relancer la préparation de l'écran.`,
+      `l'écran ne fait plus partie de son groupe d'écrans dédié n° ${expected.displayGroupId}\u00a0: il ne reçoit plus son planning. Relancer la préparation de l'écran.`,
       { displayGroupId: expected.displayGroupId },
     );
   }
@@ -374,7 +374,7 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
       "always_event_missing",
       "",
       "events:always",
-      `la diffusion permanente (événement « toujours » du layout n° ${expected.layoutId}) est absente du planning du groupe d'écrans n° ${expected.displayGroupId} : l'écran n'affiche plus sa liste. Relancer la préparation de l'écran.`,
+      `la diffusion permanente (événement « toujours » du layout n° ${expected.layoutId}) est absente du planning du groupe d'écrans n° ${expected.displayGroupId}\u00a0: l'écran n'affiche plus sa liste. Relancer la préparation de l'écran.`,
       { displayGroupId: expected.displayGroupId, layoutId: expected.layoutId },
     );
   }
@@ -387,7 +387,7 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
       "inactive_client_still_showing",
       ref,
       scope,
-      `client désactivé, diffusion encore présente : ${what} est encore au planning du groupe d'écrans n° ${expected.displayGroupId}. Vérifier la tâche d'arrêt (alerte) ; sinon, retirer l'événement dans Xibo.`,
+      `client désactivé, diffusion encore présente\u00a0: ${what} est encore au planning du groupe d'écrans n° ${expected.displayGroupId}. Vérifier la tâche d'arrêt (alerte)\u00a0; sinon, retirer l'événement dans Xibo.`,
       { displayGroupId: expected.displayGroupId, ...details },
     );
   if (inactive && ownAlways !== undefined) {
@@ -459,7 +459,7 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
         "express_event_missing",
         x.broadcastId,
         scope,
-        `la diffusion express « ${x.mediaName} » est en cours chez nous mais son événement n° ${x.xiboEventId} est absent du planning Xibo de cet écran. Vérifier dans Xibo ; la relancer si besoin.`,
+        `la diffusion express « ${x.mediaName} » est en cours chez nous mais son événement n° ${x.xiboEventId} est absent du planning Xibo de cet écran. Vérifier dans Xibo\u00a0; la relancer si besoin.`,
         { broadcastId: x.broadcastId, eventId: x.xiboEventId, mediaName: x.mediaName },
       );
     }

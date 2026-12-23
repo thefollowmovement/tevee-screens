@@ -107,7 +107,7 @@ export async function cleanIncomingParts(
     }
     return result;
   } catch (error) {
-    deps.logger.error(`Nettoyage des fichiers d'envoi impossible : ${logNamedError(error)}`);
+    deps.logger.error(`Nettoyage des fichiers d'envoi impossible\u00a0: ${logNamedError(error)}`);
     return { removed: 0, failed: 0 };
   }
 }
