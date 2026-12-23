@@ -10,6 +10,7 @@ import { translateAdmin } from "@/i18n/admin";
 import { endsWithText, normalizeSpaces, sameText, startsWithText, TextMap, withoutTextPrefix } from "@/i18n/spaces";
 import { RECONCILE_XIBO_FAILED, reconcileCheckView } from "@/server/admin/reconcile-check";
 import { CAMPAIGN_MESSAGES, campaignSyncFailureKey } from "@/server/campaigns/sync-messages";
+import { expressDisplayStatus } from "@/server/express/display";
 import { EXPRESS_MESSAGES, expressSyncFailureMessage } from "@/server/express/rules";
 import { clientMessageForJob, knownMediaMessageKey, localizeMediaMessage } from "@/server/media/library";
 import { PUBLISH_MEDIA_DELETING, PUBLISH_MEDIA_NOT_READY, refusalRef, SCREEN_NOT_READY } from "@/server/publish/state";
@@ -207,5 +208,43 @@ describe("refus de publication : nom du média découpé par indice, tel qu'écr
 
   it("nom vide : jamais un refus connu, sous les trois écritures", () => {
     for (const variant of spaceVariants(PUBLISH_MEDIA_NOT_READY("")).all) expect(refusalRef(variant)).toBeNull();
+  });
+});
+
+describe("diffusion express en préparation (page Diffusion express) : attente reconnue sous les trois écritures", () => {
+  // Nuit du passage à l'heure d'hiver (heure de Paris), toutes les dates passées en paramètre.
+  const NOW = new Date("2026-10-25T00:30:00Z");
+  const broadcast = {
+    status: "pending" as const,
+    startsAt: new Date("2026-10-25T01:30:00Z"),
+    endsAt: new Date("2026-10-25T03:00:00Z"),
+    xiboEventId: null,
+  };
+
+  it("texte du worker (ordinaire), insécable, fine insécable, avec espaces autour : message d'attente dans la langue", () => {
+    // Ce texte n'a pas de « ; : ? ! » : les espaces sont remplacées partout (l'aide les rend identiques où qu'elles soient).
+    const known = EXPRESS_MESSAGES.mediaPreparing;
+    expect(known).toContain(" ");
+    for (const variant of [known, known.replace(/ /g, NBSP), known.replace(/ /g, NNBSP)]) {
+      for (const error of [variant, ` ${variant}${NBSP}`]) {
+        for (const locale of ["fr", "en"] as const) {
+          expect(expressDisplayStatus(broadcast, { status: "waiting", error }, NOW, locale), JSON.stringify(error)).toEqual({
+            status: "preparing",
+            label: expect.any(String),
+            message: translate(locale, "expressSync.mediaPreparing"),
+          });
+        }
+      }
+    }
+  });
+
+  it("texte voisin : « En préparation » sans message d'attente (jamais un faux « visuel en préparation »)", () => {
+    const known = EXPRESS_MESSAGES.mediaPreparing;
+    for (const error of [known.replace(" ", ""), known.replace(" ", "\u2009"), known.toUpperCase(), `${known} (2)`]) {
+      expect(expressDisplayStatus(broadcast, { status: "waiting", error }, NOW, "en"), JSON.stringify(error)).toMatchObject({
+        status: "preparing",
+        message: null,
+      });
+    }
   });
 });
