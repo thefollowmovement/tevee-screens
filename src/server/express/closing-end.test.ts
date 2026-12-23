@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closingPlan, closingRefusal, joinNames } from "./closing-end";
+import { closingPlan, closingRecap, closingRefusal, joinNames } from "./closing-end";
 
 // Jeudi 26 novembre 2026, 18:00 à Paris.
 const now = new Date("2026-11-26T17:00:00Z");
@@ -24,6 +24,18 @@ describe("« Jusqu'à la fermeture » : plan et message de refus", () => {
       "Indiquez d'abord l'heure de fermeture de votre commerce.",
     );
     expect(closingRefusal(closingPlan([r("Bastille", "17:00")], now), true)).toBe("Le commerce est déjà fermé.");
+  });
+
+  it("récapitulatif : séparateur « : » précédé d'une espace insécable en français, sans espace en anglais (T101a)", () => {
+    const plan = closingPlan([r("Bastille", "23:30"), r("Montmartre", "01:30")], now);
+    // Texte exact : l'espace avant « : » est une espace insécable (U+00A0), jamais une espace ordinaire.
+    expect(closingRecap(plan, now, false)).toBe("Bastille\u00a0: jusqu'à 23:30 · Montmartre\u00a0: jusqu'à demain 01:30");
+    expect(closingRecap(plan, now, false, "fr")).toBe("Bastille\u00a0: jusqu'à 23:30 · Montmartre\u00a0: jusqu'à demain 01:30");
+    // Anglais : « : » collé au nom ; l'espace avant AM/PM est insécable (formatWallTime).
+    expect(closingRecap(plan, now, false, "en")).toBe("Bastille: until 11:30\u00a0PM · Montmartre: until tomorrow at 1:30\u00a0AM");
+    // Un seul commerce : pas de nom, donc pas de séparateur.
+    expect(closingRecap(plan, now, true)).toBe("jusqu'à 23:30");
+    expect(closingRecap(closingPlan([r("Bastille", null)], now), now, false)).toBeNull();
   });
 
   it("joinNames", () => {

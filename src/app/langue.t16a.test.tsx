@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
 import { fr } from "@/i18n/fr";
+import { normalizeSpaces } from "@/i18n/spaces";
 import { LOCALE_COOKIE, type MessageKey } from "@/i18n";
 import { createAuthFixture, EMAILS, PASSWORDS, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import { auditLog, restaurants, sessions, users } from "@/server/db/schema";
@@ -157,15 +158,18 @@ function form(values: Record<string, string>): FormData {
  * français (autour des `{paramètres}`) de 4 caractères ou plus est absent.
  */
 function expectNoFrench(html: string, prefixes: readonly string[]) {
+  // Comparaison à la sorte d'espace près, des deux côtés (T101a) : un texte français
+  // écrit en dur avec l'espace ordinaire (ou insécable) avant « ; : ? ! » est vu aussi.
+  const page = normalizeSpaces(html);
   const checked: string[] = [];
   for (const key of Object.keys(fr) as MessageKey[]) {
     if (!prefixes.some((p) => key.startsWith(p))) continue;
     if (fr[key] === en[key]) continue;
     for (const piece of fr[key].split(/\{\w+\}/)) {
-      const text = piece.trim();
+      const text = normalizeSpaces(piece.trim());
       if (text.length < 4) continue;
       checked.push(text);
-      expect(html, `texte français « ${text} » (${key})`).not.toContain(text);
+      expect(page, `texte français « ${text} » (${key})`).not.toContain(text);
     }
   }
   expect(checked.length).toBeGreaterThan(5);
