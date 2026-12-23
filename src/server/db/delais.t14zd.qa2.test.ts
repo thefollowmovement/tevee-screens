@@ -143,7 +143,7 @@ describe("réponses tardives (vrais minuteurs)", () => {
     const { lignes, logger } = journal();
     const raison = await checkPostgresDatabase(URL_PG, logger, (url) => readPostgresMigrationState(url, 100));
     expect(raison).toBeNull();
-    expect(lignes.warn).toEqual([expect.stringMatching(/^Attention : impossible de vérifier que la base convient/)]);
+    expect(lignes.warn).toEqual([expect.stringMatching(/^Attention\u00a0: impossible de vérifier que la base convient/)]);
     await attendre(150);
     expect(lignes.warn).toHaveLength(1);
     expect(lignes.error).toEqual([]);

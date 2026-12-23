@@ -210,7 +210,7 @@ describe("worker : mêmes lignes builtin", () => {
     expect(await checkPostgresDatabase(URL_PG, logger, vi.fn(async () => etat(BUILTIN_TROIS)))).toBeNull();
     expect(lignes.error).toEqual([]);
     expect(lignes.warn).toHaveLength(3);
-    expect(lignes.warn[2]).toBe(`Attention : ${builtinC("c")}`);
+    expect(lignes.warn[2]).toBe(`Attention\u00a0: ${builtinC("c")}`);
     expect(lignes.warn.join("\n")).not.toMatch(/LC_CTYPE|--lc-ctype/);
   });
 
@@ -219,7 +219,7 @@ describe("worker : mêmes lignes builtin", () => {
     const problems = databaseProblems({ version: "170002", encoding: "UTF8", ctype: "C", provider: "b", locale: null });
     expect(await checkPostgresDatabase(URL_PG, logger, vi.fn(async () => etat(problems, "newer")))).toBeNull();
     expect(lignes.warn).toHaveLength(2);
-    expect(lignes.warn[1]).toBe(`Attention : ${BUILTIN_ILLISIBLE}`);
+    expect(lignes.warn[1]).toBe(`Attention\u00a0: ${BUILTIN_ILLISIBLE}`);
   });
 
   it("base en retard : refus T63, aucune ligne builtin", async () => {

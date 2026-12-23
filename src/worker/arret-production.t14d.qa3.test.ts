@@ -138,7 +138,7 @@ describe("QA T14d tour 3 — commande « en service » du README avec NODE_ENV=p
         expect(await exitWithin(w, 60_000), w.output()).toBe(1);
         expect(w.output()).toMatch(message);
         expect(w.output()).toContain("n'a pas pu démarrer");
-        expect(w.output()).not.toMatch(/Démarrage : synchro/);
+        expect(w.output()).not.toMatch(/Démarrage[ \u00a0]: synchro/);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
