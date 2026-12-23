@@ -65,7 +65,7 @@ describe("dépôt d'un fichier sur la page d'un écran", () => {
   it("fichier refusé avant envoi : message clair, rien envoyé ni ajouté", async () => {
     const input = setup();
     fireEvent.change(input, { target: { files: [new File(["%PDF"], "devis.pdf", { type: "application/pdf" })] } });
-    expect(await screen.findByRole("alert")).toHaveTextContent(FORMAT_NOT_SUPPORTED, { normalizeWhitespace: false });
+    expect((await screen.findByRole("alert")).textContent).toContain(FORMAT_NOT_SUPPORTED);
     expect(screen.getByText("Non ajouté")).toBeInTheDocument();
     expect(upload.uploadFile).not.toHaveBeenCalled();
     expect(actions.ajouterMediaDepose).not.toHaveBeenCalled();

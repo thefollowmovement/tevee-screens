@@ -128,7 +128,7 @@ async function ask(name = "Ardoise") {
 }
 
 const visible = (html: string) =>
-  html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/[^\S\u00a0]+/g, " ");
 async function screenPage(locale: "fr" | "en" = "fr", ctx: AccessContext = b.ctx.a, clientId = b.ids.A) {
   state.session = {
     sessionId: "qa",

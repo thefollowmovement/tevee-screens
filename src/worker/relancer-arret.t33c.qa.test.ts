@@ -263,7 +263,7 @@ describe("T33c QA — plusieurs cycles, plusieurs écrans", () => {
 
     let st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(st.text).toMatch(/^Arrêt incomplet \(en échec : 2\/3\)/);
+    expect(st.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 2\/3\)/);
     expect(st.text).toContain(ELSEWHERE_TWO);
     expect((await linksOf(b.ids.A)).map((l) => l.href).sort()).toEqual(
       [`/admin/ecrans/${s1.id}`, `/admin/ecrans/${s3.id}`].sort(),
@@ -277,7 +277,7 @@ describe("T33c QA — plusieurs cycles, plusieurs écrans", () => {
     await releaseSucceeds(s1);
     st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(st.text).toMatch(/^Arrêt incomplet \(en échec : 1\/2\)/);
+    expect(st.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 1\/2\)/);
     expect(await linksOf(b.ids.A)).toEqual([
       { href: `/admin/ecrans/${s3.id}`, label: "Ouvrir la page de l'écran à nettoyer" },
     ]);
@@ -294,7 +294,7 @@ describe("T33c QA — plusieurs cycles, plusieurs écrans", () => {
     await stopFailedOn(later(90_000), s1);
     let st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(st.text).toMatch(/^Arrêt incomplet \(en échec : 2\/2\)/);
+    expect(st.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 2\/2\)/);
     await expectScreenElsewhereRefusal();
 
     await releaseSucceeds(s3);

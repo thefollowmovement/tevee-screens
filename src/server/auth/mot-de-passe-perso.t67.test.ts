@@ -111,7 +111,7 @@ describe("T67 — changer son mot de passe", () => {
     const cases: [unknown, unknown, unknown, string, RegExp][] = [
       ["", NEW, NEW, "current", /mot de passe actuel/],
       [null, NEW, NEW, "current", /mot de passe actuel/],
-      [PASSWORDS.a, "onze-carac.", "onze-carac.", "new", /trop court : 12/],
+      [PASSWORDS.a, "onze-carac.", "onze-carac.", "new", /trop court\u00a0: 12/],
       [PASSWORDS.a, null, null, "new", /trop court/],
       [PASSWORDS.a, "ab".repeat(65), "ab".repeat(65), "new", /trop long : 128/],
       [PASSWORDS.a, "aaaaaaaaaaaaaa", "aaaaaaaaaaaaaa", "new", /trop simple/],

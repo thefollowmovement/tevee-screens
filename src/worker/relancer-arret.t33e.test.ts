@@ -131,7 +131,7 @@ describe("T33e — client désactivé sans plus aucun écran", () => {
 
     const { view, screensToCleanUp } = await show(b.ids.A);
     expect(view).toMatchObject({ kind: "stopFailed", canRetryStop: false, active: false });
-    expect(view.text).toMatch(/^Arrêt incomplet \(en échec : 1\/1\)/);
+    expect(view.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 1\/1\)/);
     expect(view.text).toContain(ELSEWHERE_ONE);
     expect(screensToCleanUp).toEqual([link(s3)]);
     await expectRefusedWithoutWrite();

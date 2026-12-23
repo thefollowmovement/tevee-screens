@@ -119,7 +119,7 @@ const decode = (s: string) =>
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
 const visible = (html: string) =>
-  decode(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+  decode(html.replace(/<[^>]+>/g, " ")).replace(/[^\S\u00a0]+/g, " ");
 
 async function screenPage(id: string): Promise<string> {
   const { default: Page } = await import("../ecrans/[id]/page");

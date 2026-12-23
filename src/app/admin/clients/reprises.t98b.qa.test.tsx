@@ -179,7 +179,7 @@ describe("QA T98b (3) — « ; » de la désactivation d'un client", () => {
     const dialog = await openDialog("fr");
     const source = translateAdmin("fr", "admin.deactivate.clientText");
     expect(within(dialog).getByText(/Vous pourrez le réactiver/).textContent).toBe(source);
-    expect(source.match(/[\u00a0\u202f]/g)).toHaveLength(1);
+    expect(source.match(/[\u00a0\u202f]/g)).toHaveLength(2);
   });
 });
 

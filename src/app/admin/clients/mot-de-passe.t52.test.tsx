@@ -38,7 +38,7 @@ describe("T52 — fenêtre « Nouveau mot de passe initial »", () => {
     show();
     expect(screen.queryByRole("dialog")).toBeNull();
     await user.click(openButton());
-    const dialog = screen.getByRole("dialog", { name: "Nouveau mot de passe pour Léa ?" });
+    const dialog = screen.getByRole("dialog", { name: "Nouveau mot de passe pour Léa\u00a0?" });
     expect(dialog).toHaveAccessibleDescription(/lea@example\.com.*l'ancien mot de passe ne marchera plus.*déconnectée partout/);
     await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
     expect(screen.queryByRole("dialog")).toBeNull();

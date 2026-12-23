@@ -110,7 +110,7 @@ async function screenPage(id: string): Promise<string> {
   if (typeof result === "string") return result;
   return decode(renderToStaticMarkup(result as ReactElement));
 }
-const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ");
 const linksBlock = (html: string) => html.split('data-testid="ecrans-a-nettoyer"')[1]?.split("</ul>")[0];
 
 /** Suivi de A (désactivation, ou réactivation après désactivation) : toutes ses tâches en échec. */

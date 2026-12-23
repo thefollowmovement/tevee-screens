@@ -342,7 +342,7 @@ describe("QA T08b tour 2 — barre du bas", () => {
     render(<PublishBar screenId={SCREEN} espaceClientId={SPACE} pendingChanges={1} publishing />);
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     const question = screen.getByText(/^Annuler la modification \?/);
-    expect(question).toHaveTextContent(`Annuler la modification\u00a0? ${PUBLISHING_DISCARD_WARNING}`, { normalizeWhitespace: false });
+    expect(question.textContent).toContain(`Annuler la modification\u00a0? ${PUBLISHING_DISCARD_WARNING}`);
     expect(question).not.toHaveTextContent("exactement");
     expect(question).toHaveFocus();
   });
@@ -354,7 +354,7 @@ describe("QA T08b tour 2 — barre du bas", () => {
     expect(screen.getByText(/^Annuler les 3 modifications \?/)).toHaveTextContent("exactement");
     rerender(<PublishBar screenId={SCREEN} espaceClientId={SPACE} pendingChanges={3} publishing />);
     const question = screen.getByText(/^Annuler les 3 modifications \?/);
-    expect(question).toHaveTextContent(PUBLISHING_DISCARD_WARNING, { normalizeWhitespace: false });
+    expect(question.textContent).toContain(PUBLISHING_DISCARD_WARNING);
     expect(question).not.toHaveTextContent("exactement");
   });
 

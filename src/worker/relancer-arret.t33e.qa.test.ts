@@ -150,7 +150,7 @@ describe("T33e QA — plusieurs écrans quittés", () => {
 
     const { view, screensToCleanUp } = await show(b.ids.A);
     expect(view).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(view.text).toMatch(/^Arrêt incomplet \(en échec : 1\/1\)/);
+    expect(view.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 1\/1\)/);
     expect(view.text).toContain(ELSEWHERE_ONE);
     expect(screensToCleanUp).toEqual([link(s3)]);
     await expectRefusedWithoutWrite();
@@ -165,7 +165,7 @@ describe("T33e QA — plusieurs écrans quittés", () => {
 
     const fr = await show(b.ids.A);
     expect(fr.view).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(fr.view.text).toMatch(/^Arrêt incomplet \(en échec : 2\/2\)/);
+    expect(fr.view.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 2\/2\)/);
     expect(fr.view.text).toContain(ELSEWHERE_TWO);
     // Plusieurs liens : numérotés (libellés distincts pour les lecteurs d'écran).
     expect(fr.screensToCleanUp).toEqual([
@@ -189,7 +189,7 @@ describe("T33e QA — plusieurs écrans quittés", () => {
     // Un des deux nettoyé : « 1 écran » ; puis les deux : plus rien.
     await releaseSucceeds(s1);
     const one = await show(b.ids.A);
-    expect(one.view.text).toMatch(/^Arrêt incomplet \(en échec : 1\/1\)/);
+    expect(one.view.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 1\/1\)/);
     expect(one.screensToCleanUp).toEqual([link(s3)]);
     await releaseSucceeds(s3);
     expect(await show(b.ids.A)).toEqual({ view: NOTHING, screensToCleanUp: [] });
@@ -310,7 +310,7 @@ describe("T33e QA — client qui garde un écran", () => {
 
     const { view, screensToCleanUp } = await show(b.ids.A);
     expect(view).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(view.text).toMatch(/^Arrêt incomplet \(en échec : 1\/2\)/);
+    expect(view.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 1\/2\)/);
     expect(view.text).toContain(ELSEWHERE_ONE);
     expect(screensToCleanUp).toEqual([link(s3)]);
     await expectRefusedWithoutWrite();

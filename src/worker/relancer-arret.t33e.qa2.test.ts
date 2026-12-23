@@ -249,7 +249,7 @@ describe("T33e QA2 — écran rendu au client après un ancien suivi", () => {
     await setClient(b.ids.A, false, later(30_000));
     const { view, screensToCleanUp } = await show(b.ids.A);
     expect(view).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(view.text).toMatch(/^Arrêt incomplet \(en échec : 1\/1\)/);
+    expect(view.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 1\/1\)/);
     expect(screensToCleanUp).toEqual([link(s3)]);
     await expectRefusedWithoutWrite();
     await releaseSucceeds(s3);
@@ -439,7 +439,7 @@ describe("T33e QA2 — fiche en anglais", () => {
     expect(en.view.text).toContain("1 screen that no longer belongs to this client wasn't cleaned up in Xibo");
     expect(en.view.text).not.toMatch(/écran|Arrêt|Réessayer/);
     expect(en.screensToCleanUp).toEqual([linkEn(s3)]);
-    expect(fr.view.text).toMatch(/^Arrêt incomplet \(en échec : 1\/1\)/);
+    expect(fr.view.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 1\/1\)/);
     for (const text of [fr.view.text!, en.view.text!]) expect(text).not.toMatch(JARGON);
   });
 });

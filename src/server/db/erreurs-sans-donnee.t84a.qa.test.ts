@@ -62,7 +62,7 @@ function expectClean(error: unknown): asserts error is Error {
   if (!(error instanceof Error)) throw new Error("ce n'est pas une erreur");
   expect(everything(error)).not.toMatch(LEAK);
   expect(JSON.stringify(error)).not.toMatch(LEAK);
-  expect(String(error)).toMatch(/Requête à la base \([^)]+\) impossible\u00a0: /);
+  expect(String(error)).toMatch(/Requête à la base \([^)]+\) impossible : /);
   // Toute propriété, cachée ou symbole, elle-même ou héritée d'une classe de Drizzle.
   const own = Reflect.ownKeys(error as object).filter((key) => !["stack", "message", "code", "severity", "cause"].includes(String(key)));
   // Sans code, le nom d'origine est gardé (« RangeError ») : un nom de classe, jamais autre chose.
@@ -228,7 +228,7 @@ function bothDrivers(separate: boolean, open: () => Promise<DatabaseHandle[]>) {
     });
     expectClean(last);
     expect(errorCode(last)).toBe("23505");
-    expect((last as Error).message).toBe("Requête à la base (insert qa_t84a) impossible\u00a0: 23505.");
+    expect((last as Error).message).toBe("Requête à la base (insert qa_t84a) impossible : 23505.");
     expect(await safe.delete(lines).where(inArray(lines.id, [60])).returning({ id: lines.id })).toEqual([{ id: 60 }]);
   });
 }

@@ -774,7 +774,7 @@ describe("T32 QA — panne de Xibo", () => {
     await runAll();
     const st = await stateOfA(false);
     expect(st.kind).toBe("stopFailed");
-    expect(st.text).toMatch(/^Arrêt incomplet \(en échec : \d+\/\d+\)\./);
+    expect(st.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: \d+\/\d+\)\./);
     const open = await b.handle.db
       .select()
       .from(alerts)

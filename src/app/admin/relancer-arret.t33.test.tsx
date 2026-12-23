@@ -107,7 +107,7 @@ async function page(id: string, query: Record<string, string> = {}): Promise<str
   if (typeof result === "string") return result;
   return decode(renderToStaticMarkup(result as ReactElement));
 }
-const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ");
 
 async function relancer(clientId: string): Promise<string> {
   const { relancerArret } = await import("@/app/admin/gestion-actions");

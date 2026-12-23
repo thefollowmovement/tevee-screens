@@ -169,7 +169,7 @@ async function asGerantBastille() {
 
 const decode = (s: string) =>
   s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ");
 
 async function planning(searchParams: Record<string, string | string[]> = {}): Promise<string> {
   const Page = (await import("@/app/(client)/planning/page")).default;

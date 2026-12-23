@@ -154,7 +154,7 @@ async function openSpace(clientId: string) {
 
 const decode = (s: string) =>
   s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-const visible = (html: string) => decode(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+const visible = (html: string) => decode(html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ").trim());
 /** HTML brut (entités gardées). */
 async function render(page: "ecrans" | "planning"): Promise<string> {
   const { default: Page } = page === "ecrans" ? await import("./(client)/ecrans/page") : await import("./(client)/planning/page");

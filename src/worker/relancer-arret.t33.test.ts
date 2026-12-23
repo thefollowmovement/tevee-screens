@@ -172,7 +172,7 @@ describe("T33 — relancer l'arrêt d'un client désactivé", () => {
     await failedStop();
     const failedState = await stateOf(b.ids.A);
     expect(failedState).toMatchObject({ kind: "stopFailed", canRetryStop: true });
-    expect(failedState.text).toMatch(/^Arrêt incomplet \(en échec : \d+\/4\)\. .*« Relancer l'arrêt »\.$/);
+    expect(failedState.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: \d+\/4\)\. .*« Relancer l'arrêt »\.$/);
     // Encore à l'écran : la panne a empêché le retrait ; alerte ouverte pour l'équipe Tevee.
     expect(alwaysOf(w.s1)).toHaveLength(1);
     expect((await openJobAlerts(b.ids.A)).length).toBeGreaterThan(0);

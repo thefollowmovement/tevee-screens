@@ -205,7 +205,7 @@ async function onAir(screenId: string): Promise<{ id: string; priority: number }
 
 const decode = (s: string) =>
   s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ").trim();
 async function render(page: "ecrans" | "planning" | "campagnes"): Promise<string> {
   const { default: Page } = await (page === "ecrans"
     ? import("@/app/(client)/ecrans/page")

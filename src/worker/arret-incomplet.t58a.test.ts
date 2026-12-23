@@ -122,7 +122,7 @@ describe("T58a : « Arrêt incomplet » d'un client désactivé", () => {
     await deactivate();
     const incomplete = await show();
     expect(incomplete).toMatchObject(INCOMPLETE);
-    expect(incomplete.text).toContain("(en échec : 1/3)");
+    expect(incomplete.text).toContain("(en échec\u00a0: 1/3)");
 
     // La panne dure : la fiche ne change pas, ni pendant ni après un essai automatique.
     advance(EXPRESS_RETRY_DELAY_MS + 1_000);
@@ -151,13 +151,13 @@ describe("T58a : « Arrêt incomplet » d'un client désactivé", () => {
     await launch();
     down("/api/*");
     await deactivate();
-    expect((await show()).text).toContain("(en échec : 3/3)");
+    expect((await show()).text).toContain("(en échec\u00a0: 3/3)");
     b.mock.clearFaults();
     advance(EXPRESS_RETRY_DELAY_MS + 1_000);
     await settle();
     const left = await show();
     expect(left).toMatchObject(INCOMPLETE);
-    expect(left.text).toContain("(en échec : 2/3)");
+    expect(left.text).toContain("(en échec\u00a0: 2/3)");
     expect(await eventsOf(b.ids.screen1)).not.toEqual([]);
 
     expect(await retry()).toMatchObject({ status: "requested", screens: 2 });
@@ -170,13 +170,13 @@ describe("T58a : « Arrêt incomplet » d'un client désactivé", () => {
     const [first, second] = [await campaign("Midi"), await campaign("Soir")];
     for (const c of [first, second]) down(`/api/schedule/${c.eventId}`);
     await deactivate();
-    expect((await show()).text).toContain("(en échec : 2/4)");
+    expect((await show()).text).toContain("(en échec\u00a0: 2/4)");
     b.mock.clearFaults();
 
     await deleteCampaign(b.ctx.admin, first.id, { data });
     await settle();
     expect(await show()).toMatchObject(INCOMPLETE);
-    expect((await show()).text).toContain("(en échec : 1/4)");
+    expect((await show()).text).toContain("(en échec\u00a0: 1/4)");
     expect((await eventsOf(b.ids.screen1)).map((e) => e.eventId)).toEqual([second.eventId]);
 
     await deleteCampaign(b.ctx.admin, second.id, { data });

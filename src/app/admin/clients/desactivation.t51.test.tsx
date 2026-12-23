@@ -54,7 +54,7 @@ describe("T51 — confirmation avant de désactiver", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
 
     await user.click(open);
-    const dialog = screen.getByRole("dialog", { name: "Désactiver Le Comptoir ?" });
+    const dialog = screen.getByRole("dialog", { name: "Désactiver Le Comptoir\u00a0?" });
     expect(dialog).toHaveAccessibleDescription(/liste habituelle, ses campagnes et sa diffusion express s'arrêtent/);
     expect(dialog).toHaveAccessibleDescription(/ne pourront plus se connecter/);
     expect(action).not.toHaveBeenCalled();

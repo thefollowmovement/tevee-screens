@@ -369,7 +369,7 @@ describe("T33 QA — relances répétées", () => {
       await runAll();
       const failed = await stateOf(b.ids.A);
       expect(failed).toMatchObject({ kind: "stopFailed", canRetryStop: true });
-      expect(failed.text).toMatch(/^Arrêt incomplet \(en échec : 4\/4\)\./);
+      expect(failed.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 4\/4\)\./);
       ats.push(later(i * 60_000).toISOString());
     }
     b.mock.clearFaults();
@@ -621,7 +621,7 @@ describe("T33 QA — fiche et suivi après relance", () => {
     await runAll();
     const st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: true });
-    expect(st.text).toMatch(/en échec : 1\/4/);
+    expect(st.text).toMatch(/en échec\u00a0: 1\/4/);
     expect(alwaysOf(w.s1)).toEqual([]);
     expect(expressEventsOn(w.s1)).toHaveLength(1);
 

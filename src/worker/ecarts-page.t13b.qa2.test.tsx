@@ -116,7 +116,7 @@ function driftRow(screenId: string, clientId: string, i: number, createdAt: Date
   };
 }
 
-const MENTION = "Trop d'écarts ouverts : seuls les 500 plus anciens sont affichés.";
+const MENTION = "Trop d'écarts ouverts\u00a0: seuls les 500 plus anciens sont affichés.";
 
 describe("QA T13b tour 2 — carte « Écran introuvable »", () => {
   it("pas de bouton « Revérifier » sur la carte d'un écran supprimé ; présent sur les autres", async () => {
@@ -136,7 +136,7 @@ describe("QA T13b tour 2 — carte « Écran introuvable »", () => {
     expect(first).not.toContain("Revérifier");
     expect(first).not.toContain('name="screenId"');
     expect(second).toContain("Vitrine");
-    expect(second).toMatch(/>Revérifier<span class="sr-only"> : Vitrine<\/span><\/button>/);
+    expect(second).toMatch(/>Revérifier<span class="sr-only">\u00a0: Vitrine<\/span><\/button>/);
   });
 });
 

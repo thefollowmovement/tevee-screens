@@ -187,7 +187,7 @@ describe("T33b QA — dates à la microseconde", () => {
     await placeAt(release3!.id, stop1.id, 6_000);
     const st = await stateOf(b.ids.A, false);
     expect(st.view).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(st.view.text).toContain("(en échec : 1/2)");
+    expect(st.view.text).toContain("(en échec\u00a0: 1/2)");
     expect(st.view.text).toContain("1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo");
     expect(st.screensToCleanUp).toEqual([
       { href: `/admin/ecrans/${s1.id}`, label: "Ouvrir la page de l'écran à nettoyer" },

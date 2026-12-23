@@ -147,7 +147,7 @@ async function stopFailedOn(...failing: ScreenRow[]) {
 }
 
 const RESUME_ELSEWHERE_FR =
-  "Remise en route incomplète (en échec : 2/2). Une alerte a été ouverte. 1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».";
+  "Remise en route incomplète (en échec\u00a0: 2/2). Une alerte a été ouverte. 1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo\u00a0: ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».";
 const RESUME_ELSEWHERE_EN =
   "Restart incomplete (failed: 2/2). An alert was opened. 1 screen that no longer belongs to this client wasn't cleaned up in Xibo: open its page (link below) and use “Try again”.";
 

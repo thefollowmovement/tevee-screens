@@ -293,7 +293,7 @@ describe("barre du bas : compteur, Annuler, Publier", () => {
     const { rerender } = render(<PublishBar screenId={SCREEN} espaceClientId={SPACE} pendingChanges={2} publishing />);
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     const question = screen.getByText(/^Annuler les 2 modifications \?/);
-    expect(question).toHaveTextContent(PUBLISHING_DISCARD_WARNING, { normalizeWhitespace: false });
+    expect(question.textContent).toContain(PUBLISHING_DISCARD_WARNING);
     expect(question).not.toHaveTextContent("exactement");
     expect(PUBLISHING_DISCARD_WARNING).toContain("Publiez de nouveau");
     // Publication terminée entre-temps : texte habituel.

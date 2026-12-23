@@ -58,7 +58,7 @@ async function section(): Promise<{ html: string; text: string; button: string |
   const Page = (await import("./page")).default;
   const all = renderToStaticMarkup((await Page({ searchParams: Promise.resolve({}) } as never)) as ReactElement);
   const html = /<section[^>]*data-testid="etat-service"[\s\S]*?<\/section>/.exec(all)![0];
-  const text = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+  const text = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/[^\S\u00a0]+/g, " ");
   return { html, text, button: /<button[^>]*>/.exec(html)?.[0] };
 }
 const press = async () => (await import("./actions")).envoyerEmailEssai();

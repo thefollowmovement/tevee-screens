@@ -100,12 +100,11 @@ export async function createAuthFixture(): Promise<AuthFixture> {
 // Lecture d'une page rendue en HTML (T79b, T80 ; mis en commun par T81). Ici et
 // non dans src/test-utils/ : le lint interdit ce dossier aux tests de src/app.
 
-/** Texte visible de la page (balises retirées, espaces insécables ramenés à des espaces). */
+/** Texte visible de la page (balises retirées, espaces regroupés ; l'espace insécable est gardée telle quelle, T100b). */
 export const visible = (html: string): string =>
   html
     .replace(/<[^>]+>/g, " ")
-    .replace(/[\u00a0\u202f]/g, " ")
-    .replace(/\s+/g, " ");
+    .replace(/[^\S\u00a0]+/g, " ");
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 

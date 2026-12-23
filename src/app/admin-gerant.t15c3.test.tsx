@@ -116,7 +116,7 @@ async function renderClientPage(clientId: string): Promise<string> {
 }
 
 /** Texte visible (balises retirées). */
-const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ").trim();
 
 /** Balise `<input>` de ce nom et de cette valeur (ordre des attributs indifférent). */
 function input(html: string, name: string, value: string): string {

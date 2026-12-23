@@ -70,7 +70,7 @@ const state = async () => (await b.handle.db.select().from(serviceState))[0]!;
 /** Ce que l'équipe Tevee lit sur /admin. */
 async function page(locale: Locale = "fr") {
   const html = renderToStaticMarkup(<EtatSauvegarde state={await state()} service={{ kind: "ok" } as never} now={now} locale={locale} />);
-  return { etat: /data-etat="(\w+)"/.exec(html)![1], html, texte: html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim() };
+  return { etat: /data-etat="(\w+)"/.exec(html)![1], html, texte: html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/[^\S\u00a0]+/g, " ").trim() };
 }
 
 function mails(send: () => Promise<void> = async () => {}) {
@@ -363,12 +363,12 @@ it("/admin dans les deux langues : chaque état « dossier vide » a son titre, 
   await check();
   const fr = (await page("fr")).texte;
   const en = (await page("en")).texte;
-  expect(fr).toMatch(/^Attention : il n'y a aucune sauvegarde.*Dernière sauvegarde connue.*disque débranché \?.*lancer une sauvegarde/);
+  expect(fr).toMatch(/^Attention\u00a0: il n'y a aucune sauvegarde.*Dernière sauvegarde connue.*disque débranché\u00a0\?.*lancer une sauvegarde/);
   expect(en).toMatch(/^Warning: there is no backup.*Last known backup.*unplugged\?.*start a backup/);
   expect(en.replace(/“Sauvegarde automatique”/g, "")).not.toMatch(/sauvegarde|disque|heure|[éèàê]/i);
   later(26 * H);
   await check();
-  expect((await page("fr")).texte).toMatch(/^Attention\u00a0: pas de sauvegarde depuis plus de 26 heures.*disque débranché \?/);
+  expect((await page("fr")).texte).toMatch(/^Attention\u00a0: pas de sauvegarde depuis plus de 26 heures.*disque débranché\u00a0\?/);
   expect((await page("en")).texte).toMatch(/^Warning: no backup for more than 26 hours.*unplugged\?/);
   expect(fr + en).not.toMatch(/admin\.|\{\w+\}/);
 });
