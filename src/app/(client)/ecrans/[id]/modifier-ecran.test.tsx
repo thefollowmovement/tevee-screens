@@ -251,11 +251,11 @@ describe("page « Modifier un écran »", () => {
     const second = html.indexOf("Happy hour</h3>");
     expect(first).toBeGreaterThan(0);
     expect(second).toBeGreaterThan(first);
-    expect(html).toContain("Image · Durée : 15 s");
-    expect(html).toContain("Vidéo · Durée : automatique (vidéo en entier)");
-    expect(html).toContain("Période : Tout le temps");
+    expect(html).toContain("Image · Durée\u00a0: 15 s");
+    expect(html).toContain("Vidéo · Durée\u00a0: automatique (vidéo en entier)");
+    expect(html).toContain("Période\u00a0: Tout le temps");
     // Changement d'heure d'octobre : heure de Paris précisée, valeur du champ en heure murale.
-    expect(html).toContain("Période : Du 25/10/2026 02:30 (heure d'hiver) au 01/12/2026 00:00");
+    expect(html).toContain("Période\u00a0: Du 25/10/2026 02:30 (heure d'hiver) au 01/12/2026 00:00");
     expect(html).toMatch(/name="debut"[^>]*value="2026-10-25T02:30"/);
     expect(html).toMatch(/name="fin"[^>]*value="2026-12-01T00:00"/);
     // Boutons accessibles (vrais <button>, libellés explicites) ; le premier ne peut pas monter.
@@ -312,8 +312,8 @@ describe("page « Modifier un écran »", () => {
     await f.handle.db.delete(jobs).where(eq(jobs.type, "publish"));
     await addPublishJob("waiting", ["succeeded", "waiting", "pending"]);
     html = await page(ids.vitrine);
-    expect(html).toMatch(/data-etat="waiting"[^>]*>[^]*?Téléchargée par l'écran[^]*?En attente : écran éteint ou hors ligne/);
-    expect(html).toContain("L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.");
+    expect(html).toMatch(/data-etat="waiting"[^>]*>[^]*?Téléchargée par l'écran[^]*?En attente\u00a0: écran éteint ou hors ligne/);
+    expect(html).toContain("L'écran est hors ligne\u00a0: la publication reprendra toute seule dès qu'il se reconnecte.");
 
     await f.handle.db.delete(jobs).where(eq(jobs.type, "publish"));
     await addPublishJob("failed", ["succeeded", "failed", "pending"]);
@@ -460,7 +460,7 @@ describe("actions de la page « Modifier un écran »", () => {
 
     expect(await act("annulerModifications", { screenId: ids.vitrine, espaceClientId: space() })).toEqual({
       status: "ok",
-      message: "Modifications annulées : rien n'avait encore été publié sur cet écran, la liste est vide.",
+      message: "Modifications annulées\u00a0: rien n'avait encore été publié sur cet écran, la liste est vide.",
     });
     expect(await itemsOf(ids.vitrine)).toEqual([]);
   });
@@ -477,7 +477,7 @@ describe("actions de la page « Modifier un écran »", () => {
     await f.handle.db.update(media).set({ deletingAt: new Date() }).where(eq(media.id, ids.happy));
     const result = (await act("annulerModifications", { screenId: ids.vitrine, espaceClientId: space() })) as EditorActionState;
     expect(result.status).toBe("ok");
-    expect(result.message).toContain("Modifications annulées : la liste est revenue à la dernière publication.");
+    expect(result.message).toContain("Modifications annulées\u00a0: la liste est revenue à la dernière publication.");
     expect(result.message).toContain("« Happy hour » est en cours de suppression");
     expect(result.message).toContain("il n'a pas pu être remis");
     expect(await itemsOf(ids.vitrine)).toEqual([items[0]]);
@@ -620,7 +620,7 @@ describe("T08c : période terminée signalée sur la page", () => {
     await f.handle.db.update(screenItems).set({ fromAt: null, toAt: new Date("2037-12-31T23:59:00+01:00") }).where(eq(screenItems.id, ids.item2));
     await as("a");
     const html = await page(ids.vitrine);
-    expect(html.match(/Cette période est terminée : ce média ne passera plus\./g)).toHaveLength(1);
+    expect(html.match(/Cette période est terminée\u00a0: ce média ne passera plus\./g)).toHaveLength(1);
     const ended = html.indexOf("Cette période est terminée");
     expect(ended).toBeGreaterThan(html.indexOf("Menu du midi</h3>"));
     expect(ended).toBeLessThan(html.indexOf("Happy hour</h3>"));
@@ -789,7 +789,7 @@ describe("T08d : refus puis « Annuler » sur un écran déjà publié", () => {
 
     expect(await act("annulerModifications", { screenId: ids.vitrine, espaceClientId: space })).toEqual({
       status: "ok",
-      message: "Modifications annulées : la liste est revenue à la dernière publication.",
+      message: "Modifications annulées\u00a0: la liste est revenue à la dernière publication.",
     });
     const after = await itemsOf(ids.vitrine);
     expect(after.map(({ id, mediaId, d, from, to }) => ({ id, mediaId, d, from, to }))).toEqual(

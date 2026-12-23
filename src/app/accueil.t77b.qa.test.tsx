@@ -285,7 +285,7 @@ describe("QA T77b — mention « Passe devant tout »", () => {
     await express([ids.bar], FROM, TO);
     await as("a");
     const html = await render();
-    expect(html).toContain(`Passe devant tout, y compris : ${name}.`);
+    expect(html).toContain(`Passe devant tout, y compris\u00a0: ${name}.`);
   });
 
   it("nuit du passage à l'heure d'été : dite seulement tant que la diffusion est en cours", async () => {

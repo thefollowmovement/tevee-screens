@@ -44,7 +44,7 @@ describe("actions d'une campagne", () => {
     expect(screen.getByRole("link", { name: "Modifier « Promo »" })).toHaveAttribute("href", "/campagnes/c-1/modifier");
     expect(screen.queryByRole("button", { name: /Réessayer/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Pause « Promo »" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(PAUSED);
+    expect(await screen.findByRole("status")).toHaveTextContent(PAUSED, { normalizeWhitespace: false });
     expect(sent(actions.mettreEnPause).get("campaignId")).toBe("c-1");
     expect(sent(actions.mettreEnPause).get("espaceClientId")).toBe("espace-a");
   });
@@ -66,7 +66,7 @@ describe("actions d'une campagne", () => {
     actions.supprimer.mockResolvedValue({ status: "ok", message: DELETION_REQUESTED });
     render(<CampaignRowActions campaignId="c-3" name="Noël" espaceClientId="espace-a" paused={false} retry={false} />);
     await user.click(screen.getByRole("button", { name: "Supprimer « Noël »" }));
-    const dialog = await screen.findByRole("dialog", { name: "Supprimer la campagne « Noël » ?" });
+    const dialog = await screen.findByRole("dialog", { name: "Supprimer la campagne « Noël »\u00a0?" });
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     expect(dialog).not.toHaveAttribute("open");
     expect(actions.supprimer).not.toHaveBeenCalled();
@@ -74,7 +74,7 @@ describe("actions d'une campagne", () => {
     await user.click(await screen.findByRole("button", { name: "Oui, supprimer" }));
     await waitFor(() => expect(actions.supprimer).toHaveBeenCalledTimes(1));
     expect(sent(actions.supprimer).get("campaignId")).toBe("c-3");
-    expect(await screen.findByRole("status")).toHaveTextContent(DELETION_REQUESTED);
+    expect(await screen.findByRole("status")).toHaveTextContent(DELETION_REQUESTED, { normalizeWhitespace: false });
   });
 
   it("refus (autre onglet, introuvable) : message d'erreur visible", async () => {
@@ -117,7 +117,7 @@ describe("actions d'une campagne", () => {
     await user.click(screen.getByRole("button", { name: "Dupliquer « Promo »" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Copie créée en pause");
     await user.click(screen.getByRole("button", { name: "Pause « Promo »" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(PAUSED));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(PAUSED, { normalizeWhitespace: false }));
     expect(screen.queryByText(/Copie créée en pause/)).toBeNull();
   });
 });

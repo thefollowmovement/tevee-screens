@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 afterAll(closeSharedDatabase);
 
-const ENDED_FR = "Cette campagne est terminée : changez ses dates pour la diffuser à nouveau.";
+const ENDED_FR = "Cette campagne est terminée\u00a0: changez ses dates pour la diffuser à nouveau.";
 const CREATED_AT = new Date("2026-10-01T10:00:00Z");
 const AFTER_END = new Date("2026-10-20T10:00:00Z");
 

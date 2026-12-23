@@ -320,7 +320,7 @@ describe("page « Campagnes » : liste et onglets", () => {
     const live = l.get("Promo permanente")!;
     expect(live).toMatch(/^ data-etat="live"/);
     expect(live).toContain("En diffusion maintenant");
-    expect(live).toContain("En clair : </span>Tous les jours, toute la journée");
+    expect(live).toContain("En clair\u00a0: </span>Tous les jours, toute la journée");
     expect(live).toContain("Terrasse, Vitrine");
     expect(live).toContain("À partir du jeudi 1er janvier 2026, sans date de fin");
     expect(live).toContain(">Remplace<");
@@ -329,7 +329,7 @@ describe("page « Campagnes » : liste et onglets", () => {
 
     const next = l.get("Soirée de Noël 2037")!;
     expect(next).toMatch(/^ data-etat="next"/);
-    expect(next).toContain("Prochaine : jeu. 24 déc. 2037 18:00");
+    expect(next).toContain("Prochaine\u00a0: jeu. 24 déc. 2037 18:00");
     expect(next).toContain("Le jeudi 24 décembre 2037");
     expect(next).toContain(">Dans la rotation<");
 
@@ -350,7 +350,7 @@ describe("page « Campagnes » : liste et onglets", () => {
     expect(live).toMatch(/<button type="submit"[^>]*aria-label="Dupliquer « Promo permanente »"[^>]*>Dupliquer<\/button>/);
     expect(live).toMatch(/<button type="button"[^>]*aria-label="Supprimer « Promo permanente »"[^>]*>Supprimer<\/button>/);
     // Confirmation de suppression dans une vraie boîte de dialogue.
-    expect(live).toContain("Supprimer la campagne « Promo permanente » ?");
+    expect(live).toContain("Supprimer la campagne « Promo permanente »\u00a0?");
     expect(live).toMatch(/<button type="submit"[^>]*>Oui, supprimer<\/button>/);
     expect(live).toContain(`name="espaceClientId" value="${f.ids.A}"`);
 
@@ -538,7 +538,7 @@ describe("formulaire « Nouvelle campagne / modifier »", () => {
     await as("a");
     const html = await newPage();
     expect(html).toContain("Nouvelle campagne</h1>");
-    const order = ["1. Nom", "2. Quels designs ?", "3. Sur quels écrans ?", "4. Quand ?", "5. Comment ?"].map((t) => html.indexOf(t));
+    const order = ["1. Nom", "2. Quels designs\u00a0?", "3. Sur quels écrans\u00a0?", "4. Quand\u00a0?", "5. Comment\u00a0?"].map((t) => html.indexOf(t));
     expect(order.every((i) => i > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(html).toContain("En clair");

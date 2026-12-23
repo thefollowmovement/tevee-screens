@@ -279,7 +279,7 @@ describe("QA T08c : bornes exactes des dates (formulaire + garde)", () => {
 
   it("changements d'heure : mars (heure sautée) inchangé, octobre (heure répétée) = première (heure d'été), minuit", () => {
     expect(refused("2026-03-29T02:30", "début")).toBe(
-      "Le 29/03/2026 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour le début de la période.",
+      "Le 29/03/2026 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00)\u00a0: choisissez 03:00 ou plus tard pour le début de la période.",
     );
     expect(refused("2037-03-29T02:00")).toMatch(/n'existe pas à Paris/);
     expect(ok("2026-03-29T03:00").toISOString()).toBe("2026-03-29T01:00:00.000Z");

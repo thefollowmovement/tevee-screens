@@ -362,7 +362,7 @@ describe("T11b QA — ?ecran= et ?restaurant= ignorés ou retenus", () => {
     await as("a");
     await f.handle.db.delete(campaignScreens).where(eq(campaignScreens.screenId, ids.bar));
     const html = await planning({ ecran: ids.bar });
-    expect(html).toContain("Rien de programmé cette semaine : vos écrans passent leur contenu habituel.");
+    expect(html).toContain("Rien de programmé cette semaine\u00a0: vos écrans passent leur contenu habituel.");
     expect(navLinks(html, "Filtrer par écran")[0]).toEqual({ text: "Tous les écrans", href: "/planning", current: false });
   });
 });
@@ -378,7 +378,7 @@ describe("T11b QA — noms spéciaux, beaucoup de blocs", () => {
     const dec = decode(html);
     expect(legendNames(html).map(decode)).toContain(nasty);
     expect(dec).toContain(`Modifier<span class="sr-only"> la campagne ${nasty}</span>`);
-    expect(dec).toContain(`${nasty}, lundi 23 novembre, de 12:00 à 14:00. Dans la rotation. Écrans : Bar.`);
+    expect(dec).toContain(`${nasty}, lundi 23 novembre, de 12:00 à 14:00. Dans la rotation. Écrans\u00a0: Bar.`);
   });
 
   it("nom très long (300 caractères sans espace) : présent en entier, avec césure (wrap-anywhere) dans la grille et la légende", async () => {
@@ -419,11 +419,11 @@ describe("T11b QA — diffusions express sur plusieurs jours, minuit", () => {
     await express(f.ids.A, ids.promo, [ids.vitrine], "2026-12-01T19:00:00Z", "2026-12-03T09:00:00Z", { status: "pending" });
     const html = await planning({ semaine: "1" });
     expect(blocks(html).map((b) => b.label)).toEqual([
-      "Diffusion express : Promo café, mardi 1 décembre, de 20:00 à minuit. Diffusion express. Écrans : Vitrine.",
-      "Diffusion express : Promo café, mercredi 2 décembre, de 00:00 à minuit. Diffusion express. Écrans : Vitrine.",
-      "Diffusion express : Promo café, jeudi 3 décembre, de 00:00 à 10:00. Diffusion express. Écrans : Vitrine.",
+      "Diffusion express\u00a0: Promo café, mardi 1 décembre, de 20:00 à minuit. Diffusion express. Écrans\u00a0: Vitrine.",
+      "Diffusion express\u00a0: Promo café, mercredi 2 décembre, de 00:00 à minuit. Diffusion express. Écrans\u00a0: Vitrine.",
+      "Diffusion express\u00a0: Promo café, jeudi 3 décembre, de 00:00 à 10:00. Diffusion express. Écrans\u00a0: Vitrine.",
     ]);
-    expect(legendNames(html)).toEqual(["Diffusion express : Promo café"]);
+    expect(legendNames(html)).toEqual(["Diffusion express\u00a0: Promo café"]);
     expect(graduations(html)[0]).toBe("00:00");
     expect(graduations(html)).toHaveLength(24);
     // Bloc d'une journée entière : 24 h × 3rem.
@@ -443,9 +443,9 @@ describe("T11b QA — diffusions express sur plusieurs jours, minuit", () => {
     // Dimanche 6 décembre 22:00 → lundi 7 décembre 02:00 (Paris).
     await express(f.ids.A, ids.promo, [ids.vitrine], "2026-12-06T21:00:00Z", "2026-12-07T01:00:00Z", { status: "pending" });
     const w1 = await planning({ semaine: "1" });
-    expect(blocks(w1).map((b) => b.label)).toEqual(["Diffusion express : Promo café, dimanche 6 décembre, de 22:00 à minuit. Diffusion express. Écrans : Vitrine."]);
+    expect(blocks(w1).map((b) => b.label)).toEqual(["Diffusion express\u00a0: Promo café, dimanche 6 décembre, de 22:00 à minuit. Diffusion express. Écrans\u00a0: Vitrine."]);
     const w2 = await planning({ semaine: "2" });
-    expect(blocks(w2).map((b) => b.label)).toEqual(["Diffusion express : Promo café, lundi 7 décembre, de 00:00 à 02:00. Diffusion express. Écrans : Vitrine."]);
+    expect(blocks(w2).map((b) => b.label)).toEqual(["Diffusion express\u00a0: Promo café, lundi 7 décembre, de 00:00 à 02:00. Diffusion express. Écrans\u00a0: Vitrine."]);
   });
 
   it("diffusion express annulée (pas remplacée) : absente ; diffusion de B : absente", async () => {
@@ -465,7 +465,7 @@ describe("T11b QA — ligne « maintenant »", () => {
     await as("a");
     const html = await planning();
     expect(html).toMatch(/data-testid="ligne-maintenant"[^>]*style="top:47.9(5|49+\d*)rem"/);
-    expect(html).toContain("Maintenant : 23:59");
+    expect(html).toContain("Maintenant\u00a0: 23:59");
   });
 
   it("00:30 un lundi avec une diffusion depuis minuit : ligne visible sur lundi (plage élargie à 00:00)", async () => {
@@ -473,7 +473,7 @@ describe("T11b QA — ligne « maintenant »", () => {
     await as("a");
     await express(f.ids.A, ids.promo, [ids.vitrine], "2026-11-22T23:00:00Z", "2026-11-23T01:00:00Z");
     const html = await planning();
-    expect(html).toContain("Maintenant : 00:30");
+    expect(html).toContain("Maintenant\u00a0: 00:30");
     expect(html).toMatch(/data-testid="ligne-maintenant"[^>]*style="top:1.5rem"/);
     // Sur la colonne du lundi.
     expect(html).toMatch(/aria-label="lundi 23 novembre"[^>]*>(?:(?!role="list").)*data-testid="ligne-maintenant"/);
@@ -513,7 +513,7 @@ describe("T11b QA — changements d'heure", () => {
     const html = await planning();
     const b = blocks(html);
     expect(b).toHaveLength(1);
-    expect(b[0]!.label).toBe("Nuit, dimanche 29 mars, de 01:30 à 04:00. Remplace le contenu habituel. Écrans : Vitrine.");
+    expect(b[0]!.label).toBe("Nuit, dimanche 29 mars, de 01:30 à 04:00. Remplace le contenu habituel. Écrans\u00a0: Vitrine.");
     expect(graduations(html)[0]).toBe("01:00");
     expect(html).not.toMatch(/NaN|undefined/);
   });
@@ -524,9 +524,9 @@ describe("T11b QA — changements d'heure", () => {
     await express(f.ids.A, ids.promo, [ids.vitrine], "2026-10-25T00:00:00Z", "2026-10-25T02:00:00Z"); // 02:00 CEST → 03:00 CET
     const html = await planning();
     expect(html).toContain("Semaine du 19 octobre 2026");
-    expect(html).toContain("Maintenant : 02:30");
+    expect(html).toContain("Maintenant\u00a0: 02:30");
     expect(blocks(html).map((b) => b.label)).toContain(
-      "Diffusion express : Promo café, dimanche 25 octobre, de 02:00 à 03:00. Diffusion express. Écrans : Vitrine.",
+      "Diffusion express\u00a0: Promo café, dimanche 25 octobre, de 02:00 à 03:00. Diffusion express. Écrans\u00a0: Vitrine.",
     );
   });
 });
@@ -567,11 +567,11 @@ describe("T11b QA — comptes, isolation, lien « Modifier »", () => {
     await express(f.ids.A, montmartreMedia, [ids.terrasse], "2026-11-28T09:00:00Z", "2026-11-28T10:00:00Z", { status: "pending" });
     await asGerantBastille();
     const html = await planning();
-    expect(html).toContain("Diffusion express : Promo café, vendredi 27 novembre, de 10:00 à 11:00. Diffusion express. Écrans : Vitrine + 1 écran d'un autre restaurant.");
+    expect(html).toContain("Diffusion express\u00a0: Promo café, vendredi 27 novembre, de 10:00 à 11:00. Diffusion express. Écrans\u00a0: Vitrine + 1 écran d'un autre restaurant.");
     expect(html).not.toContain("Terrasse");
     expect(html).not.toContain("Affiche Montmartre");
     expect(html).not.toContain(montmartreMedia);
-    expect(legendNames(html)).toEqual(["Diffusion express : Promo café"]);
+    expect(legendNames(html)).toEqual(["Diffusion express\u00a0: Promo café"]);
   });
 
   it("gérant : campagne propre à Bastille → « Modifier » dans la légende ET la liste ; partagée → aucun des deux", async () => {

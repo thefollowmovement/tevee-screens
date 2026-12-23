@@ -186,7 +186,7 @@ describe("QA T10b1 — saisies piégées ou mal formées", () => {
     expect(five.ok && validateExpressEnd(five.endsAt, n)).toBeNull();
     const huge = duree("999999", now);
     expect(huge.ok && validateExpressEnd(huge.endsAt, n)).toBe(
-      "Une diffusion express dure 7 jours au plus : pour plus long, créez une campagne.",
+      "Une diffusion express dure 7 jours au plus\u00a0: pour plus long, créez une campagne.",
     );
   });
 

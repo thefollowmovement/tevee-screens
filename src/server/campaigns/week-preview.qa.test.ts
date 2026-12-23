@@ -313,20 +313,20 @@ describe("QA T09d — « Prochaine : … » autour du 31 décembre", () => {
   const label = (now: Date) => formatCampaignState(campaignState(rule, "active", now), now);
 
   it("31/12/2026 à 23:00 à Paris : l'année 2027 est affichée", () => {
-    expect(label(new Date("2026-12-31T22:00:00Z"))).toBe("Prochaine : ven. 1 janv. 2027 10:00");
+    expect(label(new Date("2026-12-31T22:00:00Z"))).toBe("Prochaine\u00a0: ven. 1 janv. 2027 10:00");
   });
   it("1er/01/2027 à 00:30 à Paris (encore le 31 en UTC) : même année, pas d'année", () => {
-    expect(label(new Date("2026-12-31T23:30:00Z"))).toBe("Prochaine : ven. 1 janv. 10:00");
+    expect(label(new Date("2026-12-31T23:30:00Z"))).toBe("Prochaine\u00a0: ven. 1 janv. 10:00");
   });
   it("sans `now` (ancien appel) : jamais d'année ; `now` invalide : pas d'erreur", () => {
     const state = campaignState(rule, "active", new Date("2026-06-01T00:00:00Z"));
-    expect(formatCampaignState(state)).toBe("Prochaine : ven. 1 janv. 10:00");
-    expect(formatCampaignState(state, new Date(Number.NaN))).toBe("Prochaine : ven. 1 janv. 10:00");
+    expect(formatCampaignState(state)).toBe("Prochaine\u00a0: ven. 1 janv. 10:00");
+    expect(formatCampaignState(state, new Date(Number.NaN))).toBe("Prochaine\u00a0: ven. 1 janv. 10:00");
   });
   it("prochain passage le 31/12 à 23:30 vu le 31/12 : pas d'année", () => {
     const late = makeRule({ frequency: "once", startDate: "2026-12-31", endDate: "2026-12-31", startTime: "23:30", endTime: "24:00" });
     const now = new Date("2026-12-31T10:00:00Z");
-    expect(formatCampaignState(campaignState(late, "active", now), now)).toBe("Prochaine : jeu. 31 déc. 23:30");
+    expect(formatCampaignState(campaignState(late, "active", now), now)).toBe("Prochaine\u00a0: jeu. 31 déc. 23:30");
   });
   it("aperçu : la semaine du 28 décembre 2026 se lit sur deux années sans erreur", () => {
     const p = preview(rule, new Date("2026-12-31T22:00:00Z"));
@@ -380,10 +380,10 @@ for (const { zone, julyOffset } of ZONES) {
       const rule = makeRule({ frequency: "once", startDate: "2027-01-01", endDate: "2027-01-01", startTime: "10:00", endTime: "11:00" });
       // 31/12/2026 13:00 à Paris (déjà 2027 à Kiritimati).
       const noon = new Date("2026-12-31T12:00:00Z");
-      expect(formatCampaignState(campaignState(rule, "active", noon), noon)).toBe("Prochaine : ven. 1 janv. 2027 10:00");
+      expect(formatCampaignState(campaignState(rule, "active", noon), noon)).toBe("Prochaine\u00a0: ven. 1 janv. 2027 10:00");
       // 01/01/2027 00:30 à Paris (encore 2026 à New York).
       const after = new Date("2026-12-31T23:30:00Z");
-      expect(formatCampaignState(campaignState(rule, "active", after), after)).toBe("Prochaine : ven. 1 janv. 10:00");
+      expect(formatCampaignState(campaignState(rule, "active", after), after)).toBe("Prochaine\u00a0: ven. 1 janv. 10:00");
     });
   });
 }

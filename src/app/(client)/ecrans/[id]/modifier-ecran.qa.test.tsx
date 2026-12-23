@@ -339,7 +339,7 @@ describe("QA T08b — période en heure de Paris", () => {
     const m = await current();
     expect((Date.parse(m.to!) - Date.parse(m.from!)) / 3_600_000).toBe(23);
     html = await page(ids.vitrine);
-    expect(html).toContain("Période : Du 29/03/2026 00:00 au 30/03/2026 00:00");
+    expect(html).toContain("Période\u00a0: Du 29/03/2026 00:00 au 30/03/2026 00:00");
     expect(html).toMatch(/name="debut"[^>]*value="2026-03-29T00:00"/);
   });
 
@@ -456,7 +456,7 @@ describe("QA T08b — réordonner", () => {
   it("liste énorme (1001 identifiants) : refus rapide sans lecture", async () => {
     await as("a");
     const r = await reorder(ids.vitrine, Array.from({ length: 1001 }, (_, i) => `id-${i}`));
-    expect(r).toEqual({ status: "error", message: "La liste a changé entre-temps (élément ajouté ou retiré ailleurs) : rechargez la page puis recommencez." });
+    expect(r).toEqual({ status: "error", message: "La liste a changé entre-temps (élément ajouté ou retiré ailleurs)\u00a0: rechargez la page puis recommencez." });
   });
 
   it("écran vide, liste vide : accepté sans effet", async () => {
@@ -527,7 +527,7 @@ describe("QA T08b — médias en cours de suppression et publication", () => {
     await as("a");
     await f.handle.db.update(media).set({ deletingAt: new Date() }).where(eq(media.id, ids.happy));
     const html = await page(ids.vitrine);
-    expect(html).toContain("Ce média est en cours de suppression : retirez-le de l'écran avant de publier.");
+    expect(html).toContain("Ce média est en cours de suppression\u00a0: retirez-le de l'écran avant de publier.");
     const refused = await act("publierEcran", { screenId: ids.vitrine, espaceClientId: f.ids.A });
     expect(refused).toMatchObject({ status: "error" });
     expect(message(refused)).toContain("Happy hour");

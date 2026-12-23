@@ -170,7 +170,7 @@ describe("T33b — lien vers la page de l'écran parti, non nettoyé", () => {
 
     // Message d'erreur de la relance : renvoie vers le même bouton.
     expect(visible(await page(f.ids.A, { erreur: "arret-ecran-ailleurs" }))).toContain(
-      "Un écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : utilisez d'abord « Réessayer » sur sa page (lien ci-dessous, dans « Sur les écrans du client »). Rien n'a été relancé.",
+      "Un écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo\u00a0: utilisez d'abord « Réessayer » sur sa page (lien ci-dessous, dans « Sur les écrans du client »). Rien n'a été relancé.",
     );
 
     await db().update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));

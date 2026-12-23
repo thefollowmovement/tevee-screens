@@ -368,7 +368,7 @@ it("/admin dans les deux langues : chaque état « dossier vide » a son titre, 
   expect(en.replace(/“Sauvegarde automatique”/g, "")).not.toMatch(/sauvegarde|disque|heure|[éèàê]/i);
   later(26 * H);
   await check();
-  expect((await page("fr")).texte).toMatch(/^Attention : pas de sauvegarde depuis plus de 26 heures.*disque débranché \?/);
+  expect((await page("fr")).texte).toMatch(/^Attention\u00a0: pas de sauvegarde depuis plus de 26 heures.*disque débranché \?/);
   expect((await page("en")).texte).toMatch(/^Warning: no backup for more than 26 hours.*unplugged\?/);
   expect(fr + en).not.toMatch(/admin\.|\{\w+\}/);
 });

@@ -203,7 +203,7 @@ describe("QA T52 — fiche du client", () => {
     const { db } = f.handle;
     state.headers = await f.login("admin", nextIp());
     await db.update(users).set({ locale }).where(eq(users.id, f.ids.admin));
-    const title = (name: string) => (locale === "fr" ? `Nouveau mot de passe pour ${name} ?` : `New password for ${name}?`);
+    const title = (name: string) => (locale === "fr" ? `Nouveau mot de passe pour ${name}\u00a0?` : `New password for ${name}?`);
     for (const name of [
       `<img src=x onerror="alert(1)">`,
       "</dialog><script>alert(1)</script>",

@@ -47,7 +47,7 @@ describe("T15d — restaurants ouverts 24 h/24", () => {
 
   it("un seul commerce : raison sans le mot « restaurant »", () => {
     const message = closingRefusal(closingPlan([allDay("Bastille")], now), true);
-    expect(message).toBe("Ouvert 24 h/24 : choisissez une autre fin.");
+    expect(message).toBe("Ouvert 24 h/24\u00a0: choisissez une autre fin.");
     expect(message).not.toMatch(/restaurant/i);
   });
 });

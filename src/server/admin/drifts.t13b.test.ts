@@ -103,7 +103,7 @@ describe("buildDriftGroups", () => {
     // Dans un écran : critique d'abord.
     expect(s1!.drifts.map((d) => d.levelLabel)).toEqual(["Critique", "Avertissement"]);
     expect(s1!.drifts[0]).toMatchObject({
-      text: "L'événement « toujours » de l'écran a disparu : l'écran n'affiche plus sa liste.",
+      text: "L'événement « toujours » de l'écran a disparu\u00a0: l'écran n'affiche plus sa liste.",
       openedAt: "27/11/2026 12:32",
       openedAtIso: "2026-11-27T11:32:00.000Z",
       since: "2 h",
@@ -165,7 +165,7 @@ describe("buildDriftGroups", () => {
       now2,
     );
     expect(groups.map((g) => g.screenId)).toEqual(["s2", "s1"]);
-    expect(groups[1]).toMatchObject({ drifts: [], check: { state: "clean", text: "Revérifié à 14:31 : aucun écart." } });
+    expect(groups[1]).toMatchObject({ drifts: [], check: { state: "clean", text: "Revérifié à 14:31\u00a0: aucun écart." } });
   });
 
   it("aucun écart ni vérification : aucune carte", () => {
@@ -202,12 +202,12 @@ describe("reconcileCheckView", () => {
   });
 
   it("résultats terminés", () => {
-    expect(finished({ outcome: "checked", drifts: 0 }).text).toBe("Revérifié à 14:31 : aucun écart.");
-    expect(finished({ outcome: "checked", drifts: 1 }).text).toBe("Revérifié à 14:31 : 1 écart toujours présent.");
-    expect(finished({ outcome: "checked", drifts: 3 }).text).toBe("Revérifié à 14:31 : 3 écarts toujours présents.");
+    expect(finished({ outcome: "checked", drifts: 0 }).text).toBe("Revérifié à 14:31\u00a0: aucun écart.");
+    expect(finished({ outcome: "checked", drifts: 1 }).text).toBe("Revérifié à 14:31\u00a0: 1 écart toujours présent.");
+    expect(finished({ outcome: "checked", drifts: 3 }).text).toBe("Revérifié à 14:31\u00a0: 3 écarts toujours présents.");
     expect(finished({ outcome: "busy" })).toMatchObject({
       state: "postponed",
-      text: "Vérification reportée : une publication ou une mise à jour est en cours sur cet écran.",
+      text: "Vérification reportée\u00a0: une publication ou une mise à jour est en cours sur cet écran.",
     });
     expect(finished({ outcome: "not_ready" }).state).toBe("not_ready");
     // Résultat illisible (payload non fiable) : pas de faux « aucun écart ».
@@ -217,10 +217,10 @@ describe("reconcileCheckView", () => {
 
   it("veille, jour plus ancien, nuit du changement d'heure", () => {
     expect(finished({ outcome: "checked", drifts: 0 }, new Date("2026-11-26T22:59:00Z")).text).toBe(
-      "Revérifié hier à 23:59 : aucun écart.",
+      "Revérifié hier à 23:59\u00a0: aucun écart.",
     );
     expect(finished({ outcome: "checked", drifts: 0 }, new Date("2026-11-20T08:05:00Z")).text).toBe(
-      "Revérifié le 20 nov. à 09:05 : aucun écart.",
+      "Revérifié le 20 nov. à 09:05\u00a0: aucun écart.",
     );
     const dst = reconcileCheckView(
       job({
@@ -231,7 +231,7 @@ describe("reconcileCheckView", () => {
       }),
       new Date("2026-10-25T02:00:00Z"),
     );
-    expect(dst.text).toBe("Revérifié à 02:30 : aucun écart.");
+    expect(dst.text).toBe("Revérifié à 02:30\u00a0: aucun écart.");
   });
 
   it("échec : « Xibo n'a pas répondu » ; autre raison reprise", () => {
@@ -240,11 +240,11 @@ describe("reconcileCheckView", () => {
     expect(failed(RECONCILE_XIBO_FAILED)).toMatchObject({
       state: "failed",
       active: false,
-      text: "Vérification impossible : Xibo n'a pas répondu, réessayez dans quelques minutes.",
+      text: "Vérification impossible\u00a0: Xibo n'a pas répondu, réessayez dans quelques minutes.",
     });
     expect(failed(null).text).toBe(RECONCILE_XIBO_FAILED);
     expect(failed("Erreur interne : l'équipe Tevee a été alertée.").text).toBe(
-      "Vérification impossible : Erreur interne : l'équipe Tevee a été alertée.",
+      "Vérification impossible\u00a0: Erreur interne : l'équipe Tevee a été alertée.",
     );
   });
 
@@ -269,7 +269,7 @@ describe("reconcileDriftText", () => {
     expect(reconcileDriftText({ kind: "widget_missing" })).toBe("Le média publié manque dans la playlist.");
     expect(reconcileDriftText({ kind: "orphan_event" })).toBe("Un événement inconnu de Tevee est programmé sur l'écran.");
     expect(reconcileDriftText({ kind: "always_event_missing" })).toBe(
-      "L'événement « toujours » de l'écran a disparu : l'écran n'affiche plus sa liste.",
+      "L'événement « toujours » de l'écran a disparu\u00a0: l'écran n'affiche plus sa liste.",
     );
     expect(reconcileDriftText({ kind: "campaign_event_missing", campaignName: "Soldes" })).toContain("La campagne « Soldes »");
     expect(reconcileDriftText({ kind: "express_event_missing", mediaName: "Happy hour" })).toContain(

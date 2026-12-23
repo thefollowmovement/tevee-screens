@@ -85,7 +85,7 @@ describe("T51 — confirmation avant de désactiver", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: /^Désactiver.*Léa/ }));
-    const dialog = screen.getByRole("dialog", { name: "Désactiver Léa ?" });
+    const dialog = screen.getByRole("dialog", { name: "Désactiver Léa\u00a0?" });
     expect(dialog).toHaveAccessibleDescription(/ne pourra plus se connecter\. Rien ne change sur les écrans\./);
     await user.click(within(dialog).getByRole("button", { name: "Oui, désactiver" }));
     expect(await screen.findByRole("button", { name: /^Désactivation….*Léa/ })).toBeDisabled();

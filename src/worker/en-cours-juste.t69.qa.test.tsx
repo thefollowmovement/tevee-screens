@@ -406,7 +406,7 @@ describe("campagne : pages comparées au Xibo simulé", () => {
     await deleteCampaign(ctxA, id, { data });
     await check(n);
     await workerToTheEnd();
-    expect((await check(n)).cards.Vitrine).toMatch(/^Peut-être en ce moment : Matinée/);
+    expect((await check(n)).cards.Vitrine).toMatch(/^Peut-être en ce moment\u00a0: Matinée/);
     mock.clearFaults();
     await deleteCampaign(ctxA, id, { data });
     await worker();
@@ -499,7 +499,7 @@ describe("diffusion express : pages comparées au Xibo simulé", () => {
     xiboDown();
     await cancelExpressBroadcast(ctxA, b, { data, now: new Date() });
     await workerToTheEnd();
-    expect((await check(n)).cards.Vitrine).toMatch(/^Peut-être en ce moment : Diffusion express : Soupe/);
+    expect((await check(n)).cards.Vitrine).toMatch(/^Peut-être en ce moment\u00a0: Diffusion express\u00a0: Soupe/);
     mock.clearFaults();
     advance(15 * MIN);
     await worker();
@@ -515,7 +515,7 @@ describe("diffusion express : pages comparées au Xibo simulé", () => {
     expect((await check(n)).cards).toEqual({ Vitrine: `Au programme en ce moment : ${X}`, Terrasse: "Au programme en ce moment : Matinée" });
     advance(31 * MIN);
     await worker();
-    expect((await check(n)).cards.Vitrine).toBe("Au programme en ce moment : Matinée");
+    expect((await check(n)).cards.Vitrine).toBe("Au programme en ce moment\u00a0: Matinée");
   });
 });
 
@@ -790,8 +790,8 @@ describe("qui voit quoi, langue, nuit, changements d'heure", () => {
     vi.setSystemTime(new Date("2026-11-26T23:10:00Z")); // 00:10 le lendemain
     const after = await check(n);
     expect(after.lines).toHaveLength(2);
-    expect(after.lines[0]).toMatch(/Diffusion express : Promo café .*En cours$/);
-    expect(after.lines[1]).toContain(`Nuit Écrans : Terrasse, Vitrine À venir ${F}`);
+    expect(after.lines[0]).toMatch(/Diffusion express\u00a0: Promo café .*En cours$/);
+    expect(after.lines[1]).toContain(`Nuit Écrans\u00a0: Terrasse, Vitrine À venir ${F}`);
     expect(after.cards.Vitrine).not.toMatch(/Au programme/);
     vi.setSystemTime(new Date("2026-11-27T23:10:00Z")); // 00:10 le surlendemain : rien de la veille
     expect((await check(n)).lines.join()).not.toContain("Terminé");

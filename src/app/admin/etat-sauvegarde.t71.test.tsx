@@ -105,7 +105,7 @@ it("T75a, dossier qui ne contient plus la sauvegarde connue : averti avant 26 h,
   await f.handle.db.update(users).set({ locale: "fr" });
   await setup({ backupStatus: "none", backupLastAt: ago(27 * 60) });
   s = await section();
-  expect(s.text).toMatch(/^Attention : pas de sauvegarde depuis plus de 26 heures\. Dernière sauvegarde connue : .*disque débranché \?/);
+  expect(s.text).toMatch(/^Attention\u00a0: pas de sauvegarde depuis plus de 26 heures\. Dernière sauvegarde connue\u00a0: .*disque débranché \?/);
 });
 
 it("T77a, que des sauvegardes datées dans le futur : l'horloge de la machine, jamais le disque ; en anglais aussi", async () => {

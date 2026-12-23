@@ -292,7 +292,7 @@ describe("QA T14y — sync_campaign : type d'événement (eventTypeId) illisible
     expect(trapped.removed).toBe(true);
     expect(trapped.calls).toEqual(benign.calls);
     expect(trapped.lines).toHaveLength(1);
-    expect(trapped.lines[0]).toContain(`(eventTypeId) ${shown}, groupes d'\u00e9crans du client : retir\u00e9.`);
+    expect(trapped.lines[0]).toContain(`(eventTypeId) ${shown}, groupes d'\u00e9crans du client\u00a0: retir\u00e9.`);
     expectSafeLine(trapped.lines[0]!, 2);
     expectAllSafe("sync_campaign");
   });

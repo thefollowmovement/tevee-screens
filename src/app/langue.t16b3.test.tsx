@@ -568,9 +568,9 @@ describe("T16b3 : compte en français inchangé", () => {
     expect(planning).toContain("Semaine du 23 novembre 2026");
     expect(planning).toContain("18:00 – 20:00");
     expect(planning).toContain("10:30 – minuit");
-    expect(planning).toContain("Diffusion express : Promo midi");
+    expect(planning).toContain("Diffusion express\u00a0: Promo midi");
     expect(planning).toContain("Diffusion express — passe devant tout");
-    expect(planning).toContain("Maintenant : 11:30");
+    expect(planning).toContain("Maintenant\u00a0: 11:30");
     const { lancerDiffusion, annulerDiffusion } = await import("./(client)/diffusion-express/actions");
     const refused = await lancerDiffusion(
       idleForm,
@@ -587,11 +587,11 @@ describe("T16b3 : compte en français inchangé", () => {
       form({ espaceClientId: f.ids.A, mediaId: ids.brouillon, screenIds: [ids.vitrine], fin: "duree", dureeMinutes: "60" }),
     );
     expect(draft.errors.mediaId).toBe(
-      "« Brouillon » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou choisissez un autre visuel.",
+      "« Brouillon » n'est pas encore prêt (envoi en cours ou en échec)\u00a0: attendez la fin de l'envoi ou choisissez un autre visuel.",
     );
     expect(await annulerDiffusion(idle, form({ id: ids.ended, espaceClientId: f.ids.A }))).toEqual({
       status: "error",
-      message: "Cette diffusion est déjà terminée : il n'y a plus rien à arrêter.",
+      message: "Cette diffusion est déjà terminée\u00a0: il n'y a plus rien à arrêter.",
     });
   });
 });

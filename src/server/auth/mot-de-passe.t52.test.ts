@@ -159,7 +159,7 @@ describe("T52 — nouveau mot de passe initial", () => {
     await db.update(clients).set({ active: false }).where(eq(clients.id, f.ids.A));
     const clientError = await reset(admin, f.ids.A, f.ids.userA).catch((e: unknown) => e);
     expect(clientError).toBeInstanceOf(ValidationError);
-    expect((clientError as Error).message).toBe("Ce client est désactivé : réactivez-le d'abord, puis changez le mot de passe.");
+    expect((clientError as Error).message).toBe("Ce client est désactivé\u00a0: réactivez-le d'abord, puis changez le mot de passe.");
     expect(await snapshot()).toEqual(before);
   });
 

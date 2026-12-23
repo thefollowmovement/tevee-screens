@@ -506,10 +506,10 @@ describe("T26 QA — textes", () => {
       expect(en[key]).toContain(`“${en["campaignActions.resume"]}”`);
     }
     expect(fr["campaigns.saved.updatedPaused"]).toBe(
-      "Campagne enregistrée. Elle est toujours en pause : cliquez sur « Reprendre » pour la diffuser.",
+      "Campagne enregistrée. Elle est toujours en pause\u00a0: cliquez sur « Reprendre » pour la diffuser.",
     );
     expect(fr["campaignForm.pausedNote"]).toBe(
-      "Cette campagne est en pause : elle ne passera pas sur vos écrans tant que vous n'aurez pas cliqué sur « Reprendre ».",
+      "Cette campagne est en pause\u00a0: elle ne passera pas sur vos écrans tant que vous n'aurez pas cliqué sur « Reprendre ».",
     );
   });
 

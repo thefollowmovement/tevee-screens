@@ -206,7 +206,7 @@ describe("QA T08b tour 2 — période : années limites et changements d'heure",
         const r = await set(debut, fin);
         expect(r, `${value} ${label}`).toMatchObject({ status: "error" });
         // T08c : message reformulé (l'an 2000 n'est cité que quand c'est la vraie raison).
-        expect(message(r), value).toBe(`La date de ${label} de la période n'est pas valide : choisissez une date à partir du 1er janvier 2000.`);
+        expect(message(r), value).toBe(`La date de ${label} de la période n'est pas valide\u00a0: choisissez une date à partir du 1er janvier 2000.`);
         expect(message(r), value).not.toMatch(JARGON);
       }
     }
@@ -219,7 +219,7 @@ describe("QA T08b tour 2 — période : années limites et changements d'heure",
     expect(await current()).toMatchObject({ from: "1999-12-31T23:00:00.000Z" });
     const skipped = await set("2000-03-26T02:30", "");
     expect(message(skipped)).toBe(
-      "Le 26/03/2000 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour le début de la période.",
+      "Le 26/03/2000 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00)\u00a0: choisissez 03:00 ou plus tard pour le début de la période.",
     );
     expect(await set("2000-10-29T02:30", "")).toMatchObject({ status: "ok" });
     expect(await current()).toMatchObject({ from: "2000-10-29T00:30:00.000Z" });
@@ -229,11 +229,11 @@ describe("QA T08b tour 2 — période : années limites et changements d'heure",
     await as("a");
     const skipped = await set("", "2037-03-29T02:00");
     expect(message(skipped)).toBe(
-      "Le 29/03/2037 à 02:00 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour la fin de la période.",
+      "Le 29/03/2037 à 02:00 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00)\u00a0: choisissez 03:00 ou plus tard pour la fin de la période.",
     );
     expect(await set("2037-10-25T02:30", "2037-12-31T23:59")).toMatchObject({ status: "ok" });
     expect(await current()).toMatchObject({ from: "2037-10-25T00:30:00.000Z", to: "2037-12-31T22:59:00.000Z" });
-    expect(await page(ids.vitrine)).toContain("Période : Du 25/10/2037 02:30 (heure d'été) au 31/12/2037 23:59");
+    expect(await page(ids.vitrine)).toContain("Période\u00a0: Du 25/10/2037 02:30 (heure d'été) au 31/12/2037 23:59");
   });
 
   it("année 2038 : refus lisible (31 décembre 2037), en début comme en fin, y compris avec « :00 » ; rien d'écrit", async () => {
@@ -260,7 +260,7 @@ describe("QA T08b tour 2 — période : années limites et changements d'heure",
     expect(await current()).toMatchObject({ from: "2026-07-14T07:30:00.000Z", to: "2026-07-14T16:00:00.000Z" });
     // Heure sautée avec « :00 » : même message, heure affichée sans les secondes.
     expect(message(await set("2026-03-29T02:30:00", ""))).toBe(
-      "Le 29/03/2026 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour le début de la période.",
+      "Le 29/03/2026 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00)\u00a0: choisissez 03:00 ou plus tard pour le début de la période.",
     );
     for (const value of ["2026-07-14T09:30:30", "2026-07-14T09:30:00.000", "2026-07-14T09:30:0", "2026-07-14T09:30:60", "2026-07-14T09:30:"]) {
       const r = await set(value, "2026-07-14T18:00");

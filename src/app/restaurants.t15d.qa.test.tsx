@@ -169,7 +169,7 @@ describe("QA T15d — valeurs forgées de la case", () => {
           idle,
           form({ espaceClientId: f.ids.A, restaurantId: ids.montmartre, nom: "Montmartre", fermeture: "02:00", ouvert24h: value }),
         ),
-      ).toEqual({ status: "ok", message: "Enregistré : fermeture à 02:00." });
+      ).toEqual({ status: "ok", message: "Enregistré\u00a0: fermeture à 02:00." });
       expect(await row(ids.montmartre)).toMatchObject({ openAllDay: false, closingTime: "02:00" });
     },
   );

@@ -3,7 +3,7 @@
 // sous les yeux de la personne (page rafraîchie), un seul restaurant sur deux
 // prêt, envoi sans écran, refus venu du serveur, anglais.
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, getDefaultNormalizer, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExpressForm, type ExpressFormProps } from "./express-form";
@@ -14,7 +14,7 @@ beforeEach(() => lancerDiffusion.mockReset());
 afterEach(cleanup);
 
 type Restaurant = ExpressFormProps["restaurants"][number];
-const NONE_READY = "Aucun de vos écrans n'est encore prêt : l'équipe Tevee termine leur mise en service.";
+const NONE_READY = "Aucun de vos écrans n'est encore prêt\u00a0: l'équipe Tevee termine leur mise en service.";
 const CHECK = "Cochez d'abord au moins un écran.";
 const CHOOSE = "Choisissez au moins un écran.";
 const bastille = (over: Partial<Restaurant> = {}): Restaurant => ({ id: "b", name: "Bastille", closingTime: "23:30", ...over });
@@ -56,12 +56,12 @@ describe("QA T58b : un écran devient prêt (ou ne l'est plus) après un rafraî
     lancerDiffusion.mockResolvedValue(refused({ screenIds: CHOOSE }));
     const { rerender } = render(form(list, []));
     await submit();
-    expect(await screen.findByTestId("erreur-champ-screenIds")).toHaveTextContent(NONE_READY);
+    expect(await screen.findByTestId("erreur-champ-screenIds")).toHaveTextContent(NONE_READY, { normalizeWhitespace: false });
     expect(screen.getByRole("group", { name: "Écrans de la diffusion" })).toHaveAccessibleDescription(NONE_READY);
     expect(screen.queryByText(CHOOSE)).toBeNull();
 
     rerender(form(list, ["m"]));
-    expect(screen.queryByText(NONE_READY)).toBeNull();
+    expect(screen.queryByText(NONE_READY, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) })).toBeNull();
     expect(option()).toHaveAccessibleDescription(CHECK);
     expect(screen.getByTestId("erreur-champ-screenIds")).toHaveTextContent(CHOOSE);
     expect(box(/Écran Bastille/)).toBeDisabled();
@@ -106,7 +106,7 @@ describe("QA T58b : envoi", () => {
     lancerDiffusion.mockResolvedValue(refused({ screenIds: CHOOSE, mediaId: "Choisissez un visuel." }));
     render(form([bastille()], []));
     await submit();
-    expect(await screen.findByTestId("erreur-champ-screenIds")).toHaveTextContent(NONE_READY);
+    expect(await screen.findByTestId("erreur-champ-screenIds")).toHaveTextContent(NONE_READY, { normalizeWhitespace: false });
     expect(screen.getByTestId("erreur-champ-mediaId")).toHaveTextContent("Choisissez un visuel.");
     expect((lancerDiffusion.mock.calls[0]![1] as FormData).getAll("screenIds")).toEqual([]);
   });

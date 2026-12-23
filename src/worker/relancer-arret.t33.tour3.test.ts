@@ -127,7 +127,7 @@ describe("T33 tour 3 — écran libéré : le décompte suit son nettoyage dans 
 
     const st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopping", active: true, canRetryStop: false });
-    expect(st.text).toBe("Arrêt en cours sur les écrans (avancement : 1/2).");
+    expect(st.text).toBe("Arrêt en cours sur les écrans (avancement\u00a0: 1/2).");
     const count = (await allJobs()).length;
     expect(await retry()).toEqual({ status: "running" });
     expect((await allJobs()).length).toBe(count);
@@ -150,7 +150,7 @@ describe("T33 tour 3 — écran libéré : le décompte suit son nettoyage dans 
     const st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", active: false, canRetryStop: false });
     expect(st.text).toBe(
-      "Arrêt incomplet (en échec : 1/2). Une alerte a été ouverte. 1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ». « Relancer l'arrêt » ne peut plus le toucher ; il sera proposé ensuite si besoin.",
+      "Arrêt incomplet (en échec\u00a0: 1/2). Une alerte a été ouverte. 1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo\u00a0: ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ». « Relancer l'arrêt » ne peut plus le toucher\u00a0; il sera proposé ensuite si besoin.",
     );
     const en = await stateOf(b.ids.A, "en");
     expect(en.text).toMatch(/^Stop incomplete \(failed: 1\/2\)\. An alert was opened\. 1 screen that no longer belongs/);

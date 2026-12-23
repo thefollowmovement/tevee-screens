@@ -280,10 +280,10 @@ describe("QA T16b1 — commerçant en anglais, données difficiles", () => {
     const ecran = visible(await pages.ecran(ids.vitrine));
     expect(ecran).toContain(`Modifier l'écran « ${N.vitrine} »`.replace(/\s+/g, " "));
     expect(ecran).toContain(PUBLISH_MEDIA_DELETING(N.promo).replace(/\s+/g, " "));
-    expect(ecran).toContain(fr["capture.failed.offline"]);
+    expect(ecran).toContain(fr["capture.failed.offline"].replace(/\s+/g, " "));
     const lib = visible(await pages.mediatheque());
     expect(lib).toContain(`Échec de l'envoi : ${MOV_NEEDS_CONVERSION}`);
-    expect(lib).toContain(`Échec de la suppression : ${fr["mediaError.deleteNeedsTevee"]}`);
+    expect(lib).toContain(`Échec de la suppression : ${fr["mediaError.deleteNeedsTevee"]}`.replace(/\s+/g, " "));
     const al = visible(await pages.alertes());
     expect(al).toContain(`L'écran « ${N.terrasse} » ne répond plus depuis 3 h`.replace(/\s+/g, " "));
     expect(al).toContain("Une campagne n'a pas pu être mise à jour sur vos écrans.");

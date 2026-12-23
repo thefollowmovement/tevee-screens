@@ -276,7 +276,7 @@ describe("QA entrées invalides", () => {
     await expect(
       addScreenItem(b.ctx.a, s1.id, { mediaId: img.id, fromAt: new Date("pas une date") }, data),
     ).rejects.toThrow(
-      new ValidationError("Une date de la période d'affichage n'est pas valide : choisissez de nouveau la date et l'heure."),
+      new ValidationError("Une date de la période d'affichage n'est pas valide\u00a0: choisissez de nouveau la date et l'heure."),
     );
     await expect(
       addScreenItem(b.ctx.a, s1.id, { mediaId: img.id, toAt: "2026-12-01" as unknown as Date }, data),

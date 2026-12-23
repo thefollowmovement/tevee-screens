@@ -216,22 +216,22 @@ describe("T11b — page Planning (client A)", () => {
     // Soldes 18:00 → 20:00 : 10 h après 08:00 = 30rem, 2 h = 6rem.
     expect(html).toContain("top:30rem;height:max(6rem, 1.25rem)");
     // Texte complet pour les lecteurs d'écran.
-    expect(html).toContain("Soldes d'hiver, jeudi 26 novembre, de 18:00 à 20:00. Remplace le contenu habituel. Écrans : Terrasse, Vitrine.");
-    expect(html).toContain("Menu midi, lundi 23 novembre, de 12:00 à 14:00. Dans la rotation. Écrans : Bar.");
-    expect(html).toContain("Diffusion express : Promo café, jeudi 26 novembre, de 10:00 à 11:00. Diffusion express. Écrans : Vitrine.");
+    expect(html).toContain("Soldes d'hiver, jeudi 26 novembre, de 18:00 à 20:00. Remplace le contenu habituel. Écrans\u00a0: Terrasse, Vitrine.");
+    expect(html).toContain("Menu midi, lundi 23 novembre, de 12:00 à 14:00. Dans la rotation. Écrans\u00a0: Bar.");
+    expect(html).toContain("Diffusion express\u00a0: Promo café, jeudi 26 novembre, de 10:00 à 11:00. Diffusion express. Écrans\u00a0: Vitrine.");
     // Diffusion express : rose Tevee, texte foncé.
     expect(html).toMatch(/data-kind="express" data-color="6" class="[^"]*text-prune-noir[^"]*bg-rose/);
     // Ligne « maintenant » : une seule, jeudi 10:30 = 2,5 h après 08:00.
     expect(html.match(/data-testid="ligne-maintenant"/g)).toHaveLength(1);
     expect(html).toMatch(/data-testid="ligne-maintenant"[^>]*style="top:7.5rem"/);
-    expect(html).toContain("Maintenant : 10:30");
+    expect(html).toContain("Maintenant\u00a0: 10:30");
     // Liste téléphone.
     expect(html).toContain('data-testid="liste-planning" class="flex flex-col gap-3 md:hidden"');
     expect(html).toContain('data-testid="grille-planning" class="hidden');
     expect(listLines(html)).toContain("18:00 – 20:00 · Soldes d'hiver · Remplace le contenu habituel Écrans : Terrasse, Vitrine");
-    expect(listLines(html)).toContain("10:00 – 11:00 · Diffusion express : Promo café · Diffusion express Écrans : Vitrine");
+    expect(listLines(html)).toContain("10:00 – 11:00 · Diffusion express\u00a0: Promo café · Diffusion express Écrans\u00a0: Vitrine");
     // Légende.
-    expect(legendNames(html)).toEqual(["Soldes d'hiver", "Menu midi", "Diffusion express : Promo café"]);
+    expect(legendNames(html)).toEqual(["Soldes d'hiver", "Menu midi", "Diffusion express\u00a0: Promo café"]);
     expect(visible(html)).toContain("Dans la rotation");
     expect(visible(html)).toContain("Diffusion express — passe devant tout");
     expect(html).toContain("En dehors de ces créneaux, vos écrans passent leur contenu habituel.");
@@ -345,7 +345,7 @@ describe("T11b — page Planning (client A)", () => {
   it("semaine vide : la phrase et « Créer une campagne », ni grille ni légende", async () => {
     await as("a");
     const html = await planning({ semaine: "-10" });
-    expect(html).toContain("Rien de programmé cette semaine : vos écrans passent leur contenu habituel.");
+    expect(html).toContain("Rien de programmé cette semaine\u00a0: vos écrans passent leur contenu habituel.");
     expect(html).toMatch(/<a [^>]*href="\/campagnes\/nouvelle"[^>]*>Créer une campagne<\/a>/);
     expect(html).not.toContain('data-testid="grille-planning"');
     expect(html).not.toContain('data-testid="legende"');
@@ -381,7 +381,7 @@ describe("T11b — heure répétée d'octobre", () => {
     expect(blockCount(html)).toBe(1);
     expect(grid(html)).toContain(">02:00</span>");
     expect(html).toContain("top:1.5rem;height:max(0rem, 1.25rem)");
-    expect(html).toContain("Diffusion express : Promo café, dimanche 25 octobre, à 02:30. Diffusion express.");
+    expect(html).toContain("Diffusion express\u00a0: Promo café, dimanche 25 octobre, à 02:30. Diffusion express.");
     expect(listLines(html)).toEqual(["02:30 · Diffusion express : Promo café · Diffusion express Écrans : Vitrine"]);
     expect(html).not.toContain("02:30 – 02:10");
   });
@@ -409,7 +409,7 @@ describe("T11b — isolation et comptes", () => {
     await asAdminIn(f.ids.A);
     const html = await planning();
     expect(html).toMatch(/Vous êtes dans l'espace de <strong[^>]*>Le Comptoir<\/strong>/);
-    expect(legendNames(html)).toEqual(["Soldes d'hiver", "Menu midi", "Diffusion express : Promo café"]);
+    expect(legendNames(html)).toEqual(["Soldes d'hiver", "Menu midi", "Diffusion express\u00a0: Promo café"]);
     for (const secret of SECRETS_B()) expect(html).not.toContain(secret);
   });
 
@@ -426,7 +426,7 @@ describe("T11b — isolation et comptes", () => {
       expect(html).not.toContain("Montmartre");
       expect(html).not.toContain(ids.terrasse);
       expect(html).not.toContain(ids.montmartre);
-      expect(html).toContain("Soldes d'hiver, jeudi 26 novembre, de 18:00 à 20:00. Remplace le contenu habituel. Écrans : Vitrine + 1 écran d'un autre restaurant.");
+      expect(html).toContain("Soldes d'hiver, jeudi 26 novembre, de 18:00 à 20:00. Remplace le contenu habituel. Écrans\u00a0: Vitrine + 1 écran d'un autre restaurant.");
       expect(html).not.toContain(`/campagnes/${ids.soldes}/modifier`);
       expect(html).toContain(`/campagnes/${ids.midi}/modifier`);
       expect(html).not.toContain('data-testid="filtre-restaurant"');

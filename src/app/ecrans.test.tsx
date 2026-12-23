@@ -194,9 +194,9 @@ describe("page « Mes écrans » : états remplis par le worker", () => {
     ]);
     expect(html).toContain("Diffuse 2 éléments");
     expect(html.match(/Rien pour l'instant/g)).toHaveLength(3);
-    expect(html).toContain("Dernier contact : jamais");
-    expect(html).toContain("Dernier contact : à l'instant");
-    expect(html).toContain("Dernier contact : il y a 3 h");
+    expect(html).toContain("Dernier contact\u00a0: jamais");
+    expect(html).toContain("Dernier contact\u00a0: à l'instant");
+    expect(html).toContain("Dernier contact\u00a0: il y a 3 h");
     expect(html).toMatch(/<a[^>]*href="\/diffusion-express"[^>]*>[\s\S]*Diffuser une promo maintenant<\/a>/);
     for (const id of [ids.vitrine, ids.terrasse, ids.caisse, ids.reserve]) {
       expect(html).toContain(`href="/ecrans/${id}"`);
@@ -445,7 +445,7 @@ describe("état de la demande de capture, visible sur la carte", () => {
     await setJob(job!.id, { status: "failed", error: reason, finishedAt: new Date() });
     const terrasse = card(await ecrans(), "Terrasse");
     // Échec connu du handler : explication pour le commerçant (pas le texte brut de la tâche).
-    expect(terrasse).toContain("La dernière capture n'a pas pu être prise : l'écran est resté hors ligne trop longtemps.");
+    expect(terrasse).toContain("La dernière capture n'a pas pu être prise\u00a0: l'écran est resté hors ligne trop longtemps.");
     expect(terrasse).not.toContain(reason);
     expect(terrasse).not.toContain("en attente de connexion");
 

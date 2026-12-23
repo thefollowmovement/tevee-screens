@@ -108,7 +108,7 @@ describe("QA envoi : contenus falsifiés", () => {
     for (const body of [new Uint8Array(0), new ReadableStream<Uint8Array>({ start: (c) => { c.enqueue(new Uint8Array(0)); c.enqueue(new Uint8Array(0)); c.close(); } })]) {
       const r = await result(await handleUploadRequest(upload(body), session("a"), deps));
       expect(r.status).toBe(400);
-      expect(r.body.error).toBe("Le fichier est vide : choisissez un autre fichier.");
+      expect(r.body.error).toBe("Le fichier est vide\u00a0: choisissez un autre fichier.");
     }
     await expectNothingCreated();
   });

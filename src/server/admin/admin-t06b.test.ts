@@ -54,7 +54,7 @@ describe("suivi d'une préparation (prepareJobView)", () => {
       }),
     );
     expect(v.state).toBe("running");
-    expect(v.message).toBe("Étape en cours : Playlist dédiée.");
+    expect(v.message).toBe("Étape en cours\u00a0: Playlist dédiée.");
     expect(v.steps.map((s) => s.statusLabel)).toEqual(["fait", "en cours", "à faire"]);
   });
 

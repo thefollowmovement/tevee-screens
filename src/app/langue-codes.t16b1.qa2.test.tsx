@@ -220,7 +220,7 @@ describe("QA2 T16b1 — « Publier » refusé par la garde, noms piégés", () =
       await as("fr");
       expect(await publish()).toEqual({
         status: "error",
-        message: `« ${name} » est en cours de suppression : retirez-le de l'écran avant de publier.`,
+        message: `« ${name} » est en cours de suppression\u00a0: retirez-le de l'écran avant de publier.`,
       });
     });
 
@@ -234,7 +234,7 @@ describe("QA2 T16b1 — « Publier » refusé par la garde, noms piégés", () =
       await as("fr");
       expect(await publish()).toEqual({
         status: "error",
-        message: `« ${name} » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou retirez-le de l'écran.`,
+        message: `« ${name} » n'est pas encore prêt (envoi en cours ou en échec)\u00a0: attendez la fin de l'envoi ou retirez-le de l'écran.`,
       });
     });
   }
@@ -359,7 +359,7 @@ describe("QA2 T16b1 — éléments : durée, fin avant début, bornes 2000/2037"
     }
     expect(localizedErrorMessage("en", caught as InstanceType<typeof ValidationError>)).toBe(en["period.invalidDate"]);
     expect(localizedErrorMessage("fr", caught as InstanceType<typeof ValidationError>)).toBe(
-      "Une date de la période d'affichage n'est pas valide : choisissez de nouveau la date et l'heure.",
+      "Une date de la période d'affichage n'est pas valide\u00a0: choisissez de nouveau la date et l'heure.",
     );
   });
 });
@@ -434,7 +434,7 @@ describe("QA2 T16b1 — médiathèque : refus de la garde en anglais", () => {
     expect(await remove(ids.shared)).toEqual({
       status: "error",
       message:
-        "Ce visuel est aussi utilisé ailleurs (autres restaurants, campagnes ou diffusions) : il ne peut pas être supprimé depuis votre compte.",
+        "Ce visuel est aussi utilisé ailleurs (autres restaurants, campagnes ou diffusions)\u00a0: il ne peut pas être supprimé depuis votre compte.",
     });
   });
 

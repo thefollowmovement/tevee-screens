@@ -186,7 +186,7 @@ describe("T33 — relancer l'arrêt d'un client désactivé", () => {
     expect(await clientActive(b.ids.A)).toBe(false);
     const running = await stateOf(b.ids.A);
     expect(running).toMatchObject({ kind: "stopping", active: true, canRetryStop: false });
-    expect(running.text).toBe("Arrêt en cours sur les écrans (avancement : 0/4).");
+    expect(running.text).toBe("Arrêt en cours sur les écrans (avancement\u00a0: 0/4).");
     // Nouvelles tâches : même marqueur « inactive », date renouvelée.
     const fresh = (await jobsOf(b.ids.A)).filter(
       (j) => j.payload[CLIENT_STATE_KEY] === "inactive" && j.payload[CLIENT_STATE_AT_KEY] === later(60_000).toISOString(),

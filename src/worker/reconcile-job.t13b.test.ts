@@ -114,7 +114,7 @@ describe("Revérifier : résultat de la tâche", () => {
     expect(await openDrifts()).toEqual([]);
     const view = reconcileCheckView(done, done.finishedAt!);
     expect(view).toMatchObject({ active: false, state: "clean" });
-    expect(view.text).toMatch(/^Revérifié à \d{2}:\d{2} : aucun écart\.$/);
+    expect(view.text).toMatch(/^Revérifié à \d{2}:\d{2}\u00a0: aucun écart\.$/);
   });
 
   it("écart persistant → alerte toujours ouverte (la même), « 1 écart toujours présent »", async () => {
@@ -170,7 +170,7 @@ describe("Revérifier : résultat de la tâche", () => {
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "busy" });
     expect(reconcileCheckView(done, done.finishedAt!)).toMatchObject({
       state: "postponed",
-      text: "Vérification reportée : une publication ou une mise à jour est en cours sur cet écran.",
+      text: "Vérification reportée\u00a0: une publication ou une mise à jour est en cours sur cet écran.",
     });
     expect(apiRequests(from)).toEqual([]);
     expect(await openDrifts()).toHaveLength(1);
@@ -188,7 +188,7 @@ describe("Revérifier : résultat de la tâche", () => {
     expect(done.error).toBe(RECONCILE_XIBO_FAILED);
     expect(reconcileCheckView(done, done.finishedAt!)).toMatchObject({
       state: "failed",
-      text: "Vérification impossible : Xibo n'a pas répondu, réessayez dans quelques minutes.",
+      text: "Vérification impossible\u00a0: Xibo n'a pas répondu, réessayez dans quelques minutes.",
     });
     expect(await driftAlerts()).toEqual(before);
     const failedAlerts = await b.handle.db.select().from(alerts).where(eq(alerts.type, JOB_FAILED_ALERT));
@@ -254,7 +254,7 @@ describe("Revérifier : vérification partielle (tour 2)", () => {
     expect(view.state).toBe("partial");
     expect(view.text).not.toContain("aucun écart");
     expect(view.text).toMatch(
-      /^Revérifié à \d{2}:\d{2} : vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication en échec ou élément manquant\)\. 1 écart toujours présent\.$/,
+      /^Revérifié à \d{2}:\d{2}\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication en échec ou élément manquant\)\. 1 écart toujours présent\.$/,
     );
   });
 
