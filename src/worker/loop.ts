@@ -146,7 +146,7 @@ export function createWorkerLoop(
     if (sending) return;
     sending = notifier
       .run(deps)
-      .catch((error: unknown) => deps.logger.error(`E-mail d'alerte : erreur inattendue (${logNamedError(error)}).`))
+      .catch((error: unknown) => deps.logger.error(`E-mail d'alerte\u00a0: erreur inattendue (${logNamedError(error)}).`))
       .finally(() => {
         sending = null;
       });
@@ -159,7 +159,7 @@ export function createWorkerLoop(
     const reconcile = steps.reconcile;
     if (reconciling || !reconcile) return;
     reconciling = reconcile(deps, { signal: reconcileAbort.signal })
-      .catch((error: unknown) => deps.logger.error(`Réconciliation : erreur inattendue (${logNamedError(error)}).`))
+      .catch((error: unknown) => deps.logger.error(`Réconciliation\u00a0: erreur inattendue (${logNamedError(error)}).`))
       .finally(() => {
         reconciling = null;
       });
@@ -187,7 +187,7 @@ export function createWorkerLoop(
           // On enchaîne les tâches disponibles.
         }
       } catch (error) {
-        deps.logger.error(`Exécution des tâches vidéo interrompue : ${logNamedError(error)}`);
+        deps.logger.error(`Exécution des tâches vidéo interrompue\u00a0: ${logNamedError(error)}`);
       }
       if (!stopped) await pause(deps.config.jobPollMs);
     }
@@ -206,7 +206,7 @@ export function createWorkerLoop(
     async run() {
       const { config, logger } = deps;
       logger.info(
-        `Démarrage : synchro toutes les ${Math.round(config.syncIntervalMs / 1000)} s, hors ligne après ${config.offlineAfterMinutes} min${steps.reconcile ? `, réconciliation avec Xibo toutes les ${Math.round(config.reconcileIntervalMs / 60_000)} min` : ""}.`,
+        `Démarrage\u00a0: synchro toutes les ${Math.round(config.syncIntervalMs / 1000)} s, hors ligne après ${config.offlineAfterMinutes} min${steps.reconcile ? `, réconciliation avec Xibo toutes les ${Math.round(config.reconcileIntervalMs / 60_000)} min` : ""}.`,
       );
       const videoQueue = steps.runVideoJob ? runVideoQueue(steps.runVideoJob) : Promise.resolve();
       let nextSync = 0;
@@ -223,7 +223,7 @@ export function createWorkerLoop(
           try {
             syncOk = (await steps.sync(deps)).ok;
           } catch (error) {
-            logger.error(`Synchro des écrans interrompue : ${logNamedError(error)}`);
+            logger.error(`Synchro des écrans interrompue\u00a0: ${logNamedError(error)}`);
           }
           await steps.heartbeat?.(deps, syncOk);
           // `stop()` reçu pendant la synchro (T14p) : ni entretien, ni fin des
@@ -232,24 +232,24 @@ export function createWorkerLoop(
           try {
             await steps.maintain?.(deps);
           } catch (error) {
-            logger.error(`Entretien des tâches interrompu : ${logNamedError(error)}`);
+            logger.error(`Entretien des tâches interrompu\u00a0: ${logNamedError(error)}`);
           }
           try {
             await steps.expressCleanups?.(deps);
           } catch (error) {
-            logger.error(`Fin des diffusions express interrompue : ${logNamedError(error)}`);
+            logger.error(`Fin des diffusions express interrompue\u00a0: ${logNamedError(error)}`);
           }
           try {
             await steps.campaignMigrations?.(deps);
           } catch (error) {
-            logger.error(`Passage des campagnes au plein écran interrompu : ${logNamedError(error)}`);
+            logger.error(`Passage des campagnes au plein écran interrompu\u00a0: ${logNamedError(error)}`);
           }
           if (steps.cleanIncoming && deps.now().getTime() >= nextIncomingCleanup) {
             nextIncomingCleanup = deps.now().getTime() + INCOMING_CLEANUP_INTERVAL_MS;
             try {
               await steps.cleanIncoming(deps);
             } catch (error) {
-              logger.error(`Nettoyage des fichiers d'envoi interrompu : ${logNamedError(error)}`);
+              logger.error(`Nettoyage des fichiers d'envoi interrompu\u00a0: ${logNamedError(error)}`);
             }
           }
           // `stop()` reçu pendant le nettoyage des fichiers d'envoi : pas de
@@ -259,7 +259,7 @@ export function createWorkerLoop(
             try {
               await steps.cleanOrphans(deps);
             } catch (error) {
-              logger.error(`Nettoyage des fichiers orphelins interrompu : ${logNamedError(error)}`);
+              logger.error(`Nettoyage des fichiers orphelins interrompu\u00a0: ${logNamedError(error)}`);
             }
           }
           if (!stopped && steps.checkStorage && deps.now().getTime() >= nextStorageCheck) {
@@ -267,7 +267,7 @@ export function createWorkerLoop(
             try {
               await steps.checkStorage(deps);
             } catch (error) {
-              logger.error(`Contrôle de la place sur le disque interrompu : ${logNamedError(error)}`);
+              logger.error(`Contrôle de la place sur le disque interrompu\u00a0: ${logNamedError(error)}`);
             }
           }
           // Écart en valeur absolue : une horloge en avance, puis remise à l'heure, n'arrête pas ce contrôle.
@@ -277,7 +277,7 @@ export function createWorkerLoop(
             try {
               await steps.checkBackups(deps, undefined, undefined, afterStart);
             } catch (error) {
-              logger.error(`Contrôle des sauvegardes interrompu : ${logNamedError(error)}`);
+              logger.error(`Contrôle des sauvegardes interrompu\u00a0: ${logNamedError(error)}`);
             }
           }
           notifyInBackground();
@@ -295,7 +295,7 @@ export function createWorkerLoop(
             first = false;
           }
         } catch (error) {
-          logger.error(`Exécution des tâches interrompue : ${logNamedError(error)}`);
+          logger.error(`Exécution des tâches interrompue\u00a0: ${logNamedError(error)}`);
         }
         if (!stopped) await pause(Math.max(0, Math.min(config.jobPollMs, nextSync - Date.now())));
       }

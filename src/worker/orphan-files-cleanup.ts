@@ -304,7 +304,7 @@ export async function cleanOrphanFiles(
     const result = await removeOrphanStoredFiles(deps.config.storageDir, deps.db, deps.now(), options);
     if (result.skippedEmptyDatabase) {
       deps.logger.warn(
-        "Nettoyage des fichiers orphelins ignoré : la base ne contient aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve) ; sinon, vérifier DATABASE_URL et STORAGE_DIR.",
+        "Nettoyage des fichiers orphelins ignoré\u00a0: la base ne contient aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve)\u00a0; sinon, vérifier DATABASE_URL et STORAGE_DIR.",
       );
     }
     if (result.removed > 0) {
@@ -315,7 +315,7 @@ export async function cleanOrphanFiles(
     }
     return result;
   } catch (error) {
-    deps.logger.error(`Nettoyage des fichiers orphelins impossible (aucun fichier supprimé) : ${logNamedError(error)}`);
+    deps.logger.error(`Nettoyage des fichiers orphelins impossible (aucun fichier supprimé)\u00a0: ${logNamedError(error)}`);
     return { removed: 0, failed: 0 };
   }
 }

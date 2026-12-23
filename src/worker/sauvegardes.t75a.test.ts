@@ -80,7 +80,7 @@ describe("dossier vide après une sauvegarde connue", () => {
       later(1);
       await look();
       expect(await resolved()).toEqual([false]);
-      expect((await rows())[0]!.message).toMatch(/Dernière sauvegarde connue : .*ne contient plus cette sauvegarde : vérifiez d'abord que le disque des sauvegardes est branché/);
+      expect((await rows())[0]!.message).toMatch(/Dernière sauvegarde connue\u00a0: .*ne contient plus cette sauvegarde\u00a0: vérifiez d'abord que le disque des sauvegardes est branché/);
       expect(await shown()).toEqual({ kind: "late", lastAt: last, missing: true });
 
       rmSync(dir, { recursive: true });

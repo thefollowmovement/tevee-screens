@@ -83,7 +83,7 @@ describe("worker", () => {
     banc.reglages = () => Promise.reject(Object.assign(new Error(`refus ${URL_PG}`), { code: "42501" }));
     const { lignes, logger } = journal();
     expect(await checkPostgresDatabase(URL_PG, logger, workerLit(500))).toBeNull();
-    expect(lignes.warn).toEqual([expect.stringMatching(/^Attention : impossible de vérifier .*médiathèque : droits insuffisants \(code 42501\)/)]);
+    expect(lignes.warn).toEqual([expect.stringMatching(/^Attention\u00a0: impossible de vérifier .*médiathèque : droits insuffisants \(code 42501\)/)]);
     expect(lignes.warn[0]).not.toMatch(/Mdp-Factice|gerant_base|hote\.example/);
   });
 

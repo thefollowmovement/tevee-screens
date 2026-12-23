@@ -203,7 +203,7 @@ describe("QA T79a point 5 — cause du retard qui change", () => {
     const mixed = await rows();
     expect(mixed).toHaveLength(1);
     expect(mixed[0]!.message).toMatch(CLOCK);
-    expect(mixed[0]!.message).toContain("Sauvegardes au fichier de contrôle absent ou illisible, ignorées : 2.");
+    expect(mixed[0]!.message).toContain("Sauvegardes au fichier de contrôle absent ou illisible, ignorées\u00a0: 2.");
     expect(mixed[0]!.message).not.toMatch(DISK);
     expect(await page()).toContain("Celles du dossier qui sont lisibles sont datées dans le futur");
     later(15 * MIN);
@@ -226,7 +226,7 @@ describe("QA T79a point 5 — cause du retard qui change", () => {
     });
     const unreadableNow = await rows();
     expect(unreadableNow.map((a) => a.id)).toEqual([opened.id]);
-    expect(unreadableNow[0]!.message).toContain("ne peut pas être lu : droits insuffisants");
+    expect(unreadableNow[0]!.message).toContain("ne peut pas être lu\u00a0: droits insuffisants");
     later(15 * MIN);
     await check(null, { future: 1 });
     const clock = await rows();

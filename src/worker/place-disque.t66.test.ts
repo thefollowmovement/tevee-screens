@@ -45,7 +45,7 @@ describe("alerte « place faible sur le disque »", () => {
     const [alert] = await rows();
     expect(alert).toMatchObject({ type: "storage_low", adminOnly: true, clientId: null, level: "warning", resolved: false });
     expect(alert!.message).toContain("3,2 Go");
-    expect(alert!.message).toContain("À faire : ");
+    expect(alert!.message).toContain("À faire\u00a0: ");
     await check(5.4 * GB);
     expect((await rows()).map((a) => a.resolved)).toEqual([false]);
     await check(5.6 * GB);

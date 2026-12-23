@@ -19,7 +19,7 @@ const HOUR = 3_600_000;
 const NOW = new Date("2026-12-09T10:00:00+01:00");
 const OLD = new Date(NOW.getTime() - ORPHAN_FILE_MAX_AGE_MS - HOUR);
 const EMPTY_WARNING =
-  "warn Nettoyage des fichiers orphelins ignoré : la base ne contient aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve) ; sinon, vérifier DATABASE_URL et STORAGE_DIR.";
+  "warn Nettoyage des fichiers orphelins ignoré\u00a0: la base ne contient aucun média ni aucun écran attribué alors que le stockage contient des fichiers (normal sur une installation neuve)\u00a0; sinon, vérifier DATABASE_URL et STORAGE_DIR.";
 
 afterAll(closeSharedDatabase);
 
@@ -172,7 +172,7 @@ describe("T35 tour 3 — garde-fou : seuls les médias et les écrans attribués
     const logger = recorder();
     expect(await cleanOrphanFiles(depsWith(secondCountFails, logger))).toEqual({ removed: 0, failed: 0 });
     expect(logger.lines).toEqual([
-      "error Nettoyage des fichiers orphelins impossible (aucun fichier supprimé) : Error: comptage des écrans perdu",
+      "error Nettoyage des fichiers orphelins impossible (aucun fichier supprimé)\u00a0: Error: comptage des écrans perdu",
     ]);
     for (const f of files) expect(await exists(f)).toBe(true);
   });

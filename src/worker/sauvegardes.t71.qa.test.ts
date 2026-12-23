@@ -111,7 +111,7 @@ describe("horloge fausse", () => {
     later(26);
     await check();
     expect(await resolved()).toEqual([true, false]);
-    expect((await b.handle.db.select().from(alerts)).at(-1)!.message).toMatch(/datées dans le futur, ignorées : 1/);
+    expect((await b.handle.db.select().from(alerts)).at(-1)!.message).toMatch(/datées dans le futur, ignorées\u00a0: 1/);
   });
 
   it("horloge en avance pendant un mois : il reste toujours autant de sauvegardes complètes ; remise à l'heure, aucune n'est effacée", async () => {

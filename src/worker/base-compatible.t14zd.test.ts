@@ -30,9 +30,9 @@ describe("worker et compatibilité de la base", () => {
     expect(read).toHaveBeenCalledWith(URL_PG);
     expect(lignes.error).toEqual([]);
     expect(lignes.warn).toEqual([
-      "Attention : PostgreSQL 12 : la recherche de la médiathèque ne marchera pas, passez à PostgreSQL 13 ou plus.",
-      expect.stringMatching(/^Attention : base en SQL_ASCII et non en UTF8 : /),
-      expect.stringMatching(/^Attention : base avec LC_CTYPE « c » : /),
+      "Attention\u00a0: PostgreSQL 12 : la recherche de la médiathèque ne marchera pas, passez à PostgreSQL 13 ou plus.",
+      expect.stringMatching(/^Attention\u00a0: base en SQL_ASCII et non en UTF8 : /),
+      expect.stringMatching(/^Attention\u00a0: base avec LC_CTYPE « c » : /),
     ]);
   });
 
@@ -50,7 +50,7 @@ describe("worker et compatibilité de la base", () => {
     const error = Object.assign(new Error(`panne ${URL_PG}`), { code: "ECONNRESET" });
     expect(await checkPostgresDatabase(URL_PG, logger, lecture({ status: "current", compatibility: { ok: false, error } }))).toBeNull();
     expect(lignes.warn).toHaveLength(1);
-    expect(lignes.warn[0]).toMatch(/^Attention : impossible de vérifier que la base convient à la recherche de la médiathèque : /);
+    expect(lignes.warn[0]).toMatch(/^Attention\u00a0: impossible de vérifier que la base convient à la recherche de la médiathèque : /);
     expect(lignes.warn[0]).not.toMatch(/Mdp-Factice|gerant_base|hote\.example/);
   });
 
