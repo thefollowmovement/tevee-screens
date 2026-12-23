@@ -2,6 +2,25 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-23 16:45 — Session automatique
+- Tickets fusionnés (1) :
+  - **T102b** (commit de fusion 8d1b806), en 1 tour : l'espace insécable avant « ; », « : », « ? » et « ! » dans les messages des tâches du worker que voit l'équipe Tevee, seconde partie : campagnes, diffusion express, médias (envoi, suppression, version longue des vidéos) et contenu plein écran. 88 espaces changées. Rien ne change pour le commerçant.
+    - Ces textes ne vont que dans le journal du worker et dans le détail technique des tâches (pages admin). Le commerçant voit toujours le même message simple, en français et en anglais : c'est testé.
+    - Les anciens messages déjà enregistrés en base s'affichent comme avant ; une alerte déjà ouverte ne renvoie pas d'e-mail parce que son texte a changé (testé : une alerte, zéro e-mail, et l'autre client ne voit rien).
+    - Le relecteur a **approuvé** et la QA a **validé** ; elle a ajouté 22 tests et cassé exprès le texte 19 fois : les tests l'ont vu 19 fois sur 19.
+- **Vérification** : suite complète verte (957 fichiers de tests, 57 minutes), puis le fichier ajouté par la QA, lint, types et construction : tous verts.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises (Chef) :
+  - Je n'ai pas commencé T102c : un cycle complet (développeur, relecture, QA et vérification d'une heure) ne tenait pas dans le temps restant.
+  - Petites remarques du relecteur et de la QA notées au backlog (section « T102b — reprises »), aucune bloquante. La principale : une alerte « tâche en échec » mélange encore les deux sortes d'espace (son début est écrit ailleurs, ce sera T102c).
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : inchangées. Ce sont celle du 2026-12-22 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul), les six de l'entrée du 2026-12-21 18:23, et T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau côté Xibo (ce ticket ne change que des textes de journal et d'erreur, aucun appel à Xibo). Les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle restent valables. Deux points à regarder si vous voulez :
+  1. Dans le journal du worker en production, après une mise à jour de campagne : une ligne « Tâche … (sync_campaign) : … » doit s'afficher proprement, sans caractère bizarre à la place de l'espace avant « : » (cela dépend de l'outil qui affiche le journal).
+  2. Se connecter en admin, ouvrir le détail technique d'une tâche de campagne ou de média en échec : sur une fenêtre étroite (environ 360 px), aucun « : » ni « ; » ne doit commencer une ligne.
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T102c** (espaces insécables, reste du worker : synchro, alertes, e-mails, sauvegardes), éligible sans vous.
+
 ## 2026-12-23 13:55 — Session automatique
 - Tickets fusionnés (1) :
   - **T102a** (commit de fusion d502cc4), en 3 tours : l'espace insécable avant « ; », « : », « ? » et « ! » dans les messages des tâches du worker que voit l'équipe Tevee (pages admin : suivi de préparation d'un écran, détail technique d'une tâche, alertes). Rien ne change pour le commerçant.
