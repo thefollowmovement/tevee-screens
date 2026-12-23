@@ -222,7 +222,7 @@ describe("QA T14y — sync_campaign : campagne Xibo et layout d'un autre dossier
     expect(ofCampaign.length).toBeGreaterThan(0);
     for (const l of ofCampaign) {
       expectShownPrefix(l, `${trapped.prefix}${TRAP_SHOWN}`);
-      expect(l).toContain("\u2026 \u00bb, dossier 999999) : pas \u00e0 nous, ignor\u00e9e.");
+      expect(l).toContain("\u2026 \u00bb, dossier 999999)\u00a0: pas \u00e0 nous, ignor\u00e9e.");
       expectSafeLine(l, 3);
     }
     const ofLayout = trapped.lines.filter((l) => l.includes(`layout n\u00b0 ${trapped.foreignLayout} (`));
@@ -286,13 +286,13 @@ describe("QA T14y — sync_campaign : type d'événement (eventTypeId) illisible
   ])("%s : retir\u00e9 comme avec `null`, m\u00eames appels \u00e0 Xibo, type \u00e9crit en JSON sur une ligne s\u00fbre", async (_t, value, shown) => {
     const benign = await play(null);
     expect(benign.removed).toBe(true);
-    expect(benign.lines).toEqual([expect.stringContaining("(eventTypeId) null, groupes d'\u00e9crans du client : retir\u00e9.")]);
+    expect(benign.lines).toEqual([expect.stringContaining("(eventTypeId) null, groupes d'\u00e9crans du client\u00a0: retir\u00e9.")]);
     await fresh();
     const trapped = await play(value);
     expect(trapped.removed).toBe(true);
     expect(trapped.calls).toEqual(benign.calls);
     expect(trapped.lines).toHaveLength(1);
-    expect(trapped.lines[0]).toContain(`(eventTypeId) ${shown}, groupes d'\u00e9crans du client : retir\u00e9.`);
+    expect(trapped.lines[0]).toContain(`(eventTypeId) ${shown}, groupes d'\u00e9crans du client\u00a0: retir\u00e9.`);
     expectSafeLine(trapped.lines[0]!, 2);
     expectAllSafe("sync_campaign");
   });

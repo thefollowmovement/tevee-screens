@@ -166,7 +166,7 @@ const MEDIA_READY_MESSAGES = {
   timeout: EXPRESS_MESSAGES.mediaPreparingTimeout,
 } as const;
 
-const warnOf = (c: Ctx) => (message: string) => c.run.deps.logger.warn(`Tâche ${c.run.job.id} (sync_express) : ${message}`);
+const warnOf = (c: Ctx) => (message: string) => c.run.deps.logger.warn(`Tâche ${c.run.job.id} (sync_express)\u00a0: ${message}`);
 
 /** Ce qui fait qu'un layout est à cette diffusion (nom, dossier du client, ou créé par cette tâche). */
 const ownershipOf = (c: Ctx, folderId: number): Ownership => ({
@@ -348,7 +348,7 @@ async function rowsOfEvent(c: Ctx, eventId: number, groupIds: number[]): Promise
     const rows = await c.xibo.listScheduleEvents({ displayGroupIds: groupIds, eventTypeId: XIBO_EVENT_TYPE.layout });
     return rows.filter((e) => readXiboId(e.eventId) === eventId && readXiboId(e.eventTypeId) === XIBO_EVENT_TYPE.layout);
   } catch (error) {
-    warnOf(c)(`événement Xibo n° ${eventId} : modification non vérifiée (planning illisible : ${logError(error)}).`);
+    warnOf(c)(`événement Xibo n° ${eventId}\u00a0: modification non vérifiée (planning illisible\u00a0: ${logError(error)}).`);
     return [];
   }
 }
@@ -389,7 +389,7 @@ async function updateEvent(c: Ctx, eventId: number, input: XiboScheduleInput, ol
   await c.run.deps.sleep(c.run.deps.config.scheduleRecheckMs);
   const proof = await kept();
   if (proof.length === 0) return;
-  throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification de l'événement n° ${eventId}, toujours sur : ${proof.map((p) => p.log).join(", ")}.`, {
+  throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification de l'événement n° ${eventId}, toujours sur\u00a0: ${proof.map((p) => p.log).join(", ")}.`, {
     operation: "PUT /schedule/{eventId}",
     teamDetail: ignoredTeamText(proof.map((p) => p.team)),
   });
@@ -450,7 +450,7 @@ async function collectNow(c: Ctx, displayGroupIds: number[]): Promise<void> {
       await c.xibo.collectNow(id);
     } catch (error) {
       c.run.deps.logger.warn(
-        `Tâche ${c.run.job.id} (sync_express) : collectNow impossible sur le groupe ${id} (${logError(error)}) ; l'écran prendra la diffusion à sa prochaine connexion.`,
+        `Tâche ${c.run.job.id} (sync_express)\u00a0: collectNow impossible sur le groupe ${id} (${logError(error)})\u00a0; l'écran prendra la diffusion à sa prochaine connexion.`,
       );
     }
   }
@@ -529,7 +529,7 @@ async function stopForInactiveClient(c: Ctx, broadcast: ExpressBroadcast): Promi
       .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
       .limit(1);
     if (!deactivation) {
-      warnOf(c)(`diffusion ${broadcast.id} arrêtée (client désactivé) : pas d'auteur de la désactivation, pas d'entrée d'audit.`);
+      warnOf(c)(`diffusion ${broadcast.id} arrêtée (client désactivé)\u00a0: pas d'auteur de la désactivation, pas d'entrée d'audit.`);
       return stopped;
     }
     await tx.insert(auditLog).values({
@@ -551,7 +551,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
   const { job, deps } = run;
   const broadcastId = job.payload.broadcastId;
   if (typeof broadcastId !== "string" || broadcastId === "" || !job.clientId) {
-    throw new JobRefusedError("Diffusion express invalide : diffusion non précisée.");
+    throw new JobRefusedError("Diffusion express invalide\u00a0: diffusion non précisée.");
   }
   const requests = job.payload[EXPRESS_SYNC_REQUESTS_KEY];
   const succeeded: JobOutcome = {
@@ -581,7 +581,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     const stopped = await stopForInactiveClient(c, broadcast);
     // Rien de modifié : son statut a déjà changé (plus à l'antenne) ; retirée quand même.
     c.broadcast = broadcast = stopped ?? { ...broadcast, status: "cancelled" };
-    warnOf(c)(`client désactivé : diffusion ${broadcast.id} arrêtée et retirée des écrans.`);
+    warnOf(c)(`client désactivé\u00a0: diffusion ${broadcast.id} arrêtée et retirée des écrans.`);
   }
 
   if (isLive(broadcast, now)) {
@@ -707,7 +707,7 @@ export const syncExpressHandler: JobHandler = {
       if (!(error instanceof XiboError)) throw error;
       // Détail technique dans le journal du worker ; message clair pour le commerçant
       // (même type d'erreur : le runner décide toujours de réessayer ou non).
-      run.deps.logger.warn(`Tâche ${run.job.id} (sync_express) : ${logError(error)}`);
+      run.deps.logger.warn(`Tâche ${run.job.id} (sync_express)\u00a0: ${logError(error)}`);
       const [row] = await run.deps.db
         .select({ status: expressBroadcasts.status })
         .from(expressBroadcasts)

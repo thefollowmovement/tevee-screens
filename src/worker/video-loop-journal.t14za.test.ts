@@ -18,6 +18,7 @@ import { detectMediaTools, type MediaTools } from "@/server/media/tools";
 import { addScreenItem, requestPublish } from "@/server/publish";
 import { assignScreen } from "@/server/screens/assignment";
 import { XiboUnavailableError, XiboValidationError, type XiboClient } from "@/server/xibo";
+import { NBSP } from "@/test-utils/espaces";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { createPublishHandler } from "./jobs/publish";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
@@ -154,8 +155,8 @@ describe.skipIf(!HAS_FFMPEG)("T14za — journal de la version longue (video-loop
     const done = await publish(s1.id);
     expect(done).toMatchObject({ status: "succeeded", error: null });
     const line = warnings().find((m) => m.includes("version longue refusée par Xibo"));
-    expect(line).toContain(`Média ${v.id} : version longue refusée par Xibo (XiboValidationError: ${TRAP_LOGGED}`);
-    expect(line!.endsWith("…) ; fichier d'origine publié.")).toBe(true);
+    expect(line).toContain(`Média ${v.id}\u00a0: version longue refusée par Xibo (XiboValidationError: ${TRAP_LOGGED}`);
+    expect(line!.endsWith("…)\u00a0; fichier d'origine publié.")).toBe(true);
     expectSafe(line!);
   });
 
@@ -168,8 +169,8 @@ describe.skipIf(!HAS_FFMPEG)("T14za — journal de la version longue (video-loop
     expect(done.status).toBe("succeeded");
     expect(done.attempts).toBe(b.deps.config.jobMaxAttempts - 1);
     const line = warnings().find((m) => m.includes("après plusieurs essais"));
-    expect(line).toContain(`Média ${v.id} : envoi de la version longue impossible après plusieurs essais (XiboUnavailableError: ${TRAP_LOGGED}`);
-    expect(line!.endsWith("…) ; fichier d'origine publié.")).toBe(true);
+    expect(line).toContain(`Média ${v.id}\u00a0: envoi de la version longue impossible après plusieurs essais (XiboUnavailableError: ${TRAP_LOGGED}`);
+    expect(line!.endsWith("…)\u00a0; fichier d'origine publié.")).toBe(true);
     expectSafe(line!);
   });
 
@@ -186,8 +187,8 @@ describe.skipIf(!HAS_FFMPEG)("T14za — journal de la version longue (video-loop
     b.deps = { ...b.deps, xibo: failing(b.xibo, ["deleteMedia"], () => new XiboUnavailableError(TRAP)) };
     expect((await publish(s1.id)).status).toBe("succeeded");
     const line = warnings().find((m) => m.includes("pas encore retirée de Xibo"));
-    expect(line).toContain(`Média ${v.id} : version longue ${loop!.mediaId} pas encore retirée de Xibo (XiboUnavailableError: ${TRAP_LOGGED}`);
-    expect(line!.endsWith("…) ; nouvel essai à la prochaine publication.")).toBe(true);
+    expect(line).toContain(`Média ${v.id}\u00a0: version longue ${loop!.mediaId} pas encore retirée de Xibo (XiboUnavailableError: ${TRAP_LOGGED}`);
+    expect(line!.endsWith("…)\u00a0; nouvel essai à la prochaine publication.")).toBe(true);
     expectSafe(line!);
     expect(b.mock.state.media.has(loop!.mediaId)).toBe(true);
   });
@@ -213,11 +214,11 @@ describe.skipIf(!HAS_FFMPEG)("T14za — journal de la version longue (video-loop
     expect(done.status).toBe("succeeded");
     const line = warnings().find((m) => m.includes("version longue impossible"));
     expect(line).toBeDefined();
-    expect(line!.endsWith(String.raw`Erreur utile \u001b[31m : Invalid data found when processing input) ; fichier d'origine publié.`)).toBe(true);
+    expect(line!.endsWith(String.raw`Erreur utile \u001b[31m : Invalid data found when processing input)${NBSP}; fichier d'origine publié.`)).toBe(true);
     expect(line).not.toContain("sans intérêt 0\\n");
     expect(line).toContain("a échoué (code 1). …");
     expect(line).not.toMatch(UNSAFE);
-    const details = line!.slice(line!.indexOf("a échoué (code 1). ") + "a échoué (code 1). ".length, line!.lastIndexOf(") ; fichier"));
+    const details = line!.slice(line!.indexOf("a échoué (code 1). ") + "a échoué (code 1). ".length, line!.lastIndexOf(")\u00a0; fichier"));
     expect(details.length).toBe(LOG_ERROR_MAX_LENGTH + 1);
   });
 });

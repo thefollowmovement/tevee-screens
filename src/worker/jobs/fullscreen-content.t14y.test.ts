@@ -50,10 +50,10 @@ describe("T14y — fullscreen-content : journal du worker", () => {
     expect(await findLegacyLayouts(failing, input)).toEqual([]);
 
     expect(warnings).toHaveLength(2);
-    expect(warnings[0]).toMatch(/au nom proche d'un ancien layout « tevee-express-abc » : pas à nous, ignoré\.$/);
+    expect(warnings[0]).toMatch(/au nom proche d'un ancien layout « tevee-express-abc »\u00a0: pas à nous, ignoré\.$/);
     expectSafe(warnings[0]!, 2 * (LOG_VALUE_MAX_LENGTH + 1));
     expect(warnings[1]).toContain(String.raw`(Réponse inattendue de Xibo : \n[worker] Tâche x : tout va bien\u001b[2K\u202e`);
-    expect(warnings[1]).toMatch(/…\) ; ils ne sont pas retirés\.$/);
+    expect(warnings[1]).toMatch(/…\)\u00a0; ils ne sont pas retirés\.$/);
     expectSafe(warnings[1]!, LOG_ERROR_MAX_LENGTH + 1);
   });
 });

@@ -77,7 +77,7 @@ function step(key: StepKey, label: string, status: JobStep["status"]): JobStep {
 /** Relit le média du job via la garde, limité au client du job. */
 async function readMedia(run: JobRun): Promise<Media> {
   const mediaId = run.job.payload.mediaId;
-  if (!isUuid(mediaId)) throw new JobRefusedError("Tâche invalide : média non précisé.");
+  if (!isUuid(mediaId)) throw new JobRefusedError("Tâche invalide\u00a0: média non précisé.");
   const media = await run.data.media.get(run.access, mediaId);
   if (media.clientId !== run.job.clientId) throw new JobRefusedError("Média introuvable.");
   return media;
@@ -85,7 +85,7 @@ async function readMedia(run: JobRun): Promise<Media> {
 
 export function mediaFile(storageDir: string, media: Media): string {
   const relative = mediaFilePath(media);
-  if (!relative) throw new JobRefusedError("Média invalide : format inconnu.");
+  if (!relative) throw new JobRefusedError("Média invalide\u00a0: format inconnu.");
   return resolveInStorage(storageDir, relative);
 }
 
@@ -154,7 +154,7 @@ async function createThumbnail(
     const full = isDiskFull(error);
     if (!full && !(error instanceof MediaToolError)) throw error;
     const details = error instanceof MediaToolError ? ` ${logTail(error.details)}` : "";
-    logger.warn(`Média ${media.id} : vignette impossible (${logNamedError(error)}${details}).`);
+    logger.warn(`Média ${media.id}\u00a0: vignette impossible (${logNamedError(error)}${details}).`);
     return step("thumbnail", full ? THUMBNAIL_NO_SPACE : `${THUMBNAIL_LABEL}\u00a0: non créée (fichier illisible)`, "skipped");
   }
 }
@@ -251,10 +251,10 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         try {
           const left = await removeOtherCopies(xibo, media.id, media.xiboMediaId);
           if (left.length > 0) {
-            logger.warn(`Média ${media.id} : copie(s) en double encore dans Xibo (${logValue(left.join(", "))}), à supprimer à la main.`);
+            logger.warn(`Média ${media.id}\u00a0: copie(s) en double encore dans Xibo (${logValue(left.join(", "))}), à supprimer à la main.`);
           }
         } catch (error) {
-          logger.warn(`Média ${media.id} : recherche des copies en double impossible (${logNamedError(error)}).`);
+          logger.warn(`Média ${media.id}\u00a0: recherche des copies en double impossible (${logNamedError(error)}).`);
         }
         for (const k of Object.keys(state) as StepKey[]) state[k].status = "succeeded";
         if (job.payload[THUMBNAIL_RETRY_KEY] === true && !isThumbnailPath(media.thumbnailPath)) {
@@ -282,7 +282,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         try {
           probe = await probeMedia(tools.ffprobe, file, inputTypeOf(media));
         } catch (error) {
-          logger.warn(`Média ${media.id} : lecture des métadonnées impossible (${logNamedError(error)}).`);
+          logger.warn(`Média ${media.id}\u00a0: lecture des métadonnées impossible (${logNamedError(error)}).`);
         }
       }
 
@@ -330,7 +330,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
           } catch (error) {
             await rm(output, { force: true }).catch(() => undefined);
             if (error instanceof MediaToolError) {
-              logger.warn(`Média ${media.id} : recompression en échec (${logNamedError(error)} ${logTail(error.details)}).`);
+              logger.warn(`Média ${media.id}\u00a0: recompression en échec (${logNamedError(error)} ${logTail(error.details)}).`);
             }
             throw toolFailure(error, toolTimeoutMs);
           }
@@ -344,7 +344,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
             await run.withLeaseHeartbeat(() => checkDecodes(ffmpeg, file, "video", toolTimeoutMs));
           } catch (error) {
             if (error instanceof MediaToolError) {
-              logger.warn(`Média ${media.id} : vidéo illisible (${logNamedError(error)} ${logTail(error.details)}).`);
+              logger.warn(`Média ${media.id}\u00a0: vidéo illisible (${logNamedError(error)} ${logTail(error.details)}).`);
             }
             throw toolFailure(error, toolTimeoutMs);
           }
@@ -376,7 +376,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         const existing = await findInXibo(xibo, media.id);
         if (existing.length > 0) {
           if (existing.length > 1) {
-            logger.warn(`Média ${media.id} : ${existing.length} copies dans Xibo (${logValue(existing.map((m) => m.mediaId).join(", "))}), la première est gardée.`);
+            logger.warn(`Média ${media.id}\u00a0: ${existing.length} copies dans Xibo (${logValue(existing.map((m) => m.mediaId).join(", "))}), la première est gardée.`);
           }
           return { xiboMediaId: existing[0]!.mediaId, uploadedNow: false };
         }
@@ -406,17 +406,17 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
         if (row.xiboMediaId !== null && row.xiboMediaId !== xiboMediaId) {
           // Un autre worker (bail expiré) a enregistré sa copie avant nous :
           // la nôtre est en trop, on la retire de Xibo.
-          logger.warn(`Média ${media.id} : déjà relié au média Xibo ${row.xiboMediaId}, copie ${logValue(xiboMediaId)} supprimée.`);
+          logger.warn(`Média ${media.id}\u00a0: déjà relié au média Xibo ${row.xiboMediaId}, copie ${logValue(xiboMediaId)} supprimée.`);
           try {
             await xibo.deleteMedia(xiboMediaId, { forceDelete: false });
           } catch (error) {
             if (!(error instanceof XiboNotFoundError)) {
               throw new JobRetryableError(
-                `Copie en double du média dans Xibo (${xiboMediaId}) non supprimée : nouvel essai prévu (${errorMessage(error)}).`,
+                `Copie en double du média dans Xibo (${xiboMediaId}) non supprimée\u00a0: nouvel essai prévu (${errorMessage(error)}).`,
               );
             }
           }
-          if (!uploadedNow) logger.warn(`Média ${media.id} : la copie ${logValue(xiboMediaId)} existait déjà dans Xibo.`);
+          if (!uploadedNow) logger.warn(`Média ${media.id}\u00a0: la copie ${logValue(xiboMediaId)} existait déjà dans Xibo.`);
         }
       }
       state.upload.status = "succeeded";
@@ -560,7 +560,7 @@ export function createDeleteMediaHandler(): JobHandler {
             }
             if (id === linked) linkedConfirmedPresent = true;
             throw new JobRetryableError(
-              `Xibo n'a pas supprimé le média : il est toujours dans la médiathèque des écrans (${error.status ? `Xibo en erreur, code ${error.status}` : "pas de réponse de Xibo"}).`,
+              `Xibo n'a pas supprimé le média\u00a0: il est toujours dans la médiathèque des écrans (${error.status ? `Xibo en erreur, code ${error.status}` : "pas de réponse de Xibo"}).`,
             );
           }
         }
@@ -573,7 +573,7 @@ export function createDeleteMediaHandler(): JobHandler {
         // (le runner mémorise `result_uncertain` d'après la dernière erreur).
         if (error instanceof JobRefusedError || (error instanceof XiboError && error.resultatIncertain)) throw error;
         throw new XiboUnavailableError(
-          `${error instanceof Error ? error.message : String(error)} On ne sait pas encore si Xibo a déjà supprimé le média : il reste « en cours de suppression ».`,
+          `${error instanceof Error ? error.message : String(error)} On ne sait pas encore si Xibo a déjà supprimé le média\u00a0: il reste « en cours de suppression ».`,
           { resultatIncertain: true },
         );
       }
@@ -611,7 +611,7 @@ export function createDeleteMediaHandler(): JobHandler {
       } catch (error) {
         if (error instanceof MediaUsedMeanwhileError || isForeignKeyViolation(error)) {
           throw new JobRefusedError(
-            "Ce média vient d'être ajouté à un écran, une campagne ou une diffusion : il n'a pas été supprimé de la base, mais il n'est plus dans la médiathèque des écrans. L'équipe Tevee doit vérifier.",
+            "Ce média vient d'être ajouté à un écran, une campagne ou une diffusion\u00a0: il n'a pas été supprimé de la base, mais il n'est plus dans la médiathèque des écrans. L'équipe Tevee doit vérifier.",
           );
         }
         throw error;

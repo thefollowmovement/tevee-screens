@@ -156,14 +156,14 @@ async function saveLoop(run: JobRun, xibo: XiboClient, media: Media, id: number)
   if (row?.loop === id) return id;
   const deleting = !row || row.deletingAt !== null;
   logger.warn(
-    `Média ${media.id} : version longue ${logValue(id)} ${deleting ? "faite pendant la suppression du média" : "en trop dans Xibo"}, retirée.`,
+    `Média ${media.id}\u00a0: version longue ${logValue(id)} ${deleting ? "faite pendant la suppression du média" : "en trop dans Xibo"}, retirée.`,
   );
   try {
     await xibo.deleteMedia(id, { forceDelete: false });
   } catch (error) {
     if (error instanceof JobRefusedError) throw error;
     if (!(error instanceof XiboNotFoundError)) {
-      logger.warn(`Média ${media.id} : version longue ${logValue(id)} en trop non supprimée de Xibo (${logNamedError(error)}).`);
+      logger.warn(`Média ${media.id}\u00a0: version longue ${logValue(id)} en trop non supprimée de Xibo (${logNamedError(error)}).`);
     }
   }
   return deleting ? null : (row.loop ?? null);
@@ -188,13 +188,13 @@ async function buildLoopFile(
   try {
     const { ffmpeg, ffprobe } = await (options.tools ?? getMediaTools)();
     if (!ffmpeg || !ffprobe) {
-      logger.warn(`Média ${media.id} : ffmpeg ou ffprobe absent, version longue impossible ; fichier d'origine publié.`);
+      logger.warn(`Média ${media.id}\u00a0: ffmpeg ou ffprobe absent, version longue impossible\u00a0; fichier d'origine publié.`);
       return null;
     }
     const source = mediaFile(config.storageDir, media);
     if (!(await stat(source).catch(() => null))?.isFile()) {
       logger.warn(
-        `Média ${media.id} : fichier d'origine introuvable sur le serveur, version longue impossible ; fichier d'origine publié.`,
+        `Média ${media.id}\u00a0: fichier d'origine introuvable sur le serveur, version longue impossible\u00a0; fichier d'origine publié.`,
       );
       return null;
     }
@@ -216,7 +216,7 @@ async function buildLoopFile(
   } catch (error) {
     await rm(output, { force: true }).catch(() => undefined);
     const details = error instanceof MediaToolError ? ` ${logTail(error.details)}` : "";
-    logger.warn(`Média ${media.id} : version longue impossible (${logNamedError(error)}${details}) ; fichier d'origine publié.`);
+    logger.warn(`Média ${media.id}\u00a0: version longue impossible (${logNamedError(error)}${details})\u00a0; fichier d'origine publié.`);
     return null;
   }
 }
@@ -256,11 +256,11 @@ export async function findVideoLoop(
       const state = mediaReleaseState(found);
       if (state === "ready" || (state === "converting" && conversionWaitActive(run, loop))) return { loop };
       logger.warn(
-        `Média ${media.id} : version longue ${loop} pas prête dans Xibo (${state === "converting" ? "conversion pas finie" : "refusée par Xibo"}) ; fichier d'origine publié.`,
+        `Média ${media.id}\u00a0: version longue ${loop} pas prête dans Xibo (${state === "converting" ? "conversion pas finie" : "refusée par Xibo"})\u00a0; fichier d'origine publié.`,
       );
       return { loop: null };
     }
-    logger.warn(`Média ${media.id} : version longue ${loop} absente de Xibo, elle est refaite.`);
+    logger.warn(`Média ${media.id}\u00a0: version longue ${loop} absente de Xibo, elle est refaite.`);
     await forgetLoop(run, media, loop);
   }
   // 2. Déjà envoyée (réponse perdue, ou enregistrement oublié) : retrouvée par son nom.
@@ -299,7 +299,7 @@ export async function ensureVideoLoop(
   try {
     // File vidéo : d'autres tâches ont pu passer pendant ces minutes.
     if (run.queue === "video" && !(await stillUseful(run, media))) {
-      logger.info(`Média ${media.id} : vidéo supprimée ou client désactivé pendant la fabrication, version longue non envoyée.`);
+      logger.info(`Média ${media.id}\u00a0: vidéo supprimée ou client désactivé pendant la fabrication, version longue non envoyée.`);
       return null;
     }
     const folder = await findOrCreateClientFolder(xibo, media.clientId);
@@ -322,7 +322,7 @@ export async function ensureVideoLoop(
       } else if (error instanceof XiboValidationError || (error instanceof XiboError && error.status === 413)) {
         // Fichier refusé par Xibo, ou trop lourd pour son serveur web (413) : on publie l'original.
         logger.warn(
-          `Média ${media.id} : version longue refusée par Xibo (${logNamedError(error)}) ; fichier d'origine publié.`,
+          `Média ${media.id}\u00a0: version longue refusée par Xibo (${logNamedError(error)})\u00a0; fichier d'origine publié.`,
         );
         return null;
       } else {
@@ -334,7 +334,7 @@ export async function ensureVideoLoop(
     // (une version longue ne bloque jamais la publication) ; avant, nouvel essai habituel.
     if (error instanceof XiboError && lastAttempt(run)) {
       logger.warn(
-        `Média ${media.id} : envoi de la version longue impossible après plusieurs essais (${logNamedError(error)}) ; fichier d'origine publié.`,
+        `Média ${media.id}\u00a0: envoi de la version longue impossible après plusieurs essais (${logNamedError(error)})\u00a0; fichier d'origine publié.`,
       );
       return null;
     }
@@ -342,7 +342,7 @@ export async function ensureVideoLoop(
   } finally {
     await rm(file, { force: true }).catch(() => undefined);
   }
-  logger.info(`Média ${media.id} : version longue envoyée (${repeats} répétitions, média Xibo n° ${logValue(id)}).`);
+  logger.info(`Média ${media.id}\u00a0: version longue envoyée (${repeats} répétitions, média Xibo n° ${logValue(id)}).`);
   return saveLoop(run, xibo, media, id);
 }
 
@@ -437,18 +437,18 @@ export async function cleanUnusedVideoLoops(
           }
         }
         await forgetLoop(run, row, row.loop);
-        logger.info(`Média ${row.id} : version longue ${row.loop} retirée de Xibo (plus utilisée).`);
+        logger.info(`Média ${row.id}\u00a0: version longue ${row.loop} retirée de Xibo (plus utilisée).`);
       } catch (error) {
         if (error instanceof JobRefusedError) throw error;
         logger.warn(
-          `Média ${row.id} : version longue ${row.loop} pas encore retirée de Xibo (${logNamedError(error)}) ; nouvel essai à la prochaine publication.`,
+          `Média ${row.id}\u00a0: version longue ${row.loop} pas encore retirée de Xibo (${logNamedError(error)})\u00a0; nouvel essai à la prochaine publication.`,
         );
       }
     }
   } catch (error) {
     if (error instanceof JobRefusedError) throw error;
     logger.warn(
-      `Ménage des versions longues du client ${clientId} impossible (${logNamedError(error)}) ; nouvel essai à la prochaine publication.`,
+      `Ménage des versions longues du client ${clientId} impossible (${logNamedError(error)})\u00a0; nouvel essai à la prochaine publication.`,
     );
   }
 }

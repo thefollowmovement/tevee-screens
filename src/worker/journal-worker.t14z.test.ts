@@ -214,10 +214,10 @@ describe("T14z — media : journal de l'envoi d'un média", () => {
     const warnings = lines.filter((l) => l.level === "warn").map((l) => l.message);
     expect(warnings).toHaveLength(3);
     const [probe, thumbnail, decode] = warnings as [string, string, string];
-    expect(probe).toMatch(/^Média [-0-9a-f]+ : lecture des métadonnées impossible \(MediaToolError: .*outil a échoué \(code 1\)\.\)\.$/);
+    expect(probe).toMatch(/^Média [-0-9a-f]+\u00a0: lecture des métadonnées impossible \(MediaToolError: .*outil a échoué \(code 1\)\.\)\.$/);
     expectSafe(probe, LOG_ERROR_MAX_LENGTH + 1);
     for (const line of [thumbnail, decode]) {
-      expect(line).toMatch(/ : (vignette impossible|vidéo illisible) \(MediaToolError: .*outil a échoué \(code 1\)\. /);
+      expect(line).toMatch(/\u00a0: (vignette impossible|vidéo illisible) \(MediaToolError: .*outil a échoué \(code 1\)\. /);
       // T14za : la FIN de la sortie (lignes utiles) est gardée, précédée de « … ».
       expect(line).toContain(` …${"z".repeat(100)}`);
       expect(line.endsWith(`${TRAP_TAIL_LOGGED}).`)).toBe(true);
@@ -257,10 +257,10 @@ describe("T14z — video-loop : journal de la version longue", () => {
     expect(await ensureVideoLoop(run, xibo, media, { tools: async () => tools, limits })).toBeNull();
     expect(lines).toHaveLength(1);
     const line = lines[0]!.message;
-    expect(line).toMatch(/ : version longue impossible \(MediaToolError: .*outil a échoué \(code 1\)\. /);
+    expect(line).toMatch(/\u00a0: version longue impossible \(MediaToolError: .*outil a échoué \(code 1\)\. /);
     // T14za : la FIN de la sortie (lignes utiles) est gardée, précédée de « … ».
     expect(line).toContain(` …${"z".repeat(100)}`);
-    expect(line.endsWith(`${TRAP_TAIL_LOGGED}) ; fichier d'origine publié.`)).toBe(true);
+    expect(line.endsWith(`${TRAP_TAIL_LOGGED})\u00a0; fichier d'origine publié.`)).toBe(true);
     expect(line).not.toContain(TRAP_LOGGED);
     expectSafe(line, 2 * (LOG_ERROR_MAX_LENGTH + 1));
   });
