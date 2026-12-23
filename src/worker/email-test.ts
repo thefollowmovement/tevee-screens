@@ -59,7 +59,7 @@ export function createEmailTester(options: {
       if (config.enabled && mailer && !closing) testId = await claim(deps);
       databaseFailed = false;
     } catch (error) {
-      if (!databaseFailed) deps.logger.error(`E-mail d'essai : lecture de la demande impossible (${logNamedError(error)}).`);
+      if (!databaseFailed) deps.logger.error(`E-mail d'essai\u00a0: lecture de la demande impossible (${logNamedError(error)}).`);
       databaseFailed = true;
       return;
     }
@@ -67,13 +67,13 @@ export function createEmailTester(options: {
 
     const outcome = closing ? "abandoned" : await send(mailer, buildMail(config, options.appUrl));
     if (outcome === "abandoned") {
-      deps.logger.warn("E-mail d'essai non envoyé : arrêt du worker ; la demande reste en attente.");
+      deps.logger.warn("E-mail d'essai non envoyé\u00a0: arrêt du worker\u00a0; la demande reste en attente.");
       return finish(deps, testId, { emailTestStatus: "pending" });
     }
     const at = deps.now();
     if ("rejected" in outcome) {
       const { rejected } = outcome;
-      if (rejected) deps.logger.warn(`E-mail d'essai parti, sauf pour ces adresses, refusées par le serveur d'e-mail : ${rejected}`);
+      if (rejected) deps.logger.warn(`E-mail d'essai parti, sauf pour ces adresses, refusées par le serveur d'e-mail\u00a0: ${rejected}`);
       else deps.logger.info("E-mail d'essai envoyé.");
       await recordEmailSuccess(deps, at);
       return finish(deps, testId, { emailTestStatus: "sent", emailTestFinishedAt: at, emailTestError: rejected });
@@ -121,7 +121,7 @@ export function createEmailTester(options: {
       const current = running;
       if (abandon) {
         deps.logger.info(
-          `Arrêt : un e-mail d'essai est en cours d'envoi, attente de ${Math.round(waitMs / 1000)} s au plus avant de fermer la base…`,
+          `Arrêt\u00a0: un e-mail d'essai est en cours d'envoi, attente de ${Math.round(waitMs / 1000)} s au plus avant de fermer la base…`,
         );
       }
       const timer = setTimeout(() => abandon?.(), waitMs);
@@ -154,12 +154,12 @@ async function finish(deps: Deps, testId: string, set: Partial<typeof serviceSta
       .set(set)
       .where(and(eq(serviceState.emailTestId, testId), eq(serviceState.emailTestStatus, "sending")));
   } catch (error) {
-    deps.logger.error(`E-mail d'essai : résultat non enregistré (${logNamedError(error)}).`);
+    deps.logger.error(`E-mail d'essai\u00a0: résultat non enregistré (${logNamedError(error)}).`);
   }
 }
 
 function buildMail(config: Extract<AlertEmailConfig, { enabled: true }>, appUrl: string | undefined): AlertMail {
-  const link = appUrl ? `\n\nPage d'administration : ${appUrl.replace(/\/+$/, "")}/admin` : "";
+  const link = appUrl ? `\n\nPage d'administration\u00a0: ${appUrl.replace(/\/+$/, "")}/admin` : "";
   return {
     from: config.from,
     to: config.to,

@@ -368,7 +368,7 @@ describe("QA T87a — texte de l'alerte de l'équipe", () => {
   const detail = async () => {
     const open = await openAlerts();
     expect(open).toHaveLength(1);
-    const text = open[0]!.message.split(" en échec : ")[1]!;
+    const text = open[0]!.message.split(" en échec\u00a0: ")[1]!;
     expect(text).not.toMatch(JARGON);
     expect(text).toMatch(/^Xibo n'a pas pris en compte la modification, il a gardé\u00a0: .+\.$/);
     return text.slice(text.indexOf("\u00a0: ") + 3, -1);

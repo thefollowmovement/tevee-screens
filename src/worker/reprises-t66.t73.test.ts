@@ -176,7 +176,7 @@ describe("e-mail refusé pour une partie des destinataires (vrai dialogue SMTP, 
     expect(await state()).toMatchObject({ emailFailingSince: null });
     const noted = b.logs.filter((l) => l.level === "warn" && l.message.includes("partie@example.com"));
     expect(noted.map((l) => l.message)).toEqual([
-      "E-mail d'alerte parti, sauf pour ces adresses, refusées par le serveur d'e-mail : partie@example.com",
+      "E-mail d'alerte parti, sauf pour ces adresses, refusées par le serveur d'e-mail\u00a0: partie@example.com",
     ]);
   });
 

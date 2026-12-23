@@ -186,7 +186,7 @@ export function createAlertNotifier(options: {
           .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
           .map((r) => ({ ...r, clientName: r.clientId ? (names.get(r.clientId) ?? null) : null }));
       } catch (error) {
-        logger.error(`E-mail d'alerte : lecture des alertes impossible (${safeEmailError(error, config)}).`);
+        logger.error(`E-mail d'alerte\u00a0: lecture des alertes impossible (${safeEmailError(error, config)}).`);
         return { sent: 0 };
       }
       const ids = claimed.map((a) => a.id);
@@ -234,7 +234,7 @@ export function createAlertNotifier(options: {
           entry.state = "writing";
           // Refus partiel : noté seulement ; renvoyer ferait des doublons chez ceux qui l'ont reçu.
           const rejected = rejectedAddresses(result);
-          if (rejected) logger.warn(`E-mail d'alerte parti, sauf pour ces adresses, refusées par le serveur d'e-mail : ${rejected}`);
+          if (rejected) logger.warn(`E-mail d'alerte parti, sauf pour ces adresses, refusées par le serveur d'e-mail\u00a0: ${rejected}`);
           await markSent(deps, ids);
           await recordEmailSuccess(deps, deps.now());
         },
@@ -264,13 +264,13 @@ export function createAlertNotifier(options: {
         backoffMs = backoffMs === 0 ? BACKOFF_START_MS : Math.min(backoffMs * 2, BACKOFF_MAX_MS);
         notBefore = now.getTime() + backoffMs;
         if (error instanceof SendAbandonedError) {
-          logger.warn(`E-mail d'alerte non envoyé : ${error.message} (${claimed.length} alerte(s), envoi au prochain démarrage).`);
+          logger.warn(`E-mail d'alerte non envoyé\u00a0: ${error.message} (${claimed.length} alerte(s), envoi au prochain démarrage).`);
         } else if (error instanceof SendTimeoutError) {
           // Délai global dépassé : la réservation est GARDÉE (l'e-mail part peut-être
           // encore) ; l'issue de l'envoi d'origine décidera, sinon la reprise après
           // `claimStaleMs`.
           logger.error(
-            `E-mail d'alerte : ${error.message}, envoi laissé en cours (abandonné après ${Math.round(hardLimitMs / 60_000)} min) ; nouvel essai dans ${Math.round(backoffMs / 60_000)} min s'il échoue.`,
+            `E-mail d'alerte\u00a0: ${error.message}, envoi laissé en cours (abandonné après ${Math.round(hardLimitMs / 60_000)} min)\u00a0; nouvel essai dans ${Math.round(backoffMs / 60_000)} min s'il échoue.`,
           );
           tracked.then(
             () => {
@@ -280,7 +280,7 @@ export function createAlertNotifier(options: {
           );
         } else {
           logger.error(
-            `E-mail d'alerte non envoyé (${safeEmailError(error, config)}) ; nouvel essai dans ${Math.round(backoffMs / 60_000)} min.`,
+            `E-mail d'alerte non envoyé (${safeEmailError(error, config)})\u00a0; nouvel essai dans ${Math.round(backoffMs / 60_000)} min.`,
           );
         }
         return { sent: 0 };
@@ -296,7 +296,7 @@ export function createAlertNotifier(options: {
       closing = true;
       if (inFlight.size === 0) return;
       deps.logger.info(
-        `Arrêt : un e-mail d'alerte est en cours d'envoi, attente de ${Math.round(timeoutMs / 1000)} s au plus avant de fermer la base…`,
+        `Arrêt\u00a0: un e-mail d'alerte est en cours d'envoi, attente de ${Math.round(timeoutMs / 1000)} s au plus avant de fermer la base…`,
       );
       let timer: ReturnType<typeof setTimeout> | undefined;
       const finished = await Promise.race([
@@ -320,7 +320,7 @@ export function createAlertNotifier(options: {
       await Promise.all(pending.map((e) => e.done));
       if (toAbandon.length > 0) {
         deps.logger.warn(
-          `Arrêt : l'e-mail d'alerte n'est pas parti en ${Math.round(timeoutMs / 1000)} s : envoi abandonné, il repartira au prochain démarrage du worker.`,
+          `Arrêt\u00a0: l'e-mail d'alerte n'est pas parti en ${Math.round(timeoutMs / 1000)} s\u00a0: envoi abandonné, il repartira au prochain démarrage du worker.`,
         );
       }
     },
@@ -347,7 +347,7 @@ export function createAlertNotifier(options: {
         .set({ notifyClaimedAt: null })
         .where(and(inArray(alerts.id, ids), eq(alerts.notifyClaimedAt, claimedAt), isNull(alerts.notifiedAt)));
     } catch (dbError) {
-      deps.logger.error(`E-mail d'alerte : remise « à envoyer » impossible (${safeEmailError(dbError, config)}).`);
+      deps.logger.error(`E-mail d'alerte\u00a0: remise « à envoyer » impossible (${safeEmailError(dbError, config)}).`);
     }
   }
 }
@@ -382,9 +382,21 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+/**
+ * Une suite d'espaces devient une seule espace (T102c1, même règle que les
+ * noms de fichiers) : elle reste insécable (la première de la suite) si la
+ * suite n'est faite que d'espaces insécables (U+00A0) ou fines insécables
+ * (U+202F) — l'e-mail montre « ; : ? ! » comme la page des alertes ; toute
+ * autre suite (retour à la ligne, tabulation, suite mélangée…) devient une
+ * espace ordinaire, comme avant.
+ */
+function collapseSpaces(text: string): string {
+  return text.replace(/\s+/g, (run) => (/^[\u00a0\u202f]+$/.test(run) ? run[0]! : " "));
+}
+
 /** Une seule ligne, sans caractère de contrôle (rien d'injectable dans le sujet ni le corps). */
 function oneLine(text: string): string {
-  return text.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+  return collapseSpaces(text.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ")).trim();
 }
 
 /**
@@ -414,7 +426,8 @@ const SAFE_MESSAGE_MAX_LENGTH = 500;
  * Message d'erreur sans pile ni identifiants SMTP, sur une seule ligne, coupé
  * sans casser un emoji ni une séquence d'échappement (T14n, T14zb). Dans
  * l'ordre :
- * 1. identifiants masqués, espaces resserrées, identifiants masqués de nouveau
+ * 1. identifiants masqués, espaces resserrées (insécables gardées, T102c1),
+ *    identifiants masqués de nouveau
  *    (un identifiant coupé par un retour à la ligne dans le texte d'origine ;
  *    le premier masquage couvre ceux qui contiennent plusieurs espaces de
  *    suite) ; ce masquage est fait AVANT tout échappement ;
@@ -431,7 +444,6 @@ const SAFE_MESSAGE_MAX_LENGTH = 500;
  */
 export function safeEmailError(error: unknown, config: AlertEmailConfig): string {
   const mask = (text: string) => (config.enabled ? redactSmtpSecrets(text, config.smtpUrl) : text);
-  const collapseSpaces = (text: string) => text.replace(/\s+/g, " ");
   const clean = (text: string) => mask(collapseSpaces(mask(text)));
   // Moitiés d'emoji isolées, vraies ou déjà écrites `\ud800` par `JSON.stringify` (T14zc).
   const removeHalves = (text: string) => removeLoneSurrogateEscapes(removeLoneSurrogates(text));
@@ -461,12 +473,12 @@ function buildMail(
       `  ${oneLine(teamAlertMessage(a.message))}`,
     ].join("\n"),
   );
-  const link = appUrl ? `\n\nVoir les alertes : ${appUrl.replace(/\/+$/, "")}/admin` : "";
+  const link = appUrl ? `\n\nVoir les alertes\u00a0: ${appUrl.replace(/\/+$/, "")}/admin` : "";
   return {
     from: config.from,
     to: config.to,
     // Nom du client coupé entre deux graphèmes : jamais un emoji cassé dans le sujet (T14m).
     subject: truncateGraphemes(oneLine(subject), 200),
-    text: `${list.length === 1 ? "Une nouvelle alerte" : `${list.length} nouvelles alertes`} sur Tevee Screens :\n\n${lines.join("\n\n")}${link}\n`,
+    text: `${list.length === 1 ? "Une nouvelle alerte" : `${list.length} nouvelles alertes`} sur Tevee Screens\u00a0:\n\n${lines.join("\n\n")}${link}\n`,
   };
 }

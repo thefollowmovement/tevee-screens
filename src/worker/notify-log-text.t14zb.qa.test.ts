@@ -31,7 +31,7 @@ const envWith = (password = PASSWORD, user = USER, host = "smtp.example.com:465"
   ALERT_EMAIL_TO: "equipe@example.com",
   ALERT_EMAIL_FROM: "tevee-screens@example.com",
 });
-const PREFIX = "E-mail d'alerte : lecture des alertes impossible (";
+const PREFIX = "E-mail d'alerte\u00a0: lecture des alertes impossible (";
 const SUFFIX = ").";
 const HEAD = "Error: ".length;
 const MAX = 500;
@@ -431,9 +431,9 @@ describe("QA T14zb \u2014 lignes réelles « E-mail d'alerte non envoyé (…) �
     expect(lines).toHaveLength(1);
     const line = lines[0]!.message;
     expect(lines[0]!.level).toBe("error");
-    expect(line).toMatch(/^E-mail d'alerte non envoyé \(.*\) ; nouvel essai dans \d+ min\.$/u);
+    expect(line).toMatch(/^E-mail d'alerte non envoyé \(.*\)\u00a0; nouvel essai dans \d+ min\.$/u);
     expect(line).not.toMatch(UNSAFE);
-    const detail = /^E-mail d'alerte non envoyé \((.*)\) ; nouvel essai/u.exec(line)![1]!;
+    const detail = /^E-mail d'alerte non envoyé \((.*)\)\u00a0; nouvel essai/u.exec(line)![1]!;
     expectSafeDetail(detail);
     expectNoPiece(detail, PASSWORD);
     expectNoPiece(detail, USER);
@@ -468,7 +468,7 @@ describe("QA T14zb \u2014 lignes réelles « E-mail d'alerte non envoyé (…) �
     expect(smtp.authLines).toContain(Buffer.from(PASSWORD).toString("base64"));
     const line = bench.logs.find((l) => l.message.startsWith("E-mail d'alerte non envoyé ("))!.message;
     expect(line).not.toMatch(UNSAFE);
-    const detail = /^E-mail d'alerte non envoyé \((.*)\) ; nouvel essai/u.exec(line)![1]!;
+    const detail = /^E-mail d'alerte non envoyé \((.*)\)\u00a0; nouvel essai/u.exec(line)![1]!;
     expectSafeDetail(detail);
     expectNoPiece(detail, PASSWORD);
     expectNoPiece(detail, Buffer.from(PASSWORD).toString("base64"), 8);
@@ -492,7 +492,7 @@ describe("QA T14zb \u2014 lignes réelles « E-mail d'alerte non envoyé (…) �
       await createAlertNotifier({ config, mailer: createSmtpMailer(config) }).run(bench.deps);
       const line = bench.logs.find((l) => l.message.startsWith("E-mail d'alerte non envoyé ("))!.message;
       expect(line).not.toMatch(UNSAFE);
-      const detail = /^E-mail d'alerte non envoyé \((.*)\) ; nouvel essai/u.exec(line)![1]!;
+      const detail = /^E-mail d'alerte non envoyé \((.*)\)\u00a0; nouvel essai/u.exec(line)![1]!;
       expectSafeDetail(detail);
       expectNoPiece(detail, PASSWORD);
       expectNoPiece(detail, USER);

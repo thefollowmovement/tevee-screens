@@ -236,7 +236,7 @@ async function expectTeamAlert(kept: string) {
   const text = `Xibo n'a pas pris en compte la modification, il a gardé\u00a0: ${kept}.`;
   const [alert, ...others] = await openAlerts();
   expect(others).toEqual([]);
-  expect(alert!.message.endsWith(` en échec : ${text}`), alert!.message).toBe(true);
+  expect(alert!.message.endsWith(` en échec\u00a0: ${text}`), alert!.message).toBe(true);
   expect(text).not.toMatch(JARGON);
   for (const locale of ["fr", "en"] as const) {
     expect((await loadAdminAlerts(b.ctx.admin, { data, locale })).alerts.map((a) => a.message)).toEqual([alert!.message]);
@@ -248,8 +248,10 @@ async function expectTeamAlert(kept: string) {
     ALERT_EMAIL_FROM: "tevee-screens@example.com",
   });
   await createAlertNotifier({ config, mailer: { send: async (mail) => void sent.push(mail) } }).run(b.deps);
-  // L'e-mail resserre les espaces (`safeMessage` de notify.ts) : l'insécable y devient une espace ordinaire.
-  expect(sent.map((m) => m.text)).toEqual([expect.stringContaining(text.replaceAll("\u00a0", " "))]);
+  // Changement voulu (décision T102c1, docs/decisions.md) : l'e-mail garde l'insécable avant « ; : ? ! »,
+  // même texte que la page des alertes ; avant T102c1, `oneLine` de notify.ts la changeait en espace ordinaire.
+  expect(sent.map((m) => m.text)).toEqual([expect.stringContaining(text)]);
+  expect(sent[0]!.text).not.toContain(text.replaceAll("\u00a0", " "));
   const mine = JSON.stringify(await loadClientAlerts(b.ctx.a, b.deps.now(), { data }));
   expect(mine).toContain(alert!.id);
   expect(mine).not.toMatch(/xibo|gardé|ancien/i);

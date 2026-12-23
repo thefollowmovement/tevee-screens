@@ -47,6 +47,6 @@ async function write(deps: Deps, query: () => PromiseLike<unknown>): Promise<voi
   try {
     await query();
   } catch (error) {
-    deps.logger.error(`État des e-mails non enregistré : ${logNamedError(error)}`);
+    deps.logger.error(`État des e-mails non enregistré\u00a0: ${logNamedError(error)}`);
   }
 }

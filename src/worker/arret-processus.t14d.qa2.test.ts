@@ -215,7 +215,7 @@ const SMTP_ENV = (port: number) => ({
 });
 const NO_SMTP = { ALERT_SMTP_URL: "", ALERT_EMAIL_TO: "", ALERT_EMAIL_FROM: "" };
 
-const WAIT_MESSAGE = "Arrêt : un e-mail d'alerte est en cours d'envoi, attente de 20 s au plus";
+const WAIT_MESSAGE = "Arrêt\u00a0: un e-mail d'alerte est en cours d'envoi, attente de 20 s au plus";
 const ABANDON_MESSAGE = "envoi abandonné, il repartira au prochain démarrage du worker";
 const CLEAN_STOP = "Arrêt propre du worker.";
 const SECOND_SIGNAL = "reçu une deuxième fois : arrêt immédiat.";

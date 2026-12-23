@@ -173,6 +173,7 @@ describe("tâche reprise après un redémarrage, ancien texte en base (runner.ts
         startedAt: b.deps.now(),
       })
       .where(eq(jobs.id, j.id));
+    // Alerte d'avant T102c1 : préfixe et détail à l'espace ordinaire.
     const oldText = `[tâche ${j.id}] Tâche « ${jobTypeLabel("publish")} » en échec : ${ordinary(INTERRUPTED_TOO_OFTEN)}`;
     const notifiedAt = new Date(b.deps.now().getTime() - 60_000);
     await b.handle.db.insert(alerts).values({
@@ -211,7 +212,7 @@ describe("tâche reprise après un redémarrage, ancien texte en base (runner.ts
     expect(await data.alerts.jobAlertEmailed(b.ctx.b, j.id)).toBe(false);
   }, 60_000);
 
-  it("témoin : même panne sans alerte ouverte → une alerte au texte actuel, un seul e-mail (espaces resserrées), puis plus rien", async () => {
+  it("témoin : même panne sans alerte ouverte → une alerte au texte actuel, un seul e-mail (insécable gardée, T102c1), puis plus rien", async () => {
     await prepareScreen1();
     const m = await makeMedia("Promo");
     await addScreenItem(b.ctx.a, b.ids.screen1, { mediaId: m.id }, data);
@@ -223,12 +224,12 @@ describe("tâche reprise après un redémarrage, ancien texte en base (runner.ts
     await runNextJob(b.deps, JOB_HANDLERS);
     const [alert, ...others] = await b.handle.db.select().from(alerts);
     expect(others).toEqual([]);
-    expect(alert!.message).toBe(`[tâche ${j.id}] Tâche « ${jobTypeLabel("publish")} » en échec : ${INTERRUPTED_TOO_OFTEN}`);
+    expect(alert!.message).toBe(`[tâche ${j.id}] Tâche « ${jobTypeLabel("publish")} » en échec\u00a0: ${INTERRUPTED_TOO_OFTEN}`);
     expect(alert!.clientId).toBe(b.ids.A);
     sent = [];
     expect(await notifier().run(b.deps)).toEqual({ sent: 1 });
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.text).toContain(ordinary(INTERRUPTED_TOO_OFTEN));
+    expect(sent[0]!.text).toContain(INTERRUPTED_TOO_OFTEN);
     expect(await notifier().run(b.deps)).toEqual({ sent: 0 });
   }, 60_000);
 });

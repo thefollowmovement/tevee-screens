@@ -106,7 +106,7 @@ describe("T14za — synchro des écrans", () => {
     const warned = lines("warn").filter((m) => m.includes(": valeurs illisibles ("));
     expect(warned.length).toBeGreaterThan(0);
     for (const line of warned) {
-      expect(line).toMatch(/^Écran Xibo \d+ : valeurs illisibles \(TypeError: /);
+      expect(line).toMatch(/^Écran Xibo \d+\u00a0: valeurs illisibles \(TypeError: /);
       expect(line).toContain(TRAP_LOGGED);
       expect(line.endsWith("…), état inconnu.")).toBe(true);
       expectSafe(line);
@@ -128,7 +128,7 @@ describe("T14za — synchro des écrans", () => {
     expect(result).toMatchObject({ ok: false, error: `XiboUnavailableError: ${TRAP}` });
     const [alert] = await b.handle.db.select().from(alerts).where(eq(alerts.type, XIBO_UNREACHABLE_ALERT));
     // Base : texte habituel, message de l'erreur brut (saut de ligne, ESC compris).
-    expect(alert!.message.startsWith(`Xibo est injoignable : l'état des écrans n'est plus mis à jour. Détail : ${TRAP_RAW}zzz`)).toBe(true);
+    expect(alert!.message.startsWith(`Xibo est injoignable\u00a0: l'état des écrans n'est plus mis à jour. Détail\u00a0: ${TRAP_RAW}zzz`)).toBe(true);
     expect(alert!.message).not.toContain("\\n");
   });
 });
@@ -162,8 +162,8 @@ describe("T14za — alertes : entretien des tâches de capture", () => {
   it("base en échec (message piégé) → une ligne sûre et bornée, rien ne lève", async () => {
     const result = await maintainScreenshotJobs({ ...b.deps, db: brokenDb(() => new Error(TRAP)) });
     expect(result).toEqual({ expired: 0, purged: 0 });
-    const line = lines("error").find((m) => m.startsWith("Entretien des tâches de capture impossible : "));
-    expect(line).toContain(`impossible : Error: ${TRAP_LOGGED}`);
+    const line = lines("error").find((m) => m.startsWith("Entretien des tâches de capture impossible\u00a0: "));
+    expect(line).toContain(`impossible\u00a0: Error: ${TRAP_LOGGED}`);
     expectSafe(line!);
   });
 });
@@ -212,7 +212,7 @@ describe("T14za — e-mail d'alerte : erreur d'un autre contexte ou piégée", (
 
   it("erreur d'un autre contexte JavaScript → « TypeError: … », lu sans exécuter d'accesseur", async () => {
     expect(await loggedLine(runInNewContext(`new TypeError("connexion refusée")`))).toBe(
-      "E-mail d'alerte : lecture des alertes impossible (TypeError: connexion refusée).",
+      "E-mail d'alerte\u00a0: lecture des alertes impossible (TypeError: connexion refusée).",
     );
   });
 
@@ -223,6 +223,6 @@ describe("T14za — e-mail d'alerte : erreur d'un autre contexte ou piégée", (
         throw new Error("piège");
       },
     });
-    expect(await loggedLine(error)).toBe("E-mail d'alerte : lecture des alertes impossible ((erreur illisible)).");
+    expect(await loggedLine(error)).toBe("E-mail d'alerte\u00a0: lecture des alertes impossible ((erreur illisible)).");
   });
 });

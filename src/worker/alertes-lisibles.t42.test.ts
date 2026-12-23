@@ -93,7 +93,7 @@ describe("T42 — alerte « tâche en échec »", () => {
       expect(rows).toEqual([]); // Une capture n'ouvre pas d'alerte (T12).
       return;
     }
-    const message = `[tâche job-${type}] Tâche « ${jobTypeLabel(type)} » en échec sur une erreur interne de l'application : ${TECHNICAL}`;
+    const message = `[tâche job-${type}] Tâche « ${jobTypeLabel(type)} » en échec sur une erreur interne de l'application\u00a0: ${TECHNICAL}`;
     expect(rows.map((r) => r.message)).toEqual([message]);
     for (const locale of ["fr", "en"] as const) {
       const [shown] = (await adminPage(locale)).alerts;

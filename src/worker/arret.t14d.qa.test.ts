@@ -297,7 +297,7 @@ describe("QA T14d — limite des 20 s (horloge simulée)", () => {
     await sleep(100);
     const rows = await alertRows(ids);
     expect(rows.every((a) => a.notifyClaimedAt === null && a.notifiedAt === null)).toBe(true);
-    expect(logText()).toMatch(/n'est pas parti en 20 s : envoi abandonné/);
+    expect(logText()).toMatch(/n'est pas parti en 20 s\u00a0: envoi abandonné/);
     expect(logText()).not.toMatch(/finalement envoyé|E-mail d'alerte envoyé/);
   });
 });

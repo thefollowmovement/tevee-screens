@@ -178,7 +178,7 @@ export async function refreshScreenAlerts(
       });
       if (created) opened++;
     } catch (error) {
-      deps.logger.error(`Alertes de l'écran ${screen.id} non mises à jour : ${logNamedError(error)}`);
+      deps.logger.error(`Alertes de l'écran ${screen.id} non mises à jour\u00a0: ${logNamedError(error)}`);
     }
   }
   return { opened, resolved };
@@ -356,12 +356,12 @@ export async function openJobFailedAlert(
       targetId: job.id,
       details,
       message: truncateGraphemes(
-        `[tâche ${job.id}] Tâche « ${jobTypeLabel(job.type)} » en échec${options.internal ? " sur une erreur interne de l'application" : ""} : ${technical}`,
+        `[tâche ${job.id}] Tâche « ${jobTypeLabel(job.type)} » en échec${options.internal ? " sur une erreur interne de l'application" : ""}\u00a0: ${technical}`,
         ALERT_MESSAGE_MAX_LENGTH,
       ),
     });
   } catch (error) {
-    deps.logger.error(`Impossible d'enregistrer l'alerte de la tâche ${job.id} : ${logNamedError(error)}`);
+    deps.logger.error(`Impossible d'enregistrer l'alerte de la tâche ${job.id}\u00a0: ${logNamedError(error)}`);
   }
 }
 
@@ -411,7 +411,7 @@ export async function resolveJobAlerts(
       ),
     );
   } catch (error) {
-    deps.logger.error(`Alertes de la tâche ${job.id} non résolues : ${logNamedError(error)}`);
+    deps.logger.error(`Alertes de la tâche ${job.id} non résolues\u00a0: ${logNamedError(error)}`);
   }
 }
 
@@ -496,7 +496,7 @@ export async function maintainScreenshotJobs(deps: Pick<AlertDeps, "db" | "logge
     if (expired.length > 0) deps.logger.info(`${expired.length} demande(s) de capture trop ancienne(s) abandonnée(s).`);
     return { expired: expired.length, purged: purged.length };
   } catch (error) {
-    deps.logger.error(`Entretien des tâches de capture impossible : ${logNamedError(error)}`);
+    deps.logger.error(`Entretien des tâches de capture impossible\u00a0: ${logNamedError(error)}`);
     return { expired: 0, purged: 0 };
   }
 }

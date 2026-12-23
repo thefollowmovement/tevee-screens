@@ -34,7 +34,7 @@ export interface WorkerLock {
 
 export type WorkerLockResult = { ok: true; lock: WorkerLock } | { ok: false; message: string };
 
-export const LOCK_REFUSED_MESSAGE = "Un autre worker tourne déjà sur cette base : arrêt.";
+export const LOCK_REFUSED_MESSAGE = "Un autre worker tourne déjà sur cette base\u00a0: arrêt.";
 
 /**
  * Prend le verrou « un seul worker ». Jamais d'exception : en cas de refus ou
@@ -53,7 +53,7 @@ export async function acquireWorkerLock(open: () => Promise<LockConnection>): Pr
     if (connection) await closeQuietly(connection);
     return {
       ok: false,
-      message: `Impossible de vérifier qu'aucun autre worker ne tourne sur cette base (connexion à la base impossible${safeCode(error)}) : arrêt.`,
+      message: `Impossible de vérifier qu'aucun autre worker ne tourne sur cette base (connexion à la base impossible${safeCode(error)})\u00a0: arrêt.`,
     };
   }
   const held = connection;

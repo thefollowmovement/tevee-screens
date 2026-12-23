@@ -95,12 +95,12 @@ describe("QA T14m — moitiés d'emoji isolées jamais écrites « � » en bas
     await openJobFailedAlert(b.deps, { id: jobId, type: "publish", clientId: b.ids.A, payload: {} }, technical);
     const [message] = await storedMessages(JOB_FAILED_ALERT);
     expectStoredClean(message!);
-    expect(message).toBe(`[tâche ${jobId}] Tâche « Publication d'un écran » en échec : Erreur Xibo ${FLAG}  fin`);
+    expect(message).toBe(`[tâche ${jobId}] Tâche « Publication d'un écran » en échec\u00a0: Erreur Xibo ${FLAG}  fin`);
   });
 
   it("« tâche en échec » : 1000 unités bien formées + moitiés isolées → rien n'est coupé à tort", async () => {
     const jobId = "00000000-0000-4000-8000-0000000c0015";
-    const prefix = `[tâche ${jobId}] Tâche « Publication d'un écran » en échec : `;
+    const prefix = `[tâche ${jobId}] Tâche « Publication d'un écran » en échec\u00a0: `;
     const body = `${"d".repeat(1000 - prefix.length - FLAG.length)}${FLAG}`;
     await openJobFailedAlert(
       b.deps,
