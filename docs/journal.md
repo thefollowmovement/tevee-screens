@@ -2,6 +2,36 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-23 23:35 — Session automatique
+- Tickets fusionnés (1) :
+  - **T102c2** (commit de fusion e76c2cc), en 3 tours. On met l'espace insécable avant « ; », « : », « ? » et « ! » dans la boucle du worker, la comparaison avec Xibo, le contrôle des sauvegardes et de la place disque (60 espaces). Rien ne change pour le commerçant.
+    - Ce soir, un court **tour 3** : les 2 anciens tests rouges vus par la session précédente attendaient encore l'ancien texte. L'un a été mis au texte exact ; dans l'autre (page admin en anglais), le test comparait une page aux espaces « nettoyées » avec des textes autorisés qui ne l'étaient pas : il les nettoie maintenant de la même façon, sans rien autoriser de plus.
+    - Le relecteur a **approuvé** et la QA a **validé** (3 essais de casse, 3 détectés).
+    - **Vérification** : suite complète verte (963 fichiers, 45 minutes), lint, types et construction verts.
+- Tickets non fusionnés :
+  - **T102d1** (espaces insécables : base de données, sauvegarde, restauration, et les commandes d'exploitation `npm run backup`, `restore`, `db:migrate`, `db:seed` ; 88 espaces) est **presque prêt**. La branche `feat/T102d1-espaces-base` est poussée. Rien ne change pour le commerçant.
+    - T102d était trop gros (environ 115 textes) : je l'ai découpé en trois, **T102d1** (base de données), **T102d2** (comptes et démarrage du site) et **T102d3** (Xibo et médias).
+    - Les commandes à recopier affichées dans les messages (par exemple `npm run restore -- …` ou la commande `createdb`) **ne changent pas** : seule la ponctuation autour change. La QA l'a vérifié en lançant les vraies commandes.
+    - Une alerte « sauvegardes en retard » déjà ouverte avec l'ancien texte ne renvoie pas d'e-mail (testé : une seule alerte, aucun e-mail, l'autre client ne voit rien, l'alerte se ferme quand une sauvegarde récente revient).
+    - Le relecteur a **approuvé** et la QA a **validé** ; elle a ajouté 18 tests et cassé exprès le code 15 fois : les tests l'ont vu 15 fois sur 15.
+    - **Vérification** : les 964 fichiers de tests sont verts (56 minutes, plus lent que d'habitude car la relecture et la QA tournaient en même temps), le lint aussi. Mais la vérification des types refuse 3 lignes du fichier de tests ajouté par la QA (un détail d'écriture dans le test, pas dans le code). Il était 23:28 : trop tard pour un nouveau tour sans déborder sur la session suivante. La session suivante corrige ces 3 lignes, relance types et construction, puis fusionne.
+- Tickets bloqués :
+  - **T41 — j'attends toujours votre décision** (adresse mal recopiée avec un « % » en trop). Explications dans l'entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises (Chef) :
+  - Pas de fusion de T102d1 ce soir (types rouges dans un fichier de tests, plus de temps pour un tour).
+  - Découpage de T102d en T102d1, T102d2 et T102d3.
+  - Le message « … impossible : CODE. » de la base reste pour l'instant à l'espace ordinaire : le même message est écrit par la partie « comptes », et une page d'erreur reconnaît les deux d'un coup. On les changera ensemble dans T102d2 (noté au backlog).
+  - Petites remarques notées au backlog (section « T102d1 — reprises »), aucune bloquante.
+- **Un changement à connaître (après la fusion de T102d1)** : si vous cherchez une ligne dans le journal du serveur avec `grep`, tapez le début sans le « : » final. Par exemple `journalctl -u … | grep "Échec de la sauvegarde"` et non `grep "Échec de la sauvegarde :"` : l'espace avant « : » n'est plus une espace ordinaire.
+- **Questions pour vous** (rien n'est arrêté en attendant) : les mêmes qu'avant. Ce sont celle du 2026-12-22 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul), les six de l'entrée du 2026-12-21 18:23, et T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau côté Xibo (ces tickets ne changent que des textes, aucun appel à Xibo). Les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle restent valables. Sur le **serveur**, après la fusion de T102d1, si vous voulez :
+  1. Dans un terminal SSH, taper `npm run restore -- /a /b`. Le message propose une commande `npm run restore -- …` : la copier, la coller dans le terminal, et vérifier qu'elle est bien reconnue (pas de « command not found »).
+  2. Si un avertissement « createdb … » apparaît (journal du worker, ou après une restauration), copier la commande entre « » et la coller : elle doit passer telle quelle.
+  3. Dans le journal du worker et du service de sauvegarde (`journalctl -u …`) : les « Attention : », « Échec : », « Sauvegarde terminée : » s'affichent sans caractère bizarre (pas de « Â » ni de « \xa0 »).
+  4. Sur un serveur d'essai, renommer le dossier des sauvegardes plus de 26 h : l'e-mail d'alerte « sauvegardes en retard » doit afficher proprement « ce dossier n'existe pas : … ».
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T102d1** (un court tour 2 : 3 lignes de types dans un test, puis la fusion), puis **T102d2** (espaces insécables : comptes et démarrage du site), puis **T102d3** (Xibo et médias). Les deux se font sans vous.
+
 ## 2026-12-23 20:10 — Session automatique
 - Tickets fusionnés (1) :
   - **T102c1** (commit de fusion 963a3e6), en 3 tours. On met l'espace insécable avant « ; », « : », « ? » et « ! » dans les alertes, les e-mails d'alerte, l'e-mail d'essai, la synchro des écrans, le verrou et le signe de vie du worker : 44 espaces changées. Rien ne change pour le commerçant.
