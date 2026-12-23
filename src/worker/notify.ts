@@ -383,12 +383,14 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 /**
- * Une suite d'espaces devient une seule espace (T102c1, même règle que les
- * noms de fichiers) : elle reste insécable (la première de la suite) si la
- * suite n'est faite que d'espaces insécables (U+00A0) ou fines insécables
- * (U+202F) — l'e-mail montre « ; : ? ! » comme la page des alertes ; toute
- * autre suite (retour à la ligne, tabulation, suite mélangée…) devient une
- * espace ordinaire, comme avant.
+ * Objet et corps de l'e-mail d'alerte : une suite d'espaces devient une seule
+ * espace (T102c1, même règle que les noms de fichiers) : elle reste insécable
+ * (la première de la suite) si la suite n'est faite que d'espaces insécables
+ * (U+00A0) ou fines insécables (U+202F) — l'e-mail montre « ; : ? ! » comme la
+ * page des alertes ; toute autre suite (retour à la ligne, tabulation, suite
+ * mélangée…) devient une espace ordinaire, comme avant. Pas pour le détail
+ * d'erreur SMTP (`safeEmailError`), qui ramène toute espace à une espace
+ * ordinaire (masquage des secrets, T102c1 tour 2).
  */
 function collapseSpaces(text: string): string {
   return text.replace(/\s+/g, (run) => (/^[\u00a0\u202f]+$/.test(run) ? run[0]! : " "));
@@ -426,8 +428,10 @@ const SAFE_MESSAGE_MAX_LENGTH = 500;
  * Message d'erreur sans pile ni identifiants SMTP, sur une seule ligne, coupé
  * sans casser un emoji ni une séquence d'échappement (T14n, T14zb). Dans
  * l'ordre :
- * 1. identifiants masqués, espaces resserrées (insécables gardées, T102c1),
- *    identifiants masqués de nouveau
+ * 1. identifiants masqués, espaces resserrées (une suite d'insécables seules
+ *    devient une insécable), identifiants masqués, puis toute suite d'espaces,
+ *    insécables comprises, devient une espace ordinaire (T102c1 tour 2) et les
+ *    identifiants sont masqués une dernière fois
  *    (un identifiant coupé par un retour à la ligne dans le texte d'origine ;
  *    le premier masquage couvre ceux qui contiennent plusieurs espaces de
  *    suite) ; ce masquage est fait AVANT tout échappement ;
@@ -444,14 +448,20 @@ const SAFE_MESSAGE_MAX_LENGTH = 500;
  */
 export function safeEmailError(error: unknown, config: AlertEmailConfig): string {
   const mask = (text: string) => (config.enabled ? redactSmtpSecrets(text, config.smtpUrl) : text);
-  const clean = (text: string) => mask(collapseSpaces(mask(text)));
+  // Toute suite d'espaces (insécables comprises) → une espace ordinaire (T102c1
+  // tour 2) : un secret renvoyé avec une autre sorte d'espace est retrouvé au
+  // dernier masquage. Avant, un masquage après le resserrage qui garde une
+  // insécable seule (`collapseSpaces`) : un secret qui contient lui-même une
+  // insécable, renvoyé avec plusieurs, est retrouvé lui aussi.
+  const collapseAllSpaces = (text: string) => text.replace(/\s+/g, " ");
+  const clean = (text: string) => mask(collapseAllSpaces(mask(collapseSpaces(mask(text)))));
   // Moitiés d'emoji isolées, vraies ou déjà écrites `\ud800` par `JSON.stringify` (T14zc).
   const removeHalves = (text: string) => removeLoneSurrogateEscapes(removeLoneSurrogates(text));
   const raw = namedErrorText(error);
   const kept = clean(raw);
   const withoutHalves = clean(removeHalves(raw));
   // Même texte une fois les moitiés retirées : elles ne cachaient aucun identifiant.
-  const harmless = collapseSpaces(removeHalves(kept)) === withoutHalves;
+  const harmless = collapseAllSpaces(removeHalves(kept)) === withoutHalves;
   return logRedactedText(harmless ? kept : withoutHalves, SAFE_MESSAGE_MAX_LENGTH, mask);
 }
 

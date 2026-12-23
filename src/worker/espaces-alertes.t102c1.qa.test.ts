@@ -68,10 +68,12 @@ describe("détail d'erreur SMTP (safeEmailError) : suites d'espaces", () => {
     ["retour chariot + saut de ligne", `a\r\nb`, "a b"],
     ["tabulation", `a\tb`, "a b"],
     ["U+2028 et U+2029", `a\u2028b\u2029c`, "a b c"],
-    ["insécable seule", `a${NBSP}: b`, `a${NBSP}: b`],
-    ["fine insécable seule", `a${NNBSP}! b`, `a${NNBSP}! b`],
-    ["plusieurs insécables de suite", `a${NBSP}${NBSP}${NBSP}: b`, `a${NBSP}: b`],
-    ["fine insécable puis insécable : la première gardée", `a${NNBSP}${NBSP}; b`, `a${NNBSP}; b`],
+    // Décision T102c1, tour 2 : le détail d'erreur SMTP ramène toute suite d'espaces,
+    // insécables comprises, à une espace ordinaire (masquage des secrets sûr).
+    ["insécable seule", `a${NBSP}: b`, "a : b"],
+    ["fine insécable seule", `a${NNBSP}! b`, "a ! b"],
+    ["plusieurs insécables de suite", `a${NBSP}${NBSP}${NBSP}: b`, "a : b"],
+    ["fine insécable puis insécable : une espace ordinaire", `a${NNBSP}${NBSP}; b`, "a ; b"],
     ["insécable puis espace ordinaire", `a${NBSP} : b`, "a : b"],
     ["espace ordinaire puis insécable", `a ${NBSP}: b`, "a : b"],
     ["insécable puis retour à la ligne", `a${NBSP}\n: b`, "a : b"],
@@ -169,7 +171,7 @@ describe("journaux exacts sans base : verrou, signe de vie, état des e-mails", 
 
   it("signe de vie : base illisible puis écriture impossible → deux lignes exactes", async () => {
     const { lines, logger } = memoryLogger();
-    await recordHeartbeat({ db: brokenDb("base coupée"), logger, now: () => new Date(), config: DEFAULT_WORKER_CONFIG }, true);
+    await recordHeartbeat({ db: brokenDb("base coupée"), logger, now: () => new Date(), config: { ...DEFAULT_WORKER_CONFIG, storageDir: "inutilise" } }, true);
     expect(lines).toEqual([
       { level: "error", message: `Signe de vie illisible en base${NBSP}: Error: base coupée` },
       { level: "error", message: `Signe de vie non enregistré${NBSP}: Error: base coupée` },

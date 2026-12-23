@@ -195,10 +195,24 @@ describe("textes exacts sans base : verrou, ancienne alerte relue, e-mail", () =
     }
   });
 
-  it("détail d'erreur SMTP au journal : une insécable seule est gardée, toute autre suite d'espaces devient une espace ordinaire", () => {
+  // Décision T102c1, tour 2 : le détail d'erreur SMTP ne garde pas l'insécable (masquage des secrets sûr).
+  it("détail d'erreur SMTP au journal : toute suite d'espaces, insécables comprises, devient une espace ordinaire", () => {
     const config = readAlertEmailConfig({});
-    expect(safeEmailError(new Error(`Refus${NBSP}: boîte pleine${NNBSP}!`), config)).toBe(`Error: Refus${NBSP}: boîte pleine${NNBSP}!`);
-    expect(safeEmailError(new Error(`a${NBSP}${NBSP}b\r\n\tc ${NBSP} d\u2028e`), config)).toBe(`Error: a${NBSP}b c d e`);
+    expect(safeEmailError(new Error(`Refus${NBSP}: boîte pleine${NNBSP}!`), config)).toBe("Error: Refus : boîte pleine !");
+    expect(safeEmailError(new Error(`a${NBSP}${NBSP}b\r\n\tc ${NBSP} d\u2028e`), config)).toBe("Error: a b c d e");
+  });
+
+  it("mot de passe SMTP à espace ordinaire renvoyé avec U+00A0 puis avec U+202F : masqué dans les deux cas", () => {
+    const config = readAlertEmailConfig({
+      ALERT_SMTP_URL: "smtps://alertes%40example.com:mot%20de%20passe-t102c1@smtp.example.com:465",
+      ALERT_EMAIL_TO: "equipe@example.com",
+      ALERT_EMAIL_FROM: "tevee@example.com",
+    });
+    for (const space of [NBSP, NNBSP]) {
+      const detail = safeEmailError(new Error(`535 auth mot${space}de${space}passe-t102c1 refusée`), config);
+      expect(detail).toBe("Error: 535 auth *** refusée");
+      expect(detail).not.toContain("passe-t102c1");
+    }
   });
 });
 
