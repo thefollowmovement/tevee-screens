@@ -167,7 +167,7 @@ describe("page d'un client (équipe Tevee) : accès de chaque compte", () => {
     await limit(f.ids.userA, f.ids.A, [ids.montmartre, ids.bastille]);
     html = await renderClientPage(f.ids.A);
     // Noms triés, séparés par une virgule.
-    expect(visible(userRow(html, "gerant@comptoir.example.com"))).toContain("Limité à : Bastille, Montmartre");
+    expect(visible(userRow(html, "gerant@comptoir.example.com"))).toContain("Limité à\u00a0: Bastille, Montmartre");
 
     await db().delete(userRestaurants);
     html = await renderClientPage(f.ids.A);
@@ -189,7 +189,7 @@ describe("page d'un client (équipe Tevee) : accès de chaque compte", () => {
     expect(checked(input(row, "restaurantIds", ids.bastille))).toBe(true);
     expect(checked(input(row, "restaurantIds", ids.montmartre))).toBe(false);
     expect(visible(row)).toContain("Accès à tous les restaurants");
-    expect(visible(row)).toContain("Seulement ces restaurants :");
+    expect(visible(row)).toContain("Seulement ces restaurants\u00a0:");
     expect(row).toContain("Enregistrer l'accès");
     // Aucun restaurant d'un autre client.
     expect(row).not.toContain(ids.martin);
@@ -222,7 +222,7 @@ describe("page d'un client (équipe Tevee) : accès de chaque compte", () => {
     await limit(f.ids.userB, f.ids.B, [ids.martin]);
     await as("admin");
     const row = userRow(await renderClientPage(f.ids.B), "gerant@martin.example.com");
-    expect(visible(row)).toContain("Limité à : Boulangerie Martin");
+    expect(visible(row)).toContain("Limité à\u00a0: Boulangerie Martin");
     const formHtml = row.slice(row.indexOf('aria-label="Accès de Gérant B"'));
     expect(input(formHtml, "acces", "tous")).toContain('type="hidden"');
     expect(visible(formHtml)).toContain("Rétablir l'accès complet");
@@ -480,7 +480,7 @@ describe("creerUtilisateur avec l'accès (équipe Tevee)", () => {
     )) as { initialPassword: string };
     const html = await renderClientPage(f.ids.A);
     expect(html).not.toContain(result.initialPassword);
-    expect(visible(userRow(html, "leo@comptoir.example.com"))).toContain("Limité à : Montmartre");
+    expect(visible(userRow(html, "leo@comptoir.example.com"))).toContain("Limité à\u00a0: Montmartre");
     const [row] = await db()
       .select()
       .from(userRestaurants)
@@ -527,7 +527,7 @@ describe("tour 2 : création d'un gérant et libellés", () => {
     await db().update(users).set({ limitedToRestaurants: true }).where(eq(users.id, f.ids.userB));
     await as("admin");
     const row = userRow(await renderClientPage(f.ids.B), "gerant@martin.example.com");
-    expect(visible(row)).toContain("Accès limité : aucun écran");
+    expect(visible(row)).toContain("Accès limité\u00a0: aucun écran");
     expect(row).not.toMatch(/restaurant/i);
     expect(visible(row)).toContain("Rétablir l'accès complet");
 

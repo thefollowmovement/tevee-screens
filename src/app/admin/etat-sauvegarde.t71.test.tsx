@@ -75,7 +75,7 @@ it("non réglée, ou aucune encore : une phrase, aucun avertissement", async () 
   await setup({ backupStatus: "off" });
   expect(await section()).toMatchObject({ text: expect.stringMatching(/^Sauvegarde automatique non réglée/), alert: false });
   await setup({ backupStatus: "none", backupMissingSince: ago(60) });
-  expect(await section()).toMatchObject({ text: expect.stringMatching(/^Dernière sauvegarde : aucune pour l'instant/), alert: false });
+  expect(await section()).toMatchObject({ text: expect.stringMatching(/^Dernière sauvegarde\u00a0: aucune pour l'instant/), alert: false });
 });
 
 it("plus de 26 h : avertissement écrit, dès que la page le constate, sans attendre l'alerte", async () => {
@@ -113,7 +113,7 @@ it("T77a, que des sauvegardes datées dans le futur : l'horloge de la machine, j
     await setup({ backupStatus: "future", ...patch });
     const s = await section();
     expect(s.alert).toBe(true);
-    expect(s.text).toMatch(/^Attention : .*datées dans le futur : l'horloge du serveur est ou a été fausse\. À faire sur le serveur : vérifier la date et l'heure/);
+    expect(s.text).toMatch(/^Attention\u00a0: .*datées dans le futur\u00a0: l'horloge du serveur est ou a été fausse\. À faire sur le serveur\u00a0: vérifier la date et l'heure/);
     expect(s.text).not.toMatch(/disque|aucune pour l'instant/);
     expect(s.text.includes("depuis plus de 26 heures")).toBe(Object.values(patch)[0]! < ago(26 * 60));
     expect(s.text.includes("Dernière sauvegarde connue")).toBe("backupLastAt" in patch);
@@ -140,7 +140,7 @@ it("worker jamais lancé, silencieux, constat trop vieux ou dans le futur : on d
   ];
   for (const [patch, lastRun] of cases) {
     await setup(patch, lastRun);
-    expect(await section()).toMatchObject({ text: expect.stringMatching(/^Dernière sauvegarde : on ne sait pas/), alert: false });
+    expect(await section()).toMatchObject({ text: expect.stringMatching(/^Dernière sauvegarde\u00a0: on ne sait pas/), alert: false });
   }
 });
 

@@ -155,7 +155,7 @@ describe("T33b — lien vers la page de l'écran parti, non nettoyé", () => {
     await as("admin");
     const html = await page(f.ids.A);
     expect(visible(html)).toContain(
-      "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».",
+      "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo\u00a0: ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».",
     );
     expect(html).not.toContain('data-testid="relancer-arret"');
     const block = linksBlock(html)!;
@@ -189,7 +189,7 @@ describe("T33b — lien vers la page de l'écran parti, non nettoyé", () => {
     const html = await page(f.ids.A);
     const section = visible(html.split('data-testid="etat-ecrans-client"')[1]!);
     expect(section).toContain(
-      "Remise en route incomplète (en échec : 2/2). Une alerte a été ouverte. 1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».",
+      "Remise en route incomplète (en échec\u00a0: 2/2). Une alerte a été ouverte. 1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo\u00a0: ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».",
     );
     expect(section).not.toContain("Relancer l'arrêt");
     expect(html).not.toContain('data-testid="relancer-arret"');

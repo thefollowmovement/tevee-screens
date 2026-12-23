@@ -48,7 +48,7 @@ vi.mock("@/server/db/compatibility", async (importOriginal) => {
   };
 });
 
-const TITLE = "Attention : la recherche de la médiathèque ne marche pas bien sur ce serveur.";
+const TITLE = "Attention\u00a0: la recherche de la médiathèque ne marche pas bien sur ce serveur.";
 let f: AuthFixture;
 let adminHeaders: Headers;
 let storageDir: string;
@@ -94,7 +94,7 @@ describe("vue d'ensemble /admin", () => {
     const w = warning(await adminPage());
     expect(w?.alert).toBe(true);
     expect(w?.text).toContain(TITLE);
-    expect(w?.text).toContain("Le serveur de données est en version 12 : chercher un média tombe en panne. Il faut la version 13 ou plus.");
+    expect(w?.text).toContain("Le serveur de données est en version 12\u00a0: chercher un média tombe en panne. Il faut la version 13 ou plus.");
     expect(w?.text).toContain("Les données sont enregistrées en LATIN1 et non en UTF8");
     expect(w?.text).toContain("Le réglage de langue des données (C) ne connaît pas les majuscules accentuées\u00a0: chercher « CRÈME » ne trouve pas « Crème ».");
     expect(w?.text).toContain("lire le journal du service « tevee-app »");

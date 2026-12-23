@@ -267,7 +267,7 @@ describe("QA T16b2 : campagne créée en français puis relue en anglais", () =>
     expect(row, "nom enregistré tel quel").toBeDefined();
 
     const before = await listPage();
-    expect(visible(before)).toContain("En clair : Le samedi et le dimanche de 10:00 à 12:00");
+    expect(visible(before)).toContain("En clair\u00a0: Le samedi et le dimanche de 10:00 à 12:00");
     expect(before).toContain(`>${TRICKY}</h2>`);
 
     // Même session : la langue change dans Réglages, la page suivante est en anglais.
@@ -277,7 +277,7 @@ describe("QA T16b2 : campagne créée en français puis relue en anglais", () =>
     expectEnglishPage("liste", after);
     expect(after).toContain(`>${TRICKY}</h2>`);
     expect(visible(after)).toContain(
-      "In plain words: Every Saturday and Sunday from 10:00 AM to 12:00 PM, Thursday, January 1, 2037 through Saturday, January 31, 2037, 1 design, along with the rest of your content.",
+      "In plain words: Every Saturday and Sunday from 10:00\u00a0AM to 12:00\u00a0PM, Thursday, January 1, 2037 through Saturday, January 31, 2037, 1 design, along with the rest of your content.",
     );
     expect(visible(after)).toContain("Campaign created. Follow the update of your screens below.");
     expect(after).toContain(`aria-label="Edit “${TRICKY}”"`);
@@ -477,10 +477,10 @@ describe("QA T16b2 : messages techniques et campagne en cours de suppression", (
     const edit = await editPage(id);
     expectEnglishPage("modifier", edit);
     const text = visible(edit);
-    expect(text).toContain("Just once, on Sunday, October 25, 2026 from 2:30 AM to 3:30 AM");
+    expect(text).toContain("Just once, on Sunday, October 25, 2026 from 2:30\u00a0AM to 3:30\u00a0AM");
     expect(text).toContain("Week of October 19, 2026");
     // Jour et créneaux sont dans deux balises : on lit le HTML brut entre elles.
-    expect(edit.replace(/<[^>]+>/g, "").replace(/[\u00a0\u202f]/g, " ")).toContain("Sun, Oct 25: 2:30 AM – 3:30 AM");
+    expect(edit.replace(/<[^>]+>/g, "")).toContain("Sun, Oct 25: 2:30\u00a0AM – 3:30\u00a0AM");
     expect(visible(await listPage())).toContain("On Sunday, October 25, 2026");
   });
 });

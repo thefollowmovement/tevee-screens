@@ -165,7 +165,7 @@ describe("T32 — page admin d'un client : désactiver coupe tout sur ses écran
     await adminIn("fr");
     const before = visible(await clientPage(f.ids.A));
     expect(before).toContain(
-      "Désactiver coupe tout sur les écrans du client : sa liste habituelle, ses campagnes et sa diffusion express. À la réactivation, sa liste et ses campagnes en diffusion reviennent",
+      "Désactiver coupe tout sur les écrans du client\u00a0: sa liste habituelle, ses campagnes et sa diffusion express. À la réactivation, sa liste et ses campagnes en diffusion reviennent",
     );
     expect(await clientPage(f.ids.A)).toContain(
       'aria-describedby="etat-client-aide"',
@@ -274,7 +274,7 @@ describe("T32 — état de l'écran d'un client désactivé : un arrêt, jamais 
       status,
       error:
         status === "failed"
-          ? "Arrêt de la diffusion de l'écran bloqué : l'équipe Tevee doit intervenir."
+          ? "Arrêt de la diffusion de l'écran bloqué\u00a0: l'équipe Tevee doit intervenir."
           : null,
       currentStep: status === "running" ? "unschedule" : null,
       steps: steps
@@ -292,7 +292,7 @@ describe("T32 — état de l'écran d'un client désactivé : un arrêt, jamais 
             {
               key: "collect",
               label:
-                "Synchronisation de l'écran : sautée, écran hors ligne (il récupérera son contenu à sa reconnexion)",
+                "Synchronisation de l'écran\u00a0: sautée, écran hors ligne (il récupérera son contenu à sa reconnexion)",
               status: status === "succeeded" ? "skipped" : "pending",
             },
           ]
@@ -323,7 +323,7 @@ describe("T32 — état de l'écran d'un client désactivé : un arrêt, jamais 
       expect(screen, status).not.toMatch(PREPARE_WORDS);
       if (status === "succeeded") {
         expect(screen).toContain(
-          "La liste habituelle n'est plus diffusée sur cet écran ; elle reviendra à la réactivation du client.",
+          "La liste habituelle n'est plus diffusée sur cet écran\u00a0; elle reviendra à la réactivation du client.",
         );
       }
       if (steps)
@@ -368,7 +368,7 @@ describe("T32 — état de l'écran d'un client désactivé : un arrêt, jamais 
         steps: [
           {
             key: "unschedule",
-            label: "Écran plus attribué à ce client : rien à retirer",
+            label: "Écran plus attribué à ce client\u00a0: rien à retirer",
             status: "skipped",
           },
         ],

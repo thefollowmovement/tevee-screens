@@ -146,7 +146,7 @@ describe("T33 — fiche d'un client : bouton « Relancer l'arrêt »", () => {
     await as("admin");
     const html = await page(f.ids.A);
     const section = html.split('data-testid="etat-ecrans-client"')[1]!;
-    expect(visible(section)).toContain("Arrêt incomplet (en échec : 2/2).");
+    expect(visible(section)).toContain("Arrêt incomplet (en échec\u00a0: 2/2).");
     expect(visible(section)).toContain("pour réessayer, utilisez « Relancer l'arrêt ».");
     const form = html.split('data-testid="relancer-arret"')[1]!.split("</form>")[0]!;
     expect(form).toContain(`name="clientId" value="${f.ids.A}"`);
@@ -216,7 +216,7 @@ describe("T33 — action « Relancer l'arrêt »", () => {
 
     const html = visible(await page(f.ids.A, { client: "arret-relance" }));
     expect(html).toContain(
-      "Arrêt relancé : le retrait de la diffusion recommence sur les écrans du client, qui reste désactivé.",
+      "Arrêt relancé\u00a0: le retrait de la diffusion recommence sur les écrans du client, qui reste désactivé.",
     );
     expect(html).toContain("Arrêt en cours sur les écrans (avancement\u00a0: 0/2).");
     expect(html).not.toContain(BUTTON_FR);
@@ -230,7 +230,7 @@ describe("T33 — action « Relancer l'arrêt »", () => {
     expect(await relancer(f.ids.A)).toBe(`→ /admin/clients/${f.ids.A}?erreur=arret-en-cours`);
     expect((await allJobs()).length).toBe(count);
     expect(visible(await page(f.ids.A, { erreur: "arret-en-cours" }))).toContain(
-      "L'arrêt est déjà en cours sur les écrans : rien de plus n'a été demandé.",
+      "L'arrêt est déjà en cours sur les écrans\u00a0: rien de plus n'a été demandé.",
     );
   });
 
@@ -242,7 +242,7 @@ describe("T33 — action « Relancer l'arrêt »", () => {
     expect(await relancer(f.ids.A)).toBe(`→ /admin/clients/${f.ids.A}?erreur=arret-client-actif`);
     expect((await allJobs()).length).toBe(count);
     expect(visible(await page(f.ids.A, { erreur: "arret-client-actif" }))).toContain(
-      "Ce client a été réactivé entre-temps : l'arrêt n'a pas été relancé.",
+      "Ce client a été réactivé entre-temps\u00a0: l'arrêt n'a pas été relancé.",
     );
     await db().update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
     expect(visible(await page(f.ids.A, { erreur: "arret-client-actif" }))).toContain(
@@ -257,7 +257,7 @@ describe("T33 — action « Relancer l'arrêt »", () => {
     expect(await relancer(f.ids.A)).toBe(`→ /admin/clients/${f.ids.A}?erreur=arret-inutile`);
     expect((await allJobs()).length).toBe(count);
     expect(visible(await page(f.ids.A, { erreur: "arret-inutile" }))).toContain(
-      "L'arrêt n'est pas en échec : rien n'a été relancé.",
+      "L'arrêt n'est pas en échec\u00a0: rien n'a été relancé.",
     );
   });
 
@@ -292,7 +292,7 @@ describe("T33 — action « Relancer l'arrêt »", () => {
       await db().select().from(auditLog).where(and(eq(auditLog.action, "client.stop_retry"), eq(auditLog.clientId, f.ids.A))),
     ).toEqual([]);
     expect(visible(await page(f.ids.A, { erreur: "arret-rien-a-arreter" }))).toContain(
-      "Plus rien à arrêter : ce client n'a plus d'écran, de campagne ni de diffusion express à couper. Rien n'a été relancé.",
+      "Plus rien à arrêter\u00a0: ce client n'a plus d'écran, de campagne ni de diffusion express à couper. Rien n'a été relancé.",
     );
     await db().update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
     const en = visible(await page(f.ids.A, { erreur: "arret-rien-a-arreter" }));
@@ -351,7 +351,7 @@ describe("T33 (tour 3) — écran libéré dont le nettoyage dans Xibo a échou�
     await as("admin");
     const html = await page(f.ids.A);
     expect(visible(html)).toContain(
-      "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».",
+      "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo\u00a0: ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».",
     );
     expect(visible(html)).not.toContain("Tout est arrêté");
     expect(html).not.toContain('data-testid="relancer-arret"');

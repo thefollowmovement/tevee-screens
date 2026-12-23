@@ -51,7 +51,7 @@ vi.mock("@/server/db/compatibility", async (importOriginal) => {
   };
 });
 
-const FR_C = "Le réglage de langue des données (C) ne connaît pas les majuscules accentuées : chercher « CRÈME » ne trouve pas « Crème ».";
+const FR_C = "Le réglage de langue des données (C) ne connaît pas les majuscules accentuées\u00a0: chercher « CRÈME » ne trouve pas « Crème ».";
 const FR_ILLISIBLE_BUILTIN = "Le réglage de langue des données n'a pas pu être lu\u00a0: s'il vaut C, chercher « CRÈME » ne trouve pas « Crème ».";
 const FR_ILLISIBLE_LIBC = "Le réglage de langue des données n'a pas pu être lu\u00a0: s'il vaut C ou POSIX, chercher « CRÈME » ne trouve pas « Crème ».";
 const EN_ILLISIBLE_BUILTIN =
@@ -59,7 +59,7 @@ const EN_ILLISIBLE_BUILTIN =
 const EN_ILLISIBLE_LIBC =
   "The data language setting couldn't be read: if it is C or POSIX, a search typed in accented capitals misses the same name in lowercase.";
 /** Mots de l'encadré français qui ne doivent jamais apparaître en anglais. */
-const FRANCAIS = /réglage|données|chercher|majuscules|n'a pas|vaut|serveur|journal|À faire|Attention :|recherche|médiathèque|Crème|CRÈME|[éèêàçù]/;
+const FRANCAIS = /réglage|données|chercher|majuscules|n'a pas|vaut|serveur|journal|À faire|Attention\u00a0:|recherche|médiathèque|Crème|CRÈME|[éèêàçù]/;
 /** Tout le texte que l'avertissement peut montrer (les deux langues). */
 const TEXTES_AVERTISSEMENT = /base-incompatible|ne marche pas bien|serveur de données|réglage de langue|data language setting|accented capital|majuscules accentuées|tevee-app/;
 const JARGON = /postgres|lc_ctype|datctype|datlocale|builtin|locale-provider|server_version|server_encoding|pg_database|createdb|SHOW |SELECT|template0|\bsql\b|xibo|base de données/i;

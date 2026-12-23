@@ -228,7 +228,7 @@ describe("T11b — page Planning (client A)", () => {
     // Liste téléphone.
     expect(html).toContain('data-testid="liste-planning" class="flex flex-col gap-3 md:hidden"');
     expect(html).toContain('data-testid="grille-planning" class="hidden');
-    expect(listLines(html)).toContain("18:00 – 20:00 · Soldes d'hiver · Remplace le contenu habituel Écrans : Terrasse, Vitrine");
+    expect(listLines(html)).toContain("18:00 – 20:00 · Soldes d'hiver · Remplace le contenu habituel Écrans\u00a0: Terrasse, Vitrine");
     expect(listLines(html)).toContain("10:00 – 11:00 · Diffusion express\u00a0: Promo café · Diffusion express Écrans\u00a0: Vitrine");
     // Légende.
     expect(legendNames(html)).toEqual(["Soldes d'hiver", "Menu midi", "Diffusion express\u00a0: Promo café"]);
@@ -357,7 +357,7 @@ describe("T11b — page Planning (client A)", () => {
     await f.handle.db.delete(campaigns);
     const html = await planning();
     expect((html.match(/>Rien de programmé</g) ?? []).length).toBe(6);
-    expect(listLines(html)).toEqual(["10:00 – 11:00 · Diffusion express : Promo café · Diffusion express Écrans : Vitrine"]);
+    expect(listLines(html)).toEqual(["10:00 – 11:00 · Diffusion express\u00a0: Promo café · Diffusion express Écrans\u00a0: Vitrine"]);
   });
 });
 
@@ -382,7 +382,7 @@ describe("T11b — heure répétée d'octobre", () => {
     expect(grid(html)).toContain(">02:00</span>");
     expect(html).toContain("top:1.5rem;height:max(0rem, 1.25rem)");
     expect(html).toContain("Diffusion express\u00a0: Promo café, dimanche 25 octobre, à 02:30. Diffusion express.");
-    expect(listLines(html)).toEqual(["02:30 · Diffusion express : Promo café · Diffusion express Écrans : Vitrine"]);
+    expect(listLines(html)).toEqual(["02:30 · Diffusion express\u00a0: Promo café · Diffusion express Écrans\u00a0: Vitrine"]);
     expect(html).not.toContain("02:30 – 02:10");
   });
 });

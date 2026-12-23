@@ -113,7 +113,7 @@ describe("T67 — changer son mot de passe", () => {
       [null, NEW, NEW, "current", /mot de passe actuel/],
       [PASSWORDS.a, "onze-carac.", "onze-carac.", "new", /trop court\u00a0: 12/],
       [PASSWORDS.a, null, null, "new", /trop court/],
-      [PASSWORDS.a, "ab".repeat(65), "ab".repeat(65), "new", /trop long : 128/],
+      [PASSWORDS.a, "ab".repeat(65), "ab".repeat(65), "new", /trop long\u00a0: 128/],
       [PASSWORDS.a, "aaaaaaaaaaaaaa", "aaaaaaaaaaaaaa", "new", /trop simple/],
       [PASSWORDS.a, "   court-ab    ", "   court-ab    ", "new", /trop simple/],
       [PASSWORDS.a, PASSWORDS.a, PASSWORDS.a, "new", /différent de l'actuel/],
