@@ -10,7 +10,7 @@
 // par défaut et identique à avant. Une raison d'échec écrite par le worker
 // (français) n'est montrée telle quelle qu'en français.
 import { sameText, withoutTextPrefix, type Locale } from "@/i18n";
-import { translateAdmin, translateAdminPlural } from "@/i18n/admin";
+import { adminTemplate, translateAdmin, translateAdminPlural } from "@/i18n/admin";
 import type { Job } from "@/server/auth";
 import { formatCaptureTime } from "@/server/screens/format";
 
@@ -36,10 +36,11 @@ export const RECONCILE_XIBO_FAILED = translateAdmin("fr", "admin.check.xiboFaile
 
 /**
  * Début « Vérification impossible : » d'une raison déjà formulée, retiré avant
- * de la citer (sinon il serait écrit deux fois). T100a : reconnu avec une
- * espace ordinaire ou insécable avant « : ».
+ * de la citer (sinon il serait écrit deux fois). Tiré du gabarit
+ * `admin.check.failed` (texte avant `{reason}`) : une seule source. T100a :
+ * reconnu avec une espace ordinaire, insécable ou fine insécable avant « : ».
  */
-const CHECK_FAILED_PREFIX = "Vérification impossible : ";
+const CHECK_FAILED_PREFIX = adminTemplate("fr", "admin.check.failed").split("{reason}")[0]!;
 
 /** Relit le résultat dans le payload (donnée non fiable) ; `null` si absent ou illisible. */
 export function parseReconcileResult(payload: unknown): ReconcileCheckResult | null {

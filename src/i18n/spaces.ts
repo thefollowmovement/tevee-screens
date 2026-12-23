@@ -22,7 +22,11 @@ export function normalizeSpaces(text: string): string {
   return text.replace(NON_BREAKING_SPACES, " ");
 }
 
-/** Vrai si les deux textes sont identiques à la sorte d'espace près. */
+/**
+ * Vrai si les deux textes sont identiques à la sorte d'espace près. Une valeur
+ * absente n'est égale qu'à elle-même : `sameText(null, null)` vaut `true`, mais
+ * `sameText(null, undefined)` et `sameText("", null)` valent `false`.
+ */
 export function sameText(a: string | null | undefined, b: string | null | undefined): boolean {
   if (a === null || a === undefined || b === null || b === undefined) return a === b;
   return normalizeSpaces(a) === normalizeSpaces(b);
@@ -44,6 +48,20 @@ export function endsWithText(text: string, suffix: string): boolean {
  */
 export function withoutTextPrefix(text: string, prefix: string): string {
   return startsWithText(text, prefix) ? text.slice(prefix.length) : text;
+}
+
+const BEFORE_SIGN = /[ \u00a0\u202f](?=[;:?!])/g;
+
+/**
+ * Les trois écritures d'un texte, pour une recherche que l'on ne peut pas
+ * normaliser (requête SQL, contenu JSON) : la même sorte d'espace devant
+ * chaque « ; : ? ! » — ordinaire, insécable, fine insécable. Sans signe : le
+ * texte seul. Un texte qui mélange plusieurs sortes d'espace n'est pas couvert
+ * (pour un libellé à un seul signe, ces trois écritures suffisent).
+ */
+export function spaceSpellings(text: string): string[] {
+  const spellings = [" ", "\u00a0", "\u202f"].map((space) => text.replace(BEFORE_SIGN, space));
+  return [...new Set(spellings)];
 }
 
 /**

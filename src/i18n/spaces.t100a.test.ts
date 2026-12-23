@@ -3,7 +3,7 @@
 // Seules ces trois espaces sont rendues identiques : un texte inconnu reste
 // inconnu (pas d'espace ni de ponctuation ignorée, pas de casse ignorée).
 import { describe, expect, it } from "vitest";
-import { endsWithText, normalizeSpaces, sameText, startsWithText, TextMap, withoutTextPrefix } from "@/i18n";
+import { endsWithText, normalizeSpaces, sameText, spaceSpellings, startsWithText, TextMap, withoutTextPrefix } from "@/i18n";
 
 const NBSP = "\u00a0";
 const NNBSP = "\u202f";
@@ -60,6 +60,7 @@ describe("sameText", () => {
     expect(sameText(null, null)).toBe(true);
     expect(sameText(undefined, undefined)).toBe(true);
     expect(sameText("", null)).toBe(false);
+    expect(sameText(null, undefined)).toBe(false);
   });
 });
 
@@ -87,6 +88,16 @@ describe("startsWithText / endsWithText / withoutTextPrefix", () => {
     for (const text of [rest, `Vérification impossible: ${rest}`, `vérification impossible : ${rest}`, `Note. Vérification impossible : ${rest}`]) {
       expect(withoutTextPrefix(text, "Vérification impossible : ")).toBe(text);
     }
+  });
+});
+
+describe("spaceSpellings (recherches SQL / JSON)", () => {
+  it("les trois écritures, quelle que soit celle donnée ; sans signe : le texte seul", () => {
+    for (const text of [ORDINARY, WITH_NBSP, WITH_NNBSP]) expect(spaceSpellings(text)).toEqual([ORDINARY, WITH_NBSP, WITH_NNBSP]);
+    expect(spaceSpellings("Vignette")).toEqual(["Vignette"]);
+    expect(spaceSpellings("A ; b ? c !")).toEqual(["A ; b ? c !", `A${NBSP}; b${NBSP}? c${NBSP}!`, `A${NNBSP}; b${NNBSP}? c${NNBSP}!`]);
+    // Pas d'espace avant le signe : rien n'est ajouté.
+    expect(spaceSpellings("Image trop lourde: 20 Mo")).toEqual(["Image trop lourde: 20 Mo"]);
   });
 });
 
