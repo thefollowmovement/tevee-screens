@@ -2,6 +2,35 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-23 20:10 — Session automatique
+- Tickets fusionnés (1) :
+  - **T102c1** (commit de fusion 963a3e6), en 3 tours. On met l'espace insécable avant « ; », « : », « ? » et « ! » dans les alertes, les e-mails d'alerte, l'e-mail d'essai, la synchro des écrans, le verrou et le signe de vie du worker : 44 espaces changées. Rien ne change pour le commerçant.
+    - Avant de commencer, j'ai découpé T102c (environ 129 espaces) en deux tickets : **T102c1** (alertes et e-mails, fait) et **T102c2** (boucle, réconciliation, sauvegardes, place disque).
+    - Les anciennes alertes déjà en base s'affichent comme avant. Une alerte déjà ouverte ne renvoie pas d'e-mail parce que son texte a changé (testé : une seule alerte, aucun e-mail, l'autre client ne voit rien).
+    - **Ma décision** : l'e-mail d'alerte garde l'espace insécable, pour qu'il ait le même texte que la page des alertes (écrit dans `docs/decisions.md`).
+    - **Tour 1** : le relecteur et la QA ont trouvé le même défaut de sécurité. Un mot de passe SMTP que le serveur renverrait avec des espaces insécables n'était plus masqué dans le message d'erreur (journal, base, page admin).
+    - **Tour 2** : correction faite. Ce détail technique d'erreur n'a plus que des espaces ordinaires, et il est masqué comme avant, et même un peu mieux. Le relecteur a comparé 40 000 messages tirés au hasard : la sortie est identique à celle d'avant le ticket.
+    - **Tour 3** : une erreur de typage dans un fichier de tests de la QA, corrigée.
+    - Le relecteur a **approuvé** et la QA a **validé**. Elle a ajouté 102 tests et cassé exprès le code une vingtaine de fois : les tests l'ont vu.
+- **Vérification** : la suite complète est verte (959 fichiers, 52 minutes). Ensuite, les 69 fichiers liés à la correction du tour 2, les tests d'architecture et d'hygiène, lint, types et construction : tous verts.
+- Tickets non fusionnés :
+  - **T102c2** (espaces insécables : boucle, réconciliation, sauvegardes, place disque ; 60 espaces) est **prêt à fusionner**. Le relecteur a approuvé et la QA a validé au tour 2. La branche `feat/T102c2-espaces-boucle` est poussée.
+    - Il manque seulement la vérification complète. Elle prend presque une heure et ne tenait pas avant la fin de session ; la session suivante la lance, puis fusionne.
+    - Au tour 1, 5 anciens tests attendaient encore l'ancien texte « Attention : » au démarrage, et un test d'arrêt ne vérifiait plus rien. Tout est corrigé au tour 2.
+- Tickets bloqués :
+  - **T41 — j'attends toujours votre décision** (adresse mal recopiée avec un « % » en trop). Les explications sont dans l'entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises (Chef) :
+  - Découpage de T102c en T102c1 et T102c2.
+  - L'e-mail d'alerte garde l'espace insécable. Le détail technique d'une erreur d'envoi d'e-mail n'a que des espaces ordinaires, pour que le mot de passe soit toujours masqué.
+  - J'ai noté au backlog les petites remarques, aucune bloquante (sections « T102c1 — reprises » et « T102c2 — reprises »). Par exemple : quelques cas très improbables de mot de passe SMTP mal masqué, qui existaient déjà avant ce ticket et ne sont pas aggravés.
+- **Questions pour vous** (rien n'est arrêté en attendant) : les mêmes qu'avant. Ce sont celle du 2026-12-22 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul), les six de l'entrée du 2026-12-21 18:23, et T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau côté Xibo (ces tickets ne changent que des textes, aucun appel à Xibo). Les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle restent valables. En revanche, trois points sont à vérifier sur la **vraie messagerie** :
+  1. Recevoir un vrai e-mail d'alerte, par exemple en arrêtant le worker plus de 10 minutes. Dans votre logiciel de messagerie, les « : » et « ; » de l'objet et du texte doivent s'afficher normalement, sans « Â » ni petit carré devant.
+  2. Dans `/admin`, mettre volontairement un mauvais mot de passe SMTP et envoyer un e-mail d'essai. Le message d'erreur affiché, dans le bloc « L'e-mail d'essai n'est pas parti », ne doit jamais montrer le mot de passe ni l'adresse SMTP complète, seulement des `***`. Si possible, faire l'essai avec un mot de passe qui contient une espace.
+  3. Dans le journal du worker, la ligne « E-mail d'essai non envoyé (…) » doit tenir sur une seule ligne, sans le mot de passe.
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T102c2**, à fusionner après la vérification complète. Ensuite **T102d** (espaces insécables côté serveur et démarrage). Les deux se font sans vous.
+
 ## 2026-12-23 16:45 — Session automatique
 - Tickets fusionnés (1) :
   - **T102b** (commit de fusion 8d1b806), en 1 tour : l'espace insécable avant « ; », « : », « ? » et « ! » dans les messages des tâches du worker que voit l'équipe Tevee, seconde partie : campagnes, diffusion express, médias (envoi, suppression, version longue des vidéos) et contenu plein écran. 88 espaces changées. Rien ne change pour le commerçant.
