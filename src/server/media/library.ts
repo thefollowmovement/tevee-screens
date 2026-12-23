@@ -110,7 +110,7 @@ const FORMER_TEXTS = new TextMap<MessageKey>([
  */
 const READABLE_PREFIXES = [
   ["La vidéo est trop longue à préparer (", "mediaError.videoTooLong"],
-  ["Ce média est encore utilisé : ", "mediaError.stillUsed"],
+  ["Ce média est encore utilisé\u00a0: ", "mediaError.stillUsed"],
 ] as const satisfies readonly (readonly [string, MessageKey])[];
 
 /** Clé d'un message média français connu, ou undefined. */

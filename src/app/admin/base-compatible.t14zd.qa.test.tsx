@@ -238,7 +238,7 @@ describe("vraie page /admin", () => {
     state.settings = { version: "129999", encoding: "utf8", ctype: "POSIX.UTF-8" };
     const s = section(await adminPage());
     expect(s?.match(/<li>/g)).toHaveLength(1);
-    expect(visible(s!)).toContain("version 12 ");
+    expect(visible(s!)).toContain("version 12\u00a0");
   });
 
   it("lecture en panne : page affichée, aucun avertissement", async () => {

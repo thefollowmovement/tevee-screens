@@ -155,7 +155,7 @@ describe("QA T24 — anglais avec un autre réglage", () => {
 describe("QA T24 — téléphone et jamais bloquant", () => {
   it("le conseil est dans l'étape « Quand ? », juste avant l'étape 5 ; le récapitulatif n'est pas caché sur petit écran", () => {
     render(<CampaignForm espaceClientId="espace-a" initial={BASE} choices={CHOICES} />);
-    const when = screen.getByRole("heading", { name: "4. Quand ?" }).closest("section")!;
+    const when = screen.getByRole("heading", { name: "4. Quand\u00a0?" }).closest("section")!;
     expect(within(when).getByTestId("conseil-quand")).toBeInTheDocument();
     const aside = screen.getByRole("complementary", { name: "En clair" });
     expect(aside.className).not.toMatch(/(^|\s)hidden(\s|$)/);

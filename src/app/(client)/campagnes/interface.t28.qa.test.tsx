@@ -64,7 +64,7 @@ describe.each([
     const resumeName = translate(locale, "campaignActions.resumeLabel", { name: "Soldes" });
     await user.click(screen.getByRole("button", { name: resumeName }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(ended);
+    expect(alert.textContent).toContain(ended);
     expect(alert.textContent).not.toMatch(JARGON);
     // Pas de faux « c'est reparti » : aucun message de réussite.
     expect(screen.queryByRole("status")).toBeNull();
@@ -72,7 +72,7 @@ describe.each([
     // Nouveau clic : nouvel envoi, même refus.
     await user.click(screen.getByRole("button", { name: resumeName }));
     await waitFor(() => expect(actions.reprendre).toHaveBeenCalledTimes(2));
-    expect(await screen.findByRole("alert")).toHaveTextContent(ended);
+    expect((await screen.findByRole("alert")).textContent).toContain(ended);
   });
 
   it("modification : « Enregistrer et diffuser » refusé → message honnête (role=alert), encadré « en pause » gardé", async () => {
@@ -83,7 +83,7 @@ describe.each([
     const button = screen.getByRole("button", { name: dict["campaignForm.saveAndResume"] });
     await user.click(button);
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(message);
+    expect(alert.textContent).toContain(message);
     expect(alert.textContent).not.toMatch(JARGON);
     expect(screen.getByTestId("campagne-en-pause")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: dict["campaignForm.saveAndResume"] })).toBeEnabled());

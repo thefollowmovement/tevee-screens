@@ -395,12 +395,12 @@ describe("entrées invalides : refus lisibles, jamais une page d'erreur", () => 
     const [before] = await db().select({ n: count() }).from(clients);
     expect(await a.creerClient(idle, form({ nom: "x".repeat(101), ville: "" }))).toEqual({
       status: "error",
-      message: "Le nom du client : 100 caractères au plus.",
+      message: "Le nom du client\u00a0: 100 caractères au plus.",
     });
     expect(await a.creerClient(idle, form({ nom: "Bar\u0000", ville: "" }))).toMatchObject({ status: "error" });
     expect(await a.creerClient(idle, form({ nom: "Bar", ville: "v".repeat(101) }))).toEqual({
       status: "error",
-      message: "La ville : 100 caractères au plus.",
+      message: "La ville\u00a0: 100 caractères au plus.",
     });
     expect(await a.creerClient(idle, new FormData())).toEqual({ status: "error", message: "Le nom du client est obligatoire." });
     const [after] = await db().select({ n: count() }).from(clients);
@@ -424,7 +424,7 @@ describe("entrées invalides : refus lisibles, jamais une page d'erreur", () => 
     });
     expect(
       await a.creerUtilisateur(idle, form({ clientId: f.ids.A, email: `${"a".repeat(250)}@example.com`, nom: "X" })),
-    ).toEqual({ status: "error", message: "Cette adresse e-mail n'est pas valide : vérifiez-la, puis réessayez." });
+    ).toEqual({ status: "error", message: "Cette adresse e-mail n'est pas valide\u00a0: vérifiez-la, puis réessayez." });
     const outcomes: Record<string, unknown> = {};
     for (const [label, email, nom] of [
       ["e-mail avec caractère nul", "x\u0000y@example.com", "X"],
@@ -466,7 +466,7 @@ describe("entrées invalides : refus lisibles, jamais une page d'erreur", () => 
     const screen = await render(() =>
       p.screen(withId(screenOf[1]!, { demande: ["attribution", "retrait"] }) as never),
     );
-    expect(screen).not.toContain("Préparation en cours : l'écran est attribué");
+    expect(screen).not.toContain("Préparation en cours\u00a0: l'écran est attribué");
     expect(await render(() => p.screen(withId(screenOf[1]!, { demande: "__proto__" }) as never))).not.toContain('role="status"');
     const client = await render(() =>
       p.client(withId(f.ids.A, { client: "toString", utilisateur: ["desactive"], erreur: "constructor" }) as never),
@@ -616,7 +616,7 @@ describe("mot de passe initial et sessions", () => {
     const screenId = screenOf[1]!;
     expect(await a.attribuerEcran(idle, await shownForm(screenId, { clientId: f.ids.A, nom: "Vitrine" }))).toEqual({
       status: "error",
-      message: "Ce client est désactivé : réactivez-le avant de lui attribuer un écran.",
+      message: "Ce client est désactivé\u00a0: réactivez-le avant de lui attribuer un écran.",
     });
     // Nouvel utilisateur pour le client désactivé : refusé.
     expect(await a.creerUtilisateur(idle, form({ clientId: f.ids.A, email: "nouveau@comptoir.example.com", nom: "N" }))).toMatchObject({

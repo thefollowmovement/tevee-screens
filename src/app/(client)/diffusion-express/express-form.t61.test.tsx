@@ -3,7 +3,7 @@
 // avant comme après un envoi refusé, et « Jusqu'à la fermeture » grisée y
 // renvoie toujours. Dès qu'un écran est relié, tout redevient comme avant.
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, getDefaultNormalizer, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Locale } from "@/i18n";
@@ -53,27 +53,27 @@ function expectDescriptionsResolved() {
 }
 
 it.each<[string, Locale, ExpressFormProps["restaurants"], string, string]>([
-  ["plusieurs restaurants", "fr", RESTAURANTS, "Aucun écran n'est encore relié à votre espace : l'équipe Tevee s'en occupe.", "Diffuser maintenant"],
-  ["aucun restaurant", "fr", [], "Aucun écran n'est encore relié à votre espace : l'équipe Tevee s'en occupe.", "Diffuser maintenant"],
+  ["plusieurs restaurants", "fr", RESTAURANTS, "Aucun écran n'est encore relié à votre espace\u00a0: l'équipe Tevee s'en occupe.", "Diffuser maintenant"],
+  ["aucun restaurant", "fr", [], "Aucun écran n'est encore relié à votre espace\u00a0: l'équipe Tevee s'en occupe.", "Diffuser maintenant"],
   ["anglais", "en", RESTAURANTS, "No screen is linked to your space yet: the Tevee team is taking care of it.", "Broadcast now"],
 ])("aucun écran relié, %s : la raison est écrite une seule fois, avant et après un refus", async (_case, locale, restaurants, text, submit) => {
   lancerDiffusion.mockResolvedValue({ status: "error", message: "À corriger", errors: { screenIds: CHOOSE } });
   const { rerender } = render(form({ locale, restaurants }));
   // `getByText` échoue si le texte est là plusieurs fois.
-  expect(screen.getByRole("region", { name: /^2\. / })).toContainElement(screen.getByText(text));
+  expect(screen.getByRole("region", { name: /^2\. / })).toContainElement(screen.getByText(text, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) }));
   expect(option()).toBeDisabled();
   expect(option()).toHaveAccessibleDescription(text);
   expectDescriptionsResolved();
 
   await userEvent.click(screen.getByRole("button", { name: submit }));
-  expect(await screen.findByTestId("erreur-champ-screenIds")).toBe(screen.getByText(text));
+  expect(await screen.findByTestId("erreur-champ-screenIds")).toBe(screen.getByText(text, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) }));
   expect(option()).toHaveAccessibleDescription(text);
   expect(document.body.textContent).not.toContain(CHOOSE);
   expectDescriptionsResolved();
 
   // L'équipe Tevee relie un écran, la page est rafraîchie : message du serveur, relié à la liste.
   rerender(form({ locale, restaurants, screens: [SCREEN] }));
-  expect(screen.queryByText(text)).toBeNull();
+  expect(screen.queryByText(text, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) })).toBeNull();
   const list = screen.getByTestId("erreur-champ-screenIds").closest("section")!.querySelector("fieldset")!;
   expect(list).toHaveAccessibleDescription(CHOOSE);
   expect(list).toHaveAttribute("aria-invalid", "true");

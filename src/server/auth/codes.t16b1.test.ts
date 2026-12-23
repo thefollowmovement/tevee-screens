@@ -17,25 +17,25 @@ import {
 import { SCREEN_NOT_READY } from "./repositories/publications";
 import { UPLOAD_IN_PROGRESS } from "@/server/media/delete";
 
-/** Textes français d'avant T16b1 (copiés tels quels du code d'origine). */
+/** Textes français d'avant T16b1 (copiés tels quels du code d'origine ; espace insécable avant « ; : ? ! » depuis T100b). */
 const CASES: [MessageRef, string][] = [
   [
     { key: "publication.screenNotReady" },
-    "Cet écran n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
+    "Cet écran n'est pas encore prêt\u00a0: l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
   ],
   [
     { key: "publication.itemBeingDeleted", params: { name: "Promo" } },
-    "« Promo » est en cours de suppression : retirez-le de l'écran avant de publier.",
+    "« Promo » est en cours de suppression\u00a0: retirez-le de l'écran avant de publier.",
   ],
   [
     { key: "publication.itemNotReady", params: { name: "Promo" } },
-    "« Promo » n'est pas encore prêt (envoi en cours ou en échec) : attendez la fin de l'envoi ou retirez-le de l'écran.",
+    "« Promo » n'est pas encore prêt (envoi en cours ou en échec)\u00a0: attendez la fin de l'envoi ou retirez-le de l'écran.",
   ],
   [
     { key: "editor.durationOutOfRange" },
     "La durée doit être un nombre entier de secondes, entre 1 seconde et 24 heures.",
   ],
-  [{ key: "period.invalidDate" }, "Une date de la période d'affichage n'est pas valide : choisissez de nouveau la date et l'heure."],
+  [{ key: "period.invalidDate" }, "Une date de la période d'affichage n'est pas valide\u00a0: choisissez de nouveau la date et l'heure."],
   [
     { key: "period.endBeforeStart" },
     "La fin de la période d'affichage doit être après son début.",
@@ -51,11 +51,11 @@ const CASES: [MessageRef, string][] = [
   [{ key: "mediaError.beingDeleted" }, "Ce média est en cours de suppression."],
   [
     { key: "mediaError.usedElsewhere" },
-    "Ce visuel est aussi utilisé ailleurs (autres restaurants, campagnes ou diffusions) : il ne peut pas être supprimé depuis votre compte.",
+    "Ce visuel est aussi utilisé ailleurs (autres restaurants, campagnes ou diffusions)\u00a0: il ne peut pas être supprimé depuis votre compte.",
   ],
   [
     { key: "mediaError.stillUploading" },
-    "Ce média est en cours d'envoi vers vos écrans : réessayez quand l'envoi sera terminé.",
+    "Ce média est en cours d'envoi vers vos écrans\u00a0: réessayez quand l'envoi sera terminé.",
   ],
 ];
 

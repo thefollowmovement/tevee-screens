@@ -58,7 +58,7 @@ async function section(): Promise<{ html: string; text: string; button: string |
   const Page = (await import("./page")).default;
   const all = renderToStaticMarkup((await Page({ searchParams: Promise.resolve({}) } as never)) as ReactElement);
   const html = /<section[^>]*data-testid="etat-service"[\s\S]*?<\/section>/.exec(all)![0];
-  const text = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+  const text = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/[^\S\u00a0]+/g, " ");
   return { html, text, button: /<button[^>]*>/.exec(html)?.[0] };
 }
 const press = async () => (await import("./actions")).envoyerEmailEssai();
@@ -67,7 +67,7 @@ describe("/admin : e-mails d'alerte", () => {
   it("worker jamais démarré, puis silencieux : jamais « actifs », pas de bouton", async () => {
     let s = await section();
     expect(s.text).toContain("état inconnu, le programme de fond n'a pas encore tourné");
-    expect(s.text).toContain("Place libre sur le disque : inconnue");
+    expect(s.text).toContain("Place libre sur le disque\u00a0: inconnue");
     expect(s.button).toBeUndefined();
     await setup({}, 11);
     s = await section();
@@ -80,8 +80,8 @@ describe("/admin : e-mails d'alerte", () => {
   it("actifs, avec ou sans dernier envoi ; place libre ; en anglais aussi", async () => {
     await setup({ diskFreeBytes: 42.5 * GB, diskCheckedAt: ago(4) });
     let s = await section();
-    expect(s.text).toContain("E-mails d'alerte : actifs, aucun envoyé pour l'instant.");
-    expect(s.text).toContain("Place libre sur le disque : 42 Go.");
+    expect(s.text).toContain("E-mails d'alerte\u00a0: actifs, aucun envoyé pour l'instant.");
+    expect(s.text).toContain("Place libre sur le disque\u00a0: 42 Go.");
     expect(s.button).not.toContain(`disabled=""`);
     // Heure répétée d'octobre : été ou hiver précisé.
     await f.handle.db.update(serviceState).set({ emailLastOkAt: new Date("2026-10-25T00:30:00Z"), diskLowSince: ago(4) });
@@ -97,7 +97,7 @@ describe("/admin : e-mails d'alerte", () => {
   it("éteints : quoi faire, raison repliée, pas de bouton, action refusée", async () => {
     await setup({ emailEnabled: false, emailDisabledReason: "ALERT_EMAIL_TO manquant(s)" });
     const s = await section();
-    expect(s.text).toContain("E-mails d'alerte : éteints. Pour les recevoir");
+    expect(s.text).toContain("E-mails d'alerte\u00a0: éteints. Pour les recevoir");
     expect(s.html).toMatch(/<details[\s\S]*ALERT_EMAIL_TO manquant/);
     expect(s.button).toBeUndefined();
     expect((await press()).message).toMatch(/éteints/);
@@ -108,7 +108,7 @@ describe("/admin : e-mails d'alerte", () => {
     await setup({ emailFailingSince: new Date("2026-12-17T05:12:00Z"), emailLastError: "Error: 535 <b>refus</b> de ***" });
     const s = await section();
     expect(s.html).toMatch(/role="alert"[^>]*data-testid="etat-emails"/);
-    expect(s.text).toMatch(/Attention : e-mails d'alerte en échec depuis le 17\/12\/2026 06:12 \( ?heure de Paris\)/);
+    expect(s.text).toMatch(/Attention\u00a0: e-mails d'alerte en échec depuis le 17\/12\/2026 06:12 \( ?heure de Paris\)/);
     expect(s.html).toMatch(/<details[\s\S]*&lt;b&gt;refus/);
     expect(s.html).not.toMatch(/<details[^>]*open/);
   });
@@ -189,8 +189,8 @@ describe("T73 : résultat de l'essai", () => {
     await setup({ ...test, emailTestStatus: "sent", emailTestError: "partie@example.com" });
     const s = await section();
     expect(s.text).toContain("mais pas à tous les destinataires");
-    expect(s.text).toContain("Refusé par le serveur d'e-mail pour : partie@example.com.");
-    expect(s.text).toContain("E-mails d'alerte : actifs");
+    expect(s.text).toContain("Refusé par le serveur d'e-mail pour\u00a0: partie@example.com.");
+    expect(s.text).toContain("E-mails d'alerte\u00a0: actifs");
     await f.handle.db.update(users).set({ locale: "en" });
     expect((await section()).text).toContain("Refused by the email server for: partie@example.com.");
     await f.handle.db.update(serviceState).set({ emailTestError: null });

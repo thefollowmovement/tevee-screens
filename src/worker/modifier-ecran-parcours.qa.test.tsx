@@ -253,8 +253,8 @@ describe("QA T08b — parcours complet contre le Xibo simulé", () => {
 
     html = await page(ids.vitrine);
     expect(counter(html)).toBe("3 modifications pas encore publiées");
-    expect(html).toContain("Période : Du 25/10/2026 02:30 (heure d'été) au 28/03/2027 03:00");
-    expect(html).toContain("Période : Jusqu'au 31/12/2026 23:59");
+    expect(html).toContain("Période\u00a0: Du 25/10/2026 02:30 (heure d'été) au 28/03/2027 03:00");
+    expect(html).toContain("Période\u00a0: Jusqu'au 31/12/2026 23:59");
     expect(html.indexOf("Menu du midi</h3>")).toBeLessThan(html.indexOf("Promo croissant</h3>"));
     expect(html.indexOf("Promo croissant</h3>")).toBeLessThan(html.indexOf("Film happy hour</h3>"));
 
@@ -272,7 +272,7 @@ describe("QA T08b — parcours complet contre le Xibo simulé", () => {
     expect(done.status, done.error ?? "").toBe("succeeded");
     html = await page(ids.vitrine);
     expect(steps(html)).toEqual(["done", "done", "done"]);
-    expect(pubMessage(html)).toBe("Publié : l'affichage est confirmé par une capture de l'écran.");
+    expect(pubMessage(html)).toBe("Publié\u00a0: l'affichage est confirmé par une capture de l'écran.");
     expect(counter(html)).toBe("Aucune modification à publier");
     expect(html).toMatch(/<img src="[^"]+" alt="Dernière capture de l'écran Vitrine"/);
     expect(html).not.toMatch(JARGON);
@@ -347,8 +347,8 @@ describe("QA T08b — parcours complet contre le Xibo simulé", () => {
     expect(waiting.status).toBe("waiting");
     let html = await page(ids.terrasse);
     expect(steps(html)).toEqual(["done", "waiting", "todo"]);
-    expect(html).toContain("En attente : écran éteint ou hors ligne");
-    expect(pubMessage(html)).toBe("L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.");
+    expect(html).toContain("En attente\u00a0: écran éteint ou hors ligne");
+    expect(pubMessage(html)).toBe("L'écran est hors ligne\u00a0: la publication reprendra toute seule dès qu'il se reconnecte.");
     expect(html).not.toContain("Échec");
     // L'écran revient.
     mock.control({ type: "displayOnline", displayId: 2 });

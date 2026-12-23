@@ -195,9 +195,9 @@ describe("page « Diffusion express » : formulaire en 3 étapes", () => {
     await as("a");
     const html = await page();
     expect(html).toContain("Diffusion express</h1>");
-    expect(html).toContain("1. Quel visuel ?");
-    expect(html).toContain("2. Sur quels écrans ?");
-    expect(html).toContain("3. Pendant combien de temps ?");
+    expect(html).toContain("1. Quel visuel\u00a0?");
+    expect(html).toContain("2. Sur quels écrans\u00a0?");
+    expect(html).toContain("3. Pendant combien de temps\u00a0?");
     // Étape 1 : seul le visuel prêt est proposé.
     expect(html).toContain("Promo café");
     expect(html).not.toContain("Brouillon");
@@ -290,7 +290,7 @@ describe("page « Diffusion express » : formulaire en 3 étapes", () => {
     const result = await launch({ espaceClientId: f.ids.A, mediaId: ids.promo, screenIds: [ids.vitrine], fin: "duree", dureeMinutes: "60" });
     expect(result.status).toBe("ok");
     const html = await page();
-    expect(html).toContain("Remplacera la diffusion en cours sur : Vitrine (« Promo café »)");
+    expect(html).toContain("Remplacera la diffusion en cours sur\u00a0: Vitrine (« Promo café »)");
     // La diffusion de B (même en cours) n'est jamais annoncée.
     expect(html).not.toContain("Croissants");
   });
@@ -308,7 +308,7 @@ describe("page « Diffusion express » : liste des diffusions", () => {
     expect(line).toContain("En préparation");
     expect(line).toContain("Vitrine");
     expect(line).toMatch(/<button type="button"[^>]*aria-label="Arrêter « Promo café »"[^>]*>Arrêter<\/button>/);
-    expect(line).toContain("Arrêter la diffusion « Promo café » ?");
+    expect(line).toContain("Arrêter la diffusion « Promo café »\u00a0?");
     expect(line).not.toContain("Réessayer l'arrêt");
   });
 

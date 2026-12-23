@@ -180,7 +180,7 @@ describe("T88 : état juste d'un client désactivé", () => {
     expect(await db().select().from(jobs).where(and(eq(jobs.clientId, b.ids.B), eq(jobs.type, "sync_campaign")))).toEqual([]);
 
     await deactivate();
-    expect((await show()).text).toContain("(en échec : 2/4)");
+    expect((await show()).text).toContain("(en échec\u00a0: 2/4)");
     expect(await eventsOf(b.ids.screen1)).toHaveLength(2);
     b.mock.clearFaults();
     expect(await retry()).toMatchObject({ status: "requested", campaigns: 2 });

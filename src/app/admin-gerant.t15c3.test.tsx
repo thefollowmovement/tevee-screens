@@ -116,7 +116,7 @@ async function renderClientPage(clientId: string): Promise<string> {
 }
 
 /** Texte visible (balises retirées). */
-const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ").trim();
 
 /** Balise `<input>` de ce nom et de cette valeur (ordre des attributs indifférent). */
 function input(html: string, name: string, value: string): string {
@@ -167,11 +167,11 @@ describe("page d'un client (équipe Tevee) : accès de chaque compte", () => {
     await limit(f.ids.userA, f.ids.A, [ids.montmartre, ids.bastille]);
     html = await renderClientPage(f.ids.A);
     // Noms triés, séparés par une virgule.
-    expect(visible(userRow(html, "gerant@comptoir.example.com"))).toContain("Limité à : Bastille, Montmartre");
+    expect(visible(userRow(html, "gerant@comptoir.example.com"))).toContain("Limité à\u00a0: Bastille, Montmartre");
 
     await db().delete(userRestaurants);
     html = await renderClientPage(f.ids.A);
-    expect(visible(userRow(html, "gerant@comptoir.example.com"))).toContain("Limité à : aucun restaurant");
+    expect(visible(userRow(html, "gerant@comptoir.example.com"))).toContain("Limité à\u00a0: aucun restaurant");
   });
 
   it("formulaire par compte : choix tous / seulement ces restaurants, une case par restaurant, état actuel pré-coché", async () => {
@@ -189,7 +189,7 @@ describe("page d'un client (équipe Tevee) : accès de chaque compte", () => {
     expect(checked(input(row, "restaurantIds", ids.bastille))).toBe(true);
     expect(checked(input(row, "restaurantIds", ids.montmartre))).toBe(false);
     expect(visible(row)).toContain("Accès à tous les restaurants");
-    expect(visible(row)).toContain("Seulement ces restaurants :");
+    expect(visible(row)).toContain("Seulement ces restaurants\u00a0:");
     expect(row).toContain("Enregistrer l'accès");
     // Aucun restaurant d'un autre client.
     expect(row).not.toContain(ids.martin);
@@ -222,7 +222,7 @@ describe("page d'un client (équipe Tevee) : accès de chaque compte", () => {
     await limit(f.ids.userB, f.ids.B, [ids.martin]);
     await as("admin");
     const row = userRow(await renderClientPage(f.ids.B), "gerant@martin.example.com");
-    expect(visible(row)).toContain("Limité à : Boulangerie Martin");
+    expect(visible(row)).toContain("Limité à\u00a0: Boulangerie Martin");
     const formHtml = row.slice(row.indexOf('aria-label="Accès de Gérant B"'));
     expect(input(formHtml, "acces", "tous")).toContain('type="hidden"');
     expect(visible(formHtml)).toContain("Rétablir l'accès complet");
@@ -231,7 +231,7 @@ describe("page d'un client (équipe Tevee) : accès de chaque compte", () => {
     const a = await actions();
     expect(
       await a.reglerRestaurantsUtilisateur(idle, form({ clientId: f.ids.B, userId: f.ids.userB, acces: "tous" })),
-    ).toEqual({ status: "ok", message: "Accès de Gérant B enregistré : accès complet." });
+    ).toEqual({ status: "ok", message: "Accès de Gérant B enregistré\u00a0: accès complet." });
     expect(await accessOf(f.ids.userB)).toEqual({ limited: false, restaurantIds: [] });
     const after = userRow(await renderClientPage(f.ids.B), "gerant@martin.example.com");
     expect(after).not.toMatch(/restaurant|Limité/i);
@@ -247,7 +247,7 @@ describe("reglerRestaurantsUtilisateur (équipe Tevee)", () => {
     const base = { clientId: f.ids.A, userId: f.ids.userA };
     expect(await a.reglerRestaurantsUtilisateur(idle, form({ ...base, acces: "limite", restaurantIds: [ids.bastille] }))).toEqual({
       status: "ok",
-      message: "Accès de Gérant A enregistré : limité à Bastille.",
+      message: "Accès de Gérant A enregistré\u00a0: limité à Bastille.",
     });
     expect(await accessOf(f.ids.userA)).toEqual({ limited: true, restaurantIds: [ids.bastille] });
     expect(state.revalidated).toContain(`/admin/clients/${f.ids.A}`);
@@ -257,13 +257,13 @@ describe("reglerRestaurantsUtilisateur (équipe Tevee)", () => {
         idle,
         form({ ...base, acces: "limite", restaurantIds: [ids.montmartre, ids.bastille, ids.bastille] }),
       ),
-    ).toMatchObject({ status: "ok", message: "Accès de Gérant A enregistré : limité à Bastille, Montmartre." });
+    ).toMatchObject({ status: "ok", message: "Accès de Gérant A enregistré\u00a0: limité à Bastille, Montmartre." });
     expect(await accessOf(f.ids.userA)).toEqual({ limited: true, restaurantIds: [ids.bastille, ids.montmartre].sort() });
 
     // « Tous » : les cases encore envoyées sont ignorées.
     expect(
       await a.reglerRestaurantsUtilisateur(idle, form({ ...base, acces: "tous", restaurantIds: [ids.bastille] })),
-    ).toEqual({ status: "ok", message: "Accès de Gérant A enregistré : tous les restaurants." });
+    ).toEqual({ status: "ok", message: "Accès de Gérant A enregistré\u00a0: tous les restaurants." });
     expect(await accessOf(f.ids.userA)).toEqual({ limited: false, restaurantIds: [] });
     expect(await audits("user.restaurants")).toHaveLength(3);
   });
@@ -373,7 +373,7 @@ describe("creerUtilisateur avec l'accès (équipe Tevee)", () => {
       idle,
       form({ clientId: f.ids.A, nom: "Léa", email: "lea@comptoir.example.com", acces: "limite", restaurantIds: [ids.bastille] }),
     );
-    expect(result).toMatchObject({ status: "created", email: "lea@comptoir.example.com", name: "Léa", access: "Limité à : Bastille" });
+    expect(result).toMatchObject({ status: "created", email: "lea@comptoir.example.com", name: "Léa", access: "Limité à\u00a0: Bastille" });
     const created = (await newUser("lea@comptoir.example.com"))!;
     expect(await accessOf(created.id)).toEqual({ limited: true, restaurantIds: [ids.bastille] });
     expect((await audits("user.create")).map((r) => r.targetId)).toEqual([created.id]);
@@ -480,7 +480,7 @@ describe("creerUtilisateur avec l'accès (équipe Tevee)", () => {
     )) as { initialPassword: string };
     const html = await renderClientPage(f.ids.A);
     expect(html).not.toContain(result.initialPassword);
-    expect(visible(userRow(html, "leo@comptoir.example.com"))).toContain("Limité à : Montmartre");
+    expect(visible(userRow(html, "leo@comptoir.example.com"))).toContain("Limité à\u00a0: Montmartre");
     const [row] = await db()
       .select()
       .from(userRestaurants)
@@ -519,7 +519,7 @@ describe("tour 2 : création d'un gérant et libellés", () => {
       idle,
       form({ clientId: f.ids.A, nom: "Ana", email: "ana@comptoir.example.com", acces: "limite", restaurantIds: [ids.bastille] }),
     );
-    expect(result).toMatchObject({ status: "created", access: "Limité à : Bastille" });
+    expect(result).toMatchObject({ status: "created", access: "Limité à\u00a0: Bastille" });
     expect((result as { initialPassword: string }).initialPassword.length).toBeGreaterThan(0);
   });
 
@@ -527,13 +527,13 @@ describe("tour 2 : création d'un gérant et libellés", () => {
     await db().update(users).set({ limitedToRestaurants: true }).where(eq(users.id, f.ids.userB));
     await as("admin");
     const row = userRow(await renderClientPage(f.ids.B), "gerant@martin.example.com");
-    expect(visible(row)).toContain("Accès limité : aucun écran");
+    expect(visible(row)).toContain("Accès limité\u00a0: aucun écran");
     expect(row).not.toMatch(/restaurant/i);
     expect(visible(row)).toContain("Rétablir l'accès complet");
 
     // Client à plusieurs restaurants : le libellé nomme toujours les restaurants.
     await db().update(users).set({ limitedToRestaurants: true }).where(eq(users.id, f.ids.userA));
     const rowA = userRow(await renderClientPage(f.ids.A), "gerant@comptoir.example.com");
-    expect(visible(rowA)).toContain("Limité à : aucun restaurant");
+    expect(visible(rowA)).toContain("Limité à\u00a0: aucun restaurant");
   });
 });

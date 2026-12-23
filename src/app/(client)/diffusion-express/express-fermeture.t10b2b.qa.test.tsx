@@ -434,7 +434,7 @@ describe("T15d — « Jusqu'à la fermeture » et ouvert 24 h/24", () => {
     await closing(ids.restoA, "23:30");
     await allDay(ids.restoA);
     await as("a");
-    expect(await launch(form())).toEqual(invalid({ fin: "Ouvert 24 h/24 : choisissez une autre fin." }));
+    expect(await launch(form())).toEqual(invalid({ fin: "Ouvert 24 h/24\u00a0: choisissez une autre fin." }));
     expect(await broadcastsOf(f.ids.A)).toHaveLength(0);
     expect(await expressJobs()).toHaveLength(0);
   });

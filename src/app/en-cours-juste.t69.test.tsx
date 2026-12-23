@@ -145,7 +145,7 @@ async function as(who: "a" | "b" | "admin") {
 }
 const decode = (s: string) =>
   s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ").trim();
 async function render(page: "ecrans" | "planning" | "campagnes", searchParams: Record<string, string> = {}): Promise<string> {
   const { default: Page } = await (page === "ecrans"
     ? import("./(client)/ecrans/page")
@@ -196,9 +196,9 @@ function cards(html: string): Record<string, string> {
 }
 const FAILED = CAMPAIGN_MESSAGES.failed;
 const OLD = "La campagne passe peut-être encore, sans vos derniers changements.";
-const PAST = "Ce créneau n'est peut-être pas passé comme prévu : la mise à jour de vos écrans n'était pas terminée.";
-const MAYBE = (name: string) => `Peut-être en ce moment : ${name} (mise à jour de l'écran pas encore confirmée)`;
-const ON = (name: string) => `Au programme en ce moment : ${name}`;
+const PAST = "Ce créneau n'est peut-être pas passé comme prévu\u00a0: la mise à jour de vos écrans n'était pas terminée.";
+const MAYBE = (name: string) => `Peut-être en ce moment\u00a0: ${name} (mise à jour de l'écran pas encore confirmée)`;
+const ON = (name: string) => `Au programme en ce moment\u00a0: ${name}`;
 const EMPTY = "Rien pour l'instant";
 
 describe("« Aujourd'hui sur vos écrans » : état d'une campagne", () => {
@@ -215,7 +215,7 @@ describe("« Aujourd'hui sur vos écrans » : état d'une campagne", () => {
     await sync(id, status);
     if (scheduled) await event(id, 2);
     await as("a");
-    expect(lines(await block())).toEqual([`09:00 – 12:00 · Matinée Écrans : Bar ${expected}`]);
+    expect(lines(await block())).toEqual([`09:00 – 12:00 · Matinée Écrans\u00a0: Bar ${expected}`]);
   });
 
   it("mêmes mots que la page Campagnes : échec connu, design en préparation", async () => {
@@ -249,8 +249,8 @@ describe("« Aujourd'hui sur vos écrans » : état d'une campagne", () => {
     await sync(await campaign("Nuit", [ids.bar], "21:00", "22:00"), "running");
     await as("a");
     expect(lines(await block())).toEqual([
-      `18:00 – 20:00 · Soir Écrans : Bar À venir ${FAILED}`,
-      "21:00 – 22:00 · Nuit Écrans : Bar À venir",
+      `18:00 – 20:00 · Soir Écrans\u00a0: Bar À venir ${FAILED}`,
+      "21:00 – 22:00 · Nuit Écrans\u00a0: Bar À venir",
     ]);
   });
 
@@ -268,11 +268,11 @@ describe("« Aujourd'hui sur vos écrans » : état d'une campagne", () => {
     await sync(running, "running");
     await as("a");
     expect(lines(await block())).toEqual([
-      `08:30 – 09:30 · Ratée Écrans : Bar Terminé ${PAST}`,
-      `08:30 – 09:30 · Réessayée Écrans : Bar Terminé ${PAST}`,
-      "08:30 – 09:30 · Modifiée après Écrans : Bar Terminé",
-      `08:30 – 09:30 · Modifiée avant Écrans : Bar Terminé ${PAST}`,
-      "08:30 – 09:30 · En cours de mise à jour Écrans : Bar Terminé",
+      `08:30 – 09:30 · Ratée Écrans\u00a0: Bar Terminé ${PAST}`,
+      `08:30 – 09:30 · Réessayée Écrans\u00a0: Bar Terminé ${PAST}`,
+      "08:30 – 09:30 · Modifiée après Écrans\u00a0: Bar Terminé",
+      `08:30 – 09:30 · Modifiée avant Écrans\u00a0: Bar Terminé ${PAST}`,
+      "08:30 – 09:30 · En cours de mise à jour Écrans\u00a0: Bar Terminé",
     ]);
   });
 
@@ -285,8 +285,8 @@ describe("« Aujourd'hui sur vos écrans » : état d'une campagne", () => {
     await as("a");
     const html = await render("ecrans");
     expect(lines(html)).toHaveLength(1);
-    expect(lines(html)[0]).toMatch(/Écrans : Bar En cours La dernière mise à jour de cette diffusion n'a pas pu se faire/);
-    expect(cards(html)).toMatchObject({ Vitrine: EMPTY, Bar: ON("Diffusion express : Promo café") });
+    expect(lines(html)[0]).toMatch(/Écrans\u00a0: Bar En cours La dernière mise à jour de cette diffusion n'a pas pu se faire/);
+    expect(cards(html)).toMatchObject({ Vitrine: EMPTY, Bar: ON("Diffusion express\u00a0: Promo café") });
   });
 });
 
@@ -299,7 +299,7 @@ describe("carte d'un écran : ce qui est au programme en ce moment", () => {
     expect(cards(await render("ecrans"))).toEqual({
       Bar: ON("Matinée"),
       Terrasse: EMPTY,
-      Vitrine: ON("Diffusion express : Promo café"),
+      Vitrine: ON("Diffusion express\u00a0: Promo café"),
     });
   });
 
@@ -312,7 +312,7 @@ describe("carte d'un écran : ce qui est au programme en ce moment", () => {
     expect(cards(await render("ecrans"))).toEqual({
       Bar: ON("Remplace"),
       Terrasse: "Diffuse 2 éléments",
-      Vitrine: ON("Diffusion express : Promo café"),
+      Vitrine: ON("Diffusion express\u00a0: Promo café"),
     });
   });
 
@@ -337,7 +337,7 @@ describe("carte d'un écran : ce qui est au programme en ce moment", () => {
     await as("a");
     expect(cards(await render("ecrans"))).toEqual({
       Bar: MAYBE("En pause"),
-      Terrasse: MAYBE("Diffusion express : Promo café"),
+      Terrasse: MAYBE("Diffusion express\u00a0: Promo café"),
       Vitrine: MAYBE("Déplacée"),
     });
   });
@@ -371,7 +371,7 @@ describe("carte d'un écran : ce qui est au programme en ce moment", () => {
     }
     await as("a");
     const html = await render("ecrans");
-    const x = "Diffusion express : Promo café";
+    const x = "Diffusion express\u00a0: Promo café";
     const old = done ? EMPTY : MAYBE(x);
     expect(cards(html)).toEqual({ Vitrine: old, Bar: old, Terrasse: ON(x) });
     const replaced = lines(html).find((l) => l.startsWith("10:00 – 10:20"));
@@ -399,7 +399,7 @@ describe("carte d'un écran : ce qui est au programme en ce moment", () => {
     await express([ids.bar], "2027-10-30T22:00:00Z", "2027-10-31T01:00:00Z");
     await campaign("Après le saut", [ids.bar], "03:00", "04:00", { frequency: "once", startDate: "2027-03-28", endDate: "2027-03-28" });
     await as("a");
-    expect(cards(await render("ecrans")).Bar).toBe(on ? ON("Diffusion express : Promo café") : EMPTY);
+    expect(cards(await render("ecrans")).Bar).toBe(on ? ON("Diffusion express\u00a0: Promo café") : EMPTY);
     if (now.startsWith("2027-03")) {
       vi.setSystemTime(new Date("2027-03-28T01:00:00Z"));
       expect(cards(await render("ecrans")).Bar).toBe(ON("Après le saut"));
@@ -435,7 +435,7 @@ describe("qui voit quoi", () => {
     await event(b, 4);
     await as("b");
     const html = await render("ecrans");
-    expect(lines(html)).toEqual(["09:00 – 12:00 · Galette secrète Écrans : Four secret En cours"]);
+    expect(lines(html)).toEqual(["09:00 – 12:00 · Galette secrète Écrans\u00a0: Four secret En cours"]);
     expect(cards(html)).toEqual({ "Four secret": ON("Galette secrète") });
     expect(html).not.toContain("Matinée");
     expect(visible(html)).not.toContain(FAILED);
@@ -444,7 +444,7 @@ describe("qui voit quoi", () => {
     // Une tâche de B qui citerait la campagne de A ne change rien pour A.
     await f.handle.db.delete(jobs);
     await sync(a, "failed", { clientId: f.ids.B });
-    expect(lines(await block())).toEqual(["09:00 – 12:00 · Matinée de A Écrans : Bar En cours"]);
+    expect(lines(await block())).toEqual(["09:00 – 12:00 · Matinée de A Écrans\u00a0: Bar En cours"]);
   });
 
   it("garde : écrans déjà servis, seulement ceux du périmètre", async () => {
@@ -476,7 +476,7 @@ describe("qui voit quoi", () => {
     await sync(elsewhere, "failed", { error: CAMPAIGN_MESSAGES.mediaTooLarge });
     await as("a");
     const html = await render("ecrans");
-    expect(lines(html)).toEqual([`09:00 – 12:00 · Partagée Écrans : Bar + 1 écran d'un autre restaurant N'a pas pu être lancée ${FAILED}`]);
+    expect(lines(html)).toEqual([`09:00 – 12:00 · Partagée Écrans\u00a0: Bar + 1 écran d'un autre restaurant N'a pas pu être lancée ${FAILED}`]);
     expect(cards(html)).toEqual({ Bar: EMPTY, Vitrine: EMPTY });
     const all = visible(html) + visible(await render("campagnes"));
     for (const hidden of ["Montmartre", "Terrasse", CAMPAIGN_MESSAGES.mediaTooLarge, CAMPAIGN_MESSAGES.screenNotReady]) expect(all).not.toContain(hidden);

@@ -4,7 +4,7 @@
 // restaurant, écrans tous hors ligne (prêts ou non), client à deux
 // restaurants dont un sans écran, plusieurs écrans par restaurant, anglais.
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, getDefaultNormalizer, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate, type Locale } from "@/i18n";
@@ -16,6 +16,8 @@ beforeEach(() => lancerDiffusion.mockReset());
 afterEach(cleanup);
 
 type Restaurant = ExpressFormProps["restaurants"][number];
+/** Texte exact, espace insécable comprise (la normalisation par défaut la change en espace ordinaire). */
+const EXACT = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
 const NONE_READY = translate("fr", "express.noScreenReady");
 const CHECK = translate("fr", "express.closingNeedsScreen");
 const bastille: Restaurant = { id: "b", name: "Bastille", closingTime: "23:30" };
@@ -68,7 +70,7 @@ describe("QA T98b (2) — aucun écran prêt : jamais « Cochez d'abord… »", 
     expect(option()).toHaveAccessibleDescription(NONE_READY);
     expect(document.body.textContent).not.toContain(CHECK);
     await userEvent.click(screen.getByRole("button", { name: "Diffuser maintenant" }));
-    expect(await screen.findByTestId("erreur-champ-screenIds")).toHaveTextContent(NONE_READY);
+    expect((await screen.findByTestId("erreur-champ-screenIds")).textContent).toContain(NONE_READY);
     expect(document.body.textContent).not.toContain(CHECK);
     expect(document.body.textContent).not.toContain("Choisissez au moins un écran.");
   });
@@ -85,7 +87,7 @@ describe("QA T98b (2) — un écran cochable existe : « Cochez d'abord… » re
   it("deux restaurants, seuls des écrans hors ligne mais prêts (non cochés par défaut) : on peut les cocher, donc « Cochez d'abord… »", async () => {
     render(form([scr("1", "b", offline), notReady("2", "m")], [bastille, montmartre], true));
     expect(option()).toHaveAccessibleDescription(CHECK);
-    expect(screen.queryByText(NONE_READY)).toBeNull();
+    expect(screen.queryByText(NONE_READY, EXACT)).toBeNull();
     const box = screen.getByRole("checkbox", { name: /Écran 1/ });
     expect(box).toBeEnabled();
     await userEvent.click(box);
@@ -101,7 +103,7 @@ describe("QA T98b (2) — un écran cochable existe : « Cochez d'abord… » re
     expect(option()).toHaveAccessibleDescription(CHECK);
     await userEvent.click(box);
     expect(option()).toBeEnabled();
-    expect(screen.queryByText(NONE_READY)).toBeNull();
+    expect(screen.queryByText(NONE_READY, EXACT)).toBeNull();
   });
 });
 
@@ -116,7 +118,7 @@ describe("QA T98b (2) — un seul restaurant", () => {
     lancerDiffusion.mockResolvedValue(refused({ screenIds: "Choisissez au moins un écran." }));
     render(form([notReady("1", "b", offline)], [bastille], false));
     await userEvent.click(screen.getByRole("button", { name: "Diffuser maintenant" }));
-    expect(await screen.findByTestId("erreur-champ-screenIds")).toHaveTextContent(NONE_READY);
+    expect((await screen.findByTestId("erreur-champ-screenIds")).textContent).toContain(NONE_READY);
     expect(document.body.textContent).not.toContain(CHECK);
   });
 });

@@ -151,7 +151,7 @@ const releaseJobsOn = async (s: ScreenRow) =>
   (await allJobs()).filter((j) => j.type === "prepare_screen" && j.clientId === null && j.payload.screenId === s.id);
 
 const ELSEWHERE_FR =
-  "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».";
+  "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo\u00a0: ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».";
 
 /** Aucune écriture et aucun audit : la relance refuse « écran ailleurs ». */
 async function expectScreenElsewhereRefusal() {
@@ -252,7 +252,7 @@ describe("T33 QA tour 3 — plusieurs écrans", () => {
     await releaseFails(s3);
     const st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(st.text).toMatch(/^Arrêt incomplet \(en échec : 1\/2\)/);
+    expect(st.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 1\/2\)/);
     expect(st.text).toContain(ELSEWHERE_FR);
     await expectScreenElsewhereRefusal();
 
@@ -260,19 +260,19 @@ describe("T33 QA tour 3 — plusieurs écrans", () => {
     expect(await stateOf(b.ids.A)).toMatchObject({ kind: "stopped", canRetryStop: false });
   });
 
-  it("écran parti non nettoyé + écran encore à A en échec : pas de bouton ; une fois l'écran parti nettoyé, le bouton revient et la relance ne touche que l'écran de A", async () => {
+  it("écran parti non nettoyé + écran encore à A en échec\u00a0: pas de bouton ; une fois l'écran parti nettoyé, le bouton revient et la relance ne touche que l'écran de A", async () => {
     await stopFailedOn(s1, s3);
     await releaseFails(s3);
     let st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(st.text).toMatch(/^Arrêt incomplet \(en échec : 2\/2\)/);
+    expect(st.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 2\/2\)/);
     expect(st.text).toContain(ELSEWHERE_FR);
     await expectScreenElsewhereRefusal();
 
     await releaseSucceeds(s3);
     st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: true });
-    expect(st.text).toMatch(/^Arrêt incomplet \(en échec : 1\/2\)/);
+    expect(st.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 1\/2\)/);
     expect(st.text).not.toContain("n'est plus à ce client");
 
     const r = await retry();

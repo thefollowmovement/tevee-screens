@@ -47,7 +47,7 @@ vi.mock("@/server/db/compatibility", async (importOriginal) => {
   };
 });
 
-const TITLE = "Attention : la recherche de la médiathèque ne marche pas bien sur ce serveur.";
+const TITLE = "Attention\u00a0: la recherche de la médiathèque ne marche pas bien sur ce serveur.";
 const LENT = 60_000;
 let f: AuthFixture;
 let adminHeaders: Headers;

@@ -95,7 +95,7 @@ describe("QA T10b2a — formulaire : cas limites", () => {
     render(<ExpressForm {...props()} />);
     await user.click(screen.getByRole("radio", { name: /Promo café/ }));
     await user.click(screen.getByRole("button", { name: "Diffuser maintenant" }));
-    expect(await screen.findByTestId("erreur-champ-screenIds")).toHaveTextContent(EXPRESS_SCREEN_TWICE);
+    expect((await screen.findByTestId("erreur-champ-screenIds")).textContent).toContain(EXPRESS_SCREEN_TWICE);
     // Le navigateur, lui, n'envoie jamais un écran deux fois.
     expect(new Set(sent().getAll("screenIds")).size).toBe(sent().getAll("screenIds").length);
   });
@@ -141,7 +141,7 @@ describe("QA T10b2a — formulaire : cas limites", () => {
     await user.click(screen.getByRole("button", { name: "Envoi en cours…" }));
     expect(actions.lancerDiffusion).toHaveBeenCalledTimes(1);
     resolve({ status: "ok", message: EXPRESS_LAUNCH_REQUESTED, errors: {} });
-    expect(await screen.findByRole("status")).toHaveTextContent(EXPRESS_LAUNCH_REQUESTED);
+    expect((await screen.findByRole("status")).textContent).toContain(EXPRESS_LAUNCH_REQUESTED);
     expect(document.body.textContent).not.toMatch(/est diffusée|c'est diffusé/i);
   });
 

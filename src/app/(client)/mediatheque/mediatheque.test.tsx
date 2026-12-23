@@ -199,7 +199,7 @@ describe("page /mediatheque", () => {
     });
     await as("a");
     let html = await page();
-    expect(html).toContain("Échec de l&#x27;envoi : Le serveur des écrans n&#x27;a pas répondu correctement.");
+    expect(html).toContain("Échec de l&#x27;envoi\u00a0: Le serveur des écrans n&#x27;a pas répondu correctement.");
     expect(html).not.toMatch(/code 500|\/api\/library|Xibo/);
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Réessayer/);
     expect(html).not.toContain("Détail technique");
@@ -231,7 +231,7 @@ describe("page /mediatheque", () => {
     expect(await page()).toContain("Suppression en cours…");
     await db.update(jobs).set({ status: "failed", error: "Xibo ne répond pas." }).where(eq(jobs.type, "delete_media"));
     html = await page();
-    expect(html).toContain("Échec de la suppression : ");
+    expect(html).toContain("Échec de la suppression\u00a0: ");
     expect(html).toContain("Réessayer la suppression");
     expect(html).not.toContain("Xibo ne répond pas");
   });
@@ -398,11 +398,11 @@ describe("mise en forme et contrôles côté navigateur", () => {
   });
 
   it("contrôle rapide avant envoi : mêmes messages que le serveur", () => {
-    expect(precheck({ name: "a.png", type: "image/png", size: 0 })).toBe("Le fichier est vide : choisissez un autre fichier.");
+    expect(precheck({ name: "a.png", type: "image/png", size: 0 })).toBe("Le fichier est vide\u00a0: choisissez un autre fichier.");
     expect(precheck({ name: "a.pdf", type: "application/pdf", size: 10 })).toMatch(/^Format non pris en charge/);
     expect(precheck({ name: "a.gif", type: "image/gif", size: 10 })).toMatch(/^Format non pris en charge/);
-    expect(precheck({ name: "a.jpg", type: "image/jpeg", size: 21 * 1024 * 1024 })).toBe("Image trop lourde : 20 Mo au maximum.");
-    expect(precheck({ name: "a.mp4", type: "video/mp4", size: 301 * 1024 * 1024 })).toBe("Vidéo trop lourde : 300 Mo au maximum.");
+    expect(precheck({ name: "a.jpg", type: "image/jpeg", size: 21 * 1024 * 1024 })).toBe("Image trop lourde\u00a0: 20 Mo au maximum.");
+    expect(precheck({ name: "a.mp4", type: "video/mp4", size: 301 * 1024 * 1024 })).toBe("Vidéo trop lourde\u00a0: 300 Mo au maximum.");
     expect(precheck({ name: "IMG_0001.MOV", type: "video/quicktime", size: 50 * 1024 * 1024 })).toBeNull();
     expect(precheck({ name: "photo.jpeg", type: "", size: 1000 })).toBeNull();
   });

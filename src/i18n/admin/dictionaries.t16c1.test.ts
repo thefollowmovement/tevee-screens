@@ -131,7 +131,7 @@ describe("fonctions de traduction de l'équipe Tevee", () => {
   });
 
   it("srName : espace avant les deux-points en français seulement", () => {
-    expect(srName("fr", "Vitrine")).toBe(" : Vitrine");
+    expect(srName("fr", "Vitrine")).toBe("\u00a0: Vitrine");
     expect(srName("en", "Vitrine")).toBe(": Vitrine");
   });
 

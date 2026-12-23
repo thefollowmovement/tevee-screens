@@ -439,7 +439,7 @@ export function ExpressForm(props: ExpressFormProps) {
         )}
         {replaced.length > 0 && (
           <p data-testid="recap-remplacement" className="rounded-lg bg-white/70 px-3 py-2 font-semibold wrap-anywhere text-prune-noir">
-            {t("express.recap.replaces", { list: replaced.join(locale === "en" ? "; " : " ; ") })}
+            {t("express.recap.replaces", { list: replaced.join(locale === "en" ? "; " : "\u00a0; ") })}
           </p>
         )}
         <p>{t("express.recap.afterwards")}</p>

@@ -365,11 +365,11 @@ describe("T33 QA — relances répétées", () => {
       });
       const st = await stateOf(b.ids.A);
       expect(st).toMatchObject({ kind: "stopping", canRetryStop: false });
-      expect(st.text).toBe("Arrêt en cours sur les écrans (avancement : 0/4).");
+      expect(st.text).toBe("Arrêt en cours sur les écrans (avancement\u00a0: 0/4).");
       await runAll();
       const failed = await stateOf(b.ids.A);
       expect(failed).toMatchObject({ kind: "stopFailed", canRetryStop: true });
-      expect(failed.text).toMatch(/^Arrêt incomplet \(en échec : 4\/4\)\./);
+      expect(failed.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 4\/4\)\./);
       ats.push(later(i * 60_000).toISOString());
     }
     b.mock.clearFaults();
@@ -596,12 +596,12 @@ describe("T33 QA — fiche et suivi après relance", () => {
     await runNextJob(b.deps, JOB_HANDLERS);
     const half = await stateOf(b.ids.A);
     expect(half).toMatchObject({ kind: "stopping", canRetryStop: false });
-    expect(half.text).toBe("Arrêt en cours sur les écrans (avancement : 2/4).");
+    expect(half.text).toBe("Arrêt en cours sur les écrans (avancement\u00a0: 2/4).");
 
     await runAll();
     const done = await stateOf(b.ids.A);
     expect(done).toMatchObject({ kind: "stopped", canRetryStop: false });
-    expect(done.text).toBe("Tout est arrêté sur les écrans du client : liste habituelle, campagnes et diffusion express.");
+    expect(done.text).toBe("Tout est arrêté sur les écrans du client\u00a0: liste habituelle, campagnes et diffusion express.");
     for (const s of [w.s1, w.s3]) {
       const v = (await screenView(s.id))!;
       expect(v).toMatchObject({ kind: "suspend", state: "succeeded" });
@@ -621,7 +621,7 @@ describe("T33 QA — fiche et suivi après relance", () => {
     await runAll();
     const st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: true });
-    expect(st.text).toMatch(/en échec : 1\/4/);
+    expect(st.text).toMatch(/en échec\u00a0: 1\/4/);
     expect(alwaysOf(w.s1)).toEqual([]);
     expect(expressEventsOn(w.s1)).toHaveLength(1);
 

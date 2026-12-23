@@ -74,13 +74,13 @@ describe("QA T09d — bord de semaine et minuit", () => {
     const first = preview(rule);
     expect(first.monday).toBe("2026-11-23");
     expect(first.current).toBe(true);
-    expect(texts(first)[6]).toBe("dim. 29 nov. : à partir de 22:00");
+    expect(texts(first)[6]).toBe("dim. 29 nov.\u00a0: à partir de 22:00");
     expect(texts(first).slice(0, 6).every((t) => t.endsWith(": rien"))).toBe(true);
     expect(first.days[6]!.segments).toEqual([{ from: 1320, to: 1440 }]);
     const next = preview(rule, NOW, 1);
     expect(next.monday).toBe("2026-11-30");
     expect(next.current).toBe(false);
-    expect(texts(next)[0]).toBe("lun. 30 nov. : jusqu'à 06:00");
+    expect(texts(next)[0]).toBe("lun. 30 nov.\u00a0: jusqu'à 06:00");
     expect(next.days[0]!.segments).toEqual([{ from: 0, to: 360 }]);
     expect(texts(next).slice(1).every((t) => t.endsWith(": rien"))).toBe(true);
     expectMatchesOccurrences(rule, first);
@@ -90,16 +90,16 @@ describe("QA T09d — bord de semaine et minuit", () => {
   it("une seule fois qui finit pile à 00:00 le lendemain : « minuit » le premier jour, rien le lendemain", () => {
     const rule = makeRule({ frequency: "once", startDate: "2026-11-29", endDate: "2026-11-30", startTime: "22:00", endTime: "00:00" });
     expect(validateCampaignRule(rule, NOW, { creating: true }).ok).toBe(true);
-    expect(texts(preview(rule))[6]).toBe("dim. 29 nov. : 22:00 – minuit");
-    expect(texts(preview(rule, NOW, 1))[0]).toBe("lun. 30 nov. : rien");
+    expect(texts(preview(rule))[6]).toBe("dim. 29 nov.\u00a0: 22:00 – minuit");
+    expect(texts(preview(rule, NOW, 1))[0]).toBe("lun. 30 nov.\u00a0: rien");
   });
 
   it("une seule fois de 00:00 à 24:00 sur deux jours (pas « toute la journée ») : deux journées pleines", () => {
     const rule = makeRule({ frequency: "once", startDate: "2026-12-06", endDate: "2026-12-07", startTime: "00:00", endTime: "24:00" });
     const p = preview(rule);
     expect(p.monday).toBe("2026-11-30");
-    expect(texts(p)[6]).toBe("dim. 6 déc. : toute la journée");
-    expect(texts(preview(rule, NOW, 1))[0]).toBe("lun. 7 déc. : toute la journée");
+    expect(texts(p)[6]).toBe("dim. 6 déc.\u00a0: toute la journée");
+    expect(texts(preview(rule, NOW, 1))[0]).toBe("lun. 7 déc.\u00a0: toute la journée");
     // Reprise (c) : la phrase ne dit plus « à 24:00 » ni un « minuit » ambigu.
     expect(describeCampaign(rule)).toBe(
       "Une seule fois, du dimanche 6 décembre 2026 à 00:00 jusqu'à la fin du lundi 7 décembre 2026, à la place du contenu habituel.",
@@ -136,7 +136,7 @@ describe("QA T09d — bord de semaine et minuit", () => {
     const after = preview(rule, new Date("2026-11-29T21:00:00Z"));
     expect(after.monday).toBe("2026-11-23");
     expect(after.current).toBe(true);
-    expect(texts(after)[6]).toBe("dim. 29 nov. : 20:00 – 22:00");
+    expect(texts(after)[6]).toBe("dim. 29 nov.\u00a0: 20:00 – 22:00");
   });
 });
 
@@ -147,7 +147,7 @@ describe("QA T09d — changements d'heure", () => {
     expect(validateCampaignRule(rule, now, { creating: true }).ok).toBe(true);
     const p = preview(rule, now);
     expect(p.monday).toBe("2026-03-23");
-    expect(texts(p).slice(5)).toEqual(["sam. 28 mars : à partir de 22:00", "dim. 29 mars : jusqu'à 04:00"]);
+    expect(texts(p).slice(5)).toEqual(["sam. 28 mars\u00a0: à partir de 22:00", "dim. 29 mars\u00a0: jusqu'à 04:00"]);
     const [o] = occurrences(rule, parisInstant("2026-03-28", "00:00"), parisInstant("2026-03-30", "00:00"));
     expect((o!.end.getTime() - o!.start.getTime()) / HOUR).toBe(5);
     expectMatchesOccurrences(rule, p);
@@ -158,9 +158,9 @@ describe("QA T09d — changements d'heure", () => {
     const now = new Date("2026-10-20T10:00:00Z");
     const p = preview(rule, now);
     expect(p.monday).toBe("2026-10-19");
-    expect(texts(p).slice(4)).toEqual(["ven. 23 oct. : rien", "sam. 24 oct. : toute la journée", "dim. 25 oct. : toute la journée"]);
+    expect(texts(p).slice(4)).toEqual(["ven. 23 oct.\u00a0: rien", "sam. 24 oct.\u00a0: toute la journée", "dim. 25 oct.\u00a0: toute la journée"]);
     const q = preview(rule, now, 1);
-    expect(texts(q).slice(0, 3)).toEqual(["lun. 26 oct. : toute la journée", "mar. 27 oct. : toute la journée", "mer. 28 oct. : rien"]);
+    expect(texts(q).slice(0, 3)).toEqual(["lun. 26 oct.\u00a0: toute la journée", "mar. 27 oct.\u00a0: toute la journée", "mer. 28 oct.\u00a0: rien"]);
     expectMatchesOccurrences(rule, p);
     expectMatchesOccurrences(rule, q);
     expect(describeCampaign(rule)).toBe(
@@ -172,7 +172,7 @@ describe("QA T09d — changements d'heure", () => {
     const rule = makeRule({ frequency: "weekdays", weekdays: [6, 7], allDay: true, startTime: null, endTime: null, startDate: "2027-03-01", endDate: null });
     const p = preview(rule, new Date("2027-03-23T10:00:00Z"));
     expect(p.monday).toBe("2027-03-22");
-    expect(texts(p).slice(5)).toEqual(["sam. 27 mars : toute la journée", "dim. 28 mars : toute la journée"]);
+    expect(texts(p).slice(5)).toEqual(["sam. 27 mars\u00a0: toute la journée", "dim. 28 mars\u00a0: toute la journée"]);
     expect(p.days[6]!.segments).toEqual([{ from: 0, to: 1440 }]);
     expectMatchesOccurrences(rule, p);
   });
@@ -180,14 +180,14 @@ describe("QA T09d — changements d'heure", () => {
   it("tous les jours 00:00 – 03:00 le 29 mars 2026 : affiché 00:00 – 03:00 (2 h réelles)", () => {
     const rule = makeRule({ startDate: "2026-03-01", endDate: "2026-03-31", startTime: "00:00", endTime: "03:00" });
     const p = preview(rule, new Date("2026-03-24T10:00:00Z"));
-    expect(texts(p)[6]).toBe("dim. 29 mars : 00:00 – 03:00");
+    expect(texts(p)[6]).toBe("dim. 29 mars\u00a0: 00:00 – 03:00");
     expectMatchesOccurrences(rule, p);
   });
 
   it("tous les jours 03:00 – 04:00 le 25 octobre 2026 (après l'heure répétée) : 03:00 – 04:00", () => {
     const rule = makeRule({ startDate: "2026-10-01", endDate: "2026-10-31", startTime: "03:00", endTime: "04:00" });
     const p = preview(rule, new Date("2026-10-20T10:00:00Z"));
-    expect(texts(p)[6]).toBe("dim. 25 oct. : 03:00 – 04:00");
+    expect(texts(p)[6]).toBe("dim. 25 oct.\u00a0: 03:00 – 04:00");
     expectMatchesOccurrences(rule, p);
   });
 
@@ -222,7 +222,7 @@ describe("QA T09d — changements d'heure", () => {
     const now = new Date("2026-10-20T10:00:00Z");
     expect(validateCampaignRule(rule, now, { creating: true }).ok).toBe(true);
     const p = preview(rule, now);
-    expect(texts(p)[6]).toBe("dim. 25 oct. : 01:30 – 02:30");
+    expect(texts(p)[6]).toBe("dim. 25 oct.\u00a0: 01:30 – 02:30");
     const [o] = occurrences(rule, parisInstant("2026-10-25", "00:00"), parisInstant("2026-10-25", "24:00"));
     expect((o!.end.getTime() - o!.start.getTime()) / HOUR).toBe(1);
     expectMatchesOccurrences(rule, p);
@@ -248,13 +248,13 @@ describe("QA T09d — sans date de fin, bornes de navigation", () => {
     expect(preview(rule, NOW, weeksToLast + 1).monday).toBe(LAST_PREVIEW_MONDAY);
     // Sans date de fin : chaque jour de la dernière semaine affichée, y compris ceux de janvier 2038.
     expect(texts(last)).toEqual([
-      "lun. 28 déc. : 18:00 – 20:00",
-      "mar. 29 déc. : 18:00 – 20:00",
-      "mer. 30 déc. : 18:00 – 20:00",
-      "jeu. 31 déc. : 18:00 – 20:00",
-      "ven. 1er janv. : 18:00 – 20:00",
-      "sam. 2 janv. : 18:00 – 20:00",
-      "dim. 3 janv. : 18:00 – 20:00",
+      "lun. 28 déc.\u00a0: 18:00 – 20:00",
+      "mar. 29 déc.\u00a0: 18:00 – 20:00",
+      "mer. 30 déc.\u00a0: 18:00 – 20:00",
+      "jeu. 31 déc.\u00a0: 18:00 – 20:00",
+      "ven. 1er janv.\u00a0: 18:00 – 20:00",
+      "sam. 2 janv.\u00a0: 18:00 – 20:00",
+      "dim. 3 janv.\u00a0: 18:00 – 20:00",
     ]);
     expectMatchesOccurrences(rule, last);
   });
@@ -275,8 +275,8 @@ describe("QA T09d — sans date de fin, bornes de navigation", () => {
     expect(validateCampaignRule(once, NOW, { creating: true }).ok).toBe(true);
     const p = preview(once);
     expect(p.monday).toBe(LAST_PREVIEW_MONDAY);
-    expect(texts(p)[3]).toBe("jeu. 31 déc. : 20:00 – minuit");
-    expect(texts(p)[4]).toBe("ven. 1er janv. : rien");
+    expect(texts(p)[3]).toBe("jeu. 31 déc.\u00a0: 20:00 – minuit");
+    expect(texts(p)[4]).toBe("ven. 1er janv.\u00a0: rien");
   });
 
   it("décalage non entier ou infini : jamais d'erreur", () => {
@@ -313,26 +313,26 @@ describe("QA T09d — « Prochaine : … » autour du 31 décembre", () => {
   const label = (now: Date) => formatCampaignState(campaignState(rule, "active", now), now);
 
   it("31/12/2026 à 23:00 à Paris : l'année 2027 est affichée", () => {
-    expect(label(new Date("2026-12-31T22:00:00Z"))).toBe("Prochaine : ven. 1 janv. 2027 10:00");
+    expect(label(new Date("2026-12-31T22:00:00Z"))).toBe("Prochaine\u00a0: ven. 1 janv. 2027 10:00");
   });
   it("1er/01/2027 à 00:30 à Paris (encore le 31 en UTC) : même année, pas d'année", () => {
-    expect(label(new Date("2026-12-31T23:30:00Z"))).toBe("Prochaine : ven. 1 janv. 10:00");
+    expect(label(new Date("2026-12-31T23:30:00Z"))).toBe("Prochaine\u00a0: ven. 1 janv. 10:00");
   });
   it("sans `now` (ancien appel) : jamais d'année ; `now` invalide : pas d'erreur", () => {
     const state = campaignState(rule, "active", new Date("2026-06-01T00:00:00Z"));
-    expect(formatCampaignState(state)).toBe("Prochaine : ven. 1 janv. 10:00");
-    expect(formatCampaignState(state, new Date(Number.NaN))).toBe("Prochaine : ven. 1 janv. 10:00");
+    expect(formatCampaignState(state)).toBe("Prochaine\u00a0: ven. 1 janv. 10:00");
+    expect(formatCampaignState(state, new Date(Number.NaN))).toBe("Prochaine\u00a0: ven. 1 janv. 10:00");
   });
   it("prochain passage le 31/12 à 23:30 vu le 31/12 : pas d'année", () => {
     const late = makeRule({ frequency: "once", startDate: "2026-12-31", endDate: "2026-12-31", startTime: "23:30", endTime: "24:00" });
     const now = new Date("2026-12-31T10:00:00Z");
-    expect(formatCampaignState(campaignState(late, "active", now), now)).toBe("Prochaine : jeu. 31 déc. 23:30");
+    expect(formatCampaignState(campaignState(late, "active", now), now)).toBe("Prochaine\u00a0: jeu. 31 déc. 23:30");
   });
   it("aperçu : la semaine du 28 décembre 2026 se lit sur deux années sans erreur", () => {
     const p = preview(rule, new Date("2026-12-31T22:00:00Z"));
     expect(p.title).toBe("Semaine du 28 décembre 2026");
     expect(p.current).toBe(true);
-    expect(texts(p)[4]).toBe("ven. 1er janv. : 10:00 – 11:00");
+    expect(texts(p)[4]).toBe("ven. 1er janv.\u00a0: 10:00 – 11:00");
   });
 });
 
@@ -364,10 +364,10 @@ for (const { zone, julyOffset } of ZONES) {
       const p = preview(night, new Date("2026-11-29T23:30:00Z"));
       expect(p.monday).toBe("2026-11-30");
       expect(p.current).toBe(true);
-      expect(texts(p)[0]).toBe("lun. 30 nov. : jusqu'à 06:00");
+      expect(texts(p)[0]).toBe("lun. 30 nov.\u00a0: jusqu'à 06:00");
       expect(p.days[0]!.segments).toEqual([{ from: 0, to: 360 }]);
       const before = preview(night, new Date("2026-11-29T23:30:00Z"), -1);
-      expect(texts(before)[6]).toBe("dim. 29 nov. : à partir de 22:00");
+      expect(texts(before)[6]).toBe("dim. 29 nov.\u00a0: à partir de 22:00");
 
       const dst = makeRule({ startDate: "2026-10-01", endDate: "2026-10-31", startTime: "01:00", endTime: "04:00" });
       const q = preview(dst, new Date("2026-10-20T12:00:00Z"));
@@ -380,10 +380,10 @@ for (const { zone, julyOffset } of ZONES) {
       const rule = makeRule({ frequency: "once", startDate: "2027-01-01", endDate: "2027-01-01", startTime: "10:00", endTime: "11:00" });
       // 31/12/2026 13:00 à Paris (déjà 2027 à Kiritimati).
       const noon = new Date("2026-12-31T12:00:00Z");
-      expect(formatCampaignState(campaignState(rule, "active", noon), noon)).toBe("Prochaine : ven. 1 janv. 2027 10:00");
+      expect(formatCampaignState(campaignState(rule, "active", noon), noon)).toBe("Prochaine\u00a0: ven. 1 janv. 2027 10:00");
       // 01/01/2027 00:30 à Paris (encore 2026 à New York).
       const after = new Date("2026-12-31T23:30:00Z");
-      expect(formatCampaignState(campaignState(rule, "active", after), after)).toBe("Prochaine : ven. 1 janv. 10:00");
+      expect(formatCampaignState(campaignState(rule, "active", after), after)).toBe("Prochaine\u00a0: ven. 1 janv. 10:00");
     });
   });
 }

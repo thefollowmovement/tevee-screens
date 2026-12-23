@@ -135,23 +135,23 @@ describe("T24 — « diffusion courte » (moins d'1 heure)", () => {
 describe("T24 — textes", () => {
   it("français : textes exacts du backlog avec les valeurs par défaut", () => {
     expect(adviceText("fr")).toBe(
-      "Vos écrans vérifient les nouveautés toutes les 5 minutes. Pour être sûr que votre campagne passe : programmez-la au moins 5 minutes avant son début, et prévoyez au moins 1 heure de diffusion.",
+      "Vos écrans vérifient les nouveautés toutes les 5 minutes. Pour être sûr que votre campagne passe\u00a0: programmez-la au moins 5 minutes avant son début, et prévoyez au moins 1 heure de diffusion.",
     );
-    expect(shortSlotText("fr")).toBe("Diffusion courte : une campagne de moins d'1 heure risque de passer presque inaperçue.");
+    expect(shortSlotText("fr")).toBe("Diffusion courte\u00a0: une campagne de moins d'1 heure risque de passer presque inaperçue.");
   });
 
   it("français : autres valeurs (chaque minute, 2 heures, 90 minutes, 45 minutes)", () => {
     expect(adviceText("fr", { collectIntervalMinutes: 1, advisedMinDurationMinutes: 120 })).toBe(
-      "Vos écrans vérifient les nouveautés chaque minute. Pour être sûr que votre campagne passe : programmez-la au moins 1 minute avant son début, et prévoyez au moins 2 heures de diffusion.",
+      "Vos écrans vérifient les nouveautés chaque minute. Pour être sûr que votre campagne passe\u00a0: programmez-la au moins 1 minute avant son début, et prévoyez au moins 2 heures de diffusion.",
     );
     expect(shortSlotText("fr", { collectIntervalMinutes: 5, advisedMinDurationMinutes: 90 })).toBe(
-      "Diffusion courte : une campagne de moins de 90 minutes risque de passer presque inaperçue.",
+      "Diffusion courte\u00a0: une campagne de moins de 90 minutes risque de passer presque inaperçue.",
     );
     expect(shortSlotText("fr", { collectIntervalMinutes: 5, advisedMinDurationMinutes: 45 })).toContain("de moins de 45 minutes");
     expect(shortSlotText("fr", { collectIntervalMinutes: 5, advisedMinDurationMinutes: 1 })).toContain("de moins d'1 minute");
     expect(shortSlotText("fr", { collectIntervalMinutes: 5, advisedMinDurationMinutes: 11 })).toContain("de moins de 11 minutes");
     expect(adviceText("fr", { collectIntervalMinutes: 60, advisedMinDurationMinutes: 60 })).toContain(
-      "nouveautés chaque heure. Pour être sûr que votre campagne passe : programmez-la au moins 1 heure avant",
+      "nouveautés chaque heure. Pour être sûr que votre campagne passe\u00a0: programmez-la au moins 1 heure avant",
     );
     expect(adviceText("fr", { collectIntervalMinutes: 120, advisedMinDurationMinutes: 60 })).toContain("toutes les 2 heures");
   });

@@ -110,7 +110,7 @@ async function screenPage(id: string): Promise<string> {
   if (typeof result === "string") return result;
   return decode(renderToStaticMarkup(result as ReactElement));
 }
-const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ");
 const linksBlock = (html: string) => html.split('data-testid="ecrans-a-nettoyer"')[1]?.split("</ul>")[0];
 
 /** Suivi de A (désactivation, ou réactivation après désactivation) : toutes ses tâches en échec. */
@@ -155,7 +155,7 @@ describe("T33b — lien vers la page de l'écran parti, non nettoyé", () => {
     await as("admin");
     const html = await page(f.ids.A);
     expect(visible(html)).toContain(
-      "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».",
+      "1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo\u00a0: ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».",
     );
     expect(html).not.toContain('data-testid="relancer-arret"');
     const block = linksBlock(html)!;
@@ -170,7 +170,7 @@ describe("T33b — lien vers la page de l'écran parti, non nettoyé", () => {
 
     // Message d'erreur de la relance : renvoie vers le même bouton.
     expect(visible(await page(f.ids.A, { erreur: "arret-ecran-ailleurs" }))).toContain(
-      "Un écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : utilisez d'abord « Réessayer » sur sa page (lien ci-dessous, dans « Sur les écrans du client »). Rien n'a été relancé.",
+      "Un écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo\u00a0: utilisez d'abord « Réessayer » sur sa page (lien ci-dessous, dans « Sur les écrans du client »). Rien n'a été relancé.",
     );
 
     await db().update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
@@ -189,7 +189,7 @@ describe("T33b — lien vers la page de l'écran parti, non nettoyé", () => {
     const html = await page(f.ids.A);
     const section = visible(html.split('data-testid="etat-ecrans-client"')[1]!);
     expect(section).toContain(
-      "Remise en route incomplète (en échec : 2/2). Une alerte a été ouverte. 1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».",
+      "Remise en route incomplète (en échec\u00a0: 2/2). Une alerte a été ouverte. 1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo\u00a0: ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».",
     );
     expect(section).not.toContain("Relancer l'arrêt");
     expect(html).not.toContain('data-testid="relancer-arret"');

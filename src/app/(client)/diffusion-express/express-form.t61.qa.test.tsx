@@ -3,7 +3,7 @@
 // « aucun écran relié » pendant et après plusieurs envois, puis quand les
 // écrans arrivent, pas encore prêts, et repartent. Action serveur simulée.
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, getDefaultNormalizer, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate, type Locale } from "@/i18n";
@@ -48,8 +48,8 @@ describe("QA T61 : récapitulatif", () => {
     [
       "fr",
       [
-        "Remplacera la diffusion en cours sur : Comptoir (« Café », « Cidre ») ; Comptoir (« Café »)",
-        "Remplacera la diffusion en cours sur : Comptoir (« Café »)",
+        "Remplacera la diffusion en cours sur\u00a0: Comptoir (« Café », « Cidre »)\u00a0; Comptoir (« Café »)",
+        "Remplacera la diffusion en cours sur\u00a0: Comptoir (« Café »)",
       ],
     ],
     [
@@ -94,10 +94,10 @@ describe("QA T61 : aucun écran relié", () => {
       lancerDiffusion.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
       await submit(locale);
       expect(screen.getByRole("button", { name: translate(locale, "express.submitting") })).toBeDisabled();
-      expect(screen.getByText(text)).toBeVisible();
+      expect(screen.getByText(text, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) })).toBeVisible();
       expect(option()).toHaveAccessibleDescription(text);
       await act(async () => answer(refusal({ screenIds: "Choisissez.", mediaId: "Visuel." })));
-      expect(screen.getByText(text)).toBeVisible();
+      expect(screen.getByText(text, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) })).toBeVisible();
       expect(screen.getByRole("alert")).toHaveTextContent("À corriger");
       expect(option()).toHaveAccessibleDescription(text);
     }
@@ -109,7 +109,7 @@ describe("QA T61 : aucun écran relié", () => {
     render(form());
     await submit();
     expect(await screen.findByText("Choisissez un visuel.")).toBeVisible();
-    expect(screen.getByTestId("ecrans-vide")).toHaveTextContent(translate("fr", "express.noScreens"));
+    expect(screen.getByTestId("ecrans-vide").textContent).toContain(translate("fr", "express.noScreens"));
     expect(screen.queryByTestId("erreur-champ-screenIds")).toBeNull();
   });
 
@@ -122,19 +122,19 @@ describe("QA T61 : aucun écran relié", () => {
     await screen.findByTestId("erreur-champ-screenIds");
 
     rerender(form({ screens: [scr("c1", "Comptoir", "b", false)] }));
-    expect(screen.queryByText(none)).toBeNull();
-    expect(screen.getByTestId("erreur-champ-screenIds")).toHaveTextContent(notReady);
+    expect(screen.queryByText(none, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) })).toBeNull();
+    expect(screen.getByTestId("erreur-champ-screenIds").textContent).toContain(notReady);
     expect(option()).toBeDisabled();
     expect(option()).toHaveAccessibleDescription(notReady);
 
     rerender(form({ screens: [scr("c1", "Comptoir", "b")] }));
-    expect(screen.queryByText(notReady)).toBeNull();
+    expect(screen.queryByText(notReady, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) })).toBeNull();
     await userEvent.click(screen.getByRole("checkbox", { name: /^Comptoir/ }));
     expect(option()).toBeEnabled();
     expect(option()).not.toHaveAttribute("aria-describedby");
 
     rerender(form());
-    expect(screen.getByText(none)).toBeVisible();
+    expect(screen.getByText(none, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) })).toBeVisible();
     expect(option()).toBeDisabled();
     expect(option()).toHaveAccessibleDescription(none);
     expect(document.querySelectorAll('[id="champ-screenIds"]')).toHaveLength(1);

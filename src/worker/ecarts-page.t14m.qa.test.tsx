@@ -112,8 +112,8 @@ function driftRow(screenId: string, clientId: string, i: number, createdAt: Date
   };
 }
 
-const BANNER = "Aucun écart : Xibo correspond à ce que Tevee a publié.";
-const MENTION = "Trop d'écarts ouverts : seuls les 500 plus anciens sont affichés.";
+const BANNER = "Aucun écart\u00a0: Xibo correspond à ce que Tevee a publié.";
+const MENTION = "Trop d'écarts ouverts\u00a0: seuls les 500 plus anciens sont affichés.";
 const driftCards = (html: string) => html.match(/data-testid="ecart"/g) ?? [];
 
 /** n écarts ouverts sur l'écran 1 (client A), du plus ancien au plus récent. */

@@ -16,7 +16,7 @@ vi.mock("./actions", () => ({ lancerDiffusion, annulerDiffusion: vi.fn() }));
 afterEach(cleanup);
 
 type Restaurant = ExpressFormProps["restaurants"][number];
-const NONE_READY = "Aucun de vos écrans n'est encore prêt : l'équipe Tevee termine leur mise en service.";
+const NONE_READY = "Aucun de vos écrans n'est encore prêt\u00a0: l'équipe Tevee termine leur mise en service.";
 const CHOOSE = "Choisissez au moins un écran.";
 const LINK = "Indiquer l'heure de fermeture";
 
@@ -108,14 +108,14 @@ describe("T58b — « Diffuser maintenant » refusé sans écran", () => {
   it.each<[string, string[], Partial<ExpressFormProps>, string]>([
     ["aucun écran prêt", [], {}, NONE_READY],
     ["aucun écran prêt, un seul restaurant", [], { restaurants: [bastille()], multiRestaurant: false }, NONE_READY],
-    ["aucun écran relié", [], { screens: [] }, "Aucun écran n'est encore relié à votre espace : l'équipe Tevee s'en occupe."],
+    ["aucun écran relié", [], { screens: [] }, "Aucun écran n'est encore relié à votre espace\u00a0: l'équipe Tevee s'en occupe."],
     ["un écran prêt", ["m"], {}, CHOOSE],
   ])("%s : la vraie raison sous les écrans", async (_case, ready, overrides, expected) => {
     lancerDiffusion.mockResolvedValue({ status: "error", message: EXPRESS_FORM_INVALID, errors: { screenIds: CHOOSE } });
     render(form([bastille(), montmartre], ready, overrides));
     expect(screen.queryByTestId("erreur-champ-screenIds")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Diffuser maintenant" }));
-    expect(await screen.findByTestId("erreur-champ-screenIds")).toHaveTextContent(expected);
+    expect((await screen.findByTestId("erreur-champ-screenIds")).textContent).toContain(expected);
     if (expected !== CHOOSE) expect(document.body.textContent).not.toContain(CHOOSE);
   });
 });

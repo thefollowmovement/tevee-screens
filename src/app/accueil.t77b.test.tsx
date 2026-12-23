@@ -352,7 +352,7 @@ describe("« Aujourd'hui sur vos écrans » : une diffusion express passe devant
     await limitToBastille();
     await as("a");
     const html = await render();
-    expect(note(html, "Promo café")).toBe(`${AHEAD("Matinée")} ${fr["express.liveWarning"]}`);
+    expect(note(html, "Promo café")).toBe(`${AHEAD("Matinée")} ${visible(fr["express.liveWarning"])}`);
     expect(html).not.toContain("Secret");
   });
 

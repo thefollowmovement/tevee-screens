@@ -154,7 +154,7 @@ async function openSpace(clientId: string) {
 
 const decode = (s: string) =>
   s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-const visible = (html: string) => decode(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+const visible = (html: string) => decode(html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ").trim());
 /** HTML brut (entités gardées). */
 async function render(page: "ecrans" | "planning"): Promise<string> {
   const { default: Page } = page === "ecrans" ? await import("./(client)/ecrans/page") : await import("./(client)/planning/page");
@@ -174,12 +174,12 @@ async function bothPages(): Promise<{ today: string[]; planning: string[]; phase
   const today = rows.map((m) =>
     visible(/<p [^>]*>(.*?)<\/p>/.exec(m[2]!)![1]!)
       .replace(/^Toute la journée/, "00:00 – minuit")
-      .replace(/^All day/, "12:00 AM – midnight"),
+      .replace(/^All day/, "12:00\u00a0AM – midnight"),
   );
   const planningHtml = await render("planning");
   const day = /<li data-testid="jour-planning" class="[^"]*bg-creme">(.*?)(?=<li data-testid="jour-planning"|<\/ol>)/.exec(planningHtml)?.[1] ?? "";
   const planning = [...day.matchAll(/<li data-testid="ligne-planning">(.*?)<\/li>/g)].map((m) =>
-    visible(m[1]!).replace(/ · (Remplace le contenu habituel|Dans la rotation|Diffusion express|Replaces[^·]*?|In the rotation|Express broadcast)(?= (Écrans|Screens) ?:)/, ""),
+    visible(m[1]!).replace(/ · (Remplace le contenu habituel|Dans la rotation|Diffusion express|Replaces[^·]*?|In the rotation|Express broadcast)(?= (Écrans\u00a0|Screens):)/, ""),
   );
   return { today, planning, phases: rows.map((m) => m[1]!), html };
 }
@@ -243,9 +243,9 @@ describe("jamais en désaccord avec la page Planning", () => {
     await express([ids.bar], "2026-11-26T19:00:00Z", "2026-11-27T00:00:00Z");
     at("2026-11-26T22:30:00Z");
     await as("a");
-    expect(lines(await block())).toEqual(["20:00 – minuit · Diffusion express : Promo café Écrans : Bar En cours"]);
+    expect(lines(await block())).toEqual(["20:00 – minuit · Diffusion express\u00a0: Promo café Écrans\u00a0: Bar En cours"]);
     at("2026-11-27T00:00:00Z");
-    expect(lines(await block())).toEqual(["00:00 – 01:00 · Diffusion express : Promo café Écrans : Bar Terminé"]);
+    expect(lines(await block())).toEqual(["00:00 – 01:00 · Diffusion express\u00a0: Promo café Écrans\u00a0: Bar Terminé"]);
   });
 });
 
@@ -335,7 +335,7 @@ describe("écrans retirés, déplacés", () => {
   it("écran d'un autre client glissé dans une campagne de A : son nom n'apparaît jamais", async () => {
     await campaign("Matinée", [ids.bar, ids.four], "09:00", "12:00");
     await as("a");
-    expect(lines(await block())).toEqual(["09:00 – 12:00 · Matinée Écrans : Bar En cours"]);
+    expect(lines(await block())).toEqual(["09:00 – 12:00 · Matinée Écrans\u00a0: Bar En cours"]);
   });
 });
 
@@ -361,7 +361,7 @@ describe("comptes", () => {
     await f.handle.db.insert(userRestaurants).values({ userId: f.ids.userA, restaurantId: ids.bastille, clientId: f.ids.A });
     await as("a");
     const html = await block();
-    expect(lines(html)).toEqual(["09:00 – 12:00 · Matinée Écrans : Bar + 1 écran d'un autre restaurant En cours"]);
+    expect(lines(html)).toEqual(["09:00 – 12:00 · Matinée Écrans\u00a0: Bar + 1 écran d'un autre restaurant En cours"]);
     expect(html).not.toContain("Une partie du programme");
   });
 
@@ -390,7 +390,7 @@ describe("noms et longues listes", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const html = await block();
     expect(html).not.toMatch(/<img|<b>/);
-    expect(lines(html)).toEqual(Array(2).fill(`09:00 – 12:00 · ${nasty} Écrans : <b>Bar</b> En cours`));
+    expect(lines(html)).toEqual(Array(2).fill(`09:00 – 12:00 · ${nasty} Écrans\u00a0: <b>Bar</b> En cours`));
     // Pas de « same key » de React.
     expect(error).not.toHaveBeenCalled();
   });

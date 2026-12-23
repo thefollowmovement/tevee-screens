@@ -31,7 +31,7 @@ export function fetchScreenshotImage(xibo: XiboClient, displayId: number): Promi
 }
 
 /** Écrit par le worker : image plus lourde que `MAX_SCREENSHOT_BYTES` (jamais montré tel quel au commerçant). */
-export const CAPTURE_TOO_LARGE = "La capture reçue de Xibo est trop lourde (plus de 10 Mo) : elle n'a pas été enregistrée.";
+export const CAPTURE_TOO_LARGE = "La capture reçue de Xibo est trop lourde (plus de 10 Mo)\u00a0: elle n'a pas été enregistrée.";
 
 const STEP_LABELS = {
   request: "Demande de capture envoyée à l'écran",
@@ -164,7 +164,7 @@ export const screenshotHandler: JobHandler = {
       await run.setSteps(steps({ request: "waiting" }), "request");
       return {
         status: "waiting",
-        message: "L'écran est hors ligne : la capture sera prise dès qu'il se reconnecte.",
+        message: "L'écran est hors ligne\u00a0: la capture sera prise dès qu'il se reconnecte.",
       };
     }
 

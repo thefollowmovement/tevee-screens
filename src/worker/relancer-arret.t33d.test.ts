@@ -163,7 +163,7 @@ describe("T33d — libération ratée sans tâche de suivi en échec", () => {
     expect(alwaysOf(s1)).toEqual([]);
     await expectIncompleteBecauseOfS3();
     const st = await stateOf(b.ids.A);
-    expect(st.text).toMatch(/^Arrêt incomplet \(en échec : 1\/2\)/);
+    expect(st.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 1\/2\)/);
     // Anglais : même état, texte traduit, aucun jargon ni code HTTP.
     const en = await stateOf(b.ids.A, false, "en");
     expect(en).toMatchObject({ kind: "stopFailed", canRetryStop: false });
@@ -376,7 +376,7 @@ describe("T33d — « Relancer l'arrêt » refusé tant que l'écran parti n'est
 
     let st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(st.text).toMatch(/^Arrêt incomplet \(en échec : 2\/2\)/);
+    expect(st.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 2\/2\)/);
     expect(st.text).toContain(ELSEWHERE_ONE);
     expect(await linksOf(b.ids.A)).toEqual(LINK_ONE(s3));
     await expectScreenElsewhereRefusal();

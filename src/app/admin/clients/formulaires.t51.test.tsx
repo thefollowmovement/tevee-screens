@@ -35,7 +35,7 @@ describe("T51 — saisie gardée après un refus", () => {
     const form = screen.getByRole("form", { name: "Nouvel utilisateur pour Le Comptoir" });
     const nom = () => within(form).getByLabelText("Nom");
     const email = () => within(form).getByLabelText("E-mail");
-    const limite = () => within(form).getByRole("radio", { name: "Seulement ces restaurants :" });
+    const limite = () => within(form).getByRole("radio", { name: "Seulement ces restaurants\u00a0:" });
     const bastille = () => within(form).getByRole("checkbox", { name: "Bastille" });
     const montmartre = () => within(form).getByRole("checkbox", { name: "Montmartre" });
     const submit = () => user.click(within(form).getByRole("button", { name: "Créer l'utilisateur" }));

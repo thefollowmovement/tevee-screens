@@ -201,7 +201,7 @@ describe("page « Écarts avec Xibo »", () => {
   it("état vide", async () => {
     await as("admin");
     const html = await render();
-    expect(html).toContain("Aucun écart : Xibo correspond à ce que Tevee a publié.");
+    expect(html).toContain("Aucun écart\u00a0: Xibo correspond à ce que Tevee a publié.");
     expect(cards(html)).toEqual([]);
   });
 
@@ -221,12 +221,12 @@ describe("page « Écarts avec Xibo »", () => {
     await db().insert(alerts).values({ clientId: f.ids.A, type: "screen_offline", message: "hors ligne", targetType: "screen", targetId: s1 });
 
     const html = await render();
-    expect(html).not.toContain("Aucun écart : Xibo");
+    expect(html).not.toContain("Aucun écart\u00a0: Xibo");
     const [first, second, third] = cards(html);
     expect(third).toBeUndefined();
     // Écran avec un écart critique d'abord, même si l'autre est plus ancien.
     expect(first).toContain("Caisse");
-    expect(first).toContain("Client : <span class=\"font-semibold\">Boulangerie Martin</span>");
+    expect(first).toContain("Client\u00a0: <span class=\"font-semibold\">Boulangerie Martin</span>");
     expect(first).toContain(`href="/admin/ecrans/${s2}"`);
     expect(first).toContain("Critique");
     expect(first).toContain("L'événement « toujours » de l'écran a disparu");
@@ -241,7 +241,7 @@ describe("page « Écarts avec Xibo »", () => {
     // Détail technique repliable, et le bouton « Revérifier » par écran.
     expect(second).toContain("Détail technique");
     expect(second).toContain("message technique widget_missing (n° 42)");
-    expect(second).toMatch(/<button type="submit"[^>]*>Revérifier<span class="sr-only"> : Vitrine<\/span><\/button>/);
+    expect(second).toMatch(/<button type="submit"[^>]*>Revérifier<span class="sr-only">\u00a0: Vitrine<\/span><\/button>/);
     expect(html).not.toContain("hors ligne");
   });
 
@@ -288,9 +288,9 @@ describe("Revérifier depuis la page", () => {
     await runAll();
     expect(mock.requests().slice(before).filter((r) => r.method !== "GET")).toEqual([]);
     html = await render();
-    expect(html).toContain("Aucun écart : Xibo correspond à ce que Tevee a publié.");
+    expect(html).toContain("Aucun écart\u00a0: Xibo correspond à ce que Tevee a publié.");
     // Le résultat reste visible sur la carte de l'écran.
-    expect(html).toMatch(/Revérifié (à|hier à) \d{2}:\d{2} : aucun écart\./);
+    expect(html).toMatch(/Revérifié (à|hier à) \d{2}:\d{2}\u00a0: aucun écart\./);
     expect(html).toContain("Aucun écart ouvert sur cet écran.");
     const open = await db().select().from(alerts).where(eq(alerts.resolved, false));
     expect(open).toEqual([]);
@@ -306,7 +306,7 @@ describe("Revérifier depuis la page", () => {
     await runAll();
     mock.clearFaults();
     const html = await render();
-    expect(html).toContain("Vérification impossible : Xibo n'a pas répondu, réessayez dans quelques minutes.");
+    expect(html).toContain("Vérification impossible\u00a0: Xibo n'a pas répondu, réessayez dans quelques minutes.");
     expect(html).toContain("La mise en page plein écran de l'écran a disparu de Xibo.");
   });
 });

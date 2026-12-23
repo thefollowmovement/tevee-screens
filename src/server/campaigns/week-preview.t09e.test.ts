@@ -24,7 +24,7 @@ describe("semaine de départ (T09e)", () => {
     expect(p.monday).toBe("2026-11-23");
     expect(p.current).toBe(true);
     expect(p.ended).toBe(false);
-    expect(texts(p)[0]).toBe("lun. 23 nov. : 18:00 – 20:00");
+    expect(texts(p)[0]).toBe("lun. 23 nov.\u00a0: 18:00 – 20:00");
   });
 
   it("créneau à venir plus tard dans la semaine (pas en cours) : semaine en cours", () => {
@@ -32,7 +32,7 @@ describe("semaine de départ (T09e)", () => {
     const p = preview(rule, WED);
     expect(p.monday).toBe("2026-11-23");
     expect(p.current).toBe(true);
-    expect(texts(p)[5]).toBe("sam. 28 nov. : 18:00 – 20:00");
+    expect(texts(p)[5]).toBe("sam. 28 nov.\u00a0: 18:00 – 20:00");
   });
 
   it("aucun créneau cette semaine (la campagne commence la semaine prochaine) : semaine du premier créneau", () => {
@@ -40,7 +40,7 @@ describe("semaine de départ (T09e)", () => {
     const p = preview(rule, WED);
     expect(p.monday).toBe("2026-11-30");
     expect(p.current).toBe(false);
-    expect(texts(p)[2]).toBe("mer. 2 déc. : 18:00 – 20:00");
+    expect(texts(p)[2]).toBe("mer. 2 déc.\u00a0: 18:00 – 20:00");
   });
 
   it("aucun créneau cette semaine, début dans plusieurs semaines : semaine du premier créneau", () => {
@@ -55,7 +55,7 @@ describe("semaine de départ (T09e)", () => {
     const p = preview(rule, WED);
     expect(p.ended).toBe(true);
     expect(p.monday).toBe("2026-11-23");
-    expect(texts(p)[0]).toBe("lun. 23 nov. : 18:00 – 20:00");
+    expect(texts(p)[0]).toBe("lun. 23 nov.\u00a0: 18:00 – 20:00");
   });
 
   it("terminée depuis des semaines : sa dernière semaine (T09d)", () => {
@@ -83,17 +83,17 @@ describe("semaine du changement d'heure d'octobre (25/10/2026, 03:00 → 02:00)"
     expect(p.monday).toBe("2026-10-19");
     expect(p.current).toBe(true);
     expect(p.ended).toBe(false);
-    expect(texts(p)[6]).toBe("dim. 25 oct. : 01:00 – 04:00");
+    expect(texts(p)[6]).toBe("dim. 25 oct.\u00a0: 01:00 – 04:00");
     expect(p.days[6]!.segments).toEqual([{ from: 60, to: 240 }]);
     // Semaine suivante : dimanche 1er novembre, 3 h réelles.
-    expect(texts(preview(rule, SUNDAY_NOON, 1))[6]).toBe("dim. 1er nov. : 01:00 – 04:00");
+    expect(texts(preview(rule, SUNDAY_NOON, 1))[6]).toBe("dim. 1er nov.\u00a0: 01:00 – 04:00");
   });
 
   it("créneau plus tôt dans la semaine (lundi 19, heure d'été) : semaine en cours", () => {
     const rule = makeRule({ startDate: "2026-10-01", endDate: null, frequency: "weekdays", weekdays: [1], startTime: "22:00", endTime: "24:00" });
     const p = preview(rule, SUNDAY_NOON);
     expect(p.monday).toBe("2026-10-19");
-    expect(texts(p)[0]).toBe("lun. 19 oct. : 22:00 – minuit");
+    expect(texts(p)[0]).toBe("lun. 19 oct.\u00a0: 22:00 – minuit");
   });
 
   it("aucun créneau dans la semaine du changement : semaine suivante", () => {
@@ -101,6 +101,6 @@ describe("semaine du changement d'heure d'octobre (25/10/2026, 03:00 → 02:00)"
     const p = preview(rule, SUNDAY_NOON);
     expect(p.monday).toBe("2026-10-26");
     expect(p.current).toBe(false);
-    expect(texts(p)[0]).toBe("lun. 26 oct. : 22:00 – minuit");
+    expect(texts(p)[0]).toBe("lun. 26 oct.\u00a0: 22:00 – minuit");
   });
 });

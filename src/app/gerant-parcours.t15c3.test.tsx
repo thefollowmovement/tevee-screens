@@ -229,7 +229,7 @@ describe("T15c3 — parcours du gérant limité à Bastille", () => {
     await gerant([ids.bastille]);
     const html = await modifier(ids.mixte);
     expect(html).toContain(
-      "Cette campagne passe aussi sur les écrans d'autres restaurants : seul le responsable du compte peut la modifier.",
+      "Cette campagne passe aussi sur les écrans d'autres restaurants\u00a0: seul le responsable du compte peut la modifier.",
     );
     const note = html.slice(html.indexOf('data-testid="campagne-partagee"'));
     expect(note).toMatch(/<a[^>]*href="\/campagnes"[^>]*>Retour aux campagnes<\/a>/);

@@ -194,9 +194,9 @@ describe("page « Mes écrans » : états remplis par le worker", () => {
     ]);
     expect(html).toContain("Diffuse 2 éléments");
     expect(html.match(/Rien pour l'instant/g)).toHaveLength(3);
-    expect(html).toContain("Dernier contact : jamais");
-    expect(html).toContain("Dernier contact : à l'instant");
-    expect(html).toContain("Dernier contact : il y a 3 h");
+    expect(html).toContain("Dernier contact\u00a0: jamais");
+    expect(html).toContain("Dernier contact\u00a0: à l'instant");
+    expect(html).toContain("Dernier contact\u00a0: il y a 3 h");
     expect(html).toMatch(/<a[^>]*href="\/diffusion-express"[^>]*>[\s\S]*Diffuser une promo maintenant<\/a>/);
     for (const id of [ids.vitrine, ids.terrasse, ids.caisse, ids.reserve]) {
       expect(html).toContain(`href="/ecrans/${id}"`);
@@ -414,7 +414,7 @@ describe("état de la demande de capture, visible sur la carte", () => {
     await as("a");
     await rafraichir(ids.vitrine, f.ids.A);
     const [job] = await screenJobs();
-    await setJob(job!.id, { status: "waiting", error: "L'écran est hors ligne : la capture sera prise dès qu'il se reconnecte." });
+    await setJob(job!.id, { status: "waiting", error: "L'écran est hors ligne\u00a0: la capture sera prise dès qu'il se reconnecte." });
     expect(card(await ecrans(), "Vitrine")).toContain("Pas encore de capture · en attente de connexion de l'écran");
     // Vitrine est en ligne en base, mais la tâche attend l'écran : message prudent.
     expect(await rafraichir(ids.vitrine, f.ids.A)).toEqual({ status: "already", message: CAPTURE_ALREADY_OFFLINE });
@@ -441,11 +441,11 @@ describe("état de la demande de capture, visible sur la carte", () => {
     await as("a");
     await rafraichir(ids.terrasse, f.ids.A);
     const [job] = await screenJobs();
-    const reason = "L'écran est resté hors ligne trop longtemps : la demande de capture est abandonnée.";
+    const reason = "L'écran est resté hors ligne trop longtemps\u00a0: la demande de capture est abandonnée.";
     await setJob(job!.id, { status: "failed", error: reason, finishedAt: new Date() });
     const terrasse = card(await ecrans(), "Terrasse");
     // Échec connu du handler : explication pour le commerçant (pas le texte brut de la tâche).
-    expect(terrasse).toContain("La dernière capture n'a pas pu être prise : l'écran est resté hors ligne trop longtemps.");
+    expect(terrasse).toContain("La dernière capture n'a pas pu être prise\u00a0: l'écran est resté hors ligne trop longtemps.");
     expect(terrasse).not.toContain(reason);
     expect(terrasse).not.toContain("en attente de connexion");
 

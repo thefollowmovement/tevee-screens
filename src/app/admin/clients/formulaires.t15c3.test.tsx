@@ -64,7 +64,7 @@ describe("Restaurants de ce compte", () => {
     view.rerender(accessForm({ limited: true, restaurantIds: ["r-bastille"] }));
 
     const current = screen.getByRole("form", { name: "Restaurants de Léa" });
-    expect(within(current).getByRole("radio", { name: "Seulement ces restaurants :" })).toBeChecked();
+    expect(within(current).getByRole("radio", { name: "Seulement ces restaurants\u00a0:" })).toBeChecked();
     expect(within(current).getByRole("radio", { name: "Accès à tous les restaurants" })).not.toBeChecked();
     expect(within(current).getByRole("checkbox", { name: "Le Comptoir Bastille" })).toBeChecked();
     expect(within(current).getByRole("checkbox", { name: "Le Comptoir Montmartre" })).not.toBeChecked();
@@ -86,7 +86,7 @@ describe("Restaurants de ce compte", () => {
     await user.click(within(form).getByRole("checkbox", { name: "Le Comptoir Montmartre" }));
     await user.click(within(form).getByRole("button", { name: "Enregistrer l'accès" }));
     expect(await within(form).findByRole("status")).toHaveTextContent("enregistré");
-    expect(within(form).getByRole("radio", { name: "Seulement ces restaurants :" })).toBeChecked();
+    expect(within(form).getByRole("radio", { name: "Seulement ces restaurants\u00a0:" })).toBeChecked();
     expect(within(form).getByRole("checkbox", { name: "Le Comptoir Montmartre" })).toBeChecked();
   });
 
@@ -98,10 +98,10 @@ describe("Restaurants de ce compte", () => {
     render(accessForm({ limited: false, restaurantIds: [] }));
     await user.click(screen.getByText("Restaurants de ce compte"));
     const form = screen.getByRole("form", { name: "Restaurants de Léa" });
-    await user.click(within(form).getByRole("radio", { name: "Seulement ces restaurants :" }));
+    await user.click(within(form).getByRole("radio", { name: "Seulement ces restaurants\u00a0:" }));
     await user.click(within(form).getByRole("button", { name: "Enregistrer l'accès" }));
     expect(await within(form).findByRole("alert")).toHaveTextContent("Cochez au moins un restaurant.");
-    expect(within(form).getByRole("radio", { name: "Seulement ces restaurants :" })).toBeChecked();
+    expect(within(form).getByRole("radio", { name: "Seulement ces restaurants\u00a0:" })).toBeChecked();
     await user.click(within(form).getByRole("checkbox", { name: "Le Comptoir Bastille" }));
     await user.click(within(form).getByRole("button", { name: "Enregistrer l'accès" }));
     await waitFor(() => expect(actions.reglerRestaurantsUtilisateur).toHaveBeenCalledTimes(2));
@@ -117,7 +117,7 @@ describe("Nouvel utilisateur", () => {
       email: fd.get("email"),
       name: fd.get("nom"),
       initialPassword: "mot-de-passe-test",
-      access: "Limité à : …",
+      access: "Limité à\u00a0: …",
     }));
     render(<NewUserForm clientId="client-a" clientName="Le Comptoir" restaurants={restaurants} />);
     const form = screen.getByRole("form", { name: "Nouvel utilisateur pour Le Comptoir" });
@@ -131,7 +131,7 @@ describe("Nouvel utilisateur", () => {
     expect(sent(actions.creerUtilisateur, 0)).toEqual({ acces: "limite", restaurantIds: ["r-bastille"] });
 
     await waitFor(() => expect(within(acces()).getByRole("radio", { name: "Accès à tous les restaurants" })).toBeChecked());
-    expect(within(acces()).getByRole("radio", { name: "Seulement ces restaurants :" })).not.toBeChecked();
+    expect(within(acces()).getByRole("radio", { name: "Seulement ces restaurants\u00a0:" })).not.toBeChecked();
     expect(within(acces()).getByRole("checkbox", { name: "Le Comptoir Bastille" })).not.toBeChecked();
     expect(within(acces()).getByRole("checkbox", { name: "Le Comptoir Montmartre" })).not.toBeChecked();
 
@@ -141,7 +141,7 @@ describe("Nouvel utilisateur", () => {
     await user.type(within(form).getByLabelText("Nom"), "Second");
     await user.type(within(form).getByLabelText("E-mail"), "second@example.com");
     await user.click(within(acces()).getByRole("checkbox", { name: "Le Comptoir Montmartre" }));
-    expect(within(acces()).getByRole("radio", { name: "Seulement ces restaurants :" })).toBeChecked();
+    expect(within(acces()).getByRole("radio", { name: "Seulement ces restaurants\u00a0:" })).toBeChecked();
     expect(within(acces()).getByRole("checkbox", { name: "Le Comptoir Bastille" })).not.toBeChecked();
     await user.click(within(form).getByRole("button", { name: "Créer l'utilisateur" }));
     await waitFor(() => expect(actions.creerUtilisateur).toHaveBeenCalledTimes(2));

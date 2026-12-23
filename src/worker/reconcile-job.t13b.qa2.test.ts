@@ -141,7 +141,7 @@ function manualDrift(screenId: string, clientId: string, key: string, createdAt 
 }
 
 const PARTIAL =
-  /^Revérifié à \d{2}:\d{2} : vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication en échec ou élément manquant\)\. /;
+  /^Revérifié à \d{2}:\d{2}\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication en échec ou élément manquant\)\. /;
 
 describe("QA T13b tour 2 — vérification partielle", () => {
   it("publication en échec, aucun écart ouvert : « Aucun écart sur la partie comparée », jamais « aucun écart » seul", async () => {

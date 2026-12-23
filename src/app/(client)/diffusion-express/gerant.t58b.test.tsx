@@ -17,7 +17,7 @@ vi.mock("@/server/db/unsafe-system", async (importOriginal) => ({
   getSystemDatabase: () => state.handle,
 }));
 
-const NONE_READY = "Aucun de vos écrans n'est encore prêt : l'équipe Tevee termine leur mise en service.";
+const NONE_READY = "Aucun de vos écrans n'est encore prêt\u00a0: l'équipe Tevee termine leur mise en service.";
 let f: AuthFixture;
 /** Gérant limité à « Bastille » et « Nation » (écrans pas encore prêts) ; « Montmartre » a un écran prêt. */
 let gerant: AccessContext;

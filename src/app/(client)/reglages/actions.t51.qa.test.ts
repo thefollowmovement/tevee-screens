@@ -55,7 +55,7 @@ async function save(values: Record<string, string>) {
 }
 const row = async (id: string) => (await f.handle.db.select().from(restaurants).where(eq(restaurants.id, id)))[0]!;
 
-const CLEARED = { status: "ok", message: "Enregistré : heure de fermeture effacée." };
+const CLEARED = { status: "ok", message: "Enregistré\u00a0: heure de fermeture effacée." };
 const NOT_SET = { status: "ok", message: "Enregistré. Heure de fermeture pas encore indiquée." };
 
 it("effacer deux fois : « effacée » une seule fois ; l'autre restaurant n'influence pas le message", async () => {
@@ -71,7 +71,7 @@ it("renommer sans heure : le nom est enregistré, rien n'est dit « effacé » ;
   expect(await row(ids.montmartre)).toMatchObject({ name: "Abbesses", closingTime: null });
   expect(await save({ restaurantId: ids.montmartre, fermeture: "", ouvert24h: "1" })).toEqual({
     status: "ok",
-    message: "Enregistré : ouvert 24 h/24.",
+    message: "Enregistré\u00a0: ouvert 24 h/24.",
   });
 });
 

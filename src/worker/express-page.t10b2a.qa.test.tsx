@@ -261,7 +261,7 @@ describe("QA T10b2a — parcours de la page contre le Xibo simulé", () => {
     expect(line).toMatch(/aria-label="Arrêter « Promo café »"[^>]*>Arrêter<\/button>/);
     expect(html).toContain('data-auto-refresh="non"');
     // Le récapitulatif annonce le remplacement (Vitrine cochée d'office).
-    expect(html).toContain("Remplacera la diffusion en cours sur : Vitrine (« Promo café »)");
+    expect(html).toContain("Remplacera la diffusion en cours sur\u00a0: Vitrine (« Promo café »)");
     expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(JARGON);
 
     // B : ni la diffusion, ni le remplacement, ni dans la page ni dans les données.

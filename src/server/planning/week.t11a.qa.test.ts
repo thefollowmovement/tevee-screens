@@ -44,7 +44,7 @@ function express(id: string, start: string, end: string): PlanningSource {
   return {
     kind: "express",
     sourceId: id,
-    name: `Diffusion express : ${id}`,
+    name: `Diffusion express\u00a0: ${id}`,
     mode: null,
     colorIndex: EXPRESS_COLOR_INDEX,
     intervals: [{ start: new Date(start), end: new Date(end) }],

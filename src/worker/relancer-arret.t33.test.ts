@@ -172,7 +172,7 @@ describe("T33 — relancer l'arrêt d'un client désactivé", () => {
     await failedStop();
     const failedState = await stateOf(b.ids.A);
     expect(failedState).toMatchObject({ kind: "stopFailed", canRetryStop: true });
-    expect(failedState.text).toMatch(/^Arrêt incomplet \(en échec : \d+\/4\)\. .*« Relancer l'arrêt »\.$/);
+    expect(failedState.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: \d+\/4\)\. .*« Relancer l'arrêt »\.$/);
     // Encore à l'écran : la panne a empêché le retrait ; alerte ouverte pour l'équipe Tevee.
     expect(alwaysOf(w.s1)).toHaveLength(1);
     expect((await openJobAlerts(b.ids.A)).length).toBeGreaterThan(0);
@@ -186,7 +186,7 @@ describe("T33 — relancer l'arrêt d'un client désactivé", () => {
     expect(await clientActive(b.ids.A)).toBe(false);
     const running = await stateOf(b.ids.A);
     expect(running).toMatchObject({ kind: "stopping", active: true, canRetryStop: false });
-    expect(running.text).toBe("Arrêt en cours sur les écrans (avancement : 0/4).");
+    expect(running.text).toBe("Arrêt en cours sur les écrans (avancement\u00a0: 0/4).");
     // Nouvelles tâches : même marqueur « inactive », date renouvelée.
     const fresh = (await jobsOf(b.ids.A)).filter(
       (j) => j.payload[CLIENT_STATE_KEY] === "inactive" && j.payload[CLIENT_STATE_AT_KEY] === later(60_000).toISOString(),

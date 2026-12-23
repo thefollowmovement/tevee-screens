@@ -61,7 +61,7 @@ vi.mock("@/server/db/unsafe-system", async (importOriginal) => ({
   getSystemDatabase: () => state.handle,
 }));
 
-const ENDED_FR = "Cette campagne est terminée : changez ses dates pour la diffuser à nouveau.";
+const ENDED_FR = "Cette campagne est terminée\u00a0: changez ses dates pour la diffuser à nouveau.";
 const ENDED_EN = en["campaignError.endedResume"];
 const STILL_PAUSED = fr["campaignForm.savedButStillPaused"];
 

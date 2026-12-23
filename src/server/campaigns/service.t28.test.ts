@@ -32,7 +32,7 @@ import {
 } from "@/server/db/schema";
 import { isCampaignOver, resumeCampaign } from "./service";
 
-const ENDED_FR = "Cette campagne est terminée : changez ses dates pour la diffuser à nouveau.";
+const ENDED_FR = "Cette campagne est terminée\u00a0: changez ses dates pour la diffuser à nouveau.";
 const ENDED_EN = "This campaign is finished: change its dates to show it again.";
 
 let f: Fixture;

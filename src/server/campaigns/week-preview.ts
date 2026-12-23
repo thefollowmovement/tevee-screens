@@ -119,7 +119,7 @@ const SLOT_WORDS: Readonly<Record<Locale, SlotWords>> = {
     from: (time) => `à partir de ${time}`,
     range: (from, to) => `${from} – ${to ?? "minuit"}`,
     nothing: "rien",
-    line: (label, slots) => `${label} : ${slots}`,
+    line: (label, slots) => `${label}\u00a0: ${slots}`,
   },
   en: {
     allDay: "all day",

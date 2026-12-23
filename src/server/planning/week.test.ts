@@ -167,7 +167,7 @@ describe("changements d'heure", () => {
         {
           kind: "express",
           sourceId: "e",
-          name: "Diffusion express : Promo",
+          name: "Diffusion express\u00a0: Promo",
           mode: null,
           colorIndex: EXPRESS_COLOR_INDEX,
           intervals: [{ start: new Date("2026-10-25T00:50:00Z"), end: new Date("2026-10-25T01:10:00Z") }],
@@ -360,7 +360,7 @@ describe("plage, ligne maintenant, légende, vide", () => {
       {
         kind: "express",
         sourceId: "e",
-        name: "Diffusion express : Promo",
+        name: "Diffusion express\u00a0: Promo",
         mode: null,
         colorIndex: EXPRESS_COLOR_INDEX,
         intervals: [{ start: new Date("2026-12-01T13:00:00Z"), end: new Date("2026-12-01T14:00:00Z") }],
@@ -373,7 +373,7 @@ describe("plage, ligne maintenant, légende, vide", () => {
     expect(calendar.legend).toEqual([
       { key: "campaign:a", kind: "campaign", sourceId: "a", name: "Campagne a", mode: "replace", colorIndex: 3, description: LEGEND_TEXTS.replace },
       { key: "campaign:b", kind: "campaign", sourceId: "b", name: "Campagne b", mode: "rotation", colorIndex: 5, description: LEGEND_TEXTS.rotation },
-      { key: "express:e", kind: "express", sourceId: "e", name: "Diffusion express : Promo", mode: null, colorIndex: EXPRESS_COLOR_INDEX, description: LEGEND_TEXTS.express },
+      { key: "express:e", kind: "express", sourceId: "e", name: "Diffusion express\u00a0: Promo", mode: null, colorIndex: EXPRESS_COLOR_INDEX, description: LEGEND_TEXTS.express },
     ]);
     expect(LEGEND_TEXTS).toEqual({
       replace: "Remplace le contenu habituel",

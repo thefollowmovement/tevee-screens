@@ -106,13 +106,13 @@ async function worker() {
   for (let round = 0; round < 10; round++) {
     const created = await scheduleExpressCleanups(deps);
     let ran = 0;
-    while (await runNextJob(deps, JOB_HANDLERS)) if (++ran > 60) throw new Error("boucle ?");
+    while (await runNextJob(deps, JOB_HANDLERS)) if (++ran > 60) throw new Error("boucle\u00a0?");
     if (created === 0 && ran === 0) {
       advance(1000); // deux demandes jamais au même instant (sinon, ordre des tâches au hasard)
       return;
     }
   }
-  throw new Error("boucle ?");
+  throw new Error("boucle\u00a0?");
 }
 const advance = (ms: number) => vi.setSystemTime(new Date(Date.now() + ms));
 /** Tous les essais, jusqu'à l'échec définitif ou la réussite. */
@@ -205,7 +205,7 @@ async function onAir(screenId: string): Promise<{ id: string; priority: number }
 
 const decode = (s: string) =>
   s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ").trim();
 async function render(page: "ecrans" | "planning" | "campagnes"): Promise<string> {
   const { default: Page } = await (page === "ecrans"
     ? import("@/app/(client)/ecrans/page")
@@ -248,8 +248,8 @@ async function check(names: Record<string, string>): Promise<Said> {
     const hasContent = /^Diffuse/.test(said.cards[screen]!);
     air[screen] = rows.filter((r) => !hasContent || r.priority > 0).map((r) => names[r.id] ?? r.id);
     const card = said.cards[screen]!;
-    const sure = /^Au programme en ce moment : (.*)$/.exec(card);
-    const context = `${screen} : « ${card} », Xibo simulé : ${JSON.stringify(air[screen])}`;
+    const sure = /^Au programme en ce moment\u00a0: (.*)$/.exec(card);
+    const context = `${screen}\u00a0: « ${card} », Xibo simulé\u00a0: ${JSON.stringify(air[screen])}`;
     if (sure) expect(air[screen]!.some((n) => sure[1]!.includes(n)), context).toBe(true);
     else if (!card.startsWith("Peut-être")) expect(air[screen], context).toEqual([]);
   }
@@ -257,7 +257,7 @@ async function check(names: Record<string, string>): Promise<Said> {
   for (const line of said.lines) {
     const name = Object.values(names).find((n) => line.includes(n));
     if (!name) continue;
-    const context = `« ${line} », Xibo simulé : ${JSON.stringify(air)}`;
+    const context = `« ${line} », Xibo simulé\u00a0: ${JSON.stringify(air)}`;
     if (/ En cours( |$)/.test(line)) expect(everywhere, context).toContain(name);
     if (/N'a pas pu être lancée| En préparation/.test(line)) expect(everywhere, context).not.toContain(name);
   }
@@ -303,7 +303,7 @@ describe("campagne : pages comparées au Xibo simulé", () => {
     await worker();
     const ok = await check(n);
     expect(ok.lines[0]).toMatch(/En cours$/);
-    expect(ok.cards).toEqual({ Vitrine: "Au programme en ce moment : Matinée", Terrasse: "Au programme en ce moment : Matinée" });
+    expect(ok.cards).toEqual({ Vitrine: "Au programme en ce moment\u00a0: Matinée", Terrasse: "Au programme en ce moment\u00a0: Matinée" });
     expect(text(await render("campagnes"))).not.toContain(F);
   });
 
@@ -330,7 +330,7 @@ describe("campagne : pages comparées au Xibo simulé", () => {
     await workerToTheEnd();
     const failed = await check(n);
     expect(failed.lines[0]).toContain(`Pas à jour ${F} La campagne passe peut-être encore`);
-    expect(failed.cards.Vitrine).toMatch(/^Peut-être en ce moment : Matinée/);
+    expect(failed.cards.Vitrine).toMatch(/^Peut-être en ce moment\u00a0: Matinée/);
   });
 
   it("campagne déplacée à ce soir, en panne : la carte ne dit pas « Rien » tant que l'ancien passage est là", async () => {
@@ -351,7 +351,7 @@ describe("campagne : pages comparées au Xibo simulé", () => {
     await updateCampaign(ctxA, id, rule("Matinée", "18:00", "20:00"), { data, now: new Date() });
     await workerToTheEnd();
     const said = await check(n);
-    expect(said.cards.Vitrine).toMatch(/^Peut-être en ce moment : Matinée/);
+    expect(said.cards.Vitrine).toMatch(/^Peut-être en ce moment\u00a0: Matinée/);
     expect(said.lines[0]).toContain(`À venir ${F}`);
   });
 
@@ -385,7 +385,7 @@ describe("campagne : pages comparées au Xibo simulé", () => {
     await pauseCampaign(ctxA, id, { data });
     await check(n);
     await workerToTheEnd();
-    expect((await check(n)).cards.Vitrine).toMatch(/^Peut-être en ce moment : Matinée/);
+    expect((await check(n)).cards.Vitrine).toMatch(/^Peut-être en ce moment\u00a0: Matinée/);
     mock.clearFaults();
     await pauseCampaign(ctxA, id, { data }).catch(() => undefined);
     await resumeCampaign(ctxA, id, { data, now: new Date() });
@@ -406,7 +406,7 @@ describe("campagne : pages comparées au Xibo simulé", () => {
     await deleteCampaign(ctxA, id, { data });
     await check(n);
     await workerToTheEnd();
-    expect((await check(n)).cards.Vitrine).toMatch(/^Peut-être en ce moment : Matinée/);
+    expect((await check(n)).cards.Vitrine).toMatch(/^Peut-être en ce moment\u00a0: Matinée/);
     mock.clearFaults();
     await deleteCampaign(ctxA, id, { data });
     await worker();
@@ -420,7 +420,7 @@ describe("campagne : pages comparées au Xibo simulé", () => {
     const id = await create(rule("Matinée", "09:00", "12:00"));
     const n = { [id]: "Matinée" };
     await worker();
-    expect((await check(n)).cards.Vitrine).toBe("Au programme en ce moment : Matinée");
+    expect((await check(n)).cards.Vitrine).toBe("Au programme en ce moment\u00a0: Matinée");
     xiboDown();
     await updateCampaign(ctxA, id, rule("Matinée", "09:00", "12:00", { mode: "rotation" }), { data, now: new Date() });
     await workerToTheEnd();
@@ -439,8 +439,8 @@ describe("campagne : pages comparées au Xibo simulé", () => {
 });
 
 describe("diffusion express : pages comparées au Xibo simulé", () => {
-  const X = "Diffusion express : Promo café";
-  const Y = "Diffusion express : Soupe";
+  const X = "Diffusion express\u00a0: Promo café";
+  const Y = "Diffusion express\u00a0: Soupe";
 
   it("lancement en panne : préparation, puis plus aucune ligne « En cours » ; carte juste", async () => {
     xiboDown();
@@ -467,7 +467,7 @@ describe("diffusion express : pages comparées au Xibo simulé", () => {
   it("remplacée par une plus récente pendant une panne : l'ancienne passe encore", async () => {
     const a = await launch([ids.vitrine]);
     await worker();
-    expect((await check({ [a]: X })).cards.Vitrine).toBe(`Au programme en ce moment : ${X}`);
+    expect((await check({ [a]: X })).cards.Vitrine).toBe(`Au programme en ce moment\u00a0: ${X}`);
     advance(MIN);
     xiboDown();
     const b = await launch([ids.vitrine], 60, ids.soupe);
@@ -495,11 +495,11 @@ describe("diffusion express : pages comparées au Xibo simulé", () => {
     const b = await launch([ids.vitrine], 60, ids.soupe);
     const n = { [a]: X, [b]: Y };
     await worker();
-    expect((await check(n)).cards.Vitrine).toBe(`Au programme en ce moment : ${Y}`);
+    expect((await check(n)).cards.Vitrine).toBe(`Au programme en ce moment\u00a0: ${Y}`);
     xiboDown();
     await cancelExpressBroadcast(ctxA, b, { data, now: new Date() });
     await workerToTheEnd();
-    expect((await check(n)).cards.Vitrine).toMatch(/^Peut-être en ce moment : Diffusion express : Soupe/);
+    expect((await check(n)).cards.Vitrine).toMatch(/^Peut-être en ce moment\u00a0: Diffusion express\u00a0: Soupe/);
     mock.clearFaults();
     advance(15 * MIN);
     await worker();
@@ -512,10 +512,10 @@ describe("diffusion express : pages comparées au Xibo simulé", () => {
     const x = await launch([ids.vitrine], 30);
     await worker();
     const n = { [c]: "Matinée", [x]: X };
-    expect((await check(n)).cards).toEqual({ Vitrine: `Au programme en ce moment : ${X}`, Terrasse: "Au programme en ce moment : Matinée" });
+    expect((await check(n)).cards).toEqual({ Vitrine: `Au programme en ce moment\u00a0: ${X}`, Terrasse: "Au programme en ce moment\u00a0: Matinée" });
     advance(31 * MIN);
     await worker();
-    expect((await check(n)).cards.Vitrine).toBe("Au programme en ce moment : Matinée");
+    expect((await check(n)).cards.Vitrine).toBe("Au programme en ce moment\u00a0: Matinée");
   });
 });
 
@@ -543,7 +543,7 @@ describe("client désactivé", () => {
 describe("T72 : un doute seulement tant qu'un passage peut encore être à l'écran", () => {
   const at = (hour: string, day = "2026-11-26") => vi.setSystemTime(new Date(`${day}T${hour}:00Z`));
   const LOST = (method: "POST" | "PUT", p = "/api/schedule") => mock.control({ type: "http", path: p, method, afterHandler: true, status: 500, times: 1 });
-  const maybe = (name: string) => `Peut-être en ce moment : ${name} (mise à jour de l'écran pas encore confirmée)`;
+  const maybe = (name: string) => `Peut-être en ce moment\u00a0: ${name} (mise à jour de l'écran pas encore confirmée)`;
   const NOTHING = "Rien pour l'instant";
 
   it.each(["déplacée à ce soir", "en pause", "supprimée", "un écran retiré"])("échec jamais relancé, campagne %s : « Peut-être » pendant les anciennes heures seulement", async (what) => {
@@ -630,7 +630,7 @@ describe("T72 : un doute seulement tant qu'un passage peut encore être à l'éc
 
   it.each([422, 403])("diffusion express refusée par Xibo (%i) : rien n'a été créé, aucun doute", async (status) => {
     mock.control({ type: "http", path: "/api/schedule", method: "POST", status, times: 100 });
-    const n = { [await launch([ids.vitrine])]: "Diffusion express : Promo café" };
+    const n = { [await launch([ids.vitrine])]: "Diffusion express\u00a0: Promo café" };
     await workerToTheEnd();
     expect((await check(n)).cards.Vitrine).toBe(NOTHING);
     expect((await db().select().from(jobs)).filter((j) => "eventMaybe" in j.payload)).toEqual([]);
@@ -665,7 +665,7 @@ describe("T72 : un doute seulement tant qu'un passage peut encore être à l'éc
   });
 
   it("diffusion express à la réponse perdue : « Mise à jour », puis « Peut-être » jusqu'à sa fin, arrêt compris ; retirée ensuite", async () => {
-    const X = "Diffusion express : Promo café";
+    const X = "Diffusion express\u00a0: Promo café";
     LOST("POST");
     const id = await launch([ids.vitrine], 120);
     const n = { [id]: X };
@@ -732,7 +732,7 @@ describe("qui voit quoi, langue, nuit, changements d'heure", () => {
     }
     await as("b");
     const said = await home();
-    expect(said.lines[0]).toContain(`Galette secrète Écrans : Four secret N'a pas pu être lancée ${F}`);
+    expect(said.lines[0]).toContain(`Galette secrète Écrans\u00a0: Four secret N'a pas pu être lancée ${F}`);
     expect(Object.keys(said.cards)).toEqual(["Four secret"]);
     expect(said.html).not.toMatch(/Vitrine|Terrasse|Bastille|Montmartre/);
   });
@@ -751,10 +751,10 @@ describe("qui voit quoi, langue, nuit, changements d'heure", () => {
     const said = await check({ [shared]: "Partagée" });
     expect(Object.keys(said.cards)).toEqual(["Vitrine"]);
     expect(said.lines).toHaveLength(1);
-    expect(said.lines[0]).toContain("Écrans : Vitrine + 1 écran d'un autre restaurant Pas à jour");
+    expect(said.lines[0]).toContain("Écrans\u00a0: Vitrine + 1 écran d'un autre restaurant Pas à jour");
     for (const page of ["ecrans", "planning", "campagnes"] as const) {
       const html = await render(page);
-      for (const secret of ["Terrasse", "Montmartre", "Montée", "Promo café", m, ids.terrasse]) expect(html, `${page} : ${secret}`).not.toContain(secret);
+      for (const secret of ["Terrasse", "Montmartre", "Montée", "Promo café", m, ids.terrasse]) expect(html, `${page}\u00a0: ${secret}`).not.toContain(secret);
     }
   });
 
@@ -782,7 +782,7 @@ describe("qui voit quoi, langue, nuit, changements d'heure", () => {
     await worker();
     const live = await check(n);
     expect(live.lines.find((l) => l.includes("Nuit"))).toMatch(/En cours$/);
-    expect(live.cards).toEqual({ Vitrine: "Au programme en ce moment : Nuit", Terrasse: "Au programme en ce moment : Diffusion express : Promo café" });
+    expect(live.cards).toEqual({ Vitrine: "Au programme en ce moment\u00a0: Nuit", Terrasse: "Au programme en ce moment\u00a0: Diffusion express\u00a0: Promo café" });
     xiboDown();
     await updateCampaign(ctxA, id, rule("Nuit", "22:00", "24:00", { mediaIds: [ids.soupe] }), { data, now: new Date() });
     await workerToTheEnd();
@@ -790,8 +790,8 @@ describe("qui voit quoi, langue, nuit, changements d'heure", () => {
     vi.setSystemTime(new Date("2026-11-26T23:10:00Z")); // 00:10 le lendemain
     const after = await check(n);
     expect(after.lines).toHaveLength(2);
-    expect(after.lines[0]).toMatch(/Diffusion express : Promo café .*En cours$/);
-    expect(after.lines[1]).toContain(`Nuit Écrans : Terrasse, Vitrine À venir ${F}`);
+    expect(after.lines[0]).toMatch(/Diffusion express\u00a0: Promo café .*En cours$/);
+    expect(after.lines[1]).toContain(`Nuit Écrans\u00a0: Terrasse, Vitrine À venir ${F}`);
     expect(after.cards.Vitrine).not.toMatch(/Au programme/);
     vi.setSystemTime(new Date("2026-11-27T23:10:00Z")); // 00:10 le surlendemain : rien de la veille
     expect((await check(n)).lines.join()).not.toContain("Terminé");
@@ -815,6 +815,6 @@ describe("qui voit quoi, langue, nuit, changements d'heure", () => {
     await workerToTheEnd();
     const said = await check(n);
     expect(said.lines[0]).toMatch(/Pas à jour/);
-    expect(said.cards.Terrasse).toMatch(/^Peut-être en ce moment : Dimanche/);
+    expect(said.cards.Terrasse).toMatch(/^Peut-être en ce moment\u00a0: Dimanche/);
   });
 });

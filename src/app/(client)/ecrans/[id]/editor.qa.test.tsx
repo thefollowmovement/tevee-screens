@@ -5,7 +5,7 @@
 // Publier, confirmation d'Annuler au clavier et quand le compteur retombe à
 // zéro, champs remis à jour après « Annuler », toutes les commandes nommées.
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, getDefaultNormalizer, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemsList, PublishBar, type EditorItem } from "./editor";
@@ -171,7 +171,7 @@ describe("QA T08b — barre du bas", () => {
     // L'« Annuler » est aussi bloqué pendant l'envoi.
     expect(screen.getByRole("button", { name: "Annuler" })).toBeDisabled();
     await act(async () => release(ok(PUBLISH_REQUESTED)));
-    expect(await screen.findByText(PUBLISH_REQUESTED)).toBeInTheDocument();
+    expect(await screen.findByText(PUBLISH_REQUESTED, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) })).toBeInTheDocument();
     // Jamais de faux « c'est publié ».
     expect(screen.queryByText(/^Publié/)).toBeNull();
   });

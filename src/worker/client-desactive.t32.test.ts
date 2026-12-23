@@ -318,7 +318,7 @@ describe("T32 — désactivation d'un client : tout s'arrête sur ses écrans", 
     );
     expect(state).toMatchObject({ kind: "stopped", active: false });
     expect(state.suspendedText).toBe(
-      "2 campagnes suspendues (client désactivé) : elles reviendront à la réactivation.",
+      "2 campagnes suspendues (client désactivé)\u00a0: elles reviendront à la réactivation.",
     );
   });
 

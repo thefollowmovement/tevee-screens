@@ -49,7 +49,7 @@ describe("T98b — « ; » jamais seul en début de ligne", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Désactiver le client" }));
-    const dialog = screen.getByRole("dialog", { name: "Désactiver Le Comptoir ?" });
+    const dialog = screen.getByRole("dialog", { name: "Désactiver Le Comptoir\u00a0?" });
     expect(dialog.textContent).toContain(`réactiver${NBSP};`);
     expect(dialog.textContent).not.toContain("réactiver ;");
   });

@@ -567,7 +567,7 @@ describe("T16c1 QA : noms saisis avec caractères spéciaux (jamais traduits, ja
     });
     expect(
       await a.reglerRestaurantsUtilisateur(idleRestaurant, form({ clientId: f.ids.A, userId: ids.limited!, acces: "tous" })),
-    ).toEqual({ status: "ok", message: `Accès de ${ODD} enregistré : tous les restaurants.` });
+    ).toEqual({ status: "ok", message: `Accès de ${ODD} enregistré\u00a0: tous les restaurants.` });
   });
 
   it("pages : nom dans les écarts, les alertes et la fiche, échappé dans le HTML", async () => {
@@ -596,18 +596,18 @@ describe("T16c1 QA : refus des actions admin en anglais (cas en plus de ceux du 
   const assign = (a: typeof import("./gestion-actions"), values: Record<string, string>) =>
     a.attribuerEcran(idle, form({ screenId: ids.hall!, attenduClientId: "", attenduTacheId: "", nom: "Hall", ...values }));
   const cases: Case[] = [
-    ["ville : caractère de contrôle", (a) => a.creerClient(idle, form({ nom: "ok", ville: "v\u0001" })), adminEn["admin.error.cityInvalid"], "La ville contient un caractère invisible non accepté : effacez la ville, puis tapez-la à nouveau."],
+    ["ville : caractère de contrôle", (a) => a.creerClient(idle, form({ nom: "ok", ville: "v\u0001" })), adminEn["admin.error.cityInvalid"], "La ville contient un caractère invisible non accepté\u00a0: effacez la ville, puis tapez-la à nouveau."],
     ["compte : nom vide", (a) => a.creerUtilisateur(idle, form({ clientId: f.ids.A, nom: "", email: "n1@example.com" })), "The name must be between 1 and 100 characters long.", "Le nom doit faire entre 1 et 100 caractères."],
-    ["compte : nom avec caractère de contrôle", (a) => a.creerUtilisateur(idle, form({ clientId: f.ids.A, nom: "a\u0007", email: "n2@example.com" })), adminEn["admin.error.userNameInvalid"], "Le nom contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau."],
+    ["compte : nom avec caractère de contrôle", (a) => a.creerUtilisateur(idle, form({ clientId: f.ids.A, nom: "a\u0007", email: "n2@example.com" })), adminEn["admin.error.userNameInvalid"], "Le nom contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau."],
     ["compte : client inconnu", (a) => a.creerUtilisateur(idle, form({ clientId: "inconnu", nom: "N", email: "n6@example.com" })), adminEn["admin.action.clientNotFound"], "Ce client est introuvable ou désactivé. Rechargez la page."],
     ["compte : restaurant d'un autre client", (a) => a.creerUtilisateur(idle, form({ clientId: f.ids.A, nom: "N", email: "n7@example.com", acces: "limite", restaurantIds: [ids.nation!] })), adminEn["admin.action.restaurantNotFound"], "Ce restaurant est introuvable. Rechargez la page."],
     ["attribuer : client inconnu", (a) => assign(a, { clientId: "inconnu" }), adminEn["admin.action.clientNotFound"], "Ce client est introuvable ou désactivé. Rechargez la page."],
     ["attribuer : restaurant à choisir", (a) => assign(a, { clientId: f.ids.A }), adminEn["admin.error.chooseRestaurant"], "Choisissez un restaurant."],
-    ["attribuer : client sans restaurant", (a) => assign(a, { clientId: ids.D! }), adminEn["admin.error.noRestaurantYet"], "Ce client n'a pas encore de restaurant : créez-en un d'abord."],
+    ["attribuer : client sans restaurant", (a) => assign(a, { clientId: ids.D! }), adminEn["admin.error.noRestaurantYet"], "Ce client n'a pas encore de restaurant\u00a0: créez-en un d'abord."],
     ["attribuer : nom vide", (a) => assign(a, { clientId: `${f.ids.A}:${ids.bastille}`, nom: "  " }), "The screen name must be between 1 and 100 characters long.", "Le nom de l'écran doit faire entre 1 et 100 caractères."],
-    ["attribuer : nom avec caractère de contrôle", (a) => assign(a, { clientId: `${f.ids.A}:${ids.bastille}`, nom: "a\u0007" }), adminEn["admin.error.screenNameInvalid"], "Le nom de l'écran contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau."],
+    ["attribuer : nom avec caractère de contrôle", (a) => assign(a, { clientId: `${f.ids.A}:${ids.bastille}`, nom: "a\u0007" }), adminEn["admin.error.screenNameInvalid"], "Le nom de l'écran contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau."],
     ["attribuer : restaurant d'un autre client", (a) => assign(a, { clientId: `${f.ids.A}:${ids.nation}` }), adminEn["admin.action.restaurantNotFound"], "Ce restaurant est introuvable. Rechargez la page."],
-    ["retirer : écran déjà retiré (formulaire périmé)", (a) => a.retirerEcran(idle, form({ screenId: ids.released!, attenduClientId: "", attenduTacheId: "" })), adminEn["admin.error.screenChanged"], "Cet écran a changé entre-temps (attribué, retiré ou relancé par ailleurs) : rechargez la page."],
+    ["retirer : écran déjà retiré (formulaire périmé)", (a) => a.retirerEcran(idle, form({ screenId: ids.released!, attenduClientId: "", attenduTacheId: "" })), adminEn["admin.error.screenChanged"], "Cet écran a changé entre-temps (attribué, retiré ou relancé par ailleurs)\u00a0: rechargez la page."],
     ["retirer : écran inconnu", (a) => a.retirerEcran(idle, form({ screenId: "inconnu" })), adminEn["admin.action.screenNotFound"], "Cet écran est introuvable. Rechargez la page."],
     ["restaurant : nom vide", (a) => a.creerRestaurant(idleRestaurant, form({ clientId: f.ids.A, nom: "" })), en["error.restaurant.nameLength"].replace("{max}", "100"), "Le nom du restaurant doit faire entre 1 et 100 caractères."],
     ["restaurant : client inconnu", (a) => a.creerRestaurant(idleRestaurant, form({ clientId: "inconnu", nom: "Y" })), adminEn["admin.action.clientNotFound"], "Ce client est introuvable ou désactivé. Rechargez la page."],
@@ -827,7 +827,7 @@ describe("T16c1 QA : textes de l'équipe Tevee hors pages", () => {
     /** Espaces insécables (fines) d'ICU avant AM/PM → espaces simples. */
     const reconcileCheckView = (...args: Parameters<typeof view>) => {
       const v = view(...args);
-      return { ...v, text: v.text.replace(/[\u00a0\u202f]/g, " ") };
+      return { ...v, text: v.text.replace(/\u202f/g, " ") };
     };
     // Dimanche 29 mars 2026, 10:00 à Paris (heure d'été) ; vérifié samedi 28 à 23:30 (heure d'hiver).
     const now = new Date("2026-03-29T08:00:00Z");
@@ -839,17 +839,17 @@ describe("T16c1 QA : textes de l'équipe Tevee hors pages", () => {
       finishedAt: new Date("2026-03-28T22:30:00Z"),
       updatedAt: now,
     };
-    expect(reconcileCheckView(job, now, "en").text).toBe("Checked again yesterday at 11:30 PM: 1 difference still there.");
-    expect(reconcileCheckView(job, now, "fr").text).toBe("Revérifié hier à 23:30 : 1 écart toujours présent.");
+    expect(reconcileCheckView(job, now, "en").text).toBe("Checked again yesterday at 11:30\u00a0PM: 1 difference still there.");
+    expect(reconcileCheckView(job, now, "fr").text).toBe("Revérifié hier à 23:30\u00a0: 1 écart toujours présent.");
     // Juste après le saut (03:00 d'été) : même jour.
     const same = { ...job, finishedAt: new Date("2026-03-29T01:00:00Z") };
-    expect(reconcileCheckView(same, now, "en").text).toBe("Checked again at 3:00 AM: 1 difference still there.");
-    expect(reconcileCheckView(same, now, "fr").text).toBe("Revérifié à 03:00 : 1 écart toujours présent.");
+    expect(reconcileCheckView(same, now, "en").text).toBe("Checked again at 3:00\u00a0AM: 1 difference still there.");
+    expect(reconcileCheckView(same, now, "fr").text).toBe("Revérifié à 03:00\u00a0: 1 écart toujours présent.");
     // Échec sans raison (espaces) : message Xibo, dans chaque langue.
     const failed = { ...job, status: "failed" as const, error: "   " };
     expect(reconcileCheckView(failed, now, "en").text).toBe(adminEn["admin.check.xiboFailed"]);
     expect(reconcileCheckView(failed, now, "fr").text).toBe(
-      "Vérification impossible : Xibo n'a pas répondu, réessayez dans quelques minutes.",
+      "Vérification impossible\u00a0: Xibo n'a pas répondu, réessayez dans quelques minutes.",
     );
   });
 

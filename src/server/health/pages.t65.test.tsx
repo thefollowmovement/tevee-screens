@@ -207,11 +207,11 @@ describe("commerçant", () => {
       { clientId: f.ids.A, type: "screenshot", status: "failed", payload: { screenId: ids.bar }, error: CAPTURE_GAVE_UP_OFFLINE },
     ]);
     const known = await render("a", () => ecran(ids.bar));
-    expect(known).toContain("L'écran est hors ligne : la publication reprendra");
+    expect(known).toContain("L'écran est hors ligne\u00a0: la publication reprendra");
     await beat(6, 6);
     const html = await render("a", () => ecran(ids.bar));
     expect(badges(html)).toEqual(["unknown"]);
-    expect(block(html, "message-publication")).toBe("La publication n'est pas terminée : elle reprendra toute seule.");
+    expect(block(html, "message-publication")).toBe("La publication n'est pas terminée\u00a0: elle reprendra toute seule.");
     expect(block(html, "capture-echec")).toContain("n'a pas pu être prise");
     expect(html).not.toMatch(OFFLINE_WORDS);
     expect(heartbeatReads()).toBe(1);
@@ -222,7 +222,7 @@ describe("commerçant", () => {
     const before = await f.handle.db.select().from(alerts);
     await beat(6, 6);
     const html = await render("a", alertes);
-    expect(html).toContain("L'écran « Bar » ne répondait plus ; son état est inconnu pour l'instant.");
+    expect(html).toContain("L'écran « Bar » ne répondait plus\u00a0; son état est inconnu pour l'instant.");
     expect(html).not.toMatch(OFFLINE_WORDS);
     expect(heartbeatReads()).toBe(1);
     expect(await f.handle.db.select().from(alerts)).toEqual(before);

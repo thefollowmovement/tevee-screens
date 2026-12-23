@@ -117,7 +117,7 @@ describe("T08c : étapes et raison d'un refus", () => {
   it("refus métier connu du worker : affiché tel quel ; toute autre erreur : message générique", () => {
     const failed = (error: string | null) => publicationState({ ...base, status: "failed", steps: steps("failed", "pending", "pending"), error });
     expect(failed(PUBLISH_MEDIA_DELETING("Menu")).message).toBe(
-      "Le média « Menu » est en cours de suppression : retirez-le de la liste puis publiez à nouveau.",
+      "Le média « Menu » est en cours de suppression\u00a0: retirez-le de la liste puis publiez à nouveau.",
     );
     expect(failed(PUBLISH_MEDIA_NOT_READY("Menu")).message).toBe(PUBLISH_MEDIA_NOT_READY("Menu"));
     expect(failed(SCREEN_NOT_READY).message).toBe(SCREEN_NOT_READY);

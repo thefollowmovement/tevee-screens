@@ -126,7 +126,7 @@ describe.each([
     await crossedRelease(stopAfterRelease);
     const { view, screensToCleanUp } = await show();
     expect(view).toMatchObject({ kind: "stopFailed", canRetryStop: false, active: false });
-    expect(view.text).toMatch(/^Arrêt incomplet \(en échec : 1\/2\)/);
+    expect(view.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: 1\/2\)/);
     expect(view.text).toContain(ELSEWHERE_ONE);
     expect(view.text).not.toContain("Tout est arrêté");
     expect(screensToCleanUp).toEqual([link(s3)]);

@@ -115,7 +115,7 @@ export function closingRecap(
 ): string | null {
   if (plan.ends.length === 0) return null;
   if (singleRestaurant) return formatExpressUntil(plan.ends[0]!.endsAt, now, locale);
-  const separator = locale === "en" ? ": " : " : ";
+  const separator = locale === "en" ? ": " : "\u00a0: ";
   return plan.ends.map((e) => `${e.name}${separator}${formatExpressUntil(e.endsAt, now, locale)}`).join(" · ");
 }
 

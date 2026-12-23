@@ -87,7 +87,7 @@ describe("textes du refus enregistrés en base", () => {
   const ENDS = [
     ". Retirez-le d'abord de ces endroits.",
     ". Retirez-le d'abord des écrans et des campagnes ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
-    ". Retirez-le d'abord des écrans et des campagnes, même terminées ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
+    ". Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
   ];
   const PLACES = [
     "l'écran « Vitrine »",
@@ -97,7 +97,7 @@ describe("textes du refus enregistrés en base", () => {
   ];
   it.each(ENDS)("fin « %s » : lue telle quelle en français, traduite en anglais", (end) => {
     for (const place of PLACES) {
-      const text = `Ce média est encore utilisé : ${place}${end}`;
+      const text = `Ce média est encore utilisé${end === ENDS[2] ? "\u00a0" : " "}: ${place}${end}`;
       for (const stored of [text, `  ${text}\n`]) {
         const shown = clientMessageForJob(job(stored));
         expect(shown).toBe(text);
@@ -109,7 +109,7 @@ describe("textes du refus enregistrés en base", () => {
 
   it("la dernière fin écrite ici est bien celle du code actuel", () => {
     const usage = { kind: "campaign", id: "c1", name: "Été 2020" } as const;
-    expect(mediaInUseText([usage])).toBe(`Ce média est encore utilisé : ${describeUsageIn("fr", usage)}${ENDS[2]}`);
+    expect(mediaInUseText([usage])).toBe(`Ce média est encore utilisé\u00a0: ${describeUsageIn("fr", usage)}${ENDS[2]}`);
   });
 
   it("confirmation, refus immédiat et refus tardif disent la même règle, sans jargon ni conseil impossible", () => {

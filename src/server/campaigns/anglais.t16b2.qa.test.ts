@@ -101,7 +101,7 @@ describe("QA T16b2 : 25 octobre 2026, l'heure 02:00–02:59 existe deux fois", (
     expect(plain(week.days[6]!.text)).toBe("Sun, Oct 25: until 4:00 AM");
     expect(week.days[6]!.segments).toEqual([{ from: 0, to: 240 }]);
     // Français inchangé.
-    expect(weekPreview(night, new Date("2026-10-20T10:00:00Z"))!.days[6]!.text).toBe("dim. 25 oct. : jusqu'à 04:00");
+    expect(weekPreview(night, new Date("2026-10-20T10:00:00Z"))!.days[6]!.text).toBe("dim. 25 oct.\u00a0: jusqu'à 04:00");
   });
 
   it("tous les jours 22:00 → minuit et toute la journée : le dimanche de 25 h reste « 10:00 PM – midnight » / « all day »", () => {
@@ -438,7 +438,7 @@ describe("QA T16b2 : noms saisis jamais traduits ni abîmés", () => {
     ]);
     expect(error.places).toEqual(["l'écran « Vitrine »", "la campagne « L'apéro »", "la diffusion express du 27 novembre 2026 à 18:00 (terminée)"]);
     expect(error.message).toBe(
-      "Ce média est encore utilisé : l'écran « Vitrine », la campagne « L'apéro », la diffusion express du 27 novembre 2026 à 18:00 (terminée). Retirez-le d'abord des écrans et des campagnes, même terminées ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
+      "Ce média est encore utilisé\u00a0: l'écran « Vitrine », la campagne « L'apéro », la diffusion express du 27 novembre 2026 à 18:00 (terminée). Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
     );
     expect(new MediaInUseError([]).placesIn("en")).toEqual([]);
   });

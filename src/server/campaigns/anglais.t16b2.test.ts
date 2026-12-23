@@ -186,7 +186,7 @@ describe("T16b2 : aperçu de la semaine en anglais", () => {
     const r = rule({ frequency: "weekdays", weekdays: [1, 3] });
     const now = new Date("2026-12-02T10:00:00Z");
     expect(weekPreview(r, now, 0, "fr")).toEqual(weekPreview(r, now));
-    expect(weekPreview(r, now)!.days[2]!.text).toBe("mer. 2 déc. : 18:00 – 20:00");
+    expect(weekPreview(r, now)!.days[2]!.text).toBe("mer. 2 déc.\u00a0: 18:00 – 20:00");
     expect(formatShortDay("2026-12-01")).toBe("mar. 1er déc.");
     expect(formatShortDay("2026-12-01", "en")).toBe("Tue, Dec 1");
     expect(formatWeekTitle("2026-11-30")).toBe("Semaine du 30 novembre 2026");
@@ -202,7 +202,7 @@ describe("T16b2 : état d'une campagne en anglais", () => {
     const next = { kind: "next" as const, at: new Date("2026-11-22T09:00:00Z") };
     expect(plain(formatCampaignState(next, now, "en"))).toBe("Next: Sun, Nov 22, 10:00 AM");
     expect(plain(formatCampaignState(next, new Date("2025-12-31T12:00:00Z"), "en"))).toBe("Next: Sun, Nov 22, 2026, 10:00 AM");
-    expect(formatCampaignState(next, now)).toBe("Prochaine : dim. 22 nov. 10:00");
+    expect(formatCampaignState(next, now)).toBe("Prochaine\u00a0: dim. 22 nov. 10:00");
   });
 
   it("autour du passage à l'heure d'été et à l'heure d'hiver", () => {
@@ -257,7 +257,7 @@ describe("T16b2 : refus de validation par code", () => {
     // Textes français écrits en toutes lettres : identiques à T09a.
     expect(MESSAGES.nameTooLong).toBe("Le nom doit faire 80 caractères au plus.");
     expect(MESSAGES.dateOutOfRange).toBe("Choisissez une date entre le 1er janvier 2000 et le 31 décembre 2037.");
-    expect(MESSAGES.alreadyEnded).toBe("Cette campagne serait déjà terminée : choisissez une date ou une heure à venir.");
+    expect(MESSAGES.alreadyEnded).toBe("Cette campagne serait déjà terminée\u00a0: choisissez une date ou une heure à venir.");
     expect(validateCampaignRule(input({ startDate: "1999-01-01" }), NOW, { locale: "en" })).toEqual({
       ok: false,
       errors: { startDate: "Choose a date between January 1, 2000 and December 31, 2037." },
@@ -274,7 +274,7 @@ describe("T16b2 : refus de validation par code", () => {
     );
     const fr = validateCampaignRule(once, new Date("2026-03-01T10:00:00Z"));
     expect(fr.ok || fr.errors.startTime).toBe(
-      "Le 29/03/2026 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard.",
+      "Le 29/03/2026 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00)\u00a0: choisissez 03:00 ou plus tard.",
     );
     expect(campaignErrorText("en", { key: "campaignError.skippedHour", params: { day: "2026-03-29", time: "02:00" } })).not.toContain(
       "{",
@@ -300,7 +300,7 @@ describe("T16b2 : messages de mise à jour des écrans par code", () => {
     expect(campaignSyncFailureMessage(SYNC.requestedAgain, "en")).toBe(en["campaignSync.failed"]);
     expect(campaignSyncFailureMessage(null, "en")).toBe(en["campaignSync.failed"]);
     // Français : texte d'avant (constantes fabriquées depuis le dictionnaire).
-    expect(SYNC.screenNotReady).toBe("Un écran de la campagne n'est pas encore prêt : l'équipe Tevee termine sa mise en service.");
+    expect(SYNC.screenNotReady).toBe("Un écran de la campagne n'est pas encore prêt\u00a0: l'équipe Tevee termine sa mise en service.");
     expect(campaignSyncFailureMessage(SYNC.mediaNotReady)).toBe(SYNC.mediaNotReady);
     for (const key of Object.keys(en).filter((k) => k.startsWith("campaign"))) {
       expect(en[key as keyof typeof en].toLowerCase(), key).not.toMatch(/xibo|layout|display group|schedule|event|playlist/);

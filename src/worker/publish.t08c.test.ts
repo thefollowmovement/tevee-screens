@@ -120,7 +120,7 @@ describe("T08c : raison précise d'un refus du worker", () => {
     expect(state.status).toBe("failed");
     expect(state.message).toBe(PUBLISH_MEDIA_DELETING("Promo d'été"));
     expect(state.message).toBe(
-      "Le média « Promo d'été » est en cours de suppression : retirez-le de la liste puis publiez à nouveau.",
+      "Le média « Promo d'été » est en cours de suppression\u00a0: retirez-le de la liste puis publiez à nouveau.",
     );
     expect(state.message).not.toContain("n'a pas pu être envoyé");
     expect(state.message).not.toMatch(JARGON);

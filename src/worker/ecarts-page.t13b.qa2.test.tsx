@@ -116,7 +116,7 @@ function driftRow(screenId: string, clientId: string, i: number, createdAt: Date
   };
 }
 
-const MENTION = "Trop d'écarts ouverts : seuls les 500 plus anciens sont affichés.";
+const MENTION = "Trop d'écarts ouverts\u00a0: seuls les 500 plus anciens sont affichés.";
 
 describe("QA T13b tour 2 — carte « Écran introuvable »", () => {
   it("pas de bouton « Revérifier » sur la carte d'un écran supprimé ; présent sur les autres", async () => {
@@ -136,7 +136,7 @@ describe("QA T13b tour 2 — carte « Écran introuvable »", () => {
     expect(first).not.toContain("Revérifier");
     expect(first).not.toContain('name="screenId"');
     expect(second).toContain("Vitrine");
-    expect(second).toMatch(/>Revérifier<span class="sr-only"> : Vitrine<\/span><\/button>/);
+    expect(second).toMatch(/>Revérifier<span class="sr-only">\u00a0: Vitrine<\/span><\/button>/);
   });
 });
 
@@ -208,7 +208,7 @@ describe("QA T13b tour 2 — résultat « vérification partielle » sur la page
     expect(other).toBeUndefined();
     expect(card).toContain('data-etat="partial"');
     expect(card).toMatch(
-      /Revérifié à \d{2}:\d{2} : vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication en échec ou élément manquant\)\. 1 écart toujours présent\./,
+      /Revérifié à \d{2}:\d{2}\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication en échec ou élément manquant\)\. 1 écart toujours présent\./,
     );
     expect(card).not.toMatch(/: aucun écart\./);
     expect(card.match(/<details/g)).toHaveLength(1);

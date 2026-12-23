@@ -230,7 +230,7 @@ describe("T26 — formulaire de modification d'une campagne en pause", () => {
     await as("a");
     const html = await editPage(ids.paused);
     expect(PAUSED_NOTE).toBe(
-      "Cette campagne est en pause : elle ne passera pas sur vos écrans tant que vous n'aurez pas cliqué sur « Reprendre ».",
+      "Cette campagne est en pause\u00a0: elle ne passera pas sur vos écrans tant que vous n'aurez pas cliqué sur « Reprendre ».",
     );
     expect(html).toMatch(new RegExp(`<p role="status" data-testid="campagne-en-pause"[^>]*>${PAUSED_NOTE}</p>`));
     expect(html).toMatch(/<button type="submit"[^>]*>Enregistrer la campagne<\/button>/);
@@ -269,7 +269,7 @@ describe("T26 — message après l'enregistrement (état lu en base)", () => {
     expect(await audits("campaign.resume")).toHaveLength(0);
     const html = await listPage({ enregistree: "modifiee-en-pause" });
     expect(html).toMatch(
-      /<p role="status" data-testid="campagne-enregistree"[^>]*>Campagne enregistrée\. Elle est toujours en pause : cliquez sur « Reprendre » pour la diffuser\.<\/p>/,
+      /<p role="status" data-testid="campagne-enregistree"[^>]*>Campagne enregistrée\. Elle est toujours en pause\u00a0: cliquez sur « Reprendre » pour la diffuser\.<\/p>/,
     );
     expect(html).not.toContain("Suivez ci-dessous la mise à jour de vos écrans");
   });

@@ -254,7 +254,7 @@ describe("QA heures de fermeture limites (commerçant)", () => {
         idle,
         form({ restaurantId: ids.montmartre, nom: "Montmartre", fermeture: input, espaceClientId: f.ids.A }),
       );
-      expect(result).toEqual({ status: "ok", message: `Enregistré : fermeture à ${stored}.` });
+      expect(result).toEqual({ status: "ok", message: `Enregistré\u00a0: fermeture à ${stored}.` });
       expect(await restaurantRow(ids.montmartre)).toMatchObject({ closingTime: stored });
     });
   }
@@ -283,7 +283,7 @@ describe("QA heures de fermeture limites (commerçant)", () => {
     const c = await client();
     expect(
       await c.enregistrerRestaurant(idle, form({ restaurantId: ids.bastille, nom: "Bastille", fermeture: "", espaceClientId: f.ids.A })),
-    ).toEqual({ status: "ok", message: "Enregistré : heure de fermeture effacée." });
+    ).toEqual({ status: "ok", message: "Enregistré\u00a0: heure de fermeture effacée." });
     expect(await restaurantRow(ids.bastille)).toMatchObject({ closingTime: null });
     await db().update(restaurants).set({ closingTime: "23:30" }).where(eq(restaurants.id, ids.bastille));
     const spaces = await c.enregistrerRestaurant(
@@ -363,9 +363,9 @@ describe("QA noms de restaurant limites", () => {
       ["", "Le nom du restaurant doit faire entre 1 et 100 caractères."],
       ["    ", "Le nom du restaurant doit faire entre 1 et 100 caractères."],
       ["é".repeat(101), "Le nom du restaurant doit faire entre 1 et 100 caractères."],
-      ["Bar\u0007Tabac", "Le nom du restaurant contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau."],
-      ["Bar\nTabac", "Le nom du restaurant contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau."],
-      ["Bar\u0000", "Le nom du restaurant contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau."],
+      ["Bar\u0007Tabac", "Le nom du restaurant contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau."],
+      ["Bar\nTabac", "Le nom du restaurant contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau."],
+      ["Bar\u0000", "Le nom du restaurant contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau."],
     ] as const) {
       expect(
         await c.enregistrerRestaurant(idle, form({ restaurantId: ids.montmartre, nom, fermeture: "", espaceClientId: f.ids.A })),
@@ -404,7 +404,7 @@ describe("QA noms de restaurant limites", () => {
     const a = await admin();
     expect(await a.creerRestaurant(idle, form({ clientId: f.ids.A, nom: "Gare\u0007" }))).toMatchObject({
       status: "error",
-      message: "Le nom du restaurant contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau.",
+      message: "Le nom du restaurant contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau.",
     });
     for (const clientId of [UNKNOWN_UUID, "", "x".repeat(5000), "a\u0000b"]) {
       expect(await a.creerRestaurant(idle, form({ clientId, nom: "Gare" })), clientId.slice(0, 20)).toMatchObject({
@@ -545,7 +545,7 @@ describe("QA attribution d'un écran : valeurs « idClient:idRestaurant » forg�
     }
     expect(
       (await a.attribuerEcran(idle, form({ ...base(), clientId: `${f.ids.A}:${ids.bastille}` }))) as { message: string },
-    ).toMatchObject({ message: "Ce client est désactivé : réactivez-le avant de lui attribuer un écran." });
+    ).toMatchObject({ message: "Ce client est désactivé\u00a0: réactivez-le avant de lui attribuer un écran." });
     expect(await screenRow(ids.libre)).toMatchObject({ clientId: null, restaurantId: null });
     expect(await db().select().from(jobs)).toEqual([]);
     const Page = (await import("@/app/admin/ecrans/[id]/page")).default;

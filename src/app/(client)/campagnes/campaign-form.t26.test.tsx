@@ -5,7 +5,7 @@
 // bouton, double clic sans double envoi, message honnête affiché. L'action
 // serveur est simulée : on vérifie ce que le formulaire lui envoie.
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, getDefaultNormalizer, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
@@ -55,12 +55,14 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+/** Texte exact, espace insécable comprise (la normalisation par défaut la change en espace ordinaire). */
+const EXACT = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
 describe("T26 — formulaire d'une campagne en pause", () => {
   it("en pause : encadré lisible (role=status) et vrai bouton « Enregistrer et diffuser » à côté de « Enregistrer »", () => {
     editForm(true);
     const note = screen.getByTestId("campagne-en-pause");
     expect(note).toHaveAttribute("role", "status");
-    expect(note).toHaveTextContent(fr["campaignForm.pausedNote"]);
+    expect(note.textContent).toContain(fr["campaignForm.pausedNote"]);
     const save = screen.getByRole("button", { name: "Enregistrer la campagne" });
     const resume = screen.getByRole("button", { name: "Enregistrer et diffuser" });
     expect(resume.tagName).toBe("BUTTON");
@@ -127,7 +129,7 @@ describe("T26 — formulaire d'une campagne en pause", () => {
     actions.enregistrerCampagne.mockResolvedValue({ status: "error", message, errors: {} } satisfies CampaignFormState);
     editForm(true);
     await user.click(screen.getByRole("button", { name: "Enregistrer et diffuser" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect((await screen.findByRole("alert")).textContent).toContain(message);
     expect(screen.getByTestId("campagne-en-pause")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Enregistrer et diffuser" })).toBeEnabled();
   });
@@ -136,6 +138,6 @@ describe("T26 — formulaire d'une campagne en pause", () => {
     editForm(true, "en");
     expect(screen.getByTestId("campagne-en-pause")).toHaveTextContent(en["campaignForm.pausedNote"]);
     expect(screen.getByRole("button", { name: en["campaignForm.saveAndResume"] })).toBeInTheDocument();
-    expect(screen.queryByText(fr["campaignForm.pausedNote"])).toBeNull();
+    expect(screen.queryByText(fr["campaignForm.pausedNote"], EXACT)).toBeNull();
   });
 });

@@ -211,15 +211,15 @@ describe("QA T16b1 — localizeMediaMessage", () => {
     [NOT_SENT_MESSAGE, "mediaError.notSent"],
     // Textes encore écrits en dur dans le moteur des médias : doivent rester
     // identiques au dictionnaire pour être retrouvés.
-    ["Ce fichier n'a pas pu être lu : réessayez ou choisissez un autre fichier.", "mediaError.invalidFile"],
-    ["Aucun fichier reçu : choisissez un fichier, puis réessayez.", "mediaError.noFile"],
+    ["Ce fichier n'a pas pu être lu\u00a0: réessayez ou choisissez un autre fichier.", "mediaError.invalidFile"],
+    ["Aucun fichier reçu\u00a0: choisissez un fichier, puis réessayez.", "mediaError.noFile"],
     ["Envoi interrompu.", "mediaError.interrupted"],
     ["Ce média est en cours de suppression.", "mediaError.beingDeleted"],
     [UPLOAD_IN_PROGRESS, "mediaError.stillUploading"],
     ["Vous avez changé d'espace dans un autre onglet. Rechargez la page.", "error.otherTab"],
-    ["Le fichier de ce média est introuvable sur le serveur : importez-le de nouveau.", "mediaError.fileMissing"],
+    ["Le fichier de ce média est introuvable sur le serveur\u00a0: importez-le de nouveau.", "mediaError.fileMissing"],
     [
-      "La vidéo n'a pas pu être convertie : le fichier semble abîmé. Importez-la de nouveau ou essayez un autre fichier.",
+      "La vidéo n'a pas pu être convertie\u00a0: le fichier semble abîmé. Importez-la de nouveau ou essayez un autre fichier.",
       "mediaError.videoBroken",
     ],
   ];

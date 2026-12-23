@@ -364,13 +364,13 @@ describe("T32 QA — campagnes", () => {
     await setA(false);
     await runAll();
     expect((await stateOfA(false)).suspendedText).toBe(
-      "2 campagnes suspendues (client désactivé) : elles reviendront à la réactivation.",
+      "2 campagnes suspendues (client désactivé)\u00a0: elles reviendront à la réactivation.",
     );
     // Le 13 décembre : la campagne « Fin le 12 » est terminée.
     const later = new Date("2026-12-13T09:00:00Z");
     at(later);
     expect((await stateOfA(false, later)).suspendedText).toBe(
-      "1 campagne suspendue (client désactivé) : elle reviendra à la réactivation.",
+      "1 campagne suspendue (client désactivé)\u00a0: elle reviendra à la réactivation.",
     );
     const change = await setA(true, later);
     expect(change.active).toBe(true);
@@ -774,7 +774,7 @@ describe("T32 QA — panne de Xibo", () => {
     await runAll();
     const st = await stateOfA(false);
     expect(st.kind).toBe("stopFailed");
-    expect(st.text).toMatch(/^Arrêt incomplet \(en échec : \d+\/\d+\)\./);
+    expect(st.text).toMatch(/^Arrêt incomplet \(en échec\u00a0: \d+\/\d+\)\./);
     const open = await b.handle.db
       .select()
       .from(alerts)
@@ -1018,7 +1018,7 @@ describe("T32 QA — réconciliation et isolation", () => {
     await setA(false, new Date(NOW.getTime() + 1000));
     const st = await stateOfA(false, new Date(NOW.getTime() + 1000));
     // A : 2 écrans + 1 campagne = 3 tâches ; B (1 écran + 1 campagne) jamais compté.
-    expect(st.text).toBe("Arrêt en cours sur les écrans (avancement : 0/3).");
+    expect(st.text).toBe("Arrêt en cours sur les écrans (avancement\u00a0: 0/3).");
     await runAll();
     expect(eventsOn(g(s2))).toEqual([]);
     expect(eventsOn(g(s1))).toEqual([]);

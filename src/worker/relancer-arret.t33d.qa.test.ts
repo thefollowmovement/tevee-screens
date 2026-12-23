@@ -147,7 +147,7 @@ describe("T33d QA — plusieurs écrans partis", () => {
     expect(alwaysOf(s1)).toEqual([]);
     const st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(st.text).toMatch(/en échec : 1\/2/);
+    expect(st.text).toMatch(/en échec\u00a0: 1\/2/);
     expect(st.text).toContain(ELSEWHERE_ONE);
     expect(await linksOf(b.ids.A)).toEqual([link(s2)]);
     await expectRefusedWithoutWrite();
@@ -171,7 +171,7 @@ describe("T33d QA — plusieurs écrans partis", () => {
     await setA(false, later(30_000));
     const st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: false });
-    expect(st.text).toMatch(/en échec : 2\/3/);
+    expect(st.text).toMatch(/en échec\u00a0: 2\/3/);
     expect(st.text).not.toContain(ELSEWHERE_ONE);
     expect(st.text).toContain(ELSEWHERE_ANY);
     const links = await linksOf(b.ids.A);

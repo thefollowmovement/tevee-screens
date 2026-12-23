@@ -147,7 +147,7 @@ async function stopFailedOn(...failing: ScreenRow[]) {
 }
 
 const RESUME_ELSEWHERE_FR =
-  "Remise en route incomplète (en échec : 2/2). Une alerte a été ouverte. 1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».";
+  "Remise en route incomplète (en échec\u00a0: 2/2). Une alerte a été ouverte. 1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo\u00a0: ouvrez sa page (lien ci-dessous) et utilisez « Réessayer ».";
 const RESUME_ELSEWHERE_EN =
   "Restart incomplete (failed: 2/2). An alert was opened. 1 screen that no longer belongs to this client wasn't cleaned up in Xibo: open its page (link below) and use “Try again”.";
 
@@ -184,7 +184,7 @@ describe("T33b — client actif, remise en route ratée sur un écran ensuite li
     await releaseSucceeds(s3);
     expect(aListOn(s3)).toBe(false);
     const st = await stateOf(b.ids.A, true);
-    expect(st.view.text).toBe("Remise en route incomplète (en échec : 1/2). Une alerte a été ouverte.");
+    expect(st.view.text).toBe("Remise en route incomplète (en échec\u00a0: 1/2). Une alerte a été ouverte.");
     expect(st.screensToCleanUp).toEqual([]);
   });
 
@@ -205,7 +205,7 @@ describe("T33b — client désactivé : liens vers les écrans partis à nettoye
     let st = await stateOf(b.ids.A, false);
     expect(st.view).toMatchObject({ kind: "stopFailed", canRetryStop: false });
     expect(st.view.text).toContain(
-      "2 écrans qui ne sont plus à ce client n'ont pas été nettoyés dans Xibo : ouvrez leur page (liens ci-dessous) et utilisez « Réessayer ». « Relancer l'arrêt » ne peut plus les toucher ; il sera proposé ensuite si besoin.",
+      "2 écrans qui ne sont plus à ce client n'ont pas été nettoyés dans Xibo\u00a0: ouvrez leur page (liens ci-dessous) et utilisez « Réessayer ». « Relancer l'arrêt » ne peut plus les toucher\u00a0; il sera proposé ensuite si besoin.",
     );
     // Ordre des tâches du suivi (créées dans la même transaction) : pas fixé entre les deux écrans.
     expect(st.screensToCleanUp.map((l) => l.href).sort()).toEqual([`/admin/ecrans/${s1.id}`, `/admin/ecrans/${s3.id}`].sort());
@@ -224,7 +224,7 @@ describe("T33b — client désactivé : liens vers les écrans partis à nettoye
     expect(st.screensToCleanUp).toEqual([
       { href: `/admin/ecrans/${s3.id}`, label: "Ouvrir la page de l'écran à nettoyer" },
     ]);
-    expect(st.view.text).toContain("1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo : ouvrez sa page (lien ci-dessous)");
+    expect(st.view.text).toContain("1 écran qui n'est plus à ce client n'a pas été nettoyé dans Xibo\u00a0: ouvrez sa page (lien ci-dessous)");
   });
 
   it("arrêt raté sur un écran encore au client : pas de lien (le bouton « Relancer l'arrêt » suffit)", async () => {

@@ -38,7 +38,7 @@ describe("T52 — fenêtre « Nouveau mot de passe initial »", () => {
     show();
     expect(screen.queryByRole("dialog")).toBeNull();
     await user.click(openButton());
-    const dialog = screen.getByRole("dialog", { name: "Nouveau mot de passe pour Léa ?" });
+    const dialog = screen.getByRole("dialog", { name: "Nouveau mot de passe pour Léa\u00a0?" });
     expect(dialog).toHaveAccessibleDescription(/lea@example\.com.*l'ancien mot de passe ne marchera plus.*déconnectée partout/);
     await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -55,7 +55,7 @@ describe("T52 — fenêtre « Nouveau mot de passe initial »", () => {
     await user.click(screen.getByRole("button", { name: "Oui, changer le mot de passe" }));
     expect(await screen.findByRole("button", { name: /^Changement….*Léa/ })).toBeDisabled();
     // Pendant l'envoi : la fenêtre est encore là, ses deux boutons sont inactifs.
-    const dialog = screen.getByRole("dialog", { name: "Nouveau mot de passe pour Léa ?" });
+    const dialog = screen.getByRole("dialog", { name: "Nouveau mot de passe pour Léa\u00a0?" });
     expect(within(dialog).getByRole("button", { name: "Changement…" })).toBeDisabled();
     expect(within(dialog).getByRole("button", { name: "Annuler" })).toBeDisabled();
     expect(Object.fromEntries(action.mock.calls[0]![1])).toEqual({ clientId: "client-a", userId: "u-lea" });

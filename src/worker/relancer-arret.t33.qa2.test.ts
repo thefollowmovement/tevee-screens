@@ -291,7 +291,7 @@ describe("T33 QA2 — écran rendu à A, ou réattribué pendant la désactivati
 
     const st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: true });
-    expect(st.text).toMatch(/en échec : 1\/4/);
+    expect(st.text).toMatch(/en échec\u00a0: 1\/4/);
 
     b.mock.clearFaults();
     expect(await retry()).toMatchObject({ status: "requested", screens: 2 });
@@ -313,7 +313,7 @@ describe("T33 QA2 — écran libéré + campagne encore en échec", () => {
       times: 10_000,
     });
     await stopFailedOnScreen3Only();
-    expect((await stateOf(b.ids.A)).text).toMatch(/en échec : 2\/4/);
+    expect((await stateOf(b.ids.A)).text).toMatch(/en échec\u00a0: 2\/4/);
     expect(campaignEventsOn(w.s1)).toHaveLength(1);
     expect(alwaysOf(w.s1)).toEqual([]);
     expect(expressEventsOn(w.s1)).toEqual([]);
@@ -333,7 +333,7 @@ describe("T33 QA2 — écran libéré + campagne encore en échec", () => {
 
     const st = await stateOf(b.ids.A);
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: true });
-    expect(st.text).toMatch(/en échec : 1\/4/);
+    expect(st.text).toMatch(/en échec\u00a0: 1\/4/);
 
     b.mock.clearFaults();
     const r = await retry();
@@ -443,7 +443,7 @@ describe("T33 QA2 — isolation A / B", () => {
 
     await stopFailedOnScreen3Only(b.ids.B, later(1000));
     const bState = await stateOf(b.ids.B);
-    expect(bState.text).toMatch(/en échec : 1\/3/);
+    expect(bState.text).toMatch(/en échec\u00a0: 1\/3/);
     expect(await stateOf(b.ids.A)).toMatchObject({ kind: "stopped", canRetryStop: false });
 
     const aJobs = await jobsOf(b.ids.A);

@@ -192,7 +192,7 @@ describe("T33 — écran qui n'appartient plus au client après un arrêt raté"
     await runAll();
     const failed = await stateOf(b.ids.A);
     expect(failed).toMatchObject({ kind: "stopFailed", canRetryStop: true });
-    expect(failed.text).toMatch(/en échec : 1\/4/);
+    expect(failed.text).toMatch(/en échec\u00a0: 1\/4/);
     expect(eventsOn(g(w.s1))).toEqual([]);
 
     // Xibo revient ; l'équipe Tevee libère l'écran 3 puis le donne à B.
@@ -208,7 +208,7 @@ describe("T33 — écran qui n'appartient plus au client après un arrêt raté"
     // A : la tâche ratée de l'écran 3 ne compte plus ; tout le reste est arrêté.
     const done = await stateOf(b.ids.A);
     expect(done).toMatchObject({ kind: "stopped", canRetryStop: false, active: false });
-    expect(done.text).toBe("Tout est arrêté sur les écrans du client : liste habituelle, campagnes et diffusion express.");
+    expect(done.text).toBe("Tout est arrêté sur les écrans du client\u00a0: liste habituelle, campagnes et diffusion express.");
     const count = (await allJobs()).length;
     expect(await retry(b.ctx.admin, b.ids.A, later(HOUR))).toEqual({ status: "notNeeded" });
     expect((await allJobs()).length).toBe(count);
@@ -231,7 +231,7 @@ describe("T33 — écran qui n'appartient plus au client après un arrêt raté"
     const st = await stateOf(b.ids.A);
     // Écran 1, campagne, express : encore en échec ; seul l'écran 3 ne compte plus.
     expect(st).toMatchObject({ kind: "stopFailed", canRetryStop: true });
-    expect(st.text).toMatch(/en échec : 3\/4/);
+    expect(st.text).toMatch(/en échec\u00a0: 3\/4/);
 
     expect(await retry()).toEqual({ status: "requested", screens: 1, campaigns: 1, express: 1 });
     await runAll();

@@ -109,7 +109,7 @@ describe("formulaire « Diffusion express »", () => {
     expect(data.get("fin")).toBe("duree");
     expect(data.get("dureeMinutes")).toBe("60");
     expect(data.has("heureFin")).toBe(false);
-    expect(await screen.findByRole("status")).toHaveTextContent(EXPRESS_LAUNCH_REQUESTED);
+    expect((await screen.findByRole("status")).textContent).toContain(EXPRESS_LAUNCH_REQUESTED);
   });
 
   it("« Tous les écrans » coche puis décoche les écrans prêts seulement", async () => {
