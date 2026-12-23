@@ -138,7 +138,8 @@ describe("QA T13b — échappement HTML sur la page", () => {
       expect(html).toContain("&lt;script&gt;alert(2)&lt;/script&gt;.jpg");
       expect(html).toContain("&lt;b&gt;gras&lt;/b&gt; &amp; &lt;a href=");
       // Le nom piégé apparaît aussi dans le libellé accessible du bouton, échappé.
-      expect(html).toMatch(/<span class="sr-only"> : Écran &lt;img/);
+      // (Espace insécable avant « : », rendue par React comme le caractère U+00A0 brut.)
+      expect(html).toContain('<span class="sr-only">\u00a0: Écran &lt;img src=x onerror=&quot;alert(1)&quot;&gt;</span>');
     } finally {
       await db().update(clients).set({ name: clientA!.name }).where(eq(clients.id, f.ids.A));
     }
