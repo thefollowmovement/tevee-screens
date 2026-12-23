@@ -4,20 +4,20 @@
 // « : ») et une tâche écrite après T100b (espace insécable) donnent la même
 // traduction ; en français, le libellé est montré tel qu'il a été écrit.
 import { describe, expect, it } from "vitest";
-import { translateAdmin, type AdminKey } from "@/i18n/admin";
+import { translateAdmin } from "@/i18n/admin";
 import type { Job } from "@/server/auth";
 import type { JobStep } from "@/server/db/schema";
 import { spaceVariants } from "@/test-utils/espaces";
 import { prepareJobView, SUSPEND_WORKER_LABELS } from "./prepare-status";
 
-const SKIPPED: readonly { key: AdminKey; stepKey: string; kind: "prepare" | "release" | "suspend" }[] = [
+const SKIPPED = [
   { key: "admin.prepare.skipped.collectOffline", stepKey: "collect", kind: "prepare" },
   { key: "admin.prepare.skipped.noPlaylist", stepKey: "playlist", kind: "release" },
   { key: "admin.prepare.skipped.noGroup", stepKey: "schedule", kind: "release" },
   { key: "admin.prepare.skipped.nothingToSync", stepKey: "collect", kind: "release" },
   { key: "admin.prepare.skipped.notConcerned", stepKey: "unschedule", kind: "suspend" },
   { key: "admin.prepare.skipped.notPrepared", stepKey: "unschedule", kind: "suspend" },
-];
+] as const;
 
 function job(kind: "prepare" | "release" | "suspend", steps: JobStep[]): Job {
   return {

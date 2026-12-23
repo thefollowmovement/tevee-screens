@@ -58,8 +58,8 @@ const FORMER_MOV =
 const TOO_LONG =
   "La vidéo est trop longue à préparer (plus de 13 min) : raccourcissez-la ou réduisez sa qualité, puis importez-la de nouveau.";
 const IN_USE = mediaInUseText([
-  { kind: "screen", name: "Vitrine : entrée" },
-  { kind: "campaign", name: "Soldes ?" },
+  { kind: "screen", id: "ecran-1", name: "Vitrine : entrée" },
+  { kind: "campaign", id: "campagne-1", name: "Soldes ?" },
 ]);
 
 describe("messages connus : même clé et même traduction sous les trois écritures", () => {

@@ -2,7 +2,7 @@
 // quelle que soit l'espace avant « ; : » (tâche déjà en base avec une espace
 // ordinaire, ou texte écrit plus tard avec une espace insécable).
 import { describe, expect, it } from "vitest";
-import { translate, type MessageKey } from "@/i18n";
+import { translate } from "@/i18n";
 import { spaceVariants } from "@/test-utils/espaces";
 import {
   CAPTURE_GAVE_UP_OFFLINE,
@@ -12,12 +12,12 @@ import {
   clientCaptureFailure,
 } from "./capture-errors";
 
-const KNOWN: readonly (readonly [string, MessageKey])[] = [
+const KNOWN = [
   [CAPTURE_GAVE_UP_OFFLINE, "capture.failed.offline"],
   [CAPTURE_TIMEOUT, "capture.failed.timeout"],
   [CAPTURE_TOO_OLD, "capture.failed.tooOld"],
   [CAPTURE_TOO_OLD_REPLACED, "capture.failed.tooOld"],
-];
+] as const;
 
 describe("clientCaptureFailure : même explication sous les trois écritures", () => {
   it("échecs connus", () => {

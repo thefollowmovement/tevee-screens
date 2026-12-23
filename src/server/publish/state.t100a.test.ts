@@ -19,7 +19,8 @@ import {
 } from "./state";
 
 type Status = "pending" | "running" | "succeeded" | "failed" | "waiting";
-const job = (status: Status, error: string | null, steps = [{ key: "sent", label: "sent", status: "failed" as const }]) => ({
+type Step = { key: string; label: string; status: "pending" | "running" | "succeeded" | "failed" | "waiting" | "skipped" };
+const job = (status: Status, error: string | null, steps: Step[] = [{ key: "sent", label: "sent", status: "failed" }]) => ({
   id: "j",
   status,
   steps,
