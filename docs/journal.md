@@ -2,6 +2,24 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-23 02:25 — Session automatique
+- J'ai repris la suite des espaces insécables (T100), coupée en deux : **T100a** (le code) et **T100b** (les textes). Cette session a fait T100a.
+- Tickets fusionnés (1) : **T100a** (commit de fusion cdbe033), en 2 tours : relecteur **APPROUVÉ**, QA **VALIDÉ**.
+  - Rien ne change à l'écran pour l'instant. C'est la préparation de T100b : l'application reconnaît certains de nos textes français par leur contenu (étapes de préparation d'un écran, messages de la médiathèque, refus de publication, captures, revérification « Écarts avec Xibo »…), pour les traduire en anglais ou montrer le bon message au commerçant. Maintenant, elle les reconnaît quelle que soit la sorte d'espace avant « ; », « : », « ? » ou « ! ». Les anciens textes déjà en base resteront donc bien reconnus quand T100b mettra des espaces insécables dans les textes.
+  - Au premier tour, le relecteur a trouvé un endroit oublié : la reprise automatique des vignettes faites « faute de place » cherchait en base le texte exact de l'étape. Corrigé au tour 2 et testé (une seule reprise, chez le bon client).
+  - La QA a cassé exprès le code 27 fois ; les tests l'ont vu à chaque fois (2 seulement après un test ajouté).
+  - Essai fait par la QA avec les textes de T100b : la reconnaissance marche, mais une quarantaine d'anciens tests (21 fichiers) attendent encore l'espace ordinaire mot pour mot. T100b sera donc un gros ticket de tests ; c'est noté au backlog.
+- **Vérification** : suite complète sur la version finale : 945 fichiers de tests, tous verts. La machine a redémarré seule deux fois pendant la session (vers 01:17 et 02:14) ; la seconde fois, 754 fichiers étaient déjà verts et le code n'avait pas changé, j'ai donc relancé seulement les 191 autres : verts. Lint, types et construction verts.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T100 découpé en T100a (code) et T100b (textes et tests).
+  - Vérification complète finie en deux morceaux après le redémarrage de 02:14 (le code n'avait pas changé entre les deux) ; noté au backlog.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : inchangées — celle du 2026-12-22 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul), les six de l'entrée du 2026-12-21 18:23, plus T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau (ce ticket ne parle pas à Xibo). Toujours valables : les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle.
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T100b** (espaces insécables, partie textes et tests), éligible sans vous.
+
 ## 2026-12-22 23:15 — Session automatique
 - Toujours rien d'« À faire » sans vous. J'ai lancé deux petits tickets de reprises en parallèle : un a été fusionné, l'autre est bloqué (mauvaise idée de départ, expliquée plus bas).
 - Tickets fusionnés (1) : **T99b** (commit de fusion 670220d), du premier coup : relecteur **APPROUVÉ**, QA **VALIDÉ**. Rien ne change pour le commerçant ni pour l'équipe : ce sont des tests et un script de préparation des données de test.
