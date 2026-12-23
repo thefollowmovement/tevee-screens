@@ -7,7 +7,7 @@ import type { Database } from "@/server/db";
 import type { Logger } from "./deps";
 import { createAlertNotifier, type AlertMailer } from "./notify";
 
-const PREFIX = "E-mail d'alerte : lecture des alertes impossible (";
+const PREFIX = "E-mail d'alerte\u00a0: lecture des alertes impossible (";
 const SUFFIX = ").";
 const mailer: AlertMailer = { send: async () => undefined };
 const wellFormed = (s: string) => s.isWellFormed() && !s.includes("�");

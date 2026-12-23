@@ -94,7 +94,7 @@ describe("T14m — alertes d'écran (src/worker/alerts.ts)", () => {
 
   it("« tâche en échec » (openJobFailedAlert) : détail technique coupé sans casser l'emoji", async () => {
     const jobId = "00000000-0000-4000-8000-000000000a14";
-    const { inner, expected } = straddling(`[tâche ${jobId}] Tâche « Publication d'un écran » en échec : `);
+    const { inner, expected } = straddling(`[tâche ${jobId}] Tâche « Publication d'un écran » en échec\u00a0: `);
     await openJobFailedAlert(b.deps, { id: jobId, type: "publish", clientId: b.ids.A, payload: {} }, inner);
     const [alert] = await alertsOf(JOB_FAILED_ALERT);
     expectClean(alert!.message, expected);
@@ -103,7 +103,7 @@ describe("T14m — alertes d'écran (src/worker/alerts.ts)", () => {
 
 describe("T14m — alertes de la synchro (src/worker/sync.ts)", () => {
   it("« Xibo injoignable » : détail de l'erreur coupé sans casser l'emoji", async () => {
-    const { inner, expected } = straddling("Xibo est injoignable : l'état des écrans n'est plus mis à jour. Détail : ");
+    const { inner, expected } = straddling("Xibo est injoignable\u00a0: l'état des écrans n'est plus mis à jour. Détail\u00a0: ");
     const xibo = {
       listDisplays: async () => {
         throw new Error(inner);

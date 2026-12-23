@@ -25,7 +25,7 @@ const envWith = (password = PASSWORD, user = USER, url = smtpUrl(password, user)
   ALERT_EMAIL_TO: "equipe@example.com",
   ALERT_EMAIL_FROM: "tevee-screens@example.com",
 });
-const PREFIX = "E-mail d'alerte : lecture des alertes impossible (";
+const PREFIX = "E-mail d'alerte\u00a0: lecture des alertes impossible (";
 const SUFFIX = ").";
 const MAX = 500;
 const mailer: AlertMailer = { send: async () => undefined };

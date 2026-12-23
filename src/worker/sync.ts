@@ -110,7 +110,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
     if (!Array.isArray(displays)) throw new Error("liste des écrans illisible");
   } catch (error) {
     const message = errorMessage(error);
-    logger.error(`Synchro des écrans impossible, rien n'est modifié ; nouvel essai au prochain tour. ${logNamedError(error)}`);
+    logger.error(`Synchro des écrans impossible, rien n'est modifié\u00a0; nouvel essai au prochain tour. ${logNamedError(error)}`);
     await raiseXiboUnreachable(deps, error);
     return { ok: false, error: message };
   }
@@ -119,7 +119,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
   const seen = new Map<number, XiboDisplay>();
   for (const d of displays) {
     if (validDisplay(d)) seen.set(d.displayId, d);
-    else logger.warn("Écran ignoré : identifiant absent ou invalide dans la réponse de Xibo.");
+    else logger.warn("Écran ignoré\u00a0: identifiant absent ou invalide dans la réponse de Xibo.");
   }
 
   // Valeurs calculées écran par écran : une valeur aberrante ne bloque jamais les autres.
@@ -134,7 +134,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
         lastSeenAt,
       };
     } catch (error) {
-      logger.warn(`Écran Xibo ${display.displayId} : valeurs illisibles (${logNamedError(error)}), état inconnu.`);
+      logger.warn(`Écran Xibo ${display.displayId}\u00a0: valeurs illisibles (${logNamedError(error)}), état inconnu.`);
       return { online: false, mediaStatus: null, lastSeenAt: null };
     }
   };
@@ -174,7 +174,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
         if (screen) written.push(screen.id);
         return true;
       } catch (error) {
-        logger.warn(`Écran Xibo ${displayId} : mise à jour impossible (${logNamedError(error)}), les autres continuent.`);
+        logger.warn(`Écran Xibo ${displayId}\u00a0: mise à jour impossible (${logNamedError(error)}), les autres continuent.`);
         if (screen) writeFailures.push({ ...screen, error: writeErrorDetail(error) });
         return false;
       }
@@ -247,7 +247,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
   if (inFuture > 0 && !clockSkewWarned.has(logger)) {
     clockSkewWarned.add(logger);
     logger.warn(
-      `Horloge du CMS Xibo déréglée : ${inFuture} écran(s) ont un dernier contact de plus de 5 min dans le futur (affichés hors ligne).`,
+      `Horloge du CMS Xibo déréglée\u00a0: ${inFuture} écran(s) ont un dernier contact de plus de 5 min dans le futur (affichés hors ligne).`,
     );
   } else if (inFuture === 0) {
     clockSkewWarned.delete(logger);
@@ -257,7 +257,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
   try {
     await resolveXiboUnreachable(deps);
   } catch (error) {
-    logger.error(`Alerte « Xibo injoignable » non fermée : ${logWriteErrorDetail(error)}`);
+    logger.error(`Alerte « Xibo injoignable » non fermée\u00a0: ${logWriteErrorDetail(error)}`);
   }
   await trackScreenWriteFailures(deps, result.written, result.writeFailures);
   // Alertes des écrans : jamais bloquantes pour la synchro.
@@ -265,7 +265,7 @@ export async function syncScreens(deps: SyncDeps): Promise<SyncResult> {
     const { opened } = await refreshScreenAlerts(deps, result.evaluated);
     if (opened > 0) logger.warn(`${opened} nouvelle(s) alerte(s) d'écran ouverte(s).`);
   } catch (error) {
-    logger.error(`Alertes des écrans non mises à jour : ${logNamedError(error)}`);
+    logger.error(`Alertes des écrans non mises à jour\u00a0: ${logNamedError(error)}`);
   }
   if (result.created > 0) logger.info(`${result.created} nouvel(aux) écran(s) détecté(s) dans Xibo, à attribuer.`);
   if (result.newlyMissing > 0) {
@@ -330,7 +330,7 @@ async function trackScreenWriteFailures(
           ),
         );
     } catch (error) {
-      deps.logger.error(`Alertes « écran non mis à jour » non fermées : ${logNamedError(error)}`);
+      deps.logger.error(`Alertes « écran non mis à jour » non fermées\u00a0: ${logNamedError(error)}`);
     }
   }
   for (const f of failed) {
@@ -350,7 +350,7 @@ async function trackScreenWriteFailures(
           targetId: f.id,
           details: { screenId: f.id, xiboDisplayId: f.xiboDisplayId, failures: state.count },
           message: truncateGraphemes(
-            `Écran Xibo ${f.xiboDisplayId} (« ${f.name} ») : mise à jour en base impossible pendant la synchro depuis ${state.count} tours de suite, son état affiché n'est plus à jour. Dernière erreur : ${f.error}`,
+            `Écran Xibo ${f.xiboDisplayId} (« ${f.name} »)\u00a0: mise à jour en base impossible pendant la synchro depuis ${state.count} tours de suite, son état affiché n'est plus à jour. Dernière erreur\u00a0: ${f.error}`,
             ALERT_MESSAGE_MAX_LENGTH,
           ),
         })
@@ -358,7 +358,7 @@ async function trackScreenWriteFailures(
       // Créée, ou déjà ouverte (worker redémarré) : pas de nouvel essai pour cette série.
       state.alerted = true;
     } catch (error) {
-      deps.logger.error(`Impossible d'enregistrer l'alerte de l'écran Xibo ${f.xiboDisplayId} : ${logNamedError(error)}`);
+      deps.logger.error(`Impossible d'enregistrer l'alerte de l'écran Xibo ${f.xiboDisplayId}\u00a0: ${logNamedError(error)}`);
     }
   }
 }
@@ -375,13 +375,13 @@ async function raiseXiboUnreachable(deps: Pick<SyncDeps, "db" | "logger">, error
         level: "critical",
         adminOnly: true,
         message: truncateGraphemes(
-          `Xibo est injoignable : l'état des écrans n'est plus mis à jour. Détail : ${detail}`,
+          `Xibo est injoignable\u00a0: l'état des écrans n'est plus mis à jour. Détail\u00a0: ${detail}`,
           ALERT_MESSAGE_MAX_LENGTH,
         ),
       })
       .onConflictDoNothing();
   } catch (dbError) {
-    deps.logger.error(`Impossible d'enregistrer l'alerte « Xibo injoignable » : ${logNamedError(dbError)}`);
+    deps.logger.error(`Impossible d'enregistrer l'alerte « Xibo injoignable »\u00a0: ${logNamedError(dbError)}`);
   }
 }
 
@@ -393,5 +393,5 @@ async function resolveXiboUnreachable(deps: Pick<SyncDeps, "db" | "logger" | "no
       and(eq(alerts.type, XIBO_UNREACHABLE_ALERT), eq(alerts.resolved, false), isNull(alerts.clientId)),
     )
     .returning({ id: alerts.id });
-  if (resolved.length > 0) deps.logger.info("Xibo répond de nouveau : alerte « Xibo injoignable » résolue.");
+  if (resolved.length > 0) deps.logger.info("Xibo répond de nouveau\u00a0: alerte « Xibo injoignable » résolue.");
 }

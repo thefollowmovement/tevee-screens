@@ -214,7 +214,7 @@ describe("le vrai worker écrit le nouveau texte ; alerte déjà ouverte avec l'
     expect(done.error).toBe(expected);
     const [alert] = await b.handle.db.select().from(alerts).where(eq(alerts.targetId, row.id));
     expect(alert!.type).toBe(JOB_FAILED_ALERT);
-    expect(alert!.message.endsWith(`: ${expected}`)).toBe(true);
+    expect(alert!.message).toBe(`[tâche ${row.id}] Tâche « ${jobTypeLabel(type)} » en échec${NBSP}: ${expected}`);
     expect(await notifier().run(b.deps)).toEqual({ sent: 1 });
     expect(sent).toBe(1);
   });

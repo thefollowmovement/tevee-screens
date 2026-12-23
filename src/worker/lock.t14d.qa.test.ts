@@ -104,7 +104,7 @@ describe("QA T14d — verrou : erreurs de connexion (sans serveur PostgreSQL)", 
     expect(result).toEqual({
       ok: false,
       message:
-        "Impossible de vérifier qu'aucun autre worker ne tourne sur cette base (connexion à la base impossible, code ECONNREFUSED) : arrêt.",
+        "Impossible de vérifier qu'aucun autre worker ne tourne sur cette base (connexion à la base impossible, code ECONNREFUSED)\u00a0: arrêt.",
     });
     if (!result.ok) expectNoCredentials(result.message, unreachableUrl);
     await new Promise((r) => setTimeout(r, 200));

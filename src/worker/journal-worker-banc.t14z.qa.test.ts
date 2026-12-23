@@ -124,7 +124,7 @@ describe("QA T14z — préparation d'écran refusée par Xibo (422 piégé)", ()
     expect(row.error).not.toContain("\\u001b");
     const [alert] = await jobAlerts(job.id);
     expect(alert?.message).toBe(
-      truncateGraphemes(`[tâche ${job.id}] Tâche « Préparation ou retrait d'un écran » en échec : ${error.message}`, ALERT_MESSAGE_MAX_LENGTH),
+      truncateGraphemes(`[tâche ${job.id}] Tâche « Préparation ou retrait d'un écran » en échec\u00a0: ${error.message}`, ALERT_MESSAGE_MAX_LENGTH),
     );
 
     // Journal : la ligne du runner contient la forme échappée et bornée, exactement.
@@ -180,7 +180,7 @@ describe("QA T14z — synchro des écrans, liste refusée (500 piégé)", () => 
     const [alert] = await b.handle.db.select().from(alerts).where(eq(alerts.type, "xibo_unreachable"));
     expect(alert?.message).toBe(
       truncateGraphemes(
-        `Xibo est injoignable : l'état des écrans n'est plus mis à jour. Détail : ${error.message}`,
+        `Xibo est injoignable\u00a0: l'état des écrans n'est plus mis à jour. Détail\u00a0: ${error.message}`,
         ALERT_MESSAGE_MAX_LENGTH,
       ),
     );

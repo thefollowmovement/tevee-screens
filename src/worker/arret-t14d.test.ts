@@ -130,7 +130,7 @@ describe("arrêt du worker avec un e-mail en cours (T14d)", () => {
     expect(smtp.state.delivered).toHaveLength(1);
     const rows = await alertRows(ids);
     expect(rows.every((a) => a.notifiedAt instanceof Date)).toBe(true);
-    expect(logText()).toMatch(/Arrêt : un e-mail d'alerte est en cours d'envoi, attente de 20 s au plus/);
+    expect(logText()).toMatch(/Arrêt\u00a0: un e-mail d'alerte est en cours d'envoi, attente de 20 s au plus/);
     expect(logText()).not.toMatch(/abandonné/);
     await new Promise((r) => setTimeout(r, 50));
     expect(guard.afterClose).toEqual([]);

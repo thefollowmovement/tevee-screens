@@ -60,7 +60,7 @@ describe("acquireWorkerLock", () => {
     const fake = fakeConnection({ locked: false });
     const result = await acquireWorkerLock(async () => fake.connection);
     expect(result).toEqual({ ok: false, message: LOCK_REFUSED_MESSAGE });
-    expect(LOCK_REFUSED_MESSAGE).toBe("Un autre worker tourne déjà sur cette base : arrêt.");
+    expect(LOCK_REFUSED_MESSAGE).toBe("Un autre worker tourne déjà sur cette base\u00a0: arrêt.");
     expect(fake.closed()).toBe(1);
   });
 
@@ -83,7 +83,7 @@ describe("acquireWorkerLock", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.message).toBe(
-      "Impossible de vérifier qu'aucun autre worker ne tourne sur cette base (connexion à la base impossible, code ECONNREFUSED) : arrêt.",
+      "Impossible de vérifier qu'aucun autre worker ne tourne sur cette base (connexion à la base impossible, code ECONNREFUSED)\u00a0: arrêt.",
     );
     expect(result.message).not.toContain(PASSWORD);
     expect(result.message).not.toContain("example.com");
@@ -95,7 +95,7 @@ describe("acquireWorkerLock", () => {
     expect(result).toEqual({
       ok: false,
       message:
-        "Impossible de vérifier qu'aucun autre worker ne tourne sur cette base (connexion à la base impossible) : arrêt.",
+        "Impossible de vérifier qu'aucun autre worker ne tourne sur cette base (connexion à la base impossible)\u00a0: arrêt.",
     });
     expect(fake.closed()).toBe(1);
   });

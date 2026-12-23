@@ -150,14 +150,14 @@ describe("QA T14za — sync.ts : écriture d'un écran en échec", () => {
   it("journal : une ligne sûre par tour ; alerte « écran non mis à jour » en base : erreur BRUTE (inchangée)", async () => {
     await breakScreen3();
     for (let i = 0; i < 3; i++) expect(await syncScreens(b.deps)).toMatchObject({ ok: true });
-    const warned = all().filter((m) => m.startsWith("Écran Xibo 3 : mise à jour impossible ("));
+    const warned = all().filter((m) => m.startsWith("Écran Xibo 3\u00a0: mise à jour impossible ("));
     expect(warned).toHaveLength(3);
     for (const line of warned) {
       expect(line.endsWith("), les autres continuent.")).toBe(true);
       expectOneSafeLine(line);
     }
     const [alert] = await b.handle.db.select().from(alerts).where(eq(alerts.type, SCREEN_WRITE_FAILED_ALERT));
-    expect(alert!.message).toContain("Dernière erreur : ");
+    expect(alert!.message).toContain("Dernière erreur\u00a0: ");
     expect(alert!.message).toContain(TRAP_RAW);
     expect(alert!.message).not.toContain(TRAP_LOGGED);
   });
@@ -174,7 +174,7 @@ describe("QA T14za — sync.ts : écriture d'un écran en échec", () => {
     );
     await b.handle.db.execute(sql`CREATE TRIGGER qa14za_alerte BEFORE UPDATE ON alerts FOR EACH ROW EXECUTE FUNCTION qa14za_alerte()`);
     expect(await syncScreens(b.deps)).toMatchObject({ ok: true });
-    const line = find("Alerte « Xibo injoignable » non fermée : ");
+    const line = find("Alerte « Xibo injoignable » non fermée\u00a0: ");
     expect(line).toContain(TRAP_LOGGED);
     expect(line!.endsWith("…")).toBe(true);
     expectOneSafeLine(line);
@@ -193,7 +193,7 @@ describe("QA T14za — alerts.ts", () => {
     d1.loggedIn = 0;
     d1.lastAccessed = Math.floor(Date.now() / 1000) - 3600;
     expect(await syncScreens(b.deps)).toMatchObject({ ok: true });
-    const line = find(`Alertes de l'écran ${b.ids.screen1} non mises à jour : `);
+    const line = find(`Alertes de l'écran ${b.ids.screen1} non mises à jour\u00a0: `);
     expectOneSafeLine(line);
     await expect(refreshScreenAlerts(b.deps, [b.ids.screen1])).resolves.toBeDefined();
   });
@@ -203,10 +203,10 @@ describe("QA T14za — alerts.ts", () => {
     const deps = { ...b.deps, db: brokenDb(() => runInNewContext(`new TypeError(${JSON.stringify(TRAP)})`)) };
     await expect(openJobFailedAlert(deps, job, "détail")).resolves.toBeUndefined();
     await expect(resolveJobAlerts(deps, job)).resolves.toBeUndefined();
-    const opened = find("Impossible d'enregistrer l'alerte de la tâche tache-qa : ");
+    const opened = find("Impossible d'enregistrer l'alerte de la tâche tache-qa\u00a0: ");
     expect(opened).toContain(`TypeError: ${TRAP_LOGGED}`);
     expectOneSafeLine(opened);
-    const resolved = find("Alertes de la tâche tache-qa non résolues : ");
+    const resolved = find("Alertes de la tâche tache-qa non résolues\u00a0: ");
     expect(resolved).toContain(`TypeError: ${TRAP_LOGGED}`);
     expectOneSafeLine(resolved);
   });

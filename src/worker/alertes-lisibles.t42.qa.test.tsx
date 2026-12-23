@@ -246,7 +246,7 @@ async function checkEverywhere(types: JobType[]) {
       const message = messages.find((m) => m.includes(row.targetId!))!;
       expect(message).toBe(teamAlertMessage(row.message));
       // Première phrase (avant le détail technique) : nom lisible, pas de nom interne.
-      const first = message.slice(0, message.indexOf(" : "));
+      const first = message.slice(0, message.indexOf("\u00a0: "));
       expect(first).toContain(`Tâche « ${jobTypeLabel(type)} » en échec`);
       expect(first).not.toMatch(INTERNAL_NAME);
       expect(first).not.toContain("worker");
@@ -255,7 +255,7 @@ async function checkEverywhere(types: JobType[]) {
   const mail = await sendMail();
   expect(mail.subject).not.toMatch(INTERNAL_NAME);
   for (const line of mail.text.split("\n").filter((l) => l.startsWith("  [tâche"))) {
-    expect(line.slice(0, line.indexOf(" : "))).not.toMatch(INTERNAL_NAME);
+    expect(line.slice(0, line.indexOf("\u00a0: "))).not.toMatch(INTERNAL_NAME);
   }
   for (const type of types) expect(mail.text).toContain(`] Tâche « ${jobTypeLabel(type)} » en échec`);
 
@@ -301,7 +301,7 @@ describe("QA T42 — chaque type de tâche en échec, de bout en bout", () => {
     for (const row of await openAlerts()) {
       const type = row.details.jobType as JobType;
       expect(row.level).toBe("critical");
-      expect(row.message).toMatch(new RegExp(`^\\[tâche ${row.targetId}\\] Tâche « ${jobTypeLabel(type)} » en échec sur une erreur interne de l'application : .*${LEAK} ${type}`));
+      expect(row.message).toMatch(new RegExp(`^\\[tâche ${row.targetId}\\] Tâche « ${jobTypeLabel(type)} » en échec sur une erreur interne de l'application\u00a0: .*${LEAK} ${type}`));
     }
     await checkEverywhere([...ALERTED, "reconcile"]);
   }, 60_000);

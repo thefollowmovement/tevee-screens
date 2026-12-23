@@ -22,7 +22,7 @@ async function lastHeartbeat(deps: HeartbeatDeps): Promise<Heartbeat | null> {
     const [row] = await deps.db.select().from(serviceHeartbeat).limit(1);
     return row && (!known || row.lastRunAt > known.lastRunAt) ? row : known;
   } catch (error) {
-    deps.logger.error(`Signe de vie illisible en base : ${logNamedError(error)}`);
+    deps.logger.error(`Signe de vie illisible en base\u00a0: ${logNamedError(error)}`);
     return known;
   }
 }
@@ -53,6 +53,6 @@ export async function recordHeartbeat(deps: HeartbeatDeps, syncOk: boolean): Pro
       .values({ id: 1, ...row })
       .onConflictDoUpdate({ target: serviceHeartbeat.id, set: row });
   } catch (error) {
-    deps.logger.error(`Signe de vie non enregistré : ${logNamedError(error)}`);
+    deps.logger.error(`Signe de vie non enregistré\u00a0: ${logNamedError(error)}`);
   }
 }

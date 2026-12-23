@@ -90,8 +90,11 @@ export function jobTypeLabel(type: unknown, locale: Locale = "fr"): string {
   return adminTemplate(locale, isJobType(type) ? JOB_TYPE_KEYS[type] : "admin.jobType.unknown");
 }
 
-/** Début du message d'une alerte « tâche en échec » ouverte avant T42 : « [tâche …] Tâche « publish » en échec[ sur une erreur interne du worker] : ». */
-const FORMER_JOB_FAILED_START = /^(\[tâche [^\]]*\] Tâche « )([a-z_]+)( » en échec)( sur une erreur interne du worker)?(?= : )/;
+/**
+ * Début du message d'une alerte « tâche en échec » ouverte avant T42 : « [tâche …] Tâche « publish » en échec[ sur une erreur interne du worker] : ».
+ * Espace avant « : » ordinaire (alertes déjà en base) ou insécable (T102c1) : les deux sont reconnues.
+ */
+const FORMER_JOB_FAILED_START = /^(\[tâche [^\]]*\] Tâche « )([a-z_]+)( » en échec)( sur une erreur interne du worker)?(?=[ \u00a0\u202f]: )/;
 
 /**
  * Message d'une alerte pour l'équipe Tevee (page et e-mail). Seul le début
