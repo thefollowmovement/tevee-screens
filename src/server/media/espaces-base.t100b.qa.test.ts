@@ -4,7 +4,7 @@
 // traduction (jamais le message vague) ; français : texte tel qu'enregistré ;
 // un autre client ne voit rien. Le texte écrit maintenant a l'espace insécable.
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { translate, type MessageKey } from "@/i18n";
+import { translate } from "@/i18n";
 import { createDataAccess, NotFoundError, type DataAccess, type Job } from "@/server/auth";
 import { jobs, media as mediaTable } from "@/server/db/schema";
 import { stateLabel } from "@/app/(client)/mediatheque/format";
@@ -55,7 +55,10 @@ async function failedMedia(clientId: string, name: string, type: Job["type"], er
   return row!;
 }
 
-const UPLOAD_CASES: [string, string, MessageKey][] = [
+/** Clés sans paramètre : leur texte anglais est connu à l'avance. */
+type UploadKey = "mediaError.videoBroken" | "mediaError.fileMissing" | "mediaError.videoTooLong";
+
+const UPLOAD_CASES: [string, string, UploadKey][] = [
   ["vidéo abîmée", VIDEO_UNREADABLE, "mediaError.videoBroken"],
   ["fichier introuvable", translate("fr", "mediaError.fileMissing"), "mediaError.fileMissing"],
   [
