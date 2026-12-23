@@ -220,7 +220,7 @@ describe("QA T87a — seconde relecture en panne : l'écran garde toujours quelq
     ignorePut();
     faultSecondCheck("expireTokens");
     expect(await edit(id, { mediaIds: [m2.id] }, () => expectShown(eventIds))).toMatchObject({ status: "failed", attempts: 3 });
-    expect((await openAlerts())[0]!.message).toContain("il a gardé : l'ancien visuel.");
+    expect((await openAlerts())[0]!.message).toContain("il a gardé\u00a0: l'ancien visuel.");
   });
 
   it.each([
@@ -370,8 +370,8 @@ describe("QA T87a — texte de l'alerte de l'équipe", () => {
     expect(open).toHaveLength(1);
     const text = open[0]!.message.split(" en échec : ")[1]!;
     expect(text).not.toMatch(JARGON);
-    expect(text).toMatch(/^Xibo n'a pas pris en compte la modification, il a gardé : .+\.$/);
-    return text.slice(text.indexOf(" : ") + 3, -1);
+    expect(text).toMatch(/^Xibo n'a pas pris en compte la modification, il a gardé\u00a0: .+\.$/);
+    return text.slice(text.indexOf("\u00a0: ") + 3, -1);
   };
   const reshape = (f: (seconds: number) => unknown) => {
     const list = b.xibo.listScheduleEvents.bind(b.xibo);
@@ -397,7 +397,7 @@ describe("QA T87a — texte de l'alerte de l'équipe", () => {
     ignorePut();
     await edit(id, { startDate: "2027-07-15", endDate: "2028-01-31", startTime: "08:00", endTime: "09:00" });
     expect(await detail()).toBe(
-      "l'ancien horaire (premier passage : début le 14/07/2027 17:00, fin le 14/07/2027 19:00, heure de Paris) et l'ancienne date de fin (31/12/2027)",
+      "l'ancien horaire (premier passage\u00a0: début le 14/07/2027 17:00, fin le 14/07/2027 19:00, heure de Paris) et l'ancienne date de fin (31/12/2027)",
     );
   });
 
@@ -408,7 +408,7 @@ describe("QA T87a — texte de l'alerte de l'équipe", () => {
       ignorePut();
       await edit(id, allDay("2027-11-15"));
       expect(await detail()).toBe(
-        `l'ancien horaire (premier passage : début le ${day.split("-").reverse().join("/")} 00:00, fin le ${next} 00:00, heure de Paris)`,
+        `l'ancien horaire (premier passage\u00a0: début le ${day.split("-").reverse().join("/")} 00:00, fin le ${next} 00:00, heure de Paris)`,
       );
       b.mock.clearFaults();
       await deleteCampaign(b.ctx.a, id, { data });
@@ -422,7 +422,7 @@ describe("QA T87a — texte de l'alerte de l'équipe", () => {
     // Le second écran refuse seul une première modification, puis les deux refusent la suivante.
     ignorePut(`/api/schedule/${eventIds[1]}`);
     expect((await edit(id, { screenIds: [s1.id, s3.id], startTime: "10:00" })).status).toBe("failed");
-    expect(await detail()).toBe("l'ancien horaire (premier passage : début le 01/12/2026 17:00, heure de Paris)");
+    expect(await detail()).toBe("l'ancien horaire (premier passage\u00a0: début le 01/12/2026 17:00, heure de Paris)");
     b.mock.clearFaults();
     ignorePut();
     await b.handle.db.delete(alerts);
@@ -441,7 +441,7 @@ describe("QA T87a — texte de l'alerte de l'équipe", () => {
       mode: "rotation", mediaIds: [m2.id], screenIds: [s1.id, s3.id],
     });
     expect(await detail()).toBe(
-      "l'ancien horaire (premier passage : début le 01/12/2026 17:00, fin le 01/12/2026 19:00, heure de Paris), " +
+      "l'ancien horaire (premier passage\u00a0: début le 01/12/2026 17:00, fin le 01/12/2026 19:00, heure de Paris), " +
         "les anciens jours (lundi, mardi, mercredi, jeudi, vendredi, samedi et dimanche), l'ancienne date de fin (31/12/2026), " +
         "l'ancienne priorité et l'ancien visuel",
     );

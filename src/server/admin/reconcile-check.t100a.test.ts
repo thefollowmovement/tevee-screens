@@ -55,7 +55,7 @@ describe("début « Vérification impossible : » retiré quelle que soit l'espa
 
   it("raison sans ce début (ou avec un début voisin) : citée telle quelle", () => {
     for (const reason of [
-      "Réconciliation : lecture des écrans à vérifier en échec.",
+      "Réconciliation\u00a0: lecture des écrans à vérifier en échec.",
       `Vérification impossible: ${REASON}`,
       `vérification impossible : ${REASON}`,
       `Vérification impossible\t: ${REASON}`,

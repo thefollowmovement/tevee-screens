@@ -122,7 +122,7 @@ describe("prepareJobView : suivi d'une préparation dans chaque langue", () => {
       status: "succeeded",
       finishedAt: new Date("2026-11-26T09:05:00Z"),
       steps: [
-        { key: "playlist", label: "Playlist de l'écran : aucune dans Xibo, rien à vider", status: "skipped" },
+        { key: "playlist", label: "Playlist de l'écran\u00a0: aucune dans Xibo, rien à vider", status: "skipped" },
         { key: "schedule", label: "Événements de l'ancien client retirés", status: "succeeded" },
       ],
     });

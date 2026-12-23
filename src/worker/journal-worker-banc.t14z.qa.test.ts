@@ -128,9 +128,9 @@ describe("QA T14z — préparation d'écran refusée par Xibo (422 piégé)", ()
     );
 
     // Journal : la ligne du runner contient la forme échappée et bornée, exactement.
-    const lines = b.logs.filter((l) => l.message.includes(`Tâche ${job.id} (prepare_screen) en erreur : `));
+    const lines = b.logs.filter((l) => l.message.includes(`Tâche ${job.id} (prepare_screen) en erreur\u00a0: `));
     expect(lines).toHaveLength(1);
-    expect(lines[0]!.message).toBe(`Tâche ${job.id} (prepare_screen) en erreur : ${logNamedError(error)}`);
+    expect(lines[0]!.message).toBe(`Tâche ${job.id} (prepare_screen) en erreur\u00a0: ${logNamedError(error)}`);
     expect(lines[0]!.message).toContain(String.raw`refus\n[worker] T`);
     expect(lines[0]!.message).toContain(String.raw`\u001b[2K\u202e\u2066\\zzz`);
     expect(lines[0]!.message.endsWith("…")).toBe(true);
@@ -155,7 +155,7 @@ describe("QA T14z — préparation d'écran, Xibo en panne (500 piégé) puis r�
     const row = await jobRow(job.id);
     expect(row.status).toBe("pending");
     expect(row.error).toBe(error.message);
-    expect(b.logs.filter((l) => l.message.includes(" en erreur : "))).toHaveLength(1);
+    expect(b.logs.filter((l) => l.message.includes(" en erreur\u00a0: "))).toHaveLength(1);
 
     await runAll();
     expect((await jobRow(job.id)).status).toBe("succeeded");

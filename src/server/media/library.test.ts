@@ -73,6 +73,7 @@ describe("messages des tâches pour le commerçant", () => {
     for (const error of [
       "Xibo est en erreur (code 500) sur POST /api/library.",
       "Erreur interne : l'équipe Tevee a été alertée.",
+      "Erreur interne\u00a0: l'équipe Tevee a été alertée.",
       "fetch failed",
       null,
     ]) {

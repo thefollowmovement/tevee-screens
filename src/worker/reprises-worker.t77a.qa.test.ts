@@ -85,7 +85,7 @@ describe("alerte d'un arrêt bloqué", () => {
     const message = alert!.message;
     // Accord strict (T80) : « retiré … événement » pour un seul numéro, « retirés … événements » pour plusieurs.
     const agreed =
-      /Déjà (?:retiré de cet écran : événement « toujours » n° ([0-9]+)|retirés de cet écran : événements « toujours » n° ([0-9]+(?:, [0-9]+)+))\./.exec(
+      /Déjà (?:retiré de cet écran\u00a0: événement « toujours » n° ([0-9]+)|retirés de cet écran\u00a0: événements « toujours » n° ([0-9]+(?:, [0-9]+)+))\./.exec(
         message,
       )!;
     const cited = (agreed[1] ?? agreed[2])!.split(", ").map(Number);
@@ -114,7 +114,7 @@ describe("alerte d'un arrêt bloqué", () => {
     await setActive(false);
     await drain();
     const [alert] = await openAlerts(PREPARE_SCREEN_ALERT);
-    expect(alert!.message).toContain(`Déjà retiré de cet écran : événement « toujours » n° ${own}.`);
+    expect(alert!.message).toContain(`Déjà retiré de cet écran\u00a0: événement « toujours » n° ${own}.`);
     expect(alert!.message).toContain("il n'a pas été supprimé"); // T79a : un seul événement, au singulier
     expect(await eventIds()).toEqual([odd]);
     expect((await sheet()).kind).toBe("stopFailed");

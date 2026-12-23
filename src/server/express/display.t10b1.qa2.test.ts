@@ -45,7 +45,7 @@ describe("QA T10b1 tour 2 — « Terminée » / « N'a pas pu être lancée » /
   });
 
   it("nouvel essai prévu après une erreur (tâche « en attente » avec un message) : « En préparation », aucun message d'échec", () => {
-    const retry = job({ status: "pending", error: "Erreur interne ; nouvel essai prévu." });
+    const retry = job({ status: "pending", error: "Erreur interne\u00a0; nouvel essai prévu." });
     expect(shown(b({}), retry)).toEqual({ status: "preparing", label: "En préparation", message: null });
     expect(shown(b({}), { ...retry, requestStatus: "pending", failureError: EXPRESS_MESSAGES.mediaNotReady })).toMatchObject({
       status: "preparing",

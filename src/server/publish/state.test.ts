@@ -121,7 +121,7 @@ describe("T08c : étapes et raison d'un refus", () => {
     );
     expect(failed(PUBLISH_MEDIA_NOT_READY("Menu")).message).toBe(PUBLISH_MEDIA_NOT_READY("Menu"));
     expect(failed(SCREEN_NOT_READY).message).toBe(SCREEN_NOT_READY);
-    for (const technical of [null, "Xibo a répondu 500", "Erreur interne ; nouvel essai prévu.", "Le média «  » est en cours"]) {
+    for (const technical of [null, "Xibo a répondu 500", "Erreur interne ; nouvel essai prévu.", "Erreur interne\u00a0; nouvel essai prévu.", "Le média «  » est en cours"]) {
       expect(failed(technical).message).toContain("n'a pas pu être envoyé");
     }
     expect(readableRefusal(PUBLISH_MEDIA_DELETING(""))).toBeNull();

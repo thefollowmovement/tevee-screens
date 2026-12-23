@@ -137,7 +137,7 @@ describe("T14z — media-ready : média en cours de conversion", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]!.level).toBe("info");
     expect(lines[0]!.message).toContain(`média Xibo n° 7 en cours de conversion (${TRAP_LOGGED}`);
-    expect(lines[0]!.message).toMatch(/…\) ; nouvel essai prévu\.$/);
+    expect(lines[0]!.message).toMatch(/…\)\u00a0; nouvel essai prévu\.$/);
     expectSafe(lines[0]!.message, LOG_VALUE_MAX_LENGTH + 1 + LOG_ERROR_MAX_LENGTH + 1);
   });
 });

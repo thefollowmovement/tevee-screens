@@ -182,11 +182,11 @@ export async function waitForMedia(
   const waited = now.getTime() - since.getTime();
   if (waited >= deps.config.mediaConversionWaitMs) {
     deps.logger.warn(
-      `Tâche ${job.id} (${job.type}) : média Xibo n° ${logValue(key)} toujours en cours de conversion après ${Math.round(waited / 60_000)} min ; abandon.`,
+      `Tâche ${job.id} (${job.type})\u00a0: média Xibo n° ${logValue(key)} toujours en cours de conversion après ${Math.round(waited / 60_000)} min\u00a0; abandon.`,
     );
     throw new JobRefusedError(messages.timeout);
   }
-  deps.logger.info(`Tâche ${job.id} (${job.type}) : média Xibo n° ${logValue(key)} en cours de conversion (${logError(error)}) ; nouvel essai prévu.`);
+  deps.logger.info(`Tâche ${job.id} (${job.type})\u00a0: média Xibo n° ${logValue(key)} en cours de conversion (${logError(error)})\u00a0; nouvel essai prévu.`);
   const remaining = deps.config.mediaConversionWaitMs - waited;
   return { status: "waiting", message: messages.waiting, retryInMs: Math.max(1, Math.min(deps.config.mediaConversionRecheckMs, remaining)) };
 }

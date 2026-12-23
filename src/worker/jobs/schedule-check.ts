@@ -179,7 +179,7 @@ export function keptForTeam(kept: readonly KeptValue[]): string[] {
   const lastDay = value("fin de répétition");
   const days = value("jours");
   return [
-    ...(hours.length > 0 ? [`l'ancien horaire (premier passage : ${hours.join(", ")}, heure de Paris)`] : []),
+    ...(hours.length > 0 ? [`l'ancien horaire (premier passage\u00a0: ${hours.join(", ")}, heure de Paris)`] : []),
     ...(recurrence ? [`l'ancienne répétition${RECURRENCE_NAMES.get(recurrence) ?? ""}`] : []),
     ...(days ? [`les anciens jours (${joinFrench(days.split(",").map((d) => DAY_NAMES[Number(d) - 1] ?? "?"))})`] : []),
     ...(lastDay ? [`l'ancienne date de fin (${wallText(lastDay).slice(0, 10)})`] : []),
@@ -190,4 +190,4 @@ export function keptForTeam(kept: readonly KeptValue[]): string[] {
 
 /** Phrase de l'alerte ; les répétitions (plusieurs écrans dans le même cas) sont retirées. */
 export const ignoredTeamText = (kept: readonly string[]) =>
-  `Xibo n'a pas pris en compte la modification, il a gardé : ${joinFrench([...new Set(kept)])}.`;
+  `Xibo n'a pas pris en compte la modification, il a gardé\u00a0: ${joinFrench([...new Set(kept)])}.`;

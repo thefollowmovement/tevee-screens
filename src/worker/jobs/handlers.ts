@@ -14,7 +14,7 @@ const syncHandler: JobHandler = {
   verifyUncertain: async () => "retry",
   async run({ deps }) {
     const result = await syncScreens(deps);
-    if (!result.ok) throw new JobRetryableError("Xibo est injoignable : synchronisation impossible pour le moment.");
+    if (!result.ok) throw new JobRetryableError("Xibo est injoignable\u00a0: synchronisation impossible pour le moment.");
     return { status: "succeeded" };
   },
 };

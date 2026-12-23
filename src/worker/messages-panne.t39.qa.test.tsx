@@ -263,6 +263,9 @@ describe("QA T39 — panne de Xibo : textes montrés au commerçant", () => {
       "TypeError: Cannot read properties of undefined (reading 'layoutId')",
       "Erreur interne : l'équipe Tevee a été alertée.",
       "La tâche a été interrompue plusieurs fois ; vérifier dans Xibo avant de la relancer.",
+      // T102a : les mêmes textes écrits aujourd'hui par le worker (espace insécable).
+      "Erreur interne\u00a0: l'équipe Tevee a été alertée.",
+      "La tâche a été interrompue plusieurs fois\u00a0; vérifier dans Xibo avant de la relancer.",
       "Un média de cet écran appartient à un autre client.",
       "Fichier invalide.",
       "Aucun fichier reçu.",

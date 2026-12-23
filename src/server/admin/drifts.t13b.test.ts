@@ -243,8 +243,8 @@ describe("reconcileCheckView", () => {
       text: "Vérification impossible\u00a0: Xibo n'a pas répondu, réessayez dans quelques minutes.",
     });
     expect(failed(null).text).toBe(RECONCILE_XIBO_FAILED);
-    expect(failed("Erreur interne : l'équipe Tevee a été alertée.").text).toBe(
-      "Vérification impossible\u00a0: Erreur interne : l'équipe Tevee a été alertée.",
+    expect(failed("Erreur interne\u00a0: l'équipe Tevee a été alertée.").text).toBe(
+      "Vérification impossible\u00a0: Erreur interne\u00a0: l'équipe Tevee a été alertée.",
     );
   });
 

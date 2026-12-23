@@ -229,7 +229,7 @@ describe("T90a — plusieurs écrans, un seul passage absent", () => {
       expectOldShown(absent, old);
     });
     expect(done).toMatchObject({ status: "failed", attempts: 3, error: CAMPAIGN_MESSAGES.failed });
-    expect((await openAlerts()).map((a) => a.message)).toEqual([expect.stringContaining("il a gardé : l'ancien visuel.")]);
+    expect((await openAlerts()).map((a) => a.message)).toEqual([expect.stringContaining("il a gardé\u00a0: l'ancien visuel.")]);
     const proofs = b.logs.filter((l) => l.message.includes("a ignoré la modification"));
     expect(proofs.length).toBeGreaterThan(0);
     for (const l of proofs) {

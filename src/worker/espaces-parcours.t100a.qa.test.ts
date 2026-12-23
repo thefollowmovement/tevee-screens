@@ -216,6 +216,8 @@ describe("préparation d'écran : étape « sautée » écrite par le worker (é
     expect(done.status).toBe("succeeded");
     const collect = done.steps.find((s) => s.key === "collect")!;
     expect(collect.status).toBe("skipped");
+    // T102a : texte du worker identique au dictionnaire, espace insécable comprise.
+    expect(collect.label).toBe(translateAdmin("fr", "admin.prepare.skipped.collectOffline"));
     // Texte en dur du worker, identique au dictionnaire d'aujourd'hui à l'espace près.
     expect(withSpaceBeforeSigns(collect.label, " ")).toBe(
       withSpaceBeforeSigns(translateAdmin("fr", "admin.prepare.skipped.collectOffline"), " "),

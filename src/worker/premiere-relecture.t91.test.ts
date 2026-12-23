@@ -170,7 +170,7 @@ describe("T91 — première relecture qui ne dit pas quel visuel est visé", () 
     const done = await edit(id, { mediaIds: [m2.id] }, () => expectOldShown(eventId, old));
     expect(done).toMatchObject({ status: "failed", attempts: 3, error: CAMPAIGN_MESSAGES.failed });
     expect(seen.second).toBe(3);
-    expect((await openAlerts()).map((a) => a.message)).toEqual([expect.stringContaining("il a gardé : l'ancien visuel.")]);
+    expect((await openAlerts()).map((a) => a.message)).toEqual([expect.stringContaining("il a gardé\u00a0: l'ancien visuel.")]);
 
     b.mock.clearFaults();
     expect(await edit(id, { mediaIds: [m2.id] })).toMatchObject(UP_TO_DATE);

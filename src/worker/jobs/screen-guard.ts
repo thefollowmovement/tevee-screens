@@ -35,12 +35,12 @@ export async function assertScreenStillOwned(run: Pick<JobRun, "job" | "deps">, 
     .from(screens)
     .where(eq(screens.id, screenId))
     .limit(1);
-  if (!row) throw new JobRefusedError("L'écran n'existe plus : tâche arrêtée.");
+  if (!row) throw new JobRefusedError("L'écran n'existe plus\u00a0: tâche arrêtée.");
   if (row.clientId !== run.job.clientId) {
     throw new JobRefusedError(
       run.job.clientId === null
-        ? "L'écran a été attribué entre-temps : nettoyage arrêté."
-        : "L'écran n'est plus attribué à ce client : tâche arrêtée.",
+        ? "L'écran a été attribué entre-temps\u00a0: nettoyage arrêté."
+        : "L'écran n'est plus attribué à ce client\u00a0: tâche arrêtée.",
     );
   }
 }
@@ -109,6 +109,6 @@ export async function raiseAdminAlert(
       message: truncateGraphemes(`${marker} ${message}`, ALERT_MESSAGE_MAX_LENGTH),
     });
   } catch (error) {
-    deps.logger.error(`Impossible d'enregistrer l'alerte de la tâche ${job.id} : ${logNamedError(error)}`);
+    deps.logger.error(`Impossible d'enregistrer l'alerte de la tâche ${job.id}\u00a0: ${logNamedError(error)}`);
   }
 }

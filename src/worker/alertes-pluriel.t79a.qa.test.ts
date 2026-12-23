@@ -72,7 +72,7 @@ describe("QA T79a — accords mélangés (cités ≠ déjà retirés)", () => {
     const message = await alertText();
     expect(message).toContain(`les événements « toujours » n° ${one}, ${two} diffusent encore la liste`);
     expect(message).toContain("Ils n'ont pas été supprimés.");
-    expect(message).toContain(`Déjà retiré de cet écran : événement « toujours » n° ${own}.`);
+    expect(message).toContain(`Déjà retiré de cet écran\u00a0: événement « toujours » n° ${own}.`);
     expect(message).not.toMatch(/Déjà retirés|Il n'a pas été supprimé|retirez-le/);
     expect(message).toContain("retirez ceux qui ne doivent plus passer");
   });
@@ -87,7 +87,7 @@ describe("QA T79a — accords mélangés (cités ≠ déjà retirés)", () => {
     await drain();
     const message = await alertText();
     expect(message).toContain(`l'événement « toujours » n° ${foreign} diffuse encore la liste de cet écran avec une mise en page que l'application ne reconnaît pas (n° ${layout.layoutId}). Il n'a pas été supprimé.`);
-    expect(message).toContain(`Déjà retirés de cet écran : événements « toujours » n° ${own}, ${duplicate}.`);
+    expect(message).toContain(`Déjà retirés de cet écran\u00a0: événements « toujours » n° ${own}, ${duplicate}.`);
     expect(message).not.toMatch(/Ils n'ont pas|retirez ceux|Déjà retiré de/);
     expect(message).not.toMatch(/\(s\)/);
   });

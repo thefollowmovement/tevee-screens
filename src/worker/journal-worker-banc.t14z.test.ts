@@ -83,9 +83,9 @@ describe("T14z — runner : erreur d'une tâche dans le journal", () => {
       },
     };
     expect(await runNextJob(b.deps, handlers)).toBe(true);
-    const line = lines("warn").find((m) => m.includes(" en erreur : "));
+    const line = lines("warn").find((m) => m.includes(" en erreur\u00a0: "));
     expect(line).toBeDefined();
-    expect(line).toContain(`Tâche ${row!.id} (publish) en erreur : TypeError: ${TRAP_LOGGED}`);
+    expect(line).toContain(`Tâche ${row!.id} (publish) en erreur\u00a0: TypeError: ${TRAP_LOGGED}`);
     expectSafe(line!);
     // Base : message habituel de la tâche, rien de la ligne du journal.
     expect((await jobRow(row!.id)).error).toBe(INTERNAL_ERROR_RETRY);
