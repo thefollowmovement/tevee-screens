@@ -405,7 +405,7 @@ describe("T32 QA2 — « toujours » partagé avec un autre écran : interventio
     expect(failedJob).toMatchObject({
       status: "failed",
       error:
-        "Arrêt de la diffusion de l'écran bloqué : l'équipe Tevee doit intervenir.",
+        "Arrêt de la diffusion de l'écran bloqué\u00a0: l'équipe Tevee doit intervenir.",
     });
     expect(failedJob!.attempts).toBeLessThanOrEqual(1);
     const manual = (await b.handle.db.select().from(alerts)).filter(

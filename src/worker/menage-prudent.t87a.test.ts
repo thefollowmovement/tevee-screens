@@ -233,7 +233,7 @@ describe("T87a — visuel peut-être ignoré, seconde relecture en panne", () =>
 
 /** L'alerte ouverte : même texte sur la page de l'équipe (deux langues) et dans l'e-mail ; rien pour les commerçants. */
 async function expectTeamAlert(kept: string) {
-  const text = `Xibo n'a pas pris en compte la modification, il a gardé : ${kept}.`;
+  const text = `Xibo n'a pas pris en compte la modification, il a gardé\u00a0: ${kept}.`;
   const [alert, ...others] = await openAlerts();
   expect(others).toEqual([]);
   expect(alert!.message.endsWith(` en échec : ${text}`), alert!.message).toBe(true);
@@ -248,7 +248,8 @@ async function expectTeamAlert(kept: string) {
     ALERT_EMAIL_FROM: "tevee-screens@example.com",
   });
   await createAlertNotifier({ config, mailer: { send: async (mail) => void sent.push(mail) } }).run(b.deps);
-  expect(sent.map((m) => m.text)).toEqual([expect.stringContaining(text)]);
+  // L'e-mail resserre les espaces (`safeMessage` de notify.ts) : l'insécable y devient une espace ordinaire.
+  expect(sent.map((m) => m.text)).toEqual([expect.stringContaining(text.replaceAll("\u00a0", " "))]);
   const mine = JSON.stringify(await loadClientAlerts(b.ctx.a, b.deps.now(), { data }));
   expect(mine).toContain(alert!.id);
   expect(mine).not.toMatch(/xibo|gardé|ancien/i);
@@ -256,13 +257,13 @@ async function expectTeamAlert(kept: string) {
 }
 
 describe("T87a — l'alerte de l'équipe Tevee dit ce que Xibo a gardé", () => {
-  const HOURS = "l'ancien horaire (premier passage : début le 01/12/2026 17:00, fin le 01/12/2026 19:00, heure de Paris)";
+  const HOURS = "l'ancien horaire (premier passage\u00a0: début le 01/12/2026 17:00, fin le 01/12/2026 19:00, heure de Paris)";
   const once = (day: string, startTime: string, endTime: string) =>
     ({ frequency: "once", startDate: day, endDate: day, startTime, endTime }) as const;
 
   it.each<[string, Partial<CampaignFormInput>, () => Partial<CampaignFormInput>, string]>([
     ["horaire", {}, () => MORNING, HOURS],
-    ["fin seule", {}, () => ({ endTime: "20:00" }), "l'ancien horaire (premier passage : fin le 01/12/2026 19:00, heure de Paris)"],
+    ["fin seule", {}, () => ({ endTime: "20:00" }), "l'ancien horaire (premier passage\u00a0: fin le 01/12/2026 19:00, heure de Paris)"],
     ["répétition", {}, () => ({ frequency: "once", endDate: "2026-12-01" }), "l'ancienne répétition (tous les jours)"],
     [
       "jours",
@@ -284,13 +285,13 @@ describe("T87a — l'alerte de l'équipe Tevee dit ce que Xibo a gardé", () => 
       "changement d'heure de mars",
       once("2027-03-28", "01:30", "05:00"),
       () => once("2027-03-28", "06:00", "07:00"),
-      "l'ancien horaire (premier passage : début le 28/03/2027 01:30, fin le 28/03/2027 05:00, heure de Paris)",
+      "l'ancien horaire (premier passage\u00a0: début le 28/03/2027 01:30, fin le 28/03/2027 05:00, heure de Paris)",
     ],
     [
       "changement d'heure d'octobre",
       once("2027-10-31", "02:30", "04:00"),
       () => once("2027-10-31", "06:00", "07:00"),
-      "l'ancien horaire (premier passage : début le 31/10/2027 02:30, fin le 31/10/2027 04:00, heure de Paris)",
+      "l'ancien horaire (premier passage\u00a0: début le 31/10/2027 02:30, fin le 31/10/2027 04:00, heure de Paris)",
     ],
   ])("campagne, %s", async (_t, first, second, kept) => {
     const { id } = await created({ screenIds: second().screenIds ?? [s1.id], ...first });

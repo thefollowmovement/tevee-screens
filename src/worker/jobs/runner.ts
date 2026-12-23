@@ -118,9 +118,9 @@ export type JobHandlers = Partial<Record<JobType, JobHandler>>;
 const ACTIVE = ["pending", "waiting", "running"] as const;
 
 export const INTERRUPTED_TOO_OFTEN =
-  "La tâche a été interrompue plusieurs fois ; vérifier dans Xibo avant de la relancer.";
-export const INTERNAL_ERROR_RETRY = "Erreur interne ; nouvel essai prévu.";
-export const INTERNAL_ERROR_FINAL = "Erreur interne : l'équipe Tevee a été alertée.";
+  "La tâche a été interrompue plusieurs fois\u00a0; vérifier dans Xibo avant de la relancer.";
+export const INTERNAL_ERROR_RETRY = "Erreur interne\u00a0; nouvel essai prévu.";
+export const INTERNAL_ERROR_FINAL = "Erreur interne\u00a0: l'équipe Tevee a été alertée.";
 
 /**
  * Prend le prochain job disponible (ou null). Ordre : date de création ; une
@@ -172,10 +172,10 @@ export async function claimNextJob(
 /** Raison pour laquelle un job ne doit pas être exécuté du tout (sinon null). */
 function refusal(job: Job, handlers: JobHandlers): string | null {
   if ((SYSTEM_JOB_TYPES as readonly string[]).includes(job.type) && job.createdByRole === "client") {
-    return "Tâche réservée à l'équipe Tevee, créée depuis un compte client : elle n'a pas été exécutée.";
+    return "Tâche réservée à l'équipe Tevee, créée depuis un compte client\u00a0: elle n'a pas été exécutée.";
   }
   if (job.createdByRole === "client" && !job.clientId) {
-    return "Tâche incohérente (créée par un client sans commerce) : elle n'a pas été exécutée.";
+    return "Tâche incohérente (créée par un client sans commerce)\u00a0: elle n'a pas été exécutée.";
   }
   if (!handlers[job.type]) {
     return "Ce type de tâche n'est pas encore pris en charge par le worker.";
@@ -234,7 +234,7 @@ export async function runNextJob(
       // Avec une condition supplémentaire, 0 ligne ne prouve pas la perte du bail : à l'appelant de voir.
       if (!extra) {
         leaseLost = true;
-        logger.warn(`Tâche ${job.id} : ${await whyLost()}, résultat non écrit.`);
+        logger.warn(`Tâche ${job.id}\u00a0: ${await whyLost()}, résultat non écrit.`);
       }
       return false;
     });
@@ -255,7 +255,7 @@ export async function runNextJob(
         .returning({ id: jobs.id });
       if (rows.length === 0) {
         leaseLost = true;
-        logger.warn(`Tâche ${job.id} : bail perdu (${await whyLost()}).`);
+        logger.warn(`Tâche ${job.id}\u00a0: bail perdu (${await whyLost()}).`);
         return false;
       }
       lease = next;
@@ -269,7 +269,7 @@ export async function runNextJob(
         .then((kept) => {
           if (!kept) clearInterval(timer);
         })
-        .catch((error: unknown) => logger.warn(`Tâche ${job.id} : bail non renouvelé (${logNamedError(error)}).`));
+        .catch((error: unknown) => logger.warn(`Tâche ${job.id}\u00a0: bail non renouvelé (${logNamedError(error)}).`));
     }, every);
     try {
       return await work();
@@ -294,7 +294,7 @@ export async function runNextJob(
     await openJobFailedAlert(
       deps,
       job,
-      internalError ? `${internalError}${uncertain ? " (résultat incertain : vérifier dans Xibo)" : ""}` : teamDetail,
+      internalError ? `${internalError}${uncertain ? " (résultat incertain\u00a0: vérifier dans Xibo)" : ""}` : teamDetail,
       { internal: internalError !== undefined },
     );
   };
@@ -316,13 +316,13 @@ export async function runNextJob(
 
   const refused = refusal(job, handlers);
   if (refused) {
-    logger.warn(`Tâche ${job.id} (${job.type}) refusée : ${refused}`);
+    logger.warn(`Tâche ${job.id} (${job.type}) refusée\u00a0: ${refused}`);
     await fail(refused);
     return true;
   }
 
   if (job.attempts >= deps.config.jobMaxAttempts) {
-    logger.warn(`Tâche ${job.id} (${job.type}) : nombre maximal de tentatives atteint, non relancée.`);
+    logger.warn(`Tâche ${job.id} (${job.type})\u00a0: nombre maximal de tentatives atteint, non relancée.`);
     await fail(INTERRUPTED_TOO_OFTEN, true);
     return true;
   }
@@ -347,7 +347,7 @@ export async function runNextJob(
     if (job.resultUncertain) {
       if (!handler.verifyUncertain) {
         await fail(
-          "La tâche s'est arrêtée sans savoir si Xibo a fait l'action : vérifier dans Xibo avant de la relancer.",
+          "La tâche s'est arrêtée sans savoir si Xibo a fait l'action\u00a0: vérifier dans Xibo avant de la relancer.",
           true,
         );
         return true;
@@ -393,7 +393,7 @@ async function handleError(
   fail: (message: string, uncertain?: boolean, internalError?: string, alert?: boolean, teamDetail?: string) => Promise<void>,
 ): Promise<void> {
   const { logger } = deps;
-  logger.warn(`Tâche ${job.id} (${job.type}) en erreur : ${logNamedError(error)}`);
+  logger.warn(`Tâche ${job.id} (${job.type}) en erreur\u00a0: ${logNamedError(error)}`);
   const failedSteps = steps.map((s) => (s.status === "running" ? { ...s, status: "failed" as const } : s));
 
   // Données refusées par la garde ou par le handler : définitif.

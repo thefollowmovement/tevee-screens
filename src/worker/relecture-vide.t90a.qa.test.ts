@@ -266,7 +266,7 @@ describe("QA T90a — plusieurs écrans dans des cas différents", () => {
     const job = await edit(id, { ...both, mediaIds: [m2.id], startTime: "08:00", endTime: "09:00" }, () => expectShown(eventIds));
     expect(job.status).toBe("failed");
     expect(target(absent)).toBe(old);
-    expect((await openAlerts())[0]!.message).toContain("il a gardé : l'ancien horaire");
+    expect((await openAlerts())[0]!.message).toContain("il a gardé\u00a0: l'ancien horaire");
   });
 
   it("les passages des deux écrans ont disparu : recréés, un par écran", async () => {

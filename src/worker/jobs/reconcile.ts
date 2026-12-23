@@ -61,7 +61,7 @@ export const reconcileHandler: JobHandler = {
 
     const result = await run.withLeaseHeartbeat(() => reconcileScreens(deps, { screenIds: [screen.id] }));
     // Liste des écrans illisible (base) : erreur interne, jamais un faux « pas prêt ».
-    if (result.readFailed) throw new Error("Réconciliation : lecture des écrans à vérifier en échec.");
+    if (result.readFailed) throw new Error("Réconciliation\u00a0: lecture des écrans à vérifier en échec.");
     const outcome = result.outcomes.find((o) => o.screenId === screen.id);
     if (!outcome) return finish(run, { outcome: "not_ready" });
     if (outcome.status === "failed") return { status: "failed", message: RECONCILE_XIBO_FAILED };

@@ -141,14 +141,14 @@ export function isScreenLayout(
 }
 
 /** Message de la tâche (visible du client) quand l'équipe Tevee doit intervenir. */
-export const PREPARATION_BLOCKED = "Préparation de l'écran bloquée : l'équipe Tevee doit intervenir.";
+export const PREPARATION_BLOCKED = "Préparation de l'écran bloquée\u00a0: l'équipe Tevee doit intervenir.";
 /**
  * Début du détail technique (alerte admin seulement) quand Xibo ne dit pas
  * quels groupes vise un événement. Le client, lui, voit `PREPARATION_BLOCKED`.
  */
-export const EVENTS_WITHOUT_GROUPS = "Réponse Xibo sans groupes d'écrans : nettoyage impossible, vérifier à la main.";
+export const EVENTS_WITHOUT_GROUPS = "Réponse Xibo sans groupes d'écrans\u00a0: nettoyage impossible, vérifier à la main.";
 /** Message de la tâche quand l'écran a été supprimé de Xibo. */
-export const DISPLAY_GONE = "L'écran n'existe plus dans Xibo : préparation impossible.";
+export const DISPLAY_GONE = "L'écran n'existe plus dans Xibo\u00a0: préparation impossible.";
 /** Type des alertes admin créées par cette tâche. */
 export const PREPARE_SCREEN_ALERT = "prepare_screen_blocked";
 
@@ -184,7 +184,7 @@ export const SUSPEND_NOT_CONCERNED = SUSPEND_WORKER_LABELS.notConcerned;
 const SUSPEND_NOT_PREPARED = SUSPEND_WORKER_LABELS.notPrepared;
 
 const COLLECT_SKIPPED_OFFLINE =
-  "Synchronisation de l'écran : sautée, écran hors ligne (il récupérera son contenu à sa reconnexion)";
+  "Synchronisation de l'écran\u00a0: sautée, écran hors ligne (il récupérera son contenu à sa reconnexion)";
 
 /** Étapes affichées dans l'interface, écrites au fil de l'eau. */
 class StepTracker<K extends string> {
@@ -248,7 +248,7 @@ async function renameIfPossible(c: Ctx, what: string, action: () => Promise<void
     await action();
   } catch (error) {
     if (!(error instanceof XiboError) || error instanceof XiboUnavailableError) throw error;
-    c.run.deps.logger.warn(`Tâche ${c.run.job.id} : ${what} non renommé (${logNamedError(error)}), on continue.`);
+    c.run.deps.logger.warn(`Tâche ${c.run.job.id}\u00a0: ${what} non renommé (${logNamedError(error)}), on continue.`);
   }
 }
 
@@ -330,7 +330,7 @@ async function findLayoutForPlaylist(
 
 async function readAlwaysDayPart(xibo: XiboClient): Promise<XiboDayPart> {
   const always = (await xibo.listDayParts()).find((d) => isXiboOne(d.isAlways));
-  if (!always) throw new JobRefusedError("Le créneau « Always » est introuvable dans Xibo : préparation impossible.");
+  if (!always) throw new JobRefusedError("Le créneau « Always » est introuvable dans Xibo\u00a0: préparation impossible.");
   return always;
 }
 
@@ -417,7 +417,7 @@ async function pendingExpressCampaigns(c: Ctx, folderId: number): Promise<Set<nu
     )
     .orderBy(desc(expressBroadcasts.createdAt), desc(expressBroadcasts.id))
     .limit(PENDING_EXPRESS_MAX);
-  const warn = (message: string) => deps.logger.warn(`Tâche ${job.id} : ${message}`);
+  const warn = (message: string) => deps.logger.warn(`Tâche ${job.id}\u00a0: ${message}`);
   const ids = new Set<number>();
   for (const { id } of rows) for (const campaignId of await expressCampaignIds(c.xibo, folderId, id, warn)) ids.add(campaignId);
   return ids;
@@ -451,7 +451,7 @@ async function withPendingExpress(
   const kept = unknown.filter((e) => campaignIds.has(readXiboId(e.event.campaignId)!)).map((e) => readXiboId(e.event.eventId)!);
   if (kept.length === 0) return allowed;
   c.run.deps.logger.warn(
-    `Tâche ${c.run.job.id} : ${agree(kept.length, "passage Xibo", "passages Xibo")} n° ${kept.join(", ")} d'une diffusion express du client pas encore ${agree(kept.length, "retiré", "retirés")}, laissé${kept.length > 1 ? "s" : ""} au retrait automatique.`,
+    `Tâche ${c.run.job.id}\u00a0: ${agree(kept.length, "passage Xibo", "passages Xibo")} n° ${kept.join(", ")} d'une diffusion express du client pas encore ${agree(kept.length, "retiré", "retirés")}, laissé${kept.length > 1 ? "s" : ""} au retrait automatique.`,
   );
   return new Set([...allowed, ...kept]);
 }
@@ -492,7 +492,7 @@ async function eventsOfGroup(xibo: XiboClient, displayGroupId: number): Promise<
       PREPARATION_BLOCKED,
       `${EVENTS_WITHOUT_GROUPS} Xibo a renvoyé ${withoutGroups.length} ${agree(withoutGroups.length, "événement", "événements")} sans la liste (lisible) des groupes d'écrans visés (n° ${withoutGroups
         .map((e) => e.eventId)
-        .join(", ")}) en lisant le groupe n° ${displayGroupId} : ${agree(withoutGroups.length, "il n'a pas été supprimé", "ils n'ont pas été supprimés")}. Vérifier le planning de cet écran dans Xibo.`,
+        .join(", ")}) en lisant le groupe n° ${displayGroupId}\u00a0: ${agree(withoutGroups.length, "il n'a pas été supprimé", "ils n'ont pas été supprimés")}. Vérifier le planning de cet écran dans Xibo.`,
     );
   }
   return events
@@ -526,7 +526,7 @@ function planEvents(
   if (unreadable.length > 0) {
     throw new ManualInterventionError(
       PREPARATION_BLOCKED,
-      `Xibo a renvoyé ${unreadable.length} événement(s) au numéro illisible sur le groupe n° ${displayGroupId} : ils n'ont pas été supprimés. Vérifier le planning de cet écran dans Xibo.`,
+      `Xibo a renvoyé ${unreadable.length} événement(s) au numéro illisible sur le groupe n° ${displayGroupId}\u00a0: ils n'ont pas été supprimés. Vérifier le planning de cet écran dans Xibo.`,
     );
   }
   const read = events.map((e) => ({ ...e, id: readXiboId(e.event.eventId)! }));
@@ -546,7 +546,7 @@ function planEvents(
   if (shared.length > 0) {
     throw new ManualInterventionError(
       PREPARATION_BLOCKED,
-      `Événement(s) Xibo n° ${shared.map((e) => e.id).join(", ")} : vise(nt) cet écran (groupe n° ${displayGroupId}) et d'autres écrans. Aucun de ces événements n'a été supprimé. Dans Xibo, retirez cet écran de ces événements, puis relancez la préparation.`,
+      `Événement(s) Xibo n° ${shared.map((e) => e.id).join(", ")}\u00a0: vise(nt) cet écran (groupe n° ${displayGroupId}) et d'autres écrans. Aucun de ces événements n'a été supprimé. Dans Xibo, retirez cet écran de ces événements, puis relancez la préparation.`,
     );
   }
   return { own: own?.event, toDelete: toDelete.map((e) => e.id) };
@@ -642,7 +642,7 @@ async function detachFromOldGroups(c: Ctx, displayGroupId: number): Promise<void
 async function removeStaleLayout(c: Ctx, stale: StaleLayout, current: XiboLayout): Promise<void> {
   const { xibo, run } = c;
   if (stale.layoutId === current.layoutId) return;
-  const kept = (why: string) => run.deps.logger.warn(`Tâche ${run.job.id} : ancien layout n° ${stale.layoutId} conservé, ${why}.`);
+  const kept = (why: string) => run.deps.logger.warn(`Tâche ${run.job.id}\u00a0: ancien layout n° ${stale.layoutId} conservé, ${why}.`);
   if (stale.campaignId === null) return kept("sa campagne propre n'est pas connue");
   if (stale.campaignId === current.campaignId) {
     return kept(`il a la même campagne (n° ${stale.campaignId}) que le layout actuel n° ${current.layoutId}`);
@@ -656,7 +656,7 @@ async function removeStaleLayout(c: Ctx, stale: StaleLayout, current: XiboLayout
   const remaining = events.filter((e) => readXiboId(e.campaignId) === campaignId);
   if (remaining.length > 0) {
     run.deps.logger.warn(
-      `Tâche ${run.job.id} : ancien layout n° ${stale.layoutId} conservé, encore planifié ailleurs (${remaining.length} événement(s)).`,
+      `Tâche ${run.job.id}\u00a0: ancien layout n° ${stale.layoutId} conservé, encore planifié ailleurs (${remaining.length} événement(s)).`,
     );
     return;
   }
@@ -849,7 +849,7 @@ async function release(c: Ctx) {
     await emptyPlaylist(c, playlist);
     await steps.done("playlist");
   } else {
-    await steps.skip("playlist", "Playlist de l'écran : aucune dans Xibo, rien à vider");
+    await steps.skip("playlist", "Playlist de l'écran\u00a0: aucune dans Xibo, rien à vider");
   }
 
   await steps.start("schedule");
@@ -857,7 +857,7 @@ async function release(c: Ctx) {
     for (const eventId of plan.toDelete) await ignoreNotFound(() => xibo.deleteScheduleEvent(eventId));
     await steps.done("schedule");
   } else {
-    await steps.skip("schedule", "Événements : aucun groupe d'écrans dans Xibo, rien à retirer");
+    await steps.skip("schedule", "Événements\u00a0: aucun groupe d'écrans dans Xibo, rien à retirer");
   }
 
   await steps.start("collect");
@@ -865,7 +865,7 @@ async function release(c: Ctx) {
     await xibo.collectNow(group.displayGroupId);
     await steps.done("collect");
   } else {
-    await steps.skip("collect", group ? COLLECT_SKIPPED_OFFLINE : "Synchronisation de l'écran : rien à synchroniser");
+    await steps.skip("collect", group ? COLLECT_SKIPPED_OFFLINE : "Synchronisation de l'écran\u00a0: rien à synchroniser");
   }
 }
 
@@ -890,13 +890,13 @@ function isAlwaysLayoutEvent({ event: e, groups }: GroupEvent, displayGroupId: n
 }
 
 /** T32 : message de la tâche d'arrêt quand l'équipe Tevee doit intervenir (jamais « arrêté »). */
-export const SUSPEND_BLOCKED = "Arrêt de la diffusion de l'écran bloqué : l'équipe Tevee doit intervenir.";
+export const SUSPEND_BLOCKED = "Arrêt de la diffusion de l'écran bloqué\u00a0: l'équipe Tevee doit intervenir.";
 
 /** T77a : phrase de l'alerte, vide si cette tentative n'a encore rien retiré. */
 const alreadyRemoved = (removed: GroupEvent[]) =>
   removed.length === 0
     ? ""
-    : ` ${agree(removed.length, "Déjà retiré de cet écran : événement", "Déjà retirés de cet écran : événements")} « toujours » n° ${removed.map((e) => readXiboId(e.event.eventId)).join(", ")}.`;
+    : ` ${agree(removed.length, "Déjà retiré de cet écran\u00a0: événement", "Déjà retirés de cet écran\u00a0: événements")} « toujours » n° ${removed.map((e) => readXiboId(e.event.eventId)).join(", ")}.`;
 
 /**
  * Retire ces événements « toujours » de l'écran. Tout est vérifié AVANT la
@@ -910,7 +910,7 @@ async function removeAlwaysEvents(c: Ctx, displayGroupId: number, own: GroupEven
   if (unreadable.length > 0) {
     throw new ManualInterventionError(
       SUSPEND_BLOCKED,
-      `Xibo a renvoyé ${unreadable.length} ${agree(unreadable.length, "événement", "événements")} « toujours » au numéro illisible sur le groupe n° ${displayGroupId} : ${agree(unreadable.length, "il n'a pas été supprimé", "ils n'ont pas été supprimés")}.${alreadyRemoved(removed)} Retirer à la main la diffusion permanente de cet écran (client désactivé).`,
+      `Xibo a renvoyé ${unreadable.length} ${agree(unreadable.length, "événement", "événements")} « toujours » au numéro illisible sur le groupe n° ${displayGroupId}\u00a0: ${agree(unreadable.length, "il n'a pas été supprimé", "ils n'ont pas été supprimés")}.${alreadyRemoved(removed)} Retirer à la main la diffusion permanente de cet écran (client désactivé).`,
     );
   }
   // Diffusion permanente qui vise aussi d'autres écrans : la supprimer les
@@ -921,8 +921,8 @@ async function removeAlwaysEvents(c: Ctx, displayGroupId: number, own: GroupEven
       SUSPEND_BLOCKED,
       agree(
         shared.length,
-        `Client désactivé : l'événement « toujours » n° ${shared.map((e) => String(e.event.eventId)).join(", ")} de cet écran (groupe n° ${displayGroupId}) vise aussi d'autres écrans. Il n'a pas été supprimé : la liste est encore diffusée.${alreadyRemoved(removed)} Dans Xibo, retirez cet écran de cet événement (ou l'événement s'il n'a rien à faire ailleurs), puis réactivez et désactivez le client.`,
-        `Client désactivé : les événements « toujours » n° ${shared.map((e) => String(e.event.eventId)).join(", ")} de cet écran (groupe n° ${displayGroupId}) visent aussi d'autres écrans. Ils n'ont pas été supprimés : la liste est encore diffusée.${alreadyRemoved(removed)} Dans Xibo, retirez cet écran de ces événements (ou les événements qui n'ont rien à faire ailleurs), puis réactivez et désactivez le client.`,
+        `Client désactivé\u00a0: l'événement « toujours » n° ${shared.map((e) => String(e.event.eventId)).join(", ")} de cet écran (groupe n° ${displayGroupId}) vise aussi d'autres écrans. Il n'a pas été supprimé\u00a0: la liste est encore diffusée.${alreadyRemoved(removed)} Dans Xibo, retirez cet écran de cet événement (ou l'événement s'il n'a rien à faire ailleurs), puis réactivez et désactivez le client.`,
+        `Client désactivé\u00a0: les événements « toujours » n° ${shared.map((e) => String(e.event.eventId)).join(", ")} de cet écran (groupe n° ${displayGroupId}) visent aussi d'autres écrans. Ils n'ont pas été supprimés\u00a0: la liste est encore diffusée.${alreadyRemoved(removed)} Dans Xibo, retirez cet écran de ces événements (ou les événements qui n'ont rien à faire ailleurs), puis réactivez et désactivez le client.`,
       ),
     );
   }
@@ -952,7 +952,7 @@ async function unsavedAlwaysEvents(c: Ctx, others: GroupEvent[], removed: GroupE
   const layouts = rows.map(layoutFromUsage);
   if (others.some((e) => readXiboId(e.event.campaignId) === null)) {
     throw new XiboUnexpectedResponseError(
-      "Réponse inattendue de Xibo pour GET /schedule : événement « toujours » sans campagne lisible.",
+      "Réponse inattendue de Xibo pour GET /schedule\u00a0: événement « toujours » sans campagne lisible.",
       { operation: "GET /schedule" },
     );
   }
@@ -969,8 +969,8 @@ async function unsavedAlwaysEvents(c: Ctx, others: GroupEvent[], removed: GroupE
       SUSPEND_BLOCKED,
       agree(
         foreign.length,
-        `Client désactivé : l'événement « toujours » n° ${eventIds} diffuse encore la liste de cet écran avec ${layouts}. Il n'a pas été supprimé.${alreadyRemoved(removed)} Dans Xibo, retirez-le s'il ne doit plus passer, puis relancez l'arrêt.`,
-        `Client désactivé : les événements « toujours » n° ${eventIds} diffusent encore la liste de cet écran avec ${layouts}. Ils n'ont pas été supprimés.${alreadyRemoved(removed)} Dans Xibo, retirez ceux qui ne doivent plus passer, puis relancez l'arrêt.`,
+        `Client désactivé\u00a0: l'événement « toujours » n° ${eventIds} diffuse encore la liste de cet écran avec ${layouts}. Il n'a pas été supprimé.${alreadyRemoved(removed)} Dans Xibo, retirez-le s'il ne doit plus passer, puis relancez l'arrêt.`,
+        `Client désactivé\u00a0: les événements « toujours » n° ${eventIds} diffusent encore la liste de cet écran avec ${layouts}. Ils n'ont pas été supprimés.${alreadyRemoved(removed)} Dans Xibo, retirez ceux qui ne doivent plus passer, puis relancez l'arrêt.`,
       ),
     );
   }
@@ -1009,7 +1009,7 @@ async function suspend(c: Ctx) {
     await steps.skip(SUSPEND_STEP_KEY, SUSPEND_NOT_PREPARED);
   } else {
     run.deps.logger.warn(
-      `Tâche ${run.job.id} : client désactivé, diffusion permanente de l'écran « ${screen.name} » retirée (${removed} événement(s)).`,
+      `Tâche ${run.job.id}\u00a0: client désactivé, diffusion permanente de l'écran « ${screen.name} » retirée (${removed} événement(s)).`,
     );
     await steps.done(SUSPEND_STEP_KEY);
   }
@@ -1023,7 +1023,7 @@ async function suspend(c: Ctx) {
   if (collected) {
     await steps.done("collect");
   } else {
-    await steps.skip("collect", group ? COLLECT_SKIPPED_OFFLINE : "Synchronisation de l'écran : rien à synchroniser");
+    await steps.skip("collect", group ? COLLECT_SKIPPED_OFFLINE : "Synchronisation de l'écran\u00a0: rien à synchroniser");
   }
 }
 
@@ -1036,7 +1036,7 @@ export const prepareScreenHandler: JobHandler = {
     const { job, access, data, deps } = run;
     const screenId = job.payload.screenId;
     if (typeof screenId !== "string" || screenId === "") {
-      throw new JobRefusedError("Préparation invalide : écran non précisé.");
+      throw new JobRefusedError("Préparation invalide\u00a0: écran non précisé.");
     }
     // T32 : client désactivé → retrait de la liste habituelle seulement, jamais de préparation.
     const suspended = job.clientId !== null && !(await isJobClientActive(run));
@@ -1047,7 +1047,7 @@ export const prepareScreenHandler: JobHandler = {
     } catch (error) {
       if (!suspended || !(error instanceof NotFoundError)) throw error;
       // Écran retiré du client (ou attribué à un autre) pendant la désactivation : pas concerné.
-      deps.logger.warn(`Tâche ${job.id} : client désactivé, écran ${screenId} plus à ce client, rien retiré.`);
+      deps.logger.warn(`Tâche ${job.id}\u00a0: client désactivé, écran ${screenId} plus à ce client, rien retiré.`);
       await run.setSteps([{ key: SUSPEND_STEP_KEY, label: SUSPEND_NOT_CONCERNED, status: "skipped" }]);
       return { status: "succeeded" };
     }
@@ -1069,7 +1069,7 @@ export const prepareScreenHandler: JobHandler = {
           ),
         )
         .returning({ id: screens.id });
-      if (rows.length === 0) throw new JobRefusedError("L'écran a été réattribué pendant la préparation : arrêt.");
+      if (rows.length === 0) throw new JobRefusedError("L'écran a été réattribué pendant la préparation\u00a0: arrêt.");
     };
 
     try {
@@ -1081,7 +1081,7 @@ export const prepareScreenHandler: JobHandler = {
         await raiseAdminAlert(
           run,
           PREPARE_SCREEN_ALERT,
-          `Écran « ${screen.name} » (écran Xibo n° ${screen.xiboDisplayId}) : ${error.adminDetail}`,
+          `Écran « ${screen.name} » (écran Xibo n° ${screen.xiboDisplayId})\u00a0: ${error.adminDetail}`,
         );
       }
       throw error;

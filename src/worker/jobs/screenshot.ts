@@ -139,7 +139,7 @@ export const screenshotHandler: JobHandler = {
     const { xibo, config } = deps;
     const screenId = job.payload.screenId;
     if (typeof screenId !== "string" || screenId === "") {
-      throw new JobRefusedError("Demande de capture invalide : écran non précisé.");
+      throw new JobRefusedError("Demande de capture invalide\u00a0: écran non précisé.");
     }
     // Relecture via la garde, limitée au client du job (payload non fiable).
     const screen = await data.screens.get(access, screenId);

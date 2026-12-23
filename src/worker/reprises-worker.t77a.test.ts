@@ -81,7 +81,7 @@ describe("alerte d'un arrêt bloqué (point 1)", () => {
     await drain();
     expect(await eventIds()).toEqual([kept]);
     const message = await alertText();
-    expect(message).toContain(`Déjà retiré de cet écran : événement « toujours » n° ${own}.`);
+    expect(message).toContain(`Déjà retiré de cet écran\u00a0: événement « toujours » n° ${own}.`);
     expect(message).toContain("Il n'a pas été supprimé");
     expect(message).not.toMatch(/[Rr]ien n'a été supprimé|rien supprimé/);
   });
@@ -103,7 +103,7 @@ describe("alerte d'un arrêt bloqué (point 1)", () => {
     await setActive(false);
     await drain();
     expect(await eventIds()).toEqual([own]);
-    expect(await alertText()).toMatch(new RegExp(`n° ${own} .*Il n'a pas été supprimé : la liste est encore diffusée\\. Dans Xibo`));
+    expect(await alertText()).toMatch(new RegExp(`n° ${own} .*Il n'a pas été supprimé\u00a0: la liste est encore diffusée\\. Dans Xibo`));
   });
 
   it("préparation bloquée après une suppression faite par une tentative précédente : seulement les événements en cause", async () => {

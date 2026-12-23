@@ -81,15 +81,15 @@ export const DEFAULT_IMAGE_DURATION_SECONDS = 10;
 /** Même message que le refus de « Publier » côté dépôt (constante partagée). */
 export const PUBLISH_SCREEN_NOT_READY = SCREEN_NOT_READY;
 export const PUBLISH_OFFLINE =
-  "L'écran est hors ligne : la publication reprendra toute seule dès qu'il se reconnecte.";
+  "L'écran est hors ligne\u00a0: la publication reprendra toute seule dès qu'il se reconnecte.";
 export const PUBLISH_DOWNLOAD_TIMEOUT = "L'écran n'a pas fini de télécharger le contenu dans le délai prévu.";
 /** T50 : message de la tâche pendant qu'elle attend le téléchargement (jamais montré : voir `publicationState`). */
-export const PUBLISH_DOWNLOADING = "L'écran télécharge le contenu : la publication continue.";
+export const PUBLISH_DOWNLOADING = "L'écran télécharge le contenu\u00a0: la publication continue.";
 /** T54 : message de la tâche entre les deux files (jamais montré : voir `publicationState`). */
-export const PUBLISH_PREPARING_VIDEO = "La vidéo de l'écran est en préparation : la publication continue.";
+export const PUBLISH_PREPARING_VIDEO = "La vidéo de l'écran est en préparation\u00a0: la publication continue.";
 export { PUBLISH_CLIENT_INACTIVE };
 export const PUBLISH_ALERT = "publish_blocked";
-export const PUBLISH_REQUESTED_AGAIN = "Nouvelle publication demandée : reprise avec le contenu le plus récent.";
+export const PUBLISH_REQUESTED_AGAIN = "Nouvelle publication demandée\u00a0: reprise avec le contenu le plus récent.";
 
 /** Xibo : `toDt` « sans fin » (Widget::$DATE_MAX) et `fromDt` « sans début » (0). À vérifier sur le vrai Xibo. */
 const XIBO_DATE_MAX = 2147483647;
@@ -249,7 +249,7 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
   if (!initial) {
     throw new ManualInterventionError(
       PUBLISH_SCREEN_NOT_READY,
-      `Playlist Xibo n° ${playlistId} introuvable : relancer la préparation de l'écran.`,
+      `Playlist Xibo n° ${playlistId} introuvable\u00a0: relancer la préparation de l'écran.`,
     );
   }
   let writes = 0;
@@ -308,7 +308,7 @@ async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
     writes += 1;
     const list = after.widgets ?? (await readPlaylist(xibo, playlistId))?.widgets ?? [];
     const w = list.find((x) => !known.has(x.widgetId) && widgetHasMedia(x, e.xiboMediaId));
-    if (!w) throw new JobRetryableError("Ajout envoyé mais introuvable dans la liste de l'écran : nouvel essai prévu.");
+    if (!w) throw new JobRetryableError("Ajout envoyé mais introuvable dans la liste de l'écran\u00a0: nouvel essai prévu.");
     assigned.set(e.item.id, w);
     claimed.add(w.widgetId);
     created.add(e.item.id);
@@ -531,7 +531,7 @@ async function loopNotReady(c: Ctx, error: unknown): Promise<JobOutcome | true |
   if (loop === null || c.skipLoop) return null;
   const { logger } = c.run.deps;
   if (error instanceof MediaTooLargeError && error.xiboMediaId === loop) {
-    logger.warn(`Écran ${c.screen.id} : version longue ${loop} refusée par Xibo (trop grande) ; fichier d'origine publié.`);
+    logger.warn(`Écran ${c.screen.id}\u00a0: version longue ${loop} refusée par Xibo (trop grande)\u00a0; fichier d'origine publié.`);
     return true;
   }
   if (!(error instanceof MediaConvertingError) || error.xiboMediaId !== loop) return null;
@@ -542,7 +542,7 @@ async function loopNotReady(c: Ctx, error: unknown): Promise<JobOutcome | true |
   } catch (timeout) {
     if (!(timeout instanceof JobRefusedError)) throw timeout;
     logger.warn(
-      `Écran ${c.screen.id} : version longue ${loop} toujours pas prête dans Xibo après la limite d'attente ; fichier d'origine publié.`,
+      `Écran ${c.screen.id}\u00a0: version longue ${loop} toujours pas prête dans Xibo après la limite d'attente\u00a0; fichier d'origine publié.`,
     );
     return true;
   }
@@ -780,9 +780,9 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
       const { job, access, data, deps } = run;
       const screenId = job.payload.screenId;
       if (typeof screenId !== "string" || screenId === "") {
-        throw new JobRefusedError("Publication invalide : écran non précisé.");
+        throw new JobRefusedError("Publication invalide\u00a0: écran non précisé.");
       }
-      if (job.clientId === null) throw new JobRefusedError("Publication invalide : aucun client.");
+      if (job.clientId === null) throw new JobRefusedError("Publication invalide\u00a0: aucun client.");
       // Relecture via la garde, limitée au client du job (payload non fiable).
       const screen = await data.screens.get(access, screenId);
       await assertScreenStillOwned(run, screen.id);
@@ -833,7 +833,7 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
           await raiseAdminAlert(
             run,
             PUBLISH_ALERT,
-            `Écran « ${screen.name} » (écran Xibo n° ${screen.xiboDisplayId}) : ${error.adminDetail}`,
+            `Écran « ${screen.name} » (écran Xibo n° ${screen.xiboDisplayId})\u00a0: ${error.adminDetail}`,
           );
         }
         throw error;

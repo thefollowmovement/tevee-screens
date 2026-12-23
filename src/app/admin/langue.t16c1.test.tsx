@@ -168,7 +168,7 @@ beforeEach(async () => {
       { key: "layout", label: "Mise en page plein écran publiée", status: "pending" },
       {
         key: "collect",
-        label: "Synchronisation de l'écran : sautée, écran hors ligne (il récupérera son contenu à sa reconnexion)",
+        label: "Synchronisation de l'écran\u00a0: sautée, écran hors ligne (il récupérera son contenu à sa reconnexion)",
         status: "skipped",
       },
     ],

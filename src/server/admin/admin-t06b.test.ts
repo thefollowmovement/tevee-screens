@@ -72,10 +72,10 @@ describe("suivi d'une préparation (prepareJobView)", () => {
     expect(prepareJobView(job({ status: "succeeded" })).title).toBe("Écran prêt");
     expect(prepareJobView(job({ status: "succeeded", clientId: null })).title).toBe("Écran retiré et nettoyé");
     const failed = prepareJobView(
-      job({ status: "failed", error: "L'écran n'existe plus dans Xibo : préparation impossible.", finishedAt: new Date("2026-03-29T01:30:00Z") }),
+      job({ status: "failed", error: "L'écran n'existe plus dans Xibo\u00a0: préparation impossible.", finishedAt: new Date("2026-03-29T01:30:00Z") }),
     );
     expect(failed).toMatchObject({ state: "failed", active: false, title: "La préparation a échoué" });
-    expect(failed.message).toBe("L'écran n'existe plus dans Xibo : préparation impossible.");
+    expect(failed.message).toBe("L'écran n'existe plus dans Xibo\u00a0: préparation impossible.");
     expect(failed.technical.finishedAt).toBe("29/03/2026 03:30");
     expect(prepareJobView(job({ status: "failed", error: "Remplacée par une nouvelle attribution de l'écran." })).message).toBe(
       "Cette demande a été remplacée par une plus récente.",

@@ -25,6 +25,7 @@ import { addScreenItem, getPublicationState, removeScreenItem, requestPublish } 
 import { assignScreen } from "@/server/screens/assignment";
 import { clientFolderName, findOrCreateClientFolder } from "@/server/xibo/client-folder";
 import { XIBO_EVENT_TYPE } from "@/server/xibo";
+import { normalizeSpaces } from "@/i18n/spaces";
 import { cleanIncomingParts, INCOMING_PART_MAX_AGE_MS } from "./incoming-cleanup";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { createUploadMediaHandler } from "./jobs/media";
@@ -723,7 +724,9 @@ describe("QA T54 — ce que voit le commerçant", () => {
           const list = renderToStaticMarkup((await List(props({}))) as ReactElement);
           expect(list).toContain("Vitrine");
           for (const html of [editor, list]) {
-            expect(html).not.toContain("en préparation : la publication continue");
+            // T102a : texte de la tâche, avec l'une ou l'autre espace (ancien texte en base ou texte actuel).
+            expect(normalizeSpaces(html)).not.toContain(normalizeSpaces(PUBLISH_PREPARING_VIDEO));
+            expect(normalizeSpaces(html)).not.toContain("en préparation : la publication continue");
             expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/xibo|playlist|ffmpeg|publishVideo|version longue/i);
           }
         }

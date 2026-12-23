@@ -229,7 +229,7 @@ describe("QA T14za — incoming-cleanup.ts, screen-guard.ts, reconcile.ts", () =
   it("raiseAdminAlert : base en échec → une ligne sûre, rien ne lève", async () => {
     const run = { job: { id: "tache-garde" }, deps: { ...b.deps, db: brokenDb(() => new Error(TRAP)) } } as unknown as JobRun;
     await expect(raiseAdminAlert(run, "qa", "message")).resolves.toBeUndefined();
-    const line = find("Impossible d'enregistrer l'alerte de la tâche tache-garde : ");
+    const line = find("Impossible d'enregistrer l'alerte de la tâche tache-garde\u00a0: ");
     expect(line).toContain(`Error: ${TRAP_LOGGED}`);
     expectOneSafeLine(line);
   });
@@ -274,7 +274,7 @@ describe("QA T14za — runner.ts : bail et texte en base", () => {
         },
       };
       expect(await runNextJob(deps, handlers)).toBe(true);
-      const lines = lease.logs.map((l) => l.message).filter((m) => m.includes(" : bail non renouvelé ("));
+      const lines = lease.logs.map((l) => l.message).filter((m) => m.includes("\u00a0: bail non renouvelé ("));
       expect(lines.length).toBeGreaterThan(0);
       for (const line of lines) {
         expect(line).toContain(`(TypeError: ${TRAP_LOGGED}`);
@@ -300,7 +300,7 @@ describe("QA T14za — runner.ts : bail et texte en base", () => {
     expect(await runNextJob(b.deps, handlers)).toBe(true);
     const [job] = await b.handle.db.select().from(jobs).where(eq(jobs.id, row!.id));
     expect(job).toMatchObject({ status: "pending", error: TRAP });
-    const line = find(`Tâche ${row!.id} (publish) en erreur : `);
+    const line = find(`Tâche ${row!.id} (publish) en erreur\u00a0: `);
     expect(line).toContain(`JobRetryableError: ${TRAP_LOGGED}`);
     expectOneSafeLine(line);
   });
@@ -319,7 +319,7 @@ describe("QA T14za — runner.ts : bail et texte en base", () => {
     expect(job).toMatchObject({ status: "failed", error: TRAP });
     const stored = await b.handle.db.select().from(alerts).where(and(eq(alerts.type, JOB_FAILED_ALERT), eq(alerts.targetId, row!.id)));
     for (const a of stored) expect(a.message).not.toContain(TRAP_LOGGED);
-    const line = find(`Tâche ${row!.id} (publish) en erreur : `);
+    const line = find(`Tâche ${row!.id} (publish) en erreur\u00a0: `);
     expectOneSafeLine(line);
   });
 
@@ -339,7 +339,7 @@ describe("QA T14za — runner.ts : bail et texte en base", () => {
     expect(await runNextJob(b.deps, handlers)).toBe(true);
     const stored = (await b.handle.db.select().from(alerts)).find((a) => a.message.includes(row!.id));
     expect(stored!.message).toContain(errorMessage(error));
-    expect(find(`Tâche ${row!.id} (publish) en erreur : `)).toBe(`Tâche ${row!.id} (publish) en erreur : TypeError: panne\\nautre contexte`);
+    expect(find(`Tâche ${row!.id} (publish) en erreur\u00a0: `)).toBe(`Tâche ${row!.id} (publish) en erreur\u00a0: TypeError: panne\\nautre contexte`);
   });
 });
 

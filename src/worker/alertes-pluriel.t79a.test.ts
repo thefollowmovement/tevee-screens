@@ -72,7 +72,7 @@ describe("événement « toujours » qui vise aussi d'autres écrans", () => {
     await drain();
     const message = await alertText();
     expect(message).toContain(`l'événement « toujours » n° ${own} de cet écran`);
-    expect(message).toContain("vise aussi d'autres écrans. Il n'a pas été supprimé : la liste est encore diffusée.");
+    expect(message).toContain("vise aussi d'autres écrans. Il n'a pas été supprimé\u00a0: la liste est encore diffusée.");
     expect(message).toContain("retirez cet écran de cet événement (ou l'événement s'il n'a rien à faire ailleurs)");
     expect(message).not.toMatch(PLURAL);
   });
@@ -86,7 +86,7 @@ describe("événement « toujours » qui vise aussi d'autres écrans", () => {
     await drain();
     const message = await alertText();
     expect(message).toContain(`les événements « toujours » n° ${own}, ${second} de cet écran`);
-    expect(message).toContain("visent aussi d'autres écrans. Ils n'ont pas été supprimés : la liste est encore diffusée.");
+    expect(message).toContain("visent aussi d'autres écrans. Ils n'ont pas été supprimés\u00a0: la liste est encore diffusée.");
     expect(message).toContain("retirez cet écran de ces événements (ou les événements qui n'ont rien à faire ailleurs)");
     expect(message).not.toMatch(SINGULAR);
     expect(await eventIds()).toEqual([own, second]);
@@ -104,7 +104,7 @@ describe("événement « toujours » d'une mise en page faite à la main", () =>
     expect(message).toContain(
       `l'événement « toujours » n° ${foreign} diffuse encore la liste de cet écran avec une mise en page que l'application ne reconnaît pas (n° ${layout.layoutId}). Il n'a pas été supprimé.`,
     );
-    expect(message).toContain(`Déjà retiré de cet écran : événement « toujours » n° ${own}.`);
+    expect(message).toContain(`Déjà retiré de cet écran\u00a0: événement « toujours » n° ${own}.`);
     expect(message).toContain("retirez-le s'il ne doit plus passer");
     expect(message).not.toMatch(PLURAL);
   });
@@ -122,7 +122,7 @@ describe("événement « toujours » d'une mise en page faite à la main", () =>
     expect(message).toContain(
       `les événements « toujours » n° ${one}, ${two} diffusent encore la liste de cet écran avec des mises en page que l'application ne reconnaît pas (n° ${first.layoutId}, ${second.layoutId}). Ils n'ont pas été supprimés.`,
     );
-    expect(message).toContain(`Déjà retirés de cet écran : événements « toujours » n° ${own}, ${duplicate}.`);
+    expect(message).toContain(`Déjà retirés de cet écran\u00a0: événements « toujours » n° ${own}, ${duplicate}.`);
     expect(message).toContain("retirez ceux qui ne doivent plus passer");
     expect(message).not.toMatch(SINGULAR);
     expect(await eventIds()).toEqual([one, two]);
