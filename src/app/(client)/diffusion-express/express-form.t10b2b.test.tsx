@@ -83,7 +83,7 @@ describe("« Jusqu'à la fermeture »", () => {
     );
     expect(closingRadio()).toBeEnabled();
     await userEvent.click(closingRadio());
-    expect(screen.getByTestId("recap-fin")).toHaveTextContent("Bastille : jusqu'à 23:30 · Montmartre : jusqu'à demain 01:30");
+    expect(screen.getByTestId("recap-fin").textContent).toContain("Bastille\u00a0: jusqu'à 23:30 · Montmartre\u00a0: jusqu'à demain 01:30");
     expect(screen.getByTestId("recap-fermeture")).toHaveTextContent("Nation n'a pas d'heure de fermeture.");
   });
 

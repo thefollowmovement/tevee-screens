@@ -61,7 +61,7 @@ describe("case « Jusqu'à minuit » (T09e)", () => {
     expect(box).toBeChecked();
     expect(end).toBeDisabled();
     expect(screen.getByTestId("en-clair")).toHaveTextContent("Tous les jours de 22:00 à minuit");
-    expect(days()[3]).toHaveTextContent("jeu. 1er janv. : 22:00 – minuit");
+    expect(days()[3]!.textContent).toContain("jeu. 1er janv.\u00a0: 22:00 – minuit");
 
     await user.click(screen.getByRole("button", { name: "Créer la campagne" }));
     await waitFor(() => expect(actions.enregistrerCampagne).toHaveBeenCalledTimes(1));
@@ -78,7 +78,7 @@ describe("case « Jusqu'à minuit » (T09e)", () => {
     const end = screen.getByLabelText("À (heure)");
     expect(end).toBeEnabled();
     expect(end).toHaveValue("23:30");
-    expect(days()[3]).toHaveTextContent("jeu. 1er janv. : 22:00 – 23:30");
+    expect(days()[3]!.textContent).toContain("jeu. 1er janv.\u00a0: 22:00 – 23:30");
   });
 
   it("campagne déjà à 24:00 : rouverte case cochée, 24:00 renvoyé tel quel", async () => {
@@ -105,6 +105,6 @@ describe("case « Jusqu'à minuit » (T09e)", () => {
     );
     await user.click(screen.getByRole("checkbox", { name: "Jusqu'à minuit" }));
     expect(screen.getByTestId("en-clair")).toHaveTextContent("jusqu'à la fin du samedi 3 janvier 2037");
-    expect(days()[5]).toHaveTextContent("sam. 3 janv. : toute la journée");
+    expect(days()[5]!.textContent).toContain("sam. 3 janv.\u00a0: toute la journée");
   });
 });

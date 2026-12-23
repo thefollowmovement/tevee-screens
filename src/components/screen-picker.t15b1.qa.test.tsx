@@ -265,7 +265,7 @@ describe("QA T15b1 — formulaire des campagnes : parcours de sélection", () =>
     expect(group("Bastille").closest("label")).toHaveTextContent("2 sur 3");
     expect(counter()).toHaveTextContent("2 écrans dans 1 restaurant sélectionnés");
     // Plus de « tout le restaurant Bastille » dans le résumé.
-    expect(screen.getByTestId("en-clair-ecrans")).toHaveTextContent("Écrans : 2 écrans dans 1 restaurant");
+    expect(screen.getByTestId("en-clair-ecrans").textContent).toContain("Écrans\u00a0: 2 écrans dans 1 restaurant");
     expect(screen.getByTestId("en-clair-ecrans").textContent).not.toMatch(/tout le restaurant/);
     // Recocher la case partielle → tout le restaurant à nouveau.
     await user.click(group("Bastille"));
@@ -279,7 +279,7 @@ describe("QA T15b1 — formulaire des campagnes : parcours de sélection", () =>
     await user.click(boxIn("Nation", "Bar"));
     expect(counter()).toHaveTextContent("1 écran dans 1 restaurant sélectionné");
     expect(counter().textContent).not.toMatch(/sélectionnés/);
-    expect(screen.getByTestId("en-clair-ecrans")).toHaveTextContent(/^Écrans : 1 écran dans 1 restaurant$/);
+    expect(screen.getByTestId("en-clair-ecrans").textContent).toBe("Écrans\u00a0: 1 écran dans 1 restaurant");
   });
 
   it("« Tous les restaurants » coché, décoché, recoché : chaque écran envoyé une seule fois", async () => {
@@ -310,7 +310,7 @@ describe("QA T15b1 — formulaire des campagnes : parcours de sélection", () =>
     expect(group("Bastille").checked).toBe(true);
     expect(group("Nation").indeterminate).toBe(false);
     expect(counter()).toHaveTextContent("3 écrans dans 1 restaurant sélectionnés");
-    expect(screen.getByTestId("en-clair-ecrans")).toHaveTextContent("Écrans : 3 écrans dans 1 restaurant (tout le restaurant Bastille)");
+    expect(screen.getByTestId("en-clair-ecrans").textContent).toContain("Écrans\u00a0: 3 écrans dans 1 restaurant (tout le restaurant Bastille)");
     const fd = await submit(user, "Enregistrer la campagne");
     expect([...fd.getAll("screenIds")].sort()).toEqual(["s-caisse", "s-terrasse", "s-vitrine"]);
   });

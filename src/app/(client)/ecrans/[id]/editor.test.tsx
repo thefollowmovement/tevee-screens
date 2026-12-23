@@ -74,9 +74,9 @@ describe("liste de ce qui passe sur l'écran", () => {
     );
     const rows = within(screen.getByRole("list", { name: "Ordre de passage" })).getAllByRole("listitem");
     expect(rows.map((r) => within(r).getByRole("heading", { level: 3 }).textContent)).toEqual(["Menu du midi", "Happy hour"]);
-    expect(rows[0]).toHaveTextContent("Image · Durée : 15 s");
-    expect(rows[1]).toHaveTextContent("Vidéo · Durée : automatique (vidéo en entier)");
-    expect(rows[1]).toHaveTextContent("Période : Du 25/10/2026 02:30 (heure d'hiver) au 01/12/2026 00:00");
+    expect(rows[0]!.textContent).toContain("Image · Durée\u00a0: 15 s");
+    expect(rows[1]!.textContent).toContain("Vidéo · Durée\u00a0: automatique (vidéo en entier)");
+    expect(rows[1]!.textContent).toContain("Période\u00a0: Du 25/10/2026 02:30 (heure d'hiver) au 01/12/2026 00:00");
     expect(rows[1]).toHaveTextContent("Pas encore prêt");
     // Premier : ne peut pas monter ; dernier : ne peut pas descendre.
     expect(screen.getByRole("button", { name: "Monter « Menu du midi » d'une place" })).toBeDisabled();
@@ -259,7 +259,7 @@ describe("barre du bas : compteur, Annuler, Publier", () => {
   });
 
   it("Annuler demande une confirmation ; « Non » ne fait rien ; « Oui » annule et affiche le résultat", async () => {
-    actions.annulerModifications.mockResolvedValue(ok("Modifications annulées : la liste est revenue à la dernière publication."));
+    actions.annulerModifications.mockResolvedValue(ok("Modifications annulées\u00a0: la liste est revenue à la dernière publication."));
     const user = userEvent.setup();
     render(<PublishBar screenId={SCREEN} espaceClientId={SPACE} pendingChanges={3} />);
     expect(screen.getByTestId("compteur-modifications")).toHaveTextContent("3 modifications pas encore publiées");
@@ -280,7 +280,11 @@ describe("barre du bas : compteur, Annuler, Publier", () => {
     expect(fd.get("screenId")).toBe(SCREEN);
     expect(fd.get("espaceClientId")).toBe(SPACE);
     expect(actions.publierEcran).not.toHaveBeenCalled();
-    expect(await screen.findByText("Modifications annulées : la liste est revenue à la dernière publication.")).toHaveAttribute(
+    expect(
+      await screen.findByText("Modifications annulées\u00a0: la liste est revenue à la dernière publication.", {
+        normalizer: getDefaultNormalizer({ collapseWhitespace: false }),
+      }),
+    ).toHaveAttribute(
       "role",
       "status",
     );

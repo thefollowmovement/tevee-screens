@@ -124,8 +124,8 @@ describe("T24 — encadré de conseil permanent", () => {
         advice={{ collectIntervalMinutes: 10, advisedMinDurationMinutes: 30 }}
       />,
     );
-    expect(screen.getByTestId("conseil-quand")).toHaveTextContent(
-      "Vos écrans vérifient les nouveautés toutes les 10 minutes. Pour être sûr que votre campagne passe : programmez-la au moins 10 minutes avant son début, et prévoyez au moins 30 minutes de diffusion.",
+    expect(screen.getByTestId("conseil-quand").textContent).toContain(
+      "Vos écrans vérifient les nouveautés toutes les 10 minutes. Pour être sûr que votre campagne passe\u00a0: programmez-la au moins 10 minutes avant son début, et prévoyez au moins 30 minutes de diffusion.",
     );
     // 8 minutes avant, intervalle de 10 : bientôt ; 40 minutes de diffusion, conseil de 30 : pas courte.
     expect(soon()).toHaveLength(2);

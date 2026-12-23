@@ -5,7 +5,7 @@
 // saisie, erreurs par champ et saisie conservée après un refus. L'action
 // serveur est simulée : on vérifie ce que le formulaire lui envoie.
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, getDefaultNormalizer, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MESSAGES } from "@/server/campaigns/validate";
@@ -264,7 +264,11 @@ describe("aperçu de la semaine (T09d)", () => {
       />,
     );
     expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 1er janvier 2001");
-    expect(screen.getByText("Cette campagne est terminée : voici sa dernière semaine de diffusion.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Cette campagne est terminée\u00a0: voici sa dernière semaine de diffusion.", {
+        normalizer: getDefaultNormalizer({ collapseWhitespace: false }),
+      }),
+    ).toBeInTheDocument();
     expect(days()[4]!.textContent).toContain("ven. 5 janv.\u00a0: 10:00 – 11:00");
   });
 });
