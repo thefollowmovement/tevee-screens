@@ -39,7 +39,7 @@ const BASE: FormValues = {
 };
 
 const ADVICE_FR =
-  "Vos écrans vérifient les nouveautés toutes les 5 minutes. Pour être sûr que votre campagne passe : programmez-la au moins 5 minutes avant son début, et prévoyez au moins 1 heure de diffusion.";
+  "Vos écrans vérifient les nouveautés toutes les 5 minutes. Pour être sûr que votre campagne passe\u00a0: programmez-la au moins 5 minutes avant son début, et prévoyez au moins 1 heure de diffusion.";
 const SOON_FR = "Votre campagne commence très bientôt : vos écrans risquent de la recevoir avec quelques minutes de retard.";
 const SHORT_FR = "Diffusion courte : une campagne de moins d'1 heure risque de passer presque inaperçue.";
 
@@ -65,16 +65,16 @@ const short = () => screen.queryAllByText(SHORT_FR);
 describe("T24 — encadré de conseil permanent", () => {
   it("affiché à l'étape « Quand ? » et dans le récapitulatif « En clair », même sans avertissement", () => {
     render(<CampaignForm espaceClientId="espace-a" initial={BASE} choices={CHOICES} />);
-    expect(within(whenStep()).getByTestId("conseil-quand")).toHaveTextContent(`Conseil : ${ADVICE_FR}`);
-    expect(within(recap()).getByTestId("conseil-recap")).toHaveTextContent(`Conseil : ${ADVICE_FR}`);
+    expect(within(whenStep()).getByTestId("conseil-quand").textContent).toContain(`Conseil\u00a0: ${ADVICE_FR}`);
+    expect(within(recap()).getByTestId("conseil-recap").textContent).toContain(`Conseil\u00a0: ${ADVICE_FR}`);
     expect(soon()).toHaveLength(0);
     expect(short()).toHaveLength(0);
   });
 
   it("affiché aussi quand le formulaire est incomplet (pas d'avertissement sans horaire valide)", () => {
     render(<CampaignForm espaceClientId="espace-a" initial={{ ...BASE, startTime: "", endTime: "" }} choices={CHOICES} />);
-    expect(screen.getByTestId("conseil-quand")).toHaveTextContent(ADVICE_FR);
-    expect(screen.getByTestId("conseil-recap")).toHaveTextContent(ADVICE_FR);
+    expect(screen.getByTestId("conseil-quand").textContent).toContain(ADVICE_FR);
+    expect(screen.getByTestId("conseil-recap").textContent).toContain(ADVICE_FR);
     expect(soon()).toHaveLength(0);
     expect(short()).toHaveLength(0);
   });

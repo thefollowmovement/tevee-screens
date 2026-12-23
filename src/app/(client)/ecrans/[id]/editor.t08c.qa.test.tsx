@@ -174,7 +174,7 @@ describe("QA T08c : « Annuler » sans publication en cours", () => {
     const user = userEvent.setup();
     render(<PublishBar screenId={SCREEN} espaceClientId={SPACE} pendingChanges={2} />);
     await user.click(screen.getByRole("button", { name: "Annuler" }));
-    expect(screen.queryByText(PUBLISHING_DISCARD_WARNING)).toBeNull();
+    expect(screen.getByText(/Annuler les 2 modifications/).textContent).not.toContain(PUBLISHING_DISCARD_WARNING);
   });
 });
 
