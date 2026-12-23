@@ -2,6 +2,24 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-23 05:40 — Session automatique
+- J'ai travaillé sur **T100b** : les espaces insécables dans les textes français (pour qu'un « ; », « : », « ? » ou « ! » ne se retrouve jamais seul en début de ligne sur téléphone). **Pas encore fusionné** : le ticket est « En cours (tour 2) », la branche `feat/T100b-espaces-textes` est poussée (dernier commit 5f7875f). Rien n'a changé sur `develop` à part le backlog et ce journal.
+  - Fait : les textes français des deux dictionnaires (358 espaces) et les textes écrits directement dans le code que voit le commerçant (messages des médias, captures, publication arrêtée, « Conseil : » des campagnes, séparateurs de la diffusion express…). Les anciens textes déjà enregistrés en base restent reconnus (grâce à T100a), un nouveau test le vérifie.
+  - Comme prévu, c'est surtout un gros ticket de tests : environ 170 fichiers touchés, presque tous des tests qui recopiaient le texte avec l'espace ordinaire. Aucun test supprimé ni affaibli ; le relecteur a compté les vérifications fichier par fichier (aucune en moins).
+  - Le relecteur a demandé deux corrections (deux vérifications de tests qui ne vérifiaient plus rien) ; faites au tour 2, avec un essai où l'on casse exprès le code pour voir le test rougir. Le relecteur a ensuite **approuvé**, et la QA a **validé** : elle a ajouté 12 tests (anciens messages en base écrits avec les trois sortes d'espace, chez le bon client seulement) et cassé exprès le code 18 fois ; les tests l'ont vu 15 fois, les 3 autres cas ne se voient pas à l'écran.
+  - Les textes que seule l'équipe Tevee voit (journaux et alertes du worker, erreurs de démarrage, environ 100) gardent pour l'instant l'espace ordinaire : c'est noté au backlog comme ticket possible.
+- **Vérification** : une première suite complète (sur la version du début) a trouvé 68 fichiers rouges, tous des copies de texte à mettre à jour ; ils sont verts maintenant. Une seconde suite complète, sur la version presque finale, n'a pas eu le temps de finir avant la fin de la session (438 fichiers sur 946 verts, aucun rouge) : les fichiers déjà verts sont listés dans une note sur la branche `integ/T100b-verif`, pour que la session suivante ne relance que les autres.
+- Tickets fusionnés : aucun cette fois. T100b a les deux accords (relecteur et QA) ; il ne manque que la fin de la vérification complète et la construction, faute de temps. Lint et types sont verts.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises : (Chef)
+  - T100b se limite aux textes visibles par le commerçant ; ceux de l'équipe Tevee sont notés au backlog (section « T100b — reprises »).
+  - Pour vérifier une espace insécable, les tests comparent maintenant le texte exact de la page : l'outil de test habituel (`toHaveTextContent`) la transforme toujours en espace ordinaire, même quand on lui demande de ne pas le faire.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : inchangées — celle du 2026-12-22 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul), les six de l'entrée du 2026-12-21 18:23, plus T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau (ce ticket ne parle pas à Xibo). Toujours valables : les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle. Quand T100b sera fusionné : sur un téléphone (ou une fenêtre de 360 px), aucun « : » ni « ; » ne doit commencer une ligne ; et une ancienne tâche média en échec (d'avant la mise à jour) doit toujours afficher un message clair au commerçant.
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T100b**, à finir (fin de la vérification complète, construction, fusion), éligible sans vous.
+
 ## 2026-12-23 02:25 — Session automatique
 - J'ai repris la suite des espaces insécables (T100), coupée en deux : **T100a** (le code) et **T100b** (les textes). Cette session a fait T100a.
 - Tickets fusionnés (1) : **T100a** (commit de fusion cdbe033), en 2 tours : relecteur **APPROUVÉ**, QA **VALIDÉ**.
