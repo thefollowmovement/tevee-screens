@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-23 13:55 — Session automatique
+- Tickets fusionnés (1) :
+  - **T102a** (commit de fusion d502cc4), en 3 tours : l'espace insécable avant « ; », « : », « ? » et « ! » dans les messages des tâches du worker que voit l'équipe Tevee (pages admin : suivi de préparation d'un écran, détail technique d'une tâche, alertes). Rien ne change pour le commerçant.
+    - T102 était trop gros pour une session (environ 346 textes). Je l'ai découpé en quatre : **T102a** (tâches du worker, partie 1 : publication, préparation d'un écran, captures…, 72 textes, fait), **T102b** (tâches du worker, partie 2 : campagnes, diffusion express, médias), **T102c** (reste du worker : synchro, alertes, e-mails, sauvegardes) et **T102d** (serveur : démarrage, comptes, base de données).
+    - Les anciens messages déjà enregistrés en base (avec l'espace ordinaire) s'affichent toujours comme avant ; c'est testé avec les trois sortes d'espace, chez le bon client seulement.
+    - Une alerte déjà ouverte ne renvoie pas d'e-mail parce que son texte a changé : testé (une alerte, zéro e-mail).
+    - Tour 2 : le relecteur a trouvé un ancien test qui cherchait encore l'ancien texte dans le journal du worker ; corrigé. Tour 3 : une erreur de typage dans le test ajouté par la QA ; corrigée.
+    - Le relecteur a **approuvé** et la QA a **validé** ; elle a ajouté 12 tests et cassé exprès le code 11 fois (10 fois vu par les tests ; la 11e ne change rien de visible).
+- **Vérification** : suite complète (955 fichiers) : 954 verts et 1 rouge, celui corrigé au tour 2. Après les tours 2 et 3 (des tests seulement), j'ai relancé les fichiers changés, les tests d'architecture et d'hygiène, lint, types et construction : tous verts.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises (Chef) :
+  - Découpage de T102 en T102a à T102d (voir le backlog).
+  - Je n'ai pas commencé T102b : la vérification complète a pris 70 minutes et il ne restait pas assez de temps pour un cycle complet.
+  - Remarques notées au backlog (section « T102a — reprises »), aucune bloquante. La principale : l'e-mail d'alerte remplace l'espace insécable par une espace ordinaire (le texte reste lisible) ; à décider dans T102c.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : inchangées. Ce sont celle du 2026-12-22 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul), les six de l'entrée du 2026-12-21 18:23, et T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau côté Xibo (ce ticket ne change que des textes, aucun appel à Xibo). Les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle restent valables. Un point à regarder dans l'application, si vous voulez :
+  1. Se connecter en admin et ouvrir le suivi de préparation d'un écran, puis le détail technique d'une tâche en échec (par exemple une publication vers un écran éteint).
+  2. Sur une fenêtre étroite (environ 360 px), aucun « : » ni « ; » ne doit commencer une ligne.
+  3. Une ancienne tâche (d'avant la mise à jour) doit s'afficher comme avant, en français et en anglais.
+  4. Si une alerte arrive par e-mail, son texte doit rester lisible (espaces ordinaires dans l'e-mail, c'est attendu pour l'instant).
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T102b** (espaces insécables, tâches du worker partie 2 : campagnes, diffusion express, médias), éligible sans vous.
+
 ## 2026-12-23 10:25 — Session automatique
 - Tickets fusionnés (1) :
   - **T101b** (commit de fusion 5ca4883), en 1 tour : la seconde moitié des tests sur les espaces insécables. Rien ne change à l'écran : seuls des tests changent, pour qu'ils voient vraiment la différence entre l'espace ordinaire et l'espace insécable avant « ; », « : », « ? » ou « ! ».
