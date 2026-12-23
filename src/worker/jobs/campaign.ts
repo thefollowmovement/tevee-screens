@@ -233,7 +233,7 @@ function warnDiscardedPrevious(c: Ctx): void {
   const kept = readPreviousCampaigns(raw).length;
   if (Array.isArray(raw) && raw.length === kept) return;
   const what = Array.isArray(raw) ? `${raw.length - kept} entrée(s) illisible(s) écartée(s)` : "valeur qui n'est pas une liste, ignorée";
-  warnOf(c)(`campagnes Xibo précédentes enregistrées en base : ${what} (jamais transmises à Xibo, la liste sera réparée au ménage).`);
+  warnOf(c)(`campagnes Xibo précédentes enregistrées en base\u00a0: ${what} (jamais transmises à Xibo, la liste sera réparée au ménage).`);
 }
 
 /**
@@ -253,9 +253,9 @@ function isOurXiboCampaign(c: Ctx, x: XiboCampaign, campaignId: number, folderId
 
 /** Raison (journal du worker) pour laquelle une ligne n'est pas à nous. */
 const notOursReason = (x: XiboCampaign) =>
-  x.folderId !== undefined ? "pas dans le dossier du client" : "sans dossier et pas une campagne Xibo enregistrée pour cette campagne : pas à nous";
+  x.folderId !== undefined ? "pas dans le dossier du client" : "sans dossier et pas une campagne Xibo enregistrée pour cette campagne\u00a0: pas à nous";
 
-const warnOf = (c: Ctx) => (message: string) => c.run.deps.logger.warn(`Tâche ${c.run.job.id} (sync_campaign) : ${message}`);
+const warnOf = (c: Ctx) => (message: string) => c.run.deps.logger.warn(`Tâche ${c.run.job.id} (sync_campaign)\u00a0: ${message}`);
 
 // --- Écritures système en base (limitées au client de la tâche) -----------------
 
@@ -407,11 +407,11 @@ async function findOurXiboCampaign(c: Ctx, name: string, folderId: number): Prom
       const campaignId = readXiboId(x.campaignId);
       if (campaignId === null || x.campaign !== name || !isZero(x.isLayoutSpecific)) return [];
       if (!isOurXiboCampaign(c, x, campaignId, folderId)) {
-        warnOf(c)(`campagne Xibo n° ${campaignId} (« ${name} », dossier ${logValue(x.folderId ?? "?")}) : ${notOursReason(x)}, ignorée.`);
+        warnOf(c)(`campagne Xibo n° ${campaignId} (« ${name} », dossier ${logValue(x.folderId ?? "?")})\u00a0: ${notOursReason(x)}, ignorée.`);
         return [];
       }
       if (x.folderId === undefined) {
-        warnOf(c)(`campagne Xibo n° ${campaignId} renvoyée sans dossier : reconnue par son numéro enregistré.`);
+        warnOf(c)(`campagne Xibo n° ${campaignId} renvoyée sans dossier\u00a0: reconnue par son numéro enregistré.`);
       }
       return [{ ...x, campaignId }];
     }),
@@ -459,7 +459,7 @@ async function ensureXiboCampaign(
       return confirm(existing.campaignId);
     } catch (error) {
       if (!(error instanceof XiboNotFoundError) || !error.corpsErreurXibo) throw error;
-      warnOf(c)(`campagne Xibo n° ${existing.campaignId} introuvable à sa réécriture (${logError(error)}) ; nouvelle recherche.`);
+      warnOf(c)(`campagne Xibo n° ${existing.campaignId} introuvable à sa réécriture (${logError(error)})\u00a0; nouvelle recherche.`);
       failed = { campaignId: existing.campaignId, error };
     }
   }
@@ -496,14 +496,14 @@ async function ensureCampaignLayouts(
   } catch (error) {
     if (!(error instanceof XiboUnexpectedResponseError)) throw error;
     warnOf(c)(
-      `layouts de la campagne Xibo n° ${xiboCampaign.campaignId} illisibles (${logError(error)}) ; la liste complète est réécrite.`,
+      `layouts de la campagne Xibo n° ${xiboCampaign.campaignId} illisibles (${logError(error)})\u00a0; la liste complète est réécrite.`,
     );
     current = null;
   }
   if (current !== null && sameList(current, wanted.layoutIds)) return;
   if (current !== null) {
     warnOf(c)(
-      `campagne Xibo n° ${xiboCampaign.campaignId} : layouts [${logValue(current.join(", "))}] au lieu de [${wanted.layoutIds.join(", ")}] ; liste rétablie.`,
+      `campagne Xibo n° ${xiboCampaign.campaignId}\u00a0: layouts [${logValue(current.join(", "))}] au lieu de [${wanted.layoutIds.join(", ")}]\u00a0; liste rétablie.`,
     );
   }
   await c.xibo.setCampaignLayouts(xiboCampaign.campaignId, wanted);
@@ -552,7 +552,7 @@ async function allXiboCampaignIds(c: Ctx): Promise<{ ours: Set<number>; named: S
     if (isOurs(x, id)) ids.add(id);
     else {
       if (id !== null) warned.add(id);
-      warnOf(c)(`campagne Xibo n° ${logValue(x.campaignId)} (« ${logValue(x.campaign)} », dossier ${logValue(x.folderId ?? "?")}) : pas à nous, ignorée.`);
+      warnOf(c)(`campagne Xibo n° ${logValue(x.campaignId)} (« ${logValue(x.campaign)} », dossier ${logValue(x.folderId ?? "?")})\u00a0: pas à nous, ignorée.`);
     }
   }
   // T31 : numéros enregistrés (actuel, précédents) absents de cette liste : relus un par un, même règle.
@@ -569,7 +569,7 @@ async function allXiboCampaignIds(c: Ctx): Promise<{ ours: Set<number>; named: S
       }
     }
     if (!warned.has(id)) {
-      warnOf(c)(`campagne Xibo n° ${id} enregistrée en base : ${found ? "pas à nous" : "introuvable dans Xibo"}, jamais touchée.`);
+      warnOf(c)(`campagne Xibo n° ${id} enregistrée en base\u00a0: ${found ? "pas à nous" : "introuvable dans Xibo"}, jamais touchée.`);
     }
   }
   return { ours: ids, named };
@@ -616,7 +616,7 @@ async function cleanupContent(c: Ctx, keep: Content, recorded: number[], saveAs?
     if (id !== null && folder !== undefined && l.folderId !== undefined && readXiboId(l.folderId) === folder.id) {
       staleLayouts.add(id);
     } else {
-      warnOf(c)(`layout n° ${logValue(l.layoutId)} (« ${logValue(l.layout)} », dossier ${logValue(l.folderId ?? "?")}) : pas à nous, ignoré.`);
+      warnOf(c)(`layout n° ${logValue(l.layoutId)} (« ${logValue(l.layout)} », dossier ${logValue(l.folderId ?? "?")})\u00a0: pas à nous, ignoré.`);
     }
   }
   for (const id of staleLayouts) await ignoreNotFound(() => c.xibo.deleteLayout(id));
@@ -728,8 +728,8 @@ async function cleanupAfterStop(c: Ctx, readWanted: () => Promise<string | null>
     // Ménage d'arrêt au mieux : un échec n'est qu'une ligne au journal du worker.
     warnOf(c)(
       left
-        ? `passages retirés, mais ancien contenu pas encore retiré (${logError(error)}) ; il le sera au prochain ménage.`
-        : `passages retirés, mais restes d'un ancien contenu non vérifiés (${logError(error)}) ; ils le seront au prochain ménage.`,
+        ? `passages retirés, mais ancien contenu pas encore retiré (${logError(error)})\u00a0; il le sera au prochain ménage.`
+        : `passages retirés, mais restes d'un ancien contenu non vérifiés (${logError(error)})\u00a0; ils le seront au prochain ménage.`,
     );
   }
 }
@@ -845,7 +845,7 @@ async function removeUnrecordedEvents(c: Ctx, ours: Set<number>): Promise<XiboSc
       // T31d : la vraie raison (première ligne pas à nous) part au journal.
       const reason = rows.map((e) => foreignEventReason(e, ours, groups)).find((r) => r !== null);
       warnOf(c)(
-        `événement Xibo n° ${eventId} (campagne Xibo n° ${logValue(candidates[0]!.campaignId)}) : type d'événement (eventTypeId) ${rawType(candidates[0]!)}, ${reason === undefined ? "groupes d'écrans du client : retiré" : `${reason} : jamais touché`}.`,
+        `événement Xibo n° ${eventId} (campagne Xibo n° ${logValue(candidates[0]!.campaignId)})\u00a0: type d'événement (eventTypeId) ${rawType(candidates[0]!)}, ${reason === undefined ? "groupes d'écrans du client\u00a0: retiré" : `${reason}\u00a0: jamais touché`}.`,
       );
       if (reason !== undefined) continue;
     }
@@ -930,14 +930,14 @@ async function ownRecordedEvents(
       const odd = found.find((e) => eventTypeOf(e) === "unreadable");
       if (odd) {
         warnOf(c)(
-          `événement Xibo n° ${event.xiboEventId} enregistré en base : type d'événement (eventTypeId) ${rawType(odd)}, reconnu à nous par sa campagne Xibo et ses groupes d'écrans.`,
+          `événement Xibo n° ${event.xiboEventId} enregistré en base\u00a0: type d'événement (eventTypeId) ${rawType(odd)}, reconnu à nous par sa campagne Xibo et ses groupes d'écrans.`,
         );
       }
       kept.push(event);
       continue;
     }
     warnOf(c)(
-      `événement Xibo n° ${event.xiboEventId} enregistré en base (groupe d'écrans ${event.displayGroupId}) : ${reason === undefined ? "introuvable dans Xibo sur ce groupe d'écrans" : `pas à nous (${reason})`}, oublié sans y toucher.`,
+      `événement Xibo n° ${event.xiboEventId} enregistré en base (groupe d'écrans ${event.displayGroupId})\u00a0: ${reason === undefined ? "introuvable dans Xibo sur ce groupe d'écrans" : `pas à nous (${reason})`}, oublié sans y toucher.`,
     );
     await forgetEvent(c, event);
   }
@@ -1048,7 +1048,7 @@ async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboSchedule
   const suspects = unchanged.filter((u) => ignored(u, read).length > 0);
   if (unchanged.length > 0 && suspects.length === 0) {
     warnOf(c)(
-      `événement(s) Xibo n° ${unchanged.map((u) => u.eventId).join(", ")} : horaire relu différent de la demande, mais vide ou pas reconnu comme l'ancien ; modification non vérifiée.`,
+      `événement(s) Xibo n° ${unchanged.map((u) => u.eventId).join(", ")}\u00a0: horaire relu différent de la demande, mais vide ou pas reconnu comme l'ancien\u00a0; modification non vérifiée.`,
     );
   }
   const recheck = updated.filter((u) => suspects.includes(u) || doubtful.includes(u));
@@ -1063,14 +1063,14 @@ async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboSchedule
       eventTypeId: XIBO_EVENT_TYPE.campaign,
     });
   } catch (error) {
-    if (doubtful.length > 0) throw contentUnverified(`planning illisible : ${logError(error)}`);
-    warnOf(c)(`événements modifiés non vérifiés (planning illisible : ${logError(error)}).`);
+    if (doubtful.length > 0) throw contentUnverified(`planning illisible\u00a0: ${logError(error)}`);
+    warnOf(c)(`événements modifiés non vérifiés (planning illisible\u00a0: ${logError(error)}).`);
     return true;
   }
   const proofs = recheck.map((u) => ({ ...u, kept: ignored(u, again) })).filter((u) => u.kept.length > 0);
   if (proofs.length > 0) {
-    const detail = proofs.map((u) => `n° ${u.eventId} (groupe d'écrans ${u.groupId}) toujours à : ${keptForLog(u.kept).join(", ")}`);
-    throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification d'événements : ${detail.join(" ; ")}.`, {
+    const detail = proofs.map((u) => `n° ${u.eventId} (groupe d'écrans ${u.groupId}) toujours à\u00a0: ${keptForLog(u.kept).join(", ")}`);
+    throw new XiboUnexpectedResponseError(`Xibo a ignoré la modification d'événements\u00a0: ${detail.join("\u00a0; ")}.`, {
       operation: "PUT /schedule/{eventId}",
       teamDetail: ignoredTeamText(proofs.flatMap((u) => keptForTeam(u.kept))),
     });
@@ -1080,11 +1080,11 @@ async function verifyUpdates(c: Ctx, updated: UpdatedEvent[], read: XiboSchedule
   /** Un visuel lisible qui n'est pas celui demandé, à l'une des deux lectures : pas un simple silence. */
   const another = unproven.filter((u) => contentIn(read, u) !== undefined || contentIn(again, u) !== undefined);
   if (another.length > 0) {
-    const list = another.map((u) => `${u.eventId} (campagne Xibo relue : ${contentIn(again, u) ?? "aucune"})`).join(", ");
+    const list = another.map((u) => `${u.eventId} (campagne Xibo relue\u00a0: ${contentIn(again, u) ?? "aucune"})`).join(", ");
     throw contentUnverified(`événement(s) Xibo n° ${list} absent(s) ou au visuel illisible ou inattendu à la seconde lecture`);
   }
   warnOf(c)(
-    `événement(s) Xibo n° ${unproven.map((u) => u.eventId).join(", ")} : visuel absent ou illisible aux deux lectures ; modification non vérifiée, ancien contenu gardé jusqu'à la prochaine mise à jour vérifiée.`,
+    `événement(s) Xibo n° ${unproven.map((u) => u.eventId).join(", ")}\u00a0: visuel absent ou illisible aux deux lectures\u00a0; modification non vérifiée, ancien contenu gardé jusqu'à la prochaine mise à jour vérifiée.`,
   );
   return false;
 }
@@ -1193,21 +1193,21 @@ async function notifyScreens(c: Ctx, sent: Set<number>): Promise<void> {
     ours = await clientGroupIds(c);
   } catch (error) {
     warnOf(c)(
-      `écrans non prévenus (liste des écrans illisible : ${logError(error)}) ; ils prendront la campagne à leur prochaine vérification.`,
+      `écrans non prévenus (liste des écrans illisible\u00a0: ${logError(error)})\u00a0; ils prendront la campagne à leur prochaine vérification.`,
     );
     return;
   }
   for (const id of pending) {
     sent.add(id);
     if (!ours.has(id)) {
-      warnOf(c)(`groupe d'écrans n° ${id} : pas à ce client, non prévenu.`);
+      warnOf(c)(`groupe d'écrans n° ${id}\u00a0: pas à ce client, non prévenu.`);
       continue;
     }
     try {
       await c.xibo.collectNow(id);
     } catch (error) {
       warnOf(c)(
-        `collectNow impossible sur le groupe ${id} (${logError(error)}) ; l'écran prendra la campagne à sa prochaine vérification.`,
+        `collectNow impossible sur le groupe ${id} (${logError(error)})\u00a0; l'écran prendra la campagne à sa prochaine vérification.`,
       );
     }
   }
@@ -1255,7 +1255,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
   const { job, deps } = run;
   const campaignId = job.payload.campaignId;
   if (typeof campaignId !== "string" || campaignId === "" || !job.clientId) {
-    throw new JobRefusedError("Mise à jour invalide : campagne non précisée.");
+    throw new JobRefusedError("Mise à jour invalide\u00a0: campagne non précisée.");
   }
   const requests = job.payload[CAMPAIGN_SYNC_REQUESTS_KEY];
   const succeeded: JobOutcome = {
@@ -1303,7 +1303,7 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     // T32 : client désactivé → comme une pause (passages retirés, collectNow),
     // jamais reprogrammée, quel que soit le statut choisi par le commerçant.
     const suspended = !(await isJobClientActive(run));
-    if (suspended) warnOf(c)(`client désactivé : campagne ${c.campaign.id} retirée des écrans, rien n'est reprogrammé.`);
+    if (suspended) warnOf(c)(`client désactivé\u00a0: campagne ${c.campaign.id} retirée des écrans, rien n'est reprogrammé.`);
     if (c.campaign.status === "paused" || suspended) {
       const steps = new Steps(run, suspended ? SUSPEND_LABELS : PAUSE_LABELS);
       await steps.start("events");
@@ -1374,7 +1374,7 @@ export const syncCampaignHandler: JobHandler = {
       if (!(error instanceof XiboError)) throw error;
       // Détail technique dans le journal du worker ; message clair pour le commerçant
       // (même type d'erreur : le runner décide toujours de réessayer ou non).
-      run.deps.logger.warn(`Tâche ${run.job.id} (sync_campaign) : ${logError(error)}`);
+      run.deps.logger.warn(`Tâche ${run.job.id} (sync_campaign)\u00a0: ${logError(error)}`);
       const Kind = error.constructor as new (message: string, details: ConstructorParameters<typeof XiboError>[1]) => XiboError;
       throw new Kind(CAMPAIGN_MESSAGES.failed, {
         operation: error.operation,

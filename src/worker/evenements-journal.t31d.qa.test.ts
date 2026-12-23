@@ -256,7 +256,7 @@ describe("QA T31d — troncature à exactement 100 / 101 caractères", () => {
     const lines = typeWarnings(extra.eventId).map((l) => l.message);
     expect(lines).toHaveLength(1);
     const shown = clipped ? `${value.slice(0, 100)}…` : value;
-    expect(lines[0]).toContain(`campagne Xibo n° ${shown}, pas une campagne Xibo de cette campagne : jamais touché.`);
+    expect(lines[0]).toContain(`campagne Xibo n° ${shown}, pas une campagne Xibo de cette campagne\u00a0: jamais touché.`);
     if (clipped) expect(lines[0]).not.toContain(value);
   });
 });
@@ -284,7 +284,7 @@ describe("QA T31d — valeurs non-texte venues de Xibo", () => {
     expect(scheduleWritesOn(from, extra.eventId)).toEqual([]);
     expect(b.mock.state.events.get(extra.eventId)).toEqual(before);
     const lines = typeWarnings(extra.eventId).map((l) => l.message);
-    expect(lines).toEqual([expect.stringContaining(`campagne Xibo n° ${shown}, pas une campagne Xibo de cette campagne : jamais touché.`)]);
+    expect(lines).toEqual([expect.stringContaining(`campagne Xibo n° ${shown}, pas une campagne Xibo de cette campagne\u00a0: jamais touché.`)]);
     expect(lines[0]!.length).toBeLessThan(500);
     allLogsShort();
   });
@@ -339,7 +339,7 @@ describe("QA T31d — valeurs non-texte venues de Xibo", () => {
     const from = mark();
     await resync(ca.id, [s1.id]);
     expect(scheduleWritesOn(from, extra.eventId)).toEqual([`DELETE /api/schedule/${extra.eventId}`]);
-    expect(typeWarnings(extra.eventId).map((l) => l.message)).toEqual([expect.stringContaining("groupes d'écrans du client : retiré.")]);
+    expect(typeWarnings(extra.eventId).map((l) => l.message)).toEqual([expect.stringContaining("groupes d'écrans du client\u00a0: retiré.")]);
     expect(campaignEventsOn(ca.id, g(s1))).toHaveLength(1);
   });
 });
@@ -352,29 +352,29 @@ describe("QA T31d — plusieurs lignes au même numéro, raisons différentes", 
       "[à nous, type 2, campagne Xibo de B] → la raison du type (1re non nulle)",
       ({ xb }) =>
         (e) => [withType(e, null), withType(e, 2), { ...withType(e, null), campaignId: xb }],
-      "type 2, pas « campagne » : jamais touché.",
+      "type 2, pas « campagne »\u00a0: jamais touché.",
     ],
     [
       "[à nous, campagne Xibo de B, type 2] → la raison de la campagne Xibo",
       ({ xb }) =>
         (e) => [withType(e, null), { ...withType(e, null), campaignId: xb }, withType(e, 2)],
-      "pas une campagne Xibo de cette campagne : jamais touché.",
+      "pas une campagne Xibo de cette campagne\u00a0: jamais touché.",
     ],
     [
       "[à nous, écran de B, type 2] → la raison des groupes d'écrans",
       () => (e) => [withType(e, null), { ...withType(e, null), displayGroups: [group(s2)] }, withType(e, 2)],
-      "groupes d'écrans absents, illisibles ou pas à ce client : jamais touché.",
+      "groupes d'écrans absents, illisibles ou pas à ce client\u00a0: jamais touché.",
     ],
     [
       "[campagne Xibo de B, à nous] → la raison de la 1re ligne (en tête : notre campagne Xibo)",
       ({ xb }) =>
         (e) => [{ ...withType(e, null), campaignId: xb }, withType(e, null)],
-      "pas une campagne Xibo de cette campagne : jamais touché.",
+      "pas une campagne Xibo de cette campagne\u00a0: jamais touché.",
     ],
     [
       "[à nous, groupes absents] → la raison des groupes d'écrans",
       () => (e) => [withType(e, null), { ...withType(e, null), displayGroups: [] }],
-      "groupes d'écrans absents, illisibles ou pas à ce client : jamais touché.",
+      "groupes d'écrans absents, illisibles ou pas à ce client\u00a0: jamais touché.",
     ],
   ])("%s ; décision : jamais touché, une seule ligne au journal", async (_t, rows, expected) => {
     const { ca, xc, extra, before } = await strayOfA(({ s1 }) => [g(s1)]);
@@ -413,7 +413,7 @@ describe("QA T31d — plusieurs lignes au même numéro, raisons différentes", 
     await resync(ca.id, [s1.id, s3.id]);
     expect(scheduleWritesOn(from, extra.eventId)).toEqual([`DELETE /api/schedule/${extra.eventId}`]);
     const lines = typeWarnings(extra.eventId).map((l) => l.message);
-    expect(lines).toEqual([expect.stringContaining("groupes d'écrans du client : retiré.")]);
+    expect(lines).toEqual([expect.stringContaining("groupes d'écrans du client\u00a0: retiré.")]);
     expect(lines[0]).not.toContain("jamais touché");
   });
 
@@ -436,7 +436,7 @@ describe("QA T31d — plusieurs lignes au même numéro, raisons différentes", 
     expect(b.mock.state.events.get(extra.eventId)).toEqual(before);
     await resync(ca.id, [s1.id]);
     expect(scheduleWritesOn(from, extra.eventId)).toEqual([]);
-    expect(typeWarnings(extra.eventId).map((l) => l.message)).toEqual([expect.stringContaining("type 2, pas « campagne » : jamais touché.")]);
+    expect(typeWarnings(extra.eventId).map((l) => l.message)).toEqual([expect.stringContaining("type 2, pas « campagne »\u00a0: jamais touché.")]);
   });
 
   it("[à nous, type 2, campagne Xibo = objet {toString: 1}] : en tout cas rien n'est touché dans Xibo, rien de B, aucun message de développeur côté commerçant", async () => {
@@ -553,7 +553,7 @@ describe("T31d tour 2 (développeur) — valeurs de Xibo que `String` ne sait pa
     expect(scheduleWritesOn(from, extra.eventId)).toEqual([]);
     expect(b.mock.state.events.get(extra.eventId)).toEqual(before);
     const lines = typeWarnings(extra.eventId).map((l) => l.message);
-    expect(lines).toEqual([expect.stringContaining(`campagne Xibo n° ${shown}, pas une campagne Xibo de cette campagne : jamais touché.`)]);
+    expect(lines).toEqual([expect.stringContaining(`campagne Xibo n° ${shown}, pas une campagne Xibo de cette campagne\u00a0: jamais touché.`)]);
     expect(lines[0]).not.toContain("\n");
   });
 
@@ -563,7 +563,7 @@ describe("T31d tour 2 (développeur) — valeurs de Xibo que `String` ne sait pa
     await resync(ca.id, [s1.id]);
     expect(b.mock.state.events.has(extra.eventId)).toBe(false);
     const lines = typeWarnings(extra.eventId).map((l) => l.message);
-    expect(lines).toEqual([expect.stringContaining(`type d'événement (eventTypeId) ${shown}, groupes d'écrans du client : retiré.`)]);
+    expect(lines).toEqual([expect.stringContaining(`type d'événement (eventTypeId) ${shown}, groupes d'écrans du client\u00a0: retiré.`)]);
   });
 });
 
@@ -667,7 +667,7 @@ describe("QA T31d — champs de campagne et de layout Xibo démesurés (autres l
     await resync(ca.id, [s1.id]);
     expect(since(from).filter((r) => r.method === "PUT" && r.path === `/api/campaign/${xc}`)).toHaveLength(1);
     expect(b.mock.state.campaigns.get(xc)!.layoutIds).toEqual(wanted);
-    const lines = b.logs.filter((l) => l.message.includes(`campagne Xibo n° ${xc} : layouts [`)).map((l) => l.message);
+    const lines = b.logs.filter((l) => l.message.includes(`campagne Xibo n° ${xc}\u00a0: layouts [`)).map((l) => l.message);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain(`[${huge.join(", ").slice(0, 100)}…]`);
     expect(lines[0]).toContain(`au lieu de [${wanted.join(", ")}]`);
@@ -693,7 +693,7 @@ describe("QA T31d — isolation : décisions inchangées", () => {
     expect(b.mock.state.events.get(extra.eventId)).toEqual(before);
     expect(collectedGroups(from)).not.toContain(g(s2));
     const lines = typeWarnings(extra.eventId).map((l) => l.message);
-    expect(lines).toEqual([expect.stringContaining("groupes d'écrans absents, illisibles ou pas à ce client : jamais touché.")]);
+    expect(lines).toEqual([expect.stringContaining("groupes d'écrans absents, illisibles ou pas à ce client\u00a0: jamais touché.")]);
     allLogsShort();
   });
 

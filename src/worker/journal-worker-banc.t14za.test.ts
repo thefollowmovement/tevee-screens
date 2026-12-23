@@ -188,7 +188,7 @@ describe("T14za — ménage des versions longues", () => {
     await expect(cleanUnusedVideoLoops(run, b.xibo, b.ids.A, { screenId: b.ids.screen1, list: [] })).resolves.toBeUndefined();
     const line = lines("warn").find((m) => m.startsWith(`Ménage des versions longues du client ${b.ids.A} impossible (`));
     expect(line).toContain(`(Error: ${TRAP_LOGGED}`);
-    expect(line!.endsWith("…) ; nouvel essai à la prochaine publication.")).toBe(true);
+    expect(line!.endsWith("…)\u00a0; nouvel essai à la prochaine publication.")).toBe(true);
     expectSafe(line!);
   });
 });

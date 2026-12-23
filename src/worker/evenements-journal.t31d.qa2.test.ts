@@ -23,6 +23,7 @@ import { createCampaign, updateCampaign, type CampaignFormInput } from "@/server
 import { alerts, campaignXiboEvents, campaigns, jobs, media, screens } from "@/server/db/schema";
 import { assignScreen } from "@/server/screens/assignment";
 import { XIBO_EVENT_TYPE, type XiboClient, type XiboScheduleEvent } from "@/server/xibo";
+import { NBSP } from "@/test-utils/espaces";
 import { campaignObjectPrefix } from "./jobs/campaign";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { runNextJob } from "./jobs/runner";
@@ -223,15 +224,15 @@ async function strayWithForeignCampaign(value: unknown) {
   expect(b.mock.state.events.get(extra.eventId)).toEqual(before);
   const lines = typeWarnings(extra.eventId);
   expect(lines).toHaveLength(1);
-  expect(lines[0]).toContain(`(campagne Xibo n° ${xc}) : type d'événement (eventTypeId) null, campagne Xibo n° `);
-  expect(lines[0]).toMatch(/, pas une campagne Xibo de cette campagne : jamais touché\.$/);
+  expect(lines[0]).toContain(`(campagne Xibo n° ${xc})\u00a0: type d'événement (eventTypeId) null, campagne Xibo n° `);
+  expect(lines[0]).toMatch(/, pas une campagne Xibo de cette campagne\u00a0: jamais touché\.$/);
   expectSafeLine(lines[0]);
   expectAllCampaignLinesSafe();
   return lines[0]!;
 }
 
 /** Ce que le journal montre de la valeur, entre « campagne Xibo n° » et la raison. */
-const shownIn = (line: string) => /\(eventTypeId\) null, campagne Xibo n° ([\s\S]*), pas une campagne Xibo de cette campagne : jamais touché\.$/u.exec(line)?.[1];
+const shownIn = (line: string) => /\(eventTypeId\) null, campagne Xibo n° ([\s\S]*), pas une campagne Xibo de cette campagne\u00a0: jamais touché\.$/u.exec(line)?.[1];
 
 // =====================================================================================
 
@@ -341,7 +342,7 @@ describe("QA T31d tour 2 — ménage : textes de Xibo avec caractères de contr�
     expect(scheduleWritesOn(from, extra.eventId)).toEqual([`DELETE /api/schedule/${extra.eventId}`]);
     const lines = typeWarnings(extra.eventId);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain(String.raw`type d'événement (eventTypeId) "\u001b[31m\u0000\u2028\ud83d", groupes d'écrans du client : retiré.`);
+    expect(lines[0]).toContain(String.raw`type d'événement (eventTypeId) "\u001b[31m\u0000\u2028\ud83d", groupes d'écrans du client${NBSP}: retiré.`);
     expectSafeLine(lines[0]);
     expectAllCampaignLinesSafe();
   });
@@ -358,7 +359,7 @@ describe("QA T31d tour 2 — ménage : textes de Xibo avec caractères de contr�
     await resync(ca.id);
     expect(scheduleWritesOn(from, extra.eventId)).toEqual([`DELETE /api/schedule/${extra.eventId}`]);
     const lines = typeWarnings(extra.eventId);
-    expect(lines).toEqual([expect.stringContaining(`type d'événement (eventTypeId) ${shown}, groupes d'écrans du client : retiré.`)]);
+    expect(lines).toEqual([expect.stringContaining(`type d'événement (eventTypeId) ${shown}, groupes d'écrans du client\u00a0: retiré.`)]);
     expectSafeLine(lines[0]);
   });
 

@@ -303,7 +303,7 @@ describe("T86 — campagne", () => {
     const { id } = await created(first);
     ignorePut();
     expect((await edit(id, second)).status).toBe("failed");
-    expect(b.logs.some((l) => l.message.includes(`toujours à : ${proof}`))).toBe(true);
+    expect(b.logs.some((l) => l.message.includes(`toujours à\u00a0: ${proof}`))).toBe(true);
   });
 
   it("tous les filtres du planning ignorés : l'événement de B, au même ancien horaire, ne compte pas", async () => {
@@ -360,7 +360,7 @@ describe("T86 — diffusion express qui rend un écran", () => {
     expect(event(eventId)?.displayGroupIds).toEqual([s1.xiboDisplayGroupId, s3.xiboDisplayGroupId]);
     expect(scheduleWrites(from).filter((w) => w.startsWith("DELETE"))).toEqual([]);
     expect(await openAlerts()).toHaveLength(1);
-    expect(b.logs.some((l) => l.message.includes(`toujours sur : groupe d'écrans ${s3.xiboDisplayGroupId}`))).toBe(true);
+    expect(b.logs.some((l) => l.message.includes(`toujours sur\u00a0: groupe d'écrans ${s3.xiboDisplayGroupId}`))).toBe(true);
   });
 
   it("ignoré une fois puis accepté : les deux en cours, un événement chacune", async () => {

@@ -570,20 +570,20 @@ describe("T31d — ménage, type illisible, jamais touché : la vraie raison au 
       "passage sur l'écran de B",
       () => (e) => [withType(e, null)],
       "B",
-      "groupes d'écrans absents, illisibles ou pas à ce client : jamais touché",
+      "groupes d'écrans absents, illisibles ou pas à ce client\u00a0: jamais touché",
     ],
     [
       "même numéro, une ligne sur la campagne Xibo de B",
       ({ xb }) =>
         (e) => [withType(e, null), { ...withType(e, null), campaignId: xb }],
       [],
-      "pas une campagne Xibo de cette campagne : jamais touché",
+      "pas une campagne Xibo de cette campagne\u00a0: jamais touché",
     ],
     [
       "même numéro, une ligne de type lisible « commande » (2)",
       () => (e) => [withType(e, null), withType(e, 2)],
       [],
-      "type 2, pas « campagne » : jamais touché",
+      "type 2, pas « campagne »\u00a0: jamais touché",
     ],
   ])("%s : la ligne au journal donne cette raison, rien n'est touché", async (_t, rows, onScreen, expected) => {
     const ca = await createAndSync([(await makeMedia("Café", b.ids.A)).id], [s1.id]);
