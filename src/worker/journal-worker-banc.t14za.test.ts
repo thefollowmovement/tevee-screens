@@ -152,7 +152,7 @@ describe("T14za — runner : erreur imprévue au dernier essai", () => {
     const stored = (await b.handle.db.select().from(alerts)).find((a) => a.message.includes(row!.id));
     expect(stored).toBeDefined();
     expect(stored!.message).toContain(`TypeError: ${TRAP_RAW}zzz`);
-    const line = lines("warn").find((m) => m.includes(" en erreur : "));
+    const line = lines("warn").find((m) => m.startsWith(`Tâche ${row!.id} (publish) en erreur\u00a0: `));
     expect(line).toContain(`TypeError: ${TRAP_LOGGED}`);
     expectSafe(line!);
   });
