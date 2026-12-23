@@ -13,6 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { type MessageKey } from "@/i18n";
 import { en } from "@/i18n/en";
 import { fr } from "@/i18n/fr";
+import { normalizeSpaces } from "@/i18n/spaces";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import { CAMPAIGN_MESSAGES } from "@/server/campaigns/sync-messages";
 import {
@@ -279,15 +280,19 @@ const T16B2_PREFIXES = [
  * texte français (autour des `{paramètres}`) de 4 caractères ou plus est absent.
  */
 function expectNoFrench(html: string) {
+  // Comparaison à la sorte d'espace près, des deux côtés (T101a) : un texte français
+  // écrit en dur avec l'espace ordinaire (ou insécable) avant « ; : ? ! » est vu aussi.
+  const page = normalizeSpaces(html);
   let checked = 0;
   for (const key of Object.keys(fr) as MessageKey[]) {
     if (!T16B2_PREFIXES.some((p) => key.startsWith(p)) || fr[key] === en[key]) continue;
     for (const piece of fr[key].split(/\{\w+\}/)) {
-      const text = piece.trim();
+      const raw = piece.trim();
       // Morceau trop court, ou mot commun aux deux langues (« Pause » dans “Pause campaign”).
-      if (text.length < 4 || en[key].includes(text)) continue;
+      if (raw.length < 4 || en[key].includes(raw)) continue;
+      const text = normalizeSpaces(raw);
       checked += 1;
-      expect(html, `texte français « ${text} » (${key})`).not.toContain(text);
+      expect(page, `texte français « ${text} » (${key})`).not.toContain(text);
     }
   }
   expect(checked).toBeGreaterThan(50);

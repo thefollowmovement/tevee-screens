@@ -4,8 +4,9 @@
 // (4 min 59 / 5 min ; 59 min / 1 h), changement d'heure, anglais, réglage
 // venu du serveur, et jamais de blocage de l'enregistrement.
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, getDefaultNormalizer, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { normalizeSpaces } from "@/i18n/spaces";
 import { CampaignForm, type FormChoices, type FormValues } from "./campaign-form";
 import type { CampaignFormState } from "./campaign-state";
 
@@ -40,8 +41,8 @@ const BASE: FormValues = {
 
 const ADVICE_FR =
   "Vos écrans vérifient les nouveautés toutes les 5 minutes. Pour être sûr que votre campagne passe\u00a0: programmez-la au moins 5 minutes avant son début, et prévoyez au moins 1 heure de diffusion.";
-const SOON_FR = "Votre campagne commence très bientôt : vos écrans risquent de la recevoir avec quelques minutes de retard.";
-const SHORT_FR = "Diffusion courte : une campagne de moins d'1 heure risque de passer presque inaperçue.";
+const SOON_FR = "Votre campagne commence très bientôt\u00a0: vos écrans risquent de la recevoir avec quelques minutes de retard.";
+const SHORT_FR = "Diffusion courte\u00a0: une campagne de moins d'1 heure risque de passer presque inaperçue.";
 
 /** 11:10 à Paris le 2 décembre 2026 = 10:10 UTC. */
 const START = Date.parse("2026-12-02T10:10:00Z");
@@ -59,8 +60,20 @@ afterEach(() => {
 
 const whenStep = () => screen.getByRole("heading", { name: "4. Quand\u00a0?" }).closest("section")!;
 const recap = () => screen.getByRole("complementary", { name: "En clair" });
-const soon = () => screen.queryAllByText(SOON_FR);
-const short = () => screen.queryAllByText(SHORT_FR);
+/** Recherche au texte exact : espaces gardées telles quelles (l'insécable n'est pas changée en espace ordinaire). */
+const EXACT_SPACES = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
+/**
+ * Éléments dont le texte est exactement `text` (espace insécable comprise). Un
+ * élément au même texte à la sorte d'espace près (espace ordinaire avant « : »)
+ * fait échouer : une absence vérifiée par `toHaveLength(0)` couvre aussi ce cas.
+ */
+function exactText(text: string): HTMLElement[] {
+  const found = screen.queryAllByText(text, EXACT_SPACES);
+  expect(screen.queryAllByText(normalizeSpaces(text)), `« ${text} » écrit avec une autre sorte d'espace`).toHaveLength(found.length);
+  return found;
+}
+const soon = () => exactText(SOON_FR);
+const short = () => exactText(SHORT_FR);
 
 describe("T24 — encadré de conseil permanent", () => {
   it("affiché à l'étape « Quand ? » et dans le récapitulatif « En clair », même sans avertissement", () => {
@@ -69,6 +82,20 @@ describe("T24 — encadré de conseil permanent", () => {
     expect(within(recap()).getByTestId("conseil-recap").textContent).toContain(`Conseil\u00a0: ${ADVICE_FR}`);
     expect(soon()).toHaveLength(0);
     expect(short()).toHaveLength(0);
+  });
+
+  it("T101a : « Conseil » puis espace insécable avant « : », texte exact aux deux endroits ; anglais « Tip: » sans espace", () => {
+    const { unmount } = render(<CampaignForm espaceClientId="espace-a" initial={BASE} choices={CHOICES} />);
+    for (const id of ["conseil-quand", "conseil-recap"]) {
+      expect(screen.getByTestId(id).querySelector("p")!.textContent, id).toBe(`Conseil\u00a0: ${ADVICE_FR}`);
+    }
+    unmount();
+    render(<CampaignForm locale="en" espaceClientId="espace-a" initial={BASE} choices={CHOICES} />);
+    for (const id of ["conseil-quand", "conseil-recap"]) {
+      expect(screen.getByTestId(id).querySelector("p")!.textContent, id).toBe(
+        "Tip: Your screens check for updates every 5 minutes. To make sure your campaign plays: set it up at least 5 minutes before it starts, and plan at least 1 hour of airtime.",
+      );
+    }
   });
 
   it("affiché aussi quand le formulaire est incomplet (pas d'avertissement sans horaire valide)", () => {
@@ -111,9 +138,9 @@ describe("T24 — avertissements orange (jamais bloquants)", () => {
     clock(START - (4 * 60_000 + 59_000));
     render(<CampaignForm espaceClientId="espace-a" initial={BASE} choices={CHOICES} />);
     const inWhen = within(whenStep()).getByTestId("avertissement-bientot-quand");
-    expect(inWhen).toHaveTextContent(SOON_FR);
+    expect(inWhen.textContent).toBe(SOON_FR);
     expect(inWhen.className).toMatch(/text-\[#7A4300\]/);
-    expect(within(recap()).getByTestId("avertissement-bientot-recap")).toHaveTextContent(SOON_FR);
+    expect(within(recap()).getByTestId("avertissement-bientot-recap").textContent).toBe(SOON_FR);
   });
 
   it("début dans 5 min pile : aucun avertissement", () => {

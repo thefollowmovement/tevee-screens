@@ -21,6 +21,7 @@ import { adminEn } from "@/i18n/admin/en";
 import { adminFr } from "@/i18n/admin/fr";
 import { en } from "@/i18n/en";
 import { fr } from "@/i18n/fr";
+import { normalizeSpaces } from "@/i18n/spaces";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import {
   alerts,
@@ -407,8 +408,11 @@ const RAW = [
 
 /** Aucun morceau (≥ 4 caractères) d'un texte français des dictionnaires montrés à l'équipe Tevee. */
 function expectNoFrenchPieces(name: string, page: string) {
-  let text = page;
-  for (const raw of RAW) text = text.split(raw).join(" ");
+  let rest = page;
+  for (const raw of RAW) rest = rest.split(raw).join(" ");
+  // Comparaison à la sorte d'espace près, des deux côtés (T101a) : un texte français
+  // écrit en dur avec l'espace ordinaire (ou insécable) avant « ; : ? ! » est vu aussi.
+  const text = normalizeSpaces(rest);
   const pairs: [string, string, string][] = [
     ...(Object.keys(adminFr) as AdminKey[]).map((k): [string, string, string] => [k, adminFr[k], adminEn[k]]),
     ...(Object.keys(fr) as MessageKey[])
@@ -418,8 +422,9 @@ function expectNoFrenchPieces(name: string, page: string) {
   for (const [key, french, english] of pairs) {
     if (french === english) continue;
     for (const piece of french.split(/\{\w+\}/)) {
-      const p = piece.trim();
-      if (p.length < 4 || english.includes(p)) continue;
+      const raw = piece.trim();
+      if (raw.length < 4 || english.includes(raw)) continue;
+      const p = normalizeSpaces(raw);
       expect(text, `${name} : texte français « ${p} » (${key})`).not.toContain(p);
     }
   }

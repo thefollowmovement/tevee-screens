@@ -18,6 +18,7 @@ import { adminFr } from "@/i18n/admin/fr";
 import type { AdminKey } from "@/i18n/admin";
 import { en } from "@/i18n/en";
 import { fr } from "@/i18n/fr";
+import { normalizeSpaces } from "@/i18n/spaces";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import {
   alerts,
@@ -300,7 +301,9 @@ function expectNoFrench(page: string) {
   // Texte montré ou lu : texte visible + attributs lus (aria-label, placeholder, title). Les
   // identifiants (« kpi-Hors ligne », id="utilisateurs") ne sont pas du texte montré.
   const attributes = [...page.matchAll(/ (?:aria-label|placeholder|title|alt)="([^"]*)"/g)].map((m) => m[1]);
-  const html = [visible(page), ...attributes].join(" \n ");
+  // Comparaison à la sorte d'espace près, des deux côtés (T101a) : un texte français
+  // écrit en dur avec l'espace ordinaire (ou insécable) avant « ; : ? ! » est vu aussi.
+  const html = normalizeSpaces([visible(page), ...attributes].join(" \n "));
   let checked = 0;
   const pairs: [string, string, string][] = [
     ...(Object.keys(adminFr) as AdminKey[]).map((k): [string, string, string] => [k, adminFr[k], adminEn[k]]),
@@ -311,8 +314,9 @@ function expectNoFrench(page: string) {
   for (const [key, french, english] of pairs) {
     if (french === english) continue;
     for (const piece of french.split(/\{\w+\}/)) {
-      const text = piece.trim();
-      if (text.length < 4 || english.includes(text)) continue;
+      const raw = piece.trim();
+      if (raw.length < 4 || english.includes(raw)) continue;
+      const text = normalizeSpaces(raw);
       checked += 1;
       expect(html, `texte français « ${text} » (${key})`).not.toContain(text);
     }

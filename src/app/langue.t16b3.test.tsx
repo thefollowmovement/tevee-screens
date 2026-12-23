@@ -14,6 +14,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { type MessageKey } from "@/i18n";
 import { en } from "@/i18n/en";
 import { fr } from "@/i18n/fr";
+import { normalizeSpaces } from "@/i18n/spaces";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import { EXPRESS_MESSAGES } from "@/server/express/rules";
 import {
@@ -301,14 +302,18 @@ const T16B3_PREFIXES = [
 
 /** Aucun morceau fixe (≥ 4 caractères) d'un texte français des clés T16b3. */
 function expectNoFrench(html: string) {
+  // Comparaison à la sorte d'espace près, des deux côtés (T101a) : un texte français
+  // écrit en dur avec l'espace ordinaire (ou insécable) avant « ; : ? ! » est vu aussi.
+  const page = normalizeSpaces(html);
   let checked = 0;
   for (const key of Object.keys(fr) as MessageKey[]) {
     if (!T16B3_PREFIXES.some((p) => key.startsWith(p)) || fr[key] === en[key]) continue;
     for (const piece of fr[key].split(/\{\w+\}/)) {
-      const text = piece.trim();
-      if (text.length < 4 || en[key].includes(text)) continue;
+      const raw = piece.trim();
+      if (raw.length < 4 || en[key].includes(raw)) continue;
+      const text = normalizeSpaces(raw);
       checked += 1;
-      expect(html, `texte français « ${text} » (${key})`).not.toContain(text);
+      expect(page, `texte français « ${text} » (${key})`).not.toContain(text);
     }
   }
   expect(checked).toBeGreaterThan(100);

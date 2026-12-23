@@ -14,6 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { LOCALE_COOKIE, type MessageKey } from "@/i18n";
 import { en } from "@/i18n/en";
 import { fr } from "@/i18n/fr";
+import { normalizeSpaces } from "@/i18n/spaces";
 import { createAuthFixture, EMAILS, PASSWORDS, requestHeadersFrom, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import { hashPassword, storePasswordHash } from "@/server/auth/passwords";
 import { auditLog, clients, restaurants, sessions, userRestaurants, users } from "@/server/db/schema";
@@ -205,12 +206,15 @@ function form(values: Record<string, string>): FormData {
 
 /** Aucun morceau de texte français (≥ 4 caractères) d'une clé dont le français diffère de l'anglais. */
 function expectNoFrenchKeys(text: string) {
+  // Comparaison à la sorte d'espace près, des deux côtés (T101a) : un texte français
+  // écrit en dur avec l'espace ordinaire (ou insécable) avant « ; : ? ! » est vu aussi.
+  const page = normalizeSpaces(text);
   for (const key of Object.keys(fr) as MessageKey[]) {
     if (fr[key] === en[key]) continue;
     for (const piece of fr[key].split(/\{\w+\}/)) {
-      const t = piece.trim();
+      const t = normalizeSpaces(piece.trim());
       if (t.length < 4) continue;
-      expect(text, `texte français « ${t} » (${key})`).not.toContain(t);
+      expect(page, `texte français « ${t} » (${key})`).not.toContain(t);
     }
   }
 }
