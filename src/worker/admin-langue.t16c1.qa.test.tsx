@@ -187,11 +187,13 @@ async function inject(fault: Record<string, unknown>) {
   expect(r.ok).toBe(true);
 }
 
+/** Même normalisation des espaces que `text()`, pour que les textes autorisés correspondent à la page. */
+const normalizeSpaces = (s: string) => s.replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ");
 /** Aucune lettre ni guillemet français, hors noms saisis et textes bruts autorisés. */
 function expectNoFrench(page: string, allowed: string[] = []) {
   let rest = page;
   for (const raw of [NAME, "Gérant A", "Gérant B", "Français", ...XIBO_NAMES, ...allowed].sort((a, b) => b.length - a.length)) {
-    rest = rest.split(raw).join(" ");
+    rest = rest.split(normalizeSpaces(raw)).join(" ");
   }
   expect(rest.match(/[àâçéèêëîïôûùüÿœ«»]/gi) ?? [], rest.slice(0, 400)).toEqual([]);
   expect(rest).not.toMatch(/\b(Écran|Aucun|Aucune|heure de Paris|Préparation|Vérification|Revérifié|Tâche)\b/);

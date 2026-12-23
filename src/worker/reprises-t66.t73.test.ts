@@ -61,7 +61,7 @@ describe("alerte « place faible » qui s'aggrave", () => {
     expect(others).toEqual([]);
     expect(alert).toMatchObject({ type: "storage_low", level: "critical", adminOnly: true, clientId: null });
     expect(alert!.message).toContain("Il restait 512 Mo de libre");
-    expect(alert!.message).toContain("moins que la réserve de 1 Go : les envois de fichiers des commerçants sont refusés");
+    expect(alert!.message).toContain("moins que la réserve de 1 Go\u00a0: les envois de fichiers des commerçants sont refusés");
     expect(sent).toHaveLength(2);
     expect(sent[1]!.text).toContain("(critique)");
 
