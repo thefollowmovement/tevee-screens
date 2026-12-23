@@ -14,8 +14,8 @@ Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
     - Le relecteur a **approuvé** et la QA a **validé**. Elle a ajouté 102 tests et cassé exprès le code une vingtaine de fois : les tests l'ont vu.
 - **Vérification** : la suite complète est verte (959 fichiers, 52 minutes). Ensuite, les 69 fichiers liés à la correction du tour 2, les tests d'architecture et d'hygiène, lint, types et construction : tous verts.
 - Tickets non fusionnés :
-  - **T102c2** (espaces insécables : boucle, réconciliation, sauvegardes, place disque ; 60 espaces) est **prêt à fusionner**. Le relecteur a approuvé et la QA a validé au tour 2. La branche `feat/T102c2-espaces-boucle` est poussée.
-    - Il manque seulement la vérification complète. Elle prend presque une heure et ne tenait pas avant la fin de session ; la session suivante la lance, puis fusionne.
+  - **T102c2** (espaces insécables : boucle, réconciliation, sauvegardes, place disque ; 60 espaces) est **presque prêt**. Le relecteur a approuvé et la QA a validé au tour 2. La branche `feat/T102c2-espaces-boucle` est poussée.
+    - J'ai lancé la vérification complète en fin de session, sur la version d'avant le tour 2. Sur 962 fichiers, 957 sont verts. Des 5 rouges, 3 sont ceux déjà corrigés au tour 2, mais **2 sont nouveaux** : deux anciens tests (place disque, page admin en anglais) attendent encore l'ancien texte. Il n'y avait plus le temps de les corriger : la session suivante fait un court tour 3, puis fusionne.
     - Au tour 1, 5 anciens tests attendaient encore l'ancien texte « Attention : » au démarrage, et un test d'arrêt ne vérifiait plus rien. Tout est corrigé au tour 2.
 - Tickets bloqués :
   - **T41 — j'attends toujours votre décision** (adresse mal recopiée avec un « % » en trop). Les explications sont dans l'entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
@@ -29,7 +29,7 @@ Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
   2. Dans `/admin`, mettre volontairement un mauvais mot de passe SMTP et envoyer un e-mail d'essai. Le message d'erreur affiché, dans le bloc « L'e-mail d'essai n'est pas parti », ne doit jamais montrer le mot de passe ni l'adresse SMTP complète, seulement des `***`. Si possible, faire l'essai avec un mot de passe qui contient une espace.
   3. Dans le journal du worker, la ligne « E-mail d'essai non envoyé (…) » doit tenir sur une seule ligne, sans le mot de passe.
 - Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
-- Prochain ticket : **T102c2**, à fusionner après la vérification complète. Ensuite **T102d** (espaces insécables côté serveur et démarrage). Les deux se font sans vous.
+- Prochain ticket : **T102c2** : un court tour 3 (2 anciens tests), puis la fusion. Ensuite **T102d** (espaces insécables côté serveur et démarrage). Les deux se font sans vous.
 
 ## 2026-12-23 16:45 — Session automatique
 - Tickets fusionnés (1) :
