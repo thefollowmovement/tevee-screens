@@ -14,7 +14,8 @@
 import { openAsBlob } from "node:fs";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { spaceSpellings } from "@/i18n";
 import { findMediaUsage, NotFoundError, THUMBNAIL_RETRY_KEY, type Media } from "@/server/auth";
 import { clients, jobs, media as mediaTable, type JobStep } from "@/server/db/schema";
 import { mediaInUseText } from "@/server/media/delete";
@@ -166,14 +167,19 @@ async function createThumbnail(
 export async function scheduleThumbnailRetries({ db }: Pick<WorkerDeps, "db">): Promise<void> {
   const tasks = sql`SELECT 1 FROM ${jobs} j
     WHERE j.type = 'upload_media' AND j.client_id = ${mediaTable.clientId} AND j.payload ->> 'mediaId' = ${mediaTable.id}`;
-  const noSpace = JSON.stringify([{ key: "thumbnail", label: THUMBNAIL_NO_SPACE }]);
+  // T100a : libellé cherché sous ses trois écritures (espace ordinaire, insécable ou fine insécable avant « : »).
+  const noSpace = or(
+    ...spaceSpellings(THUMBNAIL_NO_SPACE).map(
+      (label) => sql`j.steps @> ${JSON.stringify([{ key: "thumbnail", label }])}::jsonb`,
+    ),
+  )!;
   const due = await db
     .select({ id: mediaTable.id, clientId: mediaTable.clientId })
     .from(mediaTable)
     .where(
       sql`${mediaTable.thumbnailPath} IS NULL AND ${mediaTable.xiboMediaId} IS NOT NULL AND ${mediaTable.deletingAt} IS NULL
         AND EXISTS (SELECT 1 FROM ${clients} cl WHERE cl.id = ${mediaTable.clientId} AND cl.active)
-        AND EXISTS (${tasks} AND j.steps @> ${noSpace}::jsonb)
+        AND EXISTS (${tasks} AND (${noSpace}))
         AND NOT EXISTS (${tasks} AND j.payload ->> ${THUMBNAIL_RETRY_KEY} = 'true')`,
     )
     .limit(100);

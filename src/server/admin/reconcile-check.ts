@@ -9,8 +9,8 @@
 // Langue (T16c1) : `reconcileCheckView(tâche, maintenant, langue)`, français
 // par défaut et identique à avant. Une raison d'échec écrite par le worker
 // (français) n'est montrée telle quelle qu'en français.
-import type { Locale } from "@/i18n";
-import { translateAdmin, translateAdminPlural } from "@/i18n/admin";
+import { sameText, withoutTextPrefix, type Locale } from "@/i18n";
+import { adminTemplate, translateAdmin, translateAdminPlural } from "@/i18n/admin";
 import type { Job } from "@/server/auth";
 import { formatCaptureTime } from "@/server/screens/format";
 
@@ -33,6 +33,14 @@ export type ReconcileCheckResult =
 
 /** Échec de la tâche quand la lecture de Xibo n'aboutit pas (aucune alerte ouverte ni fermée). */
 export const RECONCILE_XIBO_FAILED = translateAdmin("fr", "admin.check.xiboFailed");
+
+/**
+ * Début « Vérification impossible : » d'une raison déjà formulée, retiré avant
+ * de la citer (sinon il serait écrit deux fois). Tiré du gabarit
+ * `admin.check.failed` (texte avant `{reason}`) : une seule source. T100a :
+ * reconnu avec une espace ordinaire, insécable ou fine insécable avant « : ».
+ */
+const CHECK_FAILED_PREFIX = adminTemplate("fr", "admin.check.failed").split("{reason}")[0]!;
 
 /** Relit le résultat dans le payload (donnée non fiable) ; `null` si absent ou illisible. */
 export function parseReconcileResult(payload: unknown): ReconcileCheckResult | null {
@@ -81,11 +89,12 @@ export function reconcileCheckView(
     case "failed": {
       const reason = job.error?.trim();
       // Raison écrite par le worker (français) : telle quelle en français seulement.
+      // T100a : reconnue quelle que soit l'espace avant « : » (tâche déjà en base ou non).
       const text =
-        !reason || reason === RECONCILE_XIBO_FAILED
+        !reason || sameText(reason, RECONCILE_XIBO_FAILED)
           ? translateAdmin(locale, "admin.check.xiboFailed")
           : locale === "fr"
-            ? translateAdmin(locale, "admin.check.failed", { reason: reason.replace(/^Vérification impossible : /, "") })
+            ? translateAdmin(locale, "admin.check.failed", { reason: withoutTextPrefix(reason, CHECK_FAILED_PREFIX) })
             : translateAdmin(locale, "admin.check.failedGeneric");
       return { ...base, active: false, state: "failed", text };
     }

@@ -1,7 +1,7 @@
 // Où en est la mise à jour des écrans d'une campagne : UNE seule règle (T69),
 // pour la page « Campagnes » et pour « Mes écrans ». Module pur : les tâches
 // sont lues par la garde, chez l'appelant.
-import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
+import { DEFAULT_LOCALE, sameText, translate, type Locale } from "@/i18n";
 import type { Job } from "@/server/auth";
 import { CAMPAIGN_MESSAGES, campaignSyncFailureMessage, campaignSyncWaitingMessage } from "./sync-messages";
 
@@ -56,7 +56,8 @@ export function campaignSync(
     return note === null ? { kind: "running" } : { kind: "running", note };
   }
   if (job.status !== "failed") return null;
-  const hidden = options.elsewhere === true && job.error?.trim() === CAMPAIGN_MESSAGES.screenNotReady;
+  // T100a : texte reconnu quelle que soit l'espace (ordinaire ou insécable).
+  const hidden = options.elsewhere === true && sameText(job.error?.trim(), CAMPAIGN_MESSAGES.screenNotReady);
   return { kind: "failed", message: campaignSyncFailureMessage(hidden ? null : job.error, locale) };
 }
 

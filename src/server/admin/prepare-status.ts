@@ -9,7 +9,7 @@
 // « sautées »). Les erreurs écrites par le worker restent dans le détail
 // technique ; en anglais, le message principal renvoie vers ce détail plutôt
 // que de montrer une phrase française (sauf « remplacée », traduite).
-import type { Locale } from "@/i18n";
+import { sameText, type Locale } from "@/i18n";
 import { adminTemplate, isAdminKey, translateAdmin } from "@/i18n/admin";
 import type { Job } from "@/server/auth";
 import { JOB_REPLACED_BY_ASSIGNMENT } from "@/server/auth/job-replaced";
@@ -90,10 +90,14 @@ const STEP_PREFIX: Record<PrepareKind, string> = {
   suspend: "admin.prepare.suspendStep",
 };
 
-/** Libellé d'une étape dans la langue : français = texte du worker tel quel. */
+/**
+ * Libellé d'une étape dans la langue : français = texte du worker tel quel.
+ * T100a : un libellé « sautée » est reconnu quelle que soit l'espace avant
+ * « : ; ? ! » (ordinaire dans une tâche déjà en base, insécable ensuite).
+ */
 function stepLabel(kind: PrepareKind, step: JobStep, locale: Locale): string {
   if (locale === "fr") return step.label;
-  const skipped = SKIPPED_KEYS.find((key) => translateAdmin("fr", key) === step.label);
+  const skipped = SKIPPED_KEYS.find((key) => sameText(translateAdmin("fr", key), step.label));
   if (skipped) return translateAdmin(locale, skipped);
   const key = `${STEP_PREFIX[kind]}.${step.key}`;
   return isAdminKey(key) ? adminTemplate(locale, key) : step.key;

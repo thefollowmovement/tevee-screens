@@ -13,6 +13,7 @@ import { fr } from "./fr";
 import { INTL_LOCALE, type Locale } from "./locales";
 
 export * from "./locales";
+export * from "./spaces";
 export type { Dictionary } from "./en";
 
 export const DICTIONARIES: Readonly<Record<Locale, Dictionary>> = { fr, en };
