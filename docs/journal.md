@@ -2,6 +2,31 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-23 07:55 — Session automatique
+- Tickets fusionnés (2) :
+  - **T100b** (commit de fusion 425a3c1), en 3 tours : les espaces insécables dans les textes français que voit le commerçant. Un « ; », « : », « ? » ou « ! » ne se retrouve plus seul en début de ligne sur un téléphone. Il ne manquait que la fin de la vérification complète : les 541 fichiers de tests pas encore passés à la dernière session ont été lancés. Un seul était rouge : un test de la page admin « Écarts avec Xibo » qui recopiait le texte du bouton « Revérifier : <nom de l'écran> » (texte lu par les lecteurs d'écran) avec l'espace ordinaire. Corrigé au tour 3 (le test vérifie maintenant le texte exact). Le relecteur a **approuvé** et la QA a **validé** ; elle a ajouté 6 tests, dont un sur la page anglaise, qui ne doit avoir aucune espace avant « : ».
+  - **T101a** (commit de fusion ee3633f), en 1 tour : nouveau ticket que j'ai créé à partir des remarques de la QA de T100b. Il ne change que des tests, pour qu'ils voient vraiment la différence entre les deux sortes d'espace. Trois points :
+    - le « Conseil : » des campagnes et le récapitulatif des heures de fermeture de la diffusion express (« Bastille : jusqu'à 23:30 ») sont vérifiés au texte exact ;
+    - les deux avertissements des campagnes (« commence très bientôt », « diffusion courte ») aussi ;
+    - les tests « aucun texte français sur une page anglaise » voient maintenant un texte français oublié même s'il est écrit avec l'espace ordinaire. Avant, ils ne le voyaient pas : vérifié en cassant exprès le code.
+    - Le relecteur a **approuvé** et la QA a **validé** ; elle a ajouté 16 tests, dont les nuits de changement d'heure de mars et d'octobre.
+- **Vérification** : T100b, suite complète en deux morceaux (438 fichiers lors de la dernière session, 541 cette fois), puis les fichiers changés relancés : verts. T101a : suite complète de 950 fichiers verte, puis les 3 fichiers ajoutés par la QA. Lint, types et construction verts pour les deux.
+- Tickets bloqués :
+  - **T41 — décision de Mehdi toujours attendue** (adresse mal recopiée avec un « % » en trop). Explications : entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises (Chef) :
+  - Les remarques de la QA de T100b deviennent deux tickets de tests : **T101a** (fait) et **T101b** (à faire). T101b vérifiera au texte exact la trentaine d'attentes qui passent encore grâce à la normalisation de l'outil de test.
+  - Je n'ai pas lancé T101b : il ne restait pas assez de temps pour un cycle complet avec la vérification de 40 minutes.
+  - Nouvelles remarques notées au backlog (section « T101a — reprises »), aucune bloquante.
+- **Questions pour Mehdi** (rien n'est arrêté en attendant) : inchangées. Ce sont celle du 2026-12-22 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul), les six de l'entrée du 2026-12-21 18:23, et T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau côté Xibo (ces deux tickets ne parlent pas à Xibo). Les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle restent valables. Maintenant que T100b est sur `develop`, voici ce qu'on peut regarder dans l'application, pas à pas :
+  1. Ouvrir l'application sur un téléphone, ou dans une fenêtre étroite (environ 360 px de large).
+  2. Parcourir Mes écrans, Campagnes (formulaire avec « Conseil : »), Diffusion express (récapitulatif des heures de fermeture) et Médiathèque : aucun « : », « ; », « ? » ou « ! » ne doit commencer une ligne.
+  3. Médiathèque : une ancienne tâche média en échec (d'avant la mise à jour) doit toujours afficher un message clair au commerçant.
+  4. Passer la langue en anglais : « Tip: », « Client: » s'écrivent sans espace avant « : ».
+  5. Page admin « Écarts avec Xibo », avec un lecteur d'écran : le bouton se lit « Revérifier : <nom de l'écran> ».
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T101b** (attentes de tests au texte exact, tests seulement), éligible sans vous.
+
 ## 2026-12-23 05:40 — Session automatique
 - J'ai travaillé sur **T100b** : les espaces insécables dans les textes français (pour qu'un « ; », « : », « ? » ou « ! » ne se retrouve jamais seul en début de ligne sur téléphone). **Pas encore fusionné** : le ticket est « En cours (tour 2) », la branche `feat/T100b-espaces-textes` est poussée (dernier commit 5f7875f). Rien n'a changé sur `develop` à part le backlog et ce journal.
   - Fait : les textes français des deux dictionnaires (358 espaces) et les textes écrits directement dans le code que voit le commerçant (messages des médias, captures, publication arrêtée, « Conseil : » des campagnes, séparateurs de la diffusion express…). Les anciens textes déjà enregistrés en base restent reconnus (grâce à T100a), un nouveau test le vérifie.
