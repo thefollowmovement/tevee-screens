@@ -45,12 +45,16 @@ vi.mock("@/server/db/unsafe-system", async (importOriginal) => ({
 const USER = "alertes-qa2@example.com";
 const smtpUrl = (encodedPassword: string, user = USER) =>
   `smtps://${encodeURIComponent(user)}:${encodedPassword}@smtp.example.com:465`;
-const configFor = (encodedPassword: string): AlertEmailConfig =>
-  readAlertEmailConfig({
+/** Réglage actif (type rétréci : `smtpUrl` lisible), comme les fichiers voisins. */
+const configFor = (encodedPassword: string): Extract<AlertEmailConfig, { enabled: true }> => {
+  const config = readAlertEmailConfig({
     ALERT_SMTP_URL: smtpUrl(encodedPassword),
     ALERT_EMAIL_TO: "equipe@example.com",
     ALERT_EMAIL_FROM: "tevee@example.com",
   });
+  if (!config.enabled) throw new Error(config.reason);
+  return config;
+};
 const detail = (message: string, config: AlertEmailConfig) => safeEmailError(new Error(message), config);
 /** Objet sans prototype : `namedErrorText` l'écrit en JSON. */
 const bare = (fields: Record<string, unknown>) => Object.assign(Object.create(null) as object, fields);
