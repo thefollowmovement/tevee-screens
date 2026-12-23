@@ -3,7 +3,7 @@
 // si un écran prêt est hors ligne et pas coché ; le refus ne dit plus que les
 // champs sont « ci-dessous » (ils sont au-dessus ou à gauche du message).
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, getDefaultNormalizer, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { translate } from "@/i18n";
 import { ExpressForm, type ExpressFormScreen } from "./express-form";
@@ -37,7 +37,9 @@ const show = (screens: ExpressFormScreen[], locale: "fr" | "en" = "fr") =>
       locale={locale}
     />,
   );
-const help = (locale: "fr" | "en" = "fr") => screen.queryByText(translate(locale, "express.offlineHelp"));
+/** Texte exact, espace insécable comprise (la normalisation par défaut la change en espace ordinaire). */
+const EXACT = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
+const help = (locale: "fr" | "en" = "fr") => screen.queryByText(translate(locale, "express.offlineHelp"), EXACT);
 
 describe("T59 — aide « hors ligne »", () => {
   it.each<[string, ExpressFormScreen[]]>([

@@ -163,7 +163,7 @@ describe("« Until closing » en anglais", () => {
   it("récapitulatif et heure de l'option", () => {
     const plan = closingPlan(restaurants, NOW);
     expect(plain(closingRecap(plan, NOW, false, "en"))).toBe("Bastille: until 11:30 PM · Montmartre: until tomorrow at 1:30 AM");
-    expect(closingRecap(plan, NOW, false)).toBe("Bastille : jusqu'à 23:30 · Montmartre : jusqu'à demain 01:30");
+    expect(closingRecap(plan, NOW, false)).toBe("Bastille\u00a0: jusqu'à 23:30 · Montmartre\u00a0: jusqu'à demain 01:30");
     expect(plain(closingRecap(plan, NOW, true, "en"))).toBe("until 11:30 PM");
     expect(plain(closingTimeLabel(plan.ends[0]!.endsAt, "en"))).toBe("11:30 PM");
     expect(closingTimeLabel(plan.ends[0]!.endsAt)).toBe("23:30");

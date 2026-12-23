@@ -107,7 +107,7 @@ describe("QA T09d — formulaire : saisie partielle ou invalide, jamais d'erreur
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "mardi" }));
     expect(title()).toBe("Semaine du 30 novembre 2026");
-    expect(days()[1]).toBe("mar. 1er déc. : 18:00 – 20:00");
+    expect(days()[1]).toBe("mar. 1er déc.\u00a0: 18:00 – 20:00");
     expectNoJargon();
   });
 });
@@ -126,10 +126,10 @@ describe("QA T09d — formulaire : phrase et aperçu disent la même chose", () 
       "Une seule fois, du dimanche 29 novembre 2026 à 22:00 au lundi 30 novembre 2026 à 06:00, 1 design sur Vitrine, à la place du contenu habituel.",
     );
     expect(title()).toBe("Semaine du 23 novembre 2026 (cette semaine)");
-    expect(days()[6]).toBe("dim. 29 nov. : à partir de 22:00");
+    expect(days()[6]).toBe("dim. 29 nov.\u00a0: à partir de 22:00");
     await user.click(screen.getByRole("button", { name: "Semaine suivante" }));
     expect(title()).toBe("Semaine du 30 novembre 2026");
-    expect(days()[0]).toBe("lun. 30 nov. : jusqu'à 06:00");
+    expect(days()[0]).toBe("lun. 30 nov.\u00a0: jusqu'à 06:00");
     expect(days().slice(1).every((t) => t?.endsWith(": rien"))).toBe(true);
     // Le message « terminée » n'apparaît jamais pour une campagne à venir.
     expect(screen.queryByText(/est terminée/)).toBeNull();
@@ -141,13 +141,13 @@ describe("QA T09d — formulaire : phrase et aperçu disent la même chose", () 
       "Tous les jours de 18:00 à 20:00, à partir du mercredi 25 novembre 2026, sans date de fin",
     );
     expect(days()).toEqual([
-      "lun. 23 nov. : rien",
-      "mar. 24 nov. : rien",
-      "mer. 25 nov. : 18:00 – 20:00",
-      "jeu. 26 nov. : 18:00 – 20:00",
-      "ven. 27 nov. : 18:00 – 20:00",
-      "sam. 28 nov. : 18:00 – 20:00",
-      "dim. 29 nov. : 18:00 – 20:00",
+      "lun. 23 nov.\u00a0: rien",
+      "mar. 24 nov.\u00a0: rien",
+      "mer. 25 nov.\u00a0: 18:00 – 20:00",
+      "jeu. 26 nov.\u00a0: 18:00 – 20:00",
+      "ven. 27 nov.\u00a0: 18:00 – 20:00",
+      "sam. 28 nov.\u00a0: 18:00 – 20:00",
+      "dim. 29 nov.\u00a0: 18:00 – 20:00",
     ]);
   });
 
@@ -163,9 +163,9 @@ describe("QA T09d — formulaire : phrase et aperçu disent la même chose", () 
       "Une seule fois, en continu du vendredi 27 novembre 2026 au dimanche 29 novembre 2026 inclus",
     );
     expect(days().slice(4)).toEqual([
-      "ven. 27 nov. : toute la journée",
-      "sam. 28 nov. : toute la journée",
-      "dim. 29 nov. : toute la journée",
+      "ven. 27 nov.\u00a0: toute la journée",
+      "sam. 28 nov.\u00a0: toute la journée",
+      "dim. 29 nov.\u00a0: toute la journée",
     ]);
   });
 
@@ -192,7 +192,7 @@ describe("QA T09d — formulaire : heure de Paris, changements d'heure, bornes, 
       />,
     );
     expect(title()).toBe("Semaine du 19 octobre 2026 (cette semaine)");
-    expect(days()[6]).toBe("dim. 25 oct. : 01:00 – 04:00");
+    expect(days()[6]).toBe("dim. 25 oct.\u00a0: 01:00 – 04:00");
   });
 
   it("une seule fois 02:30 le 28 mars 2027 (heure sautée) : refusée sans casser l'aperçu", () => {
@@ -208,7 +208,7 @@ describe("QA T09d — formulaire : heure de Paris, changements d'heure, bornes, 
     expect(screen.queryByRole("alert")).toBeNull();
     change("Heure de début", "03:00");
     expect(title()).toBe("Semaine du 22 mars 2027");
-    expect(days()[6]).toBe("dim. 28 mars : 03:00 – 05:00");
+    expect(days()[6]).toBe("dim. 28 mars\u00a0: 03:00 – 05:00");
   });
 
   it("31 décembre 23:00 à Paris : campagne du 1er janvier, semaine courante sur deux années", () => {
@@ -221,7 +221,7 @@ describe("QA T09d — formulaire : heure de Paris, changements d'heure, bornes, 
       />,
     );
     expect(title()).toBe("Semaine du 28 décembre 2026 (cette semaine)");
-    expect(days()[4]).toBe("ven. 1er janv. : 10:00 – 11:00");
+    expect(days()[4]).toBe("ven. 1er janv.\u00a0: 10:00 – 11:00");
     expect(screen.getByTestId("en-clair")).toHaveTextContent("Une seule fois, le vendredi 1er janvier 2027 de 10:00 à 11:00");
   });
 
@@ -235,7 +235,7 @@ describe("QA T09d — formulaire : heure de Paris, changements d'heure, bornes, 
       />,
     );
     expect(title()).toBe("Semaine du 28 décembre 2037");
-    expect(days()[3]).toBe("jeu. 31 déc. : 20:00 – 23:00");
+    expect(days()[3]).toBe("jeu. 31 déc.\u00a0: 20:00 – 23:00");
     expect(screen.getByRole("button", { name: "Semaine suivante" })).toBeDisabled();
     const back = screen.getByRole("button", { name: "Semaine précédente" });
     expect(back).toBeEnabled();
@@ -249,6 +249,6 @@ describe("QA T09d — formulaire : heure de Paris, changements d'heure, bornes, 
     useClock(new Date("2026-11-29T23:30:00Z"));
     render(<CampaignForm espaceClientId={SPACE} initial={{ ...BASE, startDate: "2026-11-30" }} choices={CHOICES} />);
     expect(title()).toBe("Semaine du 30 novembre 2026 (cette semaine)");
-    expect(days()[0]).toBe("lun. 30 nov. : 18:00 – 20:00");
+    expect(days()[0]).toBe("lun. 30 nov.\u00a0: 18:00 – 20:00");
   });
 });

@@ -51,7 +51,7 @@ const WINTER = "2026-10-25T01:30:00Z";
 const AFTER = "2026-10-25T02:30:00Z"; // 03:30, heure d'hiver, sans ambiguïté
 const HOUR = 3_600_000;
 const FR_END =
-  ". Retirez-le d'abord des écrans et des campagnes, même terminées ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.";
+  ". Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.";
 const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, " ");
 
 let b: Bench;
@@ -118,13 +118,11 @@ async function page(who: "a" | "b", locale: Locale): Promise<string> {
   as(who, locale);
   const { default: MediathequePage } = await import("@/app/(client)/mediatheque/page");
   const html = renderToStaticMarkup((await MediathequePage({ searchParams: Promise.resolve({}) } as never)) as ReactElement);
-  return plain(
-    html
-      .replace(/<[^>]*>/g, " ")
-      .replace(/&#x27;/g, "'")
-      .replace(/&quot;/g, '"')
-      .replace(/&amp;/g, "&"),
-  );
+  return html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&");
 }
 const deleteJob = async (mediaId: string) =>
   (await b.handle.db.select().from(jobs).where(eq(jobs.type, "delete_media"))).find((j) => j.payload.mediaId === mediaId);
@@ -168,9 +166,9 @@ describe("QA T46 — suppression refusée pendant l'heure répétée", () => {
     const job = (await deleteJob(media.id))!;
     expect(job.status).toBe("failed");
     const stored =
-      "Ce média est encore utilisé : la diffusion express du 25 octobre 2026 à 02:30 (heure d'été), " +
+      "Ce média est encore utilisé\u00a0: la diffusion express du 25 octobre 2026 à 02:30 (heure d'été), " +
       `la diffusion express du 25 octobre 2026 à 02:30 (heure d'hiver) (terminée)${FR_END}`;
-    expect(plain(job.error!)).toBe(stored);
+    expect(job.error).toBe(stored);
     expect((await mediaRow(media.id))!.deletingAt).toBeNull();
     expect(inXibo(media.id)).toBe(true);
 
@@ -191,7 +189,7 @@ describe("QA T46 — suppression refusée pendant l'heure répétée", () => {
       FR_END,
     ]) {
       await b.handle.db.delete(jobs).where(eq(jobs.type, "delete_media"));
-      const error = `Ce média est encore utilisé : ${place}${end}`;
+      const error = `Ce média est encore utilisé${end === FR_END ? "\u00a0" : " "}: ${place}${end}`;
       await b.handle.db.insert(jobs).values({
         clientId: b.ids.A, type: "delete_media", status: "failed", payload: { mediaId: media.id }, error, finishedAt: new Date(),
       });

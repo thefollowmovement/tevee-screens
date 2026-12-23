@@ -161,7 +161,7 @@ describe("T52 — fiche du client", () => {
     const html = await page(f.ids.A);
     expect(html).toContain("Nouveau mot de passe initial");
     expect(html).toContain("Nouveau mot de passe pour Gérant A\u00a0?");
-    expect(html).not.toContain("Nouveau mot de passe pour Gérant B ?");
+    expect(html).not.toContain("Nouveau mot de passe pour Gérant B\u00a0?");
     await f.handle.db.update(users).set({ active: false }).where(eq(users.id, f.ids.userA));
     expect(await page(f.ids.A)).not.toContain("Nouveau mot de passe initial");
     await f.handle.db.update(users).set({ active: true });

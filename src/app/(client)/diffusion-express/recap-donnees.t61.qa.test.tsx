@@ -134,7 +134,7 @@ function recap(html: string, locale: Locale): string[] {
   expect(text.startsWith(prefix)).toBe(true);
   return text
     .slice(prefix.length)
-    .split(locale === "en" ? "; " : " ; ")
+    .split(locale === "en" ? "; " : "\u00a0; ")
     .map((part) => {
       const [, names, list] = /^(.+) \((.+)\)$/.exec(part)!;
       expect(list).toMatch(locale === "en" ? /^“[^“”]+”(, “[^“”]+”)*$/ : /^« [^«»]+ »(, « [^«»]+ »)*$/);

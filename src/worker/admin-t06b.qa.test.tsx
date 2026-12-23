@@ -466,7 +466,7 @@ describe("entrées invalides : refus lisibles, jamais une page d'erreur", () => 
     const screen = await render(() =>
       p.screen(withId(screenOf[1]!, { demande: ["attribution", "retrait"] }) as never),
     );
-    expect(screen).not.toContain("Préparation en cours : l'écran est attribué");
+    expect(screen).not.toContain("Préparation en cours\u00a0: l'écran est attribué");
     expect(await render(() => p.screen(withId(screenOf[1]!, { demande: "__proto__" }) as never))).not.toContain('role="status"');
     const client = await render(() =>
       p.client(withId(f.ids.A, { client: "toString", utilisateur: ["desactive"], erreur: "constructor" }) as never),

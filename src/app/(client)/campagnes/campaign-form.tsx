@@ -128,7 +128,7 @@ function WeekPreviewPanel({
   locale: Locale;
 }) {
   // Entre le jour et ses créneaux, lu par les lecteurs d'écran : ponctuation de chaque langue.
-  const separator = locale === "fr" ? " : " : ": ";
+  const separator = locale === "fr" ? "\u00a0: " : ": ";
   return (
     <section aria-labelledby="titre-apercu" className="flex flex-col gap-2 border-t border-prune/15 pt-3">
       <h3 id="titre-apercu" className="font-bold">
@@ -207,7 +207,7 @@ function CampaignAdvice({
     <div data-testid={`conseil-${where}`} className="flex flex-col gap-2 rounded-lg border border-prune/15 bg-fond px-3 py-2 text-sm text-prune">
       <p>
         <span className="font-semibold">{t("campaignAdvice.title")}</span>
-        {locale === "fr" ? " : " : ": "}
+        {locale === "fr" ? "\u00a0: " : ": "}
         {adviceText(locale, settings)}
       </p>
       <div aria-live={live ? "polite" : undefined}>

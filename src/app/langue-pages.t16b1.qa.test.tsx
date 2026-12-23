@@ -201,6 +201,8 @@ async function render(load: () => unknown): Promise<string> {
   }
 }
 const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[\s  ]+/g, " ");
+/** Texte visible en français : espaces regroupés, mais l'espace insécable gardée telle quelle (T100b). */
+const visibleFr = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ");
 const props = (searchParams: Record<string, string> = {}) =>
   ({ params: Promise.resolve({}), searchParams: Promise.resolve(searchParams) }) as never;
 const pages = {
@@ -277,15 +279,15 @@ describe("QA T16b1 — commerçant en anglais, données difficiles", () => {
 
   it("même compte en français : textes français d'avant (refus, capture, états des médias, alertes)", async () => {
     await as("a", "fr");
-    const ecran = visible(await pages.ecran(ids.vitrine));
-    expect(ecran).toContain(`Modifier l'écran « ${N.vitrine} »`.replace(/\s+/g, " "));
-    expect(ecran).toContain(PUBLISH_MEDIA_DELETING(N.promo).replace(/\s+/g, " "));
-    expect(ecran).toContain(fr["capture.failed.offline"].replace(/\s+/g, " "));
-    const lib = visible(await pages.mediatheque());
-    expect(lib).toContain(`Échec de l'envoi : ${MOV_NEEDS_CONVERSION}`);
-    expect(lib).toContain(`Échec de la suppression : ${fr["mediaError.deleteNeedsTevee"]}`.replace(/\s+/g, " "));
-    const al = visible(await pages.alertes());
-    expect(al).toContain(`L'écran « ${N.terrasse} » ne répond plus depuis 3 h`.replace(/\s+/g, " "));
+    const ecran = visibleFr(await pages.ecran(ids.vitrine));
+    expect(ecran).toContain(`Modifier l'écran « ${N.vitrine} »`.replace(/[^\S\u00a0]+/g, " "));
+    expect(ecran).toContain(PUBLISH_MEDIA_DELETING(N.promo).replace(/[^\S\u00a0]+/g, " "));
+    expect(ecran).toContain(fr["capture.failed.offline"].replace(/[^\S\u00a0]+/g, " "));
+    const lib = visibleFr(await pages.mediatheque());
+    expect(lib).toContain(`Échec de l'envoi\u00a0: ${MOV_NEEDS_CONVERSION}`);
+    expect(lib).toContain(`Échec de la suppression\u00a0: ${fr["mediaError.deleteNeedsTevee"]}`.replace(/[^\S\u00a0]+/g, " "));
+    const al = visibleFr(await pages.alertes());
+    expect(al).toContain(`L'écran « ${N.terrasse} » ne répond plus depuis 3 h`.replace(/[^\S\u00a0]+/g, " "));
     expect(al).toContain("Une campagne n'a pas pu être mise à jour sur vos écrans.");
     expect(al).not.toMatch(/\b(Screen|Sending|didn't)\b/);
   });

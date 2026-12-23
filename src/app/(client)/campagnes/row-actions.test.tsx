@@ -44,7 +44,7 @@ describe("actions d'une campagne", () => {
     expect(screen.getByRole("link", { name: "Modifier « Promo »" })).toHaveAttribute("href", "/campagnes/c-1/modifier");
     expect(screen.queryByRole("button", { name: /Réessayer/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Pause « Promo »" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(PAUSED, { normalizeWhitespace: false });
+    expect((await screen.findByRole("status")).textContent).toContain(PAUSED);
     expect(sent(actions.mettreEnPause).get("campaignId")).toBe("c-1");
     expect(sent(actions.mettreEnPause).get("espaceClientId")).toBe("espace-a");
   });
@@ -74,7 +74,7 @@ describe("actions d'une campagne", () => {
     await user.click(await screen.findByRole("button", { name: "Oui, supprimer" }));
     await waitFor(() => expect(actions.supprimer).toHaveBeenCalledTimes(1));
     expect(sent(actions.supprimer).get("campaignId")).toBe("c-3");
-    expect(await screen.findByRole("status")).toHaveTextContent(DELETION_REQUESTED, { normalizeWhitespace: false });
+    expect((await screen.findByRole("status")).textContent).toContain(DELETION_REQUESTED);
   });
 
   it("refus (autre onglet, introuvable) : message d'erreur visible", async () => {
@@ -117,7 +117,7 @@ describe("actions d'une campagne", () => {
     await user.click(screen.getByRole("button", { name: "Dupliquer « Promo »" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Copie créée en pause");
     await user.click(screen.getByRole("button", { name: "Pause « Promo »" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(PAUSED, { normalizeWhitespace: false }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain(PAUSED));
     expect(screen.queryByText(/Copie créée en pause/)).toBeNull();
   });
 });

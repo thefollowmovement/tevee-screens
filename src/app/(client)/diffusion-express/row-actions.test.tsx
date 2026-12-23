@@ -45,7 +45,7 @@ describe("bouton d'une diffusion express", () => {
     await waitFor(() => expect(actions.annulerDiffusion).toHaveBeenCalledTimes(1));
     expect(sent().get("id")).toBe("d-1");
     expect(sent().get("espaceClientId")).toBe("espace-a");
-    expect(await screen.findByRole("status")).toHaveTextContent(EXPRESS_CANCEL_REQUESTED, { normalizeWhitespace: false });
+    expect((await screen.findByRole("status")).textContent).toContain(EXPRESS_CANCEL_REQUESTED);
   });
 
   it("« Arrêt en cours » : « Réessayer l'arrêt » relance sans confirmation et affiche un refus", async () => {
@@ -56,6 +56,6 @@ describe("bouton d'une diffusion express", () => {
     await user.click(screen.getByRole("button", { name: "Réessayer l'arrêt de « Promo café »" }));
     await waitFor(() => expect(actions.annulerDiffusion).toHaveBeenCalledTimes(1));
     expect(sent().get("id")).toBe("d-2");
-    expect(await screen.findByRole("alert")).toHaveTextContent(EXPRESS_ALREADY_OVER_MESSAGE, { normalizeWhitespace: false });
+    expect((await screen.findByRole("alert")).textContent).toContain(EXPRESS_ALREADY_OVER_MESSAGE);
   });
 });

@@ -48,7 +48,7 @@ describe("QA T61 : récapitulatif", () => {
     [
       "fr",
       [
-        "Remplacera la diffusion en cours sur\u00a0: Comptoir (« Café », « Cidre ») ; Comptoir (« Café »)",
+        "Remplacera la diffusion en cours sur\u00a0: Comptoir (« Café », « Cidre »)\u00a0; Comptoir (« Café »)",
         "Remplacera la diffusion en cours sur\u00a0: Comptoir (« Café »)",
       ],
     ],
@@ -109,7 +109,7 @@ describe("QA T61 : aucun écran relié", () => {
     render(form());
     await submit();
     expect(await screen.findByText("Choisissez un visuel.")).toBeVisible();
-    expect(screen.getByTestId("ecrans-vide")).toHaveTextContent(translate("fr", "express.noScreens"), { normalizeWhitespace: false });
+    expect(screen.getByTestId("ecrans-vide").textContent).toContain(translate("fr", "express.noScreens"));
     expect(screen.queryByTestId("erreur-champ-screenIds")).toBeNull();
   });
 
@@ -123,7 +123,7 @@ describe("QA T61 : aucun écran relié", () => {
 
     rerender(form({ screens: [scr("c1", "Comptoir", "b", false)] }));
     expect(screen.queryByText(none, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) })).toBeNull();
-    expect(screen.getByTestId("erreur-champ-screenIds")).toHaveTextContent(notReady, { normalizeWhitespace: false });
+    expect(screen.getByTestId("erreur-champ-screenIds").textContent).toContain(notReady);
     expect(option()).toBeDisabled();
     expect(option()).toHaveAccessibleDescription(notReady);
 

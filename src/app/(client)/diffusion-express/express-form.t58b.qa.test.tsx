@@ -56,7 +56,7 @@ describe("QA T58b : un écran devient prêt (ou ne l'est plus) après un rafraî
     lancerDiffusion.mockResolvedValue(refused({ screenIds: CHOOSE }));
     const { rerender } = render(form(list, []));
     await submit();
-    expect(await screen.findByTestId("erreur-champ-screenIds")).toHaveTextContent(NONE_READY, { normalizeWhitespace: false });
+    expect((await screen.findByTestId("erreur-champ-screenIds")).textContent).toContain(NONE_READY);
     expect(screen.getByRole("group", { name: "Écrans de la diffusion" })).toHaveAccessibleDescription(NONE_READY);
     expect(screen.queryByText(CHOOSE)).toBeNull();
 
@@ -106,7 +106,7 @@ describe("QA T58b : envoi", () => {
     lancerDiffusion.mockResolvedValue(refused({ screenIds: CHOOSE, mediaId: "Choisissez un visuel." }));
     render(form([bastille()], []));
     await submit();
-    expect(await screen.findByTestId("erreur-champ-screenIds")).toHaveTextContent(NONE_READY, { normalizeWhitespace: false });
+    expect((await screen.findByTestId("erreur-champ-screenIds")).textContent).toContain(NONE_READY);
     expect(screen.getByTestId("erreur-champ-mediaId")).toHaveTextContent("Choisissez un visuel.");
     expect((lancerDiffusion.mock.calls[0]![1] as FormData).getAll("screenIds")).toEqual([]);
   });

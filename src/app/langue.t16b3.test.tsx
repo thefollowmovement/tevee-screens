@@ -551,20 +551,23 @@ describe("T16b3 : admin dans l'espace d'un client — sa propre langue", () => {
   });
 });
 
+/** Texte visible en français : espaces regroupés, mais l'espace insécable gardée telle quelle (T100b). */
+const visibleFr = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[^\S\u00a0]+/g, " ");
+
 describe("T16b3 : compte en français inchangé", () => {
   it("pages et actions : textes d'avant", async () => {
     await as("a");
-    const express = visible(await expressPage());
+    const express = visibleFr(await expressPage());
     expect(express).toContain("Diffusion express");
     expect(express).toContain("2 écrans dans 2 restaurants");
     expect(express).toContain("pendant 1 heure");
-    expect(express).toContain("Remplacera la diffusion en cours sur : Terrasse, Vitrine (« Promo midi ») Ensuite");
+    expect(express).toContain("Remplacera la diffusion en cours sur\u00a0: Terrasse, Vitrine (« Promo midi ») Ensuite");
     expect(express).toContain("jusqu'à 13:00");
     expect(express).toContain("jusqu'à demain 02:00");
     expect(express).toContain("N'a pas pu être lancée");
     expect(express).toContain(EXPRESS_MESSAGES.mediaNotReady);
     expect(express).toContain("Jusqu'à la fermeture");
-    const planning = visible(await planningPage());
+    const planning = visibleFr(await planningPage());
     expect(planning).toContain("Semaine du 23 novembre 2026");
     expect(planning).toContain("18:00 – 20:00");
     expect(planning).toContain("10:30 – minuit");

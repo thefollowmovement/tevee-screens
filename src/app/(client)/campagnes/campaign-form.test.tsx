@@ -196,31 +196,31 @@ describe("aperçu de la semaine (T09d)", () => {
     expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 29 décembre 2036");
     expect(screen.getByRole("list", { name: "Semaine du 29 décembre 2036" })).toBeInTheDocument();
     expect(days().map((li) => li.textContent)).toEqual([
-      "lun. 29 déc. : rien",
-      "mar. 30 déc. : rien",
-      "mer. 31 déc. : rien",
-      "jeu. 1er janv. : rien",
-      "ven. 2 janv. : 18:00 – 20:00",
-      "sam. 3 janv. : rien",
-      "dim. 4 janv. : rien",
+      "lun. 29 déc.\u00a0: rien",
+      "mar. 30 déc.\u00a0: rien",
+      "mer. 31 déc.\u00a0: rien",
+      "jeu. 1er janv.\u00a0: rien",
+      "ven. 2 janv.\u00a0: 18:00 – 20:00",
+      "sam. 3 janv.\u00a0: rien",
+      "dim. 4 janv.\u00a0: rien",
     ]);
 
     await user.click(screen.getByRole("checkbox", { name: "samedi" }));
-    expect(days()[5]).toHaveTextContent("sam. 3 janv. : 18:00 – 20:00");
+    expect(days()[5]!.textContent).toContain("sam. 3 janv.\u00a0: 18:00 – 20:00");
 
     // Semaine suivante : le lundi coché passe aussi.
     await user.click(screen.getByRole("checkbox", { name: "lundi" }));
-    expect(days()[0]).toHaveTextContent("lun. 29 déc. : rien");
+    expect(days()[0]!.textContent).toContain("lun. 29 déc.\u00a0: rien");
     await user.click(screen.getByRole("button", { name: "Semaine suivante" }));
     expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 5 janvier 2037");
-    expect(days()[0]).toHaveTextContent("lun. 5 janv. : 18:00 – 20:00");
+    expect(days()[0]!.textContent).toContain("lun. 5 janv.\u00a0: 18:00 – 20:00");
     await user.click(screen.getByRole("button", { name: "Semaine précédente" }));
     expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 29 décembre 2036");
 
     // Changer les heures met l'aperçu à jour aussitôt.
     await user.clear(screen.getByLabelText("À (heure)"));
     await user.type(screen.getByLabelText("À (heure)"), "21:30");
-    expect(days()[4]).toHaveTextContent("ven. 2 janv. : 18:00 – 21:30");
+    expect(days()[4]!.textContent).toContain("ven. 2 janv.\u00a0: 18:00 – 21:30");
     // Heure incomplète : retour au message neutre.
     await user.clear(screen.getByLabelText("À (heure)"));
     expect(screen.getByTestId("apercu-vide")).toBeInTheDocument();
@@ -229,7 +229,7 @@ describe("aperçu de la semaine (T09d)", () => {
   it("vrais boutons ≥ 44 px pour changer de semaine ; un changement de règle ramène à la semaine de départ", async () => {
     const user = userEvent.setup();
     render(<CampaignForm espaceClientId={SPACE} initial={{ ...EMPTY, allDay: true }} choices={CHOICES} />);
-    expect(days().map((li) => li.textContent)).toContain("jeu. 1er janv. : toute la journée");
+    expect(days().map((li) => li.textContent)).toContain("jeu. 1er janv.\u00a0: toute la journée");
     const next = screen.getByRole("button", { name: "Semaine suivante" });
     expect(next).toHaveAttribute("type", "button");
     expect(next.className).toMatch(/min-h-11/);
@@ -240,7 +240,7 @@ describe("aperçu de la semaine (T09d)", () => {
     await user.type(screen.getByLabelText("De (heure)"), "08:00");
     await user.type(screen.getByLabelText("À (heure)"), "09:00");
     expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 29 décembre 2036");
-    expect(days()[3]).toHaveTextContent("jeu. 1er janv. : 08:00 – 09:00");
+    expect(days()[3]!.textContent).toContain("jeu. 1er janv.\u00a0: 08:00 – 09:00");
   });
 
   it("création d'une campagne déjà passée : aperçu remplacé par un message clair, sans erreur", () => {
@@ -265,7 +265,7 @@ describe("aperçu de la semaine (T09d)", () => {
     );
     expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 1er janvier 2001");
     expect(screen.getByText("Cette campagne est terminée : voici sa dernière semaine de diffusion.")).toBeInTheDocument();
-    expect(days()[4]).toHaveTextContent("ven. 5 janv. : 10:00 – 11:00");
+    expect(days()[4]!.textContent).toContain("ven. 5 janv.\u00a0: 10:00 – 11:00");
   });
 });
 
@@ -286,7 +286,7 @@ describe("« Cette campagne serait déjà terminée… » (reprise T09a)", () =>
     );
     await user.click(screen.getByRole("button", { name: "Créer la campagne" }));
     const message = await screen.findByTestId("erreur-champ-quand");
-    expect(message).toHaveTextContent(MESSAGES.alreadyEnded, { normalizeWhitespace: false });
+    expect(message.textContent).toContain(MESSAGES.alreadyEnded);
     // Dans la section « Quand ? ».
     expect(within(screen.getByRole("region", { name: "4. Quand\u00a0?" })).getByTestId("erreur-champ-quand")).toBe(message);
     // Plus rattaché au seul champ de date de fin (vide ici).

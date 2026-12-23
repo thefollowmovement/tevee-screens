@@ -221,7 +221,7 @@ describe("page « Écarts avec Xibo »", () => {
     await db().insert(alerts).values({ clientId: f.ids.A, type: "screen_offline", message: "hors ligne", targetType: "screen", targetId: s1 });
 
     const html = await render();
-    expect(html).not.toContain("Aucun écart : Xibo");
+    expect(html).not.toContain("Aucun écart\u00a0: Xibo");
     const [first, second, third] = cards(html);
     expect(third).toBeUndefined();
     // Écran avec un écart critique d'abord, même si l'autre est plus ancien.
@@ -241,7 +241,7 @@ describe("page « Écarts avec Xibo »", () => {
     // Détail technique repliable, et le bouton « Revérifier » par écran.
     expect(second).toContain("Détail technique");
     expect(second).toContain("message technique widget_missing (n° 42)");
-    expect(second).toMatch(/<button type="submit"[^>]*>Revérifier<span class="sr-only"> : Vitrine<\/span><\/button>/);
+    expect(second).toMatch(/<button type="submit"[^>]*>Revérifier<span class="sr-only">\u00a0: Vitrine<\/span><\/button>/);
     expect(html).not.toContain("hors ligne");
   });
 

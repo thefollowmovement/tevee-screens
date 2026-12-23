@@ -30,7 +30,7 @@ import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
 const GB = 1024 ** 3;
 const NO_SPACE_REST = "non créée (plus assez de place sur le serveur)";
-const NO_SPACE_ORDINARY = `Vignette : ${NO_SPACE_REST}`;
+const NO_SPACE_WRITTEN = `Vignette\u00a0: ${NO_SPACE_REST}`;
 
 let b: Bench;
 let data: DataAccess;
@@ -99,8 +99,8 @@ async function sentWithoutThumbnail(who: "a" | "b"): Promise<string> {
   expect(row.xiboMediaId).not.toBeNull();
   const [sent] = await jobsOf(id);
   expect(sent!.status).toBe("succeeded");
-  // Écrit aujourd'hui par le worker avec une espace ordinaire avant « : ».
-  expect(thumbnailStep(sent!)).toMatchObject({ label: NO_SPACE_ORDINARY, status: "skipped" });
+  // Écrit par le worker depuis T100b avec une espace insécable avant « : ».
+  expect(thumbnailStep(sent!)).toMatchObject({ label: NO_SPACE_WRITTEN, status: "skipped" });
   return id;
 }
 

@@ -186,7 +186,7 @@ describe("T16b2 : aperçu de la semaine en anglais", () => {
     const r = rule({ frequency: "weekdays", weekdays: [1, 3] });
     const now = new Date("2026-12-02T10:00:00Z");
     expect(weekPreview(r, now, 0, "fr")).toEqual(weekPreview(r, now));
-    expect(weekPreview(r, now)!.days[2]!.text).toBe("mer. 2 déc. : 18:00 – 20:00");
+    expect(weekPreview(r, now)!.days[2]!.text).toBe("mer. 2 déc.\u00a0: 18:00 – 20:00");
     expect(formatShortDay("2026-12-01")).toBe("mar. 1er déc.");
     expect(formatShortDay("2026-12-01", "en")).toBe("Tue, Dec 1");
     expect(formatWeekTitle("2026-11-30")).toBe("Semaine du 30 novembre 2026");

@@ -107,9 +107,9 @@ export type Translator = ReturnType<typeof translator>;
 
 /**
  * Suffixe lu par les lecteurs d'écran après un libellé (« Enregistrer : Bastille »),
- * avec la typographie de la langue : espace avant les deux-points en français
- * seulement (« ␣: Bastille » / « : Bastille »). T16c2.
+ * avec la typographie de la langue : espace insécable avant les deux-points en
+ * français seulement (« ␣: Bastille » / « : Bastille »). T16c2, T100b.
  */
 export function nameSuffix(locale: Locale, name: string): string {
-  return locale === "en" ? `: ${name}` : ` : ${name}`;
+  return locale === "en" ? `: ${name}` : `\u00a0: ${name}`;
 }

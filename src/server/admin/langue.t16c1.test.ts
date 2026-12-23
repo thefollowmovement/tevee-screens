@@ -201,7 +201,7 @@ describe("reconcileCheckView : résultat d'une revérification dans chaque langu
 describe("écarts, alertes, journal, accès : libellés dans chaque langue", () => {
   it("phrase d'un écart : chaque sorte, noms entre guillemets anglais, valeur inconnue → phrase générique", () => {
     const kinds: [Record<string, unknown>, string, string][] = [
-      [{ kind: "display_group_missing" }, "Le groupe d'écrans dédié a disparu de Xibo : l'écran ne reçoit plus son planning.", "The dedicated display group is gone from Xibo: the screen no longer gets its schedule."],
+      [{ kind: "display_group_missing" }, "Le groupe d'écrans dédié a disparu de Xibo\u00a0: l'écran ne reçoit plus son planning.", "The dedicated display group is gone from Xibo: the screen no longer gets its schedule."],
       [{ kind: "playlist_missing" }, "La playlist de l'écran a disparu de Xibo.", "The screen's playlist is gone from Xibo."],
       [{ kind: "widget_missing", mediaName: "Promo", missing: 1, expectedCount: 3 }, "Le média « Promo » publié manque dans la playlist (1 sur 3).", "The published file “Promo” is missing from the playlist (1 of 3)."],
       [{ kind: "widget_missing" }, "Le média publié manque dans la playlist.", "The published file is missing from the playlist."],

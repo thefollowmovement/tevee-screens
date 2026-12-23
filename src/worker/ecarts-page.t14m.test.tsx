@@ -117,8 +117,8 @@ function driftRow(screenId: string, clientId: string, i: number, createdAt: Date
   };
 }
 
-const BANNER = "Aucun écart : Xibo correspond à ce que Tevee a publié.";
-const MENTION = "Trop d'écarts ouverts : seuls les 500 plus anciens sont affichés.";
+const BANNER = "Aucun écart\u00a0: Xibo correspond à ce que Tevee a publié.";
+const MENTION = "Trop d'écarts ouverts\u00a0: seuls les 500 plus anciens sont affichés.";
 
 /** Dernière revérification de l'écran : tâche `reconcile` terminée il y a une minute. */
 async function check(screenId: string, values: { status: "succeeded" | "failed"; result?: unknown; error?: string }) {

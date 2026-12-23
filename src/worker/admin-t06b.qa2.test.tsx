@@ -210,7 +210,7 @@ describe("caractères de contrôle dans les champs texte des actions admin : ref
     for (const [label, c] of CONTROLS) {
       results[label] = await outcome(async () => a.attribuerEcran(idle, await shownForm(screenId, { clientId: f.ids.A, nom: `Vit${c}rine` })));
     }
-    const refused = { status: "error", message: "Le nom de l'écran contient un caractère invisible non accepté : effacez le nom, puis tapez-le à nouveau." };
+    const refused = { status: "error", message: "Le nom de l'écran contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau." };
     expect(results).toEqual(Object.fromEntries(CONTROLS.map(([label]) => [label, refused])));
     expect(await prepareJobs(screenId)).toEqual([]);
     const row = await screenRow(screenId);
@@ -434,8 +434,8 @@ describe("identifiants forgés (caractère nul ou de contrôle) : refus lisible 
 
 // --- Bandeau « … lancé » --------------------------------------------------------------
 
-const BANNER_ATTRIBUTION = "Préparation en cours : l'écran est attribué";
-const BANNER_RETRAIT = "Retrait en cours : l'écran n'est plus attribué";
+const BANNER_ATTRIBUTION = "Préparation en cours\u00a0: l'écran est attribué";
+const BANNER_RETRAIT = "Retrait en cours\u00a0: l'écran n'est plus attribué";
 const BANNER_RELANCE = "Nouvel essai lancé";
 
 describe("bandeau ?demande=… de la page d'un écran : seulement tant que la tâche est active", () => {

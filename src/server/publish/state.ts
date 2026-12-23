@@ -29,7 +29,7 @@ export const PUBLISH_MEDIA_PREPARING_TIMEOUT = (name: string) =>
 export const PUBLISH_WAITING_MEDIA = translate("fr", "publication.waitingMedia");
 
 /** T50 : erreur d'une tâche arrêtée parce que l'équipe Tevee a désactivé le client (jamais montrée telle quelle). */
-export const PUBLISH_CLIENT_INACTIVE = "Le client a été désactivé pendant la publication : elle a été arrêtée.";
+export const PUBLISH_CLIENT_INACTIVE = "Le client a été désactivé pendant la publication\u00a0: elle a été arrêtée.";
 
 /**
  * T59 : publications arrêtées par une action de l'équipe Tevee (client

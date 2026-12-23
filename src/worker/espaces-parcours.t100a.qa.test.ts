@@ -1,9 +1,9 @@
 // QA T100a : parcours de bout en bout contre le Xibo simulé et PGlite. Les
-// textes français sont écrits par le VRAI worker (tels qu'il les écrit
-// aujourd'hui, espace ordinaire avant « ; : ? ! »), relus par les pages en
-// français et en anglais ; puis réécrits en base avec une espace insécable ou
-// fine insécable (comme le feront les tâches écrites après T100b) et relus de
-// nouveau : même sens, même traduction. Un autre client ne voit rien.
+// textes français sont écrits par le VRAI worker, relus par les pages en
+// français et en anglais ; puis réécrits en base sous les trois écritures
+// (espace ordinaire : tâches d'avant T100b ; insécable ou fine insécable) et
+// relus de nouveau : même sens, même traduction. Un autre client ne voit rien.
+// Depuis T100b, une partie de ces textes est écrite avec l'espace insécable.
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { eq } from "drizzle-orm";
@@ -76,10 +76,10 @@ describe("médiathèque : échec écrit par le worker, relu en français et en a
     const failed = await job(upload.id);
     expect(failed.status).toBe("failed");
     const workerText = failed.error!;
-    // Le worker écrit aujourd'hui l'espace ordinaire (texte en dur).
-    expect(workerText).toBe(withSpaceBeforeSigns(translate("fr", "mediaError.fileMissing"), " "));
+    // Depuis T100b, le worker écrit le texte du dictionnaire (espace insécable) ; l'ancien texte (espace ordinaire) reste en base.
+    expect(workerText).toBe(translate("fr", "mediaError.fileMissing"));
 
-    for (const error of [workerText, ...rewritten(workerText)]) {
+    for (const error of spaceVariants(workerText).all) {
       await setError(upload.id, error);
       const { state } = await mediaStateById(b.ctx.a, media.id, libDeps());
       expect(state, JSON.stringify(error)).toMatchObject({ kind: "upload_failed", message: error, technical: error });
@@ -105,7 +105,7 @@ describe("médiathèque : échec écrit par le worker, relu en français et en a
     const failed = await job(del.id);
     expect(failed.status).toBe("failed");
     expect(failed.error).toBe(IN_USE_IN_XIBO);
-    for (const error of [IN_USE_IN_XIBO, ...rewritten(IN_USE_IN_XIBO)]) {
+    for (const error of spaceVariants(IN_USE_IN_XIBO).all) {
       await setError(del.id, error);
       const { state } = await mediaStateById(b.ctx.a, media.id, libDeps());
       expect(state, JSON.stringify(error)).toMatchObject({ kind: "delete_failed", message: translate("fr", "mediaError.deleteNeedsTevee") });
@@ -196,7 +196,7 @@ describe("capture : écran hors ligne au-delà du délai, échec écrit par le w
     expect(failed.error).toBe(CAPTURE_GAVE_UP_OFFLINE);
     await recordHeartbeat(b.deps, true);
     const now = b.deps.now();
-    for (const error of [CAPTURE_GAVE_UP_OFFLINE, ...rewritten(CAPTURE_GAVE_UP_OFFLINE)]) {
+    for (const error of spaceVariants(CAPTURE_GAVE_UP_OFFLINE).all) {
       await setError(j.id, error);
       for (const locale of ["fr", "en"] as const) {
         const card = await loadScreenCard(b.ctx.b, b.ids.screen2, now, { data, locale });

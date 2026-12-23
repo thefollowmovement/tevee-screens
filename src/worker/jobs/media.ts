@@ -66,7 +66,7 @@ export interface MediaHandlerOptions {
 
 export const NO_FFMPEG_NOTE = "ffmpeg absent sur le serveur";
 export const VIDEO_UNREADABLE =
-  "La vidéo n'a pas pu être convertie : le fichier semble abîmé. Importez-la de nouveau ou essayez un autre fichier.";
+  "La vidéo n'a pas pu être convertie\u00a0: le fichier semble abîmé. Importez-la de nouveau ou essayez un autre fichier.";
 
 type StepKey = "thumbnail" | "optimize" | "upload";
 
@@ -116,14 +116,14 @@ function toolFailure(error: unknown, timeoutMs: number): JobRefusedError | JobRe
   if (!(error instanceof MediaToolError)) throw error;
   if (error.timedOut) {
     return new JobRefusedError(
-      `La vidéo est trop longue à préparer (plus de ${Math.max(1, Math.round(timeoutMs / 60_000))} min) : raccourcissez-la ou réduisez sa qualité, puis importez-la de nouveau.`,
+      `La vidéo est trop longue à préparer (plus de ${Math.max(1, Math.round(timeoutMs / 60_000))} min)\u00a0: raccourcissez-la ou réduisez sa qualité, puis importez-la de nouveau.`,
     );
   }
   return new JobRefusedError(error.crashed ? SERVER_PROCESSING_ERROR : VIDEO_UNREADABLE);
 }
 
 const THUMBNAIL_LABEL = "Vignette";
-const THUMBNAIL_NO_SPACE = `${THUMBNAIL_LABEL} : non créée (plus assez de place sur le serveur)`;
+const THUMBNAIL_NO_SPACE = `${THUMBNAIL_LABEL}\u00a0: non créée (plus assez de place sur le serveur)`;
 
 /**
  * Crée la vignette et l'enregistre, sauf si le média est supprimé ou en cours de
@@ -155,7 +155,7 @@ async function createThumbnail(
     if (!full && !(error instanceof MediaToolError)) throw error;
     const details = error instanceof MediaToolError ? ` ${logTail(error.details)}` : "";
     logger.warn(`Média ${media.id} : vignette impossible (${logNamedError(error)}${details}).`);
-    return step("thumbnail", full ? THUMBNAIL_NO_SPACE : `${THUMBNAIL_LABEL} : non créée (fichier illisible)`, "skipped");
+    return step("thumbnail", full ? THUMBNAIL_NO_SPACE : `${THUMBNAIL_LABEL}\u00a0: non créée (fichier illisible)`, "skipped");
   }
 }
 
@@ -262,13 +262,13 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
           const { ffmpeg } = await getTools();
           state.thumbnail = ffmpeg
             ? await createThumbnail(run, media, file, ffmpeg, media.durationMs)
-            : step("thumbnail", `${labels.thumbnail} : non créée (${NO_FFMPEG_NOTE})`, "skipped");
+            : step("thumbnail", `${labels.thumbnail}\u00a0: non créée (${NO_FFMPEG_NOTE})`, "skipped");
         }
         await save(null);
         return { status: "succeeded" };
       }
       if (!(await stat(file).catch(() => null))?.isFile()) {
-        throw new JobRefusedError("Le fichier de ce média est introuvable sur le serveur : importez-le de nouveau.");
+        throw new JobRefusedError("Le fichier de ce média est introuvable sur le serveur\u00a0: importez-le de nouveau.");
       }
       const tools = await getTools();
       // Délai maximal de la recompression et du contrôle de décodage.
@@ -290,7 +290,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
       if (isThumbnailPath(media.thumbnailPath)) {
         state.thumbnail.status = "succeeded";
       } else if (!tools.ffmpeg) {
-        state.thumbnail = step("thumbnail", `${labels.thumbnail} : non créée (${NO_FFMPEG_NOTE})`, "skipped");
+        state.thumbnail = step("thumbnail", `${labels.thumbnail}\u00a0: non créée (${NO_FFMPEG_NOTE})`, "skipped");
       } else {
         state.thumbnail.status = "running";
         await save("thumbnail");
@@ -349,12 +349,12 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
             throw toolFailure(error, toolTimeoutMs);
           }
           state.optimize = needed
-            ? step("optimize", `${labels.optimize} : non faite (ffmpeg sans encodeur H.264 sur le serveur), fichier d'origine envoyé`, "skipped")
-            : step("optimize", `${labels.optimize} : inutile, la vidéo est déjà au bon format`, "skipped");
+            ? step("optimize", `${labels.optimize}\u00a0: non faite (ffmpeg sans encodeur H.264 sur le serveur), fichier d'origine envoyé`, "skipped")
+            : step("optimize", `${labels.optimize}\u00a0: inutile, la vidéo est déjà au bon format`, "skipped");
         }
         await save("upload");
       } else if (isVideo) {
-        state.optimize = step("optimize", `${labels.optimize} : non faite (${NO_FFMPEG_NOTE}), fichier d'origine envoyé`, "skipped");
+        state.optimize = step("optimize", `${labels.optimize}\u00a0: non faite (${NO_FFMPEG_NOTE}), fichier d'origine envoyé`, "skipped");
       }
 
       if (probe) {
@@ -427,7 +427,7 @@ export function createUploadMediaHandler(options: MediaHandlerOptions = {}): Job
 }
 
 export const IN_USE_IN_XIBO =
-  "Xibo indique que ce média est encore utilisé sur un écran : l'équipe Tevee doit vérifier avant de le supprimer.";
+  "Xibo indique que ce média est encore utilisé sur un écran\u00a0: l'équipe Tevee doit vérifier avant de le supprimer.";
 
 /** Le média Xibo `id` existe-t-il encore ? (lecture rejouable, GET) */
 async function presentInXibo(xibo: XiboClient, id: number): Promise<boolean> {

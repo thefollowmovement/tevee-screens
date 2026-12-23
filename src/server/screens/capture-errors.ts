@@ -10,18 +10,18 @@ import { TextMap, translate, translateRef, type Locale, type MessageKey } from "
 
 /** Écrit par le worker : écran resté hors ligne au-delà du délai d'abandon. */
 export const CAPTURE_GAVE_UP_OFFLINE =
-  "L'écran est resté hors ligne trop longtemps : la demande de capture est abandonnée.";
+  "L'écran est resté hors ligne trop longtemps\u00a0: la demande de capture est abandonnée.";
 /** Écrit par le worker : l'écran n'a pas envoyé son image dans le délai. */
-export const CAPTURE_TIMEOUT = "L'écran n'a pas envoyé sa capture à temps ; nouvel essai prévu.";
+export const CAPTURE_TIMEOUT = "L'écran n'a pas envoyé sa capture à temps\u00a0; nouvel essai prévu.";
 
 /** Écrit par le worker : demande restée active plus de 7 jours (worker arrêté longtemps), abandonnée. */
-export const CAPTURE_TOO_OLD = "Demande de capture trop ancienne (plus de 7 jours) : abandonnée par l'entretien du worker.";
+export const CAPTURE_TOO_OLD = "Demande de capture trop ancienne (plus de 7 jours)\u00a0: abandonnée par l'entretien du worker.";
 /**
  * Écrit par « Rafraîchir la capture » (T14k) : la demande encore active avait
  * plus de 7 jours (worker arrêté longtemps), elle est remplacée par une nouvelle.
  */
 export const CAPTURE_TOO_OLD_REPLACED =
-  "Demande de capture trop ancienne (plus de 7 jours) : remplacée par une nouvelle demande du commerçant.";
+  "Demande de capture trop ancienne (plus de 7 jours)\u00a0: remplacée par une nouvelle demande du commerçant.";
 
 /**
  * Âge au-delà duquel une demande de capture encore active est abandonnée :

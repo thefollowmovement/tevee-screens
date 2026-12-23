@@ -3,7 +3,7 @@
 // mélanges de deux écrans, avec plusieurs restaurants, quand l'état des écrans
 // change sous les yeux de la personne, et après un refus. Action simulée.
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, getDefaultNormalizer, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate } from "@/i18n";
@@ -42,10 +42,12 @@ const form = (screens: ExpressFormScreen[], multi = false) => (
     nowIso="2026-11-26T17:00:00.000Z" // 18:00 à Paris
   />
 );
+/** Texte exact, espace insécable comprise (la normalisation par défaut la change en espace ordinaire). */
+const EXACT = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
 const HELP = translate("fr", "express.offlineHelp");
 /** Lue par la personne : présente, et pas seulement sa place réservée. */
 const helpShown = () => {
-  const help = screen.queryByText(HELP);
+  const help = screen.queryByText(HELP, EXACT);
   return help !== null && !help.classList.contains("invisible");
 };
 const box = (name: string) => screen.getByRole("checkbox", { name: new RegExp(`^${name}`) });
@@ -94,7 +96,7 @@ describe("QA T59 : aide « hors ligne »", () => {
     rerender(form([scr("Vitrine", "offline"), scr("Salle", "offline", false)]));
     expect(helpShown()).toBe(false);
     rerender(form([scr("Vitrine", "online"), scr("Salle", "online")]));
-    expect(screen.queryByText(HELP)).toBeNull();
+    expect(screen.queryByText(HELP, EXACT)).toBeNull();
   });
 
   it("après un refus : les cases et l'aide restent comme avant l'envoi, et elle suit encore les cases", async () => {
@@ -117,9 +119,9 @@ describe("QA T59 : aide « hors ligne »", () => {
   it("aucun écran prêt, puis refus : la raison est dite une fois, jamais l'aide « hors ligne »", async () => {
     lancerDiffusion.mockResolvedValue({ status: "error", message: "À corriger", errors: { screenIds: "Choisissez au moins un écran." } });
     render(form([scr("Vitrine", "offline", false), scr("Salle", "offline", false, "m")], true));
-    expect(screen.queryByText(HELP)).toBeNull();
+    expect(screen.queryByText(HELP, EXACT)).toBeNull();
     await submit();
-    expect(await screen.findByTestId("erreur-champ-screenIds")).toHaveTextContent(translate("fr", "express.noScreenReady"));
-    expect(screen.queryByText(HELP)).toBeNull();
+    expect((await screen.findByTestId("erreur-champ-screenIds")).textContent).toContain(translate("fr", "express.noScreenReady"));
+    expect(screen.queryByText(HELP, EXACT)).toBeNull();
   });
 });

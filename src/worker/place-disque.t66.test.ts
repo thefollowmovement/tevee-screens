@@ -184,7 +184,7 @@ describe("préparation d'un média, disque plein", () => {
     expect(row.thumbnailPath).toBeNull();
     expect(job.steps.find((s) => s.key === "thumbnail")).toMatchObject({
       status: "skipped",
-      label: "Vignette : non créée (plus assez de place sur le serveur)",
+      label: "Vignette\u00a0: non créée (plus assez de place sur le serveur)",
     });
     expect(await files("thumbnails")).toEqual([]);
   });

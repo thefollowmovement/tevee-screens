@@ -19,7 +19,7 @@ describe("QA T09e — semaine en cours avec un créneau déjà passé", () => {
     expect(p.monday).toBe("2026-11-23");
     expect(p.current).toBe(true);
     expect(p.ended).toBe(false);
-    expect(texts(p)[0]).toBe("lun. 23 nov. : 12:00 – 14:00");
+    expect(texts(p)[0]).toBe("lun. 23 nov.\u00a0: 12:00 – 14:00");
   });
 
   it("dimanche 29/11 à 23:59:59 : toujours la semaine en cours", () => {
@@ -44,7 +44,7 @@ describe("QA T09e — semaine en cours avec un créneau déjà passé", () => {
     const rule = makeRule({ startDate: "2026-11-01", endDate: "2026-11-30", frequency: "weekdays", weekdays: [1], startTime: "12:00", endTime: "14:00" });
     const p = preview(rule, new Date("2026-11-29T21:00:00Z"));
     expect(p.monday).toBe("2026-11-23");
-    expect(texts(preview(rule, new Date("2026-11-29T21:00:00Z"), 1))[0]).toBe("lun. 30 nov. : 12:00 – 14:00");
+    expect(texts(preview(rule, new Date("2026-11-29T21:00:00Z"), 1))[0]).toBe("lun. 30 nov.\u00a0: 12:00 – 14:00");
   });
 });
 
@@ -54,14 +54,14 @@ describe("QA T09e — campagne qui commence la semaine prochaine", () => {
     const p = preview(rule, new Date("2026-11-29T21:00:00Z"));
     expect(p.monday).toBe("2026-11-30");
     expect(p.current).toBe(false);
-    expect(texts(p)[0]).toBe("lun. 30 nov. : 09:00 – 10:00");
+    expect(texts(p)[0]).toBe("lun. 30 nov.\u00a0: 09:00 – 10:00");
   });
 
   it("mercredi, début dimanche de la même semaine : semaine en cours", () => {
     const rule = makeRule({ startDate: "2026-11-29", endDate: "2026-12-31", frequency: "daily", startTime: "09:00", endTime: "10:00" });
     const p = preview(rule, new Date("2026-11-25T10:00:00Z"));
     expect(p.monday).toBe("2026-11-23");
-    expect(texts(p)[6]).toBe("dim. 29 nov. : 09:00 – 10:00");
+    expect(texts(p)[6]).toBe("dim. 29 nov.\u00a0: 09:00 – 10:00");
   });
 });
 
@@ -71,7 +71,7 @@ describe("QA T09e — semaine du changement d'heure de mars 2027 (dim. 28/03, 02
     const p = preview(rule, new Date("2027-03-28T18:00:00Z"));
     expect(p.monday).toBe("2027-03-22");
     expect(p.current).toBe(true);
-    expect(texts(p)[0]).toBe("lun. 22 mars : 18:00 – 20:00");
+    expect(texts(p)[0]).toBe("lun. 22 mars\u00a0: 18:00 – 20:00");
   });
 
   it("dimanche 28/03 12:00, créneau 01:00 – 04:00 la nuit du changement, passé : semaine en cours", () => {
@@ -79,7 +79,7 @@ describe("QA T09e — semaine du changement d'heure de mars 2027 (dim. 28/03, 02
     const p = preview(rule, new Date("2027-03-28T10:00:00Z"));
     expect(p.monday).toBe("2027-03-22");
     expect(p.current).toBe(true);
-    expect(texts(p)[6]).toBe("dim. 28 mars : 01:00 – 04:00");
+    expect(texts(p)[6]).toBe("dim. 28 mars\u00a0: 01:00 – 04:00");
   });
 
   it("dimanche 28/03 23:30 (été), créneau lundi 22 passé, la semaine suivante est en heure d'été : toujours semaine en cours", () => {

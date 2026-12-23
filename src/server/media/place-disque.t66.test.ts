@@ -14,7 +14,7 @@ import { chunkedStream, MAGIC, padded } from "./test-samples";
 
 const MB = 1024 * 1024;
 const FR =
-  "Il n'y a plus assez de place sur le serveur pour l'instant : l'envoi n'a pas abouti. Votre fichier n'est pas en cause, réessayez plus tard.";
+  "Il n'y a plus assez de place sur le serveur pour l'instant\u00a0: l'envoi n'a pas abouti. Votre fichier n'est pas en cause, réessayez plus tard.";
 
 /** Panne simulée à l'écriture : code d'erreur, et nombre d'octets acceptés avant. */
 const disk = vi.hoisted(() => ({ code: null as string | null, accepted: 0, opened: 0 }));

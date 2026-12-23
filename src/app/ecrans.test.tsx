@@ -414,7 +414,7 @@ describe("état de la demande de capture, visible sur la carte", () => {
     await as("a");
     await rafraichir(ids.vitrine, f.ids.A);
     const [job] = await screenJobs();
-    await setJob(job!.id, { status: "waiting", error: "L'écran est hors ligne : la capture sera prise dès qu'il se reconnecte." });
+    await setJob(job!.id, { status: "waiting", error: "L'écran est hors ligne\u00a0: la capture sera prise dès qu'il se reconnecte." });
     expect(card(await ecrans(), "Vitrine")).toContain("Pas encore de capture · en attente de connexion de l'écran");
     // Vitrine est en ligne en base, mais la tâche attend l'écran : message prudent.
     expect(await rafraichir(ids.vitrine, f.ids.A)).toEqual({ status: "already", message: CAPTURE_ALREADY_OFFLINE });
@@ -441,7 +441,7 @@ describe("état de la demande de capture, visible sur la carte", () => {
     await as("a");
     await rafraichir(ids.terrasse, f.ids.A);
     const [job] = await screenJobs();
-    const reason = "L'écran est resté hors ligne trop longtemps : la demande de capture est abandonnée.";
+    const reason = "L'écran est resté hors ligne trop longtemps\u00a0: la demande de capture est abandonnée.";
     await setJob(job!.id, { status: "failed", error: reason, finishedAt: new Date() });
     const terrasse = card(await ecrans(), "Terrasse");
     // Échec connu du handler : explication pour le commerçant (pas le texte brut de la tâche).

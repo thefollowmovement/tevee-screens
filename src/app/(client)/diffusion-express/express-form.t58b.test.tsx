@@ -115,7 +115,7 @@ describe("T58b — « Diffuser maintenant » refusé sans écran", () => {
     render(form([bastille(), montmartre], ready, overrides));
     expect(screen.queryByTestId("erreur-champ-screenIds")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Diffuser maintenant" }));
-    expect(await screen.findByTestId("erreur-champ-screenIds")).toHaveTextContent(expected, { normalizeWhitespace: false });
+    expect((await screen.findByTestId("erreur-champ-screenIds")).textContent).toContain(expected);
     if (expected !== CHOOSE) expect(document.body.textContent).not.toContain(CHOOSE);
   });
 });

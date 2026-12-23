@@ -96,9 +96,9 @@ describe("période terminée", () => {
       />,
     );
     const rows = within(screen.getByRole("list", { name: "Ordre de passage" })).getAllByRole("listitem");
-    expect(rows[0]).toHaveTextContent(PERIOD_ENDED, { normalizeWhitespace: false });
+    expect(rows[0]!.textContent).toContain(PERIOD_ENDED);
     expect(PERIOD_ENDED).toBe("Cette période est terminée\u00a0: ce média ne passera plus.");
-    expect(rows[1]).not.toHaveTextContent(PERIOD_ENDED);
+    expect(rows[1]!.textContent).not.toContain(PERIOD_ENDED);
     // Les réglages restent modifiables.
     expect(within(rows[0]!).getByRole("button", { name: "Enregistrer" })).toBeEnabled();
   });
@@ -147,7 +147,7 @@ describe("texte d'« Annuler »", () => {
 
     render(<PublishBar screenId={SCREEN} espaceClientId={SPACE} pendingChanges={1} publishing />);
     await user.click(screen.getByRole("button", { name: "Annuler" }));
-    expect(screen.getByText(/Annuler la modification/)).toHaveTextContent(PUBLISHING_DISCARD_WARNING, { normalizeWhitespace: false });
+    expect((screen.getByText(/Annuler la modification/)).textContent).toContain(PUBLISHING_DISCARD_WARNING);
   });
 });
 

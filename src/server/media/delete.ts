@@ -86,7 +86,7 @@ export function describeUsageIn(locale: Locale, usage: MediaUsage): string {
  * Une campagne terminée bloque aussi, mais on peut la modifier ou la supprimer (T40).
  */
 export function mediaInUseText(usage: readonly MediaUsage[]): string {
-  return `Ce média est encore utilisé : ${usage.map(describeUsage).join(", ")}. Retirez-le d'abord des écrans et des campagnes, même terminées ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.`;
+  return `Ce média est encore utilisé\u00a0: ${usage.map(describeUsage).join(", ")}. Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.`;
 }
 
 /** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */
