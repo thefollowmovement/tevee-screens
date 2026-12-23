@@ -5,8 +5,9 @@
 // cours, anglais avec un autre réglage, téléphone (conseil dans le fil de
 // l'étape, récapitulatif visible), et envoi jamais bloqué.
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, getDefaultNormalizer, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { normalizeSpaces } from "@/i18n/spaces";
 import { CampaignForm, type FormChoices, type FormValues } from "./campaign-form";
 import type { CampaignFormState } from "./campaign-state";
 
@@ -38,10 +39,23 @@ const BASE: FormValues = {
   mode: "replace",
 };
 
-const SOON_FR = "Votre campagne commence très bientôt : vos écrans risquent de la recevoir avec quelques minutes de retard.";
-const SHORT_FR = "Diffusion courte : une campagne de moins d'1 heure risque de passer presque inaperçue.";
-const soon = () => screen.queryAllByText(SOON_FR);
-const short = () => screen.queryAllByText(SHORT_FR);
+const SOON_FR = "Votre campagne commence très bientôt\u00a0: vos écrans risquent de la recevoir avec quelques minutes de retard.";
+const SHORT_FR = "Diffusion courte\u00a0: une campagne de moins d'1 heure risque de passer presque inaperçue.";
+/** Recherche au texte exact : espaces gardées telles quelles (l'insécable n'est pas changée en espace ordinaire). */
+const EXACT_SPACES = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
+/**
+ * Éléments dont le texte est exactement `text` (insécable comprise), comme
+ * `exactText` de campaign-form.t24 (un test du dossier des routes ne peut pas
+ * importer d'aide de `src/test-utils/`). Le même texte écrit avec une autre
+ * sorte d'espace fait échouer : `toHaveLength(0)` couvre aussi ce cas.
+ */
+function exactText(text: string): HTMLElement[] {
+  const found = screen.queryAllByText(text, EXACT_SPACES);
+  expect(screen.queryAllByText(normalizeSpaces(text)), `« ${text} » écrit avec une autre sorte d'espace`).toHaveLength(found.length);
+  return found;
+}
+const soon = () => exactText(SOON_FR);
+const short = () => exactText(SHORT_FR);
 const clock = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(iso) });
 
 beforeEach(() => {

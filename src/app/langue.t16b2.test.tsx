@@ -237,6 +237,12 @@ const visible = (html: string) =>
     .replace(/<[^>]+>/g, " ")
     .replace(/ /g, " ")
     .replace(/\s+/g, " ");
+/**
+ * Texte visible au texte exact (T101b) : balises retirées, espaces ordinaires et
+ * retours à la ligne regroupés, mais l'insécable et la fine insécable gardées
+ * (`\s` les compterait comme des espaces).
+ */
+const visibleExact = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[ \t\r\n]+/g, " ");
 
 const listPage = async (searchParams: Record<string, string> = {}) => {
   const { default: Page } = await import("./(client)/campagnes/page");
@@ -536,20 +542,23 @@ describe("T16b2 : admin dans l'espace d'un client — sa propre langue", () => {
     await asAdminIn(f.ids.A);
     const html = await listPage();
     expect(html).toContain("Campagnes</h1>");
-    expect(visible(html)).toContain("En clair :");
+    expect(visibleExact(html)).toContain("En clair\u00a0:");
   });
 });
 
 describe("T16b2 : compte en français inchangé", () => {
   it("liste, actions et endroits d'un média utilisé : textes d'avant", async () => {
     await as("a");
-    const list = visible(await listPage());
+    const list = visibleExact(await listPage());
     expect(list).toContain(
-      "En clair : Tous les jours de 18:00 à 20:00, à partir du jeudi 1er janvier 2026, sans date de fin, 1 design, à la place du contenu habituel.",
+      "En clair\u00a0: Tous les jours de 18:00 à 20:00, à partir du jeudi 1er janvier 2026, sans date de fin, 1 design, à la place du contenu habituel.",
     );
     expect(list).toContain("À partir du jeudi 1er janvier 2026, sans date de fin");
     expect(list).toContain("Dans la rotation");
-    expect(list).toContain(CAMPAIGN_MESSAGES.mediaNotReady.replace(/\s+/g, " "));
+    // Écrit en base par le worker (CAMPAIGN_MESSAGES) : le texte français exact, insécable comprise.
+    expect(list).toContain(
+      "Un design de la campagne n'est pas prêt (envoi en cours ou en échec)\u00a0: retirez-le ou attendez la fin de l'envoi.",
+    );
     const actions = await import("./(client)/campagnes/actions");
     expect(await actions.reprendre(idle, form({ campaignId: ids.essai, espaceClientId: f.ids.A }))).toEqual({
       status: "error",

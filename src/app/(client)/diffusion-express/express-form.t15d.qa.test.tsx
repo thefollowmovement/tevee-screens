@@ -88,7 +88,7 @@ describe("QA T15d — plusieurs restaurants", () => {
     );
     expect(closingRadio()).toBeEnabled();
     await userEvent.click(closingRadio());
-    expect(screen.getByTestId("recap-fin")).toHaveTextContent("Montmartre : jusqu'à demain 01:30");
+    expect(screen.getByTestId("recap-fin").textContent).toContain("Montmartre\u00a0: jusqu'à demain 01:30");
     expect(screen.getByTestId("recap-fin")).not.toHaveTextContent("Bastille");
     expect(screen.getByTestId("recap-fermeture")).toHaveTextContent("Bastille est ouvert 24 h/24.");
     await userEvent.click(screen.getByRole("checkbox", { name: /Montmartre salle/ }));
@@ -128,6 +128,6 @@ describe("QA T15d — plusieurs restaurants", () => {
     expect(closingRadio()).toBeEnabled();
     await userEvent.click(closingRadio());
     expect(screen.queryByTestId("recap-fermeture")).toBeNull();
-    expect(screen.getByTestId("recap-fin")).toHaveTextContent("Montmartre : jusqu'à demain 01:30");
+    expect(screen.getByTestId("recap-fin").textContent).toContain("Montmartre\u00a0: jusqu'à demain 01:30");
   });
 });

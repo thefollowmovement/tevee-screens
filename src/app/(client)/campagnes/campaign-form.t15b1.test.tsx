@@ -89,7 +89,7 @@ describe("T15b1 — campagnes : écrans par restaurant", () => {
     expect(box("Terrasse")).toBeChecked();
     expect(box("Vitrine")).toBeChecked();
     expect(screen.getByTestId("compteur-ecrans")).toHaveTextContent("2 écrans sélectionnés");
-    expect(screen.getByTestId("en-clair-ecrans")).toHaveTextContent("Écrans : 2 écrans");
+    expect(screen.getByTestId("en-clair-ecrans").textContent).toContain("Écrans\u00a0: 2 écrans");
     expect(screen.getByTestId("en-clair")).toHaveTextContent("sur Terrasse et Vitrine");
     expect(document.body.textContent).not.toMatch(/restaurant/i);
 
@@ -119,7 +119,7 @@ describe("T15b1 — campagnes : écrans par restaurant", () => {
     expect(group("Bastille")).toBeChecked();
     expect(group("Nation").checked).toBe(false);
     expect(counter).toHaveTextContent("3 écrans dans 1 restaurant sélectionnés");
-    expect(screen.getByTestId("en-clair-ecrans")).toHaveTextContent("Écrans : 3 écrans dans 1 restaurant (tout le restaurant Bastille)");
+    expect(screen.getByTestId("en-clair-ecrans").textContent).toContain("Écrans\u00a0: 3 écrans dans 1 restaurant (tout le restaurant Bastille)");
     const all = screen.getByTestId("tous-restaurants") as HTMLInputElement;
     expect(all.indeterminate).toBe(true);
     expect(all.checked).toBe(false);

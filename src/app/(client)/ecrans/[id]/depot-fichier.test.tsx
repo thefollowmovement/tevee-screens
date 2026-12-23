@@ -72,10 +72,10 @@ describe("dépôt d'un fichier sur la page d'un écran", () => {
   });
 
   it("refus du serveur ou échec de la préparation : message affiché tel quel, sans jargon", async () => {
-    upload.uploadFile.mockResolvedValueOnce({ ok: false, error: "Fichier trop lourd : 20 Mo au maximum pour une image." });
+    upload.uploadFile.mockResolvedValueOnce({ ok: false, error: "Fichier trop lourd\u00a0: 20 Mo au maximum pour une image." });
     const input = setup();
     await userEvent.upload(input, png("Grosse.png"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Fichier trop lourd : 20 Mo au maximum pour une image.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Fichier trop lourd\u00a0: 20 Mo au maximum pour une image.");
     expect(actions.ajouterMediaDepose).not.toHaveBeenCalled();
 
     cleanup();

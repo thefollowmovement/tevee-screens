@@ -54,7 +54,7 @@ describe("QA T09e — « Jusqu'à minuit »", () => {
     render(<CampaignForm espaceClientId="espace-a" initial={BASE} choices={CHOICES} />);
     await user.click(box());
     expect(screen.getByTestId("en-clair")).toHaveTextContent("de 23:30 à minuit");
-    expect(days()[3]).toHaveTextContent("jeu. 1er janv. : 23:30 – minuit");
+    expect(days()[3]!.textContent).toContain("jeu. 1er janv.\u00a0: 23:30 – minuit");
     await user.click(screen.getByRole("button", { name: "Créer la campagne" }));
     const fd = await sent();
     expect(fd.getAll("endTime")).toEqual(["24:00"]);

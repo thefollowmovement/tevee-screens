@@ -111,7 +111,7 @@ describe("QA T10b2a — formulaire : cas limites", () => {
         })}
       />,
     );
-    expect(screen.getByTestId("recap-remplacement")).toHaveTextContent("Remplacera la diffusion en cours sur : Vitrine (« Promo café »)");
+    expect(screen.getByTestId("recap-remplacement").textContent).toContain("Remplacera la diffusion en cours sur\u00a0: Vitrine (« Promo café »)");
     expect(document.body.textContent).not.toContain("Croissants");
   });
 

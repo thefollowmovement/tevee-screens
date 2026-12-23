@@ -169,10 +169,10 @@ describe("formulaire « Diffusion express »", () => {
         {...props({ replacements: [{ mediaName: "Ancienne promo", screenIds: ["s-terrasse", "s-vitrine"] }] })}
       />,
     );
-    expect(screen.getByTestId("recap-remplacement")).toHaveTextContent("Remplacera la diffusion en cours sur : Vitrine (« Ancienne promo »)");
+    expect(screen.getByTestId("recap-remplacement").textContent).toContain("Remplacera la diffusion en cours sur\u00a0: Vitrine (« Ancienne promo »)");
     await user.click(box("Terrasse"));
-    expect(screen.getByTestId("recap-remplacement")).toHaveTextContent(
-      "Remplacera la diffusion en cours sur : Terrasse, Vitrine (« Ancienne promo »)",
+    expect(screen.getByTestId("recap-remplacement").textContent).toContain(
+      "Remplacera la diffusion en cours sur\u00a0: Terrasse, Vitrine (« Ancienne promo »)",
     );
     await user.click(box("Terrasse"));
     await user.click(box("Vitrine"));
