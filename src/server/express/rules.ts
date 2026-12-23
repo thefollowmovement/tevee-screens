@@ -2,7 +2,7 @@
 // Réutilisable par l'interface (T10b) pour afficher les bornes et les
 // messages, et par le worker pour ses messages au commerçant.
 // T16b3 : textes tirés du dictionnaire (français identique), langue en option.
-import { DEFAULT_LOCALE, translate, type Locale, type MessageKey } from "@/i18n";
+import { DEFAULT_LOCALE, TextMap, translate, type Locale, type MessageKey } from "@/i18n";
 
 /** Durée minimale d'une diffusion express (fin au plus tôt 5 min après maintenant). */
 export const EXPRESS_MIN_DURATION_MS = 5 * 60_000;
@@ -57,7 +57,8 @@ export const EXPRESS_MESSAGES = {
   mediaPreparingTimeout: translate("fr", "expressSync.mediaPreparingTimeout"),
 } as const satisfies Record<ExpressSyncMessage, string>;
 
-const READABLE = new Map<string, ExpressSyncMessage>([
+// T100a : reconnus quelle que soit l'espace (ordinaire ou insécable) avant « : ; ? ! ».
+const READABLE = new TextMap<ExpressSyncMessage>([
   ...(Object.entries(EXPRESS_MESSAGES) as [ExpressSyncMessage, string][]).map(([code, text]) => [text, code] as const),
   // Textes d'avant T73, encore enregistrés dans d'anciennes tâches : montrés avec le texte actuel.
   ["La diffusion express n'a pas pu être lancée sur vos écrans. L'équipe Tevee est prévenue si le problème persiste.", "failed"],

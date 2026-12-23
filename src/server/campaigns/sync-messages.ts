@@ -5,7 +5,7 @@
 // T16b2 : le worker écrit toujours le texte français dans la tâche (fabriqué
 // depuis le dictionnaire, identique à T09b) ; l'affichage retrouve sa clé et
 // le traduit dans la langue de la personne. Texte inconnu → message générique.
-import { DEFAULT_LOCALE, translate, type Locale, type MessageKey } from "@/i18n";
+import { DEFAULT_LOCALE, sameText, TextMap, translate, type Locale, type MessageKey } from "@/i18n";
 
 const KEYS = {
   failed: "campaignSync.failed",
@@ -30,8 +30,12 @@ export const CAMPAIGN_MESSAGES = {
 
 type SyncKey = (typeof KEYS)[keyof typeof KEYS];
 
-/** Texte français connu → sa clé (sauf « nouvelle modification » et « en préparation », jamais montrés comme un échec). */
-const READABLE = new Map<string, SyncKey>([
+/**
+ * Texte français connu → sa clé (sauf « nouvelle modification » et « en
+ * préparation », jamais montrés comme un échec). T100a : reconnu quelle que
+ * soit l'espace (ordinaire ou insécable) avant « : ; ? ! ».
+ */
+const READABLE = new TextMap<SyncKey>([
   ...(["failed", "mediaNotReady", "screenNotReady", "mediaTooLarge", "mediaPreparingTimeout"] as const).map(
     (name) => [CAMPAIGN_MESSAGES[name], KEYS[name]] as const,
   ),
@@ -64,6 +68,6 @@ export function campaignSyncWaitingMessage(
   job: { status: string; error: string | null },
   locale: Locale = DEFAULT_LOCALE,
 ): string | null {
-  if (job.status !== "waiting" || job.error?.trim() !== CAMPAIGN_MESSAGES.mediaPreparing) return null;
+  if (job.status !== "waiting" || !sameText(job.error?.trim(), CAMPAIGN_MESSAGES.mediaPreparing)) return null;
   return translate(locale, KEYS.mediaPreparing);
 }

@@ -1,7 +1,7 @@
 // Calculs purs de la publication (T08a) : modifications pas encore publiées
 // et état de la dernière publication en 3 étapes, en français simple (jamais
 // de jargon Xibo ni de code HTTP : le message de la tâche n'est pas montré).
-import { translate, translateRef, type MessageKey, type MessageRef } from "@/i18n";
+import { normalizeSpaces, sameText, translate, translateRef, type MessageKey, type MessageRef } from "@/i18n";
 import { JOB_REPLACED_BY_ASSIGNMENT } from "@/server/auth/job-replaced";
 import type { JobStep, PublishedItem } from "@/server/db/schema";
 
@@ -36,7 +36,7 @@ export const PUBLISH_CLIENT_INACTIVE = "Le client a été désactivé pendant la
  * désactivé, ou écran préparé de nouveau). Elles n'ouvrent aucune alerte : le
  * message ne doit pas dire « l'équipe Tevee est prévenue ».
  */
-const STOPPED_WITHOUT_ALERT: readonly (string | null | undefined)[] = [PUBLISH_CLIENT_INACTIVE, JOB_REPLACED_BY_ASSIGNMENT];
+const STOPPED_WITHOUT_ALERT: readonly string[] = [PUBLISH_CLIENT_INACTIVE, JOB_REPLACED_BY_ASSIGNMENT];
 
 /** Gabarits des refus métier du worker, montrés tels quels au commerçant (le reste ne l'est jamais). */
 const NAMED_REFUSALS = (
@@ -54,19 +54,23 @@ const NAMED_REFUSALS = (
   ] as const
 ).map(([build, key]) => {
   const [before, after] = build("\u0000").split("\u0000") as [string, string];
-  return { before, after, key };
+  // T100a : comparés sur le texte normalisé (sorte d'espace indifférente).
+  return { before: normalizeSpaces(before), after: normalizeSpaces(after), key };
 });
 
 /**
  * Code (clé + nom du média) d'un refus métier connu du worker, pour le
  * traduire dans la langue du commerçant (T16b1) ; null sinon. Le texte
- * enregistré dans la tâche reste en français.
+ * enregistré dans la tâche reste en français. T100a : reconnu quelle que soit
+ * l'espace (ordinaire ou insécable) ; le nom du média est repris tel qu'écrit
+ * (le texte normalisé a la même longueur).
  */
 export function refusalRef(error: string | null | undefined): MessageRef | null {
   if (!error) return null;
-  if (error === SCREEN_NOT_READY) return { key: "publication.screenNotReady" };
+  if (sameText(error, SCREEN_NOT_READY)) return { key: "publication.screenNotReady" };
+  const normalized = normalizeSpaces(error);
   for (const { before, after, key } of NAMED_REFUSALS) {
-    if (error.length > before.length + after.length && error.startsWith(before) && error.endsWith(after)) {
+    if (normalized.length > before.length + after.length && normalized.startsWith(before) && normalized.endsWith(after)) {
       return { key, params: { name: error.slice(before.length, error.length - after.length) } };
     }
   }
@@ -250,7 +254,7 @@ export function publicationState(job: JobLike | null | undefined, teamNotified =
       if (byKey.get("downloaded") === "waiting") {
         status = "waiting";
         messageRef = { key: "publication.waitingOffline" };
-      } else if (job.error?.trim() === PUBLISH_WAITING_MEDIA) {
+      } else if (sameText(job.error?.trim(), PUBLISH_WAITING_MEDIA)) {
         // T20 : un média est encore en préparation dans Xibo : la publication continue ensuite.
         status = "in_progress";
         messageRef = { key: "publication.waitingMedia" };
@@ -265,7 +269,7 @@ export function publicationState(job: JobLike | null | undefined, teamNotified =
       messageRef =
         refusalRef(job.error) ??
         {
-          key: STOPPED_WITHOUT_ALERT.includes(job.error)
+          key: STOPPED_WITHOUT_ALERT.some((text) => sameText(text, job.error))
             ? "publication.interrupted"
             : (teamNotified ? FAILED_MESSAGES : FAILED_MESSAGES_NO_EMAIL)[failed.key],
         };

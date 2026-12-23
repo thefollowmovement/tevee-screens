@@ -8,7 +8,7 @@
 // connus et compréhensibles ; tous les autres sont remplacés par un message
 // générique. Le détail reste disponible pour l'équipe Tevee (`technical`).
 import "server-only";
-import { translate, translateRef, type Locale, type MessageKey } from "@/i18n";
+import { startsWithText, TextMap, translate, translateRef, type Locale, type MessageKey } from "@/i18n";
 import { AccessDeniedError, ValidationError, type AccessContext, type Job, type Media } from "@/server/auth";
 import { MOV_NEEDS_CONVERSION, SERVER_FULL_VIDEO, SERVER_PROCESSING_ERROR } from "./formats";
 import { assertMediaId, defaultMediaDeps, type MediaServiceDeps } from "./import";
@@ -53,6 +53,11 @@ export const NOT_SENT_MESSAGE = translate("fr", "mediaError.notSent");
  * montré dans la langue de la personne. Les constantes françaises ci-dessus
  * et dans `formats.ts` / `import.ts` / `http.ts` sont fabriquées à partir de
  * ces mêmes clés : l'égalité est garantie par construction.
+ *
+ * T100a : toutes ces reconnaissances (tables, débuts de phrase) ignorent la
+ * sorte d'espace (ordinaire, insécable, fine insécable) : un texte déjà en base
+ * avec une espace ordinaire avant « : » est reconnu comme le même texte écrit
+ * avec une espace insécable, et inversement.
  */
 const MEDIA_MESSAGE_KEYS = [
   "mediaError.formatNotSupported",
@@ -85,14 +90,14 @@ const MEDIA_MESSAGE_KEYS = [
   "mediaError.usedElsewhere",
   "error.otherTab",
 ] as const satisfies readonly MessageKey[];
-const MEDIA_MESSAGE_BY_FRENCH = new Map<string, MessageKey>(MEDIA_MESSAGE_KEYS.map((key) => [translate("fr", key), key]));
+const MEDIA_MESSAGE_BY_FRENCH = new TextMap<MessageKey>(MEDIA_MESSAGE_KEYS.map((key) => [translate("fr", key), key]));
 
 /**
  * T39 : anciens textes français encore enregistrés dans des tâches en échec
  * (`job.error`), gardés comme alias du texte actuel. Changer le texte d'une clé
  * enregistrée en base = ajouter ici l'ancien texte, mot pour mot.
  */
-const FORMER_TEXTS = new Map<string, MessageKey>([
+const FORMER_TEXTS = new TextMap<MessageKey>([
   [
     "Les vidéos MOV (iPhone) ne peuvent pas être converties sur le serveur pour le moment : exportez-la en MP4, puis réessayez.",
     "mediaError.movNeedsConversion",
@@ -113,7 +118,7 @@ export function knownMediaMessageKey(frenchText: string): MessageKey | undefined
   return (
     MEDIA_MESSAGE_BY_FRENCH.get(frenchText) ??
     FORMER_TEXTS.get(frenchText) ??
-    READABLE_PREFIXES.find(([prefix]) => frenchText.startsWith(prefix))?.[1]
+    READABLE_PREFIXES.find(([prefix]) => startsWithText(frenchText, prefix))?.[1]
   );
 }
 
@@ -137,24 +142,26 @@ export function localizeMediaMessage(
  * Messages d'échec des tâches que le commerçant peut lire tels quels (pas de
  * jargon, pas de code). Comparaison exacte ou par début de phrase.
  */
-const READABLE_EXACT = new Set([
-  MOV_NEEDS_CONVERSION,
-  SERVER_PROCESSING_ERROR,
-  SERVER_FULL_VIDEO,
-  translate("fr", "mediaError.fileMissing"),
-  translate("fr", "mediaError.videoBroken"),
-]);
+const READABLE_EXACT = new TextMap<true>(
+  [
+    MOV_NEEDS_CONVERSION,
+    SERVER_PROCESSING_ERROR,
+    SERVER_FULL_VIDEO,
+    translate("fr", "mediaError.fileMissing"),
+    translate("fr", "mediaError.videoBroken"),
+  ].map((text) => [text, true] as const),
+);
 
 /** Message d'une tâche en échec, lisible par le commerçant. */
 export function clientMessageForJob(job: Pick<Job, "type" | "error">): string {
   const error = job.error?.trim() ?? "";
-  if (READABLE_EXACT.has(error) || READABLE_PREFIXES.some(([prefix]) => error.startsWith(prefix))) return error;
+  if (READABLE_EXACT.has(error) || READABLE_PREFIXES.some(([prefix]) => startsWithText(error, prefix))) return error;
   // Tâche en échec avant T39 : texte actuel plutôt que l'ancien.
   const former = FORMER_TEXTS.get(error);
   if (former) return translateRef("fr", { key: former });
   if (job.type === "delete_media") {
     // Xibo refuse : le média est encore utilisé chez lui (voir IN_USE_IN_XIBO).
-    if (error.startsWith("Xibo indique que ce média est encore utilisé")) return DELETE_NEEDS_TEVEE;
+    if (startsWithText(error, "Xibo indique que ce média est encore utilisé")) return DELETE_NEEDS_TEVEE;
     return DELETE_FAILED_GENERIC;
   }
   return UPLOAD_FAILED_GENERIC;

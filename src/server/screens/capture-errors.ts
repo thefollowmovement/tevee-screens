@@ -6,7 +6,7 @@
 // Seuls les échecs connus ci-dessous, écrits par le handler de capture, ont
 // une explication pour le commerçant ; tout le reste reçoit un texte générique.
 // Ces textes (montrés au commerçant) passent par le dictionnaire (T16b1).
-import { translate, translateRef, type Locale, type MessageKey } from "@/i18n";
+import { TextMap, translate, translateRef, type Locale, type MessageKey } from "@/i18n";
 
 /** Écrit par le worker : écran resté hors ligne au-delà du délai d'abandon. */
 export const CAPTURE_GAVE_UP_OFFLINE =
@@ -31,15 +31,16 @@ export const CAPTURE_ACTIVE_MAX_AGE_MS = 7 * 24 * 3_600_000;
 
 export const CAPTURE_FAILED_GENERIC = translate("fr", "capture.failed.generic");
 
-const CLIENT_MESSAGES: Record<string, MessageKey> = {
-  [CAPTURE_GAVE_UP_OFFLINE]: "capture.failed.offline",
-  [CAPTURE_TOO_OLD]: "capture.failed.tooOld",
-  [CAPTURE_TOO_OLD_REPLACED]: "capture.failed.tooOld",
-  [CAPTURE_TIMEOUT]: "capture.failed.timeout",
-};
+/** T100a : reconnus quelle que soit l'espace (ordinaire ou insécable) avant « : ; ». */
+const CLIENT_MESSAGES = new TextMap<MessageKey>([
+  [CAPTURE_GAVE_UP_OFFLINE, "capture.failed.offline"],
+  [CAPTURE_TOO_OLD, "capture.failed.tooOld"],
+  [CAPTURE_TOO_OLD_REPLACED, "capture.failed.tooOld"],
+  [CAPTURE_TIMEOUT, "capture.failed.timeout"],
+]);
 
 /** Texte montré au commerçant (dans sa langue) pour une tâche de capture en échec. */
 export function clientCaptureFailure(jobError: string | null | undefined, locale: Locale = "fr"): string {
-  const key = jobError && Object.hasOwn(CLIENT_MESSAGES, jobError) ? CLIENT_MESSAGES[jobError] : undefined;
+  const key = jobError ? CLIENT_MESSAGES.get(jobError) : undefined;
   return translateRef(locale, { key: key ?? "capture.failed.generic" });
 }

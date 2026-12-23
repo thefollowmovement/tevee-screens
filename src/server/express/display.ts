@@ -8,7 +8,7 @@
 // T16b3 : langue en option (français par défaut, texte identique). Anglais :
 // « until 6:30 PM », « until tomorrow at 2:00 AM », « until Thursday,
 // December 3 at 6:30 PM » ; heure toujours de Paris.
-import { DEFAULT_LOCALE, translate, type Locale } from "@/i18n";
+import { DEFAULT_LOCALE, sameText, translate, type Locale } from "@/i18n";
 import { formatWallTime } from "@/i18n/format";
 import { addDays, parisDayOf } from "@/server/campaigns/calendar";
 import { formatCalendarDayIn } from "@/server/campaigns/describe";
@@ -148,7 +148,8 @@ export function expressDisplayStatus(
       if (b.endsAt.getTime() <= now.getTime()) return result("ended");
       if (b.status === "active") return result("live");
       // T20 : visuel en cours de préparation dans Xibo (la tâche attend) : message d'attente, jamais un échec.
-      if (lastJob?.status === "waiting" && lastJob.error?.trim() === EXPRESS_MESSAGES.mediaPreparing) {
+      // T100a : texte reconnu quelle que soit l'espace (ordinaire ou insécable).
+      if (lastJob?.status === "waiting" && sameText(lastJob.error?.trim(), EXPRESS_MESSAGES.mediaPreparing)) {
         return result("preparing", translate(locale, "expressSync.mediaPreparing"));
       }
       return result("preparing");
