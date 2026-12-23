@@ -277,7 +277,8 @@ describe("nettoyage d'un écran retiré : étapes « sautées » écrites par le
     await runAll();
     const done = await job(row!.id);
     expect(done.status).toBe("succeeded");
-    const expected: Record<string, [string, string]> = {
+    type SkippedKey = "admin.prepare.skipped.noPlaylist" | "admin.prepare.skipped.noGroup" | "admin.prepare.skipped.nothingToSync";
+    const expected: Record<string, [string, SkippedKey]> = {
       playlist: [`Playlist de l'écran${NBSP}: aucune dans Xibo, rien à vider`, "admin.prepare.skipped.noPlaylist"],
       schedule: [`Événements${NBSP}: aucun groupe d'écrans dans Xibo, rien à retirer`, "admin.prepare.skipped.noGroup"],
       collect: [`Synchronisation de l'écran${NBSP}: rien à synchroniser`, "admin.prepare.skipped.nothingToSync"],
@@ -286,7 +287,7 @@ describe("nettoyage d'un écran retiré : étapes « sautées » écrites par le
       Object.entries(expected).map(([key, [label]]) => [key, "skipped", label]),
     );
     for (const [, [label, key]] of Object.entries(expected)) {
-      expect(label).toBe(translateAdmin("fr", key as Parameters<typeof translateAdmin>[1]));
+      expect(label).toBe(translateAdmin("fr", key));
     }
 
     const now = new Date(b.deps.now().getTime() + 1000);
@@ -295,7 +296,7 @@ describe("nettoyage d'un écran retiré : étapes « sautées » écrites par le
       await b.handle.db.update(jobs).set({ steps }).where(eq(jobs.id, row!.id));
       const en = (await loadAdminScreen(b.ctx.admin, b.ids.screen2, now, { data, locale: "en" })).screen.latestJob!;
       expect(en.steps.map((s) => s.label), space).toEqual(
-        Object.values(expected).map(([, key]) => translateAdmin("en", key as Parameters<typeof translateAdmin>[1])),
+        Object.values(expected).map(([, key]) => translateAdmin("en", key)),
       );
       expect(JSON.stringify(en.steps)).not.toMatch(/écran|Événements|aucune/);
       const fr = (await loadAdminScreen(b.ctx.admin, b.ids.screen2, now, { data, locale: "fr" })).screen.latestJob!;
