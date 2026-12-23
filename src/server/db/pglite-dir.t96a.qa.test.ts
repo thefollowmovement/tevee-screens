@@ -170,11 +170,11 @@ describe("conseils createdb du journal (cas limites)", () => {
   // T97a : le conseil d'encodage reprend la commande du conseil LC_CTYPE (nom de base à remplacer compris).
   it("encodage non UTF8 : texte exact du conseil (même commande que pour LC_CTYPE) ; illisible : inchangé", () => {
     expect(databaseProblemMessage({ kind: "encoding", encoding: "LATIN1" })).toBe(
-      "base en LATIN1 et non en UTF8 : la recherche de la médiathèque ne marchera pas. Créez une base en UTF8 avec « createdb --template=template0 --encoding=UTF8 --lc-ctype=C.UTF-8 <nom_de_la_nouvelle_base> » " +
-        "(remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer ; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), puis restaurez-y une sauvegarde (guide d'installation, « Revenir en arrière »).",
+      "base en LATIN1 et non en UTF8\u00a0: la recherche de la médiathèque ne marchera pas. Créez une base en UTF8 avec « createdb --template=template0 --encoding=UTF8 --lc-ctype=C.UTF-8 <nom_de_la_nouvelle_base> » " +
+        "(remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer\u00a0; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), puis restaurez-y une sauvegarde (guide d'installation, « Revenir en arrière »).",
     );
     expect(databaseProblemMessage({ kind: "encoding", encoding: null })).toBe(
-      "encodage de la base illisible : vérifiez qu'il s'agit d'UTF8 (« SHOW server_encoding; »), sinon la recherche de la médiathèque ne marchera pas.",
+      "encodage de la base illisible\u00a0: vérifiez qu'il s'agit d'UTF8 (« SHOW server_encoding; »), sinon la recherche de la médiathèque ne marchera pas.",
     );
   });
 

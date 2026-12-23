@@ -11,7 +11,7 @@ import { databaseCompatibilityRepository } from "./database-compatibility";
 const ADMIN: AccessContext = { userId: "admin-1", role: "admin", clientId: null };
 const SAINE = [{ version: "160004", encoding: "UTF8", ctype: "C.UTF-8" }];
 const ANCIENNE = [{ version: "120000", encoding: "UTF8", ctype: "C.UTF-8" }];
-const LIGNE = /^Vue d'ensemble admin : impossible de vérifier que la base convient à la recherche de la médiathèque : /;
+const LIGNE = /^Vue d'ensemble admin : impossible de vérifier que la base convient à la recherche de la médiathèque\u00a0: /;
 
 type Reponse = "saine" | "ancienne" | "panne" | "muette";
 

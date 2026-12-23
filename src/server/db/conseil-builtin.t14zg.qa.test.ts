@@ -26,19 +26,19 @@ const URL_PG = "postgres://gerant_base:Mdp-Factice@hote.example.com:5432/tevee";
 const RESTORE = "puis restaurez-y une sauvegarde (guide d'installation, « Revenir en arrière »)";
 // T96a : conseil complété (createdb --template=template0 --encoding=UTF8, C.UTF-8 avant fr_FR.UTF-8).
 const builtinC = (locale: string) =>
-  `base au fournisseur de langue « builtin » avec la locale « ${locale} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées ` +
+  `base au fournisseur de langue « builtin » avec la locale « ${locale} »\u00a0: la recherche de la médiathèque ne reconnaît pas les majuscules accentuées ` +
   "(« CRÈME » ne trouve pas « Crème »). Créez une base avec « createdb --template=template0 --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8 <nom_de_la_nouvelle_base> » " +
-  `(ou « createdb --template=template0 --encoding=UTF8 --locale-provider=libc --locale=C.UTF-8 <nom_de_la_nouvelle_base> » ; remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer ; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), ${RESTORE}.`;
+  `(ou « createdb --template=template0 --encoding=UTF8 --locale-provider=libc --locale=C.UTF-8 <nom_de_la_nouvelle_base> »\u00a0; remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer\u00a0; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), ${RESTORE}.`;
 const BUILTIN_ILLISIBLE =
-  "locale de la base illisible (fournisseur de langue « builtin ») : vérifiez qu'elle ne vaut pas C " +
+  "locale de la base illisible (fournisseur de langue « builtin »)\u00a0: vérifiez qu'elle ne vaut pas C " +
   "(« SELECT datlocale FROM pg_database WHERE datname = current_database(); »), " +
   "sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées.";
 // T96a : conseil complété (createdb --template=template0 --encoding=UTF8, C.UTF-8 avant fr_FR.UTF-8).
 const libcC = (ctype: string) =>
-  `base avec LC_CTYPE « ${ctype} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). ` +
-  `Créez une base avec « createdb --template=template0 --encoding=UTF8 --lc-ctype=C.UTF-8 <nom_de_la_nouvelle_base> » (remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer ; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), ${RESTORE}.`;
+  `base avec LC_CTYPE « ${ctype} »\u00a0: la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). ` +
+  `Créez une base avec « createdb --template=template0 --encoding=UTF8 --lc-ctype=C.UTF-8 <nom_de_la_nouvelle_base> » (remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer\u00a0; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), ${RESTORE}.`;
 const LIBC_ILLISIBLE =
-  "réglage LC_CTYPE de la base illisible : vérifiez qu'il ne vaut ni C ni POSIX (« SELECT datctype FROM pg_database WHERE datname = current_database(); »), " +
+  "réglage LC_CTYPE de la base illisible\u00a0: vérifiez qu'il ne vaut ni C ni POSIX (« SELECT datctype FROM pg_database WHERE datname = current_database(); »), " +
   "sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées.";
 
 /** Réglages d'une base saine, sauf ce que le test change. */
@@ -157,8 +157,8 @@ describe("une ligne par problème", () => {
   it("PostgreSQL 12 (fournisseur builtin impossible mais lu tel quel), LATIN1, locale C : trois lignes, dans l'ordre", async () => {
     const lines = await lignes({ version: "120000", encoding: "LATIN1", provider: "b", locale: "C" });
     expect(lines).toHaveLength(3);
-    expect(lines[0]).toBe("PostgreSQL 12 : la recherche de la médiathèque ne marchera pas, passez à PostgreSQL 13 ou plus.");
-    expect(lines[1]).toMatch(/^base en LATIN1 et non en UTF8 : /);
+    expect(lines[0]).toBe("PostgreSQL 12\u00a0: la recherche de la médiathèque ne marchera pas, passez à PostgreSQL 13 ou plus.");
+    expect(lines[1]).toMatch(/^base en LATIN1 et non en UTF8\u00a0: /);
     expect(lines[2]).toBe(builtinC("C"));
     for (const line of lines) expect(line).not.toMatch(/[\r\n]/);
   });

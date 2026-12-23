@@ -111,7 +111,7 @@ export async function readPostgresMigrationState(url: string, timeoutMs = 10_000
 export function compatibilityLogLines(check: CompatibilityCheck | undefined): string[] {
   if (!check) return [];
   if (!check.ok) {
-    return [`impossible de vérifier que la base convient à la recherche de la médiathèque : ${describeDatabaseError(check.error)}`];
+    return [`impossible de vérifier que la base convient à la recherche de la médiathèque\u00a0: ${describeDatabaseError(check.error)}`];
   }
   return check.problems.map(databaseProblemMessage);
 }
@@ -124,8 +124,8 @@ export function lateDatabaseMessage(missing: number): string {
 }
 
 export const NEWER_DATABASE_MESSAGE =
-  "La base de données est plus récente que cette version de l'application (retour à une ancienne version ?). " +
-  "Certaines pages peuvent mal fonctionner : réinstallez la version récente, ou restaurez la sauvegarde faite avant la mise à jour.";
+  "La base de données est plus récente que cette version de l'application (retour à une ancienne version\u00a0?). " +
+  "Certaines pages peuvent mal fonctionner\u00a0: réinstallez la version récente, ou restaurez la sauvegarde faite avant la mise à jour.";
 
 const UNREACHABLE_CODES = new Set([
   "ECONNREFUSED",
@@ -180,7 +180,7 @@ export function describeDatabaseError(error: unknown): string {
   const code = errorCode(error);
   const suffix = code ? ` (code ${code})` : "";
   if (code === "ENOTFOUND") {
-    return `l'hôte indiqué dans DATABASE_URL est introuvable${suffix}. Vérifiez son nom. Si le mot de passe contient des caractères spéciaux (@ : / # % ?), l'adresse est mal lue : utilisez seulement des lettres et des chiffres.`;
+    return `l'hôte indiqué dans DATABASE_URL est introuvable${suffix}. Vérifiez son nom. Si le mot de passe contient des caractères spéciaux (@ : / # % ?), l'adresse est mal lue\u00a0: utilisez seulement des lettres et des chiffres.`;
   }
   if (isDatabaseUnreachable(error)) {
     return `la base de données ne répond pas${suffix}. Vérifiez que PostgreSQL est démarré et que l'hôte et le port de DATABASE_URL sont justes.`;
@@ -198,7 +198,7 @@ export function describeDatabaseError(error: unknown): string {
     return `droits insuffisants${suffix}. L'utilisateur de DATABASE_URL doit être propriétaire de la base (ou de son dossier).`;
   }
   if (code === "ERR_INVALID_URL" || error instanceof URIError) {
-    return "DATABASE_URL est mal écrite. Un mot de passe avec des caractères spéciaux (@ : / # % ?) la rend illisible : utilisez seulement des lettres et des chiffres.";
+    return "DATABASE_URL est mal écrite. Un mot de passe avec des caractères spéciaux (@ : / # % ?) la rend illisible\u00a0: utilisez seulement des lettres et des chiffres.";
   }
   return `erreur inattendue de la base de données${suffix}.`;
 }

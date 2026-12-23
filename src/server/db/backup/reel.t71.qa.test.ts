@@ -136,7 +136,7 @@ describe.skipIf(!POSTGRES_BIN)("QA T71 : vrai PostgreSQL", () => {
       const { out } = await ctrlC(essai, false);
       bilans.push({
         message: /\^C([\s\S]*?)\r?\n/.exec(out)?.[1]?.trim() ?? "",
-        tropTard: /Arrêt demandé trop tard : la base était déjà restaurée/.test(out),
+        tropTard: /Arrêt demandé trop tard\u00a0: la base était déjà restaurée/.test(out),
         fichiers: readdirSync(path.join(dossier, essai)),
         baseRestauree: (await tables(essai)) > 10,
       });
@@ -215,9 +215,9 @@ describe.skipIf(!POSTGRES_BIN)("QA T71 : vrai PostgreSQL", () => {
     }
     const fichiers = (cas: string) => readdirSync(path.join(dossier, `tue-${cas}`));
     expect(bilans.vide!.out).toMatch(/la base est restée vide et les fichiers copiés ont été retirés/);
-    expect(bilans.complete!.out).toMatch(/Restauration terminée : la base et 1 fichier/);
+    expect(bilans.complete!.out).toMatch(/Restauration terminée\u00a0: la base et 1 fichier/);
     expect(await tables("tue_complete")).toBeGreaterThan(10);
-    expect(bilans.autre!.out).toMatch(/ne correspond pas à la sauvegarde : un autre programme y a écrit/);
+    expect(bilans.autre!.out).toMatch(/ne correspond pas à la sauvegarde\u00a0: un autre programme y a écrit/);
     expect(bilans.muette!.out).toMatch(/on ne sait pas si elle est restaurée\. Les fichiers n'ont pas été mis en place/);
     expect(["vide", "complete", "autre", "muette"].map(fichiers)).toEqual([[], ["media"], [], []]);
     expect(["vide", "complete", "autre", "muette"].map((cas) => bilans[cas]!.code)).toEqual([1, 0, 1, 1]);

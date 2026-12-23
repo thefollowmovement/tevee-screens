@@ -19,7 +19,7 @@ const ADMIN: AccessContext = { userId: "admin-qa", role: "admin", clientId: null
 const FAUSSE_ADRESSE = "postgres://gerant-qa:MotDePasse-Factice-97@localhost:5432/base_qa";
 const REPONSE = [{ version: "170000", encoding: "LATIN1", ctype: "C.UTF-8", provider: "c" }];
 const PROBLEMES = [{ kind: "encoding", encoding: "LATIN1" }];
-const LIGNE = /^Vue d'ensemble admin : impossible de vérifier que la base convient à la recherche de la médiathèque : [^\n]+$/;
+const LIGNE = /^Vue d'ensemble admin : impossible de vérifier que la base convient à la recherche de la médiathèque\u00a0: [^\n]+$/;
 
 const ERREURS = [
   () => Object.assign(new Error(`connect ECONNREFUSED ${FAUSSE_ADRESSE}`), { code: "ECONNREFUSED" }),

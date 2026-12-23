@@ -107,9 +107,9 @@ const KNOWN: Record<string, [why: string, ...places: string[]]> = {
   ],
   "src/server/db/database-url.ts": [
     "réglage du serveur, au démarrage",
-    "new DatabaseConfigError(`DATABASE_URL désigne une base en mémoire : tout serait perdu à la fin de la commande. ${help}`)",
-    "new DatabaseConfigError(`DATABASE_URL n'est pas une adresse de base acceptée${describeScheme(value)} : elle doit commencer par ` + \"postgres://, postgresql:// ou pglite: (en minuscules ; par exemple pglite:./.pglite/dev en local).\")",
-    "new DatabaseConfigError(`DATABASE_URL manquant : aucune base n'est indiquée. ${help}`)",
+    "new DatabaseConfigError(`DATABASE_URL désigne une base en mémoire\\u00a0: tout serait perdu à la fin de la commande. ${help}`)",
+    "new DatabaseConfigError(`DATABASE_URL n'est pas une adresse de base acceptée${describeScheme(value)}\\u00a0: elle doit commencer par ` + \"postgres://, postgresql:// ou pglite: (en minuscules\\u00a0; par exemple pglite:./.pglite/dev en local).\")",
+    "new DatabaseConfigError(`DATABASE_URL manquant\\u00a0: aucune base n'est indiquée. ${help}`)",
   ],
   "src/server/db/migrate-database.ts": [
     "commande de mise à jour de la base (`db-migrate`), jamais dans une page ; cause voulue",

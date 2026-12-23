@@ -44,7 +44,7 @@ describe("npm run db:migrate", () => {
   it("lit .env.local ; base vide → appliquées, relancé → déjà à jour", () => {
     const url = `pglite:${path.join(dossier, "base")}`;
     const premier = lancer("db:migrate", url);
-    expect(premier.out).toContain(`Base mise à jour : ${EXPECTED_MIGRATIONS.length} migrations appliquées.`);
+    expect(premier.out).toContain(`Base mise à jour\u00a0: ${EXPECTED_MIGRATIONS.length} migrations appliquées.`);
     expect(premier.code).toBe(0);
     const second = lancer("db:migrate", url);
     expect(second.out).toContain("La base est déjà à jour.");
@@ -70,7 +70,7 @@ describe("npm run db:migrate", () => {
     const { code, out } = lancer("db:migrate", url);
     expect(code).toBe(1);
     // « Existe déjà » : 42P07 (table ou index), 42701 (colonne) ou 42710 (autre objet, ex. type), selon ce qu'ajoute la migration rejouée.
-    expect(out).toMatch(/Échec : erreur inattendue de la base de données \(code (42P07|42701|42710)\)/);
+    expect(out).toMatch(/Échec\u00a0: erreur inattendue de la base de données \(code (42P07|42701|42710)\)/);
     expect(out).toContain("Rien n'a été enregistré");
   }, TIMEOUT);
 

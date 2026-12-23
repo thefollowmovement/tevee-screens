@@ -88,7 +88,7 @@ export function readKeepDays(value: string | undefined): number {
   const days = /^\d{1,5}$/.test(text) ? Number(text) : 0;
   if (days < 1) {
     throw new BackupError(
-      "BACKUP_KEEP_DAYS est invalide : indiquez un nombre entier de jours, 1 au moins (14 si la ligne est absente).",
+      "BACKUP_KEEP_DAYS est invalide\u00a0: indiquez un nombre entier de jours, 1 au moins (14 si la ligne est absente).",
     );
   }
   return days;
@@ -99,7 +99,7 @@ async function readFolders(env: Record<string, string | undefined>) {
   const configured = env.BACKUP_DIR?.trim() ?? "";
   if (configured === "") {
     throw new BackupError(
-      "BACKUP_DIR manquant : dans .env.local, indiquez le dossier où ranger les sauvegardes (par exemple BACKUP_DIR=/var/backups/tevee).",
+      "BACKUP_DIR manquant\u00a0: dans .env.local, indiquez le dossier où ranger les sauvegardes (par exemple BACKUP_DIR=/var/backups/tevee).",
     );
   }
   if (!path.isAbsolute(configured)) {
@@ -107,13 +107,13 @@ async function readFolders(env: Record<string, string | undefined>) {
   }
   const storageDir = await realDirectory(getStorageDir(env));
   if (!storageDir) {
-    throw new BackupError(`le dossier des fichiers (STORAGE_DIR) est introuvable : ${getStorageDir(env)}. Rien n'a été sauvegardé.`);
+    throw new BackupError(`le dossier des fichiers (STORAGE_DIR) est introuvable\u00a0: ${getStorageDir(env)}. Rien n'a été sauvegardé.`);
   }
   // Jamais créé ici : un disque de sauvegarde débranché passerait inaperçu.
   const backupDir = await realDirectory(configured);
   if (!backupDir) {
     throw new BackupError(
-      `le dossier des sauvegardes (BACKUP_DIR) n'existe pas : ${configured}. Créez-le comme dans docs/installation.md, « Sauvegarde automatique ».`,
+      `le dossier des sauvegardes (BACKUP_DIR) n'existe pas\u00a0: ${configured}. Créez-le comme dans docs/installation.md, « Sauvegarde automatique ».`,
     );
   }
   if (isInside(backupDir, storageDir) || isInside(storageDir, backupDir)) {
@@ -272,7 +272,7 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
     const info = await inspect(url);
     if (info.lastMigration === null) {
       throw new BackupError(
-        "la base indiquée dans DATABASE_URL est vide : il n'y a rien à sauvegarder. Vérifiez le nom de la base. Les sauvegardes précédentes sont intactes.",
+        "la base indiquée dans DATABASE_URL est vide\u00a0: il n'y a rien à sauvegarder. Vérifiez le nom de la base. Les sauvegardes précédentes sont intactes.",
       );
     }
     if (pgDumpMajor < info.serverMajor) throw new BackupError(tooOldMessage("pg_dump", pgDumpMajor, info.serverMajor));
@@ -282,7 +282,7 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
     const before = await listFiles(storageDir, isNotSaved);
     if (before.files.length === 0 && info.mediaFiles.length > 0) {
       throw new BackupError(
-        `le dossier des fichiers (STORAGE_DIR) est vide alors que la base contient des médias : ${storageDir}. Mauvais dossier, ou disque débranché ?`,
+        `le dossier des fichiers (STORAGE_DIR) est vide alors que la base contient des médias\u00a0: ${storageDir}. Mauvais dossier, ou disque débranché\u00a0?`,
       );
     }
     let needed = info.sizeBytes;
@@ -290,8 +290,8 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
     const available = await free(backupDir);
     if (available < needed) {
       throw new BackupError(
-        `pas assez de place pour la sauvegarde : il faut environ ${formatBytes(needed)}, il reste ${formatBytes(available)} dans ${backupDir}. ` +
-          "Supprimez de gros fichiers inutiles ou agrandissez le disque (supprimer d'anciennes sauvegardes libère souvent peu de place : elles partagent leurs fichiers inchangés). Rien n'a été écrit.",
+        `pas assez de place pour la sauvegarde\u00a0: il faut environ ${formatBytes(needed)}, il reste ${formatBytes(available)} dans ${backupDir}. ` +
+          "Supprimez de gros fichiers inutiles ou agrandissez le disque (supprimer d'anciennes sauvegardes libère souvent peu de place\u00a0: elles partagent leurs fichiers inchangés). Rien n'a été écrit.",
       );
     }
     signal?.throwIfAborted();

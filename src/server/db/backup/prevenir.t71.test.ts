@@ -217,8 +217,8 @@ describe("restauration", () => {
       const suite = (apres: DatabaseInfo) => vi.fn(async () => apres).mockResolvedValueOnce(VIDE);
       for (const fin of [{ code: null }, { code: 1, stderr: "pg_restore: terminated by user" }]) {
         const run: RunTool = async (commande, args, options) => (args[0] === "--version" ? faux()(commande, args, options) : { stdout: "", stderr: "", ...fin });
-        expect(await message(restaurer({ run, inspect: suite(VIDE) }))).toMatch(/commande interrompue : la base est restée vide/);
-        expect(await message(restaurer({ run, inspect: suite({ ...INFO, lastMigration: null }) }))).toMatch(/ne correspond pas à la sauvegarde : un autre programme/);
+        expect(await message(restaurer({ run, inspect: suite(VIDE) }))).toMatch(/commande interrompue\u00a0: la base est restée vide/);
+        expect(await message(restaurer({ run, inspect: suite({ ...INFO, lastMigration: null }) }))).toMatch(/ne correspond pas à la sauvegarde\u00a0: un autre programme/);
         expect(existsSync(cible)).toBe(false);
         expect(await restaurer({ run, inspect: suite(INFO) })).toMatchObject({ stoppedTooLate: true });
         rmSync(cible, { recursive: true });
