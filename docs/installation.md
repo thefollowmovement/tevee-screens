@@ -355,18 +355,21 @@ Pour faire une sauvegarde à la main à tout moment : `sudo -iu tevee`, `cd app`
 
 ## 11. Surveiller `/api/sante`
 
-Toutes les alertes viennent du worker : s'il s'arrête, personne n'est prévenu. Une surveillance **extérieure** (pas sur cette machine, sinon elle tombe en même temps qu'elle) comble ce trou. On utilise la surveillance intégrée de l'hébergeur.
+Toutes les alertes viennent du worker : s'il s'arrête, personne n'est prévenu. Une surveillance **extérieure** (pas sur cette machine, sinon elle s'arrête en même temps que la machine) comble ce trou. On utilise la surveillance intégrée de l'hébergeur.
 
 L'adresse `/api/sante` s'ouvre sans connexion et ne montre rien d'un client. Elle répond avec le code **200** quand l'application, la base, le worker et Xibo vont bien, **503** quand l'un d'eux ne répond plus (depuis plus de 10 minutes pour le worker et Xibo).
 
-Dans l'espace client de l'hébergeur, ouvrez la partie surveillance et créez une nouvelle surveillance :
+Dans l'espace client de l'hébergeur, ouvrez la partie surveillance et créez une nouvelle surveillance.
+
+**Choisissez une surveillance de type adresse web (HTTP ou HTTPS) qui lit le code de réponse.** Un simple « ping » ou un test de port ne suffit pas : il ne voit ni l'arrêt du worker ni une panne de Xibo, car le site répond quand même (avec 503). Si l'hébergeur ne propose que ça, il faudra un autre service de surveillance : à voir avec l'équipe.
 
 - **Adresse** : `https://ecrans.example.com/api/sante` (avec votre nom de domaine).
-- **Fréquence** : toutes les 1 à 5 minutes (le plus court proposé).
+- **Fréquence** : toutes les 1 à 5 minutes (choisissez la plus courte proposée).
 - **Alerte** : si la réponse n'est pas 200 (ou s'il n'y a pas de réponse). Si l'hébergeur le propose : seulement après 2 ou 3 échecs de suite, et un message quand tout revient.
+- **Délai d'attente** : si l'hébergeur permet de le régler, comptez la vérification en échec sans réponse en 10 secondes (l'adresse répond en 3 secondes au plus).
 - **Prévenir** : par e-mail, à une adresse lue tous les jours.
 
-Pour vérifier : `curl -i https://ecrans.example.com/api/sante` affiche `200` et `{"ok":true}`. Ensuite, arrêtez le worker (`sudo systemctl stop tevee-worker`) un quart d'heure : l'alerte doit arriver. Relancez-le (`sudo systemctl start tevee-worker`).
+Pour vérifier : `curl -i https://ecrans.example.com/api/sante` affiche `200` et `{"ok":true}`. Ensuite, arrêtez le worker (`sudo systemctl stop tevee-worker`) et attendez l'e-mail d'alerte : il peut mettre jusqu'à une demi-heure environ selon la fréquence choisie (l'adresse passe à 503 environ 10 minutes après l'arrêt, puis l'hébergeur doit voir les échecs). Ne relancez le worker (`sudo systemctl start tevee-worker`) qu'après l'alerte, ou au bout de 30 minutes sans alerte (dans ce cas, revoyez les réglages de la surveillance). Si l'hébergeur envoie un message quand tout revient, vérifiez qu'il arrive dans les minutes qui suivent.
 
 L'adresse ne dit pas ce qui est en panne : la page `/admin` le dit. Pendant une mise à jour, le site est coupé : une alerte est normale.
 
