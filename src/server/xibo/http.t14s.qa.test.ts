@@ -166,7 +166,7 @@ describe("QA T14s critère 2 — #envoyer avec objet d'options : comportement in
     const b = banc((url) => (estToken(url) ? tokenOk() : Response.json({ error: { message } }, { status: 404 })));
     const e = await erreurDe(b.http.request("GET", "/display/screenshot/1", { responseType: "binary", maxBytes: 50 }));
     expect(e).toBeInstanceOf(XiboNotFoundError);
-    expect(e.message).toContain("Détail de Xibo trop long : non lu.");
+    expect(e.message).toContain("Détail de Xibo trop long\u00a0: non lu.");
     expect(e.xiboMessage).toBeUndefined();
   });
 
@@ -179,7 +179,7 @@ describe("QA T14s critère 2 — #envoyer avec objet d'options : comportement in
     const enorme = banc((url) => (estToken(url) ? tokenOk() : flux(MAX_ERROR_BODY_BYTES + 1, 422)));
     const e2 = await erreurDe(enorme.http.request("GET", "/display"));
     expect(e2).toBeInstanceOf(XiboValidationError);
-    expect(e2.message).toContain("Détail de Xibo trop long : non lu.");
+    expect(e2.message).toContain("Détail de Xibo trop long\u00a0: non lu.");
   });
 
   it("token : succès plafonné à MAX_TOKEN_BODY_BYTES (flux sans Content-Length) → XiboTokenResponseTooLargeError, 1 seul essai", async () => {

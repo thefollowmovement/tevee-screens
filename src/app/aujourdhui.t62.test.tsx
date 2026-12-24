@@ -266,7 +266,7 @@ describe("« Rien de programmé aujourd'hui » : seulement si c'est vrai", () =>
     expect(html).not.toContain("base coupée");
     expect(html.match(/data-testid="carte-ecran"/g)).toHaveLength(3);
     expect(error).toHaveBeenCalledExactlyOnceWith(
-      expect.stringMatching(/^Programme du jour impossible à lire : Error \(src\/app\/aujourdhui\.t62\.test\.tsx:\d+\)\.$/),
+      expect.stringMatching(/^Programme du jour impossible à lire\u00a0: Error \(src\/app\/aujourdhui\.t62\.test\.tsx:\d+\)\.$/),
     );
   });
 

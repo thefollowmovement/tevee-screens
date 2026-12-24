@@ -121,7 +121,7 @@ describe("QA T14n — corps d'erreur en morceaux, Content-Length absent ou menso
     const error = await fail(http(fake.fetch).request("GET", "/display"));
     expect(error).toBeInstanceOf(XiboUnavailableError);
     expect(error?.status).toBe(500);
-    expect(error?.message).toContain("Détail de Xibo trop long : non lu.");
+    expect(error?.message).toContain("Détail de Xibo trop long\u00a0: non lu.");
     expect(fake.probe.cancelled).toBe(1);
     expect(fake.probe.pulled[0]).toBeGreaterThan(MAX_ERROR_BODY_BYTES);
     expect(fake.probe.pulled[0]).toBeLessThanOrEqual(MAX_ERROR_BODY_BYTES + 3);
@@ -360,7 +360,7 @@ describe("QA T14n — Xibo simulé : pannes au corps d'erreur lourd", () => {
     const error = await fail(banc.client.listDisplays());
     expect(error).toBeInstanceOf(XiboUnavailableError);
     expect(error?.status).toBe(500);
-    expect(error?.message).toContain("Détail de Xibo trop long : non lu.");
+    expect(error?.message).toContain("Détail de Xibo trop long\u00a0: non lu.");
     expect(error?.message).not.toContain("Fatal error");
     expect(Array.isArray(await banc.client.listDisplays())).toBe(true);
   });

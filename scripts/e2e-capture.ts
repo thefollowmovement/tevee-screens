@@ -15,7 +15,7 @@ const RELATIVE = "screenshots/0e2e0e2e-0000-4000-8000-00000000c0de.png";
 
 async function main() {
   const url = process.env.DATABASE_URL;
-  if (resolveDatabaseTarget(url).kind !== "pglite") throw new Error("Refusé : base PGlite uniquement.");
+  if (resolveDatabaseTarget(url).kind !== "pglite") throw new Error("Refusé\u00a0: base PGlite uniquement.");
   const full = resolveInStorage(getStorageDir(), RELATIVE);
   await mkdir(path.dirname(full), { recursive: true });
   await writeFile(full, PNG);
@@ -32,6 +32,6 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  console.error("Échec :", error instanceof Error ? error.message : error);
+  console.error("Échec\u00a0:", error instanceof Error ? error.message : error);
   process.exitCode = 1;
 });

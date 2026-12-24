@@ -28,7 +28,7 @@ const SCRIPTS = path.join(ROOT, "scripts");
 const SCRIPT = path.join(SCRIPTS, "e2e-parcours.ts");
 const TSX = path.join(ROOT, "node_modules/.bin/tsx");
 const TIMEOUT = 120_000;
-const REFUS = "Refusé : base PGlite uniquement.";
+const REFUS = "Refusé\u00a0: base PGlite uniquement.";
 const IMPORT_OK = "QA-T99B-IMPORT-OK function";
 
 let dir = "";

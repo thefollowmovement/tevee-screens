@@ -108,7 +108,7 @@ describe("T82 — base en panne : seul le code de la cause va au journal", () =>
     const down = fallDuring(expressService, "createExpressBroadcast");
     const result = await lancerDiffusion({ status: "idle", message: null, errors: {} }, form({ mediaId, screenIds: screenId, fin: "duree", dureeMinutes: "60" }));
     expect(result).toMatchObject({ status: "error", message: fr["expressAction.unexpectedLaunch"] });
-    expectOnlyTheCode(down, "Lancement d'une diffusion express impossible : ECONNREFUSED.", mediaId);
+    expectOnlyTheCode(down, "Lancement d'une diffusion express impossible\u00a0: ECONNREFUSED.", mediaId);
   });
 
   it("arrêt d'une diffusion express", async () => {
@@ -121,7 +121,7 @@ describe("T82 — base en panne : seul le code de la cause va au journal", () =>
     const down = fallDuring(expressService, "cancelExpressBroadcast");
     const result = await annulerDiffusion({ status: "idle", message: null }, form({ id: row!.id }));
     expect(result).toEqual({ status: "error", message: fr["expressAction.unexpectedCancel"] });
-    expectOnlyTheCode(down, "Arrêt d'une diffusion express impossible : ECONNREFUSED.", row!.id);
+    expectOnlyTheCode(down, "Arrêt d'une diffusion express impossible\u00a0: ECONNREFUSED.", row!.id);
   });
 
   it("reprise d'une campagne après son enregistrement", async () => {
@@ -138,19 +138,19 @@ describe("T82 — base en panne : seul le code de la cause va au journal", () =>
       form({ campaignId: row!.id, name: "Promo", mediaIds: mediaId, screenIds: screenId, frequency: "daily", allDay: "1", startDate: "2037-01-01", mode: "replace", diffuser: "1" }),
     );
     expect(result).toMatchObject({ status: "error", message: fr["campaignForm.savedButStillPaused"] });
-    expectOnlyTheCode(down, "Reprise d'une campagne après enregistrement impossible : ECONNREFUSED.", row!.id);
+    expectOnlyTheCode(down, "Reprise d'une campagne après enregistrement impossible\u00a0: ECONNREFUSED.", row!.id);
   });
 
   it("demande de capture d'un écran", async () => {
     const down = fallDuring(screenshot, "requestScreenshotOnce");
     expect(await rafraichirCapture({ status: "idle", message: null }, form({ screenId }))).toEqual({ status: "error", message: fr["capture.error"] });
-    expectOnlyTheCode(down, "Demande de capture impossible : ECONNREFUSED.", screenId);
+    expectOnlyTheCode(down, "Demande de capture impossible\u00a0: ECONNREFUSED.", screenId);
   });
 
   it("programme du jour de « Mes écrans »", async () => {
     const down = fallDuring(planningLoad, "loadPlanningWeek");
     expect(await loadToday({ userId: f.ids.userA, role: "client", clientId: f.ids.A }, new Date(), "fr")).toBeNull();
-    expectOnlyTheCode(down, "Programme du jour impossible à lire : ECONNREFUSED.", f.ids.A);
+    expectOnlyTheCode(down, "Programme du jour impossible à lire\u00a0: ECONNREFUSED.", f.ids.A);
   });
 });
 

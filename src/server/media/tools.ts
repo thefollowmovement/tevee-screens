@@ -98,7 +98,7 @@ export function runToolDetailed(
     child.stdout.on("data", (chunk: Buffer) => {
       stdoutBytes += chunk.length;
       if (stdoutBytes > maxStdout) {
-        failure ??= new MediaToolError(`${command} : sortie trop longue.`);
+        failure ??= new MediaToolError(`${command}\u00a0: sortie trop longue.`);
         child.kill("SIGKILL");
         return;
       }

@@ -202,7 +202,7 @@ export async function enregistrerCampagne(_prev: CampaignFormState, formData: Fo
       return formError(`${stillPaused} ${localizedErrorMessage(locale, cause)}`);
     }
     // Panne imprévue : les modifications sont bien en base, on ne montre pas une page d'erreur.
-    console.error(`Reprise d'une campagne après enregistrement impossible : ${safeErrorLabel(cause)}.`);
+    console.error(`Reprise d'une campagne après enregistrement impossible\u00a0: ${safeErrorLabel(cause)}.`);
     return formError(stillPaused);
   }
   redirect("/campagnes?enregistree=modifiee-diffusee");

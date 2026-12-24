@@ -199,7 +199,7 @@ describe("QA T82 — erreurs aux formes étranges, à chaque endroit de l'app", 
         const result = await run(id);
         if (key === null) expect(result, shape).toBeNull();
         else expect(result, shape).toMatchObject({ status: "error", message: texts[key] });
-        expect(calls().map((args) => args.map(anyLine)), shape).toEqual([[`${line} : ${withPlace(error, label)}.`]]);
+        expect(calls().map((args) => args.map(anyLine)), shape).toEqual([[`${line}\u00a0: ${withPlace(error, label)}.`]]);
         expect(everything(result), shape).not.toContain(WITNESS);
       }
     }
@@ -230,7 +230,7 @@ describe("QA T82 — la base tombe à la énième requête de l'action, session 
         }
         const lines = calls().map((args) => String(args[0])).filter((l) => l.startsWith(line));
         expect(lines.length).toBeLessThanOrEqual(1);
-        for (const l of lines) expect(l).toBe(`${line} : ECONNREFUSED.`);
+        for (const l of lines) expect(l).toBe(`${line}\u00a0: ECONNREFUSED.`);
         ours += lines.length;
       }
     }

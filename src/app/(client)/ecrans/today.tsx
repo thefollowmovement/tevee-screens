@@ -29,7 +29,7 @@ export async function loadToday(ctx: AccessContext, now: Date, locale: Locale): 
     return day ? { blocks: day.blocks, incomplete: week.incomplete, nowByScreen: week.nowByScreen } : null;
   } catch (cause) {
     // Le reste de la page (état des écrans, alertes) reste utile : seul ce bloc le dit.
-    console.error(`Programme du jour impossible à lire : ${safeErrorLabel(cause)}.`);
+    console.error(`Programme du jour impossible à lire\u00a0: ${safeErrorLabel(cause)}.`);
     return null;
   }
 }

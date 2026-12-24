@@ -263,7 +263,7 @@ describe("décision 1 : nouvelles tentatives selon la méthode", () => {
     expect(erreur).toBeInstanceOf(XiboTimeoutError);
     expect(erreur.resultatIncertain).toBe(true);
     expect(erreur.message).toBe(
-      "Xibo n'a pas répondu à temps pour POST /folders ; l'opération a peut-être été faite, vérifier avant de recommencer.",
+      "Xibo n'a pas répondu à temps pour POST /folders\u00a0; l'opération a peut-être été faite, vérifier avant de recommencer.",
     );
     expect(banc.calls("/api/folders", "POST")).toBe(1);
   });

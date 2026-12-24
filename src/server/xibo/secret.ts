@@ -15,7 +15,7 @@ export const XIBO_SECRET_MIN_LENGTH = 16;
 export function assertXiboClientSecret(secret: string): void {
   if (secret.trim().length < XIBO_SECRET_MIN_LENGTH) {
     throw new XiboConfigError(
-      `XIBO_CLIENT_SECRET est trop court (moins de ${XIBO_SECRET_MIN_LENGTH} caractères) : copiez le secret complet ` +
+      `XIBO_CLIENT_SECRET est trop court (moins de ${XIBO_SECRET_MIN_LENGTH} caractères)\u00a0: copiez le secret complet ` +
         "de l'application créée dans Xibo (menu Applications). En local, utilisez la valeur de .env.example.",
     );
   }

@@ -124,7 +124,7 @@ describe("plafond par défaut du corps d'une réponse d'erreur (sans maxBytes)",
       expect(error).toBeInstanceOf(ErrorType);
       expect(error).not.toBeInstanceOf(XiboResponseTooLargeError);
       expect(error?.status).toBe(status);
-      expect(error?.message).toContain("Détail de Xibo trop long : non lu.");
+      expect(error?.message).toContain("Détail de Xibo trop long\u00a0: non lu.");
       expect(error?.xiboMessage).toBeUndefined();
       expect(fake.probe.cancelled).toBe(1);
       if (announce) expect(fake.probe.pulled[0]).toBe(0);

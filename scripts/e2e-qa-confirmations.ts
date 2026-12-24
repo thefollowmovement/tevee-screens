@@ -170,7 +170,7 @@ const CAMPAIGN_NAMES = ["Promo un", "Promo deux", "Promo trois", "Promo quatre",
 
 async function main() {
   const url = process.env.DATABASE_URL;
-  if (resolveDatabaseTarget(url).kind !== "pglite") throw new Error("Refusé : base PGlite uniquement.");
+  if (resolveDatabaseTarget(url).kind !== "pglite") throw new Error("Refusé\u00a0: base PGlite uniquement.");
   const handle = createDatabase(url);
   try {
     const { db } = handle;
@@ -258,6 +258,6 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  console.error("Échec :", error instanceof Error ? error.message : error);
+  console.error("Échec\u00a0:", error instanceof Error ? error.message : error);
   process.exitCode = 1;
 });

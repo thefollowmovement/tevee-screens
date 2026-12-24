@@ -62,7 +62,7 @@ export interface XiboScheduleInput {
 }
 
 function reponseInattendue(operation: string, attendu: string): XiboUnexpectedResponseError {
-  return new XiboUnexpectedResponseError(`Réponse inattendue de Xibo pour ${operation} : ${attendu}.`, { operation });
+  return new XiboUnexpectedResponseError(`Réponse inattendue de Xibo pour ${operation}\u00a0: ${attendu}.`, { operation });
 }
 
 /** Vérifie que la réponse est un objet JSON. */
@@ -279,7 +279,7 @@ export class XiboClient {
     },
   ): Promise<void> {
     if (input.layoutId === undefined && input.campaignId === undefined) {
-      throw new XiboValidationError("Changement de contenu impossible : il faut un layoutId ou un campaignId.");
+      throw new XiboValidationError("Changement de contenu impossible\u00a0: il faut un layoutId ou un campaignId.");
     }
     await this.#action("POST", "/displaygroup/{displayGroupId}/action/changeLayout", {
       path: { displayGroupId },
@@ -501,7 +501,7 @@ export class XiboClient {
     }
     if (typeof fichier.error === "string" && fichier.error !== "") {
       const xiboMessage = this.#http.redact(fichier.error);
-      throw new XiboValidationError(`Xibo a refusé le fichier « ${input.fileName} » : « ${xiboMessage} ».`, {
+      throw new XiboValidationError(`Xibo a refusé le fichier « ${input.fileName} »\u00a0: « ${xiboMessage} ».`, {
         operation: "POST /library",
         status: 200,
         xiboMessage,
@@ -594,7 +594,7 @@ export class XiboClient {
       if (!(error instanceof XiboNotFoundError)) throw error;
       if (error.corpsErreurXibo) return false;
       throw new XiboUnexpectedResponseError(
-        `Réponse inattendue de Xibo pour ${error.operation ?? "GET /layout/status/{layoutId}"} : code 404 sans message d'erreur de Xibo, on ne conclut pas que le layout a disparu.`,
+        `Réponse inattendue de Xibo pour ${error.operation ?? "GET /layout/status/{layoutId}"}\u00a0: code 404 sans message d'erreur de Xibo, on ne conclut pas que le layout a disparu.`,
         { operation: error.operation, status: error.status },
       );
     }
@@ -675,7 +675,7 @@ export class XiboClient {
    */
   async setCampaignLayouts(campaignId: number, input: { name: string; folderId?: number; layoutIds: number[] }): Promise<void> {
     if (input.layoutIds.length === 0) {
-      throw new XiboValidationError("Modification de campagne refusée : la liste des layouts serait vide.");
+      throw new XiboValidationError("Modification de campagne refusée\u00a0: la liste des layouts serait vide.");
     }
     modification<XiboCampaign>(
       await this.#data("PUT", "/campaign/{campaignId}", {
