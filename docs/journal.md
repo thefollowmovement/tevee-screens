@@ -2,6 +2,31 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-24 02:20 — Session automatique
+- Tickets fusionnés (2) :
+  - **T102d1** (commit de fusion 9187650), en 2 tours. Espace insécable avant « ; », « : », « ? » et « ! » dans les messages de la base de données, de la sauvegarde, de la restauration et des commandes `npm run backup`, `restore`, `db:migrate`, `db:seed` (88 espaces). Rien ne change pour le commerçant.
+    - Ce soir, le court **tour 2** prévu : les 3 lignes refusées par la vérification des types (dans un fichier de tests) sont corrigées. Le test est même un peu plus strict qu'avant : il échoue maintenant si la fonction réussit alors qu'elle devrait échouer.
+    - Le relecteur a **approuvé** et la QA a **validé** (3 essais de casse, 3 détectés). Lint, types et construction verts ; la suite complète était déjà verte hier soir.
+  - **T102d2** (commit de fusion fcfc53f), en 1 tour. Même changement pour les comptes et le démarrage du site : messages de démarrage (« Attention : … », configuration invalide), refus de mot de passe trop faible, journaux de connexion, et la commande `npm run create-admin` (41 espaces). Rien ne change pour le commerçant : ses textes passent par les traductions, déjà faites.
+    - Les commandes à recopier citées dans les messages (par exemple « openssl rand -base64 32 ») **ne changent pas** : seule la ponctuation autour change. Testé.
+    - Le masquage des mots de passe et des données dans les journaux de connexion reste aussi sûr qu'avant (le relecteur l'a vérifié ligne par ligne, la QA a ajouté 8 tests dessus).
+    - Aucune alerte n'est concernée, donc pas de risque d'e-mail en double.
+    - Le relecteur a **approuvé** et la QA a **validé** ; elle a ajouté 36 tests et cassé exprès le code 11 fois : les tests l'ont vu 11 fois sur 11.
+    - **Vérification** : 965 fichiers de tests verts sur 966 (77 minutes, plus lent que d'habitude au début car la relecture et la QA tournaient en même temps). Le seul rouge est un test de vidéo qui dépend du faux `ffmpeg` de la machine de travail (déjà vu le 2026-11-25) : relancé avec le vrai `ffmpeg`, il passe. Lint, types et construction verts.
+- Tickets bloqués :
+  - **T41 — j'attends toujours votre décision** (adresse mal recopiée avec un « % » en trop). Explications dans l'entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises (Chef) :
+  - Quelques lignes du journal du site (« Lancement d'une diffusion express impossible : … » et 4 autres), les scripts de test de bout en bout et deux refus de configuration (secret Xibo, chemin de `ffmpeg`) ne faisaient pas partie de T102d2 : je les ai ajoutés au ticket **T102d3**. En attendant, le journal mélange les deux écritures sur ces lignes-là (sans effet pour le commerçant).
+  - Petites remarques notées au backlog (section « T102d2 — reprises »), aucune bloquante.
+- **Un changement à connaître** (comme pour T102d1) : si vous cherchez une ligne dans le journal du serveur avec `grep`, tapez le début sans le « : » final, par exemple `grep "Attention"` et non `grep "Attention :"`.
+- **Questions pour vous** (rien n'est arrêté en attendant) : les mêmes qu'avant. Celle du 2026-12-22 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul), les six de l'entrée du 2026-12-21 18:23, et T41.
+- **À vérifier par Mehdi sur le vrai Xibo** : rien de nouveau côté Xibo (ces deux tickets ne changent que des textes de journal et de terminal, aucun appel à Xibo). Les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle restent valables. Sur le **serveur**, si vous voulez :
+  1. Les 4 vérifications de l'entrée du 2026-12-23 23:35 (sauvegarde et restauration), maintenant que T102d1 est fusionné.
+  2. Dans un terminal SSH, lancer `npm run create-admin` : les questions « E-mail de l'admin : », « Mot de passe (12 caractères minimum) : » et « Confirmez le mot de passe : » s'affichent proprement, sans caractère bizarre (pas de « Â » ni de « \xa0 »). Vous pouvez répondre deux mots de passe différents pour sortir sans rien créer.
+  3. Après un redémarrage du site, dans son journal (`journalctl -u …`), les lignes « Attention : … » et « Connexion (better-auth, …) : … » s'affichent proprement.
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T102d3** (espaces insécables : Xibo, médias, et les quelques lignes laissées par T102d2). C'est le dernier de la série ; il se fait sans vous.
+
 ## 2026-12-23 23:35 — Session automatique
 - Tickets fusionnés (1) :
   - **T102c2** (commit de fusion e76c2cc), en 3 tours. On met l'espace insécable avant « ; », « : », « ? » et « ! » dans la boucle du worker, la comparaison avec Xibo, le contrôle des sauvegardes et de la place disque (60 espaces). Rien ne change pour le commerçant.
