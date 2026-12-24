@@ -2127,3 +2127,17 @@ La recherche de la médiathèque passe les noms par `normalize(..., NFC)` et `lo
 - **Passés à l'insécable** (dernier ticket de la série T102) : les messages d'erreur de `src/server/xibo` (erreur HTTP de Xibo, « Xibo indique : « … » », redirection, réponse inattendue, fichier refusé, dates, configuration, secret trop court) et de `src/server/media` (« Médiathèque : envoi en erreur : … », chemins ffmpeg/ffprobe refusés, sortie trop longue), les cinq lignes de journal de `src/app` « … impossible : CODE. », les « Refusé : » et « Échec : » des scripts `scripts/e2e-*.ts` et les messages de tâche ou d'écart qu'ils écrivent comme le code d'aujourd'hui. La ligne de démarrage « Configuration invalide, le serveur ne démarre pas : … » n'a plus qu'une sorte d'espace quand elle cite un refus de `secret.ts` ou `tool-paths.ts`.
 - **Textes laissés à l'espace ordinaire, volontairement** : l'ancien texte MOV de `FORMER_TEXTS` (`media/library.ts`, recopié mot pour mot d'anciennes tâches en base, reconnu à la sorte d'espace près) ; les deux alertes « ancien format » (avant T42) écrites exprès par `scripts/e2e-alertes.ts` et `scripts/e2e-telephone.ts` ; les aides aux tests `src/server/xibo/test-utils.ts` et `src/server/media/test-samples.ts`. Les noms de paramètres Xibo, routes et formats (`AAAA-MM-JJ HH:MM:SS`, `start/length`) n'ont pas d'espace avant leurs signes et ne changent pas.
 - **Écrit en base, jamais relu par son contenu** : une erreur de Xibo ou des outils média peut finir dans `jobs.error` et dans le message d'une alerte « tâche en échec ». Aucun code ne compare ces textes (recherche faite : `startsWith`, `includes`, `===`, expressions régulières, `like`/`eq` en SQL). Le seul test sur un message Xibo (`is pending conversion`, en anglais) ne change pas. Le commerçant voit toujours un texte générique traduit (`clientMessageForJob`, `clientCaptureFailure`) : rien ne change pour lui. Le dédoublonnage des alertes ne dépend pas du texte (T102c1) : aucune alerte déjà ouverte ne renvoie d'e-mail.
+
+## 2026-12-24 — Réponses de Mehdi aux questions en attente
+
+Réponses données par Mehdi en direct le 2026-12-24 (vers 09:15 UTC). Elles remplacent les choix faits « faute de réponse ».
+
+- **T41** : oui. L'attente du test de sécurité T36b pour une adresse indécodable avec cookie peut devenir « page introuvable » ; seule cette attente change → ticket T41.
+- **T19b** : la vidéo seule en boucle s'applique **partout** : campagnes à une seule vidéo et diffusions express vidéo → ticket T19b.
+- **« Revérifier »** : oui pour « vérification partielle » quand une campagne en pause, terminée ou retirée a sa dernière mise à jour en échec → ticket T103.
+- **`node --import tsx`** : autorisé pour `backup`, `restore` et `worker` → ticket T104.
+- **Serveur** : **systemd** (choix confirmé ; Docker n'est plus prévu) → ticket T106.
+- **Sauvegardes** : **pas de copie hors du serveur** ; durée de conservation **30 jours** (au lieu de 14) → ticket T105. Limite acceptée : une panne du disque ou de la machine perd aussi les sauvegardes.
+- **Surveillance de `/api/sante`** : la surveillance intégrée de l'**hébergeur** → ticket T106 (documentation).
+- **Invitations** : oui, l'application invite les commerçants **par e-mail** (lien pour choisir le mot de passe) → ticket T107.
+- **Langue d'une base mal créée** : on garde le conseil actuel, `--lc-ctype=C.UTF-8` seul (l'ordre alphabétique français est conservé). Rien à changer dans le code.

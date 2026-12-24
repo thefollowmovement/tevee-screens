@@ -2,6 +2,21 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-24 09:20 — Réponses de Mehdi (session en direct)
+- Tickets fusionnés : aucun.
+- Tickets bloqués : aucun. **T41 est débloqué** (« oui pour T41 »).
+- Décisions prises (vos réponses, écrites dans `docs/decisions.md`, section « 2026-12-24 — Réponses de Mehdi ») :
+  - T41 : oui, le test de sécurité peut demander « page introuvable » pour une adresse avec un « % » en trop.
+  - T19b : la vidéo seule en boucle partout (campagnes à une seule vidéo et diffusions express vidéo).
+  - « Revérifier » : il dira « vérification partielle » dans le cas d'une campagne en pause ou terminée dont la mise à jour a échoué (nouveau ticket **T103**).
+  - `node --import tsx` autorisé pour `backup`, `restore` et `worker` (nouveau ticket **T104**).
+  - Serveur en **systemd**, surveillance de `/api/sante` par **votre hébergeur** (nouveau ticket **T106**, documentation).
+  - Sauvegardes : **30 jours**, **pas de copie hors du serveur** (nouveau ticket **T105**). À savoir : si le disque ou la machine tombe en panne, les sauvegardes sont perdues avec.
+  - Invitations des commerçants **par e-mail** (nouveau ticket **T107**, le plus gros, sera découpé).
+  - Langue de la base : on garde le conseil actuel (`--lc-ctype=C.UTF-8` seul).
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau. Il reste une seule chose qui dépend de vous : **T30b** attend votre relevé sur le vrai Xibo (case T27 de `docs/xibo-api.md`, étape 6).
+- Prochain ticket : **T19b**, puis **T41**, T103, T104, T105, T106, T107 (les prochaines sessions automatiques s'en chargent).
+
 ## 2026-12-24 09:05 — Session automatique
 - Tickets fusionnés : aucun.
 - Tickets bloqués : **T41 — j'attends toujours votre décision** (entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit).
