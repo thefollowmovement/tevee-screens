@@ -470,8 +470,10 @@ async function campaignsNeedingLoop(
 
 /**
  * Ménage après une publication (ou, T19b1, après le retrait d'une diffusion
- * express : `current` absent) : retire de Xibo les versions longues du client
- * dont plus aucun écran ni aucune diffusion express ne se sert (sans forcer :
+ * express ; T19b2, après un changement de contenu, une pause ou la
+ * suppression d'une campagne : `current` absent) : retire de Xibo les versions
+ * longues du client dont plus aucun écran, aucune diffusion express ni aucune
+ * campagne ne se sert (sans forcer :
  * Xibo refuse si elle est encore utilisée). Ne fait JAMAIS échouer la tâche
  * (sauf écran plus attribué au client : la garde arrête la tâche) ; un échec
  * est journalisé et retenté au prochain ménage d'un écran ou d'une diffusion

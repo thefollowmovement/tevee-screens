@@ -53,6 +53,7 @@
 // rien ne change (une diffusion suivante s'en servira). Une nouvelle demande
 // (annulation, remplacement) pendant l'attente rend la tâche à la file
 // générale aussitôt. Ménage des versions longues après chaque retrait.
+// Mécanique commune avec les campagnes (T19b2) : video-loop-pass.ts.
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   AccessDeniedError,
@@ -68,7 +69,6 @@ import {
   NotFoundError,
   ValidationError,
   type ExpressBroadcast,
-  type Media,
 } from "@/server/auth";
 import { auditLog, expressBroadcasts, jobs } from "@/server/db/schema";
 import { EXPRESS_MESSAGES, EXPRESS_PRIORITY } from "@/server/express/rules";
