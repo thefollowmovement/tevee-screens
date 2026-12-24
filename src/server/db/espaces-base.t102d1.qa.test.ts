@@ -59,6 +59,18 @@ function expectNbspOnlyBeforeSigns(text: string) {
 /** Morceaux entre guillemets « … » (commandes et réglages à recopier). */
 const quoted = (text: string) => [...text.matchAll(/«([^»]*)»/g)].map((m) => m[1]!);
 
+/** Message d'erreur d'une promesse qui DOIT échouer : le test rougit si elle réussit. */
+async function rejectionMessage(promise: Promise<unknown>): Promise<string> {
+  let error: unknown;
+  try {
+    await promise;
+  } catch (e) {
+    error = e;
+  }
+  expect(error, "la fonction aurait dû échouer").toBeInstanceOf(Error);
+  return (error as Error).message;
+}
+
 describe("alerte « sauvegardes en retard » déjà ouverte avec un ancien texte", () => {
   let parent: string;
   let dir: string;
@@ -295,7 +307,7 @@ describe("commandes à recopier : jamais d'insécable dans la commande", () => {
   });
 
   it("outils PostgreSQL absents ou trop anciens : « sudo apt install … » copiable", async () => {
-    const missing = await toolMajor(async () => ({ code: 127, stdout: "", stderr: "" }) as never, "pg_dump", {}).catch((e: Error) => e.message);
+    const missing = await rejectionMessage(toolMajor(async () => ({ code: 127, stdout: "", stderr: "" }) as never, "pg_dump", {}));
     expect(missing).toBe(`le programme « pg_dump » est introuvable ou ne marche pas. Installez-le${NBSP}: « sudo apt install postgresql-client ».`);
     const old = tooOldMessage("pg_restore", 14, 16);
     expect(old).toBe(
@@ -334,7 +346,7 @@ describe("commandes à recopier : jamais d'insécable dans la commande", () => {
   });
 
   it("restauration sans dossier : la commande à taper est donnée sans insécable", async () => {
-    const message = await restore({ env: { DATABASE_URL: "postgres://u:p@localhost:1/x" }, folder: undefined, forcePostgres: true }).catch((e: Error) => e.message);
+    const message = await rejectionMessage(restore({ env: { DATABASE_URL: "postgres://u:p@localhost:1/x" }, folder: undefined, forcePostgres: true }));
     expect(message).toBe(`indiquez le dossier de la sauvegarde${NBSP}: npm run restore -- /chemin/de/la/sauvegarde --force-postgres`);
     expect(message.split(`${NBSP}: `)[1]).toMatch(/^[\x21-\x7e ]+$/);
   });
