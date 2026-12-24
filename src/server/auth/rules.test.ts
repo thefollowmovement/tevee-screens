@@ -24,8 +24,9 @@ describe("réattribution d'un écran", () => {
   it("refusée tant que l'écran est visé par une campagne ou une diffusion de son client", async () => {
     const { data, ids, ctx } = f;
     await expect(assignScreenWithoutXiboJob(f.handle.db, ctx.admin, ids.screenA, ids.B)).rejects.toThrow(
+      // T108a : la campagne de la fixture (sans date de fin) bloque, et le refus la nomme.
       new ValidationError(
-        "Retirez d'abord cet écran des campagnes et diffusions de son client actuel.",
+        "Cet écran fait encore partie de campagnes de son client actuel\u00a0: Petit-déj. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression.",
       ),
     );
     // Retiré de la campagne mais encore dans la diffusion express : toujours refusé.

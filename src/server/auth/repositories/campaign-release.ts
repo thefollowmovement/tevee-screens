@@ -22,10 +22,11 @@ export interface BlockingCampaign {
  * cite que des campagnes du client actuel de l'écran (jamais d'un autre).
  */
 export class ScreenInCampaignsError extends ValidationError {
-  readonly campaigns: readonly BlockingCampaign[];
+  /** Non énumérable, comme le code du message : l'erreur reste égale à un `ValidationError` de même texte. */
+  declare readonly campaigns: readonly BlockingCampaign[];
   constructor(blocking: readonly BlockingCampaign[]) {
     super({ key: "admin.error.screenInCampaigns", params: { names: blocking.map((c) => c.name).join(", ") } });
-    this.campaigns = blocking;
+    Object.defineProperty(this, "campaigns", { value: blocking, enumerable: false, writable: false });
   }
 }
 
