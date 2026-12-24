@@ -2,6 +2,29 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-24 04:30 — Session automatique
+- Tickets fusionnés (1) :
+  - **T102d3** (commit de fusion 007e8cf), en 1 tour. C'est le **dernier ticket de la série des espaces insécables** : on met l'espace insécable avant « ; », « : », « ? » et « ! » dans les messages techniques liés à Xibo et aux médias, dans 5 lignes du journal du site (« Lancement d'une diffusion express impossible : … » et 4 autres), dans les scripts de test de bout en bout, et dans deux refus de configuration (secret Xibo, chemin de `ffmpeg`/`ffprobe`). 56 espaces changées. Rien ne change pour le commerçant : il voit toujours le message simple traduit, jamais le détail technique.
+    - **Les demandes envoyées à Xibo ne changent pas** (adresses, paramètres, dates) : la QA l'a vérifié en envoyant les mêmes demandes au Xibo simulé avec l'ancien et le nouveau code, y compris aux deux changements d'heure de 2026.
+    - Ces messages peuvent être écrits en base (erreur d'une tâche, alerte « tâche en échec »), mais aucun code ne les relit pour les comparer. Une alerte déjà ouverte avec l'ancien texte ne renvoie pas d'e-mail (testé).
+    - La ligne « Configuration invalide, le serveur ne démarre pas : … » n'a plus qu'une seule sorte d'espace, même quand elle cite le refus du secret Xibo ou du chemin de `ffmpeg` (testé dans 4 cas).
+    - Le relecteur a **approuvé** et la QA a **validé** ; elle a ajouté 25 tests et cassé exprès le code 13 fois : les tests l'ont vu 13 fois sur 13.
+    - **Vérification** : suite complète verte (968 fichiers, 53 minutes), lint, types et construction verts.
+- Tickets bloqués :
+  - **T41 — j'attends toujours votre décision** (adresse mal recopiée avec un « % » en trop). Explications dans l'entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit.
+- Décisions prises (Chef) :
+  - Quelques textes restent volontairement à l'espace ordinaire : un ancien texte de tâche recopié mot pour mot pour reconnaître les anciennes lignes en base, deux alertes « ancien format » que les scripts de test écrivent exprès, et les aides aux tests. C'est écrit dans `docs/decisions.md` (section T102d3).
+  - Petites remarques notées au backlog (section « T102d3 — reprises »), aucune bloquante.
+- **Rappel** : si vous cherchez une ligne dans le journal du serveur avec `grep`, tapez le début sans le « : » final, par exemple `grep "Xibo indique"` et non `grep "Xibo indique :"`.
+- **Plus rien à faire sans vous** : les tickets restants attendent une réponse de votre part (T41, T30b après votre relevé sur le vrai Xibo, T19b). Les questions en attente sont les mêmes qu'avant : celle du 2026-12-22 13:35 (`--locale=C.UTF-8` ou `--lc-ctype=C.UTF-8` seul), les six de l'entrée du 2026-12-21 18:23, et T41. Les prochaines sessions automatiques s'arrêteront tout de suite tant qu'aucun nouveau ticket n'est ajouté au backlog.
+- **À vérifier par Mehdi sur le vrai Xibo** : aucune demande envoyée à Xibo ne change. Si vous voulez, lors d'une vraie panne ou d'un envoi de média refusé par Xibo :
+  1. Dans `/admin`, ouvrir le détail technique de la tâche en échec : la phrase de Xibo doit être recopiée telle quelle, sans « Â » ni petit carré devant les « : ».
+  2. Dans l'e-mail d'alerte « tâche en échec » reçu par l'équipe : même chose.
+  3. Dans le journal du site (`journalctl -u …`), les lignes « Xibo indique : … » et « Médiathèque : envoi en erreur : … » s'affichent proprement.
+  Les points de l'entrée du 2026-12-22 05:05 et ceux qu'elle rappelle restent valables.
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : aucun sans votre réponse (voir ci-dessus).
+
 ## 2026-12-24 02:20 — Session automatique
 - Tickets fusionnés (2) :
   - **T102d1** (commit de fusion 9187650), en 2 tours. Espace insécable avant « ; », « : », « ? » et « ! » dans les messages de la base de données, de la sauvegarde, de la restauration et des commandes `npm run backup`, `restore`, `db:migrate`, `db:seed` (88 espaces). Rien ne change pour le commerçant.
