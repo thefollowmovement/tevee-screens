@@ -98,7 +98,7 @@ describe("QA T87b — erreurs-avec-valeur", () => {
 
   it("vrai fichier : la longueur minimum remplacée par le mot de passe se voit", () => {
     const source = fs.readFileSync(path.resolve(import.meta.dirname, "../server/auth/passwords.ts"), "utf8");
-    const changed = source.replace("faible : ${PASSWORD_MIN_LENGTH}", "faible : ${password}");
+    const changed = source.replace("faible\\u00a0: ${PASSWORD_MIN_LENGTH}", "faible\\u00a0: ${password}");
     expect(changed).not.toBe(source);
     expect(quotingPlaces(changed)).toHaveLength(quotingPlaces(source).length);
     expect(quotingPlaces(changed)).not.toEqual(quotingPlaces(source));
