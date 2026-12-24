@@ -115,7 +115,7 @@ export async function lancerDiffusion(_prev: ExpressFormState, formData: FormDat
     if (cause instanceof ValidationError || cause instanceof AccessDeniedError) {
       return formError(localizedErrorMessage(locale, cause));
     }
-    console.error(`Lancement d'une diffusion express impossible : ${safeErrorLabel(cause)}.`);
+    console.error(`Lancement d'une diffusion express impossible\u00a0: ${safeErrorLabel(cause)}.`);
     return formError(translate(locale, "expressAction.unexpectedLaunch"));
   }
   revalidateExpress();
@@ -138,7 +138,7 @@ export async function annulerDiffusion(_prev: ExpressActionState, formData: Form
     if (cause instanceof ValidationError || cause instanceof AccessDeniedError) {
       return { status: "error", message: localizedErrorMessage(locale, cause) };
     }
-    console.error(`Arrêt d'une diffusion express impossible : ${safeErrorLabel(cause)}.`);
+    console.error(`Arrêt d'une diffusion express impossible\u00a0: ${safeErrorLabel(cause)}.`);
     return { status: "error", message: translate(locale, "expressAction.unexpectedCancel") };
   }
   revalidateExpress();

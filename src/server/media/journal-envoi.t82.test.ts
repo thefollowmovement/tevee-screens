@@ -58,7 +58,7 @@ it("base en panne à l'enregistrement du média : le code, pas la requête", asy
   expect(down.hits).toBe(1);
   expect(down.values).toContain(WITNESS);
   expect(everything(calls())).not.toContain(WITNESS);
-  expect(calls()).toEqual([["Médiathèque : envoi en erreur : ECONNREFUSED."]]);
+  expect(calls()).toEqual([["Médiathèque\u00a0: envoi en erreur\u00a0: ECONNREFUSED."]]);
 });
 
 it("dossier de stockage inutilisable : le code du disque, pas le chemin", async () => {
@@ -67,5 +67,5 @@ it("dossier de stockage inutilisable : le code du disque, pas le chemin", async 
   // Un fichier à la place d'un dossier : vraie erreur du disque.
   expect(await send(path.join(file, "stockage"))).toEqual({ status: 500, body: { ok: false, error: UPLOAD_SERVER_ERROR } });
   expect(everything(calls())).not.toContain(WITNESS);
-  expect(calls()).toEqual([["Médiathèque : envoi en erreur : ENOTDIR."]]);
+  expect(calls()).toEqual([["Médiathèque\u00a0: envoi en erreur\u00a0: ENOTDIR."]]);
 });

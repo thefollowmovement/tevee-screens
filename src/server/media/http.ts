@@ -103,14 +103,14 @@ function errorResponse(error: unknown): Response {
   if (error instanceof MediaRejectedError) return refuse(statusForRejection(error.message), error.message);
   if (error instanceof MediaProcessingError) return refuse(503, error.message);
   if (error instanceof StorageFullError) {
-    console.error("Médiathèque : envoi refusé, plus assez de place sur le disque (STORAGE_DIR).");
+    console.error("Médiathèque\u00a0: envoi refusé, plus assez de place sur le disque (STORAGE_DIR).");
     return refuse(507, error.message);
   }
   if (error instanceof NotFoundError) return refuse(404, error.message);
   if (error instanceof AccessDeniedError) return refuse(403, error.message);
   if (error instanceof ValidationError) return refuse(400, error.message);
   // Le code seul (T82) : disque (EACCES, EIO…) ou base, dont le message contient les valeurs de la requête.
-  console.error(`Médiathèque : envoi en erreur : ${safeErrorLabel(error)}.`);
+  console.error(`Médiathèque\u00a0: envoi en erreur\u00a0: ${safeErrorLabel(error)}.`);
   return refuse(500, UPLOAD_SERVER_ERROR);
 }
 

@@ -67,7 +67,7 @@ export async function rafraichirCapture(_previous: CaptureState, formData: FormD
     };
   } catch (error) {
     if (error instanceof NotFoundError) return { status: "error", message: translate(locale, "capture.notFound") };
-    console.error(`Demande de capture impossible : ${safeErrorLabel(error)}.`);
+    console.error(`Demande de capture impossible\u00a0: ${safeErrorLabel(error)}.`);
     return { status: "error", message: translate(locale, "capture.error") };
   }
 }

@@ -127,14 +127,14 @@ const KNOWN: Record<string, [why: string, ...places: string[]]> = {
   ],
   "src/server/media/tool-paths.ts": [
     "réglage du serveur, au démarrage",
-    "new MediaToolPathError(`${name} contient un caractère de contrôle (retour à la ligne, tabulation…) : indiquez seulement le chemin du programme.`)",
-    "new MediaToolPathError(`${name} ne contient que des espaces : indiquez le chemin du programme (ex. /usr/bin/${fallback}) ou retirez la ligne.`)",
+    "new MediaToolPathError(`${name} contient un caractère de contrôle (retour à la ligne, tabulation…)\\u00a0: indiquez seulement le chemin du programme.`)",
+    "new MediaToolPathError(`${name} ne contient que des espaces\\u00a0: indiquez le chemin du programme (ex. /usr/bin/${fallback}) ou retirez la ligne.`)",
   ],
   "src/server/media/tools.ts": [
     "sortie de ffmpeg et ffprobe : attrapée par l'envoi (worker ailleurs)",
     "BigInt(Number.MAX_SAFE_INTEGER)",
     "JSON.parse(json)",
-    "new MediaToolError(`${command} : sortie trop longue.`)",
+    "new MediaToolError(`${command}\\u00a0: sortie trop longue.`)",
     "new MediaToolError(`${command} a dépassé le délai de ${Math.round(options.timeoutMs / 1000)} s.`, \"\", true)",
     "new MediaToolError(`${command} a signalé des erreurs de lecture.`, stderr)",
     "new MediaToolError(`${command} a échoué (code ${code}).`, stderr.trim(), false, crashed)",

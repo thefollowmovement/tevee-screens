@@ -67,7 +67,7 @@ export function readXiboConfigFromEnv(env: Record<string, string | undefined> = 
   );
   if (manquantes.length > 0) {
     throw new XiboConfigError(
-      `Configuration Xibo incomplète : variable(s) manquante(s) ${manquantes.join(", ")}.`,
+      `Configuration Xibo incomplète\u00a0: variable(s) manquante(s) ${manquantes.join(", ")}.`,
     );
   }
   assertXiboClientSecret(env.XIBO_CLIENT_SECRET as string);

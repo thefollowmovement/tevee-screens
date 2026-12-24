@@ -138,7 +138,7 @@ const MAX_XIBO_TEXT_LENGTH = 500;
 async function lireCorps(reponse: Response, operation: string, maxBytes: number | undefined): Promise<Uint8Array> {
   if (maxBytes === undefined) return new Uint8Array(await reponse.arrayBuffer());
   const tropLourd = () =>
-    new XiboResponseTooLargeError(`La réponse de Xibo dépasse ${maxBytes} octets (${operation}) : lecture abandonnée.`, {
+    new XiboResponseTooLargeError(`La réponse de Xibo dépasse ${maxBytes} octets (${operation})\u00a0: lecture abandonnée.`, {
       operation,
       status: reponse.status,
     });
@@ -315,7 +315,7 @@ export class XiboHttp {
   async request<T>(method: XiboMethod, route: string, options: XiboRequestOptions = {}): Promise<XiboResponse<T>> {
     const operation = `${method} ${route}`;
     if (options.multipart && method !== "POST") {
-      throw new XiboError(`Envoi de fichier impossible en ${method} : Xibo n'accepte le multipart qu'en POST.`);
+      throw new XiboError(`Envoi de fichier impossible en ${method}\u00a0: Xibo n'accepte le multipart qu'en POST.`);
     }
     const idempotent = options.idempotent ?? (method === "GET" || method === "PUT");
     this.#trace(method, route, options);
@@ -351,7 +351,7 @@ export class XiboHttp {
       if (resultat !== LISTE_MODIFIEE) return resultat;
     }
     throw new XiboUnexpectedResponseError(
-      `La liste GET ${route} change sans cesse pendant sa lecture (le total annoncé par Xibo varie) ; réessayer plus tard.`,
+      `La liste GET ${route} change sans cesse pendant sa lecture (le total annoncé par Xibo varie)\u00a0; réessayer plus tard.`,
       { operation: `GET ${route}` },
     );
   }
@@ -366,7 +366,7 @@ export class XiboHttp {
         query: { ...query, start: page * this.pageSize, length: this.pageSize },
       });
       if (!Array.isArray(data)) {
-        throw new XiboUnexpectedResponseError(`Réponse inattendue de Xibo pour ${operation} : une liste était attendue.`, {
+        throw new XiboUnexpectedResponseError(`Réponse inattendue de Xibo pour ${operation}\u00a0: une liste était attendue.`, {
           operation,
         });
       }
@@ -378,7 +378,7 @@ export class XiboHttp {
       const signature = JSON.stringify(data);
       if (data.length > 0 && signature === pagePrecedente) {
         throw new XiboUnexpectedResponseError(
-          `Xibo renvoie deux fois la même page pour ${operation} : la pagination (start/length) ne semble pas prise en compte.`,
+          `Xibo renvoie deux fois la même page pour ${operation}\u00a0: la pagination (start/length) ne semble pas prise en compte.`,
           { operation },
         );
       }
@@ -433,7 +433,7 @@ export class XiboHttp {
         // Sous-classe dédiée (T14s) : l'appelant ne la confond pas avec une
         // réponse trop lourde de l'appel demandé (ex. « capture trop lourde »).
         throw new XiboTokenResponseTooLargeError(
-          `Réponse trop lourde de Xibo lors de la demande de token (plus de ${MAX_TOKEN_BODY_BYTES} octets) : lecture abandonnée (vérifier XIBO_URL).`,
+          `Réponse trop lourde de Xibo lors de la demande de token (plus de ${MAX_TOKEN_BODY_BYTES} octets)\u00a0: lecture abandonnée (vérifier XIBO_URL).`,
           { operation, status: erreur.status },
         );
       }
@@ -586,13 +586,13 @@ export class XiboHttp {
     if (estTimeout(erreur)) {
       return new XiboTimeoutError(
         incertain
-          ? `Xibo n'a pas répondu à temps pour ${operation} ; ${AVERTISSEMENT_INCERTAIN}`
+          ? `Xibo n'a pas répondu à temps pour ${operation}\u00a0; ${AVERTISSEMENT_INCERTAIN}`
           : `Xibo n'a pas répondu à temps (${operation}, délai ${timeoutMs} ms, ${essais} essai(s)).`,
         details,
       );
     }
     if (incertain) {
-      return new XiboUnavailableError(`La connexion avec Xibo a été coupée pendant ${operation} ; ${AVERTISSEMENT_INCERTAIN}`, details);
+      return new XiboUnavailableError(`La connexion avec Xibo a été coupée pendant ${operation}\u00a0; ${AVERTISSEMENT_INCERTAIN}`, details);
     }
     if (pendantLecture) {
       return new XiboUnavailableError(`La réponse de Xibo a été interrompue (${operation}, ${essais} essai(s)).`, details);
@@ -604,7 +604,7 @@ export class XiboHttp {
 
   #erreurRedirection(status: number, operation: string): XiboError {
     return new XiboRedirectError(
-      `Xibo redirige vers une autre adresse (code ${status}) pour ${operation} : corrigez XIBO_URL (http ou https, nom de domaine, chemin).`,
+      `Xibo redirige vers une autre adresse (code ${status}) pour ${operation}\u00a0: corrigez XIBO_URL (http ou https, nom de domaine, chemin).`,
       { operation, status },
     );
   }
@@ -656,9 +656,9 @@ export class XiboHttp {
     }
     const details: XiboErrorDetails = { operation, status, xiboMessage, property, corpsErreurXibo };
     const precision = xiboMessage
-      ? ` Xibo indique : « ${xiboMessage} ».`
+      ? ` Xibo indique\u00a0: « ${xiboMessage} ».`
       : lue.corpsAbandonne
-        ? " Détail de Xibo trop long : non lu."
+        ? " Détail de Xibo trop long\u00a0: non lu."
         : "";
 
     if (status === 401) {
@@ -679,7 +679,7 @@ export class XiboHttp {
     if (status >= 500) {
       return new XiboUnavailableError(
         incertain
-          ? `Xibo est en erreur (code ${status}) pour ${operation} ; ${AVERTISSEMENT_INCERTAIN}${precision}`
+          ? `Xibo est en erreur (code ${status}) pour ${operation}\u00a0; ${AVERTISSEMENT_INCERTAIN}${precision}`
           : `Xibo est en erreur (code ${status}) pour ${operation}, après ${lue.essais} essai(s).${precision}`,
         { ...details, resultatIncertain: incertain },
       );

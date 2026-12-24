@@ -42,7 +42,7 @@ export function formatXiboDate(value: XiboDateInput, timeZone = "Europe/Paris"):
   if (typeof value === "string") {
     if (!XIBO_DATE_PATTERN.test(value)) {
       throw new XiboValidationError(
-        `Date « ${value} » au mauvais format : attendu AAAA-MM-JJ HH:MM:SS.`,
+        `Date « ${value} » au mauvais format\u00a0: attendu AAAA-MM-JJ HH:MM:SS.`,
       );
     }
     if (!dateExiste(value)) {
@@ -51,7 +51,7 @@ export function formatXiboDate(value: XiboDateInput, timeZone = "Europe/Paris"):
     return value;
   }
   if (Number.isNaN(value.getTime())) {
-    throw new XiboValidationError("Date invalide : impossible de l'envoyer à Xibo.");
+    throw new XiboValidationError("Date invalide\u00a0: impossible de l'envoyer à Xibo.");
   }
   const parties = Object.fromEntries(
     formateur(timeZone)

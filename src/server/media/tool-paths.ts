@@ -21,11 +21,11 @@ function readOne(env: Record<string, string | undefined>, name: "FFMPEG_PATH" | 
   // Absente ou vide (ligne `FFMPEG_PATH=` d'un .env) : valeur par défaut.
   if (raw === undefined || raw === "") return fallback;
   if (CONTROL_CHARS.test(raw)) {
-    throw new MediaToolPathError(`${name} contient un caractère de contrôle (retour à la ligne, tabulation…) : indiquez seulement le chemin du programme.`);
+    throw new MediaToolPathError(`${name} contient un caractère de contrôle (retour à la ligne, tabulation…)\u00a0: indiquez seulement le chemin du programme.`);
   }
   const value = raw.trim();
   if (value === "") {
-    throw new MediaToolPathError(`${name} ne contient que des espaces : indiquez le chemin du programme (ex. /usr/bin/${fallback}) ou retirez la ligne.`);
+    throw new MediaToolPathError(`${name} ne contient que des espaces\u00a0: indiquez le chemin du programme (ex. /usr/bin/${fallback}) ou retirez la ligne.`);
   }
   return value;
 }

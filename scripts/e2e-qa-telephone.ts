@@ -64,7 +64,7 @@ const ID = {
 
 async function main() {
   const url = process.env.DATABASE_URL;
-  if (resolveDatabaseTarget(url).kind !== "pglite") throw new Error("Refusé : base PGlite uniquement.");
+  if (resolveDatabaseTarget(url).kind !== "pglite") throw new Error("Refusé\u00a0: base PGlite uniquement.");
 
   const storage = getStorageDir();
   for (const id of [ID.mediaA, ID.mediaB, ID.mediaC]) {
@@ -172,7 +172,7 @@ async function main() {
           { key: "schedule", label: "Événements de l'ancien client retirés", status: "failed" },
           { key: "collect", label: "Synchronisation de l'écran", status: "pending" },
         ],
-        error: `Retrait de l'écran « ${QA_LONG.screenNew} » impossible : ${longWord("ErreurTechnique", 200)}`,
+        error: `Retrait de l'écran « ${QA_LONG.screenNew} » impossible\u00a0: ${longWord("ErreurTechnique", 200)}`,
         createdAt: new Date(now.getTime() - 3 * hour),
         finishedAt: new Date(now.getTime() - 2 * hour),
       });
@@ -232,7 +232,7 @@ async function main() {
           targetType: "reconcile",
           targetId: `${ID.screenA}:layout_missing`,
           details: { screenId: ID.screenA, kind: "layout_missing", key: "layout_missing", scope: "objects", layoutId: 9731 },
-          message: `${head} : la mise en page plein écran (layout n° 9731) est introuvable dans Xibo. Relancer la préparation de l'écran.`,
+          message: `${head}\u00a0: la mise en page plein écran (layout n° 9731) est introuvable dans Xibo. Relancer la préparation de l'écran.`,
           createdAt: new Date(now.getTime() - 5 * hour),
         },
         {
@@ -243,7 +243,7 @@ async function main() {
           targetType: "reconcile",
           targetId: `${ID.screenA}:widget_missing:9601`,
           details: { screenId: ID.screenA, kind: "widget_missing", key: "widget_missing:9601", scope: "widgets", mediaName: QA_LONG.mediaA, missing: 1, expectedCount: 3 },
-          message: `${head} : le média « ${QA_LONG.mediaA} » (média Xibo n° 9601) manque dans la playlist dédiée n° 9721.`,
+          message: `${head}\u00a0: le média « ${QA_LONG.mediaA} » (média Xibo n° 9601) manque dans la playlist dédiée n° 9721.`,
           createdAt: new Date(now.getTime() - 4 * hour),
         },
       ]);
@@ -261,6 +261,6 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  console.error("Échec :", error instanceof Error ? error.message : error);
+  console.error("Échec\u00a0:", error instanceof Error ? error.message : error);
   process.exitCode = 1;
 });

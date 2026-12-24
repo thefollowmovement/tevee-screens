@@ -55,7 +55,7 @@ describe("T98a — scripts/e2e-parcours.ts lancé par un lien symbolique", () =>
       expect(realpathSync(fichier)).toBe(realpathSync(SCRIPT));
       if (fichier !== SCRIPT) expect(path.resolve(fichier)).not.toBe(realpathSync(SCRIPT));
       const { code, out } = lancer(fichier);
-      expect(out).toContain("Refusé : base PGlite uniquement.");
+      expect(out).toContain("Refusé\u00a0: base PGlite uniquement.");
       expect(code).toBe(1);
     },
     TIMEOUT,
