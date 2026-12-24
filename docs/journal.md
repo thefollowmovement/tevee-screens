@@ -2,6 +2,13 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-24 09:05 — Session automatique
+- Tickets fusionnés : aucun.
+- Tickets bloqués : **T41 — j'attends toujours votre décision** (entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit).
+- Décisions prises : aucune. Rien n'a changé depuis la session de 06:10 : aucun nouveau ticket au backlog, aucune réponse de votre part (ni dans le dépôt, ni sur GitHub). Les tickets restants (T41, T30b après votre relevé sur le vrai Xibo, T19b) attendent tous une réponse de votre part.
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau ; les points de l'entrée de 04:30 (et ceux qu'elle rappelle) restent valables.
+- Prochain ticket : aucun sans votre réponse. Les questions en attente sont listées dans l'entrée de 04:30.
+
 ## 2026-12-24 06:10 — Session automatique
 - Tickets fusionnés : aucun.
 - Tickets bloqués : **T41 — j'attends toujours votre décision** (entrée du 2026-12-15 18:20 ; répondre « oui pour T41 » suffit).
