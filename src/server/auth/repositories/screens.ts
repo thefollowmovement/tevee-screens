@@ -518,7 +518,7 @@ export function screensRepository(db: Database) {
      * dédiés puis la ligne. Contrôles et marque « suppression en cours » sous
      * le verrou de la ligne (`requestScreenDeletionInTx`).
      */
-    requestDeletion(ctx: AccessContext, id: string): Promise<ScreenDeletionRequest> {
+    async requestDeletion(ctx: AccessContext, id: string): Promise<ScreenDeletionRequest> {
       requireGlobalAdmin(ctx);
       return db.transaction((tx) => requestScreenDeletionInTx(tx, ctx, id));
     },
