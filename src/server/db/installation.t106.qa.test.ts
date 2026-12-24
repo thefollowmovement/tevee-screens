@@ -20,6 +20,11 @@ function section(titre: RegExp): string {
 }
 
 const etape11 = section(/^## 11\. Surveiller `\/api\/sante`/m);
+// Sans \b final : « OVHcloud », « Hetzner Cloud », « Scaleway Elements » sont aussi refusés.
+const NOMS_HEBERGEURS =
+  /\b(OVH|Scaleway|Hetzner|Ionos|Hostinger|o2switch|Gandi|DigitalOcean|Linode|Vultr|AWS|Azure|Google Cloud|UptimeRobot|Uptime Kuma|Pingdom|Better ?Stack|StatusCake|Freshping|Healthchecks|Infomaniak|PlanetHoster)/i;
+const check = readFileSync(path.join(ROOT, "src/server/health/check.ts"), "utf8");
+const readme = readFileSync(path.join(ROOT, "README.md"), "utf8");
 const intro = guide.slice(0, guide.search(/^## /m));
 
 describe("T106 — étape 11 : surveillance par l'hébergeur", () => {
@@ -41,9 +46,7 @@ describe("T106 — étape 11 : surveillance par l'hébergeur", () => {
   });
 
   it("ne nomme aucun hébergeur ni service de surveillance précis", () => {
-    expect(etape11).not.toMatch(
-      /\b(OVH|Scaleway|Hetzner|Ionos|Hostinger|o2switch|Gandi|DigitalOcean|Linode|Vultr|AWS|Azure|Google Cloud|UptimeRobot|Uptime Kuma|Pingdom|Better ?Stack|StatusCake|Freshping|Healthchecks)\b/i,
-    );
+    expect(etape11).not.toMatch(NOMS_HEBERGEURS);
   });
 
   it("dit les mêmes codes et le même corps que la route", () => {
@@ -89,5 +92,34 @@ describe("T106 — hors périmètre intact", () => {
   it("BACKUP_KEEP_DAYS reste documenté (T105)", () => {
     expect(guide).toContain("BACKUP_KEEP_DAYS=14");
     expect(guide).toMatch(/Les sauvegardes de plus de 14 jours sont supprimées \(`BACKUP_KEEP_DAYS`\)/);
+  });
+});
+
+describe("T106 QA tour 2 — délai d'attente et README", () => {
+  it("« répond en 3 secondes au plus » colle à HEALTH_DB_TIMEOUT_MS, et le délai conseillé le dépasse", () => {
+    const m = /HEALTH_DB_TIMEOUT_MS = (\d+)_?(\d*);/.exec(check);
+    expect(m, "HEALTH_DB_TIMEOUT_MS introuvable").not.toBeNull();
+    const secondes = Number(`${m![1]}${m![2]}`) / 1000;
+    expect(etape11).toContain(`l'adresse répond en ${secondes} secondes au plus`);
+    const conseille = Number(/sans réponse en (\d+) secondes/.exec(etape11)?.[1] ?? 0);
+    expect(conseille).toBeGreaterThan(secondes);
+  });
+
+  it("l'introduction et le README ne nomment aucun hébergeur ni service de surveillance", () => {
+    expect(intro).not.toMatch(NOMS_HEBERGEURS);
+    const surveillance = readme.split("\n").find((l) => l.startsWith("**Surveillance**"));
+    expect(surveillance, "paragraphe Surveillance du README introuvable").toBeDefined();
+    expect(surveillance!).not.toMatch(NOMS_HEBERGEURS);
+  });
+
+  it("le README demande aussi une surveillance qui lit le code de réponse et renvoie à l'étape 11", () => {
+    const surveillance = readme.split("\n").find((l) => l.startsWith("**Surveillance**")) ?? "";
+    expect(surveillance).toContain("`https://ecrans.example.com/api/sante`");
+    expect(surveillance).toMatch(/surveillance intégrée de l'hébergeur \(de type adresse web, qui lit le code de réponse\)/);
+    expect(surveillance).not.toMatch(/\bping\b/i);
+    expect(surveillance).toMatch(/toutes les 1 à 5 minutes/);
+    expect(surveillance).toMatch(/2 ou 3 échecs de suite/);
+    expect(surveillance).toMatch(/`docs\/installation\.md`, étape 11/);
+    expect(guide).toMatch(/^## 11\. Surveiller `\/api\/sante`/m);
   });
 });
