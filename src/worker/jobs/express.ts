@@ -42,6 +42,18 @@
 //
 // Fin naturelle : `scheduleExpressCleanups` (appelée par la boucle du worker
 // après chaque synchro) crée une tâche quand la fin d'une diffusion est passée.
+//
+// T19b1 (video-loop.ts) : visuel vidéo → la playlist dédiée contient la
+// VERSION LONGUE de la vidéo (T19a) si elle existe déjà et est prête dans
+// Xibo ; sinon l'original, tout de suite (une diffusion express n'attend
+// jamais la version longue). S'il faut la fabriquer, la diffusion est d'abord
+// lancée avec l'original, puis la tâche passe dans la file vidéo (T54,
+// `EXPRESS_VIDEO_KEY`) qui la fabrique et l'envoie, puis revient dans la file
+// générale : version longue déjà prête → la playlist bascule dessus ; sinon
+// rien ne change (une diffusion suivante s'en servira). Une nouvelle demande
+// (annulation, remplacement) pendant l'attente rend la tâche à la file
+// générale aussitôt. Ménage des versions longues après chaque retrait.
+import { isDeepStrictEqual } from "node:util";
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   AccessDeniedError,
@@ -57,6 +69,7 @@ import {
   NotFoundError,
   ValidationError,
   type ExpressBroadcast,
+  type Media,
 } from "@/server/auth";
 import { auditLog, expressBroadcasts, jobs } from "@/server/db/schema";
 import { EXPRESS_MESSAGES, EXPRESS_PRIORITY } from "@/server/express/rules";
@@ -96,9 +109,11 @@ import {
   type Ownership,
 } from "./fullscreen-content";
 import { isJobClientActive } from "./client-active";
-import { MediaConvertingError, waitForMedia } from "./media-ready";
+import { MediaConvertingError, MediaTooLargeError, waitForMedia } from "./media-ready";
+import { EXPRESS_VIDEO_KEY } from "./queues";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { ignoredTeamText, KEPT_OLD_CONTENT, KEPT_OLD_SCREENS } from "./schedule-check";
+import { cleanUnusedVideoLoops, ensureVideoLoop, findVideoLoop, wantsVideoLoop, type VideoLoopOptions } from "./video-loop";
 
 export { EXPRESS_MESSAGES };
 
@@ -129,6 +144,8 @@ interface Ctx {
   xibo: XiboClient;
   broadcast: ExpressBroadcast;
   clientId: string;
+  /** T19b1 : outils et limites de la version longue (réduits dans les tests). */
+  options: VideoLoopOptions;
 }
 
 const broadcastOfJob = (c: Ctx) =>
@@ -238,10 +255,12 @@ export async function expressCampaignIds(
 async function ensureLayout(
   c: Ctx,
   xiboMediaId: number,
+  /** T19b1 : média d'origine (les anciens layouts `type=media` le montrent) ; défaut : `xiboMediaId`. */
+  originalXiboMediaId: number = xiboMediaId,
 ): Promise<{ layout: XiboLayout; legacy: XiboLayoutUsage[] }> {
   const folder = await findOrCreateClientFolder(c.xibo, c.clientId);
   const name = expressLayoutName(c.broadcast.id);
-  const { legacy } = await xiboObjects(c, folder.id, xiboMediaId);
+  const { legacy } = await xiboObjects(c, folder.id, originalXiboMediaId);
   for (const old of legacy) {
     if (old.layout !== name) continue;
     try {
@@ -471,7 +490,103 @@ async function targets(c: Ctx, screenIds: string[]) {
     displayGroupIds.push(screen.xiboDisplayGroupId);
   }
   if (displayGroupIds.length === 0) throw new JobRefusedError(EXPRESS_MESSAGES.screenNotReady);
-  return { xiboMediaId: m.xiboMediaId, displayGroupIds };
+  return { xiboMediaId: m.xiboMediaId, displayGroupIds, media: m };
+}
+
+/** T19b1 : message de la tâche entre les deux files (jamais montré : la diffusion est déjà « en cours »). */
+export const EXPRESS_PREPARING_LOOP = "Diffusion lancée\u00a0; version longue de la vidéo en préparation.";
+
+/** T19b1 : marque `EXPRESS_VIDEO_KEY` du payload (voir queues.ts). */
+interface ExpressVideoMark {
+  step: "build" | "done";
+  mediaId: string;
+  requests: unknown;
+}
+
+function videoMark(run: JobRun): ExpressVideoMark | null {
+  const value = run.job.payload[EXPRESS_VIDEO_KEY];
+  if (typeof value !== "object" || value === null) return null;
+  const { step, mediaId, requests } = value as Record<string, unknown>;
+  if ((step !== "build" && step !== "done") || typeof mediaId !== "string") return null;
+  return { step, mediaId, requests: requests ?? null };
+}
+
+const sameRequests = (mark: ExpressVideoMark, requests: unknown) => isDeepStrictEqual(mark.requests, requests ?? null);
+
+/** Change la tâche de file (T54) : reprise immédiate, aucun essai compté. */
+function toQueue(mark: ExpressVideoMark): JobOutcome {
+  return { status: "waiting", message: EXPRESS_PREPARING_LOOP, retryInMs: 0, payloadKey: { key: EXPRESS_VIDEO_KEY, value: mark } };
+}
+
+/**
+ * T19b1 : ce que montre la diffusion. `loop` : version longue existante et
+ * prête dans Xibo (sinon null : l'original) ; `build` : il faudrait la
+ * fabriquer (pas encore faite, et pas déjà tentée par cette tâche). Ne fabrique
+ * rien, n'attend jamais (version longue en conversion → l'original). Toute
+ * erreur → l'original (journal du worker) : la version longue ne bloque jamais.
+ */
+async function chooseContent(c: Ctx, m: Media): Promise<{ loop: number | null; build: boolean }> {
+  // Une diffusion n'a qu'un visuel, jamais de durée choisie : la règle de T19a.
+  if (!wantsVideoLoop([{ media: m, durationSeconds: null }])) return { loop: null, build: false };
+  let found: Awaited<ReturnType<typeof findVideoLoop>>;
+  try {
+    found = await findVideoLoop(c.run, c.xibo, m, c.options);
+  } catch (error) {
+    warnOf(c)(`version longue du média ${m.id} non recherchée (${logError(error)})\u00a0; fichier d'origine diffusé.`);
+    return { loop: null, build: false };
+  }
+  if ("loop" in found) return { loop: found.loop, build: false };
+  const mark = videoMark(c.run);
+  return { loop: null, build: !(mark?.step === "done" && mark.mediaId === m.id) };
+}
+
+/**
+ * T19b1 : contenu plein écran avec la version longue `loop` si elle est
+ * donnée ; refusée par Xibo à l'usage (pas prête, trop grande) → l'original.
+ */
+async function ensureContent(c: Ctx, original: number, loop: number | null) {
+  if (loop === null) return ensureLayout(c, original);
+  try {
+    return await ensureLayout(c, loop, original);
+  } catch (error) {
+    const notReady = error instanceof MediaConvertingError || error instanceof MediaTooLargeError;
+    if (!notReady || error.xiboMediaId !== loop) throw error;
+    warnOf(c)(`version longue ${loop} pas prête dans Xibo (${logError(error)})\u00a0; fichier d'origine diffusé.`);
+    return ensureLayout(c, original);
+  }
+}
+
+/**
+ * T19b1 : passage dans la file vidéo (diffusion déjà lancée avec l'original) :
+ * fabrique et envoie la version longue (`ensureVideoLoop`, T19a), sans rien
+ * changer à la diffusion, puis rend la tâche à la file générale. Diffusion
+ * plus à l'antenne, client désactivé, visuel supprimé : rien n'est fabriqué.
+ * Toute erreur est notée au journal du worker et ne fait jamais échouer la
+ * tâche (la diffusion garde l'original, pas de nouvel essai).
+ */
+async function videoPass(c: Ctx, requests: unknown, now: Date): Promise<JobOutcome> {
+  const { run } = c;
+  try {
+    if (isLive(c.broadcast, now) && (await isJobClientActive(run))) {
+      const m = await run.data.media.get(run.access, c.broadcast.mediaId);
+      const usable = m.clientId === c.clientId && m.xiboMediaId !== null && m.deletingAt === null;
+      if (usable && wantsVideoLoop([{ media: m, durationSeconds: null }])) await ensureVideoLoop(run, c.xibo, m, c.options);
+    }
+  } catch (error) {
+    warnOf(c)(
+      `version longue du média ${c.broadcast.mediaId} non préparée (${logError(error)})\u00a0; la diffusion garde le fichier d'origine.`,
+    );
+  }
+  return toQueue({ step: "done", mediaId: c.broadcast.mediaId, requests: requests ?? null });
+}
+
+/** T19b1 : ménage des versions longues du client après un retrait (n'échoue jamais la tâche). */
+async function cleanLoops(c: Ctx): Promise<void> {
+  try {
+    await cleanUnusedVideoLoops(c.run, c.xibo, c.clientId);
+  } catch (error) {
+    warnOf(c)(`ménage des versions longues impossible (${logError(error)}).`);
+  }
 }
 
 /** Média Xibo de la diffusion (pour retrouver un ancien layout `type=media`), s'il existe encore. */
@@ -547,7 +662,7 @@ async function stopForInactiveClient(c: Ctx, broadcast: ExpressBroadcast): Promi
 const isLive = (b: ExpressBroadcast, now: Date) =>
   (b.status === "pending" || b.status === "active") && b.endsAt.getTime() > now.getTime();
 
-async function sync(run: JobRun): Promise<JobOutcome> {
+async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome> {
   const { job, deps } = run;
   const broadcastId = job.payload.broadcastId;
   if (typeof broadcastId !== "string" || broadcastId === "" || !job.clientId) {
@@ -572,8 +687,14 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     if (error instanceof NotFoundError) return { status: "succeeded" };
     throw error;
   }
-  const c: Ctx = { run, xibo: deps.xibo, broadcast, clientId: job.clientId };
+  const c: Ctx = { run, xibo: deps.xibo, broadcast, clientId: job.clientId, options };
   const now = deps.now();
+
+  // T19b1 : passage dans la file vidéo (sans files, dans les tests : marque « à fabriquer » à jour).
+  const mark = videoMark(run);
+  if (run.queue === "video" || (run.queue === undefined && mark?.step === "build" && sameRequests(mark, requests))) {
+    return videoPass(c, requests, now);
+  }
 
   // T32 : client désactivé → une diffusion encore à l'antenne est arrêtée
   // (elle ne reviendra pas à la réactivation), puis retirée ci-dessous.
@@ -585,13 +706,16 @@ async function sync(run: JobRun): Promise<JobOutcome> {
   }
 
   if (isLive(broadcast, now)) {
-    const { xiboMediaId, displayGroupIds } = await targets(c, screenIds);
+    const { xiboMediaId, displayGroupIds, media: m } = await targets(c, screenIds);
+    const content = await chooseContent(c, m);
+    // Retour de la file vidéo sans nouvelle demande : rien à changer si la version longue n'est pas prête.
+    if (mark?.step === "done" && sameRequests(mark, requests) && content.loop === null) return succeeded;
     await run.setSteps([
       { key: "content", label: "Visuel préparé", status: "running" },
       { key: "event", label: "Diffusion programmée sur les écrans", status: "pending" },
       { key: "collect", label: "Écrans prévenus", status: "pending" },
     ], "content");
-    const { layout, legacy } = await ensureLayout(c, xiboMediaId);
+    const { layout, legacy } = await ensureContent(c, xiboMediaId, content.loop);
     await run.setSteps([
       { key: "content", label: "Visuel préparé", status: "succeeded" },
       { key: "event", label: "Diffusion programmée sur les écrans", status: "running" },
@@ -619,6 +743,8 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       { key: "event", label: "Diffusion programmée sur les écrans", status: "succeeded" },
       { key: "collect", label: "Écrans prévenus", status: "succeeded" },
     ]);
+    // T19b1 : diffusion lancée avec l'original ; la version longue est fabriquée dans la file vidéo.
+    if (content.build) return toQueue({ step: "build", mediaId: m.id, requests: requests ?? null });
     return succeeded;
   }
 
@@ -640,6 +766,8 @@ async function sync(run: JobRun): Promise<JobOutcome> {
   for (const layout of layouts) await ignoreNotFound(() => c.xibo.deleteLayout(layout.layoutId));
   for (const playlist of objects.playlists) await ignoreNotFound(() => c.xibo.deletePlaylist(playlist.playlistId));
   await recordRemoved(c, now);
+  // T19b1 : versions longues du client dont plus rien ne se sert (celle de cette diffusion comprise).
+  await cleanLoops(c);
   await run.setSteps([{ key: "remove", label: "Diffusion retirée des écrans", status: "succeeded" }]);
   return succeeded;
 }
@@ -683,51 +811,57 @@ async function markFailed(run: JobRun): Promise<void> {
     );
 }
 
-export const syncExpressHandler: JobHandler = {
-  // Tout est cherché avant d'être créé : refaire la tâche ne crée pas de doublon.
-  verifyUncertain: async () => "retry",
+/** Tâche `sync_express` ; `options` : outils et limites de la version longue (T19b1, réduits dans les tests). */
+export function createSyncExpressHandler(options: VideoLoopOptions = {}): JobHandler {
+  return {
+    // Tout est cherché avant d'être créé : refaire la tâche ne crée pas de doublon.
+    verifyUncertain: async () => "retry",
+    run: (run: JobRun) => runSync(run, options),
+  };
+}
 
-  async run(run: JobRun) {
+export const syncExpressHandler: JobHandler = createSyncExpressHandler();
+
+async function runSync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome> {
+  try {
     try {
-      try {
-        return await sync(run);
-      } catch (error) {
-        if (!(error instanceof MediaConvertingError)) throw error;
-        // T20 : visuel en cours de préparation dans Xibo : la diffusion reste « en préparation ».
-        const outcome = await waitForMedia(run, error, MEDIA_READY_MESSAGES);
-        await run.setSteps([
-          { key: "content", label: "Visuel préparé", status: "waiting" },
-          { key: "event", label: "Diffusion programmée sur les écrans", status: "pending" },
-          { key: "collect", label: "Écrans prévenus", status: "pending" },
-        ], "content");
-        return outcome;
-      }
+      return await sync(run, options);
     } catch (error) {
-      if (isFinal(run, error)) await markFailed(run);
-      if (!(error instanceof XiboError)) throw error;
-      // Détail technique dans le journal du worker ; message clair pour le commerçant
-      // (même type d'erreur : le runner décide toujours de réessayer ou non).
-      run.deps.logger.warn(`Tâche ${run.job.id} (sync_express)\u00a0: ${logError(error)}`);
-      const [row] = await run.deps.db
-        .select({ status: expressBroadcasts.status })
-        .from(expressBroadcasts)
-        .where(
-          and(
-            eq(expressBroadcasts.id, String(run.job.payload.broadcastId)),
-            eq(expressBroadcasts.clientId, run.job.clientId ?? ""),
-          ),
-        );
-      const message = row?.status === "cancelled" ? EXPRESS_MESSAGES.cancelFailed : EXPRESS_MESSAGES.failed;
-      const Kind = error.constructor as new (message: string, details: ConstructorParameters<typeof XiboError>[1]) => XiboError;
-      throw new Kind(message, {
-        operation: error.operation,
-        status: error.status,
-        resultatIncertain: error.resultatIncertain,
-        teamDetail: error.teamDetail,
-      });
+      if (!(error instanceof MediaConvertingError)) throw error;
+      // T20 : visuel en cours de préparation dans Xibo : la diffusion reste « en préparation ».
+      const outcome = await waitForMedia(run, error, MEDIA_READY_MESSAGES);
+      await run.setSteps([
+        { key: "content", label: "Visuel préparé", status: "waiting" },
+        { key: "event", label: "Diffusion programmée sur les écrans", status: "pending" },
+        { key: "collect", label: "Écrans prévenus", status: "pending" },
+      ], "content");
+      return outcome;
     }
-  },
-};
+  } catch (error) {
+    if (isFinal(run, error)) await markFailed(run);
+    if (!(error instanceof XiboError)) throw error;
+    // Détail technique dans le journal du worker ; message clair pour le commerçant
+    // (même type d'erreur : le runner décide toujours de réessayer ou non).
+    run.deps.logger.warn(`Tâche ${run.job.id} (sync_express)\u00a0: ${logError(error)}`);
+    const [row] = await run.deps.db
+      .select({ status: expressBroadcasts.status })
+      .from(expressBroadcasts)
+      .where(
+        and(
+          eq(expressBroadcasts.id, String(run.job.payload.broadcastId)),
+          eq(expressBroadcasts.clientId, run.job.clientId ?? ""),
+        ),
+      );
+    const message = row?.status === "cancelled" ? EXPRESS_MESSAGES.cancelFailed : EXPRESS_MESSAGES.failed;
+    const Kind = error.constructor as new (message: string, details: ConstructorParameters<typeof XiboError>[1]) => XiboError;
+    throw new Kind(message, {
+      operation: error.operation,
+      status: error.status,
+      resultatIncertain: error.resultatIncertain,
+      teamDetail: error.teamDetail,
+    });
+  }
+}
 
 /** Marqueur du payload (défini avec la garde, qui l'ignore pour le message d'échec affiché). */
 export { EXPRESS_AFTER_FAILURE_KEY };
