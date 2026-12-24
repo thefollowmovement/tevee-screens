@@ -101,7 +101,7 @@ export function checkDatabaseUrl(
   if (value === "") {
     if (production) {
       throw new DatabaseConfigError(
-        "DATABASE_URL manquant : en production, indiquez l'adresse de la base PostgreSQL " +
+        "DATABASE_URL manquant\u00a0: en production, indiquez l'adresse de la base PostgreSQL " +
           "(postgres://utilisateur:motdepasse@hote:5432/base). Sans elle, les données seraient " +
           "gardées en mémoire et perdues au redémarrage.",
       );
@@ -110,15 +110,15 @@ export function checkDatabaseUrl(
   }
   if (!ACCEPTED_DATABASE_PREFIXES.some((prefix) => value.startsWith(prefix))) {
     throw new DatabaseConfigError(
-      `DATABASE_URL n'est pas une adresse de base acceptée${describeScheme(value)} : elle doit commencer par ` +
-        "postgres://, postgresql:// ou pglite: (en minuscules ; par exemple pglite:./.pglite/dev en local).",
+      `DATABASE_URL n'est pas une adresse de base acceptée${describeScheme(value)}\u00a0: elle doit commencer par ` +
+        "postgres://, postgresql:// ou pglite: (en minuscules\u00a0; par exemple pglite:./.pglite/dev en local).",
     );
   }
   if (!value.startsWith(PGLITE_PREFIX)) return value;
   const storage = pgliteStorage(value);
   if (storage.kind === "browser") {
     throw new DatabaseConfigError(
-      "DATABASE_URL désigne un stockage de navigateur (idb://, opfs-ahp:// ou memfs2opfs://) : " +
+      "DATABASE_URL désigne un stockage de navigateur (idb://, opfs-ahp:// ou memfs2opfs://)\u00a0: " +
         "ce type de stockage ne marche que dans un navigateur, pas sur le serveur. Indiquez un dossier " +
         "en local (pglite:./.pglite/dev) ou l'adresse de la base PostgreSQL " +
         "(postgres://utilisateur:motdepasse@hote:5432/base).",
@@ -126,14 +126,14 @@ export function checkDatabaseUrl(
   }
   if (storage.kind === "file-without-dir") {
     throw new DatabaseConfigError(
-      "DATABASE_URL : il manque le dossier après pglite:file://. Indiquez le dossier de la base " +
+      "DATABASE_URL\u00a0: il manque le dossier après pglite:file://. Indiquez le dossier de la base " +
         "(par exemple pglite:./.pglite/dev en local) ou l'adresse de la base PostgreSQL " +
         "(postgres://utilisateur:motdepasse@hote:5432/base).",
     );
   }
   if (production && storage.kind === "memory") {
     throw new DatabaseConfigError(
-      "DATABASE_URL : base en mémoire refusée en production, les données seraient perdues au redémarrage. " +
+      "DATABASE_URL\u00a0: base en mémoire refusée en production, les données seraient perdues au redémarrage. " +
         "Indiquez l'adresse de la base PostgreSQL (postgres://utilisateur:motdepasse@hote:5432/base).",
     );
   }
@@ -153,10 +153,10 @@ export function checkPersistentDatabaseUrl(
   const help =
     "Dans le fichier .env.local, réglez DATABASE_URL sur l'adresse de la base PostgreSQL " +
     "(postgres://utilisateur:motdepasse@hote:5432/base), ou en local sur un dossier (pglite:./.pglite/dev).";
-  if (value === "") throw new DatabaseConfigError(`DATABASE_URL manquant : aucune base n'est indiquée. ${help}`);
+  if (value === "") throw new DatabaseConfigError(`DATABASE_URL manquant\u00a0: aucune base n'est indiquée. ${help}`);
   if (value.startsWith(PGLITE_PREFIX) && pgliteDataDir(value) === null) {
     throw new DatabaseConfigError(
-      `DATABASE_URL désigne une base en mémoire : tout serait perdu à la fin de la commande. ${help}`,
+      `DATABASE_URL désigne une base en mémoire\u00a0: tout serait perdu à la fin de la commande. ${help}`,
     );
   }
   return value;

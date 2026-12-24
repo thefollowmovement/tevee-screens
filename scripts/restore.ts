@@ -13,7 +13,7 @@ async function main() {
   const args = process.argv.slice(2);
   const folders = args.filter((arg) => !arg.startsWith("--"));
   if (folders.length > 1 || args.some((arg) => arg.startsWith("--") && arg !== "--force-postgres")) {
-    throw new BackupError("commande mal écrite. Tapez : npm run restore -- /chemin/de/la/sauvegarde --force-postgres");
+    throw new BackupError("commande mal écrite. Tapez\u00a0: npm run restore -- /chemin/de/la/sauvegarde --force-postgres");
   }
   const { files, missingMedia, missingOther, migrations, stoppedTooLate } = await restore({
     env: process.env,
@@ -21,22 +21,22 @@ async function main() {
     forcePostgres: args.includes("--force-postgres"),
     signal: stop.signal,
   });
-  console.log(`Restauration terminée : la base et ${files.count} fichier${plural(files.count)} (${formatBytes(files.bytes)}) sont en place.`);
+  console.log(`Restauration terminée\u00a0: la base et ${files.count} fichier${plural(files.count)} (${formatBytes(files.bytes)}) sont en place.`);
   if (stoppedTooLate) {
-    console.warn("Arrêt demandé trop tard : la base était déjà restaurée, la restauration a donc été menée au bout. Il n'y a rien à refaire.");
+    console.warn("Arrêt demandé trop tard\u00a0: la base était déjà restaurée, la restauration a donc été menée au bout. Il n'y a rien à refaire.");
   }
   if (missingMedia > 0) {
-    console.warn(`Attention : ${missingMedia} média${plural(missingMedia)} de la base n'${missingMedia > 1 ? "ont" : "a"} pas de fichier dans cette sauvegarde. Il faudra les envoyer de nouveau.`);
+    console.warn(`Attention\u00a0: ${missingMedia} média${plural(missingMedia)} de la base n'${missingMedia > 1 ? "ont" : "a"} pas de fichier dans cette sauvegarde. Il faudra les envoyer de nouveau.`);
   }
   if (missingOther > 0) {
-    console.warn(`Attention : ${missingOther} vignette${plural(missingOther)} ou capture${plural(missingOther)} d'écran manque${missingOther > 1 ? "nt" : ""} (sans gravité).`);
+    console.warn(`Attention\u00a0: ${missingOther} vignette${plural(missingOther)} ou capture${plural(missingOther)} d'écran manque${missingOther > 1 ? "nt" : ""} (sans gravité).`);
   }
-  if (migrations.status === "late") console.log("À faire maintenant, avant de démarrer : npm run db:migrate");
-  else if (migrations.status === "newer") console.warn(`Attention : ${NEWER_DATABASE_MESSAGE}`);
-  else console.log("La base est à jour : pas besoin de « npm run db:migrate ».");
+  if (migrations.status === "late") console.log("À faire maintenant, avant de démarrer\u00a0: npm run db:migrate");
+  else if (migrations.status === "newer") console.warn(`Attention\u00a0: ${NEWER_DATABASE_MESSAGE}`);
+  else console.log("La base est à jour\u00a0: pas besoin de « npm run db:migrate ».");
 }
 
 main().catch((error: unknown) => {
-  console.error("Échec de la restauration :", describeBackupError(error));
+  console.error("Échec de la restauration\u00a0:", describeBackupError(error));
   process.exitCode = 1;
 });

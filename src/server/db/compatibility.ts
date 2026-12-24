@@ -162,10 +162,10 @@ const NEW_DB_HINT = `remplacez ${NEW_DB} par le nom de la base à créer`;
 const FR_LOCALE_HINT = "fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît";
 
 /** Commande libc (LC_CTYPE et, T97a, encodage), avec ses deux précisions. */
-const LC_CTYPE_ADVICE = `« ${CREATEDB} --lc-ctype=C.UTF-8 ${NEW_DB} » (${NEW_DB_HINT} ; ${FR_LOCALE_HINT})`;
+const LC_CTYPE_ADVICE = `« ${CREATEDB} --lc-ctype=C.UTF-8 ${NEW_DB} » (${NEW_DB_HINT}\u00a0; ${FR_LOCALE_HINT})`;
 
 /** Commandes builtin, puis libc en second (T14zg ; T97a : aussi pour l'encodage d'une base builtin). */
-const BUILTIN_ADVICE = `« ${CREATEDB} --locale-provider=builtin --builtin-locale=C.UTF-8 ${NEW_DB} » (ou « ${CREATEDB} --locale-provider=libc --locale=C.UTF-8 ${NEW_DB} » ; ${NEW_DB_HINT} ; ${FR_LOCALE_HINT})`;
+const BUILTIN_ADVICE = `« ${CREATEDB} --locale-provider=builtin --builtin-locale=C.UTF-8 ${NEW_DB} » (ou « ${CREATEDB} --locale-provider=libc --locale=C.UTF-8 ${NEW_DB} »\u00a0; ${NEW_DB_HINT}\u00a0; ${FR_LOCALE_HINT})`;
 
 /** Ligne du journal (app et worker), en français, qui dit quoi faire. */
 export function databaseProblemMessage(problem: DatabaseProblem): string {
@@ -173,25 +173,25 @@ export function databaseProblemMessage(problem: DatabaseProblem): string {
   switch (problem.kind) {
     case "version":
       return problem.version === null
-        ? "version de PostgreSQL illisible : vérifiez qu'il s'agit de PostgreSQL 13 ou plus (« SHOW server_version; »), sinon la recherche de la médiathèque ne marchera pas."
-        : `PostgreSQL ${problem.version} : la recherche de la médiathèque ne marchera pas, passez à PostgreSQL 13 ou plus.`;
+        ? "version de PostgreSQL illisible\u00a0: vérifiez qu'il s'agit de PostgreSQL 13 ou plus (« SHOW server_version; »), sinon la recherche de la médiathèque ne marchera pas."
+        : `PostgreSQL ${problem.version}\u00a0: la recherche de la médiathèque ne marchera pas, passez à PostgreSQL 13 ou plus.`;
     // T97a : même commande que le conseil « majuscules accentuées » du même
     // fournisseur (builtin ou libc), sinon la base recréée pourrait appeler ce
     // conseil au démarrage suivant.
     case "encoding":
       return problem.encoding === null
-        ? "encodage de la base illisible : vérifiez qu'il s'agit d'UTF8 (« SHOW server_encoding; »), sinon la recherche de la médiathèque ne marchera pas."
-        : `base en ${problem.encoding} et non en UTF8 : la recherche de la médiathèque ne marchera pas. Créez une base en UTF8 avec ${problem.provider === "builtin" ? BUILTIN_ADVICE : LC_CTYPE_ADVICE}, ${restore}.`;
+        ? "encodage de la base illisible\u00a0: vérifiez qu'il s'agit d'UTF8 (« SHOW server_encoding; »), sinon la recherche de la médiathèque ne marchera pas."
+        : `base en ${problem.encoding} et non en UTF8\u00a0: la recherche de la médiathèque ne marchera pas. Créez une base en UTF8 avec ${problem.provider === "builtin" ? BUILTIN_ADVICE : LC_CTYPE_ADVICE}, ${restore}.`;
     case "uppercase":
       // T14zg : fournisseur builtin (PostgreSQL 17) : `--lc-ctype` n'y change
       // rien, c'est la locale builtin (`datlocale`) qui compte.
       if (problem.provider === "builtin") {
         return problem.setting === null
-          ? "locale de la base illisible (fournisseur de langue « builtin ») : vérifiez qu'elle ne vaut pas C (« SELECT datlocale FROM pg_database WHERE datname = current_database(); »), sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées."
-          : `base au fournisseur de langue « builtin » avec la locale « ${problem.setting} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). Créez une base avec ${BUILTIN_ADVICE}, ${restore}.`;
+          ? "locale de la base illisible (fournisseur de langue « builtin »)\u00a0: vérifiez qu'elle ne vaut pas C (« SELECT datlocale FROM pg_database WHERE datname = current_database(); »), sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées."
+          : `base au fournisseur de langue « builtin » avec la locale « ${problem.setting} »\u00a0: la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). Créez une base avec ${BUILTIN_ADVICE}, ${restore}.`;
       }
       return problem.setting === null
-        ? "réglage LC_CTYPE de la base illisible : vérifiez qu'il ne vaut ni C ni POSIX (« SELECT datctype FROM pg_database WHERE datname = current_database(); »), sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées."
-        : `base avec LC_CTYPE « ${problem.setting} » : la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). Créez une base avec ${LC_CTYPE_ADVICE}, ${restore}.`;
+        ? "réglage LC_CTYPE de la base illisible\u00a0: vérifiez qu'il ne vaut ni C ni POSIX (« SELECT datctype FROM pg_database WHERE datname = current_database(); »), sinon la recherche de la médiathèque ne reconnaît pas les majuscules accentuées."
+        : `base avec LC_CTYPE « ${problem.setting} »\u00a0: la recherche de la médiathèque ne reconnaît pas les majuscules accentuées (« CRÈME » ne trouve pas « Crème »). Créez une base avec ${LC_CTYPE_ADVICE}, ${restore}.`;
   }
 }

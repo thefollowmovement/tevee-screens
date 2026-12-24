@@ -147,7 +147,7 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
     })();
     const sauvegarde = await lancer("backup", reglages).finally(() => (actif = false));
     await ecritures;
-    expect(sauvegarde.out).toMatch(/Sauvegarde terminée : /);
+    expect(sauvegarde.out).toMatch(/Sauvegarde terminée\u00a0: /);
     expect(sauvegarde.out).toMatch(/1 lien ou fichier spécial de STORAGE_DIR non sauvegardé/);
     expect(sauvegarde.out).not.toMatch(SECRETS);
     expect(sauvegarde.code).toBe(0);
@@ -208,8 +208,8 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
     expect((await lancer("backup", { DATABASE_URL: url, STORAGE_DIR: stockage, BACKUP_DIR: sauvegardes })).code).toBe(0);
     const [faite] = await listBackups(sauvegardes);
     const { code, out } = await lancer("restore", { DATABASE_URL: await nouvelleBase(), STORAGE_DIR: cibleVide("s2") }, [faite!.folder, "--force-postgres"]);
-    expect(out).toMatch(/Attention : 1 média de la base n'a pas de fichier/);
-    expect(out).toMatch(/avant de démarrer : npm run db:migrate/);
+    expect(out).toMatch(/Attention\u00a0: 1 média de la base n'a pas de fichier/);
+    expect(out).toMatch(/avant de démarrer\u00a0: npm run db:migrate/);
     expect(code).toBe(0);
   }, DELAI);
 
@@ -236,7 +236,7 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
     const { url, stockage, sauvegardes } = await installation();
     const vide = await lancer("backup", { DATABASE_URL: await nouvelleBase(), STORAGE_DIR: stockage, BACKUP_DIR: sauvegardes });
     expect(vide.code).toBe(1);
-    expect(vide.out).toMatch(/est vide : il n'y a rien à sauvegarder/);
+    expect(vide.out).toMatch(/est vide\u00a0: il n'y a rien à sauvegarder/);
     const refuse = await lancer("backup", { DATABASE_URL: url.replace(MOT_DE_PASSE, "Mdp-Factice-faux"), STORAGE_DIR: stockage, BACKUP_DIR: sauvegardes });
     expect(refuse.code).toBe(1);
     expect(refuse.out).toMatch(/PostgreSQL refuse la connexion/);

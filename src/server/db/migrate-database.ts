@@ -85,7 +85,7 @@ async function applyMissing(query: QueryRows, migrateAll: () => Promise<void>): 
   if ((await readMigrationState(query)).status === "late") {
     // Dossier des migrations (MIGRATIONS_DIR) plus ancien que le code.
     throw new DatabaseConfigError(
-      "Il manque encore des mises à jour : le dossier des migrations ne correspond pas à cette version de l'application (vérifiez MIGRATIONS_DIR, à laisser vide en général).",
+      "Il manque encore des mises à jour\u00a0: le dossier des migrations ne correspond pas à cette version de l'application (vérifiez MIGRATIONS_DIR, à laisser vide en général).",
     );
   }
   return { status: "applied", count: before.missing };

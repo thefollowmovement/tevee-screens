@@ -307,7 +307,7 @@ describe("QA T102c2 — journaux exacts (boucle, démarrage, nettoyages, base)",
       })),
     ).toBeNull();
     expect(lines).toEqual([
-      { level: "warn", message: `Attention${NBSP}: PostgreSQL 12 : la recherche de la médiathèque ne marchera pas, passez à PostgreSQL 13 ou plus.` },
+      { level: "warn", message: `Attention${NBSP}: PostgreSQL 12${NBSP}: la recherche de la médiathèque ne marchera pas, passez à PostgreSQL 13 ou plus.` },
     ]);
   });
 

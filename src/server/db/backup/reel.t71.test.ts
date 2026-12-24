@@ -66,7 +66,7 @@ describe.skipIf(!POSTGRES_BIN)("T71 : vrai PostgreSQL", () => {
     }
     writeFileSync(path.join(stockage, "media", `${ids[0]}.jpg`), "x");
     const { code, out } = await lancer("backup", "source", stockage).fini;
-    expect(out).toMatch(/Attention : 2 médias de la base n'ont pas de fichier dans STORAGE_DIR/);
+    expect(out).toMatch(/Attention\u00a0: 2 médias de la base n'ont pas de fichier dans STORAGE_DIR/);
     expect(out).toMatch(/Sauvegarde terminée/);
     expect(code).toBe(0);
     const [faite] = await listBackups(sauvegardes);
@@ -102,8 +102,8 @@ describe.skipIf(!POSTGRES_BIN)("T71 : vrai PostgreSQL", () => {
     await expect.poll(() => existsSync(marque), { timeout: 60_000 }).toBe(true);
     enfant.kill("SIGTERM");
     const { code, out } = await fini;
-    expect(out).toMatch(/Restauration terminée : la base et 1 fichier/);
-    expect(out).toMatch(/Arrêt demandé trop tard : la base était déjà restaurée/);
+    expect(out).toMatch(/Restauration terminée\u00a0: la base et 1 fichier/);
+    expect(out).toMatch(/Arrêt demandé trop tard\u00a0: la base était déjà restaurée/);
     expect(code).toBe(0);
     expect(readdirSync(cible)).toEqual(["media"]);
     expect((await sql("cible", "select count(*)::int as n from media"))[0]!.n).toBe(3);

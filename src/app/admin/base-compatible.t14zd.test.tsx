@@ -140,7 +140,7 @@ describe("vue d'ensemble /admin", () => {
       down.repair();
     }
     const lines = warn.mock.calls.map((c) => String(c[0])).filter((m) => /médiathèque/.test(m));
-    expect(lines).toEqual([expect.stringMatching(/^Vue d'ensemble admin : impossible de vérifier que la base convient à la recherche de la médiathèque : .*\(code 57P01\)/)]);
+    expect(lines).toEqual([expect.stringMatching(/^Vue d'ensemble admin : impossible de vérifier que la base convient à la recherche de la médiathèque\u00a0: .*\(code 57P01\)/)]);
     expect(lines[0]).not.toContain("connexion refusée");
   });
 });

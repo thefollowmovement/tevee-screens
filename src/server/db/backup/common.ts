@@ -40,7 +40,7 @@ function codeOf(error: unknown): string | null {
 export const isMissing = (error: unknown) => codeOf(error) === "ENOENT";
 
 const NO_SPACE =
-  "il n'y a plus assez de place sur le disque. Supprimez de gros fichiers inutiles ou agrandissez le disque, puis recommencez. Supprimer d'anciennes sauvegardes libère souvent peu de place : elles partagent leurs fichiers inchangés.";
+  "il n'y a plus assez de place sur le disque. Supprimez de gros fichiers inutiles ou agrandissez le disque, puis recommencez. Supprimer d'anciennes sauvegardes libère souvent peu de place\u00a0: elles partagent leurs fichiers inchangés.";
 
 export const isAbort = (error: unknown) => (error as { name?: unknown } | null)?.name === "AbortError";
 
@@ -52,7 +52,7 @@ export function describeBackupError(error: unknown): string {
   if (code === "ENOSPC" || code === "EDQUOT") return NO_SPACE;
   // Seulement les chemins de nos dossiers : aucun secret.
   const file = (error as { path?: unknown } | null)?.path;
-  const where = typeof file === "string" ? ` : ${file}` : "";
+  const where = typeof file === "string" ? `\u00a0: ${file}` : "";
   if (code === "EACCES" || code === "EPERM") {
     return `droits insuffisants sur un fichier ou un dossier${where}. Lancez la commande avec l'utilisateur de l'application (« tevee » dans le guide).`;
   }
@@ -211,14 +211,14 @@ export async function toolMajor(run: RunTool, command: "pg_dump" | "pg_restore",
   const major = result?.code === 0 ? /\(PostgreSQL\) (\d+)/.exec(result.stdout)?.[1] : undefined;
   if (!major) {
     throw new BackupError(
-      `le programme « ${command} » est introuvable ou ne marche pas. Installez-le : « sudo apt install postgresql-client ».`,
+      `le programme « ${command} » est introuvable ou ne marche pas. Installez-le\u00a0: « sudo apt install postgresql-client ».`,
     );
   }
   return Number(major);
 }
 
 export function tooOldMessage(command: "pg_dump" | "pg_restore", major: number, needed: number): string {
-  return `« ${command} » est trop ancien (version ${major}, il faut la version ${needed} ou plus récente). Installez-la : « sudo apt install postgresql-client-${needed} ».`;
+  return `« ${command} » est trop ancien (version ${major}, il faut la version ${needed} ou plus récente). Installez-la\u00a0: « sudo apt install postgresql-client-${needed} ».`;
 }
 
 /** Explication d'un échec de pg_dump ou pg_restore, sans recopier son texte. */
@@ -331,9 +331,9 @@ export async function realDirectory(folder: string): Promise<string | null> {
  */
 export async function refuseRoot(folder: string, command: "sauvegarde" | "restauration", missing = false): Promise<void> {
   if (process.getuid?.() !== 0) return;
-  const wrongUser = `ne lancez pas la ${command} avec sudo : utilisez l'utilisateur de l'application (« sudo -iu tevee »).`;
+  const wrongUser = `ne lancez pas la ${command} avec sudo\u00a0: utilisez l'utilisateur de l'application (« sudo -iu tevee »).`;
   if (missing) {
-    throw new BackupError(`${wrongUser} Le dossier des fichiers (STORAGE_DIR) n'existe pas : ${folder}. Rien n'a été créé.`);
+    throw new BackupError(`${wrongUser} Le dossier des fichiers (STORAGE_DIR) n'existe pas\u00a0: ${folder}. Rien n'a été créé.`);
   }
   if ((await stat(folder)).uid !== 0) throw new BackupError(wrongUser);
 }

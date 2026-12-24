@@ -13,26 +13,26 @@ for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(name, ()
 backup({ env: process.env, signal: stop.signal })
   .then(({ folder, manifest, copied, ignored, removed, missingMedia, future, cleanupError }) => {
     const { nombre, octets } = manifest.fichiers;
-    console.log(`Sauvegarde terminée : ${folder}`);
+    console.log(`Sauvegarde terminée\u00a0: ${folder}`);
     const linked = nombre - copied.count;
-    console.log(`Base : ${formatBytes(manifest.base.octets)}. Fichiers : ${nombre} (${formatBytes(octets)}).`);
-    if (linked > 0) console.log(`${linked} fichier${plural(linked)} déjà dans la sauvegarde précédente : pas recopié${plural(linked)}.`);
+    console.log(`Base\u00a0: ${formatBytes(manifest.base.octets)}. Fichiers\u00a0: ${nombre} (${formatBytes(octets)}).`);
+    if (linked > 0) console.log(`${linked} fichier${plural(linked)} déjà dans la sauvegarde précédente\u00a0: pas recopié${plural(linked)}.`);
     if (removed > 0) console.log(`${removed} ancienne${plural(removed)} sauvegarde${plural(removed)} supprimée${plural(removed)}.`);
     if (ignored > 0) {
-      console.warn(`Attention : ${ignored} lien${plural(ignored)} ou fichier${plural(ignored)} spécia${ignored > 1 ? "ux" : "l"} de STORAGE_DIR non sauvegardé${plural(ignored)}.`);
+      console.warn(`Attention\u00a0: ${ignored} lien${plural(ignored)} ou fichier${plural(ignored)} spécia${ignored > 1 ? "ux" : "l"} de STORAGE_DIR non sauvegardé${plural(ignored)}.`);
     }
     if (missingMedia > 0) {
-      console.warn(`Attention : ${missingMedia} média${plural(missingMedia)} de la base n'${missingMedia > 1 ? "ont" : "a"} pas de fichier dans STORAGE_DIR, donc pas dans cette sauvegarde.`);
+      console.warn(`Attention\u00a0: ${missingMedia} média${plural(missingMedia)} de la base n'${missingMedia > 1 ? "ont" : "a"} pas de fichier dans STORAGE_DIR, donc pas dans cette sauvegarde.`);
     }
     if (future.length > 0) {
-      console.warn(`Attention : sauvegarde${plural(future.length)} datée${plural(future.length)} dans le futur, ni comptée${plural(future.length)} ni supprimée${plural(future.length)} : ${future.join(", ")}. Vérifiez l'heure du serveur (« timedatectl »).`);
+      console.warn(`Attention\u00a0: sauvegarde${plural(future.length)} datée${plural(future.length)} dans le futur, ni comptée${plural(future.length)} ni supprimée${plural(future.length)}\u00a0: ${future.join(", ")}. Vérifiez l'heure du serveur (« timedatectl »).`);
     }
     if (cleanupError) {
-      console.error(`Échec : la sauvegarde est faite, mais les anciennes n'ont pas pu être supprimées : ${cleanupError}`);
+      console.error(`Échec\u00a0: la sauvegarde est faite, mais les anciennes n'ont pas pu être supprimées\u00a0: ${cleanupError}`);
       process.exitCode = 1;
     }
   })
   .catch((error: unknown) => {
-    console.error("Échec de la sauvegarde :", describeBackupError(error));
+    console.error("Échec de la sauvegarde\u00a0:", describeBackupError(error));
     process.exitCode = 1;
   });

@@ -43,18 +43,18 @@ const STAGING = ".restauration-en-cours";
 const GUIDE = "Suivez docs/installation.md, « Revenir en arrière »";
 
 const INCOMPLETE =
-  "la base est restaurée, mais les fichiers remis en place ne correspondent pas à la sauvegarde (l'application tournait-elle ?). " +
-  "Ne démarrez pas l'application : arrêtez tout, puis recommencez avec une base et un dossier vides.";
+  "la base est restaurée, mais les fichiers remis en place ne correspondent pas à la sauvegarde (l'application tournait-elle\u00a0?). " +
+  "Ne démarrez pas l'application\u00a0: arrêtez tout, puis recommencez avec une base et un dossier vides.";
 
-const NOTHING_DONE = "commande interrompue : la base est restée vide et les fichiers copiés ont été retirés. Vous pouvez recommencer.";
+const NOTHING_DONE = "commande interrompue\u00a0: la base est restée vide et les fichiers copiés ont été retirés. Vous pouvez recommencer.";
 const UNKNOWN_STATE =
-  "commande interrompue à la fin, et la base ne répond plus : on ne sait pas si elle est restaurée. Les fichiers n'ont pas été mis en place. " +
-  `Ne démarrez pas l'application : créez une nouvelle base vide, puis recommencez. ${GUIDE}.`;
+  "commande interrompue à la fin, et la base ne répond plus\u00a0: on ne sait pas si elle est restaurée. Les fichiers n'ont pas été mis en place. " +
+  `Ne démarrez pas l'application\u00a0: créez une nouvelle base vide, puis recommencez. ${GUIDE}.`;
 const OTHER_CONTENT =
-  "commande interrompue. La base n'est plus vide, mais ne correspond pas à la sauvegarde : un autre programme y a écrit. Les fichiers n'ont pas été mis en place. " +
+  "commande interrompue. La base n'est plus vide, mais ne correspond pas à la sauvegarde\u00a0: un autre programme y a écrit. Les fichiers n'ont pas été mis en place. " +
   `Arrêtez l'application, créez une nouvelle base vide, puis recommencez. ${GUIDE}.`;
 const IN_PLACE_UNCHECKED =
-  "la base est restaurée et les fichiers sont en place, mais la base ne répond plus : la dernière vérification n'a pas pu se faire. " +
+  "la base est restaurée et les fichiers sont en place, mais la base ne répond plus\u00a0: la dernière vérification n'a pas pu se faire. " +
   "Ne recommencez pas. Vérifiez que PostgreSQL est démarré, puis lancez « npm run db:migrate » avant de démarrer l'application.";
 
 export interface RestoreResult {
@@ -81,16 +81,16 @@ export interface RestoreOptions {
 /** Vérifie la sauvegarde elle-même, sans rien écrire. */
 async function checkBackup(folder: string | undefined, signal?: AbortSignal) {
   if (!folder) {
-    throw new BackupError("indiquez le dossier de la sauvegarde : npm run restore -- /chemin/de/la/sauvegarde --force-postgres");
+    throw new BackupError("indiquez le dossier de la sauvegarde\u00a0: npm run restore -- /chemin/de/la/sauvegarde --force-postgres");
   }
   const source = await realDirectory(path.resolve(folder));
-  if (!source) throw new BackupError(`le dossier de sauvegarde est introuvable : ${path.resolve(folder)}.`);
+  if (!source) throw new BackupError(`le dossier de sauvegarde est introuvable\u00a0: ${path.resolve(folder)}.`);
   const manifest = await readManifest(source);
   if (!manifest) {
-    throw new BackupError(`ce dossier n'est pas une sauvegarde complète (fichier de contrôle absent ou illisible) : ${source}.`);
+    throw new BackupError(`ce dossier n'est pas une sauvegarde complète (fichier de contrôle absent ou illisible)\u00a0: ${source}.`);
   }
   const damaged = (what: string) =>
-    new BackupError(`cette sauvegarde est abîmée (${what}) : rien n'a été restauré. Prenez une autre sauvegarde.`);
+    new BackupError(`cette sauvegarde est abîmée (${what})\u00a0: rien n'a été restauré. Prenez une autre sauvegarde.`);
   const dump = path.join(source, DUMP_FILE);
   const info = await lstat(dump).catch(() => null);
   if (!info?.isFile() || info.size !== manifest.base.octets || (await sha256File(dump, signal)) !== manifest.base.sha256) {
@@ -119,7 +119,7 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
   const existed = (await lstat(configured).catch(() => null)) !== null;
   const parent = await realDirectory(existed ? configured : path.dirname(configured));
   if (!parent) {
-    throw new BackupError(`le dossier des fichiers (STORAGE_DIR) n'existe pas et ne peut pas être créé : ${configured}. ${GUIDE}.`);
+    throw new BackupError(`le dossier des fichiers (STORAGE_DIR) n'existe pas et ne peut pas être créé\u00a0: ${configured}. ${GUIDE}.`);
   }
   await refuseRoot(existed ? parent : configured, "restauration", !existed);
   const storageDir = existed ? parent : path.join(parent, path.basename(configured));
@@ -134,7 +134,7 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
       const names = existed ? await readdir(storageDir) : [];
       if (names.some((name) => name !== STAGING && !isSystemFolder(name))) {
         throw new BackupError(
-          `le dossier des fichiers (STORAGE_DIR) n'est pas vide : ${storageDir}. Rien n'a été modifié. ` +
+          `le dossier des fichiers (STORAGE_DIR) n'est pas vide\u00a0: ${storageDir}. Rien n'a été modifié. ` +
             `Renommez-le et créez-en un vide, puis recommencez. ${GUIDE}.`,
         );
       }
@@ -160,7 +160,7 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
     const available = await free(existed ? storageDir : parent);
     if (available < bytes) {
       throw new BackupError(
-        `pas assez de place pour les fichiers : il faut ${formatBytes(bytes)}, il reste ${formatBytes(available)}. Rien n'a été modifié.`,
+        `pas assez de place pour les fichiers\u00a0: il faut ${formatBytes(bytes)}, il reste ${formatBytes(available)}. Rien n'a été modifié.`,
       );
     }
     signal?.throwIfAborted();
@@ -209,13 +209,13 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
       const after = await inspect(url).catch(() => null);
       const state =
         after?.objects === 0
-          ? "La base est restée vide : vous pouvez recommencer."
+          ? "La base est restée vide\u00a0: vous pouvez recommencer."
           : "Avant de recommencer, vérifiez que la base est vide (ou créez-en une nouvelle).";
       // Sauvegarde d'avant T71 : la version de son serveur n'est pas connue, seulement celle de pg_dump.
       const newest = Math.max(manifest.versionPgDump, toolVersion);
       const version =
         newest > target.serverMajor
-          ? ` La sauvegarde ou « pg_restore » vient de PostgreSQL ${newest}, plus récent que ce serveur (${target.serverMajor}) : c'est peut-être la cause.`
+          ? ` La sauvegarde ou « pg_restore » vient de PostgreSQL ${newest}, plus récent que ce serveur (${target.serverMajor})\u00a0: c'est peut-être la cause.`
           : "";
       throw new BackupError(`${describeToolFailure("pg_restore", result)}${version} ${state}`);
     }

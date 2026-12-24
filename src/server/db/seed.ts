@@ -64,7 +64,7 @@ export async function seed(url: string | undefined = process.env.DATABASE_URL, o
   const isPglite = resolveDatabaseTarget(url).kind === "pglite";
   if (!isPglite && !options.forcePostgres) {
     throw new Error(
-      "Refusé : DATABASE_URL ne désigne pas une base PGlite. Les données de démonstration ne vont jamais dans une vraie base sans le drapeau --force-postgres.",
+      "Refusé\u00a0: DATABASE_URL ne désigne pas une base PGlite. Les données de démonstration ne vont jamais dans une vraie base sans le drapeau --force-postgres.",
     );
   }
   ensurePgliteParentDir(url);

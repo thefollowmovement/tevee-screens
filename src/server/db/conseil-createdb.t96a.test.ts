@@ -47,9 +47,9 @@ describe("conseils createdb complets", () => {
 
   it("encodage non UTF8 (T97a) : même commande et mêmes précisions que le conseil LC_CTYPE", () => {
     expect(databaseProblemMessage({ kind: "encoding", encoding: "LATIN1" })).toBe(
-      "base en LATIN1 et non en UTF8 : la recherche de la médiathèque ne marchera pas. " +
+      "base en LATIN1 et non en UTF8\u00a0: la recherche de la médiathèque ne marchera pas. " +
         "Créez une base en UTF8 avec « createdb --template=template0 --encoding=UTF8 --lc-ctype=C.UTF-8 <nom_de_la_nouvelle_base> » " +
-        "(remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer ; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), " +
+        "(remplacez <nom_de_la_nouvelle_base> par le nom de la base à créer\u00a0; fr_FR.UTF-8 convient aussi à la place de C.UTF-8, si le serveur la connaît), " +
         "puis restaurez-y une sauvegarde (guide d'installation, « Revenir en arrière »).",
     );
     const libc = databaseProblemMessage({ kind: "uppercase", setting: "C" });

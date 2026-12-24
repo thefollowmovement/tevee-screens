@@ -209,7 +209,7 @@ describe("lignes du journal", () => {
     ]) {
       const lines = compatibilityLogLines({ ok: false, error });
       expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatch(/^impossible de vérifier que la base convient à la recherche de la médiathèque : /);
+      expect(lines[0]).toMatch(/^impossible de vérifier que la base convient à la recherche de la médiathèque\u00a0: /);
       expect(lines[0]).not.toMatch(INVISIBLE);
       expect(lines[0]).not.toContain("Secret-Factice");
       expect(lines[0].length).toBeLessThan(400);
@@ -318,7 +318,7 @@ describe.skipIf(!POSTGRES_BIN)("vrai PostgreSQL : cas limites", () => {
     expect(state.status).toBe("current");
     expect(state.compatibility?.ok).toBe(false);
     const lines = compatibilityLogLines(state.compatibility);
-    expect(lines).toEqual([expect.stringMatching(/^impossible de vérifier .*médiathèque : droits insuffisants \(code 42501\)/)]);
+    expect(lines).toEqual([expect.stringMatching(/^impossible de vérifier .*médiathèque\u00a0: droits insuffisants \(code 42501\)/)]);
     expect(lines[0]).not.toMatch(/MotDePasseFactice|gerant_base|127\.0\.0\.1/);
   });
 });

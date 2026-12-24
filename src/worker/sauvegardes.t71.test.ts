@@ -29,7 +29,7 @@ afterAll(closeSharedDatabase);
 
 const deps = (): WorkerDeps => ({ ...b.deps, now: () => now });
 const seen = (lastAt: Date | null, more: Partial<BackupsSeen> = {}) => async (): Promise<BackupsSeen> => ({ lastAt, future: 0, unreadable: 0, running: false, ...more });
-const illisible = async () => Promise.reject(new BackupError(`ce dossier n'existe pas : ${DIR}`));
+const illisible = async () => Promise.reject(new BackupError(`ce dossier n'existe pas\u00a0: ${DIR}`));
 const later = (hours: number) => (now = new Date(now.getTime() + hours * H));
 const rows = () => b.handle.db.select().from(alerts).orderBy(alerts.createdAt, alerts.id);
 const resolved = async () => (await rows()).map((a) => a.resolved);
@@ -99,7 +99,7 @@ describe("alerte « pas de sauvegarde récente »", () => {
     const d = deps();
     await checkBackups(d, illisible);
     await checkBackups(d, illisible);
-    expect(await state()).toMatchObject({ backupStatus: "unreadable", backupLastAt: last, backupError: `ce dossier n'existe pas : ${DIR}` });
+    expect(await state()).toMatchObject({ backupStatus: "unreadable", backupLastAt: last, backupError: `ce dossier n'existe pas\u00a0: ${DIR}` });
     expect(await rows()).toHaveLength(0);
     expect(b.logs.filter((l) => /illisible/.test(l.message))).toHaveLength(1);
     later(25);

@@ -112,7 +112,7 @@ describe("dépôt : garde avant toute lecture", () => {
       expect(await databaseCompatibilityRepository(db).problems(ADMIN)).toEqual([]);
       const lines = warn.mock.calls.map((c) => String(c[0]));
       expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatch(/^Vue d'ensemble admin : impossible de vérifier que la base convient à la recherche de la médiathèque : /);
+      expect(lines[0]).toMatch(/^Vue d'ensemble admin : impossible de vérifier que la base convient à la recherche de la médiathèque\u00a0: /);
       expect(lines[0]).not.toMatch(INVISIBLE);
       expect(lines[0]).not.toContain("Secret-Factice");
     } finally {

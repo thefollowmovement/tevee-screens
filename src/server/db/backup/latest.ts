@@ -22,16 +22,16 @@ export interface BackupsSeen {
 
 /** Lève si le dossier est absent ou illisible : jamais « aucune sauvegarde » à la place. */
 export async function readBackups(configured: string, now: Date): Promise<BackupsSeen> {
-  if (!path.isAbsolute(configured)) throw new BackupError(`BACKUP_DIR doit être un chemin complet, qui commence par « / » : ${configured}`);
+  if (!path.isAbsolute(configured)) throw new BackupError(`BACKUP_DIR doit être un chemin complet, qui commence par « / »\u00a0: ${configured}`);
   const folder = await realDirectory(configured);
-  if (!folder) throw new BackupError(`ce dossier n'existe pas : ${configured}`);
+  if (!folder) throw new BackupError(`ce dossier n'existe pas\u00a0: ${configured}`);
 
   const entries = (await readdir(folder, { withFileTypes: true })).filter((entry) => entry.isDirectory());
   const backups = await listBackups(folder);
   const past = backups.filter((item) => !isFutureBackup(item, now));
   const unreadable = entries.filter((entry) => isBackupName(entry.name)).length - backups.length;
   if (backups.length === 0 && unreadable > 0) {
-    throw new BackupError(`aucun fichier de contrôle lisible dans les sauvegardes de ${configured} (une sauvegarde lancée avec sudo ?)`);
+    throw new BackupError(`aucun fichier de contrôle lisible dans les sauvegardes de ${configured} (une sauvegarde lancée avec sudo\u00a0?)`);
   }
   const last = past.at(-1);
   let running = false;

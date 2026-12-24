@@ -7,12 +7,12 @@ seed(process.env.DATABASE_URL, { forcePostgres: process.argv.includes("--force-p
   .then(({ clients, demoPasswords }) => {
     console.log(`Données de démonstration prêtes (${clients} clients).`);
     if (demoPasswords) {
-      console.log("Comptes de démonstration (local uniquement) : voir le README, section « Comptes de démonstration ».");
+      console.log("Comptes de démonstration (local uniquement)\u00a0: voir le README, section « Comptes de démonstration ».");
     } else {
-      console.log("Base PostgreSQL : aucun mot de passe de démonstration posé. Créez un admin avec « npm run create-admin ».");
+      console.log("Base PostgreSQL\u00a0: aucun mot de passe de démonstration posé. Créez un admin avec « npm run create-admin ».");
     }
   })
   .catch((error: unknown) => {
-    console.error("Échec du chargement des données de démonstration :", error instanceof Error ? error.message : error);
+    console.error("Échec du chargement des données de démonstration\u00a0:", error instanceof Error ? error.message : error);
     process.exitCode = 1;
   });
