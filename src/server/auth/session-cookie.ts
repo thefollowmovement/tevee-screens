@@ -42,7 +42,7 @@ async function rewrite(
     try {
       store.set(name, value, options);
     } catch {
-      console.error(`Connexion : impossible ${failure} le cookie « ${name} » dans la réponse.`);
+      console.error(`Connexion\u00a0: impossible ${failure} le cookie « ${name} » dans la réponse.`);
     }
   }
 }

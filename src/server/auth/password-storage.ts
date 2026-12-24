@@ -22,7 +22,7 @@ export async function hidingHash<T>(write: () => PromiseLike<T>): Promise<T> {
       code = (e as { code?: unknown }).code;
     }
     throw Object.assign(
-      new Error("Enregistrement du mot de passe impossible : erreur de la base de données."),
+      new Error("Enregistrement du mot de passe impossible\u00a0: erreur de la base de données."),
       typeof code === "string" ? { code } : {},
     );
   }

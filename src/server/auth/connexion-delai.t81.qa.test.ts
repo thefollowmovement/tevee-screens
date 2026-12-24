@@ -233,8 +233,8 @@ describe.skipIf(!url)("QA T81 — vrai PostgreSQL (TEST_POSTGRES_URL) : requête
     await hold("lock table sessions in access exclusive mode");
     expect(await service.getSession(headers)).toBeNull();
     await service.signOut(headers);
-    expect(logged()).toContain("INTERNAL_SERVER_ERROR — cause : QUERY_TIMEOUT");
-    expect(logged()).toContain("Failed to read session from database — cause : QUERY_TIMEOUT");
+    expect(logged()).toContain("INTERNAL_SERVER_ERROR — cause\u00a0: QUERY_TIMEOUT");
+    expect(logged()).toContain("Failed to read session from database — cause\u00a0: QUERY_TIMEOUT");
     for (const secret of [row!.token, EMAIL, PASSWORD]) expect(logged()).not.toContain(secret);
     await releaseAndSettle();
     await service.signOut(headers);

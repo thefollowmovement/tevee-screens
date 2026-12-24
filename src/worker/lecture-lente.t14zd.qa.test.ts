@@ -132,7 +132,7 @@ describe("app (instrumentation)", () => {
     banc.reglages = () => Promise.reject(Object.assign(new Error("x"), { code: "XX000" }));
     expect(await appDemarre()).not.toHaveBeenCalled();
     expect(erreurs).toEqual([]);
-    expect(avertissements).toEqual([expect.stringMatching(/^Attention : impossible de vérifier que la base convient .*erreur inattendue .*\(code XX000\)/)]);
+    expect(avertissements).toEqual([expect.stringMatching(/^Attention\u00a0: impossible de vérifier que la base convient .*erreur inattendue .*\(code XX000\)/)]);
   });
 
   it("réglages qui ne répondent jamais : l'app démarre quand même (jamais d'arrêt)", async () => {

@@ -58,7 +58,7 @@ export function databaseCompatibilityRepository(db: Database, timeoutMs: number 
       if (attempt > lastSuccess && !failing) {
         failing = true;
         const [line] = compatibilityLogLines(check);
-        console.warn(`Vue d'ensemble admin : ${line}`);
+        console.warn(`Vue d'ensemble admin\u00a0: ${line}`);
       }
       return [];
     },

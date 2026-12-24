@@ -46,7 +46,7 @@ describe("vraie erreur de Drizzle sans code, valeurs qui imitent une pile", () =
       down.repair();
       expect(everything(error)).toMatch(/temoin/i); // le piège est bien là
       const thrown = actionFailure("Création d'un client", error);
-      expect((thrown as Error).message).toMatch(/^Création d'un client impossible : [A-Za-z]*(Error|inconnue)( \(src\/[\w./-]+:\d+\))?\.$/);
+      expect((thrown as Error).message).toMatch(/^Création d'un client impossible\u00a0: [A-Za-z]*(Error|inconnue)( \(src\/[\w./-]+:\d+\))?\.$/);
       expect(everything(thrown)).not.toMatch(/temoin|Failed query|params/i);
       expect(Object.getOwnPropertyNames(thrown).sort()).toEqual(["message", "stack"]);
     }
@@ -122,7 +122,7 @@ describe("causes : navigation gardée, donnée jamais", () => {
     const start = Date.now();
     for (const error of [chain(50_000), self, entry]) {
       expect(everything(actionFailure("Essai", error))).not.toContain("temoin@");
-      expect((actionFailure("Essai", error) as Error).message).toMatch(/^Essai impossible : Error \(/);
+      expect((actionFailure("Essai", error) as Error).message).toMatch(/^Essai impossible\u00a0: Error \(/);
     }
     expect(Date.now() - start).toBeLessThan(5000);
   });
@@ -139,7 +139,7 @@ describe("causes : navigation gardée, donnée jamais", () => {
   ])("valeur levée étrange (%s) : remplacée", (_case, value) => {
     const thrown = actionFailure("Essai", value);
     expect(thrown).toBeInstanceOf(Error);
-    expect((thrown as Error).message).toMatch(new RegExp(String.raw`^Essai impossible : (inconnue|Error( \(${HERE}\))?)\.$`));
+    expect((thrown as Error).message).toMatch(new RegExp(String.raw`^Essai impossible\u00a0: (inconnue|Error( \(${HERE}\))?)\.$`));
     expect(everything(thrown)).not.toMatch(/temoin/);
   });
 });

@@ -171,7 +171,7 @@ export function createAuthService(deps: {
       await remove().catch(remove);
     } catch (error) {
       console.error(
-        "Connexion : la session refusée n'a pas pu être supprimée ; elle reste en base jusqu'à son expiration, son cookie est effacé de la réponse.",
+        "Connexion\u00a0: la session refusée n'a pas pu être supprimée\u00a0; elle reste en base jusqu'à son expiration, son cookie est effacé de la réponse.",
       );
       throw error;
     }
@@ -413,7 +413,7 @@ export function createAuthService(deps: {
         // Lue avant, pour savoir ensuite si le mot de passe a changé pendant la connexion (T78).
         hashBefore = await readPasswordHashByEmail(db, email);
       } catch {
-        console.error("Connexion : base de données injoignable avant la vérification du mot de passe.");
+        console.error("Connexion\u00a0: base de données injoignable avant la vérification du mot de passe.");
         return unavailable;
       }
       let result;
@@ -439,7 +439,7 @@ export function createAuthService(deps: {
         // d'être effacé de la réponse ; si la session n'a pas pu être supprimée,
         // `dropCreatedSession` l'a noté. Pas le détail de l'erreur : il peut
         // contenir le jeton de la session.
-        console.error("Connexion : base de données injoignable pendant la relecture du mot de passe ; connexion refusée, cookie de la session effacé.");
+        console.error("Connexion\u00a0: base de données injoignable pendant la relecture du mot de passe\u00a0; connexion refusée, cookie de la session effacé.");
         return unavailable;
       }
       if (!kept) return invalid;
@@ -454,7 +454,7 @@ export function createAuthService(deps: {
             // connexion, mais il doit laisser une trace.
             await leaveClientSpace(previous, "nouvelle connexion").catch((error: unknown) => {
               console.error(
-                `Connexion : impossible de fermer l'espace client de la session précédente (${previous.sessionId}). Cause : ${safeErrorLabel(error)}.`,
+                `Connexion\u00a0: impossible de fermer l'espace client de la session précédente (${previous.sessionId}). Cause\u00a0: ${safeErrorLabel(error)}.`,
               );
             });
           }
@@ -467,7 +467,7 @@ export function createAuthService(deps: {
         // better-auth relit la session de l'appareil : même réponse
         // « réessayez », jamais une page d'erreur, et la nouvelle session est
         // retirée (l'essai reste compté). Pas le détail de l'erreur (jeton).
-        console.error("Connexion : base de données injoignable après la relecture du mot de passe ; connexion refusée, cookie de la session effacé.");
+        console.error("Connexion\u00a0: base de données injoignable après la relecture du mot de passe\u00a0; connexion refusée, cookie de la session effacé.");
         // Suppression ratée deux fois : déjà notée par `dropCreatedSession`.
         await dropCreatedSession(created).catch(() => undefined);
         return unavailable;

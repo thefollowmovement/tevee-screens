@@ -409,7 +409,7 @@ describe("T84a — base en panne pendant une page ou une route : aucune donnée 
             expect(error, where).toBeInstanceOf(Error);
             const { message, stack } = error as Error;
             // Quoi (nature de la requête, tables), quel code, et où dans notre code.
-            expect(message, where).toMatch(/^(Requête à la base \((select|insert|update|delete) [a-z_, ]+\)|Requête à la base \(transaction\)|Lecture de la session) impossible : ECONNREFUSED\.$/);
+            expect(message, where).toMatch(/^(Requête à la base \((select|insert|update|delete) [a-z_, ]+\)|Requête à la base \(transaction\)|Lecture de la session) impossible\u00a0: ECONNREFUSED\.$/);
             expect(stack!.replaceAll("errors-without-data", ""), where).toMatch(/\/src\/(app|server)\/[^\n]+\.tsx?:\d+/);
           }
         }

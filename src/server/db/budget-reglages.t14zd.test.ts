@@ -104,7 +104,7 @@ describe("démarrage de l'app", () => {
     const warn = vi.fn();
     const { ms } = await chrono(() => exitOnOutdatedDatabase(exit, warn, retry));
     expect(exit).not.toHaveBeenCalled();
-    expect(warn.mock.calls).toEqual([[expect.stringMatching(/^Attention : impossible de vérifier que la base convient à la recherche/)]]);
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/^Attention\u00a0: impossible de vérifier que la base convient à la recherche/)]]);
     expect(ms).toBeLessThan(retry.attemptMs + MARGE);
   });
 

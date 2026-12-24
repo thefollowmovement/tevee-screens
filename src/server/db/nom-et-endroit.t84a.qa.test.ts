@@ -95,7 +95,7 @@ describe("QA T84a — nom gardé d'une erreur sans code", () => {
       const label = `${name} (src/server/db/nom-et-endroit.t84a.qa.test.ts:${line})`;
       // Relue sur l'erreur remplacée, comme dans les actions et nos lignes de journal.
       expect(safeErrorLabel(error), form).toBe(label);
-      expect(error.message, form).toBe(`Requête à la base (select users) impossible : ${label}.`);
+      expect(error.message, form).toBe(`Requête à la base (select users) impossible\u00a0: ${label}.`);
     }
   });
 
@@ -128,7 +128,7 @@ describe("QA T84a — nom gardé d'une erreur sans code", () => {
 
   it("avec un code : le code seul, sans nom ajouté", async () => {
     const error = await failure(() => read(f.handle.db, Object.assign(new RangeError(SECRET), { code: "23505" })));
-    expect(error.message).toBe("Requête à la base (select users) impossible : 23505.");
+    expect(error.message).toBe("Requête à la base (select users) impossible\u00a0: 23505.");
     expect(Object.hasOwn(error, "name")).toBe(false);
     expect(error).toMatchObject({ code: "23505" });
   });

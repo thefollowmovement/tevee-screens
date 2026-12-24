@@ -53,7 +53,7 @@ function withoutData(what: string, error: unknown, guard: (...args: never[]) => 
   const name = [error, errorField(error, "cause")].map(safeErrorName).find((found) => found !== "Error" && found !== "inconnue");
   if (code === null && name !== undefined) Object.defineProperty(failure, "name", { value: name });
   Error.captureStackTrace(failure, guard);
-  failure.message = `${start} : ${code ?? safeErrorLabel(failure)}.`;
+  failure.message = `${start}\u00a0: ${code ?? safeErrorLabel(failure)}.`;
   // Une seconde fois : la pile s'ouvre par le message.
   Error.captureStackTrace(failure, guard);
   return Object.assign(failure, codesOf(error));

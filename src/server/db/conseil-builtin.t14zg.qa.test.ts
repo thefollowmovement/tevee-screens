@@ -245,7 +245,7 @@ describe("démarrage de l'app : mêmes lignes builtin", () => {
       error.mockRestore();
     }
     expect(warn).toHaveLength(3);
-    expect(warn[2]).toBe(`Attention : ${builtinC("c")}`);
+    expect(warn[2]).toBe(`Attention\u00a0: ${builtinC("c")}`);
   });
 
   it("libc en locale C : ligne libc exacte, mot pour mot", async () => {
@@ -253,6 +253,6 @@ describe("démarrage de l'app : mêmes lignes builtin", () => {
     lireEtat.mockResolvedValue(etat(databaseProblems({ version: "160004", encoding: "UTF8", ctype: "C", provider: "c", locale: null })));
     const warn: string[] = [];
     await exitOnOutdatedDatabase(vi.fn(), (m) => void warn.push(m), { totalMs: 200, attemptMs: 50, pauseMs: 20 });
-    expect(warn).toEqual([`Attention : ${libcC("C")}`]);
+    expect(warn).toEqual([`Attention\u00a0: ${libcC("C")}`]);
   });
 });

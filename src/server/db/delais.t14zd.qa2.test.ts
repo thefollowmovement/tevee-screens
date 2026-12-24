@@ -177,7 +177,7 @@ describe("réponses tardives (vrais minuteurs)", () => {
     await exitOnOutdatedDatabase(exit, warn, { totalMs: 1_000, attemptMs: 150, pauseMs: 20 });
     expect(Date.now() - debut).toBeLessThan(150 + MARGE);
     expect(exit).not.toHaveBeenCalled();
-    expect(warn.mock.calls).toEqual([[expect.stringMatching(/^Attention : impossible de vérifier que la base convient/)]]);
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/^Attention\u00a0: impossible de vérifier que la base convient/)]]);
     await attendre(250);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(rejetsNonRattrapes).toEqual([]);

@@ -72,7 +72,7 @@ export function safeErrorLabel(error: unknown): string {
 
 /** Erreur à lever à la place de `error` quand Next va l'écrire au journal : ni message, ni pile, ni cause d'origine (T83b). */
 export function safeFailure(what: string, error: unknown): Error {
-  return new Error(`${what} impossible : ${safeErrorLabel(error)}.`);
+  return new Error(`${what} impossible\u00a0: ${safeErrorLabel(error)}.`);
 }
 
 /**
@@ -97,7 +97,7 @@ const KNOWN_TEXTS: ReadonlySet<unknown> = new Set([
 export function logBetterAuth(level: "debug" | "info" | "warn" | "error", message: unknown, ...args: unknown[]): void {
   const text = KNOWN_TEXTS.has(message) ? String(message) : "message masqué (texte non prévu, il peut contenir une donnée)";
   const error = [message, ...args].find(isError);
-  const line = `Connexion (better-auth, ${level}) : ${text}${error === undefined ? "" : ` — cause : ${safeErrorLabel(error)}`}`;
+  const line = `Connexion (better-auth, ${level})\u00a0: ${text}${error === undefined ? "" : ` — cause\u00a0: ${safeErrorLabel(error)}`}`;
   if (level === "error") console.error(line);
   else if (level === "warn") console.warn(line);
   else console.log(line);

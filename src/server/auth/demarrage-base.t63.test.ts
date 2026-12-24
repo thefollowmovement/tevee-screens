@@ -54,7 +54,7 @@ describe("démarrage de l'app", () => {
   it("base plus récente : avertissement seulement", async () => {
     lireEtat.mockResolvedValue({ status: "newer" });
     expect(await verifier()).not.toHaveBeenCalled();
-    expect(avertissements).toEqual([`Attention : ${NEWER_DATABASE_MESSAGE}`]);
+    expect(avertissements).toEqual([`Attention\u00a0: ${NEWER_DATABASE_MESSAGE}`]);
   });
 
   it("base injoignable : plusieurs essais bornés, puis avertissement sans l'adresse et démarrage", async () => {

@@ -36,11 +36,11 @@ export function exitOnInvalidConfig(
     readMediaToolPaths(process.env); // T14e : FFMPEG_PATH / FFPROBE_PATH invalides
     readStorageLimits(process.env); // T66 : STORAGE_LOW_FREE_MB / STORAGE_RESERVE_MB invalides
   } catch (error) {
-    console.error(`Configuration invalide, le serveur ne démarre pas : ${error instanceof Error ? error.message : error}`);
+    console.error(`Configuration invalide, le serveur ne démarre pas\u00a0: ${error instanceof Error ? error.message : error}`);
     exit(1);
     return false;
   }
-  for (const message of authConfigWarnings()) warn(`Attention : ${message}`);
+  for (const message of authConfigWarnings()) warn(`Attention\u00a0: ${message}`);
   return true;
 }
 
@@ -72,15 +72,15 @@ export async function exitOnOutdatedDatabase(
         exit(1);
         return;
       }
-      if (state.status === "newer") warn(`Attention : ${NEWER_DATABASE_MESSAGE}`);
+      if (state.status === "newer") warn(`Attention\u00a0: ${NEWER_DATABASE_MESSAGE}`);
       // T14zd : base peu compatible avec la recherche de la médiathèque → une
       // ligne par problème, jamais d'arrêt (une recherche cassée vaut mieux
       // qu'une app arrêtée).
-      for (const line of compatibilityLogLines(state.compatibility)) warn(`Attention : ${line}`);
+      for (const line of compatibilityLogLines(state.compatibility)) warn(`Attention\u00a0: ${line}`);
       return;
     } catch (error) {
       if (!isDatabaseUnreachable(error) || Date.now() + retry.pauseMs >= deadline) {
-        warn(`Attention : impossible de vérifier que la base est à jour, ${describeDatabaseError(error)} Le serveur démarre quand même.`);
+        warn(`Attention\u00a0: impossible de vérifier que la base est à jour, ${describeDatabaseError(error)} Le serveur démarre quand même.`);
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, retry.pauseMs));

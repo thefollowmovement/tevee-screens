@@ -133,7 +133,7 @@ describe("T04 tour 3 : avertissement au démarrage si TRUSTED_PROXY_HOPS=0 en pr
     const { register } = await import("@/instrumentation");
     await register(exit);
     expect(exit).not.toHaveBeenCalled();
-    expect(String(warn.mock.calls.at(-1)?.[0])).toMatch(/Attention : TRUSTED_PROXY_HOPS=0/);
+    expect(String(warn.mock.calls.at(-1)?.[0])).toMatch(/Attention\u00a0: TRUSTED_PROXY_HOPS=0\u00a0: l'adresse IP des visiteurs est inconnue\./);
     warn.mockClear();
     vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
     await register(exit);
