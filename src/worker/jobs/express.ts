@@ -53,7 +53,6 @@
 // rien ne change (une diffusion suivante s'en servira). Une nouvelle demande
 // (annulation, remplacement) pendant l'attente rend la tâche à la file
 // générale aussitôt. Ménage des versions longues après chaque retrait.
-import { isDeepStrictEqual } from "node:util";
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   AccessDeniedError,
@@ -109,11 +108,23 @@ import {
   type Ownership,
 } from "./fullscreen-content";
 import { isJobClientActive } from "./client-active";
-import { MediaConvertingError, MediaTooLargeError, waitForMedia } from "./media-ready";
+import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { EXPRESS_VIDEO_KEY } from "./queues";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { ignoredTeamText, KEPT_OLD_CONTENT, KEPT_OLD_SCREENS } from "./schedule-check";
-import { cleanUnusedVideoLoops, ensureVideoLoop, findVideoLoop, wantsVideoLoop, type VideoLoopOptions } from "./video-loop";
+import type { VideoLoopOptions } from "./video-loop";
+import {
+  buildLoopPass,
+  chooseLoop,
+  cleanLoopsQuietly,
+  clearLoopMark,
+  isLoopVideoPass,
+  readLoopMark,
+  sameLoopRequests,
+  toLoopQueue,
+  withLoopFallback,
+  type LoopPassMark,
+} from "./video-loop-pass";
 
 export { EXPRESS_MESSAGES };
 
@@ -496,132 +507,39 @@ async function targets(c: Ctx, screenIds: string[]) {
 /** T19b1 : message de la tâche entre les deux files (jamais montré : la diffusion est déjà « en cours »). */
 export const EXPRESS_PREPARING_LOOP = "Diffusion lancée\u00a0; version longue de la vidéo en préparation.";
 
-/** T19b1 : marque `EXPRESS_VIDEO_KEY` du payload (voir queues.ts). */
-interface ExpressVideoMark {
-  step: "build" | "done";
-  mediaId: string;
-  requests: unknown;
-}
-
-function videoMark(run: JobRun): ExpressVideoMark | null {
-  const value = run.job.payload[EXPRESS_VIDEO_KEY];
-  if (typeof value !== "object" || value === null) return null;
-  const { step, mediaId, requests } = value as Record<string, unknown>;
-  if ((step !== "build" && step !== "done") || typeof mediaId !== "string") return null;
-  return { step, mediaId, requests: requests ?? null };
-}
-
-const sameRequests = (mark: ExpressVideoMark, requests: unknown) => isDeepStrictEqual(mark.requests, requests ?? null);
-
-/** Change la tâche de file (T54) : reprise immédiate, aucun essai compté. */
-function toQueue(mark: ExpressVideoMark): JobOutcome {
-  return { status: "waiting", message: EXPRESS_PREPARING_LOOP, retryInMs: 0, payloadKey: { key: EXPRESS_VIDEO_KEY, value: mark } };
-}
-
-/**
- * T19b1 : ce que montre la diffusion. `loop` : version longue existante et
- * prête dans Xibo (sinon null : l'original) ; `build` : il faudrait la
- * fabriquer (pas encore faite, et pas déjà tentée par cette tâche). Ne fabrique
- * rien, n'attend jamais (version longue en conversion → l'original). Toute
- * erreur → l'original (journal du worker) : la version longue ne bloque jamais.
- *
- * Jamais deux fois la même marque « à fabriquer » (sinon la tâche tournerait
- * sans fin dans la file générale) : déjà une marque pour ce média → pas de
- * fabrication, sauf marque « à fabriquer » dont les demandes ont changé
- * (nouvelle demande arrivée pendant l'attente : la nouvelle marque, à jour,
- * est prise par la file vidéo ; borné par le nombre de demandes).
- */
-async function chooseContent(
-  c: Ctx,
-  m: Media,
-  mark: ExpressVideoMark | null,
-  requests: unknown,
-): Promise<{ loop: number | null; build: boolean }> {
-  // Une diffusion n'a qu'un visuel, jamais de durée choisie : la règle de T19a.
-  if (!wantsVideoLoop([{ media: m, durationSeconds: null }])) return { loop: null, build: false };
-  let found: Awaited<ReturnType<typeof findVideoLoop>>;
-  try {
-    found = await findVideoLoop(c.run, c.xibo, m, c.options);
-  } catch (error) {
-    warnOf(c)(`version longue du média ${m.id} non recherchée (${logError(error)})\u00a0; fichier d'origine diffusé.`);
-    return { loop: null, build: false };
-  }
-  if ("loop" in found) return { loop: found.loop, build: false };
-  const marked = mark?.mediaId === m.id && (mark.step === "done" || sameRequests(mark, requests));
-  return { loop: null, build: !marked };
-}
-
-/**
- * T19b1 : contenu plein écran avec la version longue `loop` si elle est
- * donnée. Toute erreur de Xibo pendant sa mise en place (pas prête, trop
- * grande, refusée, introuvable — supprimée à la main —, panne, délai) →
- * l'original (journal du worker) : la version longue ne fait jamais échouer
- * la diffusion. Si l'original échoue aussi, l'erreur d'origine remonte
- * (nouvel essai habituel). Le nouveau widget est ajouté avant le retrait de
- * l'ancien (fullscreen-content.ts) : la playlist n'est jamais vide.
- */
+/** T19b1 : contenu plein écran avec la version longue `loop` si elle est donnée (repli sur l'original : video-loop-pass.ts). */
 async function ensureContent(c: Ctx, original: number, loop: number | null) {
-  if (loop === null) return ensureLayout(c, original);
-  try {
-    return await ensureLayout(c, loop, original);
-  } catch (error) {
-    const notReady = (error instanceof MediaConvertingError || error instanceof MediaTooLargeError) && error.xiboMediaId === loop;
-    if (!notReady && !(error instanceof XiboError)) throw error;
-    warnOf(c)(`version longue ${loop} non utilisable dans Xibo (${logError(error)})\u00a0; fichier d'origine diffusé.`);
-    try {
-      return await ensureLayout(c, original);
-    } catch (fallbackError) {
-      warnOf(c)(`fichier d'origine ${original} non remis en place (${logError(fallbackError)}).`);
-      throw error;
-    }
-  }
+  return withLoopFallback(original, loop, (xiboMediaId) => ensureLayout(c, xiboMediaId, original), warnOf(c));
 }
 
 /**
  * T19b1 : passage dans la file vidéo (diffusion déjà lancée avec l'original) :
- * fabrique et envoie la version longue (`ensureVideoLoop`, T19a), sans rien
- * changer à la diffusion, puis rend la tâche à la file générale. Diffusion
- * plus à l'antenne, client désactivé, visuel supprimé : rien n'est fabriqué.
- * Toute erreur est notée au journal du worker et ne fait jamais échouer la
- * tâche (la diffusion garde l'original, pas de nouvel essai).
+ * fabrique et envoie la version longue (`buildLoopPass`), sans rien changer à
+ * la diffusion, puis rend la tâche à la file générale. Diffusion plus à
+ * l'antenne, client désactivé, visuel supprimé : rien n'est fabriqué.
  */
-async function videoPass(c: Ctx, mark: ExpressVideoMark | null, now: Date): Promise<JobOutcome> {
+async function videoPass(c: Ctx, mark: LoopPassMark | null, now: Date): Promise<JobOutcome> {
   const { run } = c;
-  try {
-    if (isLive(c.broadcast, now) && (await isJobClientActive(run))) {
+  await buildLoopPass(
+    run,
+    c.xibo,
+    c.broadcast.mediaId,
+    async () => {
+      if (!isLive(c.broadcast, now) || !(await isJobClientActive(run))) return null;
       const m = await run.data.media.get(run.access, c.broadcast.mediaId);
-      const usable = m.clientId === c.clientId && m.xiboMediaId !== null && m.deletingAt === null;
-      if (usable && wantsVideoLoop([{ media: m, durationSeconds: null }])) await ensureVideoLoop(run, c.xibo, m, c.options);
-    }
-  } catch (error) {
-    warnOf(c)(
-      `version longue du média ${c.broadcast.mediaId} non préparée (${logError(error)})\u00a0; la diffusion garde le fichier d'origine.`,
-    );
-  }
+      return m.clientId === c.clientId && m.xiboMediaId !== null && m.deletingAt === null ? m : null;
+    },
+    c.options,
+    warnOf(c),
+    "la diffusion garde le fichier d'origine",
+  );
   // Demandes de la marque « à fabriquer » (jamais le compteur actuel) : une
   // demande arrivée pendant la fabrication est appliquée par la file générale.
-  return toQueue({ step: "done", mediaId: c.broadcast.mediaId, requests: mark?.requests ?? null });
-}
-
-/**
- * T19b1 : marque « à fabriquer » périmée vue par la file générale (nouvelle
- * demande arrivée pendant l'attente) : effacée dès le début du passage, pour
- * que la tâche en cours ne change pas de file (clause `running` de queues.ts).
- */
-async function clearVideoMark(run: JobRun): Promise<void> {
-  await run.deps.db
-    .update(jobs)
-    .set({ payload: sql`${jobs.payload} - ${EXPRESS_VIDEO_KEY}::text` })
-    .where(eq(jobs.id, run.job.id));
-}
-
-/** T19b1 : ménage des versions longues du client après un retrait (n'échoue jamais la tâche). */
-async function cleanLoops(c: Ctx): Promise<void> {
-  try {
-    await cleanUnusedVideoLoops(c.run, c.xibo, c.clientId);
-  } catch (error) {
-    warnOf(c)(`ménage des versions longues impossible (${logError(error)}).`);
-  }
+  return toLoopQueue(EXPRESS_VIDEO_KEY, EXPRESS_PREPARING_LOOP, {
+    step: "done",
+    mediaId: c.broadcast.mediaId,
+    requests: mark?.requests ?? null,
+  });
 }
 
 /** Média Xibo de la diffusion (pour retrouver un ancien layout `type=media`), s'il existe encore. */
@@ -726,11 +644,9 @@ async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome>
   const now = deps.now();
 
   // T19b1 : passage dans la file vidéo (sans files, dans les tests : marque « à fabriquer » à jour).
-  const mark = videoMark(run);
-  if (run.queue === "video" || (run.queue === undefined && mark?.step === "build" && sameRequests(mark, requests))) {
-    return videoPass(c, mark, now);
-  }
-  if (mark?.step === "build") await clearVideoMark(run);
+  const mark = readLoopMark(run, EXPRESS_VIDEO_KEY);
+  if (isLoopVideoPass(run, mark, requests)) return videoPass(c, mark, now);
+  if (mark?.step === "build") await clearLoopMark(run, EXPRESS_VIDEO_KEY);
 
   // T32 : client désactivé → une diffusion encore à l'antenne est arrêtée
   // (elle ne reviendra pas à la réactivation), puis retirée ci-dessous.
@@ -743,9 +659,10 @@ async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome>
 
   if (isLive(broadcast, now)) {
     const { xiboMediaId, displayGroupIds, media: m } = await targets(c, screenIds);
-    const content = await chooseContent(c, m, mark, requests);
+    // Une diffusion n'a qu'un visuel, jamais de durée choisie : la règle de T19a.
+    const content = await chooseLoop(run, c.xibo, [m], mark, requests, c.options, warnOf(c));
     // Retour de la file vidéo sans nouvelle demande : rien à changer si la version longue n'est pas prête.
-    if (mark?.step === "done" && sameRequests(mark, requests) && content.loop === null) return succeeded;
+    if (mark?.step === "done" && sameLoopRequests(mark, requests) && content.loop === null) return succeeded;
     await run.setSteps([
       { key: "content", label: "Visuel préparé", status: "running" },
       { key: "event", label: "Diffusion programmée sur les écrans", status: "pending" },
@@ -780,7 +697,7 @@ async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome>
       { key: "collect", label: "Écrans prévenus", status: "succeeded" },
     ]);
     // T19b1 : diffusion lancée avec l'original ; la version longue est fabriquée dans la file vidéo.
-    if (content.build) return toQueue({ step: "build", mediaId: m.id, requests: requests ?? null });
+    if (content.build) return toLoopQueue(EXPRESS_VIDEO_KEY, EXPRESS_PREPARING_LOOP, { step: "build", mediaId: m.id, requests: requests ?? null });
     return succeeded;
   }
 
@@ -803,7 +720,7 @@ async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome>
   for (const playlist of objects.playlists) await ignoreNotFound(() => c.xibo.deletePlaylist(playlist.playlistId));
   await recordRemoved(c, now);
   // T19b1 : versions longues du client dont plus rien ne se sert (celle de cette diffusion comprise).
-  await cleanLoops(c);
+  await cleanLoopsQuietly(run, c.xibo, c.clientId, warnOf(c));
   await run.setSteps([{ key: "remove", label: "Diffusion retirée des écrans", status: "succeeded" }]);
   return succeeded;
 }

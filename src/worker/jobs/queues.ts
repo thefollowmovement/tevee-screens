@@ -11,6 +11,9 @@
 //         (`requests` = `syncRequests`, compteur absent = JSON `null` des deux
 //         côtés, d'où les `coalesce`) ou pendant qu'elle tourne : une demande
 //         arrivée pendant l'attente rend la tâche à la file générale aussitôt ;
+//     (d) T19b2 : `sync_campaign` déjà mise en place avec l'original (campagne
+//         à une seule vidéo), même règle que (c) avec
+//         `payload.campaignVideo = { step: "build", requests }` ;
 //   - file GÉNÉRALE : tout le reste.
 // PARTITION STRICTE : la condition de l'une est la négation de l'autre (jamais
 // NULL, d'où le `coalesce`). Une tâche appartient donc toujours à exactement
@@ -18,6 +21,7 @@
 // par l'autre. Le changement de file d'une publication est écrit avec son
 // passage « en attente », dans la même écriture (`runner.ts`, `payloadKey`).
 import { not, sql, type SQL } from "drizzle-orm";
+import { CAMPAIGN_SYNC_REQUESTS_KEY } from "@/server/auth";
 import { EXPRESS_SYNC_REQUESTS_KEY } from "@/server/auth/express-job-keys";
 import { jobs, media } from "@/server/db/schema";
 
@@ -53,16 +57,33 @@ export const PUBLISH_SENT_KEY = "publishSent";
  */
 export const EXPRESS_VIDEO_KEY = "expressVideo";
 
+/**
+ * T19b2 : clé du payload d'une tâche `sync_campaign` (campagne à une seule
+ * vidéo), mêmes valeurs que `EXPRESS_VIDEO_KEY` : `{ step: "build" | "done",
+ * mediaId, requests }` (compteur `syncRequests` jamais écrasé).
+ */
+export const CAMPAIGN_VIDEO_KEY = "campaignVideo";
+
+/**
+ * T19b1 / T19b2 : tâche `type` déjà mise en place avec l'original, qui attend
+ * la fabrication d'une version longue (marque `key` « à fabriquer ») : pour
+ * les demandes de la marque (compteur `requestsKey`), ou pendant qu'elle tourne.
+ * Constantes du code seulement (jamais une valeur reçue) dans `sql.raw`.
+ */
+const loopPass = (type: string, key: string, requestsKey: string) => sql`(${jobs.type} = ${sql.raw(`'${type}'`)}
+    AND (${jobs.payload} -> ${sql.raw(`'${key}'`)} ->> 'step') = 'build'
+    AND (${jobs.status} = 'running'
+      OR coalesce(${jobs.payload} -> ${sql.raw(`'${key}'`)} -> 'requests', 'null'::jsonb)
+        = coalesce(${jobs.payload} -> ${sql.raw(`'${requestsKey}'`)}, 'null'::jsonb)))`;
+
 /** La tâche est-elle dans la file vidéo ? Toujours vrai ou faux (`mediaId` : simple comparaison de textes, sans conversion). */
 const inVideoQueue = sql`coalesce(
   (${jobs.type} = 'upload_media' AND EXISTS (
     SELECT 1 FROM ${media} WHERE ${media.id} = (${jobs.payload} ->> 'mediaId') AND ${media.type} = 'video'
   ))
   OR (${jobs.type} = 'publish' AND (${jobs.payload} -> ${sql.raw(`'${PUBLISH_VIDEO_KEY}'`)} ->> 'step') = 'build')
-  OR (${jobs.type} = 'sync_express' AND (${jobs.payload} -> ${sql.raw(`'${EXPRESS_VIDEO_KEY}'`)} ->> 'step') = 'build'
-    AND (${jobs.status} = 'running'
-      OR coalesce(${jobs.payload} -> ${sql.raw(`'${EXPRESS_VIDEO_KEY}'`)} -> 'requests', 'null'::jsonb)
-        = coalesce(${jobs.payload} -> ${sql.raw(`'${EXPRESS_SYNC_REQUESTS_KEY}'`)}, 'null'::jsonb))),
+  OR ${loopPass("sync_express", EXPRESS_VIDEO_KEY, EXPRESS_SYNC_REQUESTS_KEY)}
+  OR ${loopPass("sync_campaign", CAMPAIGN_VIDEO_KEY, CAMPAIGN_SYNC_REQUESTS_KEY)},
   false)`;
 
 /** Condition SQL d'appartenance à une file ; sans file précisée : toutes les tâches. */
