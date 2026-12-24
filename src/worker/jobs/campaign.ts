@@ -67,9 +67,22 @@
 //
 // Écritures en base : accès système (comme prepare-screen), toujours limitées
 // au client de la tâche. Lectures : via la garde, avec le contexte du job.
+//
+// T19b2 (video-loop-pass.ts, même mécanique que T19b1) : campagne dont la
+// liste ne contient qu'UN design, une vidéo → la playlist de son layout
+// contient la VERSION LONGUE de la vidéo (T19a) si elle existe et est prête
+// dans Xibo ; sinon l'original, tout de suite (une campagne n'attend jamais la
+// version longue). S'il faut la fabriquer, la campagne est d'abord mise en
+// place avec l'original, puis la tâche passe dans la file vidéo (T54,
+// `CAMPAIGN_VIDEO_KEY`) et revient dans la file générale : version longue
+// prête → la playlist bascule dessus. Clé, signature et noms du contenu
+// restent ceux du fichier d'origine : passer de l'un à l'autre ne change que
+// le widget de la playlist (ni layout, ni campagne Xibo, ni événement neufs).
+// Ménage des versions longues du client après un changement de contenu, une
+// pause et une suppression.
 import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { CAMPAIGN_SYNC_REQUESTS_KEY, NotFoundError, type Campaign, type CampaignXiboEvent } from "@/server/auth";
+import { CAMPAIGN_SYNC_REQUESTS_KEY, NotFoundError, type Campaign, type CampaignXiboEvent, type Media } from "@/server/auth";
 import { toXiboSchedule } from "@/server/campaigns";
 import { AIRING_KEY, readAirings, timingOf, type Airing } from "@/server/campaigns/airing";
 import { parisDayOf } from "@/server/campaigns/calendar";
@@ -107,8 +120,22 @@ import type { WorkerDeps } from "../deps";
 import { logError, logJsonValue, logValue } from "../log-text";
 import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
+import { CAMPAIGN_VIDEO_KEY } from "./queues";
 import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { contentOfRow, ignoredTeamText, keptForLog, keptForTeam, keptValues, readContent, type ScheduleTiming } from "./schedule-check";
+import type { VideoLoopOptions } from "./video-loop";
+import {
+  buildLoopPass,
+  chooseLoop,
+  cleanLoopsQuietly,
+  clearLoopMark,
+  isLoopVideoPass,
+  readLoopMark,
+  sameLoopRequests,
+  toLoopQueue,
+  withLoopFallback,
+  type LoopPassMark,
+} from "./video-loop-pass";
 
 /** Préfixe stable de tous les objets Xibo d'une campagne. */
 export function campaignObjectPrefix(campaignId: string): string {
@@ -191,6 +218,8 @@ interface Ctx {
   confirmed: Set<number>;
   /** T72 : passages écrits, ou peut-être écrits, par cette tâche (copie de `payload.airing`) ; `null` : rien noté. */
   airing: Airing[] | null;
+  /** T19b2 : outils et limites de la version longue (réduits dans les tests). */
+  options: VideoLoopOptions;
 }
 
 /** Nom exact de la campagne Xibo d'une clé de contenu (`null` : clé inconnue). */
@@ -365,8 +394,12 @@ interface Content {
  * campagne Xibo par son nom) ou construit. Pas de raccourci par les
  * identifiants enregistrés : Xibo cache les layouts plein écran de
  * GET /layout, on ne peut pas y vérifier qu'ils existent encore (T22/T23).
+ * T19b2 : `loop` (seulement pour une liste d'un seul design) : version longue
+ * mise dans la playlist à la place de l'original (repli sur l'original à la
+ * moindre erreur de Xibo, `withLoopFallback`). Clé, signature et noms restent
+ * ceux des fichiers d'origine (`xiboMediaIds`) : aucun faux changement de contenu.
  */
-async function ensureContent(c: Ctx, xiboMediaIds: number[], displayGroupIds: number[]): Promise<Content> {
+async function ensureContent(c: Ctx, xiboMediaIds: number[], displayGroupIds: number[], loop: number | null = null): Promise<Content> {
   const key = contentKey(xiboMediaIds);
   const { xibo } = c;
   const base = `${campaignObjectPrefix(c.campaign.id)}${contentSignature(xiboMediaIds)}`;
@@ -374,15 +407,17 @@ async function ensureContent(c: Ctx, xiboMediaIds: number[], displayGroupIds: nu
   const layoutIds: number[] = [];
   const playlistIds: number[] = [];
   for (const [index, mediaId] of xiboMediaIds.entries()) {
-    const { playlist, layout } = await ensureFullscreenContent(xibo, {
-      folderId: folder.id,
-      name: `${base}-${index + 1}`,
-      xiboMediaId: mediaId,
-      messages: MEDIA_READY_MESSAGES,
-      createdIds: createdLayoutIds(c.run),
-      onLayoutCreated: (layoutId) => rememberCreatedLayout(c.run, layoutId),
-      warn: warnOf(c),
-    });
+    const put = (xiboMediaId: number) =>
+      ensureFullscreenContent(xibo, {
+        folderId: folder.id,
+        name: `${base}-${index + 1}`,
+        xiboMediaId,
+        messages: MEDIA_READY_MESSAGES,
+        createdIds: createdLayoutIds(c.run),
+        onLayoutCreated: (layoutId) => rememberCreatedLayout(c.run, layoutId),
+        warn: warnOf(c),
+      });
+    const { playlist, layout } = xiboMediaIds.length === 1 ? await withLoopFallback(mediaId, loop, put, warnOf(c)) : await put(mediaId);
     layoutIds.push(layout.layoutId);
     playlistIds.push(playlist.playlistId);
   }
@@ -1222,23 +1257,33 @@ async function readState(run: JobRun, campaignId: string) {
   return { campaign, events };
 }
 
-/** Médias Xibo de la campagne, dans l'ordre (via la garde) ; `null` : média absent, pas encore envoyé ou en cours de suppression. */
-async function campaignXiboMedia(run: JobRun, campaign: Campaign): Promise<(number | null)[]> {
+/**
+ * Médias de la campagne, dans l'ordre (via la garde, et vérifiés du client de
+ * la campagne) ; `null` : média absent, d'un autre client, pas encore envoyé
+ * ou en cours de suppression.
+ */
+async function campaignMediaList(run: JobRun, campaign: Campaign): Promise<(Media | null)[]> {
   const { data, access } = run;
   const mediaIds = await data.campaigns.listMedia(access, campaign.id);
   const mediaRows = new Map((await data.media.list(access, { ids: mediaIds })).map((m) => [m.id, m]));
   return mediaIds.map((id) => {
     const m = mediaRows.get(id);
-    return !m || m.xiboMediaId === null || m.deletingAt !== null ? null : m.xiboMediaId;
+    return !m || m.clientId !== campaign.clientId || m.xiboMediaId === null || m.deletingAt !== null ? null : m;
   });
+}
+
+/** Médias Xibo de la campagne, dans l'ordre ; `null` : voir `campaignMediaList`. */
+async function campaignXiboMedia(run: JobRun, campaign: Campaign): Promise<(number | null)[]> {
+  return (await campaignMediaList(run, campaign)).map((m) => m?.xiboMediaId ?? null);
 }
 
 async function activeTargets(run: JobRun, campaign: Campaign) {
   const { data, access } = run;
-  const xiboMediaIds = (await campaignXiboMedia(run, campaign)).map((id) => {
-    if (id === null) throw new JobRefusedError(CAMPAIGN_MESSAGES.mediaNotReady);
-    return id;
+  const list = (await campaignMediaList(run, campaign)).map((m) => {
+    if (m === null) throw new JobRefusedError(CAMPAIGN_MESSAGES.mediaNotReady);
+    return m;
   });
+  const xiboMediaIds = list.map((m) => m.xiboMediaId!);
   const displayGroupIds: number[] = [];
   for (const screenId of await data.campaigns.listScreens(access, campaign.id)) {
     const screen = await data.screens.get(access, screenId);
@@ -1248,10 +1293,41 @@ async function activeTargets(run: JobRun, campaign: Campaign) {
     displayGroupIds.push(screen.xiboDisplayGroupId);
   }
   if (xiboMediaIds.length === 0) throw new JobRefusedError(CAMPAIGN_MESSAGES.mediaNotReady);
-  return { xiboMediaIds, displayGroupIds };
+  return { xiboMediaIds, displayGroupIds, media: list };
 }
 
-async function sync(run: JobRun): Promise<JobOutcome> {
+/** T19b2 : message de la tâche entre les deux files (la campagne est déjà à l'écran avec l'original). */
+export const CAMPAIGN_PREPARING_LOOP = "Campagne à l'écran\u00a0; version longue de la vidéo en préparation.";
+
+/**
+ * T19b2 : passage dans la file vidéo (campagne déjà mise en place avec
+ * l'original) : fabrique et envoie la version longue de sa vidéo seule
+ * (`buildLoopPass`), sans rien changer à la campagne, puis rend la tâche à la
+ * file générale. Campagne en pause, en cours de suppression, client
+ * désactivé, liste qui n'est plus une vidéo seule : rien n'est fabriqué.
+ */
+async function videoPass(c: Ctx, mark: LoopPassMark | null): Promise<JobOutcome> {
+  const { run } = c;
+  const mediaId = mark?.mediaId ?? "";
+  await buildLoopPass(
+    run,
+    c.xibo,
+    mediaId,
+    async () => {
+      if (c.campaign.deletingAt !== null || c.campaign.status !== "active" || !(await isJobClientActive(run))) return null;
+      const list = await campaignMediaList(run, c.campaign);
+      return list.length === 1 && list[0]?.id === mediaId ? list[0] : null;
+    },
+    c.options,
+    warnOf(c),
+    "la campagne garde le fichier d'origine",
+  );
+  // Demandes de la marque « à fabriquer » (jamais le compteur actuel) : une
+  // demande arrivée pendant la fabrication est appliquée par la file générale.
+  return toLoopQueue(CAMPAIGN_VIDEO_KEY, CAMPAIGN_PREPARING_LOOP, { step: "done", mediaId, requests: mark?.requests ?? null });
+}
+
+async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome> {
   const { job, deps } = run;
   const campaignId = job.payload.campaignId;
   if (typeof campaignId !== "string" || campaignId === "" || !job.clientId) {
@@ -1280,7 +1356,12 @@ async function sync(run: JobRun): Promise<JobOutcome> {
     recorded: recordedXiboCampaigns(state.campaign),
     confirmed: new Set(),
     airing: readAirings(job.payload),
+    options,
   };
+  // T19b2 : passage dans la file vidéo (sans files, dans les tests : marque « à fabriquer » à jour).
+  const mark = readLoopMark(run, CAMPAIGN_VIDEO_KEY);
+  if (isLoopVideoPass(run, mark, requests)) return videoPass(c, mark);
+  if (mark?.step === "build") await clearLoopMark(run, CAMPAIGN_VIDEO_KEY);
   warnDiscardedPrevious(c);
   const sent = new Set<number>();
   try {
@@ -1296,6 +1377,8 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       await steps.done("cleanup");
       await steps.start("row");
       await deps.db.delete(campaigns).where(campaignOfJob(c));
+      // T19b2 : versions longues du client dont plus rien ne se sert (celle de cette campagne comprise).
+      await cleanLoopsQuietly(run, c.xibo, c.clientId, warnOf(c));
       await steps.done("row");
       return { status: "succeeded" };
     }
@@ -1312,13 +1395,24 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       await steps.done("events");
       // T95 : médias lus en base DANS le ménage au mieux (une erreur ne fait pas échouer l'arrêt).
       await cleanupAfterStop(c, () => wantedContentKey(run, c.campaign));
+      // T19b2 : la version longue d'une campagne en pause reste ; seules celles dont plus rien ne se sert partent.
+      await cleanLoopsQuietly(run, c.xibo, c.clientId, warnOf(c));
       return succeeded;
     }
 
     const steps = new Steps(run, LABELS);
-    const { xiboMediaIds, displayGroupIds } = await activeTargets(run, c.campaign);
+    const { xiboMediaIds, displayGroupIds, media: list } = await activeTargets(run, c.campaign);
+    // T19b2 : vidéo seule → version longue si elle est prête (jamais attendue).
+    const loop = await chooseLoop(run, c.xibo, list, mark, requests, c.options, warnOf(c));
+    // Retour de la file vidéo sans nouvelle demande : rien à changer si la version longue n'est pas prête.
+    if (mark?.step === "done" && sameLoopRequests(mark, requests) && loop.loop === null) return succeeded;
+    /** T19b2 : campagne en place avec l'original ; la version longue est fabriquée dans la file vidéo. */
+    const done = (): JobOutcome =>
+      loop.build
+        ? toLoopQueue(CAMPAIGN_VIDEO_KEY, CAMPAIGN_PREPARING_LOOP, { step: "build", mediaId: list[0]!.id, requests: requests ?? null })
+        : succeeded;
     await steps.start("content");
-    const content = await ensureContent(c, xiboMediaIds, displayGroupIds);
+    const content = await ensureContent(c, xiboMediaIds, displayGroupIds, loop.loop);
     await steps.done("content");
     await steps.start("events");
     const { ours, forEvents } = await xiboCampaignsOfThis(c);
@@ -1334,14 +1428,17 @@ async function sync(run: JobRun): Promise<JobOutcome> {
       // (`xiboPreviousCampaigns`), les anciens layouts aussi, après ceux du contenu actuel
       // (`ensureContent`, T93) : le prochain ménage retire tout.
       // T94 : `cleanupAfterStop` garde les premiers (un par média de la clé) et retire le reste.
+      // T19b2 : pas de ménage des versions longues non plus (l'ancien contenu en montre peut-être une).
       await steps.skip("cleanup");
-      return succeeded;
+      return done();
     }
     await steps.start("cleanup");
     // `state.campaign.xiboLayoutIds` : layouts enregistrés AVANT cette mise à jour (ancien contenu).
     await cleanupContent(c, content, state.campaign.xiboLayoutIds);
+    // T19b2 : ancien contenu retiré, état écrit : versions longues du client dont plus rien ne se sert.
+    await cleanLoopsQuietly(run, c.xibo, c.clientId, warnOf(c));
     await steps.done("cleanup");
-    return succeeded;
+    return done();
   } finally {
     // Passage interrompu après une écriture d'événements (panne, refus) : les
     // groupes déjà touchés sont quand même prévenus (le passage suivant ne
@@ -1350,41 +1447,47 @@ async function sync(run: JobRun): Promise<JobOutcome> {
   }
 }
 
-export const syncCampaignHandler: JobHandler = {
-  // Tout est cherché avant d'être créé : refaire la tâche ne crée pas de doublon.
-  verifyUncertain: async () => "retry",
+/** Tâche `sync_campaign` ; `options` : outils et limites de la version longue (T19b2, réduits dans les tests). */
+export function createSyncCampaignHandler(options: VideoLoopOptions = {}): JobHandler {
+  return {
+    // Tout est cherché avant d'être créé : refaire la tâche ne crée pas de doublon.
+    verifyUncertain: async () => "retry",
+    run: (run: JobRun) => runSync(run, options),
+  };
+}
 
-  async run(run: JobRun) {
-    try {
-      return await sync(run);
-    } catch (error) {
-      if (error instanceof MediaConvertingError) {
-        // T20 : un design est en cours de préparation dans Xibo : la mise à jour attend.
-        const outcome = await waitForMedia(run, error, MEDIA_READY_MESSAGES);
-        await run.setSteps(
-          (Object.keys(LABELS) as (keyof typeof LABELS)[]).map((key) => ({
-            key,
-            label: LABELS[key],
-            status: key === "content" ? "waiting" : "pending",
-          })),
-          "content",
-        );
-        return outcome;
-      }
-      if (!(error instanceof XiboError)) throw error;
-      // Détail technique dans le journal du worker ; message clair pour le commerçant
-      // (même type d'erreur : le runner décide toujours de réessayer ou non).
-      run.deps.logger.warn(`Tâche ${run.job.id} (sync_campaign)\u00a0: ${logError(error)}`);
-      const Kind = error.constructor as new (message: string, details: ConstructorParameters<typeof XiboError>[1]) => XiboError;
-      throw new Kind(CAMPAIGN_MESSAGES.failed, {
-        operation: error.operation,
-        status: error.status,
-        resultatIncertain: error.resultatIncertain,
-        teamDetail: error.teamDetail,
-      });
+export const syncCampaignHandler: JobHandler = createSyncCampaignHandler();
+
+async function runSync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome> {
+  try {
+    return await sync(run, options);
+  } catch (error) {
+    if (error instanceof MediaConvertingError) {
+      // T20 : un design est en cours de préparation dans Xibo : la mise à jour attend.
+      const outcome = await waitForMedia(run, error, MEDIA_READY_MESSAGES);
+      await run.setSteps(
+        (Object.keys(LABELS) as (keyof typeof LABELS)[]).map((key) => ({
+          key,
+          label: LABELS[key],
+          status: key === "content" ? "waiting" : "pending",
+        })),
+        "content",
+      );
+      return outcome;
     }
-  },
-};
+    if (!(error instanceof XiboError)) throw error;
+    // Détail technique dans le journal du worker ; message clair pour le commerçant
+    // (même type d'erreur : le runner décide toujours de réessayer ou non).
+    run.deps.logger.warn(`Tâche ${run.job.id} (sync_campaign)\u00a0: ${logError(error)}`);
+    const Kind = error.constructor as new (message: string, details: ConstructorParameters<typeof XiboError>[1]) => XiboError;
+    throw new Kind(CAMPAIGN_MESSAGES.failed, {
+      operation: error.operation,
+      status: error.status,
+      resultatIncertain: error.resultatIncertain,
+      teamDetail: error.teamDetail,
+    });
+  }
+}
 
 /** Marqueur du payload : tâche de passage au plein écran (T22), créée une seule fois par campagne. */
 export const FORMAT_MIGRATION_KEY = "formatMigration";
