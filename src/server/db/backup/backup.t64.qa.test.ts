@@ -57,15 +57,15 @@ describe("ménage nuit après nuit", () => {
   it.each([
     ["octobre", "2026-10-15"],
     ["mars", "2027-03-18"],
-  ])("changement d'heure de %s : une sauvegarde par nuit, 14 jours gardés, jamais moins", async (_mois, debut) => {
-    for (let nuit = 0; nuit < 32; nuit++) {
+  ])("changement d'heure de %s : une sauvegarde par nuit, 30 jours gardés, jamais moins", async (_mois, debut) => {
+    for (let nuit = 0; nuit < 48; nuit++) {
       const date = troisHeuresTrente(new Date(Date.parse(debut) + nuit * JOUR));
       const { folder, cleanupError } = await sauver(date);
       expect(cleanupError).toBeNull();
       const noms = readdirSync(sauvegardes).sort();
       expect(noms.at(-1)).toBe(path.basename(folder));
-      expect(noms.length).toBeGreaterThanOrEqual(Math.min(nuit + 1, 14));
-      expect(noms.length).toBeLessThanOrEqual(15);
+      expect(noms.length).toBeGreaterThanOrEqual(Math.min(nuit + 1, 30));
+      expect(noms.length).toBeLessThanOrEqual(31);
     }
   });
 
@@ -82,7 +82,7 @@ describe("ménage nuit après nuit", () => {
     mkdirSync(proche);
     writeFileSync(path.join(proche, "controle.json"), readFileSync(path.join(folder, "controle.json")));
 
-    // T71 : il reste toujours au moins BACKUP_KEEP_DAYS sauvegardes, d'où 1 ici et non 14.
+    // T71 : il reste toujours au moins BACKUP_KEEP_DAYS sauvegardes, d'où 1 ici et non 30.
     expect((await sauver(maintenant, { env: env({ BACKUP_KEEP_DAYS: "1" }) })).removed).toBe(1);
     expect(existsSync(folder)).toBe(false);
     expect(existsSync(reste)).toBe(false);

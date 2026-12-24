@@ -85,13 +85,16 @@ describe("T106 — introduction : systemd, choix de Mehdi", () => {
 });
 
 describe("T106 — hors périmètre intact", () => {
-  it("la copie des sauvegardes hors serveur reste à décider par Mehdi (T105)", () => {
-    expect(section(/^## 10\. /m)).toMatch(/Où la copier reste à décider par Mehdi/);
+  it("les sauvegardes restent sur ce serveur seulement, choix de Mehdi (T105) : plus de question ouverte", () => {
+    const etape10 = section(/^## 10\. /m);
+    expect(etape10).toMatch(/\*\*Les sauvegardes restent sur ce serveur seulement\*\* \(choix de Mehdi, 2026-12-24\)/);
+    expect(etape10).toMatch(/perdues \*\*en même temps que la base et les fichiers\*\*/);
+    expect(guide).not.toMatch(/reste à décider par Mehdi|copier `\/var\/backups\/tevee` ailleurs/);
   });
 
   it("BACKUP_KEEP_DAYS reste documenté (T105)", () => {
-    expect(guide).toContain("BACKUP_KEEP_DAYS=14");
-    expect(guide).toMatch(/Les sauvegardes de plus de 14 jours sont supprimées \(`BACKUP_KEEP_DAYS`\)/);
+    expect(guide).toContain("BACKUP_KEEP_DAYS=30");
+    expect(guide).toMatch(/Les sauvegardes de plus de 30 jours sont supprimées \(`BACKUP_KEEP_DAYS`\), seulement après une sauvegarde réussie, et il en reste toujours au moins 30\./);
   });
 });
 

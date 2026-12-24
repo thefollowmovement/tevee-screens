@@ -59,11 +59,11 @@ const plus = (ms: number) => new Date(MAINTENANT.getTime() + ms);
 describe("horloge fausse", () => {
   it("sauvegarde faite avec une horloge en avance d'un an : aucune bonne sauvegarde n'est supprimée, même plusieurs nuits de suite", async () => {
     const bonnes: string[] = [];
-    for (let nuit = 13; nuit >= 0; nuit--) bonnes.push((await sauver(plus(-nuit * JOUR))).folder);
+    for (let nuit = 29; nuit >= 0; nuit--) bonnes.push((await sauver(plus(-nuit * JOUR))).folder);
     for (let nuit = 0; nuit < 3; nuit++) expect((await sauver(plus((365 + nuit) * JOUR))).cleanupError).toBeNull();
-    // Il reste 14 sauvegardes complètes, et pas seulement celles à la date fausse.
-    expect(await listBackups(sauvegardes)).toHaveLength(14);
-    expect(bonnes.filter((b) => existsSync(b))).toHaveLength(11);
+    // Il reste 30 sauvegardes complètes (la durée par défaut), et pas seulement celles à la date fausse.
+    expect(await listBackups(sauvegardes)).toHaveLength(30);
+    expect(bonnes.filter((b) => existsSync(b))).toHaveLength(27);
   });
 
   it("horloge remise à l'heure : la sauvegarde « du futur » n'est ni comptée, ni supprimée, ni prise comme modèle ; elle est signalée", async () => {
