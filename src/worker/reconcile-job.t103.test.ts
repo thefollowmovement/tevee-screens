@@ -322,6 +322,39 @@ describe("isolation des clients", () => {
   });
 });
 
+describe("écran libéré ou réattribué : jamais les noms de l'ancien client", () => {
+  it("la carte de l'écran ne cite plus « Happy hour » (FR et EN), une fois libéré puis attribué à B", async () => {
+    const id = await addCampaign("Happy hour");
+    await pauseFails(id);
+    expect((await reverify()).result).toEqual(named("Happy hour"));
+    const card = async (locale: "fr" | "en") =>
+      (await loadDriftsPage(b.ctx.admin, b.deps.now(), { data, locale })).groups.find((g) => g.screenId === b.ids.screen1);
+    expect((await card("fr"))!.check!.text).toContain("« Happy hour »");
+    expect((await card("en"))!.check!.text).toContain("“Happy hour”");
+
+    // Écran libéré (sans client) : la dernière vérification reste affichée, sans nom.
+    await b.handle.db.update(screens).set({ clientId: null }).where(eq(screens.id, b.ids.screen1));
+    for (const locale of ["fr", "en"] as const) {
+      const check = (await card(locale))!.check!;
+      expect(check.state).toBe("partial");
+      expect(check.text).not.toContain("Happy hour");
+    }
+    expect((await card("fr"))!.check!.text).toContain("vérification partielle");
+
+    // Attribué au client B (lien de l'ancienne campagne retiré d'abord) : toujours sans le nom de la campagne de A.
+    await b.handle.db.delete(campaignScreens).where(eq(campaignScreens.screenId, b.ids.screen1));
+    await assignScreen(b.ctx.admin, b.ids.screen1, b.ids.B, "Comptoir B", { data, storageDir: b.deps.config.storageDir });
+    await runAll();
+    const [screen] = await b.handle.db.select().from(screens).where(eq(screens.id, b.ids.screen1));
+    expect(screen!.clientId).toBe(b.ids.B);
+    for (const locale of ["fr", "en"] as const) {
+      const check = (await card(locale))!.check!;
+      expect(check.state).toBe("partial");
+      expect(check.text).not.toContain("Happy hour");
+    }
+  });
+});
+
 describe("nombre de requêtes", () => {
   it("lecture de l'attendu : même nombre de requêtes avec 1 ou 4 campagnes arrêtées en échec, la dernière tâche de chacune seulement", async () => {
     const count = async () => {

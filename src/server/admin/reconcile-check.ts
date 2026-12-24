@@ -94,11 +94,17 @@ function stoppedCampaignsText(locale: Locale, names: readonly string[]): string 
   });
 }
 
-/** État lisible de la dernière revérification d'un écran. */
+/**
+ * État lisible de la dernière revérification d'un écran. `showCampaigns`
+ * (T103, vrai par défaut) : faux → les noms de campagnes du résultat ne sont
+ * pas cités (vérification faite pour un autre client que le client actuel de
+ * l'écran) ; le texte reste « vérification partielle ».
+ */
 export function reconcileCheckView(
   job: Pick<Job, "id" | "status" | "payload" | "error" | "finishedAt" | "updatedAt">,
   now: Date,
   locale: Locale = "fr",
+  { showCampaigns = true }: { showCampaigns?: boolean } = {},
 ): ReconcileCheckView {
   const base = { jobId: job.id };
   switch (job.status) {
@@ -150,7 +156,7 @@ export function reconcileCheckView(
             ...base,
             active: false,
             state: "partial",
-            text: result.campaigns ? `${partial} ${stoppedCampaignsText(locale, result.campaigns)}` : partial,
+            text: result.campaigns && showCampaigns ? `${partial} ${stoppedCampaignsText(locale, result.campaigns)}` : partial,
           };
         }
         if (n === 0) {
