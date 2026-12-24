@@ -10,7 +10,7 @@
 import { NextRequest } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { describe, expect, it } from "vitest";
-import { config, PAGE_SECURITY_HEADERS, PROTECTED_PREFIXES, proxy } from "./proxy";
+import { config, PAGE_SECURITY_HEADERS, PROTECTED_PREFIXES, proxy, UNREADABLE_PATH_TARGET } from "./proxy";
 
 const BASE = "http://localhost:3000";
 const COOKIE = { cookie: "tevee.session_token=abc.def" };
@@ -82,7 +82,7 @@ describe("T36b — chemin décodé avant la redirection", () => {
     expectSecurityHeaders(response);
   });
 
-  it.each(["/%65crans", "/%65crans/12", "/%61dmin", "/%61dmin/clients", "/%2565crans", "/%E0%A4%A", "/ecrans/%E0%A4%A"])(
+  it.each(["/%65crans", "/%65crans/12", "/%61dmin", "/%61dmin/clients", "/%2565crans", "/%E0%A4%A"])(
     "%s avec cookie : jamais redirigé, en-têtes posés",
     (path) => {
       const response = proxy(new NextRequest(`${BASE}${path}`, { headers: COOKIE }));
@@ -91,6 +91,17 @@ describe("T36b — chemin décodé avant la redirection", () => {
       expectSecurityHeaders(response);
     },
   );
+
+  // T41, décision de Mehdi du 2026-12-24 : adresse illisible sous une page
+  // protégée, avec cookie → page « introuvable » (réécriture vers une adresse
+  // inconnue fixe), au lieu de la laisser passer telle quelle (Next répondait
+  // alors seul « Internal Server Error »). Toujours sans renvoi, en-têtes posés.
+  it("/ecrans/%E0%A4%A avec cookie : jamais redirigé, réécrit vers la page introuvable, en-têtes posés", () => {
+    const response = proxy(new NextRequest(`${BASE}/ecrans/%E0%A4%A`, { headers: COOKIE }));
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-middleware-rewrite")).toBe(`${BASE}${UNREADABLE_PATH_TARGET}`);
+    expectSecurityHeaders(response);
+  });
 
   it("double encodage `/%2565crans` : un seul décodage (comme Next), donne `/%65crans`, pas une page protégée", () => {
     // Next ne décode qu'une fois avant ses routes : `/%2565crans` n'est pas la

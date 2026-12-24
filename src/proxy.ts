@@ -8,6 +8,11 @@
 //    du type, référent limité au site. Posés ici et pas dans next.config, car
 //    la liste blanche de next.config (T06e) refuse tout réglage sous forme de
 //    fonction (`headers()`).
+// 3. Adresse illisible sous une page protégée, une fois connecté (T41) : Next
+//    ne sait pas décoder `/ecrans/demo%` et répondrait seul « Internal Server
+//    Error ». Le proxy sert à la place une adresse inconnue fixe
+//    (`UNREADABLE_PATH_TARGET`) : page « introuvable », code 404, adresse
+//    affichée inchangée, en-têtes de sécurité. Jamais pour un chemin décodable.
 // Hors du proxy : `/api/…` (sinon Next recopierait le corps des envois de
 // médias en mémoire et le couperait à 10 Mo) et les fichiers de `_next/`.
 // La capture d'écran (`/ecrans/[id]/capture`) passe par le proxy pour la
@@ -76,12 +81,48 @@ function isFileRoute(pathname: string): boolean {
   return /^\/ecrans\/[^/]+\/capture\/?$/.test(pathname);
 }
 
+/**
+ * Adresse servie à la place d'un chemin illisible (T41). Dossier en `_` :
+ * Next n'en fait jamais une page (dossier privé), donc c'est toujours la page
+ * « introuvable ». Hors de toute page protégée (testé) : pas de boucle ni de
+ * renvoi vers la connexion.
+ */
+export const UNREADABLE_PATH_TARGET = "/_tevee/adresse-illisible";
+
+/** Vrai si `decodeURIComponent` lève sur le chemin, comme dans Next avant ses routes. */
+function isUndecodable(pathname: string): boolean {
+  try {
+    decodeURIComponent(pathname);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Réécriture T41 : cookie présent, page protégée (brut ou décodé) et chemin
+ * illisible. Pas pour la capture au chemin brut : c'est une image (balise
+ * `<img>`), jamais une page ouverte par la personne ; elle garde ses propres
+ * en-têtes et la réponse de Next, comme avant.
+ */
+function shouldShowNotFound(pathname: string, hasSessionCookie: boolean): boolean {
+  return hasSessionCookie && isProtected(pathname) && !isFileRoute(pathname) && isUndecodable(pathname);
+}
+
+/** Cible fixe sur le même site, sans les paramètres de l'adresse demandée (origine déjà lue par Next). */
+function unreadablePathTarget(request: NextRequest): string {
+  return `${request.nextUrl.origin}${UNREADABLE_PATH_TARGET}`;
+}
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const hasSessionCookie = Boolean(getSessionCookie(request, { cookiePrefix: SESSION_COOKIE_PREFIX }));
   const response =
-    isProtected(pathname) && !getSessionCookie(request, { cookiePrefix: SESSION_COOKIE_PREFIX })
+    isProtected(pathname) && !hasSessionCookie
       ? NextResponse.redirect(new URL("/connexion", request.url))
-      : NextResponse.next();
+      : shouldShowNotFound(pathname, hasSessionCookie)
+        ? NextResponse.rewrite(unreadablePathTarget(request))
+        : NextResponse.next();
   if (!isFileRoute(pathname)) {
     for (const [name, value] of Object.entries(PAGE_SECURITY_HEADERS)) response.headers.set(name, value);
   }
