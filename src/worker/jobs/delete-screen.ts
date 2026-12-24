@@ -28,8 +28,7 @@
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { auditLog, screens, type JobStep } from "@/server/db/schema";
 import { removeStoredFile } from "@/server/storage";
-import { XiboNotFoundError } from "@/server/xibo";
-import { findDisplayGroup, findPlaylist, isScreenLayout, screenObjectName } from "./prepare-screen";
+import { findDisplayGroup, findPlaylist, ignoreNotFound, isScreenLayout, screenObjectName } from "./prepare-screen";
 import { JobRefusedError, type JobHandler } from "./runner";
 import { assertScreenStillOwned, guardXiboWrites } from "./screen-guard";
 
@@ -44,14 +43,6 @@ type StepKey = keyof typeof DELETE_SCREEN_LABELS;
 /** Message de la tâche quand une mise en page faite à la main diffuse encore la playlist de l'écran. */
 export function foreignLayoutMessage(layoutIds: number[]): string {
   return `Une mise en page que l'application ne reconnaît pas (n° ${layoutIds.join(", ")}) diffuse encore la playlist de cet écran\u00a0: rien n'a été supprimé. Supprimez-la ou changez-la dans Xibo, puis relancez la suppression.`;
-}
-
-async function ignoreNotFound(action: () => Promise<void>): Promise<void> {
-  try {
-    await action();
-  } catch (error) {
-    if (!(error instanceof XiboNotFoundError)) throw error;
-  }
 }
 
 export const deleteScreenHandler: JobHandler = {

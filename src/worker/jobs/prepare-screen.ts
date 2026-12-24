@@ -230,7 +230,7 @@ function lowest<T>(items: T[], id: (item: T) => number): T | undefined {
 }
 
 /** Ignore « introuvable » : l'objet a déjà disparu (ex. suppression faite, réponse perdue). */
-async function ignoreNotFound(action: () => Promise<void>): Promise<void> {
+export async function ignoreNotFound(action: () => Promise<void>): Promise<void> {
   try {
     await action();
   } catch (error) {

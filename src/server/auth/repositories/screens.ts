@@ -30,7 +30,7 @@ import { checkCampaignLinks, removeCampaignLinks, ScreenInCampaignsError } from 
 import { hasLiveExpress, removeFinishedExpressLinks } from "./express-release";
 import { insertJob, type Job } from "./jobs";
 import { resolveScreenRestaurant } from "./restaurants";
-import { requestScreenDeletionInTx, type ScreenDeletionRequest } from "./screen-deletion";
+import { jobTouchesScreen, requestScreenDeletionInTx, type ScreenDeletionRequest } from "./screen-deletion";
 import { screenScopeCondition } from "./screen-scope";
 
 export type Screen = typeof screens.$inferSelect;
@@ -421,7 +421,7 @@ export function screensRepository(db: Database) {
           }
         }
         // Toute tâche qui touche cet écran, quel que soit son type (règle T06a).
-        const touchesScreen = sql`(${jobs.payload} ->> 'screenId' = ${id} OR (jsonb_typeof(${jobs.payload} -> 'screenIds') = 'array' AND ${jobs.payload} -> 'screenIds' @> ${JSON.stringify([id])}::jsonb))`;
+        const touchesScreen = jobTouchesScreen(id);
         // Tâches qui ne sont pas en cours d'exécution (« à faire » ou « en attente »,
         // donc aussi une publication déjà envoyée qui attend l'écran, T50, ou une
         // vidéo en préparation qui attend son tour, T54) : annulées (remplacées par
