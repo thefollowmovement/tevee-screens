@@ -305,3 +305,63 @@ describe("T108b : isolation", () => {
     expect(await deletionJobs()).toEqual([]);
   });
 });
+
+// Compléments aux tests QA des garde-fous (mise en page étrangère, groupe propre à l'appareil).
+type Recorded = { method: string; path: string };
+const xiboDeletes = async (): Promise<Recorded[]> =>
+  ((await (await fetch(`${b.mock.url}/__control/requests`)).json()) as Recorded[]).filter((q) => q.method === "DELETE");
+
+describe("T108b : garde-fous, jamais un objet Xibo qui n'est pas celui de l'écran", () => {
+  it("mise en page faite à la main sur la playlist dédiée : aucune requête de suppression envoyée à Xibo ; après son retrait, « Relancer » supprime mise en page, playlist et groupe", async () => {
+    const r = await releasedScreen();
+    const s = b.mock.state;
+    const template = s.layouts.get(r.xiboLayoutId!)!;
+    const foreign = s.nextId.layout++;
+    const campaignId = s.nextId.campaign++;
+    s.campaigns.set(campaignId, { campaignId, isLayoutSpecific: 1, layoutIds: [foreign] });
+    s.layouts.set(foreign, { ...structuredClone(template), layoutId: foreign, campaignId, layout: "Faite à la main", sourceType: "playlist", sourceId: r.xiboPlaylistId! });
+    const deletesBefore = (await xiboDeletes()).length;
+
+    await data.screens.requestDeletion(b.ctx.admin, r.id);
+    await runAll();
+
+    const [first] = await deletionJobs();
+    expect(first!.status).toBe("failed");
+    expect((await xiboDeletes()).length).toBe(deletesBefore);
+    const during = (await row(r.id))!;
+    expect(during.deletingAt).not.toBeNull();
+    expect(during.xiboPlaylistId).toBe(r.xiboPlaylistId);
+    expect(during.xiboDisplayGroupId).toBe(r.xiboDisplayGroupId);
+
+    s.layouts.delete(foreign);
+    await data.screens.requestDeletion(b.ctx.admin, r.id);
+    await runAll();
+    const [, second] = await deletionJobs();
+    expect(second!.status).toBe("succeeded");
+    expect(await row(r.id)).toBeUndefined();
+    expect(s.layouts.has(r.xiboLayoutId!)).toBe(false);
+    expect(s.playlists.has(r.xiboPlaylistId!)).toBe(false);
+    expect(s.displayGroups.has(r.xiboDisplayGroupId!)).toBe(false);
+    expect(s.displays.has(r.xiboDisplayId)).toBe(true);
+  });
+
+  it("groupe dédié déjà absent et identifiant enregistré qui désigne le groupe propre à l'appareil : aucun groupe supprimé, étape sautée, appareil intact", async () => {
+    const r = await releasedScreen();
+    const s = b.mock.state;
+    const own = s.displayGroups.get(s.displays.get(r.xiboDisplayId)!.displayGroupId);
+    expect(Number(own?.isDisplaySpecific)).toBe(1);
+    s.displayGroups.delete(r.xiboDisplayGroupId!);
+    await b.handle.db.update(screens).set({ xiboDisplayGroupId: own!.displayGroupId }).where(eq(screens.id, r.id));
+
+    await data.screens.requestDeletion(b.ctx.admin, r.id);
+    await runAll();
+
+    const [job] = await deletionJobs();
+    expect(job!.status).toBe("succeeded");
+    expect(job!.steps.find((x) => x.key === "displayGroup")!.status).toBe("skipped");
+    expect(await row(r.id)).toBeUndefined();
+    expect(s.displayGroups.has(own!.displayGroupId)).toBe(true);
+    expect(s.displays.has(r.xiboDisplayId)).toBe(true);
+    expect((await xiboDeletes()).filter((q) => q.path.startsWith("/api/displaygroup/") || q.path.startsWith("/api/display/"))).toEqual([]);
+  });
+});
