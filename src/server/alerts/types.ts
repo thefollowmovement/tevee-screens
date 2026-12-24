@@ -80,6 +80,7 @@ const JOB_TYPE_KEYS: Record<JobType, AdminKey> = {
   sync: "admin.jobType.sync",
   reconcile: "admin.jobType.reconcile",
   screenshot: "admin.jobType.screenshot",
+  delete_screen: "admin.jobType.delete_screen",
 };
 
 /** Vrai si la valeur (lue dans `details`, donnée non fiable) est un type de tâche connu. */

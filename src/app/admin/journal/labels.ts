@@ -21,6 +21,7 @@ const AUDIT_ACTIONS = [
   "screen.create",
   "screen.update",
   "screen.delete",
+  "screen.delete_requested",
   "screen.assign",
   "screen.unassign",
   "screen.restaurant",

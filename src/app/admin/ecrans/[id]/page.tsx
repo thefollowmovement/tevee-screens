@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Fragment, type ReactNode } from "react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { DEFAULT_LOCALE, interpolateParts } from "@/i18n";
@@ -13,6 +13,7 @@ import { ParisTime } from "../../paris-time";
 import { card, notice } from "../../styles";
 import { AssignForm, MoveScreenForm, RemoveButton } from "../formulaires";
 import { PrepareStatus } from "../prepare-status";
+import { DeleteScreenButton } from "../suppression";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translateAdmin(await getRequestLocale(), "admin.meta.screen") };
@@ -35,10 +36,14 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
   try {
     detail = await loadAdminScreen(session.ctx, id, new Date(), { locale });
   } catch (error) {
-    if (error instanceof NotFoundError) notFound();
+    if (error instanceof NotFoundError) {
+      // T108b : écran supprimé à la fin de la tâche de suppression suivie ici → vue d'ensemble.
+      if (demande === "suppression") redirect("/admin");
+      notFound();
+    }
     throw error;
   }
-  const { screen, activeClients } = detail;
+  const { screen, activeClients, deletion } = detail;
   const expected = { screenId: screen.id, clientId: screen.clientId, latestJobId: screen.latestJobId };
   const job = screen.latestJob;
   // Bandeau « … lancé » seulement tant que la tâche est active : jamais à côté de « Écran prêt ».
@@ -68,7 +73,7 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
 
   return (
     <>
-      {job?.active && <AutoRefresh active />}
+      {(job?.active || deletion.active) && <AutoRefresh active />}
       <nav aria-label={t("admin.breadcrumb")} className="text-sm">
         <Link href="/admin" className="inline-flex min-h-11 items-center font-semibold text-prune-noir underline">
           {t("admin.screen.backToOverview")}
@@ -122,7 +127,7 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
         )}
       </section>
 
-      {screen.clientId === null ? (
+      {screen.clientId === null && deletion.deleting ? null : screen.clientId === null ? (
         <section aria-labelledby="attribuer" className={`${card} flex flex-col gap-3`}>
           <h2 id="attribuer" className="text-xl font-bold text-prune-noir">
             {t("admin.screen.assign")}
@@ -180,6 +185,37 @@ export default async function AdminScreenPage({ params, searchParams }: PageProp
               locale={locale}
             />
           </div>
+        </section>
+      )}
+
+      {/* T108b : supprimer un écran sans client (admin global : la page entière l'exige). */}
+      {screen.clientId === null && (
+        <section aria-labelledby="supprimer" className={`${card} flex flex-col gap-3`}>
+          <h2 id="supprimer" className="text-xl font-bold text-prune-noir">
+            {t("admin.screen.delete")}
+          </h2>
+          {deletion.deleting && deletion.active ? (
+            <p role="status" className={notice}>
+              {t("admin.screen.deleting")}
+            </p>
+          ) : (
+            <>
+              {deletion.deleting && (
+                <div role="alert" className="flex flex-col gap-1 rounded-lg bg-rose/15 px-3 py-2 text-sm font-medium text-prune-noir">
+                  <p>{t("admin.screen.deleteFailed")}</p>
+                  {deletion.error && <p className="wrap-anywhere">{t("admin.screen.deleteDetail", { error: deletion.error })}</p>}
+                </div>
+              )}
+              <p className="text-sm wrap-anywhere text-prune/80">{t("admin.screen.deleteHelp")}</p>
+              <DeleteScreenButton
+                screenId={screen.id}
+                screenName={screen.name}
+                missingInXibo={deletion.missingInXibo}
+                retry={deletion.deleting}
+                locale={locale}
+              />
+            </>
+          )}
         </section>
       )}
     </>

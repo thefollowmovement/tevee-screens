@@ -214,6 +214,7 @@ export const adminEn: AdminDictionary = {
   "admin.jobType.sync": "Updating screen status",
   "admin.jobType.reconcile": "Checking a screen",
   "admin.jobType.screenshot": "Screen snapshot",
+  "admin.jobType.delete_screen": "Deleting a screen",
   "admin.jobType.unknown": "Unknown type",
   "admin.alertTarget.screen": "Screen “{name}”",
   "admin.alertTarget.job": "Task “{type}” {id}{subject}",
@@ -394,6 +395,21 @@ export const adminEn: AdminDictionary = {
     "The content of {client} is removed from the screen, then the screen is prepared for the new client. Refused if it's still used in a campaign or an express broadcast.",
   "admin.screen.previousClient": "the previous client",
   "admin.screen.remove": "Remove from client",
+  "admin.screen.delete": "Delete the screen",
+  "admin.screen.deleteHelp":
+    "The screen disappears from the app. What was set up for it in Xibo (display group, playlist, layout) is deleted; the device itself is never deleted.",
+  "admin.screen.deleting": "Deleting the screen: it will disappear from the app once this is done.",
+  "admin.screen.deleteFailed": "The screen couldn't be fully deleted: the screen isn't deleted. Retry the deletion; if it happens again, check the alerts.",
+  "admin.screen.deleteDetail": "Details: {error}",
+  "admin.screen.deleteRetry": "Retry the deletion",
+  "admin.delete.title": "Delete “{screen}”?",
+  "admin.delete.text":
+    "The screen will be deleted from the app, along with what was set up for it in Xibo. The device itself isn't deleted.",
+  "admin.delete.textStillThere":
+    "Xibo still knows this screen: if it's still plugged in, it will come back under “New screens detected” at the next update, as a new unassigned screen.",
+  "admin.delete.cancel": "Cancel",
+  "admin.delete.confirm": "Yes, delete the screen",
+  "admin.delete.deleting": "Deleting…",
 
   // --- Screen forms ------------------------------------------------------------------------
   "admin.assign.noClients": "No active clients: create a client first.",
@@ -575,6 +591,7 @@ export const adminEn: AdminDictionary = {
   "admin.audit.screen.create": "Screen created",
   "admin.audit.screen.update": "Screen updated",
   "admin.audit.screen.delete": "Screen deleted",
+  "admin.audit.screen.delete_requested": "Screen deletion requested",
   "admin.audit.screen.assign": "Screen assigned",
   "admin.audit.screen.unassign": "Screen removed from client",
   "admin.audit.screen.restaurant": "Screen moved to another restaurant",
@@ -661,4 +678,12 @@ export const adminEn: AdminDictionary = {
   "admin.error.screenInExpress":
     "An express broadcast is still running on this screen, or couldn't be removed from it yet. If it's running, stop it (the client's “Express broadcast” page). Otherwise, the app keeps trying on its own: come back in a few minutes. Deactivated client: “Retry the stop” on their page.",
   "admin.error.noRestaurantYet": "This client has no restaurant yet: create one first.",
+  "admin.error.screenDeleteAssigned": "This screen is assigned to a client: first remove it from the client.",
+  "admin.error.screenDeleteCampaigns":
+    "This screen is still linked to a campaign: first remove it from the campaign, or wait until the campaign's deletion is finished.",
+  "admin.error.screenDeleteExpress":
+    "This screen is still linked to an express broadcast: wait until it's finished and removed from the screen, then try again.",
+  "admin.error.screenDeleteJob":
+    "A task on this screen isn't finished yet (setup, removal, snapshot…): wait until it ends, then try again.",
+  "admin.error.screenBeingDeleted": "This screen is being deleted: it can no longer be assigned.",
 };

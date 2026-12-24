@@ -262,10 +262,24 @@ export async function loadAdminClient(
   };
 }
 
+/** T108b : suppression de l'écran (page de l'écran). */
+export interface AdminScreenDeletion {
+  /** Vrai : l'écran est marqué « suppression en cours » (pas encore supprimé). */
+  deleting: boolean;
+  /** Dernière tâche de suppression encore active (à faire, en cours, en attente). */
+  active: boolean;
+  /** Dernière tâche de suppression en échec (message technique de la tâche, ou null). */
+  failed: boolean;
+  error: string | null;
+  /** Vrai si l'écran est marqué introuvable dans Xibo. */
+  missingInXibo: boolean;
+}
+
 export interface AdminScreenDetail {
   screen: AdminScreenView;
   /** Clients actifs (attribution ou changement de client), avec leurs restaurants. */
   activeClients: AssignableClient[];
+  deletion: AdminScreenDeletion;
 }
 
 /** Page d'un écran (/admin/ecrans/[id]). Écran inconnu : NotFoundError. */
@@ -285,9 +299,17 @@ export async function loadAdminScreen(
     data.restaurants.list(ctx),
   ]);
   const latest = await latestPrepareJobs(data, ctx, [screen]);
+  const [deletionJob] = await data.jobs.latestPerScreen(ctx, "delete_screen", [screen.id]);
   return {
     screen: toView(screen, allClients, latest, now, threshold, heartbeat, options.locale ?? "fr"),
     activeClients: assignable(allClients, allRestaurants),
+    deletion: {
+      deleting: screen.deletingAt !== null,
+      active: deletionJob !== undefined && ["pending", "running", "waiting"].includes(deletionJob.status),
+      failed: deletionJob?.status === "failed",
+      error: deletionJob?.status === "failed" ? deletionJob.error : null,
+      missingInXibo: screen.xiboMissingAt !== null,
+    },
   };
 }
 

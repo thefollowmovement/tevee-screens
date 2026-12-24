@@ -227,6 +227,7 @@ export const adminFr = {
   "admin.jobType.sync": "Mise à jour de l'état des écrans",
   "admin.jobType.reconcile": "Vérification d'un écran",
   "admin.jobType.screenshot": "Capture d'un écran",
+  "admin.jobType.delete_screen": "Suppression d'un écran",
   "admin.jobType.unknown": "Type inconnu",
   "admin.alertTarget.screen": "Écran « {name} »",
   "admin.alertTarget.job": "Tâche « {type} » {id}{subject}",
@@ -408,6 +409,22 @@ export const adminFr = {
     "Le contenu de {client} est retiré de l'écran, puis l'écran est préparé pour le nouveau client. Refusé s'il est encore utilisé dans une campagne ou une diffusion express.",
   "admin.screen.previousClient": "l'ancien client",
   "admin.screen.remove": "Retirer du client",
+  // T108b : supprimer un écran sans client.
+  "admin.screen.delete": "Supprimer l'écran",
+  "admin.screen.deleteHelp":
+    "L'écran disparaît de l'application. Ce qui a été préparé pour lui dans Xibo (groupe d'écrans, playlist, mise en page) est supprimé\u00a0; l'appareil lui-même n'est jamais supprimé.",
+  "admin.screen.deleting": "Suppression de l'écran en cours\u00a0: il disparaîtra de l'application quand ce sera fini.",
+  "admin.screen.deleteFailed": "La suppression de l'écran n'a pas pu se terminer\u00a0: l'écran n'est pas supprimé. Relancez la suppression\u00a0; si cela recommence, regardez les alertes.",
+  "admin.screen.deleteDetail": "Détail\u00a0: {error}",
+  "admin.screen.deleteRetry": "Relancer la suppression",
+  "admin.delete.title": "Supprimer « {screen} »\u00a0?",
+  "admin.delete.text":
+    "L'écran sera supprimé de l'application, avec ce qui a été préparé pour lui dans Xibo. L'appareil lui-même n'est pas supprimé.",
+  "admin.delete.textStillThere":
+    "Cet écran est encore connu de Xibo\u00a0: s'il est toujours branché, il réapparaîtra dans « Nouveaux écrans détectés » à la prochaine mise à jour, comme un nouvel écran non attribué.",
+  "admin.delete.cancel": "Annuler",
+  "admin.delete.confirm": "Oui, supprimer l'écran",
+  "admin.delete.deleting": "Suppression…",
 
   // --- Formulaires d'un écran ------------------------------------------------------
   "admin.assign.noClients": "Aucun client actif\u00a0: créez d'abord un client.",
@@ -593,6 +610,7 @@ export const adminFr = {
   "admin.audit.screen.create": "Écran créé",
   "admin.audit.screen.update": "Écran modifié",
   "admin.audit.screen.delete": "Écran supprimé",
+  "admin.audit.screen.delete_requested": "Suppression d'un écran demandée",
   "admin.audit.screen.assign": "Écran attribué",
   "admin.audit.screen.unassign": "Écran retiré",
   "admin.audit.screen.restaurant": "Écran changé de restaurant",
@@ -679,4 +697,12 @@ export const adminFr = {
   "admin.error.screenInExpress":
     "Une diffusion express passe encore sur cet écran, ou n'a pas encore pu en être retirée. Si elle est en cours, arrêtez-la (page « Diffusion express » du client). Sinon, l'application réessaie toute seule\u00a0: revenez dans quelques minutes. Client désactivé\u00a0: « Relancer l'arrêt » sur sa fiche.",
   "admin.error.noRestaurantYet": "Ce client n'a pas encore de restaurant\u00a0: créez-en un d'abord.",
+  "admin.error.screenDeleteAssigned": "Cet écran est attribué à un client\u00a0: retirez-le d'abord du client.",
+  "admin.error.screenDeleteCampaigns":
+    "Cet écran est encore lié à une campagne\u00a0: retirez-le d'abord de la campagne, ou attendez la fin de sa suppression.",
+  "admin.error.screenDeleteExpress":
+    "Cet écran est encore lié à une diffusion express\u00a0: attendez qu'elle soit finie et retirée de l'écran, puis réessayez.",
+  "admin.error.screenDeleteJob":
+    "Une tâche sur cet écran n'est pas encore terminée (préparation, retrait, capture…)\u00a0: attendez qu'elle finisse, puis réessayez.",
+  "admin.error.screenBeingDeleted": "Cet écran est en cours de suppression\u00a0: il ne peut plus être attribué.",
 } as const;

@@ -263,6 +263,15 @@ export class XiboClient {
     });
   }
 
+  /**
+   * Supprime un groupe d'écrans (T108b : groupe dédié d'un écran supprimé de
+   * l'application). Jamais le groupe propre à un écran (c'est l'appareil) :
+   * l'appelant vérifie `isDisplaySpecific` avant.
+   */
+  async deleteDisplayGroup(displayGroupId: number): Promise<void> {
+    await this.#action("DELETE", "/displaygroup/{displayGroupId}", { path: { displayGroupId } });
+  }
+
   /** Demande aux écrans du groupe de se synchroniser tout de suite (l'écran doit être en ligne). */
   async collectNow(displayGroupId: number): Promise<void> {
     await this.#action("POST", "/displaygroup/{displayGroupId}/action/collectNow", { path: { displayGroupId } });

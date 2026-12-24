@@ -30,6 +30,7 @@ import { checkCampaignLinks, removeCampaignLinks, ScreenInCampaignsError } from 
 import { hasLiveExpress, removeFinishedExpressLinks } from "./express-release";
 import { insertJob, type Job } from "./jobs";
 import { resolveScreenRestaurant } from "./restaurants";
+import { requestScreenDeletionInTx, type ScreenDeletionRequest } from "./screen-deletion";
 import { screenScopeCondition } from "./screen-scope";
 
 export type Screen = typeof screens.$inferSelect;
@@ -204,6 +205,8 @@ export async function assignInTx(
 ): Promise<{ screen: Screen; previous: Screen }> {
   requireGlobalAdmin(ctx);
   const existing = await lockVisibleScreen(tx, ctx, id);
+  // T108b : écran en cours de suppression (marque posée sous ce même verrou) : plus d'attribution.
+  if (existing.deletingAt !== null) throw new ValidationError({ key: "admin.error.screenBeingDeleted" });
   const targetRestaurant =
     clientId === null ? null : await resolveScreenRestaurant(tx, clientId, restaurantId, existing);
   if (existing.clientId === clientId) {
@@ -507,6 +510,17 @@ export function screensRepository(db: Database) {
         const target = await resolveScreenRestaurant(tx, existing.clientId, restaurantId, existing);
         return moveToRestaurantInTx(tx, ctx, existing, target);
       });
+    },
+
+    /**
+     * T108b : demande la suppression d'un écran sans client (admin global
+     * seulement) et crée la tâche `delete_screen` qui supprime ses objets Xibo
+     * dédiés puis la ligne. Contrôles et marque « suppression en cours » sous
+     * le verrou de la ligne (`requestScreenDeletionInTx`).
+     */
+    requestDeletion(ctx: AccessContext, id: string): Promise<ScreenDeletionRequest> {
+      requireGlobalAdmin(ctx);
+      return db.transaction((tx) => requestScreenDeletionInTx(tx, ctx, id));
     },
 
     /**
