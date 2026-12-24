@@ -2,6 +2,44 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-24 15:05 — Session automatique
+- Tickets fusionnés (2) :
+  - **T19b2** (commit de fusion f325405), en 1 tour. **Campagne à une seule vidéo : plus de flash noir à chaque boucle**, comme pour la liste d'un écran (T19a) et la diffusion express (T19b1). L'écran passe la « version longue » de la vidéo (la même vidéo répétée, environ 10 minutes, sans perte de qualité).
+    - **Une campagne n'attend jamais** : si la version longue est prête, elle sert tout de suite ; sinon la campagne démarre avec la vidéo d'origine, la version longue est fabriquée à côté, puis l'écran bascule dessus si elle est prête. En cas de problème (fabrication ratée, Xibo qui refuse ou ne répond pas), la campagne garde la vidéo d'origine.
+    - Dès qu'on ajoute un 2e visuel à la campagne, les fichiers d'origine reviennent ; si on revient à une seule vidéo, la version longue revient.
+    - La bascule ne change que le visuel dans la liste de la campagne : ni la programmation ni le reste ne sont refaits. Pause, reprise, changement d'horaire ou d'écrans gardent la version longue.
+    - La version longue est retirée de Xibo quand plus rien ne s'en sert (ni un écran, ni une diffusion express, ni une campagne du même client). Chaque client a la sienne, dans son dossier.
+    - Le relecteur a **approuvé** et la QA a **validé** : 29 tests ajoutés (suppression, pause ou changement de la campagne pendant la fabrication, pannes de Xibo, deux clients avec la même vidéo…) ; 6 défauts introduits exprès, tous détectés.
+    - Petite limite : pendant les quelques secondes de fabrication, la page Campagnes affiche « Mise à jour des écrans en cours… » alors que la campagne passe déjà à l'écran avec la vidéo d'origine.
+  - **T106** (commit de fusion f4a655a), en 2 tours. Documentation d'installation : **systemd est votre choix**, Docker n'est plus prévu ; l'étape 11 explique comment surveiller `/api/sante` avec **la surveillance intégrée de votre hébergeur** (adresse `https://…/api/sante`, toutes les 1 à 5 minutes, alerte si la réponse n'est pas 200, prévenir par e-mail). Le `README` dit la même chose.
+    - Au tour 1, le relecteur et la QA ont trouvé que l'essai « arrêter le worker un quart d'heure » était trop court : avec une vérification toutes les 5 minutes, l'alerte peut mettre jusqu'à 25 minutes. Le guide dit maintenant d'attendre l'e-mail (jusqu'à une demi-heure) avant de relancer le worker.
+    - Important : choisissez une surveillance **de type adresse web (HTTP/HTTPS) qui lit le code de réponse**. Un simple « ping » ne voit pas l'arrêt du worker.
+  - **Vérification** : suite complète verte (973 fichiers, 61 minutes), puis les tests ajoutés par la QA après son départ, verts ; lint, types et construction verts.
+- Ticket presque prêt (non fusionné) :
+  - **T108a** (votre demande prioritaire de cet après-midi, « TV Annemasse 1, 2, 3 »). J'ai découpé T108 en deux : **T108a** (débloquer « Retirer du client ») et **T108b** (bouton « Supprimer l'écran »).
+    - Ce que fait T108a : une campagne **terminée** ne retient plus un écran ; son lien avec cet écran est retiré au moment du retrait (et noté au journal des actions). Une campagne en cours, en pause ou à venir bloque toujours. Une campagne en cours de suppression bloque tant qu'elle a encore un passage sur cet écran dans Xibo.
+    - Quand le retrait est refusé, le message **nomme les campagnes** qui bloquent, avec un lien vers la fiche du client.
+    - Le relecteur a **approuvé** et la QA a **validé** (41 tests au total, dont un parcours complet contre le Xibo simulé). Lint, types et construction verts. Il ne manque que la vérification complète (environ 1 heure), qui ne tenait plus dans cette session : la session suivante la lance puis fusionne.
+- Tickets bloqués : aucun.
+- Décisions prises (Chef) :
+  - T19b2 : même règle « jamais d'attente » que pour la diffusion express (écrit dans `docs/decisions.md`, section T19b2).
+  - T108a : règle de sécurité choisie pour une campagne en cours de suppression (écrite dans `docs/decisions.md`, section T108a, sur la branche).
+- **Une question pour vous (T109)**, à regarder sur le vrai Xibo avant de décider. La version longue dure environ 10 minutes. Sur Xibo, un écran finit en général le visuel en cours avant de passer au suivant. Cela peut vouloir dire :
+  - une campagne « Dans la rotation » à une seule vidéo de 15 s garde l'écran **environ 10 minutes par tour** au lieu de 15 s ;
+  - deux campagnes « Remplace » sur le même créneau alternent par tranches de 10 minutes ;
+  - une liste d'écran à une seule vidéo (T19a, déjà en place depuis le 1er décembre) peut retarder le passage d'une campagne en rotation ;
+  - la fin d'un créneau ou d'une diffusion express peut déborder jusqu'à 10 minutes.
+  Après votre relevé, il suffit de choisir : **garder ainsi**, **version longue seulement pour « Remplace » et la diffusion express**, ou **version longue plus courte** (par exemple 2 minutes).
+- **À vérifier par Mehdi sur le vrai Xibo** (avec une courte vidéo de 10 à 15 s) :
+  1. Créer une campagne « Remplace » avec cette seule vidéo sur un écran de test : elle démarre tout de suite. Dans Xibo, médiathèque, dossier du client : un média `tevee-media-<numéro>-boucle` apparaît (ou existe déjà). Une fois passée sur la version longue, **l'écran ne doit plus devenir noir entre deux boucles**.
+  2. Ajouter une image à la campagne : l'écran repasse sur la vidéo d'origine puis l'image, sans jamais rester vide.
+  3. Supprimer la campagne : si rien d'autre n'utilise cette vidéo seule, le média `…-boucle` disparaît de Xibo peu après.
+  4. **Pour la question T109** : (a) campagne « Dans la rotation » avec la vidéo seule, sur un écran dont la liste a plusieurs images : chronométrer combien de temps la campagne reste à l'écran par tour ; (b) campagne « Remplace » de 11:00 à 11:05 avec la vidéo seule : l'écran revient-il à sa liste à 11:05 ou plus tard ? (c) même question à la fin d'une diffusion express vidéo.
+  5. Surveillance : chez votre hébergeur, créer la surveillance de `https://<votre adresse>/api/sante` comme à l'étape 11 de `docs/installation.md`, puis faire l'essai (`sudo systemctl stop tevee-worker`, attendre l'e-mail, au plus une demi-heure, relancer le worker).
+  6. Après la fusion de T108a (prochaine session) : « Retirer du client » sur TV Annemasse 1, 2, 3. Si c'est encore refusé, le message nomme les campagnes en cause.
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T108a** (vérification complète puis fusion), puis **T108b** (bouton « Supprimer l'écran »), puis T41, T103, T104, T105, T107.
+
 ## 2026-12-24 12:05 — Session automatique
 - Tickets fusionnés (1) :
   - **T19b1** (commit de fusion 1121440), en 2 tours. **Diffusion express d'une vidéo : plus de flash noir à chaque boucle**, comme pour la liste d'un écran (T19a). Quand le visuel d'une diffusion express est une vidéo, l'écran passe la « version longue » de cette vidéo (la même vidéo répétée, environ 10 minutes, sans perte de qualité).
