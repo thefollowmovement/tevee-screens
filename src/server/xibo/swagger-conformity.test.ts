@@ -210,6 +210,8 @@ async function scenarioComplet(c: XiboClient): Promise<void> {
   await c.deletePlaylist(playlist.playlistId);
   await c.isMediaUsed(media.mediaId);
   await c.deleteMedia(media.mediaId, { forceDelete: true, purge: true });
+  // T108b : groupe d'écrans dédié supprimé (jamais l'écran).
+  await c.deleteDisplayGroup(groupe.displayGroupId);
 }
 
 describe("conformité du client au swagger", () => {

@@ -382,6 +382,12 @@ export const screens = pgTable(
      * ou publication d'avant T67.
      */
     publishedByUserId: text("published_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    /**
+     * T108b : suppression de l'écran demandée par l'équipe Tevee (tâche
+     * `delete_screen`), pas encore finie. Tant qu'elle est remplie, l'écran ne
+     * peut pas être attribué. Nul : pas de suppression en cours.
+     */
+    deletingAt: timestamp("deleting_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -701,6 +707,7 @@ export const JOB_TYPES = [
   "sync", // T05 : synchro des états des écrans
   "reconcile", // T13 : réconciliation base ↔ Xibo
   "screenshot", // T05 : demander une capture d'écran et la stocker
+  "delete_screen", // T108b : supprimer un écran libéré (objets Xibo dédiés, puis la ligne)
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
@@ -708,7 +715,7 @@ export type JobType = (typeof JOB_TYPES)[number];
  * Types réservés à l'équipe Tevee et au worker : un client ne peut pas les
  * créer, et le worker refuse d'exécuter un job de ce type créé par un client.
  */
-export const SYSTEM_JOB_TYPES = ["prepare_screen", "sync", "reconcile"] as const satisfies readonly JobType[];
+export const SYSTEM_JOB_TYPES = ["prepare_screen", "sync", "reconcile", "delete_screen"] as const satisfies readonly JobType[];
 
 /** Action longue (publier, envoyer une vidéo…) exécutée par le worker. */
 export const jobs = pgTable(

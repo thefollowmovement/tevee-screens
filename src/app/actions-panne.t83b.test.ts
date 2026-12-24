@@ -225,6 +225,12 @@ const INVENTORY: Record<string, Record<string, Case[]>> = {
         return () => management.reverifierEcran({ status: "idle" }, form({ screenId: id }));
       }),
     ],
+    supprimerEcran: [
+      simple("Suppression d'un écran", "admin", async () => {
+        const { id } = await newScreen(null);
+        return () => management.supprimerEcran({ status: "idle" }, form({ screenId: id }));
+      }),
+    ],
     creerClient: [simple("Création d'un client", "admin", async () => () => management.creerClient({ status: "idle" }, form({ nom: "Crêperie temoin", ville: "Ville temoin" })))],
     desactiverClient: [
       simple("Désactivation d'un client", "admin", async () => {

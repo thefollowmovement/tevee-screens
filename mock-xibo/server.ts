@@ -809,6 +809,27 @@ export const ROUTES: RouteDef[] = [
     },
   },
   {
+    // T108b : suppression d'un groupe d'écrans (jamais l'écran lui-même). Le
+    // groupe propre à un écran est refusé (on supprime alors l'écran, ce que
+    // Tevee ne fait jamais). Comme Xibo (à vérifier sur le vrai Xibo) : le
+    // groupe est retiré des événements qui le visaient, et un événement qui ne
+    // vise plus aucun groupe disparaît.
+    method: "DELETE",
+    path: "/displaygroup/{displayGroupId}",
+    params: [],
+    handler: ({ state }, p) => {
+      const g = getOr404(state.displayGroups, pathInt(p, "displayGroupId"), "Display Group");
+      if (g.isDisplaySpecific) throw invalid("This is a Display specific Display Group, please delete the Display instead.");
+      state.displayGroups.delete(g.displayGroupId);
+      for (const e of [...state.events.values()]) {
+        if (!e.displayGroupIds.includes(g.displayGroupId)) continue;
+        e.displayGroupIds = e.displayGroupIds.filter((id) => id !== g.displayGroupId);
+        if (e.displayGroupIds.length === 0) state.events.delete(e.eventId);
+      }
+      return noContent();
+    },
+  },
+  {
     method: "POST",
     path: "/displaygroup/{displayGroupId}/action/collectNow",
     params: [],

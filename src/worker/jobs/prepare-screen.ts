@@ -230,7 +230,7 @@ function lowest<T>(items: T[], id: (item: T) => number): T | undefined {
 }
 
 /** Ignore « introuvable » : l'objet a déjà disparu (ex. suppression faite, réponse perdue). */
-async function ignoreNotFound(action: () => Promise<void>): Promise<void> {
+export async function ignoreNotFound(action: () => Promise<void>): Promise<void> {
   try {
     await action();
   } catch (error) {
@@ -261,7 +261,7 @@ async function readDisplay(xibo: XiboClient, displayId: number): Promise<XiboDis
 }
 
 /** Par identifiant enregistré (quel que soit son nom), sinon par nom stable exact. */
-async function findDisplayGroup(
+export async function findDisplayGroup(
   xibo: XiboClient,
   storedId: number | null,
   name: string,
@@ -279,7 +279,7 @@ async function findDisplayGroup(
 }
 
 /** Par identifiant enregistré (quel que soit son nom), sinon par nom stable exact. Widgets inclus. */
-async function findPlaylist(xibo: XiboClient, storedId: number | null, name: string): Promise<XiboPlaylist | undefined> {
+export async function findPlaylist(xibo: XiboClient, storedId: number | null, name: string): Promise<XiboPlaylist | undefined> {
   if (storedId !== null) {
     const byId = (await xibo.listPlaylists({ playlistId: storedId, withWidgets: true })).find(
       (p) => p.playlistId === storedId,

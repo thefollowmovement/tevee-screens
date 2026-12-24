@@ -162,6 +162,22 @@ export async function retirerEcran(_prev: AdminFormState, formData: FormData): P
 }
 
 /**
+ * T108b : supprimer un écran sans client (confirmation demandée par
+ * l'interface). Crée la tâche de suppression ; la page de l'écran en suit
+ * l'avancement, puis l'écran disparaît.
+ */
+export async function supprimerEcran(_prev: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  const session = await globalAdminSession();
+  const screenId = text(formData, "screenId");
+  try {
+    await getDataAccess().screens.requestDeletion(session.ctx, screenId);
+  } catch (error) {
+    return failure("Suppression d'un écran", error, SCREEN_NOT_FOUND, localeOf(session));
+  }
+  redirect(`${screenPage(screenId)}?demande=suppression`);
+}
+
+/**
  * Relancer la préparation (ou le retrait) après un échec : même client, même
  * nom. La tâche est idempotente : rien n'est créé en double dans Xibo.
  */
