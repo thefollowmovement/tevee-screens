@@ -475,3 +475,166 @@ describe.skipIf(!HAS_FFMPEG)("T19b1 — diffusion express vidéo", () => {
     expect((await mediaRowOf(vA.id))!.loopXiboMediaId).toBe(loopA);
   });
 });
+
+// T19b1 (tour 2) : jamais d'écran vide ni de diffusion bloquée quand Xibo refuse
+// la version longue ; pas de boucle sans fin ; demande arrivée pendant la
+// fabrication appliquée ; ménage qui garde la version longue d'une diffusion en attente.
+describe.skipIf(!HAS_FFMPEG)("T19b1 (tour 2) — diffusion express vidéo", () => {
+  /** Version longue faite par la liste d'un écran (prête dans Xibo). */
+  async function loopFromScreen(screenId: string, mediaId: string) {
+    await addScreenItem(b.ctx.a, screenId, { mediaId }, data);
+    expect((await publish(screenId)).status).toBe("succeeded");
+    const loop = (await mediaRowOf(mediaId))!.loopXiboMediaId!;
+    expect(loop).not.toBeNull();
+    return loop;
+  }
+  const eventGroups = async (broadcastId: string) => {
+    const eventId = (await broadcastOf(broadcastId)).xiboEventId;
+    return eventId === null ? [] : (b.mock.state.events.get(eventId)?.displayGroupIds ?? []);
+  };
+
+  for (const status of [422, 404]) {
+    it(`ajout de la version longue refusé par Xibo (${status}) au lancement → diffusion en cours avec l'original, tâche réussie`, async () => {
+      const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+      const v = await makeVideo("promo");
+      await loopFromScreen(s1.id, v.id);
+      const { broadcast, job: j } = await launch(b.ctx.a, v.id, [s1.id]);
+      b.mock.control({ type: "http", path: "/api/playlist/library/assign*", status, times: 1 });
+      await runQueues();
+      expect((await job(j.id)).status).toBe("succeeded");
+      expect((await broadcastOf(broadcast.id)).status).toBe("active");
+      expect(expressContent(broadcast.id)).toEqual([v.xiboMediaId]);
+      expect(warnings().some((w) => w.includes("fichier d'origine diffusé"))).toBe(true);
+    });
+  }
+
+  it("ajout de la version longue refusé (422) pendant la bascule → la playlist garde l'original, tâche réussie", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const v = await makeVideo("promo");
+    const h = handlers();
+    const { broadcast, job: j } = await launch(b.ctx.a, v.id, [s1.id]);
+    expect(await runNextJob(b.deps, h, { queue: "general" })).toBe(true);
+    expect(await runNextJob(b.deps, h, { queue: "video" })).toBe(true);
+    expect(expressContent(broadcast.id)).toEqual([v.xiboMediaId]);
+    b.mock.control({ type: "http", path: "/api/playlist/library/assign*", status: 422, times: 50 });
+    await runQueues(h);
+    expect((await job(j.id)).status).toBe("succeeded");
+    expect(expressContent(broadcast.id)).toEqual([v.xiboMediaId]);
+    expect((await broadcastOf(broadcast.id)).status).toBe("active");
+  });
+
+  it("bascule réussie : le nouveau visuel est ajouté avant le retrait de l'ancien (playlist jamais vide)", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const v = await makeVideo("promo");
+    const h = handlers();
+    const { broadcast } = await launch(b.ctx.a, v.id, [s1.id]);
+    expect(await runNextJob(b.deps, h, { queue: "general" })).toBe(true);
+    expect(await runNextJob(b.deps, h, { queue: "video" })).toBe(true);
+    const from = b.mock.requests().length;
+    await runQueues(h);
+    const loop = (await mediaRowOf(v.id))!.loopXiboMediaId!;
+    expect(expressContent(broadcast.id)).toEqual([loop]);
+    const calls = b.mock.requests().slice(from);
+    const assign = calls.findIndex((r) => r.method === "POST" && r.path.startsWith("/api/playlist/library/assign"));
+    const remove = calls.findIndex((r) => r.method === "DELETE" && r.path.startsWith("/api/playlist/widget"));
+    expect(assign).toBeGreaterThanOrEqual(0);
+    expect(remove).toBeGreaterThan(assign);
+  });
+
+  it("tâche sans compteur de demandes (`syncRequests` absent) → passe par la file vidéo et se termine en un nombre borné de passages", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const v = await makeVideo("promo");
+    const { broadcast, job: j } = await launch(b.ctx.a, v.id, [s1.id]);
+    const payload = { ...(await job(j.id)).payload };
+    delete payload.syncRequests;
+    await b.handle.db.update(jobs).set({ payload }).where(eq(jobs.id, j.id));
+    const h = handlers();
+    let runs = 0;
+    for (let i = 0; i < 20; i++) {
+      const general = await runNextJob(b.deps, h, { queue: "general" });
+      const video = await runNextJob(b.deps, h, { queue: "video" });
+      runs += Number(general) + Number(video);
+      if (!general && !video) break;
+    }
+    expect(runs).toBeLessThan(6);
+    expect((await job(j.id)).status).toBe("succeeded");
+    expect(expressQueues).toEqual(["general", "video", "general"]);
+    expect(expressContent(broadcast.id)).toEqual([(await mediaRowOf(v.id))!.loopXiboMediaId]);
+  });
+
+  it("nouvelle demande arrivée pendant la fabrication (reprise après bail expiré), version longue pas prête → la demande est appliquée", async () => {
+    const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const s2 = await prepare(b.ids.screen2, b.ids.A, "Comptoir");
+    const v = await makeVideo("promo");
+    const img = await makeImage("affiche");
+    const h = handlers();
+    const first = await launch(b.ctx.a, v.id, [s1.id, s2.id]);
+    expect(await runNextJob(b.deps, h, { queue: "general" })).toBe(true);
+    expect(await eventGroups(first.broadcast.id)).toEqual(
+      expect.arrayContaining([s1.xiboDisplayGroupId, s2.xiboDisplayGroupId]),
+    );
+    // La version longue envoyée ne sera pas prête (conversion longue dans Xibo).
+    b.mock.control({ type: "mediaConversion", ms: 3_600_000 });
+    // Une diffusion plus récente reprend l'écran 2 : nouvelle demande pour la première…
+    const second = await launch(b.ctx.a, img.id, [s2.id]);
+    // … arrivée alors que la file vidéo la fabriquait (bail expiré : la file vidéo la reprend).
+    await b.handle.db
+      .update(jobs)
+      .set({ status: "running", runAfter: new Date(b.deps.now().getTime() - 1000) })
+      .where(eq(jobs.id, first.job.id));
+    await runQueues(h);
+    expect((await job(first.job.id)).status).toBe("succeeded");
+    expect((await job(second.job.id)).status).toBe("succeeded");
+    expect(expressQueues.filter((q) => q === "video")).toHaveLength(1);
+    // Écran repris : retiré de l'événement de la première diffusion, qui garde l'original.
+    const groups = await eventGroups(first.broadcast.id);
+    expect(groups).toContain(s1.xiboDisplayGroupId);
+    expect(groups).not.toContain(s2.xiboDisplayGroupId);
+    expect(expressContent(first.broadcast.id)).toEqual([v.xiboMediaId]);
+  });
+
+  for (const later of [false, true]) {
+    it(`ménage : la première diffusion retirée pendant que la seconde (même vidéo) est en attente${later ? ", programmée plus tard" : ""} → la version longue reste, aucun envoi en plus`, async () => {
+      const s1 = await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+      const s2 = await prepare(b.ids.screen2, b.ids.A, "Comptoir");
+      const v = await makeVideo("promo");
+      const first = await launch(b.ctx.a, v.id, [s1.id]);
+      await runQueues();
+      const loop = (await mediaRowOf(v.id))!.loopXiboMediaId!;
+      expect(expressContent(first.broadcast.id)).toEqual([loop]);
+      const sent = uploads().length;
+
+      // Seconde diffusion « en attente » : pas encore lancée dans Xibo (sa tâche attend).
+      const second = await launch(b.ctx.a, v.id, [s2.id]);
+      const now = b.deps.now();
+      await b.handle.db
+        .update(jobs)
+        .set({ runAfter: new Date(now.getTime() + 10 * HOUR) })
+        .where(eq(jobs.id, second.job.id));
+      if (later) {
+        await b.handle.db
+          .update(expressBroadcasts)
+          .set({ startsAt: new Date(now.getTime() + 2 * HOUR), endsAt: new Date(now.getTime() + 3 * HOUR) })
+          .where(eq(expressBroadcasts.id, second.broadcast.id));
+      }
+      expect((await broadcastOf(second.broadcast.id)).status).toBe("pending");
+      expect((await broadcastOf(second.broadcast.id)).xiboEventId).toBeNull();
+
+      await cancelExpressBroadcast(b.ctx.a, first.broadcast.id, { data, now });
+      await runQueues();
+      expect((await broadcastOf(first.broadcast.id)).status).toBe("cancelled");
+      expect(expressContent(first.broadcast.id)).toEqual([]);
+      // Plus rien dans Xibo ne s'en sert : seule la diffusion en attente la garde.
+      expect(b.mock.state.media.has(loop)).toBe(true);
+      expect((await mediaRowOf(v.id))!.loopXiboMediaId).toBe(loop);
+
+      // Lancement de la seconde : la version longue est réutilisée, sans nouvel envoi.
+      await b.handle.db.update(jobs).set({ runAfter: b.deps.now() }).where(eq(jobs.id, second.job.id));
+      await runQueues();
+      expect((await job(second.job.id)).status).toBe("succeeded");
+      expect(uploads()).toHaveLength(sent);
+      expect((await mediaRowOf(v.id))!.loopXiboMediaId).toBe(loop);
+      expect(expressContent(second.broadcast.id)).toEqual([loop]);
+    });
+  }
+});

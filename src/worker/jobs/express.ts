@@ -524,8 +524,19 @@ function toQueue(mark: ExpressVideoMark): JobOutcome {
  * fabriquer (pas encore faite, et pas déjà tentée par cette tâche). Ne fabrique
  * rien, n'attend jamais (version longue en conversion → l'original). Toute
  * erreur → l'original (journal du worker) : la version longue ne bloque jamais.
+ *
+ * Jamais deux fois la même marque « à fabriquer » (sinon la tâche tournerait
+ * sans fin dans la file générale) : déjà une marque pour ce média → pas de
+ * fabrication, sauf marque « à fabriquer » dont les demandes ont changé
+ * (nouvelle demande arrivée pendant l'attente : la nouvelle marque, à jour,
+ * est prise par la file vidéo ; borné par le nombre de demandes).
  */
-async function chooseContent(c: Ctx, m: Media): Promise<{ loop: number | null; build: boolean }> {
+async function chooseContent(
+  c: Ctx,
+  m: Media,
+  mark: ExpressVideoMark | null,
+  requests: unknown,
+): Promise<{ loop: number | null; build: boolean }> {
   // Une diffusion n'a qu'un visuel, jamais de durée choisie : la règle de T19a.
   if (!wantsVideoLoop([{ media: m, durationSeconds: null }])) return { loop: null, build: false };
   let found: Awaited<ReturnType<typeof findVideoLoop>>;
@@ -536,23 +547,33 @@ async function chooseContent(c: Ctx, m: Media): Promise<{ loop: number | null; b
     return { loop: null, build: false };
   }
   if ("loop" in found) return { loop: found.loop, build: false };
-  const mark = videoMark(c.run);
-  return { loop: null, build: !(mark?.step === "done" && mark.mediaId === m.id) };
+  const marked = mark?.mediaId === m.id && (mark.step === "done" || sameRequests(mark, requests));
+  return { loop: null, build: !marked };
 }
 
 /**
  * T19b1 : contenu plein écran avec la version longue `loop` si elle est
- * donnée ; refusée par Xibo à l'usage (pas prête, trop grande) → l'original.
+ * donnée. Toute erreur de Xibo pendant sa mise en place (pas prête, trop
+ * grande, refusée, introuvable — supprimée à la main —, panne, délai) →
+ * l'original (journal du worker) : la version longue ne fait jamais échouer
+ * la diffusion. Si l'original échoue aussi, l'erreur d'origine remonte
+ * (nouvel essai habituel). Le nouveau widget est ajouté avant le retrait de
+ * l'ancien (fullscreen-content.ts) : la playlist n'est jamais vide.
  */
 async function ensureContent(c: Ctx, original: number, loop: number | null) {
   if (loop === null) return ensureLayout(c, original);
   try {
     return await ensureLayout(c, loop, original);
   } catch (error) {
-    const notReady = error instanceof MediaConvertingError || error instanceof MediaTooLargeError;
-    if (!notReady || error.xiboMediaId !== loop) throw error;
-    warnOf(c)(`version longue ${loop} pas prête dans Xibo (${logError(error)})\u00a0; fichier d'origine diffusé.`);
-    return ensureLayout(c, original);
+    const notReady = (error instanceof MediaConvertingError || error instanceof MediaTooLargeError) && error.xiboMediaId === loop;
+    if (!notReady && !(error instanceof XiboError)) throw error;
+    warnOf(c)(`version longue ${loop} non utilisable dans Xibo (${logError(error)})\u00a0; fichier d'origine diffusé.`);
+    try {
+      return await ensureLayout(c, original);
+    } catch (fallbackError) {
+      warnOf(c)(`fichier d'origine ${original} non remis en place (${logError(fallbackError)}).`);
+      throw error;
+    }
   }
 }
 
@@ -564,7 +585,7 @@ async function ensureContent(c: Ctx, original: number, loop: number | null) {
  * Toute erreur est notée au journal du worker et ne fait jamais échouer la
  * tâche (la diffusion garde l'original, pas de nouvel essai).
  */
-async function videoPass(c: Ctx, requests: unknown, now: Date): Promise<JobOutcome> {
+async function videoPass(c: Ctx, mark: ExpressVideoMark | null, now: Date): Promise<JobOutcome> {
   const { run } = c;
   try {
     if (isLive(c.broadcast, now) && (await isJobClientActive(run))) {
@@ -577,7 +598,21 @@ async function videoPass(c: Ctx, requests: unknown, now: Date): Promise<JobOutco
       `version longue du média ${c.broadcast.mediaId} non préparée (${logError(error)})\u00a0; la diffusion garde le fichier d'origine.`,
     );
   }
-  return toQueue({ step: "done", mediaId: c.broadcast.mediaId, requests: requests ?? null });
+  // Demandes de la marque « à fabriquer » (jamais le compteur actuel) : une
+  // demande arrivée pendant la fabrication est appliquée par la file générale.
+  return toQueue({ step: "done", mediaId: c.broadcast.mediaId, requests: mark?.requests ?? null });
+}
+
+/**
+ * T19b1 : marque « à fabriquer » périmée vue par la file générale (nouvelle
+ * demande arrivée pendant l'attente) : effacée dès le début du passage, pour
+ * que la tâche en cours ne change pas de file (clause `running` de queues.ts).
+ */
+async function clearVideoMark(run: JobRun): Promise<void> {
+  await run.deps.db
+    .update(jobs)
+    .set({ payload: sql`${jobs.payload} - ${EXPRESS_VIDEO_KEY}::text` })
+    .where(eq(jobs.id, run.job.id));
 }
 
 /** T19b1 : ménage des versions longues du client après un retrait (n'échoue jamais la tâche). */
@@ -693,8 +728,9 @@ async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome>
   // T19b1 : passage dans la file vidéo (sans files, dans les tests : marque « à fabriquer » à jour).
   const mark = videoMark(run);
   if (run.queue === "video" || (run.queue === undefined && mark?.step === "build" && sameRequests(mark, requests))) {
-    return videoPass(c, requests, now);
+    return videoPass(c, mark, now);
   }
+  if (mark?.step === "build") await clearVideoMark(run);
 
   // T32 : client désactivé → une diffusion encore à l'antenne est arrêtée
   // (elle ne reviendra pas à la réactivation), puis retirée ci-dessous.
@@ -707,7 +743,7 @@ async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome>
 
   if (isLive(broadcast, now)) {
     const { xiboMediaId, displayGroupIds, media: m } = await targets(c, screenIds);
-    const content = await chooseContent(c, m);
+    const content = await chooseContent(c, m, mark, requests);
     // Retour de la file vidéo sans nouvelle demande : rien à changer si la version longue n'est pas prête.
     if (mark?.step === "done" && sameRequests(mark, requests) && content.loop === null) return succeeded;
     await run.setSteps([

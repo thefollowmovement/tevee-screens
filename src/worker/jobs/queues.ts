@@ -8,7 +8,8 @@
 //         fabrication de la version longue de sa vidéo, marquée par
 //         `payload.expressVideo = { step: "build", requests }` — seulement tant
 //         qu'aucune nouvelle demande (annulation, remplacement…) n'est arrivée
-//         (`requests` = `syncRequests`) ou pendant qu'elle tourne : une demande
+//         (`requests` = `syncRequests`, compteur absent = JSON `null` des deux
+//         côtés, d'où les `coalesce`) ou pendant qu'elle tourne : une demande
 //         arrivée pendant l'attente rend la tâche à la file générale aussitôt ;
 //   - file GÉNÉRALE : tout le reste.
 // PARTITION STRICTE : la condition de l'une est la négation de l'autre (jamais
@@ -60,7 +61,8 @@ const inVideoQueue = sql`coalesce(
   OR (${jobs.type} = 'publish' AND (${jobs.payload} -> ${sql.raw(`'${PUBLISH_VIDEO_KEY}'`)} ->> 'step') = 'build')
   OR (${jobs.type} = 'sync_express' AND (${jobs.payload} -> ${sql.raw(`'${EXPRESS_VIDEO_KEY}'`)} ->> 'step') = 'build'
     AND (${jobs.status} = 'running'
-      OR (${jobs.payload} -> ${sql.raw(`'${EXPRESS_VIDEO_KEY}'`)} -> 'requests') IS NOT DISTINCT FROM (${jobs.payload} -> ${sql.raw(`'${EXPRESS_SYNC_REQUESTS_KEY}'`)}))),
+      OR coalesce(${jobs.payload} -> ${sql.raw(`'${EXPRESS_VIDEO_KEY}'`)} -> 'requests', 'null'::jsonb)
+        = coalesce(${jobs.payload} -> ${sql.raw(`'${EXPRESS_SYNC_REQUESTS_KEY}'`)}, 'null'::jsonb))),
   false)`;
 
 /** Condition SQL d'appartenance à une file ; sans file précisée : toutes les tâches. */
