@@ -673,6 +673,9 @@ export const adminFr = {
   "admin.error.screenJobRunning": "Une tâche sur cet écran est en cours dans Xibo\u00a0: réessayez dans une minute.",
   "admin.error.screenNotAssigned": "Cet écran n'est attribué à aucun client\u00a0: attribuez-le d'abord.",
   "admin.error.screenInUse": "Retirez d'abord cet écran des campagnes et diffusions de son client actuel.",
+  "admin.error.screenInCampaigns":
+    "Cet écran fait encore partie de campagnes de son client actuel\u00a0: {names}. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression.",
+  "admin.error.screenInCampaigns.link": "Fiche du client de la campagne «\u00a0{name}\u00a0»",
   "admin.error.screenInExpress":
     "Une diffusion express passe encore sur cet écran, ou n'a pas encore pu en être retirée. Si elle est en cours, arrêtez-la (page « Diffusion express » du client). Sinon, l'application réessaie toute seule\u00a0: revenez dans quelques minutes. Client désactivé\u00a0: « Relancer l'arrêt » sur sa fiche.",
   "admin.error.noRestaurantYet": "Ce client n'a pas encore de restaurant\u00a0: créez-en un d'abord.",

@@ -634,10 +634,20 @@ describe("T16c1 QA : refus des actions admin en anglais (cas en plus de ceux du 
     const a = await import("./gestion-actions");
     const remove = () =>
       a.retirerEcran(idle, form({ screenId: ids.vitrine!, attenduClientId: f.ids.A, attenduTacheId: latest!.id }));
+    // T108a : le refus nomme la campagne, avec un lien vers la fiche de son client.
+    const href = `/admin/clients/${encodeURIComponent(f.ids.A)}`;
     await adminIn("en");
-    expect(await remove()).toEqual(err(adminEn["admin.error.screenInUse"]));
+    expect(await remove()).toEqual({
+      ...err(adminEn["admin.error.screenInCampaigns"].replace("{names}", "Soldes")),
+      links: [{ href, label: "Client page for the campaign “Soldes”" }],
+    });
     await adminIn("fr");
-    expect(await remove()).toEqual(err("Retirez d'abord cet écran des campagnes et diffusions de son client actuel."));
+    expect(await remove()).toEqual({
+      ...err(
+        "Cet écran fait encore partie de campagnes de son client actuel\u00a0: Soldes. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression.",
+      ),
+      links: [{ href, label: "Fiche du client de la campagne «\u00a0Soldes\u00a0»" }],
+    });
   });
 
   it("chaque refus : anglais sans français ; même scénario en français = texte d'avant T16c1", async () => {

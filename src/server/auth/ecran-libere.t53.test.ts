@@ -37,7 +37,9 @@ vi.mock("./repositories/ownership", async (importOriginal) => {
 
 const HOUR = 3_600_000;
 const IN_EXPRESS = adminFr["admin.error.screenInExpress"];
-const IN_CAMPAIGN = "Retirez d'abord cet écran des campagnes et diffusions de son client actuel.";
+// T108a : la campagne de la fixture (sans date de fin) bloque toujours, et le refus la nomme.
+const IN_CAMPAIGN =
+  "Cet écran fait encore partie de campagnes de son client actuel\u00a0: Petit-déj. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression.";
 
 let f: Fixture;
 let now: number;
@@ -268,7 +270,7 @@ describe("diffusion encore vivante : refus, rien de modifié", () => {
     expect(adminEn["admin.error.screenInExpress"]).toContain("express broadcast");
   });
 
-  it("campagne : tout lien bloque, message d'avant mot pour mot (aussi avec une diffusion en cours)", async () => {
+  it("campagne non terminée : bloque, refus qui la nomme (aussi avec une diffusion en cours)", async () => {
     await f.handle.db.insert(campaignScreens).values({ campaignId: f.ids.campaignA, screenId: ids.vitrine });
     await broadcast({ status: "ended" });
     await refused(() => release(), IN_CAMPAIGN);

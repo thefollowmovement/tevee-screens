@@ -560,11 +560,17 @@ describe("attribution de bout en bout contre le Xibo simulé", () => {
       .values({ clientId: f.ids.A, name: "Happy hour", frequency: "daily", allDay: true, startDate: "2026-11-01", mode: "replace" })
       .returning();
     await db().insert(campaignScreens).values({ campaignId: campaign!.id, screenId });
-    const message = "Retirez d'abord cet écran des campagnes et diffusions de son client actuel.";
-    expect(await a.retirerEcran(idle, await screenForm(screenId))).toEqual({ status: "error", message });
+    // T108a : le refus nomme la campagne (sans date de fin : elle bloque), avec un lien vers la fiche du client.
+    const message =
+      "Cet écran fait encore partie de campagnes de son client actuel\u00a0: Happy hour. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression.";
+    const links = [
+      { href: `/admin/clients/${encodeURIComponent(f.ids.A)}`, label: "Fiche du client de la campagne «\u00a0Happy hour\u00a0»" },
+    ];
+    expect(await a.retirerEcran(idle, await screenForm(screenId))).toEqual({ status: "error", message, links });
     expect(await a.attribuerEcran(idle, await screenForm(screenId, { clientId: f.ids.B, nom: "Four" }))).toEqual({
       status: "error",
       message,
+      links,
     });
     expect((await screenRow(screenId)).clientId).toBe(f.ids.A);
     expect(await prepareJobs(screenId)).toHaveLength(1);

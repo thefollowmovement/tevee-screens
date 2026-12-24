@@ -57,6 +57,10 @@ const KNOWN: Record<string, [why: string, ...places: string[]]> = {
     "new ValidationError(`Mot de passe trop faible\\u00a0: ${PASSWORD_MIN_LENGTH} caractères minimum.`)",
     "new ValidationError(`Mot de passe trop long\\u00a0: ${PASSWORD_MAX_LENGTH} caractères maximum.`)",
   ],
+  "src/server/auth/repositories/campaign-release.ts": [
+    "nom d'une campagne ; actions admin seulement, attrapé, affiché à l'admin",
+    "super({ key: \"admin.error.screenInCampaigns\", params: { names: blocking.map((c) => c.name).join(\", \") } })",
+  ],
   "src/server/auth/repositories/campaigns.ts": [
     "nom d'un média ou d'un écran ; actions seulement, affiché à son propriétaire",
     "new ValidationError({ key: \"campaignError.mediaBeingDeleted\", params: { name: row.name } })",
