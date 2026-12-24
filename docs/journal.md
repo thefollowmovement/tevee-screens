@@ -2,6 +2,28 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-24 12:05 — Session automatique
+- Tickets fusionnés (1) :
+  - **T19b1** (commit de fusion 1121440), en 2 tours. **Diffusion express d'une vidéo : plus de flash noir à chaque boucle**, comme pour la liste d'un écran (T19a). Quand le visuel d'une diffusion express est une vidéo, l'écran passe la « version longue » de cette vidéo (la même vidéo répétée, environ 10 minutes, sans perte de qualité).
+    - J'ai découpé votre demande T19b en deux : **T19b1** (diffusions express, fait aujourd'hui) et **T19b2** (campagnes à une seule vidéo, prochaine session).
+    - **Une diffusion express n'attend jamais** : si la version longue existe déjà et est prête, elle sert tout de suite. Sinon, la diffusion part tout de suite avec la vidéo d'origine, la version longue est fabriquée à côté, puis l'écran bascule dessus si elle est prête. Sur le vrai Xibo, la conversion prend sans doute un peu de temps : **la toute première diffusion d'une vidéo garde peut-être le flash noir**, les suivantes ont la version longue.
+    - En cas de problème (fabrication ratée, Xibo qui refuse ou ne répond pas), l'écran garde la vidéo d'origine et la diffusion continue. Le commerçant ne voit aucune différence dans l'application.
+    - **Changement qui touche aussi les campagnes** : quand le visuel d'une liste plein écran change, on ajoute maintenant le nouveau **avant** de retirer l'ancien. Avant, l'écran pouvait rester vide si Xibo tombait en panne entre les deux. Pendant un instant, la liste contient les deux visuels.
+    - La version longue est retirée de Xibo quand plus rien ne s'en sert (ni un écran, ni une autre diffusion express du même client). Chaque client a la sienne, dans son dossier.
+    - Au tour 1, le relecteur et la QA ont refusé : une panne de Xibo au moment de la bascule laissait l'écran vide jusqu'à la fin de la diffusion. C'est corrigé au tour 2. Relecteur **approuvé**, QA **validé** (38 tests ajoutés, défauts introduits exprès tous détectés).
+    - **Vérification** : suite complète verte (970 fichiers), puis les 203 fichiers concernés par les corrections du tour 2 relancés, verts ; lint, types et construction verts.
+- Tickets bloqués : aucun.
+- Décisions prises (Chef, écrites dans `docs/decisions.md`, section « 2026-12-24 — T19b1 ») : une diffusion express n'attend jamais la version longue ; la fabrication se fait dans la file des vidéos, pour ne pas retarder les autres clients.
+- **À vérifier par Mehdi sur le vrai Xibo** (avec une courte vidéo de 10 s environ) :
+  1. Lancer une diffusion express avec cette vidéo, sur un écran de test. Elle doit démarrer tout de suite, avec la vidéo d'origine.
+  2. Dans Xibo, médiathèque, dossier du client : un média `tevee-media-<numéro>-boucle` apparaît. Notez combien de temps il reste « en conversion ».
+  3. Regarder l'écran pendant qu'il passe sur la version longue : **il ne doit jamais devenir noir**. Il est possible que la vidéo d'origine passe une fois de plus avant.
+  4. Arrêter la diffusion, puis en relancer une avec la même vidéo : elle doit passer directement la version longue, **sans flash noir entre deux boucles**.
+  5. Arrêter cette diffusion. Si aucun écran n'a cette vidéo seule dans sa liste, le média `…-boucle` doit disparaître de Xibo peu après.
+  6. Dans une campagne existante, remplacer un visuel par un autre : l'écran ne doit jamais rester vide pendant le changement.
+- Pas de mise à jour de la base cette fois ; celle de l'entrée du 2026-12-21 12:36 (n° 0026) reste nécessaire.
+- Prochain ticket : **T19b2** (la même chose pour les campagnes à une seule vidéo), puis T41, T103, T104, T105, T106, T107.
+
 ## 2026-12-24 09:20 — Réponses de Mehdi (session en direct)
 - Tickets fusionnés : aucun.
 - Tickets bloqués : aucun. **T41 est débloqué** (« oui pour T41 »).
