@@ -194,15 +194,33 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                         <p className="text-sm font-semibold text-prune-noir">{s.latestJob.title}</p>
                       )}
                     </div>
-                    <AssignForm
-                      expected={{ screenId: s.id, clientId: null, latestJobId: s.latestJobId }}
-                      screenName={s.name}
-                      defaultName={s.name}
-                      clients={overview.assignableClients}
-                      submitLabel={t("admin.overview.assignSubmit")}
-                      help={t("admin.overview.assignHelp")}
-                      locale={locale}
-                    />
+                    {s.deletion ? (
+                      // T108b : écran en cours de suppression, plus attribuable ; le suivi est sur sa page.
+                      <div data-testid="suppression-ecran" data-etat={s.deletion} className="flex flex-col gap-1">
+                        <p
+                          className={`text-sm font-medium wrap-anywhere text-prune-noir ${s.deletion === "failed" ? "rounded-lg bg-rose/15 px-3 py-2" : ""}`}
+                        >
+                          {t(s.deletion === "failed" ? "admin.screen.deleteFailed" : "admin.screen.deleting")}
+                        </p>
+                        <Link
+                          href={`/admin/ecrans/${encodeURIComponent(s.id)}`}
+                          className="inline-flex min-h-11 items-center font-semibold text-prune-noir underline"
+                        >
+                          {t("admin.overview.viewProgress")}
+                          <span className="sr-only">{srName(locale, s.name)}</span>
+                        </Link>
+                      </div>
+                    ) : (
+                      <AssignForm
+                        expected={{ screenId: s.id, clientId: null, latestJobId: s.latestJobId }}
+                        screenName={s.name}
+                        defaultName={s.name}
+                        clients={overview.assignableClients}
+                        submitLabel={t("admin.overview.assignSubmit")}
+                        help={t("admin.overview.assignHelp")}
+                        locale={locale}
+                      />
+                    )}
                   </li>
                 ))}
               </ul>

@@ -180,3 +180,49 @@ describe("T108b : bouton « Supprimer l'écran »", () => {
     expect(html).toContain("Relancer la suppression");
   });
 });
+
+async function overviewPage(): Promise<string> {
+  const Page = (await import("@/app/admin/page")).default;
+  const result = await attempt(() => Page({ searchParams: Promise.resolve({}) } as never));
+  if (typeof result === "string") return result;
+  return decode(renderToStaticMarkup(result as ReactElement));
+}
+/** Bloc « Nouveaux écrans détectés » de l'écran `name`. */
+const detectedItem = (html: string, name: string) =>
+  html.split('data-testid="ecran-detecte"').find((part) => part.includes(name)) ?? "";
+
+describe("T108b : vue d'ensemble, écran en cours de suppression", () => {
+  it("plus de formulaire d'attribution : « suppression en cours » puis échec, avec un lien vers sa page ; les autres écrans gardent le formulaire", async () => {
+    const other = (await db().insert(screens).values({ clientId: null, name: "Nouvelle TV", xiboDisplayId: 13 }).returning())[0]!.id;
+    await as("admin");
+    let html = await overviewPage();
+    expect(detectedItem(html, "Ancienne TV")).toContain("Attribuer");
+    expect(detectedItem(html, "Ancienne TV")).not.toContain('data-testid="suppression-ecran"');
+
+    await deleteAction(free);
+    html = await overviewPage();
+    let item = detectedItem(html, "Ancienne TV");
+    expect(item).toContain('data-etat="active"');
+    expect(item).toContain("Suppression de l'écran en cours");
+    expect(item).toContain(`href="/admin/ecrans/${free}"`);
+    expect(item).not.toContain("<form");
+    expect(item).not.toContain('name="clientId"');
+    expect(detectedItem(html, "Nouvelle TV")).toContain("<form");
+    expect(detectedItem(html, "Nouvelle TV")).not.toContain("Suppression de l'écran");
+
+    await db().update(jobs).set({ status: "failed", error: "Xibo est injoignable." }).where(eq(jobs.type, "delete_screen"));
+    html = await overviewPage();
+    item = detectedItem(html, "Ancienne TV");
+    expect(item).toContain('data-etat="failed"');
+    expect(item).toContain("La suppression de l'écran n'a pas pu se terminer");
+    expect(item).toContain(`href="/admin/ecrans/${free}"`);
+    expect(item).not.toContain("<form");
+
+    await db().update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
+    item = detectedItem(await overviewPage(), "Ancienne TV");
+    expect(item).toContain("The screen couldn't be fully deleted");
+    expect(item).toContain("View progress");
+    expect(item).not.toContain("La suppression");
+    await db().delete(screens).where(eq(screens.id, other));
+  });
+});

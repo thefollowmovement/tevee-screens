@@ -76,12 +76,25 @@ export interface AdminOverview {
   };
   /** Clients actifs (tableau de la vue d'ensemble). */
   clients: AdminClientRow[];
-  /** Écrans connus de Xibo et attribués à personne. */
-  unassigned: AdminScreenView[];
+  /** Écrans connus de Xibo et attribués à personne (T108b : avec l'état de leur suppression). */
+  unassigned: AdminUnassignedScreen[];
   /** Écrans dont la dernière préparation est en cours ou en échec. */
   preparations: AdminScreenView[];
   /** Clients proposés dans la liste « Attribuer à » (actifs seulement), avec leurs restaurants. */
   assignableClients: AssignableClient[];
+}
+
+/**
+ * T108b : écran sans client de la vue d'ensemble. `deletion` : null s'il n'est
+ * pas à supprimer ; « active » si la dernière tâche de suppression est à faire,
+ * en cours ou en attente ; « failed » sinon (suppression marquée mais pas
+ * terminée : à relancer depuis la page de l'écran).
+ */
+export type AdminUnassignedScreen = AdminScreenView & { deletion: "active" | "failed" | null };
+
+/** Une tâche de suppression encore à faire, en cours ou en attente. */
+function deletionActive(job: Job | undefined): boolean {
+  return job !== undefined && ["pending", "running", "waiting"].includes(job.status);
 }
 
 /** Un client proposé à l'attribution d'un écran, avec ses restaurants (triés par nom). */
@@ -172,6 +185,10 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
   ]);
   const latest = await latestPrepareJobs(data, ctx, screens);
   const views = screens.map((s) => toView(s, allClients, latest, now, threshold, heartbeat, options.locale ?? "fr"));
+  const deleting = new Set(screens.filter((s) => s.clientId === null && s.deletingAt !== null).map((s) => s.id));
+  const deletionJobs = new Map(
+    (await data.jobs.latestPerScreen(ctx, "delete_screen", [...deleting])).map((j) => [String(j.payload.screenId), j]),
+  );
   const active = allClients.filter((c) => c.active);
   const managed = views.filter((v) => v.clientId !== null);
 
@@ -206,7 +223,12 @@ export async function loadAdminOverview(ctx: AccessContext, now: Date, options: 
       unassigned: views.length - managed.length,
     },
     clients,
-    unassigned: views.filter((v) => v.clientId === null),
+    unassigned: views
+      .filter((v) => v.clientId === null)
+      .map((v) => ({
+        ...v,
+        deletion: deleting.has(v.id) ? (deletionActive(deletionJobs.get(v.id)) ? "active" : "failed") : null,
+      })),
     // T32 : un arrêt (client désactivé) n'est pas une préparation.
     preparations: views.filter(
       (v) => v.latestJob && v.latestJob.kind !== "suspend" && (v.latestJob.active || v.latestJob.state === "failed"),
@@ -268,8 +290,7 @@ export interface AdminScreenDeletion {
   deleting: boolean;
   /** Dernière tâche de suppression encore active (à faire, en cours, en attente). */
   active: boolean;
-  /** Dernière tâche de suppression en échec (message technique de la tâche, ou null). */
-  failed: boolean;
+  /** Message de la dernière tâche de suppression en échec, ou null. */
   error: string | null;
   /** Vrai si l'écran est marqué introuvable dans Xibo. */
   missingInXibo: boolean;
@@ -305,8 +326,7 @@ export async function loadAdminScreen(
     activeClients: assignable(allClients, allRestaurants),
     deletion: {
       deleting: screen.deletingAt !== null,
-      active: deletionJob !== undefined && ["pending", "running", "waiting"].includes(deletionJob.status),
-      failed: deletionJob?.status === "failed",
+      active: deletionActive(deletionJob),
       error: deletionJob?.status === "failed" ? deletionJob.error : null,
       missingInXibo: screen.xiboMissingAt !== null,
     },
