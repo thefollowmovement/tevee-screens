@@ -2,6 +2,31 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-24 18:05 — Session automatique
+- Tickets fusionnés :
+  - **T108a** (commit de fusion e4ca02c), votre demande prioritaire « TV Annemasse 1, 2, 3 », partie 1/2. **« Retirer du client » n'est plus bloqué par une campagne terminée** : son lien avec l'écran est retiré au moment du retrait (et noté au journal des actions). Une campagne en cours, en pause ou à venir bloque toujours, et le message de refus **nomme les campagnes** en cause, avec un lien vers la fiche du client.
+    - Relecteur **approuvé** et QA **validé** à la session précédente. La vérification complète de cette session a trouvé un petit oubli dans un test qui recense les messages d'erreur citant un nom. On a vérifié que le nom des campagnes ne peut pas sortir ailleurs que dans le message montré à l'admin, puis on a complété la liste.
+  - **T108b** (commit de fusion 4a40cff), partie 2/2, en 2 tours. **Nouveau bouton admin « Supprimer l'écran »** sur la fiche d'un écran **sans client** (réservé à l'équipe Tevee, jamais visible pour un commerçant).
+    - Une fenêtre de confirmation s'ouvre d'abord. Ensuite une tâche suivie supprime dans Xibo ce que Tevee avait créé pour cet écran (mise en page, playlist, groupe d'écrans `tevee-ecran-…`), puis l'écran disparaît de l'application. Ce qui n'existe déjà plus dans Xibo est simplement ignoré (cas de TV Annemasse).
+    - Refusé, avec un message clair, si l'écran a encore un client, une campagne ou une diffusion express liée, ou une autre opération en cours. Pendant la suppression, l'écran ne peut pas être attribué ; sur la vue d'ensemble il affiche « Suppression en cours » à la place du formulaire d'attribution.
+    - Si Xibo ne répond pas : nouveaux essais automatiques ; en cas d'échec, la page le dit et propose « Relancer la suppression ». Jamais de faux « supprimé ».
+    - Au tour 1, le relecteur a demandé des tests pour deux protections (ne jamais toucher une mise en page faite à la main, ni le groupe propre à l'appareil) ; la QA les avait écrits, le tour 2 a complété et tout est approuvé. 36 tests QA, 11 défauts introduits exprès, tous détectés.
+  - **Vérification** : deux suites complètes vertes (T108a : 979 fichiers ; T108b avec T108a : 985 fichiers), à part un test vidéo qui ne tombe qu'avec le faux `ffmpeg` de la machine (vert avec le vrai) ; lint, types et construction verts.
+- Tickets bloqués : aucun.
+- Décisions prises (Chef, écrites dans `docs/decisions.md`, section « 2026-12-24 — T108b ») :
+  - « Supprimer l'écran » passe toujours par une tâche suivie (visible sur la page), même quand il n'y a rien à supprimer dans Xibo.
+  - On ne supprime **jamais** l'appareil lui-même dans Xibo, seulement les objets créés par Tevee pour cet écran (mise en page, playlist, groupe d'écrans `tevee-ecran-…`). Un écran encore branché réapparaît donc dans « Nouveaux écrans détectés » à la synchro suivante : c'est voulu, et la fenêtre de confirmation le dit.
+  - Si une mise en page faite à la main dans Xibo utilise la playlist de l'écran, la suppression s'arrête sans rien effacer et l'explique ; une fois cette mise en page retirée, « Relancer la suppression » termine.
+- **Mise à jour de la base** : **nécessaire** : migration n° 0027 (ajoute la marque « suppression en cours » aux écrans). Avant de redémarrer l'application : `npm run db:migrate` (comme pour la n° 0026 de l'entrée du 2026-12-21 12:36, si elle n'est pas encore faite).
+- **À vérifier par Mehdi sur le vrai Xibo** :
+  1. Sur **TV Annemasse 1** : ouvrir sa fiche admin, cliquer « Retirer du client ». Ça doit passer. Si c'est encore refusé, le message nomme les campagnes en cause : notez-les.
+  2. Toujours sur TV Annemasse 1 (sans client maintenant) : cliquer « Supprimer l'écran », lire la fenêtre, confirmer. La page affiche « Suppression en cours » puis vous renvoie à l'accueil admin. L'écran n'apparaît plus nulle part. Refaire pour TV Annemasse 2 et 3.
+  3. Sur un écran **de test encore branché** (pas un écran de client) : le retirer du client, puis « Supprimer l'écran ». Dans Xibo, vérifier que le groupe d'écrans, la playlist et la mise en page `tevee-ecran-…` ont disparu, et que **l'appareil (display) est toujours là**, avec son propre groupe. À la synchro suivante (quelques minutes), il doit revenir dans « Nouveaux écrans détectés » et pouvoir être attribué et préparé de nouveau.
+  4. Pendant l'essai 3, si possible, regarder dans Xibo si une campagne ou un événement planifié qui visait ce groupe a disparu ou a seulement perdu ce groupe (ce que suppose le Xibo simulé). Et si Xibo refuse de supprimer la playlist juste après la mise en page, notez le message.
+  5. La question T109 de l'entrée précédente (version longue de 10 minutes) attend toujours votre relevé.
+- Problème de la machine (sans lien avec les tickets) : le faux `ffmpeg` de `/usr/local/bin` est revenu ; un test vidéo n'est rouge qu'avec lui, il est vert avec le vrai.
+- Prochain ticket : **T41** (adresse mal recopiée avec « % » : page « introuvable » au lieu d'une erreur), puis T103, T104, T105, T107. T109 attend votre décision.
+
 ## 2026-12-24 15:05 — Session automatique
 - Tickets fusionnés (2) :
   - **T19b2** (commit de fusion f325405), en 1 tour. **Campagne à une seule vidéo : plus de flash noir à chaque boucle**, comme pour la liste d'un écran (T19a) et la diffusion express (T19b1). L'écran passe la « version longue » de la vidéo (la même vidéo répétée, environ 10 minutes, sans perte de qualité).
