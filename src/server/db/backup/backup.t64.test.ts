@@ -101,7 +101,7 @@ describe("nom d'une sauvegarde", () => {
 
 describe("réglages", () => {
   it("durée de conservation", () => {
-    expect([undefined, "", " ", "1", " 30 "].map(readKeepDays)).toEqual([14, 14, 14, 1, 30]);
+    expect([undefined, "", " ", "1", " 45 "].map(readKeepDays)).toEqual([30, 30, 30, 1, 45]);
     for (const faux of ["0", "-1", "1.5", "14j", "quatorze", "1e2", "999999"]) expect(() => readKeepDays(faux)).toThrow(/BACKUP_KEEP_DAYS est invalide/);
   });
 
@@ -220,7 +220,7 @@ describe("ménage", () => {
     await message(sauver({ run: faux({ code: 1 }).run }));
     expect(contenu()).toEqual(avant);
 
-    // T71 : il reste toujours au moins BACKUP_KEEP_DAYS sauvegardes, d'où 2 ici et non 14.
+    // T71 : il reste toujours au moins BACKUP_KEEP_DAYS sauvegardes, d'où 2 ici et non 30.
     const { removed, cleanupError, folder } = await sauver({ env: env({ BACKUP_KEEP_DAYS: "2" }) });
     expect({ removed, cleanupError }).toEqual({ removed: 1, cleanupError: null });
     expect(existsSync(vieille)).toBe(false);

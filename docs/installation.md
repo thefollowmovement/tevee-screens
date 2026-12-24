@@ -105,7 +105,7 @@ BETTER_AUTH_URL=https://ecrans.example.com
 TRUSTED_PROXY_HOPS=1
 STORAGE_DIR=/var/lib/tevee-screens
 BACKUP_DIR=/var/backups/tevee
-BACKUP_KEEP_DAYS=14
+BACKUP_KEEP_DAYS=30
 ```
 
 - `XIBO_CLIENT_ID` et `XIBO_CLIENT_SECRET` viennent de Xibo : menu Applications, ajouter une application de type « client credentials ». Le secret fait 16 caractères au moins.
@@ -275,7 +275,7 @@ La même page montre la place libre sur le disque et la dernière sauvegarde.
 
 ## 10. Sauvegarde automatique
 
-Chaque nuit à 3 h 30, la base **et** les fichiers sont copiés dans `/var/backups/tevee`, sans couper le site. Les sauvegardes de plus de 14 jours sont supprimées (`BACKUP_KEEP_DAYS`), seulement après une sauvegarde réussie, et il en reste toujours au moins 14. Un fichier déjà sauvegardé n'est pas recopié : seule la première sauvegarde prend autant de place que tous vos médias.
+Chaque nuit à 3 h 30, la base **et** les fichiers sont copiés dans `/var/backups/tevee`, sans couper le site. Les sauvegardes de plus de 30 jours sont supprimées (`BACKUP_KEEP_DAYS`), seulement après une sauvegarde réussie, et il en reste toujours au moins 30. Un fichier déjà sauvegardé n'est pas recopié : seule la première sauvegarde prend autant de place que tous vos médias.
 
 Premier fichier : `sudo nano /etc/systemd/system/tevee-sauvegarde.service`
 
@@ -349,7 +349,7 @@ Un dossier qui s'appelle `sauvegarde-…` est toujours complet ; un dossier `.en
 - Les envois de médias en cours au moment de la copie.
 - Ce qui est dans Xibo.
 
-**Une copie sur le même disque ne protège pas d'une panne de ce disque**, ni de la perte de la machine. Il faut aussi copier `/var/backups/tevee` ailleurs. Où la copier reste à décider par Mehdi ; ce doit être un endroit privé, car elle contient les comptes et les fichiers des clients.
+**Les sauvegardes restent sur ce serveur seulement** (choix de Mehdi, 2026-12-24) : aucune copie n'est faite sur une autre machine. Ce que cela veut dire : si le disque tombe en panne, ou si la machine est perdue (panne, effacement, problème chez l'hébergeur), les sauvegardes sont perdues **en même temps que la base et les fichiers**. Elles protègent seulement d'une erreur ou d'une mise à jour ratée, quand le serveur, lui, va bien. Elles contiennent les comptes et les fichiers des clients : le dossier `/var/backups/tevee` reste réservé à l'utilisateur `tevee`.
 
 Pour faire une sauvegarde à la main à tout moment : `sudo -iu tevee`, `cd app`, `npm run backup`. Jamais avec `sudo npm run backup`.
 

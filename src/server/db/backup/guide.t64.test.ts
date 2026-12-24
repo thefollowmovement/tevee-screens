@@ -28,7 +28,7 @@ it("service de nuit : mêmes options que npm run backup, utilisateur tevee, ratt
 it("le dossier des sauvegardes est créé pour tevee, au chemin réglé dans .env.local", () => {
   const dossier = /^BACKUP_DIR=(.+)$/m.exec(guide)![1]!;
   expect(guide).toContain(`sudo install -d -o tevee -g tevee -m 700 ${dossier}\n`);
-  expect(lire(".env.example")).toMatch(/^BACKUP_KEEP_DAYS=14$/m);
+  expect(lire(".env.example")).toMatch(/^BACKUP_KEEP_DAYS=30$/m);
 });
 
 it("revenir en arrière : on renomme, on ne supprime jamais ; tout est prêt avant la restauration", () => {
