@@ -10,7 +10,7 @@ import { databaseCompatibilityRepository } from "./database-compatibility";
 
 const ADMIN: AccessContext = { userId: "admin-1", role: "admin", clientId: null };
 const ANCIENNE = [{ version: "120000", encoding: "UTF8", ctype: "C.UTF-8" }];
-const LIGNE = /^Vue d'ensemble admin : impossible de vérifier que la base convient à la recherche de la médiathèque\u00a0: /;
+const LIGNE = /^Vue d'ensemble admin\u00a0: impossible de vérifier que la base convient à la recherche de la médiathèque\u00a0: /;
 const PANNE = () => Object.assign(new Error("connexion à gerant:Mdp-Factice@hote.example.com refusée"), { code: "ECONNREFUSED" });
 
 type Lecture = { reussir: () => void; echouer: () => void };

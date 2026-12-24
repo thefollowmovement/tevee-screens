@@ -46,7 +46,7 @@ function adminDatabaseTarget(url: string | undefined, options: CreateAdminOption
   const target = resolveDatabaseTarget(checkPersistentDatabaseUrl(url));
   if (target.kind === "postgres" && !options.forcePostgres) {
     throw new DatabaseConfigError(
-      "Refusé : DATABASE_URL ne désigne pas une base PGlite. Pour créer un admin dans une vraie base, ajoutez le drapeau --force-postgres.",
+      "Refusé\u00a0: DATABASE_URL ne désigne pas une base PGlite. Pour créer un admin dans une vraie base, ajoutez le drapeau --force-postgres.",
     );
   }
   return target;
@@ -91,7 +91,7 @@ export async function upsertAdmin(db: Database, input: CreateAdminInput): Promis
     const [existing] = await tx.select().from(users).where(eq(sql`lower(${users.email})`, email));
     if (existing) {
       if (existing.role !== "admin") {
-        throw new ValidationError("Cet e-mail appartient déjà à un compte client : choisissez une autre adresse.");
+        throw new ValidationError("Cet e-mail appartient déjà à un compte client\u00a0: choisissez une autre adresse.");
       }
       await storePasswordHash(tx, existing.id, hash);
       await writeAudit(tx, { userId: existing.id, role: "admin", clientId: null }, {

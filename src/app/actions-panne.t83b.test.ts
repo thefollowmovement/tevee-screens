@@ -504,8 +504,8 @@ describe("T83b — base en panne dans une action : l'erreur levée ne contient a
     // L'action a abouti une fois la base revenue : toutes ses requêtes ont donc été essayées.
     expect(last.value === undefined || (last.value as { status?: string }).status !== "error", everything(last)).toBe(true);
     if (last.error !== undefined) expect(digest(last.error)).toMatch(/^NEXT_REDIRECT;(?!.*erreur=)/);
-    const expected = [...(label === null ? [] : [`${label} impossible : ECONNREFUSED.`])];
-    expect([...messages].filter((m) => m !== "Lecture de la session impossible : ECONNREFUSED.")).toEqual(expected);
+    const expected = [...(label === null ? [] : [`${label} impossible\u00a0: ECONNREFUSED.`])];
+    expect([...messages].filter((m) => m !== "Lecture de la session impossible\u00a0: ECONNREFUSED.")).toEqual(expected);
   }, 60_000);
 });
 
@@ -528,7 +528,7 @@ describe("T83b — les navigations de Next passent telles quelles", () => {
     const a = new Error("zoe.temoin");
     const b = new Error("zoe.temoin", { cause: a });
     a.cause = b;
-    expect(String(actionFailure("Essai", a))).toMatch(/^Error: Essai impossible : Error \(src\/app\/actions-panne\.t83b\.test\.ts:\d+\)\.$/);
+    expect(String(actionFailure("Essai", a))).toMatch(/^Error: Essai impossible\u00a0: Error \(src\/app\/actions-panne\.t83b\.test\.ts:\d+\)\.$/);
     const nav = redirection();
     (nav as { cause?: unknown }).cause = a;
     expect(actionFailure("Essai", a)).not.toBe(nav);

@@ -131,7 +131,7 @@ describe("refus dès le démarrage", () => {
   it("serveur : FFPROBE_PATH avec un retour à la ligne → arrêt avec un message clair", async () => {
     const { exit, errors } = await demarrerServeur({ FFPROBE_PATH: "/usr/bin/ffprobe\n" });
     expect(exit).toHaveBeenCalledWith(1);
-    expect(errors).toMatch(/le serveur ne démarre pas : FFPROBE_PATH contient un caractère de contrôle/);
+    expect(errors).toMatch(/le serveur ne démarre pas\u00a0: FFPROBE_PATH contient un caractère de contrôle/);
   });
 
   it("serveur : chemins normaux (ou absents) → démarre", async () => {

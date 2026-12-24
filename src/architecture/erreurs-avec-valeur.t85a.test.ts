@@ -54,8 +54,8 @@ const KNOWN: Record<string, [why: string, ...places: string[]]> = {
   ],
   "src/server/auth/passwords.ts": [
     "longueurs minimum et maximum",
-    "new ValidationError(`Mot de passe trop faible : ${PASSWORD_MIN_LENGTH} caractères minimum.`)",
-    "new ValidationError(`Mot de passe trop long : ${PASSWORD_MAX_LENGTH} caractères maximum.`)",
+    "new ValidationError(`Mot de passe trop faible\\u00a0: ${PASSWORD_MIN_LENGTH} caractères minimum.`)",
+    "new ValidationError(`Mot de passe trop long\\u00a0: ${PASSWORD_MAX_LENGTH} caractères maximum.`)",
   ],
   "src/server/auth/repositories/campaigns.ts": [
     "nom d'un média ou d'un écran ; actions seulement, affiché à son propriétaire",
@@ -87,7 +87,7 @@ const KNOWN: Record<string, [why: string, ...places: string[]]> = {
   ],
   "src/server/auth/safe-log.ts": [
     "étiquette sûre ; deux modèles fixes",
-    "new Error(`${what} impossible : ${safeErrorLabel(error)}.`)",
+    "new Error(`${what} impossible\\u00a0: ${safeErrorLabel(error)}.`)",
     "new RegExp(String.raw`^.*/(\\.next/${PATH}\\.[cm]?js:\\d{1,7}:\\d{1,7})\\)?$`)",
     "new RegExp(String.raw`^.*/(src/(?:app|components|i18n|server|worker)/${PATH}\\.tsx?:\\d{1,7}):\\d{1,7}\\)?$`)",
   ],

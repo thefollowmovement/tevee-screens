@@ -22,7 +22,7 @@ export function resolveSecret(value: string | undefined, nodeEnv: string | undef
   if (isProductionEnv(nodeEnv)) {
     if (secret.length < 32 || secret === "change-moi") {
       throw new Error(
-        "BETTER_AUTH_SECRET manquant ou trop court (32 caractères minimum) : générez une valeur aléatoire, par exemple avec « openssl rand -base64 32 ».",
+        "BETTER_AUTH_SECRET manquant ou trop court (32 caractères minimum)\u00a0: générez une valeur aléatoire, par exemple avec « openssl rand -base64 32 ».",
       );
     }
     return secret;
@@ -46,7 +46,7 @@ export function resolveBaseURL(
   try {
     url = new URL(raw);
   } catch {
-    throw new Error("BETTER_AUTH_URL manquant ou invalide : indiquez l'adresse publique de l'app, par exemple « https://ecrans.example.com ».");
+    throw new Error("BETTER_AUTH_URL manquant ou invalide\u00a0: indiquez l'adresse publique de l'app, par exemple « https://ecrans.example.com ».");
   }
   if (isProductionEnv(nodeEnv) && url.protocol !== "https:") {
     const local = url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname) && allowHttpLocal;
@@ -87,9 +87,9 @@ export function authConfigWarnings(env: Env = process.env): string[] {
   const warnings: string[] = [];
   if (env.NODE_ENV === "production" && resolveTrustedProxyHops(env.TRUSTED_PROXY_HOPS) === 0) {
     warnings.push(
-      "TRUSTED_PROXY_HOPS=0 : l'adresse IP des visiteurs est inconnue. La limite de tentatives de connexion " +
-        "par adresse IP est alors désactivée (seules restent les limites par compte : 5 échecs en 15 minutes bloquent " +
-        "ce compte pour tout le monde). Un attaquant peut aussi remplir la table des tentatives en essayant beaucoup de comptes : " +
+      "TRUSTED_PROXY_HOPS=0\u00a0: l'adresse IP des visiteurs est inconnue. La limite de tentatives de connexion " +
+        "par adresse IP est alors désactivée (seules restent les limites par compte\u00a0: 5 échecs en 15 minutes bloquent " +
+        "ce compte pour tout le monde). Un attaquant peut aussi remplir la table des tentatives en essayant beaucoup de comptes\u00a0: " +
         "les nouvelles connexions sont alors refusées pendant 15 minutes. Derrière un proxy (cas normal en production), réglez TRUSTED_PROXY_HOPS=1.",
     );
   }

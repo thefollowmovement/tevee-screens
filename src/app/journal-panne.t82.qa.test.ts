@@ -284,13 +284,13 @@ describe("QA T82 — création d'un compte : l'e-mail ne sort jamais", () => {
         for (const secretValue of [WITNESS, NAME, session!.token, f.ids.A, restaurantId]) expect(text, where).not.toContain(secretValue);
         expect(error, where).toBeInstanceOf(Error);
         const { message } = error as Error;
-        if (message === "Création d'un compte impossible : ECONNREFUSED.") {
+        if (message === "Création d'un compte impossible\u00a0: ECONNREFUSED.") {
           ours++;
           expect((error as Error).cause, where).toBeUndefined();
           expect(calls(), where).toEqual([]);
         } else if (message !== "redirect /connexion") {
           // Session illisible, AVANT de lire le formulaire : même traitement depuis T83b.
-          expect(message, where).toBe("Lecture de la session impossible : ECONNREFUSED.");
+          expect(message, where).toBe("Lecture de la session impossible\u00a0: ECONNREFUSED.");
           for (const id of [f.ids.admin, session!.id]) expect(text, where).not.toContain(id);
         }
         expect(await rows(), where).toEqual({ users: 0, audit: 0 });
@@ -306,7 +306,7 @@ describe("QA T82 — création d'un compte : l'e-mail ne sort jamais", () => {
     await db.execute(sql.raw(`create trigger qa_refus before insert on users for each row execute function qa_refus()`));
     try {
       const { error } = await settle(create());
-      expect((error as Error).message).toBe("Création d'un compte impossible : 23514.");
+      expect((error as Error).message).toBe("Création d'un compte impossible\u00a0: 23514.");
       expect(`${everything(error)}\n${written()}`).not.toMatch(/temoin/i);
     } finally {
       await db.execute(sql.raw(`drop trigger qa_refus on users; `));
@@ -320,7 +320,7 @@ describe("QA T82 — création d'un compte : l'e-mail ne sort jamais", () => {
     });
     const { error } = await settle(create());
     expect(spy).toHaveBeenCalledOnce();
-    expect(anyLine((error as Error).message)).toBe(`Création d'un compte impossible : ${withPlace(thrown, label)}.`);
+    expect(anyLine((error as Error).message)).toBe(`Création d'un compte impossible\u00a0: ${withPlace(thrown, label)}.`);
     expect(Object.getOwnPropertyNames(error).sort()).toEqual(["message", "stack"]);
     expect(`${everything(error)}\n${written()}`).not.toMatch(/temoin/i);
   });

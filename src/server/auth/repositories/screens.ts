@@ -524,7 +524,7 @@ export function screensRepository(db: Database) {
           existing.xiboCampaignId !== null
         ) {
           throw new ValidationError(
-            "Cet écran est encore préparé dans Xibo : supprimez d'abord ses éléments dans Xibo.",
+            "Cet écran est encore préparé dans Xibo\u00a0: supprimez d'abord ses éléments dans Xibo.",
           );
         }
         firstOrNotFound(

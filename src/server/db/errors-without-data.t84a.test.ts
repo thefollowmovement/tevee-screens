@@ -54,12 +54,12 @@ function sameForBothDrivers(open: () => Promise<DatabaseHandle>) {
     const codes = { cause: { code: "23505", severity: "ERROR" } };
     const { db } = handle;
     const refused = await caught(() => duplicate(db));
-    expectClean(refused, "Requête à la base (insert users) impossible : 23505.", codes);
+    expectClean(refused, "Requête à la base (insert users) impossible\u00a0: 23505.", codes);
     expect(refused.stack).toContain("errors-without-data.t84a.test.ts");
     expectClean(await caught(() => db.transaction((tx) => duplicate(tx).then(() => undefined))), "(insert users)", codes);
     expectClean(await caught(() => db.transaction((tx) => tx.transaction((inner) => duplicate(inner).then(() => undefined)))), "(insert users)", codes);
     expectClean(await caught(() => Promise.all([db.select().from(users), duplicate(db)])), "(insert users)", codes);
-    expectClean(await caught(() => db.execute(sql`select ${WITNESS}::int`)), "(sans détail) impossible : 22P02.", { cause: { code: "22P02", severity: "ERROR" } });
+    expectClean(await caught(() => db.execute(sql`select ${WITNESS}::int`)), "(sans détail) impossible\u00a0: 22P02.", { cause: { code: "22P02", severity: "ERROR" } });
     expectClean(await caught(() => db.query.users.findMany({ where: sql`${WITNESS}::int = 1` })), "22P02", { cause: { code: "22P02", severity: "ERROR" } });
   });
 
@@ -84,7 +84,7 @@ function sameForBothDrivers(open: () => Promise<DatabaseHandle>) {
     await db.execute(sql`create function refus() returns trigger language plpgsql as $$ begin raise exception 'ligne %', new.name using errcode = '40001', detail = new.name; end $$`);
     await db.execute(sql`create constraint trigger refus after insert on clients deferrable initially deferred for each row execute function refus()`);
     const late = await caught(() => db.transaction((tx) => tx.insert(clients).values({ name: WITNESS }).then(() => undefined)));
-    expectClean(late, "Requête à la base (transaction) impossible : 40001.", { code: "40001", severity: "ERROR" });
+    expectClean(late, "Requête à la base (transaction) impossible\u00a0: 40001.", { code: "40001", severity: "ERROR" });
   });
 }
 
@@ -146,7 +146,7 @@ describe("T84a — erreur sans code : le nom d'origine et l'appelant", () => {
       const failure = await caught(work);
       const label = safeErrorLabel(failure);
       expect(HERE.exec(label)?.[1]).toBe(name);
-      expect(failure.message).toBe(`Requête à la base (${what}) impossible : ${label}.`);
+      expect(failure.message).toBe(`Requête à la base (${what}) impossible\u00a0: ${label}.`);
       expect(failure.stack).toMatch(new RegExp(`^${name}: Requête à la base`));
       expect(everything(failure)).not.toMatch(/temoin|errors-without-data\.ts/);
     }
@@ -173,7 +173,7 @@ describe("T84a — composant serveur imbriqué", () => {
     await stream.allReady;
     expect(down.values).toContain(WITNESS);
     expect(errors).toHaveLength(1);
-    expectClean(errors[0]!, "Requête à la base (select users) impossible : ECONNREFUSED.", { cause: { code: "ECONNREFUSED" } });
+    expectClean(errors[0]!, "Requête à la base (select users) impossible\u00a0: ECONNREFUSED.", { cause: { code: "ECONNREFUSED" } });
     await handle.close();
   });
 });

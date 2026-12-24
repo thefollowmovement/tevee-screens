@@ -11,7 +11,7 @@ import { databaseCompatibilityRepository } from "./database-compatibility";
 const ADMIN: AccessContext = { userId: "admin-1", role: "admin", clientId: null };
 const ANCIENNE = [{ version: "120000", encoding: "UTF8", ctype: "C.UTF-8" }];
 const SAINE = [{ version: "160004", encoding: "UTF8", ctype: "C.UTF-8" }];
-const DEBUT = "Vue d'ensemble admin : impossible de vérifier que la base convient à la recherche de la médiathèque\u00a0: ";
+const DEBUT = "Vue d'ensemble admin\u00a0: impossible de vérifier que la base convient à la recherche de la médiathèque\u00a0: ";
 const SECRETS = /Mdp-Factice|gerant_base|hote\.example\.com|5432|postgres:\/\/|motdepasse|SELECT|pg_database/i;
 const ADRESSE = "postgres://gerant_base:Mdp-Factice@hote.example.com:5432/tevee";
 

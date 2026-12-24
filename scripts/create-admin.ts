@@ -55,11 +55,11 @@ async function ask(question: string, hidden = false): Promise<string> {
 async function main() {
   const options = { forcePostgres: process.argv.includes("--force-postgres") };
   await checkAdminDatabase(process.env.DATABASE_URL, options);
-  const email = argValue("--email") ?? (await ask("E-mail de l'admin : "));
+  const email = argValue("--email") ?? (await ask("E-mail de l'admin\u00a0: "));
   let password = argValue("--password");
   if (password === undefined) {
-    password = await ask("Mot de passe (12 caractères minimum) : ", true);
-    const confirm = await ask("Confirmez le mot de passe : ", true);
+    password = await ask("Mot de passe (12 caractères minimum)\u00a0: ", true);
+    const confirm = await ask("Confirmez le mot de passe\u00a0: ", true);
     if (confirm !== password) throw new ValidationError("Les deux mots de passe ne correspondent pas.");
   }
   const result = await createAdmin(
@@ -70,8 +70,8 @@ async function main() {
   if (result.created) {
     console.log(`Compte admin créé pour ${email.trim().toLowerCase()}.`);
   } else {
-    console.log(`Le compte ${email.trim().toLowerCase()} existait déjà : son mot de passe a été remplacé et ses sessions fermées.`);
-    if (!result.active) console.log("Attention : ce compte est désactivé, il ne pourra pas se connecter.");
+    console.log(`Le compte ${email.trim().toLowerCase()} existait déjà\u00a0: son mot de passe a été remplacé et ses sessions fermées.`);
+    if (!result.active) console.log("Attention\u00a0: ce compte est désactivé, il ne pourra pas se connecter.");
   }
 }
 
@@ -80,7 +80,7 @@ main()
     // Seuls nos propres messages sont recopiés : ceux de la base peuvent citer
     // l'adresse, l'utilisateur ou les valeurs d'une requête.
     const known = error instanceof DatabaseConfigError || error instanceof ValidationError;
-    console.error("Échec :", known ? error.message : describeDatabaseError(error));
+    console.error("Échec\u00a0:", known ? error.message : describeDatabaseError(error));
     process.exitCode = 1;
   })
   .finally(() => rl?.close());

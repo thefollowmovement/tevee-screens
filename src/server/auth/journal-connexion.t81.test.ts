@@ -55,7 +55,7 @@ describe("T81 — base en panne, journal de better-auth actif", () => {
     // La requête en panne portait bien le jeton : la vérification n'est pas vide.
     expect(down.values).toContain(token);
     expectNothingSecret(written(), [token, EMAILS.a]);
-    expect(written()).toContain("Connexion (better-auth, error) : INTERNAL_SERVER_ERROR — cause : ECONNREFUSED");
+    expect(written()).toContain("Connexion (better-auth, error)\u00a0: INTERNAL_SERVER_ERROR — cause\u00a0: ECONNREFUSED");
   });
 
   it("déconnexion : la session n'a pas pu être supprimée, c'est noté sans le jeton", async () => {
@@ -64,7 +64,7 @@ describe("T81 — base en panne, journal de better-auth actif", () => {
     await service.signOut(headers);
     expect(down.hits).toBeGreaterThan(0);
     expectNothingSecret(written(), [token, EMAILS.a]);
-    expect(written()).toContain("Failed to delete session from database — cause : ECONNREFUSED");
+    expect(written()).toContain("Failed to delete session from database — cause\u00a0: ECONNREFUSED");
   });
 
   it("connexion, panne à chaque requête l'une après l'autre : rien de secret, erreur jamais levée", async () => {
@@ -94,8 +94,8 @@ describe("T81 — base en panne, journal de better-auth actif", () => {
     const password = "pas-le-bon-mot-de-passe";
     await service.signIn({ email: EMAILS.a, password, ip: "203.0.113.201" });
     await service.signIn({ email: "inconnu@example.com", password, ip: "203.0.113.201" });
-    expect(written()).toContain("Connexion (better-auth, warn) : Invalid password");
-    expect(written()).toContain("Connexion (better-auth, warn) : User not found");
+    expect(written()).toContain("Connexion (better-auth, warn)\u00a0: Invalid password");
+    expect(written()).toContain("Connexion (better-auth, warn)\u00a0: User not found");
     expectNothingSecret(written(), [EMAILS.a, "inconnu@example.com", password]);
   });
 
@@ -105,7 +105,7 @@ describe("T81 — base en panne, journal de better-auth actif", () => {
     const down = breakDown((text) => /^update "sessions" set "acting_as_client_id"/.test(text));
     expect(await service.signIn({ email: EMAILS.admin, password: PASSWORDS.admin, ip: "203.0.113.202", headers })).toMatchObject({ ok: true });
     expect(down.hits).toBe(1);
-    expect(written()).toMatch(/impossible de fermer l'espace client .*Cause : ECONNREFUSED\./);
+    expect(written()).toMatch(/impossible de fermer l'espace client .*Cause\u00a0: ECONNREFUSED\./);
     expectNothingSecret(written(), [token, EMAILS.admin]);
   });
 
@@ -162,7 +162,7 @@ describe("T81 — textes du journal", () => {
     const text = written();
     expect(text).not.toMatch(/lea@|jeton-factice/);
     expect(text).toContain("message masqué");
-    expect(text).toContain("cause : 57P01");
+    expect(text).toContain("cause\u00a0: 57P01");
   });
 
   it("cause : code le plus proche, sinon nom, sinon « inconnue » ; jamais une valeur libre", () => {

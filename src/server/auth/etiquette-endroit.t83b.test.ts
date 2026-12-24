@@ -100,7 +100,7 @@ describe("rien d'autre ne passe", () => {
 
   it("l'erreur de remplacement : son texte et sa propre pile, sans cause", () => {
     const error = safeFailure("Création d'un client", new Error(WITNESS, { cause: Object.assign(new Error(WITNESS), { code: "57P01" }) }));
-    expect(error.message).toBe("Création d'un client impossible : 57P01.");
+    expect(error.message).toBe("Création d'un client impossible\u00a0: 57P01.");
     expect(Object.getOwnPropertyNames(error).sort()).toEqual(["message", "stack"]);
     expect(error.stack).not.toContain(WITNESS);
   });

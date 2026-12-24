@@ -31,8 +31,9 @@ const ROOT = path.resolve(import.meta.dirname, "../../..");
 
 /**
  * Fichiers du ticket, avec le nombre minimal de morceaux de texte lus (le
- * balayage voit bien le fichier). `errors-without-data.ts` n'y est pas : voir
- * le test qui le justifie plus bas.
+ * balayage voit bien le fichier). `errors-without-data.ts` n'y est pas : il est
+ * passé à l'insécable avec src/server/auth (T102d2, voir le test plus bas et
+ * src/server/auth/espaces-comptes.t102d2.test.ts).
  */
 const FILES: [string, number][] = [
   ["src/server/db/backup/backup.ts", 60],
@@ -182,12 +183,12 @@ describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! �
     expect(read("src/server/db/compatibility.ts")).toContain(String.raw`(${"$"}{NEW_DB_HINT}\u00a0; ${"$"}{FR_LOCALE_HINT})`);
   });
 
-  it("errors-without-data.ts : « … impossible : CODE. » reste à l'espace ordinaire (même famille que src/server/auth, T102d2)", () => {
+  it("errors-without-data.ts : « … impossible\\u00a0: CODE. », passé avec src/server/auth en une fois (T102d2)", () => {
     // Le même texte « <action> impossible : <code> » est écrit par
-    // src/server/auth (actionFailure, safeFailure : hors de ce ticket), et des
-    // tests de pages le reconnaissent avec une seule expression pour les deux.
-    // Il changera avec eux, en une fois.
-    expect(read("src/server/db/errors-without-data.ts")).toContain("failure.message = `${start} : ${code ?? safeErrorLabel(failure)}.`;");
+    // src/server/auth (safeFailure, utilisé par actionFailure), et des tests
+    // de pages le reconnaissent avec une seule expression pour les deux : il a
+    // changé avec eux, en une fois (T102d2).
+    expect(read("src/server/db/errors-without-data.ts")).toContain("failure.message = `${start}\\u00a0: ${code ?? safeErrorLabel(failure)}.`;");
   });
 });
 

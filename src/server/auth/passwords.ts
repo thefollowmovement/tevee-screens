@@ -19,14 +19,14 @@ export function assertStrongPassword(password: unknown): asserts password is str
   const problem = passwordProblem(password);
   if (problem === "tooShort") {
     throw new ValidationError(
-      `Mot de passe trop faible : ${PASSWORD_MIN_LENGTH} caractères minimum.`,
+      `Mot de passe trop faible\u00a0: ${PASSWORD_MIN_LENGTH} caractères minimum.`,
     );
   }
   if (problem === "tooLong") {
-    throw new ValidationError(`Mot de passe trop long : ${PASSWORD_MAX_LENGTH} caractères maximum.`);
+    throw new ValidationError(`Mot de passe trop long\u00a0: ${PASSWORD_MAX_LENGTH} caractères maximum.`);
   }
   if (problem === "tooSimple") {
-    throw new ValidationError("Mot de passe trop faible : variez les caractères.");
+    throw new ValidationError("Mot de passe trop faible\u00a0: variez les caractères.");
   }
 }
 

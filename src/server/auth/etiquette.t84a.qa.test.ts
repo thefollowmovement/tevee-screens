@@ -48,7 +48,7 @@ describe("QA T84a — valeurs piégées", () => {
     expect(performance.now() - start).toBeLessThan(2_000);
     expect(label).toMatch(/^([A-Z0-9_]{1,40}|([A-Za-z]{0,40}Error|inconnue)( \(src\/[^()]{1,220}:\d+\))?)$/);
     expect(label).not.toMatch(/secrete/i);
-    expect(safeFailure("Essai", value).message).toMatch(/^Essai impossible : /);
+    expect(safeFailure("Essai", value).message).toMatch(/^Essai impossible\u00a0: /);
     expect(() => [errorCode(value), errorField(value, "code"), isDatabaseUnreachable(value)]).not.toThrow();
     const lines: unknown[] = [];
     for (const method of ["error", "warn", "log"] as const) vi.spyOn(console, method).mockImplementation((...args) => void lines.push(...args));

@@ -98,7 +98,7 @@ function assertRawWriteAllowed(ctx: AccessContext): void {
 export { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_SYNC_REQUESTS_KEY };
 /** Suppression refusée tant que la diffusion peut encore s'afficher (sans jargon). */
 export const EXPRESS_DELETE_SCHEDULED =
-  "Cette diffusion est peut-être encore affichée sur vos écrans : arrêtez-la d'abord.";
+  "Cette diffusion est peut-être encore affichée sur vos écrans\u00a0: arrêtez-la d'abord.";
 export const EXPRESS_ALREADY_OVER = translate("fr", "expressError.alreadyOver");
 /** Raison d'annulation : remplacée sur tous ses écrans par une diffusion plus récente (T10b1b). */
 export const EXPRESS_CANCEL_REPLACED = "replaced" as const;

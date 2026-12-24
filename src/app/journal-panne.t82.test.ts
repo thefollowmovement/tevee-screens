@@ -170,7 +170,7 @@ describe("T82 — création d'un compte par l'équipe Tevee, base en panne", () 
     expect(down.hits).toBe(1);
     expect(down.values).toContain(email);
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe("Création d'un compte impossible : ECONNREFUSED.");
+    expect((error as Error).message).toBe("Création d'un compte impossible\u00a0: ECONNREFUSED.");
     expect(`${everything(error)}\n${written()}`).not.toMatch(/zoe\.temoin|Failed query/);
     // Base revenue : rien n'était resté, le même envoi marche.
     expect(await create(email)).toMatchObject({ status: "created", email });

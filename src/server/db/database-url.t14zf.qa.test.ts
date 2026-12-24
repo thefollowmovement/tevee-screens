@@ -391,7 +391,7 @@ describe("T14zf QA — démarrage du serveur Next (instrumentation)", () => {
         DATABASE_URL: `pglite:idb://${UTILISATEUR}:${SECRET}@localhost/${NOM}`,
       });
       expect(exit).toHaveBeenCalledWith(1);
-      expect(errors).toMatch(/le serveur ne démarre pas : DATABASE_URL désigne un stockage de navigateur/);
+      expect(errors).toMatch(/le serveur ne démarre pas\u00a0: DATABASE_URL désigne un stockage de navigateur/);
       for (const morceau of [SECRET, UTILISATEUR, NOM]) expect(journal).not.toContain(morceau);
     },
   );
@@ -399,7 +399,7 @@ describe("T14zf QA — démarrage du serveur Next (instrumentation)", () => {
   it.each(["production", " Production\n", "development"])("NODE_ENV %j + `pglite:file://` : arrêt, il manque le dossier", async (mode) => {
     const { exit, errors } = await demarrer(mode, { DATABASE_URL: " pglite:file:// " });
     expect(exit).toHaveBeenCalledWith(1);
-    expect(errors).toMatch(/le serveur ne démarre pas : DATABASE_URL\u00a0: il manque le dossier après pglite:file:\/\//);
+    expect(errors).toMatch(/le serveur ne démarre pas\u00a0: DATABASE_URL\u00a0: il manque le dossier après pglite:file:\/\//);
   });
 
   it.each(["PRODUCTION", " production\n"])("NODE_ENV %j : sans DATABASE_URL → arrêt ; avec base en mémoire → arrêt", async (mode) => {

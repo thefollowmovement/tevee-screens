@@ -483,7 +483,7 @@ export function mediaRepository(db: Database) {
         requireGlobalAdmin(ctx);
         if (await hasActiveDeleteMediaJob(tx, existing.clientId, existing.id)) {
           throw new ValidationError(
-            "Une tâche de suppression de ce média est en cours : attendez qu'elle soit terminée.",
+            "Une tâche de suppression de ce média est en cours\u00a0: attendez qu'elle soit terminée.",
           );
         }
         if (existing.deletingAt === null) return;
@@ -516,7 +516,7 @@ export function mediaRepository(db: Database) {
         // T19a : sa version longue (vidéo répétée) aussi doit d'abord être retirée de Xibo.
         if (existing.xiboMediaId !== null || existing.loopXiboMediaId !== null) {
           throw new ValidationError(
-            "Ce média est encore dans Xibo : il doit d'abord y être supprimé.",
+            "Ce média est encore dans Xibo\u00a0: il doit d'abord y être supprimé.",
           );
         }
         firstOrNotFound(

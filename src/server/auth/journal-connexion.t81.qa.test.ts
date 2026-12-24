@@ -155,7 +155,7 @@ describe("QA T81 — textes de better-auth", () => {
     expect(templates.length).toBeGreaterThan(5);
     for (const template of templates) logBetterAuth("error", template.replace(/\$\{[^}]*\}/g, "lea@example.com"), { email: "lea@example.com" });
     expect(output).toHaveLength(templates.length);
-    for (const line of output) expect(line).toBe("Connexion (better-auth, error) : message masqué (texte non prévu, il peut contenir une donnée)");
+    for (const line of output) expect(line).toBe("Connexion (better-auth, error)\u00a0: message masqué (texte non prévu, il peut contenir une donnée)");
   });
 
   it("chaque texte recopié existe encore, sans valeur, dans la version installée", () => {
@@ -167,7 +167,7 @@ describe("QA T81 — textes de better-auth", () => {
     expect(known.length).toBeGreaterThan(5);
     expect(known.filter((text) => !fixed.has(text))).toEqual([]);
     for (const text of known) logBetterAuth("warn", text);
-    known.forEach((text, i) => expect(output[i]).toBe(`Connexion (better-auth, warn) : ${text}`));
+    known.forEach((text, i) => expect(output[i]).toBe(`Connexion (better-auth, warn)\u00a0: ${text}`));
   });
 
   it("valeurs passées à côté d'un texte connu : ignorées, même sans être une erreur", () => {

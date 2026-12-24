@@ -130,7 +130,7 @@ describe("parcours /admin", () => {
         expect(duree).toBeLessThan(8_000);
         expect(warning(html)).toBeNull();
         expect(html).toContain("Vue d&#x27;ensemble");
-        expect(lignesMediatheque(warn)).toEqual([expect.stringMatching(/^Vue d'ensemble admin : impossible de vérifier .*\(code ETIMEDOUT\)/)]);
+        expect(lignesMediatheque(warn)).toEqual([expect.stringMatching(/^Vue d'ensemble admin\u00a0: impossible de vérifier .*\(code ETIMEDOUT\)/)]);
 
         expect(warning(await adminPage())).toBeNull();
         expect(down.hits).toBe(2);
