@@ -58,7 +58,7 @@ describe("ménage nuit après nuit", () => {
     ["octobre", "2026-10-15"],
     ["mars", "2027-03-18"],
   ])("changement d'heure de %s : une sauvegarde par nuit, 30 jours gardés, jamais moins", async (_mois, debut) => {
-    for (let nuit = 0; nuit < 32; nuit++) {
+    for (let nuit = 0; nuit < 48; nuit++) {
       const date = troisHeuresTrente(new Date(Date.parse(debut) + nuit * JOUR));
       const { folder, cleanupError } = await sauver(date);
       expect(cleanupError).toBeNull();

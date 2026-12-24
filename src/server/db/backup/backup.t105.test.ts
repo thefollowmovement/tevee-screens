@@ -48,13 +48,14 @@ describe("T105 — durée de conservation par défaut : 30 jours", () => {
     expect(readKeepDays("14")).toBe(14);
   });
 
-  it("sans réglage : une sauvegarde de 29 jours est gardée, une de 31 jours est supprimée", async () => {
+  it("sans réglage : une sauvegarde de 30 jours moins 1 h est gardée, une de 30 jours et 1 h est supprimée", async () => {
     const maintenant = new Date();
     const il_y_a = (ms: number) => new Date(maintenant.getTime() - ms);
     // Préparation avec une longue durée : rien n'est supprimé avant la sauvegarde testée.
     const longue = { env: env({ BACKUP_KEEP_DAYS: "90" }) };
-    const vieille = (await sauver(il_y_a(31 * JOUR), longue)).folder;
-    const recente = (await sauver(il_y_a(29 * JOUR), longue)).folder;
+    // 30 j ± 1 h : avec 29 jours, les deux partiraient ; avec 31, les deux resteraient. Seul 30 donne ce résultat.
+    const vieille = (await sauver(il_y_a(30 * JOUR + H), longue)).folder;
+    const recente = (await sauver(il_y_a(30 * JOUR - H), longue)).folder;
     // Assez de sauvegardes plus jeunes pour que le nombre gardé (30 au moins) ne protège ni l'une ni l'autre.
     for (let heures = 29; heures >= 1; heures--) await sauver(il_y_a(heures * H), longue);
     expect(await listBackups(sauvegardes)).toHaveLength(31);
@@ -68,9 +69,9 @@ describe("T105 — durée de conservation par défaut : 30 jours", () => {
   });
 
   it("valeur invalide : message exact, qui rappelle 30 jours par défaut", async () => {
-    for (const faux of ["0", "-1", "1.5", "trente", "30j"]) {
-      expect(() => readKeepDays(faux)).toThrow(BackupError);
-      expect(() => readKeepDays(faux)).toThrow(MESSAGE);
+    for (const valeur of ["0", "-1", "1.5", "trente", "30j"]) {
+      expect(() => readKeepDays(valeur)).toThrow(BackupError);
+      expect(() => readKeepDays(valeur)).toThrow(MESSAGE);
     }
     const erreur = await sauver(new Date(), { env: env({ BACKUP_KEEP_DAYS: "zéro" }) }).catch((e: unknown) => e);
     expect(describeBackupError(erreur)).toBe(MESSAGE);
