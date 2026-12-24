@@ -239,15 +239,20 @@ export async function ensureFullscreenContent(
   const playlist = found ?? (await xibo.createPlaylist({ name, folderId }));
 
   // 2. Le média, seul (un ajout dont la réponse s'est perdue est retrouvé ici).
+  //    T19b1 : le nouveau média est AJOUTÉ AVANT le retrait des anciens widgets :
+  //    un refus ou une panne de Xibo pendant l'ajout laisse l'ancien contenu à
+  //    l'écran (jamais de playlist vide). Les anciens widgets (lus avant l'ajout)
+  //    sont retirés ensuite ; un retrait interrompu est repris au passage
+  //    suivant (le widget du média est retrouvé, les autres retirés).
   const widgets = byId(playlist.widgets ?? [], (w) => w.displayOrder);
   const kept = widgets.find((w) => widgetHasMedia(w, xiboMediaId));
-  for (const w of widgets) {
-    if (w !== kept) await ignoreNotFound(() => xibo.deleteWidget(w.widgetId));
-  }
   if (!kept) {
     // T20 : Xibo refuse un média pas encore converti (attente, voir media-ready.ts).
     await assertMediaReady(xibo, xiboMediaId, messages);
     await usingMedia(xibo, xiboMediaId, messages, () => xibo.assignMediaToPlaylist(playlist.playlistId, { mediaIds: [xiboMediaId] }));
+  }
+  for (const w of widgets) {
+    if (w !== kept) await ignoreNotFound(() => xibo.deleteWidget(w.widgetId));
   }
 
   // 3. Layout plein écran de la playlist (retrouvé par le rapport d'utilisation).

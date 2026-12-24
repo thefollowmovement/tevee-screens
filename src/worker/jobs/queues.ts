@@ -4,6 +4,13 @@
 //     (a) `upload_media` d'un média de type vidéo ;
 //     (b) `publish` qui attend la fabrication d'une version longue (T19a),
 //         marquée par `payload.publishVideo = { step: "build" }` ;
+//     (c) T19b1 : `sync_express` déjà lancée avec l'original, qui attend la
+//         fabrication de la version longue de sa vidéo, marquée par
+//         `payload.expressVideo = { step: "build", requests }` — seulement tant
+//         qu'aucune nouvelle demande (annulation, remplacement…) n'est arrivée
+//         (`requests` = `syncRequests`, compteur absent = JSON `null` des deux
+//         côtés, d'où les `coalesce`) ou pendant qu'elle tourne : une demande
+//         arrivée pendant l'attente rend la tâche à la file générale aussitôt ;
 //   - file GÉNÉRALE : tout le reste.
 // PARTITION STRICTE : la condition de l'une est la négation de l'autre (jamais
 // NULL, d'où le `coalesce`). Une tâche appartient donc toujours à exactement
@@ -11,6 +18,7 @@
 // par l'autre. Le changement de file d'une publication est écrit avec son
 // passage « en attente », dans la même écriture (`runner.ts`, `payloadKey`).
 import { not, sql, type SQL } from "drizzle-orm";
+import { EXPRESS_SYNC_REQUESTS_KEY } from "@/server/auth/express-job-keys";
 import { jobs, media } from "@/server/db/schema";
 
 export type JobQueue = "general" | "video";
@@ -35,12 +43,26 @@ export const PUBLISH_VIDEO_KEY = "publishVideo";
  */
 export const PUBLISH_SENT_KEY = "publishSent";
 
+/**
+ * T19b1 : clé du payload d'une tâche `sync_express` (écrite seule : le compteur
+ * `syncRequests` n'est jamais écrasé) :
+ * - `{ step: "build", mediaId, requests }` : diffusion lancée avec l'original,
+ *   version longue à fabriquer dans la file vidéo (pour ces demandes) ;
+ * - `{ step: "done", mediaId, requests }` : passage par la file vidéo terminé
+ *   (réussi ou non) ; de retour dans la file générale.
+ */
+export const EXPRESS_VIDEO_KEY = "expressVideo";
+
 /** La tâche est-elle dans la file vidéo ? Toujours vrai ou faux (`mediaId` : simple comparaison de textes, sans conversion). */
 const inVideoQueue = sql`coalesce(
   (${jobs.type} = 'upload_media' AND EXISTS (
     SELECT 1 FROM ${media} WHERE ${media.id} = (${jobs.payload} ->> 'mediaId') AND ${media.type} = 'video'
   ))
-  OR (${jobs.type} = 'publish' AND (${jobs.payload} -> ${sql.raw(`'${PUBLISH_VIDEO_KEY}'`)} ->> 'step') = 'build'),
+  OR (${jobs.type} = 'publish' AND (${jobs.payload} -> ${sql.raw(`'${PUBLISH_VIDEO_KEY}'`)} ->> 'step') = 'build')
+  OR (${jobs.type} = 'sync_express' AND (${jobs.payload} -> ${sql.raw(`'${EXPRESS_VIDEO_KEY}'`)} ->> 'step') = 'build'
+    AND (${jobs.status} = 'running'
+      OR coalesce(${jobs.payload} -> ${sql.raw(`'${EXPRESS_VIDEO_KEY}'`)} -> 'requests', 'null'::jsonb)
+        = coalesce(${jobs.payload} -> ${sql.raw(`'${EXPRESS_SYNC_REQUESTS_KEY}'`)}, 'null'::jsonb))),
   false)`;
 
 /** Condition SQL d'appartenance à une file ; sans file précisée : toutes les tâches. */

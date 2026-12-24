@@ -15,7 +15,9 @@
 //     (`tevee-media-<id>-boucle`), identifiant gardé sur la ligne du média
 //     (`media.loop_xibo_media_id`), jamais montré au commerçant ;
 //   - ménage : retirée de Xibo quand plus aucun écran du même client n'a cette
-//     vidéo seule dans sa liste (demandée ou publiée).
+//     vidéo seule dans sa liste (demandée ou publiée) et qu'aucune diffusion
+//     express du client ne la montre (T19b1 : en attente, en cours, ou encore
+//     enregistrée dans Xibo).
 //
 // T54 (deux files, ./queues.ts) : `findVideoLoop` (retrouver) est rapide et sert
 // dans la file générale ; `ensureVideoLoop` (retrouver, sinon fabriquer) peut
@@ -26,9 +28,9 @@
 import { openAsBlob } from "node:fs";
 import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Media } from "@/server/auth";
-import { media as mediaTable, screenItems, screens } from "@/server/db/schema";
+import { expressBroadcasts, media as mediaTable, screenItems, screens } from "@/server/db/schema";
 import { newIncomingPath, xiboLoopMediaName } from "@/server/media/paths";
 import {
   durationsMatch,
@@ -346,32 +348,44 @@ export async function ensureVideoLoop(
   return saveLoop(run, xibo, media, id);
 }
 
+/** Écran en cours de publication et la liste qu'on vient de lui envoyer. */
+export interface CurrentScreenList {
+  screenId: string;
+  list: readonly { mediaId: string; durationSeconds: number | null }[];
+}
+
 /**
  * Vidéos du client dont la version longue sert encore : un écran du client a
  * cette vidéo seule, sans durée choisie, dans sa liste DEMANDÉE ou PUBLIÉE.
- * Pour l'écran en cours de publication, seule la liste qu'on vient d'envoyer
- * compte (son instantané publié est écrit juste après).
+ * Pour l'écran en cours de publication (`current`), seule la liste qu'on vient
+ * d'envoyer compte (son instantané publié est écrit juste après).
+ * T19b1 : ou une diffusion express du client la montre (une diffusion n'a
+ * qu'un visuel, jamais de durée choisie) : en attente, en cours (même fin
+ * passée, pas encore retirée), ou encore enregistrée dans Xibo.
  */
-async function mediaNeedingLoop(
-  run: JobRun,
-  clientId: string,
-  current: {
-    screenId: string;
-    list: readonly { mediaId: string; durationSeconds: number | null }[];
-  },
-): Promise<Set<string>> {
+async function mediaNeedingLoop(run: JobRun, clientId: string, current?: CurrentScreenList): Promise<Set<string>> {
   const { db } = run.deps;
   const needed = new Set<string>();
   const single = (list: readonly { mediaId: string; durationSeconds: number | null }[]) => {
     const lone = loneUntimedItem(list);
     if (lone) needed.add(lone.mediaId);
   };
-  single(current.list);
+  if (current) single(current.list);
+  const express = await db
+    .select({ mediaId: expressBroadcasts.mediaId })
+    .from(expressBroadcasts)
+    .where(
+      and(
+        eq(expressBroadcasts.clientId, clientId),
+        or(inArray(expressBroadcasts.status, ["pending", "active"]), isNotNull(expressBroadcasts.xiboEventId)),
+      ),
+    );
+  for (const x of express) needed.add(x.mediaId);
   const rows = await db
     .select({ id: screens.id, published: screens.publishedItems })
     .from(screens)
     .where(eq(screens.clientId, clientId));
-  const others = rows.filter((r) => r.id !== current.screenId);
+  const others = rows.filter((r) => r.id !== current?.screenId);
   for (const r of others) single(Array.isArray(r.published) ? r.published : []);
   if (others.length > 0) {
     const items = await db
@@ -395,20 +409,19 @@ async function mediaNeedingLoop(
 }
 
 /**
- * Ménage après une publication : retire de Xibo les versions longues du client
- * dont plus aucun écran ne se sert (sans forcer : Xibo refuse si elle est
- * encore utilisée). Ne fait JAMAIS échouer la publication (sauf écran plus
- * attribué au client : la garde arrête la tâche) ; un échec est journalisé et
- * retenté à la prochaine publication d'un écran de ce client.
+ * Ménage après une publication (ou, T19b1, après le retrait d'une diffusion
+ * express : `current` absent) : retire de Xibo les versions longues du client
+ * dont plus aucun écran ni aucune diffusion express ne se sert (sans forcer :
+ * Xibo refuse si elle est encore utilisée). Ne fait JAMAIS échouer la tâche
+ * (sauf écran plus attribué au client : la garde arrête la tâche) ; un échec
+ * est journalisé et retenté au prochain ménage d'un écran ou d'une diffusion
+ * de ce client.
  */
 export async function cleanUnusedVideoLoops(
   run: JobRun,
   xibo: XiboClient,
   clientId: string,
-  current: {
-    screenId: string;
-    list: readonly { mediaId: string; durationSeconds: number | null }[];
-  },
+  current?: CurrentScreenList,
 ): Promise<void> {
   const { db, logger } = run.deps;
   try {
