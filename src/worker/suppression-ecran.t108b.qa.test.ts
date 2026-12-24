@@ -16,7 +16,8 @@ import { rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { translateAdmin } from "@/i18n/admin";
+import { translateAdmin, type AdminParamsArg } from "@/i18n/admin";
+import type { Locale } from "@/i18n/locales";
 import { AccessDeniedError, createDataAccess, NotFoundError, ValidationError, type DataAccess } from "@/server/auth";
 import { localizedErrorMessage } from "@/server/auth/errors";
 import { alerts, auditLog, jobs, media, screenItems, screens, users } from "@/server/db/schema";
@@ -549,11 +550,35 @@ describe("T108b QA : textes FR + EN", () => {
     "admin.jobType.delete_screen",
     "admin.audit.screen.delete_requested",
   ] as const;
+  type TextKey = (typeof keys)[number];
+  // Paramètres de chaque clé, vérifiés par le type de `translateAdmin` : une
+  // clé oubliée ou un paramètre en trop / manquant ne compile pas.
+  const args: { [K in TextKey]: AdminParamsArg<K> } = {
+    "admin.screen.delete": [],
+    "admin.screen.deleteHelp": [],
+    "admin.screen.deleting": [],
+    "admin.screen.deleteFailed": [],
+    "admin.screen.deleteRetry": [],
+    "admin.delete.title": [{ screen: "Vitrine" }],
+    "admin.delete.text": [],
+    "admin.delete.textStillThere": [],
+    "admin.delete.cancel": [],
+    "admin.delete.confirm": [],
+    "admin.delete.deleting": [],
+    "admin.error.screenDeleteAssigned": [],
+    "admin.error.screenDeleteCampaigns": [],
+    "admin.error.screenDeleteExpress": [],
+    "admin.error.screenDeleteJob": [],
+    "admin.error.screenBeingDeleted": [],
+    "admin.jobType.delete_screen": [],
+    "admin.audit.screen.delete_requested": [],
+  };
+  const tr = <K extends TextKey>(locale: Locale, key: K): string => translateAdmin(locale, key, ...args[key]);
 
   it("chaque texte existe en français et en anglais, différent, sans jargon technique dans les refus", () => {
     for (const key of keys) {
-      const fr = translateAdmin("fr", key, { screen: "Vitrine", error: "x" });
-      const en = translateAdmin("en", key, { screen: "Vitrine", error: "x" });
+      const fr = tr("fr", key);
+      const en = tr("en", key);
       expect(fr, key).not.toBe("");
       expect(en, key).not.toBe("");
       expect(fr, key).not.toBe(key);
@@ -564,7 +589,7 @@ describe("T108b QA : textes FR + EN", () => {
     }
     for (const key of keys.filter((k) => k.startsWith("admin.error."))) {
       for (const locale of ["fr", "en"] as const) {
-        const text = translateAdmin(locale, key);
+        const text = tr(locale, key);
         expect(text, key).not.toMatch(/delete_screen|campaign_screens|express_broadcast|deleting_at|displaygroup|playlist|layout|\b[45]\d\d\b|\/api\//i);
       }
     }
