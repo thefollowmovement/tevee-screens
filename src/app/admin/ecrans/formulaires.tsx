@@ -44,6 +44,12 @@ function ErrorMessage({ state }: { state: AdminFormState }) {
   return (
     <p role="alert" className="rounded-lg bg-rose/15 px-3 py-2 text-sm font-medium text-prune-noir">
       {state.message}
+      {/* T108a : campagnes qui retiennent l'écran, chacune avec la fiche de son client. */}
+      {state.links?.map((link) => (
+        <a key={link.label} href={link.href} className="flex min-h-11 items-center underline underline-offset-2">
+          {link.label}
+        </a>
+      ))}
     </p>
   );
 }

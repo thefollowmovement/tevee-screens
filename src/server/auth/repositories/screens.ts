@@ -3,7 +3,6 @@ import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-or
 import { translateAdmin } from "@/i18n/admin";
 import type { Database } from "@/server/db";
 import {
-  campaignScreens,
   clients,
   jobs,
   restaurants,
@@ -27,6 +26,7 @@ import {
 import { hasForbiddenCharacters } from "@/server/text";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { JOB_REPLACED_BY_ASSIGNMENT } from "../job-replaced";
+import { checkCampaignLinks, removeCampaignLinks, ScreenInCampaignsError } from "./campaign-release";
 import { hasLiveExpress, removeFinishedExpressLinks } from "./express-release";
 import { insertJob, type Job } from "./jobs";
 import { resolveScreenRestaurant } from "./restaurants";
@@ -191,8 +191,9 @@ async function moveToRestaurantInTx(
  * le restaurant actuel si l'écran est déjà à ce client, sinon le seul
  * restaurant du client (plusieurs : « Choisissez un restaurant. »). Libérer
  * l'écran vide son restaurant. Changement de client : refusé si l'écran est
- * dans une campagne (tout lien compte) ou dans une diffusion express encore
- * vivante ; les liens des diffusions finies sont supprimés (T53).
+ * dans une campagne encore utile (`checkCampaignLinks`, T108a) ou dans une
+ * diffusion express encore vivante ; les liens des campagnes terminées et des
+ * diffusions finies sont supprimés (T53, T108a).
  */
 export async function assignInTx(
   tx: Executor,
@@ -212,14 +213,13 @@ export async function assignInTx(
     return { screen: await moveToRestaurantInTx(tx, ctx, existing, targetRestaurant), previous: existing };
   }
 
-  const [inCampaign] = await tx
-    .select({ id: campaignScreens.campaignId })
-    .from(campaignScreens)
-    .where(eq(campaignScreens.screenId, id))
-    .limit(1);
-  if (inCampaign) throw new ValidationError({ key: "admin.error.screenInUse" });
+  // T108a : seules les campagnes non terminées (ou en suppression avec un passage encore enregistré ici) bloquent.
+  const campaignLinks = await checkCampaignLinks(tx, existing, new Date());
+  if (campaignLinks.foreign) throw new ValidationError({ key: "admin.error.screenInUse" });
+  if (campaignLinks.blocking.length > 0) throw new ScreenInCampaignsError(campaignLinks.blocking);
   // T53 : une diffusion express ne bloque que tant qu'elle est « vivante ».
   if (await hasLiveExpress(tx, id)) throw new ValidationError({ key: "admin.error.screenInExpress" });
+  const removedCampaigns = await removeCampaignLinks(tx, id, campaignLinks.removable);
   const removedBroadcasts = existing.clientId ? await removeFinishedExpressLinks(tx, id, existing.clientId) : 0;
 
   const removed = await tx
@@ -244,6 +244,7 @@ export async function assignInTx(
       details: {
         name: existing.name,
         removedItems: removed.length,
+        ...(removedCampaigns > 0 ? { removedCampaigns } : {}),
         ...(removedBroadcasts > 0 ? { removedBroadcasts } : {}),
       },
     });

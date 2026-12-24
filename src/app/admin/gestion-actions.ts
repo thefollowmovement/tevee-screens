@@ -26,6 +26,7 @@ import {
   getDataAccess,
   localizedErrorMessage,
   NotFoundError,
+  ScreenInCampaignsError,
   ValidationError,
   type AccessContext,
   type ClientStopRetry,
@@ -38,7 +39,13 @@ import { assignScreen, moveScreenToRestaurant, unassignScreen } from "@/server/s
 import { actionFailure } from "../action-failure";
 import { restaurantAccessLabel, restaurantAccessSentence } from "./clients/acces";
 
-export type AdminFormState = { status: "idle" } | { status: "error"; message: string };
+/** Lien montré sous un refus (T108a : campagnes qui retiennent un écran). */
+export interface AdminErrorLink {
+  href: string;
+  label: string;
+}
+
+export type AdminFormState = { status: "idle" } | { status: "error"; message: string; links?: AdminErrorLink[] };
 
 export type UserFormState =
   | { status: "idle" }
@@ -92,6 +99,14 @@ function failure(action: string, error: unknown, notFound: NotFoundKey, locale: 
   if (error instanceof NotFoundError) {
     const key = error.what === "client" ? CLIENT_NOT_FOUND : error.what === "restaurant" ? RESTAURANT_NOT_FOUND : notFound;
     return { status: "error", message: translateAdmin(locale, key) };
+  }
+  if (error instanceof ScreenInCampaignsError) {
+    // T108a : un lien par campagne nommée, vers la fiche de son client (d'où « Ouvrir l'espace »).
+    const links = error.campaigns.map((c) => ({
+      href: `/admin/clients/${encodeURIComponent(c.clientId)}`,
+      label: translateAdmin(locale, "admin.error.screenInCampaigns.link", { name: c.name }),
+    }));
+    return { status: "error", message: localizedErrorMessage(locale, error), links };
   }
   if (error instanceof ValidationError || error instanceof AccessDeniedError) {
     return { status: "error", message: localizedErrorMessage(locale, error) };
