@@ -10,14 +10,17 @@
 // express en cours ou à faire, la portée concernée est SAUTÉE (`skipped`) :
 // aucun écart n'y est signalé, et les alertes déjà ouvertes sur cette portée
 // ne sont ni ouvertes ni fermées. Même chose pour une campagne active dont la
-// dernière mise à jour a échoué (T51). Portées (hiérarchiques, sautées par préfixe) :
+// dernière mise à jour a échoué (T51), et pour une campagne plus attendue (en
+// pause, terminée, retirée de l'écran) dont la dernière mise à jour a échoué :
+// elle passe peut-être encore, elle est nommée (T103). Portées (hiérarchiques,
+// sautées par préfixe) :
 //   objects                       objets dédiés de l'écran
 //   widgets                       contenu publié de la playlist dédiée
 //   events                        tout le planning du groupe dédié
 //   events:always                 événement « toujours » de l'écran
 //   events:campaign:<id>          passage d'une campagne sur l'écran
 //   events:campaign:<id>:update   ce passage est-il à jour ? (jamais d'écart : seulement
-//                                 sautée, quand la dernière mise à jour a échoué, T51)
+//                                 sautée, quand la dernière mise à jour a échoué, T51, T103)
 //   events:express:<id>           diffusion express sur l'écran
 //   events:orphans                événements inconnus de notre base
 //
@@ -74,6 +77,11 @@ export interface ExpectedCampaign {
   syncInProgress: boolean;
   /** La dernière tâche `sync_campaign` de cette campagne a réussi. */
   lastSyncSucceeded: boolean;
+  /**
+   * T103 : la dernière tâche `sync_campaign` de cette campagne a échoué (faux
+   * sans aucune tâche). Absent = faux.
+   */
+  lastSyncFailed?: boolean;
   /** Événements Xibo enregistrés pour cette campagne sur le groupe dédié de l'écran. */
   recordedEventIds: number[];
 }
@@ -158,6 +166,12 @@ export interface ScreenComparison {
   drifts: Drift[];
   /** Portées non vérifiées cette fois (préfixes). */
   skipped: string[];
+  /**
+   * T103 : noms des campagnes plus attendues sur l'écran (en pause, terminées,
+   * retirées) dont la dernière mise à jour a échoué : elles passent peut-être
+   * encore. Ordre alphabétique, sans doublon ; absent s'il n'y en a aucune.
+   */
+  stoppedCampaigns?: string[];
 }
 
 /** Vrai si la portée est sautée (égale à un préfixe sauté, ou en dessous). */
@@ -396,6 +410,7 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
     });
   }
 
+  const stopped: string[] = [];
   for (const c of expected.campaigns) {
     const scope = `events:campaign:${c.campaignId}`;
     if (c.syncInProgress) {
@@ -413,7 +428,17 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
       }
       continue;
     }
-    if (!c.expected) continue;
+    if (!c.expected) {
+      // T103 : plus attendue, mais la mise à jour qui devait la retirer (ou la
+      // changer) a échoué : jamais « aucun écart », la campagne est nommée.
+      // Seule la sous-portée `:update` est sautée : les alertes de la campagne
+      // se ferment comme avant.
+      if (c.lastSyncFailed === true) {
+        skipped.push(`${scope}:update`);
+        stopped.push(c.name);
+      }
+      continue;
+    }
     const missing =
       c.recordedEventIds.length > 0 ? !c.recordedEventIds.some((id) => present.has(id)) : c.lastSyncSucceeded;
     if (missing) {
@@ -482,5 +507,6 @@ export function compareScreen(expected: ExpectedScreen, observed: ObservedScreen
     }
   }
 
-  return { drifts, skipped };
+  if (stopped.length === 0) return { drifts, skipped };
+  return { drifts, skipped, stoppedCampaigns: [...new Set(stopped)].sort((a, b) => a.localeCompare(b, "fr")) };
 }

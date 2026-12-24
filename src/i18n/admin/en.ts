@@ -541,6 +541,9 @@ export const adminEn: AdminDictionary = {
   "admin.check.partialClean": "No differences on the compared part.",
   "admin.check.partialDrifts.one": "{count} difference still there.",
   "admin.check.partialDrifts.other": "{count} differences still there.",
+  "admin.check.stoppedCampaign": "Campaign {names} is no longer scheduled on this screen, but its last update failed: it may still be showing.",
+  "admin.check.stoppedCampaigns":
+    "Campaigns {names} are no longer scheduled on this screen, but their last update failed: they may still be showing.",
   "admin.check.clean": "Checked again {when}: no differences.",
   "admin.check.drifts.one": "Checked again {when}: {count} difference still there.",
   "admin.check.drifts.other": "Checked again {when}: {count} differences still there.",
