@@ -101,11 +101,12 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
       requireGlobalAdmin(ctx);
       const clientId = typeof input.clientId === "string" ? input.clientId : "";
       const userId = typeof input.userId === "string" ? input.userId : "";
-      assertIdentifier(clientId, "utilisateur");
+      assertIdentifier(clientId, "client");
       assertIdentifier(userId, "utilisateur");
       const invitation = seed();
       await db.transaction(async (tx) => {
-        // Même ordre de verrous que la garde : client, puis utilisateur.
+        // Ordre des verrous (le même dans acceptInvitation, sinon interblocage) :
+        // client (partagé), puis utilisateur, puis invitations.
         const [client] = await tx.select({ active: clients.active }).from(clients).where(eq(clients.id, clientId)).for("share");
         const [user] = await tx
           .select()
@@ -163,7 +164,7 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
 
     /**
      * Page publique : la personne choisit son mot de passe. Un seul succès par
-     * lien (écriture conditionnelle `used_at IS NULL`, ligne verrouillée).
+     * lien (écriture conditionnelle `used_at IS NULL`, sous le verrou de l'utilisateur).
      * Ensuite, la page ouvre la session avec `signIn` (même e-mail, même mot
      * de passe), voir docs/decisions.md (T107a).
      */
@@ -191,6 +192,25 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
       const hash = await hashPassword(auth, password);
 
       return db.transaction(async (tx): Promise<AcceptInvitationResult> => {
+        // Ordre des verrous, le même que resendInvitation (sinon interblocage
+        // possible en PostgreSQL) : client (partagé), puis utilisateur, puis
+        // seulement l'invitation. La ligne de l'invitation est d'abord lue
+        // SANS verrou, juste pour savoir quel client et quel utilisateur verrouiller.
+        const [target] = await tx
+          .select({ userId: invitations.userId, clientId: invitations.clientId })
+          .from(invitations)
+          .where(eq(invitations.tokenHash, tokenHash));
+        if (!target) return { ok: false, reason: "inconnue" };
+        const [client] = await tx.select({ active: clients.active }).from(clients).where(eq(clients.id, target.clientId)).for("share");
+        const [user] = await tx
+          .select()
+          .from(users)
+          .where(and(eq(users.id, target.userId), eq(users.clientId, target.clientId), eq(users.role, "client")))
+          .for("update");
+        // Compte ou commerce désactivé entre-temps : rien n'est écrit.
+        if (!client?.active || !user?.active) return { ok: false, reason: "inconnue" };
+        // Usage unique : écriture conditionnelle (deux acceptations simultanées
+        // attendent toutes deux le verrou de l'utilisateur ; la seconde ne trouve plus de ligne).
         const [taken] = await tx
           .update(invitations)
           .set({ usedAt: sql`now()`, linkCiphertext: null })
@@ -202,62 +222,36 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
               sql`${invitations.expiresAt} > now()`,
             ),
           )
-          .returning({ id: invitations.id, userId: invitations.userId, clientId: invitations.clientId });
+          .returning({ id: invitations.id });
         if (!taken) {
           const [row] = await tx
-            .select({
-              usedAt: invitations.usedAt,
-              replacedAt: invitations.replacedAt,
-              expired: sql<boolean>`${invitations.expiresAt} <= now()`,
-              name: users.name,
-              email: users.email,
-              locale: users.locale,
-              userActive: users.active,
-              clientActive: clients.active,
-            })
+            .select({ usedAt: invitations.usedAt, replacedAt: invitations.replacedAt, expired: sql<boolean>`${invitations.expiresAt} <= now()` })
             .from(invitations)
-            .innerJoin(users, eq(users.id, invitations.userId))
-            .innerJoin(clients, eq(clients.id, invitations.clientId))
             .where(eq(invitations.tokenHash, tokenHash));
-          const state = linkState(row);
-          return { ok: false, reason: state.state === "valide" ? "utilisee" : state.state };
-        }
-        const [client] = await tx.select({ active: clients.active }).from(clients).where(eq(clients.id, taken.clientId)).for("share");
-        const [user] = await tx
-          .select()
-          .from(users)
-          .where(and(eq(users.id, taken.userId), eq(users.clientId, taken.clientId), eq(users.role, "client")))
-          .for("update");
-        if (!client?.active || !user?.active) {
-          // Compte ou commerce désactivé entre-temps : rien n'est écrit (annulation de la transaction).
-          throw new InvitationRefused();
+          if (row?.usedAt) return { ok: false, reason: "utilisee" };
+          if (row?.replacedAt) return { ok: false, reason: "remplacee" };
+          if (row?.expired) return { ok: false, reason: "expiree" };
+          return { ok: false, reason: "utilisee" };
         }
         await storePasswordHash(tx, user.id, hash);
         await writeAudit(
           tx,
-          { userId: user.id, role: "client", clientId: taken.clientId },
+          { userId: user.id, role: "client", clientId: target.clientId },
           {
             action: "invitation.accept",
             targetType: "user",
             targetId: user.id,
-            clientId: taken.clientId,
+            clientId: target.clientId,
             details: { email: user.email, invitationId: taken.id },
           },
         );
         return { ok: true, userId: user.id, email: user.email };
-      }).catch((error: unknown) => {
-        if (error instanceof InvitationRefused) return { ok: false, reason: "inconnue" } as const;
-        throw error;
       });
     },
   };
 }
 
 export type InvitationService = ReturnType<typeof createInvitationService>;
-
-class InvitationRefused extends Error {
-  override name = "InvitationRefused";
-}
 
 function linkState(
   row:

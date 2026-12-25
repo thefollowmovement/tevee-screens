@@ -20,6 +20,7 @@ import {
 } from "../context";
 import { hasForbiddenCharacters } from "@/server/text";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
+import { INVITATION_VALIDITY_HOURS } from "../invitation-token";
 import { hidingHash, readPasswordHash, storePasswordHash } from "../password-storage";
 
 export type User = typeof users.$inferSelect;
@@ -217,6 +218,7 @@ export function usersRepository(db: Database) {
       passwordHash: string,
       options: { restaurantIds?: readonly string[] } = {},
     ): Promise<User> {
+      requireGlobalAdmin(ctx);
       if (typeof passwordHash !== "string" || passwordHash === "") {
         throw new ValidationError("Mot de passe manquant.");
       }
@@ -448,74 +450,74 @@ export function usersRepository(db: Database) {
     credential: { passwordHash: string } | { invitation: InvitationSeed },
     options: { restaurantIds?: readonly string[]; locale?: Locale },
   ): Promise<User> {
-      requireGlobalAdmin(ctx);
-      assertOnlyFields(input, ["email", "name", "clientId"]);
-      assertIdentifier(input.clientId, "client");
-      // Gérant (T15c3) : compte limité à ces restaurants dès sa création.
-      // Entrée forgée (chaîne, nombre, objet) : refusée AVANT toute lecture (`new Set` découperait une chaîne).
-      const forced = options.restaurantIds;
-      if (forced !== undefined && (!Array.isArray(forced) || forced.length === 0)) {
-        throw new ValidationError({ key: "admin.error.checkRestaurant" });
-      }
-      const limitedTo = forced === undefined ? null : [...new Set(forced)];
-      if (limitedTo !== null) {
-        for (const rid of limitedTo) assertIdentifier(rid, "restaurant");
-      }
-      const locale = options.locale ?? "fr";
-      if (!isLocale(locale)) throw new ValidationError("Langue inconnue.");
-      const email = normalizeEmail(input.email);
-      const name = input.name.trim();
-      if (hasForbiddenCharacters(email)) throw new ValidationError({ key: "admin.error.emailInvalid" });
-      if (hasForbiddenCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
-      try {
-        return await db.transaction(async (tx) => {
-          const [client] = await tx
-            .select({ active: clients.active })
-            .from(clients)
-            .where(eq(clients.id, input.clientId))
-            .for("share");
-          if (!client) throw new NotFoundError("client");
-          if (!client.active) {
-            throw new ValidationError({ key: "admin.error.clientInactiveUser" });
-          }
-          const [taken] = await tx
-            .select({ id: users.id })
-            .from(users)
-            .where(eq(sql`lower(${users.email})`, email))
-            .limit(1);
-          if (taken) throw new ValidationError({ key: "admin.error.emailTaken" });
-          const [row] = await tx
-            .insert(users)
-            .values({ email, name, role: "client", clientId: input.clientId, locale })
-            .returning();
-          if ("passwordHash" in credential) {
-            await hidingHash(() =>
-              tx
-                .insert(accounts)
-                .values({ userId: row!.id, accountId: row!.id, providerId: "credential", password: credential.passwordHash }),
-            );
-          }
-          await writeAudit(tx, ctx, {
-            action: "user.create",
-            targetType: "user",
-            targetId: row!.id,
-            clientId: input.clientId,
-            details: { email: row!.email, role: "client", via: "passwordHash" in credential ? "admin" : "invitation" },
-          });
-          if ("invitation" in credential) {
-            await insertInvitation(tx, ctx, { userId: row!.id, clientId: input.clientId, email: row!.email }, credential.invitation, "invitation.create");
-          }
-          // Même transaction : jamais un compte créé avec accès à tout s'il devait être limité.
-          if (limitedTo !== null) {
-            return applyRestaurantAccess(tx, ctx, { id: row!.id, email: row!.email, clientId: input.clientId }, true, limitedTo);
-          }
-          return row!;
+    requireGlobalAdmin(ctx);
+    assertOnlyFields(input, ["email", "name", "clientId"]);
+    assertIdentifier(input.clientId, "client");
+    // Gérant (T15c3) : compte limité à ces restaurants dès sa création.
+    // Entrée forgée (chaîne, nombre, objet) : refusée AVANT toute lecture (`new Set` découperait une chaîne).
+    const forced = options.restaurantIds;
+    if (forced !== undefined && (!Array.isArray(forced) || forced.length === 0)) {
+      throw new ValidationError({ key: "admin.error.checkRestaurant" });
+    }
+    const limitedTo = forced === undefined ? null : [...new Set(forced)];
+    if (limitedTo !== null) {
+      for (const rid of limitedTo) assertIdentifier(rid, "restaurant");
+    }
+    const locale = options.locale ?? "fr";
+    if (!isLocale(locale)) throw new ValidationError("Langue inconnue.");
+    const email = normalizeEmail(input.email);
+    const name = input.name.trim();
+    if (hasForbiddenCharacters(email)) throw new ValidationError({ key: "admin.error.emailInvalid" });
+    if (hasForbiddenCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
+    try {
+      return await db.transaction(async (tx) => {
+        const [client] = await tx
+          .select({ active: clients.active })
+          .from(clients)
+          .where(eq(clients.id, input.clientId))
+          .for("share");
+        if (!client) throw new NotFoundError("client");
+        if (!client.active) {
+          throw new ValidationError({ key: "admin.error.clientInactiveUser" });
+        }
+        const [taken] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(sql`lower(${users.email})`, email))
+          .limit(1);
+        if (taken) throw new ValidationError({ key: "admin.error.emailTaken" });
+        const [row] = await tx
+          .insert(users)
+          .values({ email, name, role: "client", clientId: input.clientId, locale })
+          .returning();
+        if ("passwordHash" in credential) {
+          await hidingHash(() =>
+            tx
+              .insert(accounts)
+              .values({ userId: row!.id, accountId: row!.id, providerId: "credential", password: credential.passwordHash }),
+          );
+        }
+        await writeAudit(tx, ctx, {
+          action: "user.create",
+          targetType: "user",
+          targetId: row!.id,
+          clientId: input.clientId,
+          details: { email: row!.email, role: "client", via: "passwordHash" in credential ? "admin" : "invitation" },
         });
-      } catch (error) {
-        // Deux créations simultanées de la même adresse : l'index unique tranche.
-        if (isUniqueViolation(error)) throw new ValidationError({ key: "admin.error.emailTaken" });
-        throw error;
-      }
+        if ("invitation" in credential) {
+          await insertInvitation(tx, ctx, { userId: row!.id, clientId: input.clientId, email: row!.email }, credential.invitation, "invitation.create");
+        }
+        // Même transaction : jamais un compte créé avec accès à tout s'il devait être limité.
+        if (limitedTo !== null) {
+          return applyRestaurantAccess(tx, ctx, { id: row!.id, email: row!.email, clientId: input.clientId }, true, limitedTo);
+        }
+        return row!;
+      });
+    } catch (error) {
+      // Deux créations simultanées de la même adresse : l'index unique tranche.
+      if (isUniqueViolation(error)) throw new ValidationError({ key: "admin.error.emailTaken" });
+      throw error;
+    }
   }
 }
 
@@ -525,9 +527,6 @@ export interface InvitationSeed {
   tokenHash: string;
   linkCiphertext: string;
 }
-
-/** Délai de validité d'un lien, en heures (voir invitation-token.ts). */
-const INVITATION_HOURS = 72;
 
 /**
  * Enregistre une invitation (expiration = maintenant + 72 h, horloge de la
@@ -547,7 +546,7 @@ export async function insertInvitation(
     clientId: user.clientId,
     tokenHash: seed.tokenHash,
     linkCiphertext: seed.linkCiphertext,
-    expiresAt: sql`now() + ${INVITATION_HOURS} * interval '1 hour'`,
+    expiresAt: sql`now() + ${INVITATION_VALIDITY_HOURS} * interval '1 hour'`,
     emailNextAttemptAt: sql`now()`,
   });
   await writeAudit(tx, ctx, {

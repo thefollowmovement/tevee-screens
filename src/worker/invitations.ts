@@ -1,8 +1,15 @@
 // Envoi des e-mails d'invitation (T107a). La file d'envoi est la table
 // `invitations` elle-même (comme `alerts.notified_at` pour les alertes) :
-// - prise en une transaction (`FOR UPDATE SKIP LOCKED`) : deux workers
-//   n'envoient pas la même invitation ; un envoi pris et jamais fini (worker
-//   arrêté) est repris après `CLAIM_STALE_MS` ;
+// - prise UNE invitation à la fois, en une transaction (`FOR UPDATE SKIP
+//   LOCKED`) : deux workers n'envoient pas la même invitation ; un envoi pris
+//   et jamais fini (worker arrêté) est repris après `CLAIM_STALE_MS`, bien
+//   plus long que le délai d'un envoi (`SEND_TIMEOUT_MS`) : une prise en cours
+//   n'est jamais reprise par un autre worker ;
+// - seules partent les invitations d'un compte ET d'un commerce actifs ; les
+//   autres restent « en attente » (elles repartent si le compte est réactivé
+//   avant l'expiration du lien) ;
+// - à chaque passage, même sans SMTP réglé : une invitation dont le lien a
+//   expiré avant l'envoi passe en « échec » et son lien chiffré est effacé ;
 // - échec : nouvel essai plus tard (1 min, puis délai doublé, 1 h au plus),
 //   `MAX_ATTEMPTS` essais au plus, jamais après l'expiration du lien ; ensuite
 //   « échec » (l'équipe Tevee peut renvoyer l'invitation) ;
@@ -12,7 +19,7 @@
 // Le jeton n'apparaît jamais dans un journal ni dans l'erreur enregistrée.
 // Réglage SMTP : celui des alertes (T12, ./mailer.ts) ; état du serveur
 // d'e-mail noté pour /admin (./email-state.ts).
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { isLocale } from "@/i18n";
 import type { AlertEmailConfig } from "@/server/alerts/email-config";
 import { invitationLink, openInvitationToken } from "@/server/auth/invitation-token";
@@ -28,11 +35,16 @@ export const INVITATION_CLAIM_STALE_MS = 5 * 60_000;
 export const INVITATION_MAX_ATTEMPTS = 8;
 const BACKOFF_START_MS = 60_000;
 const BACKOFF_MAX_MS = 3_600_000;
+/** Invitations envoyées au plus par passage (une à la fois). */
 const BATCH = 5;
 
 /** Message enregistré quand le lien chiffré ne s'ouvre pas avec le secret de ce worker. */
 export const INVITATION_UNREADABLE =
   "lien illisible par le worker (BETTER_AUTH_SECRET différent de celui de l'application\u00a0?)\u00a0; renvoyez l'invitation après correction";
+
+/** Message enregistré quand le lien a expiré avant que l'e-mail ne parte. */
+export const INVITATION_EXPIRED_UNSENT =
+  "lien expiré avant l'envoi de l'e-mail\u00a0; renvoyez l'invitation";
 
 type Deps = Pick<WorkerDeps, "db" | "logger" | "now">;
 
@@ -54,25 +66,29 @@ export function createInvitationSender(options: {
 }): InvitationSender {
   const { config, mailer, appUrl, secret } = options;
   const timeoutMs = options.sendTimeoutMs ?? INVITATION_SEND_TIMEOUT_MS;
+  // Une prise n'est reprise qu'une fois périmée : un envoi doit toujours finir (ou être coupé) bien avant.
+  if (!(timeoutMs > 0 && timeoutMs * 2 <= INVITATION_CLAIM_STALE_MS)) {
+    throw new Error("Délai d'envoi des invitations trop long par rapport au délai de reprise.");
+  }
   let closing = false;
   let running: Promise<{ sent: number; failed: number }> | null = null;
   let abortCurrent: (() => void) | null = null;
 
   async function pass(deps: Deps): Promise<{ sent: number; failed: number }> {
     const result = { sent: 0, failed: 0 };
-    if (!config.enabled || !mailer || closing) return result;
-    let claimed: Claimed[];
-    try {
-      claimed = await claim(deps);
-    } catch (error) {
-      deps.logger.error(`E-mail d'invitation\u00a0: lecture de la file impossible (${logNamedError(error)}).`);
-      return result;
-    }
-    for (const item of claimed) {
-      if (closing) {
-        await settle(deps, item, { emailStatus: "pending", emailClaimedAt: null, emailAttempts: item.attempts - 1 });
-        continue;
+    if (closing) return result;
+    // Même sans SMTP : un lien expiré avant l'envoi ne reste pas « en attente », ni chiffré en base.
+    await expireUnsent(deps);
+    if (!config.enabled || !mailer) return result;
+    for (let n = 0; n < BATCH && !closing; n++) {
+      let item: Claimed | null;
+      try {
+        item = await claimOne(deps);
+      } catch (error) {
+        deps.logger.error(`E-mail d'invitation\u00a0: lecture de la file impossible (${logNamedError(error)}).`);
+        return result;
       }
+      if (!item) break;
       const token = item.sealed ? openInvitationToken(secret, item.id, item.sealed) : null;
       if (token === null) {
         deps.logger.error(`E-mail d'invitation ${item.id} non envoyé\u00a0: ${INVITATION_UNREADABLE}.`);
@@ -180,56 +196,83 @@ interface Claimed {
   clientName: string;
 }
 
-async function claim(deps: Deps): Promise<Claimed[]> {
+/**
+ * Prend UNE invitation à envoyer (`email_claimed_at` posé juste avant son
+ * envoi). Compte ou commerce désactivé : ignorée (elle reste « en attente »).
+ */
+async function claimOne(deps: Deps): Promise<Claimed | null> {
   const now = deps.now();
-  const rows = await deps.db.transaction(async (tx) => {
-    const ids = (
-      await tx
-        .select({ id: invitations.id })
-        .from(invitations)
-        .where(
-          and(
-            isNull(invitations.usedAt),
-            isNull(invitations.replacedAt),
-            isNotNull(invitations.linkCiphertext),
-            gt(invitations.expiresAt, now),
-            // Premier essai tout de suite ; les suivants à leur heure.
-            or(eq(invitations.emailAttempts, 0), lte(invitations.emailNextAttemptAt, now)),
-            or(
-              eq(invitations.emailStatus, "pending"),
-              and(eq(invitations.emailStatus, "sending"), lte(invitations.emailClaimedAt, new Date(now.getTime() - INVITATION_CLAIM_STALE_MS))),
-            ),
+  return deps.db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({
+        id: invitations.id,
+        email: users.email,
+        name: users.name,
+        locale: users.locale,
+        clientName: clients.name,
+      })
+      .from(invitations)
+      .innerJoin(users, and(eq(users.id, invitations.userId), eq(users.clientId, invitations.clientId)))
+      .innerJoin(clients, eq(clients.id, invitations.clientId))
+      .where(
+        and(
+          isNull(invitations.usedAt),
+          isNull(invitations.replacedAt),
+          isNotNull(invitations.linkCiphertext),
+          gt(invitations.expiresAt, now),
+          eq(users.active, true),
+          eq(clients.active, true),
+          // Premier essai tout de suite ; les suivants à leur heure.
+          or(eq(invitations.emailAttempts, 0), lte(invitations.emailNextAttemptAt, now)),
+          or(
+            eq(invitations.emailStatus, "pending"),
+            and(eq(invitations.emailStatus, "sending"), lte(invitations.emailClaimedAt, new Date(now.getTime() - INVITATION_CLAIM_STALE_MS))),
           ),
-        )
-        .orderBy(asc(invitations.emailNextAttemptAt), asc(invitations.id))
-        .limit(BATCH)
-        .for("update", { skipLocked: true })
-    ).map((r) => r.id);
-    if (ids.length === 0) return [];
-    return tx
+        ),
+      )
+      .orderBy(asc(invitations.emailNextAttemptAt), asc(invitations.id))
+      .limit(1)
+      // Seule la ligne de l'invitation est verrouillée (pas le compte ni le commerce).
+      .for("update", { of: invitations, skipLocked: true });
+    if (!row) return null;
+    const [taken] = await tx
       .update(invitations)
       .set({ emailStatus: "sending", emailClaimedAt: now, emailAttempts: sql`${invitations.emailAttempts} + 1` })
-      .where(inArray(invitations.id, ids))
-      .returning({
-        id: invitations.id,
-        attempts: invitations.emailAttempts,
-        sealed: invitations.linkCiphertext,
-        expiresAt: invitations.expiresAt,
-        userId: invitations.userId,
-        clientId: invitations.clientId,
-      });
+      .where(eq(invitations.id, row.id))
+      .returning({ attempts: invitations.emailAttempts, sealed: invitations.linkCiphertext, expiresAt: invitations.expiresAt });
+    return taken ? { ...row, ...taken, claimedAt: now } : null;
   });
-  if (rows.length === 0) return [];
-  const people = await deps.db
-    .select({ id: users.id, email: users.email, name: users.name, locale: users.locale, clientName: clients.name })
-    .from(users)
-    .innerJoin(clients, eq(clients.id, users.clientId))
-    .where(inArray(users.id, rows.map((r) => r.userId)));
-  const byId = new Map(people.map((p) => [p.id, p]));
-  return rows.flatMap((r) => {
-    const person = byId.get(r.userId);
-    return person ? [{ ...r, claimedAt: now, email: person.email, name: person.name, locale: person.locale, clientName: person.clientName }] : [];
-  });
+}
+
+/**
+ * Lien expiré avant l'envoi : « échec », lien chiffré effacé. Une prise en
+ * cours non périmée n'est pas touchée (son issue sera écrite par `settle`).
+ * Ne lève jamais.
+ */
+async function expireUnsent(deps: Deps): Promise<void> {
+  const now = deps.now();
+  try {
+    const rows = await deps.db
+      .update(invitations)
+      .set({ emailStatus: "failed", linkCiphertext: null, emailClaimedAt: null, emailLastError: INVITATION_EXPIRED_UNSENT })
+      .where(
+        and(
+          lte(invitations.expiresAt, now),
+          isNull(invitations.usedAt),
+          isNull(invitations.replacedAt),
+          or(
+            eq(invitations.emailStatus, "pending"),
+            and(eq(invitations.emailStatus, "sending"), lte(invitations.emailClaimedAt, new Date(now.getTime() - INVITATION_CLAIM_STALE_MS))),
+          ),
+        ),
+      )
+      .returning({ id: invitations.id });
+    if (rows.length > 0) {
+      deps.logger.warn(`E-mail d'invitation\u00a0: ${rows.length} lien(s) expiré(s) avant l'envoi, passé(s) en échec.`);
+    }
+  } catch (error) {
+    deps.logger.error(`E-mail d'invitation\u00a0: balayage des liens expirés impossible (${logNamedError(error)}).`);
+  }
 }
 
 /** Écrit l'issue de NOTRE prise (jamais celle d'une reprise par un autre worker). Ne lève jamais. */

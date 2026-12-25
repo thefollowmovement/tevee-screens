@@ -2,17 +2,29 @@
 // Heure de la base figée (règle T38 : indépendante de la vraie date, donc
 // aussi verte avec TEST_AVANCE_JOURS=366) ; la période de 72 h traverse le
 // passage à l'heure d'été (dimanche 29 mars 2026 à Paris) : 72 vraies heures.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { auditLog, invitations, restaurants, serviceState, users } from "@/server/db/schema";
+import { auditLog, clients, invitations, restaurants, screens, serviceState, users } from "@/server/db/schema";
 import { everything, requestHeadersFrom, type AuthFixture, createAuthFixture } from "./auth-test-helpers";
+import { AccessDeniedError, NotFoundError, ValidationError } from "./errors";
 import { reglerHorlogeBase } from "./horloge-test-helpers";
 import { createInvitationService, INVITATION_EMAIL_OFF, type InvitationService } from "./invitations";
 import { hashInvitationToken, invitationLink, openInvitationToken } from "./invitation-token";
+import { storePasswordHash } from "./password-storage";
+import { hashPassword } from "./passwords";
 import { clientsRepository } from "./repositories/clients";
+import { restaurantsRepository } from "./repositories/restaurants";
+import { screensRepository } from "./repositories/screens";
 import { usersRepository } from "./repositories/users";
-import { createInvitationSender, INVITATION_UNREADABLE } from "@/worker/invitations";
-import type { AlertMail } from "@/worker/notify";
+import {
+  createInvitationSender,
+  INVITATION_CLAIM_STALE_MS,
+  INVITATION_EXPIRED_UNSENT,
+  INVITATION_MAX_ATTEMPTS,
+  INVITATION_SEND_TIMEOUT_MS,
+  INVITATION_UNREADABLE,
+} from "@/worker/invitations";
+import type { AlertMail, AlertMailer } from "@/worker/notify";
 import { readAlertEmailConfig } from "@/server/alerts/email-config";
 
 const SECRET = "secret-de-test-invitations-t107a-0123456789";
@@ -32,6 +44,23 @@ const logger = {
   error: (m: string) => void logs.push(m),
 };
 const admin = () => ({ userId: f.ids.admin, role: "admin" as const, clientId: null });
+/** L'équipe Tevee « dans l'espace » du client A (bandeau) : les invitations se gèrent hors espace. */
+const adminInSpace = () => ({ userId: f.ids.admin, role: "admin" as const, clientId: null, actingAsClientId: f.ids.A });
+const clientA = () => ({ userId: f.ids.userA, role: "client" as const, clientId: f.ids.A });
+
+/** Refus attendu : type d'erreur exact et, si donnée, clé du message. */
+async function refused(promise: Promise<unknown>, type: abstract new (...args: never[]) => Error, key?: string) {
+  const error = await promise.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(type);
+  if (key !== undefined) expect((error as { messageRef?: { key: string } }).messageRef?.key).toBe(key);
+}
+async function invitationRow(id: string) {
+  const [row] = await f.handle.db.select().from(invitations).where(eq(invitations.id, id));
+  return row!;
+}
 
 beforeEach(async () => {
   logs.length = 0;
@@ -66,7 +95,7 @@ const smtpConfig = readAlertEmailConfig({
   ALERT_EMAIL_FROM: "tevee-screens@example.com",
 });
 
-function sender(mailer: ReturnType<typeof fakeMailer>["mailer"], secret = SECRET) {
+function sender(mailer: ReturnType<typeof fakeMailer>["mailer"] | AlertMailer, secret = SECRET) {
   return createInvitationSender({ config: smtpConfig, mailer, appUrl: APP, secret });
 }
 const workerDeps = () => ({ db: f.handle.db, logger, now: () => new Date(baseNow) });
@@ -103,10 +132,20 @@ describe("créer une invitation", () => {
   });
 
   it("refusée pour un compte client, une adresse prise ou un client désactivé ; accès limité aux restaurants comme avant", async () => {
-    await expect(
-      service.createInvitation({ userId: f.ids.userA, role: "client", clientId: f.ids.A }, { clientId: f.ids.A, email: "x@example.com", name: "X" }),
-    ).rejects.toThrow();
-    await expect(service.createInvitation(admin(), { clientId: f.ids.A, email: "gerant@martin.example.com", name: "X" })).rejects.toThrow();
+    await refused(service.createInvitation(clientA(), { clientId: f.ids.A, email: "x@example.com", name: "X" }), AccessDeniedError);
+    await refused(
+      service.createInvitation(admin(), { clientId: f.ids.A, email: "gerant@martin.example.com", name: "X" }),
+      ValidationError,
+      "admin.error.emailTaken",
+    );
+    await f.handle.db.update(clients).set({ active: false }).where(eq(clients.id, f.ids.B));
+    await refused(
+      service.createInvitation(admin(), { clientId: f.ids.B, email: "y@martin.example.com", name: "Y" }),
+      ValidationError,
+      "admin.error.clientInactiveUser",
+    );
+    expect(await f.handle.db.select().from(users).where(eq(users.email, "y@martin.example.com"))).toHaveLength(0);
+    expect(await f.handle.db.select().from(invitations)).toHaveLength(0);
     const [restaurant] = await f.handle.db.select().from(restaurants).where(eq(restaurants.clientId, f.ids.A));
     const limited = await service.createInvitation(admin(), {
       clientId: f.ids.A,
@@ -124,7 +163,19 @@ describe("créer une invitation", () => {
     expect(INVITATION_EMAIL_OFF).toContain("\u00a0:");
     await f.handle.db.update(serviceState).set({ emailEnabled: true });
     expect(await service.emailAvailability(admin())).toEqual({ canSend: true });
-    await expect(service.emailAvailability({ userId: f.ids.userA, role: "client", clientId: f.ids.A })).rejects.toThrow();
+    await refused(service.emailAvailability(clientA()), AccessDeniedError);
+  });
+
+  it("état inconnu tant que le worker n'a rien noté (pas de ligne service_state)", async () => {
+    expect(await f.handle.db.select().from(serviceState)).toHaveLength(0);
+    expect(await service.emailAvailability(admin())).toMatchObject({ canSend: false, reason: "unknown" });
+  });
+
+  it("l'équipe Tevee « dans l'espace » d'un client : création, renvoi et état de l'envoi refusés", async () => {
+    await refused(service.createInvitation(adminInSpace(), { clientId: f.ids.A, email: "z@comptoir.example.com", name: "Z" }), AccessDeniedError);
+    await refused(service.resendInvitation(adminInSpace(), { clientId: f.ids.A, userId: f.ids.userA }), AccessDeniedError);
+    await refused(service.emailAvailability(adminInSpace()), AccessDeniedError);
+    expect(await f.handle.db.select().from(invitations)).toHaveLength(0);
   });
 });
 
@@ -216,6 +267,9 @@ describe("lire et accepter un lien", () => {
     expect(audit).not.toContain(token);
   });
 
+  // Avec PGlite (une seule connexion), les deux transactions passent en pratique
+  // l'une après l'autre : ce test vérifie l'usage unique, pas l'absence
+  // d'interblocage (assurée par l'ordre des verrous, voir acceptInvitation).
   it("deux acceptations simultanées : une seule réussit", async () => {
     const { token } = await inviteAndSend();
     const results = await Promise.all([
@@ -251,16 +305,16 @@ describe("renvoyer", () => {
     expect(await service.readLink(first.token)).toEqual({ state: "remplacee" });
     expect(await service.acceptInvitation({ token: first.token, password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: false, reason: "remplacee" });
     // Mauvais client : introuvable.
-    await expect(service.resendInvitation(admin(), { clientId: f.ids.B, userId: first.user.id })).rejects.toThrow();
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.B, userId: first.user.id }), NotFoundError);
     // Compte client : refusé.
-    await expect(service.resendInvitation({ userId: f.ids.userA, role: "client", clientId: f.ids.A }, { clientId: f.ids.A, userId: first.user.id })).rejects.toThrow();
+    await refused(service.resendInvitation(clientA(), { clientId: f.ids.A, userId: first.user.id }), AccessDeniedError);
     const m = fakeMailer();
     await sender(m.mailer).run(workerDeps());
     expect(m.sent).toHaveLength(1);
     const token2 = /\/invitation\/([A-Za-z0-9_-]{43})/.exec(m.sent[0]!.text)![1]!;
     expect(token2).not.toBe(first.token);
     expect((await service.acceptInvitation({ token: token2, password: PASSWORD, confirm: PASSWORD })).ok).toBe(true);
-    await expect(service.resendInvitation(admin(), { clientId: f.ids.A, userId: first.user.id })).rejects.toThrow(/déjà été acceptée/);
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: first.user.id }), ValidationError, "admin.error.invitationAccepted");
     const audit = await auditText();
     expect(audit).toContain("invitation.resend");
     expect(audit).not.toContain(first.token);
@@ -273,5 +327,194 @@ describe("renvoyer", () => {
     await f.handle.db.update(users).set({ active: false }).where(eq(users.id, user.id));
     expect(await service.readLink(token)).toEqual({ state: "inconnue" });
     expect(await service.acceptInvitation({ token, password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: false, reason: "inconnue" });
+  });
+});
+
+describe("renvoyer : refus et ordre des opérations", () => {
+  it("renvoi puis acceptation de l'ancien lien → « remplacee » ; le nouveau lien marche", async () => {
+    const first = await inviteAndSend();
+    await service.resendInvitation(admin(), { clientId: f.ids.A, userId: first.user.id });
+    expect(await service.acceptInvitation({ token: first.token, password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: false, reason: "remplacee" });
+    const login = await f.service.signIn({ email: "nouveau@comptoir.example.com", password: PASSWORD, ip: "203.0.113.40" });
+    expect(login.ok).toBe(false);
+  });
+
+  it("acceptation puis renvoi → refus « déjà acceptée », rien de créé", async () => {
+    const first = await inviteAndSend();
+    expect((await service.acceptInvitation({ token: first.token, password: PASSWORD, confirm: PASSWORD })).ok).toBe(true);
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: first.user.id }), ValidationError, "admin.error.invitationAccepted");
+    expect(await f.handle.db.select().from(invitations).where(eq(invitations.userId, first.user.id))).toHaveLength(1);
+  });
+
+  it("refusé quand l'admin a déjà donné un mot de passe initial", async () => {
+    const { user } = await service.createInvitation(admin(), { clientId: f.ids.A, email: "n@comptoir.example.com", name: "N" });
+    await storePasswordHash(f.handle.db, user.id, await hashPassword(f.auth, "mot-de-passe-initial-donne"));
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id }), ValidationError, "admin.error.invitationAccepted");
+  });
+
+  it("refusé pour un compte désactivé ou un commerce désactivé", async () => {
+    const { user } = await service.createInvitation(admin(), { clientId: f.ids.A, email: "n@comptoir.example.com", name: "N" });
+    await f.handle.db.update(users).set({ active: false }).where(eq(users.id, user.id));
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id }), ValidationError, "admin.error.invitationUserInactive");
+    await f.handle.db.update(users).set({ active: true }).where(eq(users.id, user.id));
+    await f.handle.db.update(clients).set({ active: false }).where(eq(clients.id, f.ids.A));
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id }), ValidationError, "admin.error.clientInactiveUser");
+    expect(await f.handle.db.select().from(invitations).where(eq(invitations.userId, user.id))).toHaveLength(1);
+  });
+
+  it("un e-mail encore en attente au moment d'un renvoi ne part jamais", async () => {
+    const { user, invitationId } = await service.createInvitation(admin(), { clientId: f.ids.A, email: "n@comptoir.example.com", name: "N" });
+    const again = await service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id });
+    const m = fakeMailer();
+    await sender(m.mailer).run(workerDeps());
+    await sender(m.mailer).run(workerDeps());
+    expect(m.sent).toHaveLength(1);
+    const token = /\/invitation\/([A-Za-z0-9_-]{43})/.exec(m.sent[0]!.text)![1]!;
+    expect((await invitationRow(again.invitationId)).tokenHash).toBe(hashInvitationToken(token));
+    const old = await invitationRow(invitationId);
+    expect(old.linkCiphertext).toBeNull();
+    expect(old.emailAttempts).toBe(0);
+  });
+});
+
+describe("lien d'un commerce désactivé", () => {
+  it("readLink → « inconnue » quand le client est désactivé", async () => {
+    const { token } = await inviteAndSend();
+    await f.handle.db.update(clients).set({ active: false }).where(eq(clients.id, f.ids.A));
+    expect(await service.readLink(token)).toEqual({ state: "inconnue" });
+    expect(await service.acceptInvitation({ token, password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: false, reason: "inconnue" });
+  });
+});
+
+describe("envoi par le worker : comptes désactivés, expiration, abandon, prises", () => {
+  it("compte désactivé : aucun e-mail ; reparti s'il est réactivé avant l'expiration", async () => {
+    const { user, invitationId } = await service.createInvitation(admin(), { clientId: f.ids.A, email: "n@comptoir.example.com", name: "N" });
+    await f.handle.db.update(users).set({ active: false }).where(eq(users.id, user.id));
+    const m = fakeMailer();
+    await sender(m.mailer).run(workerDeps());
+    expect(m.sent).toHaveLength(0);
+    expect(await invitationRow(invitationId)).toMatchObject({ emailStatus: "pending", emailAttempts: 0 });
+    await f.handle.db.update(users).set({ active: true }).where(eq(users.id, user.id));
+    await sender(m.mailer).run(workerDeps());
+    expect(m.sent.map((mail) => mail.to)).toEqual([["n@comptoir.example.com"]]);
+  });
+
+  it("commerce désactivé : aucun e-mail", async () => {
+    const { invitationId } = await service.createInvitation(admin(), { clientId: f.ids.A, email: "n@comptoir.example.com", name: "N" });
+    await f.handle.db.update(clients).set({ active: false }).where(eq(clients.id, f.ids.A));
+    const m = fakeMailer();
+    await sender(m.mailer).run(workerDeps());
+    expect(m.sent).toHaveLength(0);
+    expect((await invitationRow(invitationId)).emailStatus).toBe("pending");
+  });
+
+  it("SMTP en échec jusqu'après 72 h : « échec », lien chiffré effacé, message clair", async () => {
+    const { invitationId } = await service.createInvitation(admin(), { clientId: f.ids.A, email: "n@comptoir.example.com", name: "N" });
+    const m = fakeMailer();
+    m.state.fail = new Error("connexion refusée");
+    const s = sender(m.mailer);
+    await s.run(workerDeps());
+    expect((await invitationRow(invitationId)).emailStatus).toBe("pending");
+    baseNow = START + 72 * HOUR + 1000;
+    await s.run(workerDeps());
+    const row = await invitationRow(invitationId);
+    expect(row).toMatchObject({ emailStatus: "failed", linkCiphertext: null, emailClaimedAt: null, emailLastError: INVITATION_EXPIRED_UNSENT });
+    expect(INVITATION_EXPIRED_UNSENT).toContain("\u00a0;");
+    expect(m.sent).toHaveLength(0);
+  });
+
+  it("worker sans SMTP réglé : le lien expiré passe aussi en « échec » ; une prise en cours non périmée n'est pas touchée", async () => {
+    const off = createInvitationSender({ config: readAlertEmailConfig({}), mailer: null, appUrl: "", secret: "" });
+    const first = await service.createInvitation(admin(), { clientId: f.ids.A, email: "n@comptoir.example.com", name: "N" });
+    const second = await service.createInvitation(admin(), { clientId: f.ids.A, email: "m@comptoir.example.com", name: "M" });
+    await off.run(workerDeps());
+    expect((await invitationRow(first.invitationId)).emailStatus).toBe("pending");
+    baseNow = START + 73 * HOUR;
+    // Une prise d'il y a 1 min (envoi en cours ailleurs) : son issue sera écrite par celui qui l'a prise.
+    await f.handle.db
+      .update(invitations)
+      .set({ emailStatus: "sending", emailClaimedAt: new Date(baseNow - 60_000) })
+      .where(eq(invitations.id, second.invitationId));
+    await off.run(workerDeps());
+    expect(await invitationRow(first.invitationId)).toMatchObject({ emailStatus: "failed", linkCiphertext: null, emailLastError: INVITATION_EXPIRED_UNSENT });
+    expect((await invitationRow(second.invitationId)).emailStatus).toBe("sending");
+    // Prise périmée : balayée à son tour.
+    baseNow += INVITATION_CLAIM_STALE_MS;
+    await off.run(workerDeps());
+    expect(await invitationRow(second.invitationId)).toMatchObject({ emailStatus: "failed", linkCiphertext: null });
+  });
+
+  it(`abandon après ${INVITATION_MAX_ATTEMPTS} essais : « échec », lien chiffré effacé`, async () => {
+    const { invitationId } = await service.createInvitation(admin(), { clientId: f.ids.A, email: "n@comptoir.example.com", name: "N" });
+    const m = fakeMailer();
+    m.state.fail = new Error("boîte pleine");
+    const s = sender(m.mailer);
+    for (let i = 1; i < INVITATION_MAX_ATTEMPTS; i++) {
+      await s.run(workerDeps());
+      expect(await invitationRow(invitationId)).toMatchObject({ emailStatus: "pending", emailAttempts: i });
+      baseNow += 2 * HOUR;
+    }
+    await s.run(workerDeps());
+    const row = await invitationRow(invitationId);
+    expect(row).toMatchObject({ emailStatus: "failed", emailAttempts: INVITATION_MAX_ATTEMPTS, linkCiphertext: null });
+    expect(row.expiresAt.getTime()).toBeGreaterThan(baseNow);
+    await s.run(workerDeps());
+    expect((await invitationRow(invitationId)).emailAttempts).toBe(INVITATION_MAX_ATTEMPTS);
+  });
+
+  it("une invitation prise à la fois : deux workers en parallèle, chaque e-mail part une seule fois", async () => {
+    await service.createInvitation(admin(), { clientId: f.ids.A, email: "un@comptoir.example.com", name: "Un" });
+    await service.createInvitation(admin(), { clientId: f.ids.A, email: "deux@comptoir.example.com", name: "Deux" });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slowSent: AlertMail[] = [];
+    const slow: AlertMailer = {
+      async send(mail) {
+        slowSent.push(mail);
+        await gate;
+        return { rejected: [] };
+      },
+    };
+    const running = sender(slow).run(workerDeps());
+    await vi.waitFor(() => expect(slowSent).toHaveLength(1));
+    // Le premier worker n'a pris que l'invitation qu'il envoie : l'autre attend toujours.
+    const statuses = (await f.handle.db.select().from(invitations)).map((r) => r.emailStatus).sort();
+    expect(statuses).toEqual(["pending", "sending"]);
+    const m = fakeMailer();
+    await sender(m.mailer).run(workerDeps());
+    expect(m.sent).toHaveLength(1);
+    release();
+    await running;
+    expect(slowSent).toHaveLength(1);
+    expect([...slowSent, ...m.sent].map((mail) => mail.to[0]).sort()).toEqual(["deux@comptoir.example.com", "un@comptoir.example.com"]);
+    expect((await f.handle.db.select().from(invitations)).every((r) => r.emailStatus === "sent")).toBe(true);
+  });
+
+  it("le délai de reprise d'une prise dépasse nettement le délai d'un envoi", () => {
+    expect(INVITATION_SEND_TIMEOUT_MS * 2).toBeLessThanOrEqual(INVITATION_CLAIM_STALE_MS);
+    expect(() =>
+      createInvitationSender({ config: smtpConfig, mailer: fakeMailer().mailer, appUrl: APP, secret: SECRET, sendTimeoutMs: INVITATION_CLAIM_STALE_MS }),
+    ).toThrow();
+  });
+});
+
+describe("isolation : l'invité ne voit que son client", () => {
+  it("restaurants et écrans du client B invisibles ou refusés", async () => {
+    const { token } = await inviteAndSend();
+    await service.acceptInvitation({ token, password: PASSWORD, confirm: PASSWORD });
+    const signIn = await f.service.signIn({ email: "nouveau@comptoir.example.com", password: PASSWORD, ip: "203.0.113.50" });
+    const session = await f.service.getSession(requestHeadersFrom((signIn as { headers: Headers }).headers));
+    const ctx = session!.ctx;
+    const [restaurantB] = await f.handle.db.select().from(restaurants).where(eq(restaurants.clientId, f.ids.B));
+    const [screenB] = await f.handle.db
+      .insert(screens)
+      .values({ clientId: f.ids.B, restaurantId: restaurantB!.id, name: "Vitrine Martin", xiboDisplayId: 91071 })
+      .returning();
+    const visibleRestaurants = await restaurantsRepository(f.handle.db).list(ctx);
+    expect(visibleRestaurants.length).toBeGreaterThan(0);
+    expect(visibleRestaurants.every((r) => r.clientId === f.ids.A)).toBe(true);
+    await refused(restaurantsRepository(f.handle.db).get(ctx, restaurantB!.id), NotFoundError);
+    expect((await screensRepository(f.handle.db).list(ctx)).map((s) => s.id)).not.toContain(screenB!.id);
+    await refused(screensRepository(f.handle.db).get(ctx, screenB!.id), NotFoundError);
   });
 });

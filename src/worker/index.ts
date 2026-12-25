@@ -113,12 +113,13 @@ async function main(): Promise<void> {
 /**
  * Envoi des invitations (T107a) : sans BETTER_AUTH_URL / BETTER_AUTH_SECRET
  * valides, le worker démarre quand même (rien d'autre n'en dépend) et les
- * invitations restent « en attente d'envoi », avec un avertissement.
+ * invitations restent « en attente d'envoi », avec un avertissement, jusqu'à
+ * l'expiration de leur lien (« échec »).
  */
 function invitationSenderFor(
   config: ReturnType<typeof readAlertEmailConfig>,
   mailer: ReturnType<typeof createSmtpMailer> | null,
-): ReturnType<typeof createInvitationSender> | undefined {
+): ReturnType<typeof createInvitationSender> {
   try {
     return createInvitationSender({
       config,
@@ -130,7 +131,9 @@ function invitationSenderFor(
     consoleLogger.warn(
       `E-mails d'invitation DÉSACTIVÉS\u00a0: ${logNamedError(error)} (le worker doit voir les mêmes BETTER_AUTH_URL et BETTER_AUTH_SECRET que l'application).`,
     );
-    return undefined;
+    // Sans SMTP utilisable : aucun e-mail ne part (adresse et secret jamais lus),
+    // mais les liens expirés avant l'envoi passent quand même en « échec ».
+    return createInvitationSender({ config, mailer: null, appUrl: "", secret: "" });
   }
 }
 
