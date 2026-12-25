@@ -19,6 +19,7 @@ import {
   clients,
   expressBroadcasts,
   expressBroadcastScreens,
+  invitations,
   jobs,
   media,
   restaurants,
@@ -39,6 +40,8 @@ import * as screensPage from "./(client)/ecrans/actions";
 import * as library from "./(client)/mediatheque/actions";
 import * as settings from "./(client)/reglages/actions";
 import * as login from "./connexion/actions";
+import * as invitationPage from "./invitation/actions";
+import { hashInvitationToken } from "@/server/auth/invitation-token";
 
 const state = vi.hoisted(() => ({ headers: new Headers(), handle: undefined as unknown }));
 vi.mock("next/headers", () => ({
@@ -81,6 +84,7 @@ const MODULES: Record<string, object> = {
   "src/app/(client)/mediatheque/actions.ts": library,
   "src/app/(client)/reglages/actions.ts": settings,
   "src/app/connexion/actions.ts": login,
+  "src/app/invitation/actions.ts": invitationPage,
 };
 
 const METHODS = ["error", "warn", "log", "info", "debug", "trace", "dir"] as const;
@@ -143,6 +147,13 @@ const newUser = async (active = true) =>
   (await one(f.handle.db.insert(users).values({ email: `zoe.temoin${counter++}@example.com`, name: "Zoé Temoin", role: "client", clientId: f.ids.A, active }).returning())).id;
 const newRestaurant = async (clientId = f.ids.A) =>
   (await one(f.handle.db.insert(restaurants).values({ clientId, name: `Bastille temoin ${counter++}` }).returning())).id;
+/** Invitation en cours chez A (T107b2), jeton connu. */
+const newInvitation = async () => {
+  const token = `I${String(counter++).padStart(42, "0")}`;
+  const userId = (await one(f.handle.db.insert(users).values({ email: `ines.temoin${counter++}@example.com`, name: "Inès Temoin", role: "client", clientId: f.ids.A }).returning())).id;
+  await f.handle.db.insert(invitations).values({ userId, clientId: f.ids.A, tokenHash: hashInvitationToken(token), emailStatus: "sent", expiresAt: FAR });
+  return token;
+};
 const campaignForm = async (over: Record<string, string> = {}) =>
   form({
     name: "Promo temoin", mediaIds: await newMedia(), screenIds: (await newScreen(f.ids.A)).id,
@@ -175,6 +186,17 @@ const INVENTORY: Record<string, Record<string, Case[]>> = {
       simple(null, "nobody", async () => () => login.seConnecter({ error: null, email: "" }, form({ email: EMAILS.b, password: PASSWORDS.b })), { loginEachTime: true }),
     ],
     choisirLangue: [simple(null, "nobody", async () => () => login.choisirLangue(form({ langue: "en" })))],
+  },
+  "src/app/invitation/actions.ts": {
+    lireInvitation: [simple("Lecture d'une invitation", "nobody", async () => {
+      const token = await newInvitation();
+      return () => invitationPage.lireInvitation(token);
+    })],
+    // signIn transforme lui-même la base en panne en message (T79b) : seule l'acceptation lève.
+    accepterInvitation: [simple("Acceptation d'une invitation", "nobody", async () => {
+      const token = await newInvitation();
+      return () => invitationPage.accepterInvitation({ status: "idle" }, form({ jeton: token, motDePasse: "Gerante-solide-2026", confirmation: "Gerante-solide-2026" }));
+    })],
   },
   "src/app/admin/actions.ts": {
     ouvrirEspace: [simple("Ouverture d'un espace client", "admin", async () => () => admin.ouvrirEspace(form({ clientId: f.ids.B })))],

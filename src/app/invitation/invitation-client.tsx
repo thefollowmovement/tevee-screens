@@ -34,16 +34,14 @@ export function InvitationClient({
   minLength: number;
   pathToken?: string;
 }) {
-  const [token, setToken] = useState("");
-  const [view, setView] = useState<InvitationDisplay>({ state: "chargement" });
+  const [{ token, view }, setLoaded] = useState<{ token: string; view: InvitationDisplay }>({ token: "", view: { state: "chargement" } });
   const [state, formAction, pending] = useActionState(accepterInvitation, initialState);
   useEffect(() => {
     const read = pathToken ?? tokenFromHash(window.location.hash);
-    setToken(read);
     let alive = true;
     lireInvitation(read).then(
-      (v) => alive && setView(v),
-      () => alive && setView({ state: "indisponible" }),
+      (v) => alive && setLoaded({ token: read, view: v }),
+      () => alive && setLoaded({ token: read, view: { state: "indisponible" } }),
     );
     return () => {
       alive = false;

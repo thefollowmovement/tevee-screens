@@ -23,7 +23,7 @@ const HOUR = 60 * MINUTE;
 /** Mardi 10 novembre 2026, 09:00 à Paris. */
 const START = Date.UTC(2026, 10, 10, 8, 0, 0);
 const PASSWORD = "un-mot-de-passe-solide-qa2";
-const TOKEN_IN_TEXT = /\/invitation\/([A-Za-z0-9_-]{43})/;
+const TOKEN_IN_TEXT = /\/invitation[#/]([A-Za-z0-9_-]{43})/;
 
 let f: AuthFixture;
 let service: InvitationService;
@@ -263,7 +263,7 @@ describe("T107b1 QA2 — essai raté réel du worker, message très long avec le
     const failing: AlertMailer = {
       async send(mail: AlertMail) {
         token = tokenOf(mail);
-        link = `${APP}/invitation/${token}`;
+        link = `${APP}/invitation#${token}`;
         throw new Error(`451 refus temporaire pour ${link} jeton=${token} <b>gras</b> ${"x".repeat(3000)}`);
       },
     };
@@ -275,7 +275,7 @@ describe("T107b1 QA2 — essai raté réel du worker, message très long avec le
     expect(summary!.error).not.toBeNull();
     expect(summary!.error!.length).toBeLessThanOrEqual(500);
     expect(summary!.error).toContain("451 refus temporaire");
-    for (const secret of [link, token, hashInvitationToken(token), "/invitation/"]) expect(summary!.error).not.toContain(secret);
+    for (const secret of [link, token, hashInvitationToken(token), "/invitation#"]) expect(summary!.error).not.toContain(secret);
     expect(summary!.stale).toBe(false);
     // Essais suivants jusqu'au dernier : « échec », raison toujours masquée.
     for (let i = 1; i < INVITATION_MAX_ATTEMPTS; i++) {
@@ -285,7 +285,7 @@ describe("T107b1 QA2 — essai raté réel du worker, message très long avec le
     [summary] = (await service.listInvitations(admin(), f.ids.A)).filter((i) => i.id === invitationId);
     expect(summary!.state).toBe("echec");
     expect(summary!.error!.length).toBeLessThanOrEqual(500);
-    for (const secret of [link, token, hashInvitationToken(token), "/invitation/"]) expect(summary!.error).not.toContain(secret);
+    for (const secret of [link, token, hashInvitationToken(token), "/invitation#"]) expect(summary!.error).not.toContain(secret);
     expect((await rowsOf(user.id))[0]!.linkCiphertext).toBeNull();
   });
 

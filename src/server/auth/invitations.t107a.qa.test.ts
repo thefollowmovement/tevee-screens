@@ -33,7 +33,7 @@ const START_OCT = Date.UTC(2026, 9, 24, 10, 0, 0);
 /** Mardi 10 novembre 2026, 09:00 à Paris : période sans changement d'heure. */
 const START = Date.UTC(2026, 10, 10, 8, 0, 0);
 const PASSWORD = "un-mot-de-passe-solide-qa";
-const TOKEN_IN_TEXT = /\/invitation\/([A-Za-z0-9_-]{43})/;
+const TOKEN_IN_TEXT = /\/invitation[#/]([A-Za-z0-9_-]{43})/;
 
 let f: AuthFixture;
 let service: InvitationService;
@@ -605,7 +605,7 @@ describe("masquage du lien avant la coupe (tour 3)", () => {
     // Forme exacte : seul le jeton est remplacé, le reste de l'adresse encodée reste lisible.
     const { link, extras } = fakeSecrets();
     expect(safeEmailError(new Error(`550 ${encodeURIComponent(link)}`), smtpConfig, extras)).toBe(
-      `Error: 550 ${encodeURIComponent(`${APP}/invitation/`)}…`,
+      `Error: 550 ${encodeURIComponent(`${APP}/invitation#`)}…`,
     );
   });
 
@@ -617,7 +617,7 @@ describe("masquage du lien avant la coupe (tour 3)", () => {
     for (let cut = 0; cut <= 43; cut++) {
       const s = fakeSecrets();
       const head = `${s.link} ${s.token} ${s.link} `;
-      const pad = "r".repeat(MAX - ERR - head.length - `${APP}/invitation/`.length - cut);
+      const pad = "r".repeat(MAX - ERR - head.length - `${APP}/invitation#`.length - cut);
       const out = safeEmailError(new Error(`${head}${pad}${s.link} ${s.link} ${s.token}`), smtpConfig, s.extras);
       expect(out.startsWith("Error: … … … r")).toBe(true);
       expect(fragmentIn(out, s.token, 4), `coupe ${cut}`).toBeNull();
@@ -627,7 +627,7 @@ describe("masquage du lien avant la coupe (tour 3)", () => {
   it("erreur de plus de 10 000 caractères (lien au début, à la coupe, au milieu et à la fin) : 500 caractères au plus, aucun morceau", () => {
     for (let cut = 0; cut <= 43; cut += 7) {
       const { token, link, extras } = fakeSecrets();
-      const before = `${APP}/invitation/`.length;
+      const before = `${APP}/invitation#`.length;
       const msg = `${link} ${"x".repeat(MAX - ERR - 1 - link.length - 1 - before - cut)} ${link}${"y".repeat(9_000)}${link}${"z".repeat(3_000)}${token}`;
       expect(msg.length).toBeGreaterThan(10_000);
       const started = Date.now();
@@ -695,7 +695,7 @@ describe("masquage du lien avant la coupe (tour 3)", () => {
   });
 
   it("worker : chaque forme piégée, une invitation à la fois — rien dans email_last_error, service_state ni le journal", async () => {
-    const before = `${APP}/invitation/`.length;
+    const before = `${APP}/invitation#`.length;
     const builds: ((link: string, token: string) => unknown)[] = [
       // Jeton seul à la coupe.
       (_l, t) => new Error(`${"r".repeat(MAX - ERR - 20)}${t} fin`),
@@ -746,7 +746,7 @@ describe("masquage du lien avant la coupe (tour 3)", () => {
     const first = await invite("sync@comptoir.example.com", "Sync");
     const syncMailer: AlertMailer = {
       send(mail: AlertMail): Promise<{ rejected: string[] } | void> {
-        throw new Error(`${"r".repeat(MAX - ERR - `${APP}/invitation/`.length - 20)}${grab(mail)}`);
+        throw new Error(`${"r".repeat(MAX - ERR - `${APP}/invitation#`.length - 20)}${grab(mail)}`);
       },
     };
     await sender(syncMailer).run(workerDeps());

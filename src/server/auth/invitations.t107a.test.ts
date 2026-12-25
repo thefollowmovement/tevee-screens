@@ -126,7 +126,7 @@ async function inviteAndSend(email = "nouveau@comptoir.example.com", locale?: "f
   const m = fakeMailer();
   await sender(m.mailer).run(workerDeps());
   const mail = m.sent.at(-1)!;
-  const token = /\/invitation\/([A-Za-z0-9_-]{43})/.exec(mail.text)![1]!;
+  const token = /\/invitation[#/]([A-Za-z0-9_-]{43})/.exec(mail.text)![1]!;
   return { user, invitationId, token, mail };
 }
 
@@ -254,9 +254,9 @@ describe("envoi par le worker", () => {
   });
 
   it("erreur SMTP qui renvoie le lien : coupe à 500 caractères à chaque position du jeton, aucun fragment enregistré ni journalisé", async () => {
-    // « Error: » (7) + bourrage + lien (adresse + « /invitation/ » = 33) : la
+    // « Error: » (7) + bourrage + lien (adresse + « /invitation# » = 33) : la
     // limite de 500 tombe à la position `cut` du jeton (0 à 43).
-    const before = "Error: ".length + `${APP}/invitation/`.length;
+    const before = "Error: ".length + `${APP}/invitation#`.length;
     const cuts = Array.from({ length: 44 }, (_, cut) => cut);
     const padFor = new Map<string, number>();
     for (const cut of cuts) {
@@ -267,7 +267,7 @@ describe("envoi par le worker", () => {
     const tokens: string[] = [];
     const mailer: AlertMailer = {
       async send(mail: AlertMail) {
-        const link = /http:\/\/localhost:3000\/invitation\/([A-Za-z0-9_-]{43})/.exec(mail.text)!;
+        const link = /http:\/\/localhost:3000\/invitation[#/]([A-Za-z0-9_-]{43})/.exec(mail.text)!;
         tokens.push(link[1]!);
         throw new Error(`${"r".repeat(padFor.get(mail.to[0]!)!)}${link[0]} (fin du message du serveur)`);
       },
@@ -368,7 +368,7 @@ describe("renvoyer", () => {
     const m = fakeMailer();
     await sender(m.mailer).run(workerDeps());
     expect(m.sent).toHaveLength(1);
-    const token2 = /\/invitation\/([A-Za-z0-9_-]{43})/.exec(m.sent[0]!.text)![1]!;
+    const token2 = /\/invitation[#/]([A-Za-z0-9_-]{43})/.exec(m.sent[0]!.text)![1]!;
     expect(token2).not.toBe(first.token);
     expect((await service.acceptInvitation({ token: token2, password: PASSWORD, confirm: PASSWORD })).ok).toBe(true);
     await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: first.user.id }), ValidationError, "admin.error.invitationAccepted");
@@ -426,7 +426,7 @@ describe("renvoyer : refus et ordre des opérations", () => {
     await sender(m.mailer).run(workerDeps());
     await sender(m.mailer).run(workerDeps());
     expect(m.sent).toHaveLength(1);
-    const token = /\/invitation\/([A-Za-z0-9_-]{43})/.exec(m.sent[0]!.text)![1]!;
+    const token = /\/invitation[#/]([A-Za-z0-9_-]{43})/.exec(m.sent[0]!.text)![1]!;
     expect((await invitationRow(again.invitationId)).tokenHash).toBe(hashInvitationToken(token));
     const old = await invitationRow(invitationId);
     expect(old.linkCiphertext).toBeNull();
