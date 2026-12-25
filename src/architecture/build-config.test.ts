@@ -237,7 +237,7 @@ describe("next.config : valeur évaluée comparée à la liste blanche exacte", 
   });
 });
 
-describe("T113 : poweredByHeader, seule la valeur littérale false est acceptée", () => {
+describe("T113 : poweredByHeader, seule la valeur false est acceptée", () => {
   it("poweredByHeader: false (clé simple, ou entre guillemets avec la même valeur) : accepté", () => {
     for (const code of [withPoweredByHeader("false"), withPoweredByHeader("false", '"poweredByHeader"')]) {
       const v = check({ "next.config.ts": `export default ${code};\n` });
@@ -296,6 +296,29 @@ describe("T113 : poweredByHeader, seule la valeur littérale false est acceptée
   it("variable non constante (let) : refusée par la forme", () => {
     const v = check({ "next.config.ts": `let off = false;\nexport default ${withPoweredByHeader("off")};\n` });
     expectRefused(v, "next.config.ts", R_DATA, "let off");
+  });
+
+  it("constante qui vaut false : acceptée (même valeur que false écrit en clair ; décision T113)", () => {
+    const v = check({ "next.config.ts": `const off = false;\nexport default ${withPoweredByHeader("off")};\n` });
+    expect(v, show(v)).toEqual([]);
+  });
+
+  it.each([
+    ["__esModule + default, poweredByHeader: true à côté", `{ __esModule: true, default: ${withPoweredByHeader("false")}, poweredByHeader: true }`],
+    ["\"__esModule\" entre guillemets", `{ "__esModule": true, default: ${withPoweredByHeader("false")} }`],
+    ["\"default\" entre guillemets", withPoweredByHeader("{}", '"default"')],
+    ["default dans un sous-objet", withPoweredByHeader("false").replace('"rules":{', '"rules":{"default":{},')],
+  ])("clé de module (%s) : refusée par la forme", (_label, code) => {
+    for (const file of ["next.config.ts", "next.config.js"]) {
+      const source = file.endsWith(".js") ? `module.exports = ${code};\n` : `export default ${code};\n`;
+      const v = check({ [file]: source });
+      expectRefused(v, file, R_DATA);
+    }
+  });
+
+  it("const __esModule utilisée en raccourci : refusée par la forme", () => {
+    const v = check({ "next.config.ts": `const __esModule = true;\nexport default { ${CLEAN.slice(1, -1)}, __esModule };\n` });
+    expectRefused(v, "next.config.ts", R_DATA, "__esModule");
   });
 
   it("constante qui vaut true, ou une chaîne : refusée par la valeur", () => {

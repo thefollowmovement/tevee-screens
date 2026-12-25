@@ -92,13 +92,14 @@ describe("T113 — X-Powered-By : jamais envoyé", () => {
       for (const match of source.matchAll(/x-powered-by/gi)) {
         const before = source.slice(Math.max(0, match.index - 200), match.index);
         const rel = path.relative(next, file);
-        expect(before, `${rel} : X-Powered-By écrit sans dépendre de poweredByHeader`).toMatch(/setHeader\(\s*["']$/);
-        expect(before, `${rel} : X-Powered-By écrit sans dépendre de poweredByHeader`).toContain("poweredByHeader");
+        // Après une mise à jour de Next, un échec ici est à relire à la main.
+        expect(before, `${rel} : X-Powered-By écrit sans dépendre de poweredByHeader (après une mise à jour de Next : relire ce code à la main)`).toMatch(/setHeader\(\s*["']$/);
+        expect(before, `${rel} : X-Powered-By écrit sans dépendre de poweredByHeader (après une mise à jour de Next : relire ce code à la main)`).toContain("poweredByHeader");
         writes.push(rel);
       }
     }
     // Au moins la version CommonJS et la version compilée utilisée par `next start`.
-    expect(writes).toEqual(expect.arrayContaining(["server/send-payload.js", "compiled/next-server/server.runtime.prod.js"]));
+    expect(writes, "fichiers de Next changés (mise à jour de Next ?) : relire à la main où Next écrit X-Powered-By, puis adapter ce test").toEqual(expect.arrayContaining(["server/send-payload.js", "compiled/next-server/server.runtime.prod.js"]));
   });
 
   it.each([

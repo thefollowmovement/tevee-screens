@@ -64,7 +64,7 @@ const nextConfigViolations = (v: readonly Violation[]) => v.filter((x) => /^next
 /** Ce que Next lit (phases build et dev), ou l'erreur de chargement. */
 async function nextReads(root: string) {
   const out: { phase: string; poweredByHeader?: unknown; extra?: string[]; error?: string }[] = [];
-  for (const phase of [PHASE_PRODUCTION_BUILD, PHASE_DEVELOPMENT_SERVER]) {
+  for (const phase of [PHASE_PRODUCTION_BUILD, PHASE_DEVELOPMENT_SERVER] as const) {
     try {
       const c = (await loadConfig(phase, root, { silent: true })) as unknown as Record<string, unknown>;
       const turbopack = c.turbopack as { rules?: unknown } | undefined;
