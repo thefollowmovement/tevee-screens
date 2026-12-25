@@ -857,15 +857,26 @@ function checkPackageScripts(root: string): Violation[] {
  * argument), `{ }` (expansion d'accolades quand `sh` est bash), et tout ce qui
  * n'est pas de l'ASCII imprimable (tabulation, retour à la ligne, espaces
  * insécables ou invisibles : la commande lue ne serait plus celle exécutée).
+ * Drapeau `u` : un caractère hors du plan de base (emoji) est trouvé en entier,
+ * le message donne son vrai code.
  */
-const SHELL_SPECIAL_CHAR = /['"\\$`*?[\]{}]|[^\x20-\x7e]/;
+const SHELL_SPECIAL_CHAR = /['"\\$`*?[\]{}]|[^\x20-\x7e]/u;
 
-/** Le texte cherche un crochet de chargement ; aussi après retrait des guillemets et `\` (le mot vu par Node), et `_` lu comme `-` (Node accepte `--experimental_loader`). */
+/**
+ * Bordures d'une option de chargement, pour le shell ou pour Node : blanc,
+ * guillemet, `=`, et opérateurs du shell `< > | & ; ( )` (`--import</dev/null ./x.mjs` :
+ * le shell coupe avant la redirection, Node reçoit `--import` puis `./x.mjs`).
+ */
+const LOADER_HOOK = /NODE_OPTIONS|(^|[\s"'=<>|&;()])(--require|-r|--import|--loader|--experimental-loader)([\s"'=<>|&;()]|$)/;
+
+/**
+ * Cherche un crochet de chargement dans le texte, puis dans la commande sans
+ * guillemets ni `\` (le mot vu par Node), puis avec `_` lu comme `-` (Node
+ * accepte `--experimental_loader`).
+ */
 function hasLoaderHook(command: string): boolean {
   const unquoted = command.replace(/['"\\]/g, "");
-  return [command, unquoted, unquoted.replaceAll("_", "-")].some((text) =>
-    /NODE_OPTIONS|(^|[\s"'=])(--require|-r|--import|--loader|--experimental-loader)([\s"'=]|$)/.test(text),
-  );
+  return [command, unquoted, unquoted.replaceAll("_", "-")].some((text) => LOADER_HOOK.test(text));
 }
 
 function describeChar(c: string): string {

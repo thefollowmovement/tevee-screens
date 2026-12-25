@@ -2,7 +2,7 @@
 // un script de package.json » (checkPackageScripts) après le refus des
 // caractères avec lesquels le shell recolle un mot.
 //
-//   1. Redirection collée au mot (défaut trouvé, NON corrigé, en `it.fails`) :
+//   1. Redirection collée au mot (défaut trouvé par la QA, corrigé au tour 2) :
 //      `node --import</dev/null ./x.mjs …`. Le shell coupe le mot avant `<` ou
 //      `>` (c'est une redirection), Node reçoit donc « --import » puis
 //      « ./x.mjs » ; la règle, elle, voit le mot « --import</dev/null » et ne
@@ -17,9 +17,9 @@
 //      caractères Unicode qui imitent un tiret ou une lettre, chaque caractère
 //      dans backup et restore, scripts qui ne sont pas des chaînes ; `.npmrc`
 //      (node-options, script-shell) refusé par une autre règle (NPMRC).
-//   4. Message : un caractère hors du plan de base (emoji) est nommé par sa
-//      moitié de paire (U+D83D) et non par son vrai code (U+1F600) — défaut
-//      cosmétique, en `it.fails`.
+//   4. Message : un caractère hors du plan de base (emoji) est nommé par son
+//      vrai code (U+1F600), pas par sa moitié de paire (U+D83D) — défaut
+//      cosmétique trouvé par la QA, corrigé au tour 2.
 // Chaque cas est un dépôt miniature en dossier temporaire, comme dans
 // scripts-shell.t110.test.ts. Les caractères invisibles sont écrits en
 // échappement `\uXXXX`, jamais bruts.
@@ -147,24 +147,23 @@ describe("T110 QA — preuve : une redirection collée à « --import » charge 
   });
 });
 
-// DÉFAUT (bloquant pour T110, même nature que le ticket : la règle ne découpe
-// pas la commande comme le shell). La recherche exige après le mot un blanc,
-// un guillemet, `=` ou la fin ; `<` et `>` (non refusés, voir
-// docs/decisions.md T110 « Pas refusés ») terminent pourtant le mot pour le
-// shell. Correction possible : ajouter `<`, `>` (et par prudence `;`, `|`,
-// `&`, `(`, `)`) aux limites de mot de la recherche, ou refuser `<` / `>`.
-describe("T110 QA — redirection collée au mot : doit être refusée (défaut, non corrigé)", () => {
-  it.fails.each(REDIRECTIONS)("test : « %s » → refusé (chargeur)", (_label, commande) => {
+// DÉFAUT trouvé par la QA (même nature que le ticket : la règle ne découpait
+// pas la commande comme le shell). La recherche exigeait après le mot un
+// blanc, un guillemet, `=` ou la fin ; `<` et `>` terminent pourtant le mot
+// pour le shell. Corrigé au tour 2 : `< > | & ; ( )` sont des bordures de mot
+// de la recherche, avant et après l'option.
+describe("T110 QA — redirection collée au mot : doit être refusée (défaut corrigé au tour 2)", () => {
+  it.each(REDIRECTIONS)("test : « %s » → refusé (chargeur)", (_label, commande) => {
     const v = checkScripts({ test: commande.replace("./prog.mjs", "node_modules/vitest/vitest.mjs run") });
     expect(matching(v, "test", R_HOOK).length, show(v)).toBeGreaterThan(0);
   });
 
-  it.fails("worker : la commande exacte avec « --import</dev/null tsx » à la place de « --import tsx » → refusé", () => {
+  it("worker : la commande exacte avec « --import</dev/null tsx » à la place de « --import tsx » → refusé", () => {
     const v = checkScripts({ worker: WORKER.replace("--import tsx", "--import</dev/null ./docs/x.mjs") });
     expect(matching(v, "worker", R_HOOK).length, show(v)).toBeGreaterThan(0);
   });
 
-  it.fails("lint : « env NODE_OPTIONS » n'est pas en cause, mais « node -r>/dev/null ./x.cjs eslint » → refusé", () => {
+  it("lint : « env NODE_OPTIONS » n'est pas en cause, mais « node -r>/dev/null ./x.cjs eslint » → refusé", () => {
     const v = checkScripts({ lint: "node -r>/dev/null ./docs/x.cjs node_modules/eslint/bin/eslint.js" });
     expect(matching(v, "lint", R_HOOK).length, show(v)).toBeGreaterThan(0);
   });
@@ -304,11 +303,11 @@ describe("T110 QA — .npmrc (node-options, script-shell) : refusé par une autr
 // 4. Message : caractère hors du plan de base.
 // ---------------------------------------------------------------------------
 
-// DÉFAUT cosmétique (non bloquant) : SHELL_SPECIAL_CHAR n'a pas le drapeau `u`,
-// le caractère trouvé est donc la première moitié de la paire (U+D83D) ; le
-// message n'aide pas à retrouver le caractère (un emoji U+1F600).
+// DÉFAUT cosmétique trouvé par la QA : SHELL_SPECIAL_CHAR n'avait pas le
+// drapeau `u`, le caractère trouvé était la première moitié de la paire
+// (U+D83D). Corrigé au tour 2 (drapeau `u`).
 describe("T110 QA — le message nomme le vrai code d'un caractère hors du plan de base", () => {
-  it.fails("echo + emoji U+1F600 → « trouvé : U+1F600 »", () => {
+  it("echo + emoji U+1F600 → « trouvé : U+1F600 »", () => {
     const v = matching(checkScripts({ lint: "echo \ud83d\ude00" }), "lint", R_SHELL);
     expect(v).toHaveLength(1);
     expect(v[0]!.rule).toMatch(/trouvé : U\+1F600$/);

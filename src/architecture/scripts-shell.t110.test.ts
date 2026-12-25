@@ -8,7 +8,7 @@
 // dans la commande sans guillemets ni `\`.
 // Chaque cas est un dépôt miniature en dossier temporaire, comme dans
 // import-tsx.t104.qa.test.ts.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { builtinModules } from "node:module";
 import os from "node:os";
@@ -172,6 +172,20 @@ describe("T110 — variantes sans caractère spécial, toujours refusées comme 
     ["--require ./x.cjs", "worker", `${WORKER.replace("--import tsx", "--require ./x.cjs")}`],
     ["--loader ./x.mjs", "backup", BACKUP.replace("--import tsx", "--loader ./x.mjs")],
     ["--experimental_loader (Node lit _ comme -)", "test", "node --experimental_loader ./x.mjs node_modules/vitest/vitest.mjs run"],
+    // Opérateur du shell collé à l'option : le shell coupe le mot avant lui (QA T110, tour 2).
+    ["--import</dev/null", "test", "node --import</dev/null ./x.mjs node_modules/vitest/vitest.mjs run"],
+    ["--import>&2", "test", "node --import>&2 ./x.mjs node_modules/vitest/vitest.mjs run"],
+    ["--import>/dev/null", "lint", "node --import>/dev/null ./x.mjs node_modules/eslint/bin/eslint.js"],
+    ["-r>/dev/null", "lint", "node -r>/dev/null ./x.cjs node_modules/eslint/bin/eslint.js"],
+    ["--require<package.json", "test", "node --require<package.json ./x.cjs node_modules/vitest/vitest.mjs run"],
+    ["--loader</dev/null", "dev", "node --loader</dev/null ./x.mjs node_modules/next/dist/bin/next dev"],
+    ["--experimental-loader</dev/null", "mon-script-invente", "node --experimental-loader</dev/null ./x.mjs x.js"],
+    ["--import|… (tube collé)", "test", "node --import|cat"],
+    ["(--import) entre parenthèses", "test", "(node --import) ./x.mjs"],
+    ["--import</dev/null dans worker", "worker", WORKER.replace("--import tsx", "--import</dev/null ./x.mjs")],
+    ["true;NODE_OPTIONS=… (collé à ;)", "test", "true;NODE_OPTIONS=--import=./x.mjs vitest run"],
+    ["(NODE_OPTIONS=…) (collé à une parenthèse)", "test", "(NODE_OPTIONS=--import=./x.mjs vitest run)"],
+    ["true&&NODE_OPTIONS=… (collé à &&)", "test", "true&&NODE_OPTIONS=--require=./x.cjs vitest run"],
   ])("%s → refusé (crochet de chargement)", (_label, name, commande) => {
     const v = checkScripts({ [name]: commande });
     expect(matching(v, name, R_HOOK).length, show(v)).toBeGreaterThan(0);
@@ -218,5 +232,24 @@ describe("T110 — pourquoi la règle existe : le shell recolle bien le mot", ()
     const v = checkScripts({ test: commande });
     expect(matching(v, "test", R_SHELL), show(v)).toHaveLength(1);
     expect(matching(v, "test", R_HOOK), show(v)).toHaveLength(1);
+  });
+
+  it("sh -c \"node --import>&2 <fichier> -e 0\" exécute le module : la redirection collée coupe le mot", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "t110-preuve-"));
+    tempDirs.push(dir);
+    const fichier = path.join(dir, "charge.mjs");
+    fs.writeFileSync(fichier, 'console.log("module-charge");\n');
+    expect(dir).toMatch(/^[\w/.-]+$/);
+    const commande = `node --import>&2 ${fichier} -e 0`;
+    expect(commande).not.toMatch(/['"\\$`*?[\]{}]/);
+    // Toute la sortie de node part sur stderr (>&2).
+    const r = spawnSync("sh", ["-c", commande], { encoding: "utf8", env: { PATH: `${path.dirname(process.execPath)}:${process.env.PATH ?? ""}` } });
+    expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
+    expect(r.stdout).toBe("");
+    expect(r.stderr.split("\n")).toContain("module-charge");
+    // Et la règle la refuse (chargeur), sans caractère interdit.
+    const v = checkScripts({ test: commande });
+    expect(matching(v, "test", R_HOOK), show(v)).toHaveLength(1);
+    expect(matching(v, "test", R_SHELL), show(v)).toEqual([]);
   });
 });
