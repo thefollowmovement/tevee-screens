@@ -16,7 +16,7 @@ Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
   3. Ouvrir « Diffusion express », le planning et l'accueil : l'ancienne diffusion doit encore apparaître, avec « Visuel supprimé ».
   4. Pendant une diffusion express **en cours**, essayer de supprimer son visuel : refus, avec la date de la diffusion dans le message ; la diffusion continue de passer à l'écran.
   5. Sur le serveur de production : `curl -sI https://<votre domaine>/connexion | grep -i powered` ne doit rien afficher (vérifier aussi que votre proxy n'ajoute pas lui-même cet en-tête).
-- À faire par l'équipe : lancer une fois le test de bout en bout `e2e/sans-x-powered-by.spec.ts` (pas lancé faute de temps ; les tests automatiques ordinaires le couvrent déjà en grande partie).
+- Test de bout en bout `e2e/sans-x-powered-by.spec.ts` lancé après la fusion sur le serveur construit (ordinateur et téléphone) : 8 sur 8 verts.
 - Prochain ticket : plus aucun ticket « À faire » éligible (T30b attend votre relevé). Les sessions suivantes transforment les remarques « reprises » en tickets, de la plus ancienne à la plus récente (règle 1.4).
 
 ## 2026-12-25 13:00 — Réponses de Mehdi (session en direct)
