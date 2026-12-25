@@ -2,6 +2,32 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-25 06:05 — Session automatique
+- Ticket fusionné (1) :
+  - **T107b1** (commit de fusion 9f80f91), en 2 tours. Sur la fiche d'un client, l'équipe Tevee peut maintenant **inviter un utilisateur par e-mail** (nom, e-mail, rôle et restaurants comme avant), voir l'état de chaque invitation (envoyée, en attente d'envoi, échec avec la raison, acceptée, expirée, remplacée, annulée) et **renvoyer** une invitation. Si l'e-mail n'est pas réglé sur le serveur, la fiche le dit et la création avec mot de passe initial reste comme avant.
+    - Tour 2, les demandes du relecteur : « Renvoyer » est refusé par le serveur quand l'e-mail n'est pas réglé (avant, l'ancien lien était cassé et le nouveau ne partait jamais) ; la limite exacte des 72 h est de nouveau vérifiée à la milliseconde ; pendant les nouveaux essais d'envoi, la fiche montre « Dernier essai échoué : … ; nouvel essai prévu » au lieu de dire que le programme de fond est arrêté.
+    - En plus : si vous donnez un « Nouveau mot de passe initial » à une personne invitée, son lien d'invitation ne marche plus (avant, il pouvait encore remplacer ce mot de passe pendant 72 h). La fiche montre « Invitation annulée par un mot de passe initial ».
+    - Relecteur **approuvé**, QA **validé** (11 défauts introduits exprès, tous détectés). Vérification complète verte : 1 002 fichiers de tests, 18 468 tests, aucun rouge ; lint, types et construction verts.
+    - **Attention** : le lien de l'e-mail mène à une page qui n'existe pas encore dans `develop` (elle vient avec T107b2, ci-dessous). N'invitez pas de vrai commerçant avant la fusion de T107b2.
+- Ticket presque prêt (non fusionné) :
+  - **T107b2** (la page que le commerçant ouvre depuis l'e-mail) : il choisit son mot de passe (mêmes règles que partout), puis il est connecté et arrive sur « Mes écrans ». Messages clairs si le lien est expiré, déjà utilisé, remplacé ou inconnu, en français et en anglais.
+    - Pour que le lien secret ne soit pas écrit dans les journaux du serveur, il est maintenant placé après un `#` dans l'adresse (`…/invitation#…`) : cette partie n'est jamais envoyée au serveur par le navigateur ; la page la lit et l'envoie à part. Les liens déjà envoyés avec l'ancienne forme marchent toujours.
+    - Tour 1 : relecteur **approuvé** (aucun changement exigé), QA **validé** (58 tests de cas limites : liens bizarres, mots de passe aux limites, comptes désactivés, isolation entre clients ; 4 défauts introduits exprès, tous détectés). Lint, types et construction verts. Il ne manque que la vérification complète (plus d'une heure), qui ne tenait plus dans cette session : la session suivante la lance puis fusionne.
+- Tickets bloqués : aucun.
+- Décisions prises (Chef) :
+  - Pas de tour 3 pour T107b1 : deux petits défauts trouvés par la QA (la fiche ne se rafraîchit pas tout de suite après « Nouveau mot de passe » ; l'alerte « en attente depuis longtemps » ne revient pas après un essai raté si le programme de fond s'arrête) sont notés au backlog (« T107b1 — reprises ») : un tour de plus aurait ralenti la vérification et empêché la fusion.
+  - T107b2 (développeur, écrite dans `docs/decisions.md` avec le ticket) : lien secret après le `#`, en-tête `Referrer-Policy: no-referrer` sur la page.
+- **Mise à jour de la base** : rien de nouveau dans cette session (la migration n° 0028 de T107a reste à appliquer si ce n'est pas fait : `npm run db:migrate`).
+- **Mise à jour sur le serveur** : rien (pas de nouvelle dépendance).
+- **À vérifier par Mehdi sur le vrai Xibo** (rien de Xibo dans ces tickets ; à vérifier sur le vrai serveur, de préférence après la fusion de T107b2) :
+  1. Fiche d'un client de test : « Inviter par e-mail » avec votre propre adresse. L'e-mail doit arriver (regarder aussi le rendu dans Gmail et Outlook) et la fiche doit passer de « en attente d'envoi » à « envoyée ».
+  2. Couper l'e-mail du serveur (ou mettre un mauvais mot de passe d'e-mail), puis cliquer « Renvoyer l'invitation » : un message de refus doit s'afficher, et l'ancien lien doit toujours marcher.
+  3. Inviter quelqu'un, puis cliquer « Nouveau mot de passe » avant qu'il ouvre l'e-mail, puis recharger la fiche : « Invitation annulée par un mot de passe initial », sans bouton « Renvoyer ».
+  4. Après la fusion de T107b2 : ouvrir le lien de l'e-mail depuis Gmail et Outlook (qui réécrivent parfois les liens) ; la page doit reconnaître le lien, accepter un mot de passe et ouvrir « Mes écrans ». Essayer aussi en étant déjà connecté avec un autre compte : on doit arriver sur le nouveau compte.
+  5. La question **T109** (version longue de 10 minutes), le relevé **T30b** et la question **T110** (liste exacte des commandes de `package.json`, oui ou non) attendent toujours votre retour.
+- Problème de la machine (sans lien avec les tickets) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; la vérification a utilisé le vrai.
+- Prochain ticket : **T107b2** (vérification complète puis fusion), puis les reprises T107b1/T107b2 si vous le souhaitez.
+
 ## 2026-12-25 03:05 — Session automatique
 - Tickets fusionnés (2) :
   - **T107a** (commit de fusion a8463f4), en 3 tours (relecture et QA faites à la session précédente). Le moteur des **invitations par e-mail** est dans `develop` : créer une invitation, l'envoyer (FR/EN, couleurs Tevee, valable 72 heures), la renvoyer, lire et accepter un lien. Le lien n'est jamais gardé en clair. Rien n'est encore visible tant que T107b1 et T107b2 ne sont pas fusionnés.
