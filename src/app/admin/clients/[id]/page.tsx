@@ -326,7 +326,7 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                 <p className="text-sm font-semibold text-prune-noir">{t("admin.invite.passwordInstead")}</p>
               </>
             ) : (
-              <p role="status" className={notice} data-testid="invitation-smtp">
+              <p className={notice} data-testid="invitation-smtp">
                 {t(emailAvailability.reason === "off" ? "admin.error.invitationEmailOff" : "admin.error.invitationEmailUnknown")}
               </p>
             )}

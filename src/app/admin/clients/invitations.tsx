@@ -51,7 +51,7 @@ export function UserInvitations({
               <p className="wrap-anywhere text-prune-noir">{t("admin.invitation.error", { error: inv.error })}</p>
             )}
             {inv.stale && (
-              <p role="status" className="rounded-lg bg-rose/15 px-3 py-2 font-medium text-prune-noir" data-testid="invitation-en-attente-longue">
+              <p className="rounded-lg bg-rose/15 px-3 py-2 font-medium text-prune-noir" data-testid="invitation-en-attente-longue">
                 {t("admin.invitation.stale", { minutes: String(staleMinutes) })}
               </p>
             )}

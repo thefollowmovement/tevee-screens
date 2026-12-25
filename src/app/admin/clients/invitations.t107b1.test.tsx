@@ -164,6 +164,20 @@ describe("T107b1 — accès réservé à l'équipe Tevee hors espace", () => {
     expect(await act(() => page(f.ids.A))).toBe("/ecrans");
   });
 
+  it("liste des invitations : refusée à un client et à un admin dans un espace ; la fiche d'un autre client ne les montre pas", async () => {
+    const { getAuthService, getInvitationService } = await import("@/server/auth/next");
+    const { AccessDeniedError } = await import("@/server/auth");
+    await invited();
+    expect(await getInvitationService().listInvitations((await getAuthService().getSession(state.headers))!.ctx, f.ids.A)).toHaveLength(1);
+    expect(await getInvitationService().listInvitations((await getAuthService().getSession(state.headers))!.ctx, f.ids.B)).toEqual([]);
+    expect(await text(f.ids.B)).not.toContain("Invitation en attente d'envoi");
+    for (const who of ["a", "admin dans l'espace de A"] as const) {
+      await as(who);
+      const ctx = (await getAuthService().getSession(state.headers))!.ctx;
+      await expect(getInvitationService().listInvitations(ctx, f.ids.A)).rejects.toBeInstanceOf(AccessDeniedError);
+    }
+  });
+
   it("renvoi pour le compte d'un autre client : introuvable, rien ne change", async () => {
     const { user } = await invited();
     const before = await counts();
