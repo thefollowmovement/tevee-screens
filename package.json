@@ -15,11 +15,11 @@
     "e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm run test",
     "mock:xibo": "tsx mock-xibo/index.ts",
-    "worker": "tsx --conditions=react-server --env-file-if-exists=.env.local src/worker/index.ts",
+    "worker": "node --conditions=react-server --env-file-if-exists=.env.local --import tsx src/worker/index.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/db-migrate.ts",
-    "backup": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/backup.ts",
-    "restore": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/restore.ts",
+    "backup": "node --conditions=react-server --env-file-if-exists=.env.local --import tsx scripts/backup.ts",
+    "restore": "node --conditions=react-server --env-file-if-exists=.env.local --import tsx scripts/restore.ts",
     "db:seed": "tsx --conditions=react-server scripts/seed.ts",
     "create-admin": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/create-admin.ts"
   },
@@ -33,7 +33,8 @@
     "postgres": "^4.1.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
@@ -50,7 +51,6 @@
     "eslint-config-next": "16.4.6",
     "jsdom": "^31.0.1",
     "tailwindcss": "4.3.3",
-    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.1"
   }

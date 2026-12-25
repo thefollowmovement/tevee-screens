@@ -24,6 +24,7 @@ import { BACKUP_LATE_ALERT } from "@/server/alerts/types";
 import { loadAdminAlerts, loadClientAlerts } from "@/server/alerts/view";
 import { createDataAccess, type DataAccess } from "@/server/auth";
 import { NBSP, NNBSP, spaceVariants } from "@/test-utils/espaces";
+import { commandeNodeImportTsx } from "@/test-utils/scripts-npm";
 import { checkBackups } from "@/worker/backup-check";
 import { checkPostgresDatabase } from "@/worker/database-check";
 import type { Logger, WorkerDeps } from "@/worker/deps";
@@ -360,15 +361,19 @@ describe("commandes à recopier : jamais d'insécable dans la commande", () => {
   afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
   function run(name: "backup" | "restore" | "db:migrate" | "db:seed", args: string[], extra: Record<string, string>) {
+    // T104 : backup et restore sont `node … --import tsx`, db:migrate et db:seed restent sur l'exécutable `tsx`.
+    const node = name === "backup" || name === "restore" ? commandeNodeImportTsx(name) : null;
     const [program, ...options] = scripts[name]!.split(" ");
-    expect(program).toBe("tsx");
-    const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "development", ...extra };
+    expect(program).toBe(node ? "node" : "tsx");
+    const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "development", ...node?.env, ...extra };
     for (const key of ["DATABASE_URL", "BACKUP_DIR", "BACKUP_KEEP_DAYS", "STORAGE_DIR"]) if (!(key in extra)) delete env[key];
-    const r = spawnSync(
-      path.join(ROOT, "node_modules/.bin/tsx"),
-      ["--tsconfig", path.join(ROOT, "tsconfig.json"), ...options.map((o) => (o.startsWith("scripts/") ? path.join(ROOT, o) : o)), ...args],
-      { cwd, env, encoding: "utf8", timeout: TIMEOUT },
-    );
+    const r = node
+      ? spawnSync(node.programme, [...node.args, ...args], { cwd, env, encoding: "utf8", timeout: TIMEOUT })
+      : spawnSync(
+          path.join(ROOT, "node_modules/.bin/tsx"),
+          ["--tsconfig", path.join(ROOT, "tsconfig.json"), ...options.map((o) => (o.startsWith("scripts/") ? path.join(ROOT, o) : o)), ...args],
+          { cwd, env, encoding: "utf8", timeout: TIMEOUT },
+        );
     // Ligne de Node lui-même (--env-file-if-exists sans .env.local) : pas un texte de l'application.
     const lines = `${r.stdout}\n${r.stderr}`.split("\n").filter((l) => l.trim() !== "" && l !== ".env.local not found. Continuing without it.");
     return { code: r.status, lines };
