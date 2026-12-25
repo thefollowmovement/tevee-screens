@@ -8,8 +8,8 @@
 // (un accès au navigateur pendant le rendu lèverait une erreur) : le HTML ne
 // contient jamais A. Enfin, le rendu serveur n'a rien écrit dans la variable :
 // le document du premier visiteur relit toujours A, pas B.
-import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
+// @ts-expect-error -- jsdom sans types installés dans le projet (comme mot-de-passe.t52.qa) ; seul le constructeur sert, typé par `Jsdom` ci-dessous.
+import { JSDOM as UntypedJsdom } from "jsdom";
 import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -31,11 +31,9 @@ vi.mock("@/server/i18n/request", () => ({ getRequestLocale: async () => "fr" }))
 vi.mock("../connexion/actions", () => ({ choisirLangue: async () => undefined }));
 vi.mock("@/server/auth/better-auth", () => ({ PASSWORD_MIN_LENGTH: 12 }));
 
-// jsdom (déjà installé pour l'environnement de test jsdom) n'a pas de
-// déclarations de types dans le projet : chargé par `require`, avec le seul
-// type utilisé ici (constructeur et fenêtre du navigateur simulé).
+// Seul type utilisé ici : constructeur et fenêtre du navigateur simulé.
 type Jsdom = new (html: string, options: { url: string }) => { window: Window & typeof globalThis };
-const { JSDOM } = createRequire(fileURLToPath(import.meta.url))("jsdom") as { JSDOM: Jsdom };
+const JSDOM = UntypedJsdom as Jsdom;
 
 const TOKEN_A = "Premier_visiteur-AAA".padEnd(43, "a");
 const TOKEN_B = "Second_visiteur-BBB".padEnd(43, "b");
