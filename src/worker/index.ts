@@ -15,12 +15,14 @@
 // E-mail d'alerte à l'équipe Tevee : ALERT_SMTP_URL / ALERT_EMAIL_TO /
 // ALERT_EMAIL_FROM (désactivé, avec un message au démarrage, s'ils manquent).
 import { readAlertEmailConfig } from "@/server/alerts/email-config";
+import { resolveBaseURL, resolveSecret } from "@/server/auth/config";
 import { getSystemDatabase } from "@/server/db/unsafe-system";
 import { getXiboClient } from "@/server/xibo";
 import { readWorkerConfig } from "./config";
 import { checkPostgresDatabase } from "./database-check";
 import { consoleLogger } from "./deps";
 import { createEmailTester } from "./email-test";
+import { createInvitationSender } from "./invitations";
 import { logNamedError } from "./log-text";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { runWorkerProcess } from "./lifecycle";
@@ -84,7 +86,11 @@ async function main(): Promise<void> {
         JOB_HANDLERS,
         workerStepsFor(target.kind),
         notifier,
-        { emailTester: createEmailTester(emailOptions) },
+        {
+          emailTester: createEmailTester(emailOptions),
+          // Invitations (T107a) : même réglage SMTP ; adresse et secret de l'app pour écrire le lien.
+          invitationSender: invitationSenderFor(emailConfig, emailOptions.mailer),
+        },
       );
 
       let signals = 0;
@@ -102,6 +108,33 @@ async function main(): Promise<void> {
       return loop;
     },
   });
+}
+
+/**
+ * Envoi des invitations (T107a) : sans BETTER_AUTH_URL / BETTER_AUTH_SECRET
+ * valides, le worker démarre quand même (rien d'autre n'en dépend) et les
+ * invitations restent « en attente d'envoi », avec un avertissement, jusqu'à
+ * l'expiration de leur lien (« échec »).
+ */
+function invitationSenderFor(
+  config: ReturnType<typeof readAlertEmailConfig>,
+  mailer: ReturnType<typeof createSmtpMailer> | null,
+): ReturnType<typeof createInvitationSender> {
+  try {
+    return createInvitationSender({
+      config,
+      mailer,
+      appUrl: resolveBaseURL(process.env.BETTER_AUTH_URL),
+      secret: resolveSecret(process.env.BETTER_AUTH_SECRET),
+    });
+  } catch (error) {
+    consoleLogger.warn(
+      `E-mails d'invitation DÉSACTIVÉS\u00a0: ${logNamedError(error)} (le worker doit voir les mêmes BETTER_AUTH_URL et BETTER_AUTH_SECRET que l'application).`,
+    );
+    // Sans SMTP utilisable : aucun e-mail ne part (adresse et secret jamais lus),
+    // mais les liens expirés avant l'envoi passent quand même en « échec ».
+    return createInvitationSender({ config, mailer: null, appUrl: "", secret: "" });
+  }
 }
 
 main().catch((error: unknown) => {

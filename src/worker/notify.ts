@@ -34,6 +34,8 @@ export interface AlertMail {
   to: string[];
   subject: string;
   text: string;
+  /** Version HTML (invitations, T107a) ; absente : texte seul. */
+  html?: string;
 }
 
 /** Moyen d'envoi (SMTP en production, faux transport dans les tests). */
@@ -445,9 +447,18 @@ const SAFE_MESSAGE_MAX_LENGTH = 500;
  *    coupe à 500 unités sans « … ».
  * Texte de l'erreur lu par `namedErrorText` (T14za) : ne lève jamais, erreur
  * d'un autre contexte JavaScript comprise (« TypeError: … »).
+ * `extraSecrets` (T107a : lien et jeton d'invitation…) : remplacés par « … »
+ * à chaque masquage, donc AVANT la coupe (un secret coupé en deux par la
+ * limite n'est jamais enregistré en partie) ; vide par défaut (alertes).
  */
-export function safeEmailError(error: unknown, config: AlertEmailConfig): string {
-  const mask = (text: string) => (config.enabled ? redactSmtpSecrets(text, config.smtpUrl) : text);
+export function safeEmailError(error: unknown, config: AlertEmailConfig, extraSecrets: readonly string[] = []): string {
+  // Plus longs d'abord : le lien complet est masqué d'un seul tenant, avant le jeton qu'il contient.
+  const extras = extraSecrets.filter((s) => s.length > 0).sort((a, b) => b.length - a.length);
+  const maskExtras = (text: string) => extras.reduce((t, s) => t.split(s).join("…"), text);
+  const mask = (text: string) => {
+    const masked = maskExtras(text);
+    return config.enabled ? redactSmtpSecrets(masked, config.smtpUrl) : masked;
+  };
   // Toute suite d'espaces (insécables comprises) → une espace ordinaire (T102c1
   // tour 2) : un secret renvoyé avec une autre sorte d'espace est retrouvé au
   // dernier masquage. Avant, un masquage après le resserrage qui garde une

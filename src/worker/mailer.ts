@@ -26,7 +26,7 @@ export function createSmtpMailer(config: Extract<AlertEmailConfig, { enabled: tr
       signal?.addEventListener("abort", onAbort, { once: true });
       try {
         // Toutes les adresses refusées : `sendMail` lève une erreur. Une partie seulement : l'e-mail est parti.
-        const info = await transport.sendMail({ from: mail.from, to: mail.to, subject: mail.subject, text: mail.text, signal });
+        const info = await transport.sendMail({ from: mail.from, to: mail.to, subject: mail.subject, text: mail.text, ...(mail.html ? { html: mail.html } : {}), signal });
         return { rejected: info.rejected ?? [] };
       } finally {
         signal?.removeEventListener("abort", onAbort);

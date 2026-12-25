@@ -626,6 +626,9 @@ export const adminEn: AdminDictionary = {
   "admin.audit.alert.delete": "Alert deleted",
   "admin.audit.alert.handle": "Alert marked as handled",
   "admin.audit.email.test": "Test email requested",
+  "admin.audit.invitation.create": "Invitation created",
+  "admin.audit.invitation.resend": "New invitation created",
+  "admin.audit.invitation.accept": "Invitation accepted",
 
   // --- Media library (Tevee team note in a client's space) -----------------------------------
   "admin.media.blockedNote":
@@ -654,6 +657,8 @@ export const adminEn: AdminDictionary = {
   "admin.error.userNameInvalid":
     "The name contains a hidden character that isn't allowed: clear the name, then type it again.",
   "admin.error.clientInactiveUser": "This client is deactivated: reactivate it before adding a user.",
+  "admin.error.invitationAccepted": "This invitation has already been accepted: the account has its password.",
+  "admin.error.invitationUserInactive": "This account is deactivated: reactivate it before sending the invitation again.",
   "admin.error.clientInactivePassword":
     "This client is deactivated: reactivate it first, then change the password.",
   "admin.error.userInactivePassword":
