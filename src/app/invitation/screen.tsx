@@ -16,7 +16,11 @@ export async function invitationMetadata(): Promise<Metadata> {
   return { title: translate(await getRequestLocale(), "meta.invitation"), referrer: "no-referrer" };
 }
 
-export async function InvitationScreen({ pathToken }: { pathToken?: string }) {
+/**
+ * Contenu de la page, attendu par la page elle-même (comme les autres pages :
+ * le rendu ne contient aucun composant asynchrone imbriqué).
+ */
+export async function invitationScreen(pathToken?: string) {
   const locale = await getRequestLocale();
   // Langue choisie sur la page (cookie) : elle fait foi ; sinon, celle de l'invitation.
   const localeChosen = (await cookies()).get(LOCALE_COOKIE) !== undefined;

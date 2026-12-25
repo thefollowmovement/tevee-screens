@@ -113,6 +113,20 @@ const INVENTORY: Record<string, { load: () => Promise<Module>; tries: () => Try[
       { who: "a", expected: "→ /ecrans" },
     ],
   },
+  // Lien d'invitation (T107b2) : seule la langue lit la base (session), et elle
+  // retombe sur le cookie si la base est en panne ; le jeton est lu ensuite
+  // dans le navigateur.
+  "invitation/page.tsx": {
+    load: () => import("./invitation/page"),
+    tries: () => [
+      { who: "nobody", expected: "Vérification du lien" },
+      { who: "a", expected: "Vérification du lien" },
+    ],
+  },
+  "invitation/[jeton]/page.tsx": {
+    load: () => import("./invitation/[jeton]/page"),
+    tries: () => [{ who: "nobody", params: { jeton: "ancien-jeton" }, expected: "Vérification du lien" }],
+  },
   "(client)/layout.tsx": {
     load: () => import("./(client)/layout"),
     tries: () => [{ who: "a", expected: "contenu temoin" }],
@@ -418,7 +432,7 @@ describe("T84a — base en panne pendant une page ou une route : aucune donnée 
       // La base revenue, la page s'affiche avec ses données : toutes ses requêtes ont donc été essayées.
       if (typeof attempt.expected === "number") expect(answer).toBe(attempt.expected);
       else expect(answer).toContain(attempt.expected);
-      if (/page\.tsx$|fichier|vignette|capture/.test(file) && file !== "connexion/page.tsx") expect(failures).toBeGreaterThan(0);
+      if (/page\.tsx$|fichier|vignette|capture/.test(file) && !/^(connexion|invitation)\//.test(file)) expect(failures).toBeGreaterThan(0);
     }
   }, 120_000);
 });
