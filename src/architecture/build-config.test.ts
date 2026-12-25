@@ -57,6 +57,11 @@ const BASE: Record<string, string> = {
 const REPO_NEXT_CONFIG = fs.readFileSync(path.join(REPO, "next.config.ts"), "utf8");
 /** La valeur autorisée, écrite en littéral (pour fabriquer des variantes). */
 const CLEAN = JSON.stringify(NEXT_CONFIG_WHITELIST);
+/** Liste blanche sans `poweredByHeader` (valeur d'avant T113). */
+const WITHOUT_POWERED_BY = Object.fromEntries(Object.entries(NEXT_CONFIG_WHITELIST).filter(([k]) => k !== "poweredByHeader"));
+/** Configuration littérale identique à la liste blanche, sauf `poweredByHeader: <expr>` (texte tel quel, T113). */
+const withPoweredByHeader = (expr: string, key = "poweredByHeader") =>
+  `{\n  ${JSON.stringify(WITHOUT_POWERED_BY).slice(1, -1)},\n  ${key}: ${expr},\n}`;
 const ROUTE_TO_DECOY = 'import { assignScreenWithoutXiboJob } from "@/lib/inoffensif";\nexport function GET() { return new Response(typeof assignScreenWithoutXiboJob); }\n';
 
 const tempDirs: string[] = [];
@@ -110,8 +115,13 @@ describe("next.config : valeur évaluée comparée à la liste blanche exacte", 
   });
 
   it("aucune clé de premier niveau en plus (même inoffensive) : message de revue humaine", () => {
-    const v = check({ "next.config.ts": `export default { ...${CLEAN}, poweredByHeader: false };\n` });
-    expectRefused(v, "next.config.ts", R_NEXT, "poweredByHeader");
+    // T113 : décision de Mehdi du 2026-12-25 — `poweredByHeader: false` est
+    // désormais accepté (il fait partie de la liste blanche) ; toute autre clé
+    // en plus reste refusée, avec le même message.
+    const accepted = check({ "next.config.ts": `export default ${withPoweredByHeader("false")};\n` });
+    expect(accepted, show(accepted)).toEqual([]);
+    const v = check({ "next.config.ts": `export default { ...${CLEAN}, compress: false };\n` });
+    expectRefused(v, "next.config.ts", R_NEXT, "compress (en trop)");
     expect(v.find((x) => R_NEXT.test(x.rule))?.rule).toContain("phase build et dev");
   });
 
@@ -224,6 +234,129 @@ describe("next.config : valeur évaluée comparée à la liste blanche exacte", 
   it("export par défaut absent ou erreur au chargement : refusé", () => {
     expectRefused(check({ "next.config.mjs": `export const turbopack = {};\n` }), "next.config.mjs", R_NEXT, "(configuration entière)");
     expectRefused(check({ "next.config.mjs": "throw new Error(\"boum\");\n" }), "next.config.mjs", R_NEXT, "évaluation impossible : boum");
+  });
+});
+
+describe("T113 : poweredByHeader, seule la valeur false est acceptée", () => {
+  it("poweredByHeader: false (clé simple, ou entre guillemets avec la même valeur) : accepté", () => {
+    for (const code of [withPoweredByHeader("false"), withPoweredByHeader("false", '"poweredByHeader"')]) {
+      const v = check({ "next.config.ts": `export default ${code};\n` });
+      expect(v, `${code}${show(v)}`).toEqual([]);
+    }
+  });
+
+  it("clé absente (configuration d'avant T113) : refusée", () => {
+    const v = check({ "next.config.ts": `export default ${JSON.stringify(WITHOUT_POWERED_BY)};\n` });
+    expectRefused(v, "next.config.ts", R_NEXT, "poweredByHeader (absente)");
+  });
+
+  it.each([
+    ["true", "true"],
+    ["chaîne \"false\"", '"false"'],
+    ["gabarit `false`", "`false`"],
+    ["0", "0"],
+    ["1", "1"],
+    ["null", "null"],
+    ["objet", "{}"],
+    ["tableau", "[false]"],
+  ])("valeur %s : refusée par la valeur", (_label, expr) => {
+    const v = check({ "next.config.ts": `export default ${withPoweredByHeader(expr)};\n` });
+    expectRefused(v, "next.config.ts", R_NEXT, "poweredByHeader");
+  });
+
+  it("clé entre guillemets avec true : refusée", () => {
+    const v = check({ "next.config.ts": `export default ${withPoweredByHeader("true", '"poweredByHeader"')};\n` });
+    expectRefused(v, "next.config.ts", R_NEXT, "poweredByHeader");
+  });
+
+  it.each([
+    ["casse différente", "PoweredByHeader"],
+    ["espace dans la clé", '"poweredByHeader "'],
+  ])("clé voisine (%s) : refusée (en trop, et poweredByHeader absente)", (_label, key) => {
+    const v = check({ "next.config.ts": `export default ${withPoweredByHeader("false", key)};\n` });
+    expectRefused(v, "next.config.ts", R_NEXT, "(en trop)");
+    expectRefused(v, "next.config.ts", R_NEXT, "poweredByHeader (absente)");
+  });
+
+  it.each([
+    ["!0 (vaut true)", "!0"],
+    ["!1 (vaut false)", "!1"],
+    ["!true", "!true"],
+    ["void 0", "void 0"],
+    ["comparaison", "1 === 2"],
+    ["condition", "true ? false : true"],
+    ["variable d'environnement", "process.env.POWERED_BY"],
+    ["variable d'environnement comparée", 'process.env.POWERED_BY === "oui"'],
+    ["appel", "Boolean(0)"],
+  ])("expression %s : refusée par la forme", (_label, expr) => {
+    const v = check({ "next.config.ts": `export default ${withPoweredByHeader(expr)};\n` });
+    expectRefused(v, "next.config.ts", R_DATA);
+  });
+
+  it("variable non constante (let) : refusée par la forme", () => {
+    const v = check({ "next.config.ts": `let off = false;\nexport default ${withPoweredByHeader("off")};\n` });
+    expectRefused(v, "next.config.ts", R_DATA, "let off");
+  });
+
+  it("constante qui vaut false : acceptée (même valeur que false écrit en clair ; décision T113)", () => {
+    const v = check({ "next.config.ts": `const off = false;\nexport default ${withPoweredByHeader("off")};\n` });
+    expect(v, show(v)).toEqual([]);
+  });
+
+  it.each([
+    ["__esModule + default, poweredByHeader: true à côté", `{ __esModule: true, default: ${withPoweredByHeader("false")}, poweredByHeader: true }`],
+    ["\"__esModule\" entre guillemets", `{ "__esModule": true, default: ${withPoweredByHeader("false")} }`],
+    ["\"default\" entre guillemets", withPoweredByHeader("{}", '"default"')],
+    ["default dans un sous-objet", withPoweredByHeader("false").replace('"rules":{', '"rules":{"default":{},')],
+  ])("clé de module (%s) : refusée par la forme", (_label, code) => {
+    for (const file of ["next.config.ts", "next.config.js"]) {
+      const source = file.endsWith(".js") ? `module.exports = ${code};\n` : `export default ${code};\n`;
+      const v = check({ [file]: source });
+      expectRefused(v, file, R_DATA);
+    }
+  });
+
+  it("const __esModule utilisée en raccourci : refusée par la forme", () => {
+    const v = check({ "next.config.ts": `const __esModule = true;\nexport default { ${CLEAN.slice(1, -1)}, __esModule };\n` });
+    expectRefused(v, "next.config.ts", R_DATA, "__esModule");
+  });
+
+  it("constante qui vaut true, ou une chaîne : refusée par la valeur", () => {
+    for (const value of ["true", '"false"']) {
+      const v = check({ "next.config.ts": `const on = ${value};\nexport default ${withPoweredByHeader("on")};\n` });
+      expectRefused(v, "next.config.ts", R_NEXT, "poweredByHeader");
+    }
+  });
+
+  it("clé calculée : refusée par la forme", () => {
+    for (const key of ['["powered" + "ByHeader"]', '["poweredByHeader"]', "[`poweredByHeader`]"]) {
+      const v = check({ "next.config.ts": `export default ${withPoweredByHeader("false", key)};\n` });
+      expectRefused(v, "next.config.ts", R_DATA);
+    }
+  });
+
+  it("étalement (même avec la bonne valeur) : refusé par la forme", () => {
+    const v = check({
+      "next.config.ts": `const extra = { poweredByHeader: false };\nexport default { ...${JSON.stringify(WITHOUT_POWERED_BY)}, ...extra };\n`,
+    });
+    expectRefused(v, "next.config.ts", R_DATA);
+  });
+
+  it("false seulement en dev, true au build : refusé", () => {
+    const v = check({
+      "next.config.mjs": `export default (phase) => (${withPoweredByHeader('phase === "phase-production-build"')});\n`,
+    });
+    expectRefused(v, "next.config.mjs", R_DATA);
+    const hits = v.filter((x) => R_NEXT.test(x.rule));
+    expect(hits.map((x) => x.rule), show(v)).toEqual([expect.stringContaining("(phase build)")]);
+    expect(hits[0]?.target).toContain("poweredByHeader");
+  });
+
+  it("poweredByHeader rangé ailleurs (experimental) : refusé", () => {
+    const v = check({
+      "next.config.ts": `export default { ...${JSON.stringify(WITHOUT_POWERED_BY)}, experimental: { poweredByHeader: false } };\n`,
+    });
+    expectRefused(v, "next.config.ts", R_NEXT, "experimental (en trop)");
   });
 });
 

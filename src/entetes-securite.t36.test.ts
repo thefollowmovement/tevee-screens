@@ -7,8 +7,9 @@
 //   la redirection vers /connexion ;
 // - la redirection ne change pas : seules les pages protégées redirigent ;
 // - la capture d'écran (réponse de fichier sous /ecrans) ne reçoit rien.
-// Non couvert : X-Powered-By, ajouté par Next APRÈS le proxy (seul
-// `poweredByHeader: false` dans next.config le retire ; voir docs/decisions.md, T36).
+// X-Powered-By, ajouté par Next APRÈS le proxy : retiré par
+// `poweredByHeader: false` dans next.config depuis T113 (voir
+// src/entetes-securite.t113.test.ts).
 import { NextRequest } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { describe, expect, it } from "vitest";
