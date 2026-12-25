@@ -480,11 +480,11 @@ export const fr = {
   "mediaActions.retrySr": ": « {name} »",
   "mediaActions.confirmTitle": "Supprimer « {name} »\u00a0?",
   "mediaActions.confirmText":
-    "Il sera retiré de votre médiathèque et de celle de vos écrans. Suppression refusée s'il est encore utilisé sur un écran ou dans une campagne, même terminée, ou s'il a servi à une diffusion express, même terminée.",
+    "Il sera retiré de votre médiathèque et de celle de vos écrans. Suppression refusée s'il est encore utilisé sur un écran ou dans une campagne, même terminée, ou dans une diffusion express pas encore terminée et retirée des écrans.",
   "mediaActions.cancel": "Annuler",
   "mediaActions.confirm": "Oui, supprimer",
   "mediaActions.inUse":
-    "Suppression impossible\u00a0: ce média est encore utilisé. Retirez-le d'abord des écrans et des campagnes, même terminées. S'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé. Il est utilisé ici\u00a0:",
+    "Suppression impossible\u00a0: ce média est encore utilisé. Retirez-le d'abord des écrans et des campagnes, même terminées. S'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans. Il est utilisé ici\u00a0:",
   "mediaActions.notFound": "Ce média est introuvable\u00a0: il a peut-être déjà été supprimé. Rechargez la page.",
   "mediaActions.deleteRequested": "Suppression demandée\u00a0: le média disparaîtra dans quelques instants.",
   "mediaActions.retryRequested": "Nouvel envoi demandé.",
@@ -540,7 +540,7 @@ export const fr = {
   "mediaError.videoTooLong":
     "La vidéo est trop longue à préparer\u00a0: raccourcissez-la ou réduisez sa qualité, puis importez-la de nouveau.",
   "mediaError.stillUsed":
-    "Ce média est encore utilisé. Retirez-le d'abord des écrans et des campagnes, même terminées, puis supprimez-le de nouveau. S'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
+    "Ce média est encore utilisé. Retirez-le d'abord des écrans et des campagnes, même terminées, puis supprimez-le de nouveau. S'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans.",
   "mediaError.beingDeleted": "Ce média est en cours de suppression.",
   "mediaError.nameInvalid":
     "Le nom du média contient un caractère invisible non accepté\u00a0: renommez le fichier, puis importez-le de nouveau.",
@@ -844,7 +844,7 @@ export const fr = {
   "mediaPlace.screen": "l'écran « {name} »",
   "mediaPlace.campaign": "la campagne « {name} »",
   "mediaPlace.express": "la diffusion express du {date}",
-  "mediaPlace.expressEnded": "la diffusion express du {date} (terminée)",
+  "mediaPlace.expressEnded": "la diffusion express du {date} (terminée, pas encore retirée des écrans)",
 
   // --- Diffusion express (T16b3) ------------------------------------------------------
   "meta.express": "Diffusion express — Tevee Screens",

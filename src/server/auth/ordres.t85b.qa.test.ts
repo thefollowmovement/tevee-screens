@@ -203,8 +203,19 @@ describe("QA T85b : ordre stable à égalité", () => {
     expect(deNous(await f.data.campaigns.list(f.ctx.a))).toEqual(attendu);
     expect(deNous(await f.data.expressBroadcasts.list(f.ctx.a))).toEqual(attendu);
     // « Où ce média est utilisé » : la plus ancienne d'abord.
-    const usage = (await f.data.media.usage(f.ctx.a, f.ids.mediaA)).filter((u) => u.kind === "express");
-    expect(deNous(usage)[0]).toBe("a-00");
+    // T112 : décision de Mehdi du 2026-12-25 — une diffusion terminée et retirée de Xibo n'y figure plus
+    // (elle ne bloque plus la suppression). Le temps de cette lecture, les diffusions du client A
+    // gardent un événement Xibo (pas encore retirées) : l'attente d'ordre est la même qu'avant.
+    const ofA = sql`${expressBroadcasts.clientId} = ${f.ids.A}`;
+    await db.execute(sql`UPDATE ${expressBroadcasts} SET xibo_event_id = 880000 + n FROM (
+      SELECT id AS bid, row_number() OVER (ORDER BY id) AS n FROM ${expressBroadcasts} WHERE ${ofA}) r WHERE ${expressBroadcasts.id} = r.bid`);
+    try {
+      const usage = (await f.data.media.usage(f.ctx.a, f.ids.mediaA)).filter((u) => u.kind === "express");
+      expect(usage.length).toBeGreaterThan(1);
+      expect(deNous(usage)[0]).toBe("a-00");
+    } finally {
+      await db.execute(sql`UPDATE ${expressBroadcasts} SET xibo_event_id = NULL WHERE ${ofA}`);
+    }
   });
 
   it("la base ne garantit pas l'ordre sans l'identifiant (les données de ce test le montrent)", async () => {

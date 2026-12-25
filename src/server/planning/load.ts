@@ -250,13 +250,16 @@ export async function loadPlanningWeek(
   const [periods, broadcastAccess, media, expressJobs] = await Promise.all([
     data.expressBroadcasts.screenPeriods(ctx, ids),
     data.expressBroadcasts.accessInfo(ctx, ids),
-    data.media.list(ctx, { ids: [...new Set([...read, ...takenBack].map((b) => b.mediaId))] }),
+    // T112 : média supprimé (vide) ignoré ; la diffusion s'affiche « Visuel supprimé ».
+    data.media.list(ctx, { ids: [...new Set([...read, ...takenBack].flatMap((b) => (b.mediaId === null ? [] : [b.mediaId])))] }),
     data.expressBroadcasts.latestSyncJobs(ctx, ids),
   ]);
   const lingering = stoppedNow.filter((b) => mayLinger(b, expressJobs.get(b.id)));
   const mediaName = new Map(media.map((m) => [m.id, m.name]));
   const expressName = (b: Pick<ExpressBroadcast, "mediaId">) =>
-    translate(locale, "planning.expressName", { name: mediaName.get(b.mediaId) ?? translate(locale, "express.mediaGone") });
+    translate(locale, "planning.expressName", {
+      name: (b.mediaId !== null ? mediaName.get(b.mediaId) : undefined) ?? translate(locale, "express.mediaGone"),
+    });
   for (const b of lingering) {
     // Écrans repris compris : le passage y est encore tant qu'il n'est pas retiré.
     for (const p of periods.get(b.id) ?? []) addNow(p.screenId, { sourceId: b.id, name: expressName(b), level: "express", sure: false });

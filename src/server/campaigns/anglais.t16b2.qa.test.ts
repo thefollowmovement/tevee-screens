@@ -415,12 +415,13 @@ describe("QA T16b2 : noms saisis jamais traduits ni abîmés", () => {
       endsAt: new Date("2026-10-25T03:00:00Z"),
       status: "active",
     });
-    expect(plain(first)).toBe("express broadcast of Oct 25, 2026, 2:30 AM (summer time) (finished)");
+    // T112 : décision de Mehdi du 2026-12-25 (une diffusion finie qui bloque n'est pas encore retirée des écrans).
+    expect(plain(first)).toBe("express broadcast of Oct 25, 2026, 2:30 AM (summer time) (finished, not yet removed from screens)");
     expect(plain(second)).toBe("express broadcast of Oct 25, 2026, 2:30 AM (winter time)");
     for (const status of ["cancelled", "failed"]) {
       expect(
         describeUsageIn("en", { kind: "express", id: "e", startsAt: new Date("2026-03-29T01:00:00Z"), endsAt: new Date(), status }),
-      ).toMatch(/Mar 29, 2026, 3:00\sAM \(finished\)$/);
+      ).toMatch(/Mar 29, 2026, 3:00\sAM \(finished, not yet removed from screens\)$/);
     }
     expectCleanEnglish(first);
   });
@@ -431,14 +432,15 @@ describe("QA T16b2 : noms saisis jamais traduits ni abîmés", () => {
       { kind: "campaign", id: "c", name: "L'apéro" },
       { kind: "express", id: "e", startsAt: new Date("2026-11-27T17:00:00Z"), endsAt: new Date("2026-11-27T18:00:00Z"), status: "ended" },
     ]);
+    // T112 : décision de Mehdi du 2026-12-25 (libellé et fin du texte de la diffusion express).
     expect(error.placesIn("en").map(plain)).toEqual([
       "screen “Vitrine”",
       "campaign “L'apéro”",
-      "express broadcast of Nov 27, 2026, 6:00 PM (finished)",
+      "express broadcast of Nov 27, 2026, 6:00 PM (finished, not yet removed from screens)",
     ]);
-    expect(error.places).toEqual(["l'écran « Vitrine »", "la campagne « L'apéro »", "la diffusion express du 27 novembre 2026 à 18:00 (terminée)"]);
+    expect(error.places).toEqual(["l'écran « Vitrine »", "la campagne « L'apéro »", "la diffusion express du 27 novembre 2026 à 18:00 (terminée, pas encore retirée des écrans)"]);
     expect(error.message).toBe(
-      "Ce média est encore utilisé\u00a0: l'écran « Vitrine », la campagne « L'apéro », la diffusion express du 27 novembre 2026 à 18:00 (terminée). Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
+      "Ce média est encore utilisé\u00a0: l'écran « Vitrine », la campagne « L'apéro », la diffusion express du 27 novembre 2026 à 18:00 (terminée, pas encore retirée des écrans). Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans.",
     );
     expect(new MediaInUseError([]).placesIn("en")).toEqual([]);
   });

@@ -88,7 +88,7 @@ export default async function DiffusionExpressPage() {
         ) : (
           <ul aria-label={t("express.nowListLabel")} className="flex flex-col gap-3">
             {active.map((b) => (
-              <BroadcastLine key={b.id} b={b} thumbnail={thumbnails.get(b.mediaId) ?? null} espaceClientId={espaceClientId} locale={locale} t={t} />
+              <BroadcastLine key={b.id} b={b} thumbnail={(b.mediaId !== null ? thumbnails.get(b.mediaId) : undefined) ?? null} espaceClientId={espaceClientId} locale={locale} t={t} />
             ))}
           </ul>
         )}
@@ -101,7 +101,7 @@ export default async function DiffusionExpressPage() {
           </h2>
           <ul aria-label={t("express.historyTitle")} className="flex flex-col gap-3">
             {history.map((b) => (
-              <BroadcastLine key={b.id} b={b} thumbnail={thumbnails.get(b.mediaId) ?? null} espaceClientId={espaceClientId} locale={locale} t={t} />
+              <BroadcastLine key={b.id} b={b} thumbnail={(b.mediaId !== null ? thumbnails.get(b.mediaId) : undefined) ?? null} espaceClientId={espaceClientId} locale={locale} t={t} />
             ))}
           </ul>
         </section>

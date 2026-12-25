@@ -13,14 +13,17 @@ const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
 const express = (startsAt: Date | string, status = "ended"): MediaUsage =>
   ({ kind: "express", id: "e", startsAt: new Date(startsAt), endsAt: new Date(new Date(startsAt).getTime() + HOUR), status }) as MediaUsage;
 
-/** Texte d'avant T46, recalculé ici sans passer par le code testé. */
+/**
+ * Texte d'avant T46, recalculé ici sans passer par le code testé.
+ * T112 : décision de Mehdi du 2026-12-25 — libellé « (terminée, pas encore retirée des écrans) » au lieu de « (terminée) ».
+ */
 const oldFrench = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit",
 });
 const before = (locale: Locale, date: Date) =>
   locale === "fr"
-    ? `la diffusion express du ${oldFrench.format(date)} (terminée)`
-    : `express broadcast of ${formatDateTime("en", date)} (finished)`;
+    ? `la diffusion express du ${oldFrench.format(date)} (terminée, pas encore retirée des écrans)`
+    : `express broadcast of ${formatDateTime("en", date)} (finished, not yet removed from screens)`;
 
 describe("T46 — heure répétée d'octobre dans le refus de suppression", () => {
   it.each([
@@ -36,9 +39,9 @@ describe("T46 — heure répétée d'octobre dans le refus de suppression", () =
     ["2027-03-28T01:00:00Z", "28 mars 2027 à 03:00", "Mar 28, 2027, 3:00 AM"],
   ])("%s", (startsAt, fr, en) => {
     expect(plain(describeUsage(express(startsAt, "active")))).toBe(`la diffusion express du ${fr}`);
-    expect(plain(describeUsage(express(startsAt)))).toBe(`la diffusion express du ${fr} (terminée)`);
+    expect(plain(describeUsage(express(startsAt)))).toBe(`la diffusion express du ${fr} (terminée, pas encore retirée des écrans)`);
     expect(plain(describeUsageIn("en", express(startsAt, "active")))).toBe(`express broadcast of ${en}`);
-    expect(plain(describeUsageIn("en", express(startsAt)))).toBe(`express broadcast of ${en} (finished)`);
+    expect(plain(describeUsageIn("en", express(startsAt)))).toBe(`express broadcast of ${en} (finished, not yet removed from screens)`);
   });
 
   it("toutes les heures d'une année : seules les deux heures répétées changent, le reste est identique octet pour octet", () => {
@@ -55,7 +58,7 @@ describe("T46 — heure répétée d'octobre dans le refus de suppression", () =
   it.each(["2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z"])("refus enregistré par le worker (%s) : reconnu par la page, dans les deux langues", (startsAt) => {
     const usage = [{ kind: "screen", id: "s", name: "Vitrine" } as MediaUsage, express(startsAt)];
     const stored = mediaInUseText(usage);
-    expect(stored).toContain(startsAt.includes("T00") ? "02:30 (heure d'été) (terminée). Retirez-le" : "02:30 (heure d'hiver) (terminée). Retirez-le");
+    expect(stored).toContain(startsAt.includes("T00") ? "02:30 (heure d'été) (terminée, pas encore retirée des écrans). Retirez-le" : "02:30 (heure d'hiver) (terminée, pas encore retirée des écrans). Retirez-le");
     expect(new MediaInUseError(usage).message).toBe(stored);
     const shown = clientMessageForJob({ type: "delete_media", error: stored } as Pick<Job, "type" | "error">);
     expect(shown).toBe(stored);

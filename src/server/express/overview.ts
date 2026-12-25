@@ -13,12 +13,18 @@ import {
 } from "./display";
 import { listExpressBroadcasts, type ExpressListItem, type ServiceOptions } from "./service";
 
-/** Visuel supprimé entre-temps (ne devrait pas arriver : un visuel utilisé ne se supprime pas). */
+/** Visuel supprimé (T112 : permis une fois toutes ses diffusions finies et retirées des écrans). */
 export const MEDIA_GONE = translate("fr", "express.mediaGone");
+
+/** Médias encore présents des diffusions (sans doublon ; un média supprimé, vide, est ignoré, T112). */
+function mediaIdsOf(rows: readonly { mediaId: string | null }[]): string[] {
+  return [...new Set(rows.flatMap((r) => (r.mediaId === null ? [] : [r.mediaId])))];
+}
 
 export interface ExpressView {
   id: string;
-  mediaId: string;
+  /** Vide : visuel supprimé après la fin de la diffusion (T112) ; `mediaName` dit alors « Visuel supprimé ». */
+  mediaId: string | null;
   mediaName: string;
   /**
    * Noms des écrans de la diffusion visibles par le client (ordre
@@ -77,7 +83,7 @@ export async function expressOverview(
   const all = [...list.current, ...list.upcoming, ...list.recent];
   const [screens, media, jobs, access] = await Promise.all([
     data.screens.list(ctx),
-    data.media.list(ctx, { ids: [...new Set(all.map((b) => b.mediaId))] }),
+    data.media.list(ctx, { ids: mediaIdsOf(all) }),
     data.expressBroadcasts.latestSyncJobs(
       ctx,
       all.map((b) => b.id),
@@ -96,7 +102,7 @@ export async function expressOverview(
     return {
       id: b.id,
       mediaId: b.mediaId,
-      mediaName: mediaName.get(b.mediaId) ?? mediaGone,
+      mediaName: (b.mediaId !== null ? mediaName.get(b.mediaId) : undefined) ?? mediaGone,
       screenNames: b.screenIds
         .map((id) => screenName.get(id))
         .filter((name): name is string => name !== undefined)
@@ -149,13 +155,13 @@ export async function expressReplacementPreview(
   if (replacements.length === 0) return [];
   const [screens, media] = await Promise.all([
     data.screens.list(ctx),
-    data.media.list(ctx, { ids: [...new Set(replacements.map((r) => r.mediaId))] }),
+    data.media.list(ctx, { ids: mediaIdsOf(replacements) }),
   ]);
   const screenName = new Map(screens.map((s) => [s.id, s.name]));
   const mediaName = new Map(media.map((m) => [m.id, m.name]));
   return replacements.map((r) => ({
     id: r.broadcastId,
-    mediaName: mediaName.get(r.mediaId) ?? mediaGone,
+    mediaName: (r.mediaId !== null ? mediaName.get(r.mediaId) : undefined) ?? mediaGone,
     screenIds: r.screenIds.filter((id) => screenName.has(id)),
     screenNames: r.screenIds
       .map((id) => screenName.get(id))
