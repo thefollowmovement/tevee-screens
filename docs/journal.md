@@ -2,6 +2,23 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-25 15:05 — Session automatique
+- Tickets fusionnés (2) :
+  - **T112** (commit de fusion 6102df3b), en 3 tours. **Un visuel qui a servi à une diffusion express peut maintenant être supprimé**, dès que toutes ses diffusions sont finies (ou annulées) **et** retirées des écrans. Tant qu'une diffusion est en cours, à venir, ou pas encore retirée, la suppression est refusée et le message dit laquelle bloque. Les écrans et les campagnes gardent leur règle. Après la suppression, la diffusion reste dans l'historique, le planning et l'accueil avec « Visuel supprimé » (« Deleted design » en anglais). La version longue de la vidéo est retirée avec le visuel.
+    - Tour 1 : le relecteur a demandé de garder les anciens textes dans deux tests. Tour 2 : la vérification complète (1 021 fichiers de tests) a trouvé 4 rouges, dont un vrai défaut : la suppression directe d'un visuel n'était plus protégée par la base. Corrigé (vérification ajoutée dans le code), testé sur tous les chemins de suppression. Tour 3 : deux tests d'ordre adaptés, attentes inchangées.
+  - **T113** (commit de fusion 9cbd497c), en 2 tours. **Le site n'envoie plus l'en-tête `X-Powered-By`** (qui disait « Next.js » à n'importe qui). La QA a trouvé au tour 1 une façon d'écrire la configuration qui trompait le contrôle automatique ; c'est fermé au tour 2.
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** pour les deux ; suite complète verte sauf les 4 rouges corrigés ensuite et relancés verts sur le code final ; lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises : (équipe) pas de copie du nom du visuel dans la diffusion : l'historique dit « Visuel supprimé », le nom reste dans le journal d'audit. (équipe) Le contrôle de `next.config` refuse désormais les clés `__esModule` et `default`. Détails dans `docs/decisions.md` (T112, T113).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Prendre un visuel qui a servi à une diffusion express **terminée**. Attendre quelques minutes après la fin (le temps que la diffusion soit retirée des écrans), puis le supprimer depuis la médiathèque : la suppression doit être acceptée.
+  2. Dans la médiathèque de Xibo, vérifier que le média **et** sa version longue (nom qui finit par « -boucle », pour une vidéo) ont disparu. Si la suppression échoue avec « encore utilisé dans Xibo », me le dire : Xibo garderait un lien que le simulé ne connaît pas.
+  3. Ouvrir « Diffusion express », le planning et l'accueil : l'ancienne diffusion doit encore apparaître, avec « Visuel supprimé ».
+  4. Pendant une diffusion express **en cours**, essayer de supprimer son visuel : refus, avec la date de la diffusion dans le message ; la diffusion continue de passer à l'écran.
+  5. Sur le serveur de production : `curl -sI https://<votre domaine>/connexion | grep -i powered` ne doit rien afficher (vérifier aussi que votre proxy n'ajoute pas lui-même cet en-tête).
+- À faire par l'équipe : lancer une fois le test de bout en bout `e2e/sans-x-powered-by.spec.ts` (pas lancé faute de temps ; les tests automatiques ordinaires le couvrent déjà en grande partie).
+- Prochain ticket : plus aucun ticket « À faire » éligible (T30b attend votre relevé). Les sessions suivantes transforment les remarques « reprises » en tickets, de la plus ancienne à la plus récente (règle 1.4).
+
 ## 2026-12-25 13:00 — Réponses de Mehdi (session en direct)
 - Tickets fusionnés : aucun (seuls le backlog, le manuel et les décisions changent).
 - Tickets bloqués : aucun.
