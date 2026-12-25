@@ -518,6 +518,16 @@ export function mediaRepository(db: Database) {
     async delete(ctx: AccessContext, id: string): Promise<void> {
       await db.transaction(async (tx) => {
         const existing = await findVisibleMedia(tx, ctx, id);
+        // T112 : la clé des diffusions express ne retient plus le média (ON DELETE SET NULL) :
+        // sous verrou, une diffusion pas encore finie et retirée de Xibo refuse toujours la
+        // suppression (n'importe quel restaurant du client ; aucun endroit nommé).
+        await tx.select({ id: media.id }).from(media).where(eq(media.id, existing.id)).for("update");
+        const [live] = await tx
+          .select({ id: expressBroadcasts.id })
+          .from(expressBroadcasts)
+          .where(and(eq(expressBroadcasts.mediaId, existing.id), expressNotRemoved))
+          .limit(1);
+        if (live) throw new ValidationError({ key: "mediaError.stillUsed" });
         // T19a : sa version longue (vidéo répétée) aussi doit d'abord être retirée de Xibo.
         if (existing.xiboMediaId !== null || existing.loopXiboMediaId !== null) {
           throw new ValidationError(

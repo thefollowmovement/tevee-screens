@@ -416,12 +416,12 @@ describe("QA T16b2 : noms saisis jamais traduits ni abîmés", () => {
       status: "active",
     });
     // T112 : décision de Mehdi du 2026-12-25 (une diffusion finie qui bloque n'est pas encore retirée des écrans).
-    expect(plain(first)).toBe("express broadcast of Oct 25, 2026, 2:30 AM (summer time) (finished, not yet removed from the screens)");
+    expect(plain(first)).toBe("express broadcast of Oct 25, 2026, 2:30 AM (summer time) (finished, not yet removed from screens)");
     expect(plain(second)).toBe("express broadcast of Oct 25, 2026, 2:30 AM (winter time)");
     for (const status of ["cancelled", "failed"]) {
       expect(
         describeUsageIn("en", { kind: "express", id: "e", startsAt: new Date("2026-03-29T01:00:00Z"), endsAt: new Date(), status }),
-      ).toMatch(/Mar 29, 2026, 3:00\sAM \(finished, not yet removed from the screens\)$/);
+      ).toMatch(/Mar 29, 2026, 3:00\sAM \(finished, not yet removed from screens\)$/);
     }
     expectCleanEnglish(first);
   });
@@ -436,7 +436,7 @@ describe("QA T16b2 : noms saisis jamais traduits ni abîmés", () => {
     expect(error.placesIn("en").map(plain)).toEqual([
       "screen “Vitrine”",
       "campaign “L'apéro”",
-      "express broadcast of Nov 27, 2026, 6:00 PM (finished, not yet removed from the screens)",
+      "express broadcast of Nov 27, 2026, 6:00 PM (finished, not yet removed from screens)",
     ]);
     expect(error.places).toEqual(["l'écran « Vitrine »", "la campagne « L'apéro »", "la diffusion express du 27 novembre 2026 à 18:00 (terminée, pas encore retirée des écrans)"]);
     expect(error.message).toBe(

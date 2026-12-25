@@ -156,7 +156,7 @@ describe("T112 QA — plusieurs diffusions, une seule bloque", () => {
     const error = await refused(media.id);
     expect(error.places.map(plain)).toEqual([`la diffusion express du 7 novembre 2026 à 10:00 ${NOT_REMOVED}`]);
     expect(error.placesIn("en").map(plain)).toEqual([
-      "express broadcast of Nov 7, 2026, 10:00 AM (finished, not yet removed from the screens)",
+      "express broadcast of Nov 7, 2026, 10:00 AM (finished, not yet removed from screens)",
     ]);
 
     // Le retrait finit par réussir (relance) : plus rien ne bloque.
@@ -219,7 +219,7 @@ describe("T112 QA — heure répétée d'octobre", () => {
     const error = await refused(media.id);
     expect(error.places.map(plain)).toEqual([`la diffusion express du 25 octobre 2026 à 02:15 (heure d'hiver) ${NOT_REMOVED}`]);
     expect(error.placesIn("en").map(plain)).toEqual([
-      "express broadcast of Oct 25, 2026, 2:15 AM (winter time) (finished, not yet removed from the screens)",
+      "express broadcast of Oct 25, 2026, 2:15 AM (winter time) (finished, not yet removed from screens)",
     ]);
     await b.handle.db.update(expressBroadcasts).set({ xiboEventId: null }).where(eq(expressBroadcasts.id, row.id));
     await deletedForGood(media);

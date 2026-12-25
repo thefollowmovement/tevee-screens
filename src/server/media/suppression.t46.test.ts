@@ -23,7 +23,7 @@ const oldFrench = new Intl.DateTimeFormat("fr-FR", {
 const before = (locale: Locale, date: Date) =>
   locale === "fr"
     ? `la diffusion express du ${oldFrench.format(date)} (terminée, pas encore retirée des écrans)`
-    : `express broadcast of ${formatDateTime("en", date)} (finished, not yet removed from the screens)`;
+    : `express broadcast of ${formatDateTime("en", date)} (finished, not yet removed from screens)`;
 
 describe("T46 — heure répétée d'octobre dans le refus de suppression", () => {
   it.each([
@@ -41,7 +41,7 @@ describe("T46 — heure répétée d'octobre dans le refus de suppression", () =
     expect(plain(describeUsage(express(startsAt, "active")))).toBe(`la diffusion express du ${fr}`);
     expect(plain(describeUsage(express(startsAt)))).toBe(`la diffusion express du ${fr} (terminée, pas encore retirée des écrans)`);
     expect(plain(describeUsageIn("en", express(startsAt, "active")))).toBe(`express broadcast of ${en}`);
-    expect(plain(describeUsageIn("en", express(startsAt)))).toBe(`express broadcast of ${en} (finished, not yet removed from the screens)`);
+    expect(plain(describeUsageIn("en", express(startsAt)))).toBe(`express broadcast of ${en} (finished, not yet removed from screens)`);
   });
 
   it("toutes les heures d'une année : seules les deux heures répétées changent, le reste est identique octet pour octet", () => {

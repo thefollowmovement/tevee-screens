@@ -179,8 +179,8 @@ describe("T112 — quelles diffusions bloquent la suppression", () => {
       "la diffusion express du 26 novembre 2026 à 13:00 (terminée, pas encore retirée des écrans)",
     ]);
     expect(error.placesIn("en").map(plain)).toEqual([
-      "express broadcast of Nov 26, 2026, 10:00 AM (finished, not yet removed from the screens)",
-      "express broadcast of Nov 26, 2026, 1:00 PM (finished, not yet removed from the screens)",
+      "express broadcast of Nov 26, 2026, 10:00 AM (finished, not yet removed from screens)",
+      "express broadcast of Nov 26, 2026, 1:00 PM (finished, not yet removed from screens)",
     ]);
   });
 

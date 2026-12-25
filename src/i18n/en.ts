@@ -805,7 +805,7 @@ export const en: Dictionary = {
   "mediaPlace.screen": "screen “{name}”",
   "mediaPlace.campaign": "campaign “{name}”",
   "mediaPlace.express": "express broadcast of {date}",
-  "mediaPlace.expressEnded": "express broadcast of {date} (finished, not yet removed from the screens)",
+  "mediaPlace.expressEnded": "express broadcast of {date} (finished, not yet removed from screens)",
 
   // --- Express broadcast (T16b3) ----------------------------------------------------------
   "meta.express": "Express broadcast — Tevee Screens",

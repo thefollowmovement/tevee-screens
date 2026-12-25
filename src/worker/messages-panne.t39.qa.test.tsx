@@ -421,7 +421,7 @@ describe("QA T39 tour 2 — supprimer un média encore utilisé : refus immédia
   const CASES: [string, Place, { fr: string; en: string }][] = [
     ["sur un écran", "screen", { fr: "L'écran « Screen 1 »", en: "Screen “Screen 1”" }],
     ["dans une campagne", "campaign", { fr: "La campagne « Promo 1 »", en: "Campaign “Promo 1”" }],
-    ["dans une diffusion express terminée", "express", { fr: "La diffusion express du 27 novembre 2026 à 18:00 (terminée, pas encore retirée des écrans)", en: "Express broadcast of Nov 27, 2026, 6:00 PM (finished, not yet removed from the screens)" }],
+    ["dans une diffusion express terminée", "express", { fr: "La diffusion express du 27 novembre 2026 à 18:00 (terminée, pas encore retirée des écrans)", en: "Express broadcast of Nov 27, 2026, 6:00 PM (finished, not yet removed from screens)" }],
   ];
 
   it.each(CASES)("%s : même règle partout, endroit nommé, aucun conseil impossible, média intact", async (_name, place, expected) => {
