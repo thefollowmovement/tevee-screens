@@ -122,7 +122,7 @@ BACKUP_KEEP_DAYS=30
 ## 5. Installer, mettre la base à jour, construire
 
 ```bash
-npm ci                # jamais « npm ci --omit=dev » : le worker ne démarrerait plus
+npm ci                # jamais « npm ci --omit=dev » : npm run build a besoin des outils de développement
 npm run db:migrate    # crée les tables
 npm run build
 ```
@@ -180,7 +180,7 @@ User=tevee
 Group=tevee
 WorkingDirectory=/srv/tevee/app
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/node --env-file=.env.local --conditions=react-server --import tsx src/worker/index.ts
+ExecStart=/usr/bin/node --conditions=react-server --env-file=.env.local --import tsx src/worker/index.ts
 Restart=always
 RestartSec=10
 KillMode=mixed
@@ -190,7 +190,7 @@ TimeoutStopSec=20min
 WantedBy=multi-user.target
 ```
 
-- L'application lit `.env.local` toute seule ; le worker le lit grâce à `--env-file`.
+- L'application lit `.env.local` toute seule ; le worker le lit grâce à `--env-file`. C'est la commande de `npm run worker`, lancée sans npm (npm ne transmet pas toujours l'ordre d'arrêt), à une différence près : `--env-file` au lieu de `--env-file-if-exists`, pour que le service refuse de démarrer si `.env.local` manque au lieu de tourner sans réglages.
 - `-H 127.0.0.1` : l'application n'est joignable que par nginx, pas directement depuis internet.
 - `TimeoutStopSec=20min` : à l'arrêt, le worker finit la tâche en cours. Préparer puis envoyer une grosse vidéo peut prendre plus d'un quart d'heure. D'habitude, l'arrêt prend quelques secondes.
 - Un seul worker par base : un deuxième s'arrête tout de suite.
@@ -292,7 +292,7 @@ User=tevee
 Group=tevee
 WorkingDirectory=/srv/tevee/app
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/node --env-file=.env.local --conditions=react-server --import tsx scripts/backup.ts
+ExecStart=/usr/bin/node --conditions=react-server --env-file=.env.local --import tsx scripts/backup.ts
 Nice=10
 ```
 
@@ -577,7 +577,7 @@ Le premier réflexe est de lire le journal : `sudo journalctl -u tevee-app -n 50
 | « Configuration invalide, le serveur ne démarre pas » | La suite de la ligne dit quelle valeur de `.env.local` corriger. |
 | « Un autre worker tourne déjà sur cette base » | Un worker a été lancé à la main, ou l'ancien finit sa tâche. Arrêtez celui qui est en trop. |
 | « Impossible de vérifier qu'aucun autre worker ne tourne sur cette base » | Le worker n'arrive pas à joindre PostgreSQL : `systemctl status postgresql`, puis vérifiez `DATABASE_URL`. Il se relance seul toutes les 10 secondes. |
-| Le worker ne trouve pas `tsx` | Les outils ont été installés avec `--omit=dev` : relancez `npm ci`. |
+| Le worker ou la sauvegarde ne trouve pas `tsx` (« Cannot find package 'tsx' ») | Les dépendances ne sont pas installées, ou le service ne tourne pas dans `/srv/tevee/app` (ligne `WorkingDirectory`) : relancez `npm ci` dans `/srv/tevee/app`. |
 | Page « 502 Bad Gateway » | nginx marche, mais pas l'application : lisez le journal de `tevee-app`. |
 | Erreur « 413 » pendant l'envoi d'un média | `client_max_body_size` manque ou est trop petit dans nginx. |
 | « Envoi refusé par sécurité » pendant l'envoi d'un média | Vérifiez les lignes `Host` et `X-Forwarded-Host` de nginx. |
