@@ -105,11 +105,11 @@ async function main() {
         { id: ID.mediaC, clientId: ID.client, name: QA_LONG.mediaC, type: "image", sizeBytes: 380_000, mimeType: "image/png", xiboMediaId: 9603, width: 1080, height: 1920 },
       ]);
       const itemsA = [
-        { id: "e2e-item-qa-longs-1", mediaId: ID.mediaA, durationSeconds: 10 },
-        { id: "e2e-item-qa-longs-2", mediaId: ID.mediaB, durationSeconds: 15 },
-        { id: "e2e-item-qa-longs-3", mediaId: ID.mediaC, durationSeconds: 20 },
+        { id: "e2e-item-qa-longs-1", mediaId: ID.mediaA, durationSeconds: 10, xiboWidgetId: 9801 },
+        { id: "e2e-item-qa-longs-2", mediaId: ID.mediaB, durationSeconds: 15, xiboWidgetId: 9802 },
+        { id: "e2e-item-qa-longs-3", mediaId: ID.mediaC, durationSeconds: 20, xiboWidgetId: 9803 },
       ];
-      const itemsB = [{ id: "e2e-item-qa-longs-4", mediaId: ID.mediaC, durationSeconds: 10 }];
+      const itemsB = [{ id: "e2e-item-qa-longs-4", mediaId: ID.mediaC, durationSeconds: 10, xiboWidgetId: 9811 }];
       const published = (items: typeof itemsA) =>
         items.map((i) => ({ itemId: i.id, mediaId: i.mediaId, durationSeconds: i.durationSeconds, fromAt: null, toAt: null }));
       await tx.insert(screens).values([
@@ -177,8 +177,8 @@ async function main() {
         finishedAt: new Date(now.getTime() - 2 * hour),
       });
       await tx.insert(screenItems).values([
-        ...itemsA.map((i, position) => ({ ...i, screenId: ID.screenA, position, xiboWidgetId: 9801 + position })),
-        ...itemsB.map((i, position) => ({ ...i, screenId: ID.screenB, position, xiboWidgetId: 9811 + position })),
+        ...itemsA.map((i, position) => ({ ...i, screenId: ID.screenA, position })),
+        ...itemsB.map((i, position) => ({ ...i, screenId: ID.screenB, position })),
       ]);
       await tx.insert(campaigns).values([
         { id: "e2e-campaign-qa-longs-live", clientId: ID.client, name: QA_LONG.campaignLive, frequency: "daily", allDay: true, startDate: addDays(today, -10), mode: "rotation" },

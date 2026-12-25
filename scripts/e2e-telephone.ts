@@ -99,8 +99,8 @@ async function main() {
       const published = (items: { id: string; mediaId: string; durationSeconds: number }[]) =>
         items.map((i) => ({ itemId: i.id, mediaId: i.mediaId, durationSeconds: i.durationSeconds, fromAt: null, toAt: null }));
       const comptoirItems = [
-        { id: "e2e-item-petit-zinc-1", mediaId: TEL.mediaMenu, durationSeconds: 10 },
-        { id: "e2e-item-petit-zinc-2", mediaId: TEL.mediaPlat, durationSeconds: 15 },
+        { id: "e2e-item-petit-zinc-1", mediaId: TEL.mediaMenu, durationSeconds: 10, xiboWidgetId: 9301 },
+        { id: "e2e-item-petit-zinc-2", mediaId: TEL.mediaPlat, durationSeconds: 15, xiboWidgetId: 9302 },
       ];
       await tx.insert(screens).values([
         {
@@ -137,7 +137,7 @@ async function main() {
         },
       ]);
       await tx.insert(screenItems).values([
-        ...comptoirItems.map((i, position) => ({ ...i, screenId: TEL.screenComptoir, position, xiboWidgetId: 9301 + position })),
+        ...comptoirItems.map((i, position) => ({ ...i, screenId: TEL.screenComptoir, position })),
         { id: "e2e-item-petit-zinc-3", screenId: TEL.screenSalle, mediaId: TEL.mediaDessert, position: 0, durationSeconds: 10, xiboWidgetId: 9303 },
       ]);
       await tx.insert(campaigns).values([

@@ -64,6 +64,7 @@ const JPEG = Buffer.from(
 /** Un client avec un restaurant, un écran préparé et un design prêt (déjà dans Xibo). */
 async function simpleClient(
   tx: Tx,
+  now: Date,
   c: { key: string; name: string; city: string; active?: boolean; screenName: string; mediaId: string; mediaName: string; thumbnailPath?: string; xibo: number },
 ): Promise<StoredFile> {
   await tx.insert(clients).values({ id: `e2e-client-${c.key}`, name: c.name, city: c.city, active: c.active ?? true });
@@ -80,10 +81,10 @@ async function simpleClient(
     xiboCampaignId: c.xibo + 5,
     online: true,
     mediaStatus: "up_to_date",
-    lastSeenAt: new Date(),
+    lastSeenAt: now,
   });
   // Préparation réussie hier : sans elle, l'écran est « pas encore prêt » et refuse toute campagne.
-  const preparedAt = new Date(Date.now() - 24 * 3_600_000);
+  const preparedAt = new Date(now.getTime() - 24 * 3_600_000);
   await tx.insert(jobs).values({
     id: `e2e-job-${c.key}-preparation`,
     clientId: `e2e-client-${c.key}`,
@@ -111,14 +112,14 @@ async function simpleClient(
 }
 
 /** Campagne « tous les jours, toute la journée » depuis 10 jours : en diffusion quelle que soit l'heure du test. */
-async function alwaysOnCampaign(tx: Tx, c: { id: string; key: string; name: string; mediaId: string; status: "active" | "paused" }) {
+async function alwaysOnCampaign(tx: Tx, now: Date, c: { id: string; key: string; name: string; mediaId: string; status: "active" | "paused" }) {
   await tx.insert(campaigns).values({
     id: c.id,
     clientId: `e2e-client-${c.key}`,
     name: c.name,
     frequency: "daily",
     allDay: true,
-    startDate: addDays(parisDayOf(new Date()), -10),
+    startDate: addDays(parisDayOf(now), -10),
     mode: "rotation",
     status: c.status,
   });
@@ -126,7 +127,12 @@ async function alwaysOnCampaign(tx: Tx, c: { id: string; key: string; name: stri
   await tx.insert(campaignScreens).values({ campaignId: c.id, screenId: `e2e-screen-${c.key}` });
 }
 
-/** Écrit toutes les données des parcours ; rend les fichiers à poser sur le disque. */
+/**
+ * Écrit toutes les données des parcours ; rend les fichiers à poser sur le
+ * disque. Toutes les dates écrites se calent sur `now` (T116) : aucune aide
+ * ne relit l'horloge. Seules les colonnes de suivi que la base remplit seule
+ * (`created_at`, `updated_at` laissés vides ici) gardent l'heure de la base.
+ */
 export async function remplirParcours(tx: Tx, hash: string, now: Date = new Date()): Promise<StoredFile[]> {
   const files: StoredFile[] = [{ relative: VERRIERE_THUMBNAIL, content: JPEG }];
   const account = async (u: { id: string; email: string; name: string; clientId: string | null; locale?: "fr" | "en" }) => {
@@ -137,19 +143,19 @@ export async function remplirParcours(tx: Tx, hash: string, now: Date = new Date
 
   // Formulaire de campagne.
   const VERRIERE_MEDIA = "0e2e0000-0000-4000-8000-0000000000e1";
-  files.push(await simpleClient(tx, { key: "verriere", name: "La Verrière", city: "Lille", screenName: "Grande salle", mediaId: VERRIERE_MEDIA, mediaName: "Brunch du dimanche", thumbnailPath: VERRIERE_THUMBNAIL, xibo: 80100 }));
+  files.push(await simpleClient(tx, now, { key: "verriere", name: "La Verrière", city: "Lille", screenName: "Grande salle", mediaId: VERRIERE_MEDIA, mediaName: "Brunch du dimanche", thumbnailPath: VERRIERE_THUMBNAIL, xibo: 80100 }));
   await account({ id: "e2e-user-verriere-fr", email: "gerant@laverriere.example.com", name: "Gérant de La Verrière", clientId: "e2e-client-verriere" });
   await account({ id: "e2e-user-verriere-en", email: "manager@laverriere.example.com", name: "La Verrière manager", clientId: "e2e-client-verriere", locale: "en" });
 
   for (const [i, format] of FORMATS.entries()) {
-    await alwaysOnCampaign(tx, { id: `e2e-campaign-verriere-pause-${format}`, key: "verriere", name: `Goûter ${format}`, mediaId: VERRIERE_MEDIA, status: "paused" });
+    await alwaysOnCampaign(tx, now, { id: `e2e-campaign-verriere-pause-${format}`, key: "verriere", name: `Goûter ${format}`, mediaId: VERRIERE_MEDIA, status: "paused" });
 
     // Client à désactiver puis réactiver.
     const nino = `nino-${format}`;
     const ninoMedia = `0e2e0000-0000-4000-8000-0000000000e${2 + i}`;
-    files.push(await simpleClient(tx, { key: nino, name: `Chez Nino ${format}`, city: "Nice", screenName: "Four à pizza", mediaId: ninoMedia, mediaName: "Pizza du jour", xibo: 80200 + i * 100 }));
+    files.push(await simpleClient(tx, now, { key: nino, name: `Chez Nino ${format}`, city: "Nice", screenName: "Four à pizza", mediaId: ninoMedia, mediaName: "Pizza du jour", xibo: 80200 + i * 100 }));
     await account({ id: `e2e-user-${nino}`, email: `nino.${format}@cheznino.example.com`, name: "Nino", clientId: `e2e-client-${nino}` });
-    await alwaysOnCampaign(tx, { id: `e2e-campaign-${nino}`, key: nino, name: "Pizza à emporter", mediaId: ninoMedia, status: "active" });
+    await alwaysOnCampaign(tx, now, { id: `e2e-campaign-${nino}`, key: nino, name: "Pizza à emporter", mediaId: ninoMedia, status: "active" });
     await tx.insert(expressBroadcasts).values({
       id: `e2e-express-${nino}`,
       clientId: `e2e-client-${nino}`,
@@ -163,7 +169,7 @@ export async function remplirParcours(tx: Tx, hash: string, now: Date = new Date
 
     // Client désactivé, arrêt en échec sur son seul écran (Xibo en panne pendant la désactivation).
     const four = `vieux-four-${format}`;
-    files.push(await simpleClient(tx, {
+    files.push(await simpleClient(tx, now, {
       key: four,
       name: `Le Vieux Four ${format}`,
       city: "Metz",
