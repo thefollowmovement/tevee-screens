@@ -53,14 +53,21 @@ const ID_XIBO = /xibo[A-Za-z]*Id:\s*(\d+)/g;
 const EMAIL = /["'`]([a-z0-9.+-]+@[a-z0-9.-]+)["'`]/gi;
 const IMAGE = /["'`]((?:screenshots|thumbnails)\/[^"'`]+)["'`]/g;
 /**
- * Identifiants Xibo écrits autrement qu'en nombre seul (T49, renforcé par
- * T116) : un nombre n'est admis que s'il est suivi (après d'éventuels blancs
- * ou retours à la ligne) d'une virgule, d'une accolade ou d'un crochet
- * fermant. `79000 + 1102` est donc signalé. Restent admis `null` et
+ * Identifiants Xibo écrits autrement qu'en valeur seule (T49, renforcé par
+ * T116). Seules valeurs admises : un nombre en chiffres, `null` ou
  * `b.xiboEventId` (recopie d'une valeur écrite en chiffres plus haut dans le
- * même script).
+ * même script), chacun **seul**, c'est-à-dire suivi (après d'éventuels blancs
+ * ou retours à la ligne) d'une virgule, d'une accolade ou d'un crochet
+ * fermant, ou de la fin du texte. `79000 + 1102`, `b.xiboEventId + 1` ou
+ * `null ?? 79000` sont donc signalés. La clé est reconnue aussi entre
+ * guillemets, apostrophes, accents graves ou crochets, avec des blancs ou des
+ * retours à la ligne entre la clé et les deux-points (`"xiboLayoutId":`,
+ * `[ "xiboLayoutId" ]:`, `` [`xiboLayoutId`]: ``). Limites d'une lecture du
+ * texte : un commentaire entre la clé et les deux-points, une propriété
+ * abrégée (`{ xiboLayoutId }`), une clé construite par gabarit ou une
+ * affectation (`o.xiboLayoutId = …`) ne sont pas vus.
  */
-const CONSTRUIT = /xibo[A-Za-z]*Id:\s*(?!\d+\s*[,}\]]|\d+\s*$|null\b|b\.xiboEventId\b)\S+/g;
+const CONSTRUIT = /xibo[A-Za-z]*Id[\s"'`\]]*:\s*(?!(?:\d+|null|b\.xiboEventId)\s*(?:[,}\]]|$))\S+/g;
 const construits = (texte: string) => [...texte.matchAll(CONSTRUIT)].map((m) => m[0]);
 const centaines = (t: string) => new Set([...valeurs(t, ID_XIBO)].map((n) => String(Math.floor(Number(n) / 100))));
 
