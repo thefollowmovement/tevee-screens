@@ -128,7 +128,7 @@ function invitationSenderFor(
     });
   } catch (error) {
     consoleLogger.warn(
-      `E-mails d'invitation DÉSACTIVÉS : ${logNamedError(error)} (le worker doit voir les mêmes BETTER_AUTH_URL et BETTER_AUTH_SECRET que l'application).`,
+      `E-mails d'invitation DÉSACTIVÉS\u00a0: ${logNamedError(error)} (le worker doit voir les mêmes BETTER_AUTH_URL et BETTER_AUTH_SECRET que l'application).`,
     );
     return undefined;
   }
