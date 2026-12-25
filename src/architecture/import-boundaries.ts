@@ -390,9 +390,15 @@ export function checkNextConfig(root: string): Violation[] {
 // faire relire le nouveau fichier par un humain (Mehdi), puis recopier ici la
 // nouvelle valeur. Voir docs/decisions.md (T06e).
 
-/** next.config autorisé, à l'identique (objet exporté, phases build et dev). */
+/**
+ * next.config autorisé, à l'identique (objet exporté, phases build et dev).
+ * `poweredByHeader: false` : seule exception ajoutée à T06e (T113, décision de
+ * Mehdi du 2026-12-25) ; exacte comme le reste, donc `true`, une autre valeur
+ * ou la clé absente sont refusés.
+ */
 export const NEXT_CONFIG_WHITELIST = {
   serverExternalPackages: ["@electric-sql/pglite"],
+  poweredByHeader: false,
   turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
 };
 /** `compilerOptions.paths` autorisé dans tsconfig.json ; `moduleSuffixes` et `rootDirs` absents. */
@@ -451,7 +457,7 @@ const SCRIPT_SHELL =
   "caractère interdit dans un script de package.json (guillemets ' \", barre oblique inverse \\, $, `, jokers * ? [ ], accolades { }, ou tout caractère hors ASCII imprimable : tabulation, retour à la ligne, espace insécable…) : npm passe la commande au shell, qui s'en sert pour recoller ou fabriquer un mot (`--im''port` devient `--import`) — écrire la commande en mots simples séparés par des espaces (voir docs/decisions.md, T110)";
 const CSS_DIRECTIVE = "@plugin / @config dans un fichier CSS : interdit (Tailwind exécute ces modules JavaScript pendant la compilation)";
 const DATA_ONLY =
-  "un fichier de configuration doit rester une simple déclaration de données (import type, const, littéraux, export default) : pas d'import à l'exécution, d'appel, de clé calculée, d'étalement « ... », de variable d'environnement";
+  "un fichier de configuration doit rester une simple déclaration de données (import type, const, littéraux, export default) : pas d'import à l'exécution, d'appel, de clé calculée, d'étalement « ... », de variable d'environnement, de clé « __esModule » ou « default »";
 
 /** Insensible à la casse : sous macOS/Windows, Next charge aussi `Next.config.ts`. */
 const NEXT_CONFIG_FILE = /^next\.config\.(ts|mts|cts|js|mjs|cjs)$/i;
@@ -470,6 +476,14 @@ const NEXT_PHASES = [
  * appel, import à l'exécution, accès à `process`… la valeur évaluée ne peut
  * pas dépendre de qui l'évalue (le verrou ou `next build`).
  */
+/**
+ * Clés refusées partout dans les données d'un fichier de configuration (T113) :
+ * l'évaluateur du verrou déballe `.default` d'un objet `__esModule`, le
+ * chargeur de Next ne le fait pas toujours (selon l'extension et le type du
+ * paquet). Sans ces clés, les deux lisent forcément le même objet.
+ */
+const MODULE_WRAPPER_KEYS = new Set(["__esModule", "default"]);
+
 export function checkDataOnly(rel: string, source: string): Violation[] {
   const sf = ts.createSourceFile(rel, source, ts.ScriptTarget.Latest, true, scriptKind(rel));
   const consts = new Set<string>();
@@ -507,6 +521,9 @@ export function checkDataOnly(rel: string, source: string): Violation[] {
     }
     if (ts.isObjectLiteralExpression(n)) {
       for (const p of n.properties) {
+        // T113 : `__esModule` / `default` dans les données feraient lire au
+        // verrou (qui déballe `.default`) un autre objet que celui de Next.
+        if (p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && MODULE_WRAPPER_KEYS.has(p.name.text)) return p;
         if (ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) || ts.isNumericLiteral(p.name))) {
           const bad = nonData(p.initializer);
           if (bad) return bad;

@@ -10,6 +10,10 @@ const nextConfig: NextConfig = {
   // PGlite charge un fichier wasm à l'exécution : on le laisse hors du bundle
   // serveur (chargé tel quel depuis node_modules).
   serverExternalPackages: ["@electric-sql/pglite"],
+  // T113 (décision de Mehdi du 2026-12-25) : pas d'en-tête « X-Powered-By »,
+  // qui annonce Next.js à qui regarde les réponses. Autorisé dans la liste
+  // blanche verrouillée (T06e) pour cette seule clé et la seule valeur false.
+  poweredByHeader: false,
   turbopack: {
     rules: {
       "*.css": {
