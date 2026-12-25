@@ -12,7 +12,7 @@ import { outlineButton } from "../styles";
 /** Ce que la page transmet pour une invitation (rien qui permette d'ouvrir le lien). */
 export interface InvitationLine {
   id: string;
-  state: "envoyee" | "en_attente" | "echec" | "acceptee" | "expiree" | "remplacee";
+  state: "envoyee" | "en_attente" | "echec" | "acceptee" | "expiree" | "remplacee" | "annulee";
   createdAt: string;
   error: string | null;
   stale: boolean;
@@ -31,7 +31,7 @@ export function UserInvitations({
   clientId: string;
   user: { id: string; name: string };
   invitations: readonly InvitationLine[];
-  /** Compte et client actifs, SMTP réglé, et aucune invitation acceptée. */
+  /** Compte et client actifs, SMTP réglé, aucune invitation acceptée ni fermée par un mot de passe initial. */
   canResend: boolean;
   staleMinutes: number;
   locale?: Locale;
@@ -44,11 +44,16 @@ export function UserInvitations({
       <ul className="flex flex-col gap-1 text-sm" aria-label={t("admin.invitation.list", { name: user.name })}>
         {invitations.map((inv) => (
           <li key={inv.id} data-testid="invitation" data-etat={inv.state} className="flex flex-col gap-0.5">
-            <p className={inv.state === "echec" || inv.stale ? "font-semibold text-prune-noir" : "text-prune/80"}>
+            <p className={inv.state === "echec" || inv.error || inv.stale ? "font-semibold text-prune-noir" : "text-prune/80"}>
               {t(`admin.invitation.state.${inv.state}`)} · {t("admin.invitation.createdAt", { date: formatDateTime(locale, new Date(inv.createdAt)) })}
             </p>
             {inv.state === "echec" && inv.error && (
               <p className="wrap-anywhere text-prune-noir">{t("admin.invitation.error", { error: inv.error })}</p>
+            )}
+            {inv.state === "en_attente" && inv.error && (
+              <p className="wrap-anywhere text-prune-noir" data-testid="invitation-essai-rate">
+                {t("admin.invitation.retryError", { error: inv.error })}
+              </p>
             )}
             {inv.stale && (
               <p className="rounded-lg bg-rose/15 px-3 py-2 font-medium text-prune-noir" data-testid="invitation-en-attente-longue">

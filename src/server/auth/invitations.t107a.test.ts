@@ -3,7 +3,7 @@
 // aussi verte avec TEST_AVANCE_JOURS=366) ; la période de 72 h traverse le
 // passage à l'heure d'été (dimanche 29 mars 2026 à Paris) : 72 vraies heures.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { auditLog, clients, invitations, restaurants, screens, serviceState, users } from "@/server/db/schema";
 import { everything, requestHeadersFrom, type AuthFixture, createAuthFixture } from "./auth-test-helpers";
 import { AccessDeniedError, NotFoundError, ValidationError } from "./errors";
@@ -56,6 +56,24 @@ async function refused(promise: Promise<unknown>, type: abstract new (...args: n
   );
   expect(error).toBeInstanceOf(type);
   if (key !== undefined) expect((error as { messageRef?: { key: string } }).messageRef?.key).toBe(key);
+}
+/**
+ * T107b1 : la lecture du réglage SMTP précède la création ; l'horloge de test
+ * avance d'une microseconde par requête dans la même milliseconde, la création
+ * est donc datée de quelques microsecondes après `baseNow`. Ramener
+ * `created_at` et `expires_at` à la milliseconde (72 h d'écart gardées) permet
+ * de lire EXACTEMENT à l'expiration et de prouver `expires_at <= now()`.
+ */
+async function datesALaMilliseconde(id: string) {
+  await f.handle.db
+    .update(invitations)
+    .set({
+      createdAt: sql`date_trunc('milliseconds', ${invitations.createdAt})` as never,
+      expiresAt: sql`date_trunc('milliseconds', ${invitations.expiresAt})` as never,
+    })
+    .where(eq(invitations.id, id));
+  const row = await invitationRow(id);
+  expect(row.expiresAt.getTime() - row.createdAt.getTime()).toBe(72 * HOUR);
 }
 async function invitationRow(id: string) {
   const [row] = await f.handle.db.select().from(invitations).where(eq(invitations.id, id));
@@ -320,14 +338,14 @@ describe("lire et accepter un lien", () => {
   });
 
   it("expire après 72 h (passage à l'heure d'été compris) ; mot de passe trop faible refusé ; jeton inconnu", async () => {
-    const { token } = await inviteAndSend();
+    const { token, invitationId } = await inviteAndSend();
+    await datesALaMilliseconde(invitationId);
     expect(await service.acceptInvitation({ token, password: "court", confirm: "court" })).toMatchObject({ ok: false, reason: "password", field: "new" });
     expect(await service.acceptInvitation({ token, password: PASSWORD, confirm: "autre" })).toMatchObject({ ok: false, reason: "password", field: "confirm" });
     baseNow = START + 72 * HOUR - 1000;
     expect((await service.readLink(token)).state).toBe("valide");
-    // T107b1 : la lecture du réglage SMTP précède la création ; avec l'horloge de test figée, la création est datée
-    // d'une microseconde de plus que la milliseconde lue ici : on lit donc 1 ms après (72 h + 1 µs reste « valide »).
-    baseNow = START + 72 * HOUR + 1;
+    // Lu exactement à l'expiration (première requête de cette milliseconde : `now()` = `expires_at`) : expirée.
+    baseNow = START + 72 * HOUR;
     expect(await service.readLink(token)).toEqual({ state: "expiree" });
     expect(await service.acceptInvitation({ token, password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: false, reason: "expiree" });
     expect(await service.readLink("A".repeat(43))).toEqual({ state: "inconnue" });
@@ -555,5 +573,75 @@ describe("isolation : l'invité ne voit que son client", () => {
     await refused(restaurantsRepository(f.handle.db).get(ctx, restaurantB!.id), NotFoundError);
     expect((await screensRepository(f.handle.db).list(ctx)).map((s) => s.id)).not.toContain(screenB!.id);
     await refused(screensRepository(f.handle.db).get(ctx, screenB!.id), NotFoundError);
+  });
+});
+
+describe("T107b1 — renvoi sans envoi d'e-mails réglé", () => {
+  it.each([
+    ["réglé « non »", false, "admin.error.invitationEmailOff"],
+    ["pas encore vu par le programme de fond", null, "admin.error.invitationEmailUnknown"],
+  ] as const)("%s : refusé avant toute écriture, l'ancien lien reste valable", async (_label, enabled, key) => {
+    const { user, invitationId, token } = await inviteAndSend();
+    const pending = await service.createInvitation(admin(), { clientId: f.ids.A, email: "pas-encore-parti@comptoir.example.com", name: "En attente" });
+    const before = await invitationRow(pending.invitationId);
+    expect(before.linkCiphertext).not.toBeNull();
+    await f.handle.db.delete(serviceState);
+    if (enabled !== null) await f.handle.db.insert(serviceState).values({ id: 1, emailEnabled: enabled });
+    const rowsBefore = await f.handle.db.select().from(invitations);
+    const auditBefore = await auditText();
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id }), ValidationError, key);
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: pending.user.id }), ValidationError, key);
+    // Aucune ligne créée ni modifiée ; le lien envoyé marche toujours, celui en attente part encore.
+    expect(await f.handle.db.select().from(invitations)).toEqual(rowsBefore);
+    expect(await auditText()).toBe(auditBefore);
+    const sent = await invitationRow(invitationId);
+    expect(sent.replacedAt).toBeNull();
+    const waiting = await invitationRow(pending.invitationId);
+    expect(waiting.replacedAt).toBeNull();
+    expect(waiting.linkCiphertext).toBe(before.linkCiphertext);
+    expect((await service.readLink(token)).state).toBe("valide");
+    // SMTP de nouveau réglé : le renvoi marche.
+    await f.handle.db.delete(serviceState);
+    await f.handle.db.insert(serviceState).values({ id: 1, emailEnabled: true });
+    expect((await service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id })).invitationId).not.toBe(invitationId);
+    expect((await service.readLink(token)).state).toBe("remplacee");
+  });
+});
+
+describe("T107b1 — mot de passe initial donné à un invité", () => {
+  it("le lien déjà envoyé ne marche plus et ne remplace pas le mot de passe donné", async () => {
+    const { user, invitationId, token } = await inviteAndSend();
+    const { initialPassword } = await f.service.resetClientUserPassword(admin(), { clientId: f.ids.A, userId: user.id });
+    const row = await invitationRow(invitationId);
+    expect(row.replacedAt).not.toBeNull();
+    expect(row.usedAt).toBeNull();
+    expect(await service.readLink(token)).toEqual({ state: "remplacee" });
+    expect(await service.acceptInvitation({ token, password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: false, reason: "remplacee" });
+    expect((await f.service.signIn({ email: "nouveau@comptoir.example.com", password: initialPassword, ip: "203.0.113.71" })).ok).toBe(true);
+    expect((await f.service.signIn({ email: "nouveau@comptoir.example.com", password: PASSWORD, ip: "203.0.113.72" })).ok).toBe(false);
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id }), ValidationError, "admin.error.invitationAccepted");
+  });
+
+  it("l'e-mail pas encore parti ne part plus (lien chiffré effacé)", async () => {
+    const { user, invitationId } = await service.createInvitation(admin(), { clientId: f.ids.A, email: "pas-parti@comptoir.example.com", name: "Pas Parti" });
+    await f.service.resetClientUserPassword(admin(), { clientId: f.ids.A, userId: user.id });
+    const row = await invitationRow(invitationId);
+    expect(row.replacedAt).not.toBeNull();
+    expect(row.linkCiphertext).toBeNull();
+    const m = fakeMailer();
+    await sender(m.mailer).run(workerDeps());
+    expect(m.sent).toEqual([]);
+  });
+
+  it("une invitation déjà acceptée n'est pas touchée ; les invitations d'un autre compte non plus", async () => {
+    const accepted = await inviteAndSend();
+    await service.acceptInvitation({ token: accepted.token, password: PASSWORD, confirm: PASSWORD });
+    const other = await service.createInvitation(admin(), { clientId: f.ids.A, email: "autre@comptoir.example.com", name: "Autre" });
+    const otherBefore = await invitationRow(other.invitationId);
+    await f.service.resetClientUserPassword(admin(), { clientId: f.ids.A, userId: accepted.user.id });
+    const acceptedRow = await invitationRow(accepted.invitationId);
+    expect(acceptedRow.usedAt).not.toBeNull();
+    expect(acceptedRow.replacedAt).toBeNull();
+    expect(await invitationRow(other.invitationId)).toEqual(otherBefore);
   });
 });

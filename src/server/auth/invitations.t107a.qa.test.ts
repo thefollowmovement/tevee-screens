@@ -6,7 +6,7 @@
 // HTML échappé, texte FR/EN sans jargon, lien construit avec l'adresse publique.
 // Heure de la base figée (règle T38) : vert aussi avec TEST_AVANCE_JOURS=366.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { auditLog, clients, invitations, restaurants, serviceState, users } from "@/server/db/schema";
 import { createAuthFixture, requestHeadersFrom, type AuthFixture } from "./auth-test-helpers";
 import { AccessDeniedError, NotFoundError, ValidationError } from "./errors";
@@ -104,6 +104,22 @@ async function inviteAndSend(email?: string, name?: string, locale?: "fr" | "en"
   await sender(m.mailer).run(workerDeps());
   const mail = m.sent.at(-1)!;
   return { ...created, mail, token: tokenOf(mail) };
+}
+/**
+ * T107b1 : la lecture du réglage SMTP précède la création ; l'horloge de test
+ * avance d'une microseconde par requête dans la même milliseconde, la création
+ * est donc datée de quelques microsecondes après `baseNow`. Ramener
+ * `created_at` et `expires_at` à la milliseconde (72 h d'écart gardées) permet
+ * de lire EXACTEMENT à l'expiration et de prouver `expires_at <= now()`.
+ */
+async function datesALaMilliseconde(id: string) {
+  await f.handle.db
+    .update(invitations)
+    .set({
+      createdAt: sql`date_trunc('milliseconds', ${invitations.createdAt})` as never,
+      expiresAt: sql`date_trunc('milliseconds', ${invitations.expiresAt})` as never,
+    })
+    .where(eq(invitations.id, id));
 }
 async function row(id: string) {
   const [r] = await f.handle.db.select().from(invitations).where(eq(invitations.id, id));
@@ -280,11 +296,11 @@ describe("expiration exacte", () => {
 
   it("72 h tout juste : expirée (lecture et acceptation), et compte toujours sans mot de passe", async () => {
     const { token, invitationId } = await inviteAndSend();
+    await datesALaMilliseconde(invitationId);
     const r = await row(invitationId);
     expect(r.expiresAt.getTime() - r.createdAt.getTime()).toBe(72 * HOUR);
-    // T107b1 : la lecture du réglage SMTP précède la création ; avec l'horloge de test figée, la création est datée
-    // d'une microseconde de plus que la milliseconde lue ici : on lit donc 1 ms après (72 h + 1 µs reste « valide »).
-    baseNow = r.expiresAt.getTime() + 1;
+    // Lu exactement à l'expiration (première requête de cette milliseconde : `now()` = `expires_at`).
+    baseNow = r.expiresAt.getTime();
     expect(await service.readLink(token)).toEqual({ state: "expiree" });
     expect(await service.acceptInvitation({ token, password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: false, reason: "expiree" });
     const login = await f.service.signIn({ email: "invite@comptoir.example.com", password: PASSWORD, ip: "203.0.113.70" });
@@ -294,6 +310,7 @@ describe("expiration exacte", () => {
   it("passage à l'heure d'hiver (nuit du 24 au 25 octobre 2026) : 72 vraies heures, pas 71 ni 73", async () => {
     baseNow = START_OCT;
     const { token, invitationId } = await inviteAndSend();
+    await datesALaMilliseconde(invitationId);
     const r = await row(invitationId);
     expect(r.createdAt.getTime()).toBe(START_OCT);
     expect(r.expiresAt.getTime()).toBe(START_OCT + 72 * HOUR);
@@ -304,9 +321,8 @@ describe("expiration exacte", () => {
     expect((await service.readLink(token)).state).toBe("valide");
     baseNow = START_OCT + 72 * HOUR - 1;
     expect((await service.readLink(token)).state).toBe("valide");
-    // T107b1 : la lecture du réglage SMTP précède la création ; avec l'horloge de test figée, la création est datée
-    // d'une microseconde de plus que la milliseconde lue ici : on lit donc 1 ms après (72 h + 1 µs reste « valide »).
-    baseNow = START_OCT + 72 * HOUR + 1;
+    // Lu exactement à l'expiration : expirée.
+    baseNow = START_OCT + 72 * HOUR;
     expect((await service.readLink(token)).state).toBe("expiree");
   });
 });

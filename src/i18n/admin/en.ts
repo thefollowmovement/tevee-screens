@@ -381,10 +381,12 @@ export const adminEn: AdminDictionary = {
   "admin.invitation.state.acceptee": "Invitation accepted",
   "admin.invitation.state.expiree": "Invitation expired: the link no longer works",
   "admin.invitation.state.remplacee": "Invitation replaced by a new one: this link no longer works",
+  "admin.invitation.state.annulee": "Invitation cancelled by an initial password: this link no longer works",
   "admin.invitation.createdAt": "created on {date}",
   "admin.invitation.error": "Reason: {error}",
+  "admin.invitation.retryError": "Last attempt failed: {error}; another attempt is scheduled.",
   "admin.invitation.stale":
-    "Waiting for more than {minutes} minutes: check that the background program is running and reads the same settings as the app (its address and secret key, see the installation guide).",
+    "Waiting for more than {minutes} minutes: check that the background program is running and uses the same settings file as the app (same site address, same secret key; see the installation guide).",
   "admin.invitation.resend": "Send the invitation again",
   "admin.invitation.resent": "New invitation created: the old link no longer works, the new email goes out within a minute.",
   "admin.newRestaurant.form": "Add a restaurant to {client}",

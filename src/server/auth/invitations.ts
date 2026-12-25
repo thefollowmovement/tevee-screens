@@ -4,7 +4,7 @@
 //   invitation. Le lien n'est jamais rendu à l'admin : c'est l'e-mail, envoyé
 //   par le worker (src/worker/invitations.ts), qui le porte.
 // - Renvoyer : nouvelle invitation, l'ancienne marquée remplacée (son lien ne
-//   marche plus) ; refusé si l'invitation a déjà été acceptée.
+//   marche plus) ; refusé si l'invitation a déjà été acceptée, ou sans SMTP.
 // - Lire un lien (page publique) : valide (nom et e-mail affichables) ou une
 //   raison, sans jamais dire si une adresse existe pour un jeton inconnu.
 // - Accepter : le mot de passe choisi (règles de passwords.ts) est enregistré
@@ -49,6 +49,24 @@ export const INVITATION_EMAIL_OFF =
 export const INVITATION_EMAIL_UNKNOWN =
   "Le programme de fond n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial.";
 
+/** Réglage SMTP noté par le worker (`service_state.email_enabled`, T66). */
+async function readEmailAvailability(db: Database): Promise<InvitationEmailAvailability> {
+  const [row] = await db.select({ enabled: serviceState.emailEnabled }).from(serviceState).where(eq(serviceState.id, 1));
+  if (row?.enabled === true) return { canSend: true };
+  if (row?.enabled === false) return { canSend: false, reason: "off", message: INVITATION_EMAIL_OFF };
+  return { canSend: false, reason: "unknown", message: INVITATION_EMAIL_UNKNOWN };
+}
+
+/** T107b1 : SMTP non réglé (ou pas encore vu par le worker) → refus, à appeler AVANT toute écriture. */
+async function requireEmailSending(db: Database): Promise<void> {
+  const availability = await readEmailAvailability(db);
+  if (!availability.canSend) {
+    throw new ValidationError({
+      key: availability.reason === "off" ? "admin.error.invitationEmailOff" : "admin.error.invitationEmailUnknown",
+    });
+  }
+}
+
 export function createInvitationService(deps: { db: Database; auth: Auth; secret: string }) {
   const { db, auth, secret } = deps;
 
@@ -63,10 +81,7 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
     /** Équipe Tevee hors espace : l'envoi d'une invitation est-il possible ? */
     async emailAvailability(ctx: AccessContext): Promise<InvitationEmailAvailability> {
       requireGlobalAdmin(ctx);
-      const [row] = await db.select({ enabled: serviceState.emailEnabled }).from(serviceState).where(eq(serviceState.id, 1));
-      if (row?.enabled === true) return { canSend: true };
-      if (row?.enabled === false) return { canSend: false, reason: "off", message: INVITATION_EMAIL_OFF };
-      return { canSend: false, reason: "unknown", message: INVITATION_EMAIL_UNKNOWN };
+      return readEmailAvailability(db);
     },
 
     /**
@@ -81,12 +96,7 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
       requireGlobalAdmin(ctx);
       const { email, name, clientId, restaurantIds } = parseNewClientUser(input);
       // T107b1 : SMTP non réglé (ou pas encore vu par le worker) → rien n'est créé.
-      const availability = await this.emailAvailability(ctx);
-      if (!availability.canSend) {
-        throw new ValidationError({
-          key: availability.reason === "off" ? "admin.error.invitationEmailOff" : "admin.error.invitationEmailUnknown",
-        });
-      }
+      await requireEmailSending(db);
       const locale = input.locale === undefined ? "fr" : input.locale;
       if (!isLocale(locale)) throw new ValidationError("Langue inconnue.");
       const invitation = seed();
@@ -102,7 +112,8 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
     /**
      * Équipe Tevee hors espace : nouveau lien pour un utilisateur ACTIF de CE
      * client qui n'a pas encore accepté. Les liens précédents ne marchent
-     * plus (et leurs e-mails pas encore partis ne partiront pas).
+     * plus (et leurs e-mails pas encore partis ne partiront pas). SMTP non
+     * réglé : refusé avant toute écriture, l'ancien lien reste valable (T107b1).
      */
     async resendInvitation(ctx: AccessContext, input: { clientId: unknown; userId: unknown }): Promise<{ invitationId: string }> {
       requireGlobalAdmin(ctx);
@@ -110,6 +121,8 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
       const userId = typeof input.userId === "string" ? input.userId : "";
       assertIdentifier(clientId, "client");
       assertIdentifier(userId, "utilisateur");
+      // T107b1 : sans SMTP, le nouveau lien ne partirait jamais et l'ancien serait cassé.
+      await requireEmailSending(db);
       const invitation = seed();
       await db.transaction(async (tx) => {
         // Ordre des verrous (le même dans acceptInvitation, sinon interblocage) :
@@ -173,8 +186,17 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
         .from(invitations)
         .where(eq(invitations.clientId, clientId))
         .orderBy(desc(invitations.createdAt), desc(invitations.id));
+      const seenUsers = new Set<string>();
       return rows.map((r) => {
-        const state = invitationState(r);
+        // La plus récente d'un compte, remplacée : aucun renvoi ne l'a suivie,
+        // c'est un mot de passe initial qui l'a fermée (T107b1).
+        const latest = !seenUsers.has(r.userId);
+        seenUsers.add(r.userId);
+        const base = invitationState(r);
+        const state = base === "remplacee" && latest ? "annulee" : base;
+        // Essai raté, nouvel essai prévu : la raison est montrée, et l'alerte
+        // « en attente depuis longtemps » (programme de fond arrêté) ne l'est pas.
+        const retrying = state === "en_attente" && r.emailLastError !== null;
         return {
           id: r.id,
           userId: r.userId,
@@ -182,8 +204,8 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
           expiresAt: r.expiresAt,
           sentAt: r.emailSentAt,
           state,
-          error: state === "echec" ? r.emailLastError : null,
-          stale: state === "en_attente" && r.stale === true,
+          error: state === "echec" || retrying ? r.emailLastError : null,
+          stale: state === "en_attente" && !retrying && r.stale === true,
         };
       });
     },
@@ -307,8 +329,11 @@ export type InvitationService = ReturnType<typeof createInvitationService>;
  */
 export const INVITATION_STALE_MINUTES = 15;
 
-/** État d'une invitation vu par l'admin (T107b1). */
-export type InvitationAdminState = "envoyee" | "en_attente" | "echec" | "acceptee" | "expiree" | "remplacee";
+/**
+ * État d'une invitation vu par l'admin (T107b1). « annulee » : fermée par un
+ * mot de passe initial donné avant l'acceptation (aucune invitation plus récente).
+ */
+export type InvitationAdminState = "envoyee" | "en_attente" | "echec" | "acceptee" | "expiree" | "remplacee" | "annulee";
 
 export interface InvitationSummary {
   id: string;
@@ -317,9 +342,12 @@ export interface InvitationSummary {
   expiresAt: Date;
   sentAt: Date | null;
   state: InvitationAdminState;
-  /** Message de l'échec d'envoi, déjà masqué par le worker (jamais le lien). */
+  /**
+   * Message de l'échec d'envoi (définitif, ou dernier essai raté d'une
+   * invitation encore en attente), déjà masqué par le worker (jamais le lien).
+   */
   error: string | null;
-  /** En attente d'envoi depuis plus de INVITATION_STALE_MINUTES minutes. */
+  /** En attente d'envoi depuis plus de INVITATION_STALE_MINUTES minutes, sans essai raté. */
   stale: boolean;
 }
 

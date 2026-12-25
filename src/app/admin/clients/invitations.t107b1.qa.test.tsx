@@ -264,10 +264,29 @@ describe("T107b1 QA — renvoi refusé", () => {
     expect(await counts()).toEqual(before);
   });
 
-  it("SMTP coupé après l'invitation : bouton « Renvoyer » caché (le renvoi serveur reste possible, décision T107b1)", async () => {
+  it("SMTP coupé après l'invitation : bouton « Renvoyer » caché (et renvoi refusé par le serveur, test suivant)", async () => {
     await invited();
     await smtp(false);
     expect(await text(f.ids.A)).not.toContain("Renvoyer l'invitation");
+  });
+
+  // Tour 2 : le serveur refuse aussi le renvoi sans SMTP (sinon l'ancien lien était cassé
+  // et le nouveau ne partait jamais).
+  it.each([
+    [false, "L'envoi d'e-mails n'est pas réglé sur le serveur\u00a0: l'invitation ne peut pas partir. Créez le compte avec un mot de passe initial."],
+    [null, "Le programme de fond n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial."],
+  ] as const)("SMTP %s : renvoi refusé par le serveur, ancienne invitation intacte, aucune nouvelle ligne", async (enabled, message) => {
+    const { user, inv } = await invited();
+    await smtp(enabled);
+    const before = await rowsOf(user.id);
+    expect(await resend({ clientId: f.ids.A, userId: user.id })).toEqual({ status: "error", message });
+    const after = await rowsOf(user.id);
+    expect(after).toEqual(before);
+    expect(after).toHaveLength(1);
+    expect(after[0]!.replacedAt).toBeNull();
+    expect(after[0]!.linkCiphertext).toBe(inv.linkCiphertext);
+    expect(after[0]!.linkCiphertext).not.toBeNull();
+    expect((await f.handle.db.select().from(auditLog)).map((l) => l.action)).not.toContain("invitation.resend");
   });
 });
 
@@ -357,13 +376,25 @@ describe("T107b1 QA — dates, message d'échec, jeton", () => {
     expect(visible(html)).toContain("Error: 552 lien *** refusé");
   });
 
-  it("erreur d'un essai intermédiaire (encore « en attente ») : pas affichée", async () => {
+  // Tour 2 (demande du relecteur) : attente changée. Avant, la raison d'un essai raté
+  // n'était pas montrée tant que l'invitation restait « en attente » ; au bout de
+  // 15 minutes, l'admin lisait alors « vérifiez que le programme de fond tourne »,
+  // alors que celui-ci tourne et que c'est le serveur d'e-mails qui refuse (fausse
+  // piste). Maintenant : « Dernier essai échoué : … ; nouvel essai prévu », avec le
+  // message déjà masqué par le worker, et pas d'alerte « programme de fond ». Les
+  // autres attentes du test (état « en attente », pas de « Raison : » d'échec définitif)
+  // sont gardées.
+  it("erreur d'un essai intermédiaire (encore « en attente ») : raison affichée comme « nouvel essai prévu », pas comme un échec", async () => {
     const { inv } = await invited();
     await f.handle.db
       .update(invitations)
       .set({ emailStatus: "pending", emailLastError: "Error: 421 réessayez plus tard" })
       .where(eq(invitations.id, inv.id));
-    expect(await text(f.ids.A)).not.toContain("421 réessayez");
+    const shown = await text(f.ids.A);
+    expect(await states(f.ids.A)).toEqual(["en_attente"]);
+    expect(shown).toContain("Dernier essai échoué\u00a0: Error: 421 réessayez plus tard\u00a0; nouvel essai prévu.");
+    expect(shown).not.toContain("Raison\u00a0: Error: 421");
+    expect(shown).not.toContain("Échec de l'envoi de l'invitation");
   });
 
   it("réponses des actions : jamais de jeton, d'empreinte, ni de lien", async () => {
@@ -426,12 +457,9 @@ describe("T107b1 QA — invitation puis mot de passe initial", () => {
     });
   });
 
-  // DÉFAUT (non bloquant) : `canResend` de la fiche ne regarde que les invitations
-  // « acceptée » ; après un mot de passe initial donné à un compte invité, la
-  // fiche montre toujours « en attente d'envoi » et le bouton « Renvoyer
-  // l'invitation », que le serveur refuse (« déjà acceptée »). L'invitation
-  // reste active : le worker enverra le lien, qui remplacera ce mot de passe.
-  it.fails("après « Nouveau mot de passe » sur un compte invité, la fiche ne propose plus « Renvoyer l'invitation »", async () => {
+  // Défaut corrigé au tour 2 : le mot de passe initial ferme les invitations ouvertes
+  // (« annulée ») et la fiche ne propose plus « Renvoyer l'invitation ».
+  it("après « Nouveau mot de passe » sur un compte invité, la fiche ne propose plus « Renvoyer l'invitation »", async () => {
     const { user } = await invited();
     const { renouvelerMotDePasse } = await actions();
     await act(() => renouvelerMotDePasse({ status: "idle" }, form({ clientId: f.ids.A, userId: user.id })));

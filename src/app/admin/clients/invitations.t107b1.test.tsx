@@ -7,7 +7,7 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuthFixture, visible, type AuthFixture } from "@/server/auth/auth-test-helpers";
-import { accounts, auditLog, clients, invitations, serviceState, users } from "@/server/db/schema";
+import { accounts, auditLog, clients, invitations, restaurants, serviceState, userRestaurants, users } from "@/server/db/schema";
 import type { InviteFormState, ResendFormState } from "../gestion-actions";
 
 const state = vi.hoisted(() => ({ headers: new Headers(), handle: undefined as unknown }));
@@ -103,6 +103,7 @@ async function page(id: string): Promise<string> {
   );
 }
 const text = async (id: string) => visible((await page(id)).replace(/&#x27;/g, "'").replace(/&quot;/g, '"'));
+const states = async (id: string) => [...(await page(id)).matchAll(/data-etat="([a-z_]+)"/g)].map((m) => m[1]);
 const counts = async () => ({
   users: (await f.handle.db.select().from(users)).length,
   invitations: (await f.handle.db.select().from(invitations)).length,
@@ -239,10 +240,72 @@ describe("T107b1 — fiche du client", () => {
     await set({ usedAt: new Date() });
     expect(await text(f.ids.A)).toContain("Invitation acceptée");
     // Remplacée : se fier à replacedAt (l'e-mail d'une invitation remplacée reste « pending »).
-    await set({ usedAt: null, emailStatus: "pending", replacedAt: new Date() });
+    // Tour 2 : remplacée par un vrai renvoi (une invitation remplacée sans invitation plus
+    // récente est maintenant « annulée par un mot de passe initial », test plus bas) ; seule
+    // la nouvelle est « en attente d'envoi ».
+    await set({ usedAt: null, emailStatus: "pending" });
+    expect(await resend({ clientId: f.ids.A, userId: inv.userId })).toMatchObject({ status: "resent" });
+    const [old] = await db.select().from(invitations).where(eq(invitations.id, inv.id));
+    expect(old!.replacedAt).not.toBeNull();
+    expect(old!.emailStatus).toBe("pending");
     const shown = await text(f.ids.A);
     expect(shown).toContain("Invitation remplacée par un nouvel envoi");
-    expect(shown).not.toContain("Invitation en attente d'envoi");
+    expect(shown.split("Invitation en attente d'envoi")).toHaveLength(2);
+    expect(await states(f.ids.A)).toEqual(["en_attente", "remplacee"]);
+  });
+
+  it("essai d'envoi raté, nouvel essai prévu : la raison est affichée (masquée), sans l'alerte « programme de fond »", async () => {
+    const { inv } = await invited();
+    await f.handle.db
+      .update(invitations)
+      .set({
+        emailStatus: "pending",
+        emailAttempts: 1,
+        emailLastError: "Error: 421 serveur occupé <b>…</b>",
+        emailNextAttemptAt: sql`now() + interval '1 minute'` as never,
+        createdAt: sql`now() - interval '20 minutes'` as never,
+      })
+      .where(eq(invitations.id, inv.id));
+    const html = await page(f.ids.A);
+    const shown = await text(f.ids.A);
+    expect(await states(f.ids.A)).toEqual(["en_attente"]);
+    expect(shown).toContain("Invitation en attente d'envoi");
+    expect(shown).toContain("Dernier essai échoué\u00a0: Error: 421 serveur occupé &lt;b&gt;…&lt;/b&gt;\u00a0; nouvel essai prévu.");
+    expect(html).not.toContain("<b>");
+    expect(html).not.toContain(inv.tokenHash);
+    expect(shown).not.toContain("En attente depuis plus de");
+    expect(shown).not.toContain("programme de fond");
+    expect(shown).not.toContain("Raison\u00a0:");
+    // Même invitation sans essai raté : l'alerte revient, sans la raison.
+    await f.handle.db.update(invitations).set({ emailLastError: null }).where(eq(invitations.id, inv.id));
+    const again = await text(f.ids.A);
+    expect(again).toContain("En attente depuis plus de 15\u00a0minutes");
+    expect(again).not.toContain("Dernier essai échoué");
+    // En anglais.
+    await f.handle.db.update(invitations).set({ emailLastError: "Error: 421 busy" }).where(eq(invitations.id, inv.id));
+    await f.handle.db.update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
+    expect(await text(f.ids.A)).toContain("Last attempt failed: Error: 421 busy; another attempt is scheduled.");
+  });
+
+  it("« Nouveau mot de passe initial » sur un compte invité : invitation annulée (plus envoyée ni utilisable), « Renvoyer » caché", async () => {
+    const { user, inv } = await invited();
+    expect(await text(f.ids.A)).toContain("Renvoyer l'invitation");
+    const { renouvelerMotDePasse } = await actions();
+    expect(await act(() => renouvelerMotDePasse({ status: "idle" }, form({ clientId: f.ids.A, userId: user.id })))).toMatchObject({
+      status: "created",
+    });
+    const [row] = await f.handle.db.select().from(invitations).where(eq(invitations.id, inv.id));
+    expect(row!.replacedAt).not.toBeNull();
+    expect(row!.linkCiphertext).toBeNull();
+    expect(row!.usedAt).toBeNull();
+    const shown = await text(f.ids.A);
+    expect(await states(f.ids.A)).toEqual(["annulee"]);
+    expect(shown).toContain("Invitation annulée par un mot de passe initial\u00a0: ce lien ne marche plus");
+    expect(shown).not.toContain("Invitation remplacée par un nouvel envoi");
+    expect(shown).not.toContain("Renvoyer l'invitation");
+    // Envoi par le programme de fond et lien : voir invitations.t107a.test.ts (« T107b1 — mot de passe initial »).
+    await f.handle.db.update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
+    expect(await text(f.ids.A)).toContain("Invitation cancelled by an initial password: this link no longer works");
   });
 
   it("en attente d'envoi depuis plus de 15 minutes : signalée (worker sans secret ou arrêté)", async () => {
@@ -283,6 +346,44 @@ describe("T107b1 — fiche du client", () => {
     });
   });
 
+  // Complète la QA (accès limité à un restaurant de A accepté, restaurant de B refusé,
+  // limité sans restaurant refusé) : accès réellement enregistré, mélange A + B, message exact.
+  it("choix des restaurants : seul le restaurant coché de A est enregistré ; sans restaurant ou avec un de B : refusé", async () => {
+    await as("admin");
+    await smtp(true);
+    const { db } = f.handle;
+    const [first] = await db.select().from(restaurants).where(eq(restaurants.clientId, f.ids.A));
+    const [second] = await db.insert(restaurants).values({ clientId: f.ids.A, name: "Le Comptoir Gare" }).returning();
+    const [ofB] = await db.select().from(restaurants).where(eq(restaurants.clientId, f.ids.B));
+    const { inviterUtilisateur } = await actions();
+    const send = (restaurantIds: string[], address = email()) => {
+      const data = form({ clientId: f.ids.A, nom: "Gérante Limitée", email: address, acces: "limite" });
+      for (const id of restaurantIds) data.append("restaurantIds", id);
+      return act<InviteFormState>(() => inviterUtilisateur({ status: "idle" }, data));
+    };
+    try {
+      const address = email();
+      expect(await send([second!.id], address)).toMatchObject({ status: "invited", access: expect.stringContaining("Le Comptoir Gare") });
+      const [user] = await db.select().from(users).where(eq(users.email, address));
+      expect(user!.limitedToRestaurants).toBe(true);
+      expect((await db.select().from(userRestaurants).where(eq(userRestaurants.userId, user!.id))).map((r) => r.restaurantId)).toEqual([
+        second!.id,
+      ]);
+      expect(await db.select().from(invitations).where(eq(invitations.userId, user!.id))).toHaveLength(1);
+
+      const before = await counts();
+      expect(await send([])).toEqual({ status: "error", message: "Cochez au moins un restaurant." });
+      const mixed = await send([first!.id, ofB!.id]);
+      expect(mixed).toMatchObject({ status: "error" });
+      expect(JSON.stringify(mixed)).not.toContain("Boulangerie Martin");
+      expect(await send([ofB!.id])).toMatchObject({ status: "error" });
+      expect(await counts()).toEqual(before);
+    } finally {
+      await db.delete(userRestaurants).where(eq(userRestaurants.restaurantId, second!.id));
+      await db.delete(restaurants).where(eq(restaurants.id, second!.id));
+    }
+  });
+
   it("en anglais (langue de l'admin) : textes et refus traduits", async () => {
     const { user } = await invited();
     await f.handle.db.update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
@@ -296,6 +397,12 @@ describe("T107b1 — fiche du client", () => {
       status: "error",
       message: "Sending emails is not set up on the server: the invitation cannot go out. Create the account with an initial password.",
     });
+    // Tour 2 : le renvoi est aussi refusé sans SMTP (traduit).
+    expect(await resend({ clientId: f.ids.A, userId: user.id })).toEqual({
+      status: "error",
+      message: "Sending emails is not set up on the server: the invitation cannot go out. Create the account with an initial password.",
+    });
+    await smtp(true);
     await f.handle.db.update(invitations).set({ usedAt: new Date() }).where(eq(invitations.userId, user.id));
     expect(await resend({ clientId: f.ids.A, userId: user.id })).toEqual({
       status: "error",

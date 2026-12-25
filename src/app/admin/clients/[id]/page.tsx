@@ -295,7 +295,7 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                       client.active &&
                       u.active &&
                       emailAvailability.canSend &&
-                      !(invitationsByUser.get(u.id) ?? []).some((inv) => inv.state === "acceptee")
+                      !(invitationsByUser.get(u.id) ?? []).some((inv) => inv.state === "acceptee" || inv.state === "annulee")
                     }
                     staleMinutes={INVITATION_STALE_MINUTES}
                     locale={locale}

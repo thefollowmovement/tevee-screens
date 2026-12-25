@@ -397,10 +397,12 @@ export const adminFr = {
   "admin.invitation.state.acceptee": "Invitation acceptée",
   "admin.invitation.state.expiree": "Invitation expirée\u00a0: le lien ne marche plus",
   "admin.invitation.state.remplacee": "Invitation remplacée par un nouvel envoi\u00a0: ce lien ne marche plus",
+  "admin.invitation.state.annulee": "Invitation annulée par un mot de passe initial\u00a0: ce lien ne marche plus",
   "admin.invitation.createdAt": "créée le {date}",
   "admin.invitation.error": "Raison\u00a0: {error}",
+  "admin.invitation.retryError": "Dernier essai échoué\u00a0: {error}\u00a0; nouvel essai prévu.",
   "admin.invitation.stale":
-    "En attente depuis plus de {minutes}\u00a0minutes\u00a0: vérifiez que le programme de fond tourne et qu'il lit les mêmes réglages que l'application (son adresse et sa clé secrète, guide d'installation).",
+    "En attente depuis plus de {minutes}\u00a0minutes\u00a0: vérifiez que le programme de fond tourne et qu'il utilise le même fichier de réglages que l'application (même adresse du site, même clé secrète\u00a0; voir le guide d'installation).",
   "admin.invitation.resend": "Renvoyer l'invitation",
   "admin.invitation.resent": "Nouvelle invitation créée\u00a0: l'ancien lien ne marche plus, le nouvel e-mail part dans la minute.",
   "admin.newRestaurant.form": "Ajouter un restaurant à {client}",
