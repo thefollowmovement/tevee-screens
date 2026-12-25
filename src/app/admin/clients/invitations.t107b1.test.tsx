@@ -131,8 +131,8 @@ describe("T107b1 — fabrique et refus côté serveur", () => {
   });
 
   it.each([
-    [false, "L'envoi d'e-mails n'est pas réglé (SMTP)\u00a0: l'invitation ne peut pas partir. Créez le compte avec un mot de passe initial."],
-    [null, "Le worker n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial."],
+    [false, "L'envoi d'e-mails n'est pas réglé sur le serveur\u00a0: l'invitation ne peut pas partir. Créez le compte avec un mot de passe initial."],
+    [null, "Le programme de fond n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial."],
   ] as const)("SMTP %s : invitation refusée avec un message clair, rien n'est créé", async (enabled, message) => {
     await as("admin");
     await smtp(enabled);
@@ -180,7 +180,7 @@ describe("T107b1 — fiche du client", () => {
     await as("admin");
     await smtp(false);
     const shown = await text(f.ids.A);
-    expect(shown).toContain("L'envoi d'e-mails n'est pas réglé (SMTP)");
+    expect(shown).toContain("L'envoi d'e-mails n'est pas réglé sur le serveur");
     expect(shown).not.toContain("Envoyer l'invitation");
     expect(shown).toContain("Créer l'utilisateur");
   });
@@ -277,10 +277,10 @@ describe("T107b1 — fiche du client", () => {
     expect(shown).toContain("Invitation waiting to be sent");
     expect(shown).toContain("Send the invitation again");
     await smtp(false);
-    expect(await text(f.ids.A)).toContain("Sending emails is not set up (SMTP)");
+    expect(await text(f.ids.A)).toContain("Sending emails is not set up on the server");
     expect(await invite({ clientId: f.ids.A, nom: "Person", email: email() })).toEqual({
       status: "error",
-      message: "Sending emails is not set up (SMTP): the invitation cannot go out. Create the account with an initial password.",
+      message: "Sending emails is not set up on the server: the invitation cannot go out. Create the account with an initial password.",
     });
     await f.handle.db.update(invitations).set({ usedAt: new Date() }).where(eq(invitations.userId, user.id));
     expect(await resend({ clientId: f.ids.A, userId: user.id })).toEqual({

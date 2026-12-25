@@ -45,9 +45,9 @@ export type InvitationEmailAvailability =
 
 /** Textes pour l'équipe Tevee (T107b les affiche ; l'ancienne création reste proposée). */
 export const INVITATION_EMAIL_OFF =
-  "L'envoi d'e-mails n'est pas réglé (SMTP)\u00a0: l'invitation ne peut pas partir. Créez le compte avec un mot de passe initial.";
+  "L'envoi d'e-mails n'est pas réglé sur le serveur\u00a0: l'invitation ne peut pas partir. Créez le compte avec un mot de passe initial.";
 export const INVITATION_EMAIL_UNKNOWN =
-  "Le worker n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial.";
+  "Le programme de fond n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial.";
 
 export function createInvitationService(deps: { db: Database; auth: Auth; secret: string }) {
   const { db, auth, secret } = deps;

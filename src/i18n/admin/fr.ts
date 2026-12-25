@@ -400,7 +400,7 @@ export const adminFr = {
   "admin.invitation.createdAt": "créée le {date}",
   "admin.invitation.error": "Raison\u00a0: {error}",
   "admin.invitation.stale":
-    "En attente depuis plus de {minutes}\u00a0minutes\u00a0: vérifiez que le worker tourne et qu'il voit les mêmes BETTER_AUTH_URL et BETTER_AUTH_SECRET que l'application.",
+    "En attente depuis plus de {minutes}\u00a0minutes\u00a0: vérifiez que le programme de fond tourne et qu'il lit les mêmes réglages que l'application (son adresse et sa clé secrète, guide d'installation).",
   "admin.invitation.resend": "Renvoyer l'invitation",
   "admin.invitation.resent": "Nouvelle invitation créée\u00a0: l'ancien lien ne marche plus, le nouvel e-mail part dans la minute.",
   "admin.newRestaurant.form": "Ajouter un restaurant à {client}",
@@ -700,9 +700,9 @@ export const adminFr = {
   "admin.error.clientInactiveUser": "Ce client est désactivé\u00a0: réactivez-le avant d'ajouter un utilisateur.",
   "admin.error.invitationAccepted": "Cette invitation a déjà été acceptée\u00a0: le compte a son mot de passe.",
   "admin.error.invitationEmailOff":
-    "L'envoi d'e-mails n'est pas réglé (SMTP)\u00a0: l'invitation ne peut pas partir. Créez le compte avec un mot de passe initial.",
+    "L'envoi d'e-mails n'est pas réglé sur le serveur\u00a0: l'invitation ne peut pas partir. Créez le compte avec un mot de passe initial.",
   "admin.error.invitationEmailUnknown":
-    "Le worker n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial.",
+    "Le programme de fond n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial.",
   "admin.error.invitationUserInactive": "Ce compte est désactivé\u00a0: réactivez-le avant de renvoyer l'invitation.",
   "admin.error.clientInactivePassword":
     "Ce client est désactivé\u00a0: réactivez-le d'abord, puis changez le mot de passe.",
