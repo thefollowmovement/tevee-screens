@@ -31,7 +31,17 @@ import {
 } from "./import";
 import { isIncomingPartName } from "./paths";
 import { ascii, concat, HAS_FFMPEG, shellQuote, TEST_FFMPEG } from "./test-samples";
-import { detectMediaTools, runToolDetailed, type MediaTools } from "./tools";
+import {
+  checkDecodes,
+  detectMediaTools,
+  makeVideoLoop,
+  MediaToolError,
+  recompressVideo,
+  runToolDetailed,
+  type MediaInputType,
+  type MediaTools,
+  withoutWebpExifNotices,
+} from "./tools";
 
 /** Pannes injectées sur la copie de travail `.part` (écriture, suppression). */
 const hook = vi.hoisted(() => ({
@@ -872,4 +882,188 @@ describe.runIf(HAS_FFMPEG)("QA T114 tour 2 — portée du filtre EXIF (faux ffmp
     expect(long.stderrTruncated).toBe(true);
     expect(long.stderr).toHaveLength(2000);
   });
+});
+
+// ─── Tour 3 : sortie d'erreur coupée, tentatives de contournement ───────────
+
+const DROWNED_ERROR = "[webp @ 0x55d0c0ffee00] Invalid start code 0x2a0162";
+
+/** Lignes EXIF seules (avec leurs retours à la ligne), longueur exacte `total` (≥ 98). */
+function exifOnly(total: number): string {
+  const count = Math.floor(total / 49) - 1;
+  const rest = total - 49 * count; // 49 à 97
+  const last = rest >= 57 ? EXIF_TIFF_LINE : EXIF_IFD_LINE;
+  // Espaces en fin de ligne : le filtre les ignore (trimEnd), la ligne reste un message EXIF.
+  return `${EXIF_IFD_LINE}\n`.repeat(count) + last.padEnd(rest - 1, " ") + "\n";
+}
+
+/** Vraie erreur en tête, puis lignes EXIF : longueur exacte `total`. */
+const drowned = (total: number) => `${DROWNED_ERROR}\n${exifOnly(total - DROWNED_ERROR.length - 1)}`;
+
+/** Découpages de la sortie d'erreur (morceaux d'octets, pause en ms entre deux écritures). */
+type Split = { label: string; pieces: (bytes: Buffer) => Buffer[]; pauseMs: number };
+const piecesOf = (bytes: Buffer, size: number) =>
+  Array.from({ length: Math.ceil(bytes.length / size) }, (_, i) => bytes.subarray(i * size, (i + 1) * size));
+const SPLITS: Split[] = [
+  { label: "un seul morceau", pieces: (b) => [b], pauseMs: 0 },
+  { label: "octet par octet, sans pause", pieces: (b) => piecesOf(b, 1), pauseMs: 0 },
+  { label: "7 octets, pause 1 ms", pieces: (b) => piecesOf(b, 7), pauseMs: 1 },
+  {
+    label: "coupé pile là où commencent les 2000 derniers octets",
+    pieces: (b) => (b.length > 2000 ? [b.subarray(0, b.length - 2000), b.subarray(b.length - 2000)] : [b]),
+    pauseMs: 30,
+  },
+  { label: "coupé à 2000 octets du début", pieces: (b) => [b.subarray(0, 2000), b.subarray(2000)], pauseMs: 30 },
+];
+
+let emitterCount = 0;
+/**
+ * Faux ffmpeg (code 0) qui écrit `bytes` sur sa sortie d'erreur en plusieurs
+ * écritures séparées (une par morceau, pause entre deux), sans lire ses arguments.
+ */
+async function ffmpegEmitting(bytes: Buffer, split: Split): Promise<string> {
+  const n = ++emitterCount;
+  const data = path.join(scratch, `emetteur-${n}.json`);
+  await writeFile(data, JSON.stringify(split.pieces(bytes).map((p) => p.toString("base64"))));
+  const js = path.join(scratch, `emetteur-${n}.cjs`);
+  await writeFile(
+    js,
+    [
+      'const fs = require("node:fs");',
+      "const wait = new Int32Array(new SharedArrayBuffer(4));",
+      `for (const p of JSON.parse(fs.readFileSync(process.argv[2], "utf8"))) {`,
+      '  fs.writeSync(2, Buffer.from(p, "base64"));',
+      `  if (${split.pauseMs} > 0) Atomics.wait(wait, 0, 0, ${split.pauseMs});`,
+      "}",
+    ].join("\n"),
+  );
+  return script(`emetteur-${n}`, `exec ${shellQuote(process.execPath)} ${shellQuote(js)} ${shellQuote(data)}`);
+}
+
+const decodes = (ffmpeg: string, kind: MediaInputType) =>
+  checkDecodes(ffmpeg, path.join(scratch, "sans-importance"), kind, 20_000).then(
+    () => "accepté",
+    (e: unknown) => (e instanceof MediaToolError ? "refusé" : `autre erreur ${String(e)}`),
+  );
+
+describe.runIf(HAS_FFMPEG)("QA T114 tour 3 — sortie d'erreur coupée, contournements", () => {
+  it("les gabarits ont la longueur annoncée", () => {
+    for (const total of [1999, 2000, 2001, 2052, 4096]) {
+      expect(exifOnly(total)).toHaveLength(total);
+      expect(drowned(total)).toHaveLength(total);
+      expect(withoutWebpExifNotices(exifOnly(total))).toBe("");
+      expect(withoutWebpExifNotices(drowned(total))).toBe(DROWNED_ERROR);
+    }
+    expect(DROWNED_ERROR.length + 1).toBe(52);
+  });
+
+  it("vraie erreur + lignes EXIF, longueur autour de 2000 (coupe dans l'erreur, pile après elle, rien de coupé) : WebP refusé quel que soit le découpage", async () => {
+    // 2052 : les 52 premiers caractères perdus sont exactement la ligne d'erreur et son retour à la ligne.
+    for (const total of [1999, 2000, 2001, 2051, 2052, 2053, 4096]) {
+      for (const split of SPLITS) {
+        const fake = await ffmpegEmitting(Buffer.from(drowned(total)), split);
+        expect(await decodes(fake, "image/webp"), `${total} — ${split.label}`).toBe("refusé");
+      }
+    }
+  }, 120_000);
+
+  it("lignes EXIF seules : acceptées jusqu'à 2000 caractères pile, refusées au-delà, quel que soit le découpage", async () => {
+    for (const total of [1999, 2000, 2001, 2049]) {
+      for (const split of SPLITS) {
+        const fake = await ffmpegEmitting(Buffer.from(exifOnly(total)), split);
+        expect(await decodes(fake, "image/webp"), `${total} — ${split.label}`).toBe(total <= 2000 ? "accepté" : "refusé");
+      }
+    }
+  }, 120_000);
+
+  it("parcours d'envoi complet : erreur perdue pile à la coupe (2052 caractères, un ou mille morceaux) : WebP refusé, rien d'enregistré", async () => {
+    for (const split of [SPLITS[0]!, SPLITS[1]!, SPLITS[3]!]) {
+      const fake = await ffmpegEmitting(Buffer.from(drowned(2052)), split);
+      deps.tools = async () => ({ ...realTools, ffmpeg: fake });
+      expect(await rejection(importAs("a.webp", webp)), split.label).toBe(UNREADABLE_FILE);
+    }
+    await expectNothingLeft();
+    const ok = await ffmpegEmitting(Buffer.from(exifOnly(2000)), SPLITS[1]!);
+    deps.tools = async () => ({ ...realTools, ffmpeg: ok });
+    expect((await importAs("b.webp", webp)).media.mimeType).toBe("image/webp");
+  }, 60_000);
+
+  it("UTF-8 sur plusieurs octets coupé entre deux morceaux : l'erreur n'est jamais perdue sans que la coupe soit signalée", async () => {
+    // Erreur avec « € » (3 octets) et « é » (2 octets) : 2000 caractères mais plus de 2000 octets.
+    const accents = `${DROWNED_ERROR} donnees abimees ${"€é".repeat(20)}`;
+    const text = `${accents}\n${exifOnly(2000 - accents.length - 1)}`;
+    expect(text).toHaveLength(2000);
+    const bytes = Buffer.from(text);
+    expect(bytes.length).toBeGreaterThan(2050);
+    const euro = bytes.indexOf(Buffer.from("€"));
+    const splits: Split[] = [
+      ...SPLITS,
+      { label: "au milieu du premier €", pieces: (b) => [b.subarray(0, euro + 1), b.subarray(euro + 1)], pauseMs: 30 },
+      { label: "octet par octet, pause 1 ms", pieces: (b) => piecesOf(b.subarray(0, 300), 1).concat(b.subarray(300)), pauseMs: 1 },
+    ];
+    for (const split of splits) {
+      const fake = await ffmpegEmitting(bytes, split);
+      expect(await decodes(fake, "image/webp"), split.label).toBe("refusé");
+      const r = await runToolDetailed(fake, [], { timeoutMs: 20_000 });
+      // Rien n'est perdu sans que la coupe soit signalée : sortie entière (lettres
+      // coupées remplacées par U+FFFD, sans rien retirer) ou `stderrTruncated`.
+      expect(r.stderr.includes(DROWNED_ERROR) || r.stderrTruncated, split.label).toBe(true);
+    }
+  }, 120_000);
+
+  it("runToolDetailed : 2000 caractères (ou 2000 « é », 4000 octets) non coupés ; 2001 coupés, quel que soit le découpage", async () => {
+    for (const split of SPLITS) {
+      for (const [text, truncated] of [
+        ["x".repeat(2000), false],
+        ["é".repeat(2000), false],
+        ["x".repeat(2001), true],
+      ] as const) {
+        const fake = await ffmpegEmitting(Buffer.from(text), split);
+        const r = await runToolDetailed(fake, [], { timeoutMs: 20_000 });
+        const label = `${text.length} ${text[0]} — ${split.label}`;
+        if (text[0] === "é" && split.pieces(Buffer.from(text)).some((p) => p.length % 2 === 1)) {
+          // Une lettre coupée entre deux morceaux devient deux U+FFFD : 2001 caractères, coupe signalée (prudent).
+          expect(r.stderrTruncated || r.stderr === text, label).toBe(true);
+        } else {
+          expect(r.stderrTruncated, label).toBe(truncated);
+          expect(r.stderr, label).toBe(text.slice(-2000));
+        }
+      }
+    }
+  }, 120_000);
+
+  it("vrai ffmpeg : WebP à l'en-tête VP8 abîmé suivi d'une centaine de WebP entiers à l'EXIF mal formé : refusé à chaque essai", async () => {
+    const vp8 = Uint8Array.from(webp.subarray(12));
+    vp8[11] = vp8[11]! ^ 0xff;
+    const exif = webpChunk("EXIF", concat(ascii("Exif\0\0"), TIFF));
+    const good = riff(concat(vp8x(0x08, 640, 480), webp.subarray(12), exif));
+    const file = concat(riff(concat(vp8x(0x08, 640, 480), exif, vp8)), ...Array.from({ length: 100 }, () => good));
+    for (let i = 0; i < 4; i++) expect(await rejection(importAs(`noye-${i}.webp`, file)), String(i)).toBe(UNREADABLE_FILE);
+    await expectNothingLeft();
+  }, 120_000);
+
+  it("PNG, JPEG et vidéo pas touchés : lignes EXIF seules (courtes ou longues) refusées, sortie vide acceptée ; recompression et version longue aussi", async () => {
+    const short = await ffmpegEmitting(Buffer.from(exifOnly(200)), SPLITS[0]!);
+    const long = await ffmpegEmitting(Buffer.from(exifOnly(4096)), SPLITS[0]!);
+    const silent = await script("ffmpeg-muet", "exit 0");
+    for (const kind of ["image/png", "image/jpeg", "image", "video", "video/mp4"] as const) {
+      expect(await decodes(short, kind), kind).toBe("refusé");
+      expect(await decodes(long, kind), kind).toBe("refusé");
+      expect(await decodes(silent, kind), kind).toBe("accepté");
+    }
+    expect(await decodes(short, "image/webp")).toBe("accepté");
+    const out = path.join(scratch, "sortie.mp4");
+    await expect(recompressVideo(short, out, out, { width: 640, height: 480 }, 20_000)).rejects.toBeInstanceOf(MediaToolError);
+    await expect(makeVideoLoop(short, out, out, 2, 20_000)).rejects.toBeInstanceOf(MediaToolError);
+  }, 60_000);
+
+  it.fails(
+    "[DÉFAUT non bloquant, antérieur à T114] vraie erreur suivie de plus de 2000 retours à la ligne : refusé (la fin gardée, vide une fois nettoyée, passe)",
+    async () => {
+      // La coupe est signalée, mais assertNoDecodeError ne voit que la fin gardée après trim() :
+      // vide, donc acceptée. Vaut aussi pour PNG, JPEG et vidéo. ffmpeg n'écrit pas de telles lignes vides.
+      const fake = await ffmpegEmitting(Buffer.from(`${DROWNED_ERROR}\n${"\n".repeat(2100)}`), SPLITS[0]!);
+      expect(await decodes(fake, "image/webp")).toBe("refusé");
+    },
+  );
 });
