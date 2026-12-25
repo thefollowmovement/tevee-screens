@@ -190,8 +190,12 @@ describe("QA T46 — suppression refusée pendant l'heure répétée", () => {
 
   it("refus déjà enregistrés par les anciennes versions (sans la précision) : toujours reconnus par la page", async () => {
     const media = await uploaded();
-    const place = "la diffusion express du 25 octobre 2026 à 02:30 (terminée, pas encore retirée des écrans)";
-    for (const end of [
+    // Libellé écrit avant T112 (« (terminée) »), et, T112 : décision de Mehdi du 2026-12-25, le libellé actuel ;
+    // chacun avec toutes les fins.
+    for (const place of [
+      "la diffusion express du 25 octobre 2026 à 02:30 (terminée)",
+      "la diffusion express du 25 octobre 2026 à 02:30 (terminée, pas encore retirée des écrans)",
+    ]) for (const end of [
       ". Retirez-le d'abord de ces endroits.",
       ". Retirez-le d'abord des écrans et des campagnes ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
       OLD_T40_END,

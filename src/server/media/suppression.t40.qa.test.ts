@@ -97,6 +97,9 @@ describe("textes du refus enregistrés en base", () => {
     "l'écran « Vitrine »",
     "la campagne « Retirez-le d'abord. »",
     "la campagne « Xibo indique que ce média est encore utilisé »",
+    // Libellé écrit avant T112, tel qu'il est en base.
+    "l'écran « Salle », la campagne « Été 2020 », la diffusion express du 25 octobre 2026 à 02:30 (terminée)",
+    // T112 : décision de Mehdi du 2026-12-25 (libellé actuel, ajouté ; l'ancien reste testé ci-dessus).
     "l'écran « Salle », la campagne « Été 2020 », la diffusion express du 25 octobre 2026 à 02:30 (terminée, pas encore retirée des écrans)",
   ];
   it.each(ENDS)("fin « %s » : lue telle quelle en français, traduite en anglais", (end) => {
