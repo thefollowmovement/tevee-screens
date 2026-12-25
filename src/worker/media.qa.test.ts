@@ -258,8 +258,11 @@ describe.runIf(HAS_FFMPEG)("QA T07a — ffmpeg absent, en panne, trop lent", () 
   }, 60_000);
 
   it("ffmpeg qui plante sur une image : vignette sautée, image envoyée quand même", async () => {
-    tools = { ffmpeg: path.join(scripts, "ffmpeg-crash"), ffprobe: realTools.ffprobe, canEncodeH264: true };
+    // T114 : à l'envoi, ffmpeg décode l'image (une panne y serait une erreur de traitement) ;
+    // il tombe en panne ensuite, pendant la tâche.
+    tools = realTools;
     const { media, job } = await importAs(b.ctx.a, "a.png", samples!.png);
+    tools = { ffmpeg: path.join(scripts, "ffmpeg-crash"), ffprobe: realTools.ffprobe, canEncodeH264: true };
     await runAll();
     expect((await jobRow(job.id)).status).toBe("succeeded");
     expect((await mediaRow(media.id))!.thumbnailPath).toBeNull();

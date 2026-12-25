@@ -231,9 +231,12 @@ function toolFailure(error: unknown): Error {
 }
 
 /**
- * Contrôle du contenu : WebP animé refusé (octets d'en-tête) ; avec ffprobe,
- * fichier lisible et dimensions bornées ; avec ffmpeg, un JPEG doit se
- * décoder sans erreur (JPEG coupé).
+ * Contrôle du contenu : WebP animé refusé (octets d'en-tête, avant tout
+ * décodage) ; avec ffprobe, fichier lisible et dimensions bornées ; avec
+ * ffmpeg, une image (JPEG, PNG, WebP fixe) doit se décoder entièrement sans
+ * erreur (image coupée en route : ffprobe lit encore l'en-tête et les
+ * dimensions, seul le décodage voit qu'il manque la fin). Sans ffmpeg, ce
+ * dernier contrôle n'a pas lieu.
  */
 async function checkContent(tools: MediaTools, file: string, format: MediaFormat): Promise<void> {
   if (format.mimeType === "image/webp") {
@@ -260,7 +263,7 @@ async function checkContent(tools: MediaTools, file: string, format: MediaFormat
   ) {
     throw new MediaRejectedError(VIDEO_TOO_LARGE_DIMENSIONS);
   }
-  if (format.mimeType === "image/jpeg" && tools.ffmpeg) {
+  if (format.kind === "image" && tools.ffmpeg) {
     try {
       await checkDecodes(tools.ffmpeg, file, format.mimeType, 30_000);
     } catch (error) {

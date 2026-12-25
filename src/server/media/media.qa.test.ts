@@ -119,15 +119,17 @@ describe("QA T07a — fichiers piégés", () => {
     await readAll(file.stream);
   });
 
-  it.runIf(HAS_FFMPEG)("PNG + HTML : PNG valide suivi de HTML accepté comme image/png ; HTML avec la seule signature PNG refusé", async () => {
+  it.runIf(HAS_FFMPEG)("image + HTML : JPEG valide suivi de HTML accepté comme image/jpeg ; PNG suivi de HTML ou seule signature PNG refusés", async () => {
     deps.tools = async () => realTools;
     const html = ascii("<html><body><script>alert(document.cookie)</script></body></html>");
-    const { media } = await importMedia(b.ctx.a, { fileName: "a.html", buffer: concat(samples!.png, html) }, deps);
-    expect(media.mimeType).toBe("image/png");
-    expect((await openMediaFile(b.ctx.a, media.id, "original", deps)).contentType).toBe("image/png");
+    const { media } = await importMedia(b.ctx.a, { fileName: "a.html", buffer: concat(samples!.jpg, html) }, deps);
+    expect(media.mimeType).toBe("image/jpeg");
+    expect((await openMediaFile(b.ctx.a, media.id, "original", deps)).contentType).toBe("image/jpeg");
     await b.handle.db.delete(jobs);
     await b.handle.db.delete(mediaTable);
     await rm(path.join(b.deps.config.storageDir, "media"), { recursive: true, force: true });
+    // T114 : un PNG est maintenant décodé en entier par ffmpeg, qui signale les octets après la fin de l'image.
+    await expectCleanRejection(importMedia(b.ctx.a, { fileName: "a.html", buffer: concat(samples!.png, html) }, deps), UNREADABLE_FILE);
     // Signature PNG puis du HTML : pas une image.
     const fake = concat(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), html);
     await expectCleanRejection(importMedia(b.ctx.a, { fileName: "page.png", buffer: fake }, deps), UNREADABLE_FILE);
