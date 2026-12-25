@@ -591,6 +591,35 @@ async function renderPage(
 }
 
 /**
+ * Un état du lien d'invitation tel que la page l'affiche une fois le jeton lu
+ * (composant de la page, langue de la requête), avec le titre d'onglet de la page.
+ */
+async function renderInvitationPanel(
+  view:
+    | { state: "inconnue" }
+    | { state: "valide"; name: string; email: string },
+): Promise<Rendered> {
+  const { InvitationPanel } = await import("./invitation/invitation-client");
+  const { invitationMetadata } = await import("./invitation/screen");
+  const { PASSWORD_MIN_LENGTH } = await import("@/server/auth/better-auth");
+  const { getRequestLocale } = await import("@/server/i18n/request");
+  const locale = await getRequestLocale();
+  const html = await render(async () =>
+    InvitationPanel({
+      locale,
+      minLength: PASSWORD_MIN_LENGTH,
+      view: view.state === "valide" ? { ...view, locale } : view,
+      state: { status: "idle" },
+      token: "",
+      pending: false,
+      action: () => undefined,
+    }),
+  );
+  const title = String((await invitationMetadata()).title ?? "");
+  return { html, title };
+}
+
+/**
  * Chaque route de src/app (dossier relatif, sans « page.tsx ») → ses rendus.
  * `who` : les personnes qui voient la page ; une page ajoutée sans entrée ici
  * fait échouer le test de couverture.
@@ -607,6 +636,44 @@ const ROUTES: Record<
       {
         name: "connexion",
         render: () => renderPage(() => import("./connexion/page")),
+      },
+    ],
+  },
+  // Lien d'invitation (T107b2), page publique. Rendue sur le serveur, elle
+  // montre « vérification du lien » (le jeton est lu ensuite dans le
+  // navigateur) ; les états lus ensuite (lien inconnu, formulaire du mot de
+  // passe) sont rendus par le même composant, dans la langue de la requête.
+  invitation: {
+    who: "anonymous",
+    variants: () => [
+      {
+        name: "invitation",
+        render: () => renderPage(() => import("./invitation/page")),
+      },
+      {
+        name: "invitation lien inconnu",
+        render: () => renderInvitationPanel({ state: "inconnue" }),
+      },
+      {
+        name: "invitation formulaire",
+        render: () =>
+          renderInvitationPanel({
+            state: "valide",
+            name: NAMES.userA,
+            email: "owner-a@example.com",
+          }),
+      },
+    ],
+  },
+  "invitation/[jeton]": {
+    who: "anonymous",
+    variants: () => [
+      {
+        name: "invitation ancien lien",
+        render: () =>
+          renderPage(() => import("./invitation/[jeton]/page"), {
+            jeton: "ancien-jeton",
+          }),
       },
     ],
   },
@@ -1055,8 +1122,20 @@ describe("T16c2 : personne réglée en anglais — aucune trace de français", (
     expect(shownText(layout)).toContain(en["language.legend"]);
   });
 
-  it("page de connexion (langue choisie avant de se connecter, dans le cookie)", async () => {
-    expectEnglish(await renderAll("anonymous", "en"));
+  it("pages publiques : connexion et lien d'invitation (langue choisie avant de se connecter, dans le cookie)", async () => {
+    const rendered = await renderAll("anonymous", "en");
+    expectEnglish(rendered);
+    const shown = (name: string) =>
+      shownText(rendered.find((r) => r.name === name)!.page.html);
+    for (const name of ["invitation", "invitation ancien lien"])
+      expect(shown(name), name).toContain(en["invitation.loading"]);
+    expect(shown("invitation lien inconnu")).toContain(
+      en["invitation.unknown.title"],
+    );
+    expect(shown("invitation formulaire")).toContain(en["invitation.submit"]);
+    expect(rendered.find((r) => r.name === "invitation")!.page.title).toBe(
+      en["meta.invitation"],
+    );
   });
 
   it("`<html lang>` suit la langue de la personne (connectée ou non)", async () => {

@@ -1,4 +1,4 @@
-import { InvitationScreen, invitationMetadata } from "../screen";
+import { invitationMetadata, invitationScreen } from "../screen";
 
 export const generateMetadata = invitationMetadata;
 
@@ -8,5 +8,5 @@ export const generateMetadata = invitationMetadata;
  */
 export default async function AncienLienInvitationPage({ params }: { params: Promise<{ jeton: string }> }) {
   const { jeton } = await params;
-  return <InvitationScreen pathToken={jeton} />;
+  return invitationScreen(jeton);
 }
