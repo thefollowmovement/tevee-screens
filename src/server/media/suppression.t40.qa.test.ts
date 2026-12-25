@@ -83,21 +83,25 @@ describe("campagne terminée", () => {
 describe("textes du refus enregistrés en base", () => {
   const job = (error: string) => ({ type: "delete_media", error }) as Pick<Job, "type" | "error">;
   const stillUsed = translate("en", "mediaError.stillUsed");
-  /** Fins de phrase écrites par les versions successives du worker, en toutes lettres (avant T39, T39, T40). */
+  /**
+   * Fins de phrase écrites par les versions successives du worker, en toutes lettres (avant T39, T39, T40, T112).
+   * T112 : décision de Mehdi du 2026-12-25 (fin ajoutée ; les anciennes restent reconnues).
+   */
   const ENDS = [
     ". Retirez-le d'abord de ces endroits.",
     ". Retirez-le d'abord des écrans et des campagnes ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
     ". Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
+    ". Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans.",
   ];
   const PLACES = [
     "l'écran « Vitrine »",
     "la campagne « Retirez-le d'abord. »",
     "la campagne « Xibo indique que ce média est encore utilisé »",
-    "l'écran « Salle », la campagne « Été 2020 », la diffusion express du 25 octobre 2026 à 02:30 (terminée)",
+    "l'écran « Salle », la campagne « Été 2020 », la diffusion express du 25 octobre 2026 à 02:30 (terminée, pas encore retirée des écrans)",
   ];
   it.each(ENDS)("fin « %s » : lue telle quelle en français, traduite en anglais", (end) => {
     for (const place of PLACES) {
-      const text = `Ce média est encore utilisé${end === ENDS[2] ? "\u00a0" : " "}: ${place}${end}`;
+      const text = `Ce média est encore utilisé${end === ENDS[2] || end === ENDS[3] ? "\u00a0" : " "}: ${place}${end}`;
       for (const stored of [text, `  ${text}\n`]) {
         const shown = clientMessageForJob(job(stored));
         expect(shown).toBe(text);
@@ -109,15 +113,20 @@ describe("textes du refus enregistrés en base", () => {
 
   it("la dernière fin écrite ici est bien celle du code actuel", () => {
     const usage = { kind: "campaign", id: "c1", name: "Été 2020" } as const;
-    expect(mediaInUseText([usage])).toBe(`Ce média est encore utilisé\u00a0: ${describeUsageIn("fr", usage)}${ENDS[2]}`);
+    expect(mediaInUseText([usage])).toBe(`Ce média est encore utilisé\u00a0: ${describeUsageIn("fr", usage)}${ENDS[3]}`);
   });
 
   it("confirmation, refus immédiat et refus tardif disent la même règle, sans jargon ni conseil impossible", () => {
     for (const key of ["mediaActions.confirmText", "mediaActions.inUse", "mediaError.stillUsed"] as const) {
       const [fr, en] = [translate("fr", key), translate("en", key)];
-      // « même terminé(e) » deux fois : pour la campagne, puis pour la diffusion express.
-      expect(fr.match(/même terminées?/g), key).toHaveLength(2);
-      expect(en.match(/even (a )?finished/g), key).toHaveLength(2);
+      // T112 : décision de Mehdi du 2026-12-25. « même terminé(e) » une fois, pour la campagne ;
+      // la diffusion express ne bloque que tant qu'elle n'est pas terminée et retirée des écrans.
+      expect(fr.match(/même terminées?/g), key).toHaveLength(1);
+      expect(en.match(/even (a )?finished/g), key).toHaveLength(1);
+      expect(fr, key).toMatch(/diffusion express.*terminée et retirée des écrans/);
+      expect(en, key).toMatch(/express broadcast.*finished and been removed from the screens/);
+      expect(fr, key).not.toMatch(/ne peut pas être supprimé/);
+      expect(en, key).not.toMatch(/can't be deleted\./);
       for (const text of [fr, en]) expect(findClientJargon(text), key).toBeNull();
       // On ne conseille jamais de retirer le média d'une diffusion express.
       expect(fr, key).not.toMatch(/retirez-le[^.]*diffusion/i);

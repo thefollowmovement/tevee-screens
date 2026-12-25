@@ -397,7 +397,11 @@ describe("QA T39 — refus des formulaires : saisies vides, abîmées ou d'un au
 describe("QA T39 tour 2 — supprimer un média encore utilisé : refus immédiat et tâche en échec", () => {
   const OLD_END = "Retirez-le d'abord de ces endroits.";
   type Place = "screen" | "campaign" | "express";
-  /** Place le média sur un écran, dans une campagne ou dans une diffusion express déjà terminée. */
+  /**
+   * Place le média sur un écran, dans une campagne ou dans une diffusion express déjà terminée.
+   * T112 : décision de Mehdi du 2026-12-25 — la diffusion terminée n'est pas encore retirée de Xibo
+   * (événement encore enregistré) : elle seule bloque désormais.
+   */
   async function use(place: Place) {
     const { db } = f.handle;
     if (place === "screen") await db.insert(screenItems).values({ screenId, mediaId: readyMediaId, position: 0 });
@@ -409,7 +413,7 @@ describe("QA T39 tour 2 — supprimer un média encore utilisé : refus immédia
       );
     } else {
       await db.insert(expressBroadcasts).values({
-        clientId: f.ids.A, mediaId: readyMediaId, status: "ended",
+        clientId: f.ids.A, mediaId: readyMediaId, status: "ended", xiboEventId: 987_654,
         startsAt: new Date("2026-11-27T17:00:00Z"), endsAt: new Date("2026-11-27T18:00:00Z"),
       });
     }
@@ -417,16 +421,17 @@ describe("QA T39 tour 2 — supprimer un média encore utilisé : refus immédia
   const CASES: [string, Place, { fr: string; en: string }][] = [
     ["sur un écran", "screen", { fr: "L'écran « Screen 1 »", en: "Screen “Screen 1”" }],
     ["dans une campagne", "campaign", { fr: "La campagne « Promo 1 »", en: "Campaign “Promo 1”" }],
-    ["dans une diffusion express terminée", "express", { fr: "La diffusion express du 27 novembre 2026 à 18:00 (terminée)", en: "Express broadcast of Nov 27, 2026, 6:00 PM (finished)" }],
+    ["dans une diffusion express terminée", "express", { fr: "La diffusion express du 27 novembre 2026 à 18:00 (terminée, pas encore retirée des écrans)", en: "Express broadcast of Nov 27, 2026, 6:00 PM (finished, not yet removed from the screens)" }],
   ];
 
   it.each(CASES)("%s : même règle partout, endroit nommé, aucun conseil impossible, média intact", async (_name, place, expected) => {
     const { db } = f.handle;
     await use(place);
     const { supprimerMedia } = await import("@/app/(client)/mediatheque/actions");
+    // T112 : décision de Mehdi du 2026-12-25 (attendre la fin et le retrait, au lieu de « ne peut pas être supprimé »).
     const rules = {
-      fr: ["Retirez-le d'abord des écrans et des campagnes", "même terminée, il ne peut pas être supprimé"],
-      en: ["Remove it from the screens and campaigns first", "even a finished one, it can't be deleted"],
+      fr: ["Retirez-le d'abord des écrans et des campagnes", "attendez qu'elle soit terminée et retirée des écrans"],
+      en: ["Remove it from the screens and campaigns first", "wait until it has finished and been removed from the screens"],
     };
 
     // Refus immédiat, dans les deux langues.

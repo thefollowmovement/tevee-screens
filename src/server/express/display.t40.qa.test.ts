@@ -48,9 +48,10 @@ describe("formatExpressMoment aux bords des changements d'heure", () => {
   });
 });
 
-it("confirmation de suppression d'un média : écran, campagne et diffusion express terminée, dans les deux langues, sans jargon", () => {
-  expect(fr["mediaActions.confirmText"]).toMatch(/écran.*campagne.*diffusion express, même terminée/);
-  expect(en["mediaActions.confirmText"]).toMatch(/screen.*campaign.*express broadcast, even a finished one/);
+it("confirmation de suppression d'un média : écran, campagne et diffusion express pas encore terminée et retirée, dans les deux langues, sans jargon", () => {
+  // T112 : décision de Mehdi du 2026-12-25 (une diffusion express finie et retirée des écrans ne bloque plus).
+  expect(fr["mediaActions.confirmText"]).toMatch(/écran.*campagne.*diffusion express pas encore terminée et retirée des écrans/);
+  expect(en["mediaActions.confirmText"]).toMatch(/screen.*campaign.*express broadcast that hasn't yet finished and been removed from the screens/);
   for (const text of [fr["mediaActions.confirmText"], en["mediaActions.confirmText"]]) {
     expect(findClientJargon(text)).toBeNull();
     expect(text).not.toMatch(/[{}]/);

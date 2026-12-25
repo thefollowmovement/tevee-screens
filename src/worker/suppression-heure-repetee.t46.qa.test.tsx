@@ -50,7 +50,10 @@ const SUMMER = "2026-10-25T00:30:00Z";
 const WINTER = "2026-10-25T01:30:00Z";
 const AFTER = "2026-10-25T02:30:00Z"; // 03:30, heure d'hiver, sans ambiguïté
 const HOUR = 3_600_000;
+// T112 : décision de Mehdi du 2026-12-25 (fin actuelle) ; la fin de T40 reste reconnue (OLD_T40_END).
 const FR_END =
+  ". Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans.";
+const OLD_T40_END =
   ". Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.";
 const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, " ");
 
@@ -96,12 +99,17 @@ async function uploaded(who: "a" | "b" = "a", fileName = "Affiche.png"): Promise
 }
 const mediaRow = async (id: string) => (await b.handle.db.select().from(mediaTable).where(eq(mediaTable.id, id)))[0];
 
-/** Diffusion express écrite en base (déjà passée ou à venir selon l'horloge du test). */
+let nextEventId = 70_000;
+/**
+ * Diffusion express écrite en base (déjà passée ou à venir selon l'horloge du test).
+ * T112 : décision de Mehdi du 2026-12-25 — une diffusion terminée ou annulée ne bloque plus que tant
+ * qu'elle n'est pas retirée de Xibo : elle garde ici son événement (pas encore retirée).
+ */
 async function express(mediaId: string, startsAt: string, status: "active" | "ended" | "cancelled" = "ended", screenId = b.ids.screen1) {
   const start = new Date(startsAt);
   const [row] = await b.handle.db
     .insert(expressBroadcasts)
-    .values({ clientId: b.ids.A, mediaId, startsAt: start, endsAt: new Date(start.getTime() + HOUR), status })
+    .values({ clientId: b.ids.A, mediaId, startsAt: start, endsAt: new Date(start.getTime() + HOUR), status, xiboEventId: nextEventId++ })
     .returning();
   await b.handle.db.insert(expressBroadcastScreens).values({ broadcastId: row!.id, screenId });
 }
@@ -138,16 +146,16 @@ describe("QA T46 — suppression refusée pendant l'heure répétée", () => {
     const fr = await remove("a", "fr", media.id);
     expect(fr).toMatchObject({ status: "error", message: translate("fr", "mediaActions.inUse") });
     expect((fr as { places: string[] }).places.map(plain)).toEqual([
-      "La diffusion express du 25 octobre 2026 à 02:30 (heure d'été) (terminée)",
+      "La diffusion express du 25 octobre 2026 à 02:30 (heure d'été) (terminée, pas encore retirée des écrans)",
       "La diffusion express du 25 octobre 2026 à 02:30 (heure d'hiver)",
-      "La diffusion express du 25 octobre 2026 à 03:30 (terminée)",
+      "La diffusion express du 25 octobre 2026 à 03:30 (terminée, pas encore retirée des écrans)",
     ]);
     const en = await remove("a", "en", media.id);
     expect(en).toMatchObject({ status: "error", message: translate("en", "mediaActions.inUse") });
     expect((en as { places: string[] }).places.map(plain)).toEqual([
-      "Express broadcast of Oct 25, 2026, 2:30 AM (summer time) (finished)",
+      "Express broadcast of Oct 25, 2026, 2:30 AM (summer time) (finished, not yet removed from the screens)",
       "Express broadcast of Oct 25, 2026, 2:30 AM (winter time)",
-      "Express broadcast of Oct 25, 2026, 3:30 AM (finished)",
+      "Express broadcast of Oct 25, 2026, 3:30 AM (finished, not yet removed from the screens)",
     ]);
     // Rien n'a été demandé ni écrit.
     expect(await deleteJob(media.id)).toBeUndefined();
@@ -167,7 +175,7 @@ describe("QA T46 — suppression refusée pendant l'heure répétée", () => {
     expect(job.status).toBe("failed");
     const stored =
       "Ce média est encore utilisé\u00a0: la diffusion express du 25 octobre 2026 à 02:30 (heure d'été), " +
-      `la diffusion express du 25 octobre 2026 à 02:30 (heure d'hiver) (terminée)${FR_END}`;
+      `la diffusion express du 25 octobre 2026 à 02:30 (heure d'hiver) (terminée, pas encore retirée des écrans)${FR_END}`;
     expect(job.error).toBe(stored);
     expect((await mediaRow(media.id))!.deletingAt).toBeNull();
     expect(inXibo(media.id)).toBe(true);
@@ -182,14 +190,15 @@ describe("QA T46 — suppression refusée pendant l'heure répétée", () => {
 
   it("refus déjà enregistrés par les anciennes versions (sans la précision) : toujours reconnus par la page", async () => {
     const media = await uploaded();
-    const place = "la diffusion express du 25 octobre 2026 à 02:30 (terminée)";
+    const place = "la diffusion express du 25 octobre 2026 à 02:30 (terminée, pas encore retirée des écrans)";
     for (const end of [
       ". Retirez-le d'abord de ces endroits.",
       ". Retirez-le d'abord des écrans et des campagnes ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
+      OLD_T40_END,
       FR_END,
     ]) {
       await b.handle.db.delete(jobs).where(eq(jobs.type, "delete_media"));
-      const error = `Ce média est encore utilisé${end === FR_END ? "\u00a0" : " "}: ${place}${end}`;
+      const error = `Ce média est encore utilisé${end === FR_END || end === OLD_T40_END ? "\u00a0" : " "}: ${place}${end}`;
       await b.handle.db.insert(jobs).values({
         clientId: b.ids.A, type: "delete_media", status: "failed", payload: { mediaId: media.id }, error, finishedAt: new Date(),
       });
