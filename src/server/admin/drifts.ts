@@ -126,7 +126,14 @@ export function buildDriftGroups(input: DriftsInput, now: Date, locale: Locale =
         href: screen ? `/admin/ecrans/${encodeURIComponent(screen.id)}` : null,
         drifts: [],
         hasCritical: false,
-        check: check ? reconcileCheckView(check, now, locale) : null,
+        // T103 : noms de campagnes cités seulement si la vérification a été faite
+        // pour le client actuel de l'écran (écran libéré ou réattribué : jamais
+        // les campagnes de l'ancien client).
+        check: check
+          ? reconcileCheckView(check, now, locale, {
+              showCampaigns: screen !== undefined && screen.clientId !== null && check.clientId === screen.clientId,
+            })
+          : null,
       },
     };
     groups.set(screenId, acc);

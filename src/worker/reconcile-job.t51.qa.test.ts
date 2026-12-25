@@ -155,10 +155,15 @@ it("campagne en pause ou terminée : un vieil échec ne rend pas la vérificatio
   expect(await reverify()).toEqual(PARTIAL);
   const set = (values: Partial<typeof campaigns.$inferInsert>) =>
     b.handle.db.update(campaigns).set(values).where(eq(campaigns.id, happy.id));
+  // T103, décision de Mehdi du 2026-12-24 : en pause ou terminée, une dernière
+  // mise à jour en échec rend la vérification partielle, en nommant la campagne
+  // (avant : « aucun écart »). Le message part après une mise à jour réussie ou
+  // la suppression de la campagne : voir reconcile-job.t103.test.ts.
+  const NAMED = { result: { ...PARTIAL.result, campaigns: ["Happy hour"] }, state: "partial" };
   await set({ status: "paused" });
-  expect(await reverify()).toEqual(CLEAN);
+  expect(await reverify()).toEqual(NAMED);
   await set({ status: "active", endDate: "2026-12-09" });
-  expect(await reverify()).toEqual(CLEAN);
+  expect(await reverify()).toEqual(NAMED);
   await set({ endDate: "2026-12-10" });
   // Dernier jour, 13:00 à Paris : le passage de 17:00 est encore attendu.
   expect(await reverify()).toEqual(PARTIAL);

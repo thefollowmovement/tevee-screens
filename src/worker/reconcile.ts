@@ -224,20 +224,20 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
           .from(campaigns)
           .where(and(inArray(campaigns.id, campaignIds), eq(campaigns.clientId, clientId)))
           .orderBy(campaigns.id);
+  // Dernière tâche `sync_campaign` de chaque campagne, toutes lues en une
+  // requête (T103 : seulement la dernière de chacune, quel que soit leur nombre).
+  // Clé écrite en toutes lettres (pas en paramètre) : DISTINCT ON et ORDER BY
+  // doivent porter sur la même expression.
+  const campaignKey = sql<string>`(${jobs.payload} ->> 'campaignId')`;
   const campaignJobs =
     campaignIds.length === 0
       ? []
       : await db
-          .select({ campaignId: payloadKey("campaignId"), status: jobs.status })
+          .selectDistinctOn([campaignKey], { campaignId: campaignKey, status: jobs.status })
           .from(jobs)
-          .where(
-            and(
-              eq(jobs.type, "sync_campaign"),
-              eq(jobs.clientId, clientId),
-              inArray(payloadKey("campaignId"), campaignIds),
-            ),
-          )
-          .orderBy(desc(jobs.createdAt), desc(jobs.id));
+          .where(and(eq(jobs.type, "sync_campaign"), eq(jobs.clientId, clientId), inArray(campaignKey, campaignIds)))
+          .orderBy(campaignKey, desc(jobs.createdAt), desc(jobs.id));
+  const lastSyncStatus = new Map(campaignJobs.map((j) => [j.campaignId, j.status]));
   const expectedCampaigns: ExpectedCampaign[] = campaignRows.map((c) => ({
     campaignId: c.id,
     name: c.name,
@@ -251,7 +251,8 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
       targeted.has(c.id) &&
       campaignState(c, c.status, now).kind !== "ended",
     syncInProgress: campaignSyncing.has(c.id),
-    lastSyncSucceeded: campaignJobs.find((j) => j.campaignId === c.id)?.status === "succeeded",
+    lastSyncSucceeded: lastSyncStatus.get(c.id) === "succeeded",
+    lastSyncFailed: lastSyncStatus.get(c.id) === "failed",
     recordedEventIds: onGroup
       .filter((r) => r.campaignId === c.id)
       .map((r) => r.eventId)
@@ -552,7 +553,14 @@ export type ScreenReconcileOutcome =
    * échec, média sans identifiant Xibo, groupe absent, tâche en cours…) — leurs
    * alertes déjà ouvertes restent ouvertes sans être comptées dans `drifts`.
    */
-  | { screenId: string; status: "checked"; drifts: number; skipped: string[] }
+  | {
+      screenId: string;
+      status: "checked";
+      drifts: number;
+      skipped: string[];
+      /** T103 : campagnes plus attendues dont la dernière mise à jour a échoué (voir `compareScreen`). */
+      stoppedCampaigns?: string[];
+    }
   /**
    * Pas comparé : `not_ready` = pas attribué ou pas préparé (préparation en
    * cours ou en échec) ; `changed` = l'attendu a changé pendant la lecture de
@@ -661,9 +669,15 @@ export async function reconcileScreens(
         result.outcomes.push({ screenId: id, status: "skipped", reason: "changed" });
         continue;
       }
-      const { drifts, skipped } = compareScreen(before, observed);
+      const { drifts, skipped, stoppedCampaigns } = compareScreen(before, observed);
       const applied = await applyAlerts(deps, before, drifts, skipped);
-      result.outcomes.push({ screenId: id, status: "checked", drifts: drifts.length, skipped });
+      result.outcomes.push({
+        screenId: id,
+        status: "checked",
+        drifts: drifts.length,
+        skipped,
+        ...(stoppedCampaigns ? { stoppedCampaigns } : {}),
+      });
       result.checked++;
       result.drifts += drifts.length;
       result.opened += applied.opened;
