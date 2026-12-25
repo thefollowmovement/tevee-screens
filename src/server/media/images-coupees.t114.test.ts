@@ -11,9 +11,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createDataAccess, NotFoundError, type DataAccess } from "@/server/auth";
 import { jobs, media as mediaTable } from "@/server/db/schema";
 import { closeSharedDatabase, createBench, type Bench } from "@/worker/test-utils";
-import { ANIMATED_IMAGE, SERVER_PROCESSING_ERROR } from "./formats";
+import { ANIMATED_IMAGE, PNG_MAX_CHUNKS, pngEndOffset, SERVER_PROCESSING_ERROR } from "./formats";
 import { importMedia, MAX_IMAGE_PIXELS, MediaProcessingError, MediaRejectedError, UNREADABLE_FILE, type MediaServiceDeps } from "./import";
-import { HAS_FFMPEG, TEST_FFMPEG, TEST_FFPROBE } from "./test-samples";
+import { ascii, concat, HAS_FFMPEG, TEST_FFMPEG, TEST_FFPROBE } from "./test-samples";
 import { detectMediaTools, NO_MEDIA_TOOLS, probeMedia, type MediaTools } from "./tools";
 
 let b: Bench;
@@ -50,6 +50,32 @@ const allMedia = () => b.handle.db.select().from(mediaTable);
 const allJobs = () => b.handle.db.select().from(jobs);
 const filesIn = (folder: string) => readdir(path.join(b.deps.config.storageDir, folder)).catch(() => [] as string[]);
 const half = (file: Uint8Array) => file.subarray(0, Math.floor(file.length / 2));
+const html = () => ascii("<html><body><script>alert(document.cookie)</script></body></html>");
+const PNG_SIGNATURE = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** Bloc PNG : longueur annoncée (par défaut, la vraie), type, données, CRC factice. */
+function chunk(type: string, data: Uint8Array = new Uint8Array(0), announced = data.length): Uint8Array {
+  const head = new Uint8Array(8);
+  new DataView(head.buffer).setUint32(0, announced >>> 0);
+  head.set(ascii(type), 4);
+  return concat(head, data, new Uint8Array(4));
+}
+
+/** PNG dont le bloc qui suit IHDR (8 + 25 octets) annonce `length` octets. */
+function withSecondChunkLength(file: Uint8Array, length: number): Uint8Array {
+  const out = Uint8Array.from(file);
+  new DataView(out.buffer).setUint32(33, length >>> 0);
+  return out;
+}
+
+/** PNG dont les données de l'image (premier IDAT) sont abîmées au milieu, structure intacte. */
+function withCorruptIdat(file: Uint8Array): Uint8Array {
+  const out = Uint8Array.from(file);
+  const at = Buffer.from(out).indexOf("IDAT");
+  const length = new DataView(out.buffer).getUint32(at - 4);
+  for (let i = at + 4 + Math.floor(length / 2); i < at + 4 + Math.floor(length / 2) + 64; i++) out[i] = out[i]! ^ 0x55;
+  return out;
+}
 
 /** Fichier produit par ffmpeg (arguments fixes, sortie dans le dossier de travail). */
 async function generated(name: string, args: string[]): Promise<Uint8Array> {
@@ -138,6 +164,72 @@ describe("T114 : PNG coupé", () => {
   });
 });
 
+describe("T114 : PNG suivi d'octets en trop, blocs mal formés", () => {
+  it("parcours des blocs : fin d'IEND, ou null si coupé, sans IEND, longueur énorme, trop de blocs", () => {
+    const ihdr = chunk("IHDR", new Uint8Array(13));
+    const iend = chunk("IEND");
+    const good = concat(PNG_SIGNATURE, ihdr, chunk("IDAT", new Uint8Array(10)), iend);
+    expect(pngEndOffset(good)).toBe(good.length);
+    expect(pngEndOffset(concat(good, html()))).toBe(good.length);
+    expect(pngEndOffset(good.subarray(0, good.length - 1))).toBeNull();
+    expect(pngEndOffset(good.subarray(0, good.length - 12))).toBeNull();
+    expect(pngEndOffset(concat(PNG_SIGNATURE, ihdr, chunk("IDAT", new Uint8Array(10), 11), iend))).toBeNull();
+    expect(pngEndOffset(concat(PNG_SIGNATURE, ihdr, chunk("IDAT", new Uint8Array(0), 0x7fffffff), iend))).toBeNull();
+    expect(pngEndOffset(concat(PNG_SIGNATURE, ihdr, chunk("IDAT", new Uint8Array(0), 0xffffffff), iend))).toBeNull();
+    expect(pngEndOffset(concat(ascii("\x89PNG\r\n\x1a\x0b"), ihdr, iend))).toBeNull();
+    expect(pngEndOffset(PNG_SIGNATURE)).toBeNull();
+    // Garde-fou du nombre de blocs : PNG_MAX_CHUNKS blocs vides avant IEND.
+    const many = new Uint8Array(PNG_SIGNATURE.length + PNG_MAX_CHUNKS * 12 + 12);
+    many.set(PNG_SIGNATURE);
+    for (let i = 0; i < PNG_MAX_CHUNKS; i++) many.set(ascii("tEXt"), PNG_SIGNATURE.length + i * 12 + 4);
+    many.set(iend, many.length - 12);
+    expect(pngEndOffset(many)).toBeNull();
+    expect(pngEndOffset(many.subarray(12))).toBeNull(); // signature coupée
+  });
+
+  it.runIf(HAS_FFMPEG)("PNG entier suivi de HTML accepté (vrai ffmpeg), fichier gardé tel quel, copie de travail supprimée", async () => {
+    deps.tools = async () => realTools;
+    const file = concat(png, html());
+    const { media } = await importMedia(b.ctx.a, { fileName: "a.png", buffer: file }, deps);
+    expect(media).toMatchObject({ mimeType: "image/png", sizeBytes: file.length });
+    expect(new Uint8Array(await readFile(path.join(b.deps.config.storageDir, "media", `${media.id}.png`)))).toEqual(file);
+    expect(await filesIn("media/incoming")).toEqual([]);
+  });
+
+  it.runIf(HAS_FFMPEG)("PNG sans IEND refusé « fichier illisible »", async () => {
+    deps.tools = async () => realTools;
+    expect(Buffer.from(png.subarray(png.length - 8, png.length - 4)).toString("latin1")).toBe("IEND");
+    await expectRejected(importMedia(b.ctx.a, { fileName: "sans-fin.png", buffer: png.subarray(0, png.length - 12) }, deps), UNREADABLE_FILE);
+  });
+
+  it.runIf(HAS_FFMPEG)("PNG dont un bloc annonce une longueur énorme refusé « fichier illisible »", async () => {
+    deps.tools = async () => realTools;
+    for (const length of [0x7ffffff0, 0xfffffff0]) {
+      await expectRejected(importMedia(b.ctx.a, { fileName: "enorme.png", buffer: withSecondChunkLength(png, length) }, deps), UNREADABLE_FILE);
+    }
+  });
+
+  it.runIf(HAS_FFMPEG)("PNG abîmé au milieu puis octets en trop : la copie limitée à l'image est décodée, refus, rien ne reste", async () => {
+    deps.tools = async () => realTools;
+    const file = concat(withCorruptIdat(png), html());
+    expect(pngEndOffset(file)).toBe(png.length);
+    await expectRejected(importMedia(b.ctx.a, { fileName: "abime.png", buffer: file }, deps), UNREADABLE_FILE);
+  });
+
+  it.runIf(HAS_FFMPEG)("ffmpeg qui plante sur un PNG suivi d'octets en trop : erreur de traitement, copie supprimée", async () => {
+    const crash = await script("ffmpeg-crash-2", "echo 'Segmentation fault' >&2\nexit 139");
+    deps.tools = async () => ({ ...realTools, ffmpeg: crash });
+    await expectProcessingError(importMedia(b.ctx.a, { fileName: "a.png", buffer: concat(png, html()) }, deps));
+  });
+
+  it.runIf(HAS_FFMPEG)("JPEG entier suivi de HTML accepté (inchangé)", async () => {
+    deps.tools = async () => realTools;
+    const jpg = await generated("entier.jpg", ["-f", "lavfi", "-i", "testsrc2=size=640x480:rate=1", "-frames:v", "1"]);
+    const { media } = await importMedia(b.ctx.a, { fileName: "a.jpg", buffer: concat(jpg, html()) }, deps);
+    expect(media.mimeType).toBe("image/jpeg");
+  });
+});
+
 describe("T114 : WebP coupé, entier, animé", () => {
   it.runIf(HAS_FFMPEG)("WebP coupé à moitié refusé « fichier illisible »", async () => {
     deps.tools = async () => realTools;
@@ -164,6 +256,12 @@ describe("T114 : WebP coupé, entier, animé", () => {
     const { media } = await importMedia(b.ctx.a, { fileName: "entier.webp", buffer: webp }, deps);
     expect(media).toMatchObject({ type: "image", mimeType: "image/webp" });
     expect(await filesIn("media")).toContain(`${media.id}.webp`);
+  });
+
+  it.runIf(HAS_FFMPEG)("WebP entier suivi d'octets en trop accepté", async () => {
+    deps.tools = async () => realTools;
+    const { media } = await importMedia(b.ctx.a, { fileName: "a.webp", buffer: concat(webp, html()) }, deps);
+    expect(media.mimeType).toBe("image/webp");
   });
 
   it.runIf(HAS_FFMPEG)("WebP animé refusé « images animées », avant tout décodage", async () => {
