@@ -455,11 +455,11 @@ export const en: Dictionary = {
   "mediaActions.retrySr": "(“{name}”)",
   "mediaActions.confirmTitle": "Delete “{name}”?",
   "mediaActions.confirmText":
-    "It will be removed from your media library and from your screens' storage. It can't be deleted if it's still used on a screen or in a campaign, even a finished one, or if it was used in an express broadcast, even a finished one.",
+    "It will be removed from your media library and from your screens' storage. It can't be deleted if it's still used on a screen or in a campaign, even a finished one, or in an express broadcast that hasn't yet finished and been removed from the screens.",
   "mediaActions.cancel": "Cancel",
   "mediaActions.confirm": "Yes, delete",
   "mediaActions.inUse":
-    "Can't delete: this file is still in use. Remove it from the screens and campaigns first, even finished campaigns. If it was used in an express broadcast, even a finished one, it can't be deleted. It's used here:",
+    "Can't delete: this file is still in use. Remove it from the screens and campaigns first, even finished campaigns. If it's used in an express broadcast, wait until it has finished and been removed from the screens. It's used here:",
   "mediaActions.notFound": "This file can't be found: it may already have been deleted. Reload the page.",
   "mediaActions.deleteRequested": "Deletion requested: the file will disappear in a few moments.",
   "mediaActions.retryRequested": "Sending again.",
@@ -510,7 +510,7 @@ export const en: Dictionary = {
   "mediaError.videoTooLong":
     "The video takes too long to prepare: shorten it or lower its quality, then upload it again.",
   "mediaError.stillUsed":
-    "This file is still in use. Remove it from the screens and campaigns first, even finished campaigns, then delete it again. If it was used in an express broadcast, even a finished one, it can't be deleted.",
+    "This file is still in use. Remove it from the screens and campaigns first, even finished campaigns, then delete it again. If it's used in an express broadcast, wait until it has finished and been removed from the screens.",
   "mediaError.beingDeleted": "This file is being deleted.",
   "mediaError.nameInvalid":
     "The file name contains a hidden character that isn't allowed: rename the file, then upload it again.",
@@ -805,7 +805,7 @@ export const en: Dictionary = {
   "mediaPlace.screen": "screen “{name}”",
   "mediaPlace.campaign": "campaign “{name}”",
   "mediaPlace.express": "express broadcast of {date}",
-  "mediaPlace.expressEnded": "express broadcast of {date} (finished)",
+  "mediaPlace.expressEnded": "express broadcast of {date} (finished, not yet removed from the screens)",
 
   // --- Express broadcast (T16b3) ----------------------------------------------------------
   "meta.express": "Express broadcast — Tevee Screens",

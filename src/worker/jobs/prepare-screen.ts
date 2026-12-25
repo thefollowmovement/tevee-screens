@@ -63,8 +63,7 @@
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { SUSPEND_STEP_KEY, SUSPEND_WORKER_LABELS } from "@/server/admin/prepare-status";
 import {
-  EXPRESS_EVENT_MAYBE_KEY,
-  expressJobOfBroadcast,
+  expressEventMaybeLeft,
   hasActiveExpressJob,
   lastExpressJobFailed,
   NotFoundError,
@@ -375,20 +374,6 @@ async function clientEventIds(c: Ctx): Promise<Set<number>> {
  * est supprimé (T95 : précision).
  */
 const PENDING_EXPRESS_MAX = 20;
-
-/**
- * T94 : une tâche de la diffusion a demandé la création de son passage sans en
- * recevoir la confirmation (marque T72), et aucune tâche n'a réussi depuis
- * (même règle que l'affichage « passe peut-être » : une tâche réussie a
- * enregistré le passage, ou tout retiré). Sans elle, la diffusion n'a laissé
- * aucun passage inconnu dans Xibo : elle ne compte pas dans la limite.
- */
-const expressEventMaybeLeft = sql`EXISTS (
-  SELECT 1 FROM ${jobs} j WHERE ${expressJobOfBroadcast} AND j.payload ->> ${EXPRESS_EVENT_MAYBE_KEY}::text = 'true'
-    AND NOT EXISTS (
-      SELECT 1 FROM ${jobs} k WHERE k.type = 'sync_express' AND k.client_id = j.client_id
-        AND k.payload ->> 'broadcastId' = j.payload ->> 'broadcastId' AND k.status = 'succeeded'
-        AND (k.created_at, k.id) >= (j.created_at, j.id)))`;
 
 /**
  * T92 : campagnes Xibo des diffusions express de CE client sur CET écran dont

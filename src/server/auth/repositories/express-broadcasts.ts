@@ -40,8 +40,10 @@ import {
 export type ExpressBroadcast = typeof expressBroadcasts.$inferSelect;
 type ExpressInsert = typeof expressBroadcasts.$inferInsert;
 export type ExpressBroadcastCreate = WithOptionalClient<
-  Omit<ExpressInsert, "id" | "createdAt" | "updatedAt">
+  Omit<ExpressInsert, "id" | "createdAt" | "updatedAt" | "mediaId">
 > & {
+  /** Toujours un média à la création (il ne devient vide qu'à sa suppression, T112). */
+  mediaId: string;
   screenIds: string[];
 };
 export type ExpressBroadcastUpdate = Partial<
@@ -254,7 +256,8 @@ async function lockBroadcast(tx: Executor, ctx: AccessContext, id: string): Prom
  */
 export interface ExpressReplacement {
   broadcastId: string;
-  mediaId: string;
+  /** Vide si le média a été supprimé (T112 ; ne devrait pas arriver pour une diffusion à l'antenne). */
+  mediaId: string | null;
   endsAt: Date;
   screenIds: string[];
   remainingScreenIds: string[];

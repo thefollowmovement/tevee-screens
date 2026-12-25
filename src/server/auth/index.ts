@@ -80,7 +80,9 @@ export {
 export {
   EXPRESS_AUTO_RETRY_KEY,
   EXPRESS_EVENT_MAYBE_KEY,
+  expressEventMaybeLeft,
   expressJobOfBroadcast,
+  expressNotRemoved,
   hasActiveExpressJob,
   insertExpressJobUnlessActive,
   lastExpressJobFailed,

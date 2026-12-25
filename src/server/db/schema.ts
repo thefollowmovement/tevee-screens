@@ -640,9 +640,12 @@ export const expressBroadcasts = pgTable(
     clientId: text("client_id")
       .notNull()
       .references(() => clients.id, { onDelete: "restrict" }),
-    mediaId: text("media_id")
-      .notNull()
-      .references(() => media.id, { onDelete: "restrict" }),
+    /**
+     * T112 : vide une fois le média supprimé (permis seulement quand toutes
+     * ses diffusions sont finies et retirées de Xibo, `findMediaUsage`) ; la
+     * diffusion reste dans l'historique avec « Visuel supprimé ».
+     */
+    mediaId: text("media_id").references(() => media.id, { onDelete: "set null" }),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
     status: expressStatus("status").notNull().default("pending"),
