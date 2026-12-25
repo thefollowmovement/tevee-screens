@@ -281,12 +281,12 @@ describe("T104 QA — la commande exacte sous un autre nom de script est refusé
 // par T104), trouvé par la QA T104 : la règle cherche le texte « --import »,
 // « NODE_OPTIONS »… dans la commande, mais `npm run` la passe à `sh`, qui
 // recolle les morceaux entre guillemets et retire les barres obliques
-// inverses. Vérifié à la main (npm run, Node 22) : les trois formes ci-dessous
-// exécutent bien ./docs/x.mjs avant le programme. Laissé en `it.fails` : à
-// corriger par un ticket dédié (par ex. refuser tout guillemet, `\` ou `$`
-// dans un script qui lance node/env, ou découper la commande comme un shell).
-describe("T104 QA — contournements par découpage shell (défaut antérieur, non corrigé ici)", () => {
-  it.fails.each([
+// inverses. Vérifié à la main (npm run, Node 22) : les formes ci-dessous
+// exécutent bien ./docs/x.mjs avant le programme. Corrigé par T110 : la
+// recherche porte aussi sur la commande sans guillemets ni `\`, et ces
+// caractères sont refusés dans tout script (voir scripts-shell.t110.test.ts).
+describe("T104 QA — contournements par découpage shell (défaut antérieur, corrigé par T110)", () => {
+  it.each([
     ["worker : --im''port (guillemets vides au milieu)", "worker", `${DEBUT} --im''port ./docs/x.mjs src/worker/index.ts`],
     ["lint : node --im''port", "lint", "node --im''port ./docs/x.mjs node_modules/eslint/bin/eslint.js"],
     ["test : env NODE_OPT''IONS=--imp''ort=…", "test", "env NODE_OPT''IONS=--imp''ort=./docs/x.mjs vitest run"],
