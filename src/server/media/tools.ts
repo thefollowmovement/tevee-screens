@@ -71,13 +71,14 @@ export async function runTool(command: string, args: readonly string[], options:
 
 /**
  * Lance un programme sans shell ; renvoie sa sortie standard et la fin de sa
- * sortie d'erreur (2 000 caractères au plus). Code de sortie non nul : erreur.
+ * sortie d'erreur (2 000 caractères au plus ; `stderrTruncated` : le début a
+ * été perdu). Code de sortie non nul : erreur.
  */
 export function runToolDetailed(
   command: string,
   args: readonly string[],
   options: RunOptions,
-): Promise<{ stdout: string; stderr: string }> {
+): Promise<{ stdout: string; stderr: string; stderrTruncated: boolean }> {
   const maxStdout = options.maxStdoutBytes ?? 1024 * 1024;
   return new Promise((resolve, reject) => {
     let child;
@@ -90,6 +91,7 @@ export function runToolDetailed(
     const stdout: Buffer[] = [];
     let stdoutBytes = 0;
     let stderr = "";
+    let stderrTruncated = false;
     let failure: MediaToolError | undefined;
     const timer = setTimeout(() => {
       failure = new MediaToolError(`${command} a dépassé le délai de ${Math.round(options.timeoutMs / 1000)} s.`, "", true);
@@ -105,7 +107,9 @@ export function runToolDetailed(
       stdout.push(chunk);
     });
     child.stderr.on("data", (chunk: Buffer) => {
-      stderr = (stderr + chunk.toString("utf8")).slice(-2000);
+      const merged = stderr + chunk.toString("utf8");
+      if (merged.length > 2000) stderrTruncated = true;
+      stderr = merged.slice(-2000);
     });
     child.on("error", (error) => {
       clearTimeout(timer);
@@ -119,7 +123,7 @@ export function runToolDetailed(
       } else if (code !== 0) {
         const crashed = code !== null && CRASH_EXIT_CODES.has(code);
         reject(new MediaToolError(`${command} a échoué (code ${code}).`, stderr.trim(), false, crashed));
-      } else resolve({ stdout: Buffer.concat(stdout).toString("utf8"), stderr: stderr.trim() });
+      } else resolve({ stdout: Buffer.concat(stdout).toString("utf8"), stderr: stderr.trim(), stderrTruncated });
     });
   });
 }
@@ -420,8 +424,37 @@ export async function makeVideoLoop(
 }
 
 /**
+ * T114 : messages que le décodeur WebP de ffmpeg écrit au niveau « error »
+ * pour des métadonnées EXIF mal formées, alors que l'image se décode bien
+ * (par exemple un bloc EXIF qui commence par « Exif\0\0 », cas courant).
+ * Liste courte et exacte (textes de ffmpeg 6.1, `libavcodec/webp.c`). Le
+ * décodeur WebP n'a aucune option propre (`ffmpeg -h decoder=webp`) : rien ne
+ * permet de sauter cette lecture.
+ */
+const WEBP_EXIF_NOTICES: ReadonlySet<string> = new Set(["invalid TIFF header in Exif data", "error decoding Exif data"]);
+const WEBP_DECODER_PREFIX = /^\[webp @ 0x[0-9a-f]+\] /;
+
+/**
+ * Sortie d'erreur d'un décodage WebP sans les lignes de métadonnées EXIF
+ * ci-dessus. Toute autre ligne, même du décodeur WebP, est gardée (et refuse).
+ */
+export function withoutWebpExifNotices(stderr: string): string {
+  return stderr
+    .split("\n")
+    .filter((line) => {
+      const prefix = WEBP_DECODER_PREFIX.exec(line);
+      return !(prefix && WEBP_EXIF_NOTICES.has(line.slice(prefix[0].length).trimEnd()));
+    })
+    .join("\n")
+    .trim();
+}
+
+/**
  * Décode tout le fichier sans rien écrire (`-f null`) : erreur si ffmpeg
  * signale la moindre erreur de lecture (fichier coupé, données abîmées).
+ * WebP : les seuls messages sur des métadonnées EXIF mal formées sont ignorés,
+ * sauf si la sortie d'erreur a été coupée (son début, perdu, pouvait contenir
+ * une vraie erreur) : refus comme avant (T114, tour 3).
  */
 export async function checkDecodes(
   ffmpeg: string,
@@ -429,10 +462,12 @@ export async function checkDecodes(
   kind: MediaInputType,
   timeoutMs: number,
 ): Promise<void> {
-  const { stderr } = await runToolDetailed(ffmpeg, [...BASE_ARGS, ...inputArgs(kind, file), "-f", "null", "-"], {
-    timeoutMs,
-  });
-  assertNoDecodeError(ffmpeg, stderr);
+  const { stderr, stderrTruncated } = await runToolDetailed(
+    ffmpeg,
+    [...BASE_ARGS, ...inputArgs(kind, file), "-f", "null", "-"],
+    { timeoutMs },
+  );
+  assertNoDecodeError(ffmpeg, kind === "image/webp" && !stderrTruncated ? withoutWebpExifNotices(stderr) : stderr);
 }
 
 /** Écart maximal toléré entre la durée de la vidéo d'origine et celle de la vidéo convertie. */

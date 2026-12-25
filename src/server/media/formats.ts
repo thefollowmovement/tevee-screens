@@ -116,6 +116,34 @@ export function isAnimatedWebp(head: Uint8Array): boolean {
   );
 }
 
+/** Longueur maximale d'un bloc PNG (norme : 2^31 - 1 octets). */
+const PNG_MAX_CHUNK_LENGTH = 0x7fffffff;
+/** Garde-fou : nombre de blocs parcourus au plus (un vrai PNG en a bien moins). */
+export const PNG_MAX_CHUNKS = 1_000_000;
+
+/**
+ * Fin du bloc IEND d'un PNG (nombre d'octets de l'image proprement dite), ou
+ * `null` si le fichier est coupé ou mal formé : signature absente, bloc qui
+ * annonce plus d'octets qu'il n'en reste, pas de bloc IEND, trop de blocs.
+ * Parcourt seulement les en-têtes des blocs (longueur sur 4 octets, type,
+ * données, CRC sur 4 octets). Le CRC n'est vérifié ni ici, ni par ffmpeg.
+ */
+export function pngEndOffset(bytes: Uint8Array): number | null {
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (bytes.length < signature.length || signature.some((b, i) => bytes[i] !== b)) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let offset = signature.length;
+  for (let chunks = 0; chunks < PNG_MAX_CHUNKS; chunks++) {
+    if (bytes.length - offset < 12) return null;
+    const length = view.getUint32(offset);
+    if (length > PNG_MAX_CHUNK_LENGTH || length > bytes.length - offset - 12) return null;
+    const type = ascii(bytes, offset + 4, offset + 8);
+    offset += 12 + length;
+    if (type === "IEND") return offset;
+  }
+  return null;
+}
+
 export function maxBytesFor(kind: MediaKind): number {
   return kind === "image" ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES;
 }

@@ -24,7 +24,9 @@ import { logNamedError } from "./log-text";
  * Bien au-delà de la durée maximale d'un envoi : un `.part` est réécrit au fil
  * de la réception (300 Mo au plus) ou de la recompression (bornée par le bail
  * d'une tâche, 10 min par défaut) ; seules les vérifications ffprobe (moins
- * d'une minute) le laissent sans écriture. Un fichier modifié depuis moins
+ * d'une minute) et le décodage ffmpeg d'une image à l'envoi (T114, 30 s au
+ * plus, sur le fichier reçu ou sur sa copie `.part` limitée à l'image) le
+ * laissent sans écriture. Un fichier modifié depuis moins
  * de 24 h est donc toujours considéré comme un envoi en cours.
  */
 export const INCOMING_PART_MAX_AGE_MS = 24 * 3_600_000;

@@ -13,7 +13,7 @@
 //    envoi à Xibo : faits par le worker.
 import "server-only";
 import { translate } from "@/i18n";
-import { mkdir, open, rename, rm } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   getDataAccess,
@@ -41,6 +41,7 @@ import {
   MAX_VIDEO_SHORT_SIDE,
   maxBytesFor,
   MOV_NEEDS_CONVERSION,
+  pngEndOffset,
   SERVER_FULL,
   SERVER_PROCESSING_ERROR,
   SNIFF_BYTES,
@@ -231,9 +232,13 @@ function toolFailure(error: unknown): Error {
 }
 
 /**
- * Contrôle du contenu : WebP animé refusé (octets d'en-tête) ; avec ffprobe,
- * fichier lisible et dimensions bornées ; avec ffmpeg, un JPEG doit se
- * décoder sans erreur (JPEG coupé).
+ * Contrôle du contenu : WebP animé refusé (octets d'en-tête, avant tout
+ * décodage) ; avec ffprobe, fichier lisible et dimensions bornées ; avec
+ * ffmpeg, une image (JPEG, PNG, WebP fixe) doit se décoder entièrement sans
+ * erreur (image coupée en route : ffprobe lit encore l'en-tête et les
+ * dimensions, seul le décodage voit qu'il manque la fin). PNG : blocs
+ * parcourus jusqu'à IEND, octets en trop après IEND permis (voir
+ * `checkPngDecodes`). Sans ffmpeg, ce dernier contrôle n'a pas lieu.
  */
 async function checkContent(tools: MediaTools, file: string, format: MediaFormat): Promise<void> {
   if (format.mimeType === "image/webp") {
@@ -260,12 +265,45 @@ async function checkContent(tools: MediaTools, file: string, format: MediaFormat
   ) {
     throw new MediaRejectedError(VIDEO_TOO_LARGE_DIMENSIONS);
   }
-  if (format.mimeType === "image/jpeg" && tools.ffmpeg) {
-    try {
-      await checkDecodes(tools.ffmpeg, file, format.mimeType, 30_000);
-    } catch (error) {
-      throw toolFailure(error);
-    }
+  if (format.kind === "image" && tools.ffmpeg) {
+    if (format.mimeType === "image/png") await checkPngDecodes(tools.ffmpeg, file);
+    else await decodesOrRefuse(tools.ffmpeg, file, format.mimeType);
+  }
+}
+
+async function decodesOrRefuse(ffmpeg: string, file: string, mimeType: MediaFormat["mimeType"]): Promise<void> {
+  try {
+    await checkDecodes(ffmpeg, file, mimeType, 30_000);
+  } catch (error) {
+    throw toolFailure(error);
+  }
+}
+
+/**
+ * PNG (T114) : les blocs sont parcourus jusqu'à IEND ; fichier coupé ou mal
+ * formé : refus. Des octets en trop après IEND sont permis (l'image s'affiche
+ * partout) mais ffmpeg les signale : il ne décode alors qu'une copie limitée à
+ * l'image, rangée à côté (`media/incoming/<uuid>.part`, nettoyée par T14g si
+ * le serveur s'arrête avant le `finally`). Image de 20 Mo au plus : lue en entier.
+ */
+async function checkPngDecodes(ffmpeg: string, file: string): Promise<void> {
+  const bytes = new Uint8Array(await readFile(file));
+  const end = pngEndOffset(bytes);
+  if (end === null) throw new MediaRejectedError(UNREADABLE_FILE);
+  if (end === bytes.length) return decodesOrRefuse(ffmpeg, file, "image/png");
+  const copy = path.join(path.dirname(file), path.basename(newIncomingPath()));
+  // Création exclusive (`wx`) : le fichier est à nous, sauf s'il existait déjà (EEXIST).
+  // Une écriture ratée en cours de route (disque plein) laisse un début de copie, à nous aussi.
+  let ours = true;
+  try {
+    await writeFile(copy, bytes.subarray(0, end), { flag: "wx" }).catch((error: unknown) => {
+      if ((error as { code?: unknown } | null)?.code === "EEXIST") ours = false;
+      throw error;
+    });
+    await decodesOrRefuse(ffmpeg, copy, "image/png");
+  } finally {
+    // Une suppression ratée ne change pas le résultat : la copie restante est nettoyée par T14g.
+    if (ours) await rm(copy, { force: true }).catch(() => undefined);
   }
 }
 
