@@ -2,6 +2,22 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-25 18:05 — Session automatique
+- Point de départ : plus aucun ticket « À faire » éligible. J'ai donc trié la plus ancienne section de remarques (« T07b — reprises de la revue T07a »). Presque tout y était déjà fait (bouton « Réessayer la suppression », bouton « Débloquer » de l'admin, protection des fichiers servis, médias manquants signalés par la vérification des écrans). Un seul point restait vrai : une image PNG ou WebP **coupée en route** (envoi interrompu) était acceptée, puis envoyée à Xibo et affichée cassée. J'en ai fait le ticket **T114**.
+- Tickets fusionnés (1) :
+  - **T114** (commit de fusion ab9a53db), en 3 tours. **Une image PNG ou WebP coupée est maintenant refusée à l'envoi** avec le message habituel « fichier illisible » (avant, seules les photos JPEG étaient contrôlées).
+    - Tour 1 : la première version refusait aussi un PNG entier suivi de quelques octets en trop (un ancien test l'accepte, et ces images s'affichent partout). J'ai refusé de changer ce test : le contrôle regarde maintenant l'image jusqu'à sa vraie fin et ignore ce qui suit.
+    - Tour 2 : la QA a trouvé qu'une photo WebP affichable, avec des informations d'appareil photo (EXIF) un peu mal écrites, devenait refusée. Corrigé : ces deux messages précis de ffmpeg ne comptent plus comme une erreur, pour le WebP seulement.
+    - Tour 3 : la QA a montré qu'en noyant une vraie erreur sous ces messages, on pouvait faire accepter une image abîmée. Fermé : dans ce cas, le fichier est refusé par prudence.
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** aux 3 tours ; suite complète verte (1 028 fichiers, 19 053 tests) sur le code du tour 1 ; sur le code final, les 107 fichiers qui touchent aux médias, à l'architecture et à l'hygiène relancés verts ; lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) un PNG entier suivi d'octets en trop reste accepté ; seules les images vraiment coupées sont refusées. (Équipe) Le CRC des PNG (somme de contrôle de chaque bloc) n'est pas vérifié, comme avant : à trancher selon l'essai 3 ci-dessous. Détails dans `docs/decisions.md` (T114). Les remarques non bloquantes sont dans la section « T114 — reprises » du backlog.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Envoyer une photo PNG et une photo WebP ordinaires prises sur un téléphone (ou exportées d'une appli) : elles doivent être acceptées et s'afficher normalement à l'écran après publication. Si l'une est refusée « fichier illisible » alors qu'elle s'ouvre sur votre ordinateur, me l'envoyer : c'est le cas à surveiller.
+  2. Couper volontairement une image : sur un ordinateur, `head -c 20000 photo.png > coupee.png` (même chose avec un `.webp`), puis l'envoyer dans la médiathèque : elle doit être refusée « fichier illisible », et rien ne doit arriver dans la médiathèque de Xibo.
+  3. (Facultatif) Un PNG au CRC faux est accepté chez nous. Si vous avez le temps, je peux préparer un tel fichier : vous me dites seulement s'il s'affiche sur l'écran. S'il ne s'affiche pas, on le refusera aussi.
+- Prochain ticket : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). La session suivante continue le tri des remarques avec la section « T40 — reprises ».
+
 ## 2026-12-25 15:05 — Session automatique
 - Tickets fusionnés (2) :
   - **T112** (commit de fusion 6102df3b), en 3 tours. **Un visuel qui a servi à une diffusion express peut maintenant être supprimé**, dès que toutes ses diffusions sont finies (ou annulées) **et** retirées des écrans. Tant qu'une diffusion est en cours, à venir, ou pas encore retirée, la suppression est refusée et le message dit laquelle bloque. Les écrans et les campagnes gardent leur règle. Après la suppression, la diffusion reste dans l'historique, le planning et l'accueil avec « Visuel supprimé » (« Deleted design » en anglais). La version longue de la vidéo est retirée avec le visuel.
