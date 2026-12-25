@@ -2,6 +2,20 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-25 21:05 — Session automatique
+- Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai continué le tri des remarques : section « T40 — reprises » (un seul point encore vrai → **T115**), puis section « T49 — reprises » (deux points encore vrais → **T116**). Les autres points de ces deux sections étaient déjà réglés (T41, T46, T99b) ou ne sont pas des défauts.
+- Tickets fusionnés (2) :
+  - **T115** (commit de fusion 0d42541f), en 1 tour. **Page « Cette page n'a pas pu s'afficher » : au clavier, après un « Réessayer » qui échoue, on reste sur le bouton « Réessayer ».** Avant, le curseur du clavier retombait tout en haut de la page (mesuré dans Chrome), et il fallait refaire Tab pour réessayer. À la première ouverture de la page, ou si l'essai réussit, rien ne bouge. Rien n'est enregistré dans le navigateur.
+  - **T116** (commit de fusion 91bb9d00), en 3 tours. Ménage dans les données de test des parcours : la date de référence est suivie partout, et un contrôle automatique des scripts de test est plus strict. Rien ne change pour les commerçants.
+    - Tours 2 et 3 : la QA a trouvé deux façons d'écrire un calcul qui trompaient encore ce contrôle. Les deux sont fermées. Les limites qui restent (formes d'écriture qu'aucun script n'utilise) sont écrites dans `docs/decisions.md`.
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** pour les deux. Suite complète verte sur les deux tickets réunis (1 032 fichiers, 19 137 tests). Sur le code final, les 39 fichiers concernés relancés verts. Lint, types et construction (`npm run build`) verts. Tests navigateur de la page d'erreur : 20 sur 20 verts (ordinateur et téléphone, français et anglais).
+- Tickets bloqués : aucun.
+- Décisions prises : (équipe) le focus n'est remis sur « Réessayer » que dans les 15 secondes qui suivent l'appui, une seule fois. (Chef) Les scripts de test téléphone écrivent leurs numéros en clair plutôt que de les calculer (mêmes valeurs). Détails dans `docs/decisions.md` (T115, T49). Remarques non bloquantes : sections « T115 — reprises » et « T116 — reprises » du backlog.
+- À vérifier par Mehdi sur le vrai Xibo : rien qui touche Xibo cette fois. Seulement, si vous avez deux minutes, sur le vrai site :
+  1. Provoquer la page « Cette page n'a pas pu s'afficher » est difficile en production ; si elle apparaît un jour, appuyez sur Tab jusqu'à « Réessayer », puis Entrée. Si la panne dure, le cadre du clavier doit rester sur « Réessayer » (un second Entrée relance un essai).
+  2. Sur Safari ou un iPhone, même chose au doigt ou à la souris : rien de gênant ne doit s'afficher autour du bouton.
+- Prochain ticket : toujours aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T50 — reprises ».
+
 ## 2026-12-25 18:05 — Session automatique
 - Point de départ : plus aucun ticket « À faire » éligible. J'ai donc trié la plus ancienne section de remarques (« T07b — reprises de la revue T07a »). Presque tout y était déjà fait (bouton « Réessayer la suppression », bouton « Débloquer » de l'admin, protection des fichiers servis, médias manquants signalés par la vérification des écrans). Un seul point restait vrai : une image PNG ou WebP **coupée en route** (envoi interrompu) était acceptée, puis envoyée à Xibo et affichée cassée. J'en ai fait le ticket **T114**.
 - Tickets fusionnés (1) :
