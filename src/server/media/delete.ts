@@ -1,5 +1,6 @@
 // Suppression d'un média (appelée par l'interface, T07b). Refusée tant que le
-// média est utilisé (écran, campagne, diffusion express), avec la liste
+// média est utilisé (écran, campagne, diffusion express pas encore finie et
+// retirée des écrans, T112), avec la liste
 // lisible des endroits. Sinon le média passe « en cours de suppression »
 // (`deleting_at` : la garde refuse alors toute nouvelle utilisation) et un job
 // `delete_media` le supprime dans Xibo, puis supprime la ligne et les fichiers
@@ -81,12 +82,14 @@ export function describeUsageIn(locale: Locale, usage: MediaUsage): string {
 /**
  * Refus français avec la liste des endroits (erreur et tâche `delete_media` en
  * échec). Le début « Ce média est encore utilisé : » est reconnu par
- * `library.ts` : ne pas le changer. Une diffusion express garde son média,
- * même terminée (`findMediaUsage`) : on ne conseille pas de l'en retirer (T39).
- * Une campagne terminée bloque aussi, mais on peut la modifier ou la supprimer (T40).
+ * `library.ts` : ne pas le changer. Une diffusion express ne bloque que tant
+ * qu'elle n'est pas finie et retirée des écrans (T112, décision de Mehdi du
+ * 2026-12-25, `findMediaUsage`) : on ne conseille pas de l'en retirer, mais
+ * d'attendre (T39). Une campagne terminée bloque toujours, mais on peut la
+ * modifier ou la supprimer (T40).
  */
 export function mediaInUseText(usage: readonly MediaUsage[]): string {
-  return `Ce média est encore utilisé\u00a0: ${usage.map(describeUsage).join(", ")}. Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.`;
+  return `Ce média est encore utilisé\u00a0: ${usage.map(describeUsage).join(", ")}. Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans.`;
 }
 
 /** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */

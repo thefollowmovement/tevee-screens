@@ -488,6 +488,8 @@ async function collectNow(c: Ctx, displayGroupIds: number[]): Promise<void> {
 
 async function targets(c: Ctx, screenIds: string[]) {
   const { data, access } = c.run;
+  // T112 : visuel supprimé (seulement après la fin et le retrait) : jamais relancée.
+  if (c.broadcast.mediaId === null) throw new JobRefusedError(EXPRESS_MESSAGES.mediaNotReady);
   const m = await data.media.get(access, c.broadcast.mediaId);
   if (m.clientId !== c.clientId || m.xiboMediaId === null || m.deletingAt !== null) {
     throw new JobRefusedError(EXPRESS_MESSAGES.mediaNotReady);
@@ -520,30 +522,35 @@ async function ensureContent(c: Ctx, original: number, loop: number | null) {
  */
 async function videoPass(c: Ctx, mark: LoopPassMark | null, now: Date): Promise<JobOutcome> {
   const { run } = c;
-  await buildLoopPass(
-    run,
-    c.xibo,
-    c.broadcast.mediaId,
-    async () => {
-      if (!isLive(c.broadcast, now) || !(await isJobClientActive(run))) return null;
-      const m = await run.data.media.get(run.access, c.broadcast.mediaId);
-      return m.clientId === c.clientId && m.xiboMediaId !== null && m.deletingAt === null ? m : null;
-    },
-    c.options,
-    warnOf(c),
-    "la diffusion garde le fichier d'origine",
-  );
+  const mediaId = c.broadcast.mediaId;
+  // T112 : visuel supprimé : rien à fabriquer.
+  if (mediaId !== null) {
+    await buildLoopPass(
+      run,
+      c.xibo,
+      mediaId,
+      async () => {
+        if (!isLive(c.broadcast, now) || !(await isJobClientActive(run))) return null;
+        const m = await run.data.media.get(run.access, mediaId);
+        return m.clientId === c.clientId && m.xiboMediaId !== null && m.deletingAt === null ? m : null;
+      },
+      c.options,
+      warnOf(c),
+      "la diffusion garde le fichier d'origine",
+    );
+  }
   // Demandes de la marque « à fabriquer » (jamais le compteur actuel) : une
   // demande arrivée pendant la fabrication est appliquée par la file générale.
   return toLoopQueue(EXPRESS_VIDEO_KEY, EXPRESS_PREPARING_LOOP, {
     step: "done",
-    mediaId: c.broadcast.mediaId,
+    mediaId: mediaId ?? "",
     requests: mark?.requests ?? null,
   });
 }
 
 /** Média Xibo de la diffusion (pour retrouver un ancien layout `type=media`), s'il existe encore. */
 async function mediaForCleanup(c: Ctx): Promise<number | null> {
+  if (c.broadcast.mediaId === null) return null; // T112 : visuel supprimé.
   try {
     const m = await c.run.data.media.get(c.run.access, c.broadcast.mediaId);
     return m.clientId === c.clientId ? m.xiboMediaId : null;

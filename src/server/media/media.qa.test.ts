@@ -457,24 +457,32 @@ describe("QA T07a — demande de suppression", () => {
     return media;
   }
 
-  it("utilisé par une diffusion express terminée ou annulée : refusée, « (terminée) » dans la liste", async () => {
+  // T112 : décision de Mehdi du 2026-12-25 — terminée ou annulée ET retirée de Xibo : acceptée ;
+  // encore enregistrée dans Xibo : refusée, « (terminée, pas encore retirée des écrans) » dans la liste.
+  it("utilisé par une diffusion express terminée ou annulée : acceptée une fois retirée, refusée tant qu'elle ne l'est pas", async () => {
+    const removed = await imported();
     const media = await imported();
     // T10b1 : préparation par l'admin global (seul autorisé à écrire un statut directement).
-    for (const [status, day] of [["ended", 29], ["cancelled", 30]] as const) {
-      await data.expressBroadcasts.create(b.ctx.admin, {
-        clientId: b.ids.A,
-        mediaId: media.id,
-        startsAt: new Date(`2026-03-${day}T00:30:00Z`),
-        endsAt: new Date(`2026-03-${day}T01:30:00Z`),
-        screenIds: [b.ids.screen1],
-        status,
-      });
+    let eventId = 801;
+    for (const [mediaId, xiboEventId] of [[removed.id, null], [media.id, "next"]] as const) {
+      for (const [status, day] of [["ended", 29], ["cancelled", 30]] as const) {
+        await data.expressBroadcasts.create(b.ctx.admin, {
+          clientId: b.ids.A,
+          mediaId,
+          startsAt: new Date(`2026-03-${day}T00:30:00Z`),
+          endsAt: new Date(`2026-03-${day}T01:30:00Z`),
+          screenIds: [b.ids.screen1],
+          status,
+          xiboEventId: xiboEventId === null ? null : eventId++,
+        });
+      }
     }
+    expect((await deleteMedia(b.ctx.a, removed.id, deps)).type).toBe("delete_media");
     const error = await deleteMedia(b.ctx.a, media.id, deps).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(MediaInUseError);
     expect((error as MediaInUseError).places).toEqual([
-      "la diffusion express du 29 mars 2026 à 01:30 (terminée)",
-      "la diffusion express du 30 mars 2026 à 02:30 (terminée)",
+      "la diffusion express du 29 mars 2026 à 01:30 (terminée, pas encore retirée des écrans)",
+      "la diffusion express du 30 mars 2026 à 02:30 (terminée, pas encore retirée des écrans)",
     ]);
   });
 

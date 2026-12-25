@@ -393,7 +393,7 @@ async function mediaNeedingLoop(run: JobRun, clientId: string, current?: Current
         or(inArray(expressBroadcasts.status, ["pending", "active"]), isNotNull(expressBroadcasts.xiboEventId)),
       ),
     );
-  for (const x of express) needed.add(x.mediaId);
+  for (const x of express) if (x.mediaId !== null) needed.add(x.mediaId);
   await campaignsNeedingLoop(run, clientId, single, needed);
   const rows = await db
     .select({ id: screens.id, published: screens.publishedItems })

@@ -66,7 +66,12 @@ describe("T100b — médias : erreurs écrites par le worker", () => {
   it("média encore utilisé (notre base) : nouveau texte à l'espace insécable, ancien texte reconnu", () => {
     const current = mediaInUseText([{ kind: "screen", id: "s1", name: "Vitrine" }]);
     expectNonBreaking(current);
-    expect(current).toBe(OLD_STILL_USED.replace(" :", `${NBSP}:`).replace(" ;", `${NBSP};`));
+    // T112 : décision de Mehdi du 2026-12-25 (nouvelle fin pour la diffusion express ; début et espaces inchangés).
+    expect(current).toBe(
+      OLD_STILL_USED.replace(" :", `${NBSP}:`)
+        .replace(" ;", `${NBSP};`)
+        .replace("s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.", "s'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans."),
+    );
     for (const error of [OLD_STILL_USED, current]) {
       expect(knownMediaMessageKey(error)).toBe("mediaError.stillUsed");
       expect(clientMessageForJob({ type: "delete_media", error })).toBe(error);

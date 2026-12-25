@@ -112,7 +112,8 @@ describe("T16c2 : endroits d'un média encore utilisé — même forme en anglai
       "Campaign “Campaign 1”",
       // 25 octobre 2026, 02:30 heure d'hiver à Paris (heure répétée du changement d'heure).
       "Express broadcast of Oct 25, 2026, 2:30 AM (winter time)",
-      "Express broadcast of Nov 27, 2026, 6:00 PM (finished)",
+      // T112 : décision de Mehdi du 2026-12-25 (une diffusion finie qui bloque n'est pas encore retirée des écrans).
+      "Express broadcast of Nov 27, 2026, 6:00 PM (finished, not yet removed from the screens)",
     ]);
     for (const place of places) expect(place).not.toMatch(/^(The|A|An) /);
     // Français inchangé (articles du français).
