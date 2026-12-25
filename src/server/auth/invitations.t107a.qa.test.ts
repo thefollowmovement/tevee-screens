@@ -66,6 +66,8 @@ beforeEach(async () => {
   baseNow = START;
   reglerHorlogeBase(f.handle.db, () => baseNow);
   service = createInvitationService({ db: f.handle.db, auth: f.auth, secret: SECRET });
+  // T107b1 : createInvitation exige un SMTP réglé (vu par le worker).
+  await f.handle.db.insert(serviceState).values({ id: 1, emailEnabled: true });
 });
 afterEach(async () => {
   await f.close();
@@ -280,7 +282,9 @@ describe("expiration exacte", () => {
     const { token, invitationId } = await inviteAndSend();
     const r = await row(invitationId);
     expect(r.expiresAt.getTime() - r.createdAt.getTime()).toBe(72 * HOUR);
-    baseNow = r.expiresAt.getTime();
+    // T107b1 : la lecture du réglage SMTP précède la création ; avec l'horloge de test figée, la création est datée
+    // d'une microseconde de plus que la milliseconde lue ici : on lit donc 1 ms après (72 h + 1 µs reste « valide »).
+    baseNow = r.expiresAt.getTime() + 1;
     expect(await service.readLink(token)).toEqual({ state: "expiree" });
     expect(await service.acceptInvitation({ token, password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: false, reason: "expiree" });
     const login = await f.service.signIn({ email: "invite@comptoir.example.com", password: PASSWORD, ip: "203.0.113.70" });
@@ -300,7 +304,9 @@ describe("expiration exacte", () => {
     expect((await service.readLink(token)).state).toBe("valide");
     baseNow = START_OCT + 72 * HOUR - 1;
     expect((await service.readLink(token)).state).toBe("valide");
-    baseNow = START_OCT + 72 * HOUR;
+    // T107b1 : la lecture du réglage SMTP précède la création ; avec l'horloge de test figée, la création est datée
+    // d'une microseconde de plus que la milliseconde lue ici : on lit donc 1 ms après (72 h + 1 µs reste « valide »).
+    baseNow = START_OCT + 72 * HOUR + 1;
     expect((await service.readLink(token)).state).toBe("expiree");
   });
 });

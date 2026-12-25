@@ -10,8 +10,9 @@ import { cache } from "react";
 import { getSystemDatabase } from "@/server/db/unsafe-system";
 import { processSingleton } from "@/server/db/process-singleton";
 import { createAuth } from "./better-auth";
-import { resolveTrustedProxyHops } from "./config";
+import { resolveSecret, resolveTrustedProxyHops } from "./config";
 import type { AccessContext } from "./context";
+import { createInvitationService, type InvitationService } from "./invitations";
 import { LoginAttemptGuard, LoginRateLimiter, UNKNOWN_IP } from "./login-rate-limit";
 import { safeFailure } from "./safe-log";
 import { createAuthService, type AuthService, type CurrentSession } from "./session";
@@ -34,6 +35,21 @@ export function getAuthService(): AuthService {
     service = createAuthService({ db, auth: createAuth(db), limiter, passwordLimiter });
   }
   return service;
+}
+
+let invitationService: InvitationService | undefined;
+
+/**
+ * Service des invitations (T107b1) : même base, better-auth et secret de
+ * l'app (BETTER_AUTH_SECRET, celui qui chiffre le lien pour le worker). Les
+ * pages et actions n'assemblent rien elles-mêmes.
+ */
+export function getInvitationService(): InvitationService {
+  if (!invitationService) {
+    const { db } = getSystemDatabase();
+    invitationService = createInvitationService({ db, auth: createAuth(db), secret: resolveSecret(process.env.BETTER_AUTH_SECRET) });
+  }
+  return invitationService;
 }
 
 /** Session de la requête en cours (lue une seule fois par rendu), ou null. */

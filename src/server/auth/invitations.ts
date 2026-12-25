@@ -80,6 +80,13 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
     ): Promise<{ user: User; invitationId: string }> {
       requireGlobalAdmin(ctx);
       const { email, name, clientId, restaurantIds } = parseNewClientUser(input);
+      // T107b1 : SMTP non réglé (ou pas encore vu par le worker) → rien n'est créé.
+      const availability = await this.emailAvailability(ctx);
+      if (!availability.canSend) {
+        throw new ValidationError({
+          key: availability.reason === "off" ? "admin.error.invitationEmailOff" : "admin.error.invitationEmailUnknown",
+        });
+      }
       const locale = input.locale === undefined ? "fr" : input.locale;
       if (!isLocale(locale)) throw new ValidationError("Langue inconnue.");
       const invitation = seed();
@@ -139,6 +146,46 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
         await insertInvitation(tx, ctx, { userId: user.id, clientId, email: user.email }, invitation, "invitation.resend");
       });
       return { invitationId: invitation.id };
+    },
+
+    /**
+     * Équipe Tevee hors espace (T107b1) : toutes les invitations d'un client,
+     * la plus récente d'abord, avec leur état pour l'écran de l'admin. Ni le
+     * jeton, ni son empreinte, ni le lien chiffré ne sont lus.
+     */
+    async listInvitations(ctx: AccessContext, clientId: string): Promise<InvitationSummary[]> {
+      requireGlobalAdmin(ctx);
+      assertIdentifier(clientId, "client");
+      const rows = await db
+        .select({
+          id: invitations.id,
+          userId: invitations.userId,
+          createdAt: invitations.createdAt,
+          expiresAt: invitations.expiresAt,
+          usedAt: invitations.usedAt,
+          replacedAt: invitations.replacedAt,
+          emailStatus: invitations.emailStatus,
+          emailSentAt: invitations.emailSentAt,
+          emailLastError: invitations.emailLastError,
+          expired: sql<boolean>`${invitations.expiresAt} <= now()`,
+          stale: sql<boolean>`${invitations.createdAt} <= now() - ${sql.raw(`interval '${INVITATION_STALE_MINUTES} minutes'`)}`,
+        })
+        .from(invitations)
+        .where(eq(invitations.clientId, clientId))
+        .orderBy(desc(invitations.createdAt), desc(invitations.id));
+      return rows.map((r) => {
+        const state = invitationState(r);
+        return {
+          id: r.id,
+          userId: r.userId,
+          createdAt: r.createdAt,
+          expiresAt: r.expiresAt,
+          sentAt: r.emailSentAt,
+          state,
+          error: state === "echec" ? r.emailLastError : null,
+          stale: state === "en_attente" && r.stale === true,
+        };
+      });
     },
 
     /** Page publique : état du lien. Jeton inconnu ou mal formé : « inconnue », rien d'autre. */
@@ -252,6 +299,48 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
 }
 
 export type InvitationService = ReturnType<typeof createInvitationService>;
+
+/**
+ * Une invitation « en attente d'envoi » depuis plus longtemps que ceci est
+ * signalée à l'admin (T107b1) : le worker passe chaque minute, l'e-mail
+ * devrait être parti (cas du worker sans BETTER_AUTH_SECRET, ou arrêté).
+ */
+export const INVITATION_STALE_MINUTES = 15;
+
+/** État d'une invitation vu par l'admin (T107b1). */
+export type InvitationAdminState = "envoyee" | "en_attente" | "echec" | "acceptee" | "expiree" | "remplacee";
+
+export interface InvitationSummary {
+  id: string;
+  userId: string;
+  createdAt: Date;
+  expiresAt: Date;
+  sentAt: Date | null;
+  state: InvitationAdminState;
+  /** Message de l'échec d'envoi, déjà masqué par le worker (jamais le lien). */
+  error: string | null;
+  /** En attente d'envoi depuis plus de INVITATION_STALE_MINUTES minutes. */
+  stale: boolean;
+}
+
+/**
+ * Acceptée et remplacée d'abord (une invitation remplacée garde
+ * `emailStatus = "pending"` : on se fie à `replacedAt`), puis l'échec
+ * d'envoi (avec son message), le lien expiré, l'envoi.
+ */
+function invitationState(r: {
+  usedAt: Date | null;
+  replacedAt: Date | null;
+  emailStatus: "pending" | "sending" | "sent" | "failed";
+  expired: boolean;
+}): InvitationAdminState {
+  if (r.usedAt) return "acceptee";
+  if (r.replacedAt) return "remplacee";
+  if (r.emailStatus === "failed") return "echec";
+  if (r.expired) return "expiree";
+  if (r.emailStatus === "sent") return "envoyee";
+  return "en_attente";
+}
 
 function linkState(
   row:

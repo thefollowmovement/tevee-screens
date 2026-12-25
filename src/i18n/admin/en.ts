@@ -367,6 +367,26 @@ export const adminEn: AdminDictionary = {
   "admin.newUser.passwordNote":
     "Write it down and pass it on to the person: {strong}. It isn't stored anywhere in plain text.",
   "admin.newUser.passwordNoteStrong": "it won't be shown again",
+  "admin.invite.title": "Invite by email",
+  "admin.invite.form": "Email invitation for {client}",
+  "admin.invite.help": "The person receives an email with a link, valid for 72 hours, to choose their own password.",
+  "admin.invite.submit": "Send the invitation",
+  "admin.invite.sending": "Sending…",
+  "admin.invite.created": "Invitation created for {name} ({email}): the email goes out within a minute.",
+  "admin.invite.passwordInstead": "Or create the account with an initial password that you pass on yourself:",
+  "admin.invitation.list": "Invitations for {name}",
+  "admin.invitation.state.envoyee": "Invitation sent",
+  "admin.invitation.state.en_attente": "Invitation waiting to be sent",
+  "admin.invitation.state.echec": "The invitation could not be sent",
+  "admin.invitation.state.acceptee": "Invitation accepted",
+  "admin.invitation.state.expiree": "Invitation expired: the link no longer works",
+  "admin.invitation.state.remplacee": "Invitation replaced by a new one: this link no longer works",
+  "admin.invitation.createdAt": "created on {date}",
+  "admin.invitation.error": "Reason: {error}",
+  "admin.invitation.stale":
+    "Waiting for more than {minutes} minutes: check that the worker is running and sees the same BETTER_AUTH_URL and BETTER_AUTH_SECRET as the app.",
+  "admin.invitation.resend": "Send the invitation again",
+  "admin.invitation.resent": "New invitation created for {name}: the old link no longer works.",
   "admin.newRestaurant.form": "Add a restaurant to {client}",
   "admin.newRestaurant.name": "New restaurant name",
   "admin.newRestaurant.adding": "Adding…",
@@ -658,6 +678,10 @@ export const adminEn: AdminDictionary = {
     "The name contains a hidden character that isn't allowed: clear the name, then type it again.",
   "admin.error.clientInactiveUser": "This client is deactivated: reactivate it before adding a user.",
   "admin.error.invitationAccepted": "This invitation has already been accepted: the account has its password.",
+  "admin.error.invitationEmailOff":
+    "Sending emails is not set up (SMTP): the invitation cannot go out. Create the account with an initial password.",
+  "admin.error.invitationEmailUnknown":
+    "The worker has not yet reported whether sending emails is set up: the invitation cannot go out for now. Create the account with an initial password.",
   "admin.error.invitationUserInactive": "This account is deactivated: reactivate it before sending the invitation again.",
   "admin.error.clientInactivePassword":
     "This client is deactivated: reactivate it first, then change the password.",

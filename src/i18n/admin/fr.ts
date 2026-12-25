@@ -382,6 +382,27 @@ export const adminFr = {
   "admin.newUser.passwordNote":
     "Notez-le et transmettez-le à la personne\u00a0: {strong}. Il n'est enregistré nulle part en clair.",
   "admin.newUser.passwordNoteStrong": "il ne sera plus affiché",
+  "admin.invite.title": "Inviter par e-mail",
+  "admin.invite.form": "Invitation par e-mail pour {client}",
+  "admin.invite.help":
+    "La personne reçoit un e-mail avec un lien, valable 72\u00a0heures, pour choisir elle-même son mot de passe.",
+  "admin.invite.submit": "Envoyer l'invitation",
+  "admin.invite.sending": "Envoi…",
+  "admin.invite.created": "Invitation créée pour {name} ({email})\u00a0: l'e-mail part dans la minute.",
+  "admin.invite.passwordInstead": "Ou créez le compte avec un mot de passe initial, à transmettre vous-même\u00a0:",
+  "admin.invitation.list": "Invitations de {name}",
+  "admin.invitation.state.envoyee": "Invitation envoyée",
+  "admin.invitation.state.en_attente": "Invitation en attente d'envoi",
+  "admin.invitation.state.echec": "Échec de l'envoi de l'invitation",
+  "admin.invitation.state.acceptee": "Invitation acceptée",
+  "admin.invitation.state.expiree": "Invitation expirée\u00a0: le lien ne marche plus",
+  "admin.invitation.state.remplacee": "Invitation remplacée par un nouvel envoi\u00a0: ce lien ne marche plus",
+  "admin.invitation.createdAt": "créée le {date}",
+  "admin.invitation.error": "Raison\u00a0: {error}",
+  "admin.invitation.stale":
+    "En attente depuis plus de {minutes}\u00a0minutes\u00a0: vérifiez que le worker tourne et qu'il voit les mêmes BETTER_AUTH_URL et BETTER_AUTH_SECRET que l'application.",
+  "admin.invitation.resend": "Renvoyer l'invitation",
+  "admin.invitation.resent": "Nouvelle invitation créée pour {name}\u00a0: l'ancien lien ne marche plus.",
   "admin.newRestaurant.form": "Ajouter un restaurant à {client}",
   "admin.newRestaurant.name": "Nom du nouveau restaurant",
   "admin.newRestaurant.adding": "Ajout…",
@@ -678,6 +699,10 @@ export const adminFr = {
     "Le nom contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau.",
   "admin.error.clientInactiveUser": "Ce client est désactivé\u00a0: réactivez-le avant d'ajouter un utilisateur.",
   "admin.error.invitationAccepted": "Cette invitation a déjà été acceptée\u00a0: le compte a son mot de passe.",
+  "admin.error.invitationEmailOff":
+    "L'envoi d'e-mails n'est pas réglé (SMTP)\u00a0: l'invitation ne peut pas partir. Créez le compte avec un mot de passe initial.",
+  "admin.error.invitationEmailUnknown":
+    "Le worker n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial.",
   "admin.error.invitationUserInactive": "Ce compte est désactivé\u00a0: réactivez-le avant de renvoyer l'invitation.",
   "admin.error.clientInactivePassword":
     "Ce client est désactivé\u00a0: réactivez-le d'abord, puis changez le mot de passe.",

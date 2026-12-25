@@ -68,6 +68,8 @@ beforeEach(async () => {
   baseNow = START;
   reglerHorlogeBase(f.handle.db, () => baseNow);
   service = createInvitationService({ db: f.handle.db, auth: f.auth, secret: SECRET });
+  // T107b1 : createInvitation exige un SMTP réglé (vu par le worker).
+  await f.handle.db.insert(serviceState).values({ id: 1, emailEnabled: true });
 });
 afterEach(async () => {
   await f.close();
@@ -157,6 +159,7 @@ describe("créer une invitation", () => {
   });
 
   it("dit à l'admin si l'envoi est possible (SMTP réglé ou non)", async () => {
+    await f.handle.db.delete(serviceState);
     expect((await service.emailAvailability(admin())).canSend).toBe(false);
     await f.handle.db.insert(serviceState).values({ id: 1, emailEnabled: false, emailDisabledReason: "ALERT_SMTP_URL manquant(s)" });
     expect(await service.emailAvailability(admin())).toEqual({ canSend: false, reason: "off", message: INVITATION_EMAIL_OFF });
@@ -167,6 +170,7 @@ describe("créer une invitation", () => {
   });
 
   it("état inconnu tant que le worker n'a rien noté (pas de ligne service_state)", async () => {
+    await f.handle.db.delete(serviceState);
     expect(await f.handle.db.select().from(serviceState)).toHaveLength(0);
     expect(await service.emailAvailability(admin())).toMatchObject({ canSend: false, reason: "unknown" });
   });
@@ -321,7 +325,9 @@ describe("lire et accepter un lien", () => {
     expect(await service.acceptInvitation({ token, password: PASSWORD, confirm: "autre" })).toMatchObject({ ok: false, reason: "password", field: "confirm" });
     baseNow = START + 72 * HOUR - 1000;
     expect((await service.readLink(token)).state).toBe("valide");
-    baseNow = START + 72 * HOUR;
+    // T107b1 : la lecture du réglage SMTP précède la création ; avec l'horloge de test figée, la création est datée
+    // d'une microseconde de plus que la milliseconde lue ici : on lit donc 1 ms après (72 h + 1 µs reste « valide »).
+    baseNow = START + 72 * HOUR + 1;
     expect(await service.readLink(token)).toEqual({ state: "expiree" });
     expect(await service.acceptInvitation({ token, password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: false, reason: "expiree" });
     expect(await service.readLink("A".repeat(43))).toEqual({ state: "inconnue" });
