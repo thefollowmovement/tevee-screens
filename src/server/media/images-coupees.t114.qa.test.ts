@@ -708,3 +708,141 @@ describe.runIf(HAS_FFMPEG)("QA T114 — parcours d'envoi jusqu'au Xibo simulé",
     expect(xiboCopies(media.id)).toHaveLength(1);
   }, 60_000);
 });
+
+// ─── Tour 2 : filtre des messages EXIF du décodeur WebP ─────────────────────
+
+/** Messages EXIF exacts du décodeur WebP de ffmpeg 6.1 (adresse de même longueur que les vraies). */
+const EXIF_TIFF_LINE = "[webp @ 0x55d0c0ffee00] invalid TIFF header in Exif data";
+const EXIF_IFD_LINE = "[webp @ 0x55d0c0ffee00] error decoding Exif data";
+
+/** Faux ffmpeg qui écrit ces lignes sur sa sortie d'erreur et réussit (code 0). */
+async function ffmpegPrinting(name: string, lines: string[]): Promise<string> {
+  const file = path.join(scratch, `${name}.stderr`);
+  await writeFile(file, lines.map((l) => `${l}\n`).join(""));
+  return script(name, `cat ${shellQuote(file)} >&2\nexit 0`);
+}
+
+describe.runIf(HAS_FFMPEG)("QA T114 tour 2 — WebP à l'EXIF mal formé, vrai ffmpeg", () => {
+  const vp8 = () => Uint8Array.from(webp.subarray(12));
+  const prefixed = () => webpChunk("EXIF", concat(ascii("Exif\0\0"), TIFF));
+  const badIfd = () => webpChunk("EXIF", Uint8Array.from([0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 50, 0xff, 0xff, 0xff, 0xff]));
+  const vp8xFile = (...parts: Uint8Array[]) => riff(concat(vp8x(0x08, 640, 480), ...parts));
+
+  it("EXIF mal formé + en-tête VP8 abîmé (code de départ faux), EXIF avant ou après l'image : refusé", async () => {
+    const broken = vp8();
+    broken[11] = broken[11]! ^ 0xff; // premier octet du code de départ 9d 01 2a
+    for (const file of [vp8xFile(prefixed(), broken), vp8xFile(broken, prefixed()), vp8xFile(badIfd(), broken)]) {
+      expect(await rejection(importAs("abime.webp", file))).toBe(UNREADABLE_FILE);
+    }
+    await expectNothingLeft();
+  });
+
+  it("EXIF mal formé + octets VP8 abîmés au milieu : même verdict que sans EXIF (le filtre n'ouvre rien)", async () => {
+    const broken = vp8();
+    const mid = Math.floor(broken.length / 2);
+    for (let i = mid; i < mid + 200; i++) broken[i] = broken[i]! ^ 0xff;
+    const verdict = (p: Promise<unknown>) =>
+      p.then(
+        () => "accepté",
+        (e: unknown) => (e instanceof MediaRejectedError ? e.message : `erreur ${String(e)}`),
+      );
+    const without = await verdict(importAs("sans.webp", riff(concat(vp8x(0, 640, 480), broken))));
+    const withExif = await verdict(importAs("avec.webp", vp8xFile(broken, prefixed())));
+    expect(withExif).toBe(without);
+  });
+
+  it("plusieurs blocs EXIF (préfixe, répertoire illisible, préfixe) : entier accepté ; coupé dans l'image ou dans un EXIF : refusé", async () => {
+    const whole = vp8xFile(webp.subarray(12), prefixed(), badIfd(), prefixed());
+    expect((await importAs("multi.webp", whole)).media.mimeType).toBe("image/webp");
+    await b.handle.db.delete(jobs);
+    await b.handle.db.delete(mediaTable);
+    const before = vp8xFile(prefixed(), badIfd(), webp.subarray(12));
+    for (const cut of [before.subarray(0, before.length - 50), whole.subarray(0, whole.length - 3), whole.subarray(0, whole.length - 20)]) {
+      expect(await rejection(importAs("multi-coupe.webp", cut)), String(cut.length)).toBe(UNREADABLE_FILE);
+    }
+    await expectNothingLeft();
+  });
+
+  it("EXIF énorme (5 Mo, préfixe « Exif\\0\\0 ») : entier accepté ; image coupée derrière lui ou EXIF coupé : refusé", async () => {
+    const huge = webpChunk("EXIF", concat(ascii("Exif\0\0"), new Uint8Array(5_000_000)));
+    expect((await importAs("enorme.webp", vp8xFile(webp.subarray(12), huge))).media.mimeType).toBe("image/webp");
+    await b.handle.db.delete(jobs);
+    await b.handle.db.delete(mediaTable);
+    const imageAfter = vp8xFile(huge, webp.subarray(12));
+    const exifLast = vp8xFile(webp.subarray(12), huge);
+    for (const cut of [imageAfter.subarray(0, imageAfter.length - 50), exifLast.subarray(0, exifLast.length - 1_000_000)]) {
+      expect(await rejection(importAs("enorme-coupe.webp", cut))).toBe(UNREADABLE_FILE);
+    }
+    await expectNothingLeft();
+  }, 60_000);
+
+  it("EXIF bien formé en dernier, fichier coupé dans l'EXIF (ou juste après son en-tête) : refusé", async () => {
+    const exif = webpChunk("EXIF", concat(TIFF, new Uint8Array(2000)));
+    const whole = vp8xFile(webp.subarray(12), exif);
+    expect((await importAs("exif-ok.webp", whole)).media.mimeType).toBe("image/webp");
+    await b.handle.db.delete(jobs);
+    await b.handle.db.delete(mediaTable);
+    for (const cut of [whole.length - 1, whole.length - 1000, whole.length - exif.length + 8]) {
+      expect(await rejection(importAs("exif-coupe.webp", whole.subarray(0, cut))), String(cut)).toBe(UNREADABLE_FILE);
+    }
+    await expectNothingLeft();
+  });
+
+  it("nom de fichier qui contient une ligne EXIF : ffmpeg ne voit que le chemin interne, WebP abîmé refusé", async () => {
+    const spy = await spyFfmpeg("ffmpeg-espion-nom");
+    deps.tools = async () => ({ ...realTools, ffmpeg: spy.bin });
+    const broken = vp8();
+    broken[11] = broken[11]! ^ 0xff;
+    const name = `x\n${EXIF_TIFF_LINE}\n.webp`;
+    const error = await importAs(name, vp8xFile(broken, prefixed())).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(MediaRejectedError);
+    const calls = await spy.calls();
+    for (const call of calls) {
+      expect(call.input.includes("TIFF"), call.input).toBe(false);
+      expect(isIncomingPartName(path.basename(call.input))).toBe(true);
+    }
+    await expectNothingLeft();
+  });
+});
+
+describe.runIf(HAS_FFMPEG)("QA T114 tour 2 — portée du filtre EXIF (faux ffmpeg)", () => {
+  it("seules les lignes EXIF : WebP accepté, mais PNG (entier ou suivi d'octets) et JPEG refusés « fichier illisible »", async () => {
+    const jpeg = await generated("entier.jpg", ["-f", "lavfi", "-i", "testsrc2=size=640x480:rate=1", "-frames:v", "1"]);
+    const fake = await ffmpegPrinting("ffmpeg-exif-seul", [EXIF_TIFF_LINE, EXIF_IFD_LINE]);
+    deps.tools = async () => ({ ...realTools, ffmpeg: fake });
+    expect((await importAs("a.webp", webp)).media.mimeType).toBe("image/webp");
+    await b.handle.db.delete(jobs);
+    await b.handle.db.delete(mediaTable);
+    expect(await rejection(importAs("a.png", png))).toBe(UNREADABLE_FILE);
+    expect(await rejection(importAs("b.png", concat(png, html())))).toBe(UNREADABLE_FILE);
+    expect(await rejection(importAs("c.jpg", jpeg))).toBe(UNREADABLE_FILE);
+    await expectNothingLeft();
+  });
+
+  it("une vraie erreur suivie de quelques lignes EXIF : WebP refusé", async () => {
+    const fake = await ffmpegPrinting("ffmpeg-erreur-puis-exif", [
+      "[webp @ 0x55d0c0ffee00] Invalid start code 0x2a0162",
+      EXIF_TIFF_LINE,
+      EXIF_IFD_LINE,
+      EXIF_TIFF_LINE,
+    ]);
+    deps.tools = async () => ({ ...realTools, ffmpeg: fake });
+    await expectRejected(importAs("a.webp", webp), UNREADABLE_FILE);
+  });
+
+  it.fails(
+    "[DÉFAUT non bloquant] une vraie erreur suivie de 2000 caractères de lignes EXIF : WebP refusé (la sortie gardée n'en a que les 2000 derniers)",
+    async () => {
+      // runToolDetailed ne garde que les 2000 derniers caractères ; le filtre passe après.
+      // 5 × 57 + 35 × 49 = 2000 : la coupe tombe pile au début d'une ligne EXIF, l'erreur disparaît.
+      // Reproduit avec le vrai ffmpeg : un WebP à l'en-tête VP8 abîmé suivi d'une centaine de
+      // WebP entiers à l'EXIF mal formé (1 Mo) est accepté environ 2 fois sur 3 (ordre des fils).
+      const lines = ["[webp @ 0x55d0c0ffee00] Invalid start code 0x2a0162"];
+      for (let i = 0; i < 40; i++) lines.push(i % 8 === 0 ? EXIF_TIFF_LINE : EXIF_IFD_LINE);
+      expect(lines.slice(1).reduce((n, l) => n + l.length + 1, 0)).toBe(2000);
+      const fake = await ffmpegPrinting("ffmpeg-erreur-noyee", lines);
+      deps.tools = async () => ({ ...realTools, ffmpeg: fake });
+      expect(await rejection(importAs("a.webp", webp))).toBe(UNREADABLE_FILE);
+    },
+  );
+});
