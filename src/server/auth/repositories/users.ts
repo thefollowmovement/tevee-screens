@@ -246,7 +246,8 @@ export function usersRepository(db: Database) {
      * utilisateur ACTIF de CE client par un autre, DÉJÀ HACHÉ par better-auth,
      * et ferme toutes ses sessions. Tout ou rien (une transaction, journal
      * compris). Compte de l'équipe Tevee ou d'un autre client : introuvable.
-     * Le journal ne reçoit ni le mot de passe ni son empreinte.
+     * Le journal ne reçoit ni le mot de passe ni son empreinte. Ses
+     * invitations pas encore acceptées sont fermées (T107b1).
      */
     async resetClientUserPasswordHash(
       ctx: AccessContext,
@@ -275,6 +276,13 @@ export function usersRepository(db: Database) {
         if (!client.active) throw new ValidationError({ key: "admin.error.clientInactivePassword" });
         if (!user.active) throw new ValidationError({ key: "admin.error.userInactivePassword" });
         await storePasswordHash(tx, user.id, passwordHash);
+        // T107b1 : une invitation pas encore acceptée ne doit plus partir ni
+        // servir (son lien écraserait le mot de passe donné ici). Même ordre de
+        // verrous que resendInvitation : client, utilisateur, puis invitations.
+        await tx
+          .update(invitations)
+          .set({ replacedAt: sql`now()`, linkCiphertext: null })
+          .where(and(eq(invitations.userId, user.id), isNull(invitations.replacedAt), isNull(invitations.usedAt)));
         await writeAudit(tx, ctx, {
           action: "user.password_reset",
           targetType: "user",

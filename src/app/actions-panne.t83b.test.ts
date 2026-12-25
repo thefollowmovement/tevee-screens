@@ -259,6 +259,23 @@ const INVENTORY: Record<string, Record<string, Case[]>> = {
         return () => management.creerUtilisateur({ status: "idle" }, form({ clientId: f.ids.A, email, nom: "Léa Temoin" }));
       }),
     ],
+    // T107b1 : invitation par e-mail (SMTP réglé, vu par le worker).
+    inviterUtilisateur: [
+      simple("Invitation d'un compte", "admin", async () => {
+        await f.handle.db.insert(serviceState).values({ id: 1, emailEnabled: true }).onConflictDoUpdate({ target: serviceState.id, set: { emailEnabled: true } });
+        const email = `ines.temoin${counter++}@example.com`;
+        return () => management.inviterUtilisateur({ status: "idle" }, form({ clientId: f.ids.A, email, nom: "Inès Temoin" }));
+      }),
+    ],
+    renvoyerInvitation: [
+      simple("Renvoi d'une invitation", "admin", async () => {
+        await f.handle.db.insert(serviceState).values({ id: 1, emailEnabled: true }).onConflictDoUpdate({ target: serviceState.id, set: { emailEnabled: true } });
+        const email = `ines.temoin${counter++}@example.com`;
+        await management.inviterUtilisateur({ status: "idle" }, form({ clientId: f.ids.A, email, nom: "Inès Temoin" }));
+        const [user] = await f.handle.db.select({ id: users.id }).from(users).where(eq(users.email, email));
+        return () => management.renvoyerInvitation({ status: "idle" }, form({ clientId: f.ids.A, userId: user!.id }));
+      }),
+    ],
     renouvelerMotDePasse: [
       simple("Nouveau mot de passe d'un compte", "admin", async () => {
         const userId = await newUser();

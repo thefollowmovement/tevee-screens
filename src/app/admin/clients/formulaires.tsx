@@ -12,8 +12,10 @@ import {
   creerClient,
   creerRestaurant,
   creerUtilisateur,
+  inviterUtilisateur,
   reglerRestaurantsUtilisateur,
   type AdminFormState,
+  type InviteFormState,
   type UserFormState,
 } from "../gestion-actions";
 import { darkButton, field, outlineButton } from "../styles";
@@ -194,7 +196,7 @@ export function UserRestaurantsForm({
 
 const idle = { status: "idle" } as const;
 
-function ErrorMessage({ state }: { state: AdminFormState | UserFormState }) {
+function ErrorMessage({ state }: { state: AdminFormState | UserFormState | InviteFormState }) {
   if (state.status !== "error") return null;
   return (
     <p role="alert" className="rounded-lg bg-rose/15 px-3 py-2 text-sm font-medium text-prune-noir">
@@ -358,5 +360,77 @@ export function NewRestaurantForm({
       </div>
       <FormMessage state={state} />
     </form>
+  );
+}
+
+/**
+ * « Inviter par e-mail » (T107b1) : mêmes champs que « Nouvel utilisateur »
+ * (nom, e-mail, restaurants) ; la personne choisit elle-même son mot de passe
+ * par le lien de l'e-mail. Aucun lien ni jeton n'est montré ici.
+ */
+export function NewInvitationForm({
+  clientId,
+  clientName,
+  restaurants = [],
+  locale = DEFAULT_LOCALE,
+}: {
+  clientId: string;
+  clientName: string;
+  restaurants?: readonly RestaurantOption[];
+  locale?: Locale;
+}) {
+  const t = adminTranslator(locale);
+  const [state, action, pending] = useActionState<InviteFormState, FormData>(inviterUtilisateur, idle);
+  const id = useId();
+  // Invitation créée : champs vidés ; refus : la saisie reste (comme NewUserForm).
+  const [seen, setSeen] = useState(state);
+  const [round, setRound] = useState(0);
+  if (state !== seen) {
+    setSeen(state);
+    if (state.status === "invited") setRound(round + 1);
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <form
+        action={action}
+        onSubmit={submitKeepingInput(action)}
+        className="flex flex-col gap-3"
+        aria-label={t("admin.invite.form", { client: clientName })}
+        data-testid="formulaire-invitation"
+      >
+        <input type="hidden" name="clientId" value={clientId} />
+        <p className="text-sm text-prune/80">{t("admin.invite.help")}</p>
+        <div key={round} className="flex min-w-0 flex-col gap-3">
+          <label htmlFor={`${id}-nom`} className="flex flex-col gap-1.5 text-sm font-semibold text-prune-noir">
+            {t("admin.newUser.name")}
+            <input id={`${id}-nom`} name="nom" type="text" required maxLength={100} autoComplete="off" className={field} />
+          </label>
+          <label htmlFor={`${id}-email`} className="flex flex-col gap-1.5 text-sm font-semibold text-prune-noir">
+            {t("admin.newUser.email")}
+            <input id={`${id}-email`} name="email" type="email" required maxLength={254} autoComplete="off" className={field} />
+          </label>
+          <p className="text-sm wrap-anywhere text-prune/75">{t("admin.newUser.role", { client: clientName })}</p>
+          {restaurants.length >= 2 && (
+            <RestaurantAccessFields
+              restaurants={restaurants}
+              initialLimited={false}
+              initialIds={[]}
+              legend={t("admin.access.account")}
+              locale={locale}
+            />
+          )}
+        </div>
+        <button type="submit" disabled={pending} className={darkButton}>
+          {pending ? t("admin.invite.sending") : t("admin.invite.submit")}
+        </button>
+        <ErrorMessage state={state} />
+      </form>
+      {state.status === "invited" && (
+        <div role="status" data-testid="invitation-creee" className="flex flex-col gap-1 rounded-2xl border-2 border-prune-noir bg-creme p-4 text-prune-noir">
+          <p className="font-bold wrap-anywhere">{t("admin.invite.created", { name: state.name, email: state.email })}</p>
+          {state.access && <p className="wrap-anywhere">{t("admin.newUser.access", { access: state.access })}</p>}
+        </div>
+      )}
+    </div>
   );
 }
