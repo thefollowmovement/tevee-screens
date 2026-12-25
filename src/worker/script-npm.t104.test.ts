@@ -77,7 +77,7 @@ interface Lance {
   attendre(motif: RegExp): Promise<void>;
 }
 
-function lancer(programme: string, args: string[], env: Record<string, string>): Lance {
+function lancer(programme: string, args: string[], env: NodeJS.ProcessEnv): Lance {
   let out = "";
   const proc = spawn(programme, args, { cwd: RACINE, env, stdio: ["ignore", "pipe", "pipe"] });
   proc.stdout!.on("data", (d: Buffer) => (out += d.toString()));
@@ -135,7 +135,7 @@ afterAll(async () => {
   for (const d of [stockage, base]) if (d) rmSync(d, { recursive: true, force: true });
 });
 
-const env = (): Record<string, string> => ({
+const env = (): NodeJS.ProcessEnv => ({
   PATH: process.env.PATH ?? "",
   HOME: process.env.HOME ?? "",
   NODE_ENV: "development",
