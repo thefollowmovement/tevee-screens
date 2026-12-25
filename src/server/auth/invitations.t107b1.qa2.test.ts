@@ -121,7 +121,8 @@ describe("T107b1 QA2 — mot de passe initial et invitations ouvertes", () => {
     expect(await sender(m.mailer).run(workerDeps())).toEqual({ sent: 0, failed: 0 });
     expect(m.sent).toEqual([]);
     const audit = (await f.handle.db.select().from(auditLog)).map((l) => l.action);
-    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id }), ValidationError, "admin.error.invitationAccepted");
+    // T111 : message dédié (et non plus « déjà acceptée »).
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id }), ValidationError, "admin.error.invitationClosedByPassword");
     expect((await f.handle.db.select().from(auditLog)).map((l) => l.action)).toEqual(audit);
     expect(await rowsOf(user.id)).toHaveLength(3);
   });
@@ -268,8 +269,10 @@ describe("T107b1 QA2 — essai raté réel du worker, message très long avec le
       },
     };
     await sender(failing).run(workerDeps());
-    // 20 minutes plus tard : plus de 15 min d'attente, mais un essai raté est connu.
-    baseNow = START + 20 * MINUTE;
+    // 15 min 30 s plus tard : plus de 15 min d'attente, mais un essai raté est connu
+    // et son nouvel essai (prévu 1 min après) n'a que 14 min 30 s de retard. T111 :
+    // avec 20 min (19 min de retard), l'alerte revient désormais (voir plus bas).
+    baseNow = START + 15 * MINUTE + 30_000;
     let [summary] = (await service.listInvitations(admin(), f.ids.A)).filter((i) => i.id === invitationId);
     expect(summary!.state).toBe("en_attente");
     expect(summary!.error).not.toBeNull();
@@ -289,12 +292,12 @@ describe("T107b1 QA2 — essai raté réel du worker, message très long avec le
     expect((await rowsOf(user.id))[0]!.linkCiphertext).toBeNull();
   });
 
-  // NON BLOQUANT (constaté au tour 2). Une invitation « en attente » avec un essai raté
-  // n'a plus jamais l'alerte « en attente depuis longtemps », même quand son prochain
-  // essai est passé depuis des heures (programme de fond arrêté après l'échec). L'admin
-  // lit alors « nouvel essai prévu » indéfiniment. Attendu : alerte quand le prochain
+  // Constaté au tour 2, corrigé par T111. Une invitation « en attente » avec un essai raté
+  // n'avait plus jamais l'alerte « en attente depuis longtemps », même quand son prochain
+  // essai était passé depuis des heures (programme de fond arrêté après l'échec). L'admin
+  // lisait alors « nouvel essai prévu » indéfiniment. Attendu : alerte quand le prochain
   // essai prévu est dépassé de plus de INVITATION_STALE_MINUTES.
-  it.fails("essai raté puis programme de fond arrêté (prochain essai dépassé de 2 h) : l'attente longue est signalée", async () => {
+  it("essai raté puis programme de fond arrêté (prochain essai dépassé de 2 h) : l'attente longue est signalée", async () => {
     const { invitationId } = await invite();
     const failing: AlertMailer = {
       send: () => Promise.reject(new Error("421 réessayez plus tard")),

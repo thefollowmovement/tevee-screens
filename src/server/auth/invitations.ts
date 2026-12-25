@@ -148,9 +148,12 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
           .from(invitations)
           .where(and(eq(invitations.userId, user.id), sql`${invitations.usedAt} IS NOT NULL`))
           .limit(1);
-        // Déjà acceptée, ou mot de passe posé autrement (mot de passe initial) : plus rien à inviter.
-        if (accepted || (await readPasswordHash(tx, user.id)) !== null) {
-          throw new ValidationError({ key: "admin.error.invitationAccepted" });
+        // Déjà acceptée, ou mot de passe posé autrement (mot de passe initial) : plus
+        // rien à inviter. Chaque cas a son message (T111) : sans invitation acceptée,
+        // seul « Nouveau mot de passe » a pu poser le mot de passe.
+        if (accepted) throw new ValidationError({ key: "admin.error.invitationAccepted" });
+        if ((await readPasswordHash(tx, user.id)) !== null) {
+          throw new ValidationError({ key: "admin.error.invitationClosedByPassword" });
         }
         await tx
           .update(invitations)
@@ -182,6 +185,7 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
           emailLastError: invitations.emailLastError,
           expired: sql<boolean>`${invitations.expiresAt} <= now()`,
           stale: sql<boolean>`${invitations.createdAt} <= now() - ${sql.raw(`interval '${INVITATION_STALE_MINUTES} minutes'`)}`,
+          retryOverdue: sql<boolean>`${invitations.emailNextAttemptAt} < now() - ${sql.raw(`interval '${INVITATION_STALE_MINUTES} minutes'`)}`,
         })
         .from(invitations)
         .where(eq(invitations.clientId, clientId))
@@ -194,9 +198,12 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
         seenUsers.add(r.userId);
         const base = invitationState(r);
         const state = base === "remplacee" && latest ? "annulee" : base;
-        // Essai raté, nouvel essai prévu : la raison est montrée, et l'alerte
-        // « en attente depuis longtemps » (programme de fond arrêté) ne l'est pas.
+        // Essai raté : la raison est montrée. L'alerte « en attente depuis
+        // longtemps » (programme de fond arrêté) n'est donnée que si le nouvel
+        // essai prévu a plus de INVITATION_STALE_MINUTES minutes de retard (T111) ;
+        // sans essai raté, elle compte depuis la création.
         const retrying = state === "en_attente" && r.emailLastError !== null;
+        const waitingTooLong = retrying ? r.retryOverdue === true : r.stale === true;
         return {
           id: r.id,
           userId: r.userId,
@@ -205,7 +212,7 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
           sentAt: r.emailSentAt,
           state,
           error: state === "echec" || retrying ? r.emailLastError : null,
-          stale: state === "en_attente" && !retrying && r.stale === true,
+          stale: state === "en_attente" && waitingTooLong,
         };
       });
     },
@@ -347,7 +354,11 @@ export interface InvitationSummary {
    * invitation encore en attente), déjà masqué par le worker (jamais le lien).
    */
   error: string | null;
-  /** En attente d'envoi depuis plus de INVITATION_STALE_MINUTES minutes, sans essai raté. */
+  /**
+   * En attente d'envoi depuis plus de INVITATION_STALE_MINUTES minutes sans
+   * essai raté ; avec un essai raté (`error` rempli) : nouvel essai prévu en
+   * retard de plus de INVITATION_STALE_MINUTES minutes (T111).
+   */
   stale: boolean;
 }
 

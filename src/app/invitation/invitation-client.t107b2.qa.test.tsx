@@ -17,7 +17,7 @@ vi.mock("./actions", () => ({
   accepterInvitation: async () => ({ status: "idle" }),
 }));
 
-const { InvitationClient } = await import("./invitation-client");
+const { InvitationClient, forgetReadTokenForTests } = await import("./invitation-client");
 const TOKEN = "Abc_def-123".padEnd(43, "x");
 
 async function open(hash: string, props: { pathToken?: string; localeChosen?: boolean } = {}) {
@@ -31,6 +31,8 @@ async function open(hash: string, props: { pathToken?: string; localeChosen?: bo
 
 afterEach(() => {
   cleanup();
+  // Chaque test est un nouveau document : aucun jeton lu par le test précédent.
+  forgetReadTokenForTests();
   calls.read.length = 0;
   calls.result = { state: "inconnue" };
   calls.fail = false;
@@ -81,11 +83,10 @@ describe("T107b2 QA — jeton lu dans le fragment #", () => {
     expect(screen.getByText(translate("fr", "invitation.heading"))).toBeTruthy();
   });
 
-  // Non bloquant : un outil de suivi qui ajoute `?…` ou `&…` APRÈS le jeton
-  // dans le fragment rend le lien « inconnu ». Les ajouts habituels se font
-  // dans la partie `?` avant le `#` (sans effet ici). Comportement souhaitable :
-  // ne garder que le jeton.
-  it.fails.each([`#${TOKEN}?utm_source=mail`, `#${TOKEN}&utm_source=mail`])("fragment %s : seul le jeton est envoyé (souhaitable)", async (hash) => {
+  // Corrigé par T111 : un outil de suivi qui ajoute `?…` ou `&…` APRÈS le jeton
+  // dans le fragment rendait le lien « inconnu ». Les ajouts habituels se font
+  // dans la partie `?` avant le `#` (sans effet ici). Seul le jeton est gardé.
+  it.each([`#${TOKEN}?utm_source=mail`, `#${TOKEN}&utm_source=mail`])("fragment %s : seul le jeton est envoyé (souhaitable)", async (hash) => {
     await open(hash);
     expect(calls.read).toEqual([TOKEN]);
   });

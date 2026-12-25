@@ -382,11 +382,15 @@ export async function renvoyerInvitation(_prev: ResendFormState, formData: FormD
  */
 export async function renouvelerMotDePasse(_prev: UserFormState, formData: FormData): Promise<UserFormState> {
   const session = await globalAdminSession();
+  const clientId = text(formData, "clientId");
   try {
     const { user, initialPassword } = await getAuthService().resetClientUserPassword(session.ctx, {
-      clientId: text(formData, "clientId"),
+      clientId,
       userId: text(formData, "userId"),
     });
+    // T111 : les invitations ouvertes du compte sont fermées (« annulée », plus de
+    // « Renvoyer ») : la fiche du client est rafraîchie.
+    revalidatePath(clientPage(clientId));
     return { status: "created", email: user.email, name: user.name, initialPassword };
   } catch (error) {
     return failure("Nouveau mot de passe d'un compte", error, USER_NOT_FOUND, localeOf(session));

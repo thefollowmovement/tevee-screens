@@ -406,7 +406,8 @@ describe("renvoyer : refus et ordre des opérations", () => {
   it("refusé quand l'admin a déjà donné un mot de passe initial", async () => {
     const { user } = await service.createInvitation(admin(), { clientId: f.ids.A, email: "n@comptoir.example.com", name: "N" });
     await storePasswordHash(f.handle.db, user.id, await hashPassword(f.auth, "mot-de-passe-initial-donne"));
-    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id }), ValidationError, "admin.error.invitationAccepted");
+    // T111 : message dédié (et non plus « déjà acceptée »).
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id }), ValidationError, "admin.error.invitationClosedByPassword");
   });
 
   it("refusé pour un compte désactivé ou un commerce désactivé", async () => {
@@ -619,7 +620,8 @@ describe("T107b1 — mot de passe initial donné à un invité", () => {
     expect(await service.acceptInvitation({ token, password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: false, reason: "remplacee" });
     expect((await f.service.signIn({ email: "nouveau@comptoir.example.com", password: initialPassword, ip: "203.0.113.71" })).ok).toBe(true);
     expect((await f.service.signIn({ email: "nouveau@comptoir.example.com", password: PASSWORD, ip: "203.0.113.72" })).ok).toBe(false);
-    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id }), ValidationError, "admin.error.invitationAccepted");
+    // T111 : message dédié (et non plus « déjà acceptée »).
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id }), ValidationError, "admin.error.invitationClosedByPassword");
   });
 
   it("l'e-mail pas encore parti ne part plus (lien chiffré effacé)", async () => {
