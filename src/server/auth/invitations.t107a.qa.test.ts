@@ -862,7 +862,7 @@ describe("e-mail", () => {
     const en = await inviteAndSend("en@comptoir.example.com", "En", "en");
     for (const { mail, token } of [fr, en]) {
       const link = invitationLink(APP, token);
-      expect(link).toBe(`http://localhost:3000/invitation/${token}`);
+      expect(link).toBe(`http://localhost:3000/invitation#${token}`);
       expect(mail.text.split(link)).toHaveLength(2);
       expect(mail.text.split(token)).toHaveLength(2);
       // HTML : le bouton et le lien visible, rien d'autre.
@@ -885,7 +885,7 @@ describe("e-mail", () => {
     const m1 = fakeMailer();
     await sender(m1.mailer, { appUrl: "http://localhost:3000///" }).run(workerDeps());
     const t1 = tokenOf(m1.sent[0]!);
-    expect(m1.sent[0]!.text).toContain(`http://localhost:3000/invitation/${t1}`);
+    expect(m1.sent[0]!.text).toContain(`http://localhost:3000/invitation#${t1}`);
     expect(m1.sent[0]!.text).not.toContain("3000//");
     await invite("sous@comptoir.example.com", "Sous");
     const m2 = fakeMailer();

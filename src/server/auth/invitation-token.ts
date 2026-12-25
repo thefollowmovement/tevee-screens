@@ -59,7 +59,16 @@ export function openInvitationToken(secret: string, invitationId: string, sealed
   }
 }
 
-/** Lien de l'invitation : `<adresse publique de l'app>/invitation/<jeton>`. */
+/**
+ * Lien de l'invitation : `<adresse publique de l'app>/invitation#<jeton>`
+ * (T107b2). Le jeton est dans le fragment `#` : le navigateur ne l'envoie
+ * jamais au serveur dans l'adresse (ni journaux d'accès, ni Referer) ; la
+ * page le lit et l'envoie en POST. L'ancienne forme `/invitation/<jeton>`
+ * (e-mails déjà partis) marche toujours. Voir docs/decisions.md (T107b2).
+ */
 export function invitationLink(appUrl: string, token: string): string {
-  return `${appUrl.replace(/\/+$/, "")}/invitation/${token}`;
+  return `${appUrl.replace(/\/+$/, "")}${INVITATION_PATH}#${token}`;
 }
+
+/** Chemin de la page publique du lien (T107b2). */
+export const INVITATION_PATH = "/invitation";
