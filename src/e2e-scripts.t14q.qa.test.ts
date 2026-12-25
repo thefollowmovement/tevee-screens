@@ -60,10 +60,14 @@ const IMAGE = /["'`]((?:screenshots|thumbnails)\/[^"'`]+)["'`]/g;
  * ou retours à la ligne) d'une virgule, d'une accolade ou d'un crochet
  * fermant, ou de la fin du texte. `79000 + 1102`, `b.xiboEventId + 1` ou
  * `null ?? 79000` sont donc signalés. La clé est reconnue aussi entre
- * guillemets ou crochets (`"xiboLayoutId":`, `["xiboLayoutId"]:`) et avec un
- * blanc avant les deux-points.
+ * guillemets, apostrophes, accents graves ou crochets, avec des blancs ou des
+ * retours à la ligne entre la clé et les deux-points (`"xiboLayoutId":`,
+ * `[ "xiboLayoutId" ]:`, `` [`xiboLayoutId`]: ``). Limites d'une lecture du
+ * texte : un commentaire entre la clé et les deux-points, une propriété
+ * abrégée (`{ xiboLayoutId }`), une clé construite par gabarit ou une
+ * affectation (`o.xiboLayoutId = …`) ne sont pas vus.
  */
-const CONSTRUIT = /xibo[A-Za-z]*Id["'\]]*\s*:\s*(?!(?:\d+|null|b\.xiboEventId)\s*(?:[,}\]]|$))\S+/g;
+const CONSTRUIT = /xibo[A-Za-z]*Id[\s"'`\]]*:\s*(?!(?:\d+|null|b\.xiboEventId)\s*(?:[,}\]]|$))\S+/g;
 const construits = (texte: string) => [...texte.matchAll(CONSTRUIT)].map((m) => m[0]);
 const centaines = (t: string) => new Set([...valeurs(t, ID_XIBO)].map((n) => String(Math.floor(Number(n) / 100))));
 
