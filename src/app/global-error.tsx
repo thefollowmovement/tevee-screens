@@ -30,7 +30,7 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
                     <Heading className="text-2xl font-bold tracking-tight text-prune">{texts.heading}</Heading>
                     <p className="text-prune/80">{texts.text}</p>
                   </div>
-                  <button type="button" onClick={tryAgain} aria-disabled={trying} className={primaryAction}>
+                  <button type="button" data-retry-focus={locale} onClick={tryAgain} aria-disabled={trying} className={primaryAction}>
                     {trying ? texts.retrying : texts.retry}
                   </button>
                   {/* Vrai chargement : le routeur de Next n'est pas sûr ici. */}

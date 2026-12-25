@@ -21,7 +21,7 @@ export default function ErrorPage({ retry }: { error: unknown; retry: () => void
   const { trying, tryAgain } = useRetry(retry);
   return (
     <MessagePage heading={texts.heading} text={texts.text} alert>
-      <button type="button" onClick={tryAgain} aria-disabled={trying} className={primaryAction}>
+      <button type="button" data-retry-focus="retry" onClick={tryAgain} aria-disabled={trying} className={primaryAction}>
         {trying ? texts.retrying : texts.retry}
       </button>
       {/* Vrai chargement, pas `<Link>` : si l'accueil est lui-même la page en erreur, une navigation interne y resterait bloquée. */}
