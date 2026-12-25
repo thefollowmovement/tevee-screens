@@ -17,7 +17,7 @@ vi.mock("./actions", () => ({
   accepterInvitation: async () => ({ status: "idle" }),
 }));
 
-const { InvitationClient } = await import("./invitation-client");
+const { InvitationClient, forgetReadTokenForTests } = await import("./invitation-client");
 const TOKEN = "Abc_def-123".padEnd(43, "x");
 
 async function open(hash: string, props: { pathToken?: string; localeChosen?: boolean } = {}) {
@@ -31,6 +31,8 @@ async function open(hash: string, props: { pathToken?: string; localeChosen?: bo
 
 afterEach(() => {
   cleanup();
+  // Chaque test est un nouveau document : aucun jeton lu par le test précédent.
+  forgetReadTokenForTests();
   calls.read.length = 0;
   calls.result = { state: "inconnue" };
   calls.fail = false;

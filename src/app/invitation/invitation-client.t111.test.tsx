@@ -4,6 +4,8 @@
 // `/invitation/<jeton>`), reste en mémoire pour le formulaire (y compris après
 // une erreur de mot de passe puis un nouvel essai) ; ajouts `?…` / `&…` après
 // le jeton ignorés, sans accepter pour autant un jeton modifié.
+// Tour 2 : remontage sur `/invitation` (rafraîchissement par une action)
+// → jeton relu dans la mémoire du document.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +28,7 @@ vi.mock("./actions", () => ({
   },
 }));
 
-const { InvitationClient } = await import("./invitation-client");
+const { InvitationClient, forgetReadTokenForTests } = await import("./invitation-client");
 const TOKEN = "Abc_def-123".padEnd(43, "x");
 const VALID = { state: "valide", name: "Inès", email: "ines@example.com", locale: "fr" };
 
@@ -47,6 +49,7 @@ const address = () => `${window.location.pathname}${window.location.search}${win
 
 afterEach(() => {
   cleanup();
+  forgetReadTokenForTests();
   calls.read.length = 0;
   calls.sent.length = 0;
   calls.answers.length = 0;
@@ -118,6 +121,46 @@ describe("T111 — jeton effacé de l'adresse après lecture", () => {
     expect(address()).toBe("/invitation");
     // Le jeton n'a été lu qu'une fois (pas de relecture d'une adresse vide).
     expect(calls.read).toEqual([TOKEN]);
+  });
+});
+
+describe("T111 tour 2 — page remontée après l'effacement, dans le même document", () => {
+  it("ancienne forme puis remontage sur /invitation sans pathToken ni fragment (choix de la langue) : jeton relu tel quel, formulaire valide", async () => {
+    await open(`/invitation/${TOKEN}`, { pathToken: TOKEN });
+    expect(address()).toBe("/invitation");
+    cleanup();
+    calls.read.length = 0;
+    // Le routeur redessine `/invitation` : InvitationClient sans pathToken, adresse sans fragment.
+    const { container } = render(<InvitationClient locale="en" localeChosen={true} minLength={12} />);
+    await settle();
+    expect(calls.read).toEqual([TOKEN]);
+    expect(hiddenToken(container)).toBe(TOKEN);
+    expect(container.querySelector('[data-etat="valide"]')).not.toBeNull();
+    expect(address()).toBe("/invitation");
+  });
+
+  it("fragment puis remontage : jeton relu ; un nouveau fragment reste prioritaire sur le jeton déjà lu", async () => {
+    await open(`/invitation#${TOKEN}`);
+    cleanup();
+    calls.read.length = 0;
+    render(<InvitationClient locale="fr" localeChosen={false} minLength={12} />);
+    await settle();
+    expect(calls.read).toEqual([TOKEN]);
+    cleanup();
+    calls.read.length = 0;
+    const other = "Autre_jeton-9".padEnd(43, "y");
+    await open(`/invitation#${other}`);
+    expect(calls.read).toEqual([other]);
+  });
+
+  it("le jeton lu n'est jamais remplacé par une chaîne vide (fragment vide ou illisible au remontage)", async () => {
+    await open(`/invitation#${TOKEN}`);
+    for (const hash of ["#", "#?utm=1", "#%"]) {
+      cleanup();
+      calls.read.length = 0;
+      await open(`/invitation${hash}`);
+      expect(calls.read).toEqual([TOKEN]);
+    }
   });
 });
 

@@ -29,7 +29,7 @@ vi.mock("./actions", () => ({
   },
 }));
 
-const { InvitationClient } = await import("./invitation-client");
+const { InvitationClient, forgetReadTokenForTests } = await import("./invitation-client");
 const TOKEN = "Qa_T111-tok".padEnd(43, "Q");
 const VALID_FR = { state: "valide", name: "Inès", email: "ines@example.com", locale: "fr" };
 const VALID_EN = { state: "valide", name: "Jane", email: "jane@example.com", locale: "en" };
@@ -60,6 +60,8 @@ async function open(addr: string, props: { pathToken?: string; strict?: boolean;
 
 afterEach(() => {
   cleanup();
+  // Chaque test est un nouveau document : aucun jeton lu par le test précédent.
+  forgetReadTokenForTests();
   vi.restoreAllMocks();
   calls.read.length = 0;
   calls.sent.length = 0;
@@ -176,9 +178,19 @@ describe("T111 QA — effacement de l'adresse", () => {
     expect(replace.mock.calls[0]![2]).toBe("/invitation");
   });
 
-  it("après l'effacement, un nouveau montage (rechargement) donne « lien inconnu » : décision écrite dans docs/decisions.md", async () => {
+  // Tour 2 : un nouveau montage dans le MÊME document (action qui rafraîchit
+  // la page) relit le jeton déjà lu ; un nouveau document (rechargement,
+  // simulé par forgetReadTokenForTests) n'a aucun jeton fantôme.
+  it("après l'effacement, un nouveau montage dans le même document relit le jeton ; un nouveau document donne « lien inconnu »", async () => {
     await open(`/invitation#${TOKEN}`);
     cleanup();
+    calls.read.length = 0;
+    render(page());
+    await settle();
+    expect(calls.read).toEqual([TOKEN]);
+    expect(hiddenToken()).toBe(TOKEN);
+    cleanup();
+    forgetReadTokenForTests();
     calls.read.length = 0;
     calls.result = { state: "inconnue" };
     render(page());
@@ -199,12 +211,10 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 
 describe("T111 QA — history.replaceState qui lève une exception", () => {
-  // DÉFAUT RÉEL, NON BLOQUANT (QA T111) : `replaceState` n'est pas protégé par
-  // un try/catch dans l'effet. S'il lève (navigateur qui limite les appels,
-  // document dans un cadre isolé), l'effet s'arrête avant `lireInvitation` :
-  // la page casse au lieu de montrer le formulaire. Cas rare dans un vrai
-  // navigateur ; effacer l'adresse ne devrait jamais empêcher d'accepter.
-  it.fails("replaceState lève une SecurityError : la page montre quand même le formulaire avec le jeton", async () => {
+  // Trouvé par la QA T111, corrigé au tour 2 : `replaceState` est entouré
+  // d'un try/catch ; s'il lève (navigateur qui limite les appels, document
+  // dans un cadre isolé), la page lit quand même le lien et montre le formulaire.
+  it("replaceState lève une SecurityError : la page montre quand même le formulaire avec le jeton", async () => {
     window.history.replaceState(null, "", `/invitation#${TOKEN}`);
     vi.spyOn(window.history, "replaceState").mockImplementation(() => {
       throw new DOMException("refusé", "SecurityError");

@@ -2,7 +2,7 @@
 // Lien d'invitation (T107b2) : le jeton est lu dans le fragment `#` de
 // l'adresse (jamais envoyé au serveur par le navigateur), puis envoyé en POST
 // (action serveur) pour lire l'état du lien et pour choisir le mot de passe.
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { translate, type Locale } from "@/i18n";
 import { accepterInvitation, lireInvitation, type InvitationFormState, type InvitationLinkReason, type InvitationView } from "./actions";
 
@@ -28,6 +28,23 @@ function tokenFromHash(hash: string): string {
   }
 }
 
+/**
+ * Dernier jeton lu dans ce document (T111, tour 2). L'adresse est effacée
+ * après la lecture ; une action qui rafraîchit la page (choix de la langue)
+ * peut alors redessiner `/invitation` sans `pathToken` et remonter le
+ * composant à neuf : il relit ce jeton au lieu d'afficher « lien inconnu ».
+ * Variable de module : elle disparaît avec le document (rechargement, nouvel
+ * onglet), donc jamais de jeton venu d'un autre document. Elle ne sert que si
+ * ni le chemin ni le fragment ne donnent de jeton, et n'est jamais remplacée
+ * par une chaîne vide.
+ */
+let lastReadToken = "";
+
+/** Réservé aux tests : oublie le jeton lu (comme un nouveau document). */
+export function forgetReadTokenForTests() {
+  lastReadToken = "";
+}
+
 export function InvitationClient({
   locale,
   localeChosen,
@@ -42,16 +59,22 @@ export function InvitationClient({
 }) {
   const [{ token, view }, setLoaded] = useState<{ token: string; view: InvitationDisplay }>({ token: "", view: { state: "chargement" } });
   const [state, formAction, pending] = useActionState(accepterInvitation, initialState);
-  // Fragment lu une seule fois : l'adresse est effacée juste après, et le mode
-  // strict de React relance l'effet (il relirait une adresse déjà vide).
-  const hashToken = useRef<string | null>(null);
   useEffect(() => {
-    hashToken.current ??= tokenFromHash(window.location.hash);
-    const read = pathToken ?? hashToken.current;
+    // Chemin, puis fragment, puis jeton déjà lu dans ce document (le mode
+    // strict de React relance l'effet sur une adresse déjà effacée ; une
+    // action peut remonter la page sur `/invitation`).
+    const read = pathToken || tokenFromHash(window.location.hash) || lastReadToken;
+    if (read) lastReadToken = read;
     // T111 : le jeton ne reste ni dans la barre d'adresse (partage d'écran) ni
     // dans l'historique, ancienne forme `/invitation/<jeton>` comprise. Il reste
-    // en mémoire (état de la page) pour l'envoi du formulaire.
-    window.history.replaceState(null, "", "/invitation");
+    // en mémoire (état de la page) pour l'envoi du formulaire. Si le navigateur
+    // refuse (SecurityError…), la page continue : effacer l'adresse ne doit
+    // jamais empêcher d'accepter l'invitation.
+    try {
+      window.history.replaceState(null, "", "/invitation");
+    } catch {
+      // adresse laissée telle quelle
+    }
     let alive = true;
     lireInvitation(read).then(
       (v) => alive && setLoaded({ token: read, view: v }),

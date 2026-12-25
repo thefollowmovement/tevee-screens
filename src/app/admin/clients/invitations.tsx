@@ -20,6 +20,15 @@ export interface InvitationLine {
 
 const idle: ResendFormState = { status: "idle" };
 
+/**
+ * Raison sans son point final (T111) : « Dernier essai échoué : {error}. »
+ * ajoute déjà le sien, une raison qui finit par « . » donnerait « .. ».
+ * Les points de suspension (« … », texte coupé) sont gardés.
+ */
+export function withoutFinalPeriod(text: string): string {
+  return text.replace(/(?<!\.)\.\s*$/, "").trimEnd();
+}
+
 export function UserInvitations({
   clientId,
   user,
@@ -53,7 +62,9 @@ export function UserInvitations({
             {inv.state === "en_attente" && inv.error && (
               <p className="wrap-anywhere text-prune-noir" data-testid="invitation-essai-rate">
                 {/* T111 : nouvel essai en retard → pas de « nouvel essai prévu ». */}
-                {t(inv.stale ? "admin.invitation.lastError" : "admin.invitation.retryError", { error: inv.error })}
+                {inv.stale
+                  ? t("admin.invitation.lastError", { error: withoutFinalPeriod(inv.error) })
+                  : t("admin.invitation.retryError", { error: inv.error })}
               </p>
             )}
             {inv.stale && (
