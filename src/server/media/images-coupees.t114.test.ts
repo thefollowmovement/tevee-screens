@@ -14,7 +14,7 @@ import { closeSharedDatabase, createBench, type Bench } from "@/worker/test-util
 import { ANIMATED_IMAGE, PNG_MAX_CHUNKS, pngEndOffset, SERVER_PROCESSING_ERROR } from "./formats";
 import { importMedia, MAX_IMAGE_PIXELS, MediaProcessingError, MediaRejectedError, UNREADABLE_FILE, type MediaServiceDeps } from "./import";
 import { ascii, concat, HAS_FFMPEG, TEST_FFMPEG, TEST_FFPROBE } from "./test-samples";
-import { detectMediaTools, NO_MEDIA_TOOLS, probeMedia, type MediaTools } from "./tools";
+import { detectMediaTools, NO_MEDIA_TOOLS, probeMedia, withoutWebpExifNotices, type MediaTools } from "./tools";
 
 let b: Bench;
 let data: DataAccess;
@@ -274,6 +274,82 @@ describe("T114 : WebP coupé, entier, animé", () => {
     deps.tools = async () => ({ ffmpeg: spy, ffprobe: spy, canEncodeH264: true });
     await expectRejected(importMedia(b.ctx.a, { fileName: "anim.webp", buffer: anim }, deps), ANIMATED_IMAGE);
     await expect(access(marker)).rejects.toThrow();
+  });
+});
+
+/** WebP « VP8X » (drapeau EXIF) : `before` puis l'image d'un WebP simple, puis `after`. */
+function vp8xWebp(image: Uint8Array, before: Uint8Array, after: Uint8Array): Uint8Array {
+  const vp8x = new Uint8Array(18);
+  vp8x.set(ascii("VP8X"));
+  new DataView(vp8x.buffer).setUint32(4, 10, true);
+  vp8x[8] = 0x08;
+  vp8x.set([639 & 0xff, 639 >> 8, 0, 479 & 0xff, 479 >> 8, 0], 12);
+  const body = concat(ascii("WEBP"), vp8x, before, image.subarray(12), after);
+  const head = new Uint8Array(8);
+  head.set(ascii("RIFF"));
+  new DataView(head.buffer).setUint32(4, body.length, true);
+  return concat(head, body);
+}
+
+/** Bloc EXIF d'un WebP (longueur petit-boutiste, complété à un nombre pair). */
+function exifChunk(body: Uint8Array): Uint8Array {
+  const head = new Uint8Array(8);
+  head.set(ascii("EXIF"));
+  new DataView(head.buffer).setUint32(4, body.length, true);
+  return concat(head, body, new Uint8Array(body.length % 2));
+}
+
+/** EXIF qui commence par « Exif\0\0 » avant le TIFF (écart courant, image affichable). */
+const prefixedExif = () =>
+  exifChunk(concat(ascii("Exif\0\0"), Uint8Array.from([0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0])));
+/** EXIF au répertoire TIFF illisible (« error decoding Exif data »). */
+const badIfdExif = () => exifChunk(Uint8Array.from([0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 50, 0xff, 0xff, 0xff, 0xff]));
+
+describe("T114, tour 2 : métadonnées EXIF mal formées d'un WebP", () => {
+  it("seules les deux lignes EXIF exactes du décodeur WebP sont retirées", () => {
+    const exif1 = "[webp @ 0x556be8408980] invalid TIFF header in Exif data";
+    const exif2 = "[webp @ 0x5568a5440980] error decoding Exif data";
+    const decode = "[vist#0:0/webp @ 0x55d9b45a67c0] Decoding error: Invalid data found when processing input";
+    expect(withoutWebpExifNotices(`${exif1}\n${exif2}\n${exif1}`)).toBe("");
+    expect(withoutWebpExifNotices(`${exif1}\r\n`)).toBe("");
+    expect(withoutWebpExifNotices(`${exif1}\n${decode}`)).toBe(decode);
+    // Autre décodeur, autre texte, texte prolongé ou ligne coupée par le début : gardés.
+    for (const kept of [
+      "[mjpeg @ 0x55] invalid TIFF header in Exif data",
+      "[webp @ 0x55] invalid TIFF header in Exif data, and more",
+      "[webp @ 0x55] Invalid TIFF header",
+      "[vist#0:0/webp @ 0x55] invalid TIFF header in Exif data",
+      "TIFF header in Exif data",
+      "invalid TIFF header in Exif data",
+    ]) {
+      expect(withoutWebpExifNotices(kept)).toBe(kept);
+    }
+  });
+
+  it.runIf(HAS_FFMPEG)("WebP entier avec EXIF « Exif\\0\\0 » ou EXIF illisible : accepté avec ffmpeg", async () => {
+    deps.tools = async () => realTools;
+    for (const [name, file] of [
+      ["prefixe-avant.webp", vp8xWebp(webp, prefixedExif(), new Uint8Array(0))],
+      ["prefixe-apres.webp", vp8xWebp(webp, new Uint8Array(0), prefixedExif())],
+      ["ifd.webp", vp8xWebp(webp, new Uint8Array(0), badIfdExif())],
+    ] as const) {
+      const { media } = await importMedia(b.ctx.a, { fileName: name, buffer: file }, deps);
+      expect(media.mimeType, name).toBe("image/webp");
+    }
+  });
+
+  it.runIf(HAS_FFMPEG)("WebP avec EXIF « Exif\\0\\0 » puis données coupées : refusé « fichier illisible »", async () => {
+    const whole = vp8xWebp(webp, prefixedExif(), new Uint8Array(0));
+    const cut = whole.subarray(0, Math.floor(whole.length / 2));
+    deps.tools = async () => realTools;
+    await expectRejected(importMedia(b.ctx.a, { fileName: "coupe.webp", buffer: cut }, deps), UNREADABLE_FILE);
+    // Même si ffprobe en donnait les dimensions : c'est le décodage qui refuse, l'avertissement EXIF n'y change rien.
+    const fakeProbe = await script(
+      "ffprobe-dimensions-exif",
+      `cat <<'JSON'\n{"streams":[{"codec_type":"video","codec_name":"webp","width":640,"height":480}],"format":{}}\nJSON`,
+    );
+    deps.tools = async () => ({ ...realTools, ffprobe: fakeProbe });
+    await expectRejected(importMedia(b.ctx.a, { fileName: "coupe.webp", buffer: cut }, deps), UNREADABLE_FILE);
   });
 });
 

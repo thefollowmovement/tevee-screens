@@ -447,10 +447,10 @@ describe.runIf(HAS_FFMPEG)("QA T114 — WebP coupé, VP8X, vrai ffmpeg", () => {
     expect((await importAs("avant.webp", exifWithPrefix())).media.mimeType).toBe("image/webp");
   });
 
-  it.fails(
-    "[DÉFAUT non bloquant] VP8X dont le bloc EXIF commence par « Exif\\0\\0 » (écart courant, image affichable) : accepté aussi avec ffmpeg",
+  it(
+    "VP8X dont le bloc EXIF commence par « Exif\\0\\0 » (écart courant, image affichable) : accepté aussi avec ffmpeg",
     async () => {
-      // ffmpeg décode l'image sans erreur de décodage mais écrit « invalid TIFF header in Exif data » : refus.
+      // ffmpeg décode l'image sans erreur de décodage mais écrit « invalid TIFF header in Exif data » : ligne ignorée (T114, tour 2).
       const { media } = await importAs("exif-prefixe.webp", exifWithPrefix());
       expect(media.mimeType).toBe("image/webp");
     },
@@ -515,8 +515,18 @@ describe.runIf(HAS_FFMPEG)("QA T114 — copie de travail du PNG suivi d'octets e
     await expectNothingLeft();
   });
 
-  it.fails(
-    "[DÉFAUT non bloquant] suppression de la copie en échec : le PNG valide est quand même accepté (la copie reste pour T14g)",
+  it("tour 2 : copie au nom déjà pris (EEXIST) : ce fichier-là n'est pas supprimé, échec qui n'est pas un refus", async () => {
+    hook.failWrite = "EEXIST"; // la panne simulée laisse 10 octets : « le fichier d'un autre »
+    const error = await importAs("a.png", concat(png, html())).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(MediaRejectedError);
+    expect(hook.copies).toHaveLength(1);
+    expect(await filesIn(incomingDir())).toEqual([path.basename(hook.copies[0]!)]);
+    expect((await readFile(hook.copies[0]!)).length).toBe(10);
+  });
+
+  it(
+    "suppression de la copie en échec : le PNG valide est quand même accepté (la copie reste pour T14g)",
     async () => {
       hook.failRm = "EBUSY";
       const { media } = await importAs("a.png", concat(png, html()));
@@ -524,8 +534,8 @@ describe.runIf(HAS_FFMPEG)("QA T114 — copie de travail du PNG suivi d'octets e
     },
   );
 
-  it.fails(
-    "[DÉFAUT non bloquant] suppression de la copie en échec : un PNG abîmé garde son refus « fichier illisible »",
+  it(
+    "suppression de la copie en échec : un PNG abîmé garde son refus « fichier illisible »",
     async () => {
       hook.failRm = "EBUSY";
       const c = chunksOf(png);

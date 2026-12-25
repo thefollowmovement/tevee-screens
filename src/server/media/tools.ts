@@ -420,8 +420,35 @@ export async function makeVideoLoop(
 }
 
 /**
+ * T114 : messages que le décodeur WebP de ffmpeg écrit au niveau « error »
+ * pour des métadonnées EXIF mal formées, alors que l'image se décode bien
+ * (par exemple un bloc EXIF qui commence par « Exif\0\0 », cas courant).
+ * Liste courte et exacte (textes de ffmpeg 6.1, `libavcodec/webp.c`). Le
+ * décodeur WebP n'a aucune option propre (`ffmpeg -h decoder=webp`) : rien ne
+ * permet de sauter cette lecture.
+ */
+const WEBP_EXIF_NOTICES: ReadonlySet<string> = new Set(["invalid TIFF header in Exif data", "error decoding Exif data"]);
+const WEBP_DECODER_PREFIX = /^\[webp @ 0x[0-9a-f]+\] /;
+
+/**
+ * Sortie d'erreur d'un décodage WebP sans les lignes de métadonnées EXIF
+ * ci-dessus. Toute autre ligne, même du décodeur WebP, est gardée (et refuse).
+ */
+export function withoutWebpExifNotices(stderr: string): string {
+  return stderr
+    .split("\n")
+    .filter((line) => {
+      const prefix = WEBP_DECODER_PREFIX.exec(line);
+      return !(prefix && WEBP_EXIF_NOTICES.has(line.slice(prefix[0].length).trimEnd()));
+    })
+    .join("\n")
+    .trim();
+}
+
+/**
  * Décode tout le fichier sans rien écrire (`-f null`) : erreur si ffmpeg
  * signale la moindre erreur de lecture (fichier coupé, données abîmées).
+ * WebP : les seuls messages sur des métadonnées EXIF mal formées sont ignorés.
  */
 export async function checkDecodes(
   ffmpeg: string,
@@ -432,7 +459,7 @@ export async function checkDecodes(
   const { stderr } = await runToolDetailed(ffmpeg, [...BASE_ARGS, ...inputArgs(kind, file), "-f", "null", "-"], {
     timeoutMs,
   });
-  assertNoDecodeError(ffmpeg, stderr);
+  assertNoDecodeError(ffmpeg, kind === "image/webp" ? withoutWebpExifNotices(stderr) : stderr);
 }
 
 /** Écart maximal toléré entre la durée de la vidéo d'origine et celle de la vidéo convertie. */

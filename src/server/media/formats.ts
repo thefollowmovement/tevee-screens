@@ -126,7 +126,7 @@ export const PNG_MAX_CHUNKS = 1_000_000;
  * `null` si le fichier est coupé ou mal formé : signature absente, bloc qui
  * annonce plus d'octets qu'il n'en reste, pas de bloc IEND, trop de blocs.
  * Parcourt seulement les en-têtes des blocs (longueur sur 4 octets, type,
- * données, CRC sur 4 octets) ; le CRC n'est pas vérifié ici (ffmpeg le fait).
+ * données, CRC sur 4 octets). Le CRC n'est vérifié ni ici, ni par ffmpeg.
  */
 export function pngEndOffset(bytes: Uint8Array): number | null {
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

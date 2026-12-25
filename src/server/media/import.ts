@@ -292,11 +292,18 @@ async function checkPngDecodes(ffmpeg: string, file: string): Promise<void> {
   if (end === null) throw new MediaRejectedError(UNREADABLE_FILE);
   if (end === bytes.length) return decodesOrRefuse(ffmpeg, file, "image/png");
   const copy = path.join(path.dirname(file), path.basename(newIncomingPath()));
+  // Création exclusive (`wx`) : le fichier est à nous, sauf s'il existait déjà (EEXIST).
+  // Une écriture ratée en cours de route (disque plein) laisse un début de copie, à nous aussi.
+  let ours = true;
   try {
-    await writeFile(copy, bytes.subarray(0, end), { flag: "wx" });
+    await writeFile(copy, bytes.subarray(0, end), { flag: "wx" }).catch((error: unknown) => {
+      if ((error as { code?: unknown } | null)?.code === "EEXIST") ours = false;
+      throw error;
+    });
     await decodesOrRefuse(ffmpeg, copy, "image/png");
   } finally {
-    await rm(copy, { force: true });
+    // Une suppression ratée ne change pas le résultat : la copie restante est nettoyée par T14g.
+    if (ours) await rm(copy, { force: true }).catch(() => undefined);
   }
 }
 
