@@ -2,6 +2,13 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-25 12:05 — Session automatique
+- Tickets fusionnés : aucun.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) **rien d'éligible, session terminée sans rien lancer.** Aucun ticket « En cours » ; le seul ticket « À faire » (T30b) attend votre relevé sur le vrai Xibo, T109 attend votre décision (version longue de 10 minutes), T25 reste gelé. Aucun nouveau commit ni commentaire de votre part depuis la session de 09:05 (dépôt et demandes de fusion vérifiés). Les petites remarques restantes sont dans les sections « … — reprises » du backlog : elles ne deviennent des tickets que si vous le demandez.
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau (voir la liste de l'entrée de 09:05 juste en dessous : invitations par e-mail, étapes 1 à 6).
+- Prochain ticket : **aucun tant que vous n'avez pas répondu** (T30b, T109, et la question T110 sur la liste exacte des commandes de `package.json`). Les sessions toutes les 3 h n'ont rien à faire d'ici là : vous pouvez les mettre en pause.
+
 ## 2026-12-25 09:05 — Session automatique
 - Tickets fusionnés (2) :
   - **T107b2** (commit de fusion 610a1bb), en 2 tours. La **page que le commerçant ouvre depuis l'e-mail d'invitation** est dans `develop` : il choisit son mot de passe, puis il est connecté et arrive sur « Mes écrans ». Messages clairs si le lien est expiré, déjà utilisé, remplacé ou inconnu, en français et en anglais. Les invitations par e-mail sont donc **complètes** (admin + commerçant).
