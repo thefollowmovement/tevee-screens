@@ -35,6 +35,7 @@ import { maintainScreenshotJobs } from "./alerts";
 import { BACKUP_CHECK_INTERVAL_MS, checkBackups } from "./backup-check";
 import type { WorkerDeps } from "./deps";
 import type { EmailTester } from "./email-test";
+import type { InvitationSender } from "./invitations";
 import { logNamedError } from "./log-text";
 import { recordHeartbeat } from "./heartbeat";
 import { cleanIncomingParts, INCOMING_CLEANUP_INTERVAL_MS } from "./incoming-cleanup";
@@ -134,10 +135,12 @@ export function createWorkerLoop(
     shutdownEmailWaitMs?: number;
     /** Réglage des e-mails noté en base, et e-mail d'essai demandé sur /admin (T66). */
     emailTester?: EmailTester;
+    /** E-mails d'invitation des commerçants (T107a). */
+    invitationSender?: InvitationSender;
   } = {},
 ): WorkerLoop {
   const shutdownEmailWaitMs = options.shutdownEmailWaitMs ?? SHUTDOWN_EMAIL_WAIT_MS;
-  const { emailTester } = options;
+  const { emailTester, invitationSender } = options;
   let stopped = false;
   let sending: Promise<unknown> | null = null;
 
@@ -217,6 +220,7 @@ export function createWorkerLoop(
       let lastBackupCheck = Number.NEGATIVE_INFINITY;
       while (!stopped) {
         void emailTester?.run(deps);
+        void invitationSender?.run(deps);
         if (Date.now() >= nextSync) {
           nextSync = Date.now() + config.syncIntervalMs;
           let syncOk = false;
@@ -305,6 +309,7 @@ export function createWorkerLoop(
         await Promise.all([
           notifier.drain?.(deps, shutdownEmailWaitMs),
           emailTester?.drain(deps, shutdownEmailWaitMs),
+          invitationSender?.drain(deps, shutdownEmailWaitMs),
         ]);
         if (sending) await sending;
         // Une réconciliation en cours s'arrête au prochain écran.

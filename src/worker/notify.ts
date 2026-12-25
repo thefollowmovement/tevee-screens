@@ -34,6 +34,8 @@ export interface AlertMail {
   to: string[];
   subject: string;
   text: string;
+  /** Version HTML (invitations, T107a) ; absente : texte seul. */
+  html?: string;
 }
 
 /** Moyen d'envoi (SMTP en production, faux transport dans les tests). */

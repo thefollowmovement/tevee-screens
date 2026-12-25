@@ -43,6 +43,37 @@ const USER_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Longueur maximale du nom d'un utilisateur. */
 export const USER_NAME_MAX_LENGTH = 100;
 
+/**
+ * Saisie d'un nouvel utilisateur client (création avec mot de passe initial,
+ * ou invitation, T107a) : mêmes règles partout. Lève une ValidationError.
+ */
+export function parseNewClientUser(input: { clientId: unknown; email: unknown; name: unknown; restaurantIds?: unknown }): {
+  email: string;
+  name: string;
+  clientId: string;
+  restaurantIds: string[] | undefined;
+} {
+  let restaurantIds: string[] | undefined;
+  if (input.restaurantIds !== undefined) {
+    if (!Array.isArray(input.restaurantIds) || !input.restaurantIds.every((r) => typeof r === "string")) {
+      throw new ValidationError({ key: "admin.error.restaurantSettingInvalid" });
+    }
+    restaurantIds = input.restaurantIds as string[];
+    if (restaurantIds.length === 0) throw new ValidationError({ key: "admin.error.checkRestaurant" });
+  }
+  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!USER_EMAIL_RE.test(email) || email.length > EMAIL_MAX_LENGTH || hasForbiddenCharacters(email)) {
+    throw new ValidationError({ key: "admin.error.emailInvalid" });
+  }
+  if (name === "" || name.length > USER_NAME_MAX_LENGTH) {
+    throw new ValidationError({ key: "admin.error.userNameLength", params: { max: USER_NAME_MAX_LENGTH } });
+  }
+  if (hasForbiddenCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
+  const clientId = typeof input.clientId === "string" ? input.clientId : "";
+  return { email, name, clientId, restaurantIds };
+}
+
 export interface CurrentSession {
   sessionId: string;
   user: {
@@ -494,24 +525,7 @@ export function createAuthService(deps: {
       input: { clientId: unknown; email: unknown; name: unknown; restaurantIds?: unknown },
     ): Promise<{ user: User; initialPassword: string }> {
       requireGlobalAdmin(ctx);
-      let restaurantIds: string[] | undefined;
-      if (input.restaurantIds !== undefined) {
-        if (!Array.isArray(input.restaurantIds) || !input.restaurantIds.every((r) => typeof r === "string")) {
-          throw new ValidationError({ key: "admin.error.restaurantSettingInvalid" });
-        }
-        restaurantIds = input.restaurantIds as string[];
-        if (restaurantIds.length === 0) throw new ValidationError({ key: "admin.error.checkRestaurant" });
-      }
-      const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
-      const name = typeof input.name === "string" ? input.name.trim() : "";
-      if (!USER_EMAIL_RE.test(email) || email.length > EMAIL_MAX_LENGTH || hasForbiddenCharacters(email)) {
-        throw new ValidationError({ key: "admin.error.emailInvalid" });
-      }
-      if (name === "" || name.length > USER_NAME_MAX_LENGTH) {
-        throw new ValidationError({ key: "admin.error.userNameLength", params: { max: USER_NAME_MAX_LENGTH } });
-      }
-      if (hasForbiddenCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
-      const clientId = typeof input.clientId === "string" ? input.clientId : "";
+      const { email, name, clientId, restaurantIds } = parseNewClientUser(input);
       const initialPassword = generateInitialPassword();
       const hash = await hashPassword(auth, initialPassword);
       const user = await usersRepository(db).createClientUserWithPasswordHash(
