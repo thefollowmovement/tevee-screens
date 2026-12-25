@@ -2287,3 +2287,13 @@ Décision de Mehdi du 2026-12-24 (« oui pour Revérifier ») ; remplace le poin
 - **Renvoi refusé après un mot de passe initial** : nouveau message `admin.error.invitationClosedByPassword` (« Cette invitation a été annulée par un mot de passe initial… »), distinct de « déjà acceptée » (gardé pour une invitation réellement acceptée, prioritaire si les deux sont vrais). Sans invitation acceptée, seul « Nouveau mot de passe initial » peut avoir posé un mot de passe. `renouvelerMotDePasse` rafraîchit maintenant la fiche du client (`revalidatePath`), qui montre « annulée » sans « Renvoyer » sans attendre un rechargement.
 - **Alerte d'attente après un essai raté** : sans essai raté, inchangé (création il y a 15 minutes ou plus). Avec un essai raté, l'alerte revient quand le nouvel essai prévu (`email_next_attempt_at`) a **strictement plus** de 15 minutes de retard (15 min pile : pas d'alerte ; 15 min + 1 ms : alerte), heure de la base. Le texte devient alors « Dernier essai échoué : … » (sans « nouvel essai prévu ») suivi de « Le nouvel essai d'envoi a plus de 15 minutes de retard : vérifiez que le programme de fond tourne » ; un essai pas encore en retard garde « … ; nouvel essai prévu » sans alerte (le serveur d'e-mails refuse, le programme de fond tourne).
 - **Trace d'une connexion ratée après acceptation** : `accepterInvitation` écrit une ligne fixe dans la console (aucune valeur : ni e-mail, ni jeton, ni message d'erreur).
+
+## 2026-12-25 — Réponses de Mehdi (session en direct)
+- **T109** : la version longue des vidéos seules reste à **10 minutes** pour les écrans, les campagnes et la diffusion express. Les débordements possibles (fin de créneau, campagne « Dans la rotation ») sont acceptés.
+- **T110** : pas de liste exacte de toutes les commandes de `package.json` ; la règle actuelle (caractères du shell refusés) suffit.
+- **Média d'une diffusion express** : supprimable une fois toutes ses diffusions terminées ou annulées et retirées de Xibo (ticket T112).
+- **`X-Powered-By`** : à retirer ; `poweredByHeader: false` entre dans la liste blanche de `next.config.ts` (seule exception à T06e, ticket T113).
+- **T25** : fermé, les campagnes démarrent à l'heure sur le vrai Xibo.
+- **T30b** : reste en attente du relevé de Mehdi (pas encore fait).
+- **Remarques « reprises » du backlog** : les sessions automatiques les transforment toutes en tickets, une ou deux par session, quand il n'y a plus de ticket « À faire » (règle 1.4 de `docs/MODE-AUTONOME.md`). Les points marqués « Décision de Mehdi » restent à Mehdi.
+

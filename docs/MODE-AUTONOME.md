@@ -19,6 +19,7 @@ Le verrou est la branche distante `verrou/equipe` (jamais fusionnée, jamais sur
 1. `git checkout develop && git pull`. Lis `CLAUDE.md`, `docs/backlog.md`, les 3 dernières entrées de `docs/journal.md`, la fin de `docs/decisions.md`.
 2. **Un ticket « En cours » passe en premier** : comme le verrou garantit qu'une seule équipe travaille, un ticket « En cours » est un travail interrompu. Reprends sa branche poussée (`git fetch origin feat/Txx-…`), son numéro de tour est noté dans le backlog. Relance l'étape où il s'était arrêté (développeur, relecture ou QA).
 3. Sinon, prends le premier ticket « À faire » dont les dépendances sont « Fait ». Mets-le « En cours (tour 1) » dans le backlog, commit + push `develop` **avant** de commencer.
+4. **S'il n'y a aucun ticket « À faire » éligible : transforme les remarques « reprises » en tickets** (décision de Mehdi du 2026-12-25 : « toutes, petit à petit »). Prends la plus ancienne section `## … — reprises` du backlog qui n'est pas encore marquée « reprises par Txx » ou « traitée ». Vérifie d'abord sur `develop` à jour quelles remarques sont encore vraies (beaucoup ont pu être corrigées depuis) ; écris-en **un ou deux** tickets au plus par session (numéro suivant, ligne du tableau avec critères d'acceptation et tests, dépendances), marque la section « reprises par Txx » (ou « traitée, plus rien de vrai » avec la raison), puis traite ces tickets avec le cycle normal. Une remarque marquée « Décision de Mehdi » n'est jamais tranchée par l'équipe : elle reste en attente. Arrête-toi quand plus aucune section n'est à traiter.
 
 ## 2. Le cycle (rappel de `CLAUDE.md`, avec les leçons apprises)
 
@@ -61,7 +62,7 @@ Le verrou est la branche distante `verrou/equipe` (jamais fusionnée, jamais sur
 
 - Ne lance plus de nouveau tour (développeur, relecture ou QA) après **2 h 15** de session ; termine proprement avant **2 h 45** pour ne pas chevaucher la session suivante.
 - Fin de session : mets à jour `docs/backlog.md` (statuts, numéros de tour), ajoute une entrée en haut de `docs/journal.md` (format de `CLAUDE.md`, en français simple pour Mehdi, avec « À vérifier par Mehdi sur le vrai Xibo »), commit + push `develop`, puis **libère le verrou** (commit `libre : …`).
-- S'il n'y a rien d'éligible (tout est Fait, Bloqué ou en attente d'une décision de Mehdi) : écris-le dans une courte entrée de journal et termine.
+- S'il n'y a rien d'éligible (tout est Fait, Bloqué ou en attente d'une décision de Mehdi) **et** plus aucune section « reprises » à traiter (voir 1.4) : écris-le dans une courte entrée de journal et termine.
 
 ## Interdits (rappel)
 

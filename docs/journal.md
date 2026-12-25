@@ -2,6 +2,20 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-25 13:00 — Réponses de Mehdi (session en direct)
+- Tickets fusionnés : aucun (seuls le backlog, le manuel et les décisions changent).
+- Tickets bloqués : aucun.
+- Décisions prises (Mehdi) :
+  - **T109** : on garde la version longue de 10 minutes. Ticket fermé.
+  - **T110** : pas de liste exacte des commandes de `package.json`. La règle actuelle suffit.
+  - **Média d'une diffusion express** : il pourra être supprimé une fois ses diffusions finies. Nouveau ticket **T112**.
+  - **`X-Powered-By`** : à retirer. Nouveau ticket **T113**.
+  - **T25** : fermé, les campagnes démarrent à l'heure.
+  - **T30b** : le relevé n'est pas encore fait, le ticket reste en attente.
+  - **Remarques « reprises »** : les sessions automatiques les transforment toutes en tickets, petit à petit (une ou deux par session), quand il n'y a plus d'autre ticket. Règle écrite dans `docs/MODE-AUTONOME.md` (1.4).
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau (relevé T30b toujours attendu, voir `docs/xibo-api.md`, case T27).
+- Prochain ticket : **T112** (média d'une diffusion express supprimable), puis **T113** (`X-Powered-By`), puis les remarques « reprises », de la plus ancienne à la plus récente.
+
 ## 2026-12-25 12:05 — Session automatique
 - Tickets fusionnés : aucun.
 - Tickets bloqués : aucun.
