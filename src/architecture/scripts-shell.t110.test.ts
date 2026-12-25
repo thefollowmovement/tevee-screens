@@ -226,7 +226,7 @@ describe("T110 — pourquoi la règle existe : le shell recolle bien le mot", ()
     expect(dir).toMatch(/^[\w/.-]+$/); // aucun caractère à protéger dans la commande ci-dessous
     const commande = `node --im''port ${fichier} -e 0`;
     expect(commande).not.toContain("--import");
-    const sortie = execFileSync("sh", ["-c", commande], { encoding: "utf8", env: { PATH: `${path.dirname(process.execPath)}:${process.env.PATH ?? ""}` } });
+    const sortie = execFileSync("sh", ["-c", commande], { encoding: "utf8", env: { PATH: `${path.dirname(process.execPath)}:${process.env.PATH ?? ""}`, NODE_ENV: "test" } });
     expect(sortie.trim()).toBe("module-charge");
     // Et la règle refuse désormais cette commande.
     const v = checkScripts({ test: commande });
@@ -243,7 +243,7 @@ describe("T110 — pourquoi la règle existe : le shell recolle bien le mot", ()
     const commande = `node --import>&2 ${fichier} -e 0`;
     expect(commande).not.toMatch(/['"\\$`*?[\]{}]/);
     // Toute la sortie de node part sur stderr (>&2).
-    const r = spawnSync("sh", ["-c", commande], { encoding: "utf8", env: { PATH: `${path.dirname(process.execPath)}:${process.env.PATH ?? ""}` } });
+    const r = spawnSync("sh", ["-c", commande], { encoding: "utf8", env: { PATH: `${path.dirname(process.execPath)}:${process.env.PATH ?? ""}`, NODE_ENV: "test" } });
     expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
     expect(r.stdout).toBe("");
     expect(r.stderr.split("\n")).toContain("module-charge");

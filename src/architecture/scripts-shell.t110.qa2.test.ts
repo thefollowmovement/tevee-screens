@@ -83,7 +83,7 @@ const packageViolations = (v: readonly Violation[]) => v.filter((x) => x.file ==
 
 /** Environnement des preuves : Node du test en tête du PATH, sans NODE_OPTIONS hérité. */
 function proofEnv(): NodeJS.ProcessEnv {
-  return { PATH: `${path.dirname(process.execPath)}:${process.env.PATH ?? ""}`, HOME: os.tmpdir() };
+  return { PATH: `${path.dirname(process.execPath)}:${process.env.PATH ?? ""}`, HOME: os.tmpdir(), NODE_ENV: "test" };
 }
 
 /**

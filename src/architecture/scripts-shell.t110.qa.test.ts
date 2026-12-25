@@ -88,7 +88,7 @@ const matching = (v: readonly Violation[], name: string, rule: RegExp) =>
 
 /** Environnement des preuves : Node du test en tête du PATH, sans NODE_OPTIONS hérité. */
 function proofEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { PATH: `${path.dirname(process.execPath)}:${process.env.PATH ?? ""}`, HOME: os.tmpdir() };
+  const env: NodeJS.ProcessEnv = { PATH: `${path.dirname(process.execPath)}:${process.env.PATH ?? ""}`, HOME: os.tmpdir(), NODE_ENV: "test" };
   return env;
 }
 
