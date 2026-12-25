@@ -193,7 +193,8 @@ async function claim(deps: Deps): Promise<Claimed[]> {
             isNull(invitations.replacedAt),
             isNotNull(invitations.linkCiphertext),
             gt(invitations.expiresAt, now),
-            lte(invitations.emailNextAttemptAt, now),
+            // Premier essai tout de suite ; les suivants à leur heure.
+            or(eq(invitations.emailAttempts, 0), lte(invitations.emailNextAttemptAt, now)),
             or(
               eq(invitations.emailStatus, "pending"),
               and(eq(invitations.emailStatus, "sending"), lte(invitations.emailClaimedAt, new Date(now.getTime() - INVITATION_CLAIM_STALE_MS))),
