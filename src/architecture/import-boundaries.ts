@@ -447,6 +447,8 @@ const ROOT_SPECIAL =
 const SCRIPT_CHANGED = `script de package.json hors liste blanche (build, dev, start lancent Next) : ${HUMAN_REVIEW} (PACKAGE_SCRIPTS_WHITELIST)`;
 const SCRIPT_HOOK =
   "NODE_OPTIONS, --require, -r, --import ou --loader dans un script de package.json : interdit (code exécuté avant Next ou les tests) — seule exception : la commande exacte de TSX_IMPORT_SCRIPTS pour worker, backup et restore (`node … --import tsx <fichier>`)";
+const SCRIPT_SHELL =
+  "caractère interdit dans un script de package.json (guillemets ' \", barre oblique inverse \\, $, `, jokers * ? [ ], accolades { }, ou tout caractère hors ASCII imprimable : tabulation, retour à la ligne, espace insécable…) : npm passe la commande au shell, qui s'en sert pour recoller ou fabriquer un mot (`--im''port` devient `--import`) — écrire la commande en mots simples séparés par des espaces (voir docs/decisions.md, T110)";
 const CSS_DIRECTIVE = "@plugin / @config dans un fichier CSS : interdit (Tailwind exécute ces modules JavaScript pendant la compilation)";
 const DATA_ONLY =
   "un fichier de configuration doit rester une simple déclaration de données (import type, const, littéraux, export default) : pas d'import à l'exécution, d'appel, de clé calculée, d'étalement « ... », de variable d'environnement";
@@ -839,11 +841,47 @@ function checkPackageScripts(root: string): Violation[] {
     if (Object.hasOwn(PACKAGE_SCRIPTS_WHITELIST, name) && command !== PACKAGE_SCRIPTS_WHITELIST[name]) add(SCRIPT_CHANGED);
     if (/^(pre|post)(build|dev|start)$/.test(name)) add(SCRIPT_CHANGED);
     const tsxImportAllowed = Object.hasOwn(TSX_IMPORT_SCRIPTS, name) && command === TSX_IMPORT_SCRIPTS[name];
-    if (typeof command !== "string" || (!tsxImportAllowed && /NODE_OPTIONS|(^|[\s"'=])(--require|-r|--import|--loader|--experimental-loader)([\s"'=]|$)/.test(command))) {
-      add(SCRIPT_HOOK);
+    if (typeof command !== "string" || (!tsxImportAllowed && hasLoaderHook(command))) add(SCRIPT_HOOK);
+    if (typeof command === "string") {
+      const special = SHELL_SPECIAL_CHAR.exec(command);
+      if (special) add(`${SCRIPT_SHELL} — trouvé : ${describeChar(special[0])}`);
     }
   }
   return violations;
+}
+
+/**
+ * Caractères avec lesquels le shell de `npm run` recolle ou fabrique un mot
+ * (T110) : guillemets et `\` (recollage), `$` et `` ` `` (variables,
+ * substitutions, `${IFS}`), jokers `* ? [ ]` (un nom de fichier devient un
+ * argument), `{ }` (expansion d'accolades quand `sh` est bash), et tout ce qui
+ * n'est pas de l'ASCII imprimable (tabulation, retour à la ligne, espaces
+ * insécables ou invisibles : la commande lue ne serait plus celle exécutée).
+ * Drapeau `u` : un caractère hors du plan de base (emoji) est trouvé en entier,
+ * le message donne son vrai code.
+ */
+const SHELL_SPECIAL_CHAR = /['"\\$`*?[\]{}]|[^\x20-\x7e]/u;
+
+/**
+ * Bordures d'une option de chargement, pour le shell ou pour Node : blanc,
+ * guillemet, `=`, et opérateurs du shell `< > | & ; ( )` (`--import</dev/null ./x.mjs` :
+ * le shell coupe avant la redirection, Node reçoit `--import` puis `./x.mjs`).
+ */
+const LOADER_HOOK = /NODE_OPTIONS|(^|[\s"'=<>|&;()])(--require|-r|--import|--loader|--experimental-loader)([\s"'=<>|&;()]|$)/;
+
+/**
+ * Cherche un crochet de chargement dans le texte, puis dans la commande sans
+ * guillemets ni `\` (le mot vu par Node), puis avec `_` lu comme `-` (Node
+ * accepte `--experimental_loader`).
+ */
+function hasLoaderHook(command: string): boolean {
+  const unquoted = command.replace(/['"\\]/g, "");
+  return [command, unquoted, unquoted.replaceAll("_", "-")].some((text) => LOADER_HOOK.test(text));
+}
+
+function describeChar(c: string): string {
+  const code = `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
+  return /^[\x21-\x7e]$/.test(c) ? `« ${c} » (${code})` : code;
 }
 
 /**
