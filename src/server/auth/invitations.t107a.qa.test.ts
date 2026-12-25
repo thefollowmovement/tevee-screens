@@ -22,7 +22,7 @@ import {
 } from "./invitation-token";
 import { createInvitationSender, INVITATION_UNREADABLE } from "@/worker/invitations";
 import { buildInvitationEmail } from "@/worker/invitation-email";
-import type { AlertMail } from "@/worker/notify";
+import { safeEmailError, type AlertMail, type AlertMailer } from "@/worker/notify";
 import { readAlertEmailConfig } from "@/server/alerts/email-config";
 
 const SECRET = "secret-qa-invitations-t107a-0123456789abcdef";
@@ -87,7 +87,7 @@ function fakeMailer() {
     },
   };
 }
-function sender(mailer: ReturnType<typeof fakeMailer>["mailer"], options: { secret?: string; appUrl?: string } = {}) {
+function sender(mailer: AlertMailer, options: { secret?: string; appUrl?: string } = {}) {
   return createInvitationSender({ config: smtpConfig, mailer, appUrl: options.appUrl ?? APP, secret: options.secret ?? SECRET });
 }
 const workerDeps = () => ({ db: f.handle.db, logger, now: () => new Date(baseNow) });
@@ -477,15 +477,15 @@ describe("le jeton n'est écrit nulle part hors de l'e-mail", () => {
     }
   });
 
-  // DÉFAUT RÉEL (QA T107a) : `safeEmailError` coupe le message d'erreur SMTP à
-  // 500 caractères AVANT que `src/worker/invitations.ts` ne retire le jeton
-  // (`.split(token).join("…")`). Si le lien tombe juste à l'endroit de la
-  // coupe, le jeton n'est plus présent en entier, n'est donc pas retiré, et un
-  // long morceau du jeton (jusqu'à 42 des 43 caractères) est écrit dans
-  // `invitations.email_last_error`, `service_state.email_last_error` (vu sur
-  // /admin) et le journal du worker. Correction attendue : retirer le jeton
-  // (et le lien) du texte brut AVANT la coupe, ou passer le masquage du jeton
-  // à `safeEmailError` comme celui des secrets SMTP.
+  // Défaut trouvé par la QA du tour 2, corrigé au tour 3 (75a1147) : le
+  // message d'erreur SMTP était coupé à 500 caractères AVANT que le jeton ne
+  // soit retiré ; si le lien tombait à l'endroit de la coupe, un long morceau
+  // du jeton (jusqu'à 42 des 43 caractères) était écrit dans
+  // `invitations.email_last_error`, `service_state.email_last_error` (/admin)
+  // et le journal du worker. Désormais le lien, le jeton, le texte chiffré et
+  // l'empreinte sont passés à `safeEmailError` (`extraSecrets`) et masqués
+  // avant la coupe. Ce test garde la non-régression (cas limites du tour 3 :
+  // bloc « masquage du lien avant la coupe » plus bas).
   it("erreur SMTP longue qui renvoie le lien à la limite de coupe : aucun morceau du jeton enregistré", async () => {
     const pads = Array.from({ length: 10 }, (_, i) => 440 + i * 6);
     const padFor = new Map<string, number>();
@@ -509,6 +509,256 @@ describe("le jeton n'est écrit nulle part hors de l'e-mail", () => {
     for (const token of tokens) {
       for (let i = 0; i + 16 <= token.length; i++) expect(written).not.toContain(token.slice(i, i + 16));
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tour 3 (QA) : masquage du lien et du jeton AVANT la coupe à 500 caractères.
+// ---------------------------------------------------------------------------
+
+/** Préfixe « Error: » ajouté par le texte d'une `Error`. */
+const ERR = "Error: ".length;
+const MAX = 500;
+/** Premier morceau de `size` caractères du jeton présent dans `text`, sinon null. */
+function fragmentIn(text: string, token: string, size = 6): string | null {
+  for (let i = 0; i + size <= token.length; i++) if (text.includes(token.slice(i, i + size))) return token.slice(i, i + size);
+  return null;
+}
+function expectNoFragment(where: string, text: string, tokens: readonly string[], size = 6) {
+  for (const token of tokens) expect(fragmentIn(text, token, size), `${where} contient un morceau du jeton`).toBeNull();
+}
+/** Jeton factice bien formé (43 caractères base64url) et les secrets que le worker passe à `safeEmailError`. */
+function fakeSecrets() {
+  const token = generateInvitationToken();
+  const link = invitationLink(APP, token);
+  const sealed = sealInvitationToken(SECRET, "inv-qa", token);
+  const hash = hashInvitationToken(token);
+  return { token, link, sealed, hash, extras: [link, token, sealed, hash] as const };
+}
+/** Tout ce que le worker a écrit pour les invitations : erreurs en base, état /admin, journal. */
+async function placesWritten() {
+  const rows = await f.handle.db.select({ e: invitations.emailLastError }).from(invitations);
+  const [state] = await f.handle.db.select().from(serviceState);
+  return { rows: rows.map((r) => r.e ?? ""), state: state?.emailLastError ?? "", logs: logs.join("\n") };
+}
+function expectNothingLeaked(places: Awaited<ReturnType<typeof placesWritten>>, tokens: readonly string[]) {
+  expectNoFragment("invitations.email_last_error", places.rows.join("\n"), tokens);
+  expectNoFragment("service_state.email_last_error", places.state, tokens);
+  expectNoFragment("journal du worker", places.logs, tokens);
+  expectNoFragment("console", consoleLines.join("\n"), tokens);
+}
+
+describe("masquage du lien avant la coupe (tour 3)", () => {
+  it("jeton seul (sans l'adresse) à chaque position de la coupe, 0 à 43 : remplacé en entier par « … »", () => {
+    for (let cut = 0; cut <= 43; cut++) {
+      const { token, extras } = fakeSecrets();
+      const pad = "r".repeat(MAX - ERR - cut);
+      const out = safeEmailError(new Error(`${pad}${token} fin`), smtpConfig, extras);
+      expect(out).toBe(`Error: ${pad}… fin`.slice(0, MAX));
+      expect(fragmentIn(out, token, 4)).toBeNull();
+    }
+  });
+
+  it("lien encodé en pourcentages ou en entités HTML, placé à la coupe : le jeton n'apparaît jamais, même en partie", () => {
+    const encodings: ((link: string) => string)[] = [
+      (l) => encodeURIComponent(l),
+      (l) => encodeURI(l),
+      (l) => l.replace(/\//g, "&#x2F;").replace(/:/g, "&#58;"),
+      (l) => `&lt;a href=&quot;${l}&quot;&gt;Choisir mon mot de passe&lt;/a&gt;`,
+      (l) => `<a href="${l}">`,
+      (l) => encodeURIComponent(encodeURIComponent(l)),
+    ];
+    for (const encode of encodings) {
+      for (let cut = 0; cut <= 43; cut += 3) {
+        const { token, link, extras } = fakeSecrets();
+        const encoded = encode(link);
+        const at = encoded.indexOf(token);
+        expect(at).toBeGreaterThan(0);
+        const pad = "r".repeat(Math.max(0, MAX - ERR - at - cut));
+        const out = safeEmailError(new Error(`${pad}${encoded} suite du message`), smtpConfig, extras);
+        expect(fragmentIn(out, token, 4), `${encode.toString()} / coupe ${cut}`).toBeNull();
+        expect(out.length).toBeLessThanOrEqual(MAX);
+      }
+    }
+    // Forme exacte : seul le jeton est remplacé, le reste de l'adresse encodée reste lisible.
+    const { link, extras } = fakeSecrets();
+    expect(safeEmailError(new Error(`550 ${encodeURIComponent(link)}`), smtpConfig, extras)).toBe(
+      `Error: 550 ${encodeURIComponent(`${APP}/invitation/`)}…`,
+    );
+  });
+
+  it("lien et jeton répétés plusieurs fois : TOUTES les occurrences masquées, y compris celle à la coupe", () => {
+    const { token, link, extras } = fakeSecrets();
+    expect(safeEmailError(new Error(`a ${link} b ${link} c ${token} d ${link}${token}`), smtpConfig, extras)).toBe(
+      "Error: a … b … c … d ……",
+    );
+    for (let cut = 0; cut <= 43; cut++) {
+      const s = fakeSecrets();
+      const head = `${s.link} ${s.token} ${s.link} `;
+      const pad = "r".repeat(MAX - ERR - head.length - `${APP}/invitation/`.length - cut);
+      const out = safeEmailError(new Error(`${head}${pad}${s.link} ${s.link} ${s.token}`), smtpConfig, s.extras);
+      expect(out.startsWith("Error: … … … r")).toBe(true);
+      expect(fragmentIn(out, s.token, 4), `coupe ${cut}`).toBeNull();
+    }
+  });
+
+  it("erreur de plus de 10 000 caractères (lien au début, à la coupe, au milieu et à la fin) : 500 caractères au plus, aucun morceau", () => {
+    for (let cut = 0; cut <= 43; cut += 7) {
+      const { token, link, extras } = fakeSecrets();
+      const before = `${APP}/invitation/`.length;
+      const msg = `${link} ${"x".repeat(MAX - ERR - 1 - link.length - 1 - before - cut)} ${link}${"y".repeat(9_000)}${link}${"z".repeat(3_000)}${token}`;
+      expect(msg.length).toBeGreaterThan(10_000);
+      const started = Date.now();
+      const out = safeEmailError(new Error(msg), smtpConfig, extras);
+      expect(Date.now() - started).toBeLessThan(2_000);
+      expect(out.length).toBeLessThanOrEqual(MAX);
+      expect(out.startsWith("Error: … x")).toBe(true);
+      expect(fragmentIn(out, token, 4), `coupe ${cut}`).toBeNull();
+    }
+  });
+
+  it("texte chiffré et empreinte du jeton masqués aussi ; moitié d'emoji glissée dans le jeton : jeton retrouvé et masqué", () => {
+    const { token, sealed, hash, extras } = fakeSecrets();
+    expect(safeEmailError(new Error(`h=${hash} s=${sealed}`), smtpConfig, extras)).toBe("Error: h=… s=…");
+    const cutInHalf = `${token.slice(0, 20)}\ud800${token.slice(20)}`;
+    const out = safeEmailError(new Error(`550 ${cutInHalf} fin`), smtpConfig, extras);
+    expect(out).toBe("Error: 550 … fin");
+    expect(safeEmailError(`${token.slice(0, 20)}\\ud800${token.slice(20)}`, smtpConfig, extras)).toBe("…");
+  });
+
+  it("`extraSecrets` avec une chaîne vide : ignorée (pas de « … » entre chaque caractère, pas de boucle), même sortie que sans", () => {
+    const errors: unknown[] = [
+      new Error("550 boîte inconnue"),
+      "chaîne levée",
+      "",
+      new Error(""),
+      new Error("x".repeat(12_000)),
+    ];
+    for (const config of [smtpConfig, readAlertEmailConfig({})]) {
+      for (const e of errors) {
+        const reference = safeEmailError(e, config);
+        expect(safeEmailError(e, config, [""])).toBe(reference);
+        expect(safeEmailError(e, config, ["", "", ""])).toBe(reference);
+        expect(safeEmailError(e, config, ["", "absent-du-texte", ""])).toBe(reference);
+        expect(safeEmailError(e, config, [])).toBe(reference);
+      }
+    }
+    expect(safeEmailError(new Error("abc"), smtpConfig, ["", "b"])).toBe("Error: a…c");
+  });
+
+  it("alertes et e-mail d'essai (sans secret supplémentaire) : même sortie qu'avant le tour 3", () => {
+    // Valeurs relevées avec `safeEmailError` du commit ed21a9c (avant le correctif) : identiques.
+    const disabled = readAlertEmailConfig({});
+    const cases: [unknown, string, string][] = [
+      [new Error("535 auth échouée pour utilisateur:motdepasse-factice"), "Error: 535 auth échouée pour ***:***", "Error: 535 auth échouée pour utilisateur:motdepasse-factice"],
+      [
+        new Error("connexion\u00a0\u00a0refusée\n\tpar smtp://utilisateur:motdepasse-factice@smtp.example.com:587"),
+        "Error: connexion refusée par ***",
+        "Error: connexion refusée par smtp://utilisateur:motdepasse-factice@smtp.example.com:587",
+      ],
+      ["chaîne levée \ud83d\ude00 \ud800 fin", "chaîne levée \ud83d\ude00 \\ud800 fin", "chaîne levée \ud83d\ude00 \\ud800 fin"],
+      [{ code: "EENVELOPE", response: "550 boîte inconnue" }, "[object Object]", "[object Object]"],
+      [Object.assign(new Error("échec"), { response: "550 corps refusé", responseCode: 550 }), "Error: échec", "Error: échec"],
+      [null, "null", "null"],
+      [undefined, "undefined", "undefined"],
+      [42, "42", "42"],
+    ];
+    for (const [error, enabled, off] of cases) {
+      expect(safeEmailError(error, smtpConfig)).toBe(enabled);
+      expect(safeEmailError(error, disabled)).toBe(off);
+    }
+    // Un texte qui ressemble à « … » ou à un lien d'invitation n'est pas touché sans secret supplémentaire.
+    const { link } = fakeSecrets();
+    expect(safeEmailError(new Error(`voir ${link} …`), smtpConfig)).toBe(`Error: voir ${link} …`);
+  });
+
+  it("worker : chaque forme piégée, une invitation à la fois — rien dans email_last_error, service_state ni le journal", async () => {
+    const before = `${APP}/invitation/`.length;
+    const builds: ((link: string, token: string) => unknown)[] = [
+      // Jeton seul à la coupe.
+      (_l, t) => new Error(`${"r".repeat(MAX - ERR - 20)}${t} fin`),
+      // Lien encodé en pourcentages, jeton à la coupe.
+      (l) => new Error(`${"r".repeat(MAX - ERR - encodeURIComponent(l).indexOf(l.slice(before)) - 25)}${encodeURIComponent(l)}`),
+      // Entités HTML, jeton à la coupe.
+      (l, t) => {
+        const html = `&lt;a href=&quot;${l.replace(/\//g, "&#x2F;")}&quot;&gt;`;
+        return new Error(`${"r".repeat(MAX - ERR - html.indexOf(t) - 20)}${html}`);
+      },
+      // Lien répété, une occurrence à la coupe.
+      (l) => new Error(`${l} ${l} ${"r".repeat(MAX - ERR - 2 * l.length - 2 - before - 10)}${l} ${l} ${l}`),
+      // Plus de 10 000 caractères.
+      (l, t) => new Error(`${"r".repeat(MAX - ERR - before - 30)}${l}${"y".repeat(10_000)}${l}${t}`),
+      // Valeur levée qui n'est pas une `Error`.
+      (l, t) => `${"r".repeat(MAX - before - 5)}${l} jeton=${t}`,
+      // Erreur avec un nom et une cause piégés.
+      (l, t) => Object.assign(new Error(`${"r".repeat(MAX - ERR - 40)}${t}`, { cause: new Error(l) }), { name: `SMTPError ${t}` }),
+    ];
+    const tokens: string[] = [];
+    for (const [i, build] of builds.entries()) {
+      const { invitationId } = await invite(`piege${i}@comptoir.example.com`, `Piège ${i}`);
+      const mailer: AlertMailer = {
+        send(mail: AlertMail) {
+          const m = TOKEN_IN_TEXT.exec(mail.text)!;
+          tokens.push(m[1]!);
+          return Promise.reject(build(`${APP}${m[0]}`, m[1]!) as Error);
+        },
+      };
+      await sender(mailer).run(workerDeps());
+      expect(tokens).toHaveLength(i + 1);
+      const places = await placesWritten();
+      // Erreur bien enregistrée (pas effacée), mais sans le jeton, à chaque endroit.
+      expect((await row(invitationId)).emailLastError).toContain("…");
+      expect(places.state).toBe((await row(invitationId)).emailLastError);
+      expectNothingLeaked(places, tokens);
+    }
+  });
+
+  it("worker : exception levée tout de suite par le mailer, délai dépassé, puis refus tardif qui contient le lien", async () => {
+    const tokens: string[] = [];
+    const grab = (mail: AlertMail) => {
+      const m = TOKEN_IN_TEXT.exec(mail.text)!;
+      tokens.push(m[1]!);
+      return `${APP}${m[0]}`;
+    };
+    // 1. Exception levée sans promesse (mailer synchrone).
+    const first = await invite("sync@comptoir.example.com", "Sync");
+    const syncMailer: AlertMailer = {
+      send(mail: AlertMail): Promise<{ rejected: string[] } | void> {
+        throw new Error(`${"r".repeat(MAX - ERR - `${APP}/invitation/`.length - 20)}${grab(mail)}`);
+      },
+    };
+    await sender(syncMailer).run(workerDeps());
+    expect((await row(first.invitationId)).emailStatus).toBe("pending");
+    expect((await row(first.invitationId)).emailLastError).toMatch(/^Error: r+…$/);
+    // 2. Délai dépassé : le mailer ne répond qu'après la coupure, en renvoyant le lien.
+    baseNow += 61_000;
+    let late: Promise<void> | null = null;
+    const slowMailer: AlertMailer = {
+      send(mail: AlertMail) {
+        const link = grab(mail);
+        return new Promise((_, reject) => {
+          late = new Promise((done) =>
+            setTimeout(() => {
+              reject(new Error(`trop tard ${link}`));
+              done();
+            }, 80),
+          );
+        });
+      },
+    };
+    const slow = createInvitationSender({ config: smtpConfig, mailer: slowMailer, appUrl: APP, secret: SECRET, sendTimeoutMs: 20 });
+    await slow.run(workerDeps());
+    expect(late).not.toBeNull();
+    await late;
+    await new Promise((r) => setTimeout(r, 20));
+    const r1 = await row(first.invitationId);
+    expect(r1.emailLastError).toBe("Error: délai d'envoi dépassé (0 s)");
+    expect(r1.emailAttempts).toBe(2);
+    const places = await placesWritten();
+    expect(places.state).toBe("Error: délai d'envoi dépassé (0 s)");
+    expect(places.logs).not.toContain("trop tard");
+    expectNothingLeaked(places, tokens);
+    expect(tokens).toHaveLength(2);
   });
 });
 
