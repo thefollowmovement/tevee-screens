@@ -486,7 +486,7 @@ describe("le jeton n'est écrit nulle part hors de l'e-mail", () => {
   // /admin) et le journal du worker. Correction attendue : retirer le jeton
   // (et le lien) du texte brut AVANT la coupe, ou passer le masquage du jeton
   // à `safeEmailError` comme celui des secrets SMTP.
-  it.fails("erreur SMTP longue qui renvoie le lien à la limite de coupe : aucun morceau du jeton enregistré", async () => {
+  it("erreur SMTP longue qui renvoie le lien à la limite de coupe : aucun morceau du jeton enregistré", async () => {
     const pads = Array.from({ length: 10 }, (_, i) => 440 + i * 6);
     const padFor = new Map<string, number>();
     for (const [i, pad] of pads.entries()) {

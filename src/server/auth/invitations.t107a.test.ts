@@ -231,6 +231,39 @@ describe("envoi par le worker", () => {
     expect(await auditText()).not.toContain(hashInvitationToken(token));
   });
 
+  it("erreur SMTP qui renvoie le lien : coupe à 500 caractères à chaque position du jeton, aucun fragment enregistré ni journalisé", async () => {
+    // « Error: » (7) + bourrage + lien (adresse + « /invitation/ » = 33) : la
+    // limite de 500 tombe à la position `cut` du jeton (0 à 43).
+    const before = "Error: ".length + `${APP}/invitation/`.length;
+    const cuts = Array.from({ length: 44 }, (_, cut) => cut);
+    const padFor = new Map<string, number>();
+    for (const cut of cuts) {
+      const email = `coupe${cut}@comptoir.example.com`;
+      padFor.set(email, 500 - before - cut);
+      await service.createInvitation(admin(), { clientId: f.ids.A, email, name: `Coupe ${cut}` });
+    }
+    const tokens: string[] = [];
+    const mailer: AlertMailer = {
+      async send(mail: AlertMail) {
+        const link = /http:\/\/localhost:3000\/invitation\/([A-Za-z0-9_-]{43})/.exec(mail.text)!;
+        tokens.push(link[1]!);
+        throw new Error(`${"r".repeat(padFor.get(mail.to[0]!)!)}${link[0]} (fin du message du serveur)`);
+      },
+    };
+    const s = sender(mailer);
+    for (let n = 0; n < Math.ceil(cuts.length / 5); n++) await s.run(workerDeps());
+    expect(tokens).toHaveLength(cuts.length);
+    const rows = await f.handle.db.select({ e: invitations.emailLastError }).from(invitations);
+    const state = await f.handle.db.select().from(serviceState);
+    const written = [logs.join("\n"), JSON.stringify(rows.map((r) => r.e)), JSON.stringify(state)].join("\n");
+    // Le lien est bien remplacé (et non le message entier perdu).
+    expect(rows).toHaveLength(cuts.length);
+    for (const r of rows) expect(r.e).toMatch(/^Error: r+… \(fin du message du serveur\)$/);
+    for (const token of tokens) {
+      for (let i = 0; i + 6 <= token.length; i++) expect(written).not.toContain(token.slice(i, i + 6));
+    }
+  });
+
   it("secret différent dans le worker : échec net, sans nouvel essai ni jeton au journal", async () => {
     const { invitationId } = await service.createInvitation(admin(), { clientId: f.ids.A, email: "n@comptoir.example.com", name: "N" });
     const m = fakeMailer();

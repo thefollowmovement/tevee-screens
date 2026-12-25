@@ -22,7 +22,7 @@
 import { and, asc, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { isLocale } from "@/i18n";
 import type { AlertEmailConfig } from "@/server/alerts/email-config";
-import { invitationLink, openInvitationToken } from "@/server/auth/invitation-token";
+import { hashInvitationToken, invitationLink, openInvitationToken } from "@/server/auth/invitation-token";
 import { clients, invitations, users } from "@/server/db/schema";
 import type { WorkerDeps } from "./deps";
 import { recordEmailFailure, recordEmailSuccess } from "./email-state";
@@ -96,11 +96,12 @@ export function createInvitationSender(options: {
         result.failed++;
         continue;
       }
+      const link = invitationLink(appUrl, token);
       const mail = buildInvitationEmail({
         locale: isLocale(item.locale) ? item.locale : "fr",
         name: item.name,
         clientName: item.clientName,
-        link: invitationLink(appUrl, token),
+        link,
       });
       const outcome = await send(mailer, { from: config.from, to: [item.email], ...mail });
       const at = deps.now();
@@ -116,8 +117,9 @@ export function createInvitationSender(options: {
         result.sent++;
         continue;
       }
-      // Jamais le jeton dans l'erreur enregistrée ni au journal.
-      const error = safeEmailError(outcome.error, config).split(token).join("…");
+      // Jamais le jeton dans l'erreur enregistrée ni au journal : lien, jeton,
+      // texte chiffré et empreinte masqués AVANT la coupe à 500 caractères.
+      const error = safeEmailError(outcome.error, config, [link, token, item.sealed ?? "", hashInvitationToken(token)]);
       const last = item.attempts >= INVITATION_MAX_ATTEMPTS || item.expiresAt.getTime() <= at.getTime();
       const delay = Math.min(BACKOFF_START_MS * 2 ** Math.max(0, item.attempts - 1), BACKOFF_MAX_MS);
       deps.logger.error(
