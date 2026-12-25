@@ -81,11 +81,10 @@ describe("T107b2 QA — jeton lu dans le fragment #", () => {
     expect(screen.getByText(translate("fr", "invitation.heading"))).toBeTruthy();
   });
 
-  // Non bloquant : un outil de suivi qui ajoute `?…` ou `&…` APRÈS le jeton
-  // dans le fragment rend le lien « inconnu ». Les ajouts habituels se font
-  // dans la partie `?` avant le `#` (sans effet ici). Comportement souhaitable :
-  // ne garder que le jeton.
-  it.fails.each([`#${TOKEN}?utm_source=mail`, `#${TOKEN}&utm_source=mail`])("fragment %s : seul le jeton est envoyé (souhaitable)", async (hash) => {
+  // Corrigé par T111 : un outil de suivi qui ajoute `?…` ou `&…` APRÈS le jeton
+  // dans le fragment rendait le lien « inconnu ». Les ajouts habituels se font
+  // dans la partie `?` avant le `#` (sans effet ici). Seul le jeton est gardé.
+  it.each([`#${TOKEN}?utm_source=mail`, `#${TOKEN}&utm_source=mail`])("fragment %s : seul le jeton est envoyé (souhaitable)", async (hash) => {
     await open(hash);
     expect(calls.read).toEqual([TOKEN]);
   });

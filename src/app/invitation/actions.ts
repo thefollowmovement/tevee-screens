@@ -63,6 +63,8 @@ export async function accepterInvitation(_prev: InvitationFormState, formData: F
     result = await getAuthService().signIn({ email: accepted.email, password, ip: clientIp(h), headers: h, locale });
   } catch {
     // Mot de passe enregistré : la personne peut se connecter elle-même.
+    // Trace côté serveur, ligne fixe : ni e-mail, ni jeton, ni message d'erreur (T111).
+    console.error("Invitation acceptée, mais l'ouverture de la session a échoué\u00a0: la personne doit se connecter elle-même.");
     result = { ok: false, reason: "unavailable", message: "" };
   }
   if (!result.ok) return { status: "signInFailed", message: translate(locale, "invitation.signInFailed") };

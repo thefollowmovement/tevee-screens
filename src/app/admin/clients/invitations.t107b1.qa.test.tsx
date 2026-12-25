@@ -451,9 +451,11 @@ describe("T107b1 QA — invitation puis mot de passe initial", () => {
     const { renouvelerMotDePasse } = await actions();
     const reset = await act(() => renouvelerMotDePasse({ status: "idle" }, form({ clientId: f.ids.A, userId: user.id })));
     expect(reset).toMatchObject({ status: "created" });
+    // T111 : message dédié à ce cas (avant : « déjà acceptée », inexact).
     expect(await resend({ clientId: f.ids.A, userId: user.id })).toEqual({
       status: "error",
-      message: "Cette invitation a déjà été acceptée\u00a0: le compte a son mot de passe.",
+      message:
+        "Cette invitation a été annulée par un mot de passe initial\u00a0: il n'y a plus d'invitation à renvoyer. La personne se connecte avec ce mot de passe.",
     });
   });
 

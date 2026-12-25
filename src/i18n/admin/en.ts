@@ -385,6 +385,9 @@ export const adminEn: AdminDictionary = {
   "admin.invitation.createdAt": "created on {date}",
   "admin.invitation.error": "Reason: {error}",
   "admin.invitation.retryError": "Last attempt failed: {error}; another attempt is scheduled.",
+  "admin.invitation.lastError": "Last attempt failed: {error}.",
+  "admin.invitation.retryOverdue":
+    "The new sending attempt is more than {minutes} minutes late: check that the background program is running (see the installation guide).",
   "admin.invitation.stale":
     "Waiting for more than {minutes} minutes: check that the background program is running and uses the same settings file as the app (same site address, same secret key; see the installation guide).",
   "admin.invitation.resend": "Send the invitation again",
@@ -680,6 +683,8 @@ export const adminEn: AdminDictionary = {
     "The name contains a hidden character that isn't allowed: clear the name, then type it again.",
   "admin.error.clientInactiveUser": "This client is deactivated: reactivate it before adding a user.",
   "admin.error.invitationAccepted": "This invitation has already been accepted: the account has its password.",
+  "admin.error.invitationClosedByPassword":
+    "This invitation was cancelled by an initial password: there is no invitation left to send again. This person signs in with that password.",
   "admin.error.invitationEmailOff":
     "Sending emails is not set up on the server: the invitation cannot go out. Create the account with an initial password.",
   "admin.error.invitationEmailUnknown":

@@ -193,12 +193,12 @@ describe("T107b1 QA2 — « annulée » après un mot de passe initial", () => {
     expect(await rowsOf(b.user.id)).toEqual(before);
   });
 
-  // NON BLOQUANT. `renouvelerMotDePasse` ne rafraîchit pas la fiche (pas de
-  // revalidatePath, src/app/admin/gestion-actions.ts:383-397) : depuis le tour 2,
-  // le mot de passe initial CHANGE la fiche (invitation « annulée », bouton caché),
-  // mais l'admin continue de voir « En attente d'envoi » et « Renvoyer l'invitation »
-  // jusqu'au rechargement ; un clic donne « Cette invitation a déjà été acceptée ».
-  it.fails("après « Nouveau mot de passe » sur un invité, la fiche du client est rafraîchie", async () => {
+  // Corrigé par T111. `renouvelerMotDePasse` ne rafraîchissait pas la fiche : depuis
+  // le tour 2, le mot de passe initial CHANGE la fiche (invitation « annulée », bouton
+  // caché), mais l'admin continuait de voir « En attente d'envoi » et « Renvoyer
+  // l'invitation » jusqu'au rechargement ; un clic donnait « Cette invitation a déjà
+  // été acceptée » (message dédié depuis T111).
+  it("après « Nouveau mot de passe » sur un invité, la fiche du client est rafraîchie", async () => {
     const { user } = await invited(f.ids.A);
     state.revalidated = [];
     expect(await resetPassword(f.ids.A, user.id)).toMatchObject({ status: "created" });

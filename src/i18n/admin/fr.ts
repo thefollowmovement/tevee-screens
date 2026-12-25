@@ -401,6 +401,9 @@ export const adminFr = {
   "admin.invitation.createdAt": "créée le {date}",
   "admin.invitation.error": "Raison\u00a0: {error}",
   "admin.invitation.retryError": "Dernier essai échoué\u00a0: {error}\u00a0; nouvel essai prévu.",
+  "admin.invitation.lastError": "Dernier essai échoué\u00a0: {error}.",
+  "admin.invitation.retryOverdue":
+    "Le nouvel essai d'envoi a plus de {minutes}\u00a0minutes de retard\u00a0: vérifiez que le programme de fond tourne (voir le guide d'installation).",
   "admin.invitation.stale":
     "En attente depuis plus de {minutes}\u00a0minutes\u00a0: vérifiez que le programme de fond tourne et qu'il utilise le même fichier de réglages que l'application (même adresse du site, même clé secrète\u00a0; voir le guide d'installation).",
   "admin.invitation.resend": "Renvoyer l'invitation",
@@ -701,6 +704,8 @@ export const adminFr = {
     "Le nom contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau.",
   "admin.error.clientInactiveUser": "Ce client est désactivé\u00a0: réactivez-le avant d'ajouter un utilisateur.",
   "admin.error.invitationAccepted": "Cette invitation a déjà été acceptée\u00a0: le compte a son mot de passe.",
+  "admin.error.invitationClosedByPassword":
+    "Cette invitation a été annulée par un mot de passe initial\u00a0: il n'y a plus d'invitation à renvoyer. La personne se connecte avec ce mot de passe.",
   "admin.error.invitationEmailOff":
     "L'envoi d'e-mails n'est pas réglé sur le serveur\u00a0: l'invitation ne peut pas partir. Créez le compte avec un mot de passe initial.",
   "admin.error.invitationEmailUnknown":

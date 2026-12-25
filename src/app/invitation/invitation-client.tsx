@@ -2,7 +2,7 @@
 // Lien d'invitation (T107b2) : le jeton est lu dans le fragment `#` de
 // l'adresse (jamais envoyé au serveur par le navigateur), puis envoyé en POST
 // (action serveur) pour lire l'état du lien et pour choisir le mot de passe.
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { translate, type Locale } from "@/i18n";
 import { accepterInvitation, lireInvitation, type InvitationFormState, type InvitationLinkReason, type InvitationView } from "./actions";
 
@@ -13,10 +13,16 @@ const initialState: InvitationFormState = { status: "idle" };
 const inputClass =
   "min-h-12 w-full rounded-xl border border-prune/25 bg-white px-4 text-base text-prune-noir placeholder:text-prune/45 focus:border-prune focus:outline-2 focus:outline-offset-1 focus:outline-rose";
 
-/** Jeton du fragment `#` (vide s'il manque ou s'il est illisible). */
+/**
+ * Jeton du fragment `#` (vide s'il manque ou s'il est illisible). Ce qu'un
+ * outil de suivi colle APRÈS le jeton (`?…` ou `&…`, T111) est ignoré : un
+ * jeton n'a jamais ces caractères. Le jeton lui-même n'est pas retouché (un
+ * jeton modifié reste « inconnu » pour le serveur).
+ */
 function tokenFromHash(hash: string): string {
+  const raw = hash.replace(/^#/, "").split(/[?&]/, 1)[0] ?? "";
   try {
-    return decodeURIComponent(hash.replace(/^#/, ""));
+    return decodeURIComponent(raw);
   } catch {
     return "";
   }
@@ -36,8 +42,16 @@ export function InvitationClient({
 }) {
   const [{ token, view }, setLoaded] = useState<{ token: string; view: InvitationDisplay }>({ token: "", view: { state: "chargement" } });
   const [state, formAction, pending] = useActionState(accepterInvitation, initialState);
+  // Fragment lu une seule fois : l'adresse est effacée juste après, et le mode
+  // strict de React relance l'effet (il relirait une adresse déjà vide).
+  const hashToken = useRef<string | null>(null);
   useEffect(() => {
-    const read = pathToken ?? tokenFromHash(window.location.hash);
+    hashToken.current ??= tokenFromHash(window.location.hash);
+    const read = pathToken ?? hashToken.current;
+    // T111 : le jeton ne reste ni dans la barre d'adresse (partage d'écran) ni
+    // dans l'historique, ancienne forme `/invitation/<jeton>` comprise. Il reste
+    // en mémoire (état de la page) pour l'envoi du formulaire.
+    window.history.replaceState(null, "", "/invitation");
     let alive = true;
     lireInvitation(read).then(
       (v) => alive && setLoaded({ token: read, view: v }),
