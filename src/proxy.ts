@@ -7,7 +7,8 @@
 // 2. En-têtes de sécurité des pages HTML (T36) : anti-cadre, pas de devinette
 //    du type, référent limité au site. Posés ici et pas dans next.config, car
 //    la liste blanche de next.config (T06e) refuse tout réglage sous forme de
-//    fonction (`headers()`).
+//    fonction (`headers()`). Page du lien d'invitation (T107b2) : aucun
+//    référent.
 // 3. Adresse illisible sous une page protégée, une fois connecté (T41) : Next
 //    ne sait pas décoder `/ecrans/demo%` et répondrait seul « Internal Server
 //    Error ». Le proxy sert à la place une adresse inconnue fixe
@@ -41,6 +42,25 @@ export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "same-origin",
 };
+
+/**
+ * Page publique du lien d'invitation (T107b2) : `/invitation` (jeton dans le
+ * fragment `#`) et l'ancienne forme `/invitation/<jeton>`. Aucun référent
+ * envoyé depuis cette page (le jeton ne doit jamais partir vers un autre site
+ * ni vers une autre page). Voir docs/decisions.md (T107b2).
+ */
+export const INVITATION_PAGE_HEADERS: Readonly<Record<string, string>> = {
+  "Referrer-Policy": "no-referrer",
+};
+
+function matchesInvitationPage(pathname: string): boolean {
+  return /^\/invitation(?:\/[^/]*)?\/?$/.test(pathname);
+}
+
+/** Prudence : chemin brut OU décodé (une seule fois), comme `isProtected`. */
+function isInvitationPage(pathname: string): boolean {
+  return matchesInvitationPage(pathname) || matchesInvitationPage(decodeOnce(pathname));
+}
 
 function matchesProtectedPrefix(pathname: string): boolean {
   return PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
@@ -125,6 +145,9 @@ export function proxy(request: NextRequest) {
         : NextResponse.next();
   if (!isFileRoute(pathname)) {
     for (const [name, value] of Object.entries(PAGE_SECURITY_HEADERS)) response.headers.set(name, value);
+  }
+  if (isInvitationPage(pathname)) {
+    for (const [name, value] of Object.entries(INVITATION_PAGE_HEADERS)) response.headers.set(name, value);
   }
   return response;
 }
