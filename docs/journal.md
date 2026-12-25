@@ -2,6 +2,35 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-24 21:05 — Session automatique
+- Tickets fusionnés (2) :
+  - **T41** (commit de fusion 8db9754), en 1 tour. Merci pour votre « oui ». **Une adresse mal recopiée avec un « % » en trop** (`/ecrans/demo%`, `/campagnes/%ff/modifier`, `/admin/clients/%`…), une fois connecté, affiche maintenant la page « introuvable » de Tevee au lieu de « Internal Server Error ». L'adresse reste la même dans la barre et rien n'est montré d'autre.
+    - Comme convenu, une seule attente d'un test de sécurité a changé (cette adresse avec cookie). Le relecteur a vérifié ligne par ligne que toutes les autres protections sont intactes. Sans être connecté, rien ne change : on est renvoyé vers la connexion.
+    - Le test dans un vrai navigateur « adresse mal encodée », rouge depuis le 15 décembre, passe. La QA a ajouté 106 tests et introduit 12 défauts exprès : tous détectés.
+    - Limite connue, sans conséquence : l'adresse d'une capture d'écran mal recopiée répond encore « erreur » (c'est une image chargée par l'application, jamais une page ouverte par un commerçant).
+  - **T105** (commit de fusion beb9652), en 2 tours. **Les sauvegardes sont gardées 30 jours** (au lieu de 14) et le guide d'installation dit clairement qu'elles **restent sur ce serveur seulement**, votre choix : si le disque ou la machine est perdu, elles sont perdues avec la base. La question « où copier hors du serveur » est retirée.
+    - **Important si votre serveur est déjà installé** : l'ancien guide faisait écrire `BACKUP_KEEP_DAYS=14` dans `.env.local`, et cette ligne reste prioritaire. Voir « À vérifier », point 3.
+    - Au tour 1, le relecteur a trouvé qu'un test de ménage des sauvegardes ne tournait plus assez de nuits avec 30 jours : il a été allongé. Tour 2 approuvé et validé.
+  - **Vérification** : suite complète verte sur les deux tickets réunis (987 fichiers, 17 806 tests, aucun rouge, 75 minutes) ; ensuite seuls des tests et la documentation ont changé : ces fichiers relancés, verts ; lint, types et construction verts.
+- Ticket presque prêt (non fusionné) :
+  - **T103** (votre « oui pour Revérifier »). Sur « Écarts avec Xibo », quand une campagne en pause, terminée ou retirée de l'écran a eu sa dernière mise à jour en échec, « Revérifier » dit maintenant « vérification partielle » et **nomme la campagne** (au lieu de « aucun écart »). Le message part après une mise à jour réussie ou la suppression de la campagne.
+    - Au tour 1, le relecteur a trouvé qu'un écran passé d'un client à un autre pouvait montrer le nom d'une campagne de l'ancien client (à l'équipe Tevee seulement). Corrigé au tour 2 : le nom n'est montré que pour le client actuel de l'écran. Relecteur **approuvé** et QA **validé** (27 tests QA, 12 défauts introduits exprès, tous détectés).
+    - Il ne manque que la vérification complète (plus d'une heure), qui ne tenait plus dans cette session : la session suivante la lance puis fusionne.
+- Tickets bloqués : aucun.
+- Décisions prises (Chef, écrites dans `docs/decisions.md`) :
+  - T41 : l'adresse illisible est servie par une adresse interne fixe qui ne correspond à aucune page (`/_tevee/adresse-illisible`) ; la capture d'écran n'est pas concernée.
+  - T105 : une installation qui a encore 14 dans `.env.local` garde 14 jours tant que la ligne n'est pas changée (on ne la change pas à votre place).
+  - T103 : noms de campagnes montrés seulement si la vérification a été faite pour le client actuel de l'écran ; deux campagnes du même nom ne sont citées qu'une fois.
+- **Mise à jour de la base** : pas nécessaire pour cette session.
+- **À vérifier par Mehdi sur le vrai Xibo** (et sur le vrai serveur) :
+  1. **T41**, connecté comme commerçant : ouvrir `/ecrans/demo%` puis `/campagnes/%ff/modifier` (et `/admin/clients/%` en admin). On doit voir la page « introuvable » de Tevee, l'adresse inchangée dans la barre, jamais « Internal Server Error ». Essayer aussi derrière votre adresse HTTPS habituelle.
+  2. **T41**, déconnecté : `/ecrans/demo%` doit toujours renvoyer vers la page de connexion.
+  3. **T105** : sur le serveur, ouvrir `.env.local` (`sudo -iu tevee`, puis `cd app` et `nano .env.local`). Si la ligne `BACKUP_KEEP_DAYS` vaut 14, mettre 30 (ou supprimer la ligne), enregistrer. Après plus de 30 nuits, `sudo ls /var/backups/tevee` doit montrer environ 30 dossiers `sauvegarde-…`. Vérifier avec `df -h /var/backups/tevee` qu'il y a la place pour environ 30 copies de la base.
+  4. **T103** (après sa fusion, à la prochaine session) : mettre en pause une campagne pendant que Xibo est injoignable, puis « Revérifier » l'écran sur « Écarts avec Xibo » : le message doit nommer la campagne. Relancer la pause une fois Xibo revenu, puis « Revérifier » : « aucun écart ». Dans Xibo, regarder si la campagne passait vraiment encore à l'écran après la pause ratée.
+  5. La question **T109** (version longue de 10 minutes) attend toujours votre relevé.
+- Problème de la machine (sans lien avec les tickets) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; la vérification a utilisé le vrai.
+- Prochain ticket : **T103** (vérification complète puis fusion), puis **T104** (`node --import tsx`), **T107** (invitations par e-mail, à découper). T109 attend votre décision.
+
 ## 2026-12-24 18:05 — Session automatique
 - Tickets fusionnés :
   - **T108a** (commit de fusion e4ca02c), votre demande prioritaire « TV Annemasse 1, 2, 3 », partie 1/2. **« Retirer du client » n'est plus bloqué par une campagne terminée** : son lien avec l'écran est retiré au moment du retrait (et noté au journal des actions). Une campagne en cours, en pause ou à venir bloque toujours, et le message de refus **nomme les campagnes** en cause, avec un lien vers la fiche du client.

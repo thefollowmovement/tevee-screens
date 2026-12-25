@@ -45,7 +45,7 @@ import {
   type StoredFile,
 } from "./common";
 
-export const DEFAULT_KEEP_DAYS = 14;
+export const DEFAULT_KEEP_DAYS = 30;
 const DAY_MS = 24 * 3_600_000;
 
 /** Nom exact d'une sauvegarde terminée (voir `backupName`). */
@@ -88,7 +88,7 @@ export function readKeepDays(value: string | undefined): number {
   const days = /^\d{1,5}$/.test(text) ? Number(text) : 0;
   if (days < 1) {
     throw new BackupError(
-      "BACKUP_KEEP_DAYS est invalide\u00a0: indiquez un nombre entier de jours, 1 au moins (14 si la ligne est absente).",
+      "BACKUP_KEEP_DAYS est invalide\u00a0: indiquez un nombre entier de jours, 1 au moins (30 si la ligne est absente).",
     );
   }
   return days;

@@ -411,7 +411,7 @@ describe("commandes à recopier : jamais d'insécable dans la commande", () => {
       ]);
       const days = run("backup", [], { DATABASE_URL: PG, BACKUP_KEEP_DAYS: "deux" });
       expect(days.lines).toEqual([
-        `Échec de la sauvegarde${NBSP}: BACKUP_KEEP_DAYS est invalide${NBSP}: indiquez un nombre entier de jours, 1 au moins (14 si la ligne est absente).`,
+        `Échec de la sauvegarde${NBSP}: BACKUP_KEEP_DAYS est invalide${NBSP}: indiquez un nombre entier de jours, 1 au moins (30 si la ligne est absente).`,
       ]);
       for (const line of [...missing.lines, ...days.lines]) {
         expectOneSpaceKind(line);
