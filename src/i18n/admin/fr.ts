@@ -402,7 +402,7 @@ export const adminFr = {
   "admin.invitation.stale":
     "En attente depuis plus de {minutes}\u00a0minutes\u00a0: vérifiez que le worker tourne et qu'il voit les mêmes BETTER_AUTH_URL et BETTER_AUTH_SECRET que l'application.",
   "admin.invitation.resend": "Renvoyer l'invitation",
-  "admin.invitation.resent": "Nouvelle invitation créée pour {name}\u00a0: l'ancien lien ne marche plus.",
+  "admin.invitation.resent": "Nouvelle invitation créée\u00a0: l'ancien lien ne marche plus, le nouvel e-mail part dans la minute.",
   "admin.newRestaurant.form": "Ajouter un restaurant à {client}",
   "admin.newRestaurant.name": "Nom du nouveau restaurant",
   "admin.newRestaurant.adding": "Ajout…",

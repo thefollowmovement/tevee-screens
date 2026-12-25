@@ -31,7 +31,7 @@ import {
   type AccessContext,
   type ClientStopRetry,
 } from "@/server/auth";
-import { getAuthService, getCurrentSession } from "@/server/auth/next";
+import { getAuthService, getCurrentSession, getInvitationService } from "@/server/auth/next";
 import { createClient, retryClientStop, setClientActive, setClientUserActive } from "@/server/admin/management";
 import type { RestaurantFormState } from "@/components/restaurant-form-state";
 import { saveRestaurantSettings } from "@/server/restaurants/settings";
@@ -55,6 +55,15 @@ export type UserFormState =
    * `access` : restaurants du compte en clair, seulement s'il est limité (T15c3).
    */
   | { status: "created"; email: string; name: string; initialPassword: string; access?: string };
+
+/** Invitation par e-mail (T107b1) : ni lien ni jeton dans la réponse. */
+export type InviteFormState =
+  | { status: "idle" }
+  | { status: "error"; message: string }
+  | { status: "invited"; email: string; name: string; access?: string };
+
+/** Renvoi d'une invitation (T107b1). */
+export type ResendFormState = { status: "idle" } | { status: "error"; message: string } | { status: "resent"; message: string };
 
 /** Équipe Tevee hors de l'espace d'un client, sinon 404 (ou /connexion). */
 async function globalAdminSession() {
@@ -313,6 +322,56 @@ export async function creerUtilisateur(_prev: UserFormState, formData: FormData)
     return label === undefined ? created : { ...created, access: label };
   } catch (error) {
     return failure("Création d'un compte", error, CLIENT_NOT_FOUND, locale);
+  }
+}
+
+/**
+ * Inviter un utilisateur par e-mail (T107b1) : mêmes champs et mêmes règles
+ * que `creerUtilisateur`, mais le compte est créé sans mot de passe et le
+ * worker envoie le lien. SMTP non réglé : refus clair, rien n'est créé.
+ */
+export async function inviterUtilisateur(_prev: InviteFormState, formData: FormData): Promise<InviteFormState> {
+  const session = await globalAdminSession();
+  const locale = localeOf(session);
+  const clientId = text(formData, "clientId");
+  const access = restaurantChoice(formData, { optional: true });
+  if (access === "invalid") return { status: "error", message: translateAdmin(locale, "admin.action.chooseAccess") };
+  if (access.limited && access.restaurantIds.length === 0) {
+    return { status: "error", message: translateAdmin(locale, "admin.error.checkRestaurant") };
+  }
+  try {
+    const label = access.limited
+      ? await accessLabelFor(session.ctx, clientId, true, access.restaurantIds, locale)
+      : undefined;
+    const { user } = await getInvitationService().createInvitation(session.ctx, {
+      clientId,
+      email: formData.get("email"),
+      name: formData.get("nom"),
+      ...(access.limited ? { restaurantIds: access.restaurantIds } : {}),
+    });
+    revalidatePath(clientPage(clientId));
+    const invited = { status: "invited" as const, email: user.email, name: user.name };
+    return label === undefined ? invited : { ...invited, access: label };
+  } catch (error) {
+    return failure("Invitation d'un compte", error, CLIENT_NOT_FOUND, locale);
+  }
+}
+
+/**
+ * « Renvoyer l'invitation » (T107b1) : nouveau lien, l'ancien ne marche plus ;
+ * refusé si l'invitation a déjà été acceptée.
+ */
+export async function renvoyerInvitation(_prev: ResendFormState, formData: FormData): Promise<ResendFormState> {
+  const session = await globalAdminSession();
+  const locale = localeOf(session);
+  const clientId = text(formData, "clientId");
+  try {
+    await getInvitationService().resendInvitation(session.ctx, { clientId, userId: text(formData, "userId") });
+    revalidatePath(clientPage(clientId));
+    return { status: "resent", message: translateAdmin(locale, "admin.invitation.resent") };
+  } catch (error) {
+    const failed = failure("Renvoi d'une invitation", error, USER_NOT_FOUND, locale);
+    return { status: "error", message: failed.status === "error" ? failed.message : "" };
   }
 }
 

@@ -17,7 +17,8 @@ import {
 import { loadClientScreensStateWithLinks } from "@/server/admin/client-state";
 import { loadAdminClient } from "@/server/admin/overview";
 import { NotFoundError } from "@/server/auth";
-import { requireAdminSpace } from "@/server/auth/next";
+import { INVITATION_STALE_MINUTES } from "@/server/auth/invitations";
+import { getInvitationService, requireAdminSpace } from "@/server/auth/next";
 import { getRequestLocale } from "@/server/i18n/request";
 import { closingTimeNoteKind } from "@/server/restaurants/settings";
 import { ouvrirEspace } from "../../actions";
@@ -34,7 +35,8 @@ import {
 import { card, darkButton, notice, outlineButton, roseButton } from "../../styles";
 import { restaurantAccessLabel } from "../acces";
 import { DeactivateButton } from "../desactivation";
-import { NewRestaurantForm, NewUserForm, UserRestaurantsForm } from "../formulaires";
+import { NewInvitationForm, NewRestaurantForm, NewUserForm, UserRestaurantsForm } from "../formulaires";
+import { UserInvitations, type InvitationLine } from "../invitations";
 import { NewPasswordButton } from "../mot-de-passe";
 import { ResultMessage } from "../resultat";
 
@@ -95,6 +97,18 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
   const { view: screensState, screensToCleanUp } = await loadClientScreensStateWithLinks(session.ctx, client, new Date(), {
     locale,
   });
+  // T107b1 : invitations par e-mail (état de chaque invitation, SMTP réglé ou non).
+  const invitationService = getInvitationService();
+  const [emailAvailability, invitationList] = await Promise.all([
+    invitationService.emailAvailability(session.ctx),
+    invitationService.listInvitations(session.ctx, client.id),
+  ]);
+  const invitationsByUser = new Map<string, InvitationLine[]>();
+  for (const inv of invitationList) {
+    const lines = invitationsByUser.get(inv.userId) ?? [];
+    lines.push({ id: inv.id, state: inv.state, createdAt: inv.createdAt.toISOString(), error: inv.error, stale: inv.stale });
+    invitationsByUser.set(inv.userId, lines);
+  }
   const restaurantNames = new Map(restaurants.map((r) => [r.id, r.name]));
   const restaurantChoices = restaurants.map((r) => ({ id: r.id, name: r.name }));
   const severalRestaurants = restaurants.length > 1;
@@ -273,6 +287,19 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                       locale={locale}
                     />
                   )}
+                  <UserInvitations
+                    clientId={client.id}
+                    user={{ id: u.id, name: u.name }}
+                    invitations={invitationsByUser.get(u.id) ?? []}
+                    canResend={
+                      client.active &&
+                      u.active &&
+                      emailAvailability.canSend &&
+                      !(invitationsByUser.get(u.id) ?? []).some((inv) => inv.state === "acceptee")
+                    }
+                    staleMinutes={INVITATION_STALE_MINUTES}
+                    locale={locale}
+                  />
                   <UserRestaurantsForm
                     clientId={client.id}
                     user={{ id: u.id, name: u.name }}
@@ -291,6 +318,18 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
             <h2 id="nouvel-utilisateur" className="text-xl font-bold text-prune-noir">
               {t("admin.client.newUser")}
             </h2>
+            {/* T107b1 : par e-mail si le SMTP est réglé ; sinon l'admin le voit, et la création avec mot de passe initial reste. */}
+            {emailAvailability.canSend ? (
+              <>
+                <h3 className="text-lg font-bold text-prune-noir">{t("admin.invite.title")}</h3>
+                <NewInvitationForm clientId={client.id} clientName={client.name} restaurants={restaurantChoices} locale={locale} />
+                <p className="text-sm font-semibold text-prune-noir">{t("admin.invite.passwordInstead")}</p>
+              </>
+            ) : (
+              <p role="status" className={notice} data-testid="invitation-smtp">
+                {t(emailAvailability.reason === "off" ? "admin.error.invitationEmailOff" : "admin.error.invitationEmailUnknown")}
+              </p>
+            )}
             <NewUserForm clientId={client.id} clientName={client.name} restaurants={restaurantChoices} locale={locale} />
           </section>
         )}

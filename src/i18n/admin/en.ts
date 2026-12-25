@@ -386,7 +386,7 @@ export const adminEn: AdminDictionary = {
   "admin.invitation.stale":
     "Waiting for more than {minutes} minutes: check that the worker is running and sees the same BETTER_AUTH_URL and BETTER_AUTH_SECRET as the app.",
   "admin.invitation.resend": "Send the invitation again",
-  "admin.invitation.resent": "New invitation created for {name}: the old link no longer works.",
+  "admin.invitation.resent": "New invitation created: the old link no longer works, the new email goes out within a minute.",
   "admin.newRestaurant.form": "Add a restaurant to {client}",
   "admin.newRestaurant.name": "New restaurant name",
   "admin.newRestaurant.adding": "Adding…",
