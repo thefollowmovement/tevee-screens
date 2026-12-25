@@ -126,6 +126,52 @@ describe("contrôle des identifiants Xibo construits (T116) : formes piégées",
   });
 });
 
+describe("contrôle des identifiants Xibo construits (T116, tour 2) : autres formes de clé et de valeur", () => {
+  it("une clé entre crochets reste contrôlée avec des blancs ou des retours à la ligne dans les crochets", () => {
+    const signales: string[] = [
+      '[ "xiboLayoutId" ]: 79000 + 1102,',
+      '["xiboLayoutId" ]: 79000 + 1102,',
+      "[ 'xiboLayoutId' ]: 79000 + 1102,",
+      '[\n  "xiboLayoutId"\n]: 79000 + 1102,',
+      // Gabarit sans substitution : une simple chaîne entre accents graves.
+      "[`xiboLayoutId`]: 79000 + 1102,",
+    ];
+    const admis = signales.filter((texte) => construits(texte).length !== 1);
+    expect(admis).toEqual([]);
+  });
+
+  it("formes déjà signalées : retour à la ligne avant les deux-points, objet sans blancs, accès voisins de `b.xiboEventId`", () => {
+    const signales: string[] = [
+      "xiboLayoutId\n  : 79000 + 1102,",
+      "[ \"xiboLayoutId\"]: 79000 + 1102,",
+      "{xiboLayoutId:79000,xiboEventId:79000+1}",
+      "xiboLayoutId: 79000\n\n  + 1,",
+      "xiboEventId: b?.xiboEventId,",
+      "xiboEventId: b['xiboEventId'],",
+      "xiboEventId: a.b.xiboEventId + 1,",
+      "xiboEventId: nullish,",
+      "xiboEventId: b.xiboEventIdBis,",
+      "xiboLayoutId: 79000 as number,",
+    ];
+    for (const texte of signales) expect(construits(texte), JSON.stringify(texte)).toHaveLength(1);
+  });
+
+  it("valeurs seules toujours admises : sans blanc, zéros en tête, fin de texte, fermeture collée", () => {
+    const admis: string[] = [
+      "xiboLayoutId:79000",
+      "{xiboLayoutId:79000,xiboEventId:79001}",
+      "xiboLayoutId: 007,",
+      "xiboLayoutId: 79000 ,\n",
+      "xiboLayoutId: null",
+      "[{ xiboEventId: b.xiboEventId }]",
+      "xiboEventId: b.xiboEventId]",
+      // Propriété optionnelle d'un type : pas une valeur, hors contrôle.
+      "xiboLayoutId?: number",
+    ];
+    for (const texte of admis) expect(construits(texte), JSON.stringify(texte)).toEqual([]);
+  });
+});
+
 describe("contrôle des identifiants Xibo construits (T116) : sur les vrais scripts", () => {
   const CLE = /xibo[A-Za-z]*Id:\s*/g;
   /** Chaque identifiant Xibo d'un script : position de la valeur et valeur (mot qui suit). */
