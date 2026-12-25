@@ -14,7 +14,10 @@
 // - Une portée non comparée (dernière publication en échec, média sans
 //   identifiant Xibo, groupe absent…) : résultat « vérification partielle »,
 //   jamais « aucun écart ». Le nombre annoncé est celui des alertes d'écart
-//   encore ouvertes pour l'écran après la vérification.
+//   encore ouvertes pour l'écran après la vérification. T103 : une campagne en
+//   pause, terminée ou retirée de l'écran dont la dernière mise à jour a échoué
+//   rend aussi la vérification partielle, et son nom est écrit dans le
+//   résultat (`campaigns`), jusqu'à une mise à jour réussie ou sa suppression.
 // Le résultat est écrit dans le payload (`result`) juste avant la réussite.
 import { and, count, eq, sql } from "drizzle-orm";
 import { NotFoundError } from "@/server/auth";
@@ -85,7 +88,9 @@ export const reconcileHandler: JobHandler = {
     return finish(run, {
       outcome: "checked",
       drifts,
-      ...(outcome.skipped.length > 0 ? { partial: true } : {}),
+      ...(outcome.skipped.length > 0
+        ? { partial: true, ...(outcome.stoppedCampaigns ? { campaigns: outcome.stoppedCampaigns } : {}) }
+        : {}),
     });
   },
 };

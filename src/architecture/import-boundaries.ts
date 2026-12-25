@@ -404,6 +404,22 @@ export const PACKAGE_SCRIPTS_WHITELIST: Readonly<Record<string, string>> = {
   start: "next start",
 };
 
+/**
+ * Seule exception à l'interdiction des crochets de chargement dans un script
+ * de package.json (T104, décision de Mehdi du 2026-12-24) : ces trois scripts
+ * lancent Node directement avec le chargeur `tsx` (`--import tsx`, un seul
+ * processus, l'arrêt propre du worker n'est plus coupé par le relais de
+ * l'exécutable `tsx`). Comparaison de la commande ENTIÈRE, caractère pour
+ * caractère : `--import=tsx`, `--import tsx/esm`, un deuxième `--import`, un
+ * autre fichier, `NODE_OPTIONS`, `&&`… restent refusés. Aucun autre script
+ * n'en profite.
+ */
+export const TSX_IMPORT_SCRIPTS: Readonly<Record<string, string>> = {
+  worker: "node --conditions=react-server --env-file-if-exists=.env.local --import tsx src/worker/index.ts",
+  backup: "node --conditions=react-server --env-file-if-exists=.env.local --import tsx scripts/backup.ts",
+  restore: "node --conditions=react-server --env-file-if-exists=.env.local --import tsx scripts/restore.ts",
+};
+
 const HUMAN_REVIEW = "à relire par un humain, puis mettre à jour la liste blanche dans import-boundaries.ts";
 const NEXT_CONFIG_CHANGED = `next.config modifié : ${HUMAN_REVIEW} (NEXT_CONFIG_WHITELIST ; voir docs/decisions.md, T06e)`;
 const FUNCTION_SETTING =
@@ -429,7 +445,8 @@ const CSS_IMPORT_NOT_FILE =
 const ROOT_SPECIAL =
   "fichier spécial de Next à la racine (instrumentation, middleware, proxy, app/, pages/) : interdit — il remplacerait celui de src/ ; ces fichiers vivent dans src/";
 const SCRIPT_CHANGED = `script de package.json hors liste blanche (build, dev, start lancent Next) : ${HUMAN_REVIEW} (PACKAGE_SCRIPTS_WHITELIST)`;
-const SCRIPT_HOOK = "NODE_OPTIONS, --require, -r, --import ou --loader dans un script de package.json : interdit (code exécuté avant Next ou les tests)";
+const SCRIPT_HOOK =
+  "NODE_OPTIONS, --require, -r, --import ou --loader dans un script de package.json : interdit (code exécuté avant Next ou les tests) — seule exception : la commande exacte de TSX_IMPORT_SCRIPTS pour worker, backup et restore (`node … --import tsx <fichier>`)";
 const CSS_DIRECTIVE = "@plugin / @config dans un fichier CSS : interdit (Tailwind exécute ces modules JavaScript pendant la compilation)";
 const DATA_ONLY =
   "un fichier de configuration doit rester une simple déclaration de données (import type, const, littéraux, export default) : pas d'import à l'exécution, d'appel, de clé calculée, d'étalement « ... », de variable d'environnement";
@@ -807,7 +824,7 @@ export function checkBuildConfig(
   return violations;
 }
 
-/** Scripts du package.json racine : build/dev/start à l'identique, aucun crochet de chargement. */
+/** Scripts du package.json racine : build/dev/start à l'identique, aucun crochet de chargement (sauf TSX_IMPORT_SCRIPTS, à l'identique). */
 function checkPackageScripts(root: string): Violation[] {
   const violations: Violation[] = [];
   let scripts: unknown;
@@ -821,7 +838,8 @@ function checkPackageScripts(root: string): Violation[] {
     const add = (rule: string) => violations.push({ file: "package.json", line: 0, target: `scripts.${name}`, rule });
     if (Object.hasOwn(PACKAGE_SCRIPTS_WHITELIST, name) && command !== PACKAGE_SCRIPTS_WHITELIST[name]) add(SCRIPT_CHANGED);
     if (/^(pre|post)(build|dev|start)$/.test(name)) add(SCRIPT_CHANGED);
-    if (typeof command !== "string" || /NODE_OPTIONS|(^|[\s"'=])(--require|-r|--import|--loader|--experimental-loader)([\s"'=]|$)/.test(command)) {
+    const tsxImportAllowed = Object.hasOwn(TSX_IMPORT_SCRIPTS, name) && command === TSX_IMPORT_SCRIPTS[name];
+    if (typeof command !== "string" || (!tsxImportAllowed && /NODE_OPTIONS|(^|[\s"'=])(--require|-r|--import|--loader|--experimental-loader)([\s"'=]|$)/.test(command))) {
       add(SCRIPT_HOOK);
     }
   }

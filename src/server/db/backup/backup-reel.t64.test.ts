@@ -13,6 +13,7 @@ import { LoginRateLimiter } from "@/server/auth/login-rate-limit";
 import { createAuthService } from "@/server/auth/session";
 import { mediaFilePath } from "@/server/media/paths";
 import { demarrerPostgres, POSTGRES_BIN, type PostgresReel } from "@/test-utils/postgres-reel";
+import { commandeNodeImportTsx, DEBUT_NODE_IMPORT_TSX } from "@/test-utils/scripts-npm";
 import { createDatabase } from "../client";
 import { migrateDatabase } from "../migrate-database";
 import { EXPECTED_MIGRATIONS } from "../migration-state";
@@ -83,16 +84,13 @@ describe.skipIf(!POSTGRES_BIN)("sauvegarde et restauration sur un vrai PostgreSQ
   function lancer(nom: "backup" | "restore", reglages: Record<string, string>, args: string[] = []): Promise<{ code: number | null; out: string }> {
     const cwd = mkdtempSync(path.join(dossier, "cwd-"));
     writeFileSync(path.join(cwd, ".env.local"), Object.entries(reglages).map(([cle, valeur]) => `${cle}=${valeur}\n`).join(""));
-    const [programme, ...options] = scripts[nom]!.split(" ");
-    expect(programme).toBe("tsx");
-    const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "production" };
+    // T104 : `node … --import tsx scripts/<nom>.ts`, lancé tel qu'écrit (voir test-utils/scripts-npm).
+    const commande = commandeNodeImportTsx(nom);
+    expect(scripts[nom]).toBe(`${DEBUT_NODE_IMPORT_TSX}scripts/${nom}.ts`);
+    const env: NodeJS.ProcessEnv = { ...process.env, ...commande.env, NODE_ENV: "production" };
     for (const cle of ["DATABASE_URL", "STORAGE_DIR", "BACKUP_DIR", "BACKUP_KEEP_DAYS"]) delete env[cle];
     return new Promise((resolve, reject) => {
-      const enfant = spawn(
-        path.join(ROOT, "node_modules/.bin/tsx"),
-        ["--tsconfig", path.join(ROOT, "tsconfig.json"), ...options.map((o) => (o.startsWith("scripts/") ? path.join(ROOT, o) : o)), ...args],
-        { cwd, env, stdio: ["ignore", "pipe", "pipe"], timeout: DELAI },
-      );
+      const enfant = spawn(commande.programme, [...commande.args, ...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"], timeout: DELAI });
       let out = "";
       enfant.stdout.on("data", (d) => (out += d));
       enfant.stderr.on("data", (d) => (out += d));

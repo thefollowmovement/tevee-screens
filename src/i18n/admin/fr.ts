@@ -560,6 +560,10 @@ export const adminFr = {
   "admin.check.partialClean": "Aucun écart sur la partie comparée.",
   "admin.check.partialDrifts.one": "{count} écart toujours présent.",
   "admin.check.partialDrifts.other": "{count} écarts toujours présents.",
+  "admin.check.stoppedCampaign":
+    "La campagne {names} n'est plus prévue sur cet écran, mais sa dernière mise à jour a échoué\u00a0: elle passe peut-être encore.",
+  "admin.check.stoppedCampaigns":
+    "Les campagnes {names} ne sont plus prévues sur cet écran, mais leur dernière mise à jour a échoué\u00a0: elles passent peut-être encore.",
   "admin.check.clean": "Revérifié {when}\u00a0: aucun écart.",
   "admin.check.drifts.one": "Revérifié {when}\u00a0: {count} écart toujours présent.",
   "admin.check.drifts.other": "Revérifié {when}\u00a0: {count} écarts toujours présents.",

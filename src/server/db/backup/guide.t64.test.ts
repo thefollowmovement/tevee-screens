@@ -18,8 +18,12 @@ it("service de nuit : mêmes options que npm run backup, utilisateur tevee, ratt
   const section = partie("10. Sauvegarde automatique");
   const script = /ExecStart=.* (\S+)$/m.exec(section)![1]!;
   expect(existsSync(path.join(ROOT, script))).toBe(true);
-  expect((JSON.parse(lire("package.json")) as { scripts: Record<string, string> }).scripts.backup).toContain(`--conditions=react-server --env-file-if-exists=.env.local ${script}`);
-  for (const ligne of ["Type=oneshot", "User=tevee", "WorkingDirectory=/srv/tevee/app", "--env-file=.env.local --conditions=react-server --import tsx", "OnCalendar=*-*-* 03:30:00 Europe/Paris", "Persistent=true"]) {
+  expect((JSON.parse(lire("package.json")) as { scripts: Record<string, string> }).scripts.backup).toContain(`--conditions=react-server --env-file-if-exists=.env.local --import tsx ${script}`);
+  // T104 : la commande de npm run backup, sans npm, avec --env-file (le service refuse de partir sans .env.local).
+  const backup = (JSON.parse(lire("package.json")) as { scripts: Record<string, string> }).scripts.backup!;
+  expect(backup).toBe(`node --conditions=react-server --env-file-if-exists=.env.local --import tsx ${script}`);
+  expect(section).toContain(`\nExecStart=/usr/bin/${backup.replace("--env-file-if-exists=", "--env-file=")}\n`);
+  for (const ligne of ["Type=oneshot", "User=tevee", "WorkingDirectory=/srv/tevee/app", "--conditions=react-server --env-file=.env.local --import tsx", "OnCalendar=*-*-* 03:30:00 Europe/Paris", "Persistent=true"]) {
     expect(section).toContain(ligne);
   }
   expect(section).toMatch(/ne contient pas[\s\S]*\.env\.local/);

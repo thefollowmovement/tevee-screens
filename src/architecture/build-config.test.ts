@@ -20,6 +20,7 @@ import {
   formatViolations,
   NEXT_CONFIG_WHITELIST,
   PACKAGE_SCRIPTS_WHITELIST,
+  TSX_IMPORT_SCRIPTS,
   ROOT_FILES_WITH_RAW_DATABASE,
   type Violation,
 } from "./import-boundaries";
@@ -437,6 +438,41 @@ describe("fichiers qui changent le lancement de Next (QA T06e)", () => {
   ])("package.json — %s : refusé", (_label, scripts, target, rule) => {
     const v = check({ "package.json": JSON.stringify({ name: "fixture", type: "module", scripts }) });
     expectRefused(v, "package.json", rule, target);
+  });
+
+  // T104 : `--import tsx` permis seulement dans la commande exacte des scripts worker, backup et restore.
+  const T104 = "node --conditions=react-server --env-file-if-exists=.env.local";
+  it.each([
+    ["autre chargeur (--import ./docs/x.mjs)", { worker: `${T104} --import ./docs/x.mjs src/worker/index.ts` }, "scripts.worker"],
+    ["--import=./x.mjs", { backup: `${T104} --import=./x.mjs scripts/backup.ts` }, "scripts.backup"],
+    ["--import=tsx (seule la forme « --import tsx » est permise)", { worker: `${T104} --import=tsx src/worker/index.ts` }, "scripts.worker"],
+    ["--import tsx/esm", { worker: `${T104} --import tsx/esm src/worker/index.ts` }, "scripts.worker"],
+    ["--import tsx --import autre", { restore: `${T104} --import tsx --import ./docs/x.mjs scripts/restore.ts` }, "scripts.restore"],
+    ["--import autre --import tsx", { restore: `${T104} --import ./docs/x.mjs --import tsx scripts/restore.ts` }, "scripts.restore"],
+    ["--loader tsx", { worker: `${T104} --loader tsx src/worker/index.ts` }, "scripts.worker"],
+    ["--experimental-loader tsx", { worker: `${T104} --experimental-loader tsx src/worker/index.ts` }, "scripts.worker"],
+    ["--require tsx/cjs", { backup: `${T104} --require tsx/cjs scripts/backup.ts` }, "scripts.backup"],
+    ["-r tsx/cjs", { backup: `${T104} -r tsx/cjs scripts/backup.ts` }, "scripts.backup"],
+    ["NODE_OPTIONS devant la commande exacte", { worker: `NODE_OPTIONS=--import=./docs/x.mjs ${TSX_IMPORT_SCRIPTS.worker}` }, "scripts.worker"],
+    ["commande exacte suivie de « && »", { worker: `${TSX_IMPORT_SCRIPTS.worker} && node -r ./docs/x.js x.js` }, "scripts.worker"],
+    ["commande exacte avec un argument en plus", { worker: `${TSX_IMPORT_SCRIPTS.worker} ./docs/x.mjs` }, "scripts.worker"],
+    ["espace en trop", { worker: TSX_IMPORT_SCRIPTS.worker!.replace("--import tsx", "--import  tsx") }, "scripts.worker"],
+    ["commande du backup dans worker", { worker: TSX_IMPORT_SCRIPTS.backup! }, "scripts.worker"],
+    ["--import tsx hors des trois scripts (create-admin)", { "create-admin": `${T104} --import tsx scripts/create-admin.ts` }, "scripts.create-admin"],
+    ["--import tsx hors des trois scripts (test)", { test: `${T104} --import tsx node_modules/vitest/vitest.mjs run` }, "scripts.test"],
+    ["--import tsx dans dev (liste blanche de Next aussi)", { dev: `${T104} --import tsx node_modules/next/dist/bin/next dev` }, "scripts.dev"],
+  ])("package.json (T104) — %s : refusé", (_label, scripts, target) => {
+    const v = check({ "package.json": JSON.stringify({ name: "fixture", type: "module", scripts }) });
+    expectRefused(v, "package.json", /NODE_OPTIONS, --require/, target);
+  });
+
+  it("package.json (T104) — les trois commandes exactes `node … --import tsx` : acceptées, et rien d'autre n'est dans l'exception", () => {
+    expect(Object.keys(TSX_IMPORT_SCRIPTS).sort()).toEqual(["backup", "restore", "worker"]);
+    for (const commande of Object.values(TSX_IMPORT_SCRIPTS)) {
+      expect(commande).toMatch(/^node --conditions=react-server --env-file-if-exists=\.env\.local --import tsx (src|scripts)\/[\w/-]+\.ts$/);
+    }
+    const v = check({ "package.json": JSON.stringify({ name: "fixture", type: "module", scripts: { ...TSX_IMPORT_SCRIPTS } }) });
+    expect(v.filter((x) => x.file === "package.json"), show(v)).toEqual([]);
   });
 
   it("package.json — scripts actuels du dépôt : acceptés", () => {

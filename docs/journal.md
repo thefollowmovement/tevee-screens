@@ -2,6 +2,37 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-25 00:05 — Session automatique
+- Tickets fusionnés (2) :
+  - **T103** (commit de fusion 37687a3), en 2 tours (relecture et QA faites à la session précédente). Sur « Écarts avec Xibo », quand une campagne en pause, terminée ou retirée de l'écran a eu sa dernière mise à jour en échec, « Revérifier » dit maintenant **« vérification partielle »** et **nomme la campagne**, au lieu de « aucun écart ». Le message disparaît après une mise à jour réussie ou la suppression de la campagne. Le nom n'est montré que pour le client actuel de l'écran.
+    - Vérification complète verte : 992 fichiers de tests, 17 966 tests, aucun rouge ; lint, types et construction verts.
+  - **T104** (commit de fusion 93d9881), en 2 tours. Merci pour votre « oui pour import tsx ». `npm run worker`, `npm run backup` et `npm run restore` lancent maintenant **un seul processus** (`node --conditions=react-server --env-file-if-exists=.env.local --import tsx …`) : l'arrêt propre du worker ne peut plus être coupé en route par le relais de l'ancien lanceur.
+    - `tsx` est maintenant une dépendance ordinaire : sur une machine qui ne fait que faire tourner le worker, `npm ci --omit=dev` est possible (vérifié en simulation, pas sur une vraie installation). La machine qui **construit** l'application garde `npm ci` complet.
+    - La règle de sécurité qui interdit un chargeur dans les scripts de `package.json` accepte **seulement** `--import tsx`, **seulement** pour ces trois scripts et **seulement** avec la commande exacte. La QA a essayé 79 variantes du worker et 31 autres noms de script : toutes refusées. 23 défauts introduits exprès, tous détectés.
+    - Au tour 2, le typage complet a trouvé une petite erreur dans un test (pas dans l'application) : corrigée.
+    - Vérification complète verte sur T103 et T104 réunis : 995 fichiers, 18 139 tests ; après le correctif du tour 2, fichier relancé, lint, types et construction verts.
+- Ticket presque prêt (non fusionné) :
+  - **T107a** (invitations par e-mail, partie moteur ; T107 a été découpé en T107a moteur et T107b écrans). L'application sait créer une invitation pour un nouveau commerçant, l'envoyer par e-mail (FR/EN, couleurs Tevee, « valable 72 heures »), la renvoyer (l'ancien lien ne marche plus), lire un lien (valide, expiré, déjà utilisé, remplacé, inconnu) et l'accepter (le commerçant choisit son mot de passe, une seule fois). Le lien n'est jamais gardé en clair, ni dans les journaux, ni dans le journal des actions. **Pas encore visible** : les écrans viennent avec T107b.
+    - Tour 1 : le relecteur a trouvé 4 vrais problèmes (e-mail envoyé même si le compte vient d'être désactivé ; lien expiré avant l'envoi jamais marqué « échec » ; deux opérations qui pouvaient se bloquer l'une l'autre sur PostgreSQL ; double envoi possible) : corrigés au tour 2.
+    - Tour 2 : la QA a trouvé qu'un morceau du lien pouvait rester dans le message d'erreur du serveur d'e-mail affiché sur /admin, quand ce message était très long : corrigé au tour 3.
+    - Tour 3 : relecteur **approuvé** et QA **validé** (37 tests QA, 15 défauts introduits exprès, tous détectés). Il ne manque que la vérification complète (plus d'une heure), qui ne tenait plus dans cette session : la session suivante la lance puis fusionne.
+- Tickets bloqués : aucun.
+- Nouveau ticket : **T110** (sécurité, non urgent) : la QA de T104 a montré que la règle qui interdit un chargeur dans les scripts de `package.json` peut être trompée avec des guillemets du shell (`--im''port`). Le défaut existe depuis T06e (pas introduit par T104) et demande de modifier `package.json` lui-même, un fichier surveillé : non bloquant selon votre règle T06f, mais à corriger.
+- Décisions prises (Chef, écrites dans `docs/decisions.md`) :
+  - T104 : exception étroite et exacte pour `--import tsx` (sections « 2026-12-25 — T104 ») ; en service systemd, `--env-file=.env.local` (le service refuse de démarrer sans ce fichier) au lieu de `--env-file-if-exists`.
+  - T107a : le lien est gardé **chiffré** le temps de l'envoi (clé tirée de `BETTER_AUTH_SECRET`), puis effacé ; une invitation d'un compte désactivé reste « en attente » et part s'il est réactivé avant l'expiration.
+- **Mise à jour de la base** : pas nécessaire pour cette session (T107a, qui ajoutera la migration n° 0028, n'est pas encore fusionné).
+- **Mise à jour sur le serveur** : après avoir récupéré `develop`, relancer `npm ci` (le fichier `package-lock.json` a changé, sans nouvelle version).
+- **À vérifier par Mehdi sur le vrai Xibo** (et sur le vrai serveur) :
+  1. **T103** : mettre en pause une campagne pendant que Xibo est injoignable, puis « Revérifier » l'écran sur « Écarts avec Xibo » : le message doit dire « vérification partielle » et nommer la campagne. Relancer la pause une fois Xibo revenu, puis « Revérifier » : « aucun écart ». Dans Xibo, regarder si la campagne passait vraiment encore à l'écran après la pause ratée.
+  2. **T104**, worker : après la mise à jour, mettre dans `/etc/systemd/system/tevee-worker.service` la ligne `ExecStart` de `docs/installation.md` (l'ancienne marche encore, seul l'ordre des options change), puis `sudo systemctl daemon-reload` et `sudo systemctl restart tevee-worker`. Ensuite `sudo systemctl stop tevee-worker` puis `journalctl -u tevee-worker -n 20` : on doit lire « Arrêt propre du worker. », sans que systemd tue le service de force. Redémarrer le service.
+  3. **T104**, sauvegarde : `sudo systemctl start tevee-sauvegarde.service`, puis lire son journal : une sauvegarde doit être créée.
+  4. **T104**, facultatif : sur une machine qui ne construit pas l'application, essayer `npm ci --omit=dev` puis démarrer le worker (fait seulement en simulation ici).
+  5. **T107a** (après sa fusion) : rien à voir encore à l'écran ; on vérifiera avec T107b l'arrivée de l'e-mail avec votre vrai serveur d'e-mail et son rendu dans Gmail et Outlook.
+  6. La question **T109** (version longue de 10 minutes) attend toujours votre relevé.
+- Problème de la machine (sans lien avec les tickets) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; les vérifications ont utilisé le vrai.
+- Prochain ticket : **T107a** (vérification complète puis fusion), puis **T107b** (écrans des invitations), puis **T110**. T109 et T30b attendent vos relevés.
+
 ## 2026-12-24 21:05 — Session automatique
 - Tickets fusionnés (2) :
   - **T41** (commit de fusion 8db9754), en 1 tour. Merci pour votre « oui ». **Une adresse mal recopiée avec un « % » en trop** (`/ecrans/demo%`, `/campagnes/%ff/modifier`, `/admin/clients/%`…), une fois connecté, affiche maintenant la page « introuvable » de Tevee au lieu de « Internal Server Error ». L'adresse reste la même dans la barre et rien n'est montré d'autre.

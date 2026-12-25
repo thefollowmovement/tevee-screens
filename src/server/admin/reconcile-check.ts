@@ -23,9 +23,11 @@ export type ReconcileCheckResult =
    * Écran comparé : `drifts` = alertes d'écart encore ouvertes pour l'écran
    * après la vérification. `partial` : une partie de l'écran n'a pas pu être
    * comparée (dernière publication en échec, élément manquant) — jamais
-   * annoncé comme « aucun écart ».
+   * annoncé comme « aucun écart ». `campaigns` (T103, avec `partial`) : noms
+   * des campagnes en pause, terminées ou retirées de l'écran dont la dernière
+   * mise à jour a échoué (elles passent peut-être encore).
    */
-  | { outcome: "checked"; drifts: number; partial?: boolean }
+  | { outcome: "checked"; drifts: number; partial?: boolean; campaigns?: string[] }
   /** Une publication ou une mise à jour est en cours sur l'écran : rien comparé. */
   | { outcome: "busy" }
   /** Écran pas prêt dans Xibo, ou plus attribué au client de la tâche : rien comparé. */
@@ -49,7 +51,14 @@ export function parseReconcileResult(payload: unknown): ReconcileCheckResult | n
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
   if (r.outcome === "checked" && typeof r.drifts === "number" && Number.isInteger(r.drifts) && r.drifts >= 0) {
-    return r.partial === true ? { outcome: "checked", drifts: r.drifts, partial: true } : { outcome: "checked", drifts: r.drifts };
+    if (r.partial !== true) return { outcome: "checked", drifts: r.drifts };
+    // T103 : noms illisibles ignorés (la vérification reste « partielle »).
+    const campaigns = Array.isArray(r.campaigns)
+      ? r.campaigns.filter((name): name is string => typeof name === "string" && name.trim() !== "")
+      : [];
+    return campaigns.length > 0
+      ? { outcome: "checked", drifts: r.drifts, partial: true, campaigns }
+      : { outcome: "checked", drifts: r.drifts, partial: true };
   }
   if (r.outcome === "busy" || r.outcome === "not_ready") return { outcome: r.outcome };
   return null;
@@ -73,11 +82,29 @@ function at(date: Date, now: Date, locale: Locale): string {
   return /^(hier|yesterday)\b/.test(when) ? when : translateAdmin(locale, "admin.check.onDay", { date: when });
 }
 
-/** État lisible de la dernière revérification d'un écran. */
+/**
+ * T103 : « La campagne « Soldes » n'est plus prévue sur cet écran, mais sa
+ * dernière mise à jour a échoué : elle passe peut-être encore. » Le nom seul
+ * de chaque campagne, entre guillemets de la langue.
+ */
+function stoppedCampaignsText(locale: Locale, names: readonly string[]): string {
+  const quoted = names.map((name) => translateAdmin(locale, "admin.quoted", { name })).join(", ");
+  return translateAdmin(locale, names.length === 1 ? "admin.check.stoppedCampaign" : "admin.check.stoppedCampaigns", {
+    names: quoted,
+  });
+}
+
+/**
+ * État lisible de la dernière revérification d'un écran. `showCampaigns`
+ * (T103, vrai par défaut) : faux → les noms de campagnes du résultat ne sont
+ * pas cités (vérification faite pour un autre client que le client actuel de
+ * l'écran) ; le texte reste « vérification partielle ».
+ */
 export function reconcileCheckView(
   job: Pick<Job, "id" | "status" | "payload" | "error" | "finishedAt" | "updatedAt">,
   now: Date,
   locale: Locale = "fr",
+  { showCampaigns = true }: { showCampaigns?: boolean } = {},
 ): ReconcileCheckView {
   const base = { jobId: job.id };
   switch (job.status) {
@@ -124,11 +151,12 @@ export function reconcileCheckView(
             n === 0
               ? translateAdmin(locale, "admin.check.partialClean")
               : translateAdminPlural(locale, "admin.check.partialDrifts", n);
+          const partial = translateAdmin(locale, "admin.check.partial", { when, rest });
           return {
             ...base,
             active: false,
             state: "partial",
-            text: translateAdmin(locale, "admin.check.partial", { when, rest }),
+            text: result.campaigns && showCampaigns ? `${partial} ${stoppedCampaignsText(locale, result.campaigns)}` : partial,
           };
         }
         if (n === 0) {
