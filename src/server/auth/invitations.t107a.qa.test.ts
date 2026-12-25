@@ -891,7 +891,7 @@ describe("e-mail", () => {
     const m2 = fakeMailer();
     await sender(m2.mailer, { appUrl: "https://ecrans.example.com/tevee/" }).run(workerDeps());
     const t2 = tokenOf(m2.sent[0]!);
-    expect(m2.sent[0]!.text).toContain(`https://ecrans.example.com/tevee/invitation/${t2}`);
+    expect(m2.sent[0]!.text).toContain(`https://ecrans.example.com/tevee/invitation#${t2}`);
     expect(m2.sent[0]!.text.match(/https?:\/\//g)).toHaveLength(1);
   });
 });
