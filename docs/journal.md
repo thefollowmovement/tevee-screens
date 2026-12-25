@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-25 03:05 — Session automatique
+- Tickets fusionnés (2) :
+  - **T107a** (commit de fusion a8463f4), en 3 tours (relecture et QA faites à la session précédente). Le moteur des **invitations par e-mail** est dans `develop` : créer une invitation, l'envoyer (FR/EN, couleurs Tevee, valable 72 heures), la renvoyer, lire et accepter un lien. Le lien n'est jamais gardé en clair. Rien n'est encore visible tant que T107b1 et T107b2 ne sont pas fusionnés.
+    - Vérification complète verte après intégration de `develop` : 997 fichiers de tests, 18 207 tests, aucun rouge (84 minutes) ; lint, types et construction verts.
+  - **T110** (commit de fusion ece2172), en 3 tours. La règle de sécurité qui interdit de glisser un « chargeur » de code dans les commandes de `package.json` ne peut plus être trompée par les guillemets ou les signes du shell (`--im''port`, `--imp\ort`, `$`, jokers, accolades, caractères invisibles…) : ces caractères sont refusés dans toutes les commandes (aucune commande actuelle n'en a besoin).
+    - Tour 1 : le relecteur et la QA ont trouvé un trou de plus, une redirection collée à l'option (`node --import</dev/null ./x.mjs` charge bien le module) : corrigé au tour 2, approuvé et validé (la QA a introduit 11 défauts exprès, tous détectés).
+    - Tour 3 : le typage complet a trouvé 4 petites erreurs dans les tests (pas dans l'application) : corrigées, approuvé et validé.
+    - Vérification : les tests d'architecture et d'hygiène (25 fichiers) et les 62 fichiers concernés verts sur T107a et T110 réunis ; lint, types et construction verts. La suite complète n'a pas été relancée pour T110 : il ne change que la règle d'architecture et ses tests.
+- Ticket en cours (non fusionné) :
+  - **T107b** a été découpé en **T107b1** (écrans de l'admin) et **T107b2** (page du lien que reçoit le commerçant). **T107b1**, tour 1 : sur la fiche d'un client, « Inviter par e-mail », état de chaque invitation (envoyée, en attente, échec avec la raison, acceptée, expirée, remplacée), bouton « Renvoyer l'invitation » ; si l'e-mail n'est pas réglé, la création avec mot de passe initial reste comme avant. QA **validé**, mais le relecteur demande des changements : (1) « Renvoyer » doit être refusé aussi par le serveur quand l'e-mail n'est pas réglé (sinon l'ancien lien est cassé et le nouveau ne part jamais) ; (2) trois tests de la limite exacte des 72 h ne la vérifient plus assez finement ; (3) pendant les nouveaux essais d'envoi, montrer la raison de l'échec au lieu de « programme de fond arrêté ». La branche `feat/T107b1-invitations-admin` est poussée ; la session suivante fait le tour 2.
+- Tickets bloqués : aucun.
+- Décisions prises (Chef, écrites dans `docs/decisions.md`) :
+  - T110 : refuser des caractères plutôt qu'imiter le shell (plus simple et ne dépend pas du shell utilisé). Limites notées au backlog (« T110 — reprises ») : un programme qui fabrique la commande (`tr`, `xargs`…) ou `--env-file` d'un fichier quelconque. **Question pour vous (sans urgence)** : seule une liste exacte de toutes les commandes de `package.json` (comme pour `build`, `dev`, `start`) fermerait tout ; toute nouvelle commande demanderait alors un changement de cette liste. Oui ou non ?
+  - T107b1 (développeur, à confirmer au tour 2) : une invitation « en attente » depuis plus de 15 minutes est signalée à l'admin.
+- **Mise à jour de la base** : **nécessaire** : migration n° 0028 (table des invitations). Avant de redémarrer l'application : `npm run db:migrate`.
+- **Mise à jour sur le serveur** : rien d'autre (pas de nouvelle dépendance). Le worker doit avoir les mêmes `BETTER_AUTH_URL` et `BETTER_AUTH_SECRET` que l'application (même fichier `.env.local`, déjà le cas avec le service du guide).
+- **À vérifier par Mehdi sur le vrai Xibo** (et sur le vrai serveur) :
+  1. Après `npm run db:migrate`, redémarrer l'application et le worker : `journalctl -u tevee-worker -n 20` ne doit montrer aucun avertissement sur `BETTER_AUTH_SECRET`.
+  2. **T107a** : rien à voir encore à l'écran. L'essai de l'e-mail réel (arrivée, rendu dans Gmail et Outlook) viendra avec T107b1 puis T107b2.
+  3. **T110** : rien sur Xibo ; sur le serveur, `npm run worker`, `npm run backup` et `npm run restore` marchent comme avant.
+  4. La question **T109** (version longue de 10 minutes) et le relevé **T30b** attendent toujours votre retour.
+- Problème de la machine (sans lien avec les tickets) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; la vérification a utilisé le vrai.
+- Prochain ticket : **T107b1** tour 2 (liste exacte dans le backlog), puis **T107b2**.
+
 ## 2026-12-25 00:05 — Session automatique
 - Tickets fusionnés (2) :
   - **T103** (commit de fusion 37687a3), en 2 tours (relecture et QA faites à la session précédente). Sur « Écarts avec Xibo », quand une campagne en pause, terminée ou retirée de l'écran a eu sa dernière mise à jour en échec, « Revérifier » dit maintenant **« vérification partielle »** et **nomme la campagne**, au lieu de « aucun écart ». Le message disparaît après une mise à jour réussie ou la suppression de la campagne. Le nom n'est montré que pour le client actuel de l'écran.
