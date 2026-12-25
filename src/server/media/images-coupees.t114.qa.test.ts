@@ -31,7 +31,7 @@ import {
 } from "./import";
 import { isIncomingPartName } from "./paths";
 import { ascii, concat, HAS_FFMPEG, shellQuote, TEST_FFMPEG } from "./test-samples";
-import { detectMediaTools, type MediaTools } from "./tools";
+import { detectMediaTools, runToolDetailed, type MediaTools } from "./tools";
 
 /** Pannes injectées sur la copie de travail `.part` (écriture, suppression). */
 const hook = vi.hoisted(() => ({
@@ -357,7 +357,7 @@ describe.runIf(HAS_FFMPEG)("QA T114 — PNG coupé à chaque endroit, vrai ffmpe
   });
 
   it.fails(
-    "[DÉFAUT non bloquant] PNG au CRC faux (IDAT) refusé : ffmpeg ne vérifie pas le CRC, contrairement au commentaire de pngEndOffset",
+    "PNG au CRC faux (IDAT) : le CRC n'est pas vérifié (choix assumé, voir decisions.md)",
     async () => {
       const c = chunksOf(png);
       const idat = c.find((x) => x.type === "IDAT")!;
@@ -830,10 +830,10 @@ describe.runIf(HAS_FFMPEG)("QA T114 tour 2 — portée du filtre EXIF (faux ffmp
     await expectRejected(importAs("a.webp", webp), UNREADABLE_FILE);
   });
 
-  it.fails(
-    "[DÉFAUT non bloquant] une vraie erreur suivie de 2000 caractères de lignes EXIF : WebP refusé (la sortie gardée n'en a que les 2000 derniers)",
+  it(
+    "une vraie erreur suivie de 2000 caractères de lignes EXIF : WebP refusé (la sortie gardée n'en a que les 2000 derniers)",
     async () => {
-      // runToolDetailed ne garde que les 2000 derniers caractères ; le filtre passe après.
+      // runToolDetailed ne garde que les 2000 derniers caractères ; sortie coupée : pas de filtre (T114, tour 3).
       // 5 × 57 + 35 × 49 = 2000 : la coupe tombe pile au début d'une ligne EXIF, l'erreur disparaît.
       // Reproduit avec le vrai ffmpeg : un WebP à l'en-tête VP8 abîmé suivi d'une centaine de
       // WebP entiers à l'EXIF mal formé (1 Mo) est accepté environ 2 fois sur 3 (ordre des fils).
@@ -845,4 +845,31 @@ describe.runIf(HAS_FFMPEG)("QA T114 tour 2 — portée du filtre EXIF (faux ffmp
       expect(await rejection(importAs("a.webp", webp))).toBe(UNREADABLE_FILE);
     },
   );
+
+  it("tour 3 : lignes EXIF seules, moins de 2000 caractères en tout : WebP toujours accepté", async () => {
+    const lines: string[] = [];
+    while (lines.reduce((n, l) => n + l.length + 1, 0) + EXIF_TIFF_LINE.length + 1 < 2000) {
+      lines.push(lines.length % 2 === 0 ? EXIF_TIFF_LINE : EXIF_IFD_LINE);
+    }
+    expect(lines.reduce((n, l) => n + l.length + 1, 0)).toBeGreaterThan(1900);
+    const fake = await ffmpegPrinting("ffmpeg-exif-1999", lines);
+    deps.tools = async () => ({ ...realTools, ffmpeg: fake });
+    expect((await importAs("a.webp", webp)).media.mimeType).toBe("image/webp");
+  });
+
+  it("tour 3 : lignes EXIF seules, plus de 2000 caractères : sortie coupée, refus par prudence (comme avant le tour 2)", async () => {
+    const lines = Array.from({ length: 60 }, (_, i) => (i % 2 === 0 ? EXIF_TIFF_LINE : EXIF_IFD_LINE));
+    const fake = await ffmpegPrinting("ffmpeg-exif-long", lines);
+    deps.tools = async () => ({ ...realTools, ffmpeg: fake });
+    await expectRejected(importAs("a.webp", webp), UNREADABLE_FILE);
+  });
+
+  it("tour 3 : runToolDetailed signale une sortie d'erreur coupée (au-delà de 2000 caractères), et seulement alors", async () => {
+    const run = (n: number) =>
+      runToolDetailed(process.execPath, ["-e", `process.stderr.write("e".repeat(${n}))`], { timeoutMs: 20_000 });
+    expect(await run(2000)).toMatchObject({ stderrTruncated: false });
+    const long = await run(2001);
+    expect(long.stderrTruncated).toBe(true);
+    expect(long.stderr).toHaveLength(2000);
+  });
 });
