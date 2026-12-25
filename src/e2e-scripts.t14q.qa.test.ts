@@ -52,6 +52,23 @@ const PLAGE_MEDIA = /0e2e0000-0000-4000-8000-0000000000([0-9a-f])[0-9a-f]/g;
 const ID_XIBO = /xibo[A-Za-z]*Id:\s*(\d+)/g;
 const EMAIL = /["'`]([a-z0-9.+-]+@[a-z0-9.-]+)["'`]/gi;
 const IMAGE = /["'`]((?:screenshots|thumbnails)\/[^"'`]+)["'`]/g;
+/**
+ * Identifiants Xibo écrits autrement qu'en valeur seule (T49, renforcé par
+ * T116). Seules valeurs admises : un nombre en chiffres, `null` ou
+ * `b.xiboEventId` (recopie d'une valeur écrite en chiffres plus haut dans le
+ * même script), chacun **seul**, c'est-à-dire suivi (après d'éventuels blancs
+ * ou retours à la ligne) d'une virgule, d'une accolade ou d'un crochet
+ * fermant, ou de la fin du texte. `79000 + 1102`, `b.xiboEventId + 1` ou
+ * `null ?? 79000` sont donc signalés. La clé est reconnue aussi entre
+ * guillemets, apostrophes, accents graves ou crochets, avec des blancs ou des
+ * retours à la ligne entre la clé et les deux-points (`"xiboLayoutId":`,
+ * `[ "xiboLayoutId" ]:`, `` [`xiboLayoutId`]: ``). Limites d'une lecture du
+ * texte : un commentaire entre la clé et les deux-points, une propriété
+ * abrégée (`{ xiboLayoutId }`), une clé construite par gabarit ou une
+ * affectation (`o.xiboLayoutId = …`) ne sont pas vus.
+ */
+const CONSTRUIT = /xibo[A-Za-z]*Id[\s"'`\]]*:\s*(?!(?:\d+|null|b\.xiboEventId)\s*(?:[,}\]]|$))\S+/g;
+const construits = (texte: string) => [...texte.matchAll(CONSTRUIT)].map((m) => m[0]);
 const centaines = (t: string) => new Set([...valeurs(t, ID_XIBO)].map((n) => String(Math.floor(Number(n) / 100))));
 
 const PARCOURS = "e2e-parcours.ts";
@@ -147,10 +164,38 @@ describe("scripts de données e2e (T14q) : aucun chevauchement entre clients à 
 
   it("aucun autre script ne construit un identifiant Xibo (T49) : sinon, l'exécuter comme e2e-parcours.ts", () => {
     for (const { nom, texte } of scripts.filter((s) => s.nom !== PARCOURS)) {
-      // `b.xiboEventId` : recopie d'une valeur écrite en chiffres plus haut dans le même script.
-      const construits = [...texte.matchAll(/xibo[A-Za-z]*Id:\s*(?!\d|null\b|b\.xiboEventId\b)\S+/g)].map((m) => m[0]);
-      expect(construits, nom).toEqual([]);
+      expect(construits(texte), nom).toEqual([]);
     }
+  });
+
+  it("contre-épreuve (T116) : un calcul qui commence par un chiffre est signalé, un nombre seul ne l'est pas", () => {
+    const signales: string[] = [
+      "xiboLayoutId: 79000 + 1102,",
+      "{ xiboLayoutId: 79000 + 1102 }",
+      "xiboWidgetId: 9301 + position })),",
+      "xiboEventId: 80207 + i * 100,",
+      "xiboLayoutId: 79000\n      + 1102,",
+      "xiboLayoutId: 79000 ?? 1,",
+      "xiboLayoutId: 79000;",
+      "xiboLayoutId: c.xibo + 4,",
+      "xiboEventId: nullish,",
+      "xiboEventId: b.xiboEventIdBis,",
+    ];
+    for (const texte of signales) expect(construits(texte), texte).toHaveLength(1);
+    const admis: string[] = [
+      "xiboLayoutId: 79000,",
+      "xiboLayoutId: 79000",
+      "{ xiboLayoutId: 79000 }",
+      "{ xiboLayoutId: 79000}",
+      "[{ xiboLayoutId: 79000 }]",
+      "xiboLayoutId:79000]",
+      "xiboLayoutId: 79000\n    },",
+      "xiboEventId: null,",
+      "xiboEventId: null }",
+      "xiboEventId: b.xiboEventId,",
+      "xiboEventId: b.xiboEventId }",
+    ];
+    for (const texte of admis) expect(construits(texte), texte).toEqual([]);
   });
 
   it("contre-épreuve (T49) : une valeur construite par e2e-parcours.ts et reprise ailleurs est signalée", () => {
