@@ -390,9 +390,15 @@ export function checkNextConfig(root: string): Violation[] {
 // faire relire le nouveau fichier par un humain (Mehdi), puis recopier ici la
 // nouvelle valeur. Voir docs/decisions.md (T06e).
 
-/** next.config autorisé, à l'identique (objet exporté, phases build et dev). */
+/**
+ * next.config autorisé, à l'identique (objet exporté, phases build et dev).
+ * `poweredByHeader: false` : seule exception ajoutée à T06e (T113, décision de
+ * Mehdi du 2026-12-25) ; exacte comme le reste, donc `true`, une autre valeur
+ * ou la clé absente sont refusés.
+ */
 export const NEXT_CONFIG_WHITELIST = {
   serverExternalPackages: ["@electric-sql/pglite"],
+  poweredByHeader: false,
   turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
 };
 /** `compilerOptions.paths` autorisé dans tsconfig.json ; `moduleSuffixes` et `rootDirs` absents. */
