@@ -2,6 +2,35 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-25 09:05 — Session automatique
+- Tickets fusionnés (2) :
+  - **T107b2** (commit de fusion 610a1bb), en 2 tours. La **page que le commerçant ouvre depuis l'e-mail d'invitation** est dans `develop` : il choisit son mot de passe, puis il est connecté et arrive sur « Mes écrans ». Messages clairs si le lien est expiré, déjà utilisé, remplacé ou inconnu, en français et en anglais. Les invitations par e-mail sont donc **complètes** (admin + commerçant).
+    - La vérification complète (66 minutes, 1 007 fichiers de tests) a trouvé 2 rouges : les deux nouvelles pages manquaient dans les tests qui passent en revue **toutes** les pages (langue anglaise sans mot français, base en panne). Corrigé au tour 2 : les pages y sont ajoutées, la page elle-même n'a pas changé d'aspect. Relecteur **approuvé**.
+  - **T111** (commit de fusion 5b1f3e2), en 2 tours : les petites reprises des invitations, notées à la session précédente.
+    - Le lien secret est **effacé de la barre d'adresse** dès que la page l'a lu (il ne reste ni à l'écran pendant un partage d'écran, ni dans l'historique du navigateur). Conséquence voulue : si le commerçant recharge la page (F5), il lit « lien inconnu » et doit rouvrir le lien de l'e-mail.
+    - Un lien auquel un outil de suivi a ajouté `?…` ou `&…` à la fin marche maintenant.
+    - Sur la fiche d'un client, après « Nouveau mot de passe initial », la fiche se met à jour tout de suite ; et si quelqu'un clique encore « Renvoyer l'invitation » (par exemple dans un autre onglet), le message dit exactement : « Cette invitation a été annulée par un mot de passe initial… » (au lieu de « déjà acceptée »).
+    - Si un e-mail d'invitation a échoué et que le programme de fond ne fait pas le nouvel essai prévu (arrêté), la fiche le signale après 15 minutes de retard, au lieu de dire « nouvel essai prévu » sans fin.
+    - Tour 1 : le relecteur a trouvé qu'avec un **ancien** lien (`/invitation/<code>`), changer de langue sur la page donnait « lien inconnu » ; la QA a trouvé qu'un navigateur qui refuse l'effacement de l'adresse cassait la page. Les deux sont corrigés au tour 2, approuvé et validé (la QA a introduit 28 défauts exprès en deux tours, tous détectés ; elle a vérifié que le lien d'un invité ne peut jamais être montré à un autre visiteur).
+    - Vérification : la suite complète de T107b2 ci-dessus, puis sur T111 les 370 fichiers de tests de l'application, des comptes, des textes et de l'architecture (6 951 tests) verts ; lint, types et construction verts.
+- Tickets bloqués : aucun.
+- Décisions prises (Chef) :
+  - T111 est le seul ticket de suite pour T107b1/T107b2 ; les remarques restantes (petites) sont notées au backlog, section « T111 — reprises ».
+  - Pas de vérification complète à part pour T111 (plus d'une heure, elle ne tenait plus dans la session) : son code ne touche que les invitations ; tous les tests de l'application, des comptes, des textes et de l'architecture ont été relancés (voir ci-dessus).
+  - Développeur (écrit dans `docs/decisions.md`, section T111) : le lien est gardé seulement dans la mémoire de l'onglet, jamais côté serveur.
+- **Mise à jour de la base** : rien de nouveau (la migration n° 0028 de T107a reste à appliquer si ce n'est pas fait : `npm run db:migrate`).
+- **Mise à jour sur le serveur** : rien (pas de nouvelle dépendance).
+- **À vérifier par Mehdi sur le vrai Xibo** (rien de Xibo dans ces tickets ; à faire sur le vrai serveur, dans un vrai navigateur — ici, impossible d'ouvrir Chrome) :
+  1. Fiche d'un client de test : « Inviter par e-mail » avec votre propre adresse. Ouvrir le lien de l'e-mail depuis Gmail puis Outlook. L'adresse doit devenir `…/invitation` (sans le code). Cliquer « English » puis « Français » : le formulaire doit rester affiché (pas « lien inconnu »). Taper deux mots de passe différents, puis le bon : vous devez arriver sur « Mes écrans » du client.
+  2. Même essai avec l'ancienne forme du lien, si vous avez gardé un e-mail envoyé avant aujourd'hui (`…/invitation/<code>`), en insistant sur le changement de langue.
+  3. Après l'étape 1, recharger la page : « lien inconnu » est attendu. Rouvrir le lien de l'e-mail : « déjà utilisé ».
+  4. Ouvrir deux invitations différentes dans deux onglets : chaque onglet doit montrer le bon nom.
+  5. Inviter quelqu'un, puis « Nouveau mot de passe initial » : la fiche doit montrer « annulée » tout de suite, sans recharger, et sans bouton « Renvoyer ».
+  6. Mettre un mauvais mot de passe d'e-mail sur le serveur, inviter quelqu'un, arrêter le programme de fond (`sudo systemctl stop tevee-worker`) : environ 15 minutes après l'heure du nouvel essai, la fiche doit afficher « Le nouvel essai d'envoi a plus de 15 minutes de retard… ». Remettre le bon réglage et redémarrer le service.
+  7. La question **T109** (version longue de 10 minutes), le relevé **T30b** et la question **T110** (liste exacte des commandes de `package.json`, oui ou non) attendent toujours votre retour.
+- Problème de la machine (sans lien avec les tickets) : le faux `ffmpeg` de `/usr/local/bin` est toujours là ; la vérification a utilisé le vrai.
+- Prochain ticket : **aucun ticket « À faire » éligible** (T30b attend votre relevé, T109 et T110 vos réponses). Les sessions suivantes n'ont rien à prendre sans nouvelle demande ; les petites reprises du backlog (sections « … — reprises ») peuvent devenir des tickets si vous le souhaitez.
+
 ## 2026-12-25 06:05 — Session automatique
 - Ticket fusionné (1) :
   - **T107b1** (commit de fusion 9f80f91), en 2 tours. Sur la fiche d'un client, l'équipe Tevee peut maintenant **inviter un utilisateur par e-mail** (nom, e-mail, rôle et restaurants comme avant), voir l'état de chaque invitation (envoyée, en attente d'envoi, échec avec la raison, acceptée, expirée, remplacée, annulée) et **renvoyer** une invitation. Si l'e-mail n'est pas réglé sur le serveur, la fiche le dit et la création avec mot de passe initial reste comme avant.
