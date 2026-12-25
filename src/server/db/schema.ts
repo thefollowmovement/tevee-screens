@@ -984,3 +984,55 @@ export const serviceState = pgTable(
   },
   (t) => [check("service_state_single_row", sql`${t.id} = 1`)],
 );
+
+/**
+ * Invitations des commerçants par e-mail (T107a). Le jeton du lien n'est
+ * JAMAIS stocké en clair : `token_hash` est son SHA-256. Pour que le worker
+ * puisse écrire l'e-mail, le lien est gardé chiffré (`link_ciphertext`,
+ * AES-256-GCM, clé tirée de BETTER_AUTH_SECRET) jusqu'à l'envoi réussi, au
+ * renvoi ou à l'acceptation, puis effacé. La table sert aussi de file d'envoi
+ * (comme `alerts.notified_at`) : `email_status`, essais, prochain essai.
+ * Une invitation n'est jamais réutilisée : un renvoi en crée une nouvelle et
+ * marque l'ancienne `replaced_at`.
+ */
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "restrict" }),
+    /** SHA-256 (hexadécimal) du jeton du lien. */
+    tokenHash: text("token_hash").notNull(),
+    createdAt: createdAt(),
+    /** 72 h après la création. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Mot de passe choisi : le lien ne marche plus. */
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    /** Invitation renvoyée : ce lien-ci ne marche plus. */
+    replacedAt: timestamp("replaced_at", { withTimezone: true }),
+    /** Lien chiffré pour le worker ; effacé dès l'envoi réussi, le renvoi ou l'acceptation. */
+    linkCiphertext: text("link_ciphertext"),
+    emailStatus: text("email_status").$type<"pending" | "sending" | "sent" | "failed">().notNull().default("pending"),
+    emailAttempts: integer("email_attempts").notNull().default(0),
+    /** Prochain essai d'envoi au plus tôt. */
+    emailNextAttemptAt: timestamp("email_next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Envoi pris par un worker (repris après quelques minutes s'il ne finit pas). */
+    emailClaimedAt: timestamp("email_claimed_at", { withTimezone: true }),
+    emailSentAt: timestamp("email_sent_at", { withTimezone: true }),
+    /** Dernière erreur d'envoi, identifiants SMTP masqués, jamais le lien. */
+    emailLastError: text("email_last_error"),
+  },
+  (t) => [
+    uniqueIndex("invitations_token_hash_idx").on(t.tokenHash),
+    index("invitations_user_id_idx").on(t.userId),
+    index("invitations_client_id_idx").on(t.clientId),
+    index("invitations_email_queue_idx")
+      .on(t.emailNextAttemptAt)
+      .where(sql`${t.emailStatus} IN ('pending', 'sending')`),
+    check("invitations_email_status_check", sql`${t.emailStatus} IN ('pending', 'sending', 'sent', 'failed')`),
+  ],
+);

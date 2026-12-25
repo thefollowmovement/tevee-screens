@@ -646,6 +646,9 @@ export const adminFr = {
   "admin.audit.alert.delete": "Alerte supprimée",
   "admin.audit.alert.handle": "Alerte marquée comme traitée",
   "admin.audit.email.test": "E-mail d'essai demandé",
+  "admin.audit.invitation.create": "Invitation créée",
+  "admin.audit.invitation.resend": "Nouvelle invitation créée",
+  "admin.audit.invitation.accept": "Invitation acceptée",
 
   // --- Médiathèque (note réservée à l'équipe Tevee dans l'espace d'un client) --------
   "admin.media.blockedNote":
@@ -674,6 +677,8 @@ export const adminFr = {
   "admin.error.userNameInvalid":
     "Le nom contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau.",
   "admin.error.clientInactiveUser": "Ce client est désactivé\u00a0: réactivez-le avant d'ajouter un utilisateur.",
+  "admin.error.invitationAccepted": "Cette invitation a déjà été acceptée\u00a0: le compte a son mot de passe.",
+  "admin.error.invitationUserInactive": "Ce compte est désactivé\u00a0: réactivez-le avant de renvoyer l'invitation.",
   "admin.error.clientInactivePassword":
     "Ce client est désactivé\u00a0: réactivez-le d'abord, puis changez le mot de passe.",
   "admin.error.userInactivePassword":

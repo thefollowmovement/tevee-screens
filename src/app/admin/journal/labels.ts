@@ -53,6 +53,9 @@ const AUDIT_ACTIONS = [
   "alert.delete",
   "alert.handle",
   "email.test",
+  "invitation.create",
+  "invitation.resend",
+  "invitation.accept",
 ] as const;
 
 export function auditActionLabel(action: string, locale: Locale = "fr"): string {
