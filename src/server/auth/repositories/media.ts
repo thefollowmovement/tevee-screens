@@ -11,6 +11,7 @@ import {
   screens,
 } from "@/server/db/schema";
 import { writeAudit } from "../audit";
+import { expressNotRemoved } from "../express-job-keys";
 import {
   allowedFields,
   assertNoForbiddenCharacters,
@@ -233,8 +234,11 @@ export async function findMediaForUse(tx: Executor, ctx: AccessContext, id: stri
 
 /**
  * Endroits où le média est utilisé : écrans (liste de diffusion), campagnes,
- * diffusions express (y compris terminées : la base les garde et elles
- * empêchent la suppression). Vide = supprimable. Utilisable dans une
+ * diffusions express pas encore finies et retirées de Xibo (T112, décision de
+ * Mehdi du 2026-12-25, `expressNotRemoved` : en attente, en cours, future,
+ * retrait à faire ou en échec, passage peut-être créé). Une diffusion finie
+ * et retirée ne bloque plus : sa ligne reste, sans média (« Visuel
+ * supprimé »). Vide = supprimable. Utilisable dans une
  * transaction (le worker l'appelle sous verrou).
  * Compte gérant (T15c1, T15c2) : seulement les écrans de ses restaurants, et
  * les campagnes et diffusions entièrement dans ses restaurants ; la demande
@@ -274,6 +278,7 @@ export async function findMediaUsage(tx: Executor, ctx: AccessContext, id: strin
       and(
         eq(expressBroadcasts.mediaId, existing.id),
         scopeCondition(scope, expressBroadcasts.clientId),
+        expressNotRemoved,
         broadcastVisibleCondition(tx, scope),
         broadcastEditableCondition(tx, scope),
       ),
@@ -513,6 +518,16 @@ export function mediaRepository(db: Database) {
     async delete(ctx: AccessContext, id: string): Promise<void> {
       await db.transaction(async (tx) => {
         const existing = await findVisibleMedia(tx, ctx, id);
+        // T112 : la clé des diffusions express ne retient plus le média (ON DELETE SET NULL) :
+        // sous verrou, une diffusion pas encore finie et retirée de Xibo refuse toujours la
+        // suppression (n'importe quel restaurant du client ; aucun endroit nommé).
+        await tx.select({ id: media.id }).from(media).where(eq(media.id, existing.id)).for("update");
+        const [live] = await tx
+          .select({ id: expressBroadcasts.id })
+          .from(expressBroadcasts)
+          .where(and(eq(expressBroadcasts.mediaId, existing.id), expressNotRemoved))
+          .limit(1);
+        if (live) throw new ValidationError({ key: "mediaError.stillUsed" });
         // T19a : sa version longue (vidéo répétée) aussi doit d'abord être retirée de Xibo.
         if (existing.xiboMediaId !== null || existing.loopXiboMediaId !== null) {
           throw new ValidationError(

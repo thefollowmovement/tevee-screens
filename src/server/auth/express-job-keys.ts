@@ -49,6 +49,41 @@ export const lastExpressJobFailed = sql`coalesce((
   ORDER BY j.created_at DESC, j.id DESC LIMIT 1) = 'failed', false)`;
 
 /**
+ * T94 : une tâche de la diffusion a demandé la création de son passage sans en
+ * recevoir la confirmation (marque T72), et aucune tâche n'a réussi depuis
+ * (même règle que l'affichage « passe peut-être » : une tâche réussie a
+ * enregistré le passage, ou tout retiré). Sans elle, la diffusion n'a laissé
+ * aucun passage inconnu dans Xibo. Partagée par la préparation d'écran (T94)
+ * et la suppression d'un média (T112).
+ */
+export const expressEventMaybeLeft = sql`EXISTS (
+  SELECT 1 FROM ${jobs} j WHERE ${expressJobOfBroadcast} AND j.payload ->> ${EXPRESS_EVENT_MAYBE_KEY}::text = 'true'
+    AND NOT EXISTS (
+      SELECT 1 FROM ${jobs} k WHERE k.type = 'sync_express' AND k.client_id = j.client_id
+        AND k.payload ->> 'broadcastId' = j.payload ->> 'broadcastId' AND k.status = 'succeeded'
+        AND (k.created_at, k.id) >= (j.created_at, j.id)))`;
+
+/**
+ * T112 : la diffusion n'est pas encore finie ET retirée de Xibo : en attente ou
+ * en cours (même fin passée : le worker va la retirer), événement encore
+ * enregistré, tâche active, dernière tâche en échec (retrait peut-être pas
+ * fait), ou passage peut-être créé sans confirmation. Fausse = son média peut
+ * être supprimé (la diffusion reste dans l'historique). Même règle que
+ * `hasLiveExpress` (changement de client d'un écran), plus le passage
+ * incertain. `expressEventMaybeLeft` est gardée par prudence : un passage
+ * incertain sans tâche réussie depuis implique déjà une dernière tâche active
+ * ou en échec (`hasActiveExpressJob` / `lastExpressJobFailed`) ; aucun test ne
+ * peut donc la distinguer.
+ */
+export const expressNotRemoved = sql`(
+  ${expressBroadcasts.status} IN ('pending', 'active')
+  OR ${expressBroadcasts.xiboEventId} IS NOT NULL
+  OR ${hasActiveExpressJob}
+  OR ${lastExpressJobFailed}
+  OR ${expressEventMaybeLeft}
+)`;
+
+/**
  * T94 : `ON CONFLICT` qui vise `jobs_express_active_idx` (tâche active d'une
  * diffusion express) et lui seul : mêmes expressions et même condition que
  * l'index du schéma (`src/server/db/schema.ts`). PostgreSQL retrouve l'index

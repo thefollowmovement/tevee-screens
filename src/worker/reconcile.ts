@@ -20,6 +20,7 @@
 // réponse illisible) est journalisée : l'écran est sauté (ni ouverture ni
 // fermeture d'alerte) et la vérification continue avec les suivants.
 import { and, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
+import { translate } from "@/i18n";
 import { spaceSpellings } from "@/i18n/spaces";
 import { RECONCILE_DRIFT_ALERT } from "@/server/alerts/types";
 import { campaignState } from "@/server/campaigns";
@@ -271,7 +272,8 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
     })
     .from(expressBroadcastScreens)
     .innerJoin(expressBroadcasts, eq(expressBroadcasts.id, expressBroadcastScreens.broadcastId))
-    .innerJoin(media, eq(media.id, expressBroadcasts.mediaId))
+    // T112 : `leftJoin` : une diffusion dont le visuel a été supprimé reste vérifiée.
+    .leftJoin(media, eq(media.id, expressBroadcasts.mediaId))
     .where(
       and(
         eq(expressBroadcastScreens.screenId, screen.id),
@@ -282,7 +284,7 @@ export async function readExpected(db: Db, screenId: string, now: Date): Promise
     .orderBy(expressBroadcasts.id);
   const expectedExpress: ExpectedExpress[] = expressRows.map((x) => ({
     broadcastId: x.id,
-    mediaName: x.mediaName,
+    mediaName: x.mediaName ?? translate("fr", "express.mediaGone"),
     expected:
       screen.clientActive &&
       (x.status === "pending" || x.status === "active") &&
