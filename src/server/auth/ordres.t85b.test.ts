@@ -103,9 +103,20 @@ describe("T85b : ordre stable à égalité, et par client", () => {
   it("« où ce média est utilisé » : diffusions express de même date", async () => {
     const express = async (ctx: AccessContext, mediaId: string) =>
       egales((await f.data.media.usage(ctx, mediaId)).filter((u) => u.kind === "express"));
-    expect(await express(f.ctx.a, f.ids.mediaA)).toEqual(ids("a"));
-    expect(await express(f.ctx.b, f.ids.mediaB)).toEqual(ids("b"));
-    await expect(f.data.media.usage(f.ctx.b, f.ids.mediaA)).rejects.toThrow();
+    // T112 : décision de Mehdi du 2026-12-25 — une diffusion terminée et retirée de Xibo n'est plus
+    // listée (elle ne bloque plus). Les deux passées « terminées » plus haut gardent ici un
+    // événement Xibo (pas encore retirées) : l'attente d'ordre est la même qu'avant.
+    const ended = ["egal-a-00", "egal-b-04"];
+    for (const [i, id] of ended.entries()) {
+      await f.handle.db.update(expressBroadcasts).set({ xiboEventId: 870_000 + i }).where(eq(expressBroadcasts.id, id));
+    }
+    try {
+      expect(await express(f.ctx.a, f.ids.mediaA)).toEqual(ids("a"));
+      expect(await express(f.ctx.b, f.ids.mediaB)).toEqual(ids("b"));
+      await expect(f.data.media.usage(f.ctx.b, f.ids.mediaA)).rejects.toThrow();
+    } finally {
+      await f.handle.db.update(expressBroadcasts).set({ xiboEventId: null }).where(inArray(expressBroadcasts.id, ended));
+    }
   });
 
   it("« Revérifier » : entre deux tâches de même date, toujours la même est rendue", async () => {
