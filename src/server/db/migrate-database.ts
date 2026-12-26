@@ -1,5 +1,7 @@
 // Mise à jour de la base (`npm run db:migrate`, T63). Réservé aux scripts.
 import "server-only";
+import { statSync } from "node:fs";
+import path from "node:path";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -28,12 +30,41 @@ export class NothingMigratedError extends Error {
   }
 }
 
+/**
+ * T120 : le dossier des migrations et son journal (`meta/_journal.json`)
+ * existent-ils ? Sinon Drizzle échouerait avec une erreur sans code (« erreur
+ * inattendue »), après avoir ouvert la base. Message sans le chemin du dossier.
+ * `custom` : le dossier vient de `MIGRATIONS_DIR` (même lecture que
+ * `MIGRATIONS_FOLDER`).
+ */
+export function checkMigrationsFolder(
+  folder: string = MIGRATIONS_FOLDER,
+  custom: boolean = Boolean(process.env.MIGRATIONS_DIR?.trim()),
+): void {
+  let present = false;
+  try {
+    present = statSync(path.join(folder, "meta", "_journal.json")).isFile();
+  } catch {
+    present = false;
+  }
+  if (present) return;
+  throw new DatabaseConfigError(
+    custom
+      ? "Dossier des migrations introuvable\u00a0: le dossier indiqué par MIGRATIONS_DIR n'existe pas ou ne contient pas meta/_journal.json. " +
+          "Videz MIGRATIONS_DIR (dans .env.local ou l'environnement\u00a0; à laisser vide en général), puis recommencez. Rien n'a été modifié dans la base."
+      : "Dossier des migrations introuvable\u00a0: le dossier drizzle de l'application est absent ou incomplet (meta/_journal.json manquant). " +
+          "Réinstallez le code de l'application, sans régler MIGRATIONS_DIR (à laisser vide en général), puis recommencez. Rien n'a été modifié dans la base.",
+  );
+}
+
 /** Applique les migrations manquantes. Relançable ; deux lancements en même temps passent l'un après l'autre. */
 export async function migrateDatabase(
   url: string | undefined,
   onWait: () => void = () => {},
 ): Promise<MigrateResult> {
   const target = resolveDatabaseTarget(checkPersistentDatabaseUrl(url));
+  // Avant d'ouvrir la base (ni dossier PGlite créé, ni connexion) : rien n'est écrit.
+  checkMigrationsFolder();
 
   if (target.kind === "pglite") {
     ensurePgliteParentDir(url);
