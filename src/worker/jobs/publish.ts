@@ -76,7 +76,7 @@ import {
 } from "./media-ready";
 import { publishedXiboMedia, takePublished } from "./published-list";
 import { PUBLISH_SENT_KEY, PUBLISH_VIDEO_KEY } from "./queues";
-import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
+import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun, type JobWriteDb } from "./runner";
 import { assertScreenStillOwned, guardXiboWrites, ManualInterventionError, raiseAdminAlert } from "./screen-guard";
 import { captureAndStore } from "./screenshot";
 import { cleanUnusedVideoLoops, ensureVideoLoop, findVideoLoop, wantsVideoLoop, type VideoLoopOptions } from "./video-loop";
@@ -261,6 +261,7 @@ async function syncPlaylist(c: Ctx, entries: Entry[], beforeWrite?: () => Promis
     c.xibo,
     beforeWrite ??
       (async () => {
+        // T125 : bail perdu → `JobLeaseLostError`, aucune écriture Xibo avec la marque encore posée.
         if (!markCleared) await clearSentMark(c.run);
         markCleared = true;
       }),
@@ -418,10 +419,7 @@ interface VideoPassBuild {
 async function clearStaleBuildMark(run: JobRun): Promise<void> {
   const raw = run.job.payload[PUBLISH_VIDEO_KEY];
   if (run.queue !== "general" || raw === null || typeof raw !== "object" || (raw as { step?: unknown }).step !== "build") return;
-  await run.deps.db
-    .update(jobs)
-    .set({ payload: sql`${jobs.payload} - ${PUBLISH_VIDEO_KEY}::text` })
-    .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running")));
+  await run.writePayloadKey(PUBLISH_VIDEO_KEY, undefined);
 }
 
 /** Passage par la file vidéo déjà terminé pour cette tâche, ou null. */
@@ -444,20 +442,18 @@ function sentMark(payload: Record<string, unknown>): SentMark | null {
   return raw !== null && typeof raw === "object" && "requests" in raw ? (raw as SentMark) : null;
 }
 
-/** Écritures ciblées sur la seule clé de la marque, et seulement si la tâche est encore « en cours ». */
-async function saveSentMark(run: JobRun, counter: unknown, db: Pick<JobRun["deps"]["db"], "update"> = run.deps.db): Promise<void> {
+/**
+ * Écritures ciblées sur la seule clé de la marque, et seulement si ce worker
+ * détient encore le bail de la tâche (T125 ; sinon `JobLeaseLostError`).
+ * `tx` : dans cette transaction.
+ */
+async function saveSentMark(run: JobRun, counter: unknown, tx?: JobWriteDb): Promise<void> {
   const mark: SentMark = { requests: counter ?? null };
-  await db
-    .update(jobs)
-    .set({ payload: sql`${jobs.payload} || jsonb_build_object(${PUBLISH_SENT_KEY}::text, ${JSON.stringify(mark)}::jsonb)` })
-    .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running")));
+  await run.writePayloadKey(PUBLISH_SENT_KEY, mark, tx);
 }
 
 async function clearSentMark(run: JobRun): Promise<void> {
-  await run.deps.db
-    .update(jobs)
-    .set({ payload: sql`${jobs.payload} - ${PUBLISH_SENT_KEY}::text` })
-    .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running")));
+  await run.writePayloadKey(PUBLISH_SENT_KEY, undefined);
 }
 
 /**
@@ -669,6 +665,7 @@ async function savePublishedSnapshot(c: Ctx, entries: Entry[] | null, counter: u
         publishedByUserId: sql`(SELECT ${users.id} FROM ${users} WHERE ${users.id} = ${c.requestedBy})`,
       })
       .where(and(eq(screens.id, screen.id), eq(screens.clientId, run.job.clientId!)));
+    // T125 : bail perdu → `JobLeaseLostError` : la transaction est annulée, ni instantané ni marque.
     if (run.queue !== undefined) await saveSentMark(run, counter, tx);
   });
 }
@@ -701,20 +698,16 @@ function storedWait(run: JobRun): DownloadWait | null {
   return { since: date, requests };
 }
 
-/** Écritures ciblées sur la seule clé de l'attente : le compteur de demandes, incrémenté par l'application, n'est jamais écrasé. */
+/**
+ * Écritures ciblées sur la seule clé de l'attente : le compteur de demandes, incrémenté par l'application, n'est jamais écrasé.
+ * T125 : seulement si ce worker détient encore le bail (sinon `JobLeaseLostError`).
+ */
 async function startWait(run: JobRun, wait: DownloadWait): Promise<void> {
-  const value = JSON.stringify({ since: wait.since.toISOString(), requests: wait.requests });
-  await run.deps.db
-    .update(jobs)
-    .set({ payload: sql`${jobs.payload} || jsonb_build_object(${PUBLISH_WAIT_KEY}::text, ${value}::jsonb)` })
-    .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running")));
+  await run.writePayloadKey(PUBLISH_WAIT_KEY, { since: wait.since.toISOString(), requests: wait.requests });
 }
 
 async function clearWait(run: JobRun): Promise<void> {
-  await run.deps.db
-    .update(jobs)
-    .set({ payload: sql`${jobs.payload} - ${PUBLISH_WAIT_KEY}::text` })
-    .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running")));
+  await run.writePayloadKey(PUBLISH_WAIT_KEY, undefined);
 }
 
 /** Envoi complet puis suivi. `counter` : compteur de demandes lu avant la liste. */
@@ -726,6 +719,7 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
   // T67 : lu AVANT la liste. Une demande arrivée ensuite sera renvoyée, avec son propre auteur.
   c.requestedBy = await currentRequester(run);
   // Une attente précédente ne vaut plus rien dès qu'un nouvel envoi commence.
+  // T125 : bail perdu → `JobLeaseLostError`, aucun envoi tant que l'ancienne attente reste écrite.
   await clearWait(run);
   await run.setSteps(stepsOf({ sent: "running" }), "sent");
   let entries: Entry[] | null;
@@ -746,6 +740,7 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
     }
     // Déjà dans Xibo (T58a, marque `PUBLISH_SENT_KEY`) : rien n'est renvoyé, même une liste
     // modifiée sans « Publier » ; la publication suit l'écran, comme ci-dessous.
+    // T125 : bail perdu → `JobLeaseLostError`, pas de suivi sans la marque.
     await saveSentMark(run, counter);
     entries = null;
   } else {
@@ -756,6 +751,7 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
       // T58a : la marque suit la dernière liste DEMANDÉE ; une autre vidéo demandée l'efface,
       // pour que son échec soit dit si le client est désactivé avant qu'elle parte.
       const sent = await requestedListSent(c, counter);
+      // T125 : bail perdu → `JobLeaseLostError`, ni changement de file ni suivi sans la marque à jour.
       await (sent ? saveSentMark(run, counter) : clearSentMark(run));
       if (!sent || (await isJobClientActive(run))) return toQueue({ step: "build", requests: counter ?? null });
       // Client désactivé, rien n'est fabriqué ni envoyé ; la liste demandée est déjà
@@ -787,6 +783,7 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
     if (await isJobClientActive(run)) {
       // T77a : réactivé pendant ces lectures. La liste demandée n'est plus dans Xibo :
       // la marque ne vaut plus rien, la fabrication reprend et la liste part en entier.
+      // T125 : bail perdu → `JobLeaseLostError`, pas de changement de file avec la marque encore posée.
       await clearSentMark(run);
       return toQueue({ step: "build", requests: counter ?? null });
     }
@@ -795,6 +792,7 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
   await xibo.collectNow(groupId);
   await savePublishedSnapshot(c, entries, counter);
   const since = deps.now();
+  // T125 : bail perdu → `JobLeaseLostError`, pas de suivi (ni capture) sans l'attente écrite.
   await startWait(run, { since, requests: counter });
   return followDownload(c, since, true, entries === null);
 }
@@ -820,6 +818,7 @@ async function followDownload(c: Ctx, since: Date, justSent: boolean, followOnly
     const display = await readDisplay(xibo, screen.xiboDisplayId);
     if (!online(run, display)) {
       // À son retour, l'envoi est refait en entier.
+      // T125 : bail perdu → `JobLeaseLostError` (la tâche est à un autre worker, qui décide).
       await clearWait(run);
       await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "waiting" }), "downloaded");
       return { status: "waiting", message: PUBLISH_OFFLINE };
@@ -828,6 +827,7 @@ async function followDownload(c: Ctx, since: Date, justSent: boolean, followOnly
     const now = deps.now().getTime();
     if (now >= deadline) {
       // Le nouvel essai refait l'envoi et repart d'une attente neuve.
+      // T125 : bail perdu → `JobLeaseLostError` (la tâche est à un autre worker, qui décide).
       await clearWait(run);
       await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "failed" }), null);
       throw new JobRetryableError(PUBLISH_DOWNLOAD_TIMEOUT);
@@ -846,6 +846,7 @@ async function followDownload(c: Ctx, since: Date, justSent: boolean, followOnly
   if (!followOnly && !(await isJobClientActive(run))) {
     // T117 : désactivé pendant l'attente (sur place, ou depuis la lecture de la reprise) ;
     // la liste est dans Xibo et l'écran l'a téléchargée : seule la capture n'est pas prise.
+    // T125 : bail perdu → `JobLeaseLostError` (la tâche est à un autre worker, qui décide).
     await clearWait(run);
     return stoppedClientInactive(run, { sent: "succeeded", downloaded: "succeeded", confirmed: "failed" });
   }
@@ -904,6 +905,7 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
       const wait = storedWait(run);
       if (wait && !(await isJobClientActive(run))) {
         // Ni nouvel envoi, ni capture ; ses écrans sont coupés par leurs propres tâches (T32).
+        // T125 : bail perdu → `JobLeaseLostError` (la tâche est à un autre worker, qui décide).
         await clearWait(run);
         return stoppedClientInactive(run, { sent: "succeeded", downloaded: "failed" });
       }
@@ -916,6 +918,7 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
         return stoppedClientInactive(run, { sent: "failed" });
       }
       // T118 : après ce contrôle (il lit la marque prise avec la tâche).
+      // T125 : bail perdu → `JobLeaseLostError`, pas de passage avec la marque périmée encore posée.
       await clearStaleBuildMark(run);
       const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
       const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId, options, loopId: null, skipLoop: false, requestedBy: null };

@@ -27,15 +27,13 @@ import {
   RECONCILE_XIBO_FAILED,
   type ReconcileCheckResult,
 } from "@/server/admin/reconcile-check";
-import { alerts, jobs } from "@/server/db/schema";
+import { alerts } from "@/server/db/schema";
 import { isScreenBusy, reconcileScreens, resolveAlertsOfReleasedScreens } from "../reconcile";
 import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 
 async function finish(run: JobRun, result: ReconcileCheckResult): Promise<JobOutcome> {
-  await run.deps.db
-    .update(jobs)
-    .set({ payload: sql`${jobs.payload} || jsonb_build_object(${RECONCILE_RESULT_KEY}::text, ${JSON.stringify(result)}::jsonb)` })
-    .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running")));
+  // T125 : seulement si le bail est à nous ; perdu → `JobLeaseLostError`, jamais « réussie » sans résultat.
+  await run.writePayloadKey(RECONCILE_RESULT_KEY, result);
   return { status: "succeeded" };
 }
 
