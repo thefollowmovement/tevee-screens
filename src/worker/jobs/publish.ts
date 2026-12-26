@@ -107,6 +107,15 @@ function stepsOf(statuses: Statuses): JobStep[] {
   return PUBLISH_STEPS.map((s) => ({ key: s.key, label: s.label, status: statuses[s.key] ?? "pending" }));
 }
 
+/**
+ * Client désactivé (T32, T50, T54, T117) : publication arrêtée, sans alerte (c'est l'équipe
+ * Tevee qui l'a voulu) ; `statuses` : étapes affichées (« Envoyée » réussie si la liste est dans Xibo).
+ */
+async function stoppedClientInactive(run: JobRun, statuses: Statuses): Promise<JobOutcome> {
+  await run.setSteps(stepsOf(statuses), null);
+  return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
+}
+
 interface Entry {
   item: ScreenItem;
   media: Media;
@@ -241,14 +250,19 @@ async function mediaReady<T>(e: Entry, work: () => Promise<T>): Promise<T> {
  * Renvoie le nombre d'écritures envoyées (0 = rien à changer).
  * T58a : la marque « liste dans Xibo » est effacée juste avant la première
  * écriture, quelle qu'elle soit (rien à changer : elle reste).
+ * T117 : `beforeWrite` remplace ce geste (`requestedListInXibo` : refus de toute écriture).
  */
-async function syncPlaylist(c: Ctx, entries: Entry[]): Promise<number> {
+async function syncPlaylist(c: Ctx, entries: Entry[], beforeWrite?: () => Promise<void>): Promise<number> {
   const { playlistId } = c;
   let markCleared = false;
-  const xibo = guardXiboWrites(c.xibo, async () => {
-    if (!markCleared) await clearSentMark(c.run);
-    markCleared = true;
-  });
+  const xibo = guardXiboWrites(
+    c.xibo,
+    beforeWrite ??
+      (async () => {
+        if (!markCleared) await clearSentMark(c.run);
+        markCleared = true;
+      }),
+  );
   const initial = await readPlaylist(xibo, playlistId);
   if (!initial) {
     throw new ManualInterventionError(
@@ -449,6 +463,34 @@ async function publishedListInXibo(c: Ctx): Promise<boolean> {
   const missing = await publishedXiboMedia(run, await run.data.screens.get(run.access, screen.id));
   for (const widget of playlist.widgets ?? []) takePublished(missing, widget);
   return missing.length === 0;
+}
+
+/** T117 : écriture refusée pendant la comparaison en lecture seule. */
+class WouldWriteError extends Error {
+  override name = "WouldWriteError";
+}
+
+/**
+ * T117 : client désactivé, sans marque `PUBLISH_SENT_KEY` pour cette demande. La
+ * playlist Xibo est-elle déjà exactement la liste demandée ? (Envoi complet d'un
+ * passage précédent dont collectNow, ou la réponse d'un ajout, s'est perdu.) Même
+ * diff que l'envoi (`syncPlaylist`), en LECTURE SEULE : toute écriture dans Xibo est
+ * refusée avant de partir, la marque n'est pas touchée. Il faudrait écrire, une
+ * vidéo à fabriquer, un média pas prêt, une lecture impossible : non.
+ * Seule écriture possible, en base : le numéro d'un widget retrouvé (comme à l'envoi).
+ */
+async function requestedListInXibo(c: Ctx, counter: unknown): Promise<boolean> {
+  const refuse = async () => {
+    throw new WouldWriteError();
+  };
+  const readOnly: Ctx = { ...c, xibo: guardXiboWrites(c.xibo, refuse), loopId: null };
+  try {
+    const entries = await readEntries(readOnly);
+    await chooseVideoLoop(readOnly, entries, counter);
+    return (await syncPlaylist(readOnly, entries, refuse)) === 0;
+  } catch {
+    return false;
+  }
 }
 
 const loneVideo = (entries: Entry[]): Entry | null =>
@@ -656,8 +698,14 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
     // Liste demandée pas encore dans Xibo : arrêtée, « Envoyée » en échec, sans alerte.
     const sent = await requestedListSent(c, counter);
     if (!sent) {
-      await run.setSteps(stepsOf({ sent: "failed" }), null);
-      return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
+      // Sans marque, si un passage précédent a commencé un envoi, la playlist est relue sans rien
+      // écrire : liste déjà dans Xibo → « Envoyée » réussie. Xibo n'est pas appelé si aucun envoi
+      // n'a commencé, ni si une marque existe : rien n'a été écrit depuis l'envoi qu'elle désigne,
+      // la playlist est donc cette liste-là, qui n'est pas la liste demandée.
+      const started = run.job.steps.some((s) => s.key === "sent" && s.status !== "pending");
+      const unmarked = sentMark(await currentPayload(run)) === null;
+      const inXibo = started && unmarked && (await requestedListInXibo(c, counter));
+      return stoppedClientInactive(run, inXibo ? { sent: "succeeded", downloaded: "failed" } : { sent: "failed" });
     }
     // Déjà dans Xibo (T58a, marque `PUBLISH_SENT_KEY`) : rien n'est renvoyé, même une liste
     // modifiée sans « Publier » ; la publication suit l'écran, comme ci-dessous.
@@ -705,8 +753,7 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
       await clearSentMark(run);
       return toQueue({ step: "build" });
     }
-    await run.setSteps(stepsOf({ sent: "failed" }), null);
-    return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
+    return stoppedClientInactive(run, { sent: "failed" });
   }
   await xibo.collectNow(groupId);
   await savePublishedSnapshot(c, entries, counter);
@@ -763,8 +810,7 @@ async function followDownload(c: Ctx, since: Date, justSent: boolean, followOnly
     // T117 : désactivé pendant l'attente (sur place, ou depuis la lecture de la reprise) ;
     // la liste est dans Xibo et l'écran l'a téléchargée : seule la capture n'est pas prise.
     await clearWait(run);
-    await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "succeeded", confirmed: "failed" }), null);
-    return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
+    return stoppedClientInactive(run, { sent: "succeeded", downloaded: "succeeded", confirmed: "failed" });
   }
   // Étape 3 : capture plus récente que l'envoi.
   await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "succeeded", confirmed: "running" }), "confirmed");
@@ -822,14 +868,12 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
       if (wait && !(await isJobClientActive(run))) {
         // Ni nouvel envoi, ni capture ; ses écrans sont coupés par leurs propres tâches (T32).
         await clearWait(run);
-        await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "failed" }), null);
-        return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
+        return stoppedClientInactive(run, { sent: "succeeded", downloaded: "failed" });
       }
       // T54 : même règle pour une publication passée par la file vidéo (l'arrêt des écrans a pu être fait pendant ce temps).
       // T58a : sauf si sa liste est déjà dans Xibo : elle attend l'écran comme toute autre publication.
       if (job.payload[PUBLISH_VIDEO_KEY] !== undefined && !sentMark(job.payload) && !(await isJobClientActive(run))) {
-        await run.setSteps(stepsOf({ sent: "failed" }), null);
-        return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
+        return stoppedClientInactive(run, { sent: "failed" });
       }
       const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
       const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId, options, loopId: null, skipLoop: false, requestedBy: null };

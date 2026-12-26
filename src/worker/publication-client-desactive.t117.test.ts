@@ -13,6 +13,7 @@ import { createDataAccess, NotFoundError, type AccessContext, type DataAccess } 
 import { alerts, jobs, media, screenItems, screens } from "@/server/db/schema";
 import { addScreenItem, getPublicationState, removeScreenItem, requestPublish } from "@/server/publish";
 import { assignScreen } from "@/server/screens/assignment";
+import { XiboUnavailableError } from "@/server/xibo";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { PUBLISH_CLIENT_INACTIVE, PUBLISH_DOWNLOAD_TIMEOUT, PUBLISH_WAIT_KEY } from "./jobs/publish";
 import { PUBLISH_SENT_KEY, type JobQueue } from "./jobs/queues";
@@ -283,6 +284,78 @@ describe("T117 : client désactivé avant un nouvel envoi, attente effacée ou j
     expect((await readExpected(b.handle.db, b.ids.screen1, b.deps.now()))?.publishedItems).toMatchObject([
       { xiboMediaId: second.xiboMediaId },
     ]);
+  });
+});
+
+describe("T117, tour 2 : envoi d'un passage précédent sans marque, client désactivé avant le nouvel essai", () => {
+  /** Écran 1 de A en ligne, `names` demandés ; `assign` remplace l'ajout dans Xibo (n° d'appel, original). */
+  async function failedPass(names: string[], assign: (call: number, orig: () => Promise<unknown>) => Promise<unknown>) {
+    await prepare(b.ids.screen1, b.ids.A, "Vitrine");
+    const images: Awaited<ReturnType<typeof makeImage>>[] = [];
+    for (const name of names) {
+      const image = await makeImage(b.ids.A, name);
+      await addScreenItem(b.ctx.a, b.ids.screen1, { mediaId: image.id }, data);
+      images.push(image);
+    }
+    const { job: j } = await requestPublish(b.ctx.a, b.ids.screen1, data);
+    const orig = b.deps.xibo.assignMediaToPlaylist.bind(b.deps.xibo);
+    let call = 0;
+    const spy = vi
+      .spyOn(b.deps.xibo, "assignMediaToPlaylist")
+      .mockImplementation(async (...args) => (await assign((call += 1), () => orig(...args))) as Awaited<ReturnType<typeof orig>>);
+    expect(await run("general")).toBe(true);
+    spy.mockRestore();
+    expect(await job(j.id)).toMatchObject({ status: "pending", attempts: 1 });
+    expect((await job(j.id)).payload).not.toHaveProperty(PUBLISH_SENT_KEY);
+    advance(1_000);
+    await setActive(false);
+    return { images, jobId: j.id, from: b.mock.requests().length };
+  }
+
+  /** Le nouvel essai passe seul (plus ancien que l'arrêt de l'écran) : il n'écrit rien dans Xibo. */
+  async function stopped(jobId: string, from: number) {
+    expect(await run("general")).toBe(true);
+    expect(await job(jobId)).toMatchObject({ status: "failed", error: PUBLISH_CLIENT_INACTIVE });
+    expect(since(from, WRITE)).toEqual([]);
+    await drain();
+    await recheck();
+    expect(await job(jobId)).toMatchObject({ status: "failed", error: PUBLISH_CLIENT_INACTIVE });
+    expect(await alertsOf(jobId)).toEqual([]);
+    // (L'arrêt de l'écran, lui, peut nettoyer la liste : règle T60, hors de cette tâche.)
+    expect(since(from, CAPTURE)).toEqual([]);
+    expect(await getPublicationState(b.ctx.a, b.ids.screen1, data)).toMatchObject(INTERRUPTED);
+  }
+
+  it("réponse perdue sur l'ajout (fait dans Xibo) : la playlist relue sans rien écrire est la liste demandée, « Envoyée » réussie", async () => {
+    const { images, jobId, from } = await failedPass(["premiere.png"], async (_call, orig) => {
+      await orig();
+      throw new XiboUnavailableError("Réponse perdue");
+    });
+    expect(await inXibo(b.ids.screen1)).toEqual([images[0]!.xiboMediaId]);
+    await stopped(jobId, from);
+    expect(await stepsOf(b.ctx.a, b.ids.screen1)).toEqual(["done", "failed", "todo"]);
+    expect(await inXibo(b.ids.screen1)).toEqual([images[0]!.xiboMediaId]);
+  });
+
+  it("liste à moitié écrite (panne au 2e ajout) : rien n'est complété, « Envoyée » en échec", async () => {
+    const { images, jobId, from } = await failedPass(["premiere.png", "seconde.png"], async (call, orig) => {
+      if (call === 2) throw new XiboUnavailableError("Xibo en panne");
+      return orig();
+    });
+    expect(await inXibo(b.ids.screen1)).toEqual([images[0]!.xiboMediaId]);
+    await stopped(jobId, from);
+    expect(await stepsOf(b.ctx.a, b.ids.screen1)).toEqual(["failed", "todo", "todo"]);
+    expect(await inXibo(b.ids.screen1)).toEqual([images[0]!.xiboMediaId]);
+  });
+
+  it("Xibo illisible au moment de la relecture : « Envoyée » en échec, rien n'est écrit", async () => {
+    const { jobId, from } = await failedPass(["premiere.png"], async (_call, orig) => {
+      await orig();
+      throw new XiboUnavailableError("Réponse perdue");
+    });
+    b.mock.control({ type: "http", path: "/api/playlist", status: 500, times: 1 });
+    await stopped(jobId, from);
+    expect(await stepsOf(b.ctx.a, b.ids.screen1)).toEqual(["failed", "todo", "todo"]);
   });
 });
 
