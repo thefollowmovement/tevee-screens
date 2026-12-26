@@ -434,7 +434,7 @@ describe("QA T58a : page de l'écran, client désactivé pendant l'attente de l'
     await requestPublish(b.ctx.a, b.ids.screen1, data);
     advance(b.deps.config.waitingRecheckMs + 1_000);
     await run("general");
-    expect((await job(jobId)).payload[PUBLISH_VIDEO_KEY]).toEqual({ step: "build" });
+    expect((await job(jobId)).payload[PUBLISH_VIDEO_KEY]).toEqual({ step: "build", requests: 1 });
     await killedWhileRunning(jobId);
     await setActive(false);
     expect(await queuesOf(jobId)).toEqual(["video"]);

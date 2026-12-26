@@ -34,6 +34,8 @@
 // Là, `videoPass` fabrique, envoie et enregistre la version longue, sans rien
 // écrire sur l'écran, puis rend la tâche à la file générale, qui publie. Un seul
 // passage par vidéo et par demande : s'il n'a rien donné, l'original est publié.
+// T118 : la marque « à fabriquer » retient le compteur de demandes ; une nouvelle
+// demande arrivée pendant l'attente rend la tâche à la file générale, qui relit la liste.
 //
 // T58a (queues.ts, `PUBLISH_SENT_KEY`) : la tâche garde la marque « la liste est
 // dans Xibo », écrite avec l'instantané publié et effacée juste avant la première
@@ -398,6 +400,30 @@ interface VideoPassDone {
   requests: unknown;
 }
 
+/**
+ * T54 / T118 : marque « à fabriquer » (`PUBLISH_VIDEO_KEY`) : la tâche passe dans la
+ * file vidéo pour ces demandes (compteur lu avant la liste, null si absent).
+ */
+interface VideoPassBuild {
+  step: "build";
+  requests: unknown;
+}
+
+/**
+ * T118 : marque « à fabriquer » vue par la file générale : périmée (une demande est
+ * arrivée pendant l'attente, sinon la file vidéo l'aurait prise). Effacée dès le
+ * début du passage, pour que la tâche en cours ne change pas de file (clause
+ * `running` de queues.ts) ; la liste relue décide ensuite (`chooseVideoLoop`).
+ */
+async function clearStaleBuildMark(run: JobRun): Promise<void> {
+  const raw = run.job.payload[PUBLISH_VIDEO_KEY];
+  if (run.queue !== "general" || raw === null || typeof raw !== "object" || (raw as { step?: unknown }).step !== "build") return;
+  await run.deps.db
+    .update(jobs)
+    .set({ payload: sql`${jobs.payload} - ${PUBLISH_VIDEO_KEY}::text` })
+    .where(and(eq(jobs.id, run.job.id), eq(jobs.status, "running")));
+}
+
 /** Passage par la file vidéo déjà terminé pour cette tâche, ou null. */
 function videoPassDone(run: JobRun): VideoPassDone | null {
   const raw = run.job.payload[PUBLISH_VIDEO_KEY];
@@ -564,7 +590,7 @@ async function videoPass(c: Ctx): Promise<JobOutcome> {
 }
 
 /** Change la tâche de file (T54) : reprise immédiate, aucun essai compté. */
-function toQueue(value: { step: "build" } | VideoPassDone): JobOutcome {
+function toQueue(value: VideoPassBuild | VideoPassDone): JobOutcome {
   return {
     status: "waiting",
     message: PUBLISH_PREPARING_VIDEO,
@@ -729,7 +755,7 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
       // pour que son échec soit dit si le client est désactivé avant qu'elle parte.
       const sent = await requestedListSent(c, counter);
       await (sent ? saveSentMark(run, counter) : clearSentMark(run));
-      if (!sent || (await isJobClientActive(run))) return toQueue({ step: "build" });
+      if (!sent || (await isJobClientActive(run))) return toQueue({ step: "build", requests: counter ?? null });
       // Client désactivé, rien n'est fabriqué ni envoyé ; la liste demandée est déjà
       // dans Xibo : on suit seulement l'écran. Réactivé, la fabrication reprend si besoin.
       entries = null;
@@ -760,7 +786,7 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
       // T77a : réactivé pendant ces lectures. La liste demandée n'est plus dans Xibo :
       // la marque ne vaut plus rien, la fabrication reprend et la liste part en entier.
       await clearSentMark(run);
-      return toQueue({ step: "build" });
+      return toQueue({ step: "build", requests: counter ?? null });
     }
     return stoppedClientInactive(run, { sent: "failed" });
   }
@@ -887,6 +913,8 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
       if (videoPending && !sentMark(job.payload) && !(await isJobClientActive(run))) {
         return stoppedClientInactive(run, { sent: "failed" });
       }
+      // T118 : après ce contrôle (il lit la marque prise avec la tâche).
+      await clearStaleBuildMark(run);
       const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
       const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId, options, loopId: null, skipLoop: false, requestedBy: null };
       if (run.queue === "video") return videoPass(c);
