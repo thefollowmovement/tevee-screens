@@ -51,16 +51,22 @@ async function tap(page: Page, info: TestInfo, at: { x: number; y: number }, ran
 
 /**
  * Double appui au milieu du bouton (ou à l'endroit `spot`, de 0 à 1). `between` : ce qui doit être affiché avant
- * le second appui à la souris (réponse du serveur arrivée) ; au doigt, 200 ms.
+ * le second appui à la souris (réponse du serveur arrivée), avec le point visé ; au doigt, 200 ms.
  */
-async function pressTwice(page: Page, info: TestInfo, target: Locator, between?: () => Promise<void>, spot = { x: 0.5, y: 0.5 }) {
+async function pressTwice(
+  page: Page,
+  info: TestInfo,
+  target: Locator,
+  between?: (at: { x: number; y: number }) => Promise<void>,
+  spot = { x: 0.5, y: 0.5 },
+) {
   // Nouvelle série, même juste après un autre appui.
   await page.waitForTimeout(700);
   await target.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const box = (await target.boundingBox())!;
   const at = { x: box.x + box.width * spot.x, y: box.y + box.height * spot.y };
   await tap(page, info, at, 1);
-  if (between) await (onPhone(info) ? page.waitForTimeout(200) : between());
+  if (between) await (onPhone(info) ? page.waitForTimeout(200) : between(at));
   await tap(page, info, at, 2);
   await page.waitForTimeout(700);
   await page.waitForLoadState("networkidle");
@@ -206,7 +212,13 @@ test("T57 campagnes : double appui sur « Dupliquer » — une seule copie", asy
   const lines = page.getByTestId("campagne");
   const count = await lines.count();
   const sent = countActions(page);
-  await pressTwice(page, info, page.getByRole("button", { name: "Dupliquer « Dîner »", exact: true }), () => expect(lines).toHaveCount(count + 1));
+  await pressTwice(page, info, page.getByRole("button", { name: "Dupliquer « Dîner »", exact: true }), async (at) => {
+    await expect(lines).toHaveCount(count + 1);
+    // La copie est ajoutée : un bouton « Dupliquer » doit encore se trouver sous le second appui, sinon ce test ne
+    // pourrait plus voir une seconde copie (il échoue alors ici, voir scripts/e2e-double-clic.ts).
+    const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label") ?? "", at);
+    expect(under, "bouton sous le second appui, une fois la copie ajoutée").toMatch(/^Dupliquer « /);
+  });
   await expect(lines).toHaveCount(count + 1);
   expect(sent()).toBe(1);
   await page.context().close();
