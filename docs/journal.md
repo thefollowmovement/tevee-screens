@@ -2,6 +2,24 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-26 03:05 — Session automatique
+- Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T54 — reprises » : deux points encore vrais → **T118** et **T119**. Un autre point avait déjà été réglé par T58a ; le dernier (« une seule vidéo préparée à la fois ») n'est pas un défaut, seulement à observer sur le vrai serveur.
+- Tickets fusionnés (2) :
+  - **T118** (commit de fusion f029e305), en 2 tours. **Une publication qui attend son tour pour préparer une vidéo n'attend plus pour rien.** Avant : si un commerçant publiait une vidéo seule pendant qu'une autre vidéo (d'un autre client) se préparait, puis remplaçait sa vidéo par des images et republiait, sa publication attendait quand même la fin de l'autre vidéo. Maintenant, sa nouvelle demande passe tout de suite. S'il remet une vidéo seule, elle reprend sa place dans la file des vidéos, une seule fois.
+    - Tour 1 : le relecteur a demandé un test de plus (client désactivé à ce moment-là : la page doit dire « échec » pour l'envoi). Tour 2 : ajouté, rien d'autre à changer.
+    - 3 anciens tests attendaient l'ancienne forme exacte d'une marque interne : seule cette valeur a changé (une information en plus), relu.
+  - **T119** (commit de fusion 7f9f3374), en 1 tour. **La « version longue » d'une vidéo n'est plus envoyée à Xibo si la vidéo ne sert plus.** Avant : si le commerçant remplaçait sa vidéo pendant les minutes de préparation, la version longue partait quand même dans la médiathèque Xibo, puis était effacée plus tard. Maintenant, juste avant l'envoi, on vérifie qu'un écran, une diffusion express ou une campagne du client en a encore besoin ; sinon rien n'est envoyé et la nouvelle liste est publiée normalement. Choix de l'équipe : une diffusion express annulée pendant la préparation ne compte plus.
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** pour les deux. Suite complète verte sur les deux tickets réunis (1 041 fichiers, 19 270 tests). Sur le code final, les 31 fichiers concernés (dont les 41 nouveaux tests de la QA) relancés verts. Lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises : (équipe) quand une publication revient dans la file générale avec une marque « à préparer » périmée, celle-ci est effacée au début du passage. (Équipe, acceptée par le Chef) avant l'envoi d'une version longue, une diffusion express ne compte que si elle est « en attente » ou « en cours ». Détails dans `docs/decisions.md` (T118, T119) ; remarques non bloquantes dans les sections « T118 — reprises » et « T119 — reprises » du backlog.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Client A : mettre une vidéo seule sur un écran et cliquer « Publier » pendant qu'une longue vidéo d'un client B se prépare (« Préparation de la vidéo »). Avant la fin de cette préparation, remplacer la vidéo de A par une image et republier : l'image doit arriver sur l'écran de A sans attendre la fin de la vidéo de B.
+  2. Même départ, mais remplacer par une autre vidéo seule : une seule version longue (nom en « -boucle ») doit apparaître dans la médiathèque Xibo de A, puis passer à l'écran.
+  3. Remplacer une vidéo seule par une image pendant sa propre préparation (prendre une vidéo assez longue) : aucune nouvelle « -boucle » ne doit apparaître dans la médiathèque du client, et l'écran montre l'image.
+  4. Même vidéo seule sur deux écrans du même client, en changer un pendant la préparation : la version longue doit bien arriver sur l'autre écran.
+  5. Annuler une diffusion express vidéo pendant sa préparation : rien de nouveau dans la médiathèque.
+- Prochain ticket : toujours aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T63 et T65 — reprises ».
+
 ## 2026-12-26 00:05 — Session automatique
 - Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T50 — reprises » : un seul point encore vrai → **T117**. Le message « publication interrompue » était déjà neutre depuis T59, et les deux derniers points avaient été traités par T54.
 - Tickets fusionnés (1) :
