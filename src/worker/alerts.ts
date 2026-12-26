@@ -371,12 +371,13 @@ export async function openJobFailedAlert(
  * même écran du même client, sont résolues. Une suppression de média réussie
  * résout aussi les alertes d'envoi de ce média. Campagne et diffusion express
  * (T14j) : même règle avec la même campagne / la même diffusion, sauf pour un
- * retrait après échec (`afterFailure`) : la diffusion reste « en échec », il
- * ne ferme que les alertes des retraits après échec (la sienne et, T89, celles
- * d'avant), jamais celle du lancement. Nouvel essai automatique d'un retrait (T53) :
- * il n'a pas d'alerte à lui, il ferme celles des retraits ratés avant lui (et,
- * si la diffusion n'est pas « en échec », toutes celles de la diffusion). Ne
- * lève jamais d'erreur.
+ * retrait après échec (`afterFailure`) : il ferme les alertes des retraits
+ * après échec (la sienne et, T89, celles d'avant) ; si la diffusion est « en
+ * échec », jamais celle du lancement, qui reste à traiter. Nouvel essai
+ * automatique d'un retrait (T53) : il n'a pas d'alerte à lui, il ferme celles
+ * des retraits ratés avant lui. Pour les deux, si la diffusion n'est pas « en
+ * échec » (annulée : arrêt du commerçant ou client désactivé), toutes celles de
+ * la diffusion (T130 pour le retrait après échec). Ne lève jamais d'erreur.
  */
 export async function resolveJobAlerts(
   deps: Pick<AlertDeps, "db" | "logger" | "now">,
@@ -389,7 +390,7 @@ export async function resolveJobAlerts(
     const sameClient = job.clientId ? eq(alerts.clientId, job.clientId) : sql`${alerts.clientId} IS NULL`;
     const subjectKey = SYNC_SUBJECT_KEYS.get(job.type);
     const sameSubject = subjectKey
-      ? syncSubjectCondition(job, subjectKey, safeId(payload[subjectKey]), payload)
+      ? syncSubjectCondition(job, subjectKey, safeId(payload[subjectKey]), payload, true)
       : mediaId
       ? and(
           sql`${alerts.details} ->> 'mediaId' = ${mediaId}`,
@@ -422,13 +423,16 @@ export async function resolveJobAlerts(
  * tâche (`details.jobId`). `undefined` (rien d'autre que la tâche elle-même)
  * sans identifiant valide. Retrait après échec : seulement les alertes d'autres
  * retraits après échec (T89), ou, pour un nouvel essai automatique (T53), aussi
- * toutes celles d'une diffusion qui n'est pas « en échec » (`resolveJobAlerts`).
+ * toutes celles d'une diffusion qui n'est pas « en échec ». T130 : de même pour
+ * un retrait après échec qui réussit (`resolving`, depuis `resolveJobAlerts`) ;
+ * la recherche d'une alerte déjà ouverte avant d'en créer une ne change pas.
  */
 function syncSubjectCondition(
   job: Pick<Job, "type">,
   key: "campaignId" | "broadcastId",
   subjectId: string | undefined,
   payload: Record<string, unknown>,
+  resolving = false,
 ): SQL | undefined {
   if (!subjectId) return undefined;
   const express = job.type === "sync_express";
@@ -436,7 +440,7 @@ function syncSubjectCondition(
   const afterFailure = express && payload[EXPRESS_AFTER_FAILURE_KEY] === true;
   const ofRemoval = sql`EXISTS (SELECT 1 FROM ${jobs} j WHERE j.id = ${alerts.details} ->> 'jobId'
       AND j.payload ->> ${EXPRESS_AFTER_FAILURE_KEY}::text = 'true')`;
-  const removalAlert = autoRetry
+  const removalAlert = autoRetry || (afterFailure && resolving)
     ? or(ofRemoval, sql`EXISTS (SELECT 1 FROM ${expressBroadcasts} b WHERE b.id = ${subjectId} AND b.status <> 'failed')`)
     : afterFailure
       ? ofRemoval
