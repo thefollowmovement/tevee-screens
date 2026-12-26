@@ -23,6 +23,8 @@
 // T54 (deux files, ./queues.ts) : `findVideoLoop` (retrouver) est rapide et sert
 // dans la file générale ; `ensureVideoLoop` (retrouver, sinon fabriquer) peut
 // durer des minutes : file vidéo seulement (ou boucle sans files, dans les tests).
+// T119 : dans la file vidéo, la version longue fabriquée n'est envoyée que si
+// elle sert encore (même règle que le ménage, `mediaNeedingLoop`).
 //
 // Toutes les écritures Xibo passent par le client protégé de la tâche de
 // publication (`guardXiboWrites` : l'écran doit toujours appartenir au client).
@@ -231,13 +233,28 @@ async function buildLoopFile(
   }
 }
 
-/** Faut-il encore envoyer la version longue ? Non si la vidéo a été supprimée, ou le client désactivé, pendant la fabrication. */
-async function stillUseful(run: JobRun, media: Media): Promise<boolean> {
+/**
+ * Faut-il encore envoyer la version longue (file vidéo, après la fabrication :
+ * d'autres tâches et le commerçant ont pu agir pendant ces minutes) ? Renvoie
+ * null si oui, sinon la raison (journal du worker) :
+ *   - vidéo supprimée, ou client désactivé ;
+ *   - T119 : elle ne sert plus (liste de l'écran changée, diffusion express
+ *     annulée ou remplacée…), avec la règle du ménage (`mediaNeedingLoop`
+ *     pour le client du média, `beforeUpload`).
+ * Une erreur de lecture de la base remonte (jamais d'envoi ni d'abandon au hasard).
+ */
+async function notSentReason(run: JobRun, media: Media): Promise<string | null> {
   const [row] = await run.deps.db
     .select({ deletingAt: mediaTable.deletingAt })
     .from(mediaTable)
     .where(mediaRow(media));
-  return row !== undefined && row.deletingAt === null && (await isJobClientActive(run));
+  if (row === undefined || row.deletingAt !== null || !(await isJobClientActive(run))) {
+    return "vidéo supprimée ou client désactivé pendant la fabrication";
+  }
+  if (!(await mediaNeedingLoop(run, media.clientId, undefined, true)).has(media.id)) {
+    return "vidéo plus utilisée seule (écran, diffusion express ou campagne) après la fabrication";
+  }
+  return null;
 }
 
 /**
@@ -288,6 +305,12 @@ export async function findVideoLoop(
  * recherche par nom stable (envoi dont la réponse s'est perdue), sinon envoi.
  * Une erreur de Xibo (injoignable…) remonte telle quelle : la publication suit
  * sa règle habituelle (nouvel essai).
+ *
+ * File vidéo : juste avant l'envoi, rien n'est envoyé (null, fichier fabriqué
+ * supprimé) si la vidéo a été supprimée, le client désactivé, ou (T119) si la
+ * version longue ne sert plus (`notSentReason`). La tâche suit son chemin
+ * habituel : la publication publie la liste ACTUELLE de l'écran, une diffusion
+ * express ou une campagne garde l'original.
  */
 export async function ensureVideoLoop(
   run: JobRun,
@@ -307,9 +330,10 @@ export async function ensureVideoLoop(
   if (file === null) return null;
   let id: number;
   try {
-    // File vidéo : d'autres tâches ont pu passer pendant ces minutes.
-    if (run.queue === "video" && !(await stillUseful(run, media))) {
-      logger.info(`Média ${media.id}\u00a0: vidéo supprimée ou client désactivé pendant la fabrication, version longue non envoyée.`);
+    // File vidéo : d'autres tâches ont pu passer pendant ces minutes (T119 : la vidéo sert-elle encore ?).
+    const reason = run.queue === "video" ? await notSentReason(run, media) : null;
+    if (reason !== null) {
+      logger.info(`Média ${media.id}\u00a0: ${reason}, version longue non envoyée.`);
       return null;
     }
     const folder = await findOrCreateClientFolder(xibo, media.clientId);
@@ -375,8 +399,20 @@ export interface CurrentScreenList {
  * programmée, terminée, en cours de suppression (son contenu reste dans Xibo
  * jusqu'à la suppression de la ligne) — par sa liste DEMANDÉE ou par le
  * contenu ENREGISTRÉ dans Xibo (`xibo_content_key` d'un seul média).
+ *
+ * T119, `beforeUpload` (vérification avant l'envoi d'une version longue toute
+ * neuve, jamais pour le ménage) : une diffusion express ne compte que si elle
+ * est en attente ou en cours. Une diffusion annulée ou remplacée, encore
+ * enregistrée dans Xibo, montre l'original et ne passera jamais à la version
+ * longue (son prochain passage la retire) ; rien dans Xibo ne peut se servir
+ * d'une version longue pas encore envoyée. Le reste de la règle est le même.
  */
-async function mediaNeedingLoop(run: JobRun, clientId: string, current?: CurrentScreenList): Promise<Set<string>> {
+async function mediaNeedingLoop(
+  run: JobRun,
+  clientId: string,
+  current?: CurrentScreenList,
+  beforeUpload = false,
+): Promise<Set<string>> {
   const { db } = run.deps;
   const needed = new Set<string>();
   const single = (list: readonly { mediaId: string; durationSeconds: number | null }[]) => {
@@ -384,15 +420,11 @@ async function mediaNeedingLoop(run: JobRun, clientId: string, current?: Current
     if (lone) needed.add(lone.mediaId);
   };
   if (current) single(current.list);
+  const onAir = inArray(expressBroadcasts.status, ["pending", "active"]);
   const express = await db
     .select({ mediaId: expressBroadcasts.mediaId })
     .from(expressBroadcasts)
-    .where(
-      and(
-        eq(expressBroadcasts.clientId, clientId),
-        or(inArray(expressBroadcasts.status, ["pending", "active"]), isNotNull(expressBroadcasts.xiboEventId)),
-      ),
-    );
+    .where(and(eq(expressBroadcasts.clientId, clientId), beforeUpload ? onAir : or(onAir, isNotNull(expressBroadcasts.xiboEventId))));
   for (const x of express) if (x.mediaId !== null) needed.add(x.mediaId);
   await campaignsNeedingLoop(run, clientId, single, needed);
   const rows = await db
