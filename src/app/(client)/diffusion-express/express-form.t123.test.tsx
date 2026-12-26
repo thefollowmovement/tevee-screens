@@ -9,6 +9,7 @@ import { cleanup, fireEvent, getDefaultNormalizer, render, screen } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate, type Locale } from "@/i18n";
+import { openAllDayLabel } from "@/server/express/closing-end";
 import { ExpressForm, type ExpressFormProps, type ExpressFormScreen } from "./express-form";
 
 const lancerDiffusion = vi.hoisted(() => vi.fn());
@@ -146,6 +147,7 @@ describe("T123 — écrans reliés mais aucun prêt : la raison n'est écrite qu
   it.each<[string, Restaurant, string]>([
     ["sans heure de fermeture", { ...BASTILLE, closingTime: null }, "Indiquez d'abord l'heure de fermeture de votre commerce."],
     ["déjà fermé", { ...BASTILLE, closingTime: "17:00" }, translate("fr", "express.alreadyClosed")],
+    ["ouvert 24 h/24", { ...BASTILLE, openAllDay: true }, openAllDayLabel("fr")],
   ])("un seul restaurant %s : sa propre raison reste sous l'option après un refus", async (_case, restaurant, own) => {
     lancerDiffusion.mockResolvedValue({ status: "error", message: "À corriger", errors: { screenIds: CHOOSE } });
     render(form([scr("Vitrine", "online", false)], [restaurant], false));

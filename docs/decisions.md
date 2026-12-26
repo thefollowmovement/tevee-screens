@@ -1608,8 +1608,8 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
 ## 2026-12-16 — T61 : dernières petites phrases inexactes
 - **Diffusion express, « Arrêter » et « Réessayer l'arrêt »** : même règle que les campagnes (T59), rien tant que la réponse à la nouvelle demande n'est pas là.
 - **Récapitulatif, « Remplacera la diffusion en cours sur… »** : chaque écran une seule fois, avec toutes ses diffusions (« Comptoir (« Café minute », « Cidre minute ») »). Les écrans qui ont les mêmes diffusions restent regroupés ; deux écrans différents du même nom restent deux écrans.
-- **Publication ratée ou interrompue** : « Vous pouvez réessayer avec « Publier sur l'écran » ». C'est le seul bouton qui relance une publication ; il est toujours là, même sans modification à publier, sauf pendant la question « Annuler les modifications ? » (le bouton est alors caché), qui se referme avec « Non, garder mes modifications ». Correction T123.
-- **Aucun écran relié** : la raison est écrite une seule fois, sous « Écrans » ; après un envoi refusé, ce même texte passe en rouge. « Jusqu'à la fermeture » grisée y renvoie pour les lecteurs d'écran, sans la répéter : seule exception à la règle « la raison est écrite sous l'option » (T51).
+- **Publication ratée ou interrompue** : « Vous pouvez réessayer avec « Publier sur l'écran » ». C'est le seul bouton qui relance une publication ; il est toujours là, même sans modification à publier, sauf pendant la question « Annuler … ? » (le bouton est alors caché). Correction T123.
+- **Aucun écran relié** : la raison est écrite une seule fois, sous « Écrans » ; après un envoi refusé, ce même texte passe en rouge. « Jusqu'à la fermeture » grisée y renvoie pour les lecteurs d'écran, sans la répéter. C'est l'une des deux exceptions à la règle « la raison est écrite sous l'option » (T51) ; l'autre est « aucun écran prêt » après un envoi refusé (T123).
 - **Arrêt de publication sans alerte** : un test (`src/server/publish/arrets-sans-alerte.t61.test.ts`) lit `src/worker/jobs/publish.ts` **et chaque module de `src/worker/` qu'il importe, de proche en proche** (depuis T124) et échoue si un `alert: false` a une raison absente de `STOPPED_WITHOUT_ALERT`. La raison doit être une constante de `src/server/publish/state.ts`.
 
 ## 2026-12-16 — T62 : « Aujourd'hui sur vos écrans »
@@ -2399,9 +2399,9 @@ Décision de Mehdi du 2026-12-24 (« oui pour Revérifier ») ; remplace le poin
 
 - **Aide « hors ligne »** (`express.offlineHelp`) : « Les écrans hors ligne ne sont pas cochés d'office : … » / « Offline screens aren't checked by default: … ». Elle parle de l'état à l'ouverture de la page, donc reste vraie quelles que soient les cases cochées ensuite. Règles d'affichage inchangées (T57/T59) : montrée seulement si un écran prêt hors ligne n'est pas coché, sinon cachée en gardant sa place.
 - **Aucun écran prêt, après refus** : comme le cas « aucun écran relié » (T61), l'option grisée renvoie à `champ-screenIds` (`aria-describedby`) sans répéter le texte, seulement quand sa raison est exactement ce texte (`reason === nothingToCheck`) **et** que l'erreur du champ « Écrans » est affichée. Avant tout envoi, rien ne change : la raison reste écrite sous l'option (règle T51). Un seul restaurant dont l'option a sa propre raison (heure de fermeture à indiquer, déjà fermé, 24 h/24) : cette raison reste sous l'option, elle est différente du texte du champ.
-- **Décision T61 corrigée** : le bouton « Publier sur l'écran » est caché pendant la question « Annuler les modifications ? ».
+- **Décision T61 corrigée** : le bouton « Publier sur l'écran » est caché pendant la question « Annuler … ? ».
 - **Limite** : aucune donnée e2e n'a d'écran prêt hors ligne ; vérifié par des tests de rendu du formulaire seulement.
-- **Tests** : `src/app/(client)/diffusion-express/express-form.t123.test.tsx`.
+- **Tests** : `src/app/(client)/diffusion-express/express-form.t123.test.tsx`, `src/app/(client)/diffusion-express/express-form.t123.qa.test.tsx`.
 
 ## 2026-12-26 — T124 : le contrôle « arrêt sans alerte » lit tout le code de la publication
 **Problème** (reprise T61) : `src/server/publish/arrets-sans-alerte.t61.test.ts` ne lisait que `src/worker/jobs/publish.ts` ; un `alert: false` ajouté dans un module que la publication utilise passait inaperçu.
