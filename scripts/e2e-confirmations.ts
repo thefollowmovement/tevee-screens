@@ -4,7 +4,8 @@
 // confirmation du commerçant (T55, e2e/confirmation-commercant.spec.ts).
 //
 // Contenu, par client : un écran préparé ; quatre campagnes en diffusion (la
-// mise à jour de la dernière, « Dîner », a échoué : e2e/double-clic-voisins, T57) ;
+// mise à jour de la dernière, « Dîner », a échoué ; e2e/double-clic-voisins, T57,
+// a ses propres données depuis T127 : scripts/e2e-double-clic.ts) ;
 // quatre visuels supprimables (dont un pas encore envoyé) et quatre visuels
 // utilisés ; trois diffusions express en cours et une dont l'arrêt a
 // échoué (« Réessayer l'arrêt »). Les parcours tournent sans worker.
