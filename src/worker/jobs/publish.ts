@@ -62,7 +62,7 @@ import {
   type PublishStepKey,
 } from "@/server/publish/state";
 import { isScreenOnline, parseXiboLastAccessed } from "@/server/screens/status";
-import { formatXiboDate, XiboNotFoundError, type XiboClient, type XiboDisplay, type XiboPlaylist, type XiboWidget } from "@/server/xibo";
+import { formatXiboDate, XiboError, XiboNotFoundError, type XiboClient, type XiboDisplay, type XiboPlaylist, type XiboWidget } from "@/server/xibo";
 import { isJobClientActive } from "./client-active";
 import {
   assertMediaReady,
@@ -477,7 +477,10 @@ class WouldWriteError extends Error {
  * diff que l'envoi (`syncPlaylist`), en LECTURE SEULE : toute écriture dans Xibo est
  * refusée avant de partir, la marque n'est pas touchée. Il faudrait écrire, une
  * vidéo à fabriquer, un média pas prêt, une lecture impossible : non.
- * Seule écriture possible, en base : le numéro d'un widget retrouvé (comme à l'envoi).
+ * Écritures possibles, en base seulement (comme à l'envoi) : le numéro d'un widget
+ * retrouvé, et celui de la version longue d'une vidéo (`media.loopXiboMediaId`,
+ * oublié ou enregistré par `findVideoLoop`, limité au client du média) ; le retrait
+ * dans Xibo d'une version longue en trop (`deleteMedia`) est refusé ici.
  */
 async function requestedListInXibo(c: Ctx, counter: unknown): Promise<boolean> {
   const refuse = async () => {
@@ -488,7 +491,13 @@ async function requestedListInXibo(c: Ctx, counter: unknown): Promise<boolean> {
     const entries = await readEntries(readOnly);
     await chooseVideoLoop(readOnly, entries, counter);
     return (await syncPlaylist(readOnly, entries, refuse)) === 0;
-  } catch {
+  } catch (error) {
+    const expected = [WouldWriteError, VideoPassNeededError, JobRefusedError, MediaConvertingError, XiboError];
+    if (!expected.some((type) => error instanceof type)) {
+      c.run.deps.logger.warn(
+        `Écran ${c.screen.id}\u00a0: relecture de la liste impossible (${error instanceof Error ? error.message : String(error)})\u00a0; « Envoyée » dite en échec.`,
+      );
+    }
     return false;
   }
 }
@@ -872,7 +881,10 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
       }
       // T54 : même règle pour une publication passée par la file vidéo (l'arrêt des écrans a pu être fait pendant ce temps).
       // T58a : sauf si sa liste est déjà dans Xibo : elle attend l'écran comme toute autre publication.
-      if (job.payload[PUBLISH_VIDEO_KEY] !== undefined && !sentMark(job.payload) && !(await isJobClientActive(run))) {
+      // T117 : seulement avant la fin du passage par la file vidéo (rien n'est encore écrit sur l'écran) ;
+      // ensuite, un envoi a pu être fait : `publishOnce` relit la playlist en lecture seule.
+      const videoPending = job.payload[PUBLISH_VIDEO_KEY] !== undefined && videoPassDone(run) === null;
+      if (videoPending && !sentMark(job.payload) && !(await isJobClientActive(run))) {
         return stoppedClientInactive(run, { sent: "failed" });
       }
       const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
