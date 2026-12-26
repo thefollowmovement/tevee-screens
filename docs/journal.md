@@ -2,6 +2,19 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-26 18:05 — Session automatique
+- Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T56 et T57 — reprises » : deux points étaient déjà réglés (tri des nettoyages express ; contrôle « Join Filter » par T99b). Un point attend votre essai sur un vrai téléphone (la protection contre le double appui dépend de la façon dont le téléphone compte les appuis). Les deux points encore vrais → **T127** et **T128**.
+- Tickets fusionnés (2), chacun en 2 tours. Rien ne change pour les commerçants ni pour Xibo : ce sont des tests.
+  - **T127** (commit de fusion 762d4fc3). Le parcours automatique qui vérifie les doubles appuis (« Retirer », « Ajouter », « Descendre », « Pause / Reprendre », « Réessayer », « Dupliquer ») a maintenant ses propres données de test, un client fictif « Café du Double Clic ». Avant, il empruntait l'écran et la campagne d'autres parcours, et pouvait les gêner selon l'ordre de passage.
+    - Tour 1 : la QA a remis exprès l'ancien défaut de « Dupliquer » et le parcours ne le voyait plus à l'ordinateur (une seule campagne, la copie ne passait plus sous le pointeur). Tour 2 : quatre campagnes comme avant, douze visuels, et un contrôle qui fait échouer le test net s'il ne peut plus voir ce défaut. La QA a ensuite remis chaque défaut un par un : tous vus, sur ordinateur et sur téléphone.
+  - **T128** (commit de fusion b35b25fd). Le contrôle qui vérifie que deux jeux de données de test n'utilisent jamais les mêmes identifiants de visuels lit maintenant aussi la forme « longue » de ces identifiants, et refuse toute écriture qu'il ne reconnaît pas.
+    - Tour 1 : le relecteur a trouvé un trou (une espace ou un point en trop après l'identifiant passait), et la QA un test qui aurait cassé dès l'arrivée de T127. Tour 2 : corrigés, et la liste des identifiants réservés de `docs/decisions.md` est complétée.
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** pour les deux au tour 2. Suite complète sur les deux tickets réunis au tour 1 : 1 061 fichiers verts sur 1 062, le seul rouge était le test corrigé au tour 2. Sur le code final : les 41 fichiers de tests concernés (dont tous ceux des données de test, d'architecture et d'hygiène) verts ; lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises : (Équipe) T127 : données à part, médias en forme longue (centaines 13 et 14), identifiants Xibo factices 81600-81699 ; T128 : deux formes d'identifiant admises, chacune doit finir aussitôt par un guillemet. Détails dans `docs/decisions.md` (T127, T128). Remarques non bloquantes dans les sections « T127 — reprises » et « T128 — reprises » du backlog.
+- À vérifier par Mehdi sur le vrai Xibo : rien (seuls des tests et des données de test ont changé). Si vous avez deux minutes, sur un vrai téléphone (point gardé de T56/T57) : dans « Modifier l'écran », toucher deux fois très vite « Retirer » sur un élément : un seul élément doit partir. Si deux partent, notez le modèle du téléphone.
+- Prochain ticket : toujours aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T55 — reprises ».
+
 ## 2026-12-26 15:05 — Session automatique
 - Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T58a, T58b et T58c — reprises » : deux points encore vrais → **T125** et **T126**. Un point est gardé pour plus tard : un test de la médiathèque « sans JavaScript » dépend du fonctionnement interne de React. S'il casse, ce sera bruyamment, à la prochaine montée de version. Le point « mémoire » n'est pas un défaut : la consigne est déjà dans le manuel.
 - Tickets fusionnés (2), chacun du premier coup (1 tour) :
