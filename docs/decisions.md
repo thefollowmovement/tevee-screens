@@ -2384,3 +2384,12 @@ Décision de Mehdi du 2026-12-24 (« oui pour Revérifier ») ; remplace le poin
 - **Inchangé** : PGlite, pas de DATABASE_URL, base joignable dès le départ ; rien n'est écrit dans la base.
 - **Limites** : (1) entre le retour de la base et la lecture suivante (30 s au plus), l'app peut servir des pages sur une base en retard. (2) Une base qui reste injoignable n'est jamais signalée de nouveau (un seul avertissement au démarrage) ; les pages, elles, affichent leurs erreurs. (3) Une base qui répond puis repasse en retard plus tard (migrations retirées à la main) n'est pas vue : la relecture s'arrête à la première réponse.
 - **Tests** : `src/server/auth/demarrage-base-arriere-plan.t121.test.ts`.
+
+## 2026-12-26 — T122 : le planning ne lit plus tout l'historique des diffusions express
+**Problème** (remarque de T62) : à chaque ouverture de « Mes écrans » et du Planning, `loadPlanningWeek` lisait toutes les diffusions express du client depuis le début, pour n'en garder que quelques-unes.
+
+- **Fenêtre lue** : nouvelle lecture de la garde `expressBroadcasts.listOverlapping(ctx, from, to)` (même périmètre, mêmes droits, gérant limité compris, et même ordre que `list`), qui ne renvoie que les diffusions avec `ends_at > from` et `starts_at < to`. `loadPlanningWeek` demande `from = min(début de semaine, now)` et `to = max(fin de semaine, now + 1 ms)`.
+- **Pourquoi `now` est dans la fenêtre** : une diffusion arrêtée ou ratée « à ses heures maintenant » compte pour l'état actuel des écrans (`nowByScreen`), même quand on regarde une autre semaine. Pour une semaine passée ou future, on lit donc aussi les diffusions entre cette semaine et aujourd'hui (un peu plus que nécessaire, jamais moins). Les filtres d'avant sont gardés tels quels : l'affichage ne change pas (un test compare l'ancienne et la nouvelle lecture sur un jeu varié).
+- **Pas de nouvel index** : mesure ponctuelle sur PGlite, un client avec 20 000 diffusions (11 par jour pendant 5 ans) : la liste complète prenait environ 215 ms, la fenêtre d'une semaine 3 ms avec l'index existant `express_broadcasts_client_id_idx`, 1 ms avec un index `(client_id, ends_at)`. Le gain vient de la fenêtre, pas de l'index : 2 ms dans un cas extrême ne valent pas une migration de plus.
+- **Inchangé** : la page « Diffusion express » (`listExpressBroadcasts`) garde sa propre lecture. Nombre de requêtes toujours fixe (T37).
+- **Tests** : `src/server/planning/load.t122.test.ts` ; e2e `e2e/telephone-donnees.spec.ts` (créneau du jour et sa pastille à 360 px, FR et EN).

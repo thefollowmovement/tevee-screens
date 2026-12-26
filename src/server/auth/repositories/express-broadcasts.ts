@@ -1,6 +1,6 @@
 import "server-only";
 import { translate, type MessageRef } from "@/i18n";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, not, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, not, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { expressBroadcastScreens, expressBroadcasts, jobs, media, screens } from "@/server/db/schema";
 import { writeAudit } from "../audit";
@@ -78,6 +78,8 @@ function broadcastVisible(tx: Executor, scope: Scope, id: string) {
 }
 
 const broadcastInScope = (tx: Executor, ctx: AccessContext, id: string) => broadcastVisible(tx, resolveScope(ctx), id);
+
+const isValidDate = (d: unknown): d is Date => d instanceof Date && !Number.isNaN(d.getTime());
 
 
 /** Message des écritures brutes refusées (T10b1). */
@@ -670,6 +672,29 @@ export function expressBroadcastsRepository(db: Database) {
         .select()
         .from(expressBroadcasts)
         .where(and(scopeCondition(scope, expressBroadcasts.clientId), broadcastVisibleCondition(db, scope)))
+        .orderBy(desc(expressBroadcasts.startsAt), asc(expressBroadcasts.id));
+    },
+
+    /**
+     * Comme `list` (même périmètre, mêmes droits, même ordre), mais seulement
+     * les diffusions qui chevauchent `[from, to[` : `ends_at > from` et
+     * `starts_at < to` (T122, planning et « Mes écrans » : l'historique
+     * ancien n'est plus lu). Date invalide → erreur, rien n'est lu.
+     */
+    async listOverlapping(ctx: AccessContext, from: Date, to: Date): Promise<ExpressBroadcast[]> {
+      const scope = resolveScope(ctx);
+      if (!isValidDate(from) || !isValidDate(to)) throw new ValidationError("Période invalide.");
+      return db
+        .select()
+        .from(expressBroadcasts)
+        .where(
+          and(
+            scopeCondition(scope, expressBroadcasts.clientId),
+            broadcastVisibleCondition(db, scope),
+            gt(expressBroadcasts.endsAt, from),
+            lt(expressBroadcasts.startsAt, to),
+          ),
+        )
         .orderBy(desc(expressBroadcasts.startsAt), asc(expressBroadcasts.id));
     },
 
