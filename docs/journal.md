@@ -2,6 +2,21 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-26 09:05 — Session automatique
+- Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T62 — reprises » (bloc « Aujourd'hui sur vos écrans ») : trois points étaient déjà réglés depuis (mention « Passe devant tout » et lancement express raté par T69 ; « Playing now » partout en anglais). Les deux points encore vrais → **T122**.
+- Tickets fusionnés (1) :
+  - **T122** (commit de fusion 6733436c), en 1 tour. **« Mes écrans » et le Planning ne lisent plus tout l'historique des diffusions express.** Avant, chaque ouverture de l'accueil relisait toutes les diffusions express du client depuis le début, pour n'en garder que celles de la semaine. Maintenant la base ne renvoie que celles de la semaine affichée (et celles à leurs heures en ce moment, pour « peut-être encore à l'écran »). Ce qui s'affiche ne change pas : un test compare l'ancienne et la nouvelle lecture sur 88 diffusions, 4 comptes et 5 semaines, résultats identiques. Mesure faite par l'équipe sur un client fictif à 20 000 diffusions : 215 ms avant, 3 ms après. Pas d'index ajouté (gain de 2 ms seulement).
+    - Le bloc « Aujourd'hui » est maintenant vérifié explicitement sur un téléphone de 360 px, en français et en anglais (test navigateur lancé par le développeur : vert).
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** (la QA a introduit 10 défauts exprès ; 9 détectés, le 10e est un contrôle en double sans effet). Suite complète verte (1 051 fichiers, 19 542 tests, avec le vrai ffmpeg). Sur le code final : tests de la QA, architecture et hygiène verts ; lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises : (Équipe) la fenêtre lue couvre la semaine affichée **et** l'instant présent, pour qu'une semaine passée ou future du Planning montre toujours une diffusion arrêtée mais peut-être encore à l'écran ; pas d'index. Détails dans `docs/decisions.md` (T122) ; remarques non bloquantes dans la section « T122 — reprises » du backlog.
+- À vérifier par Mehdi sur le vrai Xibo : rien qui touche Xibo (seule une lecture dans notre base change). Sur le vrai serveur, si vous avez cinq minutes :
+  1. Ouvrir « Mes écrans » pour un client qui a déjà fait des diffusions express : le bloc « Aujourd'hui » doit être le même qu'avant.
+  2. Planning de ce client en semaine précédente, actuelle et suivante : les diffusions express affichées doivent être les mêmes qu'avant.
+  3. Arrêter une diffusion express en cours, puis ouvrir aussitôt une autre semaine du Planning et « Mes écrans » : l'écran doit encore la montrer comme « Peut-être en ce moment » tant que le retrait n'est pas confirmé.
+  4. Sur téléphone : le bloc « Aujourd'hui » se lit sans défilement de côté.
+- Prochain ticket : toujours aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T59, T60 et T61 — reprises ».
+
 ## 2026-12-26 06:05 — Session automatique
 - Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T63 et T65 — reprises » (installation et surveillance) : trois points encore vrais → **T120** et **T121**. Les deux autres ne sont pas des défauts (version minimale de Node pas essayée ; fausse alerte très improbable qui se ferme seule).
 - Tickets fusionnés (2) :
