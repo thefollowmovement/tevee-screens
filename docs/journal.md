@@ -2,6 +2,21 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-26 15:05 — Session automatique
+- Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T58a, T58b et T58c — reprises » : deux points encore vrais → **T125** et **T126**. Un point est gardé pour plus tard : un test de la médiathèque « sans JavaScript » dépend du fonctionnement interne de React. S'il casse, ce sera bruyamment, à la prochaine montée de version. Le point « mémoire » n'est pas un défaut : la consigne est déjà dans le manuel.
+- Tickets fusionnés (2), chacun du premier coup (1 tour) :
+  - **T125** (commit de fusion 4901c533). Rien ne change pour les commerçants ; c'est une sécurité du worker (le programme qui fait les publications en arrière-plan). Pendant une publication, le worker note en base où il en est : « liste envoyée », « en attente du téléchargement par l'écran »… Si le worker est resté bloqué trop longtemps, un autre reprend la tâche. Avant, l'ancien worker pouvait encore écrire ses notes par-dessus celles du nouveau (très improbable). Maintenant, l'ancien voit qu'il n'a plus la main : il n'écrit plus rien et ne touche plus à Xibo. Il s'arrête sans alerte et laisse le nouveau finir. Un contrôle automatique empêche d'écrire une nouvelle note de cette façon sans la vérification.
+  - **T126** (commit de fusion 4bd386d5). Rien ne change à l'écran. La fiche admin d'un client désactivé relisait toutes les tâches de ce client pour savoir si les retraits ratés avaient été refaits depuis. Elle utilise maintenant les index de la base (mesure : environ 3 fois plus rapide sur 25 000 tâches). Le résultat est identique ; des tests le comparent à l'ancienne lecture sur 150 jeux tirés au hasard.
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** pour les deux. Suite complète verte sur les deux tickets réunis (1 060 fichiers, 19 765 tests, avec le vrai ffmpeg), puis les tests ajoutés par la QA et ceux d'architecture : verts. Lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises : (Équipe) T125 : une seule aide du worker pour écrire ces notes ; si le worker n'a plus la main, la tâche s'arrête pour lui sans rien écrire. (Équipe) T126 : deux lectures séparées, sans nouvel index ; une campagne et une diffusion de même identifiant ne se mélangent plus (impossible en vrai : les identifiants sont tirés au hasard). Détails dans `docs/decisions.md` (T125, T126). Remarques non bloquantes dans les sections « T125 — reprises » et « T126 — reprises » du backlog, dont une limite théorique de T125 qui ne peut se voir qu'avec PostgreSQL et deux workers.
+- À vérifier par Mehdi sur le vrai Xibo : rien qui change ce que Xibo reçoit. Sur le vrai serveur, si vous avez cinq minutes :
+  1. Publier une liste sur un écran allumé : la publication doit aller jusqu'à « Publié » comme avant, sans alerte nouvelle.
+  2. Publier sur un écran éteint, puis le rallumer : l'écran passe de « en attente » à « Publié » comme avant.
+  3. Ouvrir la fiche admin d'un client désactivé dont un retrait de campagne ou de diffusion express avait raté puis réussi : elle doit afficher la même chose qu'avant (« Tout est arrêté » si tout a été retiré).
+  4. Dans le journal du worker, une ligne « … marque « … » non écrite » ne devrait jamais apparaître avec un seul worker. Si vous en voyez une, notez l'heure.
+- Prochain ticket : toujours aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T56 et T57 — reprises ».
+
 ## 2026-12-26 12:05 — Session automatique
 - Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T59, T60 et T61 — reprises » : quatre points étaient déjà réglés depuis (« Publié » avec une liste vide, double alerte, commentaire d'en-tête : par T68 et T117 ; regroupement du récapitulatif : par T78). Les points encore vrais → **T123** et **T124**.
 - Tickets fusionnés (2) :
