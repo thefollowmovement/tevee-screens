@@ -2,6 +2,22 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-26 00:05 — Session automatique
+- Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T50 — reprises » : un seul point encore vrai → **T117**. Le message « publication interrompue » était déjà neutre depuis T59, et les deux derniers points avaient été traités par T54.
+- Tickets fusionnés (1) :
+  - **T117** (commit de fusion 765db47e), en 3 tours. **Quand un client est désactivé, une publication en attente n'envoie plus rien à Xibo et ne prend plus de capture.** Avant, si l'écran était hors ligne au moment de « Publier » (ou si le téléchargement dépassait 15 minutes), le nouvel essai renvoyait la liste dans Xibo même pour un client désactivé (rien ne s'affichait, mais ce n'était pas propre). Maintenant la publication s'arrête, la page du commerçant dit « interrompue par une intervention de l'équipe Tevee », sans alerte. Après réactivation, la remise en service garde ce qui est publié et « Publier sur l'écran » remet la dernière liste.
+    - Tour 1 : la QA a montré qu'après une petite panne de Xibo, la page disait « échec d'envoi » alors que la liste était bien dans Xibo. Tour 2 : le programme relit maintenant la playlist dans Xibo, **en lecture seule**, pour dire juste. La QA a trouvé le même cas pour une vidéo seule. Tour 3 : corrigé.
+    - 4 anciens tests exigeaient l'ancien comportement (envoi pour un client désactivé) : seule cette attente a changé, chacun vérifie ensuite que « Publier » après réactivation marche.
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** au tour 3 ; suite complète verte sur le code du tour 1 (1 036 fichiers, 19 198 tests) ; sur le code final, les 166 fichiers qui touchent à la publication, à l'architecture et à l'hygiène relancés verts ; lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) le critère « rien vers Xibo » porte sur les **écritures** et les captures : une simple lecture de la playlist est permise pour savoir si la liste y est déjà. (Équipe) Quand la liste demandée est déjà dans Xibo (cas T58a), le comportement d'avant est gardé (demande de téléchargement et capture). Détails et limites dans `docs/decisions.md` (T117) ; remarques non bloquantes dans la section « T117 — reprises » du backlog.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. Débrancher un écran, cliquer « Publier » pour son client, puis désactiver ce client, puis rebrancher l'écran. Dans Xibo : la playlist de l'écran ne doit pas changer, et aucune capture ne doit être demandée. Dans l'espace du client : « interrompue par une intervention de l'équipe Tevee ».
+  2. Réactiver le client : l'écran doit retrouver ce qui était publié ; puis « Publier sur l'écran » doit mettre la dernière liste.
+  3. Avec une vidéo seule : « Publier », attendre la fin de « Préparation de la vidéo », désactiver le client avant que la liste parte. Dans Xibo, la version longue (nom en « -boucle ») est dans la bibliothèque mais pas dans la playlist. Réactiver puis « Publier » : elle passe à l'écran sans être refabriquée (une seule version « -boucle »).
+  4. (Facultatif) Si vous avez accès au journal d'accès de Xibo pendant l'essai 1 : seules des lectures (GET) doivent apparaître pour cet écran.
+- Prochain ticket : toujours aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T54 — reprises ».
+
 ## 2026-12-25 21:05 — Session automatique
 - Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai continué le tri des remarques : section « T40 — reprises » (un seul point encore vrai → **T115**), puis section « T49 — reprises » (deux points encore vrais → **T116**). Les autres points de ces deux sections étaient déjà réglés (T41, T46, T99b) ou ne sont pas des défauts.
 - Tickets fusionnés (2) :
