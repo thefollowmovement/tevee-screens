@@ -881,7 +881,7 @@ export const fr = {
   "express.noScreens": "Aucun écran n'est encore relié à votre espace\u00a0: l'équipe Tevee s'en occupe.",
   "express.noScreenReady": "Aucun de vos écrans n'est encore prêt\u00a0: l'équipe Tevee termine leur mise en service.",
   "express.screensLegend": "Écrans de la diffusion",
-  "express.offlineHelp": "Les écrans hors ligne ne sont pas cochés\u00a0: ils n'afficheraient rien tant qu'ils sont éteints.",
+  "express.offlineHelp": "Les écrans hors ligne ne sont pas cochés d'office\u00a0: ils n'afficheraient rien tant qu'ils sont éteints.",
   "express.endLegend": "Fin de la diffusion",
   "express.end.oneHour": "1 heure",
   "express.end.untilTime": "Jusqu'à une heure",

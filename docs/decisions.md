@@ -1608,8 +1608,8 @@ Les diffusions choisies par le worker et les réponses sont identiques avant et 
 ## 2026-12-16 — T61 : dernières petites phrases inexactes
 - **Diffusion express, « Arrêter » et « Réessayer l'arrêt »** : même règle que les campagnes (T59), rien tant que la réponse à la nouvelle demande n'est pas là.
 - **Récapitulatif, « Remplacera la diffusion en cours sur… »** : chaque écran une seule fois, avec toutes ses diffusions (« Comptoir (« Café minute », « Cidre minute ») »). Les écrans qui ont les mêmes diffusions restent regroupés ; deux écrans différents du même nom restent deux écrans.
-- **Publication ratée ou interrompue** : « Vous pouvez réessayer avec « Publier sur l'écran » ». C'est le seul bouton qui relance une publication ; il est toujours là, même sans modification à publier.
-- **Aucun écran relié** : la raison est écrite une seule fois, sous « Écrans » ; après un envoi refusé, ce même texte passe en rouge. « Jusqu'à la fermeture » grisée y renvoie pour les lecteurs d'écran, sans la répéter : seule exception à la règle « la raison est écrite sous l'option » (T51).
+- **Publication ratée ou interrompue** : « Vous pouvez réessayer avec « Publier sur l'écran » ». C'est le seul bouton qui relance une publication ; il est toujours là, même sans modification à publier, sauf pendant la question « Annuler … ? » (le bouton est alors caché). Correction T123.
+- **Aucun écran relié** : la raison est écrite une seule fois, sous « Écrans » ; après un envoi refusé, ce même texte passe en rouge. « Jusqu'à la fermeture » grisée y renvoie pour les lecteurs d'écran, sans la répéter. C'est l'une des deux exceptions à la règle « la raison est écrite sous l'option » (T51) ; l'autre est « aucun écran prêt » après un envoi refusé (T123).
 - **Arrêt de publication sans alerte** : un test (`src/server/publish/arrets-sans-alerte.t61.test.ts`) lit `src/worker/jobs/publish.ts` et échoue si un `alert: false` a une raison absente de `STOPPED_WITHOUT_ALERT`. La raison doit être une constante de `src/server/publish/state.ts`.
 
 ## 2026-12-16 — T62 : « Aujourd'hui sur vos écrans »
@@ -2393,3 +2393,12 @@ Décision de Mehdi du 2026-12-24 (« oui pour Revérifier ») ; remplace le poin
 - **Pas de nouvel index** : mesure ponctuelle sur PGlite, un client avec 20 000 diffusions (11 par jour pendant 5 ans) : la liste complète prenait environ 215 ms, la fenêtre d'une semaine 3 ms avec l'index existant `express_broadcasts_client_id_idx`, 1 ms avec un index `(client_id, ends_at)`. Le gain vient de la fenêtre, pas de l'index : 2 ms dans un cas extrême ne valent pas une migration de plus.
 - **Inchangé** : la page « Diffusion express » (`listExpressBroadcasts`) garde sa propre lecture. Nombre de requêtes toujours fixe (T37).
 - **Tests** : `src/server/planning/load.t122.test.ts` ; e2e `e2e/telephone-donnees.spec.ts` (créneau du jour et sa pastille à 360 px, FR et EN).
+
+## 2026-12-26 — T123 : deux phrases de la diffusion express, une ligne de T61
+**Problème** (reprises T59 et T61) : l'aide « Les écrans hors ligne ne sont pas cochés… » n'était vraie qu'en partie quand la personne avait coché un écran hors ligne et pas un autre ; écrans reliés mais aucun prêt, après un envoi refusé, « Aucun de vos écrans n'est encore prêt… » était écrit deux fois (sous « Écrans » et sous « Jusqu'à la fermeture » grisée).
+
+- **Aide « hors ligne »** (`express.offlineHelp`) : « Les écrans hors ligne ne sont pas cochés d'office : … » / « Offline screens aren't checked by default: … ». Elle parle de l'état à l'ouverture de la page, donc reste vraie quelles que soient les cases cochées ensuite. Règles d'affichage inchangées (T57/T59) : montrée seulement si un écran prêt hors ligne n'est pas coché, sinon cachée en gardant sa place.
+- **Aucun écran prêt, après refus** : comme le cas « aucun écran relié » (T61), l'option grisée renvoie à `champ-screenIds` (`aria-describedby`) sans répéter le texte, seulement quand sa raison est exactement ce texte (`reason === nothingToCheck`) **et** que l'erreur du champ « Écrans » est affichée. Avant tout envoi, rien ne change : la raison reste écrite sous l'option (règle T51). Un seul restaurant dont l'option a sa propre raison (heure de fermeture à indiquer, déjà fermé, 24 h/24) : cette raison reste sous l'option, elle est différente du texte du champ.
+- **Décision T61 corrigée** : le bouton « Publier sur l'écran » est caché pendant la question « Annuler … ? ».
+- **Limite** : aucune donnée e2e n'a d'écran prêt hors ligne ; vérifié par des tests de rendu du formulaire seulement.
+- **Tests** : `src/app/(client)/diffusion-express/express-form.t123.test.tsx`, `src/app/(client)/diffusion-express/express-form.t123.qa.test.tsx`.
