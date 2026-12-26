@@ -455,7 +455,7 @@ sudo systemctl start tevee-app tevee-worker
 
 Pour de vrais clients, le plus propre est de repartir d'une base et d'un dossier de fichiers vides.
 
-Si vous oubliez `npm run db:migrate`, l'application et le worker refusent de démarrer et l'écrivent dans leur journal.
+Si vous oubliez `npm run db:migrate`, l'application et le worker refusent de démarrer et l'écrivent dans leur journal. Si PostgreSQL ne répondait pas encore au démarrage de l'application, elle démarre quand même et revérifie la base toutes les 30 secondes : dès que la base répond, si elle est en retard, l'application s'arrête (« La base de données répond de nouveau, mais le serveur s'arrête… ») ; systemd (`Restart=always`) la relance 10 secondes plus tard, et elle refuse alors de démarrer avec le message habituel tant que `npm run db:migrate` n'a pas été lancé.
 
 ## Revenir en arrière
 
