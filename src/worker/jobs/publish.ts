@@ -583,6 +583,8 @@ async function videoPass(c: Ctx): Promise<JobOutcome> {
     const loop = await ensureVideoLoop(run, c.xibo, media, c.options);
     // Toute neuve : peut-être encore en conversion dans Xibo, la suite l'attendra (T20).
     if (loop !== null && loop !== media.loopXiboMediaId) await startConversionWait(run, loop);
+    // T119 : version longue peut-être pas envoyée (plus utile), donc garde de l'écran pas passée : vérifiée ici.
+    await assertScreenStillOwned(run, c.screen.id);
   }
   // Lu à la fin : le résultat vaut aussi pour les demandes arrivées pendant ce passage.
   const done: VideoPassDone = { step: "done", mediaId: media?.id ?? null, requests: await publishRequestsCounter(run) };
