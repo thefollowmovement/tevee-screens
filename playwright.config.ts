@@ -42,11 +42,12 @@ export default defineConfig({
     // (scripts/e2e-parcours.ts) pour e2e/campagne-formulaire et
     // e2e/admin-desactivation (clients dont l'état change pendant le parcours).
     // T55 : « Le Double Zinc », un par format d'écran (scripts/e2e-confirmations.ts),
-    // pour e2e/confirmation-commercant et e2e/double-clic-voisins (T57). QA T55 : « Atelier Trois Appuis »
+    // pour e2e/confirmation-commercant. QA T55 : « Atelier Trois Appuis »
     // (scripts/e2e-qa-confirmations.ts) pour e2e/qa-confirmation-commercant.
     // T74 : « Le Grand Comptoir » (scripts/e2e-lisibilite.ts) pour e2e/lisibilite.t74.
     // T75b : « Comptoir des Voisins » (scripts/e2e-voisins.ts) pour e2e/qa-double-clic-voisins.
-    command: `rm -rf .pglite/e2e .storage/e2e && npm run db:seed && npx tsx --conditions=react-server scripts/e2e-capture.ts && npx tsx --conditions=react-server scripts/e2e-alertes.ts && npx tsx --conditions=react-server scripts/e2e-telephone.ts && npx tsx --conditions=react-server scripts/e2e-langue.ts && npx tsx --conditions=react-server scripts/e2e-editeur.ts && npx tsx --conditions=react-server scripts/e2e-qa-telephone.ts && npx tsx --conditions=react-server scripts/e2e-parcours.ts && npx tsx --conditions=react-server scripts/e2e-confirmations.ts && npx tsx --conditions=react-server scripts/e2e-qa-confirmations.ts && npx tsx --conditions=react-server scripts/e2e-lisibilite.ts && npx tsx --conditions=react-server scripts/e2e-voisins.ts && npx next start -p ${PORT}`,
+    // T127 : « Café du Double Clic » (scripts/e2e-double-clic.ts) pour e2e/double-clic-voisins (T57).
+    command: `rm -rf .pglite/e2e .storage/e2e && npm run db:seed && npx tsx --conditions=react-server scripts/e2e-capture.ts && npx tsx --conditions=react-server scripts/e2e-alertes.ts && npx tsx --conditions=react-server scripts/e2e-telephone.ts && npx tsx --conditions=react-server scripts/e2e-langue.ts && npx tsx --conditions=react-server scripts/e2e-editeur.ts && npx tsx --conditions=react-server scripts/e2e-qa-telephone.ts && npx tsx --conditions=react-server scripts/e2e-parcours.ts && npx tsx --conditions=react-server scripts/e2e-confirmations.ts && npx tsx --conditions=react-server scripts/e2e-qa-confirmations.ts && npx tsx --conditions=react-server scripts/e2e-lisibilite.ts && npx tsx --conditions=react-server scripts/e2e-voisins.ts && npx tsx --conditions=react-server scripts/e2e-double-clic.ts && npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/connexion`,
     reuseExistingServer: false,
     timeout: 120_000,
