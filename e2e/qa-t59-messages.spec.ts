@@ -86,7 +86,7 @@ test("QA T59 campagnes : « Pause » touché avant que la page soit prête — r
 
 test("QA T59 diffusion express : aucun écran prêt, l'un hors ligne — pas d'aide « hors ligne », refus sans position fausse", async ({ browser }, info) => {
   const page = await open(browser, info, "equipe@bistrot-babel.example.com", 4);
-  const help = page.getByText(/Les écrans hors ligne ne sont pas cochés|Offline screens aren't checked/);
+  const help = page.getByText(/Les écrans hors ligne ne sont pas cochés d'office|Offline screens aren't checked by default/);
   await page.goto("/diffusion-express");
   await page.waitForLoadState("networkidle");
   await expect(page.getByTestId("ecran-choix").filter({ hasText: /Hors ligne|Offline/ })).toHaveCount(1);

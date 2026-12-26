@@ -114,7 +114,7 @@ function useNow(nowIso: string): Date {
  * Option « Jusqu'à la fermeture » (T10b2b). Un seul restaurant : « (23:30) ».
  * Plusieurs restaurants : active si au moins un restaurant coché ferme plus
  * tard. Grisée : la raison est toujours écrite dessous (T51), avec le lien vers
- * les réglages s'il manque une heure de fermeture. Seule exception (T61) :
+ * les réglages s'il manque une heure de fermeture. Seule exception (T61, T123) :
  * `reasonShownIn`, la raison est déjà écrite plus haut dans le formulaire.
  */
 function ClosingChoice(props: {
@@ -198,6 +198,7 @@ export function ExpressForm(props: ExpressFormProps) {
     ready.length > 0 ? null : t(screens.length === 0 ? "express.noScreens" : "express.noScreenReady");
   // Aide « hors ligne » (T59) : seulement si un écran prêt est hors ligne. Cochés
   // ensuite par la personne : le texte est caché, sa place reste (la liste ne bouge pas sous le doigt).
+  // Texte « pas cochés d'office » (T123) : vrai aussi quand la personne en a coché une partie.
   const offlineReady = ready.filter((s) => s.state === "offline");
   const offlineUnchecked = offlineReady.some((s) => !checked.has(s.id));
   const restaurantCount = checkedRestaurantCount(pickerScreens, checked);
@@ -227,6 +228,10 @@ export function ExpressForm(props: ExpressFormProps) {
     return closingWarning;
   }
   const reason = closingReason();
+  // Raison de l'option grisée déjà écrite sous « Écrans » (T61, T123) : aucun écran relié
+  // (toujours), ou écrans reliés mais aucun prêt après un envoi refusé (erreur du champ).
+  const reasonAlreadyShown =
+    nothingToCheck !== null && reason === nothingToCheck && (screens.length === 0 || Boolean(errors.screenIds));
   const endText =
     fin === CLOSING_END
       ? closingRecap(closing, now, single, locale)
@@ -358,7 +363,7 @@ export function ExpressForm(props: ExpressFormProps) {
               checked={fin === CLOSING_END}
               onChange={() => setFin(CLOSING_END)}
               reason={reason}
-              reasonShownIn={screens.length === 0 && reason === nothingToCheck ? "champ-screenIds" : undefined}
+              reasonShownIn={reasonAlreadyShown ? "champ-screenIds" : undefined}
               settingsLink={closing.notSet.length > 0}
               endsAt={single ? closing.ends[0]?.endsAt : undefined}
               locale={locale}
