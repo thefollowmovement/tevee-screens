@@ -546,49 +546,76 @@ export async function latestClientStateJobs(
  *     elle a réussi ;
  *   - rien n'est encore enregistré dans Xibo pour cet objet (événement de la
  *     diffusion, passages de la campagne).
- * Sinon la tâche reste en échec, y compris pendant un nouvel essai. Les écrans
+ * Sinon la tâche reste en échec, y compris pendant un nouvel essai. Le type
+ * compte (T126) : seules les tâches `sync_campaign` d'une campagne et
+ * `sync_express` d'une diffusion sont regardées, chacune avec son propre
+ * « encore dans Xibo ». Les écrans
  * ont leur propre règle : ceux du client n'ont que « Relancer l'arrêt » (un
  * nouveau suivi), ceux qui sont partis `cleanupOfScreensElsewhere`.
  */
 async function withLaterRemovals(tx: Executor, clientId: string, rows: readonly Job[]): Promise<Job[]> {
-  const objectOf = (j: Pick<Job, "type" | "payload">) => {
-    const id = j.type === "sync_campaign" ? j.payload.campaignId : j.type === "sync_express" ? j.payload.broadcastId : null;
-    return typeof id === "string" ? id : null;
+  const idsOf = (type: "sync_campaign" | "sync_express", key: "campaignId" | "broadcastId") => [
+    ...new Set(
+      rows.flatMap((j) => {
+        const id = j.payload[key];
+        return j.status === "failed" && j.type === type && typeof id === "string" ? [id] : [];
+      }),
+    ),
+  ];
+  const campaignIds = idsOf("sync_campaign", "campaignId");
+  const broadcastIds = idsOf("sync_express", "broadcastId");
+  if (campaignIds.length + broadcastIds.length === 0) return [...rows];
+  // T126 : une lecture par genre d'objet, chacune avec son type, pour que la
+  // base passe par un index au lieu de relire toutes les tâches du client :
+  // diffusions par `jobs_client_broadcast_type_idx` (T56, même expression
+  // `payload ->> 'broadcastId'`), campagnes par `jobs_type_client_idx`.
+  // Dernière tâche de chaque objet : `createdAt` puis `id` décroissants.
+  const lastOfType = async (type: "sync_campaign" | "sync_express", key: "campaignId" | "broadcastId", ids: string[]) => {
+    if (ids.length === 0) return new Map<string, { id: string; status: Job["status"] }>();
+    const objectKey = key === "broadcastId" ? sql<string>`${jobs.payload} ->> 'broadcastId'` : sql<string>`${jobs.payload} ->> 'campaignId'`;
+    const last = await tx
+      .selectDistinctOn([objectKey], { id: jobs.id, status: jobs.status, objectId: objectKey })
+      .from(jobs)
+      .where(and(eq(jobs.clientId, clientId), inArray(objectKey, ids), eq(jobs.type, type)))
+      .orderBy(objectKey, desc(jobs.createdAt), desc(jobs.id));
+    return new Map(last.map((l) => [l.objectId, { id: l.id, status: l.status }]));
   };
-  const failed = rows.filter((j) => j.status === "failed" && objectOf(j) !== null);
-  if (failed.length === 0) return [...rows];
-  const ids = [...new Set(failed.map((j) => objectOf(j)!))];
-  const objectKey = sql<string>`(CASE ${jobs.type}
-    WHEN 'sync_campaign' THEN ${jobs.payload} ->> 'campaignId'
-    WHEN 'sync_express' THEN ${jobs.payload} ->> 'broadcastId' END)`;
-  // Dernière tâche de chaque objet (identifiants uniques, campagnes et diffusions confondues).
-  const last = await tx
-    .selectDistinctOn([objectKey], { id: jobs.id, status: jobs.status, objectId: objectKey })
-    .from(jobs)
-    .where(and(eq(jobs.clientId, clientId), inArray(objectKey, ids)))
-    .orderBy(objectKey, desc(jobs.createdAt), desc(jobs.id));
-  const liveBroadcasts = await tx
-    .select({ id: expressBroadcasts.id })
-    .from(expressBroadcasts)
-    .where(
-      and(
-        eq(expressBroadcasts.clientId, clientId),
-        inArray(expressBroadcasts.id, ids),
-        or(inArray(expressBroadcasts.status, ["pending", "active"]), isNotNull(expressBroadcasts.xiboEventId)),
-      ),
-    );
-  const liveCampaigns = await tx
-    .selectDistinct({ id: campaigns.id })
-    .from(campaigns)
-    .innerJoin(campaignXiboEvents, eq(campaignXiboEvents.campaignId, campaigns.id))
-    .where(and(eq(campaigns.clientId, clientId), inArray(campaigns.id, ids)));
-  const stillInXibo = new Set([...liveBroadcasts, ...liveCampaigns].map((r) => r.id));
-  const lastOf = new Map(last.map((l) => [l.objectId, l]));
+  const lastCampaignJob = await lastOfType("sync_campaign", "campaignId", campaignIds);
+  const lastBroadcastJob = await lastOfType("sync_express", "broadcastId", broadcastIds);
+  const liveBroadcasts =
+    broadcastIds.length === 0
+      ? []
+      : await tx
+          .select({ id: expressBroadcasts.id })
+          .from(expressBroadcasts)
+          .where(
+            and(
+              eq(expressBroadcasts.clientId, clientId),
+              inArray(expressBroadcasts.id, broadcastIds),
+              or(inArray(expressBroadcasts.status, ["pending", "active"]), isNotNull(expressBroadcasts.xiboEventId)),
+            ),
+          );
+  const liveCampaigns =
+    campaignIds.length === 0
+      ? []
+      : await tx
+          .selectDistinct({ id: campaigns.id })
+          .from(campaigns)
+          .innerJoin(campaignXiboEvents, eq(campaignXiboEvents.campaignId, campaigns.id))
+          .where(and(eq(campaigns.clientId, clientId), inArray(campaigns.id, campaignIds)));
+  const broadcastsInXibo = new Set(liveBroadcasts.map((r) => r.id));
+  const campaignsInXibo = new Set(liveCampaigns.map((r) => r.id));
   return rows.map((j): Job => {
-    const id = objectOf(j);
-    const latest = id !== null ? lastOf.get(id) : undefined;
-    const removed =
-      j.status === "failed" && latest !== undefined && latest.id !== j.id && latest.status === "succeeded" && !stillInXibo.has(id!);
+    if (j.status !== "failed") return j;
+    const [id, lastOf, inXibo] =
+      j.type === "sync_campaign"
+        ? [j.payload.campaignId, lastCampaignJob, campaignsInXibo]
+        : j.type === "sync_express"
+          ? [j.payload.broadcastId, lastBroadcastJob, broadcastsInXibo]
+          : [null, null, null];
+    if (typeof id !== "string" || !lastOf || !inXibo) return j;
+    const latest = lastOf.get(id);
+    const removed = latest !== undefined && latest.id !== j.id && latest.status === "succeeded" && !inXibo.has(id);
     return removed ? { ...j, status: "succeeded" } : j;
   });
 }
