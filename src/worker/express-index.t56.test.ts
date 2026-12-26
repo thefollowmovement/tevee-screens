@@ -1,0 +1,151 @@
+// T56 : les lectures « tâches de cette diffusion express » passent par l'index
+// `jobs_client_broadcast_type_idx`, au lieu de relire toutes les tâches du client
+// pour chaque diffusion. Preuve par le plan choisi par la base (EXPLAIN) sur
+// les vraies requêtes envoyées par le code, jamais par une durée.
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { createDataAccess } from "@/server/auth";
+import { hasLiveExpress } from "@/server/auth/repositories/express-release";
+import { createFixture, type Fixture } from "@/server/auth/test-fixtures";
+import { media } from "@/server/db/schema";
+import { listExpressBroadcasts } from "@/server/express/service";
+import { withQueryLog, type LoggedQuery } from "@/test-utils/query-log";
+import type { WorkerDeps } from "./deps";
+import { scheduleExpressCleanups } from "./jobs/express";
+
+const INDEX = "jobs_client_broadcast_type_idx";
+
+let f: Fixture;
+const logged: LoggedQuery[] = [];
+let pglite: ReturnType<typeof withQueryLog>;
+
+beforeAll(async () => {
+  f = await createFixture();
+  const { db } = f.handle;
+  pglite = withQueryLog(db, logged);
+  const [visuel] = await db
+    .insert(media)
+    .values({ clientId: f.ids.A, name: "t56.jpg", type: "image", sizeBytes: 1, mimeType: "image/jpeg" })
+    .returning();
+  // Historique : 6 000 diffusions finies (une sur dix annulée, une sur vingt en
+  // échec), chacune avec sa tâche de lancement et sa tâche de retrait.
+  await db.execute(sql`
+    INSERT INTO express_broadcasts (id, client_id, media_id, starts_at, ends_at, status)
+    SELECT 't56-' || n, ${f.ids.A}, ${visuel!.id}, now() - n * interval '2 hours', now() - n * interval '2 hours' + interval '1 hour',
+      (CASE WHEN n % 20 = 0 THEN 'failed' WHEN n % 10 = 1 THEN 'cancelled' ELSE 'ended' END)::express_status
+    FROM generate_series(1, 6000) n`);
+  await db.execute(sql`
+    INSERT INTO express_broadcast_screens (broadcast_id, screen_id) SELECT 't56-' || n, ${f.ids.screenA} FROM generate_series(1, 6000) n`);
+  await db.execute(sql`
+    INSERT INTO jobs (id, client_id, type, status, payload, created_at)
+    SELECT 't56-' || n || '-' || k, ${f.ids.A}, 'sync_express', (CASE WHEN k = 0 AND n % 20 = 0 THEN 'failed' ELSE 'succeeded' END)::job_status,
+      jsonb_build_object('broadcastId', 't56-' || n) || CASE WHEN k = 1 AND n % 20 = 0 THEN '{"afterFailure":true}'::jsonb ELSE '{}'::jsonb END,
+      now() - n * interval '2 hours' + k * interval '1 hour'
+    FROM generate_series(1, 6000) n, generate_series(0, 1) k`);
+  await db.execute(sql`ANALYZE`);
+});
+afterAll(() => f.handle.close());
+
+interface PlanNode {
+  "Node Type": string;
+  "Relation Name"?: string;
+  "Index Name"?: string;
+  Filter?: string;
+  "Join Filter"?: string;
+  Plans?: PlanNode[];
+}
+const nodes = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(nodes)];
+
+/** Plans des requêtes envoyées par `run` qui cherchent les tâches d'une diffusion. */
+async function plansOf(run: () => Promise<unknown>): Promise<PlanNode[][]> {
+  logged.length = 0;
+  await run();
+  const sent = logged.filter(({ query }) => /^(select|update)/i.test(query) && query.includes("->> 'broadcastId' ="));
+  const plans: PlanNode[][] = [];
+  for (const { query, params } of sent) {
+    const { rows } = await pglite.client.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(`EXPLAIN (FORMAT JSON) ${query}`, params);
+    plans.push(nodes(rows[0]!["QUERY PLAN"][0]!.Plan));
+  }
+  return plans;
+}
+
+/** L'index sert, et jamais « lire plein de tâches puis trier celles de la diffusion ». */
+function expectIndexed(plan: PlanNode[]) {
+  expect(plan.map((n) => n["Index Name"])).toContain(INDEX);
+  // T99b : aussi le tri fait après coup dans une jointure (« Join Filter », sur le nœud de jointure, sans table).
+  const sortedAfter = (n: PlanNode) =>
+    (n["Relation Name"] === "jobs" && n.Filter?.includes("'broadcastId'")) || n["Join Filter"]?.includes("'broadcastId'");
+  expect(plan.filter(sortedAfter)).toEqual([]);
+}
+
+it("T99b : un tri sur la diffusion caché dans le filtre d'une jointure (« Join Filter ») est vu, même si l'index sert ailleurs dans le plan", () => {
+  // Plan d'une jointure qui lit les tâches du client par l'index (sans la diffusion),
+  // puis compare la diffusion de chacune après coup, dans la jointure.
+  const plan = nodes({
+    "Node Type": "Nested Loop",
+    "Join Filter": "((j.payload ->> 'broadcastId'::text) = b.id)",
+    Plans: [
+      { "Node Type": "Seq Scan", "Relation Name": "express_broadcasts" },
+      { "Node Type": "Index Scan", "Relation Name": "jobs", "Index Name": INDEX },
+    ],
+  });
+  // Les deux critères d'avant T99b le laissaient passer : l'index sert, aucun « Filter » sur `jobs`.
+  expect(plan.map((n) => n["Index Name"])).toContain(INDEX);
+  expect(plan.filter((n) => n["Relation Name"] === "jobs" && n.Filter?.includes("'broadcastId'"))).toEqual([]);
+  expect(() => expectIndexed(plan)).toThrow();
+  // Témoin : le même plan avec la diffusion lue par l'index passe.
+  expect(() =>
+    expectIndexed(
+      nodes({
+        "Node Type": "Nested Loop",
+        Plans: [
+          { "Node Type": "Seq Scan", "Relation Name": "express_broadcasts" },
+          { "Node Type": "Index Scan", "Relation Name": "jobs", "Index Name": INDEX },
+        ],
+      }),
+    ),
+  ).not.toThrow();
+});
+
+it("passage du worker : lancements échoués, retraits à faire et nouveaux essais lisent l'index", async () => {
+  const deps = { db: pglite.db, now: () => new Date(), config: { jobMaxAttempts: 3 } } as unknown as WorkerDeps;
+  const plans = await plansOf(() => scheduleExpressCleanups(deps));
+  expect(plans).toHaveLength(3);
+  plans.forEach(expectIndexed);
+});
+
+it("changement de client d'un écran : le contrôle des diffusions liées lit l'index", async () => {
+  const plans = await plansOf(() => hasLiveExpress(pglite.db, f.ids.screenA));
+  expect(plans).toHaveLength(1);
+  plans.forEach(expectIndexed);
+});
+
+it("page « Diffusion express » : les dernières tâches des diffusions affichées lisent l'index", async () => {
+  const data = createDataAccess(pglite.db);
+  const shown = Array.from({ length: 20 }, (_, n) => `t56-${n + 1}`);
+  const plans = await plansOf(() => data.expressBroadcasts.latestSyncJobs(f.ctx.a, shown));
+  expect(plans).toHaveLength(1);
+  plans.forEach(expectIndexed);
+  // Un autre client n'obtient rien de ces diffusions.
+  expect((await data.expressBroadcasts.latestSyncJobs(f.ctx.a, shown)).size).toBe(20);
+  expect((await data.expressBroadcasts.latestSyncJobs(f.ctx.b, shown)).size).toBe(0);
+});
+
+it("T75b, liste des diffusions : une seule lecture de tâches pour les plus anciennes peut-être encore à l'écran, par l'index ; jamais celles des échecs finis", async () => {
+  const { db } = f.handle;
+  // Lancement en échec sans réponse claire, plus ancien que les 20 dernières, et pas fini.
+  await db.execute(sql`UPDATE express_broadcasts SET ends_at = now() + interval '1 hour' WHERE id = 't56-40'`);
+  await db.execute(sql`UPDATE jobs SET payload = payload || '{"eventMaybe":true}'::jsonb, status = 'failed' WHERE id = 't56-40-1'`);
+  // Trente diffusions annulées (leurs tâches étaient déjà lues avant T75b).
+  await db.execute(sql`DELETE FROM express_broadcasts WHERE status = 'cancelled' AND starts_at < now() - 301 * interval '2 hours'`);
+  await db.execute(sql`ANALYZE`);
+  const plans = await plansOf(async () => {
+    const list = await listExpressBroadcasts(f.ctx.a, { data: createDataAccess(pglite.db) });
+    expect(list.recent.map((b) => b.id)).toContain("t56-40");
+  });
+  expect(plans).toHaveLength(1);
+  plans.forEach(expectIndexed);
+  const asked = logged.find(({ query }) => query.includes("->> 'broadcastId' ="))!.params.map(String).filter((p) => p.startsWith("t56-"));
+  // Ajoutée par T75b : elle seule, pas les 299 autres échecs.
+  expect(asked.filter((id) => Number(id.slice(4)) % 10 !== 1)).toEqual(["t56-40"]);
+});

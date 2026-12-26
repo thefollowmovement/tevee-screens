@@ -1,0 +1,1 @@
+ALTER TABLE "service_heartbeat" ADD COLUMN "contact_windows" timestamp with time zone[];
