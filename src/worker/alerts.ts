@@ -390,7 +390,7 @@ export async function resolveJobAlerts(
     const sameClient = job.clientId ? eq(alerts.clientId, job.clientId) : sql`${alerts.clientId} IS NULL`;
     const subjectKey = SYNC_SUBJECT_KEYS.get(job.type);
     const sameSubject = subjectKey
-      ? syncSubjectCondition(job, subjectKey, safeId(payload[subjectKey]), payload, true)
+      ? syncSubjectCondition(job, subjectKey, safeId(payload[subjectKey]), payload, /* resolving : seule la fermeture élargit la condition */ true)
       : mediaId
       ? and(
           sql`${alerts.details} ->> 'mediaId' = ${mediaId}`,
