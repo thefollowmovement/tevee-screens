@@ -21,14 +21,50 @@ type Dict = Record<keyof typeof fr, string>;
 const SCREEN = "e2e-screen-petit-zinc-comptoir";
 const CAMPAIGN = "e2e-campaign-petit-zinc-live";
 
+/**
+ * Bloc « Aujourd'hui » de « Mes écrans » (T122) : au moins un créneau du jour
+ * visible (« Formule midi », toute la journée), et la pastille d'état de
+ * chaque créneau visible en entier : dans la largeur du téléphone, dans sa
+ * ligne, texte pas coupé.
+ */
+async function expectTodaySlotFits(page: Page, d: Dict) {
+  const slots = page.getByTestId("creneau-du-jour");
+  await expect(slots.first()).toBeVisible();
+  await expect(slots.filter({ hasText: "Formule midi" }).first()).toBeVisible();
+  const count = await slots.count();
+  for (let i = 0; i < count; i++) {
+    const slot = slots.nth(i);
+    const phase = await slot.getAttribute("data-phase");
+    // La pastille : seul `span` enfant direct de la ligne.
+    const badge = slot.locator(":scope > span");
+    await expect(badge).toHaveCount(1);
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveText(d[`screens.slot.${phase}` as keyof Dict]);
+    const box = await badge.boundingBox();
+    const line = await slot.boundingBox();
+    expect(box, `créneau ${i} : pastille sans taille`).not.toBeNull();
+    expect(line).not.toBeNull();
+    expect(box!.width).toBeGreaterThan(0);
+    expect(box!.x, `créneau ${i} : pastille coupée à gauche`).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width, `créneau ${i} : pastille hors de l'écran`).toBeLessThanOrEqual(WIDTH);
+    expect(box!.x).toBeGreaterThanOrEqual(line!.x - 0.5);
+    expect(box!.x + box!.width, `créneau ${i} : pastille hors de sa ligne`).toBeLessThanOrEqual(line!.x + line!.width + 0.5);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(line!.y + line!.height + 0.5);
+    // Texte entier : rien de caché par la largeur ou la hauteur de la pastille.
+    const clipped = await badge.evaluate((el) => el.scrollWidth > el.clientWidth + 0.5 || el.scrollHeight > el.clientHeight + 0.5);
+    expect(clipped, `créneau ${i} : texte de la pastille coupé`).toBe(false);
+  }
+}
+
 /** Page → vérification des données affichées (avant les mesures). */
 const PAGES: { path: string; data: (page: Page, d: Dict) => Promise<void> }[] = [
   {
     path: "/ecrans",
-    data: async (page) => {
+    data: async (page, d) => {
       await expect(page.getByTestId("carte-ecran")).toHaveCount(2);
       await expect(page.getByTestId("carte-ecran").filter({ hasText: "Comptoir" })).toHaveCount(1);
       await expect(page.getByTestId("carte-ecran").filter({ hasText: "Salle" })).toHaveCount(1);
+      await expectTodaySlotFits(page, d);
     },
   },
   {

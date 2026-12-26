@@ -119,11 +119,16 @@ export async function loadPlanningWeek(
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<PlanningWeek> {
   const frame = planningWeekFrame(now, query?.weekOffset, locale);
+  // T122 : seules les diffusions utiles sont lues, celles qui chevauchent la
+  // semaine affichée ou l'instant `now` (`isStoppedNow`, même pour une autre
+  // semaine). Les filtres plus bas restent ceux d'avant.
+  const readFrom = new Date(Math.min(frame.start.getTime(), now.getTime()));
+  const readTo = new Date(Math.max(frame.end.getTime(), now.getTime() + 1));
   const [campaignRows, screenRows, restaurantRows, broadcastRows, takenBack, syncJobs] = await Promise.all([
     data.campaigns.list(ctx),
     data.screens.list(ctx),
     data.restaurants.list(ctx),
-    data.expressBroadcasts.list(ctx),
+    data.expressBroadcasts.listOverlapping(ctx, readFrom, readTo),
     data.expressBroadcasts.takenBackNow(ctx, now),
     data.jobs.list(ctx, { type: "sync_campaign" }),
   ]);
