@@ -4,8 +4,10 @@
 // jour », « Dupliquer ». Vrai navigateur, à la souris et au doigt, rien n'est
 // déplacé : avant T57, le second appui retirait l'élément suivant, relançait
 // l'action inverse ou mettait la campagne en pause.
-// Données : « Atelier Trois Appuis » (écran de Sud, remis en état à la fin ; le
-// formulaire n'est jamais envoyé) et la campagne « Dîner » du « Double Zinc ».
+// Données à part depuis T127 : « Café du Double Clic », un client par format
+// d'écran (scripts/e2e-double-clic.ts) ; l'écran est remis en état à la fin, le
+// formulaire n'est jamais envoyé. Aucun autre parcours ne touche ces clients :
+// l'ordre des fichiers ne change rien.
 // Lancer : npm run build puis
 //   PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome npx playwright test e2e/double-clic-voisins.spec.ts
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test";
@@ -49,26 +51,31 @@ async function tap(page: Page, info: TestInfo, at: { x: number; y: number }, ran
 
 /**
  * Double appui au milieu du bouton (ou à l'endroit `spot`, de 0 à 1). `between` : ce qui doit être affiché avant
- * le second appui à la souris (réponse du serveur arrivée) ; au doigt, 200 ms.
+ * le second appui à la souris (réponse du serveur arrivée), avec le point visé ; au doigt, 200 ms.
  */
-async function pressTwice(page: Page, info: TestInfo, target: Locator, between?: () => Promise<void>, spot = { x: 0.5, y: 0.5 }) {
+async function pressTwice(
+  page: Page,
+  info: TestInfo,
+  target: Locator,
+  between?: (at: { x: number; y: number }) => Promise<void>,
+  spot = { x: 0.5, y: 0.5 },
+) {
   // Nouvelle série, même juste après un autre appui.
   await page.waitForTimeout(700);
   await target.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const box = (await target.boundingBox())!;
   const at = { x: box.x + box.width * spot.x, y: box.y + box.height * spot.y };
   await tap(page, info, at, 1);
-  if (between) await (onPhone(info) ? page.waitForTimeout(200) : between());
+  if (between) await (onPhone(info) ? page.waitForTimeout(200) : between(at));
   await tap(page, info, at, 2);
   await page.waitForTimeout(700);
   await page.waitForLoadState("networkidle");
 }
 
-const atelier = (info: TestInfo) => `tout.${info.project.name}@trois-appuis.example.com`;
-const zinc = (info: TestInfo) => `${info.project.name}@double-zinc.example.com`;
+const account = (info: TestInfo) => `${info.project.name}@double-clic.example.com`;
 
 test("T57 modifier l'écran : double appui sur « Retirer », « Descendre », « Ajouter » — une seule modification ; deux appuis séparés en font deux", async ({ browser }, info) => {
-  const page = await open(browser, info, atelier(info), `/ecrans/e2e-screen-1-trois-appuis-${info.project.name}`, 10);
+  const page = await open(browser, info, account(info), `/ecrans/e2e-screen-double-clic-${info.project.name}`, 10);
   const bar = page.getByRole("region", { name: "Publication", exact: true });
   const items = page.getByTestId("element-ecran");
   const inList = (n: number, name: RegExp) => items.nth(n).getByRole("button", { name });
@@ -125,7 +132,7 @@ test("T57 modifier l'écran : double appui sur « Retirer », « Descendre », �
 });
 
 test("T57 formulaire de campagne : double appui sur « Ajouter », « ↓ », « Retirer » — un seul design change ; deux appuis séparés en changent deux", async ({ browser }, info) => {
-  const page = await open(browser, info, atelier(info), "/campagnes/nouvelle", 11);
+  const page = await open(browser, info, account(info), "/campagnes/nouvelle", 11);
   const chosen = page.getByTestId("design-choisi");
   const names = () => chosen.locator("span.flex-1").allTextContents();
   const addable = page.getByRole("list", { name: "Ma médiathèque" }).getByRole("button", { name: /^Ajouter/ });
@@ -157,7 +164,7 @@ test("T57 formulaire de campagne : double appui sur « Ajouter », « ↓ », «
 });
 
 test("T57 campagnes : double appui sur « Réessayer la mise à jour » — rien sur le bouton qui prend sa place", async ({ browser }, info) => {
-  const page = await open(browser, info, zinc(info), "/campagnes", 12);
+  const page = await open(browser, info, account(info), "/campagnes", 12);
   const button = (name: string) => page.getByRole("button", { name: `${name} « Dîner »`, exact: true });
   const retry = button("Réessayer la mise à jour de");
   const sent = countActions(page);
@@ -171,7 +178,7 @@ test("T57 campagnes : double appui sur « Réessayer la mise à jour » — rien
 });
 
 test("T57 campagnes : double appui sur « Pause », puis sur « Reprendre » — une seule demande à chaque fois ; deux appuis séparés en font deux", async ({ browser }, info) => {
-  const page = await open(browser, info, zinc(info), "/campagnes", 13);
+  const page = await open(browser, info, account(info), "/campagnes", 13);
   const button = (name: string) => page.getByRole("button", { name: `${name} « Dîner »`, exact: true });
   const sent = countActions(page);
   for (const [name, other] of [["Pause", "Reprendre"], ["Reprendre", "Pause"], ["Pause", "Reprendre"], ["Reprendre", "Pause"]] as const) {
@@ -201,11 +208,17 @@ test("T57 campagnes : double appui sur « Pause », puis sur « Reprendre » —
 });
 
 test("T57 campagnes : double appui sur « Dupliquer » — une seule copie", async ({ browser }, info) => {
-  const page = await open(browser, info, zinc(info), "/campagnes", 14);
+  const page = await open(browser, info, account(info), "/campagnes", 14);
   const lines = page.getByTestId("campagne");
   const count = await lines.count();
   const sent = countActions(page);
-  await pressTwice(page, info, page.getByRole("button", { name: "Dupliquer « Dîner »", exact: true }), () => expect(lines).toHaveCount(count + 1));
+  await pressTwice(page, info, page.getByRole("button", { name: "Dupliquer « Dîner »", exact: true }), async (at) => {
+    await expect(lines).toHaveCount(count + 1);
+    // La copie est ajoutée : un bouton « Dupliquer » doit encore se trouver sous le second appui, sinon ce test ne
+    // pourrait plus voir une seconde copie (il échoue alors ici, voir scripts/e2e-double-clic.ts).
+    const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label") ?? "", at);
+    expect(under, "bouton sous le second appui, une fois la copie ajoutée").toMatch(/^Dupliquer « /);
+  });
   await expect(lines).toHaveCount(count + 1);
   expect(sent()).toBe(1);
   await page.context().close();
