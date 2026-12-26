@@ -9,6 +9,18 @@
 // n'apparaissent pas dans son texte. Il est donc exécuté sur une base en
 // mémoire, et les lignes réellement écrites sont ajoutées à son texte : tous
 // les contrôles ci-dessous portent aussi sur elles. Aucun réseau.
+// Médias (T128, docs/decisions.md « 2026-12-26 — T128 ») : deux formes
+// d'identifiant seulement, `0e2e0000-0000-4000-8000-` suivi de
+// - forme courte `0000000000<plage><n>` (plage et n en hexadécimal) : une
+//   seule plage par script, jamais la même dans deux scripts ;
+// - forme longue `00000000<centaine><nn>` (chiffres décimaux, centaine de 01
+//   à 99) : une centaine n'est jamais utilisée par deux scripts, mais un script
+//   peut en avoir plusieurs (e2e-qa-confirmations.ts : 10 et 11, une par
+//   format d'écran).
+// Toute autre écriture après ce préfixe (forme nouvelle, majuscules,
+// identifiant construit par calcul ou gabarit) fait échouer le test en la
+// nommant. Seule exception : les gabarits `…0000000000<plage>${…}` de
+// e2e-parcours.ts, dont les valeurs réelles sont relues dans ses lignes.
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { inspect } from "node:util";
@@ -49,6 +61,34 @@ function chevauchements(extraire: (texte: string) => Set<string>, liste: readonl
 
 const ID_BASE = /["'`](0e2e[0-9a-f-]{32}|e2e-[a-z0-9-]+)["'`]/g;
 const PLAGE_MEDIA = /0e2e0000-0000-4000-8000-0000000000([0-9a-f])[0-9a-f]/g;
+/** Forme longue des médias (T128) : la plage est la centaine (`10`, `11`, `12`…). */
+const PLAGE_MEDIA_LONGUE = /0e2e0000-0000-4000-8000-00000000(?!00)([0-9]{2})[0-9]{2}(?![\w-])/g;
+/**
+ * Tout ce qui suit le préfixe des médias (T128), recherché sans tenir compte
+ * de la casse : `…-0E2E0000-…` ou `…-0000000000A1` sont des formes inconnues.
+ * Le second groupe repère un gabarit (`${`) juste après.
+ */
+const APRES_PREFIXE_MEDIA = /0e2e0000-0000-4000-8000-([\w-]*)(\$\{)?/gi;
+const PREFIXE_MEDIA = "0e2e0000-0000-4000-8000-";
+const FORME_COURTE = /^0000000000[0-9a-f]{2}$/;
+const FORME_LONGUE = /^00000000(?!00)[0-9]{4}$/;
+/**
+ * Identifiants de médias d'un script qui ne sont ni de forme courte ni de
+ * forme longue (T128). Dans e2e-parcours.ts seulement, un gabarit
+ * `…0000000000<plage>${…}` est admis : ses valeurs réelles sont dans les
+ * lignes ajoutées à son texte, contrôlées comme les autres.
+ */
+function formesInconnues(nom: string, texte: string): string[] {
+  return [...texte.matchAll(APRES_PREFIXE_MEDIA)]
+    .filter(([tout, suite, gabarit]) => {
+      if (!tout.startsWith(PREFIXE_MEDIA)) return true;
+      if (gabarit) return !(nom === PARCOURS && /^0000000000[0-9a-f]$/.test(suite!));
+      return !FORME_COURTE.test(suite!) && !FORME_LONGUE.test(suite!);
+    })
+    .map(([tout]) => tout);
+}
+/** Centaines de médias de forme longue d'un script, nommées pour le message d'échec. */
+const centainesMedia = (t: string) => new Set([...valeurs(t, PLAGE_MEDIA_LONGUE)].map((c) => `centaine ${c}`));
 const ID_XIBO = /xibo[A-Za-z]*Id:\s*(\d+)/g;
 const EMAIL = /["'`]([a-z0-9.+-]+@[a-z0-9.-]+)["'`]/gi;
 const IMAGE = /["'`]((?:screenshots|thumbnails)\/[^"'`]+)["'`]/g;
@@ -125,6 +165,111 @@ describe("scripts de données e2e (T14q) : aucun chevauchement entre clients à 
     for (const { nom, texte } of scripts) {
       expect(valeurs(texte, PLAGE_MEDIA).size, nom).toBeLessThanOrEqual(1);
     }
+  });
+
+  it("médias de forme longue (T128) : une centaine `0e2e0000-0000-4000-8000-00000000<centaine><nn>` par script, jamais partagée", () => {
+    expect(chevauchements(centainesMedia)).toEqual([]);
+    // Plusieurs centaines dans un même script sont admises (seul le partage
+    // entre scripts est interdit) : e2e-qa-confirmations.ts en a une par
+    // format d'écran. Garde-fou : la forme longue est bien lue.
+    const qa = scripts.find((s) => s.nom === "e2e-qa-confirmations.ts")!;
+    expect([...centainesMedia(qa.texte)].sort()).toEqual(["centaine 10", "centaine 11"]);
+    const voisins = scripts.find((s) => s.nom === "e2e-voisins.ts")!;
+    expect([...centainesMedia(voisins.texte)]).toEqual(["centaine 12"]);
+  });
+
+  it("médias (T128) : aucun identifiant `0e2e0000-0000-4000-8000-…` d'une autre forme que courte ou longue", () => {
+    for (const { nom, texte } of scripts) expect(formesInconnues(nom, texte), nom).toEqual([]);
+    // Garde-fou : les gabarits de e2e-parcours.ts sont bien vus, et admis.
+    const source = readFileSync(path.join(dossierScripts, PARCOURS), "utf8");
+    expect(formesInconnues("e2e-autre.ts", source)).toEqual([
+      "0e2e0000-0000-4000-8000-0000000000e${",
+      "0e2e0000-0000-4000-8000-0000000000e${",
+    ]);
+  });
+
+  it("contre-épreuve (T128) : une centaine reprise par un autre script est signalée, avec la centaine et les scripts", () => {
+    const fictifs: Script[] = [
+      { nom: "e2e-a.ts", texte: `id: "0e2e0000-0000-4000-8000-000000004200"` },
+      { nom: "e2e-b.ts", texte: `{ id: "0e2e0000-0000-4000-8000-000000004213" }, { id: "0e2e0000-0000-4000-8000-000000004300" }` },
+      { nom: "e2e-c.ts", texte: `id: "0e2e0000-0000-4000-8000-000000004301", autre: "0e2e0000-0000-4000-8000-000000004400"` },
+    ];
+    expect(chevauchements(centainesMedia, fictifs)).toEqual([
+      "centaine 42 : e2e-a.ts, e2e-b.ts",
+      "centaine 43 : e2e-b.ts, e2e-c.ts",
+    ]);
+    // Deux centaines dans un seul script, sans partage : admis.
+    expect(chevauchements(centainesMedia, fictifs.slice(0, 1).concat({ nom: "e2e-d.ts", texte: fictifs[1]!.texte.replace("4213", "4513") }))).toEqual([]);
+    // Sur les vrais scripts : un média `…1200` ajouté ailleurs que dans e2e-voisins.ts.
+    const intrus = { nom: "e2e-intrus.ts", texte: `{ id: "0e2e0000-0000-4000-8000-000000001299" }` };
+    expect(chevauchements(centainesMedia, [...scripts, intrus])).toEqual(["centaine 12 : e2e-voisins.ts, e2e-intrus.ts"]);
+    // La forme courte n'est pas lue comme une centaine (`…0000000000a1` : centaine 00).
+    expect(centainesMedia(`"0e2e0000-0000-4000-8000-0000000000a1", "0e2e0000-0000-4000-8000-000000000091"`).size).toBe(0);
+  });
+
+  it("contre-épreuve (T128) : une forme inconnue après le préfixe des médias est signalée en la nommant", () => {
+    const signales: string[] = [
+      `"0e2e0000-0000-4000-8000-00000000a100"`, // centaine hexadécimale
+      `"0e2e0000-0000-4000-8000-0000000012a0"`, // nn hexadécimal
+      `"0e2e0000-0000-4000-8000-0000000001234"`, // 13 caractères
+      `"0e2e0000-0000-4000-8000-00000000123"`, // 11 caractères
+      `"0e2e0000-0000-4000-8000-0000000000A1"`, // majuscules
+      `"0E2E0000-0000-4000-8000-0000000000a1"`,
+      `"0e2e0000-0000-4000-8000-0000000000g1"`, // pas hexadécimal
+      `"0e2e0000-0000-4000-8000-000000001200-bis"`,
+      `"0e2e0000-0000-4000-8000-000000001200_2"`,
+      `"0e2e0000-0000-4000-8000-" + n`, // construit par calcul
+      "`0e2e0000-0000-4000-8000-0000000000e${n}`", // gabarit hors e2e-parcours.ts
+      "`0e2e0000-0000-4000-8000-00000000${c}00`",
+      "`0e2e0000-0000-4000-8000-${suite}`",
+    ];
+    for (const texte of signales) {
+      const trouves = formesInconnues("e2e-intrus.ts", texte);
+      expect(trouves, texte).toHaveLength(1);
+      expect(texte.toLowerCase(), texte).toContain(trouves[0]!.toLowerCase());
+    }
+    // Dans e2e-parcours.ts, seul le gabarit de forme courte `…0000000000<plage>${` est admis.
+    expect(formesInconnues(PARCOURS, "`0e2e0000-0000-4000-8000-0000000000e${2 + i}`")).toEqual([]);
+    expect(formesInconnues(PARCOURS, "`0e2e0000-0000-4000-8000-00000000${c}00`")).toHaveLength(1);
+    expect(formesInconnues(PARCOURS, "`0e2e0000-0000-4000-8000-000000001${n}`")).toHaveLength(1);
+    expect(formesInconnues(PARCOURS, `"0e2e0000-0000-4000-8000-00000000a100"`)).toHaveLength(1);
+
+    const admis: string[] = [
+      `"0e2e0000-0000-4000-8000-0000000000a1"`,
+      `"0e2e0000-0000-4000-8000-000000000091"`,
+      `"0e2e0000-0000-4000-8000-0000000000ff"`,
+      `'0e2e0000-0000-4000-8000-000000001000'`,
+      "`0e2e0000-0000-4000-8000-000000001213`",
+      `"0e2e0000-0000-4000-8000-000000000100"`, // centaine 01
+      `"0e2e0000-0000-4000-8000-000000009999"`,
+      // Les captures et vignettes ont un autre préfixe (0e2e0e2e) : hors de ce contrôle.
+      `"screenshots/0e2e0e2e-0000-4000-8000-00000000c0de.png"`,
+    ];
+    for (const texte of admis) expect(formesInconnues("e2e-intrus.ts", texte), texte).toEqual([]);
+    // Une forme courte de plage `8` (nouveau script) est admise, comme toute plage libre.
+    const huit = { nom: "e2e-huit.ts", texte: `"0e2e0000-0000-4000-8000-000000000081", "0e2e0000-0000-4000-8000-000000000082"` };
+    expect(formesInconnues(huit.nom, huit.texte)).toEqual([]);
+    expect(chevauchements((t) => valeurs(t, PLAGE_MEDIA), [...scripts, huit])).toEqual([]);
+  });
+
+  it("e2e-parcours.ts (T128) : les identifiants de médias écrits sont tous des médias, de forme courte", () => {
+    // Chaque valeur de ce préfixe dans les lignes écrites (colonnes et contenu
+    // JSON) est soit l'identifiant d'un média, soit une référence à un média
+    // (clé `mediaId`).
+    const trouves: { ou: string; v: string }[] = [];
+    const parcourir = (ou: string, v: unknown): void => {
+      if (typeof v === "string") {
+        if (v.toLowerCase().includes("0e2e0000-")) trouves.push({ ou, v });
+      } else if (Array.isArray(v)) {
+        v.forEach((x) => parcourir(ou, x));
+      } else if (v !== null && typeof v === "object" && !(v instanceof Date)) {
+        for (const [cle, x] of Object.entries(v)) parcourir(`${ou}.${cle}`, x);
+      }
+    };
+    for (const [table, lignes] of Object.entries(lignesParcours)) lignes.forEach((l) => parcourir(table, l));
+    expect(trouves.length).toBeGreaterThan(0);
+    expect(trouves.filter(({ ou }) => ou !== "media.id" && !ou.endsWith(".mediaId"))).toEqual([]);
+    expect(trouves.filter(({ v }) => !v.startsWith(PREFIXE_MEDIA) || !FORME_COURTE.test(v.slice(PREFIXE_MEDIA.length)))).toEqual([]);
   });
 
   it("identifiants Xibo factices : centaines distinctes d'un script à l'autre", () => {
