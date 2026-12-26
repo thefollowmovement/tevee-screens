@@ -4,7 +4,7 @@
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextId } from "../../mock-xibo/state";
 import { setClientActive } from "@/server/admin/management";
@@ -13,11 +13,11 @@ import { jobs, media, screens } from "@/server/db/schema";
 import { mediaFilePath, xiboLoopMediaName, xiboMediaName } from "@/server/media/paths";
 import { MAGIC } from "@/server/media/test-samples";
 import type { MediaTools } from "@/server/media/tools";
-import { addScreenItem, removeScreenItem, requestPublish } from "@/server/publish";
+import { addScreenItem, getPublicationState, removeScreenItem, requestPublish } from "@/server/publish";
 import { assignScreen, unassignScreen } from "@/server/screens/assignment";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { createPublishHandler, PUBLISH_CLIENT_INACTIVE, PUBLISH_WAIT_KEY } from "./jobs/publish";
-import { PUBLISH_VIDEO_KEY, queueCondition, type JobQueue } from "./jobs/queues";
+import { PUBLISH_SENT_KEY, PUBLISH_VIDEO_KEY, queueCondition, type JobQueue } from "./jobs/queues";
 import { runNextJob, type JobHandlers } from "./jobs/runner";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 
@@ -98,6 +98,9 @@ const succeedsIn = (queue: JobQueue, id: string) =>
   });
 
 const job = async (id: string) => (await b.handle.db.select().from(jobs).where(eq(jobs.id, id)))[0]!;
+/** Étapes vues par le commerçant sur la page de l'écran. */
+const stepsOf = async (ctx: AccessContext, screenId: string) =>
+  (await getPublicationState(ctx, screenId, data)).steps.map((s) => s.state);
 const playlistOf = async (screenId: string) =>
   (await b.handle.db.select().from(screens).where(eq(screens.id, screenId)))[0]!.xiboPlaylistId;
 const widgets = async (screenId: string) => {
@@ -280,21 +283,32 @@ describe("QA T118 : demandes successives", () => {
 });
 
 describe("QA T118 : marque périmée et règles voisines", () => {
-  it("marque périmée + client désactivé (T117) : arrêtée dans la file générale, rien écrit dans Xibo, rien fabriqué", async () => {
+  it.each([
+    ["sans marque « envoyée »", false],
+    ["avec une marque « envoyée » d'un ancien compteur (T58a)", true],
+  ])("marque périmée + client désactivé (T117), %s : arrêtée dans la file générale, rien écrit dans Xibo, rien fabriqué", async (_name, sentBefore) => {
     await prepare(b.ids.screen1, b.ids.A, "Vitrine");
     const pubA = await markedForVideo(b.ctx.a, b.ids.screen1, b.ids.A);
+    if (sentBefore) {
+      // Marque d'un envoi qui répondait aux demandes d'avant (compteur absent) : la liste demandée ensuite n'est pas dans Xibo.
+      const mark = JSON.stringify({ requests: null });
+      await b.handle.db
+        .update(jobs)
+        .set({ payload: sql`${jobs.payload} || jsonb_build_object(${PUBLISH_SENT_KEY}::text, ${mark}::jsonb)` })
+        .where(eq(jobs.id, pubA.jobId));
+    }
     const image = await makeMedia("image", b.ids.A);
     await replaceAndPublish(pubA.item.id, image.id, pubA.jobId);
     await setActive(false, b.ids.A);
     expect(await queuesOf(pubA.jobId)).toEqual(["general"]);
     const collect = vi.spyOn(b.deps.xibo, "collectNow");
-    await until(async () => {
-      await run("general");
-      expect((await job(pubA.jobId)).status).toBe("failed");
-    });
+    expect(await run("general")).toBe(true);
+    expect((await job(pubA.jobId)).status).toBe("failed");
     expect(collect).not.toHaveBeenCalled();
     collect.mockRestore();
     expect((await job(pubA.jobId)).error).toBe(PUBLISH_CLIENT_INACTIVE);
+    // La liste demandée n'est jamais partie : « Envoyée » en échec pour le commerçant.
+    expect(await stepsOf(b.ctx.a, b.ids.screen1)).toEqual(["failed", "todo", "todo"]);
     expect(await widgets(b.ids.screen1)).toEqual([]);
     expect(await launches()).toEqual([]);
     expect(await run("video")).toBe(false);
