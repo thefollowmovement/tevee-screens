@@ -20,7 +20,8 @@ const MAL_LUE = /DATABASE_URL est mal lue.*Utilisez seulement des lettres et des
 type Lu = { host: string[]; port: number[]; user: string; pass: string; database: string };
 function lu(url: string): Lu {
   const { host, port, user, pass, database } = postgres(url, { max: 1 }).options;
-  return { host, port, user, pass, database };
+  // Types de postgres.js plus larges (fonction, null) : ici, toujours lus depuis l'adresse.
+  return { host, port, user: user as string, pass: pass as string, database: database as string };
 }
 
 function erreurDe(fn: () => unknown): Error {
@@ -253,7 +254,7 @@ describe(".env.local lu par Node (worker, scripts) ET par Next (app) : même ver
       execFileSync(
         process.execPath,
         [`--env-file=${path.join(dossier, ".env.local")}`, "-e", `console.log(JSON.stringify(${JSON.stringify(noms)}.map((n) => process.env[n])))`],
-        { encoding: "utf8", env: { PATH: process.env.PATH } },
+        { encoding: "utf8", env: { PATH: process.env.PATH } as unknown as NodeJS.ProcessEnv },
       ),
     ) as string[];
     // Next (lecture de l'app, `next start`) : hors du processus de test, car en
