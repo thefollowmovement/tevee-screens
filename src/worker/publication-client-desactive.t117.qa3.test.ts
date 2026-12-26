@@ -188,7 +188,7 @@ async function videoRequested() {
 /** Premier passage dans la file générale (rien à fabriquer sur place), puis passage vidéo terminé. */
 async function videoPassOnly(jobId: string) {
   expect(await run("general")).toBe(true);
-  expect((await job(jobId)).payload[PUBLISH_VIDEO_KEY]).toEqual({ step: "build" });
+  expect((await job(jobId)).payload[PUBLISH_VIDEO_KEY]).toEqual({ step: "build", requests: null });
   expect(await run("video")).toBe(true);
   expect((await job(jobId)).payload[PUBLISH_VIDEO_KEY]).toMatchObject({ step: "done" });
   expect(await launches()).toBe(1);

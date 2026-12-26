@@ -219,7 +219,7 @@ describe("T58a : liste PAS partie dans Xibo au moment de la désactivation", () 
     expect((await requestPublish(b.ctx.a, b.ids.screen1, data)).job.id).toBe(jobId);
     b.shift((offset += b.deps.config.waitingRecheckMs + 1_000));
     expect(await run("general")).toBe(true);
-    expect((await job(jobId)).payload[PUBLISH_VIDEO_KEY]).toEqual({ step: "build" });
+    expect((await job(jobId)).payload[PUBLISH_VIDEO_KEY]).toEqual({ step: "build", requests: 1 });
     expect((await job(jobId)).payload).not.toHaveProperty(PUBLISH_SENT_KEY);
     expect(await run("video")).toBe(true);
     expect((await job(jobId)).payload).not.toHaveProperty(PUBLISH_SENT_KEY);
