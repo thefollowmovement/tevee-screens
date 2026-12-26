@@ -114,7 +114,16 @@ export function checkDatabaseUrl(
         "postgres://, postgresql:// ou pglite: (en minuscules\u00a0; par exemple pglite:./.pglite/dev en local).",
     );
   }
-  if (!value.startsWith(PGLITE_PREFIX)) return value;
+  if (!value.startsWith(PGLITE_PREFIX)) {
+    if (postgresCredentialsMisread(value)) {
+      throw new DatabaseConfigError(
+        "DATABASE_URL est mal lue\u00a0: l'utilisateur ou le mot de passe contient sans doute un caractère spécial (?, #, / …) " +
+          "qui coupe l'adresse (dans .env.local, tout ce qui suit # est ignoré). Utilisez seulement des lettres et des chiffres, " +
+          "dans PostgreSQL et dans DATABASE_URL (postgres://utilisateur:motdepasse@hote:5432/base).",
+      );
+    }
+    return value;
+  }
   const storage = pgliteStorage(value);
   if (storage.kind === "browser") {
     throw new DatabaseConfigError(
@@ -160,6 +169,58 @@ export function checkPersistentDatabaseUrl(
     );
   }
   return value;
+}
+
+/** Un nom d'hôte (ou une liste `h1:5432,h2`, IPv6 entre crochets, socket encodée en %2F) : rien d'autre. */
+const HOST_AFTER_AT = /^[A-Za-z0-9._~%[\]:,-]+(?:[/?]|$)/;
+
+/**
+ * Règle EXACTE de T120 : l'adresse PostgreSQL (`postgres://…` ou
+ * `postgresql://…`, déjà nettoyée) est-elle toujours mal lue à cause d'un
+ * caractère spécial dans l'utilisateur ou le mot de passe ?
+ *
+ * Le pilote (postgres.js 4.1.1, utilisé par l'app, le worker, `db:migrate`,
+ * `create-admin`, `backup` et `restore`) lit ainsi l'adresse : R = le texte
+ * après `://` ; A = R jusqu'au premier `/` ou `?` (un `#` ne coupe PAS A) ;
+ * identifiants = A jusqu'à son DERNIER `@`, hôtes = la suite de A.
+ *
+ * - A contient un `@` : identifiants bien délimités pour le pilote (un `#` y est
+ *   lu correctement, un `@` dans le mot de passe aussi) → jamais refusée.
+ * - A sans `@`, refusée si l'une de ces deux formes apparaît :
+ *   1. un morceau de A (séparés par des virgules), sans crochet, avec un seul
+ *      `:` suivi d'autre chose que des chiffres (`gerant:ab`) : le pilote
+ *      chercherait un serveur nommé « gerant:ab ». C'est ce qui reste de
+ *      `postgres://gerant:ab#cd@…` quand .env.local coupe la ligne au `#`, ou
+ *      de `gerant:ab?cd@…`, `gerant:ab/cd@…` ;
+ *   2. plus loin dans R, un `@` suivi d'un hôte (lettres, chiffres, `. _ ~ % [ ]
+ *      : , -`, jusqu'à `/`, `?` ou la fin), le premier de ce genre, qui n'est
+ *      pas dans la valeur d'un paramètre (aucun `?` suivi d'un `=` avant lui),
+ *      et dont le texte avant lui contient un `:` : c'est
+ *      `utilisateur:motdepasse@hote` coupé par un `/` ou un `?` de
+ *      l'utilisateur ou du mot de passe (`ger/ant:pw@h`, `gerant:12?ab@h`).
+ * Restent acceptés comme avant : `#…` ou `?…` après l'hôte, `?options=a@b`,
+ * `%23` encodé, plusieurs hôtes, une socket (`postgres:///base?host=/chemin`).
+ * Limites : une base sans utilisateur dans l'adresse, avec un `:` et un `@`
+ * dans le nom de base (`postgres://h:5432/a@b`) est refusée ; ne sont pas vus
+ * un `@` ET un `/` ou `?` dans le même mot de passe, ni un mot de passe dont
+ * le début jusqu'au `#` n'a que des chiffres (`gerant:12#…` coupé en
+ * `gerant:12`, qui ressemble à un hôte et son port).
+ */
+function postgresCredentialsMisread(value: string): boolean {
+  const rest = value.slice(value.indexOf("://") + 3);
+  const end = rest.search(/[/?]/);
+  const authority = end === -1 ? rest : rest.slice(0, end);
+  if (authority.includes("@")) return false;
+  const hostWithBadPort = authority
+    .split(",")
+    .some((part) => !part.startsWith("[") && /^[^:]*:[^:]*$/.test(part) && !/:\d*$/.test(part));
+  if (hostWithBadPort) return true;
+  for (let at = rest.indexOf("@"); at !== -1; at = rest.indexOf("@", at + 1)) {
+    const before = rest.slice(0, at);
+    if (/\?.*=/.test(before)) return false;
+    if (HOST_AFTER_AT.test(rest.slice(at + 1))) return before.includes(":");
+  }
+  return false;
 }
 
 /**
