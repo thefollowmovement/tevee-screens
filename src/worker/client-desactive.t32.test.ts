@@ -38,6 +38,7 @@ import { XIBO_EVENT_TYPE } from "@/server/xibo";
 import { scheduleCampaignFormatMigrations } from "./jobs/campaign";
 import { SUSPEND_NOT_CONCERNED } from "./jobs/prepare-screen";
 import { JOB_HANDLERS } from "./jobs/handlers";
+import { PUBLISH_CLIENT_INACTIVE } from "./jobs/publish";
 import { runNextJob } from "./jobs/runner";
 import { reconcileScreens } from "./reconcile";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
@@ -561,22 +562,25 @@ describe("T32 — rien ne remet le client désactivé à l'écran", () => {
     expect(x!.status).toBe("cancelled");
   });
 
-  it("course : publication de la liste déjà en file → la liste est mise à jour mais pas remise à l'écran", async () => {
+  // T117 : la liste n'est plus envoyée dans Xibo pour un client désactivé (avant : envoyée,
+  // sans être remise à l'écran) ; la publication est arrêtée, « Publier » la remet ensuite.
+  it("course : publication de la liste déjà en file → rien n'est envoyé ni remis à l'écran ; « Publier » après la réactivation", async () => {
     await addScreenItem(b.ctx.a, w.s1.id, { mediaId: w.mA.id }, data);
     const { job: publish } = await requestPublish(b.ctx.a, w.s1.id, data);
     await deactivate();
     await runAll();
-    expect((await job(publish.id)).status).not.toBe("running");
+    expect(await job(publish.id)).toMatchObject({ status: "failed", error: PUBLISH_CLIENT_INACTIVE });
     expect(alwaysOf(w.s1)).toEqual([]);
-    // Contenu de la liste gardé dans sa playlist.
     const widgets = [...b.mock.state.widgets.values()].filter(
       (x) => x.playlistId === w.s1.xiboPlaylistId,
     );
-    expect(widgets).toHaveLength(1);
-    // Réactivation : la liste revient avec son contenu.
+    expect(widgets).toHaveLength(0);
+    // Réactivation, puis « Publier » : la liste revient avec son contenu.
     await reactivate();
     await runAll();
     expect(alwaysOf(w.s1)).toHaveLength(1);
+    await requestPublish(b.ctx.a, w.s1.id, data);
+    await runAll();
     expect(
       [...b.mock.state.widgets.values()].filter(
         (x) => x.playlistId === w.s1.xiboPlaylistId,

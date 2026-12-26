@@ -358,21 +358,29 @@ describe("QA T58a : page de l'écran, client désactivé pendant l'attente de l'
     expect(await listInXibo()).toEqual([loopOf(other.id)]);
   });
 
-  it("nouvelle IMAGE demandée après l'envoi, client désactivé avant le nouvel envoi : envoyée sans repasser à l'écran, « Publié » n'est dit que pour elle", async () => {
-    const { item, jobId } = await publishOffline();
+  // T117 : l'image n'est plus envoyée pour un client désactivé (avant : envoyée, tâche en attente
+  // de l'écran) ; l'échec est dit, comme pour une vidéo (test précédent), et republier la publie.
+  it("nouvelle IMAGE demandée après l'envoi, client désactivé avant le nouvel envoi : rien n'est envoyé, échec dit ; republier marche, « Publié » n'est dit que pour elle", async () => {
+    const { video, item, jobId } = await publishOffline();
     await drain();
+    const loop = loopOf(video.id)!;
     const image = await makeMedia("image");
     await replaceBy(item.id, image.id);
     await requestPublish(b.ctx.a, b.ids.screen1, data);
     await setActive(false);
     await recheck();
-    expect(await listInXibo()).toEqual([image.xiboMediaId]);
+    expect(await listInXibo()).toEqual([loop]);
     expect(await eventsOf(b.ids.screen1)).toEqual([]);
-    expect(await job(jobId)).toMatchObject({ status: "waiting" });
+    expect(await job(jobId)).toMatchObject({ status: "failed" });
     await setActive(true);
     online();
     await recheck();
+    expect(await screenPage()).toContain(INTERRUPTED);
+    await requestPublish(b.ctx.a, b.ids.screen1, data);
+    await drain();
+    await recheck();
     expect(await screenPage()).toContain(PUBLISHED);
+    expect(await listInXibo()).toEqual([image.xiboMediaId]);
     expect((await readExpected(db(), b.ids.screen1, now()))?.publishedItems).toMatchObject([{ xiboMediaId: image.xiboMediaId }]);
   });
 

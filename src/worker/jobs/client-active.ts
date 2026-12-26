@@ -12,6 +12,12 @@
 // ce temps dans la file générale), sauf si la liste demandée est déjà dans
 // Xibo (T58a, marque `PUBLISH_SENT_KEY`) : la publication attend alors l'écran,
 // sans rien fabriquer.
+// T117 : relu aussi au début de CHAQUE envoi (`publishOnce` : avant toute écriture
+// de la liste et avant collectNow), même sans attente enregistrée (attente effacée
+// par un écran hors ligne, 15 min dépassées, écran hors ligne dès l'envoi), et juste
+// avant la capture d'un passage qui a envoyé. Désactivé → ni écriture dans Xibo, ni
+// capture ; échec sans alerte. Même exception T58a : liste demandée déjà dans Xibo →
+// rien n'est renvoyé, la publication suit l'écran.
 import type { JobRun } from "./runner";
 
 /** Le client de la tâche est-il actif ? (tâche sans client : non concerné, vrai). */

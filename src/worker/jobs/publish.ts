@@ -40,6 +40,10 @@
 // écriture de l'envoi suivant. Client désactivé pendant l'attente : grâce à elle,
 // la page ne dit pas « échec d'envoi » pour une liste déjà partie. T68 : la marque
 // ne suffit pas pour dire « Publié » sans rien renvoyer : la playlist est relue.
+//
+// T117 (client-active.ts) : l'état du client est relu au début de CHAQUE envoi et
+// juste avant la capture. Désactivé → rien n'est écrit dans Xibo, aucune capture ;
+// seule exception, la liste demandée déjà dans Xibo (T58a) : la publication suit l'écran.
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, sql } from "drizzle-orm";
 import { PUBLISH_REQUESTS_KEY, type Media, type Screen, type ScreenItem } from "@/server/auth";
@@ -646,18 +650,33 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
   await clearWait(run);
   await run.setSteps(stepsOf({ sent: "running" }), "sent");
   let entries: Entry[] | null;
-  try {
-    entries = await sendContent(c, counter);
-  } catch (error) {
-    if (!(error instanceof VideoPassNeededError)) throw error;
-    // T58a : la marque suit la dernière liste DEMANDÉE ; une autre vidéo demandée l'efface,
-    // pour que son échec soit dit si le client est désactivé avant qu'elle parte.
+  if (!(await isJobClientActive(run))) {
+    // T117 : client désactivé avant cet envoi (attente effacée, écran hors ligne dès l'envoi,
+    // nouvel essai…) : rien n'est écrit dans Xibo pour lui, ni liste, ni collectNow, ni capture.
+    // Liste demandée pas encore dans Xibo : arrêtée, « Envoyée » en échec, sans alerte.
     const sent = await requestedListSent(c, counter);
-    await (sent ? saveSentMark(run, counter) : clearSentMark(run));
-    if (!sent || (await isJobClientActive(run))) return toQueue({ step: "build" });
-    // Client désactivé, rien n'est fabriqué ni envoyé ; la liste demandée est déjà
-    // dans Xibo : on suit seulement l'écran. Réactivé, la fabrication reprend si besoin.
+    if (!sent) {
+      await run.setSteps(stepsOf({ sent: "failed" }), null);
+      return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
+    }
+    // Déjà dans Xibo (T58a, marque `PUBLISH_SENT_KEY`) : rien n'est renvoyé, même une liste
+    // modifiée sans « Publier » ; la publication suit l'écran, comme ci-dessous.
+    await saveSentMark(run, counter);
     entries = null;
+  } else {
+    try {
+      entries = await sendContent(c, counter);
+    } catch (error) {
+      if (!(error instanceof VideoPassNeededError)) throw error;
+      // T58a : la marque suit la dernière liste DEMANDÉE ; une autre vidéo demandée l'efface,
+      // pour que son échec soit dit si le client est désactivé avant qu'elle parte.
+      const sent = await requestedListSent(c, counter);
+      await (sent ? saveSentMark(run, counter) : clearSentMark(run));
+      if (!sent || (await isJobClientActive(run))) return toQueue({ step: "build" });
+      // Client désactivé, rien n'est fabriqué ni envoyé ; la liste demandée est déjà
+      // dans Xibo : on suit seulement l'écran. Réactivé, la fabrication reprend si besoin.
+      entries = null;
+    }
   }
 
   let display: XiboDisplay | undefined;
@@ -693,7 +712,7 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
   await savePublishedSnapshot(c, entries, counter);
   const since = deps.now();
   await startWait(run, { since, requests: counter });
-  return followDownload(c, since, true);
+  return followDownload(c, since, true, entries === null);
 }
 
 /**
@@ -701,8 +720,11 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
  * puis étape 3 (capture). `justSent` : juste après l'envoi, attente brève sur
  * place ; sinon (reprise, T50), une seule lecture de l'écran sans attendre.
  * Pas encore téléchargé → la tâche rend la main (aucun essai compté).
+ * T117 : l'état du client est relu juste avant la capture ; désactivé → pas de
+ * capture. Sauf `followOnly` (T58a) : rien n'a été envoyé, le client était déjà
+ * désactivé et la liste demandée déjà dans Xibo ; la publication se termine.
  */
-async function followDownload(c: Ctx, since: Date, justSent: boolean): Promise<JobOutcome> {
+async function followDownload(c: Ctx, since: Date, justSent: boolean, followOnly = false): Promise<JobOutcome> {
   const { run, screen, xibo } = c;
   const { deps } = run;
   const { publishPollMs, publishInlineWaitMs, publishRecheckMs, publishDownloadTimeoutMs } = deps.config;
@@ -737,6 +759,13 @@ async function followDownload(c: Ctx, since: Date, justSent: boolean): Promise<J
     await run.extendLease();
   }
 
+  if (!followOnly && !(await isJobClientActive(run))) {
+    // T117 : désactivé pendant l'attente (sur place, ou depuis la lecture de la reprise) ;
+    // la liste est dans Xibo et l'écran l'a téléchargée : seule la capture n'est pas prise.
+    await clearWait(run);
+    await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "succeeded", confirmed: "failed" }), null);
+    return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };
+  }
   // Étape 3 : capture plus récente que l'envoi.
   await run.setSteps(stepsOf({ sent: "succeeded", downloaded: "succeeded", confirmed: "running" }), "confirmed");
   await run.withLeaseHeartbeat(() => captureAndStore(deps, xibo, screen));
