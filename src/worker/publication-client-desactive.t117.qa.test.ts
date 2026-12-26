@@ -715,7 +715,9 @@ describe("T117 QA : page du commerçant", () => {
     await drain();
     await recheck();
     expect(await job(jobId)).toMatchObject({ status: "failed", error: PUBLISH_CLIENT_INACTIVE });
-    expect(ofJob(jobId).slice(sent)).toEqual([]);
+    // T117 tour 2, décision du Chef : lectures permises (relecture de la playlist) ; aucune écriture, aucun collectNow, aucune capture.
+    expect(matching(ofJob(jobId).slice(sent), WRITE)).toEqual([]);
+    expect(matching(ofJob(jobId).slice(sent), COLLECT)).toEqual([]);
     expect(matching(ofJob(jobId), CAPTURE)).toEqual([]);
     expect(await alertsOf(jobId)).toEqual([]);
     expectInterrupted(await pageOf(b.ctx.a, b.ids.screen1));
