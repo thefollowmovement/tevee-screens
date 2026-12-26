@@ -2,6 +2,25 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-26 06:05 — Session automatique
+- Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T63 et T65 — reprises » (installation et surveillance) : trois points encore vrais → **T120** et **T121**. Les deux autres ne sont pas des défauts (version minimale de Node pas essayée ; fausse alerte très improbable qui se ferme seule).
+- Tickets fusionnés (2) :
+  - **T120** (commit de fusion 5868fb1d), en 2 tours. **Messages d'installation plus clairs.**
+    - `npm run db:migrate` avec un `MIGRATIONS_DIR` qui pointe vers un dossier absent : avant, « erreur inattendue de la base de données » (et une base PGlite vide était quand même créée). Maintenant : « Dossier des migrations introuvable… Videz MIGRATIONS_DIR (à laisser vide en général) », rien n'est touché dans la base.
+    - Mot de passe de base avec un caractère spécial : le programme lit bien un `#` entier, mais **dans `.env.local` sans guillemets, la ligne est coupée au `#`** (Node et Next font ça). Ce cas, et `?` ou `/` dans l'utilisateur ou le mot de passe (toujours mal lus), donnent maintenant « DATABASE_URL est mal lue… Utilisez seulement des lettres et des chiffres », pour l'app, le worker et tous les scripts. Le message ne recopie jamais l'adresse.
+    - Ajouté aux limites connues (T65) : si seule l'écriture du « signe de vie » du worker échoue longtemps, les pages annoncent une panne alors que les alertes marchent.
+    - Tour 2 : seulement un typage à corriger dans un test de la QA (vu par moi au contrôle des types avant fusion).
+  - **T121** (commit de fusion cdf9fd73), en 1 tour. **Si PostgreSQL ne répond pas au démarrage de l'app, l'app le revérifie toutes les 30 s.** Avant, elle démarrait quand même et ne regardait plus jamais : si la base revenait sans la dernière mise à jour (`db:migrate` oublié), l'app tournait sur une base en retard. Maintenant, dès que la base répond : à jour → une ligne au journal ; en retard → l'app s'arrête avec le message habituel (systemd la relance, et elle refuse alors clairement de démarrer).
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** pour les deux (la QA a introduit 28 défauts exprès, tous détectés). Suite complète verte sur les deux tickets réunis (1 045 fichiers sur 1 046 ; le seul rouge est un test vidéo, à cause du faux ffmpeg connu de la machine, vert avec le vrai). Sur le code final : tests de la QA, architecture et hygiène verts ; lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises : (Chef) un `#` entier dans le mot de passe reste accepté (refuser aurait cassé des installations qui marchent, mot de passe entre guillemets ou variable systemd). (Équipe) `db:migrate` refuse aussi une base déjà à jour si le dossier des migrations manque (mauvaise configuration à corriger). (Équipe) La relecture s'arrête à la première réponse de la base. Détails dans `docs/decisions.md` (T120, T121) ; remarques non bloquantes dans les sections « T120 — reprises » et « T121 — reprises » du backlog.
+- À vérifier par Mehdi sur le vrai Xibo : rien qui touche Xibo. Sur le vrai serveur (base PostgreSQL et systemd), si vous avez dix minutes :
+  1. Dans `.env.local`, mettre un mot de passe de base qui contient `#`, **sans guillemets** : `npm run db:migrate`, `npm run create-admin` et le démarrage de l'app doivent dire « DATABASE_URL est mal lue… lettres et des chiffres », sans montrer l'adresse ni le mot de passe. Remettre ensuite le bon mot de passe (de préférence seulement des lettres et des chiffres).
+  2. Ajouter une ligne `MIGRATIONS_DIR=/chemin/inexistant`, lancer `npm run db:migrate` : message « Dossier des migrations introuvable », rien de changé dans la base. Retirer la ligne.
+  3. Arrêter PostgreSQL (`systemctl stop postgresql`), redémarrer l'app : environ 10 s plus tard, le journal dit « … Le serveur démarre quand même. La base sera revérifiée en arrière-plan jusqu'à ce qu'elle réponde. » Redémarrer PostgreSQL : dans les 30 s, « La base de données répond de nouveau et elle est à jour. », puis plus rien.
+  4. (Seulement sur une base de test) Même essai avec une base à qui il manque la dernière mise à jour : l'app doit s'arrêter avec « … mais le serveur s'arrête… npm run db:migrate », puis systemd la relance et elle refuse de démarrer. Ce passage par systemd n'a pas pu être essayé ici.
+- Prochain ticket : toujours aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T62 — reprises ».
+
 ## 2026-12-26 03:05 — Session automatique
 - Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T54 — reprises » : deux points encore vrais → **T118** et **T119**. Un autre point avait déjà été réglé par T58a ; le dernier (« une seule vidéo préparée à la fois ») n'est pas un défaut, seulement à observer sur le vrai serveur.
 - Tickets fusionnés (2) :
