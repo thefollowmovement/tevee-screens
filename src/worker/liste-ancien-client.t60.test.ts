@@ -211,7 +211,12 @@ describe("T60 : écran donné à un client désactivé avant la préparation", (
     await setActive(false, b.ids.B);
     await drain();
     expect(await alwaysEvents()).toEqual([]);
+    // T117 : la demande posée avant la désactivation n'envoie plus rien pour B désactivé
+    // (avant : sa liste partait dans Xibo) ; « Publier » après la réactivation la met.
+    expect(await shown()).toEqual([]);
     await setActive(true, b.ids.B);
+    await drain();
+    await publish(b.ctx.b);
     await publicationDone(b.ctx.b);
     expect(await shown()).toEqual([own.xiboMediaId]);
   });

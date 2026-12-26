@@ -595,7 +595,15 @@ describe("T32 QA — actions faites pendant la désactivation (requête déjà p
     expect(await recorded(created.id)).toBe(1);
     expect(expressEventsOn(s1)).toEqual([]);
     expect(alwaysOf(s1)).toHaveLength(1);
-    // La liste publiée pendant la désactivation est bien dans la playlist.
+    // T117 : la publication demandée pendant la désactivation n'a rien envoyé (avant : liste
+    // envoyée dans Xibo) ; « Publier » après la réactivation met bien la liste dans la playlist.
+    expect(
+      [...b.mock.state.widgets.values()].filter(
+        (x) => x.playlistId === s1.xiboPlaylistId,
+      ),
+    ).toHaveLength(0);
+    await requestPublish(b.ctx.a, s1.id, data);
+    await runAll();
     expect(
       [...b.mock.state.widgets.values()].filter(
         (x) => x.playlistId === s1.xiboPlaylistId,
