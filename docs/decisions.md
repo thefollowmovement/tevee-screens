@@ -2399,6 +2399,6 @@ Décision de Mehdi du 2026-12-24 (« oui pour Revérifier ») ; remplace le poin
 
 - **Aide « hors ligne »** (`express.offlineHelp`) : « Les écrans hors ligne ne sont pas cochés d'office : … » / « Offline screens aren't checked by default: … ». Elle parle de l'état à l'ouverture de la page, donc reste vraie quelles que soient les cases cochées ensuite. Règles d'affichage inchangées (T57/T59) : montrée seulement si un écran prêt hors ligne n'est pas coché, sinon cachée en gardant sa place.
 - **Aucun écran prêt, après refus** : comme le cas « aucun écran relié » (T61), l'option grisée renvoie à `champ-screenIds` (`aria-describedby`) sans répéter le texte, seulement quand sa raison est exactement ce texte (`reason === nothingToCheck`) **et** que l'erreur du champ « Écrans » est affichée. Avant tout envoi, rien ne change : la raison reste écrite sous l'option (règle T51). Un seul restaurant dont l'option a sa propre raison (heure de fermeture à indiquer, déjà fermé, 24 h/24) : cette raison reste sous l'option, elle est différente du texte du champ.
-- **Décision T61 corrigée** : le bouton « Publier sur l'écran » est caché pendant la question « Annuler les modifications ? ».
+- **Décision T61 corrigée** : le bouton « Publier sur l'écran » est caché pendant la question « Annuler … ? ».
 - **Limite** : aucune donnée e2e n'a d'écran prêt hors ligne ; vérifié par des tests de rendu du formulaire seulement.
-- **Tests** : `src/app/(client)/diffusion-express/express-form.t123.test.tsx`.
+- **Tests** : `src/app/(client)/diffusion-express/express-form.t123.test.tsx`, `src/app/(client)/diffusion-express/express-form.t123.qa.test.tsx`.

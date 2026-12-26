@@ -114,8 +114,9 @@ function useNow(nowIso: string): Date {
  * Option « Jusqu'à la fermeture » (T10b2b). Un seul restaurant : « (23:30) ».
  * Plusieurs restaurants : active si au moins un restaurant coché ferme plus
  * tard. Grisée : la raison est toujours écrite dessous (T51), avec le lien vers
- * les réglages s'il manque une heure de fermeture. Seule exception (T61, T123) :
- * `reasonShownIn`, la raison est déjà écrite plus haut dans le formulaire.
+ * les réglages s'il manque une heure de fermeture. Exception (T61 : aucun écran
+ * relié ; T123 : aucun écran prêt après un envoi refusé) : `reasonShownIn`, la
+ * raison est déjà écrite plus haut dans le formulaire.
  */
 function ClosingChoice(props: {
   checked: boolean;
