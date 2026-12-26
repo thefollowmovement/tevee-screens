@@ -26,7 +26,7 @@ const parse = (code: string, fileName = "publish.ts") =>
   ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true);
 
 /** Chemins importés par un module : `import`, `import type`, `export … from` et `import("…")`. */
-function importSpecifiers(code: string): string[] {
+function importSpecifiers(code: string, fileName: string): string[] {
   const specifiers: string[] = [];
   const visit = (node: ts.Node) => {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
@@ -38,7 +38,7 @@ function importSpecifiers(code: string): string[] {
     }
     ts.forEachChild(node, visit);
   };
-  visit(parse(code));
+  visit(parse(code, fileName));
   return specifiers;
 }
 
@@ -49,11 +49,11 @@ function importSpecifiers(code: string): string[] {
  */
 function resolveWorkerImport(from: string, specifier: string, files: Files): string | null {
   let base: string;
-  if (specifier.startsWith("@/worker/")) base = posix.join("src", specifier.slice(2));
-  else if (specifier.startsWith("./") || specifier.startsWith("../")) base = posix.join(posix.dirname(from), specifier);
+  if (specifier === "@/worker" || specifier.startsWith("@/worker/")) base = posix.join("src", specifier.slice(2));
+  else if (/^\.\.?(\/|$)/.test(specifier)) base = posix.join(posix.dirname(from), specifier);
   else return null;
-  if (!base.startsWith(WORKER)) return null;
-  const found = [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find((candidate) => files.exists(candidate));
+  if (base !== WORKER.slice(0, -1) && !base.startsWith(WORKER)) return null;
+  const found = [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find((candidate) => files.exists(candidate));
   if (!found) throw new Error(`import « ${specifier} » de ${from} introuvable : la résolution des imports est à revoir`);
   return /\.test\.tsx?$/.test(found) ? null : found;
 }
@@ -66,7 +66,7 @@ function workerModules(entry: string, files: Files): string[] {
     const file = queue.shift()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    for (const specifier of importSpecifiers(files.read(file))) {
+    for (const specifier of importSpecifiers(files.read(file), file)) {
       const target = resolveWorkerImport(file, specifier, files);
       if (target && !seen.has(target)) queue.push(target);
     }
@@ -81,9 +81,21 @@ const ASSIGNMENTS = new Set([
   ts.SyntaxKind.AmpersandAmpersandEqualsToken,
 ]);
 
-/** `expression` est la cible d'une affectation (`x.alert = …`, `alert ??= …`). */
-const isAssigned = (expression: ts.Node) =>
-  ts.isBinaryExpression(expression.parent) && expression.parent.left === expression && ASSIGNMENTS.has(expression.parent.operatorToken.kind);
+/**
+ * `expression` est la cible d'une affectation : `x.alert = …`, `alert ??= …`, entre parenthèses
+ * (`(x.alert) = …`), par déstructuration (`[x.alert] = …`, `({ a: x.alert } = …)`, `[...x.alert] = …`)
+ * ou par une boucle (`for (x.alert of …)`).
+ */
+function isAssigned(expression: ts.Node): boolean {
+  let node = expression;
+  while (ts.isParenthesizedExpression(node.parent)) node = node.parent;
+  const parent = node.parent;
+  if (ts.isBinaryExpression(parent)) return parent.left === node && ASSIGNMENTS.has(parent.operatorToken.kind);
+  if ((ts.isForOfStatement(parent) || ts.isForInStatement(parent)) && parent.initializer === node) return true;
+  if (ts.isArrayLiteralExpression(parent) || ts.isSpreadElement(parent) || ts.isSpreadAssignment(parent)) return isAssigned(parent);
+  if (ts.isPropertyAssignment(parent) && parent.initializer === node) return isAssigned(parent.parent);
+  return false;
+}
 
 /** Lectures d'une variable `alert` (`!alert`, `alert && …`, `f(alert)`…) : jamais un arrêt. */
 const isRead = (node: ts.Identifier) => {
@@ -118,8 +130,8 @@ function notAStop(node: ts.Identifier | ts.StringLiteral): boolean {
 }
 
 /** Constante `message` de chaque objet qui porte `alert` ; « ligne N » si ce n'est pas une constante simple. */
-function stopsWithoutAlert(code: string): string[] {
-  const file = parse(code);
+function stopsWithoutAlert(code: string, fileName?: string): string[] {
+  const file = parse(code, fileName);
   const found: string[] = [];
   const visit = (node: ts.Node) => {
     if ((ts.isIdentifier(node) || ts.isStringLiteral(node)) && node.text === "alert" && !notAStop(node)) {
@@ -140,8 +152,8 @@ function stopsWithoutAlert(code: string): string[] {
 }
 
 /** Arrêts sans alerte que la page de l'écran ne reconnaît pas. */
-const unknownStops = (code: string) =>
-  stopsWithoutAlert(code).filter((name) => {
+const unknownStops = (code: string, fileName?: string) =>
+  stopsWithoutAlert(code, fileName).filter((name) => {
     const error = (state as Record<string, unknown>)[name];
     if (typeof error !== "string") return true;
     const job = { id: "j", status: "failed" as const, steps: [], createdAt: new Date(0), finishedAt: null, error };
@@ -150,12 +162,14 @@ const unknownStops = (code: string) =>
 
 /** Arrêts inconnus de chaque module lu, sous la forme « fichier : constante » ou « fichier : ligne N ». */
 const unknownStopsIn = (modules: string[], files: Files) =>
-  modules.flatMap((file) => unknownStops(files.read(file)).map((stop) => `${file} : ${stop}`));
+  modules.flatMap((file) => unknownStops(files.read(file), file).map((stop) => `${file} : ${stop}`));
 
 const modules = workerModules(ENTRY, disk);
 
 it("lit publish.ts et les modules de src/worker qu'il importe", () => {
   expect(modules, "publish.ts n'est plus lu").toContain(ENTRY);
+  // video-loop.ts : module que publish.ts importe directement depuis T19a (boucle vidéo) ; s'il
+  // manque, la résolution des imports est cassée (ou publish.ts a changé : choisir un autre témoin).
   expect(modules, "aucun module importé lu : la résolution des imports est cassée").toContain("src/worker/jobs/video-loop.ts");
   expect(modules.length).toBeGreaterThan(1);
   expect(modules.every((file) => file.startsWith(WORKER) && !/\.test\.tsx?$/.test(file))).toBe(true);
@@ -164,7 +178,7 @@ it("lit publish.ts et les modules de src/worker qu'il importe", () => {
 
 it("chaque arrêt sans alerte de publish.ts et de ses modules figure dans STOPPED_WITHOUT_ALERT", () => {
   expect(
-    modules.flatMap((file) => stopsWithoutAlert(disk.read(file))),
+    modules.flatMap((file) => stopsWithoutAlert(disk.read(file), file)),
     "plus aucun `alert: false` trouvé : ce test ne vérifie plus rien",
   ).not.toEqual([]);
   expect(unknownStopsIn(modules, disk), "à ajouter à STOPPED_WITHOUT_ALERT (src/server/publish/state.ts)").toEqual([]);
@@ -177,6 +191,9 @@ it.each([
   ["sur plusieurs lignes", `return {\n  status: "failed",\n  message: raison(),\n  alert:\n    false,\n};`, ["ligne 4"]],
   ["ajouté après coup", `outcome.alert = false;`, ["ligne 1"]],
   ["ajouté après coup, entre crochets", `outcome["alert"] = false;`, ["ligne 1"]],
+  ["ajouté après coup, entre parenthèses", `(outcome.alert) = false;`, ["ligne 1"]],
+  ["ajouté par déstructuration de tableau", `[outcome.alert] = [false];`, ["ligne 1"]],
+  ["ajouté par déstructuration d'objet", `({ a: outcome.alert } = { a: false });`, ["ligne 1"]],
   ["raccourci", `return { status: "failed", message, alert };`, ["ligne 1"]],
   ["paramètre « false » par défaut", `const fail = (message: string, alert = false) => {};`, ["ligne 1"]],
   ["commentaire", `// alert: false\nreturn { status: "failed", message: X };`, []],
@@ -190,6 +207,7 @@ it.each([
   ["paramètre d'un type de fonction", `type Fail = (message: string, alert?: boolean) => void;`],
   ["paramètre « true » par défaut, puis lu", `const fail = (alert = true) => { if (leaseLost || !alert) return; };`],
   ["lecture d'une propriété", `await fail(outcome.message, outcome.alert !== false);\nconst a = outcome["alert"];`],
+  ["lecture entre parenthèses ou dans un tableau", `const a = (outcome.alert);\nsend([outcome.alert], { a: outcome.alert });`],
 ])("le contrôle ignore ce qui n'est pas un arrêt : %s", (_case, code) => {
   expect(stopsWithoutAlert(code)).toEqual([]);
 });
@@ -213,6 +231,10 @@ const fictitious = memory({
     `import { and } from "drizzle-orm";`,
     `import { readFileSync } from "node:fs";`,
     `export { f } from "./reexport";`,
+    `import { racine } from "..";`,
+    `import { racine2 } from "@/worker";`,
+    `const dyn = await import("./dynamique");`,
+    `import { Vue } from "./vue";`,
     `return { status: "failed", message: PUBLISH_CLIENT_INACTIVE, alert: false };`,
   ].join("\n"),
   "src/worker/jobs/fictif.ts": `import { a } from "./publish";\nexport const a = 1;\n\nreturn { status: "failed", message: RAISON_FICTIVE, alert: false };`,
@@ -220,16 +242,22 @@ const fictitious = memory({
   "src/worker/outils/index.ts": `import { g } from "./profond";`,
   "src/worker/outils/profond.ts": `outcome.alert = false;`,
   "src/worker/jobs/reexport.ts": `export const f = 1;`,
+  "src/worker/index.ts": `import { p } from ".";`,
+  "src/worker/jobs/dynamique.ts": `return { status: "failed", message: RAISON_DYNAMIQUE, alert: false };`,
+  "src/worker/jobs/vue/index.tsx": `export const Vue = () => <p>{"<"}</p>;\nexport const essai = { status: "failed", message: RAISON_VUE, alert: false };`,
   "src/server/publish/state.ts": `return { status: "failed", message: RAISON_SERVEUR, alert: false };`,
   "src/server/xibo.ts": `return { status: "failed", message: RAISON_XIBO, alert: false };`,
 });
 
-it("suit les imports relatifs et @/worker/… de proche en proche, jamais ailleurs que dans src/worker", () => {
+it("suit les imports relatifs (dont « . » et « .. »), @/worker et import() de proche en proche, jamais ailleurs que dans src/worker", () => {
   expect(workerModules(ENTRY, fictitious)).toEqual([
     "src/worker/autre/fictif-b.tsx",
+    "src/worker/index.ts",
+    "src/worker/jobs/dynamique.ts",
     "src/worker/jobs/fictif.ts",
     ENTRY,
     "src/worker/jobs/reexport.ts",
+    "src/worker/jobs/vue/index.tsx",
     "src/worker/outils/index.ts",
     "src/worker/outils/profond.ts",
   ]);
@@ -237,7 +265,9 @@ it("suit les imports relatifs et @/worker/… de proche en proche, jamais ailleu
 
 it("voit un arrêt sans alerte inconnu dans un module importé, avec le nom du module", () => {
   expect(unknownStopsIn(workerModules(ENTRY, fictitious), fictitious)).toEqual([
+    "src/worker/jobs/dynamique.ts : RAISON_DYNAMIQUE",
     "src/worker/jobs/fictif.ts : RAISON_FICTIVE",
+    "src/worker/jobs/vue/index.tsx : RAISON_VUE",
     "src/worker/outils/profond.ts : ligne 1",
   ]);
 });
