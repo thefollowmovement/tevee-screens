@@ -10,6 +10,7 @@
 // disque) : il est donc connu de l'app construite, où que soient ses fichiers.
 import postgres from "postgres";
 import { checkDatabaseCompatibility, databaseProblemMessage, type CompatibilityCheck } from "./compatibility";
+import { DatabaseConfigError } from "./database-url";
 import journal from "../../../drizzle/meta/_journal.json";
 
 export type MigrationState =
@@ -177,6 +178,8 @@ export function isDatabaseUnreachable(error: unknown): boolean {
  * ou les valeurs d'une requête.
  */
 export function describeDatabaseError(error: unknown): string {
+  // T120 : nos propres refus (adresse, dossier des migrations) ne citent jamais l'adresse.
+  if (error instanceof DatabaseConfigError) return error.message;
   const code = errorCode(error);
   const suffix = code ? ` (code ${code})` : "";
   if (code === "ENOTFOUND") {
