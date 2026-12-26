@@ -2,6 +2,25 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-26 12:05 — Session automatique
+- Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T59, T60 et T61 — reprises » : quatre points étaient déjà réglés depuis (« Publié » avec une liste vide, double alerte, commentaire d'en-tête : par T68 et T117 ; regroupement du récapitulatif : par T78). Les points encore vrais → **T123** et **T124**.
+- Tickets fusionnés (2) :
+  - **T123** (commit de fusion 66d8e720), en 3 tours. **Diffusion express : deux phrases plus justes.**
+    - L'aide devient « Les écrans hors ligne ne sont pas cochés **d'office** : … » (anglais « … by default »). Avant, si le commerçant cochait un écran hors ligne et pas un autre, la phrase n'était vraie qu'à moitié. Elle s'affiche toujours dans les mêmes cas.
+    - Écrans reliés mais aucun encore prêt : après avoir touché « Diffuser », « Aucun de vos écrans n'est encore prêt… » était écrit deux fois. Maintenant une seule fois, en rouge sous « Écrans ».
+    - Une phrase fausse corrigée dans `docs/decisions.md`.
+    - Tours 2 et 3 : le relecteur a fait remettre un contrôle de test d'origine (il avait été rétréci) et corriger deux phrases de la documentation qui citaient mal la question « Annuler … ? ».
+  - **T124** (commit de fusion 8a6e5e3c), en 3 tours. Rien ne change pour les commerçants : un contrôle automatique du code est plus large. Il vérifie que toute publication arrêtée sans prévenir l'équipe affiche bien « interrompue par une intervention de l'équipe Tevee » (jamais « l'équipe Tevee est prévenue » à tort). Avant, il ne lisait qu'un fichier du worker ; maintenant, ce fichier et les 15 autres qu'il utilise.
+    - Tours 2 et 3 : la QA a trouvé des façons d'écrire que l'ancien contrôle voyait et le nouveau non. Toutes sont de nouveau vues (règle : ne jamais affaiblir un contrôle). Les quelques formes improbables qui restent sont notées dans le backlog.
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** pour les deux au tour 3. Suite complète verte sur les deux tickets réunis : la machine a redémarré seule pendant la vérification (vers 13:08) ; 458 fichiers étaient déjà verts, j'ai relancé les 608 autres et tous les fichiers touchés depuis : verts (1 057 fichiers au total, avec le vrai ffmpeg). Lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises : (Équipe) l'aide « hors ligne » parle de l'état à l'ouverture de la page (« d'office »), ce qui la rend vraie quelles que soient les cases cochées ensuite. (Équipe) Le contrôle T124 suit aussi les imports de types, et ignore les déclarations de type et les simples lectures. Détails dans `docs/decisions.md` (T123, T124) ; remarques non bloquantes dans les sections « T123 — reprises » et « T124 — reprises » du backlog.
+- À vérifier par Mehdi sur le vrai Xibo : rien qui touche Xibo. Sur le vrai serveur, si vous avez cinq minutes :
+  1. Un client avec un écran prêt mais éteint : ouvrir « Diffusion express ». La phrase « Les écrans hors ligne ne sont pas cochés d'office : … » apparaît. Cocher cet écran : elle disparaît sans que la liste bouge.
+  2. (Si vous avez un client dont les écrans sont reliés mais pas encore prêts) « Diffusion express », choisir un visuel, toucher « Diffuser » : « Aucun de vos écrans n'est encore prêt… » ne doit apparaître qu'une fois, en rouge sous « Écrans ».
+  3. Même chose en anglais (« Offline screens aren't checked by default »).
+- Prochain ticket : toujours aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T58a, T58b et T58c — reprises ».
+
 ## 2026-12-26 09:05 — Session automatique
 - Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T62 — reprises » (bloc « Aujourd'hui sur vos écrans ») : trois points étaient déjà réglés depuis (mention « Passe devant tout » et lancement express raté par T69 ; « Playing now » partout en anglais). Les deux points encore vrais → **T122**.
 - Tickets fusionnés (1) :
