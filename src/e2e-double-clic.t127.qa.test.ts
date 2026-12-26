@@ -10,9 +10,10 @@
 // 2. Remplissage réel : la commande `webServer` est rejouée dans son ordre (sans
 //    `rm -rf` ni `next start`) sur une base PGlite jetable, puis l'état attendu
 //    par le parcours est relu : compte, écran préparé avec liste publiée de
-//    quatre éléments sans modification en attente, huit visuels prêts, une seule
-//    campagne « Dîner » dont la dernière mise à jour a échoué, aucune tâche en
-//    attente. Aucun réseau.
+//    quatre éléments sans modification en attente, douze visuels prêts (plage
+//    13 à l'ordinateur, 14 au téléphone), quatre campagnes en diffusion dont
+//    « Dîner », la plus ancienne (en bas de la liste), seule dont la dernière
+//    mise à jour a échoué, aucune tâche en attente. Aucun réseau.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -46,6 +47,11 @@ const tout = (texte: string, re: RegExp) => new Set([...texte.matchAll(re)].map(
 
 const CE_CLIENT = /double-clic\.example\.com|e2e-[a-z0-9-]*double-clic|Café du Double Clic/;
 const sansCommentaires = (texte: string) => texte.replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, "");
+
+/** Médias attendus, forme longue `0e2e0000-0000-4000-8000-00000000<centaine><nn>` : 13 à l'ordinateur, 14 au téléphone. */
+const CENTAINE: Record<string, string> = { ordinateur: "13", telephone: "14" };
+const mediasAttendus = (projet: string) =>
+  Array.from({ length: 12 }, (_, n) => `0e2e0000-0000-4000-8000-00000000${CENTAINE[projet]}${String(n).padStart(2, "0")}`);
 
 /** Texte du parcours, avec `${info.project.name}` remplacé par chaque nom de projet. */
 const specParProjet = (projet: string) => texteSpec.replaceAll("${info.project.name}", projet);
@@ -86,7 +92,11 @@ describe("T127 — textes : le parcours T57 n'utilise que « Café du Double Cli
     }
     // La campagne visée par le parcours est celle du script.
     expect(texteSpec).toContain("« Dîner »");
-    expect(texteScript).toMatch(/insert\(campaigns\)\.values\(\{[^}]*name:\s*"Dîner"/);
+    expect(texteScript).toMatch(/\{ id: c\.campaign, name: "Dîner" \}/);
+    // Écran au nom propre à ce client (règle T14q) : « Comptoir » est pris par d'autres parcours.
+    expect(texteScript).toContain('name: "Zinc du Clic",');
+    expect(texteScript).not.toMatch(/Comptoir/);
+    expect(texteSpec).not.toMatch(/Comptoir/);
   });
 
   it("aucun autre parcours ne cite ces clients (l'ordre des fichiers ne change rien)", () => {
@@ -100,12 +110,15 @@ describe("T127 — textes : le parcours T57 n'utilise que « Café du Double Cli
     expect(autres.filter(({ texte }) => CE_CLIENT.test(sansCommentaires(texte))).map((s) => s.nom)).toEqual([]);
   });
 
-  it("plages du script : identifiants `…-double-clic-…`, médias `…8x`, Xibo 81600-81699, adresses `….example.com`", () => {
+  it("plages du script : identifiants `…-double-clic-…`, médias `…00000000<13|14><nn>`, Xibo 81600-81699, adresses `….example.com`", () => {
     const ids = [...tout(texteScript, ID_BASE)];
     expect(ids.length).toBeGreaterThan(10);
-    expect(ids.filter((id) => !(id.startsWith("0e2e0000-0000-4000-8000-00000000008") || id.includes("double-clic")))).toEqual([]);
+    expect(ids.filter((id) => !(/^0e2e0000-0000-4000-8000-00000000(13|14)\d\d$/.test(id) || id.includes("double-clic")))).toEqual([]);
+    // Médias : exactement douze par format, forme longue, chacun suivi immédiatement d'un guillemet ; aucun autre `0e2e`.
+    expect([...texteScript.matchAll(/0e2e[0-9a-f-]*/g)].map((m) => m[0])).toEqual([...mediasAttendus("ordinateur"), ...mediasAttendus("telephone")]);
+    expect([...texteScript.matchAll(/"(0e2e[0-9a-f-]+)"/g)].map((m) => m[1])).toEqual([...mediasAttendus("ordinateur"), ...mediasAttendus("telephone")]);
     const xibo = [...texteScript.matchAll(/xibo[A-Za-z]*Id:\s*(\d+)/g)].map((m) => Number(m[1]));
-    expect(xibo.length).toBe(2 * 5 + 2 * 8);
+    expect(xibo.length).toBe(2 * 5 + 2 * 12);
     expect(xibo.filter((n) => n < 81600 || n > 81699)).toEqual([]);
     expect(new Set(xibo).size).toBe(xibo.length);
     expect([...tout(texteScript, EMAIL)].filter((e) => !e.endsWith(".example.com"))).toEqual([]);
@@ -150,7 +163,7 @@ describe("T127 — remplissage réel, dans l'ordre de la commande webServer", ()
     expect(sorties.some((s) => s.includes(`scripts/${SCRIPT}`))).toBe(true);
   });
 
-  it("pour chaque format : compte, écran préparé (liste publiée de 4 éléments, rien en attente), 8 visuels prêts, une seule campagne « Dîner » à réessayer", async () => {
+  it("pour chaque format : compte, écran préparé (liste publiée de 4 éléments, rien en attente), 12 visuels prêts, quatre campagnes dont « Dîner », en bas, seule à réessayer", async () => {
     handle = createDatabase(`pglite:${path.join(dossier, "base")}`);
     const { db } = handle;
     const memesNoms = await db.select({ id: clients.id }).from(clients).where(eq(clients.name, "Café du Double Clic")).orderBy(asc(clients.id));
@@ -162,7 +175,7 @@ describe("T127 — remplissage réel, dans l'ordre de la commande webServer", ()
       expect(user, projet).toMatchObject({ role: "client", clientId });
 
       const [screen] = await db.select().from(screens).where(eq(screens.id, `e2e-screen-double-clic-${projet}`));
-      expect(screen, projet).toMatchObject({ clientId, online: true, mediaStatus: "up_to_date" });
+      expect(screen, projet).toMatchObject({ clientId, name: "Zinc du Clic", online: true, mediaStatus: "up_to_date" });
       expect(screen!.xiboLayoutId).not.toBeNull();
       const items = await db.select().from(screenItems).where(eq(screenItems.screenId, screen!.id)).orderBy(asc(screenItems.position));
       expect(items.length, projet).toBe(4);
@@ -170,23 +183,37 @@ describe("T127 — remplissage réel, dans l'ordre de la commande webServer", ()
       expect(screen!.publishedItems!.map((p) => [p.itemId, p.mediaId, p.durationSeconds])).toEqual(items.map((i) => [i.id, i.mediaId, i.durationSeconds]));
 
       const visuels = await db.select().from(media).where(eq(media.clientId, clientId)).orderBy(desc(media.createdAt));
-      expect(visuels.length, projet).toBe(8);
+      expect(visuels.length, projet).toBe(12);
+      expect(visuels.map((m) => m.id).sort(), projet).toEqual(mediasAttendus(projet));
       expect(visuels.filter((m) => m.xiboMediaId === null || m.deletingAt !== null || m.type !== "image")).toEqual([]);
       // Noms tous différents (le parcours suit les designs par leur nom).
-      expect(new Set(visuels.map((m) => m.name)).size).toBe(8);
+      expect(new Set(visuels.map((m) => m.name)).size).toBe(12);
 
-      const liste = await db.select().from(campaigns).where(eq(campaigns.clientId, clientId));
-      expect(liste.map((c) => [c.name, c.status]), projet).toEqual([["Dîner", "active"]]);
-      const campagne = liste[0]!;
+      // Dans l'ordre de la page « Campagnes » (plus récente d'abord) : « Dîner » en bas, sous trois campagnes en
+      // diffusion au même texte, sur le même écran (après « Dupliquer », la copie s'ajoute en haut).
+      const liste = await db.select().from(campaigns).where(eq(campaigns.clientId, clientId)).orderBy(desc(campaigns.createdAt), asc(campaigns.id));
+      expect(liste.map((c) => [c.name, c.status]), projet).toEqual([
+        ["Apéro", "active"],
+        ["Brunch", "active"],
+        ["Goûter", "active"],
+        ["Dîner", "active"],
+      ]);
+      expect(new Set(liste.map((c) => c.createdAt.getTime())).size, "dates de création distinctes").toBe(4);
+      expect(new Set(liste.map((c) => JSON.stringify([c.frequency, c.allDay, c.startDate, c.endDate, c.mode, c.startTime, c.endTime]))).size).toBe(1);
+      for (const autre of liste) {
+        expect(await db.select({ s: campaignScreens.screenId }).from(campaignScreens).where(eq(campaignScreens.campaignId, autre.id)), autre.name).toEqual([{ s: screen!.id }]);
+      }
+      const campagne = liste[3]!;
       expect(await db.select({ s: campaignScreens.screenId }).from(campaignScreens).where(eq(campaignScreens.campaignId, campagne.id))).toEqual([{ s: screen!.id }]);
       expect((await db.select().from(campaignMedia).where(eq(campaignMedia.campaignId, campagne.id))).length).toBe(1);
       const [derniere] = await db
         .select()
         .from(jobs)
         .where(and(eq(jobs.clientId, clientId), eq(jobs.type, "sync_campaign")))
-        .orderBy(desc(jobs.createdAt), desc(jobs.id))
-        .limit(1);
+        .orderBy(desc(jobs.createdAt), desc(jobs.id));
+      // Une seule mise à jour, celle de « Dîner », en échec : les autres campagnes n'ont pas de « Réessayer ».
       expect(derniere, projet).toMatchObject({ status: "failed", payload: { campaignId: campagne.id } });
+      expect((await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.clientId, clientId), eq(jobs.type, "sync_campaign")))).length).toBe(1);
 
       // Aucune tâche en attente : sans worker, rien ne change ces données avant le parcours.
       const enAttente = await db
