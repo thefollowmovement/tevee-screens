@@ -52,6 +52,7 @@ function resolveWorkerImport(from: string, specifier: string, files: Files): str
   if (specifier === "@/worker" || specifier.startsWith("@/worker/")) base = posix.join("src", specifier.slice(2));
   else if (/^\.\.?(\/|$)/.test(specifier)) base = posix.join(posix.dirname(from), specifier);
   else return null;
+  base = base.replace(/\/+$/, ""); // `posix.join` normalise déjà ; « ../ » et « @/worker/ » gardent une barre finale.
   if (base !== WORKER.slice(0, -1) && !base.startsWith(WORKER)) return null;
   const found = [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find((candidate) => files.exists(candidate));
   if (!found) throw new Error(`import « ${specifier} » de ${from} introuvable : la résolution des imports est à revoir`);
@@ -81,32 +82,48 @@ const ASSIGNMENTS = new Set([
   ts.SyntaxKind.AmpersandAmpersandEqualsToken,
 ]);
 
+/** Enveloppes qui ne changent pas ce qui est lu ou écrit : `( … )`, `… !`, `… as T`, `<T> …`, `… satisfies T`. */
+const isWrapper = (node: ts.Node) =>
+  ts.isParenthesizedExpression(node) ||
+  ts.isNonNullExpression(node) ||
+  ts.isAsExpression(node) ||
+  ts.isTypeAssertionExpression(node) ||
+  ts.isSatisfiesExpression(node);
+
+/** `expression` avec les enveloppes qui l'entourent (`(x.alert as boolean)!` pour `x.alert`). */
+const unwrapped = (expression: ts.Node) => {
+  let node = expression;
+  while (isWrapper(node.parent)) node = node.parent;
+  return node;
+};
+
 /**
- * `expression` est la cible d'une affectation : `x.alert = …`, `alert ??= …`, entre parenthèses
- * (`(x.alert) = …`), par déstructuration (`[x.alert] = …`, `({ a: x.alert } = …)`, `[...x.alert] = …`)
+ * `expression` est la cible d'une affectation : `x.alert = …`, `alert ??= …`, sous une enveloppe
+ * (`(x.alert) = …`, `x.alert! = …`, `(x.alert as boolean) = …`), par déstructuration
+ * (`[x.alert] = …`, `({ a: x.alert } = …)`, `[...x.alert] = …`, `({ ...x.alert } = …)`)
  * ou par une boucle (`for (x.alert of …)`).
  */
 function isAssigned(expression: ts.Node): boolean {
-  let node = expression;
-  while (ts.isParenthesizedExpression(node.parent)) node = node.parent;
+  const node = unwrapped(expression);
   const parent = node.parent;
   if (ts.isBinaryExpression(parent)) return parent.left === node && ASSIGNMENTS.has(parent.operatorToken.kind);
   if ((ts.isForOfStatement(parent) || ts.isForInStatement(parent)) && parent.initializer === node) return true;
-  if (ts.isArrayLiteralExpression(parent) || ts.isSpreadElement(parent) || ts.isSpreadAssignment(parent)) return isAssigned(parent);
+  if (ts.isArrayLiteralExpression(parent) || ts.isSpreadElement(parent)) return isAssigned(parent);
+  if (ts.isSpreadAssignment(parent)) return isAssigned(parent.parent);
   if (ts.isPropertyAssignment(parent) && parent.initializer === node) return isAssigned(parent.parent);
   return false;
 }
 
 /** Lectures d'une variable `alert` (`!alert`, `alert && …`, `f(alert)`…) : jamais un arrêt. */
-const isRead = (node: ts.Identifier) => {
+const isRead = (identifier: ts.Identifier) => {
+  if (isAssigned(identifier)) return false;
+  const node = unwrapped(identifier);
   const parent = node.parent;
-  if (isAssigned(node)) return false;
   if (ts.isPropertyAssignment(parent)) return parent.initializer === node;
   return (
     ts.isPrefixUnaryExpression(parent) ||
     ts.isBinaryExpression(parent) ||
     ts.isConditionalExpression(parent) ||
-    ts.isParenthesizedExpression(parent) ||
     ((ts.isCallExpression(parent) || ts.isNewExpression(parent)) && parent.expression !== node) ||
     ts.isIfStatement(parent) ||
     ts.isReturnStatement(parent)
@@ -194,6 +211,17 @@ it.each([
   ["ajouté après coup, entre parenthèses", `(outcome.alert) = false;`, ["ligne 1"]],
   ["ajouté par déstructuration de tableau", `[outcome.alert] = [false];`, ["ligne 1"]],
   ["ajouté par déstructuration d'objet", `({ a: outcome.alert } = { a: false });`, ["ligne 1"]],
+  ["ajouté par étalement dans une déstructuration d'objet", `({ ...outcome.alert } = o);`, ["ligne 1"]],
+  ["ajouté par une boucle", `for (outcome.alert of [false]) {}`, ["ligne 1"]],
+  ["ajouté sous « ! »", `outcome.alert! = false;`, ["ligne 1"]],
+  ["ajouté sous « as »", `(outcome.alert as boolean) = false;`, ["ligne 1"]],
+  ["ajouté sous « <T> »", `(<boolean>outcome.alert) = false;`, ["ligne 1"]],
+  ["ajouté sous « satisfies »", `(outcome.alert satisfies boolean) = false;`, ["ligne 1"]],
+  ["ajouté entre crochets sous « as »", `(outcome["alert"] as boolean) = false;`, ["ligne 1"]],
+  ["ajouté sous « as » dans un tableau", `[(outcome.alert as boolean)] = [false];`, ["ligne 1"]],
+  ["ajouté sous « ! » dans un objet", `({ a: outcome.alert! } = { a: false });`, ["ligne 1"]],
+  ["ajouté sous « as » par une boucle", `for ((outcome.alert as boolean) of [false]) {}`, ["ligne 1"]],
+  ["variable mise à false sous « ! »", `alert! = false;`, ["ligne 1"]],
   ["raccourci", `return { status: "failed", message, alert };`, ["ligne 1"]],
   ["paramètre « false » par défaut", `const fail = (message: string, alert = false) => {};`, ["ligne 1"]],
   ["commentaire", `// alert: false\nreturn { status: "failed", message: X };`, []],
@@ -208,6 +236,7 @@ it.each([
   ["paramètre « true » par défaut, puis lu", `const fail = (alert = true) => { if (leaseLost || !alert) return; };`],
   ["lecture d'une propriété", `await fail(outcome.message, outcome.alert !== false);\nconst a = outcome["alert"];`],
   ["lecture entre parenthèses ou dans un tableau", `const a = (outcome.alert);\nsend([outcome.alert], { a: outcome.alert });`],
+  ["lecture sous « as », « ! » ou « satisfies »", `const a = outcome.alert as boolean;\nconst b = outcome.alert!;\nconst c = (alert satisfies boolean) && alert!;`],
 ])("le contrôle ignore ce qui n'est pas un arrêt : %s", (_case, code) => {
   expect(stopsWithoutAlert(code)).toEqual([]);
 });
@@ -275,6 +304,17 @@ it("voit un arrêt sans alerte inconnu dans un module importé, avec le nom du m
 it("échoue si un import local de src/worker est introuvable", () => {
   const broken = memory({ [ENTRY]: `import { a } from "./disparu";` });
   expect(() => workerModules(ENTRY, broken)).toThrow(/disparu/);
+});
+
+it("lit une seule fois un module importé avec une barre finale (« ../ », « @/worker/ »)", () => {
+  const trailing = memory({
+    [ENTRY]: `import { a } from "../";\nimport { b } from "@/worker/";\nimport { c } from "./";`,
+    "src/worker/index.ts": `outcome.alert = false;`,
+    "src/worker/jobs/index.ts": "",
+  });
+  const read = workerModules(ENTRY, trailing);
+  expect(read).toEqual(["src/worker/index.ts", "src/worker/jobs/index.ts", ENTRY]);
+  expect(unknownStopsIn(read, trailing)).toEqual(["src/worker/index.ts : ligne 1"]);
 });
 
 it("ne suit pas un fichier de test importé", () => {
