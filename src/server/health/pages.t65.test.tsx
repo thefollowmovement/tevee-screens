@@ -232,7 +232,7 @@ describe("commerçant", () => {
     const checkbox = (html: string, id: string) => [...html.matchAll(/<input[^>]*>/g)].map((m) => m[0]).find((t) => t.includes(`value="${id}"`));
     const known = await render("a", express);
     expect(checkbox(known, ids.bar)).not.toContain("checked");
-    expect(known).toContain("Les écrans hors ligne ne sont pas cochés");
+    expect(known).toContain("Les écrans hors ligne ne sont pas cochés d'office");
     await beat(6, 6);
     const html = await render("a", express);
     for (const id of [ids.vitrine, ids.bar]) {
