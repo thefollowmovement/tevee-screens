@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-26 21:05 — Session automatique
+- Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié deux sections de remarques :
+  - « T55 — reprises » : deux points étaient déjà réglés (annonce « Envoi de la demande… » pour les lecteurs d'écran, par T78 ; message de la médiathèque qui restait celui de la suppression, par T58b). Un point attend votre essai sur un vrai iPhone. Le point encore vrai → **T129**.
+  - « T53 — reprises » : un point déjà réglé (fiche d'un client désactivé qui disait encore « Arrêt incomplet », par T58a et T88). Un point en partie réglé (l'alerte « traitée » revient après 24 h, par T88) ; le reste est un choix écrit de T53 (voir « Décisions »). Le point encore vrai → **T130**.
+- Tickets fusionnés (2) :
+  - **T129** (commit de fusion 416e50a8), en 1 tour. Rien ne change pour les commerçants : c'est un contrôle automatique du code. La page « Modifier l'écran » envoie au navigateur un morceau de programme. Un test vérifiait déjà que ce morceau n'appelle jamais nos serveurs ni Xibo, mais il ne regardait que le premier fichier, pas ceux qu'il emporte avec lui. Maintenant le test suit toute la chaîne (9 fichiers) : aucun ne doit venir de la partie serveur, ni appeler le réseau, ni parler de Xibo. Le mot « Xibo » n'apparaît que dans deux libellés du menu de l'équipe Tevee (« Écarts avec Xibo » et sa version anglaise), permis un par un. La QA a glissé exprès 33 défauts : tous vus par les deux tests réunis.
+  - **T130** (commit de fusion bd6f61b9), en 2 tours. **Une alerte qui restait ouverte pour rien se ferme maintenant toute seule.** Cas : un commerçant arrête une diffusion express (ou vous désactivez le client), mais Xibo ne répond pas à ce moment-là. Une alerte « tâche en échec » s'ouvre, et le worker refait le retrait quelques minutes plus tard. Avant, si ce retrait réussissait du premier coup, l'alerte de l'arrêt restait ouverte et il fallait la fermer à la main. Maintenant elle se ferme dès que le retrait réussit. Une diffusion « en échec » (lancement raté) garde son alerte de lancement, comme avant : l'équipe doit toujours la voir.
+    - Tour 2 : seulement une phrase de `docs/decisions.md` (elle disait encore « deux alertes à traiter à la main ») et un commentaire dans le code. La QA a glissé 7 défauts exprès : tous vus.
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** pour les deux. Suite complète verte sur les deux tickets réunis (1 069 fichiers, 19 847 tests, avec le vrai ffmpeg). Sur le code final : les 30 fichiers de tests touchés depuis (alertes, imports, hygiène, documentation) verts ; lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T129 : la recherche du mot « xibo » ignore les commentaires et les types, et permet exactement les deux libellés du menu admin. Les retirer aurait changé l'application, hors du ticket.
+  - (Équipe) T130 : un retrait après échec réussi ferme toutes les alertes d'une diffusion qui n'est pas « en échec », comme un essai automatique. La règle de T14j est précisée dans `docs/decisions.md` (T14j, T53, T130).
+  - **Décision de Mehdi nécessaire (pas urgente)** : un retrait de diffusion express que Xibo refuserait toujours est retenté toutes les 10 minutes sans fin, et l'écran ne peut pas être retiré du client tant que ce n'est pas réglé. C'est voulu par T53 (« jamais de blocage définitif ») ; l'alerte revient chaque jour tant que ça dure. Voulez-vous un plafond (par exemple arrêter les essais au bout de 24 h et laisser l'alerte ouverte) ? Si oui, dites-le, et l'équipe en fera un ticket.
+  - Remarques non bloquantes dans les sections « T129 — reprises » et « T130 — reprises » du backlog.
+- À vérifier par Mehdi sur le vrai Xibo (T130 ; T129 ne touche pas Xibo), si vous avez dix minutes :
+  1. Lancer une diffusion express sur un écran de test.
+  2. Couper l'accès à Xibo (ou l'arrêter un instant), puis toucher « Arrêter » sur la diffusion : une alerte « tâche en échec » doit apparaître dans le menu de l'équipe Tevee.
+  3. Rétablir Xibo. Dans les 15 minutes, le retrait automatique passe : la diffusion disparaît de l'écran et l'alerte se ferme toute seule.
+  4. Même essai en désactivant le client au lieu d'arrêter la diffusion.
+  5. Si vous savez faire rater un lancement (Xibo crée le passage mais répond par une erreur) : la diffusion est « en échec » ; après le retrait, l'alerte du lancement doit **rester** ouverte.
+  6. Point gardé de T55 : sur un vrai iPhone, toucher deux fois très vite « Oui, supprimer » dans une fenêtre de confirmation (médiathèque ou campagnes) : une seule suppression doit partir.
+- Prochain ticket : toujours aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T52 — reprises ».
+
 ## 2026-12-26 18:05 — Session automatique
 - Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T56 et T57 — reprises » : deux points étaient déjà réglés (tri des nettoyages express ; contrôle « Join Filter » par T99b). Un point attend votre essai sur un vrai téléphone (la protection contre le double appui dépend de la façon dont le téléphone compte les appuis). Les deux points encore vrais → **T127** et **T128**.
 - Tickets fusionnés (2), chacun en 2 tours. Rien ne change pour les commerçants ni pour Xibo : ce sont des tests.
