@@ -74,6 +74,19 @@ export class JobRefusedError extends Error {
   override name = "JobRefusedError";
 }
 
+/**
+ * T125 : le worker ne détient plus le bail de la tâche (reprise par un autre
+ * worker, close ou retirée entre-temps) : une marque n'a pas été écrite
+ * (`JobRun.writePayloadKey`). La tâche s'arrête là, sans rien écrire de plus ;
+ * la ligne de journal est déjà écrite.
+ */
+export class JobLeaseLostError extends Error {
+  override name = "JobLeaseLostError";
+}
+
+/** Base où écrire une marque : celle du worker, ou une transaction en cours (`tx`). */
+export type JobWriteDb = Pick<WorkerDeps["db"], "update" | "select">;
+
 /** Erreur passagère : nouvelle tentative plus tard (dans la limite des essais). */
 export class JobRetryableError extends Error {
   override name = "JobRetryableError";
@@ -101,6 +114,17 @@ export interface JobRun {
    * ce temps.
    */
   withLeaseHeartbeat<T>(work: () => Promise<T>): Promise<T>;
+  /**
+   * T125 : écrit une seule clé de `payload` (`value` undefined : la clé est
+   * retirée ; jamais de JSON `null` voulu ici sans raison), seulement si ce
+   * worker détient encore le bail. Bail perdu : rien n'est écrit, une ligne de
+   * journal, le bail est marqué perdu et `JobLeaseLostError` est levée (la
+   * tâche s'arrête). `tx` : écriture faite dans cette transaction (atomique
+   * avec le reste), sans attendre la file des écritures du job.
+   * Seule façon d'écrire une marque dans la tâche en cours (test
+   * src/worker/jobs/bail-marques.t125.test.ts).
+   */
+  writePayloadKey(key: string, value: unknown, tx?: JobWriteDb): Promise<void>;
 }
 
 export interface JobHandler {
@@ -120,6 +144,8 @@ const ACTIVE = ["pending", "waiting", "running"] as const;
 export const INTERRUPTED_TOO_OFTEN =
   "La tâche a été interrompue plusieurs fois\u00a0; vérifier dans Xibo avant de la relancer.";
 export const INTERNAL_ERROR_RETRY = "Erreur interne\u00a0; nouvel essai prévu.";
+/** T125 : message de `JobLeaseLostError` (jamais montré : la tâche n'est plus à ce worker). */
+const LEASE_LOST_MARK = "Bail perdu\u00a0: marque non écrite.";
 export const INTERNAL_ERROR_FINAL = "Erreur interne\u00a0: l'équipe Tevee a été alertée.";
 
 /**
@@ -196,6 +222,8 @@ export async function runNextJob(
   const job = await claimNextJob(deps, options.queue);
   if (!job) return false;
   let lease = job.runAfter!;
+  /** T125 : fin de bail en cours d'écriture par `extendLease` (peut-être déjà en base, pas encore dans `lease`). */
+  let renewing: Date | null = null;
   let leaseLost = false;
   const { logger } = deps;
 
@@ -209,9 +237,9 @@ export async function runNextJob(
   };
 
   /** Pour le journal (T77a) : la ligne n'est plus à nous. Retirée (vignette d'un média supprimé, T75b), ou reprise ? */
-  const whyLost = async (): Promise<string> => {
+  const whyLost = async (db: JobWriteDb = deps.db): Promise<string> => {
     try {
-      const [row] = await deps.db.select({ status: jobs.status }).from(jobs).where(eq(jobs.id, job.id));
+      const [row] = await db.select({ status: jobs.status }).from(jobs).where(eq(jobs.id, job.id));
       if (!row) return "retirée entre-temps";
       return row.status === "succeeded" || row.status === "failed" ? "déjà close entre-temps" : "reprise par un autre worker";
     } catch {
@@ -248,19 +276,54 @@ export async function runNextJob(
       const next = new Date(deps.now().getTime() + deps.config.jobLeaseMs);
       // Horloge figée (tests) : rien à renouveler.
       if (next.getTime() <= lease.getTime()) return true;
-      const rows = await deps.db
-        .update(jobs)
-        .set({ runAfter: next })
-        .where(and(eq(jobs.id, job.id), eq(jobs.status, "running"), eq(jobs.runAfter, lease)))
-        .returning({ id: jobs.id });
-      if (rows.length === 0) {
-        leaseLost = true;
-        logger.warn(`Tâche ${job.id}\u00a0: bail perdu (${await whyLost()}).`);
-        return false;
+      renewing = next;
+      try {
+        const rows = await deps.db
+          .update(jobs)
+          .set({ runAfter: next })
+          .where(and(eq(jobs.id, job.id), eq(jobs.status, "running"), eq(jobs.runAfter, lease)))
+          .returning({ id: jobs.id });
+        if (rows.length === 0) {
+          leaseLost = true;
+          logger.warn(`Tâche ${job.id}\u00a0: bail perdu (${await whyLost()}).`);
+          return false;
+        }
+        lease = next;
+        return true;
+      } finally {
+        renewing = null;
       }
-      lease = next;
-      return true;
     });
+
+  /**
+   * T125 : marque d'une clé du payload, seulement si le bail est à nous.
+   * Hors transaction : dans la file `serial` (jamais en même temps qu'un
+   * renouvellement). Dans une transaction : pas de file (le renouvellement en
+   * attente de la base attendrait la transaction, qui attendrait la file) ; la
+   * condition accepte alors aussi la fin de bail d'un renouvellement en vol.
+   */
+  const writePayloadKey = async (key: string, value: unknown, tx?: JobWriteDb): Promise<void> => {
+    const payload =
+      value === undefined
+        ? sql`${jobs.payload} - ${key}::text`
+        : sql`${jobs.payload} || jsonb_build_object(${key}::text, ${JSON.stringify(value)}::jsonb)`;
+    const attempt = async (db: JobWriteDb): Promise<boolean> => {
+      if (!leaseLost) {
+        const mine = renewing ? [lease, renewing] : [lease];
+        const rows = await db
+          .update(jobs)
+          .set({ payload })
+          .where(and(eq(jobs.id, job.id), eq(jobs.status, "running"), inArray(jobs.runAfter, mine)))
+          .returning({ id: jobs.id });
+        if (rows.length > 0) return true;
+        leaseLost = true;
+      }
+      logger.warn(`Tâche ${job.id}\u00a0: ${await whyLost(db)}, marque « ${key} » non écrite.`);
+      return false;
+    };
+    const written = tx ? await attempt(tx) : await serial(() => attempt(deps.db));
+    if (!written) throw new JobLeaseLostError(LEASE_LOST_MARK);
+  };
 
   const withLeaseHeartbeat = async <T>(work: () => Promise<T>): Promise<T> => {
     const every = Math.max(10, Math.floor(deps.config.jobLeaseMs / 3));
@@ -341,6 +404,7 @@ export async function runNextJob(
     },
     extendLease,
     withLeaseHeartbeat,
+    writePayloadKey,
   };
 
   try {
@@ -379,6 +443,8 @@ export async function runNextJob(
       await fail(outcome.message, false, undefined, outcome.alert !== false);
     }
   } catch (error) {
+    // T125 : bail perdu pendant une marque, déjà dit au journal ; plus rien à écrire.
+    if (error instanceof JobLeaseLostError && leaseLost) return true;
     await handleError(deps, job, steps, error, write, fail);
   }
   return true;
