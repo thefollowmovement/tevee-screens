@@ -8,6 +8,7 @@ import {
   isDatabaseUnreachable,
   lateDatabaseMessage,
   NEWER_DATABASE_MESSAGE,
+  type PostgresDatabaseState,
   readPostgresMigrationState,
 } from "@/server/db/migration-state";
 import { readMediaToolPaths } from "@/server/media/tool-paths";
@@ -48,6 +49,118 @@ export function exitOnInvalidConfig(
 export const DATABASE_STARTUP_RETRY = { totalMs: 10_000, attemptMs: DATABASE_ATTEMPT_MS, pauseMs: 2_000 };
 
 /**
+ * T121 : relecture de la base en arrière-plan quand elle était injoignable au
+ * démarrage. `setTimer` / `clearTimer` / `log` : remplaçables par les tests.
+ */
+export type DatabaseRecheck = {
+  intervalMs: number;
+  attemptMs: number;
+  log?: (message: string) => void;
+  setTimer?: (run: () => void, ms: number) => RecheckTimer;
+  clearTimer?: (timer: RecheckTimer) => void;
+};
+type RecheckTimer = { unref(): unknown };
+
+/** T121 : un essai toutes les 30 s, 3 s au plus chacun, sans limite de durée. */
+export const DATABASE_RECHECK: DatabaseRecheck = { intervalMs: 30_000, attemptMs: DATABASE_ATTEMPT_MS };
+
+export const DATABASE_BACK_MESSAGE = "La base de données répond de nouveau et elle est à jour.";
+
+let stopCurrentRecheck: (() => void) | null = null;
+
+/** T121 : arrête la relecture en arrière-plan en cours. Vrai s'il y en avait une. */
+export function stopDatabaseRecheck(): boolean {
+  const stop = stopCurrentRecheck;
+  stopCurrentRecheck = null;
+  stop?.();
+  return stop !== null;
+}
+
+/**
+ * Journal de l'état lu (démarrage ou relecture T121). Base en retard : message
+ * clair et `exit(1)`, renvoie `false`. Sinon avertissements éventuels, `true`.
+ */
+function reportDatabaseState(
+  state: PostgresDatabaseState,
+  exit: (code: number) => void,
+  warn: (message: string) => void,
+  latePrefix: string,
+): boolean {
+  if (state.status === "late") {
+    console.error(`${latePrefix} ${lateDatabaseMessage(state.missing)}`);
+    exit(1);
+    return false;
+  }
+  if (state.status === "newer") warn(`Attention\u00a0: ${NEWER_DATABASE_MESSAGE}`);
+  // T14zd : base peu compatible avec la recherche de la médiathèque → une
+  // ligne par problème, jamais d'arrêt (une recherche cassée vaut mieux
+  // qu'une app arrêtée).
+  for (const line of compatibilityLogLines(state.compatibility)) warn(`Attention\u00a0: ${line}`);
+  return true;
+}
+
+/**
+ * T121 : relit la base toutes les `intervalMs` tant qu'elle est injoignable.
+ * Minuterie `unref()` (ne retient pas le processus), une seule lecture à la
+ * fois (la minuterie suivante n'est posée qu'après la lecture), aucune limite
+ * de durée. Première lecture réussie : comme au démarrage (base en retard →
+ * arrêt), puis plus rien. Autre erreur : un avertissement, puis plus rien.
+ */
+function startDatabaseRecheck(
+  url: string,
+  exit: (code: number) => void,
+  warn: (message: string) => void,
+  recheck: DatabaseRecheck,
+): void {
+  stopDatabaseRecheck();
+  const setTimer = recheck.setTimer ?? ((run, ms) => setTimeout(run, ms));
+  const clearTimer = recheck.clearTimer ?? ((timer) => clearTimeout(timer as NodeJS.Timeout));
+  const log = recheck.log ?? ((message: string) => console.log(message));
+  let stopped = false;
+  let reading = false;
+  let timer: RecheckTimer | undefined;
+  const finish = () => {
+    stopped = true;
+    if (stopCurrentRecheck === stop) stopCurrentRecheck = null;
+  };
+  const read = async () => {
+    timer = undefined;
+    if (stopped || reading) return;
+    reading = true;
+    try {
+      const state = await readPostgresMigrationState(url, recheck.attemptMs);
+      if (stopped) return;
+      finish();
+      if (!reportDatabaseState(state, exit, warn, "La base de données répond de nouveau, mais le serveur s'arrête.")) return;
+      if (state.status === "current") log(DATABASE_BACK_MESSAGE);
+    } catch (error) {
+      if (stopped) return;
+      if (isDatabaseUnreachable(error)) {
+        reading = false;
+        schedule();
+        return;
+      }
+      finish();
+      warn(`Attention\u00a0: impossible de vérifier que la base est à jour, ${describeDatabaseError(error)} La vérification en arrière-plan s'arrête.`);
+    } finally {
+      reading = false;
+    }
+  };
+  const schedule = () => {
+    if (stopped) return;
+    timer = setTimer(() => void read().catch(() => {}), recheck.intervalMs);
+    timer.unref();
+  };
+  const stop = () => {
+    stopped = true;
+    if (timer) clearTimer(timer);
+    timer = undefined;
+  };
+  stopCurrentRecheck = stop;
+  schedule();
+}
+
+/**
  * T63 : base PostgreSQL en retard sur le code (migrations pas appliquées) →
  * message clair et arrêt. Base plus récente : avertissement seulement. Base
  * injoignable : quelques essais courts, puis avertissement et démarrage quand
@@ -55,32 +168,31 @@ export const DATABASE_STARTUP_RETRY = { totalMs: 10_000, attemptMs: DATABASE_ATT
  * applique elle-même ses migrations. N'écrit rien dans la base, ne lève jamais.
  * T14zd : base en version, encodage ou LC_CTYPE qui gênent la recherche de la
  * médiathèque → une ligne d'avertissement par problème, le serveur démarre.
+ * T121 : avec `recheck` (donné par src/instrumentation.ts), base encore
+ * injoignable après les essais → relecture en arrière-plan, sans allonger le
+ * démarrage. Sans `recheck` : comportement d'avant (aucune minuterie).
  */
 export async function exitOnOutdatedDatabase(
   exit: (code: number) => void = (code) => process.exit(code),
   warn: (message: string) => void = (message) => console.warn(message),
   retry: { totalMs: number; attemptMs: number; pauseMs: number } = DATABASE_STARTUP_RETRY,
+  recheck?: DatabaseRecheck,
 ): Promise<void> {
+  stopDatabaseRecheck();
   const url = checkDatabaseUrl(process.env.DATABASE_URL, process.env.NODE_ENV);
   if (url === "" || url.startsWith("pglite:")) return;
   const deadline = Date.now() + retry.totalMs;
   for (;;) {
     try {
       const state = await readPostgresMigrationState(url, Math.min(retry.attemptMs, deadline - Date.now()));
-      if (state.status === "late") {
-        console.error(`Le serveur ne démarre pas. ${lateDatabaseMessage(state.missing)}`);
-        exit(1);
-        return;
-      }
-      if (state.status === "newer") warn(`Attention\u00a0: ${NEWER_DATABASE_MESSAGE}`);
-      // T14zd : base peu compatible avec la recherche de la médiathèque → une
-      // ligne par problème, jamais d'arrêt (une recherche cassée vaut mieux
-      // qu'une app arrêtée).
-      for (const line of compatibilityLogLines(state.compatibility)) warn(`Attention\u00a0: ${line}`);
+      reportDatabaseState(state, exit, warn, "Le serveur ne démarre pas.");
       return;
     } catch (error) {
-      if (!isDatabaseUnreachable(error) || Date.now() + retry.pauseMs >= deadline) {
-        warn(`Attention\u00a0: impossible de vérifier que la base est à jour, ${describeDatabaseError(error)} Le serveur démarre quand même.`);
+      const unreachable = isDatabaseUnreachable(error);
+      if (!unreachable || Date.now() + retry.pauseMs >= deadline) {
+        const later = unreachable && recheck ? " La base sera revérifiée en arrière-plan jusqu'à ce qu'elle réponde." : "";
+        warn(`Attention\u00a0: impossible de vérifier que la base est à jour, ${describeDatabaseError(error)} Le serveur démarre quand même.${later}`);
+        if (unreachable && recheck) startDatabaseRecheck(url, exit, warn, recheck);
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, retry.pauseMs));
