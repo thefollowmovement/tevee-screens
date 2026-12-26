@@ -17,10 +17,12 @@
 //   à 99) : une centaine n'est jamais utilisée par deux scripts, mais un script
 //   peut en avoir plusieurs (e2e-qa-confirmations.ts : 10 et 11, une par
 //   format d'écran).
-// Toute autre écriture après ce préfixe (forme nouvelle, majuscules,
-// identifiant construit par calcul ou gabarit) fait échouer le test en la
-// nommant. Seule exception : les gabarits `…0000000000<plage>${…}` de
-// e2e-parcours.ts, dont les valeurs réelles sont relues dans ses lignes.
+// L'identifiant se termine immédiatement par un guillemet, une apostrophe ou
+// un accent grave. Toute autre écriture après ce préfixe (forme nouvelle,
+// majuscules, caractère en trop avant le guillemet, identifiant construit par
+// calcul ou gabarit) fait échouer le test en la nommant. Seule exception : les
+// gabarits `…0000000000<plage>${…}` de e2e-parcours.ts, dont les valeurs
+// réelles sont relues dans ses lignes.
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { inspect } from "node:util";
@@ -61,31 +63,67 @@ function chevauchements(extraire: (texte: string) => Set<string>, liste: readonl
 
 const ID_BASE = /["'`](0e2e[0-9a-f-]{32}|e2e-[a-z0-9-]+)["'`]/g;
 const PLAGE_MEDIA = /0e2e0000-0000-4000-8000-0000000000([0-9a-f])[0-9a-f]/g;
-/** Forme longue des médias (T128) : la plage est la centaine (`10`, `11`, `12`…). */
-const PLAGE_MEDIA_LONGUE = /0e2e0000-0000-4000-8000-00000000(?!00)([0-9]{2})[0-9]{2}(?![\w-])/g;
+/**
+ * Forme longue des médias (T128) : la plage est la centaine (`10`, `11`, `12`…).
+ * Comptée seulement si l'identifiant se termine aussitôt par un guillemet
+ * (`…1200é"` ou `…1200.5"` ne sont pas des centaines : formesInconnues les nomme).
+ */
+const PLAGE_MEDIA_LONGUE = /0e2e0000-0000-4000-8000-00000000(?!00)([0-9]{2})[0-9]{2}(?=["'`])/g;
 /**
  * Tout ce qui suit le préfixe des médias (T128), recherché sans tenir compte
  * de la casse : `…-0E2E0000-…` ou `…-0000000000A1` sont des formes inconnues.
- * Le second groupe repère un gabarit (`${`) juste après.
+ * La suite va jusqu'au premier guillemet, apostrophe, accent grave, `$` ou
+ * blanc ; le second groupe est ce qui la termine : un guillemet (seule fin
+ * admise), un gabarit (`${`), tout autre caractère (blanc, `$` seul), ou rien
+ * (fin du texte).
  */
-const APRES_PREFIXE_MEDIA = /0e2e0000-0000-4000-8000-([\w-]*)(\$\{)?/gi;
+const APRES_PREFIXE_MEDIA = /0e2e0000-0000-4000-8000-([^"'`$\s]*)(\$\{|[\s\S])?/gi;
 const PREFIXE_MEDIA = "0e2e0000-0000-4000-8000-";
+const GUILLEMETS = new Set(['"', "'", "`"]);
 const FORME_COURTE = /^0000000000[0-9a-f]{2}$/;
 const FORME_LONGUE = /^00000000(?!00)[0-9]{4}$/;
 /**
  * Identifiants de médias d'un script qui ne sont ni de forme courte ni de
- * forme longue (T128). Dans e2e-parcours.ts seulement, un gabarit
- * `…0000000000<plage>${…}` est admis : ses valeurs réelles sont dans les
- * lignes ajoutées à son texte, contrôlées comme les autres.
+ * forme longue, ou qui ne se terminent pas aussitôt par un guillemet (T128).
+ * Chacun est nommé tel qu'il est écrit, avec le caractère qui le termine mal
+ * (`…1300 ` pour une espace en trop, `…a1$`). Dans e2e-parcours.ts
+ * seulement, un gabarit `…0000000000<plage>${…}` est admis : ses valeurs
+ * réelles sont dans les lignes ajoutées à son texte, contrôlées comme les
+ * autres.
  */
 function formesInconnues(nom: string, texte: string): string[] {
-  return [...texte.matchAll(APRES_PREFIXE_MEDIA)]
-    .filter(([tout, suite, gabarit]) => {
-      if (!tout.startsWith(PREFIXE_MEDIA)) return true;
-      if (gabarit) return !(nom === PARCOURS && /^0000000000[0-9a-f]$/.test(suite!));
-      return !FORME_COURTE.test(suite!) && !FORME_LONGUE.test(suite!);
-    })
-    .map(([tout]) => tout);
+  const inconnues: string[] = [];
+  for (const [tout, suite, fin] of texte.matchAll(APRES_PREFIXE_MEDIA)) {
+    const guillemet = fin !== undefined && GUILLEMETS.has(fin);
+    const ecrit = guillemet ? tout.slice(0, -1) : tout;
+    const admis = !ecrit.startsWith(PREFIXE_MEDIA)
+      ? false
+      : fin === "${"
+        ? nom === PARCOURS && /^0000000000[0-9a-f]$/.test(suite!)
+        : guillemet && (FORME_COURTE.test(suite!) || FORME_LONGUE.test(suite!));
+    if (!admis) inconnues.push(ecrit);
+  }
+  return inconnues;
+}
+/** Plages courtes prises par les scripts (gabarits `…0000000000<plage>${` compris). */
+const plagesCourtesPrises = (liste: readonly Script[]) =>
+  new Set(liste.flatMap((s) => [...valeurs(s.texte, PLAGE_MEDIA), ...valeurs(s.texte, /0e2e0000-0000-4000-8000-0000000000([0-9a-f])\$\{/g)]));
+/**
+ * Plages courtes et centaines libres sur les scripts lus, pour les
+ * contre-épreuves : un nouveau script (T127…) ne doit pas les faire échouer.
+ */
+function plagesLibres(liste: readonly Script[], combien: number): string[] {
+  const prises = plagesCourtesPrises(liste);
+  const libres = [..."123456789abcdef0"].filter((p) => !prises.has(p)).slice(0, combien);
+  if (libres.length < combien) throw new Error(`moins de ${combien} plage(s) courte(s) libre(s)`);
+  return libres;
+}
+function centainesLibres(liste: readonly Script[], combien: number): string[] {
+  const prises = new Set(liste.flatMap((s) => [...valeurs(s.texte, PLAGE_MEDIA_LONGUE)]));
+  const toutes = Array.from({ length: 99 }, (_, i) => String(i + 1).padStart(2, "0"));
+  const libres = toutes.filter((c) => !prises.has(c)).slice(0, combien);
+  if (libres.length < combien) throw new Error(`moins de ${combien} centaine(s) libre(s)`);
+  return libres;
 }
 /** Centaines de médias de forme longue d'un script, nommées pour le message d'échec. */
 const centainesMedia = (t: string) => new Set([...valeurs(t, PLAGE_MEDIA_LONGUE)].map((c) => `centaine ${c}`));
@@ -167,7 +205,7 @@ describe("scripts de données e2e (T14q) : aucun chevauchement entre clients à 
     }
   });
 
-  it("médias de forme longue (T128) : une centaine `0e2e0000-0000-4000-8000-00000000<centaine><nn>` par script, jamais partagée", () => {
+  it("médias (T128) : centaines de forme longue `0e2e0000-0000-4000-8000-00000000<centaine><nn>` jamais partagées entre deux scripts", () => {
     expect(chevauchements(centainesMedia)).toEqual([]);
     // Plusieurs centaines dans un même script sont admises (seul le partage
     // entre scripts est interdit) : e2e-qa-confirmations.ts en a une par
@@ -200,6 +238,14 @@ describe("scripts de données e2e (T14q) : aucun chevauchement entre clients à 
     ]);
     // Deux centaines dans un seul script, sans partage : admis.
     expect(chevauchements(centainesMedia, fictifs.slice(0, 1).concat({ nom: "e2e-d.ts", texte: fictifs[1]!.texte.replace("4213", "4513") }))).toEqual([]);
+    // Sur les vrais scripts : un nouveau script avec deux centaines libres (calculées) est admis.
+    const [c1, c2] = centainesLibres(scripts, 2);
+    const nouveau = { nom: "e2e-nouveau.ts", texte: `"0e2e0000-0000-4000-8000-00000000${c1}00", "0e2e0000-0000-4000-8000-00000000${c2}11"` };
+    expect(formesInconnues(nouveau.nom, nouveau.texte)).toEqual([]);
+    expect([...centainesMedia(nouveau.texte)]).toEqual([`centaine ${c1}`, `centaine ${c2}`]);
+    expect(chevauchements(centainesMedia, [...scripts, nouveau])).toEqual([]);
+    // Une centaine suivie d'un caractère en trop n'est pas comptée (formesInconnues la nomme).
+    expect(centainesMedia(`"0e2e0000-0000-4000-8000-000000001200é", "0e2e0000-0000-4000-8000-000000001200.5", "0e2e0000-0000-4000-8000-000000001200 "`).size).toBe(0);
     // Sur les vrais scripts : un média `…1200` ajouté ailleurs que dans e2e-voisins.ts.
     const intrus = { nom: "e2e-intrus.ts", texte: `{ id: "0e2e0000-0000-4000-8000-000000001299" }` };
     expect(chevauchements(centainesMedia, [...scripts, intrus])).toEqual(["centaine 12 : e2e-voisins.ts, e2e-intrus.ts"]);
@@ -222,12 +268,30 @@ describe("scripts de données e2e (T14q) : aucun chevauchement entre clients à 
       "`0e2e0000-0000-4000-8000-0000000000e${n}`", // gabarit hors e2e-parcours.ts
       "`0e2e0000-0000-4000-8000-00000000${c}00`",
       "`0e2e0000-0000-4000-8000-${suite}`",
+      // Caractère en trop avant le guillemet fermant : l'identifiant doit finir aussitôt.
+      `"0e2e0000-0000-4000-8000-000000001300 "`,
+      `"0e2e0000-0000-4000-8000-000000001300\t"`,
+      `"0e2e0000-0000-4000-8000-000000001300.5"`,
+      `"0e2e0000-0000-4000-8000-000000001200é"`,
+      `"0e2e0000-0000-4000-8000-0000000000a1$"`,
+      `"0e2e0000-0000-4000-8000-0000000000a1é"`,
+      `"0e2e0000-0000-4000-8000-000000001200/fichier"`,
+      `"0e2e0000-0000-4000-8000-000000001200`, // pas de guillemet fermant (fin du texte)
+      `"0e2e0000-0000-4000-8000-000000001200\n"`,
     ];
     for (const texte of signales) {
       const trouves = formesInconnues("e2e-intrus.ts", texte);
       expect(trouves, texte).toHaveLength(1);
       expect(texte.toLowerCase(), texte).toContain(trouves[0]!.toLowerCase());
     }
+    // Le caractère qui termine mal l'identifiant fait partie du nom signalé.
+    expect(formesInconnues("e2e-intrus.ts", `"0e2e0000-0000-4000-8000-000000001300 "`)).toEqual(["0e2e0000-0000-4000-8000-000000001300 "]);
+    expect(formesInconnues("e2e-intrus.ts", `"0e2e0000-0000-4000-8000-000000001300.5"`)).toEqual(["0e2e0000-0000-4000-8000-000000001300.5"]);
+    expect(formesInconnues("e2e-intrus.ts", `"0e2e0000-0000-4000-8000-000000001200é"`)).toEqual(["0e2e0000-0000-4000-8000-000000001200é"]);
+    expect(formesInconnues("e2e-intrus.ts", `"0e2e0000-0000-4000-8000-0000000000a1$"`)).toEqual(["0e2e0000-0000-4000-8000-0000000000a1$"]);
+    // Même dans e2e-parcours.ts, seul `${` est admis après la suite (pas `$` seul ni un blanc).
+    expect(formesInconnues(PARCOURS, "`0e2e0000-0000-4000-8000-0000000000e$`")).toHaveLength(1);
+    expect(formesInconnues(PARCOURS, `"0e2e0000-0000-4000-8000-0000000000e1 "`)).toHaveLength(1);
     // Dans e2e-parcours.ts, seul le gabarit de forme courte `…0000000000<plage>${` est admis.
     expect(formesInconnues(PARCOURS, "`0e2e0000-0000-4000-8000-0000000000e${2 + i}`")).toEqual([]);
     expect(formesInconnues(PARCOURS, "`0e2e0000-0000-4000-8000-00000000${c}00`")).toHaveLength(1);
@@ -246,10 +310,13 @@ describe("scripts de données e2e (T14q) : aucun chevauchement entre clients à 
       `"screenshots/0e2e0e2e-0000-4000-8000-00000000c0de.png"`,
     ];
     for (const texte of admis) expect(formesInconnues("e2e-intrus.ts", texte), texte).toEqual([]);
-    // Une forme courte de plage `8` (nouveau script) est admise, comme toute plage libre.
-    const huit = { nom: "e2e-huit.ts", texte: `"0e2e0000-0000-4000-8000-000000000081", "0e2e0000-0000-4000-8000-000000000082"` };
-    expect(formesInconnues(huit.nom, huit.texte)).toEqual([]);
-    expect(chevauchements((t) => valeurs(t, PLAGE_MEDIA), [...scripts, huit])).toEqual([]);
+    // Une forme courte d'une plage libre (nouveau script, plage calculée sur les vrais scripts) est admise.
+    const [libre] = plagesLibres(scripts, 1);
+    const nouveau = { nom: "e2e-nouveau.ts", texte: `"0e2e0000-0000-4000-8000-0000000000${libre}1", "0e2e0000-0000-4000-8000-0000000000${libre}2"` };
+    expect(formesInconnues(nouveau.nom, nouveau.texte)).toEqual([]);
+    expect(chevauchements((t) => valeurs(t, PLAGE_MEDIA), [...scripts, nouveau])).toEqual([]);
+    // Garde-fou : la plage du gabarit de e2e-parcours.ts compte comme prise.
+    expect(plagesCourtesPrises(scripts).has("e")).toBe(true);
   });
 
   it("e2e-parcours.ts (T128) : les identifiants de médias écrits sont tous des médias, de forme courte", () => {

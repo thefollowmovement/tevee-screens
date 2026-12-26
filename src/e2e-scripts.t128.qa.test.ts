@@ -5,10 +5,13 @@
 // 1. Les fonctions du contrôle sont lues dans le fichier T14q lui-même (pas de
 //    copie qui pourrait diverger), puis essayées sur les vrais scripts altérés
 //    un identifiant à la fois, et sur des écritures légitimes (faux positifs).
-// 2. Arrivée d'un script de la forme de T127 (`scripts/e2e-double-clic.ts`,
-//    médias de forme courte, plage `8`) : le fichier T14q entier est exécuté
-//    sur les vrais scripts plus ce script (lecture des fichiers simulée pour ce
-//    seul fichier et pour la commande webServer). Aucun test ne doit rougir.
+// 2. Arrivée de `scripts/e2e-double-clic.ts` (T127) : le fichier T14q entier
+//    est exécuté sur les vrais scripts plus ce script. S'il n'existe pas encore,
+//    il est simulé (lecture des fichiers simulée pour ce seul fichier et pour la
+//    commande webServer) avec la forme annoncée pour T127 (médias de forme
+//    longue, deux centaines, au moins 12 médias chacune), mais avec des
+//    centaines et des identifiants Xibo choisis libres au moment du test, pas
+//    les valeurs exactes de T127. Aucun test ne doit rougir.
 // Aucun réseau, base PGlite en mémoire.
 import * as fs from "node:fs";
 import path from "node:path";
@@ -16,7 +19,7 @@ import { inspect } from "node:util";
 import { getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import * as schema from "@/server/db/schema";
 import { createDatabase } from "@/server/db/unsafe-system";
 import { remplirParcours } from "../scripts/e2e-parcours";
@@ -53,6 +56,8 @@ interface Controle {
   chevauchements: (extraire: (texte: string) => Set<string>, liste?: readonly Script[]) => string[];
   formesInconnues: (nom: string, texte: string) => string[];
   centainesMedia: (texte: string) => Set<string>;
+  plagesLibres: (liste: readonly Script[], combien: number) => string[];
+  centainesLibres: (liste: readonly Script[], combien: number) => string[];
   PLAGE_MEDIA: RegExp;
 }
 
@@ -62,9 +67,9 @@ function lireControle(): Controle {
   const parcours = /^const PARCOURS = .*$/m.exec(SOURCE_T14Q);
   if (debut < 0 || fin < debut || !parcours) throw new Error("contrôle des médias introuvable dans src/e2e-scripts.t14q.qa.test.ts");
   const code = transpiler(`${parcours[0]}\n${SOURCE_T14Q.slice(debut, fin)}`);
-  return new Function("scripts", `${code}\nreturn { valeurs, chevauchements, formesInconnues, centainesMedia, PLAGE_MEDIA };`)(vraisScripts) as Controle;
+  return new Function("scripts", `${code}\nreturn { valeurs, chevauchements, formesInconnues, centainesMedia, plagesLibres, centainesLibres, PLAGE_MEDIA };`)(vraisScripts) as Controle;
 }
-const { valeurs, chevauchements, formesInconnues, centainesMedia, PLAGE_MEDIA } = lireControle();
+const { valeurs, chevauchements, formesInconnues, centainesMedia, plagesLibres, centainesLibres, PLAGE_MEDIA } = lireControle();
 const plagesCourtes = (t: string) => valeurs(t, PLAGE_MEDIA);
 
 /** Identifiants de médias écrits en toutes lettres dans un script (forme courte ou longue). */
@@ -128,7 +133,8 @@ describe("QA T128 : vrais scripts altérés un identifiant de média à la fois"
   it("une centaine de forme longue reprise par un autre script est signalée, avec la centaine et les deux scripts", () => {
     const centaines = new Map<string, string>();
     for (const { nom, texte } of vraisScripts) for (const c of centainesMedia(texte)) centaines.set(c, nom);
-    expect([...centaines.keys()].sort()).toEqual(["centaine 10", "centaine 11", "centaine 12"]);
+    // Au moins celles d'aujourd'hui (T127 en ajoute) ; toutes sont essayées ci-dessous.
+    expect([...centaines.keys()]).toEqual(expect.arrayContaining(["centaine 10", "centaine 11", "centaine 12"]));
     const manques: string[] = [];
     for (const { nom, texte } of scriptsAvecMedias) {
       const id = idsMedias(texte)[0]!;
@@ -155,34 +161,52 @@ describe("QA T128 : vrais scripts altérés un identifiant de média à la fois"
 
   it("un identifiant d'un autre script cité dans un commentaire compte comme une écriture (règle stricte)", () => {
     const telephone = vraisScripts.find((s) => s.nom === "e2e-telephone.ts")!;
-    const liste = vraisScripts.map((s) => (s === telephone ? { ...s, texte: `// comme ${P}000000001201 (voisins)\n${s.texte}` } : s));
+    const liste = vraisScripts.map((s) => (s === telephone ? { ...s, texte: `// comme "${P}000000001201" (voisins)\n${s.texte}` } : s));
     expect(chevauchements(centainesMedia, liste)).toEqual(["centaine 12 : e2e-telephone.ts, e2e-voisins.ts"]);
+    // Tour 2 (plus strict) : sans guillemets dans le commentaire, l'identifiant
+    // n'est plus compté comme centaine mais il est refusé, en le nommant.
+    const sansGuillemets = `// comme ${P}000000001201 (voisins)\n${telephone.texte}`;
+    expect(formesInconnues(telephone.nom, sansGuillemets)).toEqual([`${P}000000001201 `]);
     // Une écriture abrégée dans un commentaire (« 0000000012xx ») est nommée.
     expect(formesInconnues("e2e-voisins.ts", `// médias ${P}0000000012xx`)).toEqual([`${P}0000000012xx`]);
   });
 });
 
 describe("QA T128 : écritures légitimes admises (faux positifs)", () => {
-  it("adresse d'API, chemin de vignette, apostrophes, gabarit sans `${`, fin de ligne CRLF", () => {
+  it("apostrophes, gabarit sans `${`, fin de ligne CRLF", () => {
     const admis: string[] = [
-      `"/api/medias/${P}000000001201/fichier"`,
-      `"thumbnails/${P}000000001201.jpg"`,
-      `"thumbnails/${P}0000000000a1.jpg"`,
       `'${P}000000001201'`,
       `\`${P}000000001201\``,
       `{ id: "${P}000000001201" },\r\n{ id: "${P}000000001202" }`,
-      `[${P}000000001201]`,
-      `(${P}000000001201)`,
     ];
     for (const texte of admis) expect(formesInconnues("e2e-intrus.ts", texte), texte).toEqual([]);
   });
 
+  it("tour 2 (plus strict) : identifiant dans une adresse, un chemin, entre crochets ou parenthèses, signalé", () => {
+    // Admis au tour 1, refusés depuis la règle « l'identifiant se termine
+    // aussitôt par un guillemet » (tour 2) ; aucun vrai script ne les écrit.
+    const refuses: [texte: string, nomme: string][] = [
+      [`"/api/medias/${P}000000001201/fichier"`, `${P}000000001201/fichier`],
+      [`"thumbnails/${P}000000001201.jpg"`, `${P}000000001201.jpg`],
+      [`"thumbnails/${P}0000000000a1.jpg"`, `${P}0000000000a1.jpg`],
+      [`[${P}000000001201]`, `${P}000000001201]`],
+      [`(${P}000000001201)`, `${P}000000001201)`],
+    ];
+    for (const [texte, nomme] of refuses) expect(formesInconnues("e2e-intrus.ts", texte), texte).toEqual([nomme]);
+    for (const { nom, texte } of vraisScripts) {
+      for (const [, nomme] of refuses) expect(texte.includes(nomme), `${nom} : ${nomme}`).toBe(false);
+    }
+  });
+
   it("un script peut avoir une plage courte et des centaines longues ; deux centaines dans un script ne se chevauchent pas", () => {
-    const mixte = { nom: "e2e-mixte.ts", texte: `"${P}000000000071", "${P}000000004001", "${P}000000004101"` };
+    // Plage et centaines libres au moment du test (un nouveau script ne casse pas ce cas).
+    const [plage] = plagesLibres(vraisScripts, 1);
+    const [c1, c2] = centainesLibres(vraisScripts, 2);
+    const mixte = { nom: "e2e-mixte.ts", texte: `"${P}0000000000${plage}1", "${P}00000000${c1}01", "${P}00000000${c2}01"` };
     expect(formesInconnues(mixte.nom, mixte.texte)).toEqual([]);
     expect(chevauchements(centainesMedia, [...vraisScripts, mixte])).toEqual([]);
     expect(chevauchements(plagesCourtes, [...vraisScripts, mixte])).toEqual([]);
-    expect([...centainesMedia(mixte.texte)].sort()).toEqual(["centaine 40", "centaine 41"]);
+    expect([...centainesMedia(mixte.texte)].sort()).toEqual([`centaine ${c1}`, `centaine ${c2}`]);
   });
 
   it("forme courte à chiffres décimaux : jamais lue comme une centaine (centaine 00 exclue)", () => {
@@ -199,25 +223,66 @@ describe("QA T128 : écritures légitimes admises (faux positifs)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 2. Arrivée d'un script de la forme de T127 (plage courte 8)
+// 2. Arrivée de scripts/e2e-double-clic.ts (T127)
 // ---------------------------------------------------------------------------
 
 const DOUBLE_CLIC = "e2e-double-clic.ts";
-/** Forme des données de `scripts/e2e-double-clic.ts` de T127 : 16 médias `…80` à `…8f`, Xibo 816xx. */
-const TEXTE_DOUBLE_CLIC = [
-  "const CLIENTS = [",
-  ...["ordinateur", "telephone"].map((format, f) =>
-    [
-      `  { client: "e2e-client-double-clic-${format}", user: { id: "e2e-user-double-clic-${format}", email: "double.${format}@doubleclic.example.com" },`,
-      `    screen: { id: "e2e-screen-double-clic-${format}", xiboDisplayId: ${81601 + f * 50}, xiboLayoutId: ${81604 + f * 50} },`,
-      "    media: [",
-      ...Array.from({ length: 8 }, (_, n) => `      { id: "${P}00000000008${(f * 8 + n).toString(16)}", xiboMediaId: ${81610 + f * 50 + n} },`),
-      "    ],",
-      "  },",
-    ].join("\n"),
-  ),
-  "];",
-].join("\n");
+const DOUBLE_CLIC_EXISTE = fs.existsSync(path.join(dossierScripts, DOUBLE_CLIC));
+const ID_XIBO = /xibo[A-Za-z]*Id:\s*(\d+)/g;
+
+/** Centaines Xibo (`816` pour 81600-81699) prises par les vrais scripts, lignes écrites par e2e-parcours.ts comprises. */
+async function centainesXiboPrises(): Promise<Set<number>> {
+  const prises = new Set(vraisScripts.flatMap((s) => [...valeurs(s.texte, ID_XIBO)].map((n) => Math.floor(Number(n) / 100))));
+  const handle = createDatabase("pglite:memory");
+  try {
+    await handle.migrate();
+    await handle.db.transaction((tx) => remplirParcours(tx, "empreinte-factice"));
+    for (const table of Object.values(schema)) {
+      if (!is(table, PgTable)) continue;
+      for (const ligne of await handle.db.select().from(table)) {
+        for (const [cle, v] of Object.entries(ligne)) if (/^xibo[A-Za-z]*Id$/.test(cle) && typeof v === "number") prises.add(Math.floor(v / 100));
+      }
+    }
+  } finally {
+    await handle.close();
+  }
+  return prises;
+}
+
+/**
+ * Texte de `scripts/e2e-double-clic.ts` : le vrai s'il existe, sinon un script
+ * simulé de la forme annoncée pour T127 (deux formats d'écran, une centaine de
+ * forme longue chacun, 12 médias `…<centaine>00` à `…<centaine>11`), avec des
+ * centaines de médias et une centaine Xibo **libres** au moment du test (pas
+ * les valeurs exactes de T127 : 13, 14 et 816).
+ */
+async function texteDoubleClic(): Promise<string> {
+  if (DOUBLE_CLIC_EXISTE) return fs.readFileSync(path.join(dossierScripts, DOUBLE_CLIC), "utf8");
+  const centainesMedias = centainesLibres(vraisScripts, 2);
+  const prises = await centainesXiboPrises();
+  const candidates = [...Array.from({ length: 999 - 816 + 1 }, (_, i) => 816 + i), ...Array.from({ length: 816 - 90 }, (_, i) => 90 + i)];
+  const xibo = candidates.find((c) => !prises.has(c));
+  if (xibo === undefined) throw new Error("aucune centaine Xibo libre");
+  return [
+    "const CLIENTS = [",
+    ...["ordinateur", "telephone"].map((format, f) =>
+      [
+        `  { client: "e2e-client-double-clic-${format}", user: { id: "e2e-user-double-clic-${format}", email: "double.${format}@doubleclic.example.com" },`,
+        `    screen: { id: "e2e-screen-double-clic-${format}", xiboDisplayId: ${xibo * 100 + 1 + f * 50}, xiboLayoutId: ${xibo * 100 + 4 + f * 50} },`,
+        "    media: [",
+        ...Array.from(
+          { length: 12 },
+          (_, n) => `      { id: "${P}00000000${centainesMedias[f]}${String(n).padStart(2, "0")}", xiboMediaId: ${xibo * 100 + 10 + f * 50 + n} },`,
+        ),
+        "    ],",
+        "  },",
+      ].join("\n"),
+    ),
+    "];",
+  ].join("\n");
+}
+
+let TEXTE_DOUBLE_CLIC = "";
 
 interface Cas {
   nom: string;
@@ -225,15 +290,16 @@ interface Cas {
 }
 
 /**
- * Exécute le fichier T14q tel quel, avec `scripts/e2e-double-clic.ts` en plus
- * (s'il n'existe pas encore) et ajouté à la commande webServer. Rend la liste
- * des tests T14q en échec, avec leur message.
+ * Exécute le fichier T14q tel quel, où `scripts/e2e-double-clic.ts` a le
+ * texte donné (ajouté à la liste des scripts et à la commande webServer s'il
+ * n'existe pas encore). Rend la liste des tests T14q en échec, avec leur
+ * message.
  */
-async function executerT14qAvecDoubleClic(): Promise<string[]> {
-  const existe = fs.existsSync(path.join(dossierScripts, DOUBLE_CLIC));
+async function executerT14qAvecDoubleClic(texteDoubleClic: string): Promise<string[]> {
+  const existe = DOUBLE_CLIC_EXISTE;
   const fichierVirtuel = path.join(dossierScripts, DOUBLE_CLIC);
   const lire = (p: fs.PathOrFileDescriptor, enc?: unknown) => {
-    if (!existe && p === fichierVirtuel) return TEXTE_DOUBLE_CLIC;
+    if (p === fichierVirtuel) return texteDoubleClic;
     const texte = fs.readFileSync(p, enc as BufferEncoding);
     if (!existe && typeof p === "string" && path.basename(p) === "playwright.config.ts") {
       return texte.replace("command: `", `command: \`npx tsx scripts/${DOUBLE_CLIC} && `);
@@ -272,27 +338,55 @@ async function executerT14qAvecDoubleClic(): Promise<string[]> {
     try {
       await fn();
     } catch (e) {
-      echecs.push(`${nom} : ${(e as Error).message.split("\n")[0]}`);
+      // Valeur obtenue jointe au message : « centaine 12 : script1, script2 » n'est que là.
+      const { actual } = e as { actual?: unknown };
+      echecs.push(`${nom} : ${(e as Error).message.split("\n")[0]}${actual === undefined ? "" : ` ; obtenu ${JSON.stringify(actual)}`}`);
     }
   }
   return echecs;
 }
 
-describe("QA T128 : un futur scripts/e2e-double-clic.ts (T127, plage courte 8) est accepté", () => {
-  it("ses médias ont la forme courte, sa plage 8 et ses centaines Xibo ne sont prises par aucun autre script", () => {
+describe("QA T128 : scripts/e2e-double-clic.ts (T127, médias de forme longue) est accepté", () => {
+  beforeAll(async () => {
+    TEXTE_DOUBLE_CLIC = await texteDoubleClic();
+  }, 60_000);
+
+  it("ses médias ont une forme admise, ses plages et centaines ne sont prises par aucun autre script", () => {
     const doubleClic = { nom: DOUBLE_CLIC, texte: TEXTE_DOUBLE_CLIC };
     const autres = vraisScripts.filter((s) => s.nom !== DOUBLE_CLIC);
-    expect(idsMedias(TEXTE_DOUBLE_CLIC)).toHaveLength(16);
+    const centaines = [...centainesMedia(TEXTE_DOUBLE_CLIC)];
+    // Forme annoncée pour T127 (tour 2) : forme longue, deux centaines, au moins 12 médias chacune.
+    expect(centaines).toHaveLength(2);
+    for (const c of centaines) {
+      expect(idsMedias(TEXTE_DOUBLE_CLIC).filter((id) => id.slice(P.length, -2) === `00000000${c.slice(-2)}`).length, c).toBeGreaterThanOrEqual(12);
+    }
     expect(formesInconnues(DOUBLE_CLIC, TEXTE_DOUBLE_CLIC)).toEqual([]);
-    expect([...plagesCourtes(TEXTE_DOUBLE_CLIC)]).toEqual(["8"]);
-    expect(centainesMedia(TEXTE_DOUBLE_CLIC).size).toBe(0);
     expect(chevauchements(plagesCourtes, [...autres, doubleClic])).toEqual([]);
-    // Un second script qui reprendrait la plage 8 serait signalé.
-    const intrus = { nom: "e2e-intrus.ts", texte: `"${P}000000000089"` };
-    expect(chevauchements(plagesCourtes, [...autres, doubleClic, intrus])).toEqual([`8 : ${DOUBLE_CLIC}, e2e-intrus.ts`]);
+    expect(chevauchements(centainesMedia, [...autres, doubleClic])).toEqual([]);
+    // Un second script qui reprendrait l'une de ses centaines serait signalé.
+    for (const c of centaines) {
+      const intrus = { nom: "e2e-intrus.ts", texte: `"${P}00000000${c.slice(-2)}99"` };
+      expect(chevauchements(centainesMedia, [...autres, doubleClic, intrus])).toEqual([`${c} : ${DOUBLE_CLIC}, e2e-intrus.ts`]);
+    }
   });
 
   it("le fichier T14q entier reste vert une fois ce script ajouté (fusion de T127 et T128, dans un ordre ou dans l'autre)", async () => {
-    expect(await executerT14qAvecDoubleClic()).toEqual([]);
+    expect(await executerT14qAvecDoubleClic(TEXTE_DOUBLE_CLIC)).toEqual([]);
+  }, 60_000);
+
+  it("garde-fou : la même exécution rougit si ce script reprend une centaine de e2e-voisins.ts (le contrôle est réel)", async () => {
+    const voisins = vraisScripts.find((s) => s.nom === "e2e-voisins.ts")!;
+    const [centaine] = [...centainesMedia(voisins.texte)];
+    expect(centaine).toBeDefined();
+    const altere = `${TEXTE_DOUBLE_CLIC}\nconst REPRIS = "${P}00000000${centaine!.slice(-2)}99";\n`;
+    const echecs = await executerT14qAvecDoubleClic(altere);
+    // Le contrôle des centaines rougit en nommant la centaine et les deux
+    // scripts ; la contre-épreuve « centaine libre ajoutée aux vrais scripts »
+    // aussi, puisqu'elle compare aux vrais scripts, ici en conflit. Rien d'autre.
+    const attendu = `${centaine} : ${DOUBLE_CLIC}, e2e-voisins.ts`;
+    expect(echecs, JSON.stringify(echecs)).toHaveLength(2);
+    expect(echecs[0]).toMatch(/^médias \(T128\) : centaines de forme longue/);
+    expect(echecs[1]).toMatch(/^contre-épreuve \(T128\) : une centaine reprise/);
+    for (const echec of echecs) expect(echec).toContain(attendu);
   }, 60_000);
 });
