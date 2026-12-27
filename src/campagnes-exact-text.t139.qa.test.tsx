@@ -19,7 +19,7 @@
 import "@testing-library/jest-dom/vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, getDefaultNormalizer, render, screen, within } from "@testing-library/react";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { normalizeSpaces } from "@/i18n/spaces";
@@ -47,7 +47,8 @@ const SHORT_REST = SHORT_FR.slice("Diffusion courte".length);
 
 type Deepest = (matches: (content: string) => boolean) => HTMLElement[];
 type ExactText = (text: string) => HTMLElement[];
-type Helpers = { deepestWithText: Deepest; exactText: ExactText | null };
+type SameText = (text: string) => HTMLElement[];
+type Helpers = { deepestWithText: Deepest; sameTextAnySpacing: SameText; exactText: ExactText | null };
 
 const COPIES = ["campaign-form.t24.test.tsx", "campaign-form.t24.qa.test.tsx", "campaign-form.t101a.qa.test.tsx"] as const;
 const WITH_EXACT_TEXT = ["campaign-form.t24.test.tsx", "campaign-form.t24.qa.test.tsx"] as const;
@@ -65,26 +66,33 @@ function topLevelFunction(code: string, name: string): string | null {
   return code.slice(start + 1, end + 2);
 }
 
-/** Le code des aides de `file`, transpilé et exécuté (mêmes `normalizeSpaces` et `expect` que la copie). */
+/**
+ * Le code des aides de `file`, transpilé et exécuté (mêmes `normalizeSpaces`,
+ * `expect`, `screen` et `getDefaultNormalizer` que la copie).
+ */
 function loadHelpers(file: string): Helpers {
   const code = source(file);
   const deepest = topLevelFunction(code, "deepestWithText");
   if (deepest === null) throw new Error(`deepestWithText introuvable dans ${file}`);
+  const same = topLevelFunction(code, "sameTextAnySpacing");
+  if (same === null) throw new Error(`sameTextAnySpacing introuvable dans ${file}`);
   const exact = topLevelFunction(code, "exactText");
-  const js = ts.transpileModule(`${deepest}\n${exact ?? ""}`, {
+  const js = ts.transpileModule(`${deepest}\n${same}\n${exact ?? ""}`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
   }).outputText;
   const factory = new Function(
     "normalizeSpaces",
     "expect",
-    `${js}\nreturn { deepestWithText, exactText: typeof exactText === "function" ? exactText : null };`,
-  ) as (n: typeof normalizeSpaces, e: typeof expect) => Helpers;
-  return factory(normalizeSpaces, expect);
+    "screen",
+    "getDefaultNormalizer",
+    `${js}\nreturn { deepestWithText, sameTextAnySpacing, exactText: typeof exactText === "function" ? exactText : null };`,
+  ) as (n: typeof normalizeSpaces, e: typeof expect, s: typeof screen, g: typeof getDefaultNormalizer) => Helpers;
+  return factory(normalizeSpaces, expect, screen, getDefaultNormalizer);
 }
 
-/** Recherche exacte et recherche à la sorte d'espace près, avec la copie `h` de `deepestWithText`. */
+/** Recherche exacte (copie `h` de `deepestWithText`) et contrôle à la sorte d'espace près (copie `h` de `sameTextAnySpacing`). */
 const exactOf = (h: Helpers, text: string) => h.deepestWithText((content) => content === text);
-const looseOf = (h: Helpers, text: string) => h.deepestWithText((content) => normalizeSpaces(content) === normalizeSpaces(text));
+const looseOf = (h: Helpers, text: string) => h.sameTextAnySpacing(text);
 
 describe("QA T139 — les copies de l'aide `exactText` sont identiques", () => {
   const squash = (s: string | null) => (s === null ? null : s.replace(/\s+/g, " ").trim());
@@ -95,18 +103,22 @@ describe("QA T139 — les copies de l'aide `exactText` sont identiques", () => {
     expect(new Set(bodies).size, "les copies de deepestWithText ont divergé").toBe(1);
   });
 
+  it("`sameTextAnySpacing` (contrôle à la sorte d'espace près) : même code dans les trois fichiers", () => {
+    const bodies = COPIES.map((f) => squash(topLevelFunction(source(f), "sameTextAnySpacing")));
+    for (const [i, body] of bodies.entries()) expect(body, COPIES[i]).not.toBeNull();
+    expect(new Set(bodies).size, "les copies de sameTextAnySpacing ont divergé").toBe(1);
+  });
+
   it("`exactText` : même code dans campaign-form.t24 et campaign-form.t24.qa", () => {
     const bodies = WITH_EXACT_TEXT.map((f) => squash(topLevelFunction(source(f), "exactText")));
     for (const [i, body] of bodies.entries()) expect(body, WITH_EXACT_TEXT[i]).not.toBeNull();
     expect(bodies[0]).toBe(bodies[1]);
   });
 
-  it("campaign-form.t101a.qa : ses recherches exacte et souple passent par `deepestWithText`, sans normaliser la recherche exacte", () => {
+  it("campaign-form.t101a.qa : recherche exacte par `deepestWithText` sans normaliser, contrôle par `sameTextAnySpacing`", () => {
     const code = source("campaign-form.t101a.qa.test.tsx");
     expect(code).toContain("const exactElements = (text: string) => deepestWithText((content) => content === text);");
-    expect(code).toContain(
-      "const looseElements = (text: string) => deepestWithText((content) => normalizeSpaces(content) === normalizeSpaces(text));",
-    );
+    expect(code).toContain("const looseElements = (text: string) => sameTextAnySpacing(text);");
   });
 });
 

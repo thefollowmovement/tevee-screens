@@ -5,7 +5,7 @@
 // cours, anglais avec un autre réglage, téléphone (conseil dans le fil de
 // l'étape, récapitulatif visible), et envoi jamais bloqué.
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, getDefaultNormalizer, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { normalizeSpaces } from "@/i18n/spaces";
 import { CampaignForm, type FormChoices, type FormValues } from "./campaign-form";
@@ -42,22 +42,28 @@ const BASE: FormValues = {
 const SOON_FR = "Votre campagne commence très bientôt\u00a0: vos écrans risquent de la recevoir avec quelques minutes de retard.";
 const SHORT_FR = "Diffusion courte\u00a0: une campagne de moins d'1 heure risque de passer presque inaperçue.";
 /**
- * Éléments dont le texte (`textContent`) est exactement `text` (insécable
- * comprise), élément le plus profond seulement, même coupé en plusieurs nœuds :
- * copie de `exactText` de campaign-form.t24 (un test du dossier des routes ne
- * peut pas importer d'aide de `src/test-utils/`). Le même texte écrit avec une
- * autre sorte d'espace fait échouer : `toHaveLength(0)` couvre aussi ce cas.
+ * Recherche au texte exact (`textContent`, sans normalisation, élément le plus
+ * profond) et contrôle « même texte à la sorte d'espace près » : voir le
+ * commentaire de `exactText` dans campaign-form.t24 (ce qui est vu, ce qui ne l'est pas).
+ * Trois copies identiques (campaign-form.t24, campaign-form.t24.qa,
+ * campaign-form.t101a.qa) : la règle `import-boundaries` interdit aux tests du
+ * dossier des routes d'importer `src/test-utils/` ;
+ * `src/campagnes-exact-text.t139.qa.test.tsx` vérifie qu'elles restent identiques.
  */
 function deepestWithText(matches: (content: string) => boolean): HTMLElement[] {
   const all = [...document.body.querySelectorAll<HTMLElement>("*")].filter((el) => matches(el.textContent ?? ""));
   return all.filter((el) => !all.some((other) => other !== el && el.contains(other)));
 }
+function sameTextAnySpacing(text: string): HTMLElement[] {
+  const normalize = getDefaultNormalizer();
+  const loose = (s: string) => normalize(normalizeSpaces(s));
+  const byOwnText = screen.queryAllByText(normalizeSpaces(text));
+  const byContent = deepestWithText((content) => loose(content) === loose(text));
+  return [...new Set([...byOwnText, ...byContent])];
+}
 function exactText(text: string): HTMLElement[] {
   const found = deepestWithText((content) => content === text);
-  expect(
-    deepestWithText((content) => normalizeSpaces(content) === normalizeSpaces(text)),
-    `« ${text} » écrit avec une autre sorte d'espace`,
-  ).toHaveLength(found.length);
+  expect(sameTextAnySpacing(text), `« ${text} » écrit avec une autre sorte d'espace`).toHaveLength(found.length);
   return found;
 }
 const soon = () => exactText(SOON_FR);
@@ -227,5 +233,24 @@ describe("QA T139 — aide `exactText` (copie de campaign-form.t24) : texte coup
       </p>,
     );
     expect(() => soon()).toThrow(/autre sorte d'espace/);
+  });
+
+  it("texte suivi d'un `<span>` voisin dans le même `<li>`, espace ordinaire avant « : » : une absence vérifiée échoue", () => {
+    render(
+      <ul>
+        <li>
+          {SOON_FR.replace("\u00a0", " ")} <span aria-hidden="true">⚠</span>
+        </li>
+      </ul>,
+    );
+    expect(() => soon()).toThrow(/autre sorte d'espace/);
+  });
+
+  it("double espace, espace au début, retour à la ligne à la fin (insécable juste) : une absence vérifiée échoue à chaque fois", () => {
+    for (const wrong of [SOON_FR.replace("Votre campagne", "Votre  campagne"), ` ${SOON_FR}`, `${SOON_FR}\n`]) {
+      const { unmount } = render(<p>{wrong}</p>);
+      expect(() => soon(), JSON.stringify(wrong)).toThrow(/autre sorte d'espace/);
+      unmount();
+    }
   });
 });
