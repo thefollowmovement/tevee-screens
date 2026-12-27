@@ -99,7 +99,10 @@ const MIDNIGHT = "24:00";
 
 /** Champs du « quand » : changer l'un d'eux ramène l'aperçu sur sa semaine de départ. */
 const TIMING_KEYS: readonly (keyof FormValues)[] = ["frequency", "weekdays", "allDay", "startTime", "endTime", "startDate", "endDate"];
-/** Champs reliés au message global du « quand » (« Cette campagne serait déjà terminée… »). */
+/**
+ * Champs reliés au message global du « quand » (« Cette campagne serait déjà terminée… ») ;
+ * leur ordre choisit aussi la raison montrée dans l'aperçu (T134).
+ */
 const WHEN_FIELDS: readonly CampaignRuleField[] = ["startDate", "endDate", "startTime", "endTime"];
 
 /** « (tout le restaurant Bastille et tout le restaurant Nation) », “(all of Bastille and all of Nation)”, vide si aucun restaurant entier. */
@@ -345,7 +348,19 @@ export function CampaignForm({
     ? campaignAdviceWarnings(check.rule, now, advice, { creating: campaignId === undefined })
     : { startsSoon: false, shortSlot: false };
   const onlyAlreadyEnded = !check.ok && Object.keys(check.errors).length === 1 && isAlreadyEnded(check.errors.endDate, locale);
-  const previewEmpty = t(onlyAlreadyEnded ? "campaignForm.previewAlreadyEnded" : "campaignForm.previewIncomplete");
+  // Aperçu vide (T134) : un champ du « quand » utile à la fréquence est encore vide →
+  // message neutre ; tout est rempli mais refusé → la raison, même texte que le
+  // message du champ à l'envoi (premier dans l'ordre de `WHEN_FIELDS`). Simple texte :
+  // ni alerte ni champ marqué avant l'envoi (T09d). « Une seule fois » sans jour de
+  // fin = le même jour (pas un champ vide).
+  const whenEmpty =
+    values.startDate.trim() === "" ||
+    (!values.allDay && (values.startTime.trim() === "" || values.endTime.trim() === "")) ||
+    (values.frequency === "weekdays" && values.weekdays.length === 0) ||
+    (!once && !noEndDate && values.endDate.trim() === "");
+  const whenReason =
+    check.ok || whenEmpty ? undefined : WHEN_FIELDS.map((field) => check.errors[field]).find((text) => text !== undefined);
+  const previewEmpty = onlyAlreadyEnded ? t("campaignForm.previewAlreadyEnded") : (whenReason ?? t("campaignForm.previewIncomplete"));
 
   function toggleScreens(ids: readonly string[], on: boolean) {
     const current = values.screenIds;

@@ -82,7 +82,7 @@ describe("QA T16b2 : formulaire anglais, changements d'heure", () => {
     }
   });
 
-  it("heure sautée du 29 mars saisie : pas de phrase ni d'aperçu, message d'attente anglais ; corrigée → phrase anglaise", async () => {
+  it("heure sautée du 29 mars saisie : pas de phrase ni d'aperçu, message de la raison anglais (T134) ; corrigée → phrase anglaise", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-01T10:00:00Z") });
     const user = userEvent.setup();
     render(
@@ -94,7 +94,9 @@ describe("QA T16b2 : formulaire anglais, changements d'heure", () => {
       />,
     );
     expect(screen.getByTestId("en-clair")).toHaveTextContent("Fill in the form: a summary of your campaign will show up here.");
-    expect(screen.getByTestId("apercu-vide")).toHaveTextContent("The preview will show up once the dates and times are complete.");
+    expect(screen.getByTestId("apercu-vide").textContent).toBe(
+      "Sunday, March 29, 2026 at 2:30\u00a0AM doesn't exist in Paris (the clocks go forward from 2:00 AM to 3:00 AM that night): choose 3:00 AM or later.",
+    );
     const start = screen.getByLabelText("Start time");
     await user.clear(start);
     await user.type(start, "03:00");
