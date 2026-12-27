@@ -103,7 +103,13 @@ it("T99b : un tri sur la diffusion caché dans le filtre d'une jointure (« Join
 describe("T137 : comparaison sur la diffusion dans « Hash Cond » / « Merge Cond » (parcours large de jobs) et dans « Subquery Scan » / « CTE Scan »", () => {
   /** Condition d'une jointure ou d'un filtre : sur la diffusion, ou (témoin) sur le client seulement. */
   const cond = (broadcast: boolean) => (broadcast ? "(eb.id = (j.payload ->> 'broadcastId'::text))" : "(eb.client_id = j.client_id)");
-  const byIndex = (): PlanNode => ({ "Node Type": "Index Scan", "Relation Name": "jobs", "Index Name": INDEX });
+  // T140 : l'index de la diffusion lu AVEC la diffusion (sinon, sous une jointure sur la diffusion, c'est un parcours large).
+  const byIndex = (): PlanNode => ({
+    "Node Type": "Index Scan",
+    "Relation Name": "jobs",
+    "Index Name": INDEX,
+    "Index Cond": "((client_id = 'a'::text) AND ((payload ->> 'broadcastId'::text) = 'x'::text))",
+  });
   const broadcasts = (): PlanNode => ({ "Node Type": "Seq Scan", "Relation Name": "express_broadcasts" });
   /** Jointure par hachage : les diffusions, puis les tâches lues par `jobsScan` (hachées). */
   const hashJoin = (broadcast: boolean, jobsScan: PlanNode): PlanNode => ({
@@ -164,6 +170,8 @@ describe("T137 : comparaison sur la diffusion dans « Hash Cond » / « Merge Co
       flat.filter((n) => (n["Relation Name"] === "jobs" && n.Filter?.includes("'broadcastId'")) || n["Join Filter"]?.includes("'broadcastId'")),
     ).toEqual([]);
     expect(() => expectIndexed(flat)).toThrow();
+    // Refusé pour la bonne raison : la règle partagée voit la comparaison après coup (pas une autre erreur).
+    expect(flat.filter(comparesBroadcastAfter).length).toBeGreaterThan(0);
   });
 
   it.each(CAS)("témoin, %s sans la comparaison sur la diffusion : passe", (_nom, plan) => {
