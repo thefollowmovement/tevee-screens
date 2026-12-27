@@ -3,13 +3,14 @@
 // pour chaque diffusion. Preuve par le plan choisi par la base (EXPLAIN) sur
 // les vraies requêtes envoyées par le code, jamais par une durée.
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDataAccess } from "@/server/auth";
 import { hasLiveExpress } from "@/server/auth/repositories/express-release";
 import { createFixture, type Fixture } from "@/server/auth/test-fixtures";
 import { media } from "@/server/db/schema";
 import { listExpressBroadcasts } from "@/server/express/service";
 import { withQueryLog, type LoggedQuery } from "@/test-utils/query-log";
+import { comparesBroadcastAfter, type PlanNode } from "@/test-utils/query-plan";
 import type { WorkerDeps } from "./deps";
 import { scheduleExpressCleanups } from "./jobs/express";
 
@@ -46,14 +47,6 @@ beforeAll(async () => {
 });
 afterAll(() => f.handle.close());
 
-interface PlanNode {
-  "Node Type": string;
-  "Relation Name"?: string;
-  "Index Name"?: string;
-  Filter?: string;
-  "Join Filter"?: string;
-  Plans?: PlanNode[];
-}
 const nodes = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(nodes)];
 
 /** Plans des requêtes envoyées par `run` qui cherchent les tâches d'une diffusion. */
@@ -73,9 +66,9 @@ async function plansOf(run: () => Promise<unknown>): Promise<PlanNode[][]> {
 function expectIndexed(plan: PlanNode[]) {
   expect(plan.map((n) => n["Index Name"])).toContain(INDEX);
   // T99b : aussi le tri fait après coup dans une jointure (« Join Filter », sur le nœud de jointure, sans table).
-  const sortedAfter = (n: PlanNode) =>
-    (n["Relation Name"] === "jobs" && n.Filter?.includes("'broadcastId'")) || n["Join Filter"]?.includes("'broadcastId'");
-  expect(plan.filter(sortedAfter)).toEqual([]);
+  // T137 : règle partagée (src/test-utils/query-plan.ts) : aussi « Filter » d'un « Subquery Scan » / « CTE Scan »,
+  // et « Hash Cond » / « Merge Cond » d'une jointure qui lit `jobs` par un parcours large.
+  expect(plan.filter(comparesBroadcastAfter)).toEqual([]);
 }
 
 it("T99b : un tri sur la diffusion caché dans le filtre d'une jointure (« Join Filter ») est vu, même si l'index sert ailleurs dans le plan", () => {
@@ -105,6 +98,88 @@ it("T99b : un tri sur la diffusion caché dans le filtre d'une jointure (« Join
       }),
     ),
   ).not.toThrow();
+});
+
+describe("T137 : comparaison sur la diffusion dans « Hash Cond » / « Merge Cond » (parcours large de jobs) et dans « Subquery Scan » / « CTE Scan »", () => {
+  /** Condition d'une jointure ou d'un filtre : sur la diffusion, ou (témoin) sur le client seulement. */
+  const cond = (broadcast: boolean) => (broadcast ? "(eb.id = (j.payload ->> 'broadcastId'::text))" : "(eb.client_id = j.client_id)");
+  const byIndex = (): PlanNode => ({ "Node Type": "Index Scan", "Relation Name": "jobs", "Index Name": INDEX });
+  const broadcasts = (): PlanNode => ({ "Node Type": "Seq Scan", "Relation Name": "express_broadcasts" });
+  /** Jointure par hachage : les diffusions, puis les tâches lues par `jobsScan` (hachées). */
+  const hashJoin = (broadcast: boolean, jobsScan: PlanNode): PlanNode => ({
+    "Node Type": "Append",
+    // L'index de la diffusion sert ailleurs dans le plan : le refus ne vient pas du premier critère.
+    Plans: [byIndex(), { "Node Type": "Hash Join", "Hash Cond": cond(broadcast), Plans: [broadcasts(), { "Node Type": "Hash", Plans: [jobsScan] }] }],
+  });
+  const CAS: readonly [string, (broadcast: boolean) => PlanNode][] = [
+    ["Hash Cond, jobs lue en entier (Seq Scan)", (b) => hashJoin(b, { "Node Type": "Seq Scan", "Relation Name": "jobs" })],
+    [
+      "Hash Cond, jobs lue par jobs_client_id_idx (Index Scan)",
+      (b) => hashJoin(b, { "Node Type": "Index Scan", "Relation Name": "jobs", "Index Name": "jobs_client_id_idx" }),
+    ],
+    [
+      "Merge Cond, jobs lue par jobs_type_client_idx (Bitmap Index Scan)",
+      (b) => ({
+        "Node Type": "Append",
+        Plans: [
+          byIndex(),
+          {
+            "Node Type": "Merge Join",
+            "Merge Cond": cond(b),
+            Plans: [
+              { "Node Type": "Sort", Plans: [broadcasts()] },
+              {
+                "Node Type": "Sort",
+                Plans: [
+                  {
+                    "Node Type": "Bitmap Heap Scan",
+                    "Relation Name": "jobs",
+                    Plans: [{ "Node Type": "Bitmap Index Scan", "Index Name": "jobs_type_client_idx" }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ],
+    [
+      "Filter d'un Subquery Scan (sans nom de table)",
+      (b) => ({ "Node Type": "Subquery Scan", Filter: cond(b), Plans: [{ "Node Type": "Limit", Plans: [byIndex()] }] }),
+    ],
+    [
+      "Filter d'un CTE Scan (sans nom de table)",
+      (b) => ({
+        "Node Type": "Nested Loop",
+        Plans: [{ ...byIndex(), "Parent Relationship": "InitPlan" }, { "Node Type": "CTE Scan", Filter: cond(b) }, broadcasts()],
+      }),
+    ],
+  ];
+
+  it.each(CAS)("%s : vue", (_nom, plan) => {
+    const flat = nodes(plan(true));
+    expect(flat.map((n) => n["Index Name"])).toContain(INDEX);
+    // Les critères d'avant T137 le laissaient passer.
+    expect(
+      flat.filter((n) => (n["Relation Name"] === "jobs" && n.Filter?.includes("'broadcastId'")) || n["Join Filter"]?.includes("'broadcastId'")),
+    ).toEqual([]);
+    expect(() => expectIndexed(flat)).toThrow();
+  });
+
+  it.each(CAS)("témoin, %s sans la comparaison sur la diffusion : passe", (_nom, plan) => {
+    expect(() => expectIndexed(nodes(plan(false)))).not.toThrow();
+  });
+
+  it.each<[string, PlanNode]>([
+    ["jobs_status_idx (tâches en échec, T53)", { "Node Type": "Index Scan", "Relation Name": "jobs", "Index Name": "jobs_status_idx" }],
+    [
+      "jobs_express_active_idx (tâches actives)",
+      { "Node Type": "Bitmap Heap Scan", "Relation Name": "jobs", Plans: [{ "Node Type": "Bitmap Index Scan", "Index Name": "jobs_express_active_idx" }] },
+    ],
+    ["l'index de la diffusion", byIndex()],
+  ])("témoin, Hash Cond sur la diffusion avec jobs lue par %s : passe", (_nom, jobsScan) => {
+    expect(() => expectIndexed(nodes(hashJoin(true, jobsScan)))).not.toThrow();
+  });
 });
 
 it("passage du worker : lancements échoués, retraits à faire et nouveaux essais lisent l'index", async () => {

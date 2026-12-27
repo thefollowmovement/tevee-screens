@@ -18,6 +18,7 @@ import { AccessDeniedError } from "@/server/auth/errors";
 import { campaignXiboEvents, campaigns, clients, expressBroadcasts, jobs } from "@/server/db/schema";
 import type { Database } from "@/server/db";
 import { withQueryLog, type LoggedQuery } from "@/test-utils/query-log";
+import { comparesBroadcastAfter, type PlanNode } from "@/test-utils/query-plan";
 import type { Job } from "./jobs";
 import { CLIENT_STATE_AT_KEY, CLIENT_STATE_KEY, latestClientStateJobs } from "./client-state";
 
@@ -335,14 +336,6 @@ describe("même résultat que l'ancienne lecture, type par type", () => {
   });
 });
 
-interface PlanNode {
-  "Node Type": string;
-  "Relation Name"?: string;
-  "Index Name"?: string;
-  Filter?: string;
-  "Join Filter"?: string;
-  Plans?: PlanNode[];
-}
 const nodes = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(nodes)];
 
 describe("plan choisi par la base (EXPLAIN) avec un gros historique", () => {
@@ -420,10 +413,8 @@ describe("plan choisi par la base (EXPLAIN) avec un gros historique", () => {
     expect(result.map((r) => r.key).sort()).toEqual(["broadcastId", "campaignId"]);
     const broadcasts = result.find((r) => r.key === "broadcastId")!.plan;
     expect(broadcasts.map((n) => n["Index Name"])).toContain("jobs_client_broadcast_type_idx");
-    // Comme `expectIndexed` (T56) : la diffusion n'est jamais triée après coup.
-    const sortedAfter = (n: PlanNode) =>
-      (n["Relation Name"] === "jobs" && n.Filter?.includes("'broadcastId'")) || n["Join Filter"]?.includes("'broadcastId'");
-    expect(broadcasts.filter(sortedAfter)).toEqual([]);
+    // Même règle que `expectIndexed` (T56, T99b, T137 : src/test-utils/query-plan.ts) : la diffusion n'est jamais triée après coup.
+    expect(broadcasts.filter(comparesBroadcastAfter)).toEqual([]);
     for (const { plan } of result) {
       expect(plan.filter((n) => n["Relation Name"] === "jobs" && n["Node Type"] === "Seq Scan")).toEqual([]);
     }
