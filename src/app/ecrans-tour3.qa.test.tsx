@@ -16,6 +16,7 @@ import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-hel
 import { auditLog, jobs, screens, sessions } from "@/server/db/schema";
 import { loadScreensOverview } from "@/server/screens/overview";
 import { createXiboClient } from "@/server/xibo";
+import { XiboHttp, type XiboMethod } from "@/server/xibo/http";
 import { DEFAULT_WORKER_CONFIG } from "@/worker/config";
 import type { WorkerDeps } from "@/worker/deps";
 import { JOB_HANDLERS } from "@/worker/jobs/handlers";
@@ -195,13 +196,52 @@ async function insertJob(clientId: string, screenId: string, patch: Partial<type
   return row!;
 }
 
+/**
+ * Erreur écrite par le client Xibo d'aujourd'hui pour cette réponse : vrai
+ * code (`XiboHttp`), fausse fonction `fetch` (aucun réseau).
+ */
+async function currentXiboError(method: XiboMethod, route: string, answer: { status: number; body: unknown }, retries = 0): Promise<Error> {
+  const http = new XiboHttp({
+    url: "http://localhost:4010",
+    clientId: "exemple",
+    clientSecret: "valeur-factice-des-tests",
+    retries,
+    retryBaseDelayMs: 0,
+    fetch: async (input) =>
+      String(input).endsWith("/authorize/access_token")
+        ? Response.json({ access_token: "jeton-factice", expires_in: 3600 })
+        : Response.json(answer.body, { status: answer.status }),
+  });
+  return http.request(method, route, { path: { displayId: 1 } }).then(
+    () => new Error(`${method} ${route} : aucune erreur`),
+    (error: unknown) => error as Error,
+  );
+}
+
+/** Le même 404 de Xibo, écrit par le client Xibo d'aujourd'hui (insécable avant « : », point final). */
+const CURRENT_NOT_FOUND = (
+  await currentXiboError("PUT", "/display/requestscreenshot/{displayId}", {
+    status: 404,
+    body: { error: { message: CAPTURE_GAVE_UP_OFFLINE } },
+  })
+).message;
+
 describe("échec de capture : aucun texte technique ne passe jusqu'à la carte", () => {
+  it("le 404 d'aujourd'hui, au texte exact", () => {
+    expect(CURRENT_NOT_FOUND).toBe(
+      `Élément introuvable dans Xibo (PUT /display/requestscreenshot/{displayId}). Xibo indique\u00a0: « ${CAPTURE_GAVE_UP_OFFLINE} ».`,
+    );
+  });
+
   const tricky: (string | null)[] = [
     "",
     "   ",
     null,
     `${CAPTURE_TIMEOUT} Xibo indique : « PUT /display/requestscreenshot/1 »`,
     `Élément introuvable dans Xibo (PUT /display/requestscreenshot/{displayId}). Xibo indique : « ${CAPTURE_GAVE_UP_OFFLINE} »`,
+    // Les deux mêmes, écrits comme aujourd'hui (les deux lignes au-dessus : anciens textes en base, espace ordinaire).
+    `${CAPTURE_TIMEOUT} Xibo indique\u00a0: « PUT /display/requestscreenshot/1 »`,
+    CURRENT_NOT_FOUND,
     ` ${CAPTURE_TIMEOUT}`,
     `${CAPTURE_TIMEOUT} `,
     CAPTURE_TIMEOUT.toUpperCase(),

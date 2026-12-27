@@ -4,7 +4,7 @@
 // `realpathSync` échouait et le script sortait avec le code 0 sans rien faire.
 //
 // Même méthode que T98a : base factice qui n'est pas PGlite, `main()` refuse
-// aussitôt (« Refusé : base PGlite uniquement. », code 1) sans rien écrire.
+// aussitôt (« Refusé\u00a0: base PGlite uniquement. », code 1) sans rien écrire.
 // Ce refus prouve que `main()` est parti. Aucun réseau.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
