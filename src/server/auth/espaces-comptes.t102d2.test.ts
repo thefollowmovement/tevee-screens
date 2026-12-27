@@ -7,7 +7,7 @@
 // d'alerte à reconnaître. Les commandes à recopier, entre « », gardent des
 // espaces ordinaires.
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { databaseProblems } from "@/server/db/compatibility";
@@ -39,16 +39,22 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
  * Aides aux tests de src/server/auth : leurs textes (« connexion de test
  * refusée : … », libellés de `crossClientLinks`) ne sont lus que dans les
  * rapports de Vitest et ne recopient aucun texte du code. Ils ne sont pas
- * balayés.
+ * balayés. Exclus par chemin complet depuis la racine (T143) : un fichier de
+ * code du même nom dans un sous-dossier reste balayé.
  */
-const TEST_HELPERS = new Set(["auth-test-helpers.ts", "qa-helpers.ts", "horloge-test-helpers.ts", "test-fixtures.ts"]);
+const TEST_HELPERS = new Set([
+  "src/server/auth/auth-test-helpers.ts",
+  "src/server/auth/qa-helpers.ts",
+  "src/server/auth/horloge-test-helpers.ts",
+  "src/server/auth/test-fixtures.ts",
+]);
 
 /** Tous les fichiers de code de src/server/auth (sous-dossiers compris), hors tests et aides aux tests. */
 function authFiles(dir = "src/server/auth"): string[] {
   return readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
     const file = `${dir}/${entry.name}`;
     if (entry.isDirectory()) return authFiles(file);
-    if (!/\.tsx?$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name) || TEST_HELPERS.has(entry.name)) return [];
+    if (!/\.tsx?$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name) || TEST_HELPERS.has(file)) return [];
     return [file];
   });
 }
@@ -158,7 +164,9 @@ describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! �
       "src/server/auth/repositories/media.ts",
     ]));
     expect(FILES.length).toBeGreaterThan(40);
-    expect(FILES.filter((file) => TEST_HELPERS.has(path.basename(file)) || /\.test\./.test(file))).toEqual([]);
+    expect(FILES.filter((file) => TEST_HELPERS.has(file) || /\.test\./.test(file))).toEqual([]);
+    // Les aides exclues existent bien à ce chemin : une exclusion périmée ne cache rien.
+    expect([...TEST_HELPERS].filter((file) => !existsSync(path.join(ROOT, file)))).toEqual([]);
   });
 
   it.each(FILES)("%s : aucune espace ordinaire ni fine avant « ; : ? ! » dans les textes", (file) => {
