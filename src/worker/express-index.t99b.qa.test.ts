@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { comparesBroadcastAfter } from "@/test-utils/query-plan";
 
 interface PlanNode {
   "Node Type": string;
@@ -43,12 +44,16 @@ const helpers = (() => {
   ].join("\n");
   const js = ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   // Code de test du dépôt, lu juste au-dessus (aucune entrée extérieure).
-  const build = new Function("expect", `${js}\nreturn { INDEX, nodes, expectIndexed };`) as (e: typeof expect) => {
+  // T137 : la règle est partagée (src/test-utils/query-plan.ts), importée par l'aide : fournie telle quelle.
+  const build = new Function("expect", "comparesBroadcastAfter", `${js}\nreturn { INDEX, nodes, expectIndexed };`) as (
+    e: typeof expect,
+    rule: typeof comparesBroadcastAfter,
+  ) => {
     INDEX: string;
     nodes: (n: PlanNode) => PlanNode[];
     expectIndexed: (plan: PlanNode[]) => void;
   };
-  return build(expect);
+  return build(expect, comparesBroadcastAfter);
 })();
 
 const { INDEX, nodes, expectIndexed } = helpers;

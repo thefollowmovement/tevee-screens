@@ -17,7 +17,7 @@
 // importe `remplirParcours` et contrôle les valeurs réellement écrites en base
 // (T49). Importer ce fichier n'a donc aucun effet : `main()` ne part que si le
 // script est lancé. Refuse toute base qui n'est pas PGlite.
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -222,6 +222,8 @@ async function main() {
  * un chemin passant par un lien, le script ne faisait rien et sortait en 0.
  * T99b : lancé sans l'extension (`tsx scripts/e2e-parcours`), `process.argv[1]`
  * n'existe pas tel quel : essayé aussi avec l'extension de ce fichier.
+ * T137 : de même quand ce chemin existe mais n'est pas un fichier (un dossier
+ * `e2e-parcours/` à côté du script) : sinon le script sortait en 0 sans rien faire.
  */
 function launchedDirectly(): boolean {
   const launched = process.argv[1];
@@ -236,7 +238,10 @@ function launchedDirectly(): boolean {
   const self = fileURLToPath(import.meta.url);
   const me = real(self);
   if (me === null) return false;
-  const given = real(launched) ?? (path.extname(launched) === "" ? real(launched + path.extname(self)) : null);
+  /** Le chemin donné sans extension, complété par celle de ce fichier. */
+  const withOwnExtension = (file: string) => (path.extname(file) === "" ? real(file + path.extname(self)) : null);
+  const exact = real(launched);
+  const given = exact !== null && statSync(exact).isFile() ? exact : withOwnExtension(launched);
   return given === me;
 }
 

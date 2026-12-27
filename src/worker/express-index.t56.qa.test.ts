@@ -144,7 +144,9 @@ describe("avec ou sans l'index : mêmes réponses, au mot près", () => {
   it("changement de client, page « Diffusion express » et passages du worker : réponses identiques", () => {
     expect(withIndex.answers).toEqual(without.answers);
     // Données assez variées pour que la comparaison prouve quelque chose, et
-    // moins de 100 tâches : le worker ne coupe pas sa liste (coupe sans ordre fixé).
+    // moins de 100 tâches : le worker ne coupe pas sa liste et la comparaison porte sur toutes les
+    // diffusions à retirer (au-delà de 100, les plus anciennes d'abord depuis T88 : tri
+    // `orderBy(expressBroadcasts.endsAt, expressBroadcasts.id)` de `scheduleExpressCleanups`).
     const { live, latest, created, removed, statuses } = withIndex.answers;
     expect(live.length).toBeGreaterThan(10);
     expect(live.length).toBeLessThan(N - 10);
