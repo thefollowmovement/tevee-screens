@@ -272,14 +272,13 @@ describe("QA T52 — le mot de passe en clair", () => {
   });
 });
 
-describe("QA T52 — limite de tentatives (décision T52)", () => {
-  it("après cinq erreurs, le nouveau mot de passe attend 15 minutes, puis marche", async () => {
+describe("QA T52 — limite de tentatives (règle changée par T131)", () => {
+  it("après cinq erreurs, le nouveau mot de passe marche tout de suite (essais ratés oubliés)", async () => {
     const at = "198.51.100.7";
     const attempt = (password: string) => f.service.signIn({ email: EMAILS.a, password, ip: at });
     for (let i = 0; i < 5; i++) await attempt("mauvais-mot-de-passe");
+    expect(await attempt(PASSWORDS.a)).toMatchObject({ ok: false, reason: "rate_limited" });
     const { initialPassword } = await reset(f.ids.A, f.ids.userA);
-    expect(await attempt(initialPassword)).toMatchObject({ ok: false, reason: "rate_limited" });
-    f.clock.now += 15 * 60_000 + 1;
     expect(await attempt(initialPassword)).toMatchObject({ ok: true, userId: f.ids.userA });
   });
 });
