@@ -13,6 +13,7 @@ import { createCampaign, deleteCampaign, pauseCampaign } from "@/server/campaign
 import { campaigns, campaignXiboEvents, expressBroadcasts, jobs, media, screens } from "@/server/db/schema";
 import { cancelExpressBroadcast, createExpressBroadcast } from "@/server/express/service";
 import { assignScreen } from "@/server/screens/assignment";
+import { campaignEventId } from "@/test-utils/campaign-on-screen";
 import { expressWorkerHelpers } from "@/test-utils/express-worker";
 import { EXPRESS_RETRY_DELAY_MS, scheduleExpressCleanups } from "./jobs/express";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
@@ -34,7 +35,9 @@ const { runAll, settle } = expressWorkerHelpers(() => b, () => data);
 
 beforeEach(async () => {
   offset = 0;
-  b = await createBench({ jobRetryBaseMs: 0 }, { collectDelayMs: 0 });
+  // T136 : délai long du client Xibo, pour qu'une machine chargée (Xibo simulé lent)
+  // n'épuise pas les essais des tâches ; ce fichier ne teste pas la lenteur.
+  b = await createBench({ jobRetryBaseMs: 0 }, { collectDelayMs: 0, xiboTimeoutMs: 10_000 });
   data = createDataAccess(db());
   for (const [screenId, clientId, name] of [
     [b.ids.screen1, b.ids.A, "Vitrine"],
@@ -110,8 +113,8 @@ async function campaign(name: string, key: "A" | "B" = "A") {
     { data, now: now() },
   );
   await runAll();
-  const [event] = await db().select().from(campaignXiboEvents).where(eq(campaignXiboEvents.campaignId, c.id));
-  return { id: c.id, eventId: event!.xiboEventId };
+  // T136 : échoue avec l'état de la tâche de campagne si elle n'est pas à l'écran.
+  return { id: c.id, eventId: await campaignEventId(db(), c.id) };
 }
 async function launch(screenId = b.ids.screen3) {
   const { broadcast } = await createExpressBroadcast(

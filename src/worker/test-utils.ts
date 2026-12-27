@@ -55,6 +55,9 @@ async function cleanDatabase(): Promise<DatabaseHandle> {
   return handle;
 }
 
+/** Délai par défaut (ms) d'un appel du client Xibo du banc (T136 : inchangé). */
+export const BENCH_XIBO_TIMEOUT_MS = 1000;
+
 /** À appeler dans `afterAll` du fichier de test. */
 export async function closeSharedDatabase(): Promise<void> {
   if (shared) await (await shared).close();
@@ -69,10 +72,16 @@ export async function closeSharedDatabase(): Promise<void> {
  * Sinon, la fin du téléchargement et celle de l'attente tombent au même moment,
  * et la publication finit d'un trait ou reste « en cours » au hasard. Pour un
  * écran encore en train de télécharger : `mediaInventoryStatus` avec `hold`.
+ *
+ * `xiboTimeoutMs` (T136) : délai maximal d'un appel du client Xibo du banc
+ * (sans nouvel essai). Par défaut `BENCH_XIBO_TIMEOUT_MS` (1 s) : des tests
+ * s'appuient sur ce délai pour simuler un Xibo trop lent (`alerts-t12.qa`,
+ * `arret-croise.t79a.qa`…). Un test qui ne parle pas de lenteur et rougit
+ * quand la machine est chargée peut le rallonger (ex. `arret-incomplet.t88.qa`).
  */
 export async function createBench(
   config: Partial<WorkerConfig> = {},
-  { collectDelayMs = 30 }: { collectDelayMs?: number } = {},
+  { collectDelayMs = 30, xiboTimeoutMs = BENCH_XIBO_TIMEOUT_MS }: { collectDelayMs?: number; xiboTimeoutMs?: number } = {},
 ): Promise<Bench> {
   offset = 0;
   const mock = await startMockXibo({ port: 0, collectDelayMs });
@@ -84,7 +93,7 @@ export async function createBench(
     clientSecret: MOCK_XIBO_CLIENT_SECRET,
     retries: 0,
     retryBaseDelayMs: 0,
-    timeoutMs: 1000,
+    timeoutMs: xiboTimeoutMs,
   });
   const logs: Bench["logs"] = [];
   const logger: Logger = {
