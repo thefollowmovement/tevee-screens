@@ -150,7 +150,8 @@ describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! �
     expect(read("database-check.ts")).toContain(String.raw`Le worker ne démarre pas\u00a0: `);
     // Comparaisons tolérantes : l'ancien texte en base n'est pas réécrit.
     for (const file of ["backup-check.ts", "reconcile.ts"]) {
-      expect(read(file)).toContain("notInArray(alerts.message, [...new Set([message, ...spaceSpellings(message)])])");
+      // T142 : comparaison normalisée en SQL (écritures mêlées comprises).
+      expect(read(file)).toContain("differsFromText(alerts.message, message)");
       expect(read(file)).not.toContain("ne(alerts.message");
     }
   });
