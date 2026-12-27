@@ -22,7 +22,8 @@ export type ReconcileCheckResult =
   /**
    * Écran comparé : `drifts` = alertes d'écart encore ouvertes pour l'écran
    * après la vérification. `partial` : une partie de l'écran n'a pas pu être
-   * comparée (dernière publication en échec, élément manquant) — jamais
+   * comparée (dernière publication ou mise à jour d'une campagne en échec,
+   * élément manquant) — jamais
    * annoncé comme « aucun écart ». `campaigns` (T103, avec `partial`) : noms
    * des campagnes en pause, terminées ou retirées de l'écran dont la dernière
    * mise à jour a échoué (elles passent peut-être encore).
