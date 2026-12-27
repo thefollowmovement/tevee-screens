@@ -8,6 +8,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, getDefaultNormalizer, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fr } from "@/i18n/fr";
 import { ItemsList, MiniLibrary, pendingLabel, PublishBar, PUBLISHING_DISCARD_WARNING, type EditorItem, type MiniMedia } from "./editor";
 import { PUBLISH_REQUESTED, SAVED, type EditorActionState } from "./editor-state";
 
@@ -48,6 +49,16 @@ function sent(mock: ReturnType<typeof vi.fn>, call = 0): FormData {
 }
 
 const ok = (message: string): EditorActionState => ({ status: "ok", message });
+/** Recherche au texte exact : espaces gardées telles quelles (l'insécable n'est pas changée en espace ordinaire). */
+const EXACT_SPACES = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
+
+// Messages simulés des actions serveur (espace insécable avant « : », comme le
+// dictionnaire) : le composant doit les afficher tels quels.
+const NOT_READY_NOTE = "Pas encore prêt\u00a0: la publication sera refusée tant qu'il n'est pas prêt ou retiré.";
+const LIST_CHANGED = "La liste a changé entre-temps (élément ajouté ou retiré ailleurs)\u00a0: rechargez la page puis recommencez.";
+const NO_SUCH_TIME =
+  "Le 29/03/2026 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00)\u00a0: choisissez 03:00 ou plus tard pour le début de la période.";
+const SCREEN_NOT_READY = "Cet écran n'est pas encore prêt\u00a0: l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.";
 
 beforeEach(() => {
   for (const fn of Object.values(actions)) fn.mockReset();
@@ -67,7 +78,7 @@ describe("liste de ce qui passe sur l'écran", () => {
             type: "video",
             durationLabel: "automatique (vidéo en entier)",
             periodLabel: "Du 25/10/2026 02:30 (heure d'hiver) au 01/12/2026 00:00",
-            notReadyNote: "Pas encore prêt : la publication sera refusée tant qu'il n'est pas prêt ou retiré.",
+            notReadyNote: NOT_READY_NOTE,
           }),
         ]}
       />,
@@ -78,6 +89,8 @@ describe("liste de ce qui passe sur l'écran", () => {
     expect(rows[1]!.textContent).toContain("Vidéo · Durée\u00a0: automatique (vidéo en entier)");
     expect(rows[1]!.textContent).toContain("Période\u00a0: Du 25/10/2026 02:30 (heure d'hiver) au 01/12/2026 00:00");
     expect(rows[1]).toHaveTextContent("Pas encore prêt");
+    // Note affichée telle quelle, insécable comprise (`toHaveTextContent` normalise les espaces).
+    expect(rows[1]!.textContent).toContain(NOT_READY_NOTE);
     // Premier : ne peut pas monter ; dernier : ne peut pas descendre.
     expect(screen.getByRole("button", { name: "Monter « Menu du midi » d'une place" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Descendre « Happy hour » d'une place" })).toBeDisabled();
@@ -118,12 +131,13 @@ describe("liste de ce qui passe sur l'écran", () => {
   it("refus du serveur (liste changée ailleurs) : message lisible", async () => {
     actions.reordonnerElements.mockResolvedValue({
       status: "error",
-      message: "La liste a changé entre-temps (élément ajouté ou retiré ailleurs) : rechargez la page puis recommencez.",
+      message: LIST_CHANGED,
     });
     const user = userEvent.setup();
     render(<ItemsList screenId={SCREEN} espaceClientId={SPACE} items={ITEMS} />);
     await user.click(screen.getByRole("button", { name: "Monter « Croissants » d'une place" }));
-    expect(await screen.findByText(/La liste a changé entre-temps/)).toHaveAttribute("role", "status");
+    // Message du serveur affiché tel quel (texte exact, insécable comprise).
+    expect(await screen.findByText(LIST_CHANGED, EXACT_SPACES)).toHaveAttribute("role", "status");
   });
 
   it("à la souris : glisser-déposer un élément sur un autre envoie le nouvel ordre", async () => {
@@ -154,8 +168,7 @@ describe("liste de ce qui passe sur l'écran", () => {
       .mockResolvedValueOnce(ok(SAVED))
       .mockResolvedValueOnce({
         status: "error",
-        message:
-          "Le 29/03/2026 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00) : choisissez 03:00 ou plus tard pour le début de la période.",
+        message: NO_SUCH_TIME,
       });
     const user = userEvent.setup();
     render(
@@ -189,7 +202,8 @@ describe("liste de ce qui passe sur l'écran", () => {
 
     fireEvent.change(from, { target: { value: "2026-03-29T02:30" } });
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
-    expect(await screen.findByText(/n'existe pas à Paris/)).toHaveAttribute("role", "status");
+    // Message du serveur affiché tel quel (texte exact, insécable comprise).
+    expect(await screen.findByText(NO_SUCH_TIME, EXACT_SPACES)).toHaveAttribute("role", "status");
     expect(sent(actions.modifierElement, 1).get("debut")).toBe("2026-03-29T02:30");
     // La saisie refusée reste dans les champs, pour être corrigée.
     expect(screen.getByLabelText("À partir du")).toHaveValue("2026-03-29T02:30");
@@ -259,7 +273,8 @@ describe("barre du bas : compteur, Annuler, Publier", () => {
   });
 
   it("Annuler demande une confirmation ; « Non » ne fait rien ; « Oui » annule et affiche le résultat", async () => {
-    actions.annulerModifications.mockResolvedValue(ok("Modifications annulées\u00a0: la liste est revenue à la dernière publication."));
+    // Texte que renvoie la vraie action (`editor.discarded`), affiché tel quel par le composant.
+    actions.annulerModifications.mockResolvedValue(ok(fr["editor.discarded"]));
     const user = userEvent.setup();
     render(<PublishBar screenId={SCREEN} espaceClientId={SPACE} pendingChanges={3} />);
     expect(screen.getByTestId("compteur-modifications")).toHaveTextContent("3 modifications pas encore publiées");
@@ -280,14 +295,9 @@ describe("barre du bas : compteur, Annuler, Publier", () => {
     expect(fd.get("screenId")).toBe(SCREEN);
     expect(fd.get("espaceClientId")).toBe(SPACE);
     expect(actions.publierEcran).not.toHaveBeenCalled();
-    expect(
-      await screen.findByText("Modifications annulées\u00a0: la liste est revenue à la dernière publication.", {
-        normalizer: getDefaultNormalizer({ collapseWhitespace: false }),
-      }),
-    ).toHaveAttribute(
-      "role",
-      "status",
-    );
+    // Le texte du dictionnaire a bien l'insécable : sinon la recherche exacte ne la vérifierait pas.
+    expect(fr["editor.discarded"]).toContain("\u00a0: ");
+    expect(await screen.findByText(fr["editor.discarded"], EXACT_SPACES)).toHaveAttribute("role", "status");
     // La confirmation est refermée.
     expect(screen.queryByRole("button", { name: "Oui, annuler les modifications" })).toBeNull();
   });
@@ -310,7 +320,7 @@ describe("barre du bas : compteur, Annuler, Publier", () => {
   it("Publier : demande envoyée, message de l'état réel (jamais « publié ») ; refus lisible affiché", async () => {
     actions.publierEcran.mockResolvedValueOnce(ok(PUBLISH_REQUESTED)).mockResolvedValueOnce({
       status: "error",
-      message: "Cet écran n'est pas encore prêt : l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.",
+      message: SCREEN_NOT_READY,
     });
     const user = userEvent.setup();
     render(<PublishBar screenId={SCREEN} espaceClientId={SPACE} pendingChanges={1} />);
@@ -319,10 +329,11 @@ describe("barre du bas : compteur, Annuler, Publier", () => {
     await waitFor(() => expect(actions.publierEcran).toHaveBeenCalledTimes(1));
     expect(sent(actions.publierEcran).get("screenId")).toBe(SCREEN);
     expect(sent(actions.publierEcran).get("intention")).toBe("publier");
-    expect(await screen.findByText(PUBLISH_REQUESTED, { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) })).toBeInTheDocument();
+    expect(await screen.findByText(PUBLISH_REQUESTED, EXACT_SPACES)).toBeInTheDocument();
     expect(actions.annulerModifications).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Publier sur l'écran" }));
-    expect(await screen.findByText(/Cet écran n'est pas encore prêt/)).toHaveAttribute("role", "status");
+    // Message du serveur affiché tel quel (texte exact, insécable comprise).
+    expect(await screen.findByText(SCREEN_NOT_READY, EXACT_SPACES)).toHaveAttribute("role", "status");
   });
 });

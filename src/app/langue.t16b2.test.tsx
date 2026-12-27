@@ -220,7 +220,7 @@ const decode = (s: string) =>
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ")
+    .replace(/&nbsp;/g, "\u00a0")
     .replace(/&amp;/g, "&");
 async function render(load: () => Promise<ReactElement>): Promise<string> {
   try {
@@ -235,7 +235,7 @@ async function render(load: () => Promise<ReactElement>): Promise<string> {
 const visible = (html: string) =>
   html
     .replace(/<[^>]+>/g, " ")
-    .replace(/ /g, " ")
+    .replace(/\u00a0/g, " ")
     .replace(/\s+/g, " ");
 /**
  * Texte visible au texte exact (T101b) : balises retirées, espaces ordinaires et
@@ -448,7 +448,7 @@ describe("T16b2 : commerçant réglé en anglais", () => {
     expect(refused.errors.name).toBe(en["campaignError.nameMissing"]);
     expect(refused.errors.screenIds).toBe(en["campaignError.screensMissing"]);
     // 29 mars 2037 = dernier dimanche de mars : 02:30 n'existe pas à Paris.
-    expect(refused.errors.startTime?.replace(/ /g, " ")).toBe(
+    expect(refused.errors.startTime?.replace(/\u00a0/g, " ")).toBe(
       "Sunday, March 29, 2037 at 2:30 AM doesn't exist in Paris (the clocks go forward from 2:00 AM to 3:00 AM that night): choose 3:00 AM or later.",
     );
     const other = await enregistrerCampagne(idleForm, form({ ...base, startTime: "10:00", endTime: "12:00", mediaIds: [ids.mediaB] }));

@@ -62,12 +62,6 @@ const setError = (id: string, error: string) => b.handle.db.update(jobs).set({ e
 const serviceDeps = (): MediaServiceDeps => ({ data, storageDir: b.deps.config.storageDir, tools: async () => NO_MEDIA_TOOLS });
 const libDeps = () => ({ data, storageDir: b.deps.config.storageDir });
 
-/** Les deux réécritures « après T100b » d'un texte écrit aujourd'hui par le worker. */
-function rewritten(text: string): string[] {
-  const { nbsp, nnbsp } = spaceVariants(text);
-  return [nbsp, nnbsp];
-}
-
 describe("médiathèque : échec écrit par le worker, relu en français et en anglais", () => {
   it("fichier introuvable au moment de l'envoi : texte du worker reconnu, puis réécrit avec l'insécable", async () => {
     const { media, job: upload } = await importMedia(b.ctx.a, { fileName: "Menu : midi.png", buffer: MAGIC.png() }, serviceDeps());
@@ -223,7 +217,9 @@ describe("préparation d'écran : étape « sautée » écrite par le worker (é
       withSpaceBeforeSigns(translateAdmin("fr", "admin.prepare.skipped.collectOffline"), " "),
     );
     const now = new Date(b.deps.now().getTime() + 1000);
-    for (const label of [collect.label, ...rewritten(collect.label)]) {
+    // Les trois écritures (T139 : `spaceVariants` au lieu d'une copie locale) ; le texte
+    // du worker, insécable, est l'une d'elles.
+    for (const label of spaceVariants(collect.label).all) {
       const steps: JobStep[] = done.steps.map((s) => (s.key === "collect" ? { ...s, label } : s));
       await b.handle.db.update(jobs).set({ steps }).where(eq(jobs.id, j.id));
       const en = (await loadAdminScreen(b.ctx.admin, b.ids.screen2, now, { data, locale: "en" })).screen.latestJob!;
@@ -252,7 +248,8 @@ describe("revérification : Xibo en erreur 500, échec écrit par le worker", ()
     expect(failed.status).toBe("failed");
     expect(failed.error).toBe(RECONCILE_XIBO_FAILED);
     const now = new Date(b.deps.now().getTime() + 1000);
-    for (const error of [RECONCILE_XIBO_FAILED, ...rewritten(RECONCILE_XIBO_FAILED)]) {
+    // Les trois écritures (T139), dont le texte du worker (insécable).
+    for (const error of spaceVariants(RECONCILE_XIBO_FAILED).all) {
       await setError(j.id, error);
       for (const locale of ["fr", "en"] as const) {
         const page = await loadDriftsPage(b.ctx.admin, now, { data, locale });

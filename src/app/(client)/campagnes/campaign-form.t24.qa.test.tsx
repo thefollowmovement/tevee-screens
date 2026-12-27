@@ -5,7 +5,7 @@
 // cours, anglais avec un autre réglage, téléphone (conseil dans le fil de
 // l'étape, récapitulatif visible), et envoi jamais bloqué.
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, getDefaultNormalizer, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { normalizeSpaces } from "@/i18n/spaces";
 import { CampaignForm, type FormChoices, type FormValues } from "./campaign-form";
@@ -41,17 +41,23 @@ const BASE: FormValues = {
 
 const SOON_FR = "Votre campagne commence très bientôt\u00a0: vos écrans risquent de la recevoir avec quelques minutes de retard.";
 const SHORT_FR = "Diffusion courte\u00a0: une campagne de moins d'1 heure risque de passer presque inaperçue.";
-/** Recherche au texte exact : espaces gardées telles quelles (l'insécable n'est pas changée en espace ordinaire). */
-const EXACT_SPACES = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
 /**
- * Éléments dont le texte est exactement `text` (insécable comprise), comme
- * `exactText` de campaign-form.t24 (un test du dossier des routes ne peut pas
- * importer d'aide de `src/test-utils/`). Le même texte écrit avec une autre
- * sorte d'espace fait échouer : `toHaveLength(0)` couvre aussi ce cas.
+ * Éléments dont le texte (`textContent`) est exactement `text` (insécable
+ * comprise), élément le plus profond seulement, même coupé en plusieurs nœuds :
+ * copie de `exactText` de campaign-form.t24 (un test du dossier des routes ne
+ * peut pas importer d'aide de `src/test-utils/`). Le même texte écrit avec une
+ * autre sorte d'espace fait échouer : `toHaveLength(0)` couvre aussi ce cas.
  */
+function deepestWithText(matches: (content: string) => boolean): HTMLElement[] {
+  const all = [...document.body.querySelectorAll<HTMLElement>("*")].filter((el) => matches(el.textContent ?? ""));
+  return all.filter((el) => !all.some((other) => other !== el && el.contains(other)));
+}
 function exactText(text: string): HTMLElement[] {
-  const found = screen.queryAllByText(text, EXACT_SPACES);
-  expect(screen.queryAllByText(normalizeSpaces(text)), `« ${text} » écrit avec une autre sorte d'espace`).toHaveLength(found.length);
+  const found = deepestWithText((content) => content === text);
+  expect(
+    deepestWithText((content) => normalizeSpaces(content) === normalizeSpaces(text)),
+    `« ${text} » écrit avec une autre sorte d'espace`,
+  ).toHaveLength(found.length);
   return found;
 }
 const soon = () => exactText(SOON_FR);
@@ -191,5 +197,35 @@ describe("QA T24 — téléphone et jamais bloquant", () => {
     expect(screen.queryAllByRole("alert")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Créer la campagne" }));
     await waitFor(() => expect(actions.enregistrerCampagne).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("QA T139 — aide `exactText` (copie de campaign-form.t24) : texte coupé en plusieurs nœuds", () => {
+  const rest = SOON_FR.slice("Votre campagne commence très bientôt".length);
+
+  it("texte exact dans un `<span>` d'un `<li>`, coupé par un `<b>` : trouvé une fois, le `<span>`", () => {
+    render(
+      <ul>
+        <li>
+          <span>
+            Votre campagne commence <b>très bientôt</b>
+            {rest}
+          </span>
+        </li>
+      </ul>,
+    );
+    const found = soon();
+    expect(found).toHaveLength(1);
+    expect(found[0]!.tagName).toBe("SPAN");
+  });
+
+  it("même texte coupé avec une espace fine insécable avant « : » : une absence vérifiée échoue", () => {
+    render(
+      <p>
+        Votre campagne commence <b>très bientôt</b>
+        {rest.replace("\u00a0", "\u202f")}
+      </p>,
+    );
+    expect(() => soon()).toThrow(/autre sorte d'espace/);
   });
 });

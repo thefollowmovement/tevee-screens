@@ -4,7 +4,7 @@
 // (4 min 59 / 5 min ; 59 min / 1 h), changement d'heure, anglais, réglage
 // venu du serveur, et jamais de blocage de l'enregistrement.
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, getDefaultNormalizer, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { normalizeSpaces } from "@/i18n/spaces";
 import { CampaignForm, type FormChoices, type FormValues } from "./campaign-form";
@@ -60,16 +60,25 @@ afterEach(() => {
 
 const whenStep = () => screen.getByRole("heading", { name: "4. Quand\u00a0?" }).closest("section")!;
 const recap = () => screen.getByRole("complementary", { name: "En clair" });
-/** Recherche au texte exact : espaces gardées telles quelles (l'insécable n'est pas changée en espace ordinaire). */
-const EXACT_SPACES = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
 /**
- * Éléments dont le texte est exactement `text` (espace insécable comprise). Un
- * élément au même texte à la sorte d'espace près (espace ordinaire avant « : »)
- * fait échouer : une absence vérifiée par `toHaveLength(0)` couvre aussi ce cas.
+ * Éléments dont le texte est exactement `text` (espace insécable comprise, pas de
+ * normalisation des espaces). Le texte d'un élément est son `textContent` : un
+ * texte coupé en plusieurs nœuds (`<b>` au milieu) est trouvé aussi (T139). Seul
+ * l'élément le plus profond compte : ses ancêtres au même texte ne sont pas
+ * rendus en double. Un élément au même texte à la sorte d'espace près (espace
+ * ordinaire avant « : ») fait échouer : une absence vérifiée par
+ * `toHaveLength(0)` couvre aussi ce cas.
  */
+function deepestWithText(matches: (content: string) => boolean): HTMLElement[] {
+  const all = [...document.body.querySelectorAll<HTMLElement>("*")].filter((el) => matches(el.textContent ?? ""));
+  return all.filter((el) => !all.some((other) => other !== el && el.contains(other)));
+}
 function exactText(text: string): HTMLElement[] {
-  const found = screen.queryAllByText(text, EXACT_SPACES);
-  expect(screen.queryAllByText(normalizeSpaces(text)), `« ${text} » écrit avec une autre sorte d'espace`).toHaveLength(found.length);
+  const found = deepestWithText((content) => content === text);
+  expect(
+    deepestWithText((content) => normalizeSpaces(content) === normalizeSpaces(text)),
+    `« ${text} » écrit avec une autre sorte d'espace`,
+  ).toHaveLength(found.length);
   return found;
 }
 const soon = () => exactText(SOON_FR);
@@ -253,5 +262,33 @@ describe("T24 — anglais", () => {
     for (const id of ["conseil-quand", "conseil-recap"]) {
       expect(screen.getByTestId(id).textContent).not.toMatch(/écran|campagne|diffusion|heure|Conseil/);
     }
+  });
+});
+
+describe("T139 — aide `exactText` : texte coupé en plusieurs nœuds", () => {
+  const rest = SHORT_FR.slice("Diffusion courte".length);
+
+  it("texte exact coupé par un `<b>` : trouvé une fois, l'élément le plus profond (pas ses ancêtres)", () => {
+    render(
+      <section>
+        <p>
+          Diffusion <b>courte</b>
+          {rest}
+        </p>
+      </section>,
+    );
+    const found = short();
+    expect(found).toHaveLength(1);
+    expect(found[0]!.tagName).toBe("P");
+  });
+
+  it("même texte coupé, espace ordinaire avant « : » : une absence vérifiée échoue (le texte n'est pas ignoré)", () => {
+    render(
+      <p>
+        Diffusion <b>courte</b>
+        {rest.replace("\u00a0", " ")}
+      </p>,
+    );
+    expect(() => short()).toThrow(/autre sorte d'espace/);
   });
 });

@@ -29,7 +29,7 @@ const scr = (id: string, name: string, restaurantId: string, extra: Partial<Expr
 const OFFLINE: Partial<ExpressFormScreen> = { state: "offline", stateLabel: "Hors ligne", checkedByDefault: false };
 const NOT_READY: Partial<ExpressFormScreen> = {
   ready: false,
-  notReadyReason: "Pas encore prêt : l'équipe Tevee termine sa mise en service.",
+  notReadyReason: "Pas encore prêt\u00a0: l'équipe Tevee termine sa mise en service.",
   checkedByDefault: false,
 };
 

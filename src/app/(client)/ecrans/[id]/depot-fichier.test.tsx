@@ -6,6 +6,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fr } from "@/i18n/fr";
 import { FORMAT_NOT_SUPPORTED } from "@/server/media/formats";
 import { DepotFichier } from "./depot-fichier";
 import { ADDED, DROP_WAITING } from "./editor-state";
@@ -72,10 +73,14 @@ describe("dépôt d'un fichier sur la page d'un écran", () => {
   });
 
   it("refus du serveur ou échec de la préparation : message affiché tel quel, sans jargon", async () => {
-    upload.uploadFile.mockResolvedValueOnce({ ok: false, error: "Fichier trop lourd\u00a0: 20 Mo au maximum pour une image." });
+    // Refus renvoyé par la route d'envoi (`mediaError.tooLargeAny`, texte du dictionnaire) :
+    // le composant l'affiche tel quel, insécable comprise.
+    const tooLarge = fr["mediaError.tooLargeAny"];
+    expect(tooLarge).toContain("\u00a0: ");
+    upload.uploadFile.mockResolvedValueOnce({ ok: false, error: tooLarge });
     const input = setup();
     await userEvent.upload(input, png("Grosse.png"));
-    expect((await screen.findByRole("alert")).textContent).toBe("Fichier trop lourd\u00a0: 20 Mo au maximum pour une image.");
+    expect((await screen.findByRole("alert")).textContent).toBe(tooLarge);
     expect(actions.ajouterMediaDepose).not.toHaveBeenCalled();
 
     cleanup();

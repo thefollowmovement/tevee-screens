@@ -30,6 +30,8 @@ const scr = (id: string, name: string, restaurantId: string, extra: Partial<Expr
 });
 
 const OFFLINE: Partial<ExpressFormScreen> = { state: "offline", stateLabel: "Hors ligne", checkedByDefault: false };
+/** Raison « pas prêt » donnée par la page (espace insécable avant « : »), affichée telle quelle. */
+const NOT_READY_REASON = "Pas encore prêt\u00a0: l'équipe Tevee termine sa mise en service.";
 
 function props(overrides: Partial<ExpressFormProps> = {}): ExpressFormProps {
   return {
@@ -41,7 +43,7 @@ function props(overrides: Partial<ExpressFormProps> = {}): ExpressFormProps {
     screens: [
       scr("s-vitrine", "Vitrine", "r-1"),
       scr("s-terrasse", "Terrasse", "r-1", OFFLINE),
-      scr("s-cuisine", "Cuisine", "r-1", { ready: false, notReadyReason: "Pas encore prêt : l'équipe Tevee termine sa mise en service.", checkedByDefault: false }),
+      scr("s-cuisine", "Cuisine", "r-1", { ready: false, notReadyReason: NOT_READY_REASON, checkedByDefault: false }),
     ],
     restaurants: [{ id: "r-1", name: "Le Comptoir" }],
     multiRestaurant: false,
@@ -84,6 +86,9 @@ describe("formulaire « Diffusion express »", () => {
     expect(box("Terrasse")).toBeEnabled();
     expect(box("Cuisine")).toBeDisabled();
     expect(box("Cuisine")).toHaveAccessibleDescription(/Pas encore prêt/);
+    // Texte exact de la raison (insécable comprise) : `toHaveAccessibleDescription` normalise les espaces.
+    const noteId = box("Cuisine").getAttribute("aria-describedby")!.split(" ")[0]!;
+    expect(document.getElementById(noteId)?.textContent).toBe(NOT_READY_REASON);
     expect(screen.getByRole("radio", { name: "1 heure" })).toBeChecked();
     // T10b2b : « Jusqu'à la fermeture » existe, mais n'est pas choisie par défaut.
     expect(screen.getByRole("radio", { name: /^Jusqu'à la fermeture/ })).not.toBeChecked();
