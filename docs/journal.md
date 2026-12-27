@@ -2,6 +2,22 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-27 15:05 — Session automatique
+- Point de départ : aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié trois sections de remarques sur les espaces insécables (« T100b », « T101a » et « T101b — reprises ») : presque tout avait déjà été réglé par T101a, T101b et T102 ; les petits points encore vrais, tous dans nos tests, → **T139**.
+- Tickets fusionnés (1) :
+  - **T139** (commit de fusion 037cde28), en 2 tours. Rien ne change pour les commerçants : ce sont nos tests automatiques. Ils vérifient mieux que les textes français ont la bonne espace (insécable) avant « : », « ; », « ? » et « ! ». (1) L'outil de test qui cherche un texte « au caractère près » le trouve maintenant même s'il est coupé en plusieurs morceaux (un mot en gras au milieu) : avant, un texte coupé pouvait passer pour « absent » sans rien vérifier. (2) Plusieurs tests comparent maintenant au vrai texte de l'application (le dictionnaire) au lieu d'une copie écrite à la main. (3) Un test du worker vérifie maintenant aussi l'écriture avec l'espace ordinaire (il ne la testait jamais). (4) Petits nettoyages (noms, caractères invisibles écrits en clair).
+    - Tour 1 : le relecteur a vu que le nouvel outil ne voyait plus deux cas que l'ancien voyait (texte collé à une icône, double espace). Corrigé au tour 2 : l'outil voit maintenant tout ce que voyait l'ancien, plus les textes coupés.
+    - La QA a ajouté 70 cas en deux fichiers et glissé une cinquantaine de défauts exprès ; tous sont vus (deux défauts d'affichage d'avertissements, qui existaient avant ce ticket, ne sont vus que grâce à ses nouveaux tests).
+- Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée**. Suite complète verte (1 090 fichiers, 20 210 tests, avec le vrai ffmpeg) ; les fichiers changés au tour 2, avec les tests d'architecture et d'hygiène (33 fichiers), verts ; lint, types et construction (`npm run build`) verts après intégration de `develop`.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T139, point 1 : le test du worker utilise l'aide commune `spaceVariants` (trois écritures) plutôt que sa copie locale, qui ne testait jamais l'espace ordinaire — plus strict.
+  - (Chef) Sections « T100b », « T101a » et « T101b — reprises » marquées « reprises par … » avec ce qui reste (rien de bloquant). Remarques non bloquantes de T139 dans la section « T139 — reprises ».
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. T139 : rien (tests seulement, aucun appel à Xibo, rien ne change à l'écran).
+- Prochain ticket : aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T102d3 — reprises » (puis T102d2, T102d1…), et peut reprendre le trou noté dans « T137 — reprises » (index des diffusions lu seulement par le client).
+
 ## 2026-12-27 12:05 — Session automatique
 - Point de départ : aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié deux sections de remarques :
   - « T99a et T99b — reprises » : le point du banc de test lent était déjà réglé (T136) ; les trois petits points encore vrais sur nos outils de test → **T137**.
