@@ -8,12 +8,12 @@
 // date connue est gardée et le délai de 26 h continue. Au premier contrôle après
 // un démarrage, l'alerte attend le contrôle suivant : la sauvegarde manquée
 // machine éteinte est peut-être sur le point d'être rattrapée.
-import { and, eq, notInArray } from "drizzle-orm";
-import { spaceSpellings } from "@/i18n/spaces";
+import { and, eq } from "drizzle-orm";
 import { BACKUP_LATE_ALERT } from "@/server/alerts/types";
 import { BackupError } from "@/server/db/backup/common";
 import { readBackups, type BackupsSeen } from "@/server/db/backup/latest";
 import { alerts, serviceState } from "@/server/db/schema";
+import { differsFromText } from "@/server/db/same-text";
 import { isBackupLate } from "@/server/health/backup-state";
 import { isFresh } from "@/server/health/rules";
 import { formatPeriodDate } from "@/server/publish/period";
@@ -154,9 +154,9 @@ async function record(deps: Deps, now: Date, afterStart: boolean, result: Result
           eq(alerts.type, BACKUP_LATE_ALERT),
           eq(alerts.resolved, false),
           eq(alerts.episode, lateSince.toISOString()),
-          // T102c2 : même texte à la sorte d'espace près avant « ; : ? ! » (ancien texte
-          // en base à espace ordinaire) : rien à réécrire.
-          notInArray(alerts.message, [...new Set([message, ...spaceSpellings(message)])]),
+          // T102c2, T142 : même texte à la sorte d'espace près (ancien texte en base à
+          // espace ordinaire, ou qui mêle insécable et ordinaire) : rien à réécrire.
+          differsFromText(alerts.message, message),
         ),
       )
       .returning({ id: alerts.id });
