@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-27 06:05 — Session automatique
+- Point de départ : **T135** (suite unique de T133, bloqué : « une diffusion express remplacée reste à l'écran tant que la nouvelle n'est pas prête »). J'ai repris la branche de T133 et y ai intégré `develop`.
+- Tickets fusionnés : aucun. **T135 est fini et accepté** (relecteur « approuvé » et QA « validée » au 3e tour), mais je n'ai pas eu le temps de lancer la vérification complète de toute l'application jusqu'au bout avant la fin de la session (elle prend plus de 40 minutes sur cette machine). Règle du projet : rien n'est fusionné sans elle. La branche `feat/T135-express-dernier-trou` (commit 8710be17) est poussée ; le ticket reste « En cours (tour 3 terminé, à fusionner) ». Elle a eu le temps de passer 389 fichiers de tests sur environ 1 080, **sans aucun rouge** (liste dans `docs/verif-T135.md` sur la branche). La prochaine session finit la vérification et la construction, puis fusionne si tout est vert.
+- Ce que T135 change, en clair : quand un commerçant lance une diffusion express avec un visuel que Xibo prépare encore, l'ancienne diffusion reste à l'écran jusqu'à ce que la nouvelle démarre (au lieu d'un écran qui revient au contenu habituel pendant jusqu'à 15 minutes). Les trois tours ont fermé les cas rares où une **troisième** diffusion est lancée juste après la deuxième :
+  - tour 1 : la tâche de l'ancienne diffusion n'avait pas encore été traitée par le worker → elle apprend maintenant l'existence de la troisième ;
+  - tour 2 : même chose quand l'ancienne diffusion attendait la version longue de sa vidéo, ou était justement en cours de traitement (l'app suit maintenant la chaîne « A remplacée par B, B remplacée par C » au moment de vérifier, et réveille A dès que C démarre). Sans ça, deux diffusions pouvaient alterner sur l'écran jusqu'à 20 minutes ;
+  - tour 3 : si vous (ou le commerçant) arrêtez l'ancienne diffusion, ou désactivez le client, pile pendant que le worker la traite, l'arrêt est maintenant pris en compte tout de suite (avant : jusqu'à 1 minute de retard).
+  - La QA a ajouté 58 cas de test (trois fichiers) et glissé des défauts exprès dans le code : tous vus.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) Tour 2 : plutôt que bloquer, j'ai fait fermer aussi le cas « tâche en cours de traitement » trouvé par le développeur (sinon alternance possible jusqu'à 20 min, contraire à la règle T74 « jamais deux diffusions express qui alternent »).
+  - (Équipe) Le suivi de la chaîne est borné à 20 diffusions et ne lit jamais celles d'un autre client. Fenêtres restantes, écrites dans `docs/decisions.md` (T133/T135) : pendant la fabrication de la version longue d'une vidéo (au plus ~8 min), les deux diffusions peuvent passer ensemble ; si B est arrêtée par quelqu'un après avoir été remplacée par C, l'écran peut revenir au contenu habituel jusqu'au démarrage de C (sans alternance).
+  - Remarques non bloquantes dans la section « T135 — reprises » du backlog (dont : le même petit retard de 20 s existe pour une campagne qui attend son visuel).
+  - Toujours en attente de votre décision (pas urgent) : plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (voir l'entrée du 2026-12-26 21:05) ; T30b attend votre relevé.
+- À vérifier par Mehdi sur le vrai Xibo (après la fusion de T135, pas avant ; redémarrez l'app après la mise à jour) :
+  1. Sur un écran de test, lancer une diffusion express A. Puis lancer B sur le même écran avec une **vidéo neuve** (que Xibo doit convertir) : A doit rester à l'écran pendant la conversion, puis disparaître quelques secondes après l'apparition de B.
+  2. Même essai, puis lancer C (visuel déjà prêt) quelques secondes après B : A doit disparaître quelques secondes après l'apparition de C ; A et C ne doivent **jamais alterner**.
+  3. Lancer A, puis B avec une vidéo neuve, puis appuyer sur « Arrêter » sur A juste après : A doit disparaître en quelques secondes, pas après une minute. Même essai en désactivant le client.
+  4. Regarder sur l'écran combien de temps deux diffusions sont superposées au démarrage de la nouvelle (quelques secondes attendues) : le Xibo simulé ne peut pas le montrer.
+- Prochain ticket : finir **T135** (vérification complète, construction, fusion). Ensuite : plus de ticket « À faire » éligible → trier la plus ancienne section « reprises » encore à traiter.
+
 ## 2026-12-27 03:05 — Session automatique
 - Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section « T51 à T53 — autres points du tri du 2026-12-16 » : le point « planning sur téléphone » était déjà réglé (petite flèche sur les lignes qui s'ouvrent, par T78). Les deux autres points étaient encore vrais → **T133** et **T134**.
 - Tickets fusionnés (1) :
