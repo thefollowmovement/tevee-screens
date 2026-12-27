@@ -194,24 +194,38 @@ describe("T133 QA — cas limites du remplacement d'une diffusion express", () =
     return { a, fresh: fresh.broadcast, aEventId: eventId };
   }
 
-  it("B reprise par C avant de démarrer : rien ne reste bloqué, A et B sont retirées, C démarre quand son visuel est prêt", async () => {
+  it("B reprise par C (en préparation) avant de démarrer : A reste seule sur la Vitrine pendant la préparation de C, puis C seule dès qu'elle démarre ; aucune tâche bloquée, jamais deux passages express qui alternent", async () => {
     const { a, fresh: bb, aEventId } = await replacedWhilePreparing([vitrine.id], [vitrine.id]);
     advance(30 * SEC);
     const c = (await launch([vitrine.id], ete.id)).broadcast;
-    await runAll();
+    // Tour 3 (docs/decisions.md, « Limites ») : C est ajoutée au `replacedBy` de A et A est
+    // réveillée dans la transaction de C.
+    const woken = await lastJobOf(a.id);
+    expect(woken).toMatchObject({ status: "waiting", runAfter: null });
+    expect(woken.payload[EXPRESS_REPLACED_BY_KEY]).toEqual([bb.id, c.id]);
+    await runChecked();
     // B : annulée (remplacée), jamais à l'écran, rien à attendre pour elle.
     expect(await row(bb.id)).toMatchObject({ status: "cancelled", cancelReason: "replaced", xiboEventId: null });
     expect((await lastJobOf(bb.id)).status).toBe("succeeded");
-    // Limite écrite dans docs/decisions.md : A n'attend pas C (elle ne connaît que B).
-    // La tâche de B a fini : A est réveillée tout de suite et retirée (pas au prochain délai).
-    expect(b.mock.state.events.has(aEventId)).toBe(false);
-    expect((await lastJobOf(a.id)).status).toBe("succeeded");
-    expect((await lastJobOf(c.id))).toMatchObject({ status: "waiting", error: EXPRESS_MESSAGES.mediaPreparing });
+    // A attend C : seule sur la Vitrine pendant la préparation de C (pas de retour au contenu habituel).
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([aEventId]);
+    expect(await lastJobOf(a.id)).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
+    expect(await row(c.id)).toMatchObject({ status: "pending", xiboEventId: null });
+    expect(await lastJobOf(c.id)).toMatchObject({ status: "waiting", error: EXPRESS_MESSAGES.mediaPreparing });
+    // Revérification pendant la préparation : toujours A seule.
+    advance(b.deps.config.waitingRecheckMs + SEC);
+    await runChecked();
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([aEventId]);
+    expect(await lastJobOf(a.id)).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
+    // Le visuel de C est prêt : C démarre, A est retirée (au plus le court passage, vérifié par runChecked).
     release(ete);
     advance(b.deps.config.mediaConversionRecheckMs + SEC);
-    await runAll();
+    await runChecked();
     const cRow = await row(c.id);
     expect(cRow.status).toBe("active");
+    expect(b.mock.state.events.has(aEventId)).toBe(false);
+    expect(await row(a.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
+    expect((await lastJobOf(a.id)).status).toBe("succeeded");
     expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([cRow.xiboEventId]);
     // Aucune tâche restée en attente.
     const stuck = await b.handle.db.select().from(jobs).where(and(eq(jobs.type, "sync_express"), eq(jobs.status, "waiting")));
@@ -648,5 +662,146 @@ describe("T133 QA — cas limites du remplacement d'une diffusion express", () =
     await runAll();
     expect(b.mock.state.events.has(aEventId)).toBe(false);
     expect((await lastJobOf(a.id)).status).toBe("succeeded");
+  });
+
+  // ── Tour 3 : une diffusion C qui reprend des écrans à B (attendue par A) est attendue aussi ──
+
+  const stuckJobs = () =>
+    b.handle.db.select().from(jobs).where(and(eq(jobs.type, "sync_express"), eq(jobs.status, "waiting")));
+  const findRequest = (requests: { method: string; path: string }[], method: string, path: string) =>
+    requests.findIndex((r) => r.method === method && r.path === path);
+
+  it("tour 3 : C prête reprend la Caisse à B (deux écrans, en préparation) que A attend : A retirée avant le passage de C, puis B démarre seule sur la Vitrine", async () => {
+    const { a, fresh: bb, aEventId } = await replacedWhilePreparing([vitrine.id, caisse.id], [vitrine.id, caisse.id]);
+    const ready = await makeMedia("pret.jpg", b.ids.A, 1);
+    const frozen = offset;
+    const before = b.mock.requests().length;
+    const c = (await launch([caisse.id], ready.id)).broadcast;
+    // B garde la Vitrine : toujours « en attente » ; A connaît C et est réveillée dans la même transaction.
+    expect(await row(bb.id)).toMatchObject({ status: "pending", xiboEventId: null });
+    const woken = await lastJobOf(a.id);
+    expect(woken).toMatchObject({ status: "waiting", runAfter: null });
+    expect(woken.payload[EXPRESS_REPLACED_BY_KEY]).toEqual([bb.id, c.id]);
+    await runChecked();
+    expect(offset).toBe(frozen);
+    const cRow = await row(c.id);
+    expect(cRow.status).toBe("active");
+    expect(b.mock.state.events.has(aEventId)).toBe(false);
+    expect(await row(a.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
+    expect((await lastJobOf(a.id)).status).toBe("succeeded");
+    // Ordre des requêtes Xibo : retrait de A, puis création du passage de C.
+    const requests = b.mock.requests().slice(before);
+    const removed = findRequest(requests, "DELETE", `/api/schedule/${aEventId}`);
+    const created = findRequest(requests, "POST", "/api/schedule");
+    expect(removed).toBeGreaterThanOrEqual(0);
+    expect(created).toBeGreaterThan(removed);
+    expect(expressEventsOn(group(caisse)).map((e) => e.eventId)).toEqual([cRow.xiboEventId]);
+    // Limite écrite : la Vitrine revient au contenu habituel jusqu'au démarrage de B.
+    expect(expressEventsOn(group(vitrine))).toEqual([]);
+    expect(await row(bb.id)).toMatchObject({ status: "pending", xiboEventId: null });
+
+    release(soldes);
+    advance(b.deps.config.mediaConversionRecheckMs + SEC);
+    await runChecked();
+    const bRow = await row(bb.id);
+    expect(bRow.status).toBe("active");
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([bRow.xiboEventId]);
+    expect(expressEventsOn(group(caisse)).map((e) => e.eventId)).toEqual([cRow.xiboEventId]);
+    expect(await stuckJobs()).toEqual([]);
+  });
+
+  it("tour 3 : C en préparation reprend la Caisse à B (en préparation) : A reste sur les deux écrans tant que B et C se préparent, part dès que C démarre (avant B), puis B démarre sur la Vitrine", async () => {
+    const { a, fresh: bb, aEventId } = await replacedWhilePreparing([vitrine.id, caisse.id], [vitrine.id, caisse.id]);
+    advance(10 * SEC);
+    const c = (await launch([caisse.id], ete.id)).broadcast;
+    await runChecked();
+    const job = await lastJobOf(a.id);
+    expect(job).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
+    expect(job.payload[EXPRESS_REPLACED_BY_KEY]).toEqual([bb.id, c.id]);
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([aEventId]);
+    expect(expressEventsOn(group(caisse)).map((e) => e.eventId)).toEqual([aEventId]);
+    expect(await row(bb.id)).toMatchObject({ status: "pending", xiboEventId: null });
+    expect(await row(c.id)).toMatchObject({ status: "pending", xiboEventId: null });
+
+    // Le visuel de C est prêt avant celui de B : C démarre sur la Caisse, A est retirée de partout.
+    release(ete);
+    advance(b.deps.config.mediaConversionRecheckMs + SEC);
+    await runChecked();
+    const cRow = await row(c.id);
+    expect(cRow.status).toBe("active");
+    expect(b.mock.state.events.has(aEventId)).toBe(false);
+    expect(await row(a.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
+    expect((await lastJobOf(a.id)).status).toBe("succeeded");
+    expect(expressEventsOn(group(caisse)).map((e) => e.eventId)).toEqual([cRow.xiboEventId]);
+    expect(expressEventsOn(group(vitrine))).toEqual([]);
+    expect(await lastJobOf(bb.id)).toMatchObject({ status: "waiting", error: EXPRESS_MESSAGES.mediaPreparing });
+
+    release(soldes);
+    advance(b.deps.config.mediaConversionRecheckMs + SEC);
+    await runChecked();
+    const bRow = await row(bb.id);
+    expect(bRow.status).toBe("active");
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([bRow.xiboEventId]);
+    expect(expressEventsOn(group(caisse)).map((e) => e.eventId)).toEqual([cRow.xiboEventId]);
+    expect(await stuckJobs()).toEqual([]);
+  });
+
+  it("tour 3 : isolation — une reprise chez un autre client ne s'ajoute jamais au replacedBy de A, même si l'identifiant repris y a été glissé", async () => {
+    const { a, fresh: bb, aEventId } = await replacedWhilePreparing([vitrine.id], [vitrine.id]);
+    // Client B : son ancienne diffusion attend sa nouvelle (en préparation).
+    const { a: oldB } = await onAir([comptoirB.id], painB.id, { ctx: b.ctx.b });
+    advance(MIN);
+    const newB = (await launch([comptoirB.id], croissantB.id, { ctx: b.ctx.b })).broadcast;
+    await runAll();
+    expect(await lastJobOf(oldB.id)).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
+    // L'identifiant de la nouvelle du client B est glissé dans la tâche de A (client A).
+    const aJob = await lastJobOf(a.id);
+    const forged = [...(aJob.payload[EXPRESS_REPLACED_BY_KEY] as string[]), newB.id];
+    await b.handle.db
+      .update(jobs)
+      .set({ payload: { ...aJob.payload, [EXPRESS_REPLACED_BY_KEY]: forged } })
+      .where(eq(jobs.id, aJob.id));
+    const aDue = aJob.runAfter;
+    expect(aDue).not.toBeNull();
+
+    // Le client B reprend son écran à sa nouvelle avec une troisième diffusion, prête.
+    const pret2 = await makeMedia("pain2.jpg", b.ids.B, 1);
+    const thirdB = (await launch([comptoirB.id], pret2.id, { ctx: b.ctx.b })).broadcast;
+    // Réveil direct au nom du client B, avec un identifiant de A : rien ne bouge chez A non plus.
+    await wakeExpressJobsWaitingFor(b.handle.db, b.ids.B, bb.id, thirdB.id);
+    const aAfter = (await b.handle.db.select().from(jobs).where(eq(jobs.id, aJob.id)))[0]!;
+    expect(aAfter.payload[EXPRESS_REPLACED_BY_KEY]).toEqual(forged);
+    expect(aAfter.runAfter).toEqual(aDue);
+    // Chez le client B, la troisième est bien ajoutée à la tâche qui attend.
+    expect((await lastJobOf(oldB.id)).payload[EXPRESS_REPLACED_BY_KEY]).toEqual([newB.id, thirdB.id]);
+
+    await runAll();
+    expect((await row(thirdB.id)).status).toBe("active");
+    // A : jamais retirée par la diffusion du client B à l'antenne, elle attend toujours B (client A).
+    expect(eventGroups(aEventId)).toEqual([group(vitrine)]);
+    const aFinal = await lastJobOf(a.id);
+    expect(aFinal).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
+    expect(aFinal.payload[EXPRESS_REPLACED_BY_KEY]).not.toContain(thirdB.id);
+  });
+
+  it("tour 3 : B puis C lancées coup sur coup, avant le premier passage de la tâche de A : A attend aussi C (pas de retour au contenu habituel)", async () => {
+    const { a, eventId: aEventId } = await onAir([vitrine.id], promo.id);
+    advance(MIN);
+    const bb = (await launch([vitrine.id], soldes.id)).broadcast;
+    advance(5 * SEC);
+    const c = (await launch([vitrine.id], ete.id)).broadcast;
+    await runChecked();
+    expect(await row(bb.id)).toMatchObject({ status: "cancelled", cancelReason: "replaced", xiboEventId: null });
+    expect(await row(c.id)).toMatchObject({ status: "pending", xiboEventId: null });
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([aEventId]);
+    expect(await lastJobOf(a.id)).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
+    release(ete);
+    advance(b.deps.config.mediaConversionRecheckMs + SEC);
+    await runChecked();
+    const cRow = await row(c.id);
+    expect(cRow.status).toBe("active");
+    expect(b.mock.state.events.has(aEventId)).toBe(false);
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([cRow.xiboEventId]);
+    expect(await stuckJobs()).toEqual([]);
   });
 });
