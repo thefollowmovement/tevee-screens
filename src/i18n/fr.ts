@@ -956,6 +956,8 @@ export const fr = {
   "expressSync.screenNotReady": "Un écran de cette diffusion n'est plus prêt\u00a0: l'équipe Tevee termine sa mise en service.",
   "expressSync.requestedAgain": "Nouvelle demande sur cette diffusion\u00a0: mise à jour en cours.",
   "expressSync.mediaPreparing": "Votre visuel est en cours de préparation, la diffusion démarre dès qu'il est prêt.",
+  "expressSync.waitingReplacement": "Reste à l'écran jusqu'au démarrage de la nouvelle diffusion.",
+  "expressSync.waitingReplacementStep": "En attente de la nouvelle diffusion",
   "expressSync.mediaTooLarge":
     "Votre visuel est trop grand pour être affiché sur les écrans\u00a0: choisissez une image plus petite et lancez une nouvelle diffusion.",
   "expressSync.mediaPreparingTimeout":

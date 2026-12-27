@@ -2,6 +2,7 @@
 // tâches, à part pour être lus par le dépôt des écrans (T53) et par le worker
 // sans dépendance circulaire avec le dépôt des diffusions.
 import { sql, type SQL } from "drizzle-orm";
+import { translate } from "@/i18n";
 import { expressBroadcasts, jobs } from "@/server/db/schema";
 
 /** Compteur de demandes de la tâche `sync_express` (même principe que les campagnes, T09b). */
@@ -31,6 +32,23 @@ export const EXPRESS_AUTO_RETRY_KEY = "autoRetry";
  * depuis) sont reconnues comme ayant pu laisser un passage dans Xibo.
  */
 export const EXPRESS_EVENT_MAYBE_KEY = "eventMaybe";
+
+/**
+ * Marqueur du payload (T133) : diffusions plus récentes qui ont repris des
+ * écrans à celle de la tâche (tableau d'identifiants, ajoutés par chaque
+ * reprise). La tâche ne retire pas la diffusion des écrans repris tant qu'une
+ * d'elles n'est pas à l'antenne (règles : `src/worker/jobs/express.ts`).
+ * Retiré par un arrêt demandé par quelqu'un (plus d'attente). Propre à la
+ * tâche : la suivante ne l'a pas.
+ */
+export const EXPRESS_REPLACED_BY_KEY = "replacedBy";
+
+/**
+ * T133 : texte (erreur) d'une tâche qui attend la diffusion qui la remplace.
+ * Une nouvelle demande sur la diffusion, ou la réussite de la nouvelle, la
+ * réveille tout de suite (`run_after` effacé).
+ */
+export const EXPRESS_WAITING_REPLACEMENT = translate("fr", "expressSync.waitingReplacement");
 
 /**
  * Tâche `j` (alias de `jobs`) de la diffusion de la requête extérieure, du

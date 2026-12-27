@@ -40,6 +40,14 @@
 // Client désactivé (T32) : une diffusion encore à l'antenne est arrêtée puis
 // retirée (jamais lancée), même si sa tâche était déjà en file.
 //
+// T133 : une diffusion reprise (en partie ou partout) reste sur les écrans
+// repris tant qu'une diffusion qui les lui a repris (`replacedBy` du payload)
+// est encore « en attente », commencée, avec son visuel en préparation dans
+// Xibo, et dans son plafond d'attente (`replacementWaitLimitMs`) : la tâche rend la main (« en attente »,
+// `waitForReplacement`) au lieu de la retirer, et est réveillée dès que la
+// tâche de la nouvelle finit (`wakeReplacedJobs`). Client désactivé, fin
+// passée, arrêt demandé : retrait sans attendre.
+//
 // Fin naturelle : `scheduleExpressCleanups` (appelée par la boucle du worker
 // après chaque synchro) crée une tâche quand la fin d'une diffusion est passée.
 //
@@ -60,8 +68,11 @@ import {
   EXPRESS_AFTER_FAILURE_KEY,
   EXPRESS_AUTO_RETRY_KEY,
   EXPRESS_CANCEL_CLIENT_INACTIVE,
+  EXPRESS_CANCEL_REPLACED,
   EXPRESS_EVENT_MAYBE_KEY,
+  EXPRESS_REPLACED_BY_KEY,
   EXPRESS_SYNC_REQUESTS_KEY,
+  EXPRESS_WAITING_REPLACEMENT,
   expressJobOfBroadcast,
   hasActiveExpressJob,
   insertExpressJobUnlessActive,
@@ -70,7 +81,8 @@ import {
   ValidationError,
   type ExpressBroadcast,
 } from "@/server/auth";
-import { auditLog, expressBroadcasts, jobs } from "@/server/db/schema";
+import { translate } from "@/i18n";
+import { auditLog, expressBroadcasts, jobs, type JobStep } from "@/server/db/schema";
 import { EXPRESS_MESSAGES, EXPRESS_PRIORITY } from "@/server/express/rules";
 import { parisWallCandidates, toParisInputValue } from "@/server/publish/period";
 import {
@@ -92,6 +104,7 @@ import {
   type XiboScheduleEvent,
   type XiboScheduleInput,
 } from "@/server/xibo";
+import type { WorkerConfig } from "../config";
 import type { WorkerDeps } from "../deps";
 import { logError } from "../log-text";
 import {
@@ -108,7 +121,7 @@ import {
   type Ownership,
 } from "./fullscreen-content";
 import { isJobClientActive } from "./client-active";
-import { MediaConvertingError, waitForMedia } from "./media-ready";
+import { MediaConvertingError, readMediaState, waitForMedia } from "./media-ready";
 import { EXPRESS_VIDEO_KEY } from "./queues";
 import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { ignoredTeamText, KEPT_OLD_CONTENT, KEPT_OLD_SCREENS } from "./schedule-check";
@@ -622,6 +635,153 @@ async function stopForInactiveClient(c: Ctx, broadcast: ExpressBroadcast): Promi
 const isLive = (b: ExpressBroadcast, now: Date) =>
   (b.status === "pending" || b.status === "active") && b.endsAt.getTime() > now.getTime();
 
+/**
+ * T133 : marge ajoutée à l'attente du visuel (`mediaConversionWaitMs`) pour
+ * le plafond d'attente d'une diffusion reprise : la tâche de la nouvelle peut
+ * commencer un peu après son début (file occupée, nouvel essai).
+ */
+export const EXPRESS_REPLACEMENT_MARGIN_MS = 5 * 60_000;
+
+/** T133 : au-delà de ce délai après le début de la nouvelle diffusion, l'ancienne n'attend plus (20 min par défaut). */
+export function replacementWaitLimitMs(config: Pick<WorkerConfig, "mediaConversionWaitMs">): number {
+  return config.mediaConversionWaitMs + EXPRESS_REPLACEMENT_MARGIN_MS;
+}
+
+/** T133 : étape montrée pendant l'attente (texte français, comme les autres étapes). */
+export const EXPRESS_REPLACEMENT_STEP = translate("fr", "expressSync.waitingReplacementStep");
+
+/** T133 : diffusions qui ont repris des écrans à celle de la tâche (payload, non fiable : relues via la garde). */
+function replacedByOf(run: JobRun): string[] {
+  const stored = run.job.payload[EXPRESS_REPLACED_BY_KEY];
+  return Array.isArray(stored) ? [...new Set(stored.filter((id): id is string => typeof id === "string"))] : [];
+}
+
+/**
+ * T133 : la diffusion de la tâche doit-elle rester sur les écrans repris ?
+ * Seulement si elle est à l'écran (événement enregistré), fin pas passée,
+ * client actif, et qu'une diffusion de `replacedBy` (relue via la garde : du
+ * client de la tâche seulement) est encore « en attente », commencée, pas
+ * finie, dans son plafond, avec son visuel en préparation dans Xibo. Renvoie le délai avant la prochaine vérification,
+ * ou `null` (retrait sans attendre).
+ */
+async function replacementWait(c: Ctx, now: Date): Promise<number | null> {
+  const ids = replacedByOf(c.run).filter((id) => id !== c.broadcast.id);
+  if (ids.length === 0 || c.broadcast.xiboEventId === null) return null;
+  const t = now.getTime();
+  if (c.broadcast.endsAt.getTime() <= t || !(await isJobClientActive(c.run))) return null;
+  const limit = replacementWaitLimitMs(c.run.deps.config);
+  let next = Math.min(c.run.deps.config.waitingRecheckMs, c.broadcast.endsAt.getTime() - t);
+  let waiting = false;
+  for (const id of ids) {
+    let fresh: ExpressBroadcast;
+    try {
+      fresh = await c.run.data.expressBroadcasts.get(c.run.access, id);
+    } catch (error) {
+      if (error instanceof NotFoundError) continue; // Supprimée, ou d'un autre client : jamais attendue.
+      throw error;
+    }
+    const started = fresh.startsAt.getTime();
+    const awaited =
+      fresh.clientId === c.clientId &&
+      fresh.status === "pending" &&
+      started <= t &&
+      fresh.endsAt.getTime() > t &&
+      t < started + limit;
+    if (!awaited || !(await visualPreparing(c, fresh))) continue;
+    waiting = true;
+    next = Math.min(next, started + limit - t, fresh.endsAt.getTime() - t);
+  }
+  return waiting ? Math.max(1, next) : null;
+}
+
+/**
+ * T133 : le visuel de la nouvelle diffusion est-il encore en préparation dans
+ * Xibo ? Sinon elle passe dans quelques secondes : l'ancienne est retirée
+ * d'abord, comme avant (T74, jamais les deux en alternance). Visuel du client
+ * de la tâche seulement (relu via la garde) ; lecture de Xibo en panne : pas
+ * d'attente (retrait comme avant T133).
+ */
+async function visualPreparing(c: Ctx, fresh: ExpressBroadcast): Promise<boolean> {
+  if (fresh.mediaId === null) return false;
+  let xiboMediaId: number | null;
+  try {
+    const m = await c.run.data.media.get(c.run.access, fresh.mediaId);
+    xiboMediaId = m.clientId === c.clientId ? m.xiboMediaId : null;
+  } catch (error) {
+    if (error instanceof NotFoundError) return false;
+    throw error;
+  }
+  if (xiboMediaId === null) return false;
+  try {
+    return (await readMediaState(c.xibo, xiboMediaId)) === "converting";
+  } catch (error) {
+    if (!(error instanceof XiboError)) throw error;
+    warnOf(c)(`visuel de la diffusion ${fresh.id} illisible (${logError(error)})\u00a0: retrait sans attendre.`);
+    return false;
+  }
+}
+
+/**
+ * T133 : attente de la nouvelle diffusion, sans bloquer la file (« en
+ * attente », revérifiée plus tard ou réveillée par `wakeReplacedJobs`).
+ * Diffusion partiellement reprise (encore à l'antenne) : seulement si des
+ * écrans lui ont été repris ; reprise partout : seulement si elle a été
+ * annulée parce que remplacée. `null` : la tâche continue.
+ */
+async function waitForReplacement(
+  c: Ctx,
+  screenIds: string[],
+  allScreenIds: string[],
+  now: Date,
+): Promise<JobOutcome | null> {
+  const b = c.broadcast;
+  const live = isLive(b, now);
+  const applies = live
+    ? allScreenIds.some((id) => !screenIds.includes(id))
+    : b.status === "cancelled" && b.cancelReason === EXPRESS_CANCEL_REPLACED;
+  if (!applies) return null;
+  const retryInMs = await replacementWait(c, now);
+  if (retryInMs === null) return null;
+  const steps: JobStep[] = live
+    ? [
+        { key: "replacement", label: EXPRESS_REPLACEMENT_STEP, status: "waiting" },
+        { key: "event", label: "Diffusion programmée sur les écrans", status: "pending" },
+        { key: "collect", label: "Écrans prévenus", status: "pending" },
+      ]
+    : [
+        { key: "replacement", label: EXPRESS_REPLACEMENT_STEP, status: "waiting" },
+        { key: "remove", label: "Diffusion retirée des écrans", status: "pending" },
+      ];
+  await c.run.setSteps(steps, "replacement");
+  c.run.deps.logger.info(
+    `Tâche ${c.run.job.id} (sync_express)\u00a0: diffusion ${b.id} gardée sur les écrans repris jusqu'au démarrage de la nouvelle\u00a0; nouvel essai prévu.`,
+  );
+  return { status: "waiting", message: EXPRESS_MESSAGES.waitingReplacement, retryInMs };
+}
+
+/**
+ * T133 : la tâche de cette diffusion a fini (à l'antenne, retirée, en échec) :
+ * les tâches du même client qui attendent qu'elle démarre sont reprises tout
+ * de suite (`run_after` effacé), pas au prochain délai. Elles revérifient
+ * elles-mêmes l'état de la diffusion.
+ */
+async function wakeReplacedJobs(run: JobRun): Promise<void> {
+  const broadcastId = run.job.payload.broadcastId;
+  if (typeof broadcastId !== "string" || !run.job.clientId) return;
+  await run.deps.db
+    .update(jobs)
+    .set({ runAfter: null })
+    .where(
+      and(
+        eq(jobs.type, "sync_express"),
+        eq(jobs.clientId, run.job.clientId),
+        eq(jobs.status, "waiting"),
+        eq(jobs.error, EXPRESS_WAITING_REPLACEMENT),
+        sql`(${jobs.payload} -> ${EXPRESS_REPLACED_BY_KEY}::text) @> jsonb_build_array(${broadcastId}::text)`,
+      ),
+    );
+}
+
 async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome> {
   const { job, deps } = run;
   const broadcastId = job.payload.broadcastId;
@@ -663,6 +823,10 @@ async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome>
     c.broadcast = broadcast = stopped ?? { ...broadcast, status: "cancelled" };
     warnOf(c)(`client désactivé\u00a0: diffusion ${broadcast.id} arrêtée et retirée des écrans.`);
   }
+
+  // T133 : écrans repris par une diffusion pas encore à l'antenne : l'ancienne y reste en attendant.
+  const replacing = await waitForReplacement(c, screenIds, allScreenIds, now);
+  if (replacing) return replacing;
 
   if (isLive(broadcast, now)) {
     const { xiboMediaId, displayGroupIds, media: m } = await targets(c, screenIds);
@@ -785,7 +949,12 @@ export const syncExpressHandler: JobHandler = createSyncExpressHandler();
 async function runSync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome> {
   try {
     try {
-      return await sync(run, options);
+      const outcome = await sync(run, options);
+      // T133 : une ancienne diffusion qui attend celle-ci peut continuer (elle revérifie).
+      if (!(outcome.status === "waiting" && outcome.message === EXPRESS_MESSAGES.waitingReplacement)) {
+        await wakeReplacedJobs(run);
+      }
+      return outcome;
     } catch (error) {
       if (!(error instanceof MediaConvertingError)) throw error;
       // T20 : visuel en cours de préparation dans Xibo : la diffusion reste « en préparation ».
@@ -798,7 +967,11 @@ async function runSync(run: JobRun, options: VideoLoopOptions): Promise<JobOutco
       return outcome;
     }
   } catch (error) {
-    if (isFinal(run, error)) await markFailed(run);
+    if (isFinal(run, error)) {
+      await markFailed(run);
+      // T133 : en échec, elle ne démarrera pas : l'ancienne qui l'attend est retirée tout de suite.
+      await wakeReplacedJobs(run);
+    }
     if (!(error instanceof XiboError)) throw error;
     // Détail technique dans le journal du worker ; message clair pour le commerçant
     // (même type d'erreur : le runner décide toujours de réessayer ou non).
