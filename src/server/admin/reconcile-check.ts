@@ -118,10 +118,12 @@ export function reconcileCheckView(
       const reason = job.error?.trim();
       // Raison écrite par le worker (français) : telle quelle en français seulement.
       // T100a : reconnue quelle que soit l'espace avant « : » (tâche déjà en base ou non).
+      // T138 : le début seul (espace de fin rognée par `trim()`) n'est pas une
+      // raison → message générique, jamais « Vérification impossible : Vérification impossible : ».
       const text =
         !reason || sameText(reason, RECONCILE_XIBO_FAILED)
           ? translateAdmin(locale, "admin.check.xiboFailed")
-          : locale === "fr"
+          : locale === "fr" && !sameText(reason, CHECK_FAILED_PREFIX.trimEnd())
             ? translateAdmin(locale, "admin.check.failed", { reason: withoutTextPrefix(reason, CHECK_FAILED_PREFIX) })
             : translateAdmin(locale, "admin.check.failedGeneric");
       return { ...base, active: false, state: "failed", text };
