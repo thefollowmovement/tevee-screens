@@ -80,6 +80,12 @@ export {
 export {
   EXPRESS_AUTO_RETRY_KEY,
   EXPRESS_EVENT_MAYBE_KEY,
+  EXPRESS_REPLACED_BY_KEY,
+  EXPRESS_REPLACEMENT_CHAIN_MAX,
+  EXPRESS_WAITING_REPLACEMENT,
+  expressReplacementChain,
+  wakeExpressJobsWaitingFor,
+  wakeExpressJobsWaitingForChain,
   expressEventMaybeLeft,
   expressJobOfBroadcast,
   expressNotRemoved,

@@ -20,7 +20,16 @@ import {
   type WithOptionalClient,
 } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
-import { EXPRESS_AFTER_FAILURE_KEY, EXPRESS_AUTO_RETRY_KEY, EXPRESS_EVENT_MAYBE_KEY, EXPRESS_SYNC_REQUESTS_KEY } from "../express-job-keys";
+import {
+  EXPRESS_AFTER_FAILURE_KEY,
+  EXPRESS_AUTO_RETRY_KEY,
+  EXPRESS_EVENT_MAYBE_KEY,
+  EXPRESS_REPLACED_BY_KEY,
+  EXPRESS_SYNC_REQUESTS_KEY,
+  replacedByWith,
+  wakeExpressJobsWaitingFor,
+  waitingForReplacement,
+} from "../express-job-keys";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
 import { isScreenPrepared, preparedAmong } from "./publications";
@@ -177,6 +186,10 @@ export async function findActiveExpressJob(
  * T92 : tâche active créée par le worker au même instant (après la lecture,
  * avant la création : l'index unique refuse la nôtre) → c'est elle qui est
  * relue et reçoit la demande ; la transaction de l'appelant n'échoue pas.
+ * T133 : une tâche qui attend la diffusion qui la remplace est réveillée par
+ * toute demande (`run_after` effacé). `replacement` : `{ by }` = reprise
+ * d'écrans par la diffusion `by` (ajoutée à `replacedBy`) ; `"stop"` = arrêt
+ * demandé par quelqu'un (plus d'attente : `replacedBy` retiré).
  */
 export async function requestExpressSync(
   tx: Executor,
@@ -185,8 +198,10 @@ export async function requestExpressSync(
   screenIds: readonly string[],
   /** T32 : marqueur de suivi de la désactivation d'un client (`clientState`, `clientStateAt`). */
   extra: Record<string, string> = {},
+  replacement?: ExpressReplacementRequest,
 ): Promise<Job> {
   const failed = broadcast.status === "failed";
+  const by = typeof replacement === "object" ? replacement.by : undefined;
   const input = {
     type: "sync_express" as const,
     clientId: broadcast.clientId,
@@ -195,18 +210,32 @@ export async function requestExpressSync(
       screenIds: [...screenIds],
       [EXPRESS_SYNC_REQUESTS_KEY]: 0,
       ...(failed ? { [EXPRESS_AFTER_FAILURE_KEY]: true } : {}),
+      ...(by !== undefined ? { [EXPRESS_REPLACED_BY_KEY]: [by] } : {}),
       ...extra,
     },
   };
   // Une tâche du worker apparue entre la lecture et la création est relue au tour suivant.
   for (let round = 0; round < 2; round++) {
-    const marked = await markActiveExpressJob(tx, broadcast, failed, extra);
+    const marked = await markActiveExpressJob(tx, broadcast, failed, extra, replacement);
     if (marked) return marked;
     const created = await insertJob(tx, ctx, input, { skipIfTaken: true });
     if (created) return created;
   }
   // Jamais vu : comme avant T92, l'index unique fait échouer la transaction.
-  return (await markActiveExpressJob(tx, broadcast, failed, extra)) ?? insertJob(tx, ctx, input);
+  return (await markActiveExpressJob(tx, broadcast, failed, extra, replacement)) ?? insertJob(tx, ctx, input);
+}
+
+/** T133 : reprise d'écrans par une diffusion plus récente, ou arrêt demandé (voir `requestExpressSync`). */
+export type ExpressReplacementRequest = { by: string } | "stop";
+
+/**
+ * T133 : `replacedBy` du payload après la demande (ajout, retrait, ou
+ * inchangé). Ajout : expression commune `replacedByWith` (T135).
+ */
+function replacedByAfter(payload: SQL, replacement: ExpressReplacementRequest | undefined): SQL {
+  if (replacement === undefined) return payload;
+  if (replacement === "stop") return sql`(${payload}) - ${EXPRESS_REPLACED_BY_KEY}::text`;
+  return sql`(${payload}) || ${replacedByWith(replacement.by)}`;
 }
 
 /** Incrémente la demande de la tâche active de la diffusion, si elle existe (voir `requestExpressSync`). */
@@ -215,6 +244,7 @@ async function markActiveExpressJob(
   broadcast: ExpressBroadcast,
   failed: boolean,
   extra: Record<string, string>,
+  replacement?: ExpressReplacementRequest,
 ): Promise<Job | undefined> {
   const active = await findActiveExpressJob(tx, broadcast);
   if (!active) return undefined;
@@ -232,7 +262,12 @@ async function markActiveExpressJob(
     .update(jobs)
     .set({
       attempts: sql`(CASE WHEN ${isAutoRetry} AND ${jobs.status} = 'pending' THEN 0 ELSE ${jobs.attempts} END)`,
-      payload: sql`(CASE WHEN ${isAutoRetry} THEN ${withoutRetry} ELSE ${jobs.payload} END) || jsonb_build_object(${EXPRESS_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1) || ${JSON.stringify(extra)}::jsonb`,
+      payload: replacedByAfter(
+        sql`(CASE WHEN ${isAutoRetry} THEN ${withoutRetry} ELSE ${jobs.payload} END) || jsonb_build_object(${EXPRESS_SYNC_REQUESTS_KEY}::text, (CASE WHEN jsonb_typeof(${counter}) = 'number' THEN (${counter})::text::numeric ELSE 0 END) + 1) || ${JSON.stringify(extra)}::jsonb`,
+        replacement,
+      ),
+      // T133 : tâche qui attend la diffusion qui la remplace : la demande est vue tout de suite.
+      runAfter: sql`(CASE WHEN ${waitingForReplacement} THEN NULL ELSE ${jobs.runAfter} END)`,
     })
     .where(and(eq(jobs.id, active.id), inArray(jobs.status, [...ACTIVE_JOB])))
     .returning();
@@ -392,7 +427,13 @@ async function replaceOnScreens(
       details: { replacedBy, screenIds: r.screenIds, fullyReplaced: fully },
     });
     // Tous les écrans (gardés et repris) : la réattribution d'un écran voit la tâche.
-    await requestExpressSync(tx, ctx, old!, [...r.remainingScreenIds, ...r.screenIds]);
+    // T133 : la tâche de l'ancienne attend que la nouvelle soit à l'antenne avant de la retirer de ces écrans.
+    await requestExpressSync(tx, ctx, old!, [...r.remainingScreenIds, ...r.screenIds], {}, { by: replacedBy });
+    // T133 : une diffusion plus ancienne qui attendait celle-ci attend aussi la nouvelle (`replacedBy`)
+    // et revérifie tout de suite (sans attendre la tâche de celle-ci). T135 : aussi une tâche « à faire » ou
+    // « en attente » pour un autre motif (reprise toute récente), qui la voit à son prochain passage ; jamais
+    // une tâche en cours.
+    await wakeExpressJobsWaitingFor(tx, clientId, r.broadcastId, replacedBy);
   }
   return replacements;
 }
@@ -574,7 +615,10 @@ async function cancelInTx(
     clientId: existing.clientId,
     details: { previousStatus: existing.status },
   });
-  return { broadcast, job: await requestExpressSync(tx, ctx, broadcast, await screenIdsOf(tx, id)) };
+  // T133 : arrêt demandé : retirée tout de suite, sans attendre une diffusion qui la remplace ;
+  // une diffusion plus ancienne qui attendait celle-ci revérifie tout de suite.
+  await wakeExpressJobsWaitingFor(tx, existing.clientId, id);
+  return { broadcast, job: await requestExpressSync(tx, ctx, broadcast, await screenIdsOf(tx, id), {}, "stop") };
 }
 
 /**

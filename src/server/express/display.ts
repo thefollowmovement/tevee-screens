@@ -134,6 +134,10 @@ export function expressDisplayStatus(
       return result("failed", failure());
     case "cancelled":
       if (b.xiboEventId !== null || jobActive || jobFailed) {
+        // T133 : remplacée, mais gardée à l'écran jusqu'au démarrage de la nouvelle.
+        if (lastJob?.status === "waiting" && sameText(lastJob.error?.trim(), EXPRESS_MESSAGES.waitingReplacement)) {
+          return result("stopping", translate(locale, "expressSync.waitingReplacement"));
+        }
         return result(
           "stopping",
           jobFailed ? expressSyncFailureMessage(lastJob!.error, EXPRESS_MESSAGES.cancelFailed, locale) : null,

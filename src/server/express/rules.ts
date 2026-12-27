@@ -42,7 +42,8 @@ export type ExpressSyncMessage =
   | "requestedAgain"
   | "mediaPreparing"
   | "mediaTooLarge"
-  | "mediaPreparingTimeout";
+  | "mediaPreparingTimeout"
+  | "waitingReplacement";
 
 /** Le worker écrit toujours ces textes français dans la tâche ; l'affichage les retraduit. */
 export const EXPRESS_MESSAGES = {
@@ -55,6 +56,8 @@ export const EXPRESS_MESSAGES = {
   mediaPreparing: translate("fr", "expressSync.mediaPreparing"),
   mediaTooLarge: translate("fr", "expressSync.mediaTooLarge"),
   mediaPreparingTimeout: translate("fr", "expressSync.mediaPreparingTimeout"),
+  // T133 : diffusion reprise par une nouvelle qui n'est pas encore à l'antenne (attente, jamais un échec).
+  waitingReplacement: translate("fr", "expressSync.waitingReplacement"),
 } as const satisfies Record<ExpressSyncMessage, string>;
 
 // T100a : reconnus quelle que soit l'espace (ordinaire ou insécable) avant « : ; ? ! ».
@@ -68,6 +71,9 @@ const READABLE = new TextMap<ExpressSyncMessage>([
     "mediaPreparingTimeout",
   ],
 ]);
+
+/** Textes d'une tâche qui continue (jamais l'explication d'un échec). */
+const WAITING_CODES: ReadonlySet<ExpressSyncMessage> = new Set(["requestedAgain", "mediaPreparing", "waitingReplacement"]);
 
 /**
  * Message d'échec d'une tâche `sync_express` lisible par le commerçant ; sinon
@@ -84,7 +90,7 @@ export function expressSyncFailureMessage(
 ): string {
   const code = READABLE.get(error?.trim() ?? "");
   const chosen =
-    code !== undefined && code !== "requestedAgain" && code !== "mediaPreparing" ? code : (READABLE.get(fallback) ?? null);
+    code !== undefined && !WAITING_CODES.has(code) ? code : (READABLE.get(fallback) ?? null);
   if (chosen === null) return fallback;
   return translate(locale, `expressSync.${chosen}`);
 }
