@@ -4,7 +4,10 @@
 // L'aide n'est pas exportée (l'importer ferait tourner les tests de T56 et
 // leurs 6 000 diffusions) : on lit son code TEL QU'IL EST dans le fichier,
 // on le transpile et on l'appelle sur des plans écrits à la main. Toute
-// modification de l'aide est donc vue ici.
+// modification de l'aide est donc vue ici. Depuis T137, l'aide appelle la
+// règle partagée `comparesBroadcastAfter` de src/test-utils/query-plan.ts
+// (importée ici et fournie à l'aide telle quelle) : c'est cette règle qui
+// voit le « Join Filter ». Le type `PlanNode` vient du même fichier.
 //
 // Cas : jointure imbriquée profond dans des sous-plans, autre écriture de la
 // colonne (autres alias, guillemets, conversion), plusieurs jointures dont
@@ -16,17 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { comparesBroadcastAfter } from "@/test-utils/query-plan";
-
-interface PlanNode {
-  "Node Type": string;
-  "Relation Name"?: string;
-  "Index Name"?: string;
-  Filter?: string;
-  "Join Filter"?: string;
-  "Parent Relationship"?: string;
-  Plans?: PlanNode[];
-}
+import { comparesBroadcastAfter, type PlanNode } from "@/test-utils/query-plan";
 
 const SOURCE = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "express-index.t56.test.ts"), "utf8");
 
