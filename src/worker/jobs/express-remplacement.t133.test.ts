@@ -8,7 +8,7 @@
 // retirée d'abord comme avant (T74). Testé avec le vrai worker et le Xibo simulé. Horloge du banc
 // décalée depuis la vraie date (aucune date fixe, sauf le changement d'heure,
 // posé avec `b.shift` : règle T38).
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nextId } from "../../../mock-xibo/state";
 import { translate } from "@/i18n";
@@ -964,6 +964,53 @@ describe("T133 — l'ancienne diffusion reste à l'écran tant que la nouvelle n
       await b.handle.db.update(jobs).set({ runAfter: due }).where(eq(jobs.id, waitingA.id));
       await wakeExpressJobsWaitingForChain(b.handle.db, b.ids.A, hidden);
       expect((await jobRow(waitingA.id)).runAfter).toEqual(due);
+    });
+
+    it("garde du runner (tour 3) : une demande arrivée pendant le passage fait repasser une tâche « en attente » tout de suite ; sinon, et sans garde, le délai est gardé", async () => {
+      const DELAY = 10 * MIN;
+      /** Tâche « à faire » dont le passage rend « en attente » ; `bump` : une demande arrive pendant le passage. */
+      async function passOnce(type: "sync_express" | "publish", opts: { bump: boolean; guard: boolean }) {
+        const [j] = await b.handle.db
+          .insert(jobs)
+          .values({ type, clientId: b.ids.A, createdByRole: "system", payload: { syncRequests: 3 } })
+          .returning();
+        const handler = {
+          async run(run: JobRun) {
+            if (opts.bump) {
+              await b.handle.db
+                .update(jobs)
+                .set({ payload: sql`${jobs.payload} || jsonb_build_object('syncRequests', 4)` })
+                .where(eq(jobs.id, run.job.id));
+            }
+            return {
+              status: "waiting" as const,
+              message: "En attente.",
+              retryInMs: DELAY,
+              ...(opts.guard && { recheckNowIfPayloadChanged: { key: "syncRequests", value: run.job.payload.syncRequests } }),
+            };
+          },
+        };
+        const before = b.deps.now().getTime();
+        expect(await runNextJob(b.deps, { [type]: handler } as JobHandlers)).toBe(true);
+        const after = b.deps.now().getTime();
+        const r = (await b.handle.db.select().from(jobs).where(eq(jobs.id, j!.id)))[0]!;
+        await b.handle.db.delete(jobs).where(eq(jobs.id, j!.id));
+        expect(r.status).toBe("waiting");
+        return { at: r.runAfter!.getTime(), before, after };
+      }
+
+      // Compteur changé pendant le passage : repasse tout de suite.
+      const changed = await passOnce("sync_express", { bump: true, guard: true });
+      expect(changed.at).toBeGreaterThanOrEqual(changed.before);
+      expect(changed.at).toBeLessThanOrEqual(changed.after);
+      // Compteur inchangé : délai gardé.
+      const same = await passOnce("sync_express", { bump: false, guard: true });
+      expect(same.at).toBeGreaterThanOrEqual(same.before + DELAY);
+      expect(same.at).toBeLessThanOrEqual(same.after + DELAY);
+      // Autre type de tâche, sans garde : délai gardé même si le payload change (comportement d'avant).
+      const other = await passOnce("publish", { bump: true, guard: false });
+      expect(other.at).toBeGreaterThanOrEqual(other.before + DELAY);
+      expect(other.at).toBeLessThanOrEqual(other.after + DELAY);
     });
   });
 });

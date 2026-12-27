@@ -142,9 +142,11 @@ const textArray = (ids: readonly string[]) => sql`array[${sql.join(ids.map((id) 
 /**
  * T135 : tâches `sync_express` (tous statuts) du client `clientId` dont la
  * diffusion du payload existe ET appartient à ce même client (un payload qui
- * nomme la diffusion d'un autre client n'est jamais suivi).
+ * nomme la diffusion d'un autre client n'est jamais suivi), et qui remplissent
+ * `condition`. Le type et le client sont filtrés ici, pas par les appelants :
+ * l'isolation ne dépend pas d'eux.
  */
-const chainJobs = (db: Executor, clientId: string, select: { value: SQL<unknown> }) =>
+const chainJobs = (db: Executor, clientId: string, select: { value: SQL<unknown> }, condition: SQL | undefined) =>
   db
     .selectDistinct(select)
     .from(jobs)
@@ -154,7 +156,8 @@ const chainJobs = (db: Executor, clientId: string, select: { value: SQL<unknown>
         eq(expressBroadcasts.id, sql`${jobs.payload} ->> 'broadcastId'`),
         eq(expressBroadcasts.clientId, clientId),
       ),
-    );
+    )
+    .where(and(eq(jobs.type, "sync_express"), eq(jobs.clientId, clientId), condition));
 
 /**
  * T135 : diffusions qui ont repris, de proche en proche, des écrans aux
@@ -182,15 +185,12 @@ export async function expressReplacementChain(
   let frontier = [...new Set(result)];
   let added = 0;
   while (frontier.length > 0 && added < EXPRESS_REPLACEMENT_CHAIN_MAX) {
-    const rows = await chainJobs(db, clientId, { value: replacedByList })
-      .where(
-        and(
-          eq(jobs.type, "sync_express"),
-          eq(jobs.clientId, clientId),
-          sql`${jobs.payload} ->> 'broadcastId' = ANY(${textArray(frontier)})`,
-          replacedByIsArray,
-        ),
-      );
+    const rows = await chainJobs(
+      db,
+      clientId,
+      { value: replacedByList },
+      and(sql`${jobs.payload} ->> 'broadcastId' = ANY(${textArray(frontier)})`, replacedByIsArray),
+    );
     const next: string[] = [];
     for (const { value } of rows) {
       for (const id of Array.isArray(value) ? value : []) {
@@ -224,15 +224,12 @@ export async function wakeExpressJobsWaitingForChain(db: Executor, clientId: str
   let frontier = [broadcastId];
   let added = 0;
   while (frontier.length > 0 && added < EXPRESS_REPLACEMENT_CHAIN_MAX) {
-    const rows = await chainJobs(db, clientId, { value: sql<unknown>`${jobs.payload} ->> 'broadcastId'` })
-      .where(
-        and(
-          eq(jobs.type, "sync_express"),
-          eq(jobs.clientId, clientId),
-          replacedByIsArray,
-          sql`jsonb_exists_any(${replacedByList}, ${textArray(frontier)})`,
-        ),
-      );
+    const rows = await chainJobs(
+      db,
+      clientId,
+      { value: sql<unknown>`${jobs.payload} ->> 'broadcastId'` },
+      and(replacedByIsArray, sql`jsonb_exists_any(${replacedByList}, ${textArray(frontier)})`),
+    );
     const next: string[] = [];
     for (const { value } of rows) {
       if (typeof value !== "string" || seen.has(value) || added >= EXPRESS_REPLACEMENT_CHAIN_MAX) continue;
