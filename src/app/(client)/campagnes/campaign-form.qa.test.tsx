@@ -64,25 +64,31 @@ function expectNoJargon() {
 }
 
 describe("QA T09d — formulaire : saisie partielle ou invalide, jamais d'erreur", () => {
-  it("chaque champ du « quand » vidé ou faux → message neutre, pas d'alerte ; corrigé → l'aperçu revient", () => {
+  it("chaque champ du « quand » vidé ou faux → message neutre (vide) ou la raison (T134), pas d'alerte ; corrigé → l'aperçu revient", () => {
     render(<CampaignForm espaceClientId={SPACE} initial={BASE} choices={CHOICES} />);
     expect(title()).toBe("Semaine du 23 novembre 2026 (cette semaine)");
     const neutral = "L'aperçu s'affichera quand les dates et heures seront complètes.";
+    // T134 : champ rempli mais refusé → même texte que le message du champ à l'envoi.
+    const outOfRange = "Choisissez une date entre le 1er janvier 2000 et le 31 décembre 2037.";
+    const ambiguous =
+      "Choisissez une heure hors de 02:00–02:59\u00a0: lors des changements d'heure, cette heure n'existe pas ou existe deux fois.";
+    const crossesMidnight =
+      "La plage doit finir le même jour\u00a0: choisissez une heure de fin après l'heure de début, ou cochez « Jusqu'à minuit ».";
 
-    const broken: [string, string][] = [
-      ["À partir du", ""],
-      ["À partir du", "1999-12-31"],
-      ["À partir du", "2038-01-04"],
-      ["De (heure)", ""],
-      ["De (heure)", "02:30"],
-      ["À (heure)", "02:15"],
-      ["À (heure)", "17:00"],
-      ["À (heure)", "18:00"],
+    const broken: [string, string, string][] = [
+      ["À partir du", "", neutral],
+      ["À partir du", "1999-12-31", outOfRange],
+      ["À partir du", "2038-01-04", outOfRange],
+      ["De (heure)", "", neutral],
+      ["De (heure)", "02:30", ambiguous],
+      ["À (heure)", "02:15", crossesMidnight],
+      ["À (heure)", "17:00", crossesMidnight],
+      ["À (heure)", "18:00", "L'heure de fin doit être après l'heure de début."],
     ];
-    for (const [label, value] of broken) {
+    for (const [label, value, expected] of broken) {
       const before = (screen.getByLabelText(label) as HTMLInputElement).value;
       change(label, value);
-      expect(screen.getByTestId("apercu-vide"), `${label} = « ${value} »`).toHaveTextContent(neutral);
+      expect(screen.getByTestId("apercu-vide").textContent, `${label} = « ${value} »`).toBe(expected);
       expect(screen.queryByTestId("apercu-semaine")).toBeNull();
       expect(screen.getByTestId("en-clair")).toHaveTextContent("Remplissez le formulaire");
       expect(screen.queryByRole("alert")).toBeNull();
