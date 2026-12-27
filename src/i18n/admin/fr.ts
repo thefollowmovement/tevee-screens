@@ -325,8 +325,7 @@ export const adminFr = {
   "admin.newPassword.confirm": "Oui, changer le mot de passe",
   "admin.newPassword.pending": "Changement…",
   "admin.newPassword.done": "Nouveau mot de passe pour {name} ({email}). L'ancien ne marche plus.",
-  "admin.newPassword.waitHint":
-    "Si la personne vient de se tromper plusieurs fois, elle doit attendre 15 minutes avant d'essayer.",
+  "admin.newPassword.waitHint": "Ses essais ratés sont oubliés\u00a0: elle peut se connecter tout de suite.",
   "admin.client.newUser": "Nouvel utilisateur",
   "admin.client.restaurants": "Restaurants ({count})",
   "admin.client.closingHelp":
