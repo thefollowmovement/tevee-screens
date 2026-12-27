@@ -2,6 +2,29 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-27 00:05 — Session automatique
+- Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié deux sections de remarques :
+  - « T52 — reprises » : deux points étaient déjà réglés (connexion avec l'ancien mot de passe pendant le changement, par T78 ; encadré de création qui montrait l'ancien mot de passe, par T78 et T81). Un point attend votre essai sur un vrai iPhone. Le point encore vrai → **T131**.
+  - « T51 — reprises » : quatre points étaient déjà réglés (focus après « Oui, désactiver », « Cochez d'abord… », « ; » seul en début de ligne : par T78, T79b et T98b ; « Revérifier » avec une campagne en pause : par T103). Le point encore vrai → **T132**.
+- Tickets fusionnés (2) :
+  - **T131** (commit de fusion 3aac65c5), en 2 tours. **Quand vous donnez un « Nouveau mot de passe initial », le commerçant peut se connecter tout de suite.** Avant, s'il venait de se tromper 5 fois, il devait attendre jusqu'à 15 minutes même avec le nouveau mot de passe. Maintenant ses essais ratés sont oubliés au moment du changement (seulement ceux de son adresse e-mail : un autre compte bloqué reste bloqué, et la limite par adresse internet ne bouge pas). L'encadré dit maintenant « Ses essais ratés sont oubliés : elle peut se connecter tout de suite. »
+    - Tour 2 : un parcours automatique dans le navigateur attendait encore l'ancienne phrase de l'encadré ; corrigé (une ligne). La QA a glissé 15 défauts exprès : tous vus.
+  - **T132** (commit de fusion 91bdfedf), en 1 tour. Page « Écarts avec Xibo », bouton « Revérifier » : quand une partie de l'écran n'a pas pu être comparée, la raison donnée cite maintenant aussi la mise à jour d'une campagne en échec : « (dernière publication ou mise à jour d'une campagne en échec, ou élément manquant) ». Avant, elle ne citait que la publication et l'élément manquant, alors que la mise à jour ratée d'une campagne donne le même résultat. Même chose en anglais. La QA a rejoué tout le parcours contre le Xibo simulé et glissé 5 défauts : tous vus.
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** pour les deux. Suite complète verte sur les deux tickets réunis (1 072 fichiers, 19 883 tests, avec le vrai ffmpeg). Sur le code final : les tests ajoutés par la QA et ceux touchés depuis, verts ; lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Équipe) T131 : seuls les compteurs liés à l'e-mail du compte sont oubliés, après l'enregistrement réussi du nouveau mot de passe ; une connexion en cours au même moment reste comptée. Deux attentes de tests anciens décrivaient l'ancienne règle : elles ont été changées pour la nouvelle (vérifié par le relecteur : pas affaiblies). Limite : un attaquant qui visait ce compte retrouve 5 essais, contre un mot de passe tout neuf tiré au hasard.
+  - (Équipe) T132 : seul le texte change ; un test de T103 qui interdisait le mot « campagne » dans cette phrase compare maintenant le texte exact (plus strict).
+  - Détails dans `docs/decisions.md` (T131, T132). Remarques non bloquantes dans les sections « T131 — reprises » et « T132 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (voir l'entrée du 2026-12-26 21:05).
+- À vérifier par Mehdi sur le vrai Xibo et l'app installée, si vous avez dix minutes (redémarrez l'app après la mise à jour) :
+  1. Avec un compte commerçant de test, se tromper 5 fois de mot de passe : « Trop de tentatives ».
+  2. Sur la fiche du client, « Nouveau mot de passe initial » pour ce compte : l'encadré doit dire « Ses essais ratés sont oubliés : elle peut se connecter tout de suite. »
+  3. Se connecter tout de suite avec le nouveau mot de passe, depuis le même appareil : ça doit marcher.
+  4. Page « Écarts avec Xibo » : faire échouer la mise à jour d'une campagne en cours sur un écran de test (par exemple couper Xibo pendant une modification de la campagne), puis « Revérifier » : le texte doit dire « … (dernière publication ou mise à jour d'une campagne en échec, ou élément manquant). ». Regarder sur téléphone que la phrase, plus longue, reste lisible.
+  5. Point gardé de T52 : sur un vrai iPhone, toucher deux fois très vite « Oui, changer le mot de passe » : un seul nouveau mot de passe doit être créé.
+- Prochain ticket : toujours aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T51 à T53 — autres points du tri du 2026-12-16 ».
+
 ## 2026-12-26 21:05 — Session automatique
 - Point de départ : toujours aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié deux sections de remarques :
   - « T55 — reprises » : deux points étaient déjà réglés (annonce « Envoi de la demande… » pour les lecteurs d'écran, par T78 ; message de la médiathèque qui restait celui de la suppression, par T58b). Un point attend votre essai sur un vrai iPhone. Le point encore vrai → **T129**.
