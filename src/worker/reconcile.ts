@@ -19,9 +19,8 @@
 // AUCUNE correction dans Xibo. Une erreur sur un écran (Xibo lent, 500,
 // réponse illisible) est journalisée : l'écran est sauté (ni ouverture ni
 // fermeture d'alerte) et la vérification continue avec les suivants.
-import { and, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { translate } from "@/i18n";
-import { spaceSpellings } from "@/i18n/spaces";
 import { RECONCILE_DRIFT_ALERT } from "@/server/alerts/types";
 import { campaignState } from "@/server/campaigns";
 import {
@@ -36,6 +35,7 @@ import {
   media,
   screens,
 } from "@/server/db/schema";
+import { differsFromText } from "@/server/db/same-text";
 import type { XiboClient, XiboLayoutUsage, XiboScheduleEvent } from "@/server/xibo";
 import type { WorkerDeps } from "./deps";
 import { logNamedError } from "./log-text";
@@ -479,9 +479,9 @@ async function applyAlerts(
           eq(alerts.clientId, expected.clientId),
           eq(alerts.targetType, RECONCILE_TARGET_TYPE),
           eq(alerts.targetId, targetId),
-          // T102c2 : même texte à la sorte d'espace près avant « ; : ? ! » (ancien texte
-          // en base à espace ordinaire) : rien à réécrire.
-          notInArray(alerts.message, [...new Set([message, ...spaceSpellings(message)])]),
+          // T102c2, T142 : même texte à la sorte d'espace près (ancien texte en base à
+          // espace ordinaire, ou qui mêle insécable et ordinaire) : rien à réécrire.
+          differsFromText(alerts.message, message),
         ),
       );
   }
