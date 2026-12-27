@@ -174,6 +174,6 @@ test("T52 : coupure du réseau pendant l'envoi — aucune fenêtre bloquée, la 
   await row(admin, "Alice").getByRole("button", { name: /^Nouveau mot de passe initial/ }).click();
   await admin.getByRole("dialog").getByRole("button", { name: "Oui, changer le mot de passe" }).click();
   const notice = row(admin, "Alice").getByTestId("mot-de-passe-initial");
-  await expect(notice).toContainText("elle doit attendre 15 minutes avant d'essayer");
+  await expect(notice).toContainText("Ses essais ratés sont oubliés");
   await admin.context().close();
 });

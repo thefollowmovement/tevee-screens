@@ -310,8 +310,7 @@ export const adminEn: AdminDictionary = {
   "admin.newPassword.confirm": "Yes, change the password",
   "admin.newPassword.pending": "Changing…",
   "admin.newPassword.done": "New password for {name} ({email}). The old one no longer works.",
-  "admin.newPassword.waitHint":
-    "If the person has just entered a wrong password several times, they need to wait 15 minutes before trying.",
+  "admin.newPassword.waitHint": "Their failed attempts are cleared: they can sign in right away.",
   "admin.client.newUser": "New user",
   "admin.client.restaurants": "Restaurants ({count})",
   "admin.client.closingHelp":

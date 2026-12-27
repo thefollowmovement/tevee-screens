@@ -140,13 +140,53 @@ export class LoginRateLimiter {
     this.#failures.delete(key);
   }
 
+  /**
+   * T131 : oublie les échecs de cette clé, sauf les instants de `keep`
+   * (réservations de tentatives encore en cours, chacune comptée une fois).
+   */
+  forget(key: string, keep: readonly number[] = []): void {
+    const list = this.#failures.get(key);
+    if (!list) return;
+    const pending = [...keep];
+    const kept = list.filter((t) => {
+      const i = pending.indexOf(t);
+      if (i === -1) return false;
+      pending.splice(i, 1);
+      return true;
+    });
+    if (kept.length === 0) this.#failures.delete(key);
+    else this.#failures.set(key, kept); // même position dans la table
+  }
+
+  /**
+   * T131 : clés « e-mail + IP » (`key`) de cet e-mail présentes dans la table.
+   * Une clé est `e-mail|IP` : elle commence par l'e-mail normalisé suivi de
+   * « | », et la partie IP ne contient pas de « | ». Ainsi `a@x.fr` ne prend
+   * jamais `a@x.fr.evil|…`, `ba@x.fr|…`, ni `a@x.fr|y@z|…` (e-mail saisi
+   * `a@x.fr|y@z`). Une IP qui contiendrait « | » (en-tête inventé) n'est pas
+   * reconnue : son compteur reste, comme avant T131.
+   */
+  pairKeysOf(email: string): string[] {
+    const prefix = `${email.trim().toLowerCase()}|`;
+    const keys: string[] = [];
+    for (const key of this.#failures.keys()) {
+      if (key.startsWith(prefix) && !key.slice(prefix.length).includes("|")) keys.push(key);
+    }
+    return keys;
+  }
+
   get size(): number {
     return this.#failures.size;
   }
 }
 
 export type AcquireResult =
-  | { allowed: true; succeeded: () => void }
+  /**
+   * `succeeded()` annule la réservation ; `finished()` (T131) dit que la
+   * tentative est conclue, réussie ou non (sans effet sur les compteurs) :
+   * à appeler à la fin de chaque tentative, plusieurs appels sans danger.
+   */
+  | { allowed: true; succeeded: () => void; finished: () => void }
   /** `limit` : une des trois limites est atteinte ; `full` : table pleine d'entrées valides. */
   | { allowed: false; reason: "limit" | "full"; retryAfterMs: number };
 
@@ -157,10 +197,25 @@ export type AcquireResult =
  * pas appliquée : restent 5 échecs par e-mail (couple e-mail + « inconnue »)
  * et 20 par e-mail.
  */
+/** Tentative réservée par `acquire`, pas encore conclue (T131). */
+interface Reservation {
+  emailKey: string;
+  pairKey: string;
+  pairStamp: number | null;
+  emailStamp: number | null;
+}
+
 export class LoginAttemptGuard {
   readonly byEmailAndIp: LoginRateLimiter;
   readonly byEmail: LoginRateLimiter;
   readonly byIp: LoginRateLimiter;
+  /**
+   * Tentatives en cours (T131), dans l'ordre de leur réservation : `forgetEmail`
+   * garde leurs réservations. Retirées à la fin de la tentative (`finished`,
+   * `succeeded`) ou, si personne ne la conclut, une fois sorties de la fenêtre.
+   */
+  readonly #inFlight = new Set<Reservation>();
+  readonly #now: () => number;
 
   constructor(
     options: {
@@ -172,6 +227,7 @@ export class LoginAttemptGuard {
     } = {},
   ) {
     const { now, maxEntries } = options;
+    this.#now = now ?? Date.now;
     this.byEmailAndIp =
       options.byEmailAndIp ?? new LoginRateLimiter({ now, maxEntries, maxFailures: LOGIN_LIMITS.perEmailAndIp });
     this.byEmail = new LoginRateLimiter({ now, maxEntries, maxFailures: options.perEmail ?? LOGIN_LIMITS.perEmail });
@@ -198,16 +254,54 @@ export class LoginAttemptGuard {
     if (!this.byEmailAndIp.hasRoom(pairKey) || !this.byEmail.hasRoom(emailKey) || (limitIp && !this.byIp.hasRoom(ip))) {
       return { allowed: false, reason: "full", retryAfterMs: this.byIp.windowMs };
     }
-    this.byEmailAndIp.recordFailure(pairKey);
+    const pairStamp = this.byEmailAndIp.recordFailure(pairKey);
     const emailStamp = this.byEmail.recordFailure(emailKey);
     const ipStamp = limitIp ? this.byIp.recordFailure(ip) : null;
+    this.#dropExpiredReservations();
+    const reservation: Reservation = { emailKey, pairKey, pairStamp, emailStamp };
+    this.#inFlight.add(reservation);
+    const finished = () => void this.#inFlight.delete(reservation);
     return {
       allowed: true,
       succeeded: () => {
+        finished();
         this.byEmailAndIp.reset(pairKey);
         if (emailStamp !== null) this.byEmail.cancel(emailKey, emailStamp);
         if (ipStamp !== null) this.byIp.cancel(ip, ipStamp);
       },
+      finished,
     };
+  }
+
+  /**
+   * T131 (nouveau mot de passe initial donné par l'équipe Tevee) : oublie les
+   * échecs liés à cet e-mail, la clé « e-mail » et toutes ses clés
+   * « e-mail + IP ». Jamais les compteurs par IP, ni ceux d'un autre e-mail.
+   * Les réservations des tentatives encore en cours restent comptées : si
+   * elles échouent, ce sont des échecs d'après l'oubli ; si elles réussissent,
+   * `succeeded` les annule comme d'habitude.
+   */
+  forgetEmail(email: string): void {
+    const emailKey = email.trim().toLowerCase();
+    const keepEmail: number[] = [];
+    const keepPairs = new Map<string, number[]>();
+    for (const r of this.#inFlight) {
+      if (r.emailKey !== emailKey) continue;
+      if (r.emailStamp !== null) keepEmail.push(r.emailStamp);
+      if (r.pairStamp !== null) keepPairs.set(r.pairKey, [...(keepPairs.get(r.pairKey) ?? []), r.pairStamp]);
+    }
+    this.byEmail.forget(emailKey, keepEmail);
+    for (const key of this.byEmailAndIp.pairKeysOf(emailKey)) this.byEmailAndIp.forget(key, keepPairs.get(key));
+  }
+
+  /** Réservations jamais conclues et sorties de la fenêtre : plus rien à garder. */
+  #dropExpiredReservations(): void {
+    const since = this.byEmail.windowMs;
+    const now = this.#now();
+    for (const r of this.#inFlight) {
+      const at = r.emailStamp ?? r.pairStamp;
+      if (at !== null && at > now - since) break;
+      this.#inFlight.delete(r);
+    }
   }
 }

@@ -81,10 +81,13 @@ describe.each(WAYS)("T78 — mot de passe changé pendant la connexion : $what",
 const reset = () => f.service.resetClientUserPassword(admin(), { clientId: f.ids.A, userId: f.ids.userA });
 
 describe("T78 — autour de cette course", () => {
-  it("l'échec compte comme les autres : le cinquième bloque la suite", async () => {
+  it("l'échec compte comme les autres : avec lui, cinq échecs bloquent la suite", async () => {
     for (let i = 0; i < 4; i += 1) expect(await signIn("a", "pas-le-bon-mot-de-passe")).toMatchObject({ reason: "invalid" });
     await afterNextVerification(reset);
     expect(await signIn("a", PASSWORDS.a)).toMatchObject({ ok: false, reason: "invalid" });
+    // T131 : le nouveau mot de passe initial oublie les 4 échecs d'avant, pas
+    // celui de cette connexion, encore en cours pendant le changement : 4 de plus suffisent.
+    for (let i = 0; i < 4; i += 1) expect(await signIn("a", PASSWORDS.a)).toMatchObject({ ok: false, reason: "invalid" });
     expect(await signIn("a", PASSWORDS.a)).toMatchObject({ ok: false, reason: "rate_limited" });
   });
 
