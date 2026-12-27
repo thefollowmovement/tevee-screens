@@ -72,12 +72,12 @@ import {
   EXPRESS_EVENT_MAYBE_KEY,
   EXPRESS_REPLACED_BY_KEY,
   EXPRESS_SYNC_REQUESTS_KEY,
-  EXPRESS_WAITING_REPLACEMENT,
   expressJobOfBroadcast,
   hasActiveExpressJob,
   insertExpressJobUnlessActive,
   lastExpressJobFailed,
   NotFoundError,
+  wakeExpressJobsWaitingFor,
   ValidationError,
   type ExpressBroadcast,
 } from "@/server/auth";
@@ -106,7 +106,7 @@ import {
 } from "@/server/xibo";
 import type { WorkerConfig } from "../config";
 import type { WorkerDeps } from "../deps";
-import { logError } from "../log-text";
+import { logError, logNamedError } from "../log-text";
 import {
   createdLayoutIds,
   ensureFullscreenContent,
@@ -659,10 +659,13 @@ function replacedByOf(run: JobRun): string[] {
 /**
  * T133 : la diffusion de la tâche doit-elle rester sur les écrans repris ?
  * Seulement si elle est à l'écran (événement enregistré), fin pas passée,
- * client actif, et qu'une diffusion de `replacedBy` (relue via la garde : du
- * client de la tâche seulement) est encore « en attente », commencée, pas
- * finie, dans son plafond, avec son visuel en préparation dans Xibo. Renvoie le délai avant la prochaine vérification,
- * ou `null` (retrait sans attendre).
+ * client actif, et que TOUTES les diffusions vivantes (commencées, pas
+ * finies, en attente ou en cours) de `replacedBy` (relues via la garde : du
+ * client de la tâche seulement) sont encore « en attente », dans leur plafond,
+ * avec leur visuel en préparation dans Xibo. Une seule déjà à l'antenne, ou
+ * prête à démarrer, suffit à retirer l'ancienne tout de suite (règle T74 :
+ * jamais deux diffusions en alternance sur son écran). Renvoie le délai avant
+ * la prochaine vérification, ou `null` (retrait sans attendre).
  */
 async function replacementWait(c: Ctx, now: Date): Promise<number | null> {
   const ids = replacedByOf(c.run).filter((id) => id !== c.broadcast.id);
@@ -681,13 +684,15 @@ async function replacementWait(c: Ctx, now: Date): Promise<number | null> {
       throw error;
     }
     const started = fresh.startsAt.getTime();
-    const awaited =
+    const live =
       fresh.clientId === c.clientId &&
-      fresh.status === "pending" &&
+      (fresh.status === "pending" || fresh.status === "active") &&
       started <= t &&
-      fresh.endsAt.getTime() > t &&
-      t < started + limit;
-    if (!awaited || !(await visualPreparing(c, fresh))) continue;
+      fresh.endsAt.getTime() > t;
+    if (!live) continue; // Annulée, en échec, finie, pas commencée : rien à attendre pour elle.
+    const awaited = fresh.status === "pending" && t < started + limit && (await visualPreparing(c, fresh));
+    // À l'antenne, prête, ou plafond passé : l'ancienne laisse la place tout de suite.
+    if (!awaited) return null;
     waiting = true;
     next = Math.min(next, started + limit - t, fresh.endsAt.getTime() - t);
   }
@@ -768,18 +773,13 @@ async function waitForReplacement(
 async function wakeReplacedJobs(run: JobRun): Promise<void> {
   const broadcastId = run.job.payload.broadcastId;
   if (typeof broadcastId !== "string" || !run.job.clientId) return;
-  await run.deps.db
-    .update(jobs)
-    .set({ runAfter: null })
-    .where(
-      and(
-        eq(jobs.type, "sync_express"),
-        eq(jobs.clientId, run.job.clientId),
-        eq(jobs.status, "waiting"),
-        eq(jobs.error, EXPRESS_WAITING_REPLACEMENT),
-        sql`(${jobs.payload} -> ${EXPRESS_REPLACED_BY_KEY}::text) @> jsonb_build_array(${broadcastId}::text)`,
-      ),
-    );
+  // Jamais bloquant : ne masque pas l'erreur d'origine, ne fait pas réessayer une tâche réussie
+  // (l'ancienne revérifie de toute façon au prochain délai).
+  try {
+    await wakeExpressJobsWaitingFor(run.deps.db, run.job.clientId, broadcastId);
+  } catch (error) {
+    run.deps.logger.warn(`Tâche ${run.job.id} (sync_express)\u00a0: diffusions qui attendaient celle-ci non réveillées (${logNamedError(error)}).`);
+  }
 }
 
 async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome> {

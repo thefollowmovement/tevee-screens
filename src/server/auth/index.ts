@@ -82,6 +82,7 @@ export {
   EXPRESS_EVENT_MAYBE_KEY,
   EXPRESS_REPLACED_BY_KEY,
   EXPRESS_WAITING_REPLACEMENT,
+  wakeExpressJobsWaitingFor,
   expressEventMaybeLeft,
   expressJobOfBroadcast,
   expressNotRemoved,

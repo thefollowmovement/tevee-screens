@@ -27,6 +27,7 @@ import {
   EXPRESS_REPLACED_BY_KEY,
   EXPRESS_SYNC_REQUESTS_KEY,
   EXPRESS_WAITING_REPLACEMENT,
+  wakeExpressJobsWaitingFor,
 } from "../express-job-keys";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
@@ -426,6 +427,8 @@ async function replaceOnScreens(
     // Tous les écrans (gardés et repris) : la réattribution d'un écran voit la tâche.
     // T133 : la tâche de l'ancienne attend que la nouvelle soit à l'antenne avant de la retirer de ces écrans.
     await requestExpressSync(tx, ctx, old!, [...r.remainingScreenIds, ...r.screenIds], {}, { by: replacedBy });
+    // T133 : une diffusion plus ancienne qui attendait celle-ci revérifie tout de suite (sans attendre sa tâche).
+    await wakeExpressJobsWaitingFor(tx, clientId, r.broadcastId);
   }
   return replacements;
 }
@@ -607,7 +610,9 @@ async function cancelInTx(
     clientId: existing.clientId,
     details: { previousStatus: existing.status },
   });
-  // T133 : arrêt demandé : retirée tout de suite, sans attendre une diffusion qui la remplace.
+  // T133 : arrêt demandé : retirée tout de suite, sans attendre une diffusion qui la remplace ;
+  // une diffusion plus ancienne qui attendait celle-ci revérifie tout de suite.
+  await wakeExpressJobsWaitingFor(tx, existing.clientId, id);
   return { broadcast, job: await requestExpressSync(tx, ctx, broadcast, await screenIdsOf(tx, id), {}, "stop") };
 }
 

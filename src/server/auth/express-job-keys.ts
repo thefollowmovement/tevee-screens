@@ -1,9 +1,10 @@
 // Marqueurs du payload des tâches `sync_express` et conditions SQL sur ces
 // tâches, à part pour être lus par le dépôt des écrans (T53) et par le worker
 // sans dépendance circulaire avec le dépôt des diffusions.
-import { sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { translate } from "@/i18n";
 import { expressBroadcasts, jobs } from "@/server/db/schema";
+import type { Executor } from "./context";
 
 /** Compteur de demandes de la tâche `sync_express` (même principe que les campagnes, T09b). */
 export const EXPRESS_SYNC_REQUESTS_KEY = "syncRequests";
@@ -49,6 +50,33 @@ export const EXPRESS_REPLACED_BY_KEY = "replacedBy";
  * réveille tout de suite (`run_after` effacé).
  */
 export const EXPRESS_WAITING_REPLACEMENT = translate("fr", "expressSync.waitingReplacement");
+
+/**
+ * T133 : réveille (`run_after` effacé) les tâches `sync_express` du client
+ * `clientId` qui attendent la diffusion `broadcastId` (texte d'attente,
+ * `replacedBy` qui la contient). Seulement des tâches « en attente », jamais
+ * une tâche en cours (son `run_after` est son bail, T125). Appelée quand la
+ * tâche de la nouvelle finit (worker), et dans la transaction qui l'annule ou
+ * la reprend avant son démarrage (dépôt) : la tâche réveillée revérifie.
+ */
+export async function wakeExpressJobsWaitingFor(
+  db: Executor,
+  clientId: string,
+  broadcastId: string,
+): Promise<void> {
+  await db
+    .update(jobs)
+    .set({ runAfter: null })
+    .where(
+      and(
+        eq(jobs.type, "sync_express"),
+        eq(jobs.clientId, clientId),
+        eq(jobs.status, "waiting"),
+        eq(jobs.error, EXPRESS_WAITING_REPLACEMENT),
+        sql`(${jobs.payload} -> ${EXPRESS_REPLACED_BY_KEY}::text) @> jsonb_build_array(${broadcastId}::text)`,
+      ),
+    );
+}
 
 /**
  * Tâche `j` (alias de `jobs`) de la diffusion de la requête extérieure, du

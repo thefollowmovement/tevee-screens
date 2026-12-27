@@ -16,7 +16,7 @@ import { setClientActive } from "@/server/admin/management";
 import { createDataAccess, EXPRESS_REPLACED_BY_KEY, EXPRESS_WAITING_REPLACEMENT, type DataAccess } from "@/server/auth";
 import { expressBroadcasts, jobs, media, screens } from "@/server/db/schema";
 import { expressOverview } from "@/server/express/overview";
-import { EXPRESS_MESSAGES } from "@/server/express/rules";
+import { EXPRESS_MESSAGES, EXPRESS_PRIORITY } from "@/server/express/rules";
 import { cancelExpressBroadcast, createExpressBroadcast } from "@/server/express/service";
 import { assignScreen } from "@/server/screens/assignment";
 import { findClientJargon } from "@/test-utils/jargon";
@@ -63,6 +63,8 @@ const lastJobOf = async (broadcastId: string) =>
     .filter((j) => j.payload.broadcastId === broadcastId)
     .at(-1)!;
 const eventGroups = (eventId: number) => b.mock.state.events.get(eventId)?.displayGroupIds.slice().sort();
+const expressEventsOn = (groupId: number) =>
+  [...b.mock.state.events.values()].filter((e) => e.isPriority === EXPRESS_PRIORITY && e.displayGroupIds.includes(groupId));
 const layoutsOf = (id: string) => [...b.mock.state.layouts.values()].filter((l) => l.layout === expressLayoutName(id));
 
 async function runAll(maxRuns = 60) {
@@ -253,13 +255,64 @@ describe("T133 — l'ancienne diffusion reste à l'écran tant que la nouvelle n
   it("la nouvelle est annulée pendant l'attente : l'ancienne est retirée", async () => {
     const { a, fresh, aEventId } = await replacedWhilePreparing([vitrine.id], [vitrine.id]);
     await cancelExpressBroadcast(b.ctx.a, fresh.id, { data, now: b.deps.now() });
-    advance(b.deps.config.mediaConversionRecheckMs + SEC);
+    // Réveillée dans la transaction de l'annulation : même horloge, sans attendre la tâche de la nouvelle.
+    expect((await lastJobOf(a.id)).runAfter).toBeNull();
     await runAll();
     expect((await row(fresh.id)).status).toBe("cancelled");
     expect(b.mock.state.events.has(aEventId)).toBe(false);
     expect((await row(a.id)).xiboEventId).toBeNull();
     // Plus aucune diffusion express sur l'écran : le contenu habituel revient.
     expect([...b.mock.state.events.values()].filter((e) => e.isPriority === 10)).toEqual([]);
+  });
+
+  it("la nouvelle est reprise par une troisième, prête, avant de démarrer : l'ancienne est retirée avant le passage de la troisième", async () => {
+    const { a, fresh, aEventId } = await replacedWhilePreparing([vitrine.id], [vitrine.id]);
+    const ready = await makeMedia("pret.jpg", b.ids.A, 1);
+    const third = await launch([vitrine.id], ready.id);
+    expect((await lastJobOf(a.id)).runAfter).toBeNull();
+    const before = b.mock.requests().length;
+    await runAll();
+    expect(await row(fresh.id)).toMatchObject({ status: "cancelled", cancelReason: "replaced", xiboEventId: null });
+    const thirdRow = await row(third.broadcast.id);
+    expect(thirdRow.status).toBe("active");
+    expect(b.mock.state.events.has(aEventId)).toBe(false);
+    expect((await lastJobOf(a.id)).status).toBe("succeeded");
+    const requests = b.mock.requests().slice(before);
+    const removed = requests.findIndex((r) => r.method === "DELETE" && r.path === `/api/schedule/${aEventId}`);
+    const created = requests.findIndex((r) => r.method === "POST" && r.path === "/api/schedule");
+    expect(removed).toBeGreaterThanOrEqual(0);
+    expect(created).toBeGreaterThan(removed);
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([thirdRow.xiboEventId]);
+  });
+
+  it("une nouvelle en préparation sur un écran, puis une autre prête sur l'autre : l'ancienne part avant, jamais deux passages express sur cet écran", async () => {
+    const { a, fresh, aEventId } = await replacedWhilePreparing([vitrine.id, caisse.id], [caisse.id]);
+    expect((await lastJobOf(a.id)).status).toBe("waiting");
+    const ready = await makeMedia("pret.jpg", b.ids.A, 1);
+    const before = b.mock.requests().length;
+    const d = await launch([vitrine.id], ready.id);
+    expect((await lastJobOf(a.id)).payload[EXPRESS_REPLACED_BY_KEY]).toEqual([fresh.id, d.broadcast.id]);
+    while (await runNextJob(b.deps, JOB_HANDLERS)) {
+      expect(expressEventsOn(group(vitrine)).length).toBeLessThanOrEqual(1);
+    }
+    const dRow = await row(d.broadcast.id);
+    expect(dRow.status).toBe("active");
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([dRow.xiboEventId]);
+    expect(b.mock.state.events.has(aEventId)).toBe(false);
+    expect(await row(a.id)).toMatchObject({ status: "cancelled", cancelReason: "replaced", xiboEventId: null });
+    const requests = b.mock.requests().slice(before);
+    const removed = requests.findIndex((r) => r.method === "DELETE" && r.path === `/api/schedule/${aEventId}`);
+    const created = requests.findIndex((r) => r.method === "POST" && r.path === "/api/schedule");
+    expect(removed).toBeGreaterThanOrEqual(0);
+    expect(created).toBeGreaterThan(removed);
+    // La nouvelle en préparation attend toujours son visuel, puis démarre seule sur la caisse.
+    expect((await row(fresh.id)).status).toBe("pending");
+    release(soldes);
+    advance(b.deps.config.mediaConversionRecheckMs + SEC);
+    await runAll();
+    const freshRow = await row(fresh.id);
+    expect(freshRow.status).toBe("active");
+    expect(expressEventsOn(group(caisse)).map((e) => e.eventId)).toEqual([freshRow.xiboEventId]);
   });
 
   it("client désactivé pendant l'attente : l'ancienne est retirée sans attendre (même horloge)", async () => {
