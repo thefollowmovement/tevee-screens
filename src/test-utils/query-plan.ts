@@ -14,6 +14,7 @@ export interface PlanNode {
   "Join Filter"?: string;
   "Hash Cond"?: string;
   "Merge Cond"?: string;
+  "Parent Relationship"?: string;
   Plans?: PlanNode[];
 }
 
