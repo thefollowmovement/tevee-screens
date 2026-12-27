@@ -29,6 +29,7 @@ import { XiboClient } from "@/server/xibo/client";
 import { readXiboConfigFromEnv } from "@/server/xibo/config";
 import { formatXiboDate } from "@/server/xibo/dates";
 import type { XiboError } from "@/server/xibo/errors";
+import { XiboHttp } from "@/server/xibo/http";
 import { assertXiboClientSecret } from "@/server/xibo/secret";
 import { NBSP } from "@/test-utils/espaces";
 import { closeSharedDatabase, createBench, type Bench } from "@/worker/test-utils";
@@ -52,7 +53,10 @@ function codeFiles(dir: string): string[] {
   });
 }
 
-/** Les cinq fichiers de src/app aux lignes de journal « … impossible : CODE. ». */
+/**
+ * Les quatre fichiers de src/app qui portent les cinq lignes de journal
+ * « … impossible : CODE. » (deux dans diffusion-express, une dans chacun des trois autres).
+ */
 const APP_FILES = [
   "src/app/(client)/diffusion-express/actions.ts",
   "src/app/(client)/campagnes/actions.ts",
@@ -258,6 +262,25 @@ describe("messages réels au texte exact", () => {
     expect((await failure(refused.uploadMedia({ file, fileName: "a.png" })))?.message).toBe(
       `Xibo a refusé le fichier « a.png »${NBSP}: « quota dépassé ».`,
     );
+  });
+
+  it("envoi de fichier hors POST : refusé avant tout appel, au texte exact", async () => {
+    let calls = 0;
+    const http = new XiboHttp({
+      url: "http://localhost:4010",
+      clientId: "exemple",
+      clientSecret: "valeur-factice-des-tests",
+      retries: 0,
+      fetch: async () => {
+        calls += 1;
+        return Response.json({ access_token: "jeton-factice", expires_in: 3600 });
+      },
+    });
+    for (const method of ["PUT", "DELETE"] as const) {
+      const e = await failure(http.request(method, "/library/{mediaId}", { path: { mediaId: 1 }, multipart: { params: {}, files: {} } }));
+      expect(e?.message).toBe(`Envoi de fichier impossible en ${method}${NBSP}: Xibo n'accepte le multipart qu'en POST.`);
+    }
+    expect(calls).toBe(0);
   });
 
   it("dates et configuration Xibo refusées", () => {

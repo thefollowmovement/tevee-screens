@@ -18,6 +18,7 @@ import {
   CAPTURE_TOO_OLD_REPLACED,
   clientCaptureFailure,
 } from "@/server/screens/capture-errors";
+import { MAX_ERROR_BODY_BYTES, XiboHttp, type XiboMethod } from "@/server/xibo/http";
 import { CaptureButton } from "./capture-button";
 import type { CaptureState } from "./capture-messages";
 
@@ -28,6 +29,28 @@ afterEach(cleanup);
 beforeEach(() => {
   actions.rafraichirCapture.mockReset();
 });
+
+/**
+ * Erreur écrite par le client Xibo d'aujourd'hui pour cette réponse : vrai
+ * code (`XiboHttp`), fausse fonction `fetch` (aucun réseau).
+ */
+async function currentXiboError(method: XiboMethod, route: string, answer: { status: number; body: unknown }, retries = 0): Promise<Error> {
+  const http = new XiboHttp({
+    url: "http://localhost:4010",
+    clientId: "exemple",
+    clientSecret: "valeur-factice-des-tests",
+    retries,
+    retryBaseDelayMs: 0,
+    fetch: async (input) =>
+      String(input).endsWith("/authorize/access_token")
+        ? Response.json({ access_token: "jeton-factice", expires_in: 3600 })
+        : Response.json(answer.body, { status: answer.status }),
+  });
+  return http.request(method, route, { path: { displayId: 1 } }).then(
+    () => new Error(`${method} ${route} : aucune erreur`),
+    (error: unknown) => error as Error,
+  );
+}
 
 /** Messages sans paramètre seulement. */
 const plain = translate as (locale: Locale, key: MessageKey) => string;
@@ -136,16 +159,28 @@ describe("QA T14k — textes vus par le commerçant : ni jargon Xibo, ni code HT
     "capture.failed.timeout",
     "capture.failed.generic",
   ];
-  it.each(LOCALES)("messages du bouton et notes d'échec (%s)", (locale) => {
+  it.each(LOCALES)("messages du bouton et notes d'échec (%s)", async (locale) => {
     for (const key of KEYS) expect(plain(locale, key), key).not.toMatch(JARGON);
+    // Mêmes échecs écrits par le client Xibo d'aujourd'hui (insécable avant « : ») : détail de Xibo trop long, non lu.
+    const tooLong = { error: { message: "x".repeat(MAX_ERROR_BODY_BYTES * 2) } };
+    const current = [
+      (await currentXiboError("GET", "/display/screenshot/{displayId}", { status: 500, body: tooLong }, 2)).message,
+      (await currentXiboError("GET", "/display/screenshot/{displayId}", { status: 404, body: tooLong })).message,
+    ];
+    expect(current).toEqual([
+      "Xibo est en erreur (code 500) pour GET /display/screenshot/{displayId}, après 3 essai(s). Détail de Xibo trop long\u00a0: non lu.",
+      "Élément introuvable dans Xibo (GET /display/screenshot/{displayId}). Détail de Xibo trop long\u00a0: non lu.",
+    ]);
     const raw = [
       CAPTURE_TOO_OLD_REPLACED,
       CAPTURE_TOO_OLD,
       CAPTURE_TIMEOUT,
       CAPTURE_GAVE_UP_OFFLINE,
       CAPTURE_FAILED_GENERIC,
+      // Anciens textes déjà en base (espace ordinaire avant « : », d'avant T102d3), puis ceux d'aujourd'hui.
       "Xibo est en erreur (code 500) pour GET /display/screenshot/{displayId}, après 3 essai(s). Détail de Xibo trop long : non lu.",
       "Élément introuvable dans Xibo (GET /display/screenshot/{displayId}). Détail de Xibo trop long : non lu.",
+      ...current,
       null,
     ];
     for (const error of raw) {
