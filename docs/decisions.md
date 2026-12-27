@@ -2507,3 +2507,7 @@ Décision de Mehdi du 2026-12-24 (« oui pour Revérifier ») ; remplace le poin
 - **Option** `xiboTimeoutMs` de `createBench` (2e argument, à côté de `collectDelayMs`). **Valeur par défaut gardée : 1 s** (`BENCH_XIBO_TIMEOUT_MS`), parce que d'autres tests simulent « Xibo trop lent » avec des réponses à 1,5 s et comptent sur cette coupure (`alerts-t12.qa`, `arret-croise.t79a.qa`).
 - `arret-incomplet.t88.qa` passe à 10 s : il ne teste pas la lenteur. Son aide `campaign()` lit le passage par `campaignEventId` (`src/test-utils/campaign-on-screen.ts`) : si la dernière tâche de campagne n'a pas réussi ou qu'aucun passage n'est enregistré, le test échoue avec le statut, le nombre d'essais et l'erreur de la tâche. Aucune attente du fichier changée.
 - **Tests** : `src/worker/banc-lent.t136.test.ts` (4 réponses lentes : la campagne arrive à l'écran avec 10 s ; avec le délai par défaut, message clair ; délai par défaut toujours 1 s).
+
+## 2026-12-27 — T138 : raison de revérification réduite au début « Vérification impossible : »
+- Le début seul (quelle que soit l'espace avant « : », espaces de fin rognées) affiche `admin.check.failedGeneric` ; repéré par le gabarit `admin.check.failed` (texte avant `{reason}`, sans l'espace de fin) : une seule source, aucune nouvelle clé.
+- Raison absente ou faite d'espaces seulement : **inchangé**, message « Xibo n'a pas répondu » (`admin.check.xiboFailed`), parce que `drifts.t13b` et `cas-limites.t16c1.qa` figent ce texte exact. Tests : `src/server/admin/reconcile-check.t138.test.ts`.
