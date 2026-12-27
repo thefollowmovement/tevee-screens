@@ -125,6 +125,139 @@ export async function wakeExpressJobsWaitingFor(
 }
 
 /**
+ * T135 : nombre maximal de diffusions suivies « de proche en proche » au-delà
+ * du `replacedBy` d'une tâche (lecture transitive des reprises,
+ * `expressReplacementChain`), et de diffusions reprises remontées au réveil
+ * (`wakeExpressJobsWaitingForChain`). Borne aussi la profondeur (au plus une
+ * requête par niveau, chaque niveau ajoute au moins une diffusion). Une vraie
+ * chaîne de reprises dépasse rarement deux ou trois diffusions.
+ */
+export const EXPRESS_REPLACEMENT_CHAIN_MAX = 20;
+
+/** `replacedBy` du payload d'une tâche, seulement s'il est un tableau (valeur abîmée : ignorée). */
+const replacedByList = sql`(${jobs.payload} -> ${EXPRESS_REPLACED_BY_KEY}::text)`;
+const replacedByIsArray = sql`jsonb_typeof(${replacedByList}) = 'array'`;
+const textArray = (ids: readonly string[]) => sql`array[${sql.join(ids.map((id) => sql`${id}::text`), sql`, `)}]::text[]`;
+
+/**
+ * T135 : tâches `sync_express` (tous statuts) du client `clientId` dont la
+ * diffusion du payload existe ET appartient à ce même client (un payload qui
+ * nomme la diffusion d'un autre client n'est jamais suivi).
+ */
+const chainJobs = (db: Executor, clientId: string, select: { value: SQL<unknown> }) =>
+  db
+    .selectDistinct(select)
+    .from(jobs)
+    .innerJoin(
+      expressBroadcasts,
+      and(
+        eq(expressBroadcasts.id, sql`${jobs.payload} ->> 'broadcastId'`),
+        eq(expressBroadcasts.clientId, clientId),
+      ),
+    );
+
+/**
+ * T135 : diffusions qui ont repris, de proche en proche, des écrans aux
+ * diffusions `direct` (le `replacedBy` de la tâche de `ownId`). Source : le
+ * `replacedBy` de TOUTES les tâches `sync_express` (quel qu'en soit le statut)
+ * de chaque diffusion de la liste, du client `clientId` seulement. C'est là
+ * que chaque reprise écrit la nouvelle, dans la transaction même de la reprise
+ * (`requestExpressSync` sur la diffusion reprise : sa tâche active, ou une
+ * nouvelle tâche). Toutes les tâches et pas seulement la dernière : une tâche
+ * suivante (fin naturelle, nouvelle demande) ne reprend pas `replacedBy`.
+ * Renvoie `direct` (inchangé, dans l'ordre) suivi des diffusions trouvées,
+ * sans `ownId` ni doublon (cycle impossible en pratique, mais sans boucle), au
+ * plus `EXPRESS_REPLACEMENT_CHAIN_MAX` diffusions ajoutées. Lecture seule :
+ * aucune tâche (en cours ou non) n'est modifiée. Les identifiants rendus
+ * restent à relire via la garde.
+ */
+export async function expressReplacementChain(
+  db: Executor,
+  clientId: string,
+  ownId: string,
+  direct: readonly string[],
+): Promise<string[]> {
+  const seen = new Set<string>([ownId, ...direct]);
+  const result = direct.filter((id) => id !== ownId);
+  let frontier = [...new Set(result)];
+  let added = 0;
+  while (frontier.length > 0 && added < EXPRESS_REPLACEMENT_CHAIN_MAX) {
+    const rows = await chainJobs(db, clientId, { value: replacedByList })
+      .where(
+        and(
+          eq(jobs.type, "sync_express"),
+          eq(jobs.clientId, clientId),
+          sql`${jobs.payload} ->> 'broadcastId' = ANY(${textArray(frontier)})`,
+          replacedByIsArray,
+        ),
+      );
+    const next: string[] = [];
+    for (const { value } of rows) {
+      for (const id of Array.isArray(value) ? value : []) {
+        if (typeof id !== "string" || seen.has(id) || added >= EXPRESS_REPLACEMENT_CHAIN_MAX) continue;
+        seen.add(id);
+        result.push(id);
+        next.push(id);
+        added++;
+      }
+    }
+    frontier = next;
+  }
+  return result;
+}
+
+/**
+ * T135 : réveil de fin de la tâche de la diffusion `broadcastId` (worker) :
+ * comme `wakeExpressJobsWaitingFor` sans `addReplacedBy` (seulement les tâches
+ * « en attente » de remplacement, `run_after` effacé, jamais une tâche en
+ * cours), mais pour les tâches qui attendent `broadcastId` OU une diffusion
+ * qu'elle a reprise, de proche en proche (lecture inverse de
+ * `expressReplacementChain` : diffusions du client dont une tâche a
+ * `broadcastId`, puis l'une d'elles, dans son `replacedBy` ; au plus
+ * `EXPRESS_REPLACEMENT_CHAIN_MAX`). Une tâche de A qui n'a connu que B (en
+ * plein passage quand C a repris B) revérifie donc dès que C démarre, et voit
+ * C par la lecture transitive. Client `clientId` seulement.
+ */
+export async function wakeExpressJobsWaitingForChain(db: Executor, clientId: string, broadcastId: string): Promise<void> {
+  const ids = [broadcastId];
+  const seen = new Set(ids);
+  let frontier = [broadcastId];
+  let added = 0;
+  while (frontier.length > 0 && added < EXPRESS_REPLACEMENT_CHAIN_MAX) {
+    const rows = await chainJobs(db, clientId, { value: sql<unknown>`${jobs.payload} ->> 'broadcastId'` })
+      .where(
+        and(
+          eq(jobs.type, "sync_express"),
+          eq(jobs.clientId, clientId),
+          replacedByIsArray,
+          sql`jsonb_exists_any(${replacedByList}, ${textArray(frontier)})`,
+        ),
+      );
+    const next: string[] = [];
+    for (const { value } of rows) {
+      if (typeof value !== "string" || seen.has(value) || added >= EXPRESS_REPLACEMENT_CHAIN_MAX) continue;
+      seen.add(value);
+      ids.push(value);
+      next.push(value);
+      added++;
+    }
+    frontier = next;
+  }
+  await db
+    .update(jobs)
+    .set({ runAfter: null })
+    .where(
+      and(
+        eq(jobs.type, "sync_express"),
+        eq(jobs.clientId, clientId),
+        waitingForReplacement,
+        replacedByIsArray,
+        sql`jsonb_exists_any(${replacedByList}, ${textArray(ids)})`,
+      ),
+    );
+}
+
+/**
  * Tâche `j` (alias de `jobs`) de la diffusion de la requête extérieure, du
  * client de la diffusion seulement.
  */

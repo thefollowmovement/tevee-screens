@@ -48,7 +48,10 @@
 // `waitForReplacement`) au lieu de la retirer. Une seule à l'antenne ou prête
 // suffit à la retirer (T74). Réveillée dès que la tâche d'une d'elles finit
 // (`wakeReplacedJobs`), ou qu'une d'elles est annulée ou reprise. Client
-// désactivé, fin passée, arrêt demandé : retrait sans attendre.
+// désactivé, fin passée, arrêt demandé : retrait sans attendre. T135 : la
+// liste est complétée au moment de la vérification par les diffusions qui ont
+// repris celles-ci, de proche en proche (`expressReplacementChain`), et le
+// réveil remonte la chaîne dans l'autre sens.
 //
 // Fin naturelle : `scheduleExpressCleanups` (appelée par la boucle du worker
 // après chaque synchro) crée une tâche quand la fin d'une diffusion est passée.
@@ -78,8 +81,9 @@ import {
   hasActiveExpressJob,
   insertExpressJobUnlessActive,
   lastExpressJobFailed,
+  expressReplacementChain,
   NotFoundError,
-  wakeExpressJobsWaitingFor,
+  wakeExpressJobsWaitingForChain,
   ValidationError,
   type ExpressBroadcast,
 } from "@/server/auth";
@@ -662,18 +666,22 @@ function replacedByOf(run: JobRun): string[] {
  * T133 : la diffusion de la tâche doit-elle rester sur les écrans repris ?
  * Seulement si elle est à l'écran (événement enregistré), fin pas passée,
  * client actif, et que TOUTES les diffusions vivantes (commencées, pas
- * finies, en attente ou en cours) de `replacedBy` (relues via la garde : du
- * client de la tâche seulement) sont encore « en attente », dans leur plafond,
+ * finies, en attente ou en cours) de `replacedBy` et, de proche en proche
+ * (T135, `expressReplacementChain`), de celles qui les ont reprises (relues
+ * via la garde : du client de la tâche seulement) sont encore « en attente », dans leur plafond,
  * avec leur visuel en préparation dans Xibo. Une seule déjà à l'antenne, ou
  * prête à démarrer, suffit à retirer l'ancienne tout de suite (règle T74 :
  * jamais deux diffusions en alternance sur son écran). Renvoie le délai avant
  * la prochaine vérification, ou `null` (retrait sans attendre).
  */
 async function replacementWait(c: Ctx, now: Date): Promise<number | null> {
-  const ids = replacedByOf(c.run).filter((id) => id !== c.broadcast.id);
-  if (ids.length === 0 || c.broadcast.xiboEventId === null) return null;
+  const direct = replacedByOf(c.run).filter((id) => id !== c.broadcast.id);
+  if (direct.length === 0 || c.broadcast.xiboEventId === null) return null;
   const t = now.getTime();
   if (c.broadcast.endsAt.getTime() <= t || !(await isJobClientActive(c.run))) return null;
+  // T135 : plus, de proche en proche, les diffusions qui ont repris celles-ci (lues au moment de la
+  // vérification : une reprise faite pendant le passage de cette tâche, qui ne l'a pas modifiée, est vue).
+  const ids = await expressReplacementChain(c.run.deps.db, c.clientId, c.broadcast.id, direct);
   const limit = replacementWaitLimitMs(c.run.deps.config);
   let next = Math.min(c.run.deps.config.waitingRecheckMs, c.broadcast.endsAt.getTime() - t);
   let waiting = false;
@@ -770,7 +778,9 @@ async function waitForReplacement(
  * T133 : la tâche de cette diffusion a fini (à l'antenne, retirée, en échec) :
  * les tâches du même client qui attendent qu'elle démarre sont reprises tout
  * de suite (`run_after` effacé), pas au prochain délai. Elles revérifient
- * elles-mêmes l'état de la diffusion.
+ * elles-mêmes l'état de la diffusion. T135 : aussi celles qui attendent une
+ * diffusion reprise par celle-ci, de proche en proche (tâche de A en plein
+ * passage quand C a repris B : elle ne connaît que B).
  */
 async function wakeReplacedJobs(run: JobRun): Promise<void> {
   const broadcastId = run.job.payload.broadcastId;
@@ -778,7 +788,7 @@ async function wakeReplacedJobs(run: JobRun): Promise<void> {
   // Jamais bloquant : ne masque pas l'erreur d'origine, ne fait pas réessayer une tâche réussie
   // (l'ancienne revérifie de toute façon au prochain délai).
   try {
-    await wakeExpressJobsWaitingFor(run.deps.db, run.job.clientId, broadcastId);
+    await wakeExpressJobsWaitingForChain(run.deps.db, run.job.clientId, broadcastId);
   } catch (error) {
     run.deps.logger.warn(`Tâche ${run.job.id} (sync_express)\u00a0: diffusions qui attendaient celle-ci non réveillées (${logNamedError(error)}).`);
   }
