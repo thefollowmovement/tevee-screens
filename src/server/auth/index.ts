@@ -80,6 +80,8 @@ export {
 export {
   EXPRESS_AUTO_RETRY_KEY,
   EXPRESS_EVENT_MAYBE_KEY,
+  EXPRESS_REPLACED_BY_KEY,
+  EXPRESS_WAITING_REPLACEMENT,
   expressEventMaybeLeft,
   expressJobOfBroadcast,
   expressNotRemoved,
