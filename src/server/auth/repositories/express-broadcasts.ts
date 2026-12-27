@@ -26,9 +26,9 @@ import {
   EXPRESS_EVENT_MAYBE_KEY,
   EXPRESS_REPLACED_BY_KEY,
   EXPRESS_SYNC_REQUESTS_KEY,
-  EXPRESS_WAITING_REPLACEMENT,
   replacedByWith,
   wakeExpressJobsWaitingFor,
+  waitingForReplacement,
 } from "../express-job-keys";
 import { insertJob, type Job } from "./jobs";
 import { assertMediaOwnedBy, assertScreensOwnedBy } from "./ownership";
@@ -267,7 +267,7 @@ async function markActiveExpressJob(
         replacement,
       ),
       // T133 : tâche qui attend la diffusion qui la remplace : la demande est vue tout de suite.
-      runAfter: sql`(CASE WHEN ${jobs.status} = 'waiting' AND ${jobs.error} = ${EXPRESS_WAITING_REPLACEMENT} THEN NULL ELSE ${jobs.runAfter} END)`,
+      runAfter: sql`(CASE WHEN ${waitingForReplacement} THEN NULL ELSE ${jobs.runAfter} END)`,
     })
     .where(and(eq(jobs.id, active.id), inArray(jobs.status, [...ACTIVE_JOB])))
     .returning();
@@ -430,8 +430,9 @@ async function replaceOnScreens(
     // T133 : la tâche de l'ancienne attend que la nouvelle soit à l'antenne avant de la retirer de ces écrans.
     await requestExpressSync(tx, ctx, old!, [...r.remainingScreenIds, ...r.screenIds], {}, { by: replacedBy });
     // T133 : une diffusion plus ancienne qui attendait celle-ci attend aussi la nouvelle (`replacedBy`)
-    // et revérifie tout de suite (sans attendre la tâche de celle-ci). T135 : aussi une tâche « à faire »
-    // pas encore passée (reprise toute récente), qui la voit à son premier passage ; jamais une tâche en cours.
+    // et revérifie tout de suite (sans attendre la tâche de celle-ci). T135 : aussi une tâche « à faire » ou
+    // « en attente » pour un autre motif (reprise toute récente), qui la voit à son prochain passage ; jamais
+    // une tâche en cours.
     await wakeExpressJobsWaitingFor(tx, clientId, r.broadcastId, replacedBy);
   }
   return replacements;

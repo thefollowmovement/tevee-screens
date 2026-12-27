@@ -1,7 +1,7 @@
 // Marqueurs du payload des tâches `sync_express` et conditions SQL sur ces
 // tâches, à part pour être lus par le dépôt des écrans (T53) et par le worker
 // sans dépendance circulaire avec le dépôt des diffusions.
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { translate } from "@/i18n";
 import { expressBroadcasts, jobs } from "@/server/db/schema";
 import type { Executor } from "./context";
@@ -69,8 +69,12 @@ export function replacedByWith(by: string): SQL {
   return sql`jsonb_build_object(${EXPRESS_REPLACED_BY_KEY}::text, (CASE WHEN ${list} @> ${added} THEN ${list} ELSE ${list} || ${added} END))`;
 }
 
-/** T133 : tâche qui attend la diffusion qui la remplace (« en attente » avec le texte d'attente). */
-const waitingForReplacement = sql`(${jobs.status} = 'waiting' AND ${jobs.error} = ${EXPRESS_WAITING_REPLACEMENT})`;
+/**
+ * T133 : tâche qui attend la diffusion qui la remplace (« en attente » avec le
+ * texte d'attente). Seules ces tâches ont leur `run_after` effacé par une
+ * demande ou une reprise (`markActiveExpressJob`, `wakeExpressJobsWaitingFor`).
+ */
+export const waitingForReplacement = sql`(${jobs.status} = 'waiting' AND ${jobs.error} = ${EXPRESS_WAITING_REPLACEMENT})`;
 
 /**
  * T133 : réveille (`run_after` effacé) les tâches `sync_express` du client
@@ -82,11 +86,15 @@ const waitingForReplacement = sql`(${jobs.status} = 'waiting' AND ${jobs.error} 
  * `addReplacedBy` : diffusion plus récente qui reprend des écrans à
  * `broadcastId` ; ajoutée au `replacedBy` de ces tâches (elles la voient
  * aussi : prête ou à l'antenne, l'ancienne part avant son passage).
- * T135 : avec `addReplacedBy`, l'ajout vise aussi les tâches « à faire »
- * (`pending`, pas encore passées : la reprise de l'ancienne vient d'avoir
- * lieu) dont le `replacedBy` contient `broadcastId` ; leur `run_after` (délai
- * d'un nouvel essai) n'est pas touché, seul celui des tâches « en attente »
- * est effacé. Toujours jamais une tâche en cours (ni `run_after` ni payload).
+ * T135 : avec `addReplacedBy`, l'ajout vise toutes les tâches « à faire »
+ * (`pending`) ou « en attente » (`waiting`, quel qu'en soit le motif : attente
+ * de remplacement, version longue d'une vidéo, visuel en préparation) dont le
+ * `replacedBy` contient `broadcastId` : elles relisent leur `replacedBy` à
+ * leur prochain passage. Seul le `run_after` des tâches en attente de
+ * remplacement est effacé ; celui des autres (délai d'un nouvel essai, retour
+ * prévu d'une autre attente) est gardé. Toujours jamais une tâche en cours
+ * (son `run_after` est son bail, ni lui ni le payload), finie ou échouée.
+ * Sans `addReplacedBy` : seulement les tâches en attente de remplacement.
  */
 export async function wakeExpressJobsWaitingFor(
   db: Executor,
@@ -110,7 +118,7 @@ export async function wakeExpressJobsWaitingFor(
         eq(jobs.clientId, clientId),
         addReplacedBy === undefined
           ? waitingForReplacement
-          : sql`(${jobs.status} = 'pending' OR ${waitingForReplacement})`,
+          : inArray(jobs.status, ["pending", "waiting"]),
         sql`(${jobs.payload} -> ${EXPRESS_REPLACED_BY_KEY}::text) @> jsonb_build_array(${broadcastId}::text)`,
       ),
     );

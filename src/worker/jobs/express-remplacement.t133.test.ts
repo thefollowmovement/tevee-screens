@@ -22,6 +22,7 @@ import { assignScreen } from "@/server/screens/assignment";
 import { findClientJargon } from "@/test-utils/jargon";
 import { closeSharedDatabase, createBench, type Bench } from "../test-utils";
 import {
+  EXPRESS_PREPARING_LOOP,
   EXPRESS_REPLACEMENT_MARGIN_MS,
   EXPRESS_REPLACEMENT_STEP,
   expressLayoutName,
@@ -607,6 +608,33 @@ describe("T133 — l'ancienne diffusion reste à l'écran tant que la nouvelle n
     expect(after.payload).toEqual(aJob.payload);
     // La reprise elle-même a bien eu lieu : la tâche de B connaît C.
     expect((await lastJobOf(bb.id)).payload[EXPRESS_REPLACED_BY_KEY]).toEqual([c.id]);
+  });
+
+  it("T135 : tâche « à faire » de A en délai de nouvel essai pendant la reprise de B par C : C ajoutée, délai gardé", async () => {
+    const { bb, aJob } = await replacedNotYetRun();
+    const retryAt = new Date(b.deps.now().getTime() + 2 * MIN);
+    await b.handle.db.update(jobs).set({ runAfter: retryAt }).where(eq(jobs.id, aJob.id));
+    const ready = await makeMedia("pret.jpg", b.ids.A, 1);
+    advance(5 * SEC);
+    const c = (await launch([vitrine.id], ready.id)).broadcast;
+    const after = (await b.handle.db.select().from(jobs).where(eq(jobs.id, aJob.id)))[0]!;
+    expect(after).toMatchObject({ status: "pending", runAfter: retryAt });
+    expect(after.payload[EXPRESS_REPLACED_BY_KEY]).toEqual([bb.id, c.id]);
+  });
+
+  it("T135 : tâche de A « en attente » pour la version longue pendant la reprise de B par C : C ajoutée, run_after et texte gardés", async () => {
+    const { bb, aJob } = await replacedNotYetRun();
+    const backAt = new Date(b.deps.now().getTime() + 2 * MIN);
+    await b.handle.db
+      .update(jobs)
+      .set({ status: "waiting", error: EXPRESS_PREPARING_LOOP, runAfter: backAt })
+      .where(eq(jobs.id, aJob.id));
+    const ready = await makeMedia("pret.jpg", b.ids.A, 1);
+    advance(5 * SEC);
+    const c = (await launch([vitrine.id], ready.id)).broadcast;
+    const after = (await b.handle.db.select().from(jobs).where(eq(jobs.id, aJob.id)))[0]!;
+    expect(after).toMatchObject({ status: "waiting", error: EXPRESS_PREPARING_LOOP, runAfter: backAt });
+    expect(after.payload[EXPRESS_REPLACED_BY_KEY]).toEqual([bb.id, c.id]);
   });
 
   it("T135 : isolation — une tâche « à faire » d'un autre client dont le replacedBy contient B n'est pas touchée", async () => {
