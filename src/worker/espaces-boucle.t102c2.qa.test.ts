@@ -242,18 +242,18 @@ describe("QA T102c2 — alertes déjà ouvertes, autres écritures, vrais change
 
   it("réconciliation : nom qui contient déjà une insécable (écritures mêlées), pas d'e-mail ni de fermeture/réouverture", async () => {
     const { ofA } = await twoDrifts(`Caisse${NBSP}: entrée`);
-    const stored: { id: string; notifiedAt: Date }[] = [];
+    const stored: { id: string; message: string; notifiedAt: Date }[] = [];
     // Ancien texte : seule l'espace écrite par le worker était ordinaire.
     for (const a of ofA) {
       const old = a.message.replace(`)${NBSP}: `, ") : ");
       expect(old).not.toBe(a.message);
-      stored.push({ id: a.id, notifiedAt: await store(a.id, old) });
+      stored.push({ id: a.id, message: old, notifiedAt: await store(a.id, old) });
     }
     await reconcileScreens(b.deps);
     const all = (await ofType(RECONCILE_DRIFT_ALERT)).filter((a) => a.clientId === b.ids.A);
-    // Le texte peut être réécrit une fois (écritures mêlées non couvertes par spaceSpellings),
-    // mais la même alerte reste ouverte et rien n'est renvoyé.
-    expect(all.map((a) => [a.id, a.resolved, a.notifiedAt])).toEqual(stored.map((s) => [s.id, false, s.notifiedAt]));
+    // Écritures mêlées : comparaison normalisée (T142), le texte n'est pas réécrit ; la même
+    // alerte reste ouverte et rien n'est renvoyé.
+    expect(all.map((a) => [a.id, a.message, a.resolved, a.notifiedAt])).toEqual(stored.map((s) => [s.id, s.message, false, s.notifiedAt]));
     expect(await notifier().run(b.deps)).toEqual({ sent: 0 });
     expect(sent).toEqual([]);
   }, 60_000);

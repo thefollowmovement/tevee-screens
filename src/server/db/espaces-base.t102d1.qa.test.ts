@@ -174,9 +174,11 @@ describe("alerte « sauvegardes en retard » déjà ouverte avec un ancien texte
     await checkBackups(worker, readBackups);
     const rows = await ofType();
     expect(rows.map((a) => [a.id, a.resolved, a.notifiedAt])).toEqual([[id, false, notifiedAt]]);
-    // Le mélange n'est pas une des trois écritures de spaceSpellings : gardé, ou remis au propre une seule fois, jamais d'e-mail.
-    expect([old, newText]).toContain(rows[0]!.message);
-    expect(b.logs.filter((l) => l.message.includes("cause changée")).length).toBeLessThanOrEqual(1);
+    // Le mélange n'est pas une des trois écritures de spaceSpellings, mais la comparaison est
+    // normalisée (T142) : le texte est gardé tel quel, jamais réécrit, jamais d'e-mail.
+    expect(rows[0]!.message).toBe(old);
+    expect(old).not.toBe(newText);
+    expect(b.logs.filter((l) => l.message.includes("cause changée"))).toEqual([]);
     expect(await notify()).toEqual({ sent: 0 });
     expect(sent).toEqual([]);
   });
