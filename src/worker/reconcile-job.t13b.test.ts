@@ -254,7 +254,7 @@ describe("Revérifier : vérification partielle (tour 2)", () => {
     expect(view.state).toBe("partial");
     expect(view.text).not.toContain("aucun écart");
     expect(view.text).toMatch(
-      /^Revérifié à \d{2}:\d{2}\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication en échec ou élément manquant\)\. 1 écart toujours présent\.$/,
+      /^Revérifié à \d{2}:\d{2}\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication ou mise à jour d'une campagne en échec, ou élément manquant\)\. 1 écart toujours présent\.$/,
     );
   });
 

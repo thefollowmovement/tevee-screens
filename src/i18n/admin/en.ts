@@ -561,7 +561,7 @@ export const adminEn: AdminDictionary = {
   "admin.check.postponed": "Check postponed: a publish or an update is in progress on this screen.",
   "admin.check.notReady": "Check not done: the screen isn't ready in Xibo or is no longer assigned to this client.",
   "admin.check.partial":
-    "Checked again {when}: partial check, part of the screen couldn't be compared (last publish failed or an item is missing). {rest}",
+    "Checked again {when}: partial check, part of the screen couldn't be compared (last publish or campaign update failed, or an item is missing). {rest}",
   "admin.check.partialClean": "No differences on the compared part.",
   "admin.check.partialDrifts.one": "{count} difference still there.",
   "admin.check.partialDrifts.other": "{count} differences still there.",
