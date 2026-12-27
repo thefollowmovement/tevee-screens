@@ -37,8 +37,10 @@ export const EXPRESS_EVENT_MAYBE_KEY = "eventMaybe";
 /**
  * Marqueur du payload (T133) : diffusions plus récentes qui ont repris des
  * écrans à celle de la tâche (tableau d'identifiants, ajoutés par chaque
- * reprise). La tâche ne retire pas la diffusion des écrans repris tant qu'une
- * d'elles n'est pas à l'antenne (règles : `src/worker/jobs/express.ts`).
+ * reprise, y compris la reprise d'une d'elles par une plus récente encore). La
+ * tâche ne retire pas la diffusion des écrans repris tant que TOUTES celles de
+ * la liste encore vivantes sont en préparation ; une seule à l'antenne ou
+ * prête suffit à la retirer (règles : `src/worker/jobs/express.ts`).
  * Retiré par un arrêt demandé par quelqu'un (plus d'attente). Propre à la
  * tâche : la suivante ne l'a pas.
  */
@@ -58,15 +60,25 @@ export const EXPRESS_WAITING_REPLACEMENT = translate("fr", "expressSync.waitingR
  * une tâche en cours (son `run_after` est son bail, T125). Appelée quand la
  * tâche de la nouvelle finit (worker), et dans la transaction qui l'annule ou
  * la reprend avant son démarrage (dépôt) : la tâche réveillée revérifie.
+ * `addReplacedBy` : diffusion plus récente qui reprend des écrans à
+ * `broadcastId` ; ajoutée au `replacedBy` de ces tâches (elles la voient
+ * aussi : prête ou à l'antenne, l'ancienne part avant son passage).
  */
 export async function wakeExpressJobsWaitingFor(
   db: Executor,
   clientId: string,
   broadcastId: string,
+  addReplacedBy?: string,
 ): Promise<void> {
+  const current = sql`(${jobs.payload} -> ${EXPRESS_REPLACED_BY_KEY}::text)`;
   await db
     .update(jobs)
-    .set({ runAfter: null })
+    .set({
+      runAfter: null,
+      ...(addReplacedBy !== undefined && {
+        payload: sql`${jobs.payload} || jsonb_build_object(${EXPRESS_REPLACED_BY_KEY}::text, ${current} || jsonb_build_array(${addReplacedBy}::text))`,
+      }),
+    })
     .where(
       and(
         eq(jobs.type, "sync_express"),

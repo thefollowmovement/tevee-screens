@@ -427,8 +427,9 @@ async function replaceOnScreens(
     // Tous les écrans (gardés et repris) : la réattribution d'un écran voit la tâche.
     // T133 : la tâche de l'ancienne attend que la nouvelle soit à l'antenne avant de la retirer de ces écrans.
     await requestExpressSync(tx, ctx, old!, [...r.remainingScreenIds, ...r.screenIds], {}, { by: replacedBy });
-    // T133 : une diffusion plus ancienne qui attendait celle-ci revérifie tout de suite (sans attendre sa tâche).
-    await wakeExpressJobsWaitingFor(tx, clientId, r.broadcastId);
+    // T133 : une diffusion plus ancienne qui attendait celle-ci attend aussi la nouvelle (`replacedBy`)
+    // et revérifie tout de suite (sans attendre la tâche de celle-ci).
+    await wakeExpressJobsWaitingFor(tx, clientId, r.broadcastId, replacedBy);
   }
   return replacements;
 }

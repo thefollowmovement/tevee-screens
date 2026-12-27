@@ -3,11 +3,17 @@
 // Xibo simulé (pannes injectées par `mock.control`). Horloge du banc décalée
 // depuis la vraie date ; seule date fixe : le changement d'heure d'octobre,
 // posé avec `b.shift` (règle T38).
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nextId } from "../../../mock-xibo/state";
 import { translate } from "@/i18n";
-import { createDataAccess, EXPRESS_REPLACED_BY_KEY, EXPRESS_WAITING_REPLACEMENT, type DataAccess } from "@/server/auth";
+import {
+  createDataAccess,
+  EXPRESS_REPLACED_BY_KEY,
+  EXPRESS_WAITING_REPLACEMENT,
+  wakeExpressJobsWaitingFor,
+  type DataAccess,
+} from "@/server/auth";
 import { expressBroadcasts, jobs, media, screens } from "@/server/db/schema";
 import { expressStatusLabel } from "@/server/express/display";
 import { expressOverview } from "@/server/express/overview";
@@ -142,6 +148,42 @@ describe("T133 QA — cas limites du remplacement d'une diffusion express", () =
     return { a: a.broadcast, eventId };
   }
 
+  /**
+   * Lance toute la file une tâche à la fois et vérifie après chacune : jamais deux passages
+   * express sur un même écran, sauf le court passage écrit dans docs/decisions.md (T133) :
+   * la nouvelle vient de démarrer et la tâche de l'ancienne, réveillée, est due tout de suite ;
+   * le chevauchement doit avoir disparu à la tâche suivante.
+   */
+  async function runChecked(maxRuns = 80) {
+    const watched = [group(vitrine), group(caisse), group(comptoirB)];
+    let overlap = new Set<number>();
+    for (let i = 0; i < maxRuns; i++) {
+      const ran = await runNextJob(b.deps, JOB_HANDLERS);
+      const current = new Set<number>();
+      for (const g of watched) {
+        const evs = expressEventsOn(g);
+        if (evs.length <= 1) continue;
+        expect(evs.length, `groupe ${g} : ${evs.length} passages express`).toBe(2);
+        expect(overlap.has(g), `groupe ${g} : deux passages express pendant plus d'une tâche`).toBe(false);
+        const owners = await b.handle.db
+          .select()
+          .from(expressBroadcasts)
+          .where(inArray(expressBroadcasts.xiboEventId, evs.map((e) => e.eventId)));
+        const woken: string[] = [];
+        for (const o of owners) {
+          const j = await lastJobOf(o.id);
+          const due = j.runAfter === null || j.runAfter.getTime() <= b.deps.now().getTime();
+          if ((j.status === "waiting" || j.status === "pending") && due) woken.push(o.id);
+        }
+        expect(woken.length, `groupe ${g} : chevauchement sans tâche de retrait due`).toBe(1);
+        current.add(g);
+      }
+      overlap = current;
+      if (!ran) break;
+    }
+    expect([...overlap]).toEqual([]);
+  }
+
   async function replacedWhilePreparing(screenIds: string[], takenIds: string[], endsAt?: Date) {
     const { a, eventId } = await onAir(screenIds, promo.id, { endsAt });
     advance(MIN);
@@ -176,29 +218,45 @@ describe("T133 QA — cas limites du remplacement d'une diffusion express", () =
     expect(stuck).toEqual([]);
   });
 
-  it("deux remplacements en rafale sur deux écrans : chaque écran garde A seulement tant que SA nouvelle diffusion n'est pas à l'antenne", async () => {
+  it("deux remplacements en rafale (B sur la Caisse, C sur la Vitrine, en préparation) : A sur les deux écrans pendant la préparation, retirée de partout dès que B démarre, puis C seule sur la Vitrine ; jamais deux passages express qui alternent", async () => {
     const { a, eventId: aEventId } = await onAir([vitrine.id, caisse.id], promo.id);
     advance(MIN);
     const bb = (await launch([caisse.id], soldes.id)).broadcast;
     advance(10 * SEC);
     const c = (await launch([vitrine.id], ete.id)).broadcast;
-    await runAll();
+    await runChecked();
+    // Avant le démarrage de B : A sur les deux écrans, aucun passage de B ni de C.
     expect(await row(a.id)).toMatchObject({ status: "cancelled", cancelReason: "replaced", xiboEventId: aEventId });
     const job = await lastJobOf(a.id);
     expect(job).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
     expect([...(job.payload[EXPRESS_REPLACED_BY_KEY] as string[])].sort()).toEqual([bb.id, c.id].sort());
-    expect(eventGroups(aEventId)).toEqual([group(vitrine), group(caisse)].sort());
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([aEventId]);
+    expect(expressEventsOn(group(caisse)).map((e) => e.eventId)).toEqual([aEventId]);
+    expect(await row(bb.id)).toMatchObject({ status: "pending", xiboEventId: null });
+    expect(await row(c.id)).toMatchObject({ status: "pending", xiboEventId: null });
 
-    // Le visuel de B (caisse) est prêt : B passe sur la caisse.
+    // Le visuel de B est prêt : B démarre sur la Caisse ; A est retirée de partout (règle arbitrée,
+    // docs/decisions.md « deux reprises en rafale ») : la Vitrine revient au contenu habituel.
     release(soldes);
     advance(b.deps.config.mediaConversionRecheckMs + SEC);
-    await runAll();
+    await runChecked();
     const bRow = await row(bb.id);
     expect(bRow.status).toBe("active");
-    expect(eventGroups(bRow.xiboEventId!)).toEqual([group(caisse)]);
-    // La vitrine garde A (C pas encore prête)…
-    expect(expressEventsOn(group(vitrine)).length).toBeGreaterThan(0);
-    // … mais la caisse ne doit plus montrer A en alternance avec B (règle T74, ticket point 3 : écran par écran).
+    expect(expressEventsOn(group(caisse)).map((e) => e.eventId)).toEqual([bRow.xiboEventId]);
+    expect(expressEventsOn(group(vitrine))).toEqual([]);
+    expect(b.mock.state.events.has(aEventId)).toBe(false);
+    expect(await row(a.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
+    expect((await lastJobOf(a.id)).status).toBe("succeeded");
+    expect(await row(c.id)).toMatchObject({ status: "pending", xiboEventId: null });
+    expect(await lastJobOf(c.id)).toMatchObject({ status: "waiting", error: EXPRESS_MESSAGES.mediaPreparing });
+
+    // Le visuel de C est prêt : la Vitrine ne montre que C, la Caisse toujours B seule.
+    release(ete);
+    advance(b.deps.config.mediaConversionRecheckMs + SEC);
+    await runChecked();
+    const cRow = await row(c.id);
+    expect(cRow.status).toBe("active");
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([cRow.xiboEventId]);
     expect(expressEventsOn(group(caisse)).map((e) => e.eventId)).toEqual([bRow.xiboEventId]);
   });
 
@@ -435,5 +493,160 @@ describe("T133 QA — cas limites du remplacement d'une diffusion express", () =
       expect(view.statusLabel).toBe(expressStatusLabel("stopping", locale));
       expect(view.message).not.toBe(translate(locale, "expressSync.waitingReplacement"));
     }
+  });
+
+  // ── Tour 2 : réveil à l'annulation ou à la reprise, transaction, isolation, panne du réveil ──
+
+  it("tour 2 : B annulée pendant l'attente d'un remplacement partiel : A réduite à l'écran gardé tout de suite, sans avancer l'horloge", async () => {
+    const { a, fresh, aEventId } = await replacedWhilePreparing([vitrine.id, caisse.id], [caisse.id]);
+    expect(eventGroups(aEventId)).toEqual([group(vitrine), group(caisse)].sort());
+    const frozen = offset;
+    await cancelExpressBroadcast(b.ctx.a, fresh.id, { data, now: b.deps.now() });
+    expect(await lastJobOf(a.id)).toMatchObject({ status: "waiting", runAfter: null });
+    await runChecked();
+    expect(offset).toBe(frozen);
+    expect(await row(fresh.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
+    expect(await row(a.id)).toMatchObject({ status: "active", xiboEventId: aEventId });
+    expect(eventGroups(aEventId)).toEqual([group(vitrine)]);
+    expect(expressEventsOn(group(caisse))).toEqual([]);
+    expect((await lastJobOf(a.id)).status).toBe("succeeded");
+  });
+
+  it("tour 2 : B (deux écrans) reprise sur un seul écran par C prête : A n'alterne jamais avec C", async () => {
+    const { a, fresh, aEventId } = await replacedWhilePreparing([vitrine.id, caisse.id], [vitrine.id, caisse.id]);
+    expect(await row(a.id)).toMatchObject({ status: "cancelled", cancelReason: "replaced", xiboEventId: aEventId });
+    const ready = await makeMedia("pret.jpg", b.ids.A, 1);
+    const c = (await launch([caisse.id], ready.id)).broadcast;
+    await runChecked();
+    const cRow = await row(c.id);
+    expect(cRow.status).toBe("active");
+    expect(expressEventsOn(group(caisse)).map((e) => e.eventId)).toEqual([cRow.xiboEventId]);
+    // B garde la Vitrine et se prépare encore.
+    expect(await row(fresh.id)).toMatchObject({ status: "pending", xiboEventId: null });
+  });
+
+  it("tour 2 : B reprise entièrement par C prête sur deux écrans : A retirée avant le passage de C, réveillée dans la transaction de C", async () => {
+    const { a, fresh, aEventId } = await replacedWhilePreparing([vitrine.id, caisse.id], [vitrine.id, caisse.id]);
+    const ready = await makeMedia("pret.jpg", b.ids.A, 1);
+    const frozen = offset;
+    const c = (await launch([vitrine.id, caisse.id], ready.id)).broadcast;
+    expect(await lastJobOf(a.id)).toMatchObject({ status: "waiting", runAfter: null });
+    const before = b.mock.requests().length;
+    await runChecked();
+    expect(offset).toBe(frozen);
+    expect(await row(fresh.id)).toMatchObject({ status: "cancelled", cancelReason: "replaced", xiboEventId: null });
+    const cRow = await row(c.id);
+    expect(cRow.status).toBe("active");
+    expect(b.mock.state.events.has(aEventId)).toBe(false);
+    const requests = b.mock.requests().slice(before);
+    const removed = requests.findIndex((r) => r.method === "DELETE" && r.path === `/api/schedule/${aEventId}`);
+    const created = requests.findIndex((r) => r.method === "POST" && r.path === "/api/schedule");
+    expect(removed).toBeGreaterThanOrEqual(0);
+    expect(created).toBeGreaterThan(removed);
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([cRow.xiboEventId]);
+    expect(expressEventsOn(group(caisse)).map((e) => e.eventId)).toEqual([cRow.xiboEventId]);
+  });
+
+  it("tour 2 : annulation de B dans une transaction qui échoue ensuite : rien n'est réveillé, B toujours en attente", async () => {
+    const { a, fresh, aEventId } = await replacedWhilePreparing([vitrine.id], [vitrine.id]);
+    const aDue = (await lastJobOf(a.id)).runAfter;
+    expect(aDue).not.toBeNull();
+    await expect(
+      b.handle.db.transaction(async (tx) => {
+        const inTx = createDataAccess(tx as unknown as Parameters<typeof createDataAccess>[0]);
+        await inTx.expressBroadcasts.requestCancel(b.ctx.a, fresh.id, b.deps.now());
+        throw new Error("panne après l'annulation");
+      }),
+    ).rejects.toThrow("panne après l'annulation");
+    await expect(
+      b.handle.db.transaction(async (tx) => {
+        await wakeExpressJobsWaitingFor(tx, b.ids.A, fresh.id);
+        throw new Error("panne après le réveil");
+      }),
+    ).rejects.toThrow("panne après le réveil");
+    expect((await lastJobOf(a.id)).runAfter).toEqual(aDue);
+    expect((await row(fresh.id)).status).toBe("pending");
+    await runAll();
+    expect(eventGroups(aEventId)).toEqual([group(vitrine)]);
+    expect(await lastJobOf(a.id)).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
+  });
+
+  it("tour 2 : le réveil ne touche ni la tâche d'un autre client (identifiant glissé) ni une tâche en cours (son bail)", async () => {
+    const { a, fresh } = await replacedWhilePreparing([vitrine.id], [vitrine.id]);
+    // Client B : son ancienne diffusion attend sa nouvelle ; on glisse l'identifiant de B (client A) dans sa tâche.
+    const { a: oldB } = await onAir([comptoirB.id], painB.id, { ctx: b.ctx.b });
+    advance(MIN);
+    await launch([comptoirB.id], croissantB.id, { ctx: b.ctx.b });
+    await runAll();
+    const otherJob = await lastJobOf(oldB.id);
+    expect(otherJob).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
+    const forged = [...(otherJob.payload[EXPRESS_REPLACED_BY_KEY] as string[]), fresh.id];
+    await b.handle.db
+      .update(jobs)
+      .set({ payload: { ...otherJob.payload, [EXPRESS_REPLACED_BY_KEY]: forged } })
+      .where(eq(jobs.id, otherJob.id));
+    // La tâche de A est « en cours » (bail posé dans run_after).
+    const aJob = await lastJobOf(a.id);
+    const lease = new Date(b.deps.now().getTime() + 5 * MIN);
+    await b.handle.db.update(jobs).set({ status: "running", runAfter: lease }).where(eq(jobs.id, aJob.id));
+
+    await cancelExpressBroadcast(b.ctx.a, fresh.id, { data, now: b.deps.now() });
+    await wakeExpressJobsWaitingFor(b.handle.db, b.ids.A, fresh.id);
+    const otherAfter = (await b.handle.db.select().from(jobs).where(eq(jobs.id, otherJob.id)))[0]!;
+    expect(otherAfter.runAfter).toEqual(otherJob.runAfter);
+    expect(otherAfter.status).toBe("waiting");
+    const aAfter = (await b.handle.db.select().from(jobs).where(eq(jobs.id, aJob.id)))[0]!;
+    expect(aAfter).toMatchObject({ status: "running", runAfter: lease });
+    // Même réveil demandé au nom du client B : la tâche de A (client A) n'est pas touchée non plus.
+    await b.handle.db.update(jobs).set({ status: "waiting", runAfter: lease }).where(eq(jobs.id, aJob.id));
+    await wakeExpressJobsWaitingFor(b.handle.db, b.ids.B, fresh.id);
+    expect((await b.handle.db.select().from(jobs).where(eq(jobs.id, aJob.id)))[0]!.runAfter).toEqual(lease);
+  });
+
+  it("tour 2 : le réveil lève à la fin de la tâche de B : avertissement, B reste réussie et à l'antenne, A part au délai suivant", async () => {
+    const { a, fresh, aEventId } = await replacedWhilePreparing([vitrine.id], [vitrine.id]);
+    const realDb = b.deps.db;
+    const failing = new Proxy(realDb, {
+      get(target, prop, receiver) {
+        if (prop === "update") {
+          return (table: Parameters<typeof realDb.update>[0]) => {
+            const builder = target.update(table);
+            return new Proxy(builder, {
+              get(t, p) {
+                if (p === "set") {
+                  return (values: Record<string, unknown>) => {
+                    if (Object.keys(values).length === 1 && values.runAfter === null) throw new Error("base indisponible");
+                    return t.set(values as never);
+                  };
+                }
+                const v = Reflect.get(t, p);
+                return typeof v === "function" ? v.bind(t) : v;
+              },
+            });
+          };
+        }
+        const v = Reflect.get(target, prop, receiver);
+        return typeof v === "function" ? v.bind(target) : v;
+      },
+    });
+    b.deps.db = failing;
+    try {
+      release(soldes);
+      advance(b.deps.config.mediaConversionRecheckMs + SEC);
+      await runAll();
+    } finally {
+      b.deps.db = realDb;
+    }
+    const freshJob = await lastJobOf(fresh.id);
+    expect(freshJob.status).toBe("succeeded");
+    expect((await row(fresh.id)).status).toBe("active");
+    expect(b.logs.some((l) => l.level === "warn" && l.message.includes(freshJob.id) && l.message.includes("base indisponible"))).toBe(true);
+    // Pas réveillée : A encore là jusqu'à sa revérification, puis retirée.
+    expect(await lastJobOf(a.id)).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
+    expect(b.mock.state.events.has(aEventId)).toBe(true);
+    advance(b.deps.config.waitingRecheckMs + SEC);
+    await runAll();
+    expect(b.mock.state.events.has(aEventId)).toBe(false);
+    expect((await lastJobOf(a.id)).status).toBe("succeeded");
   });
 });

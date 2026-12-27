@@ -41,12 +41,14 @@
 // retirée (jamais lancée), même si sa tâche était déjà en file.
 //
 // T133 : une diffusion reprise (en partie ou partout) reste sur les écrans
-// repris tant qu'une diffusion qui les lui a repris (`replacedBy` du payload)
-// est encore « en attente », commencée, avec son visuel en préparation dans
-// Xibo, et dans son plafond d'attente (`replacementWaitLimitMs`) : la tâche rend la main (« en attente »,
-// `waitForReplacement`) au lieu de la retirer, et est réveillée dès que la
-// tâche de la nouvelle finit (`wakeReplacedJobs`). Client désactivé, fin
-// passée, arrêt demandé : retrait sans attendre.
+// repris tant que TOUTES les diffusions vivantes qui les lui ont repris
+// (`replacedBy` du payload, reprises en chaîne comprises) sont encore « en
+// attente », commencées, avec leur visuel en préparation dans Xibo, dans leur
+// plafond (`replacementWaitLimitMs`) : la tâche rend la main (« en attente »,
+// `waitForReplacement`) au lieu de la retirer. Une seule à l'antenne ou prête
+// suffit à la retirer (T74). Réveillée dès que la tâche d'une d'elles finit
+// (`wakeReplacedJobs`), ou qu'une d'elles est annulée ou reprise. Client
+// désactivé, fin passée, arrêt demandé : retrait sans attendre.
 //
 // Fin naturelle : `scheduleExpressCleanups` (appelée par la boucle du worker
 // après chaque synchro) crée une tâche quand la fin d'une diffusion est passée.

@@ -285,6 +285,36 @@ describe("T133 — l'ancienne diffusion reste à l'écran tant que la nouvelle n
     expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([thirdRow.xiboEventId]);
   });
 
+  it("la nouvelle (en préparation, deux écrans) reprise sur un seul écran par une troisième prête : l'ancienne part avant son passage, jamais deux passages express", async () => {
+    const a = await launch([vitrine.id], promo.id);
+    await runAll();
+    const aEventId = (await row(a.broadcast.id)).xiboEventId!;
+    advance(MIN);
+    const fresh = (await launch([vitrine.id, caisse.id], soldes.id)).broadcast;
+    await runAll();
+    expect((await lastJobOf(a.broadcast.id))).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
+    const ready = await makeMedia("pret.jpg", b.ids.A, 1);
+    const before = b.mock.requests().length;
+    const third = (await launch([vitrine.id], ready.id)).broadcast;
+    // La nouvelle garde la caisse (toujours « en attente ») ; l'ancienne connaît aussi la troisième.
+    expect((await row(fresh.id)).status).toBe("pending");
+    const waiting = await lastJobOf(a.broadcast.id);
+    expect(waiting.payload[EXPRESS_REPLACED_BY_KEY]).toEqual([fresh.id, third.id]);
+    expect(waiting.runAfter).toBeNull();
+    while (await runNextJob(b.deps, JOB_HANDLERS)) {
+      expect(expressEventsOn(group(vitrine)).length).toBeLessThanOrEqual(1);
+    }
+    const thirdRow = await row(third.id);
+    expect(thirdRow.status).toBe("active");
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([thirdRow.xiboEventId]);
+    expect(b.mock.state.events.has(aEventId)).toBe(false);
+    const requests = b.mock.requests().slice(before);
+    const removed = requests.findIndex((r) => r.method === "DELETE" && r.path === `/api/schedule/${aEventId}`);
+    const created = requests.findIndex((r) => r.method === "POST" && r.path === "/api/schedule");
+    expect(removed).toBeGreaterThanOrEqual(0);
+    expect(created).toBeGreaterThan(removed);
+  });
+
   it("une nouvelle en préparation sur un écran, puis une autre prête sur l'autre : l'ancienne part avant, jamais deux passages express sur cet écran", async () => {
     const { a, fresh, aEventId } = await replacedWhilePreparing([vitrine.id, caisse.id], [caisse.id]);
     expect((await lastJobOf(a.id)).status).toBe("waiting");
