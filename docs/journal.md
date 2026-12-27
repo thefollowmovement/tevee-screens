@@ -2,6 +2,22 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-27 18:05 — Session automatique
+- Point de départ : aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section de remarques « T102d3 — reprises » (quatre petits points encore vrais, tous dans nos tests → **T141**) et repris le trou noté dans « T137 — reprises » (→ **T140**).
+- Tickets fusionnés (2), chacun en 1 tour :
+  - **T140** (commit de fusion 71611315). Rien ne change pour les commerçants : c'est un outil de nos tests. Il vérifie que la base de données retrouve les tâches d'une diffusion express par leur index rapide, sans relire toutes les tâches du client. Il ne voyait pas un cas : l'index de la diffusion utilisé seulement pour « le client », la diffusion étant comparée après coup (même travail lent qu'une lecture complète). Ce cas est maintenant signalé. Aucune vraie requête de l'application n'est concernée (toutes restent vertes). La QA a reproduit le cas sur de vrais plans de la base, ajouté 47 cas et glissé 10 défauts exprès : tous vus.
+  - **T141** (commit de fusion 05c6530b). Rien ne change pour les commerçants : nos tests vérifient maintenant aussi les messages d'erreur tels que le code les écrit aujourd'hui (avec l'espace insécable avant « : »), à côté des anciens textes déjà en base ; un message de plus (« Envoi de fichier impossible en … ») est vérifié au caractère près ; deux commentaires corrigés. La QA a ajouté 102 cas (dont : aucun mot technique « Xibo », chemin ou code d'erreur montré au commerçant, en français et en anglais) et glissé 17 défauts exprès dans l'application : tous vus.
+- Contrôles faits par moi avant les fusions : relecteur **approuvé** et QA **validée** pour les deux. Suite complète verte sur les deux tickets réunis (1 093 fichiers, 20 317 tests, avec le vrai ffmpeg) ; tests ajoutés par la QA, architecture, hygiène et scripts e2e (30 fichiers) verts ; lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T140 : trois tests témoins écrits à la main décrivaient l'index de la diffusion sans condition ; ils reçoivent une condition sur la diffusion (ce qu'ils voulaient tester). Le relecteur a vérifié que ce n'est pas un affaiblissement.
+  - (Chef) Sections « T102d3 — reprises » et « T137 — reprises » (point de la QA et du relecteur) marquées « reprises par T141 / T140 ». Remarques non bloquantes dans les nouvelles sections « T140 — reprises » et « T141 — reprises ».
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. T140 : rien (outil de test seulement, aucun appel à Xibo).
+  2. T141 : rien (tests et commentaires seulement, rien ne change à l'écran).
+- Prochain ticket : aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T102d2 — reprises » (puis T102d1, T102c2…).
+
 ## 2026-12-27 15:05 — Session automatique
 - Point de départ : aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié trois sections de remarques sur les espaces insécables (« T100b », « T101a » et « T101b — reprises ») : presque tout avait déjà été réglé par T101a, T101b et T102 ; les petits points encore vrais, tous dans nos tests, → **T139**.
 - Tickets fusionnés (1) :
