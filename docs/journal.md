@@ -2,6 +2,22 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-27 21:05 — Session automatique
+- Point de départ : aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié trois sections de remarques : « T102d2 », « T102d1 » et « T102c2 — reprises ». Un vrai petit défaut encore présent dans le worker → **T142** ; quelques trous dans nos tests → **T143** ; le reste était déjà réglé ou n'est pas un défaut (écrit dans le backlog).
+- Tickets fusionnés (2), chacun en 1 tour :
+  - **T142** (commit de fusion 9ace0033). Alertes de l'équipe Tevee « sauvegardes en retard » et « écart avec Xibo » : quand la cause change, le worker réécrit le texte de l'alerte ouverte (sans nouvel e-mail). Un ancien texte qui mélangeait deux sortes d'espace (par exemple un nom d'écran qui contient déjà une espace insécable) était pris pour un texte différent : l'alerte était réécrite une fois pour rien, avec une ligne « cause changée » fausse dans le journal du worker. La comparaison est maintenant faite par la base sans tenir compte de la sorte d'espace. Un vrai changement de cause réécrit toujours l'alerte ; rien ne change pour les commerçants, et chaque client ne voit toujours que ses alertes. La QA a ajouté 18 cas (caractères spéciaux, textes très longs, alerte qui change de client pendant que Xibo répond lentement…), resserré deux anciens tests et glissé 12 défauts exprès : tous vus.
+  - **T143** (commit de fusion 91001f72). Rien ne change pour les commerçants : ce sont nos tests. Les messages des commandes de sauvegarde et de restauration (`npm run backup`, `npm run restore`) et le refus des données de démonstration sur une vraie base sont maintenant vérifiés au caractère près (espaces insécables comprises), en provoquant vraiment chaque situation. Un test d'espaces de la connexion ne peut plus oublier un fichier qui porterait le nom d'une aide aux tests. La QA a ajouté une trentaine de messages vérifiés et glissé 12 défauts exprès : tous vus.
+- Contrôles faits par moi avant les fusions : relecteur **approuvé** et QA **validée** pour les deux. Suite complète verte sur les deux tickets réunis (1 098 fichiers, 20 494 tests, avec le vrai ffmpeg) ; tests ajoutés ensuite par la QA, architecture, hygiène et scripts e2e (32 fichiers) verts ; lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T142 : la nouvelle comparaison ignore la sorte d'espace partout dans le texte (pas seulement avant « ; : ? ! »), comme le reste de l'application ; accepté par le relecteur (le texte gardé s'affiche pareil).
+  - (Chef) Sections « T102d2 », « T102d1 » et « T102c2 — reprises » marquées « reprises par T142 / T143 » avec ce qui reste (rien de bloquant). Remarques non bloquantes dans les nouvelles sections « T142 — reprises » et « T143 — reprises ».
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. T142 : rien côté Xibo. Sur le serveur, une seule commande : dans `psql`, connecté à la base de l'application, taper `SHOW server_encoding;` : la réponse doit être `UTF8` (sinon, me le dire : la nouvelle comparaison des alertes en dépend).
+  2. T143 (facultatif) : sur une machine de test, lancer `npm run restore -- <dossier de sauvegarde> --force-postgres` vers une base vide, appuyer sur Ctrl+C pendant la restauration, et vérifier que la ligne « Échec de la restauration : commande interrompue… » s'affiche lisiblement.
+- Prochain ticket : aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T102c1 — reprises » (puis T102b, T102a…).
+
 ## 2026-12-27 18:05 — Session automatique
 - Point de départ : aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié la section de remarques « T102d3 — reprises » (quatre petits points encore vrais, tous dans nos tests → **T141**) et repris le trou noté dans « T137 — reprises » (→ **T140**).
 - Tickets fusionnés (2), chacun en 1 tour :
