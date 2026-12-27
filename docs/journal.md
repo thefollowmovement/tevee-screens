@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-27 12:05 — Session automatique
+- Point de départ : aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié deux sections de remarques :
+  - « T99a et T99b — reprises » : le point du banc de test lent était déjà réglé (T136) ; les trois petits points encore vrais sur nos outils de test → **T137**.
+  - « T100a — reprises » : les textes du worker et des dictionnaires avaient déjà les bonnes espaces (T100b) ; deux points n'étaient pas des défauts ; le seul point encore vrai → **T138**.
+- Tickets fusionnés (2) :
+  - **T137** (commit de fusion 3b7c1cd2), en 2 tours. Rien ne change pour les commerçants : ce sont nos outils de test. (1) Le test qui vérifie que la base de données lit bien les diffusions express par leur index rapide repère maintenant plus de façons de « tricher » (comparaison faite après coup dans une jointure, une sous-requête ou une requête intermédiaire). (2) Un commentaire périmé corrigé. (3) Le script qui remplit les données des parcours automatiques ne s'arrête plus en silence quand un dossier du même nom est à côté de lui.
+    - Tour 1 : la règle brute faisait rougir une vraie requête du worker (les nouveaux essais de retrait d'une diffusion express, qui partent exprès des tâches en échec, peu nombreuses). J'ai décidé que ce cas reste permis : seule une lecture large de toutes les tâches est refusée. Écrit dans `docs/decisions.md` (T137).
+    - Tour 2 : un test ajouté par la QA ne passait pas le contrôle des types ; une ligne ajoutée à un type partagé. La QA a ajouté 51 cas et glissé 21 défauts exprès : tous vus.
+  - **T138** (commit de fusion cb82d54d), en 1 tour. Page « Écarts avec Xibo » (équipe Tevee seulement), bouton « Revérifier » : si la raison d'échec enregistrée se réduisait au seul début « Vérification impossible : », la page affichait « Vérification impossible : Vérification impossible : ». Elle affiche maintenant « Vérification impossible pour le moment : réessayez dans quelques minutes. ». Une raison vide garde « Xibo n'a pas répondu » (comme avant, deux anciens tests le demandent). La QA a ajouté 31 cas (dont le parcours complet worker → page, et l'isolation entre clients) et glissé 10 défauts : tous vus.
+- Contrôles faits par moi avant les fusions : relecteur **approuvé** et QA **validée** pour les deux. Suite complète verte sur les deux tickets réunis (1 085 fichiers, 20 123 tests, avec le vrai ffmpeg) ; les tests ajoutés ensuite par la QA et ceux touchés au tour 2, avec les tests d'architecture et d'hygiène (36 fichiers), verts ; lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T137 : `jobs_status_idx` (tâches en échec) et `jobs_express_active_idx` (tâches actives) restent des lectures permises avant une comparaison sur la diffusion ; seules `jobs_client_id_idx`, `jobs_type_client_idx` et la lecture complète de la table sont refusées.
+  - (Chef) T138 : une raison vide garde le message « Xibo n'a pas répondu » (pas de changement de comportement voulu par d'anciens tests).
+  - Remarques non bloquantes dans les sections « T137 — reprises » (dont un trou trouvé par la QA, à mettre en ticket : l'index des diffusions lu seulement par le client n'est pas vu) et « T138 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. T137 : rien (outils de test seulement).
+  2. T138 (facultatif) : couper l'accès à Xibo, cliquer « Revérifier » sur un écran de la page « Écarts avec Xibo » : le message « Vérification impossible : Xibo n'a pas répondu, réessayez dans quelques minutes. » doit apparaître une seule fois. Même chose avec l'admin en anglais.
+- Prochain ticket : aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T100b — reprises ».
+
 ## 2026-12-27 09:05 — Session automatique
 - Point de départ : finir **T135** (accepté à la session d'avant, vérification complète coupée en route). Ensuite plus aucun ticket « À faire » éligible : j'ai trié les sections de remarques « T95 », « T14zd et T14ze », « T14zf et T14zg », « T96a et T96b », « T97a et T97b » (tout était déjà réglé par des tickets suivants, sauf les points qui attendent votre décision sur `--locale`) et « T98a et T98b » (un point encore vrai → **T136**).
 - Tickets fusionnés (2) :
