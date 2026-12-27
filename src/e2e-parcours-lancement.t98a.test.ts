@@ -4,7 +4,7 @@
 // commande) : il ne faisait rien et sortait avec le code 0.
 //
 // Pour ne rien écrire, chaque lancement reçoit une base qui n'est pas PGlite :
-// `main()` refuse aussitôt (« Refusé : base PGlite uniquement. », code 1).
+// `main()` refuse aussitôt (« Refusé\u00a0: base PGlite uniquement. », code 1).
 // Ce refus prouve que `main()` est bien parti.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";

@@ -14,7 +14,7 @@
 //   prouveraient rien).
 //
 // Comme le test du développeur : base factice qui n'est pas PGlite, donc
-// main() refuse aussitôt (« Refusé : base PGlite uniquement. », code 1) sans
+// main() refuse aussitôt (« Refusé\u00a0: base PGlite uniquement. », code 1) sans
 // rien écrire. Ce refus prouve que main() est parti. Aucun réseau.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
