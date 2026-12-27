@@ -5,10 +5,9 @@
 // erreur de la tâche) au lieu d'un `undefined`.
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { nextId } from "../../mock-xibo/state";
 import { createDataAccess, type DataAccess } from "@/server/auth";
 import { createCampaign } from "@/server/campaigns/service";
-import { media, screens } from "@/server/db/schema";
+import { screens } from "@/server/db/schema";
 import { XiboError } from "@/server/xibo";
 import { assignScreen } from "@/server/screens/assignment";
 import { campaignEventId } from "@/test-utils/campaign-on-screen";
@@ -21,7 +20,7 @@ const SLOW_RESPONSES = 4;
 
 let b: Bench | undefined;
 let data: DataAccess;
-const { runAll } = expressWorkerHelpers(() => b!, () => data);
+const { runAll, makeMedia } = expressWorkerHelpers(() => b!, () => data);
 
 afterEach(async () => {
   await b?.close();
@@ -37,16 +36,7 @@ async function setup(xiboTimeoutMs?: number) {
   await db.update(screens).set({ clientId: null }).where(eq(screens.id, b.ids.screen1));
   await assignScreen(b.ctx.admin, b.ids.screen1, b.ids.A, "Vitrine", { data, storageDir: b.deps.config.storageDir });
   await runAll();
-  const id = nextId(b.mock.state, "media");
-  b.mock.state.media.set(id, {
-    mediaId: id, name: "tevee-media-A", mediaType: "image", storedAs: `${id}.bin`, fileName: "promo.png", fileSize: 10,
-    duration: 10, retired: 0, folderId: 1, tags: null, contentType: "image/png", bytes: new Uint8Array([1]),
-  });
-  const [row] = await db
-    .insert(media)
-    .values({ clientId: b.ids.A, name: "Promo", type: "image", sizeBytes: 10, mimeType: "image/png", xiboMediaId: id })
-    .returning();
-  return row!.id;
+  return makeMedia(b.ids.A, "Promo");
 }
 
 /** Crée une campagne, rend les 4 réponses suivantes du Xibo simulé lentes, lance les tâches. */

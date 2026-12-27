@@ -12,7 +12,9 @@ import { campaignXiboEvents, jobs } from "@/server/db/schema";
 /**
  * Numéro Xibo du passage de la campagne `campaignId`. Échoue avec un message
  * clair si la dernière tâche `sync_campaign` de la campagne n'a pas réussi, ou
- * si aucun passage n'est enregistré.
+ * si aucun passage n'est enregistré. À appeler juste après la création de la
+ * campagne et `runAll()` : seule compte la tâche la plus récente de la campagne
+ * (départagée par `id` si deux tâches ont le même `createdAt`).
  */
 export async function campaignEventId(db: Database, campaignId: string): Promise<number> {
   const [job] = await db
