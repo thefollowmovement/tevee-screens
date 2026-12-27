@@ -917,6 +917,8 @@ export const en: Dictionary = {
   "expressSync.screenNotReady": "A screen in this broadcast is no longer ready: the Tevee team is finishing its setup.",
   "expressSync.requestedAgain": "New request on this broadcast: update in progress.",
   "expressSync.mediaPreparing": "Your design is being prepared; the broadcast will start as soon as it's ready.",
+  "expressSync.waitingReplacement": "Stays on screen until the new broadcast starts.",
+  "expressSync.waitingReplacementStep": "Waiting for the new broadcast",
   "expressSync.mediaTooLarge":
     "Your design is too large to show on the screens: choose a smaller image and start a new broadcast.",
   "expressSync.mediaPreparingTimeout":

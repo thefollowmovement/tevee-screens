@@ -61,8 +61,19 @@ export type JobOutcome =
    * Rien n'est en échec, mais il faut attendre (ex. écran hors ligne) ; revérifié plus tard.
    * `payloadKey` (T54) : cette seule clé du payload est remplacée, dans la même
    * écriture que le passage « en attente » (changement de file atomique).
+   * `recheckNowIfPayloadChanged` (T135) : si `payload[key]` ne vaut plus
+   * `value` (une demande est arrivée pendant le passage), la tâche est revue
+   * tout de suite (`run_after` = maintenant) au lieu d'attendre `retryInMs`.
+   * Comparaison faite dans la même écriture (atomique). Même précaution que
+   * `onlyIfPayload` : `payload[key]` ne doit jamais valoir un JSON `null`.
    */
-  | { status: "waiting"; message: string; retryInMs?: number; payloadKey?: { key: string; value: unknown } }
+  | {
+      status: "waiting";
+      message: string;
+      retryInMs?: number;
+      payloadKey?: { key: string; value: unknown };
+      recheckNowIfPayloadChanged?: { key: string; value: unknown };
+    }
   /**
    * Échec définitif décidé par le handler, avec un message lisible. `alert: false` :
    * arrêt voulu par l'équipe Tevee (ex. client désactivé), donc sans alerte.
@@ -140,6 +151,12 @@ export interface JobHandler {
 export type JobHandlers = Partial<Record<JobType, JobHandler>>;
 
 const ACTIVE = ["pending", "waiting", "running"] as const;
+
+/** `payload[key]` vaut toujours `value` (valeur nulle ou absente : clé absente). */
+function payloadUnchanged({ key, value }: { key: string; value: unknown }): SQL {
+  const expected = value === undefined || value === null ? null : JSON.stringify(value);
+  return sql`(${jobs.payload} -> ${key}::text) IS NOT DISTINCT FROM ${expected}::jsonb`;
+}
 
 export const INTERRUPTED_TOO_OFTEN =
   "La tâche a été interrompue plusieurs fois\u00a0; vérifier dans Xibo avant de la relancer.";
@@ -364,9 +381,7 @@ export async function runNextJob(
   const succeed = async (onlyIf?: Extract<JobOutcome, { status: "succeeded" }>["onlyIfPayload"]) => {
     const patch = { status: "succeeded" as const, error: null, resultUncertain: false, finishedAt: deps.now(), runAfter: null };
     if (onlyIf) {
-      const expected = onlyIf.value === undefined || onlyIf.value === null ? null : JSON.stringify(onlyIf.value);
-      const unchanged = sql`(${jobs.payload} -> ${onlyIf.key}::text) IS NOT DISTINCT FROM ${expected}::jsonb`;
-      if (!(await writeIf(patch, unchanged))) {
+      if (!(await writeIf(patch, payloadUnchanged(onlyIf)))) {
         // Condition fausse (ou bail perdu : `write` le détecte) : la tâche est reprise tout de suite.
         await write({ status: "pending", error: onlyIf.requeueMessage, runAfter: deps.now() });
         return;
@@ -430,14 +445,18 @@ export async function runNextJob(
     } else if (outcome.status === "requeue") {
       await write({ status: "pending", error: outcome.message, runAfter: now });
     } else if (outcome.status === "waiting") {
-      const { payloadKey } = outcome;
+      const { payloadKey, recheckNowIfPayloadChanged: guard } = outcome;
+      const later = new Date(now.getTime() + (outcome.retryInMs ?? deps.config.waitingRecheckMs));
       await write({
         ...(payloadKey && {
           payload: sql`${jobs.payload} || jsonb_build_object(${payloadKey.key}::text, ${JSON.stringify(payloadKey.value)}::jsonb)`,
         }),
         status: "waiting",
         error: outcome.message,
-        runAfter: new Date(now.getTime() + (outcome.retryInMs ?? deps.config.waitingRecheckMs)),
+        // T135 : demande arrivée pendant le passage (payload d'avant l'écriture) → revue tout de suite.
+        runAfter: guard
+          ? sql`(CASE WHEN ${payloadUnchanged(guard)} THEN ${later.toISOString()}::timestamptz ELSE ${now.toISOString()}::timestamptz END)`
+          : later,
       });
     } else {
       await fail(outcome.message, false, undefined, outcome.alert !== false);
