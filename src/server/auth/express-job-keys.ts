@@ -54,6 +54,25 @@ export const EXPRESS_REPLACED_BY_KEY = "replacedBy";
 export const EXPRESS_WAITING_REPLACEMENT = translate("fr", "expressSync.waitingReplacement");
 
 /**
+ * T133 / T135 : seule expression qui ajoute la diffusion `by` au `replacedBy`
+ * du payload d'une tâche (`jsonb_build_object` à concaténer au payload, dans
+ * un `UPDATE` de `jobs`). Partagée par la demande sur la tâche de la diffusion
+ * reprise (`requestExpressSync`) et par l'ajout aux tâches qui attendent une
+ * diffusion reprise (`wakeExpressJobsWaitingFor`). Valeur absente ou abîmée
+ * (pas un tableau) : repart d'un tableau vide (jamais `null`, qui effacerait
+ * la liste) ; `by` déjà présente : liste inchangée (pas de doublon).
+ */
+export function replacedByWith(by: string): SQL {
+  const current = sql`(${jobs.payload} -> ${EXPRESS_REPLACED_BY_KEY}::text)`;
+  const list = sql`(CASE WHEN jsonb_typeof(${current}) = 'array' THEN ${current} ELSE '[]'::jsonb END)`;
+  const added = sql`jsonb_build_array(${by}::text)`;
+  return sql`jsonb_build_object(${EXPRESS_REPLACED_BY_KEY}::text, (CASE WHEN ${list} @> ${added} THEN ${list} ELSE ${list} || ${added} END))`;
+}
+
+/** T133 : tâche qui attend la diffusion qui la remplace (« en attente » avec le texte d'attente). */
+const waitingForReplacement = sql`(${jobs.status} = 'waiting' AND ${jobs.error} = ${EXPRESS_WAITING_REPLACEMENT})`;
+
+/**
  * T133 : réveille (`run_after` effacé) les tâches `sync_express` du client
  * `clientId` qui attendent la diffusion `broadcastId` (texte d'attente,
  * `replacedBy` qui la contient). Seulement des tâches « en attente », jamais
@@ -63,6 +82,11 @@ export const EXPRESS_WAITING_REPLACEMENT = translate("fr", "expressSync.waitingR
  * `addReplacedBy` : diffusion plus récente qui reprend des écrans à
  * `broadcastId` ; ajoutée au `replacedBy` de ces tâches (elles la voient
  * aussi : prête ou à l'antenne, l'ancienne part avant son passage).
+ * T135 : avec `addReplacedBy`, l'ajout vise aussi les tâches « à faire »
+ * (`pending`, pas encore passées : la reprise de l'ancienne vient d'avoir
+ * lieu) dont le `replacedBy` contient `broadcastId` ; leur `run_after` (délai
+ * d'un nouvel essai) n'est pas touché, seul celui des tâches « en attente »
+ * est effacé. Toujours jamais une tâche en cours (ni `run_after` ni payload).
  */
 export async function wakeExpressJobsWaitingFor(
   db: Executor,
@@ -70,21 +94,23 @@ export async function wakeExpressJobsWaitingFor(
   broadcastId: string,
   addReplacedBy?: string,
 ): Promise<void> {
-  const current = sql`(${jobs.payload} -> ${EXPRESS_REPLACED_BY_KEY}::text)`;
   await db
     .update(jobs)
-    .set({
-      runAfter: null,
-      ...(addReplacedBy !== undefined && {
-        payload: sql`${jobs.payload} || jsonb_build_object(${EXPRESS_REPLACED_BY_KEY}::text, ${current} || jsonb_build_array(${addReplacedBy}::text))`,
-      }),
-    })
+    .set(
+      addReplacedBy === undefined
+        ? { runAfter: null }
+        : {
+            runAfter: sql`(CASE WHEN ${waitingForReplacement} THEN NULL ELSE ${jobs.runAfter} END)`,
+            payload: sql`${jobs.payload} || ${replacedByWith(addReplacedBy)}`,
+          },
+    )
     .where(
       and(
         eq(jobs.type, "sync_express"),
         eq(jobs.clientId, clientId),
-        eq(jobs.status, "waiting"),
-        eq(jobs.error, EXPRESS_WAITING_REPLACEMENT),
+        addReplacedBy === undefined
+          ? waitingForReplacement
+          : sql`(${jobs.status} = 'pending' OR ${waitingForReplacement})`,
         sql`(${jobs.payload} -> ${EXPRESS_REPLACED_BY_KEY}::text) @> jsonb_build_array(${broadcastId}::text)`,
       ),
     );

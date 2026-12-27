@@ -521,4 +521,120 @@ describe("T133 — l'ancienne diffusion reste à l'écran tant que la nouvelle n
     expect(b.mock.state.events.has(aEventId)).toBe(false);
     expect((await row(a.id)).xiboEventId).toBeNull();
   });
+
+  // ── T135 : la reprise de B par C atteint aussi la tâche de A pas encore passée (« à faire ») ──
+
+  /** A à l'antenne sur la Vitrine ; une minute plus tard, B (visuel en préparation) sur la Vitrine et la Caisse, sans passage du worker. */
+  async function replacedNotYetRun() {
+    const a = (await launch([vitrine.id], promo.id)).broadcast;
+    await runAll();
+    const aEventId = (await row(a.id)).xiboEventId!;
+    expect(aEventId).not.toBeNull();
+    advance(MIN);
+    const bb = (await launch([vitrine.id, caisse.id], soldes.id)).broadcast;
+    const aJob = await lastJobOf(a.id);
+    expect(aJob.status).toBe("pending");
+    expect(aJob.payload[EXPRESS_REPLACED_BY_KEY]).toEqual([bb.id]);
+    return { a, bb, aEventId, aJob };
+  }
+
+  it("T135 : B (en préparation, deux écrans) puis C (prête) sur la Vitrine coup sur coup, sans passage du worker : A retirée avant le passage de C, jamais deux passages express sur la Vitrine", async () => {
+    const { a, bb, aEventId } = await replacedNotYetRun();
+    const ready = await makeMedia("pret.jpg", b.ids.A, 1);
+    const before = b.mock.requests().length;
+    advance(5 * SEC); // Tâches créées à des instants distincts (ordre de la file).
+    const c = (await launch([vitrine.id], ready.id)).broadcast;
+    // La tâche de A, pas encore passée, connaît C ; son run_after n'est pas touché.
+    const aJob = await lastJobOf(a.id);
+    expect(aJob.status).toBe("pending");
+    expect(aJob.payload[EXPRESS_REPLACED_BY_KEY]).toEqual([bb.id, c.id]);
+    expect(aJob.runAfter).toBeNull();
+    while (await runNextJob(b.deps, JOB_HANDLERS)) {
+      expect(expressEventsOn(group(vitrine)).length).toBeLessThanOrEqual(1);
+    }
+    const cRow = await row(c.id);
+    expect(cRow.status).toBe("active");
+    expect(b.mock.state.events.has(aEventId)).toBe(false);
+    expect(await row(a.id)).toMatchObject({ status: "cancelled", xiboEventId: null });
+    expect((await lastJobOf(a.id)).status).toBe("succeeded");
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([cRow.xiboEventId]);
+    const requests = b.mock.requests().slice(before);
+    const removed = requests.findIndex((r) => r.method === "DELETE" && r.path === `/api/schedule/${aEventId}`);
+    const created = requests.findIndex((r) => r.method === "POST" && r.path === "/api/schedule");
+    expect(removed).toBeGreaterThanOrEqual(0);
+    expect(created).toBeGreaterThan(removed);
+    // B garde la Caisse et se prépare encore.
+    expect(await row(bb.id)).toMatchObject({ status: "pending", xiboEventId: null });
+  });
+
+  it("T135 : B puis C (en préparation) sur la Vitrine coup sur coup : A reste sur la Vitrine pendant l'attente, puis C seule dès qu'elle démarre", async () => {
+    const { a, bb, aEventId } = await replacedNotYetRun();
+    const ete = await makeMedia("ete.jpg", b.ids.A, 0);
+    advance(5 * SEC);
+    const c = (await launch([vitrine.id], ete.id)).broadcast;
+    expect((await lastJobOf(a.id)).payload[EXPRESS_REPLACED_BY_KEY]).toEqual([bb.id, c.id]);
+    await runAll();
+    // A n'est pas retirée tout de suite : elle attend C (et B, qui garde la Caisse).
+    expect(await lastJobOf(a.id)).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([aEventId]);
+    expect(await row(c.id)).toMatchObject({ status: "pending", xiboEventId: null });
+
+    release(ete);
+    advance(b.deps.config.mediaConversionRecheckMs + SEC);
+    // Au démarrage de C, les deux passages se superposent le temps d'un passage du worker (choisi par T133).
+    let overlaps = 0;
+    while (await runNextJob(b.deps, JOB_HANDLERS)) {
+      const onVitrine = expressEventsOn(group(vitrine)).length;
+      expect(onVitrine).toBeLessThanOrEqual(2);
+      overlaps = onVitrine === 2 ? overlaps + 1 : 0;
+      expect(overlaps).toBeLessThanOrEqual(1);
+    }
+    const cRow = await row(c.id);
+    expect(cRow.status).toBe("active");
+    expect(b.mock.state.events.has(aEventId)).toBe(false);
+    expect(expressEventsOn(group(vitrine)).map((e) => e.eventId)).toEqual([cRow.xiboEventId]);
+    expect((await lastJobOf(a.id)).status).toBe("succeeded");
+  });
+
+  it("T135 : une tâche de A en cours pendant la reprise de B par C n'est pas modifiée (ni run_after, son bail, ni payload)", async () => {
+    const { bb, aJob } = await replacedNotYetRun();
+    const lease = new Date(b.deps.now().getTime() + 5 * MIN);
+    await b.handle.db.update(jobs).set({ status: "running", runAfter: lease }).where(eq(jobs.id, aJob.id));
+    const ready = await makeMedia("pret.jpg", b.ids.A, 1);
+    const c = (await launch([vitrine.id], ready.id)).broadcast;
+    const after = (await b.handle.db.select().from(jobs).where(eq(jobs.id, aJob.id)))[0]!;
+    expect(after).toMatchObject({ status: "running", runAfter: lease });
+    expect(after.payload).toEqual(aJob.payload);
+    // La reprise elle-même a bien eu lieu : la tâche de B connaît C.
+    expect((await lastJobOf(bb.id)).payload[EXPRESS_REPLACED_BY_KEY]).toEqual([c.id]);
+  });
+
+  it("T135 : isolation — une tâche « à faire » d'un autre client dont le replacedBy contient B n'est pas touchée", async () => {
+    const oldB = (await launch([comptoirB.id], painB.id, { ctx: b.ctx.b })).broadcast;
+    await runAll();
+    const { a, bb } = await replacedNotYetRun();
+    const due = new Date(b.deps.now().getTime() + HOUR);
+    const forgedPayload = { broadcastId: oldB.id, syncRequests: 0, [EXPRESS_REPLACED_BY_KEY]: [bb.id] };
+    const [forged] = await b.handle.db
+      .insert(jobs)
+      .values({ type: "sync_express", clientId: b.ids.B, createdByRole: "system", runAfter: due, payload: forgedPayload })
+      .returning();
+    const ready = await makeMedia("pret.jpg", b.ids.A, 1);
+    const c = (await launch([vitrine.id], ready.id)).broadcast;
+    const after = (await b.handle.db.select().from(jobs).where(eq(jobs.id, forged!.id)))[0]!;
+    expect(after).toMatchObject({ status: "pending", runAfter: due });
+    expect(after.payload).toEqual(forgedPayload);
+    // Chez le client A, la tâche de A connaît bien C.
+    expect((await lastJobOf(a.id)).payload[EXPRESS_REPLACED_BY_KEY]).toEqual([bb.id, c.id]);
+  });
+
+  it("T135 : C reprend à la fois A et B : C n'apparaît qu'une fois dans le replacedBy de A", async () => {
+    const { a, fresh: bb } = await replacedWhilePreparing([vitrine.id, caisse.id], [vitrine.id]);
+    expect(await lastJobOf(a.id)).toMatchObject({ status: "waiting", error: EXPRESS_WAITING_REPLACEMENT });
+    const ready = await makeMedia("pret.jpg", b.ids.A, 1);
+    const c = (await launch([vitrine.id, caisse.id], ready.id)).broadcast;
+    const aJob = await lastJobOf(a.id);
+    expect(aJob.payload[EXPRESS_REPLACED_BY_KEY]).toEqual([bb.id, c.id]);
+    expect(aJob.runAfter).toBeNull();
+  });
 });
