@@ -581,7 +581,7 @@ export const adminFr = {
   "admin.check.notReady":
     "Vérification non faite\u00a0: l'écran n'est pas prêt dans Xibo ou n'est plus attribué à ce client.",
   "admin.check.partial":
-    "Revérifié {when}\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée (dernière publication en échec ou élément manquant). {rest}",
+    "Revérifié {when}\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée (dernière publication ou mise à jour d'une campagne en échec, ou élément manquant). {rest}",
   "admin.check.partialClean": "Aucun écart sur la partie comparée.",
   "admin.check.partialDrifts.one": "{count} écart toujours présent.",
   "admin.check.partialDrifts.other": "{count} écarts toujours présents.",

@@ -389,7 +389,9 @@ describe("noms", () => {
     expect(alone.result).toEqual(PARTIAL);
     expect(alone.state).toBe("partial");
     expect(alone.fr).not.toContain("« »");
-    expect(alone.fr).not.toContain("campagne");
+    // T132 : la phrase « partielle » cite « mise à jour d'une campagne » ; aucune
+    // phrase de campagne arrêtée après elle (texte exact jusqu'au bout).
+    expect(alone.fr).toMatch(/^Revérifié .+\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication ou mise à jour d'une campagne en échec, ou élément manquant\)\. Aucun écart sur la partie comparée\.$/);
     expect(alone.en).not.toContain("Campaign");
 
     await b.handle.db.update(campaigns).set({ name: "   " }).where(eq(campaigns.id, empty));
@@ -468,8 +470,10 @@ describe("ancien résultat en base, lecture prudente", () => {
     const old = { outcome: "checked", drifts: 0, partial: true };
     expect(parseReconcileResult(job(old).payload)).toEqual(PARTIAL);
     expect(view(old)).toMatchObject({ state: "partial" });
-    expect(view(old).text).not.toMatch(/campagne/i);
-    expect(view(old, "en").text).not.toMatch(/campaign/i);
+    // T132 : la phrase « partielle » cite « mise à jour d'une campagne » ; aucune
+    // phrase de campagne arrêtée après elle (texte exact jusqu'au bout).
+    expect(view(old).text).toMatch(/^Revérifié .+\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication ou mise à jour d'une campagne en échec, ou élément manquant\)\. Aucun écart sur la partie comparée\.$/);
+    expect(view(old, "en").text).toMatch(/^Checked again .+: partial check, part of the screen couldn't be compared \(last publish or campaign update failed, or an item is missing\)\. No differences on the compared part\.$/);
   });
 
   it("`campaigns` illisible : ignoré, jamais d'erreur ni de nom inventé", () => {
