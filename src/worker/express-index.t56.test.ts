@@ -151,7 +151,7 @@ describe("T137 : comparaison sur la diffusion dans « Hash Cond » / « Merge Co
       "Filter d'un CTE Scan (sans nom de table)",
       (b) => ({
         "Node Type": "Nested Loop",
-        Plans: [{ ...byIndex(), "Parent Relationship": "InitPlan" } as PlanNode, { "Node Type": "CTE Scan", Filter: cond(b) }, broadcasts()],
+        Plans: [{ ...byIndex(), "Parent Relationship": "InitPlan" }, { "Node Type": "CTE Scan", Filter: cond(b) }, broadcasts()],
       }),
     ],
   ];
