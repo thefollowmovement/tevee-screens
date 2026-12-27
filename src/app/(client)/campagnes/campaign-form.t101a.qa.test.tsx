@@ -3,9 +3,11 @@
 // encadré « Conseil ») et avertissements T24 au texte exact. Complète
 // campaign-form.t24 : chaque séparateur vérifié seul (nœud exact, français et
 // anglais), aucune espace ordinaire ni fine insécable avant « ; : ? ! » dans le
-// texte français du formulaire, et l'hypothèse dont dépend l'aide `exactText`
-// de campaign-form.t24 (chaque avertissement est UN seul nœud texte : sinon une
-// absence vérifiée par `toHaveLength(0)` passerait sans rien voir).
+// texte français du formulaire, et le comportement de l'aide `exactText` de
+// campaign-form.t24 (depuis T139, elle lit le `textContent` : un avertissement
+// coupé en plusieurs nœuds est trouvé aussi ; une absence vérifiée par
+// `toHaveLength(0)` voit aussi le même texte écrit avec une autre sorte d'espace,
+// une double espace ou une espace au bout, ou mêlé à un élément voisin).
 import "@testing-library/jest-dom/vitest";
 import { cleanup, getDefaultNormalizer, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -67,6 +69,27 @@ const ANY_SPACE_EN = /[ \u00a0\u202f](?=[;:?!])/;
 
 const warningIds = ["avertissement-bientot-quand", "avertissement-bientot-recap", "avertissement-court-quand", "avertissement-court-recap"];
 
+// Les deux recherches faites par `exactText` de campaign-form.t24 : éléments les plus
+// profonds dont le `textContent` est le texte exact (espaces gardées), et contrôle
+// « même texte à la sorte d'espace près » (voir le commentaire de `exactText` dans
+// campaign-form.t24 : ce qui est vu, ce qui ne l'est pas).
+// Copies identiques à celles de campaign-form.t24 et campaign-form.t24.qa : la règle
+// `import-boundaries` interdit aux tests du dossier des routes d'importer
+// `src/test-utils/` ; `src/campagnes-exact-text.t139.qa.test.tsx` vérifie qu'elles restent identiques.
+function deepestWithText(matches: (content: string) => boolean): HTMLElement[] {
+  const all = [...document.body.querySelectorAll<HTMLElement>("*")].filter((el) => matches(el.textContent ?? ""));
+  return all.filter((el) => !all.some((other) => other !== el && el.contains(other)));
+}
+function sameTextAnySpacing(text: string): HTMLElement[] {
+  const normalize = getDefaultNormalizer();
+  const loose = (s: string) => normalize(normalizeSpaces(s));
+  const byOwnText = screen.queryAllByText(normalizeSpaces(text));
+  const byContent = deepestWithText((content) => loose(content) === loose(text));
+  return [...new Set([...byOwnText, ...byContent])];
+}
+const exactElements = (text: string) => deepestWithText((content) => content === text);
+const looseElements = (text: string) => sameTextAnySpacing(text);
+
 beforeEach(() => {
   for (const fn of Object.values(actions)) fn.mockReset();
   actions.enregistrerCampagne.mockResolvedValue({ status: "idle", message: null, errors: {} } satisfies CampaignFormState);
@@ -101,7 +124,7 @@ describe("QA T101a — séparateur de l'aperçu de la semaine (campaign-form.tsx
 });
 
 describe("QA T101a — encadré « Conseil » et avertissements au texte exact", () => {
-  it("français, deux avertissements : texte exact aux deux endroits, chaque avertissement en un seul nœud texte", () => {
+  it("français, deux avertissements : texte exact aux deux endroits, chaque avertissement trouvé par la recherche exacte de `exactText`", () => {
     clock(ONE_MINUTE_BEFORE);
     render(<CampaignForm espaceClientId="espace-a" initial={SHORT_SLOT} choices={CHOICES} />);
     const expected: Record<string, string> = {
@@ -113,9 +136,9 @@ describe("QA T101a — encadré « Conseil » et avertissements au texte exact",
     for (const id of warningIds) {
       const li = screen.getByTestId(id);
       expect(li.textContent, id).toBe(expected[id]);
-      // L'aide `exactText` de campaign-form.t24 (queryAllByText) ne lit que les nœuds texte
-      // directs d'un élément : un avertissement coupé en plusieurs nœuds lui échapperait.
-      expect([...li.childNodes].map((n) => n.nodeType), id).toEqual([Node.TEXT_NODE]);
+      // `exactText` (campaign-form.t24) lit le `textContent`, quel que soit le découpage en
+      // nœuds : elle trouve cet avertissement, le `<li>` lui-même.
+      expect(exactElements(expected[id]!), id).toContain(li);
     }
   });
 
@@ -153,11 +176,10 @@ describe("QA T101a — encadré « Conseil » et avertissements au texte exact",
 });
 
 describe("QA T101a — hypothèses de l'aide `exactText` (campaign-form.t24)", () => {
-  // Les deux recherches faites par `exactText` : texte exact (espaces gardées) et texte
-  // normalisé (recherche par défaut, qui change toute espace en espace ordinaire).
-  const EXACT_SPACES = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
-  const exact = (text: string) => screen.queryAllByText(text, EXACT_SPACES).length;
-  const loose = (text: string) => screen.queryAllByText(normalizeSpaces(text)).length;
+  // Les deux recherches faites par `exactText` : texte exact (espaces gardées) et contrôle
+  // à la sorte d'espace près (insécable, fine insécable, double espace, espaces au bout).
+  const exact = (text: string) => exactElements(text).length;
+  const loose = (text: string) => looseElements(text).length;
 
   it("une espace fine insécable (U+202F) ou ordinaire à la place de l'insécable : les deux recherches divergent, donc vue", () => {
     for (const wrong of [SHORT_FR.replace("\u00a0", "\u202f"), SHORT_FR.replace("\u00a0", " ")]) {
@@ -171,6 +193,46 @@ describe("QA T101a — hypothèses de l'aide `exactText` (campaign-form.t24)", (
   it("texte juste : les deux recherches le trouvent une fois", () => {
     render(<p>{SHORT_FR}</p>);
     expect(exact(SHORT_FR)).toBe(1);
+    expect(loose(SHORT_FR)).toBe(1);
+  });
+
+  it("T139 : texte coupé par un `<b>`, juste puis à l'espace ordinaire : trouvé une fois (pas ses ancêtres), et la mauvaise espace vue", () => {
+    const rest = SHORT_FR.slice("Diffusion courte".length);
+    for (const [after, exactCount] of [
+      [rest, 1],
+      [rest.replace("\u00a0", " "), 0],
+    ] as const) {
+      const { unmount } = render(
+        <div>
+          <p>
+            Diffusion <b>courte</b>
+            {after}
+          </p>
+        </div>,
+      );
+      expect(exact(SHORT_FR), JSON.stringify(after)).toBe(exactCount);
+      expect(loose(SHORT_FR), JSON.stringify(after)).toBe(1);
+      expect(looseElements(SHORT_FR)[0]!.tagName).toBe("P");
+      unmount();
+    }
+  });
+
+  it("T139 : texte précédé d'un `<span>` voisin dans le même `<li>`, espace ordinaire : la recherche exacte ne voit rien, le contrôle le voit", () => {
+    render(
+      <ul>
+        <li>
+          <span aria-hidden="true">⚠</span> {SHORT_FR.replace("\u00a0", " ")}
+        </li>
+      </ul>,
+    );
+    expect(exact(SHORT_FR)).toBe(0);
+    expect(loose(SHORT_FR)).toBe(1);
+    expect(looseElements(SHORT_FR)[0]!.tagName).toBe("LI");
+  });
+
+  it("T139 : texte avec une double espace (insécable juste) : la recherche exacte ne voit rien, le contrôle le voit", () => {
+    render(<p>{SHORT_FR.replace("Diffusion courte", "Diffusion  courte")}</p>);
+    expect(exact(SHORT_FR)).toBe(0);
     expect(loose(SHORT_FR)).toBe(1);
   });
 });

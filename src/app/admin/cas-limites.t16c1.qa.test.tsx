@@ -422,9 +422,9 @@ function expectNoFrenchPieces(name: string, page: string) {
   for (const [key, french, english] of pairs) {
     if (french === english) continue;
     for (const piece of french.split(/\{\w+\}/)) {
-      const raw = piece.trim();
-      if (raw.length < 4 || english.includes(raw)) continue;
-      const p = normalizeSpaces(raw);
+      const trimmed = piece.trim();
+      if (trimmed.length < 4 || english.includes(trimmed)) continue;
+      const p = normalizeSpaces(trimmed);
       expect(text, `${name} : texte français « ${p} » (${key})`).not.toContain(p);
     }
   }

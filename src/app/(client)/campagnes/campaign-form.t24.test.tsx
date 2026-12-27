@@ -60,16 +60,44 @@ afterEach(() => {
 
 const whenStep = () => screen.getByRole("heading", { name: "4. Quand\u00a0?" }).closest("section")!;
 const recap = () => screen.getByRole("complementary", { name: "En clair" });
-/** Recherche au texte exact : espaces gardées telles quelles (l'insécable n'est pas changée en espace ordinaire). */
-const EXACT_SPACES = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
 /**
- * Éléments dont le texte est exactement `text` (espace insécable comprise). Un
- * élément au même texte à la sorte d'espace près (espace ordinaire avant « : »)
- * fait échouer : une absence vérifiée par `toHaveLength(0)` couvre aussi ce cas.
+ * `exactText(text)` : éléments dont le texte est exactement `text` (espace
+ * insécable comprise, AUCUNE normalisation des espaces). Le texte d'un élément est
+ * son `textContent` : un texte coupé en plusieurs nœuds (`<b>` au milieu) est
+ * trouvé aussi (T139). Seul l'élément le plus profond compte : ses ancêtres au
+ * même texte ne sont pas rendus en double.
+ *
+ * Contrôle (`sameTextAnySpacing`) : union, sans doublons, de l'ancienne recherche
+ * `queryAllByText(normalizeSpaces(text))` (nœuds texte propres d'un élément,
+ * rognés, espaces regroupées) et des éléments les plus profonds dont le
+ * `textContent`, insécables changées en espaces puis rogné et regroupé, vaut le
+ * texte traité de même. S'il trouve plus d'éléments que la recherche exacte,
+ * `exactText` échoue. Une absence vérifiée par `toHaveLength(0)` voit donc aussi :
+ * autre sorte d'espace avant le signe (ordinaire, fine insécable), double espace,
+ * espace au début ou à la fin, retour à la ligne, texte coupé en plusieurs nœuds,
+ * texte précédé ou suivi d'un élément voisin (`<span>⚠</span> …`) dans le même
+ * élément. Dans ce dernier cas, même écrit juste, le texte fait échouer (la
+ * recherche exacte ne le trouve pas) : le vérifier autrement. Pas vu : un texte
+ * qui diffère autrement que par les espaces, ou pris dans un nœud texte plus long.
+ * Trois copies identiques (campaign-form.t24, campaign-form.t24.qa,
+ * campaign-form.t101a.qa) : la règle `import-boundaries` interdit aux tests du
+ * dossier des routes d'importer `src/test-utils/` ;
+ * `src/campagnes-exact-text.t139.qa.test.tsx` vérifie qu'elles restent identiques.
  */
+function deepestWithText(matches: (content: string) => boolean): HTMLElement[] {
+  const all = [...document.body.querySelectorAll<HTMLElement>("*")].filter((el) => matches(el.textContent ?? ""));
+  return all.filter((el) => !all.some((other) => other !== el && el.contains(other)));
+}
+function sameTextAnySpacing(text: string): HTMLElement[] {
+  const normalize = getDefaultNormalizer();
+  const loose = (s: string) => normalize(normalizeSpaces(s));
+  const byOwnText = screen.queryAllByText(normalizeSpaces(text));
+  const byContent = deepestWithText((content) => loose(content) === loose(text));
+  return [...new Set([...byOwnText, ...byContent])];
+}
 function exactText(text: string): HTMLElement[] {
-  const found = screen.queryAllByText(text, EXACT_SPACES);
-  expect(screen.queryAllByText(normalizeSpaces(text)), `« ${text} » écrit avec une autre sorte d'espace`).toHaveLength(found.length);
+  const found = deepestWithText((content) => content === text);
+  expect(sameTextAnySpacing(text), `« ${text} » écrit avec une autre sorte d'espace`).toHaveLength(found.length);
   return found;
 }
 const soon = () => exactText(SOON_FR);
@@ -253,5 +281,49 @@ describe("T24 — anglais", () => {
     for (const id of ["conseil-quand", "conseil-recap"]) {
       expect(screen.getByTestId(id).textContent).not.toMatch(/écran|campagne|diffusion|heure|Conseil/);
     }
+  });
+});
+
+describe("T139 — aide `exactText` : texte coupé en plusieurs nœuds", () => {
+  const rest = SHORT_FR.slice("Diffusion courte".length);
+
+  it("texte exact coupé par un `<b>` : trouvé une fois, l'élément le plus profond (pas ses ancêtres)", () => {
+    render(
+      <section>
+        <p>
+          Diffusion <b>courte</b>
+          {rest}
+        </p>
+      </section>,
+    );
+    const found = short();
+    expect(found).toHaveLength(1);
+    expect(found[0]!.tagName).toBe("P");
+  });
+
+  it("même texte coupé, espace ordinaire avant « : » : une absence vérifiée échoue (le texte n'est pas ignoré)", () => {
+    render(
+      <p>
+        Diffusion <b>courte</b>
+        {rest.replace("\u00a0", " ")}
+      </p>,
+    );
+    expect(() => short()).toThrow(/autre sorte d'espace/);
+  });
+
+  it("texte précédé d'un `<span>` voisin dans le même `<li>`, espace ordinaire avant « : » : une absence vérifiée échoue", () => {
+    render(
+      <ul>
+        <li>
+          <span aria-hidden="true">⚠</span> {SHORT_FR.replace("\u00a0", " ")}
+        </li>
+      </ul>,
+    );
+    expect(() => short()).toThrow(/autre sorte d'espace/);
+  });
+
+  it("texte avec une double espace (insécable juste) : une absence vérifiée échoue", () => {
+    render(<p>{SHORT_FR.replace("Diffusion courte", "Diffusion  courte")}</p>);
+    expect(() => short()).toThrow(/autre sorte d'espace/);
   });
 });

@@ -49,6 +49,9 @@ const EMPTY: FormValues = {
   mode: "replace",
 };
 
+/** Recherche au texte exact : espaces gardées telles quelles (l'insécable n'est pas changée en espace ordinaire). */
+const EXACT_SPACES = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
+
 function sent(call = 0): FormData {
   return actions.enregistrerCampagne.mock.calls[call]![1] as FormData;
 }
@@ -264,11 +267,7 @@ describe("aperçu de la semaine (T09d)", () => {
       />,
     );
     expect(screen.getByTestId("apercu-titre")).toHaveTextContent("Semaine du 1er janvier 2001");
-    expect(
-      screen.getByText("Cette campagne est terminée\u00a0: voici sa dernière semaine de diffusion.", {
-        normalizer: getDefaultNormalizer({ collapseWhitespace: false }),
-      }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Cette campagne est terminée\u00a0: voici sa dernière semaine de diffusion.", EXACT_SPACES)).toBeInTheDocument();
     expect(days()[4]!.textContent).toContain("ven. 5 janv.\u00a0: 10:00 – 11:00");
   });
 });
