@@ -227,24 +227,23 @@ describe("T153 QA — dans une base", () => {
     return legacy!;
   }
 
-  it("admin déjà en base en casse différente : retrouvé (pas de doublon), adresse gardée telle quelle", async () => {
+  // T154 : l'adresse n'est plus gardée telle quelle mais remise en minuscules
+  // (sinon la connexion, qui cherche l'adresse en minuscules, échouait).
+  it("admin déjà en base en casse différente : retrouvé (pas de doublon), adresse remise en minuscules", async () => {
     const legacy = await insertMixedCaseAdmin();
     const result = await upsertAdmin(handle.db, { email: "  MEHDI.ADMIN@EXAMPLE.COM ", password: PASSWORD });
     expect(result).toEqual({ userId: legacy.id, created: false, active: true });
     const rows = await handle.db.select().from(users);
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.email).toBe("Mehdi.Admin@Example.com");
+    expect(rows[0]?.email).toBe("mehdi.admin@example.com");
     expect(await handle.db.select().from(accounts)).toHaveLength(1);
   });
 
-  // Défaut CONNU, hors du périmètre de T153 (non bloquant, signalé par la QA) :
-  // create-admin retrouve le compte sans tenir compte de la casse
-  // (`lower(email)`), mais la connexion cherche l'adresse exacte en
-  // minuscules. Sur une ligne en casse mixte (retouche à la main seulement),
-  // create-admin annonce « mot de passe remplacé » et la connexion échoue.
-  // `it.fails` : ce test deviendra rouge le jour où c'est corrigé ; passer
-  // alors à `it`.
-  it.fails("admin déjà en base en casse différente : connexion réussie après create-admin", async () => {
+  // Défaut trouvé par la QA de T153, corrigé par T154 : create-admin retrouve
+  // le compte sans tenir compte de la casse (`lower(email)`) et better-auth
+  // cherche l'adresse exacte en minuscules. create-admin remet donc l'adresse
+  // de ce compte en minuscules : la connexion réussit.
+  it("admin déjà en base en casse différente : connexion réussie après create-admin", async () => {
     await insertMixedCaseAdmin();
     await upsertAdmin(handle.db, { email: "mehdi.admin@example.com", password: PASSWORD });
     const login = await service().signIn({ email: "mehdi.admin@example.com", password: PASSWORD, ip: "192.0.2.13" });
