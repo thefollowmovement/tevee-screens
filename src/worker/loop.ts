@@ -35,6 +35,7 @@ import { maintainScreenshotJobs } from "./alerts";
 import { BACKUP_CHECK_INTERVAL_MS, checkBackups } from "./backup-check";
 import type { WorkerDeps } from "./deps";
 import type { EmailTester } from "./email-test";
+import type { EmailChangeNoticeSender } from "./email-change-notices";
 import type { InvitationSender } from "./invitations";
 import { logNamedError } from "./log-text";
 import { recordHeartbeat } from "./heartbeat";
@@ -137,10 +138,12 @@ export function createWorkerLoop(
     emailTester?: EmailTester;
     /** E-mails d'invitation des commerçants (T107a). */
     invitationSender?: InvitationSender;
+    /** E-mails d'information « adresse du compte changée » (T151a). */
+    emailChangeNoticeSender?: EmailChangeNoticeSender;
   } = {},
 ): WorkerLoop {
   const shutdownEmailWaitMs = options.shutdownEmailWaitMs ?? SHUTDOWN_EMAIL_WAIT_MS;
-  const { emailTester, invitationSender } = options;
+  const { emailTester, invitationSender, emailChangeNoticeSender } = options;
   let stopped = false;
   let sending: Promise<unknown> | null = null;
 
@@ -221,6 +224,7 @@ export function createWorkerLoop(
       while (!stopped) {
         void emailTester?.run(deps);
         void invitationSender?.run(deps);
+        void emailChangeNoticeSender?.run(deps);
         if (Date.now() >= nextSync) {
           nextSync = Date.now() + config.syncIntervalMs;
           let syncOk = false;
@@ -310,6 +314,7 @@ export function createWorkerLoop(
           notifier.drain?.(deps, shutdownEmailWaitMs),
           emailTester?.drain(deps, shutdownEmailWaitMs),
           invitationSender?.drain(deps, shutdownEmailWaitMs),
+          emailChangeNoticeSender?.drain(deps, shutdownEmailWaitMs),
         ]);
         if (sending) await sending;
         // Une réconciliation en cours s'arrête au prochain écran.

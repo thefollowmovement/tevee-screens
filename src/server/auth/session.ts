@@ -18,6 +18,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type Auth } from "./better-au
 import { parseLocale, translate, translatePlural, type Locale } from "@/i18n";
 import { assertIdentifier, requireGlobalAdmin, type AccessContext, type Tx } from "./context";
 import { hasForbiddenCharacters } from "@/server/text";
+import { isLoginEmail } from "./email-format";
 import { AccessDeniedError, NotFoundError, OtherTabError, ValidationError } from "./errors";
 import { LoginAttemptGuard, LoginRateLimiter } from "./login-rate-limit";
 import { readPasswordHash, readPasswordHashByEmail, readSettledPasswordHash } from "./password-storage";
@@ -38,8 +39,6 @@ export const RATE_LIMIT_FULL_ERROR = translate("fr", "error.login.tooManyAttempt
 /** Longueur maximale d'une adresse e-mail (RFC 5321). Au-delà : refus immédiat. */
 export const EMAIL_MAX_LENGTH = 254;
 
-/** Forme acceptée d'une adresse e-mail pour un nouvel utilisateur. */
-const USER_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Longueur maximale du nom d'un utilisateur. */
 export const USER_NAME_MAX_LENGTH = 100;
 
@@ -61,17 +60,29 @@ export function parseNewClientUser(input: { clientId: unknown; email: unknown; n
     restaurantIds = input.restaurantIds as string[];
     if (restaurantIds.length === 0) throw new ValidationError({ key: "admin.error.checkRestaurant" });
   }
-  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const email = parseUserEmail(input.email);
   const name = typeof input.name === "string" ? input.name.trim() : "";
-  if (!USER_EMAIL_RE.test(email) || email.length > EMAIL_MAX_LENGTH || hasForbiddenCharacters(email)) {
-    throw new ValidationError({ key: "admin.error.emailInvalid" });
-  }
   if (name === "" || name.length > USER_NAME_MAX_LENGTH) {
     throw new ValidationError({ key: "admin.error.userNameLength", params: { max: USER_NAME_MAX_LENGTH } });
   }
   if (hasForbiddenCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
   const clientId = typeof input.clientId === "string" ? input.clientId : "";
   return { email, name, clientId, restaurantIds };
+}
+
+/**
+ * Adresse e-mail saisie pour un compte (création, invitation, changement
+ * d'adresse T151a) : espaces autour retirées, minuscules, longueur vérifiée,
+ * et forme acceptée par la connexion better-auth (`isLoginEmail`, tour 2 de
+ * T151a : jamais une adresse enregistrée avec laquelle on ne peut pas se
+ * connecter). Lève une ValidationError (`admin.error.emailInvalid`).
+ */
+export function parseUserEmail(value: unknown): string {
+  const email = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (email.length > EMAIL_MAX_LENGTH || hasForbiddenCharacters(email) || !isLoginEmail(email)) {
+    throw new ValidationError({ key: "admin.error.emailInvalid" });
+  }
+  return email;
 }
 
 export interface CurrentSession {

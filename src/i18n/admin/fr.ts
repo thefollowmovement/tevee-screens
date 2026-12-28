@@ -635,6 +635,7 @@ export const adminFr = {
   "admin.audit.user.delete": "Utilisateur supprimé",
   "admin.audit.user.password_reset": "Mot de passe changé",
   "admin.audit.user.password_change": "Mot de passe changé par la personne elle-même",
+  "admin.audit.user.email_change": "Adresse e-mail changée",
   "admin.audit.user.restaurants": "Restaurants d'un compte réglés",
   "admin.audit.screen.create": "Écran créé",
   "admin.audit.screen.update": "Écran modifié",
@@ -698,6 +699,13 @@ export const adminFr = {
     "Le choix des restaurants n'a pas pu être lu\u00a0: rechargez la page, puis recommencez.",
   "admin.error.emailInvalid": "Cette adresse e-mail n'est pas valide\u00a0: vérifiez-la, puis réessayez.",
   "admin.error.emailTaken": "Cette adresse e-mail est déjà utilisée par un autre compte.",
+  "admin.error.emailUnchanged": "C'est déjà l'adresse e-mail de ce compte\u00a0: rien n'a été changé.",
+  "admin.error.emailChangePasswordMissing":
+    "Pour changer l'adresse e-mail de votre propre compte, indiquez votre mot de passe actuel.",
+  "admin.error.emailChangePasswordWrong":
+    "Ce n'est pas votre mot de passe actuel\u00a0: l'adresse e-mail n'a pas été changée.",
+  "admin.error.emailChangeTooManyAttempts":
+    "Trop d'essais du mot de passe\u00a0: attendez quelques minutes, puis réessayez.",
   "admin.error.userNameLength": "Le nom doit faire entre 1 et {max} caractères.",
   "admin.error.userNameInvalid":
     "Le nom contient un caractère invisible non accepté\u00a0: effacez le nom, puis tapez-le à nouveau.",

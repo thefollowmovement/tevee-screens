@@ -26,7 +26,7 @@ import { NotFoundError, ValidationError } from "./errors";
 import { generateInvitationToken, hashInvitationToken, isInvitationTokenShape, sealInvitationToken } from "./invitation-token";
 import { readPasswordHash, storePasswordHash } from "./password-storage";
 import { hashPassword, passwordProblem } from "./passwords";
-import { insertInvitation, usersRepository, type User } from "./repositories/users";
+import { insertInvitation, usersRepository, type InvitationSeed, type User } from "./repositories/users";
 import { parseNewClientUser } from "./session";
 
 export type InvitationLinkState =
@@ -50,7 +50,7 @@ export const INVITATION_EMAIL_UNKNOWN =
   "Le programme de fond n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial.";
 
 /** Réglage SMTP noté par le worker (`service_state.email_enabled`, T66). */
-async function readEmailAvailability(db: Database): Promise<InvitationEmailAvailability> {
+export async function readEmailAvailability(db: Database): Promise<InvitationEmailAvailability> {
   const [row] = await db.select({ enabled: serviceState.emailEnabled }).from(serviceState).where(eq(serviceState.id, 1));
   if (row?.enabled === true) return { canSend: true };
   if (row?.enabled === false) return { canSend: false, reason: "off", message: INVITATION_EMAIL_OFF };
@@ -67,15 +67,16 @@ async function requireEmailSending(db: Database): Promise<void> {
   }
 }
 
+/** Nouveau jeton, son empreinte et le lien chiffré pour une nouvelle invitation. Le jeton en clair n'en sort pas. */
+export function newInvitationSeed(secret: string): InvitationSeed {
+  const id = randomUUID();
+  const token = generateInvitationToken();
+  return { id, tokenHash: hashInvitationToken(token), linkCiphertext: sealInvitationToken(secret, id, token) };
+}
+
 export function createInvitationService(deps: { db: Database; auth: Auth; secret: string }) {
   const { db, auth, secret } = deps;
-
-  /** Nouveau jeton, son empreinte et le lien chiffré pour l'invitation `id`. Le jeton en clair n'en sort pas. */
-  function seed() {
-    const id = randomUUID();
-    const token = generateInvitationToken();
-    return { id, tokenHash: hashInvitationToken(token), linkCiphertext: sealInvitationToken(secret, id, token) };
-  }
+  const seed = () => newInvitationSeed(secret);
 
   return {
     /** Équipe Tevee hors espace : l'envoi d'une invitation est-il possible ? */

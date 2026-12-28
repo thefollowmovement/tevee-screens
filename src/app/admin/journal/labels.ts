@@ -17,6 +17,7 @@ const AUDIT_ACTIONS = [
   "user.delete",
   "user.password_reset",
   "user.password_change",
+  "user.email_change",
   "user.restaurants",
   "screen.create",
   "screen.update",

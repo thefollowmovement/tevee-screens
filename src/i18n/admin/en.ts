@@ -614,6 +614,7 @@ export const adminEn: AdminDictionary = {
   "admin.audit.user.delete": "User deleted",
   "admin.audit.user.password_reset": "Password changed",
   "admin.audit.user.password_change": "Password changed by the person themselves",
+  "admin.audit.user.email_change": "Email address changed",
   "admin.audit.user.restaurants": "Account restaurants set",
   "admin.audit.screen.create": "Screen created",
   "admin.audit.screen.update": "Screen updated",
@@ -677,6 +678,13 @@ export const adminEn: AdminDictionary = {
     "We couldn't read the choice of restaurants: reload the page, then try again.",
   "admin.error.emailInvalid": "This email address isn't valid: check it, then try again.",
   "admin.error.emailTaken": "This email address is already used by another account.",
+  "admin.error.emailUnchanged": "This is already the email address of this account: nothing was changed.",
+  "admin.error.emailChangePasswordMissing":
+    "To change the email address of your own account, enter your current password.",
+  "admin.error.emailChangePasswordWrong":
+    "That's not your current password: the email address was not changed.",
+  "admin.error.emailChangeTooManyAttempts":
+    "Too many password attempts: wait a few minutes, then try again.",
   "admin.error.userNameLength": "The name must be between 1 and {max} characters long.",
   "admin.error.userNameInvalid":
     "The name contains a hidden character that isn't allowed: clear the name, then type it again.",

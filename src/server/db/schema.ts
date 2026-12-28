@@ -1039,3 +1039,45 @@ export const invitations = pgTable(
     check("invitations_email_status_check", sql`${t.emailStatus} IN ('pending', 'sending', 'sent', 'failed')`),
   ],
 );
+
+/**
+ * E-mails d'information « l'adresse de votre compte a changé » (T151a), un
+ * par adresse (l'ancienne et la nouvelle). Comme `invitations`, la table sert
+ * de file d'envoi au worker : `email_status`, essais, prochain essai. Les
+ * lignes ne sont créées que si l'envoi d'e-mails est réglé au moment du
+ * changement. Elles ne contiennent ni mot de passe ni lien.
+ */
+export const emailChangeNotices = pgTable(
+  "email_change_notices",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    /** « old » : envoyé à l'ancienne adresse ; « new » : à la nouvelle. */
+    kind: text("kind").$type<"old" | "new">().notNull(),
+    /** Destinataire (en minuscules), copié au moment du changement. */
+    toEmail: text("to_email").notNull(),
+    /**
+     * Le compte avait un mot de passe au moment du changement (tour 2) : sinon
+     * (invité qui ne l'a pas encore choisi) l'e-mail ne parle pas de mot de passe.
+     */
+    hasPassword: boolean("has_password").notNull().default(true),
+    createdAt: createdAt(),
+    emailStatus: text("email_status").$type<"pending" | "sending" | "sent" | "failed">().notNull().default("pending"),
+    emailAttempts: integer("email_attempts").notNull().default(0),
+    emailNextAttemptAt: timestamp("email_next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    emailClaimedAt: timestamp("email_claimed_at", { withTimezone: true }),
+    emailSentAt: timestamp("email_sent_at", { withTimezone: true }),
+    /** Dernière erreur d'envoi, identifiants SMTP masqués. */
+    emailLastError: text("email_last_error"),
+  },
+  (t) => [
+    index("email_change_notices_user_id_idx").on(t.userId),
+    index("email_change_notices_queue_idx")
+      .on(t.emailNextAttemptAt)
+      .where(sql`${t.emailStatus} IN ('pending', 'sending')`),
+    check("email_change_notices_kind_check", sql`${t.kind} IN ('old', 'new')`),
+    check("email_change_notices_status_check", sql`${t.emailStatus} IN ('pending', 'sending', 'sent', 'failed')`),
+  ],
+);

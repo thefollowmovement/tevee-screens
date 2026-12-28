@@ -1,9 +1,9 @@
 import "server-only";
-import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { isLocale, type Locale } from "@/i18n";
 import { translateAdmin } from "@/i18n/admin";
 import type { Database } from "@/server/db";
-import { accounts, auditLog, clients, invitations, restaurants, sessions, userRestaurants, users } from "@/server/db/schema";
+import { accounts, auditLog, clients, emailChangeNotices, invitations, restaurants, sessions, userRestaurants, users } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import {
   assertNoForbiddenCharacters,
@@ -45,10 +45,16 @@ export const RESTAURANT_CHOICE_REQUIRED = translateAdmin("fr", "admin.error.chec
 /** Message quand l'adresse e-mail appartient déjà à un compte. */
 export const USER_EMAIL_TAKEN = translateAdmin("fr", "admin.error.emailTaken");
 
-/** Violation d'unicité PostgreSQL (code 23505), éventuellement enveloppée par Drizzle. */
-function isUniqueViolation(error: unknown): boolean {
+/**
+ * Violation d'unicité PostgreSQL (code 23505), éventuellement enveloppée par
+ * Drizzle. `constraint` (T151a) : seulement cet index, quand l'erreur dit lequel.
+ */
+function isUniqueViolation(error: unknown, constraint?: string): boolean {
   for (let e: unknown = error, depth = 0; e && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
-    if ((e as { code?: unknown }).code === "23505") return true;
+    if ((e as { code?: unknown }).code === "23505") {
+      const named = (e as { constraint?: unknown }).constraint;
+      return constraint === undefined || typeof named !== "string" || named === constraint;
+    }
   }
   return false;
 }
@@ -358,6 +364,107 @@ export function usersRepository(db: Database) {
         )
         .limit(1);
       return row !== undefined;
+    },
+
+    /**
+     * Équipe Tevee hors espace (T151a) : remplace l'adresse e-mail d'un compte
+     * (commerçant ou équipe Tevee, actif ou désactivé), dans une transaction :
+     * - `email` : déjà nettoyée et vérifiée par l'appelant (`parseUserEmail`) ;
+     *   même adresse qu'avant → `admin.error.emailUnchanged`, rien n'est écrit ;
+     *   adresse d'un autre compte → `admin.error.emailTaken`, tranché par
+     *   l'index unique `lower(email)` (deux changements simultanés vers la même
+     *   adresse : un seul passe) ;
+     * - son propre compte : `ownPasswordHash` = empreinte avec laquelle le mot
+     *   de passe actuel vient d'être vérifié ; changée depuis (ou absente) → refus ;
+     * - mot de passe inchangé ; sessions du compte fermées, sauf `keepSessionId`
+     *   quand c'est son propre compte (la session de la demande) ;
+     * - invitation encore valable (ni acceptée, ni remplacée, ni expirée, compte
+     *   sans mot de passe) → fermée, et une nouvelle (`invitation`) part vers
+     *   la nouvelle adresse ;
+     * - `notices` : un e-mail d'information mis en file pour l'ancienne et la
+     *   nouvelle adresse (envoyés par le worker) ; pas pour la nouvelle quand
+     *   une invitation y repart (l'invitation suffit) ;
+     * - une ligne d'audit `user.email_change` (ancienne → nouvelle adresse).
+     * Compte inexistant : NotFoundError (message neutre).
+     */
+    async changeEmail(
+      ctx: AccessContext,
+      input: { userId: string; email: string; ownPasswordHash?: string; keepSessionId?: string },
+      extras: { invitation: InvitationSeed; notices: boolean },
+    ): Promise<{ user: User; oldEmail: string; invitationId: string | null }> {
+      requireGlobalAdmin(ctx);
+      assertIdentifier(input.userId, "utilisateur");
+      const email = normalizeEmail(input.email);
+      if (email === "" || hasForbiddenCharacters(email)) throw new ValidationError({ key: "admin.error.emailInvalid" });
+      const self = input.userId === ctx.userId;
+      try {
+        return await db.transaction(async (tx) => {
+          // Ordre des verrous : utilisateur, puis invitations (sous-suite de
+          // celui de resendInvitation / acceptInvitation : pas d'interblocage).
+          const [user] = await tx.select().from(users).where(eq(users.id, input.userId)).for("update");
+          if (!user) throw new NotFoundError("utilisateur");
+          if (normalizeEmail(user.email) === email) throw new ValidationError({ key: "admin.error.emailUnchanged" });
+          const passwordHash = await readPasswordHash(tx, user.id);
+          if (self && (input.ownPasswordHash === undefined || passwordHash === null || passwordHash !== input.ownPasswordHash)) {
+            throw new ValidationError({ key: "admin.error.emailChangePasswordWrong" });
+          }
+          const [row] = await tx.update(users).set({ email }).where(eq(users.id, user.id)).returning();
+          const keep = self && typeof input.keepSessionId === "string" && input.keepSessionId !== "" ? input.keepSessionId : null;
+          await tx.delete(sessions).where(and(eq(sessions.userId, user.id), keep === null ? undefined : ne(sessions.id, keep)));
+          let invitationId: string | null = null;
+          if (user.role === "client" && user.clientId !== null && passwordHash === null) {
+            const open = await tx
+              .select({ id: invitations.id })
+              .from(invitations)
+              .where(
+                and(
+                  eq(invitations.userId, user.id),
+                  isNull(invitations.usedAt),
+                  isNull(invitations.replacedAt),
+                  sql`${invitations.expiresAt} > now()`,
+                ),
+              )
+              .limit(1);
+            if (open.length > 0) {
+              // L'ancien lien (parti, ou en file, vers l'ancienne adresse) ne marche plus.
+              await tx
+                .update(invitations)
+                .set({ replacedAt: sql`now()`, linkCiphertext: null })
+                .where(and(eq(invitations.userId, user.id), isNull(invitations.replacedAt), isNull(invitations.usedAt)));
+              await insertInvitation(tx, ctx, { userId: user.id, clientId: user.clientId, email }, extras.invitation, "invitation.resend");
+              invitationId = extras.invitation.id;
+            }
+          }
+          if (extras.notices) {
+            // Tour 2 : une invitation repart vers la nouvelle adresse → elle suffit
+            // (pas d'information « nouvelle adresse » qui parlerait d'un mot de passe
+            // que la personne n'a pas encore). Compte sans mot de passe : l'information
+            // à l'ancienne adresse n'en parle pas non plus.
+            const hasPassword = passwordHash !== null;
+            await tx.insert(emailChangeNotices).values([
+              { userId: user.id, kind: "old", toEmail: normalizeEmail(user.email), hasPassword },
+              ...(invitationId === null ? [{ userId: user.id, kind: "new" as const, toEmail: email, hasPassword }] : []),
+            ]);
+          }
+          await writeAudit(tx, ctx, {
+            action: "user.email_change",
+            targetType: "user",
+            targetId: user.id,
+            clientId: user.clientId,
+            details: {
+              oldEmail: user.email,
+              newEmail: email,
+              ownAccount: self,
+              ...(invitationId === null ? {} : { invitationId }),
+            },
+          });
+          return { user: row!, oldEmail: user.email, invitationId };
+        });
+      } catch (error) {
+        // Adresse prise entre-temps (ou par un autre changement simultané) : l'index unique tranche.
+        if (isUniqueViolation(error, "users_email_lower_idx")) throw new ValidationError({ key: "admin.error.emailTaken" });
+        throw error;
+      }
     },
 
     /** Le rôle et le client d'un utilisateur ne changent jamais ici. */
