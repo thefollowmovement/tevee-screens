@@ -12,6 +12,7 @@ import { writeAudit } from "./audit";
 import { createAuth } from "./better-auth";
 import { ValidationError } from "./errors";
 import { assertStrongPassword, hashPassword, storePasswordHash } from "./passwords";
+import { parseUserEmail } from "./session";
 
 export interface CreateAdminInput {
   email: string;
@@ -31,12 +32,23 @@ export interface CreateAdminResult {
   active: boolean;
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Message de `npm run create-admin` quand l'adresse est refusée (T153). */
+export const ADMIN_EMAIL_REFUSED =
+  "Adresse e-mail invalide\u00a0: on ne pourrait pas se connecter avec elle. Tapez une adresse simple, sans accent ni espace, par exemple prenom.nom@example.com.";
 
-/** Vérifie l'e-mail et la force du mot de passe ; renvoie l'e-mail normalisé. */
+/**
+ * Vérifie l'e-mail et la force du mot de passe ; renvoie l'e-mail normalisé.
+ * L'adresse suit la même règle que la connexion et la création de compte
+ * (`parseUserEmail`, T153) : un admin créé ici peut toujours se connecter.
+ */
 export function validateAdminInput(input: CreateAdminInput): string {
-  const email = (typeof input.email === "string" ? input.email : "").trim().toLowerCase();
-  if (!EMAIL_RE.test(email)) throw new ValidationError("Adresse e-mail invalide.");
+  let email: string;
+  try {
+    email = parseUserEmail(input.email);
+  } catch (error) {
+    if (error instanceof ValidationError) throw new ValidationError(ADMIN_EMAIL_REFUSED);
+    throw error;
+  }
   assertStrongPassword(input.password);
   return email;
 }
