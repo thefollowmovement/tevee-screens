@@ -30,12 +30,53 @@ function expectedForms(user: string, password: string): string[] {
   return [...all].filter((s) => s.length >= 3);
 }
 
-/** Oracle : chaque caractère couvert par une occurrence d'une forme est masqué ; chaque suite masquée devient `***`. */
+/**
+ * Vue de recherche de T144, écrite à part : toute suite d'espaces et
+ * d'échappements `\n`, `\r`, `\t` devient une espace ; `\\` est lu d'abord.
+ * Chaque caractère de la vue garde sa plage `[start, end)` du texte.
+ */
+function searchViewOracle(text: string): { c: string; start: number; end: number }[] {
+  const spaceAt = (k: number) => (/\s/.test(text[k] ?? "x") ? 1 : text[k] === "\\" && "nrt".includes(text[k + 1] ?? "x") ? 2 : 0);
+  const out: { c: string; start: number; end: number }[] = [];
+  let i = 0;
+  while (i < text.length) {
+    if (text.startsWith("\\\\", i)) {
+      out.push({ c: "\\", start: i, end: i + 1 }, { c: "\\", start: i + 1, end: i + 2 });
+      i += 2;
+    } else if (spaceAt(i) > 0) {
+      const start = i;
+      while (i < text.length && spaceAt(i) > 0) i += spaceAt(i);
+      out.push({ c: " ", start, end: i });
+    } else {
+      out.push({ c: text[i]!, start: i, end: i + 1 });
+      i += 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * Oracle : chaque caractère couvert par une occurrence d'une forme est masqué ;
+ * chaque suite masquée devient `***`. T144 : aussi chaque occurrence de la vue
+ * d'une forme dans la vue du texte (sans les espaces de bord de la forme).
+ */
 function oracle(text: string, forms: string[]): string {
   const covered = new Array<boolean>(text.length).fill(false);
   for (const f of forms) {
     for (let i = 0; i + f.length <= text.length; i++) {
       if (text.startsWith(f, i)) for (let k = i; k < i + f.length; k++) covered[k] = true;
+    }
+  }
+  const view = searchViewOracle(text);
+  const viewText = view.map((v) => v.c).join("");
+  for (const f of forms) {
+    const vf = searchViewOracle(f).map((v) => v.c).join("");
+    if (vf.length < 3) continue;
+    const lead = vf.startsWith(" ") ? 1 : 0;
+    const trail = vf.endsWith(" ") ? 1 : 0;
+    for (let i = 0; i + vf.length <= viewText.length; i++) {
+      if (!viewText.startsWith(vf, i)) continue;
+      for (let k = view[i + lead]!.start; k < view[i + vf.length - 1 - trail]!.end; k++) covered[k] = true;
     }
   }
   // Deux plages qui se touchent forment un seul `***` (décision T14zc).

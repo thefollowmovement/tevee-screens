@@ -195,6 +195,9 @@ function pushOccurrences(
  * espaces (une seule au lieu de deux, une ordinaire au lieu d'une insécable,
  * retour à la ligne écrit `\n` en JSON…) est masqué. Seule la plage d'origine
  * du secret est remplacée : le reste du texte (ses `\n` compris) ne change pas.
+ * Secret qui commence ou finit par une espace : cette espace doit être là dans
+ * la vue, mais les espaces voisines du texte ne sont pas masquées (même détail
+ * qu'avant quand le secret était déjà trouvé tel quel).
  */
 export function redactSmtpSecrets(text: string, smtpUrl: string): string {
   const ranges: [number, number][] = [];
@@ -204,7 +207,9 @@ export function redactSmtpSecrets(text: string, smtpUrl: string): string {
   const viewForms = new Set(forms.map((form) => searchView(form).view));
   for (const form of viewForms) {
     if (form.length < MIN_SECRET_LENGTH) continue;
-    pushOccurrences(ranges, view, form, (at) => [from[at]!, to[at + form.length - 1]!]);
+    const lead = form.startsWith(" ") ? 1 : 0;
+    const trail = form.endsWith(" ") ? 1 : 0;
+    pushOccurrences(ranges, view, form, (at) => [from[at + lead]!, to[at + form.length - 1 - trail]!]);
   }
   if (ranges.length === 0) return text;
   ranges.sort((a, b) => a[0] - b[0]);

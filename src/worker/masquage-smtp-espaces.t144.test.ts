@@ -189,6 +189,13 @@ describe("témoins : rien d'autre ne change", () => {
     expect(detail("auth Sans\nEspace-qa2 refusée", plain)).toBe("Error: auth Sans Espace-qa2 refusée");
   });
 
+  it("secret qui commence ou finit par une espace : les espaces voisines du texte ne sont pas masquées", () => {
+    const edges = configFor("%20Bord-qa2%20").smtpUrl;
+    expect(redactSmtpSecrets("auth  Bord-qa2  refusée", edges)).toBe("auth *** refusée");
+    expect(redactSmtpSecrets(`auth${NBSP}Bord-qa2\nrefusée`, edges)).toBe(`auth${NBSP}***\nrefusée`);
+    expect(redactSmtpSecrets("auth Bord-qa2refusée", edges)).toBe("auth Bord-qa2refusée");
+  });
+
   it("texte sans secret : rendu tel quel par `redactSmtpSecrets`, espaces et insécables comprises", () => {
     const text = `Erreur${NBSP}: a  b\n\tc${NNBSP}! ${BS}${BS}n ${BS}n fin`;
     expect(redactSmtpSecrets(text, config.smtpUrl)).toBe(text);
