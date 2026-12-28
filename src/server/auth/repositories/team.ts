@@ -7,8 +7,9 @@
 //   comptes (commerçants compris, insensible à la casse).
 // - Renvoi : l'invitation ouverte est remplacée (son lien ne marche plus).
 // - Désactivation : sessions fermées ; jamais soi-même ; jamais le dernier
-//   compte de l'équipe actif qui peut se connecter. Verrou : toutes les lignes
-//   des comptes admin, dans l'ordre de leur identifiant ; deux désactivations
+//   compte de l'équipe actif qui peut se connecter. Verrou (`FOR NO KEY
+//   UPDATE`) : toutes les lignes des comptes admin, dans l'ordre de leur
+//   identifiant ; deux désactivations
 //   croisées passent l'une après l'autre et la seconde voit la première.
 // Chaque action écrit une ligne d'audit (`team.*`), sans mot de passe, jeton
 // ni empreinte. Voir docs/decisions.md (T152a).
@@ -79,6 +80,11 @@ export function teamRepository(db: Database) {
   /**
    * Verrouille TOUS les comptes admin (ordre des identifiants : toujours le
    * même, pas d'interblocage entre deux désactivations) et les renvoie à jour.
+   * `FOR NO KEY UPDATE` et non `FOR UPDATE` (tour 2) : deux désactivations
+   * passent toujours l'une après l'autre, mais la vérification d'une clé
+   * étrangère vers un admin (`KEY SHARE`, par exemple l'audit écrit par un
+   * autre admin pendant un renvoi d'invitation ou un changement d'adresse)
+   * n'est pas bloquée : sinon interblocage, vu sur un vrai PostgreSQL.
    */
   async function lockTeam(tx: Executor) {
     return tx
@@ -86,7 +92,7 @@ export function teamRepository(db: Database) {
       .from(users)
       .where(isTeamAccount)
       .orderBy(asc(users.id))
-      .for("update");
+      .for("no key update");
   }
 
   return {

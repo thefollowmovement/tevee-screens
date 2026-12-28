@@ -1,8 +1,8 @@
 // T152a : comptes de l'équipe Tevee depuis l'administration (moteur).
 // Aucune date fixe : l'heure de la base suit l'horloge du test (Date.now),
 // la durée d'un lien (72 h) est relative (règle T38 sans objet).
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { translateAdmin } from "@/i18n/admin";
 import { auditActionLabel } from "@/app/admin/journal/labels";
 import { readAlertEmailConfig } from "@/server/alerts/email-config";
@@ -10,8 +10,10 @@ import { accounts, auditLog, invitations, serviceState, sessions, users } from "
 import type { AlertMail } from "@/worker/notify";
 import { createInvitationSender } from "@/worker/invitations";
 import { createAuthFixture, EMAILS, everything, requestHeadersFrom, type AuthFixture } from "./auth-test-helpers";
+import { upsertAdmin } from "./bootstrap";
 import { createEmailChangeService } from "./email-change";
 import { AccessDeniedError, NotFoundError, ValidationError } from "./errors";
+import { hashInvitationToken } from "./invitation-token";
 import { createInvitationService, type InvitationService } from "./invitations";
 import { LoginRateLimiter } from "./login-rate-limit";
 import { readPasswordHash } from "./password-storage";
@@ -184,6 +186,7 @@ describe("T152a — liste des comptes de l'équipe", () => {
     n = 0;
     const list = await team.listMembers(admin());
     expect(list).toHaveLength(6);
+    expect(n).toBeGreaterThan(0);
     expect(n).toBe(withOne);
     expect(n).toBeLessThanOrEqual(2);
     client.query = query;
@@ -351,6 +354,50 @@ describe("T152a — renvoyer l'invitation d'un membre", () => {
     await f.handle.db.insert(accounts).values({ userId: user.id, accountId: user.id, providerId: "credential", password: "empreinte-factice" });
     const error = await refused(team.resendInvitation(admin(), { userId: user.id }), ValidationError, "admin.error.teamInvitationClosedByPassword");
     expect(error.message).toContain("déjà un mot de passe");
+  });
+
+  it("mot de passe posé par create-admin sur un membre invité : lien fermé, e-mail jamais envoyé, mot de passe gardé", async () => {
+    const { user } = await team.inviteMember(admin(), { email: "nina@tevee.example.com", name: "Nina" });
+    // Lien connu du test : l'e-mail est parti une première fois…
+    const first = await runWorker();
+    expect(first.sent).toHaveLength(1);
+    // … puis une seconde invitation, encore en file, avant que create-admin ne pose un mot de passe.
+    await team.resendInvitation(admin(), { userId: user.id });
+    await upsertAdmin(f.handle.db, { email: "Nina@Tevee.example.com", password: "Pose-par-create-admin-77" });
+    const hash = await readPasswordHash(f.handle.db, user.id);
+    expect(hash).not.toBeNull();
+    expect((await runWorker()).sent).toEqual([]);
+    const [queued] = await f.handle.db.select().from(invitations).where(and(eq(invitations.userId, user.id), isNull(invitations.replacedAt)));
+    expect(queued!.emailStatus).toBe("pending");
+    expect(queued!.emailAttempts).toBe(0);
+    // L'ancien lien (déjà remplacé) et un lien encore ouvert répondent « remplacé ».
+    expect(await links.readLink(first.token)).toEqual({ state: "remplacee" });
+    await f.handle.db.update(invitations).set({ replacedAt: null }).where(eq(invitations.tokenHash, hashInvitationToken(first.token!)));
+    expect(await links.readLink(first.token)).toEqual({ state: "remplacee" });
+    expect(await links.acceptInvitation({ token: first.token, password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: false, reason: "remplacee" });
+    expect(await readPasswordHash(f.handle.db, user.id)).toBe(hash);
+    expect(await audit("invitation.accept")).toEqual([]);
+    expect(await signIn("nina@tevee.example.com", "Pose-par-create-admin-77")).toMatchObject({ ok: true, home: "/admin" });
+    expect((await team.listMembers(admin())).find((m) => m.id === user.id)).toMatchObject({ hasPassword: true, invitation: { state: "annulee", stale: false } });
+    await refused(team.resendInvitation(admin(), { userId: user.id }), ValidationError, "admin.error.teamInvitationClosedByPassword");
+  });
+
+  it("acceptation pendant laquelle un mot de passe apparaît (lu après la vérification du lien) : rien n'est écrit", async () => {
+    const { user } = await team.inviteMember(admin(), { email: "nina@tevee.example.com", name: "Nina" });
+    const { token } = await runWorker();
+    // Le mot de passe est posé juste après la lecture du lien (hachage du mot de passe choisi).
+    const before = links.readLink.bind(links);
+    const spy = vi.spyOn(links, "readLink").mockImplementationOnce(async (t) => {
+      const state = await before(t);
+      await upsertAdmin(f.handle.db, { email: "nina@tevee.example.com", password: "Pose-par-create-admin-77" });
+      return state;
+    });
+    const hash = async () => readPasswordHash(f.handle.db, user.id);
+    expect(await links.acceptInvitation({ token, password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: false, reason: "remplacee" });
+    spy.mockRestore();
+    expect(await signIn("nina@tevee.example.com", PASSWORD)).toMatchObject({ ok: false });
+    expect(await hash()).not.toBeNull();
+    expect(await audit("invitation.accept")).toEqual([]);
   });
 
   it("changement d'adresse d'un membre invité (T151a) : l'invitation repart vers la nouvelle adresse", async () => {

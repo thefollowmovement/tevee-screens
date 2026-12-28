@@ -21,7 +21,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { isLocale, translate, type Locale } from "@/i18n";
 import type { Database } from "@/server/db";
-import { clients, invitations, serviceState, users } from "@/server/db/schema";
+import { accounts, clients, invitations, serviceState, users } from "@/server/db/schema";
 import { writeAudit } from "./audit";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type Auth } from "./better-auth";
 import { assertIdentifier, requireGlobalAdmin, type AccessContext } from "./context";
@@ -200,11 +200,13 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
           invitedRole: invitations.userRole,
           clientId: invitations.clientId,
           clientActive: clients.active,
+          hasPassword: sql<boolean>`${accounts.password} IS NOT NULL`,
         })
         .from(invitations)
         .innerJoin(users, eq(users.id, invitations.userId))
         // T152a : membre de l'équipe Tevee invité → aucun client.
         .leftJoin(clients, eq(clients.id, invitations.clientId))
+        .leftJoin(accounts, and(eq(accounts.providerId, "credential"), eq(accounts.accountId, users.id)))
         .where(eq(invitations.tokenHash, hashInvitationToken(token)));
       return linkState(row);
     },
@@ -267,6 +269,9 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
           .for("update");
         // Compte ou commerce désactivé entre-temps : rien n'est écrit.
         if (!client?.active || !user?.active) return { ok: false, reason: "inconnue" };
+        // T152a (tour 2) : membre de l'équipe qui a déjà un mot de passe (posé par
+        // `create-admin`, par exemple) : l'invitation est fermée, rien n'est écrit.
+        if (teamMember && (await readPasswordHash(tx, user.id)) !== null) return { ok: false, reason: "remplacee" };
         // Usage unique : écriture conditionnelle (deux acceptations simultanées
         // attendent toutes deux le verrou de l'utilisateur ; la seconde ne trouve plus de ligne).
         const [taken] = await tx
@@ -440,6 +445,7 @@ function linkState(
         invitedRole: "admin" | "client";
         clientId: string | null;
         clientActive: boolean | null;
+        hasPassword: boolean;
       }
     | undefined,
 ): InvitationLinkState {
@@ -449,6 +455,8 @@ function linkState(
   if (!row || !row.userActive || !placeOk) return { state: "inconnue" };
   if (row.usedAt) return { state: "utilisee" };
   if (row.replacedAt) return { state: "remplacee" };
+  // T152a (tour 2) : membre de l'équipe qui a déjà un mot de passe → invitation fermée.
+  if (row.clientId === null && row.hasPassword) return { state: "remplacee" };
   if (row.expired) return { state: "expiree" };
   return { state: "valide", name: row.name, email: row.email, locale: isLocale(row.locale) ? row.locale : "fr" };
 }

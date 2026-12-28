@@ -364,7 +364,7 @@ describe("T107b2 QA — isolation entre clients", () => {
   it("ligne incohérente (invitation de A pour une personne de B) : l'acceptation est refusée et rien n'est écrit chez B", async () => {
     // T152a : la base refuse désormais cette ligne (clé étrangère compte + client) ;
     // le contrôle de l'acceptation reste vérifié, clés étrangères coupées le temps de l'écrire.
-    await expect(invited({ clientId: f.ids.A, userClientId: f.ids.B })).rejects.toThrow();
+    await expect(invited({ clientId: f.ids.A, userClientId: f.ids.B })).rejects.toMatchObject({ cause: { constraint: "invitations_user_client_fk" } });
     const x = await sansClesEtrangeres(() => invited({ clientId: f.ids.A, userClientId: f.ids.B }));
     expect(await accept(x.token)).toEqual({ status: "lien", reason: "inconnue" });
     expect(await signInWorks(x.user.email, PASSWORD)).toBe(false);
@@ -376,7 +376,9 @@ describe("T107b2 QA — isolation entre clients", () => {
     const a = await invited();
     // T152a : la base refuse ce changement de rôle tant qu'une invitation de commerçant vise le compte ;
     // le contrôle de l'acceptation reste vérifié, clés étrangères coupées le temps de l'écrire.
-    await expect(f.handle.db.update(users).set({ role: "admin", clientId: null }).where(eq(users.id, a.user.id))).rejects.toThrow();
+    await expect(f.handle.db.update(users).set({ role: "admin", clientId: null }).where(eq(users.id, a.user.id))).rejects.toMatchObject({
+      cause: { constraint: "invitations_user_role_fk" },
+    });
     await sansClesEtrangeres(() => f.handle.db.update(users).set({ role: "admin", clientId: null }).where(eq(users.id, a.user.id)));
     expect(await accept(a.token)).not.toBe("/admin");
     expect(await signInWorks(a.user.email, PASSWORD)).toBe(false);

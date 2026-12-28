@@ -125,6 +125,13 @@ export function createTeamService(deps: { db: Database; auth: Auth; secret: stri
         const self = r.id === ctx.userId;
         const hasPassword = r.hasPassword === true;
         const othersLeft = canSignIn - (r.active && hasPassword ? 1 : 0);
+        // Tour 2 : mot de passe posé sans acceptation (`create-admin`) → l'invitation
+        // est fermée (lien refusé, e-mail jamais envoyé) : montrée « annulée ».
+        const found = latest.get(r.id) ?? null;
+        const invitation: InvitationSummary | null =
+          found && hasPassword && found.state !== "acceptee" && found.state !== "annulee"
+            ? { ...found, state: "annulee", error: null, stale: false }
+            : found;
         return {
           id: r.id,
           name: r.name,
@@ -134,7 +141,7 @@ export function createTeamService(deps: { db: Database; auth: Auth; secret: stri
           createdAt: r.createdAt,
           lastSignInAt: r.lastSignInAt === null ? null : new Date(r.lastSignInAt),
           hasPassword,
-          invitation: latest.get(r.id) ?? null,
+          invitation,
           self,
           canDeactivate: r.active && !self && othersLeft >= 1,
         };

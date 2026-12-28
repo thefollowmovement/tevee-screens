@@ -7,8 +7,8 @@
 //   n'est jamais reprise par un autre worker ;
 // - seules partent les invitations d'un compte ET d'un commerce actifs (pour
 //   un membre de l'équipe Tevee, T152a : d'un compte admin actif, sans
-//   commerce) ; les autres restent « en attente » (elles repartent si le
-//   compte est réactivé avant l'expiration du lien) ;
+//   commerce ni mot de passe déjà posé) ; les autres restent « en attente »
+//   (elles repartent si le compte est réactivé avant l'expiration du lien) ;
 // - à chaque passage, même sans SMTP réglé : une invitation dont le lien a
 //   expiré avant l'envoi passe en « échec » et son lien chiffré est effacé ;
 // - échec : nouvel essai plus tard (1 min, puis délai doublé, 1 h au plus),
@@ -24,7 +24,7 @@ import { and, asc, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { isLocale } from "@/i18n";
 import type { AlertEmailConfig } from "@/server/alerts/email-config";
 import { hashInvitationToken, invitationLink, openInvitationToken } from "@/server/auth/invitation-token";
-import { clients, invitations, users } from "@/server/db/schema";
+import { accounts, clients, invitations, users } from "@/server/db/schema";
 import type { WorkerDeps } from "./deps";
 import { recordEmailFailure, recordEmailSuccess } from "./email-state";
 import { buildInvitationEmail } from "./invitation-email";
@@ -219,6 +219,7 @@ async function claimOne(deps: Deps): Promise<Claimed | null> {
       .innerJoin(users, and(eq(users.id, invitations.userId), sql`${users.clientId} IS NOT DISTINCT FROM ${invitations.clientId}`))
       // T152a : invitation d'un membre de l'équipe Tevee → aucun client.
       .leftJoin(clients, eq(clients.id, invitations.clientId))
+      .leftJoin(accounts, and(eq(accounts.providerId, "credential"), eq(accounts.accountId, users.id)))
       .where(
         and(
           isNull(invitations.usedAt),
@@ -227,6 +228,8 @@ async function claimOne(deps: Deps): Promise<Claimed | null> {
           gt(invitations.expiresAt, now),
           eq(users.active, true),
           or(and(isNull(invitations.clientId), eq(users.role, "admin")), eq(clients.active, true)),
+          // T152a (tour 2) : membre de l'équipe qui a déjà un mot de passe (`create-admin`) → l'invitation ne part pas.
+          or(isNotNull(invitations.clientId), isNull(accounts.password)),
           // Premier essai tout de suite ; les suivants à leur heure.
           or(eq(invitations.emailAttempts, 0), lte(invitations.emailNextAttemptAt, now)),
           or(
