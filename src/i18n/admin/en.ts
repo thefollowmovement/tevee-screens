@@ -790,7 +790,7 @@ export const adminEn: AdminDictionary = {
   "admin.team.emailLabel": "Email address",
   "admin.team.lastSignInLabel": "Last sign-in",
   "admin.team.lastSignInNone": "No sign-in on record",
-  "admin.team.invitationLabel": "Invitation",
+  "admin.team.invitationLabel": "Invitation status",
   "admin.team.invitationNone": "No invitation (password already chosen)",
   "admin.team.invitationMissing": "No invitation: send one so this person can choose their password.",
   "admin.team.selfNote": "This is your account: you can't deactivate it yourself.",

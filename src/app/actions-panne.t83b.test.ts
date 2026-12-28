@@ -33,6 +33,7 @@ import * as common from "./actions";
 import { actionFailure } from "./action-failure";
 import * as admin from "./admin/actions";
 import * as management from "./admin/gestion-actions";
+import * as team from "./admin/equipe/actions";
 import * as campaign from "./(client)/campagnes/actions";
 import * as express from "./(client)/diffusion-express/actions";
 import * as editor from "./(client)/ecrans/[id]/actions";
@@ -77,6 +78,7 @@ const MODULES: Record<string, object> = {
   "src/app/actions.ts": common,
   "src/app/admin/actions.ts": admin,
   "src/app/admin/gestion-actions.ts": management,
+  "src/app/admin/equipe/actions.ts": team,
   "src/app/(client)/campagnes/actions.ts": campaign,
   "src/app/(client)/diffusion-express/actions.ts": express,
   "src/app/(client)/ecrans/[id]/actions.ts": editor,
@@ -218,6 +220,42 @@ const INVENTORY: Record<string, Record<string, Case[]>> = {
         await f.handle.db.insert(serviceHeartbeat).values({ id: 1, lastRunAt: new Date(), lastSyncOkAt: new Date() });
         await f.handle.db.insert(serviceState).values({ id: 1, emailEnabled: true });
         return () => admin.envoyerEmailEssai().then(({ message }) => ({ status: message === null ? "ok" : "error", message }));
+      }),
+    ],
+  },
+  "src/app/admin/equipe/actions.ts": {
+    inviterMembre: [
+      simple("Invitation d'un membre de l'équipe", "admin", async () => {
+        await f.handle.db.insert(serviceState).values({ id: 1, emailEnabled: true }).onConflictDoUpdate({ target: serviceState.id, set: { emailEnabled: true } });
+        const email = `eva.temoin${counter++}@example.com`;
+        return () => team.inviterMembre({ status: "idle" }, form({ email, nom: "Eva Temoin" }));
+      }),
+    ],
+    creerMembre: [
+      simple("Création d'un membre de l'équipe", "admin", async () => {
+        const email = `eva.temoin${counter++}@example.com`;
+        return () => team.creerMembre({ status: "idle" }, form({ email, nom: "Eva Temoin" }));
+      }),
+    ],
+    renvoyerInvitationMembre: [
+      simple("Renvoi de l'invitation d'un membre de l'équipe", "admin", async () => {
+        await f.handle.db.insert(serviceState).values({ id: 1, emailEnabled: true }).onConflictDoUpdate({ target: serviceState.id, set: { emailEnabled: true } });
+        const email = `eva.temoin${counter++}@example.com`;
+        await team.inviterMembre({ status: "idle" }, form({ email, nom: "Eva Temoin" }));
+        const [user] = await f.handle.db.select({ id: users.id }).from(users).where(eq(users.email, email));
+        return () => team.renvoyerInvitationMembre({ status: "idle" }, form({ userId: user!.id }));
+      }),
+    ],
+    desactiverMembre: [
+      simple("Désactivation d'un membre de l'équipe", "admin", async () => {
+        const userId = (await one(f.handle.db.insert(users).values({ email: `eva.temoin${counter++}@example.com`, name: "Eva Temoin", role: "admin" }).returning())).id;
+        return () => team.desactiverMembre(form({ userId }));
+      }),
+    ],
+    reactiverMembre: [
+      simple("Réactivation d'un membre de l'équipe", "admin", async () => {
+        const userId = (await one(f.handle.db.insert(users).values({ email: `eva.temoin${counter++}@example.com`, name: "Eva Temoin", role: "admin", active: false }).returning())).id;
+        return () => team.reactiverMembre(form({ userId }));
       }),
     ],
   },

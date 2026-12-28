@@ -211,6 +211,10 @@ const INVENTORY: Record<string, { load: () => Promise<Module>; tries: () => Try[
     load: () => import("./admin/ecrans/[id]/page"),
     tries: () => [{ who: "admin", params: { id: id.screen }, expected: "Vitrine temoin" }],
   },
+  "admin/equipe/page.tsx": {
+    load: () => import("./admin/equipe/page"),
+    tries: () => [{ who: "admin", expected: "Zoé Temoin" }],
+  },
   "admin/journal/page.tsx": {
     load: () => import("./admin/journal/page"),
     tries: () => [{ who: "admin", search: { client: f.ids.A, action: "screen.assign" }, expected: "Comptoir temoin" }],
@@ -441,7 +445,7 @@ describe("T84a — base en panne pendant une page ou une route : aucune donnée 
 // base ne sort d'une page ou d'une route avec une donnée de client.
 describe("T85a — sans panne de la base : ni une adresse piégée, ni un fichier illisible ne font sortir une donnée", () => {
   /** Tous les paramètres d'adresse lus par une page. */
-  const NAMES = ["q", "semaine", "ecran", "restaurant", "erreur", "onglet", "enregistree", "client", "utilisateur", "action", "page", "demande", "media", "alerte", "type", "nom", "v"];
+  const NAMES = ["q", "semaine", "ecran", "restaurant", "erreur", "onglet", "enregistree", "client", "utilisateur", "action", "page", "demande", "media", "alerte", "type", "nom", "v", "compte", "resultat"];
   const lone = String.fromCharCode(0xd800);
   const nul = String.fromCharCode(0);
   const TRAPS: [string, unknown][] = [
