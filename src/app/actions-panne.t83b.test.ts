@@ -304,6 +304,13 @@ const INVENTORY: Record<string, Record<string, Case[]>> = {
         return () => management.renouvelerMotDePasse({ status: "idle" }, form({ clientId: f.ids.A, userId }));
       }),
     ],
+    // T151b : changement d'adresse e-mail d'un compte (nouvelle adresse à chaque essai).
+    modifierAdresseEmail: [
+      simple("Changement d'adresse e-mail", "admin", async () => {
+        const userId = await newUser();
+        return () => management.modifierAdresseEmail({ status: "idle" }, form({ userId, email: `zoe.nouvelle.temoin${counter++}@example.com` }));
+      }),
+    ],
     reglerRestaurantsUtilisateur: [
       simple("Réglage des restaurants d'un compte", "admin", async () => {
         const userId = await newUser();
