@@ -2,6 +2,31 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-28 12:05 — Session automatique
+- Point de départ : **T150** (en cours, tour 2 : il restait la QA et la vérification complète), puis **T151** (votre demande : changer l'adresse e-mail d'un compte).
+- Tickets fusionnés : **T150** (commit de fusion fe9033af), en 2 tours. Rappel en simple : pour un compte sans limite de restaurants, si l'équipe retirait un écran d'un client exactement pendant que ce client l'ajoutait à une campagne, la campagne pouvait rester liée à l'écran devenu celui d'un autre client. C'est fermé, et un tel lien, s'il existait déjà, est ignoré partout (pages, planning, diffusion express, reprise d'une campagne, tâches envoyées à Xibo) puis retiré quand l'écran change de client. Cette session : la QA du tour 2 a validé ; elle a ajouté 18 cas (dont l'arrêt d'une diffusion et la désactivation d'un client : rien n'est envoyé à Xibo pour l'écran de l'autre client) et glissé 10 défauts exprès : tous vus.
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé**, QA **validée** ; suite complète verte sur la branche réunie avec `develop` (1 117 fichiers, 20 859 tests, avec le vrai ffmpeg) ; ensuite les nouveaux tests de la QA, l'architecture, l'hygiène et les scripts e2e (30 fichiers) verts ; lint, types et construction (`npm run build`) verts.
+- **T151 découpé en deux** : **T151a** (le moteur, côté serveur, sans page) et **T151b** (les boutons et formulaires sur `/admin`). T152 (comptes de l'équipe Tevee) vient après.
+- **T151a presque fini, pas encore fusionné** : relecteur **approuvé** et QA **validée** au tour 2. Il manque seulement la fin de la vérification complète : lancée sur la branche réunie avec `develop`, elle a passé 690 fichiers de tests sur 1 125, **tous verts**, avant que je l'arrête pour finir à l'heure. La liste des 435 fichiers restants est notée sur la branche `integ/T151a` (commit 2fbe6af0) : la prochaine session ne relancera qu'eux, puis lint, types et construction, et fusionnera. Branche `feat/T151a-email-moteur` poussée ; ticket « En cours (tour 2) ».
+  - Ce que fait T151a, en simple : seul un admin de l'équipe Tevee (pas un commerçant, pas un admin « dans l'espace » d'un client) peut changer l'adresse d'un compte. L'adresse est nettoyée (espaces, majuscules) et refusée si elle est déjà prise par n'importe quel compte. Le mot de passe ne change pas ; le compte est déconnecté partout. Si le compte n'avait pas encore accepté son invitation, une nouvelle invitation part à la nouvelle adresse et l'ancien lien ne marche plus. Une ligne « Adresse e-mail changée » apparaît dans le journal d'audit. Un petit e-mail d'information part à l'ancienne adresse (sans donner la nouvelle) et à la nouvelle. Pour changer **votre propre** adresse, il faudra redonner votre mot de passe. Les pages viendront avec T151b.
+  - Tour 1 : la QA a trouvé un vrai défaut, ancien : on pouvait enregistrer une adresse (par exemple avec un accent, ou un caractère invisible collé par copier-coller) avec laquelle la connexion est ensuite impossible. Tour 2 : la règle des adresses est maintenant **exactement celle de la connexion**, aussi à la création de compte et à l'invitation (les adresses déjà en base ne sont pas touchées). Le relecteur a aussi fait corriger un e-mail trompeur pour un invité qui n'a pas encore de mot de passe.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T151 découpé en T151a / T151b (trop gros pour une session).
+  - (Développeur, accepté par le relecteur) T151a déclare `zod` dans `package.json` : il était déjà installé par better-auth (même version, rien de téléchargé) ; c'est ce qui garantit la même règle d'adresse que la connexion. Justifié dans `docs/decisions.md`.
+  - (Développeur, accepté par le relecteur) Quand vous changez votre propre adresse, la page où vous êtes reste connectée ; vos autres sessions sont fermées (comme pour le mot de passe, T67).
+  - (Chef) Nouveau ticket **T153** : `npm run create-admin` accepte encore des adresses avec lesquelles on ne peut pas se connecter (c'est ce qui vous était arrivé). Petit, après T151a.
+  - (Chef) Remarques non bloquantes dans la nouvelle section « T151a — reprises » (dont : invité dont l'invitation a expiré, à régler dans T151b).
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé.
+- À vérifier par Mehdi sur le vrai Xibo (T150, maintenant fusionné) :
+  1. Lancer deux diffusions express de suite sur un même écran : dans le planning Xibo de son groupe, il ne doit rester **qu'un** passage prioritaire.
+  2. Mettre un écran dans une campagne d'un client, le retirer de ce client sur `/admin`, le donner à un autre client : dans le planning Xibo du groupe de l'écran, aucun événement de la campagne de l'ancien client ne doit apparaître.
+  3. Arrêter une diffusion express (ou désactiver un client) dont un écran a changé de client : le passage disparaît de l'écran du client, et rien ne change dans le planning du groupe de l'écran de l'autre client.
+  4. Reprendre une campagne en pause après avoir déplacé un de ses écrans vers un autre client : l'événement n'est recréé que sur le groupe de l'écran resté au client.
+  5. Si un retrait d'écran est quand même refusé avec « Retirez d'abord cet écran des campagnes et diffusions de son client actuel. » : regarder dans Xibo s'il reste vraiment un événement de campagne sur le groupe de cet écran, et me le dire.
+  6. T151a : rien côté Xibo (et rien à essayer tant qu'il n'est pas fusionné ; les boutons arrivent avec T151b).
+- Prochain ticket : **T151a** (vérification complète puis fusion), puis **T151b**, **T152**, **T153**.
+
 ## 2026-12-28 09:05 — Session automatique
 - Point de départ : **T150** (prioritaire, isolation entre clients), écrit à la session précédente.
 - Tickets fusionnés : aucun. T150 est presque fini mais n'a pas pu être fusionné à temps (voir ci-dessous) : la branche `feat/T150-isolation-campagnes` est poussée (dernier commit b1ab81ec), le ticket reste « En cours (tour 2) ».
