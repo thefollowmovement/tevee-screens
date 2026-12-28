@@ -15,6 +15,7 @@ import { formatPeriodDate } from "@/server/publish/period";
 import { formatDuration } from "@/server/screens/format";
 import { debloquerMedia, ouvrirEspace } from "./actions";
 import { AlertesSection } from "./alertes-section";
+import { ChangeEmailButton } from "./clients/adresse-email";
 import { BaseCompatible } from "./base-compatible";
 import { AssignForm } from "./ecrans/formulaires";
 import { EtatSauvegarde } from "./etat-sauvegarde";
@@ -308,6 +309,15 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           </ul>
         </section>
       )}
+
+      {/* T151b : son propre compte (adresse e-mail, avec son mot de passe actuel). */}
+      <section aria-labelledby="mon-compte" className={`${card} flex flex-col gap-3`} data-testid="mon-compte">
+        <h2 id="mon-compte" className="text-xl font-bold text-prune-noir">
+          {t("admin.myAccount.title")}
+        </h2>
+        <p className="break-all text-prune/80">{t("admin.myAccount.email", { email: session.user.email })}</p>
+        <ChangeEmailButton own user={{ id: session.user.id, name: session.user.name }} locale={locale} />
+      </section>
     </>
   );
 }
