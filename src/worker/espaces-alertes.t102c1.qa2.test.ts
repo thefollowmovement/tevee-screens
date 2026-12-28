@@ -89,13 +89,14 @@ describe("secret renvoyé coupé par une insécable puis un retour à la ligne",
     expect(safeEmailError(bare({ msg: `auth Mot${NBSP}de${NNBSP}passe-qa2` }), config)).toBe('{"msg":"auth ***"}');
   });
 
-  // Limite connue, d'avant le ticket : dans le texte JSON, le retour à la ligne
-  // est écrit `\n` (deux caractères, pas une espace) et coupe le secret. Le
-  // ticket ne doit rien changer : même détail qu'avant (voir le rapport QA).
-  it("objet sans prototype (texte JSON), insécable puis \\n : même détail qu'avant le ticket", () => {
+  // Ancienne limite (T102c1) : dans le texte JSON, le retour à la ligne est
+  // écrit `\n` (deux caractères) et coupait le secret, laissé en clair. T144 :
+  // `\n` compte comme une espace pour la recherche, le secret est masqué
+  // (renforcement : texte exact au lieu de « même détail qu'avant »).
+  it("objet sans prototype (texte JSON), insécable puis \\n : masqué (T144)", () => {
     for (const msg of [`auth Mot${NBSP}\nde passe-qa2`, "auth Mot \nde passe-qa2"]) {
       const thrown = bare({ msg });
-      expect(safeEmailError(thrown, config)).toBe(beforeTicketSafeEmailError(thrown, config));
+      expect(safeEmailError(thrown, config)).toBe('{"msg":"auth ***"}');
     }
   });
 
@@ -126,12 +127,13 @@ describe("secret qui contient lui-même une fine insécable (U+202F)", () => {
     expect(out).not.toContain("secret-qa2");
   });
 
-  // Limite connue, d'avant le ticket : la fine insécable du secret remplacée
-  // par une suite mélangée (U+202F + \n) devient une espace ordinaire, et le
-  // texte n'est plus le secret. Même détail qu'avant (voir le rapport QA).
-  it("renvoyé avec la fine insécable suivie d'un \\n : même détail qu'avant le ticket", () => {
+  // Ancienne limite (T102c1) : la fine insécable du secret remplacée par une
+  // suite mélangée (U+202F + \n) devenait une espace ordinaire, et le texte
+  // n'était plus le secret. T144 : le secret est aussi cherché aux espaces
+  // resserrées, il est masqué (renforcement : texte exact).
+  it("renvoyé avec la fine insécable suivie d'un \\n : masqué (T144)", () => {
     const error = new Error(`auth Mot${NNBSP}\nsecret-qa2 refusée`);
-    expect(safeEmailError(error, config)).toBe(beforeTicketSafeEmailError(error, config));
+    expect(safeEmailError(error, config)).toBe("Error: auth *** refusée");
   });
 
   it.each([
@@ -189,7 +191,9 @@ describe("secret encodé dans l'adresse SMTP (%20, %C2%A0)", () => {
 });
 
 // Copie de `safeEmailError` telle qu'avant le ticket (commit 0e6c52e) : toute
-// suite d'espaces devient une espace ordinaire.
+// suite d'espaces devient une espace ordinaire. Elle appelle le
+// `redactSmtpSecrets` du jour (formes T144 comprises) : elle ne fige que la
+// chaîne de `safeEmailError`, pas le masquage lui-même.
 const SURROGATE_ESCAPES =
   /\\\\|\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|\\u[dD][89abAB][0-9a-fA-F]{2}|\\u[dD][c-fC-F][0-9a-fA-F]{2}/g;
 function beforeTicketSafeEmailError(error: unknown, config: AlertEmailConfig): string {
@@ -317,7 +321,11 @@ describe("e-mail d'essai refusé, de bout en bout : secret masqué au journal, e
     const html = await adminSection();
     expect(html).toContain("L&#x27;e-mail d&#x27;essai n&#x27;est pas parti");
     expect(html).toContain("auth *** *** refusée");
-    for (const text of [JSON.stringify(row), lines.join("\n"), html]) {
+    // `emailTestId` : UUID tiré au hasard, sans lien avec le secret, qui peut
+    // contenir « 102c » (T144 QA tour 2) : hors de la recherche de morceaux.
+    const { emailTestId, ...stored } = row;
+    expect(emailTestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    for (const text of [JSON.stringify(stored), lines.join("\n"), html]) {
       for (const piece of pieces) expect(text).not.toContain(piece);
       expect(text).not.toContain(USER);
       expectNoPiece(text, "qa2-T102c1");

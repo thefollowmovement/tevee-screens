@@ -126,6 +126,85 @@ function smtpSecretForms(smtpUrl: string): string[] {
 }
 
 /**
+ * Ce que la vue de recherche (T144) repère, de gauche à droite : `\\`
+ * (barre oblique échappée, lue d'abord et gardée : `\\n` n'est pas un retour
+ * à la ligne) et suite d'espaces (insécables comprises) et d'échappements JSON
+ * `\n`, `\r`, `\t`.
+ */
+const SEARCH_RUNS = /\\\\|(?:\s|\\[nrt])+/g;
+
+/**
+ * Vue de recherche (T144) : chaque suite d'espaces et d'échappements `\n`,
+ * `\r`, `\t` devient une espace ordinaire ; le reste est copié par morceaux.
+ * Table des suites : `runAt[k]` (position de l'espace dans la vue),
+ * `runStart[k]`/`runEnd[k]` (plage de la suite dans le texte d'origine).
+ */
+interface SearchView {
+  view: string;
+  runAt: number[];
+  runStart: number[];
+  runEnd: number[];
+}
+
+function searchView(text: string): SearchView {
+  const runAt: number[] = [];
+  const runStart: number[] = [];
+  const runEnd: number[] = [];
+  const parts: string[] = [];
+  let length = 0; // longueur de la vue déjà écrite
+  let cursor = 0;
+  SEARCH_RUNS.lastIndex = 0; // expression globale partagée : relue depuis le début
+  for (let match = SEARCH_RUNS.exec(text); match !== null; match = SEARCH_RUNS.exec(text)) {
+    if (match[0] === "\\\\") continue;
+    parts.push(text.slice(cursor, match.index), " ");
+    length += match.index - cursor + 1;
+    cursor = match.index + match[0].length;
+    runAt.push(length - 1);
+    runStart.push(match.index);
+    runEnd.push(cursor);
+  }
+  parts.push(text.slice(cursor));
+  return { view: parts.join(""), runAt, runStart, runEnd };
+}
+
+/** Plage du texte d'origine d'où vient le caractère `at` de la vue (dichotomie sur la table des suites). */
+function viewOrigin({ runAt, runStart, runEnd }: SearchView, at: number): [number, number] {
+  let low = 0;
+  let high = runAt.length - 1;
+  let k = -1; // dernière suite qui commence avant `at` (ou dessus)
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    if (runAt[mid]! <= at) {
+      k = mid;
+      low = mid + 1;
+    } else high = mid - 1;
+  }
+  if (k === -1) return [at, at + 1];
+  if (runAt[k] === at) return [runStart[k]!, runEnd[k]!];
+  const start = runEnd[k]! + (at - runAt[k]! - 1);
+  return [start, start + 1];
+}
+
+/**
+ * Plages (dans le texte d'origine, via `toRange`) des occurrences de `form`
+ * dans `haystack`. Occurrences qui se chevauchent ou se touchent : une seule
+ * plage prolongée (mémoire bornée).
+ */
+function pushOccurrences(
+  ranges: [number, number][],
+  haystack: string,
+  form: string,
+  toRange: (at: number) => [number, number],
+): void {
+  let last: [number, number] | undefined;
+  for (let at = haystack.indexOf(form); at !== -1; at = haystack.indexOf(form, at + 1)) {
+    const [start, end] = toRange(at);
+    if (last !== undefined && start <= last[1]) last[1] = end;
+    else ranges.push((last = [start, end]));
+  }
+}
+
+/**
  * Retire d'un texte (message d'erreur SMTP…) l'adresse du serveur avec ses
  * identifiants, l'utilisateur et le mot de passe, en clair, encodés, en base64
  * ou sous leurs formes JSON successives (T14zb, T14zc).
@@ -136,15 +215,36 @@ function smtpSecretForms(smtpUrl: string): string[] {
  * se touchent est remplacé par un seul `***`. Un caractère commun à deux
  * formes ne laisse donc jamais le reste de l'une en clair. Texte sans aucune
  * forme : rendu tel quel.
+ *
+ * T144 : chaque forme, ramenée à sa vue de recherche (`searchView`), est aussi
+ * cherchée dans la vue de recherche du texte : un secret renvoyé avec d'autres
+ * espaces (une seule au lieu de deux, une ordinaire au lieu d'une insécable,
+ * retour à la ligne écrit `\n` en JSON…) est masqué. Seule la plage d'origine
+ * du secret est remplacée : le reste du texte (ses `\n` compris) ne change pas.
+ * Secret qui commence ou finit par une espace : cette espace doit être là dans
+ * la vue, mais les espaces voisines du texte ne sont pas masquées (même détail
+ * qu'avant quand le secret était déjà trouvé tel quel).
  */
 export function redactSmtpSecrets(text: string, smtpUrl: string): string {
   const ranges: [number, number][] = [];
-  for (const form of smtpSecretForms(smtpUrl)) {
-    // Occurrences d'une même forme qui se chevauchent ou se touchent : une seule plage prolongée (mémoire bornée).
-    let last: [number, number] | undefined;
-    for (let at = text.indexOf(form); at !== -1; at = text.indexOf(form, at + 1)) {
-      if (last !== undefined && at <= last[1]) last[1] = at + form.length;
-      else ranges.push((last = [at, at + form.length]));
+  const forms = smtpSecretForms(smtpUrl);
+  for (const form of forms) pushOccurrences(ranges, text, form, (at) => [at, at + form.length]);
+  // Vue d'une forme sans espace = la forme elle-même : ses occurrences dans la
+  // vue sont déjà trouvées par la recherche exacte. Seules les autres sont
+  // cherchées, et la vue du texte n'est construite que s'il en reste (coût nul
+  // pour un mot de passe sans espace).
+  const viewForms = new Set(
+    forms.map((form) => searchView(form).view).filter((form) => form.length >= MIN_SECRET_LENGTH && form.includes(" ")),
+  );
+  if (viewForms.size > 0) {
+    const textView = searchView(text);
+    for (const form of viewForms) {
+      const lead = form.startsWith(" ") ? 1 : 0;
+      const trail = form.endsWith(" ") ? 1 : 0;
+      pushOccurrences(ranges, textView.view, form, (at) => [
+        viewOrigin(textView, at + lead)[0],
+        viewOrigin(textView, at + form.length - 1 - trail)[1],
+      ]);
     }
   }
   if (ranges.length === 0) return text;
