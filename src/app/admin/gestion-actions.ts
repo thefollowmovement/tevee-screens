@@ -451,7 +451,11 @@ export async function modifierAdresseEmail(_prev: EmailChangeFormState, formData
       currentPassword: formData.get("motDePasseActuel"),
       sessionId: session.sessionId,
     });
-    revalidatePath(result.user.clientId === null ? "/admin" : clientPage(result.user.clientId));
+    if (result.user.clientId === null) {
+      // Compte de l'équipe Tevee : « Mon compte » (/admin) et la page « Équipe Tevee » (T152b).
+      revalidatePath("/admin");
+      revalidatePath("/admin/equipe");
+    } else revalidatePath(clientPage(result.user.clientId));
     return {
       status: "changed",
       userId: result.user.id,

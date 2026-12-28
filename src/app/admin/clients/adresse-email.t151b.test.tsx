@@ -307,7 +307,7 @@ describe("T151b — son propre compte (mot de passe actuel)", () => {
       needsInvitation: false,
       notices: "queued",
     });
-    expect(state.revalidated).toEqual(["/admin"]);
+    expect(state.revalidated).toEqual(["/admin", "/admin/equipe"]);
     expect((await getAuthService().getSession(state.headers))?.sessionId).toBe(current.sessionId);
     expect(await getAuthService().getSession(other)).toBeNull();
     expect(await sessionCount(f.ids.admin)).toBe(1);

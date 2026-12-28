@@ -355,6 +355,18 @@ describe("T152b — désactiver / réactiver", () => {
   });
 });
 
+describe("T152b — « Modifier l'adresse e-mail » (T151b) depuis la page", () => {
+  it("adresse d'un autre membre changée : page « Équipe Tevee » rafraîchie, nouvelle adresse sur sa carte", async () => {
+    const bob = await secondMember();
+    state.revalidated = [];
+    const { modifierAdresseEmail } = await import("../gestion-actions");
+    const result = await act(() => modifierAdresseEmail({ status: "idle" }, form({ userId: bob.id, email: "bob.nouveau@tevee.example.com" })));
+    expect(result).toMatchObject({ status: "changed", userId: bob.id, email: "bob.nouveau@tevee.example.com", own: false });
+    expect(state.revalidated).toContain("/admin/equipe");
+    expect(cardOf(await page(), bob.id)).toContain("bob.nouveau@tevee.example.com");
+  });
+});
+
 describe("T152b — anglais", () => {
   it("admin en anglais : page entière en anglais", async () => {
     await f.handle.db.update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
