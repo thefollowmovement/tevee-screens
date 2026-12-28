@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // `toHaveTextContent` ramène l'espace insécable à une espace ordinaire ; le nom accessible la retire
 // (« Modifier l'adresse e-mail: Camille »).
+import { adminTranslator } from "@/i18n/admin";
 import type { EmailChangeFormState, ResendFormState } from "../gestion-actions";
 
 const actions = vi.hoisted(() => ({
@@ -184,7 +185,9 @@ describe("T151b — message de réussite", () => {
     expect(status).not.toHaveTextContent("a été déconnectée");
     cleanup();
     const off = await succeed(changed({ invitation: { emailSending: false }, notices: "emailOff" }));
-    expect(off.status).toHaveTextContent("cette invitation attend et ne partira que s'il est réglé dans les 72 heures.");
+    expect(off.status).toHaveTextContent("une nouvelle invitation a été préparée pour la nouvelle adresse, l'ancien lien ne marche plus.");
+    expect(off.status).not.toHaveTextContent("invitation part vers");
+    expect(off.status).toHaveTextContent("aucun e-mail n'est parti, et cette invitation attend et ne partira que s'il est réglé dans les 72 heures.");
     expect(off.status).toHaveTextContent("« Nouveau mot de passe initial »");
     expect(off.status).not.toHaveTextContent(/e-mail d'information part/);
   });
@@ -232,26 +235,36 @@ describe("T151b — phrases du message (toutes les combinaisons)", () => {
     for (const own of [false, true])
       for (const active of [false, true])
         for (const notices of ["queued", "emailOff"] as const)
-          for (const kind of ["password", "pending", "expired"] as const) {
-            if (own && kind !== "password") continue;
-            const lines = emailChangeLines(
-              changed({
-                own,
-                active,
-                notices,
-                invitation: kind === "pending" ? { emailSending: notices === "queued" } : null,
-                needsInvitation: kind === "expired",
-              }),
-            );
-            const label = JSON.stringify({ own, active, notices, kind });
-            if (notices === "emailOff") expect(lines.filter((l) => l.startsWith("admin.emailChange.noticesQueued")), label).toEqual([]);
-            else expect(lines.filter((l) => l.startsWith("admin.emailChange.noticesOff")), label).toEqual([]);
-            const main = lines.filter((l) =>
-              ["ownSignedIn", "needsInvitation", "invitationResent", "signedOut"].some((k) => l === `admin.emailChange.${k}`),
-            );
-            expect(main, label).toHaveLength(1);
-            if (kind !== "password") expect(lines, label).not.toContain("admin.emailChange.signedOut");
-            expect(lines.includes("admin.emailChange.stillDeactivated"), label).toBe(!active);
-          }
+          for (const kind of ["password", "pending", "expired"] as const)
+            for (const emailSending of [true, false]) {
+              if (own && kind !== "password") continue;
+              if (kind !== "pending" && !emailSending) continue;
+              const lines = emailChangeLines(
+                changed({
+                  own,
+                  active,
+                  notices,
+                  invitation: kind === "pending" ? { emailSending } : null,
+                  needsInvitation: kind === "expired",
+                }),
+              );
+              const label = JSON.stringify({ own, active, notices, kind, emailSending });
+              if (notices === "emailOff") expect(lines.filter((l) => l.startsWith("admin.emailChange.noticesQueued")), label).toEqual([]);
+              else expect(lines.filter((l) => l.startsWith("admin.emailChange.noticesOff")), label).toEqual([]);
+              // « Une nouvelle invitation part » seulement si elle part vraiment.
+              if (notices === "emailOff" || !emailSending) expect(lines, label).not.toContain("admin.emailChange.invitationResent");
+              const main = lines.filter((l) =>
+                ["ownSignedIn", "needsInvitation", "invitationResent", "invitationPrepared", "signedOut"].some((k) => l === `admin.emailChange.${k}`),
+              );
+              expect(main, label).toHaveLength(1);
+              if (kind !== "password") expect(lines, label).not.toContain("admin.emailChange.signedOut");
+              expect(lines.includes("admin.emailChange.stillDeactivated"), label).toBe(!active);
+              // Envoi pas réglé : dit une seule fois, en français comme en anglais.
+              for (const locale of ["fr", "en"] as const) {
+                const t = adminTranslator(locale);
+                const said = lines.map((k) => t(k)).join(" ").split(locale === "fr" ? "L'envoi d'e-mails n'est pas réglé" : "Email sending is not set up").length - 1;
+                expect(said, `${label} ${locale}`).toBe(notices === "emailOff" ? 1 : 0);
+              }
+            }
   });
 });

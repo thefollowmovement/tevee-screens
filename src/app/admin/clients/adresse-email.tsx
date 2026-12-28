@@ -21,6 +21,7 @@ export type EmailChangeLine =
   | "admin.emailChange.ownSignedIn"
   | "admin.emailChange.needsInvitation"
   | "admin.emailChange.invitationResent"
+  | "admin.emailChange.invitationPrepared"
   | "admin.emailChange.signedOut"
   | "admin.emailChange.stillDeactivated"
   | "admin.emailChange.noticesQueued"
@@ -33,22 +34,27 @@ export type EmailChangeLine =
 /**
  * Phrases du message de réussite, dans l'ordre : déconnexion (ou invitation),
  * compte désactivé, e-mails d'information — sans jamais dire qu'un e-mail est
- * parti quand l'envoi n'est pas réglé.
+ * parti quand l'envoi n'est pas réglé, et en ne le disant qu'une fois.
  */
 export function emailChangeLines(state: Changed): EmailChangeLine[] {
   const lines: EmailChangeLine[] = [];
+  const sending = state.notices === "queued";
   if (state.own) lines.push("admin.emailChange.ownSignedIn");
   else if (state.needsInvitation) lines.push("admin.emailChange.needsInvitation");
-  else if (state.invitation) lines.push("admin.emailChange.invitationResent");
-  else lines.push("admin.emailChange.signedOut");
+  else if (state.invitation) {
+    lines.push(sending && state.invitation.emailSending ? "admin.emailChange.invitationResent" : "admin.emailChange.invitationPrepared");
+  } else lines.push("admin.emailChange.signedOut");
   if (!state.active) lines.push("admin.emailChange.stillDeactivated");
-  if (state.notices === "queued") {
+  if (sending) {
     lines.push(state.invitation ? "admin.emailChange.noticesQueuedOld" : "admin.emailChange.noticesQueued");
+  } else if (state.invitation) {
+    // Une seule phrase : ni l'e-mail d'information ni l'invitation ne sont partis.
+    lines.push("admin.emailChange.invitationWaiting");
+  } else if (state.needsInvitation) {
+    lines.push("admin.emailChange.needsInvitationEmailOff");
   } else {
-    lines.push(state.own || state.invitation ? "admin.emailChange.noticesOff" : "admin.emailChange.noticesOffTell");
+    lines.push(state.own ? "admin.emailChange.noticesOff" : "admin.emailChange.noticesOffTell");
   }
-  if (state.invitation && !state.invitation.emailSending) lines.push("admin.emailChange.invitationWaiting");
-  if (state.needsInvitation && state.notices === "emailOff") lines.push("admin.emailChange.needsInvitationEmailOff");
   return lines;
 }
 

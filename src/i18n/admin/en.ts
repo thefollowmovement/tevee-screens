@@ -331,12 +331,14 @@ export const adminEn: AdminDictionary = {
   "admin.emailChange.stillDeactivated": "The account stays deactivated.",
   "admin.emailChange.invitationResent":
     "They had not accepted their invitation yet: a new invitation goes to the new address, the old link no longer works.",
+  "admin.emailChange.invitationPrepared":
+    "They had not accepted their invitation yet: a new invitation has been prepared for the new address, the old link no longer works.",
   "admin.emailChange.invitationWaiting":
-    "Email sending is not set up: this invitation is waiting and will only go out if sending is set up within 72 hours. Otherwise, give them an initial password with “New initial password”.",
+    "Email sending is not set up: no email was sent, and this invitation is waiting and will only go out if sending is set up within 72 hours. Otherwise, give them an initial password with “New initial password”.",
   "admin.emailChange.needsInvitation":
     "This person has not chosen a password yet and their invitation is no longer valid: they need a new invitation to sign in.",
   "admin.emailChange.needsInvitationEmailOff":
-    "Email sending is not set up: no invitation can go out. Give them an initial password with “New initial password” instead.",
+    "Email sending is not set up: no email was sent and no invitation can go out. Give them an initial password with “New initial password” instead, and tell them about their new address yourself.",
   "admin.emailChange.noticesQueued": "An information email goes to the old and the new address.",
   "admin.emailChange.noticesQueuedOld": "An information email also goes to the old address.",
   "admin.emailChange.noticesOff": "Email sending is not set up: no information email was sent.",

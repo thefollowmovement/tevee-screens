@@ -347,12 +347,14 @@ export const adminFr = {
   "admin.emailChange.stillDeactivated": "Le compte reste désactivé.",
   "admin.emailChange.invitationResent":
     "Elle n'avait pas encore accepté son invitation\u00a0: une nouvelle invitation part vers la nouvelle adresse, l'ancien lien ne marche plus.",
+  "admin.emailChange.invitationPrepared":
+    "Elle n'avait pas encore accepté son invitation\u00a0: une nouvelle invitation a été préparée pour la nouvelle adresse, l'ancien lien ne marche plus.",
   "admin.emailChange.invitationWaiting":
-    "L'envoi d'e-mails n'est pas réglé\u00a0: cette invitation attend et ne partira que s'il est réglé dans les 72\u00a0heures. Sinon, donnez-lui un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0».",
+    "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail n'est parti, et cette invitation attend et ne partira que s'il est réglé dans les 72\u00a0heures. Sinon, donnez-lui un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0».",
   "admin.emailChange.needsInvitation":
     "Cette personne n'a pas encore choisi de mot de passe et son invitation n'est plus valable\u00a0: elle doit recevoir une nouvelle invitation pour se connecter.",
   "admin.emailChange.needsInvitationEmailOff":
-    "L'envoi d'e-mails n'est pas réglé\u00a0: aucune invitation ne peut partir. Donnez-lui plutôt un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0».",
+    "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail n'est parti et aucune invitation ne peut partir. Donnez-lui plutôt un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0», et prévenez-la vous-même de sa nouvelle adresse.",
   "admin.emailChange.noticesQueued": "Un e-mail d'information part à l'ancienne et à la nouvelle adresse.",
   "admin.emailChange.noticesQueuedOld": "Un e-mail d'information part aussi à l'ancienne adresse.",
   "admin.emailChange.noticesOff": "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail d'information n'est parti.",
