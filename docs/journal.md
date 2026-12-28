@@ -2,6 +2,25 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-28 00:05 — Session automatique
+- Point de départ : aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié deux sections de remarques : « T102c1 — reprises » (deux vrais petits défauts encore présents → **T144**) et « T102b — reprises » (trois petits trous dans nos tests → **T145**). Le reste était déjà réglé ou n'est pas un défaut (écrit dans le backlog).
+- Tickets fusionnés (2) :
+  - **T144** (commit de fusion 60cdbf4b), en 2 tours. **Le mot de passe de l'envoi des e-mails d'alerte ne peut plus apparaître dans le détail d'une erreur**, même quand le serveur d'e-mail le renvoie un peu changé. Quand l'envoi échoue, le détail de l'erreur s'affiche sur `/admin` et dans le journal du worker, avec le mot de passe remplacé par `***`. Quatre cas rares le laissaient encore voir, en entier ou en partie : une espace du mot de passe renvoyée sous une autre forme (insécable ou ordinaire), deux espaces renvoyées en une, ou un retour à la ligne glissé au milieu (y compris écrit `\n`). Ces cas sont maintenant masqués ; un texte qui ne contient pas le mot de passe reste exactement comme avant. Aussi : un caractère de contrôle invisible (par exemple « NEL ») dans un nom de client ne passe plus dans l'objet ni le corps des e-mails d'alerte (remplacé par une espace).
+    - Tour 1 : le relecteur a vu que la nouvelle recherche rendait le masquage dix fois plus lent sur un très long texte (un ancien test de 8 Mo dépassait sa limite de 2 s). Tour 2 : la recherche n'est faite que pour un mot de passe qui contient une espace, et en une seule passe (8 Mo : 0,1 s). Le relecteur a comparé les deux tours sur 500 000 textes tirés au hasard : même résultat.
+    - La QA a ajouté près de 90 cas (parcours complet : e-mail d'essai refusé → base → page `/admin`, sans le mot de passe nulle part) et glissé 14 défauts exprès : tous vus.
+  - **T145** (commit de fusion ac9a52f4), en 1 tour. Rien ne change pour les commerçants : ce sont nos tests. Un outil de deux tests qui lit les textes du worker pouvait tourner sans fin sur un guillemet isolé ; il s'arrête maintenant avec un message clair. Deux messages (alerte de tâche en échec, avertissement « pas à nous, ignoré ») sont maintenant vérifiés au caractère près. La QA a ajouté 20 cas et glissé 10 défauts exprès : tous vus.
+- Contrôles faits par moi avant les fusions : relecteur **approuvé** et QA **validée** pour les deux. Suite complète sur les deux tickets réunis (1 101 fichiers, 20 560 tests, avec le vrai ffmpeg) : verte sauf le test lent vu au tour 1 ; après le tour 2, les 95 fichiers touchés ou qui utilisent le masquage, avec l'architecture, l'hygiène et les scripts e2e, verts ; lint, types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T144 : deux anciens tests figeaient ces fuites comme « même résultat qu'avant » ; ils attendent maintenant le masquage (renforcement, écrit dans `docs/decisions.md`). L'oracle d'un ancien test tiré au hasard (T14zc) a appris la nouvelle règle ; le relecteur a vérifié qu'il n'est pas affaibli.
+  - (Chef) Sections « T102c1 » et « T102b — reprises » marquées « reprises par T144 / T145 ». Remarques non bloquantes dans les nouvelles sections « T144 — reprises » et « T145 — reprises » (dont : l'e-mail d'invitation a sa propre copie de la règle des caractères de contrôle, à aligner).
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. T144 (rien côté Xibo ; avec le vrai serveur d'e-mail, sur une machine de test) : mettre dans le réglage d'envoi un mot de passe faux qui contient une espace, cliquer « Envoyer un e-mail d'essai » sur `/admin`. Le détail de l'échec doit montrer `***` à la place du mot de passe, et rien du mot de passe ne doit apparaître dans le journal du worker. Remettre ensuite le bon mot de passe.
+  2. T144 (facultatif) : recevoir un vrai e-mail d'alerte (écran hors ligne) pour un client dont le nom contient « ! » : l'objet doit rester lisible, sans caractère bizarre.
+  3. T145 : rien (tests seulement).
+- Prochain ticket : aucun ticket « À faire » éligible. La session suivante continue le tri des remarques avec la section « T102a — reprises » (puis T19b1, T19b2…).
+
 ## 2026-12-27 21:05 — Session automatique
 - Point de départ : aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié trois sections de remarques : « T102d2 », « T102d1 » et « T102c2 — reprises ». Un vrai petit défaut encore présent dans le worker → **T142** ; quelques trous dans nos tests → **T143** ; le reste était déjà réglé ou n'est pas un défaut (écrit dans le backlog).
 - Tickets fusionnés (2), chacun en 1 tour :
