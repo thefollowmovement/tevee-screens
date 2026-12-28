@@ -2,6 +2,31 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-28 18:05 — Session automatique
+- Point de départ : **T153 + T151b** (il ne restait que la vérification complète et la fusion), puis **T152** (comptes de l'équipe Tevee), découpé en **T152a** (le moteur, côté serveur) et **T152b** (la page `/admin/equipe`).
+- Tickets fusionnés :
+  - **T153** (commit de fusion b4eaa6e6) : `npm run create-admin` refuse maintenant une adresse avec laquelle on ne pourrait pas se connecter (accent, espace invisible collé, deux points de suite…), avec un message clair, sans rien créer.
+  - **T151b** (commit de fusion 8a60adc8) : bouton « Modifier l'adresse e-mail » sur la fiche d'un client (pour chacun de ses comptes) et section « Mon compte » sur l'accueil de l'administration pour changer **votre** adresse (avec votre mot de passe).
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** (sessions précédentes) ; branche réunie avec `develop` (`integ/T151b-T153-v2`) : **toute la suite verte** (1 131 fichiers, 21 301 tests, avec le vrai ffmpeg), lint, types et construction (`npm run build`) verts.
+- **T152a presque fini, pas encore fusionné** (branche `feat/T152a-equipe-moteur`, poussée) : relecteur **approuvé** et QA **validée** au tour 2. Il ne manque que la vérification complète (environ 1 h 20 sur cette machine), qui n'aurait pas fini avant la fin de la session.
+  - Ce que fait T152a, en simple (pas encore de page, elle arrive avec T152b) : seul un admin de l'équipe Tevee peut lister les comptes de l'équipe, **inviter un nouveau membre par e-mail** (il choisit son mot de passe avec le lien et arrive sur `/admin` ; l'e-mail ne parle d'aucun commerce ; FR ou EN), renvoyer l'invitation, et **désactiver / réactiver** un membre (il est déconnecté tout de suite). On ne peut **ni se désactiver soi-même, ni désactiver le dernier admin** qui peut se connecter, même si deux admins essaient de se désactiver l'un l'autre au même moment. Si l'envoi d'e-mails n'est pas réglé, l'invitation est refusée et on peut créer le membre avec un mot de passe initial (montré une seule fois, comme pour les commerçants). L'adresse suit la règle de la connexion et ne peut pas être celle d'un autre compte (commerçants compris). Chaque action est notée dans le journal d'audit. `create-admin` n'a pas changé.
+  - Tour 1 : le relecteur a trouvé et **reproduit sur un vrai PostgreSQL** un blocage : désactiver un membre pendant qu'un autre admin renvoyait une invitation ou changeait une adresse pouvait faire échouer une des deux actions avec une erreur générale. Corrigé au tour 2 et prouvé par des tests sur un vrai PostgreSQL. Aussi corrigé : si vous lancez `create-admin` sur l'adresse d'un membre déjà invité, son lien d'invitation ne marche plus (avant, il pouvait remplacer le mot de passe que vous veniez de donner).
+  - La QA a ajouté 48 cas en deux tours et glissé 21 défauts exprès : 20 vus (le dernier ne sert qu'en cas de course très improbable, noté dans les reprises).
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T152 découpé en T152a (moteur) / T152b (page), comme T151.
+  - (Développeur, accepté par le relecteur) Migration **0031** : une invitation peut maintenant viser un compte de l'équipe (sans client). La base vérifie elle-même qu'une invitation correspond bien au rôle et au client du compte invité. Écrit dans `docs/decisions.md` (section T152a).
+  - (Développeur, accepté par le relecteur) « Dernière connexion » = la session la plus récente encore ouverte ; elle disparaît quand la personne se déconnecte. Une date qui reste demanderait de modifier la connexion : à me dire si vous la voulez (noté dans « T152a — reprises »).
+  - (Chef) Remarques non bloquantes dans la nouvelle section « T152a — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé.
+- À vérifier par Mehdi sur le vrai Xibo : rien pour ces tickets (ils ne parlent pas à Xibo). Sur la vraie application, maintenant que T153 et T151b sont fusionnés :
+  1. `npm run create-admin` avec une adresse contenant un accent : message clair, aucun compte créé ; puis avec une adresse normale : la connexion marche.
+  2. Fiche d'un client → « Modifier l'adresse e-mail » sur un compte de test → se connecter avec la nouvelle adresse (marche) et l'ancienne (refusée).
+  3. Avec le vrai envoi d'e-mails réglé : les deux petits e-mails d'information arrivent (ancienne et nouvelle adresse) ; pour un invité, la nouvelle invitation arrive à la nouvelle adresse et l'ancien lien ne marche plus.
+  4. « Mon compte » sur l'accueil de l'administration : changer votre adresse avec votre mot de passe ; l'onglet reste connecté, un autre navigateur est déconnecté.
+  5. Pour plus tard (T152a, quand il sera fusionné) : **avant** d'installer la migration 0031 sur le vrai serveur, lancer cette requête, qui doit ne rien renvoyer : `SELECT i.id FROM invitations i JOIN users u ON u.id = i.user_id WHERE u.client_id IS DISTINCT FROM i.client_id OR u.role <> 'client';`
+- Prochain ticket : **T152a** (vérification complète puis fusion), puis **T152b** (la page « Équipe Tevee »), **T154**.
+
 ## 2026-12-28 15:05 — Session automatique
 - Point de départ : **T151a** (il ne restait que la fin de la vérification complète), puis **T153** et **T151b**, faits en parallèle.
 - Tickets fusionnés : **T151a** (commit de fusion 417a3198), en 2 tours. Les 435 fichiers de tests qui restaient sont verts ; avec les 690 de la session précédente, toute la suite (1 125 fichiers) est verte sur la branche réunie. La vérification des types a trouvé une seule erreur, dans un test de la QA (une question de type, pas de comportement) : corrigée par le développeur sans changer ce que le test vérifie. Lint, types et construction (`npm run build`) verts. Rappel : T151a, c'est le moteur (côté serveur) pour changer l'adresse e-mail d'un compte ; les boutons arrivent avec T151b.
