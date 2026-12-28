@@ -12,6 +12,7 @@ import { processSingleton } from "@/server/db/process-singleton";
 import { createAuth } from "./better-auth";
 import { resolveSecret, resolveTrustedProxyHops } from "./config";
 import type { AccessContext } from "./context";
+import { createEmailChangeService, type EmailChangeService } from "./email-change";
 import { createInvitationService, type InvitationService } from "./invitations";
 import { LoginAttemptGuard, LoginRateLimiter, UNKNOWN_IP } from "./login-rate-limit";
 import { safeFailure } from "./safe-log";
@@ -50,6 +51,27 @@ export function getInvitationService(): InvitationService {
     invitationService = createInvitationService({ db, auth: createAuth(db), secret: resolveSecret(process.env.BETTER_AUTH_SECRET) });
   }
   return invitationService;
+}
+
+let emailChangeService: EmailChangeService | undefined;
+
+/**
+ * Changement d'adresse e-mail d'un compte (T151a) : même base, better-auth,
+ * secret de l'app (nouvelle invitation) et compteur d'essais du mot de passe
+ * actuel que le changement de mot de passe (T67).
+ */
+export function getEmailChangeService(): EmailChangeService {
+  if (!emailChangeService) {
+    const { db } = getSystemDatabase();
+    const passwordLimiter = processSingleton("passwordChangeLimiter", () => new LoginRateLimiter());
+    emailChangeService = createEmailChangeService({
+      db,
+      auth: createAuth(db),
+      secret: resolveSecret(process.env.BETTER_AUTH_SECRET),
+      passwordLimiter,
+    });
+  }
+  return emailChangeService;
 }
 
 /** Session de la requête en cours (lue une seule fois par rendu), ou null. */

@@ -61,17 +61,27 @@ export function parseNewClientUser(input: { clientId: unknown; email: unknown; n
     restaurantIds = input.restaurantIds as string[];
     if (restaurantIds.length === 0) throw new ValidationError({ key: "admin.error.checkRestaurant" });
   }
-  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const email = parseUserEmail(input.email);
   const name = typeof input.name === "string" ? input.name.trim() : "";
-  if (!USER_EMAIL_RE.test(email) || email.length > EMAIL_MAX_LENGTH || hasForbiddenCharacters(email)) {
-    throw new ValidationError({ key: "admin.error.emailInvalid" });
-  }
   if (name === "" || name.length > USER_NAME_MAX_LENGTH) {
     throw new ValidationError({ key: "admin.error.userNameLength", params: { max: USER_NAME_MAX_LENGTH } });
   }
   if (hasForbiddenCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
   const clientId = typeof input.clientId === "string" ? input.clientId : "";
   return { email, name, clientId, restaurantIds };
+}
+
+/**
+ * Adresse e-mail saisie pour un compte (création, invitation, changement
+ * d'adresse T151a) : espaces autour retirées, minuscules, forme et longueur
+ * vérifiées. Lève une ValidationError (`admin.error.emailInvalid`).
+ */
+export function parseUserEmail(value: unknown): string {
+  const email = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (!USER_EMAIL_RE.test(email) || email.length > EMAIL_MAX_LENGTH || hasForbiddenCharacters(email)) {
+    throw new ValidationError({ key: "admin.error.emailInvalid" });
+  }
+  return email;
 }
 
 export interface CurrentSession {

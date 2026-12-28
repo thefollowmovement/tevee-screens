@@ -21,6 +21,7 @@ import { getXiboClient } from "@/server/xibo";
 import { readWorkerConfig } from "./config";
 import { checkPostgresDatabase } from "./database-check";
 import { consoleLogger } from "./deps";
+import { createEmailChangeNoticeSender } from "./email-change-notices";
 import { createEmailTester } from "./email-test";
 import { createInvitationSender } from "./invitations";
 import { logNamedError } from "./log-text";
@@ -90,6 +91,8 @@ async function main(): Promise<void> {
           emailTester: createEmailTester(emailOptions),
           // Invitations (T107a) : même réglage SMTP ; adresse et secret de l'app pour écrire le lien.
           invitationSender: invitationSenderFor(emailConfig, emailOptions.mailer),
+          // Informations « adresse du compte changée » (T151a) : même réglage SMTP.
+          emailChangeNoticeSender: createEmailChangeNoticeSender({ config: emailConfig, mailer: emailOptions.mailer }),
         },
       );
 
