@@ -63,6 +63,7 @@ export const fr = {
   "nav.admin.clients": "Clients",
   "nav.admin.drifts": "Écarts avec Xibo",
   "nav.admin.log": "Journal",
+  "nav.admin.team": "Équipe Tevee",
   "shell.teveeTeam": "Équipe Tevee",
   "shell.signOut": "Se déconnecter",
   "banner.label": "Espace client ouvert",
