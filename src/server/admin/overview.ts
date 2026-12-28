@@ -88,7 +88,9 @@ export interface AdminOverview {
  * T108b : écran sans client de la vue d'ensemble. `deletion` : null s'il n'est
  * pas à supprimer ; « active » si la dernière tâche de suppression est à faire,
  * en cours ou en attente ; « failed » sinon (suppression marquée mais pas
- * terminée : à relancer depuis la page de l'écran).
+ * terminée : à relancer depuis la page de l'écran). « failed » couvre aussi un
+ * écran marqué à supprimer sans aucune tâche de suppression, ou dont la
+ * dernière tâche de suppression est annulée ou remplacée (T149).
  */
 export type AdminUnassignedScreen = AdminScreenView & { deletion: "active" | "failed" | null };
 
