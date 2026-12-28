@@ -137,9 +137,9 @@ describe("T150 QA — campagne de A avec un écran de A et un lien vers l'écran
     expect(recorded.map((r) => r.displayGroupId)).toEqual([group.A]);
   });
 
-  // DÉFAUT QA T150 n° 1 (rouge, laissé en `it.skip`) : `setStatusWithSyncJob` (reprise) lit les liens bruts et
-  // `assertReadyForXibo` refuse en nommant l'écran de B. À remettre en `it` après correction.
-  it.skip("[DÉFAUT QA T150 n° 1] reprise d'une campagne en pause alors que l'écran de B n'est pas prêt : ni son nom, ni refus à cause de lui", async () => {
+  // DÉFAUT QA T150 n° 1 (corrigé au tour 2 du développeur, remis en `it`) : `setStatusWithSyncJob` (reprise) lit les liens bruts et
+  // `assertReadyForXibo` refuse en nommant l'écran de B.
+  it("[DÉFAUT QA T150 n° 1] reprise d'une campagne en pause alors que l'écran de B n'est pas prêt : ni son nom, ni refus à cause de lui", async () => {
     const mediaId = await makeMedia(b.ids.A, "promo-a");
     const { campaign } = await createCampaign(b.ctx.a, input(mediaId, [b.ids.screen1]), { data, now: now() });
     await runAll();
@@ -179,9 +179,9 @@ describe("T150 QA — campagne dont tous les écrans sont étrangers", () => {
 });
 
 describe("T150 QA — diffusion express de A liée par erreur à l'écran de B", () => {
-  // DÉFAUT QA T150 n° 2 (rouge, laissé en `it.skip`) : l'ancienne diffusion reste « active », son passage reste sur
-  // l'écran de A à côté du nouveau, et sa tâche échoue (« plus prêt »). À remettre en `it` après correction.
-  it.skip("[DÉFAUT QA T150 n° 2] une nouvelle diffusion sur l'écran de A remplace l'ancienne : elle s'arrête, un seul passage sur l'écran de A, rien pour B", async () => {
+  // DÉFAUT QA T150 n° 2 (corrigé au tour 2 du développeur, remis en `it`) : l'ancienne diffusion reste « active », son passage reste sur
+  // l'écran de A à côté du nouveau, et sa tâche échoue (« plus prêt »).
+  it("[DÉFAUT QA T150 n° 2] une nouvelle diffusion sur l'écran de A remplace l'ancienne : elle s'arrête, un seul passage sur l'écran de A, rien pour B", async () => {
     const mediaId = await makeMedia(b.ids.A, "flash-a");
     const beforeB = snapshotB();
     const first = await createExpressBroadcast(

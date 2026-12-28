@@ -370,14 +370,15 @@ async function findReplacements(
   const requested = new Set(screenIds);
   const result = new Map<string, ExpressReplacement>();
   for (const r of rows) {
+    // T150 : un lien vers l'écran d'un autre client (qui ne devrait pas
+    // exister) est ignoré : ni repris, ni compté parmi les écrans restants.
+    if (!r.ownScreen) continue;
     let entry = result.get(r.broadcastId);
     if (!entry) {
       entry = { broadcastId: r.broadcastId, mediaId: r.mediaId, endsAt: r.endsAt, screenIds: [], remainingScreenIds: [] };
       result.set(r.broadcastId, entry);
     }
-    // Seul un écran du client peut être repris (un lien vers l'écran d'un autre
-    // client, qui ne devrait pas exister, n'est jamais touché).
-    (requested.has(r.screenId) && r.ownScreen ? entry.screenIds : entry.remainingScreenIds).push(r.screenId);
+    (requested.has(r.screenId) ? entry.screenIds : entry.remainingScreenIds).push(r.screenId);
   }
   return [...result.values()].filter((r) => r.screenIds.length > 0);
 }
@@ -439,10 +440,13 @@ async function replaceOnScreens(
   return replacements;
 }
 
+/** Écrans de la diffusion, seulement ceux de son client (T150 : jamais l'écran d'un autre client dans une tâche). */
 export async function screenIdsOf(tx: Executor, id: string): Promise<string[]> {
   const rows = await tx
     .select({ screenId: expressBroadcastScreens.screenId })
     .from(expressBroadcastScreens)
+    .innerJoin(expressBroadcasts, eq(expressBroadcasts.id, expressBroadcastScreens.broadcastId))
+    .innerJoin(screens, and(eq(screens.id, expressBroadcastScreens.screenId), eq(screens.clientId, expressBroadcasts.clientId)))
     .where(eq(expressBroadcastScreens.broadcastId, id));
   return rows.map((r) => r.screenId);
 }
@@ -998,14 +1002,13 @@ export function expressBroadcastsRepository(db: Database) {
         );
       const kept = new Map<string, string[]>();
       for (const r of rows) {
+        // T150 : jamais l'écran d'un autre client (tous les comptes), ni rendu ni compté comme « encore visé ».
+        if (!r.ofClient) continue;
         if (r.released && !r.showsReleased) continue;
         result.set(r.broadcastId, [...(result.get(r.broadcastId) ?? []), r.screenId]);
         if (!r.released) kept.set(r.broadcastId, [...(kept.get(r.broadcastId) ?? []), r.screenId]);
       }
       for (const [id, list] of kept) result.set(id, list);
-      // T150 : jamais l'écran d'un autre client (tous les comptes).
-      const foreign = new Set(rows.filter((r) => !r.ofClient).map((r) => `${r.broadcastId} ${r.screenId}`));
-      for (const [id, list] of result) result.set(id, list.filter((screenId) => !foreign.has(`${id} ${screenId}`)));
       if (isRestricted(scope)) {
         // Gérant : seulement ses écrans (les autres : `accessInfo`).
         const own = new Set(await keepOwnScreens(db, scope, scope.clientId, rows.map((r) => r.screenId)));

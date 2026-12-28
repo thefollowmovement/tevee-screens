@@ -322,9 +322,9 @@ describe("T150 QA — diffusion express de A liée par erreur à l'écran de B",
     expect((await f.data.expressBroadcasts.screensByBroadcast(f.ctx.b, [f.ids.expressA])).has(f.ids.expressA)).toBe(false);
   });
 
-  // DÉFAUT QA T150 n° 2 (rouge, laissé en `it.skip`) : `findReplacements` compte le lien vers l'écran de B dans
-  // `remainingScreenIds` → « continue ailleurs » au lieu de « s'arrêterait ». À remettre en `it` après correction.
-  it.skip("[DÉFAUT QA T150 n° 2] aperçu « Remplacera la diffusion en cours » : rien de B, et la diffusion n'a plus d'écran de A (elle s'arrêterait)", async () => {
+  // DÉFAUT QA T150 n° 2 (corrigé au tour 2 du développeur, remis en `it`) : `findReplacements` compte le lien vers l'écran de B dans
+  // `remainingScreenIds` → « continue ailleurs » au lieu de « s'arrêterait ».
+  it("[DÉFAUT QA T150 n° 2] aperçu « Remplacera la diffusion en cours » : rien de B, et la diffusion n'a plus d'écran de A (elle s'arrêterait)", async () => {
     for (const [who, ctx] of [["compte sans limite", f.ctx.a], ["gérant limité", gerant]] as const) {
       const preview = await expressReplacementPreview(ctx, [f.ids.screenA], { data: f.data });
       expectNothingOfB(preview, who);
@@ -335,8 +335,8 @@ describe("T150 QA — diffusion express de A liée par erreur à l'écran de B",
     }
   });
 
-  // DÉFAUT QA T150 n° 2 (rouge, laissé en `it.skip`) : la garde rend l'identifiant de l'écran de B. À remettre en `it` après correction.
-  it.skip("[DÉFAUT QA T150 n° 2] replacementsFor (garde) : jamais l'identifiant de l'écran de B, même pour un compte non limité", async () => {
+  // DÉFAUT QA T150 n° 2 (corrigé au tour 2 du développeur, remis en `it`) : la garde rend l'identifiant de l'écran de B.
+  it("[DÉFAUT QA T150 n° 2] replacementsFor (garde) : jamais l'identifiant de l'écran de B, même pour un compte non limité", async () => {
     const found = await f.data.expressBroadcasts.replacementsFor(f.ctx.a, [f.ids.screenA], new Date());
     expectNothingOfB(found, "replacementsFor");
   });

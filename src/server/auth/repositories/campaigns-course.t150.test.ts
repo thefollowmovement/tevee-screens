@@ -148,13 +148,15 @@ describe.skipIf(!POSTGRES_BIN)("T150 — campagne et retrait d'un écran au mêm
     );
     const adding = data.campaigns.setScreens(franchise, ids.campaign, [ids.other, ids.screen]);
     // A tient déjà le verrou partagé de l'écran (requête en cours dans pg_sleep).
-    for (let i = 0; i < 200; i++) {
+    let sleeping = false;
+    for (let i = 0; i < 200 && !sleeping; i++) {
       const rows = (await observer.db.execute(
         sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event = 'PgSleep'`,
       )) as unknown as { n: number }[];
-      if (Number(rows[0]?.n ?? 0) > 0) break;
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      sleeping = Number(rows[0]?.n ?? 0) > 0;
+      if (!sleeping) await new Promise((resolve) => setTimeout(resolve, 10));
     }
+    if (!sleeping) throw new Error("la validation de A n'a jamais été vue en cours");
     const removing = data.screens.assignWithXiboJob(admin, ids.screen, ids.B, { name: "Four" }).then(
       () => null,
       (e: unknown) => e,

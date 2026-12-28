@@ -10,10 +10,12 @@ import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   auditLog,
+  campaigns,
   campaignScreens,
   campaignXiboEvents,
   expressBroadcastScreens,
   expressBroadcasts,
+  jobs,
   screens,
   userRestaurants,
   users,
@@ -21,6 +23,8 @@ import {
 import { listCampaignRows, loadCampaignFormValues } from "@/server/campaigns/overview";
 import { listExpressBroadcasts } from "@/server/express/service";
 import { loadPlanningWeek } from "@/server/planning/load";
+import { translate } from "@/i18n";
+import { makeExpressReady } from "@/test-utils/express-ready";
 import type { AccessContext } from "../context";
 import { ValidationError } from "../errors";
 import { createFixture, type Fixture } from "../test-fixtures";
@@ -184,5 +188,86 @@ describe("T150 : l'admin retire, donne ou supprime l'écran lié par erreur à l
     expect((error as Error).message).not.toContain("Petit-déj");
     expect(await linksOfCampaignA()).toEqual([f.ids.screenA, f.ids.screenB, f.ids.screenFree].sort());
     expect((await db.select().from(screens).where(eq(screens.id, f.ids.screenFree)))[0]!.deletingAt).toBeNull();
+  });
+});
+
+describe("T150 tour 2 : reprise, remplacement, arrêt et désactivation avec un lien vers l'écran de B", () => {
+  const RESUME_MISSING = translate("fr", "campaignError.screensMissingResume");
+  const errorOf = (p: Promise<unknown>) =>
+    p.then(
+      () => null,
+      (e: unknown) => e,
+    );
+  /** Campagne de A en pause, média envoyé et écran de A préparé ; l'écran de B n'est pas préparé. */
+  async function pausedCampaignOfA() {
+    const { db } = f.handle;
+    await makeExpressReady(db, { mediaIds: [f.ids.mediaA], screenIds: [f.ids.screenA] });
+    await db.update(campaigns).set({ status: "paused" }).where(eq(campaigns.id, f.ids.campaignA));
+  }
+
+  it("reprise d'une campagne en pause : l'écran de B (pas prêt) est ignoré, jamais nommé ; reprise sur l'écran de A", async () => {
+    await pausedCampaignOfA();
+    for (const [label, ctx] of accountsOfA) {
+      await f.handle.db.update(campaigns).set({ status: "paused" }).where(eq(campaigns.id, f.ids.campaignA));
+      const error = await errorOf(f.data.campaigns.setStatusWithSyncJob(ctx, f.ids.campaignA, "active"));
+      expect(error, label).toBeNull();
+      expect((await f.handle.db.select().from(campaigns).where(eq(campaigns.id, f.ids.campaignA)))[0]!.status, label).toBe("active");
+    }
+  });
+
+  it("reprise d'une campagne liée seulement à l'écran de B : « choisissez au moins un écran », sans son nom", async () => {
+    await pausedCampaignOfA();
+    await f.handle.db
+      .delete(campaignScreens)
+      .where(and(eq(campaignScreens.campaignId, f.ids.campaignA), eq(campaignScreens.screenId, f.ids.screenA)));
+    for (const ctx of [f.ctx.a, f.ctx.adminAsA]) {
+      const error = await errorOf(f.data.campaigns.setStatusWithSyncJob(ctx, f.ids.campaignA, "active"));
+      expect(error).toBeInstanceOf(ValidationError);
+      expect((error as Error).message).toBe(RESUME_MISSING);
+      expect((error as Error).message).not.toContain("Comptoir pains");
+    }
+  });
+
+  it("« Remplacera la diffusion en cours » : rien de B, la diffusion n'a plus d'écran de A (compte sans limite et gérant)", async () => {
+    const now = new Date();
+    for (const [label, ctx] of accountsOfA) {
+      const found = await f.data.expressBroadcasts.replacementsFor(ctx, [f.ids.screenA], now);
+      const mine = found.find((r) => r.broadcastId === f.ids.expressA);
+      expect(mine, label).toMatchObject({ screenIds: [f.ids.screenA], remainingScreenIds: [] });
+      if ("remainingElsewhere" in mine!) expect(mine!.remainingElsewhere, label).toBe(0);
+      expectNothingOfB(found, `${label} : remplacement`);
+    }
+  });
+
+  it("arrêt de la diffusion et désactivation du client : la tâche ne cite jamais l'écran de B", async () => {
+    const { job } = await f.data.expressBroadcasts.requestCancel(f.ctx.a, f.ids.expressA, new Date());
+    expect(job.payload.screenIds).toEqual([f.ids.screenA]);
+    // Désactivation de A (nouvelle diffusion en cours, même lien étranger).
+    const { db } = f.handle;
+    await db.delete(jobs);
+    await db
+      .update(expressBroadcasts)
+      .set({ status: "active", xiboEventId: 4_321 })
+      .where(eq(expressBroadcasts.id, f.ids.expressA));
+    await f.data.clients.setActive(f.ctx.admin, f.ids.A, false, new Date());
+    const syncs = (await db.select().from(jobs).where(eq(jobs.type, "sync_express"))).filter((j) => j.payload.broadcastId === f.ids.expressA);
+    expect(syncs).toHaveLength(1);
+    expect(syncs[0]!.payload.screenIds).toEqual([f.ids.screenA]);
+    expectNothingOfB(await db.select().from(jobs).where(eq(jobs.clientId, f.ids.A)), "tâches de A");
+  });
+
+  it("écran de A repris par une diffusion plus récente, lien vers l'écran de B encore « visé » : la liste garde l'écran de A", async () => {
+    const { db } = f.handle;
+    await db
+      .update(expressBroadcastScreens)
+      .set({ releasedAt: new Date() })
+      .where(and(eq(expressBroadcastScreens.broadcastId, f.ids.expressA), eq(expressBroadcastScreens.screenId, f.ids.screenA)));
+    for (const [label, ctx] of [
+      ["compte sans limite", f.ctx.a],
+      ["admin global", f.ctx.admin],
+    ] as [string, AccessContext][]) {
+      const byBroadcast = await f.data.expressBroadcasts.screensByBroadcast(ctx, [f.ids.expressA]);
+      expect(byBroadcast.get(f.ids.expressA), label).toEqual([f.ids.screenA]);
+    }
   });
 });

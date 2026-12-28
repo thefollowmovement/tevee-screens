@@ -514,12 +514,18 @@ export function campaignsRepository(db: Database) {
           const mediaIds = (
             await tx.select({ id: campaignMedia.mediaId }).from(campaignMedia).where(eq(campaignMedia.campaignId, id))
           ).map((r) => r.id);
-          const screenIds = (
-            await tx
-              .select({ id: campaignScreens.screenId })
-              .from(campaignScreens)
-              .where(eq(campaignScreens.campaignId, id))
-          ).map((r) => r.id);
+          // T150 : seulement les écrans du client de la campagne (un lien vers l'écran d'un autre client est ignoré).
+          const screenIds = await keepOwnScreens(
+            tx,
+            resolveScope(ctx),
+            existing.clientId,
+            (
+              await tx
+                .select({ id: campaignScreens.screenId })
+                .from(campaignScreens)
+                .where(eq(campaignScreens.campaignId, id))
+            ).map((r) => r.id),
+          );
           if (mediaIds.length === 0) throw new ValidationError({ key: "campaignError.mediaMissingResume" });
           if (screenIds.length === 0) throw new ValidationError({ key: "campaignError.screensMissingResume" });
           await assertReadyForXibo(tx, mediaIds, screenIds);

@@ -283,7 +283,7 @@ describe("T148 QA — docs/decisions.md", () => {
 
   // T150 : la section T108a dit maintenant que la campagne verrouille ses écrans
   // pour tous les comptes (`lockScreensOwnedBy`), comme le code.
-  it("T108a : `lockScreensInScope` n'est donné comme verrou que pour un compte limité, comme le code", () => {
+  it("T108a (après T150) : la campagne verrouille ses écrans pour tous les comptes (`lockScreensOwnedBy`), `lockScreensInScope` reste limité aux gérants, comme le code", () => {
     // Le code : rien pour un compte sans limite de restaurant.
     const scope = readFileSync(path.join(ROOT, "src/server/auth/repositories/shared-scope.ts"), "utf8");
     expect(scope).toMatch(/export async function lockScreensInScope\([^)]*\)[^{]*\{\s*if \(!isRestricted\(scope\)\) return;/);
