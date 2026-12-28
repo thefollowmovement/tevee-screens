@@ -2,6 +2,26 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-28 21:05 — Session automatique
+- Point de départ : **T152a** (il ne restait que la vérification complète et la fusion), **T154** fait en même temps (petit ticket), puis **T152b** (la page « Équipe Tevee ») commencé en fin de session.
+- Tickets fusionnés :
+  - **T152a** (commit de fusion 29408108) : le moteur des comptes de l'équipe Tevee (inviter un membre par e-mail, renvoyer l'invitation, désactiver / réactiver, jamais soi-même ni le dernier admin). Pas encore de page : elle arrive avec T152b.
+  - **T154** (commit de fusion 59546325, 1 tour) : si un compte admin a été enregistré dans la base avec des majuscules dans son adresse (retouche à la main), `npm run create-admin` remet maintenant cette adresse en minuscules quand il remplace le mot de passe : la connexion marche ensuite. Les autres comptes ne sont pas touchés ; un compte de commerçant est toujours refusé par `create-admin` ; si la base contenait deux comptes avec la même adresse à la casse près, `create-admin` refuse sans rien changer, avec un message clair.
+  - Contrôles faits par moi avant les deux fusions : relecteur **approuvé** et QA **validée** pour chacun ; branche réunie avec `develop` (`integ/T152a-T154`) : **toute la suite verte** (1 140 fichiers, 21 407 tests, avec le vrai ffmpeg, 1 h 28 de calcul) plus le nouveau fichier de la QA de T154 lancé seul (23 tests verts) ; lint (un seul avertissement, ancien, dans un test de T125), types et construction (`npm run build`) verts.
+- **T152b pas fini** (branche `feat/T152b-equipe-page`, poussée) : la page `/admin/equipe` est écrite (liste des comptes de l'équipe, « Ajouter un membre de l'équipe » par invitation ou mot de passe initial, renvoyer l'invitation, désactiver / réactiver, « Modifier l'adresse e-mail », FR + EN). La QA l'a **validée** (15 cas ajoutés, 5 défauts glissés exprès, tous vus). Le relecteur demande **un seul changement** : un test pour la protection du « dernier admin actif » (le code existe, mais aucun test ne passe par là). Pas de nouveau tour lancé : l'heure limite de la session était atteinte.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T154 vérifié avec T152a sur une même branche réunie, pour ne faire qu'une vérification complète.
+  - (Développeur, accepté par le relecteur) T154 : remettre l'adresse en minuscules plutôt que rendre la connexion insensible aux majuscules (il aurait fallu modifier better-auth, qui cherche l'adresse en minuscules). Écrit dans `docs/decisions.md` (section T154).
+  - (Développeur) T152b : un admin « dans l'espace d'un client » qui ouvre `/admin/equipe` est renvoyé vers les écrans, comme pour les autres pages admin. Écrit dans `docs/decisions.md` (section T152b, sur la branche).
+  - Remarques non bloquantes : nouvelles sections « T154 — reprises » et « T152b — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (section « T152a — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo : rien pour ces tickets (ils ne parlent pas à Xibo). Sur la vraie application :
+  1. **Avant** d'installer la migration 0031 (T152a) sur le vrai serveur, lancer cette requête, qui doit ne rien renvoyer : `SELECT i.id FROM invitations i JOIN users u ON u.id = i.user_id WHERE u.client_id IS DISTINCT FROM i.client_id OR u.role <> 'client';`
+  2. T154, seulement si un compte admin a une adresse avec des majuscules dans la base : `npm run create-admin` avec l'adresse en minuscules, puis se connecter (doit marcher).
+  3. Quand T152b sera fusionné : inviter une deuxième adresse depuis « Équipe Tevee », vérifier que l'e-mail arrive dans la minute, activer le compte avec le lien, se connecter, puis le désactiver (il doit être déconnecté tout de suite) ; couper l'envoi d'e-mails : la page doit l'annoncer et ne proposer que « Créer avec un mot de passe initial ».
+- Prochain ticket : **T152b** tour 2 (ajouter le test demandé par le relecteur), relecture, vérification complète, fusion.
+
 ## 2026-12-28 18:05 — Session automatique
 - Point de départ : **T153 + T151b** (il ne restait que la vérification complète et la fusion), puis **T152** (comptes de l'équipe Tevee), découpé en **T152a** (le moteur, côté serveur) et **T152b** (la page `/admin/equipe`).
 - Tickets fusionnés :
