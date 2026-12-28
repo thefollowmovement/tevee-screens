@@ -453,19 +453,26 @@ describe("QA T151a — file d'envoi des e-mails d'information (worker)", () => {
   });
 
   it("nom piégé (balises, retours à la ligne) et adresse avec caractères spéciaux : rien d'interprété", async () => {
+    // Tour 2 : l'adresse garde une apostrophe (à échapper en HTML) mais n'a plus
+    // de chevrons, que la connexion refuse (voir « chevrons collés » plus haut) ;
+    // les balises et l'injection d'en-tête restent dans le nom.
+    const address = "o'brien+test_1-x@comptoir.example.com";
     await f.handle.db.update(users).set({ name: "<b>Gérant</b>\r\nBcc: pirate@example.com" }).where(eq(users.id, f.ids.userA));
-    await service.changeEmail(admin(), { userId: f.ids.userA, email: "o'brien+<test>@comptoir.example.com" });
+    await service.changeEmail(admin(), { userId: f.ids.userA, email: address });
     const mail = fakeMailer();
     await createEmailChangeNoticeSender({ config: smtpConfig, mailer: mail.mailer }).run(workerDeps());
     expect(mail.sent).toHaveLength(2);
     for (const m of mail.sent) {
       expect(m.html).not.toContain("<b>Gérant");
-      expect(m.html).not.toContain("<test>");
+      expect(m.html).toContain("&lt;b&gt;Gérant&lt;/b&gt;");
+      expect(m.html).not.toContain("o'brien");
       expect(m.text).not.toMatch(/\r|\nBcc:/);
+      expect(m.html).not.toMatch(/\r|\nBcc:/);
       expect(m.subject).not.toMatch(/[\r\n]/);
     }
-    const toNew = mail.sent.find((m) => m.to[0] === "o'brien+<test>@comptoir.example.com")!;
-    expect(toNew.html).toContain("o&#39;brien+&lt;test&gt;@comptoir.example.com");
+    const toNew = mail.sent.find((m) => m.to[0] === address)!;
+    expect(toNew.html).toContain("o&#39;brien+test_1-x@comptoir.example.com");
+    expect(toNew.text).toContain(address);
   });
 
   it("arrêt du worker (drain) : plus aucun envoi ensuite", async () => {
