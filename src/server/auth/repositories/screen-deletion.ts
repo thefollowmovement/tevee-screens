@@ -9,10 +9,11 @@ import "server-only";
 // src/worker/jobs/delete-screen.ts) : objets Xibo dédiés à l'écran supprimés
 // (jamais l'appareil), puis la ligne. Rien n'est supprimé ici.
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { campaignScreens, expressBroadcastScreens, jobs, screens } from "@/server/db/schema";
+import { expressBroadcastScreens, jobs, screens } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import { assertIdentifier, requireGlobalAdmin, resolveScope, type AccessContext, type Executor } from "../context";
 import { NotFoundError, ValidationError } from "../errors";
+import { checkCampaignLinks, removeCampaignLinks } from "./campaign-release";
 import { insertJob, type Job } from "./jobs";
 import { screenScopeCondition } from "./screen-scope";
 
@@ -34,8 +35,9 @@ export interface ScreenDeletionRequest {
 
 /**
  * Demande la suppression de l'écran `id`. Refusée (message clair, FR + EN) si
- * l'écran a un client, s'il reste un lien vers une campagne ou une diffusion
- * express, ou si une autre tâche sur l'écran n'est pas terminée. Une
+ * l'écran a un client, s'il reste un lien vers une diffusion express ou vers
+ * une campagne encore enregistrée sur son groupe (T150 : un lien sans effet
+ * est retiré), ou si une autre tâche sur l'écran n'est pas terminée. Une
  * suppression déjà en cours est renvoyée telle quelle ; une suppression en
  * échec est relancée (nouvelle tâche). Ligne d'audit `screen.delete_requested`.
  */
@@ -59,18 +61,21 @@ export async function requestScreenDeletionInTx(tx: Executor, ctx: AccessContext
   if (screen.deletingAt !== null && deletion) return { screen, job: deletion, alreadyRequested: true };
   if (active.length > 0) throw new ValidationError({ key: "admin.error.screenDeleteJob" });
 
-  const [campaignLink] = await tx
-    .select({ id: campaignScreens.campaignId })
-    .from(campaignScreens)
-    .where(eq(campaignScreens.screenId, id))
-    .limit(1);
-  if (campaignLink) throw new ValidationError({ key: "admin.error.screenDeleteCampaigns" });
+  // T150 : l'écran n'a pas de client, tout lien vers une campagne est donc
+  // celui d'un autre client, laissé par erreur. Sans passage enregistré sur
+  // le groupe de l'écran, il est sans effet : retiré (compté au journal) ;
+  // sinon, refus comme avant.
+  const campaignLinks = await checkCampaignLinks(tx, screen, new Date());
+  if (campaignLinks.foreign || campaignLinks.blocking.length > 0) {
+    throw new ValidationError({ key: "admin.error.screenDeleteCampaigns" });
+  }
   const [expressLink] = await tx
     .select({ id: expressBroadcastScreens.broadcastId })
     .from(expressBroadcastScreens)
     .where(eq(expressBroadcastScreens.screenId, id))
     .limit(1);
   if (expressLink) throw new ValidationError({ key: "admin.error.screenDeleteExpress" });
+  const removedForeignCampaigns = await removeCampaignLinks(tx, id, campaignLinks.foreignRemovable);
 
   const [marked] = await tx
     .update(screens)
@@ -87,7 +92,11 @@ export async function requestScreenDeletionInTx(tx: Executor, ctx: AccessContext
     targetType: "screen",
     targetId: id,
     clientId: null,
-    details: { name: screen.name, xiboDisplayId: screen.xiboDisplayId },
+    details: {
+      name: screen.name,
+      xiboDisplayId: screen.xiboDisplayId,
+      ...(removedForeignCampaigns > 0 ? { removedForeignCampaigns } : {}),
+    },
   });
   return { screen: marked ?? screen, job, alreadyRequested: false };
 }

@@ -195,19 +195,24 @@ describe("QA T15c2 — écrans déplacés", () => {
     expect(upd.job.type).toBe("sync_campaign");
   });
 
-  it("la Vitrine retirée au client (écran libéré) : la campagne de Bastille passe « non modifiable » (comptée, jamais nommée)", async () => {
+  // T150 (règle changée) : un lien vers un écran qui n'est plus au client (ici
+  // libéré, lien laissé en base) est ignoré : il n'est pas « d'un autre
+  // restaurant » du gérant. Avant T150 : campagne « non modifiable », écran compté.
+  it("la Vitrine retirée au client (écran libéré, lien laissé) : ignorée, la campagne de Bastille reste modifiable (T150)", async () => {
     await f.handle.db.update(screens).set({ clientId: null, restaurantId: null }).where(eq(screens.id, ids.vitrine));
     expect((await f.data.campaigns.accessInfo(gerant, [ids.cBastille])).get(ids.cBastille)).toEqual({
-      editable: false,
-      otherScreenCount: 1,
+      editable: true,
+      otherScreenCount: 0,
     });
     expect(await f.data.campaigns.listScreens(gerant, ids.cBastille)).toEqual([ids.comptoir]);
-    const e = await errorOf(f.data.campaigns.updateWithSyncJob(gerant, ids.cBastille, save([ids.comptoir])));
-    expect(e).toBeInstanceOf(AccessDeniedError);
-    expect(e!.message).toBe(CAMPAIGN_SHARED_DENIED);
-    // La Vitrine libérée ne peut pas non plus être ajoutée à une campagne.
+    // La Vitrine libérée ne peut pas être ajoutée à une campagne.
     await notFound(f.data.campaigns.createWithSyncJob(gerant, save([ids.comptoir, ids.vitrine])));
+    await notFound(f.data.campaigns.updateWithSyncJob(gerant, ids.cBastille, save([ids.comptoir, ids.vitrine])));
     expect(await syncJobs("sync_campaign")).toEqual([]);
+    // Modifier les écrans remplace tous les liens : celui de la Vitrine disparaît.
+    await f.data.campaigns.updateWithSyncJob(gerant, ids.cBastille, save([ids.comptoir]));
+    const links = await f.handle.db.select().from(campaignScreens).where(eq(campaignScreens.campaignId, ids.cBastille));
+    expect(links.map((l) => l.screenId)).toEqual([ids.comptoir]);
   });
 
   it("Vitrine déplacée à Montmartre juste avant « Dupliquer » de la campagne mixte : introuvable, aucune copie", async () => {

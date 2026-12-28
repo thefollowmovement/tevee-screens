@@ -374,15 +374,22 @@ describe("T149 QA : parcours « Retirer du client » contre le Xibo simulé", ()
     expect(asRefusal(await adminRemove(s1)).links).toHaveLength(2);
   }, 60_000);
 
-  it("lien incohérent vers une campagne de B sur l'écran de A : refus générique, aucun lien ni nom (même si A a une campagne du même nom)", async () => {
+  // T150 (règle changée) : un lien vers une campagne de B sans passage enregistré
+  // sur cet écran ne force plus le refus générique ; seule la campagne de A qui
+  // bloque est nommée (un seul lien, vers la fiche de A), jamais celle de B.
+  it("lien incohérent vers une campagne de B sur l'écran de A : seule la campagne de A est nommée, rien de B (même nom), rien modifié", async () => {
     const s1 = screenOf[1]!;
     const own = await rawCampaign({ name: "Soldes", frequency: "daily", startDate: "2026-12-01", endDate: null }, s1);
     const foreign = await rawCampaign({ name: "Soldes", frequency: "daily", startDate: "2026-12-01", endDate: null }, s1, f.ids.B);
     const refused = asRefusal(await adminRemove(s1));
-    expect(refused.links).toBeUndefined();
+    expect(refused.message).toBe(message("Soldes"));
+    expect(refused.links).toEqual([{ id: own, href: ficheA(), label: linkLabel("Soldes") }]);
     const text = JSON.stringify(refused);
-    for (const hidden of [own, foreign, f.ids.B, "Soldes"]) expect(text).not.toContain(hidden);
+    for (const hidden of [foreign, f.ids.B]) expect(text).not.toContain(hidden);
     expect((await screenRow(s1)).clientId).toBe(f.ids.A);
+    // Refus : le lien de la campagne de B n'est pas retiré non plus.
+    const linked = await db().select().from(campaignScreens).where(eq(campaignScreens.screenId, s1));
+    expect(linked.map((l) => l.campaignId).sort(byId)).toEqual([own, foreign].sort(byId));
   }, 60_000);
 
   it("six campagnes du même nom et un nom dangereux : un lien par campagne, ids tous distincts, nom brut", async () => {

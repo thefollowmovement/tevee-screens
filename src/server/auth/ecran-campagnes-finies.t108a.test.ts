@@ -220,10 +220,30 @@ describe("campagne encore utile : refus qui la nomme, rien ne change", () => {
 });
 
 describe("isolation des clients", () => {
-  it("campagne d'un autre client liée à l'écran : refus général, sans son nom, jamais modifiée", async () => {
+  // T150 (règle changée) : un lien vers une campagne d'un autre client est sans
+  // effet (jamais rendu par la garde, jamais visé par le worker) ; il ne bloque
+  // plus l'écran, son lien est retiré et compté au journal, sans la nommer.
+  it("campagne d'un autre client liée à l'écran, rien d'enregistré sur son groupe : lien retiré, jamais nommée (T150)", async () => {
     at(NOW);
-    // Même terminée, une campagne de B n'est ni nommée ni détachée de l'écran de A.
-    const foreign = await campaign({ clientId: f.ids.B, name: "Secret de B", startDate: "2026-12-01" });
+    // Même à venir, une campagne de B liée par erreur à l'écran de A ne bloque pas.
+    const foreign = await campaign({ clientId: f.ids.B, name: "Secret de B", startDate: "2027-01-06" });
+    const own = await campaign({ name: "Soldes", startDate: "2026-12-23" });
+    await release();
+    expect(await owner()).toBeNull();
+    expect(await linksOf(foreign)).toEqual([]);
+    expect(await linksOf(own)).toEqual([]);
+    expect(await unassignAudit()).toEqual([{ name: "Vitrine", removedItems: 1, removedCampaigns: 1, removedForeignCampaigns: 1 }]);
+    const journal = JSON.stringify(await f.handle.db.select().from(auditLog));
+    expect(journal).not.toContain("Secret de B");
+    expect(journal).not.toContain(foreign);
+    // La campagne de B elle-même n'est pas modifiée.
+    expect((await f.handle.db.select().from(campaigns).where(eq(campaigns.id, foreign)))[0]).toMatchObject({ name: "Secret de B", deletingAt: null });
+  });
+
+  it("campagne d'un autre client encore enregistrée sur le groupe de l'écran : refus général, sans son nom, jamais modifiée", async () => {
+    at(NOW);
+    // Même terminée : un passage enregistré sur le groupe 201 (écran « Vitrine ») existe peut-être dans Xibo.
+    const foreign = await campaign({ clientId: f.ids.B, name: "Secret de B", startDate: "2026-12-01" }, { events: [201] });
     const own = await campaign({ name: "Soldes", startDate: "2026-12-23" });
     const error = await refused(() => release(), IN_USE);
     expect(error).not.toBeInstanceOf(ScreenInCampaignsError);

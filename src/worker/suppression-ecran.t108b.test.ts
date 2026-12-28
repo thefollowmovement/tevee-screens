@@ -10,6 +10,7 @@ import { AccessDeniedError, createDataAccess, NotFoundError, ValidationError, ty
 import {
   auditLog,
   campaignScreens,
+  campaignXiboEvents,
   campaigns,
   expressBroadcasts,
   expressBroadcastScreens,
@@ -210,14 +211,19 @@ describe("T108b : refus de la demande de suppression", () => {
     expect(await deletionJobs()).toEqual([]);
   });
 
-  it("lien restant vers une campagne ou une diffusion express : refusé", async () => {
+  // T150 : un lien vers une campagne (forcément d'un autre client : l'écran n'en a
+  // pas) ne refuse plus que si la campagne a un passage enregistré sur le groupe
+  // de l'écran ; sans passage, le lien est retiré (voir campaigns.t150.test.ts).
+  it("lien restant vers une campagne (passage enregistré sur l'écran) ou une diffusion express : refusé", async () => {
     const { db } = b.handle;
-    await db.update(screens).set({ clientId: null, restaurantId: null }).where(eq(screens.id, b.ids.screen1));
+    const group = (await row(b.ids.screen1))!.xiboDisplayGroupId ?? 4_242;
+    await db.update(screens).set({ clientId: null, restaurantId: null, xiboDisplayGroupId: group }).where(eq(screens.id, b.ids.screen1));
     const [c] = await db
       .insert(campaigns)
       .values({ clientId: b.ids.A, name: "Promo", frequency: "daily", allDay: true, startDate: "2026-01-01", mode: "replace", status: "active" })
       .returning();
     await db.insert(campaignScreens).values({ campaignId: c!.id, screenId: b.ids.screen1 });
+    await db.insert(campaignXiboEvents).values({ campaignId: c!.id, xiboEventId: 90_001, displayGroupId: group });
     let e = await refusal(data.screens.requestDeletion(b.ctx.admin, b.ids.screen1));
     expect(e).toBeInstanceOf(ValidationError);
     expect((e as ValidationError).message).toContain("campagne");
