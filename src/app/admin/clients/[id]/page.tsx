@@ -34,6 +34,7 @@ import {
 } from "../../gestion-actions";
 import { card, darkButton, notice, outlineButton, roseButton } from "../../styles";
 import { restaurantAccessLabel } from "../acces";
+import { ChangeEmailButton } from "../adresse-email";
 import { DeactivateButton } from "../desactivation";
 import { NewInvitationForm, NewRestaurantForm, NewUserForm, UserRestaurantsForm } from "../formulaires";
 import { UserInvitations, type InvitationLine } from "../invitations";
@@ -287,6 +288,12 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                       locale={locale}
                     />
                   )}
+                  {/* T151b : pour chaque compte, même désactivé (il le reste). */}
+                  <ChangeEmailButton
+                    user={{ id: u.id, name: u.name }}
+                    resendClientId={client.active ? client.id : undefined}
+                    locale={locale}
+                  />
                   <UserInvitations
                     clientId={client.id}
                     user={{ id: u.id, name: u.name }}

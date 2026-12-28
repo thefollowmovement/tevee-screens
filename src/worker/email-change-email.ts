@@ -29,6 +29,9 @@ const TEXTS = {
     old: "L'équipe Tevee a remplacé l'adresse e-mail de votre compte Tevee Screens. Cette adresse-ci ne sert plus pour vous connecter.",
     new: (email: string) =>
       `L'équipe Tevee a enregistré cette adresse (${email}) pour votre compte Tevee Screens\u00a0: c'est désormais avec elle que vous vous connectez.`,
+    // T151b : compte sans mot de passe et sans invitation encore valable (expirée).
+    newNoPassword: (email: string) =>
+      `L'équipe Tevee a enregistré cette adresse (${email}) pour votre compte Tevee Screens. Votre compte n'est pas encore activé\u00a0: pour vous connecter, il vous faut une nouvelle invitation de l'équipe Tevee.`,
     password: "Le mot de passe du compte ne change pas.",
     contact: "Si vous n'êtes pas au courant de ce changement, contactez l'équipe Tevee.",
     signature: "L'équipe Tevee",
@@ -39,6 +42,8 @@ const TEXTS = {
     old: "The Tevee team has replaced the email address of your Tevee Screens account. This address is no longer used to sign in.",
     new: (email: string) =>
       `The Tevee team has saved this address (${email}) for your Tevee Screens account: from now on, you sign in with it.`,
+    newNoPassword: (email: string) =>
+      `The Tevee team has saved this address (${email}) for your Tevee Screens account. Your account is not activated yet: to sign in, you need a new invitation from the Tevee team.`,
     password: "Your password has not changed.",
     contact: "If you weren't expecting this change, contact the Tevee team.",
     signature: "The Tevee team",
@@ -54,7 +59,15 @@ const oneLine = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f]+/g,
 export function buildEmailChangeEmail(input: EmailChangeEmailInput): { subject: string; text: string; html: string } {
   const t = TEXTS[input.locale];
   const name = oneLine(input.name);
-  const main = input.kind === "old" ? t.old : t.new(oneLine(input.email));
+  // Sans mot de passe, l'information « nouvelle adresse » ne part que si aucune
+  // invitation n'y repart (T151a) : « c'est avec elle que vous vous connectez »
+  // serait faux, la personne doit d'abord recevoir une nouvelle invitation (T151b).
+  const main =
+    input.kind === "old"
+      ? t.old
+      : input.hasPassword === false
+        ? t.newNoPassword(oneLine(input.email))
+        : t.new(oneLine(input.email));
   const password = input.hasPassword === false ? [] : [t.password];
   const text = [t.hello(name), "", main, "", ...password.flatMap((p) => [p, ""]), t.contact, "", t.signature, ""].join("\n");
   const h = escapeHtml;

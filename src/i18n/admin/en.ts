@@ -311,6 +311,38 @@ export const adminEn: AdminDictionary = {
   "admin.newPassword.pending": "Changing…",
   "admin.newPassword.done": "New password for {name} ({email}). The old one no longer works.",
   "admin.newPassword.waitHint": "Their failed attempts are cleared: they can sign in right away.",
+  // --- Email address of an account (T151b) ------------------------------------
+  "admin.emailChange.button": "Change email address",
+  "admin.emailChange.form": "New email address for {name}",
+  "admin.emailChange.newEmail": "New email address",
+  "admin.emailChange.help":
+    "This person will be signed out and will have to sign in again with the new address. Their password does not change.",
+  "admin.emailChange.ownHelp": "You stay signed in here; your other sessions will be closed. Your password does not change.",
+  "admin.emailChange.currentPassword": "Your current password",
+  "admin.emailChange.submit": "Save the new address",
+  "admin.emailChange.pending": "Saving…",
+  "admin.emailChange.cancel": "Cancel",
+  "admin.emailChange.done": "Email address of {name} changed: it is now {email}.",
+  "admin.emailChange.doneOwn": "Your email address is now {email}.",
+  "admin.emailChange.signedOut":
+    "This person has been signed out: they must sign in again with the new address. Their password does not change.",
+  "admin.emailChange.ownSignedIn":
+    "You stay signed in here; your other sessions have been closed. Next time you sign in, use the new address.",
+  "admin.emailChange.stillDeactivated": "The account stays deactivated.",
+  "admin.emailChange.invitationResent":
+    "They had not accepted their invitation yet: a new invitation goes to the new address, the old link no longer works.",
+  "admin.emailChange.invitationWaiting":
+    "Email sending is not set up: this invitation is waiting and will only go out if sending is set up within 72 hours. Otherwise, give them an initial password with “New initial password”.",
+  "admin.emailChange.needsInvitation":
+    "This person has not chosen a password yet and their invitation is no longer valid: they need a new invitation to sign in.",
+  "admin.emailChange.needsInvitationEmailOff":
+    "Email sending is not set up: no invitation can go out. Give them an initial password with “New initial password” instead.",
+  "admin.emailChange.noticesQueued": "An information email goes to the old and the new address.",
+  "admin.emailChange.noticesQueuedOld": "An information email also goes to the old address.",
+  "admin.emailChange.noticesOff": "Email sending is not set up: no information email was sent.",
+  "admin.emailChange.noticesOffTell": "Email sending is not set up: no email was sent. Tell this person about their new address yourself.",
+  "admin.myAccount.title": "My account",
+  "admin.myAccount.email": "You sign in with the address {email}.",
   "admin.client.newUser": "New user",
   "admin.client.restaurants": "Restaurants ({count})",
   "admin.client.closingHelp":
