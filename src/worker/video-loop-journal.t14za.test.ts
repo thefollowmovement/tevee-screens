@@ -188,7 +188,7 @@ describe.skipIf(!HAS_FFMPEG)("T14za — journal de la version longue (video-loop
     expect((await publish(s1.id)).status).toBe("succeeded");
     const line = warnings().find((m) => m.includes("pas encore retirée de Xibo"));
     expect(line).toContain(`Média ${v.id}\u00a0: version longue ${loop!.mediaId} pas encore retirée de Xibo (XiboUnavailableError: ${TRAP_LOGGED}`);
-    expect(line!.endsWith("…)\u00a0; nouvel essai à la prochaine publication.")).toBe(true);
+    expect(line!.endsWith("…)\u00a0; nouvel essai à la prochaine mise à jour des écrans du client.")).toBe(true);
     expectSafe(line!);
     expect(b.mock.state.media.has(loop!.mediaId)).toBe(true);
   });
