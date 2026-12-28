@@ -83,9 +83,8 @@ describe("T148 QA — passages repris", () => {
       [t64, "- **Liens physiques** :"],
       [t105, "- **Tests** :"],
       [t108a, "- **Une seule règle**"],
+      // T150 : les sous-puces « compte limité » et « autres comptes » sont devenues une seule phrase.
       [t108a, "- **Campagne modifiée au même moment**"],
-      [t108a, "  - **compte limité à certains restaurants** :"],
-      [t108a, "  - **autres comptes** "],
       [t108a, "- **Dernier recours, dans Xibo** :"],
     ] as const) {
       ligne(texte, debut);
@@ -282,14 +281,22 @@ describe("T148 QA — docs/decisions.md", () => {
     expect(t105).toContain("**Pas de copie hors du serveur** (choix de Mehdi)");
   });
 
+  // T150 : la section T108a dit maintenant que la campagne verrouille ses écrans
+  // pour tous les comptes (`lockScreensOwnedBy`), comme le code.
   it("T108a : `lockScreensInScope` n'est donné comme verrou que pour un compte limité, comme le code", () => {
     // Le code : rien pour un compte sans limite de restaurant.
     const scope = readFileSync(path.join(ROOT, "src/server/auth/repositories/shared-scope.ts"), "utf8");
     expect(scope).toMatch(/export async function lockScreensInScope\([^)]*\)[^{]*\{\s*if \(!isRestricted\(scope\)\) return;/);
     const regle = ligne(t108a, "- **Une seule règle**");
     expect(regle).not.toMatch(/une campagne qui change ses écrans les verrouille aussi\)/);
-    expect(t108a).toMatch(/\*\*compte limité à certains restaurants\*\* : la campagne qui ajoute ou garde des écrans les verrouille aussi \(`lockScreensInScope`/);
-    expect(t108a).toMatch(/\*\*autres comptes\*\* \(admin, compte sans limite de restaurant\) : `lockScreensInScope` ne fait rien/);
+    expect(t108a).not.toMatch(/`lockScreensInScope` ne fait rien/);
+    const course = ligne(t108a, "- **Campagne modifiée au même moment**");
+    expect(course).toMatch(/\*\*pour tous les comptes\*\*/);
+    expect(course).toContain("`lockScreensOwnedBy`");
+    // T150 : le code verrouille les nouveaux écrans d'une campagne pour tous les comptes.
+    const campagnes = readFileSync(path.join(ROOT, "src/server/auth/repositories/campaigns.ts"), "utf8");
+    expect(campagnes).toMatch(/\n  await lockScreensOwnedBy\(tx, scope, clientId, screenIds, screenNotFound\);\n\}/);
+    expect(scope).toMatch(/async function lockScreens\([^)]*\)[\s\S]*?\.for\("share"\)/);
     // Le verrou du départ est bien un FOR UPDATE de la ligne de l'écran.
     const screens = readFileSync(path.join(ROOT, "src/server/auth/repositories/screens.ts"), "utf8");
     expect(screens).toContain('.for("update")');
@@ -317,8 +324,8 @@ describe("T148 QA — espaces et caractères des phrases reprises", () => {
     ["T105", ligne(t105, "- **Tests** :")],
     ["T108a règle", ligne(t108a, "- **Une seule règle**")],
     ["T108a modifiée", ligne(t108a, "- **Campagne modifiée au même moment**")],
-    ["T108a limité", ligne(t108a, "  - **compte limité à certains restaurants** :")],
-    ["T108a autres", ligne(t108a, "  - **autres comptes** ")],
+    // T150 : les deux sous-puces (compte limité, autres comptes) sont devenues une seule phrase.
+    ["T108a course", ligne(t108a, "- **Campagne modifiée au même moment**")],
     ["T108a recours", ligne(t108a, "- **Dernier recours, dans Xibo** :")],
   ];
 

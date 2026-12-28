@@ -6,9 +6,19 @@ import type { Executor } from "../context";
 import { ValidationError } from "../errors";
 
 // T108a : un écran qui quitte son client, et ses campagnes. À appeler sous le
-// verrou de la ligne de l'écran : une campagne qui ajoute ou modifie ses
-// écrans les verrouille aussi (`lockScreensInScope`), donc aucun lien ne peut
+// verrou de la ligne de l'écran (`FOR UPDATE`). Depuis T150, une campagne qui
+// est créée, copiée ou dont on change les écrans les verrouille en partage et
+// relit leur client sous ce verrou, pour tous les comptes
+// (`lockScreensOwnedBy`, `lockOwnScreens`) : aucun lien vers l'écran ne peut
 // apparaître entre le contrôle et le changement de client.
+//
+// T150 : un lien vers une campagne d'un AUTRE client que celui de l'écran
+// (données incohérentes, laissées par la course d'avant T150 ou posées à la
+// main) est sans effet : la garde ne rend jamais cet écran pour cette
+// campagne, le worker ne l'a donc jamais visé. Son lien est retiré quand
+// l'écran quitte son client ou est supprimé, sans nommer la campagne. Seule
+// exception : un passage de cette campagne encore enregistré sur le groupe de
+// l'écran (quelque chose existe peut-être dans Xibo) : refus général.
 
 /** Campagne de l'ancien client qui empêche encore l'écran de partir. */
 export interface BlockingCampaign {
@@ -31,8 +41,10 @@ export class ScreenInCampaignsError extends ValidationError {
 }
 
 export interface CampaignLinksCheck {
-  /** Un lien vers une campagne d'un AUTRE client (données incohérentes) : bloque, sans rien nommer ni modifier. */
+  /** Campagne d'un AUTRE client avec un passage encore enregistré sur le groupe de l'écran : bloque, sans rien nommer ni modifier. */
   foreign: boolean;
+  /** T150 : campagnes d'un autre client liées par erreur, sans passage enregistré ici : leur lien sera retiré (jamais nommées). */
+  foreignRemovable: string[];
   /** Campagnes du client actuel qui bloquent, triées par nom. */
   blocking: BlockingCampaign[];
   /** Campagnes du client actuel dont le lien vers l'écran sera retiré. */
@@ -61,10 +73,13 @@ export async function checkCampaignLinks(
     .innerJoin(campaigns, eq(campaigns.id, campaignScreens.campaignId))
     .where(eq(campaignScreens.screenId, screen.id))
     .orderBy(asc(campaigns.name), asc(campaigns.id));
-  const result: CampaignLinksCheck = { foreign: false, blocking: [], removable: [] };
+  const result: CampaignLinksCheck = { foreign: false, foreignRemovable: [], blocking: [], removable: [] };
   for (const { campaign } of rows) {
     if (campaign.clientId !== screen.clientId) {
-      result.foreign = true;
+      // Écran sans groupe : aucun passage ne peut y être enregistré.
+      const recorded = screen.xiboDisplayGroupId !== null && (await hasRecordedEventOnScreen(tx, campaign.id, screen.xiboDisplayGroupId));
+      if (recorded) result.foreign = true;
+      else result.foreignRemovable.push(campaign.id);
       continue;
     }
     const blocks =

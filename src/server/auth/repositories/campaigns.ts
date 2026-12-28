@@ -37,7 +37,8 @@ import {
   campaignAccess,
   campaignVisibleCondition,
   keepOwnScreens,
-  lockScreensInScope,
+  lockOwnScreens,
+  lockScreensOwnedBy,
   screenNotFound,
   type SharedAccess,
 } from "./shared-scope";
@@ -188,8 +189,10 @@ async function lockModifiableCampaign(tx: Executor, ctx: AccessContext, id: stri
 
 /**
  * Nouveaux écrans d'une campagne : du client (sinon « introuvable ») et, pour
- * un gérant, dans ses restaurants (contrôle refait sous verrou) et au moins un
- * (une campagne sans écran ne lui serait plus visible).
+ * un gérant, dans ses restaurants et au moins un (une campagne sans écran ne
+ * lui serait plus visible). Tous les comptes (T150) : écrans verrouillés en
+ * partage et leur client relu sous ce verrou, dans la transaction qui écrit
+ * les liens : un écran retiré du client au même moment est « introuvable ».
  */
 async function assertNewScreens(
   tx: Executor,
@@ -199,9 +202,8 @@ async function assertNewScreens(
 ): Promise<void> {
   await assertScreensOwnedBy(tx, ctx, clientId, screenIds);
   const scope = resolveScope(ctx);
-  if (!isRestricted(scope)) return;
-  if (screenIds.length === 0) throw new ValidationError({ key: "campaignError.screensMissing" });
-  await lockScreensInScope(tx, scope, screenIds, screenNotFound);
+  if (isRestricted(scope) && screenIds.length === 0) throw new ValidationError({ key: "campaignError.screensMissing" });
+  await lockScreensOwnedBy(tx, scope, clientId, screenIds, screenNotFound);
 }
 
 /** Médias envoyés à Xibo et écrans préparés : sinon refus lisible. */
@@ -555,11 +557,12 @@ export function campaignsRepository(db: Database) {
         const sourceScreenIds = (
           await tx.select({ id: campaignScreens.screenId }).from(campaignScreens).where(eq(campaignScreens.campaignId, id))
         ).map((r) => r.id);
-        const screenIds = await keepOwnScreens(tx, scope, sourceScreenIds);
-        if (isRestricted(scope)) {
-          if (screenIds.length === 0) throw new NotFoundError("campagne");
-          await lockScreensInScope(tx, scope, screenIds, () => new NotFoundError("campagne"));
-        }
+        const candidates = await keepOwnScreens(tx, scope, source.clientId, sourceScreenIds);
+        if (isRestricted(scope) && candidates.length === 0) throw new NotFoundError("campagne");
+        // T150 : écrans verrouillés, client relu sous le verrou (tous les comptes) ;
+        // un écran parti chez un autre client entre-temps n'est pas copié.
+        const screenIds = await lockOwnScreens(tx, scope, source.clientId, candidates);
+        if (isRestricted(scope) && screenIds.length !== candidates.length) throw new NotFoundError("campagne");
         const copyName = translate(options.locale ?? DEFAULT_LOCALE, "campaigns.copyName", { name: source.name });
         const name = [...copyName].slice(0, NAME_MAX).join("");
         const [row] = await tx
@@ -641,7 +644,12 @@ export function campaignsRepository(db: Database) {
 
     // ── Écrans visés ──
 
-    /** Écrans visés, triés par identifiant. Gérant : seulement ceux de ses restaurants (les autres : `accessInfo`). */
+    /**
+     * Écrans visés, triés par identifiant, seulement ceux du client de la
+     * campagne (T150, tous les comptes : un lien vers l'écran d'un autre
+     * client est ignoré, y compris par le worker). Gérant : seulement ceux de
+     * ses restaurants (les autres : `accessInfo`).
+     */
     async listScreens(ctx: AccessContext, campaignId: string): Promise<string[]> {
       const campaign = await findVisibleCampaign(db, ctx, campaignId);
       const rows = await db
@@ -652,6 +660,7 @@ export function campaignsRepository(db: Database) {
       return keepOwnScreens(
         db,
         resolveScope(ctx),
+        campaign.clientId,
         rows.map((r) => r.screenId),
       );
     },
@@ -666,20 +675,15 @@ export function campaignsRepository(db: Database) {
       const scope = resolveScope(ctx);
       if (campaignIds.length === 0) return new Map();
       for (const id of campaignIds) assertIdentifier(id, "campagne");
+      // T150 : seulement les écrans du client de chaque campagne (et du périmètre).
       const rows = await db
         .select({ campaignId: campaignScreens.campaignId, value: campaignScreens.screenId })
         .from(campaignScreens)
         .innerJoin(campaigns, eq(campaigns.id, campaignScreens.campaignId))
-        .where(campaignsVisible(db, scope, campaignIds))
+        .innerJoin(screens, and(eq(screens.id, campaignScreens.screenId), eq(screens.clientId, campaigns.clientId)))
+        .where(and(campaignsVisible(db, scope, campaignIds), screenScopeCondition(scope)))
         .orderBy(asc(campaignScreens.campaignId), asc(campaignScreens.screenId));
-      const own = new Set(
-        await keepOwnScreens(
-          db,
-          scope,
-          rows.map((r) => r.value),
-        ),
-      );
-      return groupByCampaign(rows.filter((r) => own.has(r.value)));
+      return groupByCampaign(rows);
     },
 
     /** Remplace la liste des écrans visés. Chaque écran doit appartenir au client de la campagne. */
