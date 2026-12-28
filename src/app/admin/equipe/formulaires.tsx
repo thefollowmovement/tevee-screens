@@ -75,7 +75,13 @@ export function NewTeamMemberForm({ canInvite, locale = DEFAULT_LOCALE }: { canI
               {inviting ? t("admin.creating") : t("admin.team.new.invite")}
             </button>
           )}
-          <button type="submit" name="mode" value="mot-de-passe" disabled={pending} className={canInvite ? outlineButton : darkButton}>
+          <button
+            type="submit"
+            name="mode"
+            value="mot-de-passe"
+            // Avant le chargement du script : ce bouton envoie bien à la création.
+            formAction={canInvite ? create : undefined}
+            disabled={pending} className={canInvite ? outlineButton : darkButton}>
             {creating ? t("admin.creating") : t("admin.team.new.withPassword")}
           </button>
         </div>
