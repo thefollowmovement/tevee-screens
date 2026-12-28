@@ -153,6 +153,8 @@ export const users = pgTable(
     check("users_locale_check", sql`${t.locale} IN ('fr', 'en')`),
     // Cible de la clé étrangère composée de `user_restaurants` (même client).
     unique("users_id_client_id_unique").on(t.id, t.clientId),
+    // Cible de la clé étrangère composée de `invitations` (rôle du compte invité, T152a).
+    unique("users_id_role_unique").on(t.id, t.role),
   ],
 );
 
@@ -997,6 +999,11 @@ export const serviceState = pgTable(
  * (comme `alerts.notified_at`) : `email_status`, essais, prochain essai.
  * Une invitation n'est jamais réutilisée : un renvoi en crée une nouvelle et
  * marque l'ancienne `replaced_at`.
+ * T152a : une invitation peut aussi être celle d'un membre de l'équipe Tevee
+ * (compte admin) : `client_id` nul et `user_role = 'admin'`. La base garantit
+ * la cohérence avec le compte invité : `(user_id, user_role)` désigne le compte
+ * ET son rôle, `(user_id, client_id)` son client quand il y en a un, et le rôle
+ * va avec la présence du client (voir docs/decisions.md, T152a).
  */
 export const invitations = pgTable(
   "invitations",
@@ -1005,9 +1012,10 @@ export const invitations = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
-    clientId: text("client_id")
-      .notNull()
-      .references(() => clients.id, { onDelete: "restrict" }),
+    /** Client du commerçant invité ; nul pour un membre de l'équipe Tevee (T152a). */
+    clientId: text("client_id").references(() => clients.id, { onDelete: "restrict" }),
+    /** Rôle du compte invité (T152a) : « client » (commerçant) ou « admin » (équipe Tevee). */
+    userRole: userRole("user_role").notNull().default("client"),
     /** SHA-256 (hexadécimal) du jeton du lien. */
     tokenHash: text("token_hash").notNull(),
     createdAt: createdAt(),
@@ -1037,6 +1045,23 @@ export const invitations = pgTable(
       .on(t.emailNextAttemptAt)
       .where(sql`${t.emailStatus} IN ('pending', 'sending')`),
     check("invitations_email_status_check", sql`${t.emailStatus} IN ('pending', 'sending', 'sent', 'failed')`),
+    // T152a : commerçant ⇔ client renseigné ; équipe Tevee ⇔ aucun client.
+    check(
+      "invitations_role_client_check",
+      sql`(${t.userRole} = 'admin' AND ${t.clientId} IS NULL) OR (${t.userRole} = 'client' AND ${t.clientId} IS NOT NULL)`,
+    ),
+    // Le rôle noté est celui du compte invité…
+    foreignKey({
+      name: "invitations_user_role_fk",
+      columns: [t.userId, t.userRole],
+      foreignColumns: [users.id, users.role],
+    }).onDelete("restrict"),
+    // … et le client noté, celui du compte (vérifié quand il y en a un).
+    foreignKey({
+      name: "invitations_user_client_fk",
+      columns: [t.userId, t.clientId],
+      foreignColumns: [users.id, users.clientId],
+    }).onDelete("restrict"),
   ],
 );
 

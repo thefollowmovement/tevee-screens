@@ -17,6 +17,7 @@ import { createInvitationService, type InvitationService } from "./invitations";
 import { LoginAttemptGuard, LoginRateLimiter, UNKNOWN_IP } from "./login-rate-limit";
 import { safeFailure } from "./safe-log";
 import { createAuthService, type AuthService, type CurrentSession } from "./session";
+import { createTeamService, type TeamService } from "./team";
 
 let service: AuthService | undefined;
 
@@ -72,6 +73,20 @@ export function getEmailChangeService(): EmailChangeService {
     });
   }
   return emailChangeService;
+}
+
+let teamService: TeamService | undefined;
+
+/**
+ * Comptes de l'équipe Tevee (T152a) : même base, better-auth et secret de
+ * l'app (lien chiffré de l'invitation pour le worker) que les invitations.
+ */
+export function getTeamService(): TeamService {
+  if (!teamService) {
+    const { db } = getSystemDatabase();
+    teamService = createTeamService({ db, auth: createAuth(db), secret: resolveSecret(process.env.BETTER_AUTH_SECRET) });
+  }
+  return teamService;
 }
 
 /** Session de la requête en cours (lue une seule fois par rendu), ou null. */

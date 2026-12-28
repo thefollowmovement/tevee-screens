@@ -327,7 +327,7 @@ describe("QA T151a tour 2 — migration 0030", () => {
     };
     expect(snapshot.tables["public.email_change_notices"]!.columns.has_password).toMatchObject({ type: "boolean", notNull: true, default: true });
     const journal = JSON.parse(readFileSync(path.join(root, "drizzle", "meta", "_journal.json"), "utf8")) as { entries: { idx: number; tag: string }[] };
-    const last = journal.entries[journal.entries.length - 1]!;
-    expect(last).toMatchObject({ idx: 30, tag: "0030_adresse_email_changee" });
+    // T152a : d'autres migrations ont suivi ; celle-ci garde sa place (30).
+    expect(journal.entries.find((e) => e.idx === 30)).toMatchObject({ idx: 30, tag: "0030_adresse_email_changee" });
   });
 });

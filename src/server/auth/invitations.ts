@@ -10,6 +10,9 @@
 // - Accepter : le mot de passe choisi (règles de passwords.ts) est enregistré
 //   par une seule écriture conditionnelle : un lien ne sert qu'une fois, même
 //   envoyé deux fois en même temps.
+// T152a : la page du lien sert aussi aux membres de l'équipe Tevee (invitation
+// sans client, compte admin ; créée et renvoyée par ./team.ts) ; après
+// l'acceptation, la connexion mène à /admin.
 // Le jeton en clair n'est écrit ni en base, ni dans l'audit, ni dans un
 // journal, ni dans un message d'erreur. Toutes les dates viennent de
 // l'horloge de la base (`now()`).
@@ -18,7 +21,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { isLocale, translate, type Locale } from "@/i18n";
 import type { Database } from "@/server/db";
-import { clients, invitations, serviceState, users } from "@/server/db/schema";
+import { accounts, clients, invitations, serviceState, users } from "@/server/db/schema";
 import { writeAudit } from "./audit";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type Auth } from "./better-auth";
 import { assertIdentifier, requireGlobalAdmin, type AccessContext } from "./context";
@@ -57,8 +60,8 @@ export async function readEmailAvailability(db: Database): Promise<InvitationEma
   return { canSend: false, reason: "unknown", message: INVITATION_EMAIL_UNKNOWN };
 }
 
-/** T107b1 : SMTP non réglé (ou pas encore vu par le worker) → refus, à appeler AVANT toute écriture. */
-async function requireEmailSending(db: Database): Promise<void> {
+/** T107b1 : SMTP non réglé (ou pas encore vu par le worker) → refus, à appeler AVANT toute écriture (aussi pour l'équipe, T152a). */
+export async function requireEmailSending(db: Database): Promise<void> {
   const availability = await readEmailAvailability(db);
   if (!availability.canSend) {
     throw new ValidationError({
@@ -174,48 +177,11 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
       requireGlobalAdmin(ctx);
       assertIdentifier(clientId, "client");
       const rows = await db
-        .select({
-          id: invitations.id,
-          userId: invitations.userId,
-          createdAt: invitations.createdAt,
-          expiresAt: invitations.expiresAt,
-          usedAt: invitations.usedAt,
-          replacedAt: invitations.replacedAt,
-          emailStatus: invitations.emailStatus,
-          emailSentAt: invitations.emailSentAt,
-          emailLastError: invitations.emailLastError,
-          expired: sql<boolean>`${invitations.expiresAt} <= now()`,
-          stale: sql<boolean>`${invitations.createdAt} <= now() - ${sql.raw(`interval '${INVITATION_STALE_MINUTES} minutes'`)}`,
-          retryOverdue: sql<boolean>`${invitations.emailNextAttemptAt} < now() - ${sql.raw(`interval '${INVITATION_STALE_MINUTES} minutes'`)}`,
-        })
+        .select(INVITATION_SUMMARY_FIELDS)
         .from(invitations)
         .where(eq(invitations.clientId, clientId))
         .orderBy(desc(invitations.createdAt), desc(invitations.id));
-      const seenUsers = new Set<string>();
-      return rows.map((r) => {
-        // La plus récente d'un compte, remplacée : aucun renvoi ne l'a suivie,
-        // c'est un mot de passe initial qui l'a fermée (T107b1).
-        const latest = !seenUsers.has(r.userId);
-        seenUsers.add(r.userId);
-        const base = invitationState(r);
-        const state = base === "remplacee" && latest ? "annulee" : base;
-        // Essai raté : la raison est montrée. L'alerte « en attente depuis
-        // longtemps » (programme de fond arrêté) n'est donnée que si le nouvel
-        // essai prévu a plus de INVITATION_STALE_MINUTES minutes de retard (T111) ;
-        // sans essai raté, elle compte depuis la création.
-        const retrying = state === "en_attente" && r.emailLastError !== null;
-        const waitingTooLong = retrying ? r.retryOverdue === true : r.stale === true;
-        return {
-          id: r.id,
-          userId: r.userId,
-          createdAt: r.createdAt,
-          expiresAt: r.expiresAt,
-          sentAt: r.emailSentAt,
-          state,
-          error: state === "echec" || retrying ? r.emailLastError : null,
-          stale: state === "en_attente" && waitingTooLong,
-        };
-      });
+      return summarizeInvitations(rows);
     },
 
     /** Page publique : état du lien. Jeton inconnu ou mal formé : « inconnue », rien d'autre. */
@@ -230,11 +196,17 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
           email: users.email,
           locale: users.locale,
           userActive: users.active,
+          userRole: users.role,
+          invitedRole: invitations.userRole,
+          clientId: invitations.clientId,
           clientActive: clients.active,
+          hasPassword: sql<boolean>`${accounts.password} IS NOT NULL`,
         })
         .from(invitations)
         .innerJoin(users, eq(users.id, invitations.userId))
-        .innerJoin(clients, eq(clients.id, invitations.clientId))
+        // T152a : membre de l'équipe Tevee invité → aucun client.
+        .leftJoin(clients, eq(clients.id, invitations.clientId))
+        .leftJoin(accounts, and(eq(accounts.providerId, "credential"), eq(accounts.accountId, users.id)))
         .where(eq(invitations.tokenHash, hashInvitationToken(token)));
       return linkState(row);
     },
@@ -278,14 +250,28 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
           .from(invitations)
           .where(eq(invitations.tokenHash, tokenHash));
         if (!target) return { ok: false, reason: "inconnue" };
-        const [client] = await tx.select({ active: clients.active }).from(clients).where(eq(clients.id, target.clientId)).for("share");
+        // T152a : invitation d'un membre de l'équipe Tevee (aucun client) →
+        // seulement un compte admin, sans client ; sinon, comme avant, un
+        // commerçant de CE client actif.
+        const teamMember = target.clientId === null;
+        const [client] = teamMember
+          ? [{ active: true }]
+          : await tx.select({ active: clients.active }).from(clients).where(eq(clients.id, target.clientId!)).for("share");
         const [user] = await tx
           .select()
           .from(users)
-          .where(and(eq(users.id, target.userId), eq(users.clientId, target.clientId), eq(users.role, "client")))
+          .where(
+            and(
+              eq(users.id, target.userId),
+              teamMember ? and(isNull(users.clientId), eq(users.role, "admin")) : and(eq(users.clientId, target.clientId!), eq(users.role, "client")),
+            ),
+          )
           .for("update");
         // Compte ou commerce désactivé entre-temps : rien n'est écrit.
         if (!client?.active || !user?.active) return { ok: false, reason: "inconnue" };
+        // T152a (tour 2) : membre de l'équipe qui a déjà un mot de passe (posé par
+        // `create-admin`, par exemple) : l'invitation est fermée, rien n'est écrit.
+        if (teamMember && (await readPasswordHash(tx, user.id)) !== null) return { ok: false, reason: "remplacee" };
         // Usage unique : écriture conditionnelle (deux acceptations simultanées
         // attendent toutes deux le verrou de l'utilisateur ; la seconde ne trouve plus de ligne).
         const [taken] = await tx
@@ -313,7 +299,7 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
         await storePasswordHash(tx, user.id, hash);
         await writeAudit(
           tx,
-          { userId: user.id, role: "client", clientId: target.clientId },
+          { userId: user.id, role: user.role, clientId: target.clientId },
           {
             action: "invitation.accept",
             targetType: "user",
@@ -382,6 +368,69 @@ function invitationState(r: {
   return "en_attente";
 }
 
+/**
+ * Colonnes lues pour l'état d'une invitation vu par l'admin (T107b1 ; aussi
+ * pour l'équipe Tevee, T152a). Ni le jeton, ni son empreinte, ni le lien chiffré.
+ */
+export const INVITATION_SUMMARY_FIELDS = {
+  id: invitations.id,
+  userId: invitations.userId,
+  createdAt: invitations.createdAt,
+  expiresAt: invitations.expiresAt,
+  usedAt: invitations.usedAt,
+  replacedAt: invitations.replacedAt,
+  emailStatus: invitations.emailStatus,
+  emailSentAt: invitations.emailSentAt,
+  emailLastError: invitations.emailLastError,
+  expired: sql<boolean>`${invitations.expiresAt} <= now()`,
+  stale: sql<boolean>`${invitations.createdAt} <= now() - ${sql.raw(`interval '${INVITATION_STALE_MINUTES} minutes'`)}`,
+  retryOverdue: sql<boolean>`${invitations.emailNextAttemptAt} < now() - ${sql.raw(`interval '${INVITATION_STALE_MINUTES} minutes'`)}`,
+};
+
+type InvitationSummaryRow = {
+  id: string;
+  userId: string;
+  createdAt: Date;
+  expiresAt: Date;
+  usedAt: Date | null;
+  replacedAt: Date | null;
+  emailStatus: "pending" | "sending" | "sent" | "failed";
+  emailSentAt: Date | null;
+  emailLastError: string | null;
+  expired: boolean;
+  stale: boolean;
+  retryOverdue: boolean;
+};
+
+/** Lignes lues avec INVITATION_SUMMARY_FIELDS, la plus récente d'abord → état de chacune pour l'admin. */
+export function summarizeInvitations(rows: readonly InvitationSummaryRow[]): InvitationSummary[] {
+  const seenUsers = new Set<string>();
+  return rows.map((r) => {
+    // La plus récente d'un compte, remplacée : aucun renvoi ne l'a suivie,
+    // c'est un mot de passe initial qui l'a fermée (T107b1).
+    const latest = !seenUsers.has(r.userId);
+    seenUsers.add(r.userId);
+    const base = invitationState(r);
+    const state = base === "remplacee" && latest ? "annulee" : base;
+    // Essai raté : la raison est montrée. L'alerte « en attente depuis
+    // longtemps » (programme de fond arrêté) n'est donnée que si le nouvel
+    // essai prévu a plus de INVITATION_STALE_MINUTES minutes de retard (T111) ;
+    // sans essai raté, elle compte depuis la création.
+    const retrying = state === "en_attente" && r.emailLastError !== null;
+    const waitingTooLong = retrying ? r.retryOverdue === true : r.stale === true;
+    return {
+      id: r.id,
+      userId: r.userId,
+      createdAt: r.createdAt,
+      expiresAt: r.expiresAt,
+      sentAt: r.emailSentAt,
+      state,
+      error: state === "echec" || retrying ? r.emailLastError : null,
+      stale: state === "en_attente" && waitingTooLong,
+    };
+  });
+}
+
 function linkState(
   row:
     | {
@@ -392,14 +441,22 @@ function linkState(
         email: string;
         locale: string;
         userActive: boolean;
-        clientActive: boolean;
+        userRole: "admin" | "client";
+        invitedRole: "admin" | "client";
+        clientId: string | null;
+        clientActive: boolean | null;
+        hasPassword: boolean;
       }
     | undefined,
 ): InvitationLinkState {
   // Compte ou commerce désactivé : le lien ne marche plus, comme s'il n'existait pas.
-  if (!row || !row.userActive || !row.clientActive) return { state: "inconnue" };
+  // T152a : sans client, seul un compte de l'équipe Tevee (admin) est valable.
+  const placeOk = row?.clientId === null ? row.userRole === "admin" && row.invitedRole === "admin" : row?.clientActive === true;
+  if (!row || !row.userActive || !placeOk) return { state: "inconnue" };
   if (row.usedAt) return { state: "utilisee" };
   if (row.replacedAt) return { state: "remplacee" };
+  // T152a (tour 2) : membre de l'équipe qui a déjà un mot de passe → invitation fermée.
+  if (row.clientId === null && row.hasPassword) return { state: "remplacee" };
   if (row.expired) return { state: "expiree" };
   return { state: "valide", name: row.name, email: row.email, locale: isLocale(row.locale) ? row.locale : "fr" };
 }

@@ -691,6 +691,11 @@ export const adminEn: AdminDictionary = {
   "admin.audit.invitation.create": "Invitation created",
   "admin.audit.invitation.resend": "New invitation created",
   "admin.audit.invitation.accept": "Invitation accepted",
+  "admin.audit.team.invite": "Tevee team member invited",
+  "admin.audit.team.invite_resend": "New invitation for a Tevee team member",
+  "admin.audit.team.create": "Tevee team member created with an initial password",
+  "admin.audit.team.deactivate": "Tevee team member deactivated",
+  "admin.audit.team.reactivate": "Tevee team member reactivated",
 
   // --- Media library (Tevee team note in a client's space) -----------------------------------
   "admin.media.blockedNote":
@@ -734,6 +739,11 @@ export const adminEn: AdminDictionary = {
   "admin.error.invitationEmailUnknown":
     "The background program has not yet reported whether sending emails is set up: the invitation cannot go out for now. Create the account with an initial password.",
   "admin.error.invitationUserInactive": "This account is deactivated: reactivate it before sending the invitation again.",
+  "admin.error.teamInvitationClosedByPassword":
+    "This account already has a password: there is no invitation left to send again. This person signs in with that password.",
+  "admin.error.teamSelfDeactivate": "You cannot deactivate your own account. Ask another member of the Tevee team to do it.",
+  "admin.error.teamLastActiveAdmin":
+    "This is the last active Tevee team account that can sign in: it cannot be deactivated. First add another member and check that they can sign in.",
   "admin.error.clientInactivePassword":
     "This client is deactivated: reactivate it first, then change the password.",
   "admin.error.userInactivePassword":

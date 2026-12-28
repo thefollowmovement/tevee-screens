@@ -57,6 +57,11 @@ const AUDIT_ACTIONS = [
   "invitation.create",
   "invitation.resend",
   "invitation.accept",
+  "team.invite",
+  "team.invite_resend",
+  "team.create",
+  "team.deactivate",
+  "team.reactivate",
 ] as const;
 
 export function auditActionLabel(action: string, locale: Locale = "fr"): string {

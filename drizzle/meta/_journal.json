@@ -218,6 +218,13 @@
       "when": 1798463919915,
       "tag": "0030_adresse_email_changee",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798481496385,
+      "tag": "0031_invitations_equipe",
+      "breakpoints": true
     }
   ]
 }
