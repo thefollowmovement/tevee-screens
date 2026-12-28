@@ -208,6 +208,37 @@ describe("témoins : rien d'autre ne change", () => {
   });
 });
 
+describe("textes de plusieurs Mo, mot de passe qui contient une espace (vue de recherche construite) : < 2 s", () => {
+  const spaced = configFor("Mot%20de%20passe-qa2").smtpUrl;
+
+  it("8 Mo d'un seul caractère : rendu tel quel, pas d'explosion mémoire (tas < +150 Mo pendant l'appel)", () => {
+    const text = "a".repeat(8 * 1024 * 1024);
+    const before = process.memoryUsage().heapUsed;
+    const t0 = performance.now();
+    const out = redactSmtpSecrets(text, spaced);
+    const peak = Math.max(before, process.memoryUsage().heapUsed);
+    expect(out).toBe(text);
+    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(peak - before).toBeLessThan(150 * 1024 * 1024);
+  });
+
+  it("4 Mo de « a » + espace (deux millions de suites, aucun secret) : rendu tel quel", () => {
+    const text = "a ".repeat(2 * 1024 * 1024);
+    const t0 = performance.now();
+    expect(redactSmtpSecrets(text, spaced)).toBe(text);
+    expect(performance.now() - t0).toBeLessThan(2000);
+  });
+
+  it("4 Mo de secrets coupés par `\\n` et des insécables, entre des suites d'espaces : chacun masqué, le reste inchangé", () => {
+    const piece = `ok Mot${BS}nde${NBSP}passe-qa2 x  y\t\n`;
+    const count = Math.ceil((4 * 1024 * 1024) / piece.length);
+    const t0 = performance.now();
+    const out = redactSmtpSecrets(piece.repeat(count), spaced);
+    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(out).toBe("ok *** x  y\t\n".repeat(count));
+  });
+});
+
 describe("e-mail d'alerte : caractères de contrôle C1 (NEL U+0085, U+009B…) → une espace, dans l'objet et le corps", () => {
   let b: Bench;
   let sent: AlertMail[] = [];
