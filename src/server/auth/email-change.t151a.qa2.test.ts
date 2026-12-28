@@ -308,9 +308,9 @@ describe("QA T151a tour 2 — invité sans mot de passe", () => {
 
 describe("QA T151a tour 2 — migration 0030", () => {
   it("colonne has_password : booléen, obligatoire, vrai par défaut (ligne écrite sans elle)", async () => {
-    const columns = await f.handle.db.execute<{ data_type: string; is_nullable: string; column_default: string | null }>(
+    const columns = (await f.handle.db.execute(
       sql`SELECT data_type, is_nullable, column_default FROM information_schema.columns WHERE table_name = 'email_change_notices' AND column_name = 'has_password'`,
-    );
+    )) as unknown as { rows: { data_type: string; is_nullable: string; column_default: string | null }[] };
     expect(columns.rows).toEqual([{ data_type: "boolean", is_nullable: "NO", column_default: "true" }]);
     await f.handle.db.execute(
       sql`INSERT INTO email_change_notices (id, user_id, kind, to_email) VALUES (${crypto.randomUUID()}, ${f.ids.userA}, 'old', 'x@example.com')`,
