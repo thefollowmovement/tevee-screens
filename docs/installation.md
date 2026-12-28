@@ -277,7 +277,7 @@ La même page montre la place libre sur le disque et la dernière sauvegarde.
 
 Chaque nuit à 3 h 30, la base **et** les fichiers sont copiés dans `/var/backups/tevee`, sans couper le site. Les sauvegardes de plus de 30 jours sont supprimées (`BACKUP_KEEP_DAYS`), seulement après une sauvegarde réussie, et il en reste toujours au moins 30. Un fichier déjà sauvegardé n'est pas recopié : seule la première sauvegarde prend autant de place que tous vos médias.
 
-**Installation faite avec un ancien guide** : si la ligne `BACKUP_KEEP_DAYS` de `.env.local` vaut encore 14, cette valeur reste appliquée, au lieu de 30. Pour passer à 30 jours, mettez 30 à la place (ou supprimez la ligne). Rien d'autre à faire : la sauvegarde suivante lit la nouvelle valeur.
+**Installation faite avec un ancien guide** : si la ligne `BACKUP_KEEP_DAYS` de `.env.local` vaut encore 14, cette valeur reste appliquée, au lieu de 30. Pour passer à 30 jours, ouvrez le fichier (`sudo -iu tevee`, `cd app`, puis `nano .env.local`), mettez 30 à la place (ou supprimez la ligne), enregistrez, puis tapez `exit`. Ensuite, comme après tout changement de `.env.local`, redémarrez : `sudo systemctl restart tevee-app tevee-worker` (sans danger : le site est coupé un court moment). La sauvegarde suivante lit la nouvelle valeur.
 
 Premier fichier : `sudo nano /etc/systemd/system/tevee-sauvegarde.service`
 
@@ -351,7 +351,7 @@ Un dossier qui s'appelle `sauvegarde-…` est toujours complet ; un dossier `.en
 - Les envois de médias en cours au moment de la copie.
 - Ce qui est dans Xibo.
 
-**Les sauvegardes restent sur ce serveur seulement** (choix de Mehdi, 2026-12-24) : aucune copie n'est faite sur une autre machine. Ce que cela veut dire : si le disque du serveur tombe en panne, ou si la machine est perdue (panne, effacement, problème chez l'hébergeur), les sauvegardes sont perdues **en même temps que la base et les fichiers**. Si les sauvegardes sont sur un disque à part (voir plus haut), une panne de ce disque-là les perd aussi ; une panne du disque du serveur, elle, les laisse. Elles protègent seulement d'une erreur ou d'une mise à jour ratée, quand le serveur, lui, va bien. Elles contiennent les comptes et les fichiers des clients : le dossier `/var/backups/tevee` reste réservé à l'utilisateur `tevee`.
+**Les sauvegardes restent sur ce serveur seulement** (choix de Mehdi, 2026-12-24) : aucune copie n'est faite sur une autre machine. Ce que cela veut dire : si le disque du serveur tombe en panne, ou si la machine est perdue (panne, effacement, problème chez l'hébergeur), les sauvegardes sont perdues **en même temps que la base et les fichiers**. Si les sauvegardes sont sur un disque à part (voir plus haut), une panne de ce disque-là les perd aussi ; une panne du disque du serveur, elle, les laisse. Gardées sur le disque du serveur, elles protègent seulement d'une erreur ou d'une mise à jour ratée, quand ce disque, lui, va bien. Elles contiennent les comptes et les fichiers des clients : le dossier `/var/backups/tevee` reste réservé à l'utilisateur `tevee`.
 
 Pour faire une sauvegarde à la main à tout moment : `sudo -iu tevee`, `cd app`, `npm run backup`. Jamais avec `sudo npm run backup`.
 
@@ -363,12 +363,12 @@ L'adresse `/api/sante` s'ouvre sans connexion et ne montre rien d'un client. Ell
 
 Dans l'espace client de l'hébergeur, ouvrez la partie surveillance et créez une nouvelle surveillance.
 
-**Choisissez une surveillance de type adresse web (HTTP ou HTTPS) qui lit le code de réponse.** Un simple « ping » ou un test de port ne suffit pas : il ne voit ni l'arrêt du worker ni une panne de Xibo, car le site répond quand même (avec 503). Si l'hébergeur ne propose que ça, il faudra un autre service de surveillance : à voir avec l'équipe.
+**Choisissez une surveillance de type adresse web (HTTP ou HTTPS) qui lit le code de réponse.** Un simple « ping » ou un test de port ne suffit pas : il ne voit ni l'arrêt du worker ni une panne de Xibo, car le site répond quand même (avec 503). Si l'hébergeur ne propose que ça, il faudra un autre service de surveillance : prévenez Tevee.
 
 - **Adresse** : `https://ecrans.example.com/api/sante` (avec votre nom de domaine).
 - **Fréquence** : toutes les 1 à 5 minutes (choisissez la plus courte proposée).
 - **Alerte** : si la réponse n'est pas 200 (ou s'il n'y a pas de réponse). Si l'hébergeur le propose : seulement après 2 ou 3 échecs de suite, et un message quand tout revient.
-- **Délai d'attente** : si l'hébergeur permet de le régler, comptez la vérification en échec sans réponse en 10 secondes (l'adresse répond en 3 secondes au plus).
+- **Délai d'attente** : si l'hébergeur permet de le régler, mettez 10 secondes. Sans réponse dans ce délai, la vérification compte comme un échec (l'adresse répond en 3 secondes au plus).
 - **Prévenir** : par e-mail, à une adresse lue tous les jours.
 
 Pour vérifier : `curl -i https://ecrans.example.com/api/sante` affiche `200` et `{"ok":true}`. Ensuite, arrêtez le worker (`sudo systemctl stop tevee-worker`) et attendez l'e-mail d'alerte : il peut mettre jusqu'à une demi-heure environ selon la fréquence choisie (l'adresse passe à 503 environ 10 minutes après l'arrêt, puis l'hébergeur doit voir les échecs). Ne relancez le worker (`sudo systemctl start tevee-worker`) qu'après l'alerte, ou au bout de 30 minutes sans alerte (dans ce cas, revoyez les réglages de la surveillance). Si l'hébergeur envoie un message quand tout revient, vérifiez qu'il arrive dans les minutes qui suivent.
@@ -432,7 +432,7 @@ Si une commande affiche une erreur, arrêtez-vous là : ne lancez pas la suivant
 sudo systemctl start tevee-app tevee-worker
 ```
 
-Puis refaites les vérifications 1 à 4 de l'étape 9. Regardez aussi si `.env.example` contient de nouvelles lignes à ajouter dans `.env.local`.
+Puis refaites les vérifications 1 à 4 de l'étape 9. Regardez aussi si `.env.example` contient de nouvelles lignes à ajouter dans `.env.local`. Installation faite avec un ancien guide : vérifiez aussi la ligne `BACKUP_KEEP_DAYS` (étape 10, paragraphe « Installation faite avec un ancien guide »).
 
 **Passer de `develop` à `main`** (quand Mehdi a validé) : faites une mise à jour normale, avec deux lignes de plus juste avant `git pull --ff-only` :
 

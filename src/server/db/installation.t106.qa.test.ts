@@ -104,7 +104,7 @@ describe("T106 QA tour 2 — délai d'attente et README", () => {
     expect(m, "HEALTH_DB_TIMEOUT_MS introuvable").not.toBeNull();
     const secondes = Number(`${m![1]}${m![2]}`) / 1000;
     expect(etape11).toContain(`l'adresse répond en ${secondes} secondes au plus`);
-    const conseille = Number(/sans réponse en (\d+) secondes/.exec(etape11)?.[1] ?? 0);
+    const conseille = Number(/\*\*Délai d'attente\*\*[^\n]*mettez (\d+) secondes\. Sans réponse dans ce délai/.exec(etape11)?.[1] ?? 0);
     expect(conseille).toBeGreaterThan(secondes);
   });
 

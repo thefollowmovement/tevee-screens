@@ -53,6 +53,10 @@ describe("T106 — étape 11 : surveillance HTTP, pas un simple ping", () => {
   });
 
   it("donne le délai d'attente de 10 secondes", () => {
-    expect(etape11).toMatch(/\*\*Délai d'attente\*\*[^\n]*sans réponse en 10 secondes/);
+    expect(etape11).toMatch(/\*\*Délai d'attente\*\*[^\n]*mettez 10 secondes\. Sans réponse dans ce délai, la vérification compte comme un échec/);
+  });
+
+  it("dit quoi faire si l'hébergeur n'a pas de surveillance d'adresse web (prévenir Tevee)", () => {
+    expect(etape11).toMatch(/il faudra un autre service de surveillance : prévenez Tevee\./);
   });
 });
