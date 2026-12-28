@@ -126,6 +126,59 @@ function smtpSecretForms(smtpUrl: string): string[] {
 }
 
 /**
+ * Morceaux lus de gauche à droite pour la vue de recherche (T144) : `\\`
+ * (barre oblique échappée, lue d'abord : `\\n` n'est pas un retour à la
+ * ligne), suite d'espaces (insécables comprises) et d'échappements JSON `\n`,
+ * `\r`, `\t`, ou un caractère.
+ */
+const SEARCH_PIECES = /(\\\\)|((?:\s|\\[nrt])+)|[^]/g;
+
+/**
+ * Vue de recherche (T144) : chaque suite d'espaces et d'échappements `\n`,
+ * `\r`, `\t` devient une espace ordinaire. `from[i]`/`to[i]` : plage du texte
+ * d'origine d'où vient le caractère `i` de la vue.
+ */
+function searchView(text: string): { view: string; from: number[]; to: number[] } {
+  let view = "";
+  const from: number[] = [];
+  const to: number[] = [];
+  for (const match of text.matchAll(SEARCH_PIECES)) {
+    const at = match.index;
+    if (match[2] !== undefined) {
+      view += " ";
+      from.push(at);
+      to.push(at + match[0].length);
+      continue;
+    }
+    for (let k = 0; k < match[0].length; k++) {
+      view += match[0][k];
+      from.push(at + k);
+      to.push(at + k + 1);
+    }
+  }
+  return { view, from, to };
+}
+
+/**
+ * Plages (dans le texte d'origine, via `toRange`) des occurrences de `form`
+ * dans `haystack`. Occurrences qui se chevauchent ou se touchent : une seule
+ * plage prolongée (mémoire bornée).
+ */
+function pushOccurrences(
+  ranges: [number, number][],
+  haystack: string,
+  form: string,
+  toRange: (at: number) => [number, number],
+): void {
+  let last: [number, number] | undefined;
+  for (let at = haystack.indexOf(form); at !== -1; at = haystack.indexOf(form, at + 1)) {
+    const [start, end] = toRange(at);
+    if (last !== undefined && start <= last[1]) last[1] = end;
+    else ranges.push((last = [start, end]));
+  }
+}
+
+/**
  * Retire d'un texte (message d'erreur SMTP…) l'adresse du serveur avec ses
  * identifiants, l'utilisateur et le mot de passe, en clair, encodés, en base64
  * ou sous leurs formes JSON successives (T14zb, T14zc).
@@ -136,16 +189,22 @@ function smtpSecretForms(smtpUrl: string): string[] {
  * se touchent est remplacé par un seul `***`. Un caractère commun à deux
  * formes ne laisse donc jamais le reste de l'une en clair. Texte sans aucune
  * forme : rendu tel quel.
+ *
+ * T144 : chaque forme, ramenée à sa vue de recherche (`searchView`), est aussi
+ * cherchée dans la vue de recherche du texte : un secret renvoyé avec d'autres
+ * espaces (une seule au lieu de deux, une ordinaire au lieu d'une insécable,
+ * retour à la ligne écrit `\n` en JSON…) est masqué. Seule la plage d'origine
+ * du secret est remplacée : le reste du texte (ses `\n` compris) ne change pas.
  */
 export function redactSmtpSecrets(text: string, smtpUrl: string): string {
   const ranges: [number, number][] = [];
-  for (const form of smtpSecretForms(smtpUrl)) {
-    // Occurrences d'une même forme qui se chevauchent ou se touchent : une seule plage prolongée (mémoire bornée).
-    let last: [number, number] | undefined;
-    for (let at = text.indexOf(form); at !== -1; at = text.indexOf(form, at + 1)) {
-      if (last !== undefined && at <= last[1]) last[1] = at + form.length;
-      else ranges.push((last = [at, at + form.length]));
-    }
+  const forms = smtpSecretForms(smtpUrl);
+  for (const form of forms) pushOccurrences(ranges, text, form, (at) => [at, at + form.length]);
+  const { view, from, to } = searchView(text);
+  const viewForms = new Set(forms.map((form) => searchView(form).view));
+  for (const form of viewForms) {
+    if (form.length < MIN_SECRET_LENGTH) continue;
+    pushOccurrences(ranges, view, form, (at) => [from[at]!, to[at + form.length - 1]!]);
   }
   if (ranges.length === 0) return text;
   ranges.sort((a, b) => a[0] - b[0]);

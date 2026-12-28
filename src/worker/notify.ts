@@ -398,9 +398,13 @@ function collapseSpaces(text: string): string {
   return text.replace(/\s+/g, (run) => (/^[\u00a0\u202f]+$/.test(run) ? run[0]! : " "));
 }
 
-/** Une seule ligne, sans caractère de contrôle (rien d'injectable dans le sujet ni le corps). */
+/**
+ * Une seule ligne, sans caractère de contrôle (rien d'injectable dans le sujet
+ * ni le corps) : C0, DEL et, depuis T144, C1 (U+0080 à U+009F, dont NEL U+0085
+ * et U+009B) deviennent une espace.
+ */
 function oneLine(text: string): string {
-  return collapseSpaces(text.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ")).trim();
+  return collapseSpaces(text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")).trim();
 }
 
 /**
