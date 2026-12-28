@@ -79,6 +79,8 @@ export type EmailChangeFormState =
       email: string;
       /** Compte encore désactivé (le changement est permis, il le reste). */
       active: boolean;
+      /** Présent seulement si le client du compte est désactivé (lu en base, jamais du formulaire). */
+      clientDeactivated?: true;
       /** Son propre compte : la session de la demande reste ouverte. */
       own: boolean;
       /** Invitation encore valable : une nouvelle est partie (ou attend) vers la nouvelle adresse. */
@@ -456,6 +458,7 @@ export async function modifierAdresseEmail(_prev: EmailChangeFormState, formData
       name: result.user.name,
       email: result.user.email,
       active: result.user.active,
+      ...(result.clientActive ? {} : { clientDeactivated: true as const }),
       own: result.user.id === session.user.id,
       invitation: result.invitation === null ? null : { emailSending: result.invitation.emailSending },
       needsInvitation: result.needsInvitation,

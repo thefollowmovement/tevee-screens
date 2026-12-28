@@ -36,6 +36,11 @@ export interface EmailChangeResult {
    * une nouvelle invitation (« Renvoyer l'invitation », T151b).
    */
   needsInvitation: boolean;
+  /**
+   * Client du compte actif (toujours vrai pour l'équipe Tevee). Désactivé : une
+   * invitation préparée ne part pas tant qu'il n'est pas réactivé (T151b).
+   */
+  clientActive: boolean;
   /** E-mails d'information à l'ancienne et à la nouvelle adresse : en file, ou pas d'envoi d'e-mails réglé. */
   notices: "queued" | "emailOff";
 }
@@ -101,6 +106,7 @@ export function createEmailChangeService(deps: {
         oldEmail: changed.oldEmail,
         invitation: changed.invitationId === null ? null : { id: changed.invitationId, emailSending: availability.canSend },
         needsInvitation: changed.user.role === "client" && !changed.hasPassword && changed.invitationId === null,
+        clientActive: changed.clientActive,
         notices: availability.canSend ? "queued" : "emailOff",
       };
     },

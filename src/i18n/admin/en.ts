@@ -333,6 +333,9 @@ export const adminEn: AdminDictionary = {
     "They had not accepted their invitation yet: a new invitation goes to the new address, the old link no longer works.",
   "admin.emailChange.invitationPrepared":
     "They had not accepted their invitation yet: a new invitation has been prepared for the new address, the old link no longer works.",
+  "admin.emailChange.invitationHeldAccount": "It will only be sent if the account is reactivated within 72 hours.",
+  "admin.emailChange.invitationHeldClient": "It will only be sent if the client is reactivated within 72 hours.",
+  "admin.emailChange.invitationHeldBoth": "It will only be sent if the account and the client are reactivated within 72 hours.",
   "admin.emailChange.invitationWaiting":
     "Email sending is not set up: no email was sent, and this invitation is waiting and will only go out if sending is set up within 72 hours. Otherwise, give them an initial password with “New initial password”.",
   "admin.emailChange.needsInvitation":

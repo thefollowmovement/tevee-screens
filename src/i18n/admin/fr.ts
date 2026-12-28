@@ -349,6 +349,9 @@ export const adminFr = {
     "Elle n'avait pas encore accepté son invitation\u00a0: une nouvelle invitation part vers la nouvelle adresse, l'ancien lien ne marche plus.",
   "admin.emailChange.invitationPrepared":
     "Elle n'avait pas encore accepté son invitation\u00a0: une nouvelle invitation a été préparée pour la nouvelle adresse, l'ancien lien ne marche plus.",
+  "admin.emailChange.invitationHeldAccount": "Elle ne partira que si le compte est réactivé dans les 72\u00a0heures.",
+  "admin.emailChange.invitationHeldClient": "Elle ne partira que si le client est réactivé dans les 72\u00a0heures.",
+  "admin.emailChange.invitationHeldBoth": "Elle ne partira que si le compte et le client sont réactivés dans les 72\u00a0heures.",
   "admin.emailChange.invitationWaiting":
     "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail n'est parti, et cette invitation attend et ne partira que s'il est réglé dans les 72\u00a0heures. Sinon, donnez-lui un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0».",
   "admin.emailChange.needsInvitation":

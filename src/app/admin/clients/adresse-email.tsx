@@ -22,6 +22,9 @@ export type EmailChangeLine =
   | "admin.emailChange.needsInvitation"
   | "admin.emailChange.invitationResent"
   | "admin.emailChange.invitationPrepared"
+  | "admin.emailChange.invitationHeldAccount"
+  | "admin.emailChange.invitationHeldClient"
+  | "admin.emailChange.invitationHeldBoth"
   | "admin.emailChange.signedOut"
   | "admin.emailChange.stillDeactivated"
   | "admin.emailChange.noticesQueued"
@@ -32,8 +35,8 @@ export type EmailChangeLine =
   | "admin.emailChange.needsInvitationEmailOff";
 
 /**
- * Phrases du message de réussite, dans l'ordre : déconnexion (ou invitation),
- * compte désactivé, e-mails d'information — sans jamais dire qu'un e-mail est
+ * Phrases du message de réussite, dans l'ordre : déconnexion (ou invitation,
+ * et ce qui la retient : compte ou client désactivé), compte désactivé, e-mails d'information — sans jamais dire qu'un e-mail est
  * parti quand l'envoi n'est pas réglé, et en ne le disant qu'une fois.
  */
 export function emailChangeLines(state: Changed): EmailChangeLine[] {
@@ -42,7 +45,12 @@ export function emailChangeLines(state: Changed): EmailChangeLine[] {
   if (state.own) lines.push("admin.emailChange.ownSignedIn");
   else if (state.needsInvitation) lines.push("admin.emailChange.needsInvitation");
   else if (state.invitation) {
-    lines.push(sending && state.invitation.emailSending ? "admin.emailChange.invitationResent" : "admin.emailChange.invitationPrepared");
+    // Le worker n'envoie pas d'invitation pour un compte ou un client désactivé.
+    const clientOff = state.clientDeactivated === true;
+    const held = !state.active && clientOff ? "Both" : !state.active ? "Account" : clientOff ? "Client" : null;
+    const goes = sending && state.invitation.emailSending && held === null;
+    lines.push(goes ? "admin.emailChange.invitationResent" : "admin.emailChange.invitationPrepared");
+    if (held !== null) lines.push(`admin.emailChange.invitationHeld${held}`);
   } else lines.push("admin.emailChange.signedOut");
   if (!state.active) lines.push("admin.emailChange.stillDeactivated");
   if (sending) {

@@ -385,14 +385,15 @@ export function usersRepository(db: Database) {
      *   nouvelle adresse (envoyés par le worker) ; pas pour la nouvelle quand
      *   une invitation y repart (l'invitation suffit) ;
      * - une ligne d'audit `user.email_change` (ancienne → nouvelle adresse).
-     * Rend aussi `hasPassword` (le compte a un mot de passe), lu pour la page (T151b).
+     * Rend aussi `hasPassword` (le compte a un mot de passe) et `clientActive`
+     * (client du compte actif ; vrai pour l'équipe Tevee), lus pour la page (T151b).
      * Compte inexistant : NotFoundError (message neutre).
      */
     async changeEmail(
       ctx: AccessContext,
       input: { userId: string; email: string; ownPasswordHash?: string; keepSessionId?: string },
       extras: { invitation: InvitationSeed; notices: boolean },
-    ): Promise<{ user: User; oldEmail: string; invitationId: string | null; hasPassword: boolean }> {
+    ): Promise<{ user: User; oldEmail: string; invitationId: string | null; hasPassword: boolean; clientActive: boolean }> {
       requireGlobalAdmin(ctx);
       assertIdentifier(input.userId, "utilisateur");
       const email = normalizeEmail(input.email);
@@ -459,7 +460,11 @@ export function usersRepository(db: Database) {
               ...(invitationId === null ? {} : { invitationId }),
             },
           });
-          return { user: row!, oldEmail: user.email, invitationId, hasPassword: passwordHash !== null };
+          // Client désactivé : le worker n'envoie pas l'invitation (T151b, message juste).
+          const [client] =
+            user.clientId === null ? [] : await tx.select({ active: clients.active }).from(clients).where(eq(clients.id, user.clientId));
+          const clientActive = client?.active ?? true;
+          return { user: row!, oldEmail: user.email, invitationId, hasPassword: passwordHash !== null, clientActive };
         });
       } catch (error) {
         // Adresse prise entre-temps (ou par un autre changement simultané) : l'index unique tranche.

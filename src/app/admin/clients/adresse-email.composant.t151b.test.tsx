@@ -268,3 +268,28 @@ describe("T151b — phrases du message (toutes les combinaisons)", () => {
             }
   });
 });
+
+describe("T151b — invitation retenue par un compte ou un client désactivé", () => {
+  it("« part / goes » seulement si compte et client sont actifs ; sinon « préparée » et ce qui la retient, une seule fois", () => {
+    const fr = adminTranslator("fr");
+    for (const active of [true, false])
+      for (const clientActive of [true, false])
+        for (const notices of ["queued", "emailOff"] as const) {
+          const lines = emailChangeLines(
+            changed({ active, notices, invitation: { emailSending: notices === "queued" }, ...(clientActive ? {} : { clientDeactivated: true as const }) }),
+          );
+          const label = JSON.stringify({ active, clientActive, notices });
+          const goes = notices === "queued" && active && clientActive;
+          expect(lines.includes("admin.emailChange.invitationResent"), label).toBe(goes);
+          expect(lines.includes("admin.emailChange.invitationPrepared"), label).toBe(!goes);
+          const held = lines.filter((l) => l.startsWith("admin.emailChange.invitationHeld"));
+          const expected = !active && !clientActive ? "Both" : !active ? "Account" : !clientActive ? "Client" : null;
+          expect(held, label).toEqual(expected === null ? [] : [`admin.emailChange.invitationHeld${expected}`]);
+          expect(lines.map((k) => fr(k)).join(" "), label).toMatch(goes ? /part vers/ : /^(?!.*part vers)/);
+        }
+    expect(fr("admin.emailChange.invitationHeldClient")).toBe("Elle ne partira que si le client est réactivé dans les 72\u00a0heures.");
+    expect(adminTranslator("en")("admin.emailChange.invitationHeldAccount")).toBe(
+      "It will only be sent if the account is reactivated within 72 hours.",
+    );
+  });
+});
