@@ -49,7 +49,7 @@ export const USER_EMAIL_TAKEN = translateAdmin("fr", "admin.error.emailTaken");
  * Violation d'unicité PostgreSQL (code 23505), éventuellement enveloppée par
  * Drizzle. `constraint` (T151a) : seulement cet index, quand l'erreur dit lequel.
  */
-function isUniqueViolation(error: unknown, constraint?: string): boolean {
+export function isUniqueViolation(error: unknown, constraint?: string): boolean {
   for (let e: unknown = error, depth = 0; e && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
     if ((e as { code?: unknown }).code === "23505") {
       const named = (e as { constraint?: unknown }).constraint;
@@ -412,7 +412,8 @@ export function usersRepository(db: Database) {
           const keep = self && typeof input.keepSessionId === "string" && input.keepSessionId !== "" ? input.keepSessionId : null;
           await tx.delete(sessions).where(and(eq(sessions.userId, user.id), keep === null ? undefined : ne(sessions.id, keep)));
           let invitationId: string | null = null;
-          if (user.role === "client" && user.clientId !== null && passwordHash === null) {
+          // T152a : aussi un membre de l'équipe Tevee invité (aucun client).
+          if (passwordHash === null) {
             const open = await tx
               .select({ id: invitations.id })
               .from(invitations)
@@ -431,7 +432,13 @@ export function usersRepository(db: Database) {
                 .update(invitations)
                 .set({ replacedAt: sql`now()`, linkCiphertext: null })
                 .where(and(eq(invitations.userId, user.id), isNull(invitations.replacedAt), isNull(invitations.usedAt)));
-              await insertInvitation(tx, ctx, { userId: user.id, clientId: user.clientId, email }, extras.invitation, "invitation.resend");
+              await insertInvitation(
+                tx,
+                ctx,
+                { userId: user.id, clientId: user.clientId, email },
+                extras.invitation,
+                user.clientId === null ? "team.invite_resend" : "invitation.resend",
+              );
               invitationId = extras.invitation.id;
             }
           }
@@ -643,22 +650,28 @@ export interface InvitationSeed {
   linkCiphertext: string;
 }
 
+/** Actions d'audit d'une invitation : commerçant (T107a) ou membre de l'équipe Tevee (T152a). */
+export type InvitationAuditAction = "invitation.create" | "invitation.resend" | "team.invite" | "team.invite_resend";
+
 /**
  * Enregistre une invitation (expiration = maintenant + 72 h, horloge de la
  * base) et l'écrit dans l'audit SANS le jeton ni son empreinte. À appeler
- * dans une transaction.
+ * dans une transaction. `clientId` nul : membre de l'équipe Tevee (compte
+ * admin, T152a) ; la base refuse une invitation dont le rôle ou le client ne
+ * sont pas ceux du compte.
  */
 export async function insertInvitation(
   tx: Executor,
   ctx: AccessContext,
-  user: { userId: string; clientId: string; email: string },
+  user: { userId: string; clientId: string | null; email: string },
   seed: InvitationSeed,
-  action: "invitation.create" | "invitation.resend",
+  action: InvitationAuditAction,
 ): Promise<void> {
   await tx.insert(invitations).values({
     id: seed.id,
     userId: user.userId,
     clientId: user.clientId,
+    userRole: user.clientId === null ? "admin" : "client",
     tokenHash: seed.tokenHash,
     linkCiphertext: seed.linkCiphertext,
     expiresAt: sql`now() + ${INVITATION_VALIDITY_HOURS} * interval '1 hour'`,

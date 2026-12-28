@@ -675,6 +675,11 @@ export const adminFr = {
   "admin.audit.invitation.create": "Invitation créée",
   "admin.audit.invitation.resend": "Nouvelle invitation créée",
   "admin.audit.invitation.accept": "Invitation acceptée",
+  "admin.audit.team.invite": "Membre de l'équipe Tevee invité",
+  "admin.audit.team.invite_resend": "Nouvelle invitation pour un membre de l'équipe Tevee",
+  "admin.audit.team.create": "Membre de l'équipe Tevee créé avec un mot de passe initial",
+  "admin.audit.team.deactivate": "Membre de l'équipe Tevee désactivé",
+  "admin.audit.team.reactivate": "Membre de l'équipe Tevee réactivé",
 
   // --- Médiathèque (note réservée à l'équipe Tevee dans l'espace d'un client) --------
   "admin.media.blockedNote":
@@ -718,6 +723,12 @@ export const adminFr = {
   "admin.error.invitationEmailUnknown":
     "Le programme de fond n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial.",
   "admin.error.invitationUserInactive": "Ce compte est désactivé\u00a0: réactivez-le avant de renvoyer l'invitation.",
+  "admin.error.teamInvitationClosedByPassword":
+    "Ce compte a déjà un mot de passe\u00a0: il n'y a plus d'invitation à renvoyer. La personne se connecte avec ce mot de passe.",
+  "admin.error.teamSelfDeactivate":
+    "Vous ne pouvez pas désactiver votre propre compte. Demandez à un autre membre de l'équipe Tevee de le faire.",
+  "admin.error.teamLastActiveAdmin":
+    "C'est le dernier compte actif de l'équipe Tevee qui peut se connecter\u00a0: il ne peut pas être désactivé. Ajoutez d'abord un autre membre et vérifiez qu'il arrive à se connecter.",
   "admin.error.clientInactivePassword":
     "Ce client est désactivé\u00a0: réactivez-le d'abord, puis changez le mot de passe.",
   "admin.error.userInactivePassword":

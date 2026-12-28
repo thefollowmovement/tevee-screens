@@ -5,9 +5,10 @@
 //   et jamais fini (worker arrêté) est repris après `CLAIM_STALE_MS`, bien
 //   plus long que le délai d'un envoi (`SEND_TIMEOUT_MS`) : une prise en cours
 //   n'est jamais reprise par un autre worker ;
-// - seules partent les invitations d'un compte ET d'un commerce actifs ; les
-//   autres restent « en attente » (elles repartent si le compte est réactivé
-//   avant l'expiration du lien) ;
+// - seules partent les invitations d'un compte ET d'un commerce actifs (pour
+//   un membre de l'équipe Tevee, T152a : d'un compte admin actif, sans
+//   commerce) ; les autres restent « en attente » (elles repartent si le
+//   compte est réactivé avant l'expiration du lien) ;
 // - à chaque passage, même sans SMTP réglé : une invitation dont le lien a
 //   expiré avant l'envoi passe en « échec » et son lien chiffré est effacé ;
 // - échec : nouvel essai plus tard (1 min, puis délai doublé, 1 h au plus),
@@ -195,7 +196,8 @@ interface Claimed {
   email: string;
   name: string;
   locale: string;
-  clientName: string;
+  /** Nul : membre de l'équipe Tevee (T152a), e-mail sans nom de commerce. */
+  clientName: string | null;
 }
 
 /**
@@ -214,8 +216,9 @@ async function claimOne(deps: Deps): Promise<Claimed | null> {
         clientName: clients.name,
       })
       .from(invitations)
-      .innerJoin(users, and(eq(users.id, invitations.userId), eq(users.clientId, invitations.clientId)))
-      .innerJoin(clients, eq(clients.id, invitations.clientId))
+      .innerJoin(users, and(eq(users.id, invitations.userId), sql`${users.clientId} IS NOT DISTINCT FROM ${invitations.clientId}`))
+      // T152a : invitation d'un membre de l'équipe Tevee → aucun client.
+      .leftJoin(clients, eq(clients.id, invitations.clientId))
       .where(
         and(
           isNull(invitations.usedAt),
@@ -223,7 +226,7 @@ async function claimOne(deps: Deps): Promise<Claimed | null> {
           isNotNull(invitations.linkCiphertext),
           gt(invitations.expiresAt, now),
           eq(users.active, true),
-          eq(clients.active, true),
+          or(and(isNull(invitations.clientId), eq(users.role, "admin")), eq(clients.active, true)),
           // Premier essai tout de suite ; les suivants à leur heure.
           or(eq(invitations.emailAttempts, 0), lte(invitations.emailNextAttemptAt, now)),
           or(

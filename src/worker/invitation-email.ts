@@ -1,12 +1,14 @@
-// E-mail d'invitation d'un commerçant (T107a) : français ou anglais (langue du
-// compte), texte simple + HTML aux couleurs Tevee. Jamais de jargon Xibo.
+// E-mail d'invitation d'un commerçant (T107a) ou d'un membre de l'équipe Tevee
+// (T152a, sans nom de commerce) : français ou anglais (langue du compte), texte
+// simple + HTML aux couleurs Tevee. Jamais de jargon Xibo.
 // Le lien n'est écrit que dans l'e-mail, jamais dans un journal.
 import type { Locale } from "@/i18n";
 
 export interface InvitationEmailInput {
   locale: Locale;
   name: string;
-  clientName: string;
+  /** Commerce du compte invité ; nul : membre de l'équipe Tevee (T152a). */
+  clientName: string | null;
   link: string;
 }
 
@@ -37,6 +39,24 @@ const TEXTS = {
   },
 } as const;
 
+/** Membre de l'équipe Tevee (T152a) : accès à l'administration, aucun commerce nommé. */
+const TEAM_TEXTS = {
+  fr: {
+    ...TEXTS.fr,
+    subject: "Votre accès à l'administration Tevee Screens",
+    intro: () =>
+      "Un membre de l'équipe Tevee vous a créé un compte d'administration de Tevee Screens\u00a0: vous pourrez y gérer les comptes des commerçants et leurs écrans.",
+    validity: "Ce lien est valable 72\u00a0heures et ne sert qu'une fois. Passé ce délai, demandez un nouveau lien à un membre de l'équipe Tevee.",
+  },
+  en: {
+    ...TEXTS.en,
+    subject: "Your Tevee Screens administration access",
+    intro: () =>
+      "A member of the Tevee team has created a Tevee Screens administration account for you: you will be able to manage the retailers' accounts and their screens.",
+    validity: "This link is valid for 72 hours and works only once. After that, ask a member of the Tevee team for a new link.",
+  },
+} as const;
+
 const escapeHtml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
@@ -44,10 +64,10 @@ const escapeHtml = (text: string) =>
 const oneLine = (text: string) => text.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
 
 export function buildInvitationEmail(input: InvitationEmailInput): { subject: string; text: string; html: string } {
-  const t = TEXTS[input.locale];
+  const t = input.clientName === null ? TEAM_TEXTS[input.locale] : TEXTS[input.locale];
   const name = oneLine(input.name);
-  const client = oneLine(input.clientName);
-  const text = [t.hello(name), "", t.intro(client), "", t.action, input.link, "", t.validity, "", t.ignore, "", t.signature, ""].join("\n");
+  const intro = t.intro(oneLine(input.clientName ?? ""));
+  const text = [t.hello(name), "", intro, "", t.action, input.link, "", t.validity, "", t.ignore, "", t.signature, ""].join("\n");
   const h = escapeHtml;
   const html = `<!doctype html>
 <html lang="${input.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${h(t.subject)}</title></head>
@@ -57,7 +77,7 @@ export function buildInvitationEmail(input: InvitationEmailInput): { subject: st
 <tr><td style="background:${COLORS.ink};color:${COLORS.cream};padding:20px 28px;font-size:20px;font-weight:700;">Tevee Screens</td></tr>
 <tr><td style="padding:28px;font-size:16px;line-height:1.5;color:${COLORS.plum};">
 <p style="margin:0 0 16px;">${h(t.hello(name))}</p>
-<p style="margin:0 0 16px;">${h(t.intro(client))}</p>
+<p style="margin:0 0 16px;">${h(intro)}</p>
 <p style="margin:0 0 24px;">${h(t.action)}</p>
 <p style="margin:0 0 24px;"><a href="${h(input.link)}" style="display:inline-block;background:${COLORS.pink};color:${COLORS.ink};font-weight:700;text-decoration:none;padding:14px 24px;border-radius:8px;min-height:44px;line-height:16px;">${h(t.button)}</a></p>
 <p style="margin:0 0 16px;font-size:14px;word-break:break-all;"><a href="${h(input.link)}" style="color:${COLORS.plum};">${h(input.link)}</a></p>

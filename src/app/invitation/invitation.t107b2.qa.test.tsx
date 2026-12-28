@@ -117,6 +117,16 @@ async function invited(opts: { locale?: Locale; clientId?: string; userClientId?
   return { token, user: user!, inv: inv! };
 }
 
+/** T152a : écrit une ligne que les clés étrangères refuseraient (déclencheurs coupés pour la session de test). */
+async function sansClesEtrangeres<T>(run: () => Promise<T>): Promise<T> {
+  await f.handle.db.execute(sql`SET session_replication_role = replica`);
+  try {
+    return await run();
+  } finally {
+    await f.handle.db.execute(sql`SET session_replication_role = DEFAULT`);
+  }
+}
+
 async function signInWorks(email: string, password: string): Promise<boolean> {
   const { getAuthService } = await import("@/server/auth/next");
   const r = await getAuthService().signIn({ email, password, ip: `203.0.113.${(ip += 1) % 250}`, headers: new Headers(), locale: "fr" });
@@ -352,7 +362,10 @@ describe("T107b2 QA — isolation entre clients", () => {
   });
 
   it("ligne incohérente (invitation de A pour une personne de B) : l'acceptation est refusée et rien n'est écrit chez B", async () => {
-    const x = await invited({ clientId: f.ids.A, userClientId: f.ids.B });
+    // T152a : la base refuse désormais cette ligne (clé étrangère compte + client) ;
+    // le contrôle de l'acceptation reste vérifié, clés étrangères coupées le temps de l'écrire.
+    await expect(invited({ clientId: f.ids.A, userClientId: f.ids.B })).rejects.toThrow();
+    const x = await sansClesEtrangeres(() => invited({ clientId: f.ids.A, userClientId: f.ids.B }));
     expect(await accept(x.token)).toEqual({ status: "lien", reason: "inconnue" });
     expect(await signInWorks(x.user.email, PASSWORD)).toBe(false);
     const [inv] = await f.handle.db.select().from(invitations).where(eq(invitations.id, x.inv.id));
@@ -361,7 +374,10 @@ describe("T107b2 QA — isolation entre clients", () => {
 
   it("l'invitation d'un admin (rôle admin) ne s'accepte pas par la page publique", async () => {
     const a = await invited();
-    await f.handle.db.update(users).set({ role: "admin", clientId: null }).where(eq(users.id, a.user.id));
+    // T152a : la base refuse ce changement de rôle tant qu'une invitation de commerçant vise le compte ;
+    // le contrôle de l'acceptation reste vérifié, clés étrangères coupées le temps de l'écrire.
+    await expect(f.handle.db.update(users).set({ role: "admin", clientId: null }).where(eq(users.id, a.user.id))).rejects.toThrow();
+    await sansClesEtrangeres(() => f.handle.db.update(users).set({ role: "admin", clientId: null }).where(eq(users.id, a.user.id)));
     expect(await accept(a.token)).not.toBe("/admin");
     expect(await signInWorks(a.user.email, PASSWORD)).toBe(false);
   });

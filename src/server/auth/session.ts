@@ -61,13 +61,23 @@ export function parseNewClientUser(input: { clientId: unknown; email: unknown; n
     if (restaurantIds.length === 0) throw new ValidationError({ key: "admin.error.checkRestaurant" });
   }
   const email = parseUserEmail(input.email);
-  const name = typeof input.name === "string" ? input.name.trim() : "";
+  const name = parseUserName(input.name);
+  const clientId = typeof input.clientId === "string" ? input.clientId : "";
+  return { email, name, clientId, restaurantIds };
+}
+
+/**
+ * Nom saisi pour un nouveau compte (commerçant, ou membre de l'équipe Tevee
+ * T152a) : espaces autour retirées, 1 à USER_NAME_MAX_LENGTH caractères, sans
+ * caractère invisible interdit. Lève une ValidationError.
+ */
+export function parseUserName(value: unknown): string {
+  const name = typeof value === "string" ? value.trim() : "";
   if (name === "" || name.length > USER_NAME_MAX_LENGTH) {
     throw new ValidationError({ key: "admin.error.userNameLength", params: { max: USER_NAME_MAX_LENGTH } });
   }
   if (hasForbiddenCharacters(name)) throw new ValidationError({ key: "admin.error.userNameInvalid" });
-  const clientId = typeof input.clientId === "string" ? input.clientId : "";
-  return { email, name, clientId, restaurantIds };
+  return name;
 }
 
 /**
