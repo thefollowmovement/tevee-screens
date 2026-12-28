@@ -100,18 +100,32 @@ export async function upsertAdmin(db: Database, input: CreateAdminInput): Promis
   const name = input.name?.trim() || "Admin Tevee";
   const hash = await hashPassword(createAuth(db), input.password);
   return db.transaction(async (tx) => {
-    const [existing] = await tx.select().from(users).where(eq(sql`lower(${users.email})`, email));
+    // L'index unique `lower(email)` empêche deux comptes à la casse près ; si
+    // une base en avait quand même deux, on refuse plutôt que d'en choisir un.
+    const found = await tx.select().from(users).where(eq(sql`lower(${users.email})`, email)).limit(2).for("update");
+    if (found.length > 1) {
+      throw new ValidationError(
+        "Plusieurs comptes ont déjà cette adresse (en majuscules ou minuscules)\u00a0: rien n'a été changé. Corrigez la base avant de relancer.",
+      );
+    }
+    const [existing] = found;
     if (existing) {
       if (existing.role !== "admin") {
         throw new ValidationError("Cet e-mail appartient déjà à un compte client\u00a0: choisissez une autre adresse.");
       }
+      // T154 : better-auth cherche l'adresse tapée, mise en minuscules, telle
+      // quelle. Une adresse gardée en majuscules (retouche à la main de la
+      // base) empêcherait la connexion : on remet celle de CE compte en
+      // minuscules (même compte pour l'index unique, donc aucun conflit).
+      const lowercased = existing.email !== email;
+      if (lowercased) await tx.update(users).set({ email }).where(eq(users.id, existing.id));
       await storePasswordHash(tx, existing.id, hash);
       await writeAudit(tx, { userId: existing.id, role: "admin", clientId: null }, {
         action: "user.password_reset",
         targetType: "user",
         targetId: existing.id,
         clientId: null,
-        details: { via: "create-admin" },
+        details: lowercased ? { via: "create-admin", previousEmail: existing.email, email } : { via: "create-admin" },
       });
       return { userId: existing.id, created: false, active: existing.active };
     }
