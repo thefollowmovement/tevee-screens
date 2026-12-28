@@ -455,7 +455,12 @@ describe("parcours : e-mail d'essai refusé par un faux transport → base → p
     const html = await adminSection();
     expect(html).toContain("L&#x27;e-mail d&#x27;essai n&#x27;est pas parti");
     expect(html).toContain("***");
-    for (const text of [JSON.stringify(row), lines.join("\n"), html]) {
+    // `emailTestId` est un UUID tiré au hasard, sans lien avec le secret : il
+    // peut contenir « 144- » (vu une fois sur 30 : « …-b144-… »). Hors de la
+    // recherche de morceaux, mais vérifié comme UUID.
+    const { emailTestId, ...stored } = row;
+    expect(emailTestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    for (const text of [JSON.stringify(stored), lines.join("\n"), html]) {
       for (const piece of pieces) expect(text).not.toContain(piece);
       expect(text).not.toContain(USER);
       expectNoPiece(text, "secrète t144-qa");

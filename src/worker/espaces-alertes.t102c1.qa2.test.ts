@@ -321,7 +321,11 @@ describe("e-mail d'essai refusé, de bout en bout : secret masqué au journal, e
     const html = await adminSection();
     expect(html).toContain("L&#x27;e-mail d&#x27;essai n&#x27;est pas parti");
     expect(html).toContain("auth *** *** refusée");
-    for (const text of [JSON.stringify(row), lines.join("\n"), html]) {
+    // `emailTestId` : UUID tiré au hasard, sans lien avec le secret, qui peut
+    // contenir « 102c » (T144 QA tour 2) : hors de la recherche de morceaux.
+    const { emailTestId, ...stored } = row;
+    expect(emailTestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    for (const text of [JSON.stringify(stored), lines.join("\n"), html]) {
       for (const piece of pieces) expect(text).not.toContain(piece);
       expect(text).not.toContain(USER);
       expectNoPiece(text, "qa2-T102c1");
