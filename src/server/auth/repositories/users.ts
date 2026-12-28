@@ -385,13 +385,14 @@ export function usersRepository(db: Database) {
      *   nouvelle adresse (envoyés par le worker) ; pas pour la nouvelle quand
      *   une invitation y repart (l'invitation suffit) ;
      * - une ligne d'audit `user.email_change` (ancienne → nouvelle adresse).
+     * Rend aussi `hasPassword` (le compte a un mot de passe), lu pour la page (T151b).
      * Compte inexistant : NotFoundError (message neutre).
      */
     async changeEmail(
       ctx: AccessContext,
       input: { userId: string; email: string; ownPasswordHash?: string; keepSessionId?: string },
       extras: { invitation: InvitationSeed; notices: boolean },
-    ): Promise<{ user: User; oldEmail: string; invitationId: string | null }> {
+    ): Promise<{ user: User; oldEmail: string; invitationId: string | null; hasPassword: boolean }> {
       requireGlobalAdmin(ctx);
       assertIdentifier(input.userId, "utilisateur");
       const email = normalizeEmail(input.email);
@@ -458,7 +459,7 @@ export function usersRepository(db: Database) {
               ...(invitationId === null ? {} : { invitationId }),
             },
           });
-          return { user: row!, oldEmail: user.email, invitationId };
+          return { user: row!, oldEmail: user.email, invitationId, hasPassword: passwordHash !== null };
         });
       } catch (error) {
         // Adresse prise entre-temps (ou par un autre changement simultané) : l'index unique tranche.

@@ -30,6 +30,12 @@ export interface EmailChangeResult {
    * réglé ; sinon elle attend en file, comme une invitation T107). Nul : aucune.
    */
   invitation: { id: string; emailSending: boolean } | null;
+  /**
+   * Compte commerçant sans mot de passe et sans invitation encore valable
+   * (expirée) : la personne ne peut pas se connecter tant qu'elle n'a pas reçu
+   * une nouvelle invitation (« Renvoyer l'invitation », T151b).
+   */
+  needsInvitation: boolean;
   /** E-mails d'information à l'ancienne et à la nouvelle adresse : en file, ou pas d'envoi d'e-mails réglé. */
   notices: "queued" | "emailOff";
 }
@@ -94,6 +100,7 @@ export function createEmailChangeService(deps: {
         user: changed.user,
         oldEmail: changed.oldEmail,
         invitation: changed.invitationId === null ? null : { id: changed.invitationId, emailSending: availability.canSend },
+        needsInvitation: changed.user.role === "client" && !changed.hasPassword && changed.invitationId === null,
         notices: availability.canSend ? "queued" : "emailOff",
       };
     },

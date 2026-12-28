@@ -326,6 +326,40 @@ export const adminFr = {
   "admin.newPassword.pending": "Changement…",
   "admin.newPassword.done": "Nouveau mot de passe pour {name} ({email}). L'ancien ne marche plus.",
   "admin.newPassword.waitHint": "Ses essais ratés sont oubliés\u00a0: elle peut se connecter tout de suite.",
+  // --- Adresse e-mail d'un compte (T151b) -------------------------------------
+  "admin.emailChange.button": "Modifier l'adresse e-mail",
+  "admin.emailChange.form": "Nouvelle adresse e-mail pour {name}",
+  "admin.emailChange.newEmail": "Nouvelle adresse e-mail",
+  "admin.emailChange.help":
+    "La personne sera déconnectée et devra se reconnecter avec la nouvelle adresse. Son mot de passe ne change pas.",
+  "admin.emailChange.ownHelp":
+    "Vous restez connecté ici\u00a0; vos autres sessions seront fermées. Votre mot de passe ne change pas.",
+  "admin.emailChange.currentPassword": "Votre mot de passe actuel",
+  "admin.emailChange.submit": "Enregistrer la nouvelle adresse",
+  "admin.emailChange.pending": "Enregistrement…",
+  "admin.emailChange.cancel": "Annuler",
+  "admin.emailChange.done": "Adresse e-mail de {name} changée\u00a0: c'est maintenant {email}.",
+  "admin.emailChange.doneOwn": "Votre adresse e-mail est maintenant {email}.",
+  "admin.emailChange.signedOut":
+    "Cette personne a été déconnectée\u00a0: elle doit se reconnecter avec la nouvelle adresse. Son mot de passe ne change pas.",
+  "admin.emailChange.ownSignedIn":
+    "Vous restez connecté ici\u00a0; vos autres sessions ont été fermées. À la prochaine connexion, utilisez la nouvelle adresse.",
+  "admin.emailChange.stillDeactivated": "Le compte reste désactivé.",
+  "admin.emailChange.invitationResent":
+    "Elle n'avait pas encore accepté son invitation\u00a0: une nouvelle invitation part vers la nouvelle adresse, l'ancien lien ne marche plus.",
+  "admin.emailChange.invitationWaiting":
+    "L'envoi d'e-mails n'est pas réglé\u00a0: cette invitation attend et ne partira que s'il est réglé dans les 72\u00a0heures. Sinon, donnez-lui un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0».",
+  "admin.emailChange.needsInvitation":
+    "Cette personne n'a pas encore choisi de mot de passe et son invitation n'est plus valable\u00a0: elle doit recevoir une nouvelle invitation pour se connecter.",
+  "admin.emailChange.needsInvitationEmailOff":
+    "L'envoi d'e-mails n'est pas réglé\u00a0: aucune invitation ne peut partir. Donnez-lui plutôt un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0».",
+  "admin.emailChange.noticesQueued": "Un e-mail d'information part à l'ancienne et à la nouvelle adresse.",
+  "admin.emailChange.noticesQueuedOld": "Un e-mail d'information part aussi à l'ancienne adresse.",
+  "admin.emailChange.noticesOff": "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail d'information n'est parti.",
+  "admin.emailChange.noticesOffTell":
+    "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail n'est parti. Prévenez vous-même la personne de sa nouvelle adresse.",
+  "admin.myAccount.title": "Mon compte",
+  "admin.myAccount.email": "Vous vous connectez avec l'adresse {email}.",
   "admin.client.newUser": "Nouvel utilisateur",
   "admin.client.restaurants": "Restaurants ({count})",
   "admin.client.closingHelp":

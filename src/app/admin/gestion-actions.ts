@@ -2,7 +2,8 @@
 // Actions de l'équipe Tevee (hors de l'espace d'un client) : attribution d'un
 // écran, retrait, changement de client, relance d'une préparation ; création,
 // désactivation et réactivation des clients et de leurs utilisateurs ;
-// nouveau mot de passe initial d'un utilisateur (T52) ;
+// nouveau mot de passe initial d'un utilisateur (T52) ; adresse e-mail d'un
+// compte (T151b) ;
 // restaurants d'un client (création, réglages, changement de restaurant d'un
 // écran — T15a2, rien dans Xibo) ; restaurants d'un compte gérant (T15c3) ;
 // « Revérifier » un écran (T13b, tâche de lecture seule exécutée par le worker) ;
@@ -31,7 +32,7 @@ import {
   type AccessContext,
   type ClientStopRetry,
 } from "@/server/auth";
-import { getAuthService, getCurrentSession, getInvitationService } from "@/server/auth/next";
+import { getAuthService, getCurrentSession, getEmailChangeService, getInvitationService } from "@/server/auth/next";
 import { createClient, retryClientStop, setClientActive, setClientUserActive } from "@/server/admin/management";
 import type { RestaurantFormState } from "@/components/restaurant-form-state";
 import { saveRestaurantSettings } from "@/server/restaurants/settings";
@@ -63,6 +64,29 @@ export type InviteFormState =
   | { status: "idle" }
   | { status: "error"; message: string }
   | { status: "invited"; email: string; name: string; access?: string };
+
+/**
+ * Changement d'adresse e-mail d'un compte (T151b). Réussite : de quoi écrire le
+ * message (aucun mot de passe, aucun lien). `field` : champ à relier au refus.
+ */
+export type EmailChangeFormState =
+  | { status: "idle" }
+  | { status: "error"; message: string; field: "email" | "password" }
+  | {
+      status: "changed";
+      userId: string;
+      name: string;
+      email: string;
+      /** Compte encore désactivé (le changement est permis, il le reste). */
+      active: boolean;
+      /** Son propre compte : la session de la demande reste ouverte. */
+      own: boolean;
+      /** Invitation encore valable : une nouvelle est partie (ou attend) vers la nouvelle adresse. */
+      invitation: { emailSending: boolean } | null;
+      /** Pas de mot de passe et invitation plus valable : il faut renvoyer une invitation. */
+      needsInvitation: boolean;
+      notices: "queued" | "emailOff";
+    };
 
 /** Renvoi d'une invitation (T107b1). */
 export type ResendFormState = { status: "idle" } | { status: "error"; message: string } | { status: "resent"; message: string };
@@ -397,6 +421,54 @@ export async function renouvelerMotDePasse(_prev: UserFormState, formData: FormD
     return { status: "created", email: user.email, name: user.name, initialPassword };
   } catch (error) {
     return failure("Nouveau mot de passe d'un compte", error, USER_NOT_FOUND, localeOf(session));
+  }
+}
+
+/** Refus du mot de passe actuel (son propre compte) : relié au champ du mot de passe. */
+const PASSWORD_ERRORS: ReadonlySet<string> = new Set([
+  "admin.error.emailChangePasswordMissing",
+  "admin.error.emailChangePasswordWrong",
+  "admin.error.emailChangeTooManyAttempts",
+]);
+
+/**
+ * « Modifier l'adresse e-mail » (T151b) : fiche d'un client (ses comptes) et
+ * « Mon compte » (son propre compte, avec le mot de passe actuel). Seul
+ * l'identifiant du compte vient du formulaire : le moteur (T151a) revérifie
+ * tout (admin hors espace, compte existant, adresse, mot de passe actuel
+ * quand c'est le sien). La session de la demande reste ouverte si c'est son
+ * propre compte ; celles des autres comptes sont fermées.
+ */
+export async function modifierAdresseEmail(_prev: EmailChangeFormState, formData: FormData): Promise<EmailChangeFormState> {
+  const session = await globalAdminSession();
+  const locale = localeOf(session);
+  try {
+    const result = await getEmailChangeService().changeEmail(session.ctx, {
+      userId: text(formData, "userId"),
+      email: formData.get("email"),
+      currentPassword: formData.get("motDePasseActuel"),
+      sessionId: session.sessionId,
+    });
+    revalidatePath(result.user.clientId === null ? "/admin" : clientPage(result.user.clientId));
+    return {
+      status: "changed",
+      userId: result.user.id,
+      name: result.user.name,
+      email: result.user.email,
+      active: result.user.active,
+      own: result.user.id === session.user.id,
+      invitation: result.invitation === null ? null : { emailSending: result.invitation.emailSending },
+      needsInvitation: result.needsInvitation,
+      notices: result.notices,
+    };
+  } catch (error) {
+    const failed = failure("Changement d'adresse e-mail", error, USER_NOT_FOUND, locale);
+    const key = error instanceof ValidationError ? error.messageRef?.key : undefined;
+    return {
+      status: "error",
+      message: failed.status === "error" ? failed.message : "",
+      field: key !== undefined && PASSWORD_ERRORS.has(key) ? "password" : "email",
+    };
   }
 }
 
