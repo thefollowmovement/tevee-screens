@@ -2,6 +2,28 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-28 09:05 — Session automatique
+- Point de départ : **T150** (prioritaire, isolation entre clients), écrit à la session précédente.
+- Tickets fusionnés : aucun. T150 est presque fini mais n'a pas pu être fusionné à temps (voir ci-dessous) : la branche `feat/T150-isolation-campagnes` est poussée (dernier commit b1ab81ec), le ticket reste « En cours (tour 2) ».
+- Ce que fait T150, en simple :
+  - Le trou : pour un compte sans limite de restaurants, si l'équipe retire un écran d'un client **exactement pendant** que ce client l'ajoute à une campagne, la campagne pouvait rester liée à l'écran devenu celui d'un autre client. Le développeur l'a **reproduit pour de vrai** avec un vrai PostgreSQL installé sur la machine (pas seulement avec la base de test).
+  - Ce qui est corrigé : (1) la course est fermée : l'ajout d'un écran à une campagne bloque maintenant l'écran le temps de vérifier à qui il est, pour tous les comptes ; le client reçoit « Écran introuvable. » si l'écran vient de partir. (2) Même si un tel lien existait déjà en base, il est **ignoré partout** : la page de la campagne, le planning, la diffusion express, la reprise d'une campagne en pause, le remplacement d'une diffusion express et ce que le worker envoie à Xibo ne voient que les écrans du client de la campagne. Le nom de l'écran d'un autre client n'est plus jamais montré, et la campagne continue de passer sur les bons écrans au lieu d'échouer. (3) Quand vous retirez ou supprimez un écran, un tel lien oublié est enlevé au lieu de bloquer avec « Retirez d'abord cet écran des campagnes… » (le journal d'audit le compte), sauf si Xibo a encore un passage enregistré pour cette campagne sur l'écran : là le refus reste, par prudence.
+  - Tour 1 : le relecteur et la QA ont trouvé trois endroits encore oubliés (reprise d'une campagne en pause qui nommait l'écran de l'autre client ; remplacement d'une diffusion express ; tâche d'arrêt d'une diffusion qui emportait l'écran de l'autre client). Tour 2 : tout corrigé, **le relecteur a approuvé**.
+  - Il reste à faire à la prochaine session : la QA du tour 2, puis la vérification complète (tests, lint, types, construction) et la fusion. La vérification complète prend plus d'une heure sur cette machine et n'aurait pas fini avant la fin de la session.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Développeur, accepté par le relecteur) Un lien déjà en base vers l'écran d'un autre client est **retiré** (pas seulement ignoré) quand l'écran change de client ou est supprimé : ignoré seulement, il serait revenu à la vie le jour où l'écran retourne chez son ancien client. Écrit dans `docs/decisions.md` (section T150).
+  - (Développeur, accepté par le relecteur) Un ancien test (`express-remplace.t10b1b`) attendait le comportement fautif (« la diffusion continue ailleurs » alors que l'autre écran n'est pas au client) : il attend maintenant le bon résultat. Ce n'est pas un affaiblissement : le relecteur l'a vérifié.
+  - (Chef) Un test (`alerts.t130.qa`) a rougi une fois pendant la vérification complète parce que la machine était très chargée (trois lots de tests en même temps) ; relancé seul, il est vert. Noté au backlog T14.
+  - (Chef) Remarques non bloquantes dans la nouvelle section « T150 — reprises ».
+  - Vous avez ajouté **T151** (changer l'e-mail d'un compte) et **T152** (créer des comptes équipe Tevee) pendant la session : ils seront pris après T150.
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé.
+- À vérifier par Mehdi sur le vrai Xibo (après la fusion de T150, pas avant) :
+  1. Lancer deux diffusions express de suite sur un même écran : dans le planning Xibo de son groupe, il ne doit rester **qu'un** passage prioritaire (l'ancien est retiré).
+  2. Mettre un écran dans une campagne d'un client, le retirer de ce client sur `/admin`, le donner à un autre client : dans le planning Xibo du groupe de l'écran, aucun événement de la campagne de l'ancien client ne doit apparaître (avant ou après la préparation de l'écran).
+  3. Si un retrait d'écran est quand même refusé avec « Retirez d'abord cet écran des campagnes et diffusions de son client actuel. » : regarder dans Xibo s'il reste vraiment un événement de campagne sur le groupe de cet écran, et me le dire (le Xibo simulé ne sait pas montrer ce cas).
+- Prochain ticket : **T150** (QA du tour 2, vérification complète, fusion), puis **T151** et **T152**.
+
 ## 2026-12-28 06:05 — Session automatique
 - Point de départ : aucun ticket « À faire » éligible (T30b attend votre relevé). J'ai trié cinq sections de remarques : « T106 », « T108b », « T108a », « T41 » et « T105 — reprises ». Les points encore vrais : des phrases de la documentation (→ **T148**) et de petites retouches de code (→ **T149**). Le reste est noté comme limite connue, pas comme défaut (écrit dans le backlog).
 - Tickets fusionnés (2), chacun en 1 tour :
