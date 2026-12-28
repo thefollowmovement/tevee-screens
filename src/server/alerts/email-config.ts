@@ -126,37 +126,63 @@ function smtpSecretForms(smtpUrl: string): string[] {
 }
 
 /**
- * Morceaux lus de gauche à droite pour la vue de recherche (T144) : `\\`
- * (barre oblique échappée, lue d'abord : `\\n` n'est pas un retour à la
- * ligne), suite d'espaces (insécables comprises) et d'échappements JSON `\n`,
- * `\r`, `\t`, ou un caractère.
+ * Ce que la vue de recherche (T144) repère, de gauche à droite : `\\`
+ * (barre oblique échappée, lue d'abord et gardée : `\\n` n'est pas un retour
+ * à la ligne) et suite d'espaces (insécables comprises) et d'échappements JSON
+ * `\n`, `\r`, `\t`.
  */
-const SEARCH_PIECES = /(\\\\)|((?:\s|\\[nrt])+)|[^]/g;
+const SEARCH_RUNS = /\\\\|(?:\s|\\[nrt])+/g;
 
 /**
  * Vue de recherche (T144) : chaque suite d'espaces et d'échappements `\n`,
- * `\r`, `\t` devient une espace ordinaire. `from[i]`/`to[i]` : plage du texte
- * d'origine d'où vient le caractère `i` de la vue.
+ * `\r`, `\t` devient une espace ordinaire ; le reste est copié par morceaux.
+ * Table des suites : `runAt[k]` (position de l'espace dans la vue),
+ * `runStart[k]`/`runEnd[k]` (plage de la suite dans le texte d'origine).
  */
-function searchView(text: string): { view: string; from: number[]; to: number[] } {
-  let view = "";
-  const from: number[] = [];
-  const to: number[] = [];
-  for (const match of text.matchAll(SEARCH_PIECES)) {
-    const at = match.index;
-    if (match[2] !== undefined) {
-      view += " ";
-      from.push(at);
-      to.push(at + match[0].length);
-      continue;
-    }
-    for (let k = 0; k < match[0].length; k++) {
-      view += match[0][k];
-      from.push(at + k);
-      to.push(at + k + 1);
-    }
+interface SearchView {
+  view: string;
+  runAt: number[];
+  runStart: number[];
+  runEnd: number[];
+}
+
+function searchView(text: string): SearchView {
+  const runAt: number[] = [];
+  const runStart: number[] = [];
+  const runEnd: number[] = [];
+  const parts: string[] = [];
+  let length = 0; // longueur de la vue déjà écrite
+  let cursor = 0;
+  SEARCH_RUNS.lastIndex = 0; // expression globale partagée : relue depuis le début
+  for (let match = SEARCH_RUNS.exec(text); match !== null; match = SEARCH_RUNS.exec(text)) {
+    if (match[0] === "\\\\") continue;
+    parts.push(text.slice(cursor, match.index), " ");
+    length += match.index - cursor + 1;
+    cursor = match.index + match[0].length;
+    runAt.push(length - 1);
+    runStart.push(match.index);
+    runEnd.push(cursor);
   }
-  return { view, from, to };
+  parts.push(text.slice(cursor));
+  return { view: parts.join(""), runAt, runStart, runEnd };
+}
+
+/** Plage du texte d'origine d'où vient le caractère `at` de la vue (dichotomie sur la table des suites). */
+function viewOrigin({ runAt, runStart, runEnd }: SearchView, at: number): [number, number] {
+  let low = 0;
+  let high = runAt.length - 1;
+  let k = -1; // dernière suite qui commence avant `at` (ou dessus)
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    if (runAt[mid]! <= at) {
+      k = mid;
+      low = mid + 1;
+    } else high = mid - 1;
+  }
+  if (k === -1) return [at, at + 1];
+  if (runAt[k] === at) return [runStart[k]!, runEnd[k]!];
+  const start = runEnd[k]! + (at - runAt[k]! - 1);
+  return [start, start + 1];
 }
 
 /**
@@ -203,13 +229,23 @@ export function redactSmtpSecrets(text: string, smtpUrl: string): string {
   const ranges: [number, number][] = [];
   const forms = smtpSecretForms(smtpUrl);
   for (const form of forms) pushOccurrences(ranges, text, form, (at) => [at, at + form.length]);
-  const { view, from, to } = searchView(text);
-  const viewForms = new Set(forms.map((form) => searchView(form).view));
-  for (const form of viewForms) {
-    if (form.length < MIN_SECRET_LENGTH) continue;
-    const lead = form.startsWith(" ") ? 1 : 0;
-    const trail = form.endsWith(" ") ? 1 : 0;
-    pushOccurrences(ranges, view, form, (at) => [from[at + lead]!, to[at + form.length - 1 - trail]!]);
+  // Vue d'une forme sans espace = la forme elle-même : ses occurrences dans la
+  // vue sont déjà trouvées par la recherche exacte. Seules les autres sont
+  // cherchées, et la vue du texte n'est construite que s'il en reste (coût nul
+  // pour un mot de passe sans espace).
+  const viewForms = new Set(
+    forms.map((form) => searchView(form).view).filter((form) => form.length >= MIN_SECRET_LENGTH && form.includes(" ")),
+  );
+  if (viewForms.size > 0) {
+    const textView = searchView(text);
+    for (const form of viewForms) {
+      const lead = form.startsWith(" ") ? 1 : 0;
+      const trail = form.endsWith(" ") ? 1 : 0;
+      pushOccurrences(ranges, textView.view, form, (at) => [
+        viewOrigin(textView, at + lead)[0],
+        viewOrigin(textView, at + form.length - 1 - trail)[1],
+      ]);
+    }
   }
   if (ranges.length === 0) return text;
   ranges.sort((a, b) => a[0] - b[0]);
