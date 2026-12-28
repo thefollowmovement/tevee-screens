@@ -223,6 +223,9 @@ export async function assignInTx(
   // T53 : une diffusion express ne bloque que tant qu'elle est « vivante ».
   if (await hasLiveExpress(tx, id)) throw new ValidationError({ key: "admin.error.screenInExpress" });
   const removedCampaigns = await removeCampaignLinks(tx, id, campaignLinks.removable);
+  // T150 : liens posés par erreur vers des campagnes d'un autre client (sans effet dans Xibo) : retirés, comptés au journal.
+  const removedForeignCampaigns = await removeCampaignLinks(tx, id, campaignLinks.foreignRemovable);
+  const foreignDetails = removedForeignCampaigns > 0 ? { removedForeignCampaigns } : {};
   const removedBroadcasts = existing.clientId ? await removeFinishedExpressLinks(tx, id, existing.clientId) : 0;
 
   const removed = await tx
@@ -248,6 +251,7 @@ export async function assignInTx(
         name: existing.name,
         removedItems: removed.length,
         ...(removedCampaigns > 0 ? { removedCampaigns } : {}),
+        ...foreignDetails,
         ...(removedBroadcasts > 0 ? { removedBroadcasts } : {}),
       },
     });
@@ -258,7 +262,8 @@ export async function assignInTx(
       targetType: "screen",
       targetId: id,
       clientId,
-      details: { name: row.name, restaurantId: targetRestaurant },
+      // Écran sans client avant : les liens retirés sont comptés ici (aucune ligne « retiré »).
+      details: { name: row.name, restaurantId: targetRestaurant, ...(existing.clientId ? {} : foreignDetails) },
     });
   }
   return { screen: row, previous: existing };

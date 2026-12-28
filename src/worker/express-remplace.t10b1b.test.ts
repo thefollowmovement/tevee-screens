@@ -324,8 +324,9 @@ describe("diffusion express : la plus récente remplace l'ancienne sur un même 
         data.expressBroadcasts.replacementsFor(b.ctx.a, [comptoirB.id], new Date(), b.ids.B),
       ).rejects.toBeInstanceOf(AccessDeniedError);
       // B voit bien la sienne (sur son écran seulement, jamais celui de A).
+      // T150 : le lien vers l'écran de A est ignoré (pas un écran « restant ») : elle serait remplacée partout.
       expect(await expressReplacementPreview(b.ctx.b, [comptoirB.id, vitrine.id], { data })).toEqual([
-        { id: ofB.broadcast.id, mediaName: "Pain", screenIds: [comptoirB.id], screenNames: ["Comptoir"], fullyReplaced: false },
+        { id: ofB.broadcast.id, mediaName: "Pain", screenIds: [comptoirB.id], screenNames: ["Comptoir"], fullyReplaced: true },
       ]);
     });
   });
