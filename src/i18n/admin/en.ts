@@ -614,6 +614,7 @@ export const adminEn: AdminDictionary = {
   "admin.audit.user.delete": "User deleted",
   "admin.audit.user.password_reset": "Password changed",
   "admin.audit.user.password_change": "Password changed by the person themselves",
+  "admin.audit.user.email_change": "Email address changed",
   "admin.audit.user.restaurants": "Account restaurants set",
   "admin.audit.screen.create": "Screen created",
   "admin.audit.screen.update": "Screen updated",

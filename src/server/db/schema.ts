@@ -1058,6 +1058,11 @@ export const emailChangeNotices = pgTable(
     kind: text("kind").$type<"old" | "new">().notNull(),
     /** Destinataire (en minuscules), copié au moment du changement. */
     toEmail: text("to_email").notNull(),
+    /**
+     * Le compte avait un mot de passe au moment du changement (tour 2) : sinon
+     * (invité qui ne l'a pas encore choisi) l'e-mail ne parle pas de mot de passe.
+     */
+    hasPassword: boolean("has_password").notNull().default(true),
     createdAt: createdAt(),
     emailStatus: text("email_status").$type<"pending" | "sending" | "sent" | "failed">().notNull().default("pending"),
     emailAttempts: integer("email_attempts").notNull().default(0),

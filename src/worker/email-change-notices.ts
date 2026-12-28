@@ -75,6 +75,7 @@ export function createEmailChangeNoticeSender(options: {
         kind: item.kind,
         name: item.name,
         email: item.toEmail,
+        hasPassword: item.hasPassword,
       });
       const outcome = await send(mailer, { from: config.from, to: [item.toEmail], ...mail });
       const at = deps.now();
@@ -163,6 +164,7 @@ interface Claimed {
   attempts: number;
   kind: "old" | "new";
   toEmail: string;
+  hasPassword: boolean;
   name: string;
   locale: string;
 }
@@ -181,6 +183,7 @@ async function claimOne(deps: Deps): Promise<Claimed | null> {
         id: emailChangeNotices.id,
         kind: emailChangeNotices.kind,
         toEmail: emailChangeNotices.toEmail,
+        hasPassword: emailChangeNotices.hasPassword,
         name: users.name,
         locale: users.locale,
       })

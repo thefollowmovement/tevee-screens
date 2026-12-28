@@ -13,6 +13,11 @@ export interface EmailChangeEmailInput {
   name: string;
   /** Adresse du destinataire (affichée seulement dans l'e-mail à la nouvelle adresse). */
   email: string;
+  /**
+   * Le compte a un mot de passe (vrai par défaut). Faux : invité qui ne l'a pas
+   * encore choisi, l'e-mail ne parle pas de mot de passe (T151a, tour 2).
+   */
+  hasPassword?: boolean;
 }
 
 const COLORS = { ink: "#0D060B", plum: "#23131E", cream: "#FBF4E8", background: "#F8F3F5" } as const;
@@ -34,8 +39,8 @@ const TEXTS = {
     old: "The Tevee team has replaced the email address of your Tevee Screens account. This address is no longer used to sign in.",
     new: (email: string) =>
       `The Tevee team has saved this address (${email}) for your Tevee Screens account: from now on, you sign in with it.`,
-    password: "The account password does not change.",
-    contact: "If you don't know about this change, contact the Tevee team.",
+    password: "Your password has not changed.",
+    contact: "If you weren't expecting this change, contact the Tevee team.",
     signature: "The Tevee team",
   },
 } as const;
@@ -50,7 +55,8 @@ export function buildEmailChangeEmail(input: EmailChangeEmailInput): { subject: 
   const t = TEXTS[input.locale];
   const name = oneLine(input.name);
   const main = input.kind === "old" ? t.old : t.new(oneLine(input.email));
-  const text = [t.hello(name), "", main, "", t.password, "", t.contact, "", t.signature, ""].join("\n");
+  const password = input.hasPassword === false ? [] : [t.password];
+  const text = [t.hello(name), "", main, "", ...password.flatMap((p) => [p, ""]), t.contact, "", t.signature, ""].join("\n");
   const h = escapeHtml;
   const html = `<!doctype html>
 <html lang="${input.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${h(t.subject)}</title></head>
@@ -61,8 +67,7 @@ export function buildEmailChangeEmail(input: EmailChangeEmailInput): { subject: 
 <tr><td style="padding:28px;font-size:16px;line-height:1.5;color:${COLORS.plum};">
 <p style="margin:0 0 16px;">${h(t.hello(name))}</p>
 <p style="margin:0 0 16px;">${h(main)}</p>
-<p style="margin:0 0 16px;">${h(t.password)}</p>
-<p style="margin:0 0 16px;font-size:14px;">${h(t.contact)}</p>
+${password.map((p) => `<p style="margin:0 0 16px;">${h(p)}</p>\n`).join("")}<p style="margin:0 0 16px;font-size:14px;">${h(t.contact)}</p>
 <p style="margin:0;">${h(t.signature)}</p>
 </td></tr></table></td></tr></table>
 </body></html>

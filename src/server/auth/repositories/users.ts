@@ -382,7 +382,8 @@ export function usersRepository(db: Database) {
      *   sans mot de passe) → fermée, et une nouvelle (`invitation`) part vers
      *   la nouvelle adresse ;
      * - `notices` : un e-mail d'information mis en file pour l'ancienne et la
-     *   nouvelle adresse (envoyés par le worker) ;
+     *   nouvelle adresse (envoyés par le worker) ; pas pour la nouvelle quand
+     *   une invitation y repart (l'invitation suffit) ;
      * - une ligne d'audit `user.email_change` (ancienne → nouvelle adresse).
      * Compte inexistant : NotFoundError (message neutre).
      */
@@ -435,9 +436,14 @@ export function usersRepository(db: Database) {
             }
           }
           if (extras.notices) {
+            // Tour 2 : une invitation repart vers la nouvelle adresse → elle suffit
+            // (pas d'information « nouvelle adresse » qui parlerait d'un mot de passe
+            // que la personne n'a pas encore). Compte sans mot de passe : l'information
+            // à l'ancienne adresse n'en parle pas non plus.
+            const hasPassword = passwordHash !== null;
             await tx.insert(emailChangeNotices).values([
-              { userId: user.id, kind: "old", toEmail: normalizeEmail(user.email) },
-              { userId: user.id, kind: "new", toEmail: email },
+              { userId: user.id, kind: "old", toEmail: normalizeEmail(user.email), hasPassword },
+              ...(invitationId === null ? [{ userId: user.id, kind: "new" as const, toEmail: email, hasPassword }] : []),
             ]);
           }
           await writeAudit(tx, ctx, {

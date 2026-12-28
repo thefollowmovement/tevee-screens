@@ -231,6 +231,9 @@ describe("écarts, alertes, journal, accès : libellés dans chaque langue", () 
     expect(auditActionLabel("space.open")).toBe("Ouverture de l'espace d'un client");
     expect(auditActionLabel("space.open", "en")).toBe("Opened a client's space");
     expect(auditActionLabel("restaurant.open_all_day", "en")).toBe("Restaurant “Open 24/7” changed");
+    // T151a : changement d'adresse e-mail d'un compte.
+    expect(auditActionLabel("user.email_change")).toBe("Adresse e-mail changée");
+    expect(auditActionLabel("user.email_change", "en")).toBe("Email address changed");
     expect(auditActionLabel("x.inconnue", "en")).toBe("x.inconnue");
     expect(auditActionLabel("constructor", "en")).toBe("constructor");
   });

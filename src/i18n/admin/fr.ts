@@ -635,6 +635,7 @@ export const adminFr = {
   "admin.audit.user.delete": "Utilisateur supprimé",
   "admin.audit.user.password_reset": "Mot de passe changé",
   "admin.audit.user.password_change": "Mot de passe changé par la personne elle-même",
+  "admin.audit.user.email_change": "Adresse e-mail changée",
   "admin.audit.user.restaurants": "Restaurants d'un compte réglés",
   "admin.audit.screen.create": "Écran créé",
   "admin.audit.screen.update": "Écran modifié",

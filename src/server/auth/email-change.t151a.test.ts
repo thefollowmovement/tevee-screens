@@ -152,6 +152,10 @@ describe("T151a — adresse nettoyée, vérifiée, unique", () => {
     expect(await notices()).toEqual([]);
   });
 
+  // PGlite n'a qu'une connexion : les deux transactions passent l'une après
+  // l'autre, la seconde échoue sur l'index unique (aucune lecture avant
+  // l'écriture). La vraie course, sur PostgreSQL, est couverte par
+  // `email-change-course.t151a.qa.test.ts`.
   it("course : deux changements en même temps vers la même adresse, un seul passe (index unique)", async () => {
     const wanted = "meme-adresse@example.com";
     const results = await Promise.allSettled([
@@ -350,6 +354,34 @@ describe("T151a — invitation en attente", () => {
     expect(actions.find((a) => a.action === "invitation.resend")!.details).toMatchObject({ email: "bonne.adresse@comptoir.example.com" });
   });
 
+  it("tour 2 : compte invité sans mot de passe → l'invitation seule à la nouvelle adresse ; l'ancienne ne parle pas de mot de passe", async () => {
+    const { user } = await invite("mal.saisie@comptoir.example.com");
+    await service.changeEmail(admin(), { userId: user.id, email: "bien.saisie@comptoir.example.com" });
+    expect((await notices()).map((r) => [r.kind, r.toEmail, r.hasPassword])).toEqual([["old", "mal.saisie@comptoir.example.com", false]]);
+    const mail = fakeMailer();
+    await createEmailChangeNoticeSender({ config: smtpConfig, mailer: mail.mailer }).run(workerDeps());
+    await createInvitationSender({ config: smtpConfig, mailer: mail.mailer, appUrl: APP, secret: SECRET }).run(workerDeps());
+    expect(mail.sent.map((m) => [m.to[0], m.subject])).toEqual([
+      ["mal.saisie@comptoir.example.com", "L'adresse e-mail de votre compte Tevee Screens a changé"],
+      ["bien.saisie@comptoir.example.com", "Votre accès à Tevee Screens"],
+    ]);
+    const toOld = mail.sent[0]!;
+    expect(toOld.text + (toOld.html ?? "")).not.toMatch(/mot de passe/i);
+    expect(toOld.text).not.toContain("bien.saisie");
+  });
+
+  it("tour 2 : compte avec mot de passe → les deux informations parlent du mot de passe inchangé", async () => {
+    await service.changeEmail(admin(), { userId: f.ids.userA, email: "avec.mdp@comptoir.example.com" });
+    expect((await notices()).map((r) => [r.kind, r.hasPassword])).toEqual([
+      ["new", true],
+      ["old", true],
+    ]);
+    const mail = fakeMailer();
+    await createEmailChangeNoticeSender({ config: smtpConfig, mailer: mail.mailer }).run(workerDeps());
+    expect(mail.sent).toHaveLength(2);
+    for (const m of mail.sent) expect(m.text).toContain("Le mot de passe du compte ne change pas.");
+  });
+
   it("envoi d'e-mails non réglé : la nouvelle invitation attend en file (elle partira une fois l'envoi réglé)", async () => {
     const { user, token } = await invite();
     await smtp(false);
@@ -435,7 +467,7 @@ describe("T151a — e-mails d'information à l'ancienne et à la nouvelle adress
     for (const m of mail.sent) {
       expect(m.subject).toBe("The email address of your Tevee Screens account has changed");
       expect(m.text).toContain("Hello Gérant B,");
-      expect(m.text).toContain("The account password does not change.");
+      expect(m.text).toContain("Your password has not changed.");
     }
   });
 

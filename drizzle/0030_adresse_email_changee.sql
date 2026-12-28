@@ -3,6 +3,7 @@ CREATE TABLE "email_change_notices" (
 	"user_id" text NOT NULL,
 	"kind" text NOT NULL,
 	"to_email" text NOT NULL,
+	"has_password" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"email_status" text DEFAULT 'pending' NOT NULL,
 	"email_attempts" integer DEFAULT 0 NOT NULL,

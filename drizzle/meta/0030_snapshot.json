@@ -1,5 +1,5 @@
 {
-  "id": "39dcb625-1163-4a43-81ea-bf204d68154f",
+  "id": "4d0efd62-689e-4d75-91e5-fcde27a0dd28",
   "prevId": "6bb41b45-6458-48e0-b903-7c9765717517",
   "version": "7",
   "dialect": "postgresql",
@@ -1120,6 +1120,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "has_password": {
+          "name": "has_password",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "created_at": {
           "name": "created_at",
