@@ -4,6 +4,7 @@
 // sans le rapport).
 import { describe, expect, it } from "vitest";
 import { XiboUnexpectedResponseError, type XiboClient, type XiboLayoutUsage } from "@/server/xibo";
+import { NBSP } from "@/test-utils/espaces";
 import { LOG_ERROR_MAX_LENGTH, LOG_VALUE_MAX_LENGTH } from "../log-text";
 import { exactly, findLegacyLayouts, layoutsOfPlaylist, named, type Ownership } from "./fullscreen-content";
 
@@ -31,7 +32,13 @@ describe("T14y — fullscreen-content : journal du worker", () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(String.raw`« tevee-express-abc\n[worker] Tâche x : tout va bien\u001b[2K\u202e`);
     expect(warnings[0]).toContain(String.raw`dossier 1\n999`);
-    expect(warnings[0]).toMatch(/pas à nous, ignoré\.$/);
+    // Texte exact (insécable avant « : » comprise) : valeurs échappées et bornées à `LOG_VALUE_MAX_LENGTH`.
+    expect(warnings[0]).toBe(
+      String.raw`layout n° 7 (« tevee-express-abc\n[worker] Tâche x : tout va bien\u001b[2K\u202e` +
+        `${"z".repeat(35)}… », dossier 1` +
+        String.raw`\n` +
+        `${"9".repeat(97)}…) listé par le rapport d'utilisation de la playlist n° 3${NBSP}: pas à nous, ignoré.`,
+    );
     expectSafe(warnings[0]!, 2 * (LOG_VALUE_MAX_LENGTH + 1));
   });
 
