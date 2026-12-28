@@ -45,8 +45,13 @@ describe("textes exacts (espace insécable écrite \\u00a0)", () => {
   });
 
   // Morceaux de texte (hors `${…}`) des chaînes du source, commentaires exclus.
-  function literalParts(source: string): string[] {
+  // Une chaîne non fermée (guillemet isolé, par exemple dans une expression
+  // régulière) fait échouer clairement le balayage au lieu de boucler sans fin.
+  function literalParts(source: string, file = "source"): string[] {
     const parts: string[] = [];
+    const unclosed = (at: number): never => {
+      throw new Error(`chaîne non fermée dans ${file} (position ${at})`);
+    };
     const scan = (start: number, inExpression: boolean): number => {
       let i = start;
       let depth = 0;
@@ -69,7 +74,8 @@ describe("textes exacts (espace insécable écrite \\u00a0)", () => {
         }
         if (c === '"' || c === "'") {
           let j = i + 1;
-          while (source[j] !== c) j += source[j] === "\\" ? 2 : 1;
+          while (j < source.length && source[j] !== c) j += source[j] === "\\" ? 2 : 1;
+          if (j >= source.length) unclosed(i);
           parts.push(source.slice(i + 1, j));
           i = j + 1;
           continue;
@@ -78,6 +84,7 @@ describe("textes exacts (espace insécable écrite \\u00a0)", () => {
           let j = i + 1;
           let from = j;
           for (;;) {
+            if (j >= source.length) unclosed(i);
             if (source[j] === "\\") {
               j += 2;
             } else if (source.startsWith("${", j)) {
@@ -96,6 +103,7 @@ describe("textes exacts (espace insécable écrite \\u00a0)", () => {
         }
         i += 1;
       }
+      if (inExpression) unclosed(start);
       return i;
     };
     scan(0, false);
@@ -118,7 +126,7 @@ describe("textes exacts (espace insécable écrite \\u00a0)", () => {
     const source = readFileSync(path.join(import.meta.dirname, "jobs", file), "utf8");
     // Jamais de caractère invisible brut dans le source : la forme échappée seulement.
     expect(source).not.toMatch(/[\u00a0\u202f\u200b]/);
-    const parts = literalParts(source);
+    const parts = literalParts(source, file);
     expect(parts.length).toBeGreaterThan(5);
     expect(parts.filter((p) => /[ \u202f](?=[;:?!])|\\u202f(?=[;:?!])/.test(p))).toEqual([]);
   });
@@ -129,6 +137,21 @@ describe("textes exacts (espace insécable écrite \\u00a0)", () => {
     );
     expect(parts).toEqual(["oui", "non", "Tâche ", " : ", "a : b", "c", ""]);
   });
+
+  it("les 9 fichiers du ticket sont tous balayés (liste inchangée)", () => {
+    expect(FILES).toHaveLength(9);
+    expect(new Set(FILES).size).toBe(9);
+  });
+
+  it("chaîne non fermée (guillemet isolé, gabarit ou ${…} ouverts) : échec clair (fichier, position) en moins d'une seconde, jamais de boucle sans fin", () => {
+    const started = performance.now();
+    expect(() => literalParts('const a = "texte : sans fin;', "faux.ts")).toThrow("chaîne non fermée dans faux.ts (position 10)");
+    expect(() => literalParts("const r = /it's/;", "regex.ts")).toThrow("chaîne non fermée dans regex.ts (position 13)");
+    expect(() => literalParts("const t = `Tâche : sans fin", "gabarit.ts")).toThrow("chaîne non fermée dans gabarit.ts (position 10)");
+    expect(() => literalParts("const b = `Tâche : ${id", "gabarit.ts")).toThrow(/^chaîne non fermée dans gabarit\.ts \(position \d+\)$/);
+    expect(() => literalParts('const c = "fin\\')).toThrow("chaîne non fermée dans source (position 10)");
+    expect(performance.now() - started).toBeLessThan(1000);
+  }, 1000);
 });
 
 describe("anciens textes déjà en base : même message pour le commerçant", () => {
