@@ -457,6 +457,10 @@ async function mediaNeedingLoop(
 /**
  * Médias Xibo d'une clé de contenu de campagne (`contentKey` de campaign.ts :
  * `<forme>:<id>,<id>…`, ou les numéros seuls avant T22). Illisible → `[]`.
+ * Relit le format fabriqué par la fonction `contentKey` (préfixe
+ * `CONTENT_FORMAT`) de `src/worker/jobs/campaign.ts`, sans l'importer (cycle) :
+ * si ce format change, changer ici aussi (accord vérifié par
+ * `src/worker/jobs/content-key.t147.test.ts`).
  */
 export function xiboMediaOfContentKey(key: string): number[] {
   const ids = key.slice(key.indexOf(":") + 1).split(",").map(Number);
@@ -548,14 +552,14 @@ export async function cleanUnusedVideoLoops(
       } catch (error) {
         if (error instanceof JobRefusedError) throw error;
         logger.warn(
-          `Média ${row.id}\u00a0: version longue ${row.loop} pas encore retirée de Xibo (${logNamedError(error)})\u00a0; nouvel essai à la prochaine publication.`,
+          `Média ${row.id}\u00a0: version longue ${row.loop} pas encore retirée de Xibo (${logNamedError(error)})\u00a0; nouvel essai à la prochaine mise à jour des écrans du client.`,
         );
       }
     }
   } catch (error) {
     if (error instanceof JobRefusedError) throw error;
     logger.warn(
-      `Ménage des versions longues du client ${clientId} impossible (${logNamedError(error)})\u00a0; nouvel essai à la prochaine publication.`,
+      `Ménage des versions longues du client ${clientId} impossible (${logNamedError(error)})\u00a0; nouvel essai à la prochaine mise à jour des écrans du client.`,
     );
   }
 }
