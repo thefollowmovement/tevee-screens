@@ -41,6 +41,8 @@ import { restaurantAccessLabel, restaurantAccessSentence } from "./clients/acces
 
 /** Lien montré sous un refus (T108a : campagnes qui retiennent un écran). */
 export interface AdminErrorLink {
+  /** Clé unique du lien dans la liste (T149 : identifiant de la campagne ; deux campagnes peuvent avoir le même nom). */
+  id: string;
   href: string;
   label: string;
 }
@@ -112,6 +114,7 @@ function failure(action: string, error: unknown, notFound: NotFoundKey, locale: 
   if (error instanceof ScreenInCampaignsError) {
     // T108a : un lien par campagne nommée, vers la fiche de son client (d'où « Ouvrir l'espace »).
     const links = error.campaigns.map((c) => ({
+      id: c.id,
       href: `/admin/clients/${encodeURIComponent(c.clientId)}`,
       label: translateAdmin(locale, "admin.error.screenInCampaigns.link", { name: c.name }),
     }));

@@ -1,4 +1,4 @@
-// Deux rôles, rien de plus :
+// Trois rôles, rien de plus :
 // 1. Redirection rapide vers /connexion quand aucun cookie de session n'est
 //    présent, sur les pages protégées seulement. Ce n'est qu'un raccourci : la
 //    vraie vérification (session valide, compte actif, rôle, client) est faite

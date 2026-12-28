@@ -429,10 +429,10 @@ export function screensRepository(db: Database) {
         // T33c : sauf les synchronisations de campagne / diffusion express. Elles
         // visent aussi les AUTRES écrans du client (les marquer « remplacées »
         // les ferait compter comme faites alors que rien n'a été synchronisé) ;
-        // un écran encore dans une campagne, ou dans une diffusion express qui a
-        // une tâche active, ne change jamais de client (`assignInTx` ci-dessous,
-        // T53), et pour le même client le worker relit les écrans en base au
-        // début de la tâche.
+        // un écran encore dans une campagne non terminée (règle T108a), ou dans
+        // une diffusion express qui a une tâche active, ne change jamais de
+        // client (`assignInTx` ci-dessous, T53), et pour le même client le
+        // worker relit les écrans en base au début de la tâche.
         await tx
           .update(jobs)
           .set({

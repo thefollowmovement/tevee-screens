@@ -564,7 +564,11 @@ describe("attribution de bout en bout contre le Xibo simulé", () => {
     const message =
       "Cet écran fait encore partie de campagnes de son client actuel\u00a0: Happy hour. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression.";
     const links = [
-      { href: `/admin/clients/${encodeURIComponent(f.ids.A)}`, label: "Fiche du client de la campagne «\u00a0Happy hour\u00a0»" },
+      {
+        id: campaign!.id,
+        href: `/admin/clients/${encodeURIComponent(f.ids.A)}`,
+        label: "Fiche du client de la campagne «\u00a0Happy hour\u00a0»",
+      },
     ];
     expect(await a.retirerEcran(idle, await screenForm(screenId))).toEqual({ status: "error", message, links });
     expect(await a.attribuerEcran(idle, await screenForm(screenId, { clientId: f.ids.B, nom: "Four" }))).toEqual({

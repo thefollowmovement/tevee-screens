@@ -46,7 +46,7 @@ function ErrorMessage({ state }: { state: AdminFormState }) {
       {state.message}
       {/* T108a : campagnes qui retiennent l'écran, chacune avec la fiche de son client. */}
       {state.links?.map((link) => (
-        <a key={link.label} href={link.href} className="flex min-h-11 items-center underline underline-offset-2">
+        <a key={link.id} href={link.href} className="flex min-h-11 items-center underline underline-offset-2">
           {link.label}
         </a>
       ))}

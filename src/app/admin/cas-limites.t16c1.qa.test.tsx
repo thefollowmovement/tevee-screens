@@ -639,14 +639,14 @@ describe("T16c1 QA : refus des actions admin en anglais (cas en plus de ceux du 
     await adminIn("en");
     expect(await remove()).toEqual({
       ...err(adminEn["admin.error.screenInCampaigns"].replace("{names}", "Soldes")),
-      links: [{ href, label: "Client page for the campaign “Soldes”" }],
+      links: [{ id: campaign!.id, href, label: "Client page for the campaign “Soldes”" }],
     });
     await adminIn("fr");
     expect(await remove()).toEqual({
       ...err(
         "Cet écran fait encore partie de campagnes de son client actuel\u00a0: Soldes. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression.",
       ),
-      links: [{ href, label: "Fiche du client de la campagne «\u00a0Soldes\u00a0»" }],
+      links: [{ id: campaign!.id, href, label: "Fiche du client de la campagne «\u00a0Soldes\u00a0»" }],
     });
   });
 
