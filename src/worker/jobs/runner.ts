@@ -15,6 +15,12 @@
 //   du payload via la garde avec un contexte limité à `job.clientId`.
 // - Résultat incertain (Xibo a peut-être fait l'action) : on ne rejoue que si
 //   le handler sait vérifier (`verifyUncertain`), sinon échec explicite.
+//   T146 : tant que la vérification n'a pas conclu (pas encore revenue, ou
+//   elle a levé une erreur), l'incertitude est gardée : nouvel essai et échec
+//   définitif écrivent `result_uncertain = true` (l'essai suivant revérifie),
+//   et l'alerte d'une erreur interne le dit. Seuls les refus de données
+//   (`JobRefusedError`, introuvable, accès refusé, données invalides) écrivent
+//   faux, comme avant.
 // - Deux files (T54, ./queues.ts) : la boucle prend les tâches longues de vidéo
 //   à part. Sans file précisée, toutes les tâches sont prises.
 import { and, asc, eq, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
@@ -407,6 +413,8 @@ export async function runNextJob(
 
   const handler = handlers[job.type]!;
   let steps = job.steps;
+  /** T146 : la vérification d'un résultat incertain n'a pas (encore) conclu « on peut refaire ». */
+  let uncertaintyOpen = job.resultUncertain;
   const run: JobRun = {
     job,
     queue: options.queue,
@@ -436,6 +444,7 @@ export async function runNextJob(
         return true;
       }
       await write({ resultUncertain: false });
+      uncertaintyOpen = false;
     }
 
     const outcome = await handler.run(run);
@@ -464,7 +473,7 @@ export async function runNextJob(
   } catch (error) {
     // T125 : bail perdu pendant une marque, déjà dit au journal ; plus rien à écrire.
     if (error instanceof JobLeaseLostError && leaseLost) return true;
-    await handleError(deps, job, steps, error, write, fail);
+    await handleError(deps, job, steps, error, write, fail, uncertaintyOpen);
   }
   return true;
 }
@@ -476,6 +485,7 @@ async function handleError(
   error: unknown,
   write: (patch: Partial<typeof jobs.$inferInsert>) => Promise<void>,
   fail: (message: string, uncertain?: boolean, internalError?: string, alert?: boolean, teamDetail?: string) => Promise<void>,
+  uncertaintyOpen: boolean,
 ): Promise<void> {
   const { logger } = deps;
   logger.warn(`Tâche ${job.id} (${job.type}) en erreur\u00a0: ${logNamedError(error)}`);
@@ -493,7 +503,8 @@ async function handleError(
     return;
   }
 
-  const uncertain = error instanceof XiboError && error.resultatIncertain;
+  // T146 : incertitude de l'erreur, ou incertitude d'avant que la vérification n'a pas levée.
+  const uncertain = uncertaintyOpen || (error instanceof XiboError && error.resultatIncertain);
   // Erreur imprévue (bug, base…) : ni une erreur Xibo, ni une erreur prévue par le handler.
   const unexpected = !(error instanceof XiboError) && !(error instanceof JobRetryableError);
   const retryable =
