@@ -380,7 +380,7 @@ describe("médiathèque (media.ts) contre le Xibo simulé", () => {
     const [alert, ...others] = await b.handle.db.select().from(alerts);
     expect(others).toEqual([]);
     expect(alert!.clientId).toBe(b.ids.A);
-    expect(alert!.message.endsWith(`Média invalide${NBSP}: format inconnu.`)).toBe(true);
+    expect(alert!.message).toBe(`[tâche ${row!.id}] Tâche « ${jobTypeLabel("upload_media")} » en échec${NBSP}: Média invalide${NBSP}: format inconnu.`);
     sent = [];
     expect(await notifier().run(b.deps)).toEqual({ sent: 1 });
     await expectAlertIsolation(row!.id);
