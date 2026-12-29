@@ -49,7 +49,11 @@ function text(formData: FormData, key: string): string {
 
 /** Refus du moteur en clair ; une erreur imprévue est relancée sans donnée. */
 function refusal(action: string, error: unknown, locale: Locale): { status: "error"; message: string } {
-  if (error instanceof NotFoundError) return { status: "error", message: translateAdmin(locale, "admin.team.notFound") };
+  if (error instanceof NotFoundError) {
+    // T157 : refus avec son propre message (« Aucune invitation pour ce compte »), traduit.
+    if (error.messageRef) return { status: "error", message: localizedErrorMessage(locale, error) };
+    return { status: "error", message: translateAdmin(locale, "admin.team.notFound") };
+  }
   if (error instanceof ValidationError || error instanceof AccessDeniedError) {
     return { status: "error", message: localizedErrorMessage(locale, error) };
   }

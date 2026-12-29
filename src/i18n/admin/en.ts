@@ -738,6 +738,7 @@ export const adminEn: AdminDictionary = {
     "Sending emails is not set up on the server: the invitation cannot go out. Create the account with an initial password.",
   "admin.error.invitationEmailUnknown":
     "The background program has not yet reported whether sending emails is set up: the invitation cannot go out for now. Create the account with an initial password.",
+  "admin.error.invitationNotFound": "There is no invitation for this account: reload the page.",
   "admin.error.invitationUserInactive": "This account is deactivated: reactivate it before sending the invitation again.",
   "admin.error.teamInvitationClosedByPassword":
     "This account already has a password: there is no invitation left to send again. This person signs in with that password.",
