@@ -1057,11 +1057,11 @@ describe.runIf(HAS_FFMPEG)("QA T114 tour 3 — sortie d'erreur coupée, contourn
     await expect(makeVideoLoop(short, out, out, 2, 20_000)).rejects.toBeInstanceOf(MediaToolError);
   }, 60_000);
 
-  it.fails(
-    "[DÉFAUT non bloquant, antérieur à T114] vraie erreur suivie de plus de 2000 retours à la ligne : refusé (la fin gardée, vide une fois nettoyée, passe)",
+  it(
+    "[corrigé par T163] vraie erreur suivie de plus de 2000 retours à la ligne : refusé (la fin gardée, vide une fois nettoyée, ne passe plus)",
     async () => {
-      // La coupe est signalée, mais assertNoDecodeError ne voit que la fin gardée après trim() :
-      // vide, donc acceptée. Vaut aussi pour PNG, JPEG et vidéo. ffmpeg n'écrit pas de telles lignes vides.
+      // La coupe est signalée : depuis T163, assertNoDecodeError refuse toute sortie coupée, même si
+      // la fin gardée est vide après trim(). Vaut aussi pour PNG, JPEG et vidéo (images-coupees.t163.test.ts).
       const fake = await ffmpegEmitting(Buffer.from(`${DROWNED_ERROR}\n${"\n".repeat(2100)}`), SPLITS[0]!);
       expect(await decodes(fake, "image/webp")).toBe("refusé");
     },
