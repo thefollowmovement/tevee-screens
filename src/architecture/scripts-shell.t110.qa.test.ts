@@ -12,7 +12,7 @@
 //   2. Limite non bloquante (fichier qui fournit l'argument, pas le shell) :
 //      `--env-file=<fichier quelconque>` contenant NODE_OPTIONS=--import=…
 //      (Node 22 l'applique quand NODE_OPTIONS n'est pas déjà dans
-//      l'environnement). En `it.fails`.
+//      l'environnement). En `it.fails` jusqu'à T158, qui refuse `--env-file`.
 //   3. Ce qui reste bien refusé : formes avec `=`, npm_config_node_options,
 //      caractères Unicode qui imitent un tiret ou une lettre, chaque caractère
 //      dans backup et restore, scripts qui ne sont pas des chaînes ; `.npmrc`
@@ -187,13 +187,13 @@ describe("T110 QA — --env-file d'un fichier quelconque contenant NODE_OPTIONS 
     expect(fs.readFileSync(path.join(dir, "charge.txt"), "utf8")).toBe("module-charge\n");
   });
 
-  // LIMITE (non bloquante : le fichier fournit l'argument, pas le shell ; il
-  // faut modifier package.json). docs/notes.txt n'est pas un `.env*`, donc pas
-  // refusé par ENV_FILE. Même chose pour `.env.local` (ignoré par git, permis)
-  // lu par les commandes exactes de worker, backup et restore : un
+  // Ancienne LIMITE, levée par T158 : `--env-file` est refusé (seule exception,
+  // le mot exact `--env-file-if-exists=.env.local`). docs/notes.txt n'est pas
+  // un `.env*`, donc pas refusé par ENV_FILE. `.env.local` (ignoré par git,
+  // permis) lu par worker, backup et restore reste permis : un
   // NODE_OPTIONS=--import=… dans .env.local est appliqué au worker, sans
   // toucher package.json — c'est le fichier de réglages de l'exploitant.
-  it.fails("test : « node --env-file=docs/notes.txt node_modules/vitest/vitest.mjs run » → refusé", () => {
+  it("test : « node --env-file=docs/notes.txt node_modules/vitest/vitest.mjs run » → refusé", () => {
     const v = checkFiles(
       { test: "node --env-file=docs/notes.txt node_modules/vitest/vitest.mjs run" },
       { "docs/notes.txt": "NODE_OPTIONS=--import=./docs/x.mjs\n" },
