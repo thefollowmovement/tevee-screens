@@ -1361,6 +1361,7 @@ async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome>
   // T19b2 : passage dans la file vidéo (sans files, dans les tests : marque « à fabriquer » à jour).
   const mark = readLoopMark(run, CAMPAIGN_VIDEO_KEY);
   if (isLoopVideoPass(run, mark, requests)) return videoPass(c, mark);
+  // T167 : bail perdu → `JobLeaseLostError`, rien d'autre n'est fait (la marque de l'autre worker reste).
   if (mark?.step === "build") await clearLoopMark(run, CAMPAIGN_VIDEO_KEY);
   warnDiscardedPrevious(c);
   const sent = new Set<number>();

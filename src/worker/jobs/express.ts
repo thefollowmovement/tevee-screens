@@ -129,7 +129,7 @@ import {
 import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, readMediaState, waitForMedia } from "./media-ready";
 import { EXPRESS_VIDEO_KEY } from "./queues";
-import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
+import { JobLeaseLostError, JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { ignoredTeamText, KEPT_OLD_CONTENT, KEPT_OLD_SCREENS } from "./schedule-check";
 import type { VideoLoopOptions } from "./video-loop";
 import {
@@ -826,6 +826,7 @@ async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome>
   // T19b1 : passage dans la file vidéo (sans files, dans les tests : marque « à fabriquer » à jour).
   const mark = readLoopMark(run, EXPRESS_VIDEO_KEY);
   if (isLoopVideoPass(run, mark, requests)) return videoPass(c, mark, now);
+  // T167 : bail perdu → `JobLeaseLostError`, rien d'autre n'est fait (la marque de l'autre worker reste).
   if (mark?.step === "build") await clearLoopMark(run, EXPRESS_VIDEO_KEY);
 
   // T32 : client désactivé → une diffusion encore à l'antenne est arrêtée
@@ -911,6 +912,8 @@ async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome>
 
 /** Même classement que le runner : l'erreur met-elle fin à la tâche ? */
 function isFinal(run: JobRun, error: unknown): boolean {
+  // T167 : bail perdu (`clearLoopMark`) : la tâche est à un autre worker, qui décide ; rien n'est marqué ici.
+  if (error instanceof JobLeaseLostError) return false;
   if (
     error instanceof JobRefusedError ||
     error instanceof NotFoundError ||
