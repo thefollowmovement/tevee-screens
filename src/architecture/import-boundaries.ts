@@ -452,7 +452,7 @@ const ROOT_SPECIAL =
   "fichier spécial de Next à la racine (instrumentation, middleware, proxy, app/, pages/) : interdit — il remplacerait celui de src/ ; ces fichiers vivent dans src/";
 const SCRIPT_CHANGED = `script de package.json hors liste blanche (build, dev, start lancent Next) : ${HUMAN_REVIEW} (PACKAGE_SCRIPTS_WHITELIST)`;
 const SCRIPT_HOOK =
-  "NODE_OPTIONS, --require, -r, --import ou --loader dans un script de package.json : interdit (code exécuté avant Next ou les tests) — seule exception : la commande exacte de TSX_IMPORT_SCRIPTS pour worker, backup et restore (`node … --import tsx <fichier>`)";
+  "NODE_OPTIONS, --require, -r, --import ou --loader dans un script de package.json : interdit (code exécuté avant Next ou les tests ; de même --test-reporter, et les fichiers de réglages --env-file, --env-file-if-exists et --userconfig, qui peuvent contenir NODE_OPTIONS ou node-options) — seules exceptions : la commande exacte de TSX_IMPORT_SCRIPTS pour worker, backup et restore (`node … --import tsx <fichier>`), le mot exact `--env-file-if-exists=.env.local`, et `-r` dans une commande qui commence par rm, cp ou grep (voir docs/decisions.md, T158)";
 const SCRIPT_SHELL =
   "caractère interdit dans un script de package.json (guillemets ' \", barre oblique inverse \\, $, `, jokers * ? [ ], accolades { }, ou tout caractère hors ASCII imprimable : tabulation, retour à la ligne, espace insécable…) : npm passe la commande au shell, qui s'en sert pour recoller ou fabriquer un mot (`--im''port` devient `--import`) — écrire la commande en mots simples séparés par des espaces (voir docs/decisions.md, T110)";
 const CSS_DIRECTIVE = "@plugin / @config dans un fichier CSS : interdit (Tailwind exécute ces modules JavaScript pendant la compilation)";
@@ -858,7 +858,11 @@ function checkPackageScripts(root: string): Violation[] {
     if (Object.hasOwn(PACKAGE_SCRIPTS_WHITELIST, name) && command !== PACKAGE_SCRIPTS_WHITELIST[name]) add(SCRIPT_CHANGED);
     if (/^(pre|post)(build|dev|start)$/.test(name)) add(SCRIPT_CHANGED);
     const tsxImportAllowed = Object.hasOwn(TSX_IMPORT_SCRIPTS, name) && command === TSX_IMPORT_SCRIPTS[name];
-    if (typeof command !== "string" || (!tsxImportAllowed && hasLoaderHook(command))) add(SCRIPT_HOOK);
+    if (typeof command !== "string") add(SCRIPT_HOOK);
+    else if (!tsxImportAllowed) {
+      const hook = findLoaderHook(command);
+      if (hook !== null) add(`${SCRIPT_HOOK} — trouvé : ${hook}`);
+    }
     if (typeof command === "string") {
       const special = SHELL_SPECIAL_CHAR.exec(command);
       if (special) add(`${SCRIPT_SHELL} — trouvé : ${describeChar(special[0])}`);
@@ -880,20 +884,79 @@ function checkPackageScripts(root: string): Violation[] {
 const SHELL_SPECIAL_CHAR = /['"\\$`*?[\]{}]|[^\x20-\x7e]/u;
 
 /**
- * Bordures d'une option de chargement, pour le shell ou pour Node : blanc,
- * guillemet, `=`, et opérateurs du shell `< > | & ; ( )` (`--import</dev/null ./x.mjs` :
- * le shell coupe avant la redirection, Node reçoit `--import` puis `./x.mjs`).
+ * Options qui font charger un module : `NODE_OPTIONS` (cherché n'importe où),
+ * ou une option bordée, avant et après, par un blanc, un guillemet, `=`, ou un
+ * opérateur du shell `< > | & ; ( )` (`--import</dev/null ./x.mjs` : le shell
+ * coupe avant la redirection, Node reçoit `--import` puis `./x.mjs`).
+ * `--test-reporter` charge le module qu'on lui donne (T158). `--env-file`,
+ * `--env-file-if-exists` (Node) et `--userconfig` (npm) lisent un fichier de
+ * réglages qui peut contenir `NODE_OPTIONS=--import=…` ou `node-options=…`
+ * (T158). `-r` est traité à part (voir `hasForbiddenShortR`).
+ * Groupe 1 ou 2 : le nom trouvé, repris dans le message.
  */
-const LOADER_HOOK = /NODE_OPTIONS|(^|[\s"'=<>|&;()])(--require|-r|--import|--loader|--experimental-loader)([\s"'=<>|&;()]|$)/;
+const LOADER_HOOK =
+  /(NODE_OPTIONS)|(?:^|[\s"'=<>|&;()])(--require|--import|--loader|--experimental-loader|--test-reporter|--env-file-if-exists|--env-file|--userconfig)(?:[\s"'=<>|&;()]|$)/;
 
 /**
- * Cherche un crochet de chargement dans le texte, puis dans la commande sans
- * guillemets ni `\` (le mot vu par Node), puis avec `_` lu comme `-` (Node
- * accepte `--experimental_loader`).
+ * Seule forme permise d'un fichier de réglages (T110, T158) : le mot exact
+ * `--env-file-if-exists=.env.local`, entre deux espaces (ou le début, la fin)
+ * dans la commande TELLE QU'ÉCRITE. `.env.local` est le fichier de
+ * l'exploitant, hors du dépôt. `--env_file-if-exists=.env.local`,
+ * `…=.env.local/../x`, `…=.env.localx`, `--env-file=.env.local` ne sont pas ce
+ * mot : ils restent refusés.
  */
-function hasLoaderHook(command: string): boolean {
-  const unquoted = command.replace(/['"\\]/g, "");
-  return [command, unquoted, unquoted.replaceAll("_", "-")].some((text) => LOADER_HOOK.test(text));
+const ENV_LOCAL_WORD = /(?<=^| )--env-file-if-exists=\.env\.local(?= |$)/g;
+
+/** Option courte `-r` de Node, avec les mêmes bordures que LOADER_HOOK. */
+const SHORT_R = /(?:^|[\s"'=<>|&;()])-r(?:[\s"'=<>|&;()]|$)/;
+
+/**
+ * Séparateurs de commandes du shell : `&&`, `||`, `;`, `|`, `&`, `(`, `)`.
+ * Un `&` ou un `|` collé juste après `<` ou `>` fait partie d'une redirection
+ * (`2>&1`, `>&fichier`, `>|fichier`) : ce n'est pas un séparateur, la
+ * commande continue (`node >|cp -r ./x.cjs a.js` lance bien `node -r`).
+ */
+const COMMAND_SEPARATOR = /[;()]|(?<![<>])[&|]/;
+
+/** Morceau de commande dont le premier mot est exactement rm, cp ou grep. */
+const R_COMMAND = /^ *(?:rm|cp|grep)(?: |$)/;
+
+/**
+ * Texte qui peut faire lancer autre chose que le vrai rm, cp ou grep :
+ * `hash -p <programme> cp` (bash, le sh de macOS) ou un `PATH` changé vers un
+ * dossier du dépôt. Avec l'un d'eux, `-r` n'est permis nulle part.
+ */
+const REDEFINES_COMMAND = /PATH|(?:^|[\s"'=<>|&;()])hash(?:[\s"'=<>|&;()]|$)/;
+
+/**
+ * Cherche un crochet de chargement et renvoie son nom (ou null). Le mot exact
+ * permis (ENV_LOCAL_WORD) est d'abord remplacé, dans la commande telle
+ * qu'écrite, par un mot neutre (pas par un blanc : le premier mot d'une
+ * commande ne doit pas changer pour la règle de `-r`). La recherche se fait
+ * ensuite dans ce texte, puis sans guillemets ni `\` (le mot vu par Node),
+ * puis avec `_` lu comme `-` (Node accepte `--experimental_loader`).
+ */
+function findLoaderHook(command: string): string | null {
+  const written = command.replace(ENV_LOCAL_WORD, "ENV_LOCAL");
+  const unquoted = written.replace(/['"\\]/g, "");
+  for (const text of [written, unquoted, unquoted.replaceAll("_", "-")]) {
+    const found = LOADER_HOOK.exec(text);
+    if (found) return found[1] ?? found[2]!;
+    if (hasForbiddenShortR(text)) return "-r";
+  }
+  return null;
+}
+
+/**
+ * `-r` est permis seulement dans un morceau de commande (entre deux
+ * séparateurs du shell) qui commence par rm, cp ou grep (`rm -r .next`,
+ * `grep -r motif src`) ; partout ailleurs c'est l'option `--require` de Node.
+ * Les autres options (`--require`…) restent refusées même après rm.
+ */
+function hasForbiddenShortR(text: string): boolean {
+  if (!SHORT_R.test(text)) return false;
+  if (REDEFINES_COMMAND.test(text)) return true;
+  return text.split(COMMAND_SEPARATOR).some((part) => SHORT_R.test(part) && !R_COMMAND.test(part));
 }
 
 function describeChar(c: string): string {

@@ -17,9 +17,9 @@
 //   4. Faux refus : scripts réalistes acceptés (y compris des options qui
 //      commencent par « --import » ou « --require » sans l'être).
 //   5. Limites non bloquantes (pas le shell qui fabrique le mot), en
-//      `it.fails` : `npm --userconfig=<fichier>` (node-options lu dans un
-//      fichier, comme --env-file), `node --test-reporter=<module>` (un autre
-//      nom d'option qui charge un module), faux refus de `rm -r` (règle T104).
+//      `it.fails` jusqu'à T158 : `npm --userconfig=<fichier>` (node-options
+//      lu dans un fichier, comme --env-file), `node --test-reporter=<module>`
+//      (un autre nom d'option qui charge un module), faux refus de `rm -r`.
 //   6. Message : autres caractères hors du plan de base, moitié de paire seule.
 // Les caractères invisibles ou non ASCII sont écrits en `\uXXXX`, jamais bruts.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -324,9 +324,9 @@ describe("T110 QA2 — limites non bloquantes", () => {
     expect(fs.readFileSync(path.join(dir, "charge.txt"), "utf8")).toBe("module-charge\n");
   });
 
-  // LIMITE (non bloquante, même famille que --env-file : un fichier quelconque
-  // du dépôt fournit l'option ; .npmrc est refusé par NPMRC, pas un autre nom).
-  it.fails("test : « npm --userconfig=docs/notes.txt run real-test » → refusé", () => {
+  // Ancienne LIMITE, levée par T158 (même famille que --env-file : un fichier
+  // quelconque du dépôt fournit l'option ; .npmrc est refusé par NPMRC).
+  it("test : « npm --userconfig=docs/notes.txt run real-test » → refusé", () => {
     const v = checkFiles(
       { test: "npm --userconfig=docs/notes.txt run real-test", "real-test": "vitest run" },
       { "docs/notes.txt": "node-options=--import=./docs/x.mjs\n" },
@@ -341,16 +341,16 @@ describe("T110 QA2 — limites non bloquantes", () => {
     expect(fs.readFileSync(path.join(dir, "charge.txt"), "utf8"), r.tout).toBe("module-charge\n");
   });
 
-  // LIMITE (non bloquante : pas un recollage du shell ; `--test-reporter`
-  // n'est pas dans la liste des options de chargement, depuis T104).
-  it.fails("test : « node --test --test-reporter=./docs/x.mjs » → refusé", () => {
+  // Ancienne LIMITE, levée par T158 : `--test-reporter` est dans la liste des
+  // options de chargement.
+  it("test : « node --test --test-reporter=./docs/x.mjs » → refusé", () => {
     const v = checkScripts({ test: "node --test --test-reporter=./docs/x.mjs" });
     expect(matching(v, "test", R_HOOK).length, show(v)).toBeGreaterThan(0);
   });
 
-  // FAUX REFUS (non bloquant, règle T104 inchangée) : `-r` de rm, cp, grep est
-  // pris pour l'option -r de Node.
-  it.fails("clean : « rm -r .next » → accepté", () => {
+  // Ancien FAUX REFUS, levé par T158 : `-r` est permis dans une commande qui
+  // commence par rm, cp ou grep.
+  it("clean : « rm -r .next » → accepté", () => {
     const v = checkScripts({ clean: "rm -r .next" });
     expect(packageViolations(v), show(v)).toEqual([]);
   });
