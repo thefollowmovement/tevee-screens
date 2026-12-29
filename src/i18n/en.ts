@@ -49,6 +49,8 @@ export const en: Dictionary = {
   "invitation.replaced.text": "A newer link was sent to you, or the Tevee team gave you a password. Use the latest email you received, or ask the Tevee team for help.",
   "invitation.unknown.title": "Link not found",
   "invitation.unknown.text": "This link is not valid. Check that the address is complete, or ask the Tevee team for a new link.",
+  "invitation.noLink.title": "Open the link from your email",
+  "invitation.noLink.text": "For your security, the link is removed from the address bar as soon as it is opened. Open the link from your email again to continue.",
   "invitation.toLogin": "Go to sign in",
   "invitation.signInFailed": "Your password has been saved, but signing in did not work. Sign in with your email and that password.",
   "invitation.unavailable": "The link could not be checked right now. Try again in a moment.",

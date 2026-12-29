@@ -25,7 +25,7 @@ import {
   it,
   vi,
 } from "vitest";
-import type { MessageKey } from "@/i18n";
+import type { MessageKey, MessageRef } from "@/i18n";
 import type { AdminKey } from "@/i18n/admin";
 import { adminEn } from "@/i18n/admin/en";
 import { adminFr } from "@/i18n/admin/fr";
@@ -599,25 +599,56 @@ async function renderPage(
 }
 
 /**
+ * Réponse du formulaire du lien (T160) : erreur de mot de passe (message du
+ * serveur, dans la langue de la page) ou connexion impossible après l'accord.
+ */
+type InvitationAnswer =
+  | { status: "password"; field: "new" | "confirm"; message: MessageRef }
+  | { status: "signInFailed" };
+
+/**
  * Un état du lien d'invitation tel que la page l'affiche une fois le jeton lu
  * (composant de la page, langue de la requête), avec le titre d'onglet de la page.
  */
 async function renderInvitationPanel(
   view:
-    | { state: "inconnue" }
+    | {
+        state:
+          | "inconnue"
+          | "expiree"
+          | "utilisee"
+          | "remplacee"
+          | "indisponible"
+          | "sans_lien";
+      }
     | { state: "valide"; name: string; email: string },
+  answer?: InvitationAnswer,
 ): Promise<Rendered> {
   const { InvitationPanel } = await import("./invitation/invitation-client");
   const { invitationMetadata } = await import("./invitation/screen");
   const { PASSWORD_MIN_LENGTH } = await import("@/server/auth/better-auth");
   const { getRequestLocale } = await import("@/server/i18n/request");
+  const { translate, translateRef } = await import("@/i18n");
   const locale = await getRequestLocale();
+  const state =
+    answer === undefined
+      ? ({ status: "idle" } as const)
+      : answer.status === "password"
+        ? {
+            status: "password" as const,
+            field: answer.field,
+            message: translateRef(locale, answer.message),
+          }
+        : {
+            status: "signInFailed" as const,
+            message: translate(locale, "invitation.signInFailed"),
+          };
   const html = await render(async () =>
     InvitationPanel({
       locale,
       minLength: PASSWORD_MIN_LENGTH,
       view: view.state === "valide" ? { ...view, locale } : view,
-      state: { status: "idle" },
+      state,
       token: "",
       pending: false,
       action: () => undefined,
@@ -698,6 +729,43 @@ async function renderTeamPage(
   }
 }
 
+/** Réponses du formulaire du lien rendues par le test de langue (T160). */
+const INVITATION_ANSWERS: [string, InvitationAnswer][] = [
+  [
+    "invitation mot de passe trop court",
+    {
+      status: "password",
+      field: "new",
+      message: { key: "error.password.tooShort", params: { min: 12 } },
+    },
+  ],
+  [
+    "invitation mot de passe trop long",
+    {
+      status: "password",
+      field: "new",
+      message: { key: "error.password.tooLong", params: { max: 128 } },
+    },
+  ],
+  [
+    "invitation mot de passe trop simple",
+    {
+      status: "password",
+      field: "new",
+      message: { key: "error.password.tooSimple" },
+    },
+  ],
+  [
+    "invitation confirmation différente",
+    {
+      status: "password",
+      field: "confirm",
+      message: { key: "error.password.confirmMismatch" },
+    },
+  ],
+  ["invitation connexion impossible", { status: "signInFailed" }],
+];
+
 /**
  * Chaque route de src/app (dossier relatif, sans « page.tsx ») → ses rendus.
  * `who` : les personnes qui voient la page ; une page ajoutée sans entrée ici
@@ -742,6 +810,31 @@ const ROUTES: Record<
             email: "owner-a@example.com",
           }),
       },
+      // T160 : les autres états du lien et les erreurs du formulaire.
+      ...(
+        [
+          ["invitation lien expiré", "expiree"],
+          ["invitation lien utilisé", "utilisee"],
+          ["invitation lien remplacé", "remplacee"],
+          ["invitation indisponible", "indisponible"],
+          ["invitation sans lien", "sans_lien"],
+        ] as const
+      ).map(([name, state]) => ({
+        name,
+        render: () => renderInvitationPanel({ state }),
+      })),
+      ...INVITATION_ANSWERS.map(([name, answer]) => ({
+        name,
+        render: () =>
+          renderInvitationPanel(
+            {
+              state: "valide",
+              name: NAMES.userA,
+              email: "owner-a@example.com",
+            },
+            answer,
+          ),
+      })),
     ],
   },
   "invitation/[jeton]": {
@@ -1293,6 +1386,26 @@ describe("T16c2 : personne réglée en anglais — aucune trace de français", (
       en["invitation.unknown.title"],
     );
     expect(shown("invitation formulaire")).toContain(en["invitation.submit"]);
+    // T160 : autres états du lien et erreurs du formulaire, en anglais.
+    for (const [name, key] of [
+      ["invitation lien expiré", "invitation.expired.title"],
+      ["invitation lien utilisé", "invitation.used.title"],
+      ["invitation lien remplacé", "invitation.replaced.title"],
+      ["invitation indisponible", "invitation.unavailable"],
+      ["invitation sans lien", "invitation.noLink.title"],
+      ["invitation mot de passe trop simple", "error.password.tooSimple"],
+      ["invitation confirmation différente", "error.password.confirmMismatch"],
+      ["invitation connexion impossible", "invitation.signInFailed"],
+    ] as const)
+      expect(shown(name), name).toContain(en[key]);
+    expect(shown("invitation mot de passe trop court")).toContain(
+      en["error.password.tooShort"].replace("{min}", "12"),
+    );
+    expect(shown("invitation mot de passe trop long")).toContain(
+      en["error.password.tooLong"].replace("{max}", "128"),
+    );
+    for (const [name] of INVITATION_ANSWERS)
+      expect(shown(name), name).not.toContain(en["invitation.loading"]);
     expect(rendered.find((r) => r.name === "invitation")!.page.title).toBe(
       en["meta.invitation"],
     );

@@ -8,7 +8,11 @@ import { Logo } from "@/components/logo";
 import { translate, type Locale } from "@/i18n";
 import { accepterInvitation, lireInvitation, type InvitationFormState, type InvitationLinkReason, type InvitationView } from "./actions";
 
-export type InvitationDisplay = InvitationView | { state: "chargement" } | { state: "indisponible" };
+/**
+ * `sans_lien` (T160) : aucun jeton dans l'adresse ni déjà lu dans ce document
+ * (page rechargée après l'effacement de l'adresse) ; le serveur n'est pas interrogé.
+ */
+export type InvitationDisplay = InvitationView | { state: "chargement" } | { state: "indisponible" } | { state: "sans_lien" };
 
 const initialState: InvitationFormState = { status: "idle" };
 
@@ -16,18 +20,21 @@ const inputClass =
   "min-h-12 w-full rounded-xl border border-prune/25 bg-white px-4 text-base text-prune-noir placeholder:text-prune/45 focus:border-prune focus:outline-2 focus:outline-offset-1 focus:outline-rose";
 
 /**
- * Jeton du fragment `#` (vide s'il manque ou s'il est illisible). Ce qu'un
- * outil de suivi colle APRÈS le jeton (`?…` ou `&…`, T111) est ignoré : un
- * jeton n'a jamais ces caractères. Le jeton lui-même n'est pas retouché (un
- * jeton modifié reste « inconnu » pour le serveur).
+ * Jeton du fragment `#` (vide s'il manque, s'il est illisible ou s'il n'est
+ * fait que de blancs, T160). Ce qu'un outil de suivi colle APRÈS le jeton
+ * (`?…` ou `&…`, T111) est ignoré : un jeton n'a jamais ces caractères. Un
+ * jeton non vide n'est pas retouché, blancs compris (un jeton modifié reste
+ * « inconnu » pour le serveur).
  */
 function tokenFromHash(hash: string): string {
   const raw = hash.replace(/^#/, "").split(/[?&]/, 1)[0] ?? "";
+  let token: string;
   try {
-    return decodeURIComponent(raw);
+    token = decodeURIComponent(raw);
   } catch {
     return "";
   }
+  return token.trim() === "" ? "" : token;
 }
 
 /**
@@ -36,16 +43,12 @@ function tokenFromHash(hash: string): string {
  * peut alors redessiner `/invitation` sans `pathToken` et remonter le
  * composant à neuf : il relit ce jeton au lieu d'afficher « lien inconnu ».
  * Variable de module : elle disparaît avec le document (rechargement, nouvel
- * onglet), donc jamais de jeton venu d'un autre document. Elle ne sert que si
- * ni le chemin ni le fragment ne donnent de jeton, et n'est jamais remplacée
- * par une chaîne vide.
+ * onglet), donc jamais de jeton venu d'un autre document (les tests simulent
+ * un nouveau document en rechargeant le module, `vi.resetModules()`). Elle ne
+ * sert que si ni le chemin ni le fragment ne donnent de jeton, et n'est jamais
+ * remplacée par une chaîne vide.
  */
 let lastReadToken = "";
-
-/** Réservé aux tests : oublie le jeton lu (comme un nouveau document). */
-export function forgetReadTokenForTests() {
-  lastReadToken = "";
-}
 
 export function InvitationClient({
   locale,
@@ -73,7 +76,8 @@ export function InvitationClient({
     // strict de React relance l'effet sur une adresse déjà effacée ; une
     // action peut remonter la page sur `/invitation`).
     const read = pathToken || tokenFromHash(window.location.hash) || lastReadToken;
-    if (read) lastReadToken = read;
+    // Vide seulement si `lastReadToken` l'était déjà : jamais d'oubli d'un jeton lu.
+    lastReadToken = read;
     // T111 : le jeton ne reste ni dans la barre d'adresse (partage d'écran) ni
     // dans l'historique, ancienne forme `/invitation/<jeton>` comprise. Il reste
     // en mémoire (état de la page) pour l'envoi du formulaire. Si le navigateur
@@ -85,7 +89,10 @@ export function InvitationClient({
       // adresse laissée telle quelle
     }
     let alive = true;
-    lireInvitation(read).then(
+    // T160 : aucun jeton (page rechargée après l'effacement de l'adresse) →
+    // « rouvrez le lien reçu par e-mail », sans demander l'état au serveur.
+    const loading: Promise<InvitationDisplay> = read ? lireInvitation(read) : Promise.resolve({ state: "sans_lien" });
+    loading.then(
       (v) => alive && setLoaded({ token: read, view: v }),
       () => alive && setLoaded({ token: read, view: { state: "indisponible" } }),
     );
@@ -128,7 +135,8 @@ const REASON_KEYS = {
   utilisee: ["invitation.used.title", "invitation.used.text"],
   remplacee: ["invitation.replaced.title", "invitation.replaced.text"],
   inconnue: ["invitation.unknown.title", "invitation.unknown.text"],
-} as const;
+  sans_lien: ["invitation.noLink.title", "invitation.noLink.text"],
+} as const satisfies Record<InvitationLinkReason | "sans_lien", readonly [string, string]>;
 
 /** Affichage seul (testé sans navigateur) : un état du lien, ou le formulaire. */
 export function InvitationPanel({
@@ -162,7 +170,7 @@ export function InvitationPanel({
       </p>
     );
   }
-  const reason: InvitationLinkReason | null = state.status === "lien" ? state.reason : view.state === "valide" ? null : view.state;
+  const reason: keyof typeof REASON_KEYS | null = state.status === "lien" ? state.reason : view.state === "valide" ? null : view.state;
   if (reason !== null) {
     const [title, text] = REASON_KEYS[reason];
     return (
