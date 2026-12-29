@@ -7,16 +7,19 @@
 //   aucun processus Node sous le worker (l'ancien exécutable `tsx` en lançait un) ;
 // - `npm run worker` pour de vrai : sous npm, un seul processus Node du worker,
 //   sans Node enfant ; SIGTERM envoyé au worker → « Arrêt propre », code 0.
+// T156 : un processus Node est reconnu par son exécutable ou par sa ligne de
+// commande (voir `estNode`), le worker par sa ligne de commande (`estLeWorker`).
 // PGlite dans un dossier temporaire, Xibo simulé, aucun e-mail. Linux seulement
 // (lecture de /proc pour l'arbre des processus).
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startMockXibo, type MockXibo } from "../../mock-xibo/server";
 import { createDatabase } from "@/server/db/unsafe-system";
-import { RACINE, scriptNpm } from "@/test-utils/scripts-npm";
+import { chargeurTsx, commandeNodeImportTsx, RACINE, scriptNpm } from "@/test-utils/scripts-npm";
 
 const COMMANDE = "node --conditions=react-server --env-file-if-exists=.env.local --import tsx src/worker/index.ts";
 const CLEAN_STOP = "Arrêt propre du worker.";
@@ -43,23 +46,67 @@ function descendants(pid: number): number[] {
   return enfants(pid).flatMap((e) => [e, ...descendants(e)]);
 }
 
+/** Exécutable du processus (`/proc/<pid>/exe`), chemin réel ; `null` s'il est illisible. */
+function executable(pid: number): string | null {
+  try {
+    return realpathSync(`/proc/${pid}/exe`);
+  } catch {
+    try {
+      // exécutable remplacé sur le disque depuis le lancement : « … (deleted) »
+      return readlinkSync(`/proc/${pid}/exe`).replace(/ \(deleted\)$/, "");
+    } catch {
+      return null; // processus fini entre-temps
+    }
+  }
+}
+
+const NOMS_DE_NODE = new Set(["node", "nodejs"]);
+
 /**
- * Processus Node lancés sous `pid` (même exécutable que ce Node). Les petits
- * outils que le worker lance parfois (ffprobe, pg_dump --version, service
- * esbuild de tsx…) ne comptent pas : seul un relais Node (l'ancien exécutable
- * `tsx`) couperait l'arrêt propre.
+ * Un processus est compté comme Node (T156) si l'un de ces trois indices est
+ * vrai : son exécutable est celui de ce Node (`process.execPath`), ou le nom
+ * de base de son exécutable est `node` / `nodejs` (quel que soit son dossier :
+ * Node de nvm, de /usr/bin, d'un autre PATH), ou le nom de base du programme
+ * de sa ligne de commande (argv[0]) est `node` / `nodejs`.
+ * Pourquoi « ou » : chaque indice seul peut manquer un Node (le `npm` du PATH
+ * peut tourner sur un autre Node que Vitest ; un Node peut changer sa ligne de
+ * commande avec `process.title` ; un Node copié sous un autre nom garde
+ * argv[0] = `node` s'il est lancé par ce nom). Compter un processus de trop ne
+ * peut que faire échouer le test, jamais le faire passer à tort.
+ * Ne comptent pas : les petits outils que le worker lance parfois (ffprobe,
+ * pg_dump --version, service esbuild de tsx…), dont ni l'exécutable ni argv[0]
+ * ne s'appellent `node` ; `sh` lancé par npm non plus.
+ */
+function estNode(pid: number): boolean {
+  const exe = executable(pid);
+  if (exe !== null && (exe === realpathSync(process.execPath) || NOMS_DE_NODE.has(path.basename(exe)))) return true;
+  const programme = ligneDeCommande(pid)[0];
+  return programme !== undefined && NOMS_DE_NODE.has(path.basename(programme));
+}
+
+/**
+ * Lignes de commande des processus Node lancés sous `pid` (voir `estNode`) :
+ * seul un relais Node (l'ancien exécutable `tsx`, un Node intermédiaire)
+ * couperait l'arrêt propre.
  */
 function nodesSous(pid: number): string[] {
-  const node = realpathSync(process.execPath);
   return descendants(pid)
-    .filter((p) => {
-      try {
-        return realpathSync(`/proc/${p}/exe`) === node;
-      } catch {
-        return false;
-      }
-    })
+    .filter(estNode)
     .map((p) => ligneDeCommande(p).join(" "));
+}
+
+/**
+ * Le worker, reconnu par sa ligne de commande : un processus Node dont les
+ * arguments contiennent `--import` suivi de `tsx`, puis plus loin
+ * `src/worker/index.ts` (le chemin donné par le script). L'ancien relais `tsx`
+ * (`…/tsx/dist/cli.mjs src/worker/index.ts`) et son enfant
+ * (`--import file://…/loader.mjs`) ne sont pas reconnus.
+ */
+function estLeWorker(pid: number): boolean {
+  if (!estNode(pid)) return false;
+  const args = ligneDeCommande(pid).slice(1);
+  const i = args.findIndex((a, n) => a === "--import" && args[n + 1] === "tsx");
+  return i >= 0 && args.indexOf("src/worker/index.ts", i + 2) > i;
 }
 
 function ligneDeCommande(pid: number): string[] {
@@ -168,6 +215,20 @@ describe("T104 — même commande dans le README et le service systemd", () => {
   });
 });
 
+describe("T156 — `--import tsx` hors de la racine : le module trouvé par Node", () => {
+  it("chargeurTsx() = le fichier `exports[\".\"]` du package.json de tsx (même calcul qu'avant T156), et c'est lui que reçoit `--import`", () => {
+    const dossierTsx = path.join(RACINE, "node_modules/tsx");
+    const { exports } = JSON.parse(readFileSync(path.join(dossierTsx, "package.json"), "utf8")) as { exports: Record<string, unknown> };
+    const entree = exports["."];
+    expect(typeof entree, "exports[\".\"] de tsx n'est plus un simple texte : comparer autrement").toBe("string");
+    const chargeur = chargeurTsx();
+    expect(chargeur.startsWith("file://")).toBe(true);
+    expect(realpathSync(fileURLToPath(chargeur))).toBe(realpathSync(path.join(dossierTsx, entree as string)));
+    const { args } = commandeNodeImportTsx("worker");
+    expect(args[args.indexOf("--import") + 1]).toBe(chargeur);
+  });
+});
+
 describe.skipIf(process.platform !== "linux")("T104 — npm run worker : un seul processus Node, arrêt propre", () => {
   it("package.json : le script worker est exactement la commande `node … --import tsx`", () => {
     expect(scriptNpm("worker")).toBe(COMMANDE);
@@ -202,10 +263,10 @@ describe.skipIf(process.platform !== "linux")("T104 — npm run worker : un seul
       try {
         await npm.attendre(/Démarrage/);
         const sousNpm = descendants(npm.proc.pid!);
-        const workers = sousNpm.filter((p) => ligneDeCommande(p).includes("src/worker/index.ts"));
-        expect(nodesSous(npm.proc.pid!)).toEqual([ligneDeCommande(workers[0] ?? -1).join(" ")]);
+        const workers = sousNpm.filter(estLeWorker);
         expect(workers, `processus sous npm : ${sousNpm.map((p) => ligneDeCommande(p).join(" ")).join(" | ")}`).toHaveLength(1);
         const worker = workers[0]!;
+        expect(nodesSous(npm.proc.pid!), "sous npm, le worker doit être le seul processus Node").toEqual([ligneDeCommande(worker).join(" ")]);
         expect(ligneDeCommande(worker).slice(1)).toEqual(COMMANDE.split(" ").slice(1));
         expect(nodesSous(worker), "le worker ne doit lancer aucun autre processus Node").toEqual([]);
         process.kill(worker, "SIGTERM");
