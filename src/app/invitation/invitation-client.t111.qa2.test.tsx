@@ -8,8 +8,9 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { StrictMode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate } from "@/i18n";
+import type { InvitationClient as InvitationClientType } from "./invitation-client";
 
 const calls = vi.hoisted(() => ({
   read: [] as unknown[],
@@ -23,7 +24,13 @@ vi.mock("./actions", () => ({
   accepterInvitation: async () => ({ status: "idle" }),
 }));
 
-const { InvitationClient, forgetReadTokenForTests } = await import("./invitation-client");
+let InvitationClient: typeof InvitationClientType;
+/** Nouveau document (T160) : module du lien relu à neuf, donc aucun jeton lu avant. */
+async function newDocument() {
+  vi.resetModules();
+  ({ InvitationClient } = await import("./invitation-client"));
+}
+beforeEach(newDocument);
 const A = "Lien_A-premier".padEnd(43, "a");
 const B = "Lien_B-second".padEnd(43, "b");
 const VALID = { state: "valide", name: "Inès", email: "ines@example.com", locale: "fr" };
@@ -54,7 +61,6 @@ async function remountedToken() {
 
 afterEach(() => {
   cleanup();
-  forgetReadTokenForTests();
   window.history.replaceState = originalReplaceState;
   calls.read.length = 0;
   calls.result = VALID;
@@ -111,16 +117,15 @@ describe("T111 QA2 — enchaînements de liens dans le même document", () => {
     },
   );
 
-  it("A puis un fragment d'espaces (#%20%20) : comportement constaté — les espaces sont pris pour un jeton (inconnu), jamais un envoi vide", async () => {
-    // Écart avec le brief QA (« espaces → A conservé ») signalé au Chef : ce
-    // cas n'arrive que par une navigation interne vers ce fragment, que l'app
-    // ne fait jamais ; le lien ouvert est alors bien « inconnu ».
+  // T160 : règle changée — un fragment fait seulement de blancs compte comme
+  // vide (avant : les blancs étaient pris pour un jeton, donc « lien inconnu »).
+  it.each(["#%20%20", "#%09"])("A puis un fragment de blancs (%s) : A conservé, jamais les blancs ni un envoi vide", async (hash) => {
     await open(`/invitation#${A}`);
-    calls.result = { state: "inconnue" };
-    await open("/invitation#%20%20");
-    expect(calls.read).toEqual(["  "]);
+    await open(`/invitation${hash}`);
+    expect(calls.read).toEqual([A]);
     expect(calls.read).not.toContain("");
-    expect(document.body.textContent).toContain(translate("fr", "invitation.unknown.title"));
+    expect(hidden()).toBe(A);
+    expect(document.body.textContent).not.toContain(translate("fr", "invitation.unknown.title"));
     expect(address()).toBe("/invitation");
   });
 
@@ -154,9 +159,11 @@ describe("T111 QA2 — enchaînements de liens dans le même document", () => {
 
   it("nouveau document (oubli) après A : /invitation nu ne relit pas A", async () => {
     await open(`/invitation#${A}`);
-    forgetReadTokenForTests();
+    await newDocument();
     calls.result = { state: "inconnue" };
-    expect(await remountedToken()).toEqual([""]);
+    // T160 : aucun jeton → aucun appel au serveur, message « rouvrez le lien ».
+    expect(await remountedToken()).toEqual([]);
+    expect(document.querySelector('[data-etat="sans_lien"]')).not.toBeNull();
   });
 });
 
@@ -175,7 +182,7 @@ describe("T111 QA2 — history.replaceState absent ou refusé", () => {
       [`/invitation#${A}`, undefined],
       [`/invitation/${B}`, B],
     ] as const) {
-      forgetReadTokenForTests();
+      await newDocument();
       cleanup();
       calls.read.length = 0;
       originalReplaceState.call(window.history, null, "", url);

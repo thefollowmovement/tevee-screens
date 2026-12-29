@@ -16,6 +16,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate, type Locale } from "@/i18n";
+import type { default as PathPageType, generateMetadata as generatePathMetadataType } from "./[jeton]/page";
+import type { default as HashPageType, generateMetadata as generateMetadataType } from "./page";
 
 type Who = "personne" | "commerçant fr" | "commerçant en" | "admin fr dans un espace" | "admin en dans un espace";
 
@@ -47,11 +49,18 @@ vi.mock("../connexion/actions", () => ({ choisirLangue: async () => undefined })
 vi.mock("@/server/auth/better-auth", () => ({ PASSWORD_MIN_LENGTH: 12 }));
 vi.mock("next/font/local", () => ({ default: () => ({ className: "police", variable: "var", style: {} }) }));
 
-const { forgetReadTokenForTests } = await import("./invitation-client");
 const { getRequestLocale } = await import("@/server/i18n/request");
-const { default: HashPage, generateMetadata } = await import("./page");
-const { default: PathPage, generateMetadata: generatePathMetadata } = await import("./[jeton]/page");
 const { default: RootLayout } = await import("../layout");
+let HashPage: typeof HashPageType;
+let generateMetadata: typeof generateMetadataType;
+let PathPage: typeof PathPageType;
+let generatePathMetadata: typeof generatePathMetadataType;
+/** Nouveau document (T160) : pages du lien relues à neuf, donc aucun jeton lu avant. */
+async function newDocument() {
+  vi.resetModules();
+  ({ default: HashPage, generateMetadata } = await import("./page"));
+  ({ default: PathPage, generateMetadata: generatePathMetadata } = await import("./[jeton]/page"));
+}
 const TOKEN = "Langue_QA2_T159-xyz".padEnd(43, "w");
 
 function sessionOf(who: Who): unknown {
@@ -115,7 +124,8 @@ const MATRIX = WHO.flatMap((who) =>
   ),
 );
 
-beforeEach(() => {
+beforeEach(async () => {
+  await newDocument();
   calls.result = { state: "inconnue" };
   calls.fail = false;
   calls.cookie = undefined;
@@ -124,7 +134,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  forgetReadTokenForTests();
 });
 
 describe("T159 QA2 — matrice personne connectée × cookie × invitation, page /invitation#…", () => {

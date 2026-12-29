@@ -8,8 +8,9 @@
 // → jeton relu dans la mémoire du document.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate } from "@/i18n";
+import type { InvitationClient as InvitationClientType } from "./invitation-client";
 
 const calls = vi.hoisted(() => ({
   read: [] as unknown[],
@@ -28,7 +29,13 @@ vi.mock("./actions", () => ({
   },
 }));
 
-const { InvitationClient, forgetReadTokenForTests } = await import("./invitation-client");
+let InvitationClient: typeof InvitationClientType;
+/** Nouveau document (T160) : module du lien relu à neuf, donc aucun jeton lu avant. */
+async function newDocument() {
+  vi.resetModules();
+  ({ InvitationClient } = await import("./invitation-client"));
+}
+beforeEach(newDocument);
 const TOKEN = "Abc_def-123".padEnd(43, "x");
 const VALID = { state: "valide", name: "Inès", email: "ines@example.com", locale: "fr" };
 
@@ -49,7 +56,6 @@ const address = () => `${window.location.pathname}${window.location.search}${win
 
 afterEach(() => {
   cleanup();
-  forgetReadTokenForTests();
   calls.read.length = 0;
   calls.sent.length = 0;
   calls.answers.length = 0;
@@ -171,11 +177,16 @@ describe("T111 — ajouts après le jeton dans le fragment", () => {
     [`#${TOKEN}?a=1&b=2`, TOKEN],
     [`#${TOKEN}&`, TOKEN],
     [`#${TOKEN}?`, TOKEN],
-    ["#?utm_source=mail", ""],
-    ["#&x", ""],
   ])("fragment %s : envoi de %j", async (hash, expected) => {
     await open(`/invitation${hash}`);
     expect(calls.read).toEqual([expected]);
+  });
+
+  // T160 : aucun jeton → aucun appel au serveur, message « rouvrez le lien ».
+  it.each(["#?utm_source=mail", "#&x"])("fragment %s sans jeton : aucun envoi, page « sans lien »", async (hash) => {
+    const { container } = await open(`/invitation${hash}`);
+    expect(calls.read).toEqual([]);
+    expect(container.querySelector('[data-etat="sans_lien"]')).not.toBeNull();
   });
 
   it.each([

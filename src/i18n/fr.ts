@@ -48,6 +48,8 @@ export const fr = {
   "invitation.replaced.text": "Un lien plus récent vous a été envoyé, ou l'équipe Tevee vous a donné un mot de passe. Utilisez le dernier e-mail reçu, ou demandez de l'aide à l'équipe Tevee.",
   "invitation.unknown.title": "Lien introuvable",
   "invitation.unknown.text": "Ce lien n'est pas valable. Vérifiez que l'adresse est complète, ou demandez un nouveau lien à l'équipe Tevee.",
+  "invitation.noLink.title": "Ouvrez le lien reçu par e-mail",
+  "invitation.noLink.text": "Pour votre sécurité, le lien est retiré de la barre d'adresse dès son ouverture. Rouvrez le lien reçu par e-mail pour continuer.",
   "invitation.toLogin": "Aller à la connexion",
   "invitation.signInFailed": "Votre mot de passe est enregistré, mais la connexion n'a pas pu se faire. Connectez-vous avec votre e-mail et ce mot de passe.",
   "invitation.unavailable": "Le lien n'a pas pu être vérifié pour le moment. Réessayez dans un instant.",

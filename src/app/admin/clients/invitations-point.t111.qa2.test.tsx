@@ -80,8 +80,10 @@ describe("T111 QA2 — ligne « Dernier essai échoué » (FR, EN)", () => {
     expect(text).toBe(translate(locale, "admin.invitation.lastError", { error: "" }));
   });
 
-  it.each(["fr", "en"] as const)("%s : essai pas encore en retard → texte « nouvel essai prévu » inchangé (raison telle quelle)", (locale) => {
-    expect(line("Refusé.", locale, false)).toBe(translate(locale, "admin.invitation.retryError", { error: "Refusé." }));
+  // T160 : la raison perd aussi son point final devant « ; nouvel essai prévu. ».
+  it.each(["fr", "en"] as const)("%s : essai pas encore en retard → « nouvel essai prévu », raison sans son point final (T160)", (locale) => {
+    expect(line("Refusé.", locale, false)).toBe(translate(locale, "admin.invitation.retryError", { error: "Refusé" }));
+    expect(line("Refusé.", locale, false)).not.toMatch(/\.\s*;/);
   });
 
   it("raison vide : pas de ligne d'essai raté (rien à afficher)", () => {
