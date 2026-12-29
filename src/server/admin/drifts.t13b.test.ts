@@ -184,10 +184,10 @@ describe("buildDriftGroups", () => {
 describe("reconcileCheckView", () => {
   const now = new Date("2026-11-27T13:32:00Z");
   const finished = (result: unknown, finishedAt = new Date("2026-11-27T13:31:00Z")) =>
-    reconcileCheckView(job({ screenId: "s1", status: "succeeded", payload: { screenId: "s1", result }, finishedAt }), now);
+    reconcileCheckView(job({ screenId: "s1", status: "succeeded", payload: { screenId: "s1", result }, finishedAt }), now, "fr", { showCampaigns: true });
 
   it("tâche pas terminée : jamais de résultat annoncé", () => {
-    expect(reconcileCheckView(job({ screenId: "s1", status: "pending" }), now)).toMatchObject({
+    expect(reconcileCheckView(job({ screenId: "s1", status: "pending" }), now, "fr", { showCampaigns: true })).toMatchObject({
       active: true,
       text: "Vérification demandée…",
     });
@@ -196,6 +196,8 @@ describe("reconcileCheckView", () => {
       const view = reconcileCheckView(
         job({ screenId: "s1", status, payload: { screenId: "s1", result: { outcome: "checked", drifts: 0 } } }),
         now,
+        "fr",
+        { showCampaigns: true },
       );
       expect(view).toMatchObject({ active: true, text: "Vérification en cours…" });
     }
@@ -230,13 +232,15 @@ describe("reconcileCheckView", () => {
         finishedAt: new Date("2026-10-25T01:30:00Z"),
       }),
       new Date("2026-10-25T02:00:00Z"),
+      "fr",
+      { showCampaigns: true },
     );
     expect(dst.text).toBe("Revérifié à 02:30\u00a0: aucun écart.");
   });
 
   it("échec : « Xibo n'a pas répondu » ; autre raison reprise", () => {
     const failed = (error: string | null) =>
-      reconcileCheckView(job({ screenId: "s1", status: "failed", error, finishedAt: now }), now);
+      reconcileCheckView(job({ screenId: "s1", status: "failed", error, finishedAt: now }), now, "fr", { showCampaigns: true });
     expect(failed(RECONCILE_XIBO_FAILED)).toMatchObject({
       state: "failed",
       active: false,
@@ -260,10 +264,10 @@ describe("reconcileCheckView", () => {
 describe("reconcileDriftText", () => {
   it("une phrase lisible par type d'écart, avec les noms enregistrés", () => {
     expect(reconcileDriftText({ kind: "widget_missing", mediaName: "Promo.jpg", missing: 1, expectedCount: 1 })).toBe(
-      "Le média « Promo.jpg » publié manque dans la playlist.",
+      "Le média «\u00a0Promo.jpg\u00a0» publié manque dans la playlist.",
     );
     expect(reconcileDriftText({ kind: "widget_missing", mediaName: "Promo.jpg", missing: 1, expectedCount: 2 })).toBe(
-      "Le média « Promo.jpg » publié manque dans la playlist (1 sur 2).",
+      "Le média «\u00a0Promo.jpg\u00a0» publié manque dans la playlist (1 sur 2).",
     );
     // Alerte créée avant T13b : pas de nom enregistré.
     expect(reconcileDriftText({ kind: "widget_missing" })).toBe("Le média publié manque dans la playlist.");
@@ -271,9 +275,9 @@ describe("reconcileDriftText", () => {
     expect(reconcileDriftText({ kind: "always_event_missing" })).toBe(
       "L'événement « toujours » de l'écran a disparu\u00a0: l'écran n'affiche plus sa liste.",
     );
-    expect(reconcileDriftText({ kind: "campaign_event_missing", campaignName: "Soldes" })).toContain("La campagne « Soldes »");
+    expect(reconcileDriftText({ kind: "campaign_event_missing", campaignName: "Soldes" })).toContain("La campagne «\u00a0Soldes\u00a0»");
     expect(reconcileDriftText({ kind: "express_event_missing", mediaName: "Happy hour" })).toContain(
-      "La diffusion express « Happy hour »",
+      "La diffusion express «\u00a0Happy hour\u00a0»",
     );
     for (const kind of ["display_group_missing", "display_not_in_group", "playlist_missing", "layout_missing", "widget_extra"]) {
       expect(reconcileDriftText({ kind })).not.toBe(reconcileDriftText({ kind: "inconnu" }));

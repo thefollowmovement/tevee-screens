@@ -95,7 +95,7 @@ async function reverify() {
   const { job } = await data.jobs.requestReconcile(b.ctx.admin, b.ids.screen1);
   await runAll();
   const [done] = await b.handle.db.select().from(jobs).where(eq(jobs.id, job.id));
-  return { result: parseReconcileResult(done!.payload), state: reconcileCheckView(done!, done!.finishedAt!).state };
+  return { result: parseReconcileResult(done!.payload), state: reconcileCheckView(done!, done!.finishedAt!, "fr", { showCampaigns: true }).state };
 }
 const drifts = async () =>
   (await b.handle.db.select().from(alerts).where(eq(alerts.type, RECONCILE_DRIFT_ALERT)).orderBy(alerts.createdAt)).map((a) => ({

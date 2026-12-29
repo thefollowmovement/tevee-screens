@@ -112,7 +112,7 @@ describe("Revérifier : résultat de la tâche", () => {
     expect(done.status).toBe("succeeded");
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 0 });
     expect(await openDrifts()).toEqual([]);
-    const view = reconcileCheckView(done, done.finishedAt!);
+    const view = reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true });
     expect(view).toMatchObject({ active: false, state: "clean" });
     expect(view.text).toMatch(/^Revérifié à \d{2}:\d{2}\u00a0: aucun écart\.$/);
   });
@@ -124,7 +124,7 @@ describe("Revérifier : résultat de la tâche", () => {
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 1 });
     const open = await openDrifts();
     expect(open.map((a) => a.id)).toEqual([before!.id]);
-    expect(reconcileCheckView(done, done.finishedAt!).text).toMatch(/: 1 écart toujours présent\.$/);
+    expect(reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true }).text).toMatch(/: 1 écart toujours présent\.$/);
     // Le nom du média est enregistré pour la phrase lisible de la page.
     expect(open[0]!.details).toMatchObject({ kind: "widget_missing", mediaName: "Promo.jpg" });
   });
@@ -134,7 +134,7 @@ describe("Revérifier : résultat de la tâche", () => {
     b.mock.state.layouts.delete(screen.xiboLayoutId!);
     const done = await reverify(screen.id);
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 2 });
-    expect(reconcileCheckView(done, done.finishedAt!).text).toMatch(/: 2 écarts toujours présents\.$/);
+    expect(reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true }).text).toMatch(/: 2 écarts toujours présents\.$/);
     expect(await openDrifts()).toHaveLength(2);
   });
 
@@ -168,7 +168,7 @@ describe("Revérifier : résultat de la tâche", () => {
     const done = await reverify(screen.id);
     expect(done.status).toBe("succeeded");
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "busy" });
-    expect(reconcileCheckView(done, done.finishedAt!)).toMatchObject({
+    expect(reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true })).toMatchObject({
       state: "postponed",
       text: "Vérification reportée\u00a0: une publication ou une mise à jour est en cours sur cet écran.",
     });
@@ -186,7 +186,7 @@ describe("Revérifier : résultat de la tâche", () => {
     const done = await reverify(screen.id);
     expect(done.status).toBe("failed");
     expect(done.error).toBe(RECONCILE_XIBO_FAILED);
-    expect(reconcileCheckView(done, done.finishedAt!)).toMatchObject({
+    expect(reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true })).toMatchObject({
       state: "failed",
       text: "Vérification impossible\u00a0: Xibo n'a pas répondu, réessayez dans quelques minutes.",
     });
@@ -250,7 +250,7 @@ describe("Revérifier : vérification partielle (tour 2)", () => {
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 1, partial: true });
     const open = await openDrifts();
     expect(open).toHaveLength(1);
-    const view = reconcileCheckView(done, done.finishedAt!);
+    const view = reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true });
     expect(view.state).toBe("partial");
     expect(view.text).not.toContain("aucun écart");
     expect(view.text).toMatch(
@@ -271,7 +271,7 @@ describe("Revérifier : vérification partielle (tour 2)", () => {
     const open = await openDrifts();
     expect(open.map((a) => a.details.kind).sort()).toEqual(["always_event_missing", "display_group_missing", "widget_missing"]);
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 3, partial: true });
-    expect(reconcileCheckView(done, done.finishedAt!).text).toMatch(/3 écarts toujours présents\.$/);
+    expect(reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true }).text).toMatch(/3 écarts toujours présents\.$/);
   });
 });
 

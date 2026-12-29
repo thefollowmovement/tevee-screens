@@ -154,23 +154,23 @@ describe("reconcileCheckView : résultat d'une revérification dans chaque langu
 
   it("français d'avant inchangé", () => {
     expect(RECONCILE_XIBO_FAILED).toBe("Vérification impossible\u00a0: Xibo n'a pas répondu, réessayez dans quelques minutes.");
-    expect(reconcileCheckView(done({ outcome: "checked", drifts: 2 }), NOW).text).toBe("Revérifié à 10:32\u00a0: 2 écarts toujours présents.");
-    expect(reconcileCheckView(done({ outcome: "checked", drifts: 1, partial: true }), NOW).text).toBe(
+    expect(reconcileCheckView(done({ outcome: "checked", drifts: 2 }), NOW, "fr", { showCampaigns: true }).text).toBe("Revérifié à 10:32\u00a0: 2 écarts toujours présents.");
+    expect(reconcileCheckView(done({ outcome: "checked", drifts: 1, partial: true }), NOW, "fr", { showCampaigns: true }).text).toBe(
       "Revérifié à 10:32\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée (dernière publication ou mise à jour d'une campagne en échec, ou élément manquant). 1 écart toujours présent.",
     );
-    expect(reconcileCheckView(done({ outcome: "checked", drifts: 0 }, new Date("2026-11-25T20:00:00Z")), NOW).text).toBe(
+    expect(reconcileCheckView(done({ outcome: "checked", drifts: 0 }, new Date("2026-11-25T20:00:00Z")), NOW, "fr", { showCampaigns: true }).text).toBe(
       "Revérifié hier à 21:00\u00a0: aucun écart.",
     );
-    expect(reconcileCheckView(done(null, new Date("2026-11-18T13:32:00Z")), NOW).text).toBe(
+    expect(reconcileCheckView(done(null, new Date("2026-11-18T13:32:00Z")), NOW, "fr", { showCampaigns: true }).text).toBe(
       "Vérification terminée le 18 nov. à 14:32.",
     );
-    expect(reconcileCheckView(job({ status: "failed", error: "Vérification impossible : écran absent." }), NOW).text).toBe(
+    expect(reconcileCheckView(job({ status: "failed", error: "Vérification impossible : écran absent." }), NOW, "fr", { showCampaigns: true }).text).toBe(
       "Vérification impossible\u00a0: écran absent.",
     );
   });
 
   it("anglais : à, hier, le …, partielle, reportée, pas faite, échec (jamais la raison française)", () => {
-    const en = (j: Job) => reconcileCheckView(j, NOW, "en").text;
+    const en = (j: Job) => reconcileCheckView(j, NOW, "en", { showCampaigns: true }).text;
     expect(en(job({ status: "pending" }))).toBe("Check requested…");
     expect(en(job({ status: "running" }))).toBe("Check in progress…");
     expect(en(job({ status: "failed", error: RECONCILE_XIBO_FAILED }))).toBe(
@@ -203,10 +203,10 @@ describe("écarts, alertes, journal, accès : libellés dans chaque langue", () 
     const kinds: [Record<string, unknown>, string, string][] = [
       [{ kind: "display_group_missing" }, "Le groupe d'écrans dédié a disparu de Xibo\u00a0: l'écran ne reçoit plus son planning.", "The dedicated display group is gone from Xibo: the screen no longer gets its schedule."],
       [{ kind: "playlist_missing" }, "La playlist de l'écran a disparu de Xibo.", "The screen's playlist is gone from Xibo."],
-      [{ kind: "widget_missing", mediaName: "Promo", missing: 1, expectedCount: 3 }, "Le média « Promo » publié manque dans la playlist (1 sur 3).", "The published file “Promo” is missing from the playlist (1 of 3)."],
+      [{ kind: "widget_missing", mediaName: "Promo", missing: 1, expectedCount: 3 }, "Le média «\u00a0Promo\u00a0» publié manque dans la playlist (1 sur 3).", "The published file “Promo” is missing from the playlist (1 of 3)."],
       [{ kind: "widget_missing" }, "Le média publié manque dans la playlist.", "The published file is missing from the playlist."],
-      [{ kind: "campaign_event_missing", campaignName: "Soldes" }, "La campagne « Soldes » est active mais son passage sur l'écran manque dans le planning.", "The campaign “Soldes” is active but its slot on the screen is missing from the schedule."],
-      [{ kind: "express_event_missing", mediaName: "Flash" }, "La diffusion express « Flash » est en cours mais manque dans le planning de l'écran.", "The express broadcast “Flash” is live but missing from the screen's schedule."],
+      [{ kind: "campaign_event_missing", campaignName: "Soldes" }, "La campagne «\u00a0Soldes\u00a0» est active mais son passage sur l'écran manque dans le planning.", "The campaign “Soldes” is active but its slot on the screen is missing from the schedule."],
+      [{ kind: "express_event_missing", mediaName: "Flash" }, "La diffusion express «\u00a0Flash\u00a0» est en cours mais manque dans le planning de l'écran.", "The express broadcast “Flash” is live but missing from the screen's schedule."],
       [{ kind: "orphan_event" }, "Un événement inconnu de Tevee est programmé sur l'écran.", "An event unknown to Tevee is scheduled on the screen."],
       [{ kind: "???" }, "Un écart avec Xibo a été trouvé sur l'écran.", "A difference with Xibo was found on the screen."],
     ];
