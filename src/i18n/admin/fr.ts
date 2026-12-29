@@ -761,6 +761,7 @@ export const adminFr = {
     "L'envoi d'e-mails n'est pas réglé sur le serveur\u00a0: l'invitation ne peut pas partir. Créez le compte avec un mot de passe initial.",
   "admin.error.invitationEmailUnknown":
     "Le programme de fond n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial.",
+  "admin.error.invitationNotFound": "Aucune invitation pour ce compte\u00a0: rechargez la page.",
   "admin.error.invitationUserInactive": "Ce compte est désactivé\u00a0: réactivez-le avant de renvoyer l'invitation.",
   "admin.error.teamInvitationClosedByPassword":
     "Ce compte a déjà un mot de passe\u00a0: il n'y a plus d'invitation à renvoyer. La personne se connecte avec ce mot de passe.",

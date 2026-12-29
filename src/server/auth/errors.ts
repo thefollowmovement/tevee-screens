@@ -78,7 +78,7 @@ export class NotFoundError extends Error {
   readonly what: string;
   /** Code du message (T16c2), s'il en a un : `message` reste « Écran introuvable. ». */
   declare readonly messageRef?: ErrorMessageRef;
-  constructor(what = "élément", ref?: MessageRef) {
+  constructor(what = "élément", ref?: ErrorMessageRef) {
     super(`${what.charAt(0).toUpperCase()}${what.slice(1)} introuvable.`);
     this.what = what;
     attachRef(this, ref);

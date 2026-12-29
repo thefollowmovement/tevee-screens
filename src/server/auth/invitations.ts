@@ -146,7 +146,7 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
           .where(eq(invitations.userId, user.id))
           .orderBy(desc(invitations.createdAt))
           .limit(1);
-        if (!latest) throw new NotFoundError("invitation");
+        if (!latest) throw new NotFoundError("invitation", { key: "admin.error.invitationNotFound" });
         const [accepted] = await tx
           .select({ id: invitations.id })
           .from(invitations)
