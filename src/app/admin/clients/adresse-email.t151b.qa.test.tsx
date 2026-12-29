@@ -444,7 +444,7 @@ describe("T151b QA — son propre compte : trop d'essais du mot de passe", () =>
     const { getAuthService } = await import("@/server/auth/next");
     expect(await getAuthService().getSession(theirs)).toBeNull();
     expect(await getAuthService().getSession(mine)).not.toBeNull();
-    expect(state.revalidated).toEqual(["/admin"]);
+    expect(state.revalidated).toEqual(["/admin", "/admin/equipe"]);
     void me;
   });
 });

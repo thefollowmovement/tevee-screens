@@ -2,6 +2,31 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-29 00:05 — Session automatique
+- Point de départ : **T152b** (la page « Équipe Tevee », tour 2 à faire), puis **T155** (nouveau petit ticket écrit depuis les remarques de T103, la plus ancienne section « reprises » pas encore traitée).
+- Tickets fusionnés :
+  - **T152b** (commit de fusion a4acf9f2, 3 tours) : nouvelle page **« Équipe Tevee »** (`/admin/equipe`, lien dans le menu admin). Vous y voyez les comptes de l'équipe Tevee, vous pouvez **ajouter un membre** (par invitation e-mail, ou avec un mot de passe initial montré une seule fois si l'envoi d'e-mails n'est pas réglé), **renvoyer une invitation**, **désactiver / réactiver** un membre, et **modifier une adresse e-mail**. On ne peut ni se désactiver soi-même, ni désactiver le dernier compte de l'équipe qui peut se connecter : la page le dit clairement. Français et anglais. Un commerçant ne voit jamais cette page ; un admin « dans l'espace d'un client » est renvoyé vers les écrans.
+    - Tour 2 : ajout du test demandé par le relecteur (« dernier compte actif ») et trois petites retouches (message de réussite de « Renvoyer l'invitation » sur fond crème au lieu du rose des erreurs, etc.). Relecteur **approuvé**, QA **validée** (4 défauts glissés exprès, tous vus).
+    - Tour 3 : ma vérification complète a trouvé un oubli : la nouvelle page n'était pas dans la liste des pages dont on vérifie qu'elles n'ont aucun mot français en anglais. Ajoutée (aucun français trouvé). Relecteur **approuvé**, QA **validée** (4 défauts glissés, tous vus).
+    - Contrôles faits par moi avant la fusion : relecteur **approuvé** et QA **validée** au tour 3 ; branche à jour avec `develop` ; **toute la suite verte** sur une machine calme (1 143 fichiers, 21 480 tests, avec le vrai ffmpeg, 50 minutes) ; lint (un seul avertissement, ancien), types et construction (`npm run build`) verts.
+- **T155 commencé, pas fini** (branche `feat/T155-reprises-t103`, poussée) : le développeur a fait les trois points (un réglage interne de « Revérifier » devient obligatoire pour ne jamais citer par oubli la campagne d'un autre client ; guillemets français « … » avec espaces insécables dans deux textes admin ; un test manquant). Reste la relecture et la QA du tour 1 : pas lancées, pour laisser la machine calme pendant la seconde vérification complète de T152b, puis l'heure limite de la session était atteinte.
+  - Point à regarder (pas urgent) : pour un **client désactivé**, « Revérifier » ne dit pas « vérification partielle » quand l'arrêt d'une de ses campagnes a échoué. À la place : si la campagne est encore dans Xibo, il compte **un écart** et ouvre une alerte (signal plus fort) ; si elle a été retirée de Xibo à la main, il dit « aucun écart ». Le développeur trouve ce comportement juste sur le fond et ne l'a pas changé (un test le fixe) ; le relecteur donnera son avis à la prochaine session.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) Une première vérification complète avait deux rouges : l'oubli de T152b ci-dessus, et un test ancien de T52 (fenêtre « Nouveau mot de passe initial ») rouge une seule fois pendant que trois sous-agents travaillaient ; vert 15 fois seul. Comme le veut le manuel, j'ai relancé **toute** la suite sur une machine calme avant de fusionner. Le test T52 est noté dans T14 (à surveiller).
+  - (Chef) Nouveau ticket **T155** écrit depuis la section « T103 — reprises » (marquée « reprises par T155 »). Deux remarques de cette section sont gardées telles quelles (déjà fixées par un test ou écrites dans `docs/decisions.md`).
+  - (Développeur, sur la branche T155) La langue de `reconcileCheckView` devient elle aussi obligatoire (section T155 de `docs/decisions.md`, sur la branche).
+  - Remarques non bloquantes : section « T152b — reprises » du backlog (trois remarques du tour 1 faites et retirées).
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (section « T152a — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo : rien pour ces tickets (ils ne parlent pas à Xibo). Sur la vraie application, après installation de la migration 0031 (voir la requête à lancer **avant**, entrée du 2026-12-28 21:05) :
+  1. Menu admin → « Équipe Tevee » : la page s'ouvre et vous montre votre compte avec « vous ».
+  2. « Ajouter un membre de l'équipe » avec une deuxième adresse à vous : l'e-mail d'invitation doit arriver dans la minute ; ouvrir le lien, choisir un mot de passe, vous arrivez sur l'administration.
+  3. Revenir avec votre compte : le nouveau membre est « Actif ». Le désactiver : il doit être déconnecté tout de suite (essayez une page dans son navigateur). Le réactiver.
+  4. Cliquer deux fois vite sur « Réactiver » : le message « … était déjà actif » s'affiche (en anglais : « was already active »).
+  5. « Renvoyer l'invitation » pour un membre invité : le message de réussite est sur fond crème et bien lisible.
+  6. Couper l'envoi d'e-mails (réglage SMTP vide) : la page doit l'annoncer et ne proposer que « Créer avec un mot de passe initial ».
+- Prochain ticket : **T155** relecture + QA du tour 1, puis vérification complète et fusion.
+
 ## 2026-12-28 21:05 — Session automatique
 - Point de départ : **T152a** (il ne restait que la vérification complète et la fusion), **T154** fait en même temps (petit ticket), puis **T152b** (la page « Équipe Tevee ») commencé en fin de session.
 - Tickets fusionnés :

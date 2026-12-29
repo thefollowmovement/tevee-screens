@@ -64,6 +64,7 @@ export const en: Dictionary = {
   "nav.admin.clients": "Clients",
   "nav.admin.drifts": "Differences with Xibo",
   "nav.admin.log": "Activity log",
+  "nav.admin.team": "Tevee team",
   "shell.teveeTeam": "Tevee team",
   "shell.signOut": "Sign out",
   "banner.label": "Client space open",

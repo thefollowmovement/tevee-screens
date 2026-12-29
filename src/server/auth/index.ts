@@ -128,6 +128,8 @@ export type {
 export { SCREEN_CHANGED_MEANWHILE, SCREEN_NAME_MAX_LENGTH, unassignedScreenName } from "./repositories/screens";
 /** Équipe Tevee hors de l'espace d'un client (sinon AccessDeniedError). */
 export { requireGlobalAdmin, RESTRICTED_ACCOUNT_DENIED } from "./context";
+/** Forme possible d'un identifiant reçu de l'extérieur (même règle que la garde), sans lever. */
+export { isIdentifier } from "./context";
 export type { User, UserCreate, UserUpdate } from "./repositories/users";
 export { RESTAURANT_CHOICE_REQUIRED, USER_EMAIL_TAKEN } from "./repositories/users";
 
