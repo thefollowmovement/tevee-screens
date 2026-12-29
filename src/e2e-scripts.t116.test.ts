@@ -4,8 +4,10 @@
 // sur une base PGlite en mémoire, comme dans src/e2e-scripts.t14q.qa.test.ts,
 // et chaque date trouvée dans les lignes écrites (colonnes et contenu JSON)
 // est comparée à `now`. Seules exceptions : `created_at` et `updated_at`
-// laissés vides par le script, que la base remplit seule avec son heure.
-import { getTableName, is } from "drizzle-orm";
+// laissés vides par le script, que la base remplit seule avec son heure : dans
+// le cas « 400 jours avant », elles sont vérifiées proches de l'heure réelle
+// (T165), pour prouver qu'elles ne viennent pas d'un `now` oublié.
+import { getTableColumns, getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import * as schema from "@/server/db/schema";
@@ -50,6 +52,28 @@ function remplieParLaBase(table: string, colonne: string): boolean {
   if (colonne === "updatedAt") return true;
   // Les tâches reçoivent une date de création explicite (préparation, arrêt).
   return colonne === "createdAt" && table !== "jobs";
+}
+
+/** T165 : valeurs (non vides) des colonnes que `remplieParLaBase` exclut, avec leur table. */
+function datesRempliesParLaBase(lignes: Lignes): { table: string; chemin: string; valeur: unknown }[] {
+  return Object.entries(lignes).flatMap(([table, rows]) =>
+    rows.flatMap((row, n) =>
+      Object.entries(row)
+        .filter(([colonne, v]) => remplieParLaBase(table, colonne) && v !== null)
+        .map(([colonne, valeur]) => ({ table, chemin: `${table}.${typeof row.id === "string" ? row.id : n}.${colonne}`, valeur })),
+    ),
+  );
+}
+
+/** T165 : tables écrites par le script qui ont au moins une colonne exclue par `remplieParLaBase` (d'après le schéma). */
+function tablesAvecColonnesDeLaBase(lignes: Lignes): string[] {
+  const tables: string[] = [];
+  for (const table of Object.values(schema)) {
+    if (!is(table, PgTable)) continue;
+    const nom = getTableName(table);
+    if (nom in lignes && Object.keys(getTableColumns(table)).some((c) => remplieParLaBase(nom, c))) tables.push(nom);
+  }
+  return tables;
 }
 
 function datesEcrites(lignes: Lignes): DateTrouvee[] {
@@ -125,6 +149,18 @@ describe("scripts/e2e-parcours.ts (T116) : toutes les dates écrites suivent `no
     for (const d of datesEcrites(lignes)) {
       const instant = d.instant?.getTime() ?? Date.parse(`${d.jour}T12:00:00Z`);
       expect(Date.now() - instant, d.chemin).toBeGreaterThan(380 * JOUR);
+    }
+    // T165 : les colonnes exclues par leur nom viennent bien de la base (son
+    // heure, proche de l'heure réelle), pas d'un `now` oublié dans le script.
+    // Avec TEST_AVANCE_JOURS, la base et `Date.now()` sont avancées ensemble (T38).
+    const remplies = datesRempliesParLaBase(lignes);
+    const attendues = tablesAvecColonnesDeLaBase(lignes);
+    expect(attendues).toEqual(expect.arrayContaining(["clients", "screens", "media", "campaigns", "jobs"]));
+    for (const table of attendues) expect(remplies.filter((d) => d.table === table).length, table).toBeGreaterThan(0);
+    const maintenant = Date.now();
+    for (const d of remplies) {
+      expect(d.valeur, d.chemin).toBeInstanceOf(Date);
+      expect(Math.abs(maintenant - (d.valeur as Date).getTime()), d.chemin).toBeLessThan(10 * MINUTE);
     }
   });
 
