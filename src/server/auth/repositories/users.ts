@@ -643,7 +643,8 @@ export function usersRepository(db: Database) {
       });
     } catch (error) {
       // Deux créations simultanées de la même adresse : l'index unique tranche.
-      if (isUniqueViolation(error)) throw new ValidationError({ key: "admin.error.emailTaken" });
+      // T157 : seulement cet index (un doublon d'invitation n'est pas une adresse prise).
+      if (isUniqueViolation(error, "users_email_lower_idx")) throw new ValidationError({ key: "admin.error.emailTaken" });
       throw error;
     }
   }
@@ -655,6 +656,9 @@ export interface InvitationSeed {
   tokenHash: string;
   linkCiphertext: string;
 }
+
+/** Erreur neutre d'une invitation qui n'a pas pu être enregistrée (T157) : ni empreinte ni lien chiffré. */
+export const INVITATION_WRITE_FAILED = "Enregistrement de l'invitation impossible\u00a0: erreur de la base de données.";
 
 /** Actions d'audit d'une invitation : commerçant (T107a) ou membre de l'équipe Tevee (T152a). */
 export type InvitationAuditAction = "invitation.create" | "invitation.resend" | "team.invite" | "team.invite_resend";
@@ -673,16 +677,22 @@ export async function insertInvitation(
   seed: InvitationSeed,
   action: InvitationAuditAction,
 ): Promise<void> {
-  await tx.insert(invitations).values({
-    id: seed.id,
-    userId: user.userId,
-    clientId: user.clientId,
-    userRole: user.clientId === null ? "admin" : "client",
-    tokenHash: seed.tokenHash,
-    linkCiphertext: seed.linkCiphertext,
-    expiresAt: sql`now() + ${INVITATION_VALIDITY_HOURS} * interval '1 hour'`,
-    emailNextAttemptAt: sql`now()`,
-  });
+  // T157 : l'erreur de la base (valeurs envoyées, ligne refusée) contiendrait
+  // l'empreinte du jeton et le lien chiffré → erreur neutre, code gardé.
+  await hidingHash(
+    () =>
+      tx.insert(invitations).values({
+        id: seed.id,
+        userId: user.userId,
+        clientId: user.clientId,
+        userRole: user.clientId === null ? "admin" : "client",
+        tokenHash: seed.tokenHash,
+        linkCiphertext: seed.linkCiphertext,
+        expiresAt: sql`now() + ${INVITATION_VALIDITY_HOURS} * interval '1 hour'`,
+        emailNextAttemptAt: sql`now()`,
+      }),
+    { message: INVITATION_WRITE_FAILED, keepConstraint: true },
+  );
   await writeAudit(tx, ctx, {
     action,
     targetType: "user",

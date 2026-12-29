@@ -134,6 +134,8 @@ const RESTAURANT_NOT_FOUND: NotFoundKey = "admin.action.restaurantNotFound";
 /** Erreurs prévues → message lisible dans la langue de l'admin ; les autres : page d'erreur, sans donnée au journal (T83b). */
 function failure(action: string, error: unknown, notFound: NotFoundKey, locale: Locale): AdminFormState {
   if (error instanceof NotFoundError) {
+    // T157 : refus avec son propre message (« Aucune invitation pour ce compte »), traduit.
+    if (error.messageRef) return { status: "error", message: localizedErrorMessage(locale, error) };
     const key = error.what === "client" ? CLIENT_NOT_FOUND : error.what === "restaurant" ? RESTAURANT_NOT_FOUND : notFound;
     return { status: "error", message: translateAdmin(locale, key) };
   }

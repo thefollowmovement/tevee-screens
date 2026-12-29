@@ -124,7 +124,7 @@ export function teamRepository(db: Database) {
         if (!user) throw new NotFoundError("utilisateur");
         if (!user.active) throw new ValidationError({ key: "admin.error.invitationUserInactive" });
         const [existing] = await tx.select({ id: invitations.id }).from(invitations).where(eq(invitations.userId, user.id)).limit(1);
-        if (!existing) throw new NotFoundError("invitation");
+        if (!existing) throw new NotFoundError("invitation", { key: "admin.error.invitationNotFound" });
         const [accepted] = await tx
           .select({ id: invitations.id })
           .from(invitations)
