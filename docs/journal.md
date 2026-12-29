@@ -2,6 +2,37 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-29 15:05 — Session automatique
+- Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T162** (depuis « T113 — reprises ») et **T163** (depuis « T114 — reprises »), faits en parallèle.
+- Tickets fusionnés :
+  - **T162** (commit de fusion 2d0e76d7, 2 tours) : renforcement de la règle automatique qui surveille `next.config.ts` (le fichier de réglages de Next, qui coupe notamment l'en-tête « X-Powered-By »). Rien ne change dans l'application.
+    1. La liste des noms de fichiers que Next lit vraiment (`next.config.js`, `.mjs`, `.ts`, `.mts`) est relevée dans le code de Next installé, et un test rougira si une mise à jour de Next la change.
+    2. **Deux fichiers de réglages que Next lirait** (par exemple `next.config.ts` et `next.config.mjs`) sont maintenant refusés : avant, deux fichiers corrects passaient tous les deux.
+    3. Une écriture piégée de plus est refusée (`export const __esModule = true` dans le fichier de réglages), par cohérence avec T113.
+    4. Commentaires remis à leur place et `docs/decisions.md` corrigé.
+    - **Point retiré du ticket, il vous attend** : exiger qu'un fichier lu par Next existe (aujourd'hui, si `next.config.ts` disparaît ou est renommé `Next.config.ts`, la règle ne dit rien ; un autre test, `entetes-securite.t113`, rougit quand même dans ce cas). Le faire oblige à changer l'attente d'un test existant (qui accepte `next.config.cjs` seul) et à ajouter le vrai `next.config.ts` aux dossiers de ~60 tests. Je n'ai pas voulu changer l'attente d'un test existant sans votre accord. Voir « T162 — reprises » dans le backlog.
+    - Tour 1 : relecteur « changements demandés » sur un seul point de documentation (dire clairement que ce point attend votre décision), QA **validée** (9 défauts glissés exprès, tous vus). Tour 2 : correction de la documentation seule, relecteur **approuvé** (le code n'a pas changé depuis la QA).
+  - **T163** (commit de fusion c0c07dff, 2 tours) : petites reprises du contrôle des images à l'envoi (T114). Rien ne change pour une image normale.
+    1. **WebP** : le fichier est lu jusqu'à la taille qu'il annonce lui-même (comme le PNG jusqu'à sa fin). Un WebP coupé suivi d'un autre WebP entier (fichier fabriqué) est maintenant refusé « fichier illisible ». Un WebP entier suivi d'octets en trop reste accepté (seule l'image est décodée). Deux petits changements voulus : un WebP entier suivi d'un WebP coupé est maintenant accepté (seule la première image compte, comme le PNG) ; un WebP qui annonce une taille impossible (0 à 3) est refusé.
+    2. Une vraie erreur de ffmpeg noyée sous des milliers de lignes vides n'est plus acceptée (images et vidéos).
+    3. Les messages d'erreur techniques gardent leurs accents même coupés en route.
+    4. Constat, sans changement : une photo JPEG dont les métadonnées EXIF sont abîmées est **refusée** par notre ffmpeg (6.1). C'est noté comme limite (voir « T163 — reprises »).
+    - Relecteur **approuvé**, QA **validée** dès le tour 1 (14 défauts glissés exprès, tous vus). Tour 2 : la vérification complète a montré un seul rouge, un test qui fige la liste des messages d'erreur pouvant citer une valeur (une ligne de `tools.ts` avait changé de forme sans citer plus de données) ; liste mise à jour, relecteur **approuvé**.
+  - Contrôles faits par moi avant les deux fusions : branche réunie avec `develop` (`integ/T162-T163`) : **toute la suite** lancée (1 176 fichiers, 22 565 tests, avec le vrai ffmpeg, 65 minutes) : un seul rouge (ci-dessus), corrigé puis relancé vert ; lint (un seul avertissement, ancien), types et construction (`npm run build`) verts. L'arbre fusionné dans `develop` est identique à la branche réunie vérifiée.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T162 : périmètre réduit au tour 1 ; l'exigence d'un fichier `next.config` lu par Next passe en **« Décision de Mehdi nécessaire »** (changement d'attente d'un test existant). Les 2 tests marqués « LIMITE » restent en « échec attendu » d'ici là.
+  - (Développeur, accepté par le relecteur et la QA) T163 : en plus de la taille annoncée, un deuxième en-tête « RIFF…WEBP » qui commence avant la fin annoncée du premier fait refuser le fichier (sans cela, les octets du second WebP complètent le premier et ffmpeg ne voit rien). Faux refus possible seulement si une vraie image contient ces 12 octets exacts dans ses métadonnées (hasard négligeable). Écrit dans `docs/decisions.md` (section T163).
+  - Points des remarques laissés sans ticket : CRC du PNG (attend votre essai sur un vrai écran), données VP8 abîmées sans coupure, textes exacts de ffmpeg 6.1, délai de 30 s, lecture de l'image en mémoire (limites connues) ; relire le test qui lit le code de Next après une mise à jour de Next (rappel).
+  - Remarques non bloquantes : nouvelles sections « T162 — reprises » et « T163 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : **nouveau** — exiger un vrai `next.config` (T162) ; `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (section « T152a — reprises ») ; liste blanche exacte de tous les scripts de `package.json` (point 4 de « T110 — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo (et sur un vrai écran) :
+  1. (T163) Envoyer un WebP ordinaire exporté d'un téléphone ou d'un logiciel courant, avec transparence et métadonnées : il doit être accepté et s'afficher normalement sur l'écran.
+  2. (T163) Envoyer une photo JPEG d'appareil photo : acceptée. Si vous avez une photo dont les métadonnées sont abîmées (rare), elle est refusée « fichier illisible » : dites-moi si elle s'affiche ailleurs, pour décider s'il faut l'accepter.
+  3. (T163, si vous pouvez fabriquer le fichier) Un WebP dont la taille annoncée est impaire, avec l'octet de complément : il est accepté ; s'affiche-t-il sur l'écran ? (la bibliothèque WebP de référence le refuse ; si l'écran ne l'affiche pas, il faudra le refuser à l'envoi).
+  4. (T162) Rien côté Xibo. Sur le serveur, après une mise à jour de Next, relancer `npm run check` : le test des noms de fichiers lus par Next rougira si Next les change.
+- Prochain ticket : aucun « À faire » éligible ; la prochaine session transformera en ticket la plus ancienne section « reprises » non traitée (« T115 — reprises »).
+
 ## 2026-12-29 12:05 — Session automatique
 - Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T160** (depuis « T111 — reprises ») et **T161** (depuis « T112 — reprises »), faits en parallèle.
 - Tickets fusionnés :
