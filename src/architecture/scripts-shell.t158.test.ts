@@ -1,14 +1,18 @@
 // T158 — Reprises de T110 dans la règle des scripts de package.json
 // (checkPackageScripts) :
-//   1. `--env-file`, `--env-file-if-exists` (Node) et `--userconfig` (npm)
-//      refusés partout : le fichier lu peut contenir `NODE_OPTIONS=--import=…`
-//      ou `node-options=…`. Une seule exception : le mot exact
-//      `--env-file-if-exists=.env.local` (fichier de l'exploitant, hors dépôt).
+//   1. `--env-file`, `--env-file-if-exists`, `--experimental-config-file`,
+//      `--experimental-default-config-file` (Node) et `--userconfig` (npm)
+//      refusés partout : le fichier lu peut contenir `NODE_OPTIONS=--import=…`,
+//      `"nodeOptions": { "import": … }` ou `node-options=…`. Une seule
+//      exception : le mot exact `--env-file-if-exists=.env.local` (fichier de
+//      l'exploitant, hors dépôt) ; tour 2 : sans autre mention de `.env.local`
+//      dans le script (un script pourrait l'écrire), ni `cd` / `pushd` à côté.
 //   2. `--test-reporter` refusé (Node charge le module donné).
 //   3. `-r` permis seulement dans un morceau de commande qui commence par rm,
-//      cp ou grep (`rm -r .next`) ; partout ailleurs c'est `--require`.
-//      Sans exception si la commande contient `hash` ou `PATH` (ils peuvent
-//      faire lancer Node à la place du vrai cp : prouvé ci-dessous).
+//      cp ou grep (`rm -r .next`) ; partout ailleurs c'est `--require`. Le
+//      refus de `PATH` et `hash` ne bloque que les formes les plus directes
+//      d'un faux cp : un faux cp placé dans un dossier du PATH par un autre
+//      moyen (`node_modules/.bin`) reste une limite connue (`it.fails`).
 // Chaque cas est un script d'un package.json miniature en dossier temporaire,
 // comme dans scripts-shell.t110.test.ts ; les cas d'un même tableau partagent
 // un seul dépôt miniature (une seule analyse). Les preuves n'utilisent que cp
@@ -143,7 +147,7 @@ describe("T158 — --env-file, --env-file-if-exists, --userconfig, --test-report
   it("le message dit pourquoi et rappelle la seule forme permise", () => {
     const v = matching(checkScripts({ test: "node --env-file=docs/notes.txt scripts/x.mjs" }), "test", R_HOOK);
     expect(v, show(v)).toHaveLength(1);
-    expect(v[0]!.rule).toContain("fichiers de réglages --env-file, --env-file-if-exists et --userconfig");
+    expect(v[0]!.rule).toContain("fichiers de réglages --env-file, --env-file-if-exists, --experimental-config-file, --experimental-default-config-file et --userconfig");
     expect(v[0]!.rule).toContain("le mot exact `--env-file-if-exists=.env.local`");
   });
 
@@ -229,7 +233,9 @@ const REFUSED_R: Array<[string, string]> = [
   ["node >|cp -r ./x.cjs a.js", "-r"],
   ["node >&cp -r ./x.cjs a.js", "-r"],
   ["node 2>&1 cp -r ./x.cjs a.js", "-r"],
-  // Ce qui peut faire lancer autre chose que le vrai cp : pas d'exception.
+  // Formes les plus directes d'un faux cp (PATH, hash) : pas d'exception. Un
+  // faux cp placé dans un dossier du PATH par un autre moyen reste une limite
+  // (voir « limite connue » plus bas).
   ["hash -p node_modules/.bin/tsx cp; cp -r ./x.cjs a.ts", "-r"],
   ["PATH=docs/bin; cp -r ./x.cjs a.js", "-r"],
   // Les autres options restent refusées, même après rm, cp ou grep.
@@ -252,6 +258,74 @@ describe("T158 — `-r` partout ailleurs : toujours refusé", () => {
     const v = checkScripts({ clean: "r''m -r x" });
     expect(matching(v, "clean", R_HOOK), show(v)).toHaveLength(1);
     expect(matching(v, "clean", /caractère interdit dans un script de package\.json/), show(v)).toHaveLength(1);
+  });
+});
+
+describe("T158 — la cause est nommée quand PATH ou hash retire l'exception de -r", () => {
+  it("« grep -r PATH src » → refusé, le message dit que la commande contient PATH ou hash", () => {
+    const v = matching(checkScripts({ chercher: "grep -r PATH src" }), "chercher", R_HOOK);
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule).toContain("la commande contient PATH ou hash");
+    expect(v[0]!.rule.endsWith(" — trouvé : -r"), v[0]!.rule).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tour 2 : fichiers de réglages de Node 22.24, .env.local fabriqué, cd.
+// ---------------------------------------------------------------------------
+
+/** [commande, ce qui est nommé dans le message]. */
+const REFUSED_ROUND2: Array<[string, string]> = [
+  ["node --experimental-config-file=docs/c.json scripts/x.mjs", "--experimental-config-file"],
+  ["node --experimental-config-file docs/c.json scripts/x.mjs", "--experimental-config-file"],
+  ["node --experimental_config_file=docs/c.json scripts/x.mjs", "--experimental-config-file"],
+  ["node --experimental-default-config-file scripts/x.mjs", "--experimental-default-config-file"],
+  ["node --experimental-default-config-file>log.txt scripts/x.mjs", "--experimental-default-config-file"],
+  ["npm --node-options=--experimental-default-config-file run a", "--experimental-default-config-file"],
+  // Toute autre mention de .env.local, avec ou sans le mot exact.
+  ["cp docs/notes.txt .env.local", ".env.local"],
+  ["cp docs/notes.txt .env.local && node --env-file-if-exists=.env.local scripts/x.mjs", ".env.local"],
+  ["node --env-file-if-exists=.env.local scripts/x.mjs && cp docs/notes.txt .env.local", ".env.local"],
+  ["cp docs/notes.txt .next/t/.env.local", ".env.local"],
+  ["cp docs/notes.txt .ENV.LOCAL", ".env.local"],
+  ["ln -s docs/notes.txt .env.local", ".env.local"],
+  ["cat .env.local", ".env.local"],
+  // cd et pushd à côté du mot exact.
+  ["cd .next/t && node --env-file-if-exists=.env.local ../../scripts/x.mjs", "cd"],
+  ["(cd docs; node --env-file-if-exists=.env.local ../scripts/x.mjs)", "cd"],
+  ["pushd docs && node --env-file-if-exists=.env.local ../scripts/x.mjs", "pushd"],
+  ["node --env-file-if-exists=.env.local scripts/x.mjs;cd docs", "cd"],
+];
+
+describe("T158 tour 2 — --experimental-config-file, .env.local fabriqué, cd : refusés", () => {
+  const result = batch(REFUSED_ROUND2.map(([c]) => c));
+  it.each(REFUSED_ROUND2)("« %s » → refusé (%s)", (commande, found) => {
+    const v = (result().get(commande) ?? []).filter((x) => R_HOOK.test(x.rule));
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule.endsWith(` — trouvé : ${found}`), v[0]!.rule).toBe(true);
+  });
+
+  it("« prebackup » qui écrit .env.local, à côté de la commande exacte de backup : prebackup refusé, backup accepté", () => {
+    const v = packageViolations(checkScripts({ prebackup: "cp docs/notes.txt .env.local", backup: TSX_IMPORT_SCRIPTS.backup! }));
+    expect(v.filter((x) => x.target === "scripts.prebackup").map((x) => x.rule), show(v)).toHaveLength(1);
+    expect(v.filter((x) => x.target === "scripts.backup"), show(v)).toEqual([]);
+  });
+});
+
+/** cd sans le mot exact, et le mot exact sans cd : rien ne change. */
+const ACCEPTED_ROUND2: string[] = [
+  "cd docs && ls",
+  "cd src && grep -r motif .",
+  "node --env-file-if-exists=.env.local scripts/x.mjs",
+  "node --env-file-if-exists=.env.local scripts/cdx.mjs --abcd=1",
+  "cp .env.example docs/exemple.txt",
+];
+
+describe("T158 tour 2 — cd sans le mot exact, et voisins : acceptés", () => {
+  const result = batch(ACCEPTED_ROUND2);
+  it.each(ACCEPTED_ROUND2)("« %s » → accepté", (commande) => {
+    const v = result().get(commande) ?? [];
+    expect(v, show(v)).toEqual([]);
   });
 });
 
@@ -312,6 +386,34 @@ describe("T158 — preuves", () => {
     expect(process.execPath).toMatch(/^[\w/.-]+$/);
     const r = run("bash", `hash -p ${process.execPath} cp; cp -r ./charge.cjs ./prog.mjs`, dir);
     expect(loaded(dir), r.tout).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Limite connue (docs/decisions.md, T158) : un faux cp dans un dossier du PATH.
+// ---------------------------------------------------------------------------
+
+describe("T158 — limite connue : un faux cp placé dans un dossier du PATH", () => {
+  // npm met node_modules/.bin du projet en tête du PATH ; un `cp` qui y est
+  // créé (par un script `pre…`, une installation) ou dans ~/.local/bin est lancé
+  // à la place du vrai. Preuve dans un dossier temporaire seulement : le faux
+  // cp est un lien vers Node, jamais dans le dépôt.
+  it("preuve : avec node_modules/.bin/cp lié à Node en tête du PATH, « cp -r ./charge.cjs ./prog.mjs » charge le module", () => {
+    const dir = proofDir();
+    const bin = path.join(dir, "node_modules", ".bin");
+    fs.mkdirSync(bin, { recursive: true });
+    fs.symlinkSync(process.execPath, path.join(bin, "cp"));
+    const env = { ...proofEnv(), PATH: `${bin}:${proofEnv().PATH ?? ""}` };
+    const r = spawnSync("sh", ["-c", "cp -r ./charge.cjs ./prog.mjs"], { cwd: dir, encoding: "utf8", env, timeout: 20_000 });
+    expect(r.stdout.trim(), `${r.stdout}\n${r.stderr}`).toBe("programme");
+    expect(loaded(dir), `${r.stdout}\n${r.stderr}`).toBe(true);
+  });
+
+  // LIMITE (même famille que le point 4 de « T110 — reprises », décision de
+  // Mehdi) : la règle lit le texte du script, pas ce que contient le PATH.
+  it.fails("« cp -r ./x.cjs a.js » → refusé", () => {
+    const v = checkScripts({ copie: "cp -r ./x.cjs a.js" });
+    expect(matching(v, "copie", R_HOOK), show(v)).toHaveLength(1);
   });
 });
 

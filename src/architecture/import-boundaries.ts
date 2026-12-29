@@ -452,7 +452,7 @@ const ROOT_SPECIAL =
   "fichier spécial de Next à la racine (instrumentation, middleware, proxy, app/, pages/) : interdit — il remplacerait celui de src/ ; ces fichiers vivent dans src/";
 const SCRIPT_CHANGED = `script de package.json hors liste blanche (build, dev, start lancent Next) : ${HUMAN_REVIEW} (PACKAGE_SCRIPTS_WHITELIST)`;
 const SCRIPT_HOOK =
-  "NODE_OPTIONS, --require, -r, --import ou --loader dans un script de package.json : interdit (code exécuté avant Next ou les tests ; de même --test-reporter, et les fichiers de réglages --env-file, --env-file-if-exists et --userconfig, qui peuvent contenir NODE_OPTIONS ou node-options) — seules exceptions : la commande exacte de TSX_IMPORT_SCRIPTS pour worker, backup et restore (`node … --import tsx <fichier>`), le mot exact `--env-file-if-exists=.env.local`, et `-r` dans une commande qui commence par rm, cp ou grep (voir docs/decisions.md, T158)";
+  "NODE_OPTIONS, --require, -r, --import ou --loader dans un script de package.json : interdit (code exécuté avant Next ou les tests ; de même --test-reporter, et les fichiers de réglages --env-file, --env-file-if-exists, --experimental-config-file, --experimental-default-config-file et --userconfig, qui peuvent contenir NODE_OPTIONS ou node-options) — seules exceptions : la commande exacte de TSX_IMPORT_SCRIPTS pour worker, backup et restore (`node … --import tsx <fichier>`), le mot exact `--env-file-if-exists=.env.local` (sans autre mention de .env.local, ni cd ou pushd, dans le même script), et `-r` dans une commande qui commence par rm, cp ou grep (voir docs/decisions.md, T158)";
 const SCRIPT_SHELL =
   "caractère interdit dans un script de package.json (guillemets ' \", barre oblique inverse \\, $, `, jokers * ? [ ], accolades { }, ou tout caractère hors ASCII imprimable : tabulation, retour à la ligne, espace insécable…) : npm passe la commande au shell, qui s'en sert pour recoller ou fabriquer un mot (`--im''port` devient `--import`) — écrire la commande en mots simples séparés par des espaces (voir docs/decisions.md, T110)";
 const CSS_DIRECTIVE = "@plugin / @config dans un fichier CSS : interdit (Tailwind exécute ces modules JavaScript pendant la compilation)";
@@ -861,7 +861,7 @@ function checkPackageScripts(root: string): Violation[] {
     if (typeof command !== "string") add(SCRIPT_HOOK);
     else if (!tsxImportAllowed) {
       const hook = findLoaderHook(command);
-      if (hook !== null) add(`${SCRIPT_HOOK} — trouvé : ${hook}`);
+      if (hook !== null) add(`${SCRIPT_HOOK}${hook.why ? ` — ${hook.why}` : ""} — trouvé : ${hook.found}`);
     }
     if (typeof command === "string") {
       const special = SHELL_SPECIAL_CHAR.exec(command);
@@ -889,13 +889,15 @@ const SHELL_SPECIAL_CHAR = /['"\\$`*?[\]{}]|[^\x20-\x7e]/u;
  * opérateur du shell `< > | & ; ( )` (`--import</dev/null ./x.mjs` : le shell
  * coupe avant la redirection, Node reçoit `--import` puis `./x.mjs`).
  * `--test-reporter` charge le module qu'on lui donne (T158). `--env-file`,
- * `--env-file-if-exists` (Node) et `--userconfig` (npm) lisent un fichier de
- * réglages qui peut contenir `NODE_OPTIONS=--import=…` ou `node-options=…`
- * (T158). `-r` est traité à part (voir `hasForbiddenShortR`).
+ * `--env-file-if-exists`, `--experimental-config-file`,
+ * `--experimental-default-config-file` (Node 22.24 : lit `node.config.json`)
+ * et `--userconfig` (npm) lisent un fichier de réglages qui peut contenir
+ * `NODE_OPTIONS=--import=…`, `"nodeOptions": { "import": … }` ou
+ * `node-options=…` (T158). `-r` est traité à part (voir `hasForbiddenShortR`).
  * Groupe 1 ou 2 : le nom trouvé, repris dans le message.
  */
 const LOADER_HOOK =
-  /(NODE_OPTIONS)|(?:^|[\s"'=<>|&;()])(--require|--import|--loader|--experimental-loader|--test-reporter|--env-file-if-exists|--env-file|--userconfig)(?:[\s"'=<>|&;()]|$)/;
+  /(NODE_OPTIONS)|(?:^|[\s"'=<>|&;()])(--require|--import|--loader|--experimental-loader|--test-reporter|--env-file-if-exists|--env-file|--experimental-config-file|--experimental-default-config-file|--userconfig)(?:[\s"'=<>|&;()]|$)/;
 
 /**
  * Seule forme permise d'un fichier de réglages (T110, T158) : le mot exact
@@ -929,20 +931,53 @@ const R_COMMAND = /^ *(?:rm|cp|grep)(?: |$)/;
 const REDEFINES_COMMAND = /PATH|(?:^|[\s"'=<>|&;()])hash(?:[\s"'=<>|&;()]|$)/;
 
 /**
- * Cherche un crochet de chargement et renvoie son nom (ou null). Le mot exact
- * permis (ENV_LOCAL_WORD) est d'abord remplacé, dans la commande telle
- * qu'écrite, par un mot neutre (pas par un blanc : le premier mot d'une
- * commande ne doit pas changer pour la règle de `-r`). La recherche se fait
- * ensuite dans ce texte, puis sans guillemets ni `\` (le mot vu par Node),
- * puis avec `_` lu comme `-` (Node accepte `--experimental_loader`).
+ * Le fichier lu par le mot exact ne doit pas pouvoir être fabriqué par un
+ * script (T158) : toute autre mention de `.env.local` est refusée (`cp
+ * docs/notes.txt .env.local`, `prebackup` qui l'écrit, `.next/t/.env.local`),
+ * sans tenir compte des majuscules (sous macOS, `.ENV.LOCAL` est le même
+ * fichier).
  */
-function findLoaderHook(command: string): string | null {
+const ENV_LOCAL_MENTION = /\.env\.local/i;
+
+/**
+ * `cd` et `pushd` (mots exacts, mêmes bordures que les options) : refusés dans
+ * un script qui contient le mot exact, sinon le `.env.local` lu serait celui
+ * d'un autre dossier.
+ */
+const CHANGE_DIR = /(?:^|[\s"'=<>|&;()])(cd|pushd)(?:[\s"'=<>|&;()]|$)/;
+
+/** Ce que la règle a trouvé (`found`) et, si besoin, pourquoi c'est refusé (`why`). */
+type LoaderHook = { found: string; why?: string };
+
+/**
+ * Cherche un crochet de chargement (ou null). Le mot exact permis
+ * (ENV_LOCAL_WORD) est d'abord remplacé, dans la commande telle qu'écrite, par
+ * un mot neutre (pas par un blanc : le premier mot d'une commande ne doit pas
+ * changer pour la règle de `-r`). La recherche se fait ensuite dans ce texte,
+ * puis sans guillemets ni `\` (le mot vu par Node), puis avec `_` lu comme
+ * `-` (Node accepte `--experimental_loader`).
+ */
+function findLoaderHook(command: string): LoaderHook | null {
   const written = command.replace(ENV_LOCAL_WORD, "ENV_LOCAL");
+  const readsEnvLocal = written !== command;
   const unquoted = written.replace(/['"\\]/g, "");
-  for (const text of [written, unquoted, unquoted.replaceAll("_", "-")]) {
+  const texts = [written, unquoted, unquoted.replaceAll("_", "-")];
+  for (const text of texts) {
     const found = LOADER_HOOK.exec(text);
-    if (found) return found[1] ?? found[2]!;
-    if (hasForbiddenShortR(text)) return "-r";
+    if (found) return { found: found[1] ?? found[2]! };
+    if (hasForbiddenShortR(text)) {
+      return REDEFINES_COMMAND.test(text)
+        ? { found: "-r", why: "la commande contient PATH ou hash, qui peuvent faire lancer un autre programme que rm, cp ou grep" }
+        : { found: "-r" };
+    }
+  }
+  // Ensuite seulement (le message nomme d'abord une option) : .env.local, cd.
+  for (const text of texts) {
+    if (ENV_LOCAL_MENTION.test(text)) {
+      return { found: ".env.local", why: "seul le mot exact --env-file-if-exists=.env.local peut citer ce fichier (un script pourrait l'écrire avant de le lire)" };
+    }
+    const cd = readsEnvLocal ? CHANGE_DIR.exec(text) : null;
+    if (cd) return { found: cd[1]!, why: "interdit avec --env-file-if-exists=.env.local (le fichier lu serait celui d'un autre dossier)" };
   }
   return null;
 }
