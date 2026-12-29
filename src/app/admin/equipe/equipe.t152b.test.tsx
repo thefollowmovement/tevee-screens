@@ -6,13 +6,13 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { adminMenu } from "@/components/espace-shell";
 import { createAuthFixture, EMAILS, type AuthFixture } from "@/server/auth/auth-test-helpers";
-import { auditLog, clients, emailChangeNotices, invitations, serviceState, sessions, users } from "@/server/db/schema";
+import { accounts, auditLog, clients, emailChangeNotices, invitations, serviceState, sessions, users } from "@/server/db/schema";
 import type { TeamMemberFormState, TeamResendState } from "./actions";
 
 const state = vi.hoisted(() => ({ headers: new Headers(), handle: undefined as unknown, revalidated: [] as string[] }));
@@ -313,6 +313,28 @@ describe("T152b — ajouter un membre de l'équipe", () => {
   });
 });
 
+/**
+ * L'admin connecté perd son mot de passe le temps de `run` (sa session reste
+ * ouverte, mais il ne pourrait plus se reconnecter) : Bob devient le dernier
+ * compte actif de l'équipe qui peut se connecter. Mot de passe remis ensuite.
+ */
+async function withoutAdminPassword(run: () => Promise<void>) {
+  const { db } = f.handle;
+  const own = and(eq(accounts.providerId, "credential"), eq(accounts.accountId, f.ids.admin));
+  const [row] = await db.select({ password: accounts.password }).from(accounts).where(own);
+  expect(row?.password, "mot de passe de l'admin de test").toBeTruthy();
+  await db.update(accounts).set({ password: null }).where(own);
+  try {
+    await run();
+  } finally {
+    await db.update(accounts).set({ password: row!.password }).where(own);
+  }
+}
+/** Texte du message `role="alert"` de la page (un seul attendu). */
+function alertText(html: string): string | undefined {
+  return /role="alert"[^>]*>([^<]*)</.exec(html)?.[1];
+}
+
 describe("T152b — désactiver / réactiver", () => {
   it("désactiver un autre membre puis le réactiver : messages sur la page, sessions fermées", async () => {
     const bob = await secondMember();
@@ -338,6 +360,48 @@ describe("T152b — désactiver / réactiver", () => {
     const html = await page({ erreur: "soi-meme", compte: f.ids.admin });
     expect(html).toContain('role="alert"');
     expect(html).toContain("désactiver votre propre compte");
+  });
+
+  it("dernier compte actif qui peut se connecter (formulaire forgé) : refusé, il reste actif, message clair, pas de « Désactiver » sur sa carte", async () => {
+    const bob = await secondMember();
+    await withoutAdminPassword(async () => {
+      expect(await deactivate(bob.id)).toBe(`/admin/equipe?erreur=dernier&compte=${bob.id}`);
+      expect((await userByEmail(bob.email))!.active).toBe(true);
+      expect(await f.handle.db.select().from(auditLog).where(eq(auditLog.action, "team.deactivate"))).toEqual([]);
+
+      const html = await page({ erreur: "dernier", compte: bob.id });
+      expect(alertText(html)).toContain("C'est le dernier compte actif de l'équipe Tevee qui peut se connecter");
+      expect(html).not.toContain('role="status"');
+      const card = cardOf(html, bob.id);
+      expect(card).toContain("Actif");
+      expect(card).not.toContain("Désactiver");
+      expect(card).toContain('data-testid="note-desactivation"');
+      expect(card).toContain("Dernier compte actif de l'équipe Tevee");
+      expect(card).toContain("Modifier l'adresse e-mail");
+    });
+    // Dès qu'un autre compte peut de nouveau se connecter, Bob peut être désactivé.
+    expect(cardOf(await page(), bob.id)).toContain("Désactiver");
+    expect(cardOf(await page(), bob.id)).not.toContain("Dernier compte actif");
+  });
+
+  it("réactiver un compte déjà actif (double clic) : rien ne change, message « était déjà actif »", async () => {
+    const bob = await secondMember();
+    expect(await reactivate(bob.id)).toBe(`/admin/equipe?resultat=deja-actif&compte=${bob.id}`);
+    expect((await userByEmail(bob.email))!.active).toBe(true);
+    const html = await page({ resultat: "deja-actif", compte: bob.id });
+    expect(html).toContain("Bob Équipe était déjà actif.");
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it("identifiant de compte sans forme possible (vide, démesuré, caractère de contrôle) : « introuvable », jamais remis dans l'adresse", async () => {
+    await as("admin");
+    const nul = String.fromCharCode(0);
+    for (const userId of ["", "x".repeat(300), `a${nul}b`, `a${String.fromCharCode(10)}b`]) {
+      expect(await deactivate(userId)).toBe("/admin/equipe?erreur=introuvable");
+      expect(await reactivate(userId)).toBe("/admin/equipe?erreur=introuvable");
+    }
+    // Identifiant possible mais inconnu : il reste dans l'adresse (la page n'y trouve aucun compte).
+    expect(await deactivate("compte-inconnu")).toBe("/admin/equipe?erreur=introuvable&compte=compte-inconnu");
   });
 
   it("code inconnu dans l'adresse : aucun message inventé", async () => {

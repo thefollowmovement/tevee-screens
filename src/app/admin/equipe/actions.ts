@@ -13,7 +13,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "@/i18n";
 import { translateAdmin } from "@/i18n/admin";
-import { AccessDeniedError, localizedErrorMessage, NotFoundError, ValidationError } from "@/server/auth";
+import { AccessDeniedError, isIdentifier, localizedErrorMessage, NotFoundError, ValidationError } from "@/server/auth";
 import { getCurrentSession, getTeamService } from "@/server/auth/next";
 import { actionFailure } from "../../action-failure";
 
@@ -114,7 +114,9 @@ function refusalCode(error: unknown): string {
 async function changeMemberState(formData: FormData, active: boolean): Promise<void> {
   const session = await globalAdminSession();
   const userId = text(formData, "userId");
-  const back = (query: string) => `${TEAM_PAGE}?${query}&compte=${encodeURIComponent(userId)}`;
+  // `compte=` seulement pour un identifiant possible (même règle que la garde) :
+  // jamais un texte reçu tel quel (vide, démesuré, caractère de contrôle) dans l'adresse.
+  const back = (query: string) => (isIdentifier(userId) ? `${TEAM_PAGE}?${query}&compte=${encodeURIComponent(userId)}` : `${TEAM_PAGE}?${query}`);
   let changed: boolean;
   try {
     const service = getTeamService();

@@ -175,7 +175,9 @@ describe("T152b QA — identifiants forgés", () => {
   it("identifiant inexistant, vide ou bizarre : message clair, jamais d'exception brute", async () => {
     await as("admin");
     for (const id of ["inconnu-123", "", "' or 1=1 --", "../admin"]) {
-      expect(await deactivate(id)).toMatch(/^\/admin\/equipe\?erreur=(introuvable|refuse)&compte=/);
+      // Tour 2 (reprise du relecteur) : un identifiant vide n'a pas la forme d'un
+      // identifiant, il n'est plus remis dans l'adresse (`compte=`).
+      expect(await deactivate(id)).toMatch(id === "" ? /^\/admin\/equipe\?erreur=introuvable$/ : /^\/admin\/equipe\?erreur=(introuvable|refuse)&compte=/);
       const r = await resend(id);
       expect(r).toMatchObject({ status: "error" });
       expect(msgOf(r)).not.toMatch(jargon);

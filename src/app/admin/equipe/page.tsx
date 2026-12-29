@@ -102,7 +102,6 @@ function invitationLine(member: TeamMember, locale: Locale): string {
 function MemberCard({ member: m, canSend, locale }: { member: TeamMember; canSend: boolean; locale: Locale }) {
   const t = adminTranslator(locale);
   const titleId = `membre-${m.id}`;
-  const noteId = `${titleId}-note`;
   // Renvoi : membre actif qui n'a pas encore choisi son mot de passe, envoi d'e-mails réglé.
   const waiting = m.active && !m.hasPassword;
   const note = !m.active ? null : m.self ? t("admin.team.selfNote") : m.canDeactivate ? null : t("admin.team.lastNote");
@@ -132,7 +131,7 @@ function MemberCard({ member: m, canSend, locale }: { member: TeamMember; canSen
           </dd>
         </dl>
         {note && (
-          <p id={noteId} data-testid="note-desactivation" className="text-sm text-prune/80">
+          <p data-testid="note-desactivation" className="text-sm text-prune/80">
             {note}
           </p>
         )}

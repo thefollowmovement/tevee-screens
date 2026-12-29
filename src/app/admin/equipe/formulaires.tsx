@@ -124,7 +124,7 @@ export function ResendTeamInvitation({ user, locale = DEFAULT_LOCALE }: { user: 
       {state.status !== "idle" && (
         <p
           role={state.status === "error" ? "alert" : "status"}
-          className="rounded-lg bg-rose/15 px-3 py-2 text-sm font-medium text-prune-noir"
+          className={`rounded-lg px-3 py-2 text-sm font-medium ${state.status === "error" ? "bg-rose/15 text-prune-noir" : "bg-creme text-prune"}`}
         >
           {state.message}
         </p>

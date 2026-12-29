@@ -1352,9 +1352,6 @@ Un ticket = une branche `feat/Txx-slug` = une fusion dans `develop`. Trop gros p
 
 
 ## T152b — reprises (non bloquant, non planifié)
-- (Relecteur) `src/app/admin/equipe/page.tsx` ~l. 101 : `noteId` calculé mais jamais utilisé (le passer en `describedBy` ou le retirer).
-- (Relecteur) `formulaires.tsx` ~l. 124-127 : le message de réussite de « Renvoyer l'invitation » (`role="status"`) a le fond rose de l'erreur : utiliser le style crème des avis.
-- (Relecteur) `actions.ts` ~l. 119 : `compte=` remet dans l'adresse l'identifiant reçu tel quel, même invalide ; ne l'ajouter que s'il a la forme d'un identifiant.
 - (Relecteur) Membre sans mot de passe et sans aucune invitation (base retouchée à la main) : « Renvoyer » affiche « Ce compte… n'existe plus », message faux.
 - (Relecteur, moteur T151a) `needsInvitation` ne vaut que pour `role === "client"` : pour un membre de l'équipe invité dont l'invitation a expiré, changer son adresse affiche le message de déconnexion au lieu de « doit recevoir une nouvelle invitation ».
 - (Développeur) Les dates de dernière connexion sont à l'heure de Paris sans le dire ; l'invitation ne montre que la dernière (pas l'historique ni « essai en retard » comme la fiche d'un client).
