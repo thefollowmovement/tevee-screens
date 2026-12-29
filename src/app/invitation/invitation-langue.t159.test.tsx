@@ -12,13 +12,16 @@ import { translate, type Locale } from "@/i18n";
 const calls = vi.hoisted(() => ({
   result: { state: "inconnue" } as unknown,
   chosen: [] as unknown[],
+  cookie: undefined as string | undefined,
 }));
 vi.mock("./actions", () => ({
   lireInvitation: async () => calls.result,
   accepterInvitation: async () => ({ status: "idle" }),
 }));
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => undefined }),
+  cookies: async () => ({
+    get: (name: string) => (name === "tevee.langue" && calls.cookie !== undefined ? { name, value: calls.cookie } : undefined),
+  }),
   headers: async () => new Headers(),
 }));
 vi.mock("@/server/i18n/request", () => ({ getRequestLocale: async () => "fr" }));
@@ -61,6 +64,7 @@ afterEach(() => {
   forgetReadTokenForTests();
   calls.result = { state: "inconnue" };
   calls.chosen.length = 0;
+  calls.cookie = undefined;
 });
 
 describe("T159 — langue de l'invitation, aucun cookie de langue", () => {
@@ -161,5 +165,39 @@ describe("T159 — sans JavaScript (rendu serveur) : inchangé", () => {
     const html = renderToStaticMarkup(<InvitationClient locale="fr" localeChosen={false} minLength={12} languageAction={languageAction} />);
     expect(html).toMatch(/<button[^>]*value="fr"[^>]*aria-pressed="true"/);
     expect(html).toContain(translate("fr", "invitation.loading"));
+  });
+});
+
+describe("T159 tour 2 — cookie de langue et personne déjà connectée (langue de la requête FR)", () => {
+  it.each([
+    ["cookie en, invitation fr", "en", "fr", "en"],
+    ["cookie fr, invitation en", "fr", "en", "fr"],
+    ["cookie illisible (valeur inconnue → français), invitation en", "de", "en", "fr"],
+  ] as const)("%s : la page, le sélecteur, le titre et la langue envoyée à l'acceptation suivent le cookie", async (_label, cookie, invitation, expected) => {
+    calls.cookie = cookie;
+    calls.result = { state: "valide", name: "Ann", email: "ann@example.com", locale: invitation };
+    const { default: Page, generateMetadata } = await import("./page");
+    window.history.replaceState(null, "", `/invitation#${TOKEN}`);
+    const view = render(await Page());
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(pressed()).toEqual([expected]);
+    expect(screen.getByText(translate(expected, "invitation.heading"))).toBeTruthy();
+    expect((view.container.querySelector('input[name="langue"]') as HTMLInputElement).value).toBe(expected);
+    expect(document.documentElement.lang).toBe(expected);
+    expect((await generateMetadata()).title).toBe(translate(expected, "meta.invitation"));
+  });
+
+  it("sans cookie : langue de la requête, puis celle de l'invitation (inchangé)", async () => {
+    calls.result = { state: "valide", name: "Ann", email: "ann@example.com", locale: "en" };
+    const { default: Page } = await import("./page");
+    window.history.replaceState(null, "", `/invitation#${TOKEN}`);
+    const view = render(await Page());
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(pressed()).toEqual(["en"]);
+    expect((view.container.querySelector('input[name="langue"]') as HTMLInputElement).value).toBe("en");
   });
 });

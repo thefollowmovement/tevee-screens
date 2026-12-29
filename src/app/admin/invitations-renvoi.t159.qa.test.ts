@@ -310,7 +310,7 @@ describe("T159 QA — actions : la vraie raison avant « e-mail non réglé », 
       await smtp(false);
       await f.handle.db.delete(auditLog);
       const before = await snapshot();
-      const t = (key: Parameters<typeof translateAdmin>[1]) => ({ status: "error", message: translateAdmin(locale, key) });
+      const t = (key: Parameters<typeof translateAdmin>[1]) => ({ status: "error", message: (translateAdmin as (...args: unknown[]) => string)(locale, key) });
 
       expect(await resendClientUser(f.ids.A, pending.user.id)).toEqual(t("admin.error.invitationEmailOff"));
       expect(await resendClientUser(f.ids.A, accepted.user.id)).toEqual(t("admin.error.invitationAccepted"));

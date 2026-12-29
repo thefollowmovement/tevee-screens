@@ -54,6 +54,16 @@ async function refusedKey(promise: Promise<unknown>, type: abstract new (...args
   return (error as { messageRef?: { key: string } }).messageRef?.key;
 }
 
+/** Erreur levée (le refus est attendu). */
+async function refusal(promise: Promise<unknown>): Promise<Error> {
+  const error = await promise.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(Error);
+  return error as Error;
+}
+
 /** Tout ce qu'un renvoi pourrait écrire : invitations et audit. */
 async function snapshot() {
   return {
@@ -121,7 +131,14 @@ describe("T159 — renvoi d'un commerçant, envoi d'e-mails non réglé", () => 
     await f.handle.db.update(clients).set({ active: false }).where(eq(clients.id, f.ids.A));
     expect(await refusedKey(service.resendInvitation(admin(), { clientId: f.ids.A, userId: user.id }))).toBe("admin.error.clientInactiveUser");
     await f.handle.db.update(clients).set({ active: true }).where(eq(clients.id, f.ids.A));
-    await refusedKey(service.resendInvitation(admin(), { clientId: f.ids.A, userId: b.user.id }), NotFoundError);
+    // Compte d'un autre client : même refus (classe, clé, message) qu'un identifiant inexistant.
+    const otherClient = await refusal(service.resendInvitation(admin(), { clientId: f.ids.A, userId: b.user.id }));
+    const unknown = await refusal(service.resendInvitation(admin(), { clientId: f.ids.A, userId: "compte-inexistant-t159" }));
+    expect(otherClient).toBeInstanceOf(NotFoundError);
+    expect(unknown).toBeInstanceOf(NotFoundError);
+    expect(otherClient.constructor).toBe(unknown.constructor);
+    expect(otherClient.message).toBe(unknown.message);
+    expect((otherClient as { messageRef?: unknown }).messageRef).toEqual((unknown as { messageRef?: unknown }).messageRef);
     expect(await refusedKey(service.resendInvitation(admin(), { clientId: f.ids.A, userId: f.ids.userA }), NotFoundError)).toBe(
       "admin.error.invitationNotFound",
     );

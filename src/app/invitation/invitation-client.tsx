@@ -95,11 +95,12 @@ export function InvitationClient({
   }, [pathToken]);
   // Langue de la page : celle choisie sur la page, sinon celle de l'invitation.
   const shown = !localeChosen && view.state === "valide" ? view.locale : locale;
-  // T159 : `<html lang>` (rendu par le layout avec `locale`, la langue de la
-  // requête) suit la langue affichée. Remis à sa valeur d'avant au démontage,
-  // ou quand l'une des deux langues change : effet de mise en page, dont le
-  // nettoyage passe AVANT la mise à jour de `<html lang>` par React (navigation,
-  // choix de la langue sur la page), donc la valeur rendue par React gagne.
+  // T159 : `<html lang>` (rendu par le layout avec la langue de la requête)
+  // suit la langue affichée, puis reprend sa valeur d'avant au démontage.
+  // `locale` est dans les dépendances pour relancer le nettoyage quand la
+  // langue de la requête change (choix de la langue sur la page), même si la
+  // langue affichée reste la même. Effet de mise en page : son nettoyage passe
+  // AVANT la mise à jour de `<html lang>` par React, donc la valeur de React gagne.
   useLayoutEffect(() => {
     const root = document.documentElement;
     const previous = root.lang;
