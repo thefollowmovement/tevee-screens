@@ -27,15 +27,19 @@ async function login(page: Page, email: string) {
 const setBroken = (page: Page, broken: boolean) =>
   page.evaluate((on) => (on ? sessionStorage.setItem("panne", "1") : sessionStorage.removeItem("panne")), broken);
 
-/** Ouvre « Mes écrans » en panne (rechargement : première ouverture de la page d'erreur). */
-async function openBroken(page: Page, t: Language) {
-  await page.addInitScript(() => {
+/** Panne provoquée : l'affichage du menu échoue tant que `panne` est dans sessionStorage. */
+const installBreakdown = (page: Page) =>
+  page.addInitScript(() => {
     const original = String.prototype.startsWith;
     String.prototype.startsWith = function (search: string, position?: number) {
       if (search === "/planning/" && sessionStorage.getItem("panne")) throw new Error("secret ECONNREFUSED 10.0.0.1");
       return original.call(this, search, position);
     };
   });
+
+/** Ouvre « Mes écrans » en panne (rechargement : première ouverture de la page d'erreur). */
+async function openBroken(page: Page, t: Language) {
+  await installBreakdown(page);
   await login(page, t.email);
   await setBroken(page, true);
   await page.reload();
@@ -78,7 +82,8 @@ for (const t of LANGUAGES) {
 
     test("essai raté au clavier : le focus revient sur le nouveau bouton ; essai réussi puis nouvelle panne : rien ne bouge", async ({ page }) => {
       await openBroken(page, t);
-      // Première ouverture : la page ne prend pas le focus.
+      // Première ouverture : la page ne prend pas le focus (T164 : on laisse le temps à un focus tardif d'arriver).
+      await page.waitForTimeout(300);
       expect(await focused(page)).toBe("BODY");
       await tabToRetry(page, t);
       const alert = page.locator("main [role=alert]");
@@ -114,6 +119,36 @@ for (const t of LANGUAGES) {
       await page.getByRole("navigation", { name: t.mainMenu }).getByRole("link", { name: t.elsewhere, exact: true }).click();
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(t.heading);
       await page.waitForTimeout(300);
+      await expect(button(page, t.retry)).not.toBeFocused();
+    });
+
+    test("retour du navigateur pendant un essai en attente, vers une autre page en panne : rien ne bouge (T164)", async ({ page }) => {
+      await installBreakdown(page);
+      await login(page, t.email);
+      // Panne ouverte par une navigation dans la même page : le retour du navigateur restera dans la même page.
+      await setBroken(page, true);
+      await page.getByRole("navigation", { name: t.mainMenu }).getByRole("link", { name: t.elsewhere, exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(t.heading);
+      await expect(page).toHaveURL(/\/campagnes$/);
+      await page.evaluate(() => Object.assign(window, { memePage: true }));
+      await tabToRetry(page, t);
+      const server = await holdServer(page);
+      await page.keyboard.press("Enter");
+      await expect(button(page, t.retrying)).toBeFocused();
+      const before = await page.locator("main [role=alert]").elementHandle();
+      // Essai en attente : retour vers « Mes écrans », en panne aussi (le menu casse partout).
+      await page.goBack({ waitUntil: "commit" });
+      await expect(page).toHaveURL(/\/ecrans$/);
+      await page.waitForTimeout(300);
+      await server.release();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(t.heading);
+      await expect(button(page, t.retry)).toHaveAttribute("aria-disabled", "false");
+      await expect.poll(() => before!.evaluate((node) => node.isConnected)).toBe(false);
+      // Toujours la même page (pas de vrai rechargement, qui aurait effacé l'essai retenu de lui-même).
+      expect(await page.evaluate(() => (window as unknown as { memePage?: boolean }).memePage)).toBe(true);
+      await page.waitForTimeout(300);
+      await server.release();
+      expect(await focused(page)).toBe("BODY");
       await expect(button(page, t.retry)).not.toBeFocused();
     });
 

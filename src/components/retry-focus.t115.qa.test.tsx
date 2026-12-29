@@ -77,7 +77,9 @@ function outsideField() {
 }
 
 describe("drapeau resté armé puis autre page d'erreur ouverte sans appui", () => {
-  it("retour du navigateur pendant l'essai vers une autre page en panne : le focus, qui était sur l'ancien bouton, va sur le nouveau, une fois", async () => {
+  // T164 : navigation simulée sans changement d'adresse (`location` reste la
+  // même) ; avec une vraie adresse différente, voir le cas suivant.
+  it("navigation pendant l'essai vers une autre page en panne, à la même adresse : le focus, qui était sur l'ancien bouton, va sur le nouveau, une fois", async () => {
     const focus = vi.spyOn(HTMLElement.prototype, "focus");
     const server = nextLike(ErrorPage);
     const before = retryButton();
@@ -94,6 +96,30 @@ describe("drapeau resté armé puis autre page d'erreur ouverte sans appui", () 
     await server.navigate("planning");
     await wait(0);
     expect(focus).not.toHaveBeenCalled();
+  });
+
+  it("T164 : retour du navigateur pendant l'essai vers une autre page en panne, à une autre adresse : rien ne bouge, et l'essai retenu est oublié", async () => {
+    history.replaceState(null, "", "/ecrans");
+    try {
+      const server = nextLike(ErrorPage);
+      const before = retryButton();
+      await pressKey(before);
+      const focus = vi.spyOn(HTMLElement.prototype, "focus");
+      history.pushState(null, "", "/campagnes");
+      await server.navigate("campagnes");
+      await wait(0);
+      expect(before.isConnected).toBe(false);
+      expect(retryButton().textContent).toBe(fr.retry);
+      expect(document.activeElement).toBe(document.body);
+      expect(focus).not.toHaveBeenCalled();
+      // Retour à l'adresse de l'appui, autre page en panne : l'essai a été oublié.
+      history.pushState(null, "", "/ecrans");
+      await server.navigate("ecrans");
+      await wait(0);
+      expect(focus).not.toHaveBeenCalled();
+    } finally {
+      history.replaceState(null, "", "/");
+    }
   });
 
   it("navigation après la sortie de la page d'erreur (page sans erreur entre les deux) : rien ne bouge", async () => {
