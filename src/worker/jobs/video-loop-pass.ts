@@ -19,9 +19,7 @@
 // vidéo ne prend la tâche que si aucune nouvelle demande n'est arrivée depuis
 // la marque (queues.ts) : une nouvelle demande pendant l'attente l'emporte.
 import { isDeepStrictEqual } from "node:util";
-import { eq, sql } from "drizzle-orm";
 import type { Media } from "@/server/auth";
-import { jobs } from "@/server/db/schema";
 import { XiboError, type XiboClient } from "@/server/xibo";
 import { logError } from "../log-text";
 import { MediaConvertingError, MediaTooLargeError } from "./media-ready";
@@ -64,12 +62,12 @@ export function toLoopQueue(key: string, message: string, mark: LoopPassMark): J
  * Marque « à fabriquer » périmée vue par la file générale (nouvelle demande
  * arrivée pendant l'attente) : effacée dès le début du passage, pour que la
  * tâche en cours ne change pas de file (clause `running` de queues.ts).
+ * T167 : seulement si ce worker détient encore le bail (`run.writePayloadKey`,
+ * comme `clearStaleBuildMark` depuis T125) ; perdu → `JobLeaseLostError`, la
+ * tâche s'arrête là et la marque posée par le worker qui l'a reprise reste.
  */
 export async function clearLoopMark(run: JobRun, key: string): Promise<void> {
-  await run.deps.db
-    .update(jobs)
-    .set({ payload: sql`${jobs.payload} - ${key}::text` })
-    .where(eq(jobs.id, run.job.id));
+  await run.writePayloadKey(key, undefined);
 }
 
 /**

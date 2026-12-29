@@ -562,7 +562,9 @@ async function chooseVideoLoop(c: Ctx, entries: Entry[], counter: unknown): Prom
  * T54 : passage dans la file vidéo. Fabrique, envoie et enregistre la version
  * longue demandée par la liste ACTUELLE de l'écran (relue : elle a pu changer),
  * puis rend la tâche à la file générale. N'écrit rien sur l'écran. Xibo en
- * panne : l'erreur remonte, nouvel essai dans cette même file (règle T19a).
+ * panne : l'erreur remonte, nouvel essai dans cette même file (règle T19a),
+ * sauf si une demande est arrivée pendant ce temps : la file générale relit la
+ * liste (T118).
  * T58a : liste demandée déjà dans Xibo et client désactivé (avant ou pendant) :
  * la tâche revient dans la file générale comme si rien n'avait été fabriqué ;
  * elle y attend l'écran, et la fabrication reprend si le client est réactivé.
