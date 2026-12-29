@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-29 09:05 — Session automatique
+- Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en un seul ticket, **T159**, les deux plus anciennes sections « reprises » pas encore traitées (« T107b1 — reprises » et « T107b2 — reprises ») : la plupart de leurs remarques étaient déjà réglées par T111, il restait quatre petits points sur les invitations.
+- Tickets fusionnés :
+  - **T159** (commit de fusion c96ee006, 2 tours) : petites reprises des invitations par e-mail. Rien ne change quand tout va bien.
+    1. **Langue de la page du lien** : quand la page s'affiche dans la langue de l'invitation (par exemple en anglais), le sélecteur de langue montre maintenant « English » comme choisi, et la langue lue par les lecteurs d'écran suit. Si la personne choisit une langue sur la page, ce choix fait foi, **même si quelqu'un d'autre est déjà connecté sur ce navigateur** (c'est ce que la QA a trouvé au tour 1 : avant, la langue du compte connecté gagnait).
+    2. **Sécurité du lien** : sur une adresse fausse qui commence par le lien d'invitation (`/invitation/<lien>/autre-chose`), le navigateur n'envoie plus l'adresse (donc le lien) aux pages suivantes du site.
+    3. **« Renvoyer l'invitation » quand l'envoi d'e-mails n'est pas réglé** : pour un compte qui a déjà accepté, ou à qui vous avez donné un mot de passe initial, le message est maintenant la vraie raison (« déjà acceptée », « annulée par un mot de passe initial ») au lieu de « l'envoi d'e-mails n'est pas réglé ». Pour un compte vraiment en attente, rien ne change : refus, rien n'est écrit, l'ancien lien reste valable. Pareil pour l'équipe Tevee.
+    4. Deux tests ajoutés : accepter une invitation sur un navigateur où un admin est connecté (dans l'espace d'un client) ouvre bien la session de l'invité ; la session de l'invité existe juste après.
+  - Contrôles faits par moi avant la fusion : relecteur **approuvé** (tours 1 et 2), QA **validée** au tour 2 (30 défauts glissés exprès, 28 vus, les 2 autres sans effet visible) ; branche réunie avec `develop` : **toute la suite verte** (1 163 fichiers, 22 251 tests, avec le vrai ffmpeg, 1 heure), lint (un seul avertissement, ancien), types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) Un seul ticket pour les deux sections (même sujet, petits points) ; sections marquées « reprises par T159 ».
+  - (Chef, avis du relecteur) Accepter une invitation sur un navigateur où quelqu'un est déjà connecté ferme la session de cette personne **sur ce navigateur seulement** (règle existante « une session par appareil », notée dans l'historique) ; ses autres appareils ne bougent pas. Écrit dans `docs/decisions.md` (section T159).
+  - (Chef) Sur la page du lien, le cookie de langue fait foi même si quelqu'un est connecté ; les autres pages gardent la langue du compte. Conséquence : un choix de langue fait sur la page de connexion (gardé un an) l'emporte aussi sur la langue d'une invitation ouverte plus tard sur le même navigateur.
+  - (Chef, note) La construction (`npm run build`) refuse une copie de travail dont `node_modules` est un lien : je l'ai lancée dans la copie principale, sur la même version (verte).
+  - Remarques non bloquantes : nouvelle section « T159 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (section « T152a — reprises ») ; liste blanche exacte de tous les scripts de `package.json` (point 4 de « T110 — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo : rien côté Xibo (ce ticket ne change pas ce qui est envoyé à Xibo). Sur la vraie application, dans un vrai navigateur :
+  1. Navigateur sans choix de langue, ouvrir une invitation en anglais : la page est en anglais, le bouton « English » est sélectionné ; clic droit → Inspecter : `<html lang="en">`. Cliquer « Français » : tout passe en français.
+  2. Connecté avec votre compte admin (en français), ouvrir une invitation en anglais et cliquer « English » : la page reste en anglais. Aller ensuite sur une autre page : elle revient dans la langue de votre compte.
+  3. Ouvrir `/invitation/<lien>/autre-chose` (page introuvable), puis cliquer sur un lien du site : dans l'onglet Réseau des outils du navigateur, la requête suivante ne doit avoir **aucun** en-tête « Referer ».
+  4. Avec l'envoi d'e-mails coupé : « Renvoyer l'invitation » pour un compte qui a déjà accepté doit dire « déjà acceptée » (si vous arrivez à le provoquer, par exemple avec deux onglets).
+- Prochain ticket : aucun « À faire » éligible ; la prochaine session transformera en ticket la plus ancienne section « reprises » non traitée (« T111 — reprises »).
+
 ## 2026-12-29 06:05 — Session automatique
 - Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T157** (depuis « T107a — reprises ») et **T158** (depuis « T110 — reprises »), faits en parallèle.
 - Tickets fusionnés :
