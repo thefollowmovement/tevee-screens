@@ -2,6 +2,26 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-29 03:05 — Session automatique
+- Point de départ : **T155** (relecture et QA du tour 1 à faire), puis **T156** (nouveau petit ticket écrit depuis les remarques de T104, la plus ancienne section « reprises » pas encore traitée).
+- Tickets fusionnés :
+  - **T155** (commit de fusion 550c421f, 1 tour) : petites reprises de « Revérifier » (T103). Rien ne change pour le commerçant. Une option interne qui décide si l'on cite les noms de campagnes devient obligatoire, pour qu'un oubli ne puisse jamais citer la campagne d'un autre client ; dans deux textes admin, les guillemets français « … » ont maintenant des espaces insécables (le nom ne se sépare plus de ses guillemets en fin de ligne) ; un test manquant est ajouté. Relecteur **approuvé**, QA **validée** (10 défauts glissés exprès, tous vus).
+    - Le point en attente de la dernière session est tranché par le relecteur, et je suis son avis : pour un **client désactivé**, « Revérifier » ne dit pas « vérification partielle » quand l'arrêt d'une campagne a échoué, et c'est **voulu**. Il regarde directement dans Xibo : si la campagne y est encore, il compte un écart et ouvre une alerte (signal plus fort) ; si elle n'y est plus, il dit « aucun écart », ce qui est vrai pour l'écran. La tâche d'arrêt en échec reste signalée à part (alerte, « Arrêt incomplet » sur la fiche du client). Écrit dans `docs/decisions.md` (section T155).
+  - **T156** (commit de fusion 006700ea, 3 tours) : petites reprises de T104 (le lancement du worker et des sauvegardes par `node --import tsx`). Seulement des tests et de la documentation : rien ne change dans l'application. Les tests qui vérifient « un seul processus pour le worker » marchent maintenant aussi si la machine a plusieurs Node installés (nvm), tout en restant aussi stricts ; un test qui échouait pouvait laisser un worker orphelin, c'est corrigé ; trois phrases anciennes de `docs/decisions.md` renvoient vers la section T104.
+    - Tour 1 : le relecteur a vu une date fausse dans ces renvois (24 au lieu du 25 décembre) et une phrase cassée. Tour 2 : corrigé. Tour 3 : ma vérification des types a trouvé une petite erreur de typage dans le nouveau test de la QA (2 lignes) ; corrigée, relecteur **approuvé**, QA **validée**.
+  - Contrôles faits par moi avant les deux fusions : relecteur **approuvé** et QA **validée** pour chacun ; branche réunie avec `develop` (`integ/T155-T156`) : **toute la suite verte** (1 147 fichiers, 21 505 tests, avec le vrai ffmpeg, une heure sur une machine calme), puis, après la correction du tour 3 de T156, le fichier changé relancé (vert), types, lint (un seul avertissement, ancien) et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) Une première vérification complète de T155 seul, lancée pendant que les sous-agents travaillaient, avançait trop lentement : je l'ai arrêtée et j'ai lancé une seule vérification pour T155 et T156 ensemble, sur une machine calme (une heure au lieu de deux).
+  - (Chef) Nouveau ticket **T156** écrit depuis la section « T104 — reprises » (marquée « reprises par T156 ») ; deux remarques de cette section sont gardées telles quelles (déjà fixée par un test ; hors portée).
+  - Remarques non bloquantes : nouvelles sections « T155 — reprises » (notamment : une cinquantaine d'autres guillemets français des textes n'ont pas encore les espaces insécables, à harmoniser dans un ticket de ménage) et « T156 — reprises ».
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (section « T152a — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo : rien de nouveau côté Xibo (ces tickets ne changent pas ce qui est envoyé à Xibo). Si vous voulez le voir à l'œil sur la vraie application :
+  1. Admin → « Écarts avec Xibo » : sur une carte qui cite une campagne, le nom entre guillemets « … » ne doit jamais être séparé de ses guillemets en fin de ligne (essayez aussi sur téléphone).
+  2. Avec un client de test désactivé dont l'arrêt d'une campagne a échoué : « Revérifier » sur son écran doit montrer un écart « client désactivé » tant que la campagne est encore dans Xibo, et « aucun écart » une fois qu'elle en est retirée.
+  3. Sur le serveur, si le Node du service vient d'une autre installation (nvm) : `systemctl stop` du worker doit écrire « Arrêt propre du worker. », avec un seul processus Node dans `systemctl status`.
+- Prochain ticket : aucun « À faire » éligible (T30b attend votre relevé) ; la prochaine session transformera en ticket la plus ancienne section « reprises » non traitée (« T107a — reprises »).
+
 ## 2026-12-29 00:05 — Session automatique
 - Point de départ : **T152b** (la page « Équipe Tevee », tour 2 à faire), puis **T155** (nouveau petit ticket écrit depuis les remarques de T103, la plus ancienne section « reprises » pas encore traitée).
 - Tickets fusionnés :
