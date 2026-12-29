@@ -2,8 +2,14 @@
 // T115 : focus clavier après un « Réessayer » raté, sur les deux vraies pages
 // d'erreur (page de la partie en panne et page de secours de la mise en page).
 // Règles détaillées de l'aide : src/components/retry-focus.t115.test.tsx.
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { StrictMode, use, useState, type ComponentType } from "react";
+// T164 : tous les rendus se font à la racine du document, comme dans Next et
+// comme dans error.t115.qa.test.tsx (la page de secours est son propre
+// `<html>` ; la page de la partie est sous un `<html><body>` comme la mise en
+// page racine). Un rendu ordinaire (dans un `<div>`) avant un rendu sur le
+// document empêcherait React d'écouter les clics sur le document.
+import { act, screen } from "@testing-library/react";
+import { StrictMode, use, useState, type ComponentType, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { forgetRetryFocus } from "@/components/retry-focus";
 import { ERROR_PAGE_TEXTS } from "@/i18n/error-page";
@@ -13,17 +19,30 @@ import GlobalError from "./global-error";
 const fr = ERROR_PAGE_TEXTS.fr;
 const en = ERROR_PAGE_TEXTS.en;
 
+const roots: Root[] = [];
 beforeEach(() => {
   vi.useFakeTimers();
-  // Page de secours : `<html>` dans `<div>`, avertissement attendu de React, sans effet ici.
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {
-  cleanup();
+  for (const root of roots.splice(0)) act(() => root.unmount());
   forgetRetryFocus();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
+
+function renderAsDocument(tree: ReactNode) {
+  const root = createRoot(document as unknown as HTMLElement);
+  roots.push(root);
+  act(() => root.render(tree));
+  return (next: ReactNode) => act(() => root.render(next));
+}
+
+/** Mise en page racine réduite : `<html>` et `<body>`, rien de focalisable. */
+const rootLayout = (children: ReactNode) => (
+  <html lang="fr">
+    <body>{children}</body>
+  </html>
+);
 
 type PageProps = { error: unknown; retry: () => void };
 
@@ -31,9 +50,13 @@ type PageProps = { error: unknown; retry: () => void };
 function nextLike(Page: ComponentType<PageProps>, { strict = false } = {}) {
   const answers: ((ok: boolean) => void)[] = [];
   type State = { attempt: number; response: Promise<boolean> | null };
+  // La page de secours remplace tout le document ; la page de la partie reste sous la mise en page racine.
+  const ownDocument = Page === GlobalError;
   function Outcome({ attempt, response, retry }: State & { retry: () => void }) {
     const ok = response ? use(response) : false;
-    return ok ? <p>page revenue</p> : <Page key={attempt} error={new Error("x")} retry={retry} />;
+    if (ok) return rootLayout(<p>page revenue</p>);
+    const page = <Page key={attempt} error={new Error("x")} retry={retry} />;
+    return ownDocument ? page : rootLayout(page);
   }
   function Harness() {
     const [state, setState] = useState<State>({ attempt: 0, response: null });
@@ -44,7 +67,7 @@ function nextLike(Page: ComponentType<PageProps>, { strict = false } = {}) {
     };
     return <Outcome {...state} retry={retry} />;
   }
-  render(strict ? <StrictMode><Harness /></StrictMode> : <Harness />);
+  renderAsDocument(strict ? <StrictMode><Harness /></StrictMode> : <Harness />);
   return { answer: (ok: boolean) => act(async () => answers.at(-1)!(ok)) };
 }
 
@@ -82,10 +105,18 @@ it("page d'erreur, essai réussi : rien n'est déplacé", async () => {
 });
 
 it("page d'erreur, première ouverture : le focus ne bouge pas", async () => {
-  const field = document.createElement("input");
-  document.body.append(field);
+  // Champ posé dans le document par React (un champ ajouté à la main serait retiré par le rendu du document).
+  const withField = (page: ReactNode) =>
+    rootLayout(
+      <>
+        <input aria-label="champ" />
+        {page}
+      </>,
+    );
+  const rerender = renderAsDocument(withField(null));
+  const field = screen.getByRole("textbox", { name: "champ" });
   field.focus();
-  render(<ErrorPage error={new Error("x")} retry={() => undefined} />);
+  rerender(withField(<ErrorPage error={new Error("x")} retry={() => undefined} />));
   await wait(0);
   expect(document.activeElement).toBe(field);
 });
