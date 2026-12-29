@@ -102,13 +102,16 @@ describe("textes du refus enregistrés en base", () => {
     // T112 : décision de Mehdi du 2026-12-25 (libellé actuel, ajouté ; l'ancien reste testé ci-dessus).
     "l'écran « Salle », la campagne « Été 2020 », la diffusion express du 25 octobre 2026 à 02:30 (terminée, pas encore retirée des écrans)",
   ];
-  it.each(ENDS)("fin « %s » : lue telle quelle en français, traduite en anglais", (end) => {
+  it.each(ENDS)("fin « %s » : lue en français (fin actuelle si elle disait « ne peut pas être supprimé »), traduite en anglais", (end) => {
     for (const place of PLACES) {
-      const text = `Ce média est encore utilisé${end === ENDS[2] || end === ENDS[3] ? "\u00a0" : " "}: ${place}${end}`;
+      const start = `Ce média est encore utilisé${end === ENDS[2] || end === ENDS[3] ? "\u00a0" : " "}: ${place}`;
+      const text = `${start}${end}`;
+      // T161 : les fins de T39 et T40 (« … il ne peut pas être supprimé », faux depuis T112) sont montrées avec la fin actuelle.
+      const expected = end === ENDS[1] || end === ENDS[2] ? `${start}${ENDS[3]}` : text;
       for (const stored of [text, `  ${text}\n`]) {
         const shown = clientMessageForJob(job(stored));
-        expect(shown).toBe(text);
-        expect(localizeMediaMessage("fr", shown, "mediaError.deleteFailedGeneric")).toBe(text);
+        expect(shown).toBe(expected);
+        expect(localizeMediaMessage("fr", shown, "mediaError.deleteFailedGeneric")).toBe(expected);
         expect(localizeMediaMessage("en", shown, "mediaError.deleteFailedGeneric")).toBe(stillUsed);
       }
     }
@@ -127,7 +130,8 @@ describe("textes du refus enregistrés en base", () => {
       expect(fr.match(/même terminées?/g), key).toHaveLength(1);
       expect(en.match(/even (a )?finished/g), key).toHaveLength(1);
       expect(fr, key).toMatch(/diffusion express.*terminée et retirée des écrans/);
-      expect(en, key).toMatch(/express broadcast.*finished and been removed from the screens/);
+      // T161 : une seule forme en anglais, « removed from screens » (comme le libellé des endroits).
+      expect(en, key).toMatch(/express broadcast.*finished and been removed from screens\./);
       expect(fr, key).not.toMatch(/ne peut pas être supprimé/);
       expect(en, key).not.toMatch(/can't be deleted\./);
       for (const text of [fr, en]) expect(findClientJargon(text), key).toBeNull();

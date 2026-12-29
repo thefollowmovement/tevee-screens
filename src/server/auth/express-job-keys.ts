@@ -290,9 +290,9 @@ export const expressEventMaybeLeft = sql`EXISTS (
  * en cours (même fin passée : le worker va la retirer), événement encore
  * enregistré, tâche active, dernière tâche en échec (retrait peut-être pas
  * fait), ou passage peut-être créé sans confirmation. Fausse = son média peut
- * être supprimé (la diffusion reste dans l'historique). Même règle que
- * `hasLiveExpress` (changement de client d'un écran), plus le passage
- * incertain. `expressEventMaybeLeft` est gardée par prudence : un passage
+ * être supprimé (la diffusion reste dans l'historique). Lue aussi, telle
+ * quelle, par `hasLiveExpress` (changement de client d'un écran, T53 ; T161).
+ * `expressEventMaybeLeft` est gardée par prudence : un passage
  * incertain sans tâche réussie depuis implique déjà une dernière tâche active
  * ou en échec (`hasActiveExpressJob` / `lastExpressJobFailed`) ; aucun test ne
  * peut donc la distinguer.

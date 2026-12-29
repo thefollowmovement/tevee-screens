@@ -431,7 +431,8 @@ describe("QA T39 tour 2 — supprimer un média encore utilisé : refus immédia
     // T112 : décision de Mehdi du 2026-12-25 (attendre la fin et le retrait, au lieu de « ne peut pas être supprimé »).
     const rules = {
       fr: ["Retirez-le d'abord des écrans et des campagnes", "attendez qu'elle soit terminée et retirée des écrans"],
-      en: ["Remove it from the screens and campaigns first", "wait until it has finished and been removed from the screens"],
+      // T161 : une seule forme en anglais, « removed from screens » (comme le libellé des endroits).
+      en: ["Remove it from the screens and campaigns first", "wait until it has finished and been removed from screens"],
     };
 
     // Refus immédiat, dans les deux langues.

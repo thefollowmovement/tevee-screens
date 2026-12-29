@@ -70,14 +70,33 @@ export function describeUsageIn(locale: Locale, usage: MediaUsage): string {
     case "campaign":
       return translate(locale, "mediaPlace.campaign", { name: usage.name });
     case "express": {
-      const finished = ["ended", "cancelled", "failed"].includes(usage.status);
       const start = usage.startsAt;
       const text = locale === "fr" ? parisDateTime.format(start) : formatDateTime(locale, start);
       const date = withRepeatedHourSeason(text, start, locale);
-      return translate(locale, finished ? "mediaPlace.expressEnded" : "mediaPlace.express", { date });
+      return translate(locale, expressPlaceKey(usage.status), { date });
     }
   }
 }
+
+/**
+ * Libellé d'une diffusion express qui bloque encore la suppression : en cours
+ * ou à venir (sans précision) ; « en échec » (jamais lancée, T161) ; terminée
+ * ou annulée. Les deux dernières ne bloquent que tant qu'elles ne sont pas
+ * retirées des écrans (T112).
+ */
+function expressPlaceKey(status: string) {
+  if (status === "failed") return "mediaPlace.expressFailed" as const;
+  if (status === "ended" || status === "cancelled") return "mediaPlace.expressEnded" as const;
+  return "mediaPlace.express" as const;
+}
+
+/**
+ * Fin actuelle du refus français, après la liste des endroits. T161 : les
+ * anciens refus enregistrés en base avec une autre fin sont montrés avec
+ * celle-ci (`library.ts`, `FORMER_STILL_USED_ENDINGS`).
+ */
+export const MEDIA_IN_USE_ENDING =
+  ". Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans.";
 
 /**
  * Refus français avec la liste des endroits (erreur et tâche `delete_media` en
@@ -89,7 +108,7 @@ export function describeUsageIn(locale: Locale, usage: MediaUsage): string {
  * modifier ou la supprimer (T40).
  */
 export function mediaInUseText(usage: readonly MediaUsage[]): string {
-  return `Ce média est encore utilisé\u00a0: ${usage.map(describeUsage).join(", ")}. Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans.`;
+  return `Ce média est encore utilisé\u00a0: ${usage.map(describeUsage).join(", ")}${MEDIA_IN_USE_ENDING}`;
 }
 
 /** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */

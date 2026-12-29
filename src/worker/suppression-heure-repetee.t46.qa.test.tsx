@@ -202,11 +202,14 @@ describe("QA T46 — suppression refusée pendant l'heure répétée", () => {
       FR_END,
     ]) {
       await b.handle.db.delete(jobs).where(eq(jobs.type, "delete_media"));
-      const error = `Ce média est encore utilisé${end === FR_END || end === OLD_T40_END ? "\u00a0" : " "}: ${place}${end}`;
+      const start = `Ce média est encore utilisé${end === FR_END || end === OLD_T40_END ? "\u00a0" : " "}: ${place}`;
+      const error = `${start}${end}`;
       await b.handle.db.insert(jobs).values({
         clientId: b.ids.A, type: "delete_media", status: "failed", payload: { mediaId: media.id }, error, finishedAt: new Date(),
       });
-      expect(await page("a", "fr")).toContain(translate("fr", "mediaState.deleteFailed", { message: error }));
+      // T161 : les fins de T39 et T40 (« … il ne peut pas être supprimé », faux depuis T112) sont montrées avec la fin actuelle.
+      const shown = end.endsWith("il ne peut pas être supprimé.") ? `${start}${FR_END}` : error;
+      expect(await page("a", "fr")).toContain(translate("fr", "mediaState.deleteFailed", { message: shown }));
       const en = await page("a", "en");
       expect(en).toContain(translate("en", "mediaState.deleteFailed", { message: translate("en", "mediaError.stillUsed") }));
       expect(en).not.toContain("diffusion");

@@ -8,8 +8,9 @@
 // connus et compréhensibles ; tous les autres sont remplacés par un message
 // générique. Le détail reste disponible pour l'équipe Tevee (`technical`).
 import "server-only";
-import { startsWithText, TextMap, translate, translateRef, type Locale, type MessageKey } from "@/i18n";
+import { endsWithText, startsWithText, TextMap, translate, translateRef, type Locale, type MessageKey } from "@/i18n";
 import { AccessDeniedError, ValidationError, type AccessContext, type Job, type Media } from "@/server/auth";
+import { MEDIA_IN_USE_ENDING } from "./delete";
 import { MOV_NEEDS_CONVERSION, SERVER_FULL_VIDEO, SERVER_PROCESSING_ERROR } from "./formats";
 import { assertMediaId, defaultMediaDeps, type MediaServiceDeps } from "./import";
 import { lstat } from "node:fs/promises";
@@ -104,14 +105,44 @@ const FORMER_TEXTS = new TextMap<MessageKey>([
   ],
 ]);
 
+/** Début du refus « média encore utilisé » (`mediaInUseText`, src/server/media/delete.ts). */
+const STILL_USED_PREFIX = "Ce média est encore utilisé\u00a0: ";
+
 /**
  * Messages lisibles dont la suite varie (durée, liste d'endroits en français),
  * reconnus par leur début → même sens sans le détail, pour une autre langue.
  */
 const READABLE_PREFIXES = [
   ["La vidéo est trop longue à préparer (", "mediaError.videoTooLong"],
-  ["Ce média est encore utilisé\u00a0: ", "mediaError.stillUsed"],
+  [STILL_USED_PREFIX, "mediaError.stillUsed"],
 ] as const satisfies readonly (readonly [string, MessageKey])[];
+
+/**
+ * T161 : fins des anciens refus « Ce média est encore utilisé : <endroits>… »
+ * enregistrés en base (tâche `delete_media` en échec), mot pour mot. Elles
+ * disaient qu'un média d'une diffusion express ne peut jamais être supprimé,
+ * ce qui n'est plus vrai depuis T112 (décision de Mehdi du 2026-12-25) : elles
+ * sont montrées avec la fin actuelle (`MEDIA_IN_USE_ENDING`), la liste des
+ * endroits restant telle qu'elle a été écrite. La fin d'avant T39 (« Retirez-le
+ * d'abord de ces endroits. ») reste vraie : inchangée.
+ */
+const FORMER_STILL_USED_ENDINGS = [
+  // T39 (avant T40), écrite alors avec une espace ordinaire avant « ; » (reconnue à la sorte d'espace près).
+  ". Retirez-le d'abord des écrans et des campagnes\u00a0; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
+  // T40 (avant T112).
+  ". Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.",
+];
+
+/**
+ * Refus « média encore utilisé » avec une ancienne fin : même début et mêmes
+ * endroits, fin actuelle (à la sorte d'espace près, T100a). Tout autre texte :
+ * inchangé.
+ */
+function withCurrentStillUsedEnding(text: string): string {
+  if (!startsWithText(text, STILL_USED_PREFIX)) return text;
+  const former = FORMER_STILL_USED_ENDINGS.find((ending) => endsWithText(text, ending));
+  return former === undefined ? text : `${text.slice(0, text.length - former.length)}${MEDIA_IN_USE_ENDING}`;
+}
 
 /** Clé d'un message média français connu, ou undefined. */
 export function knownMediaMessageKey(frenchText: string): MessageKey | undefined {
@@ -123,7 +154,8 @@ export function knownMediaMessageKey(frenchText: string): MessageKey | undefined
 }
 
 /**
- * Texte d'un message média dans la langue demandée. Français : inchangé.
+ * Texte d'un message média dans la langue demandée. Français : inchangé (un
+ * ancien refus lu en base passe d'abord par `clientMessageForJob`, T161).
  * Autre langue : message connu (même avec une durée ou une liste d'endroits,
  * T39) → traduit ; message inconnu → message générique du contexte
  * (`fallback` : échec d'envoi par défaut, échec de suppression pour une
@@ -154,7 +186,7 @@ const READABLE_EXACT = new TextMap<true>(
 
 /** Message d'une tâche en échec, lisible par le commerçant. */
 export function clientMessageForJob(job: Pick<Job, "type" | "error">): string {
-  const error = job.error?.trim() ?? "";
+  const error = withCurrentStillUsedEnding(job.error?.trim() ?? "");
   if (READABLE_EXACT.has(error) || READABLE_PREFIXES.some(([prefix]) => startsWithText(error, prefix))) return error;
   // Tâche en échec avant T39 : texte actuel plutôt que l'ancien.
   const former = FORMER_TEXTS.get(error);
