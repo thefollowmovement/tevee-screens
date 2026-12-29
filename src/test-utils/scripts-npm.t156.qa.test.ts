@@ -22,7 +22,7 @@ function resolutionParNode(dossier: string, options: string[]): string {
   const r = spawnSync(process.execPath, [...options, "--input-type=module", "-e", "process.stdout.write(import.meta.resolve('tsx'))"], {
     cwd: dossier,
     encoding: "utf8",
-    env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" },
+    env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", NODE_ENV: "test" },
   });
   expect(r.status, r.stderr).toBe(0);
   return r.stdout;
@@ -52,7 +52,7 @@ describe("QA T156 : chargeurTsx(), le module que `--import tsx` charge", () => {
     const dossier = mkdtempSync(path.join(os.tmpdir(), "tevee-t156-qa-"));
     temporaires.push(dossier);
     writeFileSync(path.join(dossier, "essai.ts"), "const n: number = 41;\nconsole.log(`essai ${n + 1}`);\n");
-    const env = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" };
+    const env = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", NODE_ENV: "test" as const };
 
     const avec = spawnSync(process.execPath, ["--conditions=react-server", "--import", chargeurTsx(), "essai.ts"], { cwd: dossier, encoding: "utf8", env });
     expect(avec.status, avec.stderr).toBe(0);
