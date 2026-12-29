@@ -44,11 +44,13 @@ import {
   clients,
   expressBroadcasts,
   expressBroadcastScreens,
+  invitations,
   jobs,
   media,
   restaurants,
   screenItems,
   screens,
+  serviceState,
   sessions,
   userRestaurants,
   users,
@@ -133,6 +135,11 @@ const NAMES = {
   campaign: "Campaign 1",
   oldCampaign: "Campaign 0",
   campaignB: "Campaign B",
+  // Équipe Tevee (T152b) : autres membres de l'équipe.
+  teamActive: "Member A",
+  teamInvited: "Member B",
+  teamOff: "Member C",
+  teamFailed: "Member D",
 };
 
 let f: AuthFixture;
@@ -184,6 +191,7 @@ beforeEach(async () => {
   await db.delete(screens);
   await db.delete(media);
   await db.delete(restaurants);
+  await db.delete(invitations);
   await db
     .delete(users)
     .where(notInArray(users.id, [f.ids.admin, f.ids.userA, f.ids.userB]));
@@ -620,6 +628,77 @@ async function renderInvitationPanel(
 }
 
 /**
+ * Équipe Tevee (T152b) : autres membres (actif avec mot de passe, invité en
+ * attente, désactivé, invitation en échec), créés par le moteur de la page
+ * une seule fois par test, puis la page rendue avec l'envoi d'e-mails réglé
+ * (« on »), non réglé (« off ») ou pas encore connu ; le réglage d'avant est
+ * remis après le rendu.
+ */
+async function renderTeamPage(
+  email: "on" | "off" | "unknown",
+  searchParams: (off: string) => Search = () => ({}),
+): Promise<Rendered> {
+  const { db } = f.handle;
+  const before = await db.select().from(serviceState);
+  const setEmail = async (enabled: boolean | null) => {
+    await db.delete(serviceState);
+    if (enabled !== null)
+      await db.insert(serviceState).values({ id: 1, emailEnabled: enabled });
+  };
+  try {
+    const [seeded] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, "member-c@example.com"));
+    let off = seeded?.id ?? "";
+    if (!seeded) {
+      const { getAuthService, getTeamService } = await import(
+        "@/server/auth/next"
+      );
+      const { ctx } = (await getAuthService().getSession(state.headers))!;
+      const team = getTeamService();
+      await setEmail(true);
+      await team.createMemberWithInitialPassword(ctx, {
+        name: NAMES.teamActive,
+        email: "member-a@example.com",
+      });
+      await team.inviteMember(ctx, {
+        name: NAMES.teamInvited,
+        email: "member-b@example.com",
+      });
+      off = (
+        await team.createMemberWithInitialPassword(ctx, {
+          name: NAMES.teamOff,
+          email: "member-c@example.com",
+        })
+      ).user.id;
+      await team.deactivateMember(ctx, { userId: off });
+      const failed = await team.inviteMember(ctx, {
+        name: NAMES.teamFailed,
+        email: "member-d@example.com",
+      });
+      await db
+        .update(invitations)
+        .set({
+          emailStatus: "failed",
+          emailAttempts: 3,
+          emailLastError: "SMTP timeout",
+        })
+        .where(eq(invitations.id, failed.invitationId));
+    }
+    await setEmail(email === "unknown" ? null : email === "on");
+    return await renderPage(
+      () => import("./admin/equipe/page"),
+      {},
+      searchParams(off),
+    );
+  } finally {
+    await db.delete(serviceState);
+    if (before.length > 0) await db.insert(serviceState).values(before);
+  }
+}
+
+/**
  * Chaque route de src/app (dossier relatif, sans « page.tsx ») → ses rendus.
  * `who` : les personnes qui voient la page ; une page ajoutée sans entrée ici
  * fait échouer le test de couverture.
@@ -875,6 +954,32 @@ const ROUTES: Record<
       },
     ],
   },
+  "admin/equipe": {
+    who: ["admin"],
+    variants: () => [
+      { name: "admin equipe", render: () => renderTeamPage("on") },
+      {
+        name: "admin equipe membre desactive",
+        render: () =>
+          renderTeamPage("on", (off) => ({
+            resultat: "desactive",
+            compte: off,
+          })),
+      },
+      {
+        name: "admin equipe erreur",
+        render: () => renderTeamPage("on", () => ({ erreur: "dernier" })),
+      },
+      {
+        name: "admin equipe envoi non regle",
+        render: () => renderTeamPage("off"),
+      },
+      {
+        name: "admin equipe envoi inconnu",
+        render: () => renderTeamPage("unknown"),
+      },
+    ],
+  },
   "admin/journal": {
     who: ["admin"],
     variants: () => [
@@ -1120,6 +1225,61 @@ describe("T16c2 : personne réglée en anglais — aucune trace de français", (
     const layout = await render(async () => Layout({ children: "x" } as never));
     expect(frenchFound(shownText(layout))).toEqual([]);
     expect(shownText(layout)).toContain(en["language.legend"]);
+  });
+
+  it("page Équipe Tevee (T152b) : membres actif, invité, désactivé, invitation en échec, envoi d'e-mails réglé ou non, en anglais puis en français", async () => {
+    const shown = (rendered: { name: string; page: Rendered }[], name: string) =>
+      shownText(rendered.find((r) => r.name === name)!.page.html);
+    const team = (await renderAll(["admin"], "en")).filter(
+      (r) => r.route === "admin/equipe",
+    );
+    expect(team.map((r) => r.name)).toHaveLength(5);
+    expectEnglish(team);
+    const main = shown(team, "admin equipe");
+    for (const name of [
+      NAMES.admin,
+      NAMES.teamActive,
+      NAMES.teamInvited,
+      NAMES.teamOff,
+      NAMES.teamFailed,
+    ])
+      expect(main, name).toContain(name);
+    for (const key of [
+      "admin.team.title",
+      "admin.team.you",
+      "admin.team.selfNote",
+      "admin.team.inactive",
+      "admin.team.reactivate",
+      "admin.team.deactivate",
+      "admin.invitation.state.echec",
+      "admin.team.invitationNone",
+      "admin.team.new.invite",
+    ] as const)
+      expect(main, key).toContain(adminEn[key]);
+    expect(main).toContain("Reason: SMTP timeout");
+    expect(shown(team, "admin equipe membre desactive")).toContain(
+      `${NAMES.teamOff} is deactivated`,
+    );
+    expect(shown(team, "admin equipe erreur")).toContain(
+      adminEn["admin.error.teamLastActiveAdmin"],
+    );
+    const off = shown(team, "admin equipe envoi non regle");
+    expect(off).toContain(adminEn["admin.team.emailOff"]);
+    expect(off).toContain(adminEn["admin.team.resendEmailOff"]);
+    expect(shown(team, "admin equipe envoi inconnu")).toContain(
+      adminEn["admin.team.emailUnknown"],
+    );
+
+    // Même page pour un admin réglé en français : textes français, bien repérés.
+    await becomes("admin", "fr");
+    for (const variant of ROUTES["admin/equipe"]!.variants()) {
+      const page = await variant.render();
+      expect(page.title, variant.name).toBe(adminFr["admin.meta.team"]);
+      expect(shownText(page.html), variant.name).toContain(
+        adminFr["admin.team.title"],
+      );
+      expect(frenchFound(shownText(page.html)), variant.name).not.toEqual([]);
+    }
   });
 
   it("pages publiques : connexion et lien d'invitation (langue choisie avant de se connecter, dans le cookie)", async () => {

@@ -17,6 +17,7 @@ const ADMIN_MENU_KEYS: readonly { href: string; key: MessageKey; exact?: boolean
   { href: "/admin/clients", key: "nav.admin.clients" },
   { href: "/admin/ecarts", key: "nav.admin.drifts" },
   { href: "/admin/journal", key: "nav.admin.log" },
+  { href: "/admin/equipe", key: "nav.admin.team" },
 ];
 
 function menu(keys: typeof CLIENT_MENU_KEYS, locale: Locale): readonly NavItem[] {
