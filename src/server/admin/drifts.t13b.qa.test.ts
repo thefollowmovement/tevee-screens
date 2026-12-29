@@ -193,22 +193,22 @@ describe("QA T13b — alertes créées avant T13b et détails forgés", () => {
 
   it("nom avec HTML ou guillemets : repris tel quel en texte (l'échappement est fait au rendu)", () => {
     expect(reconcileDriftText({ kind: "widget_missing", mediaName: "<script>alert(1)</script>.jpg" })).toBe(
-      "Le média « <script>alert(1)</script>.jpg » publié manque dans la playlist.",
+      "Le média «\u00a0<script>alert(1)</script>.jpg\u00a0» publié manque dans la playlist.",
     );
     expect(reconcileDriftText({ kind: "campaign_event_missing", campaignName: "Soldes « été » & co" })).toBe(
-      "La campagne « Soldes « été » & co » est active mais son passage sur l'écran manque dans le planning.",
+      "La campagne «\u00a0Soldes « été » & co\u00a0» est active mais son passage sur l'écran manque dans le planning.",
     );
   });
 
   it("compte partiel incohérent ou forgé : pas de « (x sur y) » absurde", () => {
     expect(reconcileDriftText({ kind: "widget_missing", mediaName: "A.jpg", missing: 2, expectedCount: 3 })).toBe(
-      "Le média « A.jpg » publié manque dans la playlist (2 sur 3).",
+      "Le média «\u00a0A.jpg\u00a0» publié manque dans la playlist (2 sur 3).",
     );
     expect(reconcileDriftText({ kind: "widget_missing", mediaName: "A.jpg", missing: "2", expectedCount: "3" })).toBe(
-      "Le média « A.jpg » publié manque dans la playlist.",
+      "Le média «\u00a0A.jpg\u00a0» publié manque dans la playlist.",
     );
     expect(reconcileDriftText({ kind: "widget_missing", mediaName: "A.jpg", missing: 1, expectedCount: 1 })).toBe(
-      "Le média « A.jpg » publié manque dans la playlist.",
+      "Le média «\u00a0A.jpg\u00a0» publié manque dans la playlist.",
     );
   });
 
@@ -264,6 +264,8 @@ describe("QA T13b — résultat de revérification jamais annoncé avant la fin"
     const v = reconcileCheckView(
       job({ screenId: "s1", status, payload: { screenId: "s1", result: { outcome: "checked", drifts: 0 } } }),
       now,
+      "fr",
+      { showCampaigns: true },
     );
     expect(v.active).toBe(true);
     expect(v.text).not.toMatch(/Revérifié|aucun écart|reportée|non faite/);
@@ -281,6 +283,8 @@ describe("QA T13b — résultat de revérification jamais annoncé avant la fin"
       const v = reconcileCheckView(
         job({ screenId: "s1", status: "succeeded", payload: { screenId: "s1", result }, finishedAt: ago(1) }),
         now,
+        "fr",
+        { showCampaigns: true },
       );
       expect(v.state).toBe("done");
       // Fin à 12:32 UTC = 13:32 à Paris.

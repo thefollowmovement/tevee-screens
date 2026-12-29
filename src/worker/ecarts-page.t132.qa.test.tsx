@@ -103,7 +103,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const exactly = (head: string, tail: string) => new RegExp(`${head}${esc(tail)}$`);
 
 const frStopped = (name: string) =>
-  `La campagne « ${name} » n'est plus prévue sur cet écran, mais sa dernière mise à jour a échoué${NB}: elle passe peut-être encore.`;
+  `La campagne «\u00a0${name}\u00a0» n'est plus prévue sur cet écran, mais sa dernière mise à jour a échoué${NB}: elle passe peut-être encore.`;
 const enStopped = (name: string) =>
   `Campaign “${name}” is no longer scheduled on this screen, but its last update failed: it may still be showing.`;
 
@@ -533,12 +533,12 @@ describe("QA T132 — nouveau texte autour de minuit et des changements d'heure 
 
   it("fini à 23:59 à Paris la veille du passage à l'heure d'été, lu après 03:00 : « hier à 23:59 »", () => {
     // 28/03/2026 23:59 Paris (UTC+1) = 22:59 UTC ; lu le 29/03 à 10:00 Paris (UTC+2) = 08:00 UTC.
-    const v = reconcileCheckView(job(partial, new Date("2026-03-28T22:59:00Z")), new Date("2026-03-29T08:00:00Z"), "fr");
+    const v = reconcileCheckView(job(partial, new Date("2026-03-28T22:59:00Z")), new Date("2026-03-29T08:00:00Z"), "fr", { showCampaigns: true });
     expect(v.state).toBe("partial");
     expect(v.text).toBe(
       `Revérifié hier à 23:59${NB}: ${FR_SENTENCE} 2 écarts toujours présents. ${frStopped("Brunch")}`,
     );
-    const e = reconcileCheckView(job(partial, new Date("2026-03-28T22:59:00Z")), new Date("2026-03-29T08:00:00Z"), "en");
+    const e = reconcileCheckView(job(partial, new Date("2026-03-28T22:59:00Z")), new Date("2026-03-29T08:00:00Z"), "en", { showCampaigns: true });
     expect(e.text).toBe(`Checked again yesterday at 11:59${NB}PM: ${EN_SENTENCE} 2 differences still there. ${enStopped("Brunch")}`);
   });
 
@@ -548,6 +548,7 @@ describe("QA T132 — nouveau texte autour de minuit et des changements d'heure 
       job({ outcome: "checked", drifts: 0, partial: true }, new Date("2026-10-25T01:30:00Z")),
       new Date("2026-10-25T09:00:00Z"),
       "fr",
+      { showCampaigns: true },
     );
     expect(v.text).toBe(`Revérifié à 02:30${NB}: ${FR_SENTENCE} ${FR_CLEAN_REST}`);
   });
@@ -557,6 +558,7 @@ describe("QA T132 — nouveau texte autour de minuit et des changements d'heure 
       job({ outcome: "checked", drifts: 1, partial: true }, new Date("2026-12-24T23:00:00Z")),
       new Date("2026-12-27T10:00:00Z"),
       "fr",
+      { showCampaigns: true },
     );
     expect(v.text).toMatch(new RegExp(`^Revérifié le .+ à 00:00${NB}: ${esc(FR_SENTENCE)} 1 écart toujours présent\\.$`));
   });

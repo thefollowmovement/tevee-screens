@@ -145,9 +145,9 @@ async function reverify(screenId = b.ids.screen1) {
   const now = b.deps.now();
   return {
     result: parseReconcileResult(done!.payload),
-    state: reconcileCheckView(done!, now).state,
-    fr: reconcileCheckView(done!, now, "fr").text,
-    en: reconcileCheckView(done!, now, "en").text,
+    state: reconcileCheckView(done!, now, "fr", { showCampaigns: true }).state,
+    fr: reconcileCheckView(done!, now, "fr", { showCampaigns: true }).text,
+    en: reconcileCheckView(done!, now, "en", { showCampaigns: true }).text,
   };
 }
 
@@ -161,7 +161,7 @@ const PARTIAL = { outcome: "checked", drifts: 0, partial: true };
 const named = (...names: string[]) => ({ ...PARTIAL, campaigns: names });
 
 const FR_ONE = (name: string) =>
-  `La campagne « ${name} » n'est plus prévue sur cet écran, mais sa dernière mise à jour a échoué\u00a0: elle passe peut-être encore.`;
+  `La campagne «\u00a0${name}\u00a0» n'est plus prévue sur cet écran, mais sa dernière mise à jour a échoué\u00a0: elle passe peut-être encore.`;
 const EN_ONE = (name: string) =>
   `Campaign “${name}” is no longer scheduled on this screen, but its last update failed: it may still be showing.`;
 
@@ -265,7 +265,7 @@ describe("textes FR et EN", () => {
     expect(two.result).toEqual(named("Brunch", "Happy hour"));
     expect(
       two.fr.endsWith(
-        " Les campagnes « Brunch », « Happy hour » ne sont plus prévues sur cet écran, mais leur dernière mise à jour a échoué\u00a0: elles passent peut-être encore.",
+        " Les campagnes «\u00a0Brunch\u00a0», «\u00a0Happy hour\u00a0» ne sont plus prévues sur cet écran, mais leur dernière mise à jour a échoué\u00a0: elles passent peut-être encore.",
       ),
     ).toBe(true);
     expect(
@@ -314,9 +314,9 @@ describe("isolation des clients", () => {
     // Page « Écarts avec Xibo » (équipe Tevee) : chaque carte d'écran garde les noms de son client.
     const page = await loadDriftsPage(b.ctx.admin, b.deps.now(), { data });
     const card = (screenId: string) => page.groups.find((g) => g.screenId === screenId)!;
-    expect(card(b.ids.screen1).check!.text).toContain("« Happy hour »");
+    expect(card(b.ids.screen1).check!.text).toContain("«\u00a0Happy hour\u00a0»");
     expect(card(b.ids.screen1).check!.text).not.toContain("Croissants");
-    expect(card(b.ids.screen2).check!.text).toContain("« Croissants »");
+    expect(card(b.ids.screen2).check!.text).toContain("«\u00a0Croissants\u00a0»");
     expect(card(b.ids.screen2).check!.text).not.toContain("Happy hour");
     expect(page.incomplete).toBe(true);
   });
@@ -329,7 +329,7 @@ describe("écran libéré ou réattribué : jamais les noms de l'ancien client",
     expect((await reverify()).result).toEqual(named("Happy hour"));
     const card = async (locale: "fr" | "en") =>
       (await loadDriftsPage(b.ctx.admin, b.deps.now(), { data, locale })).groups.find((g) => g.screenId === b.ids.screen1);
-    expect((await card("fr"))!.check!.text).toContain("« Happy hour »");
+    expect((await card("fr"))!.check!.text).toContain("«\u00a0Happy hour\u00a0»");
     expect((await card("en"))!.check!.text).toContain("“Happy hour”");
 
     // Écran libéré (sans client) : la dernière vérification reste affichée, sans nom.

@@ -854,16 +854,16 @@ describe("T16c1 QA : textes de l'équipe Tevee hors pages", () => {
       finishedAt: new Date("2026-03-28T22:30:00Z"),
       updatedAt: now,
     };
-    expect(reconcileCheckView(job, now, "en").text).toBe("Checked again yesterday at 11:30\u00a0PM: 1 difference still there.");
-    expect(reconcileCheckView(job, now, "fr").text).toBe("Revérifié hier à 23:30\u00a0: 1 écart toujours présent.");
+    expect(reconcileCheckView(job, now, "en", { showCampaigns: true }).text).toBe("Checked again yesterday at 11:30\u00a0PM: 1 difference still there.");
+    expect(reconcileCheckView(job, now, "fr", { showCampaigns: true }).text).toBe("Revérifié hier à 23:30\u00a0: 1 écart toujours présent.");
     // Juste après le saut (03:00 d'été) : même jour.
     const same = { ...job, finishedAt: new Date("2026-03-29T01:00:00Z") };
-    expect(reconcileCheckView(same, now, "en").text).toBe("Checked again at 3:00\u00a0AM: 1 difference still there.");
-    expect(reconcileCheckView(same, now, "fr").text).toBe("Revérifié à 03:00\u00a0: 1 écart toujours présent.");
+    expect(reconcileCheckView(same, now, "en", { showCampaigns: true }).text).toBe("Checked again at 3:00\u00a0AM: 1 difference still there.");
+    expect(reconcileCheckView(same, now, "fr", { showCampaigns: true }).text).toBe("Revérifié à 03:00\u00a0: 1 écart toujours présent.");
     // Échec sans raison (espaces) : message Xibo, dans chaque langue.
     const failed = { ...job, status: "failed" as const, error: "   " };
-    expect(reconcileCheckView(failed, now, "en").text).toBe(adminEn["admin.check.xiboFailed"]);
-    expect(reconcileCheckView(failed, now, "fr").text).toBe(
+    expect(reconcileCheckView(failed, now, "en", { showCampaigns: true }).text).toBe(adminEn["admin.check.xiboFailed"]);
+    expect(reconcileCheckView(failed, now, "fr", { showCampaigns: true }).text).toBe(
       "Vérification impossible\u00a0: Xibo n'a pas répondu, réessayez dans quelques minutes.",
     );
   });

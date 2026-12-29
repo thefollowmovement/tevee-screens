@@ -145,9 +145,9 @@ async function reverify(screenId = b.ids.screen1) {
   const now = b.deps.now();
   return {
     result: parseReconcileResult(done!.payload),
-    state: reconcileCheckView(done!, now).state,
-    fr: reconcileCheckView(done!, now, "fr").text,
-    en: reconcileCheckView(done!, now, "en").text,
+    state: reconcileCheckView(done!, now, "fr", { showCampaigns: true }).state,
+    fr: reconcileCheckView(done!, now, "fr", { showCampaigns: true }).text,
+    en: reconcileCheckView(done!, now, "en", { showCampaigns: true }).text,
   };
 }
 
@@ -161,7 +161,7 @@ const PARTIAL = { outcome: "checked", drifts: 0, partial: true };
 const named = (...names: string[]) => ({ ...PARTIAL, campaigns: names });
 
 const FR_ONE = (name: string) =>
-  `La campagne « ${name} » n'est plus prévue sur cet écran, mais sa dernière mise à jour a échoué\u00a0: elle passe peut-être encore.`;
+  `La campagne «\u00a0${name}\u00a0» n'est plus prévue sur cet écran, mais sa dernière mise à jour a échoué\u00a0: elle passe peut-être encore.`;
 const EN_ONE = (name: string) =>
   `Campaign “${name}” is no longer scheduled on this screen, but its last update failed: it may still be showing.`;
 
@@ -378,7 +378,7 @@ describe("noms", () => {
     await b.handle.db.update(campaigns).set({ name: legacy }).where(eq(campaigns.id, id));
     const long = await reverify();
     expect(long.result).toEqual(named(legacy));
-    expect(long.fr).toContain(`« ${legacy} »`);
+    expect(long.fr).toContain(`«\u00a0${legacy}\u00a0»`);
   });
 
   it("nom vide ou fait d'espaces (ancienne donnée) : « partielle » sans phrase vide, les autres noms restent", async () => {
@@ -388,7 +388,7 @@ describe("noms", () => {
     const alone = await reverify();
     expect(alone.result).toEqual(PARTIAL);
     expect(alone.state).toBe("partial");
-    expect(alone.fr).not.toContain("« »");
+    expect(alone.fr).not.toMatch(/«\s*»/);
     // T132 : la phrase « partielle » cite « mise à jour d'une campagne » ; aucune
     // phrase de campagne arrêtée après elle (texte exact jusqu'au bout).
     expect(alone.fr).toMatch(/^Revérifié .+\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication ou mise à jour d'une campagne en échec, ou élément manquant\)\. Aucun écart sur la partie comparée\.$/);
@@ -409,7 +409,7 @@ describe("noms", () => {
     await pauseFails(second);
     const check = await reverify();
     expect(check.result).toEqual(named("Soldes"));
-    expect(check.fr.split("« Soldes »")).toHaveLength(2);
+    expect(check.fr.split("«\u00a0Soldes\u00a0»")).toHaveLength(2);
   });
 });
 
@@ -464,7 +464,7 @@ describe("ancien résultat en base, lecture prudente", () => {
     updatedAt: new Date(Date.now() - 5 * MINUTE),
   });
   const view = (result: unknown, locale: "fr" | "en" = "fr") =>
-    reconcileCheckView(job(result) as Parameters<typeof reconcileCheckView>[0], new Date(), locale);
+    reconcileCheckView(job(result) as Parameters<typeof reconcileCheckView>[0], new Date(), locale, { showCampaigns: true });
 
   it("sans le champ `campaigns` : partielle d'avant, texte d'avant", () => {
     const old = { outcome: "checked", drifts: 0, partial: true };

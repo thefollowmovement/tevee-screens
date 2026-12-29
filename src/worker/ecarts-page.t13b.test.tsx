@@ -232,7 +232,7 @@ describe("page « Écarts avec Xibo »", () => {
     expect(first).toContain("L'événement « toujours » de l'écran a disparu");
     expect(second).toContain("Vitrine");
     expect(second).toContain("Le Comptoir");
-    expect(second).toContain("Le média « Promo.jpg » publié manque dans la playlist.");
+    expect(second).toContain("Le média «\u00a0Promo.jpg\u00a0» publié manque dans la playlist.");
     expect(second).toContain("Un événement inconnu de Tevee est programmé sur l'écran.");
     expect(second).not.toContain("Critique");
     expect(second.match(/Avertissement/g)).toHaveLength(2);
