@@ -4,12 +4,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuthFixture, EMAILS, type AuthFixture } from "@/server/auth/auth-test-helpers";
-import { auditLog, clients, emailChangeNotices, invitations, serviceState, sessions, users } from "@/server/db/schema";
+import { accounts, auditLog, clients, emailChangeNotices, invitations, serviceState, sessions, users } from "@/server/db/schema";
 import type { TeamMemberFormState, TeamResendState } from "./actions";
 
 const state = vi.hoisted(() => ({ headers: new Headers(), handle: undefined as unknown, revalidated: [] as string[] }));
@@ -331,5 +331,119 @@ describe("T152b QA — anglais", () => {
     const html = await page({ erreur: "soi-meme", compte: f.ids.admin });
     expect(html).toContain("You cannot deactivate your own account");
     expect(html).not.toMatch(/Désactiver|Renvoyer l'invitation|Équipe Tevee<\/h1>/);
+  });
+
+  it("tour 2 — réactiver un compte déjà actif, admin en anglais : « was already active », sans français", async () => {
+    const bob = await secondMember();
+    await f.handle.db.update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
+    await as("admin");
+    expect(await reactivate(bob.id)).toBe(`/admin/equipe?resultat=deja-actif&compte=${bob.id}`);
+    const html = await page({ resultat: "deja-actif", compte: bob.id });
+    expect(html).toContain("Bob Équipe was already active.");
+    expect(html).not.toMatch(/était déjà actif|role="alert"/);
+  });
+});
+
+/** Le temps de `run`, l'admin connecté ne peut plus se reconnecter (mot de passe retiré, session gardée). */
+async function withoutAdminPassword(run: () => Promise<void>) {
+  const { db } = f.handle;
+  const own = and(eq(accounts.providerId, "credential"), eq(accounts.accountId, f.ids.admin));
+  const [row] = await db.select({ password: accounts.password }).from(accounts).where(own);
+  expect(row?.password, "mot de passe de l'admin de test").toBeTruthy();
+  await db.update(accounts).set({ password: null }).where(own);
+  try {
+    await run();
+  } finally {
+    await db.update(accounts).set({ password: row!.password }).where(own);
+  }
+}
+
+describe("T152b QA tour 2 — adresse de retour (`compte=`)", () => {
+  it("identifiant de bonne forme d'un compte client : refusé, compte client inchangé, page sans son nom ni message de réussite", async () => {
+    await as("admin");
+    const [a] = await f.handle.db.select().from(users).where(eq(users.id, f.ids.userA));
+    const back = await deactivate(f.ids.userA);
+    expect(back).toMatch(/^\/admin\/equipe\?erreur=(introuvable|refuse)&compte=/);
+    expect((await userByEmail(EMAILS.a))!.active).toBe(true);
+    expect(await f.handle.db.select().from(auditLog).where(eq(auditLog.action, "team.deactivate"))).toEqual([]);
+    const query = Object.fromEntries(new URL(String(back), "http://localhost").searchParams);
+    const html = await page(query);
+    expect(html).not.toContain(a!.name);
+    expect(html).not.toContain(a!.email);
+    expect(html).not.toContain('role="status"');
+    // Même compte client avec un « résultat » forgé : aucun message, aucun nom.
+    for (const resultat of ["deja-actif", "reactive", "deja-desactive"]) {
+      const forged = await page({ resultat, compte: f.ids.userA });
+      expect(forged).not.toContain(a!.name);
+      expect(forged).not.toContain('role="status"');
+    }
+  });
+
+  it("limite de forme : 128 caractères gardés dans l'adresse, 129 retirés", async () => {
+    await as("admin");
+    const ok = "x".repeat(128);
+    expect(await deactivate(ok)).toBe(`/admin/equipe?erreur=introuvable&compte=${ok}`);
+    expect(await reactivate("x".repeat(129))).toBe("/admin/equipe?erreur=introuvable");
+  });
+
+  it("identifiant qui contient « &resultat=… » : encodé, aucun paramètre ajouté à l'adresse", async () => {
+    await as("admin");
+    const back = String(await deactivate(`${f.ids.admin}&resultat=desactive`));
+    const params = new URL(back, "http://localhost").searchParams;
+    expect(params.getAll("resultat")).toEqual([]);
+    expect(params.get("erreur")).toBe("introuvable");
+    expect(params.get("compte")).toBe(`${f.ids.admin}&resultat=desactive`);
+    expect((await userByEmail(EMAILS.admin))!.active).toBe(true);
+  });
+
+  it("`compte=` invalide passé directement dans l'adresse de la page : rendu normal, aucun message inventé", async () => {
+    await as("admin");
+    const nul = String.fromCharCode(0);
+    for (const compte of ["", "x".repeat(300), `a${nul}b`, '"><script>alert(1)</script>', "../admin", f.ids.admin.toUpperCase()]) {
+      const html = await page({ resultat: "desactive", compte });
+      expect(html, JSON.stringify(compte)).toContain("Équipe Tevee</h1>");
+      expect(html).not.toContain('role="status"');
+      expect(html).not.toContain("<script>alert(1)");
+    }
+    // Paramètre répété (tableau) : ignoré, même s'il contient un vrai membre.
+    const html = await page({ resultat: "deja-actif", compte: [f.ids.admin, f.ids.admin] } as never);
+    expect(html).not.toContain('role="status"');
+    // Avec un vrai membre : le message apparaît (le test ci-dessus n'est pas vide de sens).
+    expect(await page({ resultat: "deja-actif", compte: f.ids.admin })).toContain('role="status"');
+  });
+});
+
+describe("T152b QA tour 2 — dernier compte actif et réactivation", () => {
+  it("dernier compte actif : refusé ; réactiver un autre membre qui peut se connecter le rend désactivable", async () => {
+    const bob = await secondMember();
+    const carol = await secondMember();
+    await as("admin");
+    expect(await deactivate(carol.id)).toBe(`/admin/equipe?resultat=desactive&compte=${carol.id}`);
+    await withoutAdminPassword(async () => {
+      expect(await deactivate(bob.id)).toBe(`/admin/equipe?erreur=dernier&compte=${bob.id}`);
+      expect((await userByEmail(bob.email))!.active).toBe(true);
+      // Réactiver un compte désactivé n'est jamais bloqué par la règle du dernier compte.
+      expect(await reactivate(carol.id)).toBe(`/admin/equipe?resultat=reactive&compte=${carol.id}`);
+      expect((await userByEmail(carol.email))!.active).toBe(true);
+      // Carol peut se connecter : Bob n'est plus le dernier.
+      expect(cardOf(await page(), bob.id)).toContain("Désactiver");
+      expect(await deactivate(bob.id)).toBe(`/admin/equipe?resultat=desactive&compte=${bob.id}`);
+      // Puis Carol devient la dernière : refusée à son tour.
+      expect(await deactivate(carol.id)).toBe(`/admin/equipe?erreur=dernier&compte=${carol.id}`);
+      expect((await userByEmail(carol.email))!.active).toBe(true);
+    });
+  });
+
+  it("dernier compte actif, admin en anglais : message d'erreur en anglais", async () => {
+    const bob = await secondMember();
+    await f.handle.db.update(users).set({ locale: "en" }).where(eq(users.id, f.ids.admin));
+    await as("admin");
+    await withoutAdminPassword(async () => {
+      expect(await deactivate(bob.id)).toBe(`/admin/equipe?erreur=dernier&compte=${bob.id}`);
+      const html = await page({ erreur: "dernier", compte: bob.id });
+      expect(html).toContain("This is the last active Tevee team account that can sign in");
+      expect(cardOf(html, bob.id)).toContain("Last active Tevee team account");
+      expect(html).not.toMatch(/dernier compte actif/i);
+    });
   });
 });
