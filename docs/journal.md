@@ -2,6 +2,32 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-29 21:05 — Session automatique
+- Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T166** (depuis « T117 — reprises ») et **T167** (depuis « T118 — reprises »), faits en parallèle.
+- Tickets fusionnés :
+  - **T166** (commit de fusion 65ef8f53, 1 tour) : petites reprises de la publication quand un client est désactivé pendant qu'elle tourne. Rien ne change pour une publication ordinaire d'un client actif.
+    1. Juste avant de dire à l'écran « va chercher ta nouvelle liste » (`collectNow`), on revérifie que le client est toujours actif. S'il vient d'être désactivé, l'écran n'est plus prévenu et la publication s'arrête « client désactivé » (avant, cet ordre pouvait encore partir).
+    2. Un client réactivé pendant une publication dont la liste ne contient que des images n'affiche plus un instant « préparation de la vidéo » pour rien : la liste part tout de suite. Avec une vidéo, rien ne change.
+    3. La vérification « la liste est-elle déjà dans Xibo ? » ne fabrique plus jamais de version longue de vidéo (elle cherche seulement une version déjà faite).
+    4. Documentation corrigée (ordre des limites, une phrase inexacte).
+    - Trois attentes d'un ancien test ont changé parce qu'elles décrivaient l'ancienne limite (« au plus un ordre à l'écran » devient « aucun ») : elles sont plus strictes, et le relecteur a confirmé qu'elles étaient imposées par le ticket.
+  - **T167** (commit de fusion dd272241, 1 tour) : petites reprises de la file des tâches. Rien ne change pour un passage ordinaire.
+    1. Quand deux « workers » se partagent une tâche (l'un reprend après que l'autre a été trop lent), l'ancien ne peut plus effacer la marque « vidéo à fabriquer » d'une diffusion express ou d'une campagne posée par le nouveau.
+    2. En plus : au dernier essai permis, une diffusion express n'est plus marquée « échouée » par un worker qui n'a plus la main sur la tâche ; c'est celui qui l'a reprise qui conclut (réussite ou échec, vérifié par la QA, sans boucle).
+    3. Documentation : limites de T118 écrites, une règle de T19a nuancée.
+  - Contrôles faits par moi avant les deux fusions : relecteur **approuvé** et QA **validée** pour chacun dès le tour 1 (T166 : 5 défauts glissés exprès, tous vus ; T167 : 3, tous vus) ; branche réunie avec `develop` (`integ/T166-T167`) : **toute la suite verte** (1 182 fichiers, 22 646 tests, avec le vrai ffmpeg, 86 minutes), lint (un seul avertissement, ancien), types et construction (`npm run build`) verts ; les deux fichiers de tests de la QA lancés à part sur l'arbre réuni (verts). L'arbre fusionné dans `develop` est identique à la branche réunie vérifiée.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) Points des remarques laissés sans ticket, écrits comme limites dans `docs/decisions.md` : nouvelle demande « Publier » identique pour un client désactivé dite « Envoyée » en échec (choix produit) ; widget sans numéro retiré à l'arrêt d'un écran (règle « contenu d'un autre client ») ; une nouvelle demande ne remet pas l'heure du prochain essai à maintenant (comportement ancien, risque).
+  - (Développeur, accepté par le relecteur) T166 : en cas d'arrêt avant l'ordre à l'écran, « ce qui est publié » est quand même enregistré, comme pour un écran hors ligne. T167 : le changement de `isFinal` ci-dessus. Écrit dans `docs/decisions.md` (sections T166 et T167).
+  - Remarques non bloquantes : nouvelles sections « T166 — reprises » et « T167 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : **nouveau** — client réactivé pendant une publication : c'est la liste *actuelle* qui part, même modifiée sans « Publier » (« T166 — reprises ») ; exiger un vrai `next.config` (T162) ; `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (« T152a — reprises ») ; liste blanche exacte des scripts de `package.json` (« T110 — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T166) Lancer une publication sur un écran, et la désactiver tout de suite après (fiche du client, « Désactiver ») : la page doit dire que la publication a été interrompue. Puis vérifier dans Xibo, à la prochaine connexion normale de l'écran (quelques minutes), s'il a quand même pris la nouvelle liste avant que l'arrêt des écrans ne passe : dites-moi ce que vous voyez.
+  2. (T166) Désactiver un client dont la liste ne contient que des images, lancer « Publier », puis le réactiver pendant la publication : la page ne doit jamais afficher « préparation de la vidéo », et l'écran doit montrer la liste.
+  3. (T167) Rien côté Xibo : ces cas ne se voient qu'avec deux workers lancés en même temps.
+- Prochain ticket : aucun « À faire » éligible ; la prochaine session transformera en ticket la plus ancienne section « reprises » non traitée (« T119 — reprises »).
+
 ## 2026-12-29 18:05 — Session automatique
 - Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T164** (depuis « T115 — reprises ») et **T165** (depuis « T116 — reprises »), faits en parallèle.
 - Tickets fusionnés :
