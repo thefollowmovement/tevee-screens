@@ -127,7 +127,14 @@ function centainesLibres(liste: readonly Script[], combien: number): string[] {
 }
 /** Centaines de médias de forme longue d'un script, nommées pour le message d'échec. */
 const centainesMedia = (t: string) => new Set([...valeurs(t, PLAGE_MEDIA_LONGUE)].map((c) => `centaine ${c}`));
-const ID_XIBO = /xibo[A-Za-z]*Id:\s*(\d+)/g;
+/**
+ * Valeur d'un identifiant Xibo écrite en chiffres, lue pour les centaines.
+ * Depuis T165, mêmes clés que `CONSTRUIT` (toute casse, commentaire ou
+ * guillemets avant le signe) et aussi après `=` (affectation) : tout nombre
+ * seul admis par `CONSTRUIT` est lu ici, sinon il échapperait au contrôle
+ * des centaines.
+ */
+const ID_XIBO = /[xX][iI][bB][oO][A-Za-z]*[iI][dD](?:[\s"'`\]]|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*(?![^\n]))*(?::|=(?![=>]))\s*(\d+)/g;
 const EMAIL = /["'`]([a-z0-9.+-]+@[a-z0-9.-]+)["'`]/gi;
 const IMAGE = /["'`]((?:screenshots|thumbnails)\/[^"'`]+)["'`]/g;
 /**
@@ -140,12 +147,30 @@ const IMAGE = /["'`]((?:screenshots|thumbnails)\/[^"'`]+)["'`]/g;
  * `null ?? 79000` sont donc signalés. La clé est reconnue aussi entre
  * guillemets, apostrophes, accents graves ou crochets, avec des blancs ou des
  * retours à la ligne entre la clé et les deux-points (`"xiboLayoutId":`,
- * `[ "xiboLayoutId" ]:`, `` [`xiboLayoutId`]: ``). Limites d'une lecture du
- * texte : un commentaire entre la clé et les deux-points, une propriété
- * abrégée (`{ xiboLayoutId }`), une clé construite par gabarit ou une
- * affectation (`o.xiboLayoutId = …`) ne sont pas vus.
+ * `[ "xiboLayoutId" ]:`, `` [`xiboLayoutId`]: ``).
+ * Depuis T165, l'expression voit aussi :
+ * - une **propriété abrégée** (`{ xiboLayoutId }`, `{ a, xiboLayoutId }`,
+ *   `{ xiboLayoutId, a }`) : la clé seule entre `{` ou `,` et `,` ou `}`,
+ *   toujours signalée (sa valeur est une variable) ;
+ * - un **commentaire** entre la clé et le signe (`xiboLayoutId /* x *\/ :`,
+ *   `xiboLayoutId // x` puis `:` à la ligne suivante) ;
+ * - une **affectation** (`row.xiboLayoutId = …`, `row["xiboLayoutId"] = …`),
+ *   avec les mêmes valeurs seules admises qu'après `:`, terminées aussi par
+ *   un point-virgule (`row.xiboLayoutId = 79000;`). Une affectation composée
+ *   (`+=`, `??=`, `||=`…) est toujours signalée. Les comparaisons (`==`,
+ *   `===`, `!=`, `<=`, `>=`) et les flèches (`=>`) ne sont pas des affectations ;
+ * - une **casse différente** de la clé (`xiboLayoutID`, `XIBOLAYOUTID`).
+ * Faux positifs prudents, gardés : une annotation de type (`xiboLayoutId:
+ * number;`), une déstructuration (`const { xiboLayoutId } = row`), une clé
+ * citée dans une liste (`f(a, xiboLayoutId, b)`, même dans un commentaire),
+ * une affectation sans point-virgule suivie d'une autre ligne. Limites d'une
+ * lecture du texte, non vues : une clé construite par gabarit
+ * (`` [`xibo${x}Id`] ``) ou par une variable (`row[cle] = …`), une recopie
+ * d'objet (`{ ...ligne }`, `Object.assign`), une méthode ou un accesseur
+ * (`get xiboLayoutId()`), une affectation après `!` (`row.xiboLayoutId! = …`).
+ * Une seule ligne : src/e2e-scripts.t116.qa.test.ts la relit telle quelle.
  */
-const CONSTRUIT = /xibo[A-Za-z]*Id[\s"'`\]]*:\s*(?!(?:\d+|null|b\.xiboEventId)\s*(?:[,}\]]|$))\S+/g;
+const CONSTRUIT = /[{,](?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*(?![^\n]))*[xX][iI][bB][oO][A-Za-z]*[iI][dD](?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*(?![^\n]))*(?=[,}])|[xX][iI][bB][oO][A-Za-z]*[iI][dD](?:[\s"'`\]]|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*(?![^\n]))*(?::\s*(?!(?:\d+|null|b\.xiboEventId)\s*(?:[,}\]]|$))|=(?![=>])\s*(?!(?:\d+|null|b\.xiboEventId)\s*(?:[,;}\]]|$))|(?:\*\*|<<|>>>?|&&|\|\||\?\?|[-+*\/%&|^])=\s*)\S+/g;
 const construits = (texte: string) => [...texte.matchAll(CONSTRUIT)].map((m) => m[0]);
 const centaines = (t: string) => new Set([...valeurs(t, ID_XIBO)].map((n) => String(Math.floor(Number(n) / 100))));
 
@@ -408,6 +433,149 @@ describe("scripts de données e2e (T14q) : aucun chevauchement entre clients à 
       "xiboEventId: b.xiboEventId }",
     ];
     for (const texte of admis) expect(construits(texte), texte).toEqual([]);
+  });
+
+  /** T165 : chaque cas refusé l'est une seule fois, chaque cas admis ne l'est pas, et un nombre admis est lu pour les centaines. */
+  function verifier(signales: string[], admis: [texte: string, nombre?: string][]) {
+    for (const texte of signales) expect(construits(texte), JSON.stringify(texte)).toHaveLength(1);
+    for (const [texte, nombre] of admis) {
+      expect(construits(texte), JSON.stringify(texte)).toEqual([]);
+      if (nombre !== undefined) expect([...valeurs(texte, ID_XIBO)], JSON.stringify(texte)).toEqual([nombre]);
+    }
+  }
+
+  it("contre-épreuve (T165) : un commentaire entre la clé et les deux-points ne cache pas un calcul", () => {
+    verifier(
+      [
+        "xiboLayoutId /* x */ : 1 + 2",
+        "xiboLayoutId // x\n : 1 + 2",
+        "xiboLayoutId /** doc */: c.xibo + 4,",
+        '"xiboLayoutId" /* x */ : 1 + 2,',
+        "xiboLayoutId /* a */ /* b */\n  // c\n  : 1 + 2,",
+        "xiboLayoutId // x\r\n : 1 + 2,",
+      ],
+      [
+        ["xiboLayoutId /* x */ : 79000,", "79000"],
+        ["xiboLayoutId // x\n : 79000,", "79000"],
+        ['{ "xiboLayoutId" /** doc */: 79000 }', "79000"],
+        ["xiboEventId /* recopie */ : b.xiboEventId,"],
+        // Un commentaire qui se ferme avant la clé suivante ne la relie pas à un autre signe.
+        ["xiboLayoutId /* a */, x /* b */ : 1 + 2"],
+      ],
+    );
+  });
+
+  it("contre-épreuve (T165) : une propriété abrégée est signalée, une clé avec sa valeur seule ne l'est pas", () => {
+    verifier(
+      [
+        "{ xiboLayoutId }",
+        "{ a, xiboLayoutId }",
+        "{ xiboLayoutId, a }",
+        "{a,xiboLayoutId,b}",
+        "{\n  a,\n  xiboLayoutId,\n}",
+        "{ a, /* x */ xiboLayoutId }",
+        "{ // x\n  xiboLayoutId }",
+        "{ a, XiboLayoutId }",
+      ],
+      [
+        ["{ xiboLayoutId: 79000 }", "79000"],
+        ["{ a, xiboLayoutId: 79000 }", "79000"],
+        ["{ xiboLayoutId: 79000, a }", "79000"],
+        ["{ a, xiboEventId: b.xiboEventId }"],
+        // Une recopie `b.xiboEventId` n'est pas une propriété abrégée.
+        ["[a, b.xiboEventId]"],
+        ["{ a, b: b.xiboEventId }"],
+      ],
+    );
+  });
+
+  it("contre-épreuve (T165) : une affectation est contrôlée comme `:`, une comparaison n'est pas une affectation", () => {
+    verifier(
+      [
+        "row.xiboLayoutId = 1 + 2",
+        "row.xiboLayoutId = 1 + 2;",
+        'row["xiboLayoutId"] = 1 + 2;',
+        "row['xiboLayoutId'] = c.xibo + 4;",
+        "row.xiboLayoutId=1+2;",
+        "row.xiboLayoutId = 79000\n  + 1;",
+        "row.xiboLayoutId /* x */ = 1 + 2;",
+        "row.xiboEventId = b.xiboEventId + 1;",
+        "row.xiboEventId = nullish;",
+        "xiboLayoutId = position;",
+        // Affectations composées : toujours un calcul.
+        "row.xiboLayoutId += 1;",
+        "row.xiboLayoutId -= 1;",
+        "row.xiboLayoutId *= 2;",
+        "row.xiboLayoutId /= 2;",
+        "row.xiboLayoutId **= 2;",
+        "row.xiboLayoutId <<= 1;",
+        "row.xiboLayoutId >>= 1;",
+        "row.xiboLayoutId >>>= 1;",
+        "row.xiboLayoutId ??= 79000;",
+        "row.xiboLayoutId ||= 79000;",
+        "row.xiboLayoutId &&= 79000;",
+        "row.xiboLayoutId |= 1;",
+        // Valeur par défaut d'une déstructuration : affectation aussi.
+        "{ xiboLayoutId = c.xibo }",
+      ],
+      [
+        ["row.xiboLayoutId = 79000;", "79000"],
+        ["row.xiboLayoutId = 79000", "79000"],
+        ["row.xiboLayoutId=79000;", "79000"],
+        ['row["xiboLayoutId"] = 79000;', "79000"],
+        ["row.xiboLayoutId = 79000\n", "79000"],
+        ["row.xiboEventId = null;"],
+        ["row.xiboEventId = b.xiboEventId;"],
+        ["{ xiboLayoutId = 79000 }", "79000"],
+        // Comparaisons et flèches : pas des affectations, pas de nombre lu.
+        ["if (row.xiboLayoutId === 1 + 2) {}"],
+        ["if (row.xiboLayoutId == c.xibo + 4) {}"],
+        ["if (row.xiboLayoutId !== 1 + 2) {}"],
+        ["if (row.xiboLayoutId != 1 + 2) {}"],
+        ["if (row.xiboLayoutId <= 1 + 2) {}"],
+        ["if (row.xiboLayoutId >= 1 + 2) {}"],
+        ["if (row.xiboLayoutId < 1 + 2 || row.xiboLayoutId > 3) {}"],
+        ['if (row["xiboLayoutId"]===c.xibo) {}'],
+        ["const f = xiboLayoutId => xiboLayoutId + 1;"],
+        ["const f = (xiboLayoutId) => xiboLayoutId + 1;"],
+      ],
+    );
+    for (const comparaison of ["===", "==", "!==", "!=", "<=", ">="]) {
+      expect([...valeurs(`row.xiboLayoutId ${comparaison} 79000`, ID_XIBO)], comparaison).toEqual([]);
+    }
+  });
+
+  it("contre-épreuve (T165) : la clé est reconnue quelle que soit sa casse", () => {
+    verifier(
+      [
+        "xiboLayoutID: 1 + 2,",
+        "XiboLayoutId: 1 + 2,",
+        "XIBOLAYOUTID: 1 + 2,",
+        "xibolayoutid: c.xibo + 4,",
+        '"XiboLayoutId": 1 + 2,',
+        "row.XIBOLAYOUTID = 1 + 2;",
+        "{ a, xiboLayoutID }",
+      ],
+      [
+        ["xiboLayoutID: 79000,", "79000"],
+        ["XiboLayoutId: 79000,", "79000"],
+        ["XIBOLAYOUTID: 79000 }", "79000"],
+        ["row.XiboLayoutId = 79000;", "79000"],
+        // La valeur, elle, garde sa casse : `NULL` n'est pas `null` (c'est une variable).
+        ["xiboEventId: null,"],
+      ],
+    );
+    expect(construits("xiboEventId: NULL,")).toHaveLength(1);
+    expect(construits("xiboEventId: b.XiboEventId,")).toHaveLength(1);
+  });
+
+  it("limites écrites (T165) : faux positifs prudents gardés, clé par gabarit non vue", () => {
+    // Faux positifs prudents : signalés alors que ce ne sont pas des identifiants construits.
+    for (const texte of ["xiboLayoutId: number;", "const { xiboLayoutId } = row;", "f(a, xiboLayoutId, b);"]) {
+      expect(construits(texte), texte).toHaveLength(1);
+    }
+    // Limite d'une lecture du texte : une clé construite par gabarit n'est pas vue.
+    expect(construits("{ [`xibo${x}Id`]: 1 + 2 }")).toEqual([]);
   });
 
   it("contre-épreuve (T49) : une valeur construite par e2e-parcours.ts et reprise ailleurs est signalée", () => {
