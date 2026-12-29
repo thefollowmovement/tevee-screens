@@ -72,7 +72,9 @@ export async function runTool(command: string, args: readonly string[], options:
 /**
  * Lance un programme sans shell ; renvoie sa sortie standard et la fin de sa
  * sortie d'erreur (2 000 caractères au plus ; `stderrTruncated` : le début a
- * été perdu). Code de sortie non nul : erreur.
+ * été perdu). Code de sortie non nul : erreur. La sortie d'erreur est lue en
+ * UTF-8 d'un seul tenant (T163) : un caractère coupé entre deux morceaux
+ * reste entier (jamais de caractère de remplacement U+FFFD).
  */
 export function runToolDetailed(
   command: string,
@@ -106,8 +108,9 @@ export function runToolDetailed(
       }
       stdout.push(chunk);
     });
-    child.stderr.on("data", (chunk: Buffer) => {
-      const merged = stderr + chunk.toString("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => {
+      const merged = stderr + chunk;
       if (merged.length > 2000) stderrTruncated = true;
       stderr = merged.slice(-2000);
     });
@@ -368,9 +371,17 @@ export function recompressArgs(input: string, output: string, probe: Pick<MediaP
   ];
 }
 
-/** Une sortie d'erreur non vide (niveau « error ») signale un fichier abîmé, même si ffmpeg a fini. */
-function assertNoDecodeError(command: string, stderr: string): void {
-  if (stderr !== "") throw new MediaToolError(`${command} a signalé des erreurs de lecture.`, stderr);
+/**
+ * Une sortie d'erreur non vide (niveau « error ») signale un fichier abîmé,
+ * même si ffmpeg a fini. Sortie coupée (`truncated`) : toujours un refus,
+ * même si la fin gardée est vide (T163) ; son début, perdu, pouvait contenir
+ * une vraie erreur.
+ */
+function assertNoDecodeError(command: string, stderr: string, truncated: boolean): void {
+  if (stderr !== "" || truncated) {
+    const details = truncated ? `[sortie d'erreur coupée] ${stderr}`.trim() : stderr;
+    throw new MediaToolError(`${command} a signalé des erreurs de lecture.`, details);
+  }
 }
 
 export async function recompressVideo(
@@ -380,8 +391,8 @@ export async function recompressVideo(
   probe: Pick<MediaProbe, "width" | "height">,
   timeoutMs: number,
 ): Promise<void> {
-  const { stderr } = await runToolDetailed(ffmpeg, recompressArgs(input, output, probe), { timeoutMs });
-  assertNoDecodeError(ffmpeg, stderr);
+  const { stderr, stderrTruncated } = await runToolDetailed(ffmpeg, recompressArgs(input, output, probe), { timeoutMs });
+  assertNoDecodeError(ffmpeg, stderr, stderrTruncated);
 }
 
 /**
@@ -419,8 +430,8 @@ export async function makeVideoLoop(
   repeats: number,
   timeoutMs: number,
 ): Promise<void> {
-  const { stderr } = await runToolDetailed(ffmpeg, videoLoopArgs(input, output, repeats), { timeoutMs });
-  assertNoDecodeError(ffmpeg, stderr);
+  const { stderr, stderrTruncated } = await runToolDetailed(ffmpeg, videoLoopArgs(input, output, repeats), { timeoutMs });
+  assertNoDecodeError(ffmpeg, stderr, stderrTruncated);
 }
 
 /**
@@ -452,9 +463,9 @@ export function withoutWebpExifNotices(stderr: string): string {
 /**
  * Décode tout le fichier sans rien écrire (`-f null`) : erreur si ffmpeg
  * signale la moindre erreur de lecture (fichier coupé, données abîmées).
- * WebP : les seuls messages sur des métadonnées EXIF mal formées sont ignorés,
- * sauf si la sortie d'erreur a été coupée (son début, perdu, pouvait contenir
- * une vraie erreur) : refus comme avant (T114, tour 3).
+ * WebP : les seuls messages sur des métadonnées EXIF mal formées sont ignorés.
+ * Sortie d'erreur coupée (son début, perdu, pouvait contenir une vraie
+ * erreur) : refus, pour tous les formats (T114, tour 3 ; T163).
  */
 export async function checkDecodes(
   ffmpeg: string,
@@ -467,7 +478,11 @@ export async function checkDecodes(
     [...BASE_ARGS, ...inputArgs(kind, file), "-f", "null", "-"],
     { timeoutMs },
   );
-  assertNoDecodeError(ffmpeg, kind === "image/webp" && !stderrTruncated ? withoutWebpExifNotices(stderr) : stderr);
+  assertNoDecodeError(
+    ffmpeg,
+    kind === "image/webp" && !stderrTruncated ? withoutWebpExifNotices(stderr) : stderr,
+    stderrTruncated,
+  );
 }
 
 /** Écart maximal toléré entre la durée de la vidéo d'origine et celle de la vidéo convertie. */

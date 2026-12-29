@@ -144,6 +144,30 @@ export function pngEndOffset(bytes: Uint8Array): number | null {
   return null;
 }
 
+/**
+ * Fin d'un WebP selon son en-tête RIFF (T163) : « RIFF », taille sur 4 octets
+ * petit-boutiste (tout ce qui suit ces 8 octets), « WEBP ». Taille impaire :
+ * complétée d'un octet, comme le veut la norme RIFF et comme le lit ffmpeg
+ * (essai avec ffmpeg 6.1 : une taille impaire sans cet octet ne se décode pas).
+ * `null` si le fichier est coupé ou mal formé : en-tête de moins de 12 octets,
+ * taille annoncée de moins de 4 octets (« WEBP » lui-même), fin annoncée
+ * au-delà du fichier, ou en-tête « RIFF ….WEBP » qui commence avant cette fin
+ * (WebP coupé suivi d'un autre WebP : ses octets complètent le premier et
+ * ffmpeg ne voit rien).
+ */
+export function webpEndOffset(bytes: Uint8Array): number | null {
+  if (bytes.length < 12 || ascii(bytes, 0, 4) !== "RIFF" || ascii(bytes, 8, 12) !== "WEBP") return null;
+  const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, true);
+  if (size < 4) return null;
+  const end = 8 + size + (size & 1);
+  if (end > bytes.length) return null;
+  const R = 0x52;
+  for (let at = bytes.indexOf(R, 1); at !== -1 && at < end; at = bytes.indexOf(R, at + 1)) {
+    if (at + 12 <= bytes.length && ascii(bytes, at, at + 4) === "RIFF" && ascii(bytes, at + 8, at + 12) === "WEBP") return null;
+  }
+  return end;
+}
+
 export function maxBytesFor(kind: MediaKind): number {
   return kind === "image" ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES;
 }

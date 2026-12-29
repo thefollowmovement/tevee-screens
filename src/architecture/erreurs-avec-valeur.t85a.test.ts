@@ -140,7 +140,7 @@ const KNOWN: Record<string, [why: string, ...places: string[]]> = {
     "JSON.parse(json)",
     "new MediaToolError(`${command}\\u00a0: sortie trop longue.`)",
     "new MediaToolError(`${command} a dépassé le délai de ${Math.round(options.timeoutMs / 1000)} s.`, \"\", true)",
-    "new MediaToolError(`${command} a signalé des erreurs de lecture.`, stderr)",
+    "new MediaToolError(`${command} a signalé des erreurs de lecture.`, details)",
     "new MediaToolError(`${command} a échoué (code ${code}).`, stderr.trim(), false, crashed)",
     "new MediaToolError(`${command} s'est arrêté brutalement (${signal}).`, stderr.trim(), false, true)",
     "new MediaToolError(`Impossible de lancer ${command}.`, String(error), false, true)",
