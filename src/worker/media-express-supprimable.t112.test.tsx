@@ -210,8 +210,9 @@ describe("T112 — quelles diffusions bloquent la suppression", () => {
     const media = await uploaded();
     const maybe = await express(media.id, "2026-11-26T09:00:00Z", "failed", { hours: 24 * 365 * 20 });
     await expressJob(maybe.id, "failed", { eventMaybe: true });
+    // T161 : une diffusion « en échec » (jamais lancée) est dite « en échec », plus « terminée ».
     expect((await refused(media.id)).places.map(plain)).toEqual([
-      "la diffusion express du 26 novembre 2026 à 10:00 (terminée, pas encore retirée des écrans)",
+      "la diffusion express du 26 novembre 2026 à 10:00 (en échec, pas encore retirée des écrans)",
     ]);
   });
 

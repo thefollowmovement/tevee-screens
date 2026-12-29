@@ -511,17 +511,32 @@ export function mediaRepository(db: Database) {
     },
 
     /**
-     * Refusé tant que le média est dans la médiathèque Xibo (`xiboMediaId`
-     * renseigné : il faut d'abord l'y supprimer), et par la base s'il est encore
-     * utilisé (écran, campagne, diffusion).
+     * Suppression de la ligne seule (rien dans Xibo). Ligne lue sous verrou
+     * (`FOR UPDATE`), puis refusée :
+     *   - tant que le média, ou sa version longue (T19a), est dans la
+     *     médiathèque Xibo (`xiboMediaId` / `loopXiboMediaId` : il faut
+     *     d'abord l'y supprimer) ;
+     *   - par le code, s'il sert à une diffusion express pas encore finie et
+     *     retirée de Xibo (`expressNotRemoved`, T112 : la clé des diffusions ne
+     *     retient plus le média, `ON DELETE SET NULL`) ;
+     *   - par la base (clé étrangère), s'il est encore sur un écran ou dans une
+     *     campagne.
+     * T161 : les deux numéros Xibo sont lus sur la ligne verrouillée (avant,
+     * ils l'étaient juste avant le verrou : une version longue enregistrée
+     * entre les deux pouvait rester dans Xibo sans plus être connue).
      */
     async delete(ctx: AccessContext, id: string): Promise<void> {
       await db.transaction(async (tx) => {
-        const existing = await findVisibleMedia(tx, ctx, id);
-        // T112 : la clé des diffusions express ne retient plus le média (ON DELETE SET NULL) :
-        // sous verrou, une diffusion pas encore finie et retirée de Xibo refuse toujours la
-        // suppression (n'importe quel restaurant du client ; aucun endroit nommé).
-        await tx.select({ id: media.id }).from(media).where(eq(media.id, existing.id)).for("update");
+        const scope = resolveScope(ctx);
+        assertIdentifier(id, "média");
+        const [existing] = await tx
+          .select()
+          .from(media)
+          .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)))
+          .for("update");
+        if (!existing) throw new NotFoundError("média");
+        // T112 : sous verrou, une diffusion pas encore finie et retirée de Xibo refuse
+        // la suppression (n'importe quel restaurant du client ; aucun endroit nommé).
         const [live] = await tx
           .select({ id: expressBroadcasts.id })
           .from(expressBroadcasts)
