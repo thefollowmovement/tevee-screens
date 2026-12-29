@@ -2,6 +2,34 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-29 12:05 — Session automatique
+- Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T160** (depuis « T111 — reprises ») et **T161** (depuis « T112 — reprises »), faits en parallèle.
+- Tickets fusionnés :
+  - **T160** (commit de fusion 4b80fede, 1 tour) : petites reprises de la page du lien d'invitation. Rien ne change quand tout va bien.
+    1. Si quelqu'un **recharge la page** après avoir ouvert son lien d'invitation (le lien est retiré de la barre d'adresse dès l'ouverture, par sécurité), la page dit maintenant « **Ouvrez le lien reçu par e-mail** » (en anglais : « Open the link from your email ») avec le bouton « Aller à la connexion », au lieu de « Lien inconnu », qui faisait croire à un lien faux.
+    2. Sur la fiche d'un client, « Dernier essai échoué : … ; nouvel essai prévu. » n'affiche plus de point en trop avant le « ; ».
+    3. Un lien dont la fin a été abîmée en espaces (par une messagerie) ne fait plus oublier le lien déjà lu.
+    4. Tests renforcés : la page du lien est vérifiée en anglais dans tous ses états (expiré, déjà utilisé, remplacé, indisponible, sans lien, erreurs de mot de passe), et la règle « aucune erreur si la base est en panne » est vérifiée page par page au lieu d'un dossier entier exempté.
+  - **T161** (commit de fusion 11e2012c, 1 tour) : petites reprises de la suppression d'un média utilisé par une diffusion express.
+    1. Un ancien refus de suppression enregistré avant le 25 décembre (« … il ne peut pas être supprimé ») s'affiche maintenant avec le texte actuel, en français aussi (l'anglais l'était déjà).
+    2. Une diffusion express **qui n'a pas pu être lancée** et dont le retrait des écrans n'est pas fini est nommée « la diffusion express du … (**en échec**, pas encore retirée des écrans) » au lieu de « (terminée, …) ».
+    3. Anglais : une seule tournure, « removed from screens », partout dans les textes du média.
+    4. Côté technique, sans effet visible : la règle « diffusion pas encore retirée » est écrite à un seul endroit pour l'écran et pour le média (le comportement ne change pas, la relecture et la QA l'ont vérifié sur toutes les combinaisons) ; une fonction interne de suppression lit le média une seule fois, sous verrou ; un test QA ancien remet ses dates après usage.
+  - Contrôles faits par moi avant les deux fusions : relecteur **approuvé** et QA **validée** pour chacun dès le tour 1 (T160 : 9 défauts glissés exprès, tous vus ; T161 : 12 défauts glissés, 10 vus, les 2 autres sans aucun effet observable) ; branche réunie avec `develop` (`integ/T160-T161`) : **toute la suite verte** (1 172 fichiers, 22 420 tests, avec le vrai ffmpeg, 49 minutes), lint (un seul avertissement, ancien), types et construction (`npm run build`) verts.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) Un ticket par section « reprises » ; sections marquées « reprises par T160 » et « reprises par T161 ». Points laissés sans ticket : `hashchange` sur la page du lien (déjà avant T111, le serveur décide) ; alerte de retard de quelques secondes après une longue panne ; `mediaId: ""` dans le worker (cas impossible).
+  - (Développeur, accepté par le relecteur) T160 : un lien au fragment illisible (`#%`) affiche aussi « Ouvrez le lien reçu par e-mail » (avant : « Lien inconnu »). Écrit dans `docs/decisions.md` (section T160) ; une piste plus fine est notée au backlog.
+  - (Développeur, vérifié par le relecteur et la QA) T161 : `hasLiveExpress` reprend la règle commune `expressNotRemoved` ; la branche en plus ne change rien en pratique. Écrit dans `docs/decisions.md` (section T161).
+  - Remarques non bloquantes : nouvelles sections « T160 — reprises » et « T161 — reprises » du backlog (notamment : une diffusion **annulée** qui bloque encore garde « (terminée, …) », « (arrêtée, …) » serait plus exact).
+  - Toujours en attente de votre décision (pas urgent) : `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (section « T152a — reprises ») ; liste blanche exacte de tous les scripts de `package.json` (point 4 de « T110 — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T161, vrai Xibo) Une diffusion express qui n'a pas pu être lancée : tant que son retrait n'est pas fini, la suppression de son visuel est refusée avec « … (en échec, pas encore retirée des écrans) » ; une fois le retrait automatique passé (toutes les 10 min), la suppression est acceptée.
+  2. (T161, vrai Xibo) Supprimer une vidéo juste après une publication qui a créé sa version longue (boucle) : les deux fichiers (`tevee-media-…` et `…-boucle`) doivent disparaître de la médiathèque Xibo.
+  3. (T160, vrai navigateur) Ouvrir un lien d'invitation reçu par e-mail : l'adresse devient `/invitation` ; appuyer sur F5 : la page affiche « Ouvrez le lien reçu par e-mail » et le bouton « Aller à la connexion ». Recommencer avec une invitation en anglais.
+  4. (T160) Sur la fiche d'un client, une invitation dont l'envoi a échoué une fois : « Dernier essai échoué : … ; nouvel essai prévu. », sans point juste avant le « ; ».
+- Prochain ticket : aucun « À faire » éligible ; la prochaine session transformera en ticket la plus ancienne section « reprises » non traitée (« T113 — reprises »).
+
 ## 2026-12-29 09:05 — Session automatique
 - Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en un seul ticket, **T159**, les deux plus anciennes sections « reprises » pas encore traitées (« T107b1 — reprises » et « T107b2 — reprises ») : la plupart de leurs remarques étaient déjà réglées par T111, il restait quatre petits points sur les invitations.
 - Tickets fusionnés :
