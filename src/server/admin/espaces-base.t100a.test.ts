@@ -94,8 +94,8 @@ describe("page d'un écran : étape « sautée » enregistrée avec l'une ou l'a
         .returning();
       const read = (await data.jobs.list(b.ctx.admin, {})).find((j) => j.id === row!.id)!;
       expect(read.error).toBe(error);
-      expect(reconcileCheckView(read, NOW, "en").text).toBe(translateAdmin("en", "admin.check.xiboFailed"));
-      expect(reconcileCheckView(read, NOW, "fr").text).toBe(translateAdmin("fr", "admin.check.xiboFailed"));
+      expect(reconcileCheckView(read, NOW, "en", { showCampaigns: true }).text).toBe(translateAdmin("en", "admin.check.xiboFailed"));
+      expect(reconcileCheckView(read, NOW, "fr", { showCampaigns: true }).text).toBe(translateAdmin("fr", "admin.check.xiboFailed"));
     }
   });
 

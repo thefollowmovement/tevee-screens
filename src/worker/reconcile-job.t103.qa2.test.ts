@@ -178,7 +178,7 @@ describe("nouvelle revérification faite pour B après réattribution", () => {
 
     const fr = (await card("fr"))!.check!;
     expect(fr.state).toBe("partial");
-    expect(fr.text).toContain("« Brunch du dimanche »");
+    expect(fr.text).toContain("«\u00a0Brunch du dimanche\u00a0»");
     expect(fr.text).not.toContain("Happy hour");
     const en = (await card("en"))!.check!;
     expect(en.text).toContain("“Brunch du dimanche”");
@@ -199,7 +199,7 @@ describe("cas aux limites de buildDriftGroups (fonction pure)", () => {
 
   it("référence : même client → nom cité", async () => {
     const job = await partialForA();
-    expect(groupFor(job, [screenRow(b.ids.A)])!.check!.text).toContain("« Happy hour »");
+    expect(groupFor(job, [screenRow(b.ids.A)])!.check!.text).toContain("«\u00a0Happy hour\u00a0»");
   });
 
   it("écran introuvable (plus dans la liste) : carte « introuvable », vérification partielle sans nom", async () => {

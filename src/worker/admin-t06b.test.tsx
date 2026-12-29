@@ -313,7 +313,7 @@ describe("vue d'ensemble", () => {
     expect(html).toMatch(/Non attribués<\/span><strong[^>]*>3</);
     expect(html).toMatch(/Alertes ouvertes<\/span><strong[^>]*>\d+</);
     expect(html).toContain("Nouveaux écrans détectés (3)");
-    expect(html).toContain("« Écran démo 1 (en ligne) »");
+    expect(html).toContain("«\u00a0Écran démo 1 (en ligne)\u00a0»");
     expect(html).toContain("Écran Xibo n° 2 · Hors ligne");
     // Nom prérempli avec le nom Xibo ; clients actifs dans la liste.
     expect(html).toContain('value="Écran démo 1 (en ligne)"');

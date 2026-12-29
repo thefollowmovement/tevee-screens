@@ -6,8 +6,8 @@
 // est à faire ou en cours, seul « Vérification demandée… » / « … en cours… »
 // est affiché ; le résultat n'est lu que sur une tâche réussie.
 //
-// Langue (T16c1) : `reconcileCheckView(tâche, maintenant, langue)`, français
-// par défaut et identique à avant. Une raison d'échec écrite par le worker
+// Langue (T16c1) : `reconcileCheckView(tâche, maintenant, langue, options)`,
+// langue toujours donnée depuis T155. Une raison d'échec écrite par le worker
 // (français) n'est montrée telle quelle qu'en français.
 import { sameText, withoutTextPrefix, type Locale } from "@/i18n";
 import { adminTemplate, translateAdmin, translateAdminPlural } from "@/i18n/admin";
@@ -97,15 +97,18 @@ function stoppedCampaignsText(locale: Locale, names: readonly string[]): string 
 
 /**
  * État lisible de la dernière revérification d'un écran. `showCampaigns`
- * (T103, vrai par défaut) : faux → les noms de campagnes du résultat ne sont
- * pas cités (vérification faite pour un autre client que le client actuel de
- * l'écran) ; le texte reste « vérification partielle ».
+ * (T103) : vrai → les noms des campagnes du résultat sont cités ; faux → ils
+ * ne le sont pas (vérification faite pour un autre client que le client
+ * actuel de l'écran) et le texte reste « vérification partielle ».
+ * T155 : `showCampaigns` (et donc la langue, qui le précède) est obligatoire,
+ * sans valeur par défaut : chaque appel décide explicitement s'il peut citer
+ * les campagnes, pour qu'un oubli ne montre jamais celles d'un autre client.
  */
 export function reconcileCheckView(
   job: Pick<Job, "id" | "status" | "payload" | "error" | "finishedAt" | "updatedAt">,
   now: Date,
-  locale: Locale = "fr",
-  { showCampaigns = true }: { showCampaigns?: boolean } = {},
+  locale: Locale,
+  { showCampaigns }: { showCampaigns: boolean },
 ): ReconcileCheckView {
   const base = { jobId: job.id };
   switch (job.status) {

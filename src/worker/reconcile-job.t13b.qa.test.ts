@@ -274,7 +274,7 @@ describe("QA T13b — écran qui change de mains pendant la revérification", ()
     await runAll();
     const done = await job(j.id);
     expect(done.status).toBe("failed");
-    const view = reconcileCheckView(done, new Date());
+    const view = reconcileCheckView(done, new Date(), "fr", { showCampaigns: true });
     expect(view.state).toBe("failed");
     expect(view.active).toBe(false);
     // Aucune alerte d'écart ni d'échec ouverte pour le nouveau client.

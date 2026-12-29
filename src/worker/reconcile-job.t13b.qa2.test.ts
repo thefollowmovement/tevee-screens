@@ -150,7 +150,7 @@ describe("QA T13b tour 2 — vérification partielle", () => {
     const done = await reverify(screen.id);
     expect(done.status).toBe("succeeded");
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 0, partial: true });
-    const view = reconcileCheckView(done, done.finishedAt!);
+    const view = reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true });
     expect(view.state).toBe("partial");
     expect(view.text).toMatch(PARTIAL);
     expect(view.text.endsWith("Aucun écart sur la partie comparée.")).toBe(true);
@@ -170,7 +170,7 @@ describe("QA T13b tour 2 — vérification partielle", () => {
     const open = await openDrifts();
     expect(open.map((a) => a.details.kind).sort()).toEqual(["display_group_missing", "widget_missing"]);
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 2, partial: true });
-    const text = reconcileCheckView(done, done.finishedAt!).text;
+    const text = reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true }).text;
     expect(text).toMatch(PARTIAL);
     expect(text.endsWith("2 écarts toujours présents.")).toBe(true);
     // Nombre annoncé = écarts visibles sur la carte.
@@ -185,7 +185,7 @@ describe("QA T13b tour 2 — vérification partielle", () => {
     const done = await reverify(screen.id);
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 1, partial: true });
     expect(await openDrifts()).toHaveLength(1);
-    expect(reconcileCheckView(done, done.finishedAt!).text.endsWith("1 écart toujours présent.")).toBe(true);
+    expect(reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true }).text.endsWith("1 écart toujours présent.")).toBe(true);
     expect((await cardOf(screen.id))!.drifts).toHaveLength(1);
   });
 
@@ -194,14 +194,14 @@ describe("QA T13b tour 2 — vérification partielle", () => {
     await b.handle.db.update(media).set({ xiboMediaId: null }).where(eq(media.id, promo.id));
     const done = await reverify(screen.id);
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 0, partial: true });
-    expect(reconcileCheckView(done, done.finishedAt!).state).toBe("partial");
+    expect(reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true }).state).toBe("partial");
   });
 
   it("vérification complète sans écart : PAS de mention « partielle » (pas de faux positif)", async () => {
     const { screen } = await cleanScreen();
     const done = await reverify(screen.id);
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 0 });
-    expect(reconcileCheckView(done, done.finishedAt!)).toMatchObject({ state: "clean" });
+    expect(reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true })).toMatchObject({ state: "clean" });
   });
 
   it("publication réussie APRÈS une publication en échec : comparaison complète, plus « partielle »", async () => {
@@ -256,7 +256,7 @@ describe("QA T13b tour 2 — nombre annoncé = écarts visibles sur la carte", (
     await failedPublishAfter(screen.id);
     const done = await reverify(screen.id);
     expect(parseReconcileResult(done.payload)).toEqual({ outcome: "checked", drifts: 0, partial: true });
-    expect(reconcileCheckView(done, done.finishedAt!).text.endsWith("Aucun écart sur la partie comparée.")).toBe(true);
+    expect(reconcileCheckView(done, done.finishedAt!, "fr", { showCampaigns: true }).text.endsWith("Aucun écart sur la partie comparée.")).toBe(true);
     const card = await cardOf(screen.id);
     expect(card!.drifts).toEqual([]);
   });
@@ -288,7 +288,7 @@ describe("QA T13b tour 2 — erreur de base pendant la tâche", () => {
     const row = await job(j.id);
     expect(row).toMatchObject({ status: "pending", error: INTERNAL_ERROR_RETRY });
     expect(parseReconcileResult(row.payload)).toBeNull();
-    expect(reconcileCheckView(row, new Date()).active).toBe(true);
+    expect(reconcileCheckView(row, new Date(), "fr", { showCampaigns: true }).active).toBe(true);
     // Base revenue : le nouvel essai aboutit vraiment.
     await runAll();
     const done = await job(j.id);

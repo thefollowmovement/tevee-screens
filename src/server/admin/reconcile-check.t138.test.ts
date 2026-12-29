@@ -45,7 +45,7 @@ describe("raison réduite au début « Vérification impossible : »", () => {
 
   it("français : message générique exact, le début n'apparaît qu'une fois", () => {
     for (const error of PREFIX_ONLY) {
-      const view = reconcileCheckView(failed(error), NOW, "fr");
+      const view = reconcileCheckView(failed(error), NOW, "fr", { showCampaigns: true });
       expect(view, JSON.stringify(error)).toEqual({
         jobId: "tache-reconcile",
         active: false,
@@ -58,43 +58,43 @@ describe("raison réduite au début « Vérification impossible : »", () => {
 
   it("anglais : message générique exact", () => {
     for (const error of PREFIX_ONLY) {
-      const view = reconcileCheckView(failed(error), NOW, "en");
+      const view = reconcileCheckView(failed(error), NOW, "en", { showCampaigns: true });
       expect(view, JSON.stringify(error)).toMatchObject({ active: false, state: "failed", text: GENERIC_EN });
     }
   });
 
   it("langue par défaut (français) : même résultat", () => {
-    expect(reconcileCheckView(failed("Vérification impossible :"), NOW).text).toBe(GENERIC_FR);
+    expect(reconcileCheckView(failed("Vérification impossible :"), NOW, "fr", { showCampaigns: true }).text).toBe(GENERIC_FR);
   });
 });
 
 describe("raison avec du texte après le début : inchangé", () => {
   it("début retiré, raison citée une fois, avec l'insécable du gabarit", () => {
     for (const error of ["Vérification impossible : Xibo a refusé", "Vérification impossible\u00a0: Xibo a refusé"]) {
-      const view = reconcileCheckView(failed(error), NOW, "fr");
+      const view = reconcileCheckView(failed(error), NOW, "fr", { showCampaigns: true });
       expect(view, JSON.stringify(error)).toMatchObject({ active: false, state: "failed" });
       expect(view.text).toBe("Vérification impossible\u00a0: Xibo a refusé");
       expect(prefixCount(view.text)).toBe(1);
-      expect(reconcileCheckView(failed(error), NOW, "en").text).toBe(GENERIC_EN);
+      expect(reconcileCheckView(failed(error), NOW, "en", { showCampaigns: true }).text).toBe(GENERIC_EN);
     }
   });
 
   it("raison sans le début : citée telle quelle après le début", () => {
-    expect(reconcileCheckView(failed("écran absent."), NOW, "fr").text).toBe("Vérification impossible\u00a0: écran absent.");
-    expect(reconcileCheckView(failed("écran absent."), NOW, "en").text).toBe(GENERIC_EN);
+    expect(reconcileCheckView(failed("écran absent."), NOW, "fr", { showCampaigns: true }).text).toBe("Vérification impossible\u00a0: écran absent.");
+    expect(reconcileCheckView(failed("écran absent."), NOW, "en", { showCampaigns: true }).text).toBe(GENERIC_EN);
   });
 });
 
 describe("cas déjà traités : inchangés", () => {
   it("« Xibo n'a pas répondu » : son texte, dans chaque langue", () => {
-    expect(reconcileCheckView(failed(RECONCILE_XIBO_FAILED), NOW, "fr").text).toBe(XIBO_FR);
-    expect(reconcileCheckView(failed(RECONCILE_XIBO_FAILED), NOW, "en").text).toBe(XIBO_EN);
+    expect(reconcileCheckView(failed(RECONCILE_XIBO_FAILED), NOW, "fr", { showCampaigns: true }).text).toBe(XIBO_FR);
+    expect(reconcileCheckView(failed(RECONCILE_XIBO_FAILED), NOW, "en", { showCampaigns: true }).text).toBe(XIBO_EN);
   });
 
   it("raison absente ou faite d'espaces seulement : message « Xibo n'a pas répondu », le début une seule fois", () => {
     for (const error of [null, "", "   "]) {
       for (const [locale, expected] of [["fr", XIBO_FR], ["en", XIBO_EN]] as const) {
-        const view = reconcileCheckView(failed(error), NOW, locale);
+        const view = reconcileCheckView(failed(error), NOW, locale, { showCampaigns: true });
         expect(view, `${locale} ${JSON.stringify(error)}`).toMatchObject({ active: false, state: "failed", text: expected });
         expect(prefixCount(view.text)).toBe(locale === "fr" ? 1 : 0);
       }

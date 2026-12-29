@@ -148,7 +148,7 @@ describe("reconnaissances : rien de connu ne naît d'un texte vide ou voisin", (
     }
     for (const variant of spaceVariants(RECONCILE_XIBO_FAILED).all) {
       for (const locale of ["fr", "en"] as const) {
-        expect(reconcileCheckView(failedCheck(`${NNBSP}${variant} `), CHECK_NOW, locale).text).toBe(
+        expect(reconcileCheckView(failedCheck(`${NNBSP}${variant} `), CHECK_NOW, locale, { showCampaigns: true }).text).toBe(
           translateAdmin(locale, "admin.check.xiboFailed"),
         );
       }
@@ -158,7 +158,7 @@ describe("reconnaissances : rien de connu ne naît d'un texte vide ou voisin", (
   it("revérification : préfixe « Vérification impossible : » suivi d'un reste à insécables, cité une seule fois", () => {
     const rest = `lecture${NBSP}: en échec${NNBSP}!`;
     for (const prefix of spaceVariants("Vérification impossible : ").all) {
-      const text = reconcileCheckView(failedCheck(`${prefix}${rest}`), CHECK_NOW, "fr").text;
+      const text = reconcileCheckView(failedCheck(`${prefix}${rest}`), CHECK_NOW, "fr", { showCampaigns: true }).text;
       expect(text).toBe(translateAdmin("fr", "admin.check.failed", { reason: rest }));
     }
   });

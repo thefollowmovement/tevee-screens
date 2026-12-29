@@ -34,8 +34,8 @@ const NOW = new Date("2026-10-25T01:30:00Z");
 function failed(error: string | null, finishedAt = new Date("2026-10-25T00:30:00Z")) {
   return { id: "tache-qa", status: "failed" as const, payload: {}, error, finishedAt, updatedAt: finishedAt };
 }
-const fr = (error: string | null) => reconcileCheckView(failed(error), NOW, "fr");
-const en = (error: string | null) => reconcileCheckView(failed(error), NOW, "en");
+const fr = (error: string | null) => reconcileCheckView(failed(error), NOW, "fr", { showCampaigns: true });
+const en = (error: string | null) => reconcileCheckView(failed(error), NOW, "en", { showCampaigns: true });
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 describe("QA T138 — début seul : message générique", () => {
@@ -74,9 +74,9 @@ describe("QA T138 — début seul : message générique", () => {
 
   it("tâche sans date de fin : même message (la date n'entre pas en jeu)", () => {
     const job = { ...failed("Vérification impossible :"), finishedAt: null };
-    expect(reconcileCheckView(job, NOW, "fr").text).toBe(GENERIC_FR);
+    expect(reconcileCheckView(job, NOW, "fr", { showCampaigns: true }).text).toBe(GENERIC_FR);
     // Minuit pile à Paris (31 décembre → 1er janvier).
-    expect(reconcileCheckView(failed("Vérification impossible :", new Date("2026-12-31T23:00:00Z")), new Date("2026-12-31T23:00:00Z"), "fr").text).toBe(GENERIC_FR);
+    expect(reconcileCheckView(failed("Vérification impossible :", new Date("2026-12-31T23:00:00Z")), new Date("2026-12-31T23:00:00Z"), "fr", { showCampaigns: true }).text).toBe(GENERIC_FR);
   });
 
   it("« showCampaigns: false » (écran réattribué) ne change rien au cas `failed`", () => {
@@ -153,7 +153,7 @@ describe("QA T138 — cas inchangés", () => {
 
   it("états non `failed` : jamais le message générique d'échec, même avec une raison réduite au début", () => {
     for (const status of ["pending", "running", "waiting", "succeeded"] as const) {
-      const view = reconcileCheckView({ ...failed("Vérification impossible :"), status }, NOW, "fr");
+      const view = reconcileCheckView({ ...failed("Vérification impossible :"), status }, NOW, "fr", { showCampaigns: true });
       expect(view.state, status).not.toBe("failed");
       expect(view.text).not.toBe(GENERIC_FR);
     }

@@ -28,25 +28,25 @@ const EN_PARTIAL = `Checked again at 10:32${NBSP}AM: partial check, part of the 
 
 describe("vérification partielle (campagne en cours dont la dernière mise à jour a échoué) : les trois raisons", () => {
   it("français : nouvelle phrase, puis le reste comme avant", () => {
-    const clean = reconcileCheckView(done({ outcome: "checked", drifts: 0, partial: true }), NOW, "fr");
+    const clean = reconcileCheckView(done({ outcome: "checked", drifts: 0, partial: true }), NOW, "fr", { showCampaigns: true });
     expect(clean).toMatchObject({ state: "partial", active: false });
     expect(clean.text).toBe(`${FR_PARTIAL} Aucun écart sur la partie comparée.`);
-    expect(reconcileCheckView(done({ outcome: "checked", drifts: 1, partial: true }), NOW, "fr").text).toBe(
+    expect(reconcileCheckView(done({ outcome: "checked", drifts: 1, partial: true }), NOW, "fr", { showCampaigns: true }).text).toBe(
       `${FR_PARTIAL} 1 écart toujours présent.`,
     );
-    expect(reconcileCheckView(done({ outcome: "checked", drifts: 3, partial: true }), NOW, "fr").text).toBe(
+    expect(reconcileCheckView(done({ outcome: "checked", drifts: 3, partial: true }), NOW, "fr", { showCampaigns: true }).text).toBe(
       `${FR_PARTIAL} 3 écarts toujours présents.`,
     );
   });
 
   it("anglais : nouvelle phrase, puis le reste comme avant", () => {
-    const clean = reconcileCheckView(done({ outcome: "checked", drifts: 0, partial: true }), NOW, "en");
+    const clean = reconcileCheckView(done({ outcome: "checked", drifts: 0, partial: true }), NOW, "en", { showCampaigns: true });
     expect(clean).toMatchObject({ state: "partial", active: false });
     expect(clean.text).toBe(`${EN_PARTIAL} No differences on the compared part.`);
-    expect(reconcileCheckView(done({ outcome: "checked", drifts: 1, partial: true }), NOW, "en").text).toBe(
+    expect(reconcileCheckView(done({ outcome: "checked", drifts: 1, partial: true }), NOW, "en", { showCampaigns: true }).text).toBe(
       `${EN_PARTIAL} 1 difference still there.`,
     );
-    expect(reconcileCheckView(done({ outcome: "checked", drifts: 2, partial: true }), NOW, "en").text).toBe(
+    expect(reconcileCheckView(done({ outcome: "checked", drifts: 2, partial: true }), NOW, "en", { showCampaigns: true }).text).toBe(
       `${EN_PARTIAL} 2 differences still there.`,
     );
   });
@@ -61,20 +61,20 @@ describe("vérification partielle (campagne en cours dont la dernière mise à j
 describe("vérification partielle avec campagnes arrêtées (T103) : nouvelle phrase suivie des noms, comme avant", () => {
   it("une campagne, français et anglais", () => {
     const result = { outcome: "checked", drifts: 0, partial: true, campaigns: ["Soldes d'hiver"] };
-    expect(reconcileCheckView(done(result), NOW, "fr").text).toBe(
-      `${FR_PARTIAL} Aucun écart sur la partie comparée. La campagne « Soldes d'hiver » n'est plus prévue sur cet écran, mais sa dernière mise à jour a échoué\u00a0: elle passe peut-être encore.`,
+    expect(reconcileCheckView(done(result), NOW, "fr", { showCampaigns: true }).text).toBe(
+      `${FR_PARTIAL} Aucun écart sur la partie comparée. La campagne «\u00a0Soldes d'hiver\u00a0» n'est plus prévue sur cet écran, mais sa dernière mise à jour a échoué\u00a0: elle passe peut-être encore.`,
     );
-    expect(reconcileCheckView(done(result), NOW, "en").text).toBe(
+    expect(reconcileCheckView(done(result), NOW, "en", { showCampaigns: true }).text).toBe(
       `${EN_PARTIAL} No differences on the compared part. Campaign “Soldes d'hiver” is no longer scheduled on this screen, but its last update failed: it may still be showing.`,
     );
   });
 
   it("deux campagnes, français et anglais", () => {
     const result = { outcome: "checked", drifts: 1, partial: true, campaigns: ["Brunch", "Menu du midi"] };
-    expect(reconcileCheckView(done(result), NOW, "fr").text).toBe(
-      `${FR_PARTIAL} 1 écart toujours présent. Les campagnes « Brunch », « Menu du midi » ne sont plus prévues sur cet écran, mais leur dernière mise à jour a échoué\u00a0: elles passent peut-être encore.`,
+    expect(reconcileCheckView(done(result), NOW, "fr", { showCampaigns: true }).text).toBe(
+      `${FR_PARTIAL} 1 écart toujours présent. Les campagnes «\u00a0Brunch\u00a0», «\u00a0Menu du midi\u00a0» ne sont plus prévues sur cet écran, mais leur dernière mise à jour a échoué\u00a0: elles passent peut-être encore.`,
     );
-    expect(reconcileCheckView(done(result), NOW, "en").text).toBe(
+    expect(reconcileCheckView(done(result), NOW, "en", { showCampaigns: true }).text).toBe(
       `${EN_PARTIAL} 1 difference still there. Campaigns “Brunch”, “Menu du midi” are no longer scheduled on this screen, but their last update failed: they may still be showing.`,
     );
   });
@@ -94,30 +94,30 @@ describe("vérification partielle avec campagnes arrêtées (T103) : nouvelle ph
 
 describe("résultats complets : inchangés", () => {
   it("aucun écart", () => {
-    const fr = reconcileCheckView(done({ outcome: "checked", drifts: 0 }), NOW, "fr");
+    const fr = reconcileCheckView(done({ outcome: "checked", drifts: 0 }), NOW, "fr", { showCampaigns: true });
     expect(fr).toMatchObject({ state: "clean", text: "Revérifié à 10:32\u00a0: aucun écart." });
-    expect(reconcileCheckView(done({ outcome: "checked", drifts: 0 }), NOW, "en")).toMatchObject({
+    expect(reconcileCheckView(done({ outcome: "checked", drifts: 0 }), NOW, "en", { showCampaigns: true })).toMatchObject({
       state: "clean",
       text: `Checked again at 10:32${NBSP}AM: no differences.`,
     });
   });
 
   it("écarts", () => {
-    expect(reconcileCheckView(done({ outcome: "checked", drifts: 1 }), NOW, "fr")).toMatchObject({
+    expect(reconcileCheckView(done({ outcome: "checked", drifts: 1 }), NOW, "fr", { showCampaigns: true })).toMatchObject({
       state: "drifts",
       text: "Revérifié à 10:32\u00a0: 1 écart toujours présent.",
     });
-    expect(reconcileCheckView(done({ outcome: "checked", drifts: 2 }), NOW, "fr").text).toBe(
+    expect(reconcileCheckView(done({ outcome: "checked", drifts: 2 }), NOW, "fr", { showCampaigns: true }).text).toBe(
       "Revérifié à 10:32\u00a0: 2 écarts toujours présents.",
     );
-    expect(reconcileCheckView(done({ outcome: "checked", drifts: 2 }), NOW, "en")).toMatchObject({
+    expect(reconcileCheckView(done({ outcome: "checked", drifts: 2 }), NOW, "en", { showCampaigns: true })).toMatchObject({
       state: "drifts",
       text: `Checked again at 10:32${NBSP}AM: 2 differences still there.`,
     });
   });
 
   it("des noms de campagnes sans « partiel » ne sont jamais cités (lecture du résultat inchangée)", () => {
-    const view = reconcileCheckView(done({ outcome: "checked", drifts: 0, campaigns: ["Soldes d'hiver"] }), NOW, "fr");
+    const view = reconcileCheckView(done({ outcome: "checked", drifts: 0, campaigns: ["Soldes d'hiver"] }), NOW, "fr", { showCampaigns: true });
     expect(view).toMatchObject({ state: "clean", text: "Revérifié à 10:32\u00a0: aucun écart." });
   });
 });

@@ -22,7 +22,7 @@ export const adminFr = {
   "admin.meta.log": "Journal — Tevee Screens",
 
   // --- Morceaux communs -------------------------------------------------------
-  "admin.quoted": "« {name} »",
+  "admin.quoted": "«\u00a0{name}\u00a0»",
   // `{season}` : vide, ou « heure d'été, » / « heure d'hiver, » pendant l'heure d'octobre répétée (T45).
   "admin.parisTime": "{time}, {season}heure de Paris",
   "admin.parisTimeAfter": "{time} ({season}heure de Paris)",
@@ -610,7 +610,7 @@ export const adminFr = {
   "admin.drift.inactive_client_still_showing":
     "Client désactivé, diffusion encore présente\u00a0: la liste, une campagne ou une diffusion express est encore programmée sur l'écran.",
   "admin.drift.unknown": "Un écart avec Xibo a été trouvé sur l'écran.",
-  "admin.drift.quotedName": " « {name} »",
+  "admin.drift.quotedName": " «\u00a0{name}\u00a0»",
   "admin.check.requested": "Vérification demandée…",
   "admin.check.running": "Vérification en cours…",
   "admin.check.xiboFailed": "Vérification impossible\u00a0: Xibo n'a pas répondu, réessayez dans quelques minutes.",
