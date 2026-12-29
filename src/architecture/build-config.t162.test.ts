@@ -5,7 +5,7 @@
 // `node_modules/next/dist/shared/lib/constants.js` (constante CONFIG_FILES) et
 // comparée ici au Next installé.
 //
-// NON FAIT au tour 1 (voir le compte rendu) : exiger un fichier lu par Next
+// NON FAIT (docs/decisions.md, entrée T113, décision de Mehdi attendue) : exiger un fichier lu par Next
 // (aucun fichier, `Next.config.ts`, `.cjs`… refusés). Une soixantaine de tests
 // existants vérifient « aucune violation » sur un dossier de test sans
 // next.config, et `build-config.test.ts` accepte `next.config.cjs` seul.
