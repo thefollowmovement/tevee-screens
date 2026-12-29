@@ -260,7 +260,8 @@ describe("T107b2 — route publique et en-têtes (proxy)", () => {
     expect(response.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   });
-  it.each(["/connexion", "/invitations", "/invitation/a/b", "/ecrans"])("%s : référent inchangé (same-origin)", (path) => {
+  // T159 : `/invitation/a/b` est passé dans « aucun référent » (test T159 du proxy).
+  it.each(["/connexion", "/invitations", "/ecrans"])("%s : référent inchangé (same-origin)", (path) => {
     const response = proxy(new NextRequest(`${APP}${path}`, { headers: { cookie: "tevee.session_token=abc.def" } }));
     expect(response.headers.get("referrer-policy")).toBe("same-origin");
   });

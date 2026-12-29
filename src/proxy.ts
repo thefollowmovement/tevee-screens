@@ -47,14 +47,16 @@ export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
  * Page publique du lien d'invitation (T107b2) : `/invitation` (jeton dans le
  * fragment `#`) et l'ancienne forme `/invitation/<jeton>`. Aucun référent
  * envoyé depuis cette page (le jeton ne doit jamais partir vers un autre site
- * ni vers une autre page). Voir docs/decisions.md (T107b2).
+ * ni vers une autre page). T159 : tout chemin sous `/invitation/` (page
+ * « introuvable » de `/invitation/<jeton>/autre-chose` comprise) ; `/invitations`
+ * ou `/invitationX` ne sont pas concernés. Voir docs/decisions.md (T107b2, T159).
  */
 export const INVITATION_PAGE_HEADERS: Readonly<Record<string, string>> = {
   "Referrer-Policy": "no-referrer",
 };
 
 function matchesInvitationPage(pathname: string): boolean {
-  return /^\/invitation(?:\/[^/]*)?\/?$/.test(pathname);
+  return /^\/invitation(?:\/[\s\S]*)?$/.test(pathname);
 }
 
 /** Prudence : chemin brut OU décodé (une seule fois), comme `isProtected`. */

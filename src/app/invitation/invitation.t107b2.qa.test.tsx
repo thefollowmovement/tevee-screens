@@ -435,7 +435,8 @@ describe("T107b2 QA — adresses voisines de /invitation (proxy)", () => {
     },
   );
 
-  it.each(["/INVITATION", "/Invitation/abc", `/invitation/${TOKEN}/autre-chose`, "/invitationx", "/invitation%2Fabc", "/invitation-test"])(
+  // T159 : `/invitation/<jeton>/autre-chose` est passé dans « aucun référent » (test T159 du proxy).
+  it.each(["/INVITATION", "/Invitation/abc", "/invitationx", "/invitation%2Fabc", "/invitation-test"])(
     "%s : pas la page du lien (Next ne la sert pas), pas de redirection ni d'en-tête affaibli",
     (path) => {
       const response = proxy(new NextRequest(`${APP}${path}`));

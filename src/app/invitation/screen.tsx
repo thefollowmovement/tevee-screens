@@ -4,8 +4,6 @@
 // référent envoyé (proxy + balise meta).
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { LanguageSwitcher } from "@/components/language-switcher";
-import { Logo } from "@/components/logo";
 import { LOCALE_COOKIE, translate } from "@/i18n";
 import { PASSWORD_MIN_LENGTH } from "@/server/auth/better-auth";
 import { getRequestLocale } from "@/server/i18n/request";
@@ -27,11 +25,15 @@ export async function invitationScreen(pathToken?: string) {
   return (
     <main className="flex flex-1 items-center justify-center bg-fond px-4 py-12">
       <div className="flex w-full max-w-md flex-col gap-8 rounded-3xl bg-white p-6 shadow-sm sm:p-10">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <Logo />
-          <LanguageSwitcher locale={locale} action={choisirLangue} hideLegend />
-        </div>
-        <InvitationClient locale={locale} localeChosen={localeChosen} minLength={PASSWORD_MIN_LENGTH} {...(pathToken === undefined ? {} : { pathToken })} />
+        {/* Logo et sélecteur de langue dessinés par le composant du lien (T159) :
+            le sélecteur montre la langue réellement affichée (celle de l'invitation sans cookie). */}
+        <InvitationClient
+          locale={locale}
+          localeChosen={localeChosen}
+          minLength={PASSWORD_MIN_LENGTH}
+          languageAction={choisirLangue}
+          {...(pathToken === undefined ? {} : { pathToken })}
+        />
       </div>
     </main>
   );

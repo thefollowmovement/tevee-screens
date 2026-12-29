@@ -24,7 +24,7 @@ import type { Database } from "@/server/db";
 import { accounts, clients, invitations, serviceState, users } from "@/server/db/schema";
 import { writeAudit } from "./audit";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type Auth } from "./better-auth";
-import { assertIdentifier, requireGlobalAdmin, type AccessContext } from "./context";
+import { assertIdentifier, requireGlobalAdmin, type AccessContext, type Executor } from "./context";
 import { NotFoundError, ValidationError } from "./errors";
 import { generateInvitationToken, hashInvitationToken, isInvitationTokenShape, sealInvitationToken } from "./invitation-token";
 import { readPasswordHash, storePasswordHash } from "./password-storage";
@@ -52,16 +52,21 @@ export const INVITATION_EMAIL_OFF =
 export const INVITATION_EMAIL_UNKNOWN =
   "Le programme de fond n'a pas encore indiqué si l'envoi d'e-mails est réglé\u00a0: l'invitation ne peut pas partir pour l'instant. Créez le compte avec un mot de passe initial.";
 
-/** Réglage SMTP noté par le worker (`service_state.email_enabled`, T66). */
-export async function readEmailAvailability(db: Database): Promise<InvitationEmailAvailability> {
+/** Réglage SMTP noté par le worker (`service_state.email_enabled`, T66). Lisible aussi dans une transaction (T159). */
+export async function readEmailAvailability(db: Executor): Promise<InvitationEmailAvailability> {
   const [row] = await db.select({ enabled: serviceState.emailEnabled }).from(serviceState).where(eq(serviceState.id, 1));
   if (row?.enabled === true) return { canSend: true };
   if (row?.enabled === false) return { canSend: false, reason: "off", message: INVITATION_EMAIL_OFF };
   return { canSend: false, reason: "unknown", message: INVITATION_EMAIL_UNKNOWN };
 }
 
-/** T107b1 : SMTP non réglé (ou pas encore vu par le worker) → refus, à appeler AVANT toute écriture (aussi pour l'équipe, T152a). */
-export async function requireEmailSending(db: Database): Promise<void> {
+/**
+ * T107b1 : SMTP non réglé (ou pas encore vu par le worker) → refus, à appeler
+ * AVANT toute écriture (aussi pour l'équipe, T152a). Pour un renvoi (T159) :
+ * après les contrôles d'état (compte, invitation, déjà acceptée, mot de passe
+ * posé), dans la transaction, pour que l'admin lise la vraie raison du refus.
+ */
+export async function requireEmailSending(db: Executor): Promise<void> {
   const availability = await readEmailAvailability(db);
   if (!availability.canSend) {
     throw new ValidationError({
@@ -117,7 +122,8 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
      * Équipe Tevee hors espace : nouveau lien pour un utilisateur ACTIF de CE
      * client qui n'a pas encore accepté. Les liens précédents ne marchent
      * plus (et leurs e-mails pas encore partis ne partiront pas). SMTP non
-     * réglé : refusé avant toute écriture, l'ancien lien reste valable (T107b1).
+     * réglé : refusé avant toute écriture, l'ancien lien reste valable (T107b1) ;
+     * contrôlé APRÈS les refus d'état (T159), qui gardent leur propre message.
      */
     async resendInvitation(ctx: AccessContext, input: { clientId: unknown; userId: unknown }): Promise<{ invitationId: string }> {
       requireGlobalAdmin(ctx);
@@ -125,8 +131,6 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
       const userId = typeof input.userId === "string" ? input.userId : "";
       assertIdentifier(clientId, "client");
       assertIdentifier(userId, "utilisateur");
-      // T107b1 : sans SMTP, le nouveau lien ne partirait jamais et l'ancien serait cassé.
-      await requireEmailSending(db);
       const invitation = seed();
       await db.transaction(async (tx) => {
         // Ordre des verrous (le même dans acceptInvitation, sinon interblocage) :
@@ -159,6 +163,10 @@ export function createInvitationService(deps: { db: Database; auth: Auth; secret
         if ((await readPasswordHash(tx, user.id)) !== null) {
           throw new ValidationError({ key: "admin.error.invitationClosedByPassword" });
         }
+        // T107b1 : sans SMTP, le nouveau lien ne partirait jamais et l'ancien serait
+        // cassé → refus AVANT la première écriture (rien n'est fermé ni créé). T159 :
+        // après les contrôles d'état, pour que l'admin lise la vraie raison.
+        await requireEmailSending(tx);
         await tx
           .update(invitations)
           .set({ replacedAt: sql`now()`, linkCiphertext: null })

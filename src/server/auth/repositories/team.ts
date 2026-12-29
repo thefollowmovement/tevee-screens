@@ -22,6 +22,7 @@ import { hasForbiddenCharacters } from "@/server/text";
 import { writeAudit } from "../audit";
 import { assertIdentifier, requireGlobalAdmin, type AccessContext, type Executor } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
+import { requireEmailSending } from "../invitations";
 import { hidingHash, readPasswordHash } from "../password-storage";
 import { insertInvitation, isUniqueViolation, type InvitationSeed, type User } from "./users";
 
@@ -110,7 +111,9 @@ export function teamRepository(db: Database) {
      * Nouvelle invitation pour un membre ACTIF de l'équipe qui n'a pas encore
      * de mot de passe ; les liens précédents ne marchent plus (et leurs e-mails
      * pas encore partis ne partiront pas). Ordre des verrous : le compte, puis
-     * ses invitations (comme l'acceptation d'une invitation d'équipe).
+     * ses invitations (comme l'acceptation d'une invitation d'équipe). Envoi
+     * d'e-mails non réglé : refusé après les contrôles d'état (T159) et avant
+     * toute écriture, l'ancien lien reste valable.
      */
     async resendInvitation(ctx: AccessContext, userId: string, invitation: InvitationSeed): Promise<void> {
       requireGlobalAdmin(ctx);
@@ -133,6 +136,8 @@ export function teamRepository(db: Database) {
         if (accepted) throw new ValidationError({ key: "admin.error.invitationAccepted" });
         // Mot de passe posé autrement (par `create-admin`, par exemple) : plus rien à inviter.
         if ((await readPasswordHash(tx, user.id)) !== null) throw new ValidationError({ key: "admin.error.teamInvitationClosedByPassword" });
+        // T159 : contrôle de l'envoi après les refus d'état, avant la première écriture.
+        await requireEmailSending(tx);
         await tx
           .update(invitations)
           .set({ replacedAt: sql`now()`, linkCiphertext: null })

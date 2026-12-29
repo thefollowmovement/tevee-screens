@@ -2,7 +2,9 @@
 // Lien d'invitation (T107b2) : le jeton est lu dans le fragment `#` de
 // l'adresse (jamais envoyé au serveur par le navigateur), puis envoyé en POST
 // (action serveur) pour lire l'état du lien et pour choisir le mot de passe.
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useLayoutEffect, useState } from "react";
+import { LanguageSwitcher } from "@/components/language-switcher";
+import { Logo } from "@/components/logo";
 import { translate, type Locale } from "@/i18n";
 import { accepterInvitation, lireInvitation, type InvitationFormState, type InvitationLinkReason, type InvitationView } from "./actions";
 
@@ -50,12 +52,19 @@ export function InvitationClient({
   localeChosen,
   minLength,
   pathToken,
+  languageAction,
 }: {
   locale: Locale;
   localeChosen: boolean;
   /** Longueur minimale du mot de passe (règle de passwords.ts, donnée par le serveur). */
   minLength: number;
   pathToken?: string;
+  /**
+   * Action serveur du choix de la langue (T159). Donnée par la page : l'en-tête
+   * (logo et sélecteur de langue) est alors dessiné ici, avec la langue
+   * réellement affichée. Absente (tests de la partie lien seule) : pas d'en-tête.
+   */
+  languageAction?: (formData: FormData) => Promise<void>;
 }) {
   const [{ token, view }, setLoaded] = useState<{ token: string; view: InvitationDisplay }>({ token: "", view: { state: "chargement" } });
   const [state, formAction, pending] = useActionState(accepterInvitation, initialState);
@@ -86,7 +95,31 @@ export function InvitationClient({
   }, [pathToken]);
   // Langue de la page : celle choisie sur la page, sinon celle de l'invitation.
   const shown = !localeChosen && view.state === "valide" ? view.locale : locale;
-  return <InvitationPanel locale={shown} minLength={minLength} view={view} state={state} token={token} pending={pending} action={formAction} />;
+  // T159 : `<html lang>` (rendu par le layout avec `locale`, la langue de la
+  // requête) suit la langue affichée. Remis à sa valeur d'avant au démontage,
+  // ou quand l'une des deux langues change : effet de mise en page, dont le
+  // nettoyage passe AVANT la mise à jour de `<html lang>` par React (navigation,
+  // choix de la langue sur la page), donc la valeur rendue par React gagne.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const previous = root.lang;
+    if (previous === shown) return;
+    root.lang = shown;
+    return () => {
+      root.lang = previous;
+    };
+  }, [shown, locale]);
+  const panel = <InvitationPanel locale={shown} minLength={minLength} view={view} state={state} token={token} pending={pending} action={formAction} />;
+  if (!languageAction) return panel;
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <Logo />
+        <LanguageSwitcher locale={shown} action={languageAction} hideLegend />
+      </div>
+      {panel}
+    </>
+  );
 }
 
 const REASON_KEYS = {

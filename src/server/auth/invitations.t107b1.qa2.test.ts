@@ -201,11 +201,13 @@ describe("T107b1 QA2 — isolation entre clients (annulée, refus du renvoi)", (
     expect(await rowsOf(b.user.id)).toHaveLength(1);
   });
 
+  // T159 : les contrôles d'état passent avant celui de l'envoi d'e-mails : le
+  // compte de B n'est pas trouvé chez A (avant : « e-mail non réglé »).
   it("SMTP coupé : renvoi d'un compte de B passé avec clientId = A refusé, rien n'est écrit (ni chez A ni chez B)", async () => {
     const b = await invite(f.ids.B);
     await smtp(false);
     const all = await f.handle.db.select().from(invitations);
-    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: b.user.id }), ValidationError, "admin.error.invitationEmailOff");
+    await refused(service.resendInvitation(admin(), { clientId: f.ids.A, userId: b.user.id }), NotFoundError);
     expect(await f.handle.db.select().from(invitations)).toEqual(all);
   });
 });

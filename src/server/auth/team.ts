@@ -165,12 +165,12 @@ export function createTeamService(deps: { db: Database; auth: Auth; secret: stri
     /**
      * Nouveau lien pour un membre actif qui n'a pas encore choisi son mot de
      * passe ; les liens précédents ne marchent plus. Envoi d'e-mails non
-     * réglé : refusé avant toute écriture, l'ancien lien reste valable.
+     * réglé : refusé avant toute écriture, l'ancien lien reste valable ; le
+     * contrôle est fait par le dépôt, après les refus d'état (T159).
      */
     async resendInvitation(ctx: AccessContext, input: { userId: unknown }): Promise<{ invitationId: string }> {
       requireGlobalAdmin(ctx);
       const userId = userIdOf(input);
-      await requireEmailSending(db);
       const invitation = newInvitationSeed(secret);
       await repository.resendInvitation(ctx, userId, invitation);
       return { invitationId: invitation.id };
