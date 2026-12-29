@@ -4,8 +4,8 @@
 //    lecture (arrêt dès que la limite est dépassée, rien n'est chargé en
 //    mémoire en entier) et format reconnu par le CONTENU (premiers octets).
 // 2. Si ffprobe est disponible : le fichier doit être lisible (sinon refusé),
-//    image de 100 Mpx au plus, vidéo de 4096 × 2304 au plus ; un JPEG doit se
-//    décoder sans erreur (ffmpeg). WebP animé refusé ; MOV (iPhone) accepté
+//    image de 100 Mpx au plus, vidéo de 4096 × 2304 au plus ; une image doit
+//    se décoder sans erreur (ffmpeg ; PNG et WebP limités à leur structure). WebP animé refusé ; MOV (iPhone) accepté
 //    seulement si le serveur sait le convertir en MP4 (il le sera toujours).
 // 3. Ligne `media` et sa tâche `upload_media` créées ensemble via la garde
 //    (client du contexte, une seule transaction, T83b), fichier rangé sous
@@ -47,6 +47,7 @@ import {
   SNIFF_BYTES,
   tooLargeMessage,
   VIDEO_TOO_LARGE_DIMENSIONS,
+  webpEndOffset,
   type MediaFormat,
 } from "./formats";
 import { mediaFilePath, newIncomingPath } from "./paths";
@@ -237,8 +238,9 @@ function toolFailure(error: unknown): Error {
  * ffmpeg, une image (JPEG, PNG, WebP fixe) doit se décoder entièrement sans
  * erreur (image coupée en route : ffprobe lit encore l'en-tête et les
  * dimensions, seul le décodage voit qu'il manque la fin). PNG : blocs
- * parcourus jusqu'à IEND, octets en trop après IEND permis (voir
- * `checkPngDecodes`). Sans ffmpeg, ce dernier contrôle n'a pas lieu.
+ * parcourus jusqu'à IEND ; WebP : taille de l'en-tête RIFF (T163) ; octets en
+ * trop après l'image permis (voir `checkBoundedDecodes`). Sans ffmpeg, ce
+ * dernier contrôle n'a pas lieu.
  */
 async function checkContent(tools: MediaTools, file: string, format: MediaFormat): Promise<void> {
   if (format.mimeType === "image/webp") {
@@ -266,8 +268,9 @@ async function checkContent(tools: MediaTools, file: string, format: MediaFormat
     throw new MediaRejectedError(VIDEO_TOO_LARGE_DIMENSIONS);
   }
   if (format.kind === "image" && tools.ffmpeg) {
-    if (format.mimeType === "image/png") await checkPngDecodes(tools.ffmpeg, file);
-    else await decodesOrRefuse(tools.ffmpeg, file, format.mimeType);
+    if (format.mimeType === "image/png" || format.mimeType === "image/webp") {
+      await checkBoundedDecodes(tools.ffmpeg, file, format.mimeType);
+    } else await decodesOrRefuse(tools.ffmpeg, file, format.mimeType);
   }
 }
 
@@ -280,17 +283,20 @@ async function decodesOrRefuse(ffmpeg: string, file: string, mimeType: MediaForm
 }
 
 /**
- * PNG (T114) : les blocs sont parcourus jusqu'à IEND ; fichier coupé ou mal
- * formé : refus. Des octets en trop après IEND sont permis (l'image s'affiche
- * partout) mais ffmpeg les signale : il ne décode alors qu'une copie limitée à
- * l'image, rangée à côté (`media/incoming/<uuid>.part`, nettoyée par T14g si
- * le serveur s'arrête avant le `finally`). Image de 20 Mo au plus : lue en entier.
+ * PNG (T114) et WebP (T163) : la fin de l'image est lue dans sa structure
+ * (PNG : blocs parcourus jusqu'à IEND ; WebP : taille de l'en-tête RIFF) ;
+ * fichier coupé ou mal formé : refus. Des octets en trop après l'image sont
+ * permis (l'image s'affiche partout), mais ffmpeg les lirait (PNG : il les
+ * signale ; WebP : il les décode comme une image de plus) : il ne décode alors
+ * qu'une copie limitée à l'image, rangée à côté (`media/incoming/<uuid>.part`,
+ * nettoyée par T14g si le serveur s'arrête avant le `finally`). Image de
+ * 20 Mo au plus : lue en entier.
  */
-async function checkPngDecodes(ffmpeg: string, file: string): Promise<void> {
+async function checkBoundedDecodes(ffmpeg: string, file: string, mimeType: "image/png" | "image/webp"): Promise<void> {
   const bytes = new Uint8Array(await readFile(file));
-  const end = pngEndOffset(bytes);
+  const end = mimeType === "image/png" ? pngEndOffset(bytes) : webpEndOffset(bytes);
   if (end === null) throw new MediaRejectedError(UNREADABLE_FILE);
-  if (end === bytes.length) return decodesOrRefuse(ffmpeg, file, "image/png");
+  if (end === bytes.length) return decodesOrRefuse(ffmpeg, file, mimeType);
   const copy = path.join(path.dirname(file), path.basename(newIncomingPath()));
   // Création exclusive (`wx`) : le fichier est à nous, sauf s'il existait déjà (EEXIST).
   // Une écriture ratée en cours de route (disque plein) laisse un début de copie, à nous aussi.
@@ -300,7 +306,7 @@ async function checkPngDecodes(ffmpeg: string, file: string): Promise<void> {
       if ((error as { code?: unknown } | null)?.code === "EEXIST") ours = false;
       throw error;
     });
-    await decodesOrRefuse(ffmpeg, copy, "image/png");
+    await decodesOrRefuse(ffmpeg, copy, mimeType);
   } finally {
     // Une suppression ratée ne change pas le résultat : la copie restante est nettoyée par T14g.
     if (ours) await rm(copy, { force: true }).catch(() => undefined);
