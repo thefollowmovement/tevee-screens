@@ -120,8 +120,14 @@ describe("messages des tâches pour le commerçant", () => {
     // Écrit en toutes lettres : texte enregistré par le worker entre T39 et T40.
     const t39 =
       "Ce média est encore utilisé : l'écran « Vitrine ». Retirez-le d'abord des écrans et des campagnes ; s'il a servi à une diffusion express, même terminée, il ne peut pas être supprimé.";
-    for (const text of [t39, mediaInUseText([{ kind: "screen", id: "e1", name: "Vitrine" }])]) {
-      expect(clientMessageForJob(job("delete_media", text))).toBe(text);
+    const current = mediaInUseText([{ kind: "screen", id: "e1", name: "Vitrine" }]);
+    // T161 : la fin de T39 (« … il ne peut pas être supprimé », faux depuis T112) est montrée avec la fin actuelle
+    // (le début reste tel qu'il est en base, espace ordinaire avant « : » comprise).
+    expect(clientMessageForJob(job("delete_media", t39))).toBe(
+      "Ce média est encore utilisé : l'écran « Vitrine ». Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans.",
+    );
+    expect(clientMessageForJob(job("delete_media", current))).toBe(current);
+    for (const text of [t39, current]) {
       expect(localizeMediaMessage("en", text, "mediaError.deleteFailedGeneric")).toBe(translate("en", "mediaError.stillUsed"));
     }
   });

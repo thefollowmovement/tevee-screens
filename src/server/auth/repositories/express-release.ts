@@ -1,8 +1,8 @@
 import "server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { expressBroadcastScreens, expressBroadcasts } from "@/server/db/schema";
 import type { Executor } from "../context";
-import { hasActiveExpressJob, lastExpressJobFailed } from "../express-job-keys";
+import { expressNotRemoved } from "../express-job-keys";
 
 // T53 : un écran qui quitte son client, et ses diffusions express (tous les
 // liens comptent, même « repris » par une diffusion plus récente).
@@ -19,7 +19,12 @@ import { hasActiveExpressJob, lastExpressJobFailed } from "../express-job-keys";
  * avoir RÉUSSI. Bloque donc une diffusion
  *   - en attente ou en cours (même fin passée : le worker va la retirer) ;
  *   - avec une tâche active, ou un événement encore enregistré ;
- *   - dont la dernière tâche a échoué.
+ *   - dont la dernière tâche a échoué ;
+ *   - dont le passage a peut-être été créé sans confirmation (T72), sans
+ *     tâche réussie depuis.
+ * T161 : c'est exactement `expressNotRemoved` (même règle que la suppression
+ * d'un média, T112), réutilisée telle quelle. Le dernier cas n'ajoute rien en
+ * pratique : il implique déjà une dernière tâche active ou en échec.
  * Jamais de blocage définitif : un retrait échoué est refait tout seul par le
  * worker (`scheduleExpressRetries`, src/worker/jobs/express.ts), y compris pour
  * un client désactivé. Diffusion finie sans événement ni tâche (très
@@ -31,15 +36,7 @@ export async function hasLiveExpress(tx: Executor, screenId: string): Promise<bo
     .from(expressBroadcastScreens)
     .innerJoin(expressBroadcasts, eq(expressBroadcasts.id, expressBroadcastScreens.broadcastId))
     .where(
-      and(
-        eq(expressBroadcastScreens.screenId, screenId),
-        sql`(
-          ${expressBroadcasts.status} IN ('pending', 'active')
-          OR ${expressBroadcasts.xiboEventId} IS NOT NULL
-          OR ${hasActiveExpressJob}
-          OR ${lastExpressJobFailed}
-        )`,
-      ),
+      and(eq(expressBroadcastScreens.screenId, screenId), expressNotRemoved),
     )
     .limit(1);
   return row !== undefined;

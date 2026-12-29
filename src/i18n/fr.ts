@@ -846,6 +846,7 @@ export const fr = {
   "mediaPlace.campaign": "la campagne « {name} »",
   "mediaPlace.express": "la diffusion express du {date}",
   "mediaPlace.expressEnded": "la diffusion express du {date} (terminée, pas encore retirée des écrans)",
+  "mediaPlace.expressFailed": "la diffusion express du {date} (en échec, pas encore retirée des écrans)",
 
   // --- Diffusion express (T16b3) ------------------------------------------------------
   "meta.express": "Diffusion express — Tevee Screens",

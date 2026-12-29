@@ -74,8 +74,13 @@ describe("T100b — médias : erreurs écrites par le worker", () => {
     );
     for (const error of [OLD_STILL_USED, current]) {
       expect(knownMediaMessageKey(error)).toBe("mediaError.stillUsed");
-      expect(clientMessageForJob({ type: "delete_media", error })).toBe(error);
     }
+    expect(clientMessageForJob({ type: "delete_media", error: current })).toBe(current);
+    // T161 : l'ancien texte (« … il ne peut pas être supprimé », faux depuis T112) est montré avec la fin actuelle ;
+    // son début, écrit avec une espace ordinaire, reste tel qu'il est en base.
+    expect(clientMessageForJob({ type: "delete_media", error: OLD_STILL_USED })).toBe(
+      `Ce média est encore utilisé : l'écran « Vitrine ». Retirez-le d'abord des écrans et des campagnes, même terminées${NBSP}; s'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans.`,
+    );
   });
 
   it("média encore utilisé dans Xibo : nouveau texte à l'espace insécable, les deux → « l'équipe Tevee doit vérifier »", () => {
