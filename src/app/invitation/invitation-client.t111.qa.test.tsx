@@ -6,8 +6,9 @@
 // une exception, page entièrement en anglais.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Component, StrictMode, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate } from "@/i18n";
+import type { InvitationClient as InvitationClientType } from "./invitation-client";
 
 const calls = vi.hoisted(() => ({
   read: [] as unknown[],
@@ -29,7 +30,13 @@ vi.mock("./actions", () => ({
   },
 }));
 
-const { InvitationClient, forgetReadTokenForTests } = await import("./invitation-client");
+let InvitationClient: typeof InvitationClientType;
+/** Nouveau document (T160) : module du lien relu à neuf, donc aucun jeton lu avant. */
+async function newDocument() {
+  vi.resetModules();
+  ({ InvitationClient } = await import("./invitation-client"));
+}
+beforeEach(newDocument);
 const TOKEN = "Qa_T111-tok".padEnd(43, "Q");
 const VALID_FR = { state: "valide", name: "Inès", email: "ines@example.com", locale: "fr" };
 const VALID_EN = { state: "valide", name: "Jane", email: "jane@example.com", locale: "en" };
@@ -60,8 +67,6 @@ async function open(addr: string, props: { pathToken?: string; strict?: boolean;
 
 afterEach(() => {
   cleanup();
-  // Chaque test est un nouveau document : aucun jeton lu par le test précédent.
-  forgetReadTokenForTests();
   vi.restoreAllMocks();
   calls.read.length = 0;
   calls.sent.length = 0;
@@ -86,13 +91,14 @@ describe("T111 QA — fragments bizarres : ce qui est envoyé au serveur", () =>
     ["#?", ""],
     ["#", ""],
     ["", ""],
-    // Encodage illisible : vide (lien inconnu), pas d'erreur.
+    // Encodage illisible : vide, pas d'erreur.
     [`#${TOKEN}%E0%A4%A`, ""],
     ["#%", ""],
-  ])("fragment %j → %j", async (hash, expected) => {
+  ])("fragment %j → %j (vide : aucun appel au serveur, page « sans lien », T160)", async (hash, expected) => {
     calls.result = expected === TOKEN ? VALID_FR : { state: "inconnue" };
     await open(`/invitation${hash}`);
-    expect(calls.read).toEqual([expected]);
+    expect(calls.read).toEqual(expected === "" ? [] : [expected]);
+    expect(document.querySelector("[data-etat]")?.getAttribute("data-etat")).toBe(expected === "" ? "sans_lien" : "valide");
     expect(address()).toBe("/invitation");
   });
 
@@ -180,8 +186,8 @@ describe("T111 QA — effacement de l'adresse", () => {
 
   // Tour 2 : un nouveau montage dans le MÊME document (action qui rafraîchit
   // la page) relit le jeton déjà lu ; un nouveau document (rechargement,
-  // simulé par forgetReadTokenForTests) n'a aucun jeton fantôme.
-  it("après l'effacement, un nouveau montage dans le même document relit le jeton ; un nouveau document donne « lien inconnu »", async () => {
+  // simulé par un module relu à neuf) n'a aucun jeton fantôme.
+  it("après l'effacement, un nouveau montage dans le même document relit le jeton ; un nouveau document donne « sans lien » (T160)", async () => {
     await open(`/invitation#${TOKEN}`);
     cleanup();
     calls.read.length = 0;
@@ -190,13 +196,15 @@ describe("T111 QA — effacement de l'adresse", () => {
     expect(calls.read).toEqual([TOKEN]);
     expect(hiddenToken()).toBe(TOKEN);
     cleanup();
-    forgetReadTokenForTests();
+    await newDocument();
     calls.read.length = 0;
     calls.result = { state: "inconnue" };
     render(page());
     await settle();
-    expect(calls.read).toEqual([""]);
-    expect(screen.getByText(translate("fr", "invitation.unknown.title"))).toBeTruthy();
+    // T160 : aucun jeton → aucun appel au serveur, message « rouvrez le lien ».
+    expect(calls.read).toEqual([]);
+    expect(screen.getByText(translate("fr", "invitation.noLink.title"))).toBeTruthy();
+    expect(screen.queryByText(translate("fr", "invitation.unknown.title"))).toBeNull();
   });
 });
 

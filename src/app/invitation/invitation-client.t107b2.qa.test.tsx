@@ -4,8 +4,9 @@
 // vide, encodé, illisible, avec `?` ou `&` en plus ; ancienne forme
 // `/invitation/<jeton>` ; panne ; langue de l'invitation.
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate } from "@/i18n";
+import type { InvitationClient as InvitationClientType } from "./invitation-client";
 
 const calls = vi.hoisted(() => ({ read: [] as unknown[], result: { state: "inconnue" } as unknown, fail: false }));
 vi.mock("./actions", () => ({
@@ -17,7 +18,13 @@ vi.mock("./actions", () => ({
   accepterInvitation: async () => ({ status: "idle" }),
 }));
 
-const { InvitationClient, forgetReadTokenForTests } = await import("./invitation-client");
+let InvitationClient: typeof InvitationClientType;
+/** Nouveau document (T160) : module du lien relu à neuf, donc aucun jeton lu avant. */
+async function newDocument() {
+  vi.resetModules();
+  ({ InvitationClient } = await import("./invitation-client"));
+}
+beforeEach(newDocument);
 const TOKEN = "Abc_def-123".padEnd(43, "x");
 
 async function open(hash: string, props: { pathToken?: string; localeChosen?: boolean } = {}) {
@@ -31,8 +38,6 @@ async function open(hash: string, props: { pathToken?: string; localeChosen?: bo
 
 afterEach(() => {
   cleanup();
-  // Chaque test est un nouveau document : aucun jeton lu par le test précédent.
-  forgetReadTokenForTests();
   calls.read.length = 0;
   calls.result = { state: "inconnue" };
   calls.fail = false;
@@ -52,10 +57,11 @@ describe("T107b2 QA — jeton lu dans le fragment #", () => {
     expect(calls.read).toEqual([TOKEN]);
   });
 
-  it.each(["", "#", "#%E0%A4%A", "#%"])("fragment %j vide ou illisible : jeton vide envoyé, message « lien inconnu », pas de plantage", async (hash) => {
+  // T160 : plus d'appel avec un jeton vide ; message « rouvrez le lien » (avant : « lien inconnu »).
+  it.each(["", "#", "#%E0%A4%A", "#%"])("fragment %j vide ou illisible : rien envoyé au serveur, message « sans lien », pas de plantage", async (hash) => {
     await open(hash);
-    expect(calls.read).toEqual([""]);
-    expect(screen.getByText(translate("fr", "invitation.unknown.title"))).toBeTruthy();
+    expect(calls.read).toEqual([]);
+    expect(screen.getByText(translate("fr", "invitation.noLink.title"))).toBeTruthy();
   });
 
   it("ancienne forme /invitation/<jeton> : le jeton du chemin passe avant le fragment", async () => {

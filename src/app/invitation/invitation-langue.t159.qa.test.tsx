@@ -20,6 +20,7 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate, type Locale } from "@/i18n";
+import type { InvitationClient as InvitationClientType } from "./invitation-client";
 
 const calls = vi.hoisted(() => ({
   result: { state: "inconnue" } as unknown,
@@ -49,7 +50,13 @@ vi.mock("@/server/auth/next", () => ({
 vi.mock("../connexion/actions", () => ({ choisirLangue: async () => undefined }));
 vi.mock("@/server/auth/better-auth", () => ({ PASSWORD_MIN_LENGTH: 12 }));
 
-const { InvitationClient, forgetReadTokenForTests } = await import("./invitation-client");
+let InvitationClient: typeof InvitationClientType;
+/** Nouveau document (T160) : module du lien relu à neuf, donc aucun jeton lu avant. */
+async function newDocument() {
+  vi.resetModules();
+  ({ InvitationClient } = await import("./invitation-client"));
+}
+beforeEach(newDocument);
 const TOKEN = "Langue_QA_T159-abc".padEnd(43, "q");
 const noop = async () => undefined;
 
@@ -88,7 +95,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  forgetReadTokenForTests();
 });
 
 describe("T159 QA — sans cookie de langue", () => {
@@ -136,7 +142,7 @@ describe("T159 QA — sans cookie de langue", () => {
     const first = await open();
     expect(document.documentElement.lang).toBe("en");
     first.unmount();
-    forgetReadTokenForTests();
+    await newDocument();
     calls.result = { state: "expiree" };
     await open();
     expect(pressedIn(document)).toEqual(["fr"]);
@@ -325,11 +331,12 @@ describe("T159 QA — page complète", () => {
     await flush();
     expect(pressedIn(before.container)).toEqual(["en"]);
     before.unmount();
-    forgetReadTokenForTests();
+    await newDocument();
     // Le clic sur « English » pose le cookie « en » ; la page est recalculée.
     calls.cookie = "en";
     window.history.replaceState(null, "", `/invitation#${TOKEN}`);
-    const after = render(await Page());
+    const { default: FreshPage } = await import("./page");
+    const after = render(await FreshPage());
     await flush();
     expect(pressedIn(after.container)).toEqual(["en"]);
     expect(screen.getByText(translate("en", "invitation.heading"))).toBeTruthy();

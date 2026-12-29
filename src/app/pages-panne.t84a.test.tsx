@@ -377,6 +377,15 @@ async function logIn(who: Who): Promise<void> {
   if (who === "space") await f.service.openClientSpace((await f.service.getSession(state.headers))!, f.ids.A);
 }
 
+/**
+ * Essais de pages publiques (« fichier · personne ») qui ne laissent jamais
+ * sortir d'erreur, même la base en panne : leur seule lecture de la base (la
+ * session, pour la langue) retombe sur la page sans session. Liste exacte
+ * (T160) : tout autre essai d'une page doit voir passer au moins une erreur,
+ * y compris la connexion d'une personne déjà connectée (redirection).
+ */
+const NEVER_FAILING = new Set(["connexion/page.tsx · nobody", "invitation/page.tsx · nobody", "invitation/page.tsx · a", "invitation/[jeton]/page.tsx · nobody"]);
+
 describe("T84a — base en panne pendant une page ou une route : aucune donnée ne sort", () => {
   it("inventaire complet de src/app", async () => {
     const special = /^(page|layout|template|default|loading|error|global-error|not-found|forbidden|unauthorized|route)\.[jt]sx?$|^(sitemap|robots|manifest|icon|apple-icon|opengraph-image|twitter-image)\d*\.[jt]sx?$/;
@@ -385,6 +394,10 @@ describe("T84a — base en panne pendant une page ou une route : aucune donnée 
       .map((file) => file.replaceAll(path.sep, "/"))
       .filter((file) => special.test(path.posix.basename(file)));
     expect(files.sort()).toEqual(Object.keys(INVENTORY).sort());
+    for (const key of NEVER_FAILING) {
+      const [file, who] = key.split(" · ");
+      expect(INVENTORY[file!]?.tries().some((attempt) => attempt.who === who), key).toBe(true);
+    }
     for (const [file, entry] of Object.entries(INVENTORY)) {
       if (entry) expect(KNOWN_EXPORTS, file).toEqual(expect.arrayContaining(Object.keys(await entry.load())));
       else expect(fs.readFileSync(path.join(import.meta.dirname, file), "utf8"), file).toMatch(/^"use client";/);
@@ -436,7 +449,10 @@ describe("T84a — base en panne pendant une page ou une route : aucune donnée 
       // La base revenue, la page s'affiche avec ses données : toutes ses requêtes ont donc été essayées.
       if (typeof attempt.expected === "number") expect(answer).toBe(attempt.expected);
       else expect(answer).toContain(attempt.expected);
-      if (/page\.tsx$|fichier|vignette|capture/.test(file) && !/^(connexion|invitation)\//.test(file)) expect(failures).toBeGreaterThan(0);
+      // Pages publiques (T107b2) : liste exacte des essais sans erreur (T160).
+      const key = `${file} · ${attempt.who}`;
+      if (NEVER_FAILING.has(key)) expect(failures, key).toBe(0);
+      else if (/page\.tsx$|fichier|vignette|capture/.test(file)) expect(failures, key).toBeGreaterThan(0);
     }
   }, 120_000);
 });

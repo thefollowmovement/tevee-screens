@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translate, type Locale } from "@/i18n";
+import type { InvitationClient as InvitationClientType } from "./invitation-client";
 
 const calls = vi.hoisted(() => ({
   result: { state: "inconnue" } as unknown,
@@ -28,7 +29,13 @@ vi.mock("@/server/i18n/request", () => ({ getRequestLocale: async () => "fr" }))
 vi.mock("../connexion/actions", () => ({ choisirLangue: async () => undefined }));
 vi.mock("@/server/auth/better-auth", () => ({ PASSWORD_MIN_LENGTH: 12 }));
 
-const { InvitationClient, forgetReadTokenForTests } = await import("./invitation-client");
+let InvitationClient: typeof InvitationClientType;
+/** Nouveau document (T160) : module du lien relu à neuf, donc aucun jeton lu avant. */
+async function newDocument() {
+  vi.resetModules();
+  ({ InvitationClient } = await import("./invitation-client"));
+}
+beforeEach(newDocument);
 const TOKEN = "Langue_T159-abc".padEnd(43, "z");
 
 const languageAction = async (formData: FormData) => {
@@ -61,7 +68,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  forgetReadTokenForTests();
   calls.result = { state: "inconnue" };
   calls.chosen.length = 0;
   calls.cookie = undefined;

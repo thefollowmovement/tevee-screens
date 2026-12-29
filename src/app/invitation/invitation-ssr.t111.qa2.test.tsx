@@ -60,8 +60,9 @@ async function browserVisit(url: string, pathToken?: string) {
     });
     const hidden = (dom.window.document.querySelector('input[name="jeton"]') as HTMLInputElement | null)?.value;
     const address = `${dom.window.location.pathname}${dom.window.location.hash}`;
+    const etat = dom.window.document.querySelector("[data-etat]")?.getAttribute("data-etat");
     await act(async () => root.unmount());
-    return { hidden, address };
+    return { hidden, address, etat };
   } finally {
     for (const [k, d] of saved) {
       if (d) Object.defineProperty(globalThis, k, d);
@@ -81,8 +82,9 @@ async function serverHtml() {
   };
 }
 
-afterEach(async () => {
-  (await import("./invitation-client")).forgetReadTokenForTests();
+afterEach(() => {
+  // Nouveau document (T160) : les modules (donc le jeton lu) repartent à neuf.
+  vi.resetModules();
   calls.read.length = 0;
 });
 
@@ -122,7 +124,9 @@ describe("T111 QA2 — jeton gardé dans le module, jamais dans le rendu serveur
     expect(plain).not.toContain(TOKEN_B);
     expect(oldForm).not.toContain(TOKEN_B);
     const visit = await browserVisit("http://localhost/invitation");
-    expect(calls.read).toEqual([""]);
-    expect(visit.hidden).toBe("");
+    // T160 : aucun jeton → aucun appel au serveur, message « rouvrez le lien ».
+    expect(calls.read).toEqual([]);
+    expect(visit.hidden).toBeUndefined();
+    expect(visit.etat).toBe("sans_lien");
   });
 });
