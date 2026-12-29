@@ -276,14 +276,14 @@ describe("T117 QA : désactivation à chaque point de la publication", () => {
     expect(await stepsOf(b.ctx.a, b.ids.screen1)).toEqual(["failed", "todo", "todo"]);
   });
 
-  it("pendant l'envoi de la liste (après le premier ajout) : liste complète dans Xibo, au plus un collectNow, aucune capture, « Envoyée » réussie", async () => {
+  it("pendant l'envoi de la liste (après le premier ajout) : liste complète dans Xibo, aucun collectNow (T166), aucune capture, « Envoyée » réussie", async () => {
     const { images, jobId } = await requested("premiere.png", "seconde.png");
     const hook = deactivateAfterFirstAssign();
     expect(await run("general")).toBe(true);
     expect(hook.done).toBe(true);
     expect(await job(jobId)).toMatchObject({ status: "failed", error: PUBLISH_CLIENT_INACTIVE });
-    // Limite (2) de la décision T117 : collectNow part encore une fois ; la capture, jamais.
-    expect(matching(ofJob(jobId), COLLECT).length).toBeLessThanOrEqual(1);
+    // T166 : le client est relu juste avant collectNow (ancienne limite (2) de T117) ; la capture, jamais.
+    expect(matching(ofJob(jobId), COLLECT)).toEqual([]);
     expect(matching(ofJob(jobId), CAPTURE)).toEqual([]);
     expect((await job(jobId)).payload[PUBLISH_WAIT_KEY]).toBeUndefined();
     const sent = ofJob(jobId).length;
@@ -297,10 +297,11 @@ describe("T117 QA : désactivation à chaque point de la publication", () => {
     // « Ce qui est publié » suit ce qui est dans Xibo (les écarts restent comparables).
     expect((await screenRow(b.ids.screen1)).publishedItems).toMatchObject(images.map((i) => ({ mediaId: i.id })));
     expectInterrupted(await pageOf(b.ctx.a, b.ids.screen1));
-    expect(await stepsOf(b.ctx.a, b.ids.screen1)).toEqual(["done", "done", "failed"]);
+    // T166 : arrêté avant collectNow, l'écran n'a pas été prévenu : « Téléchargée » en échec.
+    expect(await stepsOf(b.ctx.a, b.ids.screen1)).toEqual(["done", "failed", "todo"]);
   });
 
-  it("entre l'envoi et collectNow (pendant la lecture de l'écran) : au plus un collectNow, aucune capture, « Envoyée » réussie", async () => {
+  it("entre l'envoi et collectNow (pendant la lecture de l'écran) : aucun collectNow (T166), aucune capture, « Envoyée » réussie", async () => {
     const { images, jobId } = await requested("premiere.png");
     const hook = afterDisplayRead(
       () => requests().some((line) => /library\/assign/.test(line)),
@@ -309,7 +310,7 @@ describe("T117 QA : désactivation à chaque point de la publication", () => {
     expect(await run("general")).toBe(true);
     expect(hook.done).toBe(true);
     expect(await job(jobId)).toMatchObject({ status: "failed", error: PUBLISH_CLIENT_INACTIVE });
-    expect(matching(ofJob(jobId), COLLECT).length).toBeLessThanOrEqual(1);
+    expect(matching(ofJob(jobId), COLLECT)).toEqual([]);
     expect(matching(ofJob(jobId), CAPTURE)).toEqual([]);
     await drain();
     expect(matching(ofJob(jobId), CAPTURE)).toEqual([]);
@@ -317,7 +318,8 @@ describe("T117 QA : désactivation à chaque point de la publication", () => {
     expect(await alertsOf(jobId)).toEqual([]);
     await expectNoSendFailureIfInXibo(b.ids.screen1, b.ctx.a, [images[0]!.xiboMediaId!]);
     expectInterrupted(await pageOf(b.ctx.a, b.ids.screen1));
-    expect(await stepsOf(b.ctx.a, b.ids.screen1)).toEqual(["done", "done", "failed"]);
+    // T166 : arrêté avant collectNow, l'écran n'a pas été prévenu : « Téléchargée » en échec.
+    expect(await stepsOf(b.ctx.a, b.ids.screen1)).toEqual(["done", "failed", "todo"]);
   });
 
   it("pendant l'attente sur place, écran encore en téléchargement : à la reprise, ni renvoi ni capture ; « Téléchargée » en échec", async () => {
@@ -404,10 +406,16 @@ describe("T117 QA : désactivation à chaque point de la publication", () => {
 });
 
 describe("T117 QA : réactivation à chaque point", () => {
-  it("désactivé pendant l'envoi, réactivé avant la fin de l'attente sur place : la capture est prise, « Publié »", async () => {
+  // T166 : désactivé pendant l'envoi, la publication s'arrête avant collectNow (aucune attente sur place) ;
+  // la désactivation est donc faite juste après collectNow (cas « réactivé pendant l'envoi » : publication-desactive.t166).
+  it("désactivé juste après collectNow, réactivé avant la fin de l'attente sur place : la capture est prise, « Publié »", async () => {
     b.deps.config.publishPollMs = 20;
     const { images, jobId } = await requested("premiere.png");
-    deactivateAfterFirstAssign();
+    const collect = b.deps.xibo.collectNow.bind(b.deps.xibo);
+    vi.spyOn(b.deps.xibo, "collectNow").mockImplementationOnce(async (groupId) => {
+      await collect(groupId);
+      await setActive(false);
+    });
     const collected = await collectedFlag();
     const back = atNextSleep(collected, () => setActive(true));
     expect(await run("general")).toBe(true);
