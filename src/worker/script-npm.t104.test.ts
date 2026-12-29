@@ -73,6 +73,9 @@ const NOMS_DE_NODE = new Set(["node", "nodejs"]);
  * commande avec `process.title` ; un Node copié sous un autre nom garde
  * argv[0] = `node` s'il est lancé par ce nom). Compter un processus de trop ne
  * peut que faire échouer le test, jamais le faire passer à tort.
+ * Limite connue : une copie de Node renommée et lancée sous son propre nom
+ * (exécutable et argv[0] ni `node` ni `nodejs`, et pas le Node de Vitest) n'est
+ * pas comptée ; elle ne l'était pas non plus avant T156 (pas de recul).
  * Ne comptent pas : les petits outils que le worker lance parfois (ffprobe,
  * pg_dump --version, service esbuild de tsx…), dont ni l'exécutable ni argv[0]
  * ne s'appellent `node` ; `sh` lancé par npm non plus.
@@ -145,19 +148,29 @@ function lancer(programme: string, args: string[], env: NodeJS.ProcessEnv): Lanc
   };
 }
 
+/**
+ * SIGKILL au processus lancé et à tous ses descendants, s'il tourne encore.
+ * Les descendants sont relevés avant : une fois le parent tué, ils changent de
+ * parent et ne seraient plus retrouvés.
+ */
+function tuerAvecDescendants(l: Lance): void {
+  if (l.proc.exitCode !== null || l.proc.signalCode !== null) return;
+  for (const p of [...descendants(l.proc.pid!), l.proc.pid!]) {
+    try {
+      process.kill(p, "SIGKILL");
+    } catch {
+      // déjà fini
+    }
+  }
+}
+
 async function finDans(l: Lance, ms: number): Promise<number | null> {
   let minuteur: ReturnType<typeof setTimeout> | undefined;
   const delai = new Promise<"délai">((r) => (minuteur = setTimeout(() => r("délai"), ms)));
   const resultat = await Promise.race([l.fin, delai]);
   clearTimeout(minuteur);
   if (resultat === "délai") {
-    for (const p of [...descendants(l.proc.pid!), l.proc.pid!]) {
-      try {
-        process.kill(p, "SIGKILL");
-      } catch {
-        // déjà fini
-      }
-    }
+    tuerAvecDescendants(l);
     throw new Error(`pas d'arrêt en ${ms} ms :\n${l.sortie()}`);
   }
   return resultat;
@@ -250,7 +263,7 @@ describe.skipIf(process.platform !== "linux")("T104 — npm run worker : un seul
         expect(w.sortie()).toContain(CLEAN_STOP);
         expect(w.sortie()).not.toContain("n'a pas pu démarrer");
       } finally {
-        if (w.proc.exitCode === null) w.proc.kill("SIGKILL");
+        tuerAvecDescendants(w);
       }
     },
     DELAI,
@@ -273,15 +286,7 @@ describe.skipIf(process.platform !== "linux")("T104 — npm run worker : un seul
         expect(await finDans(npm, 60_000), npm.sortie()).toBe(0);
         expect(npm.sortie()).toContain(CLEAN_STOP);
       } finally {
-        if (npm.proc.exitCode === null) {
-          for (const p of [...descendants(npm.proc.pid!), npm.proc.pid!]) {
-            try {
-              process.kill(p, "SIGKILL");
-            } catch {
-              // déjà fini
-            }
-          }
-        }
+        tuerAvecDescendants(npm);
       }
     },
     DELAI,

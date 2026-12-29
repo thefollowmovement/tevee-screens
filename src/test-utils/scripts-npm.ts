@@ -52,6 +52,11 @@ export function commandeNodeImportTsx(nom: "worker" | "backup" | "restore"): { p
  * Adresse (`file://…`) du module que `node --import tsx` charge, résolue par
  * Node comme un `import` (conditions des modules ES) depuis ce fichier, donc
  * dans le `node_modules` de la racine du dépôt.
+ * Pas exactement la résolution de l'enfant : le processus Vitest résout sans la
+ * condition `react-server`, alors que l'enfant est lancé avec
+ * `--conditions=react-server`. Sans effet aujourd'hui (`exports["."]` de tsx est
+ * un simple texte) ; si cela changeait, les tests de comparaison
+ * (`script-npm.t104.test.ts` et `scripts-npm.t156.qa.test.ts`) échoueraient.
  */
 export function chargeurTsx(): string {
   return import.meta.resolve("tsx");
