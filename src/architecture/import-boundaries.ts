@@ -457,10 +457,33 @@ const SCRIPT_SHELL =
   "caractère interdit dans un script de package.json (guillemets ' \", barre oblique inverse \\, $, `, jokers * ? [ ], accolades { }, ou tout caractère hors ASCII imprimable : tabulation, retour à la ligne, espace insécable…) : npm passe la commande au shell, qui s'en sert pour recoller ou fabriquer un mot (`--im''port` devient `--import`) — écrire la commande en mots simples séparés par des espaces (voir docs/decisions.md, T110)";
 const CSS_DIRECTIVE = "@plugin / @config dans un fichier CSS : interdit (Tailwind exécute ces modules JavaScript pendant la compilation)";
 const DATA_ONLY =
-  "un fichier de configuration doit rester une simple déclaration de données (import type, const, littéraux, export default) : pas d'import à l'exécution, d'appel, de clé calculée, d'étalement « ... », de variable d'environnement, de clé « __esModule » ou « default »";
+  "un fichier de configuration doit rester une simple déclaration de données (import type, const, littéraux, export default) : pas d'import à l'exécution, d'appel, de clé calculée, d'étalement « ... », de variable d'environnement, de clé ou d'export nommé « __esModule » ou « default »";
 
-/** Insensible à la casse : sous macOS/Windows, Next charge aussi `Next.config.ts`. */
+/**
+ * Fichiers qui ressemblent à une configuration de Next, insensible à la casse
+ * (sous macOS/Windows, Next charge aussi `Next.config.ts`) : tous sont soumis à
+ * `checkDataOnly` et à l'évaluation, même ceux que Next ne lit pas.
+ */
 const NEXT_CONFIG_FILE = /^next\.config\.(ts|mts|cts|js|mjs|cjs)$/i;
+/**
+ * Noms que Next cherche réellement à la racine, à la casse près (T162). Relevé
+ * dans le Next installé (16.4.6) : constante `CONFIG_FILES` de
+ * `node_modules/next/dist/shared/lib/constants.js`, lue par `loadConfig`
+ * (`node_modules/next/dist/server/config.js`, recherche `find-up` dans cet
+ * ordre : le premier trouvé est chargé). `next.config.mts` n'y figure que si
+ * Node sait lire TypeScript (`process.features.typescript`, même condition que
+ * Next). `.cjs`, `.cts` et les autres variantes ne sont jamais chargés (Next
+ * s'arrête avec « not supported » s'il ne trouve qu'eux). Comparé au code de
+ * Next installé par `build-config.t162.test.ts`. Sert à refuser plusieurs
+ * fichiers lus par Next à la racine.
+ */
+export const NEXT_CONFIG_LOADED_NAMES: readonly string[] = [
+  "next.config.js",
+  "next.config.mjs",
+  "next.config.ts",
+  ...(process.features.typescript ? ["next.config.mts"] : []),
+];
+const NEXT_CONFIG_SEVERAL = `plusieurs fichiers de configuration lus par Next à la racine : Next n'en charge qu'un (le premier trouvé dans l'ordre ${NEXT_CONFIG_LOADED_NAMES.join(", ")}) — n'en garder qu'un, next.config.ts (T162)`;
 const POSTCSS_CONFIG_FILE = /^\.?postcss(rc|\.config)(\.[a-z]+)?$/i;
 const ROOT_SPECIAL_FILE = /^(instrumentation(-client)?|middleware|proxy)\.[a-z]+$/i;
 const STYLE_FILE = /\.(css|scss|sass|less)$/i;
@@ -472,18 +495,19 @@ const NEXT_PHASES = [
 ] as const;
 
 /**
+ * Clés refusées partout dans les données d'un fichier de configuration (T113) :
+ * l'évaluateur du verrou déballe `.default` d'un objet `__esModule`, le
+ * chargeur de Next ne le fait pas toujours (selon l'extension et le type du
+ * paquet). Sans ces clés, les deux lisent forcément le même objet. Refusées
+ * aussi comme nom d'un export écrit à part (`export const __esModule`, T162).
+ */
+const MODULE_WRAPPER_KEYS = new Set(["__esModule", "default"]);
+
+/**
  * Contrôle « données seulement » d'un fichier de configuration JS/TS : sans
  * appel, import à l'exécution, accès à `process`… la valeur évaluée ne peut
  * pas dépendre de qui l'évalue (le verrou ou `next build`).
  */
-/**
- * Clés refusées partout dans les données d'un fichier de configuration (T113) :
- * l'évaluateur du verrou déballe `.default` d'un objet `__esModule`, le
- * chargeur de Next ne le fait pas toujours (selon l'extension et le type du
- * paquet). Sans ces clés, les deux lisent forcément le même objet.
- */
-const MODULE_WRAPPER_KEYS = new Set(["__esModule", "default"]);
-
 export function checkDataOnly(rel: string, source: string): Violation[] {
   const sf = ts.createSourceFile(rel, source, ts.ScriptTarget.Latest, true, scriptKind(rel));
   const consts = new Set<string>();
@@ -566,8 +590,12 @@ export function checkDataOnly(rel: string, source: string): Violation[] {
       if (!(st.declarationList.flags & ts.NodeFlags.Const) || st.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)) {
         bad = st;
       } else {
+        const exported = st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false;
         for (const d of st.declarationList.declarations) {
-          if (!ts.isIdentifier(d.name) || !d.initializer) bad ??= d;
+          // T162 : `export const __esModule = true` fait du module entier un
+          // objet `__esModule` (même raison que MODULE_WRAPPER_KEYS).
+          if (exported && ts.isIdentifier(d.name) && MODULE_WRAPPER_KEYS.has(d.name.text)) bad ??= d;
+          else if (!ts.isIdentifier(d.name) || !d.initializer) bad ??= d;
           else bad ??= nonData(d.initializer);
           if (ts.isIdentifier(d.name)) consts.add(d.name.text);
         }
@@ -789,8 +817,15 @@ export function checkBuildConfig(
   const violations: Violation[] = [];
   const add = (file: string, target: string, rule: string) => violations.push({ file, line: 0, target, rule });
 
-  for (const name of fs.readdirSync(root).sort()) {
-    if (!NEXT_CONFIG_FILE.test(name)) continue;
+  const nextConfigs = fs.readdirSync(root).sort().filter((name) => NEXT_CONFIG_FILE.test(name));
+  const loadedConfigs = nextConfigs.filter((name) => NEXT_CONFIG_LOADED_NAMES.includes(name));
+  // T162 : plusieurs fichiers lus par Next → refus de ceux en trop (tous sauf
+  // next.config.ts, le fichier du dépôt). Chacun reste contrôlé ci-dessous,
+  // comme les fichiers que Next ne lit pas (`.cjs`, `.cts`, autre casse).
+  if (loadedConfigs.length > 1) {
+    for (const name of loadedConfigs) if (name !== "next.config.ts") add(name, loadedConfigs.join(", "), NEXT_CONFIG_SEVERAL);
+  }
+  for (const name of nextConfigs) {
     violations.push(...checkDataOnly(name, fs.readFileSync(path.join(root, name), "utf8")));
     const byTarget = new Map<string, string[]>();
     for (const { phase, nodeEnv, label } of NEXT_PHASES) {
