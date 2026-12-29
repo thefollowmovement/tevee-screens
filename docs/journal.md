@@ -2,6 +2,32 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-29 18:05 — Session automatique
+- Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T164** (depuis « T115 — reprises ») et **T165** (depuis « T116 — reprises »), faits en parallèle.
+- Tickets fusionnés :
+  - **T164** (commit de fusion d7fba792, 1 tour) : petites reprises du bouton « Réessayer » des pages d'erreur. Rien ne change dans le cas ordinaire : quand un essai rate, le curseur du clavier revient sur « Réessayer », comme avant. Trois garde-fous de plus :
+    1. Le curseur n'est replacé **que s'il était perdu** : si la personne a déjà cliqué ou tabulé ailleurs (un lien du menu, un champ), on ne le lui vole pas.
+    2. Il n'est replacé que si la page en panne est **à la même adresse** : si la personne est revenue en arrière vers une autre page pendant l'essai, rien ne bouge.
+    3. La limite de 15 secondes se mesure avec une horloge qui ne recule jamais : une horloge de l'ordinateur remise à l'heure en arrière ne la prolonge plus. L'heure ordinaire reste vérifiée aussi (elle ne peut que raccourcir l'attente), pour le cas d'un ordinateur mis en veille.
+    - Le parcours navigateur (Chrome, ordinateur et téléphone, français et anglais) a été joué par le développeur : 12 sur 12 verts, et le nouveau cas « retour en arrière » échoue bien si l'on retire le contrôle d'adresse.
+  - **T165** (commit de fusion 560d4024, 1 tour) : renforcement d'un contrôle automatique des scripts qui remplissent la base de démonstration (`scripts/e2e-*.ts`). Rien ne change dans l'application ni dans ces scripts.
+    1. Le contrôle qui exige qu'un identifiant Xibo factice soit écrit « en clair » (un nombre, pas un calcul) voit maintenant aussi les formes cachées : un commentaire avant les deux-points, une propriété abrégée (`{ xiboLayoutId }`), une affectation (`ligne.xiboLayoutId = 1 + 2`) et une autre casse (`xiboLayoutID`). Les 13 vrais scripts restent acceptés et les nombres relevés sont exactement les mêmes qu'avant.
+    2. Les dates de création et de mise à jour remplies par la base sont maintenant vérifiées proches de l'heure réelle (avant, elles étaient seulement mises de côté).
+    3. Une règle de prudence ajoutée au manuel des sessions automatiques (ne jamais laisser un fichier modifié exprès pendant qu'un test attend son tour).
+  - Contrôles faits par moi avant les deux fusions : relecteur **approuvé** et QA **validée** pour chacun dès le tour 1 (T164 : 11 défauts glissés exprès, tous vus ; T165 : défauts glissés dans les expressions et dans une copie du script, tous vus) ; branche réunie avec `develop` (`integ/T164-T165`) : **toute la suite verte** (1 177 fichiers, 22 580 tests, avec le vrai ffmpeg, 72 minutes), lint (un seul avertissement, ancien), types et construction (`npm run build`) verts. L'arbre fusionné dans `develop` est identique à la branche réunie vérifiée ; les tests ajoutés par la QA ont été lancés à part sur cet arbre (4 fichiers, 65 tests verts).
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T164 : garder l'heure ordinaire en seconde condition à côté de l'horloge qui ne recule pas, pour qu'un test existant (« horloge qui saute ») reste vert sans changer ses attentes ; elle ne peut qu'arrêter l'attente plus tôt.
+  - (Développeur, accepté par le relecteur et la QA) T165 : `;` accepté comme fin après une affectation en clair ; affectations composées (`+=`, `??=`…) toujours refusées ; le relevé des numéros réservés par script lit les mêmes formes que le contrôle. Écrit dans `docs/decisions.md` (sections T164 et T165).
+  - Points des remarques laissés sans ticket : appui à la souris sans focus sous Safari et page de secours dans un vrai navigateur (pas de Safari ici, rien ne provoque la page de secours).
+  - Remarques non bloquantes : nouvelles sections « T164 — reprises » et « T165 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : exiger un vrai `next.config` (T162) ; `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (section « T152a — reprises ») ; liste blanche exacte de tous les scripts de `package.json` (point 4 de « T110 — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo (et dans de vrais navigateurs) :
+  1. Rien côté Xibo : ces deux tickets ne touchent ni Xibo ni les écrans.
+  2. (T164, Chrome) Couper le serveur, ouvrir une page (par exemple « Mes écrans ») : la page d'erreur s'affiche. Appuyer sur « Réessayer » au clavier (Tab puis Entrée) : quand l'essai rate, le curseur du clavier est de nouveau sur « Réessayer ». Recommencer, mais pendant l'essai cliquer dans le menu : le curseur ne doit pas être déplacé.
+  3. (T164, Safari si possible) Même essai en cliquant à la souris sur « Réessayer » ; puis un essai pendant lequel l'ordinateur est mis en veille plus de 15 secondes : au réveil, le curseur ne doit pas bouger.
+- Prochain ticket : aucun « À faire » éligible ; la prochaine session transformera en ticket la plus ancienne section « reprises » non traitée (« T117 — reprises »).
+
 ## 2026-12-29 15:05 — Session automatique
 - Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T162** (depuis « T113 — reprises ») et **T163** (depuis « T114 — reprises »), faits en parallèle.
 - Tickets fusionnés :
