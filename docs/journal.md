@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-30 06:05 — Session automatique
+- Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T172** (depuis « T123 — reprises ») et **T173** (depuis « T124 — reprises »), faits en parallèle.
+- Tickets fusionnés :
+  - **T172** (commit de fusion ca24a505, 2 tours) : diffusion express, vérifications en plus. **Rien ne change pour le commerçant.**
+    1. Nouveau parcours dans Chrome (ordinateur et téléphone, français et anglais) avec un client de test à part (« Le Relais Éteint », deux écrans prêts : « Lanterne allumée » en ligne, « Pergola éteinte » hors ligne). Il vérifie que l'écran hors ligne n'est pas coché d'office, que la phrase « Les écrans hors ligne ne sont pas cochés d'office… » s'affiche, et qu'en le cochant la phrase disparaît sans que la liste bouge.
+    2. Question du ticket : « un client à un seul restaurant peut-il avoir des écrans sans restaurant sur cette page ? ». Réponse prouvée par des tests sur une vraie base : **non** (la base range d'office l'écran dans l'unique restaurant du client et refuse un écran sans restaurant chez un client qui en a plusieurs). La QA a essayé tous les chemins (attribution, libération, changement de restaurant, client qui passe de deux restaurants à un, gérant limité à un restaurant) : aucun ne produit ce cas.
+    - Tour 1 : QA **validée** (2 fichiers de tests, 4 défauts glissés exprès, tous vus), relecteur « changements demandés » : les noms d'écrans de test choisis d'abord (« Vitrine allumée », « Salle éteinte ») ressemblaient à ceux d'autres parcours (règle T14q). Tour 2 : renommés, relecteur **approuvé**, parcours Chrome vert (4 sur 4).
+  - **T173** (commit de fusion f495bffb, 1 tour) : le contrôle automatique « une publication arrêtée sans prévenir l'équipe doit avoir une raison connue » voit maintenant plus de façons d'écrire un tel arrêt (un appel direct à la fonction d'échec, des chargements de fichiers écrits autrement, des clés écrites entre accents graves), et donne toujours le fichier **et la ligne** en cas d'échec. **Aucun changement du code de l'application** : seulement le contrôle et `docs/decisions.md`. Quelques attentes d'anciens tests ont changé de format (la ligne est ajoutée au message) : c'est un renforcement, rien n'a été relâché.
+    - Relecteur **approuvé**, QA **validée** dès le tour 1 (48 tests de plus ; 7 versions défectueuses du contrôle, toutes vues).
+  - Contrôles faits par moi avant les deux fusions, sur la branche réunie avec `develop` (`integ/T172-T173`, arbre final avec les tests de la QA et le tour 2) : **toute la suite verte** (1 196 fichiers, 22 970 tests, avec le vrai ffmpeg, 64 minutes), lint (un seul avertissement, ancien), types et construction (`npm run build`) verts. Le parcours Chrome du ticket a été lancé par le développeur (vert) ; je ne l'ai pas relancé.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T172 : pas de nouvelle QA au tour 2 (seuls les noms des écrans de test et une mesure de position dans le parcours Chrome ont changé ; relus et approuvés).
+  - (Développeur, accepté) T173 : `x.fail(…)` compte aussi comme un arrêt, par prudence.
+  - Remarques non bloquantes : nouvelles sections « T172 — reprises » et « T173 — reprises » du backlog (dont une fragilité connue : un écran de test « en ligne » ne le reste que 10 minutes après le chargement des données e2e, comme dans d'autres parcours).
+  - Toujours en attente de votre décision (pas urgent) : client réactivé pendant une publication, c'est la liste *actuelle* qui part (« T166 — reprises ») ; exiger un vrai `next.config` (T162) ; `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (« T152a — reprises ») ; liste blanche exacte des scripts de `package.json` (« T110 — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T172, facultatif) Avec un écran réellement éteint depuis plus de 10 minutes : ouvrir « Diffusion express ». L'écran éteint n'est pas coché et la phrase « Les écrans hors ligne ne sont pas cochés d'office… » s'affiche ; cocher l'écran fait disparaître la phrase sans que la liste bouge. Rien d'autre : la page ne lit que notre base.
+  2. (T173) Rien : seul un contrôle automatique du code a changé.
+- Prochain ticket : aucun « À faire » éligible ; la prochaine session transformera en ticket la plus ancienne section « reprises » non traitée (« T125 — reprises »).
+
 ## 2026-12-30 03:05 — Session automatique
 - Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T170** (depuis « T121 — reprises ») et **T171** (depuis « T122 — reprises »), faits en parallèle.
 - Tickets fusionnés :
