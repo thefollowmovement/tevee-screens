@@ -367,18 +367,14 @@ async function eventsOfLayout(c: Ctx, layoutCampaignId: number) {
  * portent sont reconnues comme ayant pu laisser un passage dans Xibo.
  */
 async function noteEventMaybe(c: Ctx): Promise<void> {
-  await c.run.deps.db
-    .update(jobs)
-    .set({ payload: sql`${jobs.payload} || jsonb_build_object(${EXPRESS_EVENT_MAYBE_KEY}::text, true)` })
-    .where(eq(jobs.id, c.run.job.id));
+  // T174 : sous bail ; bail perdu → `JobLeaseLostError` (rien n'est écrit).
+  await c.run.writePayloadKey(EXPRESS_EVENT_MAYBE_KEY, true);
 }
 
 /** T72 : retire la marque (Xibo a refusé la création : rien n'a été créé par cette demande). */
 async function forgetEventMaybe(c: Ctx): Promise<void> {
-  await c.run.deps.db
-    .update(jobs)
-    .set({ payload: sql`${jobs.payload} - ${EXPRESS_EVENT_MAYBE_KEY}::text` })
-    .where(eq(jobs.id, c.run.job.id));
+  // T174 : sous bail ; bail perdu → `JobLeaseLostError` (la marque reste, rien n'est écrit).
+  await c.run.writePayloadKey(EXPRESS_EVENT_MAYBE_KEY, undefined);
 }
 
 /**
@@ -479,12 +475,14 @@ async function ensureEvent(c: Ctx, layout: XiboLayout, displayGroupIds: number[]
   // demandé alors existe peut-être, même si Xibo ne le montre pas ci-dessus. Un refus de CETTE demande
   // ne prouve rien pour celui-là : la marque reste.
   const notedBefore = c.run.job.payload[EXPRESS_EVENT_MAYBE_KEY] === true;
+  // T174 : note écrite AVANT la création : bail perdu → `JobLeaseLostError`, pas de création.
   await noteEventMaybe(c);
   let created;
   try {
     created = await c.xibo.createScheduleEvent(input);
   } catch (error) {
     // Refusé par Xibo : rien n'a été créé par cette demande. Panne ou réponse perdue : la note reste.
+    // T174 : bail perdu ici → `JobLeaseLostError` à la place du refus (non définitive, `isFinal`) ; plus d'appel Xibo.
     if (isXiboRefusal(error) && !notedBefore) await forgetEventMaybe(c);
     throw error;
   }
@@ -912,7 +910,8 @@ async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome>
 
 /** Même classement que le runner : l'erreur met-elle fin à la tâche ? */
 function isFinal(run: JobRun, error: unknown): boolean {
-  // T167 : bail perdu (`clearLoopMark`) : la tâche est à un autre worker, qui décide ; rien n'est marqué ici.
+  // T167 : bail perdu (`clearLoopMark`, et depuis T174 toute marque de la tâche) : la tâche est à un autre
+  // worker, qui décide ; rien n'est marqué ici.
   if (error instanceof JobLeaseLostError) return false;
   if (
     error instanceof JobRefusedError ||
