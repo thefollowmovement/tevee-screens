@@ -133,7 +133,7 @@ const CLIENT = '"use client";\n';
 const A = "src/components/a.tsx";
 const DB = { "src/server/db/index.ts": "export const db = 1;\nexport type Db = number;\nexport default db;\n" };
 const XIBO_CLIENT = { "src/server/xibo/client.ts": 'export const appeler = () => "jeton";\n' };
-const ACTIONS = "src/components/actions.ts";
+const ACTIONS = "src/app/actions.ts";
 const ACTIONS_BODY = 'import fs from "node:fs";\nimport { db } from "@/server/db";\nexport async function agir() { return [fs, db]; }\n';
 
 function writeTree(files: Record<string, string>): string {
@@ -259,7 +259,7 @@ const ATTACKS: Attack[] = [
     "\"use server\" après un commentaire ou entre apostrophes : non suivi (Next le remplace par des références)",
     (c) => {
       for (const head of ["// Actions.\n/* bloc */\n\"use server\";\n", "'use server';\n", '"use server"\n']) {
-        const report = checkWith(c, { [A]: `${CLIENT}import { agir } from "./actions";\nexport const x = agir;\n`, [ACTIONS]: `${head}${ACTIONS_BODY}`, ...DB });
+        const report = checkWith(c, { [A]: `${CLIENT}import { agir } from "@/app/actions";\nexport const x = agir;\n`, [ACTIONS]: `${head}${ACTIONS_BODY}`, ...DB });
         expect(report.problems, head).toEqual([]);
         expect(report.serverActions, head).toEqual([ACTIONS]);
         expect(report.files, head).toEqual([A]);
@@ -270,7 +270,7 @@ const ATTACKS: Attack[] = [
     "\"use server\" que Next ne reconnaît pas (après \"use strict\", entre parenthèses, gabarit, majuscule, espace) : le module est suivi et refusé",
     (c) => {
       for (const head of ['"use strict";\n"use server";\n', '("use server");\n', "`use server`;\n", '"Use server";\n', '"use server ";\n']) {
-        const report = checkWith(c, { [A]: `${CLIENT}import { agir } from "./actions";\nexport const x = agir;\n`, [ACTIONS]: `${head}${ACTIONS_BODY}`, ...DB });
+        const report = checkWith(c, { [A]: `${CLIENT}import { agir } from "@/app/actions";\nexport const x = agir;\n`, [ACTIONS]: `${head}${ACTIONS_BODY}`, ...DB });
         expect(report.serverActions, head).toEqual([]);
         expect(report.problems, head).toEqual(
           expect.arrayContaining([expect.stringContaining(`${ACTIONS} : ligne`), expect.stringContaining("module intégré de Node « node:fs »")]),
