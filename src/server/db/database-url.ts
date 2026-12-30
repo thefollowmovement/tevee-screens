@@ -184,6 +184,12 @@ const HOST_AFTER_AT = /^[A-Za-z0-9._~%[\]:,-]+(?:[/?]|$)/;
  * après `://` ; A = R jusqu'au premier `/` ou `?` (un `#` ne coupe PAS A) ;
  * identifiants = A jusqu'à son DERNIER `@`, hôtes = la suite de A.
  *
+ * - T169, d'abord : R sans `/`, `?` ni `@`, qui se termine par `:`
+ *   (`gerant:`) → refusée. C'est ce qui reste de `postgres://gerant:#…@…` quand
+ *   .env.local coupe la ligne au `#` placé au DÉBUT du mot de passe (le pilote
+ *   chercherait un serveur « gerant »). Règle étroite : toute adresse avec un
+ *   `/`, un `?` ou un `@` après `://` passe par les règles suivantes, comme
+ *   avant.
  * - A contient un `@` : identifiants bien délimités pour le pilote (un `#` y est
  *   lu correctement, un `@` dans le mot de passe aussi) → jamais refusée.
  * - A sans `@`, refusée si l'une de ces deux formes apparaît :
@@ -201,13 +207,24 @@ const HOST_AFTER_AT = /^[A-Za-z0-9._~%[\]:,-]+(?:[/?]|$)/;
  * Restent acceptés comme avant : `#…` ou `?…` après l'hôte, `?options=a@b`,
  * `%23` encodé, plusieurs hôtes, une socket (`postgres:///base?host=/chemin`).
  * Limites : une base sans utilisateur dans l'adresse, avec un `:` et un `@`
- * dans le nom de base (`postgres://h:5432/a@b`) est refusée ; ne sont pas vus
- * un `@` ET un `/` ou `?` dans le même mot de passe, ni un mot de passe dont
- * le début jusqu'au `#` n'a que des chiffres (`gerant:12#…` coupé en
- * `gerant:12`, qui ressemble à un hôte et son port).
+ * dans le nom de base (`postgres://h:5432/a@b`) est refusée, et un hôte suivi
+ * d'un `:` sans port ni rien après (`postgres://localhost:`) aussi (T169) ; ne
+ * sont pas vus (acceptés, mal lus, l'ancien message reste) :
+ * - un `@` ET un `/` ou `?` dans le même mot de passe ;
+ * - un mot de passe dont le début jusqu'au `#` n'a que des chiffres
+ *   (`gerant:12#…` coupé en `gerant:12`, qui ressemble à un hôte et son port) ;
+ * - un utilisateur avec `?` ou `/` SANS mot de passe (`postgres://ger/ant@h/base`,
+ *   `postgres://ger?ant@h/base` : le pilote cherche le serveur « ger ») ;
+ * - un `/`, un `?` ou un `:` placé AVANT un `#`, ligne coupée au `#` : dans
+ *   l'utilisateur (`ger/ant:ab#…` → `ger/ant:ab`, `ger?ant:ab`), au début du
+ *   mot de passe ou après des chiffres seulement (`gerant:/ab`, `gerant:?ab`,
+ *   `gerant:12/ab`), ou un `:` dans le mot de passe (`gerant:a:b`). En revanche
+ *   `gerant:ab/cd` et `gerant:ab?cd` (lettre avant le `/` ou le `?`) restent
+ *   refusés.
  */
 function postgresCredentialsMisread(value: string): boolean {
   const rest = value.slice(value.indexOf("://") + 3);
+  if (/^[^/?@]*:$/.test(rest)) return true;
   const end = rest.search(/[/?]/);
   const authority = end === -1 ? rest : rest.slice(0, end);
   if (authority.includes("@")) return false;

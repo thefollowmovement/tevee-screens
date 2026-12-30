@@ -35,9 +35,19 @@ const PGLITE_PREFIX = "pglite:";
  * ce fichier (et non du dossier courant) : les migrations sont trouvées quel
  * que soit l'endroit d'où le processus est lancé (tests, worker, scripts).
  * Peut être forcé par `MIGRATIONS_DIR` (utile si l'app est empaquetée).
+ * Lu une seule fois, au chargement du module.
  */
+const MIGRATIONS_DIR_FROM_ENV = process.env.MIGRATIONS_DIR?.trim() ?? "";
+
+/**
+ * T169 : `MIGRATIONS_FOLDER` vient-il de `MIGRATIONS_DIR` ? Calculé au même
+ * moment que lui (une variable changée ensuite ne compte plus, comme pour le
+ * dossier). Sert au message de `checkMigrationsFolder`.
+ */
+export const MIGRATIONS_FOLDER_FROM_ENV = MIGRATIONS_DIR_FROM_ENV !== "";
+
 export const MIGRATIONS_FOLDER =
-  process.env.MIGRATIONS_DIR?.trim() ||
+  MIGRATIONS_DIR_FROM_ENV ||
   path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "drizzle");
 
 /**
