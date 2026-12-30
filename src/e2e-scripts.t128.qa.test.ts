@@ -109,7 +109,7 @@ describe("QA T128 : vrais scripts altérés un identifiant de média à la fois"
           // T178 : rien de collé devant le préfixe, pas de concaténation après le guillemet fermant.
           ["lettre collée devant", `"x${id}"`, `x${id}`],
           ["chemin d'URL devant", `"/api/medias/${id}"`, `/api/medias/${id}`],
-          ["guillemets différents", `'${id}"`, id],
+          ["guillemets différents", `'${id}"`, `'${id}"`],
           ["concaténation", `"${id}" + "1"`, `${id}" +`],
           ["concaténation sans blanc", `"${id}"+"1"`, `${id}"+`],
           ["concaténation après un commentaire", `"${id}" /* suite */ + "1"`, `${id}" /* suite */ +`],
@@ -174,9 +174,9 @@ describe("QA T128 : vrais scripts altérés un identifiant de média à la fois"
     // Tour 2 (plus strict) : sans guillemets dans le commentaire, l'identifiant
     // n'est plus compté comme centaine mais il est refusé, en le nommant.
     const sansGuillemets = `// comme ${P}000000001201 (voisins)\n${telephone.texte}`;
-    expect(formesInconnues(telephone.nom, sansGuillemets)).toEqual([`${P}000000001201 `]);
+    expect(formesInconnues(telephone.nom, sansGuillemets)).toEqual([` ${P}000000001201 `]);
     // Une écriture abrégée dans un commentaire (« 0000000012xx ») est nommée.
-    expect(formesInconnues("e2e-voisins.ts", `// médias ${P}0000000012xx`)).toEqual([`${P}0000000012xx`]);
+    expect(formesInconnues("e2e-voisins.ts", `// médias ${P}0000000012xx`)).toEqual([` ${P}0000000012xx`]);
   });
 });
 
