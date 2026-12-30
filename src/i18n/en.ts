@@ -725,6 +725,7 @@ export const en: Dictionary = {
   "campaignForm.nextWeek": "Next week",
   "campaignForm.previewAlreadyEnded": "This campaign would already be over: choose upcoming dates to see the preview.",
   "campaignForm.previewIncomplete": "The preview will show up once the dates and times are complete.",
+  "campaignForm.previewFixAbove": "Fix the issue shown above to see the preview.",
 
   // --- Campaign form tips (T24, never blocking) -----------------------------------------
   "campaignAdvice.title": "Tip",
