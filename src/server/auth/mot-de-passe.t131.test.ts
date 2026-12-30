@@ -217,8 +217,12 @@ describe("T131 — texte de l'encadré du nouveau mot de passe", () => {
 });
 
 describe("T131 — LoginRateLimiter.pairKeysOf / forget et LoginAttemptGuard.forgetEmail", () => {
-  const clock = { now: 1_000_000 };
+  // T180 : horloge neuve pour chaque test (aucun test ne dépend de l'ordre).
+  let clock = { now: 1_000_000 };
   const now = () => clock.now;
+  beforeEach(() => {
+    clock = { now: 1_000_000 };
+  });
 
   it("pairKeysOf : seulement les clés « e-mail|IP » de cet e-mail, préfixes piégés exclus", () => {
     const l = new LoginRateLimiter({ now, maxFailures: 99 });
