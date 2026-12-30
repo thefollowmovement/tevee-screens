@@ -400,7 +400,6 @@ export interface CurrentScreenList {
  * jusqu'à la suppression de la ligne) — par sa liste DEMANDÉE ou par le
  * contenu ENREGISTRÉ dans Xibo (`xibo_content_key` d'un seul média).
  *
- *
  * Options (T168 : un objet plutôt que des arguments en position) :
  *   - `current` : écran en cours de publication (ménage après une publication
  *     seulement) ; absent, tous les écrans du client comptent par leurs deux listes ;
