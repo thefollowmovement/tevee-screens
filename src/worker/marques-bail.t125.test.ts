@@ -93,6 +93,7 @@ async function runWith(
           if (variant === "repris") {
             // Un autre worker reprend la tâche. Dans une transaction, la reprise est faite
             // dans la même transaction (une écriture hors d'elle attendrait sa fin).
+            // T175 : la reprise simulée est annulée avec la transaction (comme la marque).
             await (tx ?? b.handle.db).update(jobs).set({ runAfter: STOLEN() }).where(eq(jobs.id, run.job.id));
           } else if (variant === "renouvelé" && !target.renewBefore) {
             await renew(run);
