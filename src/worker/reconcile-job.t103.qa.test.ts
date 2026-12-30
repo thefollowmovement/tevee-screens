@@ -391,7 +391,9 @@ describe("noms", () => {
     expect(alone.fr).not.toMatch(/«\s*»/);
     // T132 : la phrase « partielle » cite « mise à jour d'une campagne » ; aucune
     // phrase de campagne arrêtée après elle (texte exact jusqu'au bout).
-    expect(alone.fr).toMatch(/^Revérifié .+\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication ou mise à jour d'une campagne en échec, ou élément manquant\)\. Aucun écart sur la partie comparée\.$/);
+    // T181 : moment exact (horloge réelle) : « à 10:32 », ou « hier à 23:59 » si
+    // minuit passe entre la fin de la tâche et la lecture.
+    expect(alone.fr).toMatch(/^Revérifié (?:hier )?à (?:[01]\d|2[0-3]):[0-5]\d\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication ou mise à jour d'une campagne en échec, ou élément manquant\)\. Aucun écart sur la partie comparée\.$/);
     expect(alone.en).not.toContain("Campaign");
 
     await b.handle.db.update(campaigns).set({ name: "   " }).where(eq(campaigns.id, empty));
@@ -472,8 +474,10 @@ describe("ancien résultat en base, lecture prudente", () => {
     expect(view(old)).toMatchObject({ state: "partial" });
     // T132 : la phrase « partielle » cite « mise à jour d'une campagne » ; aucune
     // phrase de campagne arrêtée après elle (texte exact jusqu'au bout).
-    expect(view(old).text).toMatch(/^Revérifié .+\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication ou mise à jour d'une campagne en échec, ou élément manquant\)\. Aucun écart sur la partie comparée\.$/);
-    expect(view(old, "en").text).toMatch(/^Checked again .+: partial check, part of the screen couldn't be compared \(last publish or campaign update failed, or an item is missing\)\. No differences on the compared part\.$/);
+    // T181 : moment exact (horloge réelle) : « à 10:32 », ou « hier à 23:59 » si
+    // minuit passe entre la fin de la tâche et la lecture.
+    expect(view(old).text).toMatch(/^Revérifié (?:hier )?à (?:[01]\d|2[0-3]):[0-5]\d\u00a0: vérification partielle, une partie de l'écran n'a pas pu être comparée \(dernière publication ou mise à jour d'une campagne en échec, ou élément manquant\)\. Aucun écart sur la partie comparée\.$/);
+    expect(view(old, "en").text).toMatch(/^Checked again (?:yesterday )?at (?:1[0-2]|[1-9]):[0-5]\d\u00a0[AP]M: partial check, part of the screen couldn't be compared \(last publish or campaign update failed, or an item is missing\)\. No differences on the compared part\.$/);
   });
 
   it("`campaigns` illisible : ignoré, jamais d'erreur ni de nom inventé", () => {
