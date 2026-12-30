@@ -136,13 +136,13 @@ describe("base injoignable au démarrage, relue en arrière-plan", () => {
     expect(tousLesMessages()).not.toMatch(SECRETS);
   });
 
-  it("puis plus récente : l'avertissement habituel, pas d'arrêt", async () => {
+  it("puis plus récente : l'avertissement habituel, précédé de « répond de nouveau » (T170), pas d'arrêt", async () => {
     const b = banc();
     lireEtat.mockRejectedValueOnce(injoignable()).mockResolvedValue({ status: "newer" });
     await b.demarrer();
     await b.relire();
     expect(b.exit).not.toHaveBeenCalled();
-    expect(avertissements.slice(1)).toEqual([`Attention\u00a0: ${NEWER_DATABASE_MESSAGE}`]);
+    expect(avertissements.slice(1)).toEqual([`La base de données répond de nouveau. Attention\u00a0: ${NEWER_DATABASE_MESSAGE}`]);
     expect(erreurs).toEqual([]);
     expect(b.posees).toHaveLength(1);
   });

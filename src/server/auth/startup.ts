@@ -66,15 +66,45 @@ export const DATABASE_RECHECK: DatabaseRecheck = { intervalMs: 30_000, attemptMs
 
 export const DATABASE_BACK_MESSAGE = "La base de données répond de nouveau et elle est à jour.";
 
-let stopCurrentRecheck: (() => void) | null = null;
+/**
+ * T170 : l'arrêt de la relecture en cours est rangé sur `globalThis`, à la
+ * place que lui donnerait `processSingleton("databaseRecheck", …)`
+ * (src/server/db/process-singleton.ts) : une seule relecture par processus,
+ * même si ce module était chargé deux fois (deux paquets de Next). Pas
+ * d'import de process-singleton : il importe "server-only", qui lève une
+ * erreur dans un processus Node lancé sans `--conditions=react-server`, et ce
+ * module est chargé par l'instrumentation comme ses voisins sans
+ * "server-only" (config.ts, migration-state.ts, compatibility.ts).
+ */
+type RecheckSlot = { stop: (() => void) | null };
+const RECHECK_SLOT = Symbol.for("tevee.databaseRecheck");
+function recheckSlot(): RecheckSlot {
+  const store = globalThis as unknown as Record<symbol, RecheckSlot | undefined>;
+  let slot = store[RECHECK_SLOT];
+  if (slot === undefined) {
+    slot = { stop: null };
+    store[RECHECK_SLOT] = slot;
+  }
+  return slot;
+}
 
 /** T121 : arrête la relecture en arrière-plan en cours. Vrai s'il y en avait une. */
 export function stopDatabaseRecheck(): boolean {
-  const stop = stopCurrentRecheck;
-  stopCurrentRecheck = null;
+  const slot = recheckSlot();
+  const stop = slot.stop;
+  slot.stop = null;
   stop?.();
   return stop !== null;
 }
+
+/** Début des messages « en retard » et « plus récente », selon le moment de la lecture. */
+type StatePrefixes = { late: string; newer: string };
+const STARTUP_PREFIXES: StatePrefixes = { late: "Le serveur ne démarre pas.", newer: "Attention\u00a0:" };
+// T170 : à la relecture, « plus récente » dit aussi d'où vient l'avertissement.
+const RECHECK_PREFIXES: StatePrefixes = {
+  late: "La base de données répond de nouveau, mais le serveur s'arrête.",
+  newer: "La base de données répond de nouveau. Attention\u00a0:",
+};
 
 /**
  * Journal de l'état lu (démarrage ou relecture T121). Base en retard : message
@@ -84,14 +114,14 @@ function reportDatabaseState(
   state: PostgresDatabaseState,
   exit: (code: number) => void,
   warn: (message: string) => void,
-  latePrefix: string,
+  prefixes: StatePrefixes,
 ): boolean {
   if (state.status === "late") {
-    console.error(`${latePrefix} ${lateDatabaseMessage(state.missing)}`);
+    console.error(`${prefixes.late} ${lateDatabaseMessage(state.missing)}`);
     exit(1);
     return false;
   }
-  if (state.status === "newer") warn(`Attention\u00a0: ${NEWER_DATABASE_MESSAGE}`);
+  if (state.status === "newer") warn(`${prefixes.newer} ${NEWER_DATABASE_MESSAGE}`);
   // T14zd : base peu compatible avec la recherche de la médiathèque → une
   // ligne par problème, jamais d'arrêt (une recherche cassée vaut mieux
   // qu'une app arrêtée).
@@ -119,32 +149,36 @@ function startDatabaseRecheck(
   let stopped = false;
   let reading = false;
   let timer: RecheckTimer | undefined;
+  const slot = recheckSlot();
   const finish = () => {
     stopped = true;
-    if (stopCurrentRecheck === stop) stopCurrentRecheck = null;
+    if (slot.stop === stop) slot.stop = null;
   };
   const read = async () => {
     timer = undefined;
     if (stopped || reading) return;
     reading = true;
+    let again = false;
     try {
       const state = await readPostgresMigrationState(url, recheck.attemptMs);
       if (stopped) return;
       finish();
-      if (!reportDatabaseState(state, exit, warn, "La base de données répond de nouveau, mais le serveur s'arrête.")) return;
+      if (!reportDatabaseState(state, exit, warn, RECHECK_PREFIXES)) return;
       if (state.status === "current") log(DATABASE_BACK_MESSAGE);
     } catch (error) {
       if (stopped) return;
       if (isDatabaseUnreachable(error)) {
-        reading = false;
-        schedule();
-        return;
+        again = true;
+      } else {
+        finish();
+        warn(`Attention\u00a0: impossible de vérifier que la base est à jour, ${describeDatabaseError(error)} La vérification en arrière-plan s'arrête.`);
       }
-      finish();
-      warn(`Attention\u00a0: impossible de vérifier que la base est à jour, ${describeDatabaseError(error)} La vérification en arrière-plan s'arrête.`);
     } finally {
       reading = false;
     }
+    // T170 : la minuterie suivante n'est posée qu'une fois `reading` remis à
+    // faux (une minuterie qui appelle `read` tout de suite trouve la voie libre).
+    if (again) schedule();
   };
   const schedule = () => {
     if (stopped) return;
@@ -156,7 +190,7 @@ function startDatabaseRecheck(
     if (timer) clearTimer(timer);
     timer = undefined;
   };
-  stopCurrentRecheck = stop;
+  slot.stop = stop;
   schedule();
 }
 
@@ -185,7 +219,7 @@ export async function exitOnOutdatedDatabase(
   for (;;) {
     try {
       const state = await readPostgresMigrationState(url, Math.min(retry.attemptMs, deadline - Date.now()));
-      reportDatabaseState(state, exit, warn, "Le serveur ne démarre pas.");
+      reportDatabaseState(state, exit, warn, STARTUP_PREFIXES);
       return;
     } catch (error) {
       const unreachable = isDatabaseUnreachable(error);
