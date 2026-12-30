@@ -132,12 +132,15 @@ export interface JobRun {
    */
   withLeaseHeartbeat<T>(work: () => Promise<T>): Promise<T>;
   /**
-   * T125 : écrit une seule clé de `payload` (`value` undefined : la clé est
-   * retirée ; jamais de JSON `null` voulu ici sans raison), seulement si ce
+   * T125 : écrit une seule clé de `payload` (`null` écrit un JSON `null`,
+   * `undefined` retire la clé), seulement si ce
    * worker détient encore le bail. Bail perdu : rien n'est écrit, une ligne de
    * journal, le bail est marqué perdu et `JobLeaseLostError` est levée (la
    * tâche s'arrête). `tx` : écriture faite dans cette transaction (atomique
-   * avec le reste), sans attendre la file des écritures du job.
+   * avec le reste), sans attendre la file des écritures du job. Avec `tx`, la
+   * marque est déjà écrite quand `JobLeaseLostError` est levée : l'appelant
+   * doit la laisser sortir de la transaction (jamais de `try/catch` dedans),
+   * sinon la marque reste ; c'est l'annulation qui la défait (T175).
    * Seule façon d'écrire une marque dans la tâche en cours (test
    * src/worker/jobs/bail-marques.t125.test.ts).
    */
@@ -321,9 +324,19 @@ export async function runNextJob(
   /**
    * T125 : marque d'une clé du payload, seulement si le bail est à nous.
    * Hors transaction : dans la file `serial` (jamais en même temps qu'un
-   * renouvellement). Dans une transaction : pas de file (le renouvellement en
-   * attente de la base attendrait la transaction, qui attendrait la file) ; la
-   * condition accepte alors aussi la fin de bail d'un renouvellement en vol.
+   * renouvellement), condition « bail détenu » dans l'UPDATE.
+   * Dans une transaction (T175) : pas de file (le renouvellement en attente de
+   * la base attendrait la transaction, qui attendrait la file). L'UPDATE ne
+   * filtre que sur `id` + `running` : il prend le verrou de la ligne, tenu
+   * jusqu'à la fin de la transaction (aucun renouvellement ne peut plus changer
+   * `run_after` d'ici là). La valeur qu'il rend est ensuite comparée à `lease`
+   * et `renewing` lus APRÈS lui : un renouvellement validé entre-temps sur une
+   * autre connexion y est déjà rangé (dans `renewing`, ou dans `lease` s'il a
+   * fini). Pas à nous → `JobLeaseLostError` levée dans la transaction : la
+   * marque, déjà écrite par l'UPDATE, est défaite par l'annulation de la
+   * transaction. L'appelant doit donc laisser l'erreur sortir de la
+   * transaction (c'est le cas de `savePublishedSnapshot`, `publish.ts` :
+   * `saveSentMark(run, counter, tx)` est son dernier appel, sans `try`).
    */
   const writePayloadKey = async (key: string, value: unknown, tx?: JobWriteDb): Promise<void> => {
     const payload =
@@ -344,7 +357,22 @@ export async function runNextJob(
       logger.warn(`Tâche ${job.id}\u00a0: ${await whyLost(db)}, marque « ${key} » non écrite.`);
       return false;
     };
-    const written = tx ? await attempt(tx) : await serial(() => attempt(deps.db));
+    const attemptInTransaction = async (db: JobWriteDb): Promise<boolean> => {
+      if (!leaseLost) {
+        const [row] = await db
+          .update(jobs)
+          .set({ payload })
+          .where(and(eq(jobs.id, job.id), eq(jobs.status, "running")))
+          .returning({ runAfter: jobs.runAfter });
+        // Lus après l'UPDATE (jamais avant) : voir le commentaire de la fonction.
+        const held = row?.runAfter?.getTime();
+        if (held !== undefined && (held === lease.getTime() || held === renewing?.getTime())) return true;
+        leaseLost = true;
+      }
+      logger.warn(`Tâche ${job.id}\u00a0: ${await whyLost(db)}, marque « ${key} » non écrite.`);
+      return false;
+    };
+    const written = tx ? await attemptInTransaction(tx) : await serial(() => attempt(deps.db));
     if (!written) throw new JobLeaseLostError(LEASE_LOST_MARK);
   };
 
