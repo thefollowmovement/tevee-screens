@@ -137,7 +137,10 @@ export interface JobRun {
    * worker détient encore le bail. Bail perdu : rien n'est écrit, une ligne de
    * journal, le bail est marqué perdu et `JobLeaseLostError` est levée (la
    * tâche s'arrête). `tx` : écriture faite dans cette transaction (atomique
-   * avec le reste), sans attendre la file des écritures du job.
+   * avec le reste), sans attendre la file des écritures du job. Avec `tx`, la
+   * marque est déjà écrite quand `JobLeaseLostError` est levée : l'appelant
+   * doit la laisser sortir de la transaction (jamais de `try/catch` dedans),
+   * sinon la marque reste ; c'est l'annulation qui la défait (T175).
    * Seule façon d'écrire une marque dans la tâche en cours (test
    * src/worker/jobs/bail-marques.t125.test.ts).
    */
