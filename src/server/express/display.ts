@@ -83,6 +83,19 @@ export function isExpressUnconfirmed(b: Pick<ExpressStatusInput, "xiboEventId">,
   return b.xiboEventId === null && lastJob?.eventMaybe === true;
 }
 
+/** Statut affiché d'une diffusion. */
+export interface ExpressDisplayResult {
+  status: ExpressDisplayStatus;
+  label: string;
+  message: string | null;
+  /**
+   * T182 : présent (vrai) seulement quand une diffusion remplacée reste à
+   * l'écran en attendant le démarrage de la nouvelle (« Arrêt en cours » +
+   * « Reste à l'écran… ») ; la page propose alors « Arrêter maintenant ».
+   */
+  waitingReplacement?: true;
+}
+
 /**
  * Statut affiché :
  * - T74, entre son début et sa fin, lancement pas confirmé
@@ -95,7 +108,8 @@ export function isExpressUnconfirmed(b: Pick<ExpressStatusInput, "xiboEventId">,
  * - « annulée » encore dans Xibo, ou tâche la plus récente en cours ou en
  *   échec → « Arrêt en cours » (jamais « Annulée » tant que l'écran peut
  *   encore la montrer) ; sinon « Annulée » (y compris quand le retrait après
- *   échec a réussi) ;
+ *   échec a réussi) ; remplacée qui attend le démarrage de la nouvelle (T133)
+ *   → « Arrêt en cours » + « Reste à l'écran… » + `waitingReplacement` (T182) ;
  * - « terminée » → « Terminée » ;
  * - « en attente » dont la dernière tâche (hors retrait après échec) a échoué
  *   → « N'a pas pu être lancée », même fin passée (jamais « Terminée » : elle
@@ -111,7 +125,7 @@ export function expressDisplayStatus(
   lastJob: ExpressJobInput | undefined,
   now: Date,
   locale: Locale = DEFAULT_LOCALE,
-): { status: ExpressDisplayStatus; label: string; message: string | null } {
+): ExpressDisplayResult {
   const jobFailed = lastJob?.status === "failed";
   const jobActive = lastJob !== undefined && ACTIVE_JOB.has(lastJob.status);
   const requestStatus = lastJob?.requestStatus === undefined ? lastJob?.status : lastJob.requestStatus;
@@ -135,8 +149,9 @@ export function expressDisplayStatus(
     case "cancelled":
       if (b.xiboEventId !== null || jobActive || jobFailed) {
         // T133 : remplacée, mais gardée à l'écran jusqu'au démarrage de la nouvelle.
+        // T182 : même condition pour le message et pour « Arrêter maintenant » (une seule source).
         if (lastJob?.status === "waiting" && sameText(lastJob.error?.trim(), EXPRESS_MESSAGES.waitingReplacement)) {
-          return result("stopping", translate(locale, "expressSync.waitingReplacement"));
+          return { ...result("stopping", translate(locale, "expressSync.waitingReplacement")), waitingReplacement: true };
         }
         return result(
           "stopping",

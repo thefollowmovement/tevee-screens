@@ -178,6 +178,7 @@ function BroadcastLine({
             mediaName={b.mediaName}
             espaceClientId={espaceClientId}
             stopping={b.status === "stopping"}
+            waitingReplacement={b.waitingReplacement}
             locale={locale}
           />
         )}
