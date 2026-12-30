@@ -728,11 +728,15 @@ export function expressBroadcastsRepository(db: Database) {
      * Comme `list` (même périmètre, mêmes droits, même ordre), mais seulement
      * les diffusions qui chevauchent `[from, to[` : `ends_at > from` et
      * `starts_at < to` (T122, planning et « Mes écrans » : l'historique
-     * ancien n'est plus lu). Date invalide → erreur, rien n'est lu.
+     * ancien n'est plus lu). Date invalide → `ValidationError`, rien n'est lu.
+     * Fenêtre vide ou à l'envers (`from >= to`) : liste vide, sans erreur et
+     * sans lire la base (T171 ; sans ce retour, une diffusion qui couvre les
+     * deux dates passerait les deux conditions).
      */
     async listOverlapping(ctx: AccessContext, from: Date, to: Date): Promise<ExpressBroadcast[]> {
       const scope = resolveScope(ctx);
       if (!isValidDate(from) || !isValidDate(to)) throw new ValidationError("Période invalide.");
+      if (from.getTime() >= to.getTime()) return [];
       return db
         .select()
         .from(expressBroadcasts)
