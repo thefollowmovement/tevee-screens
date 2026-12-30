@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
-import { createDatabase, MIGRATIONS_FOLDER, resolveDatabaseTarget } from "./client";
+import { createDatabase, MIGRATIONS_FOLDER, MIGRATIONS_FOLDER_FROM_ENV, resolveDatabaseTarget } from "./client";
 import { checkPersistentDatabaseUrl, DatabaseConfigError } from "./database-url";
 import { readMigrationState, type MigrationState, type QueryRows } from "./migration-state";
 import { ensurePgliteParentDir } from "./pglite-dir";
@@ -34,12 +34,13 @@ export class NothingMigratedError extends Error {
  * T120 : le dossier des migrations et son journal (`meta/_journal.json`)
  * existent-ils ? Sinon Drizzle échouerait avec une erreur sans code (« erreur
  * inattendue »), après avoir ouvert la base. Message sans le chemin du dossier.
- * `custom` : le dossier vient de `MIGRATIONS_DIR` (même lecture que
- * `MIGRATIONS_FOLDER`).
+ * `custom` : le dossier vient de `MIGRATIONS_DIR` ; par défaut
+ * `MIGRATIONS_FOLDER_FROM_ENV`, calculé au chargement en même temps que
+ * `MIGRATIONS_FOLDER` (la variable n'est pas relue à chaque appel, T169).
  */
 export function checkMigrationsFolder(
   folder: string = MIGRATIONS_FOLDER,
-  custom: boolean = Boolean(process.env.MIGRATIONS_DIR?.trim()),
+  custom: boolean = MIGRATIONS_FOLDER_FROM_ENV,
 ): void {
   let present = false;
   try {
