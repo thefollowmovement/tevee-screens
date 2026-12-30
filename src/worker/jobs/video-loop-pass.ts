@@ -23,7 +23,7 @@ import type { Media } from "@/server/auth";
 import { XiboError, type XiboClient } from "@/server/xibo";
 import { logError } from "../log-text";
 import { MediaConvertingError, MediaTooLargeError } from "./media-ready";
-import type { JobOutcome, JobRun } from "./runner";
+import { JobLeaseLostError, type JobOutcome, type JobRun } from "./runner";
 import { cleanUnusedVideoLoops, ensureVideoLoop, findVideoLoop, wantsVideoLoop, type VideoLoopOptions } from "./video-loop";
 
 /** Marque du payload (`EXPRESS_VIDEO_KEY`, `CAMPAIGN_VIDEO_KEY`, voir queues.ts). */
@@ -134,6 +134,9 @@ export async function withLoopFallback<T>(
     try {
       return await put(original);
     } catch (fallbackError) {
+      // T174 : bail perdu pendant le repli (marque du layout créé) : la tâche est à un autre worker ;
+      // l'erreur de la version longue ne doit pas la remplacer (sinon échec définitif à tort).
+      if (fallbackError instanceof JobLeaseLostError) throw fallbackError;
       warn(`fichier d'origine ${original} non remis en place (${logError(fallbackError)}).`);
       throw error;
     }

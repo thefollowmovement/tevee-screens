@@ -17,7 +17,7 @@ import { createDataAccess, EXPRESS_EVENT_MAYBE_KEY, type DataAccess } from "@/se
 import { AIRING_KEY } from "@/server/campaigns/airing";
 import { addDays, parisDayOf } from "@/server/campaigns/calendar";
 import { createCampaign } from "@/server/campaigns/service";
-import { campaignXiboEvents, expressBroadcasts, jobs, media, screens } from "@/server/db/schema";
+import { campaigns, campaignXiboEvents, expressBroadcasts, jobs, media, screens } from "@/server/db/schema";
 import { createExpressBroadcast } from "@/server/express/service";
 import { assignScreen } from "@/server/screens/assignment";
 import { createdLayoutIds, CREATED_LAYOUTS_KEY, rememberCreatedLayout } from "./jobs/fullscreen-content";
@@ -292,6 +292,120 @@ describe("rememberCreatedLayout (contenu plein écran : layout noté avant son r
     expect(layoutIds).toHaveLength(2);
     expect(new Set(layoutIds).size).toBe(2);
     for (const layoutId of layoutIds) expect(b.mock.state.layouts.has(layoutId)).toBe(true);
+  });
+});
+
+/**
+ * Vidéo du client A dont la version longue (déjà faite, prête) est dans Xibo :
+ * la diffusion ou la campagne essaie d'abord la version longue (`withLoopFallback`).
+ */
+async function makeVideoWithLoop(name: string) {
+  const s = b.mock.state;
+  const ids: number[] = [];
+  for (const suffix of ["", "-longue"]) {
+    const xiboMediaId = nextId(s, "media");
+    s.media.set(xiboMediaId, {
+      mediaId: xiboMediaId,
+      name: `tevee-media-video-${xiboMediaId}${suffix}`,
+      mediaType: "video",
+      storedAs: `${xiboMediaId}.mp4`,
+      fileName: `${name}${suffix}.mp4`,
+      fileSize: 12_000,
+      duration: 2,
+      retired: 0,
+      folderId: 1,
+      tags: null,
+      contentType: "video/mp4",
+      bytes: new Uint8Array([1]),
+      released: 1,
+    });
+    ids.push(xiboMediaId);
+  }
+  const [m] = await b.handle.db
+    .insert(media)
+    .values({
+      clientId: b.ids.A,
+      name,
+      type: "video",
+      sizeBytes: 12_000,
+      mimeType: "video/mp4",
+      durationMs: 2000,
+      xiboMediaId: ids[0]!,
+      loopXiboMediaId: ids[1]!,
+    })
+    .returning();
+  return { ...m!, original: ids[0]!, loop: ids[1]! };
+}
+
+describe("withLoopFallback : bail perdu à la note du layout du repli sur l'original", () => {
+  const CASES = [
+    {
+      label: "diffusion express",
+      type: "sync_express" as const,
+      async make() {
+        const video = await makeVideoWithLoop("promo");
+        const now = b.deps.now();
+        const { broadcast, job } = await createExpressBroadcast(
+          b.ctx.a,
+          { mediaId: video.id, screenIds: [b.ids.screen1], endsAt: new Date(now.getTime() + HOUR) },
+          { data, now },
+        );
+        const state = async () =>
+          (await b.handle.db.select().from(expressBroadcasts).where(eq(expressBroadcasts.id, broadcast.id)))[0]!;
+        return { id: job.id, video, state };
+      },
+    },
+    {
+      label: "campagne",
+      type: "sync_campaign" as const,
+      async make() {
+        const video = await makeVideoWithLoop("affiche");
+        const today = parisDayOf(b.deps.now());
+        const { campaign, job } = await createCampaign(
+          b.ctx.a,
+          {
+            name: "Promo",
+            frequency: "daily",
+            allDay: true,
+            startTime: null,
+            endTime: null,
+            startDate: today,
+            endDate: addDays(today, 30),
+            mode: "replace",
+            mediaIds: [video.id],
+            screenIds: [b.ids.screen1],
+          },
+          { data, now: b.deps.now() },
+        );
+        const state = async () => (await b.handle.db.select().from(campaigns).where(eq(campaigns.id, campaign.id)))[0]!;
+        return { id: job.id, video, state };
+      },
+    },
+  ];
+
+  it.each(CASES)("$label : la tâche s'arrête en silence (pas d'échec à tort, pas d'appel Xibo ensuite)", async ({ type, make }) => {
+    const { id, video, state } = await make();
+    const was = await state();
+    // La version longue est refusée par Xibo à son ajout dans la playlist : repli sur l'original.
+    b.mock.control({ type: "http", path: "/api/playlist/library/assign/*", method: "POST", status: 422, times: 1 });
+    const { before, calls } = await runWith(type, { key: CREATED_LAYOUTS_KEY, remove: false }, "repris");
+    // La version longue a bien été essayée puis refusée, et le layout du repli vient d'être créé.
+    const assigns = b.mock.requests().slice(0, calls).filter((r) => r.path.startsWith("/api/playlist/library/assign/"));
+    expect(assigns).toHaveLength(2);
+    expect(b.logs.some((l) => l.message.includes(`version longue ${video.loop} non utilisable`))).toBe(true);
+    expect(b.mock.requests()[calls - 1]).toMatchObject({ method: "POST", path: "/api/layout/fullscreen" });
+
+    const job = await row(id);
+    expect(job.payload).toEqual(before);
+    expect(job.status).toBe("running");
+    expect(requestsAfter(calls)).toEqual([]);
+    expect(b.logs.map((l) => l.message)).toContain(
+      `Tâche ${id}\u00a0: reprise par un autre worker, marque « ${CREATED_LAYOUTS_KEY} » non écrite.`,
+    );
+    expect(b.logs.some((l) => l.message.includes("en erreur"))).toBe(false);
+    expect(b.logs.some((l) => l.message.includes("non remis en place"))).toBe(false);
+    // Rien n'est marqué « échoué » par le worker qui n'a plus la tâche.
+    expect(await state()).toEqual(was);
   });
 });
 
