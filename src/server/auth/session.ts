@@ -584,7 +584,17 @@ export function createAuthService(deps: {
       // T131 : transaction validée, ses essais ratés sont oubliés (pas ceux
       // de son IP) ; la personne peut se connecter tout de suite. Changement
       // refusé : l'erreur est levée avant, rien n'est oublié.
-      limiter.forgetEmail(user.email);
+      // T180 : le mot de passe est déjà changé en base ; si l'oubli lève
+      // (en dev : limiteur gardé d'avant un rechargement à chaud), il est
+      // quand même renvoyé pour être affiché. Journal sans e-mail, sans mot
+      // de passe ni identifiant, seulement le code ou le nom de l'erreur.
+      try {
+        limiter.forgetEmail(user.email);
+      } catch (error) {
+        console.error(
+          `Nouveau mot de passe initial\u00a0: enregistré, mais les essais ratés du compte n'ont pas pu être oubliés (la limite de connexion peut s'appliquer jusqu'à 15\u00a0minutes). Cause\u00a0: ${safeErrorLabel(error)}.`,
+        );
+      }
       return { user, initialPassword };
     },
 
