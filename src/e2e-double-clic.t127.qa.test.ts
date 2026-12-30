@@ -183,8 +183,8 @@ describe("T127 — remplissage réel, dans l'ordre de la commande webServer", ()
       expect(screen!.publishedItems!.map((p) => [p.itemId, p.mediaId, p.durationSeconds])).toEqual(items.map((i) => [i.id, i.mediaId, i.durationSeconds]));
 
       const visuels = await db.select().from(media).where(eq(media.clientId, clientId)).orderBy(desc(media.createdAt));
-      expect(visuels.length, projet).toBe(12);
-      expect(visuels.map((m) => m.id).sort(), projet).toEqual(mediasAttendus(projet));
+      // Douze visuels, exactement ceux de la plage du format (le nombre est compris dans la liste attendue).
+      expect(visuels.map((m) => m.id).sort(), `${projet} : 12 visuels`).toEqual(mediasAttendus(projet));
       expect(visuels.filter((m) => m.xiboMediaId === null || m.deletingAt !== null || m.type !== "image")).toEqual([]);
       // Noms tous différents (le parcours suit les designs par leur nom).
       expect(new Set(visuels.map((m) => m.name)).size).toBe(12);
@@ -200,11 +200,11 @@ describe("T127 — remplissage réel, dans l'ordre de la commande webServer", ()
       ]);
       expect(new Set(liste.map((c) => c.createdAt.getTime())).size, "dates de création distinctes").toBe(4);
       expect(new Set(liste.map((c) => JSON.stringify([c.frequency, c.allDay, c.startDate, c.endDate, c.mode, c.startTime, c.endTime]))).size).toBe(1);
+      // Chaque campagne, « Dîner » comprise, sur ce seul écran.
       for (const autre of liste) {
-        expect(await db.select({ s: campaignScreens.screenId }).from(campaignScreens).where(eq(campaignScreens.campaignId, autre.id)), autre.name).toEqual([{ s: screen!.id }]);
+        expect(await db.select({ s: campaignScreens.screenId }).from(campaignScreens).where(eq(campaignScreens.campaignId, autre.id)), `${projet} : écran de « ${autre.name} »`).toEqual([{ s: screen!.id }]);
       }
       const campagne = liste[3]!;
-      expect(await db.select({ s: campaignScreens.screenId }).from(campaignScreens).where(eq(campaignScreens.campaignId, campagne.id))).toEqual([{ s: screen!.id }]);
       expect((await db.select().from(campaignMedia).where(eq(campaignMedia.campaignId, campagne.id))).length).toBe(1);
       const [derniere] = await db
         .select()
