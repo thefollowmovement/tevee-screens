@@ -107,27 +107,27 @@ describe("QA T178 : rien de collé devant le préfixe", () => {
     expect(ecarts("e2e-intrus.ts", cas)).toEqual([]);
   });
 
-  it("blanc devant le préfixe ou début du texte : refusé, nommé sans rien devant", () => {
+  it("blanc devant le préfixe : refusé, nommé avec le blanc ; début du texte : refusé, nommé sans rien devant", () => {
     // Tous des blancs pour JavaScript (\s) : espace, tabulation, retours,
     // espace insécable, BOM, séparateur de ligne.
     const blancs = [" ", "\t", "\n", "\r", car(0xa0), car(0xfeff), car(0x2028)];
     const cas: [string, string[]][] = [];
     for (const id of IDS) {
       for (const q of GUILLEMETS) {
-        for (const b of blancs) cas.push([`${q}${b}${id}${q}`, [id]]);
+        for (const b of blancs) cas.push([`${q}${b}${id}${q}`, [`${b}${id}`]]);
         cas.push([`${id}${q}`, [id]]); // début du texte
       }
       cas.push([id, [id]]); // ni guillemet ouvrant ni fermant
-      cas.push([`// comme ${id} (sans guillemets)`, [`${id} `]]);
+      cas.push([`// comme ${id} (sans guillemets)`, [` ${id} `]]);
     }
     expect(ecarts("e2e-intrus.ts", cas)).toEqual([]);
   });
 
-  it("guillemets mêlés : chaque paire différente refusée, chaque paire identique admise", () => {
+  it("guillemets mêlés : chaque paire différente refusée, nommée avec les deux guillemets ; chaque paire identique admise", () => {
     const cas: [string, string[]][] = [];
     for (const id of IDS) {
       for (const ouvrant of GUILLEMETS) {
-        for (const fermant of GUILLEMETS) cas.push([`${ouvrant}${id}${fermant}`, ouvrant === fermant ? [] : [id]]);
+        for (const fermant of GUILLEMETS) cas.push([`${ouvrant}${id}${fermant}`, ouvrant === fermant ? [] : [`${ouvrant}${id}${fermant}`]]);
       }
       // Un identifiant entre apostrophes dans une chaîne entre guillemets : écrit tel quel, admis.
       cas.push([`"voir '${id}' ici"`, []]);
@@ -183,7 +183,7 @@ describe("QA T178 : concaténation après le guillemet fermant", () => {
     // Refusé pour sa forme (caractère devant, majuscules, mauvais guillemet) : nommé une fois, sans la concaténation.
     expect(formesInconnues("e2e-intrus.ts", `"x${LONG}" + "1"`)).toEqual([`x${LONG}`]);
     expect(formesInconnues("e2e-intrus.ts", `"${LONG.toUpperCase()}" + "1"`)).toEqual([LONG.toUpperCase()]);
-    expect(formesInconnues("e2e-intrus.ts", `'${LONG}" + "1"`)).toEqual([LONG]);
+    expect(formesInconnues("e2e-intrus.ts", `'${LONG}" + "1"`)).toEqual([`'${LONG}"`]);
   });
 
   it("pas une concaténation : virgule, point-virgule, fermants, `+` dans un commentaire, commentaire non fermé", () => {
@@ -230,7 +230,8 @@ describe("QA T178 : gabarit de e2e-parcours.ts", () => {
   it("dans e2e-parcours.ts, refusé si autre chose qu'un accent grave le précède", () => {
     const cas: [string, string[]][] = [];
     for (const c of ["x", "/", "-", "$", "\\", "0", "/api/medias/"]) cas.push(["`" + c + gabarit("e") + "i}`", [c + gabarit("e")]]);
-    for (const c of [" ", "\n", '"', "'"]) cas.push(["`" + c + gabarit("e") + "i}`", [gabarit("e")]]);
+    // Blanc devant : nommé avec le blanc ; guillemet ou apostrophe qui ouvre le gabarit : nommé avec lui.
+    for (const c of [" ", "\n", '"', "'"]) cas.push(["`" + c + gabarit("e") + "i}`", [c + gabarit("e")]]);
     cas.push([gabarit("e") + "i}`", [gabarit("e")]]); // début du texte
     // Gabarit d'un identifiant entier (12 caractères avant `${`) : refusé.
     cas.push(["`" + `${P}0000000000e1\${i}` + "`", [`${P}0000000000e1\${`]]);
@@ -274,9 +275,15 @@ describe("QA T178 : limites écrites (docs/decisions.md)", () => {
     expect(formesInconnues("e2e-intrus.ts", `"0e2e0000-0000-" + "4000-8000-000000001300"`)).toEqual([]);
     expect(formesInconnues("e2e-intrus.ts", `"x" + "${LONG}"`)).toEqual([]);
     expect(formesInconnues(PARCOURS, "`" + `${P}0000000000e\${i}` + "` + \"1\"")).toEqual([]);
+    // Écritures calculées que le `+` ne suit pas juste après le guillemet fermant.
+    expect(formesInconnues("e2e-intrus.ts", `("${LONG}") + "1"`)).toEqual([]);
+    expect(formesInconnues("e2e-intrus.ts", "`${\"" + LONG + "\"}1`")).toEqual([]);
+    expect(formesInconnues("e2e-intrus.ts", `"${LONG}".slice(0, -1)`)).toEqual([]);
+    // Faux positif prudent, gardé : identifiant cité entre guillemets dans un commentaire, suivi d'un `+`.
+    expect(formesInconnues("e2e-intrus.ts", `// voir "${LONG}" + "1"`)).toEqual([`${LONG}" +`]);
     const t178 = DECISIONS.split("\n").find((l) => l.includes("**T178 (2026-12-30)"));
     expect(t178).toBeDefined();
-    for (const mot of ["caractère invisible", "coupé en deux chaînes", "constante importée", "concaténation **à gauche**", "`+=` compte aussi"]) {
+    for (const mot of ["caractère invisible", "coupé en deux chaînes", "constante importée", "concaténation **à gauche**", "`+=` compte aussi", '`("<id>") + "1"`', '`"<id>".slice(0, -1)`', '`// voir "<id>" + "1"`) est refusé']) {
       expect(t178, mot).toContain(mot);
     }
   });
@@ -350,7 +357,7 @@ describe("QA T178 : fichier T14q entier sur un vrai script altéré", () => {
       [(id) => `"$${id}"`, (id) => `$${id}`],
       [(id) => `"9${id}"`, (id) => `9${id}`],
       [(id) => `"-${id}"`, (id) => `-${id}`],
-      [(id) => `'${id}"`, (id) => id],
+      [(id) => `'${id}"`, (id) => `'${id}"`],
       [(id) => `"${id}"\r\n      + ""`, (id) => `${id}"\r\n      +`],
       [(id) => `"${id}" // suite\n      /* encore */ += ""`, (id) => `${id}" // suite\n      /* encore */ +`],
     ];
