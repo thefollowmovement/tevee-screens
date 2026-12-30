@@ -279,9 +279,9 @@ describe("QA T134 — « Sans date de fin » et ordre des champs du « quand »"
     expectQuietPreview(errors.endDate!);
   });
 
-  it("certains jours sans aucun jour dans la période (refus sur les jours, pas sur le « quand ») : message neutre", () => {
+  it("certains jours sans aucun jour dans la période (refus sur les jours, pas sur le « quand ») : la raison des jours (T183)", () => {
     render(<CampaignForm espaceClientId={SPACE} initial={{ ...WEEKDAYS, startDate: "2026-11-26", endDate: "2026-11-28" }} choices={CHOICES} />);
-    expectQuietPreview(FR.neutral);
+    expectQuietPreview("Aucun des jours choisis ne tombe entre ces deux dates.");
     change("Jusqu'au", "2026-12-02");
     expectWeekBack();
   });
@@ -332,7 +332,7 @@ describe("QA T134 — nuits des changements d'heure", () => {
 });
 
 describe("QA T134 — après un envoi refusé", () => {
-  it("raison à l'envoi (champ + aperçu) ; heure corrigée → l'aperçu revient ; renvoi accepté → la raison n'est plus nulle part", async () => {
+  it("raison à l'envoi sous le champ, aperçu « Corrigez… » (T183) ; heure corrigée → l'aperçu revient ; renvoi accepté → la raison n'est plus nulle part", async () => {
     const user = userEvent.setup();
     const refused: CampaignFormState = { status: "error", message: FORM_INVALID, errors: { endTime: FR.endTimeNotAfterStart } };
     actions.enregistrerCampagne.mockResolvedValueOnce(refused).mockResolvedValueOnce(FORM_IDLE);
@@ -343,7 +343,7 @@ describe("QA T134 — après un envoi refusé", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(FORM_INVALID);
     expect(screen.getByTestId("erreur-champ-endTime")).toHaveTextContent(FR.endTimeNotAfterStart);
     expect(screen.getByLabelText("Heure de fin")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByTestId("apercu-vide").textContent).toBe(FR.endTimeNotAfterStart);
+    expect(screen.getByTestId("apercu-vide").textContent).toBe("Corrigez le point signalé plus haut pour voir l'aperçu.");
 
     change("Heure de fin", "11:00");
     expect(screen.queryByTestId("apercu-vide")).toBeNull();

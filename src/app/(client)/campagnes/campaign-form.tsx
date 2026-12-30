@@ -104,6 +104,11 @@ const TIMING_KEYS: readonly (keyof FormValues)[] = ["frequency", "weekdays", "al
  * leur ordre choisit aussi la raison montrée dans l'aperçu (T134).
  */
 const WHEN_FIELDS: readonly CampaignRuleField[] = ["startDate", "endDate", "startTime", "endTime"];
+/**
+ * Champs dont le refus est montré dans l'aperçu, dans cet ordre : ceux du « quand »,
+ * puis les jours cochés (« Aucun des jours choisis ne tombe entre ces deux dates », T183).
+ */
+const PREVIEW_REASON_FIELDS: readonly CampaignRuleField[] = [...WHEN_FIELDS, "weekdays"];
 
 /** « (tout le restaurant Bastille et tout le restaurant Nation) », “(all of Bastille and all of Nation)”, vide si aucun restaurant entier. */
 function wholeRestaurants(names: readonly string[], locale: Locale): string {
@@ -348,19 +353,47 @@ export function CampaignForm({
     ? campaignAdviceWarnings(check.rule, now, advice, { creating: campaignId === undefined })
     : { startsSoon: false, shortSlot: false };
   const onlyAlreadyEnded = !check.ok && Object.keys(check.errors).length === 1 && isAlreadyEnded(check.errors.endDate, locale);
+  // « Cette campagne serait déjà terminée… » concerne tout le « quand » (la date de
+  // fin peut être vide ou désactivée) : affiché sous la section « Quand ? » et
+  // relié aux champs de dates et d'heures.
+  const whenError = isAlreadyEnded(errors.endDate, locale) ? errors.endDate : undefined;
+  const fieldError = (field: CampaignRuleField) => (field === "endDate" && whenError ? undefined : errors[field]);
   // Aperçu vide (T134) : un champ du « quand » utile à la fréquence est encore vide →
   // message neutre ; tout est rempli mais refusé → la raison, même texte que le
-  // message du champ à l'envoi (premier dans l'ordre de `WHEN_FIELDS`). Simple texte :
-  // ni alerte ni champ marqué avant l'envoi (T09d). « Une seule fois » sans jour de
-  // fin = le même jour (pas un champ vide).
+  // message du champ à l'envoi (premier dans l'ordre de `PREVIEW_REASON_FIELDS` : le
+  // « quand », puis les jours cochés, T183). Simple texte : ni alerte ni champ marqué
+  // avant l'envoi (T09d). « Une seule fois » sans jour de fin = le même jour (pas un
+  // champ vide).
   const whenEmpty =
     values.startDate.trim() === "" ||
     (!values.allDay && (values.startTime.trim() === "" || values.endTime.trim() === "")) ||
     (values.frequency === "weekdays" && values.weekdays.length === 0) ||
     (!once && !noEndDate && values.endDate.trim() === "");
   const whenReason =
-    check.ok || whenEmpty ? undefined : WHEN_FIELDS.map((field) => check.errors[field]).find((text) => text !== undefined);
-  const previewEmpty = onlyAlreadyEnded ? t("campaignForm.previewAlreadyEnded") : (whenReason ?? t("campaignForm.previewIncomplete"));
+    check.ok || whenEmpty ? undefined : PREVIEW_REASON_FIELDS.map((field) => check.errors[field]).find((text) => text !== undefined);
+  // Messages affichés sous un champ après un envoi refusé (mêmes conditions que le rendu).
+  const shownMessages = [
+    errors.name,
+    errors.mediaIds,
+    errors.screenIds,
+    errors.frequency,
+    values.frequency === "weekdays" ? errors.weekdays : undefined,
+    errors.startDate,
+    values.allDay ? undefined : errors.startTime,
+    fieldError("endDate"),
+    values.allDay ? undefined : errors.endTime,
+    whenError,
+    errors.mode,
+  ];
+  // T183 : raison déjà écrite telle quelle sous un champ → pas répétée dans l'aperçu.
+  const reasonShownAbove = whenReason !== undefined && shownMessages.includes(whenReason);
+  const previewEmpty = onlyAlreadyEnded
+    ? t("campaignForm.previewAlreadyEnded")
+    : whenReason === undefined
+      ? t("campaignForm.previewIncomplete")
+      : reasonShownAbove
+        ? t("campaignForm.previewFixAbove")
+        : whenReason;
 
   function toggleScreens(ids: readonly string[], on: boolean) {
     const current = values.screenIds;
@@ -415,11 +448,6 @@ export function CampaignForm({
     );
   }
 
-  // « Cette campagne serait déjà terminée… » concerne tout le « quand » (la date de
-  // fin peut être vide ou désactivée) : affiché sous la section « Quand ? » et
-  // relié aux champs de dates et d'heures.
-  const whenError = isAlreadyEnded(errors.endDate, locale) ? errors.endDate : undefined;
-  const fieldError = (field: CampaignRuleField) => (field === "endDate" && whenError ? undefined : errors[field]);
   const invalid = (field: CampaignRuleField) => (fieldError(field) ? true : undefined);
   const describedBy = (field: CampaignRuleField) =>
     [fieldError(field) ? `champ-${field}` : null, whenError && WHEN_FIELDS.includes(field) ? "champ-quand" : null]
