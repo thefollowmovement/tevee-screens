@@ -17,8 +17,6 @@
 //     texte anglais d'origine « is pending conversion » → attente.
 // La lecture ne porte que sur les médias de la tâche, relus via la garde avec
 // le contexte du client de la tâche (l'appelant fournit l'identifiant Xibo).
-import { eq, sql } from "drizzle-orm";
-import { jobs } from "@/server/db/schema";
 import {
   mediaReleaseState,
   XIBO_PENDING_CONVERSION_TEXT,
@@ -27,6 +25,7 @@ import {
   type XiboMediaReleaseState,
 } from "@/server/xibo";
 import { logError, logValue } from "../log-text";
+import { isJsonObject, writeMergedPayloadKey } from "./payload-merge";
 import { JobRefusedError, type JobOutcome, type JobRun } from "./runner";
 
 /** Clé du payload : `{ "<id média Xibo>": "<début de l'attente, ISO>" }`. */
@@ -121,15 +120,15 @@ export async function usingMedia<T>(
   }
 }
 
-/** Écrit le début de l'attente de ce média dans le payload de la tâche (les autres clés et médias ne sont pas touchés). */
+/**
+ * Écrit le début de l'attente de ce média dans le payload de la tâche (les autres clés et médias ne sont pas touchés).
+ * T174 : sous bail (`writeMergedPayloadKey`) ; bail perdu → `JobLeaseLostError`, rien n'est écrit.
+ */
 async function recordWaitStart(run: JobRun, xiboMediaId: number, since: Date): Promise<void> {
-  const current = sql`(CASE WHEN jsonb_typeof(${jobs.payload} -> ${MEDIA_CONVERSION_KEY}::text) = 'object' THEN ${jobs.payload} -> ${MEDIA_CONVERSION_KEY}::text ELSE '{}'::jsonb END)`;
-  await run.deps.db
-    .update(jobs)
-    .set({
-      payload: sql`${jobs.payload} || jsonb_build_object(${MEDIA_CONVERSION_KEY}::text, ${current} || jsonb_build_object(${String(xiboMediaId)}::text, ${since.toISOString()}::text))`,
-    })
-    .where(eq(jobs.id, run.job.id));
+  await writeMergedPayloadKey(run, MEDIA_CONVERSION_KEY, (current) => ({
+    ...(isJsonObject(current) ? current : {}),
+    [String(xiboMediaId)]: since.toISOString(),
+  }));
 }
 
 /**
@@ -177,6 +176,7 @@ export async function waitForMedia(
   // Absente, illisible ou dans le futur (horloge reculée, valeur abîmée) : l'attente commence maintenant.
   if (since === null || Number.isNaN(since.getTime()) || since.getTime() > now.getTime()) {
     since = now;
+    // T174 : bail perdu → `JobLeaseLostError` : pas d'attente sans son début écrit (aucun appel Xibo ici après).
     await recordWaitStart(run, error.xiboMediaId, now);
   }
   const waited = now.getTime() - since.getTime();

@@ -347,11 +347,8 @@ async function recordEvent(c: Ctx, xiboEventId: number, displayGroupId: number):
  */
 async function saveAiring(c: Ctx, airing: Airing[] | null): Promise<void> {
   if (JSON.stringify(airing) === JSON.stringify(c.airing)) return;
-  const payload =
-    airing === null
-      ? sql`${jobs.payload} - ${AIRING_KEY}::text`
-      : sql`${jobs.payload} || jsonb_build_object(${AIRING_KEY}::text, ${JSON.stringify(airing)}::jsonb)`;
-  await c.run.deps.db.update(jobs).set({ payload }).where(eq(jobs.id, c.run.job.id));
+  // T174 : sous bail (`null` : clé retirée). Bail perdu → `JobLeaseLostError`, `c.airing` inchangé.
+  await c.run.writePayloadKey(AIRING_KEY, airing ?? undefined);
   c.airing = airing;
 }
 
@@ -364,10 +361,12 @@ async function writeNoted<T>(c: Ctx, group: number, write: () => Promise<T>): Pr
   const before = c.airing;
   const timing = timingOf(c.campaign);
   const known = before?.some((a) => a.group === group && JSON.stringify(a.timing) === JSON.stringify(timing));
+  // T174 : bail perdu → `JobLeaseLostError` AVANT `write` : aucun événement écrit dans Xibo sans sa note.
   if (!known) await saveAiring(c, [...(before ?? []), { group, timing }]);
   try {
     return await write();
   } catch (error) {
+    // T174 : bail perdu ici → `JobLeaseLostError` à la place du refus (aucun appel Xibo ensuite).
     if (!known && isXiboRefusal(error)) await saveAiring(c, before);
     throw error;
   }
@@ -998,6 +997,8 @@ async function removeOwnEvents(c: Ctx, events: CampaignXiboEvent[]): Promise<voi
   const planning = await readPlanning(c, events.map((e) => e.displayGroupId));
   await removeEvents(c, await ownRecordedEvents(c, events, forEvents, planning));
   await removeUnrecordedEvents(c, ours);
+  // T174 : écrite après les retraits ; bail perdu → `JobLeaseLostError`, plus rien de retiré ni d'écrit
+  // (seuls les écrans déjà touchés sont prévenus, `finally` de `sync` : collectNow ne dépend pas de la note).
   await saveAiring(c, []);
 }
 
@@ -1420,6 +1421,8 @@ async function sync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome>
     const updated = await syncEvents(c, content.xiboCampaignId!, displayGroupIds, state.events, forEvents);
     const verified = await verifyUpdates(c, updated, await removeUnrecordedEvents(c, ours));
     // T72 : tous les événements sont à jour, plus aucun autre horaire possible.
+    // T174 : bail perdu → `JobLeaseLostError` : pas de ménage ; les écrans touchés sont prévenus par le
+    // `finally` (collectNow ne dépend pas de la note, il signale ce qui est déjà écrit dans Xibo).
     await saveAiring(c, displayGroupIds.map((group) => ({ group, timing: timingOf(c.campaign) })));
     // Après la bascule des événements (création, horaire, écrans, designs, migration T22).
     await notifyScreens(c, sent);

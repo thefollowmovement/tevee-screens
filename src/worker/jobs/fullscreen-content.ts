@@ -33,8 +33,6 @@
 // (identifiant gardé dans son payload, pour reprendre un layout dont le
 // renommage n'a pas abouti). Toute autre ligne est ignorée et notée dans le
 // journal du worker.
-import { eq, sql } from "drizzle-orm";
-import { jobs } from "@/server/db/schema";
 import {
   XiboNotFoundError,
   XiboUnexpectedResponseError,
@@ -47,6 +45,7 @@ import {
 } from "@/server/xibo";
 import { logError, logValue } from "../log-text";
 import { assertMediaReady, usingMedia, type MediaReadyMessages } from "./media-ready";
+import { writeMergedPayloadKey } from "./payload-merge";
 import type { JobRun } from "./runner";
 
 /** Clé du payload : layouts créés par la tâche (`POST /layout/fullscreen`), même avant leur renommage. */
@@ -58,15 +57,12 @@ export function createdLayoutIds(run: JobRun): Set<number> {
   return new Set(Array.isArray(stored) ? stored.filter((id): id is number => Number.isInteger(id) && (id as number) > 0) : []);
 }
 
-/** Garde l'identifiant d'un layout créé par la tâche (fusion JSON, comme les autres compteurs du payload). */
+/**
+ * Garde l'identifiant d'un layout créé par la tâche (ajouté à la liste déjà notée).
+ * T174 : sous bail (`writeMergedPayloadKey`) ; bail perdu → `JobLeaseLostError`, rien n'est écrit.
+ */
 export async function rememberCreatedLayout(run: JobRun, layoutId: number): Promise<void> {
-  const current = sql`(CASE WHEN jsonb_typeof(${jobs.payload} -> ${CREATED_LAYOUTS_KEY}::text) = 'array' THEN ${jobs.payload} -> ${CREATED_LAYOUTS_KEY}::text ELSE '[]'::jsonb END)`;
-  await run.deps.db
-    .update(jobs)
-    .set({
-      payload: sql`${jobs.payload} || jsonb_build_object(${CREATED_LAYOUTS_KEY}::text, ${current} || to_jsonb(${layoutId}::int))`,
-    })
-    .where(eq(jobs.id, run.job.id));
+  await writeMergedPayloadKey(run, CREATED_LAYOUTS_KEY, (current) => [...(Array.isArray(current) ? current : []), layoutId]);
 }
 
 /** Ce qui fait qu'un layout est « à nous ». */
@@ -266,6 +262,7 @@ export async function ensureFullscreenContent(
     layout = await usingMedia(xibo, xiboMediaId, messages, () =>
       xibo.createFullscreenLayout({ id: playlist.playlistId, type: "playlist", backgroundColor: "#000000" }),
     );
+    // T174 : noté sous bail AVANT le renommage : bail perdu → `JobLeaseLostError`, ni renommage ni publication.
     await input.onLayoutCreated?.(layout.layoutId);
   }
   // Renommé et rangé dans le dossier du client : toujours après la création
