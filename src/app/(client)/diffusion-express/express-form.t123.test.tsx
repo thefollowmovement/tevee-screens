@@ -114,6 +114,9 @@ describe("T123 — écrans reliés mais aucun prêt : la raison n'est écrite qu
   it.each<[string, Locale, ExpressFormScreen[], Restaurant[], boolean]>([
     ["plusieurs restaurants", "fr", [scr("Vitrine", "online", false, "b"), scr("Bar", "offline", false, "m")], [BASTILLE, MONTMARTRE], true],
     ["plusieurs restaurants, anglais", "en", [scr("Vitrine", "online", false, "b"), scr("Bar", "offline", false, "m")], [BASTILLE, MONTMARTRE], true],
+    // « Sans restaurant transmis » : ne peut pas venir de vraies données (T172,
+    // un-seul-restaurant.t172.test.tsx : un écran attribué a toujours le
+    // restaurant de son client, et `loadExpressPage` le transmet). Gardé par prudence.
     ["un seul restaurant, sans restaurant transmis", "fr", [scr("Vitrine", "online", false)], [], false],
     ["un seul restaurant, sans restaurant transmis, anglais", "en", [scr("Vitrine", "offline", false)], [], false],
   ])("%s : sous l'option avant l'envoi, sous « Écrans » seulement après un refus", async (_case, locale, screens, restaurants, multi) => {
