@@ -2,6 +2,34 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-30 00:05 — Session automatique
+- Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T168** (depuis « T119 — reprises ») et **T169** (depuis « T120 — reprises »), faits en parallèle.
+- Tickets fusionnés :
+  - **T168** (commit de fusion c65f8c2d, 2 tours) : petites reprises de la « version longue » des vidéos (la vidéo seule rallongée pour tourner en boucle sans écran noir). **Rien ne change dans le comportement.**
+    1. Une écriture du code rendue plus lisible (un réglage passé par son nom au lieu d'un « vrai/faux » anonyme).
+    2. Deux limites déjà existantes sont maintenant écrites exactement dans `docs/decisions.md` : une vidéo remise seule pile au mauvais moment peut être publiée sans sa version longue (elle viendra à la publication suivante) ; une version longue peut être envoyée à Xibo pour rien puis retirée par le ménage juste après.
+    3. Nouveaux tests : diffusion express remplacée sur une partie de ses écrans pendant la fabrication (la version longue est bien envoyée pour les écrans qui la montrent encore) ; campagne dont on change le design pendant la fabrication (la version longue est envoyée, jamais montrée, puis retirée par le ménage : c'est une limite connue, maintenant figée par un test au lieu d'être supposée « rien n'est envoyé »).
+    - Tour 1 : QA **validée** (17 tests de plus, 7 défauts glissés exprès, tous vus), relecteur « changements demandés » sur deux phrases de la documentation qui ne disaient pas exactement ce que fait le code. Tour 2 : phrases corrigées, relecteur **approuvé**.
+  - **T169** (commit de fusion 4ed6f40f, 1 tour) : petites reprises des messages d'installation.
+    1. Si le mot de passe de la base **commence** par `#` dans `.env.local` sans guillemets, la ligne est coupée et il ne reste que `postgres://utilisateur:`. Avant, l'application cherchait alors un serveur au nom de l'utilisateur (« hôte introuvable »). Maintenant elle s'arrête avec le message clair habituel (« utilisez seulement des lettres et des chiffres… »), sans afficher l'adresse. Toutes les adresses correctes restent acceptées (vérifié sur les 50 adresses des tests T120 et, par la QA, sur 222 222 adresses comparées à l'ancienne règle).
+    2. Un seul faux refus nouveau, assumé et écrit : une adresse réduite à un serveur suivi de `:` et de rien (`postgres://localhost:`), qui n'a pas d'usage réel.
+    3. Les autres adresses encore mal lues sont listées comme limites dans `docs/decisions.md`.
+    4. Le réglage `MIGRATIONS_DIR` est lu une seule fois au démarrage (avant, le message d'erreur le relisait et pouvait ne pas correspondre au dossier vraiment utilisé). Messages inchangés.
+    - Relecteur **approuvé**, QA **validée** dès le tour 1 (33 tests de plus, 11 défauts glissés exprès, tous vus). Un ancien test de T120 a été **renforcé** (il vérifie un cas de plus), aucune attente n'a été relâchée.
+  - Contrôles faits par moi avant les deux fusions : branche réunie avec `develop` (`integ/T168-T169`) : **toute la suite verte** (1 186 fichiers, 22 750 tests, avec le vrai ffmpeg, 72 minutes) ; puis, sur l'arbre final (tests de la QA et tour 2 ajoutés), les fichiers T119, T168, T169, `src/architecture` et l'hygiène du dépôt relancés (38 fichiers verts), lint (un seul avertissement, ancien), types et construction (`npm run build`) verts. L'arbre fusionné dans `develop` est identique à la branche réunie vérifiée.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T168 : pour la campagne dont le design change, j'ai accepté que le test décrive la limite réelle (envoi puis retrait) plutôt que « rien n'est envoyé » comme le disait le ticket, qui prévoyait ce cas. L'éviter changerait le comportement : noté dans « T168 — reprises ».
+  - (Développeur, accepté par le relecteur et la QA) T169 : faux refus de `postgres://localhost:` (règle étroite du ticket).
+  - Remarques non bloquantes : nouvelles sections « T168 — reprises » et « T169 — reprises » du backlog.
+  - (Chef, note) La construction refuse toujours une copie de travail dont `node_modules` est un lien : lancée dans la copie principale sur le même arbre (verte).
+  - Toujours en attente de votre décision (pas urgent) : client réactivé pendant une publication, c'est la liste *actuelle* qui part (« T166 — reprises ») ; exiger un vrai `next.config` (T162) ; `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (« T152a — reprises ») ; liste blanche exacte des scripts de `package.json` (« T110 — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo (et sur le vrai serveur) :
+  1. (T168, Xibo) Lancer une diffusion express vidéo seule sur deux écrans ; pendant que la version longue se prépare (quelques minutes), lancer une autre diffusion (une image) sur un seul des deux écrans. La version longue doit arriver dans la médiathèque du client et passer sur l'autre écran. Remplacer ensuite le dernier écran : la version longue doit disparaître de la médiathèque.
+  2. (T168, Xibo) Une campagne à une seule vidéo : pendant la préparation de la version longue, changer son design pour une image. La version longue de l'ancienne vidéo peut apparaître un instant dans la médiathèque puis être supprimée ; si Xibo refuse la suppression, le journal du worker le dira : dites-moi ce que vous voyez.
+  3. (T169, serveur) Dans `.env.local`, écrire `DATABASE_URL=postgres://utilisateur:#motdepasse@hote:5432/base` **sans** guillemets : `npm run db:migrate`, le worker et l'application doivent s'arrêter avec « … Utilisez seulement des lettres et des chiffres… », sans afficher l'adresse. Remettre la ligne **entre guillemets** : les trois démarrent normalement.
+- Prochain ticket : aucun « À faire » éligible ; la prochaine session transformera en ticket la plus ancienne section « reprises » non traitée (« T121 — reprises »).
+
 ## 2026-12-29 21:05 — Session automatique
 - Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T166** (depuis « T117 — reprises ») et **T167** (depuis « T118 — reprises »), faits en parallèle.
 - Tickets fusionnés :
