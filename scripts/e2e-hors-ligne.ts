@@ -5,9 +5,9 @@
 // sans jamais envoyer le formulaire.
 //
 // Contenu : un restaurant (fermeture 23:00), deux comptes (l'un en français,
-// l'autre en anglais), deux écrans **prêts** (préparation réussie) : « Vitrine
-// allumée », en ligne, et « Salle éteinte », hors ligne depuis la veille. Aucun
-// visuel, aucune diffusion. Identifiants Xibo factices 81701 à 81799
+// l'autre en anglais), deux écrans **prêts** (préparation réussie) : « Lanterne
+// allumée », en ligne, et « Pergola éteinte », hors ligne depuis la veille. Aucun
+// visuel, aucune diffusion. Identifiants Xibo factices 81700 à 81799
 // (docs/decisions.md, T14q). Refuse toute base qui n'est pas PGlite.
 import { createAuth } from "@/server/auth/better-auth";
 import { hashPassword, storePasswordHash } from "@/server/auth/passwords";
@@ -21,10 +21,10 @@ const RELAIS = {
   restaurant: "e2e-restaurant-relais-eteint",
   userFr: { id: "e2e-user-relais-eteint-fr", email: "gerant@relais-eteint.example.com" },
   userEn: { id: "e2e-user-relais-eteint-en", email: "team@relais-eteint.example.com" },
-  allumee: { id: "e2e-screen-relais-eteint-vitrine", xiboDisplayId: 81701, xiboDisplayGroupId: 81702, xiboPlaylistId: 81703, xiboLayoutId: 81704, xiboCampaignId: 81705 },
-  eteinte: { id: "e2e-screen-relais-eteint-salle", xiboDisplayId: 81711, xiboDisplayGroupId: 81712, xiboPlaylistId: 81713, xiboLayoutId: 81714, xiboCampaignId: 81715 },
-  jobAllumee: "e2e-job-relais-eteint-vitrine",
-  jobEteinte: "e2e-job-relais-eteint-salle",
+  allumee: { id: "e2e-screen-relais-eteint-lanterne", xiboDisplayId: 81701, xiboDisplayGroupId: 81702, xiboPlaylistId: 81703, xiboLayoutId: 81704, xiboCampaignId: 81705 },
+  eteinte: { id: "e2e-screen-relais-eteint-pergola", xiboDisplayId: 81711, xiboDisplayGroupId: 81712, xiboPlaylistId: 81713, xiboLayoutId: 81714, xiboCampaignId: 81715 },
+  jobAllumee: "e2e-job-relais-eteint-lanterne",
+  jobEteinte: "e2e-job-relais-eteint-pergola",
 } as const;
 
 async function main() {
@@ -48,9 +48,9 @@ async function main() {
       await storePasswordHash(tx, RELAIS.userEn.id, hash);
       await tx.insert(screens).values([
         // En ligne : coché d'office.
-        { ...RELAIS.allumee, clientId, restaurantId: RELAIS.restaurant, name: "Vitrine allumée", online: true, mediaStatus: "up_to_date", lastSeenAt: new Date(now) },
+        { ...RELAIS.allumee, clientId, restaurantId: RELAIS.restaurant, name: "Lanterne allumée", online: true, mediaStatus: "up_to_date", lastSeenAt: new Date(now) },
         // Hors ligne depuis hier : pas coché d'office, aide « hors ligne » affichée.
-        { ...RELAIS.eteinte, clientId, restaurantId: RELAIS.restaurant, name: "Salle éteinte", online: false, mediaStatus: "up_to_date", lastSeenAt: yesterday },
+        { ...RELAIS.eteinte, clientId, restaurantId: RELAIS.restaurant, name: "Pergola éteinte", online: false, mediaStatus: "up_to_date", lastSeenAt: yesterday },
       ]);
       // Les deux écrans sont prêts : leur préparation a réussi.
       await tx.insert(jobs).values(

@@ -9,7 +9,7 @@
 // change rien.
 // Lancer : npm run build puis
 //   PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome E2E_PORT=3172 npx playwright test e2e/express-hors-ligne.t172.spec.ts
-import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { DEMO_PASSWORD, WIDTH, expectNoHorizontalScroll, smallTargets } from "./telephone-outils";
 
 const onPhone = (info: TestInfo) => info.project.name === "telephone";
@@ -38,6 +38,9 @@ const LANGUES = [
 
 type Langue = (typeof LANGUES)[number];
 
+/** Haut d'un élément dans la page (pas dans la fenêtre) : `check()` peut faire défiler la page à 360 px. */
+const pageTop = (target: Locator) => target.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+
 async function open(browser: Browser, info: TestInfo, l: Langue): Promise<Page> {
   const context = await browser.newContext({
     ...info.project.use,
@@ -62,10 +65,10 @@ for (const l of LANGUES) {
     const page = await open(browser, info, l);
     await expect(page.getByRole("heading", { level: 1, name: l.title })).toBeVisible();
 
-    const allumee = page.getByRole("checkbox", { name: /^Vitrine allumée/ });
-    const eteinte = page.getByRole("checkbox", { name: /^Salle éteinte/ });
+    const allumee = page.getByRole("checkbox", { name: /^Lanterne allumée/ });
+    const eteinte = page.getByRole("checkbox", { name: /^Pergola éteinte/ });
     // L'état écrit de l'écran éteint est dans la langue de la personne.
-    await expect(page.locator('[data-testid="ecran-choix"][data-ecran="Salle éteinte"] [data-testid="etat-ecran"]')).toHaveText(l.offline);
+    await expect(page.locator('[data-testid="ecran-choix"][data-ecran="Pergola éteinte"] [data-testid="etat-ecran"]')).toHaveText(l.offline);
     await expect(allumee).toBeChecked();
     await expect(eteinte).not.toBeChecked();
 
@@ -76,8 +79,9 @@ for (const l of LANGUES) {
 
     // Zone « 2. Sur quels écrans ? » entière (aide, cases, compteur).
     const zone = page.getByRole("region", { name: /^2\. / });
-    const before = { zone: await zone.boundingBox(), help: await help.boundingBox(), box: await page.locator('[data-ecran="Salle éteinte"]').boundingBox() };
-    expect(before.zone && before.help && before.box).toBeTruthy();
+    const choice = page.locator('[data-ecran="Pergola éteinte"]');
+    const before = { zone: await zone.boundingBox(), help: await help.boundingBox(), helpTop: await pageTop(help), boxTop: await pageTop(choice) };
+    expect(before.zone && before.help).toBeTruthy();
 
     if (onPhone(info)) {
       await expectNoHorizontalScroll(page, "à l'ouverture");
@@ -92,10 +96,10 @@ for (const l of LANGUES) {
     await expect(help).toBeHidden();
     await expect(help).toHaveCount(1);
     expect(await help.evaluate((el) => getComputedStyle(el).visibility)).toBe("hidden");
-    const after = { zone: await zone.boundingBox(), help: await help.boundingBox(), box: await page.locator('[data-ecran="Salle éteinte"]').boundingBox() };
+    const after = { zone: await zone.boundingBox(), help: await help.boundingBox(), boxTop: await pageTop(choice) };
     expect(after.zone!.height, "hauteur de la zone « Écrans »").toBe(before.zone!.height);
     expect(after.help!.height, "place de l'aide").toBe(before.help!.height);
-    expect(after.box!.y, "la case ne bouge pas sous le doigt").toBe(before.box!.y);
+    expect(after.boxTop, "la case ne bouge pas sous le doigt").toBe(before.boxTop);
     if (onPhone(info)) await expectNoHorizontalScroll(page, "après avoir coché l'écran hors ligne");
 
     // Le décocher : l'aide revient, toujours au même endroit.
@@ -103,7 +107,7 @@ for (const l of LANGUES) {
     await expect(eteinte).not.toBeChecked();
     await expect(help).toBeVisible();
     expect((await zone.boundingBox())!.height).toBe(before.zone!.height);
-    expect((await help.boundingBox())!.y).toBe(before.help!.y);
+    expect(await pageTop(help)).toBe(before.helpTop);
 
     await page.context().close();
   });
