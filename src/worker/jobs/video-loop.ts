@@ -251,7 +251,7 @@ async function notSentReason(run: JobRun, media: Media): Promise<string | null> 
   if (row === undefined || row.deletingAt !== null || !(await isJobClientActive(run))) {
     return "vidéo supprimée ou client désactivé pendant la fabrication";
   }
-  if (!(await mediaNeedingLoop(run, media.clientId, undefined, true)).has(media.id)) {
+  if (!(await mediaNeedingLoop(run, media.clientId, { beforeUpload: true })).has(media.id)) {
     return "vidéo plus utilisée seule (écran, diffusion express ou campagne) après la fabrication";
   }
   return null;
@@ -400,18 +400,21 @@ export interface CurrentScreenList {
  * jusqu'à la suppression de la ligne) — par sa liste DEMANDÉE ou par le
  * contenu ENREGISTRÉ dans Xibo (`xibo_content_key` d'un seul média).
  *
- * T119, `beforeUpload` (vérification avant l'envoi d'une version longue toute
- * neuve, jamais pour le ménage) : une diffusion express ne compte que si elle
- * est en attente ou en cours. Une diffusion annulée ou remplacée, encore
- * enregistrée dans Xibo, montre l'original et ne passera jamais à la version
- * longue (son prochain passage la retire) ; rien dans Xibo ne peut se servir
- * d'une version longue pas encore envoyée. Le reste de la règle est le même.
+ * Options (T168 : un objet plutôt que des arguments en position) :
+ *   - `current` : écran en cours de publication (ménage après une publication
+ *     seulement) ; absent, tous les écrans du client comptent par leurs deux listes ;
+ *   - `beforeUpload` (T119 : vérification avant l'envoi d'une version longue
+ *     toute neuve, `notSentReason` ; JAMAIS pour le ménage) : une diffusion
+ *     express ne compte que si elle est en attente ou en cours. Une diffusion
+ *     annulée ou remplacée, encore enregistrée dans Xibo, montre l'original et
+ *     ne passera jamais à la version longue (son prochain passage la retire) ;
+ *     rien dans Xibo ne peut se servir d'une version longue pas encore envoyée.
+ *     Le reste de la règle est le même.
  */
 async function mediaNeedingLoop(
   run: JobRun,
   clientId: string,
-  current?: CurrentScreenList,
-  beforeUpload = false,
+  { current, beforeUpload = false }: { current?: CurrentScreenList; beforeUpload?: boolean } = {},
 ): Promise<Set<string>> {
   const { db } = run.deps;
   const needed = new Set<string>();
@@ -532,7 +535,8 @@ export async function cleanUnusedVideoLoops(
       .from(mediaTable)
       .where(and(eq(mediaTable.clientId, clientId), isNotNull(mediaTable.loopXiboMediaId)));
     if (loops.length === 0) return;
-    const needed = await mediaNeedingLoop(run, clientId, current);
+    // Jamais `beforeUpload` ici : les règles du ménage ne changent pas (T119).
+    const needed = await mediaNeedingLoop(run, clientId, { current });
     for (const row of loops) {
       if (needed.has(row.id) || row.loop === null) continue;
       try {
