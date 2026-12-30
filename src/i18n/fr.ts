@@ -761,6 +761,7 @@ export const fr = {
   "campaignForm.previewAlreadyEnded":
     "Cette campagne serait déjà terminée\u00a0: choisissez des dates à venir pour voir l'aperçu.",
   "campaignForm.previewIncomplete": "L'aperçu s'affichera quand les dates et heures seront complètes.",
+  "campaignForm.previewFixAbove": "Corrigez le point signalé plus haut pour voir l'aperçu.",
 
   // --- Conseils du formulaire de campagne (T24, jamais bloquants) ----------------
   "campaignAdvice.title": "Conseil",
