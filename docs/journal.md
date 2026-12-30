@@ -2,6 +2,31 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-30 03:05 — Session automatique
+- Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T170** (depuis « T121 — reprises ») et **T171** (depuis « T122 — reprises »), faits en parallèle.
+- Tickets fusionnés :
+  - **T170** (commit de fusion bd00a74c, 1 tour) : petites reprises de la « relecture de la base en arrière-plan » (quand l'application démarre alors que PostgreSQL ne répond pas encore, elle revérifie la base toutes les 30 secondes). **Rien ne change au démarrage ordinaire.**
+    1. L'application ne peut plus avoir deux relectures en même temps, même si le fichier qui s'en occupe était chargé deux fois (l'état est rangé à un seul endroit pour tout le processus).
+    2. Si la relecture trouve une base **plus récente** que le code, le message le dit maintenant : « La base de données répond de nouveau. Attention : … ». Au démarrage, le message ne change pas.
+    3. Une petite écriture en double dans le code a été simplifiée (comportement identique, prouvé par des tests).
+    - Écart accepté par le relecteur : l'outil commun prévu pour ça n'est pas utilisé tel quel (il ne marche qu'à l'intérieur de Next, et un test lance ce fichier hors de Next) ; l'état est rangé exactement au même endroit, à la main. Une attente d'un ancien test a changé : c'est le nouveau texte du point 2, demandé par le ticket.
+    - Relecteur **approuvé**, QA **validée** dès le tour 1 (12 défauts glissés exprès ; 11 vus, le dernier n'est observable par aucun chemin réel).
+  - **T171** (commit de fusion 84252c8c, 1 tour) : petites reprises du planning. **Rien ne change à l'écran.**
+    1. La pastille d'état d'un créneau du jour (« En cours », « À venir »…) a maintenant un nom fixe pour les tests automatiques ; le test sur téléphone la trouve par ce nom et donne un message clair s'il manque quelque chose.
+    2. La lecture des diffusions express d'une période refuse une date invalide sans lire la base. **Petite correction** : une période vide ou à l'envers (fin avant le début) renvoie maintenant toujours une liste vide ; avant, une diffusion qui couvrait les deux dates pouvait être renvoyée. Le planning ne demande jamais une telle période : rien ne change pour vous.
+    - Relecteur **approuvé**, QA **validée** dès le tour 1 (23 tests de plus : bornes à la milliseconde, changements d'heure de mars et d'octobre, gérant limité à certains restaurants, isolation entre clients ; 12 défauts glissés exprès, tous vus).
+  - Contrôles faits par moi avant les deux fusions : branche réunie avec `develop` (`integ/T170-T171`) : **toute la suite verte** (1 190 fichiers, 22 816 tests, avec le vrai ffmpeg, 68 minutes) ; puis, sur l'arbre final (tests de la QA ajoutés), les fichiers T121, T122, T170, T171, `src/architecture` et l'hygiène du dépôt relancés (41 fichiers verts), lint (un seul avertissement, ancien), types, construction (`npm run build`) et le test sur téléphone `telephone-donnees` (FR et EN) verts. L'arbre fusionné dans `develop` est identique à la branche réunie vérifiée.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T170 : accepté de ne pas utiliser l'outil commun `processSingleton` (raison ci-dessus), noté dans « T170 — reprises ».
+  - (Chef) T171 : le ticket disait « comportement gardé » pour une période à l'envers, mais ce n'était pas vrai ; j'ai accepté la petite correction du développeur (liste vide), qui tient ce que le ticket demandait. Écrit dans `docs/decisions.md` (entrée T122).
+  - Remarques non bloquantes : nouvelles sections « T170 — reprises » et « T171 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : client réactivé pendant une publication, c'est la liste *actuelle* qui part (« T166 — reprises ») ; exiger un vrai `next.config` (T162) ; `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (« T152a — reprises ») ; liste blanche exacte des scripts de `package.json` (« T110 — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo (et sur le vrai serveur) :
+  1. (T170, serveur, si l'occasion se présente) Arrêter PostgreSQL, démarrer l'application (elle démarre avec un avertissement), puis redémarrer PostgreSQL : dans les 30 secondes, le journal doit dire une seule fois « La base de données répond de nouveau et elle est à jour. ». Le cas « base plus récente » ne se voit qu'avec une base qui a une migration de plus que le code : pas la peine de le provoquer.
+  2. (T171, Xibo) Rien côté Xibo. Ouvrir « Mes écrans » sur un téléphone : chaque créneau du jour garde sa pastille d'état, lisible, en français et en anglais.
+- Prochain ticket : aucun « À faire » éligible ; la prochaine session transformera en ticket la plus ancienne section « reprises » non traitée (« T123 — reprises »).
+
 ## 2026-12-30 00:05 — Session automatique
 - Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T168** (depuis « T119 — reprises ») et **T169** (depuis « T120 — reprises »), faits en parallèle.
 - Tickets fusionnés :
