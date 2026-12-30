@@ -35,11 +35,15 @@ async function expectTodaySlotFits(page: Page, d: Dict) {
   for (let i = 0; i < count; i++) {
     const slot = slots.nth(i);
     const phase = await slot.getAttribute("data-phase");
-    // La pastille : seul `span` enfant direct de la ligne.
-    const badge = slot.locator(":scope > span");
+    // Sans `data-phase`, le texte attendu ne veut rien dire : le dire tout de suite (T171).
+    expect(phase, `créneau ${i} : data-phase absent`).toBeTruthy();
+    const expected = d[`screens.slot.${phase}` as keyof Dict];
+    expect(expected, `créneau ${i} : data-phase inconnu (« ${phase} »)`).toBeTruthy();
+    // La pastille d'état de la ligne (T171 : trouvée par son nom, plus par sa place).
+    const badge = slot.getByTestId("etat-creneau");
     await expect(badge).toHaveCount(1);
     await expect(badge).toBeVisible();
-    await expect(badge).toHaveText(d[`screens.slot.${phase}` as keyof Dict]);
+    await expect(badge).toHaveText(expected);
     const box = await badge.boundingBox();
     const line = await slot.boundingBox();
     expect(box, `créneau ${i} : pastille sans taille`).not.toBeNull();

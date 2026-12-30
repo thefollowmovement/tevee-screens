@@ -85,7 +85,10 @@ export function TodaySlots({ today, locale }: { today: Today | null; locale: Loc
                 {t("planning.screensLine", { screens: screensLine(block.screenNames, block.otherScreenCount, locale) })}
               </span>
             </p>
-            <span className={`shrink-0 rounded-full px-2.5 py-1 text-[13px] font-semibold ${PHASE_STYLES[block.phase]}`}>
+            <span
+              data-testid="etat-creneau"
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[13px] font-semibold ${PHASE_STYLES[block.phase]}`}
+            >
               {t(`screens.slot.${block.phase}`)}
             </span>
             {block.note && (
