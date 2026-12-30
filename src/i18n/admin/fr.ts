@@ -794,7 +794,7 @@ export const adminFr = {
     "Cet écran fait encore partie de campagnes de son client actuel\u00a0: {names}. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression.",
   "admin.error.screenInCampaigns.link": "Fiche du client de la campagne «\u00a0{name}\u00a0»",
   "admin.error.screenInExpress":
-    "Une diffusion express passe encore sur cet écran, ou n'a pas encore pu en être retirée. Si elle est en cours, arrêtez-la (page « Diffusion express » du client). Sinon, l'application réessaie toute seule\u00a0: revenez dans quelques minutes. Client désactivé\u00a0: « Relancer l'arrêt » sur sa fiche.",
+    "Une diffusion express passe encore sur cet écran, ou n'a pas encore pu en être retirée. Si elle est en cours, arrêtez-la (page « Diffusion express » du client). Si elle a été remplacée et attend le démarrage de la nouvelle, retirez-la tout de suite avec « Arrêter maintenant » (même page). Sinon, l'application réessaie toute seule\u00a0: revenez dans quelques minutes. Client désactivé\u00a0: « Relancer l'arrêt » sur sa fiche.",
   "admin.error.noRestaurantYet": "Ce client n'a pas encore de restaurant\u00a0: créez-en un d'abord.",
   "admin.error.screenDeleteAssigned": "Cet écran est attribué à un client\u00a0: retirez-le d'abord du client.",
   "admin.error.screenDeleteCampaigns":
