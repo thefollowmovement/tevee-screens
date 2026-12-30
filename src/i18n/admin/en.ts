@@ -770,7 +770,7 @@ export const adminEn: AdminDictionary = {
     "This screen is still part of campaigns of its current client: {names}. First remove it from these campaigns (from the client's space), or wait until their deletion is finished.",
   "admin.error.screenInCampaigns.link": "Client page for the campaign “{name}”",
   "admin.error.screenInExpress":
-    "An express broadcast is still running on this screen, or couldn't be removed from it yet. If it's running, stop it (the client's “Express broadcast” page). Otherwise, the app keeps trying on its own: come back in a few minutes. Deactivated client: “Retry the stop” on their page.",
+    "An express broadcast is still running on this screen, or couldn't be removed from it yet. If it's running, stop it (the client's “Express broadcast” page). If it was replaced and is waiting for the new one to start, remove it right away with “Stop now” (same page). Otherwise, the app keeps trying on its own: come back in a few minutes. Deactivated client: “Retry the stop” on their page.",
   "admin.error.noRestaurantYet": "This client has no restaurant yet: create one first.",
   "admin.error.screenDeleteAssigned": "This screen is assigned to a client: first remove it from the client.",
   "admin.error.screenDeleteCampaigns":

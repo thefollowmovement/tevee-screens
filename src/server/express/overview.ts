@@ -50,6 +50,12 @@ export interface ExpressView {
   startLabel: string;
   /** Fin en heure de Paris : « jusqu'à 18:30 », « jusqu'à demain 02:00 », « jusqu'au jeudi 3 décembre 18:30 ». */
   endLabel: string;
+  /**
+   * T182 : « Arrêt en cours » d'une diffusion remplacée qui reste à l'écran
+   * jusqu'au démarrage de la nouvelle (même condition que le statut,
+   * `expressDisplayStatus`) : le bouton devient « Arrêter maintenant ».
+   */
+  waitingReplacement: boolean;
   /** Dernière tâche de la diffusion en attente ou en cours (la page se recharge tant que c'est vrai). */
   syncing: boolean;
   /** Vrai seulement si l'annulation serait acceptée maintenant (même règle que la garde). */
@@ -111,6 +117,7 @@ export async function expressOverview(
       status: shown.status,
       statusLabel: shown.label,
       message: shown.message,
+      waitingReplacement: shown.waitingReplacement === true,
       warning: expressLiveWarning(b, jobs.get(b.id), now, locale),
       startsAt: b.startsAt,
       endsAt: b.endsAt,
