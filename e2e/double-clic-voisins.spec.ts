@@ -1,7 +1,7 @@
 // T57 — double appui sur les boutons qui changent ce qui se trouve sous le
-// doigt : « Retirer », « Ajouter », « Monter / Descendre » (« Modifier l'écran »
-// et formulaire de campagne), « Pause / Reprendre », « Réessayer la mise à
-// jour », « Dupliquer ». Vrai navigateur, à la souris et au doigt, rien n'est
+// doigt : « Retirer », « Ajouter », « Descendre » puis « Monter » (« Modifier
+// l'écran » et formulaire de campagne, chacun essayé), « Pause / Reprendre »,
+// « Réessayer la mise à jour », « Dupliquer ». Vrai navigateur, à la souris et au doigt, rien n'est
 // déplacé : avant T57, le second appui retirait l'élément suivant, relançait
 // l'action inverse ou mettait la campagne en pause.
 // Données à part depuis T127 : « Café du Double Clic », un client par format
@@ -74,7 +74,7 @@ async function pressTwice(
 
 const account = (info: TestInfo) => `${info.project.name}@double-clic.example.com`;
 
-test("T57 modifier l'écran : double appui sur « Retirer », « Descendre », « Ajouter » — une seule modification ; deux appuis séparés en font deux", async ({ browser }, info) => {
+test("T57 modifier l'écran : double appui sur « Retirer », « Ajouter », « Descendre », « Monter » — une seule modification ; deux appuis séparés en font deux", async ({ browser }, info) => {
   const page = await open(browser, info, account(info), `/ecrans/e2e-screen-double-clic-${info.project.name}`, 10);
   const bar = page.getByRole("region", { name: "Publication", exact: true });
   const items = page.getByTestId("element-ecran");
@@ -109,6 +109,14 @@ test("T57 modifier l'écran : double appui sur « Retirer », « Descendre », �
   expect.soft((await names()).slice(last), "double appui sur « Descendre »").toEqual([b, a]);
   expect.soft(sent() - before, "« Descendre » : une demande").toBe(1);
 
+  // « Monter » (dernier élément) : il monte d'une place et d'une seule, le second appui ne remonte pas son voisin.
+  const bottom = (await items.count()) - 1;
+  const order = await names();
+  before = sent();
+  await pressTwice(page, info, inList(bottom, /^Monter/));
+  expect.soft(await names(), "double appui sur « Monter »").toEqual([...order.slice(0, bottom - 1), order[bottom], order[bottom - 1]]);
+  expect.soft(sent() - before, "« Monter » : une demande").toBe(1);
+
   // Deux appuis séparés (deux séries), puis le clavier : chacun compte.
   count = await items.count();
   for (const left of [count - 1, count - 2]) {
@@ -131,7 +139,7 @@ test("T57 modifier l'écran : double appui sur « Retirer », « Descendre », �
   await page.context().close();
 });
 
-test("T57 formulaire de campagne : double appui sur « Ajouter », « ↓ », « Retirer » — un seul design change ; deux appuis séparés en changent deux", async ({ browser }, info) => {
+test("T57 formulaire de campagne : double appui sur « Ajouter », « ↓ », « ↑ », « Retirer » — un seul design change ; deux appuis séparés en changent deux", async ({ browser }, info) => {
   const page = await open(browser, info, account(info), "/campagnes/nouvelle", 11);
   const chosen = page.getByTestId("design-choisi");
   const names = () => chosen.locator("span.flex-1").allTextContents();
@@ -146,6 +154,10 @@ test("T57 formulaire de campagne : double appui sur « Ajouter », « ↓ », «
 
   await pressTwice(page, info, at(0, /^Descendre/));
   expect.soft(await names(), "double appui sur « ↓ »").toEqual([start[1], start[0], ...start.slice(2)]);
+  // « ↑ » (troisième design) : une seule place, le second appui ne remonte pas son voisin.
+  const down = await names();
+  await pressTwice(page, info, at(2, /^Monter/));
+  expect.soft(await names(), "double appui sur « ↑ »").toEqual([down[0], down[2], down[1], ...down.slice(3)]);
   const moved = await names();
   await pressTwice(page, info, at(0, /^Retirer/));
   expect.soft(await names(), "double appui sur « Retirer »").toEqual(moved.slice(1));
@@ -217,7 +229,7 @@ test("T57 campagnes : double appui sur « Dupliquer » — une seule copie", asy
     // La copie est ajoutée : un bouton « Dupliquer » doit encore se trouver sous le second appui, sinon ce test ne
     // pourrait plus voir une seconde copie (il échoue alors ici, voir scripts/e2e-double-clic.ts).
     const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label") ?? "", at);
-    expect(under, "bouton sous le second appui, une fois la copie ajoutée").toMatch(/^Dupliquer « /);
+    expect(under, "bouton sous le second appui, une fois la copie ajoutée (sinon : ajouter des campagnes au-dessus de « Dîner », OTHER_NAMES dans scripts/e2e-double-clic.ts)").toMatch(/^Dupliquer « /);
   });
   await expect(lines).toHaveCount(count + 1);
   expect(sent()).toBe(1);
