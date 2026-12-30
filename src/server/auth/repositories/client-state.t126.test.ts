@@ -413,7 +413,7 @@ describe("plan choisi par la base (EXPLAIN) avec un gros historique", () => {
     expect(result.map((r) => r.key).sort()).toEqual(["broadcastId", "campaignId"]);
     const broadcasts = result.find((r) => r.key === "broadcastId")!.plan;
     expect(broadcasts.map((n) => n["Index Name"])).toContain("jobs_client_broadcast_type_idx");
-    // Même règle que `expectIndexed` (T56, T99b, T137 : src/test-utils/query-plan.ts) : la diffusion n'est jamais triée après coup.
+    // Même règle que `expectIndexed` (T56, T99b, T137 : src/test-utils/query-plan.ts) : la diffusion n'est jamais comparée après la lecture des tâches (filtre après coup).
     expect(broadcasts.filter(comparesBroadcastAfter)).toEqual([]);
     for (const { plan } of result) {
       expect(plan.filter((n) => n["Relation Name"] === "jobs" && n["Node Type"] === "Seq Scan")).toEqual([]);

@@ -25,7 +25,7 @@
 // tâche active réutilisée (campagne, express) voit son compteur incrémenté,
 // donc recommence avec l'état le plus récent.
 import "server-only";
-import { and, desc, eq, exists, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { campaignState } from "@/server/campaigns/occurrences";
 import {
@@ -536,86 +536,126 @@ export async function latestClientStateJobs(
   };
 }
 
+/** Types de tâche regardés par `withLaterRemovals` (T126, T176). */
+type RemovalType = "sync_campaign" | "sync_express";
+
+/** T176 : ce que `withLaterRemovals` lit pour un type de tâche. */
+interface RemovalKind {
+  /** Clé de l'objet dans le payload de la tâche. */
+  readonly key: "campaignId" | "broadcastId";
+  /** Même clé en base, écrite telle quelle (`payload ->> '…'`) pour que l'index serve. */
+  readonly objectKey: SQL<string>;
+  /** Parmi `ids` (jamais vide), objets de ce client encore enregistrés dans Xibo. */
+  readonly stillInXibo: (tx: Executor, clientId: string, ids: string[]) => Promise<{ id: string }[]>;
+}
+
+const REMOVAL_KINDS: Readonly<Record<RemovalType, RemovalKind>> = {
+  // Campagne : des passages encore enregistrés.
+  sync_campaign: {
+    key: "campaignId",
+    objectKey: sql<string>`${jobs.payload} ->> 'campaignId'`,
+    stillInXibo: (tx, clientId, ids) =>
+      tx
+        .selectDistinct({ id: campaigns.id })
+        .from(campaigns)
+        .innerJoin(campaignXiboEvents, eq(campaignXiboEvents.campaignId, campaigns.id))
+        .where(and(eq(campaigns.clientId, clientId), inArray(campaigns.id, ids))),
+  },
+  // Diffusion express : en cours ou à venir chez nous, ou un événement encore enregistré.
+  sync_express: {
+    key: "broadcastId",
+    objectKey: sql<string>`${jobs.payload} ->> 'broadcastId'`,
+    stillInXibo: (tx, clientId, ids) =>
+      tx
+        .select({ id: expressBroadcasts.id })
+        .from(expressBroadcasts)
+        .where(
+          and(
+            eq(expressBroadcasts.clientId, clientId),
+            inArray(expressBroadcasts.id, ids),
+            or(inArray(expressBroadcasts.status, ["pending", "active"]), isNotNull(expressBroadcasts.xiboEventId)),
+          ),
+        ),
+  },
+};
+
 /**
  * T58a : arrêt suivi (client désactivé), tâches de campagne ou de diffusion
  * express en échec dont l'objet a été retiré de Xibo DEPUIS, hors du suivi :
  * essai automatique d'une diffusion (T53), campagne supprimée ou modifiée par
- * l'équipe Tevee. Elles sont rendues « réussies » pour le décompte. Deux
- * preuves exigées :
+ * l'équipe Tevee. Elles sont rendues « réussies » pour le décompte.
+ *
+ * Deux preuves exigées :
  *   - la DERNIÈRE tâche de ce client sur le même objet en est une autre, et
  *     elle a réussi ;
  *   - rien n'est encore enregistré dans Xibo pour cet objet (événement de la
  *     diffusion, passages de la campagne).
- * Sinon la tâche reste en échec, y compris pendant un nouvel essai. Le type
- * compte (T126) : seules les tâches `sync_campaign` d'une campagne et
+ * Sinon la tâche reste en échec, y compris pendant un nouvel essai.
+ *
+ * Le type compte (T126) : seules les tâches `sync_campaign` d'une campagne et
  * `sync_express` d'une diffusion sont regardées, chacune avec son propre
- * « encore dans Xibo ». Les écrans
- * ont leur propre règle : ceux du client n'ont que « Relancer l'arrêt » (un
- * nouveau suivi), ceux qui sont partis `cleanupOfScreensElsewhere`.
+ * « encore dans Xibo » (`REMOVAL_KINDS`, lue par `j.type`, T176). Toute autre
+ * tâche est rendue telle quelle.
+ *
+ * Les écrans ont leur propre règle : ceux du client n'ont que « Relancer
+ * l'arrêt » (un nouveau suivi), ceux qui sont partis
+ * `cleanupOfScreensElsewhere`.
  */
 async function withLaterRemovals(tx: Executor, clientId: string, rows: readonly Job[]): Promise<Job[]> {
-  const idsOf = (type: "sync_campaign" | "sync_express", key: "campaignId" | "broadcastId") => [
-    ...new Set(
-      rows.flatMap((j) => {
-        const id = j.payload[key];
-        return j.status === "failed" && j.type === type && typeof id === "string" ? [id] : [];
-      }),
-    ),
-  ];
-  const campaignIds = idsOf("sync_campaign", "campaignId");
-  const broadcastIds = idsOf("sync_express", "broadcastId");
-  if (campaignIds.length + broadcastIds.length === 0) return [...rows];
-  // T126 : une lecture par genre d'objet, chacune avec son type, pour que la
-  // base passe par un index au lieu de relire toutes les tâches du client :
-  // diffusions par `jobs_client_broadcast_type_idx` (T56, même expression
-  // `payload ->> 'broadcastId'`), campagnes par `jobs_type_client_idx`.
+  const idsOf = (type: RemovalType) => {
+    const { key } = REMOVAL_KINDS[type];
+    return [
+      ...new Set(
+        rows.flatMap((j) => {
+          const id = j.payload[key];
+          return j.status === "failed" && j.type === type && typeof id === "string" ? [id] : [];
+        }),
+      ),
+    ];
+  };
+  const ids: Readonly<Record<RemovalType, string[]>> = {
+    sync_campaign: idsOf("sync_campaign"),
+    sync_express: idsOf("sync_express"),
+  };
+  if (ids.sync_campaign.length + ids.sync_express.length === 0) return [...rows];
+  // T126 : une lecture par type, chacune seulement s'il y a des objets de ce
+  // genre en échec, pour que la base passe par un index au lieu de relire
+  // toutes les tâches du client : diffusions par `jobs_client_broadcast_type_idx`
+  // (T56, même expression `payload ->> 'broadcastId'`), campagnes par un index
+  // (en pratique `jobs_type_client_idx`). Le test de plan
+  // (`client-state.t126.test.ts`) exige l'index T56 pour les diffusions ;
+  // pour les campagnes, il vérifie seulement qu'aucune lecture complète de la
+  // table `jobs` (`Seq Scan`) n'apparaît, sans nommer l'index.
   // Dernière tâche de chaque objet : `createdAt` puis `id` décroissants.
-  const lastOfType = async (type: "sync_campaign" | "sync_express", key: "campaignId" | "broadcastId", ids: string[]) => {
-    if (ids.length === 0) return new Map<string, { id: string; status: Job["status"] }>();
-    const objectKey = key === "broadcastId" ? sql<string>`${jobs.payload} ->> 'broadcastId'` : sql<string>`${jobs.payload} ->> 'campaignId'`;
+  const lastOf = async (type: RemovalType) => {
+    if (ids[type].length === 0) return new Map<string, { id: string; status: Job["status"] }>();
+    const { objectKey } = REMOVAL_KINDS[type];
     const last = await tx
       .selectDistinctOn([objectKey], { id: jobs.id, status: jobs.status, objectId: objectKey })
       .from(jobs)
-      .where(and(eq(jobs.clientId, clientId), inArray(objectKey, ids), eq(jobs.type, type)))
+      .where(and(eq(jobs.clientId, clientId), inArray(objectKey, ids[type]), eq(jobs.type, type)))
       .orderBy(objectKey, desc(jobs.createdAt), desc(jobs.id));
     return new Map(last.map((l) => [l.objectId, { id: l.id, status: l.status }]));
   };
-  const lastCampaignJob = await lastOfType("sync_campaign", "campaignId", campaignIds);
-  const lastBroadcastJob = await lastOfType("sync_express", "broadcastId", broadcastIds);
-  const liveBroadcasts =
-    broadcastIds.length === 0
-      ? []
-      : await tx
-          .select({ id: expressBroadcasts.id })
-          .from(expressBroadcasts)
-          .where(
-            and(
-              eq(expressBroadcasts.clientId, clientId),
-              inArray(expressBroadcasts.id, broadcastIds),
-              or(inArray(expressBroadcasts.status, ["pending", "active"]), isNotNull(expressBroadcasts.xiboEventId)),
-            ),
-          );
-  const liveCampaigns =
-    campaignIds.length === 0
-      ? []
-      : await tx
-          .selectDistinct({ id: campaigns.id })
-          .from(campaigns)
-          .innerJoin(campaignXiboEvents, eq(campaignXiboEvents.campaignId, campaigns.id))
-          .where(and(eq(campaigns.clientId, clientId), inArray(campaigns.id, campaignIds)));
-  const broadcastsInXibo = new Set(liveBroadcasts.map((r) => r.id));
-  const campaignsInXibo = new Set(liveCampaigns.map((r) => r.id));
+  const inXibo = async (type: RemovalType) =>
+    new Set(ids[type].length === 0 ? [] : (await REMOVAL_KINDS[type].stillInXibo(tx, clientId, ids[type])).map((r) => r.id));
+  // Ordre des lectures inchangé depuis T126 : dernières tâches (campagnes, puis
+  // diffusions), puis « encore dans Xibo » (diffusions, puis campagnes).
+  const lastCampaignJob = await lastOf("sync_campaign");
+  const lastBroadcastJob = await lastOf("sync_express");
+  const broadcastsInXibo = await inXibo("sync_express");
+  const campaignsInXibo = await inXibo("sync_campaign");
+  const read = new Map<Job["type"], { key: RemovalKind["key"]; lastOf: typeof lastCampaignJob; inXibo: Set<string> }>([
+    ["sync_campaign", { key: REMOVAL_KINDS.sync_campaign.key, lastOf: lastCampaignJob, inXibo: campaignsInXibo }],
+    ["sync_express", { key: REMOVAL_KINDS.sync_express.key, lastOf: lastBroadcastJob, inXibo: broadcastsInXibo }],
+  ]);
   return rows.map((j): Job => {
     if (j.status !== "failed") return j;
-    const [id, lastOf, inXibo] =
-      j.type === "sync_campaign"
-        ? [j.payload.campaignId, lastCampaignJob, campaignsInXibo]
-        : j.type === "sync_express"
-          ? [j.payload.broadcastId, lastBroadcastJob, broadcastsInXibo]
-          : [null, null, null];
-    if (typeof id !== "string" || !lastOf || !inXibo) return j;
-    const latest = lastOf.get(id);
-    const removed = latest !== undefined && latest.id !== j.id && latest.status === "succeeded" && !inXibo.has(id);
+    const kind = read.get(j.type);
+    const id = kind ? j.payload[kind.key] : undefined;
+    if (!kind || typeof id !== "string") return j;
+    const latest = kind.lastOf.get(id);
+    const removed = latest !== undefined && latest.id !== j.id && latest.status === "succeeded" && !kind.inXibo.has(id);
     return removed ? { ...j, status: "succeeded" } : j;
   });
 }
