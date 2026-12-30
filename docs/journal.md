@@ -2,6 +2,28 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-30 09:05 — Session automatique
+- Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets la plus ancienne section « reprises » pas encore traitée, « T125 — reprises » (toutes ses remarques étaient encore vraies, sauf une déjà réglée par T167) : **T174** et **T175**, faits en parallèle.
+- Tickets fusionnés :
+  - **T174** (commit de fusion da7b0ab1, 2 tours) : sécurité du worker quand deux workers se croisent sur la même tâche. **Rien ne change pour le commerçant ni dans le fonctionnement ordinaire.**
+    1. Chaque tâche a un « bail » : seul le worker qui le détient peut écrire dans la tâche. Cinq petites notes de travail (diffusion express, campagne, attente de conversion d'un visuel, layouts plein écran créés) s'écrivaient encore sans vérifier ce bail. Elles le vérifient maintenant : un worker qui a perdu le bail n'écrit plus rien et s'arrête avant toute demande à Xibo qui dépendrait de la note.
+    2. Pendant l'attente « l'écran télécharge la liste », si le worker n'arrive pas à renouveler son bail, la publication s'arrête là (l'autre worker reprend) au lieu de demander quand même une capture d'écran à Xibo.
+    3. Le contrôle automatique qui empêche d'écrire une note sans bail voit maintenant aussi ces formes-là ; ses limites sont écrites dans `docs/decisions.md`.
+    - Tour 1 : QA **validée** (19 tests de plus, 12 défauts glissés exprès, tous vus). Le relecteur a trouvé un vrai trou : pour une vidéo dont la version longue est refusée, le repli sur la vidéo d'origine pouvait cacher la perte du bail, et la diffusion aurait été marquée « échouée » par un worker qui n'avait plus la tâche. Tour 2 : corrigé et testé (diffusion express et campagne), relecteur **approuvé**.
+  - **T175** (commit de fusion e064b263, 2 tours) : même sujet, cas très rare. Quand une note est écrite *en même temps* que l'instantané d'une publication (une seule opération en base), la vérification du bail se fait maintenant après avoir « réservé » la ligne en base. Avant, un renouvellement de bail tombant pile entre les deux aurait pu faire croire à tort à un bail perdu (la tâche se serait arrêtée et aurait été reprise plus tard). **Rien ne change pour vous.**
+    - QA **validée** dès le tour 1 (11 tests de plus, 5 défauts glissés exprès, tous vus). Relecteur : une phrase de documentation à préciser (tour 2), puis **approuvé**.
+  - Contrôles faits par moi avant les deux fusions : branche réunie avec `develop` (`integ/T174-T175`) : **toute la suite verte** (1 198 fichiers, 23 005 tests, avec le vrai ffmpeg, 81 minutes, ralentie par les relectures qui tournaient en même temps) ; puis, sur l'arbre final (tests de la QA et tour 2 ajoutés), les 21 fichiers de tests des marques et des vidéos en boucle, les nouveaux fichiers avec l'horloge avancée d'un an, `src/architecture` et l'hygiène du dépôt (verts), lint (un seul avertissement, ancien), types et construction (`npm run build`) verts. L'arbre fusionné dans `develop` est identique à celui vérifié.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Développeur, accepté par le relecteur et la QA) T174 : la nouvelle valeur des notes « en liste » est gardée à part pendant le passage, sans toucher à la copie de la tâche que lit le reste du code (rien d'autre ne change).
+  - (Chef) Pas de nouvelle QA au tour 2 des deux tickets (T174 : un seul `catch` corrigé, avec ses tests, relu et approuvé ; T175 : documentation seulement) ; j'ai relancé moi-même les tests concernés.
+  - Remarques non bloquantes : nouvelles sections « T174 — reprises » et « T175 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : client réactivé pendant une publication, c'est la liste *actuelle* qui part (« T166 — reprises ») ; exiger un vrai `next.config` (T162) ; `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (« T152a — reprises ») ; liste blanche exacte des scripts de `package.json` (« T110 — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo (et sur le vrai serveur) :
+  1. (T174, Xibo) Rien à faire en temps normal. Seulement si un jour le worker est arrêté brutalement pendant qu'il prépare une campagne ou une diffusion en plein écran : regarder dans Xibo, dossier du client, s'il reste un layout au nom donné par Xibo (pas au nom de notre application) et le supprimer à la main. C'était déjà vrai avant ; c'est maintenant écrit.
+  2. (T175, serveur, facultatif) Ce cas ne se reproduit pas sur la base de test (elle n'a qu'une connexion). Sur le vrai serveur avec PostgreSQL : publier quelques listes d'écran à la suite ; aucune publication ne doit rester bloquée ni passer en « résultat incertain » sans raison. Si vous voyez ça, dites-le-moi.
+- Prochain ticket : aucun « À faire » éligible ; la prochaine session transformera en ticket la plus ancienne section « reprises » non traitée (« T126 — reprises »).
+
 ## 2026-12-30 06:05 — Session automatique
 - Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T172** (depuis « T123 — reprises ») et **T173** (depuis « T124 — reprises »), faits en parallèle.
 - Tickets fusionnés :
