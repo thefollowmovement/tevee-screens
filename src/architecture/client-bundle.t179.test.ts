@@ -6,14 +6,17 @@
 // le test lui-même. On suit tout ce qui est chargé à l'exécution (`import`,
 // `export … from`, `export *`, `import()`, `require()` relevés par
 // `collectUsages` du verrou d'import ; les imports de type seul sont ignorés),
-// sauf les modules "use server" (Next les remplace par des références).
+// sauf les modules "use server" de `src/app/` (Next les remplace par des
+// références ; liste exacte SERVER_ACTIONS).
 //
 // Refusé, en nommant le fichier et la ligne : un module intégré de Node, un
-// fichier de `src/worker/`, de `src/db/`, de `src/server/` hors de la liste
+// fichier de `src/worker/`, de `src/db/` (même marqué "use server"), un module
+// "use server" hors de `src/app/`, un fichier de `src/server/` hors de la liste
 // exacte SERVER_MODULES, hors de `src/`, un import local introuvable ou à
-// plusieurs fichiers candidats ; `fetch`, `XMLHttpRequest`, « xibo » (et les
-// autres appels réseau du test QA T129) dans les noms et les textes décodés,
-// hors de la liste exacte TEXT_EXCEPTIONS. Voir docs/decisions.md (T179).
+// plusieurs fichiers candidats, un dictionnaire admin atteint depuis un point
+// de départ hors de `src/app/admin/` ; `fetch`, `XMLHttpRequest`, « xibo » (et
+// les autres appels réseau du test QA T129) dans les noms et les textes
+// décodés, hors de la liste exacte TEXT_EXCEPTIONS. Voir docs/decisions.md (T179).
 import fs from "node:fs";
 import { builtinModules } from "node:module";
 import os from "node:os";
@@ -83,9 +86,27 @@ const TEXT_EXCEPTIONS: readonly string[] = [
 ];
 
 /**
+ * Modules "use server" atteints par les composants client (non parcourus :
+ * Next n'en envoie que des références). Liste exacte, triée ; tous dans
+ * `src/app/` (ailleurs, refusé).
+ */
+const SERVER_ACTIONS: readonly string[] = [
+  "src/app/(client)/campagnes/actions.ts",
+  "src/app/(client)/diffusion-express/actions.ts",
+  "src/app/(client)/ecrans/[id]/actions.ts",
+  "src/app/(client)/ecrans/actions.ts",
+  "src/app/(client)/mediatheque/actions.ts",
+  "src/app/admin/equipe/actions.ts",
+  "src/app/admin/gestion-actions.ts",
+  "src/app/connexion/actions.ts",
+  "src/app/invitation/actions.ts",
+];
+
+/**
  * Dictionnaires de l'espace admin (chargés par les composants client de
- * `src/app/admin/`) : l'équipe Tevee y lit « Xibo » en clair. Nombre exact de
- * textes (clés comprises) qui contiennent « xibo » et rien d'autre
+ * `src/app/admin/`, et seulement par eux : un autre point de départ qui les
+ * atteint est refusé) : l'équipe Tevee y lit « Xibo » en clair. Nombre exact
+ * de textes (clés comprises) qui contiennent « xibo » et rien d'autre
  * d'interdit ; un nom, `fetch`, `XMLHttpRequest`… n'y est jamais permis.
  */
 const ADMIN_XIBO_TEXTS: Readonly<Record<string, number>> = {
@@ -110,7 +131,11 @@ type CheckOptions = {
   nodeModules?: string;
   serverModules: readonly string[];
   textExceptions: readonly string[];
-  /** Nombre exact, par fichier, de textes permis qui ne contiennent que « xibo » (voir ADMIN_XIBO_TEXTS). */
+  /**
+   * Nombre exact, par fichier, de textes permis qui ne contiennent que « xibo »
+   * (voir ADMIN_XIBO_TEXTS). Ces fichiers, comme tout `src/i18n/admin/`, ne
+   * doivent être atteints que depuis les points de départ de `src/app/admin/`.
+   */
   xiboTextCounts?: Readonly<Record<string, number>>;
 };
 
@@ -121,7 +146,7 @@ type Report = {
   files: string[];
   /** Fichiers de `src/server/` atteints (permis ou non), triés. */
   serverFiles: string[];
-  /** Modules "use server" atteints (non parcourus), triés. */
+  /** Modules "use server" de `src/app/` atteints (non parcourus), triés. */
   serverActions: string[];
   /** Paquets atteints (chemin complet), triés. */
   packages: string[];
@@ -384,9 +409,19 @@ function checkClientBundle(options: CheckOptions): Report {
   const styles = new Set<string>();
   const problems: string[] = [];
   const hits: { rel: string; line: number; label: string; onlyXiboText: boolean }[] = [];
-  const queue = entries.map((rel) => path.join(root, rel));
+  // Deux parcours : d'abord depuis les points de départ hors de src/app/admin/
+  // (là, atteindre un dictionnaire admin est refusé), puis depuis ceux de
+  // src/app/admin/ (fichiers pas encore vus seulement).
+  const isAdminEntry = (rel: string) => rel.startsWith("src/app/admin/");
+  const queue = entries.filter((rel) => !isAdminEntry(rel)).map((rel) => path.join(root, rel));
+  const adminQueue = entries.filter(isAdminEntry).map((rel) => path.join(root, rel));
+  let outsideAdmin = true;
 
-  while (queue.length > 0) {
+  while (queue.length > 0 || adminQueue.length > 0) {
+    if (queue.length === 0) {
+      outsideAdmin = false;
+      queue.push(...adminQueue.splice(0));
+    }
     const abs = queue.shift()!;
     if (seen.has(abs)) continue;
     seen.add(abs);
@@ -439,13 +474,22 @@ function checkClientBundle(options: CheckOptions): Report {
         problems.push(`${at} : « ${spec} » : TypeScript le résout autrement (${byTs ? relOf(path.resolve(byTs.resolvedFileName)) : "introuvable"}) que ce contrôle (${targetRel})`);
         continue;
       }
-      if (isServerActionsModule(target, fs.readFileSync(target, "utf8"))) {
-        serverActions.add(targetRel);
-        continue;
-      }
+      // Refus d'abord : un fichier de src/worker/, src/db/ ou src/server/
+      // marqué "use server" n'échappe pas au contrôle.
       if (targetRel.startsWith("src/worker/") || targetRel.startsWith("src/db/")) {
         problems.push(`${at} : « ${spec} » mène à ${targetRel} (${targetRel.split("/")[1]}/ ne doit jamais partir dans le navigateur)`);
         continue;
+      }
+      if (isServerActionsModule(target, fs.readFileSync(target, "utf8"))) {
+        if (!targetRel.startsWith("src/app/")) {
+          problems.push(`${at} : « ${spec} » mène à ${targetRel}, module "use server" hors de src/app/ (ses fonctions deviendraient des actions serveur appelables par n'importe quel navigateur)`);
+          continue;
+        }
+        serverActions.add(targetRel);
+        continue;
+      }
+      if (outsideAdmin && (targetRel.startsWith("src/i18n/admin/") || options.xiboTextCounts?.[targetRel] !== undefined)) {
+        problems.push(`${at} : « ${spec} » mène à ${targetRel} (dictionnaire admin, réservé aux composants client de src/app/admin/)`);
       }
       if (targetRel.startsWith("src/server/")) {
         serverFiles.add(targetRel);
@@ -534,9 +578,14 @@ describe("T179 — ce que les composants client emportent dans le navigateur", (
     expect(report.styles).toEqual(["src/app/globals.css"]);
   });
 
-  it("les modules \"use server\" atteints ne sont pas parcourus", () => {
-    expect(report.serverActions.length).toBeGreaterThan(0);
-    for (const rel of report.serverActions) expect(report.files, rel).not.toContain(rel);
+  it("modules \"use server\" atteints : liste exacte, triée, tous dans src/app/, non parcourus", () => {
+    expect(report.serverActions).toEqual(SERVER_ACTIONS);
+    expect(SERVER_ACTIONS).toEqual([...SERVER_ACTIONS].sort());
+    expect(SERVER_ACTIONS.length).toBeGreaterThan(0);
+    for (const rel of SERVER_ACTIONS) {
+      expect(rel.startsWith("src/app/"), rel).toBe(true);
+      expect(report.files, rel).not.toContain(rel);
+    }
   });
 });
 
@@ -687,22 +736,42 @@ describe("T179 — le contrôle mord : modules refusés, fichier et ligne nommé
 });
 
 describe("T179 — le contrôle mord : modules non suivis", () => {
-  const ACTIONS = "src/components/actions.ts";
+  const ACTIONS = "src/app/actions.ts";
   const actionsBody = 'import fs from "node:fs";\nimport { db } from "@/server/db";\nexport async function agir() { return [fs, db, fetch]; }\n';
+  const importActions = `${CLIENT}import { agir } from "@/app/actions";\nexport const x = agir;\n`;
 
-  it("un module \"use server\" importé n'est pas suivi (noté à part)", () => {
-    const report = check({ [A]: `${CLIENT}import { agir } from "./actions";\nexport const x = agir;\n`, [ACTIONS]: `"use server";\n${actionsBody}`, ...DB });
+  it("un module \"use server\" de src/app/ importé n'est pas suivi (noté à part)", () => {
+    const report = check({ [A]: importActions, [ACTIONS]: `"use server";\n${actionsBody}`, ...DB });
     expect(report.problems).toEqual([]);
     expect(report.serverActions).toEqual([ACTIONS]);
     expect(report.files).toEqual([A]);
   });
 
+  it("un module \"use server\" hors de src/app/ (src/server/, même listé, src/worker/, src/db/, src/components/) : refusé, fichier et ligne nommés", () => {
+    const useServer = `"use server";\n${actionsBody}`;
+    const outside = (spec: string, target: string) =>
+      `${A} : ligne 2 : « ${spec} » mène à ${target}, module "use server" hors de src/app/ (ses fonctions deviendraient des actions serveur appelables par n'importe quel navigateur)`;
+    for (const serverModules of [[], ["src/server/x.ts"]]) {
+      const report = check({ [A]: `${CLIENT}import { agir } from "@/server/x";\nexport const x = agir;\n`, "src/server/x.ts": useServer, ...DB }, { serverModules });
+      expect(report.problems, serverModules.join()).toEqual([outside("@/server/x", "src/server/x.ts")]);
+      expect(report.serverActions).toEqual([]);
+      expect(report.files).toEqual([A]);
+    }
+    const worker = check({ [A]: `${CLIENT}import { agir } from "@/worker/x";\nexport const x = agir;\n`, "src/worker/x.ts": useServer, ...DB });
+    expect(worker.problems).toEqual([`${A} : ligne 2 : « @/worker/x » mène à src/worker/x.ts (worker/ ne doit jamais partir dans le navigateur)`]);
+    expect(worker.serverActions).toEqual([]);
+    expect(problemsOf('import "../db/x";', { "src/db/x.ts": useServer, ...DB })).toEqual([
+      `${A} : ligne 2 : « ../db/x » mène à src/db/x.ts (db/ ne doit jamais partir dans le navigateur)`,
+    ]);
+    expect(problemsOf('import "./actions";', { "src/components/actions.ts": useServer, ...DB })).toEqual([outside("./actions", "src/components/actions.ts")]);
+  });
+
   it("\"use server\" qui n'est pas la première instruction, ou écrit avec un échappement : le module est suivi", () => {
     for (const head of ['import "./vide";\n"use server";\n', '"use s\\u0065rver";\n']) {
       const report = check({
-        [A]: `${CLIENT}import { agir } from "./actions";\nexport const x = agir;\n`,
+        [A]: importActions,
         [ACTIONS]: `${head}${actionsBody}`,
-        "src/components/vide.ts": "export {};\n",
+        "src/app/vide.ts": "export {};\n",
         ...DB,
       });
       expect(report.serverActions, head).toEqual([]);
@@ -789,20 +858,35 @@ describe("T179 — le contrôle mord : mots interdits, noms et textes décodés"
     ]);
   });
 
+  const ADMIN = "src/app/admin/a.tsx";
+  const dict = "src/i18n/admin.ts";
+  const two = 'export const t = { a: "Xibo", b: "dans Xibo" };\n';
+  /** Composant client de src/app/admin/ qui charge le dictionnaire `dict`, plus d'autres fichiers. */
+  const adminProblems = (body: string, counts: Record<string, number>, files: Record<string, string> = {}) =>
+    check({ [ADMIN]: `${CLIENT}export { t } from "@/i18n/admin";\n`, [dict]: body, ...files }, { xiboTextCounts: counts }).problems;
+
   it("nombre exact de textes « xibo » d'un dictionnaire : un de plus ou de moins est refusé ; fetch et les noms n'y sont jamais permis", () => {
-    const dict = "src/i18n/admin.ts";
-    const files = (body: string) => ({ [dict]: body });
-    const code = 'export { t } from "@/i18n/admin";';
-    const two = 'export const t = { a: "Xibo", b: "dans Xibo" };\n';
-    expect(problemsOf(code, files(two), { xiboTextCounts: { [dict]: 2 } })).toEqual([]);
-    expect(problemsOf(code, files(two), { xiboTextCounts: { [dict]: 3 } })).toEqual([
-      `${dict} : 2 texte(s) avec « xibo » au lieu de 3 (nombre exact à relire et mettre à jour)`,
-    ]);
+    expect(adminProblems(two, { [dict]: 2 })).toEqual([]);
+    expect(adminProblems(two, { [dict]: 3 })).toEqual([`${dict} : 2 texte(s) avec « xibo » au lieu de 3 (nombre exact à relire et mettre à jour)`]);
     const withFetch = 'export const t = { a: "Xibo", b: "dans Xibo", c: "fetch(Xibo)" };\nexport const xiboNom = 1;\n';
-    const problems = problemsOf(code, files(withFetch), { xiboTextCounts: { [dict]: 2 } });
-    expect(problems).toEqual([
+    expect(adminProblems(withFetch, { [dict]: 2 })).toEqual([
       expect.stringMatching(/^src\/i18n\/admin\.ts : ligne 1 : contient texte fetch\(Xibo\) /),
       expect.stringMatching(/^src\/i18n\/admin\.ts : ligne 2 : contient nom xiboNom /),
+    ]);
+  });
+
+  it("dictionnaire admin atteint depuis un point de départ hors de src/app/admin/ (directement ou par un relais) : refusé, fichier et ligne nommés", () => {
+    const reserved = (file: string, spec: string, target: string) =>
+      `${file} : ligne 2 : « ${spec} » mène à ${target} (dictionnaire admin, réservé aux composants client de src/app/admin/)`;
+    // Directement, même avec le bon décompte (et même si un composant admin le charge aussi).
+    expect(adminProblems(two, { [dict]: 2 }, { [A]: `${CLIENT}export { t } from "@/i18n/admin";\n` })).toEqual([reserved(A, "@/i18n/admin", dict)]);
+    // Par un relais hors de src/app/admin/ (le relais est nommé).
+    expect(
+      adminProblems(two, { [dict]: 2 }, { [A]: `${CLIENT}import "./relais";\n`, "src/components/relais.ts": '\nexport { t } from "../i18n/admin";\n' }),
+    ).toEqual([reserved("src/components/relais.ts", "../i18n/admin", dict)]);
+    // Un fichier de src/i18n/admin/ sans décompte : refusé aussi.
+    expect(problemsOf('import "@/i18n/admin/outils";', { "src/i18n/admin/outils.ts": "export const o = 1;\n" })).toEqual([
+      reserved(A, "@/i18n/admin/outils", "src/i18n/admin/outils.ts"),
     ]);
   });
 });
