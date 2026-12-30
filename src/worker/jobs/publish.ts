@@ -76,7 +76,7 @@ import {
 } from "./media-ready";
 import { publishedXiboMedia, takePublished } from "./published-list";
 import { PUBLISH_SENT_KEY, PUBLISH_VIDEO_KEY } from "./queues";
-import { JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun, type JobWriteDb } from "./runner";
+import { JobLeaseLostError, JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun, type JobWriteDb } from "./runner";
 import { assertScreenStillOwned, guardXiboWrites, ManualInterventionError, raiseAdminAlert } from "./screen-guard";
 import { captureAndStore } from "./screenshot";
 import { cleanUnusedVideoLoops, ensureVideoLoop, findVideoLoop, wantsVideoLoop, type VideoLoopOptions } from "./video-loop";
@@ -95,6 +95,8 @@ export const PUBLISH_DOWNLOADING = "L'écran télécharge le contenu\u00a0: la p
 export const PUBLISH_PREPARING_VIDEO = "La vidéo de l'écran est en préparation\u00a0: la publication continue.";
 export { PUBLISH_CLIENT_INACTIVE };
 export const PUBLISH_ALERT = "publish_blocked";
+/** T174 : message de `JobLeaseLostError` dans l'attente sur place (jamais montré : la tâche n'est plus à ce worker). */
+const PUBLISH_LEASE_LOST = "Bail perdu\u00a0: attente de l'écran arrêtée.";
 export const PUBLISH_REQUESTED_AGAIN = "Nouvelle publication demandée\u00a0: reprise avec le contenu le plus récent.";
 
 /** Xibo : `toDt` « sans fin » (Widget::$DATE_MAX) et `fromDt` « sans début » (0). À vérifier sur le vrai Xibo. */
@@ -582,6 +584,7 @@ async function videoPass(c: Ctx): Promise<JobOutcome> {
   if (media) {
     const loop = await ensureVideoLoop(run, c.xibo, media, c.options);
     // Toute neuve : peut-être encore en conversion dans Xibo, la suite l'attendra (T20).
+    // T174 : sous bail ; bail perdu → `JobLeaseLostError`, la tâche s'arrête (rien d'autre demandé à Xibo).
     if (loop !== null && loop !== media.loopXiboMediaId) await startConversionWait(run, loop);
     // T119 : version longue peut-être pas envoyée (plus utile), donc garde de l'écran pas passée : vérifiée ici.
     await assertScreenStillOwned(run, c.screen.id);
@@ -867,7 +870,10 @@ async function followDownload(c: Ctx, since: Date, justSent: boolean, followOnly
         retryInMs: Math.max(1, Math.min(publishRecheckMs, deadline - now)),
       };
     }
-    await run.extendLease();
+    // T174 : bail perdu (tâche reprise par un autre worker, déjà dit au journal par le runner) → arrêt
+    // tout de suite par `JobLeaseLostError` : le runner n'écrit plus rien, aucune capture n'est demandée
+    // (une issue « en attente » ne serait de toute façon pas écrite, mais l'attente continuerait jusqu'à capturer).
+    if (!(await run.extendLease())) throw new JobLeaseLostError(PUBLISH_LEASE_LOST);
   }
 
   if (!followOnly && !(await isJobClientActive(run))) {
