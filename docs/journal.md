@@ -2,6 +2,28 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-30 12:05 — Session automatique
+- Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : **T176** (depuis « T126 — reprises », les trois remarques encore vraies) et **T177** (depuis « T127 — reprises », deux remarques encore vraies ; les quatre autres restent des limites notées, sans suite), faits en parallèle.
+- Tickets fusionnés :
+  - **T176** (commit de fusion 7bec4fed, 2 tours) : fiche d'un client désactivé, la partie qui décide si une campagne ou une diffusion express « en échec » a en fait été retirée depuis. **Rien ne change pour vous ni pour le commerçant.**
+    1. Le code est réécrit plus lisiblement (une petite table par sorte d'objet, campagne ou diffusion, au lieu de trois valeurs dont certaines vides). Il fait exactement les mêmes lectures, dans le même ordre, avec les mêmes résultats : la QA l'a comparé à l'ancienne version sur 120 jeux de données tirés au hasard, plus des cas écrits à la main (isolation entre clients comprise).
+    2. `docs/decisions.md` dit maintenant exactement ce que vérifie le test de vitesse (« un index, en pratique… ») au lieu d'en dire un peu plus.
+    3. Le manuel des sessions (`docs/MODE-AUTONOME.md`) a une ligne de plus : les relecteurs et la QA lancent leurs tests en arrière-plan et suivent le journal, au lieu d'attendre.
+    - Tour 1 : QA **validée** (9 tests de plus, 24 défauts glissés exprès : 21 vus, les 3 autres ne changent aucun résultat), relecteur « changements demandés » sur une phrase de documentation inexacte (elle parlait d'un « tri » alors que le test regarde une « comparaison »). Tour 2 : phrase corrigée (et le même mot dans un commentaire de test), relecteur **approuvé**.
+  - **T177** (commit de fusion 9f4f1b27, 1 tour) : le parcours automatique dans Chrome qui vérifie qu'un double appui ne fait qu'une seule action essaie maintenant aussi le bouton « Monter » (dans « Modifier l'écran » et dans le formulaire de campagne), pas seulement « Descendre ». Le message d'un contrôle dit maintenant quoi faire s'il échoue, et deux vérifications écrites deux fois ont été regroupées sans en perdre aucune. **Seuls des tests changent, pas l'application.**
+    - Relecteur **approuvé**, QA **validée** dès le tour 1 : parcours vert sur ordinateur et téléphone (seul, et avec les deux autres parcours qui partagent des données voisines) ; deux contre-épreuves (protection contre le double appui retirée exprès sur « Monter ») vues toutes les deux ; un petit test de plus.
+  - Contrôles faits par moi avant les deux fusions : branche réunie avec `develop` (`integ/T176-T177`) : **toute la suite verte** (1 201 fichiers, 23 041 tests, avec le vrai ffmpeg, 74 minutes, ralentie au début par les relectures qui tournaient en même temps) ; puis, sur l'arbre final (tests de la QA et tour 2 ajoutés), les 40 fichiers concernés (fiche client, parcours des doubles appuis, données e2e, `src/architecture`, hygiène du dépôt) et les nouveaux fichiers avec l'horloge avancée d'un an : verts ; lint (un seul avertissement, ancien), types et construction (`npm run build`) verts. L'arbre fusionné dans `develop` est identique à celui vérifié.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T177 : sur les six remarques de « T127 — reprises », seules deux sont devenues un ticket ; les autres restent des limites notées (parcours relancé deux fois sur le même serveur ; protection de « Réessayer » qu'on ne voit qu'en retirant aussi celle de « Pause » ; pourquoi un bouton « Dupliquer » reste sous le pointeur ; tâche en échec de « Dîner » gardée dans des données partagées).
+  - (Chef) T176 : pas de nouvelle QA au tour 2 (une phrase de documentation et un commentaire seulement, relus et approuvés).
+  - Remarques non bloquantes : nouvelles sections « T176 — reprises » et « T177 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : client réactivé pendant une publication, c'est la liste *actuelle* qui part (« T166 — reprises ») ; exiger un vrai `next.config` (T162) ; `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (« T152a — reprises ») ; liste blanche exacte des scripts de `package.json` (« T110 — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T176) Rien côté Xibo : seule une lecture de notre base a été réécrite, avec le même résultat. Si l'occasion se présente : ouvrir la fiche d'un client désactivé dont une campagne ou une diffusion express avait raté son arrêt puis a été retirée depuis ; elle doit toujours compter comme arrêtée, comme avant.
+  2. (T177) Rien : seuls des tests automatiques ont changé. Si vous voulez : dans « Modifier l'écran », un double appui rapide sur « Monter » ne fait monter l'élément que d'une place.
+- Prochain ticket : aucun « À faire » éligible ; la prochaine session transformera en ticket la plus ancienne section « reprises » non traitée (« T128 — reprises »).
+
 ## 2026-12-30 09:05 — Session automatique
 - Point de départ : aucun ticket « En cours » ni « À faire » éligible (T30b attend votre relevé). Comme prévu par le manuel, j'ai transformé en tickets la plus ancienne section « reprises » pas encore traitée, « T125 — reprises » (toutes ses remarques étaient encore vraies, sauf une déjà réglée par T167) : **T174** et **T175**, faits en parallèle.
 - Tickets fusionnés :
