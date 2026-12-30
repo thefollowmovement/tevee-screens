@@ -104,7 +104,9 @@ describe("le vrai code du worker", () => {
     "src/worker/config.ts",
   ])("un arrêt inconnu ajouté à %s est vu, avec le fichier et la ligne", (file) => {
     const files = diskWith({ [file]: STOP });
-    expect(control.unknownStopsIn(control.workerModules(ENTRY, files), files)).toEqual([`${file} : ligne ${lineOf(files, file, "qaStop")}`]);
+    expect(control.unknownStopsIn(control.workerModules(ENTRY, files), files)).toEqual([
+      `${file}:${lineOf(files, file, "qaStop")} : raison qui n'est pas une constante`,
+    ]);
   });
 
   it("les formes d'arrêt ajoutées dans plusieurs modules à la fois sont toutes vues", () => {
@@ -118,12 +120,12 @@ describe("le vrai code du worker", () => {
     const files = diskWith(extra);
     const found = control.unknownStopsIn(control.workerModules(ENTRY, files), files);
     expect(found).toEqual([
-      `src/worker/jobs/client-active.ts : ligne ${lineOf(files, "src/worker/jobs/client-active.ts", "qaMerge")}`,
-      "src/worker/jobs/published-list.ts : RAISON_QA",
-      "src/worker/jobs/published-list.ts : RAISON_QA",
-      `src/worker/jobs/runner.ts : ligne ${lineOf(files, "src/worker/jobs/runner.ts", "qaAssign")}`,
-      "src/worker/jobs/video-loop.ts : RAISON_QA",
-      `src/worker/log-text.ts : ligne ${lineOf(files, "src/worker/log-text.ts", "qaKey")}`,
+      `src/worker/jobs/client-active.ts:${lineOf(files, "src/worker/jobs/client-active.ts", "qaMerge")} : raison qui n'est pas une constante`,
+      `src/worker/jobs/published-list.ts:${lineOf(files, "src/worker/jobs/published-list.ts", "qaNot")} : RAISON_QA`,
+      `src/worker/jobs/published-list.ts:${lineOf(files, "src/worker/jobs/published-list.ts", "qaCond")} : RAISON_QA`,
+      `src/worker/jobs/runner.ts:${lineOf(files, "src/worker/jobs/runner.ts", "qaAssign")} : raison qui n'est pas une constante`,
+      `src/worker/jobs/video-loop.ts:${lineOf(files, "src/worker/jobs/video-loop.ts", "qaArrow")} : RAISON_QA`,
+      `src/worker/log-text.ts:${lineOf(files, "src/worker/log-text.ts", "qaKey")} : raison qui n'est pas une constante`,
     ]);
   });
 
@@ -208,7 +210,7 @@ describe("résolution des imports", () => {
       ENTRY,
       "src/worker/retour.ts",
     ]);
-    expect(control.unknownStopsIn(control.workerModules(ENTRY, files), files)).toEqual(["src/worker/dossier/profond.ts : ligne 1"]);
+    expect(control.unknownStopsIn(control.workerModules(ENTRY, files), files)).toEqual(["src/worker/dossier/profond.ts:1 : raison qui n'est pas une constante"]);
   });
 
   it("ne suit jamais un chemin qui sort de src/worker, même écrit depuis @/worker", () => {
