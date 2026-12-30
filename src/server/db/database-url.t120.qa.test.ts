@@ -178,9 +178,9 @@ describe("balayage : mot de passe avec un caractère spécial à chaque position
   });
 
   it("# dans le mot de passe, ligne coupée au # (.env.local sans guillemets) : le reste est refusé", () => {
-    // Position 0 exclue : `gerant:` seul est une limite (voir le rapport QA).
+    // Position 0 comprise depuis T169 : `gerant:` seul est refusé aussi.
     for (const u of UTILISATEURS)
-      for (const p of insertions("#").slice(1))
+      for (const p of insertions("#"))
         for (const forme of FORMES) {
           const complete = forme.faire(u, p);
           const coupee = complete.slice(0, complete.indexOf("#"));
