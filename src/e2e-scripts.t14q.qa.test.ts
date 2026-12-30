@@ -22,7 +22,10 @@
 // majuscules, caractère en trop avant le guillemet, identifiant construit par
 // calcul ou gabarit) fait échouer le test en la nommant. Seule exception : les
 // gabarits `…0000000000<plage>${…}` de e2e-parcours.ts, dont les valeurs
-// réelles sont relues dans ses lignes.
+// réelles sont relues dans ses lignes. Depuis T178, l'identifiant commence
+// aussi juste après le guillemet ouvrant (rien de collé devant le préfixe :
+// `"/api/medias/0e2e…"` est refusé), se ferme par le même guillemet, et n'est
+// pas suivi d'un `+` (concaténation, même après des blancs ou commentaires).
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { inspect } from "node:util";
@@ -78,30 +81,70 @@ const PLAGE_MEDIA_LONGUE = /0e2e0000-0000-4000-8000-00000000(?!00)([0-9]{2})[0-9
  * (fin du texte).
  */
 const APRES_PREFIXE_MEDIA = /0e2e0000-0000-4000-8000-([^"'`$\s]*)(\$\{|[\s\S])?/gi;
+/**
+ * Ce qui est collé devant le préfixe (T178), lu en arrière depuis le
+ * préfixe : tout jusqu'au premier guillemet, apostrophe, accent grave ou
+ * blanc (exclu), ou jusqu'au début du texte (`/api/medias/`, `x`, `[`).
+ * Un blanc juste avant le préfixe est rendu lui-même (`" <id>"` nommé
+ * ` <id>`), pour que le nom ne ressemble pas à un identifiant valide ; seul
+ * le début du texte ne rend rien.
+ */
+function colleDevant(texte: string, position: number): string {
+  let debut = position;
+  while (debut > 0 && !/["'`\s]/.test(texte[debut - 1]!)) debut--;
+  if (debut === position && debut > 0 && /\s/.test(texte[debut - 1]!)) debut--;
+  return texte.slice(debut, position);
+}
+/**
+ * Après le guillemet fermant d'un identifiant (T178) : blancs, retours à la
+ * ligne et commentaires `/* *\/` ou `//` (jusqu'au bout de la ligne) sautés,
+ * puis un `+` : l'identifiant est concaténé, sa vraie valeur n'est pas écrite.
+ * `(?![^\n])` après `\/\/[^\n]*` : le commentaire `//` est lu jusqu'au bout
+ * de sa ligne, sans revenir en arrière sur un `+` qu'il contient.
+ */
+const CONCATENE = /(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*(?![^\n]))*\+/y;
 const PREFIXE_MEDIA = "0e2e0000-0000-4000-8000-";
 const GUILLEMETS = new Set(['"', "'", "`"]);
 const FORME_COURTE = /^0000000000[0-9a-f]{2}$/;
 const FORME_LONGUE = /^00000000(?!00)[0-9]{4}$/;
 /**
  * Identifiants de médias d'un script qui ne sont ni de forme courte ni de
- * forme longue, ou qui ne se terminent pas aussitôt par un guillemet (T128).
- * Chacun est nommé tel qu'il est écrit, avec le caractère qui le termine mal
- * (`…1300 ` pour une espace en trop, `…a1$`). Dans e2e-parcours.ts
- * seulement, un gabarit `…0000000000<plage>${…}` est admis : ses valeurs
+ * forme longue, qui ne se terminent pas aussitôt par un guillemet (T128),
+ * qui ne commencent pas juste après un guillemet ouvrant, ou qui sont suivis
+ * d'un `+` après leur guillemet fermant (T178). Le guillemet fermant doit
+ * être le même que l'ouvrant. Chacun est nommé tel qu'il est écrit, avec ce
+ * qui est collé devant (`/api/medias/0e2e…`, `x0e2e…`, ` 0e2e…` pour un
+ * blanc), le caractère qui le termine mal (`…1300 ` pour une espace en trop,
+ * `…a1$`), avec ses deux guillemets s'ils diffèrent (`'0e2e…1300"`,
+ * `"0e2e…e${`), ou jusqu'au `+` (`…1300" +`). Dans e2e-parcours.ts
+ * seulement, un gabarit `` `…0000000000<plage>${…} `` est admis : ses valeurs
  * réelles sont dans les lignes ajoutées à son texte, contrôlées comme les
  * autres.
  */
 function formesInconnues(nom: string, texte: string): string[] {
   const inconnues: string[] = [];
-  for (const [tout, suite, fin] of texte.matchAll(APRES_PREFIXE_MEDIA)) {
+  for (const m of texte.matchAll(APRES_PREFIXE_MEDIA)) {
+    const [tout, suite, fin] = m;
+    const devant = colleDevant(texte, m.index);
+    const ouvrant = texte[m.index - 1];
     const guillemet = fin !== undefined && GUILLEMETS.has(fin);
-    const ecrit = guillemet ? tout.slice(0, -1) : tout;
-    const admis = !ecrit.startsWith(PREFIXE_MEDIA)
-      ? false
-      : fin === "${"
-        ? nom === PARCOURS && /^0000000000[0-9a-f]$/.test(suite!)
-        : guillemet && (FORME_COURTE.test(suite!) || FORME_LONGUE.test(suite!));
-    if (!admis) inconnues.push(ecrit);
+    // Ouvert par un guillemet et fermé par un autre (ou gabarit hors accent grave) : nommé avec les deux.
+    const meles = ouvrant !== undefined && GUILLEMETS.has(ouvrant) && (fin === "${" ? ouvrant !== "`" : guillemet && fin !== ouvrant);
+    const ecrit = meles ? ouvrant + tout : devant + (guillemet ? tout.slice(0, -1) : tout);
+    // L'ouvrant est forcément un guillemet : accent grave pour le gabarit, sinon égal à `fin`, elle-même un guillemet.
+    const admis =
+      tout.startsWith(PREFIXE_MEDIA) &&
+      (fin === "${"
+        ? nom === PARCOURS && ouvrant === "`" && /^0000000000[0-9a-f]$/.test(suite!)
+        : guillemet && fin === ouvrant && (FORME_COURTE.test(suite!) || FORME_LONGUE.test(suite!)));
+    if (!admis) {
+      inconnues.push(ecrit);
+      continue;
+    }
+    if (fin === "${") continue;
+    CONCATENE.lastIndex = m.index + tout.length;
+    const concatene = CONCATENE.exec(texte);
+    if (concatene) inconnues.push(`${tout}${concatene[0]}`);
   }
   return inconnues;
 }
@@ -342,6 +385,59 @@ describe("scripts de données e2e (T14q) : aucun chevauchement entre clients à 
     expect(chevauchements((t) => valeurs(t, PLAGE_MEDIA), [...scripts, nouveau])).toEqual([]);
     // Garde-fou : la plage du gabarit de e2e-parcours.ts compte comme prise.
     expect(plagesCourtesPrises(scripts).has("e")).toBe(true);
+  });
+
+  it("contre-épreuve (T178) : rien de collé devant le préfixe, pas de concaténation après le guillemet fermant", () => {
+    const id = `${PREFIXE_MEDIA}000000001300`;
+    // Caractère ou chemin collé devant : nommé avec ce qui le précède, jusqu'au guillemet ouvrant.
+    const devant: [texte: string, nomme: string][] = [
+      [`"x${id}"`, `x${id}`],
+      [`"/api/medias/${id}"`, `/api/medias/${id}`],
+      [`'/api/medias/${id}'`, `/api/medias/${id}`],
+      [`"thumbnails/${id}"`, `thumbnails/${id}`],
+      [`"-${id}"`, `-${id}`],
+      [`"$${id}"`, `$${id}`],
+      ["`${x}" + id + "`", "${x}" + id],
+      [`id: x${id}`, `x${id}`], // sans guillemet, collé à un mot
+      [`[${id}"]`, `[${id}`],
+      // Blanc devant : refusé, nommé avec le blanc ; début du texte : nommé sans rien devant.
+      [`" ${id}"`, ` ${id}`],
+      [`${id}"`, id],
+      // Le guillemet fermant n'est pas celui qui ouvre : nommé avec les deux.
+      [`'${id}"`, `'${id}"`],
+      [`"${id}\``, `"${id}\``],
+    ];
+    for (const [texte, nomme] of devant) expect(formesInconnues("e2e-intrus.ts", texte), texte).toEqual([nomme]);
+    // Le gabarit de e2e-parcours.ts : admis seulement juste après un accent grave.
+    expect(formesInconnues(PARCOURS, "`" + PREFIXE_MEDIA + "0000000000e${2 + i}`")).toEqual([]);
+    expect(formesInconnues(PARCOURS, "`x" + PREFIXE_MEDIA + "0000000000e${2 + i}`")).toEqual(["x" + PREFIXE_MEDIA + "0000000000e${"]);
+    expect(formesInconnues(PARCOURS, '"' + PREFIXE_MEDIA + "0000000000e${2 + i}`")).toEqual(['"' + PREFIXE_MEDIA + "0000000000e${"]);
+    // Concaténation après le guillemet fermant : nommée jusqu'au `+`.
+    const concatenes: [texte: string, nomme: string][] = [
+      [`"${id}" + "1"`, `${id}" +`],
+      [`"${id}"+"1"`, `${id}"+`],
+      [`'${id}'+ n`, `${id}'+`],
+      [`\`${id}\` + n`, `${id}\` +`],
+      [`"${id}"\n  + "1"`, `${id}"\n  +`],
+      [`"${id}" /* suite */ + "1"`, `${id}" /* suite */ +`],
+      [`"${id}"/* a */ /* b */+"1"`, `${id}"/* a */ /* b */+`],
+      [`"${id}" // suite\n  + "1"`, `${id}" // suite\n  +`],
+      [`"${id}" += "1"`, `${id}" +`],
+    ];
+    for (const [texte, nomme] of concatenes) expect(formesInconnues("e2e-intrus.ts", texte), texte).toEqual([nomme]);
+    // Pas une concaténation : virgule, accolade, point-virgule, `+` dans un commentaire ou après une virgule.
+    const admis: string[] = [
+      `{ id: "${id}" },`,
+      `"${id}",\n  "${PREFIXE_MEDIA}000000001301"`,
+      `const a = "${id}";\nconst b = 1 + 2;`,
+      `"${id}" // un + dans le commentaire\n]`,
+      `"${id}" /* un + ici */ ,`,
+      `"${id}", +1`,
+      `["${id}"]`,
+    ];
+    for (const texte of admis) expect(formesInconnues("e2e-intrus.ts", texte), texte).toEqual([]);
+    // Données actuelles : vues par le test « aucun identifiant … d'une autre forme »
+    // ci-dessus (pas redites ici, pour qu'un script fautif ne rougisse qu'un seul test).
   });
 
   it("e2e-parcours.ts (T128) : les identifiants de médias écrits sont tous des médias, de forme courte", () => {

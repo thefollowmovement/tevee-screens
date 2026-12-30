@@ -106,6 +106,14 @@ describe("QA T128 : vrais scripts altérés un identifiant de média à la fois"
           ["suffixe collé", `"${id}-2"`, `${id}-2`],
           ["un chiffre de trop", `"${id}0"`, `${id}0`],
           ["un chiffre de moins", `"${id.slice(0, -1)}"`, id.slice(0, -1)],
+          // T178 : rien de collé devant le préfixe, pas de concaténation après le guillemet fermant.
+          ["lettre collée devant", `"x${id}"`, `x${id}`],
+          ["chemin d'URL devant", `"/api/medias/${id}"`, `/api/medias/${id}`],
+          ["guillemets différents", `'${id}"`, `'${id}"`],
+          ["concaténation", `"${id}" + "1"`, `${id}" +`],
+          ["concaténation sans blanc", `"${id}"+"1"`, `${id}"+`],
+          ["concaténation après un commentaire", `"${id}" /* suite */ + "1"`, `${id}" /* suite */ +`],
+          ["concaténation à la ligne suivante", `"${id}" // suite\n      + "1"`, `${id}" // suite\n      +`],
         ];
         // Forme courte à lettres : seule la fin en majuscules.
         if (/[a-f]/.test(suite)) ecritures.push(["fin en majuscules", `"${P}${suite.toUpperCase()}"`, `${P}${suite.toUpperCase()}`]);
@@ -166,9 +174,9 @@ describe("QA T128 : vrais scripts altérés un identifiant de média à la fois"
     // Tour 2 (plus strict) : sans guillemets dans le commentaire, l'identifiant
     // n'est plus compté comme centaine mais il est refusé, en le nommant.
     const sansGuillemets = `// comme ${P}000000001201 (voisins)\n${telephone.texte}`;
-    expect(formesInconnues(telephone.nom, sansGuillemets)).toEqual([`${P}000000001201 `]);
+    expect(formesInconnues(telephone.nom, sansGuillemets)).toEqual([` ${P}000000001201 `]);
     // Une écriture abrégée dans un commentaire (« 0000000012xx ») est nommée.
-    expect(formesInconnues("e2e-voisins.ts", `// médias ${P}0000000012xx`)).toEqual([`${P}0000000012xx`]);
+    expect(formesInconnues("e2e-voisins.ts", `// médias ${P}0000000012xx`)).toEqual([` ${P}0000000012xx`]);
   });
 });
 
@@ -185,12 +193,13 @@ describe("QA T128 : écritures légitimes admises (faux positifs)", () => {
   it("tour 2 (plus strict) : identifiant dans une adresse, un chemin, entre crochets ou parenthèses, signalé", () => {
     // Admis au tour 1, refusés depuis la règle « l'identifiant se termine
     // aussitôt par un guillemet » (tour 2) ; aucun vrai script ne les écrit.
+    // Depuis T178, nommés aussi avec ce qui est collé devant le préfixe.
     const refuses: [texte: string, nomme: string][] = [
-      [`"/api/medias/${P}000000001201/fichier"`, `${P}000000001201/fichier`],
-      [`"thumbnails/${P}000000001201.jpg"`, `${P}000000001201.jpg`],
-      [`"thumbnails/${P}0000000000a1.jpg"`, `${P}0000000000a1.jpg`],
-      [`[${P}000000001201]`, `${P}000000001201]`],
-      [`(${P}000000001201)`, `${P}000000001201)`],
+      [`"/api/medias/${P}000000001201/fichier"`, `/api/medias/${P}000000001201/fichier`],
+      [`"thumbnails/${P}000000001201.jpg"`, `thumbnails/${P}000000001201.jpg`],
+      [`"thumbnails/${P}0000000000a1.jpg"`, `thumbnails/${P}0000000000a1.jpg`],
+      [`[${P}000000001201]`, `[${P}000000001201]`],
+      [`(${P}000000001201)`, `(${P}000000001201)`],
     ];
     for (const [texte, nomme] of refuses) expect(formesInconnues("e2e-intrus.ts", texte), texte).toEqual([nomme]);
     for (const { nom, texte } of vraisScripts) {
@@ -292,10 +301,10 @@ interface Cas {
 /**
  * Exécute le fichier T14q tel quel, où `scripts/e2e-double-clic.ts` a le
  * texte donné (ajouté à la liste des scripts et à la commande webServer s'il
- * n'existe pas encore). Rend la liste des tests T14q en échec, avec leur
- * message.
+ * n'existe pas encore). Rend la liste des tests T14q en échec : titre et
+ * message (avec la valeur obtenue).
  */
-async function executerT14qAvecDoubleClic(texteDoubleClic: string): Promise<string[]> {
+async function executerT14qAvecDoubleClic(texteDoubleClic: string): Promise<{ titre: string; message: string }[]> {
   const existe = DOUBLE_CLIC_EXISTE;
   const fichierVirtuel = path.join(dossierScripts, DOUBLE_CLIC);
   const lire = (p: fs.PathOrFileDescriptor, enc?: unknown) => {
@@ -333,14 +342,14 @@ async function executerT14qAvecDoubleClic(texteDoubleClic: string): Promise<stri
   new Function(...Object.keys(injecte), code)(...Object.values(injecte));
   for (const fn of avant) await fn();
   expect(cas.length).toBeGreaterThan(10);
-  const echecs: string[] = [];
+  const echecs: { titre: string; message: string }[] = [];
   for (const { nom, fn } of cas) {
     try {
       await fn();
     } catch (e) {
       // Valeur obtenue jointe au message : « centaine 12 : script1, script2 » n'est que là.
       const { actual } = e as { actual?: unknown };
-      echecs.push(`${nom} : ${(e as Error).message.split("\n")[0]}${actual === undefined ? "" : ` ; obtenu ${JSON.stringify(actual)}`}`);
+      echecs.push({ titre: nom, message: `${(e as Error).message.split("\n")[0]}${actual === undefined ? "" : ` ; obtenu ${JSON.stringify(actual)}`}` });
     }
   }
   return echecs;
@@ -383,10 +392,16 @@ describe("QA T128 : scripts/e2e-double-clic.ts (T127, médias de forme longue) e
     // Le contrôle des centaines rougit en nommant la centaine et les deux
     // scripts ; la contre-épreuve « centaine libre ajoutée aux vrais scripts »
     // aussi, puisqu'elle compare aux vrais scripts, ici en conflit. Rien d'autre.
+    // Lu sans tenir compte de l'ordre des tests (T178) : l'ensemble trié des
+    // titres en échec est comparé, et chaque échec nomme la centaine et les scripts.
     const attendu = `${centaine} : ${DOUBLE_CLIC}, e2e-voisins.ts`;
     expect(echecs, JSON.stringify(echecs)).toHaveLength(2);
-    expect(echecs[0]).toMatch(/^médias \(T128\) : centaines de forme longue/);
-    expect(echecs[1]).toMatch(/^contre-épreuve \(T128\) : une centaine reprise/);
-    for (const echec of echecs) expect(echec).toContain(attendu);
+    expect(echecs.map((e) => e.titre).sort(), JSON.stringify(echecs)).toEqual(
+      [
+        "médias (T128) : centaines de forme longue `0e2e0000-0000-4000-8000-00000000<centaine><nn>` jamais partagées entre deux scripts",
+        "contre-épreuve (T128) : une centaine reprise par un autre script est signalée, avec la centaine et les scripts",
+      ].sort(),
+    );
+    for (const echec of echecs) expect(echec.message, echec.titre).toContain(attendu);
   }, 60_000);
 });

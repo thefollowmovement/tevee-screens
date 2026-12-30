@@ -158,6 +158,19 @@ describe("QA T128 tour 2 : fichier T14q entier exécuté sur un vrai script alt�
     );
   }, 60_000);
 
+  it("T178 : chemin collé devant et concaténation dans e2e-telephone.ts : un seul test rougit, et il les nomme", async () => {
+    const nom = "e2e-telephone.ts";
+    let texte = lireScript(nom);
+    texte = remplacer(texte, `${P}0000000000a1`, `"/api/medias/${P}0000000000a1"`);
+    texte = remplacer(texte, `${P}0000000000a2`, `"x${P}0000000000a2"`);
+    texte = remplacer(texte, `${P}0000000000a3`, `"${P}0000000000a3" /* suite */ + ""`);
+    const echecs = await executerT14q({ [nom]: texte });
+    expect(echecs.map((e) => e.nom), JSON.stringify(echecs)).toEqual([expect.stringContaining(NOM_FORMES)]);
+    expect((JSON.parse(echecs[0]!.obtenu) as string[]).sort()).toEqual(
+      [`/api/medias/${P}0000000000a1`, `x${P}0000000000a2`, `${P}0000000000a3" /* suite */ +`].sort(),
+    );
+  }, 60_000);
+
   it("centaine de forme longue reprise par un autre vrai script : rouge, avec la centaine et les deux scripts", async () => {
     // e2e-voisins.ts prend un média dans la centaine 10 de e2e-qa-confirmations.ts.
     const voisins = lireScript("e2e-voisins.ts");
