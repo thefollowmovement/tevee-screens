@@ -284,7 +284,7 @@ describe("T150 QA — retrait de l'écran de B quand la campagne de A y a un pas
     const e = await errorOf(f.data.screens.assignWithXiboJob(f.ctx.admin, f.ids.screenB, null));
     expect(e).toBeInstanceOf(ValidationError);
     expect((e as Error).message).toBe(
-      "Cet écran est encore lié à des campagnes d'un autre client que le sien (client entre parenthèses)\u00a0: Petit-déj (Le Comptoir). Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+      "Cet écran est encore lié à des campagnes d'un autre client que le sien (client entre parenthèses)\u00a0: Petit-déj (Le Comptoir). Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
     );
     expect((await db.select().from(screens).where(eq(screens.id, f.ids.screenB)))[0]!.clientId).toBe(f.ids.B);
     expect(await linksOf(f.ids.campaignA)).toEqual([f.ids.screenA, f.ids.screenB].sort());

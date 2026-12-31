@@ -36,10 +36,13 @@ export interface OtherClientCampaign extends BlockingCampaign {
   clientName: string;
 }
 
-/** Retrait (ou changement de client) ou suppression de l'écran : le texte du refus en dépend. */
-export type ScreenReleaseKind = "unassign" | "delete";
-
-/** Textes du refus (dictionnaire de l'équipe Tevee, sans importer `@/i18n/admin` ici). */
+/**
+ * Textes du refus (dictionnaire de l'équipe Tevee). Écrits ici plutôt que
+ * typés par `AdminKey` : ce fichier n'est pas dans la liste des fichiers qui
+ * ont le droit d'importer `@/i18n/admin`, même pour un type
+ * (`src/i18n/admin/dictionaries.t16c1.test.ts`). Une clé mal écrite ne
+ * compile pas pour autant (le message attend une `AdminKey`).
+ */
 type RefusalKey =
   | "admin.error.screenInCampaigns"
   | "admin.error.screenInOtherClientCampaigns"
@@ -47,9 +50,10 @@ type RefusalKey =
   | "admin.error.screenDeleteOtherClientCampaigns";
 
 /** Texte du refus selon les campagnes qui retiennent l'écran (T108a, T197). */
-function refusalKey(blocking: number, otherClients: number, kind: ScreenReleaseKind): RefusalKey {
+function refusalKey(blocking: number, otherClients: number, screenHasClient: boolean): RefusalKey {
   if (otherClients === 0) return "admin.error.screenInCampaigns";
-  if (kind === "delete") return "admin.error.screenDeleteOtherClientCampaigns";
+  // Écran sans client (suppression, ou attribution d'un écran libre) : texte neutre, « d'un client ».
+  if (!screenHasClient) return "admin.error.screenDeleteOtherClientCampaigns";
   return blocking === 0 ? "admin.error.screenInOtherClientCampaigns" : "admin.error.screenInCampaignsAndOtherClients";
 }
 
@@ -69,10 +73,11 @@ export class ScreenInCampaignsError extends ValidationError {
   constructor(
     blocking: readonly BlockingCampaign[],
     otherClients: readonly OtherClientCampaign[] = [],
-    kind: ScreenReleaseKind = "unassign",
+    /** Faux pour un écran sans client : le refus ne parle pas d'« un autre client que le sien ». */
+    screenHasClient = true,
   ) {
     super({
-      key: refusalKey(blocking.length, otherClients.length, kind),
+      key: refusalKey(blocking.length, otherClients.length, screenHasClient),
       params: {
         names: blocking.map((c) => c.name).join(", "),
         others: otherClients.map((c) => `${c.name} (${c.clientName})`).join(", "),

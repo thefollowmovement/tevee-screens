@@ -98,7 +98,7 @@ describe("retrait de l'écran retenu par une campagne d'un autre client", () => 
     for (const run of [() => release(), () => giveToB()]) {
       const error = await refused(run);
       expect(error.message).toBe(
-        "Cet écran est encore lié à des campagnes d'un autre client que le sien (client entre parenthèses)\u00a0: Viennoiseries d'hiver (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+        "Cet écran est encore lié à des campagnes d'un autre client que le sien (client entre parenthèses)\u00a0: Viennoiseries d'hiver (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
       );
       expect(error.campaigns).toEqual([]);
       expect(error.otherClientCampaigns).toEqual([
@@ -152,7 +152,7 @@ describe("suppression d'un écran sans client retenu par une campagne d'un clien
     const ofB = await campaign({ clientId: f.ids.B, name: "Brioches" }, { screen: f.ids.screenFree, events: [FREE_GROUP] });
     const error = await refused(() => deleteFree());
     expect(error.message).toBe(
-      "Cet écran est encore lié à des campagnes d'un client (client entre parenthèses)\u00a0: Brioches (Boulangerie Martin), Soldes (Le Comptoir). Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+      "Cet écran est encore lié à des campagnes d'un client (client entre parenthèses)\u00a0: Brioches (Boulangerie Martin), Soldes (Le Comptoir). Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
     );
     expect(error.campaigns).toEqual([]);
     expect(error.otherClientCampaigns).toEqual([
@@ -197,22 +197,22 @@ describe("textes exacts (français et anglais)", () => {
   const params = { names: "Galette", others: "Pains (Boulangerie Martin)" };
   it("français : espace insécable avant « : » et dans les guillemets ; anglais sans", () => {
     expect(translateAnyRef("fr", { key: "admin.error.screenInOtherClientCampaigns", params })).toBe(
-      "Cet écran est encore lié à des campagnes d'un autre client que le sien (client entre parenthèses)\u00a0: Pains (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+      "Cet écran est encore lié à des campagnes d'un autre client que le sien (client entre parenthèses)\u00a0: Pains (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
     );
     expect(translateAnyRef("en", { key: "admin.error.screenInOtherClientCampaigns", params })).toBe(
-      "This screen is still linked to campaigns of another client (client in brackets): Pains (Boulangerie Martin). For each one, open its client's space from the client page (link below), then delete the campaign or remove this screen from it.",
+      "This screen is still linked to campaigns of another client (client in brackets): Pains (Boulangerie Martin). For each one, open its client's space from the client page (links below) and delete the campaign (it also stops on that client's screens), or, if it's already being deleted, wait. Try again once the deletion is finished (a few minutes).",
     );
     expect(translateAnyRef("fr", { key: "admin.error.screenInCampaignsAndOtherClients", params })).toBe(
-      "Cet écran fait encore partie de campagnes de son client actuel\u00a0: Galette. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression. Il est aussi lié à des campagnes d'un autre client (client entre parenthèses)\u00a0: Pains (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+      "Cet écran fait encore partie de campagnes de son client actuel\u00a0: Galette. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression. Il est aussi lié à des campagnes d'un autre client (client entre parenthèses)\u00a0: Pains (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
     );
     expect(translateAnyRef("en", { key: "admin.error.screenInCampaignsAndOtherClients", params })).toBe(
-      "This screen is still part of campaigns of its current client: Galette. First remove it from these campaigns (from the client's space), or wait until their deletion is finished. It's also linked to campaigns of another client (client in brackets): Pains (Boulangerie Martin). For each one, open its client's space from the client page (link below), then delete the campaign or remove this screen from it.",
+      "This screen is still part of campaigns of its current client: Galette. First remove it from these campaigns (from the client's space), or wait until their deletion is finished. It's also linked to campaigns of another client (client in brackets): Pains (Boulangerie Martin). For each one, open its client's space from the client page (links below) and delete the campaign (it also stops on that client's screens), or, if it's already being deleted, wait. Try again once the deletion is finished (a few minutes).",
     );
     expect(translateAnyRef("fr", { key: "admin.error.screenDeleteOtherClientCampaigns", params })).toBe(
-      "Cet écran est encore lié à des campagnes d'un client (client entre parenthèses)\u00a0: Pains (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+      "Cet écran est encore lié à des campagnes d'un client (client entre parenthèses)\u00a0: Pains (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
     );
     expect(translateAnyRef("en", { key: "admin.error.screenDeleteOtherClientCampaigns", params })).toBe(
-      "This screen is still linked to campaigns of a client (client in brackets): Pains (Boulangerie Martin). For each one, open its client's space from the client page (link below), then delete the campaign or remove this screen from it.",
+      "This screen is still linked to campaigns of a client (client in brackets): Pains (Boulangerie Martin). For each one, open its client's space from the client page (links below) and delete the campaign (it also stops on that client's screens), or, if it's already being deleted, wait. Try again once the deletion is finished (a few minutes).",
     );
     expect(translateAnyRef("fr", { key: "admin.error.screenInOtherClientCampaigns.link", params: { client: "Boulangerie Martin", name: "Pains" } })).toBe(
       "Fiche du client «\u00a0Boulangerie Martin\u00a0» (campagne «\u00a0Pains\u00a0»)",
