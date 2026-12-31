@@ -22,7 +22,6 @@ import { assignScreen } from "@/server/screens/assignment";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { createPublishHandler, PUBLISH_WAIT_KEY } from "./jobs/publish";
 import { PUBLISH_SENT_KEY } from "./jobs/queues";
-import { reconcileHandler } from "./jobs/reconcile";
 import { runNextJob, type JobHandler, type JobRun, type JobWriteDb } from "./jobs/runner";
 import type { WorkerDeps } from "./deps";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
