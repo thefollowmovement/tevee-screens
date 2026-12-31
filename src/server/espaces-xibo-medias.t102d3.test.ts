@@ -1,5 +1,5 @@
 // T102d3 : textes français de src/server/xibo, src/server/media, des cinq
-// lignes de journal de src/app (« … impossible : CODE. ») et des scripts
+// lignes de journal de src/app (« … impossible\u00a0: CODE. ») et des scripts
 // scripts/e2e-*.ts écrits avec l'espace insécable avant « ; : ? ! », comme
 // T100b et T102a à T102d2. Dernier ticket de la série T102.
 //
@@ -55,7 +55,7 @@ function codeFiles(dir: string): string[] {
 
 /**
  * Les quatre fichiers de src/app qui portent les cinq lignes de journal
- * « … impossible : CODE. » (deux dans diffusion-express, une dans chacun des trois autres).
+ * « … impossible\u00a0: CODE. » (deux dans diffusion-express, une dans chacun des trois autres).
  */
 const APP_FILES = [
   "src/app/(client)/diffusion-express/actions.ts",
