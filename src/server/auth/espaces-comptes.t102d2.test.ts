@@ -17,6 +17,7 @@ import type { PostgresDatabaseState } from "@/server/db/migration-state";
 import { clients, users } from "@/server/db/schema";
 import { createDatabase, type DatabaseHandle } from "@/server/db/unsafe-system";
 import { NBSP } from "@/test-utils/espaces";
+import { literalParts } from "@/test-utils/literal-parts";
 import { checkAdminDatabase, upsertAdmin } from "./bootstrap";
 import { authConfigWarnings, resolveBaseURL, resolveSecret } from "./config";
 import { assertStrongPassword } from "./passwords";
@@ -61,91 +62,6 @@ function authFiles(dir = "src/server/auth"): string[] {
 
 const FILES = [...authFiles(), "scripts/create-admin.ts", "src/server/db/errors-without-data.ts"];
 
-/**
- * Morceaux de texte (hors `${…}`) des chaînes du source, commentaires et
- * expressions régulières exclus (même balayage que T102a à T102d1). Une chaîne
- * qui n'est pas fermée fait échouer clairement le balayage.
- */
-function literalParts(source: string): string[] {
-  const parts: string[] = [];
-  const unclosed = (at: number): never => {
-    throw new Error(`chaîne non fermée (position ${at})`);
-  };
-  const scan = (start: number, inExpression: boolean): number => {
-    let i = start;
-    let depth = 0;
-    while (i < source.length) {
-      if (source.startsWith("//", i)) {
-        const end = source.indexOf("\n", i);
-        i = end < 0 ? source.length : end;
-        continue;
-      }
-      if (source.startsWith("/*", i)) {
-        const end = source.indexOf("*/", i);
-        i = end < 0 ? source.length : end + 2;
-        continue;
-      }
-      const c = source[i]!;
-      // Expression régulière : « / » après un signe qui ne peut pas finir une valeur.
-      if (c === "/" && /(^|[(,=:[!&|?{};])\s*$/.test(source.slice(Math.max(0, i - 40), i))) {
-        let j = i + 1;
-        let inClass = false;
-        while (j < source.length && source[j] !== "\n") {
-          if (source[j] === "\\") {
-            j += 2;
-            continue;
-          }
-          if (source[j] === "[") inClass = true;
-          else if (source[j] === "]") inClass = false;
-          else if (source[j] === "/" && !inClass) break;
-          j += 1;
-        }
-        i = j + 1;
-        continue;
-      }
-      if (inExpression && c === "{") depth += 1;
-      if (inExpression && c === "}") {
-        if (depth === 0) return i + 1;
-        depth -= 1;
-      }
-      if (c === '"' || c === "'") {
-        let j = i + 1;
-        while (j < source.length && source[j] !== c) j += source[j] === "\\" ? 2 : 1;
-        if (j >= source.length) unclosed(i);
-        parts.push(source.slice(i + 1, j));
-        i = j + 1;
-        continue;
-      }
-      if (c === "`") {
-        let j = i + 1;
-        let from = j;
-        for (;;) {
-          if (j >= source.length) unclosed(i);
-          if (source[j] === "\\") {
-            j += 2;
-          } else if (source.startsWith("${", j)) {
-            parts.push(source.slice(from, j));
-            j = scan(j + 2, true);
-            from = j;
-          } else if (source[j] === "`") {
-            parts.push(source.slice(from, j));
-            break;
-          } else {
-            j += 1;
-          }
-        }
-        i = j + 1;
-        continue;
-      }
-      i += 1;
-    }
-    if (inExpression) unclosed(start);
-    return i;
-  };
-  scan(0, false);
-  return parts;
-}
-
 const BAD_SPACE = /[ \u202f](?=[;:?!])|\\u202f(?=[;:?!])/;
 /** Ce qui est entre « » dans un morceau de texte (commande ou valeur à recopier). */
 const QUOTED = /«([^»]*)»/g;
@@ -173,11 +89,11 @@ describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! �
     const source = read(file);
     // Jamais de caractère invisible brut dans le source : la forme échappée seulement.
     expect(source).not.toMatch(/[\u00a0\u202f\u200b]/);
-    expect(literalParts(source).filter((p) => BAD_SPACE.test(p))).toEqual([]);
+    expect(literalParts(source, file).filter((p) => BAD_SPACE.test(p))).toEqual([]);
   });
 
   it("commandes et valeurs à recopier (entre « ») : aucune insécable dedans", () => {
-    const quoted = FILES.flatMap((file) => literalParts(read(file)).flatMap((p) => [...p.matchAll(QUOTED)].map((m) => m[1]!)));
+    const quoted = FILES.flatMap((file) => literalParts(read(file), file).flatMap((p) => [...p.matchAll(QUOTED)].map((m) => m[1]!)));
     expect(quoted).toEqual(expect.arrayContaining([" openssl rand -base64 32 ", " https://ecrans.example.com "]));
     expect(quoted.filter((q) => /\\u00a0|\\u202f/.test(q))).toEqual([]);
   });

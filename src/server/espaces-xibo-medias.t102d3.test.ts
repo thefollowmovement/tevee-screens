@@ -32,6 +32,7 @@ import type { XiboError } from "@/server/xibo/errors";
 import { XiboHttp } from "@/server/xibo/http";
 import { assertXiboClientSecret } from "@/server/xibo/secret";
 import { NBSP } from "@/test-utils/espaces";
+import { literalParts } from "@/test-utils/literal-parts";
 import { closeSharedDatabase, createBench, type Bench } from "@/worker/test-utils";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -83,91 +84,6 @@ const KEPT: Record<string, string[]> = {
   "scripts/e2e-telephone.ts": ["[tâche e2e-tel] Tâche « upload_media » en échec : Xibo a répondu 500 sur POST /api/library"],
 };
 
-/**
- * Morceaux de texte (hors `${…}`) des chaînes du source, commentaires et
- * expressions régulières exclus (même balayage que T102a à T102d2). Une chaîne
- * qui n'est pas fermée fait échouer clairement le balayage.
- */
-function literalParts(source: string): string[] {
-  const parts: string[] = [];
-  const unclosed = (at: number): never => {
-    throw new Error(`chaîne non fermée (position ${at})`);
-  };
-  const scan = (start: number, inExpression: boolean): number => {
-    let i = start;
-    let depth = 0;
-    while (i < source.length) {
-      if (source.startsWith("//", i)) {
-        const end = source.indexOf("\n", i);
-        i = end < 0 ? source.length : end;
-        continue;
-      }
-      if (source.startsWith("/*", i)) {
-        const end = source.indexOf("*/", i);
-        i = end < 0 ? source.length : end + 2;
-        continue;
-      }
-      const c = source[i]!;
-      // Expression régulière : « / » après un signe qui ne peut pas finir une valeur.
-      if (c === "/" && /(^|[(,=:[!&|?{};])\s*$/.test(source.slice(Math.max(0, i - 40), i))) {
-        let j = i + 1;
-        let inClass = false;
-        while (j < source.length && source[j] !== "\n") {
-          if (source[j] === "\\") {
-            j += 2;
-            continue;
-          }
-          if (source[j] === "[") inClass = true;
-          else if (source[j] === "]") inClass = false;
-          else if (source[j] === "/" && !inClass) break;
-          j += 1;
-        }
-        i = j + 1;
-        continue;
-      }
-      if (inExpression && c === "{") depth += 1;
-      if (inExpression && c === "}") {
-        if (depth === 0) return i + 1;
-        depth -= 1;
-      }
-      if (c === '"' || c === "'") {
-        let j = i + 1;
-        while (j < source.length && source[j] !== c) j += source[j] === "\\" ? 2 : 1;
-        if (j >= source.length) unclosed(i);
-        parts.push(source.slice(i + 1, j));
-        i = j + 1;
-        continue;
-      }
-      if (c === "`") {
-        let j = i + 1;
-        let from = j;
-        for (;;) {
-          if (j >= source.length) unclosed(i);
-          if (source[j] === "\\") {
-            j += 2;
-          } else if (source.startsWith("${", j)) {
-            parts.push(source.slice(from, j));
-            j = scan(j + 2, true);
-            from = j;
-          } else if (source[j] === "`") {
-            parts.push(source.slice(from, j));
-            break;
-          } else {
-            j += 1;
-          }
-        }
-        i = j + 1;
-        continue;
-      }
-      i += 1;
-    }
-    if (inExpression) unclosed(start);
-    return i;
-  };
-  scan(0, false);
-  return parts;
-}
-
 const BAD_SPACE = /[ \u202f](?=[;:?!])|\\u202f(?=[;:?!])/;
 
 describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! »", () => {
@@ -201,12 +117,12 @@ describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! �
     // Jamais de caractère invisible brut dans le source : la forme échappée seulement.
     expect(source).not.toMatch(/[\u00a0\u202f\u200b]/);
     const kept = KEPT[file] ?? [];
-    expect(literalParts(source).filter((p) => BAD_SPACE.test(p) && !kept.includes(p))).toEqual([]);
+    expect(literalParts(source, file).filter((p) => BAD_SPACE.test(p) && !kept.includes(p))).toEqual([]);
   });
 
   it("les anciens textes gardés existent toujours mot pour mot (exception qui ne cache rien)", () => {
     for (const [file, texts] of Object.entries(KEPT)) {
-      const parts = literalParts(read(file));
+      const parts = literalParts(read(file), file);
       for (const text of texts) expect(parts, `${file} : ${text}`).toContain(text);
     }
   });
