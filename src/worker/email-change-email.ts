@@ -62,15 +62,12 @@ export function buildEmailChangeEmail(input: EmailChangeEmailInput): { subject: 
   // Sans mot de passe, l'information « nouvelle adresse » ne part que si aucune
   // invitation n'y repart (T151a) : « c'est avec elle que vous vous connectez »
   // serait faux, la personne doit d'abord recevoir une nouvelle invitation (T151b).
-  const main =
-    input.kind === "old"
-      ? t.old
-      : input.hasPassword === false
-        ? t.newNoPassword(oneLine(input.email))
-        : t.new(oneLine(input.email));
-  const password = input.hasPassword === false ? [] : [t.password];
-  const text = [t.hello(name), "", main, "", ...password.flatMap((p) => [p, ""]), t.contact, "", t.signature, ""].join("\n");
+  const hasPassword = input.hasPassword !== false;
+  const main = input.kind === "old" ? t.old : hasPassword ? t.new(oneLine(input.email)) : t.newNoPassword(oneLine(input.email));
+  // Sans mot de passe : pas de ligne sur le mot de passe.
+  const text = [t.hello(name), "", main, "", ...(hasPassword ? [t.password, ""] : []), t.contact, "", t.signature, ""].join("\n");
   const h = escapeHtml;
+  const passwordHtml = hasPassword ? `<p style="margin:0 0 16px;">${h(t.password)}</p>\n` : "";
   const html = `<!doctype html>
 <html lang="${input.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${h(t.subject)}</title></head>
 <body style="margin:0;padding:0;background:${COLORS.background};font-family:'Albert Sans',Arial,sans-serif;color:${COLORS.ink};">
@@ -80,7 +77,7 @@ export function buildEmailChangeEmail(input: EmailChangeEmailInput): { subject: 
 <tr><td style="padding:28px;font-size:16px;line-height:1.5;color:${COLORS.plum};">
 <p style="margin:0 0 16px;">${h(t.hello(name))}</p>
 <p style="margin:0 0 16px;">${h(main)}</p>
-${password.map((p) => `<p style="margin:0 0 16px;">${h(p)}</p>\n`).join("")}<p style="margin:0 0 16px;font-size:14px;">${h(t.contact)}</p>
+${passwordHtml}<p style="margin:0 0 16px;font-size:14px;">${h(t.contact)}</p>
 <p style="margin:0;">${h(t.signature)}</p>
 </td></tr></table></td></tr></table>
 </body></html>
