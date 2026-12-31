@@ -15,6 +15,7 @@ import { alerts, jobs } from "@/server/db/schema";
 import { expressSyncFailureMessage } from "@/server/express/rules";
 import { clientMessageForJob, DELETE_FAILED_GENERIC, localizeMediaMessage, UPLOAD_FAILED_GENERIC } from "@/server/media/library";
 import { NBSP, spaceVariants } from "@/test-utils/espaces";
+import { literalParts } from "@/test-utils/literal-parts";
 import { JOB_HANDLERS } from "./jobs/handlers";
 import { runNextJob } from "./jobs/runner";
 import { createAlertNotifier } from "./notify";
@@ -24,72 +25,6 @@ import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
 const MEDIA_JOB_INVALID = `Tâche invalide${NBSP}: média non précisé.`;
 const CAMPAIGN_JOB_INVALID = `Mise à jour invalide${NBSP}: campagne non précisée.`;
 const EXPRESS_JOB_INVALID = `Diffusion express invalide${NBSP}: diffusion non précisée.`;
-
-// Morceaux de texte (hors `${…}`) des chaînes du source, commentaires exclus (comme T102a).
-// Une chaîne non fermée (guillemet isolé, par exemple dans une expression
-// régulière) fait échouer clairement le balayage au lieu de boucler sans fin.
-function literalParts(source: string, file = "source"): string[] {
-  const parts: string[] = [];
-  const unclosed = (at: number): never => {
-    throw new Error(`chaîne non fermée dans ${file} (position ${at})`);
-  };
-  const scan = (start: number, inExpression: boolean): number => {
-    let i = start;
-    let depth = 0;
-    while (i < source.length) {
-      if (source.startsWith("//", i)) {
-        const end = source.indexOf("\n", i);
-        i = end < 0 ? source.length : end;
-        continue;
-      }
-      if (source.startsWith("/*", i)) {
-        const end = source.indexOf("*/", i);
-        i = end < 0 ? source.length : end + 2;
-        continue;
-      }
-      const c = source[i]!;
-      if (inExpression && c === "{") depth += 1;
-      if (inExpression && c === "}") {
-        if (depth === 0) return i + 1;
-        depth -= 1;
-      }
-      if (c === '"' || c === "'") {
-        let j = i + 1;
-        while (j < source.length && source[j] !== c) j += source[j] === "\\" ? 2 : 1;
-        if (j >= source.length) unclosed(i);
-        parts.push(source.slice(i + 1, j));
-        i = j + 1;
-        continue;
-      }
-      if (c === "`") {
-        let j = i + 1;
-        let from = j;
-        for (;;) {
-          if (j >= source.length) unclosed(i);
-          if (source[j] === "\\") {
-            j += 2;
-          } else if (source.startsWith("${", j)) {
-            parts.push(source.slice(from, j));
-            j = scan(j + 2, true);
-            from = j;
-          } else if (source[j] === "`") {
-            parts.push(source.slice(from, j));
-            break;
-          } else {
-            j += 1;
-          }
-        }
-        i = j + 1;
-        continue;
-      }
-      i += 1;
-    }
-    if (inExpression) unclosed(start);
-    return i;
-  };
-  scan(0, false);
-  return parts;
-}
 
 describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! »", () => {
   // Nombre minimal de morceaux de texte lus : le balayage voit bien le fichier.
@@ -130,16 +65,32 @@ describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! �
   });
 
   it("les 8 fichiers du ticket sont tous balayés (liste inchangée)", () => {
+    expect(FILES.map(([file]) => file)).toEqual([
+      "campaign.ts",
+      "media.ts",
+      "video-loop.ts",
+      "express.ts",
+      "fullscreen-content.ts",
+      "client-active.ts",
+      "published-list.ts",
+      "queues.ts",
+    ]);
     expect(FILES).toHaveLength(8);
     expect(new Set(FILES.map(([file]) => file)).size).toBe(8);
   });
 
+  // Le délai de 1 s ne protège pas d'une boucle sans fin synchrone (elle ne rend
+  // jamais la main, Vitest ne peut pas l'interrompre) : la vraie protection sont
+  // les gardes de l'aide (src/test-utils/literal-parts.ts).
   it("chaîne non fermée (guillemet isolé, gabarit ou ${…} ouverts) : échec clair (fichier, position) en moins d'une seconde, jamais de boucle sans fin", () => {
     const started = performance.now();
     expect(() => literalParts('const a = "texte : sans fin;', "faux.ts")).toThrow("chaîne non fermée dans faux.ts (position 10)");
-    expect(() => literalParts("const r = /it's/;", "regex.ts")).toThrow("chaîne non fermée dans regex.ts (position 13)");
+    // Expression régulière reconnue (après « = ») : sautée, guillemet compris (aide commune, T192).
+    expect(literalParts("const r = /it's/;", "regex.ts")).toEqual([]);
+    // Expression non reconnue (après `return`) : son guillemet isolé fait échouer clairement.
+    expect(() => literalParts("return /it's/.test(s);", "regex.ts")).toThrow("chaîne non fermée dans regex.ts (position 10)");
     expect(() => literalParts("const t = `Tâche : sans fin", "gabarit.ts")).toThrow("chaîne non fermée dans gabarit.ts (position 10)");
-    expect(() => literalParts("const b = `Tâche : ${id", "gabarit.ts")).toThrow(/^chaîne non fermée dans gabarit\.ts \(position \d+\)$/);
+    expect(() => literalParts("const b = `Tâche : ${id", "gabarit.ts")).toThrow(/^chaîne non fermée dans gabarit\.ts \(position 21\)$/);
     expect(() => literalParts('const c = "fin\\')).toThrow("chaîne non fermée dans source (position 10)");
     expect(performance.now() - started).toBeLessThan(1000);
   }, 1000);

@@ -15,6 +15,7 @@ import type { BackupsSeen } from "@/server/db/backup/latest";
 import { alerts, screens } from "@/server/db/schema";
 import { assignScreen } from "@/server/screens/assignment";
 import { NBSP, spaceVariants } from "@/test-utils/espaces";
+import { literalParts } from "@/test-utils/literal-parts";
 import { checkBackups } from "./backup-check";
 import type { WorkerDeps } from "./deps";
 import { JOB_HANDLERS } from "./jobs/handlers";
@@ -43,74 +44,6 @@ const WORKER_FILES = [
   "database-check.ts",
 ];
 
-/**
- * Morceaux de texte (hors `${…}`) des chaînes du source, commentaires exclus
- * (comme T102a et T102b). Une chaîne qui n'est pas fermée fait échouer
- * clairement le balayage (au lieu de boucler sans fin).
- */
-function literalParts(source: string): string[] {
-  const parts: string[] = [];
-  const unclosed = (at: number): never => {
-    throw new Error(`chaîne non fermée (position ${at})`);
-  };
-  const scan = (start: number, inExpression: boolean): number => {
-    let i = start;
-    let depth = 0;
-    while (i < source.length) {
-      if (source.startsWith("//", i)) {
-        const end = source.indexOf("\n", i);
-        i = end < 0 ? source.length : end;
-        continue;
-      }
-      if (source.startsWith("/*", i)) {
-        const end = source.indexOf("*/", i);
-        i = end < 0 ? source.length : end + 2;
-        continue;
-      }
-      const c = source[i]!;
-      if (inExpression && c === "{") depth += 1;
-      if (inExpression && c === "}") {
-        if (depth === 0) return i + 1;
-        depth -= 1;
-      }
-      if (c === '"' || c === "'") {
-        let j = i + 1;
-        while (j < source.length && source[j] !== c) j += source[j] === "\\" ? 2 : 1;
-        if (j >= source.length) unclosed(i);
-        parts.push(source.slice(i + 1, j));
-        i = j + 1;
-        continue;
-      }
-      if (c === "`") {
-        let j = i + 1;
-        let from = j;
-        for (;;) {
-          if (j >= source.length) unclosed(i);
-          if (source[j] === "\\") {
-            j += 2;
-          } else if (source.startsWith("${", j)) {
-            parts.push(source.slice(from, j));
-            j = scan(j + 2, true);
-            from = j;
-          } else if (source[j] === "`") {
-            parts.push(source.slice(from, j));
-            break;
-          } else {
-            j += 1;
-          }
-        }
-        i = j + 1;
-        continue;
-      }
-      i += 1;
-    }
-    if (inExpression) unclosed(start);
-    return i;
-  };
-  scan(0, false);
-  return parts;
-}
-
 const read = (file: string) => readFileSync(path.join(import.meta.dirname, file), "utf8");
 
 describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! »", () => {
@@ -136,7 +69,7 @@ describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! �
     const source = read(file);
     // Jamais de caractère invisible brut dans le source : la forme échappée seulement.
     expect(source).not.toMatch(/[\u00a0\u202f\u200b]/);
-    const parts = literalParts(source);
+    const parts = literalParts(source, file);
     expect(parts.length).toBeGreaterThan(minParts);
     expect(parts.filter((p) => /[ \u202f](?=[;:?!])|\\u202f(?=[;:?!])/.test(p))).toEqual([]);
   });
