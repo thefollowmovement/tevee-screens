@@ -9,6 +9,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fr } from "@/i18n/fr";
 import { ExpressForm, type ExpressFormProps, type ExpressFormScreen } from "./express-form";
 import { EXPRESS_FORM_INVALID, EXPRESS_LAUNCH_REQUESTED, type ExpressFormState } from "./express-state";
 
@@ -30,8 +31,8 @@ const scr = (id: string, name: string, restaurantId: string, extra: Partial<Expr
 });
 
 const OFFLINE: Partial<ExpressFormScreen> = { state: "offline", stateLabel: "Hors ligne", checkedByDefault: false };
-/** Raison « pas prêt » donnée par la page (espace insécable avant « : »), affichée telle quelle. */
-const NOT_READY_REASON = "Pas encore prêt\u00a0: l'équipe Tevee termine sa mise en service.";
+/** Raison « pas prêt » donnée par la page (espace insécable avant « : », prise dans le dictionnaire), affichée telle quelle. */
+const NOT_READY_REASON = fr["express.screenNotReadyNote"];
 
 function props(overrides: Partial<ExpressFormProps> = {}): ExpressFormProps {
   return {
@@ -79,6 +80,10 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("formulaire « Diffusion express »", () => {
+  it("raison « pas prêt » prise dans le dictionnaire : insécable avant « : » (la vérification « telle quelle » la garde)", () => {
+    expect(NOT_READY_REASON).toContain("\u00a0: ");
+  });
+
   it("défauts : en ligne coché, hors ligne décoché, pas prêt grisé avec la raison, 1 heure ; un seul restaurant sans le mot", () => {
     render(<ExpressForm {...props()} />);
     expect(box("Vitrine")).toBeChecked();
