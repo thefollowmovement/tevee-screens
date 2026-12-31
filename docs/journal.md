@@ -2,6 +2,28 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-31 06:05 — Session automatique
+- Point de départ : T186 et T187 étaient « En cours » (relus et validés, il manquait la fin de la vérification complète). Je les ai terminés en premier, puis j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : « T140 — reprises » est devenue **T188** et « T141 — reprises » est devenue **T189**, faits en parallèle.
+- Tickets fusionnés :
+  - **T186** (commit de fusion adffd9c5) : page « Écarts avec Xibo » (espace admin). Quand une revérification a échoué, le début « Vérification impossible : » n'est plus affiché en double si une ancienne raison le contenait deux fois ou l'écrivait un peu autrement. Rien ne change pour les commerçants.
+  - **T187** (commit de fusion 92deee0f) : seulement des tests et des commentaires.
+  - Contrôles faits par moi avant la fusion : sur la branche réunie `integ/T186-T187` (avec `develop`, qui n'avait changé que des documents), j'ai relancé les **867 fichiers de tests** qui n'avaient pas encore tourné à la session précédente (plus 12 qui lisent la documentation) : **tous verts** (15 363 tests, vrai ffmpeg, 24 minutes). Lint **sans avertissement**, types et construction (`npm run build`) verts. L'arbre fusionné dans `develop` est identique à celui vérifié (hors `docs/backlog.md` et la note de vérification). Le conflit dans `docs/decisions.md` a été résolu exactement comme sur la branche réunie.
+  - **T188** (commit de fusion d87c59ef) : seulement l'outil qui lit les plans de la base dans les tests (`src/test-utils/query-plan.ts`). Il signale maintenant une lecture « trop large » des tâches d'une diffusion express même quand elle se cache derrière un `IS NOT NULL` ou une plage ; seule une vraie égalité sur la diffusion compte comme une bonne lecture. Aucune requête de l'application n'était concernée. Relecteur **approuvé**, QA **validée** (99 cas de plus, 15 défauts glissés exprès, tous vus).
+  - **T189** (commit de fusion afc2ab8e) : seulement des tests et des commentaires (une petite aide de test mise en commun, un texte de test qui vient maintenant du vrai code, des espaces insécables). Relecteur **approuvé**, QA **validée** (un test de plus qui vérifie que les copies de l'aide restent identiques).
+  - Contrôles faits par moi avant la fusion : sur la branche réunie `integ/T188-T189` (avec `develop`), **toute la suite verte** (1 225 fichiers, 23 681 tests, vrai ffmpeg, 64 minutes), lint **sans avertissement**, types et construction verts. L'arbre fusionné dans `develop` est identique à celui vérifié.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T188 : j'ai accepté que quatre attentes de `express-index.t140.qa.test.ts` changent : elles figeaient justement les « limites connues » que le ticket corrige, et la section demandait elle-même de les inverser. Le relecteur les a revues une par une : elles sont plus fortes.
+  - (Chef) T189 : la phrase « délai de capture + Xibo indique… » d'un test n'est écrite par aucun code (c'est un cas piège) ; elle est maintenant assemblée à partir de deux vrais textes du code, et le commentaire le dit.
+  - (Chef) Remarques non bloquantes : nouvelles sections « T188 — reprises » et « T189 — reprises » du backlog. La plus utile : un test de T189 pourrait rester figé au lieu de rougir si un jour le délai de capture n'était plus jamais atteint (piste simple notée).
+  - Toujours en attente de votre décision (pas urgent) : client réactivé pendant une publication, c'est la liste *actuelle* qui part (« T166 — reprises ») ; exiger un vrai `next.config` (T162) ; `--locale` ou `--lc-ctype` dans les conseils de base de données (T96a/T97a) ; plafond d'essais pour un retrait de diffusion express que Xibo refuserait toujours (entrée du 2026-12-26 21:05) ; T30b attend votre relevé ; « dernière connexion » qui disparaît à la déconnexion (« T152a — reprises ») ; liste blanche exacte des scripts de `package.json` (« T110 — reprises ») ; le texte « Corrigez le point signalé plus haut » (« T183 — reprises »).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T186, maintenant dans `develop`) Si vous voulez : arrêter Xibo un instant, lancer une revérification sur la page « Écarts avec Xibo » de l'espace admin ; le message « Vérification impossible : Xibo n'a pas répondu… » doit apparaître **une seule fois**. Relancer Xibo ensuite.
+  2. (T187, T188, T189) Rien côté Xibo : ce sont des tests et des commentaires seulement.
+  3. (T188, pour la base de production, pas urgent) La base de test est PostgreSQL 18. Si la base de production est plus ancienne, me le dire : un des tests suppose une façon de lire les index propre à la version 18 (aucune page de l'application n'en dépend aujourd'hui).
+- Prochain ticket : plus rien « En cours ». La plus ancienne section « reprises » non traitée est « T142 — reprises » (puis « T143 — reprises », etc.) : la transformer en un ou deux tickets, comme le prévoit le manuel.
+
+
 ## 2026-12-31 03:05 — Session automatique
 - Point de départ : T184 et T185 étaient « En cours » (relus et validés, il manquait la vérification complète). Je les ai terminés en premier, puis, comme prévu par le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : « T138 — reprises » est devenue **T186** et « T139 — reprises » est devenue **T187**, faits en parallèle.
 - Tickets fusionnés :

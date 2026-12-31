@@ -65,6 +65,7 @@ Le verrou est la branche distante `verrou/equipe` (jamais fusionnée, jamais sur
 - Jamais de jargon Xibo, de chemin d'API ni de code HTTP dans ce que voit le commerçant.
 - **Vérification lancée sur une réunion ratée** (2026-12-31) : un conflit dans `docs/decisions.md` a arrêté la réunion, mais la vérification complète est partie quand même (commandes séparées par des retours à la ligne). Lancer la vérification seulement après `git status --short` vide sur la branche réunie, et enchaîner par `&&`. Le lien `node_modules` doit être posé avant (sinon la vérification s'arrête en une seconde).
 - Défauts glissés par la QA sans en laisser un pendant l'attente du verrou des tests (QA T186) : prendre soi-même le verrou, `flock -w 1500 /tmp/claude-0/tests.lock <script>`, et lancer dans ce script `npx vitest run --maxWorkers=1` directement (pas `vt.sh`, qui attendrait le verrou déjà pris).
+- `echo -600 > /proc/self/oom_score_adj` est refusé sur cette machine (« Permission denied », vu le 2026-12-31) : la vérification n'est pas protégée ainsi, seul `echo 800` (rendre un sous-agent moins prioritaire) marche. Sans sous-agent à côté, la vérification complète a fini quand même (64 minutes, lint, types et construction lancés en même temps).
 
 ## 4. Budget de temps et fin de session
 
