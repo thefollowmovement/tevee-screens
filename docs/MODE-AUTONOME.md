@@ -69,6 +69,7 @@ Le verrou est la branche distante `verrou/equipe` (jamais fusionnée, jamais sur
 
 - **Construction et `node_modules` en lien** (2026-12-31) : `npm run build` (Turbopack) échoue dans une copie dont `node_modules` est un lien symbolique (« Could not find the Next.js package »). Lancer la construction sur une copie exportée (`git archive <commit> | tar -x -C /home/claude/build-…`) avec `cp -al <dépôt>/node_modules <copie>/node_modules` (liens durs, quelques secondes) : verte en 4 minutes.
 - Tests ajoutés par la QA **après** le début d'une vérification complète (fichiers nouveaux seulement, vérifié par `git diff --name-status`) : on peut les réunir dans la branche vérifiée en cours de route (vitest a déjà sa liste) et les lancer à part avec hygiène et architecture ; l'arbre final est alors couvert (2026-12-31).
+- `npm run typecheck` lancé pendant une vérification complète a manqué de mémoire (limite de 2 Go de Node, 2026-12-31) : le lancer avec `NODE_OPTIONS=--max-old-space-size=4096`.
 
 ## 4. Budget de temps et fin de session
 
