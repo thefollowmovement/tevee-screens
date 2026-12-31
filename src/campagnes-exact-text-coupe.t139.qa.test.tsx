@@ -26,6 +26,8 @@ afterEach(() => {
 
 const SHORT_FR = "Diffusion courte\u00a0: une campagne de moins d'1 heure risque de passer presque inaperçue.";
 const SOON_FR = "Votre campagne commence très bientôt\u00a0: vos écrans risquent de la recevoir avec quelques minutes de retard.";
+/** Message de `exactText` quand le texte n'est trouvé qu'à l'espace près (sorte d'espace, espace en trop, élément voisin). */
+const SPACING_ONLY = /trouvé à l'espace près \(autre sorte d'espace, espace en trop ou élément voisin\)/;
 /** Fin de SHORT_FR après « Diffusion courte » (commence par l'insécable). */
 const SHORT_REST = SHORT_FR.slice("Diffusion courte".length);
 
@@ -158,7 +160,7 @@ describe.each(WITH_EXACT_TEXT)("QA T139 — `exactText` de %s, texte coupé", (f
 
   it.each(WRONG_SPLIT)("%s : une absence vérifiée échoue", (_label, ui) => {
     render(ui());
-    expect(() => exactText(SHORT_FR)).toThrow(/autre sorte d'espace/);
+    expect(() => exactText(SHORT_FR)).toThrow(SPACING_ONLY);
   });
 
   it("texte coupé sur deux niveaux (`<b>` dans `<i>`), écrit juste, à côté d'un autre texte juste : 1 élément chacun, sans lever", () => {
@@ -192,6 +194,6 @@ describe.each(WITH_EXACT_TEXT)("QA T139 — `exactText` de %s, texte coupé", (f
   it("formatage du code (retour à la ligne et retrait autour d'un texte coupé juste) : une absence vérifiée échoue", () => {
     const { container } = render(<p />);
     container.querySelector("p")!.innerHTML = `\n  Diffusion <b>courte</b>${SHORT_REST}\n`;
-    expect(() => exactText(SHORT_FR)).toThrow(/autre sorte d'espace/);
+    expect(() => exactText(SHORT_FR)).toThrow(SPACING_ONLY);
   });
 });

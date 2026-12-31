@@ -52,19 +52,23 @@ const ok = (message: string): EditorActionState => ({ status: "ok", message });
 /** Recherche au texte exact : espaces gardées telles quelles (l'insécable n'est pas changée en espace ordinaire). */
 const EXACT_SPACES = { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) };
 
-// Messages simulés des actions serveur (espace insécable avant « : », comme le
-// dictionnaire) : le composant doit les afficher tels quels.
-const NOT_READY_NOTE = "Pas encore prêt\u00a0: la publication sera refusée tant qu'il n'est pas prêt ou retiré.";
-const LIST_CHANGED = "La liste a changé entre-temps (élément ajouté ou retiré ailleurs)\u00a0: rechargez la page puis recommencez.";
+// Messages simulés des actions serveur (espace insécable avant « : »), pris dans le
+// dictionnaire : le composant doit les afficher tels quels.
+const NOT_READY_NOTE = fr["editScreen.notReady"];
+const LIST_CHANGED = fr["editor.orderInvalid"];
 const NO_SUCH_TIME =
   "Le 29/03/2026 à 02:30 n'existe pas à Paris (passage à l'heure d'été, les horloges sautent de 02:00 à 03:00)\u00a0: choisissez 03:00 ou plus tard pour le début de la période.";
-const SCREEN_NOT_READY = "Cet écran n'est pas encore prêt\u00a0: l'équipe Tevee termine sa mise en service. Réessayez un peu plus tard.";
+const SCREEN_NOT_READY = fr["publication.screenNotReady"];
 
 beforeEach(() => {
   for (const fn of Object.values(actions)) fn.mockReset();
   actions.reordonnerElements.mockResolvedValue(ok("Ordre enregistré."));
 });
 afterEach(cleanup);
+
+it("messages simulés pris dans le dictionnaire : insécable avant « : » (les vérifications « tel quel » la gardent)", () => {
+  for (const message of [NOT_READY_NOTE, LIST_CHANGED, SCREEN_NOT_READY]) expect(message).toContain("\u00a0: ");
+});
 
 describe("liste de ce qui passe sur l'écran", () => {
   it("affiche les éléments dans l'ordre, avec type, durée, période ; état vide clair", () => {
