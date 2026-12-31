@@ -9,9 +9,8 @@
 // inchangé ; anglais : jamais la raison française.
 //
 // Section « constats » : comportements discutables relevés par la QA (début en
-// double, écritures voisines du début) — décrits tels qu'ils sont aujourd'hui,
-// PAS figés comme voulus : `it.fails` n'est pas utilisé, ces tests vérifient
-// seulement qu'aucun texte n'est perdu ni traduit et que la raison reste citée.
+// double, écritures voisines du début), corrigés par T186 : ces tests attendent
+// maintenant le comportement voulu par T186 (début retiré tant qu'il est présent).
 // Textes attendus écrits en dur (jamais relus dans les dictionnaires).
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -160,28 +159,24 @@ describe("QA T138 — cas inchangés", () => {
   });
 });
 
-describe("QA T138 — constats (comportements discutables, signalés, non figés comme voulus)", () => {
-  // Chacun : la raison n'est jamais perdue ni traduite en français, toujours citée après le début.
-  // L'affichage obtenu aujourd'hui est noté en commentaire (voir le rapport QA).
-  it("début en double « Vérification impossible : Vérification impossible : » : un seul début retiré", () => {
+describe("QA T138 — constats (repris et corrigés par T186)", () => {
+  // T186 : début répété, autre casse, autres blancs autour de « : » → début retiré
+  // tant qu'il est présent ; début seul → message générique.
+  it("début en double « Vérification impossible : Vérification impossible : » : message générique (T186)", () => {
     const { text } = fr("Vérification impossible : Vérification impossible :");
-    // Aujourd'hui : « Vérification impossible : Vérification impossible : » (le début apparaît deux fois).
-    expect(text.startsWith(HEAD)).toBe(true);
-    expect(text).not.toBe(GENERIC_FR);
+    expect(text).toBe(GENERIC_FR);
   });
 
-  it("« Vérification impossible » sans « : », casse différente, double espace avant « : » : pas reconnus comme le début", () => {
-    for (const error of ["Vérification impossible", "vérification impossible :", "VÉRIFICATION IMPOSSIBLE :", "Vérification impossible  :", "Vérification impossible :\u200b"]) {
-      const { text } = fr(error);
-      // Aujourd'hui : « Vérification impossible : <raison telle quelle> » (le début apparaît deux fois).
-      expect(text, JSON.stringify(error)).toBe(`${HEAD}${error}`);
+  it("« Vérification impossible » sans « : » : pas reconnu ; casse différente, double espace avant « : », U+200B après : début seul → générique (T186)", () => {
+    expect(fr("Vérification impossible")).toEqual({ jobId: "tache-qa", active: false, state: "failed", text: `${HEAD}Vérification impossible` });
+    for (const error of ["vérification impossible :", "VÉRIFICATION IMPOSSIBLE :", "Vérification impossible  :", "Vérification impossible :\u200b"]) {
+      expect(fr(error).text, JSON.stringify(error)).toBe(GENERIC_FR);
     }
   });
 
-  it("début suivi d'une tabulation ou d'un saut de ligne puis de texte : début non retiré", () => {
+  it("début suivi d'une tabulation, d'un saut de ligne ou d'aucun blanc puis de texte : début retiré (T186)", () => {
     for (const error of ["Vérification impossible :\tdélai dépassé", "Vérification impossible :\ndélai dépassé", "Vérification impossible :délai dépassé"]) {
-      // Aujourd'hui : « Vérification impossible : Vérification impossible :<blanc>délai dépassé ».
-      expect(fr(error).text, JSON.stringify(error)).toBe(`${HEAD}${error}`);
+      expect(fr(error).text, JSON.stringify(error)).toBe(`${HEAD}délai dépassé`);
     }
   });
 });

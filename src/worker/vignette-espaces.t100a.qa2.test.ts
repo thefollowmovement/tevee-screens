@@ -278,10 +278,10 @@ describe("revérification en échec : début « Vérification impossible : » re
       expect(fr!.text.match(/Vérification impossible/g)).toHaveLength(1);
       expect((await view("en"))!.text).toBe(translateAdmin("en", "admin.check.failedGeneric"));
     }
-    // Début voisin (sans espace avant « : ») : pas retiré, cité tel quel.
+    // Début voisin (sans espace avant « : ») : retiré aussi depuis T186.
     const near = `Vérification impossible: ${reason}`;
     await b.handle.db.update(jobs).set({ error: near }).where(eq(jobs.id, j.id));
-    expect((await view("fr"))!.text).toBe(translateAdmin("fr", "admin.check.failed", { reason: near }));
+    expect((await view("fr"))!.text).toBe(translateAdmin("fr", "admin.check.failed", { reason }));
     // Un commerçant (même celui de l'écran) n'a pas accès à cette page.
     await expect(loadDriftsPage(b.ctx.a, now, { data })).rejects.toThrow();
   });

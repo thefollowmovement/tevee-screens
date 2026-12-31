@@ -9,7 +9,7 @@
 // Langue (T16c1) : `reconcileCheckView(tâche, maintenant, langue, options)`,
 // langue toujours donnée depuis T155. Une raison d'échec écrite par le worker
 // (français) n'est montrée telle quelle qu'en français.
-import { sameText, withoutTextPrefix, type Locale } from "@/i18n";
+import { sameText, type Locale } from "@/i18n";
 import { adminTemplate, translateAdmin, translateAdminPlural } from "@/i18n/admin";
 import type { Job } from "@/server/auth";
 import { formatCaptureTime } from "@/server/screens/format";
@@ -44,6 +44,27 @@ export const RECONCILE_XIBO_FAILED = translateAdmin("fr", "admin.check.xiboFaile
  * reconnu avec une espace ordinaire, insécable ou fine insécable avant « : ».
  */
 const CHECK_FAILED_PREFIX = adminTemplate("fr", "admin.check.failed").split("{reason}")[0]!;
+
+/** Blanc : `\s` (espaces dont insécable et fine insécable, tabulation, saut de ligne) ou U+200B, que `\s` ne couvre pas. */
+const BLANK = "[\\s\\u200b]";
+
+/**
+ * T186 : début du gabarit (texte avant « : », ici « Vérification impossible »),
+ * répété autant de fois qu'il est écrit, en tête d'une raison. Reconnu à la
+ * casse près, avec n'importe quels blancs avant « : » (ou aucun), entre les
+ * mots et avant chaque répétition ; après chaque « : », un seul blanc fait
+ * partie du début (comme l'espace du gabarit), les suivants restent dans la
+ * raison. Sans « : » après ces mots (« … pour l'écran X »), rien n'est
+ * reconnu. Dérivé de `CHECK_FAILED_PREFIX` (caractères spéciaux échappés).
+ */
+const REPEATED_CHECK_FAILED_PREFIX = (() => {
+  const words = CHECK_FAILED_PREFIX.slice(0, CHECK_FAILED_PREFIX.lastIndexOf(":")).trim();
+  const head = words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, `${BLANK}+`);
+  return new RegExp(`^(?:${BLANK}*${head}${BLANK}*:${BLANK}?)+`, "iu");
+})();
+
+/** Reste fait de blancs seulement (ou vide) : début seul, rien à citer. */
+const ONLY_BLANKS = /^[\s\u200b]*$/u; // mêmes blancs que `BLANK`
 
 /** Relit le résultat dans le payload (donnée non fiable) ; `null` si absent ou illisible. */
 export function parseReconcileResult(payload: unknown): ReconcileCheckResult | null {
@@ -96,6 +117,26 @@ function stoppedCampaignsText(locale: Locale, names: readonly string[]): string 
 }
 
 /**
+ * Texte d'une revérification en échec. Raison absente ou « Xibo n'a pas
+ * répondu » (T100a : quelle que soit l'espace avant « : ») → son message.
+ * Raison écrite par le worker (français) : citée en français seulement, après
+ * le début « Vérification impossible : » retiré tant qu'il est présent (T186 :
+ * répété, autre casse, autres blancs) ; le reste est cité tel qu'il est écrit.
+ * T138 : s'il ne reste rien → message générique, jamais le début deux fois.
+ * Autres langues : message générique.
+ */
+function failedText(reason: string | undefined, locale: Locale): string {
+  if (!reason || sameText(reason, RECONCILE_XIBO_FAILED)) return translateAdmin(locale, "admin.check.xiboFailed");
+  if (locale !== "fr") return translateAdmin(locale, "admin.check.failedGeneric");
+  const prefix = REPEATED_CHECK_FAILED_PREFIX.exec(reason)?.[0];
+  if (!prefix) return translateAdmin(locale, "admin.check.failed", { reason });
+  const rest = reason.slice(prefix.length);
+  return ONLY_BLANKS.test(rest)
+    ? translateAdmin(locale, "admin.check.failedGeneric")
+    : translateAdmin(locale, "admin.check.failed", { reason: rest });
+}
+
+/**
  * État lisible de la dernière revérification d'un écran. `showCampaigns`
  * (T103) : vrai → les noms des campagnes du résultat sont cités ; faux → ils
  * ne le sont pas (vérification faite pour un autre client que le client
@@ -118,18 +159,7 @@ export function reconcileCheckView(
     case "waiting":
       return { ...base, active: true, state: "running", text: translateAdmin(locale, "admin.check.running") };
     case "failed": {
-      const reason = job.error?.trim();
-      // Raison écrite par le worker (français) : telle quelle en français seulement.
-      // T100a : reconnue quelle que soit l'espace avant « : » (tâche déjà en base ou non).
-      // T138 : le début seul (espace de fin rognée par `trim()`) n'est pas une
-      // raison → message générique, jamais « Vérification impossible : Vérification impossible : ».
-      const text =
-        !reason || sameText(reason, RECONCILE_XIBO_FAILED)
-          ? translateAdmin(locale, "admin.check.xiboFailed")
-          : locale === "fr" && !sameText(reason, CHECK_FAILED_PREFIX.trimEnd())
-            ? translateAdmin(locale, "admin.check.failed", { reason: withoutTextPrefix(reason, CHECK_FAILED_PREFIX) })
-            : translateAdmin(locale, "admin.check.failedGeneric");
-      return { ...base, active: false, state: "failed", text };
+      return { ...base, active: false, state: "failed", text: failedText(job.error?.trim(), locale) };
     }
     case "succeeded": {
       const when = at(job.finishedAt ?? job.updatedAt, now, locale);

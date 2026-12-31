@@ -30,6 +30,10 @@ const KNOWN: Record<string, [why: string, ...places: string[]]> = {
     "longueur maximum ; actions seulement",
     "new ValidationError({ key: errors.length, params: { max } })",
   ],
+  "src/server/admin/reconcile-check.ts": [
+    "motif tiré d'un gabarit fixe de notre dictionnaire, caractères spéciaux échappés (T186)",
+    "new RegExp(`^(?:${BLANK}*${head}${BLANK}*:${BLANK}?)+`, \"iu\")",
+  ],
   "src/server/alerts/email-config.ts": [
     "réglage du serveur, attrapé",
     "new URL(smtpUrl)",
