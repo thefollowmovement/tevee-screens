@@ -457,17 +457,28 @@ async function mediaNeedingLoop(
   return needed;
 }
 
+/** Préfixe des clés de contenu : `CONTENT_FORMAT` de campaign.ts (voir `xiboMediaOfContentKey`). */
+const CONTENT_KEY_PREFIX = "playlist:";
+/** Identifiant Xibo écrit en chiffres décimaux seuls, sans zéro en tête. */
+const XIBO_ID_TEXT = /^[1-9][0-9]*$/;
+/** Plus grand identifiant de la colonne `xibo_media_id` (entier 32 bits). */
+const MAX_XIBO_ID = 2_147_483_647;
+
 /**
- * Médias Xibo d'une clé de contenu de campagne (`contentKey` de campaign.ts :
- * `<forme>:<id>,<id>…`, ou les numéros seuls avant T22). Illisible → `[]`.
- * Relit le format fabriqué par la fonction `contentKey` (préfixe
- * `CONTENT_FORMAT`) de `src/worker/jobs/campaign.ts`, sans l'importer (cycle) :
- * si ce format change, changer ici aussi (accord vérifié par
- * `src/worker/jobs/content-key.t147.test.ts`).
+ * Médias Xibo d'une clé de contenu de campagne, au format fabriqué par
+ * `contentKey` de `src/worker/jobs/campaign.ts` (`playlist:<id>,<id>…`, préfixe
+ * `CONTENT_FORMAT`), ou numéros seuls (`<id>,<id>…`) avant T22. Relu sans
+ * importer campaign.ts (cycle) : si ce format change, changer ici aussi (accord
+ * vérifié par `src/worker/jobs/content-key.t147.test.ts`).
+ * T194 : lecture stricte, chaque identifiant en chiffres décimaux seuls, sans
+ * zéro en tête, entre 1 et 2 147 483 647 ; toute autre clé → `[]` (une clé
+ * changée à la main ne fait plus échouer la lecture du ménage).
  */
 export function xiboMediaOfContentKey(key: string): number[] {
-  const ids = key.slice(key.indexOf(":") + 1).split(",").map(Number);
-  return ids.every((id) => Number.isInteger(id) && id > 0) ? ids : [];
+  const list = key.startsWith(CONTENT_KEY_PREFIX) ? key.slice(CONTENT_KEY_PREFIX.length) : key;
+  const parts = list.split(",");
+  const valid = parts.every((p) => XIBO_ID_TEXT.test(p) && Number(p) <= MAX_XIBO_ID);
+  return valid ? parts.map(Number) : [];
 }
 
 /** T19b2 : vidéos seules des campagnes du client (voir `mediaNeedingLoop`). Lectures limitées au client. */
