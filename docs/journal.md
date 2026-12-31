@@ -2,6 +2,25 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-31 15:05 — Session automatique
+- Point de départ : plus rien « En cours ». Comme prévu par le manuel, j'ai transformé en tickets les plus anciennes sections « reprises » pas encore traitées : « T147 — reprises » est devenue **T194**, « T148 — reprises » et « T149 — reprises » sont devenues **T195**. Les deux ont été faits en parallèle.
+- Tickets fusionnés :
+  - **T194** (commit de fusion 26c0a40e) : le worker relit plus strictement la « clé de contenu » qu'il garde en base pour chaque campagne (la liste des numéros des médias Xibo). Il n'accepte plus que les deux formes qu'il a vraiment écrites (`playlist:12,34`, et l'ancienne forme `12,34` d'avant T22). Avant, une clé modifiée à la main avec un très grand nombre faisait échouer le ménage des « versions longues » (vidéo seule en boucle) de ce client à chaque passage ; ce n'est plus le cas. Rien ne change pour les commerçants. Relecteur **approuvé**, QA **validée** (72 cas de plus, dont un parcours avec le Xibo simulé ; 13 défauts glissés exprès, tous vus).
+  - **T195** (commit de fusion e42ad5b0) : seulement de la documentation et des commentaires (`docs/decisions.md`, `docs/installation.md`, trois commentaires dans le code). Dans le guide d'installation, le paragraphe « Installation faite avec un ancien guide » (durée de conservation des sauvegardes) rappelle maintenant de refaire la copie de `.env.local` que vous gardez en lieu sûr, avant de taper `exit`. Tour 1 : le relecteur a demandé de corriger un commentaire qui décrivait mal la règle « une campagne retient un écran » ; tour 2 : **approuvé**. QA **validée** (preuve qu'aucune ligne de code exécutable ne change, un petit test ajouté).
+  - Contrôles faits par moi avant la fusion : sur la branche réunie `integ/T194-T195` (avec `develop`), **toute la suite verte** (1 235 fichiers, 23 930 tests, vrai ffmpeg, 70 minutes, lancée dès la fin des développeurs, pendant la relecture). Les commits arrivés ensuite (deux nouveaux fichiers de test de la QA et les corrections de doc et de commentaire du tour 2) : les 109 fichiers de tests concernés (nouveaux tests, tests qui lisent la documentation ou `screens.ts`, architecture, hygiène) **verts**, puis lint, types et construction (`npm run build`) **verts**. L'arbre fusionné dans `develop` est identique à celui vérifié.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T194 : une clé illisible est ignorée en entier (jamais une partie de la liste). Conséquence acceptée : si quelqu'un abîme une clé à la main, elle ne protège plus la version longue en base ; c'est alors Xibo qui refuse de la supprimer tant qu'elle est affichée (le worker supprime toujours « sans forcer »), et un avertissement revient à chaque ménage. Écrit dans `docs/decisions.md` (T194).
+  - (Chef) T195 : le point « Fenêtre courte » de T148 n'avait plus d'objet (la phrase avait déjà été retirée par T150) ; rien changé à cet endroit.
+  - (Chef) Remarques non bloquantes : nouvelles sections « T194 — reprises » et « T195 — reprises » du backlog. La plus utile : le guide demande de garder une copie de `.env.local` « en lieu sûr » sans dire comment ; une ligne pratique vous aiderait.
+  - Toujours en attente de votre décision (pas urgent) : les mêmes que dans l'entrée précédente (client réactivé pendant une publication, vrai `next.config`, `--locale`/`--lc-ctype`, plafond d'essais pour un retrait de diffusion express, T30b, « dernière connexion », liste blanche des scripts, texte « Corrigez le point signalé plus haut »).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T194, quand vous en avez l'occasion) Une campagne à **une seule vidéo** qui passe à l'écran : publier ensuite la liste d'un autre écran du même client. La vidéo de la campagne doit continuer à tourner sans flash noir, et dans Xibo (Bibliothèque) sa « version longue » doit toujours être là. Si un jour une version longue disparaît alors qu'elle était affichée, me le dire : c'est le refus de Xibo de supprimer un média encore utilisé (« sans forcer ») qui protège ce cas.
+  2. (T195) Rien côté Xibo. La prochaine fois que vous changez `BACKUP_KEEP_DAYS` sur le serveur : suivre le paragraphe de l'étape 10 du guide dans l'ordre (copie de `.env.local` avant `exit`).
+  3. (T142, toujours ouvert) Sur la base de production : `SHOW server_encoding;` doit répondre `UTF8`.
+- Prochain ticket : plus rien « En cours ». La plus ancienne section « reprises » non traitée : « T150 — reprises » (puis T151a, T152b…).
+
+
 ## 2026-12-31 12:05 — Session automatique
 - Point de départ : T190 et T191 étaient « En cours » (relus et validés, il manquait la fin de la 2e vérification complète). Je les ai terminés en premier, puis j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : « T145 — reprises » est devenue **T192** et « T146 — reprises » est devenue **T193**, faits en parallèle.
 - Tickets fusionnés :
