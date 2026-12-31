@@ -25,7 +25,8 @@ type CampaignInsert = typeof campaigns.$inferInsert;
 
 /** 24 décembre 2026, 15:00 à Paris (hiver, UTC+1). */
 const NOW = new Date("2026-12-24T14:00:00.000Z");
-const IN_USE = adminFr["admin.error.screenInUse"];
+/** T197 : refus qui nomme les campagnes d'un autre client (nom du client entre parenthèses). */
+const otherClients = (others: string) => adminFr["admin.error.screenInOtherClientCampaigns"].replace("{others}", others);
 const blockedBy = (names: string) => adminFr["admin.error.screenInCampaigns"].replace("{names}", names);
 
 let f: Fixture;
@@ -240,14 +241,18 @@ describe("isolation des clients", () => {
     expect((await f.handle.db.select().from(campaigns).where(eq(campaigns.id, foreign)))[0]).toMatchObject({ name: "Secret de B", deletingAt: null });
   });
 
-  it("campagne d'un autre client encore enregistrée sur le groupe de l'écran : refus général, sans son nom, jamais modifiée", async () => {
+  // T197 (règle changée) : ce refus, montré seulement à l'équipe Tevee, nomme la campagne et son client.
+  it("campagne d'un autre client encore enregistrée sur le groupe de l'écran : refus qui la nomme avec son client, jamais modifiée", async () => {
     at(NOW);
     // Même terminée : un passage enregistré sur le groupe 201 (écran « Vitrine ») existe peut-être dans Xibo.
     const foreign = await campaign({ clientId: f.ids.B, name: "Secret de B", startDate: "2026-12-01" }, { events: [201] });
     const own = await campaign({ name: "Soldes", startDate: "2026-12-23" });
-    const error = await refused(() => release(), IN_USE);
-    expect(error).not.toBeInstanceOf(ScreenInCampaignsError);
-    expect((error as Error).message).not.toContain("Secret de B");
+    const error = await refused(() => release(), otherClients("Secret de B (Boulangerie Martin)"));
+    expect(error).toBeInstanceOf(ScreenInCampaignsError);
+    expect((error as ScreenInCampaignsError).campaigns).toEqual([]);
+    expect((error as ScreenInCampaignsError).otherClientCampaigns).toEqual([
+      { id: foreign, name: "Secret de B", clientId: f.ids.B, clientName: "Boulangerie Martin" },
+    ]);
     expect(await linksOf(foreign)).toEqual([f.ids.screenA]);
     expect(await linksOf(own)).toEqual([f.ids.screenA]);
   });
@@ -328,7 +333,8 @@ describe("textes", () => {
     expect(translateAdmin("en", "admin.error.screenInCampaigns.link", { name: "Soldes" })).toBe(
       "Client page for the campaign “Soldes”",
     );
-    // Le refus des diffusions express (T53) et le refus général restent ceux d'avant.
-    expect(IN_USE).toBe("Retirez d'abord cet écran des campagnes et diffusions de son client actuel.");
+    // T197 : l'ancien refus général (campagne d'un autre client, sans la nommer) n'existe plus.
+    expect(Object.hasOwn(adminFr, "admin.error.screenInUse")).toBe(false);
+    expect(Object.hasOwn(adminEn, "admin.error.screenInUse")).toBe(false);
   });
 });
