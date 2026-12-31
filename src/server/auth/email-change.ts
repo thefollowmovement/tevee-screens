@@ -31,9 +31,11 @@ export interface EmailChangeResult {
    */
   invitation: { id: string; emailSending: boolean } | null;
   /**
-   * Compte commerçant sans mot de passe et sans invitation encore valable
-   * (expirée) : la personne ne peut pas se connecter tant qu'elle n'a pas reçu
-   * une nouvelle invitation (« Renvoyer l'invitation », T151b).
+   * Compte commerçant, ou membre de l'équipe Tevee (admin sans client, T199),
+   * sans mot de passe et sans invitation encore valable (expirée) : la
+   * personne ne peut pas se connecter tant qu'elle n'a pas reçu une nouvelle
+   * invitation (« Renvoyer l'invitation » : fiche du client, T151b ; page
+   * « Équipe Tevee », T152b).
    */
   needsInvitation: boolean;
   /**
@@ -43,6 +45,14 @@ export interface EmailChangeResult {
   clientActive: boolean;
   /** E-mails d'information à l'ancienne et à la nouvelle adresse : en file, ou pas d'envoi d'e-mails réglé. */
   notices: "queued" | "emailOff";
+}
+
+/**
+ * Compte qui se connecte par une invitation : un commerçant, ou un membre de
+ * l'équipe Tevee (admin sans client, même règle que `isTeamAccount`, T199).
+ */
+function invitable(user: User): boolean {
+  return user.role === "client" || (user.role === "admin" && user.clientId === null);
 }
 
 export function createEmailChangeService(deps: {
@@ -105,7 +115,7 @@ export function createEmailChangeService(deps: {
         user: changed.user,
         oldEmail: changed.oldEmail,
         invitation: changed.invitationId === null ? null : { id: changed.invitationId, emailSending: availability.canSend },
-        needsInvitation: changed.user.role === "client" && !changed.hasPassword && changed.invitationId === null,
+        needsInvitation: invitable(changed.user) && !changed.hasPassword && changed.invitationId === null,
         clientActive: changed.clientActive,
         notices: availability.canSend ? "queued" : "emailOff",
       };

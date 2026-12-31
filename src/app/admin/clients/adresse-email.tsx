@@ -2,7 +2,7 @@
 // « Modifier l'adresse e-mail » d'un compte (T151b) : fiche d'un client (pour
 // chacun de ses comptes) et « Mon compte » de l'admin connecté (`own` : son
 // mot de passe actuel est demandé). Réutilisable pour n'importe quel compte
-// (`user.id`) : la page « Équipe Tevee » (T152) s'en servira. Le moteur
+// (`user.id`) : la page « Équipe Tevee » (T152b) s'en sert (`teamMember`, T199). Le moteur
 // (T151a) revérifie tout côté serveur ; ici, seulement le formulaire et le
 // message. Après l'envoi, le message (réussite ou refus) prend le focus.
 import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -32,16 +32,24 @@ export type EmailChangeLine =
   | "admin.emailChange.noticesOff"
   | "admin.emailChange.noticesOffTell"
   | "admin.emailChange.invitationWaiting"
-  | "admin.emailChange.needsInvitationEmailOff";
+  | "admin.emailChange.needsInvitationEmailOff"
+  | "admin.emailChange.teamResendHint"
+  | "admin.emailChange.teamResendAfterReactivation"
+  | "admin.emailChange.teamNeedsInvitationEmailOff"
+  | "admin.emailChange.teamNeedsInvitationEmailOffDeactivated";
 
 /**
  * Phrases du message de réussite, dans l'ordre : déconnexion (ou invitation,
  * et ce qui la retient : compte ou client désactivé), compte désactivé, e-mails d'information — sans jamais dire qu'un e-mail est
  * parti quand l'envoi n'est pas réglé, et en ne le disant qu'une fois.
+ * `team` (page « Équipe Tevee », T199) : invitation à renvoyer → comment la
+ * renvoyer depuis cette page (aucun « Nouveau mot de passe initial » pour un
+ * membre de l'équipe) ; rien ne change dans les autres cas.
  */
-export function emailChangeLines(state: Changed): EmailChangeLine[] {
+export function emailChangeLines(state: Changed, options: { team?: boolean } = {}): EmailChangeLine[] {
   const lines: EmailChangeLine[] = [];
   const sending = state.notices === "queued";
+  const teamInvite = options.team === true && !state.own && state.needsInvitation;
   if (state.own) lines.push("admin.emailChange.ownSignedIn");
   else if (state.needsInvitation) lines.push("admin.emailChange.needsInvitation");
   else if (state.invitation) {
@@ -53,11 +61,15 @@ export function emailChangeLines(state: Changed): EmailChangeLine[] {
     if (held !== null) lines.push(`admin.emailChange.invitationHeld${held}`);
   } else lines.push("admin.emailChange.signedOut");
   if (!state.active) lines.push("admin.emailChange.stillDeactivated");
+  // Bouton « Renvoyer l'invitation » de sa carte : seulement compte actif et envoi réglé.
+  if (teamInvite && sending) lines.push(state.active ? "admin.emailChange.teamResendHint" : "admin.emailChange.teamResendAfterReactivation");
   if (sending) {
     lines.push(state.invitation ? "admin.emailChange.noticesQueuedOld" : "admin.emailChange.noticesQueued");
   } else if (state.invitation) {
     // Une seule phrase : ni l'e-mail d'information ni l'invitation ne sont partis.
     lines.push("admin.emailChange.invitationWaiting");
+  } else if (teamInvite) {
+    lines.push(state.active ? "admin.emailChange.teamNeedsInvitationEmailOff" : "admin.emailChange.teamNeedsInvitationEmailOffDeactivated");
   } else if (state.needsInvitation) {
     lines.push("admin.emailChange.needsInvitationEmailOff");
   } else {
@@ -72,6 +84,7 @@ export function ChangeEmailButton({
   user,
   own = false,
   resendClientId,
+  teamMember = false,
   locale = DEFAULT_LOCALE,
 }: {
   user: { id: string; name: string };
@@ -82,6 +95,12 @@ export function ChangeEmailButton({
    * message quand le compte n'a ni mot de passe ni invitation valable.
    */
   resendClientId?: string;
+  /**
+   * Compte de l'équipe Tevee, sur la page « Équipe Tevee » (T199) : invitation
+   * à renvoyer → le message renvoie au bouton « Renvoyer l'invitation » de sa
+   * carte (montré par la page, rafraîchie après le changement).
+   */
+  teamMember?: boolean;
   /** Langue de l'admin connecté. */
   locale?: Locale;
 }) {
@@ -219,7 +238,7 @@ export function ChangeEmailButton({
               ? t("admin.emailChange.doneOwn", { email: done.email })
               : t("admin.emailChange.done", { name: done.name, email: done.email })}
           </p>
-          {emailChangeLines(done).map((key) => (
+          {emailChangeLines(done, { team: teamMember }).map((key) => (
             <p key={key} className="text-sm">
               {t(key)}
             </p>

@@ -358,6 +358,15 @@ export const adminFr = {
     "Cette personne n'a pas encore choisi de mot de passe et son invitation n'est plus valable\u00a0: elle doit recevoir une nouvelle invitation pour se connecter.",
   "admin.emailChange.needsInvitationEmailOff":
     "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail n'est parti et aucune invitation ne peut partir. Donnez-lui plutôt un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0», et prévenez-la vous-même de sa nouvelle adresse.",
+  // Membre de l'équipe Tevee sans mot de passe, invitation expirée (T199) : renvoi depuis la page Équipe.
+  "admin.emailChange.teamResendHint":
+    "Pour la lui envoyer, utilisez le bouton «\u00a0Renvoyer l'invitation\u00a0» de son compte, sur cette page.",
+  "admin.emailChange.teamResendAfterReactivation":
+    "Pour la lui envoyer, réactivez d'abord son compte («\u00a0Réactiver\u00a0»), puis utilisez le bouton «\u00a0Renvoyer l'invitation\u00a0» de son compte, sur cette page.",
+  "admin.emailChange.teamNeedsInvitationEmailOff":
+    "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail n'est parti et aucune invitation ne peut partir. Une fois l'envoi d'e-mails réglé, utilisez le bouton «\u00a0Renvoyer l'invitation\u00a0» de son compte, sur cette page. Prévenez-la vous-même de sa nouvelle adresse.",
+  "admin.emailChange.teamNeedsInvitationEmailOffDeactivated":
+    "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail n'est parti et aucune invitation ne peut partir. Une fois l'envoi d'e-mails réglé, réactivez son compte («\u00a0Réactiver\u00a0»), puis utilisez le bouton «\u00a0Renvoyer l'invitation\u00a0» de son compte, sur cette page. Prévenez-la vous-même de sa nouvelle adresse.",
   "admin.emailChange.noticesQueued": "Un e-mail d'information part à l'ancienne et à la nouvelle adresse.",
   "admin.emailChange.noticesQueuedOld": "Un e-mail d'information part aussi à l'ancienne adresse.",
   "admin.emailChange.noticesOff": "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail d'information n'est parti.",

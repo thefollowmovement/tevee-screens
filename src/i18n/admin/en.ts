@@ -342,6 +342,15 @@ export const adminEn: AdminDictionary = {
     "This person has not chosen a password yet and their invitation is no longer valid: they need a new invitation to sign in.",
   "admin.emailChange.needsInvitationEmailOff":
     "Email sending is not set up: no email was sent and no invitation can go out. Give them an initial password with “New initial password” instead, and tell them about their new address yourself.",
+  // Membre de l'équipe Tevee sans mot de passe, invitation expirée (T199) : renvoi depuis la page Équipe.
+  "admin.emailChange.teamResendHint":
+    "To send it, use the “Send the invitation again” button on their account, on this page.",
+  "admin.emailChange.teamResendAfterReactivation":
+    "To send it, first reactivate their account (“Reactivate”), then use the “Send the invitation again” button on their account, on this page.",
+  "admin.emailChange.teamNeedsInvitationEmailOff":
+    "Email sending is not set up: no email was sent and no invitation can go out. Once email sending is set up, use the “Send the invitation again” button on their account, on this page. Tell them about their new address yourself.",
+  "admin.emailChange.teamNeedsInvitationEmailOffDeactivated":
+    "Email sending is not set up: no email was sent and no invitation can go out. Once email sending is set up, reactivate their account (“Reactivate”), then use the “Send the invitation again” button on their account, on this page. Tell them about their new address yourself.",
   "admin.emailChange.noticesQueued": "An information email goes to the old and the new address.",
   "admin.emailChange.noticesQueuedOld": "An information email also goes to the old address.",
   "admin.emailChange.noticesOff": "Email sending is not set up: no information email was sent.",
