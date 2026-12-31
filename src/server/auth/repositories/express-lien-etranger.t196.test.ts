@@ -57,6 +57,8 @@ describe("T196 — lien vers l'écran de B, jamais repris, sur une diffusion de 
 
   it("gérant de A : la diffusion lui est visible avec son seul écran, modifiable, aucun écran d'ailleurs", async () => {
     expect((await f.data.expressBroadcasts.list(gerant)).map((b) => b.id)).toContain(f.ids.expressA);
+    // Plus dans la carte « reprise » (diffusions qui ne visent plus ses écrans) : elle est dans la liste normale.
+    expect((await f.data.expressBroadcasts.takenBackNow(gerant, new Date())).map((b) => b.id)).not.toContain(f.ids.expressA);
     const byBroadcast = await f.data.expressBroadcasts.screensByBroadcast(gerant, [f.ids.expressA]);
     expect(byBroadcast.get(f.ids.expressA)).toEqual([f.ids.screenA]);
     const access = await f.data.expressBroadcasts.accessInfo(gerant, [f.ids.expressA]);
@@ -95,6 +97,8 @@ describe("T196 — données cohérentes : inchangé", () => {
     await f.handle.db.insert(expressBroadcastScreens).values({ broadcastId: f.ids.expressA, screenId: elsewhere });
     expect((await f.data.expressBroadcasts.list(gerant)).map((b) => b.id)).not.toContain(f.ids.expressA);
     expect((await f.data.expressBroadcasts.screensByBroadcast(f.ctx.a, [f.ids.expressA])).get(f.ids.expressA)).toEqual([elsewhere]);
+    // Toujours montrée au gérant comme « reprise » depuis son écran (T77b), inchangé.
+    expect((await f.data.expressBroadcasts.takenBackNow(gerant, new Date())).map((b) => b.id)).toContain(f.ids.expressA);
   });
 
   it("écran d'un autre restaurant de A repris lui aussi : reprise partout, visible par le gérant mais pas modifiable (1 écran d'ailleurs)", async () => {

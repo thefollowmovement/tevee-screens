@@ -259,14 +259,27 @@ export async function broadcastAccess(tx: Executor, scope: Scope, ids: readonly 
  * écran verrouille sa ligne (`FOR UPDATE`, `assignInTx`) : il attend la fin de
  * la transaction qui écrit, ou elle attend la sienne et voit alors le nouveau
  * client. Renvoie les lignes trouvées (identifiant → client et restaurant).
+ * `ofClient` (T196) : écrans verrouillés en plus dans la même requête, mais
+ * seulement s'ils sont au client `clientId` (jamais un verrou sur l'écran d'un
+ * autre client : on n'attend jamais sa transaction, ni lui la nôtre).
  */
-async function lockScreens(tx: Executor, screenIds: readonly string[]) {
+async function lockScreens(
+  tx: Executor,
+  screenIds: readonly string[],
+  ofClient: { clientId: string; screenIds: readonly string[] } = { clientId: "", screenIds: [] },
+) {
   const unique = [...new Set(screenIds)];
-  if (unique.length === 0) return new Map<string, { clientId: string | null; restaurantId: string | null }>();
+  const extra = [...new Set(ofClient.screenIds)].filter((id) => !unique.includes(id));
+  if (unique.length === 0 && extra.length === 0) return new Map<string, { clientId: string | null; restaurantId: string | null }>();
   const rows = await tx
     .select({ id: screens.id, clientId: screens.clientId, restaurantId: screens.restaurantId })
     .from(screens)
-    .where(inArray(screens.id, unique))
+    .where(
+      or(
+        unique.length > 0 ? inArray(screens.id, unique) : undefined,
+        extra.length > 0 ? and(inArray(screens.id, extra), eq(screens.clientId, ofClient.clientId)) : undefined,
+      ),
+    )
     .orderBy(asc(screens.id))
     .for("share");
   return new Map(rows.map((r) => [r.id, { clientId: r.clientId, restaurantId: r.restaurantId }]));
@@ -330,9 +343,12 @@ export const screenNotFound = () => new NotFoundError("écran");
  * T196 : `alsoLock` (les nouveaux écrans d'une modification) est verrouillé
  * dans la MÊME requête, triée : tous les écrans de la transaction sont pris
  * dans l'ordre croissant des identifiants, comme le lancement d'une diffusion
- * express (`FOR UPDATE` trié) : jamais d'interblocage entre les deux. Ils sont
- * seulement verrouillés ici ; leur contrôle reste fait ensuite, sous ce même
- * verrou (`lockScreensOwnedBy`, qui le reprend sans attendre).
+ * express (`FOR UPDATE` trié) : jamais d'interblocage entre les deux. Parmi
+ * eux, seulement ceux du client du gérant : l'écran d'un autre client n'est
+ * jamais verrouillé (aucune attente qui trahirait qu'il existe) ; un écran qui
+ * part chez un autre client au même moment est attendu, relu et écarté. Ils
+ * sont seulement verrouillés ici ; leur contrôle reste fait ensuite, sous ce
+ * même verrou (`lockScreensOwnedBy`, qui le reprend sans attendre).
  */
 async function assertLinkedScreensInScope(
   tx: Executor,
@@ -343,7 +359,10 @@ async function assertLinkedScreensInScope(
 ): Promise<void> {
   if (!isRestricted(scope)) return;
   // Identifiant mal formé : jamais envoyé à la base ici, il est refusé plus loin (« introuvable »).
-  const rows = await lockScreens(tx, [...screenIds, ...alsoLock.filter((id) => isIdentifier(id))]);
+  const rows = await lockScreens(tx, screenIds, {
+    clientId: scope.clientId,
+    screenIds: alsoLock.filter((id) => isIdentifier(id)),
+  });
   for (const id of new Set(screenIds)) {
     const row = rows.get(id);
     if (!row) throw fail();
