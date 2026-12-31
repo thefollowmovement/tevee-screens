@@ -11,9 +11,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NBSP } from "@/test-utils/espaces";
+import { baseVideAvant, fauxPostgres, INFO, interrompu, MEDIA, VIDE } from "@/test-utils/faux-postgres";
 import { commandeNodeImportTsx, RACINE } from "@/test-utils/scripts-npm";
 import { backup, type BackupOptions } from "./backup";
-import { BackupError, describeBackupError, type DatabaseInfo, type RunTool } from "./common";
+import { BackupError, describeBackupError } from "./common";
 import { restore, type RestoreOptions } from "./restore";
 
 const GUIDE = "Suivez docs/installation.md, « Revenir en arrière »";
@@ -24,25 +25,11 @@ const OTHER_CONTENT =
 
 /** Vrai utilisateur, avant toute fausse valeur de `getuid`. */
 const UID_REEL = process.getuid?.();
-const MEDIA = "media/00000000-0000-4000-8000-000000000001.mp4";
-const INFO: DatabaseInfo = {
-  serverMajor: 16, sizeBytes: 1000, objects: 50, lastMigration: 1_790_000_000_000, migrations: { status: "current" }, mediaFiles: [MEDIA], otherFiles: [],
-};
-const VIDE: DatabaseInfo = { ...INFO, objects: 0, lastMigration: null };
 
-/** Faux programmes de PostgreSQL. */
-const faux =
-  (fin: { code?: number | null; stderr?: string; pendant?: () => void } = {}): RunTool =>
-  async (command, args) => {
-    if (args[0] === "--version") return { code: 0, stdout: `${command} (PostgreSQL) 16.4\n`, stderr: "" };
-    const sortie = args.find((a) => a.startsWith("--file="))?.slice(7);
-    if (sortie) writeFileSync(sortie, "copie de la base");
-    fin.pendant?.();
-    return { code: fin.code === undefined ? 0 : fin.code, stdout: "", stderr: fin.stderr ?? "" };
-  };
-const interrompu = () => Object.assign(new Error("Interrompu."), { name: "AbortError" });
+/** Faux programmes de PostgreSQL (src/test-utils/faux-postgres.ts). */
+const faux = fauxPostgres;
 /** Base vide avant la restauration, puis `apres`. */
-const suite = (apres: DatabaseInfo) => vi.fn(async () => apres).mockResolvedValueOnce(VIDE);
+const suite = baseVideAvant;
 
 /** Erreur d'une promesse qui DOIT échouer : le test rougit si elle réussit. */
 async function erreur(promesse: Promise<unknown>): Promise<Error> {

@@ -57,7 +57,10 @@ const BEFORE_SIGN = /[ \u00a0\u202f](?=[;:?!])/g;
  * normaliser (requête SQL, contenu JSON) : la même sorte d'espace devant
  * chaque « ; : ? ! » — ordinaire, insécable, fine insécable. Sans signe : le
  * texte seul. Un texte qui mélange plusieurs sortes d'espace n'est pas couvert
- * (pour un libellé à un seul signe, ces trois écritures suffisent).
+ * (pour un libellé à un seul signe, ces trois écritures suffisent). Pour
+ * comparer en base un texte qui peut être mêlé, utiliser plutôt
+ * `differsFromText` (`src/server/db/same-text.ts`), qui compare à la sorte
+ * d'espace près partout dans le texte.
  */
 export function spaceSpellings(text: string): string[] {
   const spellings = [" ", "\u00a0", "\u202f"].map((space) => text.replace(BEFORE_SIGN, space));

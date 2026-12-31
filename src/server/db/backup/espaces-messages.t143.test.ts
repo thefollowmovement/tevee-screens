@@ -2,12 +2,14 @@
 // insécable comprise. Chaque message est vraiment provoqué (faux programmes de
 // PostgreSQL, comme prevenir.t71), puis comparé en entier : remettre une
 // espace ordinaire avant « ; : ? ! » dans le code fait rougir ce fichier.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { format } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { baseMuette, fauxPostgres, INFO, interrompu, MEDIA, VIDE } from "@/test-utils/faux-postgres";
 import { backup, readKeepDays } from "./backup";
-import { BackupError, describeBackupError, type DatabaseInfo, type RunTool } from "./common";
+import { BackupError, describeBackupError, lockFolder, type RunTool } from "./common";
 import { restore, type RestoreOptions } from "./restore";
 
 const GUIDE = "Suivez docs/installation.md, « Revenir en arrière »";
@@ -22,26 +24,12 @@ const IN_PLACE_UNCHECKED =
   "Ne recommencez pas. Vérifiez que PostgreSQL est démarré, puis lancez « npm run db:migrate » avant de démarrer l'application.";
 const KEEP_DAYS =
   "BACKUP_KEEP_DAYS est invalide\u00a0: indiquez un nombre entier de jours, 1 au moins (30 si la ligne est absente).";
+const BUSY = "une autre restauration est déjà en cours dans ce dossier.";
 
-const MEDIA = "media/00000000-0000-4000-8000-000000000001.mp4";
-const INFO: DatabaseInfo = {
-  serverMajor: 16, sizeBytes: 1000, objects: 50, lastMigration: 1_790_000_000_000, migrations: { status: "current" }, mediaFiles: [MEDIA], otherFiles: [],
-};
-const VIDE: DatabaseInfo = { ...INFO, objects: 0, lastMigration: null };
-
-/** Faux programmes de PostgreSQL ; `pendant` : appelé pendant la vraie commande. */
-const faux =
-  (pendant?: () => void): RunTool =>
-  async (command, args) => {
-    if (args[0] === "--version") return { code: 0, stdout: `${command} (PostgreSQL) 16.4\n`, stderr: "" };
-    const sortie = args.find((a) => a.startsWith("--file="))?.slice(7);
-    if (sortie) writeFileSync(sortie, "copie de la base");
-    pendant?.();
-    return { code: 0, stdout: "", stderr: "" };
-  };
+/** Faux programmes de PostgreSQL (src/test-utils/faux-postgres.ts) ; `pendant` : appelé pendant la vraie commande. */
+const faux = (pendant?: () => void): RunTool => fauxPostgres({ pendant });
 /** Base vide avant la restauration, puis muette. */
-const muette = () => vi.fn(async (): Promise<DatabaseInfo> => Promise.reject(new Error("coupée"))).mockResolvedValueOnce(VIDE);
-const interrompu = () => Object.assign(new Error("Interrompu."), { name: "AbortError" });
+const muette = () => baseMuette();
 const erreur = (promesse: Promise<unknown>) => promesse.then(() => null, (e: unknown) => e);
 
 let dossier: string;
@@ -111,19 +99,39 @@ describe("restauration : messages au texte exact", () => {
     expect(describeBackupError(e)).toBe(IN_PLACE_UNCHECKED);
     expect(readdirSync(cible)).toEqual(["media"]);
   });
+
+  it("une autre restauration vers le même STORAGE_DIR est en cours : refus au texte exact, rien touché, verrou rendu à la fin", async () => {
+    let seconde: Promise<unknown> | undefined;
+    // Pendant le pg_restore de la première restauration, une deuxième vers le même dossier.
+    const run: RunTool = async (command, args, options) => {
+      if (args[0] !== "--version") seconde ??= erreur(restaurer());
+      await seconde;
+      return faux()(command, args, options);
+    };
+    expect(await restaurer({ run })).toMatchObject({ files: { count: 1 } });
+    const e = await seconde;
+    expect(e).toBeInstanceOf(BackupError);
+    expect((e as Error).message).toBe(BUSY);
+    expect(describeBackupError(e)).toBe(BUSY);
+    // Ligne de `npm run restore` : console.error("Échec de la restauration\u00a0:", describeBackupError(error)).
+    expect(format("Échec de la restauration\u00a0:", describeBackupError(e))).toBe(
+      "Échec de la restauration\u00a0: une autre restauration est déjà en cours dans ce dossier.",
+    );
+    expect(readdirSync(cible)).toEqual(["media"]);
+    // La première a rendu le verrou : il se reprend.
+    const rendre = await lockFolder(realpathSync(cible), BUSY);
+    await rendre();
+  });
 });
 
 describe("BACKUP_KEEP_DAYS invalide : message au texte exact", () => {
+  // Une seule forme : `toThrow(new BackupError(…))` compare le type ET le texte exact (témoins ci-dessous).
   it.each(["0", "-1", "1.5", "trente"])("readKeepDays(%j)", (valeur) => {
     expect(() => readKeepDays(valeur)).toThrow(new BackupError(KEEP_DAYS));
-    const e = (() => {
-      try {
-        readKeepDays(valeur);
-        return null;
-      } catch (error) {
-        return error;
-      }
-    })();
-    expect((e as Error).message).toBe(KEEP_DAYS);
+  });
+
+  it("témoins : une simple Error au même texte, ou le texte à l'espace ordinaire, ne passent pas", () => {
+    expect(() => expect(() => readKeepDays("0")).toThrow(new Error(KEEP_DAYS))).toThrow();
+    expect(() => expect(() => readKeepDays("0")).toThrow(new BackupError(KEEP_DAYS.replace("\u00a0", " ")))).toThrow();
   });
 });
