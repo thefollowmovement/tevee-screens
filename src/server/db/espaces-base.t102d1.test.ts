@@ -15,6 +15,7 @@ import { BACKUP_LATE_ALERT } from "@/server/alerts/types";
 import { loadAdminAlerts } from "@/server/alerts/view";
 import { createDataAccess, type DataAccess } from "@/server/auth";
 import { NBSP, spaceVariants } from "@/test-utils/espaces";
+import { literalParts } from "@/test-utils/literal-parts";
 import { checkBackups } from "@/worker/backup-check";
 import { checkPostgresDatabase } from "@/worker/database-check";
 import type { Logger, WorkerDeps } from "@/worker/deps";
@@ -64,92 +65,6 @@ const EXCEPTIONS: Record<string, string[]> = {
   "src/server/db/migration-state.ts": ["(@ : / # % ?)"],
 };
 
-/**
- * Morceaux de texte (hors `${…}`) des chaînes du source, commentaires et
- * expressions régulières exclus (comme T102a à T102c2 ; restore.ts contient
- * une expression régulière avec une apostrophe). Une chaîne qui n'est pas
- * fermée fait échouer clairement le balayage.
- */
-function literalParts(source: string): string[] {
-  const parts: string[] = [];
-  const unclosed = (at: number): never => {
-    throw new Error(`chaîne non fermée (position ${at})`);
-  };
-  const scan = (start: number, inExpression: boolean): number => {
-    let i = start;
-    let depth = 0;
-    while (i < source.length) {
-      if (source.startsWith("//", i)) {
-        const end = source.indexOf("\n", i);
-        i = end < 0 ? source.length : end;
-        continue;
-      }
-      if (source.startsWith("/*", i)) {
-        const end = source.indexOf("*/", i);
-        i = end < 0 ? source.length : end + 2;
-        continue;
-      }
-      const c = source[i]!;
-      // Expression régulière : « / » après un signe qui ne peut pas finir une valeur.
-      if (c === "/" && /(^|[(,=:[!&|?{};])\s*$/.test(source.slice(Math.max(0, i - 40), i))) {
-        let j = i + 1;
-        let inClass = false;
-        while (j < source.length && source[j] !== "\n") {
-          if (source[j] === "\\") {
-            j += 2;
-            continue;
-          }
-          if (source[j] === "[") inClass = true;
-          else if (source[j] === "]") inClass = false;
-          else if (source[j] === "/" && !inClass) break;
-          j += 1;
-        }
-        i = j + 1;
-        continue;
-      }
-      if (inExpression && c === "{") depth += 1;
-      if (inExpression && c === "}") {
-        if (depth === 0) return i + 1;
-        depth -= 1;
-      }
-      if (c === '"' || c === "'") {
-        let j = i + 1;
-        while (j < source.length && source[j] !== c) j += source[j] === "\\" ? 2 : 1;
-        if (j >= source.length) unclosed(i);
-        parts.push(source.slice(i + 1, j));
-        i = j + 1;
-        continue;
-      }
-      if (c === "`") {
-        let j = i + 1;
-        let from = j;
-        for (;;) {
-          if (j >= source.length) unclosed(i);
-          if (source[j] === "\\") {
-            j += 2;
-          } else if (source.startsWith("${", j)) {
-            parts.push(source.slice(from, j));
-            j = scan(j + 2, true);
-            from = j;
-          } else if (source[j] === "`") {
-            parts.push(source.slice(from, j));
-            break;
-          } else {
-            j += 1;
-          }
-        }
-        i = j + 1;
-        continue;
-      }
-      i += 1;
-    }
-    if (inExpression) unclosed(start);
-    return i;
-  };
-  scan(0, false);
-  return parts;
-}
-
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 const BAD_SPACE = /[ \u202f](?=[;:?!])|\\u202f(?=[;:?!])/;
 
@@ -162,7 +77,7 @@ describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! �
     const source = read(file);
     // Jamais de caractère invisible brut dans le source : la forme échappée seulement.
     expect(source).not.toMatch(/[\u00a0\u202f\u200b]/);
-    const parts = literalParts(source);
+    const parts = literalParts(source, file);
     expect(parts.length).toBeGreaterThan(minParts);
     const kept = EXCEPTIONS[file] ?? [];
     const bad = parts.map((p) => kept.reduce((text, exception) => text.split(exception).join(""), p)).filter((p) => BAD_SPACE.test(p));
@@ -171,7 +86,7 @@ describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! �
 
   it("chaque exception existe encore (sinon la retirer de la liste)", () => {
     for (const [file, kept] of Object.entries(EXCEPTIONS)) {
-      for (const exception of kept) expect(literalParts(read(file)).some((p) => p.includes(exception)), `${file} : ${exception}`).toBe(true);
+      for (const exception of kept) expect(literalParts(read(file), file).some((p) => p.includes(exception)), `${file} : ${exception}`).toBe(true);
     }
   });
 
