@@ -9,7 +9,7 @@ import {
   jobs,
   screens,
 } from "@/server/db/schema";
-import { isRestricted, type Executor, type Scope } from "../context";
+import { isIdentifier, isRestricted, type Executor, type Scope } from "../context";
 import { translate } from "@/i18n";
 import { AccessDeniedError, NotFoundError } from "../errors";
 import { screenScopeCondition } from "./screen-scope";
@@ -34,7 +34,8 @@ import { screenScopeCondition } from "./screen-scope";
 //
 // T150 : un lien vers l'écran d'un AUTRE client (données incohérentes) est
 // ignoré partout ici : jamais compté comme « écran d'un autre restaurant »,
-// jamais rendu, et il n'empêche pas de modifier ou d'arrêter.
+// jamais rendu, et il n'empêche pas de modifier ou d'arrêter. T196 : il ne
+// compte pas non plus comme « encore visé » (`displayedLink`).
 
 /** Refus (gérant) : campagne qui passe aussi sur les écrans d'autres restaurants. */
 export const CAMPAIGN_SHARED_DENIED = translate("fr", "campaignError.sharedDenied");
@@ -97,8 +98,14 @@ export function showsReleasedScreens(b: { status: AnyPgColumn; cancelReason: Any
   return sql<boolean>`(${b.status} IN ('pending', 'active') OR ${b.cancelReason} IS NOT DISTINCT FROM 'replaced')`;
 }
 
-/** Lien diffusion-écran « affiché » : encore visé, ou diffusion reprise partout (elle garde tous ses écrans). */
-function displayedLink(tx: Executor): SQL {
+/**
+ * Lien diffusion-écran « affiché » : encore visé, ou diffusion reprise partout
+ * (elle garde tous ses écrans). `clientId` : client de la diffusion (celui du
+ * compte qui regarde). T196 : un lien vers l'écran d'un AUTRE client (données
+ * incohérentes) ne compte pas comme « encore visé » : il ne cache plus une
+ * diffusion reprise partout (même règle que les campagnes, T150).
+ */
+function displayedLink(tx: Executor, clientId: string): SQL {
   return or(
     isNull(expressBroadcastScreens.releasedAt),
     and(
@@ -106,7 +113,13 @@ function displayedLink(tx: Executor): SQL {
         tx
           .select({ one: sql`1` })
           .from(keptLink)
-          .where(and(eq(keptLink.broadcastId, expressBroadcastScreens.broadcastId), isNull(keptLink.releasedAt))),
+          .where(
+            and(
+              eq(keptLink.broadcastId, expressBroadcastScreens.broadcastId),
+              isNull(keptLink.releasedAt),
+              inArray(keptLink.screenId, clientScreenIds(tx, clientId)),
+            ),
+          ),
       ),
       exists(
         tx
@@ -125,7 +138,7 @@ export function broadcastVisibleCondition(tx: Executor, scope: Scope): SQL | und
     tx
       .select({ id: expressBroadcastScreens.broadcastId })
       .from(expressBroadcastScreens)
-      .where(and(displayedLink(tx), inArray(expressBroadcastScreens.screenId, ownScreenIds(tx, scope)))),
+      .where(and(displayedLink(tx, scope.clientId), inArray(expressBroadcastScreens.screenId, ownScreenIds(tx, scope)))),
   );
 }
 
@@ -138,7 +151,7 @@ export function broadcastEditableCondition(tx: Executor, scope: Scope): SQL | un
       .from(expressBroadcastScreens)
       .where(
         and(
-          displayedLink(tx),
+          displayedLink(tx, scope.clientId),
           notInArray(expressBroadcastScreens.screenId, ownScreenIds(tx, scope)),
           inArray(expressBroadcastScreens.screenId, clientScreenIds(tx, scope.clientId)),
         ),
@@ -216,16 +229,19 @@ export async function campaignAccess(tx: Executor, scope: Scope, ids: readonly s
   return accessFromLinks(links, await ownAmong(tx, scope, scope.clientId, links.map((l) => l.screenId)), ids);
 }
 
-/** Écrans « affichés » (voir `displayedLink`) de diffusions ; `clientId` donné : seulement les écrans de ce client (T150). */
-async function displayedLinks(tx: Executor, ids: readonly string[], clientId?: string) {
+/**
+ * Écrans « affichés » (voir `displayedLink`) de diffusions du client
+ * `clientId` ; `onlyClientScreens` : seulement les écrans de ce client (T150).
+ */
+async function displayedLinks(tx: Executor, ids: readonly string[], clientId: string, onlyClientScreens: boolean) {
   return tx
     .select({ ownerId: expressBroadcastScreens.broadcastId, screenId: expressBroadcastScreens.screenId })
     .from(expressBroadcastScreens)
     .where(
       and(
         inArray(expressBroadcastScreens.broadcastId, [...ids]),
-        displayedLink(tx),
-        clientId === undefined ? undefined : inArray(expressBroadcastScreens.screenId, clientScreenIds(tx, clientId)),
+        displayedLink(tx, clientId),
+        onlyClientScreens ? inArray(expressBroadcastScreens.screenId, clientScreenIds(tx, clientId)) : undefined,
       ),
     );
 }
@@ -233,7 +249,7 @@ async function displayedLinks(tx: Executor, ids: readonly string[], clientId?: s
 /** `SharedAccess` de diffusions déjà reconnues visibles (`ids`). Liens vers l'écran d'un autre client ignorés (T150). */
 export async function broadcastAccess(tx: Executor, scope: Scope, ids: readonly string[]): Promise<Map<string, SharedAccess>> {
   if (!isRestricted(scope) || ids.length === 0) return accessFromLinks([], new Set(), ids);
-  const links = await displayedLinks(tx, ids, scope.clientId);
+  const links = await displayedLinks(tx, ids, scope.clientId, true);
   return accessFromLinks(links, await ownAmong(tx, scope, scope.clientId, links.map((l) => l.screenId)), ids);
 }
 
@@ -243,14 +259,27 @@ export async function broadcastAccess(tx: Executor, scope: Scope, ids: readonly 
  * écran verrouille sa ligne (`FOR UPDATE`, `assignInTx`) : il attend la fin de
  * la transaction qui écrit, ou elle attend la sienne et voit alors le nouveau
  * client. Renvoie les lignes trouvées (identifiant → client et restaurant).
+ * `ofClient` (T196) : écrans verrouillés en plus dans la même requête, mais
+ * seulement s'ils sont au client `clientId` (jamais un verrou sur l'écran d'un
+ * autre client : on n'attend jamais sa transaction, ni lui la nôtre).
  */
-async function lockScreens(tx: Executor, screenIds: readonly string[]) {
+async function lockScreens(
+  tx: Executor,
+  screenIds: readonly string[],
+  ofClient: { clientId: string; screenIds: readonly string[] } = { clientId: "", screenIds: [] },
+) {
   const unique = [...new Set(screenIds)];
-  if (unique.length === 0) return new Map<string, { clientId: string | null; restaurantId: string | null }>();
+  const extra = [...new Set(ofClient.screenIds)].filter((id) => !unique.includes(id));
+  if (unique.length === 0 && extra.length === 0) return new Map<string, { clientId: string | null; restaurantId: string | null }>();
   const rows = await tx
     .select({ id: screens.id, clientId: screens.clientId, restaurantId: screens.restaurantId })
     .from(screens)
-    .where(inArray(screens.id, unique))
+    .where(
+      or(
+        unique.length > 0 ? inArray(screens.id, unique) : undefined,
+        extra.length > 0 ? and(inArray(screens.id, extra), eq(screens.clientId, ofClient.clientId)) : undefined,
+      ),
+    )
     .orderBy(asc(screens.id))
     .for("share");
   return new Map(rows.map((r) => [r.id, { clientId: r.clientId, restaurantId: r.restaurantId }]));
@@ -310,10 +339,30 @@ export const screenNotFound = () => new NotFoundError("écran");
  * restaurants, sinon `fail()`. Un écran d'un autre client lié par erreur, ou
  * parti chez un autre client avant le verrou, est ignoré (T150) : il n'est pas
  * « d'un autre restaurant », et la modification retire son lien.
+ *
+ * T196 : `alsoLock` (les nouveaux écrans d'une modification) est verrouillé
+ * dans la MÊME requête, triée : tous les écrans de la transaction sont pris
+ * dans l'ordre croissant des identifiants, comme le lancement d'une diffusion
+ * express (`FOR UPDATE` trié) : jamais d'interblocage entre les deux. Parmi
+ * eux, seulement ceux du client du gérant : l'écran d'un autre client n'est
+ * jamais verrouillé (aucune attente qui trahirait qu'il existe) ; un écran qui
+ * part chez un autre client au même moment est attendu, relu et écarté. Ils
+ * sont seulement verrouillés ici ; leur contrôle reste fait ensuite, sous ce
+ * même verrou (`lockScreensOwnedBy`, qui le reprend sans attendre).
  */
-async function assertLinkedScreensInScope(tx: Executor, scope: Scope, screenIds: readonly string[], fail: () => Error): Promise<void> {
+async function assertLinkedScreensInScope(
+  tx: Executor,
+  scope: Scope,
+  screenIds: readonly string[],
+  fail: () => Error,
+  alsoLock: readonly string[] = [],
+): Promise<void> {
   if (!isRestricted(scope)) return;
-  const rows = await lockScreens(tx, screenIds);
+  // Identifiant mal formé : jamais envoyé à la base ici, il est refusé plus loin (« introuvable »).
+  const rows = await lockScreens(tx, screenIds, {
+    clientId: scope.clientId,
+    screenIds: alsoLock.filter((id) => isIdentifier(id)),
+  });
   for (const id of new Set(screenIds)) {
     const row = rows.get(id);
     if (!row) throw fail();
@@ -321,8 +370,17 @@ async function assertLinkedScreensInScope(tx: Executor, scope: Scope, screenIds:
   }
 }
 
-/** Gérant : campagne (déjà verrouillée) entièrement dans ses restaurants, sinon refus lisible. */
-export async function assertCampaignEditable(tx: Executor, scope: Scope, campaignId: string): Promise<void> {
+/**
+ * Gérant : campagne (déjà verrouillée) entièrement dans ses restaurants, sinon
+ * refus lisible. `newScreenIds` : écrans que la modification va lier,
+ * verrouillés avec les écrans déjà liés en une seule fois (T196).
+ */
+export async function assertCampaignEditable(
+  tx: Executor,
+  scope: Scope,
+  campaignId: string,
+  newScreenIds: readonly string[] = [],
+): Promise<void> {
   if (!isRestricted(scope)) return;
   const rows = await tx
     .select({ id: campaignScreens.screenId })
@@ -333,13 +391,14 @@ export async function assertCampaignEditable(tx: Executor, scope: Scope, campaig
     scope,
     rows.map((r) => r.id),
     () => new AccessDeniedError({ key: "campaignError.sharedDenied" }),
+    newScreenIds,
   );
 }
 
 /** Gérant : diffusion (déjà verrouillée) entièrement dans ses restaurants, sinon refus lisible. */
 export async function assertBroadcastEditable(tx: Executor, scope: Scope, broadcastId: string): Promise<void> {
   if (!isRestricted(scope)) return;
-  const rows = await displayedLinks(tx, [broadcastId]);
+  const rows = await displayedLinks(tx, [broadcastId], scope.clientId, false);
   await assertLinkedScreensInScope(
     tx,
     scope,

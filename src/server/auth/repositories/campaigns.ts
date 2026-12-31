@@ -173,16 +173,29 @@ async function lockCampaign(tx: Executor, ctx: AccessContext, id: string): Promi
  * Campagne du périmètre verrouillée, que ce compte peut modifier : pour un
  * gérant, tous ses écrans doivent être dans ses restaurants (contrôle fait
  * après le verrou, écrans verrouillés en partage : un écran déplacé au même
- * moment ne passe pas entre les mailles).
+ * moment ne passe pas entre les mailles). `newScreenIds` (T196) : écrans que
+ * la modification va lier ; pour un gérant, verrouillés dans la même requête
+ * que les écrans déjà liés (un seul ordre croissant pour toute la transaction,
+ * voir `assertCampaignEditable`).
  */
-async function lockEditableCampaign(tx: Executor, ctx: AccessContext, id: string): Promise<Campaign> {
+async function lockEditableCampaign(
+  tx: Executor,
+  ctx: AccessContext,
+  id: string,
+  newScreenIds: readonly string[] = [],
+): Promise<Campaign> {
   const row = await lockCampaign(tx, ctx, id);
-  await assertCampaignEditable(tx, resolveScope(ctx), row.id);
+  await assertCampaignEditable(tx, resolveScope(ctx), row.id, newScreenIds);
   return row;
 }
 
-async function lockModifiableCampaign(tx: Executor, ctx: AccessContext, id: string): Promise<Campaign> {
-  const row = await lockEditableCampaign(tx, ctx, id);
+async function lockModifiableCampaign(
+  tx: Executor,
+  ctx: AccessContext,
+  id: string,
+  newScreenIds: readonly string[] = [],
+): Promise<Campaign> {
+  const row = await lockEditableCampaign(tx, ctx, id, newScreenIds);
   if (row.deletingAt !== null) throw new ValidationError({ key: "campaignError.beingDeleted" });
   return row;
 }
@@ -193,6 +206,8 @@ async function lockModifiableCampaign(tx: Executor, ctx: AccessContext, id: stri
  * lui serait plus visible). Tous les comptes (T150) : écrans verrouillés en
  * partage et leur client relu sous ce verrou, dans la transaction qui écrit
  * les liens : un écran retiré du client au même moment est « introuvable ».
+ * Modification par un gérant (T196) : ces écrans sont déjà verrouillés avec
+ * les écrans liés (`lockModifiableCampaign`), le verrou est repris sans attente.
  */
 async function assertNewScreens(
   tx: Executor,
@@ -475,7 +490,7 @@ export function campaignsRepository(db: Database) {
       input: CampaignSaveInput,
     ): Promise<{ campaign: Campaign; job: Job }> {
       return db.transaction(async (tx) => {
-        const existing = await lockModifiableCampaign(tx, ctx, id);
+        const existing = await lockModifiableCampaign(tx, ctx, id, input.screenIds);
         await assertMediaOwnedBy(tx, ctx, existing.clientId, input.mediaIds);
         await assertNewScreens(tx, ctx, existing.clientId, input.screenIds);
         if (existing.status === "active") await assertReadyForXibo(tx, input.mediaIds, input.screenIds);
@@ -515,17 +530,15 @@ export function campaignsRepository(db: Database) {
             await tx.select({ id: campaignMedia.mediaId }).from(campaignMedia).where(eq(campaignMedia.campaignId, id))
           ).map((r) => r.id);
           // T150 : seulement les écrans du client de la campagne (un lien vers l'écran d'un autre client est ignoré).
-          const screenIds = await keepOwnScreens(
-            tx,
-            resolveScope(ctx),
-            existing.clientId,
-            (
-              await tx
-                .select({ id: campaignScreens.screenId })
-                .from(campaignScreens)
-                .where(eq(campaignScreens.campaignId, id))
-            ).map((r) => r.id),
-          );
+          // T196 : filtre par ce seul client, pour tous les comptes ; un gérant n'arrive
+          // ici que si tous ces écrans sont dans ses restaurants (`lockModifiableCampaign`).
+          const screenIds = (
+            await tx
+              .select({ id: campaignScreens.screenId })
+              .from(campaignScreens)
+              .innerJoin(screens, and(eq(screens.id, campaignScreens.screenId), eq(screens.clientId, existing.clientId)))
+              .where(eq(campaignScreens.campaignId, id))
+          ).map((r) => r.id);
           if (mediaIds.length === 0) throw new ValidationError({ key: "campaignError.mediaMissingResume" });
           if (screenIds.length === 0) throw new ValidationError({ key: "campaignError.screensMissingResume" });
           await assertReadyForXibo(tx, mediaIds, screenIds);
@@ -695,7 +708,7 @@ export function campaignsRepository(db: Database) {
     /** Remplace la liste des écrans visés. Chaque écran doit appartenir au client de la campagne. */
     async setScreens(ctx: AccessContext, campaignId: string, screenIds: readonly string[]): Promise<void> {
       await db.transaction(async (tx) => {
-        const campaign = await lockModifiableCampaign(tx, ctx, campaignId);
+        const campaign = await lockModifiableCampaign(tx, ctx, campaignId, screenIds);
         await assertNewScreens(tx, ctx, campaign.clientId, screenIds);
         await tx.delete(campaignScreens).where(eq(campaignScreens.campaignId, campaignId));
         if (screenIds.length > 0) {
