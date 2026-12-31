@@ -90,7 +90,9 @@ export interface AdminOverview {
  * en cours ou en attente ; « failed » sinon (suppression marquée mais pas
  * terminée : à relancer depuis la page de l'écran). « failed » couvre aussi un
  * écran marqué à supprimer sans aucune tâche de suppression, ou dont la
- * dernière tâche de suppression est annulée ou remplacée (T149).
+ * dernière tâche de suppression est annulée ou remplacée (T149), ou réussie
+ * alors que l'écran est encore marqué (ne devrait pas arriver : une tâche de
+ * suppression réussie a retiré la ligne de l'écran).
  */
 export type AdminUnassignedScreen = AdminScreenView & { deletion: "active" | "failed" | null };
 
